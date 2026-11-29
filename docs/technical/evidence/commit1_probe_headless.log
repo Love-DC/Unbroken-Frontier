@@ -1,0 +1,219 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+TextServer: Added interface "Dummy"
+TextServer: Added interface "ICU / HarfBuzz / Graphite (Built-in)"
+Using "default" pen tablet driver...
+
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' at thread -1
+TextServer: Primary interface set to: "ICU / HarfBuzz / Graphite (Built-in)".
+[vortarisecs] world created
+Loading resource: res://default_bus_layout.tres remapped: res://default_bus_layout.tres
+Completed load for: 'res://default_bus_layout.tres' remapped 'res://default_bus_layout.tres' at thread -1
+CORE API HASH: 2004498165
+EDITOR API HASH: 1696660745
+SceneTreeFTI: traversal method DEFAULT
+Loading resource: res://default_env.tres remapped: res://default_env.tres
+Completed load for: 'res://default_env.tres' remapped 'res://default_env.tres' at thread -1
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn remapped: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd remapped: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd' remapped 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd' at thread -1
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn' remapped 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn' at thread -1
+Loading resource: res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn remapped: res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn
+Loading resource: res://addons/maaacks_music_controller/base/scripts/music_controller.gd remapped: res://addons/maaacks_music_controller/base/scripts/music_controller.gd
+Completed load for: 'res://addons/maaacks_music_controller/base/scripts/music_controller.gd' remapped 'res://addons/maaacks_music_controller/base/scripts/music_controller.gd' at thread -1
+Completed load for: 'res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn' remapped 'res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn' at thread -1
+Loading resource: res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn remapped: res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn
+Loading resource: res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd remapped: res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd
+Completed load for: 'res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd' remapped 'res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd' at thread -1
+Completed load for: 'res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn' remapped 'res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn' at thread -1
+Loading resource: res://addons/beehave/metrics/beehave_global_metrics.gd remapped: res://addons/beehave/metrics/beehave_global_metrics.gd
+Completed load for: 'res://addons/beehave/metrics/beehave_global_metrics.gd' remapped 'res://addons/beehave/metrics/beehave_global_metrics.gd' at thread -1
+Loading resource: res://addons/beehave/debug/global_debugger.gd remapped: res://addons/beehave/debug/global_debugger.gd
+Completed load for: 'res://addons/beehave/debug/global_debugger.gd' remapped 'res://addons/beehave/debug/global_debugger.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/dialogue_manager.gd remapped: res://addons/dialogue_manager/dialogue_manager.gd
+Loading resource: res://addons/dialogue_manager/test_scene.tscn remapped: res://addons/dialogue_manager/test_scene.tscn
+Loading resource: res://addons/dialogue_manager/test_scene.gd remapped: res://addons/dialogue_manager/test_scene.gd
+Completed load for: 'res://addons/dialogue_manager/test_scene.gd' remapped 'res://addons/dialogue_manager/test_scene.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/test_scene.tscn' remapped 'res://addons/dialogue_manager/test_scene.tscn' at thread -1
+Completed load for: 'res://addons/dialogue_manager/dialogue_manager.gd' remapped 'res://addons/dialogue_manager/dialogue_manager.gd' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd remapped: res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd
+Completed load for: 'res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd' remapped 'res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd' at thread -1
+Loaded system CA certificates
+Loading resource: res://spikes/ecs_api_probe/probe.tscn remapped: res://spikes/ecs_api_probe/probe.tscn
+Loading resource: res://spikes/ecs_api_probe/probe.gd remapped: res://spikes/ecs_api_probe/probe.gd
+Completed load for: 'res://spikes/ecs_api_probe/probe.gd' remapped 'res://spikes/ecs_api_probe/probe.gd' at thread -1
+Completed load for: 'res://spikes/ecs_api_probe/probe.tscn' remapped 'res://spikes/ecs_api_probe/probe.tscn' at thread -1
+Loading resource: res://scenes/loading_screens/loading_screen.tscn remapped: res://scenes/loading_screens/loading_screen.tscn
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn remapped: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd remapped: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd' remapped 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd' at thread -1
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn' remapped 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn' at thread -1
+Loading resource: res://scenes/loading_screens/loading_screen.gd remapped: res://scenes/loading_screens/loading_screen.gd
+Completed load for: 'res://scenes/loading_screens/loading_screen.gd' remapped 'res://scenes/loading_screens/loading_screen.gd' at thread -1
+Completed load for: 'res://scenes/loading_screens/loading_screen.tscn' remapped 'res://scenes/loading_screens/loading_screen.tscn' at thread -1
+[PROBE_BEGIN] entity_create.create_entity args=[]
+[PROBE_END] entity_create.create_entity result=<VECSEntity#-9223371993166903734>
+[PROBE_BEGIN] component_register args=["ProbePos"]
+ERROR: Error calling method from 'callv': 'VECSWorld::register_component': Method expected 2 argument(s), but called with 1.
+   at: callv (core/object/object.cpp:763)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=<null>
+[PROBE_BEGIN] component_register args=["ProbePos", "x:int,y:int"]
+ERROR: Error calling method from 'callv': 'VECSWorld::register_component': Cannot convert argument 2 from String to Array.
+   at: callv (core/object/object.cpp:763)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=<null>
+[PROBE_BEGIN] component_register args=["ProbePos", { "x": 2, "y": 2 }]
+ERROR: VortarisECS: component 'ProbePos' is already registered.
+   at: vortaris::ComponentRegistry::register_component (src\core\component_registry.cpp:120)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+ERROR: Error calling method from 'callv': 'VECSWorld::register_component': Cannot convert argument 2 from Dictionary to Array.
+   at: callv (core/object/object.cpp:763)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=<null>
+[PROBE_BEGIN] component_register args=["ProbePos", ["x", "y"]]
+ERROR: VortarisECS: each field of register_component must be a Dictionary {name, type, ...}.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:127)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": 2 }, { "name": "y", "type": 2 }]]
+ERROR: VortarisECS: unknown field type '2'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "int" }, { "name": "y", "type": "int" }]]
+ERROR: VortarisECS: unknown field type 'int'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "Int" }, { "name": "y", "type": "Int" }]]
+ERROR: VortarisECS: unknown field type 'Int'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "INT" }, { "name": "y", "type": "INT" }]]
+ERROR: VortarisECS: unknown field type 'INT'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "Integer" }, { "name": "y", "type": "Integer" }]]
+ERROR: VortarisECS: unknown field type 'Integer'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "integer" }, { "name": "y", "type": "integer" }]]
+ERROR: VortarisECS: unknown field type 'integer'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "i32" }, { "name": "y", "type": "i32" }]]
+ERROR: VortarisECS: unknown field type 'i32'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "int32" }, { "name": "y", "type": "int32" }]]
+ERROR: VortarisECS: unknown field type 'int32'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "int64" }, { "name": "y", "type": "int64" }]]
+ERROR: VortarisECS: unknown field type 'int64'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "float" }, { "name": "y", "type": "float" }]]
+ERROR: VortarisECS: unknown field type 'float'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "Float" }, { "name": "y", "type": "Float" }]]
+ERROR: VortarisECS: unknown field type 'Float'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "float32" }, { "name": "y", "type": "float32" }]]
+ERROR: VortarisECS: unknown field type 'float32'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "bool" }, { "name": "y", "type": "bool" }]]
+ERROR: VortarisECS: unknown field type 'bool'.
+   at: VECSWorld::register_component (src\gdscript\vecs_world.cpp:143)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=false
+[PROBE_BEGIN] component_register args=["ProbePos", [{ "name": "x", "type": "Bool" }, { "name": "y", "type": "Bool" }]]
+ERROR: VortarisECS: component 'ProbePos' is already registered.
+   at: vortaris::ComponentRegistry::register_component (src\core\component_registry.cpp:120)
+   GDScript backtrace (most recent call first):
+       [0] _probe_component_register_add (res://spikes/ecs_api_probe/probe.gd:181)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:32)
+[PROBE_END] component_register result=true
+[PROBE_BEGIN] component_add.add_component args=["ProbePos", { "x": 7, "y": 9 }]
+[PROBE_END] component_add.add_component result=<null>
+[PROBE_BEGIN] query.with_all args=[[]]
+[PROBE_END] query.with_all size=1 usec=7
+[PROBE_BEGIN] query.with_all args=[["ProbePos"]]
+[PROBE_END] query.with_all size=1 usec=2
+[PROBE_BEGIN] query.with_all args=[["ProbePos", "ProbeTag"]]
+ERROR: VortarisECS: unknown component 'ProbeTag' in query.
+   at: VECSQueryBuilder::resolve (src\gdscript\vecs_query_builder.cpp:32)
+   GDScript backtrace (most recent call first):
+       [0] _probe_query_semantics (res://spikes/ecs_api_probe/probe.gd:288)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:33)
+[PROBE_END] query.with_all size=1 usec=3
+[PROBE_BEGIN] query.with_all args=[["NotRegisteredComponent"]]
+ERROR: VortarisECS: unknown component 'NotRegisteredComponent' in query.
+   at: VECSQueryBuilder::resolve (src\gdscript\vecs_query_builder.cpp:32)
+   GDScript backtrace (most recent call first):
+       [0] _probe_query_semantics (res://spikes/ecs_api_probe/probe.gd:288)
+       [1] _ready (res://spikes/ecs_api_probe/probe.gd:33)
+[PROBE_END] query.with_all size=1 usec=2
+[PROBE_BEGIN] query.with_any args=[["ProbePos"]]
+[PROBE_END] query.with_any size=1 usec=2
+[PROBE_BEGIN] serialization.serialize_snapshot_json_string
+[PROBE_END] serialization.serialize result_len=99
+[PROBE_BEGIN] serialization.deserialize_snapshot_json len=99
+[PROBE_END] serialization.deserialize result=true
+[PROBE_REPORT] user://ecs_api_probe_report.json (49940 bytes)

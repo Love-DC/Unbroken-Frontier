@@ -1,0 +1,220 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+TextServer: Added interface "Dummy"
+TextServer: Added interface "ICU / HarfBuzz / Graphite (Built-in)"
+Accessibility: AccessKit driver loaded.
+Native OpenGL API detected: 3.3: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+Accessibility: window 0 adapter created.
+SDL: Init OK!
+Using "winink" pen tablet driver...
+Shader 'CanvasSdfShaderGLES3' SHA256: de6f7d75cd8e9de7cf6338e98eafda7e0c0c84940d74783cefe03849ea06902a
+Shader 'SkeletonShaderGLES3' SHA256: f6a7d2e1a5d526d1dca14f4be5997fdf697373f8c705d5ae8dcb1a0bd8c8e2cf
+Shader 'ParticlesShaderGLES3' SHA256: bcb190dfa56c126180220e17a5df53642121343d1ddc9e3236bfadaaf9c50be8
+Shader 'ParticlesCopyShaderGLES3' SHA256: 30c5e0381b594be7593fe1afa2bcf3f71d01f4afcaef15c543a97974a3baa402
+Shader 'CopyShaderGLES3' SHA256: 82f3e9a986fa7f7e856544ab49aff6f94d653d5ab0583dfd5816dd6aea9b5b0f
+Shader 'CubemapFilterShaderGLES3' SHA256: c259d0b29daefc50b92b35624d4722c97a3e5733e758d5f0433c364be2ee3fdf
+Shader 'GlowShaderGLES3' SHA256: a9ed18e5b766a0dd3f48e3e7849d4e8c8bd2c90db8b6e14c1f6455bd6f9a2b8e
+Shader 'PostShaderGLES3' SHA256: 1b926a327f133f513315a74838498037c62affdbf0aefa1f359078a8d0124681
+Shader 'FeedShaderGLES3' SHA256: 0fe8bfdab75216921b45feb5cc4c554d63ae7b82ddde66a2e47c2bd9ac478d8c
+Shader 'CanvasShaderGLES3' SHA256: 0a43d1e68631c0a75146e67fb8302d29aca14187c52d9392615bebb7c8a38ab5
+Shader 'CanvasOcclusionShaderGLES3' SHA256: 20470370bc3f545a8876b6e458a853e33f650c9712805ea0d0f588f559cc4b3e
+Shader 'SceneShaderGLES3' SHA256: 641998bccf6aa3a15cec19a2cc2edf26bc67f35fa3f13733f02c63eb4f6fb03e
+Shader 'SkyShaderGLES3' SHA256: 786ac65eb0981f5aa535f2bb40f094931ec599d034efdf5db15b9c9f796fcafc
+Shader 'TexBlitShaderGLES3' SHA256: ff4ff3f2d89a2d6b37bf36b714bc7a9484794d8299f787d9071e3edfe8572704
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+WASAPI: Activated output_device using IAudioClient3 interface
+WASAPI: wFormatTag = 65534
+WASAPI: nChannels = 2
+WASAPI: nSamplesPerSec = 48000
+WASAPI: nAvgBytesPerSec = 384000
+WASAPI: nBlockAlign = 8
+WASAPI: wBitsPerSample = 32
+WASAPI: cbSize = 22
+WASAPI: mix_rate = 48000
+WASAPI: fundamental_period_frames = 480
+WASAPI: min_period_frames = 480
+WASAPI: max_period_frames = 480
+WASAPI: selected a period frame size of 480
+WASAPI: detected 2 channels
+WASAPI: audio buffer frames: 480 calculated latency: 10ms
+
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' at thread -1
+TextServer: Primary interface set to: "ICU / HarfBuzz / Graphite (Built-in)".
+[vortarisecs] world created
+Loading resource: res://default_bus_layout.tres remapped: res://default_bus_layout.tres
+Completed load for: 'res://default_bus_layout.tres' remapped 'res://default_bus_layout.tres' at thread -1
+CORE API HASH: 2004498165
+EDITOR API HASH: 1696660745
+SceneTreeFTI: traversal method DEFAULT
+Loading resource: res://default_env.tres remapped: res://default_env.tres
+Completed load for: 'res://default_env.tres' remapped 'res://default_env.tres' at thread -1
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn remapped: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd remapped: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd' remapped 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd' at thread -1
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn' remapped 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn' at thread -1
+Loading resource: res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn remapped: res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn
+Loading resource: res://addons/maaacks_music_controller/base/scripts/music_controller.gd remapped: res://addons/maaacks_music_controller/base/scripts/music_controller.gd
+Completed load for: 'res://addons/maaacks_music_controller/base/scripts/music_controller.gd' remapped 'res://addons/maaacks_music_controller/base/scripts/music_controller.gd' at thread -1
+Completed load for: 'res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn' remapped 'res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn' at thread -1
+Loading resource: res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn remapped: res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn
+Loading resource: res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd remapped: res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd
+Completed load for: 'res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd' remapped 'res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd' at thread -1
+Completed load for: 'res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn' remapped 'res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn' at thread -1
+Loading resource: res://addons/beehave/metrics/beehave_global_metrics.gd remapped: res://addons/beehave/metrics/beehave_global_metrics.gd
+Completed load for: 'res://addons/beehave/metrics/beehave_global_metrics.gd' remapped 'res://addons/beehave/metrics/beehave_global_metrics.gd' at thread -1
+Loading resource: res://addons/beehave/debug/global_debugger.gd remapped: res://addons/beehave/debug/global_debugger.gd
+Completed load for: 'res://addons/beehave/debug/global_debugger.gd' remapped 'res://addons/beehave/debug/global_debugger.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/dialogue_manager.gd remapped: res://addons/dialogue_manager/dialogue_manager.gd
+Loading resource: res://addons/dialogue_manager/test_scene.tscn remapped: res://addons/dialogue_manager/test_scene.tscn
+Loading resource: res://addons/dialogue_manager/test_scene.gd remapped: res://addons/dialogue_manager/test_scene.gd
+Completed load for: 'res://addons/dialogue_manager/test_scene.gd' remapped 'res://addons/dialogue_manager/test_scene.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/test_scene.tscn' remapped 'res://addons/dialogue_manager/test_scene.tscn' at thread -1
+Completed load for: 'res://addons/dialogue_manager/dialogue_manager.gd' remapped 'res://addons/dialogue_manager/dialogue_manager.gd' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd remapped: res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd
+Completed load for: 'res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd' remapped 'res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd' at thread -1
+Loaded system CA certificates
+Loading resource: res://scenes/opening/opening.tscn remapped: res://scenes/opening/opening.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/opening/opening.tscn remapped: res://addons/maaacks_game_template/base/nodes/opening/opening.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/opening/opening.gd remapped: res://addons/maaacks_game_template/base/nodes/opening/opening.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/opening/opening.gd' remapped 'res://addons/maaacks_game_template/base/nodes/opening/opening.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/nodes/config/start_up/start_up.tscn remapped: res://addons/maaacks_game_template/base/nodes/config/start_up/start_up.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/config/start_up/start_up.gd remapped: res://addons/maaacks_game_template/base/nodes/config/start_up/start_up.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/config/start_up/start_up.gd' remapped 'res://addons/maaacks_game_template/base/nodes/config/start_up/start_up.gd' at thread -1
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/config/start_up/start_up.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/config/start_up/start_up.tscn' at thread -1
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/opening/opening.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/opening/opening.tscn' at thread -1
+Loading resource: res://assets/godot_engine_logo/logo_vertical_color_dark.png remapped: res://assets/godot_engine_logo/logo_vertical_color_dark.png
+Loading resource: res://.godot/imported/logo_vertical_color_dark.png-056a6f9bbcf3b5b4e6d6f8f5f4aa19c6.ctex remapped: res://.godot/imported/logo_vertical_color_dark.png-056a6f9bbcf3b5b4e6d6f8f5f4aa19c6.ctex
+Completed load for: 'res://assets/godot_engine_logo/logo_vertical_color_dark.png' remapped 'res://assets/godot_engine_logo/logo_vertical_color_dark.png' at thread -1
+Completed load for: 'res://scenes/opening/opening.tscn' remapped 'res://scenes/opening/opening.tscn' at thread -1
+Loading resource: res://scenes/loading_screens/loading_screen.tscn remapped: res://scenes/loading_screens/loading_screen.tscn
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn remapped: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd remapped: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd' remapped 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd' at thread -1
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn' remapped 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn' at thread -1
+Loading resource: res://scenes/loading_screens/loading_screen.gd remapped: res://scenes/loading_screens/loading_screen.gd
+Completed load for: 'res://scenes/loading_screens/loading_screen.gd' remapped 'res://scenes/loading_screens/loading_screen.gd' at thread -1
+Completed load for: 'res://scenes/loading_screens/loading_screen.tscn' remapped 'res://scenes/loading_screens/loading_screen.tscn' at thread -1
+Loading resource: res://scenes/menus/main_menu/main_menu.tscn remapped: res://scenes/menus/main_menu/main_menu.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/utilities/capture_focus.gd remapped: res://addons/maaacks_game_template/base/nodes/utilities/capture_focus.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/utilities/capture_focus.gd' remapped 'res://addons/maaacks_game_template/base/nodes/utilities/capture_focus.gd' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/labels/config_version_label.gd remapped: res://addons/maaacks_game_template/base/nodes/labels/config_version_label.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/labels/config_version_label.gd' remapped 'res://addons/maaacks_game_template/base/nodes/labels/config_version_label.gd' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.tscn remapped: res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/popup_window_panel.tscn remapped: res://addons/maaacks_game_template/base/nodes/windows/popup_window_panel.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/window_panel.tscn remapped: res://addons/maaacks_game_template/base/nodes/windows/window_panel.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/window_panel.gd remapped: res://addons/maaacks_game_template/base/nodes/windows/window_panel.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/window_panel.gd' remapped 'res://addons/maaacks_game_template/base/nodes/windows/window_panel.gd' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/window_panel.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/windows/window_panel.tscn' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/popup_window_panel.gd remapped: res://addons/maaacks_game_template/base/nodes/windows/popup_window_panel.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/popup_window_panel.gd' remapped 'res://addons/maaacks_game_template/base/nodes/windows/popup_window_panel.gd' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/popup_parent.tscn remapped: res://addons/maaacks_game_template/base/nodes/windows/popup_parent.tscn
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/popup_parent.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/windows/popup_parent.tscn' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/popup_window_panel.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/windows/popup_window_panel.tscn' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.gd remapped: res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.gd' remapped 'res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.gd' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.tscn' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/labels/config_name_label.gd remapped: res://addons/maaacks_game_template/base/nodes/labels/config_name_label.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/labels/config_name_label.gd' remapped 'res://addons/maaacks_game_template/base/nodes/labels/config_name_label.gd' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.tscn' at thread 0
+Loading resource: res://scenes/menus/main_menu/main_menu.gd remapped: res://scenes/menus/main_menu/main_menu.gd
+Completed load for: 'res://scenes/menus/main_menu/main_menu.gd' remapped 'res://scenes/menus/main_menu/main_menu.gd' at thread 0
+Loading resource: res://scenes/windows/main_menu_options_window.tscn remapped: res://scenes/windows/main_menu_options_window.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.tscn remapped: res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd remapped: res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd' remapped 'res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.tscn' at thread 0
+Loading resource: res://scenes/menus/options_menu/master_options_menu_with_tabs.tscn remapped: res://scenes/menus/options_menu/master_options_menu_with_tabs.tscn
+Loading resource: res://scenes/menus/options_menu/master_options_menu_with_tabs.gd remapped: res://scenes/menus/options_menu/master_options_menu_with_tabs.gd
+Completed load for: 'res://scenes/menus/options_menu/master_options_menu_with_tabs.gd' remapped 'res://scenes/menus/options_menu/master_options_menu_with_tabs.gd' at thread 0
+Loading resource: res://scenes/menus/options_menu/input/input_options_menu.tscn remapped: res://scenes/menus/options_menu/input/input_options_menu.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_options_menu.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_options_menu.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_options_menu.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_options_menu.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_options_menu.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_options_menu.gd' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_device_table.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_device_table.tscn
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_device_table.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_device_table.tscn' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_table.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_table.tscn
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_table.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_table.tscn' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_tree.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_tree.tscn
+Loading resource: res://addons/maaacks_game_template/base/assets/remapping_input_icons/addition_symbol.png remapped: res://addons/maaacks_game_template/base/assets/remapping_input_icons/addition_symbol.png
+Loading resource: res://.godot/imported/addition_symbol.png-e8a7f3ce4d91474fb1dc85f298d0b607.ctex remapped: res://.godot/imported/addition_symbol.png-e8a7f3ce4d91474fb1dc85f298d0b607.ctex
+Completed load for: 'res://addons/maaacks_game_template/base/assets/remapping_input_icons/addition_symbol.png' remapped 'res://addons/maaacks_game_template/base/assets/remapping_input_icons/addition_symbol.png' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/assets/remapping_input_icons/subtraction_symbol.png remapped: res://addons/maaacks_game_template/base/assets/remapping_input_icons/subtraction_symbol.png
+Loading resource: res://.godot/imported/subtraction_symbol.png-88291598586ab54d7f002593f7569b3e.ctex remapped: res://.godot/imported/subtraction_symbol.png-88291598586ab54d7f002593f7569b3e.ctex
+Completed load for: 'res://addons/maaacks_game_template/base/assets/remapping_input_icons/subtraction_symbol.png' remapped 'res://addons/maaacks_game_template/base/assets/remapping_input_icons/subtraction_symbol.png' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_tree.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_tree.tscn' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/key_assignment_window.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/key_assignment_window.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/key_assignment_window.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/key_assignment_window.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/key_assignment_window.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/key_assignment_window.gd' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/key_assignment_window.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/key_assignment_window.tscn' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_options_menu.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_options_menu.tscn' at thread 0
+Loading resource: res://scenes/menus/options_menu/input/input_icon_mapper.tscn remapped: res://scenes/menus/options_menu/input/input_icon_mapper.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_icon_mapper.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_icon_mapper.tscn
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_icon_mapper.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_icon_mapper.tscn' at thread 0
+Completed load for: 'res://scenes/menus/options_menu/input/input_icon_mapper.tscn' remapped 'res://scenes/menus/options_menu/input/input_icon_mapper.tscn' at thread 0
+Completed load for: 'res://scenes/menus/options_menu/input/input_options_menu.tscn' remapped 'res://scenes/menus/options_menu/input/input_options_menu.tscn' at thread 0
+Loading resource: res://scenes/menus/options_menu/input/input_extras_menu.tscn remapped: res://scenes/menus/options_menu/input/input_extras_menu.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/slider_option_control.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/slider_option_control.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/option_control.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/option_control.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/option_control.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/option_control.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/option_control.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/option_control.gd' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/option_control.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/option_control.tscn' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/slider_option_control.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/slider_option_control.tscn' at thread 0
+Completed load for: 'res://scenes/menus/options_menu/input/input_extras_menu.tscn' remapped 'res://scenes/menus/options_menu/input/input_extras_menu.tscn' at thread 0
+Loading resource: res://scenes/menus/options_menu/audio/audio_options_menu.tscn remapped: res://scenes/menus/options_menu/audio/audio_options_menu.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/audio/audio_options_menu.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/audio/audio_options_menu.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/audio/audio_options_menu.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/audio/audio_options_menu.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/audio/audio_options_menu.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/audio/audio_options_menu.gd' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/toggle_option_control.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/toggle_option_control.tscn
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/toggle_option_control.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/toggle_option_control.tscn' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/audio/audio_options_menu.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/audio/audio_options_menu.tscn' at thread 0
+Loading resource: res://scenes/menus/options_menu/audio/audio_input_option_control.tscn remapped: res://scenes/menus/options_menu/audio/audio_input_option_control.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.gd' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.tscn' at thread 0
+Loading resource: res://scenes/menus/options_menu/audio/audio_input_option_control.gd remapped: res://scenes/menus/options_menu/audio/audio_input_option_control.gd
+Completed load for: 'res://scenes/menus/options_menu/audio/audio_input_option_control.gd' remapped 'res://scenes/menus/options_menu/audio/audio_input_option_control.gd' at thread 0
+Completed load for: 'res://scenes/menus/options_menu/audio/audio_input_option_control.tscn' remapped 'res://scenes/menus/options_menu/audio/audio_input_option_control.tscn' at thread 0
+Completed load for: 'res://scenes/menus/options_menu/audio/audio_options_menu.tscn' remapped 'res://scenes/menus/options_menu/audio/audio_options_menu.tscn' at thread 0
+Loading resource: res://scenes/menus/options_menu/video/video_options_menu_with_extras.tscn remapped: res://scenes/menus/options_menu/video/video_options_menu_with_extras.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/video/video_options_menu.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/video/video_options_menu.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/video/video_options_menu.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/video/video_options_menu.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/video/video_options_menu.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/video/video_options_menu.gd' at thread 0
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.tscn remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.gd' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.tscn' at thread 0
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/video/video_options_menu.tscn' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/video/video_options_menu.tscn' at thread 0
+Completed load for: 'res://scenes/menus/options_menu/video/video_options_menu_with_extras.tscn' remapped 'res://scenes/menus/options_menu/video/video_options_menu_with_extras.tscn' at thread 0
+Loading resource: res://scenes/menus/options_menu/game/game_options_menu.tscn remapped: res://scenes/menus/options_menu/game/game_options_menu.tscn
+Loading resource: res://scenes/menus/options_menu/game/game_options_menu.gd remapped: res://scenes/menus/options_menu/game/game_options_menu.gd
+Completed load for: 'res://scenes/menus/options_menu/game/game_options_menu.gd' remapped 'res://scenes/menus/options_menu/game/game_options_menu.gd' at thread 0
+Loading resource: res://scenes/menus/options_menu/game/reset_game_control/reset_game_control.tscn remapped: res://scenes/menus/options_menu/game/reset_game_control/reset_game_control.tscn
+Loading resource: res://scenes/menus/options_menu/game/reset_game_control/reset_game_control.gd remapped: res://scenes/menus/options_menu/game/reset_game_control/reset_game_control.gd
+Completed load for: 'res://scenes/menus/options_menu/game/reset_game_control/reset_game_control.gd' remapped 'res://scenes/menus/options_menu/game/reset_game_control/reset_game_control.gd' at thread 0
+Completed load for: 'res://scenes/menus/options_menu/game/reset_game_control/reset_game_control.tscn' remapped 'res://scenes/menus/options_menu/game/reset_game_control/reset_game_control.tscn' at thread 0
+Completed load for: 'res://scenes/menus/options_menu/game/game_options_menu.tscn' remapped 'res://scenes/menus/options_menu/game/game_options_menu.tscn' at thread 0
+Completed load for: 'res://scenes/menus/options_menu/master_options_menu_with_tabs.tscn' remapped 'res://scenes/menus/options_menu/master_options_menu_with_tabs.tscn' at thread 0
+Completed load for: 'res://scenes/windows/main_menu_options_window.tscn' remapped 'res://scenes/windows/main_menu_options_window.tscn' at thread 0
+Loading resource: res://scenes/windows/main_menu_credits_window.tscn remapped: res://scenes/windows/main_menu_credits_window.tscn
+Loading resource: res://scenes/windows/main_menu_credits_window.gd remapped: res://scenes/windows/main_menu_credits_window.gd
+Completed load for: 'res://scenes/windows/main_menu_credits_window.gd' remapped 'res://scenes/windows/main_menu_credits_window.gd' at thread 0
+Loading resource: res://scenes/credits/scrollable_credits.tscn remapped: res://scenes/credits/scrollable_credits.tscn
+Loading resource: res://scenes/credits/scrollable_credits.gd remapped: res://scenes/credits/scrollable_credits.gd
+Completed load for: 'res://scenes/credits/scrollable_credits.gd' remapped 'res://scenes/credits/scrollable_credits.gd' at thread 0
+Loading resource: res://scenes/credits/credits_label.tscn remapped: res://scenes/credits/credits_label.tscn
+Loading resource: res://addons/maaacks_game_template/base/nodes/labels/credits_label.gd remapped: res://addons/maaacks_game_template/base/nodes/labels/credits_label.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/labels/credits_label.gd' remapped 'res://addons/maaacks_game_template/base/nodes/labels/credits_label.gd' at thread 0
+Completed load for: 'res://scenes/credits/credits_label.tscn' remapped 'res://scenes/credits/credits_label.tscn' at thread 0
+Completed load for: 'res://scenes/credits/scrollable_credits.tscn' remapped 'res://scenes/credits/scrollable_credits.tscn' at thread 0
+Completed load for: 'res://scenes/windows/main_menu_credits_window.tscn' remapped 'res://scenes/windows/main_menu_credits_window.tscn' at thread 0
+Completed load for: 'res://scenes/menus/main_menu/main_menu.tscn' remapped 'res://scenes/menus/main_menu/main_menu.tscn' at thread 0

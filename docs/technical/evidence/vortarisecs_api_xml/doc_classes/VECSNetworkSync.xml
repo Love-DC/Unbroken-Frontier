@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VECSNetworkSync" inherits="Node" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+	</brief_description>
+	<description>
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="bind_world">
+			<return type="void" />
+			<param index="0" name="world" type="VECSWorld" />
+			<description>
+			</description>
+		</method>
+		<method name="get_direct_peer" qualifiers="const">
+			<return type="VECSNetworkSync" />
+			<description>
+			</description>
+		</method>
+		<method name="get_session_id" qualifiers="const">
+			<return type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="get_strategy" qualifiers="const">
+			<return type="VECSSyncStrategy" />
+			<description>
+			</description>
+		</method>
+		<method name="is_server" qualifiers="const">
+			<return type="bool" />
+			<description>
+			</description>
+		</method>
+		<method name="request_full_state">
+			<return type="void" />
+			<description>
+			</description>
+		</method>
+		<method name="reset">
+			<return type="void" />
+			<description>
+			</description>
+		</method>
+		<method name="set_direct_peer">
+			<return type="void" />
+			<param index="0" name="peer" type="VECSNetworkSync" />
+			<description>
+			</description>
+		</method>
+		<method name="set_server">
+			<return type="void" />
+			<param index="0" name="value" type="bool" />
+			<description>
+			</description>
+		</method>
+		<method name="set_session_id">
+			<return type="void" />
+			<param index="0" name="value" type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="set_strategy">
+			<return type="void" />
+			<param index="0" name="strategy" type="VECSSyncStrategy" />
+			<description>
+			</description>
+		</method>
+		<method name="tick">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+			</description>
+		</method>
+	</methods>
+</class>

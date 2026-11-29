@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VECSSystem" inherits="Node" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+	</brief_description>
+	<description>
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_script_process" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+			</description>
+		</method>
+		<method name="get_system_name" qualifiers="const">
+			<return type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="get_world_node" qualifiers="const">
+			<return type="VECSWorld" />
+			<description>
+			</description>
+		</method>
+		<method name="handle">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+			</description>
+		</method>
+		<method name="set_world_node">
+			<return type="void" />
+			<param index="0" name="world" type="VECSWorld" />
+			<description>
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="active" type="bool" setter="set_active" getter="get_active" default="true">
+		</member>
+		<member name="flush_mode" type="int" setter="set_flush_mode" getter="get_flush_mode" default="0">
+		</member>
+		<member name="group" type="String" setter="set_group" getter="get_group" default="&quot;&quot;">
+		</member>
+		<member name="paused" type="bool" setter="set_paused" getter="get_paused" default="false">
+		</member>
+		<member name="tick_interval" type="float" setter="set_tick_interval" getter="get_tick_interval" default="0.0">
+		</member>
+	</members>
+	<constants>
+		<constant name="PER_SYSTEM" value="0" enum="FlushMode">
+		</constant>
+		<constant name="PER_GROUP" value="1" enum="FlushMode">
+		</constant>
+		<constant name="MANUAL" value="2" enum="FlushMode">
+		</constant>
+	</constants>
+</class>

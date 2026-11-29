@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VECSQueryBuilder" inherits="RefCounted" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+	</brief_description>
+	<description>
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="changed">
+			<return type="VECSQueryBuilder" />
+			<param index="0" name="names" type="Array" default="[]" />
+			<description>
+			</description>
+		</method>
+		<method name="count">
+			<return type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="enabled">
+			<return type="VECSQueryBuilder" />
+			<description>
+			</description>
+		</method>
+		<method name="execute">
+			<return type="Array" />
+			<description>
+			</description>
+		</method>
+		<method name="execute_one">
+			<return type="VECSEntity" />
+			<description>
+			</description>
+		</method>
+		<method name="field_equals">
+			<return type="VECSQueryBuilder" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="field" type="String" />
+			<param index="2" name="value" type="Variant" />
+			<description>
+			</description>
+		</method>
+		<method name="get_last_execution_time_usec" qualifiers="const">
+			<return type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="order_by">
+			<return type="VECSQueryBuilder" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="field" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="order_by_id">
+			<return type="VECSQueryBuilder" />
+			<description>
+			</description>
+		</method>
+		<method name="where">
+			<return type="VECSQueryBuilder" />
+			<param index="0" name="predicate" type="Callable" />
+			<description>
+			</description>
+		</method>
+		<method name="with_all">
+			<return type="VECSQueryBuilder" />
+			<param index="0" name="names" type="Array" />
+			<description>
+			</description>
+		</method>
+		<method name="with_any">
+			<return type="VECSQueryBuilder" />
+			<param index="0" name="names" type="Array" />
+			<description>
+			</description>
+		</method>
+		<method name="with_none">
+			<return type="VECSQueryBuilder" />
+			<param index="0" name="names" type="Array" />
+			<description>
+			</description>
+		</method>
+	</methods>
+</class>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VECSCommandBuffer" inherits="RefCounted" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+	</brief_description>
+	<description>
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_component">
+			<return type="void" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<param index="1" name="type_name" type="String" />
+			<param index="2" name="fields" type="Dictionary" default="{}" />
+			<description>
+			</description>
+		</method>
+		<method name="add_entity">
+			<return type="void" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<description>
+			</description>
+		</method>
+		<method name="flush">
+			<return type="void" />
+			<description>
+			</description>
+		</method>
+		<method name="remove_component">
+			<return type="void" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<param index="1" name="type_name" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="remove_entity">
+			<return type="void" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<description>
+			</description>
+		</method>
+		<method name="size" qualifiers="const">
+			<return type="int" />
+			<description>
+			</description>
+		</method>
+	</methods>
+</class>

@@ -1,0 +1,362 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VECSWorld" inherits="Node" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+	</brief_description>
+	<description>
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_observer">
+			<return type="void" />
+			<param index="0" name="observer" type="VECSObserver" />
+			<description>
+			</description>
+		</method>
+		<method name="add_system">
+			<return type="void" />
+			<param index="0" name="system" type="VECSSystem" />
+			<description>
+			</description>
+		</method>
+		<method name="commands">
+			<return type="VECSCommandBuffer" />
+			<description>
+			</description>
+		</method>
+		<method name="compact">
+			<return type="void" />
+			<description>
+			</description>
+		</method>
+		<method name="copy_entity_to">
+			<return type="Dictionary" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<param index="1" name="target" type="VECSWorld" />
+			<description>
+			</description>
+		</method>
+		<method name="create_entity">
+			<return type="VECSEntity" />
+			<description>
+			</description>
+		</method>
+		<method name="create_entity_pooled">
+			<return type="VECSEntity" />
+			<description>
+			</description>
+		</method>
+		<method name="create_entity_preassigned">
+			<return type="VECSEntity" />
+			<param index="0" name="id" type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="create_observer">
+			<return type="VECSObserver" />
+			<param index="0" name="callable" type="Callable" />
+			<param index="1" name="opts" type="Dictionary" default="{}" />
+			<description>
+			</description>
+		</method>
+		<method name="create_with_components">
+			<return type="VECSEntity" />
+			<param index="0" name="def_id" type="int" />
+			<param index="1" name="components" type="Dictionary" />
+			<description>
+			</description>
+		</method>
+		<method name="debug_set_field">
+			<return type="Dictionary" />
+			<param index="0" name="entity_id" type="int" />
+			<param index="1" name="comp" type="String" />
+			<param index="2" name="field" type="String" />
+			<param index="3" name="value" type="Variant" />
+			<description>
+			</description>
+		</method>
+		<method name="deserialize_snapshot">
+			<return type="bool" />
+			<param index="0" name="data" type="PackedByteArray" />
+			<description>
+			</description>
+		</method>
+		<method name="deserialize_snapshot_json">
+			<return type="bool" />
+			<param index="0" name="data" type="Variant" />
+			<description>
+			</description>
+		</method>
+		<method name="deserialize_snapshot_json_mapped">
+			<return type="Dictionary" />
+			<param index="0" name="data" type="Variant" />
+			<description>
+			</description>
+		</method>
+		<method name="destroy_entity">
+			<return type="void" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<description>
+			</description>
+		</method>
+		<method name="destroy_entity_pooled">
+			<return type="void" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<description>
+			</description>
+		</method>
+		<method name="each">
+			<return type="void" />
+			<param index="0" name="components" type="Array" />
+			<param index="1" name="callable" type="Callable" />
+			<description>
+			</description>
+		</method>
+		<method name="emit_event">
+			<return type="int" />
+			<param index="0" name="name" type="String" />
+			<param index="1" name="entity" type="VECSEntity" />
+			<param index="2" name="payload" type="Variant" default="null" />
+			<description>
+			</description>
+		</method>
+		<method name="entities_to_data">
+			<return type="Array" />
+			<param index="0" name="max_entities" type="int" default="0" />
+			<description>
+			</description>
+		</method>
+		<method name="entity" qualifiers="const">
+			<return type="VECSEntity" />
+			<param index="0" name="id" type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="entity_count" qualifiers="const">
+			<return type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="find_by_components">
+			<return type="VECSEntity" />
+			<param index="0" name="components" type="Array" />
+			<description>
+			</description>
+		</method>
+		<method name="get_component_type">
+			<return type="VECSComponentType" />
+			<param index="0" name="name" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="get_debug_stats" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+			</description>
+		</method>
+		<method name="get_field">
+			<return type="Variant" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<param index="1" name="comp" type="String" />
+			<param index="2" name="field" type="String" />
+			<param index="3" name="default" type="Variant" default="null" />
+			<description>
+			</description>
+		</method>
+		<method name="get_snapshot_data">
+			<return type="Dictionary" />
+			<description>
+			</description>
+		</method>
+		<method name="get_world">
+			<return type="VECSWorld" />
+			<description>
+			</description>
+		</method>
+		<method name="has_entity" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="id" type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="is_alive" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<description>
+			</description>
+		</method>
+		<method name="is_verbose" qualifiers="const">
+			<return type="bool" />
+			<description>
+			</description>
+		</method>
+		<method name="merge_world">
+			<return type="Dictionary" />
+			<param index="0" name="source" type="VECSWorld" />
+			<description>
+			</description>
+		</method>
+		<method name="off">
+			<return type="void" />
+			<param index="0" name="subscription_id" type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="on_changed">
+			<return type="VECSObserver" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="opts" type="Dictionary" />
+			<description>
+			</description>
+		</method>
+		<method name="on_event">
+			<return type="VECSObserver" />
+			<param index="0" name="name" type="String" />
+			<param index="1" name="callable" type="Callable" />
+			<description>
+			</description>
+		</method>
+		<method name="on_field_changed">
+			<return type="int" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="field" type="String" />
+			<param index="2" name="callable" type="Callable" />
+			<description>
+			</description>
+		</method>
+		<method name="pool_size" qualifiers="const">
+			<return type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="process">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<param index="1" name="group" type="String" default="&quot;&quot;" />
+			<description>
+			</description>
+		</method>
+		<method name="query">
+			<return type="VECSQueryBuilder" />
+			<description>
+			</description>
+		</method>
+		<method name="register_component">
+			<return type="bool" />
+			<param index="0" name="name" type="String" />
+			<param index="1" name="fields" type="Array" />
+			<description>
+			</description>
+		</method>
+		<method name="register_components">
+			<return type="bool" />
+			<param index="0" name="components" type="Dictionary" />
+			<description>
+			</description>
+		</method>
+		<method name="register_components_from_csv">
+			<return type="int" />
+			<param index="0" name="path" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="remap_reference">
+			<return type="void" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<param index="1" name="comp" type="String" />
+			<param index="2" name="field" type="String" />
+			<param index="3" name="map" type="Dictionary" />
+			<description>
+			</description>
+		</method>
+		<method name="remove_observer">
+			<return type="void" />
+			<param index="0" name="observer" type="VECSObserver" />
+			<description>
+			</description>
+		</method>
+		<method name="remove_system">
+			<return type="void" />
+			<param index="0" name="system" type="VECSSystem" />
+			<description>
+			</description>
+		</method>
+		<method name="serialize_snapshot" qualifiers="const">
+			<return type="PackedByteArray" />
+			<description>
+			</description>
+		</method>
+		<method name="serialize_snapshot_json">
+			<return type="Dictionary" />
+			<description>
+			</description>
+		</method>
+		<method name="serialize_snapshot_json_string">
+			<return type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="set_entity_range">
+			<return type="void" />
+			<param index="0" name="base" type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="set_field">
+			<return type="void" />
+			<param index="0" name="entity" type="VECSEntity" />
+			<param index="1" name="comp" type="String" />
+			<param index="2" name="field" type="String" />
+			<param index="3" name="value" type="Variant" />
+			<description>
+			</description>
+		</method>
+		<method name="set_verbose">
+			<return type="void" />
+			<param index="0" name="on" type="bool" />
+			<description>
+			</description>
+		</method>
+		<method name="shutdown">
+			<return type="void" />
+			<description>
+			</description>
+		</method>
+		<method name="spawn">
+			<return type="VECSEntity" />
+			<param index="0" name="components" type="Dictionary" />
+			<description>
+			</description>
+		</method>
+		<method name="spawn_from_data">
+			<return type="Array" />
+			<param index="0" name="entities" type="Array" />
+			<description>
+			</description>
+		</method>
+		<method name="spawn_from_data_mapped">
+			<return type="Dictionary" />
+			<param index="0" name="entities" type="Array" />
+			<description>
+			</description>
+		</method>
+		<method name="subscribe_event">
+			<return type="int" />
+			<param index="0" name="name" type="String" />
+			<param index="1" name="callable" type="Callable" />
+			<description>
+			</description>
+		</method>
+		<method name="system_count" qualifiers="const">
+			<return type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="unsubscribe_event">
+			<return type="void" />
+			<param index="0" name="subscription_id" type="int" />
+			<description>
+			</description>
+		</method>
+	</methods>
+</class>

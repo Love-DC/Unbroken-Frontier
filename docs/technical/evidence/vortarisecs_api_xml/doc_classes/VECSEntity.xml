@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VECSEntity" inherits="RefCounted" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+	</brief_description>
+	<description>
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_component">
+			<return type="void" />
+			<param index="0" name="type_name" type="String" />
+			<param index="1" name="fields" type="Dictionary" default="{}" />
+			<description>
+			</description>
+		</method>
+		<method name="equals" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="other" type="VECSEntity" />
+			<description>
+			</description>
+		</method>
+		<method name="get_component" qualifiers="const">
+			<return type="VECSComponent" />
+			<param index="0" name="type_name" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="get_component_types" qualifiers="const">
+			<return type="Array" />
+			<description>
+			</description>
+		</method>
+		<method name="get_id" qualifiers="const">
+			<return type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="getf" qualifiers="const">
+			<return type="Variant" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="field" type="String" />
+			<param index="2" name="default" type="Variant" default="null" />
+			<description>
+			</description>
+		</method>
+		<method name="getf_bool" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="field" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="getf_float" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="field" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="getf_int" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="field" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="getf_string" qualifiers="const">
+			<return type="String" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="field" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="getf_vector" qualifiers="const">
+			<return type="Variant" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="field" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="has_component" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="type_name" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="hash_value" qualifiers="const">
+			<return type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="is_alive" qualifiers="const">
+			<return type="bool" />
+			<description>
+			</description>
+		</method>
+		<method name="remove_component">
+			<return type="void" />
+			<param index="0" name="type_name" type="String" />
+			<description>
+			</description>
+		</method>
+		<method name="setf">
+			<return type="void" />
+			<param index="0" name="comp" type="String" />
+			<param index="1" name="field" type="String" />
+			<param index="2" name="value" type="Variant" />
+			<description>
+			</description>
+		</method>
+	</methods>
+</class>

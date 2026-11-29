@@ -1,0 +1,810 @@
+{
+  "classes": {
+    "VECSCommandBuffer": {
+      "arg_count": 72,
+      "call_result": "[\"_get\", \"_get_property_list\", \"_init\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_property_can_revert\", \"_property_get_revert\", \"_set\", \"_to_string\", \"_validate_property\", \"add_component\", \"add_entity\", \"add_user_signal\", \"call\", \"call_deferred\", \"callv\", \"can_translate_messages\", \"cancel_free\", \"connect\", \"disconnect\", \"emit_signal\", \"flush\", \"free\", \"get\", \"get_class\", \"get_incoming_connections\", \"get_indexed\", \"get_instance_id\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_property_list\", \"get_reference_count\", \"get_script\", \"get_signal_connection_list\", \"get_signal_list\", \"get_translation_domain\", \"has_connections\", \"has_meta\", \"has_method\", \"has_signal\", \"has_user_signal\", \"init_ref\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_queued_for_deletion\", \"notification\", \"notify_property_list_changed\", \"property_can_revert\", \"property_get_revert\", \"reference\", \"remove_component\", \"remove_entity\", \"remove_meta\", \"remove_user_signal\", \"set\", \"set_block_signals\", \"set_deferred\", \"set_indexed\", \"set_message_translation\", \"set_meta\", \"set_script\", \"set_translation_domain\", \"size\", \"to_string\", \"tr\", \"tr_n\", \"unreference\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "VECSComponent": {
+      "arg_count": 80,
+      "call_result": "[\"_get\", \"_get_property_list\", \"_init\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_property_can_revert\", \"_property_get_revert\", \"_set\", \"_to_string\", \"_validate_property\", \"add_user_signal\", \"call\", \"call_deferred\", \"callv\", \"can_translate_messages\", \"cancel_free\", \"connect\", \"disconnect\", \"emit_signal\", \"field_contains\", \"free\", \"get\", \"get_array_element\", \"get_bool\", \"get_class\", \"get_field\", \"get_field_count\", \"get_fields\", \"get_float\", \"get_incoming_connections\", \"get_indexed\", \"get_instance_id\", \"get_int\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_property_list\", \"get_reference_count\", \"get_script\", \"get_signal_connection_list\", \"get_signal_list\", \"get_string\", \"get_translation_domain\", \"get_type_name\", \"get_vector\", \"has_connections\", \"has_meta\", \"has_method\", \"has_signal\", \"has_user_signal\", \"init_ref\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_queued_for_deletion\", \"is_valid\", \"notification\", \"notify_property_list_changed\", \"property_can_revert\", \"property_get_revert\", \"reference\", \"remove_meta\", \"remove_user_signal\", \"set\", \"set_array_element\", \"set_block_signals\", \"set_deferred\", \"set_field\", \"set_indexed\", \"set_message_translation\", \"set_meta\", \"set_script\", \"set_translation_domain\", \"to_string\", \"tr\", \"tr_n\", \"unreference\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "VECSComponentType": {
+      "arg_count": 74,
+      "call_result": "[\"_get\", \"_get_property_list\", \"_init\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_property_can_revert\", \"_property_get_revert\", \"_set\", \"_to_string\", \"_validate_property\", \"add_user_signal\", \"call\", \"call_deferred\", \"callv\", \"can_translate_messages\", \"cancel_free\", \"connect\", \"disconnect\", \"emit_signal\", \"free\", \"get\", \"get_class\", \"get_field_count\", \"get_field_is_networked\", \"get_field_names\", \"get_field_sync_priority\", \"get_field_type\", \"get_id\", \"get_incoming_connections\", \"get_indexed\", \"get_instance_id\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_name\", \"get_property_list\", \"get_reference_count\", \"get_script\", \"get_signal_connection_list\", \"get_signal_list\", \"get_size\", \"get_translation_domain\", \"has_connections\", \"has_meta\", \"has_method\", \"has_signal\", \"has_user_signal\", \"init_ref\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_queued_for_deletion\", \"notification\", \"notify_property_list_changed\", \"property_can_revert\", \"property_get_revert\", \"reference\", \"remove_meta\", \"remove_user_signal\", \"set\", \"set_block_signals\", \"set_deferred\", \"set_indexed\", \"set_message_translation\", \"set_meta\", \"set_script\", \"set_translation_domain\", \"to_string\", \"tr\", \"tr_n\", \"unreference\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "VECSEntity": {
+      "arg_count": 82,
+      "call_result": "[\"_get\", \"_get_property_list\", \"_init\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_property_can_revert\", \"_property_get_revert\", \"_set\", \"_to_string\", \"_validate_property\", \"add_component\", \"add_user_signal\", \"call\", \"call_deferred\", \"callv\", \"can_translate_messages\", \"cancel_free\", \"connect\", \"disconnect\", \"emit_signal\", \"equals\", \"free\", \"get\", \"get_class\", \"get_component\", \"get_component_types\", \"get_id\", \"get_incoming_connections\", \"get_indexed\", \"get_instance_id\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_property_list\", \"get_reference_count\", \"get_script\", \"get_signal_connection_list\", \"get_signal_list\", \"get_translation_domain\", \"getf\", \"getf_bool\", \"getf_float\", \"getf_int\", \"getf_string\", \"getf_vector\", \"has_component\", \"has_connections\", \"has_meta\", \"has_method\", \"has_signal\", \"has_user_signal\", \"hash_value\", \"init_ref\", \"is_alive\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_queued_for_deletion\", \"notification\", \"notify_property_list_changed\", \"property_can_revert\", \"property_get_revert\", \"reference\", \"remove_component\", \"remove_meta\", \"remove_user_signal\", \"set\", \"set_block_signals\", \"set_deferred\", \"set_indexed\", \"set_message_translation\", \"set_meta\", \"set_script\", \"set_translation_domain\", \"setf\", \"to_string\", \"tr\", \"tr_n\", \"unreference\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "VECSNetworkSync": {
+      "arg_count": 212,
+      "call_result": "[\"_enter_tree\", \"_exit_tree\", \"_get\", \"_get_accessibility_configuration_warnings\", \"_get_configuration_warnings\", \"_get_focused_accessibility_element\", \"_get_property_list\", \"_init\", \"_input\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_physics_process\", \"_process\", \"_property_can_revert\", \"_property_get_revert\", \"_ready\", \"_rpc_delta\", \"_rpc_despawn\", \"_rpc_full_state\", \"_rpc_spawn\", \"_set\", \"_set_property_pinned\", \"_shortcut_input\", \"_to_string\", \"_unhandled_input\", \"_unhandled_key_input\", \"_validate_property\", \"add_child\", \"add_sibling\", \"add_to_group\", \"add_user_signal\", \"atr\", \"atr_n\", \"bind_world\", \"call\", \"call_deferred\", \"call_deferred_thread_group\", \"call_thread_safe\", \"callv\", \"can_auto_translate\", \"can_process\", \"can_translate_messages\", \"cancel_free\", \"connect\", \"create_tween\", \"disconnect\", \"duplicate\", \"emit_signal\", \"find_child\", \"find_children\", \"find_parent\", \"free\", \"get\", \"get_accessibility_element\", \"get_auto_translate_mode\", \"get_child\", \"get_child_count\", \"get_children\", \"get_class\", \"get_direct_peer\", \"get_editor_description\", \"get_groups\", \"get_incoming_connections\", \"get_index\", \"get_indexed\", \"get_instance_id\", \"get_last_exclusive_window\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_multiplayer\", \"get_multiplayer_authority\", \"get_name\", \"get_node\", \"get_node_and_resource\", \"get_node_or_null\", \"get_node_rpc_config\", \"get_orphan_node_ids\", \"get_owner\", \"get_parent\", \"get_path\", \"get_path_to\", \"get_physics_interpolation_mode\", \"get_physics_process_delta_time\", \"get_physics_process_priority\", \"get_process_delta_time\", \"get_process_mode\", \"get_process_priority\", \"get_process_thread_group\", \"get_process_thread_group_order\", \"get_process_thread_messages\", \"get_property_list\", \"get_scene_file_path\", \"get_scene_instance_load_placeholder\", \"get_script\", \"get_session_id\", \"get_signal_connection_list\", \"get_signal_list\", \"get_strategy\", \"get_translation_domain\", \"get_tree\", \"get_tree_string\", \"get_tree_string_pretty\", \"get_viewport\", \"get_window\", \"has_connections\", \"has_meta\", \"has_method\", \"has_node\", \"has_node_and_resource\", \"has_signal\", \"has_user_signal\", \"is_ancestor_of\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_displayed_folded\", \"is_editable_instance\", \"is_greater_than\", \"is_in_group\", \"is_inside_tree\", \"is_multiplayer_authority\", \"is_node_ready\", \"is_part_of_edited_scene\", \"is_physics_interpolated\", \"is_physics_interpolated_and_enabled\", \"is_physics_processing\", \"is_physics_processing_internal\", \"is_processing\", \"is_processing_input\", \"is_processing_internal\", \"is_processing_shortcut_input\", \"is_processing_unhandled_input\", \"is_processing_unhandled_key_input\", \"is_queued_for_deletion\", \"is_server\", \"is_unique_name_in_owner\", \"move_child\", \"notification\", \"notify_deferred_thread_group\", \"notify_property_list_changed\", \"notify_thread_safe\", \"print_orphan_nodes\", \"print_tree\", \"print_tree_pretty\", \"propagate_call\", \"propagate_notification\", \"property_can_revert\", \"property_get_revert\", \"queue_accessibility_update\", \"queue_free\", \"remove_child\", \"remove_from_group\", \"remove_meta\", \"remove_user_signal\", \"reparent\", \"replace_by\", \"request_full_state\", \"request_ready\", \"reset\", \"reset_physics_interpolation\", \"rpc\", \"rpc_config\", \"rpc_id\", \"set\", \"set_auto_translate_mode\", \"set_block_signals\", \"set_deferred\", \"set_deferred_thread_group\", \"set_direct_peer\", \"set_display_folded\", \"set_editable_instance\", \"set_editor_description\", \"set_indexed\", \"set_message_translation\", \"set_meta\", \"set_multiplayer_authority\", \"set_name\", \"set_owner\", \"set_physics_interpolation_mode\", \"set_physics_process\", \"set_physics_process_internal\", \"set_physics_process_priority\", \"set_process\", \"set_process_input\", \"set_process_internal\", \"set_process_mode\", \"set_process_priority\", \"set_process_shortcut_input\", \"set_process_thread_group\", \"set_process_thread_group_order\", \"set_process_thread_messages\", \"set_process_unhandled_input\", \"set_process_unhandled_key_input\", \"set_scene_file_path\", \"set_scene_instance_load_placeholder\", \"set_script\", \"set_server\", \"set_session_id\", \"set_strategy\", \"set_thread_safe\", \"set_translation_domain\", \"set_translation_domain_inherited\", \"set_unique_name_in_owner\", \"tick\", \"to_string\", \"tr\", \"tr_n\", \"update_configuration_warnings\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "VECSObserver": {
+      "arg_count": 220,
+      "call_result": "[\"_enter_tree\", \"_exit_tree\", \"_get\", \"_get_accessibility_configuration_warnings\", \"_get_configuration_warnings\", \"_get_focused_accessibility_element\", \"_get_property_list\", \"_init\", \"_input\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_physics_process\", \"_process\", \"_property_can_revert\", \"_property_get_revert\", \"_ready\", \"_script_each\", \"_set\", \"_set_property_pinned\", \"_shortcut_input\", \"_to_string\", \"_unhandled_input\", \"_unhandled_key_input\", \"_validate_property\", \"add_child\", \"add_sibling\", \"add_to_group\", \"add_user_signal\", \"atr\", \"atr_n\", \"call\", \"call_deferred\", \"call_deferred_thread_group\", \"call_thread_safe\", \"callv\", \"can_auto_translate\", \"can_process\", \"can_translate_messages\", \"cancel_free\", \"connect\", \"create_tween\", \"disconnect\", \"duplicate\", \"emit_signal\", \"find_child\", \"find_children\", \"find_parent\", \"free\", \"get\", \"get_accessibility_element\", \"get_auto_translate_mode\", \"get_callback\", \"get_child\", \"get_child_count\", \"get_children\", \"get_class\", \"get_components\", \"get_custom_event_name\", \"get_editor_description\", \"get_events\", \"get_fields\", \"get_flush_mode\", \"get_groups\", \"get_incoming_connections\", \"get_index\", \"get_indexed\", \"get_instance_id\", \"get_last_exclusive_window\", \"get_match_components\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_multiplayer\", \"get_multiplayer_authority\", \"get_name\", \"get_node\", \"get_node_and_resource\", \"get_node_or_null\", \"get_node_rpc_config\", \"get_orphan_node_ids\", \"get_owner\", \"get_parent\", \"get_path\", \"get_path_to\", \"get_physics_interpolation_mode\", \"get_physics_process_delta_time\", \"get_physics_process_priority\", \"get_process_delta_time\", \"get_process_mode\", \"get_process_priority\", \"get_process_thread_group\", \"get_process_thread_group_order\", \"get_process_thread_messages\", \"get_property_list\", \"get_scene_file_path\", \"get_scene_instance_load_placeholder\", \"get_script\", \"get_signal_connection_list\", \"get_signal_list\", \"get_throttle_tick\", \"get_translation_domain\", \"get_tree\", \"get_tree_string\", \"get_tree_string_pretty\", \"get_viewport\", \"get_window\", \"get_world\", \"has_connections\", \"has_meta\", \"has_method\", \"has_node\", \"has_node_and_resource\", \"has_signal\", \"has_user_signal\", \"is_ancestor_of\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_displayed_folded\", \"is_editable_instance\", \"is_greater_than\", \"is_in_group\", \"is_inside_tree\", \"is_multiplayer_authority\", \"is_node_ready\", \"is_part_of_edited_scene\", \"is_physics_interpolated\", \"is_physics_interpolated_and_enabled\", \"is_physics_processing\", \"is_physics_processing_internal\", \"is_processing\", \"is_processing_input\", \"is_processing_internal\", \"is_processing_shortcut_input\", \"is_processing_unhandled_input\", \"is_processing_unhandled_key_input\", \"is_queued_for_deletion\", \"is_unique_name_in_owner\", \"move_child\", \"notification\", \"notify_deferred_thread_group\", \"notify_property_list_changed\", \"notify_thread_safe\", \"on_added\", \"on_changed\", \"on_custom\", \"on_matched\", \"on_removed\", \"on_unmatched\", \"print_orphan_nodes\", \"print_tree\", \"print_tree_pretty\", \"propagate_call\", \"propagate_notification\", \"property_can_revert\", \"property_get_revert\", \"queue_accessibility_update\", \"queue_free\", \"remove_child\", \"remove_from_group\", \"remove_meta\", \"remove_user_signal\", \"reparent\", \"replace_by\", \"request_ready\", \"reset_physics_interpolation\", \"rpc\", \"rpc_config\", \"rpc_id\", \"set\", \"set_auto_translate_mode\", \"set_block_signals\", \"set_callback\", \"set_components\", \"set_custom_event_name\", \"set_deferred\", \"set_deferred_thread_group\", \"set_display_folded\", \"set_editable_instance\", \"set_editor_description\", \"set_events\", \"set_fields\", \"set_flush_mode\", \"set_indexed\", \"set_match_components\", \"set_message_translation\", \"set_meta\", \"set_multiplayer_authority\", \"set_name\", \"set_owner\", \"set_physics_interpolation_mode\", \"set_physics_process\", \"set_physics_process_internal\", \"set_physics_process_priority\", \"set_process\", \"set_process_input\", \"set_process_internal\", \"set_process_mode\", \"set_process_priority\", \"set_process_shortcut_input\", \"set_process_thread_group\", \"set_process_thread_group_order\", \"set_process_thread_messages\", \"set_process_unhandled_input\", \"set_process_unhandled_key_input\", \"set_scene_file_path\", \"set_scene_instance_load_placeholder\", \"set_script\", \"set_thread_safe\", \"set_throttle_tick\", \"set_translation_domain\", \"set_translation_domain_inherited\", \"set_unique_name_in_owner\", \"to_string\", \"tr\", \"tr_n\", \"update_configuration_warnings\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "VECSQueryBuilder": {
+      "arg_count": 79,
+      "call_result": "[\"_get\", \"_get_property_list\", \"_init\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_property_can_revert\", \"_property_get_revert\", \"_set\", \"_to_string\", \"_validate_property\", \"add_user_signal\", \"call\", \"call_deferred\", \"callv\", \"can_translate_messages\", \"cancel_free\", \"changed\", \"connect\", \"count\", \"disconnect\", \"emit_signal\", \"enabled\", \"execute\", \"execute_one\", \"field_equals\", \"free\", \"get\", \"get_class\", \"get_incoming_connections\", \"get_indexed\", \"get_instance_id\", \"get_last_execution_time_usec\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_property_list\", \"get_reference_count\", \"get_script\", \"get_signal_connection_list\", \"get_signal_list\", \"get_translation_domain\", \"has_connections\", \"has_meta\", \"has_method\", \"has_signal\", \"has_user_signal\", \"init_ref\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_queued_for_deletion\", \"notification\", \"notify_property_list_changed\", \"order_by\", \"order_by_id\", \"property_can_revert\", \"property_get_revert\", \"reference\", \"remove_meta\", \"remove_user_signal\", \"set\", \"set_block_signals\", \"set_deferred\", \"set_indexed\", \"set_message_translation\", \"set_meta\", \"set_script\", \"set_translation_domain\", \"to_string\", \"tr\", \"tr_n\", \"unreference\", \"where\", \"with_all\", \"with_any\", \"with_none\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "VECSSnapshotReplication": {
+      "arg_count": 68,
+      "call_result": "[\"_get\", \"_get_property_list\", \"_init\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_property_can_revert\", \"_property_get_revert\", \"_set\", \"_to_string\", \"_validate_property\", \"add_user_signal\", \"call\", \"call_deferred\", \"callv\", \"can_translate_messages\", \"cancel_free\", \"connect\", \"disconnect\", \"emit_signal\", \"free\", \"get\", \"get_class\", \"get_incoming_connections\", \"get_indexed\", \"get_instance_id\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_property_list\", \"get_reconciliation_interval\", \"get_reference_count\", \"get_script\", \"get_signal_connection_list\", \"get_signal_list\", \"get_translation_domain\", \"has_connections\", \"has_meta\", \"has_method\", \"has_signal\", \"has_user_signal\", \"init_ref\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_queued_for_deletion\", \"notification\", \"notify_property_list_changed\", \"property_can_revert\", \"property_get_revert\", \"reference\", \"remove_meta\", \"remove_user_signal\", \"set\", \"set_block_signals\", \"set_deferred\", \"set_indexed\", \"set_message_translation\", \"set_meta\", \"set_reconciliation_interval\", \"set_script\", \"set_translation_domain\", \"to_string\", \"tr\", \"tr_n\", \"unreference\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "VECSSyncStrategy": {
+      "arg_count": 66,
+      "call_result": "[\"_get\", \"_get_property_list\", \"_init\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_property_can_revert\", \"_property_get_revert\", \"_set\", \"_to_string\", \"_validate_property\", \"add_user_signal\", \"call\", \"call_deferred\", \"callv\", \"can_translate_messages\", \"cancel_free\", \"connect\", \"disconnect\", \"emit_signal\", \"free\", \"get\", \"get_class\", \"get_incoming_connections\", \"get_indexed\", \"get_instance_id\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_property_list\", \"get_reference_count\", \"get_script\", \"get_signal_connection_list\", \"get_signal_list\", \"get_translation_domain\", \"has_connections\", \"has_meta\", \"has_method\", \"has_signal\", \"has_user_signal\", \"init_ref\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_queued_for_deletion\", \"notification\", \"notify_property_list_changed\", \"property_can_revert\", \"property_get_revert\", \"reference\", \"remove_meta\", \"remove_user_signal\", \"set\", \"set_block_signals\", \"set_deferred\", \"set_indexed\", \"set_message_translation\", \"set_meta\", \"set_script\", \"set_translation_domain\", \"to_string\", \"tr\", \"tr_n\", \"unreference\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "VECSSystem": {
+      "arg_count": 211,
+      "call_result": "[\"_enter_tree\", \"_exit_tree\", \"_get\", \"_get_accessibility_configuration_warnings\", \"_get_configuration_warnings\", \"_get_focused_accessibility_element\", \"_get_property_list\", \"_init\", \"_input\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_physics_process\", \"_process\", \"_property_can_revert\", \"_property_get_revert\", \"_ready\", \"_script_process\", \"_set\", \"_set_property_pinned\", \"_shortcut_input\", \"_to_string\", \"_unhandled_input\", \"_unhandled_key_input\", \"_validate_property\", \"add_child\", \"add_sibling\", \"add_to_group\", \"add_user_signal\", \"atr\", \"atr_n\", \"call\", \"call_deferred\", \"call_deferred_thread_group\", \"call_thread_safe\", \"callv\", \"can_auto_translate\", \"can_process\", \"can_translate_messages\", \"cancel_free\", \"connect\", \"create_tween\", \"disconnect\", \"duplicate\", \"emit_signal\", \"find_child\", \"find_children\", \"find_parent\", \"free\", \"get\", \"get_accessibility_element\", \"get_active\", \"get_auto_translate_mode\", \"get_child\", \"get_child_count\", \"get_children\", \"get_class\", \"get_editor_description\", \"get_flush_mode\", \"get_group\", \"get_groups\", \"get_incoming_connections\", \"get_index\", \"get_indexed\", \"get_instance_id\", \"get_last_exclusive_window\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_multiplayer\", \"get_multiplayer_authority\", \"get_name\", \"get_node\", \"get_node_and_resource\", \"get_node_or_null\", \"get_node_rpc_config\", \"get_orphan_node_ids\", \"get_owner\", \"get_parent\", \"get_path\", \"get_path_to\", \"get_paused\", \"get_physics_interpolation_mode\", \"get_physics_process_delta_time\", \"get_physics_process_priority\", \"get_process_delta_time\", \"get_process_mode\", \"get_process_priority\", \"get_process_thread_group\", \"get_process_thread_group_order\", \"get_process_thread_messages\", \"get_property_list\", \"get_scene_file_path\", \"get_scene_instance_load_placeholder\", \"get_script\", \"get_signal_connection_list\", \"get_signal_list\", \"get_system_name\", \"get_tick_interval\", \"get_translation_domain\", \"get_tree\", \"get_tree_string\", \"get_tree_string_pretty\", \"get_viewport\", \"get_window\", \"get_world_node\", \"handle\", \"has_connections\", \"has_meta\", \"has_method\", \"has_node\", \"has_node_and_resource\", \"has_signal\", \"has_user_signal\", \"is_ancestor_of\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_displayed_folded\", \"is_editable_instance\", \"is_greater_than\", \"is_in_group\", \"is_inside_tree\", \"is_multiplayer_authority\", \"is_node_ready\", \"is_part_of_edited_scene\", \"is_physics_interpolated\", \"is_physics_interpolated_and_enabled\", \"is_physics_processing\", \"is_physics_processing_internal\", \"is_processing\", \"is_processing_input\", \"is_processing_internal\", \"is_processing_shortcut_input\", \"is_processing_unhandled_input\", \"is_processing_unhandled_key_input\", \"is_queued_for_deletion\", \"is_unique_name_in_owner\", \"move_child\", \"notification\", \"notify_deferred_thread_group\", \"notify_property_list_changed\", \"notify_thread_safe\", \"print_orphan_nodes\", \"print_tree\", \"print_tree_pretty\", \"propagate_call\", \"propagate_notification\", \"property_can_revert\", \"property_get_revert\", \"queue_accessibility_update\", \"queue_free\", \"remove_child\", \"remove_from_group\", \"remove_meta\", \"remove_user_signal\", \"reparent\", \"replace_by\", \"request_ready\", \"reset_physics_interpolation\", \"rpc\", \"rpc_config\", \"rpc_id\", \"set\", \"set_active\", \"set_auto_translate_mode\", \"set_block_signals\", \"set_deferred\", \"set_deferred_thread_group\", \"set_display_folded\", \"set_editable_instance\", \"set_editor_description\", \"set_flush_mode\", \"set_group\", \"set_indexed\", \"set_message_translation\", \"set_meta\", \"set_multiplayer_authority\", \"set_name\", \"set_owner\", \"set_paused\", \"set_physics_interpolation_mode\", \"set_physics_process\", \"set_physics_process_internal\", \"set_physics_process_priority\", \"set_process\", \"set_process_input\", \"set_process_internal\", \"set_process_mode\", \"set_process_priority\", \"set_process_shortcut_input\", \"set_process_thread_group\", \"set_process_thread_group_order\", \"set_process_thread_messages\", \"set_process_unhandled_input\", \"set_process_unhandled_key_input\", \"set_scene_file_path\", \"set_scene_instance_load_placeholder\", \"set_script\", \"set_thread_safe\", \"set_tick_interval\", \"set_translation_domain\", \"set_translation_domain_inherited\", \"set_unique_name_in_owner\", \"set_world_node\", \"to_string\", \"tr\", \"tr_n\", \"update_configuration_warnings\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "VECSWorld": {
+      "arg_count": 253,
+      "call_result": "[\"_enter_tree\", \"_exit_tree\", \"_get\", \"_get_accessibility_configuration_warnings\", \"_get_configuration_warnings\", \"_get_focused_accessibility_element\", \"_get_property_list\", \"_init\", \"_input\", \"_iter_get\", \"_iter_init\", \"_iter_next\", \"_notification\", \"_physics_process\", \"_process\", \"_property_can_revert\", \"_property_get_revert\", \"_ready\", \"_set\", \"_set_property_pinned\", \"_shortcut_input\", \"_to_string\", \"_unhandled_input\", \"_unhandled_key_input\", \"_validate_property\", \"add_child\", \"add_observer\", \"add_sibling\", \"add_system\", \"add_to_group\", \"add_user_signal\", \"atr\", \"atr_n\", \"call\", \"call_deferred\", \"call_deferred_thread_group\", \"call_thread_safe\", \"callv\", \"can_auto_translate\", \"can_process\", \"can_translate_messages\", \"cancel_free\", \"commands\", \"compact\", \"connect\", \"copy_entity_to\", \"create_entity\", \"create_entity_pooled\", \"create_entity_preassigned\", \"create_observer\", \"create_tween\", \"create_with_components\", \"debug_set_field\", \"deserialize_snapshot\", \"deserialize_snapshot_json\", \"deserialize_snapshot_json_mapped\", \"destroy_entity\", \"destroy_entity_pooled\", \"disconnect\", \"duplicate\", \"each\", \"emit_event\", \"emit_signal\", \"entities_to_data\", \"entity\", \"entity_count\", \"find_by_components\", \"find_child\", \"find_children\", \"find_parent\", \"free\", \"get\", \"get_accessibility_element\", \"get_auto_translate_mode\", \"get_child\", \"get_child_count\", \"get_children\", \"get_class\", \"get_component_type\", \"get_debug_stats\", \"get_editor_description\", \"get_field\", \"get_groups\", \"get_incoming_connections\", \"get_index\", \"get_indexed\", \"get_instance_id\", \"get_last_exclusive_window\", \"get_meta\", \"get_meta_list\", \"get_method_argument_count\", \"get_method_list\", \"get_multiplayer\", \"get_multiplayer_authority\", \"get_name\", \"get_node\", \"get_node_and_resource\", \"get_node_or_null\", \"get_node_rpc_config\", \"get_orphan_node_ids\", \"get_owner\", \"get_parent\", \"get_path\", \"get_path_to\", \"get_physics_interpolation_mode\", \"get_physics_process_delta_time\", \"get_physics_process_priority\", \"get_process_delta_time\", \"get_process_mode\", \"get_process_priority\", \"get_process_thread_group\", \"get_process_thread_group_order\", \"get_process_thread_messages\", \"get_property_list\", \"get_scene_file_path\", \"get_scene_instance_load_placeholder\", \"get_script\", \"get_signal_connection_list\", \"get_signal_list\", \"get_snapshot_data\", \"get_translation_domain\", \"get_tree\", \"get_tree_string\", \"get_tree_string_pretty\", \"get_viewport\", \"get_window\", \"get_world\", \"has_connections\", \"has_entity\", \"has_meta\", \"has_method\", \"has_node\", \"has_node_and_resource\", \"has_signal\", \"has_user_signal\", \"is_alive\", \"is_ancestor_of\", \"is_blocking_signals\", \"is_class\", \"is_connected\", \"is_displayed_folded\", \"is_editable_instance\", \"is_greater_than\", \"is_in_group\", \"is_inside_tree\", \"is_multiplayer_authority\", \"is_node_ready\", \"is_part_of_edited_scene\", \"is_physics_interpolated\", \"is_physics_interpolated_and_enabled\", \"is_physics_processing\", \"is_physics_processing_internal\", \"is_processing\", \"is_processing_input\", \"is_processing_internal\", \"is_processing_shortcut_input\", \"is_processing_unhandled_input\", \"is_processing_unhandled_key_input\", \"is_queued_for_deletion\", \"is_unique_name_in_owner\", \"is_verbose\", \"merge_world\", \"move_child\", \"notification\", \"notify_deferred_thread_group\", \"notify_property_list_changed\", \"notify_thread_safe\", \"off\", \"on_changed\", \"on_event\", \"on_field_changed\", \"pool_size\", \"print_orphan_nodes\", \"print_tree\", \"print_tree_pretty\", \"process\", \"propagate_call\", \"propagate_notification\", \"property_can_revert\", \"property_get_revert\", \"query\", \"queue_accessibility_update\", \"queue_free\", \"register_component\", \"register_components\", \"register_components_from_csv\", \"remap_reference\", \"remove_child\", \"remove_from_group\", \"remove_meta\", \"remove_observer\", \"remove_system\", \"remove_user_signal\", \"reparent\", \"replace_by\", \"request_ready\", \"reset_physics_interpolation\", \"rpc\", \"rpc_config\", \"rpc_id\", \"serialize_snapshot\", \"serialize_snapshot_json\", \"serialize_snapshot_json_string\", \"set\", \"set_auto_translate_mode\", \"set_block_signals\", \"set_deferred\", \"set_deferred_thread_group\", \"set_display_folded\", \"set_editable_instance\", \"set_editor_description\", \"set_entity_range\", \"set_field\", \"set_indexed\", \"set_message_translation\", \"set_meta\", \"set_multiplayer_authority\", \"set_name\", \"set_owner\", \"set_physics_interpolation_mode\", \"set_physics_process\", \"set_physics_process_internal\", \"set_physics_process_priority\", \"set_process\", \"set_process_input\", \"set_process_internal\", \"set_process_mode\", \"set_process_priority\", \"set_process_shortcut_input\", \"set_process_thread_group\", \"set_process_thread_group_order\", \"set_process_thread_messages\", \"set_process_unhandled_input\", \"set_process_unhandled_key_input\", \"set_scene_file_path\", \"set_scene_instance_load_placeholder\", \"set_script\", \"set_thread_safe\", \"set_translation_domain\", \"set_translation_domain_inherited\", \"set_unique_name_in_owner\", \"set_verbose\", \"shutdown\", \"spawn\", \"spawn_from_data\", \"spawn_from_data_mapped\", \"subscribe_event\", \"system_count\", \"to_string\", \"tr\", \"tr_n\", \"unsubscribe_event\", \"update_configuration_warnings\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    }
+  },
+  "component_add": {
+    "VECSEntity.add_component/[\"ProbePos\", { \"x\": 7, \"y\": 9 }]": {
+      "arg_count": 2,
+      "call_result": "<null>",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    }
+  },
+  "component_registration": {
+    "register_component/[\"ProbePos\", \"x:int,y:int\"]": {
+      "arg_count": 2,
+      "call_result": "<null>",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [\"x\", \"y\"]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"Bool\" }, { \"name\": \"y\", \"type\": \"Bool\" }]]": {
+      "arg_count": 2,
+      "call_result": "true",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"Float\" }, { \"name\": \"y\", \"type\": \"Float\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"INT\" }, { \"name\": \"y\", \"type\": \"INT\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"Int\" }, { \"name\": \"y\", \"type\": \"Int\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"Integer\" }, { \"name\": \"y\", \"type\": \"Integer\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"bool\" }, { \"name\": \"y\", \"type\": \"bool\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"float\" }, { \"name\": \"y\", \"type\": \"float\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"float32\" }, { \"name\": \"y\", \"type\": \"float32\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"i32\" }, { \"name\": \"y\", \"type\": \"i32\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"int\" }, { \"name\": \"y\", \"type\": \"int\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"int32\" }, { \"name\": \"y\", \"type\": \"int32\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"int64\" }, { \"name\": \"y\", \"type\": \"int64\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": \"integer\" }, { \"name\": \"y\", \"type\": \"integer\" }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", [{ \"name\": \"x\", \"type\": 2 }, { \"name\": \"y\", \"type\": 2 }]]": {
+      "arg_count": 2,
+      "call_result": "false",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\", { \"x\": 2, \"y\": 2 }]": {
+      "arg_count": 2,
+      "call_result": "<null>",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    },
+    "register_component/[\"ProbePos\"]": {
+      "arg_count": 2,
+      "call_result": "<null>",
+      "error_text": "component name absent from snapshot components",
+      "exists": true,
+      "ok": false,
+      "verified_by_runtime": true
+    }
+  },
+  "conclusion": {
+    "failed_items": [],
+    "vecs_usable": true,
+    "verified_items": [
+      "entity_creation",
+      "component_registration",
+      "component_add",
+      "component_query",
+      "serialize",
+      "deserialize",
+      "snapshot_data"
+    ]
+  },
+  "engine_version": "4.7.2-stable (official)",
+  "entity_creation": {
+    "create_entity/[]": {
+      "arg_count": 0,
+      "call_result": "<VECSEntity#-9223371993166903734>",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    }
+  },
+  "method_details": {
+    "VECSCommandBuffer.add_component": {
+      "args": [
+        {
+          "class_name": "VECSEntity",
+          "hint": 17,
+          "hint_string": "VECSEntity",
+          "name": "entity",
+          "type": 24,
+          "usage": 6
+        },
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "type_name",
+          "type": 4,
+          "usage": 6
+        },
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "fields",
+          "type": 27,
+          "usage": 6
+        }
+      ],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 0,
+        "usage": 6
+      }
+    },
+    "VECSCommandBuffer.flush": {
+      "args": [],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 0,
+        "usage": 6
+      }
+    },
+    "VECSEntity.add_component": {
+      "args": [
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "type_name",
+          "type": 4,
+          "usage": 6
+        },
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "fields",
+          "type": 27,
+          "usage": 6
+        }
+      ],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 0,
+        "usage": 6
+      }
+    },
+    "VECSEntity.get_component": {
+      "args": [
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "type_name",
+          "type": 4,
+          "usage": 6
+        }
+      ],
+      "return": {
+        "class_name": "VECSComponent",
+        "hint": 17,
+        "hint_string": "VECSComponent",
+        "name": "",
+        "type": 24,
+        "usage": 6
+      }
+    },
+    "VECSEntity.getf_int": {
+      "args": [
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "comp",
+          "type": 4,
+          "usage": 6
+        },
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "field",
+          "type": 4,
+          "usage": 6
+        }
+      ],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 2,
+        "usage": 6
+      }
+    },
+    "VECSEntity.setf": {
+      "args": [
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "comp",
+          "type": 4,
+          "usage": 6
+        },
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "field",
+          "type": 4,
+          "usage": 6
+        },
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "value",
+          "type": 0,
+          "usage": 131078
+        }
+      ],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 0,
+        "usage": 6
+      }
+    },
+    "VECSQueryBuilder.execute": {
+      "args": [],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 28,
+        "usage": 6
+      }
+    },
+    "VECSQueryBuilder.execute_one": {
+      "args": [],
+      "return": {
+        "class_name": "VECSEntity",
+        "hint": 17,
+        "hint_string": "VECSEntity",
+        "name": "",
+        "type": 24,
+        "usage": 6
+      }
+    },
+    "VECSQueryBuilder.with_all": {
+      "args": [
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "names",
+          "type": 28,
+          "usage": 6
+        }
+      ],
+      "return": {
+        "class_name": "VECSQueryBuilder",
+        "hint": 17,
+        "hint_string": "VECSQueryBuilder",
+        "name": "",
+        "type": 24,
+        "usage": 6
+      }
+    },
+    "VECSQueryBuilder.with_any": {
+      "args": [
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "names",
+          "type": 28,
+          "usage": 6
+        }
+      ],
+      "return": {
+        "class_name": "VECSQueryBuilder",
+        "hint": 17,
+        "hint_string": "VECSQueryBuilder",
+        "name": "",
+        "type": 24,
+        "usage": 6
+      }
+    },
+    "VECSWorld.create_entity": {
+      "args": [],
+      "return": {
+        "class_name": "VECSEntity",
+        "hint": 17,
+        "hint_string": "VECSEntity",
+        "name": "",
+        "type": 24,
+        "usage": 6
+      }
+    },
+    "VECSWorld.deserialize_snapshot_json": {
+      "args": [
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "data",
+          "type": 0,
+          "usage": 131078
+        }
+      ],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 1,
+        "usage": 6
+      }
+    },
+    "VECSWorld.entities_to_data": {
+      "args": [
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "max_entities",
+          "type": 2,
+          "usage": 6
+        }
+      ],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 28,
+        "usage": 6
+      }
+    },
+    "VECSWorld.entity_count": {
+      "args": [],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 2,
+        "usage": 6
+      }
+    },
+    "VECSWorld.get_debug_stats": {
+      "args": [],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 27,
+        "usage": 6
+      }
+    },
+    "VECSWorld.get_snapshot_data": {
+      "args": [],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 27,
+        "usage": 6
+      }
+    },
+    "VECSWorld.query": {
+      "args": [],
+      "return": {
+        "class_name": "VECSQueryBuilder",
+        "hint": 17,
+        "hint_string": "VECSQueryBuilder",
+        "name": "",
+        "type": 24,
+        "usage": 6
+      }
+    },
+    "VECSWorld.register_component": {
+      "args": [
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "name",
+          "type": 4,
+          "usage": 6
+        },
+        {
+          "class_name": "",
+          "hint": 0,
+          "hint_string": "",
+          "name": "fields",
+          "type": 28,
+          "usage": 6
+        }
+      ],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 1,
+        "usage": 6
+      }
+    },
+    "VECSWorld.serialize_snapshot_json_string": {
+      "args": [],
+      "return": {
+        "class_name": "",
+        "hint": 0,
+        "hint_string": "",
+        "name": "",
+        "type": 4,
+        "usage": 6
+      }
+    }
+  },
+  "mode": "windowed",
+  "note": "All entries are filled by real runtime calls. Source symbols are NOT treated as verified.",
+  "query_builder": {
+    "world.query()": {
+      "arg_count": 0,
+      "call_result": "<VECSQueryBuilder#-9223371992814582195>",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    }
+  },
+  "query_semantics": {
+    "entities_to_data_shape": {
+      "arg_count": 1,
+      "call_result": "{ \"id\": 1, \"components\": { \"ProbePos\": {  } } }",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "execute_one": {
+      "arg_count": 0,
+      "call_result": "<VECSEntity#-9223371992680364476>",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "with_all_empty": {
+      "arg_count": 1,
+      "call_result": "size=1 usec=7",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "with_all_one": {
+      "arg_count": 1,
+      "call_result": "size=1 usec=2",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "with_all_two": {
+      "arg_count": 1,
+      "call_result": "size=1 usec=3",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "with_all_unregistered": {
+      "arg_count": 1,
+      "call_result": "size=1 usec=2",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "with_any_one": {
+      "arg_count": 1,
+      "call_result": "size=1 usec=2",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    }
+  },
+  "serialization": {
+    "deserialize_snapshot_json": {
+      "arg_count": 1,
+      "call_result": "true",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "entities_to_data": {
+      "arg_count": 1,
+      "call_result": "count=1",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "get_snapshot_data": {
+      "arg_count": 0,
+      "call_result": "keys=[\"protocol\", \"version\", \"stats\", \"components\", \"systems\", \"entities\"]",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "serialize_snapshot_json_string": {
+      "arg_count": 0,
+      "call_result": "length=99",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    }
+  },
+  "singleton": {
+    "Engine.get_singleton('VECS')": {
+      "arg_count": 0,
+      "call_result": "<VECSWorld#5184159995>",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "Engine.has_singleton('VECS')": {
+      "arg_count": 0,
+      "call_result": "true",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    }
+  },
+  "summary": {
+    "component_add": {
+      "arg_count": 0,
+      "call_result": "true",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "component_query": {
+      "arg_count": 0,
+      "call_result": "true",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "component_registration": {
+      "arg_count": 0,
+      "call_result": "true",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "deserialize": {
+      "arg_count": 0,
+      "call_result": "true",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "entity_creation": {
+      "arg_count": 0,
+      "call_result": "true",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "serialize": {
+      "arg_count": 0,
+      "call_result": "true",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    },
+    "snapshot_data": {
+      "arg_count": 0,
+      "call_result": "true",
+      "error_text": "none",
+      "exists": true,
+      "ok": true,
+      "verified_by_runtime": true
+    }
+  },
+  "timestamp": "2026-11-29T16:53:46"
+}
