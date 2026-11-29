@@ -1,0 +1,81 @@
+extends SceneTree
+
+const REPORT_PATH: String = "user://save_roundtrip_report.json"
+const ECSWorldScript = preload("res://scripts/ecs/ecs_world.gd")
+const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
+const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
+
+var _report: Dictionary = {"checks": {}, "ok": false}
+
+func _initialize() -> void:
+	var backend: String = "native"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--backend="):
+			backend = str(arg.substr(10))
+	_report["backend"] = backend
+
+	var world: Object = ECSWorldScript.new(backend)
+	var ids: Array[int] = []
+	for i in 64:
+		var id: int = world.create_entity()
+		ids.append(id)
+		world.set_component(id, "SPAwn", "pos", Vector2i(i, -i))
+		world.set_component(id, "SPFlag", "on", i % 2 == 0)
+		world.set_component(id, "SPChunk", "coord", Vector2i(i % 7, i / 7))
+		world.set_component(id, "SPTint", "color", Color(float(i) / 64.0, 0.2, 0.3, 1.0))
+
+	var snap1: Dictionary = world.snapshot()
+	var restored_world: Object = ECSWorldScript.new(backend)
+	var restored_ok: bool = restored_world.restore(snap1)
+	var snap2: Dictionary = restored_world.snapshot()
+	var normalized_equal: bool = world.call("normalize_snapshot", snap1) == restored_world.call("normalize_snapshot", snap2)
+	_check("a4_restore", restored_ok)
+	_check("a4_diff_zero", normalized_equal)
+
+	var chunk: Object = ChunkGeneratorScript.generate(Vector2i(-3, 5))
+	var before_hash: String = chunk.hash_tiles()
+	chunk.set_tile(Vector2i(4, 7), 5)
+	var after_hash: String = chunk.hash_tiles()
+
+	var save: Object = WorldSaveScript.new("roundtrip")
+	var saved: bool = save.save_world(Vector2i(-3, 5), 12.5, snap1, [chunk])
+	_check("save_world", saved)
+	var loaded: Dictionary = save.load_world()
+	_check("load_world_ok", bool(loaded.get("ok", false)))
+	_check("load_version", int(loaded.get("version", -1)) == 1)
+	_check("load_seed", int(loaded.get("seed", -1)) == ChunkCoordsScript.SEED)
+	var cc: Array = loaded.get("camera_chunk", [])
+	_check("load_camera_chunk", cc.size() == 2 and int(cc[0]) == -3 and int(cc[1]) == 5)
+	_check("load_modified_count", int((loaded.get("modified_chunks", []) as Array).size()) == 1)
+	_check("has_modified_chunk", bool(save.has_modified_chunk("-3,5")))
+	var loaded_chunk: Object = save.load_modified_chunk("-3,5")
+	_check("load_modified_hash", loaded_chunk != null and loaded_chunk.hash_tiles() == after_hash)
+	_check("chunk_was_modified", before_hash != after_hash)
+
+	var mismatch := WorldSaveScript.new("version_mismatch")
+	var dir_ok: bool = DirAccess.make_dir_recursive_absolute("user://saves/version_mismatch") == OK
+	var f: FileAccess = FileAccess.open("user://saves/version_mismatch/world.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"format": "uf_world", "version": 999}))
+		f.close()
+	var mismatch_result: Dictionary = mismatch.load_world()
+	_check("version_guard", not bool(mismatch_result.get("ok", false)) and str(mismatch_result.get("error", "")).begins_with("version mismatch"))
+
+	var all_ok: bool = true
+	for key in (_report["checks"] as Dictionary).keys():
+		if not bool((_report["checks"] as Dictionary)[key]):
+			all_ok = false
+	_report["ok"] = all_ok
+	var out: FileAccess = FileAccess.open(REPORT_PATH, FileAccess.WRITE)
+	if out != null:
+		out.store_string(JSON.stringify(_report, "  "))
+		out.close()
+	print("[SAVE_RESULT] backend=%s ok=%s checks=%s" % [backend, str(all_ok), str(_report["checks"])])
+	print("[SAVE_REPORT] " + REPORT_PATH)
+	quit()
+
+func _check(key: String, ok: bool) -> void:
+	(_report["checks"] as Dictionary)[key] = ok
+	print("[SAVE_CHECK] %s=%s" % [key, str(ok)])

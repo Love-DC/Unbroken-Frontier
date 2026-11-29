@@ -1,0 +1,3 @@
+来源：实测结果 | 状态：已验证 | Commit：Commit 5 | 环境：Godot 4.7.2 headless
+[SAVE_CHECK] version_guard=true
+[SAVE_RESULT] backend=native ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "version_guard": true }
