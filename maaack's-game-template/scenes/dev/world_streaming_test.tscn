@@ -1,0 +1,22 @@
+[gd_scene load_steps=5 format=3 uid="uid://bworldstream001"]
+
+[ext_resource type="Script" path="res://scripts/dev/auto_sweep.gd" id="1_sweep"]
+[ext_resource type="Script" path="res://scripts/world/chunk_view.gd" id="2_view"]
+[ext_resource type="Script" path="res://scripts/world/chunk_streamer.gd" id="3_stream"]
+[ext_resource type="Script" path="res://scripts/dev/phase1_hud.gd" id="4_hud"]
+
+[node name="WorldStreamingTest" type="Node2D"]
+script = ExtResource("1_sweep")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(0, 0)
+current = true
+
+[node name="TileMapLayer" type="TileMapLayer" parent="."]
+script = ExtResource("2_view")
+
+[node name="ChunkStreamer" type="Node" parent="."]
+script = ExtResource("3_stream")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("4_hud")

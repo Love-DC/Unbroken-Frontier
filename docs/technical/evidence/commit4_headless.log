@@ -1,0 +1,112 @@
+WorkerThreadPool: 12 threads, 3 max low-priority.
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+TextServer: Added interface "Dummy"
+TextServer: Added interface "ICU / HarfBuzz / Graphite (Built-in)"
+Using "default" pen tablet driver...
+
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' at thread -1
+TextServer: Primary interface set to: "ICU / HarfBuzz / Graphite (Built-in)".
+[vortarisecs] world created
+Loading resource: res://default_bus_layout.tres remapped: res://default_bus_layout.tres
+Completed load for: 'res://default_bus_layout.tres' remapped 'res://default_bus_layout.tres' at thread -1
+CORE API HASH: 2004498165
+EDITOR API HASH: 1696660745
+SceneTreeFTI: traversal method DEFAULT
+Loading resource: res://default_env.tres remapped: res://default_env.tres
+Completed load for: 'res://default_env.tres' remapped 'res://default_env.tres' at thread -1
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn remapped: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd remapped: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd' remapped 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd' at thread -1
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn' remapped 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn' at thread -1
+Loading resource: res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn remapped: res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn
+Loading resource: res://addons/maaacks_music_controller/base/scripts/music_controller.gd remapped: res://addons/maaacks_music_controller/base/scripts/music_controller.gd
+Completed load for: 'res://addons/maaacks_music_controller/base/scripts/music_controller.gd' remapped 'res://addons/maaacks_music_controller/base/scripts/music_controller.gd' at thread -1
+Completed load for: 'res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn' remapped 'res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn' at thread -1
+Loading resource: res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn remapped: res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn
+Loading resource: res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd remapped: res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd
+Completed load for: 'res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd' remapped 'res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd' at thread -1
+Completed load for: 'res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn' remapped 'res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn' at thread -1
+Loading resource: res://addons/beehave/metrics/beehave_global_metrics.gd remapped: res://addons/beehave/metrics/beehave_global_metrics.gd
+Completed load for: 'res://addons/beehave/metrics/beehave_global_metrics.gd' remapped 'res://addons/beehave/metrics/beehave_global_metrics.gd' at thread -1
+Loading resource: res://addons/beehave/debug/global_debugger.gd remapped: res://addons/beehave/debug/global_debugger.gd
+Completed load for: 'res://addons/beehave/debug/global_debugger.gd' remapped 'res://addons/beehave/debug/global_debugger.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/dialogue_manager.gd remapped: res://addons/dialogue_manager/dialogue_manager.gd
+Loading resource: res://addons/dialogue_manager/test_scene.tscn remapped: res://addons/dialogue_manager/test_scene.tscn
+Loading resource: res://addons/dialogue_manager/test_scene.gd remapped: res://addons/dialogue_manager/test_scene.gd
+Completed load for: 'res://addons/dialogue_manager/test_scene.gd' remapped 'res://addons/dialogue_manager/test_scene.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/test_scene.tscn' remapped 'res://addons/dialogue_manager/test_scene.tscn' at thread -1
+Completed load for: 'res://addons/dialogue_manager/dialogue_manager.gd' remapped 'res://addons/dialogue_manager/dialogue_manager.gd' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd remapped: res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd
+Completed load for: 'res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd' remapped 'res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd' at thread -1
+Loaded system CA certificates
+Loading resource: res://scenes/dev/world_streaming_test.tscn remapped: res://scenes/dev/world_streaming_test.tscn
+Loading resource: res://scripts/dev/auto_sweep.gd remapped: res://scripts/dev/auto_sweep.gd
+Completed load for: 'res://scripts/dev/auto_sweep.gd' remapped 'res://scripts/dev/auto_sweep.gd' at thread -1
+Loading resource: res://scripts/world/chunk_view.gd remapped: res://scripts/world/chunk_view.gd
+Completed load for: 'res://scripts/world/chunk_view.gd' remapped 'res://scripts/world/chunk_view.gd' at thread -1
+Loading resource: res://scripts/world/chunk_streamer.gd remapped: res://scripts/world/chunk_streamer.gd
+Completed load for: 'res://scripts/world/chunk_streamer.gd' remapped 'res://scripts/world/chunk_streamer.gd' at thread -1
+Loading resource: res://scripts/dev/phase1_hud.gd remapped: res://scripts/dev/phase1_hud.gd
+Completed load for: 'res://scripts/dev/phase1_hud.gd' remapped 'res://scripts/dev/phase1_hud.gd' at thread -1
+Completed load for: 'res://scenes/dev/world_streaming_test.tscn' remapped 'res://scenes/dev/world_streaming_test.tscn' at thread -1
+Loading resource: res://scenes/loading_screens/loading_screen.tscn remapped: res://scenes/loading_screens/loading_screen.tscn
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn remapped: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd remapped: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd' remapped 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd' at thread -1
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn' remapped 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn' at thread -1
+Loading resource: res://scenes/loading_screens/loading_screen.gd remapped: res://scenes/loading_screens/loading_screen.gd
+Completed load for: 'res://scenes/loading_screens/loading_screen.gd' remapped 'res://scenes/loading_screens/loading_screen.gd' at thread -1
+Completed load for: 'res://scenes/loading_screens/loading_screen.tscn' remapped 'res://scenes/loading_screens/loading_screen.tscn' at thread -1
+[SWEEP_RESULT] holes=0 avg=6.90 p95=6.90 p99=7.05 max=8.20
+[SWEEP_REPORT] user://sweep_report.json
+XR: Clearing primary interface
+XR: Removed interface "Native mobile"
+XR: Removed interface "OpenXR"
+Orphan StringName: Vector2 (static: 0, total: 1)
+Orphan StringName: Vector3 (static: 0, total: 1)
+Orphan StringName: Vector4 (static: 0, total: 1)
+Orphan StringName: PackedVector4Array (static: 0, total: 1)
+Orphan StringName: RID (static: 0, total: 1)
+Orphan StringName: Color (static: 0, total: 1)
+Orphan StringName: PackedByteArray (static: 0, total: 1)
+Orphan StringName: Vector2i (static: 0, total: 1)
+Orphan StringName: Callable (static: 0, total: 1)
+Orphan StringName: Vector3i (static: 0, total: 1)
+Orphan StringName: Vector4i (static: 0, total: 1)
+Orphan StringName: PackedStringArray (static: 0, total: 1)
+Orphan StringName: Basis (static: 0, total: 1)
+Orphan StringName: int (static: 0, total: 1)
+Orphan StringName: PackedFloat32Array (static: 0, total: 1)
+Orphan StringName: Plane (static: 0, total: 1)
+Orphan StringName: PackedFloat64Array (static: 0, total: 1)
+Orphan StringName: NodePath (static: 0, total: 1)
+Orphan StringName: Signal (static: 0, total: 1)
+Orphan StringName: StringName (static: 0, total: 1)
+Orphan StringName: String (static: 0, total: 1)
+Orphan StringName: Transform2D (static: 0, total: 1)
+Orphan StringName: Transform3D (static: 0, total: 1)
+Orphan StringName: Array (static: 0, total: 1)
+Orphan StringName: Quaternion (static: 0, total: 1)
+Orphan StringName: bool (static: 0, total: 1)
+Orphan StringName: PackedColorArray (static: 0, total: 1)
+Orphan StringName: PackedVector2Array (static: 0, total: 1)
+Orphan StringName: Object (static: 1, total: 2)
+Orphan StringName: AABB (static: 0, total: 1)
+Orphan StringName: float (static: 0, total: 1)
+Orphan StringName: Dictionary (static: 0, total: 1)
+Orphan StringName: Projection (static: 0, total: 1)
+Orphan StringName: Rect2 (static: 0, total: 1)
+Orphan StringName: PackedVector3Array (static: 0, total: 1)
+Orphan StringName: PackedInt32Array (static: 0, total: 1)
+Orphan StringName: Rect2i (static: 0, total: 1)
+Orphan StringName: PackedInt64Array (static: 0, total: 1)
+StringName: 38 unclaimed string names at exit.
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

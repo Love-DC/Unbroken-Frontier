@@ -1,0 +1,25 @@
+{
+  "avg_frame_ms": 6.94432999999999,
+  "engine": "4.7.2-stable (official)",
+  "frame_samples": 900,
+  "max_frame_delta_ms": 9.316,
+  "os": "Windows",
+  "p95_frame_ms": 7.24,
+  "p99_frame_ms": 8.458,
+  "render_method": "gl_compatibility",
+  "streamer": {
+    "active_chunks": 77,
+    "cache_hits": 0,
+    "cached_chunks": 112,
+    "camera_chunk": "(10, 10)",
+    "disk_hits": 0,
+    "generated": 189,
+    "last_gen_ms": 41.0,
+    "loaded": 189,
+    "pending_chunks": 0,
+    "seed": 20261130,
+    "tile_ops_last_frame": 0,
+    "unloaded": 112
+  },
+  "visible_holes": 0
+}
