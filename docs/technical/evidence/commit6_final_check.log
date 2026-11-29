@@ -1,0 +1,924 @@
+WorkerThreadPool: 12 threads, 9 max low-priority.
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+TextServer: Added interface "Dummy"
+TextServer: Added interface "ICU / HarfBuzz / Graphite (Built-in)"
+Using "default" pen tablet driver...
+
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' at thread -1
+TextServer: Primary interface set to: "ICU / HarfBuzz / Graphite (Built-in)".
+[vortarisecs] world created
+Loading resource: res://default_bus_layout.tres remapped: res://default_bus_layout.tres
+Completed load for: 'res://default_bus_layout.tres' remapped 'res://default_bus_layout.tres' at thread -1
+CORE API HASH: 2004498165
+EDITOR API HASH: 1696660745
+SceneTreeFTI: traversal method DEFAULT
+Loading resource: res://default_env.tres remapped: res://default_env.tres
+Completed load for: 'res://default_env.tres' remapped 'res://default_env.tres' at thread -1
+Loading resource: C:/Users/25697/AppData/Roaming/Godot/editor_settings-4.7.tres remapped: C:/Users/25697/AppData/Roaming/Godot/editor_settings-4.7.tres
+Completed load for: 'C:/Users/25697/AppData/Roaming/Godot/editor_settings-4.7.tres' remapped 'C:/Users/25697/AppData/Roaming/Godot/editor_settings-4.7.tres' at thread -1
+EditorSettings: Load OK!
+EditorTheme: Generating new theme for the config '3810048042'.
+EditorTheme: Generating new icons.
+EditorTheme: Generating new fonts.
+EditorTheme: Generating new styles.
+Regenerating editor help cache
+Class 'AbstractPolygon2DEditor' is not exposed, skipping.
+Class 'AbstractPolygon2DEditorPlugin' is not exposed, skipping.
+Class 'ActionMapEditor' is not exposed, skipping.
+Class 'AnchorPresetPicker' is not exposed, skipping.
+Class 'AnimationBezierTrackEdit' is not exposed, skipping.
+Class 'AnimationLibraryEditor' is not exposed, skipping.
+Class 'AnimationMarkerEdit' is not exposed, skipping.
+Class 'AnimationMarkerKeyEditEditorPlugin' is not exposed, skipping.
+Class 'AnimationNodeBlendSpace1DEditor' is not exposed, skipping.
+Class 'AnimationNodeBlendSpace2DEditor' is not exposed, skipping.
+Class 'AnimationNodeBlendTreeEditor' is not exposed, skipping.
+Class 'AnimationNodeStateMachineEditor' is not exposed, skipping.
+Class 'AnimationPlayerEditor' is not exposed, skipping.
+Class 'AnimationPlayerEditorPlugin' is not exposed, skipping.
+Class 'AnimationTimelineEdit' is not exposed, skipping.
+Class 'AnimationTrackEditDefaultPlugin' is not exposed, skipping.
+Class 'AnimationTrackEditPlugin' is not exposed, skipping.
+Class 'AnimationTrackEditor' is not exposed, skipping.
+Class 'AnimationTrackKeyEditEditorPlugin' is not exposed, skipping.
+Class 'AnimationTreeEditor' is not exposed, skipping.
+Class 'AnimationTreeEditorPlugin' is not exposed, skipping.
+Class 'AnimationTreeNodeEditorPlugin' is not exposed, skipping.
+Class 'AssetLibraryEditorPlugin' is not exposed, skipping.
+Class 'AtlasMergingDialog' is not exposed, skipping.
+Class 'AudioBusesEditorPlugin' is not exposed, skipping.
+Class 'AudioStreamEditorPlugin' is not exposed, skipping.
+Class 'AudioStreamImportSettingsDialog' is not exposed, skipping.
+Class 'AudioStreamInteractiveEditorPlugin' is not exposed, skipping.
+Class 'AudioStreamInteractiveTransitionEditor' is not exposed, skipping.
+Class 'AudioStreamPlayerInternal' is not exposed, skipping.
+Class 'AudioStreamPreviewGenerator' is not exposed, skipping.
+Class 'AudioStreamRandomizerEditorPlugin' is not exposed, skipping.
+Class 'BackgroundProgress' is not exposed, skipping.
+Class 'BitMapEditorPlugin' is not exposed, skipping.
+Class 'BlitMaterialConversionPlugin' is not exposed, skipping.
+Class 'BoneMapEditorPlugin' is not exposed, skipping.
+Class 'BottomSideDockTabContainer' is not exposed, skipping.
+Class 'CPUParticles2DEditorPlugin' is not exposed, skipping.
+Class 'CPUParticles3DEditorPlugin' is not exposed, skipping.
+Class 'CSGShape3DGizmoPlugin' is not exposed, skipping.
+Class 'CSGShapeEditor' is not exposed, skipping.
+Class 'Camera2DEditor' is not exposed, skipping.
+Class 'Camera2DEditorPlugin' is not exposed, skipping.
+Class 'Camera3DEditorPlugin' is not exposed, skipping.
+Class 'CanvasItemEditor' is not exposed, skipping.
+Class 'CanvasItemEditorPlugin' is not exposed, skipping.
+Class 'CanvasItemEditorViewport' is not exposed, skipping.
+Class 'CanvasItemMaterialConversionPlugin' is not exposed, skipping.
+Class 'Cast2DEditor' is not exposed, skipping.
+Class 'Cast2DEditorPlugin' is not exposed, skipping.
+Class 'CollisionPolygon2DEditor' is not exposed, skipping.
+Class 'CollisionPolygon2DEditorPlugin' is not exposed, skipping.
+Class 'CollisionShape2DEditor' is not exposed, skipping.
+Class 'CollisionShape2DEditorPlugin' is not exposed, skipping.
+Class 'ColorPickerShape' is not exposed, skipping.
+Class 'ColorPickerShapeCircle' is not exposed, skipping.
+Class 'ColorPickerShapeOKHLRectangle' is not exposed, skipping.
+Class 'ColorPickerShapeOKHSLCircle' is not exposed, skipping.
+Class 'ColorPickerShapeOKHSRectangle' is not exposed, skipping.
+Class 'ColorPickerShapeVHSCircle' is not exposed, skipping.
+Class 'ColorPickerShapeWheel' is not exposed, skipping.
+Class 'ConnectDialog' is not exposed, skipping.
+Class 'ConnectDialogBinds' is not exposed, skipping.
+Class 'ConnectionsDock' is not exposed, skipping.
+Class 'ControlEditorPlugin' is not exposed, skipping.
+Class 'ControlEditorPopupButton' is not exposed, skipping.
+Class 'ControlEditorPresetPicker' is not exposed, skipping.
+Class 'ControlEditorToolbar' is not exposed, skipping.
+Class 'ControlOffsetTransformPreview' is not exposed, skipping.
+Class 'CreateDialog' is not exposed, skipping.
+Class 'CurveEditorPlugin' is not exposed, skipping.
+Class 'CurvePreviewGenerator' is not exposed, skipping.
+Class 'DebugAdapterParser' is not exposed, skipping.
+Class 'DebugAdapterServer' is not exposed, skipping.
+Class 'DebuggerEditorPlugin' is not exposed, skipping.
+Class 'DefaultThemeEditorPreview' is not exposed, skipping.
+Class 'DependencyEditor' is not exposed, skipping.
+Class 'DependencyEditorOwners' is not exposed, skipping.
+Class 'DependencyErrorDialog' is not exposed, skipping.
+Class 'DependencyRemoveDialog' is not exposed, skipping.
+Class 'DirectoryCreateDialog' is not exposed, skipping.
+Class 'DockContextPopup' is not exposed, skipping.
+Class 'DockShortcutHandler' is not exposed, skipping.
+Class 'DockSlotGrid' is not exposed, skipping.
+Class 'DockSplitContainer' is not exposed, skipping.
+Class 'DockTabContainer' is not exposed, skipping.
+Class 'DynamicFontImportSettingsData' is not exposed, skipping.
+Class 'DynamicFontImportSettingsDialog' is not exposed, skipping.
+Class 'EditorAbout' is not exposed, skipping.
+Class 'EditorAssetLibrary' is not exposed, skipping.
+Class 'EditorAudioBuses' is not exposed, skipping.
+Class 'EditorAudioStreamPreviewPlugin' is not exposed, skipping.
+Class 'EditorAudioStreamTooltipPlugin' is not exposed, skipping.
+Class 'EditorAutoloadSettings' is not exposed, skipping.
+Class 'EditorBitmapPreviewPlugin' is not exposed, skipping.
+Class 'EditorBottomPanel' is not exposed, skipping.
+Class 'EditorBuildProfileManager' is not exposed, skipping.
+Class 'EditorConfigFileSyntaxHighlighter' is not exposed, skipping.
+Class 'EditorContextMenuPluginManager' is not exposed, skipping.
+Class 'EditorDebuggerInspector' is not exposed, skipping.
+Class 'EditorDebuggerNode' is not exposed, skipping.
+Class 'EditorDebuggerRemoteObjects' is not exposed, skipping.
+Class 'EditorDebuggerTree' is not exposed, skipping.
+Class 'EditorDirDialog' is not exposed, skipping.
+Class 'EditorDockDragHint' is not exposed, skipping.
+Class 'EditorDockManager' is not exposed, skipping.
+Class 'EditorEventSearchBar' is not exposed, skipping.
+Class 'EditorExport' is not exposed, skipping.
+Class 'EditorExportGDScript' is not exposed, skipping.
+Class 'EditorExpressionEvaluator' is not exposed, skipping.
+Class 'EditorFeatureProfileManager' is not exposed, skipping.
+Class 'EditorFileServer' is not exposed, skipping.
+Class 'EditorFileSystemImportFormatSupportQueryBlend' is not exposed, skipping.
+Class 'EditorFontPreviewPlugin' is not exposed, skipping.
+Class 'EditorGradientPreviewPlugin' is not exposed, skipping.
+Class 'EditorHelpBit' is not exposed, skipping.
+Class 'EditorHelpSearch' is not exposed, skipping.
+Class 'EditorImagePreviewPlugin' is not exposed, skipping.
+Class 'EditorImportBlendRunner' is not exposed, skipping.
+Class 'EditorInspectorCategory' is not exposed, skipping.
+Class 'EditorInspectorDefaultPlugin' is not exposed, skipping.
+Class 'EditorInspectorParticleProcessMaterialPlugin' is not exposed, skipping.
+Class 'EditorInspectorPlugin3DTexture' is not exposed, skipping.
+Class 'EditorInspectorPluginAnimationMarkerKeyEdit' is not exposed, skipping.
+Class 'EditorInspectorPluginAnimationNodeAnimation' is not exposed, skipping.
+Class 'EditorInspectorPluginAnimationTrackKeyEdit' is not exposed, skipping.
+Class 'EditorInspectorPluginAudioStream' is not exposed, skipping.
+Class 'EditorInspectorPluginAudioStreamInteractive' is not exposed, skipping.
+Class 'EditorInspectorPluginBitMap' is not exposed, skipping.
+Class 'EditorInspectorPluginBoneMap' is not exposed, skipping.
+Class 'EditorInspectorPluginCamera3DPreview' is not exposed, skipping.
+Class 'EditorInspectorPluginControl' is not exposed, skipping.
+Class 'EditorInspectorPluginCurve' is not exposed, skipping.
+Class 'EditorInspectorPluginFontPreview' is not exposed, skipping.
+Class 'EditorInspectorPluginFontVariation' is not exposed, skipping.
+Class 'EditorInspectorPluginGradient' is not exposed, skipping.
+Class 'EditorInspectorPluginGradientTexture2D' is not exposed, skipping.
+Class 'EditorInspectorPluginInputEvent' is not exposed, skipping.
+Class 'EditorInspectorPluginLayeredTexture' is not exposed, skipping.
+Class 'EditorInspectorPluginMaterial' is not exposed, skipping.
+Class 'EditorInspectorPluginMesh' is not exposed, skipping.
+Class 'EditorInspectorPluginPackedScene' is not exposed, skipping.
+Class 'EditorInspectorPluginSkeleton' is not exposed, skipping.
+Class 'EditorInspectorPluginStyleBox' is not exposed, skipping.
+Class 'EditorInspectorPluginSubViewportPreview' is not exposed, skipping.
+Class 'EditorInspectorPluginSystemFont' is not exposed, skipping.
+Class 'EditorInspectorPluginTexture' is not exposed, skipping.
+Class 'EditorInspectorPluginTextureRegion' is not exposed, skipping.
+Class 'EditorInspectorPluginTileData' is not exposed, skipping.
+Class 'EditorInspectorRootMotionPlugin' is not exposed, skipping.
+Class 'EditorInspectorToolButtonPlugin' is not exposed, skipping.
+Class 'EditorInspectorVisualShaderModePlugin' is not exposed, skipping.
+Class 'EditorJSONSyntaxHighlighter' is not exposed, skipping.
+Class 'EditorLayoutsDialog' is not exposed, skipping.
+Class 'EditorLocaleDialog' is not exposed, skipping.
+Class 'EditorLog' is not exposed, skipping.
+Class 'EditorMainScreen' is not exposed, skipping.
+Class 'EditorMarkdownSyntaxHighlighter' is not exposed, skipping.
+Class 'EditorMaterialPreviewPlugin' is not exposed, skipping.
+Class 'EditorMeshPreviewPlugin' is not exposed, skipping.
+Class 'EditorNativeShaderSourceVisualizer' is not exposed, skipping.
+Class 'EditorNode' is not exposed, skipping.
+Class 'EditorOBJImporter' is not exposed, skipping.
+Class 'EditorObjectSelector' is not exposed, skipping.
+Class 'EditorPackedScenePreviewPlugin' is not exposed, skipping.
+Class 'EditorPerformanceProfiler' is not exposed, skipping.
+Class 'EditorPluginCSG' is not exposed, skipping.
+Class 'EditorPluginSettings' is not exposed, skipping.
+Class 'EditorProfiler' is not exposed, skipping.
+Class 'EditorPropertyInteger' is not exposed, skipping.
+Class 'EditorPropertyNameProcessor' is not exposed, skipping.
+Class 'EditorPropertyPath' is not exposed, skipping.
+Class 'EditorPropertyVector2i' is not exposed, skipping.
+Class 'EditorPropertyVectorN' is not exposed, skipping.
+Class 'EditorQuickOpenDialog' is not exposed, skipping.
+Class 'EditorRunBar' is not exposed, skipping.
+Class 'EditorRunNative' is not exposed, skipping.
+Class 'EditorSceneExporterGLTFSettings' is not exposed, skipping.
+Class 'EditorSceneFormatImporterCollada' is not exposed, skipping.
+Class 'EditorSceneFormatImporterESCN' is not exposed, skipping.
+Class 'EditorSceneTabs' is not exposed, skipping.
+Class 'EditorScriptPlugin' is not exposed, skipping.
+Class 'EditorScriptPreviewPlugin' is not exposed, skipping.
+Class 'EditorSettingsDialog' is not exposed, skipping.
+Class 'EditorSettingsInspectorPlugin' is not exposed, skipping.
+Class 'EditorShaderLanguagePlugin' is not exposed, skipping.
+Class 'EditorTexturePreviewPlugin' is not exposed, skipping.
+Class 'EditorTextureTooltipPlugin' is not exposed, skipping.
+Class 'EditorTheme' is not exposed, skipping.
+Class 'EditorTitleBar' is not exposed, skipping.
+Class 'EditorTranslationPreviewButton' is not exposed, skipping.
+Class 'EditorTranslationPreviewMenu' is not exposed, skipping.
+Class 'EditorValidationPanel' is not exposed, skipping.
+Class 'EditorVariantTypeOptionButton' is not exposed, skipping.
+Class 'EditorVersionButton' is not exposed, skipping.
+Class 'EditorVisualProfiler' is not exposed, skipping.
+Class 'EditorZoomWidget' is not exposed, skipping.
+Class 'EmbeddedProcess' is not exposed, skipping.
+Class 'EmbeddedProcessBase' is not exposed, skipping.
+Class 'EventListenerLineEdit' is not exposed, skipping.
+Class 'ExportTemplateManager' is not exposed, skipping.
+Class 'FBXImporterManager' is not exposed, skipping.
+Class 'FileSystemList' is not exposed, skipping.
+Class 'FilterLineEdit' is not exposed, skipping.
+Class 'FindInFiles' is not exposed, skipping.
+Class 'FindInFilesContainer' is not exposed, skipping.
+Class 'FindInFilesDialog' is not exposed, skipping.
+Class 'FindReplaceBar' is not exposed, skipping.
+Class 'FogMaterialConversionPlugin' is not exposed, skipping.
+Class 'FontEditorPlugin' is not exposed, skipping.
+Class 'GDScriptEditorTranslationParserPlugin' is not exposed, skipping.
+Class 'GDScriptFunctionState' is not exposed, skipping.
+Class 'GDScriptLanguageServer' is not exposed, skipping.
+Class 'GDScriptNativeClass' is not exposed, skipping.
+Class 'GLTFDocumentExtensionPhysics' is not exposed, skipping.
+Class 'GLTFDocumentExtensionTextureKTX' is not exposed, skipping.
+Class 'GLTFDocumentExtensionTextureWebP' is not exposed, skipping.
+Class 'GPUParticles2DEditorPlugin' is not exposed, skipping.
+Class 'GPUParticles3DEditorPlugin' is not exposed, skipping.
+Class 'GPUParticlesCollisionSDF3DEditorPlugin' is not exposed, skipping.
+Class 'GameView' is not exposed, skipping.
+Class 'GameViewDebugger' is not exposed, skipping.
+Class 'GameViewPlugin' is not exposed, skipping.
+Class 'GameViewPluginBase' is not exposed, skipping.
+Class 'Gizmo3DHelper' is not exposed, skipping.
+Class 'GodotNavigationServer2D' is not exposed, skipping.
+Class 'GodotPhysicsServer2D' is not exposed, skipping.
+Class 'GodotPhysicsServer3D' is not exposed, skipping.
+Class 'GradientEditorPlugin' is not exposed, skipping.
+Class 'GradientTexture2DEditorPlugin' is not exposed, skipping.
+Class 'GraphEditFilter' is not exposed, skipping.
+Class 'GraphEditMinimap' is not exposed, skipping.
+Class 'GroupSettingsEditor' is not exposed, skipping.
+Class 'GroupsDock' is not exposed, skipping.
+Class 'GroupsEditor' is not exposed, skipping.
+Class 'HistoryDock' is not exposed, skipping.
+Class 'IPWindows' is not exposed, skipping.
+Class 'ImportDefaultsEditor' is not exposed, skipping.
+Class 'ImportDefaultsEditorSettings' is not exposed, skipping.
+Class 'ImportDock' is not exposed, skipping.
+Class 'ImportDockParameters' is not exposed, skipping.
+Class 'InputEventConfigurationDialog' is not exposed, skipping.
+Class 'InputEventEditorPlugin' is not exposed, skipping.
+Class 'InspectorDock' is not exposed, skipping.
+Class 'LightOccluder2DEditor' is not exposed, skipping.
+Class 'LightOccluder2DEditorPlugin' is not exposed, skipping.
+Class 'LightmapGIEditorPlugin' is not exposed, skipping.
+Class 'Line2DEditor' is not exposed, skipping.
+Class 'Line2DEditorPlugin' is not exposed, skipping.
+Class 'LocalizationEditor' is not exposed, skipping.
+Class 'MarginContainerEditorPlugin' is not exposed, skipping.
+Class 'MaterialEditorPlugin' is not exposed, skipping.
+Class 'MeshEditorPlugin' is not exposed, skipping.
+Class 'MeshInstance3DEditor' is not exposed, skipping.
+Class 'MeshInstance3DEditorPlugin' is not exposed, skipping.
+Class 'MeshLibraryEditor' is not exposed, skipping.
+Class 'MeshLibraryEditorPlugin' is not exposed, skipping.
+Class 'MovieWriterMJPEG' is not exposed, skipping.
+Class 'MovieWriterOGV' is not exposed, skipping.
+Class 'MovieWriterPNGWAV' is not exposed, skipping.
+Class 'MultiMeshEditor' is not exposed, skipping.
+Class 'MultiMeshEditorPlugin' is not exposed, skipping.
+Class 'MultiplayerEditorDebugger' is not exposed, skipping.
+Class 'MultiplayerEditorPlugin' is not exposed, skipping.
+Class 'NavigationLink2DEditor' is not exposed, skipping.
+Class 'NavigationLink2DEditorPlugin' is not exposed, skipping.
+Class 'NavigationLink3DEditorPlugin' is not exposed, skipping.
+Class 'NavigationLink3DGizmoPlugin' is not exposed, skipping.
+Class 'NavigationObstacle2DEditor' is not exposed, skipping.
+Class 'NavigationObstacle2DEditorPlugin' is not exposed, skipping.
+Class 'NavigationObstacle3DEditorPlugin' is not exposed, skipping.
+Class 'NavigationObstacle3DGizmoPlugin' is not exposed, skipping.
+Class 'NavigationRegion2DEditor' is not exposed, skipping.
+Class 'NavigationRegion2DEditorPlugin' is not exposed, skipping.
+Class 'NavigationRegion3DEditor' is not exposed, skipping.
+Class 'NavigationRegion3DEditorPlugin' is not exposed, skipping.
+Class 'NavigationRegion3DGizmoPlugin' is not exposed, skipping.
+Class 'Node3DEditor' is not exposed, skipping.
+Class 'Node3DEditorPlugin' is not exposed, skipping.
+Class 'Node3DEditorViewport' is not exposed, skipping.
+Class 'Node3DEditorViewportContainer' is not exposed, skipping.
+Class 'NoiseEditorInspectorPlugin' is not exposed, skipping.
+Class 'NoiseEditorPlugin' is not exposed, skipping.
+Class 'ORMMaterial3DConversionPlugin' is not exposed, skipping.
+Class 'ObjectDBProfilerDebuggerPlugin' is not exposed, skipping.
+Class 'ObjectDBProfilerPlugin' is not exposed, skipping.
+Class 'OccluderInstance3DEditorPlugin' is not exposed, skipping.
+Class 'OpenXREditorPlugin' is not exposed, skipping.
+Class 'OrphanResourcesDialog' is not exposed, skipping.
+Class 'PackedSceneEditorPlugin' is not exposed, skipping.
+Class 'PackedSceneEditorTranslationParserPlugin' is not exposed, skipping.
+Class 'PanoramaSkyMaterialConversionPlugin' is not exposed, skipping.
+Class 'ParallaxBackgroundEditorPlugin' is not exposed, skipping.
+Class 'ParticleProcessMaterialConversionPlugin' is not exposed, skipping.
+Class 'Particles2DEditorPlugin' is not exposed, skipping.
+Class 'Particles3DEditorPlugin' is not exposed, skipping.
+Class 'ParticlesEditorPlugin' is not exposed, skipping.
+Class 'Path2DEditor' is not exposed, skipping.
+Class 'Path2DEditorPlugin' is not exposed, skipping.
+Class 'Path3DEditorPlugin' is not exposed, skipping.
+Class 'Path3DGizmoPlugin' is not exposed, skipping.
+Class 'PhysicalBone3DEditorPlugin' is not exposed, skipping.
+Class 'PhysicalSkyMaterialConversionPlugin' is not exposed, skipping.
+Class 'PluginConfigDialog' is not exposed, skipping.
+Class 'Polygon2DEditor' is not exposed, skipping.
+Class 'Polygon2DEditorPlugin' is not exposed, skipping.
+Class 'Polygon3DEditor' is not exposed, skipping.
+Class 'Polygon3DEditorPlugin' is not exposed, skipping.
+Class 'PopupMenuItems' is not exposed, skipping.
+Class 'PostImportPluginSkeletonRenamer' is not exposed, skipping.
+Class 'PostImportPluginSkeletonRestFixer' is not exposed, skipping.
+Class 'PostImportPluginSkeletonTrackOrganizer' is not exposed, skipping.
+Class 'PreviewSunEnvPopup' is not exposed, skipping.
+Class 'ProceduralSkyMaterialConversionPlugin' is not exposed, skipping.
+Class 'ProgressDialog' is not exposed, skipping.
+Class 'ProgressIndicator' is not exposed, skipping.
+Class 'ProjectExportDialog' is not exposed, skipping.
+Class 'ProjectExportTextureFormatError' is not exposed, skipping.
+Class 'ProjectSettingsEditor' is not exposed, skipping.
+Class 'ProjectSettingsGDExtension' is not exposed, skipping.
+Class 'ProjectUpgradeTool' is not exposed, skipping.
+Class 'PropertySelector' is not exposed, skipping.
+Class 'QuickOpenResultContainer' is not exposed, skipping.
+Class 'RenameDialog' is not exposed, skipping.
+Class 'ReparentDialog' is not exposed, skipping.
+Class 'ReplicationEditor' is not exposed, skipping.
+Class 'ResourceFormatImporterSaver' is not exposed, skipping.
+Class 'ResourcePreloaderEditor' is not exposed, skipping.
+Class 'ResourcePreloaderEditorPlugin' is not exposed, skipping.
+Class 'RunInstancesDialog' is not exposed, skipping.
+Class 'ScalableContainer' is not exposed, skipping.
+Class 'SceneCacheInterface' is not exposed, skipping.
+Class 'SceneCreateDialog' is not exposed, skipping.
+Class 'SceneExporterGLTFPlugin' is not exposed, skipping.
+Class 'SceneImportSettingsData' is not exposed, skipping.
+Class 'SceneImportSettingsDialog' is not exposed, skipping.
+Class 'ScenePaint2DEditor' is not exposed, skipping.
+Class 'ScenePaint2DEditorPlugin' is not exposed, skipping.
+Class 'SceneRPCInterface' is not exposed, skipping.
+Class 'SceneReplicationInterface' is not exposed, skipping.
+SceneTreeFTI: traversal method DEFAULT
+Class 'SceneTreeDialog' is not exposed, skipping.
+Class 'SceneTreeDock' is not exposed, skipping.
+Class 'SceneTreeEditor' is not exposed, skipping.
+Class 'ScreenSelect' is not exposed, skipping.
+Class 'ScriptEditorDebugger' is not exposed, skipping.
+Class 'ScriptEditorPlugin' is not exposed, skipping.
+Class 'SectionedInspector' is not exposed, skipping.
+Class 'SectionedInspectorFilter' is not exposed, skipping.
+Class 'ShaderBakerExportPluginPlatform' is not exposed, skipping.
+Class 'ShaderBakerExportPluginPlatformD3D12' is not exposed, skipping.
+Class 'ShaderBakerExportPluginPlatformVulkan' is not exposed, skipping.
+Class 'ShaderCreateDialog' is not exposed, skipping.
+Class 'ShaderEditorPlugin' is not exposed, skipping.
+Class 'ShaderFileEditor' is not exposed, skipping.
+Class 'ShaderFileEditorPlugin' is not exposed, skipping.
+Class 'ShaderGlobalsEditor' is not exposed, skipping.
+Class 'ShaderGlobalsEditorInterface' is not exposed, skipping.
+Class 'SideDockTabContainer' is not exposed, skipping.
+Class 'SignalsDock' is not exposed, skipping.
+Class 'SizeFlagPresetPicker' is not exposed, skipping.
+Class 'Skeleton2DEditor' is not exposed, skipping.
+Class 'Skeleton2DEditorPlugin' is not exposed, skipping.
+Class 'Skeleton3DEditorPlugin' is not exposed, skipping.
+Class 'Skeleton3DGizmoPlugin' is not exposed, skipping.
+Class 'SkeletonIK3DEditorPlugin' is not exposed, skipping.
+Class 'SnapDialog' is not exposed, skipping.
+Class 'SpinBoxLineEdit' is not exposed, skipping.
+Class 'SplitContainerDragger' is not exposed, skipping.
+Class 'Sprite2DEditor' is not exposed, skipping.
+Class 'Sprite2DEditorPlugin' is not exposed, skipping.
+Class 'SpriteFramesEditor' is not exposed, skipping.
+Class 'SpriteFramesEditorPlugin' is not exposed, skipping.
+Class 'StandardMaterial3DConversionPlugin' is not exposed, skipping.
+Class 'StyleBoxEditorPlugin' is not exposed, skipping.
+Class 'SubViewportPreviewEditorPlugin' is not exposed, skipping.
+Class 'SwitchSeparator' is not exposed, skipping.
+Class 'TemplateDownloader' is not exposed, skipping.
+Class 'TextShaderLanguagePlugin' is not exposed, skipping.
+Class 'Texture3DEditorPlugin' is not exposed, skipping.
+Class 'TextureEditorPlugin' is not exposed, skipping.
+Class 'TextureLayeredEditorPlugin' is not exposed, skipping.
+Class 'TextureRegionEditor' is not exposed, skipping.
+Class 'TextureRegionEditorPlugin' is not exposed, skipping.
+Class 'ThemeContext' is not exposed, skipping.
+Class 'ThemeEditor' is not exposed, skipping.
+Class 'ThemeEditorPlugin' is not exposed, skipping.
+Class 'ThemeEditorPreview' is not exposed, skipping.
+Class 'ThemeItemEditorDialog' is not exposed, skipping.
+Class 'ThemeItemImportTree' is not exposed, skipping.
+Class 'ThemeTypeDialog' is not exposed, skipping.
+Class 'ThemeTypeEditor' is not exposed, skipping.
+Class 'TileAtlasView' is not exposed, skipping.
+Class 'TileMapEditorPlugin' is not exposed, skipping.
+Class 'TileMapLayerEditor' is not exposed, skipping.
+Class 'TileMapLayerEditorTerrainsPlugin' is not exposed, skipping.
+Class 'TileMapLayerEditorTilesPlugin' is not exposed, skipping.
+Class 'TileProxiesManagerDialog' is not exposed, skipping.
+Class 'TileSetAtlasSourceEditor' is not exposed, skipping.
+Class 'TileSetEditor' is not exposed, skipping.
+Class 'TileSetEditorPlugin' is not exposed, skipping.
+Class 'TileSetScenesCollectionSourceEditor' is not exposed, skipping.
+Class 'TileSetSourceItemList' is not exposed, skipping.
+Class 'TileSourceInspectorPlugin' is not exposed, skipping.
+Class 'TilesEditorUtils' is not exposed, skipping.
+Class 'ToolButtonEditorPlugin' is not exposed, skipping.
+[vortarisecs] world created
+Class 'VersionControlEditorPlugin' is not exposed, skipping.
+Class 'View3DController' is not exposed, skipping.
+Class 'ViewPanner' is not exposed, skipping.
+Class 'ViewportNavigationControl' is not exposed, skipping.
+Class 'ViewportRotationControl' is not exposed, skipping.
+Class 'VirtualJoystickEditorPlugin' is not exposed, skipping.
+Class 'VisualShaderConversionPlugin' is not exposed, skipping.
+Class 'VisualShaderLanguagePlugin' is not exposed, skipping.
+Class 'VoxelGIEditorPlugin' is not exposed, skipping.
+Class 'WindowWrapper' is not exposed, skipping.
+Loaded system CA certificates
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' at thread -1
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Started 项目初始化 (5 steps)[39m[0m
+[   0% ] [90m[1mfirst_scan_filesystem[22m | 正在扫描文件结构……[39m[0m
+[  16% ] [90m[1mfirst_scan_filesystem[22m | 正在加载全局类名……[39m[0m
+[  33% ] [90m[1mfirst_scan_filesystem[22m | 正在校验 GDExtension……[39m[0m
+[  50% ] [90m[1mfirst_scan_filesystem[22m | 正在创建自动加载脚本……[39m[0m
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn remapped: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd remapped: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd' remapped 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd' at thread -1
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn' remapped 'res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn' at thread -1
+Loading resource: res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn remapped: res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn
+Loading resource: res://addons/maaacks_music_controller/base/scripts/music_controller.gd remapped: res://addons/maaacks_music_controller/base/scripts/music_controller.gd
+Completed load for: 'res://addons/maaacks_music_controller/base/scripts/music_controller.gd' remapped 'res://addons/maaacks_music_controller/base/scripts/music_controller.gd' at thread -1
+Completed load for: 'res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn' remapped 'res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn' at thread -1
+Loading resource: res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn remapped: res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn
+Loading resource: res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd remapped: res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd
+Completed load for: 'res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd' remapped 'res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd' at thread -1
+Completed load for: 'res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn' remapped 'res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn' at thread -1
+Loading resource: res://addons/beehave/metrics/beehave_global_metrics.gd remapped: res://addons/beehave/metrics/beehave_global_metrics.gd
+Completed load for: 'res://addons/beehave/metrics/beehave_global_metrics.gd' remapped 'res://addons/beehave/metrics/beehave_global_metrics.gd' at thread -1
+Loading resource: res://addons/beehave/debug/global_debugger.gd remapped: res://addons/beehave/debug/global_debugger.gd
+Completed load for: 'res://addons/beehave/debug/global_debugger.gd' remapped 'res://addons/beehave/debug/global_debugger.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/dialogue_manager.gd remapped: res://addons/dialogue_manager/dialogue_manager.gd
+Loading resource: res://addons/dialogue_manager/test_scene.tscn remapped: res://addons/dialogue_manager/test_scene.tscn
+Loading resource: res://addons/dialogue_manager/test_scene.gd remapped: res://addons/dialogue_manager/test_scene.gd
+Completed load for: 'res://addons/dialogue_manager/test_scene.gd' remapped 'res://addons/dialogue_manager/test_scene.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/test_scene.tscn' remapped 'res://addons/dialogue_manager/test_scene.tscn' at thread -1
+Completed load for: 'res://addons/dialogue_manager/dialogue_manager.gd' remapped 'res://addons/dialogue_manager/dialogue_manager.gd' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd remapped: res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd
+Completed load for: 'res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd' remapped 'res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd' at thread -1
+[  66% ] [90m[1mfirst_scan_filesystem[22m | 正在初始化插件……[39m[0m
+Loading resource: res://addons/beehave/plugin.gd remapped: res://addons/beehave/plugin.gd
+Loading resource: res://addons/beehave/icons/tree.svg remapped: res://addons/beehave/icons/tree.svg
+Loading resource: res://.godot/imported/tree.svg-c0b20ed88b2fe300c0296f7236049076.editor.ctex remapped: res://.godot/imported/tree.svg-c0b20ed88b2fe300c0296f7236049076.editor.ctex
+Completed load for: 'res://addons/beehave/icons/tree.svg' remapped 'res://addons/beehave/icons/tree.svg' at thread -1
+Loading resource: res://addons/beehave/debug/icons/horizontal_layout.svg remapped: res://addons/beehave/debug/icons/horizontal_layout.svg
+Loading resource: res://.godot/imported/horizontal_layout.svg-d2a7af351e44f9bf61d0c938b6f47fac.editor.ctex remapped: res://.godot/imported/horizontal_layout.svg-d2a7af351e44f9bf61d0c938b6f47fac.editor.ctex
+Completed load for: 'res://addons/beehave/debug/icons/horizontal_layout.svg' remapped 'res://addons/beehave/debug/icons/horizontal_layout.svg' at thread -1
+Loading resource: res://addons/beehave/debug/icons/vertical_layout.svg remapped: res://addons/beehave/debug/icons/vertical_layout.svg
+Loading resource: res://.godot/imported/vertical_layout.svg-1a08fee4b09812a05bcf3defb8afcc4c.editor.ctex remapped: res://.godot/imported/vertical_layout.svg-1a08fee4b09812a05bcf3defb8afcc4c.editor.ctex
+Completed load for: 'res://addons/beehave/debug/icons/vertical_layout.svg' remapped 'res://addons/beehave/debug/icons/vertical_layout.svg' at thread -1
+Loading resource: res://addons/beehave/debug/icons/port_top.svg remapped: res://addons/beehave/debug/icons/port_top.svg
+Loading resource: res://.godot/imported/port_top.svg-d1b336cdc6a0dd570305782a1e56f61d.editor.ctex remapped: res://.godot/imported/port_top.svg-d1b336cdc6a0dd570305782a1e56f61d.editor.ctex
+Completed load for: 'res://addons/beehave/debug/icons/port_top.svg' remapped 'res://addons/beehave/debug/icons/port_top.svg' at thread -1
+Loading resource: res://addons/beehave/debug/icons/port_bottom.svg remapped: res://addons/beehave/debug/icons/port_bottom.svg
+Loading resource: res://.godot/imported/port_bottom.svg-e5c5c61b642a79ab9c2b66ff56603d34.editor.ctex remapped: res://.godot/imported/port_bottom.svg-e5c5c61b642a79ab9c2b66ff56603d34.editor.ctex
+Completed load for: 'res://addons/beehave/debug/icons/port_bottom.svg' remapped 'res://addons/beehave/debug/icons/port_bottom.svg' at thread -1
+Loading resource: res://addons/beehave/debug/icons/port_left.svg remapped: res://addons/beehave/debug/icons/port_left.svg
+Loading resource: res://.godot/imported/port_left.svg-69cd927c4db555f1edbb8d1f553ea2fd.editor.ctex remapped: res://.godot/imported/port_left.svg-69cd927c4db555f1edbb8d1f553ea2fd.editor.ctex
+Completed load for: 'res://addons/beehave/debug/icons/port_left.svg' remapped 'res://addons/beehave/debug/icons/port_left.svg' at thread -1
+Loading resource: res://addons/beehave/debug/icons/port_right.svg remapped: res://addons/beehave/debug/icons/port_right.svg
+Loading resource: res://.godot/imported/port_right.svg-f760bd8be2dd613d0d3848c998c92a2a.editor.ctex remapped: res://.godot/imported/port_right.svg-f760bd8be2dd613d0d3848c998c92a2a.editor.ctex
+Completed load for: 'res://addons/beehave/debug/icons/port_right.svg' remapped 'res://addons/beehave/debug/icons/port_right.svg' at thread -1
+Completed load for: 'res://addons/beehave/plugin.gd' remapped 'res://addons/beehave/plugin.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/beehave_tree.gd remapped: res://addons/beehave/nodes/beehave_tree.gd
+Completed load for: 'res://addons/beehave/nodes/beehave_tree.gd' remapped 'res://addons/beehave/nodes/beehave_tree.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/plugin.gd remapped: res://addons/dialogue_manager/plugin.gd
+Loading resource: res://addons/dialogue_manager/views/main_view.tscn remapped: res://addons/dialogue_manager/views/main_view.tscn
+Loading resource: res://addons/dialogue_manager/views/main_view.gd remapped: res://addons/dialogue_manager/views/main_view.gd
+Completed load for: 'res://addons/dialogue_manager/views/main_view.gd' remapped 'res://addons/dialogue_manager/views/main_view.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/components/code_edit.tscn remapped: res://addons/dialogue_manager/components/code_edit.tscn
+Completed load for: 'res://addons/dialogue_manager/components/code_edit.tscn' remapped 'res://addons/dialogue_manager/components/code_edit.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/components/files_list.tscn remapped: res://addons/dialogue_manager/components/files_list.tscn
+Loading resource: res://addons/dialogue_manager/components/files_list.gd remapped: res://addons/dialogue_manager/components/files_list.gd
+Completed load for: 'res://addons/dialogue_manager/components/files_list.gd' remapped 'res://addons/dialogue_manager/components/files_list.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/assets/icon.svg remapped: res://addons/dialogue_manager/assets/icon.svg
+Loading resource: res://.godot/imported/icon.svg-17eb5d3e2a3cfbe59852220758c5b7bd.editor.ctex remapped: res://.godot/imported/icon.svg-17eb5d3e2a3cfbe59852220758c5b7bd.editor.ctex
+Completed load for: 'res://addons/dialogue_manager/assets/icon.svg' remapped 'res://addons/dialogue_manager/assets/icon.svg' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/files_list.tscn' remapped 'res://addons/dialogue_manager/components/files_list.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/components/cue_list.tscn remapped: res://addons/dialogue_manager/components/cue_list.tscn
+Loading resource: res://addons/dialogue_manager/components/cue_list.gd remapped: res://addons/dialogue_manager/components/cue_list.gd
+Loading resource: res://addons/dialogue_manager/assets/region.svg remapped: res://addons/dialogue_manager/assets/region.svg
+Loading resource: res://.godot/imported/region.svg-3bfc04b9f993118e54b176b232825952.editor.ctex remapped: res://.godot/imported/region.svg-3bfc04b9f993118e54b176b232825952.editor.ctex
+Completed load for: 'res://addons/dialogue_manager/assets/region.svg' remapped 'res://addons/dialogue_manager/assets/region.svg' at thread -1
+Loading resource: res://addons/dialogue_manager/assets/cue.svg remapped: res://addons/dialogue_manager/assets/cue.svg
+Loading resource: res://.godot/imported/cue.svg-9417a7473d6bdedbede8aaea1abc9540.editor.ctex remapped: res://.godot/imported/cue.svg-9417a7473d6bdedbede8aaea1abc9540.editor.ctex
+Completed load for: 'res://addons/dialogue_manager/assets/cue.svg' remapped 'res://addons/dialogue_manager/assets/cue.svg' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/cue_list.gd' remapped 'res://addons/dialogue_manager/components/cue_list.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/cue_list.tscn' remapped 'res://addons/dialogue_manager/components/cue_list.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/components/update_button.tscn remapped: res://addons/dialogue_manager/components/update_button.tscn
+Loading resource: res://addons/dialogue_manager/components/update_button.gd remapped: res://addons/dialogue_manager/components/update_button.gd
+Completed load for: 'res://addons/dialogue_manager/components/update_button.gd' remapped 'res://addons/dialogue_manager/components/update_button.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/components/download_update_panel.tscn remapped: res://addons/dialogue_manager/components/download_update_panel.tscn
+Loading resource: res://addons/dialogue_manager/components/download_update_panel.gd remapped: res://addons/dialogue_manager/components/download_update_panel.gd
+Completed load for: 'res://addons/dialogue_manager/components/download_update_panel.gd' remapped 'res://addons/dialogue_manager/components/download_update_panel.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/assets/update.svg remapped: res://addons/dialogue_manager/assets/update.svg
+Loading resource: res://.godot/imported/update.svg-f1628866ed4eb2e13e3b81f75443687e.ctex remapped: res://.godot/imported/update.svg-f1628866ed4eb2e13e3b81f75443687e.ctex
+Completed load for: 'res://addons/dialogue_manager/assets/update.svg' remapped 'res://addons/dialogue_manager/assets/update.svg' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/download_update_panel.tscn' remapped 'res://addons/dialogue_manager/components/download_update_panel.tscn' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/update_button.tscn' remapped 'res://addons/dialogue_manager/components/update_button.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/components/search_and_replace.tscn remapped: res://addons/dialogue_manager/components/search_and_replace.tscn
+Loading resource: res://addons/dialogue_manager/components/search_and_replace.gd remapped: res://addons/dialogue_manager/components/search_and_replace.gd
+Completed load for: 'res://addons/dialogue_manager/components/search_and_replace.gd' remapped 'res://addons/dialogue_manager/components/search_and_replace.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/search_and_replace.tscn' remapped 'res://addons/dialogue_manager/components/search_and_replace.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/components/errors_panel.tscn remapped: res://addons/dialogue_manager/components/errors_panel.tscn
+Loading resource: res://addons/dialogue_manager/components/errors_panel.gd remapped: res://addons/dialogue_manager/components/errors_panel.gd
+Completed load for: 'res://addons/dialogue_manager/components/errors_panel.gd' remapped 'res://addons/dialogue_manager/components/errors_panel.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/errors_panel.tscn' remapped 'res://addons/dialogue_manager/components/errors_panel.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/components/blank_slate.tscn remapped: res://addons/dialogue_manager/components/blank_slate.tscn
+Loading resource: res://addons/dialogue_manager/components/blank_slate.gd remapped: res://addons/dialogue_manager/components/blank_slate.gd
+Completed load for: 'res://addons/dialogue_manager/components/blank_slate.gd' remapped 'res://addons/dialogue_manager/components/blank_slate.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/assets/logo.svg remapped: res://addons/dialogue_manager/assets/logo.svg
+Loading resource: res://.godot/imported/logo.svg-f01e5595358a81255be3ce1c43f31397.ctex remapped: res://.godot/imported/logo.svg-f01e5595358a81255be3ce1c43f31397.ctex
+Completed load for: 'res://addons/dialogue_manager/assets/logo.svg' remapped 'res://addons/dialogue_manager/assets/logo.svg' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/blank_slate.tscn' remapped 'res://addons/dialogue_manager/components/blank_slate.tscn' at thread -1
+Completed load for: 'res://addons/dialogue_manager/views/main_view.tscn' remapped 'res://addons/dialogue_manager/views/main_view.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/views/find_in_dialogue_view.tscn remapped: res://addons/dialogue_manager/views/find_in_dialogue_view.tscn
+Loading resource: res://addons/dialogue_manager/views/find_in_dialogue_view.gd remapped: res://addons/dialogue_manager/views/find_in_dialogue_view.gd
+Loading resource: res://addons/dialogue_manager/views/find_in_dialogue_view_result_template.tscn remapped: res://addons/dialogue_manager/views/find_in_dialogue_view_result_template.tscn
+Completed load for: 'res://addons/dialogue_manager/views/find_in_dialogue_view_result_template.tscn' remapped 'res://addons/dialogue_manager/views/find_in_dialogue_view_result_template.tscn' at thread -1
+Completed load for: 'res://addons/dialogue_manager/views/find_in_dialogue_view.gd' remapped 'res://addons/dialogue_manager/views/find_in_dialogue_view.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/views/find_in_dialogue_view.tscn' remapped 'res://addons/dialogue_manager/views/find_in_dialogue_view.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/components/cue_editor_property/editor_property_control.tscn remapped: res://addons/dialogue_manager/components/cue_editor_property/editor_property_control.tscn
+Loading resource: res://addons/dialogue_manager/components/cue_editor_property/editor_property_control.gd remapped: res://addons/dialogue_manager/components/cue_editor_property/editor_property_control.gd
+Completed load for: 'res://addons/dialogue_manager/components/cue_editor_property/editor_property_control.gd' remapped 'res://addons/dialogue_manager/components/cue_editor_property/editor_property_control.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/cue_editor_property/editor_property_control.tscn' remapped 'res://addons/dialogue_manager/components/cue_editor_property/editor_property_control.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/components/dialogue_editor_property/editor_property_control.tscn remapped: res://addons/dialogue_manager/components/dialogue_editor_property/editor_property_control.tscn
+Loading resource: res://addons/dialogue_manager/components/dialogue_editor_property/editor_property_control.gd remapped: res://addons/dialogue_manager/components/dialogue_editor_property/editor_property_control.gd
+Completed load for: 'res://addons/dialogue_manager/components/dialogue_editor_property/editor_property_control.gd' remapped 'res://addons/dialogue_manager/components/dialogue_editor_property/editor_property_control.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/components/dialogue_editor_property/resource_button.tscn remapped: res://addons/dialogue_manager/components/dialogue_editor_property/resource_button.tscn
+Loading resource: res://addons/dialogue_manager/components/dialogue_editor_property/resource_button.gd remapped: res://addons/dialogue_manager/components/dialogue_editor_property/resource_button.gd
+Completed load for: 'res://addons/dialogue_manager/components/dialogue_editor_property/resource_button.gd' remapped 'res://addons/dialogue_manager/components/dialogue_editor_property/resource_button.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/dialogue_editor_property/resource_button.tscn' remapped 'res://addons/dialogue_manager/components/dialogue_editor_property/resource_button.tscn' at thread -1
+Completed load for: 'res://addons/dialogue_manager/components/dialogue_editor_property/editor_property_control.tscn' remapped 'res://addons/dialogue_manager/components/dialogue_editor_property/editor_property_control.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/views/debugger_view.tscn remapped: res://addons/dialogue_manager/views/debugger_view.tscn
+Loading resource: res://addons/dialogue_manager/views/debugger_view.gd remapped: res://addons/dialogue_manager/views/debugger_view.gd
+Loading resource: res://addons/dialogue_manager/nodes/context/dialogue_state_context.svg remapped: res://addons/dialogue_manager/nodes/context/dialogue_state_context.svg
+Loading resource: res://.godot/imported/dialogue_state_context.svg-767b17bec3f66ee3adfc460e2805a08f.editor.ctex remapped: res://.godot/imported/dialogue_state_context.svg-767b17bec3f66ee3adfc460e2805a08f.editor.ctex
+Completed load for: 'res://addons/dialogue_manager/nodes/context/dialogue_state_context.svg' remapped 'res://addons/dialogue_manager/nodes/context/dialogue_state_context.svg' at thread -1
+Completed load for: 'res://addons/dialogue_manager/views/debugger_view.gd' remapped 'res://addons/dialogue_manager/views/debugger_view.gd' at thread -1
+Completed load for: 'res://addons/dialogue_manager/views/debugger_view.tscn' remapped 'res://addons/dialogue_manager/views/debugger_view.tscn' at thread -1
+Loading resource: res://addons/dialogue_manager/assets/resource.svg remapped: res://addons/dialogue_manager/assets/resource.svg
+Loading resource: res://.godot/imported/resource.svg-c6e4a14848b9297c41a72f9fb208e7d0.editor.ctex remapped: res://.godot/imported/resource.svg-c6e4a14848b9297c41a72f9fb208e7d0.editor.ctex
+Completed load for: 'res://addons/dialogue_manager/assets/resource.svg' remapped 'res://addons/dialogue_manager/assets/resource.svg' at thread -1
+Completed load for: 'res://addons/dialogue_manager/plugin.gd' remapped 'res://addons/dialogue_manager/plugin.gd' at thread -1
+Loading resource: res://addons/dialogue_manager/l10n/zh.po remapped: res://addons/dialogue_manager/l10n/zh.po
+Completed load for: 'res://addons/dialogue_manager/l10n/zh.po' remapped 'res://addons/dialogue_manager/l10n/zh.po' at thread -1
+Loading resource: res://addons/dialogue_manager/l10n/en.po remapped: res://addons/dialogue_manager/l10n/en.po
+Completed load for: 'res://addons/dialogue_manager/l10n/en.po' remapped 'res://addons/dialogue_manager/l10n/en.po' at thread -1
+Loading resource: res://systems/colonist/ai_system.gd remapped: res://systems/colonist/ai_system.gd
+Completed load for: 'res://systems/colonist/ai_system.gd' remapped 'res://systems/colonist/ai_system.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/decorators/failer.gd remapped: res://addons/beehave/nodes/decorators/failer.gd
+Completed load for: 'res://addons/beehave/nodes/decorators/failer.gd' remapped 'res://addons/beehave/nodes/decorators/failer.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/decorators/succeeder.gd remapped: res://addons/beehave/nodes/decorators/succeeder.gd
+Completed load for: 'res://addons/beehave/nodes/decorators/succeeder.gd' remapped 'res://addons/beehave/nodes/decorators/succeeder.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/nodes/config/app_settings.gd remapped: res://addons/maaacks_game_template/base/nodes/config/app_settings.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/config/app_settings.gd' remapped 'res://addons/maaacks_game_template/base/nodes/config/app_settings.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/leaves/blackboard_compare.gd remapped: res://addons/beehave/nodes/leaves/blackboard_compare.gd
+Completed load for: 'res://addons/beehave/nodes/leaves/blackboard_compare.gd' remapped 'res://addons/beehave/nodes/leaves/blackboard_compare.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/leaves/blackboard_erase.gd remapped: res://addons/beehave/nodes/leaves/blackboard_erase.gd
+Completed load for: 'res://addons/beehave/nodes/leaves/blackboard_erase.gd' remapped 'res://addons/beehave/nodes/leaves/blackboard_erase.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/leaves/blackboard_has.gd remapped: res://addons/beehave/nodes/leaves/blackboard_has.gd
+Completed load for: 'res://addons/beehave/nodes/leaves/blackboard_has.gd' remapped 'res://addons/beehave/nodes/leaves/blackboard_has.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/leaves/blackboard_set.gd remapped: res://addons/beehave/nodes/leaves/blackboard_set.gd
+Completed load for: 'res://addons/beehave/nodes/leaves/blackboard_set.gd' remapped 'res://addons/beehave/nodes/leaves/blackboard_set.gd' at thread -1
+Loading resource: res://systems/building/building_system.gd remapped: res://systems/building/building_system.gd
+Completed load for: 'res://systems/building/building_system.gd' remapped 'res://systems/building/building_system.gd' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/resources/camera_3d_resource.gd remapped: res://addons/phantom_camera/scripts/resources/camera_3d_resource.gd
+Completed load for: 'res://addons/phantom_camera/scripts/resources/camera_3d_resource.gd' remapped 'res://addons/phantom_camera/scripts/resources/camera_3d_resource.gd' at thread -1
+Loading resource: res://scripts/world/chunk_coords.gd remapped: res://scripts/world/chunk_coords.gd
+Completed load for: 'res://scripts/world/chunk_coords.gd' remapped 'res://scripts/world/chunk_coords.gd' at thread -1
+Loading resource: res://scripts/world/chunk_data.gd remapped: res://scripts/world/chunk_data.gd
+Completed load for: 'res://scripts/world/chunk_data.gd' remapped 'res://scripts/world/chunk_data.gd' at thread -1
+Loading resource: res://scripts/world/chunk_generator.gd remapped: res://scripts/world/chunk_generator.gd
+Completed load for: 'res://scripts/world/chunk_generator.gd' remapped 'res://scripts/world/chunk_generator.gd' at thread -1
+Loading resource: res://scripts/world/chunk_streamer.gd remapped: res://scripts/world/chunk_streamer.gd
+Completed load for: 'res://scripts/world/chunk_streamer.gd' remapped 'res://scripts/world/chunk_streamer.gd' at thread -1
+Loading resource: res://scripts/world/chunk_view.gd remapped: res://scripts/world/chunk_view.gd
+Completed load for: 'res://scripts/world/chunk_view.gd' remapped 'res://scripts/world/chunk_view.gd' at thread -1
+Loading resource: res://addons/clean_copy_examples/class.gd remapped: res://addons/clean_copy_examples/class.gd
+Loading resource: res://addons/clean_copy_examples/copier/copy_and_clean_files.tscn remapped: res://addons/clean_copy_examples/copier/copy_and_clean_files.tscn
+Loading resource: res://addons/clean_copy_examples/copier/copy_and_clean_files.gd remapped: res://addons/clean_copy_examples/copier/copy_and_clean_files.gd
+Completed load for: 'res://addons/clean_copy_examples/copier/copy_and_clean_files.gd' remapped 'res://addons/clean_copy_examples/copier/copy_and_clean_files.gd' at thread -1
+Loading resource: res://addons/clean_copy_examples/copier/destination_dialog.tscn remapped: res://addons/clean_copy_examples/copier/destination_dialog.tscn
+Completed load for: 'res://addons/clean_copy_examples/copier/destination_dialog.tscn' remapped 'res://addons/clean_copy_examples/copier/destination_dialog.tscn' at thread -1
+Completed load for: 'res://addons/clean_copy_examples/copier/copy_and_clean_files.tscn' remapped 'res://addons/clean_copy_examples/copier/copy_and_clean_files.tscn' at thread -1
+Completed load for: 'res://addons/clean_copy_examples/class.gd' remapped 'res://addons/clean_copy_examples/class.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/composites/composite.gd remapped: res://addons/beehave/nodes/composites/composite.gd
+Completed load for: 'res://addons/beehave/nodes/composites/composite.gd' remapped 'res://addons/beehave/nodes/composites/composite.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.gd remapped: res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.gd' remapped 'res://addons/maaacks_game_template/base/nodes/windows/confirmation_popup_window_panel.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/decorators/cooldown.gd remapped: res://addons/beehave/nodes/decorators/cooldown.gd
+Completed load for: 'res://addons/beehave/nodes/decorators/cooldown.gd' remapped 'res://addons/beehave/nodes/decorators/cooldown.gd' at thread -1
+Loading resource: res://addons/gloot/ui/ctrl_inventory.gd remapped: res://addons/gloot/ui/ctrl_inventory.gd
+Completed load for: 'res://addons/gloot/ui/ctrl_inventory.gd' remapped 'res://addons/gloot/ui/ctrl_inventory.gd' at thread -1
+Loading resource: res://addons/gloot/ui/ctrl_inventory_capacity.gd remapped: res://addons/gloot/ui/ctrl_inventory_capacity.gd
+Completed load for: 'res://addons/gloot/ui/ctrl_inventory_capacity.gd' remapped 'res://addons/gloot/ui/ctrl_inventory_capacity.gd' at thread -1
+Loading resource: res://addons/gloot/ui/ctrl_inventory_grid.gd remapped: res://addons/gloot/ui/ctrl_inventory_grid.gd
+Loading resource: res://addons/gloot/ui/ctrl_inventory_grid_field_style_normal.tres remapped: res://addons/gloot/ui/ctrl_inventory_grid_field_style_normal.tres
+Completed load for: 'res://addons/gloot/ui/ctrl_inventory_grid_field_style_normal.tres' remapped 'res://addons/gloot/ui/ctrl_inventory_grid_field_style_normal.tres' at thread -1
+Loading resource: res://addons/gloot/ui/ctrl_inventory_grid_style_selection.tres remapped: res://addons/gloot/ui/ctrl_inventory_grid_style_selection.tres
+Completed load for: 'res://addons/gloot/ui/ctrl_inventory_grid_style_selection.tres' remapped 'res://addons/gloot/ui/ctrl_inventory_grid_style_selection.tres' at thread -1
+Loading resource: res://addons/gloot/ui/ctrl_inventory_grid_style_background.tres remapped: res://addons/gloot/ui/ctrl_inventory_grid_style_background.tres
+Completed load for: 'res://addons/gloot/ui/ctrl_inventory_grid_style_background.tres' remapped 'res://addons/gloot/ui/ctrl_inventory_grid_style_background.tres' at thread -1
+Completed load for: 'res://addons/gloot/ui/ctrl_inventory_grid.gd' remapped 'res://addons/gloot/ui/ctrl_inventory_grid.gd' at thread -1
+Loading resource: res://addons/gloot/ui/ctrl_item_slot.gd remapped: res://addons/gloot/ui/ctrl_item_slot.gd
+Completed load for: 'res://addons/gloot/ui/ctrl_item_slot.gd' remapped 'res://addons/gloot/ui/ctrl_item_slot.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/decorators/delayer.gd remapped: res://addons/beehave/nodes/decorators/delayer.gd
+Completed load for: 'res://addons/beehave/nodes/decorators/delayer.gd' remapped 'res://addons/beehave/nodes/decorators/delayer.gd' at thread -1
+Loading resource: res://scripts/ecs/ecs_world.gd remapped: res://scripts/ecs/ecs_world.gd
+Completed load for: 'res://scripts/ecs/ecs_world.gd' remapped 'res://scripts/ecs/ecs_world.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/nodes/utilities/file_lister.gd remapped: res://addons/maaacks_game_template/base/nodes/utilities/file_lister.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/utilities/file_lister.gd' remapped 'res://addons/maaacks_game_template/base/nodes/utilities/file_lister.gd' at thread -1
+Loading resource: res://scripts/game_state.gd remapped: res://scripts/game_state.gd
+Completed load for: 'res://scripts/game_state.gd' remapped 'res://scripts/game_state.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/examples/scripts/game_state.gd remapped: res://addons/maaacks_game_template/examples/scripts/game_state.gd
+Completed load for: 'res://addons/maaacks_game_template/examples/scripts/game_state.gd' remapped 'res://addons/maaacks_game_template/examples/scripts/game_state.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_device_table.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_device_table.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_device_table.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_device_table.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_tree.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_tree.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_tree.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/input/input_actions_tree.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/decorators/inverter.gd remapped: res://addons/beehave/nodes/decorators/inverter.gd
+Completed load for: 'res://addons/beehave/nodes/decorators/inverter.gd' remapped 'res://addons/beehave/nodes/decorators/inverter.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/extras/scripts/level_loader.gd remapped: res://addons/maaacks_game_template/extras/scripts/level_loader.gd
+Completed load for: 'res://addons/maaacks_game_template/extras/scripts/level_loader.gd' remapped 'res://addons/maaacks_game_template/extras/scripts/level_loader.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/extras/scripts/level_manager.gd remapped: res://addons/maaacks_game_template/extras/scripts/level_manager.gd
+Completed load for: 'res://addons/maaacks_game_template/extras/scripts/level_manager.gd' remapped 'res://addons/maaacks_game_template/extras/scripts/level_manager.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/decorators/limiter.gd remapped: res://addons/beehave/nodes/decorators/limiter.gd
+Completed load for: 'res://addons/beehave/nodes/decorators/limiter.gd' remapped 'res://addons/beehave/nodes/decorators/limiter.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/list_option_control.gd' at thread -1
+Loading resource: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd remapped: res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd
+Completed load for: 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd' remapped 'res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/plugin.gd remapped: res://addons/maaacks_game_template/plugin.gd
+Loading resource: res://addons/plugin_updater/updater/check_plugin_version.tscn remapped: res://addons/plugin_updater/updater/check_plugin_version.tscn
+Loading resource: res://addons/plugin_updater/updater/check_plugin_version.gd remapped: res://addons/plugin_updater/updater/check_plugin_version.gd
+Completed load for: 'res://addons/plugin_updater/updater/check_plugin_version.gd' remapped 'res://addons/plugin_updater/updater/check_plugin_version.gd' at thread -1
+Loading resource: res://addons/plugin_updater/utilities/api_client.tscn remapped: res://addons/plugin_updater/utilities/api_client.tscn
+Completed load for: 'res://addons/plugin_updater/utilities/api_client.tscn' remapped 'res://addons/plugin_updater/utilities/api_client.tscn' at thread -1
+Completed load for: 'res://addons/plugin_updater/updater/check_plugin_version.tscn' remapped 'res://addons/plugin_updater/updater/check_plugin_version.tscn' at thread -1
+Loading resource: res://addons/plugin_updater/updater/update_plugin.tscn remapped: res://addons/plugin_updater/updater/update_plugin.tscn
+Loading resource: res://addons/plugin_updater/updater/update_plugin.gd remapped: res://addons/plugin_updater/updater/update_plugin.gd
+Completed load for: 'res://addons/plugin_updater/updater/update_plugin.gd' remapped 'res://addons/plugin_updater/updater/update_plugin.gd' at thread -1
+Loading resource: res://addons/plugin_updater/utilities/download_and_extract.tscn remapped: res://addons/plugin_updater/utilities/download_and_extract.tscn
+Completed load for: 'res://addons/plugin_updater/utilities/download_and_extract.tscn' remapped 'res://addons/plugin_updater/utilities/download_and_extract.tscn' at thread -1
+Completed load for: 'res://addons/plugin_updater/updater/update_plugin.tscn' remapped 'res://addons/plugin_updater/updater/update_plugin.tscn' at thread -1
+Completed load for: 'res://addons/maaacks_game_template/plugin.gd' remapped 'res://addons/maaacks_game_template/plugin.gd' at thread -1
+Loading resource: res://addons/maaacks_music_controller/class.gd remapped: res://addons/maaacks_music_controller/class.gd
+Completed load for: 'res://addons/maaacks_music_controller/class.gd' remapped 'res://addons/maaacks_music_controller/class.gd' at thread -1
+Loading resource: res://addons/maaacks_music_controller/plugin.gd remapped: res://addons/maaacks_music_controller/plugin.gd
+Completed load for: 'res://addons/maaacks_music_controller/plugin.gd' remapped 'res://addons/maaacks_music_controller/plugin.gd' at thread -1
+Loading resource: res://addons/maaacks_scene_loader/plugin.gd remapped: res://addons/maaacks_scene_loader/plugin.gd
+Completed load for: 'res://addons/maaacks_scene_loader/plugin.gd' remapped 'res://addons/maaacks_scene_loader/plugin.gd' at thread -1
+Loading resource: res://addons/maaacks_ui_sound_controller/class.gd remapped: res://addons/maaacks_ui_sound_controller/class.gd
+Completed load for: 'res://addons/maaacks_ui_sound_controller/class.gd' remapped 'res://addons/maaacks_ui_sound_controller/class.gd' at thread -1
+Loading resource: res://addons/maaacks_ui_sound_controller/plugin.gd remapped: res://addons/maaacks_ui_sound_controller/plugin.gd
+Completed load for: 'res://addons/maaacks_ui_sound_controller/plugin.gd' remapped 'res://addons/maaacks_ui_sound_controller/plugin.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd' at thread -1
+Loading resource: res://scripts/ecs/native_backend.gd remapped: res://scripts/ecs/native_backend.gd
+Completed load for: 'res://scripts/ecs/native_backend.gd' remapped 'res://scripts/ecs/native_backend.gd' at thread -1
+Loading resource: res://systems/survival/needs_system.gd remapped: res://systems/survival/needs_system.gd
+Completed load for: 'res://systems/survival/needs_system.gd' remapped 'res://systems/survival/needs_system.gd' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd remapped: res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd
+Completed load for: 'res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd' remapped 'res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/debugger/phantom_camera_debugger.gd remapped: res://addons/phantom_camera/scripts/debugger/phantom_camera_debugger.gd
+Completed load for: 'res://addons/phantom_camera/scripts/debugger/phantom_camera_debugger.gd' remapped 'res://addons/phantom_camera/scripts/debugger/phantom_camera_debugger.gd' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_noise_emitter_2d.gd remapped: res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_noise_emitter_2d.gd
+Completed load for: 'res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_noise_emitter_2d.gd' remapped 'res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_noise_emitter_2d.gd' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_noise_emitter_3d.gd remapped: res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_noise_emitter_3d.gd
+Completed load for: 'res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_noise_emitter_3d.gd' remapped 'res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_noise_emitter_3d.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd remapped: res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd' remapped 'res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/composites/randomized_composite.gd remapped: res://addons/beehave/nodes/composites/randomized_composite.gd
+Completed load for: 'res://addons/beehave/nodes/composites/randomized_composite.gd' remapped 'res://addons/beehave/nodes/composites/randomized_composite.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/decorators/repeater.gd remapped: res://addons/beehave/nodes/decorators/repeater.gd
+Completed load for: 'res://addons/beehave/nodes/decorators/repeater.gd' remapped 'res://addons/beehave/nodes/decorators/repeater.gd' at thread -1
+Loading resource: res://systems/research/research_system.gd remapped: res://systems/research/research_system.gd
+Completed load for: 'res://systems/research/research_system.gd' remapped 'res://systems/research/research_system.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/composites/selector.gd remapped: res://addons/beehave/nodes/composites/selector.gd
+Completed load for: 'res://addons/beehave/nodes/composites/selector.gd' remapped 'res://addons/beehave/nodes/composites/selector.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/composites/selector_random.gd remapped: res://addons/beehave/nodes/composites/selector_random.gd
+Completed load for: 'res://addons/beehave/nodes/composites/selector_random.gd' remapped 'res://addons/beehave/nodes/composites/selector_random.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/composites/selector_reactive.gd remapped: res://addons/beehave/nodes/composites/selector_reactive.gd
+Completed load for: 'res://addons/beehave/nodes/composites/selector_reactive.gd' remapped 'res://addons/beehave/nodes/composites/selector_reactive.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/composites/sequence.gd remapped: res://addons/beehave/nodes/composites/sequence.gd
+Completed load for: 'res://addons/beehave/nodes/composites/sequence.gd' remapped 'res://addons/beehave/nodes/composites/sequence.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/composites/sequence_random.gd remapped: res://addons/beehave/nodes/composites/sequence_random.gd
+Completed load for: 'res://addons/beehave/nodes/composites/sequence_random.gd' remapped 'res://addons/beehave/nodes/composites/sequence_random.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/composites/sequence_reactive.gd remapped: res://addons/beehave/nodes/composites/sequence_reactive.gd
+Completed load for: 'res://addons/beehave/nodes/composites/sequence_reactive.gd' remapped 'res://addons/beehave/nodes/composites/sequence_reactive.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/composites/sequence_star.gd remapped: res://addons/beehave/nodes/composites/sequence_star.gd
+Completed load for: 'res://addons/beehave/nodes/composites/sequence_star.gd' remapped 'res://addons/beehave/nodes/composites/sequence_star.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/composites/simple_parallel.gd remapped: res://addons/beehave/nodes/composites/simple_parallel.gd
+Completed load for: 'res://addons/beehave/nodes/composites/simple_parallel.gd' remapped 'res://addons/beehave/nodes/composites/simple_parallel.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/decorators/time_limiter.gd remapped: res://addons/beehave/nodes/decorators/time_limiter.gd
+Completed load for: 'res://addons/beehave/nodes/decorators/time_limiter.gd' remapped 'res://addons/beehave/nodes/decorators/time_limiter.gd' at thread -1
+Loading resource: res://addons/beehave/nodes/decorators/until_fail.gd remapped: res://addons/beehave/nodes/decorators/until_fail.gd
+Completed load for: 'res://addons/beehave/nodes/decorators/until_fail.gd' remapped 'res://addons/beehave/nodes/decorators/until_fail.gd' at thread -1
+Loading resource: res://scripts/ecs/vecs_backend.gd remapped: res://scripts/ecs/vecs_backend.gd
+Completed load for: 'res://scripts/ecs/vecs_backend.gd' remapped 'res://scripts/ecs/vecs_backend.gd' at thread -1
+Loading resource: res://addons/vortarisecs/editor/ecs_resizable_tree.gd remapped: res://addons/vortarisecs/editor/ecs_resizable_tree.gd
+Completed load for: 'res://addons/vortarisecs/editor/ecs_resizable_tree.gd' remapped 'res://addons/vortarisecs/editor/ecs_resizable_tree.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.gd remapped: res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.gd
+Completed load for: 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.gd' remapped 'res://addons/maaacks_game_template/base/nodes/menus/options_menu/option_control/vector_2_list_option_control.gd' at thread -1
+Loading resource: res://scripts/world/world_save.gd remapped: res://scripts/world/world_save.gd
+Completed load for: 'res://scripts/world/world_save.gd' remapped 'res://scripts/world/world_save.gd' at thread -1
+Loading resource: res://addons/maaacks_game_template/installer/continue_setup_confirmation_dialog.tscn remapped: res://addons/maaacks_game_template/installer/continue_setup_confirmation_dialog.tscn
+Completed load for: 'res://addons/maaacks_game_template/installer/continue_setup_confirmation_dialog.tscn' remapped 'res://addons/maaacks_game_template/installer/continue_setup_confirmation_dialog.tscn' at thread -1
+Loading resource: res://addons/phantom_camera/plugin.gd remapped: res://addons/phantom_camera/plugin.gd
+Loading resource: res://addons/phantom_camera/panel/editor.tscn remapped: res://addons/phantom_camera/panel/editor.tscn
+Loading resource: res://addons/phantom_camera/scripts/panel/editor.gd remapped: res://addons/phantom_camera/scripts/panel/editor.gd
+Completed load for: 'res://addons/phantom_camera/scripts/panel/editor.gd' remapped 'res://addons/phantom_camera/scripts/panel/editor.gd' at thread -1
+Loading resource: res://addons/phantom_camera/panel/updater/update_button.tscn remapped: res://addons/phantom_camera/panel/updater/update_button.tscn
+Loading resource: res://addons/phantom_camera/fonts/Nunito-Black.ttf remapped: res://addons/phantom_camera/fonts/Nunito-Black.ttf
+Loading resource: res://.godot/imported/Nunito-Black.ttf-2a374efbc207a97a99b8c70bdc4b7cbb.fontdata remapped: res://.godot/imported/Nunito-Black.ttf-2a374efbc207a97a99b8c70bdc4b7cbb.fontdata
+Completed load for: 'res://addons/phantom_camera/fonts/Nunito-Black.ttf' remapped 'res://addons/phantom_camera/fonts/Nunito-Black.ttf' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/panel/updater/update_button.gd remapped: res://addons/phantom_camera/scripts/panel/updater/update_button.gd
+Completed load for: 'res://addons/phantom_camera/scripts/panel/updater/update_button.gd' remapped 'res://addons/phantom_camera/scripts/panel/updater/update_button.gd' at thread -1
+Loading resource: res://addons/phantom_camera/icons/phantom_camera_updater_panel_icon.svg remapped: res://addons/phantom_camera/icons/phantom_camera_updater_panel_icon.svg
+Loading resource: res://.godot/imported/phantom_camera_updater_panel_icon.svg-19823e6cbee8115f8b2554d0ee6e79db.ctex remapped: res://.godot/imported/phantom_camera_updater_panel_icon.svg-19823e6cbee8115f8b2554d0ee6e79db.ctex
+Completed load for: 'res://addons/phantom_camera/icons/phantom_camera_updater_panel_icon.svg' remapped 'res://addons/phantom_camera/icons/phantom_camera_updater_panel_icon.svg' at thread -1
+Loading resource: res://addons/phantom_camera/panel/updater/download_update_panel.tscn remapped: res://addons/phantom_camera/panel/updater/download_update_panel.tscn
+Loading resource: res://addons/phantom_camera/scripts/panel/updater/download_update_panel.gd remapped: res://addons/phantom_camera/scripts/panel/updater/download_update_panel.gd
+Completed load for: 'res://addons/phantom_camera/scripts/panel/updater/download_update_panel.gd' remapped 'res://addons/phantom_camera/scripts/panel/updater/download_update_panel.gd' at thread -1
+Loading resource: res://addons/phantom_camera/icons/phantom_camera_logo.png remapped: res://addons/phantom_camera/icons/phantom_camera_logo.png
+Loading resource: res://.godot/imported/phantom_camera_logo.png-8b8d347b5e4800c86cd8095d030a3e5a.ctex remapped: res://.godot/imported/phantom_camera_logo.png-8b8d347b5e4800c86cd8095d030a3e5a.ctex
+Completed load for: 'res://addons/phantom_camera/icons/phantom_camera_logo.png' remapped 'res://addons/phantom_camera/icons/phantom_camera_logo.png' at thread -1
+Loading resource: res://addons/phantom_camera/fonts/Nunito-Regular.ttf remapped: res://addons/phantom_camera/fonts/Nunito-Regular.ttf
+Loading resource: res://.godot/imported/Nunito-Regular.ttf-b6054d499efa1a10921004862b1e217a.fontdata remapped: res://.godot/imported/Nunito-Regular.ttf-b6054d499efa1a10921004862b1e217a.fontdata
+Completed load for: 'res://addons/phantom_camera/fonts/Nunito-Regular.ttf' remapped 'res://addons/phantom_camera/fonts/Nunito-Regular.ttf' at thread -1
+Loading resource: res://addons/phantom_camera/assets/PhantomCameraBtnPrimaryDefault.png remapped: res://addons/phantom_camera/assets/PhantomCameraBtnPrimaryDefault.png
+Loading resource: res://.godot/imported/PhantomCameraBtnPrimaryDefault.png-fcf3696b583a82b1078609a5bfd648f5.ctex remapped: res://.godot/imported/PhantomCameraBtnPrimaryDefault.png-fcf3696b583a82b1078609a5bfd648f5.ctex
+Completed load for: 'res://addons/phantom_camera/assets/PhantomCameraBtnPrimaryDefault.png' remapped 'res://addons/phantom_camera/assets/PhantomCameraBtnPrimaryDefault.png' at thread -1
+Completed load for: 'res://addons/phantom_camera/panel/updater/download_update_panel.tscn' remapped 'res://addons/phantom_camera/panel/updater/download_update_panel.tscn' at thread -1
+Completed load for: 'res://addons/phantom_camera/panel/updater/update_button.tscn' remapped 'res://addons/phantom_camera/panel/updater/update_button.tscn' at thread -1
+Loading resource: res://addons/phantom_camera/panel/viewfinder/viewfinder_panel.tscn remapped: res://addons/phantom_camera/panel/viewfinder/viewfinder_panel.tscn
+Loading resource: res://addons/phantom_camera/scripts/panel/viewfinder/viewfinder.gd remapped: res://addons/phantom_camera/scripts/panel/viewfinder/viewfinder.gd
+Loading resource: res://addons/phantom_camera/icons/viewfinder/Camera2DIcon.svg remapped: res://addons/phantom_camera/icons/viewfinder/Camera2DIcon.svg
+Loading resource: res://.godot/imported/Camera2DIcon.svg-300e6f57281180711c5ecf391104d4ba.ctex remapped: res://.godot/imported/Camera2DIcon.svg-300e6f57281180711c5ecf391104d4ba.ctex
+Completed load for: 'res://addons/phantom_camera/icons/viewfinder/Camera2DIcon.svg' remapped 'res://addons/phantom_camera/icons/viewfinder/Camera2DIcon.svg' at thread -1
+Loading resource: res://addons/phantom_camera/icons/viewfinder/Camera3DIcon.svg remapped: res://addons/phantom_camera/icons/viewfinder/Camera3DIcon.svg
+Loading resource: res://.godot/imported/Camera3DIcon.svg-4805c46004db1c89cc9443dd740693f5.ctex remapped: res://.godot/imported/Camera3DIcon.svg-4805c46004db1c89cc9443dd740693f5.ctex
+Completed load for: 'res://addons/phantom_camera/icons/viewfinder/Camera3DIcon.svg' remapped 'res://addons/phantom_camera/icons/viewfinder/Camera3DIcon.svg' at thread -1
+Loading resource: res://addons/phantom_camera/icons/phantom_camera_host.svg remapped: res://addons/phantom_camera/icons/phantom_camera_host.svg
+Loading resource: res://.godot/imported/phantom_camera_host.svg-3150f8f2d82ca9ecab9a3a415da21c5b.editor.ctex remapped: res://.godot/imported/phantom_camera_host.svg-3150f8f2d82ca9ecab9a3a415da21c5b.editor.ctex
+Completed load for: 'res://addons/phantom_camera/icons/phantom_camera_host.svg' remapped 'res://addons/phantom_camera/icons/phantom_camera_host.svg' at thread -1
+Loading resource: res://addons/phantom_camera/icons/phantom_camera_2d.svg remapped: res://addons/phantom_camera/icons/phantom_camera_2d.svg
+Loading resource: res://.godot/imported/phantom_camera_2d.svg-e5483cbc858fc5f95f7210b1649dff0d.ctex remapped: res://.godot/imported/phantom_camera_2d.svg-e5483cbc858fc5f95f7210b1649dff0d.ctex
+Completed load for: 'res://addons/phantom_camera/icons/phantom_camera_2d.svg' remapped 'res://addons/phantom_camera/icons/phantom_camera_2d.svg' at thread -1
+Loading resource: res://addons/phantom_camera/icons/phantom_camera_3d.svg remapped: res://addons/phantom_camera/icons/phantom_camera_3d.svg
+Loading resource: res://.godot/imported/phantom_camera_3d.svg-41ed612e834470377fb56eebffa083fe.ctex remapped: res://.godot/imported/phantom_camera_3d.svg-41ed612e834470377fb56eebffa083fe.ctex
+Completed load for: 'res://addons/phantom_camera/icons/phantom_camera_3d.svg' remapped 'res://addons/phantom_camera/icons/phantom_camera_3d.svg' at thread -1
+Loading resource: res://addons/phantom_camera/icons/viewfinder/SceneTypesIcon.svg remapped: res://addons/phantom_camera/icons/viewfinder/SceneTypesIcon.svg
+Loading resource: res://.godot/imported/SceneTypesIcon.svg-66e2255bd3398007bec03a5cbfa4d0aa.ctex remapped: res://.godot/imported/SceneTypesIcon.svg-66e2255bd3398007bec03a5cbfa4d0aa.ctex
+Completed load for: 'res://addons/phantom_camera/icons/viewfinder/SceneTypesIcon.svg' remapped 'res://addons/phantom_camera/icons/viewfinder/SceneTypesIcon.svg' at thread -1
+Completed load for: 'res://addons/phantom_camera/scripts/panel/viewfinder/viewfinder.gd' remapped 'res://addons/phantom_camera/scripts/panel/viewfinder/viewfinder.gd' at thread -1
+Loading resource: res://addons/phantom_camera/panel/viewfinder/deadzone_style_box.tres remapped: res://addons/phantom_camera/panel/viewfinder/deadzone_style_box.tres
+Completed load for: 'res://addons/phantom_camera/panel/viewfinder/deadzone_style_box.tres' remapped 'res://addons/phantom_camera/panel/viewfinder/deadzone_style_box.tres' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/panel/viewfinder/dead_zone_dragger.gd remapped: res://addons/phantom_camera/scripts/panel/viewfinder/dead_zone_dragger.gd
+Completed load for: 'res://addons/phantom_camera/scripts/panel/viewfinder/dead_zone_dragger.gd' remapped 'res://addons/phantom_camera/scripts/panel/viewfinder/dead_zone_dragger.gd' at thread -1
+Loading resource: res://addons/phantom_camera/icons/misc/PriorityOverride.svg remapped: res://addons/phantom_camera/icons/misc/PriorityOverride.svg
+Loading resource: res://.godot/imported/PriorityOverride.svg-e76e07f4bbd98169f119e17fe5f2f03f.ctex remapped: res://.godot/imported/PriorityOverride.svg-e76e07f4bbd98169f119e17fe5f2f03f.ctex
+Completed load for: 'res://addons/phantom_camera/icons/misc/PriorityOverride.svg' remapped 'res://addons/phantom_camera/icons/misc/PriorityOverride.svg' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/panel/viewfinder/host_list.gd remapped: res://addons/phantom_camera/scripts/panel/viewfinder/host_list.gd
+Loading resource: res://addons/phantom_camera/panel/viewfinder/host_list/host_list_item.tscn remapped: res://addons/phantom_camera/panel/viewfinder/host_list/host_list_item.tscn
+Loading resource: res://addons/phantom_camera/themes/theme.tres remapped: res://addons/phantom_camera/themes/theme.tres
+Loading resource: res://addons/phantom_camera/themes/button_hover.tres remapped: res://addons/phantom_camera/themes/button_hover.tres
+Completed load for: 'res://addons/phantom_camera/themes/button_hover.tres' remapped 'res://addons/phantom_camera/themes/button_hover.tres' at thread -1
+Loading resource: res://addons/phantom_camera/themes/button_normal.tres remapped: res://addons/phantom_camera/themes/button_normal.tres
+Completed load for: 'res://addons/phantom_camera/themes/button_normal.tres' remapped 'res://addons/phantom_camera/themes/button_normal.tres' at thread -1
+Completed load for: 'res://addons/phantom_camera/themes/theme.tres' remapped 'res://addons/phantom_camera/themes/theme.tres' at thread -1
+Loading resource: res://addons/phantom_camera/icons/viewfinder/Select.svg remapped: res://addons/phantom_camera/icons/viewfinder/Select.svg
+Loading resource: res://.godot/imported/Select.svg-cdf90b8b400d3b91a023b70c6a823894.ctex remapped: res://.godot/imported/Select.svg-cdf90b8b400d3b91a023b70c6a823894.ctex
+Completed load for: 'res://addons/phantom_camera/icons/viewfinder/Select.svg' remapped 'res://addons/phantom_camera/icons/viewfinder/Select.svg' at thread -1
+Loading resource: res://addons/phantom_camera/panel/viewfinder/host_list/host_list_item_group.tres remapped: res://addons/phantom_camera/panel/viewfinder/host_list/host_list_item_group.tres
+Completed load for: 'res://addons/phantom_camera/panel/viewfinder/host_list/host_list_item_group.tres' remapped 'res://addons/phantom_camera/panel/viewfinder/host_list/host_list_item_group.tres' at thread -1
+Loading resource: res://addons/phantom_camera/scripts/panel/viewfinder/host_list_item.gd remapped: res://addons/phantom_camera/scripts/panel/viewfinder/host_list_item.gd
+Completed load for: 'res://addons/phantom_camera/scripts/panel/viewfinder/host_list_item.gd' remapped 'res://addons/phantom_camera/scripts/panel/viewfinder/host_list_item.gd' at thread -1
+Loading resource: res://addons/phantom_camera/icons/warning.svg remapped: res://addons/phantom_camera/icons/warning.svg
+Loading resource: res://.godot/imported/warning.svg-c1b21c265e0842bbdc9ed10735995366.ctex remapped: res://.godot/imported/warning.svg-c1b21c265e0842bbdc9ed10735995366.ctex
+Completed load for: 'res://addons/phantom_camera/icons/warning.svg' remapped 'res://addons/phantom_camera/icons/warning.svg' at thread -1
+Completed load for: 'res://addons/phantom_camera/panel/viewfinder/host_list/host_list_item.tscn' remapped 'res://addons/phantom_camera/panel/viewfinder/host_list/host_list_item.tscn' at thread -1
+Completed load for: 'res://addons/phantom_camera/scripts/panel/viewfinder/host_list.gd' remapped 'res://addons/phantom_camera/scripts/panel/viewfinder/host_list.gd' at thread -1
+Completed load for: 'res://addons/phantom_camera/panel/viewfinder/viewfinder_panel.tscn' remapped 'res://addons/phantom_camera/panel/viewfinder/viewfinder_panel.tscn' at thread -1
+Completed load for: 'res://addons/phantom_camera/panel/editor.tscn' remapped 'res://addons/phantom_camera/panel/editor.tscn' at thread -1
+Loading resource: res://addons/phantom_camera/icons/phantom_camera_noise_emitter_2d.svg remapped: res://addons/phantom_camera/icons/phantom_camera_noise_emitter_2d.svg
+Loading resource: res://.godot/imported/phantom_camera_noise_emitter_2d.svg-1b3d37fe36964dc86a6ea6681d0772bb.ctex remapped: res://.godot/imported/phantom_camera_noise_emitter_2d.svg-1b3d37fe36964dc86a6ea6681d0772bb.ctex
+Completed load for: 'res://addons/phantom_camera/icons/phantom_camera_noise_emitter_2d.svg' remapped 'res://addons/phantom_camera/icons/phantom_camera_noise_emitter_2d.svg' at thread -1
+Loading resource: res://addons/phantom_camera/icons/phantom_camera_noise_emitter_3d.svg remapped: res://addons/phantom_camera/icons/phantom_camera_noise_emitter_3d.svg
+Loading resource: res://.godot/imported/phantom_camera_noise_emitter_3d.svg-9b90fe54aa618f65d52ac94515d41ea4.s3tc.ctex remapped: res://.godot/imported/phantom_camera_noise_emitter_3d.svg-9b90fe54aa618f65d52ac94515d41ea4.s3tc.ctex
+Completed load for: 'res://addons/phantom_camera/icons/phantom_camera_noise_emitter_3d.svg' remapped 'res://addons/phantom_camera/icons/phantom_camera_noise_emitter_3d.svg' at thread -1
+Loading resource: res://addons/phantom_camera/icons/phantom_camera_tween_director.svg remapped: res://addons/phantom_camera/icons/phantom_camera_tween_director.svg
+Loading resource: res://.godot/imported/phantom_camera_tween_director.svg-999c3b505bf600b9a4ec1a0f36d7c1b1.ctex remapped: res://.godot/imported/phantom_camera_tween_director.svg-999c3b505bf600b9a4ec1a0f36d7c1b1.ctex
+Completed load for: 'res://addons/phantom_camera/icons/phantom_camera_tween_director.svg' remapped 'res://addons/phantom_camera/icons/phantom_camera_tween_director.svg' at thread -1
+Loading resource: res://addons/phantom_camera/icons/phantom_camera_gizmo.svg remapped: res://addons/phantom_camera/icons/phantom_camera_gizmo.svg
+Loading resource: res://.godot/imported/phantom_camera_gizmo.svg-ba1aacb9b1c5f4ef401d3bd3697a542b.s3tc.ctex remapped: res://.godot/imported/phantom_camera_gizmo.svg-ba1aacb9b1c5f4ef401d3bd3697a542b.s3tc.ctex
+Completed load for: 'res://addons/phantom_camera/icons/phantom_camera_gizmo.svg' remapped 'res://addons/phantom_camera/icons/phantom_camera_gizmo.svg' at thread -1
+Loading resource: res://addons/phantom_camera/icons/phantom_camera_noise_emitter_gizmo.svg remapped: res://addons/phantom_camera/icons/phantom_camera_noise_emitter_gizmo.svg
+Loading resource: res://.godot/imported/phantom_camera_noise_emitter_gizmo.svg-9a593802655a8d5038c7f55deab3882d.s3tc.ctex remapped: res://.godot/imported/phantom_camera_noise_emitter_gizmo.svg-9a593802655a8d5038c7f55deab3882d.s3tc.ctex
+Completed load for: 'res://addons/phantom_camera/icons/phantom_camera_noise_emitter_gizmo.svg' remapped 'res://addons/phantom_camera/icons/phantom_camera_noise_emitter_gizmo.svg' at thread -1
+Completed load for: 'res://addons/phantom_camera/plugin.gd' remapped 'res://addons/phantom_camera/plugin.gd' at thread -1
+Loading resource: res://addons/phantom_camera/assets/PhantomCameraBtnPrimaryHover.png remapped: res://addons/phantom_camera/assets/PhantomCameraBtnPrimaryHover.png
+Loading resource: res://.godot/imported/PhantomCameraBtnPrimaryHover.png-3d2e4d225f6a86ce8a9c981ee7926a16.ctex remapped: res://.godot/imported/PhantomCameraBtnPrimaryHover.png-3d2e4d225f6a86ce8a9c981ee7926a16.ctex
+Completed load for: 'res://addons/phantom_camera/assets/PhantomCameraBtnPrimaryHover.png' remapped 'res://addons/phantom_camera/assets/PhantomCameraBtnPrimaryHover.png' at thread -1
+Loading resource: res://addons/vortarisecs/editor_plugin.gd remapped: res://addons/vortarisecs/editor_plugin.gd
+Loading resource: res://addons/vortarisecs/editor/ecs_inspector_dock.tscn remapped: res://addons/vortarisecs/editor/ecs_inspector_dock.tscn
+Loading resource: res://addons/vortarisecs/editor/ecs_inspector_dock.gd remapped: res://addons/vortarisecs/editor/ecs_inspector_dock.gd
+Completed load for: 'res://addons/vortarisecs/editor/ecs_inspector_dock.gd' remapped 'res://addons/vortarisecs/editor/ecs_inspector_dock.gd' at thread -1
+Completed load for: 'res://addons/vortarisecs/editor/ecs_inspector_dock.tscn' remapped 'res://addons/vortarisecs/editor/ecs_inspector_dock.tscn' at thread -1
+Completed load for: 'res://addons/vortarisecs/editor_plugin.gd' remapped 'res://addons/vortarisecs/editor_plugin.gd' at thread -1
+[  83% ] [90m[1mfirst_scan_filesystem[22m | 正在启动文件扫描……[39m[0m
+[92m[ DONE ][39m [1mfirst_scan_filesystem[22m
+[0m
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation' at thread -1
+Loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation remapped: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation
+Completed load for: 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' remapped 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation' at thread -1
+Unloading addon: res://addons/beehave/plugin.cfg
+Unloading addon: res://addons/dialogue_manager/plugin.cfg
+Unloading addon: res://addons/maaacks_game_template/plugin.cfg
+Unloading addon: res://addons/maaacks_music_controller/plugin.cfg
+Unloading addon: res://addons/maaacks_scene_loader/plugin.cfg
+Unloading addon: res://addons/maaacks_ui_sound_controller/plugin.cfg
+Unloading addon: res://addons/phantom_camera/plugin.cfg
+Unloading addon: res://addons/plugin_updater/plugin.cfg
+Unloading addon: res://addons/vortarisecs/plugin.cfg
+WARNING: Scan thread aborted...
+   at: _notification (editor/file_system/editor_file_system.cpp:1757)
+Script docs haven't been properly loaded or regenerated, so don't save them to disk.
+EditorSettings: Save OK!
+XR: Clearing primary interface
+XR: Removed interface "Native mobile"
+XR: Removed interface "OpenXR"
+Orphan StringName: Vector2 (static: 0, total: 1)
+Orphan StringName: Vector3 (static: 0, total: 1)
+Orphan StringName: Vector4 (static: 0, total: 1)
+Orphan StringName: PackedVector4Array (static: 0, total: 1)
+Orphan StringName: RID (static: 0, total: 1)
+Orphan StringName: Color (static: 3, total: 4)
+Orphan StringName: PackedByteArray (static: 0, total: 1)
+Orphan StringName: Vector2i (static: 0, total: 1)
+Orphan StringName: Callable (static: 0, total: 1)
+Orphan StringName: Vector3i (static: 0, total: 1)
+Orphan StringName: Vector4i (static: 0, total: 1)
+Orphan StringName: PackedStringArray (static: 0, total: 1)
+Orphan StringName: Basis (static: 0, total: 1)
+Orphan StringName: int (static: 1, total: 2)
+Orphan StringName: PackedFloat32Array (static: 0, total: 1)
+Orphan StringName: Plane (static: 0, total: 1)
+Orphan StringName: PackedFloat64Array (static: 0, total: 1)
+Orphan StringName: NodePath (static: 1, total: 2)
+Orphan StringName: Signal (static: 0, total: 1)
+Orphan StringName: StringName (static: 0, total: 1)
+Orphan StringName: String (static: 0, total: 1)
+Orphan StringName: Transform2D (static: 0, total: 1)
+Orphan StringName: Transform3D (static: 0, total: 1)
+Orphan StringName: Array (static: 0, total: 1)
+Orphan StringName: Quaternion (static: 0, total: 1)
+Orphan StringName: bool (static: 1, total: 2)
+Orphan StringName: PackedColorArray (static: 0, total: 1)
+Orphan StringName: Node (static: 9, total: 10)
+Orphan StringName: PackedVector2Array (static: 0, total: 1)
+Orphan StringName: Object (static: 4, total: 5)
+Orphan StringName: AABB (static: 0, total: 1)
+Orphan StringName: float (static: 1, total: 2)
+Orphan StringName: Dictionary (static: 0, total: 1)
+Orphan StringName: Projection (static: 0, total: 1)
+Orphan StringName: Rect2 (static: 0, total: 1)
+Orphan StringName: PackedVector3Array (static: 0, total: 1)
+Orphan StringName: PackedInt32Array (static: 0, total: 1)
+Orphan StringName: Rect2i (static: 0, total: 1)
+Orphan StringName: PackedInt64Array (static: 0, total: 1)
+StringName: 39 unclaimed string names at exit.
