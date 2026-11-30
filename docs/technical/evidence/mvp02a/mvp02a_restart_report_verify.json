@@ -1,4 +1,5 @@
 {
+  "broken_kind": "chunk",
   "checks": {
     "v_autoload_generator_compatible": {
       "detail": "flag",

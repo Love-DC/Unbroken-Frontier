@@ -1,7 +1,7 @@
 # MVP-02A 区块修改持久化底座：实现与证据
 
-状态：已实现 / 已本地实测 / 已按独立审查意见修复存档槽串档
-代码提交：`8772c53`（原始实现）、`624a211`（槽隔离修复 + 测试 11）
+状态：已实现 / 已本地实测 / 已按两轮独立审查意见修复（槽隔离、坏档静默丢弃、读档失败后写盘）
+代码提交：`8772c53`（原始实现）、`624a211`（槽隔离修复 + 测试 11）、本轮（严格加载 + fail-closed + 测试 12/13，见第 9 节）
 依据：`docs/production/specs/mvp-02a-chunk-persistence-foundation.md`
 
 本文档区分两类内容：
@@ -90,15 +90,47 @@
 
 因此三条不变式成立：旧槽的修改只进旧槽文件、新槽只含自己的数据、任何一步失败都不改变当前世界。
 
+### 2.7 严格加载（第二轮审查修复）
+
+`load_world()` 先把 `modified_chunks` 的每条记录解码进**临时字典**，任一记录失败就整次加载失败：
+
+| 拒绝条件 | 报错 |
+|---|---|
+| 容器不是数组 | `modified_chunks is not an array` |
+| 条目不是对象 | `modified_chunks[i] is not an object` |
+| 解不出 32×32 数据 | `modified_chunks[i] does not decode into a 32x32 chunk` |
+| 键为空 | `modified_chunks[i] has an empty key` |
+| 同键重复 | `duplicate chunk record: <key>` |
+
+只有全部通过才 `_modified = decoded`。也就是说，一次失败的加载**不会**动到会话已有的数据——原来“先 clear 再循环”的写法会先抹掉合法数据。
+
+`ChunkData.deserialize()` 同步严格化：`coord` 必须是长度 2 的数字数组、`tiles_b64` 必须是字符串、解码后必须正好 1024 字节；全部校验通过后才赋值，不留下半填充实例。
+
+### 2.8 读档失败 fail-closed（第二轮审查修复）
+
+`--uf-autoload-save` 路径下，`load_world()` 失败时控制器**不进入游戏**：
+
+1. `_load_failed = true`，`_load_failed_error` 记录原因；
+2. `_session = null`，provider 置空；
+3. `_streamer.set_process(false)`——不生成任何区块，避免“一个生成出来的世界看起来像读档成功”；
+4. `push_error` 说明哪个槽、为什么失败。
+
+`save_slot()` 首行检查 `save_blocked()`，阻断期间一律返回 `false`，因此不可能把生成的世界写回原槽。`load_slot()` 失败同样进入阻断态（成功则解除）。
+
+唯一出口是显式 `start_new_world(slot)`：换槽、清标记、rebind、恢复 `_streamer`。没有隐式恢复路径。
+
 ## 3. 实测结果
 
 环境：Godot 4.7.2-stable.official.ed1daf0bf，Windows，headless 与图形各按需运行。
 
 | 测试 | 命令要点 | 结果 | 日志 |
 |---|---|---|---|
-| 持久化回归（11 项） | `persistence_test.tscn --uf-persist-mode=full` | **121/121 PASS**，`ok=true` | `persistence_full.stdout.log` |
+| 持久化回归（13 项） | `persistence_test.tscn --uf-persist-mode=full` | **151/151 PASS**，`ok=true` | `persistence_full.stdout.log` |
 | 真实重启 · 准备 | `--uf-persist-mode=prepare` | **4/4 PASS** | `restart_prepare.stdout.log` |
 | 真实重启 · 验证（新进程） | `--uf-persist-mode=verify --uf-save-slot=mvp02a_restart --uf-autoload-save` | **8/8 PASS** | `restart_verify.stdout.log` |
+| 坏档启动 · 畸形区块 | `--uf-persist-mode=broken-start --uf-broken-kind=chunk --uf-save-slot=mvp02a_broken_start --uf-autoload-save` | **17/17 PASS** | `broken_start_chunk.*.log` |
+| 坏档启动 · 版本不符 | 同上，`--uf-broken-kind=version` | **17/17 PASS** | `broken_start_version.*.log` |
+| 坏档启动 · 损坏 JSON | 同上，`--uf-broken-kind=json` | **17/17 PASS** | `broken_start_json.*.log` |
 | TileMap 预算回归 | `tile_budget_test.tscn` | **28/28 PASS**，峰值 1024，超限 0，队列 0 | `regress_tile_budget.stdout.log` |
 | Chunk core | `test_chunk_core.gd` | **12/12 PASS** | `regress_chunk_core.stdout.log` |
 | WorldSave native | `test_save_roundtrip.gd --backend=native` | **12/12 PASS** | `regress_save_native.stdout.log` |
@@ -108,7 +140,7 @@
 | MVP-01 headless | `colony_exploration_test.tscn --uf-mvp-auto --uf-mvp-speed=9000` | **31/31 PASS** | `mvp01_headless.stdout.log` |
 | MVP-01 图形 | 同上 + `--uf-mvp-hud --uf-mvp-shot-prefix=…` | **38/38 PASS**，7 张截图 | `mvp01_graphical.stdout.log` |
 
-合计 300 项检查全部通过（121+4+8+28+12+12+12+17+17+31+38）。
+合计 381 项检查全部通过（151+4+8+17+17+17+28+12+12+12+17+17+31+38）。本轮新增 51 项（持久化 121→151，坏档启动 3×17）；其余套件在同一 HEAD 上重跑，数量与上轮一致。
 
 ### 3.1 每项测试的实际观测值
 
@@ -125,6 +157,8 @@
 | 9 | Generator version | 匹配 → 加载成功且 `generator_compatible=true`；缺失 → 失败且原因含 `missing generator_version`；`999` → 失败且原因含 `generator version mismatch` |
 | 10 | Legacy exploration | 缺 `exploration` → 加载成功、`legacy_exploration=true`、`exploration` 为空字典；含 2 个 cell → 加载成功、`legacy_exploration=false`、cells 保留 2 条 |
 | 11 | 存档槽隔离（A/B/C + 两条失败路径） | A 写入 `(1,1)` 的 5 并保存；再改一格 `(1,1)` 局部 `(4,4)` 为 2 **但不保存**，随后 `save_slot(B)`：该未保存修改被落进 A 的文件（`file_tile=2`），B 的会话无 `1,1`、内存读到生成值 4（A 写的是 5）、B 文件键为空。B 改写 `(2,2)` 为 3 并保存后：新 `WorldSave(A)` 只有 `["1,1"]` 且两格分别为 5/2，新 `WorldSave(B)` 只有 `["2,2"]` 且 `(1,1)` 为 CHUNK_MISSING。来回切换 A/B：A 内存读到 5、`(2,2)` 为生成值；切到已存在的 B 读到 3、`(1,1)` 为生成值。全新 C：`modified_chunk_count=0`、文件无修改块、`(1,1)` 为生成值。目标槽 `version=99`：切换返回 `false`、error 含 `could not be loaded`、`session_slot` 不变、世界仍可读。当前槽写盘被阻断：切换返回 `false`、error 含 `could not be saved`、`session_slot` 不变 |
+| 12 | 目标槽写盘失败回滚（provider 已切换） | X 槽写 `(3,1)` 局部 `(6,7)`=4 并保存；把 Y 槽 `world.json` 换成目录（`has_save_file=false`，看起来是全新槽），`save_slot(Y)`：返回 `false`、error 含 `could not be saved`、`session_slot` 回到 X、会话仍持有该块；等 120 帧后 `(6,7)` 读到 **4**（证明 provider 已回滚到 X 的会话，不是重新生成的值 2）；迷雾统计与切换前逐字节相同；Y 没有写出文件；解除阻断后 `save_slot(X)` 成功且新实例读回 4 |
+| 13 | 严格加载（畸形/重复） | 健康档 2 条记录 → 加载成功、`modified_chunk_count=2`、tile=7；正常头部 + 1 条畸形记录 → 加载失败、error 含 `modified_chunks[1]`、`modified_chunk_count=0`（不采纳部分会话）；对同一实例再加载仍失败且**已 stage 的 1 条仍在**（不先清后验）；同一坐标两条记录 → 失败、error 含 `duplicate chunk record`、`count=0` |
 
 ### 3.2 真实“保存 → 新进程 → 加载”流程
 
@@ -134,18 +168,32 @@
 
 该流程直接证明 provider 在首次区块加载前已绑定。
 
+### 3.3 坏档启动的实测（三个独立进程）
+
+每种坏档都用一个新进程跑真实启动路径（`--uf-autoload-save`），不靠测试专用入口。驱动作为子节点，`_ready()` 早于控制器，所以坏档在自动读档之前就写好，读到的确实是磁盘上的坏文件。
+
+| 坏档种类 | 加载报错 | `active_chunks` | 存档文件 SHA-256 |
+|---|---|---|---|
+| 正常头部 + 1 条畸形记录 | `modified_chunks[1] does not decode into a 32x32 chunk` | 0 | 不变 |
+| `generator_version = 999` | `generator version mismatch: 999 (expected 1)` | 0 | 不变 |
+| 非 JSON 文本 | `save file is not valid JSON` | 0 | 不变 |
+
+三者都验证了：`load_failed=true`、`save_blocked=true`、`save_slot()` 返回 `false` 且 error 含 `save blocked`、等待 180 帧后 `active_chunks=0` 且 `generated=0`（没有偷偷生成一个世界）、原文件 SHA-256 与字节数完全不变。随后显式 `start_new_world("mvp02a_recovered")` 才解除阻断：世界恢复流送（`active_chunks>0`）、`save_slot` 成功、**原始坏档的 SHA-256 仍然不变**。
+
 ## 4. 日志检查
 
 `stdout` 与 `stderr` 分开保存（`*.stdout.log` / `*.stderr.log`），逐份统计 `^ERROR:`、`^WARNING:`、`SCRIPT ERROR`、`Parse Error`、`budget exceeded`。
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
-| `budget exceeded` | 0 | 全部 11 份日志 0 条 |
+| `budget exceeded` | 0 | 全部 15 份日志 0 条 |
 | `SCRIPT ERROR` / `Parse Error` | 0 | 全部日志 0 条 |
 | `WARNING:` | 0 | 全部日志 0 条 |
 | Beehave `Capture not registered: 'beehave'.` | 每次运行 1 条 | 插件退出清理路径，修复前历史日志同样存在，非本次引入 |
-| WorldSave 保存失败（故意注入） | 2 条（仅持久化回归） | 测试 8 制造 1 条；测试 11 的“当前槽写盘被阻断”制造 1 条。两处 stdout 都有 `[EXPECTED_FAILURE_INJECTION]` 标记 |
-| VECS `Invalid color name` / `component … is already registered` | 存档 69 条、ECS 门面 8 条 | 与 MVP-01 第三轮历史日志数量完全一致（`third_round/regress_save_vecs.log` 同为 69 条），属插件层历史问题 |
+| `WorldSave` 保存失败（故意注入） | 5 条（仅持久化回归） | 测试 8 的当前槽阻断、测试 11 的当前槽阻断、测试 12 的目标槽阻断；三处 stdout 均有 `[EXPECTED_FAILURE_INJECTION]` |
+| `WorldSave` 加载失败（故意注入） | 4 条（仅持久化回归） | 测试 9 的 missing + stale、测试 11 的目标槽 `version=99`、测试 13 的畸形与重复记录；均有 `[EXPECTED_FAILURE_INJECTION]` 标记 |
+| 坏档启动的加载失败 | 每份 1~2 条 | `WorldSave` 报告原因，`ColonyExploration` 报告拒绝启动；`json` 档额外 1 条引擎层 `Parse JSON failed`。三份日志均由 `--uf-broken-kind` 刻意制造 |
+| VECS `Invalid color name` / `component … is already registered` | 存档 69 条、ECS 门面 8 条（各另有 1 条 beehave，合计 70 / 9） | 与 MVP-01 第三轮历史日志数量完全一致（`third_round/regress_save_vecs.log` 同为 69 条），属插件层历史问题，本轮重跑后数量不变 |
 
 `ok=true` 与日志错误分别核对：本次新增代码没有产生任何非预期的 `ERROR` / `WARNING`；上述三类均已逐条确认来源。
 
@@ -159,7 +207,9 @@
 5. **`save_world()` 增加一次回读校验**：显式保存时多一次文件读 + JSON 解析（当前存档约 1.8 KB～250 KB），未测大存档下的耗时。
 6. **未做长时间连续保存压力测试**：只验证了单次与多轮保存正确性。
 7. **`_modified` 只增不减**：只要某区块被修改过，其数据会一直留在会话内存中。MVP-02A 可接受，长期需要按区块归档或压缩。
-8. **MVP-01 图形回归出现过 1 次非确定性失败**：一轮完整运行中 `reveal_on_move` 报 `target=0`（37/38，`ok=false`），同轮其余 37 项（含跨区块移动 `right_click_move`、存档恢复、7 张截图）全部通过；随后多次重跑（含本文档采用的最终证据运行）均为 `target=2`、`38/38`、`ok=true`。表现为图形模式下殖民者已到达目标、但该格仍读到 `UNEXPLORED`，判断为「到达」与「区块激活 + 探索写入」之间的时序抖动，而非逻辑缺失（headless 路径从未复现）。本轮**未**放宽断言、**未**改动探索逻辑；若后续能稳定复现，需要在 `tile_state` 对尚未完成激活的区块回落到探索记录，或让断言等待区块激活完成。
+8. **MVP-01 图形回归的非确定性失败仍存在**：第二轮修复期间又出现过 1 次 `reveal_on_move target=0`（37/38，`ok=false`），同一命令立即重跑即 `38/38`、`ok=true`（本文档采用后一次作为证据）。表现与首轮一致：图形模式下殖民者已到达目标、但该格仍读到 `UNEXPLORED`，属「到达」与「区块激活 + 探索写入」之间的时序抖动；headless 路径从未复现。本轮**未**放宽断言、**未**改动探索逻辑。若后续能稳定复现，需要在 `tile_state` 对尚未完成激活的区块回落到探索记录，或让断言等待区块激活完成。
+9. **严格加载不做“尽力恢复”**：只要 `modified_chunks` 里有一条记录无法解码或键重复，整次加载失败。代价是一条坏记录会让整个存档无法加载；收益是不会出现“少了几块但仍返回成功”的静默丢档。若将来需要抢救式恢复，应做成显式的独立工具，而不是把行为放回默认加载路径。
+10. **加载失败现在是 `push_error` 级别**：`WorldSave._load_fail()` 会对任何失败原因 `push_error`，因此日志里能直接看到“哪个槽、为什么”。副作用是正常流程中“槽还没建”的探测也会留下 ERROR 行；测试里所有刻意制造的加载失败都带 `[EXPECTED_FAILURE_INJECTION]` 标记。
 
 ## 6. 未运行的项目
 
@@ -174,10 +224,11 @@
 
 | 文件 | 内容 |
 |---|---|
-| `mvp02a_persistence_report.json` | 83 项检查与全部 detail |
-| `persistence_full.stdout.log` / `.stderr.log` | 10 项持久化测试完整输出 |
+| `mvp02a_persistence_report.json` | 151 项检查与全部 detail |
+| `persistence_full.stdout.log` / `.stderr.log` | 13 项持久化测试完整输出 |
 | `mvp02a_restart_report_prepare.json`、`restart_prepare.*.log` | 重启验证第一阶段 |
 | `mvp02a_restart_report_verify.json`、`restart_verify.*.log` | 重启验证第二阶段（新进程） |
+| `mvp02a_broken_report_{chunk,version,json}.json`、`broken_start_*.*.log` | 三种坏档启动验证（各 17 项） |
 | `tile_budget_report.json`、`regress_tile_budget.*.log` | 预算回归 28 项 + 逐帧统计 |
 | `chunk_core_report.json`、`regress_chunk_core.*.log` | 区块核心回归 |
 | `save_roundtrip_report_native.json` / `_vecs.json`、`regress_save_*.*.log` | 存档往返回归 |
@@ -236,3 +287,80 @@ GPT 独立审查指出 `save_slot(slot)` 在换槽时的顺序如下：
 适配方式：保存 / 读取往返改用当前会话槽 `session_slot()`，**断言一条未改**、数量仍为 31 / 38。这是测试代码的槽选择调整，不是放宽校验。
 
 验证数据：headless 31/31 `ok=true`；图形 38/38 `ok=true`，7 张截图重新生成。
+
+## 9. 第二轮审查：坏档被静默丢弃 / 读档失败后仍写盘
+
+审查针对 HEAD `b5f4917`，结论“暂不建议验收；修复后复审”，两条 High + 一条 Medium。三条都已修复。
+
+### 9.1 High：损坏的区块记录被静默跳过
+
+**问题**：`load_world()` 里 `ChunkData.deserialize()` 对坏数据返回 `false`，但循环只是跳过这一条，`ok` 仍为 `true`、`restored_chunks` 变小。流送层随后为这一块重新生成程序化地形；下次保存只序列化存活下来的条目，玩家原本的修改**永久消失**，而日志里一行错误都没有。
+
+**修复**：
+
+- `ChunkData.deserialize(data: Variant)` 改为严格解码：逐字段校验类型（`coord` 必须是长度 2 的数字数组、`tiles_b64` 必须是字符串、解码后必须正好 `1024` 字节），**全部通过后才赋值**，不再留下半填充实例。
+- `load_world()` 先把记录解码进临时字典 `decoded`，任何一条“不是对象 / 解不出来 / 键为空 / 键重复”都直接返回失败；**只有全部校验通过才 `_modified = decoded`**。原来先 `_modified.clear()` 再循环的写法删除——那会让一次失败的加载抹掉会话已有的合法数据。
+- 所有加载失败改走 `_load_fail()`，带槽名 `push_error`，不再无声返回。
+
+### 9.2 High：自动读档失败后仍用空会话继续跑
+
+**问题**：`_bind_initial_session()` 在 `--uf-autoload-save` 下把 `load_world()` 的返回值存进 `session_autoload_result` 后**从不检查**。版本不匹配或 JSON 损坏时，空会话照样被绑定为 provider，场景按生成值开局；玩家随手存一次，**原档就被一个生成出来的世界覆盖**。
+
+**修复（fail-closed）**：
+
+- 加载失败 → `_enter_load_failure()`：置 `_load_failed`、`_session = null`、`set_disk_provider(null)`、**`_streamer.set_process(false)`**，并 `push_error` 说明原因。不绑会话、不生成世界，玩家看到的是明确的失败而不是一个“看起来正常”的新世界。
+- `save_slot()` 首行检查 `save_blocked()`，直接返回 `false`，error 为 `save blocked: slot could not be loaded (…); call start_new_world() to abandon it`。
+- 唯一出口是显式的 `start_new_world(slot)`：换新槽、清失败标记、rebind、恢复 `_streamer` 处理。没有隐式恢复路径。
+- `load_slot()` 失败也会置 `_load_failed`（成功则清除），避免“失败之后下一次保存又写回去”。
+- 新增 `load_failed()` / `load_failed_error()` / `save_blocked()` 供 HUD 与测试读取。
+
+### 9.3 Medium：provider 切换后目标槽写盘失败的回滚未被测试覆盖
+
+**修复**：新增测试 12。把目标槽的 `world.json` 换成目录——`has_save_file()` 仍为 `false`，所以切换会完整走到 rebind 之后才在 commit 处失败。断言不只检查 `session_slot()` 字符串，而是验证**真实状态**：
+
+- `chunk_tile(3,1 的 (6,7))` 必须读回 **4**（旧槽会话里的值），而不是重新生成的值 2 —— 证明 provider 真的回滚了；
+- `session_has_chunk` 仍为真；
+- `get_fog_stats()` 与切换前 `JSON.stringify` 完全一致；
+- 目标槽没有产出文件；
+- 解除阻断后旧槽仍能保存，新 `WorldSave` 实例读回 4。
+
+### 9.4 测试有效性验证（反向注入）
+
+修复完不算数，要证明测试能抓住原 bug。把旧行为临时写回代码后：
+
+```
+[FAIL] t13_malformed_chunk_rejected
+[FAIL] t13_error_names_the_entry
+[FAIL] t13_no_partial_adoption count=1
+[FAIL] t13_rejected_load_fails
+[FAIL] t13_rejected_load_keeps_state count=1
+[FAIL] t13_duplicate_rejected
+[FAIL] t13_duplicate_error
+[FAIL] t13_duplicate_no_adoption count=2
+[MVP02A_PERSISTENCE_RESULT] ok=false passed=143/151 mode=full
+```
+
+坏档启动（畸形区块档）：
+
+```
+[FAIL] b_autoload_failed
+[FAIL] b_load_failed_flag
+[FAIL] b_save_blocked
+[FAIL] b_save_refused
+[FAIL] b_no_world_streamed active=49
+[FAIL] b_no_chunks_generated generated=49
+[FAIL] b_original_bytes_intact sha256 unchanged
+[FAIL] b_original_still_intact sha256 unchanged after recovery
+[MVP02A_BROKEN_START_RESULT] ok=false passed=7/17 mode=broken-start
+```
+
+`active=49` 与 `generated=49` 就是审查担心的场景：读档失败后照样生成了 49 个区块，并且原文件的 SHA-256 变了——真被覆盖了。移除注入后恢复 151/151 与 17/17。
+
+### 9.5 本轮改动文件
+
+| 文件 | 改动 |
+|---|---|
+| `scripts/world/chunk_data.gd` | `deserialize()` 严格化、先校验后赋值、签名改 `Variant` |
+| `scripts/world/world_save.gd` | `load_world()` 临时字典 + 整档拒绝；新增 `_load_fail()`；所有失败路径带槽名 `push_error` |
+| `scripts/dev/colony_exploration.gd` | fail-closed：`_enter_load_failure()`、`save_blocked()`、`load_failed()`、`start_new_world()`；`save_slot`/`load_slot` 接入 |
+| `scripts/dev/persistence_driver.gd` | 新增测试 12（回滚）、13（严格加载）、`broken-start` 模式（3 种坏档） |

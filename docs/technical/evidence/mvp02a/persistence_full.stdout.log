@@ -1,9 +1,12 @@
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
-OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
 
 [vortarisecs] world created
 [EXPECTED_FAILURE_INJECTION] world.json replaced by a directory; the next WorldSave error is deliberate
+[EXPECTED_FAILURE_INJECTION] slots without/with a wrong generator_version are loaded on purpose; their errors are deliberate
+[EXPECTED_FAILURE_INJECTION] target slot mvp02a_iso_bad has version=99; the load error during the switch is deliberate
 [EXPECTED_FAILURE_INJECTION] current slot world.json replaced by a directory; the next WorldSave error is deliberate
+[EXPECTED_FAILURE_INJECTION] target slot world.json replaced by a directory; the commit after rebind is deliberate
+[EXPECTED_FAILURE_INJECTION] slot mvp02a_strict_bad holds one malformed chunk record; the next load error is deliberate
 [PERSIST_REPORT] user://mvp02a_persistence_report.json
 [PERSIST_CHECKS]
 [PASS] initial_chunks_loaded active=49
@@ -40,7 +43,7 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] t4_file_tile_from_new_instance file_tile=5 expected=5
 [PASS] t5_tile_edit_applied chunk=(3, 3)
 [PASS] t5_chunk_unloaded_to_cache chunk=(3, 3)
-[PASS] t5_apply_queued_before_save chunk=(3, 3) queue=93
+[PASS] t5_apply_queued_before_save chunk=(3, 3) queue=94
 [PASS] t5_chunk_not_active_yet chunk=(3, 3)
 [PASS] t5_save_ok 
 [PASS] t5_file_tile_from_new_instance file_tile=5 expected=5
@@ -127,5 +130,35 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] t11_blocked_current_slot_aborts current slot 'mvp02a_iso_c' could not be saved: cannot replace user://saves/mvp02a_iso_c/world.json (rename error 1)
 [PASS] t11_blocked_current_slot_keeps_slot slot=mvp02a_iso_c
 [PASS] t11_blocked_current_slot_error current slot 'mvp02a_iso_c' could not be saved: cannot replace user://saves/mvp02a_iso_c/world.json (rename error 1)
+[PASS] t12_edit chunk=3,1 local=6,7
+[PASS] t12_save_x 
+[PASS] t12_x_file_value file_tile=4
+[PASS] t12_precondition_tile tile=4
+[PASS] t12_target_blocked world.json is a directory
+[PASS] t12_target_looks_fresh has_save_file=false
+[PASS] t12_switch_fails target slot 'mvp02a_rb_y' could not be saved: cannot replace user://saves/mvp02a_rb_y/world.json (rename error 1)
+[PASS] t12_error_names_target_save target slot 'mvp02a_rb_y' could not be saved: cannot replace user://saves/mvp02a_rb_y/world.json (rename error 1)
+[PASS] t12_session_slot_rolled_back slot=mvp02a_rb_x
+[PASS] t12_session_keeps_chunk session
+[PASS] t12_chunk_data_restored tile=4 expected=4
+[PASS] t12_chunk_not_regenerated tile=4 generated=2
+[PASS] t12_fog_state_preserved fog unchanged
+[PASS] t12_target_file_not_written still a directory
+[PASS] t12_old_slot_still_saves 
+[PASS] t12_old_slot_reloads file_tile=4
+[PASS] t13_ok_written two good records
+[PASS] t13_valid_save_loads 
+[PASS] t13_valid_save_restores_all count=2
+[PASS] t13_valid_save_tile tile=7
+[PASS] t13_bad_written one malformed record
+[PASS] t13_malformed_chunk_rejected modified_chunks[1] does not decode into a 32x32 chunk
+[PASS] t13_error_names_the_entry modified_chunks[1] does not decode into a 32x32 chunk
+[PASS] t13_no_partial_adoption count=0
+[PASS] t13_rejected_load_fails modified_chunks[1] does not decode into a 32x32 chunk
+[PASS] t13_rejected_load_keeps_state count=1
+[PASS] t13_dup_written duplicate key
+[PASS] t13_duplicate_rejected duplicate chunk record: 1,1
+[PASS] t13_duplicate_error duplicate chunk record: 1,1
+[PASS] t13_duplicate_no_adoption count=0
 
-[MVP02A_PERSISTENCE_RESULT] ok=true passed=121/121 mode=full
+[MVP02A_PERSISTENCE_RESULT] ok=true passed=151/151 mode=full

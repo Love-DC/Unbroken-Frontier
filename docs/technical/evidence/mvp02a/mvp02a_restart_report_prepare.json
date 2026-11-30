@@ -1,5 +1,6 @@
 {
   "before_tile": 1,
+  "broken_kind": "chunk",
   "checks": {
     "p_edit_applied": {
       "detail": "chunk=(0, 0) local=(10, 10)",

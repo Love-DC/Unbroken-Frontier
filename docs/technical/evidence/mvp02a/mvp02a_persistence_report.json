@@ -1,4 +1,5 @@
 {
+  "broken_kind": "chunk",
   "checks": {
     "initial_chunks_loaded": {
       "detail": "active=49",
@@ -184,6 +185,126 @@
       "detail": "file_tile=2",
       "ok": true
     },
+    "t12_chunk_data_restored": {
+      "detail": "tile=4 expected=4",
+      "ok": true
+    },
+    "t12_chunk_not_regenerated": {
+      "detail": "tile=4 generated=2",
+      "ok": true
+    },
+    "t12_edit": {
+      "detail": "chunk=3,1 local=6,7",
+      "ok": true
+    },
+    "t12_error_names_target_save": {
+      "detail": "target slot 'mvp02a_rb_y' could not be saved: cannot replace user://saves/mvp02a_rb_y/world.json (rename error 1)",
+      "ok": true
+    },
+    "t12_fog_state_preserved": {
+      "detail": "fog unchanged",
+      "ok": true
+    },
+    "t12_old_slot_reloads": {
+      "detail": "file_tile=4",
+      "ok": true
+    },
+    "t12_old_slot_still_saves": {
+      "detail": "",
+      "ok": true
+    },
+    "t12_precondition_tile": {
+      "detail": "tile=4",
+      "ok": true
+    },
+    "t12_save_x": {
+      "detail": "",
+      "ok": true
+    },
+    "t12_session_keeps_chunk": {
+      "detail": "session",
+      "ok": true
+    },
+    "t12_session_slot_rolled_back": {
+      "detail": "slot=mvp02a_rb_x",
+      "ok": true
+    },
+    "t12_switch_fails": {
+      "detail": "target slot 'mvp02a_rb_y' could not be saved: cannot replace user://saves/mvp02a_rb_y/world.json (rename error 1)",
+      "ok": true
+    },
+    "t12_target_blocked": {
+      "detail": "world.json is a directory",
+      "ok": true
+    },
+    "t12_target_file_not_written": {
+      "detail": "still a directory",
+      "ok": true
+    },
+    "t12_target_looks_fresh": {
+      "detail": "has_save_file=false",
+      "ok": true
+    },
+    "t12_x_file_value": {
+      "detail": "file_tile=4",
+      "ok": true
+    },
+    "t13_bad_written": {
+      "detail": "one malformed record",
+      "ok": true
+    },
+    "t13_dup_written": {
+      "detail": "duplicate key",
+      "ok": true
+    },
+    "t13_duplicate_error": {
+      "detail": "duplicate chunk record: 1,1",
+      "ok": true
+    },
+    "t13_duplicate_no_adoption": {
+      "detail": "count=0",
+      "ok": true
+    },
+    "t13_duplicate_rejected": {
+      "detail": "duplicate chunk record: 1,1",
+      "ok": true
+    },
+    "t13_error_names_the_entry": {
+      "detail": "modified_chunks[1] does not decode into a 32x32 chunk",
+      "ok": true
+    },
+    "t13_malformed_chunk_rejected": {
+      "detail": "modified_chunks[1] does not decode into a 32x32 chunk",
+      "ok": true
+    },
+    "t13_no_partial_adoption": {
+      "detail": "count=0",
+      "ok": true
+    },
+    "t13_ok_written": {
+      "detail": "two good records",
+      "ok": true
+    },
+    "t13_rejected_load_fails": {
+      "detail": "modified_chunks[1] does not decode into a 32x32 chunk",
+      "ok": true
+    },
+    "t13_rejected_load_keeps_state": {
+      "detail": "count=1",
+      "ok": true
+    },
+    "t13_valid_save_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "t13_valid_save_restores_all": {
+      "detail": "count=2",
+      "ok": true
+    },
+    "t13_valid_save_tile": {
+      "detail": "tile=7",
+      "ok": true
+    },
     "t1_chunk_active": {
       "detail": "chunk=(1, 1)",
       "ok": true
@@ -309,7 +430,7 @@
       "ok": true
     },
     "t5_apply_queued_before_save": {
-      "detail": "chunk=(3, 3) queue=93",
+      "detail": "chunk=(3, 3) queue=94",
       "ok": true
     },
     "t5_chunk_not_active_yet": {
@@ -496,7 +617,8 @@
     "session bootstrap mvp02a_negative ok=true slot=mvp02a_negative",
     "session bootstrap mvp02a_repeat ok=true slot=mvp02a_repeat",
     "session bootstrap mvp02a_fail ok=true slot=mvp02a_fail",
-    "session bootstrap mvp02a_iso_a ok=true slot=mvp02a_iso_a"
+    "session bootstrap mvp02a_iso_a ok=true slot=mvp02a_iso_a",
+    "session bootstrap mvp02a_rb_x ok=true slot=mvp02a_rb_x"
   ],
   "ok": true,
   "os": "Windows"

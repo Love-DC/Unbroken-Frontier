@@ -1,4 +1,4 @@
-# MVP-02A 区块修改持久化底座（含槽隔离审查修复）
+# MVP-02A 区块修改持久化底座（含两轮审查修复）
 
 分支：`feat/mvp-02a-persistence-foundation`
 不合并：本 PR 由人工审核后合并，智能体不执行合并。
@@ -11,61 +11,72 @@
 | `ef04b3c` | 实现说明与证据归档 |
 | `691391a` | LRU 淘汰统计修正：无会话时被丢弃的修改块不再计入“未修改” |
 | `7a08453` | 回归证据刷新，记录一次非确定性图形回归 |
-| `624a211` | **槽隔离修复**：换槽保存不再把旧槽的区块写进新槽；新增测试 11 |
+| `624a211` | 第一轮审查修复：**槽隔离**，换槽保存不再把旧槽的区块写进新槽；新增测试 11 |
+| 本轮 | 第二轮审查修复：**坏档严格加载**与**读档失败 fail-closed**；新增测试 12、13 与 `broken-start` 模式 |
 
-## 本次审查发现的问题
+## 第一轮审查：存档槽串档
 
-`save_slot(other_slot)` 在换槽时的顺序是「收集当前槽修改 → 新建目标槽会话 → 把收集到的对象 stage 进新会话 → rebind」。第 3 步把旧槽 A 的世界修改写进了新槽 B，随后落盘，B 从此含有 A 的区块，违反槽隔离要求。
+`save_slot(other_slot)` 原顺序是「收集当前槽修改 → 新建目标槽会话 → 把收集到的对象 stage 进新会话 → rebind」，第 3 步把旧槽 A 的修改写进了新槽 B 并落盘。
 
-## 修复
+修复后：当前槽先落进自己的文件 → 目标槽存在则读盘、否则新世界 → rebind 不 stage 任何旧槽对象 → 用目标槽自己的 exploration 提交 → 成功后才切换迷雾。切换前失败不动会话，目标提交失败回滚会话与 provider。新增 `last_switch_error()`。
 
-- 当前槽先落进自己的文件（未保存的修改保留在原槽，不转移）。
-- 目标槽存在则 `load_world()` 读盘，不存在则按新世界初始化（无区块、无探索数据）。
-- `rebind_disk_provider()` 只从目标会话恢复或重新生成，不 stage 任何旧槽对象。
-- 目标槽用自己的 exploration 提交；成功后把内存迷雾切换为目标槽状态。
-- 切换前失败：当前会话与世界完全不变。目标提交失败：会话与 provider 回滚到旧槽。
-- 新增 `last_switch_error()` 区分“切换失败”与“同槽保存失败”。
+**反证**：注回旧顺序后测试 11 有 6 项 FAIL（`t11_b_*` + `t11_existing_b_has_no_a_edit`），移除后 121/121。
 
-## 新增测试（测试 11，38 项检查）
+## 第二轮审查：两条 High + 一条 Medium
 
-两个独立槽 A / B 加全新槽 C：
+### High 1 — 损坏的区块记录被静默跳过
 
-1. 初始化 A，修改 `(1,1)` 为 5，保存 A。
-2. 再改 `(1,1)` 另一格但不保存，直接 `save_slot(B)`：该修改被落进 A 的文件，B 无 `1,1`。
-3. B 内存读到生成值，B 会话无 `1,1`，B 文件键为空。
-4. 在 B 修改 `(2,2)` 为 3 并保存。
-5. 新 `WorldSave(A)` 读盘：只有 `["1,1"]`，两格分别为 5 / 2。
-6. 新 `WorldSave(B)` 读盘：只有 `["2,2"]`，`(1,1)` 为 `CHUNK_MISSING`。
-7. 来回切换 A / B：A 读到 5、`(2,2)` 为生成值；切到已存在的 B 读到 3、`(1,1)` 为生成值。
-8. 全新槽 C：`modified_chunk_count=0`、文件无修改块、区块为生成值。
-9. 目标槽损坏（`version=99`）：切换返回 `false`、error 含 `could not be loaded`、`session_slot` 不变、世界仍可读。
-10. 当前槽写盘被阻断：切换返回 `false`、error 含 `could not be saved`、`session_slot` 不变。
+`ChunkData.deserialize()` 对坏数据返回 `false`，`load_world()` 只是跳过这一条，仍然返回 `ok=true`，`restored_chunks` 变小。流送层随后为这一块重新生成地形，下次保存只序列化存活条目，**玩家的修改永久丢失且没有任何报错**。
 
-所有磁盘断言都用**新建的 `WorldSave` 实例**读真实 `world.json`，不以内存会话为证据。
+修复：
 
-### 测试有效性的反证
+- `deserialize()` 严格化：逐字段校验类型，全部通过后才赋值，签名改 `Variant`。
+- `load_world()` 解码进临时字典，任一记录「不是对象 / 解不出来 / 键为空 / 键重复」即整次加载失败；**只有全部通过才替换 `_modified`**。
+- 所有加载失败改走 `_load_fail()`，带槽名 `push_error`。
 
-把修复前的两步（收集 → stage 进目标会话）临时注回代码后运行：
+### High 2 — 自动读档失败后仍用空会话继续跑
+
+`_bind_initial_session()` 在 `--uf-autoload-save` 下存了 `load_world()` 的返回值但从不检查。版本不符或 JSON 损坏时，空会话照样绑成 provider，场景按生成值开局，玩家一存就把**原档覆盖**。
+
+修复（fail-closed）：
+
+- 加载失败 → 不绑会话、`set_disk_provider(null)`、`_streamer.set_process(false)`、`push_error`。
+- `save_slot()` 首行检查 `save_blocked()`，返回 `false` 并说明原因。
+- 唯一出口是显式 `start_new_world(slot)`；`load_slot()` 失败也进入阻断态。
+- 新增 `load_failed()` / `load_failed_error()` / `save_blocked()`。
+
+### Medium — rebind 后目标槽写盘失败的回滚未测
+
+新增测试 12：目标槽 `world.json` 换成目录（`has_save_file=false`，切换会走完 rebind 才在 commit 失败）。断言 `session_slot`、会话持有的区块、**provider 真实数据**（`(6,7)` 读回 4 而非生成值 2）、迷雾统计、目标槽未产出文件，以及解除阻断后旧槽仍可保存并重载。
+
+### 反证（注入旧行为后）
 
 ```
-[FAIL] t11_b_session_has_no_a_chunk session
-[FAIL] t11_b_regenerates_a_tile tile=5 generated=4 (A wrote 5)
-[FAIL] t11_b_file_has_no_a_chunk ["1,1"]
-[FAIL] t11_b_file_only_own_chunk ["1,1", "2,2"]
-[FAIL] t11_b_file_has_no_a_tile chunk missing in B
-[FAIL] t11_existing_b_has_no_a_edit tile=5 (A wrote 5)
-[MVP02A_PERSISTENCE_RESULT] ok=false passed=115/121 mode=full
+[FAIL] t13_malformed_chunk_rejected / t13_error_names_the_entry / t13_no_partial_adoption count=1
+[FAIL] t13_rejected_load_fails / t13_rejected_load_keeps_state count=1
+[FAIL] t13_duplicate_rejected / t13_duplicate_error / t13_duplicate_no_adoption count=2
+[MVP02A_PERSISTENCE_RESULT] ok=false passed=143/151 mode=full
+
+[FAIL] b_autoload_failed / b_load_failed_flag / b_save_blocked / b_save_refused
+[FAIL] b_no_world_streamed active=49
+[FAIL] b_no_chunks_generated generated=49
+[FAIL] b_original_bytes_intact sha256 unchanged
+[FAIL] b_original_still_intact sha256 unchanged after recovery
+[MVP02A_BROKEN_START_RESULT] ok=false passed=7/17 mode=broken-start
 ```
 
-移除注入后重跑 121/121。说明该测试确实能捕获此缺陷。
+`active=49 / generated=49` 正是审查担心的场景：读档失败后照样生成 49 个区块，且原文件 SHA-256 已改变。移除注入后恢复 151/151 与 17/17。
 
 ## 测试结果
 
 | 测试 | 命令要点 | 结果 |
 |---|---|---|
-| 持久化回归（11 项） | `persistence_test.tscn --uf-persist-mode=full` | **121/121 PASS**，`ok=true` |
+| 持久化回归（13 项） | `persistence_test.tscn --uf-persist-mode=full` | **151/151 PASS**，`ok=true` |
 | 真实重启 · 准备 | `--uf-persist-mode=prepare` | **4/4 PASS** |
 | 真实重启 · 验证（新进程） | `--uf-persist-mode=verify --uf-save-slot=mvp02a_restart --uf-autoload-save` | **8/8 PASS**，`disk_hits=1`，读回 5（生成值 1） |
+| 坏档启动 · 畸形区块 | `--uf-persist-mode=broken-start --uf-broken-kind=chunk` | **17/17 PASS** |
+| 坏档启动 · 版本不符 | 同上 `--uf-broken-kind=version` | **17/17 PASS** |
+| 坏档启动 · 损坏 JSON | 同上 `--uf-broken-kind=json` | **17/17 PASS** |
 | TileMap 预算回归 | `tile_budget_test.tscn` | **28/28 PASS**，峰值 1024，超限 0 |
 | Chunk core | `test_chunk_core.gd` | **12/12 PASS** |
 | WorldSave native / VECS | `test_save_roundtrip.gd` | **12/12 / 12/12 PASS** |
@@ -73,7 +84,9 @@
 | MVP-01 headless | `colony_exploration_test.tscn --uf-mvp-auto --uf-mvp-speed=9000` | **31/31 PASS** |
 | MVP-01 图形 | 同上 + `--uf-mvp-hud --uf-mvp-shot-prefix=…` | **38/38 PASS**，7 张截图 |
 
-合计 **300 项检查全部通过**。
+合计 **381 项检查全部通过**。所有磁盘断言都用新建的 `WorldSave` 实例读真实 `world.json`，不以内存会话为证据。
+
+证据为 Windows / Godot 4.7.2 **本地实测**：该 HEAD 在 GitHub 上没有 Check Run 或 Status Check，不能描述为 CI 通过。
 
 ## MVP-01 的连带适配
 
@@ -84,17 +97,21 @@
 - `load_slot(other_slot)` 切槽时不 flush 当前槽，未保存的修改会丢失；需要时调用方应先 `save_slot(当前槽)`。
 - 换槽会同步重建 49 个活动区块并整体替换迷雾，存在一小段重绘窗口，未做性能优化。
 - `_modified` 只增不减；长期需要按区块归档或压缩。
+- 严格加载不做“尽力恢复”：一条坏记录即整档拒绝加载。收益是不会静默丢档，代价是无法部分抢救。
+- `_load_fail()` 会 `push_error`，因此“探测未创建的槽”也会留下 ERROR 行；测试中的刻意失败都带 `[EXPECTED_FAILURE_INJECTION]`。
 - Beehave `Capture not registered`、VECS `Invalid color name` / `component is already registered` 为历史插件报错，数量与历史一致。
-- 图形回归曾出现 1 次 `reveal_on_move` 非确定性失败（37/38），多次重跑与最终证据均为 38/38；判定为时序抖动，未放宽断言。
+- 图形回归的 `reveal_on_move` 非确定性失败仍存在：本轮又出现 1 次（37/38，`target=0`），同一命令重跑即 38/38。判定为「到达」与「区块激活 + 探索写入」的时序抖动，未放宽断言、未改探索逻辑。
 
 ## 证据
 
 目录 `docs/technical/evidence/mvp02a/`：
 
-- `mvp02a_persistence_report.json`（121 项检查与 detail）
+- `mvp02a_persistence_report.json`（151 项检查与 detail）
 - `persistence_full.std{out,err}.log`、`restart_prepare.*`、`restart_verify.*`
+- `mvp02a_broken_report_{chunk,version,json}.json`、`broken_start_*.*.log`
+- `tile_budget.*`、`regress_chunk_core.*`、`regress_save_{native,vecs}.*`、`regress_ecs_{native,vecs}.*`
 - `mvp01_headless.*`、`mvp01_graphical.*`、`shot_01`~`shot_07*.png`
 - `log_analysis.md`（逐份日志计数与分类）
 - `pr_description.md`（本文件）
 
-实现说明：`docs/technical/mvp02a-persistence-foundation.md`（第 2.6 节为槽隔离，第 8 节为本次审查修复记录）。
+实现说明：`docs/technical/mvp02a-persistence-foundation.md`（第 2.6 节槽隔离，第 8 节第一轮审查，第 9 节第二轮审查）。

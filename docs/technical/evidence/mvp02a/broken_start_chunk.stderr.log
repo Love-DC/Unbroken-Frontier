@@ -1,0 +1,15 @@
+ERROR: [WorldSave:mvp02a_broken_start] load failed: modified_chunks[1] does not decode into a 32x32 chunk
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:191)
+       [1] load_world (res://scripts/world/world_save.gd:242)
+       [2] _bind_initial_session (res://scripts/dev/colony_exploration.gd:90)
+       [3] _ready (res://scripts/dev/colony_exploration.gd:73)
+ERROR: [ColonyExploration] world not started, save slot could not be loaded: modified_chunks[1] does not decode into a 32x32 chunk
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _enter_load_failure (res://scripts/dev/colony_exploration.gd:110)
+       [1] _bind_initial_session (res://scripts/dev/colony_exploration.gd:92)
+       [2] _ready (res://scripts/dev/colony_exploration.gd:73)
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
