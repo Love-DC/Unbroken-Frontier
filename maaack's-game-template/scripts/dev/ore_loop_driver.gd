@@ -1011,6 +1011,8 @@ func _run_full() -> void:
 	await _run_persistence_checks()
 	_run_migration_checks()
 	await _run_cluster_checks()
+	var ore_ops: Dictionary = _controller.call("get_tile_ops_stats")
+	_check("ore_overlay_ops_accounted", int(ore_ops.get("ore_set_total", 0)) > 0 and int(ore_ops.get("ore_erased_total", 0)) > 0, str(ore_ops))
 
 	_report["ok"] = _all_checks_ok()
 	_write_report(REPORT_PATH)
