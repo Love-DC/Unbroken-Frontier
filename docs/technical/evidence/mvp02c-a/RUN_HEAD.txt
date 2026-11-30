@@ -1,1 +1,10 @@
 e459cf56a8c2131f0af69286fc95f5be37aa335d
+
+# 以上是本机实际运行测试时的 HEAD。分支经 GitHub REST API 推送（本环境 git 传输
+# 通道 SSH 22 与 HTTPS 443 均被阻断），提交对象因此被重新生成；四个提交的 tree 已
+# 逐个核对，与本地完全一致：
+#
+#   local f820de9 -> remote 5941d3b  tree d0ad326eb7d1  identical
+#   local 8f553ac -> remote b640c17  tree 3c0a78f7f736  identical
+#   local e459cf5 -> remote 91f8ffc  tree 0b896c50cda4  identical  (tested HEAD)
+#   local 1fbb95b -> remote 67a8c3f  tree cd3b6cffabe9  identical  (docs only)

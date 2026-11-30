@@ -36,6 +36,16 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 运行 HEAD：`e459cf56a8c2131f0af69286fc95f5be37aa335d`（见 `docs/technical/evidence/mvp02c-a/RUN_HEAD.txt`）
 环境：Godot `4.7.2.stable.official.ed1daf0bf` / Windows 10 / 本机实跑，非推算。
 
+**提交 SHA 说明**：本环境 git 传输通道（SSH 22、HTTPS 443）被阻断，分支经 GitHub REST API 推送，
+提交对象被重新生成。四个提交的 tree 已逐个核对与本地完全一致（内容字节级相同）：
+
+| 本地 | 远端 | tree |
+|---|---|---|
+| `f820de9` | `5941d3b` | `d0ad326eb7d1` |
+| `8f553ac` | `b640c17` | `3c0a78f7f736` |
+| `e459cf5` | `91f8ffc` | `0b896c50cda4` ← **被测 HEAD** |
+| `1fbb95b` | `67a8c3f` | `cd3b6cffabe9` |
+
 | 套件 | 结果 |
 |---|---|
 | 02C-A 全量（headless） | **141/141** |
