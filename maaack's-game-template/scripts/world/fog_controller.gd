@@ -12,6 +12,7 @@ const DEFAULT_VISION_RADIUS: int = 8
 var vision_radius: int = DEFAULT_VISION_RADIUS
 var state: ExplorationState = ExplorationState.new()
 var _view: Object = null
+var _resource_view: Object = null
 var _colonists: Array = []
 var _terrain_provider: Object = null
 var _last_visible: Dictionary = {}
@@ -21,6 +22,12 @@ var _revealed_tiles: int = 0
 func configure(view: Object, terrain_provider: Object) -> void:
 	_view = view
 	_terrain_provider = terrain_provider
+
+
+## MVP-02B overlay. Kept separate from the terrain view so the terrain atlas
+## indices never move.
+func set_resource_view(view: Object) -> void:
+	_resource_view = view
 
 
 func set_circle_radius(radius: int) -> void:
@@ -35,6 +42,18 @@ func _terrain_at(tile: Vector2i) -> int:
 	if _terrain_provider == null or not _terrain_provider.has_method("get_terrain_at"):
 		return -1
 	return int(_terrain_provider.call("get_terrain_at", tile))
+
+
+## Live resource snapshot, or null when the chunk is not active. Only called
+## while computing the VISIBLE set, which is the only place where reading the
+## real ore is allowed.
+func _ore_at(tile: Vector2i) -> Variant:
+	if _terrain_provider == null or not _terrain_provider.has_method("get_surface_ore_at"):
+		return null
+	var info: Dictionary = _terrain_provider.call("get_surface_ore_at", tile)
+	if not bool(info.get("available", false)):
+		return null
+	return info
 
 
 ## Recompute current visible union from all colonist world tiles.
@@ -55,7 +74,9 @@ func refresh_visible() -> Array:
 					continue
 				var was_explored: bool = state.is_explored(tile)
 				var terrain: int = _terrain_at(tile)
-				state.mark_visible(tile, terrain)
+				# The tile is inside the vision radius right now, so refreshing
+				# the resource memory from the active chunk is allowed.
+				state.mark_visible(tile, terrain, _ore_at(tile))
 				if not was_explored:
 					_revealed_tiles += 1
 				now[k] = true
@@ -71,6 +92,8 @@ func refresh_visible() -> Array:
 
 	if _view != null and _view.has_method("refresh_tiles"):
 		_view.call("refresh_tiles", dirty)
+	if _resource_view != null and _resource_view.has_method("refresh_tiles"):
+		_resource_view.call("refresh_tiles", dirty)
 	return dirty
 
 
@@ -93,12 +116,16 @@ func refresh_after_exploration_restore() -> Array:
 			extra.append(ExplorationScript.tile_from_key(str(k)))
 	if not extra.is_empty() and _view != null and _view.has_method("refresh_tiles"):
 		_view.call("refresh_tiles", extra)
+	if not extra.is_empty() and _resource_view != null and _resource_view.has_method("refresh_tiles"):
+		_resource_view.call("refresh_tiles", extra)
 	return dirty + extra
 
 
 func refresh_all_visible_cells() -> void:
 	if _view != null and _view.has_method("refresh_tiles"):
 		_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))
+	if _resource_view != null and _resource_view.has_method("refresh_tiles"):
+		_resource_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))
 
 
 func stats() -> Dictionary:

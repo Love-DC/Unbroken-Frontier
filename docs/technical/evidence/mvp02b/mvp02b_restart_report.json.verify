@@ -1,0 +1,50 @@
+{
+  "broken_kind": "ore",
+  "checks": {
+    "verify_autoload_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "verify_chunk_active": {
+      "detail": "active",
+      "ok": true
+    },
+    "verify_exploration_memory_restored": {
+      "detail": "{ \"tile\": (128, 128), \"state\": 1, \"memory\": { \"ore_id\": 1, \"ore_remaining\": 2, \"ground_id\": 0, \"ground_count\": 0 } }",
+      "ok": true
+    },
+    "verify_explored_ore_renders_from_memory": {
+      "detail": "dim_iron_vein",
+      "ok": true
+    },
+    "verify_file_state": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "verify_no_work_progress": {
+      "detail": "{ \"has_target\": false, \"working\": false, \"tile\": (0, 0), \"progress\": 0.0 }",
+      "ok": true
+    },
+    "verify_pile": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "verify_remaining": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "verify_restored_chunks": {
+      "detail": "restored=2",
+      "ok": true
+    },
+    "verify_vein_present": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "verify",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

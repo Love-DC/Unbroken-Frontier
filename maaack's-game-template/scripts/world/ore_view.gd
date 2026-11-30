@@ -1,0 +1,248 @@
+class_name OreView
+extends TileMapLayer
+
+## MVP-02B surface resource overlay.
+##
+## A dedicated TileMapLayer above the terrain layer. It owns its own tileset, so
+## it cannot shift the terrain atlas indices 0..5 / unexplored 6 / dim 7..12.
+##
+## Visibility follows the same three fog states as the terrain view:
+##   UNEXPLORED -> nothing drawn, so ore cannot leak through the overlay;
+##   VISIBLE    -> live values from the active ChunkData (nothing when the chunk
+##                 is not active yet, instead of showing stale data as current);
+##   EXPLORED   -> only the remembered values stored in ExplorationState, drawn
+##                 dimmed. This layer never reads ChunkData for a hidden tile.
+##
+## Ore and ground piles have independent identities, so a depleted cell keeps
+## showing its pile after the vein disappears.
+
+const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+
+const TILE: int = 16
+
+const KIND_NONE: int = 0
+const KIND_IRON_VEIN: int = 1
+const KIND_COPPER_VEIN: int = 2
+const KIND_IRON_PILE: int = 3
+const KIND_COPPER_PILE: int = 4
+const KIND_IRON_BOTH: int = 5
+const KIND_COPPER_BOTH: int = 6
+const KIND_COUNT: int = 7
+const DIM_OFFSET: int = 7
+
+const IRON_COLOR := Color(0.72, 0.76, 0.82)
+const COPPER_COLOR := Color(0.88, 0.52, 0.26)
+const IRON_PILE_COLOR := Color(0.52, 0.55, 0.60)
+const COPPER_PILE_COLOR := Color(0.66, 0.36, 0.18)
+const DIM_FACTOR: float = 0.34
+
+var _fog_state: Object = null
+var _active_data: Dictionary = {}
+## world tile key -> atlas index currently painted (only non-empty entries).
+var _drawn: Dictionary = {}
+var _set_ops: int = 0
+var _erased_ops: int = 0
+
+
+func _ready() -> void:
+	_build_tileset()
+
+
+func set_fog_state(state: Object) -> void:
+	_fog_state = state
+
+
+func _build_tileset() -> void:
+	var columns: int = KIND_COUNT * 2
+	var img := Image.create(TILE * columns, TILE, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for kind in KIND_COUNT:
+		_draw_kind(img, kind, false, kind)
+		_draw_kind(img, kind, true, kind + DIM_OFFSET)
+	var tex := ImageTexture.create_from_image(img)
+	var source := TileSetAtlasSource.new()
+	source.texture = tex
+	for i in columns:
+		source.create_tile(Vector2i(i, 0))
+	var ts := TileSet.new()
+	ts.add_source(source, 0)
+	tile_set = ts
+
+
+func _draw_kind(img: Image, kind: int, dim: bool, column: int) -> void:
+	if kind == KIND_NONE:
+		return
+	var draws_vein: bool = kind == KIND_IRON_VEIN or kind == KIND_COPPER_VEIN \
+		or kind == KIND_IRON_BOTH or kind == KIND_COPPER_BOTH
+	var draws_pile: bool = kind == KIND_IRON_PILE or kind == KIND_COPPER_PILE \
+		or kind == KIND_IRON_BOTH or kind == KIND_COPPER_BOTH
+	var is_copper: bool = kind == KIND_COPPER_VEIN or kind == KIND_COPPER_PILE \
+		or kind == KIND_COPPER_BOTH
+	if draws_vein:
+		var color: Color = COPPER_COLOR if is_copper else IRON_COLOR
+		_paint_diamond(img, column * TILE, 0, color, dim, 6)
+	if draws_pile:
+		var pile_color: Color = COPPER_PILE_COLOR if is_copper else IRON_PILE_COLOR
+		_paint_pile(img, column * TILE, 0, pile_color, dim)
+
+
+func _apply_dim(c: Color, dim: bool) -> Color:
+	if not dim:
+		return c
+	return Color(c.r * DIM_FACTOR, c.g * DIM_FACTOR, c.b * DIM_FACTOR, 1.0)
+
+
+func _paint_diamond(img: Image, ox: int, oy: int, color: Color, dim: bool, radius: int) -> void:
+	var body: Color = _apply_dim(color, dim)
+	var edge: Color = _apply_dim(color.darkened(0.45), dim)
+	for y in TILE:
+		for x in TILE:
+			var d: int = absi(x - 7) + absi(y - 7)
+			if d > radius:
+				continue
+			img.set_pixel(ox + x, oy + y, edge if d >= radius - 1 else body)
+
+
+func _paint_pile(img: Image, ox: int, oy: int, color: Color, dim: bool) -> void:
+	var body: Color = _apply_dim(color, dim)
+	var edge: Color = _apply_dim(color.darkened(0.45), dim)
+	for y in range(9, 14):
+		for x in range(9, 14):
+			if x == 9 or y == 13 or x == 13:
+				img.set_pixel(ox + x, oy + y, edge)
+			else:
+				img.set_pixel(ox + x, oy + y, body)
+	for y in range(7, 9):
+		for x in range(10, 13):
+			img.set_pixel(ox + x, oy + y, body)
+
+
+func _atlas_for(ore_id: int, remaining: int, ground_id: int, ground_count: int, dim: bool) -> int:
+	var has_vein: bool = ore_id != SurfaceOreScript.ORE_NONE and remaining > 0
+	var has_pile: bool = ground_id != SurfaceOreScript.ORE_NONE and ground_count > 0
+	var kind: int = KIND_NONE
+	if has_vein and has_pile:
+		kind = KIND_IRON_BOTH if ore_id == SurfaceOreScript.ORE_IRON else KIND_COPPER_BOTH
+	elif has_vein:
+		kind = KIND_IRON_VEIN if ore_id == SurfaceOreScript.ORE_IRON else KIND_COPPER_VEIN
+	elif has_pile:
+		kind = KIND_IRON_PILE if ground_id == SurfaceOreScript.ORE_IRON else KIND_COPPER_PILE
+	if kind == KIND_NONE:
+		return -1
+	return kind + (DIM_OFFSET if dim else 0)
+
+
+## Desired atlas for one world tile, or -1 for "nothing".
+func _desired_atlas(world_tile: Vector2i) -> int:
+	if _fog_state == null:
+		return -1
+	var state: int = int(_fog_state.call("get_state", world_tile))
+	if state == 0: # UNEXPLORED: never draw
+		return -1
+	if state == 1: # EXPLORED: memory only
+		var mem: Dictionary = _fog_state.call("get_remembered_ore", world_tile)
+		return _atlas_for(
+			int(mem.get("ore_id", 0)), int(mem.get("ore_remaining", 0)),
+			int(mem.get("ground_id", 0)), int(mem.get("ground_count", 0)), true
+		)
+	# VISIBLE: live data only. A not-yet-active chunk draws nothing rather than
+	# presenting a remembered value as the current truth.
+	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var data_v: Variant = _active_data.get(CoordsScript.chunk_key(chunk), null)
+	if data_v == null:
+		return -1
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	return _atlas_for(
+		int((data_v as Object).call("get_surface_ore_id", local)),
+		int((data_v as Object).call("get_surface_ore_remaining", local)),
+		int((data_v as Object).call("get_ground_ore_id", local)),
+		int((data_v as Object).call("get_ground_ore_count", local)), false
+	)
+
+
+func _paint(world_tile: Vector2i, atlas: int) -> void:
+	# Same "x,y" formatting as chunk keys; used here as a per-tile key.
+	var k: String = CoordsScript.chunk_key(world_tile)
+	if atlas < 0:
+		if _drawn.has(k):
+			erase_cell(world_tile)
+			_drawn.erase(k)
+			_erased_ops += 1
+		return
+	if int(_drawn.get(k, -1)) == atlas:
+		return
+	set_cell(world_tile, 0, Vector2i(atlas, 0), 0)
+	_drawn[k] = atlas
+	_set_ops += 1
+
+
+func apply_chunk(data: Object) -> int:
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	var size: int = CoordsScript.CHUNK_SIZE
+	_active_data[str(data.key)] = data
+	var before: int = _set_ops + _erased_ops
+	for ly in size:
+		for lx in size:
+			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
+			_paint(world_tile, _desired_atlas(world_tile))
+	return (_set_ops + _erased_ops) - before
+
+
+## Repaint only the cells whose fog state changed (called by FogController).
+func refresh_tiles(tiles: Array) -> int:
+	var before: int = _set_ops + _erased_ops
+	for tile_v in tiles:
+		_paint(tile_v, _desired_atlas(tile_v))
+	return (_set_ops + _erased_ops) - before
+
+
+## Repaint one tile after its ChunkData changed underneath (mining).
+func refresh_tile(world_tile: Vector2i) -> void:
+	_paint(world_tile, _desired_atlas(world_tile))
+
+
+## Remove every cell this layer painted for the chunk.
+func erase_chunk(data: Object) -> int:
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	var size: int = CoordsScript.CHUNK_SIZE
+	_active_data.erase(str(data.key))
+	var before: int = _set_ops + _erased_ops
+	for ly in size:
+		for lx in size:
+			_paint(Vector2i(origin.x + lx, origin.y + ly), -1)
+	return (_set_ops + _erased_ops) - before
+
+
+## Read-only inspection used by regression tests: what is actually painted.
+func rendered_ore_atlas(world_tile: Vector2i) -> int:
+	var coords: Vector2i = get_cell_atlas_coords(world_tile)
+	if coords.x < 0 or coords.y < 0:
+		return -1
+	return coords.x
+
+
+func ore_kind(atlas: int) -> String:
+	if atlas < 0:
+		return "none"
+	var dim: bool = atlas >= DIM_OFFSET
+	var kind: int = atlas - DIM_OFFSET if dim else atlas
+	var prefix: String = "dim_" if dim else ""
+	match kind:
+		KIND_IRON_VEIN:
+			return prefix + "iron_vein"
+		KIND_COPPER_VEIN:
+			return prefix + "copper_vein"
+		KIND_IRON_PILE:
+			return prefix + "iron_pile"
+		KIND_COPPER_PILE:
+			return prefix + "copper_pile"
+		KIND_IRON_BOTH:
+			return prefix + "iron_both"
+		KIND_COPPER_BOTH:
+			return prefix + "copper_both"
+	return "none"
+
+
+func ops_since_start() -> Dictionary:
+	return {"ore_set": _set_ops, "ore_erased": _erased_ops, "drawn_cells": _drawn.size()}

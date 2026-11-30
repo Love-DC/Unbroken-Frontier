@@ -1,0 +1,59 @@
+{
+  "broken_kind": "ore",
+  "checks": {
+    "prepare_memory_becomes_explored": {
+      "detail": "state=1",
+      "ok": true
+    },
+    "prepare_memory_observed_live": {
+      "detail": "{ \"ore_id\": 1, \"ore_remaining\": 2, \"ground_id\": 0, \"ground_count\": 0 }",
+      "ok": true
+    },
+    "prepare_memory_snapshot_saved": {
+      "detail": "{ \"ore_id\": 1, \"ore_remaining\": 2, \"ground_id\": 0, \"ground_count\": 0 }",
+      "ok": true
+    },
+    "prepare_memory_tile_found": {
+      "detail": "(128, 128)",
+      "ok": true
+    },
+    "prepare_memory_written_to_file": {
+      "detail": "[128.0, 128.0, 2.0, 1.0, 2.0, 0.0, 0.0]",
+      "ok": true
+    },
+    "prepare_one_cycle": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "prepare_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "prepare_slot": {
+      "detail": "mvp02b_restart",
+      "ok": true
+    },
+    "prepare_start_has_ore": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 3, \"ground_id\": 0, \"ground_count\": 0 }",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "expected": {
+    "ground_count": 1,
+    "ground_id": 1,
+    "memory_tile": [
+      128,
+      128
+    ],
+    "remaining": 2,
+    "tile": [
+      2,
+      3
+    ]
+  },
+  "mode": "prepare",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

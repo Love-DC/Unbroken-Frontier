@@ -1,0 +1,81 @@
+{
+  "broken_hash": "51d8bdf781a9445468d74b7445fcb488c5a0c783497c293e9ed2e64cdb1cb2ba",
+  "broken_kind": "missing-channel",
+  "broken_size": 6065,
+  "broken_slot": "mvp02b_broken",
+  "checks": {
+    "b_autoload_failed": {
+      "detail": "modified_chunks[0] does not decode into a 32x32 chunk with resources",
+      "ok": true
+    },
+    "b_autoload_requested": {
+      "detail": "session_autoload_result set",
+      "ok": true
+    },
+    "b_error_is_diagnostic": {
+      "detail": "modified_chunks[0] does not decode into a 32x32 chunk with resources",
+      "ok": true
+    },
+    "b_load_failed_flag": {
+      "detail": "modified_chunks[0] does not decode into a 32x32 chunk with resources",
+      "ok": true
+    },
+    "b_no_chunks_generated": {
+      "detail": "generated=0",
+      "ok": true
+    },
+    "b_no_world_streamed": {
+      "detail": "active=0",
+      "ok": true
+    },
+    "b_original_bytes_intact": {
+      "detail": "sha256 unchanged",
+      "ok": true
+    },
+    "b_original_still_intact": {
+      "detail": "sha256 unchanged after recovery",
+      "ok": true
+    },
+    "b_recovered_file_written": {
+      "detail": "recovered slot written",
+      "ok": true
+    },
+    "b_recovered_save": {
+      "detail": "",
+      "ok": true
+    },
+    "b_recovery_available": {
+      "detail": "",
+      "ok": true
+    },
+    "b_recovery_session": {
+      "detail": "slot=mvp02b_recovered",
+      "ok": true
+    },
+    "b_recovery_unblocks": {
+      "detail": "unblocked",
+      "ok": true
+    },
+    "b_refusal_explains": {
+      "detail": "save blocked: slot could not be loaded (modified_chunks[0] does not decode into a 32x32 chunk with resources); call start_new_world() to abandon it",
+      "ok": true
+    },
+    "b_save_blocked": {
+      "detail": "blocked",
+      "ok": true
+    },
+    "b_save_refused": {
+      "detail": "save blocked: slot could not be loaded (modified_chunks[0] does not decode into a 32x32 chunk with resources); call start_new_world() to abandon it",
+      "ok": true
+    },
+    "b_world_streams_after_recovery": {
+      "detail": "active=49",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "broken-start",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

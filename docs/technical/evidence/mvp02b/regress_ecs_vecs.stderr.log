@@ -1,0 +1,58 @@
+ERROR: Invalid color name: (0.0, 0.2, 0.3, 1.0).
+   at: named (core/math/color.cpp:399)
+   GDScript backtrace (most recent call first):
+       [0] restore (res://scripts/ecs/vecs_backend.gd:214)
+       [1] restore (res://scripts/ecs/ecs_world.gd:49)
+       [2] _initialize (res://scripts/ecs/test_ecs_facade.gd:33)
+ERROR: Invalid color name: (0.1, 0.2, 0.3, 1.0).
+   at: named (core/math/color.cpp:399)
+   GDScript backtrace (most recent call first):
+       [0] restore (res://scripts/ecs/vecs_backend.gd:214)
+       [1] restore (res://scripts/ecs/ecs_world.gd:49)
+       [2] _initialize (res://scripts/ecs/test_ecs_facade.gd:33)
+ERROR: Invalid color name: (0.2, 0.2, 0.3, 1.0).
+   at: named (core/math/color.cpp:399)
+   GDScript backtrace (most recent call first):
+       [0] restore (res://scripts/ecs/vecs_backend.gd:214)
+       [1] restore (res://scripts/ecs/ecs_world.gd:49)
+       [2] _initialize (res://scripts/ecs/test_ecs_facade.gd:33)
+ERROR: Invalid color name: (0.3, 0.2, 0.3, 1.0).
+   at: named (core/math/color.cpp:399)
+   GDScript backtrace (most recent call first):
+       [0] restore (res://scripts/ecs/vecs_backend.gd:214)
+       [1] restore (res://scripts/ecs/ecs_world.gd:49)
+       [2] _initialize (res://scripts/ecs/test_ecs_facade.gd:33)
+ERROR: VortarisECS: component 'UFPos' is already registered.
+   at: vortaris::ComponentRegistry::register_component (src\core\component_registry.cpp:120)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_component (res://scripts/ecs/vecs_backend.gd:72)
+       [1] set_component (res://scripts/ecs/vecs_backend.gd:126)
+       [2] restore (res://scripts/ecs/vecs_backend.gd:238)
+       [3] restore (res://scripts/ecs/ecs_world.gd:49)
+       [4] _initialize (res://scripts/ecs/test_ecs_facade.gd:33)
+ERROR: VortarisECS: component 'UFFlag' is already registered.
+   at: vortaris::ComponentRegistry::register_component (src\core\component_registry.cpp:120)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_component (res://scripts/ecs/vecs_backend.gd:72)
+       [1] set_component (res://scripts/ecs/vecs_backend.gd:126)
+       [2] restore (res://scripts/ecs/vecs_backend.gd:238)
+       [3] restore (res://scripts/ecs/ecs_world.gd:49)
+       [4] _initialize (res://scripts/ecs/test_ecs_facade.gd:33)
+ERROR: VortarisECS: component 'UFChunk' is already registered.
+   at: vortaris::ComponentRegistry::register_component (src\core\component_registry.cpp:120)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_component (res://scripts/ecs/vecs_backend.gd:72)
+       [1] set_component (res://scripts/ecs/vecs_backend.gd:126)
+       [2] restore (res://scripts/ecs/vecs_backend.gd:238)
+       [3] restore (res://scripts/ecs/ecs_world.gd:49)
+       [4] _initialize (res://scripts/ecs/test_ecs_facade.gd:33)
+ERROR: VortarisECS: component 'UFTint' is already registered.
+   at: vortaris::ComponentRegistry::register_component (src\core\component_registry.cpp:120)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_component (res://scripts/ecs/vecs_backend.gd:72)
+       [1] set_component (res://scripts/ecs/vecs_backend.gd:126)
+       [2] restore (res://scripts/ecs/vecs_backend.gd:238)
+       [3] restore (res://scripts/ecs/ecs_world.gd:49)
+       [4] _initialize (res://scripts/ecs/test_ecs_facade.gd:33)
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

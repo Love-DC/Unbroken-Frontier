@@ -1,0 +1,19 @@
+{
+  "checks": {
+    "a2_hash_-1_-1": true,
+    "a2_hash_-1_0": true,
+    "a2_hash_0_-1": true,
+    "a2_hash_0_0": true,
+    "a2_hash_17_-23": true,
+    "a2_hash_after_1000": true,
+    "a3_edge_mismatch_zero": true,
+    "chunk_key_negative": true,
+    "chunk_origin": true,
+    "world_to_chunk_negative": true,
+    "world_to_chunk_zero": true,
+    "world_to_local_negative": true
+  },
+  "edge_mismatch": 0,
+  "ok": true,
+  "seed": 20261130
+}

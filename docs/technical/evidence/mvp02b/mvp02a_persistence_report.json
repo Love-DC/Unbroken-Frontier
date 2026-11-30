@@ -1,0 +1,717 @@
+{
+  "broken_kind": "chunk",
+  "checks": {
+    "initial_chunks_loaded": {
+      "detail": "active=49",
+      "ok": true
+    },
+    "t10_files_written": {
+      "detail": "",
+      "ok": true
+    },
+    "t10_missing_exploration_empty": {
+      "detail": "empty dict",
+      "ok": true
+    },
+    "t10_missing_exploration_flagged": {
+      "detail": "legacy flag",
+      "ok": true
+    },
+    "t10_missing_exploration_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "t10_present_exploration_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "t10_present_exploration_not_legacy": {
+      "detail": "legacy flag",
+      "ok": true
+    },
+    "t10_present_exploration_preserved": {
+      "detail": "cells=2",
+      "ok": true
+    },
+    "t11_a_edit": {
+      "detail": "chunk=1,1",
+      "ok": true
+    },
+    "t11_a_edit_unsaved": {
+      "detail": "chunk=1,1 local=4,4",
+      "ok": true
+    },
+    "t11_a_file_keeps_first_edit": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t11_a_file_keeps_unsaved_edit": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t11_a_file_only_own_chunk": {
+      "detail": "[\"1,1\"]",
+      "ok": true
+    },
+    "t11_a_file_value": {
+      "detail": "file_tile=5",
+      "ok": true
+    },
+    "t11_a_memory_has_no_b_edit": {
+      "detail": "tile=0 (B wrote 3)",
+      "ok": true
+    },
+    "t11_a_memory_keeps_edit": {
+      "detail": "tile=5",
+      "ok": true
+    },
+    "t11_a_save": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_a_session_ready": {
+      "detail": "slot=mvp02a_iso_a",
+      "ok": true
+    },
+    "t11_b_edit": {
+      "detail": "chunk=2,2",
+      "ok": true
+    },
+    "t11_b_file_has_no_a_chunk": {
+      "detail": "[]",
+      "ok": true
+    },
+    "t11_b_file_has_no_a_tile": {
+      "detail": "chunk missing in B",
+      "ok": true
+    },
+    "t11_b_file_keeps_own_edit": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t11_b_file_only_own_chunk": {
+      "detail": "[\"2,2\"]",
+      "ok": true
+    },
+    "t11_b_regenerates_a_tile": {
+      "detail": "tile=4 generated=4 (A wrote 5)",
+      "ok": true
+    },
+    "t11_b_save": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_b_session_has_no_a_chunk": {
+      "detail": "session",
+      "ok": true
+    },
+    "t11_blocked_current_slot_aborts": {
+      "detail": "current slot 'mvp02a_iso_c' could not be saved: cannot replace user://saves/mvp02a_iso_c/world.json (rename error 1)",
+      "ok": true
+    },
+    "t11_blocked_current_slot_created": {
+      "detail": "world.json is a directory",
+      "ok": true
+    },
+    "t11_blocked_current_slot_error": {
+      "detail": "current slot 'mvp02a_iso_c' could not be saved: cannot replace user://saves/mvp02a_iso_c/world.json (rename error 1)",
+      "ok": true
+    },
+    "t11_blocked_current_slot_keeps_slot": {
+      "detail": "slot=mvp02a_iso_c",
+      "ok": true
+    },
+    "t11_c_file_empty": {
+      "detail": "[]",
+      "ok": true
+    },
+    "t11_c_regenerates_tile": {
+      "detail": "tile=4",
+      "ok": true
+    },
+    "t11_c_session_empty": {
+      "detail": "count=0",
+      "ok": true
+    },
+    "t11_existing_b_has_no_a_edit": {
+      "detail": "tile=4 (A wrote 5)",
+      "ok": true
+    },
+    "t11_existing_b_keeps_own_edit": {
+      "detail": "tile=3",
+      "ok": true
+    },
+    "t11_switch_back_to_a": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_switch_to_existing_b": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_switch_to_fresh_c": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_switch_to_new_slot": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_switch_to_new_slot_adopted": {
+      "detail": "slot=mvp02a_iso_b",
+      "ok": true
+    },
+    "t11_unreadable_target_error": {
+      "detail": "target slot 'mvp02a_iso_bad' could not be loaded: unsupported save version: 99 (supported: 1, 2)",
+      "ok": true
+    },
+    "t11_unreadable_target_fails": {
+      "detail": "target slot 'mvp02a_iso_bad' could not be loaded: unsupported save version: 99 (supported: 1, 2)",
+      "ok": true
+    },
+    "t11_unreadable_target_keeps_slot": {
+      "detail": "slot=mvp02a_iso_c",
+      "ok": true
+    },
+    "t11_unreadable_target_world_usable": {
+      "detail": "world still readable",
+      "ok": true
+    },
+    "t11_unreadable_target_written": {
+      "detail": "version=99",
+      "ok": true
+    },
+    "t11_unsaved_edit_flushed_to_a": {
+      "detail": "file_tile=2",
+      "ok": true
+    },
+    "t12_chunk_data_restored": {
+      "detail": "tile=4 expected=4",
+      "ok": true
+    },
+    "t12_chunk_not_regenerated": {
+      "detail": "tile=4 generated=2",
+      "ok": true
+    },
+    "t12_edit": {
+      "detail": "chunk=3,1 local=6,7",
+      "ok": true
+    },
+    "t12_error_names_target_save": {
+      "detail": "target slot 'mvp02a_rb_y' could not be saved: cannot replace user://saves/mvp02a_rb_y/world.json (rename error 1)",
+      "ok": true
+    },
+    "t12_fog_state_preserved": {
+      "detail": "fog unchanged",
+      "ok": true
+    },
+    "t12_old_slot_reloads": {
+      "detail": "file_tile=4",
+      "ok": true
+    },
+    "t12_old_slot_still_saves": {
+      "detail": "",
+      "ok": true
+    },
+    "t12_precondition_tile": {
+      "detail": "tile=4",
+      "ok": true
+    },
+    "t12_save_x": {
+      "detail": "",
+      "ok": true
+    },
+    "t12_session_keeps_chunk": {
+      "detail": "session",
+      "ok": true
+    },
+    "t12_session_slot_rolled_back": {
+      "detail": "slot=mvp02a_rb_x",
+      "ok": true
+    },
+    "t12_switch_fails": {
+      "detail": "target slot 'mvp02a_rb_y' could not be saved: cannot replace user://saves/mvp02a_rb_y/world.json (rename error 1)",
+      "ok": true
+    },
+    "t12_target_blocked": {
+      "detail": "world.json is a directory",
+      "ok": true
+    },
+    "t12_target_file_not_written": {
+      "detail": "still a directory",
+      "ok": true
+    },
+    "t12_target_looks_fresh": {
+      "detail": "has_save_file=false",
+      "ok": true
+    },
+    "t12_x_file_value": {
+      "detail": "file_tile=4",
+      "ok": true
+    },
+    "t13_bad_written": {
+      "detail": "one malformed record",
+      "ok": true
+    },
+    "t13_dup_written": {
+      "detail": "duplicate key",
+      "ok": true
+    },
+    "t13_duplicate_error": {
+      "detail": "duplicate chunk record: 1,1",
+      "ok": true
+    },
+    "t13_duplicate_no_adoption": {
+      "detail": "count=0",
+      "ok": true
+    },
+    "t13_duplicate_rejected": {
+      "detail": "duplicate chunk record: 1,1",
+      "ok": true
+    },
+    "t13_error_names_the_entry": {
+      "detail": "modified_chunks[1] does not decode as a version 1 record",
+      "ok": true
+    },
+    "t13_frac_held_saved": {
+      "detail": "staged before the load",
+      "ok": true
+    },
+    "t13_frac_held_tile_set": {
+      "detail": "held chunk 5,5 tile 9",
+      "ok": true
+    },
+    "t13_frac_written": {
+      "detail": "coord=[1.5, -2]",
+      "ok": true
+    },
+    "t13_fractional_error_names_the_entry": {
+      "detail": "modified_chunks[1] does not decode as a version 1 record",
+      "ok": true
+    },
+    "t13_fractional_keeps_chunk_object": {
+      "detail": "same object",
+      "ok": true
+    },
+    "t13_fractional_keeps_state": {
+      "detail": "[\"5,5\"]",
+      "ok": true
+    },
+    "t13_fractional_keeps_tile": {
+      "detail": "tile=9",
+      "ok": true
+    },
+    "t13_fractional_no_partial_adoption": {
+      "detail": "count=1",
+      "ok": true
+    },
+    "t13_fractional_no_truncated_chunk": {
+      "detail": "no chunk 1,-2",
+      "ok": true
+    },
+    "t13_fractional_rejected": {
+      "detail": "modified_chunks[1] does not decode as a version 1 record",
+      "ok": true
+    },
+    "t13_int_float_key": {
+      "detail": "key=1,2",
+      "ok": true
+    },
+    "t13_int_float_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "t13_int_float_tile": {
+      "detail": "tile=6",
+      "ok": true
+    },
+    "t13_int_float_written": {
+      "detail": "[1.0, 2.0]",
+      "ok": true
+    },
+    "t13_malformed_chunk_rejected": {
+      "detail": "modified_chunks[1] does not decode as a version 1 record",
+      "ok": true
+    },
+    "t13_no_partial_adoption": {
+      "detail": "count=0",
+      "ok": true
+    },
+    "t13_ok_written": {
+      "detail": "two good records",
+      "ok": true
+    },
+    "t13_probe_above_int32_rejected": {
+      "detail": "2147483648 rejected",
+      "ok": true
+    },
+    "t13_probe_below_int32_rejected": {
+      "detail": "-2147483649 rejected",
+      "ok": true
+    },
+    "t13_probe_float_integral_accepted": {
+      "detail": "[1.0, -2.0] accepted",
+      "ok": true
+    },
+    "t13_probe_fractional_rejected": {
+      "detail": "[3.5, -1] rejected",
+      "ok": true
+    },
+    "t13_probe_huge_float_rejected": {
+      "detail": "1e30 rejected",
+      "ok": true
+    },
+    "t13_probe_inf_rejected": {
+      "detail": "INF rejected",
+      "ok": true
+    },
+    "t13_probe_int32_bounds_accepted": {
+      "detail": "int32 bounds accepted",
+      "ok": true
+    },
+    "t13_probe_int_coords_accepted": {
+      "detail": "[1, -2] accepted",
+      "ok": true
+    },
+    "t13_probe_nan_rejected": {
+      "detail": "NaN rejected",
+      "ok": true
+    },
+    "t13_rejected_load_fails": {
+      "detail": "modified_chunks[1] does not decode as a version 1 record",
+      "ok": true
+    },
+    "t13_rejected_load_keeps_state": {
+      "detail": "count=1",
+      "ok": true
+    },
+    "t13_valid_save_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "t13_valid_save_restores_all": {
+      "detail": "count=2",
+      "ok": true
+    },
+    "t13_valid_save_tile": {
+      "detail": "tile=7",
+      "ok": true
+    },
+    "t1_chunk_active": {
+      "detail": "chunk=(1, 1)",
+      "ok": true
+    },
+    "t1_edit_differs_from_generation": {
+      "detail": "before=3 generated=3",
+      "ok": true
+    },
+    "t1_file_tile_from_new_instance": {
+      "detail": "file_tile=5 expected=5",
+      "ok": true
+    },
+    "t1_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t1_saved_chunk_count": {
+      "detail": "count=1",
+      "ok": true
+    },
+    "t1_session_holds_chunk": {
+      "detail": "slot=mvp02a_active",
+      "ok": true
+    },
+    "t1_tile_edit_applied": {
+      "detail": "before=3 generated=3",
+      "ok": true
+    },
+    "t2_active_tile_restored": {
+      "detail": "restored=5",
+      "ok": true
+    },
+    "t2_cache_cleared_by_rebind": {
+      "detail": "cache=0",
+      "ok": true
+    },
+    "t2_chunk_active_again": {
+      "detail": "frames=1",
+      "ok": true
+    },
+    "t2_chunk_active_before": {
+      "detail": "chunk=(0, 0)",
+      "ok": true
+    },
+    "t2_chunk_left_active": {
+      "detail": "frames=25",
+      "ok": true
+    },
+    "t2_chunk_reached_cache": {
+      "detail": "chunk=(0, 0)",
+      "ok": true
+    },
+    "t2_file_tile_from_new_instance": {
+      "detail": "file_tile=5",
+      "ok": true
+    },
+    "t2_load_world_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t2_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t2_tile_edit_applied": {
+      "detail": "generated=1",
+      "ok": true
+    },
+    "t2_unload_counter_increased": {
+      "detail": "before=0 after=25",
+      "ok": true
+    },
+    "t2_value_is_not_regenerated": {
+      "detail": "restored=5 generated=1",
+      "ok": true
+    },
+    "t3_chunk_evicted_from_cache": {
+      "detail": "cache_size=256 limit=256",
+      "ok": true
+    },
+    "t3_chunk_was_cached_after_unload": {
+      "detail": "steps=13",
+      "ok": true
+    },
+    "t3_eviction_counter": {
+      "detail": "{ \"cache_size\": 256, \"cache_limit\": 256, \"evicted_modified_staged\": 1, \"evicted_modified_unstaged\": 0, \"evicted_unmodified\": 93 }",
+      "ok": true
+    },
+    "t3_file_tile_from_new_instance": {
+      "detail": "file_tile=5 expected=5",
+      "ok": true
+    },
+    "t3_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t3_tile_edit_applied": {
+      "detail": "generated=2",
+      "ok": true
+    },
+    "t4_chunk_active_before": {
+      "detail": "chunk=(2, 2)",
+      "ok": true
+    },
+    "t4_chunk_not_active_while_queued": {
+      "detail": "chunk=(2, 2)",
+      "ok": true
+    },
+    "t4_erase_queued_before_save": {
+      "detail": "chunk=(2, 2) queue=36",
+      "ok": true
+    },
+    "t4_file_tile_from_new_instance": {
+      "detail": "file_tile=5 expected=5",
+      "ok": true
+    },
+    "t4_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t4_tile_edit_applied": {
+      "detail": "chunk=(2, 2)",
+      "ok": true
+    },
+    "t5_apply_queued_before_save": {
+      "detail": "chunk=(3, 3) queue=93",
+      "ok": true
+    },
+    "t5_chunk_not_active_yet": {
+      "detail": "chunk=(3, 3)",
+      "ok": true
+    },
+    "t5_chunk_unloaded_to_cache": {
+      "detail": "chunk=(3, 3)",
+      "ok": true
+    },
+    "t5_file_tile_from_new_instance": {
+      "detail": "file_tile=5 expected=5",
+      "ok": true
+    },
+    "t5_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t5_tile_edit_applied": {
+      "detail": "chunk=(3, 3)",
+      "ok": true
+    },
+    "t6_chunk_active": {
+      "detail": "chunk=(-6, -7)",
+      "ok": true
+    },
+    "t6_chunk_is_negative": {
+      "detail": "chunk=(-6, -7)",
+      "ok": true
+    },
+    "t6_file_key_present": {
+      "detail": "[\"-6,-7\"]",
+      "ok": true
+    },
+    "t6_file_tile_from_new_instance": {
+      "detail": "file_tile=5",
+      "ok": true
+    },
+    "t6_in_memory_tile_restored": {
+      "detail": "tile=5",
+      "ok": true
+    },
+    "t6_load_world_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t6_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t6_tile_edit_applied": {
+      "detail": "chunk=(-6, -7)",
+      "ok": true
+    },
+    "t6_world_to_chunk_roundtrip": {
+      "detail": "chunk=(-6, -7)",
+      "ok": true
+    },
+    "t7_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t7_restored_a": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t7_restored_b": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t7_round1_edit": {
+      "detail": "chunk=1,1",
+      "ok": true
+    },
+    "t7_round1_save": {
+      "detail": "",
+      "ok": true
+    },
+    "t7_round2_edit": {
+      "detail": "chunk=2,1",
+      "ok": true
+    },
+    "t7_round2_file_has_both": {
+      "detail": "[\"1,1\", \"2,1\"]",
+      "ok": true
+    },
+    "t7_round2_save": {
+      "detail": "",
+      "ok": true
+    },
+    "t7_round3_edit": {
+      "detail": "chunk=3,1",
+      "ok": true
+    },
+    "t7_round3_file_has_all": {
+      "detail": "[\"1,1\", \"2,1\", \"3,1\"]",
+      "ok": true
+    },
+    "t7_round3_file_tile_a": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t7_round3_file_tile_c": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t7_round3_save": {
+      "detail": "",
+      "ok": true
+    },
+    "t8_dirty_flag_preserved": {
+      "detail": "[\"1,2\"]",
+      "ok": true
+    },
+    "t8_error_is_diagnostic": {
+      "detail": "cannot replace user://saves/mvp02a_fail/world.json (rename error 1)",
+      "ok": true
+    },
+    "t8_failure_target_created": {
+      "detail": "world.json is a directory",
+      "ok": true
+    },
+    "t8_file_tile_after_retry": {
+      "detail": "file_tile=3",
+      "ok": true
+    },
+    "t8_no_tmp_file_left": {
+      "detail": "tmp cleaned",
+      "ok": true
+    },
+    "t8_retry_succeeds": {
+      "detail": "",
+      "ok": true
+    },
+    "t8_save_reports_failure": {
+      "detail": "cannot replace user://saves/mvp02a_fail/world.json (rename error 1)",
+      "ok": true
+    },
+    "t8_session_keeps_chunk": {
+      "detail": "chunk=1,2",
+      "ok": true
+    },
+    "t8_tile_edit_applied": {
+      "detail": "chunk=1,2",
+      "ok": true
+    },
+    "t9_files_written": {
+      "detail": "",
+      "ok": true
+    },
+    "t9_matching_marks_compatible": {
+      "detail": "flag",
+      "ok": true
+    },
+    "t9_matching_version_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "t9_mismatched_version_fails": {
+      "detail": "generator version mismatch: 999 (expected 1)",
+      "ok": true
+    },
+    "t9_mismatched_version_reason": {
+      "detail": "generator version mismatch: 999 (expected 1)",
+      "ok": true
+    },
+    "t9_missing_version_fails": {
+      "detail": "missing generator_version: cannot verify terrain compatibility",
+      "ok": true
+    },
+    "t9_missing_version_reason": {
+      "detail": "missing generator_version: cannot verify terrain compatibility",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "full",
+  "notes": [
+    "session bootstrap mvp02a_active ok=true slot=mvp02a_active",
+    "session bootstrap mvp02a_unload ok=true slot=mvp02a_unload",
+    "session bootstrap mvp02a_lru ok=true slot=mvp02a_lru",
+    "session bootstrap mvp02a_erase ok=true slot=mvp02a_erase",
+    "session bootstrap mvp02a_apply ok=true slot=mvp02a_apply",
+    "session bootstrap mvp02a_negative ok=true slot=mvp02a_negative",
+    "session bootstrap mvp02a_repeat ok=true slot=mvp02a_repeat",
+    "session bootstrap mvp02a_fail ok=true slot=mvp02a_fail",
+    "session bootstrap mvp02a_iso_a ok=true slot=mvp02a_iso_a",
+    "session bootstrap mvp02a_rb_x ok=true slot=mvp02a_rb_x"
+  ],
+  "ok": true,
+  "os": "Windows"
+}
