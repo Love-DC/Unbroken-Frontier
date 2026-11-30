@@ -25,6 +25,7 @@ const DIM_FACTOR: float = 0.34
 
 var _applied_ops: int = 0
 var _erased_ops: int = 0
+var _refreshed_ops: int = 0
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
 
@@ -99,17 +100,42 @@ func apply_chunk(data: Object) -> int:
 	return ops
 
 
-func erase_chunk(data: Object) -> int:
-	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+## Begin a resumable erase for one chunk. The returned Dictionary is mutable:
+## ChunkStreamer advances "next" across frames under the shared tile budget.
+func begin_erase(data: Object) -> Dictionary:
+	return {
+		"key": str(data.key),
+		"coord": data.coord,
+		"origin": CoordsScript.chunk_to_world_origin(data.coord),
+		"next": 0,
+		"total": CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE,
+	}
+
+
+## Erase up to `budget` cells from a resumable erase state.
+## Returns the number of TileMap operations actually performed.
+func erase_chunk_partial(state: Dictionary, budget: int) -> int:
+	var total: int = int(state["total"])
+	var next_index: int = int(state["next"])
+	var count: int = mini(maxi(budget, 0), total - next_index)
+	if count <= 0:
+		return 0
+	var origin: Vector2i = state["origin"]
 	var size: int = CoordsScript.CHUNK_SIZE
-	var ops: int = 0
-	for ly in size:
-		for lx in size:
-			erase_cell(Vector2i(origin.x + lx, origin.y + ly))
-			ops += 1
-	_active_data.erase(str(data.key))
-	_erased_ops += ops
-	return ops
+	for i in count:
+		var idx: int = next_index + i
+		erase_cell(Vector2i(origin.x + idx % size, origin.y + int(idx / size)))
+	state["next"] = next_index + count
+	_erased_ops += count
+	if int(state["next"]) >= total:
+		_active_data.erase(str(state["key"]))
+	return count
+
+
+## One-shot erase kept for compatibility; ChunkStreamer uses the resumable path.
+func erase_chunk(data: Object) -> int:
+	var state: Dictionary = begin_erase(data)
+	return erase_chunk_partial(state, int(state["total"]))
 
 
 ## Incrementally re-render the given world tiles from cached chunk data.
@@ -126,11 +152,12 @@ func refresh_tiles(tiles: Array) -> int:
 		var local: Vector2i = CoordsScript.world_to_local_tile(tile)
 		_set_world_tile(tile, (data_v as Object).get_tile(local))
 		ops += 1
+	_refreshed_ops += ops
 	return ops
 
 
 func ops_since_start() -> Dictionary:
-	return {"applied": _applied_ops, "erased": _erased_ops}
+	return {"applied": _applied_ops, "erased": _erased_ops, "refreshed": _refreshed_ops}
 
 
 ## Read-only inspection of what is actually painted in the TileMap.

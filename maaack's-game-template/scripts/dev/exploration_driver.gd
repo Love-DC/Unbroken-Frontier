@@ -17,6 +17,7 @@ const LEGACY_SLOT: String = "mvp01_legacy"
 var _report: Dictionary = {"checks": {}, "ok": false, "engine": "", "timings": {}}
 var _controller: Object = null
 var _auto: bool = false
+var _default_speed_only: bool = false
 var _shot_prefix: String = ""
 
 
@@ -24,6 +25,8 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--uf-mvp-auto":
 			_auto = true
+		elif arg == "--uf-mvp-default-speed":
+			_default_speed_only = true
 		elif arg.begins_with("--uf-mvp-shot-prefix="):
 			_shot_prefix = str(arg.substr(21))
 	_controller = get_parent()
@@ -31,6 +34,8 @@ func _ready() -> void:
 	_report["os"] = OS.get_name()
 	if _auto:
 		call_deferred("_run_all")
+	elif _default_speed_only:
+		call_deferred("_run_default_speed_test")
 
 
 func _check(name: String, ok: bool, detail: String = "") -> void:
@@ -236,6 +241,101 @@ func _write_legacy_save() -> bool:
 	f.store_string(JSON.stringify(data, "  "))
 	f.close()
 	return true
+
+
+## Independent real-run proof of the spec default speed (96 px/s).
+## Deliberately runs without --uf-mvp-speed and without calling any speed helper.
+func _run_default_speed_test() -> void:
+	const SPEED_REPORT_PATH: String = "user://mvp01_default_speed_report.json"
+	var report: Dictionary = {
+		"checks": {}, "ok": false, "engine": _report["engine"], "os": OS.get_name(),
+		"expected_speed": 96.0, "samples": []
+	}
+	var speed: float = float(_controller.call("get_colonist_speed", 0))
+	var has_override: bool = false
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--uf-mvp-speed="):
+			has_override = true
+	report["speed"] = speed
+	report["speed_override_present"] = has_override
+	report["checks"]["default_speed_is_96"] = {
+		"ok": absf(speed - 96.0) < 0.001 and not has_override,
+		"detail": "speed=%f override=%s" % [speed, str(has_override)],
+	}
+
+	await _wait_frames(120)
+	var start: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	var target: Vector2 = start + Vector2(96.0, 0.0)
+	var target_tile: Vector2i = ExplorationScript.world_pos_to_tile(target)
+	report["start"] = [start.x, start.y]
+	report["target"] = [target.x, target.y]
+	report["target_tile"] = [target_tile.x, target_tile.y]
+
+	_controller.call("select_colonist", 0)
+	var accepted: bool = bool(_controller.call("command_selected_move", target))
+	report["checks"]["command_accepted"] = {"ok": accepted, "detail": str(accepted)}
+
+	var start_ms: int = Time.get_ticks_msec()
+	var arrived: bool = false
+	var moving_frames: int = 0
+	var max_camera_gap: float = 0.0
+	var last_pos: Vector2 = start
+	while Time.get_ticks_msec() - start_ms < 6000:
+		await get_tree().process_frame
+		var pos: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+		var cam: Vector2 = _controller.call("camera_position")
+		max_camera_gap = maxf(max_camera_gap, cam.distance_to(pos))
+		if pos.distance_to(last_pos) > 0.01:
+			moving_frames += 1
+		if moving_frames <= 5 or moving_frames % 10 == 0:
+			(report["samples"] as Array).append({
+				"elapsed_ms": Time.get_ticks_msec() - start_ms,
+				"pos": [pos.x, pos.y], "cam": [cam.x, cam.y],
+			})
+		last_pos = pos
+		if pos.distance_to(target) <= 2.0:
+			arrived = true
+			break
+
+	var elapsed_ms: int = Time.get_ticks_msec() - start_ms
+	var end: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	var avg_speed: float = 0.0
+	if elapsed_ms > 0:
+		avg_speed = start.distance_to(end) / (float(elapsed_ms) / 1000.0)
+	var end_state: int = int(_controller.call("tile_state", target_tile))
+	report["end"] = [end.x, end.y]
+	report["elapsed_ms"] = elapsed_ms
+	report["moving_frames"] = moving_frames
+	report["avg_speed"] = avg_speed
+	report["max_camera_gap"] = max_camera_gap
+
+	report["checks"]["started_moving"] = {"ok": moving_frames >= 3, "detail": "moving_frames=%d" % moving_frames}
+	report["checks"]["arrived_at_target"] = {"ok": arrived, "detail": "end=%s target=%s" % [str(end), str(target)]}
+	report["checks"]["camera_follows"] = {"ok": max_camera_gap <= 2.0, "detail": "max_gap=%f" % max_camera_gap}
+	report["checks"]["fog_refreshed"] = {"ok": end_state == ExplorationScript.VISIBLE, "detail": "tile=%s state=%d" % [str(target_tile), end_state]}
+	report["checks"]["speed_in_default_range"] = {"ok": avg_speed >= 40.0 and avg_speed <= 220.0, "detail": "avg=%f" % avg_speed}
+
+	var all_ok: bool = true
+	for k in (report["checks"] as Dictionary).keys():
+		if not bool((report["checks"] as Dictionary)[k].get("ok", false)):
+			all_ok = false
+	report["ok"] = all_ok
+
+	var f: FileAccess = FileAccess.open(SPEED_REPORT_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(report, "  "))
+		f.close()
+
+	var summary: String = ""
+	for k in (report["checks"] as Dictionary).keys():
+		var c: Dictionary = (report["checks"] as Dictionary)[k]
+		summary += ("[PASS] " if bool(c.get("ok", false)) else "[FAIL] ") + str(k) + " " + str(c.get("detail", "")) + "\n"
+	print("[DEFAULT_SPEED_CHECK]\n" + summary)
+	print("[DEFAULT_SPEED_RESULT] ok=%s speed=%f start=%s end=%s elapsed_ms=%d moving_frames=%d avg=%f" % [
+		str(all_ok), speed, str(start), str(end), elapsed_ms, moving_frames, avg_speed,
+	])
+	print("[DEFAULT_SPEED_REPORT] " + SPEED_REPORT_PATH)
+	get_tree().quit()
 
 
 func _all_checks_ok() -> bool:

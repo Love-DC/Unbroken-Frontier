@@ -207,3 +207,25 @@ func chunk_cached(c: Vector2i) -> bool:
 	if _streamer == null or not _streamer.has_method("is_chunk_cached"):
 		return false
 	return bool(_streamer.call("is_chunk_cached", c))
+
+
+func chunk_erasing(c: Vector2i) -> bool:
+	if _streamer == null or not _streamer.has_method("is_chunk_erasing"):
+		return false
+	return bool(_streamer.call("is_chunk_erasing", c))
+
+
+## Unified apply+erase per-frame TileMap budget evidence.
+func get_tile_ops_stats() -> Dictionary:
+	if _streamer == null or not _streamer.has_method("get_tile_ops_stats"):
+		return {}
+	return _streamer.call("get_tile_ops_stats")
+
+
+func reset_tile_ops_stats() -> void:
+	if _streamer != null and _streamer.has_method("reset_tile_ops_stats"):
+		_streamer.call("reset_tile_ops_stats")
+
+
+func camera_position() -> Vector2:
+	return _camera.global_position if _camera != null else Vector2.ZERO
