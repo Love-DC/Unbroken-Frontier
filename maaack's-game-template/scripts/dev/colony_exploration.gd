@@ -108,6 +108,14 @@ func _bind_initial_session() -> void:
 		if not bool(session_autoload_result.get("ok", false)):
 			_enter_load_failure(str(session_autoload_result.get("error", "unknown error")))
 			return
+		# load_world() validates exploration before returning, but validation alone
+		# does not restore the live FogController. Apply the persisted memory before
+		# the streamer starts loading chunks; otherwise a real process restart starts
+		# with only the newly visible area and silently loses the saved fog history.
+		var saved_exploration: Variant = session_autoload_result.get("exploration", {})
+		if not (saved_exploration is Dictionary) or not apply_exploration(saved_exploration as Dictionary):
+			_enter_load_failure("validated exploration payload could not be applied during autoload")
+			return
 	if _streamer != null and _streamer.has_method("set_disk_provider"):
 		_streamer.call("set_disk_provider", _session)
 
@@ -431,6 +439,12 @@ func load_slot(slot: String) -> Dictionary:
 	_load_failed_error = ""
 	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
 		_streamer.call("rebind_disk_provider", _session)
+	var loaded_exploration: Variant = result.get("exploration", {})
+	if not (loaded_exploration is Dictionary) or not apply_exploration(loaded_exploration as Dictionary):
+		_enter_load_failure("validated exploration payload could not be applied after load_slot")
+		result["ok"] = false
+		result["error"] = _load_failed_error
+		return result
 	if _streamer != null:
 		_streamer.set_process(true)
 	return result
