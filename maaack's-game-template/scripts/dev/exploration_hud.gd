@@ -84,9 +84,18 @@ func _colony_line() -> String:
 	var unlocked: Array = summary.get("unlocked", [])
 	var available: Array = summary.get("available", [])
 	var progress: Dictionary = summary.get("progress", {})
+	var power: Dictionary = _controller.call("power_summary") if _controller.has_method("power_summary") else {}
 	var text: String = "Buildings: %d   Research unlocked: %d/%d\n" % [
 		int(_controller.call("building_count")), unlocked.size(), progress.size()
 	]
+	if bool(power.get("ok", false)):
+		text += "Power grids: %d   Supply: %d   Load: %d   Devices: %d on / %d off\n" % [
+			int(power.get("component_count", 0)),
+			int(power.get("total_supply", 0)),
+			int(power.get("total_demand", 0)),
+			int(power.get("powered_devices", 0)),
+			int(power.get("unpowered_devices", 0)),
+		]
 	var active: String = ""
 	if not available.is_empty():
 		active = str(available[0])
