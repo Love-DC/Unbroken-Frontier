@@ -1,4 +1,4 @@
-# MVP-01 证据索引（含第一轮代码审查修复）
+# MVP-01 证据索引（含三轮代码审查修复与收尾）
 
 生成环境：Godot 4.7.2-stable (official)，Windows，gl_compatibility，Seed 20261130。
 
@@ -39,6 +39,22 @@
 | `shot_01`~`shot_07` | 本轮重新生成的 7 张图形证据截图 |
 | `log_analysis.md` | 命令、成功标记、ERROR 分类、预算警告统计与目视结论 |
 
+## 第三轮收尾（`third_round/`，测试代码提交 `52361a1`）
+
+| 文件 | 内容 |
+|---|---|
+| `mvp01_headless.log` / `mvp01_evidence_report.json` | headless 重跑，31/31 PASS，`ok=true` |
+| `mvp01_graphical.log` / `mvp01_evidence_report_graphical.json` | 图形重跑，38/38 PASS，7 张截图 |
+| `tile_budget.log` / `tile_budget_report.json` | **新增**：统一 TileMap 预算，25/25 PASS，含 3146 帧 `per_frame` 逐帧统计 |
+| `default_speed.log` / `mvp01_default_speed_report.json` | **新增**：默认 96 px/s 移动，7/7 PASS，实测 96.08 px/s |
+| `regress_chunk_core.log` / `chunk_core_report.json` | Chunk Core 重跑，12/12 PASS |
+| `regress_save_native.log` / `save_roundtrip_report_native.json` | Native 存档重跑，12/12 PASS |
+| `regress_save_vecs.log` / `save_roundtrip_report_vecs.json` | VECS 存档重跑，12/12 PASS |
+| `regress_ecs_native.log` / `ecs_facade_report_native.json` | Native ECS 门面重跑，17/17 PASS |
+| `regress_ecs_vecs.log` / `ecs_facade_report_vecs.json` | VECS ECS 门面重跑，17/17 PASS |
+| `shot_01`~`shot_07` | 本轮图形运行重新生成的 7 张截图 |
+| `log_analysis.md` | 9 份日志的成功标记、ERROR 分类、逐帧预算统计与默认速度记录 |
+
 ## 修复前证据（`before_fix/`，保留原始失败状态）
 
 | 文件 | 内容 |
@@ -49,4 +65,4 @@
 | `before_fix/shot_01`~`shot_05` | 初次实现截图 |
 | `review_before_fix_headless.log` | 复现缺陷/警告的日志（125 条预算警告，1 项渲染失败） |
 
-结论：第一轮审查清单中的存档恢复渲染、区块卸载重载断言、tile op budget 警告均已修复；MVP-01 全部验收点通过，第一阶段功能无回归。日志中仍有 Beehave 退出清理和 VECS 插件恢复路径 ERROR，均为历史插件问题而非 MVP-01 测试失败，详见 `final_rerun/log_analysis.md` 与 `docs/technical/mvp01-acceptance.md`。
+结论：两轮审查清单中的问题均已修复；第三轮把卸载擦除纳入统一 TileMap 预算并补齐默认速度证据。MVP-01 全部验收点通过（9 项测试、171 项检查），第一阶段功能无回归。逐帧证据证明 `apply_tile_ops + erase_tile_ops <= 1024`（3146 帧峰值 1024、0 超限、队列清空）。日志中仍有 Beehave 退出清理和 VECS 插件恢复路径 ERROR，均为历史插件问题而非 MVP-01 测试失败，详见 `third_round/log_analysis.md` 与 `docs/technical/mvp01-acceptance.md`。

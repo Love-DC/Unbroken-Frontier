@@ -1,0 +1,34 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[TILE_BUDGET_CHECK]
+[PASS] initial_active_49 active=49
+[PASS] budget_max_initial max=1024 budget=1024
+[PASS] no_exceed_initial exceeded=0
+[PASS] budget_max_ordinary max=1024 budget=1024
+[PASS] no_exceed_ordinary exceeded=0
+[PASS] budget_max_fast max=1024 budget=1024
+[PASS] no_exceed_fast exceeded=0
+[PASS] budget_max_diagonal max=1024 budget=1024
+[PASS] no_exceed_diagonal exceeded=0
+[PASS] budget_max_multi_chunk max=1024 budget=1024
+[PASS] no_exceed_multi_chunk exceeded=0
+[PASS] same_frame_load_and_erase load_requests=16 erase_queued=7
+[PASS] budget_max_simultaneous max=1024 budget=1024
+[PASS] no_exceed_simultaneous exceeded=0
+[PASS] erase_queue_active_before_reenter pending=57
+[PASS] reentered_chunk_active chunk=(23, 20)
+[PASS] reentered_chunk_not_erasing chunk=(23, 20)
+[PASS] reentered_tile_repainted atlas=2
+[PASS] budget_max_erase_reenter max=1024 budget=1024
+[PASS] no_exceed_erase_reenter exceeded=0
+[PASS] no_residual_after_unload atlas=-1
+[PASS] unloaded_chunk_not_active chunk=(1, 0)
+[PASS] queue_drained remaining=0
+[PASS] budget_max_final max=1024
+[PASS] budget_exceeded_final exceeded=0
+
+[TILE_BUDGET_RESULT] ok=true checks=25 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0
+[TILE_BUDGET_REPORT] user://tile_budget_report.json
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
