@@ -58,6 +58,10 @@ var _disk_provider: Object = null
 var _ore_view: Object = null
 var _ore_set_ops: int = 0
 var _ore_erased_ops: int = 0
+var _ore_set_ops_this_frame: int = 0
+var _ore_erased_ops_this_frame: int = 0
+var _ore_last_set_snapshot: int = 0
+var _ore_last_erased_snapshot: int = 0
 
 var _generated_count: int = 0
 var _loaded_count: int = 0
@@ -180,10 +184,17 @@ func _process(_delta: float) -> void:
 	_queued_apply_this_frame = 0
 	_queued_erase_this_frame = 0
 	_requested_load_this_frame = 0
+	_ore_set_ops_this_frame = 0
+	_ore_erased_ops_this_frame = 0
+	# FogController runs before this child node and may repaint OreLayer from
+	# refresh_visible(). Sample before queue work so those writes are included.
+	_record_ore_view_ops()
 	var center: Vector2i = _camera_chunk()
 	_update_ranges(center)
 	_poll_one_completed()
 	_drain_one_op()
+	# Apply/erase and mining can also write the overlay during this call.
+	_record_ore_view_ops()
 	_max_frame_ops = maxi(_max_frame_ops, _tile_ops_last_frame)
 	_frame_ops_log.append(_tile_ops_last_frame)
 	if _frame_ops_log.size() > 8192:
@@ -367,7 +378,7 @@ func _finish_erase(op: Dictionary) -> void:
 	if _disk_provider != null and data.modified and _disk_provider.has_method("save_modified_chunk"):
 		_disk_provider.call("save_modified_chunk", data)
 	if _ore_view != null and _ore_view.has_method("erase_chunk"):
-		_ore_erased_ops += int(_ore_view.call("erase_chunk", data))
+		_ore_view.call("erase_chunk", data)
 	_cache_chunk(key, data)
 	_unloaded_count += 1
 
@@ -388,7 +399,7 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 	# The resource overlay paints only cells that actually hold ore or a pile,
 	# so its ops are counted separately from the terrain budget above.
 	if _ore_view != null and _ore_view.has_method("apply_chunk"):
-		_ore_set_ops += int(_ore_view.call("apply_chunk", data))
+		_ore_view.call("apply_chunk", data)
 
 
 func _cache_chunk(key: String, data: Object) -> void:
@@ -507,7 +518,6 @@ func mine_surface_ore(world_tile: Vector2i) -> Dictionary:
 	var result: Dictionary = (data_v as Object).call("mine_one_unit", local)
 	if bool(result.get("ok", false)) and _ore_view != null and _ore_view.has_method("refresh_tile"):
 		_ore_view.call("refresh_tile", world_tile)
-		_ore_set_ops += 1
 	return result
 
 
@@ -581,6 +591,26 @@ func is_chunk_erasing(c: Vector2i) -> bool:
 	return false
 
 
+## Snapshot OreView's lifetime counters and accumulate their deltas. This
+## includes writes caused by FogController.refresh_tiles(), single-tile mining
+## refreshes, chunk apply, and chunk erase rather than only streamer-owned calls.
+## Overlay work remains separately accounted from the terrain 1024-op budget.
+func _record_ore_view_ops() -> void:
+	if _ore_view == null or not _ore_view.has_method("ops_since_start"):
+		return
+	var stats: Dictionary = _ore_view.call("ops_since_start")
+	var set_now: int = int(stats.get("ore_set", 0))
+	var erased_now: int = int(stats.get("ore_erased", 0))
+	var set_delta: int = maxi(0, set_now - _ore_last_set_snapshot)
+	var erased_delta: int = maxi(0, erased_now - _ore_last_erased_snapshot)
+	_ore_last_set_snapshot = set_now
+	_ore_last_erased_snapshot = erased_now
+	_ore_set_ops += set_delta
+	_ore_erased_ops += erased_delta
+	_ore_set_ops_this_frame += set_delta
+	_ore_erased_ops_this_frame += erased_delta
+
+
 func reset_tile_ops_stats() -> void:
 	_max_frame_ops = 0
 	_budget_exceeded_count = 0
@@ -616,6 +646,10 @@ func get_tile_ops_stats() -> Dictionary:
 		"view_applied": int(view_ops.get("applied", 0)),
 		"view_erased": int(view_ops.get("erased", 0)),
 		"view_refreshed": int(view_ops.get("refreshed", 0)),
+		"ore_set_this_frame": _ore_set_ops_this_frame,
+		"ore_erased_this_frame": _ore_erased_ops_this_frame,
+		"ore_set_total": _ore_set_ops,
+		"ore_erased_total": _ore_erased_ops,
 		"per_frame": _frame_ops_log.duplicate(),
 	}
 
@@ -645,6 +679,8 @@ func get_debug_stats() -> Dictionary:
 		"ore_overlay_attached": _ore_view != null,
 		"ore_set_ops": _ore_set_ops,
 		"ore_erased_ops": _ore_erased_ops,
+		"ore_set_ops_last_frame": _ore_set_ops_this_frame,
+		"ore_erased_ops_last_frame": _ore_erased_ops_this_frame,
 		"drain_enabled": _drain_enabled,
 		"generation_epoch": _generation_epoch,
 		"stale_results_dropped": _stale_results_dropped,
