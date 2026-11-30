@@ -1,0 +1,29 @@
+{
+  "checks": {
+    "prepare_chunks": {
+      "detail": "active",
+      "ok": true
+    },
+    "prepare_ore_mined": {
+      "detail": "A=1",
+      "ok": true
+    },
+    "prepare_saved": {
+      "detail": "",
+      "ok": true
+    },
+    "prepare_slot_bound": {
+      "detail": "new world",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "expected": {
+    "enabled": true,
+    "remaining": 1
+  },
+  "mode": "prepare",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

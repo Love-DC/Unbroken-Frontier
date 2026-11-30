@@ -1,0 +1,261 @@
+{
+  "checks": {
+    "bad_raw_written": {
+      "detail": "duplicate index",
+      "ok": true
+    },
+    "bad_save_error_specific": {
+      "detail": "work_settings is invalid: work_settings.auto_mine has a duplicate colonist index",
+      "ok": true
+    },
+    "bad_save_not_rewritten": {
+      "detail": "file intact",
+      "ok": true
+    },
+    "bad_save_rejected": {
+      "detail": "work_settings is invalid: work_settings.auto_mine has a duplicate colonist index",
+      "ok": true
+    },
+    "claim_distinct_tiles": {
+      "detail": "A=0 B=1",
+      "ok": true
+    },
+    "claim_no_duplicate": {
+      "detail": "claims=2",
+      "ok": true
+    },
+    "claim_single_target_count": {
+      "detail": "claims=1",
+      "ok": true
+    },
+    "claim_single_target_only_one_worker": {
+      "detail": "c0={ \"has_target\": true, \"working\": true, \"tile\": (6, 3), \"progress\": 0.522275 } c1={ \"has_target\": false, \"working\": false, \"tile\": (6, 3), \"progress\": 0.0 }",
+      "ok": true
+    },
+    "claim_single_target_owner_valid": {
+      "detail": "{ \"owners\": [-1, 0], \"live_b\": 97, \"memory_b\": { \"ore_id\": 2, \"ore_remaining\": 97, \"ground_id\": 2, \"ground_count\": 3 }, \"tile_b\": 2, \"raw0\": { \"auto_mining\": true, \"has_work_target\": true, \"has_move_target\": false }, \"raw1\": { \"auto_mining\": false, \"has_work_target\": false, \"has_move_target\": false }, \"summary\": { \"0\": { \"enabled\": true, \"auto\": true, \"tile\": [6, 3], \"has_target\": true }, \"1\": { \"enabled\": true, \"auto\": false, \"tile\": [6, 3], \"has_target\": false } } }",
+      "ok": true
+    },
+    "claim_two_workers": {
+      "detail": "claims=2",
+      "ok": true
+    },
+    "data_default_off": {
+      "detail": "empty",
+      "ok": true
+    },
+    "data_legacy_missing": {
+      "detail": "null -> off",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 1, \"auto_mine\": \"0\" }": {
+      "detail": "work_settings.auto_mine is not an array",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 1, \"auto_mine\": [-1] }": {
+      "detail": "work_settings.auto_mine has an invalid colonist index",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 1, \"auto_mine\": [0, 0] }": {
+      "detail": "work_settings.auto_mine has a duplicate colonist index",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 1, \"auto_mine\": [1.5] }": {
+      "detail": "work_settings.auto_mine has an invalid colonist index",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 1, \"auto_mine\": [64] }": {
+      "detail": "work_settings.auto_mine has an invalid colonist index",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 2, \"auto_mine\": [] }": {
+      "detail": "work_settings version is not 1",
+      "ok": true
+    },
+    "data_roundtrip": {
+      "detail": "{ \"version\": 1, \"auto_mine\": [0, 2] }",
+      "ok": true
+    },
+    "data_serialize": {
+      "detail": "{ \"version\": 1, \"auto_mine\": [0, 2] }",
+      "ok": true
+    },
+    "hidden_enable": {
+      "detail": "enabled",
+      "ok": true
+    },
+    "hidden_live_ore_exists": {
+      "detail": "remaining=2",
+      "ok": true
+    },
+    "hidden_no_wander": {
+      "detail": "pos=(24.0, 24.0)",
+      "ok": true
+    },
+    "hidden_not_selected": {
+      "detail": "{ \"0\": { \"enabled\": true, \"auto\": false, \"tile\": [0, 0], \"has_target\": false }, \"1\": { \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
+      "ok": true
+    },
+    "hidden_still_unknown": {
+      "detail": "fog not leaked",
+      "ok": true
+    },
+    "hidden_unexplored": {
+      "detail": "state=0",
+      "ok": true
+    },
+    "legacy_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_raw_written": {
+      "detail": "field removed",
+      "ok": true
+    },
+    "legacy_toggles_off": {
+      "detail": "default off",
+      "ok": true
+    },
+    "load_accepts_own_save": {
+      "detail": "",
+      "ok": true
+    },
+    "load_restores_toggle": {
+      "detail": "c0=true c1=false",
+      "ok": true
+    },
+    "manual_mine_drops_claim": {
+      "detail": "owner=-1",
+      "ok": true
+    },
+    "manual_mine_overrides_auto": {
+      "detail": "order=true kind=mine auto=false",
+      "ok": true
+    },
+    "manual_move_preserved": {
+      "detail": "{ \"has_target\": false, \"working\": false, \"tile\": (6, 3), \"progress\": 0.0 }",
+      "ok": true
+    },
+    "manual_setup_auto_claim": {
+      "detail": "owner=0",
+      "ok": true
+    },
+    "mine_autonomous_target_found": {
+      "detail": "{ \"0\": { \"enabled\": true, \"auto\": true, \"tile\": [3, 3], \"has_target\": true }, \"1\": { \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
+      "ok": true
+    },
+    "mine_claim_registered": {
+      "detail": "owner=0",
+      "ok": true
+    },
+    "mine_depleted_to_zero": {
+      "detail": "A remaining=0",
+      "ok": true
+    },
+    "mine_enable": {
+      "detail": "c0 on",
+      "ok": true
+    },
+    "mine_memory_refreshed": {
+      "detail": "{ \"ore_id\": 1, \"ore_remaining\": 1, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "mine_new_claim_registered": {
+      "detail": "owner=0",
+      "ok": true
+    },
+    "mine_no_target_idle": {
+      "detail": "delta=0.000000",
+      "ok": true
+    },
+    "mine_old_claim_released": {
+      "detail": "owner=-1",
+      "ok": true
+    },
+    "mine_ore_removed": {
+      "detail": "A remaining=1",
+      "ok": true
+    },
+    "mine_reselect_after_depletion": {
+      "detail": "{ \"0\": { \"enabled\": true, \"auto\": true, \"tile\": [6, 3], \"has_target\": true }, \"1\": { \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
+      "ok": true
+    },
+    "mine_setup": {
+      "detail": "A=2 B=2",
+      "ok": true
+    },
+    "mine_walked_to_approach": {
+      "detail": "arrived and working",
+      "ok": true
+    },
+    "persistence_slot_bound": {
+      "detail": "new world",
+      "ok": true
+    },
+    "save_contains_work_settings": {
+      "detail": "{ \"auto_mine\": [0.0], \"version\": 1.0 }",
+      "ok": true
+    },
+    "save_written": {
+      "detail": "",
+      "ok": true
+    },
+    "setup_active_chunks": {
+      "detail": "{ \"seed\": 20261130, \"camera_chunk\": (0, 0), \"active_chunks\": 49, \"cached_chunks\": 0, \"pending_chunks\": 0, \"generated\": 49, \"loaded\": 49, \"unloaded\": 0, \"cache_hits\": 0, \"disk_hits\": 0, \"last_gen_ms\": 180.0, \"tile_ops_last_frame\": 1024, \"tile_ops_max_frame\": 1024, \"budget_exceeded\": 0, \"op_queue_size\": 0, \"queued_apply\": 0, \"queued_erase\": 0, \"evicted_modified_staged\": 0, \"evicted_modified_unstaged\": 0, \"evicted_unmodified\": 0, \"ore_overlay_attached\": true, \"ore_set_ops\": 2, \"ore_erased_ops\": 0, \"ore_set_ops_last_frame\": 0, \"ore_erased_ops_last_frame\": 0, \"drain_enabled\": true, \"generation_epoch\": 0, \"stale_results_dropped\": 0 }",
+      "ok": true
+    },
+    "setup_hidden_ore": {
+      "detail": "H=2",
+      "ok": true
+    },
+    "shot_01_auto_mining_started": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp03/shot_01_auto_mining_started.png",
+      "ok": true
+    },
+    "shot_02_reselected_vein": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp03/shot_02_reselected_vein.png",
+      "ok": true
+    },
+    "stale_memory_is_explored": {
+      "detail": "state=1",
+      "ok": true
+    },
+    "stale_memory_live_ore_exists": {
+      "detail": "remaining=2",
+      "ok": true
+    },
+    "stale_memory_not_selected": {
+      "detail": "{ \"0\": { \"enabled\": true, \"auto\": false, \"tile\": [0, 0], \"has_target\": false }, \"1\": { \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
+      "ok": true
+    },
+    "toggle_default_off": {
+      "detail": "both off",
+      "ok": true
+    },
+    "toggle_disabled_no_move": {
+      "detail": "pos=(24.0, 24.0)",
+      "ok": true
+    },
+    "toggle_independent": {
+      "detail": "c1 still off",
+      "ok": true
+    },
+    "toggle_on": {
+      "detail": "c0 on",
+      "ok": true
+    },
+    "toggle_out_of_range": {
+      "detail": "rejected",
+      "ok": true
+    },
+    "toggle_toggle_back": {
+      "detail": "c0 off",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "full",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

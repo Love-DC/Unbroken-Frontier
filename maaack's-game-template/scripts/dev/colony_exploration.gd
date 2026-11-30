@@ -11,6 +11,7 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
+const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 
 @export var vision_radius: int = 8
 @export var enable_camera_follow: bool = true
@@ -44,6 +45,21 @@ var session_autoload_result: Dictionary = {}
 ## session because the session is swapped on slot changes and hard-dropped on a
 ## failed load; the controller owns the live copy and hands it to save_world().
 var colony: Object = null
+
+## MVP-03: per-colonist work toggles. Same ownership rule as colony: the save
+## session is swapped on slot changes, so the controller keeps the live object.
+var work_settings: Object = null
+
+## Auto-mining claims, world-tile key -> colonist index. A tile is never handed
+## to two colonists; the claim is dropped as soon as the colonist stops working
+## it (manual override, depletion, failure, disable, slot switch).
+var _mining_claims: Dictionary = {}
+## tile key -> retry-after timestamp in msec. A stale/failed target is skipped
+## for a while instead of being re-picked every frame (no thrashing).
+var _mining_retry: Dictionary = {}
+const MINING_RETRY_MS: int = 5000
+const AUTO_SCAN_INTERVAL_FRAMES: int = 10
+var _auto_scan_frame: int = 0
 
 ## Fail-closed guard. When the requested save slot cannot be loaded, the world is
 ## NOT started: no chunks are generated, no session is bound and saving is
@@ -114,6 +130,7 @@ func _bind_initial_session() -> void:
 	_session = WorldSaveScript.new(slot)
 	_session_slot = slot
 	colony = ColonyStateScript.new()
+	work_settings = WorkSettingsScript.new()
 	if autoload_save:
 		session_autoload_result = _session.call("load_world")
 		if not bool(session_autoload_result.get("ok", false)):
@@ -134,6 +151,11 @@ func _bind_initial_session() -> void:
 			_enter_load_failure("validated colony state was not returned by load_world")
 			return
 		colony = saved_colony
+		var saved_work: Variant = session_autoload_result.get("work_settings", null)
+		if saved_work == null or not (saved_work is Object):
+			_enter_load_failure("validated work settings were not returned by load_world")
+			return
+		work_settings = saved_work
 	if _streamer != null and _streamer.has_method("set_disk_provider"):
 		_streamer.call("set_disk_provider", _session)
 
@@ -149,6 +171,8 @@ func _enter_load_failure(error: String) -> void:
 	# Drop the colony too: keeping the generated placeholder around would let a
 	# later placement mutation look like real state that no file ever held.
 	colony = null
+	work_settings = null
+	_clear_auto_work()
 	if _streamer != null:
 		if _streamer.has_method("set_disk_provider"):
 			_streamer.call("set_disk_provider", null)
@@ -182,6 +206,8 @@ func start_new_world(slot: String) -> bool:
 	_load_failed_error = ""
 	_last_switch_error = ""
 	colony = ColonyStateScript.new()
+	work_settings = WorkSettingsScript.new()
+	_clear_auto_work()
 	for colonist in _colonists:
 		(colonist as Object).call("cancel_work")
 	if _streamer != null:
@@ -193,9 +219,10 @@ func start_new_world(slot: String) -> bool:
 	return true
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if fog != null:
 		fog.call("refresh_visible")
+	_run_auto_mining(delta)
 	# Cheap identity hand-off: the view redraws only when its signature changes,
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
@@ -224,6 +251,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				var bench: Dictionary = building_at(tile)
 				if not bench.is_empty():
 					command_selected_research_next(str(bench.get("id", "")))
+			KEY_M:
+				# MVP-03: in-game control for the selected colonist. The same
+				# public method is used by tests, so there is no second path.
+				toggle_selected_auto_mine()
 		return
 	if not (event is InputEventMouseButton):
 		return
@@ -313,6 +344,171 @@ func command_selected_at(world_pos: Vector2) -> String:
 	return "move" if command_selected_move(world_pos) else "none"
 
 
+## --- MVP-03: autonomous surface mining -------------------------------------
+##
+## The loop reuses command_mine() and the existing cycle handler: it only adds
+## target choice and claim bookkeeping. Two rules keep it honest:
+##   1. A target may only come from remembered fog data -- never from a live
+##      chunk read -- so an undiscovered tile is unreachable by construction.
+##   2. A tile is claimed for exactly one colonist until that colonist stops
+##      working it, so two workers cannot stand on the same vein.
+
+func _clear_auto_work() -> void:
+	_mining_claims.clear()
+	_mining_retry.clear()
+	for colonist in _colonists:
+		var c: Object = colonist
+		if bool(c.get("auto_mining")):
+			c.call("stop")
+
+
+func _release_claim(index: int) -> void:
+	for key in _mining_claims.keys():
+		if int(_mining_claims[key]) == index:
+			_mining_claims.erase(key)
+
+
+## Drop claims whose colonist changed order (manual command, research, load)
+## so a stale claim can never block another worker.
+func _prune_claims() -> void:
+	for key in _mining_claims.keys():
+		var index: int = int(_mining_claims[key])
+		if index < 0 or index >= _colonists.size():
+			_mining_claims.erase(key)
+			continue
+		var c: Object = _colonists[index]
+		if not bool(c.get("auto_mining")) or not bool(c.get("has_work_target")):
+			_mining_claims.erase(key)
+			continue
+		if (c.get("work_tile") as Vector2i) != ExplorationScript.tile_from_key(str(key)):
+			_mining_claims.erase(key)
+
+
+## Every colonist with a live mining order occupies its tile, auto or manual.
+func _occupied_mining_tiles() -> Dictionary:
+	var occupied: Dictionary = {}
+	for i in _colonists.size():
+		var c: Object = _colonists[i]
+		if not bool(c.get("has_work_target")) or str(c.get("work_kind")) != Colonist.WORK_MINE:
+			continue
+		occupied[ExplorationScript.key(c.get("work_tile") as Vector2i)] = i
+	return occupied
+
+
+func auto_mine_enabled(index: int) -> bool:
+	if index < 0 or index >= _colonists.size() or work_settings == null:
+		return false
+	return bool(work_settings.call("is_enabled", index))
+
+
+func set_auto_mine(index: int, enabled: bool) -> bool:
+	if index < 0 or index >= _colonists.size() or work_settings == null:
+		return false
+	work_settings.call("set_enabled", index, enabled)
+	if not enabled:
+		var c: Object = _colonists[index]
+		if bool(c.get("auto_mining")):
+			c.call("stop")
+		_release_claim(index)
+	return true
+
+
+func toggle_auto_mine(index: int) -> bool:
+	return set_auto_mine(index, not auto_mine_enabled(index))
+
+
+func toggle_selected_auto_mine() -> bool:
+	var index: int = get_selected_index()
+	if index < 0:
+		return false
+	return toggle_auto_mine(index)
+
+
+func _run_auto_mining(_delta: float) -> void:
+	if _load_failed or fog == null or _streamer == null or work_settings == null:
+		return
+	_prune_claims()
+	_auto_scan_frame += 1
+	for i in _colonists.size():
+		var c: Object = _colonists[i]
+		if not auto_mine_enabled(i):
+			if bool(c.get("auto_mining")):
+				c.call("stop")
+			_release_claim(i)
+			continue
+		# A player order always wins. Research and manual mining/move are never
+		# interrupted; the loop resumes only once the colonist is truly idle.
+		if bool(c.get("has_work_target")) or bool(c.get("has_move_target")):
+			continue
+		if _auto_scan_frame % AUTO_SCAN_INTERVAL_FRAMES != 0:
+			continue
+		_assign_auto_target(i)
+
+
+func _assign_auto_target(index: int) -> void:
+	var c: Object = _colonists[index]
+	var from_pos: Vector2 = (c as Node2D).global_position
+	var now: int = Time.get_ticks_msec()
+	var occupied: Dictionary = _occupied_mining_tiles()
+	for key in _mining_claims.keys():
+		occupied[str(key)] = int(_mining_claims[key])
+	var best_key: String = ""
+	var best_tile: Vector2i = Vector2i.ZERO
+	var best_dist: float = INF
+	for key_v in fog.state.call("explored_keys"):
+		var k: String = str(key_v)
+		if occupied.has(k) or (_mining_retry.has(k) and int(_mining_retry[k]) > now):
+			continue
+		var tile: Vector2i = ExplorationScript.tile_from_key(k)
+		# Remembered ore only. Reading the live chunk here would let a worker
+		# target a vein the fog has never revealed.
+		var memory: Dictionary = fog.state.call("get_remembered_ore", tile)
+		if int(memory.get("ore_id", 0)) == 0 or int(memory.get("ore_remaining", 0)) <= 0:
+			continue
+		# Mining requires an active chunk. Skipping inactive ones avoids walking
+		# across the map for an order that could not be completed on arrival.
+		if not bool(_streamer.call("has_active_chunk_at", tile)):
+			continue
+		var d: float = from_pos.distance_squared_to(ExplorationScript.tile_center_world(tile))
+		if d < best_dist - 0.0001 or (absf(d - best_dist) <= 0.0001 and (best_key == "" or k < best_key)):
+			best_dist = d
+			best_tile = tile
+			best_key = k
+	if best_key == "":
+		return  # no usable target: stay idle, never wander
+	_mining_claims[best_key] = index
+	var approach: Vector2i = mine_approach_tile(best_tile, from_pos)
+	c.call("command_auto_mine", best_tile, ExplorationScript.tile_center_world(approach))
+
+
+func _mark_mining_failure(tile: Vector2i) -> void:
+	_mining_retry[ExplorationScript.key(tile)] = Time.get_ticks_msec() + MINING_RETRY_MS
+
+
+## Test/debug introspection. Mirrors exactly what the claim table holds.
+func mining_claim_owner(tile: Vector2i) -> int:
+	var k: String = ExplorationScript.key(tile)
+	return int(_mining_claims[k]) if _mining_claims.has(k) else -1
+
+
+func mining_claim_count() -> int:
+	return _mining_claims.size()
+
+
+func auto_work_summary() -> Dictionary:
+	var result: Dictionary = {}
+	for i in _colonists.size():
+		var c: Object = _colonists[i]
+		var tile: Vector2i = c.get("work_tile")
+		result[str(i)] = {
+			"enabled": auto_mine_enabled(i),
+			"auto": bool(c.get("auto_mining")),
+			"tile": [tile.x, tile.y],
+			"has_target": bool(c.get("has_work_target")),
+		}
+	return result
+
+
 ## One completed work cycle from a colonist. The controller re-checks the target
 ## against the live state and then applies at most one state change, so a cycle
 ## can never be credited twice by frame backlog.
@@ -330,10 +526,12 @@ func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
 		colonist.call("cancel_work")
 		return
 	if int(fog.state.call("get_state", tile)) != ExplorationScript.VISIBLE:
+		_mark_mining_failure(tile)
 		colonist.call("cancel_work")
 		return
 	var result: Dictionary = _streamer.call("mine_surface_ore", tile)
 	if not bool(result.get("ok", false)):
+		_mark_mining_failure(tile)
 		colonist.call("cancel_work")
 		return
 	fog.call("refresh_visible")
@@ -498,10 +696,11 @@ func _serialize_fog() -> Dictionary:
 ## commit `session` to disk. `exploration` is written verbatim, so callers can
 ## pass a specific slot's fog data instead of the live one. `colony_data` works
 ## the same way: a slot switch commits each slot with its own colony state.
-func _commit_session(session: Object, exploration: Dictionary, colony_data: Variant = null) -> bool:
+func _commit_session(session: Object, exploration: Dictionary, colony_data: Variant = null, work_data: Variant = null) -> bool:
 	if session == null:
 		return false
 	var colony_to_write: Object = colony if colony_data == null else (colony_data as Object)
+	var work_to_write: Object = work_settings if work_data == null else (work_data as Object)
 	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
 		_streamer.call("stage_modified_chunks")
 	var collected: Array = []
@@ -509,7 +708,7 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 		collected = _streamer.call("collect_modified_chunks")
 	if not collected.is_empty():
 		session.call("stage_chunks", collected)
-	return bool(session.call("save_world", _camera_chunk(), 0.0, {}, [], exploration, colony_to_write))
+	return bool(session.call("save_world", _camera_chunk(), 0.0, {}, [], exploration, colony_to_write, work_to_write))
 
 
 ## Save into `slot` using that slot's own persistent session.
@@ -558,6 +757,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 	var target: Object = WorldSaveScript.new(slot)
 	var target_exploration: Dictionary = {}
 	var target_colony: Object = ColonyStateScript.new()
+	var target_work: Object = WorkSettingsScript.new()
 	if bool(target.call("has_save_file")):
 		var loaded: Dictionary = target.call("load_world")
 		if not bool(loaded.get("ok", false)):
@@ -571,6 +771,9 @@ func _switch_slot_and_save(slot: String) -> bool:
 		var loaded_colony: Variant = loaded.get("colony_state", null)
 		if loaded_colony != null and loaded_colony is Object:
 			target_colony = loaded_colony
+		var loaded_work: Variant = loaded.get("work_settings", null)
+		if loaded_work != null and loaded_work is Object:
+			target_work = loaded_work
 
 	# 3) Switch the provider before touching the new session. Nothing from the
 	#    previous slot is staged here: rebind either restores the target slot's
@@ -582,7 +785,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 
 	# 4) Commit the target slot with the target slot's own exploration and colony
 	#    data: the previous slot's buildings must never follow the switch.
-	if not _commit_session(target, target_exploration, target_colony):
+	if not _commit_session(target, target_exploration, target_colony, target_work):
 		_last_switch_error = "target slot '%s' could not be saved: %s" % [
 			slot, str(target.call("last_save_error"))
 		]
@@ -595,6 +798,8 @@ func _switch_slot_and_save(slot: String) -> bool:
 	# 5) The in-memory fog and colony now belong to the target slot.
 	apply_exploration(target_exploration)
 	colony = target_colony
+	work_settings = target_work
+	_clear_auto_work()
 	return true
 
 
@@ -637,6 +842,14 @@ func load_slot(slot: String) -> Dictionary:
 		result["error"] = _load_failed_error
 		return result
 	colony = loaded_colony
+	var loaded_work: Variant = result.get("work_settings", null)
+	if loaded_work == null or not (loaded_work is Object):
+		_enter_load_failure("validated work settings were not returned by load_slot")
+		result["ok"] = false
+		result["error"] = _load_failed_error
+		return result
+	work_settings = loaded_work
+	_clear_auto_work()
 	for colonist in _colonists:
 		(colonist as Object).call("cancel_work")
 	if _streamer != null:
@@ -889,6 +1102,34 @@ func debug_set_surface_ore(world_tile: Vector2i, ore_id: int, remaining: int) ->
 		return false
 	if _streamer != null and _streamer.has_method("refresh_ore_tile"):
 		_streamer.call("refresh_ore_tile", world_tile)
+	return true
+
+
+## Test-only read of the live chunk, bypassing the fog gate. Gameplay and HUD
+## must use surface_ore_info(); this exists so a test can prove a vein really
+## reached zero after depletion (a gated query correctly returns {} there).
+func debug_live_ore(world_tile: Vector2i) -> Dictionary:
+	if _streamer == null:
+		return {}
+	return _streamer.call("get_surface_ore_at", world_tile)
+
+
+func debug_remembered_ore(world_tile: Vector2i) -> Dictionary:
+	if fog == null:
+		return {}
+	return fog.state.call("get_remembered_ore", world_tile)
+
+
+## Replace the whole exploration memory with an explicit cell list, then repaint.
+## Lets a test state precisely which veins are discovered and which are still
+## hidden, without waiting for movement to reveal them.
+func debug_replace_exploration(cells: Array) -> bool:
+	if fog == null:
+		return false
+	var payload: Dictionary = {"version": ExplorationScript.STATE_VERSION, "cells": cells}
+	if not bool(fog.state.call("deserialize", payload)):
+		return false
+	fog.call("refresh_after_exploration_restore")
 	return true
 
 

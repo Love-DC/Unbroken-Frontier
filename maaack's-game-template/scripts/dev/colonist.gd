@@ -35,6 +35,10 @@ const WORK_RESEARCH: String = "research"
 var work_kind: String = WORK_NONE
 var work_building_id: String = ""
 var work_tech: String = ""
+## MVP-03: true only while the current mine cycle came from the autonomous
+## work loop. Manual commands clear it, so the controller can release its claim
+## without mistaking a player order for an auto order.
+var auto_mining: bool = false
 ## Where the colonist must be standing for `work_kind == WORK_RESEARCH` to keep
 ## accumulating. Walking away pauses (progress is kept, not reset), which is the
 ## "leave the bench and the research pauses" rule from the spec.
@@ -107,10 +111,19 @@ func command_mine(tile: Vector2i, approach_pos: Vector2) -> void:
 	work_building_id = ""
 	work_tech = ""
 	work_anchor = approach_pos
+	auto_mining = false
 	has_work_target = true
 	work_progress = 0.0
 	move_target = approach_pos
 	has_move_target = true
+
+
+## Autonomous variant of command_mine(). It reuses the exact same movement and
+## cycle machinery; the only difference is the origin flag the controller uses
+## for claim bookkeeping.
+func command_auto_mine(tile: Vector2i, approach_pos: Vector2) -> void:
+	command_mine(tile, approach_pos)
+	auto_mining = true
 
 
 ## Move to a research bench's interaction cell and accumulate research there.
@@ -122,6 +135,7 @@ func command_research(bench_tile: Vector2i, approach_pos: Vector2, building_id: 
 	work_building_id = building_id
 	work_tech = tech_id
 	work_anchor = approach_pos
+	auto_mining = false
 	has_work_target = true
 	work_progress = 0.0
 	move_target = approach_pos
@@ -132,6 +146,7 @@ func command_research(bench_tile: Vector2i, approach_pos: Vector2, building_id: 
 ## credits research; this is why nothing is applied here.
 func cancel_work() -> void:
 	has_work_target = false
+	auto_mining = false
 	work_progress = 0.0
 	work_kind = WORK_NONE
 	work_building_id = ""

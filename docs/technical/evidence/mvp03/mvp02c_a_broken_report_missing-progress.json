@@ -1,0 +1,87 @@
+{
+  "broken_kind": "missing-progress",
+  "checks": {
+    "b_autoload_failed": {
+      "detail": "colony_state is invalid: research.progress is missing 'ground_penetrating_scanner'",
+      "ok": true
+    },
+    "b_autoload_requested": {
+      "detail": "session_autoload_result set",
+      "ok": true
+    },
+    "b_colony_dropped": {
+      "detail": "no colony state",
+      "ok": true
+    },
+    "b_error_is_colony_diagnostic": {
+      "detail": "colony_state is invalid: research.progress is missing 'ground_penetrating_scanner'",
+      "ok": true
+    },
+    "b_error_names_the_rule": {
+      "detail": "expected 'research.progress is missing' in 'colony_state is invalid: research.progress is missing 'ground_penetrating_scanner''",
+      "ok": true
+    },
+    "b_load_failed_flag": {
+      "detail": "colony_state is invalid: research.progress is missing 'ground_penetrating_scanner'",
+      "ok": true
+    },
+    "b_no_chunks_generated": {
+      "detail": "generated=0",
+      "ok": true
+    },
+    "b_no_world_streamed": {
+      "detail": "active=0",
+      "ok": true
+    },
+    "b_original_bytes_intact": {
+      "detail": "sha256 unchanged",
+      "ok": true
+    },
+    "b_original_still_intact": {
+      "detail": "sha256 unchanged after recovery",
+      "ok": true
+    },
+    "b_recovered_file_written": {
+      "detail": "written",
+      "ok": true
+    },
+    "b_recovered_placement": {
+      "detail": "{ \"ok\": true, \"id\": \"building:1\", \"error\": \"\" }",
+      "ok": true
+    },
+    "b_recovered_save": {
+      "detail": "",
+      "ok": true
+    },
+    "b_recovery_available": {
+      "detail": "",
+      "ok": true
+    },
+    "b_recovery_colony_fresh": {
+      "detail": "fresh colony",
+      "ok": true
+    },
+    "b_recovery_unblocks": {
+      "detail": "unblocked",
+      "ok": true
+    },
+    "b_refusal_explains": {
+      "detail": "save blocked: slot could not be loaded (colony_state is invalid: research.progress is missing 'ground_penetrating_scanner'); call start_new_world() to abandon it",
+      "ok": true
+    },
+    "b_save_blocked": {
+      "detail": "blocked",
+      "ok": true
+    },
+    "b_save_refused": {
+      "detail": "save blocked: slot could not be loaded (colony_state is invalid: research.progress is missing 'ground_penetrating_scanner'); call start_new_world() to abandon it",
+      "ok": true
+    },
+    "b_world_streams_after_recovery": {
+      "detail": "active=49",
+      "ok": true
+    }
+  },
+  "mode": "broken-start",
+  "ok": true
+}

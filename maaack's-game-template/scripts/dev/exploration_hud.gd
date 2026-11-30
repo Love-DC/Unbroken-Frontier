@@ -39,11 +39,19 @@ func _process(_delta: float) -> void:
 	var stream_stats: Dictionary = _controller.call("get_streamer_stats")
 	var positions: Array = _controller.call("colonist_positions")
 	var pos_text: String = ""
+	var summaries: Dictionary = {}
+	if _controller.has_method("auto_work_summary"):
+		summaries = _controller.call("auto_work_summary")
 	for i in positions.size():
 		var p: Vector2 = positions[i]
-		pos_text += "C%d: (%d,%d)\n" % [i, int(p.x), int(p.y)]
+		var job: String = "OFF"
+		if summaries.has(str(i)):
+			var entry: Dictionary = summaries[str(i)]
+			if bool(entry.get("enabled", false)):
+				job = "AUTO-MINE" if bool(entry.get("auto", false)) else "SEEKING"
+		pos_text += "C%d: (%d,%d)  mine:%s\n" % [i, int(p.x), int(p.y), job]
 	_label.text = (
-		"Unbroken Frontier - MVP-02C-A Buildings & Research\n"
+		"Unbroken Frontier - MVP-03 Autonomous Mining\n"
 		+ "Vision radius: %d tiles\n" % int(fog_stats.get("vision_radius", 8))
 		+ "Explored: %d   Visible: %d   Newly revealed: %d\n" % [
 			int(fog_stats.get("explored_tiles", 0)),
@@ -57,6 +65,7 @@ func _process(_delta: float) -> void:
 		]
 		+ _ore_line()
 		+ _colony_line()
+		+ "Controls: LMB select / RMB move or mine / M toggle auto-mine (selected)\n"
 		+ "FPS: %d\n" % Engine.get_frames_per_second()
 	)
 

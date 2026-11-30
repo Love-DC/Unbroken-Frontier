@@ -1,0 +1,37 @@
+{
+  "checks": {
+    "verify_chunk_loaded": {
+      "detail": "chunk (0,0)",
+      "ok": true
+    },
+    "verify_no_work_after_load": {
+      "detail": "idle",
+      "ok": true
+    },
+    "verify_ore_restored": {
+      "detail": "A=1 expected=1",
+      "ok": true
+    },
+    "verify_slot_bound": {
+      "detail": "mvp03_restart",
+      "ok": true
+    },
+    "verify_toggle_restored": {
+      "detail": "c0 on, c1 off",
+      "ok": true
+    },
+    "verify_work_payload": {
+      "detail": "{ \"auto_mine\": [0.0], \"version\": 1.0 }",
+      "ok": true
+    },
+    "verify_world_started": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "verify",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

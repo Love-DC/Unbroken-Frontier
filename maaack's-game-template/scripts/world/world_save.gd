@@ -23,11 +23,16 @@ const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
+const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
 ## Root save version 3 adds the colony state (buildings + research + the
 ## underground ledger) on top of the version 2 surface resources (MVP-02C-A).
+## MVP-03 adds an OPTIONAL `work_settings` field inside version 3 without
+## bumping the version: old v3 files have no field and load with all work jobs
+## off, while v1/v2 files migrate to the same default. No existing file needs
+## rewriting, and the new payload is still validated strictly when present.
 const VERSION: int = 3
 const LEGACY_VERSION: int = 1
 ## Version 2 introduced the surface resource channels; still loadable and
@@ -100,7 +105,10 @@ func modified_keys() -> Array:
 ## `colony_state` is a ColonyState instance (buildings + research). Passing null
 ## writes a legal empty state, so a caller that has no colony yet still produces
 ## a version 3 file that its own verifier accepts.
-func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Dictionary, merge_modified_chunks: Array = [], exploration_data: Dictionary = {}, colony_state: Object = null) -> bool:
+## `work_settings` is a WorkSettings instance. Passing null (the default, used by
+## every pre-MVP-03 caller) writes a legal empty payload, so old call sites keep
+## producing files that the same verifier accepts.
+func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Dictionary, merge_modified_chunks: Array = [], exploration_data: Dictionary = {}, colony_state: Object = null, work_settings: Object = null) -> bool:
 	_last_save_ok = false
 	_last_save_error = ""
 	_last_saved_chunks = 0
@@ -116,6 +124,13 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	var colony_payload: Variant = colony.call("serialize")
 	if not (colony_payload is Dictionary):
 		return _fail("colony_state did not serialize into an object")
+
+	var work: Object = work_settings if work_settings != null else WorkSettingsScript.new()
+	if work_settings != null and not work.has_method("serialize"):
+		return _fail("work_settings is not a WorkSettings instance")
+	var work_payload: Variant = work.call("serialize")
+	if not (work_payload is Dictionary):
+		return _fail("work_settings did not serialize into an object")
 
 	if DirAccess.make_dir_recursive_absolute(slot_dir()) != OK:
 		return _fail("cannot create save directory: " + slot_dir())
@@ -135,6 +150,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"modified_chunks": _serialize_modified(),
 		"exploration": exploration_payload,
 		"colony_state": colony_payload,
+		"work_settings": work_payload,
 	}
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
 	var expected_buildings: int = int(colony.call("building_count"))
@@ -226,6 +242,11 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 		return {"ok": false, "error": "saved colony state does not decode: " + str(colony_probe.get("last_error"))}
 	if int(colony_probe.call("building_count")) != expected_buildings:
 		return {"ok": false, "error": "saved building count %d != expected %d" % [int(colony_probe.call("building_count")), expected_buildings]}
+	if not d.has("work_settings"):
+		return {"ok": false, "error": "saved file lost its work settings"}
+	var work_probe: Object = WorkSettingsScript.new()
+	if not bool(work_probe.call("deserialize", d.get("work_settings"))):
+		return {"ok": false, "error": "saved work settings do not decode: " + str(work_probe.get("last_error"))}
 	return {"ok": true}
 
 ## --- Load -----------------------------------------------------------------
@@ -313,6 +334,11 @@ func load_world() -> Dictionary:
 		return _load_fail(str(colony_check.get("error", "invalid colony state")))
 	var colony_instance: Object = colony_check.get("colony")
 
+	var work_check: Dictionary = _validate_work_settings(data)
+	if not bool(work_check.get("ok", false)):
+		return _load_fail(str(work_check.get("error", "invalid work settings")))
+	var work_instance: Object = work_check.get("settings")
+
 	var exploration_check: Dictionary = _validate_exploration_payload(data, version)
 	if not bool(exploration_check.get("ok", false)):
 		return _load_fail(str(exploration_check.get("error", "invalid exploration payload")))
@@ -360,6 +386,7 @@ func load_world() -> Dictionary:
 	data["exploration"] = exploration_payload
 	data["legacy_exploration"] = bool(exploration_check.get("legacy", false))
 	data["colony_state"] = colony_instance
+	data["work_settings"] = work_instance
 	data["migrated_from_version"] = version if version != VERSION else 0
 	data["surface_resource_generator_version"] = SURFACE_RESOURCE_GENERATOR_VERSION
 	data["generator_compatible"] = true
@@ -428,6 +455,20 @@ func _validate_colony_state(data: Dictionary, version: int) -> Dictionary:
 	if not bool(probe.call("deserialize", raw)):
 		return {"ok": false, "error": "colony_state is invalid: " + str(probe.get("last_error"))}
 	return {"ok": true, "colony": probe}
+
+
+## Work settings are optional: pre-MVP-03 saves (v1/v2 and early v3) have no
+## field at all and get every toggle off. A field that IS present must decode as
+## a whole, so a truncated hand-edited file cannot silently turn mining on for
+## the wrong colonist.
+func _validate_work_settings(data: Dictionary) -> Dictionary:
+	if not data.has("work_settings"):
+		return {"ok": true, "settings": WorkSettingsScript.new()}
+	var raw: Variant = data.get("work_settings")
+	var probe: Object = WorkSettingsScript.new()
+	if not bool(probe.call("deserialize", raw)):
+		return {"ok": false, "error": "work_settings is invalid: " + str(probe.get("last_error"))}
+	return {"ok": true, "settings": probe}
 
 
 ## v2 saves always carry a legal exploration object. A caller without fog data

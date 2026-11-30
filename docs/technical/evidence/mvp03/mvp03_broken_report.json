@@ -1,0 +1,31 @@
+{
+  "broken_probe_error": "work_settings is invalid: work_settings.auto_mine has an invalid colonist index",
+  "broken_probe_ok": false,
+  "checks": {
+    "broken_error_specific": {
+      "detail": "work_settings is invalid: work_settings.auto_mine has an invalid colonist index",
+      "ok": true
+    },
+    "broken_file_not_overwritten": {
+      "detail": "hash stable",
+      "ok": true
+    },
+    "broken_load_refused": {
+      "detail": "work_settings is invalid: work_settings.auto_mine has an invalid colonist index",
+      "ok": true
+    },
+    "broken_no_session_saving": {
+      "detail": "save blocked",
+      "ok": true
+    },
+    "broken_no_world_started": {
+      "detail": "no chunks",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "broken-start",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}
