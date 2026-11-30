@@ -18,6 +18,8 @@ const BODY_COLOR := Color(0.55, 0.38, 0.22)
 const BODY_DIM := Color(0.42, 0.29, 0.17)
 const BORDER_COLOR := Color(0.22, 0.15, 0.09)
 const STATION_COLOR := Color(0.35, 0.85, 0.95)
+const GENERATOR_COLOR := Color(0.36, 0.58, 0.32)
+const CONDUIT_COLOR := Color(0.70, 0.72, 0.76)
 
 var _colony: Object = null
 var _signature: String = ""
@@ -89,7 +91,7 @@ func _draw() -> void:
 			continue
 		var type_id: String = str(record.get("type", ""))
 		var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
-		_draw_bench(type_id, origin)
+		_draw_building(type_id, origin)
 		drawn_buildings += 1
 		drawn_origins.append(origin)
 		var station: Vector2i = _colony.call("building_interact_tile", str(building_id))
@@ -97,9 +99,28 @@ func _draw() -> void:
 		draw_rect(Rect2(station.x * TILE_SIZE + 2, station.y * TILE_SIZE + 2, TILE_SIZE - 4, TILE_SIZE - 4), STATION_COLOR, false, 1.5)
 
 
-func _draw_bench(_type_id: String, origin: Vector2i) -> void:
-	var size: Vector2i = BuildingTypesScript.footprint(BuildingTypesScript.TYPE_RESEARCH_BENCH)
+func _draw_building(type_id: String, origin: Vector2i) -> void:
+	var size: Vector2i = BuildingTypesScript.footprint(type_id)
 	var rect := Rect2(origin.x * TILE_SIZE, origin.y * TILE_SIZE, size.x * TILE_SIZE, size.y * TILE_SIZE)
+	match type_id:
+		BuildingTypesScript.TYPE_RESEARCH_BENCH:
+			_draw_bench(rect)
+		BuildingTypesScript.TYPE_BASIC_GENERATOR:
+			draw_rect(rect, GENERATOR_COLOR, true)
+			draw_rect(Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, 6)), BODY_DIM, true)
+			draw_rect(rect, BORDER_COLOR, false, 1.0)
+			draw_line(rect.position + Vector2(5, rect.size.y * 0.5), rect.position + Vector2(rect.size.x - 5, rect.size.y * 0.5), Color(0.85, 0.9, 0.75), 2.0)
+		BuildingTypesScript.TYPE_POWER_CONDUIT:
+			draw_rect(rect, BORDER_COLOR, true)
+			var center := rect.position + rect.size * 0.5
+			draw_line(Vector2(center.x, rect.position.y), Vector2(center.x, rect.end.y), CONDUIT_COLOR, 3.0)
+			draw_line(Vector2(rect.position.x, center.y), Vector2(rect.end.x, center.y), CONDUIT_COLOR, 3.0)
+		_:
+			draw_rect(rect, BODY_COLOR, true)
+			draw_rect(rect, BORDER_COLOR, false, 1.0)
+
+
+func _draw_bench(rect: Rect2) -> void:
 	draw_rect(rect, BODY_COLOR, true)
 	# A darker top strip reads as a desk surface without needing a texture.
 	draw_rect(Rect2(rect.position, Vector2(rect.size.x, 4)), BODY_DIM, true)
