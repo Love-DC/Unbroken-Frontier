@@ -72,6 +72,7 @@ var _requested_load_this_frame: int = 0
 
 ## Persistence bookkeeping / test hooks.
 var _evicted_modified_staged: int = 0
+var _evicted_modified_unstaged: int = 0
 var _evicted_unmodified: int = 0
 var _drain_enabled: bool = true
 ## Bumped on every provider rebind. Generation results that started before the
@@ -387,11 +388,15 @@ func _cache_chunk(key: String, data: Object) -> void:
 		# Last reference about to be dropped: a modified chunk must be handed to
 		# the save session first, otherwise the eviction silently loses the edits.
 		if evicted != null:
-			if evicted.modified and _disk_provider != null and _disk_provider.has_method("save_modified_chunk"):
+			if not evicted.modified:
+				_evicted_unmodified += 1
+			elif _disk_provider != null and _disk_provider.has_method("save_modified_chunk"):
 				_disk_provider.call("save_modified_chunk", evicted)
 				_evicted_modified_staged += 1
 			else:
-				_evicted_unmodified += 1
+				# No session bound (e.g. a scene without save wiring): nothing can
+				# receive the data, so record it instead of pretending it was clean.
+				_evicted_modified_unstaged += 1
 
 func _take_cached(key: String) -> Object:
 	var data: Object = _cached[key]
@@ -489,6 +494,7 @@ func eviction_stats() -> Dictionary:
 		"cache_size": _cached.size(),
 		"cache_limit": CACHE_LIMIT,
 		"evicted_modified_staged": _evicted_modified_staged,
+		"evicted_modified_unstaged": _evicted_modified_unstaged,
 		"evicted_unmodified": _evicted_unmodified,
 	}
 
@@ -572,6 +578,7 @@ func get_debug_stats() -> Dictionary:
 		"queued_apply": _count_kind("apply"),
 		"queued_erase": _count_kind("erase"),
 		"evicted_modified_staged": _evicted_modified_staged,
+		"evicted_modified_unstaged": _evicted_modified_unstaged,
 		"evicted_unmodified": _evicted_unmodified,
 		"drain_enabled": _drain_enabled,
 		"generation_epoch": _generation_epoch,
