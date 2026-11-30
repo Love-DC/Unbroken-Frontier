@@ -1,0 +1,17 @@
+MVP-03 autonomous mining - evidence / run head mapping
+
+Local implementation commit:
+  f83483372fa5429f4bcc8a3f05be57a7ffa91ebc  feat(mvp-03): autonomous colonist surface mining loop
+  parent: 2e6a712a301f39895fca6dd4750f799a1865ddc4 (origin/main at branch creation)
+
+All formal runs above were executed against the working tree that became
+f834833 (no source edits after the final 61/61 headless, 63/63 graphical,
+4/4 prepare, 7/7 verify, 5/5 broken-start runs; the later counterproof
+edits were reverted and the final suite re-run before this commit).
+
+Counterproof runs (temporary edits, all reverted):
+  disabled loop        -> 45/58
+  live-chunk discovery -> 58/61
+  disabled claim check -> 60/61
+
+Remote push mapping: recorded after push.
