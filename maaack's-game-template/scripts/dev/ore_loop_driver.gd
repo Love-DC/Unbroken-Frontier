@@ -240,6 +240,16 @@ func _center(tile: Vector2i) -> Vector2:
 	return ExplorationScript.tile_center_world(tile)
 
 
+## Stable far-away land tile used to prove that autoload restores persisted fog
+## memory, rather than merely creating the initial vision around the spawn.
+func _find_far_memory_tile() -> Vector2i:
+	for y in range(128, 160):
+		for x in range(128, 160):
+			if ChunkGeneratorScript.tile_id_at_world(x, y, ChunkCoordsScript.SEED) != 0:
+				return Vector2i(x, y)
+	return Vector2i(-9999, -9999)
+
+
 ## The raw on-disk exploration record for one tile, straight from the saved JSON.
 ## Returns [] when the tile is not in the file. Coordinates are compared as
 ## numbers because JSON has no integer type.
@@ -1011,10 +1021,34 @@ func _run_prepare() -> void:
 	_controller.call("command_selected_move", _center(IRON_TILE + Vector2i(3, 0)))
 	var after: Dictionary = _live_ore(IRON_TILE)
 	_check("prepare_one_cycle", mined and int(after.get("remaining", -1)) == 2 and int(after.get("ground_count", -1)) == 1, str(after))
+
+	# Create an explored-but-hidden resource-memory cell far outside the next
+	# process's initial spawn vision. This catches startup paths that validate the
+	# save but forget to apply its exploration payload to FogController.
+	var memory_tile: Vector2i = _find_far_memory_tile()
+	_check("prepare_memory_tile_found", memory_tile.x != -9999, str(memory_tile))
+	if memory_tile.x != -9999:
+		_controller.call("teleport_colonist", 0, _center(memory_tile))
+		_move_camera(memory_tile)
+		var memory_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(memory_tile)
+		var memory_chunk_loaded: bool = await _wait_until(func(): return bool(_controller.call("chunk_active", memory_chunk)), 700)
+		var memory_injected: bool = memory_chunk_loaded and bool(_controller.call("debug_set_surface_ore", memory_tile, SurfaceOreScript.ORE_IRON, 2))
+		await _wait_frames(3)
+		var memory_observed: Dictionary = (_controller.get("fog") as Object).get("state").call("get_remembered_ore", memory_tile)
+		_check("prepare_memory_observed_live", memory_injected and int(memory_observed.get("ore_id", -1)) == SurfaceOreScript.ORE_IRON and int(memory_observed.get("ore_remaining", -1)) == 2, str(memory_observed))
+		_controller.call("teleport_colonist", 0, _center(memory_tile + Vector2i(40, 40)))
+		_controller.call("teleport_colonist", 1, _center(memory_tile + Vector2i(48, 40)))
+		var memory_hidden: bool = await _wait_until(func(): return int(_controller.call("tile_state", memory_tile)) == ExplorationScript.EXPLORED, 200)
+		_check("prepare_memory_becomes_explored", memory_hidden, "state=%d" % int(_controller.call("tile_state", memory_tile)))
+		var hidden_memory: Dictionary = (_controller.get("fog") as Object).get("state").call("get_remembered_ore", memory_tile)
+		_check("prepare_memory_snapshot_saved", int(hidden_memory.get("ore_id", -1)) == SurfaceOreScript.ORE_IRON and int(hidden_memory.get("ore_remaining", -1)) == 2, str(hidden_memory))
+
 	var slot: String = str(_controller.call("session_slot"))
 	_check("prepare_slot", slot == RESTART_SLOT, slot)
 	_check("prepare_save_ok", bool(_controller.call("save_slot", slot)), str(_controller.call("last_save_error")))
-	_report["expected"] = {"tile": [IRON_TILE.x, IRON_TILE.y], "remaining": 2, "ground_id": SurfaceOreScript.ORE_IRON, "ground_count": 1}
+	var memory_file_cell: Array = _exploration_cell_in_file(slot, memory_tile)
+	_check("prepare_memory_written_to_file", memory_tile.x == -9999 or (memory_file_cell.size() == 7 and int(memory_file_cell[3]) == SurfaceOreScript.ORE_IRON and int(memory_file_cell[4]) == 2), str(memory_file_cell))
+	_report["expected"] = {"tile": [IRON_TILE.x, IRON_TILE.y], "remaining": 2, "ground_id": SurfaceOreScript.ORE_IRON, "ground_count": 1, "memory_tile": [memory_tile.x, memory_tile.y]}
 	_report["ok"] = _all_checks_ok()
 	_write_report(RESTART_REPORT_PATH + ".prepare")
 	_print_summary("MVP02B_PREPARE")
@@ -1035,6 +1069,29 @@ func _run_verify() -> void:
 	_check("verify_no_work_progress", not bool(work.get("has_target", true)), str(work))
 	var file_state: Dictionary = _ore_in_file(RESTART_SLOT, IRON_TILE)
 	_check("verify_file_state", int(file_state.get("remaining", -1)) == 2 and int(file_state.get("ground_count", -1)) == 1, str(file_state))
+	# The saved memory tile is outside the default spawn vision. A successful
+	# autoload must restore it as EXPLORED with its last-seen resource snapshot.
+	var prep_file: FileAccess = FileAccess.open(RESTART_REPORT_PATH + ".prepare", FileAccess.READ)
+	var prep_report: Dictionary = {}
+	if prep_file != null:
+		var prep_parsed: Variant = JSON.parse_string(prep_file.get_as_text())
+		prep_file.close()
+		if prep_parsed is Dictionary:
+			prep_report = prep_parsed as Dictionary
+	var expected: Dictionary = prep_report.get("expected", {})
+	var memory_coords: Variant = expected.get("memory_tile", [])
+	var memory_tile := Vector2i(-9999, -9999)
+	if memory_coords is Array and (memory_coords as Array).size() == 2:
+		memory_tile = Vector2i(int(memory_coords[0]), int(memory_coords[1]))
+	var fog_obj: Object = _controller.get("fog")
+	var fog_state: Object = fog_obj.get("state")
+	var restored_memory: Dictionary = fog_state.call("get_remembered_ore", memory_tile)
+	_check("verify_exploration_memory_restored", memory_tile.x != -9999 and int(_controller.call("tile_state", memory_tile)) == ExplorationScript.EXPLORED and int(restored_memory.get("ore_id", -1)) == SurfaceOreScript.ORE_IRON and int(restored_memory.get("ore_remaining", -1)) == 2, str({"tile": memory_tile, "state": _controller.call("tile_state", memory_tile), "memory": restored_memory}))
+	if memory_tile.x != -9999:
+		_move_camera(memory_tile)
+		var memory_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(memory_tile)
+		var memory_loaded: bool = await _wait_until(func(): return bool(_controller.call("chunk_active", memory_chunk)), 700)
+		_check("verify_explored_ore_renders_from_memory", memory_loaded and str(_controller.call("rendered_ore_kind", memory_tile)) == "dim_iron_vein", str(_controller.call("rendered_ore_kind", memory_tile)))
 	_report["ok"] = _all_checks_ok()
 	_write_report(RESTART_REPORT_PATH + ".verify")
 	_print_summary("MVP02B_VERIFY")
