@@ -1,0 +1,18 @@
+{
+  "backend": "vecs",
+  "checks": {
+    "a4_diff_zero": true,
+    "a4_restore": true,
+    "chunk_was_modified": true,
+    "has_modified_chunk": true,
+    "load_camera_chunk": true,
+    "load_modified_count": true,
+    "load_modified_hash": true,
+    "load_seed": true,
+    "load_version": true,
+    "load_world_ok": true,
+    "save_world": true,
+    "version_guard": true
+  },
+  "ok": true
+}

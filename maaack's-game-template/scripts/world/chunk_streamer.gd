@@ -18,6 +18,13 @@ extends Node
 ## Not exercised: an interrupted (half-done) erase. ChunkView keeps a resumable
 ## erase cursor, but the erase always runs with the full 1024 budget and
 ## finishes in one call, so "erase to half, then cancel" is not tested.
+##
+## Persistence (MVP-02A): every modified ChunkData stays reachable for the save
+## session. A chunk in _active, _cached, a queued apply or a queued erase is
+## collected by collect_modified_chunks(); a modified chunk evicted by the LRU
+## is handed to the disk provider *before* the last reference is dropped. Data
+## is never discarded because a dirty flag was cleared early: flags are cleared
+## by WorldSave only after the file was written and verified.
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
@@ -63,6 +70,16 @@ var _queued_apply_this_frame: int = 0
 var _queued_erase_this_frame: int = 0
 var _requested_load_this_frame: int = 0
 
+## Persistence bookkeeping / test hooks.
+var _evicted_modified_staged: int = 0
+var _evicted_modified_unstaged: int = 0
+var _evicted_unmodified: int = 0
+var _drain_enabled: bool = true
+## Bumped on every provider rebind. Generation results that started before the
+## rebind belong to the previous world and are discarded instead of applied.
+var _generation_epoch: int = 0
+var _stale_results_dropped: int = 0
+
 func _ready() -> void:
 	if _view == null:
 		_view = get_parent().get_node_or_null("TileMapLayer")
@@ -75,8 +92,78 @@ func set_view(view: Object) -> void:
 func set_camera(camera: Camera2D) -> void:
 	_camera = camera
 
+## Bind the save session used to restore modified chunks. Chunks that are
+## already live keep their current data; call rebind_disk_provider() when the
+## session changes (save-slot switch) and stale data must be replaced.
 func set_disk_provider(provider: Object) -> void:
 	_disk_provider = provider
+
+
+## Replace the save session and rebuild live chunk state from it.
+##
+## Required when the active save slot changes: ChunkData held for slot A must
+## never be staged into slot B. Steps:
+##   1. hand every modified chunk that only exists in the cache or in a queued
+##      op to the OLD session, so nothing is lost when those containers drop;
+##   2. drop the queue and the LRU cache (they belong to the previous world);
+##   3. replace every active chunk with the new session's version when it has
+##      one, otherwise with a freshly generated chunk. The replacement happens
+##      in place, so get_terrain_at() never returns -1 mid-transition;
+##   4. re-queue those chunks for repaint through the normal per-frame budget.
+func rebind_disk_provider(provider: Object) -> Dictionary:
+	var previous: Object = _disk_provider
+	var preserved: int = 0
+	if previous != null and previous.has_method("save_modified_chunk"):
+		for key in _cached.keys():
+			var cached_data: Object = _cached[key]
+			if cached_data != null and cached_data.modified:
+				previous.call("save_modified_chunk", cached_data)
+				preserved += 1
+		for op in _ops:
+			var op_data: Object = op.get("data", null)
+			if op_data != null and op_data.modified:
+				previous.call("save_modified_chunk", op_data)
+				preserved += 1
+		for key in _active.keys():
+			var active_data: Object = _active[key]
+			if active_data != null and active_data.modified:
+				previous.call("save_modified_chunk", active_data)
+				preserved += 1
+
+	var dropped_ops: int = _ops.size()
+	var dropped_cached: int = _cached.size()
+	_ops.clear()
+	_queued_keys.clear()
+	_cached.clear()
+	_cache_order.clear()
+	_generation_epoch += 1
+	_disk_provider = provider
+
+	var restored: int = 0
+	var regenerated: int = 0
+	for key in _active.keys():
+		var current: Object = _active[key]
+		if current == null:
+			continue
+		var coord: Vector2i = current.coord
+		var next_data: Object = null
+		if provider != null and provider.has_method("has_modified_chunk") and bool(provider.call("has_modified_chunk", key)):
+			next_data = provider.call("load_modified_chunk", key)
+			if next_data != null:
+				restored += 1
+		if next_data == null:
+			next_data = GeneratorScript.generate(coord)
+			regenerated += 1
+		_active[key] = next_data
+		_queue_apply(key, coord, next_data)
+
+	return {
+		"preserved_to_previous_session": preserved,
+		"dropped_ops": dropped_ops,
+		"dropped_cached": dropped_cached,
+		"restored_from_session": restored,
+		"regenerated": regenerated,
+	}
 
 func _process(_delta: float) -> void:
 	_tile_ops_last_frame = 0
@@ -163,7 +250,7 @@ func _enqueue(c: Vector2i, key: String) -> void:
 	job.results = _results
 	var callable := Callable(job, "run").bind(c, CoordsScript.SEED, job_id)
 	var task_id: int = WorkerThreadPool.add_task(callable)
-	_pending[task_id] = {"coord": c, "key": key, "job": job, "job_id": job_id, "started_ms": Time.get_ticks_msec()}
+	_pending[task_id] = {"coord": c, "key": key, "job": job, "job_id": job_id, "started_ms": Time.get_ticks_msec(), "epoch": _generation_epoch}
 
 func _poll_one_completed() -> void:
 	if _polled_this_frame >= MAX_CHUNK_GENERATIONS_PER_FRAME:
@@ -182,6 +269,10 @@ func _poll_one_completed() -> void:
 		_polled_this_frame += 1
 		_last_gen_ms = float(Time.get_ticks_msec() - int(info.get("started_ms", Time.get_ticks_msec())))
 		_generated_count += 1
+		if int(info.get("epoch", 0)) != _generation_epoch:
+			# Generated for a different save slot; never apply it over restored data.
+			_stale_results_dropped += 1
+			return
 		if result is Object:
 			_queue_apply(str(info.get("key", "")), info.get("coord", Vector2i.ZERO), result)
 		return
@@ -227,6 +318,8 @@ func _cancel_erase(key: String) -> Object:
 
 ## Process at most one queued operation per frame under the shared budget.
 func _drain_one_op() -> void:
+	if not _drain_enabled:
+		return
 	if _ops.is_empty():
 		return
 	var op: Dictionary = _ops[0]
@@ -290,7 +383,20 @@ func _cache_chunk(key: String, data: Object) -> void:
 	_cached[key] = data
 	while _cache_order.size() > CACHE_LIMIT:
 		var old: String = _cache_order.pop_front()
+		var evicted: Object = _cached.get(old, null)
 		_cached.erase(old)
+		# Last reference about to be dropped: a modified chunk must be handed to
+		# the save session first, otherwise the eviction silently loses the edits.
+		if evicted != null:
+			if not evicted.modified:
+				_evicted_unmodified += 1
+			elif _disk_provider != null and _disk_provider.has_method("save_modified_chunk"):
+				_disk_provider.call("save_modified_chunk", evicted)
+				_evicted_modified_staged += 1
+			else:
+				# No session bound (e.g. a scene without save wiring): nothing can
+				# receive the data, so record it instead of pretending it was clean.
+				_evicted_modified_unstaged += 1
 
 func _take_cached(key: String) -> Object:
 	var data: Object = _cached[key]
@@ -298,14 +404,50 @@ func _take_cached(key: String) -> Object:
 	_cache_order.erase(key)
 	return data
 
-func _flush_dirty() -> void:
-	if _disk_provider == null or not _disk_provider.has_method("save_modified_chunk"):
-		return
-	for key in _active.keys():
-		var data: Object = _active[key]
-		if data.modified:
-			_disk_provider.call("save_modified_chunk", data)
-			data.modified = false
+## --- Persistence collection ------------------------------------------------
+
+## Every modified ChunkData still owned by the streamer, deduplicated by chunk
+## key. Covers _active, _cached, queued apply and queued erase. _pending holds
+## generation jobs only (no data yet) and _results holds pure generated data, so
+## neither can hide an edit.
+func collect_modified_chunks() -> Array:
+	var seen: Dictionary = {}
+	var result: Array = []
+	for bucket in [_active, _cached]:
+		for key in (bucket as Dictionary).keys():
+			var data: Object = (bucket as Dictionary)[key]
+			if data == null or not data.modified:
+				continue
+			var key_s: String = str(key)
+			if seen.has(key_s):
+				continue
+			seen[key_s] = true
+			result.append(data)
+	for op in _ops:
+		var op_data: Object = (op as Dictionary).get("data", null)
+		if op_data == null or not op_data.modified:
+			continue
+		var op_key: String = str((op as Dictionary).get("key", ""))
+		if op_key == "" or seen.has(op_key):
+			continue
+		seen[op_key] = true
+		result.append(op_data)
+	return result
+
+
+## Phase 1 of a save: hand every modified chunk to the current session's
+## in-memory dictionary. Nothing is written to disk and no dirty flag is
+## cleared here, so a failed save_world() can simply be retried.
+func stage_modified_chunks() -> Dictionary:
+	var items: Array = collect_modified_chunks()
+	var keys: Array = []
+	var staged: int = 0
+	for data in items:
+		keys.append(str((data as Object).key))
+		if _disk_provider != null and _disk_provider.has_method("save_modified_chunk"):
+			if bool(_disk_provider.call("save_modified_chunk", data)):
+				staged += 1
+	return {"collected": items.size(), "staged": staged, "keys": keys}
 
 ## Read-only terrain lookup for active chunks (used by fog vision).
 ## Returns -1 when the chunk is not currently active.
@@ -324,6 +466,48 @@ func is_chunk_active(c: Vector2i) -> bool:
 
 func is_chunk_cached(c: Vector2i) -> bool:
 	return _cached.has(CoordsScript.chunk_key(c))
+
+
+func is_chunk_queued_apply(c: Vector2i) -> bool:
+	var key: String = CoordsScript.chunk_key(c)
+	for op in _ops:
+		var d: Dictionary = op
+		if str(d.get("kind", "")) == "apply" and str(d.get("key", "")) == key:
+			return true
+	return false
+
+
+func get_active_chunk(c: Vector2i) -> Object:
+	return _active.get(CoordsScript.chunk_key(c), null)
+
+
+func cache_size() -> int:
+	return _cached.size()
+
+
+func pending_generation_count() -> int:
+	return _pending.size()
+
+
+func eviction_stats() -> Dictionary:
+	return {
+		"cache_size": _cached.size(),
+		"cache_limit": CACHE_LIMIT,
+		"evicted_modified_staged": _evicted_modified_staged,
+		"evicted_modified_unstaged": _evicted_modified_unstaged,
+		"evicted_unmodified": _evicted_unmodified,
+	}
+
+
+## Test-only control: freeze/resume the unified queue so a queued erase or
+## queued apply can be observed deterministically. Default is enabled and normal
+## gameplay never calls this.
+func set_drain_enabled(enabled: bool) -> void:
+	_drain_enabled = enabled
+
+
+func is_drain_enabled() -> bool:
+	return _drain_enabled
 
 
 func is_chunk_erasing(c: Vector2i) -> bool:
@@ -391,4 +575,12 @@ func get_debug_stats() -> Dictionary:
 		"tile_ops_max_frame": _max_frame_ops,
 		"budget_exceeded": _budget_exceeded_count,
 		"op_queue_size": _ops.size(),
+		"queued_apply": _count_kind("apply"),
+		"queued_erase": _count_kind("erase"),
+		"evicted_modified_staged": _evicted_modified_staged,
+		"evicted_modified_unstaged": _evicted_modified_unstaged,
+		"evicted_unmodified": _evicted_unmodified,
+		"drain_enabled": _drain_enabled,
+		"generation_epoch": _generation_epoch,
+		"stale_results_dropped": _stale_results_dropped,
 	}

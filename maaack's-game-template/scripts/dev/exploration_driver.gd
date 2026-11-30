@@ -161,9 +161,13 @@ func _run_all() -> void:
 	_check("unload_reload_rendered_not_black", reloaded_kind == "normal" or reloaded_kind == "dim", "kind=%s" % reloaded_kind)
 
 	# --- Save / load roundtrip ---
-	var saved: bool = bool(_controller.call("save_slot", SAVE_SLOT))
+	# Stay on the slot this scene is already bound to: saving into a different slot
+	# now switches worlds (slot isolation), so a roundtrip must target the current
+	# slot instead of a fixed name.
+	var run_slot: String = str(_controller.call("session_slot"))
+	var saved: bool = bool(_controller.call("save_slot", run_slot))
 	_check("save_world", saved)
-	var loaded: Dictionary = _controller.call("load_slot", SAVE_SLOT)
+	var loaded: Dictionary = _controller.call("load_slot", run_slot)
 	_check("load_world", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
 	var loaded_expl: Dictionary = loaded.get("exploration", {})
 	var loaded_tiles: int = (loaded_expl.get("cells", []) as Array).size()

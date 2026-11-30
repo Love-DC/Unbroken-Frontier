@@ -1,0 +1,15 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PERSIST_REPORT] user://mvp02a_restart_report.json.verify
+[PERSIST_CHECKS]
+[PASS] v_autoload_session_loaded 
+[PASS] v_autoload_restored_chunks restored=1
+[PASS] v_autoload_generator_compatible flag
+[PASS] v_disk_provider_used disk_hits=1
+[PASS] v_chunk_active_after_restart chunk=(0, 0)
+[PASS] v_tile_restored_from_disk tile=5 expected=5
+[PASS] v_tile_not_regenerated tile=5 generated=1
+[PASS] v_session_modified_count count=1
+
+[MVP02A_VERIFY_RESULT] ok=true passed=8/8 mode=verify
