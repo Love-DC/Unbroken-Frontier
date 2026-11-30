@@ -15,7 +15,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] verify_iron_tile_visible state=2
 [PASS] verify_ore_remaining { "available": true, "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
 [PASS] verify_ore_pile { "available": true, "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
-[PASS] verify_exploration_restored 875
+[PASS] verify_exploration_restored 874
 [PASS] verify_no_work_in_progress { "kind": "", "building": "", "tech": "", "tile": (0, 0), "has_target": false, "progress": 0.0 }
 [PASS] verify_resave_ok 
 [PASS] verify_resave_version version=3

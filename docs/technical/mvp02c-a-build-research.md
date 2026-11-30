@@ -85,7 +85,8 @@
 | 占地 | 逐格重算，任何一格与已解码建筑重叠即拒绝；占地越出 int32 拒绝 |
 | 前置 | 建筑要求的研究未解锁 |
 | 研究 | `unlocked` 非数组 / 含未知节点 / 重复；`progress` 非对象 / 键未知 / 值非数字 / 非有限 / 负 / 超过 1e9 |
-| 自洽 | 已解锁但累计进度 < 需求秒数（含 1e-6 容差）；已解锁但前置未解锁 |
+| 研究完整性 | `progress` 缺少**任一**已知节点即拒绝：写端每个节点都写，"缺键"不等于"0 秒"，缺了只能是截断或手改 |
+| 自洽 | 已解锁但累计进度 < 需求秒数（含 1e-6 容差）；已解锁但前置未解锁；**未解锁却已达到需求秒数** |
 | 地下 | `underground_deposits` 缺失或非数组；非空（02C-A 必须为空） |
 | 数量 | 建筑数超过 `MAX_BUILDINGS`(4096) |
 
@@ -100,6 +101,8 @@
 colony_state is invalid: duplicate building id 'building:1'
 colony_state is invalid: building 'building:2' footprint overlaps 'building:1' at (1,0)
 colony_state is invalid: research 'ground_penetrating_scanner' is unlocked without its prerequisite
+colony_state is invalid: research.progress is missing 'ground_penetrating_scanner'
+colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked
 colony_state is invalid: next_building_id 1 is not ahead of the highest used id 1
 colony_state is invalid: underground_deposits must stay empty until MVP-02C-C
 ```
@@ -116,8 +119,10 @@ colony_state is invalid: underground_deposits must stay empty until MVP-02C-C
 }
 ```
 
-`progress` 对所有已知节点都写一条（未开始写 0.0），这样"缺键"和"0 秒"不会混为一谈，读取端也
-不必区分 `null` 与 `0`。
+`progress` 对所有已知节点都写一条（未开始写 0.0），这样"缺键"和"0 秒"不会混为一谈。**写端这么写，
+读端也必须这么验**：早期实现给每个节点预填 0.0 后只遍历存档里实际存在的键，于是删掉一个键就能
+静默把进度清零并通过加载。现在 `deserialize()` 显式要求每个已知节点都有键、缺失直接拒绝，并
+反向校验"锁定节点不得停在完成阈值上"，两个方向都堵住。
 
 ### 2.4 存档 v3（`scripts/world/world_save.gd`）
 
@@ -163,6 +168,21 @@ colony_state is invalid: underground_deposits must stay empty until MVP-02C-C
 画建筑矩形 + 交互格描边，**只在状态签名变化时** `queue_redraw()`，并暴露 `drawn_buildings`
 计数供测试断言"确实画了 2 个"，而不是"控制器说有 2 个"。
 
+**签名必须能区分"看起来一样"的两个存档**。签名由三部分组成：
+
+```
+<ColonyState 实例 id> | <next_building_id> | <id>:<type>:<x>,<y> | ...
+```
+
+早期版本只有 `建筑数 : 计数器 : id 列表`，假设"坐标变化一定伴随 remove+place，因此计数器
+一定前进"。这个假设在换槽时是错的：`load_slot()` 直接把整个 `ColonyState` 实例换掉，两个槽
+完全可能都有 `building:1`、都 `next_building_id == 2`、都只有 1 栋建筑，只是位置不同——签名
+不变，视图就不重绘，屏幕继续显示上一个槽位的建筑。现在实例 id 和坐标都在签名里，
+`set_colony()` 换实例时也主动作废签名。
+
+`drawn_buildings` / `drawn_origins` / `draw_calls` 三个测试钩子都在 `_draw()` **开头**重置，
+描述的是"这一帧画了什么"，不是"这个节点一共画过多少次"。
+
 HUD 新增一行：
 
 ```
@@ -179,8 +199,8 @@ Research: deep drilling 13%   [prototype: free build]
 
 | 模式 | 作用 | 槽 |
 |---|---|---|
-| `full` | 141 项：注册表、放置、拆除、研究、殖民地校验、持久化、拒绝加载、v1/v2 迁移、保存失败保持 dirty | `mvp02c_a` / `mvp02c_a_migrate` / `mvp02c_a_legacy` / `mvp02c_a_fail` / `mvp02c_a_reject` |
-| `prepare` | 建两个研究台、完成 `deep_drilling`、采 1 单位铁、写盘 | `mvp02c_a_restart` |
+| `full` | 163 项：注册表、放置、拆除、研究、殖民地校验、持久化、拒绝加载、v1/v2 迁移、保存失败保持 dirty、视图换槽与重绘 | `mvp02c_a` / `mvp02c_a_migrate` / `mvp02c_a_legacy` / `mvp02c_a_fail` / `mvp02c_a_reject` / `mvp02c_a_view_a` / `mvp02c_a_view_b` |
+| `prepare` | 9 项：建两个研究台、完成 `deep_drilling`、采 1 单位铁、写盘 | `mvp02c_a_restart` |
 | `verify` | 独立进程 `--uf-autoload-save` 冷启动回读，并重新保存一次验证 ID 稳定 | `mvp02c_a_restart` |
 | `broken-start` | 启动前写坏档，断言 fail-closed | `mvp02c_a_broken` |
 
@@ -188,7 +208,7 @@ Research: deep drilling 13%   [prototype: free build]
 所以"两次进程之间传了什么"是文件里可查的，不是靠口头约定。
 
 坏档不是"随便坏一下"：`BROKEN_ERROR_HINT` 给每种坏档一个**专属诊断串**，断言必须匹配到它，
-否则 `b_error_names_the_rule` 失败。否则六种坏档都只报"something is wrong" 也能全绿。
+否则 `b_error_names_the_rule` 失败。否则八种坏档都只报"something is wrong" 也能全绿。
 
 ---
 
@@ -198,11 +218,11 @@ Research: deep drilling 13%   [prototype: free build]
 
 | 套件 | 命令要点 | 结果 | 日志 |
 |---|---|---|---|
-| 02C-A 全量（headless） | `building_research_test.tscn --uf-02c-mode=full` | **141/141** | `c_a_full_headless.*` |
-| 02C-A 全量（图形 + HUD + 截图） | 同上 + `--uf-mvp-hud` | **145/145**（多 4 项截图校验） | `c_a_full_graphical.*` |
-| 跨进程 prepare | `--uf-02c-mode=prepare` | **7/7** | `c_a_restart_prepare.*` |
+| 02C-A 全量（headless） | `building_research_test.tscn --uf-02c-mode=full` | **163/163** | `c_a_full_headless.*` |
+| 02C-A 全量（图形 + HUD + 截图） | 同上 + `--uf-mvp-hud` | **169/169**（多 6 项截图校验） | `c_a_full_graphical.*` |
+| 跨进程 prepare | `--uf-02c-mode=prepare` | **9/9** | `c_a_restart_prepare.*` |
 | 跨进程 verify | `--uf-02c-mode=verify --uf-autoload-save` | **19/19** | `c_a_restart_verify.*` |
-| 坏档启动 ×6 | `--uf-02c-broken=<kind>` | 各 **20/20** | `c_a_broken_*.stdout.log` |
+| 坏档启动 ×8 | `--uf-02c-broken=<kind>` | 各 **20/20** | `c_a_broken_*.stdout.log` |
 | MVP-02A 持久化 | `persistence_test.tscn --uf-persist-mode=full` | **174/174** | `persistence_full.*` |
 | MVP-02B 全量（headless） | `ore_loop_test.tscn --uf-ore-mode=full` | **148/148** | `ore_full.*` |
 | MVP-02B 全量（图形） | 同上 + HUD + 截图 | **151/151** | `ore_full_graphical.*` |
@@ -229,7 +249,7 @@ Research: deep drilling 13%   [prototype: free build]
 
 ### 3.3 真实"保存 → 新进程 → 加载"
 
-`prepare` 进程写盘（7/7），`verify` 进程冷启动 `--uf-autoload-save` 回读（19/19）：
+`prepare` 进程写盘（9/9），`verify` 进程冷启动 `--uf-autoload-save` 回读（19/19）：
 
 ```
 verify_autoload_ok        true
@@ -266,7 +286,7 @@ reject_session_still_saves     true
 
 这一组断言在实现过程中抓到了一个真实缺陷，见第 4 节第 7 条。
 
-### 3.5 六种坏档启动（6 个独立进程，各 20/20）
+### 3.5 八种坏档启动（8 个独立进程，各 20/20）
 
 | `--uf-02c-broken=` | 实际诊断串 |
 |---|---|
@@ -276,14 +296,33 @@ reject_session_still_saves     true
 | `bad-research` | `colony_state is invalid: research 'ground_penetrating_scanner' is unlocked without its prerequisite` |
 | `id-rollback` | `colony_state is invalid: next_building_id 1 is not ahead of the highest used id 1` |
 | `deposits` | `colony_state is invalid: underground_deposits must stay empty until MVP-02C-C` |
+| `missing-progress` | `colony_state is invalid: research.progress is missing 'ground_penetrating_scanner'` |
+| `locked-full-progress` | `colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked` |
+
+后两种是复审补齐的：前者是"删掉一个进度键"的截断存档，后者是"锁定节点停在完成阈值上"的
+自相矛盾存档。
 
 每种都断言同一组行为：自动加载失败、控制器进入 load-failure、殖民地被丢弃、没有区块被流送/生成、
 保存被拒绝且拒绝原因可读、原始文件字节未被改写（sha256 不变）、注入修复后可恢复。
 
 ### 3.6 反向验证：新断言确实能抓住旧行为
 
-把 `ColonyState.deserialize()` 的两条规则注回去（重叠检查改成 `pass`、ID 回退检查改成
-`if false and ...`），其余代码不动：
+**本轮（复审修复）：四种旧行为注回去**
+
+| 注入的旧行为 | 期望 | 实际 |
+|---|---|---|
+| 缺键视为 0 秒 | `colony_missing_progress_*` 变红 | 两条都红 |
+| 锁定节点允许满进度 | `colony_locked_full_progress_rejected` / `_over_progress_` 变红 | 都红 |
+| 签名不含实例与坐标 | `view_signature_distinguishes_slots` 变红 | 红，detail 是 `1:2:building:1 vs 1:2:building:1` |
+| `_draw()` 不清零计数 | `view_forced_redraw_count` 变红 | 红，`drawn=256 buildings=1` |
+
+全量 **154/163**（9 条红），两个新坏档各 **8/20**（坏档被接受，诊断串为空）。
+日志：`counterproof_r2_full.*`、`counterproof_r2_broken_*.{stdout,stderr}.log`。
+
+`1:2:building:1 vs 1:2:building:1` 这一行就是审查意见的复现：两个存档 ID、计数完全相同，
+旧签名给出同一个字符串，视图于是不会重绘。
+
+**上一轮：重叠与 ID 回退**
 
 | 运行 | 期望 | 实际 |
 |---|---|---|
@@ -291,8 +330,9 @@ reject_session_still_saves     true
 | 坏档 `overlap` | 坏档被误接受 | **8/20**，`b_error_names_the_rule expected 'overlaps' in ''` 等 12 项失败 |
 | 坏档 `id-rollback` | 坏档被误接受 | **8/20**，`b_error_names_the_rule expected 'not ahead of the highest used id' in ''` 等 12 项失败 |
 
-日志：`counterproof_full.*`、`counterproof_broken_overlap.*`、`counterproof_broken_id-rollback.*`。
-之后代码已完全还原（`git status` 干净）并重跑全部正式套件，上面的表格是还原后的结果。
+日志：`counterproof_full.*`、`counterproof_broken_overlap.*`、`counterproof_broken_id-rollback.*`
+（跑在上一轮提交上，两条规则本轮未改）。之后代码已完全还原（`git status` 干净）并重跑全部
+正式套件，上面的表格是还原后的结果。
 
 ---
 
@@ -341,15 +381,66 @@ reject_session_still_saves     true
    ```
 
    改动 3 行，不触碰 `_bind_initial_session` / `_enter_load_failure` / `save_slot` 的任何逻辑；
-   六种坏档启动（`_session == null`）仍然全部 fail-closed，20/20 不变。
+   八种坏档启动（`_session == null`）仍然全部 fail-closed，20/20 不变。
+
+以下三条来自 PR #7 的复审（review `6114595647`），都在本 PR 内修完：
+
+8. **缺键被当成 0 秒（复审意见 1）**。`deserialize()` 原本给每个已知节点预填 0.0，然后只遍历
+   存档里**实际存在**的键。于是把 `research.progress.deep_drilling` 删掉，加载会当成"0 秒"
+   并通过——研究进度静默丢失。这与本文件"每个已知节点都写，缺键与 0 秒不同"的序列化约定冲突。
+   修法：遍历已知节点，缺任一个键即
+
+   ```
+   research.progress is missing '<tech>'
+   ```
+
+   并保留原有的类型 / 有限性 / 范围校验。断言按节点逐个生成
+   （`colony_missing_progress_deep_drilling`、`colony_missing_progress_ground_penetrating_scanner`），
+   只守第一个 ID 的"规则"不算规则。
+
+9. **锁定节点可以停在完成阈值（复审意见 1 的另一半）**。原来只校验"已解锁 ⇒ 进度足够"，
+   没有反向校验。现在对未解锁节点加一条：
+
+   ```
+   research '<tech>' has full progress but is not unlocked
+   ```
+
+   两个方向的边界都有正向邻居断言兜底（`colony_locked_near_full_accepted` 2.999s、
+   `colony_unlocked_full_accepted` 恰好 3.0s + 已解锁），避免"看起来不对就拒绝"。
+
+10. **换槽时视图不重绘（复审意见 2）**。签名原本是 `建筑数 : 计数器 : id 列表`，注释里写着
+    "坐标变化一定伴随 remove+place，计数器一定前进"。换槽推翻了这个假设：`load_slot()` 直接
+    替换整个 `ColonyState` 实例，两个槽可以都有 `building:1`、都 `next_building_id=2`、都只有
+    1 栋建筑，只是位置不同——签名相同，于是屏幕继续画上一个槽位的建筑。修法是两件事：
+
+    ```gdscript
+    # 签名包含实例身份 + 类型 + 坐标
+    return "%d|%d|%s" % [int(_colony.get_instance_id()), next_building_id, "|".join(parts)]
+
+    # 换实例时主动作废签名
+    if colony == _colony:
+        return
+    _colony = colony
+    _signature = ""
+    queue_redraw()
+    ```
+
+    回归测试用两个真实存档（各 1 栋 `building:1`、各 `next=2`，坐标 (10,10) 与 (16,10)），
+    切换后断言画面原点跟着变，并单独断言两个签名字符串不同——因为"换槽时中间有空档帧顺带
+    重绘"会让纯行为断言在旧代码上也能通过，只有签名断言能钉住这个 bug（见 3.6）。
+
+11. **`drawn_buildings` 只增不清（复审意见 3）**。注释说它表示"最近一次 `_draw()` 画了几个"，
+    实现却在累加，拆建或重载触发多次重绘后返回的是历史总数（反向验证里涨到 256）。现在
+    `_draw()` 开头重置 `drawn_buildings` / `drawn_origins`，并新增"连续两次强制重绘后仍等于
+    当前建筑数"的断言。
 
 ---
 
 ## 5. 日志检查
 
-21 次运行、42 份日志，逐份统计见 `docs/technical/evidence/mvp02c-a/log_analysis.md`。
+23 次运行、46 份日志，逐份统计见 `docs/technical/evidence/mvp02c-a/log_analysis.md`。
 摘要：所有 stdout 的 `ERROR` / `WARNING` / `SCRIPT ERROR` / `Parse Error` / `budget exceeded` /
-`[FAIL]` 全为 0（三份 `counterproof_*` 日志的 `[FAIL]` 是预期的）。stderr 的 `ERROR` 全部落在
+`[FAIL]` 全为 0（`counterproof_*` 日志的 `[FAIL]` 是预期的）。stderr 的 `ERROR` 全部落在
 四类受控位置：Beehave 退出基线、故意注入的保存失败、故意构造的坏档拒绝、vecs 后端既有报错。
 
 ---
@@ -400,16 +491,17 @@ reject_session_still_saves     true
 
 `docs/technical/evidence/mvp02c-a/`：
 
-- `RUN_HEAD.txt`：被测 HEAD。
-- 21 份 `*.stdout.log` / `*.stderr.log` 成对日志 + `counterproof_*` 6 份。
+- `RUN_HEAD.txt`：被测 HEAD（含远端 API 推送后的 SHA 映射）。
+- 23 份 `*.stdout.log` / `*.stderr.log` 成对日志 + `counterproof_*` 12 份。
 - 报告 JSON：`mvp02c_a_report_headless.json`、`mvp02c_a_report_graphical.json`、
-  `mvp02c_a_restart_report.json.prepare` / `.verify`、`mvp02c_a_broken_report_<kind>.json` ×6、
+  `mvp02c_a_restart_report.json.prepare` / `.verify`、`mvp02c_a_broken_report_<kind>.json` ×8、
   `mvp02a_persistence_report.json`、`mvp02b_ore_report_headless.json`、
   `mvp02b_ore_report_graphical.json`、`mvp01_evidence_report_headless.json`、
   `mvp01_evidence_report_graphical.json`、`tile_budget_report.json`、`chunk_core_report.json`、
   `save_roundtrip_report_native.json` / `_vecs.json`、`ecs_facade_report_native.json` / `_vecs.json`。
 - 截图：`shot_00_empty_colony.png`、`shot_01_two_benches_placed.png`、
-  `shot_02_research_in_progress.png`、`shot_03_both_research_unlocked.png`；
-  回归截图 `mvp01_graphical_01..07`、`mvp02b_01..03`。
+  `shot_02_research_in_progress.png`、`shot_03_both_research_unlocked.png`、
+  `shot_04_view_slot_a.png` / `shot_05_view_slot_b.png`（同一 `building:1`、同一计数器，
+  两个槽位各一张，建筑位置明显不同）；回归截图 `mvp01_graphical_01..07`、`mvp02b_01..03`。
 - `log_analysis.md`：逐份计数与错误分类。
 - `pr_description.md`：PR 正文（命令、结果、风险）。

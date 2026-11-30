@@ -39,7 +39,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] research_cycle_credits_period credited=0.200000 cycles=1.00
 [PASS] research_not_unlocked_early still in progress
 [PASS] research_leave_cancels command cleared
-[PASS] research_progress_kept 0.200 kept
+[PASS] research_progress_kept 0.400 kept
 [PASS] research_completion_reported { "ok": true, "completed": true, "progress": 3.0, "required": 3.0, "error": "" }
 [PASS] research_unlocked ["deep_drilling"]
 [PASS] research_progress_clamped clamped to required
@@ -64,12 +64,19 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] colony_bad_id_format_rejected 
 [PASS] colony_fractional_coord_rejected 
 [PASS] colony_coord_overflow_rejected 
-[PASS] colony_unknown_tech_rejected 
+[PASS] colony_unknown_tech_rejected unlocked has to name a known node
+[PASS] colony_unknown_progress_key_rejected progress has to name a known node
 [PASS] colony_negative_progress_rejected 
 [PASS] colony_nan_progress_rejected 
 [PASS] colony_inf_progress_rejected 
-[PASS] colony_unlock_without_progress_rejected 
-[PASS] colony_scanner_without_prereq_rejected 
+[PASS] colony_missing_progress_deep_drilling research.progress is missing 'deep_drilling'
+[PASS] colony_missing_progress_ground_penetrating_scanner research.progress is missing 'ground_penetrating_scanner'
+[PASS] colony_unlock_without_progress_rejected research 'deep_drilling' is unlocked without the required progress
+[PASS] colony_scanner_without_prereq_rejected research 'ground_penetrating_scanner' is unlocked without its prerequisite
+[PASS] colony_locked_full_progress_rejected research 'deep_drilling' has full progress but is not unlocked
+[PASS] colony_locked_over_progress_rejected research 'deep_drilling' has full progress but is not unlocked
+[PASS] colony_locked_near_full_accepted 2.999s < 3.0s
+[PASS] colony_unlocked_full_accepted finished node
 [PASS] colony_partial_progress_accepted 1.25s is legal
 [PASS] colony_deposits_missing_rejected 
 [PASS] colony_deposits_nonempty_rejected 
@@ -143,4 +150,19 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] fail_retry_ok 
 [PASS] fail_retry_clears_dirty clean after success
 [PASS] fail_retry_wrote_colony retry wrote the same state
-[MVP02C_A_RESULT] ok=true passed=141/141 mode=full
+[PASS] view_slot_a_built one bench at (10,10)
+[PASS] view_slot_b_built one bench at (16,10)
+[PASS] view_slots_share_id_count [{ "id": "building:1", "type": "research_bench", "x": 10.0, "y": 10.0 }] / [{ "id": "building:1", "type": "research_bench", "x": 16.0, "y": 10.0 }]
+[PASS] view_slots_share_counter 2 vs 2
+[PASS] view_slots_differ_only_in_position x 10 vs 16
+[PASS] view_load_a 
+[PASS] view_a_count drawn=1
+[PASS] view_a_origin [(10, 10)]
+[PASS] view_load_b 
+[PASS] view_b_count drawn=1
+[PASS] view_b_origin_moved [(16, 10)]
+[PASS] view_signature_distinguishes_slots -9223371952498931388|2|building:1:research_bench:10,10 vs -9223371949026048283|2|building:1:research_bench:16,10
+[PASS] view_forced_redraws_ran 9 -> 11
+[PASS] view_forced_redraw_count drawn=1 buildings=1
+[PASS] view_forced_redraw_origin [(16, 10)]
+[MVP02C_A_RESULT] ok=true passed=163/163 mode=full

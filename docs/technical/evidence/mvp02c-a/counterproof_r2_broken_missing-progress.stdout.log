@@ -1,0 +1,24 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] b_autoload_requested session_autoload_result set
+[FAIL] b_autoload_failed 
+[FAIL] b_load_failed_flag 
+[FAIL] b_error_is_colony_diagnostic 
+[FAIL] b_error_names_the_rule expected 'research.progress is missing' in ''
+[FAIL] b_save_blocked blocked
+[FAIL] b_colony_dropped no colony state
+[FAIL] b_save_refused 
+[FAIL] b_refusal_explains 
+[FAIL] b_no_world_streamed active=49
+[FAIL] b_no_chunks_generated generated=48
+[FAIL] b_original_bytes_intact sha256 unchanged
+[PASS] b_recovery_available 
+[PASS] b_recovery_unblocks unblocked
+[PASS] b_recovery_colony_fresh fresh colony
+[PASS] b_world_streams_after_recovery active=49
+[PASS] b_recovered_placement { "ok": true, "id": "building:1", "error": "" }
+[PASS] b_recovered_save 
+[PASS] b_recovered_file_written written
+[FAIL] b_original_still_intact sha256 unchanged after recovery
+[MVP02C_A_BROKEN_START_RESULT] ok=false passed=8/20 mode=broken-start

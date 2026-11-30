@@ -5,6 +5,14 @@
       "detail": "{ \"ok\": true, \"id\": \"building:1\", \"error\": \"\" }",
       "ok": true
     },
+    "prepare_iron_chunk_active": {
+      "detail": "(0, 0)",
+      "ok": true
+    },
+    "prepare_iron_tile_visible": {
+      "detail": "state=2",
+      "ok": true
+    },
     "prepare_ore_mined": {
       "detail": "{ \"available\": true, \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
       "ok": true

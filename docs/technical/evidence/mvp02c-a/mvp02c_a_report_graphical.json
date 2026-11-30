@@ -49,6 +49,26 @@
       "detail": "",
       "ok": true
     },
+    "colony_locked_full_progress_rejected": {
+      "detail": "research 'deep_drilling' has full progress but is not unlocked",
+      "ok": true
+    },
+    "colony_locked_near_full_accepted": {
+      "detail": "2.999s < 3.0s",
+      "ok": true
+    },
+    "colony_locked_over_progress_rejected": {
+      "detail": "research 'deep_drilling' has full progress but is not unlocked",
+      "ok": true
+    },
+    "colony_missing_progress_deep_drilling": {
+      "detail": "research.progress is missing 'deep_drilling'",
+      "ok": true
+    },
+    "colony_missing_progress_ground_penetrating_scanner": {
+      "detail": "research.progress is missing 'ground_penetrating_scanner'",
+      "ok": true
+    },
     "colony_missing_schema_rejected": {
       "detail": "",
       "ok": true
@@ -78,7 +98,7 @@
       "ok": true
     },
     "colony_scanner_without_prereq_rejected": {
-      "detail": "",
+      "detail": "research 'ground_penetrating_scanner' is unlocked without its prerequisite",
       "ok": true
     },
     "colony_string_next_id_rejected": {
@@ -89,8 +109,12 @@
       "detail": "",
       "ok": true
     },
+    "colony_unknown_progress_key_rejected": {
+      "detail": "progress has to name a known node",
+      "ok": true
+    },
     "colony_unknown_tech_rejected": {
-      "detail": "",
+      "detail": "unlocked has to name a known node",
       "ok": true
     },
     "colony_unknown_type_rejected": {
@@ -98,7 +122,11 @@
       "ok": true
     },
     "colony_unlock_without_progress_rejected": {
-      "detail": "",
+      "detail": "research 'deep_drilling' is unlocked without the required progress",
+      "ok": true
+    },
+    "colony_unlocked_full_accepted": {
+      "detail": "finished node",
       "ok": true
     },
     "colony_valid_payload_accepted": {
@@ -579,6 +607,74 @@
     },
     "shot_03_both_research_unlocked": {
       "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp02c-a/shot_03_both_research_unlocked.png",
+      "ok": true
+    },
+    "shot_04_view_slot_a": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp02c-a/shot_04_view_slot_a.png",
+      "ok": true
+    },
+    "shot_05_view_slot_b": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp02c-a/shot_05_view_slot_b.png",
+      "ok": true
+    },
+    "view_a_count": {
+      "detail": "drawn=1",
+      "ok": true
+    },
+    "view_a_origin": {
+      "detail": "[(10, 10)]",
+      "ok": true
+    },
+    "view_b_count": {
+      "detail": "drawn=1",
+      "ok": true
+    },
+    "view_b_origin_moved": {
+      "detail": "[(16, 10)]",
+      "ok": true
+    },
+    "view_forced_redraw_count": {
+      "detail": "drawn=1 buildings=1",
+      "ok": true
+    },
+    "view_forced_redraw_origin": {
+      "detail": "[(16, 10)]",
+      "ok": true
+    },
+    "view_forced_redraws_ran": {
+      "detail": "9 -> 11",
+      "ok": true
+    },
+    "view_load_a": {
+      "detail": "",
+      "ok": true
+    },
+    "view_load_b": {
+      "detail": "",
+      "ok": true
+    },
+    "view_signature_distinguishes_slots": {
+      "detail": "-9223371951592961723|2|building:1:research_bench:10,10 vs -9223371948036191901|2|building:1:research_bench:16,10",
+      "ok": true
+    },
+    "view_slot_a_built": {
+      "detail": "one bench at (10,10)",
+      "ok": true
+    },
+    "view_slot_b_built": {
+      "detail": "one bench at (16,10)",
+      "ok": true
+    },
+    "view_slots_differ_only_in_position": {
+      "detail": "x 10 vs 16",
+      "ok": true
+    },
+    "view_slots_share_counter": {
+      "detail": "2 vs 2",
+      "ok": true
+    },
+    "view_slots_share_id_count": {
+      "detail": "[{ \"id\": \"building:1\", \"type\": \"research_bench\", \"x\": 10.0, \"y\": 10.0 }] / [{ \"id\": \"building:1\", \"type\": \"research_bench\", \"x\": 16.0, \"y\": 10.0 }]",
       "ok": true
     }
   },

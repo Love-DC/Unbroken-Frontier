@@ -31,27 +31,45 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 }
 ```
 
+## 本轮复审修复（review `6114595647`）
+
+| 审查意见 | 改动 | 新增断言 | 反向验证 |
+|---|---|---|---|
+| 1. `deserialize()` 对缺键默认 0，进度静默丢失 | 要求 `progress` 含**每个**已知节点，缺失即 `research.progress is missing '<tech>'`；数值类型/有限性/范围校验保留 | `colony_missing_progress_deep_drilling`、`colony_missing_progress_ground_penetrating_scanner`，坏档 `missing-progress` | 注回旧行为后两条断言变红，坏档 8/20 |
+| 2. 未校验"锁定但已满进度" | 反向一致性：未解锁且 `progress + ε >= required` 即 `research '<tech>' has full progress but is not unlocked` | `colony_locked_full_progress_rejected`、`colony_locked_over_progress_rejected`，另加 `colony_locked_near_full_accepted` / `colony_unlocked_full_accepted` 守住边界 | 同上，两条变红 |
+| 3. `BuildingView` 签名不含坐标/实例，换槽不重绘 | 签名改为 `实例 id | next_id | id:type:x,y`；`set_colony()` 换实例时主动作废签名并 `queue_redraw()` | `view_signature_distinguishes_slots`、`view_a_origin`、`view_b_origin_moved`（两个真实存档：同为 `building:1`、同 `next=2`、坐标 (10,10) 与 (16,10)） | 旧签名在两个槽位上都返回 `1:2:building:1`，断言红 |
+| 4. `drawn_buildings` 累加不清零 | `_draw()` 开头重置 `drawn_buildings` / `drawn_origins` | `view_forced_redraw_count`：连续两次强制重绘后仍等于当前建筑数 | 旧代码 `drawn=256 buildings=1`，断言红 |
+
+顺带修了两处被新规则暴露出来的测试问题（都不是产品逻辑）：
+
+- `bad-research` 坏档原来用稀疏 `progress`，收紧缺键规则后会先命中"缺键"而不是"前置未解锁"。
+  已改成完整形状，保证它仍然只坏一条规则、诊断串仍然是 `without its prerequisite`。
+- `prepare` 原来在区块尚未流送时就下采矿命令，属于侥幸通过。现在先等 `chunk_active` 与
+  `tile_state == VISIBLE`（新增 2 条断言，7/7 → 9/9），断言本身没有放宽。
+
 ## 实测结果
 
-运行 HEAD：`e459cf56a8c2131f0af69286fc95f5be37aa335d`（见 `docs/technical/evidence/mvp02c-a/RUN_HEAD.txt`）
+运行 HEAD：`c90743ce8d511267e206c6da1c76f3341cb1d257`（见 `docs/technical/evidence/mvp02c-a/RUN_HEAD.txt`）
 环境：Godot `4.7.2.stable.official.ed1daf0bf` / Windows 10 / 本机实跑，非推算。
 
 **提交 SHA 说明**：本环境 git 传输通道（SSH 22、HTTPS 443）被阻断，分支经 GitHub REST API 推送，
-提交对象被重新生成。四个提交的 tree 已逐个核对与本地完全一致（内容字节级相同）：
+提交对象被重新生成。每个提交的 tree 都逐个核对与本地完全一致（内容字节级相同）：
 
-| 本地 | 远端 | tree |
-|---|---|---|
-| `f820de9` | `5941d3b` | `d0ad326eb7d1` |
-| `8f553ac` | `b640c17` | `3c0a78f7f736` |
-| `e459cf5` | `91f8ffc` | `0b896c50cda4` ← **被测 HEAD** |
-| `1fbb95b` | `67a8c3f` | `cd3b6cffabe9` |
+| 本地 | 远端 | tree | 说明 |
+|---|---|---|---|
+| `f820de9` | `5941d3b` | `d0ad326eb7d1` | 首轮实现 |
+| `8f553ac` | `b640c17` | `3c0a78f7f736` | 截图 + HUD 标题 |
+| `e459cf5` | `91f8ffc` | `0b896c50cda4` | 首轮被测 HEAD |
+| `1fbb95b` | `67a8c3f` | `cd3b6cffabe9` | 文档与证据 |
+| `a28b402` | `b100765` | `3809e3fd463e` | SHA 映射 |
+| `c90743c` | `f8d0af1` | `261506aa00dd` | **本轮复审修复，被测 HEAD** |
 
 | 套件 | 结果 |
 |---|---|
-| 02C-A 全量（headless） | **141/141** |
-| 02C-A 全量（图形 + HUD + 4 张截图） | **145/145** |
-| 跨进程 prepare → verify | **7/7** → **19/19** |
-| 坏档启动 ×6（missing-colony / duplicate-building / overlap / bad-research / id-rollback / deposits） | 各 **20/20**，诊断串逐一匹配 |
+| 02C-A 全量（headless） | **163/163** |
+| 02C-A 全量（图形 + HUD + 6 张截图） | **169/169** |
+| 跨进程 prepare → verify | **9/9** → **19/19** |
+| 坏档启动 ×8（新增 missing-progress / locked-full-progress） | 各 **20/20**，诊断串逐一匹配 |
 | MVP-02A 持久化 | **174/174** |
 | MVP-02B 全量 headless / 图形 | **148/148** / **151/151** |
 | MVP-01 headless / 图形 | **31/31** / **38/38** |
@@ -66,7 +84,15 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 
 ## 反向验证（证明断言不是摆设）
 
-把 `ColonyState.deserialize()` 的重叠检查与 ID 回退检查注回去（其余不动）：
+**本轮**：把"缺键视为 0 秒""锁定节点允许满进度""签名不含实例与坐标""计数不清零"四种旧行为注回去：
+
+| 运行 | 期望 | 实际 |
+|---|---|---|
+| 全量 | 9 条相关断言变红 | **154/163**：4 条研究一致性 + `view_signature_distinguishes_slots`（`1:2:building:1 vs 1:2:building:1`）+ 4 条绘制计数 |
+| 坏档 `missing-progress` | 坏档被误接受 | **8/20**，`b_error_names_the_rule ... in ''` |
+| 坏档 `locked-full-progress` | 坏档被误接受 | **8/20**，同上 |
+
+**上一轮**：把重叠检查与 ID 回退检查注回去：
 
 | 运行 | 期望 | 实际 |
 |---|---|---|
@@ -74,7 +100,7 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 | 坏档 `overlap` | 坏档被误接受 | **8/20**：`b_error_names_the_rule expected 'overlaps' in ''` 等 12 项 |
 | 坏档 `id-rollback` | 坏档被误接受 | **8/20**：`b_error_names_the_rule expected 'not ahead of the highest used id' in ''` 等 12 项 |
 
-之后代码已完全还原（`git status` 干净）并重跑全部正式套件，上表是还原后的结果。
+两轮之后代码均已完全还原（`git status` 干净）并重跑全部正式套件，上表是还原后的结果。
 
 ## 实现过程中抓到并修掉的真实缺陷
 
@@ -89,12 +115,16 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 3. **`fail_*` 三连失败**。上一轮成功保存后 `world.json` 是真实文件，用目录占用它的注入方式失效，
    保存"没失败"却也没报错。修法：先删同名文件再建目录，并补 `fail_failure_injected` 断言，
    确认"注入真的发生了"。
-4. **坏档诊断过于笼统**。原本只有 `colony_state is invalid`，六种坏档无法区分；改为逐条规则落
-   `last_error`，驱动用 `BROKEN_ERROR_HINT` 逐一匹配（否则六种坏档都只报"something is wrong"也能全绿）。
+4. **坏档诊断过于笼统**。原本只有 `colony_state is invalid`，多种坏档无法区分；改为逐条规则落
+   `last_error`，驱动用 `BROKEN_ERROR_HINT` 逐一匹配（否则八种坏档都只报"something is wrong"也能全绿）。
 5. **`as Vector2i` 不合法**。GDScript 不允许对内置值类型用 `as`，`footprint_cells()` 改为返回
    `Array[Vector2i]`（影响放置、重叠检查、占用重建、序列化四处）。
 6. **`_colony_rejects()` 名字与语义相反**（返回 `true` 表示"被接受"），导致一条断言写反却刚好通过。
    重命名 `_colony_accepts()` 并修正断言。
+7. **坏档能"只坏一半"就通过**（复审意见 1、2）。缺一个进度键被当作 0 秒、锁定节点停在完成阈值，
+   两种自相矛盾的存档都会被接受。现在两个方向都拒绝，并各配一个独立坏档进程验证诊断串。
+8. **同一份画面对应两个存档**（复审意见 3、4）。旧签名只剩 ID 与计数器，两个槽位碰撞后视图不重绘；
+   绘制计数只增不清，重绘两次后返回历史总数。两者都已修，并各有专门断言（见上表）。
 
 ## 与规格的差异 / 取舍（都在原型边界内）
 
@@ -136,7 +166,7 @@ S="res://scenes/dev/building_research_test.tscn"
 "$G" --headless --path "$P" "$S" -- --uf-02c-mode=prepare --uf-save-slot=mvp02c_a_restart --uf-mvp-speed=2400
 "$G" --headless --path "$P" "$S" -- --uf-02c-mode=verify --uf-autoload-save --uf-save-slot=mvp02c_a_restart --uf-mvp-speed=2400
 
-# 坏档启动（kind = missing-colony | duplicate-building | overlap | bad-research | id-rollback | deposits）
+# 坏档启动（kind = missing-colony | duplicate-building | overlap | bad-research | id-rollback | deposits | missing-progress | locked-full-progress）
 "$G" --headless --path "$P" "$S" -- --uf-02c-mode=broken-start --uf-autoload-save \
   --uf-save-slot=mvp02c_a_broken --uf-02c-broken=overlap --uf-mvp-speed=2400
 
@@ -150,7 +180,7 @@ S="res://scenes/dev/building_research_test.tscn"
 "$G" --headless --path "$P" --script res://scripts/ecs/test_ecs_facade.gd -- --backend=native
 ```
 
-日志卫生：21 次正式运行、42 份日志中 `WARNING` / `SCRIPT ERROR` / `Parse Error` /
+日志卫生：23 次正式运行、46 份日志中 `WARNING` / `SCRIPT ERROR` / `Parse Error` /
 `budget exceeded` / `[FAIL]` 全为 0；stderr 的 `ERROR` 全部落在四类受控位置（Beehave 退出基线、
 注入的保存失败、故意构造的坏档拒绝、vecs 后端既有报错），逐条对应见
 `docs/technical/evidence/mvp02c-a/log_analysis.md`。
