@@ -1,0 +1,24 @@
+[gd_scene load_steps=5 format=3 uid="uid://cmvp02apersist01"]
+
+[ext_resource type="Script" path="res://scripts/dev/colony_exploration.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scripts/world/chunk_view.gd" id="2_view"]
+[ext_resource type="Script" path="res://scripts/world/chunk_streamer.gd" id="3_stream"]
+[ext_resource type="Script" path="res://scripts/dev/persistence_driver.gd" id="4_driver"]
+
+[node name="PersistenceTest" type="Node2D"]
+script = ExtResource("1_ctrl")
+vision_radius = 1
+enable_camera_follow = false
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(8, 8)
+current = true
+
+[node name="TileMapLayer" type="TileMapLayer" parent="."]
+script = ExtResource("2_view")
+
+[node name="ChunkStreamer" type="Node" parent="."]
+script = ExtResource("3_stream")
+
+[node name="PersistenceDriver" type="Node" parent="."]
+script = ExtResource("4_driver")
