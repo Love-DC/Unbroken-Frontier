@@ -1,7 +1,7 @@
 # MVP-02A 区块修改持久化底座：实现与证据
 
-状态：已实现 / 已本地实测（待 GPT 独立审查）
-代码提交：`8772c53`（本文档单独提交，文档 SHA 不计入测试结论）
+状态：已实现 / 已本地实测 / 已按独立审查意见修复存档槽串档
+代码提交：`8772c53`（原始实现）、`624a211`（槽隔离修复 + 测试 11）
 依据：`docs/production/specs/mvp-02a-chunk-persistence-foundation.md`
 
 本文档区分两类内容：
@@ -30,7 +30,7 @@
   - `--uf-autoload-save`：启动时立即读取该槽（真实开局路径）。
 - `save_slot(slot)`：
   - 同槽：`stage_modified_chunks()` 后直接 `save_world()`，不重建会话。
-  - 换槽：先 `collect_modified_chunks()` 拿到对象引用，把引用先 stage 进新会话，再 `rebind_disk_provider()`，最后 `save_world()`。顺序很关键：先 stage 再 rebind，rebind 才会把编辑后的数据装回活动区块，而不是用生成值覆盖。
+  - 换槽：先把**当前槽**的修改落进当前槽自己的文件（`_commit_session`），再为目标槽新建会话；目标槽已存在则先 `load_world()` 读盘，不存在则按新世界初始化。随后 `rebind_disk_provider()` 并提交目标槽。旧槽的区块不会被 stage 进新会话（详见 2.6 与第 8 节）。
 - `load_slot(slot)`：总是用**新建**的 `WorldSave` 实例读盘；读成功才替换 `_session` 并 `rebind_disk_provider()`，读失败保持当前会话与区块状态不变（不会串档，也不会把坏档当成空档）。
 - 每次 `save_slot` 都重新构造 `WorldSave` 的旧行为已删除。
 
@@ -76,13 +76,27 @@
 - `ChunkStreamer.set_drain_enabled(bool)`：暂停/恢复统一 FIFO 队列，用于确定性地观察“erase 已在队列”“apply 已在队列”两种状态。默认开启，正常游戏逻辑从不调用。
 - 未给生产路径加任何“测试专用分支”；预算、调度、渲染逻辑未改。
 
+### 2.6 存档槽隔离（审查修复）
+
+`save_slot(other_slot)` 的语义是**切换世界**，不是“把当前世界另存一份”。实现顺序固定为：
+
+1. `_commit_session(当前会话, 当前迷雾)`：把当前槽的修改写进**当前槽自己的** `world.json`。失败则直接返回 `false`，provider 一动不动——旧世界仍在内存与磁盘上可用。
+2. 为目标槽 `new WorldSave(slot)`：
+   - `has_save_file()` 为真 → `load_world()`；失败（版本不符、JSON 损坏等）→ 记录 `last_switch_error` 并返回 `false`，当前会话与区块保持原样。
+   - 为假 → 目标槽是全新世界，没有任何区块与探索数据。
+3. `rebind_disk_provider(目标会话)`：活动区块只从目标会话恢复或重新生成，**不会** stage 任何来自旧槽的对象。
+4. `_commit_session(目标会话, 目标槽自己的 exploration)`：写目标槽。失败则把 `_session`、`_session_slot` 与 provider 全部回滚到旧会话，旧世界继续可用。
+5. 成功后 `apply_exploration(目标槽的 exploration)`：内存迷雾换到目标槽的状态，后续同槽保存不会再写回旧槽的视野数据。
+
+因此三条不变式成立：旧槽的修改只进旧槽文件、新槽只含自己的数据、任何一步失败都不改变当前世界。
+
 ## 3. 实测结果
 
 环境：Godot 4.7.2-stable.official.ed1daf0bf，Windows，headless 与图形各按需运行。
 
 | 测试 | 命令要点 | 结果 | 日志 |
 |---|---|---|---|
-| 持久化回归（10 项） | `persistence_test.tscn --uf-persist-mode=full` | **83/83 PASS**，`ok=true` | `persistence_full.stdout.log` |
+| 持久化回归（11 项） | `persistence_test.tscn --uf-persist-mode=full` | **121/121 PASS**，`ok=true` | `persistence_full.stdout.log` |
 | 真实重启 · 准备 | `--uf-persist-mode=prepare` | **4/4 PASS** | `restart_prepare.stdout.log` |
 | 真实重启 · 验证（新进程） | `--uf-persist-mode=verify --uf-save-slot=mvp02a_restart --uf-autoload-save` | **8/8 PASS** | `restart_verify.stdout.log` |
 | TileMap 预算回归 | `tile_budget_test.tscn` | **28/28 PASS**，峰值 1024，超限 0，队列 0 | `regress_tile_budget.stdout.log` |
@@ -94,7 +108,7 @@
 | MVP-01 headless | `colony_exploration_test.tscn --uf-mvp-auto --uf-mvp-speed=9000` | **31/31 PASS** | `mvp01_headless.stdout.log` |
 | MVP-01 图形 | 同上 + `--uf-mvp-hud --uf-mvp-shot-prefix=…` | **38/38 PASS**，7 张截图 | `mvp01_graphical.stdout.log` |
 
-合计 262 项检查全部通过（83+4+8+28+12+12+12+17+17+31+38）。
+合计 300 项检查全部通过（121+4+8+28+12+12+12+17+17+31+38）。
 
 ### 3.1 每项测试的实际观测值
 
@@ -110,6 +124,7 @@
 | 8 | 保存失败 | 把 `world.json` 换成目录后 `save_slot` 返回 `false`，错误为 `cannot replace … (rename error 1)`；dirty 标记仍在（`collect_modified_keys=["1,2"]`）、会话仍持有该块、无 `.tmp` 残留；恢复可写后重试成功，新实例读回 3 |
 | 9 | Generator version | 匹配 → 加载成功且 `generator_compatible=true`；缺失 → 失败且原因含 `missing generator_version`；`999` → 失败且原因含 `generator version mismatch` |
 | 10 | Legacy exploration | 缺 `exploration` → 加载成功、`legacy_exploration=true`、`exploration` 为空字典；含 2 个 cell → 加载成功、`legacy_exploration=false`、cells 保留 2 条 |
+| 11 | 存档槽隔离（A/B/C + 两条失败路径） | A 写入 `(1,1)` 的 5 并保存；再改一格 `(1,1)` 局部 `(4,4)` 为 2 **但不保存**，随后 `save_slot(B)`：该未保存修改被落进 A 的文件（`file_tile=2`），B 的会话无 `1,1`、内存读到生成值 4（A 写的是 5）、B 文件键为空。B 改写 `(2,2)` 为 3 并保存后：新 `WorldSave(A)` 只有 `["1,1"]` 且两格分别为 5/2，新 `WorldSave(B)` 只有 `["2,2"]` 且 `(1,1)` 为 CHUNK_MISSING。来回切换 A/B：A 内存读到 5、`(2,2)` 为生成值；切到已存在的 B 读到 3、`(1,1)` 为生成值。全新 C：`modified_chunk_count=0`、文件无修改块、`(1,1)` 为生成值。目标槽 `version=99`：切换返回 `false`、error 含 `could not be loaded`、`session_slot` 不变、世界仍可读。当前槽写盘被阻断：切换返回 `false`、error 含 `could not be saved`、`session_slot` 不变 |
 
 ### 3.2 真实“保存 → 新进程 → 加载”流程
 
@@ -129,17 +144,18 @@
 | `SCRIPT ERROR` / `Parse Error` | 0 | 全部日志 0 条 |
 | `WARNING:` | 0 | 全部日志 0 条 |
 | Beehave `Capture not registered: 'beehave'.` | 每次运行 1 条 | 插件退出清理路径，修复前历史日志同样存在，非本次引入 |
-| WorldSave 保存失败（故意注入） | 1 条（仅持久化回归） | 测试 8 制造，stdout 有 `[EXPECTED_FAILURE_INJECTION]` 标记 |
+| WorldSave 保存失败（故意注入） | 2 条（仅持久化回归） | 测试 8 制造 1 条；测试 11 的“当前槽写盘被阻断”制造 1 条。两处 stdout 都有 `[EXPECTED_FAILURE_INJECTION]` 标记 |
 | VECS `Invalid color name` / `component … is already registered` | 存档 69 条、ECS 门面 8 条 | 与 MVP-01 第三轮历史日志数量完全一致（`third_round/regress_save_vecs.log` 同为 69 条），属插件层历史问题 |
 
 `ok=true` 与日志错误分别核对：本次新增代码没有产生任何非预期的 `ERROR` / `WARNING`；上述三类均已逐条确认来源。
 
 ## 5. 未解决的问题与限制
 
+0. **`load_slot()` 切槽时不 flush 当前槽**：`load_slot(other_slot)` 直接丢弃当前槽尚未落盘的修改（rebind 只会把它们交给即将被替换的旧会话，而不写盘）。这与 `save_slot()` 的“先落盘再切换”不同，是加载语义下保留的既有行为，未在本次修改；若需要“加载前自动保存”，应显式先调用 `save_slot(当前槽)`。
 1. **Beehave 退出报错未修**：`Capture not registered: 'beehave'.` 仍在每次退出出现，属插件清理逻辑，与本任务无关，未修改。
 2. **VECS 插件层报错未修**：`Invalid color name`、`component is already registered` 仍在 VECS 路径出现，数量与历史一致；roundtrip 断言仍全通过。
 3. **`ChunkCoords.chunk_center_world()` 单位混用未修**：tile 与 pixel 混算，仅对 (0,0) 正确。游戏运行时不调用；测试显式按像素计算相机中心规避。
-4. **切换存档槽会重建活动区块**：`rebind_disk_provider()` 会同步生成 49 个区块并重新入队重绘（约 49 帧）。这是为了保证不串档，代价是换槽后有一小段重绘窗口；未做性能优化。
+4. **切换存档槽会重建活动区块**：`rebind_disk_provider()` 会同步生成 49 个区块并重新入队重绘（约 49 帧）。这是保证不串档的代价；换槽后有一小段重绘窗口，未做性能优化。切换成功后内存迷雾会整体替换为目标槽的状态（`apply_exploration`），画面同样需要一帧重新铺格。
 5. **`save_world()` 增加一次回读校验**：显式保存时多一次文件读 + JSON 解析（当前存档约 1.8 KB～250 KB），未测大存档下的耗时。
 6. **未做长时间连续保存压力测试**：只验证了单次与多轮保存正确性。
 7. **`_modified` 只增不减**：只要某区块被修改过，其数据会一直留在会话内存中。MVP-02A 可接受，长期需要按区块归档或压缩。
@@ -169,3 +185,54 @@
 | `mvp01_headless.*.log`、`mvp01_graphical.*.log`、`mvp01_evidence_report_graphical.json` | MVP-01 回归 |
 | `shot_01`~`shot_07*.png` | 本轮图形回归重新生成的 7 张截图 |
 | `log_analysis.md` | 逐份日志的计数与分类说明 |
+
+## 8. 审查发现：存档槽串档与修复
+
+### 8.1 问题
+
+GPT 独立审查指出 `save_slot(slot)` 在换槽时的顺序如下：
+
+1. 从当前 `ChunkStreamer` 收集修改区块；
+2. 为 `slot` 新建 `WorldSave`；
+3. 把第 1 步收集到的对象 `stage_chunks()` 进**新**会话；
+4. `rebind_disk_provider(新会话)`。
+
+第 3 步把旧槽 A 的世界修改直接写进了新槽 B 的会话，随后 `save_world()` 落盘，B 从此含有 A 的区块。这违反 MVP-02A 的槽隔离要求。
+
+成因：旧实现把“另存为”和“切换世界”当成同一件事，认为必须先 stage 才能让 rebind 装回编辑后的数据；实际上 rebind 只需要从**目标会话**恢复，不需要旧会话的对象。
+
+### 8.2 修复
+
+按 2.6 的五步顺序重写 `_switch_slot_and_save()`：
+
+- 当前槽先落进自己的文件（未保存的修改不会丢，也不会流到别处）；
+- 目标槽存在则读盘、不存在则新世界；
+- 不在任何位置 stage 旧槽对象；
+- 目标提交失败时回滚会话与 provider；
+- 成功后把内存迷雾切换为目标槽的数据。
+
+新增 `last_switch_error()`，让调用方能区分“切换失败”与“同槽保存失败”。
+
+### 8.3 测试有效性的验证
+
+为确认新测试真能捕获该缺陷，而不仅仅是“改完恰好通过”，把修复前的两步（收集 → stage 进目标会话）临时注回代码并运行：
+
+```
+[FAIL] t11_b_session_has_no_a_chunk session
+[FAIL] t11_b_regenerates_a_tile tile=5 generated=4 (A wrote 5)
+[FAIL] t11_b_file_has_no_a_chunk ["1,1"]
+[FAIL] t11_b_file_only_own_chunk ["1,1", "2,2"]
+[FAIL] t11_b_file_has_no_a_tile chunk missing in B
+[FAIL] t11_existing_b_has_no_a_edit tile=5 (A wrote 5)
+[MVP02A_PERSISTENCE_RESULT] ok=false passed=115/121 mode=full
+```
+
+6 项失败全部集中在“B 里出现了 A 的 `1,1`”，与审查描述的现象一致。移除注入后重跑即 121/121。
+
+### 8.4 对 MVP-01 回归的连带适配
+
+`save_slot()` 换槽语义收紧后，`exploration_driver.gd` 里原本 `save_slot("mvp01_test")` 的写法变成了“从 `default` 槽切换到全新 `mvp01_test`”，存档里自然没有探索数据（干净环境下实测 `[FAIL] save_contains_exploration cells=0`）。
+
+适配方式：保存 / 读取往返改用当前会话槽 `session_slot()`，**断言一条未改**、数量仍为 31 / 38。这是测试代码的槽选择调整，不是放宽校验。
+
+验证数据：headless 31/31 `ok=true`；图形 38/38 `ok=true`，7 张截图重新生成。

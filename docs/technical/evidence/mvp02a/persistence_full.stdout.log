@@ -1,7 +1,9 @@
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
 
 [vortarisecs] world created
 [EXPECTED_FAILURE_INJECTION] world.json replaced by a directory; the next WorldSave error is deliberate
+[EXPECTED_FAILURE_INJECTION] current slot world.json replaced by a directory; the next WorldSave error is deliberate
 [PERSIST_REPORT] user://mvp02a_persistence_report.json
 [PERSIST_CHECKS]
 [PASS] initial_chunks_loaded active=49
@@ -38,7 +40,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t4_file_tile_from_new_instance file_tile=5 expected=5
 [PASS] t5_tile_edit_applied chunk=(3, 3)
 [PASS] t5_chunk_unloaded_to_cache chunk=(3, 3)
-[PASS] t5_apply_queued_before_save chunk=(3, 3) queue=94
+[PASS] t5_apply_queued_before_save chunk=(3, 3) queue=93
 [PASS] t5_chunk_not_active_yet chunk=(3, 3)
 [PASS] t5_save_ok 
 [PASS] t5_file_tile_from_new_instance file_tile=5 expected=5
@@ -55,13 +57,13 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t7_round1_save 
 [PASS] t7_round2_edit chunk=2,1
 [PASS] t7_round2_save 
-[PASS] t7_round2_file_has_both ["-6,-7", "1,1", "2,1"]
+[PASS] t7_round2_file_has_both ["1,1", "2,1"]
 [PASS] t7_load_ok 
 [PASS] t7_restored_a tile
 [PASS] t7_restored_b tile
 [PASS] t7_round3_edit chunk=3,1
 [PASS] t7_round3_save 
-[PASS] t7_round3_file_has_all ["-6,-7", "1,1", "2,1", "3,1"]
+[PASS] t7_round3_file_has_all ["1,1", "2,1", "3,1"]
 [PASS] t7_round3_file_tile_a tile
 [PASS] t7_round3_file_tile_c tile
 [PASS] t8_tile_edit_applied chunk=1,2
@@ -87,5 +89,43 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t10_present_exploration_loads 
 [PASS] t10_present_exploration_not_legacy legacy flag
 [PASS] t10_present_exploration_preserved cells=2
+[PASS] t11_a_session_ready slot=mvp02a_iso_a
+[PASS] t11_a_edit chunk=1,1
+[PASS] t11_a_save 
+[PASS] t11_a_file_value file_tile=5
+[PASS] t11_a_edit_unsaved chunk=1,1 local=4,4
+[PASS] t11_switch_to_new_slot 
+[PASS] t11_switch_to_new_slot_adopted slot=mvp02a_iso_b
+[PASS] t11_unsaved_edit_flushed_to_a file_tile=2
+[PASS] t11_b_session_has_no_a_chunk session
+[PASS] t11_b_regenerates_a_tile tile=4 generated=4 (A wrote 5)
+[PASS] t11_b_file_has_no_a_chunk []
+[PASS] t11_b_edit chunk=2,2
+[PASS] t11_b_save 
+[PASS] t11_a_file_keeps_first_edit tile
+[PASS] t11_a_file_keeps_unsaved_edit tile
+[PASS] t11_a_file_only_own_chunk ["1,1"]
+[PASS] t11_b_file_keeps_own_edit tile
+[PASS] t11_b_file_only_own_chunk ["2,2"]
+[PASS] t11_b_file_has_no_a_tile chunk missing in B
+[PASS] t11_switch_back_to_a 
+[PASS] t11_a_memory_keeps_edit tile=5
+[PASS] t11_a_memory_has_no_b_edit tile=0 (B wrote 3)
+[PASS] t11_switch_to_existing_b 
+[PASS] t11_existing_b_keeps_own_edit tile=3
+[PASS] t11_existing_b_has_no_a_edit tile=4 (A wrote 5)
+[PASS] t11_switch_to_fresh_c 
+[PASS] t11_c_session_empty count=0
+[PASS] t11_c_file_empty []
+[PASS] t11_c_regenerates_tile tile=4
+[PASS] t11_unreadable_target_written version=99
+[PASS] t11_unreadable_target_fails target slot 'mvp02a_iso_bad' could not be loaded: version mismatch: 99 (expected 1)
+[PASS] t11_unreadable_target_keeps_slot slot=mvp02a_iso_c
+[PASS] t11_unreadable_target_error target slot 'mvp02a_iso_bad' could not be loaded: version mismatch: 99 (expected 1)
+[PASS] t11_unreadable_target_world_usable world still readable
+[PASS] t11_blocked_current_slot_created world.json is a directory
+[PASS] t11_blocked_current_slot_aborts current slot 'mvp02a_iso_c' could not be saved: cannot replace user://saves/mvp02a_iso_c/world.json (rename error 1)
+[PASS] t11_blocked_current_slot_keeps_slot slot=mvp02a_iso_c
+[PASS] t11_blocked_current_slot_error current slot 'mvp02a_iso_c' could not be saved: cannot replace user://saves/mvp02a_iso_c/world.json (rename error 1)
 
-[MVP02A_PERSISTENCE_RESULT] ok=true passed=83/83 mode=full
+[MVP02A_PERSISTENCE_RESULT] ok=true passed=121/121 mode=full

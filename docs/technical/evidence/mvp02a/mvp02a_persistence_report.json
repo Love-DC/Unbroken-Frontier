@@ -32,6 +32,158 @@
       "detail": "cells=2",
       "ok": true
     },
+    "t11_a_edit": {
+      "detail": "chunk=1,1",
+      "ok": true
+    },
+    "t11_a_edit_unsaved": {
+      "detail": "chunk=1,1 local=4,4",
+      "ok": true
+    },
+    "t11_a_file_keeps_first_edit": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t11_a_file_keeps_unsaved_edit": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t11_a_file_only_own_chunk": {
+      "detail": "[\"1,1\"]",
+      "ok": true
+    },
+    "t11_a_file_value": {
+      "detail": "file_tile=5",
+      "ok": true
+    },
+    "t11_a_memory_has_no_b_edit": {
+      "detail": "tile=0 (B wrote 3)",
+      "ok": true
+    },
+    "t11_a_memory_keeps_edit": {
+      "detail": "tile=5",
+      "ok": true
+    },
+    "t11_a_save": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_a_session_ready": {
+      "detail": "slot=mvp02a_iso_a",
+      "ok": true
+    },
+    "t11_b_edit": {
+      "detail": "chunk=2,2",
+      "ok": true
+    },
+    "t11_b_file_has_no_a_chunk": {
+      "detail": "[]",
+      "ok": true
+    },
+    "t11_b_file_has_no_a_tile": {
+      "detail": "chunk missing in B",
+      "ok": true
+    },
+    "t11_b_file_keeps_own_edit": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t11_b_file_only_own_chunk": {
+      "detail": "[\"2,2\"]",
+      "ok": true
+    },
+    "t11_b_regenerates_a_tile": {
+      "detail": "tile=4 generated=4 (A wrote 5)",
+      "ok": true
+    },
+    "t11_b_save": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_b_session_has_no_a_chunk": {
+      "detail": "session",
+      "ok": true
+    },
+    "t11_blocked_current_slot_aborts": {
+      "detail": "current slot 'mvp02a_iso_c' could not be saved: cannot replace user://saves/mvp02a_iso_c/world.json (rename error 1)",
+      "ok": true
+    },
+    "t11_blocked_current_slot_created": {
+      "detail": "world.json is a directory",
+      "ok": true
+    },
+    "t11_blocked_current_slot_error": {
+      "detail": "current slot 'mvp02a_iso_c' could not be saved: cannot replace user://saves/mvp02a_iso_c/world.json (rename error 1)",
+      "ok": true
+    },
+    "t11_blocked_current_slot_keeps_slot": {
+      "detail": "slot=mvp02a_iso_c",
+      "ok": true
+    },
+    "t11_c_file_empty": {
+      "detail": "[]",
+      "ok": true
+    },
+    "t11_c_regenerates_tile": {
+      "detail": "tile=4",
+      "ok": true
+    },
+    "t11_c_session_empty": {
+      "detail": "count=0",
+      "ok": true
+    },
+    "t11_existing_b_has_no_a_edit": {
+      "detail": "tile=4 (A wrote 5)",
+      "ok": true
+    },
+    "t11_existing_b_keeps_own_edit": {
+      "detail": "tile=3",
+      "ok": true
+    },
+    "t11_switch_back_to_a": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_switch_to_existing_b": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_switch_to_fresh_c": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_switch_to_new_slot": {
+      "detail": "",
+      "ok": true
+    },
+    "t11_switch_to_new_slot_adopted": {
+      "detail": "slot=mvp02a_iso_b",
+      "ok": true
+    },
+    "t11_unreadable_target_error": {
+      "detail": "target slot 'mvp02a_iso_bad' could not be loaded: version mismatch: 99 (expected 1)",
+      "ok": true
+    },
+    "t11_unreadable_target_fails": {
+      "detail": "target slot 'mvp02a_iso_bad' could not be loaded: version mismatch: 99 (expected 1)",
+      "ok": true
+    },
+    "t11_unreadable_target_keeps_slot": {
+      "detail": "slot=mvp02a_iso_c",
+      "ok": true
+    },
+    "t11_unreadable_target_world_usable": {
+      "detail": "world still readable",
+      "ok": true
+    },
+    "t11_unreadable_target_written": {
+      "detail": "version=99",
+      "ok": true
+    },
+    "t11_unsaved_edit_flushed_to_a": {
+      "detail": "file_tile=2",
+      "ok": true
+    },
     "t1_chunk_active": {
       "detail": "chunk=(1, 1)",
       "ok": true
@@ -117,7 +269,7 @@
       "ok": true
     },
     "t3_eviction_counter": {
-      "detail": "{ \"cache_size\": 256, \"cache_limit\": 256, \"evicted_modified_staged\": 1, \"evicted_unmodified\": 93 }",
+      "detail": "{ \"cache_size\": 256, \"cache_limit\": 256, \"evicted_modified_staged\": 1, \"evicted_modified_unstaged\": 0, \"evicted_unmodified\": 93 }",
       "ok": true
     },
     "t3_file_tile_from_new_instance": {
@@ -157,7 +309,7 @@
       "ok": true
     },
     "t5_apply_queued_before_save": {
-      "detail": "chunk=(3, 3) queue=94",
+      "detail": "chunk=(3, 3) queue=93",
       "ok": true
     },
     "t5_chunk_not_active_yet": {
@@ -241,7 +393,7 @@
       "ok": true
     },
     "t7_round2_file_has_both": {
-      "detail": "[\"-6,-7\", \"1,1\", \"2,1\"]",
+      "detail": "[\"1,1\", \"2,1\"]",
       "ok": true
     },
     "t7_round2_save": {
@@ -253,7 +405,7 @@
       "ok": true
     },
     "t7_round3_file_has_all": {
-      "detail": "[\"-6,-7\", \"1,1\", \"2,1\", \"3,1\"]",
+      "detail": "[\"1,1\", \"2,1\", \"3,1\"]",
       "ok": true
     },
     "t7_round3_file_tile_a": {
@@ -343,7 +495,8 @@
     "session bootstrap mvp02a_apply ok=true slot=mvp02a_apply",
     "session bootstrap mvp02a_negative ok=true slot=mvp02a_negative",
     "session bootstrap mvp02a_repeat ok=true slot=mvp02a_repeat",
-    "session bootstrap mvp02a_fail ok=true slot=mvp02a_fail"
+    "session bootstrap mvp02a_fail ok=true slot=mvp02a_fail",
+    "session bootstrap mvp02a_iso_a ok=true slot=mvp02a_iso_a"
   ],
   "ok": true,
   "os": "Windows"
