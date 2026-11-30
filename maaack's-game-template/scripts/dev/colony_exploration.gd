@@ -11,6 +11,7 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
+const PowerGridScript = preload("res://scripts/world/power_grid.gd")
 
 @export var vision_radius: int = 8
 @export var enable_camera_follow: bool = true
@@ -206,9 +207,9 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
-		# Prototype build/research hotkeys (see docs): B place bench, X demolish,
-		# R research the next available node at the hovered bench. They call the
-		# same public methods the tests use, so there is no second code path.
+		# Prototype hotkeys: B place bench, G place generator, W place conduit,
+		# X demolish, R research the next available node at the hovered bench.
+		# They call the same public methods the tests use, so there is one code path.
 		var kb: InputEventKey = event as InputEventKey
 		if not kb.pressed or kb.echo:
 			return
@@ -216,6 +217,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		match kb.keycode:
 			KEY_B:
 				place_building(BuildingTypesScript.TYPE_RESEARCH_BENCH, tile)
+			KEY_G:
+				place_building(BuildingTypesScript.TYPE_BASIC_GENERATOR, tile)
+			KEY_W:
+				place_building(BuildingTypesScript.TYPE_POWER_CONDUIT, tile)
 			KEY_X:
 				var hovered: Dictionary = building_at(tile)
 				if not hovered.is_empty():
@@ -957,6 +962,16 @@ func next_building_id() -> int:
 
 func colony_modified() -> bool:
 	return bool(colony.get("modified")) if colony != null else false
+
+
+## Power topology is derived from saved building positions; no derived network
+## state is stored in ColonyState or WorldSave.
+func power_summary() -> Dictionary:
+	return PowerGridScript.evaluate_colony(colony)
+
+
+func building_is_powered(building_id: String) -> bool:
+	return PowerGridScript.building_is_powered(power_summary(), building_id)
 
 
 func research_unlocked() -> Array:
