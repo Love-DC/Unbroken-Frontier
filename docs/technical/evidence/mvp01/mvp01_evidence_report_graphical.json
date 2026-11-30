@@ -1,0 +1,108 @@
+{
+  "checks": {
+    "apply_exploration": {
+      "detail": "",
+      "ok": true
+    },
+    "exploration_roundtrip": {
+      "detail": "restored=1515 expected=1515",
+      "ok": true
+    },
+    "left_click_select": {
+      "detail": "selected=0",
+      "ok": true
+    },
+    "legacy_exploration_default": {
+      "detail": "legacy flag",
+      "ok": true
+    },
+    "legacy_save_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_save_written": {
+      "detail": "",
+      "ok": true
+    },
+    "load_world": {
+      "detail": "",
+      "ok": true
+    },
+    "negative_coords": {
+      "detail": "chunk=(-2, -1)",
+      "ok": true
+    },
+    "negative_explored": {
+      "detail": "state=2",
+      "ok": true
+    },
+    "reveal_on_move": {
+      "detail": "target=2",
+      "ok": true
+    },
+    "right_click_command_accepted": {
+      "detail": "",
+      "ok": true
+    },
+    "right_click_move": {
+      "detail": "from=(24.0, 24.0) to=(792.0, 24.0)",
+      "ok": true
+    },
+    "save_contains_exploration": {
+      "detail": "cells=1515",
+      "ok": true
+    },
+    "save_world": {
+      "detail": "",
+      "ok": true
+    },
+    "shot_01_initial_three_states": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp01/shot_01_initial_three_states.png",
+      "ok": true
+    },
+    "shot_02_after_move_revealed": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp01/shot_02_after_move_revealed.png",
+      "ok": true
+    },
+    "shot_03_explored_but_dim": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp01/shot_03_explored_but_dim.png",
+      "ok": true
+    },
+    "shot_04_negative_coords": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp01/shot_04_negative_coords.png",
+      "ok": true
+    },
+    "shot_05_after_save_restore": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp01/shot_05_after_save_restore.png",
+      "ok": true
+    },
+    "state_explored_dim": {
+      "detail": "old=1",
+      "ok": true
+    },
+    "state_unexplored": {
+      "detail": "far=0",
+      "ok": true
+    },
+    "state_visible": {
+      "detail": "center=2",
+      "ok": true
+    },
+    "union_keeps_visible": {
+      "detail": "union_tile=2",
+      "ok": true
+    },
+    "union_multiple_colonists": {
+      "detail": "colonists=2",
+      "ok": true
+    },
+    "unload_reload_keeps_exploration": {
+      "detail": "before=1318 after=1515",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "ok": true,
+  "os": "Windows",
+  "timings": {}
+}

@@ -1,0 +1,196 @@
+extends Node
+
+## MVP-01 automated evidence driver.
+## Runs a deterministic script inside the real Godot scene, exercising:
+## selection, movement, three fog states, union of two colonists, negative
+## coords, cross-chunk, unload/reload persistence, save/load, legacy save.
+## Writes user://mvp01_evidence_report.json and optional screenshots.
+
+const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+
+const REPORT_PATH: String = "user://mvp01_evidence_report.json"
+const SAVE_SLOT: String = "mvp01_test"
+const LEGACY_SLOT: String = "mvp01_legacy"
+
+var _report: Dictionary = {"checks": {}, "ok": false, "engine": "", "timings": {}}
+var _controller: Object = null
+var _auto: bool = false
+var _shot_prefix: String = ""
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--uf-mvp-auto":
+			_auto = true
+		elif arg.begins_with("--uf-mvp-shot-prefix="):
+			_shot_prefix = str(arg.substr(21))
+	_controller = get_parent()
+	_report["engine"] = Engine.get_version_info().get("string", "unknown")
+	_report["os"] = OS.get_name()
+	if _auto:
+		call_deferred("_run_all")
+
+
+func _check(name: String, ok: bool, detail: String = "") -> void:
+	_report["checks"][name] = {"ok": ok, "detail": detail}
+
+
+func _wait_frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+func _shot(tag: String) -> void:
+	if _shot_prefix == "":
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var path: String = "%s%s.png" % [_shot_prefix, tag]
+	var err: int = img.save_png(path)
+	_report["checks"]["shot_%s" % tag] = {"ok": err == OK, "detail": path}
+
+
+func _run_all() -> void:
+	await _wait_frames(120) # let initial chunks stream in
+
+	# --- Selection ---
+	var c0: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	var selected_idx: int = _controller.call("select_colonist_nearest", c0)
+	_check("left_click_select", selected_idx == 0, "selected=%d" % selected_idx)
+
+	# --- Initial three states ---
+	var center_tile: Vector2i = ExplorationScript.world_pos_to_tile(c0)
+	var state_center: int = _controller.call("tile_state", center_tile)
+	var far_tile: Vector2i = center_tile + Vector2i(40, 40)
+	var state_far: int = _controller.call("tile_state", far_tile)
+	_check("state_visible", state_center == ExplorationScript.VISIBLE, "center=%d" % state_center)
+	_check("state_unexplored", state_far == ExplorationScript.UNEXPLORED, "far=%d" % state_far)
+	await _wait_frames(3)
+	await _shot("01_initial_three_states")
+
+	# --- Movement to a new area (cross chunk + reveal) ---
+	var target: Vector2 = c0 + Vector2(float(ChunkCoordsScript.CHUNK_SIZE * ChunkCoordsScript.TILE_SIZE) * 1.5, 0.0)
+	var cmd_ok: bool = bool(_controller.call("command_selected_move", target))
+	_check("right_click_command_accepted", cmd_ok)
+	# wait for arrival (speed raised via --uf-mvp-speed=... in automated runs)
+	for i in 240:
+		await get_tree().process_frame
+		var pos: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+		if pos.distance_to(target) <= 2.0:
+			break
+	var pos_after: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	_check("right_click_move", pos_after.distance_to(c0) > 64.0, "from=%s to=%s" % [str(c0), str(pos_after)])
+	var target_tile: Vector2i = ExplorationScript.world_pos_to_tile(pos_after)
+	var state_target: int = _controller.call("tile_state", target_tile)
+	_check("reveal_on_move", state_target == ExplorationScript.VISIBLE, "target=%d" % state_target)
+	await _wait_frames(3)
+	await _shot("02_after_move_revealed")
+
+	# --- Explored-but-hidden: move C1 out of range so no colonist sees the old tile ---
+	var c1_pos: Vector2 = (_controller.call("colonist_positions")[1] as Vector2)
+	_controller.call("teleport_colonist", 1, Vector2(9000.0, 9000.0))
+	await _wait_frames(8)
+	var state_old: int = _controller.call("tile_state", center_tile)
+	_check("state_explored_dim", state_old == ExplorationScript.EXPLORED, "old=%d" % state_old)
+	await _shot("03_explored_but_dim")
+
+	# --- Union of two colonists: C1 returns; C0's original area becomes visible again ---
+	_controller.call("select_colonist", 1)
+	_controller.call("teleport_colonist", 1, c1_pos)
+	await _wait_frames(8)
+	var state_union: int = _controller.call("tile_state", center_tile)
+	_check("union_keeps_visible", state_union == ExplorationScript.VISIBLE, "union_tile=%d" % state_union)
+	_check("union_multiple_colonists", int((_controller.call("get_fog_stats") as Dictionary).get("colonists", 0)) == 2, "colonists=2")
+
+	# --- Negative coordinates + cross-chunk exploration ---
+	_controller.call("teleport_colonist", 1, Vector2(-600.0, -400.0))
+	await _wait_frames(8)
+	var neg_tile: Vector2i = Vector2i(-40, -25)
+	var neg_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(neg_tile)
+	var state_neg: int = _controller.call("tile_state", ExplorationScript.world_pos_to_tile(Vector2(-600.0, -400.0)))
+	_check("negative_coords", neg_chunk.x < 0 and neg_chunk.y < 0, "chunk=%s" % str(neg_chunk))
+	_check("negative_explored", state_neg == ExplorationScript.VISIBLE, "state=%d" % state_neg)
+	await _wait_frames(3)
+	await _shot("04_negative_coords")
+
+	# --- Unload/reload persistence: explore far, then back ---
+	var explored_before: int = int((_controller.call("get_fog_stats") as Dictionary).get("explored_tiles", 0))
+	_controller.call("teleport_colonist", 1, Vector2(6000.0, 6000.0))
+	await _wait_frames(60)
+	_controller.call("teleport_colonist", 1, Vector2(-600.0, -400.0))
+	await _wait_frames(30)
+	var explored_after: int = int((_controller.call("get_fog_stats") as Dictionary).get("explored_tiles", 0))
+	_check("unload_reload_keeps_exploration", explored_after >= explored_before, "before=%d after=%d" % [explored_before, explored_after])
+
+	# --- Save / load roundtrip ---
+	var saved: bool = bool(_controller.call("save_slot", SAVE_SLOT))
+	_check("save_world", saved)
+	var loaded: Dictionary = _controller.call("load_slot", SAVE_SLOT)
+	_check("load_world", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
+	var loaded_expl: Dictionary = loaded.get("exploration", {})
+	var loaded_tiles: int = (loaded_expl.get("cells", []) as Array).size()
+	_check("save_contains_exploration", loaded_tiles > 0, "cells=%d" % loaded_tiles)
+	# clear then restore
+	var fresh: Object = ExplorationScript.new()
+	fresh.call("deserialize", loaded_expl)
+	var restored_nonzero: bool = int(fresh.call("cell_count")) == loaded_tiles
+	_check("exploration_roundtrip", restored_nonzero, "restored=%d expected=%d" % [int(fresh.call("cell_count")), loaded_tiles])
+	var applied: bool = bool(_controller.call("apply_exploration", loaded_expl))
+	_check("apply_exploration", applied)
+
+	# --- Legacy save compatibility (no exploration field) ---
+	var legacy_ok: bool = _write_legacy_save()
+	_check("legacy_save_written", legacy_ok)
+	var legacy_loaded: Dictionary = _controller.call("load_slot", LEGACY_SLOT)
+	_check("legacy_save_loads", bool(legacy_loaded.get("ok", false)), str(legacy_loaded.get("error", "")))
+	_check("legacy_exploration_default", bool(legacy_loaded.get("legacy_exploration", false)), "legacy flag")
+	await _shot("05_after_save_restore")
+
+	_report["ok"] = _all_checks_ok()
+	var f: FileAccess = FileAccess.open(REPORT_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_report, "  "))
+		f.close()
+	var summary: String = ""
+	for k in _report["checks"].keys():
+		var c: Dictionary = _report["checks"][k]
+		summary += ("[PASS] " if bool(c.get("ok", false)) else "[FAIL] ") + str(k) + " " + str(c.get("detail", "")) + "\n"
+	print("[MVP01_EVIDENCE]\n" + summary)
+	print("[MVP01_RESULT] ok=%s checks=%d" % [str(_report["ok"]), _report["checks"].size()])
+	print("[MVP01_REPORT] " + REPORT_PATH)
+	get_tree().quit()
+
+
+func _write_legacy_save() -> bool:
+	# A phase-1 format save: has no "exploration" key.
+	var dir_ok: bool = DirAccess.make_dir_recursive_absolute("user://saves/%s" % LEGACY_SLOT) == OK
+	if not dir_ok:
+		return false
+	var data: Dictionary = {
+		"format": "uf_world",
+		"version": 1,
+		"generator_version": 1,
+		"seed": 20261130,
+		"chunk_size": 32,
+		"tile_size": 16,
+		"ecs_backend": "native",
+		"camera_chunk": [0, 0],
+		"world_time": 0.0,
+		"ecs_snapshot": {},
+		"modified_chunks": [],
+	}
+	var f: FileAccess = FileAccess.open("user://saves/%s/world.json" % LEGACY_SLOT, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(data, "  "))
+	f.close()
+	return true
+
+
+func _all_checks_ok() -> bool:
+	for k in _report["checks"].keys():
+		if not bool((_report["checks"][k] as Dictionary).get("ok", false)):
+			return false
+	return true

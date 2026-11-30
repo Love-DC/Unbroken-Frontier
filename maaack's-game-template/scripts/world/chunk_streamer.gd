@@ -176,6 +176,16 @@ func _flush_dirty() -> void:
 			_disk_provider.call("save_modified_chunk", data)
 			data.modified = false
 
+## Read-only terrain lookup for active chunks (used by fog vision).
+## Returns -1 when the chunk is not currently active.
+func get_terrain_at(world_tile: Vector2i) -> int:
+	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var data_v: Variant = _active.get(CoordsScript.chunk_key(chunk), null)
+	if data_v == null:
+		return -1
+	return (data_v as Object).get_tile(CoordsScript.world_to_local_tile(world_tile))
+
+
 func get_debug_stats() -> Dictionary:
 	return {
 		"seed": CoordsScript.SEED,
