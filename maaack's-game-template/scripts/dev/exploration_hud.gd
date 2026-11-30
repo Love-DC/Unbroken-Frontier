@@ -1,7 +1,9 @@
 extends CanvasLayer
 
-## MVP-01 HUD. Shows fog/vision stats and selected colonist status.
-## Enabled with --uf-mvp-hud, or via bind() from the scene controller.
+## Shared dev HUD: fog/vision stats, colony buildings/research and the selected
+## colonist. Enabled with --uf-mvp-hud, or via bind() from the scene controller.
+## Every stage since MVP-01 reuses this panel, so the title names the newest
+## implemented stage instead of the stage that introduced the HUD.
 
 var _label: Label = null
 var _controller: Object = null
@@ -41,7 +43,7 @@ func _process(_delta: float) -> void:
 		var p: Vector2 = positions[i]
 		pos_text += "C%d: (%d,%d)\n" % [i, int(p.x), int(p.y)]
 	_label.text = (
-		"Unbroken Frontier - MVP-01 Colonist & Fog\n"
+		"Unbroken Frontier - MVP-02C-A Buildings & Research\n"
 		+ "Vision radius: %d tiles\n" % int(fog_stats.get("vision_radius", 8))
 		+ "Explored: %d   Visible: %d   Newly revealed: %d\n" % [
 			int(fog_stats.get("explored_tiles", 0)),

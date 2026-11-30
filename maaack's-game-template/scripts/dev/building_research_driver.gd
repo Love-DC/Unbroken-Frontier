@@ -129,6 +129,11 @@ func _run_registry_checks() -> void:
 
 
 func _run_placement_checks() -> void:
+	# Evidence frame: an empty colony, so "0 buildings" is visible next to the HUD.
+	_move_camera(BENCH_A_INTERACT)
+	await _wait_frames(10)
+	await _shot("00_empty_colony")
+
 	_check("place_colony_present", bool(_controller.call("colony_present")), "colony state")
 	_check("place_initial_empty", int(_controller.call("building_count")) == 0 and int(_controller.call("next_building_id")) == 1, "empty")
 
@@ -156,6 +161,8 @@ func _run_placement_checks() -> void:
 	_check("place_buildings_of_type", (_controller.call("building_ids") as Array).size() == 2, str(_controller.call("building_ids")))
 	await _wait_frames(3)
 	_check("place_view_draws_both", int(_controller.call("drawn_building_count")) == 2, "drawn=%d" % int(_controller.call("drawn_building_count")))
+	# Evidence frame: both benches drawn by BuildingView, HUD shows 2 buildings.
+	await _shot("01_two_benches_placed")
 
 
 func _run_demolition_checks() -> void:
@@ -193,6 +200,10 @@ func _run_research_checks() -> void:
 	var cycles: float = credited / WORK_PERIOD
 	_check("research_cycle_credits_period", started and credited > 0.0 and absf(cycles - round(cycles)) < 0.0001, "credited=%f cycles=%.2f" % [credited, cycles])
 	_check("research_not_unlocked_early", not (_controller.call("research_unlocked") as Array).has(ResearchTreeScript.TECH_DEEP_DRILLING), "still in progress")
+	# Evidence frame: colonist anchored at the bench, HUD showing live progress.
+	_move_camera(BENCH_A_INTERACT)
+	await _wait_frames(10)
+	await _shot("02_research_in_progress")
 
 	# Walking away cancels the command; accumulated progress is kept, not reset.
 	var before_leave: float = float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING))
@@ -237,7 +248,7 @@ func _run_research_checks() -> void:
 	# Evidence screenshot: bench, colonist and the HUD research readout together.
 	_move_camera(BENCH_A_INTERACT)
 	await _wait_frames(20)
-	await _shot("01_research_bench_and_hud")
+	await _shot("03_both_research_unlocked")
 
 
 func _run_colony_validation_checks() -> void:
