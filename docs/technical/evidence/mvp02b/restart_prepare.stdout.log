@@ -4,7 +4,12 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [MVP02B_PREPARE_CHECKS]
 [PASS] prepare_start_has_ore { "ore_id": 1, "remaining": 3, "ground_id": 0, "ground_count": 0 }
 [PASS] prepare_one_cycle { "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
+[PASS] prepare_memory_tile_found (128, 128)
+[PASS] prepare_memory_observed_live { "ore_id": 1, "ore_remaining": 2, "ground_id": 0, "ground_count": 0 }
+[PASS] prepare_memory_becomes_explored state=1
+[PASS] prepare_memory_snapshot_saved { "ore_id": 1, "ore_remaining": 2, "ground_id": 0, "ground_count": 0 }
 [PASS] prepare_slot mvp02b_restart
 [PASS] prepare_save_ok 
+[PASS] prepare_memory_written_to_file [128.0, 128.0, 2.0, 1.0, 2.0, 0.0, 0.0]
 
-[MVP02B_PREPARE_RESULT] ok=true passed=4/4 mode=prepare
+[MVP02B_PREPARE_RESULT] ok=true passed=9/9 mode=prepare

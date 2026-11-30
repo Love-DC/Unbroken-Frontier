@@ -3,12 +3,14 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [vortarisecs] world created
 [MVP02B_VERIFY_CHECKS]
 [PASS] verify_autoload_ok 
-[PASS] verify_restored_chunks restored=1
+[PASS] verify_restored_chunks restored=2
 [PASS] verify_chunk_active active
 [PASS] verify_remaining { "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
 [PASS] verify_pile { "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
 [PASS] verify_vein_present { "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
 [PASS] verify_no_work_progress { "has_target": false, "working": false, "tile": (0, 0), "progress": 0.0 }
 [PASS] verify_file_state { "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
+[PASS] verify_exploration_memory_restored { "tile": (128, 128), "state": 1, "memory": { "ore_id": 1, "ore_remaining": 2, "ground_id": 0, "ground_count": 0 } }
+[PASS] verify_explored_ore_renders_from_memory dim_iron_vein
 
-[MVP02B_VERIFY_RESULT] ok=true passed=8/8 mode=verify
+[MVP02B_VERIFY_RESULT] ok=true passed=10/10 mode=verify

@@ -2,6 +2,7 @@
 
 - 分支：`feat/mvp-02b-surface-ore-loop`
 - 基线：`main` = `963508717b76ac292aeae09d826f9f2a10ce5665`（MVP-02A 已合并）
+- 本轮验证 HEAD：`ae2d23c9a7063ae25067ab6ef540f553b14dd2ff`（含 GPT 独立审查后的 5 个修复/测试提交）
 - 环境：Godot `4.7.2.stable.official.ed1daf0bf` / Windows
 - 证据目录：`docs/technical/evidence/mvp02b/`
 - 规格：[`docs/production/specs/mvp-02b-surface-ore-loop.md`](../../production/specs/mvp-02b-surface-ore-loop.md)
@@ -57,7 +58,8 @@
 - 新增独立 `TileMapLayer`（场景节点名 `OreLayer`），**不复用**地形 tileset，因此既有 atlas 编号（普通 `0..5`、未探索 `6`、暗色 `7..12`）没有位移。
 - 自有 14 张瓦片：7 种正常状态（无、铁矿脉、铜矿脉、铁堆、铜堆、铁脉+铁堆、铜脉+铜堆）+ 7 张同名暗色版本（`DIM_OFFSET = 7`）。瓦片由 `Image` 在运行时绘制生成，不新增二进制美术资源，铁=冷灰、铜=橙棕色，堆画成半高的碎石形状以便与“未开采矿脉”区分。
 - `_desired_atlas()` 是唯一的迷雾判断点：`UNEXPLORED` 不画、`VISIBLE` 读实时 `ChunkData`、`EXPLORED` 只读 `ExplorationState` 的记忆；任何路径都不会为了刷新记忆去查隐藏区块。
-- `apply_chunk` / `refresh_tiles` / `refresh_tile` / `erase_chunk` 由 `ChunkStreamer` 与 `FogController` 驱动；`ops_since_start()` 只做诊断统计。
+- `apply_chunk` / `refresh_tiles` / `refresh_tile` / `erase_chunk` 由 `ChunkStreamer` 与 `FogController` 驱动；`ops_since_start()` 返回 `{ore_set, ore_erased, drawn_cells}` 的生命周期累计值。
+- 覆盖层写入计数由 `ChunkStreamer._record_ore_view_ops()` 负责：每帧在**队列工作之前**和**之后**各采样一次 `ops_since_start()` 的增量并累加，因此 `FogController.refresh_tiles()` 的重绘、单格采矿刷新、区块 apply / erase 全部被计入，而不是只统计 streamer 自己发起的那几次调用。计数同时给出本帧值（`ore_set_this_frame`）与累计值（`ore_set_total`），并暴露在 `get_tile_ops_stats()` 与 `get_debug_stats()` 中。
 
 ### 2.4 迷雾与资源记忆（`exploration_state.gd`、`fog_controller.gd`）
 
@@ -95,19 +97,31 @@
 
 这些钩子不参与正常玩法路径，均以 `debug_` / 测试辅助命名标注。
 
+### 2.8 加载后恢复迷雾记忆（`colony_exploration.gd`）
+
+`WorldSave.load_world()` 会**校验**探索 payload，但校验通过不等于把记忆装回 `FogController`。这条缝在真实进程重启时被审查发现：`--uf-autoload-save` 启动后，视野只剩出生点周围，远离出生点的 EXPLORED 记忆被静默丢弃。
+
+修复为在两条加载路径上都显式应用：
+
+- `_bind_initial_session()`：`load_world()` 成功后立即 `apply_exploration(result.exploration)`，然后再把 session 交给 streamer；应用失败视为加载失败（`_enter_load_failure`），不启动流送。
+- `load_slot(slot)`：读盘成功、`rebind_disk_provider` 之后同样应用，失败则把返回值改成 `ok=false` 并带上具体错误。
+
+顺序很关键：必须在 streamer 开始加载区块之前应用记忆，否则首批区块的迷雾刷新会以“无记忆”的状态写一遍覆盖层。
+
 ## 3. 实测结果
 
 ### 3.1 汇总
 
 | 套件 | 命令入口 | 结果 | 日志 |
 |---|---|---|---|
-| MVP-02B 全量（headless） | `ore_loop_test.tscn --uf-ore-mode=full` | **145/145 PASS** | `ore_full.stdout/stderr.log` |
-| MVP-02B 全量（图形 + HUD + 截图） | 同上，去掉 `--headless`，加 `--uf-mvp-hud --uf-ore-shot-prefix=` | **148/148 PASS**（含 3 张截图检查） | `ore_full_graphical.*`、`shot_0*.png` |
-| 跨进程重启-准备 | `--uf-ore-mode=prepare --uf-save-slot=mvp02b_restart` | **4/4 PASS** | `restart_prepare.*` |
-| 跨进程重启-校验（新进程） | `--uf-ore-mode=verify --uf-autoload-save` | **8/8 PASS** | `restart_verify.*` |
+| MVP-02B 全量（headless） | `ore_loop_test.tscn --uf-ore-mode=full` | **148/148 PASS** | `ore_full.stdout/stderr.log` |
+| MVP-02B 全量（图形 + HUD + 截图） | 同上，去掉 `--headless`，加 `--uf-mvp-hud --uf-ore-shot-prefix=` | **151/151 PASS**（含 3 张截图检查） | `ore_full_graphical.*`、`shot_0*.png` |
+| 跨进程重启-准备 | `--uf-ore-mode=prepare --uf-save-slot=mvp02b_restart` | **9/9 PASS** | `restart_prepare.*` |
+| 跨进程重启-校验（新进程） | `--uf-ore-mode=verify --uf-autoload-save` | **10/10 PASS** | `restart_verify.*` |
 | 坏档启动-ore | `--uf-ore-mode=broken-start --uf-broken-kind=ore` | **17/17 PASS** | `broken_start_ore.*` |
 | 坏档启动-exploration | `--uf-broken-kind=exploration` | **17/17 PASS** | `broken_start_exploration.*` |
 | 坏档启动-missing-channel | `--uf-broken-kind=missing-channel` | **17/17 PASS** | `broken_start_missing-channel.*` |
+| 反向验证（故意注回旧行为） | 移除两处 `apply_exploration` 后重跑 full / verify | **1 FAIL + 2 FAIL**（应失败） | `counterproof_full.*`、`counterproof_verify.*` |
 | MVP-02A 持久化回归 | `persistence_test.tscn --uf-persist-mode=full` | **174/174 PASS** | `persistence_full.*` |
 | MVP-01 headless | `colony_exploration_test.tscn --uf-mvp-auto` | **31/31 PASS** | `mvp01_headless.*` |
 | MVP-01 图形 | 同上 + `--uf-mvp-hud --uf-mvp-shot-prefix=` | **38/38 PASS**（7 张截图） | `mvp01_graphical.*` |
@@ -116,7 +130,7 @@
 | 存档往返（native / vecs） | `--script res://scripts/world/test_save_roundtrip.gd -- --backend=` | **14/14 PASS ×2** | `regress_save_*.stdout.log`、`save_roundtrip_report_*.json` |
 | ECS 门面（native / vecs） | `--script res://scripts/ecs/test_ecs_facade.gd -- --backend=` | **17/17 PASS ×2** | `regress_ecs_*`、`ecs_facade_report_*.json` |
 
-所有 JSON 报告的 `ok=true` 与 `[FAIL]` 计数为 0 是分别核对的，见第 5 节。
+所有 JSON 报告的 `ok=true` 与 `[FAIL]` 计数为 0 是分别核对的，见第 5 节。本轮所有数字都来自 HEAD `ae2d23c`，`RUN_HEAD.txt` 记录了运行时 `git rev-parse HEAD` 的输出。
 
 ### 3.2 关键观测值（来自实际运行，非推算）
 
@@ -127,16 +141,23 @@
 - 采矿序列（`IRON_TILE`）：`3/0 → 2/1 → 1/2 → 0/3`（剩余量/地面堆数量），单位周期 0.35s（测试参数；默认 1.0s）。
 - 中断：未满一个周期就改移动命令 → 剩余量仍 3、地面堆 0，命令已清除。
 - 隐藏格隔离：把已探索不可见格的真实储量从 2 改成 9，记忆仍为 2，悬停无数据、不可下达采矿命令、渲染为 `dim_iron_both`；随后存盘读取该格的 exploration 记录仍是 `[x, y, terrain, 1, 2, ...]`，即**存的是记忆不是实时值**。
-- 存档实况（`user://saves/mvp02b_ore/world.json`）：`version=2`、`surface_resource_generator_version=1`、`modified_chunks=2`、`exploration.version=2`、`cells=908`，文件 `101626` 字节。
+- 存档实况（`user://saves/mvp02b_ore/world.json`，本轮 headless 运行）：`version=2`、`surface_resource_generator_version=1`、`modified_chunks=2`、`exploration.version=2`、`cells=903`，文件 `101141` 字节（探索格数随殖民者路径在 900 上下浮动，上一次运行为 908 格 / 101626 字节）。
 
 ### 3.3 真实“保存 → 新进程 → 加载”
 
 `prepare` 进程开采 1 个单位后写到 `mvp02b_restart`；`verify` 是**另一个进程**，带 `--uf-autoload-save` 启动，由真实的自动加载路径读盘：
 
-- `verify_autoload_ok`、`verify_restored_chunks=1`；
+- `verify_autoload_ok`、`verify_restored_chunks=2`；
 - 区块激活后实时值为 `{ore_id:1, remaining:2, ground_id:1, ground_count:1}`；
 - 用全新的 `WorldSave` 实例再读磁盘，得到同一组值（`verify_file_state`）；
 - 重启后殖民者无工作目标、进度 0（工作进度不入档）。
+
+**远离出生点的记忆恢复**（本轮新增，`prepare` 与 `verify` 各 5 条）：
+
+1. `prepare` 在世界 `(128,128)`（离出生点 128 格，远超初始半径 16）取一格非海洋地形，把殖民者传送过去、等待区块激活，注入铁矿 `remaining=2`；
+2. 记录该格变为 `EXPLORED` 后的记忆快照，存盘后从**文件里**读回该格记录：`[128, 128, 2, 1, 2, 0, 0]`，即 `ore_id=1`、`ore_remaining=2` 确实写进了档；
+3. `verify` 新进程启动后，该格 `tile_state=1`（EXPLORED）、`get_remembered_ore` 返回 `{ore_id:1, ore_remaining:2}`，与存盘一致；
+4. 把相机移到该格、等区块激活后，覆盖层渲染类型为 `dim_iron_vein`（暗色记忆），说明绘制走的是记忆而非实时数据。
 
 ### 3.4 坏档启动（3 个独立进程）
 
@@ -148,7 +169,31 @@
 - 原文件 sha256 不变；
 - `start_new_world()` 后恢复：`active=49`、新槽可保存，原坏档 sha256 仍不变。
 
-## 4. 本轮自查发现并修复的真实缺陷：JSON 数字类型
+### 3.5 覆盖层操作计数（`ore_overlay_ops_accounted`）
+
+`full` 结束时的观测值：
+
+```
+ore_set_this_frame=4, ore_erased_this_frame=0,
+ore_set_total=17, ore_erased_total=2,
+view_applied=655360, view_erased=461824, view_refreshed=1564,
+max_frame_ops=1024, budget_exceeded=0
+```
+
+断言要求 `ore_set_total > 0 且 ore_erased_total > 0`，即两条路径都有真实写入被记录。此前只统计 streamer 自己发起的调用，`FogController.refresh_tiles()` 的重绘完全不计入，计数偏小且不可信。
+
+### 3.6 反向验证：新断言确实能抓住旧行为
+
+把两处 `apply_exploration` 临时注回旧行为（不应用存档里的探索 payload），重新运行：
+
+| 运行 | 结果 | 失败断言 |
+|---|---|---|
+| `verify`（新进程 + `--uf-autoload-save`） | 8/10，`ok=false` | `verify_exploration_memory_restored {tile:(128,128), state:0, memory:{ore_id:0,...}}`、`verify_explored_ore_renders_from_memory none` |
+| `full`（headless） | 147/148，`ok=false` | `load_slot_restores_exploration saved=323 restored=308` |
+
+即：没有修复时 `(128,128)` 直接退回 `UNEXPLORED`、记忆为空、覆盖层不绘制；`load_slot` 也不会把清空后的状态补回来（只剩流送过程中新看到的 308 格，少于存档的 323 格）。日志见 `counterproof_verify.*` 与 `counterproof_full.*`。验证完成后代码已 `git checkout` 还原，随后所有正式运行都在修复后的代码上重跑。
+
+## 4. 实现期间自查发现并修复的真实缺陷：JSON 数字类型
 
 第一版严格校验写成 `typeof(version) != TYPE_INT`，在真实读盘路径上**会把所有正常存档判为损坏**：Godot 的 `JSON.parse_string()` 只还原出一个数字类型，`2` 读回来是 `2.0`。真实运行立刻暴露：`save_depleted_vein_in_file={}`、`migrate_load_ok` 等 17 项断言失败，日志为 `save version is not an integer`。
 
@@ -162,12 +207,12 @@
 
 ## 5. 日志检查
 
-按 `^ERROR:`、`^WARNING:`、`SCRIPT ERROR`、`Parse Error`、`budget exceeded`、`^[FAIL]` 逐份统计，全部 32 份日志（16 次运行，stdout/stderr 各一份）的 `WARNING`、`SCRIPT ERROR`、`Parse Error`、`budget exceeded`、`[FAIL]` 均为 0。`ERROR` 只出现在三类受控位置：
+按 `^ERROR:`、`^WARNING:`、`SCRIPT ERROR`、`Parse Error`、`budget exceeded`、`^[FAIL]` 逐份统计，全部 36 份日志（18 次运行，stdout/stderr 各一份）的 `WARNING`、`SCRIPT ERROR`、`Parse Error`、`budget exceeded` 均为 0；`[FAIL]` 只在两份**故意的**反向验证日志里出现（1 条、2 条），其余 16 次运行均为 0。`ERROR` 只出现在四类受控位置：
 
 | 类别 | 出现位置 | 说明 |
 |---|---|---|
 | `Capture not registered: 'beehave'.` | 每次进程退出各 1 条 | 插件退出清理路径，02A 已记录的历史基线，未改动插件 |
-| 故意注入的保存失败 | `ore_full` 1 条 | stdout 先打印 `[EXPECTED_FAILURE_INJECTION] ... world.json replaced by a directory`，随后断言的正是 `save_slot == false` 且 dirty 保留 |
+| 故意注入的保存失败 | `ore_full`、`ore_full_graphical`、`counterproof_full` 各 1 条 | stdout 先打印 `[EXPECTED_FAILURE_INJECTION] ... world.json replaced by a directory`，随后断言的正是 `save_slot == false` 且 dirty 保留 |
 | 故意构造的坏档拒绝 | `ore_full` 5 条、`broken_start_*` 各 3 条、`persistence_full` 11 条 | 每条都对应“必须失败”的断言，错误串即断言依据 |
 | `Invalid color name: (...)` | 仅 `regress_save_vecs` 70 条 | vecs 后端既有行为，02A 同项也是 70 条，与本次改动无关 |
 
@@ -175,9 +220,9 @@
 
 ## 6. 未解决的问题与限制
 
-1. **`OreLayer` 的写入没有纳入 1024 ops/帧预算。** 覆盖层在区块应用时一次性绘制该区块的矿物格（最多 1024 格，实际通常个位数），不做分帧限流；`tile_budget_test` 只覆盖 `ChunkStreamer` 的地形写入。当前密度下未观测到掉帧（图形运行 FPS 47–56），但这是一条未量化的假设。
+1. **`OreLayer` 的写入只做计数，不纳入 1024 ops/帧预算。** 覆盖层在区块应用时一次性绘制该区块的矿物格（最多 1024 格，实际通常个位数），不做分帧限流。本轮已让写入量可观测（`ore_set_total` / `ore_erased_total` / 本帧值），但 `tile_budget_test` 仍只对 `ChunkStreamer` 的地形写入设阈值。当前密度下未观测到掉帧（图形运行 FPS 39–56），这是一条未量化的假设，不是已知的达标结论。
 2. **没有碰撞与寻路。** 入场格可能落在未来不可通行地形上；本阶段殖民者直线移动，规格明确不宣称障碍规避。
-3. **探索 payload 体积线性增长。** v2 每格 7 个数字，908 格探索记录已占存档约 88KB（总 101KB）。本阶段不做压缩，后续若探索范围很大需要重新设计（例如分块存储或位压缩）。
+3. **探索 payload 体积线性增长。** v2 每格 7 个数字，约 900 格探索记录已占存档约 88KB（总 101KB）。本阶段不做压缩，后续若探索范围很大需要重新设计（例如分块存储或位压缩）。
 4. **同格混矿不支持。** 一格只能有一种矿种 + 同矿种地面堆，`validate_cell` 会拒绝“铁矿脉 + 铜堆”。
 5. **记忆可过期**是设计选择：`EXPLORED` 格不刷新，玩家看到的是最后观察值，规格允许。
 6. **工作进度不入档**：未完成周期在重启后直接丢失（规格要求），但也意味着“保存后立刻退出”会白干一个周期。
@@ -195,5 +240,7 @@
 `docs/technical/evidence/mvp02b/`：
 
 - 运行日志：`ore_full.*`、`ore_full_graphical.*`、`restart_prepare.*`、`restart_verify.*`、`broken_start_{ore,exploration,missing-channel}.*`、`persistence_full.*`、`mvp01_headless.*`、`mvp01_graphical.*`、`tile_budget.*`、`regress_{chunk_core,save_native,save_vecs,ecs_native,ecs_vecs}.*`（每项 stdout / stderr 分离）
+- 反向验证日志：`counterproof_full.*`、`counterproof_verify.*`（故意注回旧行为，`[FAIL]` 是预期结果）
+- HEAD 绑定：`RUN_HEAD.txt`（运行前 `git rev-parse HEAD` → `ae2d23c9a7063ae25067ab6ef540f553b14dd2ff`）
 - JSON 报告：`mvp02b_ore_report_headless.json`、`mvp02b_ore_report_graphical.json`、`mvp02b_restart_report.json.prepare/.verify`、`mvp02b_broken_report_*.json`、`mvp02a_persistence_report.json`、`mvp01_evidence_report_{headless,graphical}.json`、`tile_budget_report.json`、`chunk_core_report.json`、`save_roundtrip_report_{native,vecs}.json`、`ecs_facade_report_{native,vecs}.json`
 - 截图：`shot_01_depleted_pile_after_reload.png`（耗尽后地面堆，重载后仍为堆）、`shot_02_ore_cluster_visible.png`（视野内矿簇与殖民者）、`shot_03_dim_surface_ore_memory.png`（已探索不可见的暗色记忆）、`mvp01_graphical_0*.png`（MVP-01 三态与负坐标回归）
