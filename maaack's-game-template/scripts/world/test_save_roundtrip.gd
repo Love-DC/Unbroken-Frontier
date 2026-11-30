@@ -60,6 +60,7 @@ func _initialize() -> void:
 	if f != null:
 		f.store_string(JSON.stringify({"format": "uf_world", "version": 999}))
 		f.close()
+	print("[EXPECTED_FAILURE_INJECTION] slot version_mismatch holds version=999; the load error below is deliberate")
 	var mismatch_result: Dictionary = mismatch.load_world()
 	_check("version_guard", not bool(mismatch_result.get("ok", false)) and str(mismatch_result.get("error", "")).begins_with("version mismatch"))
 

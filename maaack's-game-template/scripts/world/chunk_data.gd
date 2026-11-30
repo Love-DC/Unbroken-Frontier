@@ -41,12 +41,37 @@ func serialize() -> Dictionary:
 		"modified": modified,
 	}
 
-func deserialize(data: Dictionary) -> bool:
-	var c: Array = data.get("coord", [])
-	if c.size() != 2:
+## Strict decode. Every field is validated BEFORE any member is assigned, so a
+## rejected record never leaves a half-populated instance behind. Callers must
+## treat false as "this record is unusable", not "skip it and carry on": a
+## skipped record means that chunk's edits are gone for good.
+func deserialize(data: Variant) -> bool:
+	if not (data is Dictionary):
 		return false
-	coord = Vector2i(int(c[0]), int(c[1]))
+	var record: Dictionary = data as Dictionary
+
+	var coords: Variant = record.get("coord", null)
+	if not (coords is Array):
+		return false
+	var pair: Array = coords as Array
+	if pair.size() != 2:
+		return false
+	if not (_is_number(pair[0]) and _is_number(pair[1])):
+		return false
+
+	var payload: Variant = record.get("tiles_b64", null)
+	if not (payload is String):
+		return false
+	var decoded: PackedByteArray = Marshalls.base64_to_raw(payload as String)
+	if decoded.size() != ChunkCoordsScript.CHUNK_SIZE * ChunkCoordsScript.CHUNK_SIZE:
+		return false
+
+	coord = Vector2i(int(pair[0]), int(pair[1]))
 	key = ChunkCoordsScript.chunk_key(coord)
-	tiles = Marshalls.base64_to_raw(str(data.get("tiles_b64", "")))
-	modified = bool(data.get("modified", false))
-	return tiles.size() == ChunkCoordsScript.CHUNK_SIZE * ChunkCoordsScript.CHUNK_SIZE
+	tiles = decoded
+	modified = bool(record.get("modified", false))
+	return true
+
+func _is_number(v: Variant) -> bool:
+	var t: int = typeof(v)
+	return t == TYPE_INT or t == TYPE_FLOAT

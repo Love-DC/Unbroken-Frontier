@@ -185,49 +185,71 @@ func _verify_written(path: String, expected_chunks: int) -> Dictionary:
 
 ## --- Load -----------------------------------------------------------------
 
+## Shared failure shape for load_world(). Load failures are loud on purpose: a
+## caller that ignores `ok` is exactly how a broken save gets overwritten.
+func _load_fail(message: String) -> Dictionary:
+	push_error("[WorldSave:%s] load failed: %s" % [slot, message])
+	return {"ok": false, "error": message}
+
 ## VERSION stays 1 and exploration stays optional so MVP-01 saves keep loading.
 ## generator_version is now mandatory: a missing or mismatching value means the
 ## terrain algorithm cannot be assumed compatible, so the load fails loudly
 ## instead of silently producing a wrong world.
 func load_world() -> Dictionary:
 	if not FileAccess.file_exists(save_path()):
-		return {"ok": false, "error": "save file missing: " + save_path()}
+		return _load_fail("save file missing: " + save_path())
 	var f: FileAccess = FileAccess.open(save_path(), FileAccess.READ)
 	if f == null:
-		return {"ok": false, "error": "cannot open save file, error=%d" % FileAccess.get_open_error()}
+		return _load_fail("cannot open save file, error=%d" % FileAccess.get_open_error())
 	var text: String = f.get_as_text()
 	f.close()
 	var parsed: Variant = JSON.parse_string(text)
 	if not (parsed is Dictionary):
-		return {"ok": false, "error": "save file is not valid JSON"}
+		return _load_fail("save file is not valid JSON")
 	var data: Dictionary = parsed as Dictionary
 	if str(data.get("format", "")) != FORMAT:
-		return {"ok": false, "error": "unknown save format"}
+		return _load_fail("unknown save format")
 	var version: int = int(data.get("version", -1))
 	if version != VERSION:
-		return {"ok": false, "error": "version mismatch: %d (expected %d)" % [version, VERSION]}
+		return _load_fail("version mismatch: %d (expected %d)" % [version, VERSION])
 
 	if not data.has("generator_version"):
-		return {
-			"ok": false,
-			"generator_compatible": false,
-			"error": "missing generator_version: cannot verify terrain compatibility",
-		}
+		var missing: Dictionary = _load_fail("missing generator_version: cannot verify terrain compatibility")
+		missing["generator_compatible"] = false
+		return missing
 	var generator_version: int = int(data.get("generator_version", -1))
 	if generator_version != GENERATOR_VERSION:
-		return {
-			"ok": false,
-			"generator_compatible": false,
-			"error": "generator version mismatch: %d (expected %d)" % [generator_version, GENERATOR_VERSION],
-		}
+		var stale: Dictionary = _load_fail("generator version mismatch: %d (expected %d)" % [generator_version, GENERATOR_VERSION])
+		stale["generator_compatible"] = false
+		return stale
 
-	_modified.clear()
-	var restored_chunks: int = 0
-	for item in (data.get("modified_chunks", []) as Array):
+	# Every chunk record has to decode. A record that is merely skipped would be
+	# regenerated procedurally by the streamer and then dropped from the next
+	# save's payload -- the player's edit would disappear without a single error.
+	# So: validate into a temporary dictionary and reject the WHOLE load on the
+	# first malformed or duplicated record, leaving `_modified` untouched.
+	var raw_chunks: Variant = data.get("modified_chunks", null)
+	if not (raw_chunks is Array):
+		return _load_fail("modified_chunks is not an array (type %d)" % typeof(raw_chunks))
+	var decoded: Dictionary = {}
+	var entries: Array = raw_chunks as Array
+	for i in entries.size():
+		var item: Variant = entries[i]
+		if not (item is Dictionary):
+			return _load_fail("modified_chunks[%d] is not an object (type %d)" % [i, typeof(item)])
 		var chunk: Object = ChunkDataScript.new()
-		if chunk.call("deserialize", item):
-			_modified[str(chunk.key)] = chunk
-			restored_chunks += 1
+		if not bool(chunk.call("deserialize", item)):
+			return _load_fail("modified_chunks[%d] does not decode into a %dx%d chunk" % [i, ChunkCoordsScript.CHUNK_SIZE, ChunkCoordsScript.CHUNK_SIZE])
+		var key: String = str(chunk.key)
+		if key == "":
+			return _load_fail("modified_chunks[%d] has an empty key" % i)
+		if decoded.has(key):
+			return _load_fail("duplicate chunk record: " + key)
+		decoded[key] = chunk
+
+	# Validation finished: only now replace the session's in-memory state.
+	_modified = decoded
+	var restored_chunks: int = decoded.size()
 
 	# Legacy saves have no exploration field; default to empty so callers can
 	# deserialize without a special case. Missing/invalid values never crash.

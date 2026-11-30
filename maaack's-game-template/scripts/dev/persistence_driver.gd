@@ -10,10 +10,14 @@ extends Node
 ## instance; the live session's in-memory dictionary is never used as proof.
 ##
 ## Modes (--uf-persist-mode=):
-##   full    (default) run the eleven persistence tests
+##   full    (default) run the thirteen persistence tests
 ##   prepare write a modified chunk to the restart slot, then quit
 ##   verify  (with --uf-autoload-save) prove the modification survived a real
 ##           process restart, then quit
+##   broken-start
+##           (with --uf-autoload-save --uf-save-slot=mvp02a_broken_start and
+##           --uf-broken-kind=chunk|version|json) prove that a save which cannot
+##           be read does not start a world and cannot be overwritten
 ##
 ## Test-only hook: controller.set_drain_enabled(false) freezes the unified FIFO
 ## so a queued erase / queued apply can be observed deterministically. Normal
@@ -22,9 +26,14 @@ extends Node
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
+const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 
 const REPORT_PATH: String = "user://mvp02a_persistence_report.json"
 const RESTART_REPORT_PATH: String = "user://mvp02a_restart_report.json"
+const BROKEN_REPORT_PREFIX: String = "user://mvp02a_broken_report_"
+
+const BROKEN_SLOT: String = "mvp02a_broken_start"
+const RECOVERED_SLOT: String = "mvp02a_recovered"
 
 const RESTART_SLOT: String = "mvp02a_restart"
 const RESTART_CHUNK := Vector2i(0, 0)
@@ -37,6 +46,9 @@ const CHUNK_MISSING: int = -998
 var _report: Dictionary = {"checks": {}, "ok": false, "engine": "", "os": "", "mode": "", "notes": []}
 var _controller: Object = null
 var _mode: String = "full"
+var _broken_kind: String = "chunk"
+var _broken_hash: String = ""
+var _broken_size: int = -1
 
 
 func _ready() -> void:
@@ -46,7 +58,14 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--uf-persist-mode="):
 			_mode = str(arg.substr(18))
+		elif arg.begins_with("--uf-broken-kind="):
+			_broken_kind = str(arg.substr(17))
 	_report["mode"] = _mode
+	_report["broken_kind"] = _broken_kind
+	# Child _ready() runs before the root controller's _ready(), so the broken
+	# slot can be planted before the autoload path reads it.
+	if _mode == "broken-start":
+		_prepare_broken_slot()
 	call_deferred("_dispatch")
 
 
@@ -56,6 +75,8 @@ func _dispatch() -> void:
 			await _run_prepare()
 		"verify":
 			await _run_verify()
+		"broken-start":
+			await _run_broken_start()
 		_:
 			await _run_full()
 
@@ -183,6 +204,9 @@ func _clear_slot(slot: String) -> void:
 ## and the directory is created with make_dir_absolute() instead.
 func _block_save_path(slot: String) -> bool:
 	var world_json: String = "user://saves/%s/world.json" % slot
+	# make_dir_absolute() needs the parent to exist, and a slot that was never
+	# written does not have one yet.
+	DirAccess.make_dir_recursive_absolute("user://saves/%s" % slot)
 	if FileAccess.file_exists(world_json):
 		DirAccess.remove_absolute(world_json)
 	if DirAccess.dir_exists_absolute(world_json):
@@ -199,15 +223,81 @@ func _unblock_save_path(slot: String) -> void:
 
 
 func _write_raw_slot(slot: String, data: Dictionary) -> bool:
+	return _write_raw_text(slot, JSON.stringify(data, "  "))
+
+
+func _write_raw_text(slot: String, text: String) -> bool:
 	_clear_slot(slot)
 	if DirAccess.make_dir_recursive_absolute("user://saves/%s" % slot) != OK:
 		return false
 	var f: FileAccess = FileAccess.open("user://saves/%s/world.json" % slot, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(data, "  "))
+	f.store_string(text)
 	f.close()
 	return true
+
+
+## A valid save header, so a failure can only come from the chunk payload.
+func _raw_world(chunks: Array) -> Dictionary:
+	return {
+		"format": "uf_world",
+		"version": 1,
+		"generator_version": 1,
+		"seed": ChunkCoordsScript.SEED,
+		"chunk_size": ChunkCoordsScript.CHUNK_SIZE,
+		"tile_size": ChunkCoordsScript.TILE_SIZE,
+		"camera_chunk": [0, 0],
+		"world_time": 0.0,
+		"ecs_snapshot": {},
+		"modified_chunks": chunks,
+	}
+
+
+func _chunk_record(c: Vector2i, local: Vector2i, id: int) -> Dictionary:
+	var data: Object = ChunkDataScript.new(c)
+	data.call("set_tile", local, id)
+	return data.call("serialize")
+
+
+## SHA-256 of the slot's world.json, or a marker when the file is gone. Used to
+## prove a refused save really left the original bytes alone.
+func _slot_hash(slot: String) -> String:
+	var path: String = "user://saves/%s/world.json" % slot
+	if not FileAccess.file_exists(path):
+		return "MISSING"
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(bytes)
+	return ctx.finish().hex_encode()
+
+
+## Plant an unreadable save before the controller's _ready() runs the autoload.
+func _prepare_broken_slot() -> void:
+	_clear_slot(RECOVERED_SLOT)
+	var good: Dictionary = _chunk_record(Vector2i(4, 4), Vector2i(1, 1), 6)
+	match _broken_kind:
+		"version":
+			var stale: Dictionary = _raw_world([])
+			stale["generator_version"] = 999
+			_write_raw_slot(BROKEN_SLOT, stale)
+		"json":
+			_write_raw_text(BROKEN_SLOT, "{ this file was never valid json")
+		_:
+			var mixed: Dictionary = _raw_world([
+				good,
+				{"coord": [5, 4], "tiles_b64": "AAAA", "modified": true},
+			])
+			_write_raw_slot(BROKEN_SLOT, mixed)
+	_broken_hash = _slot_hash(BROKEN_SLOT)
+	_broken_size = -1
+	var path: String = "user://saves/%s/world.json" % BROKEN_SLOT
+	if FileAccess.file_exists(path):
+		_broken_size = FileAccess.get_file_as_bytes(path).size()
+	_report["broken_slot"] = BROKEN_SLOT
+	_report["broken_hash"] = _broken_hash
+	_report["broken_size"] = _broken_size
 
 
 ## Bootstrap the slot's session and let the rebind re-apply queue settle.
@@ -238,6 +328,8 @@ func _run_full() -> void:
 	_t9_generator_version()
 	_t10_legacy_exploration()
 	await _t11_slot_isolation()
+	await _t12_target_commit_rollback()
+	await _t13_strict_load()
 
 	_report["ok"] = _all_checks_ok()
 	_write_report(REPORT_PATH)
@@ -504,6 +596,7 @@ func _t9_generator_version() -> void:
 	stale["generator_version"] = 999
 
 	_check("t9_files_written", _write_raw_slot("mvp02a_gen_ok", matching) and _write_raw_slot("mvp02a_gen_missing", missing) and _write_raw_slot("mvp02a_gen_stale", stale))
+	print("[EXPECTED_FAILURE_INJECTION] slots without/with a wrong generator_version are loaded on purpose; their errors are deliberate")
 
 	var ok_result: Dictionary = WorldSaveScript.new("mvp02a_gen_ok").call("load_world")
 	_check("t9_matching_version_loads", bool(ok_result.get("ok", false)), str(ok_result.get("error", "")))
@@ -653,6 +746,7 @@ func _t11_slot_isolation() -> void:
 
 	# Failure path 1: the target slot exists but cannot be read.
 	_check("t11_unreadable_target_written", _write_raw_slot(SLOT_BAD, {"format": "uf_world", "version": 99}), "version=99")
+	print("[EXPECTED_FAILURE_INJECTION] target slot " + SLOT_BAD + " has version=99; the load error during the switch is deliberate")
 	var slot_before_bad: String = str(_controller.call("session_slot"))
 	_check("t11_unreadable_target_fails", not bool(_controller.call("save_slot", SLOT_BAD)), str(_controller.call("last_switch_error")))
 	_check("t11_unreadable_target_keeps_slot", str(_controller.call("session_slot")) == slot_before_bad, "slot=%s" % str(_controller.call("session_slot")))
@@ -669,6 +763,151 @@ func _t11_slot_isolation() -> void:
 	_check("t11_blocked_current_slot_keeps_slot", str(_controller.call("session_slot")) == slot_before_blocked, "slot=%s" % str(_controller.call("session_slot")))
 	_check("t11_blocked_current_slot_error", str(_controller.call("last_switch_error")).contains("could not be saved"), str(_controller.call("last_switch_error")))
 	_unblock_save_path(SLOT_C)
+
+
+## 12. Cross-slot save: the target slot's commit fails AFTER the provider has
+##     already been rebound. Everything must roll back to the previous slot:
+##     session, provider, live chunk data and fog state.
+func _t12_target_commit_rollback() -> void:
+	const SLOT_X: String = "mvp02a_rb_x"
+	const SLOT_Y: String = "mvp02a_rb_y"
+	const VALUE: int = 4
+	for s in [SLOT_X, SLOT_Y]:
+		_clear_slot(s)
+
+	var chunk_x := Vector2i(3, 1)
+	var local := Vector2i(6, 7)
+	_move_camera_to_chunk(chunk_x)
+	await _wait_frames(120)
+	await _ensure_session(SLOT_X)
+	_check("t12_edit", _modify(chunk_x, local, VALUE), "chunk=3,1 local=6,7")
+	_check("t12_save_x", bool(_controller.call("save_slot", SLOT_X)), str(_controller.call("last_save_error")))
+	_check("t12_x_file_value", _file_tile(SLOT_X, chunk_x, local) == VALUE, "file_tile=%d" % _file_tile(SLOT_X, chunk_x, local))
+
+	var fog_before: String = JSON.stringify(_controller.call("get_fog_stats"))
+	var slot_before: String = str(_controller.call("session_slot"))
+	_check("t12_precondition_tile", int(_controller.call("chunk_tile", chunk_x, local)) == VALUE, "tile=%d" % int(_controller.call("chunk_tile", chunk_x, local)))
+
+	# world.json of the target becomes a directory: it still looks like a fresh
+	# slot (has_save_file()==false), so the switch gets all the way through the
+	# rebind and only then fails on the commit.
+	_check("t12_target_blocked", _block_save_path(SLOT_Y), "world.json is a directory")
+	_check("t12_target_looks_fresh", not bool(WorldSaveScript.new(SLOT_Y).call("has_save_file")), "has_save_file=false")
+	print("[EXPECTED_FAILURE_INJECTION] target slot world.json replaced by a directory; the commit after rebind is deliberate")
+
+	var switched: bool = bool(_controller.call("save_slot", SLOT_Y))
+	var error_text: String = str(_controller.call("last_switch_error"))
+	_check("t12_switch_fails", not switched, error_text)
+	_check("t12_error_names_target_save", error_text.contains("could not be saved"), error_text)
+	_check("t12_session_slot_rolled_back", str(_controller.call("session_slot")) == slot_before, "slot=%s" % str(_controller.call("session_slot")))
+	_check("t12_session_keeps_chunk", bool(_controller.call("session_has_chunk", chunk_x)), "session")
+
+	# The provider must be the old one again: the edited chunk has to come back
+	# from slot X's session, not from procedural generation.
+	await _wait_frames(120)
+	var tile_after: int = int(_controller.call("chunk_tile", chunk_x, local))
+	var generated: int = _generated_tile(chunk_x, local)
+	_check("t12_chunk_data_restored", tile_after == VALUE, "tile=%d expected=%d" % [tile_after, VALUE])
+	_check("t12_chunk_not_regenerated", tile_after != generated, "tile=%d generated=%d" % [tile_after, generated])
+	_check("t12_fog_state_preserved", JSON.stringify(_controller.call("get_fog_stats")) == fog_before, "fog unchanged")
+	_check("t12_target_file_not_written", not FileAccess.file_exists("user://saves/%s/world.json" % SLOT_Y), "still a directory")
+
+	# The old slot stays usable: it can be saved again and reloaded from disk.
+	_unblock_save_path(SLOT_Y)
+	_check("t12_old_slot_still_saves", bool(_controller.call("save_slot", SLOT_X)), str(_controller.call("last_save_error")))
+	_check("t12_old_slot_reloads", _file_tile(SLOT_X, chunk_x, local) == VALUE, "file_tile=%d" % _file_tile(SLOT_X, chunk_x, local))
+
+
+## 13. load_world() must reject a save with any undecodable chunk record instead
+##     of adopting a smaller session, and must not clear state it already holds.
+func _t13_strict_load() -> void:
+	const SLOT_OK: String = "mvp02a_strict_ok"
+	const SLOT_BAD: String = "mvp02a_strict_bad"
+	const SLOT_DUP: String = "mvp02a_strict_dup"
+	for s in [SLOT_OK, SLOT_BAD, SLOT_DUP]:
+		_clear_slot(s)
+
+	var record_a: Dictionary = _chunk_record(Vector2i(1, 1), Vector2i(2, 2), 7)
+	var record_b: Dictionary = _chunk_record(Vector2i(2, 1), Vector2i(3, 3), 8)
+
+	_check("t13_ok_written", _write_raw_slot(SLOT_OK, _raw_world([record_a, record_b])), "two good records")
+	var ok_ws: Object = WorldSaveScript.new(SLOT_OK)
+	var ok_result: Dictionary = ok_ws.call("load_world")
+	_check("t13_valid_save_loads", bool(ok_result.get("ok", false)), str(ok_result.get("error", "")))
+	_check("t13_valid_save_restores_all", int(ok_ws.call("modified_chunk_count")) == 2, "count=%d" % int(ok_ws.call("modified_chunk_count")))
+	_check("t13_valid_save_tile", int((ok_ws.call("load_modified_chunk", ChunkCoordsScript.chunk_key(Vector2i(1, 1))) as Object).call("get_tile", Vector2i(2, 2))) == 7, "tile=7")
+
+	# One bad record among good ones: the whole load is rejected.
+	var malformed: Dictionary = _raw_world([
+		record_a,
+		{"coord": [7, 7], "tiles_b64": "AAAA", "modified": true},
+	])
+	_check("t13_bad_written", _write_raw_slot(SLOT_BAD, malformed), "one malformed record")
+	print("[EXPECTED_FAILURE_INJECTION] slot " + SLOT_BAD + " holds one malformed chunk record; the next load error is deliberate")
+	var bad_ws: Object = WorldSaveScript.new(SLOT_BAD)
+	var bad_result: Dictionary = bad_ws.call("load_world")
+	_check("t13_malformed_chunk_rejected", not bool(bad_result.get("ok", false)), str(bad_result.get("error", "")))
+	_check("t13_error_names_the_entry", str(bad_result.get("error", "")).contains("modified_chunks[1]"), str(bad_result.get("error", "")))
+	_check("t13_no_partial_adoption", int(bad_ws.call("modified_chunk_count")) == 0, "count=%d" % int(bad_ws.call("modified_chunk_count")))
+
+	# A rejected load must leave already-staged state alone: clearing first and
+	# validating later would drop chunks the session legitimately holds.
+	bad_ws.call("save_modified_chunk", ChunkDataScript.new(Vector2i(9, 9)))
+	var before_count: int = int(bad_ws.call("modified_chunk_count"))
+	var rejected_again: Dictionary = bad_ws.call("load_world")
+	_check("t13_rejected_load_fails", not bool(rejected_again.get("ok", false)), str(rejected_again.get("error", "")))
+	_check("t13_rejected_load_keeps_state", int(bad_ws.call("modified_chunk_count")) == before_count and before_count == 1, "count=%d" % int(bad_ws.call("modified_chunk_count")))
+
+	# Duplicate records are corruption too: they would silently collapse.
+	_check("t13_dup_written", _write_raw_slot(SLOT_DUP, _raw_world([record_a, record_b.duplicate(true), record_a.duplicate(true)])), "duplicate key")
+	var dup_ws: Object = WorldSaveScript.new(SLOT_DUP)
+	var dup_result: Dictionary = dup_ws.call("load_world")
+	_check("t13_duplicate_rejected", not bool(dup_result.get("ok", false)), str(dup_result.get("error", "")))
+	_check("t13_duplicate_error", str(dup_result.get("error", "")).contains("duplicate chunk record"), str(dup_result.get("error", "")))
+	_check("t13_duplicate_no_adoption", int(dup_ws.call("modified_chunk_count")) == 0, "count=%d" % int(dup_ws.call("modified_chunk_count")))
+
+
+## --- startup with an unreadable save -------------------------------------
+
+## A save that cannot be read must not be silently replaced by a generated
+## world. This runs as a separate process with --uf-autoload-save so the real
+## startup path is exercised, not a test-only shortcut.
+func _run_broken_start() -> void:
+	var autoload_result: Dictionary = _controller.get("session_autoload_result")
+	_check("b_autoload_requested", not autoload_result.is_empty(), "session_autoload_result set")
+	_check("b_autoload_failed", not bool(autoload_result.get("ok", true)), str(autoload_result.get("error", "")))
+	_check("b_load_failed_flag", bool(_controller.call("load_failed")), str(_controller.call("load_failed_error")))
+	_check("b_error_is_diagnostic", str(_controller.call("load_failed_error")).length() > 0, str(_controller.call("load_failed_error")))
+	_check("b_save_blocked", bool(_controller.call("save_blocked")), "blocked")
+
+	var refused: bool = bool(_controller.call("save_slot", BROKEN_SLOT))
+	_check("b_save_refused", not refused, str(_controller.call("last_switch_error")))
+	_check("b_refusal_explains", str(_controller.call("last_switch_error")).contains("save blocked"), str(_controller.call("last_switch_error")))
+
+	# Streaming has to stay stopped, otherwise a generated world would look like
+	# a successful load and could be saved over the real file.
+	await _wait_frames(180)
+	var stats: Dictionary = _controller.call("get_streamer_stats")
+	_check("b_no_world_streamed", int(stats.get("active_chunks", 0)) == 0, "active=%d" % int(stats.get("active_chunks", 0)))
+	_check("b_no_chunks_generated", int(stats.get("generated", 0)) == 0, "generated=%d" % int(stats.get("generated", 0)))
+
+	_check("b_original_bytes_intact", _slot_hash(BROKEN_SLOT) == _broken_hash, "sha256 unchanged")
+
+	# Explicit recovery is the only way out.
+	_check("b_recovery_available", bool(_controller.call("start_new_world", RECOVERED_SLOT)), str(_controller.call("last_switch_error")))
+	_check("b_recovery_unblocks", not bool(_controller.call("save_blocked")), "unblocked")
+	_check("b_recovery_session", str(_controller.call("session_slot")) == RECOVERED_SLOT, "slot=%s" % str(_controller.call("session_slot")))
+	await _wait_frames(200)
+	var after: Dictionary = _controller.call("get_streamer_stats")
+	_check("b_world_streams_after_recovery", int(after.get("active_chunks", 0)) > 0, "active=%d" % int(after.get("active_chunks", 0)))
+	_check("b_recovered_save", bool(_controller.call("save_slot", RECOVERED_SLOT)), str(_controller.call("last_save_error")))
+	_check("b_recovered_file_written", FileAccess.file_exists("user://saves/%s/world.json" % RECOVERED_SLOT), "recovered slot written")
+	_check("b_original_still_intact", _slot_hash(BROKEN_SLOT) == _broken_hash, "sha256 unchanged after recovery")
+
+	_report["ok"] = _all_checks_ok()
+	_write_report(BROKEN_REPORT_PREFIX + _broken_kind + ".json")
+	_print_summary("MVP02A_BROKEN_START")
+	get_tree().quit()
 
 
 ## --- real process-restart mode -------------------------------------------

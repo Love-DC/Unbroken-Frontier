@@ -28,6 +28,13 @@ var _session_slot: String = ""
 var _last_switch_error: String = ""
 var session_autoload_result: Dictionary = {}
 
+## Fail-closed guard. When the requested save slot cannot be loaded, the world is
+## NOT started: no chunks are generated, no session is bound and saving is
+## refused. Otherwise the scene would build a freshly generated world in memory
+## and the first save would overwrite the unreadable-but-still-precious file.
+var _load_failed: bool = false
+var _load_failed_error: String = ""
+
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -81,8 +88,60 @@ func _bind_initial_session() -> void:
 	_session_slot = slot
 	if autoload_save:
 		session_autoload_result = _session.call("load_world")
+		if not bool(session_autoload_result.get("ok", false)):
+			_enter_load_failure(str(session_autoload_result.get("error", "unknown error")))
+			return
 	if _streamer != null and _streamer.has_method("set_disk_provider"):
 		_streamer.call("set_disk_provider", _session)
+
+
+## Refuse to run a world we could not read. Streaming is stopped so no
+## procedurally generated terrain can stand in for the real save, and the session
+## is dropped so nothing can stage or commit into that slot by accident.
+func _enter_load_failure(error: String) -> void:
+	_load_failed = true
+	_load_failed_error = error
+	_session = null
+	_session_slot = ""
+	if _streamer != null:
+		if _streamer.has_method("set_disk_provider"):
+			_streamer.call("set_disk_provider", null)
+		_streamer.set_process(false)
+	push_error("[ColonyExploration] world not started, save slot could not be loaded: " + error)
+
+
+func load_failed() -> bool:
+	return _load_failed
+
+
+func load_failed_error() -> String:
+	return _load_failed_error
+
+
+## True while the controller refuses to write. Checked by save_slot().
+func save_blocked() -> bool:
+	return _load_failed
+
+
+## Explicit recovery: the caller has looked at load_failed_error() and decided to
+## abandon that save and start a different world. This is the only way out of the
+## blocked state; nothing recovers implicitly.
+func start_new_world(slot: String) -> bool:
+	if slot == "":
+		_last_switch_error = "start_new_world: empty slot"
+		return false
+	_session = WorldSaveScript.new(slot)
+	_session_slot = slot
+	_load_failed = false
+	_load_failed_error = ""
+	_last_switch_error = ""
+	if _streamer != null:
+		if _streamer.has_method("rebind_disk_provider"):
+			_streamer.call("rebind_disk_provider", _session)
+		elif _streamer.has_method("set_disk_provider"):
+			_streamer.call("set_disk_provider", _session)
+		_streamer.set_process(true)
+	return true
 
 
 func _process(_delta: float) -> void:
@@ -188,6 +247,11 @@ func _commit_session(session: Object, exploration: Dictionary) -> bool:
 ## Returns true only when the target slot's world.json was written and verified.
 func save_slot(slot: String) -> bool:
 	_last_switch_error = ""
+	if _load_failed:
+		# Never write while the world we are holding is not the world on disk:
+		# committing now would replace an unreadable save with a generated one.
+		_last_switch_error = "save blocked: slot could not be loaded (%s); call start_new_world() to abandon it" % _load_failed_error
+		return false
 	if _session == null:
 		_session = WorldSaveScript.new(slot)
 		_session_slot = slot
@@ -257,16 +321,24 @@ func last_switch_error() -> String:
 
 
 ## Load `slot` from disk into a fresh session and adopt it.
-## A failed load leaves the current session and chunk state untouched.
+## A failed load leaves the current session and chunk state untouched; it also
+## keeps (or enters) the blocked state, so the failure can never be papered over
+## by a later save.
 func load_slot(slot: String) -> Dictionary:
 	var fresh: Object = WorldSaveScript.new(slot)
 	var result: Dictionary = fresh.call("load_world")
 	if not bool(result.get("ok", false)):
+		_load_failed = true
+		_load_failed_error = str(result.get("error", "unknown error"))
 		return result
 	_session = fresh
 	_session_slot = slot
+	_load_failed = false
+	_load_failed_error = ""
 	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
 		_streamer.call("rebind_disk_provider", _session)
+	if _streamer != null:
+		_streamer.set_process(true)
 	return result
 
 
