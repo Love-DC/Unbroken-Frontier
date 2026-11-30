@@ -1,55 +1,98 @@
 class_name BuildingTypes
 extends RefCounted
 
-## MVP-02C-A building type table.
+## MVP-02C building catalogue.
 ##
-## Only data: footprint, interaction cell, unlock gate and the stage that owns
-## the behaviour. No simulation lives here, so the table can grow in 02C-B/C/D
-## without this file starting to run anything.
-##
-## MVP-02C-A delivers the research bench only. The other four types from the
-## specification are reserved here on purpose: a reserved id is rejected with a
-## clear message instead of being silently placed as an inert building that
-## would then have to be migrated once its real behaviour lands.
+## This file contains stable building metadata only. Runtime simulation belongs
+## to focused systems such as PowerGrid; rendering remains in BuildingView.
 
 const TYPE_RESEARCH_BENCH: String = "research_bench"
+const TYPE_BASIC_GENERATOR: String = "basic_generator"
+const TYPE_POWER_CONDUIT: String = "power_conduit"
+const TYPE_UNDERGROUND_SCANNER: String = "underground_scanner"
+const TYPE_DEEP_DRILLER: String = "deep_driller"
 
-## Declared by the specifications for later stages; not placeable in 02C-A.
+## Scanner and drill become placeable only when their respective stages land.
 const RESERVED_TYPES: Array[String] = [
-	"basic_generator",
-	"power_conduit",
-	"underground_scanner",
-	"deep_driller",
+	TYPE_UNDERGROUND_SCANNER,
+	TYPE_DEEP_DRILLER,
 ]
 
-## Kept as plain arrays so the entries stay constant expressions.
+## Prototype-only power defaults. These are configuration values, not final
+## balance promises. The generator has no fuel requirement in this prototype.
+const GENERATOR_CAPACITY: int = 12
+const SCANNER_POWER_DEMAND: int = 5
+const DEEP_DRILLER_POWER_DEMAND: int = 7
+
+## Keep every declared type here, including future reserved devices, so power
+## topology and unlock metadata can be validated before their behaviours land.
 const _DEFINITIONS: Dictionary = {
 	"research_bench": {
 		"footprint": [2, 1],
-		# The colonist stands directly south of the bench centre-left cell.
 		"interact_offset": [0, 1],
 		"unlock": "",
 		"stage": "02C-A",
+		"power_supply": 0,
+		"power_demand": 0,
+		"conduit": false,
+	},
+	"basic_generator": {
+		"footprint": [2, 2],
+		"interact_offset": [0, 2],
+		"unlock": "",
+		"stage": "02C-B",
+		"power_supply": GENERATOR_CAPACITY,
+		"power_demand": 0,
+		"conduit": false,
+	},
+	"power_conduit": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 1],
+		"unlock": "",
+		"stage": "02C-B",
+		"power_supply": 0,
+		"power_demand": 0,
+		"conduit": true,
+	},
+	"underground_scanner": {
+		"footprint": [2, 2],
+		"interact_offset": [0, 2],
+		"unlock": "ground_penetrating_scanner",
+		"stage": "02C-C",
+		"power_supply": 0,
+		"power_demand": SCANNER_POWER_DEMAND,
+		"conduit": false,
+	},
+	"deep_driller": {
+		"footprint": [2, 2],
+		"interact_offset": [0, 2],
+		"unlock": "deep_drilling",
+		"stage": "02C-D",
+		"power_supply": 0,
+		"power_demand": DEEP_DRILLER_POWER_DEMAND,
+		"conduit": false,
 	},
 }
 
 
 static func is_known(type_id: String) -> bool:
-	return _DEFINITIONS.has(type_id) or RESERVED_TYPES.has(type_id)
-
-
-static func is_placeable(type_id: String) -> bool:
 	return _DEFINITIONS.has(type_id)
 
 
+static func is_placeable(type_id: String) -> bool:
+	return _DEFINITIONS.has(type_id) and not RESERVED_TYPES.has(type_id)
+
+
 static func is_reserved(type_id: String) -> bool:
-	return RESERVED_TYPES.has(type_id)
+	return _DEFINITIONS.has(type_id) and RESERVED_TYPES.has(type_id)
 
 
-## Stable, sorted list of ids this stage can place. Used by tests and the HUD so
-## the "what is buildable" answer never comes from Dictionary order.
+## Stable, sorted list of ids this stage can place.
 static func placeable_types() -> Array:
-	var result: Array = _DEFINITIONS.keys()
+	var result: Array = []
+	for type_id in _DEFINITIONS.keys():
+		if not RESERVED_TYPES.has(str(type_id)):
+			result.append(str(type_id))
 	result.sort()
 	return result
 
@@ -66,8 +109,6 @@ static func cell_count(type_id: String) -> int:
 	return size.x * size.y
 
 
-## Footprint cells in a fixed row-major order, so overlap checks and serialized
-## state never depend on hash iteration. Typed so callers iterate real Vector2i.
 static func footprint_cells(type_id: String, origin: Vector2i) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var size: Vector2i = footprint(type_id)
@@ -84,7 +125,6 @@ static func interact_tile(type_id: String, origin: Vector2i) -> Vector2i:
 	return Vector2i(origin.x + int(raw[0]), origin.y + int(raw[1]))
 
 
-## Building type ids that a tech unlocks. Empty for techs with no building.
 static func types_unlocked_by(tech_id: String) -> Array:
 	var result: Array = []
 	for type_id in _DEFINITIONS.keys():
@@ -94,7 +134,6 @@ static func types_unlocked_by(tech_id: String) -> Array:
 	return result
 
 
-## "" means "no research required" for a type.
 static func required_tech(type_id: String) -> String:
 	if not _DEFINITIONS.has(type_id):
 		return ""
@@ -105,3 +144,25 @@ static func stage_of(type_id: String) -> String:
 	if not _DEFINITIONS.has(type_id):
 		return ""
 	return str((_DEFINITIONS[type_id] as Dictionary).get("stage", ""))
+
+
+static func power_supply(type_id: String) -> int:
+	if not _DEFINITIONS.has(type_id):
+		return 0
+	return int((_DEFINITIONS[type_id] as Dictionary).get("power_supply", 0))
+
+
+static func power_demand(type_id: String) -> int:
+	if not _DEFINITIONS.has(type_id):
+		return 0
+	return int((_DEFINITIONS[type_id] as Dictionary).get("power_demand", 0))
+
+
+static func is_power_conduit(type_id: String) -> bool:
+	if not _DEFINITIONS.has(type_id):
+		return false
+	return bool((_DEFINITIONS[type_id] as Dictionary).get("conduit", false))
+
+
+static func participates_in_power_grid(type_id: String) -> bool:
+	return is_power_conduit(type_id) or power_supply(type_id) > 0 or power_demand(type_id) > 0
