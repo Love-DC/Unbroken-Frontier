@@ -44,7 +44,8 @@ func _initialize() -> void:
 	_check("save_world", saved)
 	var loaded: Dictionary = save.load_world()
 	_check("load_world_ok", bool(loaded.get("ok", false)))
-	_check("load_version", int(loaded.get("version", -1)) == 1)
+	_check("load_version", int(loaded.get("version", -1)) == WorldSaveScript.VERSION)
+	_check("load_surface_version", int(loaded.get("surface_resource_generator_version", -1)) == WorldSaveScript.SURFACE_RESOURCE_GENERATOR_VERSION)
 	_check("load_seed", int(loaded.get("seed", -1)) == ChunkCoordsScript.SEED)
 	var cc: Array = loaded.get("camera_chunk", [])
 	_check("load_camera_chunk", cc.size() == 2 and int(cc[0]) == -3 and int(cc[1]) == 5)
@@ -53,6 +54,8 @@ func _initialize() -> void:
 	var loaded_chunk: Object = save.load_modified_chunk("-3,5")
 	_check("load_modified_hash", loaded_chunk != null and loaded_chunk.hash_tiles() == after_hash)
 	_check("chunk_was_modified", before_hash != after_hash)
+	var record: Dictionary = loaded_chunk.call("serialize") if loaded_chunk != null else {}
+	_check("chunk_has_surface_channels", record.has("surface_ore_ids_b64") and record.has("surface_ore_remaining_b64") and record.has("ground_ore_ids_b64") and record.has("ground_ore_counts_b64"))
 
 	var mismatch := WorldSaveScript.new("version_mismatch")
 	var dir_ok: bool = DirAccess.make_dir_recursive_absolute("user://saves/version_mismatch") == OK
@@ -62,7 +65,7 @@ func _initialize() -> void:
 		f.close()
 	print("[EXPECTED_FAILURE_INJECTION] slot version_mismatch holds version=999; the load error below is deliberate")
 	var mismatch_result: Dictionary = mismatch.load_world()
-	_check("version_guard", not bool(mismatch_result.get("ok", false)) and str(mismatch_result.get("error", "")).begins_with("version mismatch"))
+	_check("version_guard", not bool(mismatch_result.get("ok", false)) and str(mismatch_result.get("error", "")).contains("unsupported save version"))
 
 	var all_ok: bool = true
 	for key in (_report["checks"] as Dictionary).keys():

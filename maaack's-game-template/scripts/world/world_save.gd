@@ -20,11 +20,17 @@ extends RefCounted
 
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
+const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
+const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
-const VERSION: int = 1
+## Root save version 2 adds the surface resource channels (MVP-02B).
+const VERSION: int = 2
+const LEGACY_VERSION: int = 1
+## Terrain version is intentionally unchanged by MVP-02B.
 const GENERATOR_VERSION: int = 1
+const SURFACE_RESOURCE_GENERATOR_VERSION: int = 1
 
 var slot: String = "default"
 var _modified: Dictionary = {}
@@ -91,6 +97,10 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	_last_saved_chunks = 0
 	stage_chunks(merge_modified_chunks)
 
+	var exploration_payload: Dictionary = _normalize_exploration_for_save(exploration_data)
+	if exploration_payload.is_empty():
+		return _fail("exploration payload is not a valid %d-version payload" % ExplorationScript.STATE_VERSION)
+
 	if DirAccess.make_dir_recursive_absolute(slot_dir()) != OK:
 		return _fail("cannot create save directory: " + slot_dir())
 
@@ -98,6 +108,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"format": FORMAT,
 		"version": VERSION,
 		"generator_version": GENERATOR_VERSION,
+		"surface_resource_generator_version": SURFACE_RESOURCE_GENERATOR_VERSION,
 		"seed": ChunkCoordsScript.SEED,
 		"chunk_size": ChunkCoordsScript.CHUNK_SIZE,
 		"tile_size": ChunkCoordsScript.TILE_SIZE,
@@ -106,7 +117,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"world_time": world_time,
 		"ecs_snapshot": ecs_snapshot,
 		"modified_chunks": _serialize_modified(),
-		"exploration": exploration_data,
+		"exploration": exploration_payload,
 	}
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
 	var text: String = JSON.stringify(data, "  ")
@@ -178,6 +189,8 @@ func _verify_written(path: String, expected_chunks: int) -> Dictionary:
 		return {"ok": false, "error": "saved file lost its format marker"}
 	if int(d.get("version", -1)) != VERSION:
 		return {"ok": false, "error": "saved file has an unexpected version"}
+	if int(d.get("surface_resource_generator_version", -1)) != SURFACE_RESOURCE_GENERATOR_VERSION:
+		return {"ok": false, "error": "saved file lost its surface resource generator version"}
 	var chunks: Array = d.get("modified_chunks", [])
 	if chunks.size() != expected_chunks:
 		return {"ok": false, "error": "saved chunk count %d != expected %d" % [chunks.size(), expected_chunks]}
@@ -191,10 +204,29 @@ func _load_fail(message: String) -> Dictionary:
 	push_error("[WorldSave:%s] load failed: %s" % [slot, message])
 	return {"ok": false, "error": message}
 
-## VERSION stays 1 and exploration stays optional so MVP-01 saves keep loading.
-## generator_version is now mandatory: a missing or mismatching value means the
-## terrain algorithm cannot be assumed compatible, so the load fails loudly
-## instead of silently producing a wrong world.
+
+## JSON has one number type, so a version read back from disk is a float even
+## when it was written as `2`. Accept an int or an exactly integral float and
+## reject everything else: `2.5` must not be truncated into version 2, and a
+## string "2" must not sneak past the version gate.
+func _is_version_number(v: Variant) -> bool:
+	var t: int = typeof(v)
+	if t == TYPE_INT:
+		return int(v) >= 0
+	if t == TYPE_FLOAT:
+		var f: float = float(v)
+		return is_finite(f) and f == floor(f) and f >= 0.0 and f <= 4294967296.0
+	return false
+
+## Version 2 is the current format. Version 1 (MVP-01/02A) is migrated once, in
+## memory: terrain tiles and their edits are preserved, the four resource
+## channels are rebuilt from the deterministic generator, and the next save
+## writes version 2. Any other version is rejected outright -- no guessing, no
+## downgrade, and no "missing array" heuristics.
+##
+## The exploration payload is validated with a temporary ExplorationState
+## BEFORE `_modified` is replaced, so a bad payload fails the whole load while
+## the session still holds its previous data.
 func load_world() -> Dictionary:
 	if not FileAccess.file_exists(save_path()):
 		return _load_fail("save file missing: " + save_path())
@@ -209,37 +241,73 @@ func load_world() -> Dictionary:
 	var data: Dictionary = parsed as Dictionary
 	if str(data.get("format", "")) != FORMAT:
 		return _load_fail("unknown save format")
-	var version: int = int(data.get("version", -1))
-	if version != VERSION:
-		return _load_fail("version mismatch: %d (expected %d)" % [version, VERSION])
+	if not data.has("version"):
+		return _load_fail("missing save version")
+	if not _is_version_number(data.get("version")):
+		return _load_fail("save version is not an integer")
+	var version: int = int(data.get("version"))
+	if version != LEGACY_VERSION and version != VERSION:
+		return _load_fail("unsupported save version: %d (supported: %d, %d)" % [version, LEGACY_VERSION, VERSION])
 
 	if not data.has("generator_version"):
 		var missing: Dictionary = _load_fail("missing generator_version: cannot verify terrain compatibility")
 		missing["generator_compatible"] = false
 		return missing
+	if not _is_version_number(data.get("generator_version")):
+		var bad_generator: Dictionary = _load_fail("generator_version is not an integer: cannot verify terrain compatibility")
+		bad_generator["generator_compatible"] = false
+		return bad_generator
 	var generator_version: int = int(data.get("generator_version", -1))
 	if generator_version != GENERATOR_VERSION:
 		var stale: Dictionary = _load_fail("generator version mismatch: %d (expected %d)" % [generator_version, GENERATOR_VERSION])
 		stale["generator_compatible"] = false
 		return stale
 
+	# Version 2 has its own mandatory surface-resource version, separate from
+	# the terrain version. A version 2 file without it is corruption, never a
+	# legacy file: silently rebuilding would resurrect depleted veins.
+	if version == VERSION:
+		if not data.has("surface_resource_generator_version"):
+			return _load_fail("missing surface_resource_generator_version in a version %d save" % VERSION)
+		if not _is_version_number(data.get("surface_resource_generator_version")):
+			return _load_fail("surface_resource_generator_version is not an integer")
+		var surface_version: int = int(data.get("surface_resource_generator_version"))
+		if surface_version != SURFACE_RESOURCE_GENERATOR_VERSION:
+			return _load_fail("surface resource generator version mismatch: %d (expected %d)" % [surface_version, SURFACE_RESOURCE_GENERATOR_VERSION])
+
+	var exploration_check: Dictionary = _validate_exploration_payload(data, version)
+	if not bool(exploration_check.get("ok", false)):
+		return _load_fail(str(exploration_check.get("error", "invalid exploration payload")))
+	var exploration_payload: Dictionary = exploration_check.get("payload", {})
+
 	# Every chunk record has to decode. A record that is merely skipped would be
 	# regenerated procedurally by the streamer and then dropped from the next
 	# save's payload -- the player's edit would disappear without a single error.
-	# So: validate into a temporary dictionary and reject the WHOLE load on the
-	# first malformed or duplicated record, leaving `_modified` untouched.
 	var raw_chunks: Variant = data.get("modified_chunks", null)
 	if not (raw_chunks is Array):
 		return _load_fail("modified_chunks is not an array (type %d)" % typeof(raw_chunks))
 	var decoded: Dictionary = {}
 	var entries: Array = raw_chunks as Array
+	var migrating: bool = version == LEGACY_VERSION
 	for i in entries.size():
 		var item: Variant = entries[i]
 		if not (item is Dictionary):
 			return _load_fail("modified_chunks[%d] is not an object (type %d)" % [i, typeof(item)])
 		var chunk: Object = ChunkDataScript.new()
-		if not bool(chunk.call("deserialize", item)):
-			return _load_fail("modified_chunks[%d] does not decode into a %dx%d chunk" % [i, ChunkCoordsScript.CHUNK_SIZE, ChunkCoordsScript.CHUNK_SIZE])
+		if not bool(chunk.call("deserialize", item, not migrating)):
+			if migrating:
+				return _load_fail("modified_chunks[%d] does not decode as a version %d record" % [i, LEGACY_VERSION])
+			return _load_fail("modified_chunks[%d] does not decode into a %dx%d chunk with resources" % [i, ChunkCoordsScript.CHUNK_SIZE, ChunkCoordsScript.CHUNK_SIZE])
+		if migrating:
+			# Rebuild only the resource channels that the old record really lacks;
+			# the saved terrain tiles and the saved `modified` flag are kept
+			# exactly as they were.
+			if not (item as Dictionary).has("surface_ore_ids_b64"):
+				var generated: Object = ChunkGeneratorScript.generate(chunk.coord)
+				chunk.surface_ore_ids = generated.surface_ore_ids
+				chunk.surface_ore_remaining = generated.surface_ore_remaining
+				chunk.ground_ore_ids = generated.ground_ore_ids
+				chunk.ground_ore_counts = generated.ground_ore_counts
 		var key: String = str(chunk.key)
 		if key == "":
 			return _load_fail("modified_chunks[%d] has an empty key" % i)
@@ -251,18 +319,65 @@ func load_world() -> Dictionary:
 	_modified = decoded
 	var restored_chunks: int = decoded.size()
 
-	# Legacy saves have no exploration field; default to empty so callers can
-	# deserialize without a special case. Missing/invalid values never crash.
-	var legacy_exploration: bool = not data.has("exploration")
-	var exploration_v: Variant = data.get("exploration", null)
-	if not (exploration_v is Dictionary):
-		exploration_v = {}
-	data["exploration"] = exploration_v
-	data["legacy_exploration"] = legacy_exploration
+	data["exploration"] = exploration_payload
+	data["legacy_exploration"] = bool(exploration_check.get("legacy", false))
+	data["migrated_from_version"] = LEGACY_VERSION if migrating else 0
+	data["surface_resource_generator_version"] = SURFACE_RESOURCE_GENERATOR_VERSION
 	data["generator_compatible"] = true
 	data["restored_chunks"] = restored_chunks
 	data["ok"] = true
 	return data
+
+
+## Strict exploration payload gate.
+##
+## version 1: the field may be absent (old saves had no exploration at all) or
+## an empty object, or a legal version 1 payload of 3-field triples.
+## version 2: the field is mandatory and must be a legal version 2 payload.
+func _validate_exploration_payload(data: Dictionary, version: int) -> Dictionary:
+	var has_payload: bool = data.has("exploration")
+	if version == LEGACY_VERSION:
+		if not has_payload:
+			return {"ok": true, "legacy": true, "payload": {}}
+		var raw_legacy: Variant = data.get("exploration")
+		if not (raw_legacy is Dictionary):
+			return {"ok": false, "error": "exploration is not an object in a version 1 save"}
+		var legacy_dict: Dictionary = raw_legacy as Dictionary
+		if legacy_dict.is_empty():
+			return {"ok": true, "legacy": false, "payload": {}}
+		if not _is_version_number(legacy_dict.get("version")) or int(legacy_dict.get("version")) != ExplorationScript.LEGACY_STATE_VERSION:
+			return {"ok": false, "error": "version 1 save carries an exploration payload that is not version %d" % ExplorationScript.LEGACY_STATE_VERSION}
+		var legacy_probe: Object = ExplorationScript.new()
+		if not bool(legacy_probe.call("deserialize", legacy_dict)):
+			return {"ok": false, "error": "version 1 exploration payload is invalid"}
+		return {"ok": true, "legacy": false, "payload": legacy_dict}
+
+	if not has_payload:
+		return {"ok": false, "error": "missing exploration payload in a version %d save" % VERSION}
+	var raw: Variant = data.get("exploration")
+	if not (raw is Dictionary):
+		return {"ok": false, "error": "exploration is not an object"}
+	var payload: Dictionary = raw as Dictionary
+	if payload.is_empty():
+		return {"ok": false, "error": "empty exploration payload in a version %d save" % VERSION}
+	if not _is_version_number(payload.get("version")) or int(payload.get("version")) != ExplorationScript.STATE_VERSION:
+		return {"ok": false, "error": "exploration version %s != %d" % [str(payload.get("version")), ExplorationScript.STATE_VERSION]}
+	var probe: Object = ExplorationScript.new()
+	if not bool(probe.call("deserialize", payload)):
+		return {"ok": false, "error": "exploration payload is invalid"}
+	return {"ok": true, "legacy": false, "payload": payload}
+
+
+## v2 saves always carry a legal exploration object. A caller without fog data
+## gets an empty version 2 payload, and a legacy version 1 payload is migrated
+## through ExplorationState so the file never mixes versions.
+func _normalize_exploration_for_save(exploration_data: Dictionary) -> Dictionary:
+	if exploration_data.is_empty():
+		return {"version": ExplorationScript.STATE_VERSION, "cells": []}
+	var probe: Object = ExplorationScript.new()
+	if not bool(probe.call("deserialize", exploration_data)):
+		return {}
+	return probe.call("serialize")
 
 func _serialize_modified() -> Array:
 	var result: Array = []

@@ -14,11 +14,19 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 
 var fog: Object = null
 var _view: Object = null
+var _ore_view: Object = null
 var _streamer: Object = null
 var _camera: Camera2D = null
 var _colonists: Array = []
 var _selected: Object = null
 var _hud: Object = null
+
+## Eight-neighbour approach order. Ties keep the first entry, so the chosen
+## approach cell is deterministic for a given colonist position.
+const APPROACH_ORDER: Array[Vector2i] = [
+	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
+	Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1),
+]
 
 ## MVP-02A: one WorldSave instance per active save slot. The same instance is
 ## loaded from disk, injected into ChunkStreamer as disk provider and reused by
@@ -44,6 +52,7 @@ func _ready() -> void:
 			enable_camera_follow = false
 
 	_view = get_node_or_null("TileMapLayer")
+	_ore_view = get_node_or_null("OreLayer")
 	_streamer = get_node_or_null("ChunkStreamer")
 	_camera = get_node_or_null("Camera2D") as Camera2D
 	_hud = get_node_or_null("HUD")
@@ -58,8 +67,16 @@ func _ready() -> void:
 	fog.set_circle_radius(vision_radius)
 	fog.configure(_view, _streamer)
 	fog.set_colonists(_colonists)
+	fog.set_resource_view(_ore_view)
 	if _view != null and _view.has_method("set_fog_state"):
 		_view.call("set_fog_state", fog.state)
+	if _ore_view != null and _ore_view.has_method("set_fog_state"):
+		_ore_view.call("set_fog_state", fog.state)
+	if _streamer != null and _streamer.has_method("set_ore_view"):
+		_streamer.call("set_ore_view", _ore_view)
+	for colonist in _colonists:
+		if colonist.has_signal("work_cycle_finished"):
+			colonist.work_cycle_finished.connect(_on_work_cycle_finished)
 
 	if not _colonists.is_empty():
 		select_colonist(0)
@@ -160,7 +177,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		select_colonist_nearest(get_global_mouse_position())
 	elif mb.button_index == MOUSE_BUTTON_RIGHT:
-		command_selected_move(get_global_mouse_position())
+		command_selected_at(get_global_mouse_position())
 
 
 ## Shared by real left-click input and automated tests.
@@ -183,6 +200,83 @@ func command_selected_move(world_pos: Vector2) -> bool:
 		return false
 	(_selected as Object).call("command_move", world_pos)
 	return true
+
+
+## --- MVP-02B: surface ore commands -----------------------------------------
+##
+## Right-click is a context action: a currently visible ore cell with remaining
+## ore starts a mining command, anything else keeps the MVP-01 move command.
+## All ore reads go through surface_ore_info(), which refuses to answer unless
+## the tile is VISIBLE -- hidden ore must not be readable by the UI or by input.
+
+func surface_ore_info(world_tile: Vector2i) -> Dictionary:
+	if fog == null or _streamer == null:
+		return {}
+	if int(fog.state.call("get_state", world_tile)) != ExplorationScript.VISIBLE:
+		return {}
+	var info: Dictionary = _streamer.call("get_surface_ore_at", world_tile)
+	if not bool(info.get("available", false)):
+		return {}
+	return info
+
+
+func is_mineable_ore(world_tile: Vector2i) -> bool:
+	var info: Dictionary = surface_ore_info(world_tile)
+	return not info.is_empty() and int(info.get("ore_id", 0)) != 0 and int(info.get("remaining", 0)) > 0
+
+
+## Deterministic approach cell: the eight-neighbour tile closest to the colonist,
+## first entry of APPROACH_ORDER winning ties.
+func mine_approach_tile(ore_tile: Vector2i, from_pos: Vector2) -> Vector2i:
+	var best: Vector2i = ore_tile + APPROACH_ORDER[0]
+	var best_dist: float = INF
+	for offset in APPROACH_ORDER:
+		var candidate: Vector2i = ore_tile + offset
+		var d: float = from_pos.distance_squared_to(ExplorationScript.tile_center_world(candidate))
+		if d < best_dist - 0.0001:
+			best_dist = d
+			best = candidate
+	return best
+
+
+func command_selected_mine(ore_tile: Vector2i) -> bool:
+	if _selected == null or not is_mineable_ore(ore_tile):
+		return false
+	var approach: Vector2i = mine_approach_tile(ore_tile, (_selected as Node2D).global_position)
+	(_selected as Object).call("command_mine", ore_tile, ExplorationScript.tile_center_world(approach))
+	return true
+
+
+## Returns "mine", "move" or "none" so the test driver can assert the branch.
+func command_selected_at(world_pos: Vector2) -> String:
+	if _selected == null:
+		return "none"
+	var tile: Vector2i = ExplorationScript.world_pos_to_tile(world_pos)
+	if is_mineable_ore(tile):
+		return "mine" if command_selected_mine(tile) else "none"
+	return "move" if command_selected_move(world_pos) else "none"
+
+
+## One completed work cycle from a colonist. The controller re-checks that the
+## tile is still visible (so the read is legal), lets the streamer apply the
+## single-unit change (which marks the chunk modified), refreshes the fog memory
+## immediately, and clears the command when the vein is exhausted.
+func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
+	if colonist == null or not is_instance_valid(colonist):
+		return
+	if _streamer == null or fog == null:
+		colonist.call("cancel_work")
+		return
+	if int(fog.state.call("get_state", tile)) != ExplorationScript.VISIBLE:
+		colonist.call("cancel_work")
+		return
+	var result: Dictionary = _streamer.call("mine_surface_ore", tile)
+	if not bool(result.get("ok", false)):
+		colonist.call("cancel_work")
+		return
+	fog.call("refresh_visible")
+	if bool(result.get("depleted", false)):
+		colonist.call("cancel_work")
 
 
 func get_selected_index() -> int:
@@ -533,3 +627,58 @@ func reset_tile_ops_stats() -> void:
 
 func camera_position() -> Vector2:
 	return _camera.global_position if _camera != null else Vector2.ZERO
+
+
+## --- MVP-02B test helpers ---------------------------------------------------
+
+func hover_tile() -> Vector2i:
+	return ExplorationScript.world_pos_to_tile(get_global_mouse_position())
+
+
+func hover_ore_info() -> Dictionary:
+	return surface_ore_info(hover_tile())
+
+
+func rendered_ore_kind(world_tile: Vector2i) -> String:
+	if _ore_view == null or not _ore_view.has_method("rendered_ore_atlas"):
+		return "unknown"
+	var atlas: int = int(_ore_view.call("rendered_ore_atlas", world_tile))
+	return str(_ore_view.call("ore_kind", atlas))
+
+
+func ore_view_stats() -> Dictionary:
+	if _ore_view == null or not _ore_view.has_method("ops_since_start"):
+		return {}
+	return _ore_view.call("ops_since_start")
+
+
+func colonist_work_state(index: int) -> Dictionary:
+	if index < 0 or index >= _colonists.size():
+		return {}
+	var colonist = _colonists[index]
+	return {
+		"has_target": bool(colonist.get("has_work_target")),
+		"working": bool(colonist.call("is_working")),
+		"tile": colonist.get("work_tile"),
+		"progress": float(colonist.call("work_progress_fraction")),
+	}
+
+
+func set_colonist_work_period(index: int, seconds: float) -> void:
+	if index < 0 or index >= _colonists.size():
+		return
+	(_colonists[index] as Object).call("set_work_period", seconds)
+
+
+## Test-only injection used to prove that a hidden tile's remembered values are
+## NOT refreshed from the live chunk. Gameplay never calls this.
+func debug_set_surface_ore(world_tile: Vector2i, ore_id: int, remaining: int) -> bool:
+	var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
+	if data == null:
+		return false
+	var local: Vector2i = ChunkCoordsScript.world_to_local_tile(world_tile)
+	if not bool(data.call("set_surface_ore", local, ore_id, remaining)):
+		return false
+	if _streamer != null and _streamer.has_method("refresh_ore_tile"):
+		_streamer.call("refresh_ore_tile", world_tile)
+	return true

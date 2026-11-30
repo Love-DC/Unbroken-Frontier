@@ -53,6 +53,11 @@ var _queued_keys: Dictionary = {}
 var _view: Object = null
 var _camera: Camera2D = null
 var _disk_provider: Object = null
+## MVP-02B surface resource overlay (OreView). Optional: a scene without the
+## overlay still generates, mines and saves resources.
+var _ore_view: Object = null
+var _ore_set_ops: int = 0
+var _ore_erased_ops: int = 0
 
 var _generated_count: int = 0
 var _loaded_count: int = 0
@@ -91,6 +96,9 @@ func set_view(view: Object) -> void:
 
 func set_camera(camera: Camera2D) -> void:
 	_camera = camera
+
+func set_ore_view(view: Object) -> void:
+	_ore_view = view
 
 ## Bind the save session used to restore modified chunks. Chunks that are
 ## already live keep their current data; call rebind_disk_provider() when the
@@ -358,6 +366,8 @@ func _finish_erase(op: Dictionary) -> void:
 		return
 	if _disk_provider != null and data.modified and _disk_provider.has_method("save_modified_chunk"):
 		_disk_provider.call("save_modified_chunk", data)
+	if _ore_view != null and _ore_view.has_method("erase_chunk"):
+		_ore_erased_ops += int(_ore_view.call("erase_chunk", data))
 	_cache_chunk(key, data)
 	_unloaded_count += 1
 
@@ -375,6 +385,10 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 		_applied_this_frame += 1
 	_active[key] = data
 	_loaded_count += 1
+	# The resource overlay paints only cells that actually hold ore or a pile,
+	# so its ops are counted separately from the terrain budget above.
+	if _ore_view != null and _ore_view.has_method("apply_chunk"):
+		_ore_set_ops += int(_ore_view.call("apply_chunk", data))
 
 
 func _cache_chunk(key: String, data: Object) -> void:
@@ -457,6 +471,54 @@ func get_terrain_at(world_tile: Vector2i) -> int:
 	if data_v == null:
 		return -1
 	return (data_v as Object).get_tile(CoordsScript.world_to_local_tile(world_tile))
+
+
+## --- MVP-02B surface resources ---------------------------------------------
+##
+## Queries are scoped to ACTIVE chunks. "available=false" means "this chunk is
+## not loaded here", not "no ore": callers must not treat it as a zero result,
+## otherwise hidden chunks would look empty instead of unknown.
+
+func get_surface_ore_at(world_tile: Vector2i) -> Dictionary:
+	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var data_v: Variant = _active.get(CoordsScript.chunk_key(chunk), null)
+	if data_v == null:
+		return {"available": false}
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	return {
+		"available": true,
+		"ore_id": int((data_v as Object).call("get_surface_ore_id", local)),
+		"remaining": int((data_v as Object).call("get_surface_ore_remaining", local)),
+		"ground_id": int((data_v as Object).call("get_ground_ore_id", local)),
+		"ground_count": int((data_v as Object).call("get_ground_ore_count", local)),
+	}
+
+
+## The only gameplay write path for surface resources. The chunk stays in
+## _active, so its `modified` flag is collected by the normal save pipeline;
+## the overlay cell is repainted immediately.
+func mine_surface_ore(world_tile: Vector2i) -> Dictionary:
+	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var key: String = CoordsScript.chunk_key(chunk)
+	var data_v: Variant = _active.get(key, null)
+	if data_v == null:
+		return {"ok": false, "reason": "chunk not active"}
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	var result: Dictionary = (data_v as Object).call("mine_one_unit", local)
+	if bool(result.get("ok", false)) and _ore_view != null and _ore_view.has_method("refresh_tile"):
+		_ore_view.call("refresh_tile", world_tile)
+		_ore_set_ops += 1
+	return result
+
+
+## Repaint one overlay cell after an external change (tests / fog refresh).
+func refresh_ore_tile(world_tile: Vector2i) -> void:
+	if _ore_view != null and _ore_view.has_method("refresh_tile"):
+		_ore_view.call("refresh_tile", world_tile)
+
+
+func has_active_chunk_at(world_tile: Vector2i) -> bool:
+	return _active.has(CoordsScript.chunk_key(CoordsScript.world_to_chunk(world_tile)))
 
 
 ## Read-only state queries for unload/reload and budget regression tests.
@@ -580,6 +642,9 @@ func get_debug_stats() -> Dictionary:
 		"evicted_modified_staged": _evicted_modified_staged,
 		"evicted_modified_unstaged": _evicted_modified_unstaged,
 		"evicted_unmodified": _evicted_unmodified,
+		"ore_overlay_attached": _ore_view != null,
+		"ore_set_ops": _ore_set_ops,
+		"ore_erased_ops": _ore_erased_ops,
 		"drain_enabled": _drain_enabled,
 		"generation_epoch": _generation_epoch,
 		"stale_results_dropped": _stale_results_dropped,

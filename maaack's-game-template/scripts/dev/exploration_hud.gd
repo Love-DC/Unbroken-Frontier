@@ -53,5 +53,20 @@ func _process(_delta: float) -> void:
 		+ "Camera chunk: %s   Active: %s\n" % [
 			str(stream_stats.get("camera_chunk", "?")), str(stream_stats.get("active_chunks", 0))
 		]
+		+ _ore_line()
 		+ "FPS: %d\n" % Engine.get_frames_per_second()
 	)
+
+
+## MVP-02B. Only the controller's visibility-gated query is used, so hovering a
+## hidden tile shows nothing at all (not "0 ore", which would itself be data).
+func _ore_line() -> String:
+	var info: Dictionary = _controller.call("hover_ore_info")
+	if info.is_empty():
+		return "Ore under cursor: -\n"
+	var ore_name: String = "iron" if int(info.get("ore_id", 0)) == 1 else "copper"
+	var text: String = "Ore under cursor: %s x%d" % [ore_name, int(info.get("remaining", 0))]
+	if int(info.get("ground_count", 0)) > 0:
+		var pile_name: String = "iron" if int(info.get("ground_id", 0)) == 1 else "copper"
+		text += "   pile: %s x%d" % [pile_name, int(info.get("ground_count", 0))]
+	return text + "\n"
