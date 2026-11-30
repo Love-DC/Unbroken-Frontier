@@ -273,6 +273,62 @@
       "detail": "modified_chunks[1] does not decode into a 32x32 chunk",
       "ok": true
     },
+    "t13_frac_held_saved": {
+      "detail": "staged before the load",
+      "ok": true
+    },
+    "t13_frac_held_tile_set": {
+      "detail": "held chunk 5,5 tile 9",
+      "ok": true
+    },
+    "t13_frac_written": {
+      "detail": "coord=[1.5, -2]",
+      "ok": true
+    },
+    "t13_fractional_error_names_the_entry": {
+      "detail": "modified_chunks[1] does not decode into a 32x32 chunk",
+      "ok": true
+    },
+    "t13_fractional_keeps_chunk_object": {
+      "detail": "same object",
+      "ok": true
+    },
+    "t13_fractional_keeps_state": {
+      "detail": "[\"5,5\"]",
+      "ok": true
+    },
+    "t13_fractional_keeps_tile": {
+      "detail": "tile=9",
+      "ok": true
+    },
+    "t13_fractional_no_partial_adoption": {
+      "detail": "count=1",
+      "ok": true
+    },
+    "t13_fractional_no_truncated_chunk": {
+      "detail": "no chunk 1,-2",
+      "ok": true
+    },
+    "t13_fractional_rejected": {
+      "detail": "modified_chunks[1] does not decode into a 32x32 chunk",
+      "ok": true
+    },
+    "t13_int_float_key": {
+      "detail": "key=1,2",
+      "ok": true
+    },
+    "t13_int_float_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "t13_int_float_tile": {
+      "detail": "tile=6",
+      "ok": true
+    },
+    "t13_int_float_written": {
+      "detail": "[1.0, 2.0]",
+      "ok": true
+    },
     "t13_malformed_chunk_rejected": {
       "detail": "modified_chunks[1] does not decode into a 32x32 chunk",
       "ok": true
@@ -283,6 +339,42 @@
     },
     "t13_ok_written": {
       "detail": "two good records",
+      "ok": true
+    },
+    "t13_probe_above_int32_rejected": {
+      "detail": "2147483648 rejected",
+      "ok": true
+    },
+    "t13_probe_below_int32_rejected": {
+      "detail": "-2147483649 rejected",
+      "ok": true
+    },
+    "t13_probe_float_integral_accepted": {
+      "detail": "[1.0, -2.0] accepted",
+      "ok": true
+    },
+    "t13_probe_fractional_rejected": {
+      "detail": "[3.5, -1] rejected",
+      "ok": true
+    },
+    "t13_probe_huge_float_rejected": {
+      "detail": "1e30 rejected",
+      "ok": true
+    },
+    "t13_probe_inf_rejected": {
+      "detail": "INF rejected",
+      "ok": true
+    },
+    "t13_probe_int32_bounds_accepted": {
+      "detail": "int32 bounds accepted",
+      "ok": true
+    },
+    "t13_probe_int_coords_accepted": {
+      "detail": "[1, -2] accepted",
+      "ok": true
+    },
+    "t13_probe_nan_rejected": {
+      "detail": "NaN rejected",
       "ok": true
     },
     "t13_rejected_load_fails": {

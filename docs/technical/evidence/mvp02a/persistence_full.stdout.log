@@ -7,6 +7,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [EXPECTED_FAILURE_INJECTION] current slot world.json replaced by a directory; the next WorldSave error is deliberate
 [EXPECTED_FAILURE_INJECTION] target slot world.json replaced by a directory; the commit after rebind is deliberate
 [EXPECTED_FAILURE_INJECTION] slot mvp02a_strict_bad holds one malformed chunk record; the next load error is deliberate
+[EXPECTED_FAILURE_INJECTION] slot mvp02a_strict_frac holds a fractional chunk coordinate; the next load error is deliberate
 [PERSIST_REPORT] user://mvp02a_persistence_report.json
 [PERSIST_CHECKS]
 [PASS] initial_chunks_loaded active=49
@@ -146,6 +147,19 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t12_target_file_not_written still a directory
 [PASS] t12_old_slot_still_saves 
 [PASS] t12_old_slot_reloads file_tile=4
+[PASS] t13_probe_int_coords_accepted [1, -2] accepted
+[PASS] t13_probe_float_integral_accepted [1.0, -2.0] accepted
+[PASS] t13_probe_int32_bounds_accepted int32 bounds accepted
+[PASS] t13_probe_fractional_rejected [3.5, -1] rejected
+[PASS] t13_probe_nan_rejected NaN rejected
+[PASS] t13_probe_inf_rejected INF rejected
+[PASS] t13_probe_above_int32_rejected 2147483648 rejected
+[PASS] t13_probe_below_int32_rejected -2147483649 rejected
+[PASS] t13_probe_huge_float_rejected 1e30 rejected
+[PASS] t13_int_float_written [1.0, 2.0]
+[PASS] t13_int_float_loads 
+[PASS] t13_int_float_key key=1,2
+[PASS] t13_int_float_tile tile=6
 [PASS] t13_ok_written two good records
 [PASS] t13_valid_save_loads 
 [PASS] t13_valid_save_restores_all count=2
@@ -160,5 +174,15 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t13_duplicate_rejected duplicate chunk record: 1,1
 [PASS] t13_duplicate_error duplicate chunk record: 1,1
 [PASS] t13_duplicate_no_adoption count=0
+[PASS] t13_frac_written coord=[1.5, -2]
+[PASS] t13_frac_held_tile_set held chunk 5,5 tile 9
+[PASS] t13_frac_held_saved staged before the load
+[PASS] t13_fractional_rejected modified_chunks[1] does not decode into a 32x32 chunk
+[PASS] t13_fractional_error_names_the_entry modified_chunks[1] does not decode into a 32x32 chunk
+[PASS] t13_fractional_no_partial_adoption count=1
+[PASS] t13_fractional_no_truncated_chunk no chunk 1,-2
+[PASS] t13_fractional_keeps_state ["5,5"]
+[PASS] t13_fractional_keeps_chunk_object same object
+[PASS] t13_fractional_keeps_tile tile=9
 
-[MVP02A_PERSISTENCE_RESULT] ok=true passed=151/151 mode=full
+[MVP02A_PERSISTENCE_RESULT] ok=true passed=174/174 mode=full

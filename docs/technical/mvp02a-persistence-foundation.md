@@ -104,7 +104,7 @@
 
 只有全部通过才 `_modified = decoded`。也就是说，一次失败的加载**不会**动到会话已有的数据——原来“先 clear 再循环”的写法会先抹掉合法数据。
 
-`ChunkData.deserialize()` 同步严格化：`coord` 必须是长度 2 的数字数组、`tiles_b64` 必须是字符串、解码后必须正好 1024 字节；全部校验通过后才赋值，不留下半填充实例。
+`ChunkData.deserialize()` 同步严格化：`coord` 必须是长度 2 的坐标数组、`tiles_b64` 必须是字符串、解码后必须正好 1024 字节；全部校验通过后才赋值，不留下半填充实例。坐标的“精确 int32”规则见第 10 节（第三轮审查追加）。
 
 ### 2.8 读档失败 fail-closed（第二轮审查修复）
 
@@ -125,7 +125,7 @@
 
 | 测试 | 命令要点 | 结果 | 日志 |
 |---|---|---|---|
-| 持久化回归（13 项） | `persistence_test.tscn --uf-persist-mode=full` | **151/151 PASS**，`ok=true` | `persistence_full.stdout.log` |
+| 持久化回归（13 项） | `persistence_test.tscn --uf-persist-mode=full` | **174/174 PASS**，`ok=true` | `persistence_full.stdout.log` |
 | 真实重启 · 准备 | `--uf-persist-mode=prepare` | **4/4 PASS** | `restart_prepare.stdout.log` |
 | 真实重启 · 验证（新进程） | `--uf-persist-mode=verify --uf-save-slot=mvp02a_restart --uf-autoload-save` | **8/8 PASS** | `restart_verify.stdout.log` |
 | 坏档启动 · 畸形区块 | `--uf-persist-mode=broken-start --uf-broken-kind=chunk --uf-save-slot=mvp02a_broken_start --uf-autoload-save` | **17/17 PASS** | `broken_start_chunk.*.log` |
@@ -140,7 +140,7 @@
 | MVP-01 headless | `colony_exploration_test.tscn --uf-mvp-auto --uf-mvp-speed=9000` | **31/31 PASS** | `mvp01_headless.stdout.log` |
 | MVP-01 图形 | 同上 + `--uf-mvp-hud --uf-mvp-shot-prefix=…` | **38/38 PASS**，7 张截图 | `mvp01_graphical.stdout.log` |
 
-合计 381 项检查全部通过（151+4+8+17+17+17+28+12+12+12+17+17+31+38）。本轮新增 51 项（持久化 121→151，坏档启动 3×17）；其余套件在同一 HEAD 上重跑，数量与上轮一致。
+合计 404 项检查全部通过（174+4+8+17+17+17+28+12+12+12+17+17+31+38）。第三轮新增 23 项（持久化 151→174：坐标校验探针 9、合法整数浮点加载 4、小数坐标坏档 10）；其余套件在同一 HEAD 上重跑，数量与上轮一致。
 
 ### 3.1 每项测试的实际观测值
 
@@ -158,7 +158,7 @@
 | 10 | Legacy exploration | 缺 `exploration` → 加载成功、`legacy_exploration=true`、`exploration` 为空字典；含 2 个 cell → 加载成功、`legacy_exploration=false`、cells 保留 2 条 |
 | 11 | 存档槽隔离（A/B/C + 两条失败路径） | A 写入 `(1,1)` 的 5 并保存；再改一格 `(1,1)` 局部 `(4,4)` 为 2 **但不保存**，随后 `save_slot(B)`：该未保存修改被落进 A 的文件（`file_tile=2`），B 的会话无 `1,1`、内存读到生成值 4（A 写的是 5）、B 文件键为空。B 改写 `(2,2)` 为 3 并保存后：新 `WorldSave(A)` 只有 `["1,1"]` 且两格分别为 5/2，新 `WorldSave(B)` 只有 `["2,2"]` 且 `(1,1)` 为 CHUNK_MISSING。来回切换 A/B：A 内存读到 5、`(2,2)` 为生成值；切到已存在的 B 读到 3、`(1,1)` 为生成值。全新 C：`modified_chunk_count=0`、文件无修改块、`(1,1)` 为生成值。目标槽 `version=99`：切换返回 `false`、error 含 `could not be loaded`、`session_slot` 不变、世界仍可读。当前槽写盘被阻断：切换返回 `false`、error 含 `could not be saved`、`session_slot` 不变 |
 | 12 | 目标槽写盘失败回滚（provider 已切换） | X 槽写 `(3,1)` 局部 `(6,7)`=4 并保存；把 Y 槽 `world.json` 换成目录（`has_save_file=false`，看起来是全新槽），`save_slot(Y)`：返回 `false`、error 含 `could not be saved`、`session_slot` 回到 X、会话仍持有该块；等 120 帧后 `(6,7)` 读到 **4**（证明 provider 已回滚到 X 的会话，不是重新生成的值 2）；迷雾统计与切换前逐字节相同；Y 没有写出文件；解除阻断后 `save_slot(X)` 成功且新实例读回 4 |
-| 13 | 严格加载（畸形/重复） | 健康档 2 条记录 → 加载成功、`modified_chunk_count=2`、tile=7；正常头部 + 1 条畸形记录 → 加载失败、error 含 `modified_chunks[1]`、`modified_chunk_count=0`（不采纳部分会话）；对同一实例再加载仍失败且**已 stage 的 1 条仍在**（不先清后验）；同一坐标两条记录 → 失败、error 含 `duplicate chunk record`、`count=0` |
+| 13 | 严格加载（畸形/重复/小数坐标） | 坐标探针：`[1,-2]`、`[1.0,-2.0]`、int32 边界 `[2147483647,-2147483648]` 接受；`[3.5,-1]`、`NaN`、`INF`、`[2147483648,0]`、`[-2147483649,0]`、`[1e30,0]` 全部拒绝。坐标写成 `[1.0,2.0]` 的存档正常加载（键 `1,2`，tile=6）。健康档 2 条记录 → 加载成功、`modified_chunk_count=2`、tile=7；正常头部 + 1 条畸形记录 → 加载失败、error 含 `modified_chunks[1]`、`modified_chunk_count=0`（不采纳部分会话）；对同一实例再加载仍失败且**已 stage 的 1 条仍在**（不先清后验）；同一坐标两条记录 → 失败、error 含 `duplicate chunk record`、`count=0`；坐标为 `[1.5,-2]` 的存档 → 整档失败、error 含 `modified_chunks[1]`、没有产生被截断的 `1,-2` 区块、原已 stage 的 `5,5`（tile=9）对象与键列表原样保留 |
 
 ### 3.2 真实“保存 → 新进程 → 加载”流程
 
@@ -191,7 +191,7 @@
 | `WARNING:` | 0 | 全部日志 0 条 |
 | Beehave `Capture not registered: 'beehave'.` | 每次运行 1 条 | 插件退出清理路径，修复前历史日志同样存在，非本次引入 |
 | `WorldSave` 保存失败（故意注入） | 5 条（仅持久化回归） | 测试 8 的当前槽阻断、测试 11 的当前槽阻断、测试 12 的目标槽阻断；三处 stdout 均有 `[EXPECTED_FAILURE_INJECTION]` |
-| `WorldSave` 加载失败（故意注入） | 4 条（仅持久化回归） | 测试 9 的 missing + stale、测试 11 的目标槽 `version=99`、测试 13 的畸形与重复记录；均有 `[EXPECTED_FAILURE_INJECTION]` 标记 |
+| `WorldSave` 加载失败（故意注入） | 5 处注入 / 7 行（仅持久化回归） | 测试 9 的 missing + stale、测试 11 的目标槽 `version=99`、测试 13 的畸形（2 行）/重复/小数坐标；均有 `[EXPECTED_FAILURE_INJECTION]` 标记 |
 | 坏档启动的加载失败 | 每份 1~2 条 | `WorldSave` 报告原因，`ColonyExploration` 报告拒绝启动；`json` 档额外 1 条引擎层 `Parse JSON failed`。三份日志均由 `--uf-broken-kind` 刻意制造 |
 | VECS `Invalid color name` / `component … is already registered` | 存档 69 条、ECS 门面 8 条（各另有 1 条 beehave，合计 70 / 9） | 与 MVP-01 第三轮历史日志数量完全一致（`third_round/regress_save_vecs.log` 同为 69 条），属插件层历史问题，本轮重跑后数量不变 |
 
@@ -208,7 +208,7 @@
 6. **未做长时间连续保存压力测试**：只验证了单次与多轮保存正确性。
 7. **`_modified` 只增不减**：只要某区块被修改过，其数据会一直留在会话内存中。MVP-02A 可接受，长期需要按区块归档或压缩。
 8. **MVP-01 图形回归的非确定性失败仍存在**：第二轮修复期间又出现过 1 次 `reveal_on_move target=0`（37/38，`ok=false`），同一命令立即重跑即 `38/38`、`ok=true`（本文档采用后一次作为证据）。表现与首轮一致：图形模式下殖民者已到达目标、但该格仍读到 `UNEXPLORED`，属「到达」与「区块激活 + 探索写入」之间的时序抖动；headless 路径从未复现。本轮**未**放宽断言、**未**改动探索逻辑。若后续能稳定复现，需要在 `tile_state` 对尚未完成激活的区块回落到探索记录，或让断言等待区块激活完成。
-9. **严格加载不做“尽力恢复”**：只要 `modified_chunks` 里有一条记录无法解码或键重复，整次加载失败。代价是一条坏记录会让整个存档无法加载；收益是不会出现“少了几块但仍返回成功”的静默丢档。若将来需要抢救式恢复，应做成显式的独立工具，而不是把行为放回默认加载路径。
+9. **严格加载不做“尽力恢复”**：只要 `modified_chunks` 里有一条记录无法解码或键重复，整次加载失败。代价是一条坏记录会让整个存档无法加载；收益是不会出现“少了几块但仍返回成功”的静默丢档。若将来需要抢救式恢复，应做成显式的独立工具，而不是把行为放回默认加载路径。坐标同样按“精确 int32”处理：`1.0` 这类数学整数浮点仍接受，`3.5`、`NaN`、`INF`、超出 int32 的值一律拒绝，不做截断或回绕。
 10. **加载失败现在是 `push_error` 级别**：`WorldSave._load_fail()` 会对任何失败原因 `push_error`，因此日志里能直接看到“哪个槽、为什么”。副作用是正常流程中“槽还没建”的探测也会留下 ERROR 行；测试里所有刻意制造的加载失败都带 `[EXPECTED_FAILURE_INJECTION]` 标记。
 
 ## 6. 未运行的项目
@@ -224,7 +224,7 @@
 
 | 文件 | 内容 |
 |---|---|
-| `mvp02a_persistence_report.json` | 151 项检查与全部 detail |
+| `mvp02a_persistence_report.json` | 174 项检查与全部 detail |
 | `persistence_full.stdout.log` / `.stderr.log` | 13 项持久化测试完整输出 |
 | `mvp02a_restart_report_prepare.json`、`restart_prepare.*.log` | 重启验证第一阶段 |
 | `mvp02a_restart_report_verify.json`、`restart_verify.*.log` | 重启验证第二阶段（新进程） |
@@ -364,3 +364,62 @@ GPT 独立审查指出 `save_slot(slot)` 在换槽时的顺序如下：
 | `scripts/world/world_save.gd` | `load_world()` 临时字典 + 整档拒绝；新增 `_load_fail()`；所有失败路径带槽名 `push_error` |
 | `scripts/dev/colony_exploration.gd` | fail-closed：`_enter_load_failure()`、`save_blocked()`、`load_failed()`、`start_new_world()`；`save_slot`/`load_slot` 接入 |
 | `scripts/dev/persistence_driver.gd` | 新增测试 12（回滚）、13（严格加载）、`broken-start` 模式（3 种坏档） |
+
+## 10. 第三轮审查：小数坐标被静默截断
+
+审查针对 HEAD `ca141c2`，结论为一条 Medium。已修复。
+
+### 10.1 问题
+
+`ChunkData.deserialize()` 用 `_is_number()` 同时接受 `TYPE_INT` 和 `TYPE_FLOAT`，随后直接 `int(pair[0])` 构造 `Vector2i`。因此损坏记录 `coord: [3.5, -1]` 能通过校验并被改写成 `(3, -1)`；`load_world()` 返回成功，下一次保存把**错位的区块坐标**写回磁盘。这与“畸形记录必须整档拒绝”的 fail-closed 目标不符。
+
+### 10.2 修复
+
+`chunk_data.gd` 把 `_is_number()` 换成 `_is_coord_component()`，按精确 int32 校验：
+
+- `TYPE_INT`：必须落在 `[-2147483648, 2147483647]`（`Vector2i` 的 int32 表示范围）。
+- `TYPE_FLOAT`：必须 `is_finite()`、数学值为整数（`f == floor(f)`）、且落在同一范围。因此 `1.0` 仍然合法，`3.5`、`NaN`、`INF`、`1e30` 一律拒绝。
+- 校验失败即 `return false`，`coord` / `key` / `tiles` / `modified` 的赋值仍在全部校验之后，实例不会被半填充。
+
+`load_world()` 无需改动：`deserialize()` 返回 `false` 时已经走整档拒绝路径，`_modified` 保持原样。
+
+### 10.3 测试 13 新增用例
+
+不只看“会不会失败”，同时证明合法数据没有被打死：
+
+| 组 | 断言 |
+|---|---|
+| 直接探针（9 项） | `[1,-2]`、`[1.0,-2.0]`、int32 边界 `[2147483647,-2147483648]` 接受；`[3.5,-1]`、`NaN`、`INF`、`[2147483648,0]`、`[-2147483649,0]`、`[1e30,0]` 拒绝 |
+| 合法整数浮点落盘（4 项） | 坐标写成 `[1.0,2.0]` 的存档加载成功，键为 `1,2`，读回 tile=6 |
+| 小数坐标坏档（10 项） | `[1.5,-2]` 与一条健康记录同档：整档失败、error 指向 `modified_chunks[1]`、`count` 保持 1（不采纳）、没有生成被截断的 `1,-2`、实例原有 `_modified` 的键列表与对象不变、该对象 tile 仍为 9 |
+
+“保留原有 `_modified`”是先用 `save_modified_chunk()` 放一个 `(5,5)` 的块（tile=9）进会话，再触发失败加载，然后比对键列表、对象引用与 tile 值——不是只看计数。
+
+### 10.4 测试有效性验证（反向注入）
+
+把 `_is_coord_component()` 临时改回旧行为（`TYPE_INT || TYPE_FLOAT`，随后 `int()` 截断），同一命令重跑：
+
+```
+[FAIL] t13_probe_fractional_rejected [3.5, -1] rejected
+[FAIL] t13_probe_nan_rejected NaN rejected
+[FAIL] t13_probe_inf_rejected INF rejected
+[FAIL] t13_probe_above_int32_rejected 2147483648 rejected
+[FAIL] t13_probe_below_int32_rejected -2147483649 rejected
+[FAIL] t13_probe_huge_float_rejected 1e30 rejected
+[FAIL] t13_fractional_rejected
+[FAIL] t13_fractional_error_names_the_entry
+[FAIL] t13_fractional_no_partial_adoption count=2
+[FAIL] t13_fractional_no_truncated_chunk no chunk 1,-2
+[FAIL] t13_fractional_keeps_state ["1,-2", "1,1"]
+[FAIL] t13_fractional_keeps_chunk_object same object
+[MVP02A_PERSISTENCE_RESULT] ok=false passed=162/174 mode=full
+```
+
+`count=2` 与 `["1,-2","1,1"]` 正是审查指出的两件事：坏记录被当成 `(1,-2)` 采纳，同时实例原有的 `(5,5)` 被覆盖掉。移除注入后恢复 **174/174**。
+
+### 10.5 本轮改动文件
+
+| 文件 | 改动 |
+|---|---|
+| `scripts/world/chunk_data.gd` | 新增 `COORD_MIN` / `COORD_MAX`；`_is_number()` → `_is_coord_component()`，拒绝非整数、非有限、越界坐标 |
+| `scripts/dev/persistence_driver.gd` | 新增 `_deserialize_with_coord()` 探针；测试 13 增加小数坐标坏档、合法整数浮点落盘、保留 `_modified` 与坐标边界用例（+23 项） |

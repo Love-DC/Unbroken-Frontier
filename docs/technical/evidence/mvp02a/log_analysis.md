@@ -1,6 +1,6 @@
 # MVP-02A 日志分析
 
-代码提交：`8772c53`（原始实现）、`624a211`（槽隔离修复 + 测试 11）、第二轮的坏档严格化与 fail-closed 修复（对应 `mvp02a-persistence-foundation.md` 第 9 节）
+代码提交：`8772c53`（原始实现）、`624a211`（槽隔离修复 + 测试 11）、`9a559f4`（第二轮的坏档严格化与 fail-closed 修复，对应 `mvp02a-persistence-foundation.md` 第 9 节）、第三轮坐标校验收紧（对应第 10 节）
 环境：Godot 4.7.2-stable.official.ed1daf0bf / Windows
 方法：每次运行把 stdout 与 stderr 分开保存为 `*.stdout.log` / `*.stderr.log`，逐份统计 `^ERROR:`、`^WARNING:`、`SCRIPT ERROR`、`Parse Error`、`budget exceeded`、`^[FAIL]`。
 JSON 报告的 `ok=true` 不作为日志干净的证据，两者分别核对。
@@ -9,7 +9,7 @@ JSON 报告的 `ok=true` 不作为日志干净的证据，两者分别核对。
 
 | 日志 | ERROR | WARNING | SCRIPT ERROR | Parse Error | budget exceeded | FAIL |
 |---|---|---|---|---|---|---|
-| `persistence_full.stderr.log` | 10 | 0 | 0 | 0 | 0 | 0 |
+| `persistence_full.stderr.log` | 11 | 0 | 0 | 0 | 0 | 0 |
 | `persistence_full.stdout.log` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `restart_prepare.stderr.log` | 1 | 0 | 0 | 0 | 0 | 0 |
 | `restart_verify.stderr.log` | 1 | 0 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ ERROR: [WorldSave:mvp02a_rb_y] cannot replace user://saves/mvp02a_rb_y/world.jso
 
 三处 stdout 的标记行都先于报错输出。对应断言：`save_slot` 返回 `false`、dirty/会话状态保留、无 `.tmp` 残留、恢复可写后重试成功；测试 11 额外断言切换中止且 `session_slot` 不变；测试 12 额外断言 provider 与迷雾回滚。
 
-### 2.3 故意注入的加载失败（共 4 条 `persistence_full` + 1 条 `regress_save_native`）
+### 2.3 故意注入的加载失败（共 7 条 `persistence_full` + 1 条 `regress_save_native`）
 
 第二轮起 `WorldSave._load_fail()` 对所有加载失败 `push_error`，因此“刻意的坏档”现在也会留下 ERROR 行。每条都有对应的 stdout 标记：
 
@@ -60,6 +60,7 @@ ERROR: [WorldSave:mvp02a_rb_y] cannot replace user://saves/mvp02a_rb_y/world.jso
 | `persistence_full` | `[WorldSave:mvp02a_iso_bad] load failed: version mismatch: 99 (expected 1)` | 测试 11 目标槽不可读 |
 | `persistence_full` | `[WorldSave:mvp02a_strict_bad] load failed: modified_chunks[1] does not decode into a 32x32 chunk`（出现 2 次：一次验证拒绝，一次验证拒绝后不覆盖已 stage 的状态） | 测试 13 |
 | `persistence_full` | `[WorldSave:mvp02a_strict_dup] load failed: duplicate chunk record: 1,1` | 测试 13 |
+| `persistence_full` | `[WorldSave:mvp02a_strict_frac] load failed: modified_chunks[1] does not decode into a 32x32 chunk`（坐标 `[1.5,-2]`，第三轮新增） | 测试 13 |
 | `regress_save_native` / `_vecs` | `[WorldSave:version_mismatch] load failed: version mismatch: 999 (expected 1)` | `test_save_roundtrip.gd` 的 `version_guard` |
 
 ### 2.4 坏档启动（三个独立进程，均为刻意制造）
