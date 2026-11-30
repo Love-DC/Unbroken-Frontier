@@ -736,6 +736,17 @@ func _run_persistence_checks() -> void:
 	await _wait_until(func(): return int((_controller.call("get_streamer_stats") as Dictionary).get("active_chunks", 0)) >= 9, 600)
 	await _shot("01_depleted_pile_after_reload")
 
+	# Prove the controller's public load_slot() path itself restores fog memory.
+	# Clear the live state first so this cannot pass by retaining the old in-memory
+	# cells from before the load.
+	var saved_exploration: Dictionary = raw.get("exploration", {})
+	var saved_cell_count: int = (saved_exploration.get("cells", []) as Array).size()
+	var cleared: bool = bool(_controller.call("apply_exploration", {"version": ExplorationScript.STATE_VERSION, "cells": []}))
+	var loaded_result: Dictionary = _controller.call("load_slot", slot)
+	var restored_cell_count: int = int((_controller.call("get_fog_stats") as Dictionary).get("explored_tiles", 0))
+	_check("load_slot_clear_precondition", cleared and restored_cell_count >= 0, "cleared")
+	_check("load_slot_restores_exploration", bool(loaded_result.get("ok", false)) and saved_cell_count > 0 and restored_cell_count >= saved_cell_count, "saved=%d restored=%d" % [saved_cell_count, restored_cell_count])
+
 
 
 func _record_terrain_hash(record: Dictionary) -> String:
