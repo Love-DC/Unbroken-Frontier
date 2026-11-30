@@ -42,6 +42,24 @@ func _wait_frames(count: int) -> void:
 		await get_tree().process_frame
 
 
+## Real movement through the colonist's command_move path (no teleport), so
+## chunks stream in gradually instead of being restored in one frame.
+func _command_move_colonist(index: int, target: Vector2, max_frames: int = 300, speed: float = -1.0) -> Vector2:
+	var previous_speed: float = float(_controller.call("get_colonist_speed", index))
+	if speed > 0.0:
+		_controller.call("set_colonist_speed", index, speed)
+	_controller.call("select_colonist", index)
+	_controller.call("command_selected_move", target)
+	for i in max_frames:
+		await get_tree().process_frame
+		var p: Vector2 = (_controller.call("colonist_positions")[index] as Vector2)
+		if p.distance_to(target) <= 2.0:
+			break
+	if speed > 0.0:
+		_controller.call("set_colonist_speed", index, previous_speed)
+	return _controller.call("colonist_positions")[index] as Vector2
+
+
 func _shot(tag: String) -> void:
 	if _shot_prefix == "":
 		return
@@ -88,41 +106,54 @@ func _run_all() -> void:
 	await _wait_frames(3)
 	await _shot("02_after_move_revealed")
 
-	# --- Explored-but-hidden: move C1 out of range so no colonist sees the old tile ---
+	# --- Explored-but-hidden: controlled short move keeps both colonists in the same chunk ---
 	var c1_pos: Vector2 = (_controller.call("colonist_positions")[1] as Vector2)
-	_controller.call("teleport_colonist", 1, Vector2(9000.0, 9000.0))
+	await _command_move_colonist(1, c1_pos + Vector2(0.0, float(ChunkCoordsScript.TILE_SIZE) * 12), 180)
 	await _wait_frames(8)
 	var state_old: int = _controller.call("tile_state", center_tile)
 	_check("state_explored_dim", state_old == ExplorationScript.EXPLORED, "old=%d" % state_old)
+	var kind_old: String = str(_controller.call("rendered_kind", center_tile))
+	_check("explored_tile_rendered_dim", kind_old == "dim", "kind=%s" % kind_old)
 	await _shot("03_explored_but_dim")
 
 	# --- Union of two colonists: C1 returns; C0's original area becomes visible again ---
-	_controller.call("select_colonist", 1)
-	_controller.call("teleport_colonist", 1, c1_pos)
+	await _command_move_colonist(1, c1_pos, 180)
 	await _wait_frames(8)
 	var state_union: int = _controller.call("tile_state", center_tile)
 	_check("union_keeps_visible", state_union == ExplorationScript.VISIBLE, "union_tile=%d" % state_union)
 	_check("union_multiple_colonists", int((_controller.call("get_fog_stats") as Dictionary).get("colonists", 0)) == 2, "colonists=2")
 
-	# --- Negative coordinates + cross-chunk exploration ---
-	_controller.call("teleport_colonist", 1, Vector2(-600.0, -400.0))
-	await _wait_frames(8)
+	# --- Negative coordinates + cross-chunk exploration (controlled movement) ---
+	var neg_pos: Vector2 = Vector2(-600.0, -400.0)
+	await _command_move_colonist(1, neg_pos, 600, 480.0)
+	await _wait_frames(30)
 	var neg_tile: Vector2i = Vector2i(-40, -25)
 	var neg_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(neg_tile)
-	var state_neg: int = _controller.call("tile_state", ExplorationScript.world_pos_to_tile(Vector2(-600.0, -400.0)))
+	var state_neg: int = _controller.call("tile_state", ExplorationScript.world_pos_to_tile(neg_pos))
 	_check("negative_coords", neg_chunk.x < 0 and neg_chunk.y < 0, "chunk=%s" % str(neg_chunk))
 	_check("negative_explored", state_neg == ExplorationScript.VISIBLE, "state=%d" % state_neg)
 	await _wait_frames(3)
 	await _shot("04_negative_coords")
 
-	# --- Unload/reload persistence: explore far, then back ---
-	var explored_before: int = int((_controller.call("get_fog_stats") as Dictionary).get("explored_tiles", 0))
-	_controller.call("teleport_colonist", 1, Vector2(6000.0, 6000.0))
-	await _wait_frames(60)
-	_controller.call("teleport_colonist", 1, Vector2(-600.0, -400.0))
-	await _wait_frames(30)
-	var explored_after: int = int((_controller.call("get_fog_stats") as Dictionary).get("explored_tiles", 0))
-	_check("unload_reload_keeps_exploration", explored_after >= explored_before, "before=%d after=%d" % [explored_before, explored_after])
+	# --- Unload/reload persistence: one explicit tile, verified across chunk cycling ---
+	var recorded_tile: Vector2i = neg_tile
+	var recorded_chunk: Vector2i = neg_chunk
+	var recorded_state: int = _controller.call("tile_state", recorded_tile)
+	_check("unload_record_tile_valid", recorded_state == ExplorationScript.VISIBLE or recorded_state == ExplorationScript.EXPLORED, "tile=%s state=%d" % [str(recorded_tile), recorded_state])
+	_check("unload_record_chunk_active_before", bool(_controller.call("chunk_active", recorded_chunk)), "chunk=%s" % str(recorded_chunk))
+	var unloaded_before: int = int((_controller.call("get_streamer_stats") as Dictionary).get("unloaded", 0))
+	await _command_move_colonist(1, Vector2(2400.0, 0.0), 900, 480.0)
+	await _wait_frames(90)
+	var unloaded_after: int = int((_controller.call("get_streamer_stats") as Dictionary).get("unloaded", 0))
+	_check("unload_chunk_left_active", not bool(_controller.call("chunk_active", recorded_chunk)), "chunk=%s" % str(recorded_chunk))
+	_check("unload_count_increased", unloaded_after > unloaded_before, "before=%d after=%d" % [unloaded_before, unloaded_after])
+	await _command_move_colonist(1, neg_pos, 900, 480.0)
+	await _wait_frames(90)
+	_check("reload_chunk_active_again", bool(_controller.call("chunk_active", recorded_chunk)), "chunk=%s" % str(recorded_chunk))
+	var reloaded_state: int = _controller.call("tile_state", recorded_tile)
+	_check("unload_reload_keeps_exact_tile", reloaded_state == ExplorationScript.VISIBLE or reloaded_state == ExplorationScript.EXPLORED, "tile=%s state=%d" % [str(recorded_tile), reloaded_state])
+	var reloaded_kind: String = str(_controller.call("rendered_kind", recorded_tile))
+	_check("unload_reload_rendered_not_black", reloaded_kind == "normal" or reloaded_kind == "dim", "kind=%s" % reloaded_kind)
 
 	# --- Save / load roundtrip ---
 	var saved: bool = bool(_controller.call("save_slot", SAVE_SLOT))
@@ -139,6 +170,24 @@ func _run_all() -> void:
 	_check("exploration_roundtrip", restored_nonzero, "restored=%d expected=%d" % [int(fresh.call("cell_count")), loaded_tiles])
 	var applied: bool = bool(_controller.call("apply_exploration", loaded_expl))
 	_check("apply_exploration", applied)
+
+	# --- Restored fog must repaint the real TileMap, not only logic state ---
+	var restore_pos: Vector2 = (_controller.call("colonist_positions")[1] as Vector2)
+	var restore_tile: Vector2i = ExplorationScript.world_pos_to_tile(restore_pos)
+	await _wait_frames(4)
+	var restore_state: int = _controller.call("tile_state", restore_tile)
+	_check("restore_colonist_tile_visible", restore_state == ExplorationScript.VISIBLE, "state=%d" % restore_state)
+	var restore_kind: String = str(_controller.call("rendered_kind", restore_tile))
+	_check("restore_tile_rendered_normal", restore_kind == "normal", "kind=%s" % restore_kind)
+	await _shot("06_restore_visible_normal")
+	var away_pos: Vector2 = restore_pos + Vector2(float(ChunkCoordsScript.TILE_SIZE) * 14, 0.0)
+	await _command_move_colonist(1, away_pos, 180)
+	await _wait_frames(8)
+	var dim_state: int = _controller.call("tile_state", restore_tile)
+	_check("restore_tile_explored_after_leave", dim_state == ExplorationScript.EXPLORED, "state=%d" % dim_state)
+	var dim_kind: String = str(_controller.call("rendered_kind", restore_tile))
+	_check("restore_tile_rendered_dim_after_leave", dim_kind == "dim", "kind=%s" % dim_kind)
+	await _shot("07_restore_dim_after_leave")
 
 	# --- Legacy save compatibility (no exploration field) ---
 	var legacy_ok: bool = _write_legacy_save()

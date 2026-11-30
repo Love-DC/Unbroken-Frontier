@@ -1,62 +1,73 @@
 # MVP-01 验收报告：殖民者移动与战争迷雾
 
-来源：实测结果 | 状态：已实现、已验证
+来源：实测结果 | 状态：已实现、已验证（含第一轮代码审查修复）
 环境：Godot 4.7.2-stable (official)，Windows（`D:/工具/Godot_v4.7.2-stable_win64_console.exe` 与图形版），渲染 gl_compatibility，Seed 20261130。
 规格依据：`docs/production/specs/mvp-01-colonist-movement-and-fog.md`（提交 `98148ee`，已同步到 HEAD）。
 规则依据：`docs/game-design/core-world-and-resource-rules.md`（提交 `ba99bc3`）。
 
 ## 0. Commit / PR
 
-- 分支：`feat/mvp-01-colonist-fog`（已推送至 origin）。
-- Commit：`b8396c2 feat: add MVP-01 colonist movement and fog of war`（33 个文件）。
-- PR：未自动创建——本机未安装 `gh` CLI、无 GitHub API token，凭据读取被环境安全策略拦截。手动创建入口：`https://github.com/Love-DC/Unbroken-Frontier/pull/new/feat/mvp-01-colonist-fog`。未合并任何 PR。
+- 分支：`feat/mvp-01-colonist-fog`（未创建新分支、未合并 PR）。
+- 初始实现：`b8396c2 feat: add MVP-01 colonist movement and fog of war`（33 个文件）、`7b01f8a docs: record MVP-01 commit and PR status in acceptance report`。
+- 第一轮审查修复：本轮 `fix: restore fog rendering after save load and harden chunk streaming checks`（同批提交本报告与证据）。
+- PR #2：已存在。本轮尝试读取 GPT 审查评论时，GitHub 连接器显示已连接，但 API 对私有仓库 `Love-DC/Unbroken-Frontier` 一律返回 404（SSH 访问正常）；重新授权请求被拒绝，故**未读取到 PR #2 原始评论文本**。本轮修复严格按用户消息中列出的 5 项审查清单执行，如需比对评论中清单外的条目，需先重新授权 GitHub 连接器授予私有仓库读取权限。
 
 ## 1. 实现范围
 
-按规格实现，未扩展玩法：殖民者占位体选择/移动、镜头跟随、三态战争迷雾、圆形视野并可集、负坐标与跨区块探索、探索状态跨卸载/重载与存档持久化、旧存档兼容。未实现资源采集、生存需求、建造、动物繁殖、腐化传播、复杂寻路或视线遮挡。
+按规格实现，未扩展玩法：殖民者占位体选择/移动、镜头跟随、三态战争迷雾、圆形视野并集、负坐标与跨区块探索、探索状态跨卸载/重载与存档持久化、旧存档兼容。未实现资源采集、生存需求、建造、动物繁殖、腐化传播、复杂寻路或视线遮挡。
 
 ## 2. 核心实现方式
 
 - `scripts/world/exploration_state.gd`：按世界格坐标（字符串键，支持负坐标）稀疏存储已探索格与"最后看到的地形"；可见集合每帧重算、不入存档。未探索格不写入任何真实地形信息。
-- `scripts/world/fog_controller.gd`：以默认半径 8（可经 `--uf-mvp-vision=N` 调整）的圆形视野，对所有殖民者取并集；只对状态变化的格子做增量刷新。
-- `scripts/world/chunk_view.gd`：复用同一个 TileMapLayer，用 atlas 区分"正常地形 / 暗色记忆地形 / 纯黑未探索"。未探索格写入纯黑 atlas，从不写真实地形，杜绝泄露。迷雾为可选注入，第一阶段场景行为不变。
-- `scripts/world/chunk_streamer.gd`：新增只读 `get_terrain_at()` 供视野读取，流式逻辑未改。
-- `scripts/world/world_save.gd`：新增可选字段 `exploration`；VERSION 保持 1，旧存档缺失字段时按空处理，不静默破坏。
-- `scripts/dev/colony_exploration.gd` + `scripts/dev/colonist.gd` + `scripts/dev/exploration_hud.gd` + `scripts/dev/exploration_driver.gd`：独立开发场景的交互、HUD 与自动化证据驱动。
-- 场景：`scenes/dev/colony_exploration_test.tscn`（独立场景，未改模板主场景）。
+- `scripts/world/fog_controller.gd`：默认半径 8（可经 `--uf-mvp-vision=N` 调整）圆形视野，对所有殖民者取并集，只对状态变化格增量刷新。新增 `refresh_after_exploration_restore()`：探索状态反序列化后丢弃旧的可见缓存，按当前殖民者位置重算可见集合，并**同时重绘**新可见格（正常亮度）与旧可见格（暗色记忆地形），避免"逻辑状态正确但 TileMap 仍显示暗色"。
+- `scripts/world/chunk_view.gd`：复用同一个 TileMapLayer，用 atlas 区分正常地形 / 暗色记忆地形 / 纯黑未探索；未探索格从不写真实地形。新增只读 `rendered_atlas()` / `atlas_kind()`，供回归测试断言实际渲染结果而不只看逻辑状态。
+- `scripts/world/chunk_streamer.gd`：`get_terrain_at()` 只读地形查询；新增 `is_chunk_active()` / `is_chunk_cached()` 供卸载/重载测试；新增 `_can_apply_chunk()` 每帧配额守卫，缓存/磁盘恢复也遵守"每帧最多 1 块 = 1024 tile ops"，避免长途返回时多块同帧集中恢复。
+- `scripts/world/world_save.gd`：新增可选字段 `exploration`；VERSION 保持 1，旧存档缺失字段按空处理。
+- `scripts/dev/*`：独立开发场景的交互、HUD 与自动化证据驱动。驱动改为通过 `command_move` 受控移动 + 合理等待来跨区块，不再用瞬移触发集中恢复；新增存档恢复渲染断言与"具体坐标级"卸载/重载断言。
 
-## 3. 执行的检查及结果
+## 3. 执行的检查及结果（修复后）
 
 | 检查 | 命令/方式 | 结果 |
 |---|---|---|
 | 脚本解析 | Godot headless editor import | 无 Parse Error / SCRIPT ERROR |
-| Headless 自动化（20 项） | `--scene res://scenes/dev/colony_exploration_test.tscn -- --uf-mvp-auto` | 全部 PASS，`ok=true` |
-| 图形场景自动化（25 项） | 图形版 Godot，同参数 + `--uf-mvp-hud` + `--uf-mvp-shot-prefix` | 全部 PASS，`ok=true` |
-| 第一阶段回归：区块核心 | `test_chunk_core.gd` | `ok=true`（含 A2/A3 12 项） |
-| 第一阶段回归：存档往返 | `test_save_roundtrip.gd`（native + vecs） | 两后端 `ok=true`（A4 12 项） |
-| 第一阶段回归：ECS 门面 | `test_ecs_facade.gd --backend=native` | `ok=true`（17 项） |
+| Headless 自动化（31 项） | `--scene res://scenes/dev/colony_exploration_test.tscn -- --uf-mvp-auto --uf-mvp-speed=9000` | 全部 PASS，`ok=true` |
+| 图形场景自动化（38 项） | 图形版 Godot，同参数 + `--uf-mvp-hud` + `--uf-mvp-shot-prefix` | 全部 PASS，`ok=true`（含 7 张截图校验） |
+| tile op budget 警告 | 检查 headless / 图形日志 | 修复前 48 / 125 条；修复后 **0 条** |
+| 第一阶段回归：区块核心 | `test_chunk_core.gd` | `ok=true`（12 项） |
+| 第一阶段回归：存档往返 | `test_save_roundtrip.gd`（native + vecs） | 两后端 `ok=true`（各 12 项） |
+| 第一阶段回归：ECS 门面 | `test_ecs_facade.gd`（native + vecs） | 两后端 `ok=true`（各 17 项） |
+| 日志错误筛查 | grep `SCRIPT ERROR`/`Parse Error`/`[ERROR]` / `budget exceeded` | 修复后日志无 ERROR、无 WARNING |
 
-自动化覆盖的具体验收点（均 PASS）：左键选择（`left_click_select`）、右键移动（`right_click_move`、`right_click_command_accepted`）、当前可见（`state_visible`）、未探索（`state_unexplored`）、已探索变暗（`state_explored_dim`）、移动揭示（`reveal_on_move`）、两人视野并集（`union_keeps_visible`、`union_multiple_colonists`）、负坐标（`negative_coords`、`negative_explored`）、卸载重载保留（`unload_reload_keeps_exploration`）、存档含探索（`save_contains_exploration`）、往返一致（`exploration_roundtrip`、`apply_exploration`）、旧存档兼容（`legacy_save_loads`、`legacy_exploration_default`）。
+修复新增/加强的断言（均 PASS）：
+- `restore_colonist_tile_visible`（state=VISIBLE）、`restore_tile_rendered_normal`（kind=normal）——存档恢复后不仅逻辑状态正确，TileMap 实际渲染为正常地形；
+- `restore_tile_explored_after_leave`、`restore_tile_rendered_dim_after_leave`——离开视野后正确变暗；
+- `unload_record_tile_valid`（具体世界格 `(-40,-25)`，state=VISIBLE）、`unload_record_chunk_active_before`、`unload_chunk_left_active`、`unload_count_increased`（7→36）、`reload_chunk_active_again`、`unload_reload_keeps_exact_tile`、`unload_reload_rendered_not_black`——以具体坐标而非总数验证卸载/重载。
+- `explored_tile_rendered_dim`——三态中的"已探索变暗"也改为校验实际渲染。
 
 ## 4. 运行/测试证据
 
 目录：`docs/technical/evidence/mvp01/`
 
-- `mvp01_evidence_report.json`：headless 运行报告（20 项全通过）。
-- `mvp01_evidence_report_graphical.json`：图形场景报告（25 项全通过，含 5 张截图校验）。
-- `shot_01_initial_three_states.png`：初始状态——两名殖民者半径 8 可见圆，其余纯黑未探索，HUD 显示 Vision radius 8 / Explored 314 / Visible 314。
-- `shot_02_after_move_revealed.png`：移动后新区域被揭示。
-- `shot_03_explored_but_dim.png`：三态同屏——明亮可见圆、暗色已探索地形、纯黑未探索区。
-- `shot_04_negative_coords.png`：负坐标探索——殖民者 (-600,-400)、相机区块 (-2,-1)、可见圆正常。
-- `shot_05_after_save_restore.png`：存档恢复后画面。
-- `auto_headless.log` / `auto_graphical.log`：完整运行日志。
-- `parse_check.log` / `parse_check2.log`：导入与解析检查。
-- `regress_*.log`：第一阶段回归日志。
+**修复前（原始失败证据，保留在 `before_fix/`）：**
+- `before_fix/auto_headless.log` / `before_fix/auto_graphical.log`：原始日志，各含 48 条 tile op budget 警告。
+- `before_fix/mvp01_report_regression_before_fix.json`：加入回归断言后的失败报告——`restore_tile_rendered_normal` FAIL（detail=`kind=dim`），逻辑状态为 VISIBLE 但实际渲染是暗色 atlas，共 31 项 1 项失败。
+- `before_fix/mvp01_evidence_report.json` / `mvp01_evidence_report_graphical.json` 与 5 张原始截图：初次实现的证据。
+- `review_before_fix_headless.log`：复现缺陷与警告的运行日志。
+
+**修复后：**
+- `mvp01_evidence_report.json`（headless 31 项全通过）、`mvp01_evidence_report_graphical.json`（图形 38 项全通过）。
+- `review_after_fix_headless.log` / `review_after_fix_graphical.log`：修复后完整日志，0 警告、0 ERROR。
+- `shot_06_restore_visible_normal.png`：存档恢复后殖民者周围正常亮度圆形可见区 + 暗色已探索区 + 纯黑未探索区。
+- `shot_07_restore_dim_after_leave.png`：离开后原区域变暗、新位置正常可见。
+- `shot_01`~`shot_05`：三态、移动揭示、负坐标、常规存档恢复截图（重新生成）。
+- `review_regress_chunk_core.log`、`review_regress_save_native.log`、`review_regress_save_vecs.log`、`review_regress_ecs_native.log`、`review_regress_ecs_vecs.log`：第一阶段回归日志。
+- `evidence_index.md`：证据索引。
 
 ## 5. 未解决问题和限制
 
 - 视野为简单圆形，无墙体/山体/树木遮挡，无复杂视线算法（规格明确排除）。
 - 未做碰撞阻挡与寻路；殖民者直线移动到目标（规格明确排除）。
-- 截图脚本使用固定等待帧数，自动化移动依赖 `--uf-mvp-speed` 加速；真实交互速度默认 96 px/s，未做长时间连续运行压力测试。
-- "最后看到的地形"在已探索区以暗色静态记忆呈现；若玩家修改地形，已探索暗区显示的是记忆值（符合规格"保留最后一次看到的地形"）。
+- "最后看到的地形"在已探索区以暗色静态记忆呈现（符合规格）。
 - 未录制视频；按规格截图证据已满足验收。
+- **PR #2 原始审查评论未读取**：GitHub 连接器对私有仓库 API 返回 404，重新授权被拒绝；本轮按用户消息中的 5 项清单执行，若评论包含清单外条目需重新授权后补查。
+- 受控移动测试使用 `--uf-mvp-speed=9000` 加速短距离动作，长距离跨区块移动使用 480 px/s 受控速度并留足等待；未做长时间连续运行压力测试。

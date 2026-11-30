@@ -131,3 +131,24 @@ func refresh_tiles(tiles: Array) -> int:
 
 func ops_since_start() -> Dictionary:
 	return {"applied": _applied_ops, "erased": _erased_ops}
+
+
+## Read-only inspection of what is actually painted in the TileMap.
+## Used by regression tests to distinguish normal / dim / black tiles.
+func rendered_atlas(world_tile: Vector2i) -> int:
+	var coords: Vector2i = get_cell_atlas_coords(world_tile)
+	if coords.x < 0 or coords.y < 0:
+		return -1
+	return coords.x
+
+
+func atlas_kind(atlas: int) -> String:
+	if atlas < 0:
+		return "none"
+	if atlas == UNEXPLORED_ATLAS:
+		return "unexplored"
+	if atlas >= DIM_OFFSET and atlas < DIM_OFFSET + TERRAIN_COUNT:
+		return "dim"
+	if atlas >= 0 and atlas < TERRAIN_COUNT:
+		return "normal"
+	return "unknown"

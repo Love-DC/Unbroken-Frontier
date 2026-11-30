@@ -74,6 +74,28 @@ func refresh_visible() -> Array:
 	return dirty
 
 
+## Called after exploration state is deserialized (e.g. world save load).
+## The old visible cache no longer describes what is painted in the TileMap:
+## drop it, recompute from current colonist positions, and repaint BOTH the
+## newly visible cells (normal terrain) and cells that used to be visible
+## (dimmed remembered terrain). Without this, a restored VISIBLE tile can stay
+## painted with the dim atlas even though its logic state is correct.
+func refresh_after_exploration_restore() -> Array:
+	var stale: Dictionary = _last_visible.duplicate()
+	_last_visible.clear()
+	var dirty: Array = refresh_visible()
+	var painted: Dictionary = {}
+	for tile in dirty:
+		painted[ExplorationScript.key(tile)] = true
+	var extra: Array = []
+	for k in stale.keys():
+		if not painted.has(str(k)):
+			extra.append(ExplorationScript.tile_from_key(str(k)))
+	if not extra.is_empty() and _view != null and _view.has_method("refresh_tiles"):
+		_view.call("refresh_tiles", extra)
+	return dirty + extra
+
+
 func refresh_all_visible_cells() -> void:
 	if _view != null and _view.has_method("refresh_tiles"):
 		_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))

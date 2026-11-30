@@ -138,7 +138,7 @@ func apply_exploration(data: Dictionary) -> bool:
 		return false
 	var ok: bool = bool(fog.state.call("deserialize", data))
 	if ok:
-		fog.call("refresh_all_visible_cells")
+		fog.call("refresh_after_exploration_restore")
 	return ok
 
 
@@ -169,3 +169,41 @@ func colonist_positions() -> Array:
 
 func get_colonist_count() -> int:
 	return _colonists.size()
+
+
+## Test helpers: inspect the actual TileMap rendering, not just fog state.
+func rendered_atlas(world_tile: Vector2i) -> int:
+	if _view == null or not _view.has_method("rendered_atlas"):
+		return -1
+	return int(_view.call("rendered_atlas", world_tile))
+
+
+func rendered_kind(world_tile: Vector2i) -> String:
+	var atlas: int = rendered_atlas(world_tile)
+	if _view == null or not _view.has_method("atlas_kind"):
+		return "unknown"
+	return str(_view.call("atlas_kind", atlas))
+
+
+func set_colonist_speed(index: int, speed: float) -> void:
+	if index < 0 or index >= _colonists.size():
+		return
+	(_colonists[index] as Object).call("set_move_speed", speed)
+
+
+func get_colonist_speed(index: int) -> float:
+	if index < 0 or index >= _colonists.size():
+		return -1.0
+	return float((_colonists[index] as Object).get("move_speed"))
+
+
+func chunk_active(c: Vector2i) -> bool:
+	if _streamer == null or not _streamer.has_method("is_chunk_active"):
+		return false
+	return bool(_streamer.call("is_chunk_active", c))
+
+
+func chunk_cached(c: Vector2i) -> bool:
+	if _streamer == null or not _streamer.has_method("is_chunk_cached"):
+		return false
+	return bool(_streamer.call("is_chunk_cached", c))

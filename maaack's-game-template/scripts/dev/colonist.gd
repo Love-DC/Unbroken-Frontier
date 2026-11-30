@@ -69,6 +69,10 @@ func stop() -> void:
 	has_move_target = false
 
 
+func set_move_speed(value: float) -> void:
+	move_speed = maxf(1.0, value)
+
+
 func _process(delta: float) -> void:
 	if not has_move_target:
 		return

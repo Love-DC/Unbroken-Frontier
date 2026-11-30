@@ -67,9 +67,23 @@ func _camera_chunk() -> Vector2i:
 func _in_radius(c: Vector2i, center: Vector2i, radius: int) -> bool:
 	return absi(c.x - center.x) <= radius and absi(c.y - center.y) <= radius
 
+## Shared per-frame budget guard for every chunk-apply path (cached / disk /
+## generated). One chunk is 32x32 = 1024 tile operations, so at most one may be
+## applied per frame. Without this, returning from a long move can restore many
+## cached chunks in a single frame and flood the TileMap with 1024*N writes.
+func _can_apply_chunk() -> bool:
+	if _applied_this_frame >= MAX_CHUNK_GENERATIONS_PER_FRAME:
+		return false
+	var ops_per_chunk: int = CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE
+	return _tile_ops_last_frame + ops_per_chunk <= MAX_TILE_OPERATIONS_PER_FRAME
+
+
 func _update_ranges(center: Vector2i) -> void:
 	var keep: Dictionary = {}
+	var budget_exhausted: bool = false
 	for dx in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
+		if budget_exhausted:
+			break
 		for dy in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
 			var c := Vector2i(center.x + dx, center.y + dy)
 			var key: String = CoordsScript.chunk_key(c)
@@ -77,11 +91,17 @@ func _update_ranges(center: Vector2i) -> void:
 			if _active.has(key) or _is_pending_key(key):
 				continue
 			if _cached.has(key):
+				if not _can_apply_chunk():
+					budget_exhausted = true
+					break
 				var data: Object = _take_cached(key)
 				_apply_chunk(data, c, key)
 				_cache_hits += 1
 				continue
 			if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") and bool(_disk_provider.call("has_modified_chunk", key)):
+				if not _can_apply_chunk():
+					budget_exhausted = true
+					break
 				var disk_data: Object = _disk_provider.call("load_modified_chunk", key)
 				if disk_data != null:
 					_apply_chunk(disk_data, c, key)
@@ -184,6 +204,15 @@ func get_terrain_at(world_tile: Vector2i) -> int:
 	if data_v == null:
 		return -1
 	return (data_v as Object).get_tile(CoordsScript.world_to_local_tile(world_tile))
+
+
+## Read-only state queries for unload/reload regression tests.
+func is_chunk_active(c: Vector2i) -> bool:
+	return _active.has(CoordsScript.chunk_key(c))
+
+
+func is_chunk_cached(c: Vector2i) -> bool:
+	return _cached.has(CoordsScript.chunk_key(c))
 
 
 func get_debug_stats() -> Dictionary:

@@ -1,0 +1,323 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > 0
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -1024
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -2048
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -3072
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -4096
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -5120
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -6144
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -7168
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -8192
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -9216
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -10240
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -11264
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -12288
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -13312
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -14336
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -15360
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -16384
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -17408
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -18432
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -19456
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -20480
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -21504
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -22528
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -23552
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -24576
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -25600
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -26624
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -27648
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -28672
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -29696
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -30720
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -31744
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -32768
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -33792
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -34816
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -35840
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -36864
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -37888
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -38912
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -39936
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -40960
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -41984
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -43008
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -44032
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -45056
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -46080
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -47104
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+WARNING: [ChunkStreamer] tile op budget exceeded: 1024 > -48128
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] _apply_chunk (res://scripts/world/chunk_streamer.gd:140)
+       [1] _update_ranges (res://scripts/world/chunk_streamer.gd:81)
+       [2] _process (res://scripts/world/chunk_streamer.gd:56)
+[MVP01_EVIDENCE]
+[PASS] left_click_select selected=0
+[PASS] state_visible center=2
+[PASS] state_unexplored far=0
+[PASS] shot_01_initial_three_states E:/Unbroken-Frontier/docs/technical/evidence/mvp01/shot_01_initial_three_states.png
+[PASS] right_click_command_accepted 
+[PASS] right_click_move from=(24.0, 24.0) to=(792.0, 24.0)
+[PASS] reveal_on_move target=2
+[PASS] shot_02_after_move_revealed E:/Unbroken-Frontier/docs/technical/evidence/mvp01/shot_02_after_move_revealed.png
+[PASS] state_explored_dim old=1
+[PASS] shot_03_explored_but_dim E:/Unbroken-Frontier/docs/technical/evidence/mvp01/shot_03_explored_but_dim.png
+[PASS] union_keeps_visible union_tile=2
+[PASS] union_multiple_colonists colonists=2
+[PASS] negative_coords chunk=(-2, -1)
+[PASS] negative_explored state=2
+[PASS] shot_04_negative_coords E:/Unbroken-Frontier/docs/technical/evidence/mvp01/shot_04_negative_coords.png
+[PASS] unload_reload_keeps_exploration before=1318 after=1515
+[PASS] save_world 
+[PASS] load_world 
+[PASS] save_contains_exploration cells=1515
+[PASS] exploration_roundtrip restored=1515 expected=1515
+[PASS] apply_exploration 
+[PASS] legacy_save_written 
+[PASS] legacy_save_loads 
+[PASS] legacy_exploration_default legacy flag
+[PASS] shot_05_after_save_restore E:/Unbroken-Frontier/docs/technical/evidence/mvp01/shot_05_after_save_restore.png
+
+[MVP01_RESULT] ok=true checks=25
+[MVP01_REPORT] user://mvp01_evidence_report.json
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

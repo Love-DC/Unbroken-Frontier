@@ -1,0 +1,88 @@
+{
+  "checks": {
+    "apply_exploration": {
+      "detail": "",
+      "ok": true
+    },
+    "exploration_roundtrip": {
+      "detail": "restored=1563 expected=1563",
+      "ok": true
+    },
+    "left_click_select": {
+      "detail": "selected=0",
+      "ok": true
+    },
+    "legacy_exploration_default": {
+      "detail": "legacy flag",
+      "ok": true
+    },
+    "legacy_save_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_save_written": {
+      "detail": "",
+      "ok": true
+    },
+    "load_world": {
+      "detail": "",
+      "ok": true
+    },
+    "negative_coords": {
+      "detail": "chunk=(-2, -1)",
+      "ok": true
+    },
+    "negative_explored": {
+      "detail": "state=2",
+      "ok": true
+    },
+    "reveal_on_move": {
+      "detail": "target=2",
+      "ok": true
+    },
+    "right_click_command_accepted": {
+      "detail": "",
+      "ok": true
+    },
+    "right_click_move": {
+      "detail": "from=(24.0, 24.0) to=(792.0, 24.0)",
+      "ok": true
+    },
+    "save_contains_exploration": {
+      "detail": "cells=1563",
+      "ok": true
+    },
+    "save_world": {
+      "detail": "",
+      "ok": true
+    },
+    "state_explored_dim": {
+      "detail": "old=1",
+      "ok": true
+    },
+    "state_unexplored": {
+      "detail": "far=0",
+      "ok": true
+    },
+    "state_visible": {
+      "detail": "center=2",
+      "ok": true
+    },
+    "union_keeps_visible": {
+      "detail": "union_tile=2",
+      "ok": true
+    },
+    "union_multiple_colonists": {
+      "detail": "colonists=2",
+      "ok": true
+    },
+    "unload_reload_keeps_exploration": {
+      "detail": "before=1366 after=1563",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "ok": true,
+  "os": "Windows",
+  "timings": {}
+}
