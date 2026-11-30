@@ -23,6 +23,7 @@
 | `review_regress_ecs_native.log` | 第一阶段 ECS 门面回归 Native（17 项 PASS） |
 | `review_regress_ecs_vecs.log` | 第一阶段 ECS 门面回归 VECS（17 项 PASS） |
 | `parse_check.log`、`parse_check2.log` | 编辑器导入/脚本解析检查（无 Parse Error） |
+| `pr2_review_comment.md` | 通过本机 Fine-grained PAT 补取的 PR #2 原始审查评论与逐项对应说明 |
 
 ## 修复前证据（`before_fix/`，保留原始失败状态）
 

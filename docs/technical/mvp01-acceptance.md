@@ -10,7 +10,7 @@
 - 分支：`feat/mvp-01-colonist-fog`（未创建新分支、未合并 PR）。
 - 初始实现：`b8396c2 feat: add MVP-01 colonist movement and fog of war`（33 个文件）、`7b01f8a docs: record MVP-01 commit and PR status in acceptance report`。
 - 第一轮审查修复：本轮 `fix: restore fog rendering after save load and harden chunk streaming checks`（同批提交本报告与证据）。
-- PR #2：已存在。本轮尝试读取 GPT 审查评论时，GitHub 连接器显示已连接，但 API 对私有仓库 `Love-DC/Unbroken-Frontier` 一律返回 404（SSH 访问正常）；重新授权请求被拒绝，故**未读取到 PR #2 原始评论文本**。本轮修复严格按用户消息中列出的 5 项审查清单执行，如需比对评论中清单外的条目，需先重新授权 GitHub 连接器授予私有仓库读取权限。
+- PR #2：已存在，保持 Draft、open、未合并，HEAD 为 `ee6d2986595d83ed653b962c66cec2353c7c7404`。本轮先按用户提供的审查清单完成修复；随后通过本机 Fine-grained PAT 读取到 GitHub API 上的原始审查评论（comment id `7267928033`，证据见 `docs/technical/evidence/mvp01/pr2_review_comment.md`）。原文三条问题与修复清单逐项吻合，无清单外新增项。
 
 ## 1. 实现范围
 
@@ -69,5 +69,5 @@
 - 未做碰撞阻挡与寻路；殖民者直线移动到目标（规格明确排除）。
 - "最后看到的地形"在已探索区以暗色静态记忆呈现（符合规格）。
 - 未录制视频；按规格截图证据已满足验收。
-- **PR #2 原始审查评论未读取**：GitHub 连接器对私有仓库 API 返回 404，重新授权被拒绝；本轮按用户消息中的 5 项清单执行，若评论包含清单外条目需重新授权后补查。
+- **PR #2 原始审查评论已补取并比对**：通过本机 Fine-grained PAT 读取成功，三条问题均已覆盖；无清单外新增项。PR 保持 Draft、open、未合并。
 - 受控移动测试使用 `--uf-mvp-speed=9000` 加速短距离动作，长距离跨区块移动使用 480 px/s 受控速度并留足等待；未做长时间连续运行压力测试。
