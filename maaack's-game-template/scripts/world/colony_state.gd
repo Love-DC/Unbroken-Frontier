@@ -16,7 +16,10 @@ extends RefCounted
 ##   3. Research progress is a complete record, never a sparse one: serialize()
 ##      writes a value for every known node and deserialize() rejects a payload
 ##      that omits any of them, because "missing" and "0 seconds" must not decode
-##      to the same thing. A locked node also cannot sit at full progress.
+##      to the same thing. A locked node also cannot sit at full progress, and a
+##      node with any progress at all needs its prerequisites unlocked: the runtime
+##      only accumulates seconds after prereqs_met(), so a save with orphaned
+##      partial progress could not have been produced by normal play.
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
@@ -412,6 +415,10 @@ func deserialize(data: Variant) -> bool:
 				return _reject("research '%s' is unlocked without its prerequisite" % tech)
 		elif required > 0.0 and progress + PROGRESS_EPSILON >= required:
 			return _reject("research '%s' has full progress but is not unlocked" % tech)
+		elif progress > 0.0 and not ResearchTreeScript.prereqs_met(tech, decoded_unlocked):
+			# add_research_seconds() refuses to credit a node before its prerequisites
+			# are unlocked, so even a single second here is an impossible save.
+			return _reject("research '%s' has progress but its prerequisite is not unlocked" % tech)
 
 	if not (payload.get("underground_deposits") is Array):
 		return _reject("underground_deposits is not an array")

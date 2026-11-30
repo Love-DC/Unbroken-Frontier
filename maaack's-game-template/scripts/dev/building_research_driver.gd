@@ -61,6 +61,7 @@ const BROKEN_ERROR_HINT: Dictionary = {
 	"deposits": "must stay empty until MVP-02C-C",
 	"missing-progress": "research.progress is missing",
 	"locked-full-progress": "has full progress but is not unlocked",
+	"locked-partial-progress": "has progress but its prerequisite is not unlocked",
 }
 
 var _mode: String = "full"
@@ -302,11 +303,27 @@ func _run_colony_validation_checks() -> void:
 	var locked_over: String = _colony_error(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 4.5})))
 	_check("colony_locked_over_progress_rejected", locked_over.contains("has full progress but is not unlocked"), locked_over)
 
+	# A node cannot accumulate even part of a second before its prerequisites are
+	# unlocked: add_research_seconds() checks prereqs_met() before crediting work.
+	# Check a tiny amount too, so the rule is about any progress, not about a
+	# second threshold that happens to sit below the completion value.
+	var locked_partial: String = _colony_error(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_SCANNER: 1.0})))
+	_check("colony_locked_partial_progress_rejected", locked_partial.contains("has progress but its prerequisite is not unlocked"), locked_partial)
+	var locked_tiny: String = _colony_error(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_SCANNER: 0.001})))
+	_check("colony_locked_tiny_progress_rejected", locked_tiny.contains("has progress but its prerequisite is not unlocked"), locked_tiny)
+
 	# ...while the legal neighbours of those boundaries still pass, so the new rule
 	# cannot be "reject anything that looks odd".
 	_check("colony_locked_near_full_accepted", _colony_accepts(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 2.999}))), "2.999s < 3.0s")
 	_check("colony_unlocked_full_accepted", _colony_accepts(_mutated(base, "research", _research_state([ResearchTreeScript.TECH_DEEP_DRILLING], {ResearchTreeScript.TECH_DEEP_DRILLING: 3.0}))), "finished node")
 	_check("colony_partial_progress_accepted", _colony_accepts(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 1.25}))), "1.25s is legal")
+	# The mirror case: partially researched scanner is legal once deep drilling is
+	# unlocked. Without this, the new rule could be over-tightened into "a locked
+	# node can never hold progress", which would reject normal play.
+	_check("colony_unlocked_prereq_partial_progress_accepted", _colony_accepts(_mutated(base, "research", _research_state(
+		[ResearchTreeScript.TECH_DEEP_DRILLING],
+		{ResearchTreeScript.TECH_DEEP_DRILLING: 3.0, ResearchTreeScript.TECH_SCANNER: 1.0}
+	))), "scanner 1.0s after deep drilling unlocked")
 	_check("colony_deposits_missing_rejected", not _colony_accepts(_mutated(base, "underground_deposits", null)))
 	_check("colony_deposits_nonempty_rejected", not _colony_accepts(_mutated(base, "underground_deposits", [{"deposit_id": "x"}])))
 	_check("colony_not_an_object_rejected", not bool(probe.call("deserialize", [1, 2, 3])), "array")
@@ -731,6 +748,8 @@ func _prepare_broken_slot() -> void:
 			payload["colony_state"] = _colony_without_progress(ResearchTreeScript.TECH_SCANNER)
 		"locked-full-progress":
 			payload["colony_state"] = _colony_at_full_progress_but_locked()
+		"locked-partial-progress":
+			payload["colony_state"] = _colony_with_orphan_scanner_progress()
 		"deposits":
 			(payload["colony_state"] as Dictionary)["underground_deposits"] = [{"deposit_id": "deposit:x"}]
 		_:
@@ -805,6 +824,18 @@ func _colony_without_progress(tech_id: String) -> Dictionary:
 func _colony_at_full_progress_but_locked() -> Dictionary:
 	var state: Dictionary = _valid_colony_payload()
 	state["research"] = _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 3.0})
+	return state
+
+
+## The fourth-review case: deep drilling is still locked, yet the scanner already
+## has a second of work credited. Runtime cannot produce this; a hand-edited v3
+## save can, and must be refused.
+func _colony_with_orphan_scanner_progress() -> Dictionary:
+	var state: Dictionary = _valid_colony_payload()
+	state["research"] = _research_state([], {
+		ResearchTreeScript.TECH_DEEP_DRILLING: 0.0,
+		ResearchTreeScript.TECH_SCANNER: 1.0,
+	})
 	return state
 
 
