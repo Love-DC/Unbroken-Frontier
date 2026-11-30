@@ -1,0 +1,773 @@
+extends Node
+
+## MVP-02C-A test driver: buildings + research + colony_state + save v3.
+##
+## Modes (selected with --uf-02c-mode=):
+##   full          in-scene suite: registry, placement, demolition, research,
+##                 colony validation, persistence, v1/v2 -> v3 migration, save
+##                 failure dirty retention
+##   prepare       build a colony, research one node, mine one surface ore unit,
+##                 then write the restart slot
+##   verify        separate process: --uf-autoload-save reads that slot back
+##   broken-start  pre-write a corrupt v3 slot before the controller boots
+##
+## Every check prints a [PASS]/[FAIL] line and lands in a JSON report, so a run
+## can be audited without trusting the summary line.
+
+const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
+const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
+const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
+const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
+const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
+const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+
+const FULL_SLOT: String = "mvp02c_a"
+const RESTART_SLOT: String = "mvp02c_a_restart"
+const BROKEN_SLOT: String = "mvp02c_a_broken"
+const RECOVERED_SLOT: String = "mvp02c_a_recovered"
+const MIGRATE_SLOT: String = "mvp02c_a_migrate"
+const LEGACY_SLOT: String = "mvp02c_a_legacy"
+const FAIL_SLOT: String = "mvp02c_a_fail"
+
+const REPORT_PATH: String = "user://mvp02c_a_report.json"
+const RESTART_REPORT_PATH: String = "user://mvp02c_a_restart_report.json"
+const BROKEN_REPORT_PREFIX: String = "user://mvp02c_a_broken_report_"
+
+const IRON_TILE: Vector2i = Vector2i(2, 3)
+const BENCH_A_ORIGIN: Vector2i = Vector2i(10, 10)
+const BENCH_B_ORIGIN: Vector2i = Vector2i(14, 10)
+const BENCH_A_INTERACT: Vector2i = Vector2i(10, 11)
+const BENCH_B_INTERACT: Vector2i = Vector2i(14, 11)
+const WORK_PERIOD: float = 0.2
+
+## Each broken kind must fail for its own reason, not just "something is wrong".
+## A generic rejection would pass the tests while telling a player nothing.
+const BROKEN_ERROR_HINT: Dictionary = {
+	"missing-colony": "missing colony_state",
+	"duplicate-building": "duplicate building id",
+	"overlap": "overlaps",
+	"bad-research": "without its prerequisite",
+	"id-rollback": "not ahead of the highest used id",
+	"deposits": "must stay empty until MVP-02C-C",
+}
+
+var _mode: String = "full"
+var _broken_kind: String = "missing-colony"
+var _shot_prefix: String = ""
+var _report: Dictionary = {"checks": {}, "ok": false}
+var _controller: Node = null
+
+var _bench_a: String = ""
+var _bench_b: String = ""
+var _broken_hash: String = ""
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--uf-02c-mode="):
+			_mode = str(arg.trim_prefix("--uf-02c-mode="))
+		elif arg.begins_with("--uf-02c-broken="):
+			_broken_kind = str(arg.trim_prefix("--uf-02c-broken="))
+		elif arg.begins_with("--uf-02c-shot-prefix="):
+			_shot_prefix = str(arg.trim_prefix("--uf-02c-shot-prefix="))
+	_report["mode"] = _mode
+	_report["broken_kind"] = _broken_kind
+	_controller = get_parent()
+	if _mode == "broken-start":
+		# Runs before the parent controller's _ready(), i.e. before the autoload.
+		_prepare_broken_slot()
+	call_deferred("_dispatch")
+
+
+func _dispatch() -> void:
+	match _mode:
+		"prepare":
+			await _run_prepare()
+		"verify":
+			await _run_verify()
+		"broken-start":
+			await _run_broken_start()
+		_:
+			await _run_full()
+
+
+# ---------------------------------------------------------------- full suite
+
+func _run_full() -> void:
+	_run_registry_checks()
+	await _run_placement_checks()
+	_run_demolition_checks()
+	await _run_research_checks()
+	_run_colony_validation_checks()
+	await _run_surface_coexistence_checks()
+	_run_persistence_checks()
+	_run_migration_checks()
+	_run_save_failure_checks()
+
+	_report["ok"] = _all_checks_ok()
+	_write_report(REPORT_PATH)
+	_print_summary("MVP02C_A")
+	get_tree().quit()
+
+
+func _run_registry_checks() -> void:
+	var placeable: Array = BuildingTypesScript.placeable_types()
+	_check("registry_placeable_list", placeable.size() == 1 and str(placeable[0]) == BuildingTypesScript.TYPE_RESEARCH_BENCH, str(placeable))
+	_check("registry_reserved_known_not_placeable", BuildingTypesScript.is_known("basic_generator") and not BuildingTypesScript.is_placeable("basic_generator"), "reserved")
+	_check("registry_unknown_type", not BuildingTypesScript.is_known("castle"), "unknown")
+	_check("registry_bench_footprint", BuildingTypesScript.footprint(BuildingTypesScript.TYPE_RESEARCH_BENCH) == Vector2i(2, 1), str(BuildingTypesScript.footprint(BuildingTypesScript.TYPE_RESEARCH_BENCH)))
+	_check("registry_bench_interact", BuildingTypesScript.interact_tile(BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_A_ORIGIN) == BENCH_A_INTERACT, str(BuildingTypesScript.interact_tile(BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_A_ORIGIN)))
+	_check("registry_no_unlock_required", BuildingTypesScript.required_tech(BuildingTypesScript.TYPE_RESEARCH_BENCH) == "", "no tech gate")
+
+	var techs: Array = ResearchTreeScript.all_ids()
+	_check("research_ids", techs.size() == 2 and str(techs[0]) == ResearchTreeScript.TECH_DEEP_DRILLING and str(techs[1]) == ResearchTreeScript.TECH_SCANNER, str(techs))
+	_check("research_prereq_chain", ResearchTreeScript.prereqs(ResearchTreeScript.TECH_DEEP_DRILLING).is_empty() and ResearchTreeScript.prereqs(ResearchTreeScript.TECH_SCANNER) == [ResearchTreeScript.TECH_DEEP_DRILLING], "deep drilling first")
+	_check("research_seconds_config", ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING) == 3.0 and ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_SCANNER) == 4.0, "3.0 / 4.0")
+
+
+func _run_placement_checks() -> void:
+	_check("place_colony_present", bool(_controller.call("colony_present")), "colony state")
+	_check("place_initial_empty", int(_controller.call("building_count")) == 0 and int(_controller.call("next_building_id")) == 1, "empty")
+
+	var first: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_A_ORIGIN)
+	_bench_a = str(first.get("id", ""))
+	_check("place_first_ok", bool(first.get("ok", false)) and _bench_a == "building:1", str(first))
+	_check("place_counter_advanced", int(_controller.call("next_building_id")) == 2, "next=%d" % int(_controller.call("next_building_id")))
+	_check("place_covers_both_cells", str((_controller.call("building_at", BENCH_A_ORIGIN) as Dictionary).get("id", "")) == _bench_a and str((_controller.call("building_at", Vector2i(11, 10)) as Dictionary).get("id", "")) == _bench_a, "footprint 2x1")
+	_check("place_interact_cell_empty", (_controller.call("building_at", BENCH_A_INTERACT) as Dictionary).is_empty(), "interaction cell is not part of the footprint")
+	_check("place_interact_tile_reported", (_controller.call("building_interact", _bench_a) as Vector2i) == BENCH_A_INTERACT, str(_controller.call("building_interact", _bench_a)))
+	_check("place_marks_colony_dirty", bool(_controller.call("colony_modified")), "dirty")
+
+	var overlap: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, Vector2i(11, 10))
+	_check("place_overlap_rejected", not bool(overlap.get("ok", false)) and str(overlap.get("error", "")).contains("overlaps"), str(overlap))
+	_check("place_overlap_keeps_counter", int(_controller.call("next_building_id")) == 2 and int(_controller.call("building_count")) == 1, "no id burned on rejection")
+
+	var reserved: Dictionary = _controller.call("place_building", "basic_generator", Vector2i(30, 30))
+	_check("place_reserved_rejected", not bool(reserved.get("ok", false)) and str(reserved.get("error", "")).contains("reserved"), str(reserved))
+	var unknown: Dictionary = _controller.call("place_building", "castle", Vector2i(30, 30))
+	_check("place_unknown_rejected", not bool(unknown.get("ok", false)) and str(unknown.get("error", "")).contains("unknown"), str(unknown))
+
+	var second: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_B_ORIGIN)
+	_bench_b = str(second.get("id", ""))
+	_check("place_second_ok", bool(second.get("ok", false)) and _bench_b == "building:2", str(second))
+	_check("place_buildings_of_type", (_controller.call("building_ids") as Array).size() == 2, str(_controller.call("building_ids")))
+	await _wait_frames(3)
+	_check("place_view_draws_both", int(_controller.call("drawn_building_count")) == 2, "drawn=%d" % int(_controller.call("drawn_building_count")))
+
+
+func _run_demolition_checks() -> void:
+	_check("demolish_unknown_false", not bool(_controller.call("demolish_building", "building:999")), "missing id")
+	_check("demolish_ok", bool(_controller.call("demolish_building", _bench_b)), "removed")
+	_check("demolish_frees_footprint", (_controller.call("building_at", BENCH_B_ORIGIN) as Dictionary).is_empty() and (_controller.call("building_at", Vector2i(15, 10)) as Dictionary).is_empty(), "cells free")
+	_check("demolish_keeps_other", int(_controller.call("building_count")) == 1 and str((_controller.call("building_at", BENCH_A_ORIGIN) as Dictionary).get("id", "")) == _bench_a, "bench A intact")
+
+	# Re-placing must not reuse the old id: ids are monotonic for the whole slot.
+	var replaced: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_B_ORIGIN)
+	_bench_b = str(replaced.get("id", ""))
+	_check("demolish_no_id_reuse", bool(replaced.get("ok", false)) and _bench_b == "building:3", str(replaced))
+	_check("demolish_next_id", int(_controller.call("next_building_id")) == 4, "next=%d" % int(_controller.call("next_building_id")))
+
+
+func _run_research_checks() -> void:
+	var available: Array = _controller.call("research_available")
+	_check("research_initial_available", available.size() == 1 and str(available[0]) == ResearchTreeScript.TECH_DEEP_DRILLING, str(available))
+	_check("research_scanner_gated", not (_controller.call("research_available") as Array).has(ResearchTreeScript.TECH_SCANNER), "prerequisite enforced")
+
+	_controller.call("set_colonist_work_period", 0, WORK_PERIOD)
+	_controller.call("select_colonist", 0)
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(BENCH_A_INTERACT))
+	await _wait_frames(2)
+
+	var denied: Dictionary = _controller.call("command_selected_research", _bench_a, ResearchTreeScript.TECH_SCANNER)
+	_check("research_command_prereq_denied", not bool(denied.get("ok", false)) and str(denied.get("error", "")).contains("not available"), str(denied))
+
+	var command: Dictionary = _controller.call("command_selected_research", _bench_a, ResearchTreeScript.TECH_DEEP_DRILLING)
+	_check("research_command_ok", bool(command.get("ok", false)) and (command.get("tile") as Vector2i) == BENCH_A_INTERACT, str(command))
+	_check("research_work_kind", str(_controller.call("colonist_work_kind", 0)) == "research", str(_controller.call("colonist_work_kind", 0)))
+
+	var started: bool = await _wait_until(func(): return float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING)) > 0.0, 1200)
+	var credited: float = float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING))
+	var cycles: float = credited / WORK_PERIOD
+	_check("research_cycle_credits_period", started and credited > 0.0 and absf(cycles - round(cycles)) < 0.0001, "credited=%f cycles=%.2f" % [credited, cycles])
+	_check("research_not_unlocked_early", not (_controller.call("research_unlocked") as Array).has(ResearchTreeScript.TECH_DEEP_DRILLING), "still in progress")
+
+	# Walking away cancels the command; accumulated progress is kept, not reset.
+	var before_leave: float = float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING))
+	_controller.call("command_selected_move", ExplorationScript.tile_center_world(Vector2i(30, 30)))
+	await _wait_frames(20)
+	_check("research_leave_cancels", str(_controller.call("colonist_work_kind", 0)) == "" and not bool((_controller.call("colonist_research_target", 0) as Dictionary).get("has_target", true)), "command cleared")
+	_check("research_progress_kept", absf(float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING)) - before_leave) < 0.0001, "%.3f kept" % before_leave)
+
+	# Finish the node through the same state API the cycle uses.
+	var remaining: float = ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING) - float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING))
+	var finished: Dictionary = _controller.call("debug_credit_research", ResearchTreeScript.TECH_DEEP_DRILLING, remaining)
+	_check("research_completion_reported", bool(finished.get("ok", false)) and bool(finished.get("completed", false)), str(finished))
+	_check("research_unlocked", (_controller.call("research_unlocked") as Array) == [ResearchTreeScript.TECH_DEEP_DRILLING], str(_controller.call("research_unlocked")))
+	_check("research_progress_clamped", absf(float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING)) - 3.0) < 0.0001, "clamped to required")
+	_check("research_scanner_now_available", (_controller.call("research_available") as Array) == [ResearchTreeScript.TECH_SCANNER], str(_controller.call("research_available")))
+
+	var repeat: Dictionary = _controller.call("command_selected_research", _bench_a, ResearchTreeScript.TECH_DEEP_DRILLING)
+	_check("research_repeat_rejected", not bool(repeat.get("ok", false)), str(repeat))
+
+	# Second colonist, second bench, second node: the same machinery, one tech.
+	_controller.call("set_colonist_work_period", 1, WORK_PERIOD)
+	_controller.call("select_colonist", 1)
+	_controller.call("teleport_colonist", 1, ExplorationScript.tile_center_world(BENCH_B_INTERACT))
+	await _wait_frames(2)
+	var scanner_cmd: Dictionary = _controller.call("command_selected_research", _bench_b, ResearchTreeScript.TECH_SCANNER)
+	_check("research_scanner_command_ok", bool(scanner_cmd.get("ok", false)), str(scanner_cmd))
+	var scanner_started: bool = await _wait_until(func(): return float(_controller.call("research_seconds", ResearchTreeScript.TECH_SCANNER)) > 0.0, 1200)
+	_check("research_scanner_cycle_credits", scanner_started, "progress=%.3f" % float(_controller.call("research_seconds", ResearchTreeScript.TECH_SCANNER)))
+	var scanner_left: float = ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_SCANNER) - float(_controller.call("research_seconds", ResearchTreeScript.TECH_SCANNER))
+	_controller.call("debug_credit_research", ResearchTreeScript.TECH_SCANNER, scanner_left)
+	var unlocked: Array = _controller.call("research_unlocked")
+	_check("research_both_unlocked", unlocked.size() == 2 and str(unlocked[0]) == ResearchTreeScript.TECH_DEEP_DRILLING and str(unlocked[1]) == ResearchTreeScript.TECH_SCANNER, str(unlocked))
+	_check("research_none_left", (_controller.call("research_available") as Array).is_empty(), str(_controller.call("research_available")))
+
+	# Demolition must not roll research back.
+	_controller.call("demolish_building", _bench_b)
+	_check("research_survives_demolition", (_controller.call("research_unlocked") as Array).size() == 2, "unlocked kept")
+	_controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_B_ORIGIN)
+	_bench_b = str((_controller.call("building_at", BENCH_B_ORIGIN) as Dictionary).get("id", ""))
+	_check("research_bench_replaced_new_id", _bench_b == "building:4", _bench_b)
+
+	# Evidence screenshot: bench, colonist and the HUD research readout together.
+	_move_camera(BENCH_A_INTERACT)
+	await _wait_frames(20)
+	await _shot("01_research_bench_and_hud")
+
+
+func _run_colony_validation_checks() -> void:
+	var base: Dictionary = _valid_colony_payload()
+	var probe: Object = ColonyStateScript.new()
+	_check("colony_valid_payload_accepted", bool(probe.call("deserialize", base)), "baseline")
+
+	_check("colony_missing_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", null)))
+	_check("colony_bad_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", 2)))
+	_check("colony_string_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", "1")))
+	_check("colony_zero_next_id_rejected", not _colony_accepts(_mutated(base, "next_building_id", 0)))
+	_check("colony_string_next_id_rejected", not _colony_accepts(_mutated(base, "next_building_id", "2")))
+	_check("colony_id_rollback_rejected", not _colony_accepts(_mutated(base, "next_building_id", 1)), "counter must stay ahead of used ids")
+	_check("colony_duplicate_id_rejected", not _colony_accepts(_mutated(base, "buildings", _buildings_two_same_id())))
+	_check("colony_overlap_rejected", not _colony_accepts(_mutated(base, "buildings", _buildings_overlap())))
+	_check("colony_unknown_type_rejected", not _colony_accepts(_mutated(base, "buildings", [{"id": "building:1", "type": "castle", "x": 0, "y": 0}])))
+	_check("colony_bad_id_format_rejected", not _colony_accepts(_mutated(base, "buildings", [{"id": "bench-1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 0, "y": 0}])))
+	_check("colony_fractional_coord_rejected", not _colony_accepts(_mutated(base, "buildings", [{"id": "building:1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 1.5, "y": 0}])))
+	_check("colony_coord_overflow_rejected", not _colony_accepts(_mutated(base, "buildings", [{"id": "building:1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 3000000000, "y": 0}])))
+	_check("colony_unknown_tech_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": ["plasma"], "progress": {}})))
+	_check("colony_negative_progress_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": [], "progress": {ResearchTreeScript.TECH_DEEP_DRILLING: -1.0}})))
+	_check("colony_nan_progress_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": [], "progress": {ResearchTreeScript.TECH_DEEP_DRILLING: NAN}})))
+	_check("colony_inf_progress_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": [], "progress": {ResearchTreeScript.TECH_DEEP_DRILLING: INF}})))
+	_check("colony_unlock_without_progress_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": [ResearchTreeScript.TECH_DEEP_DRILLING], "progress": {ResearchTreeScript.TECH_DEEP_DRILLING: 0.0}})))
+	_check("colony_scanner_without_prereq_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": [ResearchTreeScript.TECH_SCANNER], "progress": {ResearchTreeScript.TECH_SCANNER: 4.0}})))
+	_check("colony_partial_progress_accepted", _colony_accepts(_mutated(base, "research", {"unlocked": [], "progress": {ResearchTreeScript.TECH_DEEP_DRILLING: 1.25}})), "1.25s is legal")
+	_check("colony_deposits_missing_rejected", not _colony_accepts(_mutated(base, "underground_deposits", null)))
+	_check("colony_deposits_nonempty_rejected", not _colony_accepts(_mutated(base, "underground_deposits", [{"deposit_id": "x"}])))
+	_check("colony_not_an_object_rejected", not bool(probe.call("deserialize", [1, 2, 3])), "array")
+
+	# A rejected payload must not damage the instance that already holds data.
+	var keeper: Object = ColonyStateScript.new()
+	keeper.call("deserialize", base)
+	var ids_before: Array = keeper.call("building_ids")
+	var next_before: int = int(keeper.get("next_building_id"))
+	keeper.call("deserialize", _mutated(base, "buildings", _buildings_overlap()))
+	_check("colony_reject_keeps_state", keeper.call("building_ids") == ids_before and int(keeper.get("next_building_id")) == next_before, "state kept")
+
+
+## The surface ore layer must keep working through the same save file the colony
+## now lives in.
+func _run_surface_coexistence_checks() -> void:
+	_controller.call("select_colonist", 1)
+	_controller.call("set_colonist_work_period", 1, WORK_PERIOD)
+	_controller.call("teleport_colonist", 1, ExplorationScript.tile_center_world(IRON_TILE + Vector2i(1, 0)))
+	await _wait_frames(2)
+	_check("coexist_ore_visible", bool(_controller.call("is_mineable_ore", IRON_TILE)), str(_controller.call("surface_ore_info", IRON_TILE)))
+	var mined: bool = bool(_controller.call("command_selected_mine", IRON_TILE))
+	var mined_ok: bool = await _wait_until(func(): return int((_controller.call("surface_ore_info", IRON_TILE) as Dictionary).get("remaining", -1)) == 2, 1200)
+	_check("coexist_mine_one_unit", mined and mined_ok, str(_controller.call("surface_ore_info", IRON_TILE)))
+	var info: Dictionary = _controller.call("surface_ore_info", IRON_TILE)
+	_check("coexist_pile_created", int(info.get("ground_count", -1)) == 1 and int(info.get("ground_id", -1)) == SurfaceOreScript.ORE_IRON, str(info))
+
+
+func _run_persistence_checks() -> void:
+	var slot: String = str(_controller.call("session_slot"))
+	_check("save_session_slot", slot == FULL_SLOT, slot)
+	_check("save_colony_dirty_before", bool(_controller.call("colony_modified")), "dirty")
+	_check("save_ok", bool(_controller.call("save_slot", slot)), str(_controller.call("last_save_error")))
+	_check("save_clears_colony_dirty", not bool(_controller.call("colony_modified")), "clean")
+
+	var raw: Dictionary = _read_raw_slot(slot)
+	_check("save_root_version_3", int(raw.get("version", -1)) == WorldSaveScript.VERSION and WorldSaveScript.VERSION == 3, "version=%s" % str(raw.get("version")))
+	_check("save_surface_version_kept", int(raw.get("surface_resource_generator_version", -1)) == 1, "surface=1")
+	_check("save_has_colony_state", raw.get("colony_state") is Dictionary, "colony_state present")
+	var colony: Dictionary = raw.get("colony_state", {})
+	_check("save_colony_schema", int(colony.get("schema_version", -1)) == ColonyStateScript.SCHEMA_VERSION, "schema=1")
+	_check("save_colony_buildings", (colony.get("buildings", []) as Array).size() == 2, "2 benches")
+	_check("save_colony_next_id", int(colony.get("next_building_id", -1)) == 5, "next=5")
+	_check("save_colony_unlocked", (colony.get("research", {}).get("unlocked", []) as Array).size() == 2, str(colony.get("research", {}).get("unlocked", [])))
+	_check("save_colony_progress", absf(float(colony.get("research", {}).get("progress", {}).get(ResearchTreeScript.TECH_DEEP_DRILLING, -1.0)) - 3.0) < 0.0001, "deep drilling = 3.0")
+	_check("save_colony_deposits_empty", (colony.get("underground_deposits", [null]) as Array).is_empty(), "02C-A keeps the ledger empty")
+	_check("save_chunks_present", (raw.get("modified_chunks", []) as Array).size() >= 1, "%d chunks" % (raw.get("modified_chunks", []) as Array).size())
+	_check("save_exploration_v2", int((raw.get("exploration", {}) as Dictionary).get("version", -1)) == ExplorationScript.STATE_VERSION, "exploration v2")
+
+	var reloaded: Object = WorldSaveScript.new(slot)
+	var result: Dictionary = reloaded.call("load_world")
+	_check("reload_ok", bool(result.get("ok", false)), str(result.get("error", "")))
+	_check("reload_no_migration", int(result.get("migrated_from_version", -1)) == 0, "native v3")
+	var loaded_colony: Variant = result.get("colony_state", null)
+	_check("reload_colony_instance", loaded_colony is Object, "ColonyState returned")
+	if loaded_colony is Object:
+		var c: Object = loaded_colony
+		_check("reload_building_ids", c.call("building_ids") == _controller.call("building_ids"), str(c.call("building_ids")))
+		_check("reload_next_id", int(c.get("next_building_id")) == 5, "next=5")
+		_check("reload_research", (c.call("unlocked_ids") as Array).size() == 2 and absf(float(c.call("progress_of", ResearchTreeScript.TECH_DEEP_DRILLING)) - 3.0) < 0.0001, "research restored")
+		_check("reload_interact_tile", (c.call("building_interact_tile", _bench_a) as Vector2i) == BENCH_A_INTERACT, str(c.call("building_interact_tile", _bench_a)))
+
+
+func _run_migration_checks() -> void:
+	var chunk: Object = ChunkGeneratorScript.generate(Vector2i(0, 0))
+	var local := Vector2i(3, 3)
+	chunk.call("set_tile", local, 4)
+	chunk.call("mine_one_unit", local)
+	var v2_record: Dictionary = chunk.call("serialize")
+	var terrain_hash: String = chunk.call("hash_tiles")
+	var ore_before: Dictionary = {
+		"ore_id": int(chunk.call("get_surface_ore_id", local)),
+		"remaining": int(chunk.call("get_surface_ore_remaining", local)),
+		"ground_id": int(chunk.call("get_ground_ore_id", local)),
+		"ground_count": int(chunk.call("get_ground_ore_count", local)),
+	}
+
+	var v2_payload: Dictionary = {
+		"format": "uf_world", "version": 2, "generator_version": 1,
+		"surface_resource_generator_version": 1,
+		"seed": ChunkCoordsScript.SEED, "chunk_size": ChunkCoordsScript.CHUNK_SIZE,
+		"tile_size": ChunkCoordsScript.TILE_SIZE, "ecs_backend": "vecs",
+		"camera_chunk": [0, 0], "world_time": 0.0, "ecs_snapshot": {},
+		"modified_chunks": [v2_record],
+		"exploration": {"version": 2, "cells": [[4, 5, 2, 1, 3, 0, 0], [-2, -3, 1, 0, 0, 2, 1]]},
+	}
+	_clear_slot(MIGRATE_SLOT)
+	_check("migrate_v2_slot_written", _write_raw_slot(MIGRATE_SLOT, v2_payload), "raw v2")
+	var v2_ws: Object = WorldSaveScript.new(MIGRATE_SLOT)
+	var v2_result: Dictionary = v2_ws.call("load_world")
+	_check("migrate_v2_load_ok", bool(v2_result.get("ok", false)), str(v2_result.get("error", "")))
+	_check("migrate_v2_reports_version", int(v2_result.get("migrated_from_version", -1)) == 2, "migrated from 2")
+	var migrated_colony: Variant = v2_result.get("colony_state", null)
+	_check("migrate_v2_empty_colony", migrated_colony is Object and int((migrated_colony as Object).call("building_count")) == 0 and int((migrated_colony as Object).get("next_building_id")) == 1, "empty colony")
+	var v2_chunk: Object = v2_ws.call("load_modified_chunk", ChunkCoordsScript.chunk_key(Vector2i(0, 0)))
+	_check("migrate_v2_terrain_kept", v2_chunk != null and str((v2_chunk as Object).call("hash_tiles")) == terrain_hash, "terrain tiles preserved")
+	if v2_chunk != null:
+		_check("migrate_v2_ore_kept", int((v2_chunk as Object).call("get_surface_ore_id", local)) == int(ore_before["ore_id"]) and int((v2_chunk as Object).call("get_surface_ore_remaining", local)) == int(ore_before["remaining"]), "surface ore preserved")
+		_check("migrate_v2_pile_kept", int((v2_chunk as Object).call("get_ground_ore_id", local)) == int(ore_before["ground_id"]) and int((v2_chunk as Object).call("get_ground_ore_count", local)) == int(ore_before["ground_count"]), "ground pile preserved")
+	_check("migrate_v2_exploration_kept", int((v2_result.get("exploration", {}) as Dictionary).get("version", -1)) == 2 and ((v2_result.get("exploration", {}) as Dictionary).get("cells", []) as Array).size() == 2, "exploration preserved")
+
+	var rewritten: bool = bool(v2_ws.call("save_world", Vector2i(0, 0), 0.0, {}, [], v2_result.get("exploration", {}), migrated_colony))
+	_check("migrate_v2_resave_ok", rewritten, str(v2_ws.call("last_save_error")))
+	var v3_raw: Dictionary = _read_raw_slot(MIGRATE_SLOT)
+	_check("migrate_v2_resave_is_v3", int(v3_raw.get("version", -1)) == 3, "version=%d" % int(v3_raw.get("version", -1)))
+	_check("migrate_v2_resave_has_colony", v3_raw.get("colony_state") is Dictionary, "colony_state written")
+	var v3_reload: Object = WorldSaveScript.new(MIGRATE_SLOT)
+	var v3_result: Dictionary = v3_reload.call("load_world")
+	_check("migrate_v2_reload_ok", bool(v3_result.get("ok", false)), str(v3_result.get("error", "")))
+	var v3_chunk: Object = v3_reload.call("load_modified_chunk", ChunkCoordsScript.chunk_key(Vector2i(0, 0)))
+	_check("migrate_v2_resave_ore_kept", v3_chunk != null and int((v3_chunk as Object).call("get_surface_ore_remaining", local)) == int(ore_before["remaining"]), "ore still there after resave")
+
+	# Version 1: no resource channels, 3-field exploration. Both must migrate.
+	var v1_record: Dictionary = v2_record.duplicate(true)
+	for key in ["surface_ore_ids_b64", "surface_ore_remaining_b64", "ground_ore_ids_b64", "ground_ore_counts_b64"]:
+		v1_record.erase(key)
+	var v1_payload: Dictionary = v2_payload.duplicate(true)
+	v1_payload["version"] = 1
+	v1_payload.erase("surface_resource_generator_version")
+	v1_payload["modified_chunks"] = [v1_record]
+	v1_payload["exploration"] = {"version": 1, "cells": [[4, 5, 2], [-2, -3, 1]]}
+	_clear_slot(LEGACY_SLOT)
+	_check("migrate_v1_slot_written", _write_raw_slot(LEGACY_SLOT, v1_payload), "raw v1")
+	var v1_ws: Object = WorldSaveScript.new(LEGACY_SLOT)
+	var v1_result: Dictionary = v1_ws.call("load_world")
+	_check("migrate_v1_load_ok", bool(v1_result.get("ok", false)), str(v1_result.get("error", "")))
+	_check("migrate_v1_reports_version", int(v1_result.get("migrated_from_version", -1)) == 1, "migrated from 1")
+	var v1_colony: Variant = v1_result.get("colony_state", null)
+	_check("migrate_v1_empty_colony", v1_colony is Object and int((v1_colony as Object).call("building_count")) == 0, "empty colony")
+	var v1_chunk: Object = v1_ws.call("load_modified_chunk", ChunkCoordsScript.chunk_key(Vector2i(0, 0)))
+	_check("migrate_v1_terrain_kept", v1_chunk != null and str((v1_chunk as Object).call("hash_tiles")) == terrain_hash, "terrain tiles preserved")
+	var generated: Object = ChunkGeneratorScript.generate(Vector2i(0, 0))
+	_check("migrate_v1_channels_rebuilt", v1_chunk != null and (v1_chunk as Object).surface_ore_ids == generated.surface_ore_ids and (v1_chunk as Object).ground_ore_counts == generated.ground_ore_counts, "deterministic rebuild")
+	_check("migrate_v1_exploration_legacy", int((v1_result.get("exploration", {}) as Dictionary).get("version", -1)) == 1, "v1 payload passed through for the caller to migrate")
+	var v1_rewritten: bool = bool(v1_ws.call("save_world", Vector2i(0, 0), 0.0, {}, [], v1_result.get("exploration", {}), v1_colony))
+	_check("migrate_v1_resave_ok", v1_rewritten, str(v1_ws.call("last_save_error")))
+	var v1_raw: Dictionary = _read_raw_slot(LEGACY_SLOT)
+	_check("migrate_v1_resave_is_v3", int(v1_raw.get("version", -1)) == 3 and int((v1_raw.get("exploration", {}) as Dictionary).get("version", -1)) == 2, "v3 root and v2 exploration")
+
+
+func _run_save_failure_checks() -> void:
+	_check("fail_start_new_world", bool(_controller.call("start_new_world", FAIL_SLOT)), str(_controller.call("last_switch_error")))
+	var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, Vector2i(20, 20))
+	_check("fail_place_before_save", bool(placed.get("ok", false)), str(placed))
+	var count_before: int = int(_controller.call("building_count"))
+
+	# Occupy the destination path so the atomic rename cannot succeed. A previous
+	# run may have left a real file there; a directory cannot replace it in place.
+	var slot_dir: String = "user://saves/%s" % FAIL_SLOT
+	DirAccess.make_dir_recursive_absolute(slot_dir)
+	var blocked_path: String = "%s/world.json" % slot_dir
+	if FileAccess.file_exists(blocked_path):
+		DirAccess.remove_absolute(blocked_path)
+	var blocked: bool = DirAccess.make_dir_recursive_absolute(blocked_path) == OK
+	_check("fail_failure_injected", blocked, "world.json is now a directory")
+	print("[EXPECTED_FAILURE_INJECTION] slot %s world.json is a directory; the save error below is deliberate" % FAIL_SLOT)
+	var saved: bool = bool(_controller.call("save_slot", FAIL_SLOT))
+	_check("fail_save_returns_false", not saved, str(_controller.call("last_save_error")))
+	_check("fail_error_is_rename", str(_controller.call("last_save_error")).contains("rename error"), str(_controller.call("last_save_error")))
+	_check("fail_buildings_kept", int(_controller.call("building_count")) == count_before, "buildings kept")
+	_check("fail_colony_still_dirty", bool(_controller.call("colony_modified")), "dirty kept")
+
+	DirAccess.remove_absolute(blocked_path)
+	var retried: bool = bool(_controller.call("save_slot", FAIL_SLOT))
+	_check("fail_retry_ok", retried, str(_controller.call("last_save_error")))
+	_check("fail_retry_clears_dirty", not bool(_controller.call("colony_modified")), "clean after success")
+	var raw: Dictionary = _read_raw_slot(FAIL_SLOT)
+	_check("fail_retry_wrote_colony", (raw.get("colony_state", {}).get("buildings", []) as Array).size() == count_before, "retry wrote the same state")
+
+
+# ------------------------------------------------------------- restart modes
+
+func _run_prepare() -> void:
+	var slot: String = str(_controller.call("session_slot"))
+	_controller.call("set_colonist_work_period", 0, WORK_PERIOD)
+	_controller.call("select_colonist", 0)
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(BENCH_A_INTERACT))
+	await _wait_frames(2)
+	var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_A_ORIGIN)
+	_bench_a = str(placed.get("id", ""))
+	_check("prepare_bench_placed", bool(placed.get("ok", false)) and _bench_a == "building:1", str(placed))
+
+	var command: Dictionary = _controller.call("command_selected_research", _bench_a, ResearchTreeScript.TECH_DEEP_DRILLING)
+	_check("prepare_research_started", bool(command.get("ok", false)), str(command))
+	var progressed: bool = await _wait_until(func(): return float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING)) >= WORK_PERIOD * 2.0, 1500)
+	_check("prepare_research_progressed", progressed, "seconds=%.3f" % float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING)))
+	_controller.call("command_selected_move", ExplorationScript.tile_center_world(Vector2i(30, 30)))
+	await _wait_frames(5)
+	var remaining: float = ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING) - float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING))
+	_controller.call("debug_credit_research", ResearchTreeScript.TECH_DEEP_DRILLING, remaining)
+	_check("prepare_research_completed", (_controller.call("research_unlocked") as Array).has(ResearchTreeScript.TECH_DEEP_DRILLING), str(_controller.call("research_unlocked")))
+
+	var second: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_B_ORIGIN)
+	_bench_b = str(second.get("id", ""))
+	_check("prepare_second_bench", bool(second.get("ok", false)), str(second))
+
+	# One surface ore unit, so the restart also proves 02B data survives a v3 save.
+	_controller.call("select_colonist", 1)
+	_controller.call("set_colonist_work_period", 1, WORK_PERIOD)
+	_controller.call("teleport_colonist", 1, ExplorationScript.tile_center_world(IRON_TILE + Vector2i(1, 0)))
+	await _wait_frames(2)
+	var mining: bool = bool(_controller.call("command_selected_mine", IRON_TILE))
+	var mined_ok: bool = await _wait_until(func(): return int((_controller.call("surface_ore_info", IRON_TILE) as Dictionary).get("remaining", -1)) == 2, 1500)
+	_check("prepare_ore_mined", mining and mined_ok, str(_controller.call("surface_ore_info", IRON_TILE)))
+
+	_check("prepare_save_ok", bool(_controller.call("save_slot", slot)), str(_controller.call("last_save_error")))
+	_report["expected"] = {
+		"slot": slot,
+		"building_ids": _controller.call("building_ids"),
+		"next_id": int(_controller.call("next_building_id")),
+		"unlocked": _controller.call("research_unlocked"),
+		"deep_seconds": float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING)),
+		"iron_tile": [IRON_TILE.x, IRON_TILE.y],
+	}
+	_report["ok"] = _all_checks_ok()
+	_write_report(RESTART_REPORT_PATH + ".prepare")
+	_print_summary("MVP02C_A_PREPARE")
+	get_tree().quit()
+
+
+func _run_verify() -> void:
+	var autoload_result: Dictionary = _controller.get("session_autoload_result")
+	_check("verify_autoload_ok", bool(autoload_result.get("ok", false)), str(autoload_result.get("error", "")))
+	_check("verify_migrated_from", int(autoload_result.get("migrated_from_version", -1)) == 0, "v3 native load")
+
+	var expected: Dictionary = _read_report(RESTART_REPORT_PATH + ".prepare").get("expected", {})
+	var expected_ids: Array = expected.get("building_ids", [])
+	_check("verify_expected_available", not expected_ids.is_empty(), str(expected_ids))
+	_check("verify_building_ids", _controller.call("building_ids") == expected_ids, "got %s expected %s" % [str(_controller.call("building_ids")), str(expected_ids)])
+	_check("verify_building_count", int(_controller.call("building_count")) == expected_ids.size(), "count")
+	_check("verify_next_id", int(_controller.call("next_building_id")) == int(expected.get("next_id", -1)), "next=%d" % int(_controller.call("next_building_id")))
+	_check("verify_interact_tile", (expected_ids.is_empty() or (_controller.call("building_interact", str(expected_ids[0])) as Vector2i) == BENCH_A_INTERACT), "interaction cell derived from type")
+	_check("verify_research_unlocked", _controller.call("research_unlocked") == expected.get("unlocked", []), str(_controller.call("research_unlocked")))
+	_check("verify_research_seconds", absf(float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING)) - float(expected.get("deep_seconds", -1.0))) < 0.0001, "%.3f" % float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING)))
+	_check("verify_scanner_available", (_controller.call("research_available") as Array) == [ResearchTreeScript.TECH_SCANNER], str(_controller.call("research_available")))
+
+	var iron: Vector2i = IRON_TILE
+	var coords: Array = expected.get("iron_tile", [])
+	if coords.size() == 2:
+		iron = Vector2i(int(coords[0]), int(coords[1]))
+	# The streamer loads chunks over several frames after a cold start, and
+	# surface_ore_info() refuses to answer for an unloaded chunk. Waiting here is
+	# about timing, not tolerance: the value is still asserted exactly.
+	var iron_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(iron)
+	var chunk_ready: bool = await _wait_until(func(): return bool(_controller.call("chunk_active", iron_chunk)), 700)
+	_check("verify_iron_chunk_active", chunk_ready, str(iron_chunk))
+	var visible_ready: bool = await _wait_until(func(): return int(_controller.call("tile_state", iron)) == ExplorationScript.VISIBLE, 200)
+	_check("verify_iron_tile_visible", visible_ready, "state=%d" % int(_controller.call("tile_state", iron)))
+	var info: Dictionary = _controller.call("surface_ore_info", iron)
+	_check("verify_ore_remaining", int(info.get("remaining", -1)) == 2, str(info))
+	_check("verify_ore_pile", int(info.get("ground_count", -1)) == 1 and int(info.get("ground_id", -1)) == SurfaceOreScript.ORE_IRON, str(info))
+	var fog: Dictionary = _controller.call("get_fog_stats")
+	_check("verify_exploration_restored", int(fog.get("explored_tiles", 0)) > 0, str(fog.get("explored_tiles", 0)))
+	_check("verify_no_work_in_progress", (_controller.call("colonist_research_target", 0) as Dictionary).get("has_target", true) == false, str(_controller.call("colonist_research_target", 0)))
+
+	# Re-saving must be idempotent: same ids, same research, still v3.
+	var resaved: bool = bool(_controller.call("save_slot", str(_controller.call("session_slot"))))
+	_check("verify_resave_ok", resaved, str(_controller.call("last_save_error")))
+	var raw: Dictionary = _read_raw_slot(str(_controller.call("session_slot")))
+	_check("verify_resave_version", int(raw.get("version", -1)) == 3, "version=%d" % int(raw.get("version", -1)))
+	_check("verify_resave_ids_unchanged", (raw.get("colony_state", {}).get("buildings", []) as Array).size() == expected_ids.size(), "ids stable")
+
+	_report["ok"] = _all_checks_ok()
+	_write_report(RESTART_REPORT_PATH + ".verify")
+	_print_summary("MVP02C_A_VERIFY")
+	get_tree().quit()
+
+
+# ------------------------------------------------------------- broken starts
+
+func _prepare_broken_slot() -> void:
+	var chunk: Object = ChunkGeneratorScript.generate(Vector2i(0, 0))
+	var payload: Dictionary = {
+		"format": "uf_world", "version": 3, "generator_version": 1,
+		"surface_resource_generator_version": 1,
+		"seed": ChunkCoordsScript.SEED, "chunk_size": ChunkCoordsScript.CHUNK_SIZE,
+		"tile_size": ChunkCoordsScript.TILE_SIZE, "ecs_backend": "vecs",
+		"camera_chunk": [0, 0], "world_time": 0.0, "ecs_snapshot": {},
+		"modified_chunks": [chunk.call("serialize")],
+		"exploration": {"version": 2, "cells": [[1, 2, 3, 0, 0, 0, 0]]},
+		"colony_state": _valid_colony_payload(),
+	}
+	match _broken_kind:
+		"missing-colony":
+			payload.erase("colony_state")
+		"duplicate-building":
+			(payload["colony_state"] as Dictionary)["buildings"] = _buildings_two_same_id()
+		"overlap":
+			(payload["colony_state"] as Dictionary)["buildings"] = _buildings_overlap()
+		"bad-research":
+			(payload["colony_state"] as Dictionary)["research"] = {
+				"unlocked": [ResearchTreeScript.TECH_SCANNER],
+				"progress": {ResearchTreeScript.TECH_SCANNER: 4.0},
+			}
+		"id-rollback":
+			(payload["colony_state"] as Dictionary)["next_building_id"] = 1
+		"deposits":
+			(payload["colony_state"] as Dictionary)["underground_deposits"] = [{"deposit_id": "deposit:x"}]
+		_:
+			payload.erase("colony_state")
+	_clear_slot(BROKEN_SLOT)
+	_clear_slot(RECOVERED_SLOT)
+	_write_raw_slot(BROKEN_SLOT, payload)
+	_broken_hash = _slot_hash(BROKEN_SLOT)
+
+
+func _run_broken_start() -> void:
+	var autoload_result: Dictionary = _controller.get("session_autoload_result")
+	_check("b_autoload_requested", not autoload_result.is_empty(), "session_autoload_result set")
+	_check("b_autoload_failed", not bool(autoload_result.get("ok", true)), str(autoload_result.get("error", "")))
+	var error_text: String = str(_controller.call("load_failed_error"))
+	_check("b_load_failed_flag", bool(_controller.call("load_failed")), error_text)
+	_check("b_error_is_colony_diagnostic", error_text.contains("colony_state"), error_text)
+	var hint: String = str(BROKEN_ERROR_HINT.get(_broken_kind, ""))
+	_check("b_error_names_the_rule", hint != "" and error_text.contains(hint), "expected '%s' in '%s'" % [hint, error_text])
+	_check("b_save_blocked", bool(_controller.call("save_blocked")), "blocked")
+	_check("b_colony_dropped", not bool(_controller.call("colony_present")), "no colony state")
+
+	var refused: bool = bool(_controller.call("save_slot", BROKEN_SLOT))
+	_check("b_save_refused", not refused, str(_controller.call("last_switch_error")))
+	_check("b_refusal_explains", str(_controller.call("last_switch_error")).contains("save blocked"), str(_controller.call("last_switch_error")))
+
+	await _wait_frames(180)
+	var stats: Dictionary = _controller.call("get_streamer_stats")
+	_check("b_no_world_streamed", int(stats.get("active_chunks", 0)) == 0, "active=%d" % int(stats.get("active_chunks", 0)))
+	_check("b_no_chunks_generated", int(stats.get("generated", 0)) == 0, "generated=%d" % int(stats.get("generated", 0)))
+	_check("b_original_bytes_intact", _slot_hash(BROKEN_SLOT) == _broken_hash, "sha256 unchanged")
+
+	_check("b_recovery_available", bool(_controller.call("start_new_world", RECOVERED_SLOT)), str(_controller.call("last_switch_error")))
+	_check("b_recovery_unblocks", not bool(_controller.call("save_blocked")), "unblocked")
+	_check("b_recovery_colony_fresh", bool(_controller.call("colony_present")) and int(_controller.call("building_count")) == 0, "fresh colony")
+	await _wait_frames(200)
+	var after: Dictionary = _controller.call("get_streamer_stats")
+	_check("b_world_streams_after_recovery", int(after.get("active_chunks", 0)) > 0, "active=%d" % int(after.get("active_chunks", 0)))
+	var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_A_ORIGIN)
+	_check("b_recovered_placement", bool(placed.get("ok", false)) and str(placed.get("id", "")) == "building:1", str(placed))
+	_check("b_recovered_save", bool(_controller.call("save_slot", RECOVERED_SLOT)), str(_controller.call("last_save_error")))
+	_check("b_recovered_file_written", FileAccess.file_exists(_slot_path(RECOVERED_SLOT)), "written")
+	_check("b_original_still_intact", _slot_hash(BROKEN_SLOT) == _broken_hash, "sha256 unchanged after recovery")
+
+	_report["ok"] = _all_checks_ok()
+	_write_report(BROKEN_REPORT_PREFIX + _broken_kind + ".json")
+	_print_summary("MVP02C_A_BROKEN_START")
+	get_tree().quit()
+
+
+# ------------------------------------------------------------------ helpers
+
+func _valid_colony_payload() -> Dictionary:
+	var colony: Object = ColonyStateScript.new()
+	colony.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_A_ORIGIN)
+	colony.call("add_research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING, 1.5)
+	return colony.call("serialize")
+
+
+func _mutated(base: Dictionary, key: String, value: Variant) -> Dictionary:
+	var copy: Dictionary = base.duplicate(true)
+	if value == null:
+		copy.erase(key)
+	else:
+		copy[key] = value
+	return copy
+
+
+func _colony_accepts(payload: Dictionary) -> bool:
+	return bool(ColonyStateScript.new().call("deserialize", payload))
+
+
+func _buildings_two_same_id() -> Array:
+	return [
+		{"id": "building:1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 0, "y": 0},
+		{"id": "building:1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 4, "y": 0},
+	]
+
+
+func _buildings_overlap() -> Array:
+	return [
+		{"id": "building:1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 0, "y": 0},
+		{"id": "building:2", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 1, "y": 0},
+	]
+
+
+func _check(name: String, ok: bool, detail: String = "") -> void:
+	(_report["checks"] as Dictionary)[name] = {"ok": ok, "detail": detail}
+	if ok:
+		print("[PASS] %s %s" % [name, detail])
+	else:
+		print("[FAIL] %s %s" % [name, detail])
+
+
+func _all_checks_ok() -> bool:
+	for key in (_report["checks"] as Dictionary).keys():
+		if not bool((_report["checks"] as Dictionary)[key].get("ok", false)):
+			return false
+	return true
+
+
+func _wait_frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+## Evidence screenshots are opt-in (--uf-02c-shot-prefix=). They only render; no
+## game state is touched, so a headless run simply skips them.
+func _shot(tag: String) -> void:
+	if _shot_prefix == "":
+		return
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	var path: String = "%s%s.png" % [_shot_prefix, tag]
+	var err: int = img.save_png(path)
+	_check("shot_%s" % tag, err == OK, path)
+
+
+func _move_camera(tile: Vector2i) -> void:
+	var cam: Camera2D = get_parent().get_node_or_null("Camera2D") as Camera2D
+	if cam != null:
+		cam.global_position = ExplorationScript.tile_center_world(tile)
+
+
+func _wait_until(predicate: Callable, max_frames: int = 400) -> bool:
+	for i in max_frames:
+		await get_tree().process_frame
+		if bool(predicate.call()):
+			return true
+	return false
+
+
+func _slot_dir(slot: String) -> String:
+	return "user://saves/%s" % slot
+
+
+func _slot_path(slot: String) -> String:
+	return "%s/world.json" % _slot_dir(slot)
+
+
+func _clear_slot(slot: String) -> void:
+	var dir: String = _slot_dir(slot)
+	if DirAccess.dir_exists_absolute(dir):
+		var handle: DirAccess = DirAccess.open(dir)
+		if handle != null:
+			for file_name in handle.get_files():
+				handle.remove(file_name)
+		var path: String = _slot_path(slot)
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+
+
+func _write_raw_slot(slot: String, data: Dictionary) -> bool:
+	return _write_raw_text(slot, JSON.stringify(data, "  "))
+
+
+func _write_raw_text(slot: String, text: String) -> bool:
+	var dir: String = _slot_dir(slot)
+	if DirAccess.make_dir_recursive_absolute(dir) != OK:
+		return false
+	var f: FileAccess = FileAccess.open(_slot_path(slot), FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(text)
+	f.close()
+	return true
+
+
+func _read_raw_slot(slot: String) -> Dictionary:
+	var f: FileAccess = FileAccess.open(_slot_path(slot), FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+func _slot_hash(slot: String) -> String:
+	var path: String = _slot_path(slot)
+	if not FileAccess.file_exists(path):
+		return "MISSING"
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(FileAccess.get_file_as_bytes(path))
+	return ctx.finish().hex_encode()
+
+
+func _read_report(path: String) -> Dictionary:
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+func _write_report(path: String) -> void:
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(_report, "  "))
+	f.close()
+
+
+func _print_summary(tag: String) -> void:
+	var total: int = (_report["checks"] as Dictionary).size()
+	var passed: int = 0
+	for key in (_report["checks"] as Dictionary).keys():
+		if bool((_report["checks"] as Dictionary)[key].get("ok", false)):
+			passed += 1
+	print("[%s_RESULT] ok=%s passed=%d/%d mode=%s" % [tag, str(bool(_report["ok"])), passed, total, _mode])

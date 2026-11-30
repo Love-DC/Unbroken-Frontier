@@ -26,6 +26,21 @@ var has_work_target: bool = false
 var work_tile: Vector2i = Vector2i.ZERO
 var work_progress: float = 0.0
 
+## MVP-02C-A: what the current work target means. "" = no work, "mine" = the
+## MVP-02B ore cycle, "research" = a bench cycle. The controller routes the
+## completed cycle by this value, so one colonist still has exactly one target.
+const WORK_NONE: String = ""
+const WORK_MINE: String = "mine"
+const WORK_RESEARCH: String = "research"
+var work_kind: String = WORK_NONE
+var work_building_id: String = ""
+var work_tech: String = ""
+## Where the colonist must be standing for `work_kind == WORK_RESEARCH` to keep
+## accumulating. Walking away pauses (progress is kept, not reset), which is the
+## "leave the bench and the research pauses" rule from the spec.
+var work_anchor: Vector2 = Vector2.ZERO
+const RESEARCH_STATION_RADIUS: float = 24.0
+
 signal work_cycle_finished(colonist: Node, tile: Vector2i)
 
 var _marker: Polygon2D = null
@@ -88,17 +103,40 @@ func command_move(world_pos: Vector2) -> void:
 ## owns the eight-neighbour choice.
 func command_mine(tile: Vector2i, approach_pos: Vector2) -> void:
 	work_tile = tile
+	work_kind = WORK_MINE
+	work_building_id = ""
+	work_tech = ""
+	work_anchor = approach_pos
 	has_work_target = true
 	work_progress = 0.0
 	move_target = approach_pos
 	has_move_target = true
 
 
-## Drop the current mining command. An unfinished cycle never takes ore and
-## never creates a ground pile; this is why nothing is deducted here.
+## Move to a research bench's interaction cell and accumulate research there.
+## The bench id and tech travel with the command so a completed cycle can be
+## re-validated against the current registry before it credits anything.
+func command_research(bench_tile: Vector2i, approach_pos: Vector2, building_id: String, tech_id: String) -> void:
+	work_tile = bench_tile
+	work_kind = WORK_RESEARCH
+	work_building_id = building_id
+	work_tech = tech_id
+	work_anchor = approach_pos
+	has_work_target = true
+	work_progress = 0.0
+	move_target = approach_pos
+	has_move_target = true
+
+
+## Drop the current command. An unfinished cycle never takes ore and never
+## credits research; this is why nothing is applied here.
 func cancel_work() -> void:
 	has_work_target = false
 	work_progress = 0.0
+	work_kind = WORK_NONE
+	work_building_id = ""
+	work_tech = ""
+	work_anchor = Vector2.ZERO
 
 
 func stop() -> void:
@@ -136,6 +174,11 @@ func _process(delta: float) -> void:
 			global_position += to_target.normalized() * step
 	# Work only starts once the approach position was reached.
 	if has_work_target and not has_move_target:
+		# Walking away from the bench pauses research instead of crediting it to
+		# an empty room. The progress stays, so coming back continues where it
+		# stopped.
+		if work_kind == WORK_RESEARCH and global_position.distance_to(work_anchor) > RESEARCH_STATION_RADIUS:
+			return
 		work_progress += delta
 		while work_progress >= work_period:
 			work_progress -= work_period

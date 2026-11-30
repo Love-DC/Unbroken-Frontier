@@ -22,13 +22,18 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
-## Root save version 2 adds the surface resource channels (MVP-02B).
-const VERSION: int = 2
+## Root save version 3 adds the colony state (buildings + research + the
+## underground ledger) on top of the version 2 surface resources (MVP-02C-A).
+const VERSION: int = 3
 const LEGACY_VERSION: int = 1
-## Terrain version is intentionally unchanged by MVP-02B.
+## Version 2 introduced the surface resource channels; still loadable and
+## migrated to version 3 in memory.
+const V2_VERSION: int = 2
+## Terrain version is intentionally unchanged by MVP-02B and MVP-02C-A.
 const GENERATOR_VERSION: int = 1
 const SURFACE_RESOURCE_GENERATOR_VERSION: int = 1
 
@@ -91,7 +96,11 @@ func modified_keys() -> Array:
 ## merge_modified_chunks is optional and only used for callers that already
 ## hold the objects; staging through save_modified_chunk() before calling is the
 ## normal path. Returns true only after the file was verified on disk.
-func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Dictionary, merge_modified_chunks: Array = [], exploration_data: Dictionary = {}) -> bool:
+##
+## `colony_state` is a ColonyState instance (buildings + research). Passing null
+## writes a legal empty state, so a caller that has no colony yet still produces
+## a version 3 file that its own verifier accepts.
+func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Dictionary, merge_modified_chunks: Array = [], exploration_data: Dictionary = {}, colony_state: Object = null) -> bool:
 	_last_save_ok = false
 	_last_save_error = ""
 	_last_saved_chunks = 0
@@ -100,6 +109,13 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	var exploration_payload: Dictionary = _normalize_exploration_for_save(exploration_data)
 	if exploration_payload.is_empty():
 		return _fail("exploration payload is not a valid %d-version payload" % ExplorationScript.STATE_VERSION)
+
+	var colony: Object = colony_state if colony_state != null else ColonyStateScript.new()
+	if colony_state != null and not colony.has_method("serialize"):
+		return _fail("colony_state is not a ColonyState instance")
+	var colony_payload: Variant = colony.call("serialize")
+	if not (colony_payload is Dictionary):
+		return _fail("colony_state did not serialize into an object")
 
 	if DirAccess.make_dir_recursive_absolute(slot_dir()) != OK:
 		return _fail("cannot create save directory: " + slot_dir())
@@ -118,8 +134,10 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"ecs_snapshot": ecs_snapshot,
 		"modified_chunks": _serialize_modified(),
 		"exploration": exploration_payload,
+		"colony_state": colony_payload,
 	}
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
+	var expected_buildings: int = int(colony.call("building_count"))
 	var text: String = JSON.stringify(data, "  ")
 	var final_path: String = save_path()
 	var tmp_path: String = final_path + ".tmp"
@@ -141,7 +159,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		DirAccess.remove_absolute(tmp_path)
 		return _fail("cannot replace %s (rename error %d)" % [final_path, rename_error])
 
-	var verified: Dictionary = _verify_written(final_path, expected_chunks)
+	var verified: Dictionary = _verify_written(final_path, expected_chunks, expected_buildings)
 	if not bool(verified.get("ok", false)):
 		return _fail(str(verified.get("error", "write verification failed")))
 
@@ -149,6 +167,8 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	# objects stay in _modified, so repeated saves still include them.
 	for key in _modified.keys():
 		(_modified[key] as Object).modified = false
+	if colony_state != null:
+		colony_state.set("modified", false)
 
 	_last_save_ok = true
 	_last_save_path = final_path
@@ -175,7 +195,12 @@ func _fail(message: String) -> bool:
 
 ## Re-open the file we just wrote and check it parses with the expected shape.
 ## "save_world() was called" is not treated as "the save succeeded".
-func _verify_written(path: String, expected_chunks: int) -> Dictionary:
+##
+## The colony state is decoded with a throwaway ColonyState rather than merely
+## checked for presence: a building id or research value that the loader would
+## reject must fail the save too, while the file is still the caller's problem
+## and not yet a save the player trusts.
+func _verify_written(path: String, expected_chunks: int, expected_buildings: int) -> Dictionary:
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {"ok": false, "error": "saved file cannot be reopened (%s), error=%d" % [path, FileAccess.get_open_error()]}
@@ -194,6 +219,13 @@ func _verify_written(path: String, expected_chunks: int) -> Dictionary:
 	var chunks: Array = d.get("modified_chunks", [])
 	if chunks.size() != expected_chunks:
 		return {"ok": false, "error": "saved chunk count %d != expected %d" % [chunks.size(), expected_chunks]}
+	if not d.has("colony_state"):
+		return {"ok": false, "error": "saved file lost its colony state"}
+	var colony_probe: Object = ColonyStateScript.new()
+	if not bool(colony_probe.call("deserialize", d.get("colony_state"))):
+		return {"ok": false, "error": "saved colony state does not decode: " + str(colony_probe.get("last_error"))}
+	if int(colony_probe.call("building_count")) != expected_buildings:
+		return {"ok": false, "error": "saved building count %d != expected %d" % [int(colony_probe.call("building_count")), expected_buildings]}
 	return {"ok": true}
 
 ## --- Load -----------------------------------------------------------------
@@ -218,15 +250,16 @@ func _is_version_number(v: Variant) -> bool:
 		return is_finite(f) and f == floor(f) and f >= 0.0 and f <= 4294967296.0
 	return false
 
-## Version 2 is the current format. Version 1 (MVP-01/02A) is migrated once, in
-## memory: terrain tiles and their edits are preserved, the four resource
-## channels are rebuilt from the deterministic generator, and the next save
-## writes version 2. Any other version is rejected outright -- no guessing, no
-## downgrade, and no "missing array" heuristics.
+## Version 3 is the current format. Versions 1 (MVP-01/02A) and 2 (MVP-02B) are
+## migrated once, in memory: terrain tiles and their edits are preserved, the
+## four resource channels are rebuilt from the deterministic generator only when
+## a version 1 record really lacks them, and a legal empty colony state is added.
+## Any other version is rejected outright -- no guessing, no downgrade, and no
+## "missing array" heuristics.
 ##
-## The exploration payload is validated with a temporary ExplorationState
-## BEFORE `_modified` is replaced, so a bad payload fails the whole load while
-## the session still holds its previous data.
+## The colony state and the exploration payload are validated with throwaway
+## instances BEFORE `_modified` is replaced, so a bad payload fails the whole
+## load while the session still holds its previous data.
 func load_world() -> Dictionary:
 	if not FileAccess.file_exists(save_path()):
 		return _load_fail("save file missing: " + save_path())
@@ -246,8 +279,8 @@ func load_world() -> Dictionary:
 	if not _is_version_number(data.get("version")):
 		return _load_fail("save version is not an integer")
 	var version: int = int(data.get("version"))
-	if version != LEGACY_VERSION and version != VERSION:
-		return _load_fail("unsupported save version: %d (supported: %d, %d)" % [version, LEGACY_VERSION, VERSION])
+	if version != LEGACY_VERSION and version != V2_VERSION and version != VERSION:
+		return _load_fail("unsupported save version: %d (supported: %d, %d, %d)" % [version, LEGACY_VERSION, V2_VERSION, VERSION])
 
 	if not data.has("generator_version"):
 		var missing: Dictionary = _load_fail("missing generator_version: cannot verify terrain compatibility")
@@ -263,17 +296,22 @@ func load_world() -> Dictionary:
 		stale["generator_compatible"] = false
 		return stale
 
-	# Version 2 has its own mandatory surface-resource version, separate from
-	# the terrain version. A version 2 file without it is corruption, never a
-	# legacy file: silently rebuilding would resurrect depleted veins.
-	if version == VERSION:
+	# Version 2 and 3 both carry the mandatory surface-resource version, separate
+	# from the terrain version. A file without it is corruption, never a legacy
+	# file: silently rebuilding would resurrect depleted veins.
+	if version >= V2_VERSION:
 		if not data.has("surface_resource_generator_version"):
-			return _load_fail("missing surface_resource_generator_version in a version %d save" % VERSION)
+			return _load_fail("missing surface_resource_generator_version in a version %d save" % version)
 		if not _is_version_number(data.get("surface_resource_generator_version")):
 			return _load_fail("surface_resource_generator_version is not an integer")
 		var surface_version: int = int(data.get("surface_resource_generator_version"))
 		if surface_version != SURFACE_RESOURCE_GENERATOR_VERSION:
 			return _load_fail("surface resource generator version mismatch: %d (expected %d)" % [surface_version, SURFACE_RESOURCE_GENERATOR_VERSION])
+
+	var colony_check: Dictionary = _validate_colony_state(data, version)
+	if not bool(colony_check.get("ok", false)):
+		return _load_fail(str(colony_check.get("error", "invalid colony state")))
+	var colony_instance: Object = colony_check.get("colony")
 
 	var exploration_check: Dictionary = _validate_exploration_payload(data, version)
 	if not bool(exploration_check.get("ok", false)):
@@ -321,7 +359,8 @@ func load_world() -> Dictionary:
 
 	data["exploration"] = exploration_payload
 	data["legacy_exploration"] = bool(exploration_check.get("legacy", false))
-	data["migrated_from_version"] = LEGACY_VERSION if migrating else 0
+	data["colony_state"] = colony_instance
+	data["migrated_from_version"] = version if version != VERSION else 0
 	data["surface_resource_generator_version"] = SURFACE_RESOURCE_GENERATOR_VERSION
 	data["generator_compatible"] = true
 	data["restored_chunks"] = restored_chunks
@@ -353,19 +392,42 @@ func _validate_exploration_payload(data: Dictionary, version: int) -> Dictionary
 		return {"ok": true, "legacy": false, "payload": legacy_dict}
 
 	if not has_payload:
-		return {"ok": false, "error": "missing exploration payload in a version %d save" % VERSION}
+		return {"ok": false, "error": "missing exploration payload in a version %d save" % version}
 	var raw: Variant = data.get("exploration")
 	if not (raw is Dictionary):
 		return {"ok": false, "error": "exploration is not an object"}
 	var payload: Dictionary = raw as Dictionary
 	if payload.is_empty():
-		return {"ok": false, "error": "empty exploration payload in a version %d save" % VERSION}
+		return {"ok": false, "error": "empty exploration payload in a version %d save" % version}
 	if not _is_version_number(payload.get("version")) or int(payload.get("version")) != ExplorationScript.STATE_VERSION:
 		return {"ok": false, "error": "exploration version %s != %d" % [str(payload.get("version")), ExplorationScript.STATE_VERSION]}
 	var probe: Object = ExplorationScript.new()
 	if not bool(probe.call("deserialize", payload)):
 		return {"ok": false, "error": "exploration payload is invalid"}
 	return {"ok": true, "legacy": false, "payload": payload}
+
+
+## Colony state gate.
+##
+## Version 3 must carry a `colony_state` object that ColonyState accepts as a
+## whole. Versions 1 and 2 predate the field: migrating them adds a legal empty
+## state in memory, and a colony object smuggled into an old file is treated as
+## corruption instead of being half-adopted.
+func _validate_colony_state(data: Dictionary, version: int) -> Dictionary:
+	var has_state: bool = data.has("colony_state")
+	if version != VERSION:
+		if has_state:
+			return {"ok": false, "error": "version %d save must not carry a colony_state" % version}
+		return {"ok": true, "colony": ColonyStateScript.new()}
+	if not has_state:
+		return {"ok": false, "error": "missing colony_state in a version %d save" % VERSION}
+	var raw: Variant = data.get("colony_state")
+	if not (raw is Dictionary):
+		return {"ok": false, "error": "colony_state is not an object"}
+	var probe: Object = ColonyStateScript.new()
+	if not bool(probe.call("deserialize", raw)):
+		return {"ok": false, "error": "colony_state is invalid: " + str(probe.get("last_error"))}
+	return {"ok": true, "colony": probe}
 
 
 ## v2 saves always carry a legal exploration object. A caller without fog data

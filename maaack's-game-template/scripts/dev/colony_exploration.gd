@@ -8,6 +8,9 @@ const FogControllerScript = preload("res://scripts/world/fog_controller.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
+const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
+const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 
 @export var vision_radius: int = 8
 @export var enable_camera_follow: bool = true
@@ -15,6 +18,7 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 var fog: Object = null
 var _view: Object = null
 var _ore_view: Object = null
+var _building_view: Node2D = null
 var _streamer: Object = null
 var _camera: Camera2D = null
 var _colonists: Array = []
@@ -36,6 +40,11 @@ var _session_slot: String = ""
 var _last_switch_error: String = ""
 var session_autoload_result: Dictionary = {}
 
+## MVP-02C-A: colony state (buildings + research). It is not a child of the save
+## session because the session is swapped on slot changes and hard-dropped on a
+## failed load; the controller owns the live copy and hands it to save_world().
+var colony: Object = null
+
 ## Fail-closed guard. When the requested save slot cannot be loaded, the world is
 ## NOT started: no chunks are generated, no session is bound and saving is
 ## refused. Otherwise the scene would build a freshly generated world in memory
@@ -53,6 +62,7 @@ func _ready() -> void:
 
 	_view = get_node_or_null("TileMapLayer")
 	_ore_view = get_node_or_null("OreLayer")
+	_building_view = get_node_or_null("BuildingLayer") as Node2D
 	_streamer = get_node_or_null("ChunkStreamer")
 	_camera = get_node_or_null("Camera2D") as Camera2D
 	_hud = get_node_or_null("HUD")
@@ -103,6 +113,7 @@ func _bind_initial_session() -> void:
 			autoload_save = true
 	_session = WorldSaveScript.new(slot)
 	_session_slot = slot
+	colony = ColonyStateScript.new()
 	if autoload_save:
 		session_autoload_result = _session.call("load_world")
 		if not bool(session_autoload_result.get("ok", false)):
@@ -116,6 +127,13 @@ func _bind_initial_session() -> void:
 		if not (saved_exploration is Dictionary) or not apply_exploration(saved_exploration as Dictionary):
 			_enter_load_failure("validated exploration payload could not be applied during autoload")
 			return
+		# Same reasoning for the colony: a validated payload that is never adopted
+		# would silently start the session with no buildings and no research.
+		var saved_colony: Variant = session_autoload_result.get("colony_state", null)
+		if saved_colony == null or not (saved_colony is Object):
+			_enter_load_failure("validated colony state was not returned by load_world")
+			return
+		colony = saved_colony
 	if _streamer != null and _streamer.has_method("set_disk_provider"):
 		_streamer.call("set_disk_provider", _session)
 
@@ -128,6 +146,9 @@ func _enter_load_failure(error: String) -> void:
 	_load_failed_error = error
 	_session = null
 	_session_slot = ""
+	# Drop the colony too: keeping the generated placeholder around would let a
+	# later placement mutation look like real state that no file ever held.
+	colony = null
 	if _streamer != null:
 		if _streamer.has_method("set_disk_provider"):
 			_streamer.call("set_disk_provider", null)
@@ -160,6 +181,9 @@ func start_new_world(slot: String) -> bool:
 	_load_failed = false
 	_load_failed_error = ""
 	_last_switch_error = ""
+	colony = ColonyStateScript.new()
+	for colonist in _colonists:
+		(colonist as Object).call("cancel_work")
 	if _streamer != null:
 		if _streamer.has_method("rebind_disk_provider"):
 			_streamer.call("rebind_disk_provider", _session)
@@ -172,11 +196,35 @@ func start_new_world(slot: String) -> bool:
 func _process(_delta: float) -> void:
 	if fog != null:
 		fog.call("refresh_visible")
+	# Cheap identity hand-off: the view redraws only when its signature changes,
+	# so slot switches and loads need no extra plumbing.
+	if _building_view != null and _building_view.has_method("set_colony"):
+		_building_view.call("set_colony", colony)
 	if enable_camera_follow and _camera != null and _selected != null:
 		_camera.global_position = (_selected as Node2D).global_position
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		# Prototype build/research hotkeys (see docs): B place bench, X demolish,
+		# R research the next available node at the hovered bench. They call the
+		# same public methods the tests use, so there is no second code path.
+		var kb: InputEventKey = event as InputEventKey
+		if not kb.pressed or kb.echo:
+			return
+		var tile: Vector2i = hover_tile()
+		match kb.keycode:
+			KEY_B:
+				place_building(BuildingTypesScript.TYPE_RESEARCH_BENCH, tile)
+			KEY_X:
+				var hovered: Dictionary = building_at(tile)
+				if not hovered.is_empty():
+					demolish_building(str(hovered.get("id", "")))
+			KEY_R:
+				var bench: Dictionary = building_at(tile)
+				if not bench.is_empty():
+					command_selected_research_next(str(bench.get("id", "")))
+		return
 	if not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -265,13 +313,19 @@ func command_selected_at(world_pos: Vector2) -> String:
 	return "move" if command_selected_move(world_pos) else "none"
 
 
-## One completed work cycle from a colonist. The controller re-checks that the
-## tile is still visible (so the read is legal), lets the streamer apply the
-## single-unit change (which marks the chunk modified), refreshes the fog memory
-## immediately, and clears the command when the vein is exhausted.
+## One completed work cycle from a colonist. The controller re-checks the target
+## against the live state and then applies at most one state change, so a cycle
+## can never be credited twice by frame backlog.
 func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if colonist == null or not is_instance_valid(colonist):
 		return
+	if str(colonist.get("work_kind")) == "research":
+		_apply_research_cycle(colonist, tile)
+		return
+	_apply_mining_cycle(colonist, tile)
+
+
+func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
 	if _streamer == null or fog == null:
 		colonist.call("cancel_work")
 		return
@@ -285,6 +339,124 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	fog.call("refresh_visible")
 	if bool(result.get("depleted", false)):
 		colonist.call("cancel_work")
+
+
+## MVP-02C-A research cycle. The bench, the tech and the prerequisite chain are
+## all re-read from the live colony state at commit time: another colonist may
+## have finished the tech meanwhile, and a demolished bench must stop the work.
+func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
+	if colony == null:
+		colonist.call("cancel_work")
+		return
+	var building_id: String = str(colonist.get("work_building_id"))
+	var tech_id: String = str(colonist.get("work_tech"))
+	var record: Dictionary = colony.call("get_building", building_id)
+	if record.is_empty():
+		colonist.call("cancel_work")
+		return
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_RESEARCH_BENCH:
+		colonist.call("cancel_work")
+		return
+	if (colony.call("building_interact_tile", building_id) as Vector2i) != tile:
+		colonist.call("cancel_work")
+		return
+	var work_period: float = float(colonist.get("work_period"))
+	var result: Dictionary = colony.call("add_research_seconds", tech_id, work_period)
+	if not bool(result.get("ok", false)):
+		colonist.call("cancel_work")
+		return
+	if bool(result.get("completed", false)):
+		# Nothing left to do on this node; the player picks the next one.
+		colonist.call("cancel_work")
+
+
+## --- MVP-02C-A: buildings and research -------------------------------------
+
+## Instant, free placement (prototype rule). Returns the stable id on success so
+## callers and tests never have to guess it.
+func place_building(type_id: String, origin: Vector2i) -> Dictionary:
+	if colony == null:
+		return {"ok": false, "id": "", "error": "colony state unavailable"}
+	return colony.call("place_building", type_id, origin)
+
+
+## Demolition also clears any colonist working at that bench. Research progress
+## and (later) discovered deposits are deliberately untouched.
+func demolish_building(building_id: String) -> bool:
+	if colony == null:
+		return false
+	var record: Dictionary = colony.call("get_building", building_id)
+	if record.is_empty():
+		return false
+	var interact: Vector2i = colony.call("building_interact_tile", building_id)
+	if not bool(colony.call("remove_building", building_id)):
+		return false
+	for colonist in _colonists:
+		var c: Object = colonist
+		if str(c.get("work_building_id")) == building_id:
+			c.call("cancel_work")
+		elif str(c.get("work_kind")) == "research" and (c.get("work_tile") as Vector2i) == interact:
+			c.call("cancel_work")
+	return true
+
+
+func building_at(world_tile: Vector2i) -> Dictionary:
+	if colony == null:
+		return {}
+	return colony.call("building_at_tile", world_tile)
+
+
+## Order the selected colonist to research `tech_id` at `building_id`.
+## Returns a dictionary because there are several legitimate refusals (no
+## selection, wrong building, prerequisite missing, already complete) and the
+## driver asserts on the reason.
+func command_selected_research(building_id: String, tech_id: String) -> Dictionary:
+	if _selected == null:
+		return {"ok": false, "tile": Vector2i.ZERO, "error": "no colonist selected"}
+	if colony == null:
+		return {"ok": false, "tile": Vector2i.ZERO, "error": "colony state unavailable"}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if record.is_empty():
+		return {"ok": false, "tile": Vector2i.ZERO, "error": "unknown building '%s'" % building_id}
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_RESEARCH_BENCH:
+		return {"ok": false, "tile": Vector2i.ZERO, "error": "building '%s' is not a research bench" % building_id}
+	if not bool(colony.call("can_research", tech_id)):
+		return {"ok": false, "tile": Vector2i.ZERO, "error": "research '%s' is not available" % tech_id}
+	var interact: Vector2i = colony.call("building_interact_tile", building_id)
+	(_selected as Object).call("command_research", interact, ExplorationScript.tile_center_world(interact), building_id, tech_id)
+	return {"ok": true, "tile": interact, "error": ""}
+
+
+## Convenience for the prototype hotkey: pick the first available node.
+func command_selected_research_next(building_id: String) -> Dictionary:
+	if colony == null:
+		return {"ok": false, "tile": Vector2i.ZERO, "error": "colony state unavailable"}
+	var available: Array = colony.call("available_research")
+	if available.is_empty():
+		return {"ok": false, "tile": Vector2i.ZERO, "error": "no research available"}
+	return command_selected_research(building_id, str(available[0]))
+
+
+func research_summary() -> Dictionary:
+	if colony == null:
+		return {"unlocked": [], "available": [], "progress": {}}
+	var progress: Dictionary = {}
+	for tech_id in ResearchTreeScript.all_ids():
+		progress[str(tech_id)] = {
+			"seconds": float(colony.call("progress_of", str(tech_id))),
+			"fraction": float(colony.call("research_fraction", str(tech_id))),
+			"required": ResearchTreeScript.required_seconds(str(tech_id)),
+			"unlocked": bool(colony.call("is_unlocked", str(tech_id))),
+		}
+	return {
+		"unlocked": colony.call("unlocked_ids"),
+		"available": colony.call("available_research"),
+		"progress": progress,
+	}
+
+
+func colony_state() -> Dictionary:
+	return colony.call("serialize") if colony != null else {}
 
 
 func get_selected_index() -> int:
@@ -324,10 +496,12 @@ func _serialize_fog() -> Dictionary:
 
 ## Stage every chunk the streamer is still holding for the *current* world and
 ## commit `session` to disk. `exploration` is written verbatim, so callers can
-## pass a specific slot's fog data instead of the live one.
-func _commit_session(session: Object, exploration: Dictionary) -> bool:
+## pass a specific slot's fog data instead of the live one. `colony_data` works
+## the same way: a slot switch commits each slot with its own colony state.
+func _commit_session(session: Object, exploration: Dictionary, colony_data: Variant = null) -> bool:
 	if session == null:
 		return false
+	var colony_to_write: Object = colony if colony_data == null else (colony_data as Object)
 	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
 		_streamer.call("stage_modified_chunks")
 	var collected: Array = []
@@ -335,7 +509,7 @@ func _commit_session(session: Object, exploration: Dictionary) -> bool:
 		collected = _streamer.call("collect_modified_chunks")
 	if not collected.is_empty():
 		session.call("stage_chunks", collected)
-	return bool(session.call("save_world", _camera_chunk(), 0.0, {}, [], exploration))
+	return bool(session.call("save_world", _camera_chunk(), 0.0, {}, [], exploration, colony_to_write))
 
 
 ## Save into `slot` using that slot's own persistent session.
@@ -383,6 +557,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 	#    it is a fresh world with no chunks and no exploration.
 	var target: Object = WorldSaveScript.new(slot)
 	var target_exploration: Dictionary = {}
+	var target_colony: Object = ColonyStateScript.new()
 	if bool(target.call("has_save_file")):
 		var loaded: Dictionary = target.call("load_world")
 		if not bool(loaded.get("ok", false)):
@@ -393,6 +568,9 @@ func _switch_slot_and_save(slot: String) -> bool:
 		var loaded_exploration: Variant = loaded.get("exploration", {})
 		if loaded_exploration is Dictionary:
 			target_exploration = loaded_exploration
+		var loaded_colony: Variant = loaded.get("colony_state", null)
+		if loaded_colony != null and loaded_colony is Object:
+			target_colony = loaded_colony
 
 	# 3) Switch the provider before touching the new session. Nothing from the
 	#    previous slot is staged here: rebind either restores the target slot's
@@ -402,8 +580,9 @@ func _switch_slot_and_save(slot: String) -> bool:
 	_session = target
 	_session_slot = slot
 
-	# 4) Commit the target slot with the target slot's own exploration data.
-	if not _commit_session(target, target_exploration):
+	# 4) Commit the target slot with the target slot's own exploration and colony
+	#    data: the previous slot's buildings must never follow the switch.
+	if not _commit_session(target, target_exploration, target_colony):
 		_last_switch_error = "target slot '%s' could not be saved: %s" % [
 			slot, str(target.call("last_save_error"))
 		]
@@ -413,8 +592,9 @@ func _switch_slot_and_save(slot: String) -> bool:
 			_streamer.call("rebind_disk_provider", previous_session)
 		return false
 
-	# 5) The in-memory fog now belongs to the target slot, not the previous one.
+	# 5) The in-memory fog and colony now belong to the target slot.
 	apply_exploration(target_exploration)
+	colony = target_colony
 	return true
 
 
@@ -445,6 +625,15 @@ func load_slot(slot: String) -> Dictionary:
 		result["ok"] = false
 		result["error"] = _load_failed_error
 		return result
+	var loaded_colony: Variant = result.get("colony_state", null)
+	if loaded_colony == null or not (loaded_colony is Object):
+		_enter_load_failure("validated colony state was not returned by load_world")
+		result["ok"] = false
+		result["error"] = _load_failed_error
+		return result
+	colony = loaded_colony
+	for colonist in _colonists:
+		(colonist as Object).call("cancel_work")
 	if _streamer != null:
 		_streamer.set_process(true)
 	return result
@@ -696,3 +885,91 @@ func debug_set_surface_ore(world_tile: Vector2i, ore_id: int, remaining: int) ->
 	if _streamer != null and _streamer.has_method("refresh_ore_tile"):
 		_streamer.call("refresh_ore_tile", world_tile)
 	return true
+
+
+## --- MVP-02C-A test helpers ------------------------------------------------
+
+func colony_present() -> bool:
+	return colony != null
+
+
+## Test helper: how many buildings the view painted on its last redraw.
+func drawn_building_count() -> int:
+	if _building_view == null:
+		return -1
+	return int(_building_view.get("drawn_buildings"))
+
+
+func building_ids() -> Array:
+	return colony.call("building_ids") if colony != null else []
+
+
+func building_count() -> int:
+	return int(colony.call("building_count")) if colony != null else -1
+
+
+func building_record(building_id: String) -> Dictionary:
+	return colony.call("get_building", building_id) if colony != null else {}
+
+
+func building_interact(building_id: String) -> Vector2i:
+	if colony == null:
+		return Vector2i.ZERO
+	return colony.call("building_interact_tile", building_id)
+
+
+func next_building_id() -> int:
+	return int(colony.get("next_building_id")) if colony != null else -1
+
+
+func colony_modified() -> bool:
+	return bool(colony.get("modified")) if colony != null else false
+
+
+func research_unlocked() -> Array:
+	return colony.call("unlocked_ids") if colony != null else []
+
+
+func research_seconds(tech_id: String) -> float:
+	return float(colony.call("progress_of", tech_id)) if colony != null else -1.0
+
+
+func research_available() -> Array:
+	return colony.call("available_research") if colony != null else []
+
+
+func colonist_work_kind(index: int) -> String:
+	if index < 0 or index >= _colonists.size():
+		return "?"
+	return str((_colonists[index] as Object).get("work_kind"))
+
+
+func colonist_research_target(index: int) -> Dictionary:
+	if index < 0 or index >= _colonists.size():
+		return {}
+	var c: Object = _colonists[index]
+	return {
+		"kind": str(c.get("work_kind")),
+		"building": str(c.get("work_building_id")),
+		"tech": str(c.get("work_tech")),
+		"tile": c.get("work_tile"),
+		"has_target": bool(c.get("has_work_target")),
+		"progress": float(c.call("work_progress_fraction")),
+	}
+
+
+## Test helper: replace the live colony state. Used only to prove that a
+## rejected load leaves the previous in-memory state untouched.
+func debug_adopt_colony(payload: Dictionary) -> bool:
+	if colony == null:
+		return false
+	return bool(colony.call("deserialize", payload))
+
+
+## Test helper: credit research without waiting for colonist cycles. The real
+## path is still exercised by the cycle assertions; this only shortens the
+## prerequisite chain so a test does not have to burn minutes of wall clock.
+func debug_credit_research(tech_id: String, seconds: float) -> Dictionary:
+	if colony == null:
+		return {"ok": false, "completed": false, "error": "colony state unavailable"}
+	return colony.call("add_research_seconds", tech_id, seconds)

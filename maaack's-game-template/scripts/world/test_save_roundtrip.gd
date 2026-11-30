@@ -6,6 +6,8 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
+const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
+const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 
 var _report: Dictionary = {"checks": {}, "ok": false}
 
@@ -40,7 +42,13 @@ func _initialize() -> void:
 	var after_hash: String = chunk.hash_tiles()
 
 	var save: Object = WorldSaveScript.new("roundtrip")
-	var saved: bool = save.save_world(Vector2i(-3, 5), 12.5, snap1, [chunk])
+	# MVP-02C-A: the colony state travels in the same file, so the roundtrip test
+	# covers a placed building and partial research instead of an empty default.
+	var colony: Object = ColonyStateScript.new()
+	var placed: Dictionary = colony.call("place_building", "research_bench", Vector2i(10, 4))
+	var placed_id: String = str(placed.get("id", ""))
+	colony.call("add_research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING, 1.5)
+	var saved: bool = save.save_world(Vector2i(-3, 5), 12.5, snap1, [chunk], {}, colony)
 	_check("save_world", saved)
 	var loaded: Dictionary = save.load_world()
 	_check("load_world_ok", bool(loaded.get("ok", false)))
@@ -56,6 +64,15 @@ func _initialize() -> void:
 	_check("chunk_was_modified", before_hash != after_hash)
 	var record: Dictionary = loaded_chunk.call("serialize") if loaded_chunk != null else {}
 	_check("chunk_has_surface_channels", record.has("surface_ore_ids_b64") and record.has("surface_ore_remaining_b64") and record.has("ground_ore_ids_b64") and record.has("ground_ore_counts_b64"))
+
+	var loaded_colony: Variant = loaded.get("colony_state", null)
+	var colony_ok: bool = loaded_colony is Object and int((loaded_colony as Object).call("building_count")) == 1
+	_check("load_colony_buildings", colony_ok)
+	if colony_ok:
+		_check("load_colony_building_id", str((loaded_colony as Object).call("building_ids")[0]) == placed_id and placed_id != "")
+		_check("load_colony_next_id", int((loaded_colony as Object).get("next_building_id")) == 2)
+		_check("load_colony_research_progress", absf(float((loaded_colony as Object).call("progress_of", ResearchTreeScript.TECH_DEEP_DRILLING)) - 1.5) < 0.0001)
+		_check("load_colony_research_locked", not bool((loaded_colony as Object).call("is_unlocked", ResearchTreeScript.TECH_DEEP_DRILLING)))
 
 	var mismatch := WorldSaveScript.new("version_mismatch")
 	var dir_ok: bool = DirAccess.make_dir_recursive_absolute("user://saves/version_mismatch") == OK

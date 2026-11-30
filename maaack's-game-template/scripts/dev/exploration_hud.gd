@@ -54,6 +54,7 @@ func _process(_delta: float) -> void:
 			str(stream_stats.get("camera_chunk", "?")), str(stream_stats.get("active_chunks", 0))
 		]
 		+ _ore_line()
+		+ _colony_line()
 		+ "FPS: %d\n" % Engine.get_frames_per_second()
 	)
 
@@ -70,3 +71,31 @@ func _ore_line() -> String:
 		var pile_name: String = "iron" if int(info.get("ground_id", 0)) == 1 else "copper"
 		text += "   pile: %s x%d" % [pile_name, int(info.get("ground_count", 0))]
 	return text + "\n"
+
+
+## MVP-02C-A. Buildings and research are prototype-only: placement is instant and
+## free, and the unlocked devices cannot be built until 02C-B/C/D land.
+func _colony_line() -> String:
+	if not _controller.has_method("building_count"):
+		return ""
+	var summary: Dictionary = _controller.call("research_summary")
+	var unlocked: Array = summary.get("unlocked", [])
+	var available: Array = summary.get("available", [])
+	var progress: Dictionary = summary.get("progress", {})
+	var text: String = "Buildings: %d   Research unlocked: %d/%d\n" % [
+		int(_controller.call("building_count")), unlocked.size(), progress.size()
+	]
+	var active: String = ""
+	if not available.is_empty():
+		active = str(available[0])
+	elif not unlocked.is_empty():
+		active = str(unlocked[unlocked.size() - 1])
+	if active != "":
+		var entry: Dictionary = progress.get(active, {})
+		text += "Research: %s %d%%%s%s\n" % [
+			active,
+			int(round(float(entry.get("fraction", 0.0)) * 100.0)),
+			" (done)" if bool(entry.get("unlocked", false)) else "",
+			"   [prototype: free build]" if unlocked.is_empty() else "",
+		]
+	return text
