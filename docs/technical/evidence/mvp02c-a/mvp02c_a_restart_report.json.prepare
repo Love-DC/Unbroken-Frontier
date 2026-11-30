@@ -1,0 +1,51 @@
+{
+  "broken_kind": "missing-colony",
+  "checks": {
+    "prepare_bench_placed": {
+      "detail": "{ \"ok\": true, \"id\": \"building:1\", \"error\": \"\" }",
+      "ok": true
+    },
+    "prepare_ore_mined": {
+      "detail": "{ \"available\": true, \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "prepare_research_completed": {
+      "detail": "[\"deep_drilling\"]",
+      "ok": true
+    },
+    "prepare_research_progressed": {
+      "detail": "seconds=0.400",
+      "ok": true
+    },
+    "prepare_research_started": {
+      "detail": "{ \"ok\": true, \"tile\": (10, 11), \"error\": \"\" }",
+      "ok": true
+    },
+    "prepare_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "prepare_second_bench": {
+      "detail": "{ \"ok\": true, \"id\": \"building:2\", \"error\": \"\" }",
+      "ok": true
+    }
+  },
+  "expected": {
+    "building_ids": [
+      "building:1",
+      "building:2"
+    ],
+    "deep_seconds": 3.0,
+    "iron_tile": [
+      2,
+      3
+    ],
+    "next_id": 3,
+    "slot": "mvp02c_a_restart",
+    "unlocked": [
+      "deep_drilling"
+    ]
+  },
+  "mode": "prepare",
+  "ok": true
+}
