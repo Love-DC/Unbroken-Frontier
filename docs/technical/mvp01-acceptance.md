@@ -36,12 +36,12 @@
 | 第一阶段回归：区块核心 | `test_chunk_core.gd` | `ok=true`（12 项） |
 | 第一阶段回归：存档往返 | `test_save_roundtrip.gd`（native + vecs） | 两后端 `ok=true`（各 12 项） |
 | 第一阶段回归：ECS 门面 | `test_ecs_facade.gd`（native + vecs） | 两后端 `ok=true`（各 17 项） |
-| 日志错误筛查 | grep `SCRIPT ERROR`/`Parse Error`/`[ERROR]` / `budget exceeded` | 修复后日志无 ERROR、无 WARNING |
+| 日志错误筛查 | grep `SCRIPT ERROR`/`Parse Error`/`ERROR:` / `budget exceeded` | 0 条 `budget exceeded`、0 条 SCRIPT ERROR / Parse Error；仍有 Beehave 退出清理和 VECS 插件恢复路径 ERROR，详见 `final_rerun/log_analysis.md` |
 
 修复新增/加强的断言（均 PASS）：
 - `restore_colonist_tile_visible`（state=VISIBLE）、`restore_tile_rendered_normal`（kind=normal）——存档恢复后不仅逻辑状态正确，TileMap 实际渲染为正常地形；
 - `restore_tile_explored_after_leave`、`restore_tile_rendered_dim_after_leave`——离开视野后正确变暗；
-- `unload_record_tile_valid`（具体世界格 `(-40,-25)`，state=VISIBLE）、`unload_record_chunk_active_before`、`unload_chunk_left_active`、`unload_count_increased`（7→36）、`reload_chunk_active_again`、`unload_reload_keeps_exact_tile`、`unload_reload_rendered_not_black`——以具体坐标而非总数验证卸载/重载。
+- `unload_record_tile_valid`（具体世界格 `(-40,-25)`，state=VISIBLE）、`unload_record_chunk_active_before`、`unload_chunk_left_active`、`unload_count_increased`（本轮复核 7→37；此前修复运行 7→36）、`reload_chunk_active_again`、`unload_reload_keeps_exact_tile`、`unload_reload_rendered_not_black`——以具体坐标而非总数验证卸载/重载。
 - `explored_tile_rendered_dim`——三态中的"已探索变暗"也改为校验实际渲染。
 
 ## 4. 运行/测试证据
@@ -56,11 +56,12 @@
 
 **修复后：**
 - `mvp01_evidence_report.json`（headless 31 项全通过）、`mvp01_evidence_report_graphical.json`（图形 38 项全通过）。
-- `review_after_fix_headless.log` / `review_after_fix_graphical.log`：修复后完整日志，0 警告、0 ERROR。
+- `review_after_fix_headless.log` / `review_after_fix_graphical.log`：修复后完整日志，0 tile budget 警告；各有 1 条 Beehave 退出清理 ERROR。
 - `shot_06_restore_visible_normal.png`：存档恢复后殖民者周围正常亮度圆形可见区 + 暗色已探索区 + 纯黑未探索区。
 - `shot_07_restore_dim_after_leave.png`：离开后原区域变暗、新位置正常可见。
 - `shot_01`~`shot_05`：三态、移动揭示、负坐标、常规存档恢复截图（重新生成）。
 - `review_regress_chunk_core.log`、`review_regress_save_native.log`、`review_regress_save_vecs.log`、`review_regress_ecs_native.log`、`review_regress_ecs_vecs.log`：第一阶段回归日志。
+- `final_rerun/`：本轮按清单重新运行的 headless、图形、五项第一阶段回归日志和 JSON；包含 7 张新截图与 `log_analysis.md`。
 - `evidence_index.md`：证据索引。
 
 ## 5. 未解决问题和限制
@@ -71,3 +72,5 @@
 - 未录制视频；按规格截图证据已满足验收。
 - **PR #2 原始审查评论已补取并比对**：通过本机 Fine-grained PAT 读取成功，三条问题均已覆盖；无清单外新增项。PR 保持 Draft、open、未合并。
 - 受控移动测试使用 `--uf-mvp-speed=9000` 加速短距离动作，长距离跨区块移动使用 480 px/s 受控速度并留足等待；未做长时间连续运行压力测试。
+- **插件层 ERROR 仍未解决**：所有退出日志有 `Capture not registered: 'beehave'`；VECS 存档/ECS 门面日志有 `Invalid color name` 与 `component is already registered`。两者均在修复前历史日志中已存在，不属于 MVP-01 断言失败，也未列入本轮重构范围。
+- **新增 MCP 通道未在当前会话热加载**：用户级 MCP 配置已写入，但本次 API 读取实际使用本机 `GITHUB_PAT`；重启并信任新 MCP 服务后可直接走 MCP。

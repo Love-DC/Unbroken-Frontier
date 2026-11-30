@@ -8,8 +8,8 @@
 |---|---|
 | `mvp01_evidence_report.json` | headless 自动化 31 项检查（全 PASS） |
 | `mvp01_evidence_report_graphical.json` | 图形场景 38 项检查（全 PASS，含 7 张截图校验） |
-| `review_after_fix_headless.log` | 修复后 headless 日志：0 budget 警告、0 ERROR |
-| `review_after_fix_graphical.log` | 修复后图形日志：0 budget 警告、0 ERROR |
+| `review_after_fix_headless.log` | 修复后 headless 日志：0 budget 警告；1 条 Beehave 退出清理 ERROR |
+| `review_after_fix_graphical.log` | 修复后图形日志：0 budget 警告；1 条 Beehave 退出清理 ERROR |
 | `shot_01_initial_three_states.png` | 初始可见圆 + 纯黑未探索 + HUD |
 | `shot_02_after_move_revealed.png` | 移动后新区域揭示 |
 | `shot_03_explored_but_dim.png` | 三态同屏：可见 / 已探索变暗 / 未探索 |
@@ -25,6 +25,20 @@
 | `parse_check.log`、`parse_check2.log` | 编辑器导入/脚本解析检查（无 Parse Error） |
 | `pr2_review_comment.md` | 通过本机 Fine-grained PAT 补取的 PR #2 原始审查评论与逐项对应说明 |
 
+## 本轮复核重跑（`final_rerun/`，不覆盖既有证据）
+
+| 文件 | 内容 |
+|---|---|
+| `mvp01_headless.log` / `mvp01_evidence_report.json` | headless 自动化重跑，31 项全 PASS，`ok=true` |
+| `mvp01_graphical.log` / `mvp01_evidence_report_graphical.json` | 图形自动化重跑，38 项全 PASS，`ok=true` |
+| `regress_chunk_core.log` / `chunk_core_report.json` | Chunk Core 重跑，12 项 PASS |
+| `regress_save_native.log` / `save_roundtrip_report_native.json` | Native 存档重跑，12 项 PASS |
+| `regress_save_vecs.log` / `save_roundtrip_report_vecs.json` | VECS 存档重跑，12 项 PASS |
+| `regress_ecs_native.log` / `ecs_facade_report_native.json` | Native ECS 门面重跑，17 项 PASS |
+| `regress_ecs_vecs.log` / `ecs_facade_report_vecs.json` | VECS ECS 门面重跑，17 项 PASS |
+| `shot_01`~`shot_07` | 本轮重新生成的 7 张图形证据截图 |
+| `log_analysis.md` | 命令、成功标记、ERROR 分类、预算警告统计与目视结论 |
+
 ## 修复前证据（`before_fix/`，保留原始失败状态）
 
 | 文件 | 内容 |
@@ -35,4 +49,4 @@
 | `before_fix/shot_01`~`shot_05` | 初次实现截图 |
 | `review_before_fix_headless.log` | 复现缺陷/警告的日志（125 条预算警告，1 项渲染失败） |
 
-结论：第一轮审查清单中的存档恢复渲染、区块卸载重载断言、tile op budget 警告均已修复；MVP-01 全部验收点通过，第一阶段功能无回归。详见 `docs/technical/mvp01-acceptance.md`。
+结论：第一轮审查清单中的存档恢复渲染、区块卸载重载断言、tile op budget 警告均已修复；MVP-01 全部验收点通过，第一阶段功能无回归。日志中仍有 Beehave 退出清理和 VECS 插件恢复路径 ERROR，均为历史插件问题而非 MVP-01 测试失败，详见 `final_rerun/log_analysis.md` 与 `docs/technical/mvp01-acceptance.md`。

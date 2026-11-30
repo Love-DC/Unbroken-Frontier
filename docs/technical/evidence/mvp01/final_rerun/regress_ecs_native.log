@@ -1,0 +1,24 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[FACADE_CHECK] backend_selected=true
+[FACADE_CHECK] entity_0_create=true
+[FACADE_CHECK] entity_0_components=true
+[FACADE_CHECK] entity_0_get=true
+[FACADE_CHECK] entity_1_create=true
+[FACADE_CHECK] entity_1_components=true
+[FACADE_CHECK] entity_1_get=true
+[FACADE_CHECK] entity_2_create=true
+[FACADE_CHECK] entity_2_components=true
+[FACADE_CHECK] entity_2_get=true
+[FACADE_CHECK] entity_3_create=true
+[FACADE_CHECK] entity_3_components=true
+[FACADE_CHECK] entity_3_get=true
+[FACADE_CHECK] query_all=true
+[FACADE_CHECK] snapshot_shape=true
+[FACADE_CHECK] restore=true
+[FACADE_CHECK] roundtrip_diff_zero=true
+[FACADE_RESULT] backend=native ok=true checks={ "backend_selected": true, "entity_0_create": true, "entity_0_components": true, "entity_0_get": true, "entity_1_create": true, "entity_1_components": true, "entity_1_get": true, "entity_2_create": true, "entity_2_components": true, "entity_2_get": true, "entity_3_create": true, "entity_3_components": true, "entity_3_get": true, "query_all": true, "snapshot_shape": true, "restore": true, "roundtrip_diff_zero": true }
+[FACADE_REPORT] user://ecs_facade_report_native.json
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
