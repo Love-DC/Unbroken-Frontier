@@ -5,6 +5,12 @@
 规格依据：`docs/production/specs/mvp-01-colonist-movement-and-fog.md`（提交 `98148ee`，已同步到 HEAD）。
 规则依据：`docs/game-design/core-world-and-resource-rules.md`（提交 `ba99bc3`）。
 
+## 0. Commit / PR
+
+- 分支：`feat/mvp-01-colonist-fog`（已推送至 origin）。
+- Commit：`b8396c2 feat: add MVP-01 colonist movement and fog of war`（33 个文件）。
+- PR：未自动创建——本机未安装 `gh` CLI、无 GitHub API token，凭据读取被环境安全策略拦截。手动创建入口：`https://github.com/Love-DC/Unbroken-Frontier/pull/new/feat/mvp-01-colonist-fog`。未合并任何 PR。
+
 ## 1. 实现范围
 
 按规格实现，未扩展玩法：殖民者占位体选择/移动、镜头跟随、三态战争迷雾、圆形视野并可集、负坐标与跨区块探索、探索状态跨卸载/重载与存档持久化、旧存档兼容。未实现资源采集、生存需求、建造、动物繁殖、腐化传播、复杂寻路或视线遮挡。
