@@ -38,7 +38,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t3_file_tile_from_new_instance file_tile=5 expected=5
 [PASS] t4_chunk_active_before chunk=(2, 2)
 [PASS] t4_tile_edit_applied chunk=(2, 2)
-[PASS] t4_erase_queued_before_save chunk=(2, 2) queue=36
+[PASS] t4_erase_queued_before_save chunk=(2, 2) queue=37
 [PASS] t4_chunk_not_active_while_queued chunk=(2, 2)
 [PASS] t4_save_ok 
 [PASS] t4_file_tile_from_new_instance file_tile=5 expected=5

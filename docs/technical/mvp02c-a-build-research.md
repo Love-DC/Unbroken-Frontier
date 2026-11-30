@@ -86,7 +86,8 @@
 | 前置 | 建筑要求的研究未解锁 |
 | 研究 | `unlocked` 非数组 / 含未知节点 / 重复；`progress` 非对象 / 键未知 / 值非数字 / 非有限 / 负 / 超过 1e9 |
 | 研究完整性 | `progress` 缺少**任一**已知节点即拒绝：写端每个节点都写，"缺键"不等于"0 秒"，缺了只能是截断或手改 |
-| 自洽 | 已解锁但累计进度 < 需求秒数（含 1e-6 容差）；已解锁但前置未解锁；**未解锁却已达到需求秒数** |
+| 自洽 | 已解锁但累计进度 < 需求秒数（含 1e-6 容差）；已解锁但前置未解锁；**未解锁却已达到需求秒数**；**任何 `progress > 0` 的节点，其前置未全部解锁** |
+| 前置进度 | `add_research_seconds()` 在 `prereqs_met()` 通过前不记账，因此"前置仍锁着、后续节点已有进度"不可能由正常游玩产生；哪怕只有 0.001 秒也拒绝 |
 | 地下 | `underground_deposits` 缺失或非数组；非空（02C-A 必须为空） |
 | 数量 | 建筑数超过 `MAX_BUILDINGS`(4096) |
 
@@ -103,6 +104,7 @@ colony_state is invalid: building 'building:2' footprint overlaps 'building:1' a
 colony_state is invalid: research 'ground_penetrating_scanner' is unlocked without its prerequisite
 colony_state is invalid: research.progress is missing 'ground_penetrating_scanner'
 colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked
+colony_state is invalid: research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked
 colony_state is invalid: next_building_id 1 is not ahead of the highest used id 1
 colony_state is invalid: underground_deposits must stay empty until MVP-02C-C
 ```
@@ -199,7 +201,7 @@ Research: deep drilling 13%   [prototype: free build]
 
 | 模式 | 作用 | 槽 |
 |---|---|---|
-| `full` | 163 项：注册表、放置、拆除、研究、殖民地校验、持久化、拒绝加载、v1/v2 迁移、保存失败保持 dirty、视图换槽与重绘 | `mvp02c_a` / `mvp02c_a_migrate` / `mvp02c_a_legacy` / `mvp02c_a_fail` / `mvp02c_a_reject` / `mvp02c_a_view_a` / `mvp02c_a_view_b` |
+| `full` | 166 项：注册表、放置、拆除、研究、殖民地校验（含前置部分进度）、持久化、拒绝加载、v1/v2 迁移、保存失败保持 dirty、视图换槽与重绘 | `mvp02c_a` / `mvp02c_a_migrate` / `mvp02c_a_legacy` / `mvp02c_a_fail` / `mvp02c_a_reject` / `mvp02c_a_view_a` / `mvp02c_a_view_b` |
 | `prepare` | 9 项：建两个研究台、完成 `deep_drilling`、采 1 单位铁、写盘 | `mvp02c_a_restart` |
 | `verify` | 独立进程 `--uf-autoload-save` 冷启动回读，并重新保存一次验证 ID 稳定 | `mvp02c_a_restart` |
 | `broken-start` | 启动前写坏档，断言 fail-closed | `mvp02c_a_broken` |
@@ -208,7 +210,7 @@ Research: deep drilling 13%   [prototype: free build]
 所以"两次进程之间传了什么"是文件里可查的，不是靠口头约定。
 
 坏档不是"随便坏一下"：`BROKEN_ERROR_HINT` 给每种坏档一个**专属诊断串**，断言必须匹配到它，
-否则 `b_error_names_the_rule` 失败。否则八种坏档都只报"something is wrong" 也能全绿。
+否则 `b_error_names_the_rule` 失败。否则九种坏档都只报"something is wrong" 也能全绿。
 
 ---
 
@@ -218,11 +220,11 @@ Research: deep drilling 13%   [prototype: free build]
 
 | 套件 | 命令要点 | 结果 | 日志 |
 |---|---|---|---|
-| 02C-A 全量（headless） | `building_research_test.tscn --uf-02c-mode=full` | **163/163** | `c_a_full_headless.*` |
-| 02C-A 全量（图形 + HUD + 截图） | 同上 + `--uf-mvp-hud` | **169/169**（多 6 项截图校验） | `c_a_full_graphical.*` |
+| 02C-A 全量（headless） | `building_research_test.tscn --uf-02c-mode=full` | **166/166** | `c_a_full_headless.*` |
+| 02C-A 全量（图形 + HUD + 截图） | 同上 + `--uf-mvp-hud` | **172/172**（多 6 项截图校验） | `c_a_full_graphical.*` |
 | 跨进程 prepare | `--uf-02c-mode=prepare` | **9/9** | `c_a_restart_prepare.*` |
 | 跨进程 verify | `--uf-02c-mode=verify --uf-autoload-save` | **19/19** | `c_a_restart_verify.*` |
-| 坏档启动 ×8 | `--uf-02c-broken=<kind>` | 各 **20/20** | `c_a_broken_*.stdout.log` |
+| 坏档启动 ×9 | `--uf-02c-broken=<kind>` | 各 **20/20** | `c_a_broken_*.stdout.log` |
 | MVP-02A 持久化 | `persistence_test.tscn --uf-persist-mode=full` | **174/174** | `persistence_full.*` |
 | MVP-02B 全量（headless） | `ore_loop_test.tscn --uf-ore-mode=full` | **148/148** | `ore_full.*` |
 | MVP-02B 全量（图形） | 同上 + HUD + 截图 | **151/151** | `ore_full_graphical.*` |
@@ -286,7 +288,7 @@ reject_session_still_saves     true
 
 这一组断言在实现过程中抓到了一个真实缺陷，见第 4 节第 7 条。
 
-### 3.5 八种坏档启动（8 个独立进程，各 20/20）
+### 3.5 九种坏档启动（9 个独立进程，各 20/20）
 
 | `--uf-02c-broken=` | 实际诊断串 |
 |---|---|
@@ -298,16 +300,30 @@ reject_session_still_saves     true
 | `deposits` | `colony_state is invalid: underground_deposits must stay empty until MVP-02C-C` |
 | `missing-progress` | `colony_state is invalid: research.progress is missing 'ground_penetrating_scanner'` |
 | `locked-full-progress` | `colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked` |
+| `locked-partial-progress` | `colony_state is invalid: research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked` |
 
-后两种是复审补齐的：前者是"删掉一个进度键"的截断存档，后者是"锁定节点停在完成阈值上"的
-自相矛盾存档。
+后三种是复审补齐的：`missing-progress` 是删掉一个进度键的截断存档，`locked-full-progress`
+是锁定节点停在完成阈值上，`locked-partial-progress` 是第四条意见的场景——`deep_drilling`
+未解锁而扫描器已有 1.0 秒进度。三者都是运行时无法产生、只能手改的状态。
 
 每种都断言同一组行为：自动加载失败、控制器进入 load-failure、殖民地被丢弃、没有区块被流送/生成、
 保存被拒绝且拒绝原因可读、原始文件字节未被改写（sha256 不变）、注入修复后可恢复。
 
 ### 3.6 反向验证：新断言确实能抓住旧行为
 
-**本轮（复审修复）：四种旧行为注回去**
+**本轮（第四条复审意见）：前置部分进度规则注回旧行为**
+
+把 `progress > 0` 的前置检查改成 `if false and ...`，其余代码不动：
+
+| 运行 | 期望 | 实际 |
+|---|---|---|
+| 全量 `full` | 新断言变红 | **164/166**，红的是 `colony_locked_partial_progress_rejected`、`colony_locked_tiny_progress_rejected`；正向 `colony_unlocked_prereq_partial_progress_accepted` 仍绿 |
+| 坏档 `locked-partial-progress` | 坏档被误接受 | **8/20**，`b_error_names_the_rule expected 'has progress but its prerequisite is not unlocked' in ''` 等 12 项失败 |
+
+日志：`counterproof_r3_full.*`、`counterproof_r3_broken_locked-partial.*`。两个负向断言分别用
+1.0 秒和 0.001 秒，确认规则针对"任何非零进度"，而不是某个碰巧低于完成阈值的数字。
+
+**上一轮（前三条复审意见）：四种旧行为注回去**
 
 | 注入的旧行为 | 期望 | 实际 |
 |---|---|---|
@@ -381,7 +397,7 @@ reject_session_still_saves     true
    ```
 
    改动 3 行，不触碰 `_bind_initial_session` / `_enter_load_failure` / `save_slot` 的任何逻辑；
-   八种坏档启动（`_session == null`）仍然全部 fail-closed，20/20 不变。
+   九种坏档启动（`_session == null`）仍然全部 fail-closed，20/20 不变。
 
 以下三条来自 PR #7 的复审（review `6114595647`），都在本 PR 内修完：
 
@@ -434,11 +450,19 @@ reject_session_still_saves     true
     `_draw()` 开头重置 `drawn_buildings` / `drawn_origins`，并新增"连续两次强制重绘后仍等于
     当前建筑数"的断言。
 
+12. **前置未解锁却已有部分进度（第四条复审意见）**。前一轮只堵了"已解锁者前置缺失"和
+    "未解锁者满进度"，漏掉中间地带：`{"unlocked": [], "progress": {"deep_drilling": 0.0,
+    "ground_penetrating_scanner": 1.0}}` 会被接受。运行时 `add_research_seconds()` 在
+    `prereqs_met()` 失败时根本不记账，所以这不是合法存档。现在校验循环对**所有**节点检查
+    `progress > 0 → 前置全解锁`，并保留两个旧分支各自的诊断串不串味（已解锁者仍报
+    `unlocked without its prerequisite`，满进度但未解锁仍报 `has full progress but is not
+    unlocked`）。正向边界同步补上：前置已解锁后，扫描器带 1.0 秒进度必须能存能读。
+
 ---
 
 ## 5. 日志检查
 
-23 次运行、46 份日志，逐份统计见 `docs/technical/evidence/mvp02c-a/log_analysis.md`。
+24 次运行、48 份日志，逐份统计见 `docs/technical/evidence/mvp02c-a/log_analysis.md`。
 摘要：所有 stdout 的 `ERROR` / `WARNING` / `SCRIPT ERROR` / `Parse Error` / `budget exceeded` /
 `[FAIL]` 全为 0（`counterproof_*` 日志的 `[FAIL]` 是预期的）。stderr 的 `ERROR` 全部落在
 四类受控位置：Beehave 退出基线、故意注入的保存失败、故意构造的坏档拒绝、vecs 后端既有报错。
@@ -492,9 +516,9 @@ reject_session_still_saves     true
 `docs/technical/evidence/mvp02c-a/`：
 
 - `RUN_HEAD.txt`：被测 HEAD（含远端 API 推送后的 SHA 映射）。
-- 23 份 `*.stdout.log` / `*.stderr.log` 成对日志 + `counterproof_*` 12 份。
+- 24 份 `*.stdout.log` / `*.stderr.log` 成对日志 + `counterproof_*` 14 份。
 - 报告 JSON：`mvp02c_a_report_headless.json`、`mvp02c_a_report_graphical.json`、
-  `mvp02c_a_restart_report.json.prepare` / `.verify`、`mvp02c_a_broken_report_<kind>.json` ×8、
+  `mvp02c_a_restart_report.json.prepare` / `.verify`、`mvp02c_a_broken_report_<kind>.json` ×9、
   `mvp02a_persistence_report.json`、`mvp02b_ore_report_headless.json`、
   `mvp02b_ore_report_graphical.json`、`mvp01_evidence_report_headless.json`、
   `mvp01_evidence_report_graphical.json`、`tile_budget_report.json`、`chunk_core_report.json`、

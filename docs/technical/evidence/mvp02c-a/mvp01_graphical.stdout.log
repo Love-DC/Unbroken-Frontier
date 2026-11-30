@@ -28,8 +28,8 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] unload_reload_rendered_not_black kind=normal
 [PASS] save_world 
 [PASS] load_world 
-[PASS] save_contains_exploration cells=4911
-[PASS] exploration_roundtrip restored=4911 expected=4911
+[PASS] save_contains_exploration cells=4941
+[PASS] exploration_roundtrip restored=4941 expected=4941
 [PASS] apply_exploration 
 [PASS] restore_colonist_tile_visible state=2
 [PASS] restore_tile_rendered_normal kind=normal

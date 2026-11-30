@@ -39,7 +39,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] research_cycle_credits_period credited=0.200000 cycles=1.00
 [PASS] research_not_unlocked_early still in progress
 [PASS] research_leave_cancels command cleared
-[PASS] research_progress_kept 0.400 kept
+[PASS] research_progress_kept 0.200 kept
 [PASS] research_completion_reported { "ok": true, "completed": true, "progress": 3.0, "required": 3.0, "error": "" }
 [PASS] research_unlocked ["deep_drilling"]
 [PASS] research_progress_clamped clamped to required
@@ -75,9 +75,12 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] colony_scanner_without_prereq_rejected research 'ground_penetrating_scanner' is unlocked without its prerequisite
 [PASS] colony_locked_full_progress_rejected research 'deep_drilling' has full progress but is not unlocked
 [PASS] colony_locked_over_progress_rejected research 'deep_drilling' has full progress but is not unlocked
+[PASS] colony_locked_partial_progress_rejected research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked
+[PASS] colony_locked_tiny_progress_rejected research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked
 [PASS] colony_locked_near_full_accepted 2.999s < 3.0s
 [PASS] colony_unlocked_full_accepted finished node
 [PASS] colony_partial_progress_accepted 1.25s is legal
+[PASS] colony_unlocked_prereq_partial_progress_accepted scanner 1.0s after deep drilling unlocked
 [PASS] colony_deposits_missing_rejected 
 [PASS] colony_deposits_nonempty_rejected 
 [PASS] colony_not_an_object_rejected array
@@ -161,8 +164,8 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] view_load_b 
 [PASS] view_b_count drawn=1
 [PASS] view_b_origin_moved [(16, 10)]
-[PASS] view_signature_distinguishes_slots -9223371952498931388|2|building:1:research_bench:10,10 vs -9223371949026048283|2|building:1:research_bench:16,10
+[PASS] view_signature_distinguishes_slots -9223371951777511100|2|building:1:research_bench:10,10 vs -9223371948304627995|2|building:1:research_bench:16,10
 [PASS] view_forced_redraws_ran 9 -> 11
 [PASS] view_forced_redraw_count drawn=1 buildings=1
 [PASS] view_forced_redraw_origin [(16, 10)]
-[MVP02C_A_RESULT] ok=true passed=163/163 mode=full
+[MVP02C_A_RESULT] ok=true passed=166/166 mode=full

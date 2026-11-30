@@ -61,6 +61,14 @@
       "detail": "research 'deep_drilling' has full progress but is not unlocked",
       "ok": true
     },
+    "colony_locked_partial_progress_rejected": {
+      "detail": "research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked",
+      "ok": true
+    },
+    "colony_locked_tiny_progress_rejected": {
+      "detail": "research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked",
+      "ok": true
+    },
     "colony_missing_progress_deep_drilling": {
       "detail": "research.progress is missing 'deep_drilling'",
       "ok": true
@@ -127,6 +135,10 @@
     },
     "colony_unlocked_full_accepted": {
       "detail": "finished node",
+      "ok": true
+    },
+    "colony_unlocked_prereq_partial_progress_accepted": {
+      "detail": "scanner 1.0s after deep drilling unlocked",
       "ok": true
     },
     "colony_valid_payload_accepted": {
@@ -494,7 +506,7 @@
       "ok": true
     },
     "research_progress_kept": {
-      "detail": "0.400 kept",
+      "detail": "0.200 kept",
       "ok": true
     },
     "research_repeat_rejected": {
@@ -654,7 +666,7 @@
       "ok": true
     },
     "view_signature_distinguishes_slots": {
-      "detail": "-9223371951592961723|2|building:1:research_bench:10,10 vs -9223371948036191901|2|building:1:research_bench:16,10",
+      "detail": "-9223371948724057786|2|building:1:research_bench:10,10 vs -9223371944999515804|2|building:1:research_bench:16,10",
       "ok": true
     },
     "view_slot_a_built": {

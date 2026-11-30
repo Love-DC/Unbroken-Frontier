@@ -5,7 +5,7 @@
       "ok": true
     },
     "exploration_roundtrip": {
-      "detail": "restored=4936 expected=4936",
+      "detail": "restored=4954 expected=4954",
       "ok": true
     },
     "explored_tile_rendered_dim": {
@@ -73,7 +73,7 @@
       "ok": true
     },
     "save_contains_exploration": {
-      "detail": "cells=4936",
+      "detail": "cells=4954",
       "ok": true
     },
     "save_world": {

@@ -31,7 +31,7 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 }
 ```
 
-## 本轮复审修复（review `6114595647`）
+## 复审修复（review `6114595647`）
 
 | 审查意见 | 改动 | 新增断言 | 反向验证 |
 |---|---|---|---|
@@ -47,9 +47,28 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 - `prepare` 原来在区块尚未流送时就下采矿命令，属于侥幸通过。现在先等 `chunk_active` 与
   `tile_state == VISIBLE`（新增 2 条断言，7/7 → 9/9），断言本身没有放宽。
 
+## 第四条审查线程（评论 `4741474037`）
+
+审查指出：`add_research_seconds()` 在 `prereqs_met()` 通过前不记账，但 `deserialize()` 只检查了
+"已解锁者的前置已解锁"和"未解锁者未达完成阈值"，漏掉中间状态。例如下面这份 v3 存档会被接受：
+
+```json
+{"unlocked": [], "progress": {"deep_drilling": 0.0, "ground_penetrating_scanner": 1.0}}
+```
+
+这意味着玩家完成 `deep_drilling` 后可以白拿 1 秒扫描器进度。修复：对**每个**已知节点检查
+`progress > 0 → 所有 prerequisite 已解锁`，诊断串
+`research '<tech>' has progress but its prerequisite is not unlocked`。现有两种诊断串保持原样，
+所以 `bad-research` 等旧坏档的断言没有改名。
+
+| 审查要求 | 改动 | 新增断言 | 反向验证 |
+|---|---|---|---|
+| 非零进度必须有前置 | `deserialize()` 锁定分支新增 `progress > 0` + `prereqs_met()` 检查 | `colony_locked_partial_progress_rejected`（1.0s）、`colony_locked_tiny_progress_rejected`（0.001s）、正向 `colony_unlocked_prereq_partial_progress_accepted` | 注回旧规则后两条负向断言变红，正向仍绿 |
+| 独立坏档场景 | 新增 `locked-partial-progress`：`deep_drilling` 未解锁、扫描器 1.0s | `b_error_names_the_rule` 匹配专属诊断串 | 旧规则下坏档被接受，**8/20** |
+
 ## 实测结果
 
-运行 HEAD：`c90743ce8d511267e206c6da1c76f3341cb1d257`（见 `docs/technical/evidence/mvp02c-a/RUN_HEAD.txt`）
+运行 HEAD：`b3a071d665d05e939628fdd73f2c37e45636afc2`（见 `docs/technical/evidence/mvp02c-a/RUN_HEAD.txt`）
 环境：Godot `4.7.2.stable.official.ed1daf0bf` / Windows 10 / 本机实跑，非推算。
 
 **提交 SHA 说明**：本环境 git 传输通道（SSH 22、HTTPS 443）被阻断，分支经 GitHub REST API 推送，
@@ -62,14 +81,16 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 | `e459cf5` | `91f8ffc` | `0b896c50cda4` | 首轮被测 HEAD |
 | `1fbb95b` | `67a8c3f` | `cd3b6cffabe9` | 文档与证据 |
 | `a28b402` | `b100765` | `3809e3fd463e` | SHA 映射 |
-| `c90743c` | `f8d0af1` | `261506aa00dd` | **本轮复审修复，被测 HEAD** |
+| `c90743c` | `f8d0af1` | `261506aa00dd` | 前三条复审修复（上一轮被测 HEAD） |
+| `edf823e` | `bb831a1` | `cb9e47329928` | 证据与文档（docs only） |
+| `b3a071d` | `fb58b34` | `466ac19e68a8` | **第四条审查意见修复，本轮被测 HEAD** |
 
 | 套件 | 结果 |
 |---|---|
-| 02C-A 全量（headless） | **163/163** |
-| 02C-A 全量（图形 + HUD + 6 张截图） | **169/169** |
+| 02C-A 全量（headless） | **166/166** |
+| 02C-A 全量（图形 + HUD + 6 张截图） | **172/172** |
 | 跨进程 prepare → verify | **9/9** → **19/19** |
-| 坏档启动 ×8（新增 missing-progress / locked-full-progress） | 各 **20/20**，诊断串逐一匹配 |
+| 坏档启动 ×9（新增 locked-partial-progress） | 各 **20/20**，诊断串逐一匹配 |
 | MVP-02A 持久化 | **174/174** |
 | MVP-02B 全量 headless / 图形 | **148/148** / **151/151** |
 | MVP-01 headless / 图形 | **31/31** / **38/38** |
@@ -84,7 +105,14 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 
 ## 反向验证（证明断言不是摆设）
 
-**本轮**：把"缺键视为 0 秒""锁定节点允许满进度""签名不含实例与坐标""计数不清零"四种旧行为注回去：
+**本轮（第四条意见）**：把 `progress > 0` 的前置检查改成 `if false and ...`：
+
+| 运行 | 期望 | 实际 |
+|---|---|---|
+| 全量 | 两条新负向断言变红 | **164/166**：`colony_locked_partial_progress_rejected`、`colony_locked_tiny_progress_rejected`，正向断言仍绿 |
+| 坏档 `locked-partial-progress` | 坏档被误接受 | **8/20**，`b_error_names_the_rule expected 'has progress but its prerequisite is not unlocked' in ''` |
+
+**上一轮（前三条意见）**：把"缺键视为 0 秒""锁定节点允许满进度""签名不含实例与坐标""计数不清零"四种旧行为注回去：
 
 | 运行 | 期望 | 实际 |
 |---|---|---|
@@ -100,7 +128,7 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 | 坏档 `overlap` | 坏档被误接受 | **8/20**：`b_error_names_the_rule expected 'overlaps' in ''` 等 12 项 |
 | 坏档 `id-rollback` | 坏档被误接受 | **8/20**：`b_error_names_the_rule expected 'not ahead of the highest used id' in ''` 等 12 项 |
 
-两轮之后代码均已完全还原（`git status` 干净）并重跑全部正式套件，上表是还原后的结果。
+三轮之后代码均已完全还原（`git status` 干净）并重跑全部正式套件，上表是还原后的结果。
 
 ## 实现过程中抓到并修掉的真实缺陷
 
@@ -116,7 +144,7 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
    保存"没失败"却也没报错。修法：先删同名文件再建目录，并补 `fail_failure_injected` 断言，
    确认"注入真的发生了"。
 4. **坏档诊断过于笼统**。原本只有 `colony_state is invalid`，多种坏档无法区分；改为逐条规则落
-   `last_error`，驱动用 `BROKEN_ERROR_HINT` 逐一匹配（否则八种坏档都只报"something is wrong"也能全绿）。
+   `last_error`，驱动用 `BROKEN_ERROR_HINT` 逐一匹配（否则九种坏档都只报"something is wrong"也能全绿）。
 5. **`as Vector2i` 不合法**。GDScript 不允许对内置值类型用 `as`，`footprint_cells()` 改为返回
    `Array[Vector2i]`（影响放置、重叠检查、占用重建、序列化四处）。
 6. **`_colony_rejects()` 名字与语义相反**（返回 `true` 表示"被接受"），导致一条断言写反却刚好通过。
@@ -166,7 +194,7 @@ S="res://scenes/dev/building_research_test.tscn"
 "$G" --headless --path "$P" "$S" -- --uf-02c-mode=prepare --uf-save-slot=mvp02c_a_restart --uf-mvp-speed=2400
 "$G" --headless --path "$P" "$S" -- --uf-02c-mode=verify --uf-autoload-save --uf-save-slot=mvp02c_a_restart --uf-mvp-speed=2400
 
-# 坏档启动（kind = missing-colony | duplicate-building | overlap | bad-research | id-rollback | deposits | missing-progress | locked-full-progress）
+# 坏档启动（kind = missing-colony | duplicate-building | overlap | bad-research | id-rollback | deposits | missing-progress | locked-full-progress | locked-partial-progress）
 "$G" --headless --path "$P" "$S" -- --uf-02c-mode=broken-start --uf-autoload-save \
   --uf-save-slot=mvp02c_a_broken --uf-02c-broken=overlap --uf-mvp-speed=2400
 
@@ -180,7 +208,7 @@ S="res://scenes/dev/building_research_test.tscn"
 "$G" --headless --path "$P" --script res://scripts/ecs/test_ecs_facade.gd -- --backend=native
 ```
 
-日志卫生：23 次正式运行、46 份日志中 `WARNING` / `SCRIPT ERROR` / `Parse Error` /
+日志卫生：24 次正式运行、48 份日志中 `WARNING` / `SCRIPT ERROR` / `Parse Error` /
 `budget exceeded` / `[FAIL]` 全为 0；stderr 的 `ERROR` 全部落在四类受控位置（Beehave 退出基线、
 注入的保存失败、故意构造的坏档拒绝、vecs 后端既有报错），逐条对应见
 `docs/technical/evidence/mvp02c-a/log_analysis.md`。

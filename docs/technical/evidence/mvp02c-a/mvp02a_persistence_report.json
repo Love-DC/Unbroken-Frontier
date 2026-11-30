@@ -506,7 +506,7 @@
       "ok": true
     },
     "t4_erase_queued_before_save": {
-      "detail": "chunk=(2, 2) queue=36",
+      "detail": "chunk=(2, 2) queue=37",
       "ok": true
     },
     "t4_file_tile_from_new_instance": {
