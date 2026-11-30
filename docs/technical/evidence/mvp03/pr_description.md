@@ -60,7 +60,9 @@
 ### Commit SHA
 
 - 实现 + 测试 + 证据：`f83483372fa5429f4bcc8a3f05be57a7ffa91ebc`
-- PR 文档 / HEAD 映射：见后续提交与 `docs/technical/evidence/mvp03/RUN_HEAD.txt`
+- PR 描述与验收记录：`66cf0c6742747318d0379b79e8b2de5c5fa87b87`
+- 远端 HEAD 映射：`b39f6b9`（与本地一致，git 原生传输成功）
+- 详见 `docs/technical/evidence/mvp03/RUN_HEAD.txt`
 
 ### 尚存问题
 
