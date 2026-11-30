@@ -1,6 +1,6 @@
 # MVP-02B 开发规格：地表裸矿循环
 
-状态：**产品方向已由用户确认；开发规格待独立设计审查**  
+状态：**产品方向已由用户确认；开发规格已完成独立审查，可进入实现**  
 决策记录：[`docs/game-design/decisions/mvp-02b-surface-ore-loop.md`](../../game-design/decisions/mvp-02b-surface-ore-loop.md)  
 上位规则：[`docs/game-design/core-world-and-resource-rules.md`](../../game-design/core-world-and-resource-rules.md)  
 初始提案：[`docs/game-design/proposals/mvp-02-mineral-discovery-and-mining.md`](../../game-design/proposals/mvp-02-mineral-discovery-and-mining.md)  
@@ -201,23 +201,27 @@ MVP-02B 必须以 MVP-02A 持久化底座已经进入 `main` 的提交为实现�
 
 ## 7. 实施顺序与交付
 
-1. 本规格先由独立 GPT 会话进行设计审查，重点检查数据兼容、迷雾记忆、工作中断、地面堆持久化和范围是否过大。
-2. 只有在 MVP-02A PR #3 合并进入 `main` 后，WorkBuddy 才从最新 `main` 创建 02B 实现分支；开始前重新检查源码和本规格的接口假设。
+1. 本规格已完成独立设计审查；发现的地面堆矿种身份、根存档迁移、探索子版本严格迁移、隐藏区块信息泄漏和工作进度边界问题均已修订。
+2. MVP-02A PR #3 已合并进入 `main`。实现分支 `feat/mvp-02b-surface-ore-loop` 已从合并后 `main`（`963508717b76ac292aeae09d826f9f2a10ce5665`）建立；WorkBuddy 应在本地 fetch 后切换到该分支，并在实施前复核源码与接口。
 3. WorkBuddy 按小步实现并提交 PR；不要求一次性运行所有重型测试，但必须运行本次涉及的测试和 MVP-01 关键回归。
 4. GPT 独立审查实际 PR diff、测试实现与本地运行证据；发现问题主动给出修复任务。
 5. 满足验收后按仓库生产流程交付。智能体不得自行合并 PR。
 
 ---
 
-## 8. 当前工程基线核对（2026-11-30）
+## 8. 实施基线（2026-11-30，main: `963508717b76ac292aeae09d826f9f2a10ce5665`）
 
-以下是制定本规格时从 GitHub 源码核对的事实，实施前仍须在最新 `main` 复核：
+本节已在 MVP-02A 合并后重新核对当前 `main`。这是实现起点；WorkBuddy 开工时仍应确认本地分支 HEAD 与上述提交一致。
 
-- `ChunkData` 位于 `maaack's-game-template/scripts/world/chunk_data.gd`；现有 `tiles` 是 1024 字节地形数组，`set_tile()` 会标记 `modified`。
-- `ChunkStreamer` 已具有 slot-scoped provider、修改区块收集与 LRU 淘汰转交能力（在 MVP-02A 分支已实现；该代码进入 main 前不能作为当前 main 的实现事实）。
-- `ChunkView` 目前维护基础地形、未探索黑块和 explored/dim atlas；不应复用或重排这些索引来绘制矿物。
-- `ExplorationState` 目前保存每格的最后观察地形，探索状态分为 UNEXPLORED / EXPLORED / VISIBLE；新增矿物记忆应向后兼容旧探索数组。
-- `Colonist` 目前只有直线移动命令，没有寻路、碰撞或工作系统；02B 只做直接采矿命令，不应假装已有通用任务系统。
-- `WorldSave` 目前把 `generator_version` 当作地形兼容版本严格校验；地表矿物必须拥有独立版本，避免破坏 02A 存档。
+- `maaack's-game-template/scripts/world/chunk_data.gd`：`ChunkData.tiles` 是 1024 字节地形数组；`modified` 与严格 `serialize()/deserialize()` 已存在。当前尚无地表裸矿或地面堆数据通道。
+- `maaack's-game-template/scripts/world/chunk_streamer.gd`：MVP-02A 持久化能力已在 main；具备 slot-scoped provider、`collect_modified_chunks()`、`stage_modified_chunks()`、缓存/LRU/队列修改区块保留、`get_active_chunk()` 和只查询活动区块的 `get_terrain_at()`。新增资源查询/修改接口应覆盖活动区块，并明确处理区块不活动的情况；修改必须保留 `modified` 状态并接入现有保存链路。
+- `maaack's-game-template/scripts/world/chunk_generator.gd`：当前地形生成按绝对世界坐标采样。矿物生成应新增独立版本与 seed 偏移，不改变现有地形输出。
+- `maaack's-game-template/scripts/world/chunk_view.gd`：当前 atlas 约定为普通地形 `0..5`、未探索 `6`、探索暗色 `7..12`。矿物显示不得移动或复用这些既有索引；优先使用独立覆盖层。
+- `maaack's-game-template/scripts/world/exploration_state.gd`：当前 `STATE_VERSION=1`，记忆记录为 `[x, y, terrain]`，`mark_visible()` 目前只更新地形。02B 必须实现本规格规定的 v1→v2 严格迁移和四项资源记忆。
+- `maaack's-game-template/scripts/world/fog_controller.gd`：当前 `refresh_visible()` 从 provider 取地形并调用 `mark_visible()`；资源记忆只能在 VISIBLE 时刷新，EXPLORED/UNEXPLORED 不得查询隐藏资源。
+- `maaack's-game-template/scripts/dev/colonist.gd`：殖民者只有 `command_move()`、`stop()` 和直线移动，无寻路、碰撞或工作状态机。实现直接采矿时应扩展这个最小对象，不引入通用任务系统。
+- `maaack's-game-template/scripts/dev/colony_exploration.gd`：当前左键选择殖民者、右键调用 `command_selected_move()`；存档启动失败已有 fail-closed 行为。右键采矿/移动分流应保持普通地面移动回归。
+- `maaack's-game-template/scripts/world/world_save.gd`：当前根存档 `VERSION=1`，地形 `GENERATOR_VERSION=1`；MVP-02B 应严格实现根存档 v1→v2 迁移，并保持地形生成版本独立。
+- 现有场景回归入口：`maaack's-game-template/scenes/dev/colony_exploration_test.tscn`；持久化回归入口：`maaack's-game-template/scenes/dev/persistence_test.tscn`；TileMap 预算回归入口：`maaack's-game-template/scenes/dev/tile_budget_test.tscn`。
 
-本节的代码事实来自 2026-11-30 对 MVP-02A 分支源码的只读核对，不代表 02A 已合并到 `main`，也不代表 02B 已实现或测试通过。
+本节只记录已核对的工程事实；02B 尚未实现或运行验证。
