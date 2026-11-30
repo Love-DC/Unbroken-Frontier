@@ -610,8 +610,13 @@ func load_slot(slot: String) -> Dictionary:
 	var fresh: Object = WorldSaveScript.new(slot)
 	var result: Dictionary = fresh.call("load_world")
 	if not bool(result.get("ok", false)):
-		_load_failed = true
-		_load_failed_error = str(result.get("error", "unknown error"))
+		# A refused slot only invalidates the controller when there is no usable
+		# world to fall back on (startup). Mid-session the held session is still
+		# exactly what is on disk, and marking it load-failed would block saving
+		# a world the player never left.
+		if _session == null:
+			_load_failed = true
+			_load_failed_error = str(result.get("error", "unknown error"))
 		return result
 	_session = fresh
 	_session_slot = slot

@@ -31,6 +31,9 @@ const RECOVERED_SLOT: String = "mvp02c_a_recovered"
 const MIGRATE_SLOT: String = "mvp02c_a_migrate"
 const LEGACY_SLOT: String = "mvp02c_a_legacy"
 const FAIL_SLOT: String = "mvp02c_a_fail"
+## Mid-session corrupt load: proves a refused slot cannot damage the world the
+## player is already in.
+const REJECT_SLOT: String = "mvp02c_a_reject"
 
 const REPORT_PATH: String = "user://mvp02c_a_report.json"
 const RESTART_REPORT_PATH: String = "user://mvp02c_a_restart_report.json"
@@ -104,6 +107,7 @@ func _run_full() -> void:
 	_run_colony_validation_checks()
 	await _run_surface_coexistence_checks()
 	_run_persistence_checks()
+	_run_rejected_load_checks()
 	_run_migration_checks()
 	_run_save_failure_checks()
 
@@ -336,6 +340,40 @@ func _run_persistence_checks() -> void:
 		_check("reload_next_id", int(c.get("next_building_id")) == 5, "next=5")
 		_check("reload_research", (c.call("unlocked_ids") as Array).size() == 2 and absf(float(c.call("progress_of", ResearchTreeScript.TECH_DEEP_DRILLING)) - 3.0) < 0.0001, "research restored")
 		_check("reload_interact_tile", (c.call("building_interact_tile", _bench_a) as Vector2i) == BENCH_A_INTERACT, str(c.call("building_interact_tile", _bench_a)))
+
+
+## A corrupt slot must not damage the running session. Startup failure is covered
+## by broken-start; this is the "player picks a bad save mid-game" path, which
+## takes a different branch (load_slot instead of _bind_initial_session).
+func _run_rejected_load_checks() -> void:
+	var ids_before: Array = _controller.call("building_ids")
+	var next_before: int = int(_controller.call("next_building_id"))
+	var unlocked_before: Array = _controller.call("research_unlocked")
+	var slot_before: String = str(_controller.call("session_slot"))
+
+	# Duplicate one building id: legal JSON, illegal colony state.
+	var corrupt: Dictionary = _read_raw_slot(slot_before)
+	_check("reject_source_slot_readable", not corrupt.is_empty(), "source slot %s" % slot_before)
+	var colony: Dictionary = (corrupt.get("colony_state", {}) as Dictionary).duplicate(true)
+	var buildings: Array = (colony.get("buildings", []) as Array).duplicate(true)
+	if not buildings.is_empty():
+		buildings.append((buildings[0] as Dictionary).duplicate(true))
+	colony["buildings"] = buildings
+	corrupt["colony_state"] = colony
+	_clear_slot(REJECT_SLOT)
+	_check("reject_slot_written", _write_raw_slot(REJECT_SLOT, corrupt), "corrupt v3")
+	var hash_before: String = _slot_hash(REJECT_SLOT)
+
+	var rejected: Dictionary = _controller.call("load_slot", REJECT_SLOT)
+	_check("reject_load_fails", not bool(rejected.get("ok", true)), str(rejected.get("error", "")))
+	_check("reject_load_names_rule", str(rejected.get("error", "")).contains("duplicate building id"), str(rejected.get("error", "")))
+	_check("reject_slot_not_rewritten", _slot_hash(REJECT_SLOT) == hash_before, "sha256 unchanged")
+	_check("reject_session_slot_kept", str(_controller.call("session_slot")) == slot_before, str(_controller.call("session_slot")))
+	_check("reject_buildings_kept", _controller.call("building_ids") == ids_before, str(_controller.call("building_ids")))
+	_check("reject_next_id_kept", int(_controller.call("next_building_id")) == next_before, "next=%d" % int(_controller.call("next_building_id")))
+	_check("reject_research_kept", _controller.call("research_unlocked") == unlocked_before, str(_controller.call("research_unlocked")))
+	# The refused slot must not wedge the session the player is already in.
+	_check("reject_session_still_saves", bool(_controller.call("save_slot", slot_before)), str(_controller.call("last_save_error")))
 
 
 func _run_migration_checks() -> void:
