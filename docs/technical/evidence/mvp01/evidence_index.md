@@ -55,6 +55,15 @@
 | `shot_01`~`shot_07` | 本轮图形运行重新生成的 7 张截图 |
 | `log_analysis.md` | 9 份日志的成功标记、ERROR 分类、逐帧预算统计与默认速度记录 |
 
+## 第三轮复审收尾（`third_round_final/`，测试代码提交 `1934351`）
+
+| 文件 | 内容 |
+|---|---|
+| `tile_budget.log` / `tile_budget_report.json` | 预算测试重跑，**28/28 PASS**；3141 帧峰值 1024、0 超限、队列清空；报告内含 `budget_scope` 字段说明范围 |
+| `log_analysis.md` | 预算范围（ChunkStreamer apply/erase，不含 `ChunkView.refresh_tiles()`）、新增 `target_erase_queued_before_reenter` 与整块 1024 格审计结果、同帧检查更名说明 |
+
+原始 `third_round/` 的日志、JSON、截图未覆盖未删除。
+
 ## 修复前证据（`before_fix/`，保留原始失败状态）
 
 | 文件 | 内容 |
@@ -65,4 +74,4 @@
 | `before_fix/shot_01`~`shot_05` | 初次实现截图 |
 | `review_before_fix_headless.log` | 复现缺陷/警告的日志（125 条预算警告，1 项渲染失败） |
 
-结论：两轮审查清单中的问题均已修复；第三轮把卸载擦除纳入统一 TileMap 预算并补齐默认速度证据。MVP-01 全部验收点通过（9 项测试、171 项检查），第一阶段功能无回归。逐帧证据证明 `apply_tile_ops + erase_tile_ops <= 1024`（3146 帧峰值 1024、0 超限、队列清空）。日志中仍有 Beehave 退出清理和 VECS 插件恢复路径 ERROR，均为历史插件问题而非 MVP-01 测试失败，详见 `third_round/log_analysis.md` 与 `docs/technical/mvp01-acceptance.md`。
+结论：三轮审查意见中的问题均已处理；第三轮把卸载擦除纳入 ChunkStreamer 统一 TileMap 预算并补齐默认速度证据，复审轮修正了预算范围表述、补上目标区块 erase 队列断言。MVP-01 全部验收点通过（全量 9 项、171 项检查；复审轮预算测试 28 项），第一阶段功能无回归。逐帧证据证明 ChunkStreamer 的 `apply_tile_ops + erase_tile_ops <= 1024`（复审轮 3141 帧峰值 1024、0 超限、队列清空）。该预算不含 `ChunkView.refresh_tiles()` 的迷雾重绘写入。日志中仍有 Beehave 退出清理和 VECS 插件恢复路径 ERROR，均为历史插件问题而非 MVP-01 测试失败，详见 `third_round_final/log_analysis.md` 与 `docs/technical/mvp01-acceptance.md`。
