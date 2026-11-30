@@ -14,4 +14,11 @@ Counterproof runs (temporary edits, all reverted):
   live-chunk discovery -> 58/61
   disabled claim check -> 60/61
 
-Remote push mapping: recorded after push.
+Remote push (native git transport worked this time; SHAs unchanged):
+  local f83483372fa5429f4bcc8a3f05be57a7ffa91ebc == remote f83483372fa5...
+  local 66cf0c6742747318d0379b79e8b2de5c5fa87b87 == remote 66cf0c674274...
+
+PR #9: https://github.com/Love-DC/Unbroken-Frontier/pull/9
+  state=open, mergeable=true, mergeable_state=clean, 2 commits, 41 files, not merged
+  base=2e6a712a301f39895fca6dd4750f799a1865ddc4 (main)
+  head=66cf0c6742747318d0379b79e8b2de5c5fa87b87
