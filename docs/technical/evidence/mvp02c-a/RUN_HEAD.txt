@@ -1,0 +1,14 @@
+b3a071d665d05e939628fdd73f2c37e45636afc2
+
+# 以上是本机实际运行测试时的 HEAD（第四条审查意见修复提交）。分支经 GitHub REST API 推送
+# （本环境 git 传输通道 SSH 22 与 HTTPS 443 均被阻断），提交对象因此被重新生成；每个提交的
+# tree 都逐条核对，与本地完全一致：
+#
+#   local f820de9 -> remote 5941d3b  tree d0ad326eb7d1  identical
+#   local 8f553ac -> remote b640c17  tree 3c0a78f7f736  identical
+#   local e459cf5 -> remote 91f8ffc  tree 0b896c50cda4  identical  (首轮被测 HEAD)
+#   local 1fbb95b -> remote 67a8c3f  tree cd3b6cffabe9  identical  (docs only)
+#   local a28b402 -> remote b100765  tree 3809e3fd463e  identical  (docs only)
+#   local c90743c -> remote f8d0af1  tree 261506aa00dd  identical  (前三条复审修复被测 HEAD)
+#   local edf823e -> remote bb831a1  tree cb9e47329928  identical  (docs only)
+#   local b3a071d -> remote fb58b34  tree 466ac19e68a8  identical  (本轮被测 HEAD)

@@ -1,0 +1,24 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] b_autoload_requested session_autoload_result set
+[PASS] b_autoload_failed colony_state is invalid: research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked
+[PASS] b_load_failed_flag colony_state is invalid: research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked
+[PASS] b_error_is_colony_diagnostic colony_state is invalid: research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked
+[PASS] b_error_names_the_rule expected 'has progress but its prerequisite is not unlocked' in 'colony_state is invalid: research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked'
+[PASS] b_save_blocked blocked
+[PASS] b_colony_dropped no colony state
+[PASS] b_save_refused save blocked: slot could not be loaded (colony_state is invalid: research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked); call start_new_world() to abandon it
+[PASS] b_refusal_explains save blocked: slot could not be loaded (colony_state is invalid: research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked); call start_new_world() to abandon it
+[PASS] b_no_world_streamed active=0
+[PASS] b_no_chunks_generated generated=0
+[PASS] b_original_bytes_intact sha256 unchanged
+[PASS] b_recovery_available 
+[PASS] b_recovery_unblocks unblocked
+[PASS] b_recovery_colony_fresh fresh colony
+[PASS] b_world_streams_after_recovery active=49
+[PASS] b_recovered_placement { "ok": true, "id": "building:1", "error": "" }
+[PASS] b_recovered_save 
+[PASS] b_recovered_file_written written
+[PASS] b_original_still_intact sha256 unchanged after recovery
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start

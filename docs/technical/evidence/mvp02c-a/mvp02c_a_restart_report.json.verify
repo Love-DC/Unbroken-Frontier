@@ -1,0 +1,83 @@
+{
+  "broken_kind": "missing-colony",
+  "checks": {
+    "verify_autoload_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "verify_building_count": {
+      "detail": "count",
+      "ok": true
+    },
+    "verify_building_ids": {
+      "detail": "got [\"building:1\", \"building:2\"] expected [\"building:1\", \"building:2\"]",
+      "ok": true
+    },
+    "verify_expected_available": {
+      "detail": "[\"building:1\", \"building:2\"]",
+      "ok": true
+    },
+    "verify_exploration_restored": {
+      "detail": "888",
+      "ok": true
+    },
+    "verify_interact_tile": {
+      "detail": "interaction cell derived from type",
+      "ok": true
+    },
+    "verify_iron_chunk_active": {
+      "detail": "(0, 0)",
+      "ok": true
+    },
+    "verify_iron_tile_visible": {
+      "detail": "state=2",
+      "ok": true
+    },
+    "verify_migrated_from": {
+      "detail": "v3 native load",
+      "ok": true
+    },
+    "verify_next_id": {
+      "detail": "next=3",
+      "ok": true
+    },
+    "verify_no_work_in_progress": {
+      "detail": "{ \"kind\": \"\", \"building\": \"\", \"tech\": \"\", \"tile\": (0, 0), \"has_target\": false, \"progress\": 0.0 }",
+      "ok": true
+    },
+    "verify_ore_pile": {
+      "detail": "{ \"available\": true, \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "verify_ore_remaining": {
+      "detail": "{ \"available\": true, \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "verify_resave_ids_unchanged": {
+      "detail": "ids stable",
+      "ok": true
+    },
+    "verify_resave_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "verify_resave_version": {
+      "detail": "version=3",
+      "ok": true
+    },
+    "verify_research_seconds": {
+      "detail": "3.000",
+      "ok": true
+    },
+    "verify_research_unlocked": {
+      "detail": "[\"deep_drilling\"]",
+      "ok": true
+    },
+    "verify_scanner_available": {
+      "detail": "[\"ground_penetrating_scanner\"]",
+      "ok": true
+    }
+  },
+  "mode": "verify",
+  "ok": true
+}

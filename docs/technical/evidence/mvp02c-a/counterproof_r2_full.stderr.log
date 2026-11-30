@@ -1,0 +1,23 @@
+ERROR: [WorldSave:mvp02c_a_reject] load failed: colony_state is invalid: duplicate building id 'building:1'
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:236)
+       [1] load_world (res://scripts/world/world_save.gd:313)
+       [2] load_slot (res://scripts/dev/colony_exploration.gd:611)
+       [3] _run_rejected_load_checks (res://scripts/dev/building_research_driver.gd:395)
+       [4] _run_full (res://scripts/dev/building_research_driver.gd:116)
+       [5] _run_surface_coexistence_checks (res://scripts/dev/building_research_driver.gd:335)
+       [6] _wait_until (res://scripts/dev/building_research_driver.gd:902)
+ERROR: [WorldSave:mvp02c_a_fail] cannot replace user://saves/mvp02c_a_fail/world.json (rename error 1)
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _fail (res://scripts/world/world_save.gd:193)
+       [1] save_world (res://scripts/world/world_save.gd:160)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:512)
+       [3] save_slot (res://scripts/dev/colony_exploration.gd:538)
+       [4] _run_save_failure_checks (res://scripts/dev/building_research_driver.gd:500)
+       [5] _run_full (res://scripts/dev/building_research_driver.gd:118)
+       [6] _run_surface_coexistence_checks (res://scripts/dev/building_research_driver.gd:335)
+       [7] _wait_until (res://scripts/dev/building_research_driver.gd:902)
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

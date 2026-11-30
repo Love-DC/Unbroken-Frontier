@@ -695,7 +695,9 @@ func _run_persistence_checks() -> void:
 	_check("save_session_slot", slot == SLOT, "slot=%s" % slot)
 	_check("save_ok", bool(_controller.call("save_slot", slot)), str(_controller.call("last_save_error")))
 	var raw: Dictionary = _read_raw_slot(slot)
-	_check("save_root_version_2", int(raw.get("version", -1)) == 2, "version=%s" % str(raw.get("version")))
+	# The root format moved to v3 in MVP-02C-A; the assertion tracks the current
+	# constant instead of hardcoding a number that this suite does not own.
+	_check("save_root_version_current", int(raw.get("version", -1)) == WorldSaveScript.VERSION, "version=%s expected=%d" % [str(raw.get("version")), WorldSaveScript.VERSION])
 	_check("save_surface_version", int(raw.get("surface_resource_generator_version", -1)) == 1, "surface_version=1")
 	var chunk_coord: Vector2i = ChunkCoordsScript.world_to_chunk(IRON_TILE)
 	var record: Dictionary = _find_chunk_record(raw, chunk_coord)
@@ -796,11 +798,12 @@ func _run_migration_checks() -> void:
 	var migrated_exploration: Dictionary = loaded.get("exploration", {})
 	_check("migrate_keeps_v1_exploration", int(migrated_exploration.get("version", -1)) == 1 and (migrated_exploration.get("cells", []) as Array).size() == 2, "v1 triples returned")
 
-	# Next save must write version 2 with channels and a version 2 exploration.
+	# Next save must write the current root version (v3 since MVP-02C-A) while the
+	# 02B surface channels and the v2 exploration payload stay exactly as they are.
 	var saved: bool = bool(ws.call("save_world", coord, 0.0, {}, [], migrated_exploration))
 	_check("migrate_save_ok", saved, str(ws.call("last_save_error")))
 	var raw: Dictionary = _read_raw_slot(MIGRATE_SLOT)
-	_check("migrate_save_is_v2", int(raw.get("version", -1)) == 2 and int(raw.get("surface_resource_generator_version", -1)) == 1, "version=2 surface=1")
+	_check("migrate_save_is_current", int(raw.get("version", -1)) == WorldSaveScript.VERSION and int(raw.get("surface_resource_generator_version", -1)) == 1, "version=%d surface=1" % int(raw.get("version", -1)))
 	_check("migrate_save_exploration_v2", int((raw.get("exploration", {}) as Dictionary).get("version", -1)) == 2, "exploration version=2")
 	var saved_record: Dictionary = _find_chunk_record(raw, coord)
 	_check("migrate_save_has_channels", saved_record.has("surface_ore_ids_b64") and saved_record.has("ground_ore_counts_b64"), "channels present")
