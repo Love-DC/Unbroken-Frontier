@@ -260,6 +260,16 @@ func _chunk_record(c: Vector2i, local: Vector2i, id: int) -> Dictionary:
 	return data.call("serialize")
 
 
+## Same payload as _chunk_record(), with the coordinate pair swapped for an
+## arbitrary Variant. Used to probe deserialize() without a disk round trip, so
+## NaN/INF and out-of-int32 values can be exercised too.
+func _deserialize_with_coord(coord_pair: Array) -> bool:
+	var record: Dictionary = _chunk_record(Vector2i.ZERO, Vector2i(0, 0), 1)
+	record["coord"] = coord_pair
+	var probe: Object = ChunkDataScript.new()
+	return bool(probe.call("deserialize", record))
+
+
 ## SHA-256 of the slot's world.json, or a marker when the file is gone. Used to
 ## prove a refused save really left the original bytes alone.
 func _slot_hash(slot: String) -> String:
@@ -824,11 +834,38 @@ func _t13_strict_load() -> void:
 	const SLOT_OK: String = "mvp02a_strict_ok"
 	const SLOT_BAD: String = "mvp02a_strict_bad"
 	const SLOT_DUP: String = "mvp02a_strict_dup"
-	for s in [SLOT_OK, SLOT_BAD, SLOT_DUP]:
+	const SLOT_FRAC: String = "mvp02a_strict_frac"
+	const SLOT_INT_FLOAT: String = "mvp02a_strict_int_float"
+	for s in [SLOT_OK, SLOT_BAD, SLOT_DUP, SLOT_FRAC, SLOT_INT_FLOAT]:
 		_clear_slot(s)
 
 	var record_a: Dictionary = _chunk_record(Vector2i(1, 1), Vector2i(2, 2), 7)
 	var record_b: Dictionary = _chunk_record(Vector2i(2, 1), Vector2i(3, 3), 8)
+
+	# Coordinate validation itself: a coordinate must be an exact int32. Floats
+	# are only acceptable when their mathematical value is that integer (1.0 is
+	# fine, 3.5 is not -- int(3.5) would relocate the chunk to a different one).
+	_check("t13_probe_int_coords_accepted", _deserialize_with_coord([1, -2]), "[1, -2] accepted")
+	_check("t13_probe_float_integral_accepted", _deserialize_with_coord([1.0, -2.0]), "[1.0, -2.0] accepted")
+	_check("t13_probe_int32_bounds_accepted", _deserialize_with_coord([2147483647, -2147483648]), "int32 bounds accepted")
+	_check("t13_probe_fractional_rejected", not _deserialize_with_coord([3.5, -1]), "[3.5, -1] rejected")
+	_check("t13_probe_nan_rejected", not _deserialize_with_coord([NAN, 0]), "NaN rejected")
+	_check("t13_probe_inf_rejected", not _deserialize_with_coord([INF, 0]), "INF rejected")
+	_check("t13_probe_above_int32_rejected", not _deserialize_with_coord([2147483648, 0]), "2147483648 rejected")
+	_check("t13_probe_below_int32_rejected", not _deserialize_with_coord([-2147483649, 0]), "-2147483649 rejected")
+	_check("t13_probe_huge_float_rejected", not _deserialize_with_coord([1e30, 0]), "1e30 rejected")
+
+	# A mathematically integral float coordinate is still a valid coordinate:
+	# rejecting it would break saves that only differ in numeric representation.
+	var int_float_record: Dictionary = _chunk_record(Vector2i(1, 2), Vector2i(4, 4), 6)
+	int_float_record["coord"] = [1.0, 2.0]
+	_check("t13_int_float_written", _write_raw_slot(SLOT_INT_FLOAT, _raw_world([int_float_record])), "[1.0, 2.0]")
+	var int_float_ws: Object = WorldSaveScript.new(SLOT_INT_FLOAT)
+	var int_float_result: Dictionary = int_float_ws.call("load_world")
+	_check("t13_int_float_loads", bool(int_float_result.get("ok", false)), str(int_float_result.get("error", "")))
+	_check("t13_int_float_key", int_float_ws.call("has_modified_chunk", "1,2"), "key=1,2")
+	var int_float_chunk: Object = int_float_ws.call("load_modified_chunk", "1,2")
+	_check("t13_int_float_tile", int_float_chunk != null and int(int_float_chunk.call("get_tile", Vector2i(4, 4))) == 6, "tile=6")
 
 	_check("t13_ok_written", _write_raw_slot(SLOT_OK, _raw_world([record_a, record_b])), "two good records")
 	var ok_ws: Object = WorldSaveScript.new(SLOT_OK)
@@ -865,6 +902,27 @@ func _t13_strict_load() -> void:
 	_check("t13_duplicate_rejected", not bool(dup_result.get("ok", false)), str(dup_result.get("error", "")))
 	_check("t13_duplicate_error", str(dup_result.get("error", "")).contains("duplicate chunk record"), str(dup_result.get("error", "")))
 	_check("t13_duplicate_no_adoption", int(dup_ws.call("modified_chunk_count")) == 0, "count=%d" % int(dup_ws.call("modified_chunk_count")))
+
+	# Fractional coordinate on disk: `int(1.5)` would quietly land the record in
+	# chunk 1,-2 instead of failing. The whole load has to fail and the session's
+	# existing state must survive untouched.
+	var frac_record: Dictionary = record_b.duplicate(true)
+	frac_record["coord"] = [1.5, -2]
+	_check("t13_frac_written", _write_raw_slot(SLOT_FRAC, _raw_world([record_a, frac_record])), "coord=[1.5, -2]")
+	print("[EXPECTED_FAILURE_INJECTION] slot " + SLOT_FRAC + " holds a fractional chunk coordinate; the next load error is deliberate")
+	var frac_ws: Object = WorldSaveScript.new(SLOT_FRAC)
+	var held: Object = ChunkDataScript.new(Vector2i(5, 5))
+	_check("t13_frac_held_tile_set", held.call("set_tile", Vector2i(0, 0), 9), "held chunk 5,5 tile 9")
+	_check("t13_frac_held_saved", bool(frac_ws.call("save_modified_chunk", held)), "staged before the load")
+	var held_keys: Array = frac_ws.call("modified_keys")
+	var frac_result: Dictionary = frac_ws.call("load_world")
+	_check("t13_fractional_rejected", not bool(frac_result.get("ok", false)), str(frac_result.get("error", "")))
+	_check("t13_fractional_error_names_the_entry", str(frac_result.get("error", "")).contains("modified_chunks[1]"), str(frac_result.get("error", "")))
+	_check("t13_fractional_no_partial_adoption", int(frac_ws.call("modified_chunk_count")) == 1, "count=%d" % int(frac_ws.call("modified_chunk_count")))
+	_check("t13_fractional_no_truncated_chunk", not bool(frac_ws.call("has_modified_chunk", "1,-2")), "no chunk 1,-2")
+	_check("t13_fractional_keeps_state", JSON.stringify(frac_ws.call("modified_keys")) == JSON.stringify(held_keys), str(frac_ws.call("modified_keys")))
+	_check("t13_fractional_keeps_chunk_object", frac_ws.call("load_modified_chunk", "5,5") == held, "same object")
+	_check("t13_fractional_keeps_tile", int(held.call("get_tile", Vector2i(0, 0))) == 9, "tile=%d" % int(held.call("get_tile", Vector2i(0, 0))))
 
 
 ## --- startup with an unreadable save -------------------------------------

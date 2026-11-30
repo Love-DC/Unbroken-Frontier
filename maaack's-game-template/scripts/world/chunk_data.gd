@@ -3,6 +3,12 @@ extends RefCounted
 
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 
+## Vector2i is int32 on every platform. A value outside this range cannot be
+## represented, so it must be rejected rather than wrapped/truncated into a
+## different chunk.
+const COORD_MIN: int = -2147483648
+const COORD_MAX: int = 2147483647
+
 var key: String = ""
 var coord: Vector2i = Vector2i.ZERO
 var tiles: PackedByteArray = PackedByteArray()
@@ -56,7 +62,7 @@ func deserialize(data: Variant) -> bool:
 	var pair: Array = coords as Array
 	if pair.size() != 2:
 		return false
-	if not (_is_number(pair[0]) and _is_number(pair[1])):
+	if not (_is_coord_component(pair[0]) and _is_coord_component(pair[1])):
 		return false
 
 	var payload: Variant = record.get("tiles_b64", null)
@@ -72,6 +78,21 @@ func deserialize(data: Variant) -> bool:
 	modified = bool(record.get("modified", false))
 	return true
 
-func _is_number(v: Variant) -> bool:
+## A coordinate has to be an exact int32. `int(3.5)` truncates to 3, which would
+## silently relocate the record into a different chunk -- and the next save
+## would write that wrong coordinate back to disk. So a float is accepted only
+## when it is finite, mathematically integral and inside the int32 range;
+## `1.0` stays valid because its value is exactly the integer 1.
+func _is_coord_component(v: Variant) -> bool:
 	var t: int = typeof(v)
-	return t == TYPE_INT or t == TYPE_FLOAT
+	if t == TYPE_INT:
+		var i: int = int(v)
+		return i >= COORD_MIN and i <= COORD_MAX
+	if t == TYPE_FLOAT:
+		var f: float = float(v)
+		if not is_finite(f):
+			return false
+		if f != floor(f):
+			return false
+		return f >= float(COORD_MIN) and f <= float(COORD_MAX)
+	return false
