@@ -1,9 +1,16 @@
 extends Node
 
-## Real-run regression for the unified per-frame TileMap budget.
+## Real-run regression for the ChunkStreamer per-frame TileMap budget.
 ## Drives the actual ChunkStreamer + ChunkView with camera moves that trigger
 ## ordinary, fast, diagonal, multi-chunk and simultaneous load/erase events.
-## Counts apply + erase operations together on every frame.
+## Counts chunk apply + chunk erase operations together on every frame.
+##
+## SCOPE: only TileMap writes issued by ChunkStreamer for chunk apply
+## (generated / cached / disk) and chunk erase (unload) are covered. Both kinds
+## share one FIFO queue and one 1024 ops/frame budget.
+## NOT COVERED: ChunkView.refresh_tiles() writes issued by FogController for fog
+## repaint. This scene does not instantiate FogController, so this report must
+## not be read as a global cap on every TileMap write in the game.
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 
@@ -18,6 +25,7 @@ var _view: Object = null
 
 func _ready() -> void:
 	_report["engine"] = Engine.get_version_info().get("string", "unknown")
+	_report["budget_scope"] = "ChunkStreamer chunk apply + chunk erase only (1024 ops/frame). ChunkView.refresh_tiles() fog repaint from FogController is NOT covered: this scene has no FogController."
 	_streamer = get_parent().get_node_or_null("ChunkStreamer")
 	_camera = get_parent().get_node_or_null("Camera2D") as Camera2D
 	_view = get_parent().get_node_or_null("TileMapLayer")
@@ -31,6 +39,17 @@ func _check(name: String, ok: bool, detail: String = "") -> void:
 func _wait_frames(count: int) -> void:
 	for i in count:
 		await get_tree().process_frame
+
+
+## Wait until `chunk` has an erase entry sitting in the unified queue.
+## Returns the 1-based frame index on which it was observed, or 0 if the queue
+## drained the chunk before it could be observed.
+func _wait_until_erasing(chunk: Vector2i, max_frames: int) -> int:
+	for i in max_frames:
+		await get_tree().process_frame
+		if bool(_streamer.call("is_chunk_erasing", chunk)):
+			return i + 1
+	return 0
 
 
 func _move_camera(chunk: Vector2i) -> void:
@@ -114,22 +133,39 @@ func _run_all() -> void:
 
 	# UNLOAD_RADIUS(5) > LOAD_RADIUS(3), so a 3-chunk step is needed to push
 	# old chunks out of the unload band while new ones enter the load band.
+	# This only proves the SCHEDULER sees both request kinds on one frame:
+	# _drain_one_op() services exactly one FIFO entry per frame, so the actual
+	# apply and erase writes are executed on different frames, not concurrently.
 	_move_camera(Vector2i(23, 20))
 	await _wait_frames(1)
 	var simultaneous: Dictionary = _stats()
 	var apply_n: int = int(simultaneous.get("requested_load_this_frame", 0))
 	var erase_n: int = int(simultaneous.get("queued_erase_this_frame", 0))
-	_check("same_frame_load_and_erase", apply_n > 0 and erase_n > 0, "load_requests=%d erase_queued=%d" % [apply_n, erase_n])
+	_check(
+		"same_frame_load_request_and_erase_enqueue",
+		apply_n > 0 and erase_n > 0,
+		"load_requests=%d erase_enqueued=%d (same frame, serial execution)" % [apply_n, erase_n]
+	)
 	await _wait_frames(360)
 	_snapshot("simultaneous")
 	_check_budget("simultaneous")
 
-	# Start a partial erase, then re-enter the same chunk before it completes.
+	# Erase-queue re-entry: move far away so the target chunk's erase REQUEST is
+	# still sitting in the unified queue, then come back and cancel it.
+	# Granularity note: _drain_one_op() handles exactly one FIFO entry per frame
+	# and one whole chunk erase is exactly 1024 ops (the full budget), so in
+	# practice a queued erase finishes in a single frame. This scenario verifies
+	# "re-enter while the erase request is still queued and cancel it", NOT
+	# "interrupt a partially erased chunk".
 	var target_chunk: Vector2i = Vector2i(23, 20)
 	_move_camera(Vector2i(60, 60))
-	await _wait_frames(6)
+	var queued_after_frames: int = await _wait_until_erasing(target_chunk, 12)
 	var pending_erase: int = int(_stats().get("queued_erase", 0))
-	_check("erase_queue_active_before_reenter", pending_erase > 0, "pending=%d" % pending_erase)
+	_check(
+		"target_erase_queued_before_reenter",
+		queued_after_frames > 0,
+		"chunk=%s observed_frame=%d pending_erases=%d" % [str(target_chunk), queued_after_frames, pending_erase]
+	)
 	_move_camera(target_chunk)
 	await _wait_frames(420)
 	_check("reentered_chunk_active", bool(_streamer.call("is_chunk_active", target_chunk)), "chunk=%s" % str(target_chunk))
@@ -137,6 +173,25 @@ func _run_all() -> void:
 	var probe: Vector2i = CoordsScript.chunk_to_world_origin(target_chunk) + Vector2i(2, 2)
 	var probe_atlas: int = int(_view.call("rendered_atlas", probe))
 	_check("reentered_tile_repainted", probe_atlas >= 0, "atlas=%d" % probe_atlas)
+
+	# Whole-chunk render audit: with no FogController in this scene the expected
+	# atlas equals the raw terrain id, so a hole or a stale/duplicated atlas is
+	# detectable per cell instead of only at one probe.
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(target_chunk)
+	var size: int = CoordsScript.CHUNK_SIZE
+	var holes: int = 0
+	var mismatched: int = 0
+	for ly in size:
+		for lx in size:
+			var t := Vector2i(origin.x + lx, origin.y + ly)
+			var terrain: int = int(_streamer.call("get_terrain_at", t))
+			var atlas: int = int(_view.call("rendered_atlas", t))
+			if terrain >= 0 and atlas < 0:
+				holes += 1
+			elif atlas != terrain:
+				mismatched += 1
+	_check("reentered_chunk_no_holes", holes == 0, "holes=%d/%d" % [holes, size * size])
+	_check("reentered_chunk_atlas_matches_terrain", mismatched == 0, "mismatched=%d/%d" % [mismatched, size * size])
 	_snapshot("erase_reenter")
 	_check_budget("erase_reenter")
 
@@ -146,6 +201,13 @@ func _run_all() -> void:
 	var residual_atlas: int = int(_view.call("rendered_atlas", unloaded_probe))
 	_check("no_residual_after_unload", residual_atlas < 0, "atlas=%d" % residual_atlas)
 	_check("unloaded_chunk_not_active", not bool(_streamer.call("is_chunk_active", unloaded_chunk)), "chunk=%s" % str(unloaded_chunk))
+	var unloaded_origin: Vector2i = CoordsScript.chunk_to_world_origin(unloaded_chunk)
+	var residual_cells: int = 0
+	for ly in size:
+		for lx in size:
+			if int(_view.call("rendered_atlas", Vector2i(unloaded_origin.x + lx, unloaded_origin.y + ly))) >= 0:
+				residual_cells += 1
+	_check("no_residual_after_unload_full_chunk", residual_cells == 0, "residual_cells=%d/%d" % [residual_cells, size * size])
 
 	# Sustained run: the unified queue must drain completely.
 	await _wait_frames(600)
