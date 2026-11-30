@@ -1,0 +1,324 @@
+{
+  "actual_backend": "native",
+  "backend": "native",
+  "checks": {
+    "backend_selected": true,
+    "entity_0_components": true,
+    "entity_0_create": true,
+    "entity_0_get": true,
+    "entity_1_components": true,
+    "entity_1_create": true,
+    "entity_1_get": true,
+    "entity_2_components": true,
+    "entity_2_create": true,
+    "entity_2_get": true,
+    "entity_3_components": true,
+    "entity_3_create": true,
+    "entity_3_get": true,
+    "query_all": true,
+    "restore": true,
+    "roundtrip_diff_zero": true,
+    "snapshot_shape": true
+  },
+  "ok": true,
+  "snapshot_1": {
+    "backend": "native",
+    "backend_payload": [
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(0, 0)"
+          },
+          "UFFlag": {
+            "on": true
+          },
+          "UFPos": {
+            "value": "(0, 0)"
+          },
+          "UFTint": {
+            "color": "(0.0, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 1
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(2, 3)"
+          },
+          "UFFlag": {
+            "on": false
+          },
+          "UFPos": {
+            "value": "(1, -1)"
+          },
+          "UFTint": {
+            "color": "(0.1, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 2
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(4, 6)"
+          },
+          "UFFlag": {
+            "on": true
+          },
+          "UFPos": {
+            "value": "(2, -2)"
+          },
+          "UFTint": {
+            "color": "(0.2, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 3
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(6, 9)"
+          },
+          "UFFlag": {
+            "on": false
+          },
+          "UFPos": {
+            "value": "(3, -3)"
+          },
+          "UFTint": {
+            "color": "(0.3, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 4
+      }
+    ],
+    "entities": [
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(0, 0)"
+          },
+          "UFFlag": {
+            "on": true
+          },
+          "UFPos": {
+            "value": "(0, 0)"
+          },
+          "UFTint": {
+            "color": "(0.0, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 1
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(2, 3)"
+          },
+          "UFFlag": {
+            "on": false
+          },
+          "UFPos": {
+            "value": "(1, -1)"
+          },
+          "UFTint": {
+            "color": "(0.1, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 2
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(4, 6)"
+          },
+          "UFFlag": {
+            "on": true
+          },
+          "UFPos": {
+            "value": "(2, -2)"
+          },
+          "UFTint": {
+            "color": "(0.2, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 3
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(6, 9)"
+          },
+          "UFFlag": {
+            "on": false
+          },
+          "UFPos": {
+            "value": "(3, -3)"
+          },
+          "UFTint": {
+            "color": "(0.3, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 4
+      }
+    ],
+    "format": "uf_ecs_snapshot",
+    "version": 1
+  },
+  "snapshot_2": {
+    "backend": "native",
+    "backend_payload": [
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(0, 0)"
+          },
+          "UFFlag": {
+            "on": true
+          },
+          "UFPos": {
+            "value": "(0, 0)"
+          },
+          "UFTint": {
+            "color": "(0.0, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 1
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(2, 3)"
+          },
+          "UFFlag": {
+            "on": false
+          },
+          "UFPos": {
+            "value": "(1, -1)"
+          },
+          "UFTint": {
+            "color": "(0.1, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 2
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(4, 6)"
+          },
+          "UFFlag": {
+            "on": true
+          },
+          "UFPos": {
+            "value": "(2, -2)"
+          },
+          "UFTint": {
+            "color": "(0.2, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 3
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(6, 9)"
+          },
+          "UFFlag": {
+            "on": false
+          },
+          "UFPos": {
+            "value": "(3, -3)"
+          },
+          "UFTint": {
+            "color": "(0.3, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 4
+      }
+    ],
+    "entities": [
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(0, 0)"
+          },
+          "UFFlag": {
+            "on": true
+          },
+          "UFPos": {
+            "value": "(0, 0)"
+          },
+          "UFTint": {
+            "color": "(0.0, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 1
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(2, 3)"
+          },
+          "UFFlag": {
+            "on": false
+          },
+          "UFPos": {
+            "value": "(1, -1)"
+          },
+          "UFTint": {
+            "color": "(0.1, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 2
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(4, 6)"
+          },
+          "UFFlag": {
+            "on": true
+          },
+          "UFPos": {
+            "value": "(2, -2)"
+          },
+          "UFTint": {
+            "color": "(0.2, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 3
+      },
+      {
+        "components": {
+          "UFChunk": {
+            "coord": "(6, 9)"
+          },
+          "UFFlag": {
+            "on": false
+          },
+          "UFPos": {
+            "value": "(3, -3)"
+          },
+          "UFTint": {
+            "color": "(0.3, 0.2, 0.3, 1.0)"
+          }
+        },
+        "id": 4
+      }
+    ],
+    "format": "uf_ecs_snapshot",
+    "version": 1
+  },
+  "stats_1": {
+    "backend": "native",
+    "component_count": 16,
+    "entity_count": 4
+  },
+  "stats_2": {
+    "backend": "native",
+    "component_count": 16,
+    "entity_count": 4
+  }
+}

@@ -1,0 +1,590 @@
+{
+  "broken_kind": "ore",
+  "checks": {
+    "cache_reload_depleted": {
+      "detail": "{ \"ore_id\": 0, \"remaining\": 0, \"ground_id\": 1, \"ground_count\": 3 }",
+      "ok": true
+    },
+    "cache_reload_pile": {
+      "detail": "{ \"ore_id\": 0, \"remaining\": 0, \"ground_id\": 1, \"ground_count\": 3 }",
+      "ok": true
+    },
+    "cache_used_on_reload": {
+      "detail": "cache_hits>0",
+      "ok": true
+    },
+    "cluster_found": {
+      "detail": "(-60, -72)",
+      "ok": true
+    },
+    "cmd_approach_adjacent": {
+      "detail": "approach=(1, 2)",
+      "ok": true
+    },
+    "cmd_plain_ground_is_move": {
+      "detail": "tile=(-4, -5)",
+      "ok": true
+    },
+    "cmd_visible_ore_is_mine": {
+      "detail": "mine",
+      "ok": true
+    },
+    "cmd_work_target_recorded": {
+      "detail": "{ \"has_target\": true, \"working\": false, \"tile\": (2, 3), \"progress\": 0.0 }",
+      "ok": true
+    },
+    "data_channel_lengths": {
+      "detail": "1024 each",
+      "ok": true
+    },
+    "data_depleted_keeps_pile_identity": {
+      "detail": "pile=iron x3",
+      "ok": true
+    },
+    "data_depleted_vein_cleared": {
+      "detail": "ore=0",
+      "ok": true
+    },
+    "data_deserialize_roundtrip_ok": {
+      "detail": "ok",
+      "ok": true
+    },
+    "data_deserialize_roundtrip_values": {
+      "detail": "pile=3 hash equal",
+      "ok": true
+    },
+    "data_generated_channels_valid": {
+      "detail": "invalid=0 ",
+      "ok": true
+    },
+    "data_mine_after_depletion_fails": {
+      "detail": "{ \"ok\": false, \"reason\": \"no surface ore\" }",
+      "ok": true
+    },
+    "data_mine_depletes": {
+      "detail": "{ \"ok\": true, \"ore_id\": 1, \"remaining\": 0, \"ground_id\": 1, \"ground_count\": 3, \"depleted\": true }",
+      "ok": true
+    },
+    "data_mine_keeps_vein": {
+      "detail": "ore=iron remaining=2",
+      "ok": true
+    },
+    "data_mine_marks_modified": {
+      "detail": "modified",
+      "ok": true
+    },
+    "data_mine_one_unit": {
+      "detail": "{ \"ok\": true, \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1, \"depleted\": false }",
+      "ok": true
+    },
+    "data_rejected_record_keeps_instance": {
+      "detail": "key=0,0",
+      "ok": true
+    },
+    "data_second_cycle_count": {
+      "detail": "{ \"ok\": true, \"ore_id\": 1, \"remaining\": 1, \"ground_id\": 1, \"ground_count\": 2, \"depleted\": false }",
+      "ok": true
+    },
+    "data_set_rejects_bad_id": {
+      "detail": "id=3",
+      "ok": true
+    },
+    "data_set_rejects_bad_remaining": {
+      "detail": "remaining=256",
+      "ok": true
+    },
+    "data_set_rejects_mixed_species": {
+      "detail": "copper next to iron pile",
+      "ok": true
+    },
+    "data_set_rejects_orphan_remaining": {
+      "detail": "id=0 remaining=5",
+      "ok": true
+    },
+    "data_v1_partial_channels_rejected": {
+      "detail": "1 of 4 channels",
+      "ok": true
+    },
+    "data_v1_record_channels_empty": {
+      "detail": "zeros until rebuilt",
+      "ok": true
+    },
+    "data_v1_record_without_channels_ok": {
+      "detail": "migration path",
+      "ok": true
+    },
+    "data_v2_bad_id_rejected": {
+      "detail": "id=9",
+      "ok": true
+    },
+    "data_v2_missing_channel_rejected": {
+      "detail": "missing ground counts",
+      "ok": true
+    },
+    "data_v2_mixed_species_rejected": {
+      "detail": "iron vein + copper pile",
+      "ok": true
+    },
+    "data_v2_orphan_remaining_rejected": {
+      "detail": "remaining without id",
+      "ok": true
+    },
+    "data_v2_requires_channels": {
+      "detail": "v2 path needs all four",
+      "ok": true
+    },
+    "data_v2_short_channel_rejected": {
+      "detail": "10 bytes",
+      "ok": true
+    },
+    "explore_bad_ground_pair_rejected": {
+      "detail": "pile id=2 count=0",
+      "ok": true
+    },
+    "explore_bad_terrain_rejected": {
+      "detail": "terrain=99",
+      "ok": true
+    },
+    "explore_bad_vein_pair_rejected": {
+      "detail": "id=1 remaining=0",
+      "ok": true
+    },
+    "explore_byte_terrain_rejected": {
+      "detail": "as v2",
+      "ok": true
+    },
+    "explore_duplicate_coords_rejected": {
+      "detail": "duplicate",
+      "ok": true
+    },
+    "explore_empty_payload_clears": {
+      "detail": "cells=0",
+      "ok": true
+    },
+    "explore_fractional_field_rejected": {
+      "detail": "1.5 ore id",
+      "ok": true
+    },
+    "explore_future_version_rejected": {
+      "detail": "version=3",
+      "ok": true
+    },
+    "explore_integral_float_accepted": {
+      "detail": "json numbers arrive as floats",
+      "ok": true
+    },
+    "explore_missing_version_rejected": {
+      "detail": "no version",
+      "ok": true
+    },
+    "explore_mixed_species_rejected": {
+      "detail": "iron vein copper pile",
+      "ok": true
+    },
+    "explore_rejected_payload_keeps_state": {
+      "detail": "count=1",
+      "ok": true
+    },
+    "explore_string_field_rejected": {
+      "detail": "string ore id",
+      "ok": true
+    },
+    "explore_v1_migrates": {
+      "detail": "cells=2",
+      "ok": true
+    },
+    "explore_v1_migrates_zero_ore": {
+      "detail": "{ \"ore_id\": 0, \"ore_remaining\": 0, \"ground_id\": 0, \"ground_count\": 0 }",
+      "ok": true
+    },
+    "explore_v1_wrong_length_rejected": {
+      "detail": "4 fields as v1",
+      "ok": true
+    },
+    "explore_v2_record_shape": {
+      "detail": "7 fields",
+      "ok": true
+    },
+    "explore_v2_roundtrip_ok": {
+      "detail": "ok",
+      "ok": true
+    },
+    "explore_v2_roundtrip_values": {
+      "detail": "{ \"ore_id\": 1, \"ore_remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "explore_v2_serialize_version": {
+      "detail": "version=2",
+      "ok": true
+    },
+    "explore_v2_wrong_length_rejected": {
+      "detail": "6 fields as v2",
+      "ok": true
+    },
+    "fog_anchor_visible": {
+      "detail": "state=2",
+      "ok": true
+    },
+    "fog_hidden_not_mineable": {
+      "detail": "not mineable",
+      "ok": true
+    },
+    "fog_unexplored_hides_info": {
+      "detail": "no data",
+      "ok": true
+    },
+    "fog_unexplored_not_rendered": {
+      "detail": "none",
+      "ok": true
+    },
+    "fog_unexplored_ore_exists": {
+      "detail": "(60, -56)",
+      "ok": true
+    },
+    "fog_unexplored_state": {
+      "detail": "tile=(60, -56)",
+      "ok": true
+    },
+    "fog_visible_rendered_vein": {
+      "detail": "iron_vein",
+      "ok": true
+    },
+    "fog_visible_reports_real_ore": {
+      "detail": "{ \"available\": true, \"ore_id\": 1, \"remaining\": 3, \"ground_id\": 0, \"ground_count\": 0 }",
+      "ok": true
+    },
+    "gen_anchor_copper_on_land": {
+      "detail": "terrain=2",
+      "ok": true
+    },
+    "gen_anchor_iron_on_land": {
+      "detail": "terrain=2",
+      "ok": true
+    },
+    "gen_boundary_matches_reference": {
+      "detail": "",
+      "ok": true
+    },
+    "gen_copper_across_negative_chunk": {
+      "detail": "local=(29,2)",
+      "ok": true
+    },
+    "gen_guarantees_present": {
+      "detail": "{ (2, 3): 1, (-3, 2): 2 }",
+      "ok": true
+    },
+    "gen_initial_region_copper": {
+      "detail": "copper=7",
+      "ok": true
+    },
+    "gen_initial_region_iron": {
+      "detail": "iron=6",
+      "ok": true
+    },
+    "gen_load_order_identical": {
+      "detail": "hash=b6b408553b0ae3bb",
+      "ok": true
+    },
+    "gen_no_ore_in_ocean": {
+      "detail": "ocean_with_ore=0 ore_cells=32",
+      "ok": true
+    },
+    "gen_ore_does_not_change_terrain_hash": {
+      "detail": "hash=b6b408553b0ae3bb",
+      "ok": true
+    },
+    "gen_ore_is_sparse": {
+      "detail": "ore_cells=32 of 4096",
+      "ok": true
+    },
+    "gen_repeat_identical": {
+      "detail": "hash=b6b408553b0ae3bb",
+      "ok": true
+    },
+    "gen_terrain_unchanged": {
+      "detail": "mismatch=0",
+      "ok": true
+    },
+    "hidden_info_hidden": {
+      "detail": "no data",
+      "ok": true
+    },
+    "hidden_live_value_changed": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 9, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "hidden_memory_not_refreshed": {
+      "detail": "{ \"ore_id\": 1, \"ore_remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "hidden_memory_observed": {
+      "detail": "{ \"ore_id\": 1, \"ore_remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "hidden_memory_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "hidden_not_mineable": {
+      "detail": "not mineable",
+      "ok": true
+    },
+    "hidden_rendered_dim_memory": {
+      "detail": "dim_iron_both",
+      "ok": true
+    },
+    "hidden_save_keeps_memory": {
+      "detail": "[-60.0, -72.0, 4.0, 1.0, 2.0, 1.0, 1.0]",
+      "ok": true
+    },
+    "hidden_target_found": {
+      "detail": "(-60, -72)",
+      "ok": true
+    },
+    "hidden_tile_chunk_active": {
+      "detail": "active",
+      "ok": true
+    },
+    "hidden_tile_explored": {
+      "detail": "state=1",
+      "ok": true
+    },
+    "lru_cache_reached_limit": {
+      "detail": "cache=256",
+      "ok": true
+    },
+    "lru_chunk_evicted_from_cache": {
+      "detail": "evicted",
+      "ok": true
+    },
+    "lru_reload_depleted": {
+      "detail": "{ \"ore_id\": 0, \"remaining\": 0, \"ground_id\": 1, \"ground_count\": 3 }",
+      "ok": true
+    },
+    "lru_reload_rendered_as_pile": {
+      "detail": "iron_pile",
+      "ok": true
+    },
+    "migrate_fixture_written": {
+      "detail": "version 1 file",
+      "ok": true
+    },
+    "migrate_flag_set": {
+      "detail": "migrated_from_version=1",
+      "ok": true
+    },
+    "migrate_keeps_terrain": {
+      "detail": "terrain edit kept",
+      "ok": true
+    },
+    "migrate_keeps_v1_exploration": {
+      "detail": "v1 triples returned",
+      "ok": true
+    },
+    "migrate_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "migrate_rebuilds_resources": {
+      "detail": "deterministic rebuild",
+      "ok": true
+    },
+    "migrate_reload_not_migrated": {
+      "detail": "v2 load does not migrate again",
+      "ok": true
+    },
+    "migrate_reload_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "migrate_reload_resources": {
+      "detail": "resources restored",
+      "ok": true
+    },
+    "migrate_reload_terrain_kept": {
+      "detail": "terrain edit survives",
+      "ok": true
+    },
+    "migrate_save_exploration_v2": {
+      "detail": "exploration version=2",
+      "ok": true
+    },
+    "migrate_save_has_channels": {
+      "detail": "channels present",
+      "ok": true
+    },
+    "migrate_save_is_v2": {
+      "detail": "version=2 surface=1",
+      "ok": true
+    },
+    "migrate_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "migrate_terrain_edit_differs": {
+      "detail": "fixture really contains an edit",
+      "ok": true
+    },
+    "mine_command_cleared_on_depletion": {
+      "detail": "{ \"has_target\": false, \"working\": false, \"tile\": (2, 3), \"progress\": 0.0 }",
+      "ok": true
+    },
+    "mine_depleted_not_mineable": {
+      "detail": "depleted",
+      "ok": true
+    },
+    "mine_depleted_rendered_as_pile": {
+      "detail": "iron_pile",
+      "ok": true
+    },
+    "mine_depletes_vein": {
+      "detail": "{ \"ore_id\": 0, \"remaining\": 0, \"ground_id\": 1, \"ground_count\": 3 }",
+      "ok": true
+    },
+    "mine_first_cycle": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "mine_fog_memory_updated": {
+      "detail": "{ \"ore_id\": 1, \"ore_remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "mine_interrupt_target_found": {
+      "detail": "(-60, -73)",
+      "ok": true
+    },
+    "mine_interrupted_clears_command": {
+      "detail": "{ \"has_target\": false, \"working\": false, \"tile\": (-60, -73), \"progress\": 0.0 }",
+      "ok": true
+    },
+    "mine_interrupted_no_deduction": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 3, \"ground_id\": 0, \"ground_count\": 0 }",
+      "ok": true
+    },
+    "mine_not_standing_on_ore": {
+      "detail": "colonist=(1, 2)",
+      "ok": true
+    },
+    "mine_rendered_vein_and_pile": {
+      "detail": "iron_both",
+      "ok": true
+    },
+    "mine_second_cycle": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 1, \"ground_id\": 1, \"ground_count\": 2 }",
+      "ok": true
+    },
+    "mine_work_started": {
+      "detail": "{ \"has_target\": true, \"working\": true, \"tile\": (2, 3), \"progress\": 0.020975 }",
+      "ok": true
+    },
+    "reject_fails_on_validation": {
+      "detail": "modified_chunks[0] does not decode into a 32x32 chunk with resources",
+      "ok": true
+    },
+    "reject_fixture_written": {
+      "detail": "corrupt v2 save on disk",
+      "ok": true
+    },
+    "reject_keeps_session_state": {
+      "detail": "state kept",
+      "ok": true
+    },
+    "save_chunk_has_channels": {
+      "detail": "four channels",
+      "ok": true
+    },
+    "save_chunk_written": {
+      "detail": "key=0,0",
+      "ok": true
+    },
+    "save_depleted_vein_in_file": {
+      "detail": "{ \"ore_id\": 0, \"remaining\": 0, \"ground_id\": 1, \"ground_count\": 3 }",
+      "ok": true
+    },
+    "save_failure_blocked": {
+      "detail": "world.json is a directory",
+      "ok": true
+    },
+    "save_failure_keeps_dirty": {
+      "detail": "[\"-2,-3\"]",
+      "ok": true
+    },
+    "save_failure_keeps_memory": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "save_failure_precondition": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "save_failure_returns_false": {
+      "detail": "cannot replace user://saves/mvp02b_ore/world.json (rename error 1)",
+      "ok": true
+    },
+    "save_failure_target_found": {
+      "detail": "(-61, -72)",
+      "ok": true
+    },
+    "save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "save_pile_in_file": {
+      "detail": "{ \"ore_id\": 0, \"remaining\": 0, \"ground_id\": 1, \"ground_count\": 3 }",
+      "ok": true
+    },
+    "save_retry_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "save_retry_written": {
+      "detail": "{ \"ore_id\": 1, \"remaining\": 2, \"ground_id\": 1, \"ground_count\": 1 }",
+      "ok": true
+    },
+    "save_root_version_2": {
+      "detail": "version=2.0",
+      "ok": true
+    },
+    "save_session_slot": {
+      "detail": "slot=mvp02b_ore",
+      "ok": true
+    },
+    "save_surface_version": {
+      "detail": "surface_version=1",
+      "ok": true
+    },
+    "save_terrain_hash_preserved": {
+      "detail": "terrain unchanged by mining",
+      "ok": true
+    },
+    "unload_chunk_left_active": {
+      "detail": "chunk=(0, 0)",
+      "ok": true
+    },
+    "unload_counter_increased": {
+      "detail": "unloaded",
+      "ok": true
+    },
+    "v2_bad_exploration_rejected": {
+      "detail": "exploration version 3",
+      "ok": true
+    },
+    "v2_bad_ore_id_rejected": {
+      "detail": "ore id 9",
+      "ok": true
+    },
+    "v2_missing_channel_rejected": {
+      "detail": "missing channel",
+      "ok": true
+    },
+    "v2_missing_surface_version_rejected": {
+      "detail": "missing surface version",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "full",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}
