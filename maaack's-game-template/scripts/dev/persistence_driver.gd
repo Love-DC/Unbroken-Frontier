@@ -10,7 +10,7 @@ extends Node
 ## instance; the live session's in-memory dictionary is never used as proof.
 ##
 ## Modes (--uf-persist-mode=):
-##   full    (default) run the ten persistence tests
+##   full    (default) run the eleven persistence tests
 ##   prepare write a modified chunk to the restart slot, then quit
 ##   verify  (with --uf-autoload-save) prove the modification survived a real
 ##           process restart, then quit
@@ -237,6 +237,7 @@ func _run_full() -> void:
 	await _t8_save_failure()
 	_t9_generator_version()
 	_t10_legacy_exploration()
+	await _t11_slot_isolation()
 
 	_report["ok"] = _all_checks_ok()
 	_write_report(REPORT_PATH)
@@ -547,6 +548,127 @@ func _t10_legacy_exploration() -> void:
 	_check("t10_present_exploration_loads", bool(new_result.get("ok", false)), str(new_result.get("error", "")))
 	_check("t10_present_exploration_not_legacy", not bool(new_result.get("legacy_exploration", true)), "legacy flag")
 	_check("t10_present_exploration_preserved", cells.size() == 2, "cells=%d" % cells.size())
+
+
+## 11. Slot isolation: edits must never leak from one save slot into another.
+##
+## Every disk assertion reads a NEW WorldSave instance, never the live session.
+func _t11_slot_isolation() -> void:
+	const SLOT_A: String = "mvp02a_iso_a"
+	const SLOT_B: String = "mvp02a_iso_b"
+	const SLOT_C: String = "mvp02a_iso_c"
+	const SLOT_BAD: String = "mvp02a_iso_bad"
+	const VALUE_A: int = 5
+	const VALUE_A_UNSAVED: int = 2
+	const VALUE_B: int = 3
+
+	for s in [SLOT_A, SLOT_B, SLOT_C, SLOT_BAD]:
+		_clear_slot(s)
+
+	var chunk_a := Vector2i(1, 1)
+	var tile_a := Vector2i(2, 2)
+	var tile_a_unsaved := Vector2i(4, 4)
+	var chunk_b := Vector2i(2, 2)
+	var tile_b := Vector2i(3, 3)
+	var key_a: String = ChunkCoordsScript.chunk_key(chunk_a)
+	var key_b: String = ChunkCoordsScript.chunk_key(chunk_b)
+
+	# 1-2. Initialise slot A and modify one chunk in it.
+	_move_camera_to_chunk(chunk_a)
+	await _wait_frames(120)
+	await _ensure_session(SLOT_A)
+	_check("t11_a_session_ready", str(_controller.call("session_slot")) == SLOT_A, "slot=%s" % str(_controller.call("session_slot")))
+	_check("t11_a_edit", _modify(chunk_a, tile_a, VALUE_A), "chunk=1,1")
+
+	# 3. Save A.
+	_check("t11_a_save", bool(_controller.call("save_slot", SLOT_A)), str(_controller.call("last_save_error")))
+	var a_file_first: int = _file_tile(SLOT_A, chunk_a, tile_a)
+	_check("t11_a_file_value", a_file_first == VALUE_A, "file_tile=%d" % a_file_first)
+
+	# Unsaved edit that must survive the switch: the flush-before-switch rule has
+	# to put it in A's own file, never in B.
+	_check("t11_a_edit_unsaved", _modify(chunk_a, tile_a_unsaved, VALUE_A_UNSAVED), "chunk=1,1 local=4,4")
+
+	# 4. Switch to a brand-new slot B.
+	var switched_b: bool = bool(_controller.call("save_slot", SLOT_B))
+	_check("t11_switch_to_new_slot", switched_b, str(_controller.call("last_switch_error")))
+	_check("t11_switch_to_new_slot_adopted", str(_controller.call("session_slot")) == SLOT_B, "slot=%s" % str(_controller.call("session_slot")))
+	var a_file_unsaved: int = _file_tile(SLOT_A, chunk_a, tile_a_unsaved)
+	_check("t11_unsaved_edit_flushed_to_a", a_file_unsaved == VALUE_A_UNSAVED, "file_tile=%d" % a_file_unsaved)
+
+	# 5. B must not contain A's modified chunk, in memory or on disk.
+	await _wait_frames(90)
+	_move_camera_to_chunk(chunk_a)
+	await _wait_frames(120)
+	_check("t11_b_session_has_no_a_chunk", not bool(_controller.call("session_has_chunk", chunk_a)), "session")
+	var b_tile_a: int = int(_controller.call("chunk_tile", chunk_a, tile_a))
+	var a_generated: int = _generated_tile(chunk_a, tile_a)
+	_check("t11_b_regenerates_a_tile", b_tile_a == a_generated, "tile=%d generated=%d (A wrote %d)" % [b_tile_a, a_generated, VALUE_A])
+	var b_keys_before: Array = _file_chunk_keys(SLOT_B)
+	_check("t11_b_file_has_no_a_chunk", not b_keys_before.has(key_a), str(b_keys_before))
+
+	# 6. Modify a different chunk in B and save it.
+	_move_camera_to_chunk(chunk_b)
+	await _wait_frames(120)
+	_check("t11_b_edit", _modify(chunk_b, tile_b, VALUE_B), "chunk=2,2")
+	_check("t11_b_save", bool(_controller.call("save_slot", SLOT_B)), str(_controller.call("last_save_error")))
+
+	# 7. A new WorldSave(A) reads the real file: A keeps its own edits only.
+	var a_keys: Array = _file_chunk_keys(SLOT_A)
+	_check("t11_a_file_keeps_first_edit", _file_tile(SLOT_A, chunk_a, tile_a) == VALUE_A, "tile")
+	_check("t11_a_file_keeps_unsaved_edit", _file_tile(SLOT_A, chunk_a, tile_a_unsaved) == VALUE_A_UNSAVED, "tile")
+	_check("t11_a_file_only_own_chunk", a_keys.has(key_a) and not a_keys.has(key_b), str(a_keys))
+
+	# 8. A new WorldSave(B) reads the real file: B only has its own edit.
+	var b_keys: Array = _file_chunk_keys(SLOT_B)
+	_check("t11_b_file_keeps_own_edit", _file_tile(SLOT_B, chunk_b, tile_b) == VALUE_B, "tile")
+	_check("t11_b_file_only_own_chunk", b_keys.has(key_b) and not b_keys.has(key_a), str(b_keys))
+	_check("t11_b_file_has_no_a_tile", _file_tile(SLOT_B, chunk_a, tile_a) == CHUNK_MISSING, "chunk missing in B")
+
+	# 9. Switch back and forth: in-memory chunks follow the slot too.
+	_check("t11_switch_back_to_a", bool(_controller.call("save_slot", SLOT_A)), str(_controller.call("last_switch_error")))
+	await _wait_frames(120)
+	_move_camera_to_chunk(chunk_a)
+	await _wait_frames(120)
+	var a_mem: int = int(_controller.call("chunk_tile", chunk_a, tile_a))
+	_check("t11_a_memory_keeps_edit", a_mem == VALUE_A, "tile=%d" % a_mem)
+	var a_mem_b: int = int(_controller.call("chunk_tile", chunk_b, tile_b))
+	_check("t11_a_memory_has_no_b_edit", a_mem_b == _generated_tile(chunk_b, tile_b), "tile=%d (B wrote %d)" % [a_mem_b, VALUE_B])
+
+	# Existing save target: B already exists on disk and must be read, not created.
+	_check("t11_switch_to_existing_b", bool(_controller.call("save_slot", SLOT_B)), str(_controller.call("last_switch_error")))
+	await _wait_frames(120)
+	var b_mem: int = int(_controller.call("chunk_tile", chunk_b, tile_b))
+	_check("t11_existing_b_keeps_own_edit", b_mem == VALUE_B, "tile=%d" % b_mem)
+	var b_mem_a: int = int(_controller.call("chunk_tile", chunk_a, tile_a))
+	_check("t11_existing_b_has_no_a_edit", b_mem_a == _generated_tile(chunk_a, tile_a), "tile=%d (A wrote %d)" % [b_mem_a, VALUE_A])
+
+	# Fresh slot C: new-world initialisation, nothing inherited.
+	_check("t11_switch_to_fresh_c", bool(_controller.call("save_slot", SLOT_C)), str(_controller.call("last_switch_error")))
+	await _wait_frames(120)
+	_check("t11_c_session_empty", int(_controller.call("session_modified_count")) == 0, "count=%d" % int(_controller.call("session_modified_count")))
+	_check("t11_c_file_empty", _file_chunk_keys(SLOT_C).is_empty(), str(_file_chunk_keys(SLOT_C)))
+	var c_tile: int = int(_controller.call("chunk_tile", chunk_a, tile_a))
+	_check("t11_c_regenerates_tile", c_tile == _generated_tile(chunk_a, tile_a), "tile=%d" % c_tile)
+
+	# Failure path 1: the target slot exists but cannot be read.
+	_check("t11_unreadable_target_written", _write_raw_slot(SLOT_BAD, {"format": "uf_world", "version": 99}), "version=99")
+	var slot_before_bad: String = str(_controller.call("session_slot"))
+	_check("t11_unreadable_target_fails", not bool(_controller.call("save_slot", SLOT_BAD)), str(_controller.call("last_switch_error")))
+	_check("t11_unreadable_target_keeps_slot", str(_controller.call("session_slot")) == slot_before_bad, "slot=%s" % str(_controller.call("session_slot")))
+	_check("t11_unreadable_target_error", str(_controller.call("last_switch_error")).contains("could not be loaded"), str(_controller.call("last_switch_error")))
+	_check("t11_unreadable_target_world_usable", int(_controller.call("chunk_tile", chunk_a, tile_a)) == _generated_tile(chunk_a, tile_a), "world still readable")
+
+	# Failure path 2: the current slot cannot be flushed, so the switch must abort
+	# before the provider is touched.
+	var blocked: bool = _block_save_path(SLOT_C)
+	_check("t11_blocked_current_slot_created", blocked, "world.json is a directory")
+	print("[EXPECTED_FAILURE_INJECTION] current slot world.json replaced by a directory; the next WorldSave error is deliberate")
+	var slot_before_blocked: String = str(_controller.call("session_slot"))
+	_check("t11_blocked_current_slot_aborts", not bool(_controller.call("save_slot", SLOT_B)), str(_controller.call("last_switch_error")))
+	_check("t11_blocked_current_slot_keeps_slot", str(_controller.call("session_slot")) == slot_before_blocked, "slot=%s" % str(_controller.call("session_slot")))
+	_check("t11_blocked_current_slot_error", str(_controller.call("last_switch_error")).contains("could not be saved"), str(_controller.call("last_switch_error")))
+	_unblock_save_path(SLOT_C)
 
 
 ## --- real process-restart mode -------------------------------------------

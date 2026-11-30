@@ -25,6 +25,7 @@ var _hud: Object = null
 ## every later save, so staged modified chunks are never thrown away.
 var _session: Object = null
 var _session_slot: String = ""
+var _last_switch_error: String = ""
 var session_autoload_result: Dictionary = {}
 
 
@@ -148,41 +149,111 @@ func get_streamer_stats() -> Dictionary:
 	return _streamer.call("get_debug_stats") if _streamer != null and _streamer.has_method("get_debug_stats") else {}
 
 
-## Save into `slot` using the slot's persistent session.
-##
-## Same slot  -> stage every modified chunk, then commit that session to disk.
-## Other slot -> capture the modified chunks first, start the new slot's
-##               session, rebind the streamer (so no slot A data can leak into
-##               slot B), re-stage the captured chunks, then commit.
-## Returns true only when world.json was written and verified on disk.
-func save_slot(slot: String) -> bool:
-	var cam_chunk: Vector2i = Vector2i.ZERO
-	if _camera != null:
-		var center_tile: Vector2i = ExplorationScript.world_pos_to_tile(_camera.global_position)
-		cam_chunk = ChunkCoordsScript.world_to_chunk(center_tile)
-	var expl: Dictionary = fog.state.call("serialize") if fog != null else {}
+## Current camera chunk, used as the save's resume anchor.
+func _camera_chunk() -> Vector2i:
+	if _camera == null:
+		return Vector2i.ZERO
+	var center_tile: Vector2i = ExplorationScript.world_pos_to_tile(_camera.global_position)
+	return ChunkCoordsScript.world_to_chunk(center_tile)
 
+
+func _serialize_fog() -> Dictionary:
+	return fog.state.call("serialize") if fog != null else {}
+
+
+## Stage every chunk the streamer is still holding for the *current* world and
+## commit `session` to disk. `exploration` is written verbatim, so callers can
+## pass a specific slot's fog data instead of the live one.
+func _commit_session(session: Object, exploration: Dictionary) -> bool:
+	if session == null:
+		return false
+	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
+		_streamer.call("stage_modified_chunks")
 	var collected: Array = []
 	if _streamer != null and _streamer.has_method("collect_modified_chunks"):
 		collected = _streamer.call("collect_modified_chunks")
+	if not collected.is_empty():
+		session.call("stage_chunks", collected)
+	return bool(session.call("save_world", _camera_chunk(), 0.0, {}, [], exploration))
 
-	if _session == null or _session_slot != slot:
+
+## Save into `slot` using that slot's own persistent session.
+##
+## Same slot  -> stage every modified chunk, then commit that session to disk.
+## Other slot -> commit the current slot to its own file first, so no unsaved
+##               edit is dropped, then build the target slot from the target
+##               slot's own data only: an existing save is read from disk, a
+##               missing one starts as a fresh world. Chunks modified in the
+##               previous slot are never staged into the new session.
+## Returns true only when the target slot's world.json was written and verified.
+func save_slot(slot: String) -> bool:
+	_last_switch_error = ""
+	if _session == null:
 		_session = WorldSaveScript.new(slot)
 		_session_slot = slot
-		# Stage the captured chunks into the new session *before* rebinding, so
-		# rebind restores the edited versions instead of regenerating them.
-		if not collected.is_empty():
-			_session.call("stage_chunks", collected)
-		if _streamer != null and _streamer.has_method("rebind_disk_provider"):
-			_streamer.call("rebind_disk_provider", _session)
+		if _streamer != null and _streamer.has_method("set_disk_provider"):
+			_streamer.call("set_disk_provider", _session)
+		return _commit_session(_session, _serialize_fog())
+	if _session_slot == slot:
+		return _commit_session(_session, _serialize_fog())
+	return _switch_slot_and_save(slot)
 
-	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
-		_streamer.call("stage_modified_chunks")
-	if not collected.is_empty() and _session != null:
-		_session.call("stage_chunks", collected)
 
-	var ok: bool = bool(_session.call("save_world", cam_chunk, 0.0, {}, [], expl))
-	return ok
+## Cross-slot save: persist the current slot, adopt the target slot's own world,
+## then commit it. Any failure before the provider switch leaves the original
+## session and world untouched; a failure after it rolls the provider back.
+func _switch_slot_and_save(slot: String) -> bool:
+	var previous_session: Object = _session
+	var previous_slot: String = _session_slot
+
+	# 1) The current slot keeps its own edits: flush them to its own file first.
+	if not _commit_session(previous_session, _serialize_fog()):
+		_last_switch_error = "current slot '%s' could not be saved: %s" % [
+			previous_slot, str(previous_session.call("last_save_error"))
+		]
+		return false
+
+	# 2) Target session: read the target slot from disk when it exists, otherwise
+	#    it is a fresh world with no chunks and no exploration.
+	var target: Object = WorldSaveScript.new(slot)
+	var target_exploration: Dictionary = {}
+	if bool(target.call("has_save_file")):
+		var loaded: Dictionary = target.call("load_world")
+		if not bool(loaded.get("ok", false)):
+			_last_switch_error = "target slot '%s' could not be loaded: %s" % [
+				slot, str(loaded.get("error", ""))
+			]
+			return false
+		var loaded_exploration: Variant = loaded.get("exploration", {})
+		if loaded_exploration is Dictionary:
+			target_exploration = loaded_exploration
+
+	# 3) Switch the provider before touching the new session. Nothing from the
+	#    previous slot is staged here: rebind either restores the target slot's
+	#    own modified chunks or regenerates clean ones.
+	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
+		_streamer.call("rebind_disk_provider", target)
+	_session = target
+	_session_slot = slot
+
+	# 4) Commit the target slot with the target slot's own exploration data.
+	if not _commit_session(target, target_exploration):
+		_last_switch_error = "target slot '%s' could not be saved: %s" % [
+			slot, str(target.call("last_save_error"))
+		]
+		_session = previous_session
+		_session_slot = previous_slot
+		if _streamer != null and previous_session != null and _streamer.has_method("rebind_disk_provider"):
+			_streamer.call("rebind_disk_provider", previous_session)
+		return false
+
+	# 5) The in-memory fog now belongs to the target slot, not the previous one.
+	apply_exploration(target_exploration)
+	return true
+
+
+func last_switch_error() -> String:
+	return _last_switch_error
 
 
 ## Load `slot` from disk into a fresh session and adopt it.
