@@ -270,12 +270,3 @@ ChunkView 当前 atlas 编号具有位置耦合，矿点图块应追加在现有
 - [Mine order](https://rimworldwiki.com/wiki/Mine)：已暴露的地表矿物仍由殖民者直接执行人工采矿。
 
 本项目与原版的主要差异是世界结构：本项目为无限世界，矿种按确定性区域分布；扫描器发现的是这些区域中尚未发现的有限矿床。地下总体可持续供应，但单个矿床永久耗尽，不刷新、不复活。原版工作效率、功耗、材料成本和产出数值不直接照搬。
- 参考机制
-
-本提案参考《环世界》原版的机制结构，而不是逐项复制数值或储量规则：
-
-- [Ground-penetrating scanner](https://rimworldwiki.com/wiki/Ground-penetrating_scanner)：科技解锁、固定设备、能源消耗、殖民者持续操作扫描，发现地下矿区。
-- [Deep drill](https://rimworldwiki.com/wiki/Deep_drill)：独立的深层开采设备，部署到已发现矿区，耗能并由殖民者操作。
-- [Mine order](https://rimworldwiki.com/wiki/Mine)：已暴露的石头、矿脉或压缩机械可由殖民者执行人工采矿。
-
-差异：本项目已确认地下矿物储量无限，所以不复制《环世界》单个地下矿床有限储量的设定；本项目只借鉴“科技—设备—殖民者操作—资源产出”的系统关系。
