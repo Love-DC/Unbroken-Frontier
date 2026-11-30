@@ -48,7 +48,7 @@
 | tile op budget 警告 | 检查各轮日志 | 修复前 48 / 125 条；第三轮及复审收尾全部 **0 条** |
 | 日志错误筛查 | grep `SCRIPT ERROR`/`Parse Error`/`ERROR:` / `budget exceeded` | 0 条 `budget exceeded`、0 条 SCRIPT ERROR / Parse Error；仍有 Beehave 退出清理和 VECS 插件恢复路径 ERROR，详见 `third_round_final/log_analysis.md` |
 
-全量 9 项合计 171 项检查，全部 PASS；复审收尾轮预算测试为 28 项（原 25 项 + 3 项新增断言）。逐帧预算证据（`1934351` 运行）：`apply_tile_ops + erase_tile_ops <= 1024` 对全部 3141 帧成立，`view_applied` 295936 + `view_erased` 195584 = 491520 = 480 个有操作帧 × 1024。
+全量 9 项（`52361a1` 时预算测试为 25 项）合计 171 项检查，全部 PASS；复审收尾轮预算测试删 1 项、改名 1 项、新增 4 项，净增 3 项，共 28 项。逐帧预算证据（`1934351` 运行）：`apply_tile_ops + erase_tile_ops <= 1024` 对全部 3141 帧成立，`view_applied` 295936 + `view_erased` 195584 = 491520 = 480 个有操作帧 × 1024。
 
 ### 3.1 TileMap 预算范围（准确表述）
 
