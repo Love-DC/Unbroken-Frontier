@@ -34,6 +34,10 @@ const FAIL_SLOT: String = "mvp02c_a_fail"
 ## Mid-session corrupt load: proves a refused slot cannot damage the world the
 ## player is already in.
 const REJECT_SLOT: String = "mvp02c_a_reject"
+## Two slots built to be indistinguishable to the old view signature: same id, same
+## counter, same count, different coordinates.
+const VIEW_A_SLOT: String = "mvp02c_a_view_a"
+const VIEW_B_SLOT: String = "mvp02c_a_view_b"
 
 const REPORT_PATH: String = "user://mvp02c_a_report.json"
 const RESTART_REPORT_PATH: String = "user://mvp02c_a_restart_report.json"
@@ -55,6 +59,8 @@ const BROKEN_ERROR_HINT: Dictionary = {
 	"bad-research": "without its prerequisite",
 	"id-rollback": "not ahead of the highest used id",
 	"deposits": "must stay empty until MVP-02C-C",
+	"missing-progress": "research.progress is missing",
+	"locked-full-progress": "has full progress but is not unlocked",
 }
 
 var _mode: String = "full"
@@ -110,6 +116,7 @@ func _run_full() -> void:
 	_run_rejected_load_checks()
 	_run_migration_checks()
 	_run_save_failure_checks()
+	await _run_view_switch_checks()
 
 	_report["ok"] = _all_checks_ok()
 	_write_report(REPORT_PATH)
@@ -272,13 +279,34 @@ func _run_colony_validation_checks() -> void:
 	_check("colony_bad_id_format_rejected", not _colony_accepts(_mutated(base, "buildings", [{"id": "bench-1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 0, "y": 0}])))
 	_check("colony_fractional_coord_rejected", not _colony_accepts(_mutated(base, "buildings", [{"id": "building:1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 1.5, "y": 0}])))
 	_check("colony_coord_overflow_rejected", not _colony_accepts(_mutated(base, "buildings", [{"id": "building:1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 3000000000, "y": 0}])))
-	_check("colony_unknown_tech_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": ["plasma"], "progress": {}})))
-	_check("colony_negative_progress_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": [], "progress": {ResearchTreeScript.TECH_DEEP_DRILLING: -1.0}})))
-	_check("colony_nan_progress_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": [], "progress": {ResearchTreeScript.TECH_DEEP_DRILLING: NAN}})))
-	_check("colony_inf_progress_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": [], "progress": {ResearchTreeScript.TECH_DEEP_DRILLING: INF}})))
-	_check("colony_unlock_without_progress_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": [ResearchTreeScript.TECH_DEEP_DRILLING], "progress": {ResearchTreeScript.TECH_DEEP_DRILLING: 0.0}})))
-	_check("colony_scanner_without_prereq_rejected", not _colony_accepts(_mutated(base, "research", {"unlocked": [ResearchTreeScript.TECH_SCANNER], "progress": {ResearchTreeScript.TECH_SCANNER: 4.0}})))
-	_check("colony_partial_progress_accepted", _colony_accepts(_mutated(base, "research", {"unlocked": [], "progress": {ResearchTreeScript.TECH_DEEP_DRILLING: 1.25}})), "1.25s is legal")
+	_check("colony_unknown_tech_rejected", not _colony_accepts(_mutated(base, "research", _research_state(["plasma"]))), "unlocked has to name a known node")
+	_check("colony_unknown_progress_key_rejected", not _colony_accepts(_mutated(base, "research", _research_state([], {"plasma": 1.0}))), "progress has to name a known node")
+	_check("colony_negative_progress_rejected", not _colony_accepts(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: -1.0}))))
+	_check("colony_nan_progress_rejected", not _colony_accepts(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: NAN}))))
+	_check("colony_inf_progress_rejected", not _colony_accepts(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: INF}))))
+
+	# A truncated progress block must be refused, not filled with zeros. One check per
+	# known node, because a rule that only guards the first id is not a rule.
+	for tech_id in ResearchTreeScript.all_ids():
+		var tech: String = str(tech_id)
+		var missing_err: String = _colony_error(_mutated(base, "research", _research_without(tech)))
+		_check("colony_missing_progress_%s" % tech, missing_err.contains("missing '%s'" % tech), missing_err)
+
+	# The unlocked/progress relation has to hold both ways.
+	var no_progress: String = _colony_error(_mutated(base, "research", _research_state([ResearchTreeScript.TECH_DEEP_DRILLING], {ResearchTreeScript.TECH_DEEP_DRILLING: 0.0})))
+	_check("colony_unlock_without_progress_rejected", no_progress.contains("unlocked without the required progress"), no_progress)
+	var no_prereq: String = _colony_error(_mutated(base, "research", _research_state([ResearchTreeScript.TECH_SCANNER], {ResearchTreeScript.TECH_SCANNER: 4.0})))
+	_check("colony_scanner_without_prereq_rejected", no_prereq.contains("without its prerequisite"), no_prereq)
+	var locked_full: String = _colony_error(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 3.0})))
+	_check("colony_locked_full_progress_rejected", locked_full.contains("has full progress but is not unlocked"), locked_full)
+	var locked_over: String = _colony_error(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 4.5})))
+	_check("colony_locked_over_progress_rejected", locked_over.contains("has full progress but is not unlocked"), locked_over)
+
+	# ...while the legal neighbours of those boundaries still pass, so the new rule
+	# cannot be "reject anything that looks odd".
+	_check("colony_locked_near_full_accepted", _colony_accepts(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 2.999}))), "2.999s < 3.0s")
+	_check("colony_unlocked_full_accepted", _colony_accepts(_mutated(base, "research", _research_state([ResearchTreeScript.TECH_DEEP_DRILLING], {ResearchTreeScript.TECH_DEEP_DRILLING: 3.0}))), "finished node")
+	_check("colony_partial_progress_accepted", _colony_accepts(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 1.25}))), "1.25s is legal")
 	_check("colony_deposits_missing_rejected", not _colony_accepts(_mutated(base, "underground_deposits", null)))
 	_check("colony_deposits_nonempty_rejected", not _colony_accepts(_mutated(base, "underground_deposits", [{"deposit_id": "x"}])))
 	_check("colony_not_an_object_rejected", not bool(probe.call("deserialize", [1, 2, 3])), "array")
@@ -483,6 +511,91 @@ func _run_save_failure_checks() -> void:
 	_check("fail_retry_wrote_colony", (raw.get("colony_state", {}).get("buildings", []) as Array).size() == count_before, "retry wrote the same state")
 
 
+# ---------------------------------------------------- building view / redraw
+
+## Two saves the old signature could not tell apart: each holds exactly one bench as
+## `building:1`, each has `next_building_id == 2`, only the coordinates differ. A view
+## that keys off ids and counters stays on slot A's rectangles forever; one that keys
+## off the colony instance or the coordinates repaints.
+func _run_view_switch_checks() -> void:
+	_clear_slot(VIEW_A_SLOT)
+	_clear_slot(VIEW_B_SLOT)
+	var built_a: bool = await _build_view_slot(VIEW_A_SLOT, Vector2i(10, 10))
+	_check("view_slot_a_built", built_a, "one bench at (10,10)")
+	var built_b: bool = await _build_view_slot(VIEW_B_SLOT, Vector2i(16, 10))
+	_check("view_slot_b_built", built_b, "one bench at (16,10)")
+
+	var state_a: Dictionary = _read_raw_slot(VIEW_A_SLOT).get("colony_state", {})
+	var state_b: Dictionary = _read_raw_slot(VIEW_B_SLOT).get("colony_state", {})
+	var cells_a: Array = state_a.get("buildings", [])
+	var cells_b: Array = state_b.get("buildings", [])
+	_check("view_slots_share_id_count",
+		cells_a.size() == 1 and cells_b.size() == 1
+		and str((cells_a[0] as Dictionary).get("id", "")) == "building:1"
+		and str((cells_b[0] as Dictionary).get("id", "")) == "building:1",
+		"%s / %s" % [str(cells_a), str(cells_b)])
+	_check("view_slots_share_counter",
+		int(state_a.get("next_building_id", -1)) == 2 and int(state_b.get("next_building_id", -2)) == 2,
+		"%d vs %d" % [int(state_a.get("next_building_id", -1)), int(state_b.get("next_building_id", -2))])
+	_check("view_slots_differ_only_in_position",
+		int((cells_a[0] as Dictionary).get("x", -1)) != int((cells_b[0] as Dictionary).get("x", -1)),
+		"x %d vs %d" % [int((cells_a[0] as Dictionary).get("x", -1)), int((cells_b[0] as Dictionary).get("x", -1))])
+
+	_move_camera(Vector2i(13, 10))
+	var loaded_a: Dictionary = _controller.call("load_slot", VIEW_A_SLOT)
+	_check("view_load_a", bool(loaded_a.get("ok", false)), str(loaded_a.get("error", "")))
+	await _wait_frames(4)
+	var signature_a: String = str(_controller.call("building_view_signature"))
+	_check("view_a_count", int(_controller.call("drawn_building_count")) == 1, "drawn=%d" % int(_controller.call("drawn_building_count")))
+	_check("view_a_origin", _origins_match([Vector2i(10, 10)]), str(_controller.call("drawn_building_origins")))
+	await _shot("04_view_slot_a")
+
+	var loaded_b: Dictionary = _controller.call("load_slot", VIEW_B_SLOT)
+	_check("view_load_b", bool(loaded_b.get("ok", false)), str(loaded_b.get("error", "")))
+	await _wait_frames(4)
+	var signature_b: String = str(_controller.call("building_view_signature"))
+	_check("view_b_count", int(_controller.call("drawn_building_count")) == 1, "drawn=%d" % int(_controller.call("drawn_building_count")))
+	_check("view_b_origin_moved", _origins_match([Vector2i(16, 10)]), str(_controller.call("drawn_building_origins")))
+	# The two slots share every id and counter, so any signature that does not carry
+	# the instance or the coordinates collides here and the view keeps slot A's frame.
+	_check("view_signature_distinguishes_slots", signature_a != "" and signature_b != "" and signature_a != signature_b, "%s vs %s" % [signature_a, signature_b])
+	await _shot("05_view_slot_b")
+
+	# A forced repaint must repaint the current colony, not add to a running tally:
+	# two draws still report one building, not two.
+	var calls_before: int = int(_controller.call("building_draw_calls"))
+	_controller.call("queue_building_redraw")
+	await _wait_frames(2)
+	_controller.call("queue_building_redraw")
+	await _wait_frames(2)
+	var calls_after: int = int(_controller.call("building_draw_calls"))
+	_check("view_forced_redraws_ran", calls_after >= calls_before + 2, "%d -> %d" % [calls_before, calls_after])
+	_check("view_forced_redraw_count", int(_controller.call("drawn_building_count")) == int(_controller.call("building_count")), "drawn=%d buildings=%d" % [int(_controller.call("drawn_building_count")), int(_controller.call("building_count"))])
+	_check("view_forced_redraw_origin", _origins_match([Vector2i(16, 10)]), str(_controller.call("drawn_building_origins")))
+
+
+## Fresh world -> one bench -> real save. Uses the production save path so the two
+## view slots differ in nothing but the placement.
+func _build_view_slot(slot: String, origin: Vector2i) -> bool:
+	if not bool(_controller.call("start_new_world", slot)):
+		return false
+	await _wait_frames(20)
+	var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, origin)
+	if not bool(placed.get("ok", false)):
+		return false
+	return bool(_controller.call("save_slot", slot))
+
+
+func _origins_match(expected: Array) -> bool:
+	var actual: Array = _controller.call("drawn_building_origins")
+	if actual.size() != expected.size():
+		return false
+	for i in actual.size():
+		if Vector2i(actual[i]) != Vector2i(expected[i]):
+			return false
+	return true
+
+
 # ------------------------------------------------------------- restart modes
 
 func _run_prepare() -> void:
@@ -514,6 +627,14 @@ func _run_prepare() -> void:
 	_controller.call("set_colonist_work_period", 1, WORK_PERIOD)
 	_controller.call("teleport_colonist", 1, ExplorationScript.tile_center_world(IRON_TILE + Vector2i(1, 0)))
 	await _wait_frames(2)
+	# The mine command is refused for a tile the streamer has not loaded yet, and a
+	# cold start streams chunks over several frames. Waiting here removes the race
+	# without loosening the assertion below.
+	var iron_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(IRON_TILE)
+	var chunk_ready: bool = await _wait_until(func(): return bool(_controller.call("chunk_active", iron_chunk)), 700)
+	_check("prepare_iron_chunk_active", chunk_ready, str(iron_chunk))
+	var tile_ready: bool = await _wait_until(func(): return int(_controller.call("tile_state", IRON_TILE)) == ExplorationScript.VISIBLE, 300)
+	_check("prepare_iron_tile_visible", tile_ready, "state=%d" % int(_controller.call("tile_state", IRON_TILE)))
 	var mining: bool = bool(_controller.call("command_selected_mine", IRON_TILE))
 	var mined_ok: bool = await _wait_until(func(): return int((_controller.call("surface_ore_info", IRON_TILE) as Dictionary).get("remaining", -1)) == 2, 1500)
 	_check("prepare_ore_mined", mining and mined_ok, str(_controller.call("surface_ore_info", IRON_TILE)))
@@ -603,12 +724,13 @@ func _prepare_broken_slot() -> void:
 		"overlap":
 			(payload["colony_state"] as Dictionary)["buildings"] = _buildings_overlap()
 		"bad-research":
-			(payload["colony_state"] as Dictionary)["research"] = {
-				"unlocked": [ResearchTreeScript.TECH_SCANNER],
-				"progress": {ResearchTreeScript.TECH_SCANNER: 4.0},
-			}
+			(payload["colony_state"] as Dictionary)["research"] = _research_state([ResearchTreeScript.TECH_SCANNER], {ResearchTreeScript.TECH_SCANNER: 4.0})
 		"id-rollback":
 			(payload["colony_state"] as Dictionary)["next_building_id"] = 1
+		"missing-progress":
+			payload["colony_state"] = _colony_without_progress(ResearchTreeScript.TECH_SCANNER)
+		"locked-full-progress":
+			payload["colony_state"] = _colony_at_full_progress_but_locked()
 		"deposits":
 			(payload["colony_state"] as Dictionary)["underground_deposits"] = [{"deposit_id": "deposit:x"}]
 		_:
@@ -668,6 +790,24 @@ func _valid_colony_payload() -> Dictionary:
 	return colony.call("serialize")
 
 
+## A save whose progress block lost one node. serialize() always writes every node,
+## so this shape can only come from truncation or hand editing.
+func _colony_without_progress(tech_id: String) -> Dictionary:
+	var state: Dictionary = _valid_colony_payload()
+	var research_block: Dictionary = (state["research"] as Dictionary).duplicate(true)
+	(research_block["progress"] as Dictionary).erase(tech_id)
+	state["research"] = research_block
+	return state
+
+
+## Locked node parked exactly at its completion threshold: full progress but no
+## unlock, which the runtime can never produce.
+func _colony_at_full_progress_but_locked() -> Dictionary:
+	var state: Dictionary = _valid_colony_payload()
+	state["research"] = _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 3.0})
+	return state
+
+
 func _mutated(base: Dictionary, key: String, value: Variant) -> Dictionary:
 	var copy: Dictionary = base.duplicate(true)
 	if value == null:
@@ -679,6 +819,33 @@ func _mutated(base: Dictionary, key: String, value: Variant) -> Dictionary:
 
 func _colony_accepts(payload: Dictionary) -> bool:
 	return bool(ColonyStateScript.new().call("deserialize", payload))
+
+
+## Why a payload was refused. Asserting on the reason, not just on the refusal,
+## keeps every negative case from collapsing into "something was wrong".
+func _colony_error(payload: Variant) -> String:
+	var probe: Object = ColonyStateScript.new()
+	probe.call("deserialize", payload)
+	return str(probe.get("last_error"))
+
+
+## Research block shaped like serialize() output: every known node present. Tests
+## that only care about one field override it instead of writing a partial block,
+## so a missing-key rejection can never be mistaken for the rule under test.
+func _research_state(unlocked: Array, overrides: Dictionary = {}) -> Dictionary:
+	var progress: Dictionary = {}
+	for tech_id in ResearchTreeScript.all_ids():
+		progress[str(tech_id)] = 0.0
+	for key in overrides.keys():
+		progress[str(key)] = overrides[key]
+	return {"unlocked": unlocked, "progress": progress}
+
+
+## Same block with one node's key deleted, i.e. a truncated save.
+func _research_without(tech_id: String) -> Dictionary:
+	var state: Dictionary = _research_state([])
+	(state["progress"] as Dictionary).erase(tech_id)
+	return state
 
 
 func _buildings_two_same_id() -> Array:

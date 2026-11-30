@@ -905,6 +905,34 @@ func drawn_building_count() -> int:
 	return int(_building_view.get("drawn_buildings"))
 
 
+## Test helper: force one extra repaint without touching colony state, so a test can
+## prove the draw counters describe the current frame instead of its history.
+func queue_building_redraw() -> void:
+	if _building_view != null:
+		_building_view.call("queue_redraw")
+
+
+func building_draw_calls() -> int:
+	if _building_view == null:
+		return -1
+	return int(_building_view.get("draw_calls"))
+
+
+## Origins the building layer painted last, in draw order.
+func drawn_building_origins() -> Array:
+	if _building_view == null:
+		return []
+	return _building_view.get("drawn_origins")
+
+
+## What the building layer treats as "same picture". Two different slots must never
+## produce the same value unless they really would draw the same thing.
+func building_view_signature() -> String:
+	if _building_view == null or not _building_view.has_method("signature"):
+		return ""
+	return str(_building_view.call("signature"))
+
+
 func building_ids() -> Array:
 	return colony.call("building_ids") if colony != null else []
 

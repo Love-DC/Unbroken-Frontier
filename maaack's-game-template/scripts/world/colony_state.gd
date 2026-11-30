@@ -13,6 +13,10 @@ extends RefCounted
 ##   2. Every invariant that a save file could violate is re-checked here rather
 ##      than in the loader, so there is exactly one place that decides whether a
 ##      building id, a footprint or a research value is legal.
+##   3. Research progress is a complete record, never a sparse one: serialize()
+##      writes a value for every known node and deserialize() rejects a payload
+##      that omits any of them, because "missing" and "0 seconds" must not decode
+##      to the same thing. A locked node also cannot sit at full progress.
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
@@ -373,8 +377,6 @@ func deserialize(data: Variant) -> bool:
 		decoded_unlocked[tech_id] = true
 
 	var decoded_progress: Dictionary = {}
-	for tech_id in ResearchTreeScript.all_ids():
-		decoded_progress[str(tech_id)] = 0.0
 	for key in raw_progress.keys():
 		if not (key is String):
 			return _reject("research.progress has a non-string key")
@@ -389,14 +391,27 @@ func deserialize(data: Variant) -> bool:
 			return _reject("research.progress['%s'] is not a finite non-negative number" % tech_id)
 		decoded_progress[tech_id] = value
 
-	# Unlocking and progress must agree, and prerequisites must be unlocked:
-	# otherwise a hand-edited save could grant a scanner without deep drilling.
-	for tech_id in decoded_unlocked.keys():
-		var required: float = ResearchTreeScript.required_seconds(str(tech_id))
-		if float(decoded_progress.get(tech_id, 0.0)) + PROGRESS_EPSILON < required:
-			return _reject("research '%s' is unlocked without the required progress" % str(tech_id))
-		if not ResearchTreeScript.prereqs_met(str(tech_id), decoded_unlocked):
-			return _reject("research '%s' is unlocked without its prerequisite" % str(tech_id))
+	# serialize() always writes every known node, so a missing key is not "0 seconds",
+	# it is a truncated save. Defaulting it to 0.0 would silently drop research.
+	for tech_id in ResearchTreeScript.all_ids():
+		var required_id: String = str(tech_id)
+		if not raw_progress.has(required_id):
+			return _reject("research.progress is missing '%s'" % required_id)
+
+	# Unlocking and progress must agree in both directions, and prerequisites must be
+	# unlocked: otherwise a hand-edited save could grant a scanner without deep
+	# drilling, or park a node at full progress while keeping it locked.
+	for tech_id in ResearchTreeScript.all_ids():
+		var tech: String = str(tech_id)
+		var required: float = ResearchTreeScript.required_seconds(tech)
+		var progress: float = float(decoded_progress.get(tech, 0.0))
+		if decoded_unlocked.has(tech):
+			if progress + PROGRESS_EPSILON < required:
+				return _reject("research '%s' is unlocked without the required progress" % tech)
+			if not ResearchTreeScript.prereqs_met(tech, decoded_unlocked):
+				return _reject("research '%s' is unlocked without its prerequisite" % tech)
+		elif required > 0.0 and progress + PROGRESS_EPSILON >= required:
+			return _reject("research '%s' has full progress but is not unlocked" % tech)
 
 	if not (payload.get("underground_deposits") is Array):
 		return _reject("underground_deposits is not an array")
