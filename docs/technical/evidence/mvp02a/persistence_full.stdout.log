@@ -1,0 +1,91 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[EXPECTED_FAILURE_INJECTION] world.json replaced by a directory; the next WorldSave error is deliberate
+[PERSIST_REPORT] user://mvp02a_persistence_report.json
+[PERSIST_CHECKS]
+[PASS] initial_chunks_loaded active=49
+[PASS] t1_chunk_active chunk=(1, 1)
+[PASS] t1_tile_edit_applied before=3 generated=3
+[PASS] t1_edit_differs_from_generation before=3 generated=3
+[PASS] t1_save_ok 
+[PASS] t1_saved_chunk_count count=1
+[PASS] t1_file_tile_from_new_instance file_tile=5 expected=5
+[PASS] t1_session_holds_chunk slot=mvp02a_active
+[PASS] t2_chunk_active_before chunk=(0, 0)
+[PASS] t2_tile_edit_applied generated=1
+[PASS] t2_chunk_left_active frames=25
+[PASS] t2_chunk_reached_cache chunk=(0, 0)
+[PASS] t2_unload_counter_increased before=0 after=25
+[PASS] t2_save_ok 
+[PASS] t2_load_world_ok 
+[PASS] t2_cache_cleared_by_rebind cache=0
+[PASS] t2_file_tile_from_new_instance file_tile=5
+[PASS] t2_chunk_active_again frames=1
+[PASS] t2_active_tile_restored restored=5
+[PASS] t2_value_is_not_regenerated restored=5 generated=1
+[PASS] t3_tile_edit_applied generated=2
+[PASS] t3_chunk_was_cached_after_unload steps=13
+[PASS] t3_chunk_evicted_from_cache cache_size=256 limit=256
+[PASS] t3_eviction_counter { "cache_size": 256, "cache_limit": 256, "evicted_modified_staged": 1, "evicted_unmodified": 93 }
+[PASS] t3_save_ok 
+[PASS] t3_file_tile_from_new_instance file_tile=5 expected=5
+[PASS] t4_chunk_active_before chunk=(2, 2)
+[PASS] t4_tile_edit_applied chunk=(2, 2)
+[PASS] t4_erase_queued_before_save chunk=(2, 2) queue=37
+[PASS] t4_chunk_not_active_while_queued chunk=(2, 2)
+[PASS] t4_save_ok 
+[PASS] t4_file_tile_from_new_instance file_tile=5 expected=5
+[PASS] t5_tile_edit_applied chunk=(3, 3)
+[PASS] t5_chunk_unloaded_to_cache chunk=(3, 3)
+[PASS] t5_apply_queued_before_save chunk=(3, 3) queue=94
+[PASS] t5_chunk_not_active_yet chunk=(3, 3)
+[PASS] t5_save_ok 
+[PASS] t5_file_tile_from_new_instance file_tile=5 expected=5
+[PASS] t6_chunk_is_negative chunk=(-6, -7)
+[PASS] t6_world_to_chunk_roundtrip chunk=(-6, -7)
+[PASS] t6_chunk_active chunk=(-6, -7)
+[PASS] t6_tile_edit_applied chunk=(-6, -7)
+[PASS] t6_save_ok 
+[PASS] t6_file_key_present ["-6,-7"]
+[PASS] t6_file_tile_from_new_instance file_tile=5
+[PASS] t6_load_world_ok 
+[PASS] t6_in_memory_tile_restored tile=5
+[PASS] t7_round1_edit chunk=1,1
+[PASS] t7_round1_save 
+[PASS] t7_round2_edit chunk=2,1
+[PASS] t7_round2_save 
+[PASS] t7_round2_file_has_both ["-6,-7", "1,1", "2,1"]
+[PASS] t7_load_ok 
+[PASS] t7_restored_a tile
+[PASS] t7_restored_b tile
+[PASS] t7_round3_edit chunk=3,1
+[PASS] t7_round3_save 
+[PASS] t7_round3_file_has_all ["-6,-7", "1,1", "2,1", "3,1"]
+[PASS] t7_round3_file_tile_a tile
+[PASS] t7_round3_file_tile_c tile
+[PASS] t8_tile_edit_applied chunk=1,2
+[PASS] t8_failure_target_created world.json is a directory
+[PASS] t8_save_reports_failure cannot replace user://saves/mvp02a_fail/world.json (rename error 1)
+[PASS] t8_error_is_diagnostic cannot replace user://saves/mvp02a_fail/world.json (rename error 1)
+[PASS] t8_dirty_flag_preserved ["1,2"]
+[PASS] t8_session_keeps_chunk chunk=1,2
+[PASS] t8_no_tmp_file_left tmp cleaned
+[PASS] t8_retry_succeeds 
+[PASS] t8_file_tile_after_retry file_tile=3
+[PASS] t9_files_written 
+[PASS] t9_matching_version_loads 
+[PASS] t9_matching_marks_compatible flag
+[PASS] t9_missing_version_fails missing generator_version: cannot verify terrain compatibility
+[PASS] t9_missing_version_reason missing generator_version: cannot verify terrain compatibility
+[PASS] t9_mismatched_version_fails generator version mismatch: 999 (expected 1)
+[PASS] t9_mismatched_version_reason generator version mismatch: 999 (expected 1)
+[PASS] t10_files_written 
+[PASS] t10_missing_exploration_loads 
+[PASS] t10_missing_exploration_flagged legacy flag
+[PASS] t10_missing_exploration_empty empty dict
+[PASS] t10_present_exploration_loads 
+[PASS] t10_present_exploration_not_legacy legacy flag
+[PASS] t10_present_exploration_preserved cells=2
+
+[MVP02A_PERSISTENCE_RESULT] ok=true passed=83/83 mode=full

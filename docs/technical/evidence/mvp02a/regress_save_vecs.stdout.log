@@ -1,0 +1,17 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[SAVE_CHECK] a4_restore=true
+[SAVE_CHECK] a4_diff_zero=true
+[SAVE_CHECK] save_world=true
+[SAVE_CHECK] load_world_ok=true
+[SAVE_CHECK] load_version=true
+[SAVE_CHECK] load_seed=true
+[SAVE_CHECK] load_camera_chunk=true
+[SAVE_CHECK] load_modified_count=true
+[SAVE_CHECK] has_modified_chunk=true
+[SAVE_CHECK] load_modified_hash=true
+[SAVE_CHECK] chunk_was_modified=true
+[SAVE_CHECK] version_guard=true
+[SAVE_RESULT] backend=vecs ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "version_guard": true }
+[SAVE_REPORT] user://save_roundtrip_report.json

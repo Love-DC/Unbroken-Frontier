@@ -1,0 +1,43 @@
+{
+  "checks": {
+    "v_autoload_generator_compatible": {
+      "detail": "flag",
+      "ok": true
+    },
+    "v_autoload_restored_chunks": {
+      "detail": "restored=1",
+      "ok": true
+    },
+    "v_autoload_session_loaded": {
+      "detail": "",
+      "ok": true
+    },
+    "v_chunk_active_after_restart": {
+      "detail": "chunk=(0, 0)",
+      "ok": true
+    },
+    "v_disk_provider_used": {
+      "detail": "disk_hits=1",
+      "ok": true
+    },
+    "v_session_modified_count": {
+      "detail": "count=1",
+      "ok": true
+    },
+    "v_tile_not_regenerated": {
+      "detail": "tile=5 generated=1",
+      "ok": true
+    },
+    "v_tile_restored_from_disk": {
+      "detail": "tile=5 expected=5",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "generated_tile": 1,
+  "mode": "verify",
+  "notes": [],
+  "ok": true,
+  "os": "Windows",
+  "tile_after_restart": 5
+}

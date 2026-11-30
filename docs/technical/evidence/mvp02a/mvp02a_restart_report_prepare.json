@@ -1,0 +1,38 @@
+{
+  "before_tile": 1,
+  "checks": {
+    "p_edit_applied": {
+      "detail": "chunk=(0, 0) local=(10, 10)",
+      "ok": true
+    },
+    "p_edit_differs_from_generation": {
+      "detail": "generated=1",
+      "ok": true
+    },
+    "p_file_tile": {
+      "detail": "file_tile=5",
+      "ok": true
+    },
+    "p_save_ok": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "file_tile": 5,
+  "generated_tile": 1,
+  "mode": "prepare",
+  "notes": [
+    "session bootstrap mvp02a_restart ok=true slot=mvp02a_restart"
+  ],
+  "ok": true,
+  "os": "Windows",
+  "restart_chunk": "0,0",
+  "restart_local": [
+    10,
+    10
+  ],
+  "restart_slot": "mvp02a_restart",
+  "save_ok": true,
+  "written_tile": 5
+}

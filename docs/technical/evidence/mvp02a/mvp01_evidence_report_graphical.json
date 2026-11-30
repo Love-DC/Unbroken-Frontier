@@ -1,0 +1,160 @@
+{
+  "checks": {
+    "apply_exploration": {
+      "detail": "",
+      "ok": true
+    },
+    "exploration_roundtrip": {
+      "detail": "restored=4749 expected=4749",
+      "ok": true
+    },
+    "explored_tile_rendered_dim": {
+      "detail": "kind=dim",
+      "ok": true
+    },
+    "left_click_select": {
+      "detail": "selected=0",
+      "ok": true
+    },
+    "legacy_exploration_default": {
+      "detail": "legacy flag",
+      "ok": true
+    },
+    "legacy_save_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_save_written": {
+      "detail": "",
+      "ok": true
+    },
+    "load_world": {
+      "detail": "",
+      "ok": true
+    },
+    "negative_coords": {
+      "detail": "chunk=(-2, -1)",
+      "ok": true
+    },
+    "negative_explored": {
+      "detail": "state=2",
+      "ok": true
+    },
+    "reload_chunk_active_again": {
+      "detail": "chunk=(-2, -1)",
+      "ok": true
+    },
+    "restore_colonist_tile_visible": {
+      "detail": "state=2",
+      "ok": true
+    },
+    "restore_tile_explored_after_leave": {
+      "detail": "state=1",
+      "ok": true
+    },
+    "restore_tile_rendered_dim_after_leave": {
+      "detail": "kind=dim",
+      "ok": true
+    },
+    "restore_tile_rendered_normal": {
+      "detail": "kind=normal",
+      "ok": true
+    },
+    "reveal_on_move": {
+      "detail": "target=2",
+      "ok": true
+    },
+    "right_click_command_accepted": {
+      "detail": "",
+      "ok": true
+    },
+    "right_click_move": {
+      "detail": "from=(24.0, 24.0) to=(792.0, 24.0)",
+      "ok": true
+    },
+    "save_contains_exploration": {
+      "detail": "cells=4749",
+      "ok": true
+    },
+    "save_world": {
+      "detail": "",
+      "ok": true
+    },
+    "shot_01_initial_three_states": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp02a/shot_01_initial_three_states.png",
+      "ok": true
+    },
+    "shot_02_after_move_revealed": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp02a/shot_02_after_move_revealed.png",
+      "ok": true
+    },
+    "shot_03_explored_but_dim": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp02a/shot_03_explored_but_dim.png",
+      "ok": true
+    },
+    "shot_04_negative_coords": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp02a/shot_04_negative_coords.png",
+      "ok": true
+    },
+    "shot_05_after_save_restore": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp02a/shot_05_after_save_restore.png",
+      "ok": true
+    },
+    "shot_06_restore_visible_normal": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp02a/shot_06_restore_visible_normal.png",
+      "ok": true
+    },
+    "shot_07_restore_dim_after_leave": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp02a/shot_07_restore_dim_after_leave.png",
+      "ok": true
+    },
+    "state_explored_dim": {
+      "detail": "old=1",
+      "ok": true
+    },
+    "state_unexplored": {
+      "detail": "far=0",
+      "ok": true
+    },
+    "state_visible": {
+      "detail": "center=2",
+      "ok": true
+    },
+    "union_keeps_visible": {
+      "detail": "union_tile=2",
+      "ok": true
+    },
+    "union_multiple_colonists": {
+      "detail": "colonists=2",
+      "ok": true
+    },
+    "unload_chunk_left_active": {
+      "detail": "chunk=(-2, -1)",
+      "ok": true
+    },
+    "unload_count_increased": {
+      "detail": "before=7 after=37",
+      "ok": true
+    },
+    "unload_record_chunk_active_before": {
+      "detail": "chunk=(-2, -1)",
+      "ok": true
+    },
+    "unload_record_tile_valid": {
+      "detail": "tile=(-40, -25) state=2",
+      "ok": true
+    },
+    "unload_reload_keeps_exact_tile": {
+      "detail": "tile=(-40, -25) state=2",
+      "ok": true
+    },
+    "unload_reload_rendered_not_black": {
+      "detail": "kind=normal",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "ok": true,
+  "os": "Windows",
+  "timings": {}
+}

@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PERSIST_REPORT] user://mvp02a_restart_report.json
+[PERSIST_CHECKS]
+[PASS] p_edit_applied chunk=(0, 0) local=(10, 10)
+[PASS] p_edit_differs_from_generation generated=1
+[PASS] p_save_ok 
+[PASS] p_file_tile file_tile=5
+
+[MVP02A_PREPARE_RESULT] ok=true passed=4/4 mode=prepare

@@ -1,0 +1,350 @@
+{
+  "checks": {
+    "initial_chunks_loaded": {
+      "detail": "active=49",
+      "ok": true
+    },
+    "t10_files_written": {
+      "detail": "",
+      "ok": true
+    },
+    "t10_missing_exploration_empty": {
+      "detail": "empty dict",
+      "ok": true
+    },
+    "t10_missing_exploration_flagged": {
+      "detail": "legacy flag",
+      "ok": true
+    },
+    "t10_missing_exploration_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "t10_present_exploration_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "t10_present_exploration_not_legacy": {
+      "detail": "legacy flag",
+      "ok": true
+    },
+    "t10_present_exploration_preserved": {
+      "detail": "cells=2",
+      "ok": true
+    },
+    "t1_chunk_active": {
+      "detail": "chunk=(1, 1)",
+      "ok": true
+    },
+    "t1_edit_differs_from_generation": {
+      "detail": "before=3 generated=3",
+      "ok": true
+    },
+    "t1_file_tile_from_new_instance": {
+      "detail": "file_tile=5 expected=5",
+      "ok": true
+    },
+    "t1_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t1_saved_chunk_count": {
+      "detail": "count=1",
+      "ok": true
+    },
+    "t1_session_holds_chunk": {
+      "detail": "slot=mvp02a_active",
+      "ok": true
+    },
+    "t1_tile_edit_applied": {
+      "detail": "before=3 generated=3",
+      "ok": true
+    },
+    "t2_active_tile_restored": {
+      "detail": "restored=5",
+      "ok": true
+    },
+    "t2_cache_cleared_by_rebind": {
+      "detail": "cache=0",
+      "ok": true
+    },
+    "t2_chunk_active_again": {
+      "detail": "frames=1",
+      "ok": true
+    },
+    "t2_chunk_active_before": {
+      "detail": "chunk=(0, 0)",
+      "ok": true
+    },
+    "t2_chunk_left_active": {
+      "detail": "frames=25",
+      "ok": true
+    },
+    "t2_chunk_reached_cache": {
+      "detail": "chunk=(0, 0)",
+      "ok": true
+    },
+    "t2_file_tile_from_new_instance": {
+      "detail": "file_tile=5",
+      "ok": true
+    },
+    "t2_load_world_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t2_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t2_tile_edit_applied": {
+      "detail": "generated=1",
+      "ok": true
+    },
+    "t2_unload_counter_increased": {
+      "detail": "before=0 after=25",
+      "ok": true
+    },
+    "t2_value_is_not_regenerated": {
+      "detail": "restored=5 generated=1",
+      "ok": true
+    },
+    "t3_chunk_evicted_from_cache": {
+      "detail": "cache_size=256 limit=256",
+      "ok": true
+    },
+    "t3_chunk_was_cached_after_unload": {
+      "detail": "steps=13",
+      "ok": true
+    },
+    "t3_eviction_counter": {
+      "detail": "{ \"cache_size\": 256, \"cache_limit\": 256, \"evicted_modified_staged\": 1, \"evicted_unmodified\": 93 }",
+      "ok": true
+    },
+    "t3_file_tile_from_new_instance": {
+      "detail": "file_tile=5 expected=5",
+      "ok": true
+    },
+    "t3_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t3_tile_edit_applied": {
+      "detail": "generated=2",
+      "ok": true
+    },
+    "t4_chunk_active_before": {
+      "detail": "chunk=(2, 2)",
+      "ok": true
+    },
+    "t4_chunk_not_active_while_queued": {
+      "detail": "chunk=(2, 2)",
+      "ok": true
+    },
+    "t4_erase_queued_before_save": {
+      "detail": "chunk=(2, 2) queue=37",
+      "ok": true
+    },
+    "t4_file_tile_from_new_instance": {
+      "detail": "file_tile=5 expected=5",
+      "ok": true
+    },
+    "t4_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t4_tile_edit_applied": {
+      "detail": "chunk=(2, 2)",
+      "ok": true
+    },
+    "t5_apply_queued_before_save": {
+      "detail": "chunk=(3, 3) queue=94",
+      "ok": true
+    },
+    "t5_chunk_not_active_yet": {
+      "detail": "chunk=(3, 3)",
+      "ok": true
+    },
+    "t5_chunk_unloaded_to_cache": {
+      "detail": "chunk=(3, 3)",
+      "ok": true
+    },
+    "t5_file_tile_from_new_instance": {
+      "detail": "file_tile=5 expected=5",
+      "ok": true
+    },
+    "t5_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t5_tile_edit_applied": {
+      "detail": "chunk=(3, 3)",
+      "ok": true
+    },
+    "t6_chunk_active": {
+      "detail": "chunk=(-6, -7)",
+      "ok": true
+    },
+    "t6_chunk_is_negative": {
+      "detail": "chunk=(-6, -7)",
+      "ok": true
+    },
+    "t6_file_key_present": {
+      "detail": "[\"-6,-7\"]",
+      "ok": true
+    },
+    "t6_file_tile_from_new_instance": {
+      "detail": "file_tile=5",
+      "ok": true
+    },
+    "t6_in_memory_tile_restored": {
+      "detail": "tile=5",
+      "ok": true
+    },
+    "t6_load_world_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t6_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t6_tile_edit_applied": {
+      "detail": "chunk=(-6, -7)",
+      "ok": true
+    },
+    "t6_world_to_chunk_roundtrip": {
+      "detail": "chunk=(-6, -7)",
+      "ok": true
+    },
+    "t7_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "t7_restored_a": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t7_restored_b": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t7_round1_edit": {
+      "detail": "chunk=1,1",
+      "ok": true
+    },
+    "t7_round1_save": {
+      "detail": "",
+      "ok": true
+    },
+    "t7_round2_edit": {
+      "detail": "chunk=2,1",
+      "ok": true
+    },
+    "t7_round2_file_has_both": {
+      "detail": "[\"-6,-7\", \"1,1\", \"2,1\"]",
+      "ok": true
+    },
+    "t7_round2_save": {
+      "detail": "",
+      "ok": true
+    },
+    "t7_round3_edit": {
+      "detail": "chunk=3,1",
+      "ok": true
+    },
+    "t7_round3_file_has_all": {
+      "detail": "[\"-6,-7\", \"1,1\", \"2,1\", \"3,1\"]",
+      "ok": true
+    },
+    "t7_round3_file_tile_a": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t7_round3_file_tile_c": {
+      "detail": "tile",
+      "ok": true
+    },
+    "t7_round3_save": {
+      "detail": "",
+      "ok": true
+    },
+    "t8_dirty_flag_preserved": {
+      "detail": "[\"1,2\"]",
+      "ok": true
+    },
+    "t8_error_is_diagnostic": {
+      "detail": "cannot replace user://saves/mvp02a_fail/world.json (rename error 1)",
+      "ok": true
+    },
+    "t8_failure_target_created": {
+      "detail": "world.json is a directory",
+      "ok": true
+    },
+    "t8_file_tile_after_retry": {
+      "detail": "file_tile=3",
+      "ok": true
+    },
+    "t8_no_tmp_file_left": {
+      "detail": "tmp cleaned",
+      "ok": true
+    },
+    "t8_retry_succeeds": {
+      "detail": "",
+      "ok": true
+    },
+    "t8_save_reports_failure": {
+      "detail": "cannot replace user://saves/mvp02a_fail/world.json (rename error 1)",
+      "ok": true
+    },
+    "t8_session_keeps_chunk": {
+      "detail": "chunk=1,2",
+      "ok": true
+    },
+    "t8_tile_edit_applied": {
+      "detail": "chunk=1,2",
+      "ok": true
+    },
+    "t9_files_written": {
+      "detail": "",
+      "ok": true
+    },
+    "t9_matching_marks_compatible": {
+      "detail": "flag",
+      "ok": true
+    },
+    "t9_matching_version_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "t9_mismatched_version_fails": {
+      "detail": "generator version mismatch: 999 (expected 1)",
+      "ok": true
+    },
+    "t9_mismatched_version_reason": {
+      "detail": "generator version mismatch: 999 (expected 1)",
+      "ok": true
+    },
+    "t9_missing_version_fails": {
+      "detail": "missing generator_version: cannot verify terrain compatibility",
+      "ok": true
+    },
+    "t9_missing_version_reason": {
+      "detail": "missing generator_version: cannot verify terrain compatibility",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "full",
+  "notes": [
+    "session bootstrap mvp02a_active ok=true slot=mvp02a_active",
+    "session bootstrap mvp02a_unload ok=true slot=mvp02a_unload",
+    "session bootstrap mvp02a_lru ok=true slot=mvp02a_lru",
+    "session bootstrap mvp02a_erase ok=true slot=mvp02a_erase",
+    "session bootstrap mvp02a_apply ok=true slot=mvp02a_apply",
+    "session bootstrap mvp02a_negative ok=true slot=mvp02a_negative",
+    "session bootstrap mvp02a_repeat ok=true slot=mvp02a_repeat",
+    "session bootstrap mvp02a_fail ok=true slot=mvp02a_fail"
+  ],
+  "ok": true,
+  "os": "Windows"
+}
