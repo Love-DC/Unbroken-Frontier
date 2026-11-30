@@ -1,0 +1,19 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[CHUNK_CHECK] chunk_key_negative=true
+[CHUNK_CHECK] world_to_chunk_negative=true
+[CHUNK_CHECK] world_to_chunk_zero=true
+[CHUNK_CHECK] world_to_local_negative=true
+[CHUNK_CHECK] chunk_origin=true
+[CHUNK_CHECK] a2_hash_0_0=true
+[CHUNK_CHECK] a2_hash_-1_0=true
+[CHUNK_CHECK] a2_hash_0_-1=true
+[CHUNK_CHECK] a2_hash_-1_-1=true
+[CHUNK_CHECK] a2_hash_17_-23=true
+[CHUNK_CHECK] a2_hash_after_1000=true
+[CHUNK_CHECK] a3_edge_mismatch_zero=true
+[CHUNK_CORE_RESULT] ok=true checks={ "chunk_key_negative": true, "world_to_chunk_negative": true, "world_to_chunk_zero": true, "world_to_local_negative": true, "chunk_origin": true, "a2_hash_0_0": true, "a2_hash_-1_0": true, "a2_hash_0_-1": true, "a2_hash_-1_-1": true, "a2_hash_17_-23": true, "a2_hash_after_1000": true, "a3_edge_mismatch_zero": true }
+[CHUNK_CORE_REPORT] user://chunk_core_report.json
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

@@ -18,7 +18,9 @@ func _init(slot_: String = "default") -> void:
 func _path() -> String:
 	return "%s%s/world.json" % [SAVE_ROOT, slot]
 
-func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Dictionary, modified_chunks: Array) -> bool:
+## exploration_data is optional. VERSION stays 1 so legacy saves remain valid:
+## the new field is additive and absent on old saves.
+func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Dictionary, modified_chunks: Array, exploration_data: Dictionary = {}) -> bool:
 	var dir_ok: bool = DirAccess.make_dir_recursive_absolute("%s%s" % [SAVE_ROOT, slot]) == OK
 	if not dir_ok:
 		push_error("[WorldSave] cannot create save directory for slot " + slot)
@@ -38,6 +40,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"world_time": world_time,
 		"ecs_snapshot": ecs_snapshot,
 		"modified_chunks": _serialize_modified(),
+		"exploration": exploration_data,
 	}
 	var f: FileAccess = FileAccess.open(_path(), FileAccess.WRITE)
 	if f == null:
@@ -69,6 +72,14 @@ func load_world() -> Dictionary:
 		var chunk: Object = ChunkDataScript.new()
 		if chunk.call("deserialize", item):
 			_modified[str(chunk.key)] = chunk
+	# Legacy saves have no exploration field; default to empty so callers can
+	# deserialize without a special case. Missing/invalid values never crash.
+	var legacy_exploration: bool = not data.has("exploration")
+	var exploration_v: Variant = data.get("exploration", null)
+	if not (exploration_v is Dictionary):
+		exploration_v = {}
+	data["exploration"] = exploration_v
+	data["legacy_exploration"] = legacy_exploration
 	data["ok"] = true
 	return data
 

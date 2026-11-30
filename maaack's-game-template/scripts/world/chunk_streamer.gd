@@ -2,6 +2,22 @@ class_name ChunkStreamer
 extends Node
 
 ## Main-thread-only chunk streaming. Background tasks return pure ChunkData.
+##
+## TileMap writes from chunk apply (generated / cached / disk) and chunk erase
+## (unload) share ONE per-frame budget of MAX_TILE_OPERATIONS_PER_FRAME.
+## Apply and erase requests enter the same FIFO queue so neither loading nor
+## unloading can starve the other. The scheduler services exactly one queue
+## entry per frame, and one chunk is 32x32 = 1024 cells, so a whole chunk erase
+## (1024 operations) completes within a single frame under the current budget.
+## If an erase request is still queued and not yet executed, a chunk that
+## re-enters the load radius cancels that request and is re-applied from its
+## preserved ChunkData, so no cell is left blank or applied twice.
+##
+## Not covered here: ChunkView.refresh_tiles() writes issued by FogController
+## for fog repaint do not go through this budget.
+## Not exercised: an interrupted (half-done) erase. ChunkView keeps a resumable
+## erase cursor, but the erase always runs with the full 1024 budget and
+## finishes in one call, so "erase to half, then cancel" is not tested.
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
@@ -21,6 +37,12 @@ var _results: Dictionary = {}
 var _result_mutex: Mutex = Mutex.new()
 var _next_job_id: int = 1
 
+## Unified FIFO queue of TileMap operations. Entries are either
+## {"kind":"apply","key":String,"coord":Vector2i,"data":Object} or
+## {"kind":"erase","key":String,"coord":Vector2i,"data":Object,"state":Dictionary}.
+var _ops: Array[Dictionary] = []
+var _queued_keys: Dictionary = {}
+
 var _view: Object = null
 var _camera: Camera2D = null
 var _disk_provider: Object = null
@@ -33,6 +55,13 @@ var _disk_hits: int = 0
 var _last_gen_ms: float = 0.0
 var _tile_ops_last_frame: int = 0
 var _applied_this_frame: int = 0
+var _polled_this_frame: int = 0
+var _max_frame_ops: int = 0
+var _budget_exceeded_count: int = 0
+var _frame_ops_log: Array[int] = []
+var _queued_apply_this_frame: int = 0
+var _queued_erase_this_frame: int = 0
+var _requested_load_this_frame: int = 0
 
 func _ready() -> void:
 	if _view == null:
@@ -49,13 +78,21 @@ func set_camera(camera: Camera2D) -> void:
 func set_disk_provider(provider: Object) -> void:
 	_disk_provider = provider
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	_tile_ops_last_frame = 0
 	_applied_this_frame = 0
+	_polled_this_frame = 0
+	_queued_apply_this_frame = 0
+	_queued_erase_this_frame = 0
+	_requested_load_this_frame = 0
 	var center: Vector2i = _camera_chunk()
 	_update_ranges(center)
 	_poll_one_completed()
-	_flush_dirty()
+	_drain_one_op()
+	_max_frame_ops = maxi(_max_frame_ops, _tile_ops_last_frame)
+	_frame_ops_log.append(_tile_ops_last_frame)
+	if _frame_ops_log.size() > 8192:
+		_frame_ops_log.pop_front()
 
 func _camera_chunk() -> Vector2i:
 	if _camera == null:
@@ -67,32 +104,47 @@ func _camera_chunk() -> Vector2i:
 func _in_radius(c: Vector2i, center: Vector2i, radius: int) -> bool:
 	return absi(c.x - center.x) <= radius and absi(c.y - center.y) <= radius
 
+## Shared per-frame budget guard. One chunk is 32x32 = 1024 tile operations.
+## Used by the apply branch of the unified queue; the erase branch spends only
+## the remaining budget and resumes on later frames.
+func _can_apply_chunk() -> bool:
+	if _applied_this_frame >= MAX_CHUNK_GENERATIONS_PER_FRAME:
+		return false
+	var ops_per_chunk: int = CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE
+	return _tile_ops_last_frame + ops_per_chunk <= MAX_TILE_OPERATIONS_PER_FRAME
+
+
 func _update_ranges(center: Vector2i) -> void:
-	var keep: Dictionary = {}
 	for dx in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
 		for dy in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
 			var c := Vector2i(center.x + dx, center.y + dy)
 			var key: String = CoordsScript.chunk_key(c)
-			keep[key] = c
 			if _active.has(key) or _is_pending_key(key):
 				continue
+			# The erase request is still sitting in the queue (not executed yet):
+			# cancel it and reuse the preserved data instead of regenerating.
+			var erasing_data: Object = _cancel_erase(key)
+			if erasing_data != null:
+				_queue_apply(key, c, erasing_data)
+				continue
+			if _queued_keys.has(key):
+				continue
 			if _cached.has(key):
-				var data: Object = _take_cached(key)
-				_apply_chunk(data, c, key)
+				_queue_apply(key, c, _take_cached(key))
 				_cache_hits += 1
 				continue
 			if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") and bool(_disk_provider.call("has_modified_chunk", key)):
 				var disk_data: Object = _disk_provider.call("load_modified_chunk", key)
 				if disk_data != null:
-					_apply_chunk(disk_data, c, key)
+					_queue_apply(key, c, disk_data)
 					_disk_hits += 1
 					continue
 			_enqueue(c, key)
 
 	for key in _active.keys():
-		var c: Vector2i = _active[key].coord
+		var c: Vector2i = (_active[key] as Object).coord
 		if not _in_radius(c, center, UNLOAD_RADIUS):
-			_unload(key)
+			_queue_erase(key)
 
 func _is_pending_key(key: String) -> bool:
 	for info in _pending.values():
@@ -103,6 +155,7 @@ func _is_pending_key(key: String) -> bool:
 func _enqueue(c: Vector2i, key: String) -> void:
 	if _pending.size() >= MAX_CHUNK_GENERATIONS_PER_FRAME * 16:
 		return
+	_requested_load_this_frame += 1
 	var job_id: int = _next_job_id
 	_next_job_id += 1
 	var job: Object = ChunkJobScript.new()
@@ -113,7 +166,7 @@ func _enqueue(c: Vector2i, key: String) -> void:
 	_pending[task_id] = {"coord": c, "key": key, "job": job, "job_id": job_id, "started_ms": Time.get_ticks_msec()}
 
 func _poll_one_completed() -> void:
-	if _applied_this_frame >= MAX_CHUNK_GENERATIONS_PER_FRAME:
+	if _polled_this_frame >= MAX_CHUNK_GENERATIONS_PER_FRAME:
 		return
 	for task_id in _pending.keys():
 		if not WorkerThreadPool.is_task_completed(int(task_id)):
@@ -126,32 +179,110 @@ func _poll_one_completed() -> void:
 		_results.erase(job_id)
 		_result_mutex.unlock()
 		_pending.erase(int(task_id))
+		_polled_this_frame += 1
 		_last_gen_ms = float(Time.get_ticks_msec() - int(info.get("started_ms", Time.get_ticks_msec())))
 		_generated_count += 1
 		if result is Object:
-			_apply_chunk(result, info.get("coord", Vector2i.ZERO), str(info.get("key", "")))
+			_queue_apply(str(info.get("key", "")), info.get("coord", Vector2i.ZERO), result)
 		return
 
+## --- Unified FIFO TileMap operation queue ---------------------------------
+
+func _queue_apply(key: String, c: Vector2i, data: Object) -> void:
+	if data == null or _queued_keys.has(key):
+		return
+	_queued_keys[key] = true
+	_requested_load_this_frame += 1
+	_queued_apply_this_frame += 1
+	_ops.append({"kind": "apply", "key": key, "coord": c, "data": data})
+
+
+func _queue_erase(key: String) -> void:
+	if not _active.has(key) or _queued_keys.has(key):
+		return
+	var data: Object = _active[key]
+	var state: Dictionary = {"key": key, "coord": data.coord, "next": 0, "total": 0}
+	if _view != null and _view.has_method("begin_erase"):
+		state = _view.call("begin_erase", data)
+	_queued_keys[key] = true
+	_queued_erase_this_frame += 1
+	_ops.append({"kind": "erase", "key": key, "coord": data.coord, "data": data, "state": state})
+	# It is no longer an active chunk, but it is not cached/finished until the
+	# queued erase executes and reaches _finish_erase().
+	_active.erase(key)
+
+
+## Cancel a queued erase when its chunk re-enters the load radius. Returns the
+## preserved ChunkData so callers can repaint it instead of regenerating.
+func _cancel_erase(key: String) -> Object:
+	for i in range(_ops.size()):
+		var op: Dictionary = _ops[i]
+		if str(op.get("kind", "")) == "erase" and str(op.get("key", "")) == key:
+			var data: Object = op.get("data", null)
+			_ops.remove_at(i)
+			_queued_keys.erase(key)
+			return data
+	return null
+
+
+## Process at most one queued operation per frame under the shared budget.
+func _drain_one_op() -> void:
+	if _ops.is_empty():
+		return
+	var op: Dictionary = _ops[0]
+	var key: String = str(op.get("key", ""))
+	var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
+	if remaining <= 0:
+		return
+	var kind: String = str(op.get("kind", ""))
+	if kind == "apply":
+		if not _can_apply_chunk():
+			return
+		_apply_chunk(op.get("data", null), op.get("coord", Vector2i.ZERO), key)
+		_ops.remove_at(0)
+		_queued_keys.erase(key)
+		return
+	if kind == "erase":
+		var state: Dictionary = op.get("state", {})
+		var used: int = 0
+		if _view != null and _view.has_method("erase_chunk_partial"):
+			used = int(_view.call("erase_chunk_partial", state, remaining))
+		_tile_ops_last_frame += used
+		if _view == null or int(state.get("next", 0)) >= int(state.get("total", 0)):
+			_finish_erase(op)
+			_ops.remove_at(0)
+			_queued_keys.erase(key)
+		return
+	# Unknown entry: drop it so a malformed op cannot stall the whole queue.
+	_ops.remove_at(0)
+	_queued_keys.erase(key)
+
+
+func _finish_erase(op: Dictionary) -> void:
+	var key: String = str(op.get("key", ""))
+	var data: Object = op.get("data", null)
+	if data == null:
+		return
+	if _disk_provider != null and data.modified and _disk_provider.has_method("save_modified_chunk"):
+		_disk_provider.call("save_modified_chunk", data)
+	_cache_chunk(key, data)
+	_unloaded_count += 1
+
+
 func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
+	if data == null:
+		return
 	if _view != null and _view.has_method("apply_chunk"):
 		var ops: int = int(_view.call("apply_chunk", data))
 		var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
 		if ops > remaining:
+			_budget_exceeded_count += 1
 			push_warning("[ChunkStreamer] tile op budget exceeded: %d > %d" % [ops, remaining])
 		_tile_ops_last_frame += ops
 		_applied_this_frame += 1
 	_active[key] = data
 	_loaded_count += 1
 
-func _unload(key: String) -> void:
-	var data: Object = _active[key]
-	if _view != null and _view.has_method("erase_chunk"):
-		_view.call("erase_chunk", data)
-	if _disk_provider != null and data.modified and _disk_provider.has_method("save_modified_chunk"):
-		_disk_provider.call("save_modified_chunk", data)
-	_cache_chunk(key, data)
-	_active.erase(key)
-	_unloaded_count += 1
 
 func _cache_chunk(key: String, data: Object) -> void:
 	if not _cached.has(key):
@@ -176,6 +307,73 @@ func _flush_dirty() -> void:
 			_disk_provider.call("save_modified_chunk", data)
 			data.modified = false
 
+## Read-only terrain lookup for active chunks (used by fog vision).
+## Returns -1 when the chunk is not currently active.
+func get_terrain_at(world_tile: Vector2i) -> int:
+	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var data_v: Variant = _active.get(CoordsScript.chunk_key(chunk), null)
+	if data_v == null:
+		return -1
+	return (data_v as Object).get_tile(CoordsScript.world_to_local_tile(world_tile))
+
+
+## Read-only state queries for unload/reload and budget regression tests.
+func is_chunk_active(c: Vector2i) -> bool:
+	return _active.has(CoordsScript.chunk_key(c))
+
+
+func is_chunk_cached(c: Vector2i) -> bool:
+	return _cached.has(CoordsScript.chunk_key(c))
+
+
+func is_chunk_erasing(c: Vector2i) -> bool:
+	var key: String = CoordsScript.chunk_key(c)
+	for op in _ops:
+		var d: Dictionary = op
+		if str(d.get("kind", "")) == "erase" and str(d.get("key", "")) == key:
+			return true
+	return false
+
+
+func reset_tile_ops_stats() -> void:
+	_max_frame_ops = 0
+	_budget_exceeded_count = 0
+	_frame_ops_log.clear()
+
+
+func _count_kind(kind: String) -> int:
+	var n: int = 0
+	for op in _ops:
+		if str((op as Dictionary).get("kind", "")) == kind:
+			n += 1
+	return n
+
+
+## Per-frame TileMap budget evidence: every recorded frame is one real frame
+## of _process(), with apply + erase operations counted together.
+func get_tile_ops_stats() -> Dictionary:
+	var view_ops: Dictionary = {}
+	if _view != null and _view.has_method("ops_since_start"):
+		view_ops = _view.call("ops_since_start")
+	return {
+		"budget": MAX_TILE_OPERATIONS_PER_FRAME,
+		"frames_recorded": _frame_ops_log.size(),
+		"max_frame_ops": _max_frame_ops,
+		"last_frame_ops": _tile_ops_last_frame,
+		"budget_exceeded": _budget_exceeded_count,
+		"queue_remaining": _ops.size(),
+		"queued_apply": _count_kind("apply"),
+		"queued_erase": _count_kind("erase"),
+		"queued_apply_this_frame": _queued_apply_this_frame,
+		"queued_erase_this_frame": _queued_erase_this_frame,
+		"requested_load_this_frame": _requested_load_this_frame,
+		"view_applied": int(view_ops.get("applied", 0)),
+		"view_erased": int(view_ops.get("erased", 0)),
+		"view_refreshed": int(view_ops.get("refreshed", 0)),
+		"per_frame": _frame_ops_log.duplicate(),
+	}
+
+
 func get_debug_stats() -> Dictionary:
 	return {
 		"seed": CoordsScript.SEED,
@@ -190,4 +388,7 @@ func get_debug_stats() -> Dictionary:
 		"disk_hits": _disk_hits,
 		"last_gen_ms": _last_gen_ms,
 		"tile_ops_last_frame": _tile_ops_last_frame,
+		"tile_ops_max_frame": _max_frame_ops,
+		"budget_exceeded": _budget_exceeded_count,
+		"op_queue_size": _ops.size(),
 	}
