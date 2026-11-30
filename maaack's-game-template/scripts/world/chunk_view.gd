@@ -100,8 +100,10 @@ func apply_chunk(data: Object) -> int:
 	return ops
 
 
-## Begin a resumable erase for one chunk. The returned Dictionary is mutable:
-## ChunkStreamer advances "next" across frames under the shared tile budget.
+## Build the erase cursor for one chunk. The returned Dictionary is mutable:
+## ChunkStreamer passes the remaining per-frame budget and the cursor advances
+## by that many cells. With the full 1024 budget a whole chunk is erased in a
+## single call; nothing in the current scheduler stops half-way.
 func begin_erase(data: Object) -> Dictionary:
 	return {
 		"key": str(data.key),
@@ -112,7 +114,7 @@ func begin_erase(data: Object) -> Dictionary:
 	}
 
 
-## Erase up to `budget` cells from a resumable erase state.
+## Erase up to `budget` cells starting at the cursor in `state`.
 ## Returns the number of TileMap operations actually performed.
 func erase_chunk_partial(state: Dictionary, budget: int) -> int:
 	var total: int = int(state["total"])
@@ -132,7 +134,8 @@ func erase_chunk_partial(state: Dictionary, budget: int) -> int:
 	return count
 
 
-## One-shot erase kept for compatibility; ChunkStreamer uses the resumable path.
+## One-shot erase kept for compatibility; ChunkStreamer calls begin_erase() and
+## erase_chunk_partial() instead.
 func erase_chunk(data: Object) -> int:
 	var state: Dictionary = begin_erase(data)
 	return erase_chunk_partial(state, int(state["total"]))

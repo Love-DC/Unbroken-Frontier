@@ -5,12 +5,19 @@ extends Node
 ##
 ## TileMap writes from chunk apply (generated / cached / disk) and chunk erase
 ## (unload) share ONE per-frame budget of MAX_TILE_OPERATIONS_PER_FRAME.
-## Operations live in a single FIFO queue so neither loading nor unloading can
-## starve the other. A chunk is exactly 32x32 = 1024 cells, so at most one whole
-## chunk operation finishes per frame; an erase keeps its resumable state and is
-## continued on later frames. Re-entering the load radius while an erase is in
-## progress cancels that erase and reuses its data, so partially erased cells
-## are fully repainted instead of leaving a hole or a duplicate apply.
+## Apply and erase requests enter the same FIFO queue so neither loading nor
+## unloading can starve the other. The scheduler services exactly one queue
+## entry per frame, and one chunk is 32x32 = 1024 cells, so a whole chunk erase
+## (1024 operations) completes within a single frame under the current budget.
+## If an erase request is still queued and not yet executed, a chunk that
+## re-enters the load radius cancels that request and is re-applied from its
+## preserved ChunkData, so no cell is left blank or applied twice.
+##
+## Not covered here: ChunkView.refresh_tiles() writes issued by FogController
+## for fog repaint do not go through this budget.
+## Not exercised: an interrupted (half-done) erase. ChunkView keeps a resumable
+## erase cursor, but the erase always runs with the full 1024 budget and
+## finishes in one call, so "erase to half, then cancel" is not tested.
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
@@ -114,8 +121,8 @@ func _update_ranges(center: Vector2i) -> void:
 			var key: String = CoordsScript.chunk_key(c)
 			if _active.has(key) or _is_pending_key(key):
 				continue
-			# Re-entering during a partial erase: cancel it and reuse the same
-			# data, which fully repaints the cells already erased this round.
+			# The erase request is still sitting in the queue (not executed yet):
+			# cancel it and reuse the preserved data instead of regenerating.
 			var erasing_data: Object = _cancel_erase(key)
 			if erasing_data != null:
 				_queue_apply(key, c, erasing_data)
@@ -201,7 +208,7 @@ func _queue_erase(key: String) -> void:
 	_queued_erase_this_frame += 1
 	_ops.append({"kind": "erase", "key": key, "coord": data.coord, "data": data, "state": state})
 	# It is no longer an active chunk, but it is not cached/finished until the
-	# resumable erase completes in _finish_erase().
+	# queued erase executes and reaches _finish_erase().
 	_active.erase(key)
 
 
