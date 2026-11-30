@@ -27,7 +27,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t3_tile_edit_applied generated=2
 [PASS] t3_chunk_was_cached_after_unload steps=13
 [PASS] t3_chunk_evicted_from_cache cache_size=256 limit=256
-[PASS] t3_eviction_counter { "cache_size": 256, "cache_limit": 256, "evicted_modified_staged": 1, "evicted_unmodified": 93 }
+[PASS] t3_eviction_counter { "cache_size": 256, "cache_limit": 256, "evicted_modified_staged": 1, "evicted_modified_unstaged": 0, "evicted_unmodified": 93 }
 [PASS] t3_save_ok 
 [PASS] t3_file_tile_from_new_instance file_tile=5 expected=5
 [PASS] t4_chunk_active_before chunk=(2, 2)
