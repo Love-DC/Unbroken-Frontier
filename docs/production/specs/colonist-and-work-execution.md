@@ -1,6 +1,6 @@
 # SDD-01：殖民者与工作执行
 
-**版本：v0.1**  
+**版本：v0.2**  
 **状态：系统规格草案；管理模式已获用户批准，具体调度规则为 GPT 推荐默认，尚需实现前技术审查。**  
 **产品决策：** [整体游戏设计基线 v1.0](../../game-design/decisions/overall-game-design-v1.md)  
 **世界基础：** [SDD-00：无限世界地图与持久化基础](world-and-simulation-foundation.md)  
