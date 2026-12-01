@@ -63,7 +63,7 @@
 
 - 第一版实现：`f83483372fa5429f4bcc8a3f05be57a7ffa91ebc`
 - 第一版 PR 文档 / HEAD 映射：`66cf0c6742747318d0379b79e8b2de5c5fa87b87`、`b39f6b9`、`1c6d973`
-- 本轮交互修正的提交 SHA 见 `docs/technical/evidence/mvp03/RUN_HEAD.txt`（提交后填入）。
+- 本轮交互修正：`3587a68f831d24c3476a4df1297194b829d820cc`（代码）、`c61e05ff78755494633ec48307f2acb18f22c441`（证据）、`411e94291bb5f2a8c26d3989af1ff81dd967802d`（HEAD 映射，远端 HEAD 与本地一致）。
 
 ### 尚存问题
 
