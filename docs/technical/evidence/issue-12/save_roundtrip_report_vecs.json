@@ -1,0 +1,25 @@
+{
+  "backend": "vecs",
+  "checks": {
+    "a4_diff_zero": true,
+    "a4_restore": true,
+    "chunk_has_surface_channels": true,
+    "chunk_was_modified": true,
+    "has_modified_chunk": true,
+    "load_camera_chunk": true,
+    "load_colony_building_id": true,
+    "load_colony_buildings": true,
+    "load_colony_next_id": true,
+    "load_colony_research_locked": true,
+    "load_colony_research_progress": true,
+    "load_modified_count": true,
+    "load_modified_hash": true,
+    "load_seed": true,
+    "load_surface_version": true,
+    "load_version": true,
+    "load_world_ok": true,
+    "save_world": true,
+    "version_guard": true
+  },
+  "ok": true
+}

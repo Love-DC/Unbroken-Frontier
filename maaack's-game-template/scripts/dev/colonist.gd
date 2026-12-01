@@ -10,6 +10,7 @@ class_name Colonist
 ## unfinished cycle simply drops the progress without taking ore.
 
 const TILE_SIZE: int = 16
+const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 
 ## One full mining cycle in seconds (product default 1.0, overridable per colonist
 ## and with --uf-mvp-work-time= for automated runs).
@@ -20,6 +21,19 @@ var display_name: String = "Colonist"
 var move_target: Vector2 = Vector2.ZERO
 var has_move_target: bool = false
 var selected: bool = false
+
+## SDD-09 path following for direct move commands. Only `command_path()` sets
+## these; mining/research keep their explicit approach-cell command so the
+## existing work-cycle behaviour is unchanged.
+var navigation_client: Object = null
+var path_active: bool = false
+var path_tiles: Array[Vector2i] = []
+var path_index: int = 0
+var path_goal_tile: Vector2i = Vector2i.ZERO
+var path_goal_world: Vector2 = Vector2.ZERO
+var path_failure: String = ""
+var path_replans: int = 0
+var path_budget: int = 4096
 
 ## Mining command state (transient, deliberately not persisted).
 var has_work_target: bool = false
@@ -92,16 +106,53 @@ func set_selected(value: bool) -> void:
 	update_marker()
 
 
+## Low-level direct move. Kept for compatibility and for test teleports; the
+## player's right-click command goes through command_path() instead.
 func command_move(world_pos: Vector2) -> void:
 	cancel_work()
+	_clear_path()
 	move_target = world_pos
 	has_move_target = true
+
+
+## Follow a finite world-tile path produced by the shared navigation service.
+## `final_pos` keeps the exact pixel the player clicked once the last tile is
+## reached, so old move assertions on final position still hold.
+func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget: int = 4096) -> bool:
+	if tiles.is_empty():
+		path_failure = "empty path"
+		has_move_target = false
+		return false
+	cancel_work()
+	_clear_path()
+	path_tiles.clear()
+	for tile in tiles:
+		if tile is Vector2i:
+			path_tiles.append(tile as Vector2i)
+	if path_tiles.is_empty():
+		path_failure = "path has no Vector2i tiles"
+		return false
+	path_goal_tile = goal_tile
+	path_goal_world = final_pos
+	path_budget = maxi(1, budget)
+	path_active = true
+	path_index = 0
+	path_failure = ""
+	path_replans = 0
+	has_move_target = true
+	if path_tiles.size() > 1:
+		path_index = 1
+		move_target = ExplorationScript.tile_center_world(path_tiles[1])
+	else:
+		move_target = final_pos
+	return true
 
 
 ## Move to the adjacent approach cell and start mining `tile` on arrival.
 ## Approaching (not entering) the ore tile is decided by the controller, which
 ## owns the eight-neighbour choice.
 func command_mine(tile: Vector2i, approach_pos: Vector2) -> void:
+	_clear_path()
 	work_tile = tile
 	work_kind = WORK_MINE
 	work_building_id = ""
@@ -117,6 +168,7 @@ func command_mine(tile: Vector2i, approach_pos: Vector2) -> void:
 ## The bench id and tech travel with the command so a completed cycle can be
 ## re-validated against the current registry before it credits anything.
 func command_research(bench_tile: Vector2i, approach_pos: Vector2, building_id: String, tech_id: String) -> void:
+	_clear_path()
 	work_tile = bench_tile
 	work_kind = WORK_RESEARCH
 	work_building_id = building_id
@@ -141,7 +193,18 @@ func cancel_work() -> void:
 
 func stop() -> void:
 	has_move_target = false
+	_clear_path()
 	cancel_work()
+
+
+func _clear_path() -> void:
+	path_active = false
+	path_tiles.clear()
+	path_index = 0
+	path_goal_tile = Vector2i.ZERO
+	path_goal_world = Vector2.ZERO
+	path_failure = ""
+	path_replans = 0
 
 
 func is_working() -> bool:
@@ -174,14 +237,17 @@ func simulate(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0:
 		return
 	if has_move_target:
-		var to_target: Vector2 = move_target - global_position
-		var dist: float = to_target.length()
-		if dist <= 1.0:
-			global_position = move_target
-			has_move_target = false
+		if path_active:
+			_advance_path(delta)
 		else:
-			var step: float = minf(move_speed * delta, dist)
-			global_position += to_target.normalized() * step
+			var to_target: Vector2 = move_target - global_position
+			var dist: float = to_target.length()
+			if dist <= 1.0:
+				global_position = move_target
+				has_move_target = false
+			else:
+				var step: float = minf(move_speed * delta, dist)
+				global_position += to_target.normalized() * step
 	# Work only starts once the approach position was reached.
 	if has_work_target and not has_move_target:
 		# Walking away from the bench pauses research instead of crediting it to
@@ -195,6 +261,73 @@ func simulate(delta: float) -> void:
 			work_cycle_finished.emit(self, work_tile)
 			if not has_work_target:
 				break
+
+
+func _advance_path(delta: float) -> void:
+	if path_tiles.is_empty() or path_index >= path_tiles.size():
+		_finish_path()
+		return
+	var here: Vector2i = world_tile()
+	var waypoint: Vector2i = path_tiles[path_index]
+	if navigation_client != null:
+		var here_ok: bool = bool(navigation_client.call("is_tile_walkable", here))
+		var next_ok: bool = bool(navigation_client.call("is_tile_walkable", waypoint))
+		if not here_ok or not next_ok:
+			if not _replan_path():
+				return
+
+	var to_target: Vector2 = move_target - global_position
+	var dist: float = to_target.length()
+	var step: float = minf(move_speed * delta, dist)
+	if dist > 0.0001:
+		global_position += to_target.normalized() * step
+	if dist <= step + 0.0001:
+		path_index += 1
+		if path_index >= path_tiles.size():
+			_finish_path()
+		else:
+			move_target = ExplorationScript.tile_center_world(path_tiles[path_index])
+
+
+func _finish_path() -> void:
+	global_position = path_goal_world
+	has_move_target = false
+	_clear_path()
+
+
+func _replan_path() -> bool:
+	if navigation_client == null or not navigation_client.has_method("find_path"):
+		path_failure = "navigation service unavailable"
+		has_move_target = false
+		path_active = false
+		return false
+	var result: Dictionary = navigation_client.call("find_path", world_tile(), path_goal_tile, path_budget)
+	if not bool(result.get("ok", false)):
+		path_failure = "%s: %s" % [str(result.get("status", "unknown")), str(result.get("reason", ""))]
+		has_move_target = false
+		path_active = false
+		return false
+	var replanned: Array = result.get("path", [])
+	if replanned.is_empty():
+		path_failure = "replan returned an empty path"
+		has_move_target = false
+		path_active = false
+		return false
+	path_tiles.clear()
+	for tile in replanned:
+		if tile is Vector2i:
+			path_tiles.append(tile as Vector2i)
+	path_index = 0
+	path_replans += 1
+	path_failure = ""
+	path_active = true
+	has_move_target = true
+	if path_tiles.size() > 1:
+		path_index = 1
+		move_target = ExplorationScript.tile_center_world(path_tiles[1])
+	else:
+		move_target = path_goal_world
+	return true
 
 
 func world_tile() -> Vector2i:

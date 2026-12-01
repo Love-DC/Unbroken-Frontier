@@ -1,0 +1,40 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+ERROR: [WorldSave:mvp02c_a_broken] load failed: colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:236)
+       [1] load_world (res://scripts/world/world_save.gd:326)
+       [2] _bind_initial_session (res://scripts/dev/colony_exploration.gd:144)
+       [3] _ready (res://scripts/dev/colony_exploration.gd:126)
+ERROR: [ColonyExploration] world not started, save slot could not be loaded: colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _enter_load_failure (res://scripts/dev/colony_exploration.gd:190)
+       [1] _bind_initial_session (res://scripts/dev/colony_exploration.gd:146)
+       [2] _ready (res://scripts/dev/colony_exploration.gd:126)
+[PASS] b_autoload_requested session_autoload_result set
+[PASS] b_autoload_failed colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked
+[PASS] b_load_failed_flag colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked
+[PASS] b_error_is_colony_diagnostic colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked
+[PASS] b_error_names_the_rule expected 'has full progress but is not unlocked' in 'colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked'
+[PASS] b_save_blocked blocked
+[PASS] b_colony_dropped no colony state
+[PASS] b_save_refused save blocked: slot could not be loaded (colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked); call start_new_world() to abandon it
+[PASS] b_refusal_explains save blocked: slot could not be loaded (colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked); call start_new_world() to abandon it
+[PASS] b_no_world_streamed active=0
+[PASS] b_no_chunks_generated generated=0
+[PASS] b_original_bytes_intact sha256 unchanged
+[PASS] b_recovery_available 
+[PASS] b_recovery_unblocks unblocked
+[PASS] b_recovery_colony_fresh fresh colony
+[PASS] b_world_streams_after_recovery active=49
+[PASS] b_recovered_placement { "ok": true, "id": "building:1", "error": "" }
+[PASS] b_recovered_save 
+[PASS] b_recovered_file_written written
+[PASS] b_original_still_intact sha256 unchanged after recovery
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=broken-start --uf-02c-broken=locked-full-progress --uf-autoload-save --uf-save-slot=mvp02c_a_broken --uf-mvp-speed=2400

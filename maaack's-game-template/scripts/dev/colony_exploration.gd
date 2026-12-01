@@ -7,11 +7,14 @@ extends Node2D
 const FogControllerScript = preload("res://scripts/world/fog_controller.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const SimulationClockScript = preload("res://scripts/world/simulation_clock.gd")
+const WalkabilityScript = preload("res://scripts/world/walkability.gd")
+const NavigationServiceScript = preload("res://scripts/world/navigation_service.gd")
 
 @export var vision_radius: int = 8
 @export var enable_camera_follow: bool = true
@@ -31,12 +34,22 @@ var _hud: Object = null
 ## problems: the controller ticks it first, then hands its delta to colonists.
 var simulation_clock: Object = null
 
+## SDD-09: one shared blocking query and one bounded A* service for every
+## future mover (colonists today, monsters/work selectors later).
+var walkability: Object = null
+var navigation: Object = null
+var last_navigation_result: Dictionary = {}
+
 ## Eight-neighbour approach order. Ties keep the first entry, so the chosen
 ## approach cell is deterministic for a given colonist position.
 const APPROACH_ORDER: Array[Vector2i] = [
 	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
 	Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1),
 ]
+
+## Budget for player move commands. Large enough for cross-chunk travel, still
+## finite; automated tests can pass a smaller budget to force exhaustion.
+const MOVE_PATH_BUDGET: int = 4096
 
 ## MVP-02A: one WorldSave instance per active save slot. The same instance is
 ## loaded from disk, injected into ChunkStreamer as disk provider and reused by
@@ -101,6 +114,11 @@ func _ready() -> void:
 		_hud.call("bind", self)
 
 	simulation_clock = SimulationClockScript.new()
+	walkability = WalkabilityScript.new()
+	navigation = NavigationServiceScript.new()
+	navigation.call("configure", walkability)
+	for colonist in _colonists:
+		(colonist as Object).set("navigation_client", self)
 
 	# Bind the save session before the streamer's first _process(), so the very
 	# first chunk generation already sees the session's modified chunks. Doing
@@ -214,6 +232,7 @@ func start_new_world(slot: String) -> bool:
 
 
 func _process(delta: float) -> void:
+	_sync_navigation_bindings()
 	_advance_simulation(delta)
 	if fog != null:
 		fog.call("refresh_visible")
@@ -238,6 +257,49 @@ func _advance_simulation(delta: float) -> void:
 	for colonist in _colonists:
 		if colonist != null and colonist.has_method("simulate"):
 			colonist.call("simulate", sim_delta)
+
+
+## Keep the shared walkability service pointed at the live world objects.
+## Session/colony identity can change on load, slot switch or new world; doing
+## this once per frame avoids adding navigation updates to every such path.
+func _sync_navigation_bindings() -> void:
+	if walkability == null:
+		walkability = WalkabilityScript.new()
+		navigation = NavigationServiceScript.new()
+		navigation.call("configure", walkability)
+	walkability.call("configure", _streamer, _session, colony, ChunkCoordsScript.SEED)
+	for colonist in _colonists:
+		var c: Object = colonist as Object
+		if c.get("navigation_client") != self:
+			c.set("navigation_client", self)
+
+
+## Facade used by Colonist path following and by later work/monster systems.
+func find_path(start_tile: Vector2i, goal_tile: Vector2i, expansion_budget: int = -1) -> Dictionary:
+	if navigation == null:
+		_sync_navigation_bindings()
+	last_navigation_result = navigation.call("find_path", start_tile, goal_tile, expansion_budget)
+	return last_navigation_result
+
+
+func is_tile_walkable(world_tile: Vector2i) -> bool:
+	if walkability == null:
+		_sync_navigation_bindings()
+	return bool(walkability.call("is_walkable", world_tile))
+
+
+func tile_walkability(world_tile: Vector2i) -> Dictionary:
+	if walkability == null:
+		_sync_navigation_bindings()
+	return walkability.call("check", world_tile)
+
+
+func navigation_service() -> Object:
+	return navigation
+
+
+func walkability_service() -> Object:
+	return walkability
 
 
 ## --- Simulation clock controls / read-only views -------------------------
@@ -330,12 +392,18 @@ func select_colonist_nearest(world_pos: Vector2) -> int:
 	return best
 
 
-## Shared by real right-click input and automated tests.
+## Shared by real right-click input and automated tests. Direct move now goes
+## through the shared A* service; an unreachable or blocked goal is refused
+## with a readable `last_navigation_result` instead of walking through it.
 func command_selected_move(world_pos: Vector2) -> bool:
 	if _selected == null:
 		return false
-	(_selected as Object).call("command_move", world_pos)
-	return true
+	var start_tile: Vector2i = (_selected as Object).call("world_tile")
+	var goal_tile: Vector2i = ExplorationScript.world_pos_to_tile(world_pos)
+	var result: Dictionary = find_path(start_tile, goal_tile, MOVE_PATH_BUDGET)
+	if not bool(result.get("ok", false)):
+		return false
+	return bool((_selected as Object).call("command_path", result.get("path", []), world_pos, goal_tile, MOVE_PATH_BUDGET))
 
 
 ## --- MVP-02B: surface ore commands -----------------------------------------
@@ -955,6 +1023,51 @@ func ore_view_stats() -> Dictionary:
 	if _ore_view == null or not _ore_view.has_method("ops_since_start"):
 		return {}
 	return _ore_view.call("ops_since_start")
+
+
+## Test/UI view of path following. Does not expose terrain data beyond the
+## path tiles; fog rendering remains the only place terrain is drawn.
+func colonist_navigation_state(index: int) -> Dictionary:
+	if index < 0 or index >= _colonists.size():
+		return {}
+	var c: Object = _colonists[index] as Object
+	return {
+		"has_move_target": bool(c.get("has_move_target")),
+		"move_target": c.get("move_target"),
+		"path_active": bool(c.get("path_active")),
+		"path_index": int(c.get("path_index")),
+		"path_length": (c.get("path_tiles") as Array).size(),
+		"path_goal_tile": c.get("path_goal_tile"),
+		"path_failure": str(c.get("path_failure")),
+		"path_replans": int(c.get("path_replans")),
+		"tile": c.call("world_tile"),
+	}
+
+
+## Test-only: plant a modified chunk into the live save session without
+## loading it into the view. Proves navigation prefers persisted world changes
+## over regenerated terrain.
+func debug_stage_terrain(world_tile: Vector2i, terrain_id: int) -> bool:
+	if _session == null or terrain_id < 0 or terrain_id > 255:
+		return false
+	var chunk: Vector2i = ChunkCoordsScript.world_to_chunk(world_tile)
+	var key: String = ChunkCoordsScript.chunk_key(chunk)
+	var data: Object = null
+	if _session.has_method("has_modified_chunk") and bool(_session.call("has_modified_chunk", key)):
+		data = _session.call("load_modified_chunk", key)
+	if data == null:
+		data = ChunkGeneratorScript.generate(chunk, ChunkCoordsScript.SEED)
+	if data == null or not bool(data.call("set_tile", ChunkCoordsScript.world_to_local_tile(world_tile), terrain_id)):
+		return false
+	data.set("modified", true)
+	var staged: bool = bool(_session.call("save_modified_chunk", data))
+	if staged and walkability != null:
+		walkability.call("invalidate")
+	return staged
+
+
+func last_navigation() -> Dictionary:
+	return last_navigation_result.duplicate(true)
 
 
 func colonist_work_state(index: int) -> Dictionary:
