@@ -1,9 +1,9 @@
 {
-  "broken_probe_error": "work_settings is invalid: work_settings.auto_mine has an invalid colonist index",
+  "broken_probe_error": "work_settings is invalid: work_settings priority for 'c-01/mining' is invalid",
   "broken_probe_ok": false,
   "checks": {
     "broken_error_specific": {
-      "detail": "work_settings is invalid: work_settings.auto_mine has an invalid colonist index",
+      "detail": "work_settings is invalid: work_settings priority for 'c-01/mining' is invalid",
       "ok": true
     },
     "broken_file_not_overwritten": {
@@ -11,7 +11,7 @@
       "ok": true
     },
     "broken_load_refused": {
-      "detail": "work_settings is invalid: work_settings.auto_mine has an invalid colonist index",
+      "detail": "work_settings is invalid: work_settings priority for 'c-01/mining' is invalid",
       "ok": true
     },
     "broken_no_session_saving": {

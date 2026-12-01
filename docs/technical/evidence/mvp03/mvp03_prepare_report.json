@@ -20,6 +20,7 @@
   "engine": "4.7.2-stable (official)",
   "expected": {
     "enabled": true,
+    "priority": 2,
     "remaining": 1
   },
   "mode": "prepare",

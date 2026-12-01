@@ -1,0 +1,18 @@
+=== 02C-A headless ===
+[MVP02C_A_RESULT] ok=true passed=166/166 mode=full
+=== 02B headless ===
+[MVP02B_ORE_RESULT] ok=true passed=148/148 mode=full
+=== 02A headless ===
+[MVP02A_PERSISTENCE_RESULT] ok=true passed=174/174 mode=full
+=== MVP-01 headless ===
+[FAIL] unload_chunk_left_active chunk=(-2, -1)
+[FAIL] unload_count_increased before=0 after=0
+[MVP01_RESULT] ok=false checks=31
+=== budget ===
+[TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0
+=== MVP-01 auto ===
+[MVP01_RESULT] ok=true checks=31
+=== MVP-01 default speed ===
+[PASS] camera_independent_of_colonist max_gap=111.217941
+[DEFAULT_SPEED_RESULT] ok=true speed=96.000000 start=(24.0, 24.0) end=(118.061, 24.0) elapsed_ms=980 moving_frames=142 avg=95.980640
+mvp01_default_speed_report.json

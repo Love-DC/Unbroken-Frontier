@@ -1,0 +1,6 @@
+=== 02C-A graphical ===
+[MVP02C_A_RESULT] ok=true passed=166/166 mode=full
+=== 02B graphical ===
+[MVP02B_ORE_RESULT] ok=true passed=148/148 mode=full
+=== MVP-01 graphical ===
+[MVP01_RESULT] ok=true checks=31

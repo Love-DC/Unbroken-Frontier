@@ -1,0 +1,269 @@
+{
+  "avg_speed": 95.980640333526,
+  "checks": {
+    "arrived_at_target": {
+      "detail": "end=(118.061, 24.0) target=(120.0, 24.0)",
+      "ok": true
+    },
+    "camera_independent_of_colonist": {
+      "detail": "max_gap=111.217941",
+      "ok": true
+    },
+    "command_accepted": {
+      "detail": "true",
+      "ok": true
+    },
+    "default_speed_is_96": {
+      "detail": "speed=96.000000 override=false",
+      "ok": true
+    },
+    "fog_refreshed": {
+      "detail": "tile=(7, 1) state=2",
+      "ok": true
+    },
+    "speed_in_default_range": {
+      "detail": "avg=95.980640",
+      "ok": true
+    },
+    "started_moving": {
+      "detail": "moving_frames=142",
+      "ok": true
+    }
+  },
+  "elapsed_ms": 980,
+  "end": [
+    118.061027526855,
+    24.0
+  ],
+  "engine": "4.7.2-stable (official)",
+  "expected_speed": 96.0,
+  "max_camera_gap": 111.21794128418,
+  "moving_frames": 142,
+  "ok": true,
+  "os": "Windows",
+  "samples": [
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 7,
+      "pos": [
+        24.6623992919922,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 14,
+      "pos": [
+        25.3247985839844,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 21,
+      "pos": [
+        25.9872951507568,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 28,
+      "pos": [
+        26.6495990753174,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 34,
+      "pos": [
+        27.3119983673096,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 69,
+      "pos": [
+        30.6240921020508,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 139,
+      "pos": [
+        37.3703002929688,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 210,
+      "pos": [
+        44.3302993774414,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 276,
+      "pos": [
+        50.4959945678711,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 345,
+      "pos": [
+        57.1200942993164,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 414,
+      "pos": [
+        63.7441825866699,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 483,
+      "pos": [
+        70.3681793212891,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 552,
+      "pos": [
+        76.9920959472656,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 621,
+      "pos": [
+        83.6162033081055,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 690,
+      "pos": [
+        90.2402038574219,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 759,
+      "pos": [
+        96.8642044067383,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 828,
+      "pos": [
+        103.48811340332,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 898,
+      "pos": [
+        110.112129211426,
+        24.0
+      ]
+    },
+    {
+      "cam": [
+        8.0,
+        8.0
+      ],
+      "elapsed_ms": 966,
+      "pos": [
+        116.736129760742,
+        24.0
+      ]
+    }
+  ],
+  "speed": 96.0,
+  "speed_override_present": false,
+  "start": [
+    24.0,
+    24.0
+  ],
+  "target": [
+    120.0,
+    24.0
+  ],
+  "target_tile": [
+    7,
+    1
+  ]
+}

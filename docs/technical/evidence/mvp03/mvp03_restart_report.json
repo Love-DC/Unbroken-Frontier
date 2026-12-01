@@ -12,16 +12,16 @@
       "detail": "A=1 expected=1",
       "ok": true
     },
+    "verify_priority_restored": {
+      "detail": "c-01=2, c-02=0",
+      "ok": true
+    },
     "verify_slot_bound": {
       "detail": "mvp03_restart",
       "ok": true
     },
-    "verify_toggle_restored": {
-      "detail": "c0 on, c1 off",
-      "ok": true
-    },
     "verify_work_payload": {
-      "detail": "{ \"auto_mine\": [0.0], \"version\": 1.0 }",
+      "detail": "{ \"jobs\": [\"mining\"], \"priorities\": { \"c-01\": { \"mining\": 2.0 } }, \"version\": 2.0 }",
       "ok": true
     },
     "verify_world_started": {

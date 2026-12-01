@@ -1,11 +1,11 @@
 {
   "checks": {
     "bad_raw_written": {
-      "detail": "duplicate index",
+      "detail": "priority out of range",
       "ok": true
     },
     "bad_save_error_specific": {
-      "detail": "work_settings is invalid: work_settings.auto_mine has a duplicate colonist index",
+      "detail": "work_settings is invalid: work_settings priority for 'c-01/mining' is invalid",
       "ok": true
     },
     "bad_save_not_rewritten": {
@@ -13,7 +13,47 @@
       "ok": true
     },
     "bad_save_rejected": {
-      "detail": "work_settings is invalid: work_settings.auto_mine has a duplicate colonist index",
+      "detail": "work_settings is invalid: work_settings priority for 'c-01/mining' is invalid",
+      "ok": true
+    },
+    "camera_arrows_move_view": {
+      "detail": "dy=24.863041",
+      "ok": true
+    },
+    "camera_default_no_follow": {
+      "detail": "no follow",
+      "ok": true
+    },
+    "camera_drag_clears_follow": {
+      "detail": "follow off",
+      "ok": true
+    },
+    "camera_f_does_not_follow": {
+      "detail": "one-shot only",
+      "ok": true
+    },
+    "camera_f_refocus": {
+      "detail": "(168.0, 24.0)",
+      "ok": true
+    },
+    "camera_middle_drag": {
+      "detail": "delta=21.511856",
+      "ok": true
+    },
+    "camera_wasd_clears_follow": {
+      "detail": "follow off",
+      "ok": true
+    },
+    "camera_wasd_moves_view": {
+      "detail": "dx=26.025604",
+      "ok": true
+    },
+    "camera_wasd_not_colonist": {
+      "detail": "colonists unchanged",
+      "ok": true
+    },
+    "camera_wheel_zoom": {
+      "detail": "2.000000 -> 2.300000",
       "ok": true
     },
     "claim_distinct_tiles": {
@@ -29,11 +69,11 @@
       "ok": true
     },
     "claim_single_target_only_one_worker": {
-      "detail": "c0={ \"has_target\": true, \"working\": true, \"tile\": (6, 3), \"progress\": 0.522275 } c1={ \"has_target\": false, \"working\": false, \"tile\": (6, 3), \"progress\": 0.0 }",
+      "detail": "c0={ \"has_target\": true, \"working\": true, \"tile\": (6, 3), \"progress\": 0.58343333333333 } c1={ \"has_target\": false, \"working\": false, \"tile\": (6, 3), \"progress\": 0.0 }",
       "ok": true
     },
     "claim_single_target_owner_valid": {
-      "detail": "{ \"owners\": [-1, 0], \"live_b\": 97, \"memory_b\": { \"ore_id\": 2, \"ore_remaining\": 97, \"ground_id\": 2, \"ground_count\": 3 }, \"tile_b\": 2, \"raw0\": { \"auto_mining\": true, \"has_work_target\": true, \"has_move_target\": false }, \"raw1\": { \"auto_mining\": false, \"has_work_target\": false, \"has_move_target\": false }, \"summary\": { \"0\": { \"enabled\": true, \"auto\": true, \"tile\": [6, 3], \"has_target\": true }, \"1\": { \"enabled\": true, \"auto\": false, \"tile\": [6, 3], \"has_target\": false } } }",
+      "detail": "{ \"owners\": [-1, 0], \"live_b\": 96, \"memory_b\": { \"ore_id\": 2, \"ore_remaining\": 96, \"ground_id\": 2, \"ground_count\": 4 }, \"tile_b\": 2, \"raw0\": { \"auto_mining\": true, \"has_work_target\": true, \"has_move_target\": false }, \"raw1\": { \"auto_mining\": false, \"has_work_target\": false, \"has_move_target\": false }, \"summary\": { \"0\": { \"id\": \"c-01\", \"priority\": 1, \"enabled\": true, \"auto\": true, \"tile\": [6, 3], \"has_target\": true }, \"1\": { \"id\": \"c-02\", \"priority\": 1, \"enabled\": true, \"auto\": false, \"tile\": [6, 3], \"has_target\": false } } }",
       "ok": true
     },
     "claim_two_workers": {
@@ -44,8 +84,24 @@
       "detail": "empty",
       "ok": true
     },
+    "data_legacy_decode": {
+      "detail": "v1 list",
+      "ok": true
+    },
+    "data_legacy_migrate": {
+      "detail": "{ \"ok\": true, \"legacy\": [], \"c0\": 1, \"c1\": 1, \"prios\": { \"c-02\": { \"mining\": 1 }, \"c-01\": { \"mining\": 1 } }, \"error\": \"\" }",
+      "ok": true
+    },
     "data_legacy_missing": {
       "detail": "null -> off",
+      "ok": true
+    },
+    "data_reject_bad_job": {
+      "detail": "unknown job",
+      "ok": true
+    },
+    "data_reject_bad_value": {
+      "detail": "out of range",
       "ok": true
     },
     "data_reject_{ \"version\": 1, \"auto_mine\": \"0\" }": {
@@ -60,24 +116,52 @@
       "detail": "work_settings.auto_mine has a duplicate colonist index",
       "ok": true
     },
-    "data_reject_{ \"version\": 1, \"auto_mine\": [1.5] }": {
-      "detail": "work_settings.auto_mine has an invalid colonist index",
-      "ok": true
-    },
     "data_reject_{ \"version\": 1, \"auto_mine\": [64] }": {
       "detail": "work_settings.auto_mine has an invalid colonist index",
       "ok": true
     },
-    "data_reject_{ \"version\": 2, \"auto_mine\": [] }": {
-      "detail": "work_settings version is not 1",
+    "data_reject_{ \"version\": 2, \"jobs\": [\"haul\"], \"priorities\": {  } }": {
+      "detail": "work_settings.jobs has an unknown or duplicate job",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 2, \"jobs\": [\"mining\", \"mining\"], \"priorities\": {  } }": {
+      "detail": "work_settings.jobs has an unknown or duplicate job",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 2, \"jobs\": [\"mining\"], \"priorities\": [] }": {
+      "detail": "work_settings.priorities is not an object",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 2, \"jobs\": [\"mining\"], \"priorities\": { \"\": { \"mining\": 1 } } }": {
+      "detail": "work_settings.priorities has an invalid colonist id",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 2, \"jobs\": [\"mining\"], \"priorities\": { \"c-01\": { \"haul\": 1 } } }": {
+      "detail": "work_settings priority for 'c-01/haul' is invalid",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 2, \"jobs\": [\"mining\"], \"priorities\": { \"c-01\": { \"mining\": 1.5 } } }": {
+      "detail": "work_settings priority for 'c-01/mining' is invalid",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 2, \"jobs\": [\"mining\"], \"priorities\": { \"c-01\": { \"mining\": 10 } } }": {
+      "detail": "work_settings priority for 'c-01/mining' is invalid",
+      "ok": true
+    },
+    "data_reject_{ \"version\": 3, \"jobs\": [], \"priorities\": {  } }": {
+      "detail": "work_settings version is not 2",
       "ok": true
     },
     "data_roundtrip": {
-      "detail": "{ \"version\": 1, \"auto_mine\": [0, 2] }",
+      "detail": "{ \"version\": 2, \"jobs\": [\"mining\"], \"priorities\": { \"c-01\": { \"mining\": 2 }, \"c-02\": { \"mining\": 3 } } }",
       "ok": true
     },
     "data_serialize": {
-      "detail": "{ \"version\": 1, \"auto_mine\": [0, 2] }",
+      "detail": "{ \"version\": 2, \"jobs\": [\"mining\"], \"priorities\": { \"c-01\": { \"mining\": 2 }, \"c-02\": { \"mining\": 3 } } }",
+      "ok": true
+    },
+    "data_set_priority": {
+      "detail": "c-01=2 c-02=3",
       "ok": true
     },
     "hidden_enable": {
@@ -93,7 +177,7 @@
       "ok": true
     },
     "hidden_not_selected": {
-      "detail": "{ \"0\": { \"enabled\": true, \"auto\": false, \"tile\": [0, 0], \"has_target\": false }, \"1\": { \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
+      "detail": "{ \"0\": { \"id\": \"c-01\", \"priority\": 1, \"enabled\": true, \"auto\": false, \"tile\": [3, 3], \"has_target\": false }, \"1\": { \"id\": \"c-02\", \"priority\": 0, \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
       "ok": true
     },
     "hidden_still_unknown": {
@@ -104,24 +188,36 @@
       "detail": "state=0",
       "ok": true
     },
+    "indexed_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "indexed_migrates_to_id": {
+      "detail": "{ \"c0\": 0, \"c1\": 1, \"ids\": [\"c-01\", \"c-02\"], \"summary\": { \"0\": { \"id\": \"c-01\", \"priority\": 0, \"enabled\": false, \"auto\": false, \"tile\": [6, 3], \"has_target\": false }, \"1\": { \"id\": \"c-02\", \"priority\": 1, \"enabled\": true, \"auto\": false, \"tile\": [6, 3], \"has_target\": false } }, \"raw\": { \"auto_mine\": [1.0], \"version\": 1.0 } }",
+      "ok": true
+    },
+    "indexed_raw_written": {
+      "detail": "v1 payload",
+      "ok": true
+    },
     "legacy_load_ok": {
       "detail": "",
+      "ok": true
+    },
+    "legacy_priorities_off": {
+      "detail": "default off",
       "ok": true
     },
     "legacy_raw_written": {
       "detail": "field removed",
       "ok": true
     },
-    "legacy_toggles_off": {
-      "detail": "default off",
-      "ok": true
-    },
     "load_accepts_own_save": {
       "detail": "",
       "ok": true
     },
-    "load_restores_toggle": {
-      "detail": "c0=true c1=false",
+    "load_restores_priority": {
+      "detail": "c-01=2 c-02=0",
       "ok": true
     },
     "manual_mine_drops_claim": {
@@ -141,7 +237,7 @@
       "ok": true
     },
     "mine_autonomous_target_found": {
-      "detail": "{ \"0\": { \"enabled\": true, \"auto\": true, \"tile\": [3, 3], \"has_target\": true }, \"1\": { \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
+      "detail": "{ \"0\": { \"id\": \"c-01\", \"priority\": 1, \"enabled\": true, \"auto\": true, \"tile\": [3, 3], \"has_target\": true }, \"1\": { \"id\": \"c-02\", \"priority\": 0, \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
       "ok": true
     },
     "mine_claim_registered": {
@@ -177,7 +273,7 @@
       "ok": true
     },
     "mine_reselect_after_depletion": {
-      "detail": "{ \"0\": { \"enabled\": true, \"auto\": true, \"tile\": [6, 3], \"has_target\": true }, \"1\": { \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
+      "detail": "{ \"0\": { \"id\": \"c-01\", \"priority\": 1, \"enabled\": true, \"auto\": true, \"tile\": [6, 3], \"has_target\": true }, \"1\": { \"id\": \"c-02\", \"priority\": 0, \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
       "ok": true
     },
     "mine_setup": {
@@ -192,16 +288,44 @@
       "detail": "new world",
       "ok": true
     },
+    "priority_follows_stable_id": {
+      "detail": "c-01 still at index 1",
+      "ok": true
+    },
+    "reorder_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "reorder_swaps_indices": {
+      "detail": "reversed ids",
+      "ok": true
+    },
+    "right_click_mine": {
+      "detail": "kind=mine auto={ \"auto_mining\": false, \"has_work_target\": true, \"has_move_target\": true }",
+      "ok": true
+    },
+    "right_click_move": {
+      "detail": "{ \"auto_mining\": false, \"has_work_target\": false, \"has_move_target\": true }",
+      "ok": true
+    },
+    "right_click_ore_visible": {
+      "detail": "tile=2",
+      "ok": true
+    },
     "save_contains_work_settings": {
-      "detail": "{ \"auto_mine\": [0.0], \"version\": 1.0 }",
+      "detail": "{ \"jobs\": [\"mining\"], \"priorities\": { \"c-01\": { \"mining\": 2.0 } }, \"version\": 2.0 }",
       "ok": true
     },
     "save_written": {
       "detail": "",
       "ok": true
     },
+    "select_left_click": {
+      "detail": "c-01",
+      "ok": true
+    },
     "setup_active_chunks": {
-      "detail": "{ \"seed\": 20261130, \"camera_chunk\": (0, 0), \"active_chunks\": 49, \"cached_chunks\": 0, \"pending_chunks\": 0, \"generated\": 49, \"loaded\": 49, \"unloaded\": 0, \"cache_hits\": 0, \"disk_hits\": 0, \"last_gen_ms\": 180.0, \"tile_ops_last_frame\": 1024, \"tile_ops_max_frame\": 1024, \"budget_exceeded\": 0, \"op_queue_size\": 0, \"queued_apply\": 0, \"queued_erase\": 0, \"evicted_modified_staged\": 0, \"evicted_modified_unstaged\": 0, \"evicted_unmodified\": 0, \"ore_overlay_attached\": true, \"ore_set_ops\": 2, \"ore_erased_ops\": 0, \"ore_set_ops_last_frame\": 0, \"ore_erased_ops_last_frame\": 0, \"drain_enabled\": true, \"generation_epoch\": 0, \"stale_results_dropped\": 0 }",
+      "detail": "{ \"seed\": 20261130, \"camera_chunk\": (0, 0), \"active_chunks\": 49, \"cached_chunks\": 0, \"pending_chunks\": 0, \"generated\": 49, \"loaded\": 49, \"unloaded\": 0, \"cache_hits\": 0, \"disk_hits\": 0, \"last_gen_ms\": 209.0, \"tile_ops_last_frame\": 1024, \"tile_ops_max_frame\": 1024, \"budget_exceeded\": 0, \"op_queue_size\": 0, \"queued_apply\": 0, \"queued_erase\": 0, \"evicted_modified_staged\": 0, \"evicted_modified_unstaged\": 0, \"evicted_unmodified\": 0, \"ore_overlay_attached\": true, \"ore_set_ops\": 2, \"ore_erased_ops\": 0, \"ore_set_ops_last_frame\": 0, \"ore_erased_ops_last_frame\": 0, \"drain_enabled\": true, \"generation_epoch\": 0, \"stale_results_dropped\": 0 }",
       "ok": true
     },
     "setup_hidden_ore": {
@@ -216,6 +340,10 @@
       "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp03/shot_02_reselected_vein.png",
       "ok": true
     },
+    "shot_04_work_panel": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/mvp03/shot_04_work_panel.png",
+      "ok": true
+    },
     "stale_memory_is_explored": {
       "detail": "state=1",
       "ok": true
@@ -225,7 +353,7 @@
       "ok": true
     },
     "stale_memory_not_selected": {
-      "detail": "{ \"0\": { \"enabled\": true, \"auto\": false, \"tile\": [0, 0], \"has_target\": false }, \"1\": { \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
+      "detail": "{ \"0\": { \"id\": \"c-01\", \"priority\": 1, \"enabled\": true, \"auto\": false, \"tile\": [3, 3], \"has_target\": false }, \"1\": { \"id\": \"c-02\", \"priority\": 0, \"enabled\": false, \"auto\": false, \"tile\": [0, 0], \"has_target\": false } }",
       "ok": true
     },
     "toggle_default_off": {
@@ -250,6 +378,26 @@
     },
     "toggle_toggle_back": {
       "detail": "c0 off",
+      "ok": true
+    },
+    "work_panel_cycles_back_to_off": {
+      "detail": "off",
+      "ok": true
+    },
+    "work_panel_cycles_priority": {
+      "detail": "priority=1",
+      "ok": true
+    },
+    "work_panel_priority_enables_worker": {
+      "detail": "priority 2",
+      "ok": true
+    },
+    "work_panel_rows": {
+      "detail": "[\"c-01  mining: OFF >\", \"c-02  mining: OFF\"]",
+      "ok": true
+    },
+    "work_panel_visible": {
+      "detail": "{ \"visible\": true, \"ids\": [\"c-01\", \"c-02\"], \"buttons\": [\"c-01  mining: OFF >\", \"c-02  mining: OFF\"] }",
       "ok": true
     }
   },
