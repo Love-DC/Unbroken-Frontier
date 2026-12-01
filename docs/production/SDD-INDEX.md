@@ -1,6 +1,6 @@
 # System Design Documents（SDD）索引
 
-**版本：v0.3**  
+**版本：v0.4**  
 **状态：建立中；整体产品基线 v1.0 已批准；此表追踪系统规格，不代表所有规格已完成。**  
 **上位设计：** [整体游戏设计基线](../game-design/overall-game-design.md)  
 **缺口审查：** [整体设计缺口审查与 SDD 推进路线](../game-design/design-gap-review-and-sdd-roadmap.md)  
@@ -26,19 +26,23 @@
 | 2 | 资源与物品实体 | **SDD v0.1 草案已提交**；已有裸矿/地面堆实现 | 裸矿、地面矿堆、有限矿床和存档通道已有局部实现 | 按 [SDD-02](specs/resource-and-item-system.md) 明确兼容迁移与数量守恒；实现前完成数据归属审查 |
 | 3 | 建筑与施工 | 仅有基础 | MVP-02C-A 有建筑注册、放置/拆除基础；尚不等于完整施工系统 | 建筑占地/地形合法性、建造规划、材料消耗、施工工作、损坏/拆除 |
 | 4 | 存储、搬运与生产 | **SDD v0.1 草案已提交**；无完整物流/生产闭环 | 现有矿物产出以可见地面堆表示；无完整库存/搬运/生产闭环 | 按 [SDD-04](specs/storage-hauling-and-production.md) 审查物品交易和生产提交的数量守恒 |
-| 5 | 探索、区域与前沿经营 | 部分实现；首版前沿据点范围已确认 | MVP-01 战争迷雾和探索记忆；无限世界区块基础 | 区域层语义、发现信息、前沿据点部署/补给/防御规则 |
-| 6 | 腐化、怪物与防御 | 玩法方向已确认；SDD 未开始 | 腐化限制发展/探索；怪物威胁越线据点/建筑群；死亡造成持续局部地形腐化 | 怪物感知/活动/攻击、据点威胁、建筑损毁状态、腐化地块效果与战斗后果 |
-| 7 | 殖民者生存需求 | **玩法范围已确认；SDD 未开始** | 当前没有完整需求系统 | 健康、食物、休息的状态规则、工作影响和最小恢复循环 |
-| 8 | 研究与长期发展 | 只有基础实现 | MVP-02C-A 有最小研究节点/进度基础；并非最终成长系统 | 研究目标、解锁关系、替代成长来源、沙盒长期目标 |
+| 5 | 探索、区域与前沿经营 | **SDD v0.1 草案已提交**；核心范围已确认 | MVP-01 战争迷雾和探索记忆；无限世界区块基础 | 按 [SDD-05](specs/world-exploration-and-frontier-outposts.md) 审查据点标识、补给和远程经营边界 |
+| 6 | 腐化、怪物与防御 | **SDD v0.1 草案已提交**；腐化核心规则已确认 | 腐化限制发展/探索；怪物威胁越线据点/建筑群；死亡造成持续局部地形腐化 | 按 [SDD-06](specs/corruption-monsters-and-defense.md) 审查越线暴露规则、怪物行为和地形效果接口 |
+| 7 | 殖民者生存需求 | **SDD v0.1 草案已提交**；需求范围已确认，数值为推荐默认 | 当前没有完整需求系统 | 按 [SDD-07](specs/colonist-survival-needs.md) 审查进食/休息与物资/工作接口 |
+| 8 | 研究与长期发展 | **SDD v0.1 草案已提交**；现有实现仅为研究基础 | MVP-02C-A 有最小研究节点/进度基础；并非最终成长系统 | 按 [SDD-08](specs/research-and-long-term-progression.md) 对照现有 ResearchTree/存档并审查成长边界 |
 
 ## 依赖顺序
 
-已建立五份系统规格草案：
+已建立九份系统规格草案：
 - [SDD-00：无限世界地图与持久化基础](specs/world-and-simulation-foundation.md)——先对照现有实现做差距映射，不要求推倒重写。
 - [SDD-01：殖民者与工作执行](specs/colonist-and-work-execution.md)——落实已批准的自主劳动管理模式。
 - [SDD-02：资源与物品实体](specs/resource-and-item-system.md)——统一资源位置、数量守恒和搬运状态。
 - [SDD-03：建筑与施工](specs/building-and-construction.md)——定义施工规划、材料消耗、施工工作和建筑状态。
 - [SDD-04：存储、搬运与生产](specs/storage-hauling-and-production.md)——定义本地物资搬运、存储和生产闭环。
+- [SDD-05：世界探索、区域与前沿经营](specs/world-exploration-and-frontier-outposts.md)——连接连续世界、探索和主殖民地外的前沿活动。
+- [SDD-06：腐化、怪物威胁与防御](specs/corruption-monsters-and-defense.md)——落实已批准的腐化玩法职责及局部地形效果。
+- [SDD-07：殖民者基础生存需求](specs/colonist-survival-needs.md)——定义健康、食物和休息的最小循环。
+- [SDD-08：研究与长期发展](specs/research-and-long-term-progression.md)——定义能力解锁与无强制结局的成长边界。
 
 建议的规格与实现顺序：
 
