@@ -1,7 +1,7 @@
 # Issue #12 / SDD-09：最小共享导航与路径跟随
 
 基线：`origin/main` @ `a4cdb3a9746bd7954e6825207f08e80508bede93`（已含 PR #14 的统一模拟时钟）。
-分支：`feat/issue-12-navigation`。PR 关联 Issue #12，但不关闭它；不推 main、不合并。
+分支：`feat/issue-12-navigation`。[PR #15](https://github.com/Love-DC/Unbroken-Frontier/pull/15) 关联 Issue #12，但不关闭它；不推 main、不合并。
 范围：共享 Walkability、有界 A*、玩家直接移动路径跟随；不做工作调度、施工、物流、怪物 AI 或通用导航框架。
 
 ## 1. 新增能力与实现

@@ -10,7 +10,7 @@
 **一致性审查：** [SDD 一致性审查 v0.1](reviews/sdd-consistency-review-v0.1.md)  
 **实现差距矩阵：** [系统实施差距矩阵 v0.1](reviews/implementation-gap-matrix-v0.1.md)  
 **首项实施交付：** Issue #13 / PR #14 已合并，统一模拟时钟与真实 `world_time` 存档已实现并验证。  
-**第二项实施交付：** SDD-09 最小导航基础已实现：共享 Walkability + 有界 A* + 玩家直接移动路径跟随；测试证据见 `docs/technical/evidence/issue-12/`。
+**第二项实施交付：** [PR #15](https://github.com/Love-DC/Unbroken-Frontier/pull/15) 的 SDD-09 最小导航基础已实现：共享 Walkability + 有界 A* + 玩家直接移动路径跟随；测试证据见 `docs/technical/evidence/issue-12/`。
 
 ## 状态定义
 

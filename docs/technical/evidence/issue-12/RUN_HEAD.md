@@ -1,5 +1,6 @@
 Issue #12 / SDD-09 navigation run-head mapping
 
+PR: https://github.com/Love-DC/Unbroken-Frontier/pull/15 (open, linked to #12)
 Branch: feat/issue-12-navigation
 Base: origin/main a4cdb3a9746bd7954e6825207f08e80508bede93 (PR #14 already merged)
 Implementation + tests + evidence commit:

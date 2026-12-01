@@ -1,5 +1,6 @@
 ## SDD-09 最小导航基础（关联 Issue #12）
 
+PR：https://github.com/Love-DC/Unbroken-Frontier/pull/15 （open，关联但不关闭 Issue #12）。
 分支：`feat/issue-12-navigation`；基线 `origin/main` @ `a4cdb3a`（PR #14 已合并）。
 实现 / 测试 Commit：`e750c8b300177d30b91e1e5c1d0bfbe55a40fb62`。
 PR 保持 open；不关闭 Issue #12，不合并，不推 main。

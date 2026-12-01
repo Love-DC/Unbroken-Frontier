@@ -178,7 +178,7 @@ SDD-03 只实现施工所需的最小材料送达；SDD-04 扩展通用存储和
 ## 9. 当前外部阻塞
 
 - [Issue #10：PowerGrid evaluator 尚不可执行](https://github.com/Love-DC/Unbroken-Frontier/issues/10) 仍然 open。它证明当前 02C-B PowerGrid 基础未完成，不影响已合并的 02C-A，但不应把 02C-B 视为可用系统。
-- Issue #13 / PR #14 已完成并合并到 main；本轮 SDD-09 最小实现运行于 `feat/issue-12-navigation`，PR 关联 Issue #12 但不关闭它。
+- Issue #13 / PR #14 已完成并合并到 main；本轮 SDD-09 最小实现见 [PR #15](https://github.com/Love-DC/Unbroken-Frontier/pull/15)，分支 `feat/issue-12-navigation`，关联 Issue #12 但不关闭它。
 - 本轮已有 Godot 4.7.2 实跑证据：`docs/technical/evidence/issue-12/`；静态差距与实测结果已分开标注。
 
 ---
