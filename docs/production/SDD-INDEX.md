@@ -6,6 +6,7 @@
 **缺口审查：** [整体设计缺口审查与 SDD 推进路线](../game-design/design-gap-review-and-sdd-roadmap.md)  
 **生产流程：** [WORKFLOW.md](WORKFLOW.md)  
 **统一跟踪：** [Issue #12：完成系统 SDD 基线](https://github.com/Love-DC/Unbroken-Frontier/issues/12)  
+**首项实施：** [Issue #13：统一模拟时钟与 world_time 存档](https://github.com/Love-DC/Unbroken-Frontier/issues/13)  
 **一致性审查：** [SDD 一致性审查 v0.1](reviews/sdd-consistency-review-v0.1.md)  
 **实现差距矩阵：** [系统实施差距矩阵 v0.1](reviews/implementation-gap-matrix-v0.1.md)
 
