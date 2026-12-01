@@ -29,10 +29,12 @@ script = ExtResource("3_stream")
 [node name="Colonist0" type="Node2D" parent="Colonists"]
 position = Vector2(24, 24)
 script = ExtResource("4_colonist")
+colonist_id = "c-01"
 
 [node name="Colonist1" type="Node2D" parent="Colonists"]
 position = Vector2(136, 72)
 script = ExtResource("4_colonist")
+colonist_id = "c-02"
 
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("5_hud")

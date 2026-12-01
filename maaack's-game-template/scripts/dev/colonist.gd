@@ -15,6 +15,10 @@ const TILE_SIZE: int = 16
 ## and with --uf-mvp-work-time= for automated runs).
 @export var move_speed: float = 96.0
 @export var work_period: float = 1.0
+## Stable identity used by work settings. Scene authors should set this; the
+## node name is a deterministic fallback for older scenes. It never depends on
+## the colonist's index inside the scene's children.
+@export var colonist_id: String = ""
 
 var display_name: String = "Colonist"
 var move_target: Vector2 = Vector2.ZERO
@@ -52,6 +56,8 @@ var _ring: Line2D = null
 
 
 func _ready() -> void:
+	if colonist_id.is_empty():
+		colonist_id = name
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--uf-mvp-speed="):
 			move_speed = float(arg.substr(15))
@@ -204,3 +210,7 @@ func _process(delta: float) -> void:
 
 func world_tile() -> Vector2i:
 	return Vector2i(int(floor(global_position.x / float(TILE_SIZE))), int(floor(global_position.y / float(TILE_SIZE))))
+
+
+func stable_id() -> String:
+	return colonist_id

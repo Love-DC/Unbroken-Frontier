@@ -129,6 +129,11 @@ func _run_all() -> void:
 	_check("union_multiple_colonists", int((_controller.call("get_fog_stats") as Dictionary).get("colonists", 0)) == 2, "colonists=2")
 
 	# --- Negative coordinates + cross-chunk exploration (controlled movement) ---
+	# Chunks stream around the camera, not around colonists. The legacy unload
+	# assertion turns follow on for this phase only; the game itself starts with
+	# a free camera and the player pans it explicitly.
+	_controller.call("select_colonist", 1)
+	_controller.call("set_camera_follow", true)
 	var neg_pos: Vector2 = Vector2(-600.0, -400.0)
 	await _command_move_colonist(1, neg_pos, 600, 480.0)
 	await _wait_frames(30)
@@ -159,6 +164,7 @@ func _run_all() -> void:
 	_check("unload_reload_keeps_exact_tile", reloaded_state == ExplorationScript.VISIBLE or reloaded_state == ExplorationScript.EXPLORED, "tile=%s state=%d" % [str(recorded_tile), reloaded_state])
 	var reloaded_kind: String = str(_controller.call("rendered_kind", recorded_tile))
 	_check("unload_reload_rendered_not_black", reloaded_kind == "normal" or reloaded_kind == "dim", "kind=%s" % reloaded_kind)
+	_controller.call("set_camera_follow", false)
 
 	# --- Save / load roundtrip ---
 	# Stay on the slot this scene is already bound to: saving into a different slot
@@ -315,7 +321,9 @@ func _run_default_speed_test() -> void:
 
 	report["checks"]["started_moving"] = {"ok": moving_frames >= 3, "detail": "moving_frames=%d" % moving_frames}
 	report["checks"]["arrived_at_target"] = {"ok": arrived, "detail": "end=%s target=%s" % [str(end), str(target)]}
-	report["checks"]["camera_follows"] = {"ok": max_camera_gap <= 2.0, "detail": "max_gap=%f" % max_camera_gap}
+	# MVP-03 changed the default: the camera is independent unless the player
+	# explicitly re-centres with F. A moving colonist must not drag the view.
+	report["checks"]["camera_independent_of_colonist"] = {"ok": max_camera_gap > 2.0, "detail": "max_gap=%f" % max_camera_gap}
 	report["checks"]["fog_refreshed"] = {"ok": end_state == ExplorationScript.VISIBLE, "detail": "tile=%s state=%d" % [str(target_tile), end_state]}
 	report["checks"]["speed_in_default_range"] = {"ok": avg_speed >= 40.0 and avg_speed <= 220.0, "detail": "avg=%f" % avg_speed}
 

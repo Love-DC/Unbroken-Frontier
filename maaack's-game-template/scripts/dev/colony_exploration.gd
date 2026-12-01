@@ -14,7 +14,14 @@ const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 
 @export var vision_radius: int = 8
-@export var enable_camera_follow: bool = true
+## RimWorld-style control: the camera is independent of the colonists by
+## default. F performs a one-shot re-centre; nothing follows continuously
+## unless a caller explicitly asks for it.
+@export var enable_camera_follow: bool = false
+@export var camera_pan_speed: float = 320.0
+const CAMERA_ZOOM_MIN: float = 0.5
+const CAMERA_ZOOM_MAX: float = 3.0
+const CAMERA_ZOOM_STEP: float = 1.15
 
 var fog: Object = null
 var _view: Object = null
@@ -25,6 +32,10 @@ var _camera: Camera2D = null
 var _colonists: Array = []
 var _selected: Object = null
 var _hud: Object = null
+## Mutable camera state. Manual pan/zoom/drag always clears the follow flag.
+var _camera_follow: bool = false
+var _camera_dragging: bool = false
+var _camera_drag_last: Vector2 = Vector2.ZERO
 
 ## Eight-neighbour approach order. Ties keep the first entry, so the chosen
 ## approach cell is deterministic for a given colonist position.
@@ -46,8 +57,9 @@ var session_autoload_result: Dictionary = {}
 ## failed load; the controller owns the live copy and hands it to save_world().
 var colony: Object = null
 
-## MVP-03: per-colonist work toggles. Same ownership rule as colony: the save
-## session is swapped on slot changes, so the controller keeps the live object.
+## MVP-03: per-colonist job priorities keyed by stable colonist id. Same
+## ownership rule as colony: the save session is swapped on slot changes, so the
+## controller keeps the live object.
 var work_settings: Object = null
 
 ## Auto-mining claims, world-tile key -> colonist index. A tile is never handed
@@ -82,6 +94,7 @@ func _ready() -> void:
 	_streamer = get_node_or_null("ChunkStreamer")
 	_camera = get_node_or_null("Camera2D") as Camera2D
 	_hud = get_node_or_null("HUD")
+	_camera_follow = enable_camera_follow
 
 	var colonist_root: Node = get_node_or_null("Colonists")
 	if colonist_root != null:
@@ -156,6 +169,7 @@ func _bind_initial_session() -> void:
 			_enter_load_failure("validated work settings were not returned by load_world")
 			return
 		work_settings = saved_work
+		_adopt_work_settings()
 	if _streamer != null and _streamer.has_method("set_disk_provider"):
 		_streamer.call("set_disk_provider", _session)
 
@@ -227,15 +241,38 @@ func _process(delta: float) -> void:
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
 		_building_view.call("set_colony", colony)
-	if enable_camera_follow and _camera != null and _selected != null:
+	_handle_camera_keys(delta)
+	if _camera_follow and _camera != null and _selected != null:
 		_camera.global_position = (_selected as Node2D).global_position
+
+
+## WASD / arrows move the camera only. This never writes a colonist position or
+## a movement command, so player navigation cannot accidentally control units.
+func _handle_camera_keys(delta: float) -> void:
+	if _camera == null:
+		return
+	var pan: Vector2 = Vector2.ZERO
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		pan.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		pan.x += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		pan.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		pan.y += 1.0
+	if pan == Vector2.ZERO:
+		return
+	if pan.length() > 1.0:
+		pan = pan.normalized()
+	pan_camera(pan * camera_pan_speed * delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		# Prototype build/research hotkeys (see docs): B place bench, X demolish,
-		# R research the next available node at the hovered bench. They call the
-		# same public methods the tests use, so there is no second code path.
+		# R research the next available node at the hovered bench. F re-centres
+		# the camera on the selection; Tab toggles the work panel. No hotkey
+		# changes a job priority -- that is done by clicking the panel.
 		var kb: InputEventKey = event as InputEventKey
 		if not kb.pressed or kb.echo:
 			return
@@ -251,20 +288,34 @@ func _unhandled_input(event: InputEvent) -> void:
 				var bench: Dictionary = building_at(tile)
 				if not bench.is_empty():
 					command_selected_research_next(str(bench.get("id", "")))
-			KEY_M:
-				# MVP-03: in-game control for the selected colonist. The same
-				# public method is used by tests, so there is no second path.
-				toggle_selected_auto_mine()
+			KEY_F:
+				focus_selected()
+			KEY_TAB:
+				if _hud != null and _hud.has_method("toggle_work_panel"):
+					_hud.call("toggle_work_panel")
 		return
-	if not (event is InputEventMouseButton):
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom_camera(CAMERA_ZOOM_STEP if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / CAMERA_ZOOM_STEP, mb.position)
+			return
+		if not mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_MIDDLE:
+				_camera_dragging = false
+			return
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			select_colonist_nearest(_screen_to_world(mb.position))
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			command_selected_at(_screen_to_world(mb.position))
+		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
+			_camera_dragging = true
+			_camera_drag_last = mb.position
+			disable_camera_follow()
 		return
-	var mb: InputEventMouseButton = event as InputEventMouseButton
-	if not mb.pressed:
-		return
-	if mb.button_index == MOUSE_BUTTON_LEFT:
-		select_colonist_nearest(get_global_mouse_position())
-	elif mb.button_index == MOUSE_BUTTON_RIGHT:
-		command_selected_at(get_global_mouse_position())
+	if event is InputEventMouseMotion and _camera_dragging and _camera != null:
+		# relative is in screen pixels; divide by zoom to get world units.
+		pan_camera(-(event.relative / _camera.zoom))
+		_camera_drag_last = event.position
 
 
 ## Shared by real left-click input and automated tests.
@@ -395,33 +446,105 @@ func _occupied_mining_tiles() -> Dictionary:
 	return occupied
 
 
-func auto_mine_enabled(index: int) -> bool:
-	if index < 0 or index >= _colonists.size() or work_settings == null:
+## Stable ids never depend on the scene child order. Explicit ids are authored
+## in the scenes; older scenes fall back to the (still stable) node name.
+func colonist_stable_id(index: int) -> String:
+	if index < 0 or index >= _colonists.size():
+		return ""
+	var value: Variant = (_colonists[index] as Object).get("colonist_id")
+	if value == null or str(value).is_empty():
+		return (_colonists[index] as Node).name
+	return str(value)
+
+
+func work_colonist_ids() -> Array:
+	var ids: Array = []
+	for i in _colonists.size():
+		ids.append(colonist_stable_id(i))
+	return ids
+
+
+func selected_colonist_id() -> String:
+	return colonist_stable_id(get_selected_index())
+
+
+func work_jobs() -> Array:
+	return WorkSettingsScript.KNOWN_JOBS.duplicate()
+
+
+func work_priority(colonist_id: String, job: String = WorkSettingsScript.JOB_MINING) -> int:
+	if work_settings == null:
+		return 0
+	return int(work_settings.call("job_priority", colonist_id, job))
+
+
+## The single write path used by the work panel and by tests.
+func set_work_priority(colonist_id: String, job: String, value: int) -> bool:
+	if work_settings == null:
 		return false
-	return bool(work_settings.call("is_enabled", index))
+	if not bool(work_settings.call("set_priority", colonist_id, job, value)):
+		return false
+	# Dropping a job to zero must stop any in-flight autonomous order and free
+	# the claim, just like disabling the old toggle did.
+	if job == WorkSettingsScript.JOB_MINING and value <= 0:
+		for i in _colonists.size():
+			if colonist_stable_id(i) != colonist_id:
+				continue
+			var c: Object = _colonists[i]
+			if bool(c.get("auto_mining")):
+				c.call("stop")
+			_release_claim(i)
+	return true
+
+
+func set_work_priority_at(index: int, job: String, value: int) -> bool:
+	if index < 0 or index >= _colonists.size():
+		return false
+	return set_work_priority(colonist_stable_id(index), job, value)
+
+
+## v1 saves held scene indices; convert them once, at adoption time, using the
+## live stable ids. Later saves are written with ids only.
+func _adopt_work_settings() -> void:
+	if work_settings == null:
+		return
+	if not bool(work_settings.call("migrate_legacy_indices", work_colonist_ids())):
+		push_error("[ColonyExploration] work settings could not be migrated: " + str(work_settings.get("last_error")))
+
+
+## Backwards-compatible helpers for the existing regression drivers. The
+## persisted representation is a mining priority, not an independent toggle.
+func auto_mine_enabled(index: int) -> bool:
+	return work_priority(colonist_stable_id(index)) > 0
 
 
 func set_auto_mine(index: int, enabled: bool) -> bool:
-	if index < 0 or index >= _colonists.size() or work_settings == null:
+	if index < 0 or index >= _colonists.size():
 		return false
-	work_settings.call("set_enabled", index, enabled)
-	if not enabled:
-		var c: Object = _colonists[index]
-		if bool(c.get("auto_mining")):
-			c.call("stop")
-		_release_claim(index)
-	return true
+	return set_work_priority(colonist_stable_id(index), WorkSettingsScript.JOB_MINING, 1 if enabled else 0)
 
 
 func toggle_auto_mine(index: int) -> bool:
 	return set_auto_mine(index, not auto_mine_enabled(index))
 
 
+## Kept as a test/API convenience only. The player-facing control is the work
+## panel; no M hotkey is bound any more.
 func toggle_selected_auto_mine() -> bool:
 	var index: int = get_selected_index()
 	if index < 0:
 		return false
 	return toggle_auto_mine(index)
+
+
+func work_panel_summary() -> Dictionary:
+	var rows: Array = []
+	for id in work_colonist_ids():
+		rows.append({
+			"id": str(id),
+			"mining": work_priority(str(id), WorkSettingsScript.JOB_MINING),
+		})
+	return {"colonists": rows, "jobs": work_jobs()}
 
 
 func _run_auto_mining(_delta: float) -> void:
@@ -501,6 +624,8 @@ func auto_work_summary() -> Dictionary:
 		var c: Object = _colonists[i]
 		var tile: Vector2i = c.get("work_tile")
 		result[str(i)] = {
+			"id": colonist_stable_id(i),
+			"priority": work_priority(colonist_stable_id(i)),
 			"enabled": auto_mine_enabled(i),
 			"auto": bool(c.get("auto_mining")),
 			"tile": [tile.x, tile.y],
@@ -661,6 +786,13 @@ func get_selected_index() -> int:
 	return _colonists.find(_selected)
 
 
+## Test-only: reverse the controller's colonist order without moving any node.
+## Settings keyed by scene index would move to the wrong person; settings keyed
+## by stable id must not.
+func debug_reverse_colonist_order() -> void:
+	_colonists.reverse()
+
+
 func select_colonist(index: int) -> void:
 	if index < 0 or index >= _colonists.size():
 		return
@@ -668,7 +800,7 @@ func select_colonist(index: int) -> void:
 		(_selected as Object).call("set_selected", false)
 	_selected = _colonists[index]
 	(_selected as Object).call("set_selected", true)
-	if enable_camera_follow and _camera != null:
+	if _camera_follow and _camera != null:
 		_camera.global_position = (_selected as Node2D).global_position
 
 
@@ -799,6 +931,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 	apply_exploration(target_exploration)
 	colony = target_colony
 	work_settings = target_work
+	_adopt_work_settings()
 	_clear_auto_work()
 	return true
 
@@ -849,6 +982,7 @@ func load_slot(slot: String) -> Dictionary:
 		result["error"] = _load_failed_error
 		return result
 	work_settings = loaded_work
+	_adopt_work_settings()
 	_clear_auto_work()
 	for colonist in _colonists:
 		(colonist as Object).call("cancel_work")
@@ -1048,6 +1182,71 @@ func reset_tile_ops_stats() -> void:
 
 func camera_position() -> Vector2:
 	return _camera.global_position if _camera != null else Vector2.ZERO
+
+
+func camera_zoom() -> float:
+	return _camera.zoom.x if _camera != null else 1.0
+
+
+func camera_follow_enabled() -> bool:
+	return _camera_follow
+
+
+func set_camera_follow(value: bool) -> void:
+	_camera_follow = value
+	if value and _camera != null and _selected != null:
+		_camera.global_position = (_selected as Node2D).global_position
+
+
+func disable_camera_follow() -> void:
+	_camera_follow = false
+
+
+## Manual camera motion. Shared by keyboard, middle-drag and tests so there is
+## exactly one place that both moves the camera and ends auto-follow.
+func pan_camera(world_delta: Vector2) -> void:
+	if _camera == null:
+		return
+	_camera.global_position += world_delta
+	disable_camera_follow()
+
+
+## One-shot re-centre on the selection (the F key). It deliberately does NOT
+## re-enable continuous follow.
+func focus_selected() -> bool:
+	if _camera == null or _selected == null:
+		return false
+	_camera.global_position = (_selected as Node2D).global_position
+	return true
+
+
+func _screen_to_world(screen_pos: Vector2) -> Vector2:
+	var viewport: Viewport = get_viewport()
+	if viewport == null:
+		return screen_pos
+	return viewport.get_canvas_transform().affine_inverse() * screen_pos
+
+
+## Test-only injection for mouse events. It calls the exact handler the engine
+## uses for real mouse input; the driver can therefore exercise selection and
+## right-click commands without depending on headless mouse-state quirks.
+func debug_inject_input(event: InputEvent) -> void:
+	_unhandled_input(event)
+
+
+func _zoom_camera(factor: float, screen_pos: Vector2) -> void:
+	if _camera == null:
+		return
+	var old_zoom: float = _camera.zoom.x
+	var new_zoom: float = clampf(old_zoom * factor, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX)
+	if is_equal_approx(new_zoom, old_zoom):
+		return
+	var centre: Vector2 = get_viewport_rect().size * 0.5
+	var offset: Vector2 = (screen_pos - centre) / old_zoom
+	var world_under_cursor: Vector2 = _camera.global_position + offset
+	_camera.zoom = Vector2(new_zoom, new_zoom)
+	_camera.global_position = world_under_cursor - (screen_pos - centre) / new_zoom
+	disable_camera_follow()
 
 
 ## --- MVP-02B test helpers ---------------------------------------------------

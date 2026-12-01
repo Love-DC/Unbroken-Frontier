@@ -1,101 +1,245 @@
 class_name WorkSettings
 extends RefCounted
 
-## MVP-03 autonomous mining: persistent per-colonist work toggles.
+## Persistent work priorities for a colony (MVP-03).
 ##
-## Deliberately tiny. This class owns no nodes, no clock and no target choice;
-## it only answers "is job X enabled for colonist N" and survives a save/load.
-## A colonist is identified by its stable scene index, which is fixed for the
-## lifetime of a save in this prototype.
+## The UI presents one row per colonist and one priority per job. Priority 0
+## means "do not do this job"; 1..9 are ordered priorities (higher runs first).
+## Only "mining" is implemented today, but the payload is keyed by job id so
+## hauling/building/research can join the same panel without another save format.
 ##
-## The payload is optional in a version 3 save. Saves written before MVP-03 have
-## no `work_settings` field and load with every toggle off, so enabling the new
-## behaviour is opt-in and an old save can never surprise the player by sending
-## colonists off to mine. A malformed payload, on the other hand, is corruption:
-## deserialize() rejects the whole file rather than guessing an index.
+## Colonists are identified by a stable id (scene-authored, with the node name
+## as fallback), never by their position in the scene's child array. Version 1
+## payloads from the first MVP-03 build stored scene indices; they are accepted
+## and migrated to stable ids by the controller when the save is adopted.
+##
+## The field remains optional inside a version 3 world save: an absent payload
+## means every job is off, while a present payload is validated field by field.
 
-const SCHEMA_VERSION: int = 1
-## Hard ceiling so a hostile save cannot allocate an unbounded lookup table.
+const SCHEMA_VERSION: int = 2
+const LEGACY_VERSION: int = 1
+const JOB_MINING: String = "mining"
+const KNOWN_JOBS: Array = ["mining"]
 const MAX_COLONISTS: int = 64
+const MAX_ID_LENGTH: int = 64
+const MAX_PRIORITY: int = 9
 
-var enabled: Dictionary = {}
+## stable colonist id -> {job id: priority 1..9}. Zero priorities are not kept.
+var priorities: Dictionary = {}
+## Only populated by a version 1 payload until migrate_legacy_indices() runs.
+var legacy_indices: Array = []
 var modified: bool = false
 var last_error: String = ""
 
 
-static func _is_index(v: Variant) -> bool:
+static func _valid_id(v: Variant) -> bool:
+	if typeof(v) != TYPE_STRING:
+		return false
+	var s: String = str(v)
+	return s.length() > 0 and s.length() <= MAX_ID_LENGTH
+
+
+static func _valid_job(v: Variant) -> bool:
+	return typeof(v) == TYPE_STRING and KNOWN_JOBS.has(str(v))
+
+
+static func _valid_priority(v: Variant) -> bool:
 	var t: int = typeof(v)
 	if t == TYPE_INT:
-		return int(v) >= 0 and int(v) < MAX_COLONISTS
+		return int(v) >= 0 and int(v) <= MAX_PRIORITY
 	if t == TYPE_FLOAT:
 		var f: float = float(v)
-		return is_finite(f) and f == floor(f) and f >= 0.0 and float(f) < float(MAX_COLONISTS)
+		return is_finite(f) and f == floor(f) and f >= 0.0 and f <= float(MAX_PRIORITY)
 	return false
 
 
-func is_enabled(index: int) -> bool:
-	return bool(enabled.has(index))
+func job_priority(colonist_id: String, job: String = JOB_MINING) -> int:
+	if not _valid_id(colonist_id) or not _valid_job(job):
+		return 0
+	var row_v: Variant = priorities.get(colonist_id, null)
+	if not (row_v is Dictionary):
+		return 0
+	return int((row_v as Dictionary).get(job, 0))
 
 
-func set_enabled(index: int, value: bool) -> void:
-	if index < 0 or index >= MAX_COLONISTS:
-		return
-	if value:
-		if not enabled.has(index):
-			enabled[index] = true
-			modified = true
+func is_enabled(colonist_id: String, job: String = JOB_MINING) -> bool:
+	return job_priority(colonist_id, job) > 0
+
+
+## Returns false for an unknown job, bad id or out-of-range priority; a legal
+## no-op (setting the value it already had) returns true without marking dirty.
+func set_priority(colonist_id: String, job: String, value: int) -> bool:
+	if not _valid_id(colonist_id) or not _valid_job(job) or value < 0 or value > MAX_PRIORITY:
+		return false
+	var row: Dictionary = {}
+	if priorities.has(colonist_id) and (priorities[colonist_id] is Dictionary):
+		row = (priorities[colonist_id] as Dictionary).duplicate()
+	var old: int = int(row.get(job, 0))
+	if old == value:
+		return true
+	if value == 0:
+		row.erase(job)
+		if row.is_empty():
+			priorities.erase(colonist_id)
+		else:
+			priorities[colonist_id] = row
 	else:
-		if enabled.has(index):
-			enabled.erase(index)
-			modified = true
+		row[job] = value
+		priorities[colonist_id] = row
+	modified = true
+	return true
 
 
-func enabled_indices() -> Array:
-	var indices: Array = enabled.keys()
-	indices.sort()
-	return indices
+func set_enabled(colonist_id: String, value: bool, job: String = JOB_MINING) -> bool:
+	return set_priority(colonist_id, job, 1 if value else 0)
+
+
+func ids_with_job(job: String = JOB_MINING) -> Array:
+	var result: Array = []
+	if not _valid_job(job):
+		return result
+	for id in priorities.keys():
+		if int(job_priority(str(id), job)) > 0:
+			result.append(str(id))
+	result.sort()
+	return result
 
 
 func serialize() -> Dictionary:
-	return {"version": SCHEMA_VERSION, "auto_mine": enabled_indices()}
+	var rows: Dictionary = {}
+	for id in priorities.keys():
+		var source: Dictionary = priorities[id] as Dictionary
+		var row: Dictionary = {}
+		for job in source.keys():
+			var value: int = int(source[job])
+			if value > 0:
+				row[str(job)] = value
+		if not row.is_empty():
+			rows[str(id)] = row
+	return {
+		"version": SCHEMA_VERSION,
+		"jobs": KNOWN_JOBS.duplicate(),
+		"priorities": rows,
+	}
 
 
-## An absent/empty payload means "no colonist has a job enabled", which is the
-## only sane migration for saves made before this field existed. Any present
-## payload is checked field by field into a temporary dictionary; nothing is
-## adopted until the whole record is legal.
+func clear() -> void:
+	priorities = {}
+	legacy_indices = []
+	modified = false
+	last_error = ""
+
+
+## v1's `auto_mine` list holds scene indices. The controller supplies the stable
+## ids in the same order so the conversion happens exactly once at adoption.
+## Stale indices (an old save with more colonists than the current scene) are
+## skipped instead of being guessed onto somebody else.
+func migrate_legacy_indices(ids: Array) -> bool:
+	if legacy_indices.is_empty():
+		return true
+	var converted: Dictionary = {}
+	for item in legacy_indices:
+		var index: int = int(item)
+		if index < 0 or index >= ids.size():
+			continue
+		var id: String = str(ids[index])
+		if not _valid_id(id):
+			last_error = "work_settings legacy index %d has no stable colonist id" % index
+			return false
+		converted[id] = {JOB_MINING: 1}
+	priorities = converted
+	legacy_indices = []
+	modified = true
+	last_error = ""
+	return true
+
+
+## Absent/null payload means "all jobs off". A present payload is decoded into
+## temporaries; nothing is adopted until every field passes validation.
 func deserialize(data: Variant) -> bool:
 	last_error = ""
 	if data == null:
-		enabled = {}
-		modified = false
+		clear()
 		return true
 	if not (data is Dictionary):
 		last_error = "work_settings is not an object"
 		return false
 	var d: Dictionary = data as Dictionary
 	if d.is_empty():
-		enabled = {}
-		modified = false
+		clear()
 		return true
 	var version_v: Variant = d.get("version", null)
-	if not _is_index(version_v) or int(version_v) != SCHEMA_VERSION:
+	if typeof(version_v) != TYPE_INT and typeof(version_v) != TYPE_FLOAT:
+		last_error = "work_settings version is missing"
+		return false
+	var version: int = int(version_v)
+	if version != SCHEMA_VERSION and version != LEGACY_VERSION:
 		last_error = "work_settings version is not %d" % SCHEMA_VERSION
 		return false
+	if version == LEGACY_VERSION:
+		return _deserialize_legacy(d)
+
+	var jobs_v: Variant = d.get("jobs", null)
+	if not (jobs_v is Array):
+		last_error = "work_settings.jobs is not an array"
+		return false
+	var seen_jobs: Dictionary = {}
+	for job_v in (jobs_v as Array):
+		if not _valid_job(job_v) or seen_jobs.has(str(job_v)):
+			last_error = "work_settings.jobs has an unknown or duplicate job"
+			return false
+		seen_jobs[str(job_v)] = true
+
+	var raw_priorities: Variant = d.get("priorities", null)
+	if not (raw_priorities is Dictionary):
+		last_error = "work_settings.priorities is not an object"
+		return false
+	if (raw_priorities as Dictionary).size() > MAX_COLONISTS:
+		last_error = "work_settings.priorities has too many colonists"
+		return false
+	var decoded: Dictionary = {}
+	for id_v in (raw_priorities as Dictionary).keys():
+		if not _valid_id(id_v):
+			last_error = "work_settings.priorities has an invalid colonist id"
+			return false
+		var id: String = str(id_v)
+		var row_v: Variant = (raw_priorities as Dictionary)[id_v]
+		if not (row_v is Dictionary):
+			last_error = "work_settings priorities for '%s' is not an object" % id
+			return false
+		var decoded_row: Dictionary = {}
+		for job_v in (row_v as Dictionary).keys():
+			if not _valid_job(job_v) or not _valid_priority((row_v as Dictionary)[job_v]):
+				last_error = "work_settings priority for '%s/%s' is invalid" % [id, str(job_v)]
+				return false
+			var value: int = int((row_v as Dictionary)[job_v])
+			if value > 0:
+				decoded_row[str(job_v)] = value
+		if not decoded_row.is_empty():
+			decoded[id] = decoded_row
+
+	priorities = decoded
+	legacy_indices = []
+	modified = false
+	return true
+
+
+func _deserialize_legacy(d: Dictionary) -> bool:
 	var raw: Variant = d.get("auto_mine", null)
 	if not (raw is Array):
 		last_error = "work_settings.auto_mine is not an array"
 		return false
-	var decoded: Dictionary = {}
+	var decoded: Array = []
 	for item in (raw as Array):
-		if not _is_index(item):
+		if not _valid_priority(item) or int(item) < 0 or int(item) >= MAX_COLONISTS:
 			last_error = "work_settings.auto_mine has an invalid colonist index"
 			return false
 		var index: int = int(item)
 		if decoded.has(index):
 			last_error = "work_settings.auto_mine has a duplicate colonist index"
 			return false
-		decoded[index] = true
-	enabled = decoded
+		decoded.append(index)
+	priorities = {}
+	legacy_indices = decoded
 	modified = false
 	return true

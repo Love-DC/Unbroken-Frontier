@@ -39,6 +39,9 @@ const ORE_HIDDEN: Vector2i = Vector2i(28, 28)
 const ORE_STALE: Vector2i = Vector2i(14, 14)
 const C0_HOME: Vector2i = Vector2i(1, 1)
 const C1_HOME: Vector2i = Vector2i(10, 1)
+const C0_ID: String = "c-01"
+const C1_ID: String = "c-02"
+const JOB_MINING: String = "mining"
 
 const WORK_PERIOD: float = 0.12
 const MOVE_SPEED: float = 600.0
@@ -256,6 +259,7 @@ func _run_full() -> void:
 
 	_run_data_checks()
 	await _run_toggle_checks()
+	await _run_interaction_checks()
 	await _run_hidden_checks()
 	await _run_mining_checks()
 	await _run_exclusivity_checks()
@@ -271,18 +275,50 @@ func _run_full() -> void:
 
 func _run_data_checks() -> void:
 	var ws: Object = WorkSettingsScript.new()
-	_check("data_default_off", not bool(ws.call("is_enabled", 0)) and (ws.call("enabled_indices") as Array).is_empty(), "empty")
-	ws.call("set_enabled", 0, true)
-	ws.call("set_enabled", 2, true)
+	_check("data_default_off", int(ws.call("job_priority", C0_ID, JOB_MINING)) == 0 and (ws.call("ids_with_job", JOB_MINING) as Array).is_empty(), "empty")
+	_check("data_set_priority", bool(ws.call("set_priority", C0_ID, JOB_MINING, 2)) and bool(ws.call("set_priority", C1_ID, JOB_MINING, 3)), "c-01=2 c-02=3")
+	_check("data_reject_bad_job", not bool(ws.call("set_priority", C0_ID, "haul", 1)), "unknown job")
+	_check("data_reject_bad_value", not bool(ws.call("set_priority", C0_ID, JOB_MINING, 99)), "out of range")
 	var payload: Dictionary = ws.call("serialize")
-	_check("data_serialize", int(payload.get("version", -1)) == 1 and (payload.get("auto_mine", []) as Array) == [0, 2], str(payload))
+	var rows: Dictionary = payload.get("priorities", {}) as Dictionary
+	_check("data_serialize", int(payload.get("version", -1)) == 2 and (payload.get("jobs", []) as Array) == [JOB_MINING]
+		and int((rows.get(C0_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 2
+		and int((rows.get(C1_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 3, str(payload))
 	var restored: Object = WorkSettingsScript.new()
-	_check("data_roundtrip", bool(restored.call("deserialize", payload)) and bool(restored.call("is_enabled", 0)) and bool(restored.call("is_enabled", 2)), str(payload))
+	_check("data_roundtrip", bool(restored.call("deserialize", payload))
+		and int(restored.call("job_priority", C0_ID, JOB_MINING)) == 2
+		and int(restored.call("job_priority", C1_ID, JOB_MINING)) == 3, str(payload))
 	var legacy: Object = WorkSettingsScript.new()
-	_check("data_legacy_missing", bool(legacy.call("deserialize", null)) and not bool(legacy.call("is_enabled", 0)), "null -> off")
-	for bad in [{"version": 2, "auto_mine": []}, {"version": 1, "auto_mine": "0"},
-			{"version": 1, "auto_mine": [-1]}, {"version": 1, "auto_mine": [64]},
-			{"version": 1, "auto_mine": [0, 0]}, {"version": 1, "auto_mine": [1.5]}]:
+	_check("data_legacy_missing", bool(legacy.call("deserialize", null)) and int(legacy.call("job_priority", C0_ID, JOB_MINING)) == 0, "null -> off")
+
+	# First MVP-03 build stored scene indices. They must migrate to ids, not be
+	# guessed onto a colonist after a reorder.
+	var old_payload: Object = WorkSettingsScript.new()
+	_check("data_legacy_decode", bool(old_payload.call("deserialize", {"version": 1, "auto_mine": [1, 0]}))
+		and (old_payload.get("legacy_indices") as Array) == [1, 0], "v1 list")
+	var migrate_ok: bool = bool(old_payload.call("migrate_legacy_indices", [C0_ID, C1_ID]))
+	var migrate_diag: Dictionary = {
+		"ok": migrate_ok,
+		"legacy": old_payload.get("legacy_indices"),
+		"c0": int(old_payload.call("job_priority", C0_ID, JOB_MINING)),
+		"c1": int(old_payload.call("job_priority", C1_ID, JOB_MINING)),
+		"prios": old_payload.get("priorities"),
+		"error": str(old_payload.get("last_error")),
+	}
+	_check("data_legacy_migrate", migrate_ok
+		and int(old_payload.call("job_priority", C0_ID, JOB_MINING)) == 1 and int(old_payload.call("job_priority", C1_ID, JOB_MINING)) == 1
+		and (old_payload.get("legacy_indices") as Array).is_empty(), str(migrate_diag))
+
+	for bad in [{"version": 3, "jobs": [], "priorities": {}},
+			{"version": 2, "jobs": ["haul"], "priorities": {}},
+			{"version": 2, "jobs": ["mining", "mining"], "priorities": {}},
+			{"version": 2, "jobs": ["mining"], "priorities": []},
+			{"version": 2, "jobs": ["mining"], "priorities": {"": {"mining": 1}}},
+			{"version": 2, "jobs": ["mining"], "priorities": {C0_ID: {"haul": 1}}},
+			{"version": 2, "jobs": ["mining"], "priorities": {C0_ID: {"mining": 10}}},
+			{"version": 2, "jobs": ["mining"], "priorities": {C0_ID: {"mining": 1.5}}},
+			{"version": 1, "auto_mine": "0"}, {"version": 1, "auto_mine": [-1]},
+			{"version": 1, "auto_mine": [64]}, {"version": 1, "auto_mine": [0, 0]}]:
 		var probe: Object = WorkSettingsScript.new()
 		_check("data_reject_" + str(bad), not bool(probe.call("deserialize", bad)), str(probe.get("last_error")))
 
@@ -297,6 +333,141 @@ func _run_toggle_checks() -> void:
 	await _wait_frames(30)
 	var after: Vector2 = (_controller.call("colonist_positions") as Array)[0]
 	_check("toggle_disabled_no_move", before.distance_to(after) < 0.001, "pos=%s" % str(after))
+
+
+func _run_interaction_checks() -> void:
+	# Camera is independent by default; F is a re-centre, not a follow toggle.
+	_check("camera_default_no_follow", not bool(_controller.call("camera_follow_enabled")), "no follow")
+
+	_controller.call("set_camera_follow", true)
+	var cam_start: Vector2 = _controller.call("camera_position")
+	var people_start: Array = _controller.call("colonist_positions")
+	await _hold_key(KEY_D, 10)
+	var cam_after_d: Vector2 = _controller.call("camera_position")
+	var people_after_d: Array = _controller.call("colonist_positions")
+	_check("camera_wasd_moves_view", cam_after_d.x - cam_start.x > 1.0, "dx=%f" % (cam_after_d.x - cam_start.x))
+	_check("camera_wasd_not_colonist", (people_start[0] as Vector2).distance_to(people_after_d[0] as Vector2) < 0.001
+		and (people_start[1] as Vector2).distance_to(people_after_d[1] as Vector2) < 0.001, "colonists unchanged")
+	_check("camera_wasd_clears_follow", not bool(_controller.call("camera_follow_enabled")), "follow off")
+
+	await _hold_key(KEY_DOWN, 10)
+	var cam_after_down: Vector2 = _controller.call("camera_position")
+	_check("camera_arrows_move_view", cam_after_down.y - cam_after_d.y > 1.0, "dy=%f" % (cam_after_down.y - cam_after_d.y))
+
+	var zoom_before: float = float(_controller.call("camera_zoom"))
+	await _send_mouse_button(MOUSE_BUTTON_WHEEL_UP, get_viewport().get_visible_rect().size * 0.5, true)
+	var zoom_after: float = float(_controller.call("camera_zoom"))
+	_check("camera_wheel_zoom", zoom_after > zoom_before, "%f -> %f" % [zoom_before, zoom_after])
+
+	_controller.call("set_camera_follow", true)
+	var drag_before: Vector2 = _controller.call("camera_position")
+	var centre: Vector2 = get_viewport().get_visible_rect().size * 0.5
+	await _send_mouse_button(MOUSE_BUTTON_MIDDLE, centre, true)
+	await _send_mouse_motion(centre + Vector2(48, 12), Vector2(48, 12))
+	await _send_mouse_button(MOUSE_BUTTON_MIDDLE, centre + Vector2(48, 12), false)
+	var drag_after: Vector2 = _controller.call("camera_position")
+	_check("camera_middle_drag", drag_before.distance_to(drag_after) > 1.0, "delta=%f" % drag_before.distance_to(drag_after))
+	_check("camera_drag_clears_follow", not bool(_controller.call("camera_follow_enabled")), "follow off")
+
+	_controller.call("select_colonist", 1)
+	_controller.call("pan_camera", Vector2(200.0, 0.0))
+	await _send_key(KEY_F)
+	var c1_pos: Vector2 = (_controller.call("colonist_positions") as Array)[1]
+	_check("camera_f_refocus", _controller.call("camera_position").distance_to(c1_pos) < 1.0, str(_controller.call("camera_position")))
+	_check("camera_f_does_not_follow", not bool(_controller.call("camera_follow_enabled")), "one-shot only")
+
+	# Left click selects a colonist by world position, not by child index.
+	_controller.call("select_colonist", 0)
+	_controller.call("focus_selected")
+	_controller.call("select_colonist", 1)
+	var c0_pos: Vector2 = (_controller.call("colonist_positions") as Array)[0]
+	await _send_mouse_button(MOUSE_BUTTON_LEFT, _world_to_screen(c0_pos), true)
+	_check("select_left_click", str(_controller.call("selected_colonist_id")) == C0_ID, str(_controller.call("selected_colonist_id")))
+
+	# Right click keeps the existing context behaviour: plain ground moves, a
+	# visible vein mines. Neither one grants the order to autonomous work.
+	await _send_mouse_button(MOUSE_BUTTON_RIGHT, _world_to_screen(ExplorationScript.tile_center_world(Vector2i(4, 6))), true)
+	var moved: Dictionary = _colonist_raw(0)
+	_check("right_click_move", bool(moved.get("has_move_target", false)) and str(_controller.call("colonist_work_kind", 0)) == "", str(moved))
+	_check("right_click_ore_visible", int(_controller.call("tile_state", ORE_A)) == ExplorationScript.VISIBLE, "tile=%d" % int(_controller.call("tile_state", ORE_A)))
+	await _send_mouse_button(MOUSE_BUTTON_RIGHT, _world_to_screen(ExplorationScript.tile_center_world(ORE_A)), true)
+	var kind: String = str(_controller.call("colonist_work_kind", 0))
+	var mined_manual: Dictionary = _colonist_raw(0)
+	_check("right_click_mine", kind == "mine" and not bool(mined_manual.get("auto_mining", true)), "kind=%s auto=%s" % [kind, str(mined_manual)])
+
+	# The panel is a normal CanvasLayer control, visible without the debug HUD.
+	var hud: Object = get_parent().get_node_or_null("HUD")
+	await _wait_frames(2)
+	if hud != null and hud.has_method("work_panel_snapshot"):
+		var snapshot: Dictionary = hud.call("work_panel_snapshot")
+		_check("work_panel_visible", bool(snapshot.get("visible", false)), str(snapshot))
+		var buttons: Array = snapshot.get("buttons", [])
+		_check("work_panel_rows", buttons.size() == 2 and str(buttons[0]).contains(C0_ID) and str(buttons[1]).contains(C1_ID), str(buttons))
+		hud.call("cycle_work_priority", C0_ID)
+		_check("work_panel_cycles_priority", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 1,
+			"priority=%d" % int(_controller.call("work_priority", C0_ID, JOB_MINING)))
+		for i in 3:
+			hud.call("cycle_work_priority", C0_ID)
+		_check("work_panel_cycles_back_to_off", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 0, "off")
+		_controller.call("set_work_priority", C0_ID, JOB_MINING, 2)
+		_check("work_panel_priority_enables_worker", bool(_controller.call("auto_mine_enabled", 0))
+			and int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 2, "priority 2")
+		await _shot("04_work_panel")
+		_controller.call("set_work_priority", C0_ID, JOB_MINING, 0)
+	else:
+		_check("work_panel_visible", false, "HUD missing")
+		_check("work_panel_rows", false, "HUD missing")
+
+	await _reset_world()
+
+
+func _hold_key(keycode: int, frames: int) -> void:
+	var press: InputEventKey = InputEventKey.new()
+	press.keycode = keycode
+	press.pressed = true
+	Input.parse_input_event(press)
+	await _wait_frames(frames)
+	var release: InputEventKey = InputEventKey.new()
+	release.keycode = keycode
+	release.pressed = false
+	Input.parse_input_event(release)
+	await _wait_frames(1)
+
+
+func _send_key(keycode: int) -> void:
+	var press: InputEventKey = InputEventKey.new()
+	press.keycode = keycode
+	press.pressed = true
+	Input.parse_input_event(press)
+	await _wait_frames(2)
+	var release: InputEventKey = InputEventKey.new()
+	release.keycode = keycode
+	release.pressed = false
+	Input.parse_input_event(release)
+	await _wait_frames(1)
+
+
+func _send_mouse_button(button: int, pos: Vector2, pressed: bool) -> void:
+	var event: InputEventMouseButton = InputEventMouseButton.new()
+	event.button_index = button
+	event.position = pos
+	event.global_position = pos
+	event.pressed = pressed
+	_controller.call("debug_inject_input", event)
+	await _wait_frames(2)
+
+
+func _send_mouse_motion(pos: Vector2, relative: Vector2) -> void:
+	var event: InputEventMouseMotion = InputEventMouseMotion.new()
+	event.position = pos
+	event.global_position = pos
+	event.relative = relative
+	_controller.call("debug_inject_input", event)
+	await _wait_frames(2)
+
+
+func _world_to_screen(world_pos: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform() * world_pos
 
 
 func _run_hidden_checks() -> void:
@@ -452,36 +623,66 @@ func _run_persistence_checks() -> void:
 	# Bind the test slot first: saving to a *different* slot deliberately adopts
 	# that target slot's own settings instead of carrying the live ones over.
 	_check("persistence_slot_bound", bool(_controller.call("start_new_world", SLOT)), "new world")
-	_controller.call("set_auto_mine", 0, true)
-	_controller.call("set_auto_mine", 1, false)
+	_controller.call("set_work_priority", C0_ID, JOB_MINING, 2)
+	_controller.call("set_work_priority", C1_ID, JOB_MINING, 0)
 	var saved: bool = bool(_controller.call("save_slot", SLOT))
 	_check("save_written", saved and bool(_controller.call("last_save_ok")), str(_controller.call("last_save_error")))
 	var raw: Dictionary = _read_raw_slot(SLOT)
 	var work: Dictionary = raw.get("work_settings", {}) as Dictionary
-	var enabled_list: Array = work.get("auto_mine", []) as Array
-	_check("save_contains_work_settings", int(work.get("version", -1)) == 1 and enabled_list.size() == 1 and int(enabled_list[0]) == 0, str(work))
+	var rows: Dictionary = work.get("priorities", {}) as Dictionary
+	_check("save_contains_work_settings", int(work.get("version", -1)) == 2
+		and int((rows.get(C0_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 2
+		and not rows.has(C1_ID), str(work))
 	var loaded: Dictionary = _controller.call("load_slot", SLOT)
 	_check("load_accepts_own_save", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
-	_check("load_restores_toggle", bool(_controller.call("auto_mine_enabled", 0)) and not bool(_controller.call("auto_mine_enabled", 1)), "c0=%s c1=%s" % [str(_controller.call("auto_mine_enabled", 0)), str(_controller.call("auto_mine_enabled", 1))])
+	_check("load_restores_priority", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 2
+		and int(_controller.call("work_priority", C1_ID, JOB_MINING)) == 0, "c-01=2 c-02=0")
 
-	# A pre-MVP-03 v3 save has no field at all: both toggles must default off.
+	# Reversing the scene order must not move the priority to another colonist.
+	_controller.call("debug_reverse_colonist_order")
+	_check("reorder_swaps_indices", str(_controller.call("colonist_stable_id", 0)) == C1_ID
+		and str(_controller.call("colonist_stable_id", 1)) == C0_ID, "reversed ids")
+	var reloaded: Dictionary = _controller.call("load_slot", SLOT)
+	_check("reorder_load_ok", bool(reloaded.get("ok", false)), str(reloaded.get("error", "")))
+	_check("priority_follows_stable_id", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 2
+		and int(_controller.call("work_priority", str(_controller.call("colonist_stable_id", 1)), JOB_MINING)) == 2
+		and int(_controller.call("work_priority", C1_ID, JOB_MINING)) == 0, "c-01 still at index 1")
+	_controller.call("debug_reverse_colonist_order")
+
+	# A pre-MVP-03 v3 save has no field at all: every job defaults off.
 	var legacy: Dictionary = raw.duplicate(true)
 	legacy.erase("work_settings")
 	_check("legacy_raw_written", _write_raw_slot(SLOT, legacy), "field removed")
 	var legacy_result: Dictionary = _controller.call("load_slot", SLOT)
 	_check("legacy_load_ok", bool(legacy_result.get("ok", false)), str(legacy_result.get("error", "")))
-	_check("legacy_toggles_off", not bool(_controller.call("auto_mine_enabled", 0)) and not bool(_controller.call("auto_mine_enabled", 1)), "default off")
+	_check("legacy_priorities_off", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 0
+		and int(_controller.call("work_priority", C1_ID, JOB_MINING)) == 0, "default off")
+
+	# A v1 index payload from the earlier build migrates once, by stable id.
+	var indexed: Dictionary = raw.duplicate(true)
+	indexed["work_settings"] = {"version": 1, "auto_mine": [1]}
+	_check("indexed_raw_written", _write_raw_slot(SLOT, indexed), "v1 payload")
+	var indexed_result: Dictionary = _controller.call("load_slot", SLOT)
+	_check("indexed_load_ok", bool(indexed_result.get("ok", false)), str(indexed_result.get("error", "")))
+	var indexed_diag: Dictionary = {
+		"c0": int(_controller.call("work_priority", C0_ID, JOB_MINING)),
+		"c1": int(_controller.call("work_priority", C1_ID, JOB_MINING)),
+		"ids": _controller.call("work_colonist_ids"),
+		"summary": _controller.call("auto_work_summary"),
+		"raw": (_read_raw_slot(SLOT)).get("work_settings", {}),
+	}
+	_check("indexed_migrates_to_id", int(indexed_diag["c1"]) == 1 and int(indexed_diag["c0"]) == 0, str(indexed_diag))
 
 
 func _run_rejection_checks() -> void:
 	var raw: Dictionary = _read_raw_slot(SLOT)
 	var bad: Dictionary = raw.duplicate(true)
-	bad["work_settings"] = {"version": 1, "auto_mine": [0, 0]}
-	_check("bad_raw_written", _write_raw_slot(SLOT, bad), "duplicate index")
+	bad["work_settings"] = {"version": 2, "jobs": [JOB_MINING], "priorities": {C0_ID: {JOB_MINING: 99}}}
+	_check("bad_raw_written", _write_raw_slot(SLOT, bad), "priority out of range")
 	var session: Object = WorldSaveScript.new(SLOT)
 	var result: Dictionary = session.call("load_world")
 	_check("bad_save_rejected", not bool(result.get("ok", false)), str(result.get("error", "")))
-	_check("bad_save_error_specific", str(result.get("error", "")).contains("duplicate colonist index"), str(result.get("error", "")))
+	_check("bad_save_error_specific", str(result.get("error", "")).contains("priority"), str(result.get("error", "")))
 	# The refused file itself is untouched.
 	_check("bad_save_not_rewritten", _read_raw_slot(SLOT).get("work_settings", null) is Dictionary, "file intact")
 
@@ -498,14 +699,15 @@ func _run_prepare() -> void:
 	_controller.call("set_colonist_speed", 0, MOVE_SPEED)
 	_controller.call("set_colonist_work_period", 0, WORK_PERIOD)
 	await _reset_world()
-	_controller.call("set_auto_mine", 0, true)
-	_controller.call("set_auto_mine", 1, false)
+	_controller.call("set_work_priority", C0_ID, JOB_MINING, 2)
+	_controller.call("set_work_priority", C1_ID, JOB_MINING, 0)
 	var mined: bool = await _wait_until(func(): return live_remaining(ORE_A) < 2, 500)
 	_check("prepare_ore_mined", mined, "A=%d" % live_remaining(ORE_A))
 	var saved: bool = bool(_controller.call("save_slot", RESTART_SLOT))
 	_check("prepare_saved", saved, str(_controller.call("last_save_error")))
 	_expected = {
 		"remaining": live_remaining(ORE_A),
+		"priority": int(_controller.call("work_priority", C0_ID, JOB_MINING)),
 		"enabled": (_controller.call("auto_work_summary") as Dictionary)["0"].get("enabled", false),
 	}
 	_report["expected"] = _expected
@@ -521,13 +723,16 @@ func _run_verify() -> void:
 	_check("verify_chunk_loaded", chunk_ready, "chunk (0,0)")
 	_check("verify_world_started", not bool(_controller.call("load_failed")), str(_controller.call("load_failed_error")))
 	_check("verify_slot_bound", str(_controller.call("session_slot")) == RESTART_SLOT, str(_controller.call("session_slot")))
-	_check("verify_toggle_restored", bool(_controller.call("auto_mine_enabled", 0)) and not bool(_controller.call("auto_mine_enabled", 1)), "c0 on, c1 off")
+	_check("verify_priority_restored", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 2
+		and int(_controller.call("work_priority", C1_ID, JOB_MINING)) == 0, "c-01=2, c-02=0")
 	var expected_remaining: int = int((_read_json(EXPECTED_PATH)).get("remaining", -1))
 	_check("verify_ore_restored", live_remaining(ORE_A) == expected_remaining and expected_remaining < 2, "A=%d expected=%d" % [live_remaining(ORE_A), expected_remaining])
 	_check("verify_no_work_after_load", not bool((_controller.call("colonist_work_state", 0) as Dictionary).get("has_target", false)), "idle")
 	var work: Dictionary = (_read_raw_slot(RESTART_SLOT)).get("work_settings", {}) as Dictionary
-	var work_list: Array = work.get("auto_mine", []) as Array
-	_check("verify_work_payload", work_list.size() == 1 and int(work_list[0]) == 0, str(work))
+	var rows: Dictionary = work.get("priorities", {}) as Dictionary
+	_check("verify_work_payload", int(work.get("version", -1)) == 2
+		and int((rows.get(C0_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 2
+		and int((_read_json(EXPECTED_PATH)).get("priority", -1)) == 2, str(work))
 	await _shot("03_after_restart")
 	_report["ok"] = _all_checks_ok()
 	_write_report(RESTART_REPORT_PATH)
@@ -574,7 +779,7 @@ func _prepare_broken_slot() -> void:
 			"underground_deposits": [],
 			"research": {"unlocked": [], "progress": progress},
 		},
-		"work_settings": {"version": 1, "auto_mine": [0, 64]},
+		"work_settings": {"version": 2, "jobs": [JOB_MINING], "priorities": {C0_ID: {JOB_MINING: 64}}},
 	}
 	_write_raw_slot(BROKEN_SLOT, base)
 	_broken_hash = _slot_hash(BROKEN_SLOT)
