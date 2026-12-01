@@ -1,30 +1,44 @@
 class_name WorkSettings
 extends RefCounted
 
-## Persistent work priorities for a colony (MVP-03).
+## Persistent work settings for a colony (MVP-03).
 ##
-## The UI presents one row per colonist and one priority per job. Priority 0
-## means "do not do this job"; 1..9 are ordered priorities (higher runs first).
-## Only "mining" is implemented today, but the payload is keyed by job id so
-## hauling/building/research can join the same panel without another save format.
+## Priority semantics follow RimWorld: 0 means "do not do this job", 1 is the
+## highest priority and 4 the lowest. A colonist given 1 for mining is attended
+## to before one given 3 for the same job. Ties are broken by stable colonist id
+## so the order is deterministic.
+##
+## Only "mining" exists today and the work loop merely asks "is this job on?",
+## so the UI deliberately exposes a plain on/off switch instead of fake P1..P4
+## buttons that would behave identically. The payload is still keyed by
+## (colonist id -> job id -> priority), so hauling/building/research can join the
+## same panel and the same save format once a scheduler can actually compare
+## them; no scheduling framework is built ahead of that need.
 ##
 ## Colonists are identified by a stable id (scene-authored, with the node name
 ## as fallback), never by their position in the scene's child array. Version 1
-## payloads from the first MVP-03 build stored scene indices; they are accepted
-## and migrated to stable ids by the controller when the save is adopted.
-##
-## The field remains optional inside a version 3 world save: an absent payload
-## means every job is off, while a present payload is validated field by field.
+## payloads stored scene indices; they are accepted and converted to stable ids
+## exactly once, by the controller, before anything is written back to disk.
 
-const SCHEMA_VERSION: int = 2
+const SCHEMA_VERSION: int = 3
+## Version 2 is this branch's first id-keyed payload: same shape, same 1..4
+## range, so it is read with the current decoder.
+const PRIORITY_VERSION: int = 2
+## Version 1 stored scene indices in `auto_mine`.
 const LEGACY_VERSION: int = 1
+
 const JOB_MINING: String = "mining"
 const KNOWN_JOBS: Array = ["mining"]
 const MAX_COLONISTS: int = 64
 const MAX_ID_LENGTH: int = 64
-const MAX_PRIORITY: int = 9
 
-## stable colonist id -> {job id: priority 1..9}. Zero priorities are not kept.
+## 0 = off, 1 = highest ... 4 = lowest (RimWorld convention).
+const MIN_PRIORITY: int = 1
+const MAX_PRIORITY: int = 4
+## What set_enabled(true) writes: the strongest priority for that job.
+const ENABLED_PRIORITY: int = MIN_PRIORITY
+
+## stable colonist id -> {job id: priority 1..4}. Zero priorities are not kept.
 var priorities: Dictionary = {}
 ## Only populated by a version 1 payload until migrate_legacy_indices() runs.
 var legacy_indices: Array = []
@@ -53,6 +67,7 @@ static func _valid_priority(v: Variant) -> bool:
 	return false
 
 
+## 0 when the job is off, otherwise 1..4 with 1 the most urgent.
 func job_priority(colonist_id: String, job: String = JOB_MINING) -> int:
 	if not _valid_id(colonist_id) or not _valid_job(job):
 		return 0
@@ -83,6 +98,7 @@ func set_priority(colonist_id: String, job: String, value: int) -> bool:
 			priorities.erase(colonist_id)
 		else:
 			priorities[colonist_id] = row
+		modified = true
 	else:
 		row[job] = value
 		priorities[colonist_id] = row
@@ -90,8 +106,13 @@ func set_priority(colonist_id: String, job: String, value: int) -> bool:
 	return true
 
 
+## On/off helper for the current single-job UI. "On" is the highest priority;
+## switching a job on must never make it look less urgent than a job switched on
+## earlier.
 func set_enabled(colonist_id: String, value: bool, job: String = JOB_MINING) -> bool:
-	return set_priority(colonist_id, job, 1 if value else 0)
+	if value and job_priority(colonist_id, job) > 0:
+		return true
+	return set_priority(colonist_id, job, ENABLED_PRIORITY if value else 0)
 
 
 func ids_with_job(job: String = JOB_MINING) -> Array:
@@ -103,6 +124,22 @@ func ids_with_job(job: String = JOB_MINING) -> Array:
 			result.append(str(id))
 	result.sort()
 	return result
+
+
+## Job ids this payload was written with, in ascending priority order (1 first).
+## Not used by the loop yet: with one job type there is nothing to order.
+func ids_sorted_for_job(job: String = JOB_MINING) -> Array:
+	var entries: Array = []
+	for id in ids_with_job(job):
+		entries.append({"id": str(id), "priority": int(job_priority(str(id), job))})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["priority"]) != int(b["priority"]):
+			return int(a["priority"]) < int(b["priority"])
+		return str(a["id"]) < str(b["id"]))
+	var ordered: Array = []
+	for entry in entries:
+		ordered.append(str((entry as Dictionary)["id"]))
+	return ordered
 
 
 func serialize() -> Dictionary:
@@ -131,9 +168,10 @@ func clear() -> void:
 
 
 ## v1's `auto_mine` list holds scene indices. The controller supplies the stable
-## ids in the same order so the conversion happens exactly once at adoption.
-## Stale indices (an old save with more colonists than the current scene) are
-## skipped instead of being guessed onto somebody else.
+## ids in the same order so the conversion happens exactly once, before any save
+## writes this object back to disk. Stale indices (an old save with more
+## colonists than the current scene) are skipped instead of being guessed onto
+## somebody else.
 func migrate_legacy_indices(ids: Array) -> bool:
 	if legacy_indices.is_empty():
 		return true
@@ -146,12 +184,19 @@ func migrate_legacy_indices(ids: Array) -> bool:
 		if not _valid_id(id):
 			last_error = "work_settings legacy index %d has no stable colonist id" % index
 			return false
-		converted[id] = {JOB_MINING: 1}
+		converted[id] = {JOB_MINING: ENABLED_PRIORITY}
 	priorities = converted
 	legacy_indices = []
 	modified = true
 	last_error = ""
 	return true
+
+
+## True while a v1 payload is still waiting to be converted. Saving in this
+## state would write an empty version 3 object over the player's settings, so
+## the save path refuses to run until migration succeeded.
+func migration_pending() -> bool:
+	return not legacy_indices.is_empty()
 
 
 ## Absent/null payload means "all jobs off". A present payload is decoded into
@@ -173,7 +218,7 @@ func deserialize(data: Variant) -> bool:
 		last_error = "work_settings version is missing"
 		return false
 	var version: int = int(version_v)
-	if version != SCHEMA_VERSION and version != LEGACY_VERSION:
+	if version != SCHEMA_VERSION and version != PRIORITY_VERSION and version != LEGACY_VERSION:
 		last_error = "work_settings version is not %d" % SCHEMA_VERSION
 		return false
 	if version == LEGACY_VERSION:
@@ -231,10 +276,16 @@ func _deserialize_legacy(d: Dictionary) -> bool:
 		return false
 	var decoded: Array = []
 	for item in (raw as Array):
-		if not _valid_priority(item) or int(item) < 0 or int(item) >= MAX_COLONISTS:
+		# A legacy entry is a scene index (0..MAX_COLONISTS-1), not a priority.
+		var t: int = typeof(item)
+		var index: int = -1
+		if t == TYPE_INT:
+			index = int(item)
+		elif t == TYPE_FLOAT and is_finite(float(item)) and float(item) == floor(float(item)):
+			index = int(item)
+		if index < 0 or index >= MAX_COLONISTS:
 			last_error = "work_settings.auto_mine has an invalid colonist index"
 			return false
-		var index: int = int(item)
 		if decoded.has(index):
 			last_error = "work_settings.auto_mine has a duplicate colonist index"
 			return false

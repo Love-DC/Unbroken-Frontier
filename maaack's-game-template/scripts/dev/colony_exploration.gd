@@ -237,6 +237,9 @@ func _process(delta: float) -> void:
 	if fog != null:
 		fog.call("refresh_visible")
 	_run_auto_mining(delta)
+	# Runs after target assignment so a chunk claimed this frame is pinned
+	# before the streamer gets a chance to unload it in its own _process().
+	_sync_simulation_chunks()
 	# Cheap identity hand-off: the view redraws only when its signature changes,
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
@@ -244,6 +247,30 @@ func _process(delta: float) -> void:
 	_handle_camera_keys(delta)
 	if _camera_follow and _camera != null and _selected != null:
 		_camera.global_position = (_selected as Node2D).global_position
+
+
+## Keep the chunk a colonist stands in and the chunk it is working in loaded for
+## as long as the order exists, so work never fails just because the camera
+## looked elsewhere. At most two chunks per colonist: the world does not become
+## resident, only the tiles that are actually being simulated right now.
+func _sync_simulation_chunks() -> void:
+	if _streamer == null or not _streamer.has_method("set_simulation_chunks"):
+		return
+	var desired: Array = []
+	for colonist in _colonists:
+		var c: Object = colonist
+		if not bool(c.get("has_work_target")):
+			continue
+		desired.append(ChunkCoordsScript.world_to_chunk(c.get("work_tile") as Vector2i))
+		desired.append(ChunkCoordsScript.world_to_chunk(c.call("world_tile") as Vector2i))
+	_streamer.call("set_simulation_chunks", desired)
+
+
+## Test/debug view of what the streamer is currently keeping alive.
+func simulation_chunk_keys() -> Array:
+	if _streamer == null or not _streamer.has_method("simulation_chunk_keys"):
+		return []
+	return _streamer.call("simulation_chunk_keys")
 
 
 ## WASD / arrows move the camera only. This never writes a colonist position or
@@ -506,10 +533,22 @@ func set_work_priority_at(index: int, job: String, value: int) -> bool:
 ## v1 saves held scene indices; convert them once, at adoption time, using the
 ## live stable ids. Later saves are written with ids only.
 func _adopt_work_settings() -> void:
-	if work_settings == null:
-		return
-	if not bool(work_settings.call("migrate_legacy_indices", work_colonist_ids())):
+	if not _migrate_work_settings(work_settings):
 		push_error("[ColonyExploration] work settings could not be migrated: " + str(work_settings.get("last_error")))
+
+
+## Convert an index-keyed (v1) payload to stable ids. A v1 object that is still
+## pending serializes as an *empty* current-version payload, so any write path
+## must migrate successfully first or it silently erases the player's settings.
+func _migrate_work_settings(work: Object) -> bool:
+	if work == null:
+		return false
+	if not work.has_method("migrate_legacy_indices"):
+		return true
+	if bool(work.call("migrate_legacy_indices", work_colonist_ids())):
+		return true
+	push_error("[ColonyExploration] work settings migration failed: " + str(work.get("last_error")))
+	return false
 
 
 ## Backwards-compatible helpers for the existing regression drivers. The
@@ -521,7 +560,7 @@ func auto_mine_enabled(index: int) -> bool:
 func set_auto_mine(index: int, enabled: bool) -> bool:
 	if index < 0 or index >= _colonists.size():
 		return false
-	return set_work_priority(colonist_stable_id(index), WorkSettingsScript.JOB_MINING, 1 if enabled else 0)
+	return set_work_priority(colonist_stable_id(index), WorkSettingsScript.JOB_MINING, WorkSettingsScript.ENABLED_PRIORITY if enabled else 0)
 
 
 func toggle_auto_mine(index: int) -> bool:
@@ -540,11 +579,24 @@ func toggle_selected_auto_mine() -> bool:
 func work_panel_summary() -> Dictionary:
 	var rows: Array = []
 	for id in work_colonist_ids():
+		var priority: int = work_priority(str(id), WorkSettingsScript.JOB_MINING)
 		rows.append({
 			"id": str(id),
-			"mining": work_priority(str(id), WorkSettingsScript.JOB_MINING),
+			"mining": priority,
+			# Only one job exists, so the panel exposes on/off. The raw priority
+			# stays in the payload for the future multi-job scheduler.
+			"mining_enabled": priority > 0,
 		})
 	return {"colonists": rows, "jobs": work_jobs()}
+
+
+## Toggle one job on or off for a colonist. The panel uses this today; when a
+## scheduler can compare several jobs the same payload carries 1..4 priorities.
+func toggle_work_job(colonist_id: String, job: String = WorkSettingsScript.JOB_MINING) -> bool:
+	if work_settings == null:
+		return false
+	var next_value: int = 0 if work_priority(colonist_id, job) > 0 else WorkSettingsScript.ENABLED_PRIORITY
+	return set_work_priority(colonist_id, job, next_value)
 
 
 func _run_auto_mining(_delta: float) -> void:
@@ -833,6 +885,9 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 		return false
 	var colony_to_write: Object = colony if colony_data == null else (colony_data as Object)
 	var work_to_write: Object = work_settings if work_data == null else (work_data as Object)
+	# WorldSave itself refuses to write a still-indexed v1 payload (it would
+	# serialize as an empty object); callers migrate first, see
+	# _switch_slot_and_save() step 2b.
 	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
 		_streamer.call("stage_modified_chunks")
 	var collected: Array = []
@@ -906,6 +961,17 @@ func _switch_slot_and_save(slot: String) -> bool:
 		var loaded_work: Variant = loaded.get("work_settings", null)
 		if loaded_work != null and loaded_work is Object:
 			target_work = loaded_work
+
+	# 2b) Migrate the target slot's work settings BEFORE the switch and before
+	#     anything is written. A v1 payload keeps its indices in legacy_indices,
+	#     so serializing it now would store an empty current-version object and
+	#     wipe the very settings we just read. Failing here leaves the previous
+	#     session, provider and world completely untouched.
+	if not _migrate_work_settings(target_work):
+		_last_switch_error = "target slot '%s' work settings could not be migrated: %s" % [
+			slot, str(target_work.get("last_error"))
+		]
+		return false
 
 	# 3) Switch the provider before touching the new session. Nothing from the
 	#    previous slot is staged here: rebind either restores the target slot's

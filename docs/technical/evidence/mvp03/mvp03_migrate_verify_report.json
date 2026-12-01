@@ -1,0 +1,33 @@
+{
+  "checks": {
+    "migrate_verify_chunk_loaded": {
+      "detail": "chunk (0,0)",
+      "ok": true
+    },
+    "migrate_verify_file_still_ids": {
+      "detail": "{ \"jobs\": [\"mining\"], \"priorities\": { \"c-01\": { \"mining\": 1.0 } }, \"version\": 3.0 }",
+      "ok": true
+    },
+    "migrate_verify_job_enabled": {
+      "detail": "c-01 enabled",
+      "ok": true
+    },
+    "migrate_verify_setting_restored": {
+      "detail": "c-01=1 c-02=0",
+      "ok": true
+    },
+    "migrate_verify_slot_bound": {
+      "detail": "mvp03_migrate_old",
+      "ok": true
+    },
+    "migrate_verify_world_started": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "migrate-verify",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

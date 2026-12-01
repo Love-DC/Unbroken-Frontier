@@ -1,59 +1,93 @@
-# MVP-03：环世界式交互与自主采矿
+# MVP-03：自主采矿 + 环世界式交互（第三轮：审查修复）
 
 基线：`origin/main` @ `2e6a712`。分支：`feat/mvp-03-autonomous-mining`（PR #9 原地追加，不合并）。
-本文件取代第一版「按 M 开关采矿」的交互说明；自主采矿的核心循环、迷雾保护与目标互斥保持不变。
+本文件是 PR #9 的当前实现说明；第一版的自主采矿循环与第二版的镜头 / 选择 / 命令保持不变，本轮只修三条审查意见。
 
-## 1. 范围
+## 1. 本轮修正
 
-只修正交互层与工作设置的表达方式：镜头与殖民者解耦、左键选择 / 右键下令、可见工作优先级面板、按稳定殖民者 ID 持久化。没有引入 AI 框架，也没有扩展到地下电网、扫描器或深钻。
+1. **换槽顺序**：切到另一个存档槽时，先读出目标槽、把目标槽的 v1 索引 payload 迁移成稳定 ID，**然后**才切换并写盘。原来的顺序（先保存后迁移）会把「空 priorities」写回目标文件，玩家的设置被静默清空。
+2. **镜头与模拟解耦**：殖民者已有工作目标时，它所在区块和目标区块被 pin 住，镜头移开也不会卸载；工作结束后自动释放，其余区块继续跟随镜头卸载。既没有禁止移动镜头，也没有让全世界常驻。
+3. **工作语义回到环世界**：只有一种工作时，界面是启用 / 关闭，不再展示三个行为完全相同的 P1/P2/P3；数据层仍保留 `<殖民者ID> → <job> → 1..4`（1 最高、0 关闭）的统一结构，等真正有第二个工作时再让调度器比较。
 
-## 2. 镜头控制
+## 2. 工作语义
 
-`colony_exploration.gd`：
+`work_settings.gd`：
 
-- `@export var enable_camera_follow` 默认 `false`；出生与选人都不再持续跟随。选中殖民者时只有显式开启 follow 才会把镜头拉过去。
-- WASD / 方向键在 `_process()` 中读出为**镜头位移向量**，经过 `pan_camera()` 只写 `Camera2D.global_position`，从不写殖民者位置或 `command_move()`。
-- 鼠标滚轮 `WHEEL_UP/DOWN` 以光标下的世界点为锚缩放，范围 `[0.5, 3.0]`。
-- 鼠标中键按下后拖动：屏幕像素位移除以 zoom 换算为世界位移；释放结束拖动。
-- 键盘平移、滚轮、中键拖动都会调用 `disable_camera_follow()`，玩家一动镜头就解除自动跟随。
-- `F` 一次性把镜头重新定位到当前选中殖民者，**不会**重新打开持续跟随。
-- `pan_camera()` 是唯一的手动位移入口，测试与输入共用；`camera_position()` / `camera_zoom()` / `camera_follow_enabled()` 提供只读观测。
+- `MIN_PRIORITY = 1`、`MAX_PRIORITY = 4`；`0` 表示关闭。`ENABLED_PRIORITY = 1`，即「打开」写入最高优先级，后打开的工作不会比先打开的更次要。
+- `set_enabled(id, value, job)` 是开关的唯一入口；`set_priority()` 仍接受 0..4，为将来多工作调度保留。
+- `job_priority()` / `is_enabled()` / `ids_with_job()` / `ids_sorted_for_job()`（1 在前，同优先级按 ID 稳定排序，当前没有被循环使用，因为只有一个 job）。
+- 面板只调用 `toggle_work_job()`，它读当前值后写 `0` 或 `ENABLED_PRIORITY`。因此「点击行」和「测试调用」走同一条写路径，不存在只改界面的假开关。
 
-## 3. 殖民者选择与命令
+`exploration_hud.gd`：右上角 `WORK [Tab]` 面板按稳定 ID 显示 `c-01  mining: ON/OFF`，选中者带 `>`；副标题只有两行 `Click a colonist to toggle mining.` / `ON = highest (1), OFF = 0.`，并开启自动换行——面板贴右边，长句会把面板顶出屏幕（上一版截图里就被裁掉了）。`M` 热键仍然没有。
 
-- 左键：用事件的屏幕坐标乘以 canvas transform 的逆变换得到世界坐标，`select_colonist_nearest()` 选人。
-- 右键：`command_selected_at()` 保持原有上下文行为——可见且未采空的矿格进入采矿，其余位置下达移动。
-- 手动命令仍优先：`command_move()` / `command_mine()` / `command_research()` 都会清掉 `auto_mining`，自主循环只在殖民者真正空闲时接管；手动采矿也计入目标占用。
-- 没有把 WASD 绑定到任何殖民者移动接口。
+## 3. 换槽与 v1 迁移顺序
 
-## 4. 工作优先级面板
+`colony_exploration.gd::_switch_slot_and_save()`：
 
-`exploration_hud.gd` 里新增始终可见的右上角 `WorkPanel`（不依赖 `--uf-mvp-hud` 调试标签）：
+1. 先把当前槽的改动提交到**当前槽自己的**文件；
+2. 再读目标槽：存在则 `WorldSave.load_world()`，不存在则用空世界；
+3. **迁移目标槽的 `WorkSettings`**（`_migrate_work_settings(target_work)` → `migrate_legacy_indices(work_colonist_ids())`），失败就整体放弃，旧会话、provider、世界都不动；
+4. 迁移成功后才替换会话并写目标槽。
 
-- 每行按稳定殖民者 ID 展示：`c-01  mining: OFF/P1/P2/P3`，选中者带 `>` 标记。
-- 点击行按 `OFF → 1 → 2 → 3 → OFF` 循环优先级；`Tab` 显示/隐藏面板。
-- 按钮信号和自动化测试都走 `cycle_work_priority()` → `set_work_priority()`，没有第二条写路径。
-- `M` 热键已移除；`toggle_selected_auto_mine()` 仅作为旧测试 API 保留，不再绑定输入。
-- 当前只有 `mining` 一个 job id。payload 里按 `<殖民者ID>: {<job>: <priority>}` 保存，后续搬运 / 建造 / 研究可以复用同一面板与优先级体系，不需要再加独立快捷键或改存档版本。
+v1 payload 的索引在 `deserialize()` 里只落到 `legacy_indices`，此时 `priorities` 是空的；`serialize()` 只写 `priorities`，所以「先保存后迁移」等于写一个空对象覆盖原文件。为了不只靠调用顺序，`world_save.gd::save_world()` 在写盘前检查 `migration_pending()`，为真就 `_fail("work_settings still holds a legacy index payload; ...")`。两条防线都写进了测试：`migrate_save_world_fails_closed` 直接对未迁移对象调用 `save_world()` 并要求被拒。
 
-## 5. 稳定 ID 与存档
+跨进程验证：`migrate-prepare` 写一个 v1 索引档 → 绑槽 → 切槽（触发迁移）→ 留在盘上；`migrate-verify` 用 `--uf-autoload-save` 重新启动，读回的是 `c-01 enabled`、文件里是 `version 3` + 稳定 ID，设置没有丢。
 
-`Colonist` 增加 `@export var colonist_id`，四个 dev 场景显式写入 `c-01` / `c-02`；未显式 authored 的节点回退到节点名，仍与子节点顺序无关。
+## 4. 镜头与模拟解耦
 
-`work_settings.gd` 升级为 schema v2：
+`chunk_streamer.gd`：
 
-- `serialize()` → `{"version":2,"jobs":["mining"],"priorities":{"c-01":{"mining":2}}}`；优先级 0 不落盘。
-- `deserialize()` 严格校验 job id、ID 长度、优先级整数范围 `[0,9]`、条目数量与重复键；全部解码到临时表后才赋值，`last_error` 说明具体规则。
-- schema v1 的 `{"version":1,"auto_mine":[…]}` 仍被接受为旧档：索引先保存在 `legacy_indices`，控制器在 adopt 时调用 `migrate_legacy_indices(ids)` 转成稳定 ID。旧文件不会被重写，第一次新存档即写成 v2。
-- 世界存档根版本仍为 3；字段缺失时所有工作默认关闭，字段损坏时整档拒绝且原文件不变。
+- 新增 `_sim_chunks`（key → chunk）。`set_simulation_chunks(chunks)` 每帧整体替换，不累加。
+- `_update_ranges()` 先 `_ensure_chunk_loaded()` 所有 pin 的区块（即使远在相机半径外），再跑卸载；卸载循环跳过 pinned。
+- `_queue_erase()` 开头再查一次 pin，作为第二道防线——任何调用方都不能擦掉正在模拟的区块。
+- pin 数量由殖民者数量决定（每人最多「脚下 + 目标」两个），不是世界尺寸，所以内存上界仍是「相机半径 + 少量 pin」。
 
-## 6. 原自主采矿循环（未改动的部分）
+`colony_exploration.gd::_sync_simulation_chunks()` 每帧按「有工作目标的殖民者」算出需要 pin 的区块交给 streamer；没有目标的殖民者不 pin。工作结束、关掉工作、换槽、读档都会让集合变空，区块随即回到相机规则。
 
-- 每 10 帧扫描空闲殖民者；目标只来自 `ExplorationState` 的已探索记忆矿，绝不读实时区块做发现；已探索但记忆为空的格同样不选。
-- 目标还必须在 active 区块；一格只能由一名殖民者认领（手动采矿也占用），采空 / 失败 / 玩家改命令 / 关优先级 / 换槽 / 读档都会释放；失败目标 5 秒冷却；无目标时原地空闲。
+测试（`worldsim_*` 共 12 项）：给 `ORE_A` 放 30 单位矿 → 自动认领 → 镜头移到 `(400,400)`（远超 `UNLOAD_RADIUS`）→ 相邻区块 `(2,2)` 确实被卸载、目标区块仍在且仍在 pin 列表、`active_chunks < 70` → 远处继续采矿、剩余量从可读值真下降（`-1` 不算下降）→ 关掉工作后 pin 释放、区块被卸载 → 存档 → 读档 → 资源量与关掉那一刻一致。
 
-## 7. 测试与已知限制
+## 5. 交互（第二版，未改）
 
-新增交互断言：WASD / 方向键只动镜头且殖民者不动、手动操作解除跟随、`F` 重定位但不跟随、滚轮缩放、中键拖动、左键选择、右键移动 / 采矿、工作面板可见与优先级循环、优先级恢复、场景顺序反转后优先级仍跟随 ID、优先级不抢占手动命令。
+- 镜头：WASD / 方向键平移、滚轮以光标为锚缩放、中键拖动；默认不跟随，任何手动镜头操作解除跟随，`F` 一次性重定位且不重新打开跟随。镜头操作只写 `Camera2D.global_position`。
+- 左键按世界坐标选人；右键沿用上下文命令（可见未采空矿 → 采矿，其余 → 移动）。手动命令优先，自主循环只在殖民者真正空闲时接管。
+- 只有 `pan_camera()` 一个手动位移入口，测试与真实输入共用。
 
-限制：目标仍需位于 active 区块；没有寻路，靠 5 秒冷却换目标；没有自动跟随开关的游戏内绑定（只有 `F` 一次性定位）；优先级只作用于已实现的采矿工作。
+## 6. 自主采矿循环（第一版，未改）
+
+- 每 10 帧扫描空闲殖民者；目标只来自 `ExplorationState` 的已探索记忆矿，绝不读实时区块做发现；记忆为空或未探索的格子不选。
+- 目标区块必须是 active（因此远处未加载的矿不会被指派）；一格只由一名殖民者认领，手动采矿也占用；采空 / 失败 / 玩家改命令 / 关工作 / 换槽 / 读档都会释放；失败目标冷却 5 秒；无目标时原地空闲。
+
+## 7. 存档
+
+- 世界存档根版本仍是 `3`；`work_settings` 是可选字段，缺失表示全部关闭。
+- 工作 payload 版本 `3`（本轮），解码同时接受 `2`（同为 ID 键）与 `1`（索引键，迁移一次）。
+- 严格校验：未知 job、重复 job、非法 ID、非整数 / 越界优先级（0..4）、条目过多、版本不符，全部整档拒绝并给出具体诊断；拒绝时不改写原文件。
+
+## 8. 测试
+
+MVP-03 全套（Godot 4.7.2 stable，Windows 10）：
+
+| 模式 | 命令 | 结果 |
+| --- | --- | --- |
+| full headless | `--uf-03-mode=full` | 136/136 |
+| full graphical | 同上 + `--uf-mvp-hud --uf-03-shot-prefix=…` | 139/139（3 张截图断言） |
+| prepare | `--uf-03-mode=prepare` | 4/4 |
+| verify（跨进程） | `--uf-03-mode=verify --uf-autoload-save --uf-save-slot=mvp03_restart` | 8/8 |
+| migrate-prepare | `--uf-03-mode=migrate-prepare` | 6/6 |
+| migrate-verify（跨进程） | `--uf-03-mode=migrate-verify --uf-autoload-save --uf-save-slot=mvp03_migrate_old` | 6/6 |
+| broken-start | `--uf-03-mode=broken-start --uf-autoload-save --uf-save-slot=mvp03_broken` | 5/5 |
+
+准备与验证必须相邻执行：full 套件开头会清空 `mvp03_restart` 槽，中间插一次 full 会让 verify 读到不存在存档（本轮就复现过一次，随后按 prepare → verify 的顺序重跑）。
+
+反证（临时改坏、重跑、再还原）：
+
+- 把迁移挪到写盘之后 → `migrate_no_empty_overwrite` / `migrate_resave_keeps_setting` 失败，盘上是 `"priorities": {}`。
+- 注释掉 `set_simulation_chunks()`（等价于第二版行为）→ 镜头离开后殖民者 `kind=` 变空、`claim=-1`，`worldsim_target_chunk_stays_active` / `worldsim_mining_completes_far_from_camera` 失败。
+- 面板改回 `P1/P2/P3` → `work_panel_shows_on_off` 失败。
+
+## 9. 限制
+
+- 目标指派仍要求区块 active：远处已探索但未加载的矿不会被自动选中。pin 只保证「已接单的工作」不被镜头打断，不会扩大发现范围。
+- 没有寻路，靠 5 秒冷却换目标。
+- 只有 `mining` 一个 job，1..4 的排序能力还没有调度器消费；`ids_sorted_for_job()` 是为此准备的，但本轮不实现多工作调度。
+- 持续跟随只有测试 API；`F` 是一次性定位。

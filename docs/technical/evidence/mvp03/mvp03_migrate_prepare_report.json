@@ -1,0 +1,33 @@
+{
+  "checks": {
+    "migrate_prepare_chunks": {
+      "detail": "active",
+      "ok": true
+    },
+    "migrate_prepare_file_has_ids": {
+      "detail": "{ \"jobs\": [\"mining\"], \"priorities\": { \"c-01\": { \"mining\": 1.0 } }, \"version\": 3.0 }",
+      "ok": true
+    },
+    "migrate_prepare_legacy_written": {
+      "detail": "v1 payload",
+      "ok": true
+    },
+    "migrate_prepare_source_bound": {
+      "detail": "src",
+      "ok": true
+    },
+    "migrate_prepare_source_saved": {
+      "detail": "",
+      "ok": true
+    },
+    "migrate_prepare_switch": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "migrate-prepare",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

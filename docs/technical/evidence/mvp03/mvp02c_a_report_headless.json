@@ -506,7 +506,7 @@
       "ok": true
     },
     "research_progress_kept": {
-      "detail": "0.400 kept",
+      "detail": "0.200 kept",
       "ok": true
     },
     "research_repeat_rejected": {
@@ -642,7 +642,7 @@
       "ok": true
     },
     "view_signature_distinguishes_slots": {
-      "detail": "-9223371951173531306|2|building:1:research_bench:10,10 vs -9223371947683870380|2|building:1:research_bench:16,10",
+      "detail": "-9223371950938650282|2|building:1:research_bench:10,10 vs -9223371947448989356|2|building:1:research_bench:16,10",
       "ok": true
     },
     "view_slot_a_built": {

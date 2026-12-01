@@ -1,0 +1,14 @@
+=== MVP-03 headless ===
+[MVP03_RESULT] ok=true passed=136/136 mode=full
+=== 02C-A headless ===
+[MVP02C_A_RESULT] ok=true passed=166/166 mode=full
+=== 02B headless ===
+[MVP02B_ORE_RESULT] ok=true passed=148/148 mode=full
+=== 02A headless ===
+[MVP02A_PERSISTENCE_RESULT] ok=true passed=174/174 mode=full
+=== MVP-01 auto ===
+[MVP01_RESULT] ok=true checks=31
+=== MVP-01 default speed ===
+[DEFAULT_SPEED_RESULT] ok=true speed=96.000000 start=(24.0, 24.0) end=(118.7145, 24.0) elapsed_ms=986 moving_frames=141 avg=96.059362
+=== budget ===
+[TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0

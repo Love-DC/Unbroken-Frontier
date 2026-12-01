@@ -39,6 +39,13 @@ const MAX_TILE_OPERATIONS_PER_FRAME: int = 1024
 var _active: Dictionary = {}
 var _cached: Dictionary = {}
 var _cache_order: Array[String] = []
+## chunk key -> Vector2i. Chunks the world simulation is standing on (a
+## colonist's own chunk and the chunk of its current work target). They are kept
+## loaded while the order lives, independently of the camera, so work does not
+## fail just because the player looked elsewhere. The set is replaced wholesale
+## by the controller every frame and is bounded by the colonist count, never by
+## the size of the world.
+var _sim_chunks: Dictionary = {}
 var _pending: Dictionary = {}
 var _results: Dictionary = {}
 var _result_mutex: Mutex = Mutex.new()
@@ -223,34 +230,74 @@ func _can_apply_chunk() -> bool:
 func _update_ranges(center: Vector2i) -> void:
 	for dx in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
 		for dy in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
-			var c := Vector2i(center.x + dx, center.y + dy)
-			var key: String = CoordsScript.chunk_key(c)
-			if _active.has(key) or _is_pending_key(key):
-				continue
-			# The erase request is still sitting in the queue (not executed yet):
-			# cancel it and reuse the preserved data instead of regenerating.
-			var erasing_data: Object = _cancel_erase(key)
-			if erasing_data != null:
-				_queue_apply(key, c, erasing_data)
-				continue
-			if _queued_keys.has(key):
-				continue
-			if _cached.has(key):
-				_queue_apply(key, c, _take_cached(key))
-				_cache_hits += 1
-				continue
-			if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") and bool(_disk_provider.call("has_modified_chunk", key)):
-				var disk_data: Object = _disk_provider.call("load_modified_chunk", key)
-				if disk_data != null:
-					_queue_apply(key, c, disk_data)
-					_disk_hits += 1
-					continue
-			_enqueue(c, key)
+			_ensure_chunk_loaded(Vector2i(center.x + dx, center.y + dy))
+
+	# Simulation chunks are loaded even when far outside the camera radius, and
+	# are exempt from the unload pass below. Everything else still follows the
+	# camera, so departing far away does not accumulate the whole world in RAM.
+	for key in _sim_chunks.keys():
+		_ensure_chunk_loaded(_sim_chunks[key] as Vector2i)
 
 	for key in _active.keys():
+		if _sim_chunks.has(str(key)):
+			continue
 		var c: Vector2i = (_active[key] as Object).coord
 		if not _in_radius(c, center, UNLOAD_RADIUS):
 			_queue_erase(key)
+
+
+## Make `c` active, reusing an in-flight erase, the LRU cache or the save's
+## modified chunk before falling back to a generation job. Budgeted by the
+## normal per-frame limits; an entry that cannot start yet is retried next frame.
+func _ensure_chunk_loaded(c: Vector2i) -> void:
+	var key: String = CoordsScript.chunk_key(c)
+	if _active.has(key) or _is_pending_key(key):
+		return
+	# The erase request is still sitting in the queue (not executed yet):
+	# cancel it and reuse the preserved data instead of regenerating.
+	var erasing_data: Object = _cancel_erase(key)
+	if erasing_data != null:
+		_queue_apply(key, c, erasing_data)
+		return
+	if _queued_keys.has(key):
+		return
+	if _cached.has(key):
+		_queue_apply(key, c, _take_cached(key))
+		_cache_hits += 1
+		return
+	if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") and bool(_disk_provider.call("has_modified_chunk", key)):
+		var disk_data: Object = _disk_provider.call("load_modified_chunk", key)
+		if disk_data != null:
+			_queue_apply(key, c, disk_data)
+			_disk_hits += 1
+			return
+	_enqueue(c, key)
+
+
+## Replace the set of chunks the simulation needs alive. Called every frame by
+## the controller with a small, already-deduplicated list.
+func set_simulation_chunks(chunks: Array) -> void:
+	var next: Dictionary = {}
+	for entry in chunks:
+		if typeof(entry) != TYPE_VECTOR2I:
+			continue
+		next[CoordsScript.chunk_key(entry as Vector2i)] = entry
+	_sim_chunks = next
+
+
+func is_chunk_pinned(c: Vector2i) -> bool:
+	return _sim_chunks.has(CoordsScript.chunk_key(c))
+
+
+func simulation_chunk_count() -> int:
+	return _sim_chunks.size()
+
+
+## Chunk keys currently pinned, sorted for deterministic test assertions.
+func simulation_chunk_keys() -> Array:
+	var keys: Array = _sim_chunks.keys()
+	keys.sort()
+	return keys
 
 func _is_pending_key(key: String) -> bool:
 	for info in _pending.values():
@@ -309,6 +356,9 @@ func _queue_apply(key: String, c: Vector2i, data: Object) -> void:
 
 func _queue_erase(key: String) -> void:
 	if not _active.has(key) or _queued_keys.has(key):
+		return
+	# Second line of defence: a pinned chunk is never erased, whoever asks.
+	if _sim_chunks.has(key):
 		return
 	var data: Object = _active[key]
 	var state: Dictionary = {"key": key, "coord": data.coord, "next": 0, "total": 0}

@@ -23,6 +23,11 @@ const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const SLOT: String = "mvp03_auto_mining"
 const RESTART_SLOT: String = "mvp03_restart"
 const BROKEN_SLOT: String = "mvp03_broken"
+## Cross-slot migration: an "old build" slot carrying a v1 index payload, and a
+## scratch slot to switch away from.
+const MIGRATE_SLOT: String = "mvp03_migrate_old"
+const MIGRATE_SRC_SLOT: String = "mvp03_migrate_src"
+const MIGRATE_REPORT_PATH: String = "user://mvp03_migrate_report.json"
 const REPORT_PATH: String = "user://mvp03_report.json"
 const PREPARE_REPORT_PATH: String = "user://mvp03_prepare_report.json"
 const RESTART_REPORT_PATH: String = "user://mvp03_restart_report.json"
@@ -81,6 +86,10 @@ func _dispatch() -> void:
 			await _run_prepare()
 		"verify":
 			await _run_verify()
+		"migrate-prepare":
+			await _run_migrate_prepare()
+		"migrate-verify":
+			await _run_migrate_verify()
 		"broken-start":
 			await _run_broken_start()
 		_:
@@ -264,6 +273,8 @@ func _run_full() -> void:
 	await _run_mining_checks()
 	await _run_exclusivity_checks()
 	await _run_manual_checks()
+	await _run_worldsim_checks()
+	await _run_slot_migration_checks()
 	await _run_persistence_checks()
 	_run_rejection_checks()
 
@@ -279,9 +290,29 @@ func _run_data_checks() -> void:
 	_check("data_set_priority", bool(ws.call("set_priority", C0_ID, JOB_MINING, 2)) and bool(ws.call("set_priority", C1_ID, JOB_MINING, 3)), "c-01=2 c-02=3")
 	_check("data_reject_bad_job", not bool(ws.call("set_priority", C0_ID, "haul", 1)), "unknown job")
 	_check("data_reject_bad_value", not bool(ws.call("set_priority", C0_ID, JOB_MINING, 99)), "out of range")
+
+	# RimWorld semantics: 0 = off, 1 highest ... 4 lowest. 5 must not be
+	# accepted, otherwise the UI and the stored value could drift apart.
+	var range_probe: Object = WorkSettingsScript.new()
+	var accepted: bool = true
+	for value in range(1, 5):
+		if not bool(range_probe.call("set_priority", C0_ID, JOB_MINING, value)):
+			accepted = false
+	_check("data_priority_1_to_4_accepted", accepted
+		and not bool(range_probe.call("set_priority", C0_ID, JOB_MINING, 5)), "1..4 legal, 5 rejected")
+	_check("data_enabled_is_highest", bool(range_probe.call("set_enabled", C1_ID, true, JOB_MINING))
+		and int(range_probe.call("job_priority", C1_ID, JOB_MINING)) == 1, "set_enabled -> 1")
+	_check("data_disable_clears", bool(range_probe.call("set_enabled", C1_ID, false, JOB_MINING))
+		and int(range_probe.call("job_priority", C1_ID, JOB_MINING)) == 0, "off -> 0")
+	var ordering_probe: Object = WorkSettingsScript.new()
+	ordering_probe.call("set_priority", C1_ID, JOB_MINING, 1)
+	ordering_probe.call("set_priority", C0_ID, JOB_MINING, 3)
+	_check("data_ordering_highest_first", (ordering_probe.call("ids_sorted_for_job", JOB_MINING) as Array) == [C1_ID, C0_ID],
+		str(ordering_probe.call("ids_sorted_for_job", JOB_MINING)))
+
 	var payload: Dictionary = ws.call("serialize")
 	var rows: Dictionary = payload.get("priorities", {}) as Dictionary
-	_check("data_serialize", int(payload.get("version", -1)) == 2 and (payload.get("jobs", []) as Array) == [JOB_MINING]
+	_check("data_serialize", int(payload.get("version", -1)) == 3 and (payload.get("jobs", []) as Array) == [JOB_MINING]
 		and int((rows.get(C0_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 2
 		and int((rows.get(C1_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 3, str(payload))
 	var restored: Object = WorkSettingsScript.new()
@@ -309,14 +340,16 @@ func _run_data_checks() -> void:
 		and int(old_payload.call("job_priority", C0_ID, JOB_MINING)) == 1 and int(old_payload.call("job_priority", C1_ID, JOB_MINING)) == 1
 		and (old_payload.get("legacy_indices") as Array).is_empty(), str(migrate_diag))
 
-	for bad in [{"version": 3, "jobs": [], "priorities": {}},
-			{"version": 2, "jobs": ["haul"], "priorities": {}},
-			{"version": 2, "jobs": ["mining", "mining"], "priorities": {}},
-			{"version": 2, "jobs": ["mining"], "priorities": []},
-			{"version": 2, "jobs": ["mining"], "priorities": {"": {"mining": 1}}},
-			{"version": 2, "jobs": ["mining"], "priorities": {C0_ID: {"haul": 1}}},
-			{"version": 2, "jobs": ["mining"], "priorities": {C0_ID: {"mining": 10}}},
-			{"version": 2, "jobs": ["mining"], "priorities": {C0_ID: {"mining": 1.5}}},
+	for bad in [{"version": 9, "jobs": ["mining"], "priorities": {}},
+			{"version": 3, "jobs": ["haul"], "priorities": {}},
+			{"version": 3, "jobs": ["mining", "mining"], "priorities": {}},
+			{"version": 3, "jobs": ["mining"], "priorities": []},
+			{"version": 3, "jobs": ["mining"], "priorities": {"": {"mining": 1}}},
+			{"version": 3, "jobs": ["mining"], "priorities": {C0_ID: {"haul": 1}}},
+			{"version": 3, "jobs": ["mining"], "priorities": {C0_ID: {"mining": 10}}},
+			{"version": 3, "jobs": ["mining"], "priorities": {C0_ID: {"mining": 5}}},
+			{"version": 3, "jobs": ["mining"], "priorities": {C0_ID: {"mining": -1}}},
+			{"version": 3, "jobs": ["mining"], "priorities": {C0_ID: {"mining": 1.5}}},
 			{"version": 1, "auto_mine": "0"}, {"version": 1, "auto_mine": [-1]},
 			{"version": 1, "auto_mine": [64]}, {"version": 1, "auto_mine": [0, 0]}]:
 		var probe: Object = WorkSettingsScript.new()
@@ -403,12 +436,18 @@ func _run_interaction_checks() -> void:
 		_check("work_panel_visible", bool(snapshot.get("visible", false)), str(snapshot))
 		var buttons: Array = snapshot.get("buttons", [])
 		_check("work_panel_rows", buttons.size() == 2 and str(buttons[0]).contains(C0_ID) and str(buttons[1]).contains(C1_ID), str(buttons))
-		hud.call("cycle_work_priority", C0_ID)
-		_check("work_panel_cycles_priority", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 1,
+		# Only mining exists, so the control is on/off: the label must not offer
+		# P1/P2/P3 choices that all behave identically.
+		_check("work_panel_shows_on_off", str(buttons[0]).contains("OFF") and not str(buttons[0]).contains("P1"), str(buttons))
+		hud.call("toggle_work_enabled", C0_ID)
+		await _wait_frames(2)
+		_check("work_panel_toggle_on", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 1,
 			"priority=%d" % int(_controller.call("work_priority", C0_ID, JOB_MINING)))
-		for i in 3:
-			hud.call("cycle_work_priority", C0_ID)
-		_check("work_panel_cycles_back_to_off", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 0, "off")
+		var on_buttons: Array = (hud.call("work_panel_snapshot") as Dictionary).get("buttons", [])
+		_check("work_panel_label_on", str(on_buttons[0]).contains("ON") and not str(on_buttons[0]).contains("OFF"), str(on_buttons))
+		hud.call("toggle_work_enabled", C0_ID)
+		await _wait_frames(2)
+		_check("work_panel_toggle_off", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 0, "off")
 		_controller.call("set_work_priority", C0_ID, JOB_MINING, 2)
 		_check("work_panel_priority_enables_worker", bool(_controller.call("auto_mine_enabled", 0))
 			and int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 2, "priority 2")
@@ -605,6 +644,127 @@ func _run_manual_checks() -> void:
 	_check("manual_move_preserved", move_ok and not bool(moving.get("has_target", false)), str(moving))
 
 
+## The world simulation must not depend on where the camera is. The streamer
+## keeps the colonist's chunk and the target chunk loaded while an order lives
+## (bounded by colonist count), while every other chunk still follows the camera.
+func _run_worldsim_checks() -> void:
+	_check("worldsim_slot_bound", bool(_controller.call("start_new_world", SLOT)), "new world")
+	await _wait_frames(10)
+	await _reset_world()
+
+	# A longer vein so the camera can leave while work is still in progress.
+	_set_ore(ORE_A, SurfaceOreScript.ORE_IRON, 30)
+	_controller.call("debug_replace_exploration", [cell(ORE_A, 1, 30)])
+	await _wait_frames(3)
+	var target_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(ORE_A)
+	var target_key: String = ChunkCoordsScript.chunk_key(target_chunk)
+
+	_check("worldsim_auto_on", bool(_controller.call("set_auto_mine", 0, true)), "c-01 on")
+	var claimed: bool = await _wait_until(func(): return int(_controller.call("mining_claim_owner", ORE_A)) == 0, 400)
+	_check("worldsim_claim", claimed, str(_controller.call("auto_work_summary")))
+	var pinned: bool = await _wait_until(func(): return (_controller.call("simulation_chunk_keys") as Array).has(target_key), 120)
+	_check("worldsim_chunk_pinned", pinned, str(_controller.call("simulation_chunk_keys")))
+
+	# Move the camera far past UNLOAD_RADIUS (5 chunks) in both axes.
+	_move_camera(Vector2i(400, 400))
+	var unloaded: bool = await _wait_until(func(): return not bool(_controller.call("chunk_active", Vector2i(2, 2))), 900)
+	_check("worldsim_other_chunks_unload", unloaded, "chunk (2,2) active=%s" % str(_controller.call("chunk_active", Vector2i(2, 2))))
+	_check("worldsim_target_chunk_stays_active", bool(_controller.call("chunk_active", target_chunk)), str(_controller.call("get_streamer_stats")))
+	_check("worldsim_target_chunk_pinned", (_controller.call("simulation_chunk_keys") as Array).has(target_key), str(_controller.call("simulation_chunk_keys")))
+	# Not the whole world: the resident set stays near the camera plus the pins.
+	_check("worldsim_bounded_memory", int((_controller.call("get_streamer_stats") as Dictionary).get("active_chunks", 0)) < 70,
+		str(_controller.call("get_streamer_stats")))
+
+	# Baseline is sampled only AFTER the camera left, and the decrease must be
+	# read from a loaded chunk: -1 ("chunk not active") is not "ore depleted".
+	var far_start: int = live_remaining(ORE_A)
+	_check("worldsim_ore_readable_far", far_start > 5, "A=%d" % far_start)
+	var mined_far: bool = await _wait_until(func():
+		var v: int = live_remaining(ORE_A)
+		return v >= 0 and v < far_start, 900)
+	_check("worldsim_mining_completes_far_from_camera", mined_far,
+		"A=%d start=%d" % [live_remaining(ORE_A), far_start])
+	_check("worldsim_no_failure_cooldown", int(_controller.call("mining_claim_owner", ORE_A)) == 0
+		and str(_controller.call("colonist_work_kind", 0)) == "mine", "claim=%d kind=%s" % [
+			int(_controller.call("mining_claim_owner", ORE_A)), str(_controller.call("colonist_work_kind", 0))])
+	_check("worldsim_target_still_pinned", (_controller.call("simulation_chunk_keys") as Array).has(target_key), str(_controller.call("simulation_chunk_keys")))
+
+	# Ending the order must release the pin so the chunk can unload again. The
+	# mined amount is sampled in the same frame, while the chunk is still pinned:
+	# once the camera is far away the live query answers -1 ("chunk not loaded"),
+	# which must never be mistaken for 0 ore.
+	_controller.call("set_auto_mine", 0, false)
+	var mined_now: int = live_remaining(ORE_A)
+	_check("worldsim_mined_value_readable", mined_now >= 0 and mined_now < far_start, "A=%d start=%d" % [mined_now, far_start])
+	var released: bool = await _wait_until(func(): return (_controller.call("simulation_chunk_keys") as Array).is_empty(), 300)
+	_check("worldsim_pins_released", released, str(_controller.call("simulation_chunk_keys")))
+	await _wait_frames(8)
+	_check("worldsim_pin_release_unloads", not bool(_controller.call("chunk_active", target_chunk))
+		and live_remaining(ORE_A) == -1, "chunk active=%s A=%d" % [str(_controller.call("chunk_active", target_chunk)), live_remaining(ORE_A)])
+
+	var saved_ok: bool = bool(_controller.call("save_slot", SLOT)) and bool(_controller.call("last_save_ok"))
+	_check("worldsim_saved", saved_ok, str(_controller.call("last_save_error")))
+	var loaded: Dictionary = _controller.call("load_slot", SLOT)
+	_check("worldsim_reload_ok", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
+	# Bring the camera back so the reloaded chunk is readable (and so the rest of
+	# the suite runs from the origin again).
+	_move_camera(Vector2i.ZERO)
+	var readable: bool = await _wait_until(func(): return live_remaining(ORE_A) >= 0, 600)
+	_check("worldsim_reloaded_chunk_readable", readable, "A=%d" % live_remaining(ORE_A))
+	_check("worldsim_resource_persisted", live_remaining(ORE_A) == mined_now,
+		"A=%d saved=%d start=%d" % [live_remaining(ORE_A), mined_now, far_start])
+
+	await _wait_frames(10)
+	await _reset_world()
+
+
+## Switching save slots must migrate the target slot's v1 payload BEFORE it
+## writes anything. Order matters: a v1 object serializes as an empty current
+## payload, so saving first would erase the settings we just read.
+func _run_slot_migration_checks() -> void:
+	_clear_slot(MIGRATE_SLOT)
+	_clear_slot(MIGRATE_SRC_SLOT)
+	_check("migrate_source_bound", bool(_controller.call("start_new_world", MIGRATE_SRC_SLOT)), "src slot")
+	_check("migrate_seed_saved", bool(_controller.call("save_slot", MIGRATE_SRC_SLOT)), str(_controller.call("last_save_error")))
+
+	# Downgrade only the work payload to what the first MVP-03 build wrote.
+	var seed_raw: Dictionary = _read_raw_slot(MIGRATE_SRC_SLOT)
+	seed_raw["work_settings"] = {"version": 1, "auto_mine": [0]}
+	_check("migrate_legacy_written", _write_raw_slot(MIGRATE_SLOT, seed_raw), "v1 payload on disk")
+
+	# Switch into the old slot: migration happens first, then the write.
+	var switched: bool = bool(_controller.call("save_slot", MIGRATE_SLOT))
+	_check("migrate_switch_ok", switched, str(_controller.call("last_switch_error")) + " / " + str(_controller.call("last_save_error")))
+	var after: Dictionary = (_read_raw_slot(MIGRATE_SLOT)).get("work_settings", {}) as Dictionary
+	var after_rows: Dictionary = after.get("priorities", {}) as Dictionary
+	_check("migrate_file_has_ids", int(after.get("version", -1)) == 3
+		and int((after_rows.get(C0_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 1, str(after))
+	_check("migrate_no_empty_overwrite", not after_rows.is_empty(), str(after))
+	_check("migrate_memory_adopted", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 1
+		and bool(_controller.call("auto_mine_enabled", 0)), "c-01 enabled")
+
+	# Re-loading and re-saving must keep it: migration is not a one-shot loss.
+	var reloaded: Dictionary = _controller.call("load_slot", MIGRATE_SLOT)
+	_check("migrate_reload_ok", bool(reloaded.get("ok", false)), str(reloaded.get("error", "")))
+	_check("migrate_reload_keeps_setting", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 1
+		and int(_controller.call("work_priority", C1_ID, JOB_MINING)) == 0, "c-01=1 c-02=0")
+	_check("migrate_resave_ok", bool(_controller.call("save_slot", MIGRATE_SLOT)), str(_controller.call("last_save_error")))
+	var again: Dictionary = ((_read_raw_slot(MIGRATE_SLOT)).get("work_settings", {}) as Dictionary)
+	var again_rows: Dictionary = again.get("priorities", {}) as Dictionary
+	_check("migrate_resave_keeps_setting", int((again_rows.get(C0_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 1, str(again))
+
+	# A v1 payload straight out of WorldSave must be refused, never written empty.
+	var pending_probe: Object = WorkSettingsScript.new()
+	pending_probe.call("deserialize", {"version": 1, "auto_mine": [0]})
+	var guard_session: Object = WorldSaveScript.new(MIGRATE_SRC_SLOT)
+	var guard_result: bool = bool(guard_session.call("save_world", Vector2i.ZERO, 0.0, {}, [], {}, null, pending_probe))
+	_check("migrate_save_world_fails_closed", not guard_result and str(guard_session.call("last_save_error")).contains("legacy index payload"),
+		str(guard_session.call("last_save_error")))
+
+	_clear_slot(MIGRATE_SLOT)
+	_clear_slot(MIGRATE_SRC_SLOT)
+
+
 func _colonist_raw(index: int) -> Dictionary:
 	var root: Node = get_parent().get_node_or_null("Colonists")
 	if root == null:
@@ -630,7 +790,7 @@ func _run_persistence_checks() -> void:
 	var raw: Dictionary = _read_raw_slot(SLOT)
 	var work: Dictionary = raw.get("work_settings", {}) as Dictionary
 	var rows: Dictionary = work.get("priorities", {}) as Dictionary
-	_check("save_contains_work_settings", int(work.get("version", -1)) == 2
+	_check("save_contains_work_settings", int(work.get("version", -1)) == 3
 		and int((rows.get(C0_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 2
 		and not rows.has(C1_ID), str(work))
 	var loaded: Dictionary = _controller.call("load_slot", SLOT)
@@ -730,13 +890,58 @@ func _run_verify() -> void:
 	_check("verify_no_work_after_load", not bool((_controller.call("colonist_work_state", 0) as Dictionary).get("has_target", false)), "idle")
 	var work: Dictionary = (_read_raw_slot(RESTART_SLOT)).get("work_settings", {}) as Dictionary
 	var rows: Dictionary = work.get("priorities", {}) as Dictionary
-	_check("verify_work_payload", int(work.get("version", -1)) == 2
+	_check("verify_work_payload", int(work.get("version", -1)) == 3
 		and int((rows.get(C0_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 2
 		and int((_read_json(EXPECTED_PATH)).get("priority", -1)) == 2, str(work))
 	await _shot("03_after_restart")
 	_report["ok"] = _all_checks_ok()
 	_write_report(RESTART_REPORT_PATH)
 	_print_summary("MVP03_VERIFY")
+	get_tree().quit()
+
+
+## Cross-process half #1: build an old-build slot with a v1 index payload, then
+## switch into it (migrating before the write) and leave the migrated file on
+## disk for the restart process.
+func _run_migrate_prepare() -> void:
+	_clear_slot(MIGRATE_SLOT)
+	_clear_slot(MIGRATE_SRC_SLOT)
+	var ready: bool = await _wait_until(func():
+		var s: Dictionary = _controller.call("get_streamer_stats")
+		return int(s.get("active_chunks", 0)) >= 9 and int(s.get("pending_chunks", -1)) == 0, 1200)
+	_check("migrate_prepare_chunks", ready, "active")
+	_check("migrate_prepare_source_bound", bool(_controller.call("start_new_world", MIGRATE_SRC_SLOT)), "src")
+	_check("migrate_prepare_source_saved", bool(_controller.call("save_slot", MIGRATE_SRC_SLOT)), str(_controller.call("last_save_error")))
+	var seed_raw: Dictionary = _read_raw_slot(MIGRATE_SRC_SLOT)
+	seed_raw["work_settings"] = {"version": 1, "auto_mine": [0]}
+	_check("migrate_prepare_legacy_written", _write_raw_slot(MIGRATE_SLOT, seed_raw), "v1 payload")
+	_check("migrate_prepare_switch", bool(_controller.call("save_slot", MIGRATE_SLOT)), str(_controller.call("last_switch_error")))
+	var after: Dictionary = (_read_raw_slot(MIGRATE_SLOT)).get("work_settings", {}) as Dictionary
+	var rows: Dictionary = after.get("priorities", {}) as Dictionary
+	_check("migrate_prepare_file_has_ids", int(after.get("version", -1)) == 3
+		and int((rows.get(C0_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 1, str(after))
+	_report["ok"] = _all_checks_ok()
+	_write_report(MIGRATE_REPORT_PATH)
+	_print_summary("MVP03_MIGRATE_PREPARE")
+	get_tree().quit()
+
+
+## Cross-process half #2: a brand new engine process reads the migrated slot.
+func _run_migrate_verify() -> void:
+	var chunk_ready: bool = await _wait_until(func(): return bool(_controller.call("chunk_active", Vector2i.ZERO)), 600)
+	_check("migrate_verify_chunk_loaded", chunk_ready, "chunk (0,0)")
+	_check("migrate_verify_world_started", not bool(_controller.call("load_failed")), str(_controller.call("load_failed_error")))
+	_check("migrate_verify_slot_bound", str(_controller.call("session_slot")) == MIGRATE_SLOT, str(_controller.call("session_slot")))
+	_check("migrate_verify_setting_restored", int(_controller.call("work_priority", C0_ID, JOB_MINING)) == 1
+		and int(_controller.call("work_priority", C1_ID, JOB_MINING)) == 0, "c-01=1 c-02=0")
+	_check("migrate_verify_job_enabled", bool(_controller.call("auto_mine_enabled", 0)), "c-01 enabled")
+	var raw: Dictionary = (_read_raw_slot(MIGRATE_SLOT)).get("work_settings", {}) as Dictionary
+	var rows: Dictionary = raw.get("priorities", {}) as Dictionary
+	_check("migrate_verify_file_still_ids", int(raw.get("version", -1)) == 3
+		and int((rows.get(C0_ID, {}) as Dictionary).get(JOB_MINING, -1)) == 1, str(raw))
+	_report["ok"] = _all_checks_ok()
+	_write_report(MIGRATE_REPORT_PATH)
+	_print_summary("MVP03_MIGRATE_VERIFY")
 	get_tree().quit()
 
 

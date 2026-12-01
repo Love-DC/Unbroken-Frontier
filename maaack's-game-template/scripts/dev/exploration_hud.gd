@@ -65,7 +65,7 @@ func _build_work_panel() -> void:
 	_work_panel = PanelContainer.new()
 	_work_panel.name = "WorkPanel"
 	_work_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_work_panel.offset_left = -272.0
+	_work_panel.offset_left = -300.0
 	_work_panel.offset_top = 12.0
 	_work_panel.offset_right = -12.0
 	_work_panel.offset_bottom = 220.0
@@ -79,13 +79,16 @@ func _build_work_panel() -> void:
 	var outer: VBoxContainer = VBoxContainer.new()
 	outer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var title: Label = Label.new()
-	title.text = "WORK PRIORITIES  [Tab]"
+	title.text = "WORK  [Tab]"
 	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.45))
 	outer.add_child(title)
 	_work_list = VBoxContainer.new()
 	outer.add_child(_work_list)
 	var hint: Label = Label.new()
-	hint.text = "Click: OFF > 1 > 2 > 3 > OFF"
+	# Two short lines, wrapped: the panel is anchored to the right edge, so a
+	# long single line would grow past the screen instead of wrapping.
+	hint.text = "Click a colonist to toggle mining.\nON = highest (1), OFF = 0."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
 	outer.add_child(hint)
 	_work_panel.add_child(outer)
@@ -103,23 +106,28 @@ func _rebuild_work_buttons(ids: Array) -> void:
 		var id: String = str(id_v)
 		var button: Button = Button.new()
 		button.name = "Work_" + id
-		button.tooltip_text = "Cycle %s mining priority (0 = off)" % id
+		button.tooltip_text = "Toggle %s's mining job (0 = off, 1 = highest priority)" % id
 		button.pressed.connect(_on_work_pressed.bind(id))
 		_work_list.add_child(button)
 		_work_buttons.append({"id": id, "button": button})
 
 
-## Single write path shared by the button signal and automated tests.
-func cycle_work_priority(id: String) -> void:
-	if _controller == null or not _controller.has_method("set_work_priority"):
+## Single write path shared by the button signal and automated tests. Only
+## mining exists, so the control is a plain on/off switch: showing P1/P2/P3
+## would imply a difference in behaviour that the loop does not have.
+func toggle_work_enabled(id: String) -> void:
+	if _controller == null:
 		return
-	var current: int = int(_controller.call("work_priority", id, "mining"))
-	var next_value: int = (current + 1) % 4
-	_controller.call("set_work_priority", id, "mining", next_value)
+	if _controller.has_method("toggle_work_job"):
+		_controller.call("toggle_work_job", id, "mining")
+		return
+	if _controller.has_method("set_work_priority"):
+		var current: int = int(_controller.call("work_priority", id, "mining"))
+		_controller.call("set_work_priority", id, "mining", 0 if current > 0 else 1)
 
 
 func _on_work_pressed(id: String) -> void:
-	cycle_work_priority(id)
+	toggle_work_enabled(id)
 
 
 func _sync_work_panel() -> void:
@@ -137,7 +145,7 @@ func _sync_work_panel() -> void:
 		if button == null:
 			continue
 		var priority: int = int(_controller.call("work_priority", id, "mining"))
-		var state: String = "OFF" if priority == 0 else "P%d" % priority
+		var state: String = "OFF" if priority <= 0 else "ON"
 		var marker: String = " >" if id == selected_id else ""
 		button.text = "%s  mining: %s%s" % [id, state, marker]
 
@@ -162,7 +170,7 @@ func _process(_delta: float) -> void:
 			var entry: Dictionary = summaries[str(i)]
 			var priority: int = int(entry.get("priority", 0))
 			if priority > 0:
-				job = "AUTO-MINE" if bool(entry.get("auto", false)) else "SEEKING P%d" % priority
+				job = "AUTO-MINE" if bool(entry.get("auto", false)) else "SEEKING"
 		pos_text += "C%d %s (%d,%d)  mine:%s\n" % [
 			i, str(_controller.call("colonist_stable_id", i)), int(p.x), int(p.y), job
 		]

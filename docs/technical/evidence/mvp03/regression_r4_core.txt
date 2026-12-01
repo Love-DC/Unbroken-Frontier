@@ -1,0 +1,31 @@
+=== MVP-03 prepare / verify (cross-process) ===
+[MVP03_PREPARE_RESULT] ok=true passed=4/4 mode=prepare
+[MVP03_VERIFY_RESULT] ok=true passed=8/8 mode=verify
+=== MVP-03 migrate-prepare / migrate-verify (cross-process, v1 slot) ===
+[MVP03_MIGRATE_PREPARE_RESULT] ok=true passed=6/6 mode=migrate-prepare
+[MVP03_MIGRATE_VERIFY_RESULT] ok=true passed=6/6 mode=migrate-verify
+=== MVP-03 broken-start ===
+[MVP03_BROKEN_RESULT] ok=true passed=5/5 mode=broken-start
+=== chunk core ===
+[CHUNK_CORE_RESULT] ok=true checks={ "chunk_key_negative": true, "world_to_chunk_negative": true, "world_to_chunk_zero": true, "world_to_local_negative": true, "chunk_origin": true, "a2_hash_0_0": true, "a2_hash_-1_0": true, "a2_hash_0_-1": true, "a2_hash_-1_-1": true, "a2_hash_17_-23": true, "a2_hash_after_1000": true, "a3_edge_mismatch_zero": true }
+=== save native ===
+[SAVE_RESULT] backend=native ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_surface_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "chunk_has_surface_channels": true, "load_colony_buildings": true, "load_colony_building_id": true, "load_colony_next_id": true, "load_colony_research_progress": true, "load_colony_research_locked": true, "version_guard": true }
+=== ecs native ===
+[FACADE_RESULT] backend=native ok=true checks={ "backend_selected": true, "entity_0_create": true, "entity_0_components": true, "entity_0_get": true, "entity_1_create": true, "entity_1_components": true, "entity_1_get": true, "entity_2_create": true, "entity_2_components": true, "entity_2_get": true, "entity_3_create": true, "entity_3_components": true, "entity_3_get": true, "query_all": true, "snapshot_shape": true, "restore": true, "roundtrip_diff_zero": true }
+=== save vecs ===
+[SAVE_RESULT] backend=vecs ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_surface_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "chunk_has_surface_channels": true, "load_colony_buildings": true, "load_colony_building_id": true, "load_colony_next_id": true, "load_colony_research_progress": true, "load_colony_research_locked": true, "version_guard": true }
+=== ecs vecs ===
+[FACADE_RESULT] backend=vecs ok=true checks={ "backend_selected": true, "entity_0_create": true, "entity_0_components": true, "entity_0_get": true, "entity_1_create": true, "entity_1_components": true, "entity_1_get": true, "entity_2_create": true, "entity_2_components": true, "entity_2_get": true, "entity_3_create": true, "entity_3_components": true, "entity_3_get": true, "query_all": true, "snapshot_shape": true, "restore": true, "roundtrip_diff_zero": true }
+=== 02C-A prepare/verify ===
+[MVP02C_A_PREPARE_RESULT] ok=true passed=9/9 mode=prepare
+[MVP02C_A_VERIFY_RESULT] ok=true passed=19/19 mode=verify
+=== 02C-A broken kinds ===
+missing-colony: [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+duplicate-building: [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+overlap: [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+bad-research: [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+id-rollback: [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+deposits: [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+missing-progress: [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+locked-full-progress: [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+locked-partial-progress: [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start

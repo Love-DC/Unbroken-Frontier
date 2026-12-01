@@ -131,6 +131,11 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	var work_payload: Variant = work.call("serialize")
 	if not (work_payload is Dictionary):
 		return _fail("work_settings did not serialize into an object")
+	# Fail closed: a v1 (index-keyed) payload serializes as an EMPTY object, so
+	# writing it would silently erase the player's work settings. Callers must
+	# migrate to stable ids first; refusing here protects every call site.
+	if work.has_method("migration_pending") and bool(work.call("migration_pending")):
+		return _fail("work_settings still holds a legacy index payload; migrate it to stable ids before saving")
 
 	if DirAccess.make_dir_recursive_absolute(slot_dir()) != OK:
 		return _fail("cannot create save directory: " + slot_dir())
