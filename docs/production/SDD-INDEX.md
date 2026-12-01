@@ -1,6 +1,6 @@
 # System Design Documents（SDD）索引
 
-**版本：v0.5**  
+**版本：v0.6**  
 **状态：建立中；整体产品基线 v1.0 已批准；此表追踪系统规格，不代表所有规格已完成。**  
 **上位设计：** [整体游戏设计基线](../game-design/overall-game-design.md)  
 **缺口审查：** [整体设计缺口审查与 SDD 推进路线](../game-design/design-gap-review-and-sdd-roadmap.md)  
@@ -22,19 +22,21 @@
 | 顺序 | 系统 | 当前状态 | 现有资料 / 事实 | 下一项交付 |
 |---|---|---|---|---|
 | 0 | 无限世界地图与持久化基础 | **SDD v0.2 草案已提交**；现有基础部分实现 | 32×32 区块、绝对世界坐标确定性地形生成、区块流送、区块修改持久化、探索记忆、单文件存档 | 对照 [SDD-00](specs/world-and-simulation-foundation.md) 完成差距映射与独立审查；模拟时钟、宏观地理和实体生命周期留给后续 SDD |
-| 1 | 殖民者与工作执行 | **SDD v0.2 草案已提交**；管理模式已确认，调度细节为推荐默认 | MVP-01 移动；MVP-02B 直接采矿；MVP-02C-A 研究工作；尚无完整自主劳动系统 | 按 [SDD-01](specs/colonist-and-work-execution.md) 对照代码并进行独立规格审查；实现最小自动领取与直接命令覆盖 |
-| 2 | 资源与物品实体 | **SDD v0.1 草案已提交**；已有裸矿/地面堆实现 | 裸矿、地面矿堆、有限矿床和存档通道已有局部实现 | 按 [SDD-02](specs/resource-and-item-system.md) 明确兼容迁移与数量守恒；实现前完成数据归属审查 |
-| 3 | 建筑与施工 | 仅有基础 | MVP-02C-A 有建筑注册、放置/拆除基础；尚不等于完整施工系统 | 建筑占地/地形合法性、建造规划、材料消耗、施工工作、损坏/拆除 |
-| 4 | 存储、搬运与生产 | **SDD v0.1 草案已提交**；无完整物流/生产闭环 | 现有矿物产出以可见地面堆表示；无完整库存/搬运/生产闭环 | 按 [SDD-04](specs/storage-hauling-and-production.md) 审查物品交易和生产提交的数量守恒 |
-| 5 | 探索、区域与前沿经营 | **SDD v0.1 草案已提交**；核心范围已确认 | MVP-01 战争迷雾和探索记忆；无限世界区块基础 | 按 [SDD-05](specs/world-exploration-and-frontier-outposts.md) 审查据点标识、补给和远程经营边界 |
-| 6 | 腐化、怪物与防御 | **SDD v0.1 草案已提交**；腐化核心规则已确认 | 腐化限制发展/探索；怪物威胁越线据点/建筑群；死亡造成持续局部地形腐化 | 按 [SDD-06](specs/corruption-monsters-and-defense.md) 审查越线暴露规则、怪物行为和地形效果接口 |
-| 7 | 殖民者生存需求 | **SDD v0.1 草案已提交**；需求范围已确认，数值为推荐默认 | 当前没有完整需求系统 | 按 [SDD-07](specs/colonist-survival-needs.md) 审查进食/休息与物资/工作接口 |
-| 8 | 研究与长期发展 | **SDD v0.1 草案已提交**；现有实现仅为研究基础 | MVP-02C-A 有最小研究节点/进度基础；并非最终成长系统 | 按 [SDD-08](specs/research-and-long-term-progression.md) 对照现有 ResearchTree/存档并审查成长边界 |
+| 1 | 导航与寻路 | **SDD-09 v0.1 草案已提交**；当前仅有直线移动 | 当前无障碍/可达性服务，建筑占地尚未完整接入移动 | 按 [SDD-09](specs/colonist-navigation-and-pathfinding.md) 建立最小网格寻路、动态阻挡与跨区块路径 | 
+| 2 | 殖民者与工作执行 | **SDD-01 v0.2 草案已提交**；管理模式已确认，调度细节为推荐默认 | MVP-01 移动；MVP-02B 直接采矿；MVP-02C-A 研究工作；尚无完整自主劳动系统 | 按 [SDD-01](specs/colonist-and-work-execution.md) 对照代码并进行规格审查；实现最小自动领取与直接命令覆盖 |
+| 3 | 资源与物品实体 | **SDD v0.1 草案已提交**；已有裸矿/地面堆实现 | 裸矿、地面矿堆、有限矿床和存档通道已有局部实现 | 按 [SDD-02](specs/resource-and-item-system.md) 明确兼容迁移与数量守恒；实现前完成数据归属审查 |
+| 4 | 建筑与施工 | 仅有基础 | MVP-02C-A 有建筑注册、放置/拆除基础；尚不等于完整施工系统 | 建筑占地/地形合法性、建造规划、材料消耗、施工工作、损坏/拆除 |
+| 5 | 存储、搬运与生产 | **SDD v0.1 草案已提交**；无完整物流/生产闭环 | 现有矿物产出以可见地面堆表示；无完整库存/搬运/生产闭环 | 按 [SDD-04](specs/storage-hauling-and-production.md) 审查物品交易和生产提交的数量守恒 |
+| 6 | 探索、区域与前沿经营 | **SDD v0.1 草案已提交**；核心范围已确认 | MVP-01 战争迷雾和探索记忆；无限世界区块基础 | 按 [SDD-05](specs/world-exploration-and-frontier-outposts.md) 审查据点标识、补给和远程经营边界 |
+| 7 | 腐化、怪物与防御 | **SDD v0.1 草案已提交**；腐化核心规则已确认 | 腐化限制发展/探索；怪物威胁越线据点/建筑群；死亡造成持续局部地形腐化 | 按 [SDD-06](specs/corruption-monsters-and-defense.md) 审查越线暴露规则、怪物行为和地形效果接口 |
+| 8 | 殖民者生存需求 | **SDD v0.1 草案已提交**；需求范围已确认，数值为推荐默认 | 当前没有完整需求系统 | 按 [SDD-07](specs/colonist-survival-needs.md) 审查进食/休息与物资/工作接口 |
+| 9 | 研究与长期发展 | **SDD v0.1 草案已提交**；现有实现仅为研究基础 | MVP-02C-A 有最小研究节点/进度基础；并非最终成长系统 | 按 [SDD-08](specs/research-and-long-term-progression.md) 对照现有 ResearchTree/存档并审查成长边界 |
 
 ## 依赖顺序
 
-已建立九份系统规格草案：
+已建立十份系统规格草案：
 - [SDD-00：无限世界地图与持久化基础](specs/world-and-simulation-foundation.md)——先对照现有实现做差距映射，不要求推倒重写。
+- [SDD-09：殖民者导航与寻路](specs/colonist-navigation-and-pathfinding.md)——补齐移动、可达性和动态阻挡接口。
 - [SDD-01：殖民者与工作执行](specs/colonist-and-work-execution.md)——落实已批准的自主劳动管理模式。
 - [SDD-02：资源与物品实体](specs/resource-and-item-system.md)——统一资源位置、数量守恒和搬运状态。
 - [SDD-03：建筑与施工](specs/building-and-construction.md)——定义施工规划、材料消耗、施工工作和建筑状态。
