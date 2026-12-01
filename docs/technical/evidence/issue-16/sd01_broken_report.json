@@ -1,0 +1,25 @@
+{
+  "checks": {
+    "broken_error_names_work_settings": {
+      "detail": "work_settings is invalid: work_settings priority for 'worker-a/mining' is invalid",
+      "ok": true
+    },
+    "broken_file_untouched": {
+      "detail": "saved=false unchanged=true",
+      "ok": true
+    },
+    "broken_load_failed": {
+      "detail": "work_settings is invalid: work_settings priority for 'worker-a/mining' is invalid",
+      "ok": true
+    },
+    "broken_save_blocked": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "broken",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

@@ -23,6 +23,7 @@ const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
+const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
@@ -100,7 +101,14 @@ func modified_keys() -> Array:
 ## `colony_state` is a ColonyState instance (buildings + research). Passing null
 ## writes a legal empty state, so a caller that has no colony yet still produces
 ## a version 3 file that its own verifier accepts.
-func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Dictionary, merge_modified_chunks: Array = [], exploration_data: Dictionary = {}, colony_state: Object = null) -> bool:
+##
+## `work_settings` is a WorkSettings instance (per-colonist mining/research
+## priority). It is an optional field inside version 3: an older version 3 file
+## without it loads as "every job off". Passing null writes that legal all-off
+## object. A settings object that still holds an un-migrated version 1 index list
+## refuses to save: writing it now would replace the player's settings with an
+## empty current-version object.
+func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Dictionary, merge_modified_chunks: Array = [], exploration_data: Dictionary = {}, colony_state: Object = null, work_settings: Object = null) -> bool:
 	_last_save_ok = false
 	_last_save_error = ""
 	_last_saved_chunks = 0
@@ -116,6 +124,15 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	var colony_payload: Variant = colony.call("serialize")
 	if not (colony_payload is Dictionary):
 		return _fail("colony_state did not serialize into an object")
+
+	var settings: Object = work_settings if work_settings != null else WorkSettingsScript.new()
+	if work_settings != null and not settings.has_method("serialize"):
+		return _fail("work_settings is not a WorkSettings instance")
+	if bool(settings.call("migration_pending")):
+		return _fail("work_settings still holds an un-migrated version 1 payload; refusing to overwrite it")
+	var settings_payload: Variant = settings.call("serialize")
+	if not (settings_payload is Dictionary):
+		return _fail("work_settings did not serialize into an object")
 
 	if DirAccess.make_dir_recursive_absolute(slot_dir()) != OK:
 		return _fail("cannot create save directory: " + slot_dir())
@@ -135,9 +152,11 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"modified_chunks": _serialize_modified(),
 		"exploration": exploration_payload,
 		"colony_state": colony_payload,
+		"work_settings": settings_payload,
 	}
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
 	var expected_buildings: int = int(colony.call("building_count"))
+	var expected_settings: Dictionary = settings_payload
 	var text: String = JSON.stringify(data, "  ")
 	var final_path: String = save_path()
 	var tmp_path: String = final_path + ".tmp"
@@ -159,7 +178,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		DirAccess.remove_absolute(tmp_path)
 		return _fail("cannot replace %s (rename error %d)" % [final_path, rename_error])
 
-	var verified: Dictionary = _verify_written(final_path, expected_chunks, expected_buildings)
+	var verified: Dictionary = _verify_written(final_path, expected_chunks, expected_buildings, expected_settings)
 	if not bool(verified.get("ok", false)):
 		return _fail(str(verified.get("error", "write verification failed")))
 
@@ -200,7 +219,7 @@ func _fail(message: String) -> bool:
 ## checked for presence: a building id or research value that the loader would
 ## reject must fail the save too, while the file is still the caller's problem
 ## and not yet a save the player trusts.
-func _verify_written(path: String, expected_chunks: int, expected_buildings: int) -> Dictionary:
+func _verify_written(path: String, expected_chunks: int, expected_buildings: int, expected_settings: Dictionary = {}) -> Dictionary:
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {"ok": false, "error": "saved file cannot be reopened (%s), error=%d" % [path, FileAccess.get_open_error()]}
@@ -226,6 +245,44 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 		return {"ok": false, "error": "saved colony state does not decode: " + str(colony_probe.get("last_error"))}
 	if int(colony_probe.call("building_count")) != expected_buildings:
 		return {"ok": false, "error": "saved building count %d != expected %d" % [int(colony_probe.call("building_count")), expected_buildings]}
+	if not d.has("work_settings"):
+		return {"ok": false, "error": "saved file lost its work settings"}
+	var settings_probe: Object = WorkSettingsScript.new()
+	if not bool(settings_probe.call("deserialize", d.get("work_settings"))):
+		return {"ok": false, "error": "saved work settings do not decode: " + str(settings_probe.get("last_error"))}
+	var settings_check: Dictionary = _settings_match(settings_probe, expected_settings)
+	if not bool(settings_check.get("ok", false)):
+		return {"ok": false, "error": str(settings_check.get("error", "work settings changed on disk"))}
+	return {"ok": true}
+
+
+## Compares a decoded WorkSettings instance against the payload that was written.
+## Compares per (colonist, job) priority values instead of raw JSON text, because
+## JSON turns every number into a float on the way back.
+func _settings_match(probe: Object, expected: Dictionary) -> Dictionary:
+	if expected.is_empty():
+		return {"ok": true}
+	var raw: Variant = expected.get("priorities", {})
+	if not (raw is Dictionary):
+		return {"ok": false, "error": "work settings payload has no priorities object"}
+	var rows: Dictionary = raw as Dictionary
+	var seen: int = 0
+	for id in rows.keys():
+		var row: Dictionary = rows[id] as Dictionary
+		for job in row.keys():
+			seen += 1
+			var want: int = int(row[job])
+			var got: int = int(probe.call("job_priority", str(id), str(job)))
+			if got != want:
+				return {"ok": false, "error": "work settings '%s/%s' wrote %d but read back %d" % [str(id), str(job), want, got]}
+	var actual: int = 0
+	for id in (probe.get("priorities") as Dictionary).keys():
+		var row: Dictionary = (probe.get("priorities") as Dictionary)[id] as Dictionary
+		for job in row.keys():
+			if int(row[job]) > 0:
+				actual += 1
+	if actual != seen:
+		return {"ok": false, "error": "saved work settings hold %d priorities, expected %d" % [actual, seen]}
 	return {"ok": true}
 
 ## --- Load -----------------------------------------------------------------
@@ -326,6 +383,11 @@ func load_world() -> Dictionary:
 		return _load_fail(str(colony_check.get("error", "invalid colony state")))
 	var colony_instance: Object = colony_check.get("colony")
 
+	var settings_check: Dictionary = _validate_work_settings(data, version)
+	if not bool(settings_check.get("ok", false)):
+		return _load_fail(str(settings_check.get("error", "invalid work settings")))
+	var settings_instance: Object = settings_check.get("settings")
+
 	var exploration_check: Dictionary = _validate_exploration_payload(data, version)
 	if not bool(exploration_check.get("ok", false)):
 		return _load_fail(str(exploration_check.get("error", "invalid exploration payload")))
@@ -373,6 +435,8 @@ func load_world() -> Dictionary:
 	data["exploration"] = exploration_payload
 	data["legacy_exploration"] = bool(exploration_check.get("legacy", false))
 	data["colony_state"] = colony_instance
+	data["work_settings"] = settings_instance
+	data["work_settings_absent"] = bool(settings_check.get("absent", false))
 	data["migrated_from_version"] = version if version != VERSION else 0
 	data["surface_resource_generator_version"] = SURFACE_RESOURCE_GENERATOR_VERSION
 	data["generator_compatible"] = true
@@ -441,6 +505,39 @@ func _validate_colony_state(data: Dictionary, version: int) -> Dictionary:
 	if not bool(probe.call("deserialize", raw)):
 		return {"ok": false, "error": "colony_state is invalid: " + str(probe.get("last_error"))}
 	return {"ok": true, "colony": probe}
+
+
+## Work settings gate.
+##
+## The field is optional within version 3: every save written before SDD-01 has
+## no work settings, and the documented default for those files is "both jobs
+## off for everybody". A present payload must decode as a whole, so a malformed
+## one fails the load instead of silently becoming "everything off".
+##
+## Version 2 root saves may carry the PR #9 shape (a version 1 index payload);
+## that is accepted here and converted by the controller, which knows the current
+## scene's stable colonist ids. Saving is refused while the conversion is pending.
+## A version 1 root save predates the field entirely, so a work_settings object
+## smuggled into one is corruption, not a legacy file.
+func _validate_work_settings(data: Dictionary, version: int) -> Dictionary:
+	var has_field: bool = data.has("work_settings")
+	if version == LEGACY_VERSION:
+		if has_field:
+			return {"ok": false, "error": "version 1 save must not carry work_settings"}
+		return {"ok": true, "settings": WorkSettingsScript.new(), "absent": true}
+	if not has_field:
+		return {"ok": true, "settings": WorkSettingsScript.new(), "absent": true}
+	var raw: Variant = data.get("work_settings")
+	if raw is Dictionary and (raw as Dictionary).is_empty():
+		# An explicitly empty object is still "no settings recorded", the same
+		# way an empty exploration object means "nothing explored".
+		return {"ok": true, "settings": WorkSettingsScript.new(), "absent": true}
+	if not (raw is Dictionary):
+		return {"ok": false, "error": "work_settings is not an object"}
+	var probe: Object = WorkSettingsScript.new()
+	if not bool(probe.call("deserialize", raw)):
+		return {"ok": false, "error": "work_settings is invalid: " + str(probe.get("last_error"))}
+	return {"ok": true, "settings": probe, "absent": false}
 
 
 ## v2 saves always carry a legal exploration object. A caller without fog data

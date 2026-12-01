@@ -1,0 +1,29 @@
+{
+  "checks": {
+    "shot_dispatch": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/issue-16/sd01_dispatch.png",
+      "ok": true
+    },
+    "shot_dispatch_state": {
+      "detail": "claims={ \"mine:3,1\": \"worker-a\", \"research:deep_drilling\": \"worker-b\" } memory_ore=3 bench=true A=working/",
+      "ok": true
+    },
+    "shot_mining_off": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/issue-16/sd01_mining_off.png",
+      "ok": true
+    },
+    "shot_progress_visible": {
+      "detail": "state=working progress=0.145",
+      "ok": true
+    },
+    "shot_working": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/issue-16/sd01_working.png",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "shot",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}
