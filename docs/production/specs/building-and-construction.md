@@ -3,7 +3,7 @@
 **版本：v0.1**  
 **状态：系统规格草案；当前仓库只有建筑注册/即时放置基础，真实施工规则为 GPT 推荐默认。**  
 **产品依据：** [整体游戏设计基线 v1.0](../../game-design/overall-game-design.md)、[整体游戏设计 v1.0 决策](../../game-design/decisions/overall-game-design-v1.md)。  
-**依赖：** SDD-00 世界与持久化、SDD-01 殖民者与工作执行、SDD-02 资源与物品实体。  
+**依赖：** SDD-00 世界与持久化、SDD-01 殖民者与工作执行、SDD-02 资源与物品实体、SDD-09 导航与寻路。  
 **关联索引：** [SDD 总索引](../SDD-INDEX.md)
 
 ---
