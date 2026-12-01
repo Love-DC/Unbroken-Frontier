@@ -1,0 +1,16 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] prepare_bench_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] prepare_research_started { "ok": true, "tile": (10, 11), "error": "" }
+[PASS] prepare_research_progressed seconds=0.400
+[PASS] prepare_research_completed ["deep_drilling"]
+[PASS] prepare_second_bench { "ok": true, "id": "building:2", "error": "" }
+[PASS] prepare_iron_chunk_active (0, 0)
+[PASS] prepare_iron_tile_visible state=2
+[PASS] prepare_ore_mined { "available": true, "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
+[PASS] prepare_save_ok 
+[MVP02C_A_PREPARE_RESULT] ok=true passed=9/9 mode=prepare
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=prepare

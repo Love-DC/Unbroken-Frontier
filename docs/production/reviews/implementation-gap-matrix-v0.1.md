@@ -2,7 +2,7 @@
 
 **日期：2026-12-02**  
 **基线：** 当前默认分支 main 的只读源码与现有 SDD 草案。  
-**状态：** 源码级差距摸底；不是运行测试、不是独立第二会话审查，也不代表任何功能已实现。  
+**状态：** 初始为源码级差距摸底；Issue #13（PR #14）与本轮 SDD-09 最小导航实施已由本地 Godot 实测验证，下面对应条目已更新为已实现 / 仍有剩余差距。该矩阵仍不是独立第二会话审查。  
 **统一规格索引：** [SDD-INDEX.md](../SDD-INDEX.md)  
 **统一跟踪：** [Issue #12](https://github.com/Love-DC/Unbroken-Frontier/issues/12)
 
@@ -12,9 +12,9 @@
 
 | 优先级 | 发现 | 证据 | 影响 |
 |---|---|---|---|
-| Blocker（系统底座） | 世界时间存档字段始终写入 0.0 | scripts/dev/colony_exploration.gd:512 调用 save_world(..., 0.0, ...)；scripts/world/world_save.gd:103,133 接收并写入 world_time | 当前不能恢复真实模拟时间；所有周期系统不能各自计时 |
-| High | 殖民者移动和工作直接使用自身 _process(delta) | scripts/dev/colonist.gd:165-182 | 暂停、倍速、统一工作周期和确定性模拟没有共同入口 |
-| High | 没有网格导航、障碍检查和可达性服务 | colonist.gd:95-128,165-174 为直线移动；没有导航服务脚本 | 自动工作选取、施工、搬运和怪物移动无法可靠判断目标是否可达 |
+| ~~Blocker（系统底座）~~ **已实现** | 世界时间存档字段始终写入 0.0 | Issue #13 / PR #14：`SimulationClock` + `_commit_session()` 写真实 `world_time`；冷启动 8/8 | 已解决；见 `docs/technical/evidence/issue-13/` |
+| ~~High~~ **已实现** | 殖民者移动和工作直接使用自身 `_process(delta)` | Issue #13 / PR #14：`colonist.simulate(simulation_delta)`，暂停帧 no-op | 已解决；工作周期进度本身仍未持久化 |
+| ~~High~~ **最小版本已实现** | 没有网格导航、障碍检查和可达性服务 | 本轮：`walkability.gd` + `navigation_service.gd` + 直接移动路径跟随；21/21 headless、22/22 graphical | 玩家移动已寻路；工作/施工/怪物接入仍待各自 SDD |
 | High | 资源数据只支持有限的专用数组，不能直接当通用物品系统 | scripts/world/chunk_data.gd:21-24,134-142 | 地面堆目前是每格一个矿物 ID/数量通道；不能直接支持同格多类型物品、携带物、存储容器 |
 | High | 建筑数据仍为即时、免费注册/放置 | scripts/world/colony_state.gd:27,100-124；building_types.gd 目前仅研究台可放置 | 没有施工蓝图、材料需求/消耗、施工进度、耐久或摧毁状态 |
 | Medium | 存档版本仍是根版本 3、殖民地 schema 1 | world_save.gd:31-38、colony_state.gd:27 | 后续新增殖民者、物品、施工、腐化、怪物状态必须有增量迁移 |
@@ -33,8 +33,8 @@
 
 ### 必须补齐
 
-1. **真实世界时间来源：** 当前 _commit_session() 在 colony_exploration.gd:512 传入常量 0.0。需建立权威模拟时钟，并让保存、读档和暂停使用同一值。
-2. **时间驱动迁移：** 当前 Colonist 的移动/工作在自身 _process(delta) 中推进；改为消费统一 simulation_delta。
+1. ~~**真实世界时间来源：** 当前 _commit_session() 在 colony_exploration.gd:512 传入常量 0.0。~~ **已由 Issue #13 / PR #14 完成**：`SimulationClock` 为唯一时间源，保存/读档/暂停共用；冷启动与槽隔离实测通过。
+2. ~~**时间驱动迁移：** 当前 Colonist 的移动/工作在自身 _process(delta) 中推进。~~ **已由 PR #14 完成**：统一 `simulation_delta`，暂停帧不修改状态。
 3. **Seed 生命周期：** 当前 ChunkCoords.SEED 是代码常量，存档写入 Seed 但实际生成路径默认仍使用常量；需要明确新世界 Seed、加载时 Seed 校验和兼容边界。
 4. **地块扩展层：** 为未来腐化状态提供独立数据通道，不能复用 terrain ID、矿石 ID 或渲染 atlas 索引。
 5. **实体持久化归属：** 当前 WorldSave 包含 chunks、exploration 和 colony_state；殖民者/怪物/地面物品实体的权威归属要逐项明确，不能散落多份重复状态。
@@ -45,22 +45,24 @@
 
 ## 3. SDD-09：导航与寻路
 
-### 已有能力
+### 已有能力（本轮实测）
 
-- 世界格/区块坐标转换可作为导航坐标基础。
-- 殖民者目前能接收像素目标并直线移动。
+- 世界格/区块坐标转换、确定性基础地形、活动/缓存/已暂存修改区块；
+- 共享 `scripts/world/walkability.gd`：海洋、建筑占地、动态阻挡、数据优先级（活动 → 已修改运行时 → 存档暂存 → 确定性生成），不加载视图；
+- 共享 `scripts/world/navigation_service.gd`：八方向有界 A*、1/√2 成本、禁斜穿角、稳定邻接与平局决胜，失败状态区分 `no_path` / `budget_exhausted` / `data_unavailable` / `target_blocked`；
+- 玩家直接移动命令已改为沿世界格路径跟随，复用 `simulation_delta`；暂停冻结位置与路径进度；
+- 21/21 headless、22/22 graphical；MVP-01/02 全套回归通过。
 
-### 必须新增
+### 仍有差距
 
-- Walkability 查询（地形 + 建筑占地 + 未来动态阻挡）；
-- bounded grid A* / 路径成本查询；
-- 跨区块与负坐标寻路；
-- 动态障碍变化后的路径失效/重算；
-- 工作系统和怪物系统统一调用的可达性接口。
+- 采矿/研究命令仍走显式 approach cell，尚未改用导航接口；
+- 工作调度器、施工者、怪物尚未调用共享导航服务；
+- 多殖民者总预算、动态格占用（软锁）、路径缓存和跨帧分批尚未实现；
+- Seed 生命周期仍由 `ChunkCoords.SEED` 常量决定，未借本任务重构。
 
 ### 初始实现边界
 
-先做一个殖民者能绕开水域和建筑抵达指定世界格的垂直切片，不建设通用交通或道路编辑器。
+已按 SDD-09 交付最小垂直切片；不建设通用交通、道路编辑器、行为树或怪物 AI。
 
 ## 4. SDD-01：殖民者与工作执行
 
@@ -176,9 +178,9 @@ SDD-03 只实现施工所需的最小材料送达；SDD-04 扩展通用存储和
 ## 9. 当前外部阻塞
 
 - [Issue #10：PowerGrid evaluator 尚不可执行](https://github.com/Love-DC/Unbroken-Frontier/issues/10) 仍然 open。它证明当前 02C-B PowerGrid 基础未完成，不影响已合并的 02C-A，但不应把 02C-B 视为可用系统。
-- 当前整体 SDD 仍处于草案/审查阶段；本矩阵不是 WorkBuddy 实施授权。
-- 没有本轮本地 Godot 运行、构建或测试结果；本文件只记录对 GitHub main 源码的静态只读核对。
+- Issue #13 / PR #14 已完成并合并到 main；本轮 SDD-09 最小实现见 [PR #15](https://github.com/Love-DC/Unbroken-Frontier/pull/15)，分支 `feat/issue-12-navigation`，关联 Issue #12 但不关闭它。
+- 本轮已有 Godot 4.7.2 实跑证据：`docs/technical/evidence/issue-12/`；静态差距与实测结果已分开标注。
 
 ---
 
-**结论：** 当前代码提供了无限区块、确定性基础地形、战争迷雾、基础资源覆盖、存档底座、移动命令和少量建筑/研究原型。完整殖民经营所需的统一时间、寻路、自主工作、通用物品、施工、物流、据点、怪物/腐化和生存需求仍需逐项建立。
+**结论：** 当前代码提供了无限区块、确定性基础地形、战争迷雾、基础资源覆盖、存档底座、统一模拟时间、最小共享导航和少量建筑/研究原型。完整殖民经营所需的自主工作、通用物品、施工、物流、据点、怪物/腐化和生存需求仍需逐项建立；导航的工作/怪物接入与多代理预算也尚未完成。

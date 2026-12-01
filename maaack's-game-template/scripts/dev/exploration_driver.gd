@@ -94,7 +94,10 @@ func _run_all() -> void:
 	await _shot("01_initial_three_states")
 
 	# --- Movement to a new area (cross chunk + reveal) ---
-	var target: Vector2 = c0 + Vector2(float(ChunkCoordsScript.CHUNK_SIZE * ChunkCoordsScript.TILE_SIZE) * 1.5, 0.0)
+	# SDD-09 conflict resolved: the old 1.5-chunk offset landed on ocean tile
+	# (49,1). Ocean is now an explicit impassable target, so use the adjacent
+	# walkable chunk-boundary tile (32,0) and keep the same cross-chunk coverage.
+	var target: Vector2 = ExplorationScript.tile_center_world(Vector2i(32, 0))
 	var cmd_ok: bool = bool(_controller.call("command_selected_move", target))
 	_check("right_click_command_accepted", cmd_ok)
 	# wait for arrival (speed raised via --uf-mvp-speed=... in automated runs)
@@ -129,7 +132,9 @@ func _run_all() -> void:
 	_check("union_multiple_colonists", int((_controller.call("get_fog_stats") as Dictionary).get("colonists", 0)) == 2, "colonists=2")
 
 	# --- Negative coordinates + cross-chunk exploration (controlled movement) ---
-	var neg_pos: Vector2 = Vector2(-600.0, -400.0)
+	# Old (-600,-400) maps to ocean tile (-38,-25). Use the centre of the
+	# walkable tile (-40,-25) already used by the recorded-tile assertions.
+	var neg_pos: Vector2 = ExplorationScript.tile_center_world(Vector2i(-40, -25))
 	await _command_move_colonist(1, neg_pos, 600, 480.0)
 	await _wait_frames(30)
 	var neg_tile: Vector2i = Vector2i(-40, -25)

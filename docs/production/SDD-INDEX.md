@@ -8,7 +8,9 @@
 **统一跟踪：** [Issue #12：完成系统 SDD 基线](https://github.com/Love-DC/Unbroken-Frontier/issues/12)  
 **首项实施：** [Issue #13：统一模拟时钟与 world_time 存档](https://github.com/Love-DC/Unbroken-Frontier/issues/13)  
 **一致性审查：** [SDD 一致性审查 v0.1](reviews/sdd-consistency-review-v0.1.md)  
-**实现差距矩阵：** [系统实施差距矩阵 v0.1](reviews/implementation-gap-matrix-v0.1.md)
+**实现差距矩阵：** [系统实施差距矩阵 v0.1](reviews/implementation-gap-matrix-v0.1.md)  
+**首项实施交付：** Issue #13 / PR #14 已合并，统一模拟时钟与真实 `world_time` 存档已实现并验证。  
+**第二项实施交付：** [PR #15](https://github.com/Love-DC/Unbroken-Frontier/pull/15) 的 SDD-09 最小导航基础已实现：共享 Walkability + 有界 A* + 玩家直接移动路径跟随；测试证据见 `docs/technical/evidence/issue-12/`。
 
 ## 状态定义
 
@@ -24,8 +26,8 @@
 
 | 顺序 | 系统 | 当前状态 | 现有资料 / 事实 | 下一项交付 |
 |---|---|---|---|---|
-| 0 | 无限世界地图与持久化基础 | **SDD v0.2 草案已提交**；现有基础部分实现 | 32×32 区块、绝对世界坐标确定性地形生成、区块流送、区块修改持久化、探索记忆、单文件存档 | 对照 [SDD-00](specs/world-and-simulation-foundation.md) 完成差距映射；实现统一模拟时钟；宏观地理和实体生命周期留给后续 SDD |
-| 1 | 导航与寻路 | **SDD-09 v0.1 草案已提交**；当前仅有直线移动 | 当前无障碍/可达性服务，建筑占地尚未完整接入移动 | 按 [SDD-09](specs/colonist-navigation-and-pathfinding.md) 建立最小网格寻路、动态阻挡与跨区块路径 | 
+| 0 | 无限世界地图与持久化基础 | **SDD v0.2 草案已提交**；统一模拟时钟与 world_time 已实现并合并 | 32×32 区块、绝对世界坐标确定性地形生成、区块流送、区块修改持久化、探索记忆、单文件存档、SimulationClock | 宏观地理、Seed 生命周期、实体生命周期和扩展地块层仍待后续任务 |
+| 1 | 导航与寻路 | **SDD-09 v0.1 草案已提交**；最小版本已实现并实测 | 共享 Walkability、八方向有界 A*、建筑/海洋阻挡、跨区块与负坐标寻路、直接移动路径跟随 | 工作/施工/怪物系统接入同一接口；动态格占用、多代理预算与完整可达性缓存仍待后续任务 |
 | 2 | 殖民者与工作执行 | **SDD-01 v0.2 草案已提交**；管理模式已确认，调度细节为推荐默认 | MVP-01 移动；MVP-02B 直接采矿；MVP-02C-A 研究工作；尚无完整自主劳动系统 | 按 [SDD-01](specs/colonist-and-work-execution.md) 对照代码并进行规格审查；实现最小自动领取与直接命令覆盖 |
 | 3 | 资源与物品实体 | **SDD v0.1 草案已提交**；已有裸矿/地面堆实现 | 裸矿、地面矿堆、有限矿床和存档通道已有局部实现 | 按 [SDD-02](specs/resource-and-item-system.md) 明确兼容迁移与数量守恒；实现前完成数据归属审查 |
 | 4 | 建筑与施工 | 仅有基础 | MVP-02C-A 有建筑注册、放置/拆除基础；尚不等于完整施工系统 | 建筑占地/地形合法性、建造规划、材料消耗、施工工作、损坏/拆除 |
