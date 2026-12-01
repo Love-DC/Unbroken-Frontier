@@ -1,0 +1,57 @@
+=== clock full headless ===
+[CLOCK_RESULT] ok=true passed=27/27 mode=full
+=== clock verify (separate process, cold start) ===
+[CLOCK_RESULT] ok=true passed=8/8 mode=verify
+=== clock full graphical ===
+[CLOCK_RESULT] ok=true passed=27/27 mode=full
+=== mvp01 auto ===
+[MVP01_RESULT] ok=true checks=31
+=== mvp01 graphical ===
+[MVP01_RESULT] ok=true checks=31
+=== mvp01 speed ===
+[DEFAULT_SPEED_RESULT] ok=true speed=96.000000 start=(24.0, 24.0) end=(118.0608, 24.0) elapsed_ms=979 moving_frames=142 avg=96.078430
+=== mvp02a ===
+[MVP02A_PERSISTENCE_RESULT] ok=true passed=174/174 mode=full
+=== mvp02b headless ===
+[MVP02B_ORE_RESULT] ok=true passed=148/148 mode=full
+=== mvp02b graphical ===
+[MVP02B_ORE_RESULT] ok=true passed=148/148 mode=full
+=== mvp02c a headless ===
+[MVP02C_A_RESULT] ok=true passed=166/166 mode=full
+=== mvp02c a graphical ===
+[MVP02C_A_RESULT] ok=true passed=166/166 mode=full
+=== mvp02c a prepare ===
+[MVP02C_A_PREPARE_RESULT] ok=true passed=9/9 mode=prepare
+=== mvp02c a verify ===
+[MVP02C_A_VERIFY_RESULT] ok=true passed=19/19 mode=verify
+=== broken_missing-colony ===
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+=== broken_duplicate-building ===
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+=== broken_overlap ===
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+=== broken_bad-research ===
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+=== broken_id-rollback ===
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+=== broken_deposits ===
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+=== broken_missing-progress ===
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+=== broken_locked-full-progress ===
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+=== broken_locked-partial-progress ===
+[MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
+=== tile budget ===
+[TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0
+=== chunk core ===
+[CHUNK_CORE_RESULT] ok=true checks={ "chunk_key_negative": true, "world_to_chunk_negative": true, "world_to_chunk_zero": true, "world_to_local_negative": true, "chunk_origin": true, "a2_hash_0_0": true, "a2_hash_-1_0": true, "a2_hash_0_-1": true, "a2_hash_-1_-1": true, "a2_hash_17_-23": true, "a2_hash_after_1000": true, "a3_edge_mismatch_zero": true }
+=== save_native ===
+[SAVE_RESULT] backend=native ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_surface_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "chunk_has_surface_channels": true, "load_colony_buildings": true, "load_colony_building_id": true, "load_colony_next_id": true, "load_colony_research_progress": true, "load_colony_research_locked": true, "version_guard": true }
+=== ecs_native ===
+[FACADE_RESULT] backend=native ok=true checks={ "backend_selected": true, "entity_0_create": true, "entity_0_components": true, "entity_0_get": true, "entity_1_create": true, "entity_1_components": true, "entity_1_get": true, "entity_2_create": true, "entity_2_components": true, "entity_2_get": true, "entity_3_create": true, "entity_3_components": true, "entity_3_get": true, "query_all": true, "snapshot_shape": true, "restore": true, "roundtrip_diff_zero": true }
+=== save_vecs ===
+[SAVE_RESULT] backend=vecs ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_surface_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "chunk_has_surface_channels": true, "load_colony_buildings": true, "load_colony_building_id": true, "load_colony_next_id": true, "load_colony_research_progress": true, "load_colony_research_locked": true, "version_guard": true }
+=== ecs_vecs ===
+[FACADE_RESULT] backend=vecs ok=true checks={ "backend_selected": true, "entity_0_create": true, "entity_0_components": true, "entity_0_get": true, "entity_1_create": true, "entity_1_components": true, "entity_1_get": true, "entity_2_create": true, "entity_2_components": true, "entity_2_get": true, "entity_3_create": true, "entity_3_components": true, "entity_3_get": true, "query_all": true, "snapshot_shape": true, "restore": true, "roundtrip_diff_zero": true }
+=== DONE ===

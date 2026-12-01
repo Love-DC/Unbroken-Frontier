@@ -1,0 +1,18 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[CLOCK_VERIFY_CHECKS]
+[PASS] cold_start_slot_bound clock_a
+[PASS] cold_start_load_ok 
+[PASS] cold_start_saved_time_positive file=1.472455
+[PASS] cold_start_restores_world_time at_start=1.472455 file=1.472455
+[PASS] cold_start_continues_from_saved live=2.217754 file=1.472455
+[PASS] cold_start_no_offline_catchup live=2.217754 file=1.472455
+[PASS] cold_start_pause_freezes before=2.217754 after=2.217754
+[PASS] cold_start_resumes_from_saved frozen=2.217754 now=2.286753
+
+[CLOCK_RESULT] ok=true passed=8/8 mode=verify
+[CLOCK_REPORT] user://simulation_clock_verify_report.json
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--headless --path . res://scenes/dev/simulation_clock_test.tscn -- --uf-clock-mode=verify --uf-autoload-save --uf-save-slot=clock_a

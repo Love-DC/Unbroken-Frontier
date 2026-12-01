@@ -11,6 +11,7 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
+const SimulationClockScript = preload("res://scripts/world/simulation_clock.gd")
 
 @export var vision_radius: int = 8
 @export var enable_camera_follow: bool = true
@@ -24,6 +25,11 @@ var _camera: Camera2D = null
 var _colonists: Array = []
 var _selected: Object = null
 var _hud: Object = null
+
+## One authoritative clock for the whole world. Created here (not in the scene
+## file) so every dev scene gets the same service without scene-tree ordering
+## problems: the controller ticks it first, then hands its delta to colonists.
+var simulation_clock: Object = null
 
 ## Eight-neighbour approach order. Ties keep the first entry, so the chosen
 ## approach cell is deterministic for a given colonist position.
@@ -94,6 +100,8 @@ func _ready() -> void:
 	if _hud != null and _hud.has_method("bind"):
 		_hud.call("bind", self)
 
+	simulation_clock = SimulationClockScript.new()
+
 	# Bind the save session before the streamer's first _process(), so the very
 	# first chunk generation already sees the session's modified chunks. Doing
 	# this later would let already-generated chunks ignore the disk data.
@@ -134,6 +142,12 @@ func _bind_initial_session() -> void:
 			_enter_load_failure("validated colony state was not returned by load_world")
 			return
 		colony = saved_colony
+		# Restore the slot's accumulated simulation time before the first frame
+		# can advance it. A malformed value fails the world start, like any
+		# other corrupt persisted field.
+		if not _apply_saved_world_time(session_autoload_result.get("world_time", 0.0)):
+			_enter_load_failure("world_time could not be restored: " + str(simulation_clock.get("last_error")))
+			return
 	if _streamer != null and _streamer.has_method("set_disk_provider"):
 		_streamer.call("set_disk_provider", _session)
 
@@ -149,6 +163,8 @@ func _enter_load_failure(error: String) -> void:
 	# Drop the colony too: keeping the generated placeholder around would let a
 	# later placement mutation look like real state that no file ever held.
 	colony = null
+	if simulation_clock != null:
+		simulation_clock.call("reset")
 	if _streamer != null:
 		if _streamer.has_method("set_disk_provider"):
 			_streamer.call("set_disk_provider", null)
@@ -182,6 +198,10 @@ func start_new_world(slot: String) -> bool:
 	_load_failed_error = ""
 	_last_switch_error = ""
 	colony = ColonyStateScript.new()
+	# A new world has no history: its clock starts from zero and is unpaused.
+	if simulation_clock == null:
+		simulation_clock = SimulationClockScript.new()
+	simulation_clock.call("reset")
 	for colonist in _colonists:
 		(colonist as Object).call("cancel_work")
 	if _streamer != null:
@@ -193,7 +213,8 @@ func start_new_world(slot: String) -> bool:
 	return true
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_advance_simulation(delta)
 	if fog != null:
 		fog.call("refresh_visible")
 	# Cheap identity hand-off: the view redraws only when its signature changes,
@@ -202,6 +223,65 @@ func _process(_delta: float) -> void:
 		_building_view.call("set_colony", colony)
 	if enable_camera_follow and _camera != null and _selected != null:
 		_camera.global_position = (_selected as Node2D).global_position
+
+
+## One authoritative tick per frame: the clock decides the delta, then every
+## colonist consumes exactly that value for both movement and work. A world
+## that failed to load is never simulated.
+func _advance_simulation(delta: float) -> void:
+	if simulation_clock == null:
+		simulation_clock = SimulationClockScript.new()
+	if _load_failed:
+		simulation_clock.call("advance", 0.0)
+		return
+	var sim_delta: float = float(simulation_clock.call("advance", delta))
+	for colonist in _colonists:
+		if colonist != null and colonist.has_method("simulate"):
+			colonist.call("simulate", sim_delta)
+
+
+## --- Simulation clock controls / read-only views -------------------------
+
+func simulation_clock_service() -> Object:
+	return simulation_clock
+
+
+func simulation_time() -> float:
+	return float(simulation_clock.get("world_time")) if simulation_clock != null else 0.0
+
+
+func simulation_delta() -> float:
+	return float(simulation_clock.get("simulation_delta")) if simulation_clock != null else 0.0
+
+
+func set_simulation_paused(value: bool) -> void:
+	if simulation_clock != null:
+		simulation_clock.call("set_paused", value)
+
+
+func is_simulation_paused() -> bool:
+	return bool(simulation_clock.call("is_paused")) if simulation_clock != null else false
+
+
+func _apply_saved_world_time(value: Variant) -> bool:
+	if simulation_clock == null:
+		simulation_clock = SimulationClockScript.new()
+	return bool(simulation_clock.call("restore_time", value))
+
+
+## Decode a persisted world_time without touching the live clock. Returns -1
+## for malformed values so a slot switch can abort before writing anything.
+## Missing/null is a legal older save and means zero.
+func _decode_world_time(value: Variant) -> float:
+	if value == null:
+		return 0.0
+	var t: int = typeof(value)
+	if t != TYPE_INT and t != TYPE_FLOAT:
+		return -1.0
+	var decoded: float = float(value)
+	if not is_finite(decoded) or decoded < 0.0:
+		return -1.0
+	return decoded
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -498,10 +578,13 @@ func _serialize_fog() -> Dictionary:
 ## commit `session` to disk. `exploration` is written verbatim, so callers can
 ## pass a specific slot's fog data instead of the live one. `colony_data` works
 ## the same way: a slot switch commits each slot with its own colony state.
-func _commit_session(session: Object, exploration: Dictionary, colony_data: Variant = null) -> bool:
+## `world_time_value` is the target slot's own clock: a cross-slot commit must
+## never copy the live slot's accumulated time into another save.
+func _commit_session(session: Object, exploration: Dictionary, colony_data: Variant = null, world_time_value: float = -1.0) -> bool:
 	if session == null:
 		return false
 	var colony_to_write: Object = colony if colony_data == null else (colony_data as Object)
+	var time_to_write: float = simulation_time() if world_time_value < 0.0 else world_time_value
 	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
 		_streamer.call("stage_modified_chunks")
 	var collected: Array = []
@@ -509,7 +592,7 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 		collected = _streamer.call("collect_modified_chunks")
 	if not collected.is_empty():
 		session.call("stage_chunks", collected)
-	return bool(session.call("save_world", _camera_chunk(), 0.0, {}, [], exploration, colony_to_write))
+	return bool(session.call("save_world", _camera_chunk(), time_to_write, {}, [], exploration, colony_to_write))
 
 
 ## Save into `slot` using that slot's own persistent session.
@@ -558,6 +641,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 	var target: Object = WorldSaveScript.new(slot)
 	var target_exploration: Dictionary = {}
 	var target_colony: Object = ColonyStateScript.new()
+	var target_time: float = 0.0
 	if bool(target.call("has_save_file")):
 		var loaded: Dictionary = target.call("load_world")
 		if not bool(loaded.get("ok", false)):
@@ -571,6 +655,10 @@ func _switch_slot_and_save(slot: String) -> bool:
 		var loaded_colony: Variant = loaded.get("colony_state", null)
 		if loaded_colony != null and loaded_colony is Object:
 			target_colony = loaded_colony
+		target_time = _decode_world_time(loaded.get("world_time", 0.0))
+		if target_time < 0.0:
+			_last_switch_error = "target slot '%s' has an invalid world_time" % slot
+			return false
 
 	# 3) Switch the provider before touching the new session. Nothing from the
 	#    previous slot is staged here: rebind either restores the target slot's
@@ -582,7 +670,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 
 	# 4) Commit the target slot with the target slot's own exploration and colony
 	#    data: the previous slot's buildings must never follow the switch.
-	if not _commit_session(target, target_exploration, target_colony):
+	if not _commit_session(target, target_exploration, target_colony, target_time):
 		_last_switch_error = "target slot '%s' could not be saved: %s" % [
 			slot, str(target.call("last_save_error"))
 		]
@@ -592,9 +680,11 @@ func _switch_slot_and_save(slot: String) -> bool:
 			_streamer.call("rebind_disk_provider", previous_session)
 		return false
 
-	# 5) The in-memory fog and colony now belong to the target slot.
+	# 5) The in-memory fog, colony AND clock now belong to the target slot.
+	#    Only after the target file was verified do we adopt its time.
 	apply_exploration(target_exploration)
 	colony = target_colony
+	_apply_saved_world_time(target_time)
 	return true
 
 
@@ -637,6 +727,13 @@ func load_slot(slot: String) -> Dictionary:
 		result["error"] = _load_failed_error
 		return result
 	colony = loaded_colony
+	var restored_time: float = _decode_world_time(result.get("world_time", 0.0))
+	if restored_time < 0.0:
+		_enter_load_failure("save slot has an invalid world_time")
+		result["ok"] = false
+		result["error"] = _load_failed_error
+		return result
+	_apply_saved_world_time(restored_time)
 	for colonist in _colonists:
 		(colonist as Object).call("cancel_work")
 	if _streamer != null:
@@ -868,7 +965,15 @@ func colonist_work_state(index: int) -> Dictionary:
 		"has_target": bool(colonist.get("has_work_target")),
 		"working": bool(colonist.call("is_working")),
 		"tile": colonist.get("work_tile"),
+		# `progress` stays as the historical 0..1 fraction for existing tests.
+		# The seconds-based fields let the clock driver prove that an unfinished
+		# cycle (0 < seconds < period) really is frozen by a pause.
 		"progress": float(colonist.call("work_progress_fraction")),
+		"progress_seconds": float(colonist.get("work_progress")),
+		"period_seconds": float(colonist.get("work_period")),
+		"work_kind": str(colonist.get("work_kind")),
+		"has_move_target": bool(colonist.get("has_move_target")),
+		"move_target": colonist.get("move_target"),
 	}
 
 

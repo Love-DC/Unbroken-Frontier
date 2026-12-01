@@ -1,0 +1,46 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+ERROR: [WorldSave:clock_bad] load failed: world_time is not a number
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:236)
+       [1] load_world (res://scripts/world/world_save.gd:318)
+       [2] load_slot (res://scripts/dev/colony_exploration.gd:701)
+       [3] _run_full (res://scripts/dev/simulation_clock_driver.gd:343)
+       [4] _wait_frames (res://scripts/dev/simulation_clock_driver.gd:64)
+[CLOCK_FULL_CHECKS]
+[PASS] clock_service_exists 
+[PASS] new_world_starts_at_zero t=0.000000
+[PASS] new_world_unpaused 
+[PASS] time_accumulates before=0.000000 after=0.398577
+[PASS] delta_is_shared_value sum=0.398577 time=0.398577
+[PASS] pause_freezes_world_time before=0.435317 after=0.435317
+[PASS] pause_zero_delta delta=0.000000
+[PASS] pause_freezes_movement from=(46.044, 24.0) to=(46.044, 24.0)
+[PASS] resume_continues paused=0.435317 resumed=0.449141
+[PASS] movement_uses_clock_delta from=(24.0, 24.0) now=(58.4358, 24.0)
+[PASS] pause_near_target_keeps_state pos (58.4358, 24.0) -> (58.4358, 24.0), move_target (58.9358, 24.0) -> (58.9358, 24.0), has_move=true, work_target=false, progress=0.000000 -> 0.000000
+[PASS] resume_finishes_near_move target=(58.9358, 24.0) now=(58.9358, 24.0) has_move=false
+[PASS] work_fixture_ready ore=5
+[PASS] mine_command_accepted 
+[PASS] work_cycle_reached_active_state progress=0.006047 period=1.000 kind=mine
+[PASS] pause_freezes_work progress=0.006047/1.000 -> 0.006047/1.000 ore=5 time=0.532788->0.532788 pos=(40.0, 24.0)->(40.0, 24.0)
+[PASS] work_cycle_uses_clock_delta ore=4 t=1.531451
+[PASS] save_writes_real_world_time live=1.531451 file=1.531451
+[PASS] slot_b_new_world_zero t=0.000000
+[PASS] slot_b_independent_time A=1.531451 B=0.349789
+[PASS] load_slot_a_restores_time t=1.531451
+[PASS] load_slot_b_restores_time t=0.349789
+[PASS] switch_slot_does_not_bleed_time A=1.531451 B=0.349789 live=1.531451
+[PASS] legacy_slot_written 
+[PASS] missing_world_time_defaults_zero t=0.000000
+[PASS] bad_slot_written 
+[PASS] bad_world_time_rejected world_time is not a number
+
+[CLOCK_RESULT] ok=true passed=27/27 mode=full
+[CLOCK_REPORT] user://simulation_clock_report.json
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--path . res://scenes/dev/simulation_clock_test.tscn -- --uf-clock-mode=full
