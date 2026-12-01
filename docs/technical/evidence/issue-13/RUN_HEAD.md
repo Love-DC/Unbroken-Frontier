@@ -7,8 +7,8 @@ PR: https://github.com/Love-DC/Unbroken-Frontier/pull/14
   implementation commit (code + tests + evidence):
     e7de6b811a076060da3073c430a346596cda7982
   remote head after implementation push: e7de6b811a076060da3073c430a346596cda7982
-  docs-only commit (SHA mapping): 128048c2a41229ff83bf7fb007505a40d2762f14
-  final PR head: 128048c2a41229ff83bf7fb007505a40d2762f14
+  Subsequent docs-only commits only update this mapping; the live PR head is
+  the authoritative final SHA.
 
 All formal runs in this directory were executed against e7de6b811a... after
 the three counterproof edits were reverted; no source edits were made after
