@@ -3,7 +3,8 @@
 **版本：v0.2**  
 **状态：系统规格草案；管理模式已获用户批准，具体调度规则为 GPT 推荐默认，尚需实现前技术审查。**  
 **产品决策：** [整体游戏设计基线 v1.0](../../game-design/decisions/overall-game-design-v1.md)  
-**世界基础：** [SDD-00：无限世界地图与持久化基础](world-and-simulation-foundation.md)  
+**依赖：** [SDD-00 世界与持久化](world-and-simulation-foundation.md)、[SDD-09 导航与寻路](colonist-navigation-and-pathfinding.md)。  
+**接口原则：** 工作引擎只依赖可工作状态/工作目标提供者接口，不直接实现或拥有食物、休息、建造、搬运等具体玩法；对应系统通过工作提供者接口接入。  
 **关联索引：** [SDD 索引](../SDD-INDEX.md)
 
 ---
