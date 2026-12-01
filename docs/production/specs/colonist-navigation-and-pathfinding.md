@@ -2,8 +2,8 @@
 
 **版本：v0.1**  
 **状态：系统规格草案；当前实现只有直线移动，网格寻路为 GPT 推荐实现方案。**  
-**依赖：** [SDD-00 无限世界与持久化基础](world-and-simulation-foundation.md)、[SDD-01 殖民者与工作执行](colonist-and-work-execution.md)。  
-**被依赖：** SDD-02 搬运、SDD-03 施工、SDD-04 物流生产、SDD-05 前沿经营、SDD-06 怪物行为。  
+**依赖：** [SDD-00 无限世界与持久化基础](world-and-simulation-foundation.md)。  
+**被依赖：** [SDD-01 殖民者与工作执行](colonist-and-work-execution.md)、SDD-02 搬运、SDD-03 施工、SDD-04 物流生产、SDD-05 前沿经营、SDD-06 怪物行为。  
 **关联索引：** [SDD 总索引](../SDD-INDEX.md)
 
 ---
