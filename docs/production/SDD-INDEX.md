@@ -1,6 +1,6 @@
 # System Design Documents（SDD）索引
 
-**版本：v0.4**  
+**版本：v0.5**  
 **状态：建立中；整体产品基线 v1.0 已批准；此表追踪系统规格，不代表所有规格已完成。**  
 **上位设计：** [整体游戏设计基线](../game-design/overall-game-design.md)  
 **缺口审查：** [整体设计缺口审查与 SDD 推进路线](../game-design/design-gap-review-and-sdd-roadmap.md)  
