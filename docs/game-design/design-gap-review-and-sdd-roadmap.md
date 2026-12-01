@@ -193,6 +193,6 @@
 5. SDD-05/06 前沿边界、怪物威胁和腐化地形持久化；
 6. SDD-07/08 生存需求与研究如何使用统一时间和工作系统。
 
-SDD 的统一追踪入口为 [Issue #12](https://github.com/Love-DC/Unbroken-Frontier/issues/12)。
+SDD 的统一追踪入口为 [Issue #12](https://github.com/Love-DC/Unbroken-Frontier/issues/12)。十份规格的第一轮跨文档检查见 [SDD 一致性审查 v0.1](../production/reviews/sdd-consistency-review-v0.1.md)。
 
 **不要继续增加孤立 MVP。目标是让每个 MVP 都成为完整系统闭环的一部分。**
