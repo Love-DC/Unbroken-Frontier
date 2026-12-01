@@ -55,6 +55,18 @@
 
 这打破了施工与完整物流系统的相互等待。
 
+
+
+### 2.5 当前真实模拟时间没有落盘（Blocker）
+
+更细的源码核对发现，问题不只是“缺少中央时钟”：
+
+- `maaack's-game-template/scripts/dev/colony_exploration.gd:512` 的 `_commit_session()` 调用 `save_world(_camera_chunk(), 0.0, ...)`，把世界时间固定传为 `0.0`。
+- `maaack's-game-template/scripts/world/world_save.gd:103,133` 虽然接收并写入 `world_time`，但收到的始终是常量 0.0。
+- `maaack's-game-template/scripts/dev/colonist.gd:165-182` 仍直接用节点 `_process(delta)` 推进移动和工作周期。
+
+因此，当前存档的 world_time 字段存在但没有真实语义。SDD-00 的实现差距必须包含“建立权威时钟、由其驱动所有时间系统、保存/读档恢复实际累计时间”，不能只把 0.0 换成一个临时计数器。
+
 ### 2.4 直接命令与生存需求优先级冲突
 
 SDD-01 原先将直接命令表述为无条件最高优先级，可能与 SDD-07 的危急生存状态冲突。
