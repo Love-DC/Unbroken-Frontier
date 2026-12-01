@@ -1,0 +1,16 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[DEFAULT_SPEED_CHECK]
+[PASS] default_speed_is_96 speed=96.000000 override=false
+[PASS] command_accepted true
+[PASS] started_moving moving_frames=140
+[PASS] arrived_at_target end=(118.0526, 24.0) target=(120.0, 24.0)
+[PASS] camera_follows max_gap=0.000000
+[PASS] fog_refreshed tile=(7, 1) state=2
+[PASS] speed_in_default_range avg=96.070053
+
+[DEFAULT_SPEED_RESULT] ok=true speed=96.000000 start=(24.0, 24.0) end=(118.0526, 24.0) elapsed_ms=979 moving_frames=140 avg=96.070053
+[DEFAULT_SPEED_REPORT] user://mvp01_default_speed_report.json
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

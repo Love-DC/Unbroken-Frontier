@@ -308,6 +308,19 @@ func load_world() -> Dictionary:
 		if surface_version != SURFACE_RESOURCE_GENERATOR_VERSION:
 			return _load_fail("surface resource generator version mismatch: %d (expected %d)" % [surface_version, SURFACE_RESOURCE_GENERATOR_VERSION])
 
+	# world_time was written as a constant 0.0 before the clock existed. Saves
+	# without the field (v1/v2 or early v3) are legal and load as zero; a present
+	# but malformed value is corruption and must fail the whole file rather than
+	# silently restarting the world at zero.
+	var raw_world_time: Variant = data.get("world_time", 0.0)
+	var time_type: int = typeof(raw_world_time)
+	if time_type != TYPE_INT and time_type != TYPE_FLOAT:
+		return _load_fail("world_time is not a number")
+	var saved_world_time: float = float(raw_world_time)
+	if not is_finite(saved_world_time) or saved_world_time < 0.0:
+		return _load_fail("world_time is not a finite non-negative number")
+	data["world_time"] = saved_world_time
+
 	var colony_check: Dictionary = _validate_colony_state(data, version)
 	if not bool(colony_check.get("ok", false)):
 		return _load_fail(str(colony_check.get("error", "invalid colony state")))

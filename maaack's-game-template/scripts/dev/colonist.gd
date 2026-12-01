@@ -162,7 +162,11 @@ func set_move_speed(value: float) -> void:
 	move_speed = maxf(1.0, value)
 
 
-func _process(delta: float) -> void:
+## Advance this colonist by the world's simulation delta. There is
+## deliberately no `_process(delta)` here: the controller ticks the shared
+## SimulationClock once per frame and passes its delta to every colonist, so
+## movement and work cycles cannot use a different time source.
+func simulate(delta: float) -> void:
 	if has_move_target:
 		var to_target: Vector2 = move_target - global_position
 		var dist: float = to_target.length()
