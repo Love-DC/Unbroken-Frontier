@@ -67,7 +67,7 @@
 ## 5. 实测结果
 
 环境：Godot Engine v4.7.2 stable（`ed1daf0bf`），Windows 10；二进制 `D:/工具/Godot_v4.7.2-stable_win64_console.exe`。
-工作目录：`E:/Unbroken-Frontier/maaack's-game-template`。最终工作树 HEAD 见 PR 描述。
+工作目录：`E:/Unbroken-Frontier/maaack's-game-template`。最终工作树 HEAD：`e7de6b811a076060da3073c430a346596cda7982`（见 `evidence/issue-13/RUN_HEAD.md`）。
 
 | 运行 | 命令要点 | 结果 |
 | --- | --- | --- |

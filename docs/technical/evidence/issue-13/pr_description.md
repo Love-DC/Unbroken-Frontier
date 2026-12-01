@@ -32,6 +32,7 @@
 ### 测试命令与真实结果
 
 环境：Godot Engine v4.7.2 stable（`ed1daf0bf`），Windows 10；`G=D:/工具/Godot_v4.7.2-stable_win64_console.exe`，`P=E:/Unbroken-Frontier/maaack's-game-template`，`S=res://scenes/dev/simulation_clock_test.tscn`。
+Commit：`e7de6b811a076060da3073c430a346596cda7982`（base `33c48b00eae006eb0c8f8c0b0dd273665fc2591f`）；HEAD 映射见 `RUN_HEAD.md`。
 
 ```
 "$G" --headless --path "$P" "$S" -- --uf-clock-mode=full                 # 24/24
