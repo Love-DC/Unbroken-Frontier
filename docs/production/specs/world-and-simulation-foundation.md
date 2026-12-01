@@ -1,7 +1,7 @@
 # SDD-00：无限世界地图与持久化基础
 
-**版本：v0.1**  
-**状态：系统规格草案；已有部分实现，需对照本规格完成差距审查，不要求推倒重写。**  
+**版本：v0.2**  
+**状态：系统规格草案；已补充统一模拟时间契约，仍需差距映射和规格审查，不要求推倒重写。**  
 **产品依据：** 整体游戏设计基线、核心世界与资源规则。  
 **工程依据：** 当前 `main` 上的 ChunkCoords、ChunkData、ChunkGenerator、ChunkStreamer、WorldSave、ExplorationState。  
 **关联索引：** [SDD 索引](../SDD-INDEX.md)
