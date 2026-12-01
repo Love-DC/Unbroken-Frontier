@@ -78,3 +78,4 @@ ERROR: VortarisECS: component 'UFTint' is already registered.
 [FACADE_REPORT] user://ecs_facade_report_vecs.json
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--headless --path . --script res://scripts/ecs/test_ecs_facade.gd -- --backend=vecs

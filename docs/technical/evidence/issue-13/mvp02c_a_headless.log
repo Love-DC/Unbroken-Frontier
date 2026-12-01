@@ -185,10 +185,11 @@ ERROR: [WorldSave:mvp02c_a_fail] cannot replace user://saves/mvp02c_a_fail/world
 [PASS] view_load_b 
 [PASS] view_b_count drawn=1
 [PASS] view_b_origin_moved [(16, 10)]
-[PASS] view_signature_distinguishes_slots -9223371951878174394|2|building:1:research_bench:10,10 vs -9223371948405291289|2|building:1:research_bench:16,10
+[PASS] view_signature_distinguishes_slots -9223371951425189562|2|building:1:research_bench:10,10 vs -9223371947952306457|2|building:1:research_bench:16,10
 [PASS] view_forced_redraws_ran 9 -> 11
 [PASS] view_forced_redraw_count drawn=1 buildings=1
 [PASS] view_forced_redraw_origin [(16, 10)]
 [MVP02C_A_RESULT] ok=true passed=166/166 mode=full
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400

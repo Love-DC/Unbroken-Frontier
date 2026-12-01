@@ -76,6 +76,10 @@ func _time() -> float:
 	return float(_controller.call("simulation_time"))
 
 
+func _work_state() -> Dictionary:
+	return _controller.call("colonist_work_state", 0) as Dictionary
+
+
 func _slot_time(slot: String) -> float:
 	var raw: Dictionary = _read_raw_slot(slot)
 	return float(raw.get("world_time", -1.0))
@@ -200,24 +204,92 @@ func _run_full() -> void:
 	_check("movement_uses_clock_delta", moved,
 		"from=%s now=%s" % [str(start_pos), str(_controller.call("colonist_positions")[0])])
 
-	# Work cycle: paused time must not progress; resumed time completes it.
+	# Sub-pixel target: the exact case where simulate(0) used to snap and clear
+	# the move command during a paused frame.
+	var near_start: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	var near_target: Vector2 = near_start + Vector2(0.5, 0.0)
+	_controller.call("select_colonist", 0)
+	_controller.call("command_selected_move", near_target)
+	var near_before: Dictionary = _work_state()
+	var near_pos_before: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	_controller.call("set_simulation_paused", true)
+	await _wait_frames(20)
+	var near_after: Dictionary = _work_state()
+	var near_pos_after: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	var near_target_before: Vector2 = near_before.get("move_target", Vector2.ZERO)
+	var near_target_after: Vector2 = near_after.get("move_target", Vector2.ZERO)
+	_check("pause_near_target_keeps_state",
+		near_pos_after.distance_to(near_pos_before) < 0.0001
+		and bool(near_after.get("has_move_target", false))
+		and near_target_after.distance_to(near_target_before) < 0.0001
+		and not bool(near_after.get("has_target", true))
+		and is_equal_approx(float(near_after.get("progress_seconds", -1.0)),
+			float(near_before.get("progress_seconds", -2.0))),
+		"pos %s -> %s, move_target %s -> %s, has_move=%s, work_target=%s, progress=%.6f -> %.6f" % [
+			str(near_pos_before), str(near_pos_after), str(near_target_before), str(near_target_after),
+			str(near_after.get("has_move_target", false)), str(near_after.get("has_target", true)),
+			float(near_before.get("progress_seconds", -1.0)), float(near_after.get("progress_seconds", -1.0))])
+	_controller.call("set_simulation_paused", false)
+	var near_done: bool = await _wait_until(func():
+		var st: Dictionary = _work_state()
+		var p: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+		return p.distance_to(near_target) < 0.01 and not bool(st.get("has_move_target", true)), 30)
+	_check("resume_finishes_near_move", near_done,
+		"target=%s now=%s has_move=%s" % [str(near_target),
+			str(_controller.call("colonist_positions")[0]), str(_work_state().get("has_move_target", true))])
+
+	# Work cycle: reach a genuinely running cycle (0 < seconds < period) before
+	# pausing. An immediate pause after the command would only prove an idle
+	# colonist stays idle, which is not what the clock guarantees.
 	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(HOME_TILE))
-	_controller.call("set_colonist_work_period", 0, 0.25)
+	_controller.call("set_colonist_work_period", 0, 1.0)
 	await _wait_frames(5)
 	var ore_ready: bool = bool(_controller.call("debug_set_surface_ore", ORE_TILE, SurfaceOreScript.ORE_IRON, 5))
 	_check("work_fixture_ready", ore_ready and _ore_remaining() == 5, "ore=%d" % _ore_remaining())
 	_controller.call("select_colonist", 0)
 	_check("mine_command_accepted", bool(_controller.call("command_selected_mine", ORE_TILE)))
+	var work_started: bool = await _wait_until(func():
+		var st: Dictionary = _work_state()
+		if not bool(st.get("working", false)):
+			return false
+		var seconds: float = float(st.get("progress_seconds", -1.0))
+		var period: float = float(st.get("period_seconds", 0.0))
+		return seconds > 0.0001 and seconds < period - 0.0001, 240)
+	if not work_started:
+		_check("work_cycle_reached_active_state", false,
+			"never reached 0<progress<period within 240 frames: %s" % str(_work_state()))
+		_finish(REPORT_PATH, "CLOCK_FULL")
+		return
+	var work_before_state: Dictionary = _work_state()
+	var work_before: float = float(work_before_state.get("progress_seconds", -1.0))
+	var work_period: float = float(work_before_state.get("period_seconds", -1.0))
+	var work_pos_before: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	_check("work_cycle_reached_active_state", work_before > 0.0 and work_before < work_period
+		and bool(work_before_state.get("working", false))
+		and str(work_before_state.get("work_kind", "")) == "mine",
+		"progress=%.6f period=%.3f kind=%s" % [work_before, work_period,
+			str(work_before_state.get("work_kind", ""))])
+
 	_controller.call("set_simulation_paused", true)
-	var work_before: float = float((_controller.call("colonist_work_state", 0) as Dictionary).get("progress", -1.0))
 	var work_time: float = _time()
+	var ore_at_pause: int = _ore_remaining()
 	await _wait_frames(20)
-	var work_after: float = float((_controller.call("colonist_work_state", 0) as Dictionary).get("progress", -1.0))
-	_check("pause_freezes_work", is_equal_approx(work_before, work_after)
-		and is_equal_approx(_time(), work_time) and _ore_remaining() == 5,
-		"progress=%.3f/%.3f ore=%d" % [work_before, work_after, _ore_remaining()])
+	var work_after_state: Dictionary = _work_state()
+	var work_after: float = float(work_after_state.get("progress_seconds", -1.0))
+	var work_pos_after: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	_check("pause_freezes_work",
+		is_equal_approx(work_after, work_before)
+		and is_equal_approx(_time(), work_time)
+		and _ore_remaining() == ore_at_pause and ore_at_pause == 5
+		and work_pos_after.distance_to(work_pos_before) < 0.0001
+		and bool(work_after_state.get("working", false))
+		and str(work_after_state.get("work_kind", "")) == str(work_before_state.get("work_kind", ""))
+		and bool(work_after_state.get("has_target", false)) == bool(work_before_state.get("has_target", false)),
+		"progress=%.6f/%.3f -> %.6f/%.3f ore=%d time=%.6f->%.6f pos=%s->%s" % [
+			work_before, work_period, work_after, work_period, _ore_remaining(),
+			work_time, _time(), str(work_pos_before), str(work_pos_after)])
 	_controller.call("set_simulation_paused", false)
-	var mined: bool = await _wait_until(func(): return _ore_remaining() < 5, 300)
+	var mined: bool = await _wait_until(func(): return _ore_remaining() == 4, 300)
 	_check("work_cycle_uses_clock_delta", mined and _time() > work_time,
 		"ore=%d t=%.6f" % [_ore_remaining(), _time()])
 

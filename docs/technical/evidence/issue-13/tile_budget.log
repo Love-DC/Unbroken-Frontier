@@ -35,3 +35,4 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [TILE_BUDGET_REPORT] user://tile_budget_report.json
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--headless --path . res://scenes/dev/tile_budget_test.tscn

@@ -965,7 +965,15 @@ func colonist_work_state(index: int) -> Dictionary:
 		"has_target": bool(colonist.get("has_work_target")),
 		"working": bool(colonist.call("is_working")),
 		"tile": colonist.get("work_tile"),
+		# `progress` stays as the historical 0..1 fraction for existing tests.
+		# The seconds-based fields let the clock driver prove that an unfinished
+		# cycle (0 < seconds < period) really is frozen by a pause.
 		"progress": float(colonist.call("work_progress_fraction")),
+		"progress_seconds": float(colonist.get("work_progress")),
+		"period_seconds": float(colonist.get("work_period")),
+		"work_kind": str(colonist.get("work_kind")),
+		"has_move_target": bool(colonist.get("has_move_target")),
+		"move_target": colonist.get("move_target"),
 	}
 
 

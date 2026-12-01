@@ -1,7 +1,7 @@
 {
   "checks": {
     "cold_start_continues_from_saved": {
-      "detail": "live=2.146053 file=0.972542",
+      "detail": "live=2.217754 file=1.472455",
       "ok": true
     },
     "cold_start_load_ok": {
@@ -9,23 +9,23 @@
       "ok": true
     },
     "cold_start_no_offline_catchup": {
-      "detail": "live=2.146053 file=0.972542",
+      "detail": "live=2.217754 file=1.472455",
       "ok": true
     },
     "cold_start_pause_freezes": {
-      "detail": "before=2.146053 after=2.146053",
+      "detail": "before=2.217754 after=2.217754",
       "ok": true
     },
     "cold_start_restores_world_time": {
-      "detail": "at_start=0.972542 file=0.972542",
+      "detail": "at_start=1.472455 file=1.472455",
       "ok": true
     },
     "cold_start_resumes_from_saved": {
-      "detail": "frozen=2.146053 now=2.260902",
+      "detail": "frozen=2.217754 now=2.286753",
       "ok": true
     },
     "cold_start_saved_time_positive": {
-      "detail": "file=0.972542",
+      "detail": "file=1.472455",
       "ok": true
     },
     "cold_start_slot_bound": {

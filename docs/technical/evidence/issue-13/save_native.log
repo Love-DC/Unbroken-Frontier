@@ -31,3 +31,4 @@ ERROR: [WorldSave:version_mismatch] load failed: unsupported save version: 999 (
 [SAVE_REPORT] user://save_roundtrip_report.json
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--headless --path . --script res://scripts/world/test_save_roundtrip.gd -- --backend=native

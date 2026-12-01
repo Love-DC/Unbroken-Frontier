@@ -6,7 +6,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] state_visible center=2
 [PASS] state_unexplored far=0
 [PASS] right_click_command_accepted 
-[PASS] right_click_move from=(24.0, 24.0) to=(283.1648, 24.0)
+[PASS] right_click_move from=(24.0, 24.0) to=(183.8168, 24.0)
 [PASS] reveal_on_move target=2
 [PASS] state_explored_dim old=1
 [PASS] explored_tile_rendered_dim kind=dim
@@ -23,8 +23,8 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] unload_reload_rendered_not_black kind=normal
 [PASS] save_world 
 [PASS] load_world 
-[PASS] save_contains_exploration cells=4958
-[PASS] exploration_roundtrip restored=4958 expected=4958
+[PASS] save_contains_exploration cells=4894
+[PASS] exploration_roundtrip restored=4894 expected=4894
 [PASS] apply_exploration 
 [PASS] restore_colonist_tile_visible state=2
 [PASS] restore_tile_rendered_normal kind=normal
@@ -38,3 +38,4 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [MVP01_REPORT] user://mvp01_evidence_report.json
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--headless --path . res://scenes/dev/colony_exploration_test.tscn -- --uf-mvp-auto

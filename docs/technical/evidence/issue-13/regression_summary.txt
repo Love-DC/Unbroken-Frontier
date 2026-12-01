@@ -1,91 +1,57 @@
 === clock full headless ===
-=== clock_full_headless ===
-ERROR: [WorldSave:clock_bad] load failed: world_time is not a number
-[CLOCK_FULL_CHECKS]
-[CLOCK_RESULT] ok=true passed=24/24 mode=full
-=== clock_verify ===
-[CLOCK_VERIFY_CHECKS]
+[CLOCK_RESULT] ok=true passed=27/27 mode=full
+=== clock verify (separate process, cold start) ===
 [CLOCK_RESULT] ok=true passed=8/8 mode=verify
-=== clock_full_graphical ===
-ERROR: [WorldSave:clock_bad] load failed: world_time is not a number
-[CLOCK_FULL_CHECKS]
-[CLOCK_RESULT] ok=true passed=24/24 mode=full
-=== mvp01_auto ===
+=== clock full graphical ===
+[CLOCK_RESULT] ok=true passed=27/27 mode=full
+=== mvp01 auto ===
 [MVP01_RESULT] ok=true checks=31
-=== mvp01_graphical ===
+=== mvp01 graphical ===
 [MVP01_RESULT] ok=true checks=31
-=== mvp01_speed ===
-[DEFAULT_SPEED_RESULT] ok=true speed=96.000000 start=(24.0, 24.0) end=(118.0526, 24.0) elapsed_ms=979 moving_frames=140 avg=96.070053
+=== mvp01 speed ===
+[DEFAULT_SPEED_RESULT] ok=true speed=96.000000 start=(24.0, 24.0) end=(118.0608, 24.0) elapsed_ms=979 moving_frames=142 avg=96.078430
 === mvp02a ===
-ERROR: [WorldSave:mvp02a_strict_bad] load failed: modified_chunks[1] does not decode as a version 1 record
-ERROR: [WorldSave:mvp02a_strict_bad] load failed: modified_chunks[1] does not decode as a version 1 record
-ERROR: [WorldSave:mvp02a_strict_dup] load failed: duplicate chunk record: 1,1
-ERROR: [WorldSave:mvp02a_strict_frac] load failed: modified_chunks[1] does not decode as a version 1 record
-[PERSIST_CHECKS]
 [MVP02A_PERSISTENCE_RESULT] ok=true passed=174/174 mode=full
-=== mvp02b_headless ===
-ERROR: [WorldSave:mvp02b_corrupt] load failed: missing surface_resource_generator_version in a version 3 save
-ERROR: [WorldSave:mvp02b_corrupt] load failed: exploration version 3.0 != 2
-ERROR: [WorldSave:mvp02b_corrupt] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
-ERROR: [WorldSave:mvp02b_reject_state] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
-[MVP02B_ORE_CHECKS]
+=== mvp02b headless ===
 [MVP02B_ORE_RESULT] ok=true passed=148/148 mode=full
-=== mvp02b_graphical ===
-ERROR: [WorldSave:mvp02b_corrupt] load failed: missing surface_resource_generator_version in a version 3 save
-ERROR: [WorldSave:mvp02b_corrupt] load failed: exploration version 3.0 != 2
-ERROR: [WorldSave:mvp02b_corrupt] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
-ERROR: [WorldSave:mvp02b_reject_state] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
-[MVP02B_ORE_CHECKS]
+=== mvp02b graphical ===
 [MVP02B_ORE_RESULT] ok=true passed=148/148 mode=full
-=== mvp02c_a_headless ===
-ERROR: [WorldSave:mvp02c_a_reject] load failed: colony_state is invalid: duplicate building id 'building:1'
+=== mvp02c a headless ===
 [MVP02C_A_RESULT] ok=true passed=166/166 mode=full
-=== mvp02c_a_graphical ===
-ERROR: [WorldSave:mvp02c_a_reject] load failed: colony_state is invalid: duplicate building id 'building:1'
+=== mvp02c a graphical ===
 [MVP02C_A_RESULT] ok=true passed=166/166 mode=full
-=== mvp02c_a_prepare ===
+=== mvp02c a prepare ===
 [MVP02C_A_PREPARE_RESULT] ok=true passed=9/9 mode=prepare
-=== mvp02c_a_verify ===
+=== mvp02c a verify ===
 [MVP02C_A_VERIFY_RESULT] ok=true passed=19/19 mode=verify
 === broken_missing-colony ===
-ERROR: [WorldSave:mvp02c_a_broken] load failed: missing colony_state in a version 3 save
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
 === broken_duplicate-building ===
-ERROR: [WorldSave:mvp02c_a_broken] load failed: colony_state is invalid: duplicate building id 'building:1'
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
 === broken_overlap ===
-ERROR: [WorldSave:mvp02c_a_broken] load failed: colony_state is invalid: building 'building:2' footprint overlaps 'building:1' at (1,0)
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
 === broken_bad-research ===
-ERROR: [WorldSave:mvp02c_a_broken] load failed: colony_state is invalid: research 'ground_penetrating_scanner' is unlocked without its prerequisite
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
 === broken_id-rollback ===
-ERROR: [WorldSave:mvp02c_a_broken] load failed: colony_state is invalid: next_building_id 1 is not ahead of the highest used id 1
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
 === broken_deposits ===
-ERROR: [WorldSave:mvp02c_a_broken] load failed: colony_state is invalid: underground_deposits must stay empty until MVP-02C-C
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
 === broken_missing-progress ===
-ERROR: [WorldSave:mvp02c_a_broken] load failed: colony_state is invalid: research.progress is missing 'ground_penetrating_scanner'
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
 === broken_locked-full-progress ===
-ERROR: [WorldSave:mvp02c_a_broken] load failed: colony_state is invalid: research 'deep_drilling' has full progress but is not unlocked
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
 === broken_locked-partial-progress ===
-ERROR: [WorldSave:mvp02c_a_broken] load failed: colony_state is invalid: research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
-=== tile_budget ===
+=== tile budget ===
 [TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0
-=== chunk_core ===
+=== chunk core ===
 [CHUNK_CORE_RESULT] ok=true checks={ "chunk_key_negative": true, "world_to_chunk_negative": true, "world_to_chunk_zero": true, "world_to_local_negative": true, "chunk_origin": true, "a2_hash_0_0": true, "a2_hash_-1_0": true, "a2_hash_0_-1": true, "a2_hash_-1_-1": true, "a2_hash_17_-23": true, "a2_hash_after_1000": true, "a3_edge_mismatch_zero": true }
 === save_native ===
-ERROR: [WorldSave:version_mismatch] load failed: unsupported save version: 999 (supported: 1, 2, 3)
 [SAVE_RESULT] backend=native ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_surface_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "chunk_has_surface_channels": true, "load_colony_buildings": true, "load_colony_building_id": true, "load_colony_next_id": true, "load_colony_research_progress": true, "load_colony_research_locked": true, "version_guard": true }
-=== save_vecs ===
-ERROR: [WorldSave:version_mismatch] load failed: unsupported save version: 999 (supported: 1, 2, 3)
-[SAVE_RESULT] backend=vecs ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_surface_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "chunk_has_surface_channels": true, "load_colony_buildings": true, "load_colony_building_id": true, "load_colony_next_id": true, "load_colony_research_progress": true, "load_colony_research_locked": true, "version_guard": true }
 === ecs_native ===
 [FACADE_RESULT] backend=native ok=true checks={ "backend_selected": true, "entity_0_create": true, "entity_0_components": true, "entity_0_get": true, "entity_1_create": true, "entity_1_components": true, "entity_1_get": true, "entity_2_create": true, "entity_2_components": true, "entity_2_get": true, "entity_3_create": true, "entity_3_components": true, "entity_3_get": true, "query_all": true, "snapshot_shape": true, "restore": true, "roundtrip_diff_zero": true }
+=== save_vecs ===
+[SAVE_RESULT] backend=vecs ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_surface_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "chunk_has_surface_channels": true, "load_colony_buildings": true, "load_colony_building_id": true, "load_colony_next_id": true, "load_colony_research_progress": true, "load_colony_research_locked": true, "version_guard": true }
 === ecs_vecs ===
 [FACADE_RESULT] backend=vecs ok=true checks={ "backend_selected": true, "entity_0_create": true, "entity_0_components": true, "entity_0_get": true, "entity_1_create": true, "entity_1_components": true, "entity_1_get": true, "entity_2_create": true, "entity_2_components": true, "entity_2_get": true, "entity_3_create": true, "entity_3_components": true, "entity_3_get": true, "query_all": true, "snapshot_shape": true, "restore": true, "roundtrip_diff_zero": true }
 === DONE ===

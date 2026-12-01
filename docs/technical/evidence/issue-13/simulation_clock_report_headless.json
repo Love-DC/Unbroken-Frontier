@@ -13,7 +13,7 @@
       "ok": true
     },
     "delta_is_shared_value": {
-      "detail": "sum=0.507493 time=0.507493",
+      "detail": "sum=0.343032 time=0.343032",
       "ok": true
     },
     "legacy_slot_written": {
@@ -21,11 +21,11 @@
       "ok": true
     },
     "load_slot_a_restores_time": {
-      "detail": "t=0.972542",
+      "detail": "t=1.472455",
       "ok": true
     },
     "load_slot_b_restores_time": {
-      "detail": "t=0.614158",
+      "detail": "t=0.420094",
       "ok": true
     },
     "mine_command_accepted": {
@@ -37,7 +37,7 @@
       "ok": true
     },
     "movement_uses_clock_delta": {
-      "detail": "from=(24.0, 24.0) now=(83.4684, 24.0)",
+      "detail": "from=(24.0, 24.0) now=(59.9544, 24.0)",
       "ok": true
     },
     "new_world_starts_at_zero": {
@@ -49,15 +49,19 @@
       "ok": true
     },
     "pause_freezes_movement": {
-      "detail": "from=(62.4642, 24.0) to=(62.4642, 24.0)",
+      "detail": "from=(43.3944, 24.0) to=(43.3944, 24.0)",
       "ok": true
     },
     "pause_freezes_work": {
-      "detail": "progress=0.000/0.000 ore=5",
+      "detail": "progress=0.006900/1.000 -> 0.006900/1.000 ore=5 time=0.478856->0.478856 pos=(40.0, 24.0)->(40.0, 24.0)",
       "ok": true
     },
     "pause_freezes_world_time": {
-      "detail": "before=0.571600 after=0.571600",
+      "detail": "before=0.375356 after=0.375356",
+      "ok": true
+    },
+    "pause_near_target_keeps_state": {
+      "detail": "pos (59.9544, 24.0) -> (59.9544, 24.0), move_target (60.4544, 24.0) -> (60.4544, 24.0), has_move=true, work_target=false, progress=0.000000 -> 0.000000",
       "ok": true
     },
     "pause_zero_delta": {
@@ -65,15 +69,19 @@
       "ok": true
     },
     "resume_continues": {
-      "detail": "paused=0.571600 resumed=0.597875",
+      "detail": "paused=0.375356 resumed=0.389158",
+      "ok": true
+    },
+    "resume_finishes_near_move": {
+      "detail": "target=(60.4544, 24.0) now=(60.4544, 24.0) has_move=false",
       "ok": true
     },
     "save_writes_real_world_time": {
-      "detail": "live=0.972542 file=0.972542",
+      "detail": "live=1.472455 file=1.472455",
       "ok": true
     },
     "slot_b_independent_time": {
-      "detail": "A=0.972542 B=0.614158",
+      "detail": "A=1.472455 B=0.420094",
       "ok": true
     },
     "slot_b_new_world_zero": {
@@ -81,15 +89,19 @@
       "ok": true
     },
     "switch_slot_does_not_bleed_time": {
-      "detail": "A=0.972542 B=0.614158 live=0.972542",
+      "detail": "A=1.472455 B=0.420094 live=1.472455",
       "ok": true
     },
     "time_accumulates": {
-      "detail": "before=0.000000 after=0.507493",
+      "detail": "before=0.000000 after=0.343032",
+      "ok": true
+    },
+    "work_cycle_reached_active_state": {
+      "detail": "progress=0.006900 period=1.000 kind=mine",
       "ok": true
     },
     "work_cycle_uses_clock_delta": {
-      "detail": "ore=4 t=0.972542",
+      "detail": "ore=4 t=1.472455",
       "ok": true
     },
     "work_fixture_ready": {

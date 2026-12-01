@@ -167,6 +167,12 @@ func set_move_speed(value: float) -> void:
 ## SimulationClock once per frame and passes its delta to every colonist, so
 ## movement and work cycles cannot use a different time source.
 func simulate(delta: float) -> void:
+	# A paused/invalid frame must be a true no-op. In particular the snap-to-target
+	# branch below must not run with delta == 0: a colonist less than one pixel
+	# from its approach cell would otherwise reach it and drop the command while
+	# the world clock is frozen.
+	if not is_finite(delta) or delta <= 0.0:
+		return
 	if has_move_target:
 		var to_target: Vector2 = move_target - global_position
 		var dist: float = to_target.length()

@@ -7,7 +7,7 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] state_visible center=2
 [PASS] state_unexplored far=0
 [PASS] right_click_command_accepted 
-[PASS] right_click_move from=(24.0, 24.0) to=(256.4986, 24.0)
+[PASS] right_click_move from=(24.0, 24.0) to=(183.999, 24.0)
 [PASS] reveal_on_move target=2
 [PASS] state_explored_dim old=1
 [PASS] explored_tile_rendered_dim kind=dim
@@ -24,8 +24,8 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] unload_reload_rendered_not_black kind=normal
 [PASS] save_world 
 [PASS] load_world 
-[PASS] save_contains_exploration cells=4957
-[PASS] exploration_roundtrip restored=4957 expected=4957
+[PASS] save_contains_exploration cells=4891
+[PASS] exploration_roundtrip restored=4891 expected=4891
 [PASS] apply_exploration 
 [PASS] restore_colonist_tile_visible state=2
 [PASS] restore_tile_rendered_normal kind=normal
@@ -39,3 +39,4 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [MVP01_REPORT] user://mvp01_evidence_report.json
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--path . res://scenes/dev/colony_exploration_test.tscn -- --uf-mvp-auto --uf-mvp-hud

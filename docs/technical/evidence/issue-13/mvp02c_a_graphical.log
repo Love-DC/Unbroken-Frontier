@@ -40,7 +40,7 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] research_cycle_credits_period credited=0.200000 cycles=1.00
 [PASS] research_not_unlocked_early still in progress
 [PASS] research_leave_cancels command cleared
-[PASS] research_progress_kept 0.400 kept
+[PASS] research_progress_kept 0.200 kept
 [PASS] research_completion_reported { "ok": true, "completed": true, "progress": 3.0, "required": 3.0, "error": "" }
 [PASS] research_unlocked ["deep_drilling"]
 [PASS] research_progress_clamped clamped to required
@@ -186,10 +186,11 @@ ERROR: [WorldSave:mvp02c_a_fail] cannot replace user://saves/mvp02c_a_fail/world
 [PASS] view_load_b 
 [PASS] view_b_count drawn=1
 [PASS] view_b_origin_moved [(16, 10)]
-[PASS] view_signature_distinguishes_slots -9223371951576184509|2|building:1:research_bench:10,10 vs -9223371948103301404|2|building:1:research_bench:16,10
+[PASS] view_signature_distinguishes_slots -9223371950972204733|2|building:1:research_bench:10,10 vs -9223371947499321628|2|building:1:research_bench:16,10
 [PASS] view_forced_redraws_ran 9 -> 11
 [PASS] view_forced_redraw_count drawn=1 buildings=1
 [PASS] view_forced_redraw_origin [(16, 10)]
 [MVP02C_A_RESULT] ok=true passed=166/166 mode=full
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+exit=0 cmd=--path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400
