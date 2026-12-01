@@ -1,30 +1,40 @@
 MVP-03 autonomous mining + colony interaction - evidence / run head mapping
 
-First MVP-03 build (already reviewed in PR #9):
+First MVP-03 build (reviewed in PR #9):
   f83483372fa5429f4bcc8a3f05be57a7ffa91ebc  feat(mvp-03): autonomous colonist surface mining loop
   parent: 2e6a712a301f39895fca6dd4750f799a1865ddc4 (origin/main at branch creation)
 
-Interaction-design correction on the same PR branch:
+Interaction-design correction (reviewed in PR #9):
   3587a68f831d24c3476a4df1297194b829d820cc  feat(mvp-03): decouple camera and add work priority panel
   c61e05ff78755494633ec48307f2acb18f22c441  docs(mvp-03): record interaction regression evidence
 
+This round (three review findings): 05faf16
+  1. _switch_slot_and_save() reads the target slot, migrates its v1 payload,
+     then commits; WorldSave refuses to write a payload with pending legacy
+     indices.
+  2. ChunkStreamer pins simulation chunks (colonist tile + work tile, max two
+     per colonist) so an order survives the camera leaving; pins are released
+     and the chunk unloads again when the order ends.
+  3. Only mining exists, so the panel is ON/OFF (ON writes 1, OFF writes 0).
+     The <id> -> <job> -> 1..4 payload is unchanged for the future scheduler.
+
 All formal runs in log_analysis.md were executed against the working tree that
-became 3587a68 (no source edits after the final 97/97 headless, 100/100
-graphical, 4/4 prepare, 7/7 verify and 5/5 broken-start runs). The three
-counterproof edits below were reverted and the full suite re-run afterwards.
-Docs-only commits after that do not change tested source.
+became 05faf16 (no source edits after the final 136/136 headless, 139/139
+graphical, 4/4 prepare, 8/8 verify, 6/6 + 6/6 migrate and 5/5 broken-start
+runs). Full regression was re-run after the final source edit; the previous
+round's counts are superseded.
+
+Ordering note: `full` clears the mvp03_restart slot, so prepare -> verify must
+run back to back. Running verify right after a full run fails with
+"save file missing: user://saves/mvp03_restart/world.json" (observed once this
+round, then re-run in the right order).
 
 Counterproof runs (temporary edits, all reverted):
-  first build: disabled loop        -> 45/58
-  first build: live-chunk discovery -> 58/61
-  first build: disabled claim check -> 60/61
-  interaction: disabled WASD camera -> 94/97
-  interaction: index-based identity -> 91/97
-  interaction: priority not wired  -> 80/97
+  migrate after write         -> empty "priorities" written, migrate_* fail
+  pin disabled (v2 behaviour) -> colonist kind="" claim=-1, worldsim_* fail
+  panel back to P1/P2/P3      -> work_panel_shows_on_off fails
 
 PR #9: https://github.com/Love-DC/Unbroken-Frontier/pull/9
   base=2e6a712a301f39895fca6dd4750f799a1865ddc4 (main)
   branch=feat/mvp-03-autonomous-mining
   state=open, not merged.
-  remote head after push: 411e94291bb5f2a8c26d3989af1ff81dd967802d
-  local head:             411e94291bb5f2a8c26d3989af1ff81dd967802d (native git push, SHAs unchanged)

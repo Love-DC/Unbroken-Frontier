@@ -1,73 +1,98 @@
-## MVP-03：环世界式交互 + 自主采矿（原地更新 PR #9）
+## MVP-03：自主采矿 + 环世界式交互（PR #9，原地更新，不合并）
 
-基线：`main` @ `2e6a712`。分支：`feat/mvp-03-autonomous-mining`。PR #9 保持 open，不合并。
-本轮不是推翻原有自主采矿，而是把玩家交互改成可玩的殖民地管理模式。
+基线：`main` @ `2e6a712`。分支：`feat/mvp-03-autonomous-mining`。PR 保持 open。
 
-### 实现内容
+本轮不推翻已有实现，只修三条审查意见；第一版的自主采矿循环、第二版的镜头 / 选择 / 命令都保持原样。
 
-- **镜头**：WASD / 方向键平移、滚轮以光标为锚缩放、中键拖动；默认不跟随，手动操作立即解除跟随，`F` 一次性重定位到选中殖民者。镜头操作不写殖民者位置，也不下发移动命令。
-- **选择 / 命令**：左键按世界坐标选择殖民者；右键继续使用原有上下文逻辑（可见矿 → 采矿，其余 → 移动）。手动命令仍优先于自主工作。
-- **工作面板**：右上角始终可见 `WORK PRIORITIES [Tab]`，按稳定殖民者 ID 逐行显示采矿优先级，点击循环 `OFF → 1 → 2 → 3 → OFF`。`M` 热键移除；仅实现 mining，但 payload 按 `<id>: {<job>: priority}` 组织，后续工作可沿用。
-- **稳定 ID 持久化**：`Colonist.colonist_id` 在场景中显式写为 `c-01`/`c-02`，缺省回退节点名；`WorkSettings` schema v2 保存优先级字典，旧 v1 索引 payload 在 adopt 时按 ID 表迁移一次。世界存档版本仍为 3，缺字段默认全关，坏字段整档拒绝。
-- **保持不变**：自主循环只从已探索记忆矿选目标，不读实时区块；目标必须在 active 区块；一格只由一人认领；采空 / 失效 / 手动接管会释放并冷却 5 秒；无目标时原地空闲。
+### 本轮修正
+
+**1. 换槽先迁移、再写盘**
+
+`_switch_slot_and_save()` 原顺序是「保存 → 切槽 → 迁移」。v1 payload 的索引在解码时只进 `legacy_indices`，`priorities` 仍是空的，`serialize()` 于是写出 `"priorities": {}`，把刚读到的设置覆盖掉。
+
+现在是「提交当前槽 → 读目标槽 → 迁移目标槽 → 失败则整体放弃 → 切槽 → 写盘」。另外 `WorldSave.save_world()` 在写盘前检查 `migration_pending()`，为真就 fail closed，这样任何调用方都绕不过去。
+
+新增跨进程验证：`migrate-prepare` 造一个 v1 索引档并切槽（触发迁移），`migrate-verify` 另起进程读回，确认 `c-01` 仍是启用、文件里已是 `version 3` + 稳定 ID。
+
+**2. 镜头离开后工作照常完成**
+
+`chunk_streamer.gd` 增加 `_sim_chunks`（每帧整体替换的 pin 集合）：pin 的区块即使远在 `UNLOAD_RADIUS` 外也会被加载，并且跳过卸载循环；`_queue_erase()` 再挡一次，任何调用方都擦不掉正在模拟的区块。`colony_exploration.gd::_sync_simulation_chunks()` 只 pin「有工作目标」的殖民者脚下的区块和目标区块（每人最多两个），工作结束 / 关工作 / 换槽 / 读档立刻释放。
+
+没有禁止移动镜头，也没有让世界常驻：实测镜头移到 chunk (12,12) 时 `active_chunks=16`，未被 pin 的 `(2,2)` 正常卸载。
+
+**3. 只有采矿时用启用 / 关闭**
+
+面板原来是 `OFF → P1 → P2 → P3 → OFF` 循环，但循环只问「这个工作开着吗」，三个优先级行为完全相同。现在每行是 `c-01  mining: ON/OFF`，点击即开关；`ON` 写优先级 `1`，`OFF` 写 `0`（环世界语义：1 最高、4 最低）。
+
+数据层没有缩水：`WorkSettings` 仍是 `<殖民者ID> → <job> → 1..4`，`set_priority()` 接受 0..4，`ids_sorted_for_job()` 按 1 在前、同优先级按 ID 稳定排序。等到真有第二个工作时再接调度器，不提前实现。
 
 ### 修改文件
 
 代码：
-- `scripts/dev/colony_exploration.gd`（镜头状态机、事件映射、工作优先级 API、稳定 ID 迁移、test-only 输入注入）
-- `scripts/dev/exploration_hud.gd`（工作面板、优先级按钮、HUD 控制说明）
-- `scripts/world/work_settings.gd`（schema v2、按 ID 优先级、v1 迁移、严格校验）
-- `scripts/dev/colonist.gd`（`colonist_id` / `stable_id()`）
-- `scripts/dev/auto_mining_driver.gd`、`scripts/dev/exploration_driver.gd`（新增交互断言、旧 unload 段显式 follow、速度段改为相机独立）
-- `scenes/dev/auto_mining_test.tscn`、`building_research_test.tscn`、`colony_exploration_test.tscn`、`ore_loop_test.tscn`（显式稳定 ID）
-- `scripts/world/world_save.gd` 沿用第一版的可选字段与校验接线，本轮未改其行为
+- `scripts/world/work_settings.gd`：schema 3、优先级 1..4、`set_enabled()`、`ids_sorted_for_job()`、`migrate_legacy_indices()`、`migration_pending()`、严格校验
+- `scripts/dev/colony_exploration.gd`：换槽迁移顺序、`_sync_simulation_chunks()`、`toggle_work_job()`、稳定 ID 辅助
+- `scripts/world/chunk_streamer.gd`：`set_simulation_chunks()` / `is_chunk_pinned()` / `simulation_chunk_keys()`，卸载与擦除都跳过 pin
+- `scripts/world/world_save.gd`：写盘前拒绝未迁移 payload
+- `scripts/dev/exploration_hud.gd`：ON/OFF 面板、提示换行（上一版提示被右边缘裁掉）
+- `scripts/dev/auto_mining_driver.gd`：`worldsim_*`（12 项）、`migrate_*`、v2/v3 数据断言、9 组坏 payload、`migrate-prepare` / `migrate-verify` 模式
 
 文档与证据：
-- `docs/technical/mvp03-autonomous-mining.md`（重写交互说明）
-- `docs/technical/evidence/mvp03/`（报告 JSON、截图 `shot_00..shot_04`、三份运行日志、本文件、`RUN_HEAD.txt`）
+- `docs/technical/mvp03-autonomous-mining.md`（按本轮实现重写）
+- `docs/technical/evidence/mvp03/`：`mvp03_report_headless.json`、`mvp03_report_graphical.json`、`mvp03_prepare_report.json`、`mvp03_restart_report.json`、`mvp03_migrate_prepare_report.json`、`mvp03_migrate_verify_report.json`、`mvp03_broken_report.json`、`regression_r4_scenes.txt`、`regression_r4_graphical.txt`、`regression_r4_core.txt`、`shot_01..shot_04.png`、`log_analysis.md`、`RUN_HEAD.txt`
 
 ### 测试命令与真实结果
 
 引擎：Godot 4.7.2 stable（Windows 10）。`G=D:/工具/Godot_v4.7.2-stable_win64_console.exe`，`P=E:/Unbroken-Frontier/maaack's-game-template`，`S=res://scenes/dev/auto_mining_test.tscn`。
 
 ```
-"$G" --headless --path "$P" "$S" -- --uf-03-mode=full                # 97/97
+"$G" --headless --path "$P" "$S" -- --uf-03-mode=full                 # 136/136
 "$G" --path "$P" "$S" -- --uf-03-mode=full --uf-mvp-hud \
-  --uf-03-shot-prefix=.../shot_                                       # 100/100（3 张截图）
-"$G" --headless --path "$P" "$S" -- --uf-03-mode=prepare              # 4/4
-"$G" --headless --path "$P" "$S" -- --uf-03-mode=verify \
-  --uf-autoload-save --uf-save-slot=mvp03_restart                     # 7/7
+  --uf-03-shot-prefix=.../shot_                                       # 139/139（3 张截图）
+"$G" --headless --path "$P" "$S" -- --uf-03-mode=prepare               # 4/4
+"$G" --path "$P" "$S" -- --uf-03-mode=verify --uf-autoload-save \
+  --uf-save-slot=mvp03_restart --uf-03-shot-prefix=.../shot_           # 8/8
+"$G" --headless --path "$P" "$S" -- --uf-03-mode=migrate-prepare       # 6/6
+"$G" --headless --path "$P" "$S" -- --uf-03-mode=migrate-verify \
+  --uf-autoload-save --uf-save-slot=mvp03_migrate_old                  # 6/6
 "$G" --headless --path "$P" "$S" -- --uf-03-mode=broken-start \
-  --uf-autoload-save --uf-save-slot=mvp03_broken                      # 5/5
+  --uf-autoload-save --uf-save-slot=mvp03_broken                       # 5/5
 ```
 
-回归（全部实跑，ok=true / 无 `[FAIL]`）：
+prepare 与 verify 必须相邻跑：full 套件开头会清空 `mvp03_restart`。本轮先按「full → verify」跑过一次，verify 8 项全红（`save file missing`），按正确顺序重跑后 8/8。
+
+回归（全部实跑，`ok=true`，无 `[FAIL]`）：
 
 | 套件 | 结果 |
 | --- | --- |
 | MVP-02C-A full headless / graphical | 166/166、166/166 |
 | MVP-02C-A prepare → verify | 9/9 → 19/19 |
-| MVP-02C-A broken-start ×9 | 20/20 ×9 |
+| MVP-02C-A broken-start ×9 | 20/20 × 9 |
 | MVP-02B full headless / graphical | 148/148、148/148 |
 | MVP-02A persistence | 174/174 |
 | MVP-01 auto headless / graphical | 31、31 |
-| MVP-01 default speed | ok=true，相机独立于殖民者 max_gap=111.2 |
+| MVP-01 default speed | ok=true，96.0 单位/秒（实测均值 96.06） |
 | Tile budget | 28，budget_exceeded=0 |
 | Chunk core | 12 |
 | Save roundtrip native / vecs | 19、19 |
 | ECS facade native / vecs | 17、17 |
 
-反证（临时改坏后重跑，已还原）：禁用 WASD 处理 → 94/97（三项相机断言失败）；改用场景索引当身份 → 91/97（面板行、选择、顺序反转、v1 迁移失败）；优先级不驱动自主循环 → 80/97（面板与采矿核心断言失败）。第一版的迷雾 / 互斥反证结论不变，本轮 full 套件继续全绿。
+反证（临时改坏后重跑，已还原）：
+
+- 迁移放到写盘之后 → `migrate_no_empty_overwrite` / `migrate_resave_keeps_setting` 失败，盘上是 `"priorities": {}`。
+- 不调用 `set_simulation_chunks()`（回到第二版行为）→ 镜头离开后殖民者 `kind=` 空、`claim=-1`，`worldsim_target_chunk_stays_active` / `worldsim_mining_completes_far_from_camera` 失败。
+- 面板改回 `P1/P2/P3` → `work_panel_shows_on_off` 失败。
+- 早期 `worldsim_resource_persisted` 用 `== -1` 也能通过（把「区块未加载」当成「已采空」），改成 `>= 0 且小于起始值` 后反证才稳定报红。
 
 ### Commit SHA
 
 - 第一版实现：`f83483372fa5429f4bcc8a3f05be57a7ffa91ebc`
-- 第一版 PR 文档 / HEAD 映射：`66cf0c6742747318d0379b79e8b2de5c5fa87b87`、`b39f6b9`、`1c6d973`
-- 本轮交互修正：`3587a68f831d24c3476a4df1297194b829d820cc`（代码）、`c61e05ff78755494633ec48307f2acb18f22c441`（证据）、`411e94291bb5f2a8c26d3989af1ff81dd967802d`（HEAD 映射，远端 HEAD 与本地一致）。
+- 第二版交互修正：`3587a68f831d24c3476a4df1297194b829d820cc`（代码）、`c61e05ff78755494633ec48307f2acb18f22c441`（证据）
+- 本轮审查修复：`05faf16`（代码 + 证据 + 文档）
+- 远端 HEAD：见 `RUN_HEAD.txt`
 
 ### 尚存问题
 
-- 目标必须在当前 active 区块；远离镜头的已探索矿不会被自动选中。
+- 目标指派仍要求区块 active：远处已探索但未加载的矿不会被自动选中。pin 只保证已接单的工作不被镜头打断，不扩大发现范围。
 - 没有寻路，靠 5 秒冷却换目标。
-- 优先级目前只有 mining 一项，搬运 / 建造 / 研究尚未接入面板。
-- 持续跟随只有测试 API，没有游戏内开关；`F` 是一次性定位。
+- 只有 `mining` 一个 job，1..4 的排序还没有调度器消费。
+- 持续跟随只有测试 API；`F` 是一次性定位。
