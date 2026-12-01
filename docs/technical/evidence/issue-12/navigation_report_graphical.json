@@ -28,8 +28,36 @@
       "detail": "len=15",
       "ok": true
     },
+    "diag_side_block_fails_closed": {
+      "detail": "accepted=true failure=target_blocked: dynamic moved=0.0000",
+      "ok": true
+    },
+    "diag_side_block_no_corner_cut": {
+      "detail": "cut=false visited=[\"(11, 2)\", \"(11, 3)\", \"(12, 4)\", \"(13, 4)\"]",
+      "ok": true
+    },
+    "diag_side_block_reaches_goal": {
+      "detail": "arrived=true pos=(216.0, 72.0) goal=(216.0, 72.0)",
+      "ok": true
+    },
+    "diag_side_block_replans": {
+      "detail": "accepted=true planned_len=3 replans=1 target=(184.0, 56.0) side=false/dynamic",
+      "ok": true
+    },
+    "diag_side_block_restored": {
+      "detail": "walkable=true reason=walkable",
+      "ok": true
+    },
     "direct_move_uses_navigation_path": {
       "detail": "accepted=true target=(152.0, 24.0) state={ \"has_move_target\": true, \"move_target\": (40.0, 24.0), \"path_active\": true, \"path_index\": 1, \"path_length\": 9, \"path_goal_tile\": (9, 1), \"path_failure\": \"\", \"path_replans\": 0, \"tile\": (1, 1) }",
+      "ok": true
+    },
+    "dynamic_block_clear_all": {
+      "detail": "count=2->0 a=walkable b=walkable",
+      "ok": true
+    },
+    "dynamic_block_round_trip": {
+      "detail": "before=true/walkable blocked=false/dynamic repeat=false cleared=true/walkable",
       "ok": true
     },
     "dynamic_corridor_fixture": {
@@ -65,7 +93,7 @@
       "ok": true
     },
     "pause_freezes_path_and_position": {
-      "detail": "pos=(28.4184, 24.0)->(28.4184, 24.0) index=1->1",
+      "detail": "pos=(29.26368, 24.0)->(29.26368, 24.0) index=1->1",
       "ok": true
     },
     "repeat_path_is_identical": {
@@ -73,11 +101,23 @@
       "ok": true
     },
     "resume_continues_path": {
-      "detail": "pos=(151.299, 24.0) target=(152.0, 24.0)",
+      "detail": "pos=(152.0, 24.0) target=(152.0, 24.0)",
       "ok": true
     },
     "shot_navigation": {
       "detail": "E:/Unbroken-Frontier/docs/technical/evidence/issue-12/shot_01_navigation.png",
+      "ok": true
+    },
+    "start_equals_goal_closes_query": {
+      "detail": "query_open=false stats={ \"open\": false, \"active\": 0, \"modified\": 0, \"base\": 0, \"dynamic\": 0 }",
+      "ok": true
+    },
+    "start_equals_goal_no_stale_staged_terrain": {
+      "detail": "reason=ocean stats={ \"open\": false, \"active\": 0, \"modified\": 0, \"base\": 0, \"dynamic\": 0 }",
+      "ok": true
+    },
+    "start_equals_goal_returns_start_only": {
+      "detail": "status=ok path=[(192, 192)]",
       "ok": true
     },
     "unknown_data_has_distinct_status": {

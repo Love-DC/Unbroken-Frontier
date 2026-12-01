@@ -23,8 +23,8 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] unload_reload_rendered_not_black kind=normal
 [PASS] save_world 
 [PASS] load_world 
-[PASS] save_contains_exploration cells=6292
-[PASS] exploration_roundtrip restored=6292 expected=6292
+[PASS] save_contains_exploration cells=6258
+[PASS] exploration_roundtrip restored=6258 expected=6258
 [PASS] apply_exploration 
 [PASS] restore_colonist_tile_visible state=2
 [PASS] restore_tile_rendered_normal kind=normal

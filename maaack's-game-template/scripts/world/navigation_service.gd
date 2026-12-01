@@ -76,12 +76,22 @@ func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1) -> D
 		last_result["reason"] = "expansion budget must be positive"
 		return last_result
 
+	# Exactly one begin/end pair per search. This bracket owns the lifecycle, so
+	# the start == goal fast path and every failure branch below cannot leak an
+	# open query the way an inline `return` after begin_query() would.
 	walkability.call("begin_query")
+	last_result = _search_path(start, goal, budget, started_ms)
+	walkability.call("end_query")
+	return last_result
+
+
+## Runs inside a Walkability query that the caller has already opened and will
+## close. Never call begin_query()/end_query() from here.
+func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int) -> Dictionary:
 	var goal_check: Dictionary = walkability.call("check", goal)
 	if not bool(goal_check.get("available", false)):
 		return _finish_unavailable(goal_check, started_ms, start, goal, goal)
 	if not bool(goal_check.get("walkable", false)):
-		walkability.call("end_query")
 		return _finish_instant(STATUS_TARGET_BLOCKED, str(goal_check.get("reason", "blocked_goal")),
 			started_ms, start, goal)
 
@@ -89,7 +99,6 @@ func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1) -> D
 	if not bool(start_check.get("available", false)):
 		return _finish_unavailable(start_check, started_ms, start, goal, start)
 	if not bool(start_check.get("walkable", false)):
-		walkability.call("end_query")
 		return _finish_instant(STATUS_INVALID_START, str(start_check.get("reason", "blocked start")),
 			started_ms, start, goal)
 
@@ -113,7 +122,6 @@ func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1) -> D
 		if expanded >= budget:
 			last_result = _result(STATUS_BUDGET_EXHAUSTED, [], 0.0, expanded, started_ms,
 				"expansion budget exhausted before a path was found", start, goal)
-			walkability.call("end_query")
 			return last_result
 
 		var node: Dictionary = _heap_pop(open)
@@ -132,7 +140,6 @@ func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1) -> D
 			else:
 				last_result = _result(STATUS_OK, path, float(best_g.get(key, 0.0)), expanded, started_ms,
 					"path found", start, goal)
-			walkability.call("end_query")
 			return last_result
 
 		var g: float = float(node["g"])
@@ -173,7 +180,6 @@ func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1) -> D
 
 	last_result = _result(STATUS_NO_PATH, [], 0.0, expanded, started_ms,
 		"no walkable path to goal", start, goal)
-	walkability.call("end_query")
 	return last_result
 
 
@@ -204,7 +210,6 @@ func _finish_instant(status: String, reason: String, started_ms: int,
 func _finish_unavailable(check: Dictionary, started_ms: int,
 		start: Vector2i, goal: Vector2i, tile: Vector2i) -> Dictionary:
 	var reason: String = str(check.get("reason", "data_unavailable"))
-	walkability.call("end_query")
 	if check.get("available", false) and not check.get("walkable", false):
 		return _finish_instant(STATUS_TARGET_BLOCKED, reason, started_ms, start, goal)
 	last_result = _result(STATUS_DATA_UNAVAILABLE, [], 0.0, 0, started_ms,

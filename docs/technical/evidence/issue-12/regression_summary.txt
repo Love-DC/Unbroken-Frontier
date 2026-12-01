@@ -1,32 +1,34 @@
-=== navigation full headless ===
-[NAV_RESULT] ok=true passed=21/21
-=== navigation graphical ===
-[NAV_RESULT] ok=true passed=22/22
-=== clock full headless ===
+=== nav_full_headless ===
+[NAV_RESULT] ok=true passed=31/31
+=== nav_graphical ===
+[NAV_RESULT] ok=true passed=32/32
+=== clock_full_headless ===
 [CLOCK_RESULT] ok=true passed=27/27 mode=full
-=== clock cold-start verify ===
+=== clock_verify ===
 [CLOCK_RESULT] ok=true passed=8/8 mode=verify
-=== clock full graphical ===
+=== clock_full_graphical ===
 [CLOCK_RESULT] ok=true passed=27/27 mode=full
-=== mvp01 auto ===
+=== mvp01_auto ===
 [MVP01_RESULT] ok=true checks=31
-=== mvp01 graphical ===
+=== mvp01_graphical ===
 [MVP01_RESULT] ok=true checks=31
-=== mvp01 default speed ===
-[DEFAULT_SPEED_RESULT] ok=true speed=96.000000 start=(24.0, 24.0) end=(118.5728, 24.0) elapsed_ms=1014 moving_frames=147 avg=93.267091
+=== mvp01_speed ===
+[DEFAULT_SPEED_RESULT] ok=true speed=96.000000 start=(24.0, 24.0) end=(118.5729, 24.0) elapsed_ms=1013 moving_frames=147 avg=93.359259
 === mvp02a ===
 [MVP02A_PERSISTENCE_RESULT] ok=true passed=174/174 mode=full
-=== mvp02b headless ===
+=== mvp02b_headless ===
+[MVP02B_ORE_CHECKS]
 [MVP02B_ORE_RESULT] ok=true passed=148/148 mode=full
-=== mvp02b graphical ===
+=== mvp02b_graphical ===
+[MVP02B_ORE_CHECKS]
 [MVP02B_ORE_RESULT] ok=true passed=148/148 mode=full
-=== mvp02c a headless ===
+=== mvp02c_a_headless ===
 [MVP02C_A_RESULT] ok=true passed=166/166 mode=full
-=== mvp02c a graphical ===
+=== mvp02c_a_graphical ===
 [MVP02C_A_RESULT] ok=true passed=166/166 mode=full
-=== mvp02c a prepare ===
+=== mvp02c_a_prepare ===
 [MVP02C_A_PREPARE_RESULT] ok=true passed=9/9 mode=prepare
-=== mvp02c a verify ===
+=== mvp02c_a_verify ===
 [MVP02C_A_VERIFY_RESULT] ok=true passed=19/19 mode=verify
 === broken_missing-colony ===
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
@@ -46,16 +48,16 @@
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
 === broken_locked-partial-progress ===
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
-=== tile budget ===
+=== tile_budget ===
 [TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0
-=== chunk core ===
+=== chunk_core ===
 [CHUNK_CORE_RESULT] ok=true checks={ "chunk_key_negative": true, "world_to_chunk_negative": true, "world_to_chunk_zero": true, "world_to_local_negative": true, "chunk_origin": true, "a2_hash_0_0": true, "a2_hash_-1_0": true, "a2_hash_0_-1": true, "a2_hash_-1_-1": true, "a2_hash_17_-23": true, "a2_hash_after_1000": true, "a3_edge_mismatch_zero": true }
 === save_native ===
 [SAVE_RESULT] backend=native ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_surface_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "chunk_has_surface_channels": true, "load_colony_buildings": true, "load_colony_building_id": true, "load_colony_next_id": true, "load_colony_research_progress": true, "load_colony_research_locked": true, "version_guard": true }
-=== ecs_native ===
-[FACADE_RESULT] backend=native ok=true checks={ "backend_selected": true, "entity_0_create": true, "entity_0_components": true, "entity_0_get": true, "entity_1_create": true, "entity_1_components": true, "entity_1_get": true, "entity_2_create": true, "entity_2_components": true, "entity_2_get": true, "entity_3_create": true, "entity_3_components": true, "entity_3_get": true, "query_all": true, "snapshot_shape": true, "restore": true, "roundtrip_diff_zero": true }
 === save_vecs ===
 [SAVE_RESULT] backend=vecs ok=true checks={ "a4_restore": true, "a4_diff_zero": true, "save_world": true, "load_world_ok": true, "load_version": true, "load_surface_version": true, "load_seed": true, "load_camera_chunk": true, "load_modified_count": true, "has_modified_chunk": true, "load_modified_hash": true, "chunk_was_modified": true, "chunk_has_surface_channels": true, "load_colony_buildings": true, "load_colony_building_id": true, "load_colony_next_id": true, "load_colony_research_progress": true, "load_colony_research_locked": true, "version_guard": true }
+=== ecs_native ===
+[FACADE_RESULT] backend=native ok=true checks={ "backend_selected": true, "entity_0_create": true, "entity_0_components": true, "entity_0_get": true, "entity_1_create": true, "entity_1_components": true, "entity_1_get": true, "entity_2_create": true, "entity_2_components": true, "entity_2_get": true, "entity_3_create": true, "entity_3_components": true, "entity_3_get": true, "query_all": true, "snapshot_shape": true, "restore": true, "roundtrip_diff_zero": true }
 === ecs_vecs ===
 [FACADE_RESULT] backend=vecs ok=true checks={ "backend_selected": true, "entity_0_create": true, "entity_0_components": true, "entity_0_get": true, "entity_1_create": true, "entity_1_components": true, "entity_1_get": true, "entity_2_create": true, "entity_2_components": true, "entity_2_get": true, "entity_3_create": true, "entity_3_components": true, "entity_3_get": true, "query_all": true, "snapshot_shape": true, "restore": true, "roundtrip_diff_zero": true }
 === DONE ===

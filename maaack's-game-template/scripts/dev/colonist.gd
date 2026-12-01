@@ -269,12 +269,11 @@ func _advance_path(delta: float) -> void:
 		return
 	var here: Vector2i = world_tile()
 	var waypoint: Vector2i = path_tiles[path_index]
-	if navigation_client != null:
-		var here_ok: bool = bool(navigation_client.call("is_tile_walkable", here))
-		var next_ok: bool = bool(navigation_client.call("is_tile_walkable", waypoint))
-		if not here_ok or not next_ok:
-			if not _replan_path():
-				return
+	if navigation_client != null and not _step_is_traversable(here, waypoint):
+		# The world changed after A* planned this edge (building, dynamic block or
+		# missing data). Re-plan from the current tile; on failure stop safely.
+		if not _replan_path():
+			return
 
 	var to_target: Vector2 = move_target - global_position
 	var dist: float = to_target.length()
@@ -287,6 +286,31 @@ func _advance_path(delta: float) -> void:
 			_finish_path()
 		else:
 			move_target = ExplorationScript.tile_center_world(path_tiles[path_index])
+
+
+## Re-validates the edge that is about to be walked. A diagonal edge needs both
+## orthogonal neighbours beside it to stay passable, mirroring A*'s no-corner-cut
+## rule; otherwise a late building or dynamic block could be cut through even
+## though the planned path was legal. Orthogonal edges keep the same two lookups
+## as before.
+func _step_is_traversable(here: Vector2i, waypoint: Vector2i) -> bool:
+	if not _tile_allows_step(here) or not _tile_allows_step(waypoint):
+		return false
+	if here.x == waypoint.x or here.y == waypoint.y:
+		return true
+	return _tile_allows_step(Vector2i(waypoint.x, here.y)) \
+		and _tile_allows_step(Vector2i(here.x, waypoint.y))
+
+
+## `available` is checked separately from `walkable`: unknown dynamic data must
+## not be silently treated as passable.
+func _tile_allows_step(tile: Vector2i) -> bool:
+	if navigation_client == null:
+		return true
+	if navigation_client.has_method("tile_walkability"):
+		var result: Dictionary = navigation_client.call("tile_walkability", tile)
+		return bool(result.get("available", false)) and bool(result.get("walkable", false))
+	return bool(navigation_client.call("is_tile_walkable", tile))
 
 
 func _finish_path() -> void:

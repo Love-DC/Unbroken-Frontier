@@ -284,4 +284,4 @@ ERROR: [WorldSave:mvp02a_strict_frac] load failed: modified_chunks[1] does not d
 [MVP02A_PERSISTENCE_RESULT] ok=true passed=174/174 mode=full
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
-exit=0 cmd=--headless --path . res://scenes/dev/persistence_test.tscn -- --uf-persist-mode=full --uf-mvp-speed=2400
+exit=0 cmd=--headless --path . res://scenes/dev/persistence_test.tscn -- --uf-persist-mode=full

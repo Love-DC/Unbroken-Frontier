@@ -931,6 +931,18 @@ func tile_state(world_tile: Vector2i) -> int:
 	return int(fog.state.call("get_state", world_tile))
 
 
+## Test helper: advance every colonist by an explicit delta without touching the
+## shared clock. Lets a test freeze the world and then step path following one
+## frame at a time, so "edge becomes blocked mid-path" is reproducible instead of
+## racing real frame timing.
+func debug_step_colonists(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
+	for colonist in _colonists:
+		if colonist != null and colonist.has_method("simulate"):
+			colonist.call("simulate", delta)
+
+
 func colonist_positions() -> Array:
 	var result: Array = []
 	for colonist in _colonists:

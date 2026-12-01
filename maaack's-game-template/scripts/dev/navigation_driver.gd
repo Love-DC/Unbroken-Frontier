@@ -34,6 +34,40 @@ class FakeColony extends RefCounted:
 		return {"id": "fake"} if blocked.has(key) else {}
 
 
+## Minimal stand-in for a staged/modified chunk: one tile id per local tile,
+## defaulting to walkable terrain. Replacing the object (not mutating it) mimics
+## a fresh read from a save slot, which is what a stale cache would hide.
+class FakeChunk extends RefCounted:
+	## Terrain ids are inlined so the inner class does not depend on the outer
+	## script's preloaded constants (0 = ocean, 2 = grass).
+	const OCEAN_ID: int = 0
+	const GRASS_ID: int = 2
+
+	var key: String = ""
+	var tiles: Dictionary = {}
+
+	func _init(chunk_key: String, ocean_locals: Array = []) -> void:
+		key = chunk_key
+		for local_v in ocean_locals:
+			var local: Vector2i = local_v as Vector2i
+			tiles["%d,%d" % [local.x, local.y]] = OCEAN_ID
+
+	func get_tile(local: Vector2i) -> int:
+		return int(tiles.get("%d,%d" % [local.x, local.y], GRASS_ID))
+
+
+## Provider with no active chunks: navigation must still see the modified chunks
+## it advertises, and never keep them across an unrelated query.
+class FakeStreamer extends RefCounted:
+	var staged: Array = []
+
+	func get_active_chunk(_chunk: Vector2i) -> Object:
+		return null
+
+	func collect_modified_chunks() -> Array:
+		return staged
+
+
 var _report: Dictionary = {"checks": {}, "ok": false, "engine": "", "os": "", "mode": ""}
 var _controller: Object = null
 var _walk: Object = null
@@ -241,9 +275,85 @@ func _run_full() -> void:
 	_fake_terrain.unavailable.clear()
 	_fake_terrain.walls.clear()
 
+	# ---- PR #15 review regressions ---------------------------------------
+	_review_unit_checks()
+
 	# ---- real controller integration -------------------------------------
 	await _integration_checks()
 	_finish()
+
+
+## PR #15 review fixes: dynamic blocking must round-trip through one key format,
+## and a start == goal search must close its Walkability query so later
+## standalone checks rebuild their cache instead of serving a stale snapshot.
+func _review_unit_checks() -> void:
+	var dyn_tile: Vector2i = Vector2i(-3, 4)
+	var dyn_before: Dictionary = _walk.call("check", dyn_tile)
+	_walk.call("set_dynamic_blocked", dyn_tile, true)
+	var dyn_blocked: Dictionary = _walk.call("check", dyn_tile)
+	_walk.call("set_dynamic_blocked", dyn_tile, true)
+	var dyn_repeat: Dictionary = _walk.call("check", dyn_tile)
+	_walk.call("set_dynamic_blocked", dyn_tile, false)
+	var dyn_cleared: Dictionary = _walk.call("check", dyn_tile)
+	_check("dynamic_block_round_trip",
+		bool(dyn_before.get("walkable", false))
+		and not bool(dyn_blocked.get("walkable", true))
+		and bool(dyn_blocked.get("available", false))
+		and str(dyn_blocked.get("reason", "")) == WalkabilityScript.REASON_DYNAMIC
+		and not bool(dyn_repeat.get("walkable", true))
+		and bool(dyn_cleared.get("walkable", false))
+		and str(dyn_cleared.get("reason", "")) == WalkabilityScript.REASON_WALKABLE,
+		"before=%s/%s blocked=%s/%s repeat=%s cleared=%s/%s" % [
+			str(dyn_before.get("walkable", false)), str(dyn_before.get("reason", "")),
+			str(dyn_blocked.get("walkable", true)), str(dyn_blocked.get("reason", "")),
+			str(dyn_repeat.get("walkable", true)),
+			str(dyn_cleared.get("walkable", false)), str(dyn_cleared.get("reason", ""))])
+
+	var second_tile: Vector2i = Vector2i(-3, 5)
+	_walk.call("set_dynamic_blocked", dyn_tile, true)
+	_walk.call("set_dynamic_blocked", second_tile, true)
+	var count_before_clear: int = int(_walk.call("dynamic_block_count"))
+	_walk.call("clear_dynamic_blocks")
+	var clear_a: Dictionary = _walk.call("check", dyn_tile)
+	var clear_b: Dictionary = _walk.call("check", second_tile)
+	_check("dynamic_block_clear_all", count_before_clear == 2
+		and int(_walk.call("dynamic_block_count")) == 0
+		and bool(clear_a.get("walkable", false)) and bool(clear_b.get("walkable", false)),
+		"count=%d->%d a=%s b=%s" % [count_before_clear, int(_walk.call("dynamic_block_count")),
+			str(clear_a.get("reason", "")), str(clear_b.get("reason", ""))])
+
+	# start == goal returns only the start tile ...
+	var chunk: Vector2i = Vector2i(6, 6)
+	var chunk_key: String = ChunkCoordsScript.chunk_key(chunk)
+	var probe: Vector2i = ChunkCoordsScript.chunk_to_world_origin(chunk)
+	var staged_streamer: FakeStreamer = FakeStreamer.new()
+	staged_streamer.staged = [FakeChunk.new(chunk_key)]
+	var life_walk: Object = WalkabilityScript.new()
+	life_walk.call("configure", staged_streamer, null, null, ChunkCoordsScript.SEED)
+	var life_nav: Object = NavigationScript.new()
+	life_nav.call("configure", life_walk, 256)
+	var same: Dictionary = life_nav.call("find_path", probe, probe, 64)
+	var same_path: Array[Vector2i] = _path_tiles(same)
+	_check("start_equals_goal_returns_start_only",
+		bool(same.get("ok", false)) and same_path.size() == 1 and same_path[0] == probe,
+		"status=%s path=%s" % [str(same.get("status", "")), str(same_path)])
+
+	# ... and closes the query it opened.
+	var open_after: bool = bool(life_walk.call("query_is_open"))
+	_check("start_equals_goal_closes_query", not open_after,
+		"query_open=%s stats=%s" % [str(open_after), str(life_walk.call("query_stats"))])
+
+	# A fresh staged chunk object (same chunk key, now ocean) must be visible to
+	# the next standalone check. A leaked query keeps the old object cached.
+	staged_streamer.staged = [FakeChunk.new(chunk_key, [Vector2i.ZERO])]
+	var stale: Dictionary = life_walk.call("check", probe)
+	var stats: Dictionary = life_walk.call("query_stats")
+	_check("start_equals_goal_no_stale_staged_terrain",
+		str(stale.get("reason", "")) == WalkabilityScript.REASON_OCEAN
+		and not bool(stats.get("open", true))
+		and int(stats.get("modified", -1)) == 0
+		and int(stats.get("base", -1)) == 0,
+		"reason=%s stats=%s" % [str(stale.get("reason", "")), str(stats)])
 
 
 func _integration_checks() -> void:
@@ -352,6 +462,11 @@ func _integration_checks() -> void:
 			_check("demolish_restores_walkability", bool(after_demolish.get("walkable", false)),
 				"reason=%s" % str(after_demolish.get("reason", "")))
 
+	# A diagonal edge whose side cell becomes blocked while the colonist is still
+	# following the old path. A* was correct when it planned; execution must
+	# re-check the corner and re-plan instead of cutting through.
+	_diagonal_edge_checks()
+
 	if _shot_prefix != "":
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
@@ -386,3 +501,123 @@ func _find_dynamic_corridor() -> Dictionary:
 		if all_ok:
 			return {"ok": true, "origin": origin, "target": origin + d * 2}
 	return {"ok": false, "error": "no four-tile walkable cardinal corridor near %s" % str(start)}
+
+
+## Find a 3-tile pure diagonal corridor (origin -> mid -> goal) where A* really
+## picks the diagonal, plus one side cell that can be blocked later.
+func _find_diagonal_corridor() -> Dictionary:
+	var centre: Vector2i = (_controller.call("colonist_navigation_state", 0) as Dictionary).get("tile", HOME_TILE)
+	var dirs: Array[Vector2i] = [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+	for radius in range(1, 16):
+		for dir_v in dirs:
+			var d: Vector2i = dir_v as Vector2i
+			var origin: Vector2i = centre + d * radius
+			var mid: Vector2i = origin + d
+			var goal: Vector2i = origin + d * 2
+			var side_a: Vector2i = Vector2i(mid.x, origin.y)
+			var side_b: Vector2i = Vector2i(origin.x, mid.y)
+			var cells: Array[Vector2i] = [origin, mid, goal, side_a, side_b]
+			var all_ok: bool = true
+			for cell in cells:
+				var probe: Dictionary = _controller.call("tile_walkability", cell)
+				if not bool(probe.get("available", false)) or not bool(probe.get("walkable", false)):
+					all_ok = false
+			if not all_ok:
+				continue
+			var result: Dictionary = _controller.call("find_path", origin, goal, 512)
+			var tiles: Array[Vector2i] = _path_tiles(result)
+			if tiles.size() == 3 and tiles[0] == origin and tiles[1] == mid and tiles[2] == goal:
+				return {"ok": true, "origin": origin, "mid": mid, "goal": goal,
+					"side": side_a, "side_b": side_b}
+	return {"ok": false, "error": "no clean 3-tile diagonal corridor near %s" % str(centre)}
+
+
+## Deterministic path-following scenario: pause the world, issue the move, block
+## one side cell of the planned diagonal edge, then step the real `_advance_path`
+## one frame at a time.
+func _diagonal_edge_checks() -> void:
+	var diag: Dictionary = _find_diagonal_corridor()
+	var names: Array[String] = ["diag_side_block_replans", "diag_side_block_no_corner_cut",
+		"diag_side_block_reaches_goal", "diag_side_block_fails_closed", "diag_side_block_restored"]
+	if not bool(diag.get("ok", false)):
+		for n in names:
+			_check(n, false, str(diag.get("error", "no diagonal corridor")))
+		return
+
+	var origin: Vector2i = diag["origin"]
+	var mid: Vector2i = diag["mid"]
+	var goal: Vector2i = diag["goal"]
+	var side: Vector2i = diag["side"]
+	var walk: Object = _controller.call("walkability_service")
+	var mid_center: Vector2 = ExplorationScript.tile_center_world(mid)
+	var goal_center: Vector2 = ExplorationScript.tile_center_world(goal)
+
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(origin))
+	_controller.call("select_colonist", 0)
+	_controller.call("set_simulation_paused", true)
+	var accepted: bool = bool(_controller.call("command_selected_move", goal_center))
+	var planned: Dictionary = _controller.call("colonist_navigation_state", 0)
+	walk.call("set_dynamic_blocked", side, true)
+	var side_state: Dictionary = _controller.call("tile_walkability", side)
+
+	_controller.call("debug_step_colonists", 0.02)
+	var after_one: Dictionary = _controller.call("colonist_navigation_state", 0)
+	var first_target: Vector2 = after_one.get("move_target", Vector2.ZERO)
+	_check("diag_side_block_replans",
+		accepted and bool(planned.get("path_active", false))
+		and int(planned.get("path_replans", 0)) == 0
+		and int(after_one.get("path_replans", 0)) >= 1
+		and first_target.distance_to(mid_center) > 0.5,
+		"accepted=%s planned_len=%d replans=%d target=%s side=%s/%s" % [
+			str(accepted), int(planned.get("path_length", -1)), int(after_one.get("path_replans", 0)),
+			str(first_target), str(side_state.get("walkable", true)), str(side_state.get("reason", ""))])
+
+	var prev_tile: Vector2i = origin
+	var cut_old_edge: bool = false
+	var visited: Array[String] = [str(origin)]
+	var arrived: bool = false
+	for step in 900:
+		_controller.call("debug_step_colonists", 0.02)
+		var st: Dictionary = _controller.call("colonist_navigation_state", 0)
+		var here: Vector2i = st.get("tile", prev_tile)
+		if here != prev_tile:
+			if prev_tile == origin and here == mid:
+				cut_old_edge = true
+			prev_tile = here
+			visited.append(str(here))
+		if not bool(st.get("has_move_target", false)):
+			arrived = true
+			break
+	var final_pos: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	_check("diag_side_block_no_corner_cut", not cut_old_edge,
+		"cut=%s visited=%s" % [str(cut_old_edge), str(visited)])
+	_check("diag_side_block_reaches_goal", arrived and final_pos.distance_to(goal_center) < 2.0,
+		"arrived=%s pos=%s goal=%s" % [str(arrived), str(final_pos), str(goal_center)])
+
+	walk.call("set_dynamic_blocked", side, false)
+	var restored: Dictionary = _controller.call("tile_walkability", side)
+	_check("diag_side_block_restored",
+		bool(restored.get("walkable", false))
+		and str(restored.get("reason", "")) == WalkabilityScript.REASON_WALKABLE,
+		"walkable=%s reason=%s" % [str(restored.get("walkable", false)), str(restored.get("reason", ""))])
+
+	# Goal blocked after the order was issued: the replan must fail closed with no
+	# movement, no teleport and a readable reason.
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(origin))
+	var accepted_again: bool = bool(_controller.call("command_selected_move", goal_center))
+	walk.call("set_dynamic_blocked", side, true)
+	walk.call("set_dynamic_blocked", goal, true)
+	var pos_before: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	_controller.call("debug_step_colonists", 0.02)
+	var stopped: Dictionary = _controller.call("colonist_navigation_state", 0)
+	var pos_after: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	_check("diag_side_block_fails_closed",
+		accepted_again and not bool(stopped.get("has_move_target", true))
+		and pos_before.distance_to(pos_after) < 0.0001
+		and str(stopped.get("path_failure", "")).begins_with("target_blocked"),
+		"accepted=%s failure=%s moved=%.4f" % [str(accepted_again),
+			str(stopped.get("path_failure", "")), pos_before.distance_to(pos_after)])
+
+	walk.call("set_dynamic_blocked", goal, false)
+	walk.call("set_dynamic_blocked", side, false)
+	_controller.call("set_simulation_paused", false)

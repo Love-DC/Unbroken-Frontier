@@ -192,4 +192,4 @@ ERROR: [WorldSave:mvp02c_a_fail] cannot replace user://saves/mvp02c_a_fail/world
 [MVP02C_A_RESULT] ok=true passed=166/166 mode=full
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
-exit=0 cmd=--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400
+exit=0 cmd=--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a

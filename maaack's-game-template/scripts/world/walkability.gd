@@ -59,8 +59,13 @@ func set_terrain_provider(provider: Object) -> void:
 		invalidate()
 
 
+## Write/read/erase must all go through `_dynamic_key()`; a different key format
+## silently stores blocks that `check()` can never find.
 func set_dynamic_blocked(tile: Vector2i, blocked: bool) -> void:
-	var key: String = ChunkCoordsScript.chunk_key(tile) + ":" + str(tile.x) + ":" + str(tile.y)
+	if not _valid_tile(tile):
+		last_error = "dynamic block tile outside int32 range"
+		return
+	var key: String = _dynamic_key(tile)
 	if blocked:
 		_dynamic_blocked[key] = true
 	else:
@@ -89,6 +94,27 @@ func end_query() -> void:
 	_modified_cache.clear()
 	_modified_cache_ready = false
 	_base_cache.clear()
+
+
+## Read-only observability for tests and diagnostics. `open` must be false
+## whenever no path search is running, otherwise standalone `check()` calls stop
+## rebuilding their bounded cache and can serve a stale snapshot.
+func query_is_open() -> bool:
+	return _query_open
+
+
+func dynamic_block_count() -> int:
+	return _dynamic_blocked.size()
+
+
+func query_stats() -> Dictionary:
+	return {
+		"open": _query_open,
+		"active": _active_cache.size(),
+		"modified": _modified_cache.size(),
+		"base": _base_cache.size(),
+		"dynamic": _dynamic_blocked.size(),
+	}
 
 
 func invalidate() -> void:

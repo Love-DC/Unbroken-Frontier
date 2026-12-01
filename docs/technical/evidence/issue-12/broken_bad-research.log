@@ -37,4 +37,4 @@ ERROR: [ColonyExploration] world not started, save slot could not be loaded: col
 [MVP02C_A_BROKEN_START_RESULT] ok=true passed=20/20 mode=broken-start
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
-exit=0 cmd=--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=broken-start --uf-02c-broken=bad-research --uf-autoload-save --uf-save-slot=mvp02c_a_broken --uf-mvp-speed=2400
+exit=0 cmd=--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=broken-start --uf-02c-broken=bad-research --uf-autoload-save --uf-save-slot=mvp02c_a_broken

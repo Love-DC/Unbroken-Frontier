@@ -13,4 +13,4 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [MVP02C_A_PREPARE_RESULT] ok=true passed=9/9 mode=prepare
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
-exit=0 cmd=--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=prepare --uf-save-slot=mvp02c_a_restart --uf-mvp-speed=2400
+exit=0 cmd=--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=prepare
