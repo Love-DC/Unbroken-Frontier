@@ -302,6 +302,10 @@
 
 ## 12. 来源与权威资料
 
+### 整体设计审查与系统规格
+- [整体设计缺口审查与 SDD 推进路线](design-gap-review-and-sdd-roadmap.md)
+- [系统设计文档索引](../production/SDD-INDEX.md)
+
 ### 已确认决策
 - [核心世界与资源规则](core-world-and-resource-rules.md)
 - [MVP-02B 地表裸矿产品决策](decisions/mvp-02b-surface-ore-loop.md)
