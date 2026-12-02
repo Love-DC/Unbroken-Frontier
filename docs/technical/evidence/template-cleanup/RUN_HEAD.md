@@ -1,3 +1,32 @@
+# 模板清理交付记录（Issue #23 / PR #24）
+
+## 2026-12-03 修订：保留可复用模板框架（当前有效状态）
+
+本节覆盖并纠正下方第一轮清理记录中与当前分支不一致的部分。第一轮清理曾经删除了可复用菜单和插件，现已修订；**不能再把下方历史删除清单当成当前最终文件树**。
+
+当前分支修订已恢复：
+
+- 原有全部 `addons/` 目录：Maaack Game Template、Scene Loader、Music Controller、UI Sound Controller、Beehave、Dialogue Manager、Phantom Camera、GLoot、Plugin Updater、Clean Copy Examples，以及 VortarisECS。
+- 原来启用的 9 个 Editor Plugins 和原有 Autoload 配置；GLoot 与 Clean Copy Examples 源码保留，但不默认启用。
+- 主菜单、Controls / Inputs / Audio / Video / Game 设置页、暂停菜单、Credits 窗口、加载屏幕、主题资源。
+- 殖民地场景中的 `PauseMenuController`：在世界内按 `Esc` 打开暂停菜单。
+- 项目自己的主菜单场景：标题来自 `application/config/name`，按钮显示 **Enter Colony**，目标为 `res://scenes/game/colony_world.tscn`。没有恢复旧平台跳跃游戏的 GameState / LevelManager 启动流程。
+
+仍然删除、不属于项目玩法的内容：
+
+- Godot Logo / opening 开场；
+- 示例平台跳跃游戏场景、Example Level 1–3 和 Press To Win / Lose；
+- 教程、关卡选择、示例胜负结算和模板 end credits；
+- 与当前项目无关的模板品牌展示素材。
+
+工程默认入口现为 `res://scenes/menus/main_menu/main_menu.tscn`。暂停菜单的设置、返回主菜单和退出入口复用模板原实现；SceneLoader、音乐与 UI 音效控制器通过原 Autoload 重新接入。
+
+**当前验证状态：** 本次模板框架恢复后的最新代码尚未在本机 Godot 4.7.2 重跑。历史记录中的 819 条断言、无头启动和截图是在恢复菜单/插件之前的旧 HEAD `439ab66` 上执行，不能当作当前修订 HEAD 的通过证据。当前提交必须重新执行工程导入、主菜单启动、Enter Colony 进入世界、Esc 暂停/继续、设置页、场景加载与原有回归套件。GitHub Actions 当前也没有对应 workflow run / status check。
+
+**本节为当前状态；下方原第一轮清理报告仅保留为历史记录。凡与本节冲突，均以本节为准。**
+
+---
+
 # 模板清理交付记录（Issue #23 / stacked PR）
 
 **分支：** `chore/remove-template-shell`；原始清理提交基于 PR #22 head `f9ef9b4`，复审 `6157518894` 后合并 PR #22 head `ddbd0d7`（集成提交 `29ff036`），复审 `6158124615` 后再次合并 PR #22 head `b8fa995`（集成提交 `137e167`，含历史基线缓存 LRU）。
