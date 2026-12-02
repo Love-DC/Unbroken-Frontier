@@ -1,0 +1,392 @@
+{
+  "checks": [
+    {
+      "detail": "",
+      "name": "main menu is the default scene",
+      "ok": true
+    },
+    {
+      "detail": "res://scenes/menus/main_menu/main_menu.tscn",
+      "name": "no Godot logo opening scene",
+      "ok": true
+    },
+    {
+      "detail": "res://scenes/menus/main_menu/main_menu.tscn",
+      "name": "no demo example level is loaded",
+      "ok": true
+    },
+    {
+      "detail": "Unbroken Frontier",
+      "name": "main menu title is Unbroken Frontier",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "main menu shows the NewGame button",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "main menu shows the Options button",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "main menu shows the Credits button",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "main menu shows the Exit button",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "options window opens from the main menu",
+      "ok": true
+    },
+    {
+      "detail": "tabs=5",
+      "name": "options window has five tabs",
+      "ok": true
+    },
+    {
+      "detail": "[\"Controls\", \"Inputs\", \"Audio\", \"Video\", \"Game\"]",
+      "name": "tab titles are Controls/Inputs/Audio/Video/Game",
+      "ok": true
+    },
+    {
+      "detail": "current_tab=0",
+      "name": "mouse click selects tab 0 (Controls)",
+      "ok": true
+    },
+    {
+      "detail": "current_tab=1",
+      "name": "mouse click selects tab 1 (Inputs)",
+      "ok": true
+    },
+    {
+      "detail": "current_tab=2",
+      "name": "mouse click selects tab 2 (Audio)",
+      "ok": true
+    },
+    {
+      "detail": "current_tab=3",
+      "name": "mouse click selects tab 3 (Video)",
+      "ok": true
+    },
+    {
+      "detail": "current_tab=4",
+      "name": "mouse click selects tab 4 (Game)",
+      "ok": true
+    },
+    {
+      "detail": "No game-specific settings are available yet.",
+      "name": "Game tab shows the no-settings empty state",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "Game tab no longer instantiates ResetGameControl",
+      "ok": true
+    },
+    {
+      "detail": "[]",
+      "name": "Game tab has no Reset button",
+      "ok": true
+    },
+    {
+      "detail": "(res://scenes/menus/options_menu/game/game_options_menu.gd):<GDScript#-9223371978704943449>",
+      "name": "game_options_menu.gd is attached and parsed",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "options window closes",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "credits window opens",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "credits label exists",
+      "ok": true
+    },
+    {
+      "detail": "chars=1864",
+      "name": "credits text is populated from ATTRIBUTION.md",
+      "ok": true
+    },
+    {
+      "detail": "double-asterisk=0 double-underscore=0",
+      "name": "credits text has no literal markdown emphasis",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "credits text has no unresolved markdown image syntax",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "credits text has no broken image tags",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "credits text names Unbroken Frontier",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "credits content is taller than the view (scrollable)",
+      "ok": true
+    },
+    {
+      "detail": "0.0 -> 242.0",
+      "name": "credits scrolls with the mouse wheel",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "credits window closes",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "Enter Colony loads ColonyWorld",
+      "ok": true
+    },
+    {
+      "detail": "49",
+      "name": "chunks are streaming",
+      "ok": true
+    },
+    {
+      "detail": "count=2",
+      "name": "colonists are present",
+      "ok": true
+    },
+    {
+      "detail": "314",
+      "name": "fog has explored tiles",
+      "ok": true
+    },
+    {
+      "detail": "world_time=4.911",
+      "name": "a save was loaded (world_time > 2.5)",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "HUD is present",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "ore and plant overlays are attached",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "camera is current",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "a colonist accepts a move order",
+      "ok": true
+    },
+    {
+      "detail": "5.52 -> 6.03",
+      "name": "world_time advances while running",
+      "ok": true
+    },
+    {
+      "detail": "(81.53627, 24.0) -> (129.1049, 24.0)",
+      "name": "colonist moves while running",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "Esc opens the pause menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "tree is paused",
+      "ok": true
+    },
+    {
+      "detail": "[P: (-128.0, -155.0), S: (256.0, 312.0)]",
+      "name": "D1 committed code: pause menu fully inside the 1280x720 viewport",
+      "ok": false
+    },
+    {
+      "detail": "center=(0.0, 1.0)",
+      "name": "D1 committed code: pause menu centered",
+      "ok": false
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "name": "DIAG pause menu centered after a manual recenter",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "restart confirmation opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (560.0, 298.0), S: (160.0, 123.0)]",
+      "name": "restart confirmation inside the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pause menu stays paused after cancelling restart",
+      "ok": true
+    },
+    {
+      "detail": "6.027 -> 6.027",
+      "name": "pause freezes world_time",
+      "ok": true
+    },
+    {
+      "detail": "(129.1049, 24.0) -> (129.1049, 24.0)",
+      "name": "pause freezes colonist movement",
+      "ok": true
+    },
+    {
+      "detail": "explored 349 -> 349 revealed 349 -> 349",
+      "name": "pause freezes fog exploration counters",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pause options window opens",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "still paused after closing pause options",
+      "ok": true
+    },
+    {
+      "detail": "6.027 -> 6.027",
+      "name": "world_time still frozen after pause options",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "name": "clicking Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pause menu is hidden after Resume",
+      "ok": true
+    },
+    {
+      "detail": "6.451 -> 7.458",
+      "name": "world_time advances after Resume",
+      "ok": true
+    },
+    {
+      "detail": "(262.2598, 24.0) -> (205.4611, 24.0)",
+      "name": "colonist moves again after Resume (new move order)",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "Esc reopens the pause menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "main menu confirmation opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (530.0, 298.0), S: (220.0, 123.0)]",
+      "name": "main menu confirmation inside the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "confirming Main Menu returns to the main menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "returning to the main menu unpauses the tree",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "main menu exit confirmation opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (490.0, 280.0), S: (300.0, 160.0)]",
+      "name": "main menu exit confirmation inside the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "cancelling the exit confirmation keeps the main menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "second colony entry works",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pause menu opens on the second entry",
+      "ok": true
+    },
+    {
+      "detail": "[P: (-128.0, -155.0), S: (256.0, 312.0)]",
+      "name": "D1 committed code: pause menu centered on the second entry",
+      "ok": false
+    },
+    {
+      "detail": "",
+      "name": "exit confirmation opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (560.0, 298.0), S: (160.0, 123.0)]",
+      "name": "exit confirmation inside the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "cancelling exit keeps the pause menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "exit confirmation reopens",
+      "ok": true
+    }
+  ],
+  "engine": "4.7.2-stable (official)",
+  "exit_confirmation_terminated_process": false,
+  "exit_pending": true,
+  "failures": [
+    "D1 committed code: pause menu fully inside the 1280x720 viewport | [P: (-128.0, -155.0), S: (256.0, 312.0)]",
+    "D1 committed code: pause menu centered | center=(0.0, 1.0)",
+    "D1 committed code: pause menu centered on the second entry | [P: (-128.0, -155.0), S: (256.0, 312.0)]"
+  ],
+  "main_scene": "res://scenes/menus/main_menu/main_menu.tscn",
+  "os": "Windows",
+  "passed": 72,
+  "total": 75,
+  "window": "(1280, 720)"
+}

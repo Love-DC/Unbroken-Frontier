@@ -1,0 +1,124 @@
+engine=4.7.2-stable (official)
+os=Windows
+window=(1280, 720)
+PASS main menu is the default scene
+main_scene=res://scenes/menus/main_menu/main_menu.tscn
+PASS no Godot logo opening scene | res://scenes/menus/main_menu/main_menu.tscn
+PASS no demo example level is loaded | res://scenes/menus/main_menu/main_menu.tscn
+title=Unbroken Frontier
+PASS main menu title is Unbroken Frontier | Unbroken Frontier
+PASS main menu shows the NewGame button
+PASS main menu shows the Options button
+PASS main menu shows the Credits button
+PASS main menu shows the Exit button
+click Options rect=[P: (576.0, 385.0), S: (128.0, 31.0)] center=(640.0, 400.5)
+PASS options window opens from the main menu
+PASS options window has five tabs | tabs=5
+PASS tab titles are Controls/Inputs/Audio/Video/Game | ["Controls", "Inputs", "Audio", "Video", "Game"]
+PASS mouse click selects tab 0 (Controls) | current_tab=0
+PASS mouse click selects tab 1 (Inputs) | current_tab=1
+PASS mouse click selects tab 2 (Audio) | current_tab=2
+PASS mouse click selects tab 3 (Video) | current_tab=3
+PASS mouse click selects tab 4 (Game) | current_tab=4
+game tab empty state=No game-specific settings are available yet.
+PASS Game tab shows the no-settings empty state | No game-specific settings are available yet.
+PASS Game tab no longer instantiates ResetGameControl
+PASS Game tab has no Reset button | []
+PASS game_options_menu.gd is attached and parsed | (res://scenes/menus/options_menu/game/game_options_menu.gd):<GDScript#-9223371978704943449>
+click options Back rect=[P: (16.0, 673.0), S: (40.0, 31.0)] center=(36.0, 688.5)
+PASS options window closes
+click Credits rect=[P: (576.0, 432.0), S: (128.0, 31.0)] center=(640.0, 447.5)
+PASS credits window opens
+PASS credits label exists
+credits chars=1864 lines=40
+PASS credits text is populated from ATTRIBUTION.md | chars=1864
+PASS credits text has no literal markdown emphasis | double-asterisk=0 double-underscore=0
+PASS credits text has no unresolved markdown image syntax
+PASS credits text has no broken image tags
+PASS credits text names Unbroken Frontier
+credits scroll max=1029.0 page=645.0
+PASS credits content is taller than the view (scrollable)
+credits scroll_offset 0.0 -> 242.0
+PASS credits scrolls with the mouse wheel | 0.0 -> 242.0
+click credits Back rect=[P: (16.0, 673.0), S: (40.0, 31.0)] center=(36.0, 688.5)
+PASS credits window closes
+click Enter Colony rect=[P: (576.0, 338.0), S: (128.0, 31.0)] center=(640.0, 353.5)
+PASS Enter Colony loads ColonyWorld
+streamer active=49 loaded=49 disk=16
+fog explored=314 revealed=314
+PASS chunks are streaming | 49
+PASS colonists are present | count=2
+PASS fog has explored tiles | 314
+PASS a save was loaded (world_time > 2.5) | world_time=4.911
+PASS HUD is present
+PASS ore and plant overlays are attached
+PASS camera is current
+move order accepted for offset (400.0, 0.0)
+PASS a colonist accepts a move order
+pre-pause world_time 5.52 -> 6.03 colonist (81.53627, 24.0) -> (129.1049, 24.0)
+PASS world_time advances while running | 5.52 -> 6.03
+PASS colonist moves while running | (81.53627, 24.0) -> (129.1049, 24.0)
+PASS Esc opens the pause menu
+PASS tree is paused
+pause menu rect=[P: (-128.0, -155.0), S: (256.0, 312.0)] parent=/root/ColonyWorld/PauseMenuPopupParent parent_class=CanvasLayer
+pause menu offsets=(-768.0,-515.0,-512.0,-203.0) anchors=(0.50,0.50,0.50,0.50) size=(256.0, 312.0) script=res://scenes/windows/pause_menu.gd base=res://addons/maaacks_game_template/base/nodes/windows/popup_window_panel.gd
+pause menu has _popup_open_coroutine=true
+FAIL D1 committed code: pause menu fully inside the 1280x720 viewport | [P: (-128.0, -155.0), S: (256.0, 312.0)]
+FAIL D1 committed code: pause menu centered | center=(0.0, 1.0)
+while the popup is off-screen, RestartConfirmation rect=[P: (-80.0, -137.5), S: (160.0, 277.0)] inside=false
+while the popup is off-screen, MainMenuConfirmation rect=[P: (-110.0, -267.5), S: (220.0, 537.0)] inside=false
+while the popup is off-screen, ExitConfirmation rect=[P: (-80.0, -198.5), S: (160.0, 399.0)] inside=false
+DIAG manually recentered the pause popup: rect=[P: (512.0, 204.0), S: (256.0, 312.0)] offsets=(-80.0,-142.0)
+PASS DIAG pause menu centered after a manual recenter | [P: (512.0, 204.0), S: (256.0, 312.0)]
+click pause Restart rect=[P: (528.0, 314.0), S: (224.0, 31.0)] center=(640.0, 329.5)
+PASS restart confirmation opens
+restart confirmation rect=[P: (560.0, 298.0), S: (160.0, 123.0)]
+PASS restart confirmation inside the viewport | [P: (560.0, 298.0), S: (160.0, 123.0)]
+click restart Cancel rect=[P: (576.0, 374.0), S: (40.0, 31.0)] center=(596.0, 389.5)
+PASS pause menu stays paused after cancelling restart
+paused world_time 6.027 -> 6.027 colonist (129.1049, 24.0) -> (129.1049, 24.0) explored 349 -> 349 revealed 349 -> 349
+PASS pause freezes world_time | 6.027 -> 6.027
+PASS pause freezes colonist movement | (129.1049, 24.0) -> (129.1049, 24.0)
+PASS pause freezes fog exploration counters | explored 349 -> 349 revealed 349 -> 349
+click pause Options rect=[P: (528.0, 361.0), S: (224.0, 31.0)] center=(640.0, 376.5)
+PASS pause options window opens
+pause options rect=[P: (0.0, 0.0), S: (1280.0, 720.0)]
+click pause options Back rect=[P: (16.0, 673.0), S: (40.0, 31.0)] center=(36.0, 688.5)
+PASS still paused after closing pause options
+PASS world_time still frozen after pause options | 6.027 -> 6.027
+click pause Resume rect=[P: (528.0, 267.0), S: (224.0, 31.0)] center=(640.0, 282.5)
+PASS clicking Resume unpauses | paused=false
+PASS pause menu is hidden after Resume
+resumed world_time 6.451 -> 7.458 colonist (168.0, 24.0) -> (262.2598, 24.0)
+PASS world_time advances after Resume | 6.451 -> 7.458
+move order accepted for offset (-400.0, 0.0)
+PASS colonist moves again after Resume (new move order) | (262.2598, 24.0) -> (205.4611, 24.0)
+PASS Esc reopens the pause menu
+click pause Main Menu rect=[P: (528.0, 408.0), S: (224.0, 31.0)] center=(640.0, 423.5)
+PASS main menu confirmation opens
+main menu confirmation rect=[P: (530.0, 298.0), S: (220.0, 123.0)]
+PASS main menu confirmation inside the viewport | [P: (530.0, 298.0), S: (220.0, 123.0)]
+click confirm main menu rect=[P: (632.0, 374.0), S: (71.0, 31.0)] center=(667.5, 389.5)
+PASS confirming Main Menu returns to the main menu
+PASS returning to the main menu unpauses the tree
+click main menu Exit rect=[P: (576.0, 479.0), S: (128.0, 31.0)] center=(640.0, 494.5)
+PASS main menu exit confirmation opens
+main menu exit confirmation rect=[P: (490.0, 280.0), S: (300.0, 160.0)]
+PASS main menu exit confirmation inside the viewport | [P: (490.0, 280.0), S: (300.0, 160.0)]
+click main menu exit Cancel rect=[P: (576.0, 393.0), S: (40.0, 31.0)] center=(596.0, 408.5)
+PASS cancelling the exit confirmation keeps the main menu
+click Enter Colony (second time) rect=[P: (576.0, 338.0), S: (128.0, 31.0)] center=(640.0, 353.5)
+PASS second colony entry works
+PASS pause menu opens on the second entry
+second entry pause rect=[P: (-128.0, -155.0), S: (256.0, 312.0)]
+FAIL D1 committed code: pause menu centered on the second entry | [P: (-128.0, -155.0), S: (256.0, 312.0)]
+DIAG recentered the second-entry pause popup: rect=[P: (512.0, 204.0), S: (256.0, 312.0)]
+click pause Exit rect=[P: (528.0, 455.0), S: (224.0, 31.0)] center=(640.0, 470.5)
+PASS exit confirmation opens
+exit confirmation rect=[P: (560.0, 298.0), S: (160.0, 123.0)]
+PASS exit confirmation inside the viewport | [P: (560.0, 298.0), S: (160.0, 123.0)]
+click exit Cancel rect=[P: (576.0, 374.0), S: (40.0, 31.0)] center=(596.0, 389.5)
+PASS cancelling exit keeps the pause menu
+click pause Exit (second time) rect=[P: (528.0, 455.0), S: (224.0, 31.0)] center=(640.0, 470.5)
+PASS exit confirmation reopens
+exit confirmation confirm-button rect=[P: (560.0, 298.0), S: (160.0, 123.0)]
