@@ -3,12 +3,14 @@
 **PR:** (open, linked to #16 and #12, not merged)
 **Branch:** `feat/issue-16-autonomous-work`
 **Base:** `origin/main` `26843e0c68cbb41c6dd221081b47e53319c7754b`
-**Review-fix commit (current head of the evidence):** `22cd0bc` — PR #17 review
-fixes (unreachable work stops, manual targets are reserved). This is the commit
-all logs in this directory now come from; the first delivery was `bf43225`.
+**Current code + tests commit (head of the evidence):** `d27ce8e` — third review
+round: manual work now reports the navigation reason when its path cannot be
+re-planned.
+**Previous review-fix commit:** `22cd0bc` — unreachable work stops, manual targets
+are reserved.
 **Original code + tests commit:** `bf432259a395564401daf8883fe2f7a82f1217f6` (`bf43225`)
 
-Every log and JSON report in this directory was produced from `22cd0bc` on a
+Every log and JSON report in this directory was produced from `d27ce8e` on a
 clean working tree. The only commits after it are documentation-only (this file,
 `issue-16-autonomous-work.md`, `pr_description.md`, and the index updates); the
 PR head from GitHub is authoritative.
@@ -27,7 +29,7 @@ slots that `verify` / `broken` read back from a separate process.
 
 | # | Suite | Command | Result | Log |
 |---|---|---|---|---|
-| 1 | SDD-01 full | `--headless --path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=full` | `ok=true passed=56/56` | `sd01_full.*`, `sd01_full_report.json` |
+| 1 | SDD-01 full | `--headless --path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=full` | `ok=true passed=62/62` | `sd01_full.*`, `sd01_full_report.json` |
 | 2 | SDD-01 cold start | `… autonomous_work_test.tscn -- --uf-save-slot=work_a --uf-autoload-save --uf-work-mode=verify` | `ok=true passed=5/5` | `sd01_verify.*`, `sd01_verify_report.json` |
 | 3 | SDD-01 broken slot | `… autonomous_work_test.tscn -- --uf-save-slot=work_bad --uf-autoload-save --uf-work-mode=broken` | `ok=true passed=4/4` | `sd01_broken.*`, `sd01_broken_report.json` |
 | 4 | SDD-01 duplicate ids | `… res://scenes/dev/autonomous_work_duplicate_test.tscn -- --uf-work-mode=dup` | `ok=true passed=2/2` | `sd01_dup.*`, `sd01_dup_report.json` |
@@ -39,7 +41,30 @@ slots that `verify` / `broken` read back from a separate process.
 | 10 | MVP-02B ore loop | `--headless --path . res://scenes/dev/ore_loop_test.tscn -- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400` | `ok=true passed=148/148` | `mvp02b_ore.*` |
 | 11 | MVP-02C-A research | `--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400` | `ok=true passed=166/166` | `mvp02c_a.*` |
 
-Total: 649 assertions, all passing (72 of them are the new SDD-01 suites).
+Total: 655 assertions, all passing (78 of them are the new SDD-01 suites).
+
+## What changed in the manual-abort sweep
+
+`full` grew from 56 to 62 checks. The 6 new ones cover the third review finding —
+a manual order that cannot be re-planned used to lose its navigation reason,
+because only the automatic release path consumed `take_abort_reason()`:
+
+- `manual_path_failure_stops_work` — a manual mining order whose interaction cell
+  is blocked leaves `working`, drops the manual reservation and is no longer
+  reported as a manual job.
+- `manual_path_failure_keeps_reason` — the HUD note contains both `work stopped`
+  and the navigation status `target_blocked`.
+- `manual_path_failure_no_ore` — the surface ore and the ground ore count are
+  unchanged after more than one full work period.
+- `manual_research_path_failure_stops_work`,
+  `manual_research_path_failure_keeps_reason`,
+  `manual_research_path_failure_no_progress` — the same three properties for a
+  manual research order, with no research seconds credited.
+
+The two `*_keeps_reason` checks were A/B verified: with the new
+`take_abort_reason()` call removed, exactly those two fail and the note history
+contains only `no work available`, which is the pre-fix behaviour. Every other
+suite's number is unchanged (5 / 4 / 2 / 5 / 31 / 27 / 31 / 174 / 148 / 166).
 
 ## What changed in the review-fix sweep
 

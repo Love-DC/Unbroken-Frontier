@@ -5,7 +5,7 @@
 **规格：** [SDD-01 殖民者与工作执行](../production/specs/colonist-and-work-execution.md)  
 **基线：** `main` @ `26843e0c68cbb41c6dd221081b47e53319c7754b`  
 **分支：** `feat/issue-16-autonomous-work`  
-**代码与测试提交：** `22cd0bc`（PR #17 审查修复）；首版实现为 `bf43225`  
+**代码与测试提交：** `d27ce8e`（PR #17 第三轮审查修复：手动工作失败原因）；前两轮为 `22cd0bc`、`bf43225`  
 **证据目录：** [evidence/issue-16](evidence/issue-16/)（`RUN_HEAD.md` 记录精确命令与逐项结果）
 
 > PR #9 的旧分支没有作为基础。其中的 `WorkSettings`、稳定 ID、目标预留、区块 pin 与测试思路被作为**参考**重新核对，并按当前 `main` 的统一模拟时钟（`simulation_delta`）和共享 A*（`NavigationService`/`Walkability`）重写接入。
@@ -136,7 +136,7 @@
 
 | 套件 | 命令摘要 | 结果 | 日志 |
 |---|---|---|---|
-| SDD-01 全量 | `autonomous_work_test.tscn --uf-work-mode=full` | **56/56 PASS** | `sd01_full.*` |
+| SDD-01 全量 | `autonomous_work_test.tscn --uf-work-mode=full` | **62/62 PASS** | `sd01_full.*` |
 | SDD-01 冷启动 | `… --uf-save-slot=work_a --uf-autoload-save --uf-work-mode=verify` | **5/5 PASS** | `sd01_verify.*` |
 | SDD-01 坏档 | `… --uf-save-slot=work_bad --uf-autoload-save --uf-work-mode=broken` | **4/4 PASS** | `sd01_broken.*` |
 | SDD-01 重复 ID | `autonomous_work_duplicate_test.tscn --uf-work-mode=dup` | **2/2 PASS** | `sd01_dup.*` |
@@ -148,7 +148,7 @@
 | 模拟时钟 | `simulation_clock_test.tscn -- --uf-clock-mode=full` | **27/27 PASS** | `clock_full.*` |
 | 导航 | `navigation_test.tscn` | **31/31 PASS** | `nav_full.*` |
 
-合计 649 项断言全通过（SDD-01 共 72 项），全部为 Godot 4.7.2 本地实跑，日志与 JSON 报告保存在证据目录。
+合计 655 项断言全通过（SDD-01 共 78 项），全部为 Godot 4.7.2 本地实跑，日志与 JSON 报告保存在证据目录。
 
 ### 7.2 验收条件对照
 
@@ -201,6 +201,25 @@
 
 测试构造要点：为了让「重规划必然失败」可复现，用例把殖民者放在目标交互格的相邻格，再把**目标格本身**设为动态阻挡——这样 `find_path()` 返回 `target_blocked` 而不是绕行。`remote_commit_refused` 使用 `debug_move_colonist_keep_work()` 而非 `teleport_colonist()`，因为后者会 `stop()` 掉工作目标，从而掩盖提交时的位置校验。
 
+### 7.5 PR #17 第三轮审查修复的专项用例
+
+第三轮修复（提交 `d27ce8e`）只解决一个问题：**手动**工作因路径重规划失败而停止时，HUD 没有导航原因。`Colonist._abort_work()` 一直会记录原因，自动工作的释放路径也会消费它，但 `_release_finished_manual_claims()` 只释放预留、没有读取原因，于是玩家看到的是「工作没了」而不知道「为什么」。
+
+新增 6 项断言（`full` 56 → 62）：
+
+| 断言 | 覆盖的要求 |
+|---|---|
+| `manual_path_failure_stops_work` | 手动采矿路径失败后离开 `working`、手动预留释放、不再标记为手动任务 |
+| `manual_path_failure_keeps_reason` | HUD 原因同时包含 `work stopped` 与导航状态 `target_blocked` |
+| `manual_path_failure_no_ore` | 超过一个完整工作周期后矿量与地面产出都不变 |
+| `manual_research_path_failure_stops_work` | 手动研究路径失败同样终止并释放 |
+| `manual_research_path_failure_keeps_reason` | 研究侧同样保留 `target_blocked` 原因 |
+| `manual_research_path_failure_no_progress` | 研究秒数不增加 |
+
+实现上只是把手动释放路径接到同一个 `_take_abort_reason()` 消费点，并写同样的 `work stopped: <reason>` 文案；预留、抢占、释放规则一行未改，空原因时行为与之前完全一致。
+
+**断言有效性（A/B）**：临时移除 `_take_abort_reason()` 调用后重跑，恰好只有 `manual_path_failure_keeps_reason` 与 `manual_research_path_failure_keeps_reason` 两项失败（`passed=60/62`），且 note 历史里只剩 `no work available`——复现了审查描述的缺陷现象。恢复后 62/62。
+
 ---
 
 ## 8. 设计取舍
@@ -215,6 +234,7 @@
 7. **手动与自动共用一个工作命令入口。** `command_work_path()` 同时服务两者，避免手动命令绕过 A* 走出穿墙路径。
 8. **手动目标进入同一张预留表（PR #17 审查修复）。** 手动命令不是「绕开调度器」，而是在调度器的表里以同一稳定键占位，因此自动调度天然看不到被玩家占用的目标，不需要第二套互斥逻辑。抢占只针对**自动**预留：玩家的话优先于 AI，但两个玩家的手动命令不允许共享同一目标（后到的命令被拒绝，先到的保留）。
 9. **不能到达就停，不在半路继续工作（PR #17 审查修复）。** 路径重规划失败意味着「无法到达目标」，此时继续累计进度会让殖民者在错误位置提交资源。因此失败即终止目标并释放预留，同时在提交处再做一次位置校验，形成两道防线：前者依赖导航可用，后者只依赖坐标。
+10. **手动与自动的解释来自同一个原因字段（PR #17 第三轮修复）。** 不新增「手动失败原因」字段，而是在两条释放路径上消费同一个 `take_abort_reason()`。这样原因只会被报告一次，且无论工作是玩家下的命令还是调度器派的，HUD 文案完全一致，玩家不需要区分两种失败语义。
 
 ---
 

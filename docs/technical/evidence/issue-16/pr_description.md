@@ -1,7 +1,7 @@
 # PR 描述（Issue #16 / SDD-01 自主工作）
 
 分支：`feat/issue-16-autonomous-work` → `main`
-代码与测试提交：`bf43225`（首版）+ `22cd0bc`（PR #17 审查修复，其后仅文档提交）
+代码与测试提交：`bf43225`（首版）+ `22cd0bc`（PR #17 第二轮修复）+ `d27ce8e`（第三轮修复，其后仅文档提交）
 基线：`main` @ `26843e0c68cbb41c6dd221081b47e53319c7754b`
 
 ---
@@ -36,6 +36,20 @@ feat(work): autonomous colonist work system (SDD-01, #16)
 **新增 12 项断言**（`full` 从 44 → 56，总断言 637 → 649）：`path_failure_stops_work`、`path_failure_keeps_reason`、`path_failure_no_remote_ore`、`remote_commit_refused`、`research_path_failure_stops_work`、`research_path_failure_no_progress`、`manual_mining_reserves_target`、`manual_mining_no_double_claim`、`manual_target_released_for_auto`、`manual_research_reserves_target`、`manual_research_released_for_auto`、`manual_preempts_auto`。
 
 **未做**：同优先级按实际路径成本排序（已登记 Issue #18，下一阶段）；未重构 WorldSave 结构、统一导航服务、调度架构、资源提交逻辑或整段殖民者节点。
+
+
+### PR #17 审查修复（第三轮，提交 `d27ce8e`）
+
+**手动工作路径失败后 HUD 不显示导航原因**
+
+- 自动工作：`_reconcile_assignments()` 会 `take_abort_reason()` 并把原因写进 HUD；
+- 手动工作：`_release_finished_manual_claims()` 只释放预留，从不消费原因，于是玩家看到工作消失却不知道原因；
+- 修复：手动释放路径同样消费 `take_abort_reason()`，文案与自动完全一致 `work stopped: <reason>`（实测为 `work stopped: target_blocked: dynamic`）；
+- 未改变手动目标预留、抢占、释放规则；原因为空时行为与修复前完全一致。
+
+**新增 6 项断言**（`full` 从 56 → 62，总断言 649 → 655）：`manual_path_failure_stops_work`、`manual_path_failure_keeps_reason`、`manual_path_failure_no_ore`、`manual_research_path_failure_stops_work`、`manual_research_path_failure_keeps_reason`、`manual_research_path_failure_no_progress`。
+
+A/B 验证：临时移除新加入的 `take_abort_reason()` 调用后重跑，恰好只有两项 `*_keeps_reason` 失败（60/62），note 历史只剩 `no work available`，与审查描述的缺陷一致；恢复后 62/62。
 
 ---
 
@@ -87,7 +101,7 @@ Base 为 `main` @ `26843e0`。未使用 PR #9 分支作为基础，只参考其�
 
 | 套件 | 结果 |
 |---|---|
-| SDD-01 full | **56/56** |
+| SDD-01 full | **62/62** |
 | SDD-01 冷启动 verify（独立进程） | **5/5** |
 | SDD-01 坏档 broken（独立进程） | **4/4** |
 | SDD-01 重复 ID dup | **2/2** |
@@ -99,7 +113,7 @@ Base 为 `main` @ `26843e0`。未使用 PR #9 分支作为基础，只参考其�
 | SimulationClock | 27/27 |
 | Navigation | 31/31 |
 
-合计 **649** 项断言全部通过。精确命令、逐项结果与日志见 `docs/technical/evidence/issue-16/RUN_HEAD.md`；HUD 截图为同目录 `sd01_dispatch.png`、`sd01_working.png`、`sd01_mining_off.png`。
+合计 **655** 项断言全部通过。精确命令、逐项结果与日志见 `docs/technical/evidence/issue-16/RUN_HEAD.md`；HUD 截图为同目录 `sd01_dispatch.png`、`sd01_working.png`、`sd01_mining_off.png`。
 
 环境：`Godot v4.7.2.stable.official.ed1daf0bf`，Windows 10，AMD RX 6650 XT（OpenGL 兼容渲染器）。
 
