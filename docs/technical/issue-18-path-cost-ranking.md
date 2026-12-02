@@ -3,7 +3,7 @@
 **Issue：** [#18](https://github.com/Love-DC/Unbroken-Frontier/issues/18)（SDD-01 后续增强）  
 **分支：** `feat/issue-18-path-cost-ranking` → `main`  
 **基线：** `main` @ `fb69f8c`（PR #17 合入后）  
-**代码与测试提交：** `5c1a221`（其后仅文档提交）  
+**代码与测试提交：** `1c64705`（其后仅文档提交）  
 **证据目录：** [evidence/issue-18](evidence/issue-18/)（`RUN_HEAD.md` 记录精确命令与逐项结果）
 
 ---
@@ -77,7 +77,7 @@ priority（1 最高 .. 4 最低）→ 稳定的目标键字符串升序
 
 ## 6. 测试与结果
 
-本轮 `full` 从 62 项增至 **69 项**。新增/替换的 9 项：
+本轮 `full` 从 62 项增至 **70 项**。新增/替换的 10 项：
 
 | 断言 | 覆盖的要求 |
 |---|---|
@@ -89,16 +89,17 @@ priority（1 最高 .. 4 最低）→ 稳定的目标键字符串升序
 | `approach_probes_are_charged` | 一个采矿候选、首个交互格被阻挡：`path_calls == 2`、`cost_samples == 1`，证明探测按调用计数 |
 | `dispatch_path_calls_bounded` | 6 个矿 + 2 名殖民者，`path_calls <= path_budget(12)`、`samples <= calls` |
 | `claimed_targets_cost_no_path_calls` | 目标已被他人预留时下一 pass 的 `path_calls == 0` |
+| `unreachable_candidate_keeps_reason` | 八个交互格全被阻挡：不产出分配、`path_calls == 4`，HUD 保留 `unreachable: target_blocked: …` |
 
-（第 9 项为 `cost_*` 系列替换了原来的 `same_priority_stable`：该断言固定的是「同优先级按键决胜」，正是 Issue #18 要改掉的规则。）
+（`cost_*` 系列替换了原来的 `same_priority_stable`：该断言固定的是「同优先级按键决胜」，正是 Issue #18 要改掉的规则；`unreachable_candidate_keeps_reason` 则是本轮改动带来的回归守卫——候选从「尝试-失败」改为「测量-跳过」后，HUD 仍必须给出不可达原因。）
 
-**断言有效性（A/B）**：把 `sort_by_path_cost()` 换成直接返回测量顺序（即旧的键排序），`full` 变为 `65/69`，失败的恰好是 `cost_beats_key_when_nearer`、`cost_orders_mining_and_research`、`cost_prefers_cheaper_source_either_way`，日志中 `near_owner=` / `mining_owner=worker-a` 显示旧规则确实选了远处矿。恢复后 `69/69`。
+**断言有效性（A/B）**：把 `sort_by_path_cost()` 换成直接返回测量顺序（即旧的键排序），`full` 变为 `65/68`，失败的恰好是 `cost_beats_key_when_nearer`、`cost_orders_mining_and_research`、`cost_prefers_cheaper_source_either_way`，日志中 `near_owner=` / `mining_owner=worker-a` 显示旧规则确实选了远处矿。恢复后 `70/70`。
 
 完整结果（Godot `v4.7.2.stable.official.ed1daf0bf`，Windows 10）：
 
 | 套件 | 结果 |
 |---|---|
-| SDD-01 full | **69/69** |
+| SDD-01 full | **70/70** |
 | SDD-01 cold start / broken / dup | 5/5 · 4/4 · 2/2 |
 | HUD 截图（图形化） | 5/5 |
 | MVP-01 | 31/31 |
@@ -106,7 +107,7 @@ priority（1 最高 .. 4 最低）→ 稳定的目标键字符串升序
 | Navigation | 31/31 |
 | MVP-02A / 02B / 02C-A | 174/174 · 148/148 · 166/166 |
 
-合计 **662** 项断言通过。
+合计 **663** 项断言通过。
 
 ## 7. 验收条件对照
 
@@ -119,6 +120,7 @@ priority（1 最高 .. 4 最低）→ 稳定的目标键字符串升序
 | 严格限制 A\* 调用总数 | 每人 6 次 / 每 pass 12 次 | `dispatch_path_calls_bounded` |
 | 交互格探测分别计入预算 | `_budgeted_find_path()` 每次调用计数 | `approach_probes_are_charged` |
 | 不新增通用任务框架 / 跨帧队列 / 全局路径缓存 | 无新增结构；排序在既有 pass 内完成 | 代码审查 |
+| 不可达候选仍向 HUD 解释原因 | 测量阶段记录最后一次导航失败原因 | `unreachable_candidate_keeps_reason` |
 | 不改动其他系统 | 只改调度测量与排序；预留/提交/存档/导航未动 | 全部回归套件 |
 
 ## 8. 设计取舍

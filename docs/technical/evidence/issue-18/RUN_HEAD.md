@@ -2,9 +2,9 @@
 
 **Branch:** `feat/issue-18-path-cost-ranking`
 **Base:** `origin/main` `fb69f8c` (merge of PR #17)
-**Code + tests commit (head of the evidence):** `5c1a22183e7f5075027b93c970b8b511665d8016` (`5c1a221`)
+**Code + tests commit (head of the evidence):** `1c64705b7d12e5e32baca22110f61bd4ad55dc3c` (`1c64705`)
 
-Every log and JSON report in this directory was produced from `5c1a221` on a
+Every log and JSON report in this directory was produced from `1c64705` on a
 clean working tree. The only commits after it are documentation-only (this file,
 `issue-18-path-cost-ranking.md`, `pr_description.md`, and the index updates); the
 PR head from GitHub is authoritative.
