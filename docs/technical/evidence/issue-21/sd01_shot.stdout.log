@@ -5,7 +5,7 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [WORK_SHOT_CHECKS]
 [PASS] shot_dispatch_state claims={ "mine:3,1": "worker-a", "research:deep_drilling": "worker-b" } memory_ore=3 bench=true A=working/
 [PASS] shot_dispatch E:/Unbroken-Frontier/docs/technical/evidence/issue-21/sd01_dispatch.png
-[PASS] shot_progress_visible state=working progress=0.457
+[PASS] shot_progress_visible state=working progress=0.425
 [PASS] shot_working E:/Unbroken-Frontier/docs/technical/evidence/issue-21/sd01_working.png
 [PASS] shot_mining_off E:/Unbroken-Frontier/docs/technical/evidence/issue-21/sd01_mining_off.png
 [PASS] shot_ranking_incomplete_visible ranking='ranking incomplete: path call budget exhausted' state=moving to work

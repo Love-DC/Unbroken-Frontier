@@ -19,7 +19,7 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] harvest_keeps_roots_and_patch  (species=1 roots=true)
 [PASS] harvest_regrows_over_time  (biomass=20.50 after 10s)
 [PASS] growth_capped_at_max  (biomass=24.00 max=24.00)
-[PASS] paused_clock_stops_growth  (biomass 20.00 -> 20.00, time=211.5)
+[PASS] paused_clock_stops_growth  (biomass 20.00 -> 20.00, time=211.4)
 [PASS] uproot_removes_patch  (species=0 roots=false)
 [PASS] uprooted_does_not_regrow  (species=0 after 200s)
 [PASS] corruption_fixture_cell  (tile=(36, 100))
@@ -64,20 +64,22 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] cross_history_backlog_drained  (drained=15/15 target_cursor=300.0 neighbor_cursor=300.0)
 [PASS] cross_history_target_paths_identical  (mismatches=[])
 [PASS] cross_history_neighbor_paths_identical  (mismatches=[])
+[PASS] cross_history_budget_bounded_in_real_streamer  (budget=4 backlog=104 slices=[4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4] max=4 early=4 late=4 deferred=7)
+[PASS] cross_history_views_reused_not_rebuilt  (views=49 created_total=50 late_rebuilds=0)
 [PASS] edited_chunk_writes_terrain  (fields=["key", "coord", "tiles_b64", "surface_ore_ids_b64", "surface_ore_remaining_b64", "ground_ore_ids_b64", "ground_ore_counts_b64", "ecology", "modified"])
 [PASS] edited_chunk_is_not_downgraded  (fields=["key", "coord", "tiles_b64", "surface_ore_ids_b64", "surface_ore_remaining_b64", "ground_ore_ids_b64", "ground_ore_counts_b64", "ecology", "modified"])
 [PASS] ambient_chunk_stays_sparse  (fields=["key", "coord", "ecology_only", "ecology", "modified"])
 [PASS] persistence_fixture_cell  (tile=(37, 100))
 [PASS] save_slot_ok
 [PASS] save_records_ecology_version  (ecology=1.0 generator=2.0)
-[PASS] save_chunk_carries_ecology  (record=true plants=3)
+[PASS] save_chunk_carries_ecology  (record=true plants=6)
 [PASS] load_slot_ok
 [PASS] load_restores_biomass  (biomass=17.00 expected=17.00)
 [PASS] load_restores_corruption  (corruption=true)
 [PASS] fixture_chunk_unloaded  (chunk=(1, 3))
 [PASS] unloaded_chunk_staged  (session=eco_main)
 [PASS] unload_reload_preserves_state  (species=1 biomass=17.00 expected=17.00)
-[PASS] natural_catch_up_ran  (rounds=16 slices=930 backlog=0)
+[PASS] natural_catch_up_ran  (rounds=17 slices=922 backlog=0)
 [PASS] natural_seedling_exists  (tile=(51, 97))
 [PASS] natural_change_is_not_a_terrain_edit  (modified=false ecology_dirty=true)
 [PASS] natural_save_ok
@@ -111,6 +113,6 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] fog_file_b_cold_read_matches_live  (cold=32 live=32 wrote=32)
 [PASS] live_invariant_no_plant_on_corruption  (no cell is both corrupted and vegetated in chunk (1, 3))
 [PASS] fixtures_written  (9 slots under user://saves/)
-[ECO_RESULT] total=109 failed=0 ok=true
+[ECO_RESULT] total=111 failed=0 ok=true
 
 exit=0 cmd=Godot_v4.7.2-stable_win64_console.exe --path . res://scenes/dev/plant_ecology_test.tscn -- --uf-eco-mode=full --uf-mvp-hud

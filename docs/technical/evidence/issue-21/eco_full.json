@@ -92,6 +92,10 @@
       "detail": "drained=15/15 target_cursor=300.0 neighbor_cursor=300.0",
       "ok": true
     },
+    "cross_history_budget_bounded_in_real_streamer": {
+      "detail": "budget=4 backlog=104 slices=[4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4] max=4 early=4 late=4 deferred=7",
+      "ok": true
+    },
     "cross_history_budget_preserved": {
       "detail": "slices=2 backlog=13",
       "ok": true
@@ -110,6 +114,10 @@
     },
     "cross_history_target_paths_identical": {
       "detail": "mismatches=[]",
+      "ok": true
+    },
+    "cross_history_views_reused_not_rebuilt": {
+      "detail": "views=49 created_total=50 late_rebuilds=0",
       "ok": true
     },
     "dispersal_chunk_available": {
@@ -325,7 +333,7 @@
       "ok": true
     },
     "natural_catch_up_ran": {
-      "detail": "rounds=16 slices=930 backlog=0",
+      "detail": "rounds=17 slices=922 backlog=0",
       "ok": true
     },
     "natural_change_is_not_a_terrain_edit": {
@@ -369,7 +377,7 @@
       "ok": true
     },
     "paused_clock_stops_growth": {
-      "detail": "biomass 20.00 -> 20.00, time=211.5",
+      "detail": "biomass 20.00 -> 20.00, time=211.4",
       "ok": true
     },
     "persistence_fixture_cell": {
@@ -385,7 +393,7 @@
       "ok": true
     },
     "save_chunk_carries_ecology": {
-      "detail": "record=true plants=3",
+      "detail": "record=true plants=6",
       "ok": true
     },
     "save_records_ecology_version": {
@@ -438,21 +446,28 @@
     }
   },
   "ecology": {
-    "active_chunks": 47,
+    "active_chunks": 42,
     "backlog": 0,
     "chunks": 2,
     "corruption_cleared_total": 27,
-    "grown": 388,
-    "grown_total": 28908,
-    "initialized": 1,
+    "grown": 588,
+    "grown_total": 28795,
+    "history_budget": 4,
+    "history_budget_deferred": 0,
+    "history_budget_deferred_total": 135,
+    "history_slices": 0,
+    "history_view_created": 0,
+    "history_view_created_total": 81,
+    "history_views": 23,
+    "initialized": 2,
     "last_tick": {},
-    "plant_erased_ops": 366,
+    "plant_erased_ops": 367,
     "plant_overlay_attached": true,
-    "plant_set_ops": 453,
+    "plant_set_ops": 455,
     "slices": 0,
     "spreads": 0,
-    "spreads_total": 1305,
-    "ticks": 31,
+    "spreads_total": 1449,
+    "ticks": 64,
     "timing": "player",
     "world_time": 0.0
   },
@@ -463,6 +478,6 @@
   "mode": "full",
   "ok": true,
   "seed": 20261130,
-  "total": 109,
+  "total": 111,
   "world_time": 0.0
 }

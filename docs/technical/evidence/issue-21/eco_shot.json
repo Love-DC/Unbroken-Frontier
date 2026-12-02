@@ -30,18 +30,29 @@
     }
   },
   "ecology": {
-    "active_chunks": 36,
+    "active_chunks": 40,
     "backlog": 0,
     "chunks": 2,
     "corruption_cleared_total": 12,
     "grown": 336,
     "grown_total": 2191,
+    "history_budget": 4,
+    "history_budget_deferred": 0,
+    "history_budget_deferred_total": 0,
+    "history_slices": 0,
+    "history_view_created": 0,
+    "history_view_created_total": 0,
+    "history_views": 0,
     "initialized": 2,
     "last_tick": {
-      "active_chunks": 36,
+      "active_chunks": 40,
       "backlog": 0,
       "chunks": 2,
       "grown": 336,
+      "history_budget": 4,
+      "history_budget_deferred": 0,
+      "history_slices": 0,
+      "history_view_created": 0,
       "initialized": 2,
       "slices": 0,
       "spreads": 0
@@ -54,7 +65,7 @@
     "spreads_total": 0,
     "ticks": 6,
     "timing": "player",
-    "world_time": 1.69073033333333
+    "world_time": 1.55124033333333
   },
   "ecology_generator": 2,
   "ecology_schema": 1,
@@ -64,5 +75,5 @@
   "ok": true,
   "seed": 20261130,
   "total": 7,
-  "world_time": 1.69073033333333
+  "world_time": 1.55124033333333
 }
