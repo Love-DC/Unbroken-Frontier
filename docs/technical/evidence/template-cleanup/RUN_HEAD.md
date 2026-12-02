@@ -1,6 +1,6 @@
 # 模板清理交付记录（Issue #23 / stacked PR）
 
-**分支：** `chore/remove-template-shell`；原始清理提交基于 PR #22 head `f9ef9b4`，复审 `6157518894` 后已合并 PR #22 最终 head `ddbd0d7`（集成提交 `29ff036`）。
+**分支：** `chore/remove-template-shell`；原始清理提交基于 PR #22 head `f9ef9b4`，复审 `6157518894` 后合并 PR #22 head `ddbd0d7`（集成提交 `29ff036`），复审 `6158124615` 后再次合并 PR #22 head `b8fa995`（集成提交 `137e167`，含历史基线缓存 LRU）。
 **Base：** `feat/issue-21-plant-ecology`（stacked PR，当前 head 已包含 PR #22 全部代码与证据）
 **依赖：** [PR #22](https://github.com/Love-DC/Unbroken-Frontier/pull/22) 的植物生态代码原样保留，本分支只做工程身份、入口、模板删除、路径迁移与文档同步。复审指出的新增 `plant_history_view.gd` / `.uid` 已随最终 PR #22 代码迁入 `godot/scripts/world/`。
 **引擎：** Godot `4.7.2.stable.official.ed1daf0bf`，Windows 10；二进制 `D:/工具/Godot_v4.7.2-stable_win64_console.exe`
@@ -54,18 +54,20 @@
 | 工程重新导入 | `Godot ... --headless --path . --editor --quit`（先删除 `.godot` 缓存） | `exit=0`，无 Missing Resource / Missing Script / Autoload 错误；日志 `godot_import.console.log` |
 | 正式入口无头启动 | `Godot ... --headless --path . --quit-after 120` | `exit=0`，只有 `[vortarisecs] world created`；日志 `entry_headless.console.log` |
 | 正式入口图形运行 | `Godot ... --path . --script res://scripts/dev/_capture_entry.gd -- <evidence>/entry_`（临时截图助手，跑完已删除，不进仓库） | `exit=0`；截图 `entry_startup.png`、`entry_running.png`，日志 `entry_capture.console.log` |
-| 生态 / 存档 / 迷雾 / 回归 15 套 | `bash .workbuddy/tmp/run_issue21_evidence.sh`（脚本内 `PROJ=E:/Unbroken-Frontier/godot`） | 全部 `exit=0`，**814 条断言全绿**，见下 |
+| 生态 / 存档 / 迷雾 / 回归 15 套 | `bash .workbuddy/tmp/run_issue21_evidence.sh`（脚本内 `PROJ=E:/Unbroken-Frontier/godot`） | 全部 `exit=0`，**819 条断言全绿**，见下 |
 
 15 套结果（以清理后的 `godot/` 路径重新执行，不是沿用旧结果）：
 
 | 套件 | 结果 |
 |---|---|
-| 生态 full / legacy / broken / shot | 111/111、12/12、8/8、7/7 |
+| 生态 full / legacy / broken / shot | 116/116、12/12、8/8、7/7 |
 | SDD-01 full / verify / broken / dup / shot | 75/75、5/5、4/4、2/2、7/7 |
 | MVP-01 / SimulationClock / Navigation | 31 checks、27/27、31/31 |
 | MVP-02A / 02B / 02C-A | 178/178、150/150、166/166 |
 
 逐项日志与机器可读报告仍在 `docs/technical/evidence/issue-21/`（该目录的日志在本轮被同一套测试以新路径重写；JSON 报告从新的 `%APPDATA%/Godot/app_userdata/Unbroken Frontier/` 复制）。
+
+这一轮新增的 5 条断言全部关于 PR #22 复审 `6158124615` 的历史基线缓存上限（`baseline_cache_*`）。合并 `137e167` 后，脚本树与 base（`feat/issue-21-plant-ecology`）逐文件比对只差两处有意的入口适配（`colony_exploration.gd` 的 `autoload_save_if_exists`、`exploration_hud.gd` 的 `always_visible`）和三个模板状态脚本的删除；没有把 PR #22 的功能改动重复引入一次。
 
 ## 证据文件
 

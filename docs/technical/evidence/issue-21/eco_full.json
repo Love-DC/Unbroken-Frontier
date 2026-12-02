@@ -466,7 +466,7 @@
     }
   },
   "ecology": {
-    "active_chunks": 48,
+    "active_chunks": 49,
     "backlog": 0,
     "baseline_cache_limit": 256,
     "baseline_cache_size": 256,
@@ -474,7 +474,7 @@
     "chunks": 2,
     "corruption_cleared_total": 27,
     "grown": 471,
-    "grown_total": 29337,
+    "grown_total": 29350,
     "history_budget": 4,
     "history_budget_deferred": 0,
     "history_budget_deferred_total": 135,

@@ -6,7 +6,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] state_visible center=2
 [PASS] state_unexplored far=0
 [PASS] right_click_command_accepted 
-[PASS] right_click_move from=(24.0, 24.0) to=(251.2586, 8.0)
+[PASS] right_click_move from=(24.0, 24.0) to=(238.4, 8.0)
 [PASS] reveal_on_move target=2
 [PASS] state_explored_dim old=1
 [PASS] explored_tile_rendered_dim kind=dim
