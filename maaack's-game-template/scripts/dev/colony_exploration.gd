@@ -536,7 +536,16 @@ func _release_finished_manual_claims() -> void:
 		if not bool(colonist.get("has_work_target")) or str(colonist.get("work_source")) != "manual":
 			done.append(str(id))
 	for id in done:
-		_release_manual(str(id))
+		var colonist_id: String = str(id)
+		# A manual order ends exactly like an automatic one: when the colonist
+		# stopped itself because its path could not be re-planned, that
+		# navigation reason is the only explanation the player gets. Consume it
+		# here as well, otherwise the HUD falls back to a generic line and the
+		# manual case looks like it failed for no reason.
+		var abort_reason: String = _take_abort_reason(colonist_id)
+		_release_manual(colonist_id)
+		if abort_reason != "":
+			_note(colonist_id, "work stopped: " + abort_reason)
 
 
 func _take_abort_reason(colonist_id: String) -> String:

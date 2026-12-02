@@ -412,6 +412,7 @@ func _run_full() -> void:
 	await _check_path_failure_stops_work()
 	await _check_no_remote_commit()
 	await _check_research_path_failure()
+	await _check_manual_path_failure_reason()
 	await _check_manual_exclusivity()
 	await _check_manual_preempt()
 	await _check_offscreen_work()
@@ -882,6 +883,83 @@ func _check_research_path_failure() -> void:
 		is_equal_approx(seconds_after, seconds_before) and _note_for(WORKER_A, "work stopped"),
 		"seconds=%.3f->%.3f notes=%s" % [seconds_before, seconds_after,
 			str(_controller.call("work_note_history", WORKER_A))])
+	_controller.call("debug_unblock_tile", interact)
+	_controller.call("debug_reset_work_state")
+
+
+## 15b. A manual order that cannot be re-planned must explain itself in exactly
+##      the words an automatic one does. The player ordered this job, so the
+##      navigation reason is the only thing that tells them why it stopped; a
+##      generic "work target ended" (or nothing at all) hides the cause.
+func _check_manual_path_failure_reason() -> void:
+	# 15b-1: manual mining.
+	await _fresh(SLOT_PATH)
+	await _plant_ore_observed(ORE, 4)
+	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
+	_controller.call("set_colonist_work_period", 0, 0.2)
+	# Automatic work stays off for this fixture: the check is about the manual
+	# order's own reservation, not about who wins the next dispatch pass.
+	_set_priority(WORKER_A, "mining", 0)
+	_set_priority(WORKER_A, "research", 0)
+	_controller.call("select_colonist", 0)
+	var ordered: bool = bool(_controller.call("command_selected_mine", ORE))
+	await _wait_frames(1)
+	var tiles: Array = _path_tiles(0)
+	# The second path entry is the interaction cell itself, so blocking it makes
+	# the re-plan fail with `target_blocked` instead of detouring around a wall.
+	var next_tile: Vector2i = ORE
+	if tiles.size() > 1:
+		next_tile = tiles[1] as Vector2i
+	var manual_owner: bool = _claim("mine:3,1") == WORKER_A
+	var ore_before: int = _remaining(ORE)
+	var ground_before: int = _ground(ORE)
+	var blocked: bool = bool(_controller.call("debug_block_tile", next_tile))
+	var released: bool = await _wait_until(func() -> bool:
+		return _claim("mine:3,1") == "" and not bool(_row(WORKER_A).get("manual", false)), 180)
+	await _wait_frames(30)
+	var row: Dictionary = _row(WORKER_A)
+	_check("manual_path_failure_stops_work",
+		ordered and manual_owner and blocked and released and str(row.get("state", "")) != "working",
+		"ordered=%s owner=%s blocked=%s released=%s state=%s" % [str(ordered), str(manual_owner),
+			str(blocked), str(released), str(row.get("state", ""))])
+	_check("manual_path_failure_keeps_reason",
+		_note_for(WORKER_A, "work stopped") and _note_for(WORKER_A, "target_blocked"),
+		"notes=%s" % str(_controller.call("work_note_history", WORKER_A)))
+	_check("manual_path_failure_no_ore",
+		_remaining(ORE) == ore_before and _ground(ORE) == ground_before,
+		"ore=%d->%d ground=%d->%d" % [ore_before, _remaining(ORE), ground_before, _ground(ORE)])
+	_controller.call("debug_unblock_tile", next_tile)
+	_controller.call("debug_reset_work_state")
+
+	# 15b-2: the same rule for a manual research order.
+	await _fresh(SLOT_PATH)
+	var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH)
+	var bench_id: String = str(placed.get("id", ""))
+	var interact: Vector2i = _controller.get("colony").call("building_interact_tile", bench_id)
+	_controller.call("teleport_colonist", 0, _tile_center(interact + Vector2i(-1, 0)))
+	_controller.call("set_colonist_work_period", 0, 0.2)
+	_set_priority(WORKER_A, "mining", 0)
+	_set_priority(WORKER_A, "research", 0)
+	_controller.call("select_colonist", 0)
+	var research_order: Dictionary = _controller.call("command_selected_research", bench_id, TECH)
+	var key: String = "research:%s" % TECH
+	await _wait_frames(1)
+	var research_owner: bool = _claim(key) == WORKER_A
+	var seconds_before: float = _research_seconds(TECH)
+	var blocked_interact: bool = bool(_controller.call("debug_block_tile", interact))
+	var released_research: bool = await _wait_until(func() -> bool:
+		return _claim(key) == "" and not bool(_row(WORKER_A).get("manual", false)), 180)
+	await _wait_frames(30)
+	_check("manual_research_path_failure_stops_work",
+		bool(research_order.get("ok", false)) and research_owner and blocked_interact and released_research,
+		"ok=%s owner=%s blocked=%s released=%s" % [str(research_order.get("ok", false)),
+			str(research_owner), str(blocked_interact), str(released_research)])
+	_check("manual_research_path_failure_keeps_reason",
+		_note_for(WORKER_A, "work stopped") and _note_for(WORKER_A, "target_blocked"),
+		"notes=%s" % str(_controller.call("work_note_history", WORKER_A)))
+	_check("manual_research_path_failure_no_progress",
+		is_equal_approx(_research_seconds(TECH), seconds_before),
+		"seconds=%.3f->%.3f" % [seconds_before, _research_seconds(TECH)])
 	_controller.call("debug_unblock_tile", interact)
 	_controller.call("debug_reset_work_state")
 
