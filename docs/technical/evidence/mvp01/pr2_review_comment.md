@@ -143,7 +143,7 @@ PR body 仍是旧版 Headless 20、Graphical 25、5 张截图。请同步到本�
 但仍有两处旧表述未同步：
 
 1. `docs/technical/mvp01-acceptance.md` 的核心实现方式仍写着擦除通过 `erase_chunk_partial()` "分帧进行"。
-2. `maaack's-game-template/scripts/world/chunk_streamer.gd` 文件头注释仍写着 erase "continued on later frames"，以及 re-enter 会重绘"partially erased cells"。
+2. `godot/scripts/world/chunk_streamer.gd` 文件头注释仍写着 erase "continued on later frames"，以及 re-enter 会重绘"partially erased cells"。
 
 请仅修正文档/注释措辞，准确说明：
 - erase 请求进入统一 FIFO 队列；

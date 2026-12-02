@@ -31,7 +31,7 @@
 
 ### 测试命令与真实结果
 
-环境：Godot Engine v4.7.2 stable（`ed1daf0bf`），Windows 10；`G=D:/工具/Godot_v4.7.2-stable_win64_console.exe`，`P=E:/Unbroken-Frontier/maaack's-game-template`，`S=res://scenes/dev/simulation_clock_test.tscn`。
+环境：Godot Engine v4.7.2 stable（`ed1daf0bf`），Windows 10；`G=D:/工具/Godot_v4.7.2-stable_win64_console.exe`，`P=E:/Unbroken-Frontier/godot`，`S=res://scenes/dev/simulation_clock_test.tscn`。
 正式结果全部来自审查修复提交 `ac47cdb`。
 
 ```

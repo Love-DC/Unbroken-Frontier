@@ -19,7 +19,7 @@ GitHub is the authoritative final SHA.
 
 Test engine: Godot Engine v4.7.2.stable.official.ed1daf0bf (Windows 10)
 Binary: D:/工具/Godot_v4.7.2-stable_win64_console.exe
-Working directory: E:/Unbroken-Frontier/maaack's-game-template
+Working directory: E:/Unbroken-Frontier/godot
 
 Modes:
   simulation_clock_test.tscn -- --uf-clock-mode=full          27/27 (headless and graphical)

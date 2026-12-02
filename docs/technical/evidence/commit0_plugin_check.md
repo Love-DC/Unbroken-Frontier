@@ -14,7 +14,7 @@ Commit ID：dd787a2（chore: stabilize project baseline）
 | `--path <P> --quit-after 180 --verbose` | 0 | `commit0_f5.log` |
 | `--path <P> --scene res://spikes/commit0_shot/shot.tscn --quit-after 400` | 0 | `commit0_shot.log` / `commit0_f5.png` |
 
-`<P>` = `E:/Unbroken-Frontier/maaack's-game-template`
+`<P>` = `E:/Unbroken-Frontier/godot`
 
 ## 错误扫描
 
@@ -50,4 +50,4 @@ GLoot 3.0.2 目录已提交但**未启用**（不在 `[editor_plugins] enabled`�
 
 ## 截图
 
-`commit0_f5.png`：Godot 引擎启动画面（opening.tscn），引擎内 `Viewport.get_texture().get_image().save_png()` 生成，非 OS 级截屏。
+`commit0_f5.png`：历史截图，当时的 Godot 引擎启动画面（`opening.tscn`）；该模板场景已在模板清理中移除，现默认入口为 `godot/scenes/game/colony_world.tscn`。截图由引擎内 `Viewport.get_texture().get_image().save_png()` 生成，非 OS 级截屏。

@@ -24,8 +24,8 @@ Godot：4.7.2-stable official，Windows，gl_compatibility
 ## 2. 执行命令
 
 ```text
-<GODOT_CONSOLE> --headless --path "E:/Unbroken-Frontier/maaack's-game-template" --editor --quit
-<GODOT_CONSOLE> --headless --path "E:/Unbroken-Frontier/maaack's-game-template" \
+<GODOT_CONSOLE> --headless --path "E:/Unbroken-Frontier/godot" --editor --quit
+<GODOT_CONSOLE> --headless --path "E:/Unbroken-Frontier/godot" \
   --scene "res://scenes/dev/tile_budget_test.tscn"
 ```
 

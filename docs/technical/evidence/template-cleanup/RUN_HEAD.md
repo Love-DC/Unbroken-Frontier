@@ -1,0 +1,80 @@
+# 模板清理交付记录（Issue #23 / stacked PR）
+
+**分支：** `chore/remove-template-shell`，从 PR #22 head `f9ef9b4` 创建
+**Base：** `feat/issue-21-plant-ecology`（stacked PR，等 PR #22 合并后再改 base）
+**依赖：** [PR #22](https://github.com/Love-DC/Unbroken-Frontier/pull/22) 的植物生态代码原样保留，本分支只做工程身份、入口、模板删除、路径迁移与文档同步。
+**引擎：** Godot `4.7.2.stable.official.ed1daf0bf`，Windows 10；二进制 `D:/工具/Godot_v4.7.2-stable_win64_console.exe`
+**工作目录：** `E:/Unbroken-Frontier/godot`（原 `maaack's-game-template/`）
+
+以下是**本地 Godot 实跑**结果。本仓库没有 GitHub Actions workflow run / status check，不能表述为 CI 通过。
+
+## 清理前后入口
+
+| | 工程目录 | 工程名 | `run/main_scene` | 启动后看到 |
+|---|---|---|---|---|
+| 前 | `maaack's-game-template/` | `Maaack's Game Template` | `res://scenes/opening/opening.tscn` | Godot Logo Opening → Maaack 主菜单 → `Example Level #1`（Press To Win / Lose） |
+| 后 | `godot/` | `Unbroken Frontier` | `res://scenes/game/colony_world.tscn` | 直接进入殖民地原型：区块地形、2 名殖民者、摄像机、战争迷雾、地表矿与植物层，HUD 默认可见 |
+
+新入口不是把 `colony_exploration_test.tscn` 改名：它单独写在 `godot/scenes/game/colony_world.tscn`，节点为根 `Node2D`（`scripts/dev/colony_exploration.gd`）+ `Camera2D` + `TileMapLayer` / `OreLayer` / `PlantLayer` + `ChunkStreamer` + 两个殖民者 + `HUD`；**不挂 `ExplorationDriver` 或任何测试 Driver**。
+
+为了让正式入口自洽，只给两个已有脚本加了可选导出项（默认关闭，dev 场景行为不变）：
+
+- `colony_exploration.gd`：`autoload_save_if_exists`，存档存在时在启动时走真实 `load_world()`；
+- `exploration_hud.gd`：`always_visible`，正式入口默认显示 HUD。
+
+## 删除清单与依赖依据
+
+删除前逐项全仓搜索了 `.gd` / `.tscn` / `.tres` / `.godot` 与文档引用；模板场景树内部互相引用形成一个闭合集合，项目自有 `scripts/world/`、`scripts/ecs/`、`scripts/dev/`、`systems/`、`data/`、`spikes/` 与所有 `scenes/dev/*` 对其**零引用**。
+
+| 删除内容 | 依据 |
+|---|---|
+| `scenes/opening/`、`scenes/menus/`、`scenes/windows/`、`scenes/loading_screens/`、`scenes/credits/`、`scenes/end_credits/` | 只被彼此、模板 `game.tscn` 和已删除的 `addons/maaacks_game_template` 引用；项目代码零引用 |
+| `scenes/game/game.tscn`、`game_pixel_art_ui.tscn`、`levels/level_1..3`、`tutorials/`、`game/scripts/` | 模板 `LevelLoader` / `SceneLister` 流程；`Press To Win` / `Press To Lose` / Tutorial 都在这里；项目代码零引用 |
+| `scripts/game_state.gd`、`level_state.gd`、`level_and_state_manager.gd`（含 `.uid`） | 只被上面模板场景与彼此引用；项目自己的存档状态由 `colony_state.gd` / `world_save.gd` 承担 |
+| 插件：`maaacks_game_template`、`plugin_updater`、`maaacks_scene_loader`、`maaacks_music_controller`、`maaacks_ui_sound_controller`、`beehave`、`dialogue_manager`、`phantom_camera`、`gloot`、`clean_copy_examples` | 全仓引用只在 `project.godot`（autoload / plugin / 向导配置）与模板场景/插件互相之间；项目代码零引用。其 7 个 Autoload 与全部模板配置段一并删除 |
+| `resources/themes/` 及其它模板资源目录、`media/`、`assets/{godot_engine_logo,git_logo,plugin_logo}` | 只被模板场景 / 模板文档 / 安装向导引用；项目代码零引用 |
+| `icon.png`、`icon.png.import` | 模板默认图标，唯一引用是 `project.godot` 的 `config/icon`；没有已确认的项目图标，按用户规定移除引用并用 Godot 默认图标 |
+| `godot/docs/`（模板使用文档）、`AGENTS.md`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`script_templates/`、`override.cfg` | 纯模板安装 / 投稿 / 编辑器模板内容；`override.cfg` 与 `project.godot` 的输入配置重复 |
+| `project.godot` 中的 `[autoload]`、`[clean_copy_examples]`、`[internationalization]`、`[maaacks_*]`、`[plugin_updater]`、`config/icon` | 上述删除项的唯一活动配置入口 |
+
+**保留的第三方插件：** 只有 `addons/vortarisecs`。它是 `scripts/ecs/vecs_backend.gd` 使用的 `VECS` 引擎单例提供者，且 `scripts/dev/auto_sweep.gd:35` 直接加载其 `ecs_overlay.tscn`。没有因为名字或"第三方"身份删除 ECS 插件，也没有重写它。
+
+**保留的开发/测试资产：** `scenes/dev/*`、`scripts/dev/*`、`scripts/world/*`、`scripts/ecs/*`、`systems/`、`data/`、`spikes/` 全部保留，自动化测试可独立运行。
+
+**保留的许可：** `LICENSE.txt` 与重写后的 `ATTRIBUTION.md`（只保留 Godot 与 VortarisECS 归因，并说明模板素材已删除）。
+
+## 路径迁移
+
+`git mv "maaack's-game-template" godot`，仓库根目录的 `docs/` 保持原位，没有把整个仓库扁平化。随后修正了 22 个已跟踪文档（各 Issue / MVP / SDD 的 RUN_HEAD、pr_description、review、spec 与 evidence 文档）和本地测试脚本 `.workbuddy/tmp/run_issue21_evidence.sh` 中的硬编码旧目录名。`git grep "maaack's-game-template"` 在已跟踪文件中返回 0 条；`godot/` 内活动文件也不再含模板场景路径。历史截图说明里明确标注了"当时的 opening.tscn 已在模板清理中移除"。
+
+## 验证命令与结果
+
+| 检查 | 命令（工作目录 `E:/Unbroken-Frontier/godot`） | 结果 |
+|---|---|---|
+| 工程重新导入 | `Godot ... --headless --path . --editor --quit`（先删除 `.godot` 缓存） | `exit=0`，无 Missing Resource / Missing Script / Autoload 错误；日志 `godot_import.console.log` |
+| 正式入口无头启动 | `Godot ... --headless --path . --quit-after 120` | `exit=0`，只有 `[vortarisecs] world created`；日志 `entry_headless.console.log` |
+| 正式入口图形运行 | `Godot ... --path . --script res://scripts/dev/_capture_entry.gd -- <evidence>/entry_`（临时截图助手，跑完已删除，不进仓库） | `exit=0`；截图 `entry_startup.png`、`entry_running.png`，日志 `entry_capture.console.log` |
+| 生态 / 存档 / 迷雾 / 回归 15 套 | `bash .workbuddy/tmp/run_issue21_evidence.sh`（脚本内 `PROJ=E:/Unbroken-Frontier/godot`） | 全部 `exit=0`，**806 条断言全绿**，见下 |
+
+15 套结果（以清理后的 `godot/` 路径重新执行，不是沿用旧结果）：
+
+| 套件 | 结果 |
+|---|---|
+| 生态 full / legacy / broken / shot | 103/103、12/12、8/8、7/7 |
+| SDD-01 full / verify / broken / dup / shot | 75/75、5/5、4/4、2/2、7/7 |
+| MVP-01 / SimulationClock / Navigation | 31 checks、27/27、31/31 |
+| MVP-02A / 02B / 02C-A | 178/178、150/150、166/166 |
+
+逐项日志与机器可读报告仍在 `docs/technical/evidence/issue-21/`（该目录的日志在本轮被同一套测试以新路径重写；JSON 报告从新的 `%APPDATA%/Godot/app_userdata/Unbroken Frontier/` 复制）。
+
+## 证据文件
+
+- `entry_startup.png`：正式入口启动后约 90 帧；`entry_running.png`：继续运行约 300 帧后的 HUD 与殖民地世界；
+- `godot_import.console.log`、`entry_headless.console.log`、`entry_capture.console.log`：原始控制台输出；
+- `docs/technical/evidence/issue-21/*.stdout.log` / `.stderr.log` / `eco_*.json`：15 套自动化测试的命令、退出码与结果。
+
+## 已知边界
+
+- 这是**原型入口**，不是正式主菜单/加载页/结算页/美术资产；按任务要求不做这些设计。
+- 工程名改变后 Godot 的用户数据目录从 `.../Maaack's Game Template/` 变为 `.../Unbroken Frontier/`，所以旧的本地存档不会自动出现在新目录下。这是 Godot 按 `config/name` 分目录的行为，不属于代码回归；测试槽在新目录下重新生成并全部通过。
+- 历史证据文档里出现的 `opening.tscn` 是对过去某次运行的记录，已加注说明；活动配置与默认启动流程不再引用它。

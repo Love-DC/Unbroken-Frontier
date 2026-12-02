@@ -33,7 +33,7 @@
       "ok": true
     },
     "legacy_world_time_preserved": {
-      "detail": "world_time=500.23",
+      "detail": "world_time=500.24",
       "ok": true
     },
     "sparse_record_loads": {
@@ -50,31 +50,31 @@
     }
   },
   "ecology": {
-    "active_chunks": 4,
+    "active_chunks": 3,
     "backlog": 46,
     "chunks": 2,
     "corruption_cleared_total": 0,
-    "grown": 431,
-    "grown_total": 431,
+    "grown": 525,
+    "grown_total": 525,
     "initialized": 2,
     "last_tick": {
-      "active_chunks": 4,
+      "active_chunks": 3,
       "backlog": 46,
       "chunks": 2,
-      "grown": 431,
+      "grown": 525,
       "initialized": 2,
       "slices": 4,
-      "spreads": 4
+      "spreads": 7
     },
     "plant_erased_ops": 0,
     "plant_overlay_attached": true,
     "plant_set_ops": 0,
     "slices": 4,
-    "spreads": 4,
-    "spreads_total": 4,
+    "spreads": 7,
+    "spreads_total": 7,
     "ticks": 1,
     "timing": "player",
-    "world_time": 500.272561666667
+    "world_time": 500.292518666667
   },
   "ecology_generator": 2,
   "ecology_schema": 1,
@@ -84,5 +84,5 @@
   "ok": true,
   "seed": 20261130,
   "total": 12,
-  "world_time": 500.272561666667
+  "world_time": 500.292518666667
 }

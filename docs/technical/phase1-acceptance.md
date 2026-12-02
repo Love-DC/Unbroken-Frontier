@@ -38,12 +38,12 @@
 
 ## 4. 主要交付文件
 
-- `maaack's-game-template/scripts/ecs/`：ECSWorld 门面、VECSBackend、NativeBackend、门面自测。
-- `maaack's-game-template/scripts/world/`：区块坐标/数据/生成器/后台任务/流式加载/视图/WorldSave/两个断言测试。
-- `maaack's-game-template/scripts/dev/`：HUD 与自动扫掠。
-- `maaack's-game-template/scenes/dev/world_streaming_test.tscn`：可运行演示场景。
-- `maaack's-game-template/spikes/ecs_api_probe/`：ECS API 探针。
-- `maaack's-game-template/systems/`、`data/`：后续系统接口空壳与数据目录（本阶段无玩法逻辑）。
+- `godot/scripts/ecs/`：ECSWorld 门面、VECSBackend、NativeBackend、门面自测。
+- `godot/scripts/world/`：区块坐标/数据/生成器/后台任务/流式加载/视图/WorldSave/两个断言测试。
+- `godot/scripts/dev/`：HUD 与自动扫掠。
+- `godot/scenes/dev/world_streaming_test.tscn`：可运行演示场景。
+- `godot/spikes/ecs_api_probe/`：ECS API 探针。
+- `godot/systems/`、`data/`：后续系统接口空壳与数据目录（本阶段无玩法逻辑）。
 - `docs/technical/`：本报告、探针报告与 `evidence/` 证据目录。
 
 ## 5. 性能数据（最终回归）

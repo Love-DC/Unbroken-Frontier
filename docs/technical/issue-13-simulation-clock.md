@@ -91,7 +91,7 @@ PR #14 审查另指出两个残余问题，本轮已修复：
 ## 5. 实测结果
 
 环境：Godot Engine v4.7.2 stable（`ed1daf0bf`），Windows 10；二进制 `D:/工具/Godot_v4.7.2-stable_win64_console.exe`。
-工作目录：`E:/Unbroken-Frontier/maaack's-game-template`。最终工作树提交映射见 `evidence/issue-13/RUN_HEAD.md`。
+工作目录：`E:/Unbroken-Frontier/godot`。最终工作树提交映射见 `evidence/issue-13/RUN_HEAD.md`。
 
 | 运行 | 命令要点 | 结果 |
 | --- | --- | --- |

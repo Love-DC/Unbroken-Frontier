@@ -52,9 +52,7 @@ ERROR: [WorldSave:mvp02b_ore] cannot replace user://saves/mvp02b_ore/world.json 
    GDScript backtrace (most recent call first):
        [0] _fail (res://scripts/world/world_save.gd:225)
        [1] save_world (res://scripts/world/world_save.gd:192)
-       [2] _commit_session (res://scripts/dev/colony_exploration.gd:1896)
-       [3] save_slot (res://scripts/dev/colony_exploration.gd:1922)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:1904)
+       [3] save_slot (res://scripts/dev/colony_exploration.gd:1930)
        [4] _run_cluster_checks (res://scripts/dev/ore_loop_driver.gd:965)
        [5] _wait_until (res://scripts/dev/ore_loop_driver.gd:123)
-ERROR: Capture not registered: 'beehave'.
-   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

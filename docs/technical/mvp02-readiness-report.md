@@ -4,7 +4,7 @@
 用途：为 GPT 制定 MVP-02 开发规格提供现有工程事实依据。
 范围：只读现有代码与既有测试证据，不含任何 MVP-02 实现。
 代码基线：`feat/mvp-01-colonist-fog`，HEAD `a6daccca34aadc2e3b93cbf4e913eebc4cda1a3f`（MVP-01 收尾提交）。
-工程根：`maaack's-game-template/`；引擎 Godot 4.7.2-stable，`gl_compatibility`。
+工程根：`godot/`；引擎 Godot 4.7.2-stable，`gl_compatibility`。
 
 来源标记沿用 `docs/production/WORKFLOW.md`：**用户明确确认 / 代码事实（附路径:行）/ 实测结果 / 推算 / 未验证 / GPT 提议**。
 

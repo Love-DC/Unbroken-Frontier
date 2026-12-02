@@ -414,12 +414,12 @@
     }
   },
   "ecology": {
-    "active_chunks": 45,
+    "active_chunks": 46,
     "backlog": 0,
     "chunks": 2,
     "corruption_cleared_total": 27,
     "grown": 311,
-    "grown_total": 26990,
+    "grown_total": 27006,
     "initialized": 2,
     "last_tick": {},
     "plant_erased_ops": 366,

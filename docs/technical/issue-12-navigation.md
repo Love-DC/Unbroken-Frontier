@@ -82,7 +82,7 @@ MVP-01 原测试把移动目标设在 `(792,24)`，即海洋格 `(49,1)`；负�
 
 ## 3. 实测结果
 
-环境：Godot Engine v4.7.2 stable（`ed1daf0bf`），Windows 10；二进制 `D:/工具/Godot_v4.7.2-stable_win64_console.exe`；工作目录 `E:/Unbroken-Frontier/maaack's-game-template`。最终运行提交见 `evidence/issue-12/RUN_HEAD.md`。
+环境：Godot Engine v4.7.2 stable（`ed1daf0bf`），Windows 10；二进制 `D:/工具/Godot_v4.7.2-stable_win64_console.exe`；工作目录 `E:/Unbroken-Frontier/godot`。最终运行提交见 `evidence/issue-12/RUN_HEAD.md`。
 
 | 测试 | 结果 |
 | --- | --- |

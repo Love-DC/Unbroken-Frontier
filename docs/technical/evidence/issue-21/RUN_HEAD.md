@@ -9,7 +9,7 @@
 
 Engine: Godot Engine `v4.7.2.stable.official.ed1daf0bf` (Windows 10)
 Binary: `D:/工具/Godot_v4.7.2-stable_win64_console.exe`
-Working directory: `E:/Unbroken-Frontier/maaack's-game-template`
+Working directory: `E:/Unbroken-Frontier/godot`
 Evidence dir: `E:/Unbroken-Frontier/docs/technical/evidence/issue-21`
 
 每份 `*.stdout.log` 末尾一行是 `exit=<code> cmd=<完整命令>`。
