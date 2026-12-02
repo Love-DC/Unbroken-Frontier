@@ -2,10 +2,10 @@
 
 **Branch:** `feat/issue-21-plant-ecology`
 **Base:** `origin/main` `fa64a90` (自然生态设计基线进入 SDD 索引)
-**Code + tests commit (head of the evidence):** `2326361` (`fix(eco): replay history at slice times and prove fog memory file round-trip (#21)`)
-**Earlier commits on this branch:** `42d698d` (第一版实现，53/8/6/7)、`60aa6cb` (海滩与跨区块种源，81/9/6/7)、`97cc08c` (审查 6153844802 五项，92/12/8/7)、`677b7f7` (对应文档与证据)
+**Code + tests commit (head of the evidence):** `8d4c0d9` (`fix(eco): make cross-chunk historical replay time-aware (#21)`)
+**Earlier commits on this branch:** `42d698d` (第一版实现，53/8/6/7)、`60aa6cb` (海滩与跨区块种源，81/9/6/7)、`97cc08c` (审查 6153844802 五项，92/12/8/7)、`677b7f7` (对应文档与证据)、`2326361` (历史时间语义与植物记忆文件往返，103/12/8/7)、`f9ef9b4` (对应文档与 806 条证据)
 
-本目录下的每一份日志、JSON 报告与截图都是 `2326361` 这棵树跑出来的；提交之后工作区干净，节点日志里仍写着同样的命令。PR 上的 head 才是权威。
+本目录下的每一份日志、JSON 报告与截图都是 `8d4c0d9` 这棵树跑出来的；JSON 是这次 Godot 运行写入 `user://` 后逐字节复制过来的，未编辑内容。提交之后工作区干净，节点日志里仍写着同样的命令。PR 上的 head 才是权威。
 
 Engine: Godot Engine `v4.7.2.stable.official.ed1daf0bf` (Windows 10)
 Binary: `D:/工具/Godot_v4.7.2-stable_win64_console.exe`
@@ -16,7 +16,7 @@ Evidence dir: `E:/Unbroken-Frontier/docs/technical/evidence/issue-21`
 JSON 报告由测试驱动写入 `user://plant_ecology_*_report.json`，随后复制为本目录的
 `eco_*.json`（内容逐字节相同，未做编辑）。
 
-**本地 Godot 实跑证据，不是 GitHub Actions 通过。** PR #22 的 commit `97cc08c` / `677b7f7` / `2326361` 都没有 workflow run 或 status check。
+**本地 Godot 实跑证据，不是 GitHub Actions 通过。** PR #22 的 commit `97cc08c` / `677b7f7` / `2326361` / `f9ef9b4` / `8d4c0d9` 都没有 workflow run 或 status check。
 
 ## 精确命令与结果
 
@@ -25,7 +25,7 @@ JSON 报告由测试驱动写入 `user://plant_ecology_*_report.json`，随后�
 
 | # | 套件 | 命令 | 结果 | 日志 |
 |---|---|---|---|---|
-| 1 | 生态 full | `--path . res://scenes/dev/plant_ecology_test.tscn -- --uf-eco-mode=full --uf-mvp-hud` | `ok=true total=103 failed=0` | `eco_full.*`、`eco_full.json` |
+| 1 | 生态 full | `--path . res://scenes/dev/plant_ecology_test.tscn -- --uf-eco-mode=full --uf-mvp-hud` | `ok=true total=109 failed=0` | `eco_full.*`、`eco_full.json` |
 | 2 | 生态 legacy（旧存档） | `… --uf-eco-mode=legacy --uf-mvp-hud --uf-save-slot=eco_legacy --uf-autoload-save` | `ok=true total=12 failed=0` | `eco_legacy.*`、`eco_legacy.json` |
 | 3 | 生态 broken（坏档） | `… --uf-eco-mode=broken --uf-mvp-hud --uf-save-slot=eco_broken --uf-autoload-save` | `ok=true total=8 failed=0` | `eco_broken.*`、`eco_broken.json` |
 | 4 | 生态 shot（图形证据） | `… --uf-eco-mode=shot --uf-mvp-hud --uf-eco-shot-prefix=<evidence dir>/eco_` | `ok=true total=7 failed=0` | `eco_shot.*`、`eco_shot.json`、`eco_plants.png`、`eco_harvested.png`、`eco_corrupted.png` |
@@ -41,8 +41,8 @@ JSON 报告由测试驱动写入 `user://plant_ecology_*_report.json`，随后�
 | 14 | MVP-02B 矿循环 | `--headless --path . res://scenes/dev/ore_loop_test.tscn -- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400` | `ok=true passed=150/150` | `mvp02b_ore.*` |
 | 15 | MVP-02C-A 研究 | `--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400` | `ok=true passed=166/166` | `mvp02c_a.*` |
 
-合计 **806 条断言全部通过**：生态 130（103+12+8+7）、SDD-01 93（75+5+4+2+7）、其余 583（31+27+31+178+150+166）。
-上一轮记录的是 795 条（生态 full 92）；本轮不是沿用旧结果，而是以 `2326361` 重新执行全部 15 套后的新计数。
+合计 **812 条断言全部通过**：生态 136（109+12+8+7）、SDD-01 93（75+5+4+2+7）、其余 583（31+27+31+178+150+166）。
+上一轮记录的是 806 条（生态 full 103）；本轮不是沿用旧结果，而是以 `8d4c0d9` 重新执行全部 15 套后的新计数。
 
 ## 审查 6153844802 的五条要求 → 证据落点
 
@@ -61,11 +61,21 @@ JSON 报告由测试驱动写入 `user://plant_ecology_*_report.json`，随后�
 | 1 | 历史切片要按真实时间执行：新苗的建立时间属于对应切片，后续切片看到此前切片长成的植物，追赶结束与目标 world_time 一致；保留有界 slice/backlog，不能用无界循环 | `advance_spread()` 在每片开始前把整块结算到该片时刻（`t=(k+1)×20s`），幼苗 `plant_updated` 用该片时刻；有欠账时整块停在游标而非 `now`，欠账清空后才结算到目标时刻；`ChunkStreamer` 不再提前 `catch_up(now)` | `history_slice_count_matches`（10 片）、`history_cursor_equal`、`history_paths_identical_state`（逐格比较 type/biomass/flags/updated/corruption + 游标）、`history_seedling_stamped_at_slice_time`（8 株历史幼苗，时间戳早于 T 且已长大）、原有 `spread_is_bounded_per_tick` / `spread_backlog_drains` / `spread_slices_not_replayed` 全部保持 |
 | 2 | 植物探索记忆要真实落盘、冷启动与槽隔离，不能只是内存 payload 替换 | 迷雾在 A/B 槽对**同一坐标**分别观察成熟植株 / 腐化地面，`save_slot()` 写盘；新 `WorldSave` 实例从文件读回 payload（植物码 17 / 32）；`load_slot()` 恢复 EXPLORED 渲染 | `fog_file_a_written`、`fog_file_a_cold_read`、`fog_file_b_written`、`fog_file_slots_have_different_memory`（17 ≠ 32）、`fog_file_reload_a_explored`（`dim_vegetation_mature`）、`fog_file_reload_b_explored`（`dim_corrupted`）、`fog_file_b_cold_read_matches_live`；v2 迁移与未来版本拒绝检查保留在原位置 |
 
+## 审查 6156249016 的一条剩余要求 → 证据落点
+
+| # | 要求 | 实现 | 证明它的检查 |
+|---|---|---|---|
+| 1 | 跨区块历史扩散必须读取该切片时刻的邻区块状态；不能用未来状态向前 `catch_up()` 冒充回滚；保留每 tick 两片和 backlog | `PlantEcology` 的 provider 支持 `(world_tile, at_time)`；`ChunkStreamer` 仅在有历史欠账时构造 `PlantHistoryView`，从确定性基线按排序后的区块顺序逐片重放；普通 tick 仍用当前状态查询。`PlantHistoryView` 只重建植物通道，保留地形/腐化世界事实，不修改活动区块；生成基线缓存避免每次查询重复生成整块 | `cross_history_neighbor_source_matures_midway`（邻块中途出现并成熟、目标随后获得邻源种苗）、`cross_history_replay_starts_before_source`（回放从邻源出现之前开始）、`cross_history_budget_preserved`（首 tick 2 片 / backlog 13）、`cross_history_backlog_drained`（15 片补完、游标 300）、`cross_history_target_paths_identical` / `cross_history_neighbor_paths_identical`（t=0 连续模拟 vs 邻块已在 T、目标首次在 T 加载，两块都逐格比较 type/biomass/flags/updated/corruption + 游标） |
+
+对照路径刻意让邻块在历史中途才产生并成熟种源：初始邻块 border 列为空，成熟带在块内；路径 A 两个块从 t=0 每片同步推进，路径 B 邻块已到 T=300、目标块首次在 T 加载并有界追赶。若 provider 读取邻块当前状态，两条路径的目标块会立即分叉，逐格比较会失败。生产代码只在 `plant_next_slice + 20s <= world_time` 时启用时间感知回放；普通 tick 保持原有轻量路径。
+
+**已知边界（未扩大范围）：** 历史回放从确定性生成基线重建植物通道，并保留当前地形/腐化标记；它不重建玩家在历史中途逐次采集/清除植物的事件时间线。因此本轮保证的是自然扩散历史与跨区块加载顺序确定性，不是把任意玩家编辑反向回滚到任意时刻。
+
 ## 生态四套各自证明了什么
 
 | 套件 | 覆盖 |
 |---|---|
-| `full`（103） | 生成确定性与顺序无关、基线落在适合地形、**贫瘠地形（海洋/海滩/石地/雪地）一株不长**、**只有一种物种**、腐化远处存在且无植被、采集保留根并再生到上限、无根不恢复、腐化原子清除并阻断生长与新苗、扩散必须有成熟种源且在种子半径内、**种源可以来自隔壁区块**（有/无 provider 对比、结果可复现、四种来源一致）、首次模拟从原点追赶 + 有界欠账 + 不重放、**历史切片真实时间确定性对照**、**跨区块腐化**（内部/四边/四角/未加载区块，逐格核对且写盘）、存档写读、**自然生态的稀疏记录与冷启动**、**槽位隔离**、**编辑过的区块不会被降级成稀疏记录**、迷雾三态 + **植物记忆的文件级往返与槽位隔离**、以及"没有一格既腐化又有植被"的全局不变量；末尾写出 legacy/broken 的存档 fixture 并检查写成功 |
+| `full`（109） | 生成确定性与顺序无关、基线落在适合地形、**贫瘠地形（海洋/海滩/石地/雪地）一株不长**、**只有一种物种**、腐化远处存在且无植被、采集保留根并再生到上限、无根不恢复、腐化原子清除并阻断生长与新苗、扩散必须有成熟种源且在种子半径内、**种源可以来自隔壁区块**（有/无 provider 对比、结果可复现、四种来源一致）、首次模拟从原点追赶 + 有界欠账 + 不重放、**历史切片真实时间确定性对照**、**双区块跨区块历史回放确定性对照**（邻源中途出现并成熟、逐格比较两块全部生态字段与游标、预算与 backlog 不变）、**跨区块腐化**（内部/四边/四角/未加载区块，逐格核对且写盘）、存档写读、**自然生态的稀疏记录与冷启动**、**槽位隔离**、**编辑过的区块不会被降级成稀疏记录**、迷雾三态 + **植物记忆的文件级往返与槽位隔离**、以及"没有一格既腐化又有植被"的全局不变量；末尾写出 legacy/broken 的存档 fixture 并检查写成功 |
 | `legacy`（12） | 无标记的 v3 与 v2 根版本存档都能加载；世界时间从存档的 500 秒续起；基线被重建并补齐到存档时刻（生物量达到上限）；**迁移只碰植物通道，地形与矿石/地面堆逐字节不变**；**稀疏记录读回后地形与生成结果一致、植物与游标来自记录**；重存后文件带完整生态标记 |
 | `broken`（8） | 声明了生态版本却缺少 payload 的区块被拒绝且错误指向具体区块；坏档阻断保存；既腐化又植被的格子被拒绝；未来 schema 版本被拒绝；缺少 generator 版本被拒绝；**稀疏记录缺 payload 被拒绝**；**声称稀疏却带地形的记录被拒绝** |
 | `shot`（7） | 成熟野生植被（HUD `wild vegetation 24/24 mature`）→ 采集后同格变幼株（`vegetation_young`）→ 腐化地面无植被（`corrupted`，本 tick 清除 12 株，HUD `Corruption cleared: 12`） |
@@ -86,7 +96,7 @@ JSON 报告由测试驱动写入 `user://plant_ecology_*_report.json`，随后�
 - `eco_corrupted.png` 早先那张图里 HUD 的 `Plant under cursor` 读的是一株植物，不是腐化地——光标位置的 `warp_mouse` 在窗口未获得焦点时不生效（从 shell 驱动场景时会这样）。现在 `_warp_mouse_to` 明确标注为 best effort，**没有任何断言或证据结论依赖光标读数**；腐化图靠 `shot_corruption_drawn`（该格确实是 `corrupted`）+ HUD 的 `Corruption cleared` 计数来证明。
 - `--headless` 跑 `--uf-eco-mode=full` 会挂住（窗口/HUD 路径），因此生态四套一律用窗口模式跑，脚本里也是这样写的。
 
-`2326361` 这一轮**没有新增失败**：改动只影响生态推进时序与新增检查；15 套在 `2326361` 上整体重跑后全绿，没有修改任何断言期望值来掩盖差异。
+`2326361` 与 `8d4c0d9` 两轮**都没有新增失败**：改动只影响生态推进时序与新增检查；15 套在各自提交上整体重跑后全绿，没有修改任何既有断言期望值来掩盖差异。
 
 ## stderr 说明
 

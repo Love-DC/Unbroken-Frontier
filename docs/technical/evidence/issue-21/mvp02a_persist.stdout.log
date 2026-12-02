@@ -44,7 +44,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t4_file_tile_from_new_instance file_tile=5 expected=5
 [PASS] t5_tile_edit_applied chunk=(3, 3)
 [PASS] t5_chunk_unloaded_to_cache chunk=(3, 3)
-[PASS] t5_apply_queued_before_save chunk=(3, 3) queue=93
+[PASS] t5_apply_queued_before_save chunk=(3, 3) queue=92
 [PASS] t5_chunk_not_active_yet chunk=(3, 3)
 [PASS] t5_save_ok 
 [PASS] t5_file_tile_from_new_instance file_tile=5 expected=5
@@ -53,7 +53,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t6_chunk_active chunk=(-6, -7)
 [PASS] t6_tile_edit_applied chunk=(-6, -7)
 [PASS] t6_save_ok 
-[PASS] t6_file_key_present ["-5,-7", "-5,-8", "-5,-9", "-6,-10", "-6,-4", "-6,-5", "-6,-7"]
+[PASS] t6_file_key_present ["-5,-9", "-6,-10", "-6,-4", "-6,-5", "-6,-6", "-6,-7"]
 [PASS] t6_file_tile_from_new_instance file_tile=5
 [PASS] t6_load_world_ok 
 [PASS] t6_in_memory_tile_restored tile=5

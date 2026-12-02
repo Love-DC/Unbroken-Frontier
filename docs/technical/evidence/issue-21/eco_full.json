@@ -88,6 +88,30 @@
       "detail": "established=0",
       "ok": true
     },
+    "cross_history_backlog_drained": {
+      "detail": "drained=15/15 target_cursor=300.0 neighbor_cursor=300.0",
+      "ok": true
+    },
+    "cross_history_budget_preserved": {
+      "detail": "slices=2 backlog=13",
+      "ok": true
+    },
+    "cross_history_neighbor_paths_identical": {
+      "detail": "mismatches=[]",
+      "ok": true
+    },
+    "cross_history_neighbor_source_matures_midway": {
+      "detail": "early=0 mid_mature=true target_seed=120.0",
+      "ok": true
+    },
+    "cross_history_replay_starts_before_source": {
+      "detail": "species=0",
+      "ok": true
+    },
+    "cross_history_target_paths_identical": {
+      "detail": "mismatches=[]",
+      "ok": true
+    },
     "dispersal_chunk_available": {
       "detail": "chunk=(1, 3)",
       "ok": true
@@ -345,7 +369,7 @@
       "ok": true
     },
     "paused_clock_stops_growth": {
-      "detail": "biomass 20.00 -> 20.00, time=211.0",
+      "detail": "biomass 20.00 -> 20.00, time=211.5",
       "ok": true
     },
     "persistence_fixture_cell": {
@@ -414,21 +438,21 @@
     }
   },
   "ecology": {
-    "active_chunks": 45,
+    "active_chunks": 47,
     "backlog": 0,
     "chunks": 2,
     "corruption_cleared_total": 27,
-    "grown": 311,
-    "grown_total": 26990,
-    "initialized": 2,
+    "grown": 388,
+    "grown_total": 28908,
+    "initialized": 1,
     "last_tick": {},
     "plant_erased_ops": 366,
     "plant_overlay_attached": true,
     "plant_set_ops": 453,
     "slices": 0,
     "spreads": 0,
-    "spreads_total": 1309,
-    "ticks": 27,
+    "spreads_total": 1305,
+    "ticks": 31,
     "timing": "player",
     "world_time": 0.0
   },
@@ -439,6 +463,6 @@
   "mode": "full",
   "ok": true,
   "seed": 20261130,
-  "total": 103,
+  "total": 109,
   "world_time": 0.0
 }
