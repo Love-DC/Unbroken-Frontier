@@ -73,6 +73,13 @@ func _ready() -> void:
 	main_menu_confirmation.confirmed.connect(_on_main_menu_confirmation_confirmed)
 	exit_confirmation.confirmed.connect(_on_exit_confirmation_confirmed)
 
+## The template centers this Control relative to its parent. The colony scene
+## reparents this popup under a CanvasLayer, which has no Control rect. Reapply
+## the center preset after the template has completed that reparenting.
+func _popup_open_coroutine() -> void:
+	await super._popup_open_coroutine()
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+
 func _on_restart_button_pressed() -> void:
 	_show_window(restart_confirmation)
 
