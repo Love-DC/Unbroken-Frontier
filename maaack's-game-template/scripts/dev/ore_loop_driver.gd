@@ -32,6 +32,7 @@ const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 
 const REPORT_PATH: String = "user://mvp02b_ore_report.json"
 const RESTART_REPORT_PATH: String = "user://mvp02b_restart_report.json"
@@ -541,14 +542,22 @@ func _run_exploration_checks() -> void:
 	var live := ExplorationScript.new()
 	live.call("mark_visible", Vector2i(3, 4), 2, {"ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1})
 	var payload: Dictionary = live.call("serialize")
-	_check("explore_v2_serialize_version", int(payload.get("version", -1)) == 2 and (payload.get("cells", []) as Array).size() == 1, "version=%d" % int(payload.get("version", -1)))
-	_check("explore_v2_record_shape", ((payload.get("cells", []) as Array)[0] as Array).size() == 7, "7 fields")
+	# Issue #21 raised the exploration schema from v2 to v3 (a plant snapshot was
+	# appended as the 8th field). The current writer must emit v3, a v3 record
+	# must still be a fixed-width row, and the accepted-version window must stay
+	# tight: v2 is readable for migration, v4 is not readable at all.
+	_check("explore_v3_serialize_version", int(payload.get("version", -1)) == 3 and (payload.get("cells", []) as Array).size() == 1, "version=%d" % int(payload.get("version", -1)))
+	_check("explore_v3_record_shape", ((payload.get("cells", []) as Array)[0] as Array).size() == 8, "8 fields")
 	var roundtrip: Object = ExplorationScript.new()
-	_check("explore_v2_roundtrip_ok", bool(roundtrip.call("deserialize", payload)), "ok")
+	_check("explore_v3_roundtrip_ok", bool(roundtrip.call("deserialize", payload)), "ok")
 	var rt: Dictionary = roundtrip.call("get_remembered_ore", Vector2i(3, 4))
-	_check("explore_v2_roundtrip_values", int(rt.get("ore_id", -1)) == 1 and int(rt.get("ore_remaining", -1)) == 2 and int(rt.get("ground_count", -1)) == 1, str(rt))
+	_check("explore_v3_roundtrip_values", int(rt.get("ore_id", -1)) == 1 and int(rt.get("ore_remaining", -1)) == 2 and int(rt.get("ground_count", -1)) == 1, str(rt))
 
-	_check("explore_future_version_rejected", not bool(ExplorationScript.new().call("deserialize", {"version": 3, "cells": []})), "version=3")
+	_check("explore_future_version_rejected", not bool(ExplorationScript.new().call("deserialize", {"version": 4, "cells": []})), "version=4")
+	_check("explore_v3_wrong_length_rejected", not bool(ExplorationScript.new().call("deserialize", {"version": 3, "cells": [[1, 2, 3, 0, 0, 0, 0]]})), "7 fields as v3")
+	var v2_state: Object = ExplorationScript.new()
+	var v2_accepted: bool = bool(v2_state.call("deserialize", {"version": 2, "cells": [[1, 2, 3, 0, 0, 0, 0]]}))
+	_check("explore_v2_still_migrates", v2_accepted and int(v2_state.call("remembered_plant_cells")) == 0, "v2 rows load with no plant memory")
 	_check("explore_missing_version_rejected", not bool(ExplorationScript.new().call("deserialize", {"cells": []})), "no version")
 	_check("explore_v1_wrong_length_rejected", not bool(ExplorationScript.new().call("deserialize", {"version": 1, "cells": [[1, 2, 3, 0]]})), "4 fields as v1")
 	_check("explore_v2_wrong_length_rejected", not bool(ExplorationScript.new().call("deserialize", {"version": 2, "cells": [[1, 2, 3, 1, 2, 1]]})), "6 fields as v2")
@@ -799,12 +808,14 @@ func _run_migration_checks() -> void:
 	_check("migrate_keeps_v1_exploration", int(migrated_exploration.get("version", -1)) == 1 and (migrated_exploration.get("cells", []) as Array).size() == 2, "v1 triples returned")
 
 	# Next save must write the current root version (v3 since MVP-02C-A) while the
-	# 02B surface channels and the v2 exploration payload stay exactly as they are.
+	# 02B surface channels stay exactly as they are. A v2 exploration payload that
+	# was migrated in memory is re-emitted at the current schema version (v3 since
+	# Issue #21), never downgraded back to the version it arrived in.
 	var saved: bool = bool(ws.call("save_world", coord, 0.0, {}, [], migrated_exploration))
 	_check("migrate_save_ok", saved, str(ws.call("last_save_error")))
 	var raw: Dictionary = _read_raw_slot(MIGRATE_SLOT)
 	_check("migrate_save_is_current", int(raw.get("version", -1)) == WorldSaveScript.VERSION and int(raw.get("surface_resource_generator_version", -1)) == 1, "version=%d surface=1" % int(raw.get("version", -1)))
-	_check("migrate_save_exploration_v2", int((raw.get("exploration", {}) as Dictionary).get("version", -1)) == 2, "exploration version=2")
+	_check("migrate_save_exploration_v2", int((raw.get("exploration", {}) as Dictionary).get("version", -1)) == 3, "exploration version=3 (migrated from v2)")
 	var saved_record: Dictionary = _find_chunk_record(raw, coord)
 	_check("migrate_save_has_channels", saved_record.has("surface_ore_ids_b64") and saved_record.has("ground_ore_counts_b64"), "channels present")
 	var reloaded: Object = WorldSaveScript.new(MIGRATE_SLOT)
@@ -820,7 +831,7 @@ func _run_migration_checks() -> void:
 	var v2_raw: Dictionary = _read_raw_slot(MIGRATE_SLOT)
 	_check("v2_missing_channel_rejected", _expect_load_failure(_variant_without_channel(v2_raw), "does not decode"), "missing channel")
 	_check("v2_missing_surface_version_rejected", _expect_load_failure(_variant_without_surface_version(v2_raw), "surface_resource_generator_version"), "missing surface version")
-	_check("v2_bad_exploration_rejected", _expect_load_failure(_variant_with_future_exploration(v2_raw), "exploration"), "exploration version 3")
+	_check("v2_bad_exploration_rejected", _expect_load_failure(_variant_with_future_exploration(v2_raw), "exploration"), "exploration version STATE_VERSION+1")
 	_check("v2_bad_ore_id_rejected", _expect_load_failure(_variant_with_bad_ore(v2_raw), "does not decode"), "ore id 9")
 	# A failed load must not touch an already staged session (fail-closed). The
 	# file on disk is a real corrupt v2 save, so the load fails on validation,
@@ -868,7 +879,9 @@ func _variant_without_surface_version(raw: Dictionary) -> Dictionary:
 
 func _variant_with_future_exploration(raw: Dictionary) -> Dictionary:
 	var copy: Dictionary = raw.duplicate(true)
-	copy["exploration"] = {"version": 3, "cells": []}
+	# One past the version this build writes (3 since Issue #21), so the loader
+	# has to reject it instead of silently decoding a row it does not know.
+	copy["exploration"] = {"version": ExplorationScript.STATE_VERSION + 1, "cells": []}
 	return copy
 
 
@@ -993,7 +1006,7 @@ func _run_cluster_checks() -> void:
 		var hidden_slot: String = str(_controller.call("session_slot"))
 		_check("hidden_memory_save_ok", bool(_controller.call("save_slot", hidden_slot)), str(_controller.call("last_save_error")))
 		var saved_cell: Array = _exploration_cell_in_file(hidden_slot, _hidden_tile)
-		_check("hidden_save_keeps_memory", saved_cell.size() == 7 and int(saved_cell[3]) == SurfaceOreScript.ORE_IRON and int(saved_cell[4]) == 2, str(saved_cell))
+		_check("hidden_save_keeps_memory", saved_cell.size() == 8 and int(saved_cell[3]) == SurfaceOreScript.ORE_IRON and int(saved_cell[4]) == 2 and int(saved_cell[7]) == PlantTypesScript.NONE, str(saved_cell))
 		await _shot("03_dim_surface_ore_memory")
 
 
@@ -1063,7 +1076,7 @@ func _run_prepare() -> void:
 	_check("prepare_slot", slot == RESTART_SLOT, slot)
 	_check("prepare_save_ok", bool(_controller.call("save_slot", slot)), str(_controller.call("last_save_error")))
 	var memory_file_cell: Array = _exploration_cell_in_file(slot, memory_tile)
-	_check("prepare_memory_written_to_file", memory_tile.x == -9999 or (memory_file_cell.size() == 7 and int(memory_file_cell[3]) == SurfaceOreScript.ORE_IRON and int(memory_file_cell[4]) == 2), str(memory_file_cell))
+	_check("prepare_memory_written_to_file", memory_tile.x == -9999 or (memory_file_cell.size() == 8 and int(memory_file_cell[3]) == SurfaceOreScript.ORE_IRON and int(memory_file_cell[4]) == 2), str(memory_file_cell))
 	_report["expected"] = {"tile": [IRON_TILE.x, IRON_TILE.y], "remaining": 2, "ground_id": SurfaceOreScript.ORE_IRON, "ground_count": 1, "memory_tile": [memory_tile.x, memory_tile.y]}
 	_report["ok"] = _all_checks_ok()
 	_write_report(RESTART_REPORT_PATH + ".prepare")

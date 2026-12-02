@@ -41,6 +41,26 @@ var plant_next_slice: float = -1.0
 ## has to hold from the first day the plants exist.
 var corruption: PackedByteArray = PackedByteArray()
 var modified: bool = false
+## Independent "the ecology channels differ from the deterministic baseline"
+## flag. It is deliberately NOT `modified`: `modified` means "this chunk carries a
+## terrain/ore edit and must be written as a full record", and using it for
+## ambient growth would turn every chunk the player walks past into a save
+## candidate (which is what broke slot isolation in MVP-02A). Ecology-only
+## changes are persisted through a sparse record instead, so natural growth,
+## seedlings and the dispersal cursor survive a reload without duplicating
+## terrain.
+var ecology_dirty: bool = false
+## True once this chunk's ecology has been written to disk as an ecology-only
+## (terrain-free) record. It keeps later saves sparse: the terrain still comes
+## from the deterministic generator, so there is nothing to re-serialize.
+var ecology_only_persisted: bool = false
+## True once this chunk's terrain has been written as a full record. `modified`
+## is cleared after a successful save, so without this bit the *next* save would
+## look at a clean chunk and drop its terrain, turning a real edit into an
+## ecology-only record that only regenerates the baseline (that is exactly how
+## the rollback test lost its edit). A chunk that has ever been written with
+## terrain keeps being written with terrain.
+var terrain_persisted: bool = false
 
 func _init(coord_: Vector2i = Vector2i.ZERO) -> void:
 	coord = coord_
@@ -167,6 +187,43 @@ func serialize() -> Dictionary:
 		"modified": modified,
 	}
 
+
+## Sparse record for a chunk that has no terrain edit: only the ecology payload
+## is written, the terrain is rebuilt from the deterministic generator on load.
+## This is what makes ambient ecology persistable without copying 4 KB of tiles
+## for every chunk the player has ever looked at.
+func serialize_ecology_only() -> Dictionary:
+	return {
+		"key": key,
+		"coord": [coord.x, coord.y],
+		"ecology_only": true,
+		"ecology": serialize_ecology(),
+		"modified": false,
+	}
+
+
+## The record the save writer should store for this chunk. A terrain/ore edit
+## always needs the full record -- also after it was written once, because a
+## clean-but-edited chunk must never be downgraded to a terrain-free record.
+## Only a chunk that has never carried terrain can be written sparsely.
+func serialize_for_save() -> Dictionary:
+	if not modified and not terrain_persisted and (ecology_dirty or ecology_only_persisted):
+		return serialize_ecology_only()
+	return serialize()
+
+
+## Called by the save writer after the record was written and verified. Keeps the
+## "this chunk is already persisted sparsely" bit so the next save does not turn
+## it into a full terrain record, and clears both dirty flags.
+func mark_persisted() -> void:
+	if modified:
+		terrain_persisted = true
+		ecology_only_persisted = false
+	elif ecology_dirty:
+		ecology_only_persisted = true
+	modified = false
+	ecology_dirty = false
+
 ## --- Issue #21 plant overlay ----------------------------------------------
 
 func has_plant(local: Vector2i) -> bool:
@@ -218,6 +275,7 @@ func reset_ecology() -> void:
 	plant_updated.fill(0.0)
 	corruption.fill(0)
 	plant_next_slice = -1.0
+	ecology_dirty = false
 
 
 ## Sparse payload: only cells that hold a plant or corruption are written, so a
@@ -313,7 +371,7 @@ func deserialize_ecology(record: Variant) -> bool:
 		var cell_flags: int = int(flags_v)
 		if idx < 0 or idx >= CELL_COUNT or seen_plants.has(idx):
 			return false
-		if species < PlantTypesScript.GRASS or species > PlantTypesScript.MAX_SPECIES:
+		if species < PlantTypesScript.WILD or species > PlantTypesScript.MAX_SPECIES:
 			return false
 		if cell_flags < 0 or cell_flags > 255:
 			return false
@@ -356,6 +414,24 @@ func _integral(v: Variant) -> Variant:
 		if is_finite(f) and f == floor(f):
 			return int(f)
 	return null
+
+
+## Decode `coord` from a save record into a Vector2i, or null when the record
+## does not describe a legal chunk coordinate. Used by the loader for the sparse
+## ecology-only records, which carry no terrain bytes and therefore cannot go
+## through `deserialize()`.
+static func coord_from_record(record: Variant) -> Variant:
+	if not (record is Dictionary):
+		return null
+	var coords: Variant = (record as Dictionary).get("coord", null)
+	if not (coords is Array):
+		return null
+	var pair: Array = coords as Array
+	if pair.size() != 2:
+		return null
+	if not (_is_coord_component(pair[0]) and _is_coord_component(pair[1])):
+		return null
+	return Vector2i(int(pair[0]), int(pair[1]))
 
 
 ## Strict decode. Every field is validated BEFORE any member is assigned, so a
@@ -460,13 +536,18 @@ func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool 
 	ground_ore_ids = pile_ids
 	ground_ore_counts = pile_counts
 	modified = bool(record.get("modified", false))
+	# A decoded chunk is exactly what is on disk, so nothing is pending for it.
+	ecology_dirty = false
+	ecology_only_persisted = false
+	# The record carried terrain, so later saves must keep carrying it.
+	terrain_persisted = true
 	return true
 ## A coordinate has to be an exact int32. `int(3.5)` truncates to 3, which would
 ## silently relocate the record into a different chunk -- and the next save
 ## would write that wrong coordinate back to disk. So a float is accepted only
 ## when it is finite, mathematically integral and inside the int32 range;
 ## `1.0` stays valid because its value is exactly the integer 1.
-func _is_coord_component(v: Variant) -> bool:
+static func _is_coord_component(v: Variant) -> bool:
 	var t: int = typeof(v)
 	if t == TYPE_INT:
 		var i: int = int(v)

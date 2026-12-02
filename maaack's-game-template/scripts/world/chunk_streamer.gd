@@ -110,6 +110,7 @@ var _requested_load_this_frame: int = 0
 ## Persistence bookkeeping / test hooks.
 var _evicted_modified_staged: int = 0
 var _evicted_modified_unstaged: int = 0
+var _evicted_ecology_staged: int = 0
 var _evicted_unmodified: int = 0
 var _drain_enabled: bool = true
 ## Bumped on every provider rebind. Generation results that started before the
@@ -186,17 +187,17 @@ func rebind_disk_provider(provider: Object) -> Dictionary:
 	if previous != null and previous.has_method("save_modified_chunk"):
 		for key in _cached.keys():
 			var cached_data: Object = _cached[key]
-			if cached_data != null and cached_data.modified:
+			if _is_dirty(cached_data):
 				previous.call("save_modified_chunk", cached_data)
 				preserved += 1
 		for op in _ops:
 			var op_data: Object = op.get("data", null)
-			if op_data != null and op_data.modified:
+			if _is_dirty(op_data):
 				previous.call("save_modified_chunk", op_data)
 				preserved += 1
 		for key in _active.keys():
 			var active_data: Object = _active[key]
-			if active_data != null and active_data.modified:
+			if _is_dirty(active_data):
 				previous.call("save_modified_chunk", active_data)
 				preserved += 1
 
@@ -451,7 +452,7 @@ func _finish_erase(op: Dictionary) -> void:
 	var data: Object = op.get("data", null)
 	if data == null:
 		return
-	if _disk_provider != null and data.modified and _disk_provider.has_method("save_modified_chunk"):
+	if _disk_provider != null and _is_dirty(data) and _disk_provider.has_method("save_modified_chunk"):
 		_disk_provider.call("save_modified_chunk", data)
 	if _ore_view != null and _ore_view.has_method("erase_chunk"):
 		_ore_view.call("erase_chunk", data)
@@ -493,11 +494,14 @@ func _cache_chunk(key: String, data: Object) -> void:
 		# Last reference about to be dropped: a modified chunk must be handed to
 		# the save session first, otherwise the eviction silently loses the edits.
 		if evicted != null:
-			if not evicted.modified:
+			if not _is_dirty(evicted):
 				_evicted_unmodified += 1
 			elif _disk_provider != null and _disk_provider.has_method("save_modified_chunk"):
 				_disk_provider.call("save_modified_chunk", evicted)
-				_evicted_modified_staged += 1
+				if evicted.modified:
+					_evicted_modified_staged += 1
+				else:
+					_evicted_ecology_staged += 1
 			else:
 				# No session bound (e.g. a scene without save wiring): nothing can
 				# receive the data, so record it instead of pretending it was clean.
@@ -511,17 +515,19 @@ func _take_cached(key: String) -> Object:
 
 ## --- Persistence collection ------------------------------------------------
 
-## Every modified ChunkData still owned by the streamer, deduplicated by chunk
-## key. Covers _active, _cached, queued apply and queued erase. _pending holds
-## generation jobs only (no data yet) and _results holds pure generated data, so
-## neither can hide an edit.
+## Every chunk with unsaved state that the streamer still owns, deduplicated by
+## chunk key. "Unsaved" means either a terrain/ore edit (`modified`) or an
+## ecology change (`ecology_dirty`: growth, a new seedling, the dispersal
+## cursor). Covers _active, _cached, queued apply and queued erase. _pending
+## holds generation jobs only (no data yet) and _results holds pure generated
+## data, so neither can hide a change.
 func collect_modified_chunks() -> Array:
 	var seen: Dictionary = {}
 	var result: Array = []
 	for bucket in [_active, _cached]:
 		for key in (bucket as Dictionary).keys():
 			var data: Object = (bucket as Dictionary)[key]
-			if data == null or not data.modified:
+			if not _is_dirty(data):
 				continue
 			var key_s: String = str(key)
 			if seen.has(key_s):
@@ -530,7 +536,7 @@ func collect_modified_chunks() -> Array:
 			result.append(data)
 	for op in _ops:
 		var op_data: Object = (op as Dictionary).get("data", null)
-		if op_data == null or not op_data.modified:
+		if not _is_dirty(op_data):
 			continue
 		var op_key: String = str((op as Dictionary).get("key", ""))
 		if op_key == "" or seen.has(op_key):
@@ -538,6 +544,15 @@ func collect_modified_chunks() -> Array:
 		seen[op_key] = true
 		result.append(op_data)
 	return result
+
+
+## One predicate for "this chunk has something the save must receive". Terrain
+## edits and ecology changes are collected together but stay separate flags, so
+## the writer can still choose the sparse ecology-only record.
+func _is_dirty(data: Object) -> bool:
+	if data == null:
+		return false
+	return bool(data.modified) or bool(data.ecology_dirty)
 
 
 ## Phase 1 of a save: hand every modified chunk to the current session's
@@ -656,27 +671,116 @@ func clear_plant(world_tile: Vector2i) -> Dictionary:
 	return result
 
 
-## Apply corruption over a square radius and clear the plants in the same call.
+## Apply corruption around an absolute world tile and clear the plants in the
+## same transaction.
+##
+## The area is a world-space square, so a centre near a chunk border touches
+## every chunk it overlaps. The previous version refused such a call outright
+## ("crosses a chunk boundary"), which meant a corruption event near a border
+## silently did nothing to the neighbour -- not what "corruption centred on the
+## death site, limited radius" means (design §3).
+##
+## Two phases keep the change atomic: every affected chunk is resolved first
+## (active -> LRU cache -> save session -> deterministic generation), and only
+## when all of them are available is the corruption applied. Every touched chunk
+## then reports the same event, is marked dirty and is handed to the session, so
+## the result survives unload, reload and a save-slot switch.
+##
 ## The caller gets `plants_cleared` and `dropped` so the atomicity is checkable:
 ## corruption never yields a harvest drop (design §3.2).
 func corrupt_area(world_tile: Vector2i, radius: int = 0) -> Dictionary:
-	var ctx: Dictionary = _active_chunk_context(world_tile)
-	if ctx.is_empty():
-		return {"ok": false, "reason": "chunk not active"}
-	var center: Vector2i = ctx["local"]
-	var data: Object = ctx["data"]
-	if center.x - radius < 0 or center.y - radius < 0 \
-			or center.x + radius >= CoordsScript.CHUNK_SIZE or center.y + radius >= CoordsScript.CHUNK_SIZE:
-		return {"ok": false, "reason": "corruption area crosses a chunk boundary"}
-	var result: Dictionary = PlantEcologyScript.apply_corruption(data, center, radius)
-	if not bool(result.get("ok", false)):
-		return result
-	_ecology_corruption_cleared += int(result.get("plants_cleared", 0))
-	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
-	for dy in range(-radius, radius + 1):
-		for dx in range(-radius, radius + 1):
-			_refresh_plant_tile(Vector2i(origin.x + center.x + dx, origin.y + center.y + dy))
-	return result
+	var r: int = maxi(0, radius)
+	var min_tile := Vector2i(world_tile.x - r, world_tile.y - r)
+	var max_tile := Vector2i(world_tile.x + r, world_tile.y + r)
+	var first_chunk: Vector2i = CoordsScript.world_to_chunk(min_tile)
+	var last_chunk: Vector2i = CoordsScript.world_to_chunk(max_tile)
+
+	# Phase 1: resolve every affected chunk. Nothing is mutated yet.
+	var chunks: Array = []
+	for cy in range(first_chunk.y, last_chunk.y + 1):
+		for cx in range(first_chunk.x, last_chunk.x + 1):
+			var coord := Vector2i(cx, cy)
+			var data: Object = _resolve_chunk_data(coord)
+			if data == null:
+				return {"ok": false, "reason": "chunk %s could not be resolved" % CoordsScript.chunk_key(coord)}
+			chunks.append(data)
+
+	# Phase 2: apply. Every chunk is changed, marked dirty and repainted.
+	var total_cells: int = 0
+	var total_plants: int = 0
+	var total_biomass: float = 0.0
+	var touched: Array = []
+	var per_chunk: Array = []
+	for data in chunks:
+		var origin: Vector2i = CoordsScript.chunk_to_world_origin((data as Object).coord)
+		var local_center := Vector2i(world_tile.x - origin.x, world_tile.y - origin.y)
+		var result: Dictionary = PlantEcologyScript.apply_corruption(data, local_center, r)
+		if not bool(result.get("ok", false)):
+			return {"ok": false, "reason": str(result.get("reason", "corruption failed"))}
+		if int(result.get("cells", 0)) <= 0:
+			# This chunk does not overlap the area (possible only for a malformed
+			# radius); leave it untouched and out of the report.
+			continue
+		total_cells += int(result.get("cells", 0))
+		total_plants += int(result.get("plants_cleared", 0))
+		total_biomass += float(result.get("biomass_lost", 0.0))
+		touched.append(data)
+		per_chunk.append({
+			"key": str((data as Object).key),
+			"coord": [(data as Object).coord.x, (data as Object).coord.y],
+			"cells": int(result.get("cells", 0)),
+			"plants_cleared": int(result.get("plants_cleared", 0)),
+		})
+
+	# Phase 3: persist + repaint only what actually changed.
+	for data in touched:
+		_persist_ecology_chunk(data)
+		var origin: Vector2i = CoordsScript.chunk_to_world_origin((data as Object).coord)
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				_refresh_plant_tile(Vector2i(world_tile.x + dx, world_tile.y + dy))
+	_ecology_corruption_cleared += total_plants
+	return {
+		"ok": true,
+		"cells": total_cells,
+		"plants_cleared": total_plants,
+		"biomass_lost": total_biomass,
+		"dropped": 0,
+		"chunks": per_chunk,
+		"chunk_count": touched.size(),
+	}
+
+
+## Resolve a chunk for a write that is not scoped to the active set: live data
+## if we hold it, the saved record if the slot has one, and otherwise the
+## deterministic generated chunk (which the caller must then persist).
+func _resolve_chunk_data(coord: Vector2i) -> Object:
+	var key: String = CoordsScript.chunk_key(coord)
+	var active_v: Variant = _active.get(key, null)
+	if active_v != null:
+		return active_v
+	var cached_v: Variant = _cached.get(key, null)
+	if cached_v != null:
+		return cached_v
+	if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") \
+			and bool(_disk_provider.call("has_modified_chunk", key)):
+		var saved: Object = _disk_provider.call("load_modified_chunk", key)
+		if saved != null:
+			return saved
+	return GeneratorScript.generate(coord)
+
+
+## Hand a chunk that is not resident (not active, not cached) to the save
+## session, so a world-space write to an unloaded area is not lost. Resident
+## chunks are collected by the normal save pipeline instead.
+func _persist_ecology_chunk(data: Object) -> void:
+	if data == null or not _is_dirty(data):
+		return
+	var key: String = CoordsScript.chunk_key((data as Object).coord)
+	if _active.has(key) or _cached.has(key):
+		return
+	if _disk_provider != null and _disk_provider.has_method("save_modified_chunk"):
+		_disk_provider.call("save_modified_chunk", data)
 
 
 ## Advance the ecology of at most ECOLOGY_CHUNKS_PER_TICK active chunks to
@@ -689,6 +793,7 @@ func update_ecology(world_time: float) -> Dictionary:
 		"chunks": 0,
 		"grown": 0,
 		"spreads": 0,
+		"slices": 0,
 		"backlog": 0,
 		"initialized": 0,
 		"active_chunks": _active.size(),
@@ -723,6 +828,7 @@ func update_ecology_all(world_time: float) -> Dictionary:
 		"chunks": 0,
 		"grown": 0,
 		"spreads": 0,
+		"slices": 0,
 		"backlog": 0,
 		"initialized": 0,
 		"active_chunks": _active.size(),
@@ -756,6 +862,7 @@ func _tick_ecology_chunk(data: Object, world_time: float, stats: Dictionary) -> 
 		stats["initialized"] = int(stats["initialized"]) + 1
 	var created: Array = spread.get("created", [])
 	stats["spreads"] = int(stats["spreads"]) + created.size()
+	stats["slices"] = int(stats.get("slices", 0)) + int(spread.get("slices", 0))
 	_ecology_spread_total += created.size()
 	stats["backlog"] = int(stats["backlog"]) + int(spread.get("backlog", 0))
 	for idx_v in created:
@@ -817,6 +924,52 @@ func _baseline_plant_cell(world_tile: Vector2i) -> Dictionary:
 
 func _plant_source_provider() -> Callable:
 	return Callable(self, "plant_cell_anywhere")
+
+
+## Live plant observation for one world tile, encoded as the single integer
+## ExplorationState stores (species | mature<<4 | corrupted<<5). Returns -1 when
+## the chunk is not active: "not loaded" must not be recorded as "nothing there",
+## otherwise a chunk streaming out would erase what the player just saw.
+func plant_memory_code(world_tile: Vector2i) -> int:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return -1
+	var data: Object = ctx["data"]
+	var local: Vector2i = ctx["local"]
+	var species: int = int(data.call("get_plant_type", local))
+	var corrupted: bool = bool(data.call("is_corrupted", local))
+	var mature: bool = bool(data.call("is_plant_mature", local))
+	var code: int = species & 0x0F
+	if mature and species != PlantTypesScript.NONE:
+		code |= 0x10
+	if corrupted:
+		code |= 0x20
+	return code
+
+
+## Drain the ecological catch-up for every active chunk at `world_time`.
+##
+## The shipped loop is bounded on purpose (a couple of slices per tick) and can
+## therefore lag behind after a large world-time jump, e.g. loading a save at
+## world_time 5000 or teleporting into fresh territory. This helper runs that
+## same bounded path repeatedly until nothing is owed, which is what the
+## regression tests use to observe "the world caught up deterministically"
+## without inventing a second, unbounded implementation.
+func drain_ecology_at(world_time: float, max_rounds: int = 4096) -> Dictionary:
+	var rounds: int = 0
+	var grown: int = 0
+	var slices: int = 0
+	var backlog: int = 0
+	while rounds < max_rounds:
+		var before: int = _ecology_spread_total + _ecology_grown_total
+		var stats: Dictionary = update_ecology_all(world_time)
+		rounds += 1
+		grown += int(stats.get("grown", 0))
+		slices += int(stats.get("slices", 0))
+		backlog = int(stats.get("backlog", 0))
+		if backlog == 0 and int(stats.get("slices", 0)) == 0 and _ecology_spread_total + _ecology_grown_total == before:
+			break
+	return {"rounds": rounds, "grown": grown, "slices": slices, "backlog": backlog}
 
 
 func _active_chunk_context(world_tile: Vector2i) -> Dictionary:
@@ -888,6 +1041,7 @@ func eviction_stats() -> Dictionary:
 		"cache_limit": CACHE_LIMIT,
 		"evicted_modified_staged": _evicted_modified_staged,
 		"evicted_modified_unstaged": _evicted_modified_unstaged,
+		"evicted_ecology_staged": _evicted_ecology_staged,
 		"evicted_unmodified": _evicted_unmodified,
 	}
 

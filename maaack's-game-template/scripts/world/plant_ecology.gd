@@ -27,7 +27,13 @@ const SCHEMA_VERSION: int = 1
 ## Version of the *distribution* algorithm. Kept apart from the schema so a
 ## tuning change cannot be mistaken for a format change -- but a mismatch is
 ## still refused instead of silently reshaping an existing world.
-const GENERATOR_VERSION: int = 1
+##
+## 2: the first version shipped three species (grass/shrub/tree); Issue #21 asks
+## for a single generic wild vegetation type, so the baseline distribution now
+## uses one species id and a different terrain suitability table. A save written
+## with version 1 therefore cannot be reinterpreted -- its cell ids no longer
+## name the same thing.
+const GENERATOR_VERSION: int = 2
 
 ## Noise seed offsets: distinct from the terrain, iron and copper seeds.
 const SEED_PLANT_DISTRIBUTION: int = 77001
@@ -200,7 +206,7 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 			# Invariant repair: corruption always clears the cell in the same
 			# transaction, so reaching this branch means a hand-edited state.
 			_wipe(data, idx)
-			data.modified = true
+			data.ecology_dirty = true
 			continue
 		if (int(data.plant_flags[idx]) & TypesScript.FLAG_ROOTS) == 0:
 			# No roots: the patch cannot recover, whatever the elapsed time.
@@ -219,11 +225,11 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 			continue
 		data.plant_biomass[idx] = next_biomass
 		data.plant_updated[idx] = now
-		# Deliberately NOT `data.modified = true`. "Modified" means "differs from
-		# a deterministic generation", and it is what makes a chunk get written
-		# into the save. Ambient growth is a pure function of the timestamps, so
-		# marking it here would persist every chunk the player merely walked
-		# past -- which is exactly the slot-isolation contract MVP-02A checks.
+		# Ecological change, not a terrain edit: it goes into the sparse ecology
+		# record (ChunkData.ecology_dirty), never into `modified`. Marking
+		# `modified` here would persist every chunk the player merely walked past,
+		# which is exactly the slot-isolation contract MVP-02A checks.
+		data.ecology_dirty = true
 		grown += 1
 		if not was_mature and next_biomass >= TypesScript.mature_biomass(species):
 			matured.append(idx)
@@ -234,6 +240,15 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 ## MAX_SPREAD_SLICES_PER_TICK slices. Returns the cells that gained a plant and
 ## how many slices are still owed, so a backlog is visible rather than hidden.
 ##
+## A chunk that has never been simulated starts at the ecological origin
+## (`next_slice = 0`), NOT at the current moment: the world state at time T is
+## defined as "the deterministic baseline at 0, then every slice from 0 to T".
+## Starting at T would silently skip the whole history of an area the player has
+## only just reached, and the same world time would then produce different
+## ecology depending on when the area happened to be visited. The catch-up stays
+## bounded -- this call runs at most two slices and reports the remaining
+## backlog; the caller keeps calling until it drains.
+##
 ## `provider` resolves a plant cell that lives in a *neighbouring* chunk. Seed
 ## dispersal is defined in world space, so a plant one tile outside the chunk is
 ## a legitimate source; without a provider only in-chunk sources are considered.
@@ -241,25 +256,28 @@ static func advance_spread(data: Object, now: float, seed: int, provider: Callab
 	var created: Array = []
 	if not is_finite(now) or now < 0.0:
 		return {"created": [], "slices": 0, "backlog": 0, "initialized": false}
+	var initialized: bool = false
 	var next_time: float = float(data.plant_next_slice)
 	if next_time < 0.0:
-		# First time this chunk is simulated: the baseline distribution is the
-		# state at this moment. Dispersal history is deliberately NOT replayed
-		# for an area that was never simulated -- that would create a burst of
-		# "resources that were always there" the moment the player arrives.
-		data.plant_next_slice = now
-		return {"created": [], "slices": 0, "backlog": 0, "initialized": true}
+		# Ecological origin. The cursor itself is persisted (it is part of the
+		# ecology payload), so a reload continues the catch-up instead of
+		# replaying slices that already ran.
+		next_time = 0.0
+		data.plant_next_slice = 0.0
+		data.ecology_dirty = true
+		initialized = true
 	var slices: int = 0
 	while next_time + SPREAD_INTERVAL <= now and slices < MAX_SPREAD_SLICES_PER_TICK:
 		var slice_index: int = int(floor(next_time / SPREAD_INTERVAL))
 		created.append_array(run_spread_slice(data, slice_index, now, seed, provider))
 		next_time += SPREAD_INTERVAL
 		data.plant_next_slice = next_time
+		data.ecology_dirty = true
 		slices += 1
 	var backlog: int = 0
 	if next_time + SPREAD_INTERVAL <= now:
 		backlog = int(floor((now - next_time) / SPREAD_INTERVAL))
-	return {"created": created, "slices": slices, "backlog": backlog, "initialized": false}
+	return {"created": created, "slices": slices, "backlog": backlog, "initialized": initialized}
 
 
 ## One ecological slice. The sample window is bounded and deterministic: a hash
@@ -311,7 +329,8 @@ static func try_establish(data: Object, target: Vector2i, slice_index: int, now:
 	data.plant_flags[idx] = TypesScript.FLAG_ROOTS
 	data.plant_updated[idx] = now
 	# Same reasoning as catch_up(): a seedling is ambient ecology, not a player
-	# edit, so it must not turn the chunk into a save candidate by itself.
+	# edit. It is persisted through the sparse ecology record.
+	data.ecology_dirty = true
 	return {
 		"ok": true,
 		"reason": "",
@@ -401,6 +420,7 @@ static func harvest(data: Object, local: Vector2i, amount: float, now: float) ->
 	data.plant_flags[idx] = int(data.plant_flags[idx]) | TypesScript.FLAG_ROOTS
 	data.plant_updated[idx] = now
 	data.modified = true
+	data.ecology_dirty = true
 	return {
 		"ok": true,
 		"species": species,
@@ -426,6 +446,7 @@ static func clear_patch(data: Object, local: Vector2i) -> Dictionary:
 	var lost: float = float(data.plant_biomass[idx])
 	_wipe(data, idx)
 	data.modified = true
+	data.ecology_dirty = true
 	return {"ok": true, "species": species, "biomass_lost": lost}
 
 
@@ -449,6 +470,7 @@ static func apply_corruption(data: Object, center: Vector2i, radius: int) -> Dic
 				cleared += 1
 			data.corruption[idx] = 1
 	data.modified = true
+	data.ecology_dirty = true
 	return {
 		"ok": true,
 		"cells": cells,

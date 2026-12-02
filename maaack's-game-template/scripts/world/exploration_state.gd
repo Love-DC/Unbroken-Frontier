@@ -5,25 +5,50 @@ extends RefCounted
 ## Independent from chunk data, streaming, and rendering.
 ## Key is a world-tile coordinate string ("x,y"), so negative coordinates work.
 ##
-## MVP-02B state version 2 adds four resource-memory fields. They are refreshed
+## MVP-02B state version 2 added four resource-memory fields. They are refreshed
 ## ONLY while the tile is VISIBLE (FogController passes the live values from the
 ## active ChunkData). EXPLORED tiles keep the last observed values and are never
 ## refreshed from a hidden chunk, so a dim marker cannot leak current data.
+##
+## Issue #21 state version 3 adds one *plant* memory field per cell: what the
+## player last saw growing there (or that the ground was corrupted). It follows
+## the exact same VISIBLE-only refresh rule and lives in this channel rather than
+## in the plant view, so it is persisted with the save, follows a save-slot
+## switch, and survives a process restart. A version 2 payload still loads:
+## its cells are kept and the plant field defaults to "nothing remembered", which
+## is the honest answer -- that save never recorded plant observations.
 
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 
 const UNEXPLORED: int = 0
 const EXPLORED: int = 1
 const VISIBLE: int = 2
 
-## 1 = MVP-01/02A triples [x, y, terrain]; 2 = seven-field records.
-const STATE_VERSION: int = 2
+## 1 = MVP-01/02A triples [x, y, terrain]; 2 = seven-field records with surface
+## resources; 3 = eight-field records that add the plant snapshot.
+const STATE_VERSION: int = 3
+const V2_STATE_VERSION: int = 2
 const LEGACY_STATE_VERSION: int = 1
+## Oldest payload a current save may contain and still be migrated in memory.
+const MIN_STATE_VERSION: int = 2
 
 const TERRAIN_COUNT: int = 6
 
-# key "x,y" -> {"terrain", "ore_id", "ore_remaining", "ground_id", "ground_count"}
+## Plant memory is one small integer per cell instead of a dictionary:
+##   bits 0..3  species id (0 = no plant)
+##   bit 4      mature
+##   bit 5      corrupted ground
+## One int keeps the persisted record narrow and makes "corrupted AND vegetated"
+## a single bit test instead of a nested structure to validate.
+const PLANT_SPECIES_MASK: int = 0x0F
+const PLANT_MATURE_BIT: int = 0x10
+const PLANT_CORRUPT_BIT: int = 0x20
+const PLANT_CODE_MAX: int = PLANT_SPECIES_MASK | PLANT_MATURE_BIT | PLANT_CORRUPT_BIT
+
+# key "x,y" -> {"terrain", "ore_id", "ore_remaining", "ground_id", "ground_count",
+#               "plant"}
 var _cells: Dictionary = {}
 # key "x,y" -> true -- current visible set, recomputed every frame, not persisted
 var _visible: Dictionary = {}
@@ -59,7 +84,33 @@ static func tile_center_world(tile: Vector2i) -> Vector2:
 
 
 func _empty_cell() -> Dictionary:
-	return {"terrain": -1, "ore_id": 0, "ore_remaining": 0, "ground_id": 0, "ground_count": 0}
+	return {
+		"terrain": -1, "ore_id": 0, "ore_remaining": 0, "ground_id": 0,
+		"ground_count": 0, "plant": 0,
+	}
+
+
+## Encode a plant observation into the single per-cell integer.
+static func encode_plant(species: int, mature: bool, corrupted: bool) -> int:
+	if corrupted:
+		return PLANT_CORRUPT_BIT
+	var code: int = species & PLANT_SPECIES_MASK
+	if mature and species != PlantTypesScript.NONE:
+		code |= PLANT_MATURE_BIT
+	return code
+
+
+## Decode a stored plant observation. Keeps the raw `code` so callers can copy it
+## without re-encoding.
+static func decode_plant(code: int) -> Dictionary:
+	var species: int = code & PLANT_SPECIES_MASK
+	return {
+		"known": true,
+		"code": code,
+		"species": species,
+		"mature": (code & PLANT_MATURE_BIT) != 0,
+		"corrupted": (code & PLANT_CORRUPT_BIT) != 0,
+	}
 
 
 func clear_visible() -> void:
@@ -72,12 +123,17 @@ func clear_visible() -> void:
 ## "ground_count"}); null keeps the previous memory. FogController passes it only
 ## while the tile is inside the vision radius, which is exactly the "VISIBLE
 ## only" rule for refreshing resource memory.
-func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null) -> void:
+## `plant_code` is the live plant observation (see encode_plant()); -1 keeps the
+## previous memory, which is what happens when the chunk is not loaded and
+## therefore cannot be observed at all.
+func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code: int = -1) -> void:
 	var k: String = key(tile)
 	_visible[k] = true
 	var cell: Dictionary = (_cells.get(k, _empty_cell()) as Dictionary).duplicate()
 	if terrain >= 0:
 		cell["terrain"] = terrain
+	if plant_code >= 0:
+		cell["plant"] = plant_code & PLANT_CODE_MAX
 	if ore is Dictionary and not (ore as Dictionary).is_empty():
 		var info: Dictionary = ore as Dictionary
 		cell["ore_id"] = int(info.get("ore_id", 0))
@@ -133,6 +189,24 @@ func has_visible_key(k: String) -> bool:
 	return _visible.has(k)
 
 
+## Last observed plant on this tile. `known=false` means the tile was never
+## explored (or was explored by a save that predates the plant channel), so the
+## caller must draw nothing rather than guess.
+func get_remembered_plant(tile: Vector2i) -> Dictionary:
+	var cell: Variant = _cells.get(key(tile), null)
+	if cell == null:
+		return {"known": false, "code": 0, "species": 0, "mature": false, "corrupted": false}
+	return decode_plant(int((cell as Dictionary).get("plant", 0)))
+
+
+func remembered_plant_cells() -> int:
+	var n: int = 0
+	for k in _cells.keys():
+		if int((_cells[k] as Dictionary).get("plant", 0)) != 0:
+			n += 1
+	return n
+
+
 ## Remembered ore cells, ordered by (y, x). This is a *memory* index: it only
 ## answers "what did this colony last observe here", never "what is there now".
 ## Callers must re-validate against the live world before acting.
@@ -181,6 +255,7 @@ func serialize() -> Dictionary:
 			t.x, t.y, int(cell.get("terrain", -1)),
 			int(cell.get("ore_id", 0)), int(cell.get("ore_remaining", 0)),
 			int(cell.get("ground_id", 0)), int(cell.get("ground_count", 0)),
+			int(cell.get("plant", 0)),
 		])
 	return {"version": STATE_VERSION, "cells": arr}
 
@@ -220,9 +295,33 @@ static func _valid_terrain(v: Variant) -> bool:
 	return t == -1 or (t >= 0 and t < TERRAIN_COUNT)
 
 
+## A plant snapshot is legal when the species id exists, and when the bits agree
+## with the world rule "corrupted ground has no vegetation". A record that claims
+## both is rejected instead of being drawn as a contradictory tile.
+static func _valid_plant_code(v: Variant) -> bool:
+	if not _is_int(v):
+		return false
+	var code: int = int(v)
+	if code < 0 or code > PLANT_CODE_MAX:
+		return false
+	var species: int = code & PLANT_SPECIES_MASK
+	if not (species == PlantTypesScript.NONE or PlantTypesScript.is_valid(species)):
+		return false
+	var mature: bool = (code & PLANT_MATURE_BIT) != 0
+	var corrupted: bool = (code & PLANT_CORRUPT_BIT) != 0
+	if mature and species == PlantTypesScript.NONE:
+		return false
+	if corrupted and species != PlantTypesScript.NONE:
+		return false
+	return true
+
+
 ## Strict, whole-payload decode. Every record is validated into a temporary
 ## dictionary first; `_cells` and `_visible` are replaced only when the entire
 ## payload is valid. A rejected payload must not clear existing exploration.
+##
+## Versions 1 and 2 are migrated in memory: the fields that did not exist yet
+## default to "nothing remembered", which never invents an observation.
 ##
 ## Empty dictionary == "no exploration recorded" (legacy save).
 func deserialize(data: Dictionary) -> bool:
@@ -239,7 +338,11 @@ func deserialize(data: Dictionary) -> bool:
 	var cells_v: Variant = data.get("cells", null)
 	if not (cells_v is Array):
 		return false
-	var expected_fields: int = 3 if version == LEGACY_STATE_VERSION else 7
+	var expected_fields: int = 3
+	if version == V2_STATE_VERSION:
+		expected_fields = 7
+	elif version == STATE_VERSION:
+		expected_fields = 8
 	var decoded: Dictionary = {}
 	for item in (cells_v as Array):
 		if not (item is Array):
@@ -257,9 +360,9 @@ func deserialize(data: Dictionary) -> bool:
 			return false
 		var cell: Dictionary = {
 			"terrain": int(rec[2]), "ore_id": 0, "ore_remaining": 0,
-			"ground_id": 0, "ground_count": 0,
+			"ground_id": 0, "ground_count": 0, "plant": 0,
 		}
-		if version == STATE_VERSION:
+		if version >= V2_STATE_VERSION:
 			for i in range(3, 7):
 				if not _is_int(rec[i]):
 					return false
@@ -272,6 +375,10 @@ func deserialize(data: Dictionary) -> bool:
 			cell["ore_remaining"] = int(rec[4])
 			cell["ground_id"] = int(rec[5])
 			cell["ground_count"] = int(rec[6])
+		if version == STATE_VERSION:
+			if not _valid_plant_code(rec[7]):
+				return false
+			cell["plant"] = int(rec[7])
 		decoded[k] = cell
 	_cells = decoded
 	_visible.clear()

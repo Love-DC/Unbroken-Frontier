@@ -63,6 +63,16 @@ func _ore_at(tile: Vector2i) -> Variant:
 	return info
 
 
+## Live plant observation for the tile, encoded as one integer, or -1 when the
+## chunk is not active. Same contract as _ore_at(): the value is only read while
+## the tile is inside the vision radius, and "not loaded" keeps the previous
+## memory instead of overwriting it with "nothing".
+func _plant_code_at(tile: Vector2i) -> int:
+	if _terrain_provider == null or not _terrain_provider.has_method("plant_memory_code"):
+		return -1
+	return int(_terrain_provider.call("plant_memory_code", tile))
+
+
 ## Recompute current visible union from all colonist world tiles.
 func refresh_visible() -> Array:
 	state.clear_visible()
@@ -82,8 +92,9 @@ func refresh_visible() -> Array:
 				var was_explored: bool = state.is_explored(tile)
 				var terrain: int = _terrain_at(tile)
 				# The tile is inside the vision radius right now, so refreshing
-				# the resource memory from the active chunk is allowed.
-				state.mark_visible(tile, terrain, _ore_at(tile))
+				# both the resource and the plant memory from the active chunk is
+				# allowed. Plant memory is persisted with the exploration state.
+				state.mark_visible(tile, terrain, _ore_at(tile), _plant_code_at(tile))
 				if not was_explored:
 					_revealed_tiles += 1
 				now[k] = true

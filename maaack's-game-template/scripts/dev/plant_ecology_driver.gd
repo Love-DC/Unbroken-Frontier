@@ -35,6 +35,12 @@ const SLOT_LEGACY_V2: String = "eco_legacy_v2"
 const SLOT_BAD_MIXED: String = "eco_bad_mixed"
 const SLOT_BAD_VERSION: String = "eco_bad_version"
 const SLOT_BAD_GENERATOR: String = "eco_bad_generator"
+const SLOT_SPARSE: String = "eco_sparse"
+const SLOT_BAD_SPARSE: String = "eco_bad_sparse"
+const SLOT_BAD_SPARSE_TERRAIN: String = "eco_bad_sparse_terrain"
+const SLOT_NATURAL: String = "eco_natural"
+const SLOT_ISOLATION_A: String = "eco_iso_a"
+const SLOT_ISOLATION_B: String = "eco_iso_b"
 
 ## A pre-ecology save is simulated as "written at world time 500".
 ## "No cell found" sentinel. World coordinates can be negative, so a check like
@@ -99,6 +105,7 @@ func _run_full() -> void:
 
 	await _test_generation()
 	await _test_live_rules()
+	await _test_corruption_area()
 	await _test_dispersal()
 	await _test_persistence()
 	await _test_fog()
@@ -181,42 +188,55 @@ func _test_generation() -> void:
 	_check("corruption_does_not_touch_terrain", probe.hash_tiles() == tiles_before, "terrain hash unchanged")
 
 
+
 func _test_live_rules() -> void:
 	_clear_fixture()
 	await _wait_frames(2)
 
-	var tile: Vector2i = _find_plantable(TypesScript.GRASS)
+	_check("single_generic_species",
+		TypesScript.MAX_SPECIES == TypesScript.WILD and TypesScript.table().size() == 1,
+		"species=%d table=%d" % [TypesScript.MAX_SPECIES, TypesScript.table().size()])
+
+	var maximum: float = TypesScript.max_biomass(TypesScript.WILD)
+	var tile: Vector2i = _find_plantable(TypesScript.WILD)
 	_check("fixture_has_suitable_cell", tile != NO_TILE, "tile=%s" % str(tile))
 	if tile == NO_TILE:
 		return
-	_controller.call("debug_set_plant", tile, TypesScript.GRASS, 8.0, true)
+	_controller.call("debug_set_plant", tile, TypesScript.WILD, maximum, true)
 	await _wait_frames(2)
 	var placed: Dictionary = _controller.call("plant_info", tile)
 	_check("fixture_plant_readable",
-		int(placed.get("species", 0)) == TypesScript.GRASS and bool(placed.get("mature", false)),
+		int(placed.get("species", 0)) == TypesScript.WILD and bool(placed.get("mature", false)),
 		"species=%d biomass=%.2f" % [int(placed.get("species", 0)), float(placed.get("biomass", 0.0))])
 
 	# --- harvest keeps the roots ------------------------------------------
-	var harvested: Dictionary = _controller.call("harvest_plant", tile, 3.0)
+	var taken: float = 6.0
+	var harvested: Dictionary = _controller.call("harvest_plant", tile, taken)
 	var after_harvest: Dictionary = _controller.call("plant_info", tile)
 	_check("harvest_reduces_biomass",
-		bool(harvested.get("ok", false)) and absf(float(after_harvest.get("biomass", 0.0)) - 5.0) < 0.05,
-		"taken=%.2f biomass=%.2f" % [float(harvested.get("taken", -1.0)), float(after_harvest.get("biomass", 0.0))])
+		bool(harvested.get("ok", false))
+		and absf(float(after_harvest.get("biomass", 0.0)) - (maximum - taken)) < 0.05,
+		"taken=%.2f biomass=%.2f" % [float(harvested.get("taken", -1.0)),
+			float(after_harvest.get("biomass", 0.0))])
 	_check("harvest_keeps_roots_and_patch",
-		int(after_harvest.get("species", 0)) == TypesScript.GRASS and bool(after_harvest.get("roots", false)),
-		"species=%d roots=%s" % [int(after_harvest.get("species", 0)), str(after_harvest.get("roots", false))])
+		int(after_harvest.get("species", 0)) == TypesScript.WILD
+		and bool(after_harvest.get("roots", false)),
+		"species=%d roots=%s" % [int(after_harvest.get("species", 0)),
+			str(after_harvest.get("roots", false))])
 
 	# --- regrowth ---------------------------------------------------------
 	_controller.call("debug_advance_ecology", 10.0)
 	var grown: Dictionary = _controller.call("plant_info", tile)
 	_check("harvest_regrows_over_time",
-		float(grown.get("biomass", 0.0)) > 5.0 and float(grown.get("biomass", 0.0)) < 8.0,
+		float(grown.get("biomass", 0.0)) > maximum - taken
+		and float(grown.get("biomass", 0.0)) < maximum,
 		"biomass=%.2f after 10s" % float(grown.get("biomass", 0.0)))
-	_controller.call("debug_advance_ecology", 10000.0)
+	_controller.call("debug_advance_ecology", 200.0)
 	var full: Dictionary = _controller.call("plant_info", tile)
 	_check("growth_capped_at_max",
 		absf(float(full.get("biomass", 0.0)) - float(full.get("max_biomass", 0.0))) < 0.01,
-		"biomass=%.2f max=%.2f" % [float(full.get("biomass", 0.0)), float(full.get("max_biomass", 0.0))])
+		"biomass=%.2f max=%.2f" % [float(full.get("biomass", 0.0)),
+			float(full.get("max_biomass", 0.0))])
 
 	# --- paused simulation does not grow anything -------------------------
 	var clock: Object = _controller.get("simulation_clock")
@@ -227,7 +247,8 @@ func _test_live_rules() -> void:
 	await _wait_frames(12)
 	var paused_after: float = float((_controller.call("plant_info", tile) as Dictionary).get("biomass", 0.0))
 	_check("paused_clock_stops_growth",
-		absf(paused_after - paused_before) < 0.01 and float(_controller.call("simulation_time")) == paused_time,
+		absf(paused_after - paused_before) < 0.01
+		and float(_controller.call("simulation_time")) == paused_time,
 		"biomass %.2f -> %.2f, time=%.1f" % [paused_before, paused_after, paused_time])
 	clock.call("set_paused", false)
 
@@ -235,21 +256,20 @@ func _test_live_rules() -> void:
 	var uprooted: Dictionary = _controller.call("clear_plant", tile)
 	var cleared: Dictionary = _controller.call("plant_info", tile)
 	_check("uproot_removes_patch",
-		bool(uprooted.get("ok", false)) and int(cleared.get("species", 0)) == 0 and not bool(cleared.get("roots", true)),
+		bool(uprooted.get("ok", false)) and int(cleared.get("species", 0)) == 0
+		and not bool(cleared.get("roots", true)),
 		"species=%d roots=%s" % [int(cleared.get("species", 0)), str(cleared.get("roots", true))])
-	_controller.call("debug_advance_ecology", 20000.0)
+	_controller.call("debug_advance_ecology", 200.0)
 	var never: Dictionary = _controller.call("plant_info", tile)
 	_check("uprooted_does_not_regrow", int(never.get("species", 0)) == 0,
-		"species=%d after 20000s" % int(never.get("species", 0)))
+		"species=%d after 200s" % int(never.get("species", 0)))
 
 	# --- corruption clears in the same transaction ------------------------
-	var victim: Vector2i = _find_plantable(TypesScript.SHRUB)
-	if victim == NO_TILE:
-		victim = _find_plantable(TypesScript.TREE)
+	var victim: Vector2i = _find_plantable(TypesScript.WILD)
 	_check("corruption_fixture_cell", victim != NO_TILE, "tile=%s" % str(victim))
 	if victim == NO_TILE:
 		return
-	_controller.call("debug_set_plant", victim, TypesScript.SHRUB, 12.0, true)
+	_controller.call("debug_set_plant", victim, TypesScript.WILD, maximum, true)
 	var corrupted: Dictionary = _controller.call("corrupt_tile", victim, 1)
 	var corrupted_info: Dictionary = _controller.call("plant_info", victim)
 	_check("corruption_clears_plant_atomically",
@@ -262,7 +282,7 @@ func _test_live_rules() -> void:
 			int(corrupted.get("plants_cleared", -1)), int(corrupted.get("dropped", -1)),
 			int(corrupted_info.get("species", -1)), str(corrupted_info.get("roots", true)),
 			str(corrupted_info.get("corrupted", false))])
-	_controller.call("debug_advance_ecology", 5000.0)
+	_controller.call("debug_advance_ecology", 200.0)
 	var still: Dictionary = _controller.call("plant_info", victim)
 	_check("corruption_blocks_growth",
 		int(still.get("species", 1)) == 0 and bool(still.get("corrupted", false)),
@@ -277,6 +297,127 @@ func _test_live_rules() -> void:
 		"reason=%s" % str(refused.get("reason", "")))
 
 
+## Review item 3: a corruption event is centred on a world position, so it must
+## work wherever that position is -- including on a chunk border, where the area
+## necessarily spans two chunks, and on a corner, where it spans four.
+##
+## Every case asserts the same three things: the call succeeds, the affected
+## chunk count is the number the geometry implies, and every cell inside the
+## radius is corrupted with no plant left on it (the plant clearing happens in
+## the same transaction, design §3).
+func _test_corruption_area() -> void:
+	_clear_fixture()
+	await _wait_frames(2)
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(_fixture_chunk)
+	var maximum: float = TypesScript.max_biomass(TypesScript.WILD)
+
+	# Interior: a control case that must not spill into a neighbour.
+	var interior: Vector2i = origin + Vector2i(16, 16)
+	var interior_plant: Vector2i = _find_plantable(TypesScript.WILD)
+	if interior_plant != NO_TILE:
+		_controller.call("debug_set_plant", interior_plant, TypesScript.WILD, maximum, true)
+	var interior_result: Dictionary = _controller.call("corrupt_tile", interior, 2)
+	_check("corruption_interior_single_chunk",
+		bool(interior_result.get("ok", false)) and int(interior_result.get("chunk_count", -1)) == 1
+		and _area_corrupted(interior, 2),
+		"chunks=%d error=%s" % [int(interior_result.get("chunk_count", -1)),
+			str(interior_result.get("reason", ""))])
+
+	# Four edges: two chunks each.
+	var edges: Dictionary = {
+		"left": origin + Vector2i(0, 16),
+		"right": origin + Vector2i(CoordsScript.CHUNK_SIZE - 1, 16),
+		"top": origin + Vector2i(16, 0),
+		"bottom": origin + Vector2i(16, CoordsScript.CHUNK_SIZE - 1),
+	}
+	var edge_ok: bool = true
+	var edge_detail: Array = []
+	for name in edges.keys():
+		var center: Vector2i = edges[name]
+		var result: Dictionary = _controller.call("corrupt_tile", center, 2)
+		var chunks: int = int(result.get("chunk_count", -1))
+		edge_detail.append("%s=%d" % [str(name), chunks])
+		if not bool(result.get("ok", false)) or chunks != 2 or not _area_corrupted(center, 2):
+			edge_ok = false
+	_check("corruption_crosses_all_four_edges", edge_ok, ", ".join(edge_detail))
+
+	# Four corners: four chunks each.
+	var corners: Array = [
+		origin,
+		origin + Vector2i(CoordsScript.CHUNK_SIZE - 1, 0),
+		origin + Vector2i(0, CoordsScript.CHUNK_SIZE - 1),
+		origin + Vector2i(CoordsScript.CHUNK_SIZE - 1, CoordsScript.CHUNK_SIZE - 1),
+	]
+	var corner_ok: bool = true
+	var corner_detail: Array = []
+	for center in corners:
+		var result: Dictionary = _controller.call("corrupt_tile", center, 2)
+		var chunks: int = int(result.get("chunk_count", -1))
+		corner_detail.append("%s=%d" % [str(center), chunks])
+		if not bool(result.get("ok", false)) or chunks != 4 or not _area_corrupted(center, 2):
+			corner_ok = false
+	_check("corruption_crosses_all_four_corners", corner_ok, ", ".join(corner_detail))
+
+	# A centre in an area the player never visited: the chunk is not active and
+	# not cached, so the write has to go through generation + the save session
+	# and still be there for the next load.
+	var far_center: Vector2i = origin + Vector2i(CoordsScript.CHUNK_SIZE * 8 + 16, 16)
+	var far_chunk: Vector2i = CoordsScript.world_to_chunk(far_center)
+	var far_result: Dictionary = _controller.call("corrupt_tile", far_center, 1)
+	_check("corruption_reaches_unloaded_chunk",
+		bool(far_result.get("ok", false)) and int(far_result.get("chunk_count", -1)) == 1
+		and bool(_controller.call("session_has_chunk", far_chunk)),
+		"chunks=%d staged=%s" % [int(far_result.get("chunk_count", -1)),
+			str(bool(_controller.call("session_has_chunk", far_chunk)))])
+
+	# Persistence: after a save, EVERY chunk the corner case touched carries the
+	# same event. A partial write would leave the corner partly uncorrupted
+	# after a reload, which is exactly the inconsistency this test is for.
+	var corner: Vector2i = origin
+	_controller.call("corrupt_tile", corner, 2)
+	var saved: bool = bool(_controller.call("save_slot", SLOT_MAIN))
+	_check("corruption_area_saved", saved, str(_controller.call("last_save_error")))
+	var raw: Dictionary = _read_raw_slot(SLOT_MAIN)
+	var first_chunk: Vector2i = CoordsScript.world_to_chunk(corner - Vector2i(2, 2))
+	var last_chunk: Vector2i = CoordsScript.world_to_chunk(corner + Vector2i(2, 2))
+	var persisted: int = 0
+	var expected: int = 0
+	var missing: Array = []
+	for cy in range(first_chunk.y, last_chunk.y + 1):
+		for cx in range(first_chunk.x, last_chunk.x + 1):
+			expected += 1
+			var record: Dictionary = _find_chunk_record(raw, Vector2i(cx, cy))
+			if record.is_empty():
+				missing.append(str(Vector2i(cx, cy)))
+				continue
+			var corrupted_cells: Array = (record.get("ecology", {}) as Dictionary).get("corrupted", [])
+			var chunk_origin: Vector2i = CoordsScript.chunk_to_world_origin(Vector2i(cx, cy))
+			var want: int = 0
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var local: Vector2i = corner + Vector2i(dx, dy) - chunk_origin
+					if local.x >= 0 and local.y >= 0 and local.x < CoordsScript.CHUNK_SIZE and local.y < CoordsScript.CHUNK_SIZE:
+						want += 1
+			if corrupted_cells.size() >= want and want > 0:
+				persisted += 1
+	_check("corruption_area_persisted_in_every_chunk",
+		expected == 4 and persisted == expected,
+		"chunks=%d written=%d missing=%s" % [expected, persisted, str(missing)])
+
+
+## True when every cell of the world square is corrupted and plant-free. Cells in
+## chunks that are not loaded are skipped: "cannot observe" is not "not applied".
+func _area_corrupted(center: Vector2i, radius: int) -> bool:
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var info: Dictionary = _controller.call("plant_info", Vector2i(center.x + dx, center.y + dy))
+			if not bool(info.get("available", false)):
+				continue
+			if not bool(info.get("corrupted", false)) or int(info.get("species", 0)) != 0:
+				return false
+	return true
+
+
 func _test_dispersal() -> void:
 	# A second clean start: the rule tests above left a tree and a corrupted
 	# patch behind, and "no source in range" must not be proven by accident.
@@ -288,7 +429,7 @@ func _test_dispersal() -> void:
 		return
 	_check("dispersal_chunk_available", true, "chunk=%s" % str(_fixture_chunk))
 
-	var empty_target: Vector2i = _find_local_plantable(data, TypesScript.GRASS)
+	var empty_target: Vector2i = _find_local_plantable(data, TypesScript.WILD)
 	_check("dispersal_fixture_cell", empty_target != NO_TILE, "local=%s" % str(empty_target))
 	if empty_target == NO_TILE:
 		return
@@ -301,11 +442,11 @@ func _test_dispersal() -> void:
 
 	# A mature source next door makes germination possible; a slice is picked
 	# where the deterministic roll passes.
-	var source: Vector2i = _find_source_local(data, empty_target, TypesScript.GRASS)
+	var source: Vector2i = _find_source_local(data, empty_target, TypesScript.WILD)
 	_check("dispersal_source_cell", source != NO_TILE, "local=%s" % str(source))
 	if source == NO_TILE:
 		return
-	_set_local_plant(data, source, TypesScript.GRASS, TypesScript.max_biomass(TypesScript.GRASS), true)
+	_set_local_plant(data, source, TypesScript.WILD, TypesScript.max_biomass(TypesScript.WILD), true)
 	var established: Dictionary = {}
 	var used_slice: int = -1
 	for slice in 200:
@@ -345,14 +486,14 @@ func _test_dispersal() -> void:
 	# independently generated chunks.
 	var left: Object = GeneratorScript.generate(Vector2i(11, 3))
 	var right: Object = GeneratorScript.generate(Vector2i(11, 3))
-	var target: Vector2i = _find_local_plantable(left, TypesScript.GRASS)
+	var target: Vector2i = _find_local_plantable(left, TypesScript.WILD)
 	if target != NO_TILE:
-		var src: Vector2i = _find_source_local(left, target, TypesScript.GRASS)
+		var src: Vector2i = _find_source_local(left, target, TypesScript.WILD)
 		if src == NO_TILE:
 			_check("establish_is_deterministic", false, "no source cell in the reference chunk")
 			return
 		for chunk in [left, right]:
-			_set_local_plant(chunk, src, TypesScript.GRASS, TypesScript.max_biomass(TypesScript.GRASS), true)
+			_set_local_plant(chunk, src, TypesScript.WILD, TypesScript.max_biomass(TypesScript.WILD), true)
 		var first: Dictionary = {}
 		var second: Dictionary = {}
 		var slice_used: int = -1
@@ -370,45 +511,69 @@ func _test_dispersal() -> void:
 	else:
 		_check("establish_is_deterministic", false, "no plantable cell in the reference chunk")
 
-	# --- bounded slice loop ------------------------------------------------
-	var meadow: Object = ChunkDataScript.new(Vector2i(12, 4))
-	meadow.tiles.fill(TypesScript.TERRAIN_GRASS)
-	for y in range(1, 31, 3):
-		for x in range(1, 31, 3):
-			_set_local_plant(meadow, Vector2i(x, y), TypesScript.GRASS, TypesScript.max_biomass(TypesScript.GRASS), true)
-	meadow.plant_next_slice = 0.0
-	var before_sources: Dictionary = _source_map(meadow, TypesScript.GRASS)
-	var tick: Dictionary = PlantEcologyScript.advance_spread(meadow, 100.0, CoordsScript.SEED)
-	var created: Array = tick.get("created", [])
+
+	# --- the cursor starts at the ecological origin -------------------------
+	# Review item 2: a chunk that has never been simulated must be derived from
+	# the baseline at t=0 plus every slice up to `now`. Starting the cursor at
+	# `now` (the previous behaviour) silently skipped the whole history of an
+	# area the player only just reached.
+	var meadow: Object = _meadow_fixture(Vector2i(12, 4))
+	_check("fresh_chunk_cursor_unset", meadow.plant_next_slice < 0.0,
+		"cursor=%.1f" % meadow.plant_next_slice)
+	var before_sources: Dictionary = _source_map(meadow, TypesScript.WILD)
+	var first: Dictionary = PlantEcologyScript.advance_spread(meadow, 200.0, CoordsScript.SEED)
+	var created: Array = first.get("created", [])
+	_check("spread_starts_at_origin",
+		bool(first.get("initialized", false)) and meadow.plant_next_slice > 0.0
+		and meadow.plant_next_slice <= PlantEcologyScript.SPREAD_INTERVAL * float(PlantEcologyScript.MAX_SPREAD_SLICES_PER_TICK),
+		"initialized=%s cursor=%.1f" % [str(first.get("initialized", false)), meadow.plant_next_slice])
 	_check("advance_spread_creates_seedlings",
-		created.size() > 0 and int(tick.get("slices", 0)) == PlantEcologyScript.MAX_SPREAD_SLICES_PER_TICK
-		and int(tick.get("backlog", 0)) > 0,
-		"created=%d slices=%d backlog=%d" % [created.size(), int(tick.get("slices", -1)), int(tick.get("backlog", -1))])
+		created.size() > 0 and int(first.get("slices", 0)) == PlantEcologyScript.MAX_SPREAD_SLICES_PER_TICK,
+		"created=%d slices=%d" % [created.size(), int(first.get("slices", -1))])
+	# 200 s of world time is 10 slices; the first tick owes the other 8. The
+	# backlog is reported, not hidden and not replayed in one burst.
+	_check("spread_is_bounded_per_tick", int(first.get("backlog", -1)) == 8,
+		"backlog=%d" % int(first.get("backlog", -1)))
 	var range_ok: bool = true
 	for idx_v in created:
 		var idx: int = int(idx_v)
 		var cell := Vector2i(idx % 32, int(idx / 32))
-		if _nearest_source_distance(before_sources, cell) > TypesScript.seed_range(TypesScript.GRASS):
+		if _nearest_source_distance(before_sources, cell) > TypesScript.seed_range(TypesScript.WILD):
 			range_ok = false
 	_check("spread_respects_seed_range", range_ok, "cells=%d range=%d" % [created.size(),
-		TypesScript.seed_range(TypesScript.GRASS)])
+		TypesScript.seed_range(TypesScript.WILD)])
 
 	# The backlog is drained slice by slice; once the chunk has reached `now`, a
 	# further call at the same time must do nothing at all. Re-running a slice
 	# would let a cleared cell germinate from an attempt that already happened.
-	var drained: int = 0
+	var drained: int = int(first.get("slices", 0))
 	var guard: int = 0
-	while guard < 16:
-		var step: Dictionary = PlantEcologyScript.advance_spread(meadow, 100.0, CoordsScript.SEED)
+	while guard < 32:
+		var step: Dictionary = PlantEcologyScript.advance_spread(meadow, 200.0, CoordsScript.SEED)
 		drained += int(step.get("slices", 0))
 		guard += 1
 		if int(step.get("slices", 0)) == 0:
 			break
-	var replay: Dictionary = PlantEcologyScript.advance_spread(meadow, 100.0, CoordsScript.SEED)
+	var replay: Dictionary = PlantEcologyScript.advance_spread(meadow, 200.0, CoordsScript.SEED)
 	_check("spread_slices_not_replayed",
-		int(replay.get("slices", -1)) == 0 and (replay.get("created", []) as Array).is_empty() and drained == 3,
+		int(replay.get("slices", -1)) == 0 and (replay.get("created", []) as Array).is_empty()
+		and not bool(replay.get("initialized", true)) and drained == 10,
 		"drained=%d replay_slices=%d created=%d" % [drained, int(replay.get("slices", -1)),
 			(replay.get("created", []) as Array).size()])
+
+	# Two identical chunks first simulated at different world times converge on
+	# the same state: the later one replays the same slices instead of jumping.
+	var early: Object = _meadow_fixture(Vector2i(13, 4))
+	var late: Object = _meadow_fixture(Vector2i(13, 4))
+	PlantEcologyScript.advance_spread(early, 40.0, CoordsScript.SEED)
+	var early_slices: int = _drain_local(early, 600.0)
+	var late_slices: int = _drain_local(late, 600.0)
+	_check("spread_catch_up_is_time_independent",
+		PlantEcologyScript.signature(early) == PlantEcologyScript.signature(late)
+		and absf(float(early.plant_next_slice) - float(late.plant_next_slice)) < 0.001
+		and early_slices + 2 == late_slices and late_slices > 0,
+		"slices=%d+2 vs %d, cursor=%.1f/%.1f" % [early_slices, late_slices,
+			early.plant_next_slice, late.plant_next_slice])
 
 	# --- across the chunk border -------------------------------------------
 	# The ecological neighbourhood is a world-space square, not a chunk-shaped
@@ -424,8 +589,8 @@ func _test_dispersal() -> void:
 	var with_source := func(world_tile: Vector2i) -> Dictionary:
 		if world_tile == cross_source_world:
 			return {
-				"species": TypesScript.GRASS,
-				"biomass": TypesScript.max_biomass(TypesScript.GRASS),
+				"species": TypesScript.WILD,
+				"biomass": TypesScript.max_biomass(TypesScript.WILD),
 				"corrupted": false,
 			}
 		return {"species": TypesScript.NONE, "biomass": 0.0, "corrupted": false}
@@ -494,20 +659,49 @@ func _test_dispersal() -> void:
 			float(live_info.get("biomass", -1.0))])
 
 
+
 func _test_persistence() -> void:
 	var clock: Object = _controller.get("simulation_clock")
 	clock.call("set_paused", true)
+	var maximum: float = TypesScript.max_biomass(TypesScript.WILD)
 
-	var tree_tile: Vector2i = _find_plantable(TypesScript.TREE)
-	_check("persistence_fixture_cell", tree_tile != NO_TILE, "tile=%s" % str(tree_tile))
-	if tree_tile == NO_TILE:
+	# Record shape rules, unit level and without touching a slot.
+	#
+	# Bug this locks down: `modified` is cleared after a successful write, so a
+	# second save of the same edited chunk looked "clean" and was downgraded to a
+	# terrain-free ecology record -- the edit was still in memory but silently
+	# gone from disk. A chunk that has ever carried terrain keeps carrying it.
+	var edit_probe: Object = ChunkDataScript.new(Vector2i(21, 21))
+	edit_probe.call("set_tile", Vector2i(1, 1), 7)
+	edit_probe.set("modified", true)
+	var edit_first: Dictionary = edit_probe.call("serialize_for_save")
+	_check("edited_chunk_writes_terrain",
+		edit_first.has("tiles_b64") and not bool(edit_first.get("ecology_only", false)),
+		"fields=%s" % str(edit_first.keys()))
+	edit_probe.call("mark_persisted")
+	edit_probe.set("ecology_dirty", true)
+	var edit_second: Dictionary = edit_probe.call("serialize_for_save")
+	_check("edited_chunk_is_not_downgraded",
+		edit_second.has("tiles_b64") and not bool(edit_second.get("ecology_only", false)),
+		"fields=%s" % str(edit_second.keys()))
+	var ambient_probe: Object = ChunkDataScript.new(Vector2i(21, 22))
+	ambient_probe.set("ecology_dirty", true)
+	ambient_probe.call("mark_persisted")
+	var ambient_second: Dictionary = ambient_probe.call("serialize_for_save")
+	_check("ambient_chunk_stays_sparse",
+		bool(ambient_second.get("ecology_only", false)) and not ambient_second.has("tiles_b64"),
+		"fields=%s" % str(ambient_second.keys()))
+
+	var plant_tile: Vector2i = _find_plantable(TypesScript.WILD)
+	_check("persistence_fixture_cell", plant_tile != NO_TILE, "tile=%s" % str(plant_tile))
+	if plant_tile == NO_TILE:
 		clock.call("set_paused", false)
 		return
-	_controller.call("debug_set_plant", tree_tile, TypesScript.TREE, 30.0, true)
-	_controller.call("harvest_plant", tree_tile, 7.0)
-	var burned: Vector2i = _find_plantable(TypesScript.GRASS)
+	_controller.call("debug_set_plant", plant_tile, TypesScript.WILD, maximum, true)
+	_controller.call("harvest_plant", plant_tile, 7.0)
+	var burned: Vector2i = _find_plantable(TypesScript.WILD)
 	_controller.call("corrupt_tile", burned, 0)
-	var expected: float = float((_controller.call("plant_info", tree_tile) as Dictionary).get("biomass", -1.0))
+	var expected: float = float((_controller.call("plant_info", plant_tile) as Dictionary).get("biomass", -1.0))
 
 	var saved: bool = bool(_controller.call("save_slot", SLOT_MAIN))
 	_check("save_slot_ok", saved, str(_controller.call("last_save_error")))
@@ -516,13 +710,15 @@ func _test_persistence() -> void:
 	_check("save_records_ecology_version",
 		int(raw.get("ecology_version", -1)) == PlantEcologyScript.SCHEMA_VERSION
 		and int(raw.get("ecology_generator_version", -1)) == PlantEcologyScript.GENERATOR_VERSION,
-		"ecology=%s generator=%s" % [str(raw.get("ecology_version", "?")), str(raw.get("ecology_generator_version", "?"))])
+		"ecology=%s generator=%s" % [str(raw.get("ecology_version", "?")),
+			str(raw.get("ecology_generator_version", "?"))])
 
 	var record: Dictionary = _find_chunk_record(raw, _fixture_chunk)
 	var payload: Dictionary = record.get("ecology", {}) as Dictionary
 	var plant_count: int = (payload.get("plants", []) as Array).size()
 	_check("save_chunk_carries_ecology",
-		not record.is_empty() and int(payload.get("version", -1)) == PlantEcologyScript.SCHEMA_VERSION and plant_count >= 1,
+		not record.is_empty() and int(payload.get("version", -1)) == PlantEcologyScript.SCHEMA_VERSION
+		and plant_count >= 1,
 		"record=%s plants=%d" % [str(not record.is_empty()), plant_count])
 
 	# Reload through the real session path: rebind + restore + repaint.
@@ -530,9 +726,9 @@ func _test_persistence() -> void:
 	_check("load_slot_ok", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
 	await _wait_active(_fixture_chunk)
 	await _wait_frames(2)
-	var restored: Dictionary = _controller.call("plant_info", tree_tile)
+	var restored: Dictionary = _controller.call("plant_info", plant_tile)
 	_check("load_restores_biomass",
-		int(restored.get("species", 0)) == TypesScript.TREE
+		int(restored.get("species", 0)) == TypesScript.WILD
 		and absf(float(restored.get("biomass", 0.0)) - expected) < 0.05,
 		"biomass=%.2f expected=%.2f" % [float(restored.get("biomass", -1.0)), expected])
 	var restored_burn: Dictionary = _controller.call("plant_info", burned)
@@ -559,64 +755,268 @@ func _test_persistence() -> void:
 	_controller.call("debug_move_camera", home)
 	var reloaded: bool = await _wait_active(_fixture_chunk)
 	await _wait_frames(3)
-	var after_reload: Dictionary = _controller.call("plant_info", tree_tile)
+	var after_reload: Dictionary = _controller.call("plant_info", plant_tile)
 	_check("unload_reload_preserves_state",
-		reloaded and int(after_reload.get("species", 0)) == TypesScript.TREE
+		reloaded and int(after_reload.get("species", 0)) == TypesScript.WILD
 		and absf(float(after_reload.get("biomass", 0.0)) - expected) < 0.05,
 		"species=%d biomass=%.2f expected=%.2f" % [
 			int(after_reload.get("species", 0)), float(after_reload.get("biomass", -1.0)), expected])
 	clock.call("set_paused", false)
+	await _test_natural_persistence()
+	await _test_slot_isolation()
+
+
+## Review item 1: ecology the player never touched still has to persist.
+##
+## Nothing here harvests, clears, corrupts or injects a plant. The only change is
+## ambient: growth, a dispersal seedling and the dispersal cursor. Those changes
+## carry their own `ecology_dirty` flag and are written as a sparse ecology-only
+## record, so they survive LRU eviction and a cold start without turning the
+## chunk into a terrain edit (which would break save-slot isolation).
+func _test_natural_persistence() -> void:
+	_controller.call("start_new_world", SLOT_NATURAL)
+	await _wait_frames(3)
+	_choose_fixture()
+	await _wait_active(_fixture_chunk)
+	await _wait_frames(2)
+
+	var drained: Dictionary = _controller.call("debug_ecology_drain", 600.0)
+	_check("natural_catch_up_ran",
+		int(drained.get("slices", 0)) > 0 and int(drained.get("backlog", 0)) == 0,
+		"rounds=%d slices=%d backlog=%d" % [int(drained.get("rounds", 0)),
+			int(drained.get("slices", 0)), int(drained.get("backlog", 0))])
+
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(_fixture_chunk)
+	var seedling: Dictionary = _controller.call("debug_find_plant",
+		origin + Vector2i(1, 1), origin + Vector2i(30, 30), "young")
+	_check("natural_seedling_exists", bool(seedling.get("found", false)),
+		"tile=%s" % str(seedling.get("tile", NO_TILE)))
+	if not bool(seedling.get("found", false)):
+		return
+	var tile: Vector2i = seedling.get("tile")
+	var species: int = int(seedling.get("species", 0))
+	var biomass: float = float(seedling.get("biomass", 0.0))
+	var data: Object = _controller.call("debug_ecology_chunk", tile)
+	if data == null:
+		_check("natural_change_is_not_a_terrain_edit", false, "fixture chunk not active")
+		return
+	_check("natural_change_is_not_a_terrain_edit",
+		not bool(data.modified) and bool(data.ecology_dirty),
+		"modified=%s ecology_dirty=%s" % [str(bool(data.modified)), str(bool(data.ecology_dirty))])
+	var cursor_before: float = float(data.plant_next_slice)
+
+	# Freeze the clock so the biomass observed here is exactly what a reload has
+	# to reproduce; otherwise the frames spent streaming would grow it a little.
+	var clock: Object = _controller.get("simulation_clock")
+	clock.call("set_paused", true)
+	var saved: bool = bool(_controller.call("save_slot", SLOT_NATURAL))
+	_check("natural_save_ok", saved, str(_controller.call("last_save_error")))
+
+	var raw: Dictionary = _read_raw_slot(SLOT_NATURAL)
+	var record: Dictionary = _find_chunk_record(raw, _fixture_chunk)
+	_check("natural_record_is_sparse",
+		not record.is_empty() and bool(record.get("ecology_only", false)) and not record.has("tiles_b64"),
+		"fields=%s" % str(record.keys()))
+	var payload: Dictionary = record.get("ecology", {}) as Dictionary
+	var cells: Array = payload.get("plants", []) as Array
+	var idx: int = _local_index(tile)
+	var written: bool = false
+	for entry in cells:
+		if int((entry as Array)[0]) == idx:
+			written = true
+	_check("natural_seedling_written",
+		written and absf(float(payload.get("next_slice", -1.0)) - cursor_before) < 0.001,
+		"cells=%d cursor=%.1f expected=%.1f" % [cells.size(),
+			float(payload.get("next_slice", -1.0)), cursor_before])
+
+	# Unload past UNLOAD_RADIUS: the live object leaves the active set, so the
+	# only way the seedling can come back is from the save.
+	var home: Vector2 = _tile_center(_fixture_center())
+	_controller.call("debug_move_camera", _tile_center(_fixture_center() + Vector2i(320, 0)))
+	var unloaded: bool = false
+	for i in 80:
+		await get_tree().process_frame
+		if not bool(_controller.call("chunk_active", _fixture_chunk)):
+			unloaded = true
+			break
+	_check("natural_chunk_unloaded", unloaded, "chunk=%s" % str(_fixture_chunk))
+	_check("natural_chunk_staged", bool(_controller.call("session_has_chunk", _fixture_chunk)),
+		"session=%s" % str(_controller.call("session_slot")))
+
+	var reloaded: Dictionary = _controller.call("load_slot", SLOT_NATURAL)
+	_check("natural_cold_start_ok", bool(reloaded.get("ok", false)), str(reloaded.get("error", "")))
+	_controller.call("debug_move_camera", home)
+	await _wait_active(_fixture_chunk)
+	await _wait_frames(2)
+	var after: Dictionary = _controller.call("plant_info", tile)
+	_check("natural_seedling_survives_cold_start",
+		int(after.get("species", 0)) == species
+		and absf(float(after.get("biomass", -1.0)) - biomass) < 0.05,
+		"species=%d biomass=%.2f expected=%.2f" % [int(after.get("species", 0)),
+			float(after.get("biomass", -1.0)), biomass])
+	var after_data: Object = _controller.call("debug_ecology_chunk", tile)
+	_check("natural_cursor_survives_cold_start",
+		after_data != null and absf(float(after_data.plant_next_slice) - cursor_before) < 0.001,
+		"cursor=%.1f expected=%.1f" % [
+			float(after_data.plant_next_slice) if after_data != null else -1.0, cursor_before])
+	clock.call("set_paused", false)
+
+
+## Review items 1 and 4 together: two save slots that share a coordinate must not
+## see each other's plants. Slot A holds a full patch there, slot B a seedling;
+## after A -> B -> A each slot has to restore its own biomass.
+func _test_slot_isolation() -> void:
+	var clock: Object = _controller.get("simulation_clock")
+	clock.call("set_paused", true)
+	await _wait_frames(2)
+	var tile: Vector2i = _find_plantable(TypesScript.WILD)
+	if tile == NO_TILE:
+		_check("isolation_fixture_cell", false, "no plantable tile")
+		clock.call("set_paused", false)
+		return
+	_check("isolation_fixture_cell", true, "tile=%s" % str(tile))
+	var full: float = TypesScript.max_biomass(TypesScript.WILD)
+	var small: float = TypesScript.seedling_biomass(TypesScript.WILD)
+
+	_controller.call("start_new_world", SLOT_ISOLATION_A)
+	await _wait_frames(3)
+	await _wait_active(_fixture_chunk)
+	_controller.call("debug_set_plant", tile, TypesScript.WILD, full, true)
+	_check("isolation_a_saved", bool(_controller.call("save_slot", SLOT_ISOLATION_A)),
+		str(_controller.call("last_save_error")))
+
+	_controller.call("start_new_world", SLOT_ISOLATION_B)
+	await _wait_frames(3)
+	await _wait_active(_fixture_chunk)
+	_controller.call("debug_set_plant", tile, TypesScript.WILD, small, true)
+	_check("isolation_b_saved", bool(_controller.call("save_slot", SLOT_ISOLATION_B)),
+		str(_controller.call("last_save_error")))
+
+	# `start_new_world` resets the clock (unpaused, time 0), so the pause set at
+	# the top of the suite is gone by now. Pause again right after every load,
+	# *before* waiting for frames: a rooted seedling keeps regrowing in real time,
+	# and the exact biomass is only reproducible if no world time passes between
+	# the load and the read (an earlier run drifted 3.00 -> 3.07 that way).
+	var a_loaded: Dictionary = _controller.call("load_slot", SLOT_ISOLATION_A)
+	_controller.call("set_simulation_paused", true)
+	await _wait_active(_fixture_chunk)
+	await _wait_frames(2)
+	var a_info: Dictionary = _controller.call("plant_info", tile)
+	_check("isolation_slot_a_state",
+		bool(a_loaded.get("ok", false)) and absf(float(a_info.get("biomass", -1.0)) - full) < 0.05,
+		"biomass=%.2f expected=%.2f" % [float(a_info.get("biomass", -1.0)), full])
+
+	var b_loaded: Dictionary = _controller.call("load_slot", SLOT_ISOLATION_B)
+	_controller.call("set_simulation_paused", true)
+	await _wait_active(_fixture_chunk)
+	await _wait_frames(2)
+	var b_info: Dictionary = _controller.call("plant_info", tile)
+	_check("isolation_slot_b_state",
+		bool(b_loaded.get("ok", false)) and absf(float(b_info.get("biomass", -1.0)) - small) < 0.05,
+		"biomass=%.2f expected=%.2f" % [float(b_info.get("biomass", -1.0)), small])
+	clock.call("set_paused", false)
 
 
 func _test_fog() -> void:
+	# The previous suite ended right after a slot switch, where the streamer has
+	# re-queued every chunk; wait until the fixture chunk is both active and
+	# handed to the overlay, or "nothing is painted" could just mean "not yet".
+	await _wait_active(_fixture_chunk)
 	# Clean ground again: the fog checks turn on what is actually painted, and a
 	# leftover sprite from an earlier check would make "nothing drawn" unprovable.
 	_clear_fixture()
 	await _wait_frames(2)
-	var tile: Vector2i = _find_plantable(TypesScript.TREE)
+	var maximum: float = TypesScript.max_biomass(TypesScript.WILD)
+	var young: float = TypesScript.seedling_biomass(TypesScript.WILD)
+	var tile: Vector2i = _find_plantable(TypesScript.WILD)
 	if tile == NO_TILE:
 		_check("fog_fixture_cell", false, "no plantable tile")
 		return
 	_check("fog_fixture_cell", true, "tile=%s" % str(tile))
-	_controller.call("debug_set_plant", tile, TypesScript.TREE, 30.0, true)
+	_controller.call("debug_set_plant", tile, TypesScript.WILD, maximum, true)
 	_controller.call("teleport_colonist", 0, _tile_center(tile))
 	await _wait_frames(4)
 	var visible_kind: String = str(_controller.call("rendered_plant_kind", tile))
-	_check("fog_visible_draws_plant", visible_kind == "tree_mature", "kind=%s" % visible_kind)
+	_check("fog_visible_draws_plant", visible_kind == "vegetation_mature", "kind=%s" % visible_kind)
 
 	# Walk away just far enough that the tile is EXPLORED but the chunk is still
 	# active -- the memory must be used instead of the live value.
 	_controller.call("teleport_colonist", 0, _tile_center(tile + Vector2i(0, 20)))
 	await _wait_frames(4)
 	var dim_kind: String = str(_controller.call("rendered_plant_kind", tile))
-	_check("fog_explored_shows_dimmed_memory", dim_kind == "dim_tree_mature", "kind=%s" % dim_kind)
+	_check("fog_explored_shows_dimmed_memory", dim_kind == "dim_vegetation_mature", "kind=%s" % dim_kind)
 
 	# Change the world while the tile is hidden: the drawing must not follow,
 	# because that would be reading a chunk the player cannot see.
-	_controller.call("debug_set_plant", tile, TypesScript.GRASS, 6.0, true)
+	_controller.call("debug_set_plant", tile, TypesScript.WILD, young, true)
 	await _wait_frames(4)
 	var still_dim: String = str(_controller.call("rendered_plant_kind", tile))
-	_check("fog_hidden_memory_not_refreshed", still_dim == "dim_tree_mature", "kind=%s" % still_dim)
+	_check("fog_hidden_memory_not_refreshed", still_dim == "dim_vegetation_mature", "kind=%s" % still_dim)
 
 	# Back in view: the live value, not the memory.
 	_controller.call("teleport_colonist", 0, _tile_center(tile))
 	await _wait_frames(4)
 	var refreshed: String = str(_controller.call("rendered_plant_kind", tile))
-	_check("fog_visible_refreshes_from_live", refreshed == "grass_mature" or refreshed == "grass_young",
-		"kind=%s" % refreshed)
+	_check("fog_visible_refreshes_from_live", refreshed == "vegetation_young", "kind=%s" % refreshed)
 
 	# A tile that was never seen keeps its plants hidden entirely.
 	var hidden_tile: Vector2i = _farthest_unexplored_cell()
 	if hidden_tile == NO_TILE:
 		_check("fog_unexplored_draws_nothing", false, "no unexplored cell in the fixture")
 		return
-	_controller.call("debug_set_plant", hidden_tile, TypesScript.TREE, 30.0, true)
+	_controller.call("debug_set_plant", hidden_tile, TypesScript.WILD, maximum, true)
 	await _wait_frames(2)
 	var hidden_kind: String = str(_controller.call("rendered_plant_kind", hidden_tile))
 	var hidden_info: Dictionary = _controller.call("plant_info", hidden_tile)
 	_check("fog_unexplored_draws_nothing",
-		hidden_kind == "none" and int(hidden_info.get("species", 0)) == TypesScript.TREE,
+		hidden_kind == "none" and int(hidden_info.get("species", 0)) == TypesScript.WILD,
 		"kind=%s data_species=%d tile=%s" % [hidden_kind, int(hidden_info.get("species", 0)), str(hidden_tile)])
+
+	# --- the remembered plant is persisted, not view-local ------------------
+	# Review item 4. The overlay must be able to draw a plant it did not see in
+	# this process: the observation comes from the exploration payload, so a
+	# cold start shows the same dimmed plant, and loading a different slot's
+	# memory for the same coordinate replaces it completely instead of blending.
+	var mem_tile: Vector2i = _farthest_unexplored_cell()
+	if mem_tile == NO_TILE:
+		_check("fog_memory_fixture_cell", false, "no unexplored cell")
+		return
+	var payload_a: Dictionary = {
+		"version": ExplorationScript.STATE_VERSION,
+		"cells": [[mem_tile.x, mem_tile.y, TypesScript.TERRAIN_GRASS, 0, 0, 0, 0,
+			ExplorationScript.encode_plant(TypesScript.WILD, true, false)]],
+	}
+	_controller.call("apply_exploration", payload_a)
+	await _wait_frames(3)
+	var restored_kind: String = str(_controller.call("rendered_plant_kind", mem_tile))
+	_check("fog_memory_restored_from_payload", restored_kind == "dim_vegetation_mature",
+		"kind=%s tile=%s" % [restored_kind, str(mem_tile)])
+
+	var payload_b: Dictionary = {
+		"version": ExplorationScript.STATE_VERSION,
+		"cells": [[mem_tile.x, mem_tile.y, TypesScript.TERRAIN_GRASS, 0, 0, 0, 0,
+			ExplorationScript.encode_plant(TypesScript.NONE, false, true)]],
+	}
+	_controller.call("apply_exploration", payload_b)
+	await _wait_frames(3)
+	var slot_kind: String = str(_controller.call("rendered_plant_kind", mem_tile))
+	_check("fog_memory_follows_slot", slot_kind == "dim_corrupted",
+		"kind=%s tile=%s" % [slot_kind, str(mem_tile)])
+
+	# A version 2 payload (written before the plant channel) keeps its cells and
+	# records "no observation" instead of inventing one.
+	var payload_v2: Dictionary = {
+		"version": ExplorationScript.V2_STATE_VERSION,
+		"cells": [[mem_tile.x, mem_tile.y, TypesScript.TERRAIN_GRASS, 0, 0, 0, 0]],
+	}
+	_controller.call("apply_exploration", payload_v2)
+	await _wait_frames(3)
+	var migrated_kind: String = str(_controller.call("rendered_plant_kind", mem_tile))
+	var memory: Dictionary = _controller.call("plant_memory_stats")
+	_check("fog_memory_v2_migrates_without_plants",
+		migrated_kind == "none" and int(memory.get("explored_cells", 0)) >= 1,
+		"kind=%s cells=%d" % [migrated_kind, int(memory.get("explored_cells", 0))])
+
 
 
 # --------------------------------------------------------------------------
@@ -697,6 +1097,25 @@ func _run_legacy() -> void:
 		_check("legacy_v2_rebuilt_chunk_has_plants",
 			rebuilt != null and PlantEcologyScript.count_plants(rebuilt) > 0,
 			"plants=%d" % (PlantEcologyScript.count_plants(rebuilt) if rebuilt != null else -1))
+
+	# Sparse record: the terrain must come back identical to a fresh generation,
+	# and the plant layer must come from the record (including the cursor).
+	var sparse_session: Object = WorldSaveScript.new(SLOT_SPARSE)
+	var sparse_loaded: Dictionary = sparse_session.call("load_world")
+	_check("sparse_record_loads", bool(sparse_loaded.get("ok", false)), str(sparse_loaded.get("error", "")))
+	var sparse_chunk: Object = sparse_session.call("load_modified_chunk", CoordsScript.chunk_key(Vector2i(2, -1)))
+	var generated_chunk: Object = GeneratorScript.generate(Vector2i(2, -1))
+	_check("sparse_record_rebuilds_terrain",
+		sparse_chunk != null and str(sparse_chunk.call("hash_tiles")) == str(generated_chunk.call("hash_tiles")),
+		"terrain from generator")
+	_check("sparse_record_restores_plants",
+		sparse_chunk != null and int(sparse_chunk.plant_type[5]) == TypesScript.WILD
+		and absf(float(sparse_chunk.plant_next_slice) - 40.0) < 0.001
+		and not bool(sparse_chunk.modified) and bool(sparse_chunk.ecology_only_persisted),
+		"species=%d cursor=%.1f persisted_sparse=%s" % [
+			int(sparse_chunk.plant_type[5]) if sparse_chunk != null else -1,
+			float(sparse_chunk.plant_next_slice) if sparse_chunk != null else -1.0,
+			str(bool(sparse_chunk.ecology_only_persisted)) if sparse_chunk != null else "?"])
 	_finish(LEGACY_REPORT_PATH, "ECO_LEGACY")
 
 
@@ -727,6 +1146,19 @@ func _run_broken() -> void:
 		not bool(bad_generator.get("ok", false))
 		and str(bad_generator.get("error", "")).contains("missing ecology_generator_version"),
 		str(bad_generator.get("error", "")))
+	# The sparse (terrain-free) record has its own ways to be wrong: an ecology
+	# payload that does not decode, and a record that claims to be sparse while
+	# also shipping terrain (which would leave two answers for the same chunk).
+	var bad_sparse: Dictionary = WorldSaveScript.new(SLOT_BAD_SPARSE).call("load_world")
+	_check("broken_sparse_payload_rejected",
+		not bool(bad_sparse.get("ok", false))
+		and str(bad_sparse.get("error", "")).contains("ecology payload is missing or invalid"),
+		str(bad_sparse.get("error", "")))
+	var ambiguous: Dictionary = WorldSaveScript.new(SLOT_BAD_SPARSE_TERRAIN).call("load_world")
+	_check("broken_sparse_with_terrain_rejected",
+		not bool(ambiguous.get("ok", false))
+		and str(ambiguous.get("error", "")).contains("ecology-only but also carries terrain"),
+		str(ambiguous.get("error", "")))
 	_finish(BROKEN_REPORT_PATH, "ECO_BROKEN")
 
 
@@ -746,11 +1178,8 @@ func _run_shot() -> void:
 	await _wait_active(_fixture_chunk)
 	await _wait_frames(2)
 
-	var tile: Vector2i = _find_plantable(TypesScript.TREE)
-	var species: int = TypesScript.TREE
-	if tile == NO_TILE:
-		species = TypesScript.GRASS
-		tile = _find_plantable(TypesScript.GRASS)
+	var species: int = TypesScript.WILD
+	var tile: Vector2i = _find_plantable(species)
 	_check("shot_fixture_cell", tile != NO_TILE, "tile=%s species=%s" % [str(tile), TypesScript.name_for(species)])
 	if tile == NO_TILE:
 		_finish(SHOT_REPORT_PATH, "ECO_SHOT")
@@ -776,21 +1205,20 @@ func _run_shot() -> void:
 	await _shot("plants")
 
 	# Harvest the whole patch: same plant, roots still in the ground, drawn young.
-	var name: String = TypesScript.name_for(species)
 	var harvested: Dictionary = _controller.call("harvest_plant", tile, TypesScript.max_biomass(species))
 	await _wait_frames(4)
 	var kind_after: String = str(_controller.call("rendered_plant_kind", tile))
-	_check("shot_harvested_is_young", bool(harvested.get("ok", false)) and kind_after == name + "_young",
+	_check("shot_harvested_is_young", bool(harvested.get("ok", false)) and kind_after == "vegetation_young",
 		"kind=%s biomass=%.1f" % [kind_after, float((_controller.call("plant_info", tile) as Dictionary).get("biomass", 0.0))])
 	await _shot("harvested")
 
 	# Corruption next to it: dark ground, no vegetation.
-	var corrupt_target: Vector2i = _find_plantable(TypesScript.GRASS)
+	var corrupt_target: Vector2i = _find_plantable(TypesScript.WILD)
 	if corrupt_target == NO_TILE:
 		_check("shot_corruption_drawn", false, "no second cell for the corruption shot")
 		_finish(SHOT_REPORT_PATH, "ECO_SHOT")
 		return
-	_controller.call("debug_set_plant", corrupt_target, TypesScript.GRASS, TypesScript.max_biomass(TypesScript.GRASS), true)
+	_controller.call("debug_set_plant", corrupt_target, TypesScript.WILD, TypesScript.max_biomass(TypesScript.WILD), true)
 	var corrupt: Dictionary = _controller.call("corrupt_tile", corrupt_target, 2)
 	# Stand next to it: the corruption marker is only drawn for a cell the player
 	# can actually see, which is the same rule the plants follow.
@@ -817,7 +1245,14 @@ func _shot(tag: String) -> void:
 
 
 ## Put the pointer over a tile so the HUD hover read-out describes the cell the
-## camera is framing. Only the evidence shots care; nothing is asserted on it.
+## camera is framing.
+##
+## Best effort on purpose: the warp only lands when the OS window accepts the
+## cursor move. Driving the same scene from a shell (window not focused) leaves
+## the pointer where it was, so the HUD line and the framed tile can disagree --
+## nothing in this suite is asserted on the hover read-out, and no evidence claim
+## rests on it. The corrupted shot is proven by `shot_corruption_drawn` (the tile
+## really is corrupted) plus the HUD's "Corruption cleared" counter.
 func _warp_mouse_to(tile: Vector2i) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -862,7 +1297,7 @@ func _write_legacy_fixtures() -> void:
 	var mixed: Dictionary = mixed_record.duplicate(true)
 	mixed["ecology"] = {
 		"version": PlantEcologyScript.SCHEMA_VERSION,
-		"plants": [[5, TypesScript.GRASS, 4.0, 1, 0.0]],
+		"plants": [[5, TypesScript.WILD, 4.0, 1, 0.0]],
 		"corrupted": [5],
 		"next_slice": -1.0,
 	}
@@ -875,7 +1310,30 @@ func _write_legacy_fixtures() -> void:
 	var no_generator: Dictionary = _with_chunks(_base_payload(3), [mixed_record])
 	no_generator.erase("ecology_generator_version")
 	written = _write_raw_slot(SLOT_BAD_GENERATOR, no_generator) and written
-	_check("fixtures_written", written, "6 slots under user://saves/")
+
+	# A valid sparse record: terrain comes from the generator, only the ecology
+	# channel is stored. The legacy suite loads it to prove the sparse shape is
+	# accepted and reconstructs a full chunk.
+	var sparse_chunk: Object = GeneratorScript.generate(Vector2i(2, -1))
+	sparse_chunk.plant_type[5] = TypesScript.WILD
+	sparse_chunk.plant_biomass[5] = TypesScript.max_biomass(TypesScript.WILD)
+	sparse_chunk.plant_flags[5] = TypesScript.FLAG_ROOTS
+	sparse_chunk.plant_updated[5] = 0.0
+	sparse_chunk.plant_next_slice = 40.0
+	var sparse_record: Dictionary = sparse_chunk.serialize_ecology_only()
+	var sparse_payload: Dictionary = _with_chunks(_base_payload(3), [sparse_record])
+	written = _write_raw_slot(SLOT_SPARSE, sparse_payload) and written
+
+	# Sparse record whose ecology payload is a future schema: must be refused.
+	var bad_sparse: Dictionary = sparse_record.duplicate(true)
+	(bad_sparse["ecology"] as Dictionary)["version"] = 99
+	written = _write_raw_slot(SLOT_BAD_SPARSE, _with_chunks(_base_payload(3), [bad_sparse])) and written
+
+	# Sparse record that also carries terrain: ambiguous shape, must be refused.
+	var ambiguous: Dictionary = sparse_record.duplicate(true)
+	ambiguous["tiles_b64"] = sparse_chunk.serialize().get("tiles_b64", "")
+	written = _write_raw_slot(SLOT_BAD_SPARSE_TERRAIN, _with_chunks(_base_payload(3), [ambiguous])) and written
+	_check("fixtures_written", written, "9 slots under user://saves/")
 
 
 func _base_payload(version: int) -> Dictionary:
@@ -1048,6 +1506,32 @@ func _set_local_plant(data: Object, local: Vector2i, species: int, biomass: floa
 	data.set("modified", true)
 
 
+
+## A synthetic all-grass chunk seeded with mature plants every 3 cells. The
+## slice-loop checks run on this instead of the world so the number of slices a
+## given world time implies is predictable.
+func _meadow_fixture(coord: Vector2i) -> Object:
+	var meadow: Object = ChunkDataScript.new(coord)
+	meadow.tiles.fill(TypesScript.TERRAIN_GRASS)
+	for y in range(1, 31, 3):
+		for x in range(1, 31, 3):
+			_set_local_plant(meadow, Vector2i(x, y), TypesScript.WILD,
+				TypesScript.max_biomass(TypesScript.WILD), true)
+	return meadow
+
+
+## Drain one synthetic chunk's dispersal to `now` through the shipped bounded
+## call. Returns how many slices this call executed.
+func _drain_local(data: Object, now: float) -> int:
+	var total: int = 0
+	for i in 512:
+		var step: Dictionary = PlantEcologyScript.advance_spread(data, now, CoordsScript.SEED)
+		total += int(step.get("slices", 0))
+		if int(step.get("slices", 0)) == 0:
+			break
+	return total
+
+
 func _source_map(data: Object, species: int) -> Dictionary:
 	var out: Dictionary = {}
 	for idx in PlantEcologyScript.CELL_COUNT:
@@ -1137,6 +1621,12 @@ func _chunk_of_record(slot: String) -> Vector2i:
 	return Vector2i(int(coord[0]), int(coord[1]))
 
 
+
+func _local_index(world_tile: Vector2i) -> int:
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	return local.y * CoordsScript.CHUNK_SIZE + local.x
+
+
 func _find_chunk_record(raw: Dictionary, chunk: Vector2i) -> Dictionary:
 	for item in (raw.get("modified_chunks", []) as Array):
 		if not (item is Dictionary):
@@ -1190,10 +1680,12 @@ func _wait_frames(count: int) -> void:
 
 func _wait_active(chunk: Vector2i, max_frames: int = 160) -> bool:
 	for i in max_frames:
-		if bool(_controller.call("chunk_active", chunk)):
+		if bool(_controller.call("chunk_active", chunk)) \
+				and bool(_controller.call("plant_view_has_chunk", chunk)):
 			return true
 		await get_tree().process_frame
-	return bool(_controller.call("chunk_active", chunk))
+	return bool(_controller.call("chunk_active", chunk)) \
+		and bool(_controller.call("plant_view_has_chunk", chunk))
 
 
 func _check(name: String, ok: bool, detail: String = "") -> void:

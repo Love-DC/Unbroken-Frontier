@@ -15,44 +15,38 @@ extends TileMapLayer
 ##                 hidden chunk, so a plant cannot leak through the fog after the
 ##                 colonist walks away.
 ##
-## The explored memory is view-local on purpose: it is a record of what the player
-## was last shown, not a second copy of world state, and it is never written from
-## a chunk that is not currently visible. Persisting it belongs with the fog
-## memory channel (SDD-05), which this slice does not touch.
+## The explored memory is NOT stored here: it lives in %ExplorationState, which is
+## persisted with the save and swapped with the save slot. This view only reads
+## it, so a cold start shows the same dimmed plants the player last saw, and two
+## slots that share a coordinate can never borrow each other's plant memory.
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const TypesScript = preload("res://scripts/world/plant_types.gd")
 
 const TILE: int = 16
 
+## One generic wild vegetation type (Issue #21): a sprout, a mature patch, and
+## the corrupted ground marker that must never carry a plant.
 const KIND_NONE: int = 0
-const KIND_GRASS_YOUNG: int = 1
-const KIND_GRASS_MATURE: int = 2
-const KIND_SHRUB_YOUNG: int = 3
-const KIND_SHRUB_MATURE: int = 4
-const KIND_TREE_YOUNG: int = 5
-const KIND_TREE_MATURE: int = 6
-const KIND_CORRUPTED: int = 7
-const KIND_COUNT: int = 8
-## Dim atlases start after the last normal kind. Using KIND_COUNT (not
-## KIND_CORRUPTED) keeps "corrupted" distinguishable from "dim grass": the two
-## ranges must not overlap, or a normal atlas would be read back as "none".
+const KIND_VEGETATION_YOUNG: int = 1
+const KIND_VEGETATION_MATURE: int = 2
+const KIND_CORRUPTED: int = 3
+const KIND_COUNT: int = 4
+## Dim atlases start after the last normal kind, so "corrupted" can never be read
+## back as "dim vegetation" (the two ranges must not overlap).
 const DIM_OFFSET: int = KIND_COUNT
 const ATLAS_COLUMNS: int = DIM_OFFSET + KIND_COUNT
 
 const DIM_FACTOR: float = 0.34
 const CORRUPT_COLOR := Color(0.30, 0.10, 0.28)
-## A one pixel silhouette around shrub and tree sprites. Without it a plant of
-## the same hue as the ground it stands on is invisible at play zoom.
+## A one pixel silhouette around the sprite. Without it a plant of the same hue
+## as the ground it stands on is invisible at play zoom.
 const OUTLINE_COLOR := Color(0.09, 0.14, 0.08)
 
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
 ## world tile key -> atlas index currently painted (only non-empty entries).
 var _drawn: Dictionary = {}
-## world tile key -> {"species", "mature", "corrupt"} as last observed while the
-## tile was VISIBLE. Read-only for EXPLORED tiles.
-var _memory: Dictionary = {}
 var _set_ops: int = 0
 var _erased_ops: int = 0
 
@@ -84,18 +78,10 @@ func _build_tileset() -> void:
 func _draw_kind(img: Image, kind: int, dim: bool, column: int) -> void:
 	var ox: int = column * TILE
 	match kind:
-		KIND_GRASS_YOUNG:
-			_paint_blades(img, ox, TypesScript.color_for(TypesScript.GRASS), dim, 2, 4)
-		KIND_GRASS_MATURE:
-			_paint_blades(img, ox, TypesScript.color_for(TypesScript.GRASS), dim, 4, 7)
-		KIND_SHRUB_YOUNG:
-			_paint_blob(img, ox, TypesScript.color_for(TypesScript.SHRUB), dim, 3, 11)
-		KIND_SHRUB_MATURE:
-			_paint_blob(img, ox, TypesScript.color_for(TypesScript.SHRUB), dim, 5, 10)
-		KIND_TREE_YOUNG:
-			_paint_tree(img, ox, TypesScript.color_for(TypesScript.TREE), dim, 3)
-		KIND_TREE_MATURE:
-			_paint_tree(img, ox, TypesScript.color_for(TypesScript.TREE), dim, 6)
+		KIND_VEGETATION_YOUNG:
+			_paint_vegetation(img, ox, TypesScript.color_for(TypesScript.WILD), dim, 3, 12)
+		KIND_VEGETATION_MATURE:
+			_paint_vegetation(img, ox, TypesScript.color_for(TypesScript.WILD), dim, 6, 10)
 		KIND_CORRUPTED:
 			_paint_corrupted(img, ox, dim)
 
@@ -106,24 +92,13 @@ func _apply_dim(c: Color, dim: bool) -> Color:
 	return Color(c.r * DIM_FACTOR, c.g * DIM_FACTOR, c.b * DIM_FACTOR, 1.0)
 
 
-## Grass: vertical blades rising from the bottom edge, so a young patch is a
-## couple of short shoots and a mature one a full tuft.
-func _paint_blades(img: Image, ox: int, color: Color, dim: bool, count: int, height: int) -> void:
-	var body: Color = _apply_dim(color, dim)
-	var edge: Color = _apply_dim(color.darkened(0.35), dim)
-	var xs: Array[int] = [4, 8, 12, 6, 10, 2, 14]
-	for i in count:
-		var x: int = xs[i % xs.size()]
-		var top: int = 15 - height - (i % 3)
-		for y in range(top, 16):
-			img.set_pixel(ox + x, y, edge if y == top else body)
-
-
-## Shrub: a dome sitting on the ground line.
-func _paint_blob(img: Image, ox: int, color: Color, dim: bool, radius: int, base_y: int) -> void:
+## Generic wild vegetation: a rounded clump of leaves sitting on the ground line,
+## so a young patch is a small sprout and a mature one a full bush.
+func _paint_vegetation(img: Image, ox: int, color: Color, dim: bool, radius: int, base_y: int) -> void:
 	var body: Color = _apply_dim(color, dim)
 	var edge: Color = _apply_dim(color.darkened(0.4), dim)
 	var outline: Color = _apply_dim(OUTLINE_COLOR, dim)
+	var highlight: Color = _apply_dim(color.lightened(0.18), dim)
 	for y in range(base_y - radius - 1, base_y + 2):
 		for x in range(7 - radius, 9 + radius):
 			if x < 0 or x >= TILE or y < 0 or y >= TILE:
@@ -135,36 +110,12 @@ func _paint_blob(img: Image, ox: int, color: Color, dim: bool, radius: int, base
 				continue
 			if d > float(radius):
 				img.set_pixel(ox + x, y, outline)
+			elif d > float(radius) - 1.2:
+				img.set_pixel(ox + x, y, edge)
+			elif dx < -0.5 and dy < -0.5:
+				img.set_pixel(ox + x, y, highlight)
 			else:
-				img.set_pixel(ox + x, y, edge if d > float(radius) - 1.2 else body)
-
-
-## Tree: trunk plus a canopy disc above it.
-func _paint_tree(img: Image, ox: int, color: Color, dim: bool, radius: int) -> void:
-	var trunk: Color = _apply_dim(Color(0.34, 0.24, 0.16), dim)
-	var trunk_edge: Color = _apply_dim(Color(0.16, 0.11, 0.07), dim)
-	var canopy: Color = _apply_dim(color, dim)
-	var edge: Color = _apply_dim(color.darkened(0.4), dim)
-	var outline: Color = _apply_dim(OUTLINE_COLOR, dim)
-	for y in range(11, 16):
-		img.set_pixel(ox + 6, y, trunk_edge)
-		img.set_pixel(ox + 7, y, trunk)
-		img.set_pixel(ox + 8, y, trunk)
-		img.set_pixel(ox + 9, y, trunk_edge)
-	var cy: int = 9
-	for y in range(cy - radius - 1, cy + radius + 2):
-		for x in range(6 - radius, 10 + radius):
-			if x < 0 or x >= TILE or y < 0 or y >= TILE:
-				continue
-			var dx: float = float(x - 7.5)
-			var dy: float = float(y - cy) * 1.15
-			var d: float = sqrt(dx * dx + dy * dy)
-			if d > float(radius) + 1.0:
-				continue
-			if d > float(radius):
-				img.set_pixel(ox + x, y, outline)
-			else:
-				img.set_pixel(ox + x, y, edge if d > float(radius) - 1.4 else canopy)
+				img.set_pixel(ox + x, y, body)
 
 
 ## Corrupted ground: dark speckled earth. Drawn under nothing -- a corrupted cell
@@ -189,13 +140,7 @@ func _atlas_for(species: int, mature: bool, corrupted: bool, dim: bool) -> int:
 	if corrupted:
 		kind = KIND_CORRUPTED
 	elif species != TypesScript.NONE:
-		match species:
-			TypesScript.GRASS:
-				kind = KIND_GRASS_MATURE if mature else KIND_GRASS_YOUNG
-			TypesScript.SHRUB:
-				kind = KIND_SHRUB_MATURE if mature else KIND_SHRUB_YOUNG
-			TypesScript.TREE:
-				kind = KIND_TREE_MATURE if mature else KIND_TREE_YOUNG
+		kind = KIND_VEGETATION_MATURE if mature else KIND_VEGETATION_YOUNG
 	if kind == KIND_NONE:
 		return -1
 	return kind + (DIM_OFFSET if dim else 0)
@@ -208,14 +153,14 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 	var state: int = int(_fog_state.call("get_state", world_tile))
 	if state == 0: # UNEXPLORED: never draw
 		return -1
-	var tile_key: String = CoordsScript.chunk_key(world_tile)
-	if state == 1: # EXPLORED: last observation only
-		var remembered: Variant = _memory.get(tile_key, null)
-		if remembered == null:
+	if state == 1: # EXPLORED: last observation, from the persisted fog memory
+		if not _fog_state.has_method("get_remembered_plant"):
 			return -1
-		var mem: Dictionary = remembered as Dictionary
+		var mem: Dictionary = _fog_state.call("get_remembered_plant", world_tile)
+		if not bool(mem.get("known", false)):
+			return -1
 		return _atlas_for(int(mem.get("species", 0)), bool(mem.get("mature", false)),
-			bool(mem.get("corrupt", false)), true)
+			bool(mem.get("corrupted", false)), true)
 	# VISIBLE: live data only. A chunk that is not active draws nothing rather
 	# than presenting a remembered value as the current truth.
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
@@ -226,7 +171,6 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 	var species: int = int((data_v as Object).call("get_plant_type", local))
 	var corrupted: bool = bool((data_v as Object).call("is_corrupted", local))
 	var mature: bool = bool((data_v as Object).call("is_plant_mature", local))
-	_memory[tile_key] = {"species": species, "mature": mature, "corrupt": corrupted}
 	return _atlas_for(species, mature, corrupted, false)
 
 
@@ -283,6 +227,31 @@ func erase_chunk(data: Object) -> int:
 	return (_set_ops + _erased_ops) - before
 
 
+## Drop every cell this layer painted, and forget which chunks it was drawing
+## from. Called when a different save slot is adopted: after a rebind the
+## streamer holds new ChunkData objects and re-queues them, so keeping the old
+## table would let a VISIBLE tile be painted from the previous world's chunk until
+## the queued apply runs. Forgetting is safe -- the layer simply draws nothing
+## until apply_chunk() registers the chunk again.
+func reset_view() -> int:
+	var before: int = _set_ops + _erased_ops
+	for k in _drawn.keys():
+		var parts: PackedStringArray = str(k).split(",")
+		if parts.size() == 2:
+			erase_cell(Vector2i(int(parts[0]), int(parts[1])))
+	_erased_ops += _drawn.size()
+	_drawn.clear()
+	_active_data.clear()
+	return (_set_ops + _erased_ops) - before
+
+
+## True once this layer has been handed the chunk's live data. Tests use it to
+## wait for "the chunk is actually drawn from", which is later than "the chunk is
+## in the streamer's active set".
+func has_chunk(coord: Vector2i) -> bool:
+	return _active_data.has(CoordsScript.chunk_key(coord))
+
+
 ## Read-only inspection used by regression tests: what is actually painted.
 func rendered_plant_atlas(world_tile: Vector2i) -> int:
 	var coords: Vector2i = get_cell_atlas_coords(world_tile)
@@ -298,25 +267,18 @@ func plant_kind(atlas: int) -> String:
 	var kind: int = atlas - DIM_OFFSET if dim else atlas
 	var prefix: String = "dim_" if dim else ""
 	match kind:
-		KIND_GRASS_YOUNG:
-			return prefix + "grass_young"
-		KIND_GRASS_MATURE:
-			return prefix + "grass_mature"
-		KIND_SHRUB_YOUNG:
-			return prefix + "shrub_young"
-		KIND_SHRUB_MATURE:
-			return prefix + "shrub_mature"
-		KIND_TREE_YOUNG:
-			return prefix + "tree_young"
-		KIND_TREE_MATURE:
-			return prefix + "tree_mature"
+		KIND_VEGETATION_YOUNG:
+			return prefix + "vegetation_young"
+		KIND_VEGETATION_MATURE:
+			return prefix + "vegetation_mature"
 		KIND_CORRUPTED:
 			return prefix + "corrupted"
 	return "none"
 
 
-func memory_count() -> int:
-	return _memory.size()
+## Number of cells this layer currently paints (any kind).
+func painted_cells() -> int:
+	return _drawn.size()
 
 
 func ops_since_start() -> Dictionary:

@@ -2158,7 +2158,15 @@ func apply_exploration(data: Dictionary) -> bool:
 		return false
 	var ok: bool = bool(fog.state.call("deserialize", data))
 	if ok:
+		# The plant overlay paints from the fog memory, which just changed world
+		# (load or save-slot switch). Cells painted for the previous world must
+		# not survive at the same coordinate, so drop them and repaint every
+		# remembered cell -- including the dimmed ones outside the current vision
+		# radius, which the "visibility changed" pass would not revisit.
+		if _plant_view != null and _plant_view.has_method("reset_view"):
+			_plant_view.call("reset_view")
 		fog.call("refresh_after_exploration_restore")
+		fog.call("refresh_all_visible_cells")
 	return ok
 
 
@@ -2365,6 +2373,15 @@ func plant_view_stats() -> Dictionary:
 	return _plant_view.call("ops_since_start")
 
 
+## True when the plant overlay has received this chunk's live data (which happens
+## one per-frame budget step after the chunk enters the active set). Tests wait on
+## this before asserting what is painted.
+func plant_view_has_chunk(chunk: Vector2i) -> bool:
+	if _plant_view == null or not _plant_view.has_method("has_chunk"):
+		return true
+	return bool(_plant_view.call("has_chunk", chunk))
+
+
 ## Test-only: count plants / mature plants / corrupted cells inside a world-tile
 ## rectangle, over ACTIVE chunks only. Bounded by the rectangle, so evidence can
 ## ask about a small area without scanning the world.
@@ -2413,6 +2430,7 @@ func debug_set_plant(world_tile: Vector2i, species: int, biomass: float, roots: 
 	data.plant_flags[idx] = 1 if roots else 0
 	data.plant_updated[idx] = simulation_time()
 	data.set("modified", true)
+	data.set("ecology_dirty", true)
 	if _streamer != null and _streamer.has_method("refresh_plant_tile"):
 		_streamer.call("refresh_plant_tile", world_tile)
 	return true
@@ -2439,6 +2457,56 @@ func debug_advance_ecology(seconds: float, all_chunks: bool = true) -> Dictionar
 ## Test-only: the live ChunkData of a tile's chunk, or null when it is not active.
 func debug_ecology_chunk(world_tile: Vector2i) -> Object:
 	return chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
+
+
+## Test-only: run the bounded ecological catch-up until nothing is owed at the
+## current world time. Shipped gameplay never blocks on this; the helper exists so
+## a check can observe "the world caught up from the origin" deterministically.
+func debug_ecology_drain(seconds: float = 0.0, max_rounds: int = 4096) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("drain_ecology_at"):
+		return {"ok": false}
+	if seconds > 0.0 and simulation_clock != null:
+		simulation_clock.call("advance", seconds)
+	_ecology_timer = 0.0
+	var result: Dictionary = _streamer.call("drain_ecology_at", simulation_time(), max_rounds)
+	result["ok"] = true
+	result["world_time"] = simulation_time()
+	return result
+
+
+## Test-only: first cell inside the rectangle whose plant matches `wanted`.
+## `wanted = "young"` finds a plant below its maturity threshold, which is how a
+## dispersal seedling is identified without exposing the dispersal internals.
+func debug_find_plant(min_tile: Vector2i, max_tile: Vector2i, wanted: String = "any") -> Dictionary:
+	for y in range(min_tile.y, max_tile.y + 1):
+		for x in range(min_tile.x, max_tile.x + 1):
+			var info: Dictionary = plant_info(Vector2i(x, y))
+			if not bool(info.get("available", false)):
+				continue
+			if int(info.get("species", 0)) == 0:
+				continue
+			var mature: bool = bool(info.get("mature", false))
+			if wanted == "young" and mature:
+				continue
+			if wanted == "mature" and not mature:
+				continue
+			var out: Dictionary = info.duplicate()
+			out["found"] = true
+			out["tile"] = Vector2i(x, y)
+			return out
+	return {"found": false, "tile": Vector2i.ZERO}
+
+
+## Read-only view of the persisted plant memory channel (ExplorationState).
+func plant_memory_stats() -> Dictionary:
+	if fog == null:
+		return {}
+	var state: Object = fog.state
+	return {
+		"explored_cells": int(state.call("cell_count")),
+		"remembered_plant_cells": int(state.call("remembered_plant_cells")) if state.has_method("remembered_plant_cells") else 0,
+		"version": int(ExplorationScript.STATE_VERSION),
+	}
 
 
 ## Test/UI view of path following. Does not expose terrain data beyond the
