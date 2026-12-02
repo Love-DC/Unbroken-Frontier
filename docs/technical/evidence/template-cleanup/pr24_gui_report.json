@@ -1,0 +1,386 @@
+{
+  "checks": [
+    {
+      "detail": "MainMenu",
+      "name": "main menu is the startup scene",
+      "ok": true
+    },
+    {
+      "detail": "current scene is not the removed Godot-logo opening",
+      "name": "no template opening scene",
+      "ok": true
+    },
+    {
+      "detail": "no Example Level node in the menu tree",
+      "name": "no example level loaded",
+      "ok": true
+    },
+    {
+      "detail": "Enter Colony",
+      "name": "menu has Enter Colony button",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "menu has Options button",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "menu has Credits button",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "menu has Exit button",
+      "ok": true
+    },
+    {
+      "detail": "Unbroken Frontier",
+      "name": "menu title is the project name",
+      "ok": true
+    },
+    {
+      "detail": "Node",
+      "name": "autoload present: SceneLoader",
+      "ok": true
+    },
+    {
+      "detail": "Node",
+      "name": "autoload present: MusicController",
+      "ok": true
+    },
+    {
+      "detail": "Node",
+      "name": "autoload present: UISoundController",
+      "ok": true
+    },
+    {
+      "detail": "Node",
+      "name": "autoload present: BeehaveGlobalMetrics",
+      "ok": true
+    },
+    {
+      "detail": "Node",
+      "name": "autoload present: BeehaveGlobalDebugger",
+      "ok": true
+    },
+    {
+      "detail": "Node",
+      "name": "autoload present: DialogueManager",
+      "ok": true
+    },
+    {
+      "detail": "Node",
+      "name": "autoload present: PhantomCameraManager",
+      "ok": true
+    },
+    {
+      "detail": "[\"Master\", \"Music\", \"SFX\", \"_BlendMusic\"]",
+      "name": "Music audio bus exists",
+      "ok": true
+    },
+    {
+      "detail": "[\"Master\", \"Music\", \"SFX\", \"_BlendMusic\"]",
+      "name": "SFX audio bus exists",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/beehave/plugin.cfg",
+      "name": "plugin config exists: beehave",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/dialogue_manager/plugin.cfg",
+      "name": "plugin config exists: dialogue_manager",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/maaacks_game_template/plugin.cfg",
+      "name": "plugin config exists: maaacks_game_template",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/maaacks_music_controller/plugin.cfg",
+      "name": "plugin config exists: maaacks_music_controller",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/maaacks_scene_loader/plugin.cfg",
+      "name": "plugin config exists: maaacks_scene_loader",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/maaacks_ui_sound_controller/plugin.cfg",
+      "name": "plugin config exists: maaacks_ui_sound_controller",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/phantom_camera/plugin.cfg",
+      "name": "plugin config exists: phantom_camera",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/plugin_updater/plugin.cfg",
+      "name": "plugin config exists: plugin_updater",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/vortarisecs/plugin.cfg",
+      "name": "plugin config exists: vortarisecs",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/maaacks_game_template/plugin.cfg",
+      "name": "addon source present: maaacks_game_template",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/maaacks_scene_loader/plugin.cfg",
+      "name": "addon source present: maaacks_scene_loader",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/maaacks_music_controller/plugin.cfg",
+      "name": "addon source present: maaacks_music_controller",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/maaacks_ui_sound_controller/plugin.cfg",
+      "name": "addon source present: maaacks_ui_sound_controller",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/beehave/plugin.cfg",
+      "name": "addon source present: beehave",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/dialogue_manager/plugin.cfg",
+      "name": "addon source present: dialogue_manager",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/phantom_camera/plugin.cfg",
+      "name": "addon source present: phantom_camera",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/gloot/plugin.cfg",
+      "name": "addon source present: gloot",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/plugin_updater/plugin.cfg",
+      "name": "addon source present: plugin_updater",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/clean_copy_examples/plugin.cfg",
+      "name": "addon source present: clean_copy_examples",
+      "ok": true
+    },
+    {
+      "detail": "res://addons/vortarisecs/plugin.cfg",
+      "name": "addon source present: vortarisecs",
+      "ok": true
+    },
+    {
+      "detail": "MainMenuOptionsWindow",
+      "name": "main menu options window opens",
+      "ok": true
+    },
+    {
+      "detail": "tab count=5",
+      "name": "options window is a tab container",
+      "ok": true
+    },
+    {
+      "detail": "[\"Controls\", \"Inputs\", \"Audio\", \"Video\", \"Game\"]",
+      "name": "options tab present: Controls",
+      "ok": true
+    },
+    {
+      "detail": "[\"Controls\", \"Inputs\", \"Audio\", \"Video\", \"Game\"]",
+      "name": "options tab present: Inputs",
+      "ok": true
+    },
+    {
+      "detail": "[\"Controls\", \"Inputs\", \"Audio\", \"Video\", \"Game\"]",
+      "name": "options tab present: Audio",
+      "ok": true
+    },
+    {
+      "detail": "[\"Controls\", \"Inputs\", \"Audio\", \"Video\", \"Game\"]",
+      "name": "options tab present: Video",
+      "ok": true
+    },
+    {
+      "detail": "[\"Controls\", \"Inputs\", \"Audio\", \"Video\", \"Game\"]",
+      "name": "options tab present: Game",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "Game tab has a Reset control",
+      "ok": true
+    },
+    {
+      "detail": "reset_game_control.gd shows Yes/No; game_options_menu.gd failed to load",
+      "name": "Game tab Reset asks for confirmation",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "options window closes",
+      "ok": true
+    },
+    {
+      "detail": "MainMenuCreditsWindow",
+      "name": "credits window opens",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "credits window closes",
+      "ok": true
+    },
+    {
+      "detail": "ColonyWorld",
+      "name": "Enter Colony reaches the colony world",
+      "ok": true
+    },
+    {
+      "detail": "49",
+      "name": "chunks streamed",
+      "ok": true
+    },
+    {
+      "detail": "2",
+      "name": "two colonists present",
+      "ok": true
+    },
+    {
+      "detail": "314",
+      "name": "fog has explored tiles",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "HUD visible in the colony entry",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "camera present and current",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "ore and plant layers present",
+      "ok": true
+    },
+    {
+      "detail": "shared command_selected_move entry point",
+      "name": "colonist move command accepted",
+      "ok": true
+    },
+    {
+      "detail": "(24.0, 24.0) -> (72.0, 24.0)",
+      "name": "colonist moves while unpaused",
+      "ok": true
+    },
+    {
+      "detail": "PauseMenu",
+      "name": "Esc opens the pause menu",
+      "ok": true
+    },
+    {
+      "detail": "get_tree().paused=true",
+      "name": "tree is paused",
+      "ok": true
+    },
+    {
+      "detail": "[P: (-128.0, -155.0), S: (256.0, 312.0)]",
+      "name": "pause menu is fully inside the 1280x720 viewport",
+      "ok": false
+    },
+    {
+      "detail": "world_time 4.988 -> 4.988",
+      "name": "simulation time frozen while paused",
+      "ok": true
+    },
+    {
+      "detail": "(72.0, 24.0) -> (72.0, 24.0)",
+      "name": "colonist movement frozen while paused",
+      "ok": true
+    },
+    {
+      "detail": "325 -> 325",
+      "name": "world exploration counters frozen while paused",
+      "ok": true
+    },
+    {
+      "detail": "PauseMenuOptionsWindow",
+      "name": "options open from the pause menu",
+      "ok": true
+    },
+    {
+      "detail": "5",
+      "name": "pause options has the five tabs",
+      "ok": true
+    },
+    {
+      "detail": "world_time=4.988",
+      "name": "simulation still frozen after closing pause options",
+      "ok": true
+    },
+    {
+      "detail": "get_tree().paused=false",
+      "name": "tree resumed",
+      "ok": true
+    },
+    {
+      "detail": "world_time 5.534 -> 6.551",
+      "name": "simulation time advances after resume",
+      "ok": true
+    },
+    {
+      "detail": "(72.0, 24.0) -> (72.0, 24.0)",
+      "name": "colonist movement resumes",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "returning to the main menu asks for confirmation",
+      "ok": true
+    },
+    {
+      "detail": "SceneLoader path",
+      "name": "scene change back to the main menu works",
+      "ok": true
+    },
+    {
+      "detail": "scene switch is repeatable",
+      "name": "second colony entry works",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "second entry streams chunks",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "exit asks for confirmation",
+      "ok": true
+    }
+  ],
+  "engine": "4.7.2-stable (official)",
+  "failures": [
+    "pause menu is fully inside the 1280x720 viewport :: [P: (-128.0, -155.0), S: (256.0, 312.0)]"
+  ],
+  "main_scene": "res://scenes/menus/main_menu/main_menu.tscn",
+  "passed": 74,
+  "total": 75
+}

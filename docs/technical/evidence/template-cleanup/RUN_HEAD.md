@@ -21,7 +21,7 @@
 
 工程默认入口现为 `res://scenes/menus/main_menu/main_menu.tscn`。暂停菜单的设置、返回主菜单和退出入口复用模板原实现；SceneLoader、音乐与 UI 音效控制器通过原 Autoload 重新接入。
 
-**当前验证状态：** 本次模板框架恢复后的最新代码尚未在本机 Godot 4.7.2 重跑。历史记录中的 819 条断言、无头启动和截图是在恢复菜单/插件之前的代码树上执行；`439ab66` 是当时仅更新证据文档的后续提交。这些结果不能当作当前修订 HEAD 的通过证据。当前提交必须重新执行工程导入、主菜单启动、Enter Colony 进入世界、Esc 暂停/继续、设置页、场景加载与原有回归套件。GitHub Actions 当前也没有对应 workflow run / status check。
+**当前验证状态（2026-12-03，HEAD `7dc9340`）：** 已在本机 Godot 4.7.2 图形界面重跑，详细报告见 [PR24_VERIFICATION.md](PR24_VERIFICATION.md)。结论**部分通过**：工程导入、主菜单、五页设置、Credits、Enter Colony、殖民地全部功能、暂停/恢复的真实模拟状态、场景往返切换、7 个 Autoload、9 个启用插件、15 套共 819 条断言全部通过；同时发现 3 处本次恢复直接带来的问题尚待修复——**D1 殖民地暂停菜单定位越界（按钮被挤出屏幕）**、**D2 `game_options_menu.gd` 引用已删除的 `GameState` 导致解析失败**、**D3 Credits 引用 3 个不存在的 `res://assets/` 插画**。另有 3 项既有行为（回归脚本覆盖 `default` 存档、`power_grid.gd` 依赖未合并分支、首次导入缺 `.translation`）。这些均为**本地实跑**结果，GitHub Actions 没有对应 workflow run / status check，不能表述为 CI 通过。PR #24 保持 Draft，修复并复审前不建议合并。
 
 **本节为当前状态；下方原第一轮清理报告仅保留为历史记录。凡与本节冲突，均以本节为准。**
 

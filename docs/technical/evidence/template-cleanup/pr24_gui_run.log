@@ -1,0 +1,343 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+SCRIPT ERROR: Parse Error: Identifier "GameState" not declared in the current scope.
+   at: GDScript::reload (res://scenes/menus/options_menu/game/game_options_menu.gd:4)
+ERROR: Failed to load script "res://scenes/menus/options_menu/game/game_options_menu.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+[VERIFY] engine=4.7.2-stable (official)
+[VERIFY] main_scene=res://scenes/menus/main_menu/main_menu.tscn
+[VERIFY] project_name=Unbroken Frontier
+[VERIFY] PASS | main menu is the startup scene | MainMenu
+[VERIFY] shot pr24_01_main_menu.png err=0 1280x720
+[VERIFY] PASS | no template opening scene | current scene is not the removed Godot-logo opening
+[VERIFY] PASS | no example level loaded | no Example Level node in the menu tree
+[VERIFY] PASS | menu has Enter Colony button | Enter Colony
+[VERIFY] PASS | menu has Options button | 
+[VERIFY] PASS | menu has Credits button | 
+[VERIFY] PASS | menu has Exit button | 
+[VERIFY] PASS | menu title is the project name | Unbroken Frontier
+[VERIFY] PASS | autoload present: SceneLoader | Node
+[VERIFY] PASS | autoload present: MusicController | Node
+[VERIFY] PASS | autoload present: UISoundController | Node
+[VERIFY] PASS | autoload present: BeehaveGlobalMetrics | Node
+[VERIFY] PASS | autoload present: BeehaveGlobalDebugger | Node
+[VERIFY] PASS | autoload present: DialogueManager | Node
+[VERIFY] PASS | autoload present: PhantomCameraManager | Node
+[VERIFY] audio buses=["Master", "Music", "SFX", "_BlendMusic"]
+[VERIFY] PASS | Music audio bus exists | ["Master", "Music", "SFX", "_BlendMusic"]
+[VERIFY] PASS | SFX audio bus exists | ["Master", "Music", "SFX", "_BlendMusic"]
+[VERIFY] enabled editor plugins=9
+[VERIFY] PASS | plugin config exists: beehave | res://addons/beehave/plugin.cfg
+[VERIFY] PASS | plugin config exists: dialogue_manager | res://addons/dialogue_manager/plugin.cfg
+[VERIFY] PASS | plugin config exists: maaacks_game_template | res://addons/maaacks_game_template/plugin.cfg
+[VERIFY] PASS | plugin config exists: maaacks_music_controller | res://addons/maaacks_music_controller/plugin.cfg
+[VERIFY] PASS | plugin config exists: maaacks_scene_loader | res://addons/maaacks_scene_loader/plugin.cfg
+[VERIFY] PASS | plugin config exists: maaacks_ui_sound_controller | res://addons/maaacks_ui_sound_controller/plugin.cfg
+[VERIFY] PASS | plugin config exists: phantom_camera | res://addons/phantom_camera/plugin.cfg
+[VERIFY] PASS | plugin config exists: plugin_updater | res://addons/plugin_updater/plugin.cfg
+[VERIFY] PASS | plugin config exists: vortarisecs | res://addons/vortarisecs/plugin.cfg
+[VERIFY] PASS | addon source present: maaacks_game_template | res://addons/maaacks_game_template/plugin.cfg
+[VERIFY] PASS | addon source present: maaacks_scene_loader | res://addons/maaacks_scene_loader/plugin.cfg
+[VERIFY] PASS | addon source present: maaacks_music_controller | res://addons/maaacks_music_controller/plugin.cfg
+[VERIFY] PASS | addon source present: maaacks_ui_sound_controller | res://addons/maaacks_ui_sound_controller/plugin.cfg
+[VERIFY] PASS | addon source present: beehave | res://addons/beehave/plugin.cfg
+[VERIFY] PASS | addon source present: dialogue_manager | res://addons/dialogue_manager/plugin.cfg
+[VERIFY] PASS | addon source present: phantom_camera | res://addons/phantom_camera/plugin.cfg
+[VERIFY] PASS | addon source present: gloot | res://addons/gloot/plugin.cfg
+[VERIFY] PASS | addon source present: plugin_updater | res://addons/plugin_updater/plugin.cfg
+[VERIFY] PASS | addon source present: clean_copy_examples | res://addons/clean_copy_examples/plugin.cfg
+[VERIFY] PASS | addon source present: vortarisecs | res://addons/vortarisecs/plugin.cfg
+[VERIFY] clicked main menu Options at (640.0, 400.5)
+[VERIFY] PASS | main menu options window opens | MainMenuOptionsWindow
+[VERIFY] PASS | options window is a tab container | tab count=5
+[VERIFY] tabs=["Controls", "Inputs", "Audio", "Video", "Game"]
+[VERIFY] PASS | options tab present: Controls | ["Controls", "Inputs", "Audio", "Video", "Game"]
+[VERIFY] PASS | options tab present: Inputs | ["Controls", "Inputs", "Audio", "Video", "Game"]
+[VERIFY] PASS | options tab present: Audio | ["Controls", "Inputs", "Audio", "Video", "Game"]
+[VERIFY] PASS | options tab present: Video | ["Controls", "Inputs", "Audio", "Video", "Game"]
+[VERIFY] PASS | options tab present: Game | ["Controls", "Inputs", "Audio", "Video", "Game"]
+[VERIFY] shot pr24_02_options_tab0_controls.png err=0 1280x720
+[VERIFY] shot pr24_02_options_tab1_inputs.png err=0 1280x720
+[VERIFY] shot pr24_02_options_tab2_audio.png err=0 1280x720
+[VERIFY] shot pr24_02_options_tab3_video.png err=0 1280x720
+[VERIFY] shot pr24_02_options_tab4_game.png err=0 1280x720
+[VERIFY] PASS | Game tab has a Reset control | 
+[VERIFY] clicked Game tab Reset at (804.0, 354.0)
+[VERIFY] PASS | Game tab Reset asks for confirmation | reset_game_control.gd shows Yes/No; game_options_menu.gd failed to load
+[VERIFY] shot pr24_02b_game_reset_confirm.png err=0 1280x720
+[VERIFY] clicked Game tab Reset cancel at (728.0, 354.0)
+[VERIFY] -- buttons in options window --
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@99/@Button@96 text=W              visible=true in_tree=true rect=[P: (202.0, 159.0), S: (340.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@99/@Button@97 text=Left Stick Up  visible=true in_tree=true rect=[P: (546.0, 159.0), S: (341.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@99/@Button@98 text=               visible=true in_tree=true rect=[P: (891.0, 159.0), S: (341.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@103/@Button@100 text=S              visible=true in_tree=true rect=[P: (202.0, 236.0), S: (340.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@103/@Button@101 text=Left Stick Down visible=true in_tree=true rect=[P: (546.0, 236.0), S: (341.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@103/@Button@102 text=               visible=true in_tree=true rect=[P: (891.0, 236.0), S: (341.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@107/@Button@104 text=A              visible=true in_tree=true rect=[P: (202.0, 313.0), S: (340.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@107/@Button@105 text=Left Stick Left visible=true in_tree=true rect=[P: (546.0, 313.0), S: (341.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@107/@Button@106 text=               visible=true in_tree=true rect=[P: (891.0, 313.0), S: (341.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@111/@Button@108 text=D              visible=true in_tree=true rect=[P: (202.0, 390.0), S: (340.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@111/@Button@109 text=Left Stick Right visible=true in_tree=true rect=[P: (546.0, 390.0), S: (341.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@111/@Button@110 text=               visible=true in_tree=true rect=[P: (891.0, 390.0), S: (341.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@115/@Button@112 text=Space          visible=true in_tree=true rect=[P: (202.0, 467.0), S: (340.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@115/@Button@113 text=Button X       visible=true in_tree=true rect=[P: (546.0, 467.0), S: (341.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@115/@Button@114 text=               visible=true in_tree=true rect=[P: (891.0, 467.0), S: (341.0, 73.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@119/@Button@116 text=E              visible=true in_tree=true rect=[P: (202.0, 544.0), S: (340.0, 74.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@119/@Button@117 text=Button A       visible=true in_tree=true rect=[P: (546.0, 544.0), S: (341.0, 74.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsDeviceTable/ParentBoxContainer/@BoxContainer@119/@Button@118 text=               visible=true in_tree=true rect=[P: (891.0, 544.0), S: (341.0, 74.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@127/@Button@124 text=W              visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@127/@Button@125 text=Left Stick Up  visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@127/@Button@126 text=               visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 8.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@131/@Button@128 text=S              visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@131/@Button@129 text=Left Stick Down visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@131/@Button@130 text=               visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 8.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@135/@Button@132 text=A              visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@135/@Button@133 text=Left Stick Left visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@135/@Button@134 text=               visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 8.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@139/@Button@136 text=D              visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@139/@Button@137 text=Left Stick Right visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@139/@Button@138 text=               visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 8.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@143/@Button@140 text=Space          visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@143/@Button@141 text=Button X       visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@143/@Button@142 text=               visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 8.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@147/@Button@144 text=E              visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@147/@Button@145 text=Button A       visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/InputActionsTable/ParentBoxContainer/@BoxContainer@147/@Button@146 text=               visible=true in_tree=false rect=[P: (48.0, 55.0), S: (8.0, 8.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/VBoxContainer/InputMappingContainer/HBoxContainer/ResetButton text=Reset          visible=true in_tree=true rect=[P: (620.0, 622.0), S: (40.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/KeyDeletionConfirmation/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/CloseButton text=Cancel         visible=true in_tree=false rect=[P: (430.0, -156.0), S: (40.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/KeyDeletionConfirmation/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/ConfirmButton text=Confirm        visible=true in_tree=false rect=[P: (430.0, -156.0), S: (71.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/ResetConfirmation/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/CloseButton text=Cancel         visible=true in_tree=false rect=[P: (430.0, -282.5), S: (40.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/ResetConfirmation/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/ConfirmButton text=Confirm        visible=true in_tree=false rect=[P: (430.0, -282.5), S: (71.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/OneInputMinimumMessage/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/CloseButton text=Close          visible=true in_tree=false rect=[P: (430.0, 254.0), S: (40.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/AlreadyAssignedMessage/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/CloseButton text=Close          visible=true in_tree=false rect=[P: (430.0, 254.0), S: (40.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/KeyAssignmentWindow/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/CloseButton text=Close          visible=true in_tree=false rect=[P: (430.0, 254.0), S: (40.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Controls/KeyAssignmentWindow/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/ConfirmButton text=Confirm        visible=true in_tree=false rect=[P: (430.0, 254.0), S: (71.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Audio/VBoxContainer/MuteControl/CheckButton text=               visible=true in_tree=false rect=[P: (796.0, 388.0), S: (44.0, 40.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Audio/VBoxContainer/AudioInputOptionControl/OptionButton text=               visible=true in_tree=false rect=[P: (440.0, 71.0), S: (40.0, 20.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Video/VBoxContainer/FullscreenControl/CheckButton text=               visible=true in_tree=false rect=[P: (796.0, 268.0), S: (44.0, 40.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Video/VBoxContainer/ResolutionControl/OptionButton text=1280 x 720     visible=true in_tree=false rect=[P: (709.0, 312.0), S: (131.0, 40.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Video/VBoxContainer/VSyncControl/OptionButton text=Enabled        visible=true in_tree=false rect=[P: (752.0, 356.0), S: (88.0, 40.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Video/VBoxContainer/AntiAliasingControl/OptionButton text=Disabled (Fastest) visible=true in_tree=false rect=[P: (688.0, 400.0), S: (152.0, 40.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Video/VBoxContainer/CameraShakeControl/OptionButton text=Normal         visible=true in_tree=false rect=[P: (440.0, 71.0), S: (72.0, 31.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Game/VBoxContainer/ResetGameControl/ResetButton text=Reset          visible=true in_tree=false rect=[P: (768.0, 338.0), S: (72.0, 32.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Game/VBoxContainer/ResetGameControl/CancelButton text=No             visible=false in_tree=false rect=[P: (692.0, 338.0), S: (72.0, 32.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/BodyMargin/SceneContainer/MasterOptionsMenu/Game/VBoxContainer/ResetGameControl/ConfirmButton text=Yes            visible=false in_tree=false rect=[P: (768.0, 338.0), S: (72.0, 32.0)]
+[VERIFY]    btn ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/CloseButton text=Back           visible=true in_tree=true rect=[P: (16.0, 673.0), S: (40.0, 31.0)]
+[VERIFY] clicked options Back at (36.0, 688.5)
+[VERIFY] PASS | options window closes | 
+ERROR: Resource file not found: res://assets/plugin_logo/logo.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/godot_engine_logo/logo_vertical_color_dark.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/git_logo/Git-Logo-2Color.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/plugin_logo/logo.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/godot_engine_logo/logo_vertical_color_dark.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/git_logo/Git-Logo-2Color.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/plugin_logo/logo.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/godot_engine_logo/logo_vertical_color_dark.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/git_logo/Git-Logo-2Color.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/plugin_logo/logo.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/godot_engine_logo/logo_vertical_color_dark.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/git_logo/Git-Logo-2Color.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:13)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/plugin_logo/logo.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:14)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/godot_engine_logo/logo_vertical_color_dark.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:14)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+ERROR: Resource file not found: res://assets/git_logo/Git-Logo-2Color.png (expected type: Texture2D)
+   at: _load (core/io/resource_loader.cpp:325)
+   GDScript backtrace (most recent call first):
+       [0] @packed_scene_setter (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:14)
+       [1] _ready (res://addons/maaacks_game_template/base/nodes/windows/popup_window_scene_container.gd:22)
+       [2] _ready (res://scenes/windows/main_menu_credits_window.gd:5)
+       [3] _open_sub_menu (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:68)
+       [4] _on_credits_button_pressed (res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd:120)
+       [5] _click (res://verify_tmp/pr24_driver.gd:162)
+       [6] _frames (res://verify_tmp/pr24_driver.gd:47)
+WARNING: This control can grab focus only when screen reader is active. Use set_focus_mode() and set_focus_behavior_recursive() to allow a control to get focus. Use get_tree().is_accessibility_enabled() to check screen-reader state.
+   at: grab_focus (scene/gui/control.cpp:3005)
+   GDScript backtrace (most recent call first):
+       [0] _on_visibility_changed (res://scenes/credits/scrollable_credits.gd:15)
+[VERIFY] clicked main menu Credits at (640.0, 447.5)
+[VERIFY] PASS | credits window opens | MainMenuCreditsWindow
+[VERIFY] shot pr24_03_credits.png err=0 1280x720
+[VERIFY] clicked credits close at (36.0, 688.5)
+[VERIFY] PASS | credits window closes | 
+[VERIFY] clicked Enter Colony at (640.0, 353.5)
+[VERIFY] PASS | Enter Colony reaches the colony world | ColonyWorld
+[VERIFY] shot pr24_04_colony.png err=0 1280x720
+[VERIFY] streamer={ "seed": 20261130, "camera_chunk": (0, 0), "active_chunks": 49, "cached_chunks": 0, "pending_chunks": 0, "generated": 33, "loaded": 49, "unloaded": 0, "cache_hits": 0, "disk_hits": 16, "last_gen_ms": 410.0, "tile_ops_last_frame": 0, "tile_ops_max_frame": 1024, "budget_exceeded": 0, "op_queue_size": 0, "queued_apply": 0, "queued_erase": 0, "evicted_modified_staged": 0, "evicted_modified_unstaged": 0, "evicted_unmodified": 0, "ore_overlay_attached": true, "ore_set_ops": 2, "ore_erased_ops": 0, "ore_set_ops_last_frame": 0, "ore_erased_ops_last_frame": 0, "drain_enabled": true, "generation_epoch": 0, "stale_results_dropped": 0, "pinned_chunks": 0, "plant_overlay_attached": true, "plant_set_ops": 23, "plant_erased_ops": 0, "ecology_ticks": 5, "ecology_grown_total": 1900, "ecology_spreads_total": 0 }
+[VERIFY] fog={ "vision_radius": 8, "explored_tiles": 314, "visible_tiles": 314, "total_newly_revealed": 314, "colonists": 2 }
+[VERIFY] PASS | chunks streamed | 49
+[VERIFY] PASS | two colonists present | 2
+[VERIFY] PASS | fog has explored tiles | 314
+[VERIFY] PASS | HUD visible in the colony entry | 
+[VERIFY] PASS | camera present and current | 
+[VERIFY] PASS | ore and plant layers present | 
+[VERIFY] move commanded to tile (4, 1)
+[VERIFY] PASS | colonist move command accepted | shared command_selected_move entry point
+[VERIFY] PASS | colonist moves while unpaused | (24.0, 24.0) -> (72.0, 24.0)
+[VERIFY] PASS | Esc opens the pause menu | PauseMenu
+[VERIFY] PASS | tree is paused | get_tree().paused=true
+[VERIFY] pause menu rect=[P: (-128.0, -155.0), S: (256.0, 312.0)] anchors=(0.50,0.50,0.50,0.50) parent=/root/ColonyWorld/PauseMenuPopupParent
+[VERIFY] FAIL | pause menu is fully inside the 1280x720 viewport | [P: (-128.0, -155.0), S: (256.0, 312.0)]
+[VERIFY] DIAG after PRESET_CENTER rect=[P: (512.0, 204.0), S: (256.0, 312.0)]
+[VERIFY] shot pr24_05_pause_menu.png err=0 1280x720
+[VERIFY] PASS | simulation time frozen while paused | world_time 4.988 -> 4.988
+[VERIFY] PASS | colonist movement frozen while paused | (72.0, 24.0) -> (72.0, 24.0)
+[VERIFY] PASS | world exploration counters frozen while paused | 325 -> 325
+[VERIFY] clicked pause Options at (640.0, 376.5)
+[VERIFY] PASS | options open from the pause menu | PauseMenuOptionsWindow
+[VERIFY] PASS | pause options has the five tabs | 5
+[VERIFY] shot pr24_06_pause_options.png err=0 1280x720
+[VERIFY] clicked pause options Back at (36.0, 688.5)
+[VERIFY] PASS | simulation still frozen after closing pause options | world_time=4.988
+[VERIFY] clicked pause Resume at (640.0, 282.5)
+[VERIFY] PASS | tree resumed | get_tree().paused=false
+[VERIFY] PASS | simulation time advances after resume | world_time 5.534 -> 6.551
+[VERIFY] PASS | colonist movement resumes | (72.0, 24.0) -> (72.0, 24.0)
+[VERIFY] shot pr24_07_resumed.png err=0 1280x720
+[VERIFY] clicked pause Main Menu at (640.0, 423.5)
+[VERIFY] PASS | returning to the main menu asks for confirmation | 
+[VERIFY] shot pr24_08_main_menu_confirm.png err=0 1280x720
+WARNING: Adding 'MainMenuConfirmation' as child to 'PauseMenu' will make owner 'PauseMenu' inconsistent. Consider unsetting the owner beforehand.
+   at: add_child (scene/main/node.cpp:1728)
+[VERIFY] clicked confirm main menu at (667.5, 389.5)
+[VERIFY] PASS | scene change back to the main menu works | SceneLoader path
+[VERIFY] shot pr24_09_main_menu_again.png err=0 1280x720
+[VERIFY] clicked Enter Colony (second time) at (640.0, 353.5)
+[VERIFY] PASS | second colony entry works | scene switch is repeatable
+[VERIFY] shot pr24_10_colony_second_entry.png err=0 1280x720
+[VERIFY] PASS | second entry streams chunks | 
+[VERIFY] clicked pause Exit Game at (0.0, 111.5)
+[VERIFY] PASS | exit asks for confirmation | 
+[VERIFY] shot pr24_11_exit_confirm.png err=0 1280x720
+[VERIFY] SUMMARY passed=74 total=75 failures=1
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+exit=0
