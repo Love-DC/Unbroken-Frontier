@@ -1,21 +1,40 @@
 # Attribution
 
-## Retained third-party components
+Unbroken Frontier reuses the following third-party Godot components. Their source
+and license files are retained alongside each component.
 
-### Godot Engine
-Godot is licensed under the MIT License by Juan Linietsky, Ariel Manzur and
-contributors. See https://godotengine.org/ and the engine's own licence text.
+## Game framework and presentation
 
-### VortarisECS (`addons/vortarisecs/`)
-Author: ASDF Studio
-Version: 0.4.1
-Source and licence: see `addons/vortarisecs/LICENSE` and the plugin metadata in
-`addons/vortarisecs/plugin.cfg`. It is the only retained editor plugin; the ECS
-backend in `scripts/ecs/vecs_backend.gd` uses its `VECS` engine singleton.
+- **Maaack's Godot Game Template** — reusable main-menu, options, pause-window,
+  credits, theme, and editor framework. Source: https://github.com/Maaack/Godot-Game-Template
+- **Maaack's Scene Loader** — asynchronous scene loading and loading-screen
+  support. Source: https://github.com/Maaack/Godot-Scene-Loader
+- **Maaack's Music Controller** — persistent music playback and transitions.
+  Source: https://github.com/Maaack/Godot-Music-Controller
+- **Maaack's UI Sound Controller** — shared UI interaction audio.
+  Source: https://github.com/Maaack/Godot-UI-Sound-Controller
 
-## Removed template material
+## Reusable plugins
 
-The Maaack Game Template opening, menus, example levels, tutorials, windows,
-example assets, translations, installer/update plugins and their autoloads were
-removed from this project in the template-cleanup change. Their original
-attribution remains available at https://github.com/Maaack/Godot-Game-Template.
+- **Beehave** — behavior-tree framework.
+- **Dialogue Manager** — dialogue authoring and runtime framework.
+- **Phantom Camera** — camera tooling and camera behavior framework.
+- **GLoot** — inventory and item data framework (retained in the repository;
+  not enabled in the editor by default).
+- **Plugin Updater** and **Clean Copy Examples** — editor utilities.
+
+Each component's original license and attribution are retained in its respective
+`addons/<component>/` directory. Plugin code is preserved even when a feature is
+not yet connected to current gameplay.
+
+## Engine and ECS
+
+- **Godot Engine** — MIT License. https://godotengine.org/
+- **VortarisECS** (`addons/vortarisecs/`) — author ASDF Studio; see
+  `addons/vortarisecs/LICENSE` and `plugin.cfg`. Used by the project's
+  `VECS` backend.
+
+The project-specific main menu and pause menu use the retained template
+framework; the main-menu entry routes to `scenes/game/colony_world.tscn`.
+Template branding, the opening logo sequence, platformer demo levels, tutorial,
+and demo win/loss flow are not part of the game.

@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://scenes/windows/main_menu_options_window.tscn" id="2_options"]
+[ext_resource type="PackedScene" path="res://scenes/windows/main_menu_credits_window.tscn" id="3_credits"]
+
+[node name="MainMenu" instance=ExtResource("1_base")]
+game_scene_path = "res://scenes/game/colony_world.tscn"
+options_packed_scene = ExtResource("2_options")
+credits_packed_scene = ExtResource("3_credits")
+confirm_exit = true
+
+[node name="SubTitleLabel" parent="MenuContainer/SubTitleMargin/SubTitleContainer" index="0"]
+visible = false
+
+[node name="NewGameButton" parent="MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer" index="0"]
+text = "Enter Colony"
