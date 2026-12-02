@@ -1,8 +1,8 @@
 # 模板清理交付记录（Issue #23 / stacked PR）
 
-**分支：** `chore/remove-template-shell`，从 PR #22 head `f9ef9b4` 创建
-**Base：** `feat/issue-21-plant-ecology`（stacked PR，等 PR #22 合并后再改 base）
-**依赖：** [PR #22](https://github.com/Love-DC/Unbroken-Frontier/pull/22) 的植物生态代码原样保留，本分支只做工程身份、入口、模板删除、路径迁移与文档同步。
+**分支：** `chore/remove-template-shell`；原始清理提交基于 PR #22 head `f9ef9b4`，复审 `6157518894` 后已合并 PR #22 最终 head `ddbd0d7`（集成提交 `29ff036`）。
+**Base：** `feat/issue-21-plant-ecology`（stacked PR，当前 head 已包含 PR #22 全部代码与证据）
+**依赖：** [PR #22](https://github.com/Love-DC/Unbroken-Frontier/pull/22) 的植物生态代码原样保留，本分支只做工程身份、入口、模板删除、路径迁移与文档同步。复审指出的新增 `plant_history_view.gd` / `.uid` 已随最终 PR #22 代码迁入 `godot/scripts/world/`。
 **引擎：** Godot `4.7.2.stable.official.ed1daf0bf`，Windows 10；二进制 `D:/工具/Godot_v4.7.2-stable_win64_console.exe`
 **工作目录：** `E:/Unbroken-Frontier/godot`（原 `maaack's-game-template/`）
 
@@ -45,7 +45,7 @@
 
 ## 路径迁移
 
-`git mv "maaack's-game-template" godot`，仓库根目录的 `docs/` 保持原位，没有把整个仓库扁平化。随后修正了 22 个已跟踪文档（各 Issue / MVP / SDD 的 RUN_HEAD、pr_description、review、spec 与 evidence 文档）和本地测试脚本 `.workbuddy/tmp/run_issue21_evidence.sh` 中的硬编码旧目录名。`git grep "maaack's-game-template"` 在已跟踪文件中返回 0 条；`godot/` 内活动文件也不再含模板场景路径。历史截图说明里明确标注了"当时的 opening.tscn 已在模板清理中移除"。
+`git mv "maaack's-game-template" godot`，仓库根目录的 `docs/` 保持原位，没有把整个仓库扁平化。随后修正了 22 个已跟踪文档（各 Issue / MVP / SDD 的 RUN_HEAD、pr_description、review、spec 与 evidence 文档）和本地测试脚本 `.workbuddy/tmp/run_issue21_evidence.sh` 中的硬编码旧目录名。复审 `6157518894` 后，PR #22 后来新增的 `scripts/world/plant_history_view.gd` 与 `.uid` 也一并从旧目录迁移到 `godot/scripts/world/`；`chunk_streamer.gd` 和 `plant_ecology_driver.gd` 的 `preload("res://scripts/world/plant_history_view.gd")` 在新工程路径下保持有效。`git grep "maaack's-game-template"` 在已跟踪的活动配置/代码中返回 0 条；剩余命中都是明确的历史证据说明。`godot/` 内活动文件也不再含模板场景路径。历史截图说明里明确标注了"当时的 opening.tscn 已在模板清理中移除"。
 
 ## 验证命令与结果
 
@@ -54,13 +54,13 @@
 | 工程重新导入 | `Godot ... --headless --path . --editor --quit`（先删除 `.godot` 缓存） | `exit=0`，无 Missing Resource / Missing Script / Autoload 错误；日志 `godot_import.console.log` |
 | 正式入口无头启动 | `Godot ... --headless --path . --quit-after 120` | `exit=0`，只有 `[vortarisecs] world created`；日志 `entry_headless.console.log` |
 | 正式入口图形运行 | `Godot ... --path . --script res://scripts/dev/_capture_entry.gd -- <evidence>/entry_`（临时截图助手，跑完已删除，不进仓库） | `exit=0`；截图 `entry_startup.png`、`entry_running.png`，日志 `entry_capture.console.log` |
-| 生态 / 存档 / 迷雾 / 回归 15 套 | `bash .workbuddy/tmp/run_issue21_evidence.sh`（脚本内 `PROJ=E:/Unbroken-Frontier/godot`） | 全部 `exit=0`，**806 条断言全绿**，见下 |
+| 生态 / 存档 / 迷雾 / 回归 15 套 | `bash .workbuddy/tmp/run_issue21_evidence.sh`（脚本内 `PROJ=E:/Unbroken-Frontier/godot`） | 全部 `exit=0`，**814 条断言全绿**，见下 |
 
 15 套结果（以清理后的 `godot/` 路径重新执行，不是沿用旧结果）：
 
 | 套件 | 结果 |
 |---|---|
-| 生态 full / legacy / broken / shot | 103/103、12/12、8/8、7/7 |
+| 生态 full / legacy / broken / shot | 111/111、12/12、8/8、7/7 |
 | SDD-01 full / verify / broken / dup / shot | 75/75、5/5、4/4、2/2、7/7 |
 | MVP-01 / SimulationClock / Navigation | 31 checks、27/27、31/31 |
 | MVP-02A / 02B / 02C-A | 178/178、150/150、166/166 |

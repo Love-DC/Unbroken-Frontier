@@ -93,7 +93,7 @@
       "ok": true
     },
     "cross_history_budget_bounded_in_real_streamer": {
-      "detail": "budget=4 backlog=104 slices=[4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4] max=4 early=4 late=4 deferred=7",
+      "detail": "budget=4 backlog=104 slices=[4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4] max=4 early=4 late=4 deferred=7",
       "ok": true
     },
     "cross_history_budget_preserved": {
@@ -369,7 +369,7 @@
       "ok": true
     },
     "natural_seedling_survives_cold_start": {
-      "detail": "species=1 biomass=13.08 expected=13.08",
+      "detail": "species=1 biomass=13.09 expected=13.09",
       "ok": true
     },
     "natural_seedling_written": {
@@ -377,7 +377,7 @@
       "ok": true
     },
     "paused_clock_stops_growth": {
-      "detail": "biomass 20.00 -> 20.00, time=211.4",
+      "detail": "biomass 20.00 -> 20.00, time=211.6",
       "ok": true
     },
     "persistence_fixture_cell": {
@@ -446,15 +446,15 @@
     }
   },
   "ecology": {
-    "active_chunks": 42,
+    "active_chunks": 46,
     "backlog": 0,
     "chunks": 2,
     "corruption_cleared_total": 27,
-    "grown": 588,
-    "grown_total": 28795,
+    "grown": 387,
+    "grown_total": 29657,
     "history_budget": 4,
     "history_budget_deferred": 0,
-    "history_budget_deferred_total": 135,
+    "history_budget_deferred_total": 136,
     "history_slices": 0,
     "history_view_created": 0,
     "history_view_created_total": 81,
@@ -467,7 +467,7 @@
     "slices": 0,
     "spreads": 0,
     "spreads_total": 1449,
-    "ticks": 64,
+    "ticks": 67,
     "timing": "player",
     "world_time": 0.0
   },

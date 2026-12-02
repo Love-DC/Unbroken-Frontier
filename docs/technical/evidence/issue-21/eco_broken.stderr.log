@@ -3,14 +3,14 @@ ERROR: [WorldSave:eco_broken] load failed: modified_chunks[0] is missing its eco
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:320)
        [1] load_world (res://scripts/world/world_save.gd:475)
-       [2] _bind_initial_session (res://scripts/dev/colony_exploration.gd:238)
-       [3] _ready (res://scripts/dev/colony_exploration.gd:220)
+       [2] _bind_initial_session (res://scripts/dev/colony_exploration.gd:246)
+       [3] _ready (res://scripts/dev/colony_exploration.gd:224)
 ERROR: [ColonyExploration] world not started, save slot could not be loaded: modified_chunks[0] is missing its ecology payload
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
-       [0] _enter_load_failure (res://scripts/dev/colony_exploration.gd:302)
-       [1] _bind_initial_session (res://scripts/dev/colony_exploration.gd:240)
-       [2] _ready (res://scripts/dev/colony_exploration.gd:220)
+       [0] _enter_load_failure (res://scripts/dev/colony_exploration.gd:310)
+       [1] _bind_initial_session (res://scripts/dev/colony_exploration.gd:248)
+       [2] _ready (res://scripts/dev/colony_exploration.gd:224)
 ERROR: [WorldSave:eco_bad_mixed] load failed: modified_chunks[0] ecology payload is invalid
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
@@ -46,5 +46,3 @@ ERROR: [WorldSave:eco_bad_sparse_terrain] load failed: modified_chunks[0] is mar
        [1] load_world (res://scripts/world/world_save.gd:452)
        [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1501)
        [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:2112)
-ERROR: Capture not registered: 'beehave'.
-   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

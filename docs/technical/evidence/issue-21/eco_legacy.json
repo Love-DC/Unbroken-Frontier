@@ -33,7 +33,7 @@
       "ok": true
     },
     "legacy_world_time_preserved": {
-      "detail": "world_time=500.26",
+      "detail": "world_time=500.25",
       "ok": true
     },
     "sparse_record_loads": {
@@ -85,7 +85,7 @@
     "spreads_total": 7,
     "ticks": 1,
     "timing": "player",
-    "world_time": 500.429287
+    "world_time": 500.434302333333
   },
   "ecology_generator": 2,
   "ecology_schema": 1,
@@ -95,5 +95,5 @@
   "ok": true,
   "seed": 20261130,
   "total": 12,
-  "world_time": 500.429287
+  "world_time": 500.434302333333
 }
