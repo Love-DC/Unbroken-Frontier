@@ -74,11 +74,15 @@ func _ready() -> void:
 	exit_confirmation.confirmed.connect(_on_exit_confirmation_confirmed)
 
 ## The template centers this Control relative to its parent. The colony scene
-## reparents this popup under a CanvasLayer, which has no Control rect. Reapply
-## the center preset after the template has completed that reparenting.
+## reparents this popup under a CanvasLayer, which has no Control rect, and the
+## base class returns as soon as the deferred reparent re-enters the tree, when
+## the layout still holds the pre-reparent rect. Let one frame settle, then
+## reapply the center preset against the CanvasLayer's viewport rect.
 func _popup_open_coroutine() -> void:
 	await super._popup_open_coroutine()
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	await get_tree().process_frame
+	if is_inside_tree():
+		set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 
 func _on_restart_button_pressed() -> void:
 	_show_window(restart_confirmation)
