@@ -28,9 +28,11 @@ extends Node
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
+const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const ChunkJobScript = preload("res://scripts/world/chunk_job.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
+const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.gd")
 
 const LOAD_RADIUS: int = 3
 const UNLOAD_RADIUS: int = 5
@@ -90,6 +92,14 @@ var _ecology_grown_total: int = 0
 var _ecology_spread_total: int = 0
 var _ecology_corruption_cleared: int = 0
 var _ecology_last_stats: Dictionary = {}
+## Rebuilt at the start of each ecology tick. It answers neighbour lookups at
+## the historical slice time, so a chunk loaded late never reads a neighbour
+## that has already advanced to the current world time.
+var _ecology_history: Object = null
+## Deterministic baselines are immutable and expensive to regenerate, so the
+## replay view copies from this cache instead of running generate() for every
+## neighbour on every ecology tick.
+var _ecology_baseline_cache: Dictionary = {}
 
 var _generated_count: int = 0
 var _loaded_count: int = 0
@@ -854,7 +864,29 @@ func _tick_ecology_chunk(data: Object, world_time: float, stats: Dictionary) -> 
 	# replayed slices would see plants grown to `now` instead of to their own
 	# slice time. advance_spread reports the growth it performed so the HUD and
 	# the repainting loop keep the same information as before.
-	var spread: Dictionary = PlantEcologyScript.advance_spread(data, world_time, CoordsScript.SEED, _plant_source_provider())
+	#
+	# The source provider is time-aware. For a historical slice it replays the
+	# deterministic baseline of the neighbouring chunks in lockstep to that
+	# slice time; it never reads their current/future plant state. This matters
+	# when the target chunk is first loaded long after a neighbour already
+	# reached `world_time` -- otherwise load order would decide which seeds are
+	# visible in the past.
+	var cursor: float = float(data.plant_next_slice)
+	if cursor < 0.0:
+		cursor = 0.0
+	var historical: bool = cursor + PlantEcologyScript.SPREAD_INTERVAL <= world_time + 0.0001
+	var source_provider: Callable
+	if historical:
+		# More than one slice is owed: this chunk is replaying the past. Build
+		# the time-aware neighbour view so no future state can leak in.
+		_prepare_ecology_history(data)
+		source_provider = _plant_source_provider()
+	else:
+		# Normal live tick: neighbours cannot be ahead of this chunk, so the
+		# cheap current-state lookup is both correct and much cheaper.
+		_ecology_history = null
+		source_provider = Callable(self, "plant_cell_anywhere")
+	var spread: Dictionary = PlantEcologyScript.advance_spread(data, world_time, CoordsScript.SEED, source_provider)
 	var grown: int = int(spread.get("grown", 0))
 	stats["grown"] = int(stats["grown"]) + grown
 	_ecology_grown_total += grown
@@ -875,11 +907,16 @@ func _tick_ecology_chunk(data: Object, world_time: float, stats: Dictionary) -> 
 	stats["chunks"] = int(stats["chunks"]) + 1
 
 
-## Seed dispersal is a world-space neighbourhood, so a mature source may sit one
-## tile outside the chunk being simulated. This resolves such a cell without
-## letting load order change the answer: live chunk data if we have it, the saved
-## record if the chunk was modified, and otherwise the deterministic baseline
-## that generate() would have written for that single cell.
+## Current-state lookup for the live game, HUD and tests. Seed dispersal is a
+## world-space neighbourhood, so a mature source may sit one tile outside the
+## chunk being simulated. This resolves such a cell without letting load order
+## change the answer: live chunk data if we have it, the saved record if the
+## chunk was modified, and otherwise the deterministic baseline that generate()
+## would have written for that single cell.
+##
+## Historical dispersal MUST NOT use this method: it has no time parameter and
+## would read a neighbour that has already advanced into the future. The
+## time-aware path is plant_cell_anywhere_at()/PlantHistoryView.
 func plant_cell_anywhere(world_tile: Vector2i) -> Dictionary:
 	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var key: String = CoordsScript.chunk_key(coord)
@@ -926,8 +963,63 @@ func _baseline_plant_cell(world_tile: Vector2i) -> Dictionary:
 	}
 
 
+## Time-aware neighbour lookup used by historical dispersal slices. The view is
+## prepared for the chunk currently being ticked, so replayed slices see the
+## neighbour at their own simulated time rather than at the replay's wall clock.
+func plant_cell_anywhere_at(world_tile: Vector2i, at_time: float) -> Dictionary:
+	if _ecology_history == null:
+		return plant_cell_anywhere(world_tile)
+	return (_ecology_history as Object).call("cell_at", world_tile, at_time) as Dictionary
+
+
 func _plant_source_provider() -> Callable:
-	return Callable(self, "plant_cell_anywhere")
+	return Callable(self, "plant_cell_anywhere_at")
+
+
+## Build a short-lived deterministic replay of the target chunk and its eight
+## neighbours. Terrain and corruption are carried over from live/saved chunks
+## because they are persistent world facts; plant channels come from the
+## generated baseline, so a neighbour cannot leak future plants into the past.
+func _prepare_ecology_history(data: Object) -> void:
+	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var coord: Vector2i = data.coord + Vector2i(dx, dy)
+			view.call("add_chunk", _ecology_origin_for(coord))
+	_ecology_history = view
+
+
+func _ecology_origin_for(coord: Vector2i) -> Object:
+	var key: String = CoordsScript.chunk_key(coord)
+	var baseline_v: Variant = _ecology_baseline_cache.get(key, null)
+	if baseline_v == null:
+		baseline_v = GeneratorScript.generate(coord, CoordsScript.SEED)
+		_ecology_baseline_cache[key] = baseline_v
+	var baseline: Object = baseline_v as Object
+	# Build a fresh origin: the cache stays untouched and the replay view owns
+	# every array it mutates. Terrain/corruption overlays are persistent world
+	# facts; plant channels stay at the t=0 baseline so future growth cannot
+	# leak into a historical slice.
+	var origin: Object = ChunkDataScript.new(coord)
+	origin.tiles = (baseline.tiles as PackedByteArray).duplicate()
+	origin.plant_type = (baseline.plant_type as PackedByteArray).duplicate()
+	origin.plant_biomass = (baseline.plant_biomass as PackedFloat32Array).duplicate()
+	origin.plant_flags = (baseline.plant_flags as PackedByteArray).duplicate()
+	origin.plant_updated = (baseline.plant_updated as PackedFloat32Array).duplicate()
+	origin.corruption = (baseline.corruption as PackedByteArray).duplicate()
+
+	var live_v: Variant = _active.get(key, null)
+	if live_v == null:
+		live_v = _cached.get(key, null)
+	if live_v == null and _disk_provider != null \
+			and _disk_provider.has_method("has_modified_chunk") \
+			and bool(_disk_provider.call("has_modified_chunk", key)):
+		live_v = _disk_provider.call("load_modified_chunk", key)
+	if live_v != null:
+		var live: Object = live_v as Object
+		origin.tiles = (live.tiles as PackedByteArray).duplicate()
+		origin.corruption = (live.corruption as PackedByteArray).duplicate()
+	return origin
 
 
 ## Live plant observation for one world tile, encoded as the single integer

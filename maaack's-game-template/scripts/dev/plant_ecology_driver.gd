@@ -17,6 +17,7 @@ const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
+const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.gd")
 const TypesScript = preload("res://scripts/world/plant_types.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
@@ -110,6 +111,7 @@ func _run_full() -> void:
 	await _test_corruption_area()
 	await _test_dispersal()
 	await _test_historical_catchup()
+	await _test_cross_chunk_history_determinism()
 	await _test_persistence()
 	await _test_fog()
 	await _test_fog_memory_file_roundtrip()
@@ -728,6 +730,108 @@ func _test_historical_catchup() -> void:
 				grown_seedlings += 1
 	_check("history_seedling_stamped_at_slice_time", historical > 0 and grown_seedlings > 0,
 		"seedlings=%d grown=%d" % [historical, grown_seedlings])
+
+
+## Third-round review (6156249016): a historical slice must see the neighbour
+## at that slice's time. Path A simulates both chunks from t=0; path B leaves the
+## neighbour at the final world time and loads the target only then, draining
+## the same bounded backlog through the time-aware provider. A provider that
+## reads the neighbour's current state makes path B diverge as soon as the
+## neighbour's mid-history seedling appears.
+func _test_cross_chunk_history_determinism() -> void:
+	const TARGET: float = 300.0
+	const MID: float = 140.0
+	const STEP: float = 20.0
+	var source_coord := Vector2i(20, 20)
+	var target_coord := Vector2i(21, 20)
+	var source_origin: Object = _cross_source_fixture(source_coord)
+	var target_origin: Object = _cross_target_fixture(target_coord)
+	var source_a: Object = _cross_source_fixture(source_coord)
+	var target_a: Object = _cross_target_fixture(target_coord)
+	var source_origin_local := Vector2i(31, 12)
+	var source_origin_world: Vector2i = CoordsScript.chunk_to_world_origin(source_coord) + source_origin_local
+
+	var early_cell: Dictionary = {
+		"species": int(source_origin.plant_type[source_origin_local.y * 32 + source_origin_local.x]),
+		"biomass": float(source_origin.plant_biomass[source_origin_local.y * 32 + source_origin_local.x]),
+	}
+	# Path A: both chunks are advanced at every slice boundary. The neighbour
+	# (lower chunk key) is ticked first, exactly like the replay view's order.
+	var baseline_cache: Dictionary = {}
+	var current_provider := func(world_tile: Vector2i, at_time: float) -> Dictionary:
+		var c: Vector2i = CoordsScript.world_to_chunk(world_tile)
+		if c == source_coord:
+			return _provider_cell(source_a, world_tile)
+		if c == target_coord:
+			return _provider_cell(target_a, world_tile)
+		return _baseline_provider_cell(world_tile, at_time, baseline_cache)
+	var t: float = 0.0
+	var source_matured_mid: bool = false
+	while t < TARGET:
+		t = minf(t + STEP, TARGET)
+		PlantEcologyScript.advance_spread(source_a, t, CoordsScript.SEED, current_provider)
+		PlantEcologyScript.advance_spread(target_a, t, CoordsScript.SEED, current_provider)
+		if t >= MID and not source_matured_mid:
+			for idx in PlantEcologyScript.CELL_COUNT:
+				if idx % 32 != 31 or int(source_a.plant_type[idx]) != TypesScript.WILD:
+					continue
+				if float(source_a.plant_biomass[idx]) >= TypesScript.mature_biomass(TypesScript.WILD):
+					source_matured_mid = true
+					break
+
+	var target_seed_time: float = -1.0
+	for idx in PlantEcologyScript.CELL_COUNT:
+		if int(target_a.plant_type[idx]) == TypesScript.NONE:
+			continue
+		var updated: float = float(target_a.plant_updated[idx])
+		if updated > 0.0 and (target_seed_time < 0.0 or updated < target_seed_time):
+			target_seed_time = updated
+	_check("cross_history_neighbor_source_matures_midway",
+		int(early_cell.get("species", TypesScript.WILD)) == TypesScript.NONE
+		and source_matured_mid and target_seed_time > 0.0,
+		"early=%d mid_mature=%s target_seed=%.1f" % [int(early_cell.get("species", -1)),
+			str(source_matured_mid), target_seed_time])
+
+	# Path B: the neighbour is already at T. The replay view reconstructs both
+	# chunks from their deterministic origins, so each slice sees the neighbour
+	# at its own historical time rather than at T.
+	var history: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	history.call("add_chunk", source_origin)
+	history.call("add_chunk", target_origin)
+	var early_replay: Dictionary = history.call("cell_at", source_origin_world, 0.0)
+	_check("cross_history_replay_starts_before_source",
+		int(early_replay.get("species", TypesScript.WILD)) == TypesScript.NONE,
+		"species=%d" % int(early_replay.get("species", -1)))
+	var history_provider: Callable = Callable(history, "cell_at")
+	var target_b: Object = _cross_target_fixture(target_coord)
+	var first: Dictionary = PlantEcologyScript.advance_spread(
+		target_b, TARGET, CoordsScript.SEED, history_provider)
+	var expected_slices: int = int(floor(TARGET / STEP))
+	_check("cross_history_budget_preserved",
+		int(first.get("slices", -1)) == PlantEcologyScript.MAX_SPREAD_SLICES_PER_TICK
+		and int(first.get("backlog", -1)) == expected_slices - PlantEcologyScript.MAX_SPREAD_SLICES_PER_TICK,
+		"slices=%d backlog=%d" % [int(first.get("slices", -1)), int(first.get("backlog", -1))])
+	var drained: int = int(first.get("slices", 0)) + _drain_local(
+		target_b, TARGET, history_provider)
+	var replayed_source: Object = history.call("snapshot", source_coord) as Object
+	_check("cross_history_backlog_drained",
+		drained == expected_slices
+		and absf(float(target_b.plant_next_slice) - TARGET) < 0.001
+		and replayed_source != null
+		and absf(float(replayed_source.plant_next_slice) - TARGET) < 0.001,
+		"drained=%d/%d target_cursor=%.1f neighbor_cursor=%s" % [drained, expected_slices,
+			float(target_b.plant_next_slice), str(replayed_source.plant_next_slice)])
+
+	var target_mismatches: Array = _ecology_state_mismatches(target_a, target_b)
+	_check("cross_history_target_paths_identical", target_mismatches.is_empty(),
+		"mismatches=%s" % str(target_mismatches))
+	var neighbor_mismatches: Array = []
+	if replayed_source == null:
+		neighbor_mismatches.append("no replayed neighbor")
+	else:
+		neighbor_mismatches = _ecology_state_mismatches(source_a, replayed_source)
+	_check("cross_history_neighbor_paths_identical", neighbor_mismatches.is_empty(),
+		"mismatches=%s" % str(neighbor_mismatches))
 
 
 func _test_persistence() -> void:
@@ -1700,15 +1804,102 @@ func _meadow_fixture(coord: Vector2i) -> Object:
 
 
 ## Drain one synthetic chunk's dispersal to `now` through the shipped bounded
-## call. Returns how many slices this call executed.
-func _drain_local(data: Object, now: float) -> int:
+## call. Returns how many slices this call executed. A provider can be supplied
+## for cross-chunk historical tests; ordinary single-chunk checks keep using
+## the default current-state-only path.
+func _drain_local(data: Object, now: float, provider: Callable = Callable()) -> int:
 	var total: int = 0
 	for i in 512:
-		var step: Dictionary = PlantEcologyScript.advance_spread(data, now, CoordsScript.SEED)
+		var step: Dictionary = PlantEcologyScript.advance_spread(data, now, CoordsScript.SEED, provider)
 		total += int(step.get("slices", 0))
 		if int(step.get("slices", 0)) == 0:
 			break
 	return total
+
+
+## Neighbour fixture: a dense mature band just inside the right border, while
+## the border column itself is empty. Slice sampling reliably creates border
+## plants later in history, so a late replay that reads the neighbour's future
+## state would diverge from a continuous two-chunk simulation.
+func _cross_source_fixture(coord: Vector2i) -> Object:
+	var data: Object = ChunkDataScript.new(coord)
+	data.tiles.fill(TypesScript.TERRAIN_GRASS)
+	for y in range(0, 32):
+		for x in range(28, 31):
+			_set_local_plant(data, Vector2i(x, y), TypesScript.WILD,
+				TypesScript.max_biomass(TypesScript.WILD), true)
+	return data
+
+
+## Empty but plantable target chunk. It can only acquire plants from the
+## neighbour, which is what makes the historical provider observable.
+func _cross_target_fixture(coord: Vector2i) -> Object:
+	var data: Object = ChunkDataScript.new(coord)
+	data.tiles.fill(TypesScript.TERRAIN_GRASS)
+	return data
+
+
+## Deterministic grown baseline for a chunk outside the two-chunk test view.
+## Keeps the continuous path and the replay view seeing the same outside world.
+func _baseline_provider_cell(world_tile: Vector2i, at_time: float, cache: Dictionary) -> Dictionary:
+	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var key: String = CoordsScript.chunk_key(coord)
+	var chunk_v: Variant = cache.get(key, null)
+	if chunk_v == null:
+		chunk_v = GeneratorScript.generate(coord, CoordsScript.SEED)
+		cache[key] = chunk_v
+	var chunk: Object = chunk_v as Object
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	var idx: int = local.y * 32 + local.x
+	var species: int = int(chunk.plant_type[idx])
+	if species == TypesScript.NONE or int(chunk.corruption[idx]) != 0:
+		return {"species": TypesScript.NONE, "biomass": 0.0, "corrupted": false}
+	var biomass: float = float(chunk.plant_biomass[idx])
+	if (int(chunk.plant_flags[idx]) & TypesScript.FLAG_ROOTS) != 0:
+		biomass = minf(TypesScript.max_biomass(species),
+			biomass + TypesScript.regrow_rate(species) * maxf(0.0, at_time))
+	return {"species": species, "biomass": biomass, "corrupted": false}
+
+
+func _provider_cell(data: Object, world_tile: Vector2i) -> Dictionary:
+	if data == null:
+		return {"species": TypesScript.NONE, "biomass": 0.0, "corrupted": false}
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	var idx: int = local.y * 32 + local.x
+	return {
+		"species": int(data.plant_type[idx]),
+		"biomass": float(data.plant_biomass[idx]),
+		"corrupted": int(data.corruption[idx]) != 0,
+	}
+
+
+## Compare every persisted ecology field named by review 6156249016, plus the
+## cursor. signature() is not enough because it omits plant_updated and cursor.
+func _ecology_state_mismatches(a: Object, b: Object) -> Array:
+	var out: Array = []
+	if a == null or b == null:
+		out.append("null chunk")
+		return out
+	if absf(float(a.plant_next_slice) - float(b.plant_next_slice)) > 0.001:
+		out.append("cursor=%.1f/%.1f" % [float(a.plant_next_slice), float(b.plant_next_slice)])
+	for idx in PlantEcologyScript.CELL_COUNT:
+		var a_type: int = int(a.plant_type[idx])
+		var b_type: int = int(b.plant_type[idx])
+		if a_type != b_type:
+			out.append("type@%d=%d/%d" % [idx, a_type, b_type])
+			continue
+		if absf(float(a.plant_biomass[idx]) - float(b.plant_biomass[idx])) > 0.001 \
+				or int(a.plant_flags[idx]) != int(b.plant_flags[idx]) \
+				or absf(float(a.plant_updated[idx]) - float(b.plant_updated[idx])) > 0.001 \
+				or int(a.corruption[idx]) != int(b.corruption[idx]):
+			out.append("cell@%d b=%.3f/%.3f f=%d/%d u=%.1f/%.1f c=%d/%d" % [idx,
+				float(a.plant_biomass[idx]), float(b.plant_biomass[idx]),
+				int(a.plant_flags[idx]), int(b.plant_flags[idx]),
+				float(a.plant_updated[idx]), float(b.plant_updated[idx]),
+				int(a.corruption[idx]), int(b.corruption[idx])])
+			if out.size() >= 6:
+				break
+	return out
 
 
 func _source_map(data: Object, species: int) -> Dictionary:
