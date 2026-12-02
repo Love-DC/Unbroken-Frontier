@@ -16,21 +16,21 @@ ERROR: [WorldSave:eco_bad_mixed] load failed: modified_chunks[0] ecology payload
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:307)
        [1] load_world (res://scripts/world/world_save.gd:443)
-       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:603)
-       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1051)
+       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:717)
+       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1188)
 ERROR: [WorldSave:eco_bad_version] load failed: ecology version mismatch: 99 (expected 1)
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:307)
        [1] load_world (res://scripts/world/world_save.gd:400)
-       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:607)
-       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1051)
+       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:721)
+       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1188)
 ERROR: [WorldSave:eco_bad_generator] load failed: missing ecology_generator_version in an ecology-aware save
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:307)
        [1] load_world (res://scripts/world/world_save.gd:400)
-       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:611)
-       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1051)
+       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:725)
+       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1188)
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

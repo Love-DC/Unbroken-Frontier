@@ -58,7 +58,6 @@ static func table() -> Dictionary:
 				"harvestable": true,
 				"clearable": true,
 				"suitability": {
-					TERRAIN_BEACH: 0.45,
 					TERRAIN_GRASS: 1.0,
 					TERRAIN_FOREST: 0.6,
 				},
@@ -158,14 +157,14 @@ static func is_clearable(species: int) -> bool:
 
 ## Generation density per terrain: how much of a cell's neighbours this terrain
 ## carries in the baseline distribution. Vegetation-free terrains return 0.
+## Planting density per terrain. Only grass and forest can host the first plant
+## layer: ocean, beach, stone and snow stay bare (Issue #21, acceptance #3).
 static func density_for(terrain: int) -> float:
 	match terrain:
 		TERRAIN_FOREST:
 			return 0.62
 		TERRAIN_GRASS:
 			return 0.32
-		TERRAIN_BEACH:
-			return 0.10
 	return 0.0
 
 
@@ -178,8 +177,6 @@ static func weights_for(terrain: int) -> Dictionary:
 			return {TREE: 0.45, SHRUB: 0.33, GRASS: 0.22}
 		TERRAIN_GRASS:
 			return {GRASS: 0.68, SHRUB: 0.28, TREE: 0.04}
-		TERRAIN_BEACH:
-			return {GRASS: 1.0}
 	return {}
 
 

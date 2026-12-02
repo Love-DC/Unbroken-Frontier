@@ -751,7 +751,7 @@ func _tick_ecology_chunk(data: Object, world_time: float, stats: Dictionary) -> 
 	for idx_v in (growth.get("matured", []) as Array):
 		var idx: int = int(idx_v)
 		_refresh_plant_tile(Vector2i(origin.x + idx % CoordsScript.CHUNK_SIZE, origin.y + int(idx / CoordsScript.CHUNK_SIZE)))
-	var spread: Dictionary = PlantEcologyScript.advance_spread(data, world_time, CoordsScript.SEED)
+	var spread: Dictionary = PlantEcologyScript.advance_spread(data, world_time, CoordsScript.SEED, _plant_source_provider())
 	if bool(spread.get("initialized", false)):
 		stats["initialized"] = int(stats["initialized"]) + 1
 	var created: Array = spread.get("created", [])
@@ -762,6 +762,61 @@ func _tick_ecology_chunk(data: Object, world_time: float, stats: Dictionary) -> 
 		var idx: int = int(idx_v)
 		_refresh_plant_tile(Vector2i(origin.x + idx % CoordsScript.CHUNK_SIZE, origin.y + int(idx / CoordsScript.CHUNK_SIZE)))
 	stats["chunks"] = int(stats["chunks"]) + 1
+
+
+## Seed dispersal is a world-space neighbourhood, so a mature source may sit one
+## tile outside the chunk being simulated. This resolves such a cell without
+## letting load order change the answer: live chunk data if we have it, the saved
+## record if the chunk was modified, and otherwise the deterministic baseline
+## that generate() would have written for that single cell.
+func plant_cell_anywhere(world_tile: Vector2i) -> Dictionary:
+	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var key: String = CoordsScript.chunk_key(coord)
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+	var data_v: Variant = _active.get(key, null)
+	if data_v == null:
+		data_v = _cached.get(key, null)
+	if data_v != null:
+		return _plant_cell_of(data_v as Object, idx)
+	if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") \
+			and bool(_disk_provider.call("has_modified_chunk", key)):
+		var saved: Object = _disk_provider.call("load_modified_chunk", key)
+		if saved != null:
+			return _plant_cell_of(saved, idx)
+	return _baseline_plant_cell(world_tile)
+
+
+func _plant_cell_of(chunk: Object, idx: int) -> Dictionary:
+	return {
+		"species": int(chunk.plant_type[idx]),
+		"biomass": float(chunk.plant_biomass[idx]),
+		"corrupted": int(chunk.corruption[idx]) != 0,
+	}
+
+
+## The single cell that ChunkGenerator + PlantEcology.fill_chunk would produce,
+## computed directly instead of generating all 1024 cells of a chunk nobody has
+## touched yet. Kept in lockstep with fill_chunk(): same corruption test, same
+## species pick, same biomass roll.
+func _baseline_plant_cell(world_tile: Vector2i) -> Dictionary:
+	var world_seed: int = CoordsScript.SEED
+	if PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
+		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": true}
+	var terrain: int = GeneratorScript.tile_id_at_world(world_tile.x, world_tile.y, world_seed)
+	var species: int = PlantEcologyScript.baseline_species_at(world_tile.x, world_tile.y, terrain, world_seed)
+	if species == PlantTypesScript.NONE:
+		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": false}
+	var maximum: float = PlantTypesScript.max_biomass(species)
+	return {
+		"species": species,
+		"biomass": maximum * (0.8 + 0.2 * PlantEcologyScript.roll(world_seed, world_tile.x, world_tile.y, 3)),
+		"corrupted": false,
+	}
+
+
+func _plant_source_provider() -> Callable:
+	return Callable(self, "plant_cell_anywhere")
 
 
 func _active_chunk_context(world_tile: Vector2i) -> Dictionary:

@@ -2,12 +2,12 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
 
 [vortarisecs] world created
-[PASS] shot_fixture_cell  (tile=(-89, -28) species=tree)
+[PASS] shot_fixture_cell  (tile=(36, 100) species=tree)
 [PASS] shot_plant_visible  (kind=tree_mature)
 [PASS] shot_plants  (E:/Unbroken-Frontier/docs/technical/evidence/issue-21/eco_plants.png)
 [PASS] shot_harvested_is_young  (kind=tree_young biomass=0.0)
 [PASS] shot_harvested  (E:/Unbroken-Frontier/docs/technical/evidence/issue-21/eco_harvested.png)
-[PASS] shot_corruption_drawn  (kind=corrupted cleared=5)
+[PASS] shot_corruption_drawn  (kind=corrupted cleared=12)
 [PASS] shot_corrupted  (E:/Unbroken-Frontier/docs/technical/evidence/issue-21/eco_corrupted.png)
 [ECO_SHOT] total=7 failed=0 ok=true
 

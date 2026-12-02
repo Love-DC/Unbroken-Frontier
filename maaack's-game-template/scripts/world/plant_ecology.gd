@@ -233,7 +233,11 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 ## Advance a chunk's dispersal clock to `now`, running at most
 ## MAX_SPREAD_SLICES_PER_TICK slices. Returns the cells that gained a plant and
 ## how many slices are still owed, so a backlog is visible rather than hidden.
-static func advance_spread(data: Object, now: float, seed: int) -> Dictionary:
+##
+## `provider` resolves a plant cell that lives in a *neighbouring* chunk. Seed
+## dispersal is defined in world space, so a plant one tile outside the chunk is
+## a legitimate source; without a provider only in-chunk sources are considered.
+static func advance_spread(data: Object, now: float, seed: int, provider: Callable = Callable()) -> Dictionary:
 	var created: Array = []
 	if not is_finite(now) or now < 0.0:
 		return {"created": [], "slices": 0, "backlog": 0, "initialized": false}
@@ -248,7 +252,7 @@ static func advance_spread(data: Object, now: float, seed: int) -> Dictionary:
 	var slices: int = 0
 	while next_time + SPREAD_INTERVAL <= now and slices < MAX_SPREAD_SLICES_PER_TICK:
 		var slice_index: int = int(floor(next_time / SPREAD_INTERVAL))
-		created.append_array(run_spread_slice(data, slice_index, now, seed))
+		created.append_array(run_spread_slice(data, slice_index, now, seed, provider))
 		next_time += SPREAD_INTERVAL
 		data.plant_next_slice = next_time
 		slices += 1
@@ -262,7 +266,7 @@ static func advance_spread(data: Object, now: float, seed: int) -> Dictionary:
 ## of (seed, chunk, slice) picks the starting cell, then a fixed stride walks
 ## distinct cells. Nothing here iterates the whole chunk, so one slice costs the
 ## same in a dense forest as in an empty desert.
-static func run_spread_slice(data: Object, slice_index: int, now: float, seed: int) -> Array:
+static func run_spread_slice(data: Object, slice_index: int, now: float, seed: int, provider: Callable = Callable()) -> Array:
 	var created: Array = []
 	var start: int = hash4(seed, data.coord.x, data.coord.y, slice_index) % CELL_COUNT
 	for i in SPREAD_SAMPLE_CELLS:
@@ -270,7 +274,7 @@ static func run_spread_slice(data: Object, slice_index: int, now: float, seed: i
 			break
 		var idx: int = (start + i * SPREAD_STRIDE) % CELL_COUNT
 		var local := Vector2i(idx % CHUNK_SIZE, int(idx / CHUNK_SIZE))
-		var result: Dictionary = try_establish(data, local, slice_index, now, seed)
+		var result: Dictionary = try_establish(data, local, slice_index, now, seed, provider)
 		if bool(result.get("ok", false)):
 			created.append(idx)
 	return created
@@ -280,9 +284,10 @@ static func run_spread_slice(data: Object, slice_index: int, now: float, seed: i
 ##
 ## Conditions, in order: the target is inside the chunk, not corrupted, empty of
 ## plants; a mature plant of a species that suits the target terrain is within
-## that species' seed range inside the same chunk; and the deterministic slice
-## roll passes. A rejected attempt changes nothing.
-static func try_establish(data: Object, target: Vector2i, slice_index: int, now: float, seed: int) -> Dictionary:
+## that species' seed range (inside the chunk or, through `provider`, in a
+## neighbouring one); and the deterministic slice roll passes. A rejected
+## attempt changes nothing.
+static func try_establish(data: Object, target: Vector2i, slice_index: int, now: float, seed: int, provider: Callable = Callable()) -> Dictionary:
 	var idx: int = cell_index(target)
 	if idx < 0:
 		return {"ok": false, "reason": "out of range"}
@@ -293,7 +298,7 @@ static func try_establish(data: Object, target: Vector2i, slice_index: int, now:
 	var terrain: int = int(data.tiles[idx])
 	if not TypesScript.terrain_supports_plants(terrain):
 		return {"ok": false, "reason": "unsuitable terrain"}
-	var source: Dictionary = _nearest_mature_source(data, target, terrain)
+	var source: Dictionary = _nearest_mature_source(data, target, terrain, provider)
 	if source.is_empty():
 		return {"ok": false, "reason": "no mature source in range"}
 	var species: int = int(source["species"])
@@ -317,33 +322,57 @@ static func try_establish(data: Object, target: Vector2i, slice_index: int, now:
 
 
 ## Nearest mature plant that can seed this terrain, inside its own seed range.
-## Ties break on the lower cell index, so two identical worlds always pick the
+## Ties break on a stable source id, so two identical worlds always pick the
 ## same source (no random jitter).
-static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int) -> Dictionary:
+##
+## A source may sit in a neighbouring chunk: the ecological neighbourhood is a
+## world-space square, not a chunk-shaped one, so a cell one tile from the border
+## must not lose the sources on the other side. Those cells are resolved through
+## `provider`, which is deterministic (chunk state if it exists, the generated
+## baseline otherwise), so the outcome still does not depend on load order.
+static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int, provider: Callable = Callable()) -> Dictionary:
 	var best: Dictionary = {}
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	for dy in range(-3, 4):
 		for dx in range(-3, 4):
 			if dx == 0 and dy == 0:
 				continue
 			var source_tile := Vector2i(target.x + dx, target.y + dy)
 			var source_idx: int = cell_index(source_tile)
-			if source_idx < 0:
+			var species: int = TypesScript.NONE
+			var biomass: float = 0.0
+			var corrupted: bool = false
+			var stable_id: int = source_idx
+			if source_idx >= 0:
+				species = int(data.plant_type[source_idx])
+				biomass = float(data.plant_biomass[source_idx])
+				corrupted = int(data.corruption[source_idx]) != 0
+			elif provider.is_valid():
+				var external: Variant = provider.call(Vector2i(origin.x + source_tile.x, origin.y + source_tile.y))
+				if not (external is Dictionary):
+					continue
+				var snapshot: Dictionary = external as Dictionary
+				species = int(snapshot.get("species", TypesScript.NONE))
+				biomass = float(snapshot.get("biomass", 0.0))
+				corrupted = bool(snapshot.get("corrupted", false))
+				# No local index outside the chunk: the world coordinate is the id.
+				stable_id = int(hash4(source_tile.x, source_tile.y, data.coord.x, data.coord.y) & 0x7FFFFFFF)
+			else:
 				continue
-			var species: int = int(data.plant_type[source_idx])
 			if species == TypesScript.NONE:
 				continue
-			if int(data.corruption[source_idx]) != 0:
+			if corrupted:
 				continue
 			if TypesScript.suitability(species, terrain) <= 0.0:
 				continue
 			var distance: int = maxi(absi(dx), absi(dy))
 			if distance > TypesScript.seed_range(species):
 				continue
-			if not is_mature(data, source_idx):
+			if biomass < TypesScript.mature_biomass(species):
 				continue
 			if best.is_empty() or distance < int(best["distance"]) \
-					or (distance == int(best["distance"]) and source_idx < int(best["idx"])):
-				best = {"idx": source_idx, "species": species, "distance": distance}
+					or (distance == int(best["distance"]) and stable_id < int(best["idx"])):
+				best = {"idx": stable_id, "species": species, "distance": distance}
 	return best
 
 

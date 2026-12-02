@@ -2307,6 +2307,15 @@ func plant_info(world_tile: Vector2i) -> Dictionary:
 	return _streamer.call("get_plant_at", world_tile)
 
 
+## Plant cell in absolute world space, resolved even when the chunk is not
+## loaded (saved record or deterministic baseline). This is the same lookup the
+## ecology tick uses for seed sources across a chunk border.
+func plant_cell_anywhere(world_tile: Vector2i) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("plant_cell_anywhere"):
+		return {}
+	return _streamer.call("plant_cell_anywhere", world_tile)
+
+
 func hover_plant_info() -> Dictionary:
 	return plant_info(hover_tile())
 

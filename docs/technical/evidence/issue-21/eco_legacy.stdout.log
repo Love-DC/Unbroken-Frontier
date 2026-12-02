@@ -3,13 +3,14 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 
 [vortarisecs] world created
 [PASS] legacy_load_ok
-[PASS] legacy_world_time_preserved  (world_time=500.24)
+[PASS] legacy_terrain_and_ore_preserved  (chunk=2,-1)
+[PASS] legacy_world_time_preserved  (world_time=500.23)
 [PASS] legacy_chunk_active  (chunk=(2, -1))
-[PASS] legacy_ecology_rebuilt  (plants=220 mature=220)
+[PASS] legacy_ecology_rebuilt  (plants=206 mature=206)
 [PASS] legacy_plants_caught_up  (biomass=8.00 max=8.00)
 [PASS] legacy_resave_has_ecology  (saved=true ecology=1.0)
 [PASS] legacy_v2_loads  (ok=true legacy_ecology=true error=)
-[PASS] legacy_v2_rebuilt_chunk_has_plants  (plants=220)
-[ECO_LEGACY] total=8 failed=0 ok=true
+[PASS] legacy_v2_rebuilt_chunk_has_plants  (plants=206)
+[ECO_LEGACY] total=9 failed=0 ok=true
 
 exit=0 cmd=Godot_v4.7.2-stable_win64_console.exe --path . res://scenes/dev/plant_ecology_test.tscn -- --uf-eco-mode=legacy --uf-mvp-hud --uf-save-slot=eco_legacy --uf-autoload-save

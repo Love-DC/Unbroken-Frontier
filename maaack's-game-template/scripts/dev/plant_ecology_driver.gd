@@ -132,6 +132,8 @@ func _test_generation() -> void:
 	var plants_near: int = 0
 	var unsuitable: int = 0
 	var corrupted_near: int = 0
+	var barren_cells: int = 0
+	var barren_planted: int = 0
 	for cy in range(-2, 3):
 		for cx in range(-2, 3):
 			var d: Object = GeneratorScript.generate(Vector2i(cx, cy))
@@ -142,10 +144,17 @@ func _test_generation() -> void:
 					plants_near += 1
 					if TypesScript.suitability(species, terrain) <= 0.0:
 						unsuitable += 1
+				# Acceptance #3: ocean, beach, stone and snow stay bare.
+				if not TypesScript.terrain_supports_plants(terrain):
+					barren_cells += 1
+					if species != TypesScript.NONE:
+						barren_planted += 1
 				if int(d.corruption[idx]) != 0:
 					corrupted_near += 1
 	_check("baseline_has_plants_near_origin", plants_near > 100, "plants=%d in 5x5 chunks" % plants_near)
 	_check("baseline_plants_on_suitable_terrain", unsuitable == 0, "unsuitable=%d" % unsuitable)
+	_check("barren_terrain_stays_bare", barren_cells > 0 and barren_planted == 0,
+		"barren_cells=%d planted=%d" % [barren_cells, barren_planted])
 	_check("corruption_absent_near_center", corrupted_near == 0, "corrupted=%d within 2 chunks" % corrupted_near)
 
 	# --- corruption exists further out, and never with plants --------------
@@ -401,6 +410,89 @@ func _test_dispersal() -> void:
 		"drained=%d replay_slices=%d created=%d" % [drained, int(replay.get("slices", -1)),
 			(replay.get("created", []) as Array).size()])
 
+	# --- across the chunk border -------------------------------------------
+	# The ecological neighbourhood is a world-space square, not a chunk-shaped
+	# one: a target on the edge column must still see a mature plant one tile
+	# away in the neighbouring chunk. Issue #21 requires this to be correct and
+	# to stay independent of which chunks happen to be loaded.
+	var border: Object = ChunkDataScript.new(Vector2i(6, 6))
+	border.tiles.fill(TypesScript.TERRAIN_GRASS)
+	var cross_target := Vector2i(0, 12)
+	var border_origin: Vector2i = CoordsScript.chunk_to_world_origin(border.coord)
+	# The source sits in the previous chunk, one tile left of the target.
+	var cross_source_world := Vector2i(border_origin.x - 1, border_origin.y + cross_target.y)
+	var with_source := func(world_tile: Vector2i) -> Dictionary:
+		if world_tile == cross_source_world:
+			return {
+				"species": TypesScript.GRASS,
+				"biomass": TypesScript.max_biomass(TypesScript.GRASS),
+				"corrupted": false,
+			}
+		return {"species": TypesScript.NONE, "biomass": 0.0, "corrupted": false}
+
+	var plain: Dictionary = _attempt_slices(border, cross_target, 200, Callable())
+	var bridged: Dictionary = _attempt_slices(border, cross_target, 200, with_source)
+	_check("cross_chunk_source_requires_provider",
+		int(plain.get("ok", -1)) == 0 and int(plain.get("distance", 0)) < 0,
+		"established=%d" % int(plain.get("ok", -1)))
+	_check("cross_chunk_source_accepted",
+		int(bridged.get("ok", 0)) > 0 and int(bridged.get("distance", -1)) == 1,
+		"established=%d first_slice=%d distance=%d" % [int(bridged.get("ok", 0)),
+			int(bridged.get("first_slice", -1)), int(bridged.get("distance", -1))])
+	# Same state, same slice index, same answer -- the provider is not a hidden
+	# source of randomness or load-order dependence.
+	var again: Dictionary = _attempt_slices(border, cross_target, 200, with_source)
+	_check("cross_chunk_source_is_deterministic",
+		int(again.get("ok", -1)) == int(bridged.get("ok", -2))
+		and int(again.get("first_slice", -1)) == int(bridged.get("first_slice", -2)),
+		"again=%d/%d first=%d/%d" % [int(again.get("ok", -1)), int(bridged.get("ok", -1)),
+			int(again.get("first_slice", -1)), int(bridged.get("first_slice", -1))])
+
+	# The lookup the streamer hands to the tick: for a chunk nobody has touched
+	# it must equal what the generator would have produced, and for the loaded
+	# fixture chunk it must equal the live data.
+	var far_chunk := Vector2i(12, 12)
+	var untouched: Object = GeneratorScript.generate(far_chunk)
+	var far_origin: Vector2i = CoordsScript.chunk_to_world_origin(far_chunk)
+	var provider_matches: bool = true
+	var sampled: int = 0
+	for ly in [0, 7, 15, 23, 31]:
+		for lx in [0, 11, 31]:
+			var world := Vector2i(far_origin.x + lx, far_origin.y + ly)
+			var cell: Dictionary = _controller.call("plant_cell_anywhere", world)
+			var idx: int = ly * 32 + lx
+			if cell.is_empty():
+				provider_matches = false
+				continue
+			sampled += 1
+			if int(cell.get("species", -1)) != int(untouched.plant_type[idx]) \
+					or bool(cell.get("corrupted", false)) != (int(untouched.corruption[idx]) != 0) \
+					or absf(float(cell.get("biomass", -1.0)) - float(untouched.plant_biomass[idx])) > 0.001:
+				provider_matches = false
+	_check("provider_matches_generation", provider_matches and sampled > 0,
+		"cells=%d chunk=%s" % [sampled, str(far_chunk)])
+
+	# ... and for the chunk that IS loaded, the lookup must agree with the live
+	# data instead of falling back to the baseline.
+	var live_origin: Vector2i = CoordsScript.chunk_to_world_origin(_fixture_chunk)
+	var live_local := NO_TILE
+	for ly in range(2, 30):
+		for lx in range(2, 30):
+			if int(data.plant_type[ly * 32 + lx]) != TypesScript.NONE:
+				live_local = Vector2i(lx, ly)
+				break
+		if live_local != NO_TILE:
+			break
+	var live_world := Vector2i(live_origin.x + live_local.x, live_origin.y + live_local.y)
+	var live_cell: Dictionary = _controller.call("plant_cell_anywhere", live_world)
+	var live_info: Dictionary = _controller.call("plant_info", live_world)
+	_check("provider_matches_live_chunk",
+		live_local != NO_TILE and bool(live_info.get("available", false))
+		and int(live_cell.get("species", -1)) == int(live_info.get("species", -2))
+		and absf(float(live_cell.get("biomass", -1.0)) - float(live_info.get("biomass", -2.0))) < 0.001,
+		"tile=%s provider=%s live=%.2f" % [str(live_world), str(live_cell.get("species", -1)),
+			float(live_info.get("biomass", -1.0))])
+
 
 func _test_persistence() -> void:
 	var clock: Object = _controller.get("simulation_clock")
@@ -537,6 +629,28 @@ func _run_legacy() -> void:
 		return
 	_check("legacy_load_ok", not bool(_controller.call("load_failed")),
 		str(_controller.call("load_failed_error")))
+	# Acceptance #11: the migration only owns the plant channel. Terrain, surface
+	# ore and ground piles must come back byte for byte, so the old chunk is
+	# compared with what a fresh session decodes from the same file.
+	var fixture: Dictionary = _read_raw_slot(SLOT_LEGACY)
+	var fixture_record: Dictionary = {}
+	for entry in (fixture.get("modified_chunks", []) as Array):
+		if (entry as Dictionary).has("tiles_b64"):
+			fixture_record = entry as Dictionary
+			break
+	var probe: Object = WorldSaveScript.new(SLOT_LEGACY)
+	var probe_result: Dictionary = probe.call("load_world")
+	var migrated: Object = null
+	if bool(probe_result.get("ok", false)):
+		migrated = probe.call("load_modified_chunk", str(fixture_record.get("key", "")))
+	var migrated_record: Dictionary = migrated.serialize() if migrated != null else {}
+	var same_channels: bool = not fixture_record.is_empty() and not migrated_record.is_empty()
+	for field in ["tiles_b64", "surface_ore_ids_b64", "surface_ore_remaining_b64",
+			"ground_ore_ids_b64", "ground_ore_counts_b64"]:
+		if str(migrated_record.get(field, "")) != str(fixture_record.get(field, "")):
+			same_channels = false
+	_check("legacy_terrain_and_ore_preserved", same_channels,
+		"chunk=%s" % str(fixture_record.get("key", "?")))
 	# The world resumes from the file's clock (it keeps advancing while the scene
 	# runs, so this asserts "resumed from 500", not "frozen at 500").
 	_check("legacy_world_time_preserved",
@@ -861,6 +975,29 @@ func _find_plantable(species: int) -> Vector2i:
 				continue
 			return tile
 	return NO_TILE
+
+
+## Run the germination rule for a range of slice indices against one target cell,
+## putting the cell back after every success so what is counted is the rule and
+## not the state the previous attempts left behind.
+func _attempt_slices(data: Object, local: Vector2i, count: int, provider: Callable) -> Dictionary:
+	var ok: int = 0
+	var first_slice: int = -1
+	var distance: int = -1
+	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+	for slice in count:
+		var result: Dictionary = PlantEcologyScript.try_establish(data, local, slice, 0.0, CoordsScript.SEED, provider)
+		if not bool(result.get("ok", false)):
+			continue
+		ok += 1
+		if first_slice < 0:
+			first_slice = slice
+			distance = int(result.get("distance", -1))
+		data.plant_type[idx] = TypesScript.NONE
+		data.plant_biomass[idx] = 0.0
+		data.plant_flags[idx] = 0
+		data.plant_updated[idx] = 0.0
+	return {"ok": ok, "first_slice": first_slice, "distance": distance}
 
 
 func _find_local_plantable(data: Object, species: int) -> Vector2i:

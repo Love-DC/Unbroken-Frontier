@@ -5,26 +5,26 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] clock_service_exists 
 [PASS] new_world_starts_at_zero t=0.000000
 [PASS] new_world_unpaused 
-[PASS] time_accumulates before=0.000000 after=0.492126
-[PASS] delta_is_shared_value sum=0.492126 time=0.492126
-[PASS] pause_freezes_world_time before=0.540661 after=0.540661
+[PASS] time_accumulates before=0.000000 after=0.477782
+[PASS] delta_is_shared_value sum=0.477782 time=0.477782
+[PASS] pause_freezes_world_time before=0.516566 after=0.516566
 [PASS] pause_zero_delta delta=0.000000
-[PASS] pause_freezes_movement from=(46.9324, 24.0) to=(46.9324, 24.0)
-[PASS] resume_continues paused=0.540661 resumed=0.554461
-[PASS] movement_uses_clock_delta from=(24.0, 24.0) now=(59.3168, 24.0)
-[PASS] pause_near_target_keeps_state pos (59.3168, 24.0) -> (59.3168, 24.0), move_target (59.8168, 24.0) -> (59.8168, 24.0), has_move=true, work_target=false, progress=0.000000 -> 0.000000
-[PASS] resume_finishes_near_move target=(59.8168, 24.0) now=(59.8168, 24.0) has_move=false
+[PASS] pause_freezes_movement from=(40.0, 24.0) to=(40.0, 24.0)
+[PASS] resume_continues paused=0.516566 resumed=0.530602
+[PASS] movement_uses_clock_delta from=(24.0, 24.0) now=(60.14, 24.0)
+[PASS] pause_near_target_keeps_state pos (60.14, 24.0) -> (60.14, 24.0), move_target (60.64, 24.0) -> (60.64, 24.0), has_move=true, work_target=false, progress=0.000000 -> 0.000000
+[PASS] resume_finishes_near_move target=(60.64, 24.0) now=(60.64, 24.0) has_move=false
 [PASS] work_fixture_ready ore=5
 [PASS] mine_command_accepted 
-[PASS] work_cycle_reached_active_state progress=0.007083 period=1.000 kind=mine
-[PASS] pause_freezes_work progress=0.007083/1.000 -> 0.007083/1.000 ore=5 time=0.641076->0.641076 pos=(40.0, 24.0)->(40.0, 24.0)
-[PASS] work_cycle_uses_clock_delta ore=4 t=1.643349
-[PASS] save_writes_real_world_time live=1.643349 file=1.643349
+[PASS] work_cycle_reached_active_state progress=0.006900 period=1.000 kind=mine
+[PASS] pause_freezes_work progress=0.006900/1.000 -> 0.006900/1.000 ore=5 time=0.620066->0.620066 pos=(40.0, 24.0)->(40.0, 24.0)
+[PASS] work_cycle_uses_clock_delta ore=4 t=1.619914
+[PASS] save_writes_real_world_time live=1.619914 file=1.619914
 [PASS] slot_b_new_world_zero t=0.000000
-[PASS] slot_b_independent_time A=1.643349 B=0.397338
-[PASS] load_slot_a_restores_time t=1.643349
-[PASS] load_slot_b_restores_time t=0.397338
-[PASS] switch_slot_does_not_bleed_time A=1.643349 B=0.397338 live=1.643349
+[PASS] slot_b_independent_time A=1.619914 B=0.385095
+[PASS] load_slot_a_restores_time t=1.619914
+[PASS] load_slot_b_restores_time t=0.385095
+[PASS] switch_slot_does_not_bleed_time A=1.619914 B=0.385095 live=1.619914
 [PASS] legacy_slot_written 
 [PASS] missing_world_time_defaults_zero t=0.000000
 [PASS] bad_slot_written 

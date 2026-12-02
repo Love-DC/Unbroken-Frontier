@@ -5,11 +5,11 @@
       "ok": true
     },
     "shot_corruption_drawn": {
-      "detail": "kind=corrupted cleared=5",
+      "detail": "kind=corrupted cleared=12",
       "ok": true
     },
     "shot_fixture_cell": {
-      "detail": "tile=(-89, -28) species=tree",
+      "detail": "tile=(36, 100) species=tree",
       "ok": true
     },
     "shot_harvested": {
@@ -30,29 +30,29 @@
     }
   },
   "ecology": {
-    "active_chunks": 13,
+    "active_chunks": 37,
     "backlog": 0,
     "chunks": 2,
-    "corruption_cleared_total": 5,
-    "grown": 362,
-    "grown_total": 671,
-    "initialized": 2,
+    "corruption_cleared_total": 12,
+    "grown": 376,
+    "grown_total": 2035,
+    "initialized": 1,
     "last_tick": {
-      "active_chunks": 13,
+      "active_chunks": 37,
       "backlog": 0,
       "chunks": 2,
-      "grown": 362,
-      "initialized": 2,
+      "grown": 376,
+      "initialized": 1,
       "spreads": 0
     },
     "plant_erased_ops": 0,
     "plant_overlay_attached": true,
-    "plant_set_ops": 83,
+    "plant_set_ops": 126,
     "spreads": 0,
     "spreads_total": 0,
-    "ticks": 2,
+    "ticks": 5,
     "timing": "player",
-    "world_time": 0.744501
+    "world_time": 1.357826
   },
   "ecology_generator": 1,
   "ecology_schema": 1,
@@ -62,5 +62,5 @@
   "ok": true,
   "seed": 20261130,
   "total": 7,
-  "world_time": 0.744501
+  "world_time": 1.357826
 }

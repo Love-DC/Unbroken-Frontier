@@ -23,8 +23,8 @@ JSON 报告由测试驱动写入 `user://plant_ecology_*_report.json`，随后�
 
 | # | 套件 | 命令 | 结果 | 日志 |
 |---|---|---|---|---|
-| 1 | 生态 full | `--path . res://scenes/dev/plant_ecology_test.tscn -- --uf-eco-mode=full --uf-mvp-hud` | `ok=true total=53 failed=0` | `eco_full.*`、`eco_full.json` |
-| 2 | 生态 legacy（旧存档） | `… plant_ecology_test.tscn -- --uf-eco-mode=legacy --uf-mvp-hud --uf-save-slot=eco_legacy --uf-autoload-save` | `ok=true total=8 failed=0` | `eco_legacy.*`、`eco_legacy.json` |
+| 1 | 生态 full | `--path . res://scenes/dev/plant_ecology_test.tscn -- --uf-eco-mode=full --uf-mvp-hud` | `ok=true total=59 failed=0` | `eco_full.*`、`eco_full.json` |
+| 2 | 生态 legacy（旧存档） | `… plant_ecology_test.tscn -- --uf-eco-mode=legacy --uf-mvp-hud --uf-save-slot=eco_legacy --uf-autoload-save` | `ok=true total=9 failed=0` | `eco_legacy.*`、`eco_legacy.json` |
 | 3 | 生态 broken（坏档） | `… plant_ecology_test.tscn -- --uf-eco-mode=broken --uf-mvp-hud --uf-save-slot=eco_broken --uf-autoload-save` | `ok=true total=6 failed=0` | `eco_broken.*`、`eco_broken.json` |
 | 4 | 生态 shot（图形证据） | `… plant_ecology_test.tscn -- --uf-eco-mode=shot --uf-mvp-hud --uf-eco-shot-prefix=<evidence dir>/eco_` | `ok=true total=7 failed=0` | `eco_shot.*`、`eco_shot.json`、`eco_plants.png`、`eco_harvested.png`、`eco_corrupted.png` |
 | 5 | SDD-01 full | `--headless --path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=full` | `ok=true passed=75/75` | `sd01_full.*` |
@@ -39,16 +39,27 @@ JSON 报告由测试驱动写入 `user://plant_ecology_*_report.json`，随后�
 | 14 | MVP-02B 矿循环 | `--headless --path . res://scenes/dev/ore_loop_test.tscn -- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400` | `ok=true passed=148/148` | `mvp02b_ore.*` |
 | 15 | MVP-02C-A 研究 | `--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400` | `ok=true passed=166/166` | `mvp02c_a.*` |
 
-合计 **744 条断言全部通过**：生态 74（53+8+6+7）、SDD-01 93（75+5+4+2+7）、其余 577。
+合计 **751 条断言全部通过**：生态 81（59+9+6+7）、SDD-01 93（75+5+4+2+7）、其余 577。
 
 ## 生态四套各自证明了什么
 
 | 套件 | 覆盖 |
 |---|---|
-| `full`（53） | 生成确定性与顺序无关、基线落在适合地形、腐化远处存在且无植被、采集保留根并再生到上限、无根不恢复、腐化原子清除并阻断生长与新苗、扩散必须有成熟种源且在种子半径内、扩散切片不重放、存档写读、区块卸载/重载保持、迷雾三态渲染、以及"没有一格既腐化又有植被"的全局不变量；末尾写出 legacy/broken 的存档 fixture，并检查 6 份 fixture 确实写成功 |
-| `legacy`（8） | 无标记的 v3 与 v2 根版本存档都能加载；世界时间从存档的 500 秒续起；基线被重建并补齐到存档时刻（生物量达到上限）；重存后文件带完整生态标记 |
+| `full`（59） | 生成确定性与顺序无关、基线落在适合地形、**贫瘠地形（海洋/海滩/石地/雪地）一株不长**、腐化远处存在且无植被、采集保留根并再生到上限、无根不恢复、腐化原子清除并阻断生长与新苗、扩散必须有成熟种源且在种子半径内、**种源可以来自隔壁区块（有/无 provider 对比、结果可复现）**、**provider 与生成结果和实时数据分别一致**、扩散切片不重放、存档写读、区块卸载/重载保持、迷雾三态渲染、以及"没有一格既腐化又有植被"的全局不变量；末尾写出 legacy/broken 的存档 fixture，并检查 6 份 fixture 确实写成功 |
+| `legacy`（9） | 无标记的 v3 与 v2 根版本存档都能加载；世界时间从存档的 500 秒续起；基线被重建并补齐到存档时刻（生物量达到上限）；**迁移只碰植物通道，地形与矿石/地面堆逐字节不变**；重存后文件带完整生态标记 |
 | `broken`（6） | 声明了生态版本却缺少 payload 的区块被拒绝且错误指向具体区块与通道；坏档阻断保存；既腐化又植被的格子被拒绝；未来 schema 版本被拒绝；缺少 generator 版本被拒绝 |
 | `shot`（7） | 成熟树 → 采集后同一格变幼树（HUD 读数 `tree 40/40 mature` → `tree 0/40 young`）→ 腐化地面无植被（HUD 读数 `corrupted ground (no vegetation)`，本 tick 清除 5 株） |
+
+## 拿到 Issue 正文后补的两处（同一提交内）
+
+实施期间本环境的连接器读不到 Issue #21（404），只能依据设计文档落地。收尾时用仓库 PAT 读到正文，发现两条硬性要求没有被第一版覆盖，于是在同一提交里补齐并重跑全部证据：
+
+| 要求 | 第一版 | 现在 |
+|---|---|---|
+| 验收 3："海洋、海滩、石地和雪地不生成首版植被" | 海滩密度 0.10、草在海滩适合度 0.45，海滩是会长植物的 | 适合度表只保留草地与森林；新增 `barren_terrain_stays_bare` 在 5×5 区块上逐格核对 |
+| §2.3："跨区块边界必须正确" | 种源只在本区块内查找，边界外一格的成熟植株被忽略 | `try_establish` / `_nearest_mature_source` 接受 provider，由 `ChunkStreamer.plant_cell_anywhere()` 解析边界外格子（活动 → 缓存 → 存档 → 单格确定性基线），四种来源对未改动区块给出同一答案 |
+
+API 不可用期间的所有中间结论都保留在下面这一节里，没有因为补这两处而删除。
 
 ## 本轮回归抓到的两个真实问题
 

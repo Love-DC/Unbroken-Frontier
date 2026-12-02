@@ -4,8 +4,12 @@
       "detail": "created=4 slices=2 backlog=3",
       "ok": true
     },
+    "barren_terrain_stays_bare": {
+      "detail": "barren_cells=10312 planted=0",
+      "ok": true
+    },
     "baseline_has_plants_near_origin": {
-      "detail": "plants=5304 in 5x5 chunks",
+      "detail": "plants=4780 in 5x5 chunks",
       "ok": true
     },
     "baseline_plants_on_suitable_terrain": {
@@ -37,15 +41,27 @@
       "ok": true
     },
     "corruption_fixture_cell": {
-      "detail": "tile=(-90, -28)",
+      "detail": "tile=(36, 100)",
       "ok": true
     },
     "corruption_has_no_plants_far": {
       "detail": "planted_corrupted=0",
       "ok": true
     },
+    "cross_chunk_source_accepted": {
+      "detail": "established=40 first_slice=3 distance=1",
+      "ok": true
+    },
+    "cross_chunk_source_is_deterministic": {
+      "detail": "again=40/40 first=3/3",
+      "ok": true
+    },
+    "cross_chunk_source_requires_provider": {
+      "detail": "established=0",
+      "ok": true
+    },
     "dispersal_chunk_available": {
-      "detail": "chunk=(-3, -1)",
+      "detail": "chunk=(1, 3)",
       "ok": true
     },
     "dispersal_fixture_cell": {
@@ -57,7 +73,7 @@
       "ok": true
     },
     "establish_from_mature_source": {
-      "detail": "slice=22 species=1 distance=2",
+      "detail": "slice=0 species=1 distance=2",
       "ok": true
     },
     "establish_is_deterministic": {
@@ -85,15 +101,15 @@
       "ok": true
     },
     "fixture_chunk_active": {
-      "detail": "chunk=(-3, -1)",
+      "detail": "chunk=(1, 3)",
       "ok": true
     },
     "fixture_chunk_unloaded": {
-      "detail": "chunk=(-3, -1)",
+      "detail": "chunk=(1, 3)",
       "ok": true
     },
     "fixture_has_suitable_cell": {
-      "detail": "tile=(-92, -28)",
+      "detail": "tile=(36, 100)",
       "ok": true
     },
     "fixture_plant_readable": {
@@ -109,7 +125,7 @@
       "ok": true
     },
     "fog_fixture_cell": {
-      "detail": "tile=(-90, -28)",
+      "detail": "tile=(36, 100)",
       "ok": true
     },
     "fog_hidden_memory_not_refreshed": {
@@ -117,7 +133,7 @@
       "ok": true
     },
     "fog_unexplored_draws_nothing": {
-      "detail": "kind=none data_species=3 tile=(-69, -5)",
+      "detail": "kind=none data_species=3 tile=(59, 123)",
       "ok": true
     },
     "fog_visible_draws_plant": {
@@ -153,7 +169,7 @@
       "ok": true
     },
     "live_invariant_no_plant_on_corruption": {
-      "detail": "no cell is both corrupted and vegetated in chunk (-3, -1)",
+      "detail": "no cell is both corrupted and vegetated in chunk (1, 3)",
       "ok": true
     },
     "load_restores_biomass": {
@@ -169,11 +185,19 @@
       "ok": true
     },
     "paused_clock_stops_growth": {
-      "detail": "biomass 4.00 -> 4.00, time=10010.5",
+      "detail": "biomass 4.00 -> 4.00, time=10011.1",
       "ok": true
     },
     "persistence_fixture_cell": {
-      "detail": "tile=(-90, -28)",
+      "detail": "tile=(37, 100)",
+      "ok": true
+    },
+    "provider_matches_generation": {
+      "detail": "cells=15 chunk=(12, 12)",
+      "ok": true
+    },
+    "provider_matches_live_chunk": {
+      "detail": "tile=(34, 98) provider=1 live=8.00",
       "ok": true
     },
     "save_chunk_carries_ecology": {
@@ -214,29 +238,29 @@
     }
   },
   "ecology": {
-    "active_chunks": 33,
+    "active_chunks": 29,
     "backlog": 0,
     "chunks": 2,
     "corruption_cleared_total": 1,
-    "grown": 458,
-    "grown_total": 5111,
+    "grown": 477,
+    "grown_total": 12998,
     "initialized": 2,
     "last_tick": {
-      "active_chunks": 33,
+      "active_chunks": 29,
       "backlog": 0,
       "chunks": 2,
-      "grown": 458,
+      "grown": 477,
       "initialized": 2,
       "spreads": 0
     },
-    "plant_erased_ops": 0,
+    "plant_erased_ops": 14,
     "plant_overlay_attached": true,
-    "plant_set_ops": 47,
+    "plant_set_ops": 96,
     "spreads": 0,
-    "spreads_total": 91,
-    "ticks": 7,
+    "spreads_total": 266,
+    "ticks": 9,
     "timing": "player",
-    "world_time": 35011.0093173333
+    "world_time": 35011.6013033333
   },
   "ecology_generator": 1,
   "ecology_schema": 1,
@@ -245,6 +269,6 @@
   "mode": "full",
   "ok": true,
   "seed": 20261130,
-  "total": 53,
-  "world_time": 35011.0093173333
+  "total": 59,
+  "world_time": 35011.6013033333
 }
