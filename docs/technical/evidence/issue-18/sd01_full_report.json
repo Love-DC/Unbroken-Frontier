@@ -1,0 +1,285 @@
+{
+  "checks": {
+    "approach_probes_are_charged": {
+      "detail": "calls=2 samples=1 owner=worker-a",
+      "ok": true
+    },
+    "auto_mine_claimed": {
+      "detail": "claims=1 owner=worker-a job=mine",
+      "ok": true
+    },
+    "auto_mine_keeps_claim_while_working": {
+      "detail": "worker-a",
+      "ok": true
+    },
+    "auto_mine_produced": {
+      "detail": "ore=2 ground=1",
+      "ok": true
+    },
+    "auto_mine_uses_path_and_vision": {
+      "detail": "path_active=true len=2 target=(2, 1)",
+      "ok": true
+    },
+    "auto_research_claimed": {
+      "detail": "claims=1 owner=worker-a tech=deep_drilling",
+      "ok": true
+    },
+    "auto_research_completed": {
+      "detail": "unlocked=true owner='' notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.006803 }, { \"id\": \"worker-a\", \"text\": \"research complete\", \"t\": 1.38562 }]",
+      "ok": true
+    },
+    "auto_research_uses_path": {
+      "detail": "path_active=true len=2",
+      "ok": true
+    },
+    "claimed_targets_cost_no_path_calls": {
+      "detail": "first_calls=1 second_calls=0 claims=1",
+      "ok": true
+    },
+    "cost_beats_key_when_nearer": {
+      "detail": "near_owner=worker-a far_owner= cost=1.00",
+      "ok": true
+    },
+    "cost_orders_mining_and_research": {
+      "detail": "research_owner=worker-a mining_owner= cost=2.00",
+      "ok": true
+    },
+    "cost_prefers_cheaper_source_either_way": {
+      "detail": "mining_owner=worker-a research_owner= cost=0.00",
+      "ok": true
+    },
+    "cost_tie_falls_back_to_stable_key": {
+      "detail": "first=mine:4,2 second=mine:4,2",
+      "ok": true
+    },
+    "defaults_both_jobs_off": {
+      "detail": "claims=0 A=M0/R0 B=M0/R0",
+      "ok": true
+    },
+    "defaults_nothing_happens": {
+      "detail": "planted=true immediate=3 ore=3 stateA=idle stateB=idle",
+      "ok": true
+    },
+    "disable_blocks_new_claim": {
+      "detail": "{  }",
+      "ok": true
+    },
+    "disable_stops_running_job": {
+      "detail": "state=idle owner='' notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.009096 }, { \"id\": \"worker-a\", \"text\": \"mining disabled\", \"t\": 2.184881 }]",
+      "ok": true
+    },
+    "dispatch_path_calls_bounded": {
+      "detail": "calls=11 samples=11 cap=12 claims=2",
+      "ok": true
+    },
+    "dynamic_block_replans_or_stops": {
+      "detail": "blocked=true replans=0 failure='target_blocked: dynamic' active=false walkable=false",
+      "ok": true
+    },
+    "fog_ore_not_scheduled": {
+      "detail": "planted=true memory_ore=0 claims=0",
+      "ok": true
+    },
+    "invalid_settings_fail_closed": {
+      "detail": "ok=false error=work_settings is invalid: work_settings priority for 'worker-a/mining' is invalid unchanged=true",
+      "ok": true
+    },
+    "legacy_v1_migrated": {
+      "detail": "loaded=true version=3.0 B/M=1 legacy_field=false",
+      "ok": true
+    },
+    "legacy_v3_defaults_off": {
+      "detail": "ok=true A/M=0 B/R=0 absent=true",
+      "ok": true
+    },
+    "live_ore_not_read_behind_fog": {
+      "detail": "live_remaining=5",
+      "ok": true
+    },
+    "manual_mining_no_double_claim": {
+      "detail": "second=false owner=worker-a manualB=false",
+      "ok": true
+    },
+    "manual_mining_overrides_auto": {
+      "detail": "research_before=true mined=true job=mine",
+      "ok": true
+    },
+    "manual_mining_reserves_target": {
+      "detail": "ordered=true manualA=true owner=worker-a claims=1 autoB=false",
+      "ok": true
+    },
+    "manual_move_overrides_auto": {
+      "detail": "auto_before=true moved=true owner='' state=manual moving",
+      "ok": true
+    },
+    "manual_path_failure_keeps_reason": {
+      "detail": "notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.006812 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 0.828904 }]",
+      "ok": true
+    },
+    "manual_path_failure_no_ore": {
+      "detail": "ore=4->4 ground=0->0",
+      "ok": true
+    },
+    "manual_path_failure_stops_work": {
+      "detail": "ordered=true owner=true blocked=true released=true state=idle",
+      "ok": true
+    },
+    "manual_preempts_auto": {
+      "detail": "claimed=1 auto_before=true ordered=true owner=worker-a stateB=idle",
+      "ok": true
+    },
+    "manual_research_overrides_auto": {
+      "detail": "mining_before=true ordered={ \"ok\": true, \"tile\": (9, 2), \"error\": \"\" } job=research",
+      "ok": true
+    },
+    "manual_research_path_failure_keeps_reason": {
+      "detail": "notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.008593 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 0.905895 }]",
+      "ok": true
+    },
+    "manual_research_path_failure_no_progress": {
+      "detail": "seconds=0.000->0.000",
+      "ok": true
+    },
+    "manual_research_path_failure_stops_work": {
+      "detail": "ok=true owner=true blocked=true released=true",
+      "ok": true
+    },
+    "manual_research_released_for_auto": {
+      "detail": "freed=true owner=worker-b",
+      "ok": true
+    },
+    "manual_research_reserves_target": {
+      "detail": "ok=true owner=worker-a claims=1",
+      "ok": true
+    },
+    "manual_target_released_for_auto": {
+      "detail": "freed=true owner=worker-b",
+      "ok": true
+    },
+    "mine_path_around_wall": {
+      "detail": "owner=worker-a len=8 walkable=true hits_wall=false tiles=[(1, 1), (2, 0), (3, -1), (4, -1), (5, -1), (6, -1), (6, 0), (6, 1)]",
+      "ok": true
+    },
+    "mining_disable_accepted": {
+      "detail": "",
+      "ok": true
+    },
+    "mining_enable_accepted": {
+      "detail": "",
+      "ok": true
+    },
+    "new_slot_starts_off": {
+      "detail": "A/M=0 B/R=0",
+      "ok": true
+    },
+    "no_duplicate_claim_on_retry": {
+      "detail": "{ \"mine:3,1\": \"worker-a\" }",
+      "ok": true
+    },
+    "offscreen_work_completes": {
+      "detail": "ore=6->5 pinned=1 keys=[\"0,0\"] after_jump=[\"0,0\"] worker_chunk_active=true",
+      "ok": true
+    },
+    "other_slot_keeps_its_own_settings": {
+      "detail": "B/M=3 A/M=0",
+      "ok": true
+    },
+    "path_failure_keeps_reason": {
+      "detail": "notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.019757 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 1.328548 }]",
+      "ok": true
+    },
+    "path_failure_no_remote_ore": {
+      "detail": "ore=4->4 ground=0->0",
+      "ok": true
+    },
+    "path_failure_stops_work": {
+      "detail": "claimed=1 mine_owner=true blocked=true released=true state=idle",
+      "ok": true
+    },
+    "pause_no_dispatch": {
+      "detail": "claims=0 moved=0.0000",
+      "ok": true
+    },
+    "pause_no_progress": {
+      "detail": "progress=0.000000 state=idle",
+      "ok": true
+    },
+    "pause_resume_dispatches": {
+      "detail": "owner=worker-a",
+      "ok": true
+    },
+    "pin_released_after_work": {
+      "detail": "pinned=0 worker_chunk_active=false",
+      "ok": true
+    },
+    "priority_beats_cheaper_target": {
+      "detail": "research_owner=worker-a mining_owner=",
+      "ok": true
+    },
+    "priority_falls_back_to_mining": {
+      "detail": "mining_owner=worker-a",
+      "ok": true
+    },
+    "priority_lower_number_wins": {
+      "detail": "research_owner=worker-a mining_owner=",
+      "ok": true
+    },
+    "recover_after_rejected_load": {
+      "detail": "ok=true A/M=1",
+      "ok": true
+    },
+    "remote_commit_refused": {
+      "detail": "working=true ore=4->4 failures=1 state=moving to work notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.011065 }, { \"id\": \"worker-a\", \"text\": \"not adjacent to the ore tile\", \"t\": 1.328558 }]",
+      "ok": true
+    },
+    "research_fixture_ready": {
+      "detail": "{ \"ok\": true, \"id\": \"building:1\", \"error\": \"\" }",
+      "ok": true
+    },
+    "research_path_around_wall": {
+      "detail": "owner=worker-a len=9 walkable=true tiles=[(1, 1), (2, 2), (3, 3), (4, 3), (5, 3), (6, 3), (7, 2), (8, 2), (9, 2)]",
+      "ok": true
+    },
+    "research_path_failure_no_progress": {
+      "detail": "seconds=0.000->0.000 notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.00728 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 0.909326 }]",
+      "ok": true
+    },
+    "research_path_failure_stops_work": {
+      "detail": "bench=true claimed=1 tech_owner=true blocked=true released=true",
+      "ok": true
+    },
+    "save_writes_work_settings": {
+      "detail": "version=3.0 A/M=1 B/R=2",
+      "ok": true
+    },
+    "single_claim_single_worker": {
+      "detail": "claims=1 owner=worker-a other_auto=false",
+      "ok": true
+    },
+    "slot_isolation": {
+      "detail": "A/M=1 B/R=2 B/M=0",
+      "ok": true
+    },
+    "stable_ids_distinct": {
+      "detail": "ids=[\"worker-a\", \"worker-b\"] duplicates=[]",
+      "ok": true
+    },
+    "stale_memory_claims_then_releases": {
+      "detail": "cleared=true memory=2 claimed=true released=true notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.017819 }, { \"id\": \"worker-a\", \"text\": \"ore target is no longer minable: memory refreshed\", \"t\": 1.153267 }]",
+      "ok": true
+    },
+    "stale_target_not_retried": {
+      "detail": "retried=false failures=1",
+      "ok": true
+    },
+    "wall_fixture_ready": {
+      "detail": "bench={ \"ok\": true, \"id\": \"building:1\", \"error\": \"\" } memory_ore=1",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "full",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

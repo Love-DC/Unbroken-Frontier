@@ -52,6 +52,23 @@ const CAMERA_FAR: Vector2i = Vector2i(400, 400)
 
 const TECH: String = "deep_drilling"
 
+## Issue #18 cost-ranking fixtures. COST_NEAR_ORE is closer to the probe position
+## than COST_FAR_ORE while its key is larger, so cost order and key order are
+## guaranteed to disagree.
+const COST_FAR_ORE: Vector2i = Vector2i(2, 1)
+const COST_NEAR_ORE: Vector2i = Vector2i(8, 3)
+## Symmetric around x = 6 with the colonist at (6, 4): equal real cost, so only
+## the stable key can decide.
+const TIE_ORE_LEFT: Vector2i = Vector2i(4, 2)
+const TIE_ORE_RIGHT: Vector2i = Vector2i(8, 2)
+## One vein whose closest approach cell is blocked in the probe-cost check.
+const PROBE_ORE: Vector2i = Vector2i(3, 3)
+## Six veins for the pass-wide path-call cap.
+const BUDGET_ORES: Array[Vector2i] = [
+	Vector2i(2, 2), Vector2i(5, 0), Vector2i(7, 4),
+	Vector2i(11, 2), Vector2i(12, 5), Vector2i(0, 4),
+]
+
 var _report: Dictionary = {"checks": {}, "notes": [], "ok": false, "engine": "", "os": "", "mode": ""}
 var _controller: Object = null
 var _mode: String = "full"
@@ -225,6 +242,21 @@ func _claims() -> Dictionary:
 
 func _claims_count() -> int:
 	return int((_controller.call("work_dispatch_stats") as Dictionary).get("claims", -1))
+
+
+func _stats() -> Dictionary:
+	return _controller.call("work_dispatch_stats") as Dictionary
+
+
+func _single_claim_key() -> String:
+	var claims: Dictionary = _claims()
+	if claims.size() != 1:
+		return ""
+	return str((claims as Dictionary).keys()[0])
+
+
+func _mine_key(tile: Vector2i) -> String:
+	return "mine:%d,%d" % [tile.x, tile.y]
 
 
 func _dispatch() -> int:
@@ -401,7 +433,8 @@ func _run_full() -> void:
 	await _check_auto_mining()
 	await _check_auto_research()
 	await _check_priority_order()
-	await _check_same_priority_tiebreak()
+	await _check_path_cost_ranking()
+	await _check_path_cost_budget()
 	await _check_single_claim()
 	await _check_stale_memory()
 	await _check_fog_memory_only()
@@ -539,24 +572,159 @@ func _check_priority_order() -> void:
 	_controller.call("debug_reset_work_state")
 
 
-## 5. Equal priority: the stable target key breaks the tie, and repeating the
-##    same situation picks the same target.
-func _check_same_priority_tiebreak() -> void:
+## 5. Issue #18: within one priority level the candidate with the lower *real*
+##    path cost wins. Mining and research are compared in the same pass, cost
+##    never overrides priority, and an exact cost tie still falls back to the
+##    stable target key.
+func _check_path_cost_ranking() -> void:
+	# 5a: two remembered veins. The nearer one deliberately has the larger key,
+	# so key order and cost order disagree.
 	await _fresh(SLOT_MAIN)
-	await _plant_ore_observed(ORE, 3)
+	await _plant_ore_observed(COST_FAR_ORE, 3)
+	await _plant_ore_observed(COST_NEAR_ORE, 3)
+	_controller.call("teleport_colonist", 0, _tile_center(Vector2i(10, 3)))
+	await _wait_frames(2)
+	_set_priority(WORKER_A, "mining", 1)
+	_dispatch()
+	var near_cost: float = float(_row(WORKER_A).get("cost", -1.0))
+	_check("cost_beats_key_when_nearer",
+		_claim(_mine_key(COST_NEAR_ORE)) == WORKER_A and _claim(_mine_key(COST_FAR_ORE)) == ""
+		and near_cost >= 0.0 and near_cost < 4.0,
+		"near_owner=%s far_owner=%s cost=%.2f" % [_claim(_mine_key(COST_NEAR_ORE)),
+			_claim(_mine_key(COST_FAR_ORE)), near_cost])
+	_controller.call("debug_reset_work_state")
+	_set_priority(WORKER_A, "mining", 0)
+
+	# 5b: equal priority, one far vein and a bench a couple of tiles away. The
+	# cheaper research target wins, in the same ranking, so the two sources are
+	# not ordered by any job-local rule.
+	await _fresh(SLOT_MAIN)
+	await _plant_ore_observed(COST_FAR_ORE, 3)
 	_controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH)
-	_controller.call("teleport_colonist", 0, _tile_center(Vector2i(9, 3)))
+	_controller.call("teleport_colonist", 0, _tile_center(Vector2i(9, 4)))
 	await _wait_frames(2)
 	_set_priority(WORKER_A, "mining", 2)
 	_set_priority(WORKER_A, "research", 2)
 	_dispatch()
-	var first: String = str((_claims() as Dictionary).keys()[0]) if _claims_count() == 1 else ""
+	_check("cost_orders_mining_and_research",
+		_claim("research:%s" % TECH) == WORKER_A and _claim(_mine_key(COST_FAR_ORE)) == "",
+		"research_owner=%s mining_owner=%s cost=%.2f" % [_claim("research:%s" % TECH),
+			_claim(_mine_key(COST_FAR_ORE)), float(_row(WORKER_A).get("cost", -1.0))])
+	_controller.call("debug_reset_work_state")
+
+	# 5c: the mirror image. A vein next to the colonist is cheaper than the same
+	# bench, so the same equal priority now picks mining.
+	await _plant_ore_observed(COST_NEAR_ORE, 3)
+	_controller.call("teleport_colonist", 0, _tile_center(COST_NEAR_ORE + Vector2i(1, 1)))
+	await _wait_frames(2)
+	_dispatch()
+	_check("cost_prefers_cheaper_source_either_way",
+		_claim(_mine_key(COST_NEAR_ORE)) == WORKER_A and _claim("research:%s" % TECH) == "",
+		"mining_owner=%s research_owner=%s cost=%.2f" % [_claim(_mine_key(COST_NEAR_ORE)),
+			_claim("research:%s" % TECH), float(_row(WORKER_A).get("cost", -1.0))])
+	_controller.call("debug_reset_work_state")
+	_controller.call("debug_reset_dynamic_blocks")
+
+	# 5d: the cheapest target must still lose to a higher priority.
+	await _fresh(SLOT_MAIN)
+	await _plant_ore_observed(COST_NEAR_ORE, 3)
+	_controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH)
+	_controller.call("teleport_colonist", 0, _tile_center(COST_NEAR_ORE + Vector2i(1, 1)))
+	await _wait_frames(2)
+	_set_priority(WORKER_A, "mining", 2)
+	_set_priority(WORKER_A, "research", 1)
+	_dispatch()
+	_check("priority_beats_cheaper_target",
+		_claim("research:%s" % TECH) == WORKER_A and _claim(_mine_key(COST_NEAR_ORE)) == "",
+		"research_owner=%s mining_owner=%s" % [_claim("research:%s" % TECH),
+			_claim(_mine_key(COST_NEAR_ORE))])
+
+	# 5e: two veins at the same real cost: the stable key decides, and repeating
+	# the dispatch picks the same target.
+	_controller.call("debug_reset_work_state")
+	_set_priority(WORKER_A, "research", 0)
+	await _fresh(SLOT_MAIN)
+	await _plant_ore_observed(TIE_ORE_LEFT, 3)
+	await _plant_ore_observed(TIE_ORE_RIGHT, 3)
+	_controller.call("teleport_colonist", 0, _tile_center(Vector2i(6, 4)))
+	await _wait_frames(2)
+	_set_priority(WORKER_A, "mining", 2)
+	_dispatch()
+	var first_tie: String = _single_claim_key()
 	_controller.call("debug_reset_work_state")
 	_dispatch()
-	var second: String = str((_claims() as Dictionary).keys()[0]) if _claims_count() == 1 else ""
-	_check("same_priority_stable", first == "mine:3,1" and first == second,
-		"first=%s second=%s" % [first, second])
+	var second_tie: String = _single_claim_key()
+	_check("cost_tie_falls_back_to_stable_key",
+		first_tie == _mine_key(TIE_ORE_LEFT) and second_tie == first_tie,
+		"first=%s second=%s" % [first_tie, second_tie])
 	_controller.call("debug_reset_work_state")
+	_set_priority(WORKER_A, "mining", 0)
+
+
+## 5f/5g: the ranking is bounded by *A\* calls*, not by candidate count, and a
+##        mining candidate's interaction probes are charged individually.
+func _check_path_cost_budget() -> void:
+	# 5f: one vein, one blocked approach cell. The first probe fails, the second
+	# succeeds, so a single candidate costs two calls. Counting candidates
+	# instead of calls would report one.
+	await _fresh(SLOT_MAIN)
+	await _plant_ore_observed(PROBE_ORE, 3)
+	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
+	_controller.call("debug_block_tile", PROBE_ORE + Vector2i(-1, -1))
+	await _wait_frames(2)
+	_set_priority(WORKER_A, "mining", 1)
+	_dispatch()
+	var probe_stats: Dictionary = _stats()
+	var probe_calls: int = int(probe_stats.get("path_calls", -1))
+	var probe_samples: int = int(probe_stats.get("cost_samples", -1))
+	_check("approach_probes_are_charged",
+		probe_calls == 2 and probe_samples == 1 and _claim(_mine_key(PROBE_ORE)) == WORKER_A,
+		"calls=%d samples=%d owner=%s" % [probe_calls, probe_samples, _claim(_mine_key(PROBE_ORE))])
+	_controller.call("debug_reset_dynamic_blocks")
+	_controller.call("debug_reset_work_state")
+	_set_priority(WORKER_A, "mining", 0)
+
+	# 5g: six remembered veins and two colonists. Six candidates x up to four
+	# approach probes would be far more than the cap, and the pass must still
+	# stay inside it.
+	await _fresh(SLOT_MAIN)
+	for tile in BUDGET_ORES:
+		await _plant_ore_observed(tile, 3)
+	_controller.call("teleport_colonist", 0, _tile_center(Vector2i(0, 0)))
+	_controller.call("teleport_colonist", 1, _tile_center(Vector2i(9, 4)))
+	await _wait_frames(2)
+	_set_priority(WORKER_A, "mining", 1)
+	_set_priority(WORKER_B, "mining", 1)
+	_dispatch()
+	var budget_stats: Dictionary = _stats()
+	var calls: int = int(budget_stats.get("path_calls", -1))
+	var samples: int = int(budget_stats.get("cost_samples", -1))
+	var cap: int = int(budget_stats.get("path_budget", -1))
+	_check("dispatch_path_calls_bounded",
+		cap > 0 and calls <= cap and samples <= cap and samples >= 1 and calls >= samples,
+		"calls=%d samples=%d cap=%d claims=%d" % [calls, samples, cap, _claims_count()])
+	_controller.call("debug_reset_work_state")
+
+	# 5h: a target another colonist already reserved must not be measured at all.
+	# One vein, both colonists mining: the first pass spends one call, the second
+	# finds the only candidate taken and spends none.
+	await _fresh(SLOT_MAIN)
+	await _plant_ore_observed(PROBE_ORE, 3)
+	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
+	_controller.call("teleport_colonist", 1, _tile_center(HOME_B))
+	await _wait_frames(2)
+	_set_priority(WORKER_A, "mining", 1)
+	_set_priority(WORKER_B, "mining", 1)
+	_dispatch()
+	var first_pass_calls: int = int(_stats().get("path_calls", -1))
+	_dispatch()
+	var second_pass_calls: int = int(_stats().get("path_calls", -1))
+	_check("claimed_targets_cost_no_path_calls",
+		first_pass_calls == 1 and second_pass_calls == 0 and _claims_count() == 1,
+		"first_calls=%d second_calls=%d claims=%d" % [first_pass_calls, second_pass_calls, _claims_count()])
+	_controller.call("debug_reset_work_state")
+	_set_priority(WORKER_A, "mining", 0)
+	_set_priority(WORKER_B, "mining", 0)
 
 
 ## 6. Two colonists, one ore tile: exactly one reservation, one worker.

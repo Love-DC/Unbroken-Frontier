@@ -1,0 +1,13 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[WORK_VERIFY_CHECKS]
+[PASS] cold_start_load_ok 
+[PASS] cold_start_slot_bound work_a
+[PASS] cold_start_restores_settings A/M=1 B/R=2 B/M=0
+[PASS] cold_start_no_stale_claims claims=0 assignments=0
+[PASS] cold_start_report_matches_settings A/M=1 B/R=2
+
+[WORK_RESULT] ok=true passed=5/5 mode=verify
+[WORK_REPORT] user://autonomous_work_verify_report.json
+exit=0 cmd=headless --path . res://scenes/dev/autonomous_work_test.tscn -- --uf-save-slot=work_a --uf-autoload-save --uf-work-mode=verify

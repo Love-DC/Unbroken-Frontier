@@ -58,9 +58,13 @@ const MOVE_PATH_BUDGET: int = 4096
 ## A dispatch pass runs at most once per WORK_DISPATCH_INTERVAL seconds of
 ## simulation time and only while the clock advances. It never runs A* on an
 ## unbounded candidate set: the candidate list is capped, and one colonist may
-## spend at most MAX_PATH_ATTEMPTS path queries before it waits for the next
+## spend at most WORK_MAX_PATH_ATTEMPTS path queries before it waits for the next
 ## pass. That is the whole "scheduler": no queue, no task graph.
 const WORK_DISPATCH_INTERVAL: float = 0.4
+## Issue #18: the cap counts real find_path() calls, not candidate targets. One
+## mining candidate can spend WORK_APPROACH_PROBES queries (one per interaction
+## cell it probes), a research candidate exactly one, so counting targets would
+## understate the work by up to 4x.
 const WORK_MAX_PATH_ATTEMPTS: int = 6
 ## How many of an ore tile's eight neighbours may be probed for a reachable
 ## interaction cell during an automatic assignment.
@@ -77,6 +81,11 @@ const MAX_RESEARCH_CANDIDATES: int = 16
 ## offering it until the slot is reloaded. Without this a stale ore memory would
 ## re-trigger the same failing cycle every dispatch interval.
 const MAX_TARGET_FAILURES: int = 2
+## Issue #18: one pass compares same-priority candidates by their real path cost,
+## so the whole pass shares a hard cap of find_path() calls. With two colonists
+## this is 2 x WORK_MAX_PATH_ATTEMPTS; it exists so a third colonist (or a large
+## candidate set) cannot turn one pass into an unbounded path campaign.
+const WORK_DISPATCH_PATH_BUDGET: int = 12
 
 ## MVP-02A: one WorldSave instance per active save slot. The same instance is
 ## loaded from disk, injected into ChunkStreamer as disk provider and reused by
@@ -109,6 +118,10 @@ var _manual_claims: Dictionary = {}
 var _work_notes: Dictionary = {}
 var _dispatch_timer: float = 0.0
 var _dispatch_passes: int = 0
+## Issue #18 diagnostics for the most recent pass: how many real find_path()
+## calls and how many candidate costs were measured. Evidence asserts the caps.
+var _last_pass_path_calls: int = 0
+var _last_pass_cost_samples: int = 0
 var _duplicate_ids_reported: bool = false
 ## target key -> failed commit count. Reset on load / slot switch / new world.
 var _failed_targets: Dictionary = {}
@@ -716,6 +729,12 @@ func _dispatch_pass() -> void:
 		return
 	_duplicate_ids_reported = false
 	_dispatch_passes += 1
+	# One budget for the whole pass: every find_path() call that compares two
+	# same-priority candidates (including each mining approach probe) is charged
+	# here, so the cost of "real path cost" ranking stays fixed per pass.
+	var pass_budget: Dictionary = {"calls": 0, "limit": WORK_DISPATCH_PATH_BUDGET}
+	_last_pass_path_calls = 0
+	_last_pass_cost_samples = 0
 
 	var candidates: Array = _work_candidates(ids)
 	if candidates.is_empty():
@@ -746,21 +765,85 @@ func _dispatch_pass() -> void:
 		if ranked.is_empty():
 			_note(str(id), str(scheduler.REASON_NO_TARGET))
 			continue
+		# Issue #18: rank by priority first, then by the cost the navigation
+		# service actually returned. The measurement is charged to this pass's
+		# shared path budget, so comparing candidates can never fan out.
+		var measured: Array = _measure_candidates(colonist, str(id), ranked, pass_budget)
 		var assigned: bool = false
-		var attempts: int = 0
-		for candidate in ranked:
-			if attempts >= WORK_MAX_PATH_ATTEMPTS:
-				break
-			var entry: Dictionary = candidate as Dictionary
-			var key: String = str(entry.get("key", ""))
-			if bool(scheduler.call("is_claimed_by_other", key, str(id))):
-				continue
-			attempts += 1
-			if _assign_work(colonist, str(id), entry):
+		for sample in measured:
+			if _assign_work(colonist, str(id), sample as Dictionary):
 				assigned = true
 				break
 		if assigned:
 			_note(str(id), "")
+
+
+## Measure the real path cost of the candidates a colonist may take, and return
+## them ordered by (priority, cost, stable key).
+##
+## Priority stays the first key: a cheaper target at a worse priority can never
+## outrank the job the player ranked higher, so measurement stops as soon as the
+## priority tier changes and something at the better tier was reachable.
+##
+## Every find_path() call is charged twice — to the colonist's remaining
+## WORK_MAX_PATH_ATTEMPTS and to the pass-wide budget — because one mining
+## candidate may spend several queries probing interaction cells. Measuring the
+## cheapest candidate is also what plans the walk: the winning sample carries its
+## path, so assignment never repeats the search.
+func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
+		pass_budget: Dictionary) -> Array:
+	var measured: Array = []
+	var calls_left: int = WORK_MAX_PATH_ATTEMPTS
+	var best_priority: int = -1
+	for item in ranked:
+		if not (item is Dictionary):
+			continue
+		var entry: Dictionary = item as Dictionary
+		var key: String = str(entry.get("key", ""))
+		if bool(scheduler.call("is_claimed_by_other", key, colonist_id)):
+			continue
+		var priority: int = int(entry.get("priority", 0))
+		if best_priority < 0:
+			best_priority = priority
+		elif priority != best_priority and not measured.is_empty():
+			break
+		if calls_left <= 0 or int(pass_budget["calls"]) >= int(pass_budget["limit"]):
+			break
+		var probe: Dictionary = _probe_candidate(colonist, entry, pass_budget, calls_left)
+		calls_left -= int(probe.get("calls", 0))
+		if not bool(probe.get("ok", false)):
+			continue
+		var sample: Dictionary = entry.duplicate()
+		sample["cost"] = float(probe.get("cost", 0.0))
+		sample["plan"] = probe.get("plan", {})
+		measured.append(sample)
+		_last_pass_cost_samples += 1
+	if measured.is_empty():
+		return []
+	return scheduler.call("sort_by_path_cost", measured) as Array
+
+
+
+## One candidate, measured with the shared navigation service. Mining probes up
+## to WORK_APPROACH_PROBES interaction cells and keeps the cheapest reachable
+## one; research walks straight to the bench's interaction cell.
+func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dictionary,
+		calls_left: int) -> Dictionary:
+	var ctx: Dictionary = {"pass": pass_budget, "left": calls_left, "calls": 0}
+	var from_tile: Vector2i = colonist.call("world_tile")
+	var target_tile: Vector2i = candidate.get("tile", Vector2i.ZERO)
+	var plan: Dictionary = {}
+	if str(candidate.get("job", "")) == WorkSettings.JOB_MINING:
+		plan = _plan_adjacent(from_tile, target_tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET, ctx)
+	else:
+		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
+	return {
+		"ok": bool(plan.get("ok", false)),
+		"plan": plan,
+		"cost": float(plan.get("cost", 0.0)),
+		"calls": int(ctx["calls"]),
+		"reason": str(plan.get("reason", "")),
+	}
 
 
 ## True when the colonist already owns a target (automatic or manual). Used to
@@ -857,24 +940,19 @@ func _research_candidates() -> Array:
 	return out
 
 
-## Reserve, plan and command one work target. Returns false (after releasing the
-## reservation) when the target is unreachable, so the caller can try the next
-## ranked candidate.
-func _assign_work(colonist: Object, colonist_id: String, candidate: Dictionary) -> bool:
-	var key: String = str(candidate.get("key", ""))
-	var job: String = str(candidate.get("job", ""))
-	if not bool(scheduler.call("claim", key, colonist_id)):
-		return false
-	var from_tile: Vector2i = colonist.call("world_tile")
-	var target_tile: Vector2i = candidate.get("tile", Vector2i.ZERO)
-	var plan: Dictionary = {}
-	if job == WorkSettings.JOB_MINING:
-		plan = _plan_adjacent(from_tile, target_tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET)
-	else:
-		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET)
+## Reserve and command one already-measured candidate. The sample carries the
+## plan that produced its cost, so the search is never repeated here; the claim
+## is still re-checked because another colonist may have taken the key in the
+## meantime. Returns false so the caller can fall through to the next-cheapest
+## sample.
+func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> bool:
+	var key: String = str(sample.get("key", ""))
+	var job: String = str(sample.get("job", ""))
+	var plan: Dictionary = sample.get("plan", {})
+	var target_tile: Vector2i = sample.get("tile", Vector2i.ZERO)
 	if not bool(plan.get("ok", false)):
-		scheduler.call("release", key, colonist_id)
-		_note(colonist_id, "unreachable: %s" % str(plan.get("reason", "no path")))
+		return false
+	if not bool(scheduler.call("claim", key, colonist_id)):
 		return false
 	var approach: Vector2i = plan.get("goal", target_tile)
 	var final_pos: Vector2 = ExplorationScript.tile_center_world(approach)
@@ -884,13 +962,14 @@ func _assign_work(colonist: Object, colonist_id: String, candidate: Dictionary) 
 			"mine", target_tile, "", "", WORK_PATH_BUDGET, "auto"))
 	else:
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
-			"research", target_tile, str(candidate.get("building", "")), str(candidate.get("tech", "")),
+			"research", target_tile, str(sample.get("building", "")), str(sample.get("tech", "")),
 			WORK_PATH_BUDGET, "auto"))
 	if not ok:
 		scheduler.call("release", key, colonist_id)
 		_note(colonist_id, "command rejected: %s" % str(colonist.get("path_failure")))
 		return false
-	_auto_assignments[colonist_id] = {"key": key, "job": job, "tile": target_tile}
+	_auto_assignments[colonist_id] = {"key": key, "job": job, "tile": target_tile,
+		"cost": float(sample.get("cost", 0.0))}
 	_work_notes.erase(colonist_id)
 	colonist.set("auto_note", "")
 	return true
@@ -900,7 +979,13 @@ func _assign_work(colonist: Object, colonist_id: String, candidate: Dictionary) 
 ## The eight neighbours are ordered by the navigation service's octile estimate,
 ## then by (y, x); only the first `probes` are actually path-searched, which is
 ## the bounded part of "use real path cost, not straight-line distance".
-func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: int) -> Dictionary:
+##
+## `ctx` is the dispatch cost budget ({"pass": {calls, limit}, "left", "calls"}).
+## It is empty for player commands, where one explicit order may probe freely;
+## for automatic dispatch every probe is charged, so a mining candidate that
+## needs four interaction cells costs four calls, not one.
+func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: int,
+		ctx: Dictionary = {}) -> Dictionary:
 	var ordered: Array = []
 	for offset in APPROACH_ORDER:
 		var tile: Vector2i = target + offset
@@ -920,7 +1005,10 @@ func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: 
 	var last_reason: String = "no candidate approach cell"
 	for i in limit:
 		var candidate: Dictionary = ordered[i]
-		var result: Dictionary = find_path(from_tile, candidate["tile"] as Vector2i, budget)
+		var result: Dictionary = _budgeted_find_path(from_tile, candidate["tile"] as Vector2i, budget, ctx)
+		if result.is_empty():
+			last_reason = "path call budget exhausted"
+			break
 		if bool(result.get("ok", false)):
 			return {"ok": true, "path": result.get("path", []), "goal": candidate["tile"], "cost": float(result.get("cost", 0.0))}
 		last_reason = str(result.get("status", "no_path")) + ": " + str(result.get("reason", ""))
@@ -928,12 +1016,35 @@ func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: 
 
 
 ## Path straight to a walkable interaction cell (research: the bench's interact
-## tile is a normal floor cell the colonist stands on).
-func _plan_direct(from_tile: Vector2i, target: Vector2i, budget: int) -> Dictionary:
-	var result: Dictionary = find_path(from_tile, target, budget)
+## tile is a normal floor cell the colonist stands on). Costs exactly one call
+## when a dispatch budget is passed, which is why research and mining are
+## comparable in the same ranking.
+func _plan_direct(from_tile: Vector2i, target: Vector2i, budget: int,
+		ctx: Dictionary = {}) -> Dictionary:
+	var result: Dictionary = _budgeted_find_path(from_tile, target, budget, ctx)
+	if result.is_empty():
+		return {"ok": false, "reason": "path call budget exhausted"}
 	if bool(result.get("ok", false)):
 		return {"ok": true, "path": result.get("path", []), "goal": target, "cost": float(result.get("cost", 0.0))}
 	return {"ok": false, "reason": str(result.get("status", "no_path")) + ": " + str(result.get("reason", ""))}
+
+
+## Single place where a dispatch-time search is charged. An empty `ctx` means the
+## caller is a player command (not budgeted); otherwise the call is refused once
+## the colonist's remaining calls or the pass-wide budget is used up, and the
+## caller must treat the empty result as "stop measuring".
+func _budgeted_find_path(from_tile: Vector2i, goal_tile: Vector2i, budget: int,
+		ctx: Dictionary) -> Dictionary:
+	if ctx.is_empty():
+		return find_path(from_tile, goal_tile, budget)
+	var pass_budget: Dictionary = ctx.get("pass", {}) as Dictionary
+	if int(ctx.get("left", 0)) <= 0 or int(pass_budget.get("calls", 0)) >= int(pass_budget.get("limit", 0)):
+		return {}
+	ctx["left"] = int(ctx["left"]) - 1
+	ctx["calls"] = int(ctx["calls"]) + 1
+	pass_budget["calls"] = int(pass_budget["calls"]) + 1
+	_last_pass_path_calls += 1
+	return find_path(from_tile, goal_tile, budget)
 
 
 ## Keep the worker chunk and the target chunk simulated while a colonist moves
@@ -1045,6 +1156,7 @@ func work_report() -> Array:
 			"auto": assignment.size() > 0,
 			"manual": _manual_claims.has(id),
 			"claimed_key": str(assignment.get("key", "")),
+			"cost": float(assignment.get("cost", -1.0)),
 			"progress": float(c.call("work_progress_fraction")),
 			"mining": int(work_settings.call("job_priority", id, WorkSettings.JOB_MINING)) if work_settings != null else 0,
 			"research": int(work_settings.call("job_priority", id, WorkSettings.JOB_RESEARCH)) if work_settings != null else 0,
@@ -1065,6 +1177,9 @@ func work_dispatch_stats() -> Dictionary:
 		"manual_claims": _manual_claims.size(),
 		"interval": WORK_DISPATCH_INTERVAL,
 		"max_path_attempts": WORK_MAX_PATH_ATTEMPTS,
+		"path_budget": WORK_DISPATCH_PATH_BUDGET,
+		"path_calls": _last_pass_path_calls,
+		"cost_samples": _last_pass_cost_samples,
 		"duplicates": duplicate_stable_ids(),
 		"failed_targets": _failed_targets.size(),
 		"paused": is_simulation_paused(),

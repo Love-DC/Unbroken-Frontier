@@ -5,7 +5,9 @@ extends RefCounted
 ##
 ## This object owns exactly two things:
 ##   1. the reservation table: stable work-target key -> stable colonist id;
-##   2. the deterministic ranking of candidate work for one colonist.
+##   2. the deterministic ordering of candidate work for one colonist:
+##      work priority, then the path cost the controller measured, then the
+##      stable target key (Issue #18).
 ##
 ## It deliberately does NOT know about terrain, ore, research trees, pathfinding
 ## or nodes. The controller builds bounded candidate dictionaries from the real
@@ -132,7 +134,7 @@ func keys_for(colonist_id: String) -> Array:
 	return out
 
 
-## Rank candidates for one colonist.
+## Rank candidates for one colonist, in *evaluation* order.
 ##
 ## `candidates` entries are dictionaries with at least:
 ##   {"key": String, "job": String, "tile": Vector2i, ...}
@@ -142,9 +144,11 @@ func keys_for(colonist_id: String) -> Array:
 ##   1. a job at priority 0 is dropped entirely (the player switched it off);
 ##   2. lower priority number first (1 is the most urgent, 4 the least);
 ##   3. equal priority: lower stable target key first.
-## The third rule is what makes two colonists with the same settings, and two
-## candidate targets of the same job, reproducible across runs. No Dictionary
-## iteration order is involved.
+##
+## Since Issue #18 this order is the order the controller *measures* candidates
+## in; the winner among equally ranked candidates is decided by
+## `sort_by_path_cost()` on the measured costs, with the key as the final
+## tie-break. Priority stays absolute either way.
 func rank_candidates(candidates: Array, priorities: Dictionary) -> Array:
 	var ranked: Array = []
 	for item in candidates:
@@ -172,6 +176,38 @@ func rank_candidates(candidates: Array, priorities: Dictionary) -> Array:
 			return int(a["priority"]) < int(b["priority"])
 		return str(a["key"]) < str(b["key"]))
 	last_ranked = ranked.size()
+	return ranked
+
+
+## Order candidates whose real path cost the controller already measured.
+##
+## `samples` entries must carry at least:
+##   {"key": String, "priority": int, "cost": float, ...}
+## Ordering:
+##   1. lower priority number first — a cheaper job the player ranked lower can
+##      never outrank the job they ranked higher;
+##   2. lower measured path cost first (mining and research arrive in the same
+##      metric, so the two sources are compared directly);
+##   3. lower stable target key first, so two candidates that cost the same
+##      resolve exactly as they did before path cost was considered.
+##
+## The scheduler still never runs a path search: it only orders numbers the
+## controller measured, which keeps the "no terrain knowledge here" split.
+func sort_by_path_cost(samples: Array) -> Array:
+	var ranked: Array = []
+	for item in samples:
+		if item is Dictionary:
+			ranked.append((item as Dictionary).duplicate())
+	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var pa: int = int(a.get("priority", 0))
+		var pb: int = int(b.get("priority", 0))
+		if pa != pb:
+			return pa < pb
+		var ca: float = float(a.get("cost", 0.0))
+		var cb: float = float(b.get("cost", 0.0))
+		if absf(ca - cb) > 0.0001:
+			return ca < cb
+		return str(a.get("key", "")) < str(b.get("key", "")))
 	return ranked
 
 
