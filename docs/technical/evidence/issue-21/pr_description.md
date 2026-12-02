@@ -14,8 +14,10 @@
 feat(eco): deterministic plant layer with roots, dispersal and corruption (Issue #21)
 ```
 
-> 说明：本次作业环境里的 GitHub 连接器对 Issue #21 及本仓库的 Issue/PR 读接口返回 404（权限问题，非任务不存在），
-> 因此**完整证据都放在本 PR 正文与 `docs/technical/evidence/issue-21/` 里**，Issue 上的回报内容与本文字一致。
+> 过程说明：实施期间作业环境的 GitHub 连接器对 Issue 读接口返回 404（权限问题，非任务不存在），因此先按设计文档落地；
+> 收尾时用仓库 PAT 读到 Issue 正文，发现两条硬性要求没有被第一版覆盖（海滩不长植物、跨区块扩散），
+> 已在同一分支补齐并重跑全部证据（见 `RUN_HEAD.md` 的"拿到 Issue 正文后补的两处"）。
+> 完整证据在本 PR 正文与 `docs/technical/evidence/issue-21/` 里，回报到 Issue #21 的内容与本文字一致。
 
 ## 正文
 
