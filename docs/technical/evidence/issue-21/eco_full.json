@@ -1,7 +1,11 @@
 {
   "checks": {
     "advance_spread_creates_seedlings": {
-      "detail": "created=4 slices=2 backlog=3",
+      "detail": "created=4 slices=2",
+      "ok": true
+    },
+    "ambient_chunk_stays_sparse": {
+      "detail": "fields=[\"key\", \"coord\", \"ecology_only\", \"ecology\", \"modified\"]",
       "ok": true
     },
     "barren_terrain_stays_bare": {
@@ -24,12 +28,28 @@
       "detail": "corrupted=0 within 2 chunks",
       "ok": true
     },
+    "corruption_area_persisted_in_every_chunk": {
+      "detail": "chunks=4 written=4 missing=[]",
+      "ok": true
+    },
+    "corruption_area_saved": {
+      "detail": "",
+      "ok": true
+    },
     "corruption_blocks_growth": {
       "detail": "species=0 corruption=true",
       "ok": true
     },
     "corruption_clears_plant_atomically": {
       "detail": "cleared=1 dropped=0 species=0 roots=false corruption=true",
+      "ok": true
+    },
+    "corruption_crosses_all_four_corners": {
+      "detail": "(32, 96)=4, (63, 96)=4, (32, 127)=4, (63, 127)=4",
+      "ok": true
+    },
+    "corruption_crosses_all_four_edges": {
+      "detail": "left=2, right=2, top=2, bottom=2",
       "ok": true
     },
     "corruption_does_not_touch_terrain": {
@@ -48,12 +68,20 @@
       "detail": "planted_corrupted=0",
       "ok": true
     },
+    "corruption_interior_single_chunk": {
+      "detail": "chunks=1 error=",
+      "ok": true
+    },
+    "corruption_reaches_unloaded_chunk": {
+      "detail": "chunks=1 staged=true",
+      "ok": true
+    },
     "cross_chunk_source_accepted": {
-      "detail": "established=40 first_slice=3 distance=1",
+      "detail": "established=26 first_slice=9 distance=1",
       "ok": true
     },
     "cross_chunk_source_is_deterministic": {
-      "detail": "again=40/40 first=3/3",
+      "detail": "again=26/26 first=9/9",
       "ok": true
     },
     "cross_chunk_source_requires_provider": {
@@ -69,15 +97,23 @@
       "ok": true
     },
     "dispersal_source_cell": {
-      "detail": "local=(2, 2)",
+      "detail": "local=(1, 1)",
+      "ok": true
+    },
+    "edited_chunk_is_not_downgraded": {
+      "detail": "fields=[\"key\", \"coord\", \"tiles_b64\", \"surface_ore_ids_b64\", \"surface_ore_remaining_b64\", \"ground_ore_ids_b64\", \"ground_ore_counts_b64\", \"ecology\", \"modified\"]",
+      "ok": true
+    },
+    "edited_chunk_writes_terrain": {
+      "detail": "fields=[\"key\", \"coord\", \"tiles_b64\", \"surface_ore_ids_b64\", \"surface_ore_remaining_b64\", \"ground_ore_ids_b64\", \"ground_ore_counts_b64\", \"ecology\", \"modified\"]",
       "ok": true
     },
     "establish_from_mature_source": {
-      "detail": "slice=0 species=1 distance=2",
+      "detail": "slice=2 species=1 distance=3",
       "ok": true
     },
     "establish_is_deterministic": {
-      "detail": "slice=2 left=true right=true",
+      "detail": "slice=11 left=true right=true",
       "ok": true
     },
     "establish_refuses_occupied": {
@@ -93,11 +129,11 @@
       "ok": true
     },
     "establish_respects_seed_range": {
-      "detail": "distance=2 range=2",
+      "detail": "distance=3 range=3",
       "ok": true
     },
     "establish_seedling_is_immature": {
-      "detail": "seedling=1.0 mature=5.0",
+      "detail": "seedling=3.0 mature=14.0",
       "ok": true
     },
     "fixture_chunk_active": {
@@ -113,15 +149,15 @@
       "ok": true
     },
     "fixture_plant_readable": {
-      "detail": "species=1 biomass=8.00",
+      "detail": "species=1 biomass=24.00",
       "ok": true
     },
     "fixtures_written": {
-      "detail": "6 slots under user://saves/",
+      "detail": "9 slots under user://saves/",
       "ok": true
     },
     "fog_explored_shows_dimmed_memory": {
-      "detail": "kind=dim_tree_mature",
+      "detail": "kind=dim_vegetation_mature",
       "ok": true
     },
     "fog_fixture_cell": {
@@ -129,19 +165,35 @@
       "ok": true
     },
     "fog_hidden_memory_not_refreshed": {
-      "detail": "kind=dim_tree_mature",
+      "detail": "kind=dim_vegetation_mature",
+      "ok": true
+    },
+    "fog_memory_follows_slot": {
+      "detail": "kind=dim_corrupted tile=(59, 122)",
+      "ok": true
+    },
+    "fog_memory_restored_from_payload": {
+      "detail": "kind=dim_vegetation_mature tile=(59, 122)",
+      "ok": true
+    },
+    "fog_memory_v2_migrates_without_plants": {
+      "detail": "kind=none cells=395",
       "ok": true
     },
     "fog_unexplored_draws_nothing": {
-      "detail": "kind=none data_species=3 tile=(59, 123)",
+      "detail": "kind=none data_species=1 tile=(59, 123)",
       "ok": true
     },
     "fog_visible_draws_plant": {
-      "detail": "kind=tree_mature",
+      "detail": "kind=vegetation_mature",
       "ok": true
     },
     "fog_visible_refreshes_from_live": {
-      "detail": "kind=grass_mature",
+      "detail": "kind=vegetation_young",
+      "ok": true
+    },
+    "fresh_chunk_cursor_unset": {
+      "detail": "cursor=-1.0",
       "ok": true
     },
     "gen_order_independent": {
@@ -149,11 +201,11 @@
       "ok": true
     },
     "gen_same_chunk_twice": {
-      "detail": "sig=3fab68da73a3",
+      "detail": "sig=cfdcc5f5226c",
       "ok": true
     },
     "growth_capped_at_max": {
-      "detail": "biomass=8.00 max=8.00",
+      "detail": "biomass=24.00 max=24.00",
       "ok": true
     },
     "harvest_keeps_roots_and_patch": {
@@ -161,11 +213,31 @@
       "ok": true
     },
     "harvest_reduces_biomass": {
-      "detail": "taken=3.00 biomass=5.00",
+      "detail": "taken=6.00 biomass=18.00",
       "ok": true
     },
     "harvest_regrows_over_time": {
-      "detail": "biomass=7.70 after 10s",
+      "detail": "biomass=20.50 after 10s",
+      "ok": true
+    },
+    "isolation_a_saved": {
+      "detail": "",
+      "ok": true
+    },
+    "isolation_b_saved": {
+      "detail": "",
+      "ok": true
+    },
+    "isolation_fixture_cell": {
+      "detail": "tile=(37, 100)",
+      "ok": true
+    },
+    "isolation_slot_a_state": {
+      "detail": "biomass=24.00 expected=24.00",
+      "ok": true
+    },
+    "isolation_slot_b_state": {
+      "detail": "biomass=3.00 expected=3.00",
       "ok": true
     },
     "live_invariant_no_plant_on_corruption": {
@@ -173,7 +245,7 @@
       "ok": true
     },
     "load_restores_biomass": {
-      "detail": "biomass=23.00 expected=23.00",
+      "detail": "biomass=17.00 expected=17.00",
       "ok": true
     },
     "load_restores_corruption": {
@@ -184,8 +256,52 @@
       "detail": "",
       "ok": true
     },
+    "natural_catch_up_ran": {
+      "detail": "rounds=16 slices=930 backlog=0",
+      "ok": true
+    },
+    "natural_change_is_not_a_terrain_edit": {
+      "detail": "modified=false ecology_dirty=true",
+      "ok": true
+    },
+    "natural_chunk_staged": {
+      "detail": "session=eco_natural",
+      "ok": true
+    },
+    "natural_chunk_unloaded": {
+      "detail": "chunk=(1, 3)",
+      "ok": true
+    },
+    "natural_cold_start_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "natural_cursor_survives_cold_start": {
+      "detail": "cursor=600.0 expected=600.0",
+      "ok": true
+    },
+    "natural_record_is_sparse": {
+      "detail": "fields=[\"coord\", \"ecology\", \"ecology_only\", \"key\", \"modified\"]",
+      "ok": true
+    },
+    "natural_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "natural_seedling_exists": {
+      "detail": "tile=(52, 97)",
+      "ok": true
+    },
+    "natural_seedling_survives_cold_start": {
+      "detail": "species=1 biomass=3.00 expected=3.00",
+      "ok": true
+    },
+    "natural_seedling_written": {
+      "detail": "cells=350 cursor=600.0 expected=600.0",
+      "ok": true
+    },
     "paused_clock_stops_growth": {
-      "detail": "biomass 4.00 -> 4.00, time=10011.1",
+      "detail": "biomass 20.00 -> 20.00, time=211.3",
       "ok": true
     },
     "persistence_fixture_cell": {
@@ -197,7 +313,7 @@
       "ok": true
     },
     "provider_matches_live_chunk": {
-      "detail": "tile=(34, 98) provider=1 live=8.00",
+      "detail": "tile=(36, 100) provider=1 live=3.00",
       "ok": true
     },
     "save_chunk_carries_ecology": {
@@ -205,23 +321,39 @@
       "ok": true
     },
     "save_records_ecology_version": {
-      "detail": "ecology=1.0 generator=1.0",
+      "detail": "ecology=1.0 generator=2.0",
       "ok": true
     },
     "save_slot_ok": {
       "detail": "",
       "ok": true
     },
+    "single_generic_species": {
+      "detail": "species=1 table=1",
+      "ok": true
+    },
+    "spread_catch_up_is_time_independent": {
+      "detail": "slices=28+2 vs 30, cursor=600.0/600.0",
+      "ok": true
+    },
+    "spread_is_bounded_per_tick": {
+      "detail": "backlog=8",
+      "ok": true
+    },
     "spread_respects_seed_range": {
-      "detail": "cells=4 range=2",
+      "detail": "cells=4 range=3",
       "ok": true
     },
     "spread_slices_not_replayed": {
-      "detail": "drained=3 replay_slices=0 created=0",
+      "detail": "drained=10 replay_slices=0 created=0",
+      "ok": true
+    },
+    "spread_starts_at_origin": {
+      "detail": "initialized=true cursor=40.0",
       "ok": true
     },
     "unload_reload_preserves_state": {
-      "detail": "species=3 biomass=23.00 expected=23.00",
+      "detail": "species=1 biomass=17.00 expected=17.00",
       "ok": true
     },
     "unloaded_chunk_staged": {
@@ -233,42 +365,44 @@
       "ok": true
     },
     "uprooted_does_not_regrow": {
-      "detail": "species=0 after 20000s",
+      "detail": "species=0 after 200s",
       "ok": true
     }
   },
   "ecology": {
-    "active_chunks": 29,
+    "active_chunks": 45,
     "backlog": 0,
     "chunks": 2,
-    "corruption_cleared_total": 1,
-    "grown": 477,
-    "grown_total": 12998,
-    "initialized": 2,
+    "corruption_cleared_total": 27,
+    "grown": 560,
+    "grown_total": 22866,
+    "initialized": 1,
     "last_tick": {
-      "active_chunks": 29,
+      "active_chunks": 45,
       "backlog": 0,
       "chunks": 2,
-      "grown": 477,
-      "initialized": 2,
+      "grown": 560,
+      "initialized": 1,
+      "slices": 0,
       "spreads": 0
     },
-    "plant_erased_ops": 14,
+    "plant_erased_ops": 135,
     "plant_overlay_attached": true,
-    "plant_set_ops": 96,
+    "plant_set_ops": 174,
+    "slices": 0,
     "spreads": 0,
-    "spreads_total": 266,
-    "ticks": 9,
+    "spreads_total": 1308,
+    "ticks": 30,
     "timing": "player",
-    "world_time": 35011.6013033333
+    "world_time": 1.13145533333333
   },
-  "ecology_generator": 1,
+  "ecology_generator": 2,
   "ecology_schema": 1,
   "engine": "4.7.2-stable (official)",
   "failed": 0,
   "mode": "full",
   "ok": true,
   "seed": 20261130,
-  "total": 59,
-  "world_time": 35011.6013033333
+  "total": 92,
+  "world_time": 1.13145533333333
 }

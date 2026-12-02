@@ -8,6 +8,8 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] broken_corrupted_plant_rejected  (modified_chunks[0] ecology payload is invalid)
 [PASS] broken_future_ecology_version_rejected  (ecology version mismatch: 99 (expected 1))
 [PASS] broken_missing_generator_version_rejected  (missing ecology_generator_version in an ecology-aware save)
-[ECO_BROKEN] total=6 failed=0 ok=true
+[PASS] broken_sparse_payload_rejected  (modified_chunks[0] ecology payload is missing or invalid)
+[PASS] broken_sparse_with_terrain_rejected  (modified_chunks[0] is marked ecology-only but also carries terrain)
+[ECO_BROKEN] total=8 failed=0 ok=true
 
 exit=0 cmd=Godot_v4.7.2-stable_win64_console.exe --path . res://scenes/dev/plant_ecology_test.tscn -- --uf-eco-mode=broken --uf-mvp-hud --uf-save-slot=eco_broken --uf-autoload-save

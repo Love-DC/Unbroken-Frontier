@@ -5,7 +5,7 @@
       "ok": true
     },
     "legacy_ecology_rebuilt": {
-      "detail": "plants=206 mature=206",
+      "detail": "plants=209 mature=206",
       "ok": true
     },
     "legacy_load_ok": {
@@ -13,7 +13,7 @@
       "ok": true
     },
     "legacy_plants_caught_up": {
-      "detail": "biomass=8.00 max=8.00",
+      "detail": "biomass=24.00 max=24.00",
       "ok": true
     },
     "legacy_resave_has_ecology": {
@@ -33,42 +33,56 @@
       "ok": true
     },
     "legacy_world_time_preserved": {
-      "detail": "world_time=500.23",
+      "detail": "world_time=500.32",
+      "ok": true
+    },
+    "sparse_record_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "sparse_record_rebuilds_terrain": {
+      "detail": "terrain from generator",
+      "ok": true
+    },
+    "sparse_record_restores_plants": {
+      "detail": "species=1 cursor=40.0 persisted_sparse=true",
       "ok": true
     }
   },
   "ecology": {
-    "active_chunks": 4,
-    "backlog": 0,
-    "chunks": 2,
+    "active_chunks": 1,
+    "backlog": 23,
+    "chunks": 1,
     "corruption_cleared_total": 0,
-    "grown": 429,
-    "grown_total": 429,
-    "initialized": 2,
+    "grown": 0,
+    "grown_total": 0,
+    "initialized": 0,
     "last_tick": {
-      "active_chunks": 4,
-      "backlog": 0,
-      "chunks": 2,
-      "grown": 429,
-      "initialized": 2,
-      "spreads": 0
+      "active_chunks": 1,
+      "backlog": 23,
+      "chunks": 1,
+      "grown": 0,
+      "initialized": 0,
+      "slices": 2,
+      "spreads": 3
     },
     "plant_erased_ops": 0,
     "plant_overlay_attached": true,
     "plant_set_ops": 0,
-    "spreads": 0,
-    "spreads_total": 0,
+    "slices": 2,
+    "spreads": 3,
+    "spreads_total": 3,
     "ticks": 1,
     "timing": "player",
-    "world_time": 500.277649333333
+    "world_time": 500.381441
   },
-  "ecology_generator": 1,
+  "ecology_generator": 2,
   "ecology_schema": 1,
   "engine": "4.7.2-stable (official)",
   "failed": 0,
   "mode": "legacy",
   "ok": true,
   "seed": 20261130,
-  "total": 9,
-  "world_time": 500.277649333333
+  "total": 12,
+  "world_time": 500.381441
 }

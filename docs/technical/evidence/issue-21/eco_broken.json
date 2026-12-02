@@ -23,6 +23,14 @@
     "broken_save_blocked": {
       "detail": "save_blocked=true",
       "ok": true
+    },
+    "broken_sparse_payload_rejected": {
+      "detail": "modified_chunks[0] ecology payload is missing or invalid",
+      "ok": true
+    },
+    "broken_sparse_with_terrain_rejected": {
+      "detail": "modified_chunks[0] is marked ecology-only but also carries terrain",
+      "ok": true
     }
   },
   "ecology": {
@@ -37,13 +45,13 @@
     "timing": "blocked",
     "world_time": 0.0
   },
-  "ecology_generator": 1,
+  "ecology_generator": 2,
   "ecology_schema": 1,
   "engine": "4.7.2-stable (official)",
   "failed": 0,
   "mode": "broken",
   "ok": true,
   "seed": 20261130,
-  "total": 6,
+  "total": 8,
   "world_time": 0.0
 }
