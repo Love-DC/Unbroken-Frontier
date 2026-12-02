@@ -16,6 +16,22 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 ## and with --uf-mvp-work-time= for automated runs).
 @export var move_speed: float = 96.0
 @export var work_period: float = 1.0
+## SDD-01 stable identity. A scene may author it explicitly; older scenes leave
+## it empty and fall back to the node name, which is stable in a .tscn. The index
+## in the colony controller's child array is never used as identity.
+@export var colonist_id: String = ""
+
+## Resolved identity, filled in _ready(). Never empty: if both the authored id
+## and the node name are unusable, a deterministic placeholder is used so the
+## colonist can still be reported instead of silently sharing id "".
+var stable_id: String = ""
+## Who created the current work target: "manual" (player command) or "auto"
+## (work scheduler). The controller uses this to decide whether a finished or
+## cancelled target must also free a reservation.
+var work_source: String = ""
+## Why the last automatic attempt for this colonist did not start work. Shown in
+## the HUD; "" when there is nothing to report.
+var auto_note: String = ""
 
 var display_name: String = "Colonist"
 var move_target: Vector2 = Vector2.ZERO
@@ -55,6 +71,12 @@ var work_tech: String = ""
 var work_anchor: Vector2 = Vector2.ZERO
 const RESEARCH_STATION_RADIUS: float = 24.0
 
+## Why the current work target was abandoned by this node itself (a path
+## re-plan that could not be salvaged). The controller reads it through
+## `take_abort_reason()` so the reservation release and the HUD line use the
+## navigation failure instead of a generic "work target ended".
+var work_abort_reason: String = ""
+
 signal work_cycle_finished(colonist: Node, tile: Vector2i)
 
 var _marker: Polygon2D = null
@@ -67,8 +89,21 @@ func _ready() -> void:
 			move_speed = float(arg.substr(15))
 		elif arg.begins_with("--uf-mvp-work-time="):
 			work_period = maxf(0.05, float(arg.trim_prefix("--uf-mvp-work-time=")))
+	stable_id = resolve_stable_id()
 	_build_marker()
 	update_marker()
+
+
+## Authored id wins; otherwise the node name is the fallback. Both are stable
+## across runs for a given scene, unlike a child index.
+func resolve_stable_id() -> String:
+	var authored: String = colonist_id.strip_edges()
+	if authored != "":
+		return authored
+	var node_name: String = name.strip_edges()
+	if node_name != "":
+		return node_name
+	return "colonist@%d" % get_instance_id()
 
 
 func _build_marker() -> void:
@@ -111,6 +146,7 @@ func set_selected(value: bool) -> void:
 func command_move(world_pos: Vector2) -> void:
 	cancel_work()
 	_clear_path()
+	work_source = "manual"
 	move_target = world_pos
 	has_move_target = true
 
@@ -125,6 +161,7 @@ func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget:
 		return false
 	cancel_work()
 	_clear_path()
+	work_source = "manual"
 	path_tiles.clear()
 	for tile in tiles:
 		if tile is Vector2i:
@@ -160,6 +197,7 @@ func command_mine(tile: Vector2i, approach_pos: Vector2) -> void:
 	work_anchor = approach_pos
 	has_work_target = true
 	work_progress = 0.0
+	work_source = "manual"
 	move_target = approach_pos
 	has_move_target = true
 
@@ -176,8 +214,64 @@ func command_research(bench_tile: Vector2i, approach_pos: Vector2, building_id: 
 	work_anchor = approach_pos
 	has_work_target = true
 	work_progress = 0.0
+	work_source = "manual"
 	move_target = approach_pos
 	has_move_target = true
+
+
+## Work command that walks a real A* path instead of the straight interpolation
+## above. Manual commands and the automatic scheduler both use this entry point,
+## so a work order can never "approach" through water or a building.
+##
+## `tiles` is the path to the interaction cell; `final_pos` is that cell's centre
+## and also the anchor the research pause rule checks. Nothing is credited by
+## this call: the finished cycle still goes through the controller's validation.
+func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, kind: String,
+		work_tile_in: Vector2i, building_id: String, tech_id: String,
+		budget: int = 4096, source: String = "manual") -> bool:
+	if tiles.is_empty():
+		path_failure = "empty work path"
+		return false
+	if kind != WORK_MINE and kind != WORK_RESEARCH:
+		path_failure = "unknown work kind '%s'" % kind
+		return false
+	cancel_work()
+	_clear_path()
+	path_tiles.clear()
+	for tile in tiles:
+		if tile is Vector2i:
+			path_tiles.append(tile as Vector2i)
+	if path_tiles.is_empty():
+		path_failure = "work path has no Vector2i tiles"
+		return false
+	work_tile = work_tile_in
+	work_kind = kind
+	work_building_id = building_id
+	work_tech = tech_id
+	work_anchor = final_pos
+	has_work_target = true
+	work_progress = 0.0
+	work_source = source
+	path_goal_tile = goal_tile
+	path_goal_world = final_pos
+	path_budget = maxi(1, budget)
+	path_active = true
+	path_index = 0
+	path_failure = ""
+	path_replans = 0
+	has_move_target = true
+	if path_tiles.size() > 1:
+		path_index = 1
+		move_target = ExplorationScript.tile_center_world(path_tiles[1])
+	else:
+		# Already standing on the interaction cell: no walking, the work cycle
+		# starts on the next simulation frame.
+		move_target = final_pos
+		if global_position.distance_to(final_pos) <= 1.0:
+			global_position = final_pos
+			has_move_target = false
+			_clear_path()
+	return true
 
 
 ## Drop the current command. An unfinished cycle never takes ore and never
@@ -189,6 +283,29 @@ func cancel_work() -> void:
 	work_building_id = ""
 	work_tech = ""
 	work_anchor = Vector2.ZERO
+	work_source = ""
+	work_abort_reason = ""
+
+
+## Consume the reason recorded by the last `_abort_work`. Reading it clears it,
+## so one abort cannot be reported twice by the controller.
+func take_abort_reason() -> String:
+	var reason: String = work_abort_reason
+	work_abort_reason = ""
+	return reason
+
+
+## A path that cannot be re-planned means the colonist can no longer reach the
+## target it was ordered to work on. Keeping `has_work_target` alive here would
+## let `simulate()` keep crediting a cycle (and a mining commit) from wherever
+## the colonist happens to stand, so the target is dropped instead.
+func _abort_work(reason: String) -> void:
+	path_failure = reason
+	has_move_target = false
+	path_active = false
+	if has_work_target:
+		cancel_work()
+		work_abort_reason = reason
 
 
 func stop() -> void:
@@ -321,21 +438,15 @@ func _finish_path() -> void:
 
 func _replan_path() -> bool:
 	if navigation_client == null or not navigation_client.has_method("find_path"):
-		path_failure = "navigation service unavailable"
-		has_move_target = false
-		path_active = false
+		_abort_work("navigation service unavailable")
 		return false
 	var result: Dictionary = navigation_client.call("find_path", world_tile(), path_goal_tile, path_budget)
 	if not bool(result.get("ok", false)):
-		path_failure = "%s: %s" % [str(result.get("status", "unknown")), str(result.get("reason", ""))]
-		has_move_target = false
-		path_active = false
+		_abort_work("%s: %s" % [str(result.get("status", "unknown")), str(result.get("reason", ""))])
 		return false
 	var replanned: Array = result.get("path", [])
 	if replanned.is_empty():
-		path_failure = "replan returned an empty path"
-		has_move_target = false
-		path_active = false
+		_abort_work("replan returned an empty path")
 		return false
 	path_tiles.clear()
 	for tile in replanned:

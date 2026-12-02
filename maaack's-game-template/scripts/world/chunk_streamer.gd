@@ -44,6 +44,13 @@ var _results: Dictionary = {}
 var _result_mutex: Mutex = Mutex.new()
 var _next_job_id: int = 1
 
+## Simulation pins: chunks that must stay loadable/active even when the camera is
+## far away, because a colonist is walking there or working there. Replaced
+## wholesale by set_simulation_chunks() every controller frame; a pinned chunk is
+## both force-loaded and never unloaded. The set stays tiny on purpose (worker
+## chunk + target chunk), so the world is not pinned as a whole.
+var _pinned: Dictionary = {}
+
 ## Unified FIFO queue of TileMap operations. Entries are either
 ## {"kind":"apply","key":String,"coord":Vector2i,"data":Object} or
 ## {"kind":"erase","key":String,"coord":Vector2i,"data":Object,"state":Dictionary}.
@@ -103,6 +110,32 @@ func set_camera(camera: Camera2D) -> void:
 
 func set_ore_view(view: Object) -> void:
 	_ore_view = view
+
+
+## Replace the simulation pin set. `cells` holds chunk coordinates (Vector2i).
+## Called by the controller with the chunks of every colonist that currently has
+## a move or work target. Passing an empty array releases everything.
+func set_simulation_chunks(cells: Array) -> void:
+	var next: Dictionary = {}
+	for cell in cells:
+		if cell is Vector2i:
+			var coord: Vector2i = cell as Vector2i
+			next[CoordsScript.chunk_key(coord)] = coord
+	_pinned = next
+
+
+func pinned_chunk_count() -> int:
+	return _pinned.size()
+
+
+func is_pinned_chunk(c: Vector2i) -> bool:
+	return _pinned.has(CoordsScript.chunk_key(c))
+
+
+func pinned_chunk_keys() -> Array:
+	var keys: Array = _pinned.keys()
+	keys.sort()
+	return keys
 
 ## Bind the save session used to restore modified chunks. Chunks that are
 ## already live keep their current data; call rebind_disk_provider() when the
@@ -223,34 +256,46 @@ func _can_apply_chunk() -> bool:
 func _update_ranges(center: Vector2i) -> void:
 	for dx in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
 		for dy in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
-			var c := Vector2i(center.x + dx, center.y + dy)
-			var key: String = CoordsScript.chunk_key(c)
-			if _active.has(key) or _is_pending_key(key):
-				continue
-			# The erase request is still sitting in the queue (not executed yet):
-			# cancel it and reuse the preserved data instead of regenerating.
-			var erasing_data: Object = _cancel_erase(key)
-			if erasing_data != null:
-				_queue_apply(key, c, erasing_data)
-				continue
-			if _queued_keys.has(key):
-				continue
-			if _cached.has(key):
-				_queue_apply(key, c, _take_cached(key))
-				_cache_hits += 1
-				continue
-			if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") and bool(_disk_provider.call("has_modified_chunk", key)):
-				var disk_data: Object = _disk_provider.call("load_modified_chunk", key)
-				if disk_data != null:
-					_queue_apply(key, c, disk_data)
-					_disk_hits += 1
-					continue
-			_enqueue(c, key)
+			_ensure_chunk(Vector2i(center.x + dx, center.y + dy))
+	# Pinned chunks are loaded even when the camera is elsewhere. Without this a
+	# colonist working off-screen would stand in an unloaded chunk, and mining
+	# (which needs the live ChunkData) could never commit.
+	for key in _pinned.keys():
+		_ensure_chunk(_pinned[key] as Vector2i)
 
 	for key in _active.keys():
+		if _pinned.has(key):
+			continue
 		var c: Vector2i = (_active[key] as Object).coord
 		if not _in_radius(c, center, UNLOAD_RADIUS):
 			_queue_erase(key)
+
+
+## Bring one chunk into (or closer to) the active set: cancel a pending erase,
+## reuse the LRU cache, read the save session, or queue a background generation.
+func _ensure_chunk(c: Vector2i) -> void:
+	var key: String = CoordsScript.chunk_key(c)
+	if _active.has(key) or _is_pending_key(key):
+		return
+	# The erase request is still sitting in the queue (not executed yet):
+	# cancel it and reuse the preserved data instead of regenerating.
+	var erasing_data: Object = _cancel_erase(key)
+	if erasing_data != null:
+		_queue_apply(key, c, erasing_data)
+		return
+	if _queued_keys.has(key):
+		return
+	if _cached.has(key):
+		_queue_apply(key, c, _take_cached(key))
+		_cache_hits += 1
+		return
+	if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") and bool(_disk_provider.call("has_modified_chunk", key)):
+		var disk_data: Object = _disk_provider.call("load_modified_chunk", key)
+		if disk_data != null:
+			_queue_apply(key, c, disk_data)
+			_disk_hits += 1
+			return
+	_enqueue(c, key)
 
 func _is_pending_key(key: String) -> bool:
 	for info in _pending.values():
@@ -309,6 +354,10 @@ func _queue_apply(key: String, c: Vector2i, data: Object) -> void:
 
 func _queue_erase(key: String) -> void:
 	if not _active.has(key) or _queued_keys.has(key):
+		return
+	# A pinned chunk is being simulated; unloading it would silently break the
+	# colonist working there. It is unloaded by the next unpinned pass.
+	if _pinned.has(key):
 		return
 	var data: Object = _active[key]
 	var state: Dictionary = {"key": key, "coord": data.coord, "next": 0, "total": 0}
@@ -684,4 +733,5 @@ func get_debug_stats() -> Dictionary:
 		"drain_enabled": _drain_enabled,
 		"generation_epoch": _generation_epoch,
 		"stale_results_dropped": _stale_results_dropped,
+		"pinned_chunks": _pinned.size(),
 	}

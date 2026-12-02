@@ -27,6 +27,12 @@ const TERRAIN_COUNT: int = 6
 var _cells: Dictionary = {}
 # key "x,y" -> true -- current visible set, recomputed every frame, not persisted
 var _visible: Dictionary = {}
+# key "x,y" -> true -- remembered cells whose last observation still holds ore.
+# Derived from `_cells` on every write; never serialized separately. It exists
+# so the work scheduler can enumerate remembered ore without scanning every
+# explored cell, and it is memory-only on purpose: the authoritative memory is
+# still the persisted cell record.
+var _ore_tiles: Dictionary = {}
 
 
 static func key(tile: Vector2i) -> String:
@@ -78,6 +84,10 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null) -> void:
 		cell["ore_remaining"] = int(info.get("remaining", 0))
 		cell["ground_id"] = int(info.get("ground_id", 0))
 		cell["ground_count"] = int(info.get("ground_count", 0))
+		if int(cell["ore_id"]) > 0:
+			_ore_tiles[k] = true
+		else:
+			_ore_tiles.erase(k)
 	_cells[k] = cell
 
 
@@ -121,6 +131,27 @@ func get_remembered_ore(tile: Vector2i) -> Dictionary:
 
 func has_visible_key(k: String) -> bool:
 	return _visible.has(k)
+
+
+## Remembered ore cells, ordered by (y, x). This is a *memory* index: it only
+## answers "what did this colony last observe here", never "what is there now".
+## Callers must re-validate against the live world before acting.
+func remembered_ore_tiles() -> Array:
+	var keys: Array = _ore_tiles.keys()
+	keys.sort_custom(func(a, b) -> bool:
+		var ta: Vector2i = tile_from_key(str(a))
+		var tb: Vector2i = tile_from_key(str(b))
+		if ta.y != tb.y:
+			return ta.y < tb.y
+		return ta.x < tb.x)
+	var tiles: Array = []
+	for k in keys:
+		tiles.append(tile_from_key(str(k)))
+	return tiles
+
+
+func remembered_ore_count() -> int:
+	return _ore_tiles.size()
 
 
 func cell_count() -> int:
@@ -198,6 +229,7 @@ func deserialize(data: Dictionary) -> bool:
 	if data.is_empty():
 		_cells = {}
 		_visible.clear()
+		_ore_tiles.clear()
 		return true
 	if not _is_int(data.get("version", null)):
 		return false
@@ -243,4 +275,8 @@ func deserialize(data: Dictionary) -> bool:
 		decoded[k] = cell
 	_cells = decoded
 	_visible.clear()
+	_ore_tiles.clear()
+	for k in _cells.keys():
+		if int((_cells[k] as Dictionary).get("ore_id", 0)) > 0:
+			_ore_tiles[k] = true
 	return true

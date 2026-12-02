@@ -43,7 +43,7 @@ func _process(_delta: float) -> void:
 		var p: Vector2 = positions[i]
 		pos_text += "C%d: (%d,%d)\n" % [i, int(p.x), int(p.y)]
 	_label.text = (
-		"Unbroken Frontier - MVP-02C-A Buildings & Research\n"
+		"Unbroken Frontier - SDD-01 Autonomous Work\n"
 		+ "Vision radius: %d tiles\n" % int(fog_stats.get("vision_radius", 8))
 		+ "Explored: %d   Visible: %d   Newly revealed: %d\n" % [
 			int(fog_stats.get("explored_tiles", 0)),
@@ -52,11 +52,13 @@ func _process(_delta: float) -> void:
 		]
 		+ "Colonists: %d\n" % int(fog_stats.get("colonists", 0))
 		+ pos_text
-		+ "Camera chunk: %s   Active: %s\n" % [
-			str(stream_stats.get("camera_chunk", "?")), str(stream_stats.get("active_chunks", 0))
+		+ "Camera chunk: %s   Active: %s   Pinned: %s\n" % [
+			str(stream_stats.get("camera_chunk", "?")), str(stream_stats.get("active_chunks", 0)),
+			str(stream_stats.get("pinned_chunks", 0)),
 		]
 		+ _ore_line()
 		+ _colony_line()
+		+ _work_lines()
 		+ "FPS: %d\n" % Engine.get_frames_per_second()
 	)
 
@@ -99,5 +101,43 @@ func _colony_line() -> String:
 			int(round(float(entry.get("fraction", 0.0)) * 100.0)),
 			" (done)" if bool(entry.get("unlocked", false)) else "",
 			"   [prototype: free build]" if unlocked.is_empty() else "",
+		]
+	return text
+
+
+## SDD-01 work panel. Every row starts with the stable colonist id, so what the
+## player reads matches the save file and the reservation table instead of a
+## scene array position. "M1 R0" means mining priority 1, research off.
+func _work_lines() -> String:
+	if not _controller.has_method("work_report"):
+		return ""
+	var rows: Array = _controller.call("work_report")
+	if rows.is_empty():
+		return ""
+	var text: String = "-- Work (1 highest, 4 lowest, 0 off) --\n"
+	for row_v in rows:
+		var row: Dictionary = row_v as Dictionary
+		var target: String = ""
+		var tile: Vector2i = row.get("target", Vector2i.ZERO)
+		if str(row.get("job", "")) == "mine":
+			target = " mine (%d,%d)" % [tile.x, tile.y]
+		elif str(row.get("job", "")) == "research":
+			target = " research %s" % str(row.get("tech", ""))
+		var line: String = "  %s  M%d R%d  %s%s" % [
+			str(row.get("id", "?")),
+			int(row.get("mining", 0)), int(row.get("research", 0)),
+			str(row.get("state", "idle")), target,
+		]
+		if str(row.get("state", "")) == "working":
+			line += "  %d%%" % int(round(float(row.get("progress", 0.0)) * 100.0))
+		var reason: String = str(row.get("reason", ""))
+		if reason != "":
+			line += "  [%s]" % reason
+		text += line + "\n"
+	text += "Keys: 0-4 mining, Shift+0-4 research (1 highest, 4 lowest, 0 off)\n"
+	var stats: Dictionary = _controller.call("work_dispatch_stats") if _controller.has_method("work_dispatch_stats") else {}
+	if not stats.is_empty():
+		text += "Claims: %d   Dispatch passes: %d\n" % [
+			int(stats.get("claims", 0)), int(stats.get("passes", 0))
 		]
 	return text

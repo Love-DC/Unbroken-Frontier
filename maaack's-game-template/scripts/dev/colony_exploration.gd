@@ -15,6 +15,8 @@ const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const SimulationClockScript = preload("res://scripts/world/simulation_clock.gd")
 const WalkabilityScript = preload("res://scripts/world/walkability.gd")
 const NavigationServiceScript = preload("res://scripts/world/navigation_service.gd")
+const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
+const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
 
 @export var vision_radius: int = 8
 @export var enable_camera_follow: bool = true
@@ -51,6 +53,31 @@ const APPROACH_ORDER: Array[Vector2i] = [
 ## finite; automated tests can pass a smaller budget to force exhaustion.
 const MOVE_PATH_BUDGET: int = 4096
 
+## --- SDD-01 autonomous work (Issue #16) ------------------------------------
+##
+## A dispatch pass runs at most once per WORK_DISPATCH_INTERVAL seconds of
+## simulation time and only while the clock advances. It never runs A* on an
+## unbounded candidate set: the candidate list is capped, and one colonist may
+## spend at most MAX_PATH_ATTEMPTS path queries before it waits for the next
+## pass. That is the whole "scheduler": no queue, no task graph.
+const WORK_DISPATCH_INTERVAL: float = 0.4
+const WORK_MAX_PATH_ATTEMPTS: int = 6
+## How many of an ore tile's eight neighbours may be probed for a reachable
+## interaction cell during an automatic assignment.
+const WORK_APPROACH_PROBES: int = 4
+## Cheaper budget for the short walk from a colonist to an adjacent work cell.
+const WORK_PATH_BUDGET: int = 1024
+## Player commands may try all eight neighbours: it is one explicit action by a
+## human, not a repeated background scan.
+const MANUAL_APPROACH_PROBES: int = 8
+## Bounded enumeration of remembered ore / research candidates per pass.
+const MAX_ORE_CANDIDATES: int = 32
+const MAX_RESEARCH_CANDIDATES: int = 16
+## How often a single target may fail its commit before the scheduler stops
+## offering it until the slot is reloaded. Without this a stale ore memory would
+## re-trigger the same failing cycle every dispatch interval.
+const MAX_TARGET_FAILURES: int = 2
+
 ## MVP-02A: one WorldSave instance per active save slot. The same instance is
 ## loaded from disk, injected into ChunkStreamer as disk provider and reused by
 ## every later save, so staged modified chunks are never thrown away.
@@ -63,6 +90,31 @@ var session_autoload_result: Dictionary = {}
 ## session because the session is swapped on slot changes and hard-dropped on a
 ## failed load; the controller owns the live copy and hands it to save_world().
 var colony: Object = null
+
+## SDD-01: per-slot work settings and the central reservation table. Both live
+## beside `colony` for the same reason: they belong to the loaded slot, not to
+## the save session object.
+var work_settings: Object = null
+var scheduler: Object = null
+## colonist stable id -> {"key": target key, "job": job id}. Runtime only; never
+## persisted, because an unfinished assignment must not survive a load.
+var _auto_assignments: Dictionary = {}
+## colonist stable id -> target key held by a *manual* order. Manual work goes
+## through the same reservation table as the scheduler, so the automatic pass
+## cannot hand the same ore tile or tech to somebody else while the player is
+## using it. Released when the manual target ends, is replaced or cancelled.
+var _manual_claims: Dictionary = {}
+## colonist stable id -> readable reason for the HUD ("no reachable candidate",
+## "mining disabled", "manual command"...).
+var _work_notes: Dictionary = {}
+var _dispatch_timer: float = 0.0
+var _dispatch_passes: int = 0
+var _duplicate_ids_reported: bool = false
+## target key -> failed commit count. Reset on load / slot switch / new world.
+var _failed_targets: Dictionary = {}
+## Append-only log of the reasons shown in the HUD. Evidence uses it to prove
+## *why* a colonist stopped, after the row already moved on to the next job.
+var _note_history: Array = []
 
 ## Fail-closed guard. When the requested save slot cannot be loaded, the world is
 ## NOT started: no chunks are generated, no session is bound and saving is
@@ -120,6 +172,12 @@ func _ready() -> void:
 	for colonist in _colonists:
 		(colonist as Object).set("navigation_client", self)
 
+	# Slot-scoped work policy. A fresh world (and any slot whose file predates
+	# work settings) starts with both jobs off; _bind_initial_session replaces
+	# them when the slot really stores settings.
+	work_settings = WorkSettingsScript.new()
+	scheduler = WorkSchedulerScript.new()
+
 	# Bind the save session before the streamer's first _process(), so the very
 	# first chunk generation already sees the session's modified chunks. Doing
 	# this later would let already-generated chunks ignore the disk data.
@@ -166,6 +224,12 @@ func _bind_initial_session() -> void:
 		if not _apply_saved_world_time(session_autoload_result.get("world_time", 0.0)):
 			_enter_load_failure("world_time could not be restored: " + str(simulation_clock.get("last_error")))
 			return
+		# Work settings belong to the slot too. A version 1 (PR #9) index payload
+		# is converted here, before the first save could reach the disk.
+		var saved_settings: Variant = session_autoload_result.get("work_settings", null)
+		if saved_settings == null or not (saved_settings is Object) or not _adopt_work_settings(saved_settings):
+			_enter_load_failure("validated work settings could not be applied during autoload")
+			return
 	if _streamer != null and _streamer.has_method("set_disk_provider"):
 		_streamer.call("set_disk_provider", _session)
 
@@ -181,11 +245,20 @@ func _enter_load_failure(error: String) -> void:
 	# Drop the colony too: keeping the generated placeholder around would let a
 	# later placement mutation look like real state that no file ever held.
 	colony = null
+	# Same for the work policy and every runtime reservation.
+	work_settings = WorkSettingsScript.new()
+	if scheduler != null:
+		scheduler.call("reset")
+	_auto_assignments.clear()
+	_manual_claims.clear()
+	_work_notes.clear()
 	if simulation_clock != null:
 		simulation_clock.call("reset")
 	if _streamer != null:
 		if _streamer.has_method("set_disk_provider"):
 			_streamer.call("set_disk_provider", null)
+		if _streamer.has_method("set_simulation_chunks"):
+			_streamer.call("set_simulation_chunks", [])
 		_streamer.set_process(false)
 	push_error("[ColonyExploration] world not started, save slot could not be loaded: " + error)
 
@@ -216,6 +289,11 @@ func start_new_world(slot: String) -> bool:
 	_load_failed_error = ""
 	_last_switch_error = ""
 	colony = ColonyStateScript.new()
+	# A new world has no work policy: both jobs start off for everybody.
+	work_settings = WorkSettingsScript.new()
+	if scheduler == null:
+		scheduler = WorkSchedulerScript.new()
+	_reset_runtime_work_state()
 	# A new world has no history: its clock starts from zero and is unpaused.
 	if simulation_clock == null:
 		simulation_clock = SimulationClockScript.new()
@@ -223,6 +301,8 @@ func start_new_world(slot: String) -> bool:
 	for colonist in _colonists:
 		(colonist as Object).call("cancel_work")
 	if _streamer != null:
+		if _streamer.has_method("set_simulation_chunks"):
+			_streamer.call("set_simulation_chunks", [])
 		if _streamer.has_method("rebind_disk_provider"):
 			_streamer.call("rebind_disk_provider", _session)
 		elif _streamer.has_method("set_disk_provider"):
@@ -234,6 +314,11 @@ func start_new_world(slot: String) -> bool:
 func _process(delta: float) -> void:
 	_sync_navigation_bindings()
 	_advance_simulation(delta)
+	# Pins are recomputed from the colonists' *current* targets, so a finished or
+	# cancelled job releases its chunks on the same frame it stopped. This runs
+	# before ChunkStreamer._process() (parent before children), so the streamer
+	# never unloads a chunk a colonist is still using.
+	_sync_simulation_pins()
 	if fog != null:
 		fog.call("refresh_visible")
 	# Cheap identity hand-off: the view redraws only when its signature changes,
@@ -257,6 +342,10 @@ func _advance_simulation(delta: float) -> void:
 	for colonist in _colonists:
 		if colonist != null and colonist.has_method("simulate"):
 			colonist.call("simulate", sim_delta)
+	# Work dispatch consumes the same clock value. A paused frame (0.0) neither
+	# assigns new work nor advances the interval, so pausing cannot "bank" passes.
+	if sim_delta > 0.0:
+		_tick_work(sim_delta)
 
 
 ## Keep the shared walkability service pointed at the live world objects.
@@ -300,6 +389,771 @@ func navigation_service() -> Object:
 
 func walkability_service() -> Object:
 	return walkability
+
+
+## --- SDD-01: stable colonist identity --------------------------------------
+
+## Stable ids in scene order. This order is only used to *report*; scheduling
+## sorts by priority first (see _dispatch_order), never by array position.
+func _stable_ids() -> Array:
+	var ids: Array = []
+	for colonist in _colonists:
+		var c: Object = colonist as Object
+		var id: String = str(c.get("stable_id"))
+		if id == "":
+			id = str(c.call("resolve_stable_id"))
+		ids.append(id)
+	return ids
+
+
+func _colonist_by_id(colonist_id: String) -> Object:
+	for colonist in _colonists:
+		if str((colonist as Object).get("stable_id")) == colonist_id:
+			return colonist as Object
+	return null
+
+
+## Ids used by more than one colonist. A duplicate identity would let two
+## colonists share one work policy and one reservation, so dispatch refuses to
+## run at all instead of silently merging or guessing.
+func duplicate_stable_ids() -> Array:
+	var seen: Dictionary = {}
+	var duplicates: Dictionary = {}
+	for id in _stable_ids():
+		var key: String = str(id)
+		if seen.has(key):
+			duplicates[key] = true
+		seen[key] = true
+	var out: Array = duplicates.keys()
+	out.sort()
+	return out
+
+
+func _adopt_work_settings(settings: Object) -> bool:
+	if not _prepare_work_settings(settings):
+		return false
+	work_settings = settings
+	return true
+
+
+## Brings a decoded settings object into a state that is legal to save: a
+## version 1 (PR #9) index payload is converted with the current scene's stable
+## ids. Returns false when that conversion cannot be trusted.
+func _prepare_work_settings(settings: Object) -> bool:
+	if settings == null or not settings.has_method("migration_pending"):
+		return false
+	if bool(settings.call("migration_pending")):
+		if not bool(settings.call("migrate_legacy_indices", _stable_ids())):
+			return false
+	return true
+
+
+## Runtime reservations and failed-target counters belong to one world, not to
+## the policy: dropping them on load/switch/new world is what keeps a loaded
+## slot from inheriting claims nobody holds.
+func _reset_runtime_work_state() -> void:
+	if scheduler != null:
+		scheduler.call("reset")
+	_auto_assignments.clear()
+	_manual_claims.clear()
+	_work_notes.clear()
+	_failed_targets.clear()
+	_note_history.clear()
+	_dispatch_timer = 0.0
+	for colonist in _colonists:
+		var c: Object = colonist
+		c.set("auto_note", "")
+
+
+func work_settings_object() -> Object:
+	return work_settings
+
+
+## --- SDD-01: dispatch loop -------------------------------------------------
+
+func _tick_work(sim_delta: float) -> void:
+	_reconcile_assignments()
+	_dispatch_timer -= sim_delta
+	if _dispatch_timer > 0.0:
+		return
+	_dispatch_timer = WORK_DISPATCH_INTERVAL
+	_dispatch_pass()
+
+
+## Release the reservation of every colonist that no longer holds its work
+## target. This single place covers depletion, a finished research node, a
+## demolished bench, a manual command and a cancelled command, so none of those
+## paths can leak a claim.
+func _reconcile_assignments() -> void:
+	if _auto_assignments.is_empty() and _manual_claims.is_empty():
+		return
+	var finished: Array = []
+	var stale: Array = []
+	for id in _auto_assignments.keys():
+		var colonist: Object = _colonist_by_id(str(id))
+		if colonist == null or not is_instance_valid(colonist):
+			finished.append(str(id))
+			continue
+		if not bool(colonist.get("has_work_target")):
+			finished.append(str(id))
+			continue
+		var assignment: Dictionary = _auto_assignments.get(id, {})
+		if _assignment_went_stale(str(assignment.get("key", ""))):
+			stale.append(str(id))
+	# A stale mining target is dropped *before* the colonist arrives: the
+	# remembered index is the only source the scheduler trusts, so it is also
+	# the only source allowed to revoke a target. Charging the failure here is
+	# what keeps the same dead key from being re-claimed on the next pass.
+	for id in stale:
+		var stale_colonist: Object = _colonist_by_id(str(id))
+		if stale_colonist != null:
+			_fail_work_target(stale_colonist, "ore target is no longer minable: memory refreshed")
+	for id in finished:
+		var assignment: Dictionary = _auto_assignments.get(id, {})
+		var abort_reason: String = _take_abort_reason(id)
+		_release_auto_by_id(id, str(assignment.get("key", "")))
+		if abort_reason != "":
+			# The colonist stopped itself (a path that could not be re-planned).
+			# Keep the navigation reason: "work target ended" would hide why.
+			_note(id, "work stopped: " + abort_reason)
+		elif not _work_notes.has(id):
+			_note(id, "work target ended")
+	_release_finished_manual_claims()
+
+
+## Manual reservations are released the moment the colonist no longer performs
+## the ordered work, which covers completion, cancellation, a new command and a
+## manual target that was replaced by a player move.
+func _release_finished_manual_claims() -> void:
+	if _manual_claims.is_empty():
+		return
+	var done: Array = []
+	for id in _manual_claims.keys():
+		var colonist: Object = _colonist_by_id(str(id))
+		if colonist == null or not is_instance_valid(colonist):
+			done.append(str(id))
+			continue
+		if not bool(colonist.get("has_work_target")) or str(colonist.get("work_source")) != "manual":
+			done.append(str(id))
+	for id in done:
+		var colonist_id: String = str(id)
+		# A manual order ends exactly like an automatic one: when the colonist
+		# stopped itself because its path could not be re-planned, that
+		# navigation reason is the only explanation the player gets. Consume it
+		# here as well, otherwise the HUD falls back to a generic line and the
+		# manual case looks like it failed for no reason.
+		var abort_reason: String = _take_abort_reason(colonist_id)
+		_release_manual(colonist_id)
+		if abort_reason != "":
+			_note(colonist_id, "work stopped: " + abort_reason)
+
+
+func _take_abort_reason(colonist_id: String) -> String:
+	var colonist: Object = _colonist_by_id(colonist_id)
+	if colonist == null or not colonist.has_method("take_abort_reason"):
+		return ""
+	return str(colonist.call("take_abort_reason"))
+
+
+## True when a reserved key can no longer be honoured by the remembered world.
+## Only mining keys can expire this way; a research key is validated against the
+## live colony state at commit time instead.
+func _assignment_went_stale(key: String) -> bool:
+	if not key.begins_with("mine:"):
+		return false
+	var parts: PackedStringArray = key.substr(5).split(",")
+	if parts.size() != 2:
+		return false
+	var tile := Vector2i(int(parts[0]), int(parts[1]))
+	if fog == null:
+		return false
+	var memory: Dictionary = fog.state.call("get_remembered_ore", tile)
+	return int(memory.get("ore_id", 0)) <= 0 or int(memory.get("ore_remaining", 0)) <= 0
+
+
+func _release_auto_by_id(colonist_id: String, key: String) -> bool:
+	if colonist_id == "":
+		return false
+	var released: bool = false
+	if scheduler != null:
+		if key != "":
+			released = bool(scheduler.call("release", key, colonist_id))
+		# Belt and braces: drop anything else this colonist still owns.
+		if int(scheduler.call("release_all_for", colonist_id)) > 0:
+			released = true
+	_auto_assignments.erase(colonist_id)
+	return released
+
+
+func _release_auto(colonist: Object, reason: String = "") -> bool:
+	if colonist == null:
+		return false
+	var id: String = str(colonist.get("stable_id"))
+	var assignment: Variant = _auto_assignments.get(id, null)
+	if assignment == null:
+		return false
+	var key: String = str((assignment as Dictionary).get("key", ""))
+	var released: bool = _release_auto_by_id(id, key)
+	if reason != "":
+		_note(id, reason)
+	return released
+
+
+## Reserve `key` for a manual order. The player outranks an *automatic*
+## reservation on the same target (that colonist is stopped and released), but
+## two manual orders may never share one target: the existing manual holder
+## keeps it and the new order is refused before any command is issued.
+func _claim_manual(colonist_id: String, key: String) -> bool:
+	if scheduler == null or colonist_id == "" or key == "":
+		return false
+	var owner: String = str(scheduler.call("owner_of", key))
+	if owner != "" and owner != colonist_id:
+		if _manual_claims.has(owner):
+			return false
+		var other: Object = _colonist_by_id(owner)
+		if other != null and is_instance_valid(other):
+			# `stop()` and not `cancel_work()`: the preempted colonist may still
+			# be walking to a target it no longer owns, and stopping only the
+			# work would leave it marching to an abandoned job.
+			other.call("stop")
+		if _auto_assignments.has(owner):
+			_release_auto(other, "manual order from %s took the target" % colonist_id)
+		else:
+			scheduler.call("release", key, owner)
+		_note(owner, "manual order from %s took the target" % colonist_id)
+	_release_manual(colonist_id)
+	if not bool(scheduler.call("claim", key, colonist_id)):
+		return false
+	_manual_claims[colonist_id] = key
+	return true
+
+
+func _release_manual(colonist_id: String) -> bool:
+	if colonist_id == "":
+		return false
+	var key: String = str(_manual_claims.get(colonist_id, ""))
+	_manual_claims.erase(colonist_id)
+	if key == "" or scheduler == null:
+		return false
+	return bool(scheduler.call("release", key, colonist_id))
+
+
+## A player command always wins. The reservation is dropped *before* the new
+## command is issued, so the automatic system cannot re-claim the target while
+## the manual order is still running.
+func _detach_auto(colonist: Object, reason: String) -> void:
+	if colonist == null:
+		return
+	_release_auto(colonist, reason)
+
+
+func _note(colonist_id: String, text: String) -> void:
+	if colonist_id == "":
+		return
+	if text == "":
+		_work_notes.erase(colonist_id)
+		return
+	_work_notes[colonist_id] = text
+	_note_history.append({"id": colonist_id, "text": text, "t": simulation_time()})
+	if _note_history.size() > 512:
+		_note_history.pop_front()
+	var colonist: Object = _colonist_by_id(colonist_id)
+	if colonist != null:
+		colonist.set("auto_note", text)
+
+
+## Read-only reason log. `colonist_id` "" returns every entry.
+func work_note_history(colonist_id: String = "") -> Array:
+	if colonist_id == "":
+		return _note_history.duplicate(true)
+	var out: Array = []
+	for entry in _note_history:
+		if str((entry as Dictionary).get("id", "")) == colonist_id:
+			out.append((entry as Dictionary).duplicate(true))
+	return out
+
+
+## True when `text` appears (substring) in any recorded reason for that colonist.
+func work_note_contains(colonist_id: String, text: String) -> bool:
+	for entry in work_note_history(colonist_id):
+		if str((entry as Dictionary).get("text", "")).contains(text):
+			return true
+	return false
+
+
+func _dispatch_order(ids: Array) -> Array:
+	var entries: Array = []
+	for id in ids:
+		var best: int = 99
+		for job in WorkSettings.KNOWN_JOBS:
+			var p: int = int(work_settings.call("job_priority", str(id), str(job)))
+			if p > 0 and p < best:
+				best = p
+		entries.append({"id": str(id), "best": best})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["best"]) != int(b["best"]):
+			return int(a["best"]) < int(b["best"])
+		return str(a["id"]) < str(b["id"]))
+	var ordered: Array = []
+	for entry in entries:
+		ordered.append(str((entry as Dictionary)["id"]))
+	return ordered
+
+
+func _dispatch_pass() -> void:
+	if _load_failed or work_settings == null or scheduler == null:
+		return
+	if colony == null or _colonists.is_empty():
+		return
+	var ids: Array = _stable_ids()
+	var duplicates: Array = duplicate_stable_ids()
+	if not duplicates.is_empty():
+		if not _duplicate_ids_reported:
+			_duplicate_ids_reported = true
+			push_error("[ColonyExploration] duplicate colonist id(s): %s; automatic work dispatch disabled" % str(duplicates))
+		for id in duplicates:
+			_note(str(id), "duplicate colonist id: work dispatch disabled")
+		return
+	_duplicate_ids_reported = false
+	_dispatch_passes += 1
+
+	var candidates: Array = _work_candidates(ids)
+	if candidates.is_empty():
+		# A colonist that is already working has no reason to be told there is
+		# nothing to do: the candidate list only holds *free* targets, so the
+		# targets its own reservation hides are exactly the ones it is busy with.
+		for id in ids:
+			if _is_busy(str(id)):
+				continue
+			if not _work_notes.has(str(id)):
+				_note(str(id), str(scheduler.REASON_NO_TARGET))
+		return
+
+	for id in _dispatch_order(ids):
+		var colonist: Object = _colonist_by_id(str(id))
+		if colonist == null:
+			continue
+		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
+			continue
+		var priorities: Dictionary = {
+			WorkSettings.JOB_MINING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_MINING)),
+			WorkSettings.JOB_RESEARCH: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_RESEARCH)),
+		}
+		if int(priorities[WorkSettings.JOB_MINING]) <= 0 and int(priorities[WorkSettings.JOB_RESEARCH]) <= 0:
+			_note(str(id), "all jobs off")
+			continue
+		var ranked: Array = scheduler.call("rank_candidates", candidates, priorities)
+		if ranked.is_empty():
+			_note(str(id), str(scheduler.REASON_NO_TARGET))
+			continue
+		var assigned: bool = false
+		var attempts: int = 0
+		for candidate in ranked:
+			if attempts >= WORK_MAX_PATH_ATTEMPTS:
+				break
+			var entry: Dictionary = candidate as Dictionary
+			var key: String = str(entry.get("key", ""))
+			if bool(scheduler.call("is_claimed_by_other", key, str(id))):
+				continue
+			attempts += 1
+			if _assign_work(colonist, str(id), entry):
+				assigned = true
+				break
+		if assigned:
+			_note(str(id), "")
+
+
+## True when the colonist already owns a target (automatic or manual). Used to
+## keep dispatch bookkeeping from overwriting the reason of a busy colonist.
+func _is_busy(colonist_id: String) -> bool:
+	var colonist: Object = _colonist_by_id(colonist_id)
+	if colonist == null:
+		return false
+	return bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
+
+
+## Build the bounded candidate list for this pass. Mining candidates come from
+## ExplorationState's remember-only ore index, so a tile the colony never saw
+## cannot become a work target; the live chunk is never consulted here.
+func _work_candidates(ids: Array) -> Array:
+	var any_mining: bool = false
+	var any_research: bool = false
+	for id in ids:
+		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_MINING)) > 0:
+			any_mining = true
+		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_RESEARCH)) > 0:
+			any_research = true
+	var out: Array = []
+	if any_mining:
+		out.append_array(_mining_candidates())
+	if any_research:
+		out.append_array(_research_candidates())
+	return out
+
+
+func _mining_candidates() -> Array:
+	var out: Array = []
+	if fog == null:
+		return out
+	var tiles: Array = fog.state.call("remembered_ore_tiles")
+	var scanned: int = 0
+	for tile_v in tiles:
+		if scanned >= MAX_ORE_CANDIDATES:
+			break
+		var tile: Vector2i = tile_v as Vector2i
+		var memory: Dictionary = fog.state.call("get_remembered_ore", tile)
+		if int(memory.get("ore_id", 0)) <= 0:
+			continue
+		if int(memory.get("ore_remaining", 0)) <= 0:
+			continue
+		scanned += 1
+		var key: String = "mine:%d,%d" % [tile.x, tile.y]
+		if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES:
+			continue
+		if str(scheduler.call("owner_of", key)) != "":
+			continue
+		out.append({
+			"key": key,
+			"job": WorkSettings.JOB_MINING,
+			"tile": tile,
+			"remembered_remaining": int(memory.get("ore_remaining", 0)),
+		})
+	return out
+
+
+func _research_candidates() -> Array:
+	var out: Array = []
+	if colony == null:
+		return out
+	var available: Array = colony.call("available_research")
+	if available.is_empty():
+		return out
+	var benches: Array = colony.call("buildings_of_type", BuildingTypesScript.TYPE_RESEARCH_BENCH)
+	if benches.is_empty():
+		return out
+	# Lowest stable building id, so two benches produce the same target twice
+	# only if the first one disappears. No nearest-bench search: that would be a
+	# second unbounded path campaign per dispatch pass.
+	var bench_id: String = str(benches[0])
+	var interact: Vector2i = colony.call("building_interact_tile", bench_id)
+	var count: int = 0
+	for tech_v in available:
+		if count >= MAX_RESEARCH_CANDIDATES:
+			break
+		var tech: String = str(tech_v)
+		var key: String = "research:%s" % tech
+		if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES:
+			continue
+		if str(scheduler.call("owner_of", key)) != "":
+			continue
+		out.append({
+			"key": key,
+			"job": WorkSettings.JOB_RESEARCH,
+			"tile": interact,
+			"tech": tech,
+			"building": bench_id,
+		})
+		count += 1
+	return out
+
+
+## Reserve, plan and command one work target. Returns false (after releasing the
+## reservation) when the target is unreachable, so the caller can try the next
+## ranked candidate.
+func _assign_work(colonist: Object, colonist_id: String, candidate: Dictionary) -> bool:
+	var key: String = str(candidate.get("key", ""))
+	var job: String = str(candidate.get("job", ""))
+	if not bool(scheduler.call("claim", key, colonist_id)):
+		return false
+	var from_tile: Vector2i = colonist.call("world_tile")
+	var target_tile: Vector2i = candidate.get("tile", Vector2i.ZERO)
+	var plan: Dictionary = {}
+	if job == WorkSettings.JOB_MINING:
+		plan = _plan_adjacent(from_tile, target_tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET)
+	else:
+		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		scheduler.call("release", key, colonist_id)
+		_note(colonist_id, "unreachable: %s" % str(plan.get("reason", "no path")))
+		return false
+	var approach: Vector2i = plan.get("goal", target_tile)
+	var final_pos: Vector2 = ExplorationScript.tile_center_world(approach)
+	var ok: bool = false
+	if job == WorkSettings.JOB_MINING:
+		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
+			"mine", target_tile, "", "", WORK_PATH_BUDGET, "auto"))
+	else:
+		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
+			"research", target_tile, str(candidate.get("building", "")), str(candidate.get("tech", "")),
+			WORK_PATH_BUDGET, "auto"))
+	if not ok:
+		scheduler.call("release", key, colonist_id)
+		_note(colonist_id, "command rejected: %s" % str(colonist.get("path_failure")))
+		return false
+	_auto_assignments[colonist_id] = {"key": key, "job": job, "tile": target_tile}
+	_work_notes.erase(colonist_id)
+	colonist.set("auto_note", "")
+	return true
+
+
+## Path to a cell adjacent to `target` (mining: never stand on the ore tile).
+## The eight neighbours are ordered by the navigation service's octile estimate,
+## then by (y, x); only the first `probes` are actually path-searched, which is
+## the bounded part of "use real path cost, not straight-line distance".
+func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: int) -> Dictionary:
+	var ordered: Array = []
+	for offset in APPROACH_ORDER:
+		var tile: Vector2i = target + offset
+		var estimate: Dictionary = navigation.call("estimate_cost", from_tile, tile)
+		ordered.append({"tile": tile, "cost": float(estimate.get("cost", 0.0))})
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ca: float = float(a["cost"])
+		var cb: float = float(b["cost"])
+		if absf(ca - cb) > 0.0001:
+			return ca < cb
+		var ta: Vector2i = a["tile"]
+		var tb: Vector2i = b["tile"]
+		if ta.y != tb.y:
+			return ta.y < tb.y
+		return ta.x < tb.x)
+	var limit: int = clampi(probes, 1, ordered.size())
+	var last_reason: String = "no candidate approach cell"
+	for i in limit:
+		var candidate: Dictionary = ordered[i]
+		var result: Dictionary = find_path(from_tile, candidate["tile"] as Vector2i, budget)
+		if bool(result.get("ok", false)):
+			return {"ok": true, "path": result.get("path", []), "goal": candidate["tile"], "cost": float(result.get("cost", 0.0))}
+		last_reason = str(result.get("status", "no_path")) + ": " + str(result.get("reason", ""))
+	return {"ok": false, "reason": last_reason}
+
+
+## Path straight to a walkable interaction cell (research: the bench's interact
+## tile is a normal floor cell the colonist stands on).
+func _plan_direct(from_tile: Vector2i, target: Vector2i, budget: int) -> Dictionary:
+	var result: Dictionary = find_path(from_tile, target, budget)
+	if bool(result.get("ok", false)):
+		return {"ok": true, "path": result.get("path", []), "goal": target, "cost": float(result.get("cost", 0.0))}
+	return {"ok": false, "reason": str(result.get("status", "no_path")) + ": " + str(result.get("reason", ""))}
+
+
+## Keep the worker chunk and the target chunk simulated while a colonist moves
+## or works there. Recomputed every frame from live targets, so a finished job
+## releases its pins on the same frame.
+func _sync_simulation_pins() -> void:
+	if _streamer == null or not _streamer.has_method("set_simulation_chunks"):
+		return
+	var pins: Array = []
+	for colonist in _colonists:
+		var c: Object = colonist as Object
+		if c == null or not is_instance_valid(c):
+			continue
+		if not bool(c.get("has_move_target")) and not bool(c.get("has_work_target")):
+			continue
+		var here_tile: Vector2i = c.call("world_tile")
+		pins.append(ChunkCoordsScript.world_to_chunk(here_tile))
+		if bool(c.get("has_work_target")):
+			pins.append(ChunkCoordsScript.world_to_chunk(c.get("work_tile") as Vector2i))
+		if bool(c.get("has_move_target")):
+			var goal: Vector2i = Vector2i.ZERO
+			if bool(c.get("path_active")):
+				goal = c.get("path_goal_tile") as Vector2i
+			else:
+				goal = ExplorationScript.world_pos_to_tile(c.get("move_target") as Vector2)
+			pins.append(ChunkCoordsScript.world_to_chunk(goal))
+	_streamer.call("set_simulation_chunks", pins)
+
+
+## --- SDD-01: work policy API (HUD / tests / hotkeys) -----------------------
+
+func set_work_priority(colonist_id: String, job: String, value: int) -> bool:
+	if work_settings == null:
+		return false
+	if not bool(work_settings.call("set_priority", colonist_id, job, value)):
+		return false
+	if value <= 0:
+		_stop_job_for(colonist_id, job)
+	return true
+
+
+## Turning a job off must not leave a colonist silently working it. Only the
+## matching job is stopped; raising or lowering a priority never interrupts a
+## running cycle (the next selection uses the new value).
+func _stop_job_for(colonist_id: String, job: String) -> void:
+	var assignment: Variant = _auto_assignments.get(colonist_id, null)
+	if assignment == null:
+		return
+	if str((assignment as Dictionary).get("job", "")) != job:
+		return
+	var colonist: Object = _colonist_by_id(colonist_id)
+	if colonist != null:
+		colonist.call("stop")
+	_release_auto_by_id(colonist_id, str((assignment as Dictionary).get("key", "")))
+	_note(colonist_id, "%s disabled" % job)
+
+
+func set_selected_work_priority(job: String, value: int) -> bool:
+	if _selected == null:
+		return false
+	return set_work_priority(str((_selected as Object).get("stable_id")), job, value)
+
+
+func cycle_work_priority(colonist_id: String, job: String) -> int:
+	if work_settings == null:
+		return 0
+	var current: int = int(work_settings.call("job_priority", colonist_id, job))
+	var next: int = current + 1
+	if next > WorkSettings.MAX_PRIORITY:
+		next = 0
+	set_work_priority(colonist_id, job, next)
+	return next
+
+
+func get_work_priority(colonist_id: String, job: String) -> int:
+	if work_settings == null:
+		return 0
+	return int(work_settings.call("job_priority", colonist_id, job))
+
+
+## Read-only view used by the HUD and the driver. One row per colonist in scene
+## order, with the stable id first so no assertion depends on array position.
+func work_report() -> Array:
+	var rows: Array = []
+	for i in _colonists.size():
+		var c: Object = _colonists[i] as Object
+		var id: String = str(c.get("stable_id"))
+		var has_work: bool = bool(c.get("has_work_target"))
+		var has_move: bool = bool(c.get("has_move_target"))
+		var state: String = "idle"
+		if has_work and has_move:
+			state = "moving to work"
+		elif has_work:
+			state = "working"
+		elif has_move:
+			state = "moving"
+		var source: String = str(c.get("work_source"))
+		if source == "manual" and (has_work or has_move):
+			state = "manual " + state
+		var assignment: Dictionary = _auto_assignments.get(id, {})
+		rows.append({
+			"index": i,
+			"id": id,
+			"state": state,
+			"job": str(c.get("work_kind")) if has_work else str(assignment.get("job", "")),
+			"target": c.get("work_tile") if has_work else assignment.get("tile", Vector2i.ZERO),
+			"tech": str(c.get("work_tech")),
+			"building": str(c.get("work_building_id")),
+			"auto": assignment.size() > 0,
+			"manual": _manual_claims.has(id),
+			"claimed_key": str(assignment.get("key", "")),
+			"progress": float(c.call("work_progress_fraction")),
+			"mining": int(work_settings.call("job_priority", id, WorkSettings.JOB_MINING)) if work_settings != null else 0,
+			"research": int(work_settings.call("job_priority", id, WorkSettings.JOB_RESEARCH)) if work_settings != null else 0,
+			"reason": str(_work_notes.get(id, "")),
+		})
+	return rows
+
+
+func work_claims() -> Dictionary:
+	return scheduler.call("claims_snapshot") if scheduler != null else {}
+
+
+func work_dispatch_stats() -> Dictionary:
+	return {
+		"passes": _dispatch_passes,
+		"claims": int(scheduler.call("claim_count")) if scheduler != null else 0,
+		"assignments": _auto_assignments.size(),
+		"manual_claims": _manual_claims.size(),
+		"interval": WORK_DISPATCH_INTERVAL,
+		"max_path_attempts": WORK_MAX_PATH_ATTEMPTS,
+		"duplicates": duplicate_stable_ids(),
+		"failed_targets": _failed_targets.size(),
+		"paused": is_simulation_paused(),
+	}
+
+
+func colonist_id_of(index: int) -> String:
+	if index < 0 or index >= _colonists.size():
+		return ""
+	return str((_colonists[index] as Object).get("stable_id"))
+
+
+func colonist_index_by_id(colonist_id: String) -> int:
+	for i in _colonists.size():
+		if str((_colonists[i] as Object).get("stable_id")) == colonist_id:
+			return i
+	return -1
+
+
+## Test/diagnostic hook: run one dispatch pass now instead of waiting for the
+## interval. A paused world refuses, exactly like the periodic path, so a test
+## cannot use this to "prove" dispatch works while time is frozen.
+func debug_dispatch_now() -> int:
+	_dispatch_timer = 0.0
+	if _load_failed or work_settings == null or scheduler == null:
+		return 0
+	if is_simulation_paused():
+		return int(scheduler.call("claim_count"))
+	_dispatch_pass()
+	return int(scheduler.call("claim_count"))
+
+
+## Test hook: which stable id owns a target key ("" when free).
+func debug_claim_owner(key: String) -> String:
+	return str(scheduler.call("owner_of", key)) if scheduler != null else ""
+
+
+## Test hook: the note text the HUD would print for one colonist.
+func debug_work_note(colonist_id: String) -> String:
+	return str(_work_notes.get(colonist_id, ""))
+
+
+func debug_failures_for(key: String) -> int:
+	return int(_failed_targets.get(key, 0))
+
+
+## Test hook: park the camera somewhere and stop following, to prove work keeps
+## running off-screen.
+func debug_move_camera(world_pos: Vector2) -> void:
+	enable_camera_follow = false
+	if _camera != null:
+		_camera.global_position = world_pos
+
+
+## Test hook: drop every command and reservation so the next dispatch starts
+## from a known state. Gameplay never needs this; a load does the same thing.
+func debug_reset_work_state() -> void:
+	for colonist in _colonists:
+		(colonist as Object).call("stop")
+		(colonist as Object).set("auto_note", "")
+	_reset_runtime_work_state()
+
+
+## Test hook: block/unblock one tile through the shared Walkability service, so
+## "the world changed under the path" is reproducible without a second code path.
+func debug_block_tile(tile: Vector2i) -> bool:
+	if walkability == null:
+		return false
+	walkability.call("set_dynamic_blocked", tile, true)
+	return true
+
+
+func debug_unblock_tile(tile: Vector2i) -> bool:
+	if walkability == null:
+		return false
+	walkability.call("set_dynamic_blocked", tile, false)
+	return true
+
+
+func debug_reset_dynamic_blocks() -> void:
+	if walkability != null:
+		walkability.call("clear_dynamic_blocks")
+
+
+## Which chunks are currently pinned for simulation (evidence + tests).
+func pinned_chunk_keys() -> Array:
+	if _streamer == null or not _streamer.has_method("pinned_chunk_keys"):
+		return []
+	return _streamer.call("pinned_chunk_keys")
 
 
 ## --- Simulation clock controls / read-only views -------------------------
@@ -346,6 +1200,28 @@ func _decode_world_time(value: Variant) -> float:
 	return decoded
 
 
+func _keycode_to_level(keycode: int) -> int:
+	match keycode:
+		KEY_0, KEY_KP_0:
+			return 0
+		KEY_1, KEY_KP_1:
+			return 1
+		KEY_2, KEY_KP_2:
+			return 2
+		KEY_3, KEY_KP_3:
+			return 3
+		KEY_4, KEY_KP_4:
+			return 4
+	return 0
+
+
+## `research` is true for Shift+digit. Off (0) is a legal level and stops a
+## running automatic job of that kind; other levels only affect future picks.
+func _apply_priority_hotkey(level: int, research: bool) -> void:
+	var job: String = WorkSettings.JOB_RESEARCH if research else WorkSettings.JOB_MINING
+	set_selected_work_priority(job, level)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		# Prototype build/research hotkeys (see docs): B place bench, X demolish,
@@ -366,6 +1242,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				var bench: Dictionary = building_at(tile)
 				if not bench.is_empty():
 					command_selected_research_next(str(bench.get("id", "")))
+			# Work policy for the selected colonist: 0..4 with 1 the highest and
+			# 4 the lowest. Plain digits set mining, Shift+digit sets research.
+			KEY_0, KEY_1, KEY_2, KEY_3, KEY_4:
+				_apply_priority_hotkey(_keycode_to_level(kb.keycode), kb.shift_pressed)
+			KEY_KP_0, KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4:
+				_apply_priority_hotkey(_keycode_to_level(kb.keycode), kb.shift_pressed)
 		return
 	if not (event is InputEventMouseButton):
 		return
@@ -403,6 +1285,12 @@ func command_selected_move(world_pos: Vector2) -> bool:
 	var result: Dictionary = find_path(start_tile, goal_tile, MOVE_PATH_BUDGET)
 	if not bool(result.get("ok", false)):
 		return false
+	# The player's order wins: free the reservation before the walk starts so the
+	# scheduler cannot re-claim this target while the manual command runs.
+	_detach_auto(_selected, "manual move")
+	# A move also ends whatever manual work target this colonist was holding, so
+	# the ore tile or tech becomes available to the scheduler again.
+	_release_manual(str((_selected as Object).get("stable_id")))
 	return bool((_selected as Object).call("command_path", result.get("path", []), world_pos, goal_tile, MOVE_PATH_BUDGET))
 
 
@@ -446,8 +1334,23 @@ func mine_approach_tile(ore_tile: Vector2i, from_pos: Vector2) -> Vector2i:
 func command_selected_mine(ore_tile: Vector2i) -> bool:
 	if _selected == null or not is_mineable_ore(ore_tile):
 		return false
-	var approach: Vector2i = mine_approach_tile(ore_tile, (_selected as Node2D).global_position)
-	(_selected as Object).call("command_mine", ore_tile, ExplorationScript.tile_center_world(approach))
+	var from_tile: Vector2i = (_selected as Object).call("world_tile")
+	var plan: Dictionary = _plan_adjacent(from_tile, ore_tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		return false
+	var approach: Vector2i = plan.get("goal", ore_tile)
+	var colonist_id: String = str((_selected as Object).get("stable_id"))
+	_detach_auto(_selected, "manual mining")
+	# Manual work reserves the target exactly like automatic work does, so a
+	# second colonist cannot be dispatched onto the same ore tile.
+	if not _claim_manual(colonist_id, "mine:%d,%d" % [ore_tile.x, ore_tile.y]):
+		_note(colonist_id, "target already ordered by another colonist")
+		return false
+	if not bool((_selected as Object).call("command_work_path", plan.get("path", []),
+			ExplorationScript.tile_center_world(approach), approach, "mine", ore_tile, "", "",
+			MOVE_PATH_BUDGET, "manual")):
+		_release_manual(colonist_id)
+		return false
 	return true
 
 
@@ -473,20 +1376,61 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	_apply_mining_cycle(colonist, tile)
 
 
+func _auto_key_of(colonist: Object) -> String:
+	var assignment: Variant = _auto_assignments.get(str(colonist.get("stable_id")), null)
+	if assignment == null:
+		return ""
+	return str((assignment as Dictionary).get("key", ""))
+
+
+## Cancel a work target that could not commit. The reason is recorded for the
+## HUD, the automatic reservation is dropped, and the target is charged one
+## failure so a permanently stale memory cannot re-trigger the same cycle.
+func _fail_work_target(colonist: Object, reason: String) -> void:
+	var key: String = _auto_key_of(colonist)
+	if key != "":
+		_failed_targets[key] = int(_failed_targets.get(key, 0)) + 1
+	# Repaint/refresh the memory while the colonist is standing next to the tile:
+	# if the remembered ore was stale, this is what makes the next pass agree
+	# with the world instead of repeating the same doomed assignment.
+	if fog != null:
+		fog.call("refresh_visible")
+	colonist.call("cancel_work")
+	if key != "":
+		_release_auto(colonist, reason)
+	else:
+		# A manual order has no automatic assignment to release, but the player
+		# still needs to see why the ordered work stopped.
+		_note(str(colonist.get("stable_id")), reason)
+
+
+## True when `tile` is one of the eight interaction neighbours of `target`.
+## Mining is credited only from an adjacent cell: a colonist that lost its path
+## may never take ore from a tile it is not standing next to.
+func _is_adjacent_to(here: Vector2i, target: Vector2i) -> bool:
+	var delta: Vector2i = here - target
+	return maxi(absi(delta.x), absi(delta.y)) == 1
+
+
 func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
 	if _streamer == null or fog == null:
-		colonist.call("cancel_work")
+		_fail_work_target(colonist, "world unavailable")
+		return
+	var here: Vector2i = colonist.call("world_tile")
+	if not _is_adjacent_to(here, tile):
+		_fail_work_target(colonist, "not adjacent to the ore tile")
 		return
 	if int(fog.state.call("get_state", tile)) != ExplorationScript.VISIBLE:
-		colonist.call("cancel_work")
+		_fail_work_target(colonist, "ore is no longer visible")
 		return
 	var result: Dictionary = _streamer.call("mine_surface_ore", tile)
 	if not bool(result.get("ok", false)):
-		colonist.call("cancel_work")
+		_fail_work_target(colonist, "ore target is no longer minable: " + str(result.get("reason", "")))
 		return
 	fog.call("refresh_visible")
 	if bool(result.get("depleted", false)):
 		colonist.call("cancel_work")
+		_release_auto(colonist, "ore depleted")
 
 
 ## MVP-02C-A research cycle. The bench, the tech and the prerequisite chain are
@@ -494,28 +1438,35 @@ func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
 ## have finished the tech meanwhile, and a demolished bench must stop the work.
 func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 	if colony == null:
-		colonist.call("cancel_work")
+		_fail_work_target(colonist, "colony state unavailable")
 		return
 	var building_id: String = str(colonist.get("work_building_id"))
 	var tech_id: String = str(colonist.get("work_tech"))
 	var record: Dictionary = colony.call("get_building", building_id)
 	if record.is_empty():
-		colonist.call("cancel_work")
+		_fail_work_target(colonist, "research bench was removed")
 		return
 	if str(record.get("type", "")) != BuildingTypesScript.TYPE_RESEARCH_BENCH:
-		colonist.call("cancel_work")
+		_fail_work_target(colonist, "target is not a research bench")
 		return
 	if (colony.call("building_interact_tile", building_id) as Vector2i) != tile:
-		colonist.call("cancel_work")
+		_fail_work_target(colonist, "research bench moved")
+		return
+	# Research is credited only from the bench's own interaction cell. A colonist
+	# that never arrived (for example because its path could not be re-planned)
+	# must not submit seconds from a distance.
+	if (colonist.call("world_tile") as Vector2i) != tile:
+		_fail_work_target(colonist, "not at the research bench interaction cell")
 		return
 	var work_period: float = float(colonist.get("work_period"))
 	var result: Dictionary = colony.call("add_research_seconds", tech_id, work_period)
 	if not bool(result.get("ok", false)):
-		colonist.call("cancel_work")
+		_fail_work_target(colonist, "research target is no longer available")
 		return
 	if bool(result.get("completed", false)):
-		# Nothing left to do on this node; the player picks the next one.
+		# Nothing left to do on this node; the scheduler picks the next one.
 		colonist.call("cancel_work")
+		_release_auto(colonist, "research complete")
 
 
 ## --- MVP-02C-A: buildings and research -------------------------------------
@@ -543,8 +1494,10 @@ func demolish_building(building_id: String) -> bool:
 		var c: Object = colonist
 		if str(c.get("work_building_id")) == building_id:
 			c.call("cancel_work")
+			_release_auto(c, "research bench demolished")
 		elif str(c.get("work_kind")) == "research" and (c.get("work_tile") as Vector2i) == interact:
 			c.call("cancel_work")
+			_release_auto(c, "research bench demolished")
 	return true
 
 
@@ -571,7 +1524,22 @@ func command_selected_research(building_id: String, tech_id: String) -> Dictiona
 	if not bool(colony.call("can_research", tech_id)):
 		return {"ok": false, "tile": Vector2i.ZERO, "error": "research '%s' is not available" % tech_id}
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
-	(_selected as Object).call("command_research", interact, ExplorationScript.tile_center_world(interact), building_id, tech_id)
+	var from_tile: Vector2i = (_selected as Object).call("world_tile")
+	var plan: Dictionary = _plan_direct(from_tile, interact, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		return {"ok": false, "tile": interact, "error": "research bench is unreachable: " + str(plan.get("reason", ""))}
+	_detach_auto(_selected, "manual research")
+	var colonist_id: String = str((_selected as Object).get("stable_id"))
+	# Same exclusivity rule as mining: the player's tech is reserved while the
+	# manual order runs, so a second colonist cannot be dispatched onto it.
+	if not _claim_manual(colonist_id, "research:%s" % tech_id):
+		_note(colonist_id, "target already ordered by another colonist")
+		return {"ok": false, "tile": interact, "error": "research target is already ordered by another colonist"}
+	if not bool((_selected as Object).call("command_work_path", plan.get("path", []),
+			ExplorationScript.tile_center_world(interact), interact, "research", interact, building_id, tech_id,
+			MOVE_PATH_BUDGET, "manual")):
+		_release_manual(colonist_id)
+		return {"ok": false, "tile": interact, "error": "research command rejected"}
 	return {"ok": true, "tile": interact, "error": ""}
 
 
@@ -648,10 +1616,11 @@ func _serialize_fog() -> Dictionary:
 ## the same way: a slot switch commits each slot with its own colony state.
 ## `world_time_value` is the target slot's own clock: a cross-slot commit must
 ## never copy the live slot's accumulated time into another save.
-func _commit_session(session: Object, exploration: Dictionary, colony_data: Variant = null, world_time_value: float = -1.0) -> bool:
+func _commit_session(session: Object, exploration: Dictionary, colony_data: Variant = null, world_time_value: float = -1.0, work_data: Variant = null) -> bool:
 	if session == null:
 		return false
 	var colony_to_write: Object = colony if colony_data == null else (colony_data as Object)
+	var work_to_write: Object = work_settings if work_data == null else (work_data as Object)
 	var time_to_write: float = simulation_time() if world_time_value < 0.0 else world_time_value
 	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
 		_streamer.call("stage_modified_chunks")
@@ -660,7 +1629,7 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 		collected = _streamer.call("collect_modified_chunks")
 	if not collected.is_empty():
 		session.call("stage_chunks", collected)
-	return bool(session.call("save_world", _camera_chunk(), time_to_write, {}, [], exploration, colony_to_write))
+	return bool(session.call("save_world", _camera_chunk(), time_to_write, {}, [], exploration, colony_to_write, work_to_write))
 
 
 ## Save into `slot` using that slot's own persistent session.
@@ -709,6 +1678,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 	var target: Object = WorldSaveScript.new(slot)
 	var target_exploration: Dictionary = {}
 	var target_colony: Object = ColonyStateScript.new()
+	var target_work: Object = WorkSettingsScript.new()
 	var target_time: float = 0.0
 	if bool(target.call("has_save_file")):
 		var loaded: Dictionary = target.call("load_world")
@@ -723,6 +1693,11 @@ func _switch_slot_and_save(slot: String) -> bool:
 		var loaded_colony: Variant = loaded.get("colony_state", null)
 		if loaded_colony != null and loaded_colony is Object:
 			target_colony = loaded_colony
+		var loaded_work: Variant = loaded.get("work_settings", null)
+		if loaded_work == null or not (loaded_work is Object) or not _prepare_work_settings(loaded_work):
+			_last_switch_error = "target slot '%s' has unreadable work settings" % slot
+			return false
+		target_work = loaded_work
 		target_time = _decode_world_time(loaded.get("world_time", 0.0))
 		if target_time < 0.0:
 			_last_switch_error = "target slot '%s' has an invalid world_time" % slot
@@ -738,7 +1713,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 
 	# 4) Commit the target slot with the target slot's own exploration and colony
 	#    data: the previous slot's buildings must never follow the switch.
-	if not _commit_session(target, target_exploration, target_colony, target_time):
+	if not _commit_session(target, target_exploration, target_colony, target_time, target_work):
 		_last_switch_error = "target slot '%s' could not be saved: %s" % [
 			slot, str(target.call("last_save_error"))
 		]
@@ -752,6 +1727,9 @@ func _switch_slot_and_save(slot: String) -> bool:
 	#    Only after the target file was verified do we adopt its time.
 	apply_exploration(target_exploration)
 	colony = target_colony
+	work_settings = target_work
+	# The reservations of the previous slot must not follow the switch.
+	_reset_runtime_work_state()
 	_apply_saved_world_time(target_time)
 	return true
 
@@ -795,6 +1773,12 @@ func load_slot(slot: String) -> Dictionary:
 		result["error"] = _load_failed_error
 		return result
 	colony = loaded_colony
+	var loaded_work: Variant = result.get("work_settings", null)
+	if loaded_work == null or not (loaded_work is Object) or not _adopt_work_settings(loaded_work):
+		_enter_load_failure("validated work settings could not be applied after load_slot")
+		result["ok"] = false
+		result["error"] = _load_failed_error
+		return result
 	var restored_time: float = _decode_world_time(result.get("world_time", 0.0))
 	if restored_time < 0.0:
 		_enter_load_failure("save slot has an invalid world_time")
@@ -804,6 +1788,7 @@ func load_slot(slot: String) -> Dictionary:
 	_apply_saved_world_time(restored_time)
 	for colonist in _colonists:
 		(colonist as Object).call("cancel_work")
+	_reset_runtime_work_state()
 	if _streamer != null:
 		_streamer.set_process(true)
 	return result
@@ -922,6 +1907,15 @@ func teleport_colonist(index: int, world_pos: Vector2) -> void:
 	(colonist as Node2D).global_position = world_pos
 	if _camera != null and _selected == colonist:
 		_camera.global_position = world_pos
+
+
+## Test helper: move a colonist *without* touching its current command. This is
+## the only way to prove that a commit is refused because of where the colonist
+## stands -- `teleport_colonist()` stops the work first, which would hide it.
+func debug_move_colonist_keep_work(index: int, world_pos: Vector2) -> void:
+	if index < 0 or index >= _colonists.size():
+		return
+	(_colonists[index] as Node2D).global_position = world_pos
 
 
 ## Test helper: query the fog state of a world tile.
@@ -1049,6 +2043,9 @@ func colonist_navigation_state(index: int) -> Dictionary:
 		"path_active": bool(c.get("path_active")),
 		"path_index": int(c.get("path_index")),
 		"path_length": (c.get("path_tiles") as Array).size(),
+		# The colonist's own route: already walked or about to be walked, so this
+		# is not a fog leak (it never exposes terrain the colony cannot see).
+		"path_tiles": (c.get("path_tiles") as Array).duplicate(),
 		"path_goal_tile": c.get("path_goal_tile"),
 		"path_failure": str(c.get("path_failure")),
 		"path_replans": int(c.get("path_replans")),

@@ -2,7 +2,7 @@
 
 **日期：2026-12-02**  
 **基线：** 当前默认分支 main 的只读源码与现有 SDD 草案。  
-**状态：** 初始为源码级差距摸底；Issue #13（PR #14）与本轮 SDD-09 最小导航实施已由本地 Godot 实测验证，下面对应条目已更新为已实现 / 仍有剩余差距。该矩阵仍不是独立第二会话审查。  
+**状态：** 初始为源码级差距摸底；Issue #13（PR #14）、SDD-09 最小导航与 Issue #16（SDD-01 最小自主工作）已由本地 Godot 实测验证，下面对应条目已更新为已实现 / 仍有剩余差距。该矩阵仍不是独立第二会话审查。  
 **统一规格索引：** [SDD-INDEX.md](../SDD-INDEX.md)  
 **统一跟踪：** [Issue #12](https://github.com/Love-DC/Unbroken-Frontier/issues/12)
 
@@ -15,6 +15,7 @@
 | ~~Blocker（系统底座）~~ **已实现** | 世界时间存档字段始终写入 0.0 | Issue #13 / PR #14：`SimulationClock` + `_commit_session()` 写真实 `world_time`；冷启动 8/8 | 已解决；见 `docs/technical/evidence/issue-13/` |
 | ~~High~~ **已实现** | 殖民者移动和工作直接使用自身 `_process(delta)` | Issue #13 / PR #14：`colonist.simulate(simulation_delta)`，暂停帧 no-op | 已解决；工作周期进度本身仍未持久化 |
 | ~~High~~ **最小版本已实现** | 没有网格导航、障碍检查和可达性服务 | 本轮：`walkability.gd` + `navigation_service.gd` + 直接移动路径跟随；21/21 headless、22/22 graphical | 玩家移动已寻路；工作/施工/怪物接入仍待各自 SDD |
+| ~~High~~ **最小版本已实现** | 殖民者没有稳定 ID、个人工作优先级和自主调度 | Issue #16：`work_settings.gd` + `work_scheduler.gd` + 调度循环；44/5/4/2 项新测试与 637 项回归断言全通过 | 自主采矿/研究闭环已打通；生存需求状态门与更多工作提供者仍待后续 SDD |
 | High | 资源数据只支持有限的专用数组，不能直接当通用物品系统 | scripts/world/chunk_data.gd:21-24,134-142 | 地面堆目前是每格一个矿物 ID/数量通道；不能直接支持同格多类型物品、携带物、存储容器 |
 | High | 建筑数据仍为即时、免费注册/放置 | scripts/world/colony_state.gd:27,100-124；building_types.gd 目前仅研究台可放置 | 没有施工蓝图、材料需求/消耗、施工进度、耐久或摧毁状态 |
 | Medium | 存档版本仍是根版本 3、殖民地 schema 1 | world_save.gd:31-38、colony_state.gd:27 | 后续新增殖民者、物品、施工、腐化、怪物状态必须有增量迁移 |
@@ -68,19 +69,31 @@
 
 ### 已有能力
 
-- Colonist 当前支持 command_move、command_mine、command_research。
+- Colonist 支持 command_move、command_mine、command_research，并新增 `command_work_path()`（真实 A* 路径的工作移动）。
 - 同一殖民者一次只有一个工作目标。
-- 当前研究/采矿周期完成后通过信号由控制器验证和提交；未完成周期不会产生资源。
-- 殖民者节点没有稳定持久化 ID、个人工作优先级和自动工作调度。
+- 研究/采矿周期完成后通过信号由控制器验证和提交；未完成周期不会产生资源。
+- ~~殖民者节点没有稳定持久化 ID、个人工作优先级和自动工作调度。~~ **已由 Issue #16 完成**：稳定 ID（`colonist_id` → 节点名 → `colonist@<instance_id>`，重复 ID 阻断调度）、`WorkSettings`（0=关闭、1..4 优先级）、`WorkScheduler`（稳定目标键预留）、中央调度（0.4 s 间隔、有界候选与路径尝试）、直接命令抢占、离屏区块 pin、`work_settings` 存档字段与 v1 迁移。
 
-### 必须新增
+### 已实现（Issue #16 / `bf43225`）
 
-- 稳定殖民者 ID 和长期工作政策存档；
-- 工作提供者/工作目标查询接口；
-- 目标预留、过期释放、重复提交保护；
-- 自动任务选择、优先级和移动成本排序；
-- 直接命令覆盖自动工作；
-- 与 SDD-07 的危急状态门集成。
+- 稳定殖民者 ID 与长期工作设置存档（`scripts/world/work_settings.gd`、`scripts/world/world_save.gd`）；
+- 两类工作来源（地表采矿、研究）接入同一候选表与同一优先级排序，优先级真正参与比较；
+- 目标预留、过期释放、失败计数与重复提交保护（`scripts/world/work_scheduler.gd`、`_reconcile_assignments()`）；
+- 自动任务选择：`priority` → 稳定键决胜 → 每目标最多 6 次有界路径尝试；
+- 直接命令覆盖自动工作，并在命令前释放预留；
+- 采矿只读 `ExplorationState` 记忆索引，未探索资源不会被领取；
+- 手动采矿/研究与自动工作共用同一张预留表（PR #17 审查修复），玩家目标不会被自动调度重复领取。
+
+### 剩余差距
+
+1. **与 SDD-07 的危急状态门未集成**（生存需求未实现），「暂时不可工作/移动受限」目前只有统一时钟暂停这一条被验证；
+2. **同优先级未按移动成本排序**：本轮用稳定键决胜 + 尝试阶段可达性淘汰，距离排序留待后续；
+3. **路径失败只做安全终止**：重规划失败即丢弃工作目标、释放预留并在提交处再校验站位（PR #17 审查修复），手动与自动的停止原因都会以 `work stopped: <reason>` 写入 HUD，但不做多步绕路重规划；
+4. **工作提供者仍只有两类**：建造、搬运、拆除等工作需要各自 SDD 接入同一调度接口；
+5. **多殖民者/多提供者规模未验证**：单次调度的路径尝试上限（6）是否需要按人数缩放仍未定；
+6. **工作周期进度不持久化**（符合规格 7.2，但与「复杂工作可恢复」相距较远）。
+
+详见 `docs/technical/issue-16-autonomous-work.md` 第 8、9 节。
 
 ### 注意
 
