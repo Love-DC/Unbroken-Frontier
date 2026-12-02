@@ -35,7 +35,7 @@ slots that `verify` / `broken` read back from a separate process.
 | 10 | MVP-02B ore loop | `--headless --path . res://scenes/dev/ore_loop_test.tscn -- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400` | `ok=true passed=148/148` | `mvp02b_ore.*` |
 | 11 | MVP-02C-A research | `--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400` | `ok=true passed=166/166` | `mvp02c_a.*` |
 
-Total: 662 assertions, all passing (74 of them are the SDD-01 suites).
+Total: 662 assertions, all passing (85 of them are the SDD-01 suites).
 
 ## What changed in this sweep
 
