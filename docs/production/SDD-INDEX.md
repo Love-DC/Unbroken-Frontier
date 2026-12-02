@@ -13,6 +13,7 @@
 **第二项实施交付：** [PR #15](https://github.com/Love-DC/Unbroken-Frontier/pull/15) 的 SDD-09 最小导航基础已实现：共享 Walkability + 有界 A* + 玩家直接移动路径跟随；测试证据见 `docs/technical/evidence/issue-12/`。
 **第三项实施交付：** [Issue #16](https://github.com/Love-DC/Unbroken-Frontier/issues/16) 的 SDD-01 最小自主工作版本已实现：稳定殖民者 ID、个人工作优先级、中央调度与目标预留、直接命令抢占、离屏工作区块 pin、`work_settings` 存档通道；说明见 [issue-16-autonomous-work.md](../technical/issue-16-autonomous-work.md)，测试证据见 `docs/technical/evidence/issue-16/`。
 **第四项实施交付：** [Issue #18](https://github.com/Love-DC/Unbroken-Frontier/issues/18) 为 SDD-01 调度补上同优先级真实路径成本排序：优先级仍为第一键，成本来自共享 `NavigationService.find_path()`，采矿与研究统一比较，A\* 调用按次数设上限；说明见 [issue-18-path-cost-ranking.md](../technical/issue-18-path-cost-ranking.md)，测试证据见 `docs/technical/evidence/issue-18/`。
+**自然资源设计基线：** [Issue #20](https://github.com/Love-DC/Unbroken-Frontier/issues/20) 已定义植物根系恢复、邻近种源扩散、腐化地形无植物与动物成对繁殖；设计文档见 [natural-resource-ecology-v1.md](../game-design/natural-resource-ecology-v1.md)。此为设计基线，不代表代码已实现。
 
 ## 状态定义
 
