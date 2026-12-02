@@ -2,9 +2,10 @@
 
 **Branch:** `feat/issue-21-plant-ecology`
 **Base:** `origin/main` `fa64a90` (自然生态设计基线进入 SDD 索引)
-**Code + tests commit (head of the evidence):** `42d698d` (`feat(eco): deterministic plant layer with roots, dispersal and corruption (#21)`)
+**Code + tests commit (head of the evidence):** `60aa6cb` (`fix(eco): bare beaches and cross-chunk seed sources (#21)`)
+**First implementation commit:** `42d698d` (`feat(eco): deterministic plant layer with roots, dispersal and corruption (#21)`) — 本目录的证据是 `60aa6cb` 重跑后的结果，`42d698d` 那一版是 53/8/6/7。
 
-本目录下的每一份日志、JSON 报告与截图都由 `42d698d` 在干净工作区上产生。
+本目录下的每一份日志、JSON 报告与截图都由 `60aa6cb` 在干净工作区上产生。
 其后只有文档提交（本文件、`pr_description.md`）。PR 上的 head 才是权威。
 
 Engine: Godot Engine `v4.7.2.stable.official.ed1daf0bf` (Windows 10)

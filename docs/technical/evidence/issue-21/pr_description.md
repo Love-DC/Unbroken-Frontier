@@ -1,7 +1,7 @@
 # PR 描述（Issue #21 / 植物生态原型）
 
 分支：`feat/issue-21-plant-ecology` → `main`
-代码与测试提交：`42d698d`（其后仅文档提交）
+代码与测试提交：`60aa6cb`（其后仅文档提交）
 基线：`main` @ `fa64a90`
 
 关联：[Issue #21](https://github.com/Love-DC/Unbroken-Frontier/issues/21)（实施任务）、[Issue #20](https://github.com/Love-DC/Unbroken-Frontier/issues/20)（自然资源生态设计基线）、[Issue #12](https://github.com/Love-DC/Unbroken-Frontier/issues/12)（SDD 统一跟踪）
