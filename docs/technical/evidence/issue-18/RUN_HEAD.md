@@ -23,7 +23,7 @@ slots that `verify` / `broken` read back from a separate process.
 
 | # | Suite | Command | Result | Log |
 |---|---|---|---|---|
-| 1 | SDD-01 full | `--headless --path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=full` | `ok=true passed=69/69` | `sd01_full.*`, `sd01_full_report.json` |
+| 1 | SDD-01 full | `--headless --path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=full` | `ok=true passed=70/70` | `sd01_full.*`, `sd01_full_report.json` |
 | 2 | SDD-01 cold start | `… autonomous_work_test.tscn -- --uf-save-slot=work_a --uf-autoload-save --uf-work-mode=verify` | `ok=true passed=5/5` | `sd01_verify.*`, `sd01_verify_report.json` |
 | 3 | SDD-01 broken slot | `… autonomous_work_test.tscn -- --uf-save-slot=work_bad --uf-autoload-save --uf-work-mode=broken` | `ok=true passed=4/4` | `sd01_broken.*`, `sd01_broken_report.json` |
 | 4 | SDD-01 duplicate ids | `… res://scenes/dev/autonomous_work_duplicate_test.tscn -- --uf-work-mode=dup` | `ok=true passed=2/2` | `sd01_dup.*`, `sd01_dup_report.json` |
@@ -35,11 +35,11 @@ slots that `verify` / `broken` read back from a separate process.
 | 10 | MVP-02B ore loop | `--headless --path . res://scenes/dev/ore_loop_test.tscn -- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400` | `ok=true passed=148/148` | `mvp02b_ore.*` |
 | 11 | MVP-02C-A research | `--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400` | `ok=true passed=166/166` | `mvp02c_a.*` |
 
-Total: 662 assertions, all passing (85 of them are the SDD-01 suites).
+Total: 663 assertions, all passing (86 of them are the SDD-01 suites).
 
 ## What changed in this sweep
 
-`full` grew from 62 to 69 checks. Nine checks are new or replaced:
+`full` grew from 62 to 70 checks. Ten checks are new or replaced:
 
 | Check | What it proves |
 |---|---|
@@ -51,6 +51,7 @@ Total: 662 assertions, all passing (85 of them are the SDD-01 suites).
 | `approach_probes_are_charged` | One candidate whose closest approach cell is blocked: `calls=2 samples=1`, so probes are counted individually |
 | `dispatch_path_calls_bounded` | 6 veins and 2 colonists: `calls=11 samples=11 cap=12` |
 | `claimed_targets_cost_no_path_calls` | Already-reserved target: `first_calls=1 second_calls=0` |
+| `unreachable_candidate_keeps_reason` | Every approach cell blocked: no claim, `calls=4`, and the HUD keeps `unreachable: target_blocked: dynamic` |
 
 `same_priority_stable` was removed with them: it pinned the old "equal priority
 means key order" rule, which is exactly what Issue #18 changes.

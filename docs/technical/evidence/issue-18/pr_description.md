@@ -26,7 +26,7 @@ feat(work): rank same-priority work by real path cost (Issue #18)
 - **失败回退**：测量后若目标已被同 pass 的另一名殖民者 claim，`claim()` 失败则尝试次便宜的样本，不重新测量。
 - 预留、手动抢占、提交位置校验、失败计数、区块 pin、存档结构、导航服务与资源提交逻辑**均未改动**；没有新增任务框架、跨帧队列或全局路径缓存。
 
-### 新增/替换的断言（`full` 62 → 69）
+### 新增/替换的断言（`full` 62 → 70）
 
 | 断言 | 覆盖 |
 |---|---|
@@ -38,22 +38,23 @@ feat(work): rank same-priority work by real path cost (Issue #18)
 | `approach_probes_are_charged` | 单候选首个交互格被挡：`calls=2 samples=1` |
 | `dispatch_path_calls_bounded` | 6 矿 + 2 人：`calls=11 samples=11 cap=12` |
 | `claimed_targets_cost_no_path_calls` | 目标已被预留：`first_calls=1 second_calls=0` |
+| `unreachable_candidate_keeps_reason` | 交互格全堵：不分配、`calls=4`，HUD 保留 `unreachable: target_blocked` |
 
 原 `same_priority_stable` 被移除——它固定的正是 Issue #18 要改掉的「同优先级按键决胜」。
 
-**A/B 验证**：把 `sort_by_path_cost()` 换成直接返回测量顺序（旧键排序），恰好三项成本断言失败（`cost_beats_key_when_nearer`、`cost_orders_mining_and_research`、`cost_prefers_cheaper_source_either_way`）；恢复后 69/69。
+**A/B 验证**：把 `sort_by_path_cost()` 换成直接返回测量顺序（旧键排序），恰好三项成本断言失败（`cost_beats_key_when_nearer`、`cost_orders_mining_and_research`、`cost_prefers_cheaper_source_either_way`）；恢复后 70/70。
 
 ### 测试结果（Godot 4.7.2 本地实跑）
 
 | 套件 | 结果 |
 |---|---|
-| SDD-01 full | **69/69** |
+| SDD-01 full | **70/70** |
 | SDD-01 verify / broken / dup | 5/5 · 4/4 · 2/2 |
 | HUD 截图（图形化） | 5/5 |
 | MVP-01 / Clock / Nav | 31 · 27/27 · 31/31 |
 | MVP-02A / 02B / 02C-A | 174/174 · 148/148 · 166/166 |
 
-合计 **662** 项断言通过。命令、日志与 JSON 见 `docs/technical/evidence/issue-18/RUN_HEAD.md`；说明见 `docs/technical/issue-18-path-cost-ranking.md`。
+合计 **663** 项断言通过。命令、日志与 JSON 见 `docs/technical/evidence/issue-18/RUN_HEAD.md`；说明见 `docs/technical/issue-18-path-cost-ranking.md`。
 
 ### 未做 / 已知限制
 

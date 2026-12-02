@@ -25,7 +25,7 @@
       "ok": true
     },
     "auto_research_completed": {
-      "detail": "unlocked=true owner='' notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.006803 }, { \"id\": \"worker-a\", \"text\": \"research complete\", \"t\": 1.38562 }]",
+      "detail": "unlocked=true owner='' notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.004702 }, { \"id\": \"worker-a\", \"text\": \"research complete\", \"t\": 0.88608 }]",
       "ok": true
     },
     "auto_research_uses_path": {
@@ -65,7 +65,7 @@
       "ok": true
     },
     "disable_stops_running_job": {
-      "detail": "state=idle owner='' notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.009096 }, { \"id\": \"worker-a\", \"text\": \"mining disabled\", \"t\": 2.184881 }]",
+      "detail": "state=idle owner='' notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.006901 }, { \"id\": \"worker-a\", \"text\": \"mining disabled\", \"t\": 1.827841 }]",
       "ok": true
     },
     "dispatch_path_calls_bounded": {
@@ -113,7 +113,7 @@
       "ok": true
     },
     "manual_path_failure_keeps_reason": {
-      "detail": "notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.006812 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 0.828904 }]",
+      "detail": "notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.006902 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 0.587428 }]",
       "ok": true
     },
     "manual_path_failure_no_ore": {
@@ -133,7 +133,7 @@
       "ok": true
     },
     "manual_research_path_failure_keeps_reason": {
-      "detail": "notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.008593 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 0.905895 }]",
+      "detail": "notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.006823 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 0.621742 }]",
       "ok": true
     },
     "manual_research_path_failure_no_progress": {
@@ -185,7 +185,7 @@
       "ok": true
     },
     "path_failure_keeps_reason": {
-      "detail": "notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.019757 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 1.328548 }]",
+      "detail": "notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.006898 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 0.815348 }]",
       "ok": true
     },
     "path_failure_no_remote_ore": {
@@ -229,7 +229,7 @@
       "ok": true
     },
     "remote_commit_refused": {
-      "detail": "working=true ore=4->4 failures=1 state=moving to work notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.011065 }, { \"id\": \"worker-a\", \"text\": \"not adjacent to the ore tile\", \"t\": 1.328558 }]",
+      "detail": "working=true ore=4->4 failures=1 state=moving to work notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.006477 }, { \"id\": \"worker-a\", \"text\": \"not adjacent to the ore tile\", \"t\": 0.981581 }]",
       "ok": true
     },
     "research_fixture_ready": {
@@ -241,7 +241,7 @@
       "ok": true
     },
     "research_path_failure_no_progress": {
-      "detail": "seconds=0.000->0.000 notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.00728 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 0.909326 }]",
+      "detail": "seconds=0.000->0.000 notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.006898 }, { \"id\": \"worker-a\", \"text\": \"work stopped: target_blocked: dynamic\", \"t\": 0.605503 }]",
       "ok": true
     },
     "research_path_failure_stops_work": {
@@ -265,11 +265,15 @@
       "ok": true
     },
     "stale_memory_claims_then_releases": {
-      "detail": "cleared=true memory=2 claimed=true released=true notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.017819 }, { \"id\": \"worker-a\", \"text\": \"ore target is no longer minable: memory refreshed\", \"t\": 1.153267 }]",
+      "detail": "cleared=true memory=2 claimed=true released=true notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.011344 }, { \"id\": \"worker-a\", \"text\": \"ore target is no longer minable: memory refreshed\", \"t\": 0.669707 }]",
       "ok": true
     },
     "stale_target_not_retried": {
       "detail": "retried=false failures=1",
+      "ok": true
+    },
+    "unreachable_candidate_keeps_reason": {
+      "detail": "claims=0 calls=4 notes=[{ \"id\": \"worker-a\", \"text\": \"no work available\", \"t\": 0.005641 }, { \"id\": \"worker-a\", \"text\": \"unreachable: target_blocked: dynamic\", \"t\": 0.745478 }]",
       "ok": true
     },
     "wall_fixture_ready": {

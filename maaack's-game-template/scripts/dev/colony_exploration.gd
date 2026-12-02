@@ -795,6 +795,7 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 	var measured: Array = []
 	var calls_left: int = WORK_MAX_PATH_ATTEMPTS
 	var best_priority: int = -1
+	var last_failure: String = ""
 	for item in ranked:
 		if not (item is Dictionary):
 			continue
@@ -808,10 +809,12 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 		elif priority != best_priority and not measured.is_empty():
 			break
 		if calls_left <= 0 or int(pass_budget["calls"]) >= int(pass_budget["limit"]):
+			last_failure = "path call budget exhausted"
 			break
 		var probe: Dictionary = _probe_candidate(colonist, entry, pass_budget, calls_left)
 		calls_left -= int(probe.get("calls", 0))
 		if not bool(probe.get("ok", false)):
+			last_failure = str(probe.get("reason", ""))
 			continue
 		var sample: Dictionary = entry.duplicate()
 		sample["cost"] = float(probe.get("cost", 0.0))
@@ -819,6 +822,10 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 		measured.append(sample)
 		_last_pass_cost_samples += 1
 	if measured.is_empty():
+		# Keep the "why" the old first-success search produced: skipping an
+		# unreachable candidate must not leave the colonist with a stale reason.
+		if last_failure != "":
+			_note(colonist_id, "unreachable: " + last_failure)
 		return []
 	return scheduler.call("sort_by_path_cost", measured) as Array
 

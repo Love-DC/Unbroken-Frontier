@@ -723,6 +723,29 @@ func _check_path_cost_budget() -> void:
 		first_pass_calls == 1 and second_pass_calls == 0 and _claims_count() == 1,
 		"first_calls=%d second_calls=%d claims=%d" % [first_pass_calls, second_pass_calls, _claims_count()])
 	_controller.call("debug_reset_work_state")
+
+	# 5i: every approach cell blocked. Nothing is claimed, the four probes are
+	# still charged, and the HUD keeps the navigation reason instead of silently
+	# going idle.
+	await _fresh(SLOT_MAIN)
+	await _plant_ore_observed(PROBE_ORE, 3)
+	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
+	for offset in [
+		Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, -1),
+		Vector2i(0, 1), Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1),
+	]:
+		_controller.call("debug_block_tile", PROBE_ORE + (offset as Vector2i))
+	await _wait_frames(2)
+	_set_priority(WORKER_A, "mining", 1)
+	_dispatch()
+	var blocked_calls: int = int(_stats().get("path_calls", -1))
+	_check("unreachable_candidate_keeps_reason",
+		_claims_count() == 0 and blocked_calls == 4
+		and _note_for(WORKER_A, "unreachable") and _note_for(WORKER_A, "target_blocked"),
+		"claims=%d calls=%d notes=%s" % [_claims_count(), blocked_calls,
+			str(_controller.call("work_note_history", WORKER_A))])
+	_controller.call("debug_reset_dynamic_blocks")
+	_controller.call("debug_reset_work_state")
 	_set_priority(WORKER_A, "mining", 0)
 	_set_priority(WORKER_B, "mining", 0)
 
