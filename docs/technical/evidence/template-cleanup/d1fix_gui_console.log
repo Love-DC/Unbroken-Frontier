@@ -1,0 +1,157 @@
+engine=4.7.2-stable (official) os=10.0.26300
+viewport=(1280.0, 720.0) window=(1280, 720)
+PASS viewport is 1280x720
+PASS cold start shows the main menu
+PASS main menu button present: NewGameButton
+PASS main menu button present: OptionsButton
+PASS main menu button present: CreditsButton
+PASS main menu button present: ExitButton
+shot d1fix_01_main_menu.png
+click Enter Colony rect=[P: (576.0, 338.0), S: (128.0, 31.0)] text=Enter Colony
+PASS click Enter Colony
+PASS Enter Colony opens ColonyWorld
+shot d1fix_02_colony.png
+PASS Esc opens the pause menu
+PASS tree is paused
+pause menu rect=[P: (512.0, 204.0), S: (256.0, 312.0)] inside=true centered=true parent=/root/ColonyWorld/PauseMenuPopupParent parent_class=CanvasLayer anchors=(0.50,0.50,0.50,0.50) offsets=(-80.0,-142.0,80.0,142.0)
+PASS pause menu fully inside the 1280x720 viewport
+PASS pause menu centered in the viewport
+shot d1fix_03_pause_centered.png
+PASS pause button present: CloseButton
+pause button CloseButton rect=[P: (528.0, 267.0), S: (224.0, 31.0)] text=Resume
+PASS pause button on screen: CloseButton
+PASS pause button present: RestartButton
+pause button RestartButton rect=[P: (528.0, 314.0), S: (224.0, 31.0)] text=Restart
+PASS pause button on screen: RestartButton
+PASS pause button present: OptionsButton
+pause button OptionsButton rect=[P: (528.0, 361.0), S: (224.0, 31.0)] text=Options
+PASS pause button on screen: OptionsButton
+PASS pause button present: MainMenuButton
+pause button MainMenuButton rect=[P: (528.0, 408.0), S: (224.0, 31.0)] text=Main Menu
+PASS pause button on screen: MainMenuButton
+PASS pause button present: ExitButton
+pause button ExitButton rect=[P: (528.0, 455.0), S: (224.0, 31.0)] text=Exit Game
+PASS pause button on screen: ExitButton
+click pause Restart rect=[P: (528.0, 314.0), S: (224.0, 31.0)] text=Restart
+PASS click pause Restart
+PASS restart confirmation opens
+restart confirmation rect=[P: (560.0, 298.0), S: (160.0, 123.0)] inside=true centered=true parent=/root/ColonyWorld/PauseMenuPopupParent/PauseMenu/RestartConfirmationPopupParent parent_class=CanvasLayer anchors=(0.00,0.00,0.00,0.00) offsets=(560.0,298.0,720.0,421.0)
+PASS restart confirmation fully inside the 1280x720 viewport
+PASS restart confirmation centered in the viewport
+shot d1fix_04_restart_confirm.png
+click restart Cancel rect=[P: (576.0, 374.0), S: (40.0, 31.0)] text=Cancel
+PASS click restart Cancel
+PASS pause menu still open after cancelling restart
+click pause Options rect=[P: (528.0, 361.0), S: (224.0, 31.0)] text=Options
+PASS click pause Options
+PASS pause options window opens
+pause options rect=[P: (0.0, 0.0), S: (1280.0, 720.0)]
+shot d1fix_05_pause_options.png
+click pause options Back rect=[P: (16.0, 673.0), S: (40.0, 31.0)] text=Back
+PASS click pause options Back
+PASS still paused after closing pause options
+paused world_time 1.508 -> 1.508 colonist (24.0, 24.0) -> (24.0, 24.0) explored 314 -> 314 revealed 314 -> 314
+PASS pause freezes world_time
+PASS pause freezes colonist position
+PASS pause freezes fog counters
+click pause Main Menu rect=[P: (528.0, 408.0), S: (224.0, 31.0)] text=Main Menu
+PASS click pause Main Menu
+PASS main menu confirmation opens
+main menu confirmation rect=[P: (530.0, 298.0), S: (220.0, 123.0)] inside=true centered=true parent=/root/ColonyWorld/PauseMenuPopupParent/PauseMenu/MainMenuConfirmationPopupParent parent_class=CanvasLayer anchors=(0.00,0.00,0.00,0.00) offsets=(530.0,298.0,750.0,421.0)
+PASS main menu confirmation fully inside the 1280x720 viewport
+PASS main menu confirmation centered in the viewport
+shot d1fix_06_main_menu_confirm.png
+click main menu confirmation Cancel rect=[P: (576.0, 374.0), S: (40.0, 31.0)] text=Cancel
+PASS click main menu confirmation Cancel
+PASS cancelling keeps the pause menu open
+click pause Exit rect=[P: (528.0, 455.0), S: (224.0, 31.0)] text=Exit Game
+PASS click pause Exit
+PASS exit confirmation opens
+exit confirmation rect=[P: (560.0, 298.0), S: (160.0, 123.0)] inside=true centered=true parent=/root/ColonyWorld/PauseMenuPopupParent/PauseMenu/ExitConfirmationPopupParent parent_class=CanvasLayer anchors=(0.00,0.00,0.00,0.00) offsets=(560.0,298.0,720.0,421.0)
+PASS exit confirmation fully inside the 1280x720 viewport
+PASS exit confirmation centered in the viewport
+shot d1fix_07_exit_confirm.png
+click exit Cancel rect=[P: (576.0, 374.0), S: (40.0, 31.0)] text=Cancel
+PASS click exit Cancel
+PASS cancelling exit keeps the pause menu open
+click pause Resume rect=[P: (528.0, 267.0), S: (224.0, 31.0)] text=Resume
+PASS click pause Resume
+PASS clicking Resume unpauses
+PASS pause menu hidden after Resume
+resumed world_time 2.125 -> 3.132 colonist (24.0, 24.0) -> (24.0, 24.0)
+PASS world_time advances after Resume
+move order colonist (24.0, 24.0) -> (101.0027, 24.0)
+PASS colonist moves after Resume
+shot d1fix_08_resumed.png
+PASS Esc reopens the pause menu
+pause menu (reopened) rect=[P: (512.0, 204.0), S: (256.0, 312.0)] inside=true centered=true parent=/root/ColonyWorld/PauseMenuPopupParent parent_class=CanvasLayer anchors=(0.50,0.50,0.50,0.50) offsets=(-80.0,-142.0,80.0,142.0)
+PASS pause menu (reopened) fully inside the 1280x720 viewport
+PASS pause menu (reopened) centered in the viewport
+click pause Main Menu (confirm) rect=[P: (528.0, 408.0), S: (224.0, 31.0)] text=Main Menu
+PASS click pause Main Menu (confirm)
+PASS main menu confirmation reopens
+click confirm main menu rect=[P: (632.0, 374.0), S: (71.0, 31.0)] text=Confirm
+PASS click confirm main menu
+PASS confirming Main Menu returns to the main menu
+PASS tree unpaused after returning to the main menu
+shot d1fix_09_main_menu_again.png
+PASS no orphan pause popup left behind
+click Enter Colony (second entry) rect=[P: (576.0, 338.0), S: (128.0, 31.0)] text=Enter Colony
+PASS click Enter Colony (second entry)
+PASS second colony entry works
+DIAG second entry: paused=false colony_ready=true
+PASS pause menu opens on the second entry
+pause menu (second entry) rect=[P: (512.0, 204.0), S: (256.0, 312.0)] inside=true centered=true parent=/root/ColonyWorld/PauseMenuPopupParent parent_class=CanvasLayer anchors=(0.50,0.50,0.50,0.50) offsets=(-80.0,-142.0,80.0,142.0)
+PASS pause menu (second entry) fully inside the 1280x720 viewport
+PASS pause menu (second entry) centered in the viewport
+shot d1fix_10_pause_second_entry.png
+PASS second-entry pause button on screen: CloseButton
+PASS second-entry pause button on screen: RestartButton
+PASS second-entry pause button on screen: OptionsButton
+PASS second-entry pause button on screen: MainMenuButton
+PASS second-entry pause button on screen: ExitButton
+click second-entry Restart rect=[P: (528.0, 314.0), S: (224.0, 31.0)] text=Restart
+PASS click second-entry Restart
+PASS second-entry restart confirmation opens
+restart confirmation (second entry) rect=[P: (560.0, 298.0), S: (160.0, 123.0)] inside=true centered=true parent=/root/ColonyWorld/PauseMenuPopupParent/PauseMenu/RestartConfirmationPopupParent parent_class=CanvasLayer anchors=(0.00,0.00,0.00,0.00) offsets=(560.0,298.0,720.0,421.0)
+PASS restart confirmation (second entry) fully inside the 1280x720 viewport
+PASS restart confirmation (second entry) centered in the viewport
+click second-entry restart Cancel rect=[P: (576.0, 374.0), S: (40.0, 31.0)] text=Cancel
+PASS click second-entry restart Cancel
+PASS pause freezes world_time on the second entry
+DIAG before second Resume click: hovered=none
+click second-entry Resume rect=[P: (528.0, 267.0), S: (224.0, 31.0)] text=Resume
+PASS click second-entry Resume
+DIAG after second Resume click: paused=false visible=false is_opened=false reparenting=false
+PASS second-entry Resume unpauses
+PASS second-entry world_time advances after Resume
+PASS cycle 1: pause menu opens
+cycle 1 pause rect=[P: (512.0, 204.0), S: (256.0, 312.0)]
+PASS cycle 1: pause menu centered and fully visible
+click cycle 1 Resume rect=[P: (528.0, 267.0), S: (224.0, 31.0)] text=Resume
+PASS click cycle 1 Resume
+PASS cycle 1: Resume unpauses
+PASS cycle 2: pause menu opens
+cycle 2 pause rect=[P: (512.0, 204.0), S: (256.0, 312.0)]
+PASS cycle 2: pause menu centered and fully visible
+click cycle 2 Resume rect=[P: (528.0, 267.0), S: (224.0, 31.0)] text=Resume
+PASS click cycle 2 Resume
+PASS cycle 2: Resume unpauses
+PASS cycle 3: pause menu opens
+cycle 3 pause rect=[P: (512.0, 204.0), S: (256.0, 312.0)]
+PASS cycle 3: pause menu centered and fully visible
+click cycle 3 Resume rect=[P: (528.0, 267.0), S: (224.0, 31.0)] text=Resume
+PASS click cycle 3 Resume
+PASS cycle 3: Resume unpauses
+PASS cycle 4: pause menu opens
+cycle 4 pause rect=[P: (512.0, 204.0), S: (256.0, 312.0)]
+PASS cycle 4: pause menu centered and fully visible
+click cycle 4 Resume rect=[P: (528.0, 267.0), S: (224.0, 31.0)] text=Resume
+PASS click cycle 4 Resume
+PASS cycle 4: Resume unpauses
+PASS cycle 5: pause menu opens
+cycle 5 pause rect=[P: (512.0, 204.0), S: (256.0, 312.0)]
+PASS cycle 5: pause menu centered and fully visible
+click cycle 5 Resume rect=[P: (528.0, 267.0), S: (224.0, 31.0)] text=Resume
+PASS click cycle 5 Resume
+PASS cycle 5: Resume unpauses
