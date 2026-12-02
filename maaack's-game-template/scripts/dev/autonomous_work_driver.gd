@@ -302,6 +302,16 @@ func _observed_ore(tile: Vector2i) -> Dictionary:
 	return fog.state.call("get_remembered_ore", tile)
 
 
+## Committed research seconds for one tech; -1.0 when the summary is unusable so
+## a silent failure cannot look like "no progress".
+func _research_seconds(tech: String) -> float:
+	var summary: Dictionary = _controller.call("research_summary")
+	var progress: Dictionary = summary.get("progress", {})
+	if not progress.has(tech):
+		return -1.0
+	return float((progress[tech] as Dictionary).get("seconds", -1.0))
+
+
 func _path_tiles(index: int) -> Array:
 	return (_nav(index).get("path_tiles", []) as Array)
 
@@ -399,6 +409,11 @@ func _run_full() -> void:
 	await _check_pause()
 	await _check_pathfinding()
 	await _check_dynamic_block()
+	await _check_path_failure_stops_work()
+	await _check_no_remote_commit()
+	await _check_research_path_failure()
+	await _check_manual_exclusivity()
+	await _check_manual_preempt()
 	await _check_offscreen_work()
 	await _check_save_load()
 
@@ -762,6 +777,207 @@ func _check_dynamic_block() -> void:
 			int(after.get("path_replans", 0)), str(after.get("path_failure", "")),
 			str(after.get("path_active", true)), str(_path_all_walkable(0))])
 	_controller.call("debug_unblock_tile", next_tile)
+	_controller.call("debug_reset_work_state")
+
+
+## 14. A path that cannot be re-planned must end the work target: the colonist
+##     stops, the reservation is released, the navigation reason survives for
+##     the HUD, and no ore is taken from a tile it never reached.
+func _check_path_failure_stops_work() -> void:
+	await _fresh(SLOT_PATH)
+	await _plant_ore_observed(ORE, 4)
+	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
+	_controller.call("set_colonist_work_period", 0, 0.2)
+	_set_priority(WORKER_A, "mining", 1)
+	var claimed: int = _dispatch()
+	await _wait_frames(1)
+	var tiles: Array = _path_tiles(0)
+	var mine_owner: bool = _claim("mine:3,1") == WORKER_A
+	var ore_before: int = _remaining(ORE)
+	var ground_before: int = _ground(ORE)
+	# The second path entry is the interaction cell itself, so blocking it makes
+	# the re-plan fail with target_blocked instead of detouring around the wall.
+	var next_tile: Vector2i = ORE
+	if tiles.size() > 1:
+		next_tile = tiles[1] as Vector2i
+	var blocked: bool = bool(_controller.call("debug_block_tile", next_tile))
+	var released: bool = await _wait_until(func() -> bool:
+		return _claim("mine:3,1") == "" and not bool(_row(WORKER_A).get("auto", false)), 180)
+	var state_after_abort: String = str(_row(WORKER_A).get("state", ""))
+	var reason_had_nav: bool = _note_for(WORKER_A, "work stopped") \
+		and _note_for(WORKER_A, "target_blocked")
+	# Freeze the job: a later pass may legitimately retry a temporarily blocked
+	# target, but this fixture must assert the aborted attempt only.
+	_set_priority(WORKER_A, "mining", 0)
+	await _wait_frames(60)
+	_check("path_failure_stops_work",
+		claimed == 1 and mine_owner and blocked and released and state_after_abort != "working"
+		and str(_row(WORKER_A).get("state", "")) != "working",
+		"claimed=%d mine_owner=%s blocked=%s released=%s state=%s" % [claimed, str(mine_owner),
+			str(blocked), str(released), state_after_abort])
+	_check("path_failure_keeps_reason", reason_had_nav,
+		"notes=%s" % str(_controller.call("work_note_history", WORKER_A)))
+	_check("path_failure_no_remote_ore",
+		_remaining(ORE) == ore_before and _ground(ORE) == ground_before,
+		"ore=%d->%d ground=%d->%d" % [ore_before, _remaining(ORE), ground_before, _ground(ORE)])
+	_controller.call("debug_unblock_tile", next_tile)
+	_controller.call("debug_reset_work_state")
+
+
+## 14b. The commit itself re-checks where the colonist stands. Moving it away
+##      mid-cycle must not harvest the ore it left behind, even though the work
+##      target is still held (there is no path left to re-plan).
+func _check_no_remote_commit() -> void:
+	await _fresh(SLOT_MAIN)
+	await _plant_ore_observed(ORE, 4)
+	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
+	_controller.call("set_colonist_work_period", 0, 0.2)
+	_set_priority(WORKER_A, "mining", 1)
+	_dispatch()
+	var working: bool = await _wait_until(func() -> bool:
+		return str(_row(WORKER_A).get("state", "")) == "working", 300)
+	var ore_before: int = _remaining(ORE)
+	# Deliberately *not* teleport_colonist(): that helper stops the command, and
+	# the point here is that the held target survives the move.
+	_controller.call("debug_move_colonist_keep_work", 0, _tile_center(OBSERVE_FAR))
+	await _wait_frames(40)
+	var row: Dictionary = _row(WORKER_A)
+	_check("remote_commit_refused",
+		working and _remaining(ORE) == ore_before and _note_for(WORKER_A, "not adjacent")
+		and int(_controller.call("debug_failures_for", "mine:3,1")) >= 1,
+		"working=%s ore=%d->%d failures=%d state=%s notes=%s" % [str(working), ore_before,
+			_remaining(ORE), int(_controller.call("debug_failures_for", "mine:3,1")),
+			str(row.get("state", "")), str(_controller.call("work_note_history", WORKER_A))])
+	_controller.call("debug_reset_work_state")
+
+
+## 15. The same rule for research: a colonist that cannot reach the bench stops
+##     instead of submitting seconds from wherever it was left standing.
+func _check_research_path_failure() -> void:
+	await _fresh(SLOT_PATH)
+	var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH)
+	var bench_id: String = str(placed.get("id", ""))
+	var interact: Vector2i = _controller.get("colony").call("building_interact_tile", bench_id)
+	# Starting one tile away makes the blocked interaction cell *be* the goal of
+	# the re-plan, so the failure is deterministic instead of a detour.
+	_controller.call("teleport_colonist", 0, _tile_center(interact + Vector2i(-1, 0)))
+	_controller.call("set_colonist_work_period", 0, 0.2)
+	_set_priority(WORKER_A, "research", 1)
+	var claimed: int = _dispatch()
+	await _wait_frames(1)
+	var key: String = "research:%s" % TECH
+	var tech_owner: bool = _claim(key) == WORKER_A
+	var seconds_before: float = _research_seconds(TECH)
+	var blocked: bool = bool(_controller.call("debug_block_tile", interact))
+	var released: bool = await _wait_until(func() -> bool:
+		return _claim(key) == "" and not bool(_row(WORKER_A).get("auto", false)), 180)
+	_set_priority(WORKER_A, "research", 0)
+	await _wait_frames(60)
+	var seconds_after: float = _research_seconds(TECH)
+	_check("research_path_failure_stops_work",
+		bool(placed.get("ok", false)) and claimed == 1 and tech_owner and blocked and released,
+		"bench=%s claimed=%d tech_owner=%s blocked=%s released=%s" % [str(placed.get("ok", false)),
+			claimed, str(tech_owner), str(blocked), str(released)])
+	_check("research_path_failure_no_progress",
+		is_equal_approx(seconds_after, seconds_before) and _note_for(WORKER_A, "work stopped"),
+		"seconds=%.3f->%.3f notes=%s" % [seconds_before, seconds_after,
+			str(_controller.call("work_note_history", WORKER_A))])
+	_controller.call("debug_unblock_tile", interact)
+	_controller.call("debug_reset_work_state")
+
+
+## 16. A manual order reserves its target in the same table as automatic work,
+##     so a second colonist cannot be dispatched onto it; ending the order frees
+##     the target again.
+func _check_manual_exclusivity() -> void:
+	# 16a: manual mining blocks automatic mining of the same tile.
+	await _fresh(SLOT_MAIN)
+	await _plant_ore_observed(ORE, 3)
+	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
+	_controller.call("teleport_colonist", 1, _tile_center(HOME_B))
+	_controller.call("select_colonist", 0)
+	var ordered: bool = bool(_controller.call("command_selected_mine", ORE))
+	var manual_a: bool = bool(_row(WORKER_A).get("manual", false))
+	_set_priority(WORKER_B, "mining", 1)
+	_dispatch()
+	var claims_after: int = _claims_count()
+	_check("manual_mining_reserves_target",
+		ordered and manual_a and _claim("mine:3,1") == WORKER_A and claims_after == 1
+		and not bool(_row(WORKER_B).get("auto", false)),
+		"ordered=%s manualA=%s owner=%s claims=%d autoB=%s" % [str(ordered), str(manual_a),
+			_claim("mine:3,1"), claims_after, str(_row(WORKER_B).get("auto", false))])
+
+	# 16b: a second manual order on the same tile is refused, not shared.
+	_controller.call("select_colonist", 1)
+	var second_order: bool = bool(_controller.call("command_selected_mine", ORE))
+	_check("manual_mining_no_double_claim",
+		not second_order and _claim("mine:3,1") == WORKER_A
+		and not bool(_row(WORKER_B).get("manual", false)),
+		"second=%s owner=%s manualB=%s" % [str(second_order), _claim("mine:3,1"),
+			str(_row(WORKER_B).get("manual", false))])
+
+	# 16c: cancelling the manual order frees the tile for the scheduler.
+	_controller.call("select_colonist", 0)
+	_controller.call("command_selected_move", _tile_center(Vector2i(1, 5)))
+	await _wait_frames(2)
+	var freed: bool = not bool(_row(WORKER_A).get("manual", false)) \
+		and int((_controller.call("work_dispatch_stats") as Dictionary).get("manual_claims", -1)) == 0
+	_dispatch()
+	_check("manual_target_released_for_auto",
+		freed and _claim("mine:3,1") == WORKER_B,
+		"freed=%s owner=%s" % [str(freed), _claim("mine:3,1")])
+	_controller.call("debug_reset_work_state")
+
+	# 16d: manual research reserves the tech.
+	await _fresh(SLOT_MAIN)
+	var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH)
+	var bench_id: String = str(placed.get("id", ""))
+	_controller.call("teleport_colonist", 0, _tile_center(Vector2i(9, 3)))
+	_controller.call("teleport_colonist", 1, _tile_center(HOME_B))
+	await _wait_frames(2)
+	_controller.call("select_colonist", 0)
+	var research_order: Dictionary = _controller.call("command_selected_research", bench_id, TECH)
+	var key: String = "research:%s" % TECH
+	_set_priority(WORKER_B, "research", 1)
+	_dispatch()
+	var claims_after_research: int = _claims_count()
+	_check("manual_research_reserves_target",
+		bool(research_order.get("ok", false)) and _claim(key) == WORKER_A
+		and claims_after_research == 1 and not bool(_row(WORKER_B).get("auto", false)),
+		"ok=%s owner=%s claims=%d" % [str(research_order.get("ok", false)), _claim(key),
+			claims_after_research])
+
+	# 16e: ending the manual research frees the tech again.
+	_controller.call("command_selected_move", _tile_center(Vector2i(9, 4)))
+	await _wait_frames(2)
+	var tech_freed: bool = not bool(_row(WORKER_A).get("manual", false))
+	_dispatch()
+	_check("manual_research_released_for_auto",
+		tech_freed and _claim(key) == WORKER_B,
+		"freed=%s owner=%s" % [str(tech_freed), _claim(key)])
+	_controller.call("debug_reset_work_state")
+
+
+## 17. A player order takes the target away from another colonist's automatic
+##     work: that colonist is stopped and its reservation is released.
+func _check_manual_preempt() -> void:
+	await _fresh(SLOT_MAIN)
+	await _plant_ore_observed(ORE, 4)
+	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
+	_controller.call("teleport_colonist", 1, _tile_center(HOME_B))
+	_set_priority(WORKER_B, "mining", 1)
+	var claimed: int = _dispatch()
+	var auto_before: bool = _claim("mine:3,1") == WORKER_B and bool(_row(WORKER_B).get("auto", false))
+	_controller.call("select_colonist", 0)
+	var ordered: bool = bool(_controller.call("command_selected_mine", ORE))
+	await _wait_frames(3)
+	var row_b: Dictionary = _row(WORKER_B)
+	_check("manual_preempts_auto",
+		claimed == 1 and auto_before and ordered and _claim("mine:3,1") == WORKER_A
+		and not bool(row_b.get("auto", false)) and str(row_b.get("state", "")) == "idle"
+		and _note_for(WORKER_B, "manual order from"),
+		"claimed=%d auto_before=%s ordered=%s owner=%s stateB=%s" % [claimed, str(auto_before),
+			str(ordered), _claim("mine:3,1"), str(row_b.get("state", ""))])
 	_controller.call("debug_reset_work_state")
 
 

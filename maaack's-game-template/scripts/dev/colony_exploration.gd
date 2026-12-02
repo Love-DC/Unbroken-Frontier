@@ -99,6 +99,11 @@ var scheduler: Object = null
 ## colonist stable id -> {"key": target key, "job": job id}. Runtime only; never
 ## persisted, because an unfinished assignment must not survive a load.
 var _auto_assignments: Dictionary = {}
+## colonist stable id -> target key held by a *manual* order. Manual work goes
+## through the same reservation table as the scheduler, so the automatic pass
+## cannot hand the same ore tile or tech to somebody else while the player is
+## using it. Released when the manual target ends, is replaced or cancelled.
+var _manual_claims: Dictionary = {}
 ## colonist stable id -> readable reason for the HUD ("no reachable candidate",
 ## "mining disabled", "manual command"...).
 var _work_notes: Dictionary = {}
@@ -245,6 +250,7 @@ func _enter_load_failure(error: String) -> void:
 	if scheduler != null:
 		scheduler.call("reset")
 	_auto_assignments.clear()
+	_manual_claims.clear()
 	_work_notes.clear()
 	if simulation_clock != null:
 		simulation_clock.call("reset")
@@ -449,6 +455,7 @@ func _reset_runtime_work_state() -> void:
 	if scheduler != null:
 		scheduler.call("reset")
 	_auto_assignments.clear()
+	_manual_claims.clear()
 	_work_notes.clear()
 	_failed_targets.clear()
 	_note_history.clear()
@@ -478,7 +485,7 @@ func _tick_work(sim_delta: float) -> void:
 ## demolished bench, a manual command and a cancelled command, so none of those
 ## paths can leak a claim.
 func _reconcile_assignments() -> void:
-	if _auto_assignments.is_empty():
+	if _auto_assignments.is_empty() and _manual_claims.is_empty():
 		return
 	var finished: Array = []
 	var stale: Array = []
@@ -503,9 +510,40 @@ func _reconcile_assignments() -> void:
 			_fail_work_target(stale_colonist, "ore target is no longer minable: memory refreshed")
 	for id in finished:
 		var assignment: Dictionary = _auto_assignments.get(id, {})
+		var abort_reason: String = _take_abort_reason(id)
 		_release_auto_by_id(id, str(assignment.get("key", "")))
-		if not _work_notes.has(id):
+		if abort_reason != "":
+			# The colonist stopped itself (a path that could not be re-planned).
+			# Keep the navigation reason: "work target ended" would hide why.
+			_note(id, "work stopped: " + abort_reason)
+		elif not _work_notes.has(id):
 			_note(id, "work target ended")
+	_release_finished_manual_claims()
+
+
+## Manual reservations are released the moment the colonist no longer performs
+## the ordered work, which covers completion, cancellation, a new command and a
+## manual target that was replaced by a player move.
+func _release_finished_manual_claims() -> void:
+	if _manual_claims.is_empty():
+		return
+	var done: Array = []
+	for id in _manual_claims.keys():
+		var colonist: Object = _colonist_by_id(str(id))
+		if colonist == null or not is_instance_valid(colonist):
+			done.append(str(id))
+			continue
+		if not bool(colonist.get("has_work_target")) or str(colonist.get("work_source")) != "manual":
+			done.append(str(id))
+	for id in done:
+		_release_manual(str(id))
+
+
+func _take_abort_reason(colonist_id: String) -> String:
+	var colonist: Object = _colonist_by_id(colonist_id)
+	if colonist == null or not colonist.has_method("take_abort_reason"):
+		return ""
+	return str(colonist.call("take_abort_reason"))
 
 
 ## True when a reserved key can no longer be honoured by the remembered world.
@@ -550,6 +588,45 @@ func _release_auto(colonist: Object, reason: String = "") -> bool:
 	if reason != "":
 		_note(id, reason)
 	return released
+
+
+## Reserve `key` for a manual order. The player outranks an *automatic*
+## reservation on the same target (that colonist is stopped and released), but
+## two manual orders may never share one target: the existing manual holder
+## keeps it and the new order is refused before any command is issued.
+func _claim_manual(colonist_id: String, key: String) -> bool:
+	if scheduler == null or colonist_id == "" or key == "":
+		return false
+	var owner: String = str(scheduler.call("owner_of", key))
+	if owner != "" and owner != colonist_id:
+		if _manual_claims.has(owner):
+			return false
+		var other: Object = _colonist_by_id(owner)
+		if other != null and is_instance_valid(other):
+			# `stop()` and not `cancel_work()`: the preempted colonist may still
+			# be walking to a target it no longer owns, and stopping only the
+			# work would leave it marching to an abandoned job.
+			other.call("stop")
+		if _auto_assignments.has(owner):
+			_release_auto(other, "manual order from %s took the target" % colonist_id)
+		else:
+			scheduler.call("release", key, owner)
+		_note(owner, "manual order from %s took the target" % colonist_id)
+	_release_manual(colonist_id)
+	if not bool(scheduler.call("claim", key, colonist_id)):
+		return false
+	_manual_claims[colonist_id] = key
+	return true
+
+
+func _release_manual(colonist_id: String) -> bool:
+	if colonist_id == "":
+		return false
+	var key: String = str(_manual_claims.get(colonist_id, ""))
+	_manual_claims.erase(colonist_id)
+	if key == "" or scheduler == null:
+		return false
+	return bool(scheduler.call("release", key, colonist_id))
 
 
 ## A player command always wins. The reservation is dropped *before* the new
@@ -957,6 +1034,7 @@ func work_report() -> Array:
 			"tech": str(c.get("work_tech")),
 			"building": str(c.get("work_building_id")),
 			"auto": assignment.size() > 0,
+			"manual": _manual_claims.has(id),
 			"claimed_key": str(assignment.get("key", "")),
 			"progress": float(c.call("work_progress_fraction")),
 			"mining": int(work_settings.call("job_priority", id, WorkSettings.JOB_MINING)) if work_settings != null else 0,
@@ -975,6 +1053,7 @@ func work_dispatch_stats() -> Dictionary:
 		"passes": _dispatch_passes,
 		"claims": int(scheduler.call("claim_count")) if scheduler != null else 0,
 		"assignments": _auto_assignments.size(),
+		"manual_claims": _manual_claims.size(),
 		"interval": WORK_DISPATCH_INTERVAL,
 		"max_path_attempts": WORK_MAX_PATH_ATTEMPTS,
 		"duplicates": duplicate_stable_ids(),
@@ -1200,6 +1279,9 @@ func command_selected_move(world_pos: Vector2) -> bool:
 	# The player's order wins: free the reservation before the walk starts so the
 	# scheduler cannot re-claim this target while the manual command runs.
 	_detach_auto(_selected, "manual move")
+	# A move also ends whatever manual work target this colonist was holding, so
+	# the ore tile or tech becomes available to the scheduler again.
+	_release_manual(str((_selected as Object).get("stable_id")))
 	return bool((_selected as Object).call("command_path", result.get("path", []), world_pos, goal_tile, MOVE_PATH_BUDGET))
 
 
@@ -1248,10 +1330,19 @@ func command_selected_mine(ore_tile: Vector2i) -> bool:
 	if not bool(plan.get("ok", false)):
 		return false
 	var approach: Vector2i = plan.get("goal", ore_tile)
+	var colonist_id: String = str((_selected as Object).get("stable_id"))
 	_detach_auto(_selected, "manual mining")
-	return bool((_selected as Object).call("command_work_path", plan.get("path", []),
-		ExplorationScript.tile_center_world(approach), approach, "mine", ore_tile, "", "",
-		MOVE_PATH_BUDGET, "manual"))
+	# Manual work reserves the target exactly like automatic work does, so a
+	# second colonist cannot be dispatched onto the same ore tile.
+	if not _claim_manual(colonist_id, "mine:%d,%d" % [ore_tile.x, ore_tile.y]):
+		_note(colonist_id, "target already ordered by another colonist")
+		return false
+	if not bool((_selected as Object).call("command_work_path", plan.get("path", []),
+			ExplorationScript.tile_center_world(approach), approach, "mine", ore_tile, "", "",
+			MOVE_PATH_BUDGET, "manual")):
+		_release_manual(colonist_id)
+		return false
+	return true
 
 
 ## Returns "mine", "move" or "none" so the test driver can assert the branch.
@@ -1298,11 +1389,27 @@ func _fail_work_target(colonist: Object, reason: String) -> void:
 	colonist.call("cancel_work")
 	if key != "":
 		_release_auto(colonist, reason)
+	else:
+		# A manual order has no automatic assignment to release, but the player
+		# still needs to see why the ordered work stopped.
+		_note(str(colonist.get("stable_id")), reason)
+
+
+## True when `tile` is one of the eight interaction neighbours of `target`.
+## Mining is credited only from an adjacent cell: a colonist that lost its path
+## may never take ore from a tile it is not standing next to.
+func _is_adjacent_to(here: Vector2i, target: Vector2i) -> bool:
+	var delta: Vector2i = here - target
+	return maxi(absi(delta.x), absi(delta.y)) == 1
 
 
 func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
 	if _streamer == null or fog == null:
 		_fail_work_target(colonist, "world unavailable")
+		return
+	var here: Vector2i = colonist.call("world_tile")
+	if not _is_adjacent_to(here, tile):
+		_fail_work_target(colonist, "not adjacent to the ore tile")
 		return
 	if int(fog.state.call("get_state", tile)) != ExplorationScript.VISIBLE:
 		_fail_work_target(colonist, "ore is no longer visible")
@@ -1335,6 +1442,12 @@ func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	if (colony.call("building_interact_tile", building_id) as Vector2i) != tile:
 		_fail_work_target(colonist, "research bench moved")
+		return
+	# Research is credited only from the bench's own interaction cell. A colonist
+	# that never arrived (for example because its path could not be re-planned)
+	# must not submit seconds from a distance.
+	if (colonist.call("world_tile") as Vector2i) != tile:
+		_fail_work_target(colonist, "not at the research bench interaction cell")
 		return
 	var work_period: float = float(colonist.get("work_period"))
 	var result: Dictionary = colony.call("add_research_seconds", tech_id, work_period)
@@ -1407,9 +1520,16 @@ func command_selected_research(building_id: String, tech_id: String) -> Dictiona
 	if not bool(plan.get("ok", false)):
 		return {"ok": false, "tile": interact, "error": "research bench is unreachable: " + str(plan.get("reason", ""))}
 	_detach_auto(_selected, "manual research")
+	var colonist_id: String = str((_selected as Object).get("stable_id"))
+	# Same exclusivity rule as mining: the player's tech is reserved while the
+	# manual order runs, so a second colonist cannot be dispatched onto it.
+	if not _claim_manual(colonist_id, "research:%s" % tech_id):
+		_note(colonist_id, "target already ordered by another colonist")
+		return {"ok": false, "tile": interact, "error": "research target is already ordered by another colonist"}
 	if not bool((_selected as Object).call("command_work_path", plan.get("path", []),
 			ExplorationScript.tile_center_world(interact), interact, "research", interact, building_id, tech_id,
 			MOVE_PATH_BUDGET, "manual")):
+		_release_manual(colonist_id)
 		return {"ok": false, "tile": interact, "error": "research command rejected"}
 	return {"ok": true, "tile": interact, "error": ""}
 
@@ -1778,6 +1898,15 @@ func teleport_colonist(index: int, world_pos: Vector2) -> void:
 	(colonist as Node2D).global_position = world_pos
 	if _camera != null and _selected == colonist:
 		_camera.global_position = world_pos
+
+
+## Test helper: move a colonist *without* touching its current command. This is
+## the only way to prove that a commit is refused because of where the colonist
+## stands -- `teleport_colonist()` stops the work first, which would hide it.
+func debug_move_colonist_keep_work(index: int, world_pos: Vector2) -> void:
+	if index < 0 or index >= _colonists.size():
+		return
+	(_colonists[index] as Node2D).global_position = world_pos
 
 
 ## Test helper: query the fog state of a world tile.

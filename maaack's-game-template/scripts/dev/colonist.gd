@@ -71,6 +71,12 @@ var work_tech: String = ""
 var work_anchor: Vector2 = Vector2.ZERO
 const RESEARCH_STATION_RADIUS: float = 24.0
 
+## Why the current work target was abandoned by this node itself (a path
+## re-plan that could not be salvaged). The controller reads it through
+## `take_abort_reason()` so the reservation release and the HUD line use the
+## navigation failure instead of a generic "work target ended".
+var work_abort_reason: String = ""
+
 signal work_cycle_finished(colonist: Node, tile: Vector2i)
 
 var _marker: Polygon2D = null
@@ -278,6 +284,28 @@ func cancel_work() -> void:
 	work_tech = ""
 	work_anchor = Vector2.ZERO
 	work_source = ""
+	work_abort_reason = ""
+
+
+## Consume the reason recorded by the last `_abort_work`. Reading it clears it,
+## so one abort cannot be reported twice by the controller.
+func take_abort_reason() -> String:
+	var reason: String = work_abort_reason
+	work_abort_reason = ""
+	return reason
+
+
+## A path that cannot be re-planned means the colonist can no longer reach the
+## target it was ordered to work on. Keeping `has_work_target` alive here would
+## let `simulate()` keep crediting a cycle (and a mining commit) from wherever
+## the colonist happens to stand, so the target is dropped instead.
+func _abort_work(reason: String) -> void:
+	path_failure = reason
+	has_move_target = false
+	path_active = false
+	if has_work_target:
+		cancel_work()
+		work_abort_reason = reason
 
 
 func stop() -> void:
@@ -410,21 +438,15 @@ func _finish_path() -> void:
 
 func _replan_path() -> bool:
 	if navigation_client == null or not navigation_client.has_method("find_path"):
-		path_failure = "navigation service unavailable"
-		has_move_target = false
-		path_active = false
+		_abort_work("navigation service unavailable")
 		return false
 	var result: Dictionary = navigation_client.call("find_path", world_tile(), path_goal_tile, path_budget)
 	if not bool(result.get("ok", false)):
-		path_failure = "%s: %s" % [str(result.get("status", "unknown")), str(result.get("reason", ""))]
-		has_move_target = false
-		path_active = false
+		_abort_work("%s: %s" % [str(result.get("status", "unknown")), str(result.get("reason", ""))])
 		return false
 	var replanned: Array = result.get("path", [])
 	if replanned.is_empty():
-		path_failure = "replan returned an empty path"
-		has_move_target = false
-		path_active = false
+		_abort_work("replan returned an empty path")
 		return false
 	path_tiles.clear()
 	for tile in replanned:
