@@ -101,7 +101,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] save_colony_unlocked ["deep_drilling", "ground_penetrating_scanner"]
 [PASS] save_colony_progress deep drilling = 3.0
 [PASS] save_colony_deposits_empty 02C-A keeps the ledger empty
-[PASS] save_chunks_present 15 chunks
+[PASS] save_chunks_present 9 chunks
 [PASS] save_exploration_v2 exploration v2
 [PASS] reload_ok 
 [PASS] reload_no_migration native v3
@@ -164,7 +164,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] view_load_b 
 [PASS] view_b_count drawn=1
 [PASS] view_b_origin_moved [(16, 10)]
-[PASS] view_signature_distinguishes_slots -9223371939765024433|2|building:1:research_bench:10,10 vs -9223371934631196341|2|building:1:research_bench:16,10
+[PASS] view_signature_distinguishes_slots -9223371940033459890|2|building:1:research_bench:10,10 vs -9223371934899631798|2|building:1:research_bench:16,10
 [PASS] view_forced_redraws_ran 9 -> 11
 [PASS] view_forced_redraw_count drawn=1 buildings=1
 [PASS] view_forced_redraw_origin [(16, 10)]

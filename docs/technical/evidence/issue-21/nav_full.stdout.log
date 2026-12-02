@@ -23,7 +23,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] modified_chunk_overrides_generated_terrain tile=(119, 100) reason=ocean active=false
 [PASS] navigation_does_not_reveal_fog before=0 after=0 status=target_blocked keys=["cost", "elapsed_ms", "expanded", "goal", "ok", "path", "path_length", "reason", "start", "status"]
 [PASS] direct_move_uses_navigation_path accepted=true target=(152.0, 24.0) state={ "has_move_target": true, "move_target": (40.0, 24.0), "path_active": true, "path_index": 1, "path_length": 9, "path_tiles": [(1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (8, 1), (9, 1)], "path_goal_tile": (9, 1), "path_failure": "", "path_replans": 0, "tile": (1, 1) }
-[PASS] pause_freezes_path_and_position pos=(31.40832, 24.0)->(31.40832, 24.0) index=1->1
+[PASS] pause_freezes_path_and_position pos=(28.55664, 24.0)->(28.55664, 24.0) index=1->1
 [PASS] resume_continues_path pos=(152.0, 24.0) target=(152.0, 24.0)
 [PASS] dynamic_corridor_fixture { "ok": true, "id": "building:1", "error": "" }
 [PASS] building_change_revalidates_old_path replans=1 failure= entered=false state={ "has_move_target": true, "move_target": (168.0, 8.0), "path_active": true, "path_index": 1, "path_length": 6, "path_tiles": [(10, 1), (10, 0), (11, 0), (12, 0), (13, 0), (13, 1)], "path_goal_tile": (13, 1), "path_failure": "", "path_replans": 1, "tile": (10, 1) }

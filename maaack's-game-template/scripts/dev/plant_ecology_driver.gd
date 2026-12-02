@@ -41,6 +41,8 @@ const SLOT_BAD_SPARSE_TERRAIN: String = "eco_bad_sparse_terrain"
 const SLOT_NATURAL: String = "eco_natural"
 const SLOT_ISOLATION_A: String = "eco_iso_a"
 const SLOT_ISOLATION_B: String = "eco_iso_b"
+const SLOT_FOG_A: String = "eco_fog_a"
+const SLOT_FOG_B: String = "eco_fog_b"
 
 ## A pre-ecology save is simulated as "written at world time 500".
 ## "No cell found" sentinel. World coordinates can be negative, so a check like
@@ -107,8 +109,10 @@ func _run_full() -> void:
 	await _test_live_rules()
 	await _test_corruption_area()
 	await _test_dispersal()
+	await _test_historical_catchup()
 	await _test_persistence()
 	await _test_fog()
+	await _test_fog_memory_file_roundtrip()
 	_check("live_invariant_no_plant_on_corruption", _live_invariant_ok(), _live_invariant_detail())
 	_write_legacy_fixtures()
 	_finish(REPORT_PATH, "ECO_RESULT")
@@ -660,6 +664,72 @@ func _test_dispersal() -> void:
 
 
 
+## Second-round review (inline 4773095943): replaying history is not just
+## counting slices -- the state at T must equal a world simulated from t=0 to T.
+## Path A advances the chunk at every slice boundary. Path B visits it for the
+## first time at T and drains the bounded backlog. Every field that records
+## history is compared per cell, not just signature() (which omits plant_updated
+## and the cursor).
+func _test_historical_catchup() -> void:
+	const TARGET: float = 200.0
+	var interval: float = PlantEcologyScript.SPREAD_INTERVAL
+	var coord := Vector2i(14, 4)
+	var continuous: Object = _meadow_fixture(coord)
+	var late: Object = _meadow_fixture(coord)
+
+	# Path A: the chunk exists from t=0 and is advanced at every slice boundary.
+	var t: float = 0.0
+	while t < TARGET:
+		t = minf(t + interval, TARGET)
+		PlantEcologyScript.advance_spread(continuous, t, CoordsScript.SEED)
+
+	# Path B: first visit at T, bounded slices through the shipped drain helper.
+	var drained: int = _drain_local(late, TARGET)
+	var expected: int = int(floor(TARGET / interval))
+	_check("history_slice_count_matches",
+		drained == expected and absf(float(late.plant_next_slice) - TARGET) < 0.001,
+		"drained=%d expected=%d cursor=%.1f" % [drained, expected, float(late.plant_next_slice)])
+	_check("history_cursor_equal",
+		absf(float(continuous.plant_next_slice) - float(late.plant_next_slice)) < 0.001,
+		"cursor=%.1f/%.1f" % [float(continuous.plant_next_slice), float(late.plant_next_slice)])
+
+	var mismatches: Array = []
+	for idx in PlantEcologyScript.CELL_COUNT:
+		var a_type: int = int(continuous.plant_type[idx])
+		var b_type: int = int(late.plant_type[idx])
+		if a_type != b_type:
+			mismatches.append("type@%d=%d/%d" % [idx, a_type, b_type])
+			continue
+		if absf(float(continuous.plant_biomass[idx]) - float(late.plant_biomass[idx])) > 0.001 \
+				or int(continuous.plant_flags[idx]) != int(late.plant_flags[idx]) \
+				or absf(float(continuous.plant_updated[idx]) - float(late.plant_updated[idx])) > 0.001 \
+				or int(continuous.corruption[idx]) != int(late.corruption[idx]):
+			mismatches.append("cell@%d b=%.3f/%.3f f=%d/%d u=%.1f/%.1f c=%d/%d" % [idx,
+				float(continuous.plant_biomass[idx]), float(late.plant_biomass[idx]),
+				int(continuous.plant_flags[idx]), int(late.plant_flags[idx]),
+				float(continuous.plant_updated[idx]), float(late.plant_updated[idx]),
+				int(continuous.corruption[idx]), int(late.corruption[idx])])
+			if mismatches.size() >= 6:
+				break
+	_check("history_paths_identical_state", mismatches.is_empty(), "mismatches=%s" % str(mismatches))
+
+	# Seedlings established by a historical slice must carry that slice's time
+	# and have grown past their initial biomass by T. A catch-up that stamps all
+	# newcomers with `now` fails this check even if the slice count is right.
+	var historical: int = 0
+	var grown_seedlings: int = 0
+	for idx in PlantEcologyScript.CELL_COUNT:
+		if int(late.plant_type[idx]) != TypesScript.WILD:
+			continue
+		var updated: float = float(late.plant_updated[idx])
+		if updated > 0.0 and updated < TARGET:
+			historical += 1
+			if float(late.plant_biomass[idx]) > TypesScript.seedling_biomass(TypesScript.WILD) + 0.001:
+				grown_seedlings += 1
+	_check("history_seedling_stamped_at_slice_time", historical > 0 and grown_seedlings > 0,
+		"seedlings=%d grown=%d" % [historical, grown_seedlings])
+
+
 func _test_persistence() -> void:
 	var clock: Object = _controller.get("simulation_clock")
 	clock.call("set_paused", true)
@@ -1017,6 +1087,115 @@ func _test_fog() -> void:
 		migrated_kind == "none" and int(memory.get("explored_cells", 0)) >= 1,
 		"kind=%s cells=%d" % [migrated_kind, int(memory.get("explored_cells", 0))])
 
+
+## Second-round review (inline 4773095956): the previous fog checks only fed
+## hand-built payloads into apply_exploration() in memory. This one goes through
+## the real file path -- fog observes a plant, save_slot() writes the
+## ExplorationState payload, a fresh WorldSave reads it back, and load_slot()
+## restores the EXPLORED rendering. Slot A and slot B observe DIFFERENT plants
+## at the same world coordinate, so a cross-slot leak is visible.
+func _test_fog_memory_file_roundtrip() -> void:
+	var tile: Vector2i = _find_plantable(TypesScript.WILD)
+	if tile == NO_TILE:
+		_check("fog_file_fixture_cell", false, "no plantable tile")
+		return
+	var maximum: float = TypesScript.max_biomass(TypesScript.WILD)
+	var away: Vector2i = tile + Vector2i(0, 20)
+
+	# --- slot A: observe a mature wild plant at `tile` ----------------------
+	_controller.call("apply_exploration", {"version": ExplorationScript.STATE_VERSION, "cells": []})
+	_controller.call("start_new_world", SLOT_FOG_A)
+	(_controller.get("simulation_clock") as Object).call("set_paused", true)
+	await _wait_frames(3)
+	_controller.call("debug_set_plant", tile, TypesScript.WILD, maximum, true)
+	_controller.call("teleport_colonist", 0, _tile_center(tile))
+	await _wait_frames(4)
+	_controller.call("teleport_colonist", 0, _tile_center(away))
+	await _wait_frames(4)
+	var saved_a: bool = bool(_controller.call("save_slot", SLOT_FOG_A))
+	var payload_a: Dictionary = (_read_raw_slot(SLOT_FOG_A).get("exploration", {}) as Dictionary)
+	var code_a: int = _cell_plant_code(payload_a, tile)
+	var seen_a: Dictionary = ExplorationScript.decode_plant(code_a)
+	_check("fog_file_a_written",
+		saved_a and int(payload_a.get("version", -1)) == ExplorationScript.STATE_VERSION
+		and code_a >= 0 and int(seen_a.get("species", 0)) == TypesScript.WILD
+		and bool(seen_a.get("mature", false)),
+		"saved=%s version=%d code=%d tile=%s" % [str(saved_a), int(payload_a.get("version", -1)), code_a, str(tile)])
+
+	# A brand new WorldSave instance is the cold-start read path: it must see
+	# the same observation without anything left in the live controller.
+	var fresh_a: Object = WorldSaveScript.new(SLOT_FOG_A)
+	var result_a: Dictionary = fresh_a.call("load_world")
+	var cold_a: Dictionary = (result_a.get("exploration", {}) as Dictionary)
+	_check("fog_file_a_cold_read",
+		bool(result_a.get("ok", false)) and _cell_plant_code(cold_a, tile) == code_a,
+		"ok=%s cold=%d wrote=%d" % [str(result_a.get("ok", false)), _cell_plant_code(cold_a, tile), code_a])
+
+	# --- slot B: same coordinate, different observation (corrupted ground) --
+	_controller.call("apply_exploration", {"version": ExplorationScript.STATE_VERSION, "cells": []})
+	_controller.call("start_new_world", SLOT_FOG_B)
+	(_controller.get("simulation_clock") as Object).call("set_paused", true)
+	await _wait_frames(3)
+	var corrupt: Dictionary = _controller.call("corrupt_tile", tile, 0)
+	_controller.call("teleport_colonist", 0, _tile_center(tile))
+	await _wait_frames(4)
+	_controller.call("teleport_colonist", 0, _tile_center(away))
+	await _wait_frames(4)
+	var saved_b: bool = bool(_controller.call("save_slot", SLOT_FOG_B))
+	var payload_b: Dictionary = (_read_raw_slot(SLOT_FOG_B).get("exploration", {}) as Dictionary)
+	var code_b: int = _cell_plant_code(payload_b, tile)
+	var seen_b: Dictionary = ExplorationScript.decode_plant(code_b)
+	_check("fog_file_b_written",
+		saved_b and bool(corrupt.get("ok", false))
+		and int(payload_b.get("version", -1)) == ExplorationScript.STATE_VERSION
+		and code_b >= 0 and bool(seen_b.get("corrupted", false)),
+		"saved=%s version=%d code=%d tile=%s" % [str(saved_b), int(payload_b.get("version", -1)), code_b, str(tile)])
+	_check("fog_file_slots_have_different_memory", code_a >= 0 and code_b >= 0 and code_a != code_b,
+		"a=%d b=%d" % [code_a, code_b])
+
+	# --- real load_slot() restores each slot's own EXPLORED rendering -------
+	var loaded_a: Dictionary = _controller.call("load_slot", SLOT_FOG_A)
+	await _wait_frames(4)
+	var kind_a: String = str(_controller.call("rendered_plant_kind", tile))
+	_check("fog_file_reload_a_explored",
+		bool(loaded_a.get("ok", false)) and kind_a == "dim_vegetation_mature",
+		"ok=%s kind=%s" % [str(loaded_a.get("ok", false)), kind_a])
+
+	var loaded_b: Dictionary = _controller.call("load_slot", SLOT_FOG_B)
+	await _wait_frames(4)
+	var kind_b: String = str(_controller.call("rendered_plant_kind", tile))
+	_check("fog_file_reload_b_explored",
+		bool(loaded_b.get("ok", false)) and kind_b == "dim_corrupted",
+		"ok=%s kind=%s" % [str(loaded_b.get("ok", false)), kind_b])
+
+	# The reloaded memory must also be the file's memory, not a leftover from
+	# the previously loaded slot.
+	var fresh_b: Object = WorldSaveScript.new(SLOT_FOG_B)
+	var result_b: Dictionary = fresh_b.call("load_world")
+	var cold_b: Dictionary = (result_b.get("exploration", {}) as Dictionary)
+	var live_code: int = -1
+	var state: Object = null
+	var fog_obj: Object = _controller.get("fog") as Object
+	if fog_obj != null:
+		state = fog_obj.get("state") as Object
+	if state != null and state.has_method("get_remembered_plant"):
+		live_code = int((state.call("get_remembered_plant", tile) as Dictionary).get("code", -1))
+	_check("fog_file_b_cold_read_matches_live",
+		bool(result_b.get("ok", false)) and _cell_plant_code(cold_b, tile) == code_b
+		and live_code == code_b,
+		"cold=%d live=%d wrote=%d" % [_cell_plant_code(cold_b, tile), live_code, code_b])
+
+
+## Packed plant observation recorded for `tile` in an ExplorationState payload.
+## -1 means the payload has no cell for it.
+func _cell_plant_code(payload: Dictionary, tile: Vector2i) -> int:
+	for cell_v in (payload.get("cells", []) as Array):
+		var cell: Array = cell_v as Array
+		if cell.size() < 8:
+			continue
+		if int(cell[0]) == tile.x and int(cell[1]) == tile.y:
+			return int(cell[7])
+	return -1
 
 
 # --------------------------------------------------------------------------

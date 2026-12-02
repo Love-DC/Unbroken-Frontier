@@ -5,7 +5,7 @@
       "ok": true
     },
     "legacy_ecology_rebuilt": {
-      "detail": "plants=209 mature=206",
+      "detail": "plants=206 mature=206",
       "ok": true
     },
     "legacy_load_ok": {
@@ -33,7 +33,7 @@
       "ok": true
     },
     "legacy_world_time_preserved": {
-      "detail": "world_time=500.32",
+      "detail": "world_time=500.23",
       "ok": true
     },
     "sparse_record_loads": {
@@ -50,31 +50,31 @@
     }
   },
   "ecology": {
-    "active_chunks": 1,
-    "backlog": 23,
-    "chunks": 1,
+    "active_chunks": 4,
+    "backlog": 46,
+    "chunks": 2,
     "corruption_cleared_total": 0,
-    "grown": 0,
-    "grown_total": 0,
-    "initialized": 0,
+    "grown": 431,
+    "grown_total": 431,
+    "initialized": 2,
     "last_tick": {
-      "active_chunks": 1,
-      "backlog": 23,
-      "chunks": 1,
-      "grown": 0,
-      "initialized": 0,
-      "slices": 2,
-      "spreads": 3
+      "active_chunks": 4,
+      "backlog": 46,
+      "chunks": 2,
+      "grown": 431,
+      "initialized": 2,
+      "slices": 4,
+      "spreads": 4
     },
     "plant_erased_ops": 0,
     "plant_overlay_attached": true,
     "plant_set_ops": 0,
-    "slices": 2,
-    "spreads": 3,
-    "spreads_total": 3,
+    "slices": 4,
+    "spreads": 4,
+    "spreads_total": 4,
     "ticks": 1,
     "timing": "player",
-    "world_time": 500.381441
+    "world_time": 500.272561666667
   },
   "ecology_generator": 2,
   "ecology_schema": 1,
@@ -84,5 +84,5 @@
   "ok": true,
   "seed": 20261130,
   "total": 12,
-  "world_time": 500.381441
+  "world_time": 500.272561666667
 }

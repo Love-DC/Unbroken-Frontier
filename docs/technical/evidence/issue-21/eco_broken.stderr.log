@@ -16,35 +16,35 @@ ERROR: [WorldSave:eco_bad_mixed] load failed: modified_chunks[0] ecology payload
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:320)
        [1] load_world (res://scripts/world/world_save.gd:477)
-       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1136)
-       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1678)
+       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1315)
+       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1857)
 ERROR: [WorldSave:eco_bad_version] load failed: ecology version mismatch: 99 (expected 1)
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:320)
        [1] load_world (res://scripts/world/world_save.gd:413)
-       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1140)
-       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1678)
+       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1319)
+       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1857)
 ERROR: [WorldSave:eco_bad_generator] load failed: missing ecology_generator_version in an ecology-aware save
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:320)
        [1] load_world (res://scripts/world/world_save.gd:413)
-       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1144)
-       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1678)
+       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1323)
+       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1857)
 ERROR: [WorldSave:eco_bad_sparse] load failed: modified_chunks[0] ecology payload is missing or invalid
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:320)
        [1] load_world (res://scripts/world/world_save.gd:458)
-       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1152)
-       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1678)
+       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1331)
+       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1857)
 ERROR: [WorldSave:eco_bad_sparse_terrain] load failed: modified_chunks[0] is marked ecology-only but also carries terrain
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:320)
        [1] load_world (res://scripts/world/world_save.gd:452)
-       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1157)
-       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1678)
+       [2] _run_broken (res://scripts/dev/plant_ecology_driver.gd:1336)
+       [3] _wait_frames (res://scripts/dev/plant_ecology_driver.gd:1857)
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

@@ -849,15 +849,19 @@ func update_ecology_all(world_time: float) -> Dictionary:
 
 
 func _tick_ecology_chunk(data: Object, world_time: float, stats: Dictionary) -> void:
-	var growth: Dictionary = PlantEcologyScript.catch_up(data, world_time)
-	var grown: int = int(growth.get("grown", 0))
+	# Growth is owned by advance_spread(): a chunk with a dispersal backlog must
+	# stay at its historical cursor until the backlog drains, otherwise later
+	# replayed slices would see plants grown to `now` instead of to their own
+	# slice time. advance_spread reports the growth it performed so the HUD and
+	# the repainting loop keep the same information as before.
+	var spread: Dictionary = PlantEcologyScript.advance_spread(data, world_time, CoordsScript.SEED, _plant_source_provider())
+	var grown: int = int(spread.get("grown", 0))
 	stats["grown"] = int(stats["grown"]) + grown
 	_ecology_grown_total += grown
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
-	for idx_v in (growth.get("matured", []) as Array):
+	for idx_v in (spread.get("matured", []) as Array):
 		var idx: int = int(idx_v)
 		_refresh_plant_tile(Vector2i(origin.x + idx % CoordsScript.CHUNK_SIZE, origin.y + int(idx / CoordsScript.CHUNK_SIZE)))
-	var spread: Dictionary = PlantEcologyScript.advance_spread(data, world_time, CoordsScript.SEED, _plant_source_provider())
 	if bool(spread.get("initialized", false)):
 		stats["initialized"] = int(stats["initialized"]) + 1
 	var created: Array = spread.get("created", [])

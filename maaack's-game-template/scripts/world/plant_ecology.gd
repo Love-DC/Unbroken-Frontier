@@ -254,8 +254,11 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 ## a legitimate source; without a provider only in-chunk sources are considered.
 static func advance_spread(data: Object, now: float, seed: int, provider: Callable = Callable()) -> Dictionary:
 	var created: Array = []
+	var matured: Array = []
+	var grown: int = 0
 	if not is_finite(now) or now < 0.0:
-		return {"created": [], "slices": 0, "backlog": 0, "initialized": false}
+		return {"created": [], "slices": 0, "backlog": 0, "initialized": false,
+			"grown": 0, "matured": []}
 	var initialized: bool = false
 	var next_time: float = float(data.plant_next_slice)
 	if next_time < 0.0:
@@ -266,25 +269,51 @@ static func advance_spread(data: Object, now: float, seed: int, provider: Callab
 		data.plant_next_slice = 0.0
 		data.ecology_dirty = true
 		initialized = true
+	# Grow the patch to the cursor first. A seed source that matured in an
+	# earlier slice must already be mature when a later slice checks it.
+	var step: Dictionary = catch_up(data, next_time)
+	grown += int(step.get("grown", 0))
+	matured.append_array(step.get("matured", []) as Array)
 	var slices: int = 0
 	while next_time + SPREAD_INTERVAL <= now and slices < MAX_SPREAD_SLICES_PER_TICK:
 		var slice_index: int = int(floor(next_time / SPREAD_INTERVAL))
-		created.append_array(run_spread_slice(data, slice_index, now, seed, provider))
-		next_time += SPREAD_INTERVAL
+		# Slice k is processed at t=(k+1)*SPREAD_INTERVAL: its simulated time is
+		# the cursor AFTER the slice, not the wall-clock moment of this catch-up
+		# call. A seedling replayed for slice 0 must be stamped t=20 even when
+		# the first visit happens at t=200.
+		var slice_time: float = next_time + SPREAD_INTERVAL
+		# Bring the whole patch to that time first, so seedlings from earlier
+		# slices have already grown (and may have matured) when this slice checks
+		# them as seed sources -- exactly what a continuous simulation sees.
+		step = catch_up(data, slice_time)
+		grown += int(step.get("grown", 0))
+		matured.append_array(step.get("matured", []) as Array)
+		created.append_array(run_spread_slice(data, slice_index, slice_time, seed, provider))
+		next_time = slice_time
 		data.plant_next_slice = next_time
 		data.ecology_dirty = true
 		slices += 1
 	var backlog: int = 0
 	if next_time + SPREAD_INTERVAL <= now:
 		backlog = int(floor((now - next_time) / SPREAD_INTERVAL))
-	return {"created": created, "slices": slices, "backlog": backlog, "initialized": initialized}
+		# Still in the past: leave the patch at the cursor, never at `now`.
+		# Growing to `now` here would make later historical slices see plants
+		# that are older than their own slice time and break determinism.
+	else:
+		# Fully caught up: settle the patch (including the newest seedlings) to
+		# the requested world time before returning.
+		step = catch_up(data, now)
+		grown += int(step.get("grown", 0))
+		matured.append_array(step.get("matured", []) as Array)
+	return {"created": created, "slices": slices, "backlog": backlog, "initialized": initialized,
+		"grown": grown, "matured": matured}
 
 
 ## One ecological slice. The sample window is bounded and deterministic: a hash
 ## of (seed, chunk, slice) picks the starting cell, then a fixed stride walks
 ## distinct cells. Nothing here iterates the whole chunk, so one slice costs the
 ## same in a dense forest as in an empty desert.
-static func run_spread_slice(data: Object, slice_index: int, now: float, seed: int, provider: Callable = Callable()) -> Array:
+static func run_spread_slice(data: Object, slice_index: int, slice_time: float, seed: int, provider: Callable = Callable()) -> Array:
 	var created: Array = []
 	var start: int = hash4(seed, data.coord.x, data.coord.y, slice_index) % CELL_COUNT
 	for i in SPREAD_SAMPLE_CELLS:
@@ -292,7 +321,7 @@ static func run_spread_slice(data: Object, slice_index: int, now: float, seed: i
 			break
 		var idx: int = (start + i * SPREAD_STRIDE) % CELL_COUNT
 		var local := Vector2i(idx % CHUNK_SIZE, int(idx / CHUNK_SIZE))
-		var result: Dictionary = try_establish(data, local, slice_index, now, seed, provider)
+		var result: Dictionary = try_establish(data, local, slice_index, slice_time, seed, provider)
 		if bool(result.get("ok", false)):
 			created.append(idx)
 	return created
@@ -305,7 +334,7 @@ static func run_spread_slice(data: Object, slice_index: int, now: float, seed: i
 ## that species' seed range (inside the chunk or, through `provider`, in a
 ## neighbouring one); and the deterministic slice roll passes. A rejected
 ## attempt changes nothing.
-static func try_establish(data: Object, target: Vector2i, slice_index: int, now: float, seed: int, provider: Callable = Callable()) -> Dictionary:
+static func try_establish(data: Object, target: Vector2i, slice_index: int, established_at: float, seed: int, provider: Callable = Callable()) -> Dictionary:
 	var idx: int = cell_index(target)
 	if idx < 0:
 		return {"ok": false, "reason": "out of range"}
@@ -327,7 +356,7 @@ static func try_establish(data: Object, target: Vector2i, slice_index: int, now:
 	data.plant_type[idx] = species
 	data.plant_biomass[idx] = TypesScript.seedling_biomass(species)
 	data.plant_flags[idx] = TypesScript.FLAG_ROOTS
-	data.plant_updated[idx] = now
+	data.plant_updated[idx] = established_at
 	# Same reasoning as catch_up(): a seedling is ambient ecology, not a player
 	# edit. It is persisted through the sparse ecology record.
 	data.ecology_dirty = true

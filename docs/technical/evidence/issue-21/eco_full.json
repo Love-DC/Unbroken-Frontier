@@ -160,6 +160,34 @@
       "detail": "kind=dim_vegetation_mature",
       "ok": true
     },
+    "fog_file_a_cold_read": {
+      "detail": "ok=true cold=17 wrote=17",
+      "ok": true
+    },
+    "fog_file_a_written": {
+      "detail": "saved=true version=3 code=17 tile=(37, 100)",
+      "ok": true
+    },
+    "fog_file_b_cold_read_matches_live": {
+      "detail": "cold=32 live=32 wrote=32",
+      "ok": true
+    },
+    "fog_file_b_written": {
+      "detail": "saved=true version=3 code=32 tile=(37, 100)",
+      "ok": true
+    },
+    "fog_file_reload_a_explored": {
+      "detail": "ok=true kind=dim_vegetation_mature",
+      "ok": true
+    },
+    "fog_file_reload_b_explored": {
+      "detail": "ok=true kind=dim_corrupted",
+      "ok": true
+    },
+    "fog_file_slots_have_different_memory": {
+      "detail": "a=17 b=32",
+      "ok": true
+    },
     "fog_fixture_cell": {
       "detail": "tile=(36, 100)",
       "ok": true
@@ -218,6 +246,22 @@
     },
     "harvest_regrows_over_time": {
       "detail": "biomass=20.50 after 10s",
+      "ok": true
+    },
+    "history_cursor_equal": {
+      "detail": "cursor=200.0/200.0",
+      "ok": true
+    },
+    "history_paths_identical_state": {
+      "detail": "mismatches=[]",
+      "ok": true
+    },
+    "history_seedling_stamped_at_slice_time": {
+      "detail": "seedlings=8 grown=8",
+      "ok": true
+    },
+    "history_slice_count_matches": {
+      "detail": "drained=10 expected=10 cursor=200.0",
       "ok": true
     },
     "isolation_a_saved": {
@@ -289,19 +333,19 @@
       "ok": true
     },
     "natural_seedling_exists": {
-      "detail": "tile=(52, 97)",
+      "detail": "tile=(51, 97)",
       "ok": true
     },
     "natural_seedling_survives_cold_start": {
-      "detail": "species=1 biomass=3.00 expected=3.00",
+      "detail": "species=1 biomass=13.08 expected=13.08",
       "ok": true
     },
     "natural_seedling_written": {
-      "detail": "cells=350 cursor=600.0 expected=600.0",
+      "detail": "cells=354 cursor=600.0 expected=600.0",
       "ok": true
     },
     "paused_clock_stops_growth": {
-      "detail": "biomass 20.00 -> 20.00, time=211.3",
+      "detail": "biomass 20.00 -> 20.00, time=211.0",
       "ok": true
     },
     "persistence_fixture_cell": {
@@ -374,27 +418,19 @@
     "backlog": 0,
     "chunks": 2,
     "corruption_cleared_total": 27,
-    "grown": 560,
-    "grown_total": 22866,
-    "initialized": 1,
-    "last_tick": {
-      "active_chunks": 45,
-      "backlog": 0,
-      "chunks": 2,
-      "grown": 560,
-      "initialized": 1,
-      "slices": 0,
-      "spreads": 0
-    },
-    "plant_erased_ops": 135,
+    "grown": 311,
+    "grown_total": 26990,
+    "initialized": 2,
+    "last_tick": {},
+    "plant_erased_ops": 366,
     "plant_overlay_attached": true,
-    "plant_set_ops": 174,
+    "plant_set_ops": 453,
     "slices": 0,
     "spreads": 0,
-    "spreads_total": 1308,
-    "ticks": 30,
+    "spreads_total": 1309,
+    "ticks": 27,
     "timing": "player",
-    "world_time": 1.13145533333333
+    "world_time": 0.0
   },
   "ecology_generator": 2,
   "ecology_schema": 1,
@@ -403,6 +439,6 @@
   "mode": "full",
   "ok": true,
   "seed": 20261130,
-  "total": 92,
-  "world_time": 1.13145533333333
+  "total": 103,
+  "world_time": 0.0
 }
