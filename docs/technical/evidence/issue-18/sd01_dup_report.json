@@ -1,0 +1,17 @@
+{
+  "checks": {
+    "duplicate_ids_block_dispatch": {
+      "detail": "claims=0 notes=duplicate colonist id: work dispatch disabled",
+      "ok": true
+    },
+    "duplicate_ids_detected": {
+      "detail": "[\"dup-worker\"]",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "dup",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

@@ -1,6 +1,6 @@
 # System Design Documents（SDD）索引
 
-**版本：v0.8**  
+**版本：v0.9**  
 **状态：建立中；整体产品基线 v1.0 已批准；此表追踪系统规格，不代表所有规格已完成。**  
 **上位设计：** [整体游戏设计基线](../game-design/overall-game-design.md)  
 **缺口审查：** [整体设计缺口审查与 SDD 推进路线](../game-design/design-gap-review-and-sdd-roadmap.md)  
@@ -12,6 +12,7 @@
 **首项实施交付：** Issue #13 / PR #14 已合并，统一模拟时钟与真实 `world_time` 存档已实现并验证。  
 **第二项实施交付：** [PR #15](https://github.com/Love-DC/Unbroken-Frontier/pull/15) 的 SDD-09 最小导航基础已实现：共享 Walkability + 有界 A* + 玩家直接移动路径跟随；测试证据见 `docs/technical/evidence/issue-12/`。
 **第三项实施交付：** [Issue #16](https://github.com/Love-DC/Unbroken-Frontier/issues/16) 的 SDD-01 最小自主工作版本已实现：稳定殖民者 ID、个人工作优先级、中央调度与目标预留、直接命令抢占、离屏工作区块 pin、`work_settings` 存档通道；说明见 [issue-16-autonomous-work.md](../technical/issue-16-autonomous-work.md)，测试证据见 `docs/technical/evidence/issue-16/`。
+**第四项实施交付：** [Issue #18](https://github.com/Love-DC/Unbroken-Frontier/issues/18) 为 SDD-01 调度补上同优先级真实路径成本排序：优先级仍为第一键，成本来自共享 `NavigationService.find_path()`，采矿与研究统一比较，A\* 调用按次数设上限；说明见 [issue-18-path-cost-ranking.md](../technical/issue-18-path-cost-ranking.md)，测试证据见 `docs/technical/evidence/issue-18/`。
 
 ## 状态定义
 
@@ -29,7 +30,7 @@
 |---|---|---|---|---|
 | 0 | 无限世界地图与持久化基础 | **SDD v0.2 草案已提交**；统一模拟时钟与 world_time 已实现并合并 | 32×32 区块、绝对世界坐标确定性地形生成、区块流送、区块修改持久化、探索记忆、单文件存档、SimulationClock | 宏观地理、Seed 生命周期、实体生命周期和扩展地块层仍待后续任务 |
 | 1 | 导航与寻路 | **SDD-09 v0.1 草案已提交**；最小版本已实现并实测 | 共享 Walkability、八方向有界 A*、建筑/海洋阻挡、跨区块与负坐标寻路、直接移动路径跟随 | 工作/施工/怪物系统接入同一接口；动态格占用、多代理预算与完整可达性缓存仍待后续任务 |
-| 2 | 殖民者与工作执行 | **SDD-01 v0.2**；最小自主工作版本已实现并实测（Issue #16） | 稳定 ID、个人工作优先级（0..4）、中央调度与目标预留、自主采矿/研究、直接命令抢占、离屏区块 pin、`work_settings` 存档；MVP-01 移动；MVP-02B 直接采矿；MVP-02C-A 研究工作 | 生存需求状态门（SDD-07）、建造/搬运工作提供者接入、同优先级距离排序仍待后续任务；详见 [实现说明](../technical/issue-16-autonomous-work.md) |
+| 2 | 殖民者与工作执行 | **SDD-01 v0.2**；最小自主工作版本（Issue #16）与同优先级路径成本排序（Issue #18）均已实现并实测 | 稳定 ID、个人工作优先级（0..4）、中央调度与目标预留、按真实路径成本排序的自主采矿/研究、直接命令抢占、离屏区块 pin、`work_settings` 存档；MVP-01 移动；MVP-02B 直接采矿；MVP-02C-A 研究工作 | 生存需求状态门（SDD-07）、建造/搬运工作提供者接入、多台站最近选择仍待后续任务；详见 [实现说明](../technical/issue-16-autonomous-work.md) 与 [成本排序说明](../technical/issue-18-path-cost-ranking.md) |
 | 3 | 资源与物品实体 | **SDD v0.1 草案已提交**；已有裸矿/地面堆实现 | 裸矿、地面矿堆、有限矿床和存档通道已有局部实现 | 按 [SDD-02](specs/resource-and-item-system.md) 明确兼容迁移与数量守恒；实现前完成数据归属审查 |
 | 4 | 建筑与施工 | 仅有基础 | MVP-02C-A 有建筑注册、放置/拆除基础；尚不等于完整施工系统 | 建筑占地/地形合法性、建造规划、材料消耗、施工工作、损坏/拆除 |
 | 5 | 存储、搬运与生产 | **SDD v0.1 草案已提交**；无完整物流/生产闭环 | 现有矿物产出以可见地面堆表示；无完整库存/搬运/生产闭环 | 按 [SDD-04](specs/storage-hauling-and-production.md) 审查物品交易和生产提交的数量守恒 |

@@ -1,0 +1,29 @@
+{
+  "checks": {
+    "cold_start_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "cold_start_no_stale_claims": {
+      "detail": "claims=0 assignments=0",
+      "ok": true
+    },
+    "cold_start_report_matches_settings": {
+      "detail": "A/M=1 B/R=2",
+      "ok": true
+    },
+    "cold_start_restores_settings": {
+      "detail": "A/M=1 B/R=2 B/M=0",
+      "ok": true
+    },
+    "cold_start_slot_bound": {
+      "detail": "work_a",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "verify",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}
