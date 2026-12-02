@@ -3,7 +3,8 @@ extends Node
 ## Issue #16 / SDD-01 acceptance driver: autonomous mining and research.
 ##
 ## Modes (--uf-work-mode=):
-##   full    defaults, both job sources, priority, tie-break, contention,
+##   full    defaults, both job sources, priority, path cost ranking (including a
+##           partial order when the path budget runs out), tie-break, contention,
 ##           release, manual override, disable, fog memory, A* detours,
 ##           dynamic re-plan, off-screen work, pause, save/load/slot isolation,
 ##           legacy v2/v3 payloads, invalid payload
@@ -67,6 +68,29 @@ const PROBE_ORE: Vector2i = Vector2i(3, 3)
 const BUDGET_ORES: Array[Vector2i] = [
 	Vector2i(2, 2), Vector2i(5, 0), Vector2i(7, 4),
 	Vector2i(11, 2), Vector2i(12, 5), Vector2i(0, 4),
+]
+
+## 5j: the octile-nearest interaction cell of DETOUR_ORE is reachable only after
+## walking around DETOUR_WALL, while a cell that octile ranks *later* is two steps
+## closer. A first-success search picks the detour; comparing real costs picks the
+## cheaper cell. A research bench is 2x1, so the wall is placed at x = 1 and blocks
+## x = 1..2 for y = 3..5 — the cells at x = 3 stay open, which is what keeps the
+## nearest (unreachable-cheap) cell reachable but expensive.
+const DETOUR_ORE: Vector2i = Vector2i(4, 5)
+const DETOUR_FROM: Vector2i = Vector2i(0, 5)
+const DETOUR_CHEAP_CELL: Vector2i = Vector2i(3, 6)
+const DETOUR_WALL: Array[Vector2i] = [
+	Vector2i(1, 3), Vector2i(1, 4), Vector2i(1, 5),
+]
+
+## 5k: more veins than one colonist's WORK_MAX_PATH_ATTEMPTS can measure. The six
+## known-good fixtures come first in key order, the four extra ones sort last, so
+## "at least one candidate measured, then the budget runs out" is guaranteed
+## without depending on which of them happen to be reachable.
+const EXHAUST_ORES: Array[Vector2i] = [
+	Vector2i(2, 2), Vector2i(5, 0), Vector2i(7, 4),
+	Vector2i(11, 2), Vector2i(12, 5), Vector2i(0, 4),
+	Vector2i(8, 0), Vector2i(9, 3), Vector2i(9, 6), Vector2i(8, 7),
 ]
 
 var _report: Dictionary = {"checks": {}, "notes": [], "ok": false, "engine": "", "os": "", "mode": ""}
@@ -574,8 +598,9 @@ func _check_priority_order() -> void:
 
 ## 5. Issue #18: within one priority level the candidate with the lower *real*
 ##    path cost wins. Mining and research are compared in the same pass, cost
-##    never overrides priority, and an exact cost tie still falls back to the
-##    stable target key.
+##    never overrides priority, an exact cost tie still falls back to the stable
+##    target key, and a mining target's approach cell is chosen by measured cost
+##    (5j) rather than by being the first reachable one.
 func _check_path_cost_ranking() -> void:
 	# 5a: two remembered veins. The nearer one deliberately has the larger key,
 	# so key order and cost order disagree.
@@ -660,13 +685,45 @@ func _check_path_cost_ranking() -> void:
 	_controller.call("debug_reset_work_state")
 	_set_priority(WORKER_A, "mining", 0)
 
+	# 5j: one vein, one wall between the colonist and it. The octile-nearest
+	# interaction cell (3,5) is reachable, but only by walking around the wall
+	# (cost 5.00); the cell that octile ranks later (3,6) sits on the cheap side
+	# (cost 4.00). Comparing measured costs must take (3,6) — a first-success
+	# search stops at (3,5) because it is the first cell it probes.
+	await _fresh(SLOT_MAIN)
+	await _plant_ore_observed(DETOUR_ORE, 3, 0, DETOUR_FROM)
+	for cell in DETOUR_WALL:
+		var wall: Dictionary = _controller.call("place_building",
+			BuildingTypesScript.TYPE_RESEARCH_BENCH, cell)
+		if not bool(wall.get("ok", false)):
+			_note("detour wall placement failed at %s: %s" % [str(cell), str(wall)])
+	_controller.call("teleport_colonist", 0, _tile_center(DETOUR_FROM))
+	await _wait_frames(2)
+	_set_priority(WORKER_A, "mining", 1)
+	_dispatch()
+	var detour_row: Dictionary = _row(WORKER_A)
+	var detour_goal: Vector2i = _nav(0).get("path_goal_tile", Vector2i.ZERO)
+	var detour_cost: float = float(detour_row.get("cost", -1.0))
+	var detour_calls: int = int(_stats().get("path_calls", -1))
+	_check("approach_cell_prefers_cheaper_path",
+		detour_goal == DETOUR_CHEAP_CELL and _claim(_mine_key(DETOUR_ORE)) == WORKER_A
+		and detour_cost > 2.0 and detour_cost < 4.5,
+		"goal=%s want=%s owner=%s cost=%.2f (the first octile cell costs 5.00)" % [
+			str(detour_goal), str(DETOUR_CHEAP_CELL), _claim(_mine_key(DETOUR_ORE)), detour_cost])
+	_check("approach_probe_compares_costs", detour_calls >= 2,
+		"calls=%d (a first-success search would stop at 1)" % detour_calls)
+	_controller.call("debug_reset_work_state")
+	_set_priority(WORKER_A, "mining", 0)
 
-## 5f/5g: the ranking is bounded by *A\* calls*, not by candidate count, and a
-##        mining candidate's interaction probes are charged individually.
+
+## 5f-5k: the ranking is bounded by *A\* calls*, not by candidate count, a mining
+##        candidate's interaction probes are charged individually, and when the
+##        budget runs out the partial order is reported instead of being hidden.
 func _check_path_cost_budget() -> void:
-	# 5f: one vein, one blocked approach cell. The first probe fails, the second
-	# succeeds, so a single candidate costs two calls. Counting candidates
-	# instead of calls would report one.
+	# 5f: one vein, one blocked approach cell. The blocked cell is probed first
+	# and fails, so the search has to keep probing — and because every probed cell
+	# is its own find_path() call, the candidate costs more than one call while it
+	# still produces exactly one cost sample.
 	await _fresh(SLOT_MAIN)
 	await _plant_ore_observed(PROBE_ORE, 3)
 	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
@@ -678,7 +735,8 @@ func _check_path_cost_budget() -> void:
 	var probe_calls: int = int(probe_stats.get("path_calls", -1))
 	var probe_samples: int = int(probe_stats.get("cost_samples", -1))
 	_check("approach_probes_are_charged",
-		probe_calls == 2 and probe_samples == 1 and _claim(_mine_key(PROBE_ORE)) == WORKER_A,
+		probe_samples == 1 and probe_calls > probe_samples
+		and probe_calls <= 4 and _claim(_mine_key(PROBE_ORE)) == WORKER_A,
 		"calls=%d samples=%d owner=%s" % [probe_calls, probe_samples, _claim(_mine_key(PROBE_ORE))])
 	_controller.call("debug_reset_dynamic_blocks")
 	_controller.call("debug_reset_work_state")
@@ -748,6 +806,45 @@ func _check_path_cost_budget() -> void:
 	_controller.call("debug_reset_work_state")
 	_set_priority(WORKER_A, "mining", 0)
 	_set_priority(WORKER_B, "mining", 0)
+
+	# 5k: ten veins, one colonist. WORK_MAX_PATH_ATTEMPTS cannot cover them all,
+	# so the order is partial by construction. One candidate is measured *and*
+	# assigned before the budget ends, and that assignment must not erase the
+	# "ranking incomplete" diagnostic.
+	await _fresh(SLOT_MAIN)
+	var planted: int = 0
+	for tile in EXHAUST_ORES:
+		if await _plant_ore_observed(tile, 3, 0, tile + Vector2i(-1, 0)):
+			planted += 1
+	_controller.call("teleport_colonist", 0, _tile_center(Vector2i(0, 0)))
+	await _wait_frames(2)
+	_set_priority(WORKER_A, "mining", 1)
+	_dispatch()
+	var exhaust_stats: Dictionary = _stats()
+	var partial_samples: int = int(exhaust_stats.get("cost_samples", -1))
+	var unmeasured: int = int(exhaust_stats.get("unmeasured", -1))
+	var incomplete: int = int(exhaust_stats.get("ranking_incomplete", -1))
+	var partial_row: Dictionary = _row(WORKER_A)
+	var partial_text: String = str(partial_row.get("ranking", ""))
+	_check("ranking_incomplete_after_partial_measure",
+		planted == EXHAUST_ORES.size() and partial_samples >= 1 and partial_samples < planted
+		and unmeasured >= 1 and incomplete == 1,
+		"planted=%d samples=%d unmeasured=%d incomplete=%d note='%s'" % [planted, partial_samples,
+			unmeasured, incomplete, partial_text])
+	_check("assigned_keeps_ranking_incomplete",
+		_claims_count() == 1 and str(partial_row.get("state", "idle")) != "idle"
+		and partial_text == "ranking incomplete: path call budget exhausted",
+		"claims=%d state=%s cost=%.2f ranking='%s'" % [_claims_count(),
+			str(partial_row.get("state", "idle")), float(partial_row.get("cost", -1.0)),
+			partial_text])
+	_check("partial_ranking_stats_explicit",
+		partial_text == "ranking incomplete: path call budget exhausted"
+		and str(exhaust_stats.get("ranking_reason", "")) == partial_text
+		and int(exhaust_stats.get("path_calls", -1)) <= int(exhaust_stats.get("path_budget", -1)),
+		"reason='%s' calls=%d cap=%d" % [str(exhaust_stats.get("ranking_reason", "")),
+			int(exhaust_stats.get("path_calls", -1)), int(exhaust_stats.get("path_budget", -1))])
+	_controller.call("debug_reset_work_state")
+	_set_priority(WORKER_A, "mining", 0)
 
 
 ## 6. Two colonists, one ore tile: exactly one reservation, one worker.

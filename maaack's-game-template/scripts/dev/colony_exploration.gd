@@ -86,6 +86,11 @@ const MAX_TARGET_FAILURES: int = 2
 ## this is 2 x WORK_MAX_PATH_ATTEMPTS; it exists so a third colonist (or a large
 ## candidate set) cannot turn one pass into an unbounded path campaign.
 const WORK_DISPATCH_PATH_BUDGET: int = 12
+## Issue #18: when a path call is refused the ranking is only *partly* measured.
+## One string is used for the plan result, the HUD flag and the tests, so the
+## diagnostic the player reads is the same one the evidence asserts.
+const BUDGET_EXHAUSTED_REASON: String = "path call budget exhausted"
+const RANKING_INCOMPLETE_TEXT: String = "ranking incomplete: " + BUDGET_EXHAUSTED_REASON
 
 ## MVP-02A: one WorldSave instance per active save slot. The same instance is
 ## loaded from disk, injected into ChunkStreamer as disk provider and reused by
@@ -122,6 +127,13 @@ var _dispatch_passes: int = 0
 ## calls and how many candidate costs were measured. Evidence asserts the caps.
 var _last_pass_path_calls: int = 0
 var _last_pass_cost_samples: int = 0
+## How many candidates of the tier being ranked were left without a probe in the
+## most recent pass because the shared path budget ran out.
+var _last_pass_unmeasured: int = 0
+## Issue #18: colonist stable id -> "ranking incomplete: path call budget
+## exhausted". Kept apart from `_work_notes` on purpose: a successful assignment
+## clears the note, but it must not clear the fact that the order was partial.
+var _ranking_incomplete: Dictionary = {}
 var _duplicate_ids_reported: bool = false
 ## target key -> failed commit count. Reset on load / slot switch / new world.
 var _failed_targets: Dictionary = {}
@@ -265,6 +277,7 @@ func _enter_load_failure(error: String) -> void:
 	_auto_assignments.clear()
 	_manual_claims.clear()
 	_work_notes.clear()
+	_ranking_incomplete.clear()
 	if simulation_clock != null:
 		simulation_clock.call("reset")
 	if _streamer != null:
@@ -470,6 +483,7 @@ func _reset_runtime_work_state() -> void:
 	_auto_assignments.clear()
 	_manual_claims.clear()
 	_work_notes.clear()
+	_ranking_incomplete.clear()
 	_failed_targets.clear()
 	_note_history.clear()
 	_dispatch_timer = 0.0
@@ -735,6 +749,13 @@ func _dispatch_pass() -> void:
 	var pass_budget: Dictionary = {"calls": 0, "limit": WORK_DISPATCH_PATH_BUDGET}
 	_last_pass_path_calls = 0
 	_last_pass_cost_samples = 0
+	_last_pass_unmeasured = 0
+	# A flag describes one ranking attempt. Idle colonists are about to be
+	# re-measured, so their old flag is dropped; a busy colonist keeps it, which
+	# is what makes "assigned but ranked on a partial comparison" visible.
+	for id in ids:
+		if not _is_busy(str(id)):
+			_ranking_incomplete.erase(str(id))
 
 	var candidates: Array = _work_candidates(ids)
 	if candidates.is_empty():
@@ -790,13 +811,22 @@ func _dispatch_pass() -> void:
 ## candidate may spend several queries probing interaction cells. Measuring the
 ## cheapest candidate is also what plans the walk: the winning sample carries its
 ## path, so assignment never repeats the search.
+##
+## Issue #18: when the budget runs out mid-ranking the order is *partial*, and
+## that is recorded instead of hidden. `_ranking_incomplete` keeps a per-colonist
+## "ranking incomplete: path call budget exhausted" flag that survives the
+## assignment and the next pass while the colonist is busy, and every candidate
+## that could not be measured simply has no sample: nothing gets a made-up cost.
 func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 		pass_budget: Dictionary) -> Array:
 	var measured: Array = []
 	var calls_left: int = WORK_MAX_PATH_ATTEMPTS
 	var best_priority: int = -1
 	var last_failure: String = ""
-	for item in ranked:
+	var budget_cut: bool = false
+	var stopped_at: int = ranked.size()
+	for i in ranked.size():
+		var item: Variant = ranked[i]
 		if not (item is Dictionary):
 			continue
 		var entry: Dictionary = item as Dictionary
@@ -809,11 +839,19 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 		elif priority != best_priority and not measured.is_empty():
 			break
 		if calls_left <= 0 or int(pass_budget["calls"]) >= int(pass_budget["limit"]):
-			last_failure = "path call budget exhausted"
+			budget_cut = true
+			stopped_at = i
 			break
 		var probe: Dictionary = _probe_candidate(colonist, entry, pass_budget, calls_left)
 		calls_left -= int(probe.get("calls", 0))
 		if not bool(probe.get("ok", false)):
+			# A refused call is not an unreachable target: the candidate was
+			# never measured, so it must not be reported as "unreachable" and it
+			# must not end up in the sort with a placeholder cost.
+			if str(probe.get("reason", "")) == BUDGET_EXHAUSTED_REASON:
+				budget_cut = true
+				stopped_at = i
+				break
 			last_failure = str(probe.get("reason", ""))
 			continue
 		var sample: Dictionary = entry.duplicate()
@@ -821,14 +859,45 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 		sample["plan"] = probe.get("plan", {})
 		measured.append(sample)
 		_last_pass_cost_samples += 1
+		if bool(probe.get("exhausted", false)):
+			# The candidate itself is measured, but its own approach cells were
+			# only partly compared: the ranking cannot claim completeness.
+			budget_cut = true
+			stopped_at = i + 1
+			break
+	if budget_cut:
+		_ranking_incomplete[colonist_id] = RANKING_INCOMPLETE_TEXT
+		_last_pass_unmeasured += _count_unmeasured(ranked, stopped_at, colonist_id, best_priority)
 	if measured.is_empty():
-		# Keep the "why" the old first-success search produced: skipping an
-		# unreachable candidate must not leave the colonist with a stale reason.
-		if last_failure != "":
+		if budget_cut:
+			# The pass never got to compare anything: say so instead of leaving a
+			# stale or misleading "nothing to do" note.
+			_note(colonist_id, RANKING_INCOMPLETE_TEXT)
+		elif last_failure != "":
+			# Keep the "why" the old first-success search produced: skipping an
+			# unreachable candidate must not leave the colonist with a stale reason.
 			_note(colonist_id, "unreachable: " + last_failure)
 		return []
 	return scheduler.call("sort_by_path_cost", measured) as Array
 
+
+## How many candidates of the tier being measured never got a probe because the
+## budget ran out. Reported in the dispatch stats, so "this order was partial"
+## is a number, not a guess.
+func _count_unmeasured(ranked: Array, start: int, colonist_id: String,
+		best_priority: int) -> int:
+	var count: int = 0
+	for i in range(maxi(start, 0), ranked.size()):
+		var item: Variant = ranked[i]
+		if not (item is Dictionary):
+			continue
+		var entry: Dictionary = item as Dictionary
+		if bool(scheduler.call("is_claimed_by_other", str(entry.get("key", "")), colonist_id)):
+			continue
+		if best_priority >= 0 and int(entry.get("priority", 0)) != best_priority:
+			break
+		count += 1
+	return count
 
 
 ## One candidate, measured with the shared navigation service. Mining probes up
@@ -850,6 +919,7 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 		"cost": float(plan.get("cost", 0.0)),
 		"calls": int(ctx["calls"]),
 		"reason": str(plan.get("reason", "")),
+		"exhausted": bool(plan.get("exhausted", false)),
 	}
 
 
@@ -991,16 +1061,28 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 ## It is empty for player commands, where one explicit order may probe freely;
 ## for automatic dispatch every probe is charged, so a mining candidate that
 ## needs four interaction cells costs four calls, not one.
+##
+## Issue #18: a successful probe no longer ends the search. Every reachable
+## interaction cell in the window is compared by the cost A* actually returned,
+## and the cheapest one wins — the octile order only decides which cells are
+## probed first, never which one is chosen. The loop stops early only when it can
+## be *proved* that nothing left can win: the remaining cells are sorted by an
+## admissible octile estimate, so once that estimate is >= the best cost found,
+## no unprobed cell can be cheaper.
+##
+## `exhausted` means the budget ran out before the comparison finished. The user
+## of this plan must not present the returned cell as the cheapest one: it is
+## only the cheapest of the cells that could still be measured.
 func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: int,
 		ctx: Dictionary = {}) -> Dictionary:
 	var ordered: Array = []
 	for offset in APPROACH_ORDER:
 		var tile: Vector2i = target + offset
 		var estimate: Dictionary = navigation.call("estimate_cost", from_tile, tile)
-		ordered.append({"tile": tile, "cost": float(estimate.get("cost", 0.0))})
+		ordered.append({"tile": tile, "estimate": float(estimate.get("cost", 0.0))})
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var ca: float = float(a["cost"])
-		var cb: float = float(b["cost"])
+		var ca: float = float(a["estimate"])
+		var cb: float = float(b["estimate"])
 		if absf(ca - cb) > 0.0001:
 			return ca < cb
 		var ta: Vector2i = a["tile"]
@@ -1009,17 +1091,39 @@ func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: 
 			return ta.y < tb.y
 		return ta.x < tb.x)
 	var limit: int = clampi(probes, 1, ordered.size())
+	var best: Dictionary = {}
 	var last_reason: String = "no candidate approach cell"
+	var probed: int = 0
+	var exhausted: bool = false
 	for i in limit:
+		# Nothing unprobed can be cheaper than its own lower bound.
+		if not best.is_empty() \
+				and float(ordered[i]["estimate"]) >= float(best["cost"]) - 0.0001:
+			break
 		var candidate: Dictionary = ordered[i]
 		var result: Dictionary = _budgeted_find_path(from_tile, candidate["tile"] as Vector2i, budget, ctx)
 		if result.is_empty():
-			last_reason = "path call budget exhausted"
+			exhausted = true
+			last_reason = BUDGET_EXHAUSTED_REASON
 			break
+		probed += 1
 		if bool(result.get("ok", false)):
-			return {"ok": true, "path": result.get("path", []), "goal": candidate["tile"], "cost": float(result.get("cost", 0.0))}
+			var cost: float = float(result.get("cost", 0.0))
+			if best.is_empty() or cost < float(best["cost"]):
+				best = {"tile": candidate["tile"], "path": result.get("path", []), "cost": cost}
+			continue
 		last_reason = str(result.get("status", "no_path")) + ": " + str(result.get("reason", ""))
-	return {"ok": false, "reason": last_reason}
+	if best.is_empty():
+		return {"ok": false, "reason": last_reason, "exhausted": exhausted, "probed": probed}
+	return {
+		"ok": true,
+		"path": best["path"],
+		"goal": best["tile"],
+		"cost": best["cost"],
+		"exhausted": exhausted,
+		"probed": probed,
+		"reason": BUDGET_EXHAUSTED_REASON if exhausted else "",
+	}
 
 
 ## Path straight to a walkable interaction cell (research: the bench's interact
@@ -1030,7 +1134,7 @@ func _plan_direct(from_tile: Vector2i, target: Vector2i, budget: int,
 		ctx: Dictionary = {}) -> Dictionary:
 	var result: Dictionary = _budgeted_find_path(from_tile, target, budget, ctx)
 	if result.is_empty():
-		return {"ok": false, "reason": "path call budget exhausted"}
+		return {"ok": false, "reason": BUDGET_EXHAUSTED_REASON}
 	if bool(result.get("ok", false)):
 		return {"ok": true, "path": result.get("path", []), "goal": target, "cost": float(result.get("cost", 0.0))}
 	return {"ok": false, "reason": str(result.get("status", "no_path")) + ": " + str(result.get("reason", ""))}
@@ -1168,6 +1272,7 @@ func work_report() -> Array:
 			"mining": int(work_settings.call("job_priority", id, WorkSettings.JOB_MINING)) if work_settings != null else 0,
 			"research": int(work_settings.call("job_priority", id, WorkSettings.JOB_RESEARCH)) if work_settings != null else 0,
 			"reason": str(_work_notes.get(id, "")),
+			"ranking": str(_ranking_incomplete.get(id, "")),
 		})
 	return rows
 
@@ -1187,6 +1292,9 @@ func work_dispatch_stats() -> Dictionary:
 		"path_budget": WORK_DISPATCH_PATH_BUDGET,
 		"path_calls": _last_pass_path_calls,
 		"cost_samples": _last_pass_cost_samples,
+		"unmeasured": _last_pass_unmeasured,
+		"ranking_incomplete": _ranking_incomplete.size(),
+		"ranking_reason": RANKING_INCOMPLETE_TEXT if not _ranking_incomplete.is_empty() else "",
 		"duplicates": duplicate_stable_ids(),
 		"failed_targets": _failed_targets.size(),
 		"paused": is_simulation_paused(),

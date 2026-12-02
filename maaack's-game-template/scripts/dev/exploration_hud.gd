@@ -133,11 +133,21 @@ func _work_lines() -> String:
 		var reason: String = str(row.get("reason", ""))
 		if reason != "":
 			line += "  [%s]" % reason
+		# Issue #18: a partial order is shown next to the assignment that came out
+		# of it, so "working" and "this ranking was not complete" can both be true.
+		var ranking: String = str(row.get("ranking", ""))
+		if ranking != "":
+			line += "  [%s]" % ranking
 		text += line + "\n"
 	text += "Keys: 0-4 mining, Shift+0-4 research (1 highest, 4 lowest, 0 off)\n"
 	var stats: Dictionary = _controller.call("work_dispatch_stats") if _controller.has_method("work_dispatch_stats") else {}
 	if not stats.is_empty():
-		text += "Claims: %d   Dispatch passes: %d\n" % [
-			int(stats.get("claims", 0)), int(stats.get("passes", 0))
+		text += "Claims: %d   Dispatch passes: %d   Path calls: %d/%d\n" % [
+			int(stats.get("claims", 0)), int(stats.get("passes", 0)),
+			int(stats.get("path_calls", 0)), int(stats.get("path_budget", 0)),
 		]
+		if int(stats.get("ranking_incomplete", 0)) > 0:
+			text += "Ranking: %d incomplete, %d candidates unmeasured\n" % [
+				int(stats.get("ranking_incomplete", 0)), int(stats.get("unmeasured", 0)),
+			]
 	return text
