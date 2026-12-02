@@ -1547,6 +1547,22 @@ func _run_shot() -> void:
 	_controller.call("set_selected_work_priority", "mining", 0)
 	await _wait_frames(20)
 	await _shot("mining_off")
+	# Issue #18: a partial ranking has to be readable while the colonist is
+	# already working on the candidate that *was* measured, not only in JSON.
+	await _fresh(SLOT_MAIN)
+	for tile in EXHAUST_ORES:
+		await _plant_ore_observed(tile, 3, 0, tile + Vector2i(-1, 0))
+	_controller.call("teleport_colonist", 0, _tile_center(Vector2i(0, 0)))
+	await _wait_frames(2)
+	_set_priority(WORKER_A, "mining", 1)
+	_dispatch()
+	await _wait_frames(10)
+	var partial: Dictionary = _row(WORKER_A)
+	var ranking_text: String = str(partial.get("ranking", ""))
+	_check("shot_ranking_incomplete_visible",
+		ranking_text.contains("ranking incomplete") and str(partial.get("state", "idle")) != "idle",
+		"ranking='%s' state=%s" % [ranking_text, str(partial.get("state", "idle"))])
+	await _shot("ranking_incomplete")
 	_finish(SHOT_REPORT_PATH, "WORK_SHOT")
 
 

@@ -147,7 +147,8 @@ func _work_lines() -> String:
 			int(stats.get("path_calls", 0)), int(stats.get("path_budget", 0)),
 		]
 		if int(stats.get("ranking_incomplete", 0)) > 0:
-			text += "Ranking: %d incomplete, %d candidates unmeasured\n" % [
-				int(stats.get("ranking_incomplete", 0)), int(stats.get("unmeasured", 0)),
-			]
+			# The flag is per colonist and survives the assignment; the number of
+			# candidates left unmeasured belongs to the pass that hit the budget,
+			# so it is reported from the dispatch stats, not guessed here.
+			text += "Ranking: %d incomplete\n" % int(stats.get("ranking_incomplete", 0))
 	return text
