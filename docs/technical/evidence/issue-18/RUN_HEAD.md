@@ -2,9 +2,9 @@
 
 **Branch:** `feat/issue-18-path-cost-ranking`
 **Base:** `origin/main` `fb69f8c` (merge of PR #17)
-**Code + tests commit (head of the evidence):** `1c64705b7d12e5e32baca22110f61bd4ad55dc3c` (`1c64705`)
+**Code + tests commit (head of the evidence):** `2449ba087a5a40fb3064367251b98c6b6ee6e548` (`2449ba0`)
 
-Every log and JSON report in this directory was produced from `1c64705` on a
+Every log and JSON report in this directory was produced from `2449ba0` on a
 clean working tree. The only commits after it are documentation-only (this file,
 `issue-18-path-cost-ranking.md`, `pr_description.md`, and the index updates); the
 PR head from GitHub is authoritative.
@@ -23,11 +23,11 @@ slots that `verify` / `broken` read back from a separate process.
 
 | # | Suite | Command | Result | Log |
 |---|---|---|---|---|
-| 1 | SDD-01 full | `--headless --path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=full` | `ok=true passed=70/70` | `sd01_full.*`, `sd01_full_report.json` |
+| 1 | SDD-01 full | `--headless --path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=full` | `ok=true passed=75/75` | `sd01_full.*`, `sd01_full_report.json` |
 | 2 | SDD-01 cold start | `… autonomous_work_test.tscn -- --uf-save-slot=work_a --uf-autoload-save --uf-work-mode=verify` | `ok=true passed=5/5` | `sd01_verify.*`, `sd01_verify_report.json` |
 | 3 | SDD-01 broken slot | `… autonomous_work_test.tscn -- --uf-save-slot=work_bad --uf-autoload-save --uf-work-mode=broken` | `ok=true passed=4/4` | `sd01_broken.*`, `sd01_broken_report.json` |
 | 4 | SDD-01 duplicate ids | `… res://scenes/dev/autonomous_work_duplicate_test.tscn -- --uf-work-mode=dup` | `ok=true passed=2/2` | `sd01_dup.*`, `sd01_dup_report.json` |
-| 5 | HUD screenshots (graphical) | `--path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=shot --uf-mvp-hud --uf-work-shot-prefix=<evidence dir>/sd01_` | `ok=true passed=5/5` | `sd01_shot.*`, `sd01_shot_report.json`, `sd01_dispatch.png`, `sd01_working.png`, `sd01_mining_off.png` |
+| 5 | HUD screenshots (graphical) | `--path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=shot --uf-mvp-hud --uf-work-shot-prefix=<evidence dir>/sd01_` | `ok=true passed=7/7` | `sd01_shot.*`, `sd01_shot_report.json`, `sd01_dispatch.png`, `sd01_working.png`, `sd01_mining_off.png`, `sd01_ranking_incomplete.png` |
 | 6 | MVP-01 | `--headless --path . res://scenes/dev/colony_exploration_test.tscn -- --uf-mvp-auto` | `ok=true checks=31` | `mvp01_auto.*` |
 | 7 | SimulationClock | `--headless --path . res://scenes/dev/simulation_clock_test.tscn -- --uf-clock-mode=full` | `ok=true passed=27/27` | `clock_full.*` |
 | 8 | Navigation | `--headless --path . res://scenes/dev/navigation_test.tscn --` | `ok=true passed=31/31` | `nav_full.*` |
@@ -35,42 +35,50 @@ slots that `verify` / `broken` read back from a separate process.
 | 10 | MVP-02B ore loop | `--headless --path . res://scenes/dev/ore_loop_test.tscn -- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400` | `ok=true passed=148/148` | `mvp02b_ore.*` |
 | 11 | MVP-02C-A research | `--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400` | `ok=true passed=166/166` | `mvp02c_a.*` |
 
-Total: 663 assertions, all passing (86 of them are the SDD-01 suites).
+Total: **670 assertions**, all passing (93 of them are the SDD-01 suites:
+75 + 5 + 4 + 2 + 7).
 
-## What changed in this sweep
+## What changed in this sweep (review round 3)
 
-`full` grew from 62 to 70 checks. Ten checks are new or replaced:
+`full` grew from 70 to 75 checks and `shot` from 5 to 7. Nothing was removed.
 
 | Check | What it proves |
 |---|---|
-| `cost_beats_key_when_nearer` | The nearer vein has the *larger* key and still wins (`cost=1.00`); key order would have picked the far one |
-| `cost_orders_mining_and_research` | Equal priority, far vein vs. near bench: research wins (`cost=2.00`) |
-| `cost_prefers_cheaper_source_either_way` | Mirror case: the vein next to the colonist beats the same bench (`cost=0.00`) |
-| `priority_beats_cheaper_target` | A zero-cost vein at priority 2 loses to a farther research target at priority 1 |
-| `cost_tie_falls_back_to_stable_key` | Two equidistant veins: `mine:4,2` wins, and a repeated dispatch picks it again |
-| `approach_probes_are_charged` | One candidate whose closest approach cell is blocked: `calls=2 samples=1`, so probes are counted individually |
-| `dispatch_path_calls_bounded` | 6 veins and 2 colonists: `calls=11 samples=11 cap=12` |
-| `claimed_targets_cost_no_path_calls` | Already-reserved target: `first_calls=1 second_calls=0` |
-| `unreachable_candidate_keeps_reason` | Every approach cell blocked: no claim, `calls=4`, and the HUD keeps `unreachable: target_blocked: dynamic` |
+| `approach_cell_prefers_cheaper_path` | The octile-nearest interaction cell `(3,5)` is reachable but costs `5.00`; the cell probed *later*, `(3,6)`, costs `4.00` and is the one chosen (`cost=4.00`, `goal=(3,6)`) |
+| `approach_probe_compares_costs` | That choice needed `calls=3`; a first-success search stops at `calls=1` |
+| `ranking_incomplete_after_partial_measure` | 10 veins, one colonist: `samples=6 unmeasured=4 incomplete=1`, and the note is `ranking incomplete: path call budget exhausted` |
+| `assigned_keeps_ranking_incomplete` | The colonist that *did* get a measured candidate (`cost=1.41`, `state=moving to work`) still carries the flag — the assignment does not clear it |
+| `partial_ranking_stats_explicit` | `work_dispatch_stats()` reports the same text (`calls=6 cap=12`), so the diagnostic is machine-readable, not only a HUD string |
+| `shot_ranking_incomplete_visible` (shot) | The HUD line reads `moving to work mine (2,2) [ranking incomplete: path call budget exhausted]` while working |
+| `shot_ranking_incomplete` (shot) | The image `sd01_ranking_incomplete.png` is the visual record of that line |
 
-`same_priority_stable` was removed with them: it pinned the old "equal priority
-means key order" rule, which is exactly what Issue #18 changes.
+`approach_probes_are_charged` was tightened rather than changed in intent: it used
+to assert the literal `calls == 2` of the first-success implementation. It now
+asserts `samples == 1`, `calls > samples` and `calls <= 4` — i.e. every probed
+cell is its own `find_path()` call and the window still bounds it. It reports
+`calls=3 samples=1` on this fixture.
 
-## A/B check of the new assertions
+## A/B checks of the new assertions
 
-Returning the measured list without `sort_by_path_cost()` (i.e. the old key
-order) makes the suite report `ok=false passed=65/68` (before the last check was
-added), failing exactly:
+Two independent reversions, each run against the full 75-check suite:
 
-```
-[FAIL] cost_beats_key_when_nearer near_owner= far_owner=worker-a cost=7.41
-[FAIL] cost_orders_mining_and_research research_owner= mining_owner=worker-a cost=6.83
-[FAIL] cost_prefers_cheaper_source_either_way mining_owner= research_owner= cost=6.83
-```
+| Reversion | Result | Failing checks |
+|---|---|---|
+| `_plan_adjacent()` returns the first reachable cell again (pre-Issue-18 behaviour) | `ok=false passed=73/75` | `approach_cell_prefers_cheaper_path` (`goal=(3, 5) want=(3, 6) cost=5.00`), `approach_probe_compares_costs` (`calls=1`) |
+| `_assign_work()` clears `_ranking_incomplete` for the colonist it assigns | `ok=false passed=72/75` | `ranking_incomplete_after_partial_measure`, `assigned_keeps_ranking_incomplete`, `partial_ranking_stats_explicit` |
 
-Restoring the sort returns `69/69`. The A/B run is not part of the logs in this
-directory (they all come from the final commit); it is described here so the
-assertions are not taken on trust.
+Both reversions were reverted before the evidence run; the logs in this
+directory are from the restored tree at `2449ba0`.
+
+### Note on the numbers from the previous round
+
+The earlier A/B (replacing `sort_by_path_cost()` with the measured order) was run
+on the **69-check** set that existed at that moment and reported `69/69`. The
+final suite of that round was **70/70**: `unreachable_candidate_keeps_reason`, the
+70th check, was added *after* that A/B, which is why the two numbers differ. That
+A/B failed exactly the three cost checks (`65/68` on the 68-check set that
+preceded the 69th). Neither number is the current total: this round's suite is
+**75/75**, and its own A/B results are the two rows above.
 
 ## Notes on the stderr files
 
@@ -94,7 +102,15 @@ assertions are not taken on trust.
   `--uf-autoload-save`; without them the scene starts a fresh default slot and
   the cold-start assertions fail by construction.
 - The `shot` mode needs a rendered window; headless runs cannot capture it.
-- `work_dispatch_stats()` now reports `path_calls`, `cost_samples` and
-  `path_budget` for the most recent pass. `work_report()` rows carry `cost`
-  (-1.0 when the row has no automatic assignment). Those fields are what the
-  three budget assertions read.
+- `work_dispatch_stats()` reports, for the most recent pass, `path_calls`,
+  `cost_samples`, `path_budget` and `unmeasured` (candidates left without a
+  probe because the budget ran out), plus `ranking_incomplete` (how many
+  colonists currently hold the flag) and `ranking_reason` (the flag text).
+- `work_report()` rows carry `cost` (`-1.0` when the row has no automatic
+  assignment) and `ranking` (the flag text, `""` when the last ranking was
+  complete). The HUD prints `ranking` next to `reason`, which is why a working
+  colonist can show both a job and `[ranking incomplete: …]`.
+- A mining candidate's approach cell is now chosen by measured cost, so a
+  `cost` value is the cheapest probed interaction cell, not the first reachable
+  one. `estimate_cost()` is used only to order probes and as an admissible lower
+  bound for the early exit.

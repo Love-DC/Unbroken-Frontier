@@ -13,7 +13,15 @@
       "ok": true
     },
     "shot_progress_visible": {
-      "detail": "state=working progress=0.239",
+      "detail": "state=working progress=0.298",
+      "ok": true
+    },
+    "shot_ranking_incomplete": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/issue-18/sd01_ranking_incomplete.png",
+      "ok": true
+    },
+    "shot_ranking_incomplete_visible": {
+      "detail": "ranking='ranking incomplete: path call budget exhausted' state=moving to work",
       "ok": true
     },
     "shot_working": {

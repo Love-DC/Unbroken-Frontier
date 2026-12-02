@@ -1,9 +1,9 @@
 ERROR: [ColonyExploration] duplicate colonist id(s): ["dup-worker"]; automatic work dispatch disabled
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
-       [0] _dispatch_pass (res://scripts/dev/colony_exploration.gd:726)
-       [1] _tick_work (res://scripts/dev/colony_exploration.gd:493)
-       [2] _advance_simulation (res://scripts/dev/colony_exploration.gd:361)
-       [3] _process (res://scripts/dev/colony_exploration.gd:329)
+       [0] _dispatch_pass (res://scripts/dev/colony_exploration.gd:740)
+       [1] _tick_work (res://scripts/dev/colony_exploration.gd:507)
+       [2] _advance_simulation (res://scripts/dev/colony_exploration.gd:374)
+       [3] _process (res://scripts/dev/colony_exploration.gd:342)
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
