@@ -18,6 +18,7 @@ const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.gd")
+const StreamerScript = preload("res://scripts/world/chunk_streamer.gd")
 const TypesScript = preload("res://scripts/world/plant_types.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
@@ -112,6 +113,7 @@ func _run_full() -> void:
 	await _test_dispersal()
 	await _test_historical_catchup()
 	await _test_cross_chunk_history_determinism()
+	await _test_cross_chunk_history_budget()
 	await _test_persistence()
 	await _test_fog()
 	await _test_fog_memory_file_roundtrip()
@@ -803,6 +805,7 @@ func _test_cross_chunk_history_determinism() -> void:
 		int(early_replay.get("species", TypesScript.WILD)) == TypesScript.NONE,
 		"species=%d" % int(early_replay.get("species", -1)))
 	var history_provider: Callable = Callable(history, "cell_at")
+	history.call("begin_tick", PlantEcologyScript.MAX_SPREAD_SLICES_PER_TICK)
 	var target_b: Object = _cross_target_fixture(target_coord)
 	var first: Dictionary = PlantEcologyScript.advance_spread(
 		target_b, TARGET, CoordsScript.SEED, history_provider)
@@ -832,6 +835,64 @@ func _test_cross_chunk_history_determinism() -> void:
 		neighbor_mismatches = _ecology_state_mismatches(source_a, replayed_source)
 	_check("cross_history_neighbor_paths_identical", neighbor_mismatches.is_empty(),
 		"mismatches=%s" % str(neighbor_mismatches))
+
+
+## Review 6157493298: the standalone A/B check above must not be the only
+## lifecycle under test. Here the clock jumps far into the future and the
+## SHIPPED round-robin update_ecology() path drains the backlog over successive
+## ticks. The neighbour replay is accounted per tick; it must stay flat and the
+## per-chunk view must be reused instead of restarted from t=0.
+func _test_cross_chunk_history_budget() -> void:
+	var expected_budget: int = StreamerScript.MAX_HISTORY_VIEW_SLICES_PER_TICK
+	var jump: float = 600.0
+	var first: Dictionary = _controller.call("debug_advance_ecology", jump, false)
+	var first_stats: Dictionary = first.get("stats", {})
+	var samples: Array = []
+	var created: Array = []
+	var deferred: Array = []
+	samples.append(int(first_stats.get("history_slices", -1)))
+	created.append(int(first_stats.get("history_view_created", -1)))
+	deferred.append(int(first_stats.get("history_budget_deferred", -1)))
+	# Active areas can contain dozens of chunks and the shipped path only
+	# touches two per tick. Run long enough that every active chunk has received
+	# a view, then compare the late window with the warm-up window.
+	for i in 33:
+		var step: Dictionary = _controller.call(
+			"debug_advance_ecology", PlantEcologyScript.SPREAD_INTERVAL, false)
+		var stats: Dictionary = step.get("stats", {})
+		samples.append(int(stats.get("history_slices", -1)))
+		created.append(int(stats.get("history_view_created", -1)))
+		deferred.append(int(stats.get("history_budget_deferred", -1)))
+
+	var split: int = 26
+	var max_slices: int = 0
+	var early_max: int = 0
+	var late_max: int = 0
+	var deferred_total: int = 0
+	for i in samples.size():
+		var value: int = int(samples[i])
+		max_slices = maxi(max_slices, value)
+		if i < split:
+			early_max = maxi(early_max, value)
+		else:
+			late_max = maxi(late_max, value)
+		deferred_total += int(deferred[i])
+	var late_created: int = 0
+	for i in range(split, created.size()):
+		late_created += int(created[i])
+	var report: Dictionary = _controller.call("ecology_report")
+	_check("cross_history_budget_bounded_in_real_streamer",
+		int(first_stats.get("history_budget", -1)) == expected_budget \
+			and int(first_stats.get("backlog", -1)) > 10 \
+			and max_slices <= expected_budget and max_slices > 0 \
+			and late_max <= early_max,
+		"budget=%d backlog=%d slices=%s max=%d early=%d late=%d deferred=%d" % [
+			expected_budget, int(first_stats.get("backlog", -1)), str(samples),
+			max_slices, early_max, late_max, deferred_total])
+	_check("cross_history_views_reused_not_rebuilt",
+		int(report.get("history_views", 0)) > 0 and late_created == 0,
+		"views=%d created_total=%d late_rebuilds=%d" % [int(report.get("history_views", 0)),
+			int(report.get("history_view_created_total", 0)), late_created])
 
 
 func _test_persistence() -> void:
@@ -1809,7 +1870,10 @@ func _meadow_fixture(coord: Vector2i) -> Object:
 ## the default current-state-only path.
 func _drain_local(data: Object, now: float, provider: Callable = Callable()) -> int:
 	var total: int = 0
+	var owner: Object = provider.get_object()
 	for i in 512:
+		if owner != null and owner.has_method("begin_tick"):
+			owner.call("begin_tick", PlantEcologyScript.MAX_SPREAD_SLICES_PER_TICK)
 		var step: Dictionary = PlantEcologyScript.advance_spread(data, now, CoordsScript.SEED, provider)
 		total += int(step.get("slices", 0))
 		if int(step.get("slices", 0)) == 0:
