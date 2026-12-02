@@ -1,7 +1,7 @@
 # PR 描述（Issue #21 / 植物生态原型）
 
 分支：`feat/issue-21-plant-ecology` → `main`
-代码与测试提交：`97cc08c`（其后仅文档提交）
+代码与测试提交：`97cc08c`（五项审查）、`2326361`（复审剩余两项，当前 head）
 基线：`main` @ `fa64a90`
 
 关联：[Issue #21](https://github.com/Love-DC/Unbroken-Frontier/issues/21)（实施任务）、[Issue #20](https://github.com/Love-DC/Unbroken-Frontier/issues/20)（自然资源生态设计基线）、[Issue #12](https://github.com/Love-DC/Unbroken-Frontier/issues/12)（SDD 统一跟踪）
@@ -16,8 +16,9 @@ feat(eco): deterministic plant layer with roots, dispersal and corruption (Issue
 
 > 过程说明：实施期间作业环境的 GitHub 连接器对 Issue 读接口返回 404（权限问题，非任务不存在），因此先按设计文档落地；
 > 收尾时用仓库 PAT 读到 Issue 正文，补齐了两条硬性要求（海滩不长植物、跨区块扩散）。
-> 之后按 [review 6153844802](https://github.com/Love-DC/Unbroken-Frontier/pull/22#pullrequestreview-6153844802) 的 5 条意见做了第二轮改造（`97cc08c`）。
+> 之后按 [review 6153844802](https://github.com/Love-DC/Unbroken-Frontier/pull/22#pullrequestreview-6153844802) 的 5 条意见做了第二轮改造（`97cc08c`），再按 [review 6155327410](https://github.com/Love-DC/Unbroken-Frontier/pull/22#pullrequestreview-6155327410) 的 2 条剩余意见做了第三轮改造（`2326361`）。
 > 完整证据在本 PR 正文与 `docs/technical/evidence/issue-21/` 里，回报到 Issue #21 的内容与本文字一致。
+> **806 条是本地 Godot 4.7.2 实跑结果；该 PR 没有 GitHub Actions workflow run / status check，不表示 CI 通过。**
 
 ## 正文
 
@@ -37,7 +38,7 @@ feat(eco): deterministic plant layer with roots, dispersal and corruption (Issue
 **改动**
 
 - `scripts/world/chunk_data.gd`：植物/腐化通道；`ecology_dirty` 与 `modified` 分离；`ecology_only_persisted`、`terrain_persisted`；稀疏 `serialize_ecology()` / `serialize_ecology_only()` 与**严格** `deserialize_ecology()`（拒绝重复格、越界生物量、**既腐化又有植被**）。
-- `scripts/world/plant_ecology.gd`：`GENERATOR_VERSION` 1 → 2（物种与适合度表变了，旧生态存档拒绝而不是重新解释）；首次模拟从 `0` 追赶，每 tick 最多 2 片，`backlog` 上报。
+- `scripts/world/plant_ecology.gd`：`GENERATOR_VERSION` 1 → 2（物种与适合度表变了，旧生态存档拒绝而不是重新解释）；首次模拟从 `0` 追赶，每 tick 最多 2 片，`backlog` 上报；历史切片在各自时刻结算与建立新苗，追赶期间整块停在游标而非提前跳到 `now`。
 - `scripts/world/chunk_streamer.gd`：植物覆盖层挂载与增删计数、`get_plant_at` / `harvest_plant` / `clear_plant` / `plant_cell_anywhere`（跨区块种源）、`plant_memory_code`（迷雾观测快照）、`corrupt_area`（**世界空间**，跨区块、单事务、非驻留区块立刻落盘）、`_is_dirty`（`modified || ecology_dirty`）、LRU 淘汰前的生态暂存、`drain_ecology_at`（有界追赶）。
 - `scripts/world/exploration_state.gd`：`STATE_VERSION` 2 → 3，格子记录 8 字段（第 8 字段打包 `species | mature<<4 | corrupted<<5`）；`MIN_STATE_VERSION = 2`，v2 存档迁移到 v3，未来版本拒绝。
 - `scripts/world/world_save.gd`：`ecology_version` + `ecology_generator_version` 两个根标记；稀疏记录（`ecology_only`）读回时用生成器重建地形；坏档错误信息分清"缺 payload / payload 非法 / 稀疏却带地形 / 地形通道坏"。
@@ -56,6 +57,13 @@ feat(eco): deterministic plant layer with roots, dispersal and corruption (Issue
 | 4 | 植物最后观察记忆进入 `ExplorationState` 并迁移 | 探索记忆 v3 第 8 字段；`FogController` 写入实时观测；EXPLORED 从记忆读、VISIBLE 读实时；v2 迁移后植物记忆为空。 |
 | 5 | 三种植被收敛为一种通用野生植被 | `PlantTypes.WILD = 1` 为唯一物种，`MAX_SPECIES = WILD`；规则代码不看物种 id，配置表保留扩展位。 |
 
+### 复审 6155327410 的两条剩余改造
+
+| # | 复审要求 | 实现要点 |
+|---|---|---|
+| 1 | 历史扩散追赶要按真实切片时间执行，且与目标 world_time 一致 | `advance_spread()` 在每片开始前 `catch_up(slice_time)`，第 k 片时刻为 `(k+1)×20s`；新苗 `plant_updated` 取该片时刻。有欠账时整块停在游标，欠账清空后才结算到目标时刻；`ChunkStreamer` 不再单独提前 `catch_up(now)`。预算 2 片/tick 与 `backlog` 不变。新增 `history_paths_identical_state`：从 t=0 持续推进到 T=200 对比首次在 T 加载并有界追赶，逐格比较类型/生物量/flags/更新时间/腐化与游标，不用 `signature()` 代替。 |
+| 2 | 植物探索记忆要有真实存档往返与槽隔离 | `_test_fog_memory_file_roundtrip()`：A/B 槽同一坐标分别观察成熟植被 / 腐化地面 → `save_slot()` 落盘 → 新 `WorldSave` 实例读回打包植物码（17 / 32）→ `load_slot(A/B)` 恢复 `dim_vegetation_mature` / `dim_corrupted`。v2 迁移与未来版本拒绝测试保留。 |
+
 ### 与 Issue 文本的对照
 
 两条曾被列为"差异"的问题都已经消失：物种数量与 Issue 一致（一种），探索记忆也做了带版本迁移的植物快照。
@@ -63,8 +71,8 @@ feat(eco): deterministic plant layer with roots, dispersal and corruption (Issue
 ### 关键设计决定
 
 1. **确定性来自整数哈希，不是 RNG**：`hash4(seed, x, y, salt)` + 每次调用新建的 `FastNoiseLite` 实例，因此 worker 线程的生成顺序、区块加载顺序、进程重启都不影响结果。
-2. **生长是闭式的**：`catch_up(data, now)` 用每格自己的 `plant_updated` 补齐，卸载/重载不需要中间帧，暂停时按 `simulation_delta > 0` 直接不结算。
-3. **扩散按固定 20 秒切片，且有界追赶**：一片只采样 24 格（哈希起点 + 步长 29），每块每 tick 最多补 2 片。
+2. **生长是闭式的**：`catch_up(data, now)` 用每格自己的 `plant_updated` 补齐，卸载/重载不需要中间帧，暂停时按 `simulation_delta > 0` 直接不结算。历史追赶也复用这条闭式规则，逐片推进到各自的模拟时刻。
+3. **扩散按固定 20 秒切片，且有界追赶**：一片只采样 24 格（哈希起点 + 步长 29），每块每 tick 最多补 2 片；历史切片用该片时刻建立新苗，欠账清空前不提前生长到 `now`。
 4. **腐化是原子事务**：`corrupt_area()` 跨区块一次完成，`dropped: 0`（本切片没有物品交接，见 §7 边界）；此后不生长、不接受新苗、地形 ID 不变。
 5. **`modified` 的语义被收紧**：生长与扩散**不**把区块标为已修改，只有采集/清除/腐化才标；生态变化走自己的稀疏通道。这既保住了 MVP-02A 的槽位隔离，又不丢自然生态。
 6. **迷雾之下不泄露未来**：`EXPLORED` 只读探索记忆（压暗），`VISIBLE` 才读实时数据。
@@ -82,7 +90,7 @@ feat(eco): deterministic plant layer with roots, dispersal and corruption (Issue
 
 | 套件 | 命令要点 | 结果 |
 |---|---|---|
-| 生态 full | `plant_ecology_test.tscn --uf-eco-mode=full` | `92/92` |
+| 生态 full | `plant_ecology_test.tscn --uf-eco-mode=full` | `103/103` |
 | 生态 legacy | `--uf-eco-mode=legacy --uf-save-slot=eco_legacy --uf-autoload-save` | `12/12` |
 | 生态 broken | `--uf-eco-mode=broken --uf-save-slot=eco_broken --uf-autoload-save` | `8/8` |
 | 生态 shot | `--uf-eco-mode=shot --uf-eco-shot-prefix=<evidence>/eco_` | `7/7` |
@@ -94,11 +102,11 @@ feat(eco): deterministic plant layer with roots, dispersal and corruption (Issue
 | MVP-02B 矿循环 | `ore_loop_test.tscn --uf-ore-mode=full` | `150/150` |
 | MVP-02C-A 研究 | `building_research_test.tscn --uf-02c-mode=full` | `166/166` |
 
-**795 条断言全部通过。** 精确命令、`exit=` 行、逐项检查见 `docs/technical/evidence/issue-21/RUN_HEAD.md` 与同目录日志。
+**806 条断言全部通过（以 `2326361` 重新执行全部 15 套）。** 精确命令、`exit=` 行、逐项检查见 `docs/technical/evidence/issue-21/RUN_HEAD.md` 与同目录日志。
 
 ### 证据
 
-- `docs/technical/evidence/issue-21/RUN_HEAD.md`：命令、结果、"审查五条 → 检查"对照、stderr 说明、复现注意事项
+- `docs/technical/evidence/issue-21/RUN_HEAD.md`：命令、结果、"审查五条 + 复审两条 → 检查"对照、stderr 说明、复现注意事项
 - `eco_full.json` / `eco_legacy.json` / `eco_broken.json` / `eco_shot.json`：机器可读报告
 - `eco_plants.png`（成熟野生植被，HUD `wild vegetation 24/24 mature`）、`eco_harvested.png`（同格变幼株）、`eco_corrupted.png`（腐化地无植被，HUD `Corruption cleared: 12`）
 - 各套件 `*.stdout.log` / `*.stderr.log`
@@ -123,9 +131,9 @@ feat(eco): deterministic plant layer with roots, dispersal and corruption (Issue
 | 5 | 连根清除后原格不自行恢复 | `uproot_removes_patch`、`uprooted_does_not_regrow` |
 | 6 | 只有附近成熟同类植株 + 适宜空地才产生幼苗；跨区块边界正确 | `establish_requires_source`、`establish_respects_seed_range`、`advance_spread_creates_seedlings`、`cross_chunk_source_accepted`、`cross_chunk_source_requires_provider`、`cross_chunk_source_is_deterministic` |
 | 7 | 腐化立即清空植物/幼苗/根系，之后不再进入；可跨区块 | `corruption_clears_plant_atomically`、`corruption_blocks_growth`、`corrupted_cell_refuses_germination`、`live_invariant_no_plant_on_corruption`、`_test_corruption_area`（内部/四边/四角/未加载区块 + 全部写盘） |
-| 8 | 暂停不变化，恢复后继续；新区块从世界时间基线追赶而不是跳到当前时间 | `paused_clock_stops_growth`、`spread_origin_catch_up`、`spread_is_bounded_per_tick`、`spread_backlog_drains`、`spread_slices_not_replayed` |
+| 8 | 暂停不变化，恢复后继续；新区块从世界时间基线追赶而不是跳到当前时间，历史切片按真实时间执行 | `paused_clock_stops_growth`、`spread_origin_catch_up`、`spread_is_bounded_per_tick`、`spread_backlog_drains`、`spread_slices_not_replayed`、`history_paths_identical_state`、`history_seedling_stamped_at_slice_time` |
 | 9 | 卸载/重载、缓存淘汰、读档、槽切换后状态一致；自然生态也要活下来 | `fixture_chunk_unloaded`、`unloaded_chunk_staged`、`unload_reload_preserves_state`、`natural_seedling_survives_cold_start`、`natural_cursor_survives_cold_start`、`isolation_slot_a_state` / `isolation_slot_b_state` |
-| 10 | 三态迷雾不泄露植物信息，且"看过的植物"在重启后仍在 | `fog_visible_draws_plant`、`fog_explored_shows_dimmed_memory`、`fog_hidden_memory_not_refreshed`、`fog_visible_refreshes_from_live`、`fog_unexplored_draws_nothing`、`fog_remembered_plant_restored`、`fog_remembered_plant_follows_slot` |
+| 10 | 三态迷雾不泄露植物信息，且"看过的植物"在重启后仍在、跟随存档槽 | `fog_visible_draws_plant`、`fog_explored_shows_dimmed_memory`、`fog_hidden_memory_not_refreshed`、`fog_visible_refreshes_from_live`、`fog_unexplored_draws_nothing`、`fog_remembered_plant_restored`、`fog_remembered_plant_follows_slot`、`fog_file_a_written`、`fog_file_a_cold_read`、`fog_file_b_written`、`fog_file_reload_a_explored`、`fog_file_reload_b_explored`、`fog_file_b_cold_read_matches_live` |
 | 11 | 旧 v3 存档迁移后建筑/矿物/地面堆/探索记忆/world_time 不变，旧区块有确定性基线 | `legacy_load_ok`、`legacy_world_time_preserved`、`legacy_ecology_rebuilt`、`legacy_plants_caught_up`、`legacy_terrain_and_ore_preserved`、`legacy_v2_loads`、`sparse_record_rebuilds_terrain` |
 | 12 | Godot 4.7.2 实跑 + JSON 报告 + 截图 | 本目录全部日志/JSON/PNG |
 | 13 | 原有回归全部通过 | 见上表 11 套回归 |

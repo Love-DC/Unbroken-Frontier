@@ -89,6 +89,10 @@
 | `spread_slices_not_replayed` | 补齐后再跑一次不产生新苗 |
 | `spread_time_independent` | 同一份状态无论分几次 tick，结果一致 |
 
+**历史切片按真实时间执行（复审 6155327410 意见 1）。** 只把游标从 0 推到目标时刻还不够：第 k 片在 `t=(k+1)×20s` 执行，新苗的 `plant_updated` 必须是该切片时刻，而且后续切片要看到此前切片已经长成的植株。现在 `advance_spread()` 自己负责生长：每片开始前把整块结算到该片时刻再掷骰；存在欠账时整块停在游标时刻（不提前长到 `now`），欠账清空后才结算到目标世界时间。`ChunkStreamer` 不再单独提前调用 `catch_up(now)`，否则补算中的历史切片会看到"未来"的植物。预算仍是每 tick 2 片，`backlog` 不变。
+
+`history_paths_identical_state` 做真正的确定性对照：路径 A 从 t=0 起按 20 秒边界持续推进到 T=200；路径 B 让同一区块首次在 T=200 加载，用同一个有界 helper 排空 backlog。逐格比较 `plant_type` / `plant_biomass` / `plant_flags` / `plant_updated` / `corruption`，另比 `plant_next_slice`；不用 `signature()` 代替，因为它不包含更新时间和游标。`history_seedling_stamped_at_slice_time` 确认历史切片产生的幼苗既有早于 T 的时间戳，也已经长过幼苗初始生物量。
+
 **跨区块边界：** 生态邻域是世界空间的，不是"区块形状"的。目标格在区块边缘时，边界外一格的成熟植株同样是合法种源，因此 `try_establish` / `_nearest_mature_source` 接受一个可选的 `provider`，由 `ChunkStreamer.plant_cell_anywhere()` 实现：先查活动区块，再查 LRU 缓存，再查存档里被修改过的记录，最后按确定性基线**只算这一格**（`tile_id_at_world` + 基线物种 + 同一条生物量掷骰），而不是生成整个邻居区块。四种来源对未改动区块给出的答案完全一致（`cross_chunk_source_accepted`、`cross_chunk_source_requires_provider`、`cross_chunk_source_is_deterministic`、`provider_matches_generation`、`provider_matches_live_chunk`）。
 
 ## 6. 采集与清除
@@ -142,6 +146,8 @@
 - `MIN_STATE_VERSION = 2`：v2 存档照常读入并在内存里迁移（植物快照全部为 0），v1 仍走原有的 v1→v3 迁移；未来版本（4）拒绝；
 - 因此"看过但当前不可见"的植物在冷启动后依然是暗色图块，且**跟着存档槽走**——`fog_remembered_plant_restored`（重载后渲染仍是 `dim_vegetation_mature`）、`fog_remembered_plant_follows_slot`（A 槽看过成熟株、B 槽没看过，切回 B 不出现）、`fog_v2_payload_has_no_plants`（v2 迁移后植物记忆为空，不会凭空捏造）。
 
+**文件级往返（复审 6155327410 意见 2）。** 上面的检查只把手工 payload 交给 `apply_exploration()`，不能证明落盘与槽隔离。`_test_fog_memory_file_roundtrip()` 改走真实路径：让迷雾在 A 槽观察同一坐标上的成熟野生植株、在 B 槽观察腐化地面，`save_slot()` 分别写盘；新的 `WorldSave` 实例从文件读回 payload 并核对打包的植物码（17 / 32）；再 `load_slot(A)` / `load_slot(B)`，核对 EXPLORED 图块分别恢复成 `dim_vegetation_mature` / `dim_corrupted`，且当前记忆码与 B 槽文件一致。对应检查：`fog_file_a_written`、`fog_file_a_cold_read`、`fog_file_b_written`、`fog_file_slots_have_different_memory`、`fog_file_reload_a_explored`、`fog_file_reload_b_explored`、`fog_file_b_cold_read_matches_live`。v2 → v3 迁移与未来版本拒绝检查保持原样。
+
 植株精灵是程序化生成的像素图：幼株 / 成熟 / 腐化地面三档图块，另有压暗副本，成熟株比幼株明显大，用来直接读出"这块被采过"。
 
 ## 10. 持久化：三种记录
@@ -194,7 +200,7 @@ HUD 新增 `-- Ecology --` 段：光标读数、本会话累计的 tick / 生长
 
 | 模式 | 内容 | 结果 |
 |---|---|---|
-| `full` | 生成确定性（含"贫瘠地形不长植物"、单物种）、生长/采集/清除、扩散（原点追赶 + 有界欠账 + 跨区块种源）、**跨区块腐化**、持久化（完整/稀疏/自然生态冷启动/槽位隔离）、**探索记忆里的植物快照**、迷雾三态、不变量 | 92/92 |
+| `full` | 生成确定性（含"贫瘠地形不长植物"、单物种）、生长/采集/清除、扩散（原点追赶 + 有界欠账 + 跨区块种源 + **历史时间确定性对照**）、**跨区块腐化**、持久化（完整/稀疏/自然生态冷启动/槽位隔离）、**探索记忆的文件级往返与槽位隔离**、迷雾三态、不变量 | 103/103 |
 | `legacy` | 无标记的旧存档（v3 与 v2 根版本）冷启动重建基线并补齐到存档时刻；稀疏记录读回；原有地形与矿石/地面堆通道逐字节不变 | 12/12 |
 | `broken` | 坏档必须被拒绝：缺 ecology payload、既腐化又植被、未来 schema 版本、缺 generator 版本、稀疏记录带地形/缺 payload | 8/8 |
 | `shot` | 图形证据：成熟野生植被 → 采集后幼株 → 腐化地面无植被 | 7/7 |
