@@ -108,4 +108,4 @@ JSON 报告由测试驱动写入 `user://plant_ecology_*_report.json`，随后�
 - 生态 fixture（`eco_legacy` / `eco_broken` / `eco_bad_*` / `eco_legacy_v2`）每次跑 `full` 都会重写；
   `legacy` 模式最后会重存 `eco_legacy`，所以**顺序必须是 full → legacy → broken**。
 - 新增的 `eco_fog_a` / `eco_fog_b` 槽由 `full` 自己写入，不依赖手工 fixture。
-- 所有槽位在 `%APPDATA%/Godot/app_userdata/Maaack's Game Template/saves/` 下。
+- 所有槽位在 `%APPDATA%/Godot/app_userdata/Unbroken Frontier/saves/` 下。模板项目名 `Maaack's Game Template` 对应的旧目录只属于重命名前的历史运行，不再用于复现。
