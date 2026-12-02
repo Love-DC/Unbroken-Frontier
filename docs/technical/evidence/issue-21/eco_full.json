@@ -12,6 +12,26 @@
       "detail": "barren_cells=10312 planted=0",
       "ok": true
     },
+    "baseline_cache_bounded_in_real_streamer": {
+      "detail": "size=81 limit=256 views=49 evicted=0",
+      "ok": true
+    },
+    "baseline_cache_evicted_chunk_regenerates_identically": {
+      "detail": "replay=[] generator=[] plants=142/142",
+      "ok": true
+    },
+    "baseline_cache_kept_entries_stay_identical": {
+      "detail": "mismatches=[] plants=326",
+      "ok": true
+    },
+    "baseline_cache_size_capped_after_overflow": {
+      "detail": "size=256 limit=256 evicted=98 inserted=272",
+      "ok": true
+    },
+    "baseline_cache_streamer_available": {
+      "detail": "streamer=true",
+      "ok": true
+    },
     "baseline_has_plants_near_origin": {
       "detail": "plants=4780 in 5x5 chunks",
       "ok": true
@@ -369,7 +389,7 @@
       "ok": true
     },
     "natural_seedling_survives_cold_start": {
-      "detail": "species=1 biomass=13.08 expected=13.08",
+      "detail": "species=1 biomass=13.09 expected=13.09",
       "ok": true
     },
     "natural_seedling_written": {
@@ -446,12 +466,15 @@
     }
   },
   "ecology": {
-    "active_chunks": 42,
+    "active_chunks": 48,
     "backlog": 0,
+    "baseline_cache_limit": 256,
+    "baseline_cache_size": 256,
+    "baseline_evicted_total": 168,
     "chunks": 2,
     "corruption_cleared_total": 27,
-    "grown": 588,
-    "grown_total": 28795,
+    "grown": 471,
+    "grown_total": 29337,
     "history_budget": 4,
     "history_budget_deferred": 0,
     "history_budget_deferred_total": 135,
@@ -467,7 +490,7 @@
     "slices": 0,
     "spreads": 0,
     "spreads_total": 1449,
-    "ticks": 64,
+    "ticks": 65,
     "timing": "player",
     "world_time": 0.0
   },
@@ -478,6 +501,6 @@
   "mode": "full",
   "ok": true,
   "seed": 20261130,
-  "total": 111,
+  "total": 116,
   "world_time": 0.0
 }

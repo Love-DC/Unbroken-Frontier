@@ -66,6 +66,11 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] cross_history_neighbor_paths_identical  (mismatches=[])
 [PASS] cross_history_budget_bounded_in_real_streamer  (budget=4 backlog=104 slices=[4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4] max=4 early=4 late=4 deferred=7)
 [PASS] cross_history_views_reused_not_rebuilt  (views=49 created_total=50 late_rebuilds=0)
+[PASS] baseline_cache_streamer_available  (streamer=true)
+[PASS] baseline_cache_bounded_in_real_streamer  (size=81 limit=256 views=49 evicted=0)
+[PASS] baseline_cache_size_capped_after_overflow  (size=256 limit=256 evicted=98 inserted=272)
+[PASS] baseline_cache_evicted_chunk_regenerates_identically  (replay=[] generator=[] plants=142/142)
+[PASS] baseline_cache_kept_entries_stay_identical  (mismatches=[] plants=326)
 [PASS] edited_chunk_writes_terrain  (fields=["key", "coord", "tiles_b64", "surface_ore_ids_b64", "surface_ore_remaining_b64", "ground_ore_ids_b64", "ground_ore_counts_b64", "ecology", "modified"])
 [PASS] edited_chunk_is_not_downgraded  (fields=["key", "coord", "tiles_b64", "surface_ore_ids_b64", "surface_ore_remaining_b64", "ground_ore_ids_b64", "ground_ore_counts_b64", "ecology", "modified"])
 [PASS] ambient_chunk_stays_sparse  (fields=["key", "coord", "ecology_only", "ecology", "modified"])
@@ -88,7 +93,7 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] natural_chunk_unloaded  (chunk=(1, 3))
 [PASS] natural_chunk_staged  (session=eco_natural)
 [PASS] natural_cold_start_ok
-[PASS] natural_seedling_survives_cold_start  (species=1 biomass=13.08 expected=13.08)
+[PASS] natural_seedling_survives_cold_start  (species=1 biomass=13.09 expected=13.09)
 [PASS] natural_cursor_survives_cold_start  (cursor=600.0 expected=600.0)
 [PASS] isolation_fixture_cell  (tile=(37, 100))
 [PASS] isolation_a_saved
@@ -113,6 +118,6 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] fog_file_b_cold_read_matches_live  (cold=32 live=32 wrote=32)
 [PASS] live_invariant_no_plant_on_corruption  (no cell is both corrupted and vegetated in chunk (1, 3))
 [PASS] fixtures_written  (9 slots under user://saves/)
-[ECO_RESULT] total=111 failed=0 ok=true
+[ECO_RESULT] total=116 failed=0 ok=true
 
 exit=0 cmd=Godot_v4.7.2-stable_win64_console.exe --path . res://scenes/dev/plant_ecology_test.tscn -- --uf-eco-mode=full --uf-mvp-hud
