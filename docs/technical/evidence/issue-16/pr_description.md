@@ -1,7 +1,7 @@
 # PR 描述（Issue #16 / SDD-01 自主工作）
 
 分支：`feat/issue-16-autonomous-work` → `main`
-代码与测试提交：`bf432259a395564401daf8883fe2f7a82f1217f6`（其后仅文档提交）
+代码与测试提交：`bf43225`（首版）+ `22cd0bc`（PR #17 审查修复，其后仅文档提交）
 基线：`main` @ `26843e0c68cbb41c6dd221081b47e53319c7754b`
 
 ---
@@ -13,6 +13,31 @@ feat(work): autonomous colonist work system (SDD-01, #16)
 ```
 
 ## 正文
+
+---
+
+### PR #17 审查修复（第二轮，提交 `22cd0bc`）
+
+**1. 路径重规划失败必须终止工作**
+
+- `Colonist._replan_path()` 失败时不再只停移动，而是丢弃 `has_work_target` 并记录 `work_abort_reason`；
+- 控制器在释放预留时把该原因写进 HUD（`work stopped: target_blocked: …`），不再退化成 "work target ended"；
+- 采矿提交前校验殖民者是否处于目标矿格的相邻交互格（切比雪夫距离 = 1），研究提交前校验是否站在研究台交互格；
+- 因此「重规划失败 → 站着继续累计 → 远程扣矿/提交研究」这条路径被两道独立防线堵住：工作被终止，且提交再校验坐标。
+
+**2. 手动工作目标必须排他**
+
+- 手动采矿/研究现在用与调度器相同的稳定键进入同一张预留表（`mine:x,y` / `research:<tech>`）；
+- 自动调度因此天然看不到被玩家占用的目标，B 不会被派到 A 正在手动处理的矿格或科技；
+- 玩家手动命令会抢占其他殖民者的**自动**预留：对方被 `stop()`（含停止移动）并释放预留，HUD 记录 `manual order from … took the target`；
+- 两个玩家的手动命令不允许共享同一目标：后到的命令被拒绝，先到的保留；
+- 手动目标完成、取消、被新命令替换或被移动命令打断时释放，之后自动调度可重新领取。
+
+**新增 12 项断言**（`full` 从 44 → 56，总断言 637 → 649）：`path_failure_stops_work`、`path_failure_keeps_reason`、`path_failure_no_remote_ore`、`remote_commit_refused`、`research_path_failure_stops_work`、`research_path_failure_no_progress`、`manual_mining_reserves_target`、`manual_mining_no_double_claim`、`manual_target_released_for_auto`、`manual_research_reserves_target`、`manual_research_released_for_auto`、`manual_preempts_auto`。
+
+**未做**：同优先级按实际路径成本排序（已登记 Issue #18，下一阶段）；未重构 WorldSave 结构、统一导航服务、调度架构、资源提交逻辑或整段殖民者节点。
+
+---
 
 实现 Issue #16 / SDD-01：殖民者在无玩家直接命令时，按个人工作设置自主选择并完成地表采矿与研究。
 
@@ -62,7 +87,7 @@ Base 为 `main` @ `26843e0`。未使用 PR #9 分支作为基础，只参考其�
 
 | 套件 | 结果 |
 |---|---|
-| SDD-01 full | **44/44** |
+| SDD-01 full | **56/56** |
 | SDD-01 冷启动 verify（独立进程） | **5/5** |
 | SDD-01 坏档 broken（独立进程） | **4/4** |
 | SDD-01 重复 ID dup | **2/2** |
@@ -74,7 +99,7 @@ Base 为 `main` @ `26843e0`。未使用 PR #9 分支作为基础，只参考其�
 | SimulationClock | 27/27 |
 | Navigation | 31/31 |
 
-合计 **637** 项断言全部通过。精确命令、逐项结果与日志见 `docs/technical/evidence/issue-16/RUN_HEAD.md`；HUD 截图为同目录 `sd01_dispatch.png`、`sd01_working.png`、`sd01_mining_off.png`。
+合计 **649** 项断言全部通过。精确命令、逐项结果与日志见 `docs/technical/evidence/issue-16/RUN_HEAD.md`；HUD 截图为同目录 `sd01_dispatch.png`、`sd01_working.png`、`sd01_mining_off.png`。
 
 环境：`Godot v4.7.2.stable.official.ed1daf0bf`，Windows 10，AMD RX 6650 XT（OpenGL 兼容渲染器）。
 

@@ -164,7 +164,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] view_load_b 
 [PASS] view_b_count drawn=1
 [PASS] view_b_origin_moved [(16, 10)]
-[PASS] view_signature_distinguishes_slots -9223371949026047670|2|building:1:research_bench:10,10 vs -9223371945536386744|2|building:1:research_bench:16,10
+[PASS] view_signature_distinguishes_slots -9223371949042824886|2|building:1:research_bench:10,10 vs -9223371945553163960|2|building:1:research_bench:16,10
 [PASS] view_forced_redraws_ran 9 -> 11
 [PASS] view_forced_redraw_count drawn=1 buildings=1
 [PASS] view_forced_redraw_origin [(16, 10)]

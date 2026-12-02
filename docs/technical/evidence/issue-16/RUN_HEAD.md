@@ -3,12 +3,15 @@
 **PR:** (open, linked to #16 and #12, not merged)
 **Branch:** `feat/issue-16-autonomous-work`
 **Base:** `origin/main` `26843e0c68cbb41c6dd221081b47e53319c7754b`
-**Code + tests + evidence commit:** `bf432259a395564401daf8883fe2f7a82f1217f6` (short `bf43225`)
+**Review-fix commit (current head of the evidence):** `22cd0bc` — PR #17 review
+fixes (unreachable work stops, manual targets are reserved). This is the commit
+all logs in this directory now come from; the first delivery was `bf43225`.
+**Original code + tests commit:** `bf432259a395564401daf8883fe2f7a82f1217f6` (`bf43225`)
 
-Every log and JSON report in this directory was produced from that commit on a
+Every log and JSON report in this directory was produced from `22cd0bc` on a
 clean working tree. The only commits after it are documentation-only (this file,
-`issue-16-autonomous-work.md`, and the index updates); the PR head from GitHub is
-authoritative.
+`issue-16-autonomous-work.md`, `pr_description.md`, and the index updates); the
+PR head from GitHub is authoritative.
 
 Engine: Godot Engine `v4.7.2.stable.official.ed1daf0bf` (Windows 10)
 Binary: `D:/工具/Godot_v4.7.2-stable_win64_console.exe`
@@ -24,7 +27,7 @@ slots that `verify` / `broken` read back from a separate process.
 
 | # | Suite | Command | Result | Log |
 |---|---|---|---|---|
-| 1 | SDD-01 full | `--headless --path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=full` | `ok=true passed=44/44` | `sd01_full.*`, `sd01_full_report.json` |
+| 1 | SDD-01 full | `--headless --path . res://scenes/dev/autonomous_work_test.tscn -- --uf-work-mode=full` | `ok=true passed=56/56` | `sd01_full.*`, `sd01_full_report.json` |
 | 2 | SDD-01 cold start | `… autonomous_work_test.tscn -- --uf-save-slot=work_a --uf-autoload-save --uf-work-mode=verify` | `ok=true passed=5/5` | `sd01_verify.*`, `sd01_verify_report.json` |
 | 3 | SDD-01 broken slot | `… autonomous_work_test.tscn -- --uf-save-slot=work_bad --uf-autoload-save --uf-work-mode=broken` | `ok=true passed=4/4` | `sd01_broken.*`, `sd01_broken_report.json` |
 | 4 | SDD-01 duplicate ids | `… res://scenes/dev/autonomous_work_duplicate_test.tscn -- --uf-work-mode=dup` | `ok=true passed=2/2` | `sd01_dup.*`, `sd01_dup_report.json` |
@@ -36,7 +39,29 @@ slots that `verify` / `broken` read back from a separate process.
 | 10 | MVP-02B ore loop | `--headless --path . res://scenes/dev/ore_loop_test.tscn -- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400` | `ok=true passed=148/148` | `mvp02b_ore.*` |
 | 11 | MVP-02C-A research | `--headless --path . res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400` | `ok=true passed=166/166` | `mvp02c_a.*` |
 
-Total: 637 assertions, all passing (60 of them are the new SDD-01 suites).
+Total: 649 assertions, all passing (72 of them are the new SDD-01 suites).
+
+## What changed in the review-fix sweep
+
+`full` grew from 44 to 56 checks. The 12 new ones cover the two review findings:
+
+- `path_failure_stops_work`, `path_failure_keeps_reason`, `path_failure_no_remote_ore`
+  — a work path that cannot be re-planned ends the target, keeps the navigation
+  reason for the HUD, and takes no ore.
+- `remote_commit_refused` — a cycle that completes from the wrong tile is
+  refused by the commit-time position check.
+- `research_path_failure_stops_work`, `research_path_failure_no_progress` — the
+  same rule for research, with no extra seconds credited.
+- `manual_mining_reserves_target`, `manual_mining_no_double_claim`,
+  `manual_target_released_for_auto` — a manual mining order reserves the tile;
+  a second manual order is refused; cancelling frees it for the scheduler.
+- `manual_research_reserves_target`, `manual_research_released_for_auto` — the
+  same for a manual research order.
+- `manual_preempts_auto` — a player order stops the other colonist (movement
+  included) and releases its automatic reservation.
+
+The other suites' numbers are unchanged (5 / 4 / 2 / 5 / 31 / 27 / 31 / 174 /
+148 / 166), so their logs in this directory are from the same `22cd0bc` sweep.
 
 ## Notes on the stderr files
 

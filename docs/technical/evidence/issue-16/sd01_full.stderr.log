@@ -3,8 +3,8 @@ ERROR: [WorldSave:work_bad] load failed: work_settings is invalid: work_settings
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:293)
        [1] load_world (res://scripts/world/world_save.gd:388)
-       [2] load_slot (res://scripts/dev/colony_exploration.gd:1618)
-       [3] _check_save_load (res://scripts/dev/autonomous_work_driver.gd:870)
+       [2] load_slot (res://scripts/dev/colony_exploration.gd:1738)
+       [3] _check_save_load (res://scripts/dev/autonomous_work_driver.gd:1086)
        [4] _fresh (res://scripts/dev/autonomous_work_driver.gd:174)
        [5] _wait_frames (res://scripts/dev/autonomous_work_driver.gd:100)
 ERROR: Capture not registered: 'beehave'.

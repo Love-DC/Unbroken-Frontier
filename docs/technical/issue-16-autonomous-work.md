@@ -5,7 +5,7 @@
 **规格：** [SDD-01 殖民者与工作执行](../production/specs/colonist-and-work-execution.md)  
 **基线：** `main` @ `26843e0c68cbb41c6dd221081b47e53319c7754b`  
 **分支：** `feat/issue-16-autonomous-work`  
-**代码与测试提交：** `bf432259a395564401daf8883fe2f7a82f1217f6`  
+**代码与测试提交：** `22cd0bc`（PR #17 审查修复）；首版实现为 `bf43225`  
 **证据目录：** [evidence/issue-16](evidence/issue-16/)（`RUN_HEAD.md` 记录精确命令与逐项结果）
 
 > PR #9 的旧分支没有作为基础。其中的 `WorkSettings`、稳定 ID、目标预留、区块 pin 与测试思路被作为**参考**重新核对，并按当前 `main` 的统一模拟时钟（`simulation_delta`）和共享 A*（`NavigationService`/`Walkability`）重写接入。
@@ -73,7 +73,8 @@
 | 记忆里的矿已不存在 | 走到之前就释放，记失败 1 次，同一键不再被重试 | `stale_memory_claims_then_releases`、`stale_target_not_retried` |
 | 玩家直接命令 | 先 `_detach_auto()` 释放预留，再执行命令 | `manual_*_overrides_auto` |
 | 关闭该工作类别 | `set_work_priority(…, 0)` 立即停止并释放 | `disable_stops_running_job`、`disable_blocks_new_claim` |
-| 动态阻挡 / 目标不可达 | 释放预留并记录 `target_blocked: dynamic` 等原因，不卡死 | `dynamic_block_replans_or_stops` |
+| 路径重规划失败（动态阻挡、目标被围死） | 立即终止工作目标、释放预留、保留导航原因；提交时还会再校验站位 | `path_failure_stops_work`、`path_failure_keeps_reason`、`dynamic_block_replans_or_stops` |
+| 工作目标被玩家移走（站位不再合法） | 提交被拒绝，记 `not adjacent …`，不产生资源 | `remote_commit_refused` |
 | 研究台被拆除 | 提交时校验建筑 id 与交互格，失败即释放 | `_apply_research_cycle` 分支 |
 
 失败计数 `_failed_targets[key]` 达到 `MAX_TARGET_FAILURES = 2` 后该键不再进入候选，避免永久重试同一死目标。
@@ -135,7 +136,7 @@
 
 | 套件 | 命令摘要 | 结果 | 日志 |
 |---|---|---|---|
-| SDD-01 全量 | `autonomous_work_test.tscn --uf-work-mode=full` | **44/44 PASS** | `sd01_full.*` |
+| SDD-01 全量 | `autonomous_work_test.tscn --uf-work-mode=full` | **56/56 PASS** | `sd01_full.*` |
 | SDD-01 冷启动 | `… --uf-save-slot=work_a --uf-autoload-save --uf-work-mode=verify` | **5/5 PASS** | `sd01_verify.*` |
 | SDD-01 坏档 | `… --uf-save-slot=work_bad --uf-autoload-save --uf-work-mode=broken` | **4/4 PASS** | `sd01_broken.*` |
 | SDD-01 重复 ID | `autonomous_work_duplicate_test.tscn --uf-work-mode=dup` | **2/2 PASS** | `sd01_dup.*` |
@@ -147,7 +148,7 @@
 | 模拟时钟 | `simulation_clock_test.tscn -- --uf-clock-mode=full` | **27/27 PASS** | `clock_full.*` |
 | 导航 | `navigation_test.tscn` | **31/31 PASS** | `nav_full.*` |
 
-合计 637 项断言全通过（SDD-01 共 60 项），全部为 Godot 4.7.2 本地实跑，日志与 JSON 报告保存在证据目录。
+合计 649 项断言全通过（SDD-01 共 72 项），全部为 Godot 4.7.2 本地实跑，日志与 JSON 报告保存在证据目录。
 
 ### 7.2 验收条件对照
 
@@ -158,16 +159,16 @@
 | 3 提高优先级后下一次选择优先 | `priority_lower_number_wins`、`priority_falls_back_to_mining` |
 | 4 同优先级稳定决胜 | `same_priority_stable`、`no_duplicate_claim_on_retry` |
 | 5 一个目标只被一人预留 | `single_claim_single_worker` |
-| 6 直接命令立即覆盖 | `manual_move_overrides_auto`、`manual_mining_overrides_auto`、`manual_research_overrides_auto` |
+| 6 直接命令立即覆盖 | `manual_move_overrides_auto`、`manual_mining_overrides_auto`、`manual_research_overrides_auto`、`manual_preempts_auto` |
 | 7 命令结束后重新参与自动选择 | `manual_*_overrides_auto`（含释放断言）、`pause_resume_dispatches` |
-| 8 目标失效释放并给原因 | `stale_memory_claims_then_releases`、`stale_target_not_retried`、`dynamic_block_replans_or_stops` |
+| 8 目标失效释放并给原因 | `stale_memory_claims_then_releases`、`stale_target_not_retried`、`dynamic_block_replans_or_stops`、`path_failure_stops_work`、`path_failure_keeps_reason`、`research_path_failure_stops_work` |
 | 9 不可工作时不推进 | `pause_no_progress`（暂停帧 delta=0）；生存系统未实现，见 §9 |
 | 10 无目标保持空闲不空转 | `defaults_nothing_happens`、`defaults_both_jobs_off` |
 | 11 存档保持设置、预留不复活 | `save_writes_work_settings`、`slot_isolation`、`other_slot_keeps_its_own_settings`、`cold_start_*` |
-| 12 提交校验与重复提交保护 | `auto_mine_produced`、`auto_research_completed`、`invalid_settings_fail_closed`、`_apply_*_cycle` 的提交前校验 |
+| 12 提交校验与重复提交保护 | `auto_mine_produced`、`auto_research_completed`、`remote_commit_refused`、`research_path_failure_no_progress`、`invalid_settings_fail_closed` |
 | 13 本地实跑 + 既有回归 | 本文件 §7.1 全部行 |
 | 14 暂停 delta=0 不推进 | `pause_no_dispatch`、`pause_no_progress`、`pause_resume_dispatches` |
-| 15 目标暂时失效立即释放 | `stale_memory_claims_then_releases`、`dynamic_block_replans_or_stops` |
+| 15 目标暂时失效立即释放 | `stale_memory_claims_then_releases`、`dynamic_block_replans_or_stops`、`path_failure_no_remote_ore` |
 
 ### 7.3 反向证据（刻意失败的运行）
 
@@ -179,7 +180,31 @@
 
 ---
 
+### 7.4 PR #17 审查修复的专项用例
+
+第二轮修复（提交 `22cd0bc`）新增 12 项断言，全部直接对应审查意见：
+
+| 断言 | 覆盖的要求 |
+|---|---|
+| `path_failure_stops_work` | 路径重规划失败后工作终止、`auto` 清空、预留释放 |
+| `path_failure_keeps_reason` | HUD 原因里保留 `target_blocked` 导航文本 |
+| `path_failure_no_remote_ore` | 超过一个完整工作周期后矿量与地面产出都不变 |
+| `remote_commit_refused` | 站着不动但位置不合法时，提交被拒（`not adjacent`），矿量不变 |
+| `research_path_failure_stops_work` | 研究路径失败同样终止并释放 |
+| `research_path_failure_no_progress` | 研究秒数不增加 |
+| `manual_mining_reserves_target` | 手动采矿占用目标，B 无法被自动调度到同一矿格 |
+| `manual_mining_no_double_claim` | 第二名殖民者的手动命令被拒绝，不共享目标 |
+| `manual_target_released_for_auto` | 手动目标取消后，自动调度可以重新领取 |
+| `manual_research_reserves_target` | 手动研究占用科技，B 无法被调度到同一科技 |
+| `manual_research_released_for_auto` | 手动研究结束后科技重新可被自动领取 |
+| `manual_preempts_auto` | 玩家命令抢占他人的自动目标：对方停止（含停止移动）并释放预留 |
+
+测试构造要点：为了让「重规划必然失败」可复现，用例把殖民者放在目标交互格的相邻格，再把**目标格本身**设为动态阻挡——这样 `find_path()` 返回 `target_blocked` 而不是绕行。`remote_commit_refused` 使用 `debug_move_colonist_keep_work()` 而非 `teleport_colonist()`，因为后者会 `stop()` 掉工作目标，从而掩盖提交时的位置校验。
+
+---
+
 ## 8. 设计取舍
+
 
 1. **调度器不知道地形。** `WorkScheduler` 只做「预留 + 排序」，寻路与可达性判断留在控制器，用共享 A* 完成。这样导航接口变化不会波及调度语义，也避免了调度器成为第二个寻路入口。
 2. **候选集每轮重建、有上限。** 没有跨轮候选缓存，因此不存在「缓存的候选指向已消失目标」这一类陈旧状态；上限保证一次 pass 的路径尝试有界。
@@ -188,6 +213,8 @@
 5. **坏档不降级。** 非法 `work_settings` 整档拒绝，而不是「能读多少读多少」。工作设置是玩家意图，猜错比拒绝更糟。
 6. **运行时状态一律不存。** 预留、失败计数、pin 集、当前路径都不进存档，读档后从干净状态重新调度，因此不存在「读档后两个殖民者持有同一个目标」。
 7. **手动与自动共用一个工作命令入口。** `command_work_path()` 同时服务两者，避免手动命令绕过 A* 走出穿墙路径。
+8. **手动目标进入同一张预留表（PR #17 审查修复）。** 手动命令不是「绕开调度器」，而是在调度器的表里以同一稳定键占位，因此自动调度天然看不到被玩家占用的目标，不需要第二套互斥逻辑。抢占只针对**自动**预留：玩家的话优先于 AI，但两个玩家的手动命令不允许共享同一目标（后到的命令被拒绝，先到的保留）。
+9. **不能到达就停，不在半路继续工作（PR #17 审查修复）。** 路径重规划失败意味着「无法到达目标」，此时继续累计进度会让殖民者在错误位置提交资源。因此失败即终止目标并释放预留，同时在提交处再做一次位置校验，形成两道防线：前者依赖导航可用，后者只依赖坐标。
 
 ---
 
@@ -196,13 +223,14 @@
 1. **生存需求未接入。** 规格第 6 节的「暂时不可工作」「移动受限」状态门依赖 SDD-07，本任务不做，因此「不可工作时暂停」只验证了统一时钟暂停这一条（`pause_no_progress`）。
 2. **同优先级没有按移动成本排序。** 见 §8.3，只在尝试阶段做可达性淘汰。若后续要求「最近的矿优先」，应在候选生成阶段引入有界距离估计。
 3. **工作周期进度不持久化。** 与规格 7.2 一致：未完成周期的时间在中断/读档后丢弃；已提交的研究秒数照常持久化。
-4. **没有真实寻路失败的重规划循环。** 动态阻挡的目标结果是「记录原因并停止」，不是「绕路继续」。重新规划留给施工/搬运接入时统一处理（`dynamic_block_replans_or_stops` 断言的正是这个语义）。
-5. **只有研究台一种研究设施。** `_research_candidates()` 取最小稳定建筑 id 的研究台，不做最近台站选择；多台站/多建筑类型的成本模型未实现。
-6. **野外实测只覆盖两个殖民者 + 两类工作。** 更多殖民者、更多工作提供者时，`WORK_MAX_PATH_ATTEMPTS` 等上限是否需要按人数缩放未验证。
-7. **没有真正的多人/多线程调度。** 调度在主线程的模拟帧内完成，未做帧预算拆分。
-8. **HUD 只做调试面板。** 面板由 `--uf-mvp-hud` 打开，不是正式 UI；改动工作设置目前靠键盘（0-4 与小键盘、Shift 切研究）。
-9. **移动端/手柄/本地化未涉及。**
-10. **`*.uid` 文件未纳入本 PR。** Godot 4.7 会在首次导入时生成，仓库现有约定未跟踪脚本 UID 文件，因此本任务只提交源码与场景。
+4. **没有多步绕行重规划循环。** 单次重规划失败即终止目标（`path_failure_stops_work`），不会尝试「换一个交互格继续」。多步重规划留给施工/搬运接入时统一处理。
+5. **路径失败的目标不做失败计数。** 因为阻挡可能是临时的，取消后该键仍会在下一次调度 pass 重新参与竞争，代价是每次 pass 最多一次路径尝试；如果阻挡长期存在，会表现为「反复尝试—立即终止」，而不是被拉黑。是否要引入短期退避（backoff）留待后续。
+6. **只有研究台一种研究设施。** `_research_candidates()` 取最小稳定建筑 id 的研究台，不做最近台站选择；多台站/多建筑类型的成本模型未实现。
+7. **野外实测只覆盖两个殖民者 + 两类工作。** 更多殖民者、更多工作提供者时，`WORK_MAX_PATH_ATTEMPTS` 等上限是否需要按人数缩放未验证。
+8. **没有真正的多人/多线程调度。** 调度在主线程的模拟帧内完成，未做帧预算拆分。
+9. **HUD 只做调试面板。** 面板由 `--uf-mvp-hud` 打开，不是正式 UI；改动工作设置目前靠键盘（0-4 与小键盘、Shift 切研究）。
+10. **移动端/手柄/本地化未涉及。**
+11. **`*.uid` 文件未纳入本 PR。** Godot 4.7 会在首次导入时生成，仓库现有约定未跟踪脚本 UID 文件，因此本任务只提交源码与场景。
 
 ---
 
