@@ -114,6 +114,7 @@ func _run_full() -> void:
 	await _test_historical_catchup()
 	await _test_cross_chunk_history_determinism()
 	await _test_cross_chunk_history_budget()
+	await _test_baseline_cache_bound()
 	await _test_persistence()
 	await _test_fog()
 	await _test_fog_memory_file_roundtrip()
@@ -893,6 +894,75 @@ func _test_cross_chunk_history_budget() -> void:
 		int(report.get("history_views", 0)) > 0 and late_created == 0,
 		"views=%d created_total=%d late_rebuilds=%d" % [int(report.get("history_views", 0)),
 			int(report.get("history_view_created_total", 0)), late_created])
+
+
+## Review 6158124615: `_ecology_baseline_cache` used to grow with every chunk the
+## player had ever explored, because it had no limit and no eviction path. It is
+## now a bounded LRU. This test overflows that bound through the shipped
+## `_ecology_origin_for()` path and then proves an evicted chunk regenerates the
+## exact same terrain and plant channels.
+func _test_baseline_cache_bound() -> void:
+	var streamer: Object = _controller.get("_streamer")
+	_check("baseline_cache_streamer_available",
+		streamer != null and streamer.has_method("debug_ecology_origin"),
+		"streamer=%s" % str(streamer != null))
+	if streamer == null or not streamer.has_method("debug_ecology_origin"):
+		return
+	var limit: int = int(StreamerScript.ECOLOGY_BASELINE_CACHE_LIMIT)
+	# The real lifecycle above must already be bounded and must not have
+	# thrashed: one view reads 9 baselines, so the warm working set cannot
+	# exceed 9 per view and no eviction should have happened yet.
+	var warm: Dictionary = streamer.call("ecology_stats")
+	var views: int = int(warm.get("history_views", 0))
+	var warm_size: int = int(warm.get("baseline_cache_size", -1))
+	var warm_evicted: int = int(warm.get("baseline_evicted_total", -1))
+	_check("baseline_cache_bounded_in_real_streamer",
+		warm_size > 0 and warm_size <= mini(limit, views * 9) and warm_evicted == 0,
+		"size=%d limit=%d views=%d evicted=%d" % [warm_size, limit, views, warm_evicted])
+
+	# A far chunk no live test touches, so no overlay replaces its baseline with
+	# live terrain and the comparison is pure deterministic generator output.
+	var probe: Vector2i = Vector2i(311, 311)
+	var probe_first: Object = streamer.call("debug_ecology_origin", probe)
+	var first_sig: Dictionary = _baseline_signature(probe_first)
+	var overflow: int = 16
+	for i in range(limit + overflow):
+		streamer.call("debug_ecology_origin", Vector2i(400 + i, 400))
+	var full: Dictionary = streamer.call("ecology_stats")
+	var full_size: int = int(full.get("baseline_cache_size", -1))
+	var evicted: int = int(full.get("baseline_evicted_total", -1))
+	_check("baseline_cache_size_capped_after_overflow",
+		full_size == limit and evicted >= overflow,
+		"size=%d limit=%d evicted=%d inserted=%d" % [full_size, limit, evicted,
+			limit + overflow])
+
+	# The probe was the oldest entry when the overflow started, so it is gone;
+	# regenerating it must produce byte-identical terrain and plant channels.
+	var probe_again: Object = streamer.call("debug_ecology_origin", probe)
+	var again_sig: Dictionary = _baseline_signature(probe_again)
+	var fresh_sig: Dictionary = _baseline_signature(
+		GeneratorScript.generate(probe, CoordsScript.SEED))
+	var replay_mismatches: Array = _baseline_mismatches(first_sig, again_sig)
+	var generator_mismatches: Array = _baseline_mismatches(again_sig, fresh_sig)
+	_check("baseline_cache_evicted_chunk_regenerates_identically",
+		replay_mismatches.is_empty() and generator_mismatches.is_empty()
+		and int(again_sig.get("plants", 0)) == int(first_sig.get("plants", 0)),
+		"replay=%s generator=%s plants=%d/%d" % [str(replay_mismatches),
+			str(generator_mismatches), int(again_sig.get("plants", -1)),
+			int(first_sig.get("plants", -1))])
+
+	# Sibling cached baselines must survive the eviction with the same content.
+	var sibling: Vector2i = Vector2i(400 + limit + overflow - 1, 400)
+	var sibling_first: Dictionary = _baseline_signature(
+		streamer.call("debug_ecology_origin", sibling))
+	var sibling_again: Dictionary = _baseline_signature(
+		streamer.call("debug_ecology_origin", sibling))
+	_check("baseline_cache_kept_entries_stay_identical",
+		_baseline_mismatches(sibling_first, sibling_again).is_empty()
+		and int(sibling_again.get("plants", 0)) > 0,
+		"mismatches=%s plants=%d" % [
+			str(_baseline_mismatches(sibling_first, sibling_again)),
+			int(sibling_again.get("plants", -1))])
 
 
 func _test_persistence() -> void:
@@ -1963,6 +2033,38 @@ func _ecology_state_mismatches(a: Object, b: Object) -> Array:
 				int(a.corruption[idx]), int(b.corruption[idx])])
 			if out.size() >= 6:
 				break
+	return out
+
+
+## Deterministic fingerprint of the terrain and plant channels a historical
+## replay copies out of a generated baseline.
+func _baseline_signature(data: Object) -> Dictionary:
+	var plants: int = 0
+	var biomass: float = 0.0
+	for idx in PlantEcologyScript.CELL_COUNT:
+		if int(data.plant_type[idx]) != TypesScript.NONE:
+			plants += 1
+			biomass += float(data.plant_biomass[idx])
+	return {
+		"tiles": (data.tiles as PackedByteArray).duplicate(),
+		"plant_type": (data.plant_type as PackedByteArray).duplicate(),
+		"plant_biomass": (data.plant_biomass as PackedFloat32Array).duplicate(),
+		"plant_flags": (data.plant_flags as PackedByteArray).duplicate(),
+		"plant_updated": (data.plant_updated as PackedFloat32Array).duplicate(),
+		"plants": plants,
+		"biomass": biomass,
+	}
+
+
+func _baseline_mismatches(a: Dictionary, b: Dictionary) -> Array:
+	var out: Array = []
+	for field in ["tiles", "plant_type", "plant_biomass", "plant_flags", "plant_updated"]:
+		if a.get(field) != b.get(field):
+			out.append(str(field))
+	if int(a.get("plants", -1)) != int(b.get("plants", -2)):
+		out.append("plant_count")
+	if absf(float(a.get("biomass", 0.0)) - float(b.get("biomass", 0.0))) > 0.0001:
+		out.append("biomass_sum")
 	return out
 
 

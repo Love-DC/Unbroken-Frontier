@@ -34,6 +34,9 @@
     }
   },
   "ecology": {
+    "baseline_cache_limit": 256,
+    "baseline_cache_size": 0,
+    "baseline_evicted_total": 0,
     "corruption_cleared_total": 0,
     "grown_total": 0,
     "history_budget_deferred_total": 0,

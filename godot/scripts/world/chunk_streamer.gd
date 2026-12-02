@@ -37,6 +37,12 @@ const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.g
 const LOAD_RADIUS: int = 3
 const UNLOAD_RADIUS: int = 5
 const CACHE_LIMIT: int = 256
+## Historical replay reads the 3x3 neighbourhood of one target chunk, so the
+## working set is bounded by the loaded area rather than by how far the player
+## has explored. Reuse the chunk cache limit instead of inventing a second
+## policy; 256 baselines cover the whole 9x9 neighbourhood span an active area
+## can touch, so normal play never thrashes it.
+const ECOLOGY_BASELINE_CACHE_LIMIT: int = CACHE_LIMIT
 const MAX_CHUNK_GENERATIONS_PER_FRAME: int = 1
 const MAX_TILE_OPERATIONS_PER_FRAME: int = 1024
 
@@ -110,8 +116,12 @@ var _ecology_history_created_total: int = 0
 var _ecology_history_budget_deferred_total: int = 0
 ## Deterministic baselines are immutable and expensive to regenerate, so the
 ## replay view copies from this cache instead of running generate() for every
-## neighbour on every ecology tick.
+## neighbour on every ecology tick. It is a bounded LRU: exploring an unlimited
+## map must not keep every baseline ever visited alive. `_ecology_baseline_order`
+## is oldest-first, matching `_cache_order` for the chunk cache.
 var _ecology_baseline_cache: Dictionary = {}
+var _ecology_baseline_order: Array[String] = []
+var _ecology_baseline_evicted: int = 0
 
 var _generated_count: int = 0
 var _loaded_count: int = 0
@@ -1074,8 +1084,9 @@ func _ecology_origin_for(coord: Vector2i) -> Object:
 	var key: String = CoordsScript.chunk_key(coord)
 	var baseline_v: Variant = _ecology_baseline_cache.get(key, null)
 	if baseline_v == null:
-		baseline_v = GeneratorScript.generate(coord, CoordsScript.SEED)
-		_ecology_baseline_cache[key] = baseline_v
+		baseline_v = _cache_ecology_baseline(key, coord)
+	elif _ecology_baseline_cache.size() > 1:
+		_touch_ecology_baseline(key)
 	var baseline: Object = baseline_v as Object
 	# Build a fresh origin: the cache stays untouched and the replay view owns
 	# every array it mutates. Terrain/corruption overlays are persistent world
@@ -1101,6 +1112,35 @@ func _ecology_origin_for(coord: Vector2i) -> Object:
 		origin.tiles = (live.tiles as PackedByteArray).duplicate()
 		origin.corruption = (live.corruption as PackedByteArray).duplicate()
 	return origin
+
+
+## Store a freshly generated baseline and evict oldest-first once the bounded
+## cache is full. The stored object is read-only: callers duplicate every array
+## out of it, so regeneration is always identical to the generated original.
+func _cache_ecology_baseline(key: String, coord: Vector2i) -> Object:
+	var baseline: Object = GeneratorScript.generate(coord, CoordsScript.SEED)
+	_ecology_baseline_cache[key] = baseline
+	_ecology_baseline_order.append(key)
+	while _ecology_baseline_order.size() > ECOLOGY_BASELINE_CACHE_LIMIT:
+		var old: String = _ecology_baseline_order.pop_front()
+		_ecology_baseline_cache.erase(old)
+		_ecology_baseline_evicted += 1
+	return baseline
+
+
+## Move a hit to the newest end so the next eviction drops the least recently
+## used baseline instead of an actively replayed neighbourhood.
+func _touch_ecology_baseline(key: String) -> void:
+	var at: int = _ecology_baseline_order.find(key)
+	if at >= 0:
+		_ecology_baseline_order.remove_at(at)
+	_ecology_baseline_order.append(key)
+
+
+## Test-only: expose the historical baseline path so a regression can prove the
+## bounded cache evicts and still regenerates identical terrain and plants.
+func debug_ecology_origin(coord: Vector2i) -> Object:
+	return _ecology_origin_for(coord)
 
 
 ## Live plant observation for one world tile, encoded as the single integer
@@ -1178,6 +1218,9 @@ func ecology_stats() -> Dictionary:
 	out["history_views"] = _ecology_history_by_chunk.size()
 	out["history_view_created_total"] = _ecology_history_created_total
 	out["history_budget_deferred_total"] = _ecology_history_budget_deferred_total
+	out["baseline_cache_size"] = _ecology_baseline_cache.size()
+	out["baseline_cache_limit"] = ECOLOGY_BASELINE_CACHE_LIMIT
+	out["baseline_evicted_total"] = _ecology_baseline_evicted
 	return out
 
 
