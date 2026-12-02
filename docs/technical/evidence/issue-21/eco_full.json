@@ -1,0 +1,250 @@
+{
+  "checks": {
+    "advance_spread_creates_seedlings": {
+      "detail": "created=4 slices=2 backlog=3",
+      "ok": true
+    },
+    "baseline_has_plants_near_origin": {
+      "detail": "plants=5304 in 5x5 chunks",
+      "ok": true
+    },
+    "baseline_plants_on_suitable_terrain": {
+      "detail": "unsuitable=0",
+      "ok": true
+    },
+    "corrupted_cell_refuses_germination": {
+      "detail": "reason=corrupted",
+      "ok": true
+    },
+    "corruption_absent_near_center": {
+      "detail": "corrupted=0 within 2 chunks",
+      "ok": true
+    },
+    "corruption_blocks_growth": {
+      "detail": "species=0 corruption=true",
+      "ok": true
+    },
+    "corruption_clears_plant_atomically": {
+      "detail": "cleared=1 dropped=0 species=0 roots=false corruption=true",
+      "ok": true
+    },
+    "corruption_does_not_touch_terrain": {
+      "detail": "terrain hash unchanged",
+      "ok": true
+    },
+    "corruption_exists_far": {
+      "detail": "corrupted=1483 in 21 chunks at x=18..24",
+      "ok": true
+    },
+    "corruption_fixture_cell": {
+      "detail": "tile=(-90, -28)",
+      "ok": true
+    },
+    "corruption_has_no_plants_far": {
+      "detail": "planted_corrupted=0",
+      "ok": true
+    },
+    "dispersal_chunk_available": {
+      "detail": "chunk=(-3, -1)",
+      "ok": true
+    },
+    "dispersal_fixture_cell": {
+      "detail": "local=(4, 4)",
+      "ok": true
+    },
+    "dispersal_source_cell": {
+      "detail": "local=(2, 2)",
+      "ok": true
+    },
+    "establish_from_mature_source": {
+      "detail": "slice=22 species=1 distance=2",
+      "ok": true
+    },
+    "establish_is_deterministic": {
+      "detail": "slice=2 left=true right=true",
+      "ok": true
+    },
+    "establish_refuses_occupied": {
+      "detail": "reason=occupied",
+      "ok": true
+    },
+    "establish_refuses_unsuitable_terrain": {
+      "detail": "reason=unsuitable terrain",
+      "ok": true
+    },
+    "establish_requires_source": {
+      "detail": "reason=no mature source in range",
+      "ok": true
+    },
+    "establish_respects_seed_range": {
+      "detail": "distance=2 range=2",
+      "ok": true
+    },
+    "establish_seedling_is_immature": {
+      "detail": "seedling=1.0 mature=5.0",
+      "ok": true
+    },
+    "fixture_chunk_active": {
+      "detail": "chunk=(-3, -1)",
+      "ok": true
+    },
+    "fixture_chunk_unloaded": {
+      "detail": "chunk=(-3, -1)",
+      "ok": true
+    },
+    "fixture_has_suitable_cell": {
+      "detail": "tile=(-92, -28)",
+      "ok": true
+    },
+    "fixture_plant_readable": {
+      "detail": "species=1 biomass=8.00",
+      "ok": true
+    },
+    "fixtures_written": {
+      "detail": "6 slots under user://saves/",
+      "ok": true
+    },
+    "fog_explored_shows_dimmed_memory": {
+      "detail": "kind=dim_tree_mature",
+      "ok": true
+    },
+    "fog_fixture_cell": {
+      "detail": "tile=(-90, -28)",
+      "ok": true
+    },
+    "fog_hidden_memory_not_refreshed": {
+      "detail": "kind=dim_tree_mature",
+      "ok": true
+    },
+    "fog_unexplored_draws_nothing": {
+      "detail": "kind=none data_species=3 tile=(-69, -5)",
+      "ok": true
+    },
+    "fog_visible_draws_plant": {
+      "detail": "kind=tree_mature",
+      "ok": true
+    },
+    "fog_visible_refreshes_from_live": {
+      "detail": "kind=grass_mature",
+      "ok": true
+    },
+    "gen_order_independent": {
+      "detail": "4 chunks, two orders",
+      "ok": true
+    },
+    "gen_same_chunk_twice": {
+      "detail": "sig=3fab68da73a3",
+      "ok": true
+    },
+    "growth_capped_at_max": {
+      "detail": "biomass=8.00 max=8.00",
+      "ok": true
+    },
+    "harvest_keeps_roots_and_patch": {
+      "detail": "species=1 roots=true",
+      "ok": true
+    },
+    "harvest_reduces_biomass": {
+      "detail": "taken=3.00 biomass=5.00",
+      "ok": true
+    },
+    "harvest_regrows_over_time": {
+      "detail": "biomass=7.70 after 10s",
+      "ok": true
+    },
+    "live_invariant_no_plant_on_corruption": {
+      "detail": "no cell is both corrupted and vegetated in chunk (-3, -1)",
+      "ok": true
+    },
+    "load_restores_biomass": {
+      "detail": "biomass=23.00 expected=23.00",
+      "ok": true
+    },
+    "load_restores_corruption": {
+      "detail": "corruption=true",
+      "ok": true
+    },
+    "load_slot_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "paused_clock_stops_growth": {
+      "detail": "biomass 4.00 -> 4.00, time=10010.5",
+      "ok": true
+    },
+    "persistence_fixture_cell": {
+      "detail": "tile=(-90, -28)",
+      "ok": true
+    },
+    "save_chunk_carries_ecology": {
+      "detail": "record=true plants=3",
+      "ok": true
+    },
+    "save_records_ecology_version": {
+      "detail": "ecology=1.0 generator=1.0",
+      "ok": true
+    },
+    "save_slot_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "spread_respects_seed_range": {
+      "detail": "cells=4 range=2",
+      "ok": true
+    },
+    "spread_slices_not_replayed": {
+      "detail": "drained=3 replay_slices=0 created=0",
+      "ok": true
+    },
+    "unload_reload_preserves_state": {
+      "detail": "species=3 biomass=23.00 expected=23.00",
+      "ok": true
+    },
+    "unloaded_chunk_staged": {
+      "detail": "session=eco_main",
+      "ok": true
+    },
+    "uproot_removes_patch": {
+      "detail": "species=0 roots=false",
+      "ok": true
+    },
+    "uprooted_does_not_regrow": {
+      "detail": "species=0 after 20000s",
+      "ok": true
+    }
+  },
+  "ecology": {
+    "active_chunks": 33,
+    "backlog": 0,
+    "chunks": 2,
+    "corruption_cleared_total": 1,
+    "grown": 458,
+    "grown_total": 5111,
+    "initialized": 2,
+    "last_tick": {
+      "active_chunks": 33,
+      "backlog": 0,
+      "chunks": 2,
+      "grown": 458,
+      "initialized": 2,
+      "spreads": 0
+    },
+    "plant_erased_ops": 0,
+    "plant_overlay_attached": true,
+    "plant_set_ops": 47,
+    "spreads": 0,
+    "spreads_total": 91,
+    "ticks": 7,
+    "timing": "player",
+    "world_time": 35011.0093173333
+  },
+  "ecology_generator": 1,
+  "ecology_schema": 1,
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "mode": "full",
+  "ok": true,
+  "seed": 20261130,
+  "total": 53,
+  "world_time": 35011.0093173333
+}

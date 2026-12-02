@@ -13,6 +13,9 @@ var vision_radius: int = DEFAULT_VISION_RADIUS
 var state: ExplorationState = ExplorationState.new()
 var _view: Object = null
 var _resource_view: Object = null
+## Issue #21 plant overlay. It has its own memory rule (last observation only),
+## so it is a separate view rather than a second responsibility of the ore layer.
+var _plant_view: Object = null
 var _colonists: Array = []
 var _terrain_provider: Object = null
 var _last_visible: Dictionary = {}
@@ -28,6 +31,10 @@ func configure(view: Object, terrain_provider: Object) -> void:
 ## indices never move.
 func set_resource_view(view: Object) -> void:
 	_resource_view = view
+
+
+func set_plant_view(view: Object) -> void:
+	_plant_view = view
 
 
 func set_circle_radius(radius: int) -> void:
@@ -94,6 +101,8 @@ func refresh_visible() -> Array:
 		_view.call("refresh_tiles", dirty)
 	if _resource_view != null and _resource_view.has_method("refresh_tiles"):
 		_resource_view.call("refresh_tiles", dirty)
+	if _plant_view != null and _plant_view.has_method("refresh_tiles"):
+		_plant_view.call("refresh_tiles", dirty)
 	return dirty
 
 
@@ -118,6 +127,8 @@ func refresh_after_exploration_restore() -> Array:
 		_view.call("refresh_tiles", extra)
 	if not extra.is_empty() and _resource_view != null and _resource_view.has_method("refresh_tiles"):
 		_resource_view.call("refresh_tiles", extra)
+	if not extra.is_empty() and _plant_view != null and _plant_view.has_method("refresh_tiles"):
+		_plant_view.call("refresh_tiles", extra)
 	return dirty + extra
 
 
@@ -126,6 +137,8 @@ func refresh_all_visible_cells() -> void:
 		_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))
 	if _resource_view != null and _resource_view.has_method("refresh_tiles"):
 		_resource_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))
+	if _plant_view != null and _plant_view.has_method("refresh_tiles"):
+		_plant_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))
 
 
 func stats() -> Dictionary:

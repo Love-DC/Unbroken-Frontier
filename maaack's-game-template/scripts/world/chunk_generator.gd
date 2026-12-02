@@ -4,6 +4,7 @@ extends RefCounted
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 
 # 0=ocean, 1=beach, 2=grass, 3=forest, 4=stone, 5=snow
 const TERRAIN_OCEAN: int = 0
@@ -76,4 +77,9 @@ static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED) -> Obj
 	# Terrain values above are exactly the pre-02B result: ore never rewrites a
 	# terrain ID, so the terrain hash is unchanged by this milestone.
 	SurfaceOreScript.fill_chunk(data, seed, guarantee_cells(seed, noise))
+	# Issue #21 plant layer, filled last because it reads terrain (suitability)
+	# and writes only its own channels. Pure per-cell functions of the absolute
+	# coordinate and the world seed, so generating the same chunk twice -- or on
+	# a worker thread while the player walks -- yields the same vegetation.
+	PlantEcologyScript.fill_chunk(data, seed)
 	return data

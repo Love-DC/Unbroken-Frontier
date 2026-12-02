@@ -1,0 +1,70 @@
+{
+  "checks": {
+    "legacy_chunk_active": {
+      "detail": "chunk=(2, -1)",
+      "ok": true
+    },
+    "legacy_ecology_rebuilt": {
+      "detail": "plants=220 mature=220",
+      "ok": true
+    },
+    "legacy_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_plants_caught_up": {
+      "detail": "biomass=8.00 max=8.00",
+      "ok": true
+    },
+    "legacy_resave_has_ecology": {
+      "detail": "saved=true ecology=1.0",
+      "ok": true
+    },
+    "legacy_v2_loads": {
+      "detail": "ok=true legacy_ecology=true error=",
+      "ok": true
+    },
+    "legacy_v2_rebuilt_chunk_has_plants": {
+      "detail": "plants=220",
+      "ok": true
+    },
+    "legacy_world_time_preserved": {
+      "detail": "world_time=500.24",
+      "ok": true
+    }
+  },
+  "ecology": {
+    "active_chunks": 3,
+    "backlog": 0,
+    "chunks": 2,
+    "corruption_cleared_total": 0,
+    "grown": 539,
+    "grown_total": 539,
+    "initialized": 2,
+    "last_tick": {
+      "active_chunks": 3,
+      "backlog": 0,
+      "chunks": 2,
+      "grown": 539,
+      "initialized": 2,
+      "spreads": 0
+    },
+    "plant_erased_ops": 0,
+    "plant_overlay_attached": true,
+    "plant_set_ops": 0,
+    "spreads": 0,
+    "spreads_total": 0,
+    "ticks": 1,
+    "timing": "player",
+    "world_time": 500.291192
+  },
+  "ecology_generator": 1,
+  "ecology_schema": 1,
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "mode": "legacy",
+  "ok": true,
+  "seed": 20261130,
+  "total": 8,
+  "world_time": 500.291192
+}

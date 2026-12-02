@@ -29,6 +29,8 @@ extends Node
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ChunkJobScript = preload("res://scripts/world/chunk_job.gd")
+const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
+const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 
 const LOAD_RADIUS: int = 3
 const UNLOAD_RADIUS: int = 5
@@ -70,6 +72,25 @@ var _ore_erased_ops_this_frame: int = 0
 var _ore_last_set_snapshot: int = 0
 var _ore_last_erased_snapshot: int = 0
 
+## Issue #21 plant overlay (PlantView). Optional, like the ore overlay: a scene
+## without it still generates, harvests, corrupts and saves the plant layer.
+var _plant_view: Object = null
+var _plant_set_ops: int = 0
+var _plant_erased_ops: int = 0
+var _plant_last_set_snapshot: int = 0
+var _plant_last_erased_snapshot: int = 0
+
+## Ecology ticking is bounded in chunks per call, not in cells per frame. The
+## cursor walks the active set round-robin, so a large loaded area is caught up
+## over several ticks instead of in one long frame.
+const ECOLOGY_CHUNKS_PER_TICK: int = 2
+var _ecology_cursor: int = 0
+var _ecology_ticks: int = 0
+var _ecology_grown_total: int = 0
+var _ecology_spread_total: int = 0
+var _ecology_corruption_cleared: int = 0
+var _ecology_last_stats: Dictionary = {}
+
 var _generated_count: int = 0
 var _loaded_count: int = 0
 var _unloaded_count: int = 0
@@ -110,6 +131,10 @@ func set_camera(camera: Camera2D) -> void:
 
 func set_ore_view(view: Object) -> void:
 	_ore_view = view
+
+
+func set_plant_view(view: Object) -> void:
+	_plant_view = view
 
 
 ## Replace the simulation pin set. `cells` holds chunk coordinates (Vector2i).
@@ -222,12 +247,14 @@ func _process(_delta: float) -> void:
 	# FogController runs before this child node and may repaint OreLayer from
 	# refresh_visible(). Sample before queue work so those writes are included.
 	_record_ore_view_ops()
+	_record_plant_view_ops()
 	var center: Vector2i = _camera_chunk()
 	_update_ranges(center)
 	_poll_one_completed()
 	_drain_one_op()
 	# Apply/erase and mining can also write the overlay during this call.
 	_record_ore_view_ops()
+	_record_plant_view_ops()
 	_max_frame_ops = maxi(_max_frame_ops, _tile_ops_last_frame)
 	_frame_ops_log.append(_tile_ops_last_frame)
 	if _frame_ops_log.size() > 8192:
@@ -428,6 +455,8 @@ func _finish_erase(op: Dictionary) -> void:
 		_disk_provider.call("save_modified_chunk", data)
 	if _ore_view != null and _ore_view.has_method("erase_chunk"):
 		_ore_view.call("erase_chunk", data)
+	if _plant_view != null and _plant_view.has_method("erase_chunk"):
+		_plant_view.call("erase_chunk", data)
 	_cache_chunk(key, data)
 	_unloaded_count += 1
 
@@ -449,6 +478,8 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 	# so its ops are counted separately from the terrain budget above.
 	if _ore_view != null and _ore_view.has_method("apply_chunk"):
 		_ore_view.call("apply_chunk", data)
+	if _plant_view != null and _plant_view.has_method("apply_chunk"):
+		_plant_view.call("apply_chunk", data)
 
 
 func _cache_chunk(key: String, data: Object) -> void:
@@ -576,6 +607,192 @@ func refresh_ore_tile(world_tile: Vector2i) -> void:
 		_ore_view.call("refresh_tile", world_tile)
 
 
+## --- Issue #21 plant layer ------------------------------------------------
+##
+## Same availability contract as the ore queries: `available=false` means "this
+## chunk is not loaded here", never "no plant". A hidden chunk must not look like
+## empty ground, otherwise the fog would leak a zero result.
+
+func get_plant_at(world_tile: Vector2i) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"available": false}
+	var data: Object = ctx["data"]
+	var local: Vector2i = ctx["local"]
+	var species: int = int(data.call("get_plant_type", local))
+	return {
+		"available": true,
+		"species": species,
+		"name": PlantTypesScript.name_for(species),
+		"biomass": float(data.call("get_plant_biomass", local)),
+		"max_biomass": PlantTypesScript.max_biomass(species),
+		"mature_biomass": PlantTypesScript.mature_biomass(species),
+		"mature": bool(data.call("is_plant_mature", local)),
+		"roots": bool(data.call("get_plant_roots", local)),
+		"corrupted": bool(data.call("is_corrupted", local)),
+	}
+
+
+## Cut biomass, keep roots. The only gameplay read/write of a plant patch in this
+## slice; there is no item handoff yet (SDD-02 owns it, design §7).
+func harvest_plant(world_tile: Vector2i, amount: float, now: float) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	var result: Dictionary = PlantEcologyScript.harvest(ctx["data"], ctx["local"], amount, now)
+	if bool(result.get("ok", false)):
+		_refresh_plant_tile(world_tile)
+	return result
+
+
+## Uproot a patch: no roots, no local recovery, no automatic respawn later.
+func clear_plant(world_tile: Vector2i) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	var result: Dictionary = PlantEcologyScript.clear_patch(ctx["data"], ctx["local"])
+	if bool(result.get("ok", false)):
+		_refresh_plant_tile(world_tile)
+	return result
+
+
+## Apply corruption over a square radius and clear the plants in the same call.
+## The caller gets `plants_cleared` and `dropped` so the atomicity is checkable:
+## corruption never yields a harvest drop (design §3.2).
+func corrupt_area(world_tile: Vector2i, radius: int = 0) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	var center: Vector2i = ctx["local"]
+	var data: Object = ctx["data"]
+	if center.x - radius < 0 or center.y - radius < 0 \
+			or center.x + radius >= CoordsScript.CHUNK_SIZE or center.y + radius >= CoordsScript.CHUNK_SIZE:
+		return {"ok": false, "reason": "corruption area crosses a chunk boundary"}
+	var result: Dictionary = PlantEcologyScript.apply_corruption(data, center, radius)
+	if not bool(result.get("ok", false)):
+		return result
+	_ecology_corruption_cleared += int(result.get("plants_cleared", 0))
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			_refresh_plant_tile(Vector2i(origin.x + center.x + dx, origin.y + center.y + dy))
+	return result
+
+
+## Advance the ecology of at most ECOLOGY_CHUNKS_PER_TICK active chunks to
+## `world_time`. Only active chunks are simulated: growth is closed-form, so a
+## chunk that was unloaded and comes back catches up from its own stored
+## timestamps instead of from a global "last frame".
+func update_ecology(world_time: float) -> Dictionary:
+	_ecology_ticks += 1
+	var stats: Dictionary = {
+		"chunks": 0,
+		"grown": 0,
+		"spreads": 0,
+		"backlog": 0,
+		"initialized": 0,
+		"active_chunks": _active.size(),
+	}
+	if _active.is_empty() or not is_finite(world_time):
+		_ecology_last_stats = stats
+		return stats
+	var keys: Array = _active.keys()
+	keys.sort()
+	var processed: int = 0
+	var scanned: int = 0
+	while processed < ECOLOGY_CHUNKS_PER_TICK and scanned < keys.size():
+		var key: String = str(keys[_ecology_cursor % keys.size()])
+		_ecology_cursor = (_ecology_cursor + 1) % keys.size()
+		scanned += 1
+		var data_v: Variant = _active.get(key, null)
+		if data_v == null:
+			continue
+		processed += 1
+		_tick_ecology_chunk(data_v as Object, world_time, stats)
+	_ecology_last_stats = stats
+	return stats
+
+
+## Test/evidence path: run the same per-chunk rules over EVERY active chunk once
+## instead of the round-robin budget. The shipped loop above never does this; the
+## helper exists so a check can observe one specific chunk without spinning
+## dozens of frames and waiting for the cursor to reach it.
+func update_ecology_all(world_time: float) -> Dictionary:
+	_ecology_ticks += 1
+	var stats: Dictionary = {
+		"chunks": 0,
+		"grown": 0,
+		"spreads": 0,
+		"backlog": 0,
+		"initialized": 0,
+		"active_chunks": _active.size(),
+		"all_chunks": true,
+	}
+	if _active.is_empty() or not is_finite(world_time):
+		_ecology_last_stats = stats
+		return stats
+	var keys: Array = _active.keys()
+	keys.sort()
+	for key in keys:
+		var data_v: Variant = _active.get(str(key), null)
+		if data_v == null:
+			continue
+		_tick_ecology_chunk(data_v as Object, world_time, stats)
+	_ecology_last_stats = stats
+	return stats
+
+
+func _tick_ecology_chunk(data: Object, world_time: float, stats: Dictionary) -> void:
+	var growth: Dictionary = PlantEcologyScript.catch_up(data, world_time)
+	var grown: int = int(growth.get("grown", 0))
+	stats["grown"] = int(stats["grown"]) + grown
+	_ecology_grown_total += grown
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	for idx_v in (growth.get("matured", []) as Array):
+		var idx: int = int(idx_v)
+		_refresh_plant_tile(Vector2i(origin.x + idx % CoordsScript.CHUNK_SIZE, origin.y + int(idx / CoordsScript.CHUNK_SIZE)))
+	var spread: Dictionary = PlantEcologyScript.advance_spread(data, world_time, CoordsScript.SEED)
+	if bool(spread.get("initialized", false)):
+		stats["initialized"] = int(stats["initialized"]) + 1
+	var created: Array = spread.get("created", [])
+	stats["spreads"] = int(stats["spreads"]) + created.size()
+	_ecology_spread_total += created.size()
+	stats["backlog"] = int(stats["backlog"]) + int(spread.get("backlog", 0))
+	for idx_v in created:
+		var idx: int = int(idx_v)
+		_refresh_plant_tile(Vector2i(origin.x + idx % CoordsScript.CHUNK_SIZE, origin.y + int(idx / CoordsScript.CHUNK_SIZE)))
+	stats["chunks"] = int(stats["chunks"]) + 1
+
+
+func _active_chunk_context(world_tile: Vector2i) -> Dictionary:
+	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var data_v: Variant = _active.get(CoordsScript.chunk_key(chunk), null)
+	if data_v == null:
+		return {}
+	return {"data": data_v, "local": CoordsScript.world_to_local_tile(world_tile)}
+
+
+func _refresh_plant_tile(world_tile: Vector2i) -> void:
+	if _plant_view != null and _plant_view.has_method("refresh_tile"):
+		_plant_view.call("refresh_tile", world_tile)
+
+
+func refresh_plant_tile(world_tile: Vector2i) -> void:
+	_refresh_plant_tile(world_tile)
+
+
+func ecology_stats() -> Dictionary:
+	var out: Dictionary = _ecology_last_stats.duplicate()
+	out["ticks"] = _ecology_ticks
+	out["grown_total"] = _ecology_grown_total
+	out["spreads_total"] = _ecology_spread_total
+	out["corruption_cleared_total"] = _ecology_corruption_cleared
+	out["plant_overlay_attached"] = _plant_view != null
+	out["plant_set_ops"] = _plant_set_ops
+	out["plant_erased_ops"] = _plant_erased_ops
+	return out
+
+
 func has_active_chunk_at(world_tile: Vector2i) -> bool:
 	return _active.has(CoordsScript.chunk_key(CoordsScript.world_to_chunk(world_tile)))
 
@@ -660,6 +877,21 @@ func _record_ore_view_ops() -> void:
 	_ore_erased_ops_this_frame += erased_delta
 
 
+## Plant overlay ops, counted the same way as the ore overlay: every write the
+## layer performed since the last sample, wherever it came from (chunk apply,
+## fog repaint, harvest, corruption, a seedling maturing).
+func _record_plant_view_ops() -> void:
+	if _plant_view == null or not _plant_view.has_method("ops_since_start"):
+		return
+	var stats: Dictionary = _plant_view.call("ops_since_start")
+	var set_now: int = int(stats.get("plant_set", 0))
+	var erased_now: int = int(stats.get("plant_erased", 0))
+	_plant_set_ops += maxi(0, set_now - _plant_last_set_snapshot)
+	_plant_erased_ops += maxi(0, erased_now - _plant_last_erased_snapshot)
+	_plant_last_set_snapshot = set_now
+	_plant_last_erased_snapshot = erased_now
+
+
 func reset_tile_ops_stats() -> void:
 	_max_frame_ops = 0
 	_budget_exceeded_count = 0
@@ -734,4 +966,10 @@ func get_debug_stats() -> Dictionary:
 		"generation_epoch": _generation_epoch,
 		"stale_results_dropped": _stale_results_dropped,
 		"pinned_chunks": _pinned.size(),
+		"plant_overlay_attached": _plant_view != null,
+		"plant_set_ops": _plant_set_ops,
+		"plant_erased_ops": _plant_erased_ops,
+		"ecology_ticks": _ecology_ticks,
+		"ecology_grown_total": _ecology_grown_total,
+		"ecology_spreads_total": _ecology_spread_total,
 	}

@@ -24,6 +24,7 @@ const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
 var fog: Object = null
 var _view: Object = null
 var _ore_view: Object = null
+var _plant_view: Object = null
 var _building_view: Node2D = null
 var _streamer: Object = null
 var _camera: Camera2D = null
@@ -123,6 +124,10 @@ var _manual_claims: Dictionary = {}
 var _work_notes: Dictionary = {}
 var _dispatch_timer: float = 0.0
 var _dispatch_passes: int = 0
+## Issue #21 ecology state: the rate limiter for the plant tick and the stats of
+## the most recent one, kept for the HUD and for the evidence.
+var _ecology_timer: float = 0.0
+var _ecology_last_stats: Dictionary = {}
 ## Issue #18 diagnostics for the most recent pass: how many real find_path()
 ## calls and how many candidate costs were measured. Evidence asserts the caps.
 var _last_pass_path_calls: int = 0
@@ -158,6 +163,7 @@ func _ready() -> void:
 
 	_view = get_node_or_null("TileMapLayer")
 	_ore_view = get_node_or_null("OreLayer")
+	_plant_view = get_node_or_null("PlantLayer")
 	_building_view = get_node_or_null("BuildingLayer") as Node2D
 	_streamer = get_node_or_null("ChunkStreamer")
 	_camera = get_node_or_null("Camera2D") as Camera2D
@@ -174,12 +180,17 @@ func _ready() -> void:
 	fog.configure(_view, _streamer)
 	fog.set_colonists(_colonists)
 	fog.set_resource_view(_ore_view)
+	fog.set_plant_view(_plant_view)
 	if _view != null and _view.has_method("set_fog_state"):
 		_view.call("set_fog_state", fog.state)
 	if _ore_view != null and _ore_view.has_method("set_fog_state"):
 		_ore_view.call("set_fog_state", fog.state)
+	if _plant_view != null and _plant_view.has_method("set_fog_state"):
+		_plant_view.call("set_fog_state", fog.state)
 	if _streamer != null and _streamer.has_method("set_ore_view"):
 		_streamer.call("set_ore_view", _ore_view)
+	if _streamer != null and _streamer.has_method("set_plant_view"):
+		_streamer.call("set_plant_view", _plant_view)
 	for colonist in _colonists:
 		if colonist.has_signal("work_cycle_finished"):
 			colonist.work_cycle_finished.connect(_on_work_cycle_finished)
@@ -278,6 +289,8 @@ func _enter_load_failure(error: String) -> void:
 	_manual_claims.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
+	_ecology_timer = 0.0
+	_ecology_last_stats = {}
 	if simulation_clock != null:
 		simulation_clock.call("reset")
 	if _streamer != null:
@@ -372,6 +385,25 @@ func _advance_simulation(delta: float) -> void:
 	# assigns new work nor advances the interval, so pausing cannot "bank" passes.
 	if sim_delta > 0.0:
 		_tick_work(sim_delta)
+		_tick_ecology(sim_delta)
+
+
+## Issue #21: the plant layer advances on the same authoritative clock. A paused
+## frame never reaches this function (it is called under `sim_delta > 0`), so
+## nothing grows, disperses or dies while the simulation is stopped.
+##
+## The tick interval is a *rate limit*, not a source of time: growth is computed
+## from absolute world timestamps, so a missed or delayed tick loses nothing.
+const ECOLOGY_TICK_INTERVAL: float = 0.25
+
+func _tick_ecology(sim_delta: float) -> void:
+	if _streamer == null or not _streamer.has_method("update_ecology"):
+		return
+	_ecology_timer += sim_delta
+	if _ecology_timer < ECOLOGY_TICK_INTERVAL:
+		return
+	_ecology_timer = 0.0
+	_ecology_last_stats = _streamer.call("update_ecology", simulation_time())
 
 
 ## Keep the shared walkability service pointed at the live world objects.
@@ -484,6 +516,8 @@ func _reset_runtime_work_state() -> void:
 	_manual_claims.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
+	_ecology_timer = 0.0
+	_ecology_last_stats = {}
 	_failed_targets.clear()
 	_note_history.clear()
 	_dispatch_timer = 0.0
@@ -2259,6 +2293,143 @@ func ore_view_stats() -> Dictionary:
 	if _ore_view == null or not _ore_view.has_method("ops_since_start"):
 		return {}
 	return _ore_view.call("ops_since_start")
+
+
+## --- Issue #21: plant layer ------------------------------------------------
+##
+## `available=false` means "this chunk is not loaded", never "no plant". The HUD
+## and the tests both rely on that distinction: treating a hidden chunk as empty
+## ground is exactly the fog leak the design forbids.
+
+func plant_info(world_tile: Vector2i) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("get_plant_at"):
+		return {"available": false}
+	return _streamer.call("get_plant_at", world_tile)
+
+
+func hover_plant_info() -> Dictionary:
+	return plant_info(hover_tile())
+
+
+## Cut biomass but keep the roots: this is the harvest rule, not the uproot rule.
+func harvest_plant(world_tile: Vector2i, amount: float) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("harvest_plant"):
+		return {"ok": false, "reason": "no streamer"}
+	return _streamer.call("harvest_plant", world_tile, amount, simulation_time())
+
+
+## Uproot a patch. Nothing is dropped: the item handoff belongs to SDD-02 and is
+## deliberately not part of this slice.
+func clear_plant(world_tile: Vector2i) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("clear_plant"):
+		return {"ok": false, "reason": "no streamer"}
+	return _streamer.call("clear_plant", world_tile)
+
+
+## Corrupt a square area and clear the plants in the same transaction.
+func corrupt_tile(world_tile: Vector2i, radius: int = 0) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("corrupt_area"):
+		return {"ok": false, "reason": "no streamer"}
+	return _streamer.call("corrupt_area", world_tile, radius)
+
+
+func ecology_report() -> Dictionary:
+	var stats: Dictionary = {}
+	if _streamer != null and _streamer.has_method("ecology_stats"):
+		stats = _streamer.call("ecology_stats")
+	stats["last_tick"] = _ecology_last_stats.duplicate()
+	stats["world_time"] = simulation_time()
+	stats["timing"] = "player" if not _load_failed else "blocked"
+	return stats
+
+
+func rendered_plant_kind(world_tile: Vector2i) -> String:
+	if _plant_view == null or not _plant_view.has_method("rendered_plant_atlas"):
+		return "unknown"
+	var atlas: int = int(_plant_view.call("rendered_plant_atlas", world_tile))
+	return str(_plant_view.call("plant_kind", atlas))
+
+
+func plant_view_stats() -> Dictionary:
+	if _plant_view == null or not _plant_view.has_method("ops_since_start"):
+		return {}
+	return _plant_view.call("ops_since_start")
+
+
+## Test-only: count plants / mature plants / corrupted cells inside a world-tile
+## rectangle, over ACTIVE chunks only. Bounded by the rectangle, so evidence can
+## ask about a small area without scanning the world.
+func debug_plant_counts(min_tile: Vector2i, max_tile: Vector2i) -> Dictionary:
+	var plants: int = 0
+	var mature: int = 0
+	var corrupted: int = 0
+	var unknown: int = 0
+	for y in range(min_tile.y, max_tile.y + 1):
+		for x in range(min_tile.x, max_tile.x + 1):
+			var info: Dictionary = plant_info(Vector2i(x, y))
+			if not bool(info.get("available", false)):
+				unknown += 1
+				continue
+			if bool(info.get("corrupted", false)):
+				corrupted += 1
+			if int(info.get("species", 0)) != 0:
+				plants += 1
+			if bool(info.get("mature", false)):
+				mature += 1
+	return {
+		"plants": plants,
+		"mature": mature,
+		"corrupted": corrupted,
+		"unknown_chunks": unknown,
+	}
+
+
+## Test-only: repaint one plant cell after the driver wrote the chunk directly.
+func debug_refresh_plant_tile(world_tile: Vector2i) -> void:
+	if _streamer != null and _streamer.has_method("refresh_plant_tile"):
+		_streamer.call("refresh_plant_tile", world_tile)
+
+
+## Test-only injection used to build a fixture without depending on the baseline
+## distribution. Gameplay never calls this; the real writes go through harvest,
+## clear and corrupt.
+func debug_set_plant(world_tile: Vector2i, species: int, biomass: float, roots: bool = true) -> bool:
+	var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
+	if data == null:
+		return false
+	var local: Vector2i = ChunkCoordsScript.world_to_local_tile(world_tile)
+	var idx: int = local.y * ChunkCoordsScript.CHUNK_SIZE + local.x
+	data.plant_type[idx] = species
+	data.plant_biomass[idx] = biomass
+	data.plant_flags[idx] = 1 if roots else 0
+	data.plant_updated[idx] = simulation_time()
+	data.set("modified", true)
+	if _streamer != null and _streamer.has_method("refresh_plant_tile"):
+		_streamer.call("refresh_plant_tile", world_tile)
+	return true
+
+
+## Test-only: advance the simulation clock in one deterministic step and run one
+## ecology tick, exactly the way the real loop does it (same service, same rules).
+## `all_chunks` runs the pass over every active chunk instead of the round-robin
+## budget, so a check can observe one specific chunk immediately; the shipped
+## loop keeps its two-chunks-per-tick bound.
+func debug_advance_ecology(seconds: float, all_chunks: bool = true) -> Dictionary:
+	if simulation_clock == null or _streamer == null or not _streamer.has_method("update_ecology"):
+		return {"ok": false}
+	if seconds > 0.0:
+		simulation_clock.call("advance", seconds)
+	_ecology_timer = 0.0
+	if all_chunks and _streamer.has_method("update_ecology_all"):
+		_ecology_last_stats = _streamer.call("update_ecology_all", simulation_time())
+	else:
+		_ecology_last_stats = _streamer.call("update_ecology", simulation_time())
+	return {"ok": true, "world_time": simulation_time(), "stats": _ecology_last_stats.duplicate()}
+
+
+## Test-only: the live ChunkData of a tile's chunk, or null when it is not active.
+func debug_ecology_chunk(world_tile: Vector2i) -> Object:
+	return chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
 
 
 ## Test/UI view of path following. Does not expose terrain data beyond the

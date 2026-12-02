@@ -13,7 +13,8 @@
 **第二项实施交付：** [PR #15](https://github.com/Love-DC/Unbroken-Frontier/pull/15) 的 SDD-09 最小导航基础已实现：共享 Walkability + 有界 A* + 玩家直接移动路径跟随；测试证据见 `docs/technical/evidence/issue-12/`。
 **第三项实施交付：** [Issue #16](https://github.com/Love-DC/Unbroken-Frontier/issues/16) 的 SDD-01 最小自主工作版本已实现：稳定殖民者 ID、个人工作优先级、中央调度与目标预留、直接命令抢占、离屏工作区块 pin、`work_settings` 存档通道；说明见 [issue-16-autonomous-work.md](../technical/issue-16-autonomous-work.md)，测试证据见 `docs/technical/evidence/issue-16/`。
 **第四项实施交付：** [Issue #18](https://github.com/Love-DC/Unbroken-Frontier/issues/18) 为 SDD-01 调度补上同优先级真实路径成本排序：优先级仍为第一键，成本来自共享 `NavigationService.find_path()`，采矿与研究统一比较，A\* 调用按次数设上限；说明见 [issue-18-path-cost-ranking.md](../technical/issue-18-path-cost-ranking.md)，测试证据见 `docs/technical/evidence/issue-18/`。
-**自然资源设计基线：** [Issue #20](https://github.com/Love-DC/Unbroken-Frontier/issues/20) 已定义植物根系恢复、邻近种源扩散、腐化地形无植物与动物成对繁殖；设计文档见 [natural-resource-ecology-v1.md](../game-design/natural-resource-ecology-v1.md)。此为设计基线，不代表代码已实现。
+**自然资源设计基线：** [Issue #20](https://github.com/Love-DC/Unbroken-Frontier/issues/20) 已定义植物根系恢复、邻近种源扩散、腐化地形无植物与动物成对繁殖；设计文档见 [natural-resource-ecology-v1.md](../game-design/natural-resource-ecology-v1.md)。
+**第五项实施交付（自然资源·植物切片）：** [Issue #21](https://github.com/Love-DC/Unbroken-Frontier/issues/21) 已实现植物数据与可玩循环：确定性基线分布、根系驱动的再生、成熟种源有界扩散、采集/连根清除、腐化地形原子清除植被、区块卸载/重载保持状态、无标记旧存档重建基线、战争迷雾下的植物渲染；说明见 [issue-21-plant-ecology.md](../technical/issue-21-plant-ecology.md)，测试证据见 `docs/technical/evidence/issue-21/`。动物与成对繁殖、采集产出与物品物流仍未被实现，分别归 SDD-06 之后的任务与 [SDD-02](specs/resource-and-item-system.md)。
 
 ## 状态定义
 
@@ -32,7 +33,7 @@
 | 0 | 无限世界地图与持久化基础 | **SDD v0.2 草案已提交**；统一模拟时钟与 world_time 已实现并合并 | 32×32 区块、绝对世界坐标确定性地形生成、区块流送、区块修改持久化、探索记忆、单文件存档、SimulationClock | 宏观地理、Seed 生命周期、实体生命周期和扩展地块层仍待后续任务 |
 | 1 | 导航与寻路 | **SDD-09 v0.1 草案已提交**；最小版本已实现并实测 | 共享 Walkability、八方向有界 A*、建筑/海洋阻挡、跨区块与负坐标寻路、直接移动路径跟随 | 工作/施工/怪物系统接入同一接口；动态格占用、多代理预算与完整可达性缓存仍待后续任务 |
 | 2 | 殖民者与工作执行 | **SDD-01 v0.2**；最小自主工作版本（Issue #16）与同优先级路径成本排序（Issue #18）均已实现并实测 | 稳定 ID、个人工作优先级（0..4）、中央调度与目标预留、按真实路径成本排序的自主采矿/研究、直接命令抢占、离屏区块 pin、`work_settings` 存档；MVP-01 移动；MVP-02B 直接采矿；MVP-02C-A 研究工作 | 生存需求状态门（SDD-07）、建造/搬运工作提供者接入、多台站最近选择仍待后续任务；详见 [实现说明](../technical/issue-16-autonomous-work.md) 与 [成本排序说明](../technical/issue-18-path-cost-ranking.md) |
-| 3 | 资源与物品实体 | **SDD v0.1 草案已提交**；自然资源生态由 Issue #20 / 生态基线定义；已有裸矿/地面堆实现 | 植物/动物负责自然存量与循环；SDD-02 负责采集产出、地面物品、携带和存储 | 先完成自然资源生态实现切片，再按 [SDD-02](specs/resource-and-item-system.md) 完成物品迁移与数量守恒 |
+| 3 | 资源与物品实体 | **SDD v0.1 草案已提交**；植物层已实现（Issue #21），物品层仍未实现 | 植物负责自然存量：确定性分布、根系再生、种源扩散、采集/清除与腐化清除；采集产出、地面物品、携带和存储仍归 SDD-02 | 在植物切片之上按 [SDD-02](specs/resource-and-item-system.md) 完成采集产出、物品迁移与数量守恒；动物与复杂生态链另行安排 |
 | 4 | 建筑与施工 | 仅有基础 | MVP-02C-A 有建筑注册、放置/拆除基础；尚不等于完整施工系统 | 建筑占地/地形合法性、建造规划、材料消耗、施工工作、损坏/拆除 |
 | 5 | 存储、搬运与生产 | **SDD v0.1 草案已提交**；无完整物流/生产闭环 | 现有矿物产出以可见地面堆表示；无完整库存/搬运/生产闭环 | 按 [SDD-04](specs/storage-hauling-and-production.md) 审查物品交易和生产提交的数量守恒 |
 | 6 | 探索、区域与前沿经营 | **SDD v0.1 草案已提交**；核心范围已确认 | MVP-01 战争迷雾和探索记忆；无限世界区块基础 | 按 [SDD-05](specs/world-exploration-and-frontier-outposts.md) 审查据点标识、补给和远程经营边界 |

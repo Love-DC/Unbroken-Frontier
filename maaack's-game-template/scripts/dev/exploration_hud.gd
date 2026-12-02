@@ -43,7 +43,7 @@ func _process(_delta: float) -> void:
 		var p: Vector2 = positions[i]
 		pos_text += "C%d: (%d,%d)\n" % [i, int(p.x), int(p.y)]
 	_label.text = (
-		"Unbroken Frontier - SDD-01 Autonomous Work\n"
+		"Unbroken Frontier - SDD-01 Work + Plant Ecology\n"
 		+ "Vision radius: %d tiles\n" % int(fog_stats.get("vision_radius", 8))
 		+ "Explored: %d   Visible: %d   Newly revealed: %d\n" % [
 			int(fog_stats.get("explored_tiles", 0)),
@@ -59,6 +59,7 @@ func _process(_delta: float) -> void:
 		+ _ore_line()
 		+ _colony_line()
 		+ _work_lines()
+		+ _ecology_lines()
 		+ "FPS: %d\n" % Engine.get_frames_per_second()
 	)
 
@@ -103,6 +104,43 @@ func _colony_line() -> String:
 			"   [prototype: free build]" if unlocked.is_empty() else "",
 		]
 	return text
+
+
+## Issue #21 plant layer. Everything shown here goes through the controller, so a
+## tile that is not currently visible reports nothing at all instead of "bare
+## ground" -- the fog must not leak the plant state of a hidden chunk.
+func _ecology_lines() -> String:
+	if not _controller.has_method("ecology_report"):
+		return ""
+	var info: Dictionary = _controller.call("hover_plant_info")
+	var cursor: String = "Plant under cursor: -"
+	if bool(info.get("available", false)):
+		if bool(info.get("corrupted", false)):
+			cursor = "Plant under cursor: corrupted ground (no vegetation)"
+		elif int(info.get("species", 0)) == 0:
+			cursor = "Plant under cursor: bare ground"
+		else:
+			cursor = "Plant under cursor: %s %d/%d%s%s" % [
+				str(info.get("name", "?")),
+				int(round(float(info.get("biomass", 0.0)))),
+				int(round(float(info.get("max_biomass", 0.0)))),
+				" mature" if bool(info.get("mature", false)) else " young",
+				"" if bool(info.get("roots", false)) else " no roots",
+			]
+	var report: Dictionary = _controller.call("ecology_report")
+	var last: Dictionary = report.get("last_tick", {}) as Dictionary
+	return (
+		"-- Ecology --\n"
+		+ cursor + "\n"
+		+ "Ticks: %d   Grown: %d   Seedlings: %d   Corruption cleared: %d\n" % [
+			int(report.get("ticks", 0)), int(report.get("grown_total", 0)),
+			int(report.get("spreads_total", 0)), int(report.get("corruption_cleared_total", 0)),
+		]
+		+ "Last tick: %d chunks   %d grown   %d new   backlog %d\n" % [
+			int(last.get("chunks", 0)), int(last.get("grown", 0)),
+			int(last.get("spreads", 0)), int(last.get("backlog", 0)),
+		]
+	)
 
 
 ## SDD-01 work panel. Every row starts with the stable colonist id, so what the
