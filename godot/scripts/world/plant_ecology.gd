@@ -252,6 +252,10 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 ## `provider` resolves a plant cell that lives in a *neighbouring* chunk. Seed
 ## dispersal is defined in world space, so a plant one tile outside the chunk is
 ## a legitimate source; without a provider only in-chunk sources are considered.
+## A time-aware provider `(world_tile, at_time)` is used for historical slices:
+## it must resolve the neighbour at that slice's simulated time, never at the
+## replay's wall-clock time. Single-argument providers remain accepted for live
+## ticks, but cannot participate in historical replay deterministically.
 static func advance_spread(data: Object, now: float, seed: int, provider: Callable = Callable()) -> Dictionary:
 	var created: Array = []
 	var matured: Array = []
@@ -345,7 +349,7 @@ static func try_establish(data: Object, target: Vector2i, slice_index: int, esta
 	var terrain: int = int(data.tiles[idx])
 	if not TypesScript.terrain_supports_plants(terrain):
 		return {"ok": false, "reason": "unsuitable terrain"}
-	var source: Dictionary = _nearest_mature_source(data, target, terrain, provider)
+	var source: Dictionary = _nearest_mature_source(data, target, terrain, provider, established_at)
 	if source.is_empty():
 		return {"ok": false, "reason": "no mature source in range"}
 	var species: int = int(source["species"])
@@ -376,9 +380,12 @@ static func try_establish(data: Object, target: Vector2i, slice_index: int, esta
 ## A source may sit in a neighbouring chunk: the ecological neighbourhood is a
 ## world-space square, not a chunk-shaped one, so a cell one tile from the border
 ## must not lose the sources on the other side. Those cells are resolved through
-## `provider`, which is deterministic (chunk state if it exists, the generated
-## baseline otherwise), so the outcome still does not depend on load order.
-static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int, provider: Callable = Callable()) -> Dictionary:
+## `provider`, which is deterministic. A historical provider takes
+## `(world_tile, at_time)` so the neighbour is observed at the same simulated
+## time as this slice; a current-state provider taking only `(world_tile)` is
+## still accepted for live ticks and existing callers. Either way the outcome
+## must not depend on load order.
+static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int, provider: Callable = Callable(), at_time: float = -1.0) -> Dictionary:
 	var best: Dictionary = {}
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	for dy in range(-3, 4):
@@ -396,7 +403,14 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 				biomass = float(data.plant_biomass[source_idx])
 				corrupted = int(data.corruption[source_idx]) != 0
 			elif provider.is_valid():
-				var external: Variant = provider.call(Vector2i(origin.x + source_tile.x, origin.y + source_tile.y))
+				var external_tile: Vector2i = Vector2i(origin.x + source_tile.x, origin.y + source_tile.y)
+				var external: Variant
+				if provider.get_argument_count() >= 2:
+					# Historical replay: never let the provider silently fall
+					# back to the neighbour's current/future state.
+					external = provider.call(external_tile, maxf(0.0, at_time))
+				else:
+					external = provider.call(external_tile)
 				if not (external is Dictionary):
 					continue
 				var snapshot: Dictionary = external as Dictionary

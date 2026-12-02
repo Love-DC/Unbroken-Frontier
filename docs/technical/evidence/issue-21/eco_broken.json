@@ -36,6 +36,9 @@
   "ecology": {
     "corruption_cleared_total": 0,
     "grown_total": 0,
+    "history_budget_deferred_total": 0,
+    "history_view_created_total": 0,
+    "history_views": 0,
     "last_tick": {},
     "plant_erased_ops": 0,
     "plant_overlay_attached": true,
