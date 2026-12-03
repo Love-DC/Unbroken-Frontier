@@ -1,5 +1,8 @@
 # 主菜单项目化：实现与本地验证
 
+> **修订说明（rev 2）：** 本文档的 47/47 与 `gui/` 截图对应修订前的提交 `ce90ee9`。审查要求恢复本地化并删除研发里程碑副标题后，代码更新为 `a94bafe`，新的验证（69/69、新截图、同一批回归）见
+> **`LOCALIZATION_FIX_VERIFICATION.md`**，`gui/` 下的截图与报告已由 rev 2 的实机运行结果替换。
+
 **状态：** 已实现 · 本地已验证（**不是** CI 结果）
 **分支：** `feat/main-menu-branding`
 **基线：** `main` @ `f36328463d738338444c8afe85630232208ffde0`
@@ -149,12 +152,13 @@ OUT=<evidence>/regression bash docs/technical/evidence/issue-25/run_regression.s
 
 | 路径（`docs/technical/evidence/menu-branding/`） | 内容 |
 |---|---|
+| `LOCALIZATION_FIX_VERIFICATION.md` | **rev 2（当前）**：本地化恢复 + 副标题移除的实现与 69 项实测 |
 | `TEMPLATE_AND_PLUGIN_AUDIT.md` | 模板/插件复用审查（含未接入原因与后续建议） |
-| `gui/ui_flow_report.json` | 47 条断言明细 + 截图清单 + HEAD |
+| `gui/ui_flow_report.json` | 断言明细 + 截图清单 + HEAD（当前为 rev 2 的 69 项，`head=a94bafe`） |
 | `gui/ui_flow.log` | 完整 stdout（含每次点击坐标与控件路径） |
-| `gui/*.png` | 11 张截图（菜单/悬停/设置/致谢/退出确认/加载/殖民地/暂停/恢复/返回） |
+| `gui/*.png` | 10 张截图（菜单 en/zh、设置、致谢、退出确认、殖民地、暂停、恢复、返回） |
 | `plain_boot.log` | 无驱动启动日志（240 帧） |
 | `regression_run.log` | 15 套逐项 PASS/FAIL + `REGRESSION_EXIT=0` |
 | `regression/*.stdout.log`、`*.stderr.log`、`*.exit` | 每套独立输出与退出码 |
-| `real_userdata_manifest_after.txt` | 真实用户数据 87 文件 md5 清单 |
-| `probe/probe.log`、`probe/probe_boot.png` | 修改前的原始状态（模板默认风格）取证 |
+| `real_userdata_manifest_after.txt`、`real_userdata_manifest_before_i18n.txt`、`_after_i18n.txt` | 真实用户数据 87 文件 md5 清单 |
+| `before_menu.log`、`before_menu.png` | 修改前的原始状态（模板默认风格）取证 |

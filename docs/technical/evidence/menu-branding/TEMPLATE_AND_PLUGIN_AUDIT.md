@@ -165,13 +165,13 @@
 3. **加载界面用 shader caching 版**：进入殖民地前的首帧抖动可减少。
 4. **对话/库存**：等对应 MVP 有内容再说，避免与自建数据结构重叠。
 5. **ECS 迁移**：单独立项，先补 `ecs_snapshot` 的读写与回滚测试。
-6. **项目本地化**：入口界面目前固定英文（见 §7），若要做 zh_CN，应补项目自己的翻译资源，而不是继续继承模板菜单翻译。
+6. **项目本地化**：已在审查修正中完成 —— 移除全部 `auto_translate_mode = DISABLED`，新增项目翻译包 `godot/localization/unbroken_frontier.csv`（en / zh_CN / zh_TW / fr）并注册到 `project.godot`，同时给项目主题补了 CJK 可用的 `SystemFont`。做法与实测见 `LOCALIZATION_FIX_VERIFICATION.md`。
 
 ---
 
 ## 7. 本轮的边界与已知取舍
 
 - **只做入口**：主菜单、设置窗口、致谢窗口、退出确认、加载界面。暂停菜单与殖民地 HUD 仍是默认外观，明确留给下一步。
-- **文案语言**：模板自带 zh_CN 翻译会让 "Options/Credits/Exit" 变成「选项/致谢/退出」，与项目内英文 UI（"Enter Colony"、"Paused"、HUD、ATTRIBUTION 文案）混排。本轮把这 4 个按钮、设置/致谢/确认窗口的 `auto_translate_mode` 设为 `DISABLED`，统一为项目英文源文案。**这不等于完成本地化**，只是消除混排；正确做法见 §6.6。
+- **文案语言**：~~入口界面固定英文~~ → 审查修正后入口界面恢复模板的多语言机制：菜单按钮、退出确认、设置/致谢窗口、加载界面都走自动翻译，项目文案由 `godot/localization/unbroken_frontier.csv` 提供（en / zh_CN / zh_TW / fr）。游戏内 HUD 与致谢正文仍是英文（未在翻译包范围内），见 `LOCALIZATION_FIX_VERIFICATION.md` §8。
 - **视觉**：没有画新美术。背景是一张可替换的渐变（`resources/themes/backdrop_gradient.tres`），主菜单仍保留模板的 `BackgroundTextureRect` 作为将来 key art 的唯一落点。
-- **未改动**：`addons/` 下任何文件、`project.godot`（除临时验证用 autoload，已还原）、存档格式、殖民地/镜头/生态/雾/流送代码。
+- **未改动**：`addons/` 下任何文件、存档格式、殖民地/镜头/生态/雾/流送代码。`project.godot` 的唯一持久改动是追加 4 条项目翻译资源（临时验证 autoload 已还原）。

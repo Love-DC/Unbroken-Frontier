@@ -2,84 +2,13 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
 
 [vortarisecs] world created
-[UI] PASS boot scene is the main menu | res://scenes/menus/main_menu/main_menu.tscn
-[UI] PASS title label exists
-[UI] PASS title shows the project name | Unbroken Frontier
-[UI] PASS title uses the project display size (>= 56 px) | 56 px
-[UI] PASS subtitle is visible with project text | Colony survival prototype · MVP-02C
-[UI] PASS accent rule exists and uses the project accent | (0.878, 0.643, 0.345, 1.0)
-[UI] PASS main menu uses the project theme | res://resources/themes/unbroken_frontier.tres
-[UI] PASS background slot carries the project gradient | (res://resources/themes/backdrop_gradient.tres):<GradientTexture2D#-9223371976305801546>
-[UI] PASS version label is still present | v0.0.0
-[UI] PASS button 'Enter Colony' exists with project text | Enter Colony
-[UI] PASS button 'Enter Colony' uses the project button style | (320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>
-[UI] PASS button 'Options' exists with project text | Options
-[UI] PASS button 'Options' uses the project button style | (320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>
-[UI] PASS button 'Credits' exists with project text | Credits
-[UI] PASS button 'Credits' uses the project button style | (320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>
-[UI] PASS button 'Exit' exists with project text | Exit
-[UI] PASS button 'Exit' uses the project button style | (320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>
-[UI] shot menu_01_main -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/menu_01_main.png (err=0 1280x720)
-[UI] shot menu_02_hover -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/menu_02_hover.png (err=0 1280x720)
-[UI] click Options at (640.0, 389.0) (/root/MainMenu/MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer/OptionsButton)
-[UI] NOTE after 'Options': children 5 -> 6, window=MainMenuOptionsWindow
-[UI] shot menu_03_options -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/menu_03_options.png (err=0 1280x720)
-[UI] PASS options window opens from the menu
-[UI] PASS options window still has its tab pages | 5 tabs
-[UI] click options back at (78.0, 661.0) (/root/MainMenu/MainMenuOptionsWindowPopupParent/MainMenuOptionsWindow/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/CloseButton)
-[UI] PASS options window closes back to the menu
 WARNING: This control can grab focus only when screen reader is active. Use set_focus_mode() and set_focus_behavior_recursive() to allow a control to get focus. Use get_tree().is_accessibility_enabled() to check screen-reader state.
    at: grab_focus (scene/gui/control.cpp:3005)
    GDScript backtrace (most recent call first):
        [0] _on_visibility_changed (res://scenes/credits/scrollable_credits.gd:15)
-[UI] click Credits at (640.0, 460.0) (/root/MainMenu/MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer/CreditsButton)
-[UI] NOTE after 'Credits': children 5 -> 6, window=MainMenuCreditsWindow
-[UI] shot menu_04_credits -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/menu_04_credits.png (err=0 1280x720)
-[UI] PASS credits window opens from the menu
-[UI] click credits back at (78.0, 661.0) (/root/MainMenu/MainMenuCreditsWindowPopupParent/MainMenuCreditsWindow/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/CloseButton)
-[UI] PASS credits window closes back to the menu
-[UI] click exit at (640.0, 531.0) (/root/MainMenu/MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer/ExitButton)
-[UI] PASS exit asks for confirmation instead of quitting | ExitConfirmationPopupParent
-[UI] PASS the exit confirmation uses the project theme
-[UI] shot menu_05_exit_confirm -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/menu_05_exit_confirm.png (err=0 1280x720)
-[UI] click cancel exit at (569.0, 417.0) (/root/MainMenu/ExitConfirmationPopupParent/ExitConfirmation/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/CloseButton)
-[UI] PASS cancel closes the exit confirmation
-[UI] PASS enter colony button still wired
-[UI] click enter colony at (640.0, 318.0) (/root/MainMenu/MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer/NewGameButton)
-[UI] shot loading_01 -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/loading_01.png (err=0 1280x720)
-[UI] PASS scene loader shows the loading screen on the way in
-[UI] PASS the loading screen uses the project theme
-[UI] PASS the colony scene is reached | res://scenes/game/colony_world.tscn
-[UI] shot colony_01_boot -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/colony_01_boot.png (err=0 1280x720)
-[UI] PASS free camera API is present
-[UI] PASS colonists are spawned | 2 colonists
-[UI] PASS world streamer is present
-[UI] PASS fog controller is live | <RefCounted#-9223371923138803852>
-[UI] PASS simulation starts unpaused
-[UI] PASS Escape opens the pause menu | PauseMenu parent=PauseMenuPopupParent visible=true
-[UI] PASS the tree is paused while the menu is open
-[UI] PASS the paused world does not advance | time 0.801 -> 0.801
-[UI] PASS pause menu is centred in the viewport | [P: (512.0, 204.0), S: (256.0, 312.0)]
-[UI] shot pause_01 -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/pause_01.png (err=0 1280x720)
-[UI] click resume at (640.0, 283.0) (/root/ColonyWorld/PauseMenuPopupParent/PauseMenu/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/CloseButton)
-[UI] PASS resume closes the pause menu
-[UI] PASS the tree resumes | paused=false
-[UI] PASS the world advances again after resume | time 0.834 -> 1.454
-[UI] shot colony_02_resumed -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/colony_02_resumed.png (err=0 1280x720)
-[UI] PASS Escape reopens the pause menu
-[UI] PASS pause menu offers a way back to the main menu
-[UI] click pause main menu at (640.0, 424.0) (/root/ColonyWorld/PauseMenuPopupParent/PauseMenu/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/MainMenuButton)
-[UI] PASS returning to the main menu asks for confirmation
-[UI] shot pause_02_main_menu_confirm -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/pause_02_main_menu_confirm.png (err=0 1280x720)
 WARNING: Adding 'MainMenuConfirmation' as child to 'PauseMenu' will make owner 'PauseMenu' inconsistent. Consider unsetting the owner beforehand.
    at: add_child (scene/main/node.cpp:1728)
-[UI] click confirm main menu at (668.0, 390.0) (/root/ColonyWorld/PauseMenuPopupParent/PauseMenu/MainMenuConfirmationPopupParent/MainMenuConfirmation/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons/ConfirmButton)
-[UI] PASS the main menu is loaded again | res://scenes/menus/main_menu/main_menu.tscn
-[UI] shot menu_06_returned -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/menu_06_returned.png (err=0 1280x720)
-[UI] PASS the returned menu keeps the project theme
-[UI] PASS the returned menu keeps its buttons
-[UI] report -> E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/gui/ui_flow_report.json
-[UI] SUMMARY passed=47 total=47 failures=0
+UI_FLOW total=69 passed=69 failed=0
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
 WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).

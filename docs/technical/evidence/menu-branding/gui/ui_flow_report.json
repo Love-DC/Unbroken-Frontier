@@ -1,8 +1,33 @@
 {
   "checks": [
     {
-      "detail": "res://scenes/menus/main_menu/main_menu.tscn",
+      "detail": "MainMenu:<Control#61119399499>",
       "name": "boot scene is the main menu",
+      "ok": true
+    },
+    {
+      "detail": "res://scenes/menus/main_menu/main_menu.tscn",
+      "name": "main menu is the current scene",
+      "ok": true
+    },
+    {
+      "detail": "4 of 8 entries",
+      "name": "project translation resources are registered",
+      "ok": true
+    },
+    {
+      "detail": "[\"en\", \"fr\", \"zh_CN\", \"zh_TW\"]",
+      "name": "en/zh_CN/zh_TW/fr locales are loaded",
+      "ok": true
+    },
+    {
+      "detail": "(res://resources/themes/unbroken_frontier.tres):<Theme#-9223371977664756039>",
+      "name": "main menu uses the project theme",
+      "ok": true
+    },
+    {
+      "detail": "Microsoft YaHei cjk=true",
+      "name": "theme default font can render CJK",
       "ok": true
     },
     {
@@ -16,250 +41,316 @@
       "ok": true
     },
     {
-      "detail": "56 px",
-      "name": "title uses the project display size (>= 56 px)",
+      "detail": "Unbroken Frontier",
+      "name": "title reads as the brand in English",
       "ok": true
     },
     {
-      "detail": "Colony survival prototype · MVP-02C",
-      "name": "subtitle is visible with project text",
+      "detail": "",
+      "name": "subtitle node is kept from the template",
+      "ok": true
+    },
+    {
+      "detail": "false",
+      "name": "subtitle is hidden",
+      "ok": true
+    },
+    {
+      "detail": "[]",
+      "name": "subtitle carries no internal milestone copy",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "brand accent rule exists",
       "ok": true
     },
     {
       "detail": "(0.878, 0.643, 0.345, 1.0)",
-      "name": "accent rule exists and uses the project accent",
-      "ok": true
-    },
-    {
-      "detail": "res://resources/themes/unbroken_frontier.tres",
-      "name": "main menu uses the project theme",
-      "ok": true
-    },
-    {
-      "detail": "(res://resources/themes/backdrop_gradient.tres):<GradientTexture2D#-9223371976305801546>",
-      "name": "background slot carries the project gradient",
-      "ok": true
-    },
-    {
-      "detail": "v0.0.0",
-      "name": "version label is still present",
-      "ok": true
-    },
-    {
-      "detail": "Enter Colony",
-      "name": "button 'Enter Colony' exists with project text",
-      "ok": true
-    },
-    {
-      "detail": "(320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>",
-      "name": "button 'Enter Colony' uses the project button style",
-      "ok": true
-    },
-    {
-      "detail": "Options",
-      "name": "button 'Options' exists with project text",
-      "ok": true
-    },
-    {
-      "detail": "(320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>",
-      "name": "button 'Options' uses the project button style",
-      "ok": true
-    },
-    {
-      "detail": "Credits",
-      "name": "button 'Credits' exists with project text",
-      "ok": true
-    },
-    {
-      "detail": "(320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>",
-      "name": "button 'Credits' uses the project button style",
-      "ok": true
-    },
-    {
-      "detail": "Exit",
-      "name": "button 'Exit' exists with project text",
-      "ok": true
-    },
-    {
-      "detail": "(320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>",
-      "name": "button 'Exit' uses the project button style",
+      "name": "brand accent rule keeps the project accent",
       "ok": true
     },
     {
       "detail": "",
-      "name": "options window opens from the menu",
-      "ok": true
-    },
-    {
-      "detail": "5 tabs",
-      "name": "options window still has its tab pages",
+      "name": "enter-colony button exists",
       "ok": true
     },
     {
       "detail": "",
-      "name": "options window closes back to the menu",
+      "name": "settings button exists",
       "ok": true
     },
     {
       "detail": "",
-      "name": "credits window opens from the menu",
+      "name": "credits button exists",
       "ok": true
     },
     {
       "detail": "",
-      "name": "credits window closes back to the menu",
-      "ok": true
-    },
-    {
-      "detail": "ExitConfirmationPopupParent",
-      "name": "exit asks for confirmation instead of quitting",
+      "name": "exit button exists",
       "ok": true
     },
     {
       "detail": "",
-      "name": "the exit confirmation uses the project theme",
+      "name": "menu buttons do not disable auto translation",
+      "ok": true
+    },
+    {
+      "detail": "Enter Colony / Settings / Credits / Exit",
+      "name": "English menu copy is unchanged",
+      "ok": true
+    },
+    {
+      "detail": "err=0",
+      "name": "screenshot menu_01_en",
+      "ok": true
+    },
+    {
+      "detail": "进入殖民地",
+      "name": "zh_CN translates Enter Colony",
+      "ok": true
+    },
+    {
+      "detail": "设置",
+      "name": "zh_CN translates Settings",
+      "ok": true
+    },
+    {
+      "detail": "致谢",
+      "name": "zh_CN translates Credits",
+      "ok": true
+    },
+    {
+      "detail": "退出",
+      "name": "zh_CN translates Exit",
+      "ok": true
+    },
+    {
+      "detail": "Unbroken Frontier",
+      "name": "the brand title stays the project name in zh_CN",
+      "ok": true
+    },
+    {
+      "detail": "err=0",
+      "name": "screenshot menu_02_zh",
       "ok": true
     },
     {
       "detail": "",
-      "name": "cancel closes the exit confirmation",
+      "name": "settings window opens",
+      "ok": true
+    },
+    {
+      "detail": "0",
+      "name": "settings window does not disable auto translation",
+      "ok": true
+    },
+    {
+      "detail": "返回",
+      "name": "settings close button is translated",
+      "ok": true
+    },
+    {
+      "detail": "5 of 5 tabs translated",
+      "name": "settings tabs use the template translations",
+      "ok": true
+    },
+    {
+      "detail": "err=0",
+      "name": "screenshot menu_03_zh_settings",
       "ok": true
     },
     {
       "detail": "",
-      "name": "enter colony button still wired",
+      "name": "settings window closes",
       "ok": true
     },
     {
       "detail": "",
-      "name": "scene loader shows the loading screen on the way in",
+      "name": "credits window opens",
+      "ok": true
+    },
+    {
+      "detail": "返回",
+      "name": "credits close button is translated",
+      "ok": true
+    },
+    {
+      "detail": "err=0",
+      "name": "screenshot menu_04_zh_credits",
       "ok": true
     },
     {
       "detail": "",
-      "name": "the loading screen uses the project theme",
+      "name": "credits window closes",
       "ok": true
     },
     {
-      "detail": "res://scenes/game/colony_world.tscn",
-      "name": "the colony scene is reached",
+      "detail": "true",
+      "name": "exit confirmation opens",
       "ok": true
     },
     {
-      "detail": "",
-      "name": "free camera API is present",
+      "detail": "取消",
+      "name": "exit confirmation cancel button is translated",
       "ok": true
     },
     {
-      "detail": "2 colonists",
-      "name": "colonists are spawned",
+      "detail": "确认",
+      "name": "exit confirmation confirm button is translated",
       "ok": true
     },
     {
-      "detail": "",
-      "name": "world streamer is present",
+      "detail": "退出游戏？",
+      "name": "exit confirmation title is translated",
       "ok": true
     },
     {
-      "detail": "<RefCounted#-9223371923138803852>",
-      "name": "fog controller is live",
-      "ok": true
-    },
-    {
-      "detail": "",
-      "name": "simulation starts unpaused",
-      "ok": true
-    },
-    {
-      "detail": "PauseMenu parent=PauseMenuPopupParent visible=true",
-      "name": "Escape opens the pause menu",
+      "detail": "err=0",
+      "name": "screenshot menu_05_zh_exit",
       "ok": true
     },
     {
       "detail": "",
-      "name": "the tree is paused while the menu is open",
-      "ok": true
-    },
-    {
-      "detail": "time 0.801 -> 0.801",
-      "name": "the paused world does not advance",
-      "ok": true
-    },
-    {
-      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
-      "name": "pause menu is centred in the viewport",
+      "name": "exit confirmation cancels without leaving the menu",
       "ok": true
     },
     {
       "detail": "",
-      "name": "resume closes the pause menu",
+      "name": "loading screen shows the template Loading... key",
       "ok": true
     },
     {
-      "detail": "paused=false",
-      "name": "the tree resumes",
+      "detail": "加载中...",
+      "name": "loading screen is translated to zh_CN",
       "ok": true
     },
     {
-      "detail": "time 0.834 -> 1.454",
-      "name": "the world advances again after resume",
-      "ok": true
-    },
-    {
-      "detail": "",
-      "name": "Escape reopens the pause menu",
+      "detail": "Loading...",
+      "name": "loading screen falls back to English",
       "ok": true
     },
     {
       "detail": "",
-      "name": "pause menu offers a way back to the main menu",
+      "name": "enter-colony button is present in English",
+      "ok": true
+    },
+    {
+      "detail": "ColonyWorld",
+      "name": "colony scene loads from the main menu",
+      "ok": true
+    },
+    {
+      "detail": "Camera2D:<Camera2D#112206022391>",
+      "name": "colony camera is bound",
+      "ok": true
+    },
+    {
+      "detail": "count=2",
+      "name": "both colonists are in the colony",
+      "ok": true
+    },
+    {
+      "detail": "ChunkStreamer:<Node#112273131935>",
+      "name": "chunk streamer is running",
+      "ok": true
+    },
+    {
+      "detail": "0.739 -> 1.056",
+      "name": "simulation advances after entering",
+      "ok": true
+    },
+    {
+      "detail": "{ \"vision_radius\": 8, \"explored_tiles\": 314, \"visible_tiles\": 314, \"total_newly_revealed\": 314, \"colonists\": 2 }",
+      "name": "fog of war is initialised",
+      "ok": true
+    },
+    {
+      "detail": "err=0",
+      "name": "screenshot colony_01_en",
       "ok": true
     },
     {
       "detail": "",
-      "name": "returning to the main menu asks for confirmation",
+      "name": "escape opens the pause menu",
       "ok": true
     },
     {
-      "detail": "res://scenes/menus/main_menu/main_menu.tscn",
-      "name": "the main menu is loaded again",
-      "ok": true
-    },
-    {
-      "detail": "",
-      "name": "the returned menu keeps the project theme",
+      "detail": "(512.0, 204.0) (256.0, 312.0)",
+      "name": "pause menu is centred",
       "ok": true
     },
     {
       "detail": "",
-      "name": "the returned menu keeps its buttons",
+      "name": "pause menu is paused",
+      "ok": true
+    },
+    {
+      "detail": "1.064 -> 1.064",
+      "name": "simulation is frozen while paused",
+      "ok": true
+    },
+    {
+      "detail": "err=0",
+      "name": "screenshot pause_01_en",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "resume button exists",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "resume unpauses the game",
+      "ok": true
+    },
+    {
+      "detail": "1.108 -> 1.503",
+      "name": "simulation advances after resume",
+      "ok": true
+    },
+    {
+      "detail": "err=0",
+      "name": "screenshot colony_02_resumed_en",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pause menu offers a main-menu entry",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "returning to the menu asks for confirmation",
+      "ok": true
+    },
+    {
+      "detail": "err=0",
+      "name": "screenshot pause_02_main_menu_confirm",
+      "ok": true
+    },
+    {
+      "detail": "MainMenu",
+      "name": "returning to the main menu works",
+      "ok": true
+    },
+    {
+      "detail": "Unbroken Frontier",
+      "name": "main menu is intact after the round trip",
+      "ok": true
+    },
+    {
+      "detail": "err=0",
+      "name": "screenshot menu_06_returned_en",
       "ok": true
     }
   ],
-  "duration_ms": 3641,
-  "engine": "4.7.2-stable (official)",
-  "failures": [],
-  "head": "ce90ee932f70b8b6a864c546469d89f737c27d2f",
-  "notes": [
-    "after 'Options': children 5 -> 6, window=MainMenuOptionsWindow",
-    "after 'Credits': children 5 -> 6, window=MainMenuCreditsWindow"
-  ],
-  "os": "Windows",
-  "os_version": "10.0.26300",
-  "passed": 47,
-  "screenshots": [
-    "menu_01_main",
-    "menu_02_hover",
-    "menu_03_options",
-    "menu_04_credits",
-    "menu_05_exit_confirm",
-    "loading_01",
-    "colony_01_boot",
-    "pause_01",
-    "colony_02_resumed",
-    "pause_02_main_menu_confirm",
-    "menu_06_returned"
-  ],
-  "total": 47,
-  "viewport": "(1280.0, 720.0)"
+  "duration_ms": 4161,
+  "failed": 0,
+  "godot": "4.7.2-stable (official)",
+  "head": "a94bafea590e7cb6c0170a9a6eb4f09bd14ae652",
+  "locale_os": "zh_CN",
+  "passed": 69,
+  "total": 69
 }

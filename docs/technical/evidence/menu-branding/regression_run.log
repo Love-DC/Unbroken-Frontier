@@ -1,6 +1,6 @@
-APPDATA=E:/UF-iso/menu-branding-reg
-OUT=/e/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/regression
-HEAD=ce90ee932f70b8b6a864c546469d89f737c27d2f
+APPDATA=E:/UF-iso/menu-i18n-sweep2
+OUT=E:/Unbroken-Frontier-ui/docs/technical/evidence/menu-branding/regression
+HEAD=a94bafea590e7cb6c0170a9a6eb4f09bd14ae652
 engine=4.7.2.stable.official.ed1daf0bf
 [PASS] eco_full exit=0
 [PASS] eco_legacy exit=0
@@ -34,4 +34,3 @@ PASS mvp02a_persist     exit=0   [MVP02A_PERSISTENCE_RESULT] ok=true passed=178/
 PASS mvp02b_ore         exit=0   [MVP02B_ORE_RESULT] ok=true passed=150/150 mode=full
 PASS mvp02c_a           exit=0   [MVP02C_A_RESULT] ok=true passed=166/166 mode=full
 REGRESSION PASS: all 15 suites exited 0
-REGRESSION_EXIT=0

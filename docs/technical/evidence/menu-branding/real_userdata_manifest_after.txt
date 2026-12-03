@@ -1,89 +1,87 @@
-# real user data: C:/Users/25697/AppData/Roaming/Godot/app_userdata/Unbroken Frontier
-# files=87  snapshot=2026-12-04 00:33:17
-81d0e16d9b6019de2bf7c426c851209a       621  2026-12-03 05:51:13  autonomous_work_broken_report.json
-4bd41e1fae072e24d7f29656d89a16a7       358  2026-12-03 05:51:15  autonomous_work_dup_report.json
-db88fb04cc49a547f72ad3ac148db3cc     10790  2026-12-03 05:55:58  autonomous_work_report.json
-dcdee1208e98ee62e441684522d3c39f      1279  2026-12-03 05:51:20  autonomous_work_shot_report.json
-75d072fe23bbbc5b6c5e1cc17d9a6159       580  2026-12-03 05:51:11  autonomous_work_verify_report.json
-0d038dc87b228f87c2968e096ff2c7a4       278  2026-12-04 00:10:46  dialogue_manager_user_config.json
-3dd7e8b717576b1f1aad9701b648532b       190  2026-12-03 20:31:13  logs/godot.log
-f7a4d0c74d7302245aa11a032a9ab2d8      3458  2026-12-03 05:55:18  logs/godot2026-12-03T05.55.18.log
-6c81d23122d11b339af2c0d3b306a6d3      7927  2026-12-03 05:55:58  logs/godot2026-12-03T05.55.58.log
-05b007bdd3b491f5ae446bd498ed4224      7894  2026-12-03 20:27:33  logs/godot2026-12-03T20.27.33.log
-ccdac7ccb4a09c4fa7d366a2455c5c49     37551  2026-12-03 20:31:13  logs/godot2026-12-03T20.31.13.log
-494c8acaa9c9cd73248741ca43469dac      2789  2026-12-03 05:51:59  mvp01_evidence_report.json
-e24550d3b64cfcf18056f329d0f4ca09     18006  2026-12-03 05:54:59  mvp02a_persistence_report.json
-515299f7f07b25ed22649e8be609efb3     24662  2026-12-03 05:53:10  mvp02b_ore_report.json
-5fa7d9b0cb13c80af855c62c07406917     17138  2026-12-03 05:53:17  mvp02c_a_report.json
-87c4d5a8798490e9d19f1df80b40cf1e      4916  2026-12-03 05:55:17  navigation_report.json
-e8ba2396afc54369d8efe8382804c072      1744  2026-12-03 05:50:09  plant_ecology_broken_report.json
-7d0850763130c1fcafc831dc71c9e21c      2381  2026-12-03 05:50:06  plant_ecology_legacy_report.json
-91516135c5bc3539ac3cb0e64e99f358     13659  2026-12-03 05:56:31  plant_ecology_report.json
-72ce8ea2c400d945604e33783977bdc8      2138  2026-12-03 05:50:14  plant_ecology_shot_report.json
-d41d8cd98f00b204e9800998ecf8427e         0  2026-12-03 04:59:58  player_config.cfg
-2f0d56e24de04a9ad198802157dc1efa    396012  2026-12-03 05:55:15  saves/clock_a/world.json
-0a070d2fc99b9d2ff340383eddeafa2d    145187  2026-12-03 05:55:15  saves/clock_b/world.json
-3adf9a81c151fd45bbc2fdf262ba416e    417484  2026-12-03 05:55:15  saves/clock_bad/world.json
-5c3ecf963660adcfe4e01e5ee833d79f    417452  2026-12-03 05:55:15  saves/clock_legacy/world.json
-c69b5c6ec9db58657652d5895d1f0fb5    440452  2026-12-03 05:55:09  saves/default/world.json
-6d1546e747ba63a42c02655fe7562513      7863  2026-12-03 05:56:31  saves/eco_bad_generator/world.json
-40f4427f654c087b6c23335a2e1456e5      8153  2026-12-03 05:56:31  saves/eco_bad_mixed/world.json
-d7fea9beabab8b52a80b69d577855fbd     25426  2026-12-03 05:56:31  saves/eco_bad_sparse/world.json
-da64180a55ca2504ddcef9a57d5a9947     26816  2026-12-03 05:56:31  saves/eco_bad_sparse_terrain/world.json
-3761a7100aa0e32d07899c4782cc6b7b      7898  2026-12-03 05:56:31  saves/eco_bad_version/world.json
-8a4ae120d8fb15456918e119cb56430d      7897  2026-12-03 05:56:31  saves/eco_broken/world.json
-a992a90f328ec17172e693b3a2a051d7    108404  2026-12-03 05:56:30  saves/eco_fog_a/world.json
-7a5d9ade0b831ca86266a6c075e2af8f    106507  2026-12-03 05:56:31  saves/eco_fog_b/world.json
-4a10713339a54f966ae745ed808e5476     76712  2026-12-03 05:56:28  saves/eco_iso_a/world.json
-d4e1761afdb8a796dbfa5da40f6fb37c     76720  2026-12-03 05:56:28  saves/eco_iso_b/world.json
-a4469226549ed5f02d63e4a642b034e6      7841  2026-12-03 05:56:31  saves/eco_legacy/world.json
-df59fd6aeb33f84b2c3259bd92ea7131      7446  2026-12-03 05:56:31  saves/eco_legacy_v2/world.json
-e88552174e16c3b25a3dffa0e7ae01e2   1353950  2026-12-03 05:56:10  saves/eco_main/world.json
-04747c6d4b367bf650ed52a4459d208f    879486  2026-12-03 05:56:27  saves/eco_natural/world.json
-337014ae36d76cc70a07916981fcf0b5     25425  2026-12-03 05:56:31  saves/eco_sparse/world.json
-2dd542bde635cc1e71dd9f4e476827d0       260  2026-12-03 05:51:59  saves/mvp01_legacy/world.json
-56f53a95107e04a4b2bd07fe2f961a36    319648  2026-12-03 05:54:22  saves/mvp02a_active/world.json
-0666d214e9adc45da03e2b53bea61087    502145  2026-12-03 05:54:38  saves/mvp02a_apply/world.json
-0df38aaa0bf68eddebbedd6093107f66    388681  2026-12-03 05:54:34  saves/mvp02a_erase/world.json
-02210e8d95040c750c6eef465a278dcb    435718  2026-12-03 05:54:45  saves/mvp02a_fail/world.json
-4ff6515d0d2c4fd2767d0074b2a620c3       207  2026-12-03 05:54:44  saves/mvp02a_gen_missing/world.json
-f61aced4dbdbc070a6eda1923ad5fbd3       233  2026-12-03 05:54:44  saves/mvp02a_gen_ok/world.json
-6e18a97437c4ec1df079bcb8a2b5fe5d       235  2026-12-03 05:54:44  saves/mvp02a_gen_stale/world.json
-81ee561b35786134f9bb9dc59f078232    549196  2026-12-03 05:54:52  saves/mvp02a_iso_a/world.json
-c78185103a46d8e883a0213fa54787bc    687754  2026-12-03 05:54:53  saves/mvp02a_iso_b/world.json
-879b74d20b16f54d97b505bf3940b108        43  2026-12-03 05:54:55  saves/mvp02a_iso_bad/world.json
-464623beff88609306567acc3b8ffb63    413215  2026-12-03 05:54:56  saves/mvp02a_iso_c/world.json
-68996e865d415453a5e939325b52bd87       395  2026-12-03 05:54:44  saves/mvp02a_legacy_new/world.json
-f61aced4dbdbc070a6eda1923ad5fbd3       233  2026-12-03 05:54:44  saves/mvp02a_legacy_old/world.json
-3fd63b37910296b5fb4c66d8666b1c20   1173878  2026-12-03 05:54:32  saves/mvp02a_lru/world.json
-1db2c325be5a3db23d55f813f998d5de    384257  2026-12-03 05:54:40  saves/mvp02a_negative/world.json
-491c2fd3b2734636e63f2cdbdc2496d4    385316  2026-12-03 05:54:58  saves/mvp02a_rb_x/world.json
-35287f20a3b5db96efa05104be0e8c1c    358339  2026-12-03 05:54:43  saves/mvp02a_repeat/world.json
-0da16b56ffd6bd9b0dc1e0f8e3caec1f      7574  2026-12-03 05:54:59  saves/mvp02a_strict_bad/world.json
-177daf4b7f280272bb58413f9bcfe7fa     21922  2026-12-03 05:54:59  saves/mvp02a_strict_dup/world.json
-ce894ef853ab36cabeaf3d795d040075     14696  2026-12-03 05:54:59  saves/mvp02a_strict_frac/world.json
-92b7bd93acbd0ce2408613467612a64d      7468  2026-12-03 05:54:59  saves/mvp02a_strict_int_float/world.json
-605482b9224ff440c6fdcb6822d2993b     14693  2026-12-03 05:54:59  saves/mvp02a_strict_ok/world.json
-2a6d7c74b7252e4b0b9d2ea7c48af659    391636  2026-12-03 05:54:24  saves/mvp02a_unload/world.json
-a35d4541db1da45734edb1c3f8496c38     33470  2026-12-03 05:53:08  saves/mvp02b_corrupt/world.json
-ab598a7e3749fb3c80da867880262892     32186  2026-12-03 05:53:08  saves/mvp02b_migrate/world.json
-efc8c5634cea3e4d7dc536f79e9a735f    771997  2026-12-03 05:53:10  saves/mvp02b_ore/world.json
-a35d4541db1da45734edb1c3f8496c38     33470  2026-12-03 05:53:08  saves/mvp02b_reject_state/world.json
-08b011b6f59466d6820832e998085f5e    513401  2026-12-03 05:53:14  saves/mvp02c_a/world.json
-78cdae25829903ac934508aad8ea0ca2     96386  2026-12-03 05:53:15  saves/mvp02c_a_fail/world.json
-329d094183dc642e12edc54d8e2eace3     32186  2026-12-03 05:53:14  saves/mvp02c_a_legacy/world.json
-35694efcf4aafc515737c7fd076bd9c6     32186  2026-12-03 05:53:14  saves/mvp02c_a_migrate/world.json
-d1f52c074f9b000b560f12b390087772    546888  2026-12-03 05:53:14  saves/mvp02c_a_reject/world.json
-87dcb88e2f51892d16622242879829fc    153426  2026-12-03 05:53:15  saves/mvp02c_a_view_a/world.json
-57f4b0c71f8d126f8f72069e34a8118c    150116  2026-12-03 05:53:16  saves/mvp02c_a_view_b/world.json
-c1091ed9eed088965087a1b6366e8043    160906  2026-12-03 05:55:55  saves/work_a/world.json
-411c5c16fbe3b8e9c140b13a106d1765    284598  2026-12-03 05:55:56  saves/work_b/world.json
-06507b9555e5b154f7093881c6094e14    170739  2026-12-03 05:55:57  saves/work_bad/world.json
-c400ffa4847ec742d1a3ff5442f18cb7    170567  2026-12-03 05:55:57  saves/work_legacy/world.json
-193e48851e4bffddc933467f19228269    160855  2026-12-03 05:55:57  saves/work_v1/world.json
-d04923b762def4a4d3bd763e5bc14c30     90759  2026-12-03 01:50:40  shader_cache/CanvasShaderGLES3/0a43d1e68631c0a75146e67fb8302d29aca14187c52d9392615bebb7c8a38ab5/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
-f5566edf32ab0d34a0ba9fdfb0cd2a89    155448  2026-12-03 01:50:40  shader_cache/CopyShaderGLES3/82f3e9a986fa7f7e856544ab49aff6f94d653d5ab0583dfd5816dd6aea9b5b0f/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
-f1fbbdc0850a78160a293fb30021f46e      9147  2026-12-03 01:50:40  shader_cache/FeedShaderGLES3/0fe8bfdab75216921b45feb5cc4c554d63ae7b82ddde66a2e47c2bd9ac478d8c/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
-659a9b78b9f0be14a15a87b67b7f5671     27510  2026-12-03 01:50:40  shader_cache/PostShaderGLES3/1b926a327f133f513315a74838498037c62affdbf0aefa1f359078a8d0124681/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
-fd941d8a36f5f62921020b23d1f02b66    568008  2026-12-03 01:50:40  shader_cache/SceneShaderGLES3/641998bccf6aa3a15cec19a2cc2edf26bc67f35fa3f13733f02c63eb4f6fb03e/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
-e78440bff77d515b139b5c2ea66f543f      2934  2026-12-03 05:55:15  simulation_clock_report.json
+81d0e16d9b6019de2bf7c426c851209a  autonomous_work_broken_report.json
+4bd41e1fae072e24d7f29656d89a16a7  autonomous_work_dup_report.json
+db88fb04cc49a547f72ad3ac148db3cc  autonomous_work_report.json
+dcdee1208e98ee62e441684522d3c39f  autonomous_work_shot_report.json
+75d072fe23bbbc5b6c5e1cc17d9a6159  autonomous_work_verify_report.json
+0d038dc87b228f87c2968e096ff2c7a4  dialogue_manager_user_config.json
+3dd7e8b717576b1f1aad9701b648532b  logs/godot.log
+f7a4d0c74d7302245aa11a032a9ab2d8  logs/godot2026-12-03T05.55.18.log
+6c81d23122d11b339af2c0d3b306a6d3  logs/godot2026-12-03T05.55.58.log
+05b007bdd3b491f5ae446bd498ed4224  logs/godot2026-12-03T20.27.33.log
+ccdac7ccb4a09c4fa7d366a2455c5c49  logs/godot2026-12-03T20.31.13.log
+494c8acaa9c9cd73248741ca43469dac  mvp01_evidence_report.json
+e24550d3b64cfcf18056f329d0f4ca09  mvp02a_persistence_report.json
+515299f7f07b25ed22649e8be609efb3  mvp02b_ore_report.json
+5fa7d9b0cb13c80af855c62c07406917  mvp02c_a_report.json
+87c4d5a8798490e9d19f1df80b40cf1e  navigation_report.json
+e8ba2396afc54369d8efe8382804c072  plant_ecology_broken_report.json
+7d0850763130c1fcafc831dc71c9e21c  plant_ecology_legacy_report.json
+91516135c5bc3539ac3cb0e64e99f358  plant_ecology_report.json
+72ce8ea2c400d945604e33783977bdc8  plant_ecology_shot_report.json
+d41d8cd98f00b204e9800998ecf8427e  player_config.cfg
+2f0d56e24de04a9ad198802157dc1efa  saves/clock_a/world.json
+0a070d2fc99b9d2ff340383eddeafa2d  saves/clock_b/world.json
+3adf9a81c151fd45bbc2fdf262ba416e  saves/clock_bad/world.json
+5c3ecf963660adcfe4e01e5ee833d79f  saves/clock_legacy/world.json
+c69b5c6ec9db58657652d5895d1f0fb5  saves/default/world.json
+6d1546e747ba63a42c02655fe7562513  saves/eco_bad_generator/world.json
+40f4427f654c087b6c23335a2e1456e5  saves/eco_bad_mixed/world.json
+d7fea9beabab8b52a80b69d577855fbd  saves/eco_bad_sparse/world.json
+da64180a55ca2504ddcef9a57d5a9947  saves/eco_bad_sparse_terrain/world.json
+3761a7100aa0e32d07899c4782cc6b7b  saves/eco_bad_version/world.json
+8a4ae120d8fb15456918e119cb56430d  saves/eco_broken/world.json
+a992a90f328ec17172e693b3a2a051d7  saves/eco_fog_a/world.json
+7a5d9ade0b831ca86266a6c075e2af8f  saves/eco_fog_b/world.json
+4a10713339a54f966ae745ed808e5476  saves/eco_iso_a/world.json
+d4e1761afdb8a796dbfa5da40f6fb37c  saves/eco_iso_b/world.json
+a4469226549ed5f02d63e4a642b034e6  saves/eco_legacy/world.json
+df59fd6aeb33f84b2c3259bd92ea7131  saves/eco_legacy_v2/world.json
+e88552174e16c3b25a3dffa0e7ae01e2  saves/eco_main/world.json
+04747c6d4b367bf650ed52a4459d208f  saves/eco_natural/world.json
+337014ae36d76cc70a07916981fcf0b5  saves/eco_sparse/world.json
+2dd542bde635cc1e71dd9f4e476827d0  saves/mvp01_legacy/world.json
+56f53a95107e04a4b2bd07fe2f961a36  saves/mvp02a_active/world.json
+0666d214e9adc45da03e2b53bea61087  saves/mvp02a_apply/world.json
+0df38aaa0bf68eddebbedd6093107f66  saves/mvp02a_erase/world.json
+02210e8d95040c750c6eef465a278dcb  saves/mvp02a_fail/world.json
+4ff6515d0d2c4fd2767d0074b2a620c3  saves/mvp02a_gen_missing/world.json
+f61aced4dbdbc070a6eda1923ad5fbd3  saves/mvp02a_gen_ok/world.json
+6e18a97437c4ec1df079bcb8a2b5fe5d  saves/mvp02a_gen_stale/world.json
+81ee561b35786134f9bb9dc59f078232  saves/mvp02a_iso_a/world.json
+c78185103a46d8e883a0213fa54787bc  saves/mvp02a_iso_b/world.json
+879b74d20b16f54d97b505bf3940b108  saves/mvp02a_iso_bad/world.json
+464623beff88609306567acc3b8ffb63  saves/mvp02a_iso_c/world.json
+68996e865d415453a5e939325b52bd87  saves/mvp02a_legacy_new/world.json
+f61aced4dbdbc070a6eda1923ad5fbd3  saves/mvp02a_legacy_old/world.json
+3fd63b37910296b5fb4c66d8666b1c20  saves/mvp02a_lru/world.json
+1db2c325be5a3db23d55f813f998d5de  saves/mvp02a_negative/world.json
+491c2fd3b2734636e63f2cdbdc2496d4  saves/mvp02a_rb_x/world.json
+35287f20a3b5db96efa05104be0e8c1c  saves/mvp02a_repeat/world.json
+0da16b56ffd6bd9b0dc1e0f8e3caec1f  saves/mvp02a_strict_bad/world.json
+177daf4b7f280272bb58413f9bcfe7fa  saves/mvp02a_strict_dup/world.json
+ce894ef853ab36cabeaf3d795d040075  saves/mvp02a_strict_frac/world.json
+92b7bd93acbd0ce2408613467612a64d  saves/mvp02a_strict_int_float/world.json
+605482b9224ff440c6fdcb6822d2993b  saves/mvp02a_strict_ok/world.json
+2a6d7c74b7252e4b0b9d2ea7c48af659  saves/mvp02a_unload/world.json
+a35d4541db1da45734edb1c3f8496c38  saves/mvp02b_corrupt/world.json
+ab598a7e3749fb3c80da867880262892  saves/mvp02b_migrate/world.json
+efc8c5634cea3e4d7dc536f79e9a735f  saves/mvp02b_ore/world.json
+a35d4541db1da45734edb1c3f8496c38  saves/mvp02b_reject_state/world.json
+08b011b6f59466d6820832e998085f5e  saves/mvp02c_a/world.json
+78cdae25829903ac934508aad8ea0ca2  saves/mvp02c_a_fail/world.json
+329d094183dc642e12edc54d8e2eace3  saves/mvp02c_a_legacy/world.json
+35694efcf4aafc515737c7fd076bd9c6  saves/mvp02c_a_migrate/world.json
+d1f52c074f9b000b560f12b390087772  saves/mvp02c_a_reject/world.json
+87dcb88e2f51892d16622242879829fc  saves/mvp02c_a_view_a/world.json
+57f4b0c71f8d126f8f72069e34a8118c  saves/mvp02c_a_view_b/world.json
+c1091ed9eed088965087a1b6366e8043  saves/work_a/world.json
+411c5c16fbe3b8e9c140b13a106d1765  saves/work_b/world.json
+06507b9555e5b154f7093881c6094e14  saves/work_bad/world.json
+c400ffa4847ec742d1a3ff5442f18cb7  saves/work_legacy/world.json
+193e48851e4bffddc933467f19228269  saves/work_v1/world.json
+d04923b762def4a4d3bd763e5bc14c30  shader_cache/CanvasShaderGLES3/0a43d1e68631c0a75146e67fb8302d29aca14187c52d9392615bebb7c8a38ab5/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+f5566edf32ab0d34a0ba9fdfb0cd2a89  shader_cache/CopyShaderGLES3/82f3e9a986fa7f7e856544ab49aff6f94d653d5ab0583dfd5816dd6aea9b5b0f/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+f1fbbdc0850a78160a293fb30021f46e  shader_cache/FeedShaderGLES3/0fe8bfdab75216921b45feb5cc4c554d63ae7b82ddde66a2e47c2bd9ac478d8c/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+659a9b78b9f0be14a15a87b67b7f5671  shader_cache/PostShaderGLES3/1b926a327f133f513315a74838498037c62affdbf0aefa1f359078a8d0124681/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+fd941d8a36f5f62921020b23d1f02b66  shader_cache/SceneShaderGLES3/641998bccf6aa3a15cec19a2cc2edf26bc67f35fa3f13733f02c63eb4f6fb03e/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+e78440bff77d515b139b5c2ea66f543f  simulation_clock_report.json
