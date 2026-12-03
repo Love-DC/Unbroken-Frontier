@@ -1,0 +1,517 @@
+{
+  "checks": [
+    {
+      "detail": "(1280.0, 720.0)",
+      "label": "viewport is 1280x720",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "cold start shows the main menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "main menu button present: NewGameButton",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "main menu button present: OptionsButton",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "main menu button present: CreditsButton",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "main menu button present: ExitButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (576.0, 338.0), S: (128.0, 31.0)]",
+      "label": "click Enter Colony",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "Enter Colony opens ColonyWorld",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "Esc opens the pause menu",
+      "ok": true
+    },
+    {
+      "detail": "paused=true",
+      "label": "tree is paused",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "pause menu fully inside the 1280x720 viewport",
+      "ok": true
+    },
+    {
+      "detail": "center=(640.0, 360.0)",
+      "label": "pause menu centered in the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "pause button present: CloseButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 267.0), S: (224.0, 31.0)]",
+      "label": "pause button on screen: CloseButton",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "pause button present: RestartButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 314.0), S: (224.0, 31.0)]",
+      "label": "pause button on screen: RestartButton",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "pause button present: OptionsButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 361.0), S: (224.0, 31.0)]",
+      "label": "pause button on screen: OptionsButton",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "pause button present: MainMenuButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 408.0), S: (224.0, 31.0)]",
+      "label": "pause button on screen: MainMenuButton",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "pause button present: ExitButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 455.0), S: (224.0, 31.0)]",
+      "label": "pause button on screen: ExitButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 314.0), S: (224.0, 31.0)]",
+      "label": "click pause Restart",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "restart confirmation opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (560.0, 298.0), S: (160.0, 123.0)]",
+      "label": "restart confirmation fully inside the 1280x720 viewport",
+      "ok": true
+    },
+    {
+      "detail": "center=(640.0, 359.5)",
+      "label": "restart confirmation centered in the viewport",
+      "ok": true
+    },
+    {
+      "detail": "[P: (576.0, 374.0), S: (40.0, 31.0)]",
+      "label": "click restart Cancel",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "pause menu still open after cancelling restart",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 361.0), S: (224.0, 31.0)]",
+      "label": "click pause Options",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "pause options window opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (16.0, 673.0), S: (40.0, 31.0)]",
+      "label": "click pause options Back",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "still paused after closing pause options",
+      "ok": true
+    },
+    {
+      "detail": "1.508 -> 1.508",
+      "label": "pause freezes world_time",
+      "ok": true
+    },
+    {
+      "detail": "(24.0, 24.0) -> (24.0, 24.0)",
+      "label": "pause freezes colonist position",
+      "ok": true
+    },
+    {
+      "detail": "explored 314 -> 314 revealed 314 -> 314",
+      "label": "pause freezes fog counters",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 408.0), S: (224.0, 31.0)]",
+      "label": "click pause Main Menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "main menu confirmation opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (530.0, 298.0), S: (220.0, 123.0)]",
+      "label": "main menu confirmation fully inside the 1280x720 viewport",
+      "ok": true
+    },
+    {
+      "detail": "center=(640.0, 359.5)",
+      "label": "main menu confirmation centered in the viewport",
+      "ok": true
+    },
+    {
+      "detail": "[P: (576.0, 374.0), S: (40.0, 31.0)]",
+      "label": "click main menu confirmation Cancel",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "cancelling keeps the pause menu open",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 455.0), S: (224.0, 31.0)]",
+      "label": "click pause Exit",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "exit confirmation opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (560.0, 298.0), S: (160.0, 123.0)]",
+      "label": "exit confirmation fully inside the 1280x720 viewport",
+      "ok": true
+    },
+    {
+      "detail": "center=(640.0, 359.5)",
+      "label": "exit confirmation centered in the viewport",
+      "ok": true
+    },
+    {
+      "detail": "[P: (576.0, 374.0), S: (40.0, 31.0)]",
+      "label": "click exit Cancel",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "cancelling exit keeps the pause menu open",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 267.0), S: (224.0, 31.0)]",
+      "label": "click pause Resume",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "clicking Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "pause menu hidden after Resume",
+      "ok": true
+    },
+    {
+      "detail": "2.125 -> 3.132",
+      "label": "world_time advances after Resume",
+      "ok": true
+    },
+    {
+      "detail": "(24.0, 24.0) -> (101.0027, 24.0)",
+      "label": "colonist moves after Resume",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "Esc reopens the pause menu",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "pause menu (reopened) fully inside the 1280x720 viewport",
+      "ok": true
+    },
+    {
+      "detail": "center=(640.0, 360.0)",
+      "label": "pause menu (reopened) centered in the viewport",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 408.0), S: (224.0, 31.0)]",
+      "label": "click pause Main Menu (confirm)",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "main menu confirmation reopens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (632.0, 374.0), S: (71.0, 31.0)]",
+      "label": "click confirm main menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "confirming Main Menu returns to the main menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "tree unpaused after returning to the main menu",
+      "ok": true
+    },
+    {
+      "detail": "a second PauseMenu means the old one leaked",
+      "label": "no orphan pause popup left behind",
+      "ok": true
+    },
+    {
+      "detail": "[P: (576.0, 338.0), S: (128.0, 31.0)]",
+      "label": "click Enter Colony (second entry)",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "second colony entry works",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "pause menu opens on the second entry",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "pause menu (second entry) fully inside the 1280x720 viewport",
+      "ok": true
+    },
+    {
+      "detail": "center=(640.0, 360.0)",
+      "label": "pause menu (second entry) centered in the viewport",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 267.0), S: (224.0, 31.0)]",
+      "label": "second-entry pause button on screen: CloseButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 314.0), S: (224.0, 31.0)]",
+      "label": "second-entry pause button on screen: RestartButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 361.0), S: (224.0, 31.0)]",
+      "label": "second-entry pause button on screen: OptionsButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 408.0), S: (224.0, 31.0)]",
+      "label": "second-entry pause button on screen: MainMenuButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 455.0), S: (224.0, 31.0)]",
+      "label": "second-entry pause button on screen: ExitButton",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 314.0), S: (224.0, 31.0)]",
+      "label": "click second-entry Restart",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "second-entry restart confirmation opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (560.0, 298.0), S: (160.0, 123.0)]",
+      "label": "restart confirmation (second entry) fully inside the 1280x720 viewport",
+      "ok": true
+    },
+    {
+      "detail": "center=(640.0, 359.5)",
+      "label": "restart confirmation (second entry) centered in the viewport",
+      "ok": true
+    },
+    {
+      "detail": "[P: (576.0, 374.0), S: (40.0, 31.0)]",
+      "label": "click second-entry restart Cancel",
+      "ok": true
+    },
+    {
+      "detail": "1.525 -> 1.525",
+      "label": "pause freezes world_time on the second entry",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 267.0), S: (224.0, 31.0)]",
+      "label": "click second-entry Resume",
+      "ok": true
+    },
+    {
+      "detail": "paused=false is_opened=false",
+      "label": "second-entry Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "2.147 -> 3.049",
+      "label": "second-entry world_time advances after Resume",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "cycle 1: pause menu opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "cycle 1: pause menu centered and fully visible",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 267.0), S: (224.0, 31.0)]",
+      "label": "click cycle 1 Resume",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "cycle 1: Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "cycle 2: pause menu opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "cycle 2: pause menu centered and fully visible",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 267.0), S: (224.0, 31.0)]",
+      "label": "click cycle 2 Resume",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "cycle 2: Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "cycle 3: pause menu opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "cycle 3: pause menu centered and fully visible",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 267.0), S: (224.0, 31.0)]",
+      "label": "click cycle 3 Resume",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "cycle 3: Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "cycle 4: pause menu opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "cycle 4: pause menu centered and fully visible",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 267.0), S: (224.0, 31.0)]",
+      "label": "click cycle 4 Resume",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "cycle 4: Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "cycle 5: pause menu opens",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "cycle 5: pause menu centered and fully visible",
+      "ok": true
+    },
+    {
+      "detail": "[P: (528.0, 267.0), S: (224.0, 31.0)]",
+      "label": "click cycle 5 Resume",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "cycle 5: Resume unpauses",
+      "ok": true
+    }
+  ],
+  "engine": "4.7.2-stable (official)",
+  "failures": [],
+  "os": "10.0.26300",
+  "passed": 100,
+  "total": 100,
+  "viewport": [
+    1280.0,
+    720.0
+  ],
+  "window": [
+    1280,
+    720
+  ]
+}

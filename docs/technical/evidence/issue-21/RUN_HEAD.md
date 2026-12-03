@@ -6,11 +6,11 @@
 **Docs + evidence commit:** 本轮文档提交（见 PR head）
 **Earlier commits on this branch:** `42d698d` (第一版实现，53/8/6/7)、`60aa6cb` (海滩与跨区块种源，81/9/6/7)、`97cc08c` (审查 6153844802 五项，92/12/8/7)、`677b7f7` (对应文档与证据)、`2326361` (历史时间语义与植物记忆文件往返，103/12/8/7)、`f9ef9b4` (对应文档与 806 条证据)、`8d4c0d9` (跨区块历史时间感知，812 条)、`b966b27` (对应文档与证据)、`00b403e` (有界增量邻域回放，814 条)、`ddbd0d7` (对应文档与证据)
 
-本目录下的每一份日志、JSON 报告与截图都是 `166f1fa` 这棵树跑出来的；JSON 是这次 Godot 运行写入 `user://` 后逐字节复制过来的，未编辑内容。提交之后工作区干净，节点日志里仍写着同样的命令。PR 上的 head 才是权威。
+本目录下的每一份日志、JSON 报告与截图都是 `166f1fa` 这棵树的代码跑出来的；在本分支（模板清理）里同一份代码位于 `godot/`，经合并提交 `137e167` 引入，日志即以该工作目录重跑。JSON 是这次 Godot 运行写入 `user://` 后逐字节复制过来的，未编辑内容。提交之后工作区干净，节点日志里仍写着同样的命令。PR 上的 head 才是权威。
 
 Engine: Godot Engine `v4.7.2.stable.official.ed1daf0bf` (Windows 10)
 Binary: `D:/工具/Godot_v4.7.2-stable_win64_console.exe`
-Working directory: `E:/Unbroken-Frontier/maaack's-game-template`
+Working directory: `E:/Unbroken-Frontier/godot`
 Evidence dir: `E:/Unbroken-Frontier/docs/technical/evidence/issue-21`
 
 每份 `*.stdout.log` 末尾一行是 `exit=<code> cmd=<完整命令>`。
@@ -135,4 +135,4 @@ JSON 报告由测试驱动写入 `user://plant_ecology_*_report.json`，随后�
 - 生态 fixture（`eco_legacy` / `eco_broken` / `eco_bad_*` / `eco_legacy_v2`）每次跑 `full` 都会重写；
   `legacy` 模式最后会重存 `eco_legacy`，所以**顺序必须是 full → legacy → broken**。
 - 新增的 `eco_fog_a` / `eco_fog_b` 槽由 `full` 自己写入，不依赖手工 fixture。
-- 所有槽位在 `%APPDATA%/Godot/app_userdata/Maaack's Game Template/saves/` 下。
+- 所有槽位在 `%APPDATA%/Godot/app_userdata/Unbroken Frontier/saves/` 下。模板项目名 `Maaack's Game Template` 对应的旧目录只属于重命名前的历史运行，不再用于复现。

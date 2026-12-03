@@ -80,7 +80,7 @@
 
 ```bash
 G="D:/工具/Godot_v4.7.2-stable_win64_console.exe"
-P="E:/Unbroken-Frontier/maaack's-game-template"
+P="E:/Unbroken-Frontier/godot"
 E="E:/Unbroken-Frontier/docs/technical/evidence/mvp02b"
 
 # 全量（headless）

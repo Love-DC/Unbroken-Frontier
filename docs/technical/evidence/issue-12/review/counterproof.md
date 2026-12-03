@@ -4,7 +4,7 @@
 
 方法：在最终代码上临时改回错误实现 → 只跑导航套件 → 保存失败日志 → 用备份文件还原 → `md5sum` 校验一致 → 再跑正式套件。正式日志只来自还原后的工作树。
 
-命令（工作目录 `E:/Unbroken-Frontier/maaack's-game-template`，Godot `4.7.2.stable.official.ed1daf0bf`）：
+命令（工作目录 `E:/Unbroken-Frontier/godot`，Godot `4.7.2.stable.official.ed1daf0bf`）：
 
 ```
 "D:/工具/Godot_v4.7.2-stable_win64_console.exe" --headless --path . \

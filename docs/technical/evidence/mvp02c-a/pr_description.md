@@ -181,7 +181,7 @@ MVP-02C-A「建筑与研究基础」，MVP-02C 的第一个可交付切片。只
 
 ```bash
 G="D:/工具/Godot_v4.7.2-stable_win64_console.exe"
-P="E:/Unbroken-Frontier/maaack's-game-template"
+P="E:/Unbroken-Frontier/godot"
 E="E:/Unbroken-Frontier/docs/technical/evidence/mvp02c-a"
 S="res://scenes/dev/building_research_test.tscn"
 

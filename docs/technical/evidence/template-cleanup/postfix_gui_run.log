@@ -1,0 +1,141 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[VERIFY] engine=4.7.2-stable (official)
+[VERIFY] os=Windows
+[VERIFY] window=(1280, 720)
+[VERIFY] PASS main menu is the default scene
+[VERIFY] main_scene=res://scenes/menus/main_menu/main_menu.tscn
+[VERIFY] PASS no Godot logo opening scene | res://scenes/menus/main_menu/main_menu.tscn
+[VERIFY] PASS no demo example level is loaded | res://scenes/menus/main_menu/main_menu.tscn
+[VERIFY] title=Unbroken Frontier
+[VERIFY] PASS main menu title is Unbroken Frontier | Unbroken Frontier
+[VERIFY] PASS main menu shows the NewGame button
+[VERIFY] PASS main menu shows the Options button
+[VERIFY] PASS main menu shows the Credits button
+[VERIFY] PASS main menu shows the Exit button
+[VERIFY] click Options rect=[P: (576.0, 385.0), S: (128.0, 31.0)] center=(640.0, 400.5)
+[VERIFY] PASS options window opens from the main menu
+[VERIFY] PASS options window has five tabs | tabs=5
+[VERIFY] PASS tab titles are Controls/Inputs/Audio/Video/Game | ["Controls", "Inputs", "Audio", "Video", "Game"]
+[VERIFY] PASS mouse click selects tab 0 (Controls) | current_tab=0
+[VERIFY] PASS mouse click selects tab 1 (Inputs) | current_tab=1
+[VERIFY] PASS mouse click selects tab 2 (Audio) | current_tab=2
+[VERIFY] PASS mouse click selects tab 3 (Video) | current_tab=3
+[VERIFY] PASS mouse click selects tab 4 (Game) | current_tab=4
+[VERIFY] game tab empty state=No game-specific settings are available yet.
+[VERIFY] PASS Game tab shows the no-settings empty state | No game-specific settings are available yet.
+[VERIFY] PASS Game tab no longer instantiates ResetGameControl
+[VERIFY] PASS Game tab has no Reset button | []
+[VERIFY] PASS game_options_menu.gd is attached and parsed | (res://scenes/menus/options_menu/game/game_options_menu.gd):<GDScript#-9223371978704943449>
+[VERIFY] click options Back rect=[P: (16.0, 673.0), S: (40.0, 31.0)] center=(36.0, 688.5)
+[VERIFY] PASS options window closes
+[VERIFY] click Credits rect=[P: (576.0, 432.0), S: (128.0, 31.0)] center=(640.0, 447.5)
+WARNING: This control can grab focus only when screen reader is active. Use set_focus_mode() and set_focus_behavior_recursive() to allow a control to get focus. Use get_tree().is_accessibility_enabled() to check screen-reader state.
+   at: grab_focus (scene/gui/control.cpp:3005)
+   GDScript backtrace (most recent call first):
+       [0] _on_visibility_changed (res://scenes/credits/scrollable_credits.gd:15)
+[VERIFY] PASS credits window opens
+[VERIFY] PASS credits label exists
+[VERIFY] credits chars=1864 lines=40
+[VERIFY] PASS credits text is populated from ATTRIBUTION.md | chars=1864
+[VERIFY] PASS credits text has no literal markdown emphasis | double-asterisk=0 double-underscore=0
+[VERIFY] PASS credits text has no unresolved markdown image syntax
+[VERIFY] PASS credits text has no broken image tags
+[VERIFY] PASS credits text names Unbroken Frontier
+[VERIFY] credits scroll max=1029.0 page=645.0
+[VERIFY] PASS credits content is taller than the view (scrollable)
+[VERIFY] credits scroll_offset 0.0 -> 242.0
+[VERIFY] PASS credits scrolls with the mouse wheel | 0.0 -> 242.0
+[VERIFY] click credits Back rect=[P: (16.0, 673.0), S: (40.0, 31.0)] center=(36.0, 688.5)
+[VERIFY] PASS credits window closes
+[VERIFY] click Enter Colony rect=[P: (576.0, 338.0), S: (128.0, 31.0)] center=(640.0, 353.5)
+[VERIFY] PASS Enter Colony loads ColonyWorld
+[VERIFY] streamer active=49 loaded=49 disk=16
+[VERIFY] fog explored=314 revealed=314
+[VERIFY] PASS chunks are streaming | 49
+[VERIFY] PASS colonists are present | count=2
+[VERIFY] PASS fog has explored tiles | 314
+[VERIFY] PASS a save was loaded (world_time > 2.5) | world_time=4.911
+[VERIFY] PASS HUD is present
+[VERIFY] PASS ore and plant overlays are attached
+[VERIFY] PASS camera is current
+[VERIFY] move order accepted for offset (400.0, 0.0)
+[VERIFY] PASS a colonist accepts a move order
+[VERIFY] pre-pause world_time 5.52 -> 6.03 colonist (81.53627, 24.0) -> (129.1049, 24.0)
+[VERIFY] PASS world_time advances while running | 5.52 -> 6.03
+[VERIFY] PASS colonist moves while running | (81.53627, 24.0) -> (129.1049, 24.0)
+[VERIFY] PASS Esc opens the pause menu
+[VERIFY] PASS tree is paused
+[VERIFY] pause menu rect=[P: (-128.0, -155.0), S: (256.0, 312.0)] parent=/root/ColonyWorld/PauseMenuPopupParent parent_class=CanvasLayer
+[VERIFY] pause menu offsets=(-768.0,-515.0,-512.0,-203.0) anchors=(0.50,0.50,0.50,0.50) size=(256.0, 312.0) script=res://scenes/windows/pause_menu.gd base=res://addons/maaacks_game_template/base/nodes/windows/popup_window_panel.gd
+[VERIFY] pause menu has _popup_open_coroutine=true
+[VERIFY] FAIL D1 committed code: pause menu fully inside the 1280x720 viewport | [P: (-128.0, -155.0), S: (256.0, 312.0)]
+[VERIFY] FAIL D1 committed code: pause menu centered | center=(0.0, 1.0)
+[VERIFY] while the popup is off-screen, RestartConfirmation rect=[P: (-80.0, -137.5), S: (160.0, 277.0)] inside=false
+[VERIFY] while the popup is off-screen, MainMenuConfirmation rect=[P: (-110.0, -267.5), S: (220.0, 537.0)] inside=false
+[VERIFY] while the popup is off-screen, ExitConfirmation rect=[P: (-80.0, -198.5), S: (160.0, 399.0)] inside=false
+[VERIFY] DIAG manually recentered the pause popup: rect=[P: (512.0, 204.0), S: (256.0, 312.0)] offsets=(-80.0,-142.0)
+[VERIFY] PASS DIAG pause menu centered after a manual recenter | [P: (512.0, 204.0), S: (256.0, 312.0)]
+[VERIFY] click pause Restart rect=[P: (528.0, 314.0), S: (224.0, 31.0)] center=(640.0, 329.5)
+[VERIFY] PASS restart confirmation opens
+[VERIFY] restart confirmation rect=[P: (560.0, 298.0), S: (160.0, 123.0)]
+[VERIFY] PASS restart confirmation inside the viewport | [P: (560.0, 298.0), S: (160.0, 123.0)]
+[VERIFY] click restart Cancel rect=[P: (576.0, 374.0), S: (40.0, 31.0)] center=(596.0, 389.5)
+[VERIFY] PASS pause menu stays paused after cancelling restart
+[VERIFY] paused world_time 6.027 -> 6.027 colonist (129.1049, 24.0) -> (129.1049, 24.0) explored 349 -> 349 revealed 349 -> 349
+[VERIFY] PASS pause freezes world_time | 6.027 -> 6.027
+[VERIFY] PASS pause freezes colonist movement | (129.1049, 24.0) -> (129.1049, 24.0)
+[VERIFY] PASS pause freezes fog exploration counters | explored 349 -> 349 revealed 349 -> 349
+[VERIFY] click pause Options rect=[P: (528.0, 361.0), S: (224.0, 31.0)] center=(640.0, 376.5)
+[VERIFY] PASS pause options window opens
+[VERIFY] pause options rect=[P: (0.0, 0.0), S: (1280.0, 720.0)]
+[VERIFY] click pause options Back rect=[P: (16.0, 673.0), S: (40.0, 31.0)] center=(36.0, 688.5)
+[VERIFY] PASS still paused after closing pause options
+[VERIFY] PASS world_time still frozen after pause options | 6.027 -> 6.027
+[VERIFY] click pause Resume rect=[P: (528.0, 267.0), S: (224.0, 31.0)] center=(640.0, 282.5)
+[VERIFY] PASS clicking Resume unpauses | paused=false
+[VERIFY] PASS pause menu is hidden after Resume
+[VERIFY] resumed world_time 6.451 -> 7.458 colonist (168.0, 24.0) -> (262.2598, 24.0)
+[VERIFY] PASS world_time advances after Resume | 6.451 -> 7.458
+[VERIFY] move order accepted for offset (-400.0, 0.0)
+[VERIFY] PASS colonist moves again after Resume (new move order) | (262.2598, 24.0) -> (205.4611, 24.0)
+[VERIFY] PASS Esc reopens the pause menu
+[VERIFY] click pause Main Menu rect=[P: (528.0, 408.0), S: (224.0, 31.0)] center=(640.0, 423.5)
+[VERIFY] PASS main menu confirmation opens
+[VERIFY] main menu confirmation rect=[P: (530.0, 298.0), S: (220.0, 123.0)]
+[VERIFY] PASS main menu confirmation inside the viewport | [P: (530.0, 298.0), S: (220.0, 123.0)]
+[VERIFY] click confirm main menu rect=[P: (632.0, 374.0), S: (71.0, 31.0)] center=(667.5, 389.5)
+WARNING: Adding 'MainMenuConfirmation' as child to 'PauseMenu' will make owner 'PauseMenu' inconsistent. Consider unsetting the owner beforehand.
+   at: add_child (scene/main/node.cpp:1728)
+[VERIFY] PASS confirming Main Menu returns to the main menu
+[VERIFY] PASS returning to the main menu unpauses the tree
+[VERIFY] click main menu Exit rect=[P: (576.0, 479.0), S: (128.0, 31.0)] center=(640.0, 494.5)
+[VERIFY] PASS main menu exit confirmation opens
+[VERIFY] main menu exit confirmation rect=[P: (490.0, 280.0), S: (300.0, 160.0)]
+[VERIFY] PASS main menu exit confirmation inside the viewport | [P: (490.0, 280.0), S: (300.0, 160.0)]
+[VERIFY] click main menu exit Cancel rect=[P: (576.0, 393.0), S: (40.0, 31.0)] center=(596.0, 408.5)
+[VERIFY] PASS cancelling the exit confirmation keeps the main menu
+[VERIFY] click Enter Colony (second time) rect=[P: (576.0, 338.0), S: (128.0, 31.0)] center=(640.0, 353.5)
+[VERIFY] PASS second colony entry works
+[VERIFY] PASS pause menu opens on the second entry
+[VERIFY] second entry pause rect=[P: (-128.0, -155.0), S: (256.0, 312.0)]
+[VERIFY] FAIL D1 committed code: pause menu centered on the second entry | [P: (-128.0, -155.0), S: (256.0, 312.0)]
+[VERIFY] DIAG recentered the second-entry pause popup: rect=[P: (512.0, 204.0), S: (256.0, 312.0)]
+[VERIFY] click pause Exit rect=[P: (528.0, 455.0), S: (224.0, 31.0)] center=(640.0, 470.5)
+[VERIFY] PASS exit confirmation opens
+[VERIFY] exit confirmation rect=[P: (560.0, 298.0), S: (160.0, 123.0)]
+[VERIFY] PASS exit confirmation inside the viewport | [P: (560.0, 298.0), S: (160.0, 123.0)]
+[VERIFY] click exit Cancel rect=[P: (576.0, 374.0), S: (40.0, 31.0)] center=(596.0, 389.5)
+[VERIFY] PASS cancelling exit keeps the pause menu
+[VERIFY] click pause Exit (second time) rect=[P: (528.0, 455.0), S: (224.0, 31.0)] center=(640.0, 470.5)
+[VERIFY] PASS exit confirmation reopens
+[VERIFY] exit confirmation confirm-button rect=[P: (560.0, 298.0), S: (160.0, 123.0)]
+[VERIFY] SUMMARY passed=72 total=75 failures=3
+[VERIFY] EXIT-CONFIRM clicking the confirm button; the process must exit
+[VERIFY] exit confirm button rect=[P: (632.0, 374.0), S: (71.0, 31.0)]
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

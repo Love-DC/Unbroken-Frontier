@@ -1,2 +1,0 @@
-ERROR: Capture not registered: 'beehave'.
-   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

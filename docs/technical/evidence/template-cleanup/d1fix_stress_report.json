@@ -1,0 +1,214 @@
+{
+  "checks": [
+    {
+      "detail": "",
+      "label": "main menu reached",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "colony reached (entry 1)",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 1 cycle 1: pause menu open",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "entry 1 cycle 1: pause menu centered and inside the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 1 cycle 1: restart confirmation open",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 1 cycle 1: still paused after cancelling",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "entry 1 cycle 1: Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "3.899 -> 4.925",
+      "label": "entry 1 cycle 1: world_time advances",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 1 cycle 2: pause menu open",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "entry 1 cycle 2: pause menu centered and inside the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 1 cycle 2: restart confirmation open",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 1 cycle 2: still paused after cancelling",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "entry 1 cycle 2: Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "4.925 -> 5.952",
+      "label": "entry 1 cycle 2: world_time advances",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 1 cycle 3: pause menu open",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "entry 1 cycle 3: pause menu centered and inside the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 1 cycle 3: restart confirmation open",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 1 cycle 3: still paused after cancelling",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "entry 1 cycle 3: Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "5.952 -> 6.982",
+      "label": "entry 1 cycle 3: world_time advances",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 1: returned to the main menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "colony reached (entry 2)",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 2 cycle 1: pause menu open",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "entry 2 cycle 1: pause menu centered and inside the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 2 cycle 1: restart confirmation open",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 2 cycle 1: still paused after cancelling",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "entry 2 cycle 1: Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "4.019 -> 5.046",
+      "label": "entry 2 cycle 1: world_time advances",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 2 cycle 2: pause menu open",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "entry 2 cycle 2: pause menu centered and inside the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 2 cycle 2: restart confirmation open",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 2 cycle 2: still paused after cancelling",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "entry 2 cycle 2: Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "5.046 -> 6.076",
+      "label": "entry 2 cycle 2: world_time advances",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 2 cycle 3: pause menu open",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "label": "entry 2 cycle 3: pause menu centered and inside the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 2 cycle 3: restart confirmation open",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 2 cycle 3: still paused after cancelling",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "label": "entry 2 cycle 3: Resume unpauses",
+      "ok": true
+    },
+    {
+      "detail": "6.076 -> 7.103",
+      "label": "entry 2 cycle 3: world_time advances",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "entry 2: returned to the main menu",
+      "ok": true
+    }
+  ],
+  "engine": "4.7.2-stable (official)",
+  "failures": [],
+  "os": "10.0.26300",
+  "passed": 41,
+  "total": 41
+}

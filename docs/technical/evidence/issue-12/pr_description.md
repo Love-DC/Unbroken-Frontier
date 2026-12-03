@@ -26,7 +26,7 @@ PR 保持 open；不关闭 Issue #12，不合并，不推 main。
 
 ### 测试命令与真实结果
 
-Godot `4.7.2.stable.official.ed1daf0bf`，Windows 10；`G=D:/工具/Godot_v4.7.2-stable_win64_console.exe`，`P=E:/Unbroken-Frontier/maaack's-game-template`。
+Godot `4.7.2.stable.official.ed1daf0bf`，Windows 10；`G=D:/工具/Godot_v4.7.2-stable_win64_console.exe`，`P=E:/Unbroken-Frontier/godot`。
 
 ```
 "$G" --headless --path "$P" res://scenes/dev/navigation_test.tscn                 # 31/31

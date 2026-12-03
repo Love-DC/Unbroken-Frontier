@@ -8,26 +8,26 @@ Godot：4.7.2-stable official，Windows，gl_compatibility
 ## 本轮命令
 
 ```text
-"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/maaack's-game-template" \
+"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/godot" \
   --scene "res://scenes/dev/colony_exploration_test.tscn" \
   -- --uf-mvp-auto --uf-mvp-speed=9000
 
-"<GODOT_CONSOLE>" --path "E:/Unbroken-Frontier/maaack's-game-template" \
+"<GODOT_CONSOLE>" --path "E:/Unbroken-Frontier/godot" \
   --scene "res://scenes/dev/colony_exploration_test.tscn" \
   -- --uf-mvp-auto --uf-mvp-speed=9000 --uf-mvp-hud \
   --uf-mvp-shot-prefix="E:/Unbroken-Frontier/docs/technical/evidence/mvp01/final_rerun/shot_"
 
-"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/maaack's-game-template" \
+"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/godot" \
   --script "res://scripts/world/test_chunk_core.gd"
 
-"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/maaack's-game-template" \
+"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/godot" \
   --script "res://scripts/world/test_save_roundtrip.gd" -- --backend=native
-"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/maaack's-game-template" \
+"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/godot" \
   --script "res://scripts/world/test_save_roundtrip.gd" -- --backend=vecs
 
-"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/maaack's-game-template" \
+"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/godot" \
   --script "res://scripts/ecs/test_ecs_facade.gd" -- --backend=native --verbose
-"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/maaack's-game-template" \
+"<GODOT_CONSOLE>" --headless --path "E:/Unbroken-Frontier/godot" \
   --script "res://scripts/ecs/test_ecs_facade.gd" -- --backend=vecs --verbose
 ```
 

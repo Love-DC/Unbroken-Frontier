@@ -3,8 +3,8 @@ ERROR: [WorldSave:mvp02a_fail] cannot replace user://saves/mvp02a_fail/world.jso
    GDScript backtrace (most recent call first):
        [0] _fail (res://scripts/world/world_save.gd:225)
        [1] save_world (res://scripts/world/world_save.gd:192)
-       [2] _commit_session (res://scripts/dev/colony_exploration.gd:1896)
-       [3] save_slot (res://scripts/dev/colony_exploration.gd:1922)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:1904)
+       [3] save_slot (res://scripts/dev/colony_exploration.gd:1930)
        [4] _t8_save_failure (res://scripts/dev/persistence_driver.gd:630)
        [5] _ensure_session (res://scripts/dev/persistence_driver.gd:376)
        [6] _wait_frames (res://scripts/dev/persistence_driver.gd:96)
@@ -33,8 +33,8 @@ ERROR: [WorldSave:mvp02a_iso_bad] load failed: unsupported save version: 99 (sup
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:320)
        [1] load_world (res://scripts/world/world_save.gd:367)
-       [2] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:1948)
-       [3] save_slot (res://scripts/dev/colony_exploration.gd:1923)
+       [2] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:1956)
+       [3] save_slot (res://scripts/dev/colony_exploration.gd:1931)
        [4] _t11_slot_isolation (res://scripts/dev/persistence_driver.gd:841)
        [5] _wait_frames (res://scripts/dev/persistence_driver.gd:96)
 ERROR: [WorldSave:mvp02a_iso_c] cannot replace user://saves/mvp02a_iso_c/world.json (rename error 1)
@@ -42,9 +42,9 @@ ERROR: [WorldSave:mvp02a_iso_c] cannot replace user://saves/mvp02a_iso_c/world.j
    GDScript backtrace (most recent call first):
        [0] _fail (res://scripts/world/world_save.gd:225)
        [1] save_world (res://scripts/world/world_save.gd:192)
-       [2] _commit_session (res://scripts/dev/colony_exploration.gd:1896)
-       [3] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:1934)
-       [4] save_slot (res://scripts/dev/colony_exploration.gd:1923)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:1904)
+       [3] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:1942)
+       [4] save_slot (res://scripts/dev/colony_exploration.gd:1931)
        [5] _t11_slot_isolation (res://scripts/dev/persistence_driver.gd:852)
        [6] _wait_frames (res://scripts/dev/persistence_driver.gd:96)
 ERROR: [WorldSave:mvp02a_rb_y] cannot replace user://saves/mvp02a_rb_y/world.json (rename error 1)
@@ -52,9 +52,9 @@ ERROR: [WorldSave:mvp02a_rb_y] cannot replace user://saves/mvp02a_rb_y/world.jso
    GDScript backtrace (most recent call first):
        [0] _fail (res://scripts/world/world_save.gd:225)
        [1] save_world (res://scripts/world/world_save.gd:192)
-       [2] _commit_session (res://scripts/dev/colony_exploration.gd:1896)
-       [3] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:1980)
-       [4] save_slot (res://scripts/dev/colony_exploration.gd:1923)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:1904)
+       [3] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:1988)
+       [4] save_slot (res://scripts/dev/colony_exploration.gd:1931)
        [5] _t12_target_commit_rollback (res://scripts/dev/persistence_driver.gd:888)
        [6] _ensure_session (res://scripts/dev/persistence_driver.gd:376)
        [7] _wait_frames (res://scripts/dev/persistence_driver.gd:96)
@@ -94,5 +94,3 @@ ERROR: [WorldSave:mvp02a_strict_frac] load failed: modified_chunks[1] does not d
        [3] _run_full (res://scripts/dev/persistence_driver.gd:398)
        [4] _t12_target_commit_rollback (res://scripts/dev/persistence_driver.gd:908)
        [5] _wait_frames (res://scripts/dev/persistence_driver.gd:96)
-ERROR: Capture not registered: 'beehave'.
-   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

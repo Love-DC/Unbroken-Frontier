@@ -1,0 +1,42 @@
+engine=4.7.2-stable (official) os=10.0.26300
+PASS main menu reached
+PASS colony reached (entry 1)
+PASS entry 1 cycle 1: pause menu open
+PASS entry 1 cycle 1: pause menu centered and inside the viewport
+PASS entry 1 cycle 1: restart confirmation open
+PASS entry 1 cycle 1: still paused after cancelling
+PASS entry 1 cycle 1: Resume unpauses
+PASS entry 1 cycle 1: world_time advances
+PASS entry 1 cycle 2: pause menu open
+PASS entry 1 cycle 2: pause menu centered and inside the viewport
+PASS entry 1 cycle 2: restart confirmation open
+PASS entry 1 cycle 2: still paused after cancelling
+PASS entry 1 cycle 2: Resume unpauses
+PASS entry 1 cycle 2: world_time advances
+PASS entry 1 cycle 3: pause menu open
+PASS entry 1 cycle 3: pause menu centered and inside the viewport
+PASS entry 1 cycle 3: restart confirmation open
+PASS entry 1 cycle 3: still paused after cancelling
+PASS entry 1 cycle 3: Resume unpauses
+PASS entry 1 cycle 3: world_time advances
+PASS entry 1: returned to the main menu
+PASS colony reached (entry 2)
+PASS entry 2 cycle 1: pause menu open
+PASS entry 2 cycle 1: pause menu centered and inside the viewport
+PASS entry 2 cycle 1: restart confirmation open
+PASS entry 2 cycle 1: still paused after cancelling
+PASS entry 2 cycle 1: Resume unpauses
+PASS entry 2 cycle 1: world_time advances
+PASS entry 2 cycle 2: pause menu open
+PASS entry 2 cycle 2: pause menu centered and inside the viewport
+PASS entry 2 cycle 2: restart confirmation open
+PASS entry 2 cycle 2: still paused after cancelling
+PASS entry 2 cycle 2: Resume unpauses
+PASS entry 2 cycle 2: world_time advances
+PASS entry 2 cycle 3: pause menu open
+PASS entry 2 cycle 3: pause menu centered and inside the viewport
+PASS entry 2 cycle 3: restart confirmation open
+PASS entry 2 cycle 3: still paused after cancelling
+PASS entry 2 cycle 3: Resume unpauses
+PASS entry 2 cycle 3: world_time advances
+PASS entry 2: returned to the main menu

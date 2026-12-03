@@ -15,7 +15,7 @@ file and pr_description.md); the PR's live head from GitHub is authoritative.
 
 Engine: Godot Engine v4.7.2.stable.official.ed1daf0bf (Windows 10)
 Binary: D:/工具/Godot_v4.7.2-stable_win64_console.exe
-Working directory: E:/Unbroken-Frontier/maaack's-game-template
+Working directory: E:/Unbroken-Frontier/godot
 
 Exact commands (each log ends with "exit=<code> cmd=<args>"):
 

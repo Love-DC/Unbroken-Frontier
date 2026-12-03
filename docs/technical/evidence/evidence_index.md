@@ -8,7 +8,7 @@
 - `commit0_import.log`： Godot 资源导入，退出码 0。
 - `commit0_editor_headless.log`：headless 编辑器扫描，退出码 0。
 - `commit0_f5.log`：F5 主场景运行，含 `[vortarisecs] world created`。
-- `commit0_f5.png`：opening.tscn 运行截图。
+- `commit0_f5.png`：历史 opening.tscn 运行截图（该模板场景已在模板清理中移除；当前入口见 `template-cleanup/`）。
 - `commit0_shot.log`：截图命令日志。
 - `commit0_plugin_check.md`：autoload UID 落点、9 个启用插件、错误扫描结论。
 
