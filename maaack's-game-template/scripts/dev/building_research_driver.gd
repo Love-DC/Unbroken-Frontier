@@ -495,7 +495,10 @@ func _run_migration_checks() -> void:
 	var v1_rewritten: bool = bool(v1_ws.call("save_world", Vector2i(0, 0), 0.0, {}, [], v1_result.get("exploration", {}), v1_colony))
 	_check("migrate_v1_resave_ok", v1_rewritten, str(v1_ws.call("last_save_error")))
 	var v1_raw: Dictionary = _read_raw_slot(LEGACY_SLOT)
-	_check("migrate_v1_resave_is_v3", int(v1_raw.get("version", -1)) == 3 and int((v1_raw.get("exploration", {}) as Dictionary).get("version", -1)) == 2, "v3 root and v2 exploration")
+	# The caller hands over the raw version 1 payload; save_world normalises it
+	# through ExplorationState, so the file must come back at the current schema
+	# version (3 since Issue #21 added the plant snapshot field).
+	_check("migrate_v1_resave_is_v3", int(v1_raw.get("version", -1)) == 3 and int((v1_raw.get("exploration", {}) as Dictionary).get("version", -1)) == 3, "v3 root and v3 exploration (normalised)")
 
 
 func _run_save_failure_checks() -> void:

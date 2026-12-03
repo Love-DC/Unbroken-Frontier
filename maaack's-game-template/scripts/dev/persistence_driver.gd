@@ -153,16 +153,24 @@ func _streams_idle() -> bool:
 
 
 ## Read one tile out of the real save file through a brand new WorldSave.
+## `last_file_error` keeps the load error for the assertion message: a silent
+## LOAD_FAILED tells a reviewer nothing about *why* an untouched slot refused to
+## open.
+var last_file_error: String = ""
+
 func _file_tile(slot: String, c: Vector2i, local: Vector2i) -> int:
 	var ws: Object = WorldSaveScript.new(slot)
 	var result: Dictionary = ws.call("load_world")
 	if not bool(result.get("ok", false)):
+		last_file_error = str(result.get("error", ""))
 		return LOAD_FAILED
+	last_file_error = ""
 	var key: String = ChunkCoordsScript.chunk_key(c)
 	if not bool(ws.call("has_modified_chunk", key)):
 		return CHUNK_MISSING
 	var data: Object = ws.call("load_modified_chunk", key)
 	if data == null:
+		last_file_error = "chunk %s could not be rebuilt" % key
 		return CHUNK_MISSING
 	return int(data.call("get_tile", local))
 
@@ -174,6 +182,54 @@ func _file_chunk_keys(slot: String) -> Array:
 	if not bool(result.get("ok", false)):
 		return []
 	return ws.call("modified_keys")
+
+
+## Raw chunk records of a save file keyed by chunk key. _file_chunk_keys() cannot
+## tell a terrain record from an ecology-only (terrain-free) one, and the plant
+## layer writes the latter for chunks the player only walked past.
+func _file_records(slot: String) -> Dictionary:
+	var records: Dictionary = {}
+	var f: FileAccess = FileAccess.open("user://saves/%s/world.json" % slot, FileAccess.READ)
+	if f == null:
+		return records
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return records
+	for item in ((parsed as Dictionary).get("modified_chunks", []) as Array):
+		if typeof(item) == TYPE_DICTIONARY:
+			records[str((item as Dictionary).get("key", ""))] = item
+	return records
+
+
+## A record that carries terrain, i.e. a chunk a player actually edited, as
+## opposed to a sparse ecology record whose terrain is regenerated on load.
+func _record_has_terrain(record: Variant) -> bool:
+	if typeof(record) != TYPE_DICTIONARY:
+		return false
+	return (record as Dictionary).has("tiles_b64") and not bool((record as Dictionary).get("ecology_only", false))
+
+
+## Sorted keys of the records that carry terrain.
+func _terrain_keys(records: Dictionary) -> Array:
+	var keys: Array = []
+	for key in records.keys():
+		if _record_has_terrain(records[key]):
+			keys.append(str(key))
+	keys.sort()
+	return keys
+
+
+## True when every record except `keep` is a sparse, terrain-free ecology record.
+func _sparse_only_except(records: Dictionary, keep: String) -> bool:
+	for key in records.keys():
+		if str(key) == keep:
+			continue
+		if _record_has_terrain(records[key]):
+			return false
+		if not bool((records[key] as Dictionary).get("ecology_only", false)):
+			return false
+	return true
 
 
 func _remove_path(path: String) -> void:
@@ -717,16 +773,40 @@ func _t11_slot_isolation() -> void:
 	_check("t11_b_save", bool(_controller.call("save_slot", SLOT_B)), str(_controller.call("last_save_error")))
 
 	# 7. A new WorldSave(A) reads the real file: A keeps its own edits only.
+	#
+	# Since Issue #21 the plant layer persists ambient ecology through sparse
+	# terrain-free records, so A's file legitimately lists chunks that A merely
+	# simulated -- what must never travel between slots is an *edit*. The
+	# assertion therefore moved from "no other key at all" to the invariant it
+	# was standing in for: exactly one chunk carries terrain (A's own), every
+	# other record is sparse, and reading B's chunk out of A gives A's
+	# deterministic baseline instead of B's edit.
 	var a_keys: Array = _file_chunk_keys(SLOT_A)
+	var a_records: Dictionary = _file_records(SLOT_A)
 	_check("t11_a_file_keeps_first_edit", _file_tile(SLOT_A, chunk_a, tile_a) == VALUE_A, "tile")
 	_check("t11_a_file_keeps_unsaved_edit", _file_tile(SLOT_A, chunk_a, tile_a_unsaved) == VALUE_A_UNSAVED, "tile")
-	_check("t11_a_file_only_own_chunk", a_keys.has(key_a) and not a_keys.has(key_b), str(a_keys))
+	_check("t11_a_file_only_own_chunk", _terrain_keys(a_records) == [key_a], str(_terrain_keys(a_records)))
+	_check("t11_a_file_other_records_sparse", _sparse_only_except(a_records, key_a), "%d records, %d with terrain" % [a_records.size(), _terrain_keys(a_records).size()])
+	# Whether A's simulation happened to stage B's chunk is timing dependent, so
+	# "absent" is as legal as "present but baseline": what must never appear is
+	# B's edited value.
+	var a_sees_b_tile: int = _file_tile(SLOT_A, chunk_b, tile_b)
+	var a_b_tile_error: String = last_file_error
+	var a_b_baseline: int = _generated_tile(chunk_b, tile_b)
+	_check("t11_a_file_has_no_b_terrain",
+		a_sees_b_tile == CHUNK_MISSING or a_sees_b_tile == a_b_baseline,
+		"tile=%d (B wrote %d, A's baseline %d) %s" % [a_sees_b_tile, VALUE_B, a_b_baseline, a_b_tile_error])
+	_check("t11_a_keys_contain_own_chunk", a_keys.has(key_a), str(a_keys))
 
 	# 8. A new WorldSave(B) reads the real file: B only has its own edit.
 	var b_keys: Array = _file_chunk_keys(SLOT_B)
+	var b_records: Dictionary = _file_records(SLOT_B)
 	_check("t11_b_file_keeps_own_edit", _file_tile(SLOT_B, chunk_b, tile_b) == VALUE_B, "tile")
-	_check("t11_b_file_only_own_chunk", b_keys.has(key_b) and not b_keys.has(key_a), str(b_keys))
-	_check("t11_b_file_has_no_a_tile", _file_tile(SLOT_B, chunk_a, tile_a) == CHUNK_MISSING, "chunk missing in B")
+	_check("t11_b_file_only_own_chunk", _terrain_keys(b_records) == [key_b], str(_terrain_keys(b_records)))
+	_check("t11_b_file_other_records_sparse", _sparse_only_except(b_records, key_b), "%d records, %d with terrain" % [b_records.size(), _terrain_keys(b_records).size()])
+	var b_sees_a_tile: int = _file_tile(SLOT_B, chunk_a, tile_a)
+	var a_baseline: int = _generated_tile(chunk_a, tile_a)
+	_check("t11_b_file_has_no_a_tile", b_sees_a_tile == CHUNK_MISSING or b_sees_a_tile == a_baseline, "tile=%d (A wrote %d, baseline %d)" % [b_sees_a_tile, VALUE_A, a_baseline])
 
 	# 9. Switch back and forth: in-memory chunks follow the slot too.
 	_check("t11_switch_back_to_a", bool(_controller.call("save_slot", SLOT_A)), str(_controller.call("last_switch_error")))

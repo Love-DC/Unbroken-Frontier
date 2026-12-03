@@ -1,0 +1,82 @@
+{
+  "checks": {
+    "shot_corrupted": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/issue-21/eco_corrupted.png",
+      "ok": true
+    },
+    "shot_corruption_drawn": {
+      "detail": "kind=corrupted cleared=12",
+      "ok": true
+    },
+    "shot_fixture_cell": {
+      "detail": "tile=(36, 100) species=wild vegetation",
+      "ok": true
+    },
+    "shot_harvested": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/issue-21/eco_harvested.png",
+      "ok": true
+    },
+    "shot_harvested_is_young": {
+      "detail": "kind=vegetation_young biomass=0.0",
+      "ok": true
+    },
+    "shot_plant_visible": {
+      "detail": "kind=vegetation_mature",
+      "ok": true
+    },
+    "shot_plants": {
+      "detail": "E:/Unbroken-Frontier/docs/technical/evidence/issue-21/eco_plants.png",
+      "ok": true
+    }
+  },
+  "ecology": {
+    "active_chunks": 38,
+    "backlog": 0,
+    "baseline_cache_limit": 256,
+    "baseline_cache_size": 0,
+    "baseline_evicted_total": 0,
+    "chunks": 2,
+    "corruption_cleared_total": 12,
+    "grown": 336,
+    "grown_total": 2191,
+    "history_budget": 4,
+    "history_budget_deferred": 0,
+    "history_budget_deferred_total": 0,
+    "history_slices": 0,
+    "history_view_created": 0,
+    "history_view_created_total": 0,
+    "history_views": 0,
+    "initialized": 2,
+    "last_tick": {
+      "active_chunks": 38,
+      "backlog": 0,
+      "chunks": 2,
+      "grown": 336,
+      "history_budget": 4,
+      "history_budget_deferred": 0,
+      "history_slices": 0,
+      "history_view_created": 0,
+      "initialized": 2,
+      "slices": 0,
+      "spreads": 0
+    },
+    "plant_erased_ops": 0,
+    "plant_overlay_attached": true,
+    "plant_set_ops": 126,
+    "slices": 0,
+    "spreads": 0,
+    "spreads_total": 0,
+    "ticks": 6,
+    "timing": "player",
+    "world_time": 1.58850933333333
+  },
+  "ecology_generator": 2,
+  "ecology_schema": 1,
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "mode": "shot",
+  "ok": true,
+  "seed": 20261130,
+  "total": 7,
+  "world_time": 1.58850933333333
+}

@@ -24,6 +24,7 @@ const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
+const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
@@ -34,6 +35,16 @@ const LEGACY_VERSION: int = 1
 ## Version 2 introduced the surface resource channels; still loadable and
 ## migrated to version 3 in memory.
 const V2_VERSION: int = 2
+## Issue #21 adds the plant layer as an optional channel inside version 3, the
+## same way work settings were added: the root marker says whether this file
+## knows about ecology at all. Absent marker = a file written before the plant
+## layer existed, whose baseline is rebuilt deterministically; present marker =
+## every modified chunk record must carry a decodable ecology payload.
+const ECOLOGY_VERSION: int = 1
+## Must track PlantEcology.GENERATOR_VERSION: the distribution algorithm decides
+## what the plant channel means, so a file written by a different algorithm
+## cannot be reinterpreted cell by cell.
+const ECOLOGY_GENERATOR_VERSION: int = 2
 ## Terrain version is intentionally unchanged by MVP-02B and MVP-02C-A.
 const GENERATOR_VERSION: int = 1
 const SURFACE_RESOURCE_GENERATOR_VERSION: int = 1
@@ -153,6 +164,8 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"exploration": exploration_payload,
 		"colony_state": colony_payload,
 		"work_settings": settings_payload,
+		"ecology_version": ECOLOGY_VERSION,
+		"ecology_generator_version": ECOLOGY_GENERATOR_VERSION,
 	}
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
 	var expected_buildings: int = int(colony.call("building_count"))
@@ -185,7 +198,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	# Disk state confirmed: only now is it safe to drop the dirty flags. The
 	# objects stay in _modified, so repeated saves still include them.
 	for key in _modified.keys():
-		(_modified[key] as Object).modified = false
+		(_modified[key] as Object).call("mark_persisted")
 	if colony_state != null:
 		colony_state.set("modified", false)
 
@@ -238,6 +251,16 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 	var chunks: Array = d.get("modified_chunks", [])
 	if chunks.size() != expected_chunks:
 		return {"ok": false, "error": "saved chunk count %d != expected %d" % [chunks.size(), expected_chunks]}
+	for record_v in chunks:
+		if not (record_v is Dictionary):
+			return {"ok": false, "error": "saved chunk record is not an object"}
+		var record: Dictionary = record_v as Dictionary
+		var sparse: bool = bool(record.get("ecology_only", false))
+		# Exactly one shape per record: full terrain, or terrain-free ecology.
+		if sparse == record.has("tiles_b64"):
+			return {"ok": false, "error": "saved chunk record has an ambiguous shape (ecology_only=%s)" % str(sparse)}
+		if sparse and not record.has("ecology"):
+			return {"ok": false, "error": "saved ecology-only chunk record lost its ecology payload"}
 	if not d.has("colony_state"):
 		return {"ok": false, "error": "saved file lost its colony state"}
 	var colony_probe: Object = ColonyStateScript.new()
@@ -253,6 +276,10 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 	var settings_check: Dictionary = _settings_match(settings_probe, expected_settings)
 	if not bool(settings_check.get("ok", false)):
 		return {"ok": false, "error": str(settings_check.get("error", "work settings changed on disk"))}
+	if int(d.get("ecology_version", -1)) != ECOLOGY_VERSION:
+		return {"ok": false, "error": "saved file lost its ecology version"}
+	if int(d.get("ecology_generator_version", -1)) != ECOLOGY_GENERATOR_VERSION:
+		return {"ok": false, "error": "saved file lost its ecology generator version"}
 	return {"ok": true}
 
 
@@ -378,6 +405,14 @@ func load_world() -> Dictionary:
 		return _load_fail("world_time is not a finite non-negative number")
 	data["world_time"] = saved_world_time
 
+	# Issue #21: the root marker decides whether the chunk records owe an ecology
+	# payload. Read before the chunks so a v3 file that lacks the marker is
+	# treated as pre-ecology instead of corrupt.
+	var ecology_check: Dictionary = _validate_ecology_marker(data, version)
+	if not bool(ecology_check.get("ok", false)):
+		return _load_fail(str(ecology_check.get("error", "invalid ecology marker")))
+	var legacy_ecology: bool = bool(ecology_check.get("legacy", true))
+
 	var colony_check: Dictionary = _validate_colony_state(data, version)
 	if not bool(colony_check.get("ok", false)):
 		return _load_fail(str(colony_check.get("error", "invalid colony state")))
@@ -406,10 +441,40 @@ func load_world() -> Dictionary:
 		var item: Variant = entries[i]
 		if not (item is Dictionary):
 			return _load_fail("modified_chunks[%d] is not an object (type %d)" % [i, typeof(item)])
+		# Sparse ecology record: "the terrain is exactly what the generator
+		# produces, only the plant channel differs". Rebuilding the terrain here
+		# is what keeps the record small AND what proves the claim -- a record
+		# that also shipped tiles would be an ambiguous duplicate shape.
+		if bool((item as Dictionary).get("ecology_only", false)):
+			if legacy_ecology:
+				return _load_fail("modified_chunks[%d] is an ecology-only record in a pre-ecology save" % i)
+			if (item as Dictionary).has("tiles_b64"):
+				return _load_fail("modified_chunks[%d] is marked ecology-only but also carries terrain" % i)
+			var record_coord: Variant = ChunkDataScript.coord_from_record(item)
+			if record_coord == null:
+				return _load_fail("modified_chunks[%d] is an ecology-only record with an invalid coord" % i)
+			var rebuilt: Object = ChunkGeneratorScript.generate(record_coord)
+			if not bool(rebuilt.call("deserialize_ecology", (item as Dictionary).get("ecology"))):
+				return _load_fail("modified_chunks[%d] ecology payload is missing or invalid" % i)
+			rebuilt.set("ecology_only_persisted", true)
+			var rebuilt_key: String = str(rebuilt.key)
+			if decoded.has(rebuilt_key):
+				return _load_fail("duplicate chunk record: " + rebuilt_key)
+			decoded[rebuilt_key] = rebuilt
+			continue
 		var chunk: Object = ChunkDataScript.new()
-		if not bool(chunk.call("deserialize", item, not migrating)):
+		if not bool(chunk.call("deserialize", item, not migrating, not legacy_ecology)):
 			if migrating:
 				return _load_fail("modified_chunks[%d] does not decode as a version %d record" % [i, LEGACY_VERSION])
+			# Name the channel that actually failed. A save that declares an
+			# ecology version and then ships a record without a decodable payload
+			# is a different bug from a broken terrain/ore channel, and the reader
+			# needs to know which one to fix.
+			var record: Dictionary = item as Dictionary
+			if not legacy_ecology and not record.has("ecology"):
+				return _load_fail("modified_chunks[%d] is missing its ecology payload" % i)
+			if not legacy_ecology and not bool(chunk.call("deserialize_ecology", record.get("ecology"))):
+				return _load_fail("modified_chunks[%d] ecology payload is invalid" % i)
 			return _load_fail("modified_chunks[%d] does not decode into a %dx%d chunk with resources" % [i, ChunkCoordsScript.CHUNK_SIZE, ChunkCoordsScript.CHUNK_SIZE])
 		if migrating:
 			# Rebuild only the resource channels that the old record really lacks;
@@ -428,6 +493,26 @@ func load_world() -> Dictionary:
 			return _load_fail("duplicate chunk record: " + key)
 		decoded[key] = chunk
 
+	# Pre-ecology file: rebuild the plant baseline from the generator and catch it
+	# up to the file's own world time. Nothing is invented -- the baseline is a
+	# pure function of seed + absolute coordinate, and the elapsed time comes from
+	# the save itself. The dispersal cursor starts at the ecological origin, so
+	# the bounded per-tick catch-up derives the same history the world would have
+	# had if this chunk had been simulated from the start; the rebuilt state is
+	# marked dirty so the next save writes it back.
+	if legacy_ecology:
+		for key in decoded.keys():
+			var legacy_chunk: Object = decoded[key]
+			var generated: Object = ChunkGeneratorScript.generate(legacy_chunk.coord)
+			legacy_chunk.plant_type = generated.plant_type
+			legacy_chunk.plant_biomass = generated.plant_biomass
+			legacy_chunk.plant_flags = generated.plant_flags
+			legacy_chunk.plant_updated = generated.plant_updated
+			legacy_chunk.corruption = generated.corruption
+			legacy_chunk.plant_next_slice = 0.0
+			PlantEcologyScript.catch_up(legacy_chunk, saved_world_time)
+			legacy_chunk.ecology_dirty = true
+
 	# Validation finished: only now replace the session's in-memory state.
 	_modified = decoded
 	var restored_chunks: int = decoded.size()
@@ -439,6 +524,9 @@ func load_world() -> Dictionary:
 	data["work_settings_absent"] = bool(settings_check.get("absent", false))
 	data["migrated_from_version"] = version if version != VERSION else 0
 	data["surface_resource_generator_version"] = SURFACE_RESOURCE_GENERATOR_VERSION
+	data["ecology_version"] = ECOLOGY_VERSION
+	data["ecology_generator_version"] = ECOLOGY_GENERATOR_VERSION
+	data["legacy_ecology"] = legacy_ecology
 	data["generator_compatible"] = true
 	data["restored_chunks"] = restored_chunks
 	data["ok"] = true
@@ -476,12 +564,55 @@ func _validate_exploration_payload(data: Dictionary, version: int) -> Dictionary
 	var payload: Dictionary = raw as Dictionary
 	if payload.is_empty():
 		return {"ok": false, "error": "empty exploration payload in a version %d save" % version}
-	if not _is_version_number(payload.get("version")) or int(payload.get("version")) != ExplorationScript.STATE_VERSION:
-		return {"ok": false, "error": "exploration version %s != %d" % [str(payload.get("version")), ExplorationScript.STATE_VERSION]}
+	if not _is_version_number(payload.get("version")):
+		return {"ok": false, "error": "exploration version is not an integer"}
+	var payload_version: int = int(payload.get("version"))
+	# A version 3 file may still carry a version 2 exploration payload (written
+	# before the plant snapshot channel existed). It is migrated in memory by
+	# ExplorationState on load and rewritten as the current version on the next
+	# save; a future version is refused rather than guessed at.
+	if payload_version < ExplorationScript.MIN_STATE_VERSION or payload_version > ExplorationScript.STATE_VERSION:
+		return {"ok": false, "error": "unsupported exploration version %d (supported: %d..%d)" % [
+			payload_version, ExplorationScript.MIN_STATE_VERSION, ExplorationScript.STATE_VERSION
+		]}
 	var probe: Object = ExplorationScript.new()
 	if not bool(probe.call("deserialize", payload)):
 		return {"ok": false, "error": "exploration payload is invalid"}
 	return {"ok": true, "legacy": false, "payload": payload}
+
+
+## Ecology marker gate (Issue #21).
+##
+## The plant layer was added to an existing version 3 format, so the root marker
+## is what separates "this file knows about plants" from "this file was written
+## before they existed":
+##   - absent  -> pre-ecology file; every chunk record is rebuilt from the
+##                deterministic baseline at the file's own world time;
+##   - present -> must be version 1 with a matching generator version, and every
+##                modified chunk record then owes a decodable ecology payload.
+## Versions 1 and 2 predate the plant layer entirely, so a marker smuggled into
+## one of them is corruption rather than something to guess about.
+func _validate_ecology_marker(data: Dictionary, version: int) -> Dictionary:
+	var has_marker: bool = data.has("ecology_version")
+	if version != VERSION:
+		if has_marker:
+			return {"ok": false, "error": "version %d save must not carry an ecology marker" % version}
+		return {"ok": true, "legacy": true}
+	if not has_marker:
+		return {"ok": true, "legacy": true}
+	if not _is_version_number(data.get("ecology_version")):
+		return {"ok": false, "error": "ecology_version is not an integer"}
+	var schema: int = int(data.get("ecology_version"))
+	if schema != ECOLOGY_VERSION:
+		return {"ok": false, "error": "ecology version mismatch: %d (expected %d)" % [schema, ECOLOGY_VERSION]}
+	if not data.has("ecology_generator_version"):
+		return {"ok": false, "error": "missing ecology_generator_version in an ecology-aware save"}
+	if not _is_version_number(data.get("ecology_generator_version")):
+		return {"ok": false, "error": "ecology_generator_version is not an integer"}
+	var generator: int = int(data.get("ecology_generator_version"))
+	if generator != ECOLOGY_GENERATOR_VERSION:
+		return {"ok": false, "error": "ecology generator version mismatch: %d (expected %d)" % [generator, ECOLOGY_GENERATOR_VERSION]}
+	return {"ok": true, "legacy": false}
 
 
 ## Colony state gate.
@@ -556,5 +687,5 @@ func _serialize_modified() -> Array:
 	var keys: Array = _modified.keys()
 	keys.sort()
 	for key in keys:
-		result.append(_modified[key].call("serialize"))
+		result.append(_modified[key].call("serialize_for_save"))
 	return result

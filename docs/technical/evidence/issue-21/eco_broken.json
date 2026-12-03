@@ -1,0 +1,63 @@
+{
+  "checks": {
+    "broken_autoload_failed": {
+      "detail": "error=modified_chunks[0] is missing its ecology payload",
+      "ok": true
+    },
+    "broken_corrupted_plant_rejected": {
+      "detail": "modified_chunks[0] ecology payload is invalid",
+      "ok": true
+    },
+    "broken_error_names_the_chunk": {
+      "detail": "modified_chunks[0] is missing its ecology payload",
+      "ok": true
+    },
+    "broken_future_ecology_version_rejected": {
+      "detail": "ecology version mismatch: 99 (expected 1)",
+      "ok": true
+    },
+    "broken_missing_generator_version_rejected": {
+      "detail": "missing ecology_generator_version in an ecology-aware save",
+      "ok": true
+    },
+    "broken_save_blocked": {
+      "detail": "save_blocked=true",
+      "ok": true
+    },
+    "broken_sparse_payload_rejected": {
+      "detail": "modified_chunks[0] ecology payload is missing or invalid",
+      "ok": true
+    },
+    "broken_sparse_with_terrain_rejected": {
+      "detail": "modified_chunks[0] is marked ecology-only but also carries terrain",
+      "ok": true
+    }
+  },
+  "ecology": {
+    "baseline_cache_limit": 256,
+    "baseline_cache_size": 0,
+    "baseline_evicted_total": 0,
+    "corruption_cleared_total": 0,
+    "grown_total": 0,
+    "history_budget_deferred_total": 0,
+    "history_view_created_total": 0,
+    "history_views": 0,
+    "last_tick": {},
+    "plant_erased_ops": 0,
+    "plant_overlay_attached": true,
+    "plant_set_ops": 0,
+    "spreads_total": 0,
+    "ticks": 0,
+    "timing": "blocked",
+    "world_time": 0.0
+  },
+  "ecology_generator": 2,
+  "ecology_schema": 1,
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "mode": "broken",
+  "ok": true,
+  "seed": 20261130,
+  "total": 8,
+  "world_time": 0.0
+}

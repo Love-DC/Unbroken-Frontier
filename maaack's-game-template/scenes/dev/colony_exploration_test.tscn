@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3 uid="uid://bmvp01colonytest"]
+[gd_scene load_steps=10 format=3 uid="uid://bmvp01colonytest"]
 
 [ext_resource type="Script" path="res://scripts/dev/colony_exploration.gd" id="1_ctrl"]
 [ext_resource type="Script" path="res://scripts/world/chunk_view.gd" id="2_view"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/dev/exploration_hud.gd" id="5_hud"]
 [ext_resource type="Script" path="res://scripts/dev/exploration_driver.gd" id="6_driver"]
 [ext_resource type="Script" path="res://scripts/world/ore_view.gd" id="7_ore"]
+[ext_resource type="Script" path="res://scripts/world/plant_view.gd" id="8_plant"]
 
 [node name="ColonyExplorationTest" type="Node2D"]
 script = ExtResource("1_ctrl")
@@ -20,6 +21,9 @@ script = ExtResource("2_view")
 
 [node name="OreLayer" type="TileMapLayer" parent="."]
 script = ExtResource("7_ore")
+
+[node name="PlantLayer" type="TileMapLayer" parent="."]
+script = ExtResource("8_plant")
 
 [node name="ChunkStreamer" type="Node" parent="."]
 script = ExtResource("3_stream")
