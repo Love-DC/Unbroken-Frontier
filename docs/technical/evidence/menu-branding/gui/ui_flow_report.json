@@ -1,0 +1,265 @@
+{
+  "checks": [
+    {
+      "detail": "res://scenes/menus/main_menu/main_menu.tscn",
+      "name": "boot scene is the main menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "title label exists",
+      "ok": true
+    },
+    {
+      "detail": "Unbroken Frontier",
+      "name": "title shows the project name",
+      "ok": true
+    },
+    {
+      "detail": "56 px",
+      "name": "title uses the project display size (>= 56 px)",
+      "ok": true
+    },
+    {
+      "detail": "Colony survival prototype · MVP-02C",
+      "name": "subtitle is visible with project text",
+      "ok": true
+    },
+    {
+      "detail": "(0.878, 0.643, 0.345, 1.0)",
+      "name": "accent rule exists and uses the project accent",
+      "ok": true
+    },
+    {
+      "detail": "res://resources/themes/unbroken_frontier.tres",
+      "name": "main menu uses the project theme",
+      "ok": true
+    },
+    {
+      "detail": "(res://resources/themes/backdrop_gradient.tres):<GradientTexture2D#-9223371976305801546>",
+      "name": "background slot carries the project gradient",
+      "ok": true
+    },
+    {
+      "detail": "v0.0.0",
+      "name": "version label is still present",
+      "ok": true
+    },
+    {
+      "detail": "Enter Colony",
+      "name": "button 'Enter Colony' exists with project text",
+      "ok": true
+    },
+    {
+      "detail": "(320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>",
+      "name": "button 'Enter Colony' uses the project button style",
+      "ok": true
+    },
+    {
+      "detail": "Options",
+      "name": "button 'Options' exists with project text",
+      "ok": true
+    },
+    {
+      "detail": "(320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>",
+      "name": "button 'Options' uses the project button style",
+      "ok": true
+    },
+    {
+      "detail": "Credits",
+      "name": "button 'Credits' exists with project text",
+      "ok": true
+    },
+    {
+      "detail": "(320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>",
+      "name": "button 'Credits' uses the project button style",
+      "ok": true
+    },
+    {
+      "detail": "Exit",
+      "name": "button 'Exit' exists with project text",
+      "ok": true
+    },
+    {
+      "detail": "(320.0, 55.0) style=(res://resources/themes/unbroken_frontier.tres::StyleBoxFlat_btn_normal):<StyleBoxFlat#-9223371978251958676>",
+      "name": "button 'Exit' uses the project button style",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "options window opens from the menu",
+      "ok": true
+    },
+    {
+      "detail": "5 tabs",
+      "name": "options window still has its tab pages",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "options window closes back to the menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "credits window opens from the menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "credits window closes back to the menu",
+      "ok": true
+    },
+    {
+      "detail": "ExitConfirmationPopupParent",
+      "name": "exit asks for confirmation instead of quitting",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "the exit confirmation uses the project theme",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "cancel closes the exit confirmation",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "enter colony button still wired",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "scene loader shows the loading screen on the way in",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "the loading screen uses the project theme",
+      "ok": true
+    },
+    {
+      "detail": "res://scenes/game/colony_world.tscn",
+      "name": "the colony scene is reached",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "free camera API is present",
+      "ok": true
+    },
+    {
+      "detail": "2 colonists",
+      "name": "colonists are spawned",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "world streamer is present",
+      "ok": true
+    },
+    {
+      "detail": "<RefCounted#-9223371923138803852>",
+      "name": "fog controller is live",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "simulation starts unpaused",
+      "ok": true
+    },
+    {
+      "detail": "PauseMenu parent=PauseMenuPopupParent visible=true",
+      "name": "Escape opens the pause menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "the tree is paused while the menu is open",
+      "ok": true
+    },
+    {
+      "detail": "time 0.801 -> 0.801",
+      "name": "the paused world does not advance",
+      "ok": true
+    },
+    {
+      "detail": "[P: (512.0, 204.0), S: (256.0, 312.0)]",
+      "name": "pause menu is centred in the viewport",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "resume closes the pause menu",
+      "ok": true
+    },
+    {
+      "detail": "paused=false",
+      "name": "the tree resumes",
+      "ok": true
+    },
+    {
+      "detail": "time 0.834 -> 1.454",
+      "name": "the world advances again after resume",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "Escape reopens the pause menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pause menu offers a way back to the main menu",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "returning to the main menu asks for confirmation",
+      "ok": true
+    },
+    {
+      "detail": "res://scenes/menus/main_menu/main_menu.tscn",
+      "name": "the main menu is loaded again",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "the returned menu keeps the project theme",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "the returned menu keeps its buttons",
+      "ok": true
+    }
+  ],
+  "duration_ms": 3641,
+  "engine": "4.7.2-stable (official)",
+  "failures": [],
+  "head": "ce90ee932f70b8b6a864c546469d89f737c27d2f",
+  "notes": [
+    "after 'Options': children 5 -> 6, window=MainMenuOptionsWindow",
+    "after 'Credits': children 5 -> 6, window=MainMenuCreditsWindow"
+  ],
+  "os": "Windows",
+  "os_version": "10.0.26300",
+  "passed": 47,
+  "screenshots": [
+    "menu_01_main",
+    "menu_02_hover",
+    "menu_03_options",
+    "menu_04_credits",
+    "menu_05_exit_confirm",
+    "loading_01",
+    "colony_01_boot",
+    "pause_01",
+    "colony_02_resumed",
+    "pause_02_main_menu_confirm",
+    "menu_06_returned"
+  ],
+  "total": 47,
+  "viewport": "(1280.0, 720.0)"
+}
