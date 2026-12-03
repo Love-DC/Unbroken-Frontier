@@ -27,7 +27,7 @@
 
 | 文件 | 行数 | 作用 |
 |---|---|---|
-| `godot/scripts/dev/colony_exploration.gd` | +181 / −16 | 镜头状态、输入分发、平移 / 缩放 / 定位 API |
+| `godot/scripts/dev/colony_exploration.gd` | +165 / −16 | 镜头状态、输入分发、平移 / 缩放 / 定位 API |
 | `godot/scripts/dev/camera_control_driver.gd` | +663（新增） | 镜头专项 GUI 证据驱动 |
 | `godot/scenes/dev/camera_control_test.tscn` | +45（新增） | 专项测试场景（与殖民地场景同结构，镜头参数用默认值） |
 | `godot/scripts/dev/exploration_driver.gd` | +7 | MVP-01 证据脚本恢复「跟随」前置条件（见第 7 节） |
