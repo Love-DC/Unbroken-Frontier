@@ -7,6 +7,14 @@
 # from it, which keeps `persistence_test --uf-persist-mode=full` (known to
 # overwrite user://saves/default) away from the real save slots.
 #
+# Exit status is the contract of this script:
+#   * every suite's own exit code is captured and kept (stdout, stderr and a
+#     `<name>.exit` file);
+#   * any non-zero suite makes the whole run exit 1, and the summary names it;
+#   * only an all-zero run exits 0.
+# The verdict is never derived from a marker string inside a log; the marker
+# line is printed as context only.
+#
 # Usage:
 #   PROJ=/path/to/checkout/godot OUT=/path/to/evidence/regression \
 #     APPDATA=/tmp/uf-sweep bash run_regression.sh
@@ -18,21 +26,43 @@ OUT="${OUT:-$(cd "$(dirname "$0")" && pwd)/regression}"
 mkdir -p "$OUT"
 cd "$PROJ" || exit 1
 
-echo "APPDATA=$APPDATA"
+SUITE_NAMES=()
+SUITE_CODES=()
+FAILED=0
+TOTAL=0
+
+echo "APPDATA=${APPDATA:-<unset>}"
+echo "OUT=$OUT"
 echo "HEAD=$(git -C .. rev-parse HEAD)"
 echo "engine=$("$BIN" --version 2>&1 | head -1)"
 
 run() { # run <name> <headless:yes|no> <scene> [args...]
 	local name="$1" hl="$2" scene="$3"
 	shift 3
+	local code=0
+	TOTAL=$((TOTAL + 1))
 	if [ "$hl" = "yes" ]; then
 		"$BIN" --headless --path . "$scene" -- "$@" > "$OUT/$name.stdout.log" 2> "$OUT/$name.stderr.log"
 	else
 		"$BIN" --path . "$scene" -- "$@" > "$OUT/$name.stdout.log" 2> "$OUT/$name.stderr.log"
 	fi
-	local code=$?
+	code=$?
+	# Keep the exit code in three places: the per-suite log (as before), its own
+	# file, and the in-memory summary.
 	printf '\nexit=%s\n' "$code" >> "$OUT/$name.stdout.log"
-	printf '[%s] exit=%s\n' "$name" "$code"
+	printf '%s\n' "$code" > "$OUT/$name.exit"
+	SUITE_NAMES+=("$name")
+	SUITE_CODES+=("$code")
+	if [ "$code" -eq 0 ]; then
+		printf '[PASS] %s exit=%s\n' "$name" "$code"
+	else
+		FAILED=$((FAILED + 1))
+		printf '[FAIL] %s exit=%s stdout=%s stderr=%s\n' \
+			"$name" "$code" "$OUT/$name.stdout.log" "$OUT/$name.stderr.log"
+	fi
+	# `run` must not end on a command whose status could be mistaken for the
+	# suite's own: the caller only ever reads the arrays above.
+	return 0
 }
 
 run eco_full no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=full --uf-mvp-hud
@@ -52,7 +82,22 @@ run mvp02a_persist yes res://scenes/dev/persistence_test.tscn --uf-persist-mode=
 run mvp02b_ore yes res://scenes/dev/ore_loop_test.tscn --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400
 run mvp02c_a yes res://scenes/dev/building_research_test.tscn --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400
 
-echo "--- summary ---"
-for f in "$OUT"/*.stdout.log; do
-	printf '%-24s %s\n' "$(basename "$f" .stdout.log)" "$(grep -E '\[[A-Z0-9_]+_RESULT\]' "$f" | tail -1)"
+echo "--- summary (verdict = child exit code, not log text) ---"
+for i in "${!SUITE_NAMES[@]}"; do
+	name="${SUITE_NAMES[$i]}"
+	code="${SUITE_CODES[$i]}"
+	if [ "$code" -eq 0 ]; then
+		verdict="PASS"
+	else
+		verdict="FAIL"
+	fi
+	marker="$(grep -E '\[[A-Z0-9_]+_RESULT\]' "$OUT/$name.stdout.log" 2>/dev/null | tail -1)"
+	printf '%-4s %-18s exit=%-3s %s\n' "$verdict" "$name" "$code" "$marker"
 done
+
+if [ "$FAILED" -ne 0 ]; then
+	printf 'REGRESSION FAIL: %s of %s suites exited non-zero\n' "$FAILED" "$TOTAL"
+	exit 1
+fi
+printf 'REGRESSION PASS: all %s suites exited 0\n' "$TOTAL"
+exit 0
