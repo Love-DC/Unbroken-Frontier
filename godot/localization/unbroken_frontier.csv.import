@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://wm1vqmulnk34"
+
+[deps]
+
+files=["res://localization/unbroken_frontier.en.translation", "res://localization/unbroken_frontier.zh_CN.translation", "res://localization/unbroken_frontier.zh_TW.translation", "res://localization/unbroken_frontier.fr.translation"]
+
+source_file="res://localization/unbroken_frontier.csv"
+dest_files=["res://localization/unbroken_frontier.en.translation", "res://localization/unbroken_frontier.zh_CN.translation", "res://localization/unbroken_frontier.zh_TW.translation", "res://localization/unbroken_frontier.fr.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

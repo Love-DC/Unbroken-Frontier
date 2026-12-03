@@ -2,6 +2,17 @@
 
 [ext_resource type="PackedScene" path="res://addons/maaacks_scene_loader/base/nodes/loading_screen/loading_screen.tscn" id="1_fhody"]
 [ext_resource type="Script" path="res://scenes/loading_screens/loading_screen.gd" id="2_xkw5j"]
+[ext_resource type="Theme" path="res://resources/themes/unbroken_frontier.tres" id="3_theme"]
+[ext_resource type="Texture2D" path="res://resources/themes/backdrop_gradient.tres" id="4_backdrop"]
 
 [node name="LoadingScreen" unique_id=179842335 instance=ExtResource("1_fhody")]
 script = ExtResource("2_xkw5j")
+
+[node name="Control" parent="."]
+theme = ExtResource("3_theme")
+
+[node name="BackgroundColor" parent="Control"]
+color = Color(0.027, 0.039, 0.047, 1)
+
+[node name="BackgroundTextureRect" parent="Control"]
+texture = ExtResource("4_backdrop")
