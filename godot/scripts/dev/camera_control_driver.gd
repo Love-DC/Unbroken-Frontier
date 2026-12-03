@@ -261,6 +261,9 @@ func _run() -> void:
 	var walk_from_f: Vector2 = _controller.call("colonist_positions")[0]
 	await _click(_screen_of(walk_from_f + Vector2(-80, 64)), MOUSE_BUTTON_RIGHT, "move after F")
 	await _wait_until_colonist_moves(0, walk_from_f, 240)
+	# Let the whole walk finish: the point of this check is that the camera stays
+	# put for the entire trip, not just for the first few pixels.
+	await _wait_until_colonist_idle(0, 240)
 	var walk_after_f: Vector2 = _controller.call("colonist_positions")[0]
 	_check("the colonist walks after F", walk_after_f.distance_to(walk_from_f) > 4.0,
 		"%s -> %s" % [str(walk_from_f), str(walk_after_f)])
