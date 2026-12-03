@@ -1,0 +1,37 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[CAMERA] shot cam_01_initial -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_01_initial.png (err=0, 1280x720)
+[CAMERA] initial camera pos=(8.0, 8.0) zoom=1.0000 viewport=(1280.0, 720.0)
+[CAMERA] click select colonist 0 at (656.0, 376.0) (button 1)
+[CAMERA] click select colonist 1 at (768.0, 424.0) (button 1)
+[CAMERA] shot cam_02_selected -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_02_selected.png (err=0, 1280x720)
+[CAMERA] click select colonist 0 again at (656.0, 376.0) (button 1)
+[CAMERA] click right click move at (752.0, 408.0) (button 2)
+[CAMERA] shot cam_03_after_walk -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_03_after_walk.png (err=0, 1280x720)
+[CAMERA] axis D=(81.50271, 0.0) (0.255s) diagonal W+D=(57.17612, -57.17608) (0.253s) ratio=0.992
+[CAMERA] shot cam_04_panned -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_04_panned.png (err=0, 1280x720)
+[CAMERA] middle drag (520.0, 300.0) -> (684.0, 392.0) moved camera by (-164.0, -92.0) (expected (-164.0, -92.0))
+[CAMERA] shot cam_05_dragged -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_05_dragged.png (err=0, 1280x720)
+[CAMERA] wheel up zoom 1.0000 -> 1.1500, world under cursor (341.764, -132.0529) -> (341.764, -132.0529)
+[CAMERA] shot cam_06_zoomed -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_06_zoomed.png (err=0, 1280x720)
+[CAMERA] shot cam_07_zoom_max -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_07_zoom_max.png (err=0, 1280x720)
+[CAMERA] shot cam_08_zoom_min -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_08_zoom_min.png (err=0, 1280x720)
+[CAMERA] normalise: drift=(-26.23602, -20.05289) drag (640.0, 360.0) -> (613.615, 339.8333)
+[CAMERA] after normalisation camera=(8.000002, 7.999988) zoom=1.0057
+[CAMERA] click select colonist 0 for F at (752.636, 408.2726) (button 1)
+[CAMERA] shot cam_09_focus -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_09_focus.png (err=0, 1280x720)
+[CAMERA] click move after F at (559.5457, 424.3634) (button 2)
+[CAMERA] normalise: drift=(-19.87924, 86.06033) drag (640.0, 360.0) -> (620.0079, 446.549)
+[CAMERA] click select colonist 0 for off-screen work at (672.1818, 472.636) (button 1)
+[CAMERA] pins while working=["0,0"] work_chunk=(0, 0) remaining=3
+[CAMERA] camera moved to (829.7297, 8.0) (chunk (1, 0)), work chunk (0, 0)
+[CAMERA] shot cam_10_offscreen_work -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_10_offscreen_work.png (err=0, 1280x720)
+[CAMERA] ore remaining 3 -> 0 after 313 frames off-screen
+[CAMERA] pins after the job finished=[]
+[CAMERA] shot cam_11_after_work -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/cam_11_after_work.png (err=0, 1280x720)
+[CAMERA] report -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/camera_gui_report.json
+[CAMERA] SUMMARY passed=48 total=48 failures=0
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
