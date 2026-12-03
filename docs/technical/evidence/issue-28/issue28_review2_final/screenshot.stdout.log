@@ -1,0 +1,10 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[ISSUE28_CHECK] shot_scene_ready=true 0,0
+[ISSUE28_CHECK] shot_mined=true { "ok": true, "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1, "item_type_id": "ore.iron", "stack_ids": ["s:0:0:98:ore.iron:1"], "depleted": false }
+[ISSUE28_CHECK] shot_copper_mined=true { "ok": true, "ore_id": 2, "remaining": 2, "ground_id": 2, "ground_count": 1, "item_type_id": "ore.copper", "stack_ids": ["s:-1:0:93:ore.copper:1"], "depleted": false }
+[ISSUE28_CHECK] shot_harvested=true { "ok": true, "species": 1, "taken": 4.0, "biomass": 1.0, "max_biomass": 24.0, "roots": true, "item_type_id": "plant.material", "item_count": 4, "items_committed": true, "stack_ids": ["s:0:0:99:plant.material:2"] }
+[ISSUE28_CHECK] screenshot_saved=true E:/Unbroken-Frontier-28/docs/technical/evidence/issue-28/issue28_review2_final/ground_items.png err=0
+[ISSUE28_RESULT] mode=shot ok=true passed=5 failed=0 exit=0 head=400ef6d71d98ff1f2b564da9af2df11eb1138fe2

@@ -1,0 +1,22 @@
+HEAD=20f3fdc53c1776761f38301ff7afca2464a7291f
+engine=4.7.2.stable.official.ed1daf0bf
+OUT=E:/Unbroken-Frontier-28/docs/technical/evidence/issue-28/issue28
+APPDATA(chain)=E:/UF-iso/issue28-final
+[PASS] unit exit=0
+[PASS] prepare_save exit=0
+[PASS] verify_restart exit=0
+[PASS] migrate_write_v123 exit=0
+[PASS] migrate_read_v123 exit=0
+[PASS] migrate_reload_v4 exit=0
+[PASS] screenshot exit=0
+[PASS] regression_sweep exit=0
+--- summary (verdict = child exit code, not log text) ---
+PASS unit                   exit=0
+PASS prepare_save           exit=0
+PASS verify_restart         exit=0
+PASS migrate_write_v123     exit=0
+PASS migrate_read_v123      exit=0
+PASS migrate_reload_v4      exit=0
+PASS screenshot             exit=0
+PASS regression_sweep       exit=0
+ISSUE28 SWEEP PASS: all 8 stages exited 0

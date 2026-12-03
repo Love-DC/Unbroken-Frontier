@@ -33,6 +33,7 @@ const ChunkJobScript = preload("res://scripts/world/chunk_job.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.gd")
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 
 const LOAD_RADIUS: int = 3
 const UNLOAD_RADIUS: int = 5
@@ -632,6 +633,18 @@ func get_surface_ore_at(world_tile: Vector2i) -> Dictionary:
 	}
 
 
+## Read-only ground item stacks for the HUD/verification path. `available=false`
+## means the chunk is not active, never "no items".
+func get_ground_items_at(world_tile: Vector2i) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"available": false, "items": []}
+	return {
+		"available": true,
+		"items": (ctx["data"] as Object).call("get_ground_items", ctx["local"]),
+	}
+
+
 ## The only gameplay write path for surface resources. The chunk stays in
 ## _active, so its `modified` flag is collected by the normal save pipeline;
 ## the overlay cell is repainted immediately.
@@ -680,13 +693,19 @@ func get_plant_at(world_tile: Vector2i) -> Dictionary:
 	}
 
 
-## Cut biomass, keep roots. The only gameplay read/write of a plant patch in this
-## slice; there is no item handoff yet (SDD-02 owns it, design §7).
+## Cut biomass, keep roots, and commit the integer plant-material output in the
+## same work cycle. ChunkData.add_ground_items is the item_commit callback, so
+## a rejected stack write leaves the plant (and the world time) untouched.
 func harvest_plant(world_tile: Vector2i, amount: float, now: float) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return {"ok": false, "reason": "chunk not active"}
-	var result: Dictionary = PlantEcologyScript.harvest(ctx["data"], ctx["local"], amount, now)
+	var data: Object = ctx["data"]
+	var commit: Callable = func(local: Vector2i, count: int) -> Dictionary:
+		return data.call("add_ground_items", local, ItemTypesScript.ID_PLANT_MATERIAL, count)
+	var result: Dictionary = PlantEcologyScript.harvest(
+		data, ctx["local"], amount, now, commit
+	)
 	if bool(result.get("ok", false)):
 		_refresh_plant_tile(world_tile)
 	return result

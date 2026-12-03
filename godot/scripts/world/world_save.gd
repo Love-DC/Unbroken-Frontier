@@ -25,16 +25,24 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
-## Root save version 3 adds the colony state (buildings + research + the
-## underground ledger) on top of the version 2 surface resources (MVP-02C-A).
-const VERSION: int = 3
+## Root save version 4 replaces the dedicated ground-ore channels with the
+## unified item stacks of SDD-02 Phase 1. Versions 1/2/3 stay readable and are
+## migrated in memory; only version 4 is written from now on.
+const VERSION: int = 4
 const LEGACY_VERSION: int = 1
 ## Version 2 introduced the surface resource channels; still loadable and
-## migrated to version 3 in memory.
+## migrated in memory.
 const V2_VERSION: int = 2
+## Version 3 added the colony state and the plant layer. Its ground ore lives
+## in the v2-style dedicated pair of channels, migrated into item stacks.
+const V3_VERSION: int = 3
+## Schema of the `item_stacks` payload, independent of the root version so a
+## future stack-format change does not need to change the terrain generator.
+const ITEM_VERSION: int = 1
 ## Issue #21 adds the plant layer as an optional channel inside version 3, the
 ## same way work settings were added: the root marker says whether this file
 ## knows about ecology at all. Absent marker = a file written before the plant
@@ -166,6 +174,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"work_settings": settings_payload,
 		"ecology_version": ECOLOGY_VERSION,
 		"ecology_generator_version": ECOLOGY_GENERATOR_VERSION,
+		"item_version": ITEM_VERSION,
 	}
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
 	var expected_buildings: int = int(colony.call("building_count"))
@@ -246,6 +255,8 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 		return {"ok": false, "error": "saved file lost its format marker"}
 	if int(d.get("version", -1)) != VERSION:
 		return {"ok": false, "error": "saved file has an unexpected version"}
+	if int(d.get("item_version", -1)) != ITEM_VERSION:
+		return {"ok": false, "error": "saved file lost its item schema version"}
 	if int(d.get("surface_resource_generator_version", -1)) != SURFACE_RESOURCE_GENERATOR_VERSION:
 		return {"ok": false, "error": "saved file lost its surface resource generator version"}
 	var chunks: Array = d.get("modified_chunks", [])
@@ -261,6 +272,16 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 			return {"ok": false, "error": "saved chunk record has an ambiguous shape (ecology_only=%s)" % str(sparse)}
 		if sparse and not record.has("ecology"):
 			return {"ok": false, "error": "saved ecology-only chunk record lost its ecology payload"}
+		if sparse:
+			if record.has("item_stacks") or record.has("item_schema_version"):
+				return {"ok": false, "error": "saved ecology-only chunk record carries item stacks"}
+		else:
+			if not record.has("item_stacks"):
+				return {"ok": false, "error": "saved full chunk record has no item stacks"}
+			if record.has("ground_ore_ids_b64") or record.has("ground_ore_counts_b64"):
+				return {"ok": false, "error": "saved chunk record has two ground authorities"}
+			if int(record.get("item_schema_version", -1)) != ItemTypesScript.SCHEMA_VERSION:
+				return {"ok": false, "error": "saved chunk record has a wrong item schema version"}
 	if not d.has("colony_state"):
 		return {"ok": false, "error": "saved file lost its colony state"}
 	var colony_probe: Object = ColonyStateScript.new()
@@ -363,8 +384,19 @@ func load_world() -> Dictionary:
 	if not _is_version_number(data.get("version")):
 		return _load_fail("save version is not an integer")
 	var version: int = int(data.get("version"))
-	if version != LEGACY_VERSION and version != V2_VERSION and version != VERSION:
-		return _load_fail("unsupported save version: %d (supported: %d, %d, %d)" % [version, LEGACY_VERSION, V2_VERSION, VERSION])
+	if version != LEGACY_VERSION and version != V2_VERSION and version != V3_VERSION and version != VERSION:
+		return _load_fail("unsupported save version: %d (supported: %d, %d, %d, %d)" % [version, LEGACY_VERSION, V2_VERSION, V3_VERSION, VERSION])
+
+	# The item marker separates v4 stack records from the v1-v3 dedicated
+	# ground-ore channels. It must not be smuggled into an old file, and a v4
+	# file must not claim an item schema this build cannot decode.
+	if version == VERSION:
+		if not data.has("item_version"):
+			return _load_fail("missing item_version in a version 4 save")
+		if not _is_version_number(data.get("item_version")) or int(data.get("item_version")) != ITEM_VERSION:
+			return _load_fail("item_version mismatch: expected %d" % ITEM_VERSION)
+	elif data.has("item_version"):
+		return _load_fail("version %d save must not carry an item_version marker" % version)
 
 	if not data.has("generator_version"):
 		var missing: Dictionary = _load_fail("missing generator_version: cannot verify terrain compatibility")
@@ -450,6 +482,8 @@ func load_world() -> Dictionary:
 				return _load_fail("modified_chunks[%d] is an ecology-only record in a pre-ecology save" % i)
 			if (item as Dictionary).has("tiles_b64"):
 				return _load_fail("modified_chunks[%d] is marked ecology-only but also carries terrain" % i)
+			if version == VERSION and ((item as Dictionary).has("item_stacks") or (item as Dictionary).has("ground_ore_ids_b64")):
+				return _load_fail("modified_chunks[%d] ecology-only record carries ground items" % i)
 			var record_coord: Variant = ChunkDataScript.coord_from_record(item)
 			if record_coord == null:
 				return _load_fail("modified_chunks[%d] is an ecology-only record with an invalid coord" % i)
@@ -462,6 +496,11 @@ func load_world() -> Dictionary:
 				return _load_fail("duplicate chunk record: " + rebuilt_key)
 			decoded[rebuilt_key] = rebuilt
 			continue
+		if version == VERSION:
+			if not (item as Dictionary).has("item_stacks"):
+				return _load_fail("modified_chunks[%d] is a version 4 record without item stacks" % i)
+			if (item as Dictionary).has("ground_ore_ids_b64") or (item as Dictionary).has("ground_ore_counts_b64"):
+				return _load_fail("modified_chunks[%d] has two ground item authorities" % i)
 		var chunk: Object = ChunkDataScript.new()
 		if not bool(chunk.call("deserialize", item, not migrating, not legacy_ecology)):
 			if migrating:
@@ -484,8 +523,8 @@ func load_world() -> Dictionary:
 				var generated: Object = ChunkGeneratorScript.generate(chunk.coord)
 				chunk.surface_ore_ids = generated.surface_ore_ids
 				chunk.surface_ore_remaining = generated.surface_ore_remaining
-				chunk.ground_ore_ids = generated.ground_ore_ids
-				chunk.ground_ore_counts = generated.ground_ore_counts
+				# The generated ground channels are empty by construction, and
+				# ground items now live only in item_stacks; nothing to copy.
 		var key: String = str(chunk.key)
 		if key == "":
 			return _load_fail("modified_chunks[%d] has an empty key" % i)
@@ -594,7 +633,9 @@ func _validate_exploration_payload(data: Dictionary, version: int) -> Dictionary
 ## one of them is corruption rather than something to guess about.
 func _validate_ecology_marker(data: Dictionary, version: int) -> Dictionary:
 	var has_marker: bool = data.has("ecology_version")
-	if version != VERSION:
+	# The marker was introduced in v3 and is still legal in v4; only the older
+	# roots reject it.
+	if version < V3_VERSION:
 		if has_marker:
 			return {"ok": false, "error": "version %d save must not carry an ecology marker" % version}
 		return {"ok": true, "legacy": true}
@@ -623,12 +664,13 @@ func _validate_ecology_marker(data: Dictionary, version: int) -> Dictionary:
 ## corruption instead of being half-adopted.
 func _validate_colony_state(data: Dictionary, version: int) -> Dictionary:
 	var has_state: bool = data.has("colony_state")
-	if version != VERSION:
+	# Introduced in v3; v4 keeps the same colony payload unchanged.
+	if version < V3_VERSION:
 		if has_state:
 			return {"ok": false, "error": "version %d save must not carry a colony_state" % version}
 		return {"ok": true, "colony": ColonyStateScript.new()}
 	if not has_state:
-		return {"ok": false, "error": "missing colony_state in a version %d save" % VERSION}
+		return {"ok": false, "error": "missing colony_state in a version %d save" % version}
 	var raw: Variant = data.get("colony_state")
 	if not (raw is Dictionary):
 		return {"ok": false, "error": "colony_state is not an object"}

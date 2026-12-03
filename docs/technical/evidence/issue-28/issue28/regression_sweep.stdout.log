@@ -1,0 +1,36 @@
+APPDATA=E:/UF-iso/issue28-final/regression
+OUT=E:/Unbroken-Frontier-28/docs/technical/evidence/issue-28/issue28/regression
+HEAD=20f3fdc53c1776761f38301ff7afca2464a7291f
+engine=4.7.2.stable.official.ed1daf0bf
+[PASS] eco_full exit=0
+[PASS] eco_legacy exit=0
+[PASS] eco_broken exit=0
+[PASS] eco_shot exit=0
+[PASS] sd01_full exit=0
+[PASS] sd01_verify exit=0
+[PASS] sd01_broken exit=0
+[PASS] sd01_dup exit=0
+[PASS] sd01_shot exit=0
+[PASS] mvp01_auto exit=0
+[PASS] clock_full exit=0
+[PASS] nav_full exit=0
+[PASS] mvp02a_persist exit=0
+[PASS] mvp02b_ore exit=0
+[PASS] mvp02c_a exit=0
+--- summary (verdict = child exit code, not log text) ---
+PASS eco_full           exit=0   [ECO_RESULT] total=116 failed=0 ok=true
+PASS eco_legacy         exit=0   
+PASS eco_broken         exit=0   
+PASS eco_shot           exit=0   
+PASS sd01_full          exit=0   [WORK_RESULT] ok=true passed=75/75 mode=full
+PASS sd01_verify        exit=0   [WORK_RESULT] ok=true passed=5/5 mode=verify
+PASS sd01_broken        exit=0   [WORK_RESULT] ok=true passed=4/4 mode=broken
+PASS sd01_dup           exit=0   [WORK_RESULT] ok=true passed=2/2 mode=dup
+PASS sd01_shot          exit=0   [WORK_RESULT] ok=true passed=7/7 mode=shot
+PASS mvp01_auto         exit=0   [MVP01_RESULT] ok=true checks=31
+PASS clock_full         exit=0   [CLOCK_RESULT] ok=true passed=27/27 mode=full
+PASS nav_full           exit=0   [NAV_RESULT] ok=true passed=31/31
+PASS mvp02a_persist     exit=0   [MVP02A_PERSISTENCE_RESULT] ok=true passed=178/178 mode=full
+PASS mvp02b_ore         exit=0   [MVP02B_ORE_RESULT] ok=true passed=150/150 mode=full
+PASS mvp02c_a           exit=0   [MVP02C_A_RESULT] ok=true passed=166/166 mode=full
+REGRESSION PASS: all 15 suites exited 0

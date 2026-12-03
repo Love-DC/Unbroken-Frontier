@@ -360,7 +360,7 @@ func _run_persistence_checks() -> void:
 	_check("save_clears_colony_dirty", not bool(_controller.call("colony_modified")), "clean")
 
 	var raw: Dictionary = _read_raw_slot(slot)
-	_check("save_root_version_3", int(raw.get("version", -1)) == WorldSaveScript.VERSION and WorldSaveScript.VERSION == 3, "version=%s" % str(raw.get("version")))
+	_check("save_root_version_current", int(raw.get("version", -1)) == WorldSaveScript.VERSION, "version=%s expected=%d" % [str(raw.get("version")), WorldSaveScript.VERSION])
 	_check("save_surface_version_kept", int(raw.get("surface_resource_generator_version", -1)) == 1, "surface=1")
 	_check("save_has_colony_state", raw.get("colony_state") is Dictionary, "colony_state present")
 	var colony: Dictionary = raw.get("colony_state", {})
@@ -426,7 +426,7 @@ func _run_migration_checks() -> void:
 	var local := Vector2i(3, 3)
 	chunk.call("set_tile", local, 4)
 	chunk.call("mine_one_unit", local)
-	var v2_record: Dictionary = chunk.call("serialize")
+	var v2_record: Dictionary = chunk.call("serialize_v3_compat")
 	var terrain_hash: String = chunk.call("hash_tiles")
 	var ore_before: Dictionary = {
 		"ore_id": int(chunk.call("get_surface_ore_id", local)),
@@ -462,7 +462,7 @@ func _run_migration_checks() -> void:
 	var rewritten: bool = bool(v2_ws.call("save_world", Vector2i(0, 0), 0.0, {}, [], v2_result.get("exploration", {}), migrated_colony))
 	_check("migrate_v2_resave_ok", rewritten, str(v2_ws.call("last_save_error")))
 	var v3_raw: Dictionary = _read_raw_slot(MIGRATE_SLOT)
-	_check("migrate_v2_resave_is_v3", int(v3_raw.get("version", -1)) == 3, "version=%d" % int(v3_raw.get("version", -1)))
+	_check("migrate_v2_resave_is_current", int(v3_raw.get("version", -1)) == WorldSaveScript.VERSION, "version=%d" % int(v3_raw.get("version", -1)))
 	_check("migrate_v2_resave_has_colony", v3_raw.get("colony_state") is Dictionary, "colony_state written")
 	var v3_reload: Object = WorldSaveScript.new(MIGRATE_SLOT)
 	var v3_result: Dictionary = v3_reload.call("load_world")
@@ -498,7 +498,7 @@ func _run_migration_checks() -> void:
 	# The caller hands over the raw version 1 payload; save_world normalises it
 	# through ExplorationState, so the file must come back at the current schema
 	# version (3 since Issue #21 added the plant snapshot field).
-	_check("migrate_v1_resave_is_v3", int(v1_raw.get("version", -1)) == 3 and int((v1_raw.get("exploration", {}) as Dictionary).get("version", -1)) == 3, "v3 root and v3 exploration (normalised)")
+	_check("migrate_v1_resave_is_current", int(v1_raw.get("version", -1)) == WorldSaveScript.VERSION and int((v1_raw.get("exploration", {}) as Dictionary).get("version", -1)) == 3, "v4 root and v3 exploration (normalised)")
 
 
 func _run_save_failure_checks() -> void:
@@ -713,7 +713,7 @@ func _run_verify() -> void:
 	var resaved: bool = bool(_controller.call("save_slot", str(_controller.call("session_slot"))))
 	_check("verify_resave_ok", resaved, str(_controller.call("last_save_error")))
 	var raw: Dictionary = _read_raw_slot(str(_controller.call("session_slot")))
-	_check("verify_resave_version", int(raw.get("version", -1)) == 3, "version=%d" % int(raw.get("version", -1)))
+	_check("verify_resave_version", int(raw.get("version", -1)) == WorldSaveScript.VERSION, "version=%d" % int(raw.get("version", -1)))
 	_check("verify_resave_ids_unchanged", (raw.get("colony_state", {}).get("buildings", []) as Array).size() == expected_ids.size(), "ids stable")
 
 	_report["ok"] = _all_checks_ok()
@@ -732,7 +732,7 @@ func _prepare_broken_slot() -> void:
 		"seed": ChunkCoordsScript.SEED, "chunk_size": ChunkCoordsScript.CHUNK_SIZE,
 		"tile_size": ChunkCoordsScript.TILE_SIZE, "ecs_backend": "vecs",
 		"camera_chunk": [0, 0], "world_time": 0.0, "ecs_snapshot": {},
-		"modified_chunks": [chunk.call("serialize")],
+		"modified_chunks": [chunk.call("serialize_v3_compat")],
 		"exploration": {"version": 2, "cells": [[1, 2, 3, 0, 0, 0, 0]]},
 		"colony_state": _valid_colony_payload(),
 	}

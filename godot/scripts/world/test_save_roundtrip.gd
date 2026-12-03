@@ -63,7 +63,8 @@ func _initialize() -> void:
 	_check("load_modified_hash", loaded_chunk != null and loaded_chunk.hash_tiles() == after_hash)
 	_check("chunk_was_modified", before_hash != after_hash)
 	var record: Dictionary = loaded_chunk.call("serialize") if loaded_chunk != null else {}
-	_check("chunk_has_surface_channels", record.has("surface_ore_ids_b64") and record.has("surface_ore_remaining_b64") and record.has("ground_ore_ids_b64") and record.has("ground_ore_counts_b64"))
+	_check("chunk_has_surface_and_items", record.has("surface_ore_ids_b64") and record.has("surface_ore_remaining_b64")
+		and record.has("item_stacks") and not record.has("ground_ore_ids_b64") and not record.has("ground_ore_counts_b64"))
 
 	var loaded_colony: Variant = loaded.get("colony_state", null)
 	var colony_ok: bool = loaded_colony is Object and int((loaded_colony as Object).call("building_count")) == 1

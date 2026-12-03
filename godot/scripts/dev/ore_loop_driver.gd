@@ -480,10 +480,14 @@ func _run_chunk_data_checks() -> void:
 	_check("data_set_rejects_bad_remaining", not bool(probe.call("set_surface_ore", probe_local, 1, 256)), "remaining=256")
 	_check("data_set_rejects_orphan_remaining", not bool(probe.call("set_surface_ore", probe_local, 0, 5)), "id=0 remaining=5")
 	probe.call("mine_one_unit", probe_local)
-	_check("data_set_rejects_mixed_species", not bool(probe.call("set_surface_ore", probe_local, SurfaceOreScript.ORE_COPPER, 2)), "copper next to iron pile")
+	# SDD-02: the vein no longer binds to the ground item species. A copper vein
+	# beside an iron pile is legal; both stacks simply coexist in that cell.
+	_check("data_allows_mixed_vein_and_pile", bool(probe.call("set_surface_ore", probe_local, SurfaceOreScript.ORE_COPPER, 2))
+		and probe.call("get_ground_item_count", probe_local, "ore.iron") == 1, "copper vein + iron pile")
 
 	# serialize / deserialize roundtrip
 	var record: Dictionary = chunk.call("serialize")
+	var legacy: Dictionary = chunk.call("serialize_v3_compat")
 	var restored: Object = ChunkDataScript.new()
 	_check("data_deserialize_roundtrip_ok", bool(restored.call("deserialize", record)), "ok")
 	_check("data_deserialize_roundtrip_values", int(restored.call("get_ground_ore_count", local_iron)) == 3
@@ -491,26 +495,26 @@ func _run_chunk_data_checks() -> void:
 
 	# Strict channel validation
 	var kept_key: String = "0,0"
-	var missing: Dictionary = record.duplicate(true)
+	var missing: Dictionary = legacy.duplicate(true)
 	missing.erase("ground_ore_counts_b64")
 	_check("data_v2_missing_channel_rejected", not bool(restored.call("deserialize", missing)), "missing ground counts")
 	_check("data_rejected_record_keeps_instance", str(restored.key) == kept_key and int(restored.call("get_ground_ore_count", local_iron)) == 3, "key=%s" % str(restored.key))
 
-	var short_channel: Dictionary = record.duplicate(true)
+	var short_channel: Dictionary = legacy.duplicate(true)
 	var short_bytes := PackedByteArray()
 	short_bytes.resize(10)
 	short_channel["surface_ore_ids_b64"] = Marshalls.raw_to_base64(short_bytes)
 	_check("data_v2_short_channel_rejected", not bool(restored.call("deserialize", short_channel)), "10 bytes")
 
-	var bad_id: Dictionary = record.duplicate(true)
+	var bad_id: Dictionary = legacy.duplicate(true)
 	bad_id["surface_ore_ids_b64"] = _channel_b64(0, 9)
 	_check("data_v2_bad_id_rejected", not bool(restored.call("deserialize", bad_id)), "id=9")
 
-	var bad_pair: Dictionary = record.duplicate(true)
+	var bad_pair: Dictionary = legacy.duplicate(true)
 	bad_pair["surface_ore_remaining_b64"] = _channel_b64(0, 7)
 	_check("data_v2_orphan_remaining_rejected", not bool(restored.call("deserialize", bad_pair)), "remaining without id")
 
-	var mixed: Dictionary = record.duplicate(true)
+	var mixed: Dictionary = legacy.duplicate(true)
 	mixed["surface_ore_ids_b64"] = _channel_b64(0, SurfaceOreScript.ORE_IRON)
 	mixed["surface_ore_remaining_b64"] = _channel_b64(0, 3)
 	mixed["ground_ore_ids_b64"] = _channel_b64(0, SurfaceOreScript.ORE_COPPER)
@@ -518,7 +522,7 @@ func _run_chunk_data_checks() -> void:
 	_check("data_v2_mixed_species_rejected", not bool(restored.call("deserialize", mixed)), "iron vein + copper pile")
 
 	# Version 1 record shape: channels optional, never partial.
-	var v1_record: Dictionary = record.duplicate(true)
+	var v1_record: Dictionary = legacy.duplicate(true)
 	for channel_key in ["surface_ore_ids_b64", "surface_ore_remaining_b64", "ground_ore_ids_b64", "ground_ore_counts_b64"]:
 		v1_record.erase(channel_key)
 	var v1_chunk: Object = ChunkDataScript.new()
@@ -711,8 +715,8 @@ func _run_persistence_checks() -> void:
 	var chunk_coord: Vector2i = ChunkCoordsScript.world_to_chunk(IRON_TILE)
 	var record: Dictionary = _find_chunk_record(raw, chunk_coord)
 	_check("save_chunk_written", not record.is_empty(), "key=%s" % ChunkCoordsScript.chunk_key(chunk_coord))
-	_check("save_chunk_has_channels", record.has("surface_ore_ids_b64") and record.has("surface_ore_remaining_b64")
-		and record.has("ground_ore_ids_b64") and record.has("ground_ore_counts_b64"), "four channels")
+	_check("save_chunk_has_item_stacks", record.has("item_stacks") and not record.has("ground_ore_ids_b64")
+		and not record.has("ground_ore_counts_b64"), "v4 stacks only")
 	var file_ore: Dictionary = _ore_in_file(slot, IRON_TILE)
 	_check("save_depleted_vein_in_file", int(file_ore.get("ore_id", -1)) == 0 and int(file_ore.get("remaining", -1)) == 0, str(file_ore))
 	_check("save_pile_in_file", int(file_ore.get("ground_id", -1)) == SurfaceOreScript.ORE_IRON and int(file_ore.get("ground_count", -1)) == 3, str(file_ore))
@@ -781,7 +785,7 @@ func _run_migration_checks() -> void:
 	var edited_before_hash: String = generated.hash_tiles()
 	generated.call("set_tile", Vector2i(5, 5), 4)
 	var edited_hash: String = generated.hash_tiles()
-	var record: Dictionary = generated.call("serialize")
+	var record: Dictionary = generated.call("serialize_v3_compat")
 	for channel_key in ["surface_ore_ids_b64", "surface_ore_remaining_b64", "ground_ore_ids_b64", "ground_ore_counts_b64"]:
 		record.erase(channel_key)
 	var v1: Dictionary = {
@@ -817,7 +821,7 @@ func _run_migration_checks() -> void:
 	_check("migrate_save_is_current", int(raw.get("version", -1)) == WorldSaveScript.VERSION and int(raw.get("surface_resource_generator_version", -1)) == 1, "version=%d surface=1" % int(raw.get("version", -1)))
 	_check("migrate_save_exploration_v2", int((raw.get("exploration", {}) as Dictionary).get("version", -1)) == 3, "exploration version=3 (migrated from v2)")
 	var saved_record: Dictionary = _find_chunk_record(raw, coord)
-	_check("migrate_save_has_channels", saved_record.has("surface_ore_ids_b64") and saved_record.has("ground_ore_counts_b64"), "channels present")
+	_check("migrate_save_has_item_stacks", saved_record.has("item_stacks") and not saved_record.has("ground_ore_counts_b64"), "v4 stacks only")
 	var reloaded: Object = WorldSaveScript.new(MIGRATE_SLOT)
 	var reload_result: Dictionary = reloaded.call("load_world")
 	var reloaded_chunk: Object = reloaded.call("load_modified_chunk", ChunkCoordsScript.chunk_key(coord))
@@ -865,9 +869,17 @@ func _expect_load_failure(data: Dictionary, error_fragment: String) -> bool:
 
 func _variant_without_channel(raw: Dictionary) -> Dictionary:
 	var copy: Dictionary = raw.duplicate(true)
-	var chunks: Array = copy.get("modified_chunks", [])
-	if not chunks.is_empty():
-		(chunks[0] as Dictionary).erase("ground_ore_counts_b64")
+	for item in (copy.get("modified_chunks", []) as Array):
+		var record: Dictionary = item as Dictionary
+		if not record.has("tiles_b64"):
+			continue
+		var stacks: Array = record.get("item_stacks", [])
+		if stacks.is_empty():
+			stacks.append({"stack_id": "bad:0", "item_type_id": "ore.iron", "count": 0, "cell_index": 0})
+			record["item_stacks"] = stacks
+		else:
+			(stacks[0] as Dictionary)["count"] = 0
+		break
 	return copy
 
 
@@ -887,9 +899,11 @@ func _variant_with_future_exploration(raw: Dictionary) -> Dictionary:
 
 func _variant_with_bad_ore(raw: Dictionary) -> Dictionary:
 	var copy: Dictionary = raw.duplicate(true)
-	var chunks: Array = copy.get("modified_chunks", [])
-	if not chunks.is_empty():
-		(chunks[0] as Dictionary)["surface_ore_ids_b64"] = _channel_b64(0, 9)
+	for item in (copy.get("modified_chunks", []) as Array):
+		var record: Dictionary = item as Dictionary
+		if record.has("tiles_b64"):
+			record["surface_ore_ids_b64"] = _channel_b64(0, 9)
+			break
 	return copy
 
 
@@ -1134,7 +1148,7 @@ func _prepare_broken_slot() -> void:
 	_clear_slot(RECOVERED_SLOT)
 	var chunk: Object = ChunkGeneratorScript.generate(Vector2i.ZERO)
 	chunk.call("mine_one_unit", Vector2i(2, 3))
-	var record: Dictionary = chunk.call("serialize")
+	var record: Dictionary = chunk.call("serialize_v3_compat")
 	var exploration: Dictionary = _exploration_v2([])
 	match _broken_kind:
 		"ore":

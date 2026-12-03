@@ -1,0 +1,9 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE28_CHECK] compat_v1_additive_write=true issue28_v1
+[ISSUE28_CHECK] mig_v2_write=true issue28_v2
+[ISSUE28_CHECK] mig_v3_write=true issue28_v3
+[ISSUE28_CHECK] true_v1_native_write=true issue28_v1_true
+[ISSUE28_CHECK] migrate_expected_written=true user://issue28_migrate_expected.json
+[ISSUE28_RESULT] mode=migrate_write ok=true passed=5 failed=0 exit=0 head=523d7fa7ce53a80ffcf5b7a775f836c3ef712aa6
