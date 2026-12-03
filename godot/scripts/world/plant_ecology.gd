@@ -16,6 +16,7 @@ extends RefCounted
 
 const TypesScript = preload("res://scripts/world/plant_types.gd")
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 
 const CHUNK_SIZE: int = 32
 const CELL_COUNT: int = CHUNK_SIZE * CHUNK_SIZE
@@ -441,7 +442,10 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 ## --- harvest / uproot / corruption ---------------------------------------
 
 ## Cut biomass but keep the roots: the patch stays and regrows from `now`.
-static func harvest(data: Object, local: Vector2i, amount: float, now: float) -> Dictionary:
+## Pure plan for one harvest. No member is touched: the caller can validate the
+## output stack first and only then call commit_harvest(), which makes the
+## biomass cut and the item output a single all-or-nothing work cycle.
+static func prepare_harvest(data: Object, local: Vector2i, amount: float, now: float) -> Dictionary:
 	var idx: int = cell_index(local)
 	if idx < 0:
 		return {"ok": false, "reason": "out of range"}
@@ -458,10 +462,32 @@ static func harvest(data: Object, local: Vector2i, amount: float, now: float) ->
 	if biomass <= 0.0:
 		return {"ok": false, "reason": "no biomass"}
 	var taken: float = minf(amount, biomass)
+	return {
+		"ok": true,
+		"idx": idx,
+		"species": species,
+		"taken": taken,
+		"biomass": biomass,
+		"now": now,
+		"item_type_id": ItemTypesScript.ID_PLANT_MATERIAL,
+		"item_count": ItemTypesScript.plant_output(taken),
+	}
+
+
+## Apply a plan previously returned by prepare_harvest(). No validation repeats
+## here on purpose: the only caller is the commit path, so a failed output write
+## cannot leave the plant half-harvested.
+static func commit_harvest(data: Object, plan: Dictionary) -> Dictionary:
+	var idx: int = int(plan.get("idx", -1))
+	if idx < 0 or idx >= CELL_COUNT:
+		return {"ok": false, "reason": "invalid harvest plan"}
+	var taken: float = float(plan.get("taken", 0.0))
+	var biomass: float = float(plan.get("biomass", 0.0))
+	var species: int = int(plan.get("species", 0))
 	data.plant_biomass[idx] = biomass - taken
 	# Roots survive the harvest, so the recovery clock restarts from this moment.
 	data.plant_flags[idx] = int(data.plant_flags[idx]) | TypesScript.FLAG_ROOTS
-	data.plant_updated[idx] = now
+	data.plant_updated[idx] = float(plan.get("now", 0.0))
 	data.modified = true
 	data.ecology_dirty = true
 	return {
@@ -471,12 +497,35 @@ static func harvest(data: Object, local: Vector2i, amount: float, now: float) ->
 		"biomass": biomass - taken,
 		"max_biomass": TypesScript.max_biomass(species),
 		"roots": true,
+		"item_type_id": str(plan.get("item_type_id", "")),
+		"item_count": int(plan.get("item_count", 0)),
 	}
 
 
+## `item_commit` is an optional Callable(local, item_count) -> Dictionary
+## returning {"ok": bool}. The gameplay path binds ChunkData.add_ground_items
+## with its data object and the plant.material type; a bare 4-argument call
+## keeps the old "cut only, no item" behaviour for ecology unit tests.
+static func harvest(data: Object, local: Vector2i, amount: float, now: float, item_commit: Callable = Callable()) -> Dictionary:
+	var plan: Dictionary = prepare_harvest(data, local, amount, now)
+	if not bool(plan.get("ok", false)):
+		return plan
+	var item_count: int = int(plan.get("item_count", 0))
+	var committed: bool = false
+	var written: Dictionary = {}
+	if item_count > 0 and item_commit.is_valid():
+		written = item_commit.call(local, item_count)
+		if not bool(written.get("ok", false)):
+			return {"ok": false, "reason": "item output rejected: %s" % str(written.get("reason", ""))}
+		committed = true
+	var result: Dictionary = commit_harvest(data, plan)
+	result["items_committed"] = committed
+	result["stack_ids"] = written.get("added", []) if committed else []
+	return result
+
+
 ## Uproot a patch: biomass, roots and the local ability to recover all go away.
-## Nothing is dropped, because this slice has no item handoff yet (design §2.4
-## and §7 put that on SDD-02).
+## Unlike a harvest, this destroys the plant without any item output.
 static func clear_patch(data: Object, local: Vector2i) -> Dictionary:
 	var idx: int = cell_index(local)
 	if idx < 0:

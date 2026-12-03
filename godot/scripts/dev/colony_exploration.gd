@@ -2495,8 +2495,15 @@ func harvest_plant(world_tile: Vector2i, amount: float) -> Dictionary:
 	return _streamer.call("harvest_plant", world_tile, amount, simulation_time())
 
 
-## Uproot a patch. Nothing is dropped: the item handoff belongs to SDD-02 and is
-## deliberately not part of this slice.
+## Read-only ground item stacks for verification / debug HUD.
+func ground_items_at(world_tile: Vector2i) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("get_ground_items_at"):
+		return {"available": false, "items": []}
+	return _streamer.call("get_ground_items_at", world_tile)
+
+
+## Uproot a patch. No item is produced: unlike a harvest, uprooting destroys the
+## plant without yielding its generic material.
 func clear_plant(world_tile: Vector2i) -> Dictionary:
 	if _streamer == null or not _streamer.has_method("clear_plant"):
 		return {"ok": false, "reason": "no streamer"}

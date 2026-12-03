@@ -1459,12 +1459,22 @@ func _run_legacy() -> void:
 		migrated = probe.call("load_modified_chunk", str(fixture_record.get("key", "")))
 	var migrated_record: Dictionary = migrated.serialize() if migrated != null else {}
 	var same_channels: bool = not fixture_record.is_empty() and not migrated_record.is_empty()
-	for field in ["tiles_b64", "surface_ore_ids_b64", "surface_ore_remaining_b64",
-			"ground_ore_ids_b64", "ground_ore_counts_b64"]:
+	for field in ["tiles_b64", "surface_ore_ids_b64", "surface_ore_remaining_b64"]:
 		if str(migrated_record.get(field, "")) != str(fixture_record.get(field, "")):
 			same_channels = false
+	# The v4 record no longer carries the old ground pair: the migrated stacks
+	# must account for exactly the same number of units at the same cells.
+	var fixture_counts: PackedByteArray = Marshalls.base64_to_raw(str(fixture_record.get("ground_ore_counts_b64", "")))
+	var fixture_units: int = 0
+	for count in fixture_counts:
+		fixture_units += int(count)
+	var stack_units: int = 0
+	for stack in (migrated_record.get("item_stacks", []) as Array):
+		stack_units += int((stack as Dictionary).get("count", 0))
+	if fixture_units != stack_units:
+		same_channels = false
 	_check("legacy_terrain_and_ore_preserved", same_channels,
-		"chunk=%s" % str(fixture_record.get("key", "?")))
+		"chunk=%s units=%d/%d" % [str(fixture_record.get("key", "?")), stack_units, fixture_units])
 	# The world resumes from the file's clock (it keeps advancing while the scene
 	# runs, so this asserts "resumed from 500", not "frozen at 500").
 	_check("legacy_world_time_preserved",
@@ -1685,7 +1695,8 @@ func _write_legacy_fixtures() -> void:
 	# legacy/broken suites lie about the current code, so the writes are checked.
 	var written: bool = true
 	var chunk: Object = GeneratorScript.generate(Vector2i(2, -1))
-	var record: Dictionary = chunk.serialize()
+	# v1-v3 chunk shape: old ground ore channels, no item stacks.
+	var record: Dictionary = chunk.serialize_v3_compat()
 	record.erase("ecology")
 	# A pre-ecology file has no marker and no plant channel.
 	var payload: Dictionary = _base_payload(3)

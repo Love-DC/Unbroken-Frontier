@@ -5,6 +5,7 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 
 ## Vector2i is int32 on every platform. A value outside this range cannot be
 ## represented, so it must be rejected rather than wrapped/truncated into a
@@ -22,6 +23,17 @@ var tiles: PackedByteArray = PackedByteArray()
 ## atlas and the terrain generator stay untouched.
 var surface_ore_ids: PackedByteArray = PackedByteArray()
 var surface_ore_remaining: PackedByteArray = PackedByteArray()
+## SDD-02 Phase 1: the ONLY authoritative ground inventory. A cell may hold
+## several item types and several stacks of the same type (above the 255 cap).
+## All production/consumption goes through add_ground_items()/remove_ground_items().
+var item_stacks: Array[Dictionary] = []
+## Persisted per-chunk allocator state for `s:` runtime stack IDs. It is a pure
+## counter (never a Node id or load order), so a restart cannot hand out an ID
+## that was used before. Migration IDs live in the separate `m:` namespace.
+var item_next_ordinal: int = 0
+## Read-only legacy projection of `item_stacks` for the existing ore HUD/tests.
+## Never written by gameplay and never serialized into a v4 save: for a cell
+## with mixed ore types it reports the first one in canonical stack order.
 var ground_ore_ids: PackedByteArray = PackedByteArray()
 var ground_ore_counts: PackedByteArray = PackedByteArray()
 ## Issue #21 plant layer. Also an overlay: terrain IDs stay untouched, and the
@@ -119,13 +131,288 @@ func get_ground_ore_count(local: Vector2i) -> int:
 	var idx: int = _cell_index(local)
 	return -1 if idx < 0 else int(ground_ore_counts[idx])
 
+## --- SDD-02 Phase 1: unified ground item stacks ----------------------------
+##
+## One cell holds any number of stacks: several item types and several stacks
+## of one type once the 255 cap is reached. IDs are derived from the chunk
+## coordinate + cell + type + a persisted monotonic ordinal, so neither load
+## order nor a Node instance id can change an identity across a restart.
+
+static func _stack_sort(a: Dictionary, b: Dictionary) -> bool:
+	var ai: String = str(a.get("stack_id", ""))
+	var bi: String = str(b.get("stack_id", ""))
+	return ai < bi
+
+
+func _refresh_legacy_view() -> void:
+	ground_ore_ids.fill(0)
+	ground_ore_counts.fill(0)
+	var ordered: Array[Dictionary] = item_stacks.duplicate(true)
+	ordered.sort_custom(_stack_sort)
+	for stack in ordered:
+		var type_id: String = str(stack.get("item_type_id", ""))
+		var idx: int = int(stack.get("cell_index", -1))
+		if idx < 0 or idx >= CELL_COUNT or int(ground_ore_ids[idx]) != 0:
+			continue
+		var ore_id: int = SurfaceOreScript.ORE_NONE
+		if type_id == ItemTypesScript.ID_IRON_ORE:
+			ore_id = SurfaceOreScript.ORE_IRON
+		elif type_id == ItemTypesScript.ID_COPPER_ORE:
+			ore_id = SurfaceOreScript.ORE_COPPER
+		else:
+			continue
+		ground_ore_ids[idx] = ore_id
+		ground_ore_counts[idx] = int(stack.get("count", 0))
+
+
+## Defensive copy: callers cannot mutate the authoritative records.
+func get_ground_items(local: Vector2i) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var idx: int = _cell_index(local)
+	if idx < 0:
+		return out
+	for stack in item_stacks:
+		if int(stack.get("cell_index", -1)) == idx:
+			out.append((stack as Dictionary).duplicate(true))
+	out.sort_custom(_stack_sort)
+	return out
+
+
+func get_ground_item_count(local: Vector2i, item_type_id: String) -> int:
+	var idx: int = _cell_index(local)
+	if idx < 0 or not ItemTypesScript.is_valid_id(item_type_id):
+		return -1
+	var total: int = 0
+	for stack in item_stacks:
+		if int(stack.get("cell_index", -1)) == idx and str(stack.get("item_type_id", "")) == item_type_id:
+			total += int(stack.get("count", 0))
+	return total
+
+
+func _allocate_stack_id(cell_index: int, item_type_id: String) -> String:
+	item_next_ordinal += 1
+	return "s:%d:%d:%d:%s:%d" % [coord.x, coord.y, cell_index, item_type_id, item_next_ordinal]
+
+
+## The only write path for ground items. Merges into a non-full stack of the
+## same cell/type first, then splits the remainder into capped stacks. Returns
+## the created IDs so a caller can roll back exactly what it added if another
+## part of its transaction fails.
+func add_ground_items(local: Vector2i, item_type_id: String, count: int) -> Dictionary:
+	var idx: int = _cell_index(local)
+	if idx < 0:
+		return {"ok": false, "reason": "cell out of range"}
+	if not ItemTypesScript.is_valid_id(item_type_id):
+		return {"ok": false, "reason": "unknown item type"}
+	if count < 1 or count > 1_000_000:
+		return {"ok": false, "reason": "illegal item count"}
+	var invalid: String = _validate_stacks()
+	if invalid != "":
+		return {"ok": false, "reason": "corrupt stack data: " + invalid}
+	var added: Array[String] = []
+	var remaining: int = count
+	for stack in item_stacks:
+		if remaining <= 0:
+			break
+		if int(stack.get("cell_index", -1)) == idx and str(stack.get("item_type_id", "")) == item_type_id:
+			var space: int = ItemTypesScript.MAX_STACK_COUNT - int(stack.get("count", 0))
+			if space > 0:
+				var take: int = mini(space, remaining)
+				stack["count"] = int(stack.get("count", 0)) + take
+				remaining -= take
+	while remaining > 0:
+		var take: int = mini(remaining, ItemTypesScript.MAX_STACK_COUNT)
+		var id: String = _allocate_stack_id(idx, item_type_id)
+		item_stacks.append({
+			"stack_id": id,
+			"item_type_id": item_type_id,
+			"count": take,
+			"cell_index": idx,
+		})
+		added.append(id)
+		remaining -= take
+	item_stacks.sort_custom(_stack_sort)
+	modified = true
+	_refresh_legacy_view()
+	return {
+		"ok": true,
+		"added": added,
+		"count": count,
+		"total": get_ground_item_count(local, item_type_id),
+	}
+
+
+## Removal is kept in ChunkData as well, so no caller reimplements stack
+## arithmetic. It is not a colonist pickup: that work is explicitly out of
+## scope for Phase 1. Refuses a partial removal instead of silently dropping.
+func remove_ground_items(local: Vector2i, item_type_id: String, count: int) -> Dictionary:
+	var idx: int = _cell_index(local)
+	if idx < 0:
+		return {"ok": false, "reason": "cell out of range"}
+	if not ItemTypesScript.is_valid_id(item_type_id):
+		return {"ok": false, "reason": "unknown item type"}
+	if count < 1 or count > 1_000_000:
+		return {"ok": false, "reason": "illegal item count"}
+	var invalid: String = _validate_stacks()
+	if invalid != "":
+		return {"ok": false, "reason": "corrupt stack data: " + invalid}
+	var removable: Array[int] = []
+	var available: int = 0
+	for i in item_stacks.size():
+		var stack: Dictionary = item_stacks[i]
+		if int(stack.get("cell_index", -1)) == idx and str(stack.get("item_type_id", "")) == item_type_id:
+			removable.append(i)
+			available += int(stack.get("count", 0))
+	if available < count:
+		return {"ok": false, "reason": "not enough items"}
+	var remaining: int = count
+	for i in removable:
+		if remaining <= 0:
+			break
+		var stack: Dictionary = item_stacks[i]
+		var take: int = mini(int(stack.get("count", 0)), remaining)
+		stack["count"] = int(stack.get("count", 0)) - take
+		remaining -= take
+	var kept: Array[Dictionary] = []
+	for stack in item_stacks:
+		if int(stack.get("count", 0)) > 0:
+			kept.append(stack)
+	item_stacks = kept
+	modified = true
+	_refresh_legacy_view()
+	return {"ok": true, "removed": count, "remaining": get_ground_item_count(local, item_type_id)}
+
+
+## Canonical, sorted output. Old `ground_ore_*_b64` channels are never written.
+func _serialize_item_stacks() -> Array:
+	var ordered: Array[Dictionary] = item_stacks.duplicate(true)
+	ordered.sort_custom(_stack_sort)
+	var out: Array = []
+	for stack in ordered:
+		out.append((stack as Dictionary).duplicate(true))
+	return out
+
+
+## Runtime writes refuse a corrupted stack array instead of trying to merge
+## into a half-written record. This is what makes a failed mining/harvest
+## injection leave both the vein and the plant untouched.
+func _validate_stacks() -> String:
+	var seen: Dictionary = {}
+	for stack in item_stacks:
+		if not (stack is Dictionary):
+			return "stack record is not an object"
+		var id: Variant = (stack as Dictionary).get("stack_id", null)
+		var type_id: Variant = (stack as Dictionary).get("item_type_id", null)
+		var count: Variant = _integral((stack as Dictionary).get("count", null))
+		var cell: Variant = _integral((stack as Dictionary).get("cell_index", null))
+		if not (id is String) or str(id) == "":
+			return "illegal stack_id"
+		if seen.has(str(id)):
+			return "duplicate stack_id"
+		seen[str(id)] = true
+		if not ItemTypesScript.is_valid_id(type_id):
+			return "unknown item type"
+		if count == null or not ItemTypesScript.is_valid_count(int(count)):
+			return "illegal item count"
+		if cell == null or int(cell) < 0 or int(cell) >= CELL_COUNT:
+			return "cell_index out of range"
+	return ""
+
+
+static func _migration_stack_id(world_x: int, world_y: int, item_type_id: String) -> String:
+	return "m:%d:%d:%s:0" % [world_x, world_y, item_type_id]
+
+
+## Strict decode into temporaries: a rejected record leaves this instance
+## untouched. Canonical stacks are enforced (same cell/type merges up to 255,
+## only overflow may create a second stack), and migration IDs are rebuilt from
+## the old channel so no load order can influence them.
+func _decode_item_records(record: Dictionary) -> Dictionary:
+	if not record.has("item_stacks"):
+		return {"ok": true, "stacks": [], "next_ordinal": 0, "migrated": false}
+	if record.has("item_schema_version"):
+		var schema_v: Variant = _integral(record.get("item_schema_version", null))
+		if schema_v == null or int(schema_v) != ItemTypesScript.SCHEMA_VERSION:
+			return {"ok": false, "error": "unsupported item schema version"}
+	var raw: Variant = record.get("item_stacks", null)
+	if not (raw is Array):
+		return {"ok": false, "error": "item_stacks is not an array"}
+	var next_ordinal: Variant = _integral(record.get("item_next_ordinal", 0))
+	if next_ordinal == null or int(next_ordinal) < 0 or int(next_ordinal) > 1_000_000_000:
+		return {"ok": false, "error": "item_next_ordinal out of range"}
+	var decoded: Array[Dictionary] = []
+	var seen_ids: Dictionary = {}
+	var groups: Dictionary = {}
+	var max_runtime_ordinal: int = 0
+	for entry in (raw as Array):
+		if not (entry is Dictionary):
+			return {"ok": false, "error": "item stack is not an object"}
+		var stack: Dictionary = entry as Dictionary
+		if stack.size() != 4 or not (stack.has("stack_id") and stack.has("item_type_id") and stack.has("count") and stack.has("cell_index")):
+			return {"ok": false, "error": "item stack has illegal fields"}
+		var id: Variant = stack.get("stack_id", null)
+		var type_id: Variant = stack.get("item_type_id", null)
+		var count: Variant = _integral(stack.get("count", null))
+		var cell: Variant = _integral(stack.get("cell_index", null))
+		if not (id is String) or str(id) == "":
+			return {"ok": false, "error": "illegal stack_id"}
+		if not ItemTypesScript.is_valid_id(type_id):
+			return {"ok": false, "error": "unknown item type"}
+		if count == null or not ItemTypesScript.is_valid_count(int(count)):
+			return {"ok": false, "error": "illegal item count"}
+		if cell == null or int(cell) < 0 or int(cell) >= CELL_COUNT:
+			return {"ok": false, "error": "cell_index out of range"}
+		if seen_ids.has(str(id)):
+			return {"ok": false, "error": "duplicate stack_id"}
+		seen_ids[str(id)] = true
+		var parts: PackedStringArray = str(id).split(":")
+		if parts.size() < 2 or (parts[0] != "s" and parts[0] != "m"):
+			return {"ok": false, "error": "unknown stack_id namespace"}
+		if parts[0] == "s":
+			if parts.size() != 6:
+				return {"ok": false, "error": "malformed runtime stack_id"}
+			if not parts[5].is_valid_int():
+				return {"ok": false, "error": "malformed runtime stack ordinal"}
+			var ordinal: int = int(parts[5])
+			if ordinal < 1 or ordinal > int(next_ordinal):
+				return {"ok": false, "error": "runtime stack_id exceeds allocator state"}
+			max_runtime_ordinal = maxi(max_runtime_ordinal, ordinal)
+		elif parts.size() != 5:
+			return {"ok": false, "error": "malformed migration stack_id"}
+		var group_key: String = "%d|%s" % [int(cell), str(type_id)]
+		if not groups.has(group_key):
+			groups[group_key] = []
+		(groups[group_key] as Array).append(int(count))
+		decoded.append({
+			"stack_id": str(id),
+			"item_type_id": str(type_id),
+			"count": int(count),
+			"cell_index": int(cell),
+		})
+	for group_key in groups.keys():
+		var counts: Array = groups[group_key]
+		counts.sort()
+		counts.reverse()
+		# Canonical form: every stack except the last is completely full, so a
+		# later add always merges before allocating a new ID.
+		for i in range(counts.size() - 1):
+			if int(counts[i]) != ItemTypesScript.MAX_STACK_COUNT:
+				return {"ok": false, "error": "non-canonical stack split"}
+	return {
+		"ok": true,
+		"stacks": decoded,
+		"next_ordinal": maxi(int(next_ordinal), max_runtime_ordinal),
+		"migrated": false,
+	}
+
+
 func has_any_resources() -> bool:
-	if surface_ore_ids.size() != CELL_COUNT or ground_ore_ids.size() != CELL_COUNT:
+	if surface_ore_ids.size() != CELL_COUNT:
 		return false
 	for i in CELL_COUNT:
-		if int(surface_ore_ids[i]) != 0 or int(ground_ore_ids[i]) != 0:
+		if int(surface_ore_ids[i]) != 0:
 			return true
-	return false
+	return not item_stacks.is_empty()
 
 ## Direct resource write used by generation/migration and tests. Gameplay goes
 ## through mine_one_unit() so the depletion and pile invariants stay in one
@@ -134,7 +421,7 @@ func set_surface_ore(local: Vector2i, ore_id: int, remaining: int) -> bool:
 	var idx: int = _cell_index(local)
 	if idx < 0:
 		return false
-	if SurfaceOreScript.validate_cell(ore_id, remaining, int(ground_ore_ids[idx]), int(ground_ore_counts[idx])) != "":
+	if SurfaceOreScript.validate_vein(ore_id, remaining) != "":
 		return false
 	surface_ore_ids[idx] = ore_id
 	surface_ore_remaining[idx] = remaining
@@ -142,9 +429,14 @@ func set_surface_ore(local: Vector2i, ore_id: int, remaining: int) -> bool:
 	return true
 
 ## One completed work cycle: remove exactly 1 unit from the vein and add it to
-## the ground pile of the same cell. When the last unit is taken the vein is
-## cleared (id 0) but the pile keeps its own identity and count -- the pile must
-## not be derived from the vein, which no longer exists.
+## the ground stack of the same cell. When the last unit is taken the vein is
+## cleared (id 0) but the stack keeps its own identity and count -- it must not
+## be derived from the vein, which no longer exists.
+##
+## Atomicity: the item write is attempted first and returns the exact stack IDs
+## it created. Only if that succeeds is the vein decremented. A rejected item
+## write therefore cannot leave a unit removed with no ground output, and no
+## caller has to split this into two commits.
 func mine_one_unit(local: Vector2i) -> Dictionary:
 	var idx: int = _cell_index(local)
 	if idx < 0:
@@ -153,24 +445,25 @@ func mine_one_unit(local: Vector2i) -> Dictionary:
 	var remaining: int = int(surface_ore_remaining[idx])
 	if ore_id == SurfaceOreScript.ORE_NONE or remaining <= 0:
 		return {"ok": false, "reason": "no surface ore"}
-	var pile_id: int = int(ground_ore_ids[idx])
-	var pile_count: int = int(ground_ore_counts[idx])
-	if pile_id != SurfaceOreScript.ORE_NONE and pile_id != ore_id:
-		return {"ok": false, "reason": "mixed ore species"}
-	if pile_count + 1 > SurfaceOreScript.MAX_REMAINING:
-		return {"ok": false, "reason": "ground pile full"}
+	var item_type_id: String = ItemTypesScript.ore_item_id(ore_id)
+	if item_type_id == "":
+		return {"ok": false, "reason": "unregistered ore id"}
+	var added: Dictionary = add_ground_items(local, item_type_id, 1)
+	if not bool(added.get("ok", false)):
+		return {"ok": false, "reason": "item output rejected: %s" % str(added.get("reason", ""))}
 	var new_remaining: int = remaining - 1
 	surface_ore_ids[idx] = ore_id if new_remaining > 0 else SurfaceOreScript.ORE_NONE
 	surface_ore_remaining[idx] = new_remaining
-	ground_ore_ids[idx] = ore_id
-	ground_ore_counts[idx] = pile_count + 1
 	modified = true
 	return {
 		"ok": true,
 		"ore_id": ore_id,
 		"remaining": new_remaining,
+		# Legacy read-only projection for the existing HUD/tests.
 		"ground_id": ore_id,
-		"ground_count": pile_count + 1,
+		"ground_count": int(added.get("total", 0)),
+		"item_type_id": item_type_id,
+		"stack_ids": added.get("added", []),
 		"depleted": new_remaining == 0,
 	}
 
@@ -181,11 +474,25 @@ func serialize() -> Dictionary:
 		"tiles_b64": Marshalls.raw_to_base64(tiles),
 		"surface_ore_ids_b64": Marshalls.raw_to_base64(surface_ore_ids),
 		"surface_ore_remaining_b64": Marshalls.raw_to_base64(surface_ore_remaining),
-		"ground_ore_ids_b64": Marshalls.raw_to_base64(ground_ore_ids),
-		"ground_ore_counts_b64": Marshalls.raw_to_base64(ground_ore_counts),
+		"item_schema_version": ItemTypesScript.SCHEMA_VERSION,
+		"item_stacks": _serialize_item_stacks(),
+		"item_next_ordinal": item_next_ordinal,
 		"ecology": serialize_ecology(),
 		"modified": modified,
 	}
+
+
+## Compatibility fixture writer: the exact v1-v3 chunk shape (old ground ore
+## pair, no item stacks). It exists so migration tests can build genuine legacy
+## files from a live chunk; WorldSave never calls this path when writing.
+func serialize_v3_compat() -> Dictionary:
+	var record: Dictionary = serialize()
+	record.erase("item_stacks")
+	record.erase("item_schema_version")
+	record.erase("item_next_ordinal")
+	record["ground_ore_ids_b64"] = Marshalls.raw_to_base64(ground_ore_ids)
+	record["ground_ore_counts_b64"] = Marshalls.raw_to_base64(ground_ore_counts)
+	return record
 
 
 ## Sparse record for a chunk that has no terrain edit: only the ecology payload
@@ -207,7 +514,9 @@ func serialize_ecology_only() -> Dictionary:
 ## clean-but-edited chunk must never be downgraded to a terrain-free record.
 ## Only a chunk that has never carried terrain can be written sparsely.
 func serialize_for_save() -> Dictionary:
-	if not modified and not terrain_persisted and (ecology_dirty or ecology_only_persisted):
+	# A chunk carrying ground items is never downgraded to an ecology-only
+	# record: there is nowhere in that sparse shape for a stack to live.
+	if not modified and item_stacks.is_empty() and not terrain_persisted and (ecology_dirty or ecology_only_persisted):
 		return serialize_ecology_only()
 	return serialize()
 
@@ -450,6 +759,10 @@ static func coord_from_record(record: Variant) -> Variant:
 ## chunk, while a file written before the plant layer existed is rebuilt from the
 ## deterministic baseline by the loader. The root-level `ecology_version` marker
 ## is what tells the two apart; this flag only carries that decision down.
+##
+## Ground inventory: a record with `item_stacks` is the v4 authority and must
+## NOT carry the old `ground_ore_*_b64` pair; a record with the old pair (v1-v3)
+## is migrated into `m:` stacks. Carrying both is refused.
 func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool = true) -> bool:
 	if not (data is Dictionary):
 		return false
@@ -475,46 +788,96 @@ func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool 
 	var ore_remaining := PackedByteArray()
 	var pile_ids := PackedByteArray()
 	var pile_counts := PackedByteArray()
-	var channel_keys: Array[String] = [
-		"surface_ore_ids_b64", "surface_ore_remaining_b64",
-		"ground_ore_ids_b64", "ground_ore_counts_b64",
-	]
-	var present: int = 0
-	for channel_key in channel_keys:
+	var surface_keys: Array[String] = ["surface_ore_ids_b64", "surface_ore_remaining_b64"]
+	var legacy_keys: Array[String] = ["ground_ore_ids_b64", "ground_ore_counts_b64"]
+	var surface_present: int = 0
+	var legacy_present: int = 0
+	for channel_key in surface_keys:
 		if record.has(channel_key):
-			present += 1
-	if present == channel_keys.size():
-		var channels: Array[PackedByteArray] = []
-		for channel_key in channel_keys:
-			var raw: Variant = record.get(channel_key, null)
+			surface_present += 1
+	for channel_key in legacy_keys:
+		if record.has(channel_key):
+			legacy_present += 1
+	var has_items: bool = record.has("item_stacks")
+	# A v4 record has exactly one ground authority. Both channels together, or
+	# a v4 record without the surface veins, is corruption, never a merge hint.
+	if has_items and (legacy_present != 0 or surface_present != surface_keys.size()):
+		return false
+	if not has_items and surface_present != 0 and surface_present != surface_keys.size():
+		return false
+	if not has_items and surface_present != surface_keys.size() and with_resources:
+		return false
+	if not has_items and legacy_present != 0 and legacy_present != legacy_keys.size():
+		return false
+	for i in surface_keys.size():
+		if surface_present == surface_keys.size():
+			var raw: Variant = record.get(surface_keys[i], null)
 			if not (raw is String):
 				return false
 			var channel: PackedByteArray = Marshalls.base64_to_raw(raw as String)
 			if channel.size() != CELL_COUNT:
 				return false
-			channels.append(channel)
-		ore_ids = channels[0]
-		ore_remaining = channels[1]
-		pile_ids = channels[2]
-		pile_counts = channels[3]
+			if i == 0:
+				ore_ids = channel
+			else:
+				ore_remaining = channel
+		else:
+			ore_ids.resize(CELL_COUNT)
+			ore_remaining.resize(CELL_COUNT)
+
+	pile_ids.resize(CELL_COUNT)
+	pile_counts.resize(CELL_COUNT)
+	var empty_stacks: Array[Dictionary] = []
+	var items: Dictionary = {"ok": true, "stacks": empty_stacks, "next_ordinal": 0}
+	if has_items:
+		# v4 no longer binds the vein to the ground stack, but the vein still
+		# has to be a legal (id, remaining) pair on its own.
 		for i in CELL_COUNT:
-			var cell_error: String = SurfaceOreScript.validate_cell(
-				int(ore_ids[i]), int(ore_remaining[i]), int(pile_ids[i]), int(pile_counts[i])
-			)
-			if cell_error != "":
+			if SurfaceOreScript.validate_vein(int(ore_ids[i]), int(ore_remaining[i])) != "":
 				return false
-	elif present != 0:
-		return false
+		items = _decode_item_records(record)
+	elif legacy_present == legacy_keys.size():
+		# v1/v2/v3 ground channel: validate with the old cross-channel rule,
+		# then migrate each cell into one deterministic `m:` stack. The old
+		# arrays are NOT kept as a second authority after this point.
+		for i in legacy_keys.size():
+			var raw: Variant = record.get(legacy_keys[i], null)
+			if not (raw is String):
+				return false
+			var channel: PackedByteArray = Marshalls.base64_to_raw(raw as String)
+			if channel.size() != CELL_COUNT:
+				return false
+			if i == 0:
+				pile_ids = channel
+			else:
+				pile_counts = channel
+		for i in CELL_COUNT:
+			if SurfaceOreScript.validate_cell(
+				int(ore_ids[i]), int(ore_remaining[i]), int(pile_ids[i]), int(pile_counts[i])
+			) != "":
+				return false
+		var migrated: Array[Dictionary] = []
+		var origin_x: int = int(pair[0]) * ChunkCoordsScript.CHUNK_SIZE
+		var origin_y: int = int(pair[1]) * ChunkCoordsScript.CHUNK_SIZE
+		for i in CELL_COUNT:
+			var pile_count: int = int(pile_counts[i])
+			if pile_count <= 0:
+				continue
+			var type_id: String = ItemTypesScript.ore_item_id(int(pile_ids[i]))
+			if type_id == "":
+				return false
+			migrated.append({
+				"stack_id": _migration_stack_id(origin_x + i % ChunkCoordsScript.CHUNK_SIZE,
+					origin_y + i / ChunkCoordsScript.CHUNK_SIZE, type_id),
+				"item_type_id": type_id,
+				"count": pile_count,
+				"cell_index": i,
+			})
+		items = {"ok": true, "stacks": migrated, "next_ordinal": 0}
 	elif with_resources:
 		return false
-	else:
-		# Version 1 record without channels: keep the "every channel is
-		# CELL_COUNT long" invariant so the instance is never in a ragged
-		# state. The caller rebuilds the real values from the generator.
-		ore_ids.resize(CELL_COUNT)
-		ore_remaining.resize(CELL_COUNT)
-		pile_ids.resize(CELL_COUNT)
-		pile_counts.resize(CELL_COUNT)
+	if not bool(items.get("ok", false)):
+		return false
 
 	# Issue #21 ecology channel. Present -> it must decode as a whole. Absent in
 	# an ecology-aware file -> corruption. Absent in a pre-ecology file -> the
@@ -533,8 +896,9 @@ func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool 
 	tiles = decoded
 	surface_ore_ids = ore_ids
 	surface_ore_remaining = ore_remaining
-	ground_ore_ids = pile_ids
-	ground_ore_counts = pile_counts
+	item_stacks = items.get("stacks", [])
+	item_next_ordinal = int(items.get("next_ordinal", 0))
+	_refresh_legacy_view()
 	modified = bool(record.get("modified", false))
 	# A decoded chunk is exactly what is on disk, so nothing is pending for it.
 	ecology_dirty = false
