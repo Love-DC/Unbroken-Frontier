@@ -1,0 +1,23 @@
+HEAD=523d7fa7ce53a80ffcf5b7a775f836c3ef712aa6
+engine=4.7.2.stable.official.ed1daf0bf
+OUT=E:/Unbroken-Frontier-28/docs/technical/evidence/issue-28/issue28_review2
+APPDATA(chain)=E:/UF-iso/issue28-review2-final
+[PASS] unit exit=0
+[PASS] prepare_save exit=0
+[PASS] verify_restart exit=0
+[PASS] migrate_write_v123 exit=0
+[FAIL] migrate_read_v123 exit=2 stdout=E:/Unbroken-Frontier-28/docs/technical/evidence/issue-28/issue28_review2/migrate_read_v123.stdout.log stderr=E:/Unbroken-Frontier-28/docs/technical/evidence/issue-28/issue28_review2/migrate_read_v123.stderr.log
+[FAIL] migrate_reload_v4 exit=2 stdout=E:/Unbroken-Frontier-28/docs/technical/evidence/issue-28/issue28_review2/migrate_reload_v4.stdout.log stderr=E:/Unbroken-Frontier-28/docs/technical/evidence/issue-28/issue28_review2/migrate_reload_v4.stderr.log
+[PASS] screenshot exit=0
+[PASS] regression_sweep exit=0
+--- summary (verdict = child exit code, not log text) ---
+PASS unit                   exit=0
+PASS prepare_save           exit=0
+PASS verify_restart         exit=0
+PASS migrate_write_v123     exit=0
+FAIL migrate_read_v123      exit=2
+FAIL migrate_reload_v4      exit=2
+PASS screenshot             exit=0
+PASS regression_sweep       exit=0
+ISSUE28 SWEEP FAIL: 2 of 8 stages exited non-zero
+SWEEP_EXIT=1

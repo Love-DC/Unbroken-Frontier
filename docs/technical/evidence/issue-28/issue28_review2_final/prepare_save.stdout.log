@@ -1,0 +1,19 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE28_CHECK] controller_ready=true active chunk 0,0
+[ISSUE28_CHECK] iron_tile_available=true { "available": true, "ore_id": 1, "remaining": 3, "ground_id": 0, "ground_count": 0 }
+[ISSUE28_CHECK] real_mine=true { "ok": true, "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1, "item_type_id": "ore.iron", "stack_ids": ["s:0:0:98:ore.iron:1"], "depleted": false }
+[ISSUE28_CHECK] real_copper_mine=true { "ok": true, "ore_id": 2, "remaining": 2, "ground_id": 2, "ground_count": 1, "item_type_id": "ore.copper", "stack_ids": ["s:-1:0:93:ore.copper:1"], "depleted": false }
+[ISSUE28_CHECK] fixture_plant_tile=true (3, 3)
+[ISSUE28_CHECK] real_plant_harvest=true { "ok": true, "species": 1, "taken": 4.0, "biomass": 1.0, "max_biomass": 24.0, "roots": true, "item_type_id": "plant.material", "item_count": 4, "items_committed": true, "stack_ids": ["s:0:0:99:plant.material:2"] }
+[ISSUE28_CHECK] expected_rows_nonempty=true [{ "world_tile": [2, 3], "stacks": [{ "stack_id": "s:0:0:98:ore.iron:1", "item_type_id": "ore.iron", "count": 1, "cell_index": 98 }] }, { "world_tile": [-3, 2], "stacks": [{ "stack_id": "s:-1:0:93:ore.copper:1", "item_type_id": "ore.copper", "count": 1, "cell_index": 93 }] }, { "world_tile": [3, 3], "stacks": [{ "stack_id": "s:0:0:99:plant.material:2", "item_type_id": "plant.material", "count": 4, "cell_index": 99 }] }]
+[ISSUE28_CHECK] expected_file_written=true user://issue28_expected.json
+[ISSUE28_CHECK] real_chunk_unload_reload=true left=true back=true
+[ISSUE28_CHECK] reload_keeps_stack_2_3=true [{ "stack_id": "s:0:0:98:ore.iron:1", "item_type_id": "ore.iron", "count": 1, "cell_index": 98 }]
+[ISSUE28_CHECK] reload_keeps_stack_-3_2=true [{ "stack_id": "s:-1:0:93:ore.copper:1", "item_type_id": "ore.copper", "count": 1, "cell_index": 93 }]
+[ISSUE28_CHECK] reload_keeps_stack_3_3=true [{ "stack_id": "s:0:0:99:plant.material:2", "item_type_id": "plant.material", "count": 4, "cell_index": 99 }]
+[ISSUE28_CHECK] real_save_written=true 
+[ISSUE28_CHECK] save_is_v4=true v4
+[ISSUE28_CHECK] disk_has_only_new_authority=true chunks=7
+[ISSUE28_RESULT] mode=prepare ok=true passed=15 failed=0 exit=0 head=400ef6d71d98ff1f2b564da9af2df11eb1138fe2

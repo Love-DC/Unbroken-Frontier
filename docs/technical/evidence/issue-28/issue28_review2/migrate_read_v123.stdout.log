@@ -1,0 +1,24 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE28_CHECK] compat_v1_load=true flag=1
+[ISSUE28_CHECK] compat_v1_cells_exact=true rows=2 mismatches=0
+[ISSUE28_CHECK] compat_v1_depleted_stays=true no vein resurrection
+[ISSUE28_CHECK] compat_v1_rewrite_v4=true version=4.0
+[ISSUE28_CHECK] mig_v2_load=true flag=2
+[ISSUE28_CHECK] mig_v2_cells_exact=true rows=2 mismatches=0
+[ISSUE28_CHECK] mig_v2_depleted_stays=true no vein resurrection
+[ISSUE28_CHECK] mig_v2_rewrite_v4=true version=4.0
+[ISSUE28_CHECK] mig_v3_load=true flag=3
+[ISSUE28_CHECK] mig_v3_cells_exact=true rows=2 mismatches=0
+[ISSUE28_CHECK] mig_v3_depleted_stays=true no vein resurrection
+[ISSUE28_CHECK] mig_v3_rewrite_v4=true version=4.0
+[ISSUE28_CHECK] true_v1_native_shape=true genuine v1: terrain only
+[ISSUE28_CHECK] true_v1_load=true flag=1 version=1.0
+[ISSUE28_CHECK] true_v1_ecology_mode=true legacy=true
+[ISSUE28_CHECK] true_v1_terrain_preserved=true v1 terrain edit kept, generator baseline differs
+[ISSUE28_CHECK] true_v1_resources_rebuilt=true deterministic rebuild, no invented piles
+[ISSUE28_CHECK] true_v1_no_item_data=true genuine v1 has no ground items
+[ISSUE28_CHECK] true_v1_ecology_rebuilt=false baseline + catch-up to 12.0
+[ISSUE28_CHECK] true_v1_rewrite_v4=true v4, stacks only
+[ISSUE28_RESULT] mode=migrate_read ok=false passed=19 failed=1 exit=2 head=523d7fa7ce53a80ffcf5b7a775f836c3ef712aa6

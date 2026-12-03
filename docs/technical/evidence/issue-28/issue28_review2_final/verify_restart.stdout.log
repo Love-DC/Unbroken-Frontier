@@ -1,0 +1,9 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE28_CHECK] restart_load_ok=true 
+[ISSUE28_CHECK] restart_not_remigrated=true flag=0
+[ISSUE28_CHECK] restart_stack_2_3=true want=[{ "cell_index": 98.0, "count": 1.0, "item_type_id": "ore.iron", "stack_id": "s:0:0:98:ore.iron:1" }] got=[{ "stack_id": "s:0:0:98:ore.iron:1", "item_type_id": "ore.iron", "count": 1, "cell_index": 98 }]
+[ISSUE28_CHECK] restart_stack_-3_2=true want=[{ "cell_index": 93.0, "count": 1.0, "item_type_id": "ore.copper", "stack_id": "s:-1:0:93:ore.copper:1" }] got=[{ "stack_id": "s:-1:0:93:ore.copper:1", "item_type_id": "ore.copper", "count": 1, "cell_index": 93 }]
+[ISSUE28_CHECK] restart_stack_3_3=true want=[{ "cell_index": 99.0, "count": 4.0, "item_type_id": "plant.material", "stack_id": "s:0:0:99:plant.material:2" }] got=[{ "stack_id": "s:0:0:99:plant.material:2", "item_type_id": "plant.material", "count": 4, "cell_index": 99 }]
+[ISSUE28_RESULT] mode=verify ok=true passed=5 failed=0 exit=0 head=400ef6d71d98ff1f2b564da9af2df11eb1138fe2

@@ -1,0 +1,19 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[PASS] legacy_load_ok
+[PASS] legacy_terrain_and_ore_preserved  (chunk=2,-1 units=0/0)
+[PASS] legacy_world_time_preserved  (world_time=500.27)
+[PASS] legacy_chunk_active  (chunk=(2, -1))
+[PASS] legacy_ecology_rebuilt  (plants=209 mature=206)
+[PASS] legacy_plants_caught_up  (biomass=24.00 max=24.00)
+[PASS] legacy_resave_has_ecology  (saved=true ecology=1.0)
+[PASS] legacy_v2_loads  (ok=true legacy_ecology=true error=)
+[PASS] legacy_v2_rebuilt_chunk_has_plants  (plants=206)
+[PASS] sparse_record_loads
+[PASS] sparse_record_rebuilds_terrain  (terrain from generator)
+[PASS] sparse_record_restores_plants  (species=1 cursor=40.0 persisted_sparse=true)
+[ECO_LEGACY] total=12 failed=0 ok=true
+
+exit=0
