@@ -30,7 +30,7 @@
 
 ### 2.1 改动
 
-`godot/scripts/dev/colony_exploration.gd`（+2 / −2 行，`3c0c5b3`）：
+`godot/scripts/dev/colony_exploration.gd`（+5 / −2 行：一行实际逻辑 + 注释扩写，`3c0c5b3`）：
 
 ```gdscript
 ## One-shot re-centre on the selection (the F key). It never enables follow, and
