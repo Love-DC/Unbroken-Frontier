@@ -1,0 +1,36 @@
+APPDATA=C:\Users\25697\AppData\Roaming
+OUT=/e/Unbroken-Frontier-25/.workbuddy/tmp/selfcheck_fail
+HEAD=729c80885300ad329774d85b73aa2e67327433f7
+engine=fake-godot 0.0.0 (regression-script self-check, not Godot)
+[PASS] eco_full exit=0
+[PASS] eco_legacy exit=0
+[PASS] eco_broken exit=0
+[PASS] eco_shot exit=0
+[PASS] sd01_full exit=0
+[PASS] sd01_verify exit=0
+[PASS] sd01_broken exit=0
+[PASS] sd01_dup exit=0
+[PASS] sd01_shot exit=0
+[PASS] mvp01_auto exit=0
+[PASS] clock_full exit=0
+[FAIL] nav_full exit=7 stdout=/e/Unbroken-Frontier-25/.workbuddy/tmp/selfcheck_fail/nav_full.stdout.log stderr=/e/Unbroken-Frontier-25/.workbuddy/tmp/selfcheck_fail/nav_full.stderr.log
+[PASS] mvp02a_persist exit=0
+[PASS] mvp02b_ore exit=0
+[PASS] mvp02c_a exit=0
+--- summary (verdict = child exit code, not log text) ---
+PASS eco_full           exit=0   
+PASS eco_legacy         exit=0   
+PASS eco_broken         exit=0   
+PASS eco_shot           exit=0   
+PASS sd01_full          exit=0   
+PASS sd01_verify        exit=0   
+PASS sd01_broken        exit=0   
+PASS sd01_dup           exit=0   
+PASS sd01_shot          exit=0   
+PASS mvp01_auto         exit=0   
+PASS clock_full         exit=0   
+FAIL nav_full           exit=7   
+PASS mvp02a_persist     exit=0   
+PASS mvp02b_ore         exit=0   
+PASS mvp02c_a           exit=0   
+REGRESSION FAIL: 1 of 15 suites exited non-zero

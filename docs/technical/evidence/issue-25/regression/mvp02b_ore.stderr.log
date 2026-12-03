@@ -1,0 +1,60 @@
+ERROR: [WorldSave:mvp02b_corrupt] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:320)
+       [1] load_world (res://scripts/world/world_save.gd:478)
+       [2] _expect_load_failure (res://scripts/dev/ore_loop_driver.gd:860)
+       [3] _run_migration_checks (res://scripts/dev/ore_loop_driver.gd:832)
+       [4] _run_full (res://scripts/dev/ore_loop_driver.gd:1028)
+       [5] _run_persistence_checks (res://scripts/dev/ore_loop_driver.gd:759)
+       [6] _wait_until (res://scripts/dev/ore_loop_driver.gd:123)
+ERROR: [WorldSave:mvp02b_corrupt] load failed: missing surface_resource_generator_version in a version 3 save
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:320)
+       [1] load_world (res://scripts/world/world_save.gd:388)
+       [2] _expect_load_failure (res://scripts/dev/ore_loop_driver.gd:860)
+       [3] _run_migration_checks (res://scripts/dev/ore_loop_driver.gd:833)
+       [4] _run_full (res://scripts/dev/ore_loop_driver.gd:1028)
+       [5] _run_persistence_checks (res://scripts/dev/ore_loop_driver.gd:759)
+       [6] _wait_until (res://scripts/dev/ore_loop_driver.gd:123)
+ERROR: [WorldSave:mvp02b_corrupt] load failed: unsupported exploration version 4 (supported: 2..3)
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:320)
+       [1] load_world (res://scripts/world/world_save.gd:428)
+       [2] _expect_load_failure (res://scripts/dev/ore_loop_driver.gd:860)
+       [3] _run_migration_checks (res://scripts/dev/ore_loop_driver.gd:834)
+       [4] _run_full (res://scripts/dev/ore_loop_driver.gd:1028)
+       [5] _run_persistence_checks (res://scripts/dev/ore_loop_driver.gd:759)
+       [6] _wait_until (res://scripts/dev/ore_loop_driver.gd:123)
+ERROR: [WorldSave:mvp02b_corrupt] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:320)
+       [1] load_world (res://scripts/world/world_save.gd:478)
+       [2] _expect_load_failure (res://scripts/dev/ore_loop_driver.gd:860)
+       [3] _run_migration_checks (res://scripts/dev/ore_loop_driver.gd:835)
+       [4] _run_full (res://scripts/dev/ore_loop_driver.gd:1028)
+       [5] _run_persistence_checks (res://scripts/dev/ore_loop_driver.gd:759)
+       [6] _wait_until (res://scripts/dev/ore_loop_driver.gd:123)
+ERROR: [WorldSave:mvp02b_reject_state] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:320)
+       [1] load_world (res://scripts/world/world_save.gd:478)
+       [2] _run_migration_checks (res://scripts/dev/ore_loop_driver.gd:847)
+       [3] _run_full (res://scripts/dev/ore_loop_driver.gd:1028)
+       [4] _run_persistence_checks (res://scripts/dev/ore_loop_driver.gd:759)
+       [5] _wait_until (res://scripts/dev/ore_loop_driver.gd:123)
+ERROR: [WorldSave:mvp02b_ore] cannot replace user://saves/mvp02b_ore/world.json (rename error 1)
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _fail (res://scripts/world/world_save.gd:225)
+       [1] save_world (res://scripts/world/world_save.gd:192)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:1984)
+       [3] save_slot (res://scripts/dev/colony_exploration.gd:2010)
+       [4] _run_cluster_checks (res://scripts/dev/ore_loop_driver.gd:965)
+       [5] _wait_until (res://scripts/dev/ore_loop_driver.gd:123)
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
