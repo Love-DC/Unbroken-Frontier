@@ -1,8 +1,12 @@
 extends Node2D
 
 ## MVP-01 development scene controller.
-## Wires ChunkView + ChunkStreamer + FogController + colonists + camera follow.
+## Wires ChunkView + ChunkStreamer + FogController + colonists + free camera.
 ## No gameplay systems beyond selection/movement/fog (per spec).
+##
+## Issue #25: the camera is independent of the colonists. It starts where the
+## scene puts it, never follows a selection, and only moves when the player pans
+## (WASD/arrows, middle-drag), zooms (wheel) or presses F for a one-shot focus.
 
 const FogControllerScript = preload("res://scripts/world/fog_controller.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
@@ -19,7 +23,14 @@ const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
 
 @export var vision_radius: int = 8
-@export var enable_camera_follow: bool = true
+## Issue #25: the camera is independent by default, so selecting or watching a
+## colonist never moves it. This export only seeds the runtime flag, which lets
+## a scene or `--uf-mvp-no-follow` decide how the world starts; every manual pan
+## or zoom clears it again. It is deliberately NOT read anywhere else.
+@export var enable_camera_follow: bool = false
+## Pan speed in world units per second for WASD / arrow keys. Zoom does not
+## change it: the player pans a constant amount of world, not of screen.
+@export var camera_pan_speed: float = 320.0
 ## The formal game entry uses this so a real launch restores its own save when
 ## one exists. Dev scenes leave it off: they must start from a known clean slot
 ## unless a test explicitly passes --uf-autoload-save.
@@ -32,6 +43,12 @@ var _plant_view: Object = null
 var _building_view: Node2D = null
 var _streamer: Object = null
 var _camera: Camera2D = null
+## Issue #25 runtime camera state. `enable_camera_follow` is only the scene seed;
+## this flag is what gameplay, input and the tests read, and what any manual pan
+## or zoom clears.
+var _camera_follow: bool = false
+## True while the middle mouse button is held down for drag-panning.
+var _camera_dragging: bool = false
 var _colonists: Array = []
 var _selected: Object = null
 var _hud: Object = null
@@ -57,6 +74,18 @@ const APPROACH_ORDER: Array[Vector2i] = [
 ## Budget for player move commands. Large enough for cross-chunk travel, still
 ## finite; automated tests can pass a smaller budget to force exhaustion.
 const MOVE_PATH_BUDGET: int = 4096
+
+## --- Issue #25: independent free camera ------------------------------------
+##
+## The camera is a plain Camera2D in the colony scene. Panning and zooming touch
+## nothing else: no colonist position, no command, no save field. The one shared
+## value is the chunk the camera looks at, which ChunkStreamer already uses for
+## streaming. Simulation pins come from colonist targets (see
+## `_sync_simulation_pins()`), never from the camera, so looking elsewhere cannot
+## unload a chunk somebody is still walking or working in.
+const CAMERA_ZOOM_MIN: float = 0.5
+const CAMERA_ZOOM_MAX: float = 3.0
+const CAMERA_ZOOM_STEP: float = 1.15
 
 ## --- SDD-01 autonomous work (Issue #16) ------------------------------------
 ##
@@ -171,6 +200,7 @@ func _ready() -> void:
 	_building_view = get_node_or_null("BuildingLayer") as Node2D
 	_streamer = get_node_or_null("ChunkStreamer")
 	_camera = get_node_or_null("Camera2D") as Camera2D
+	_camera_follow = enable_camera_follow
 	_hud = get_node_or_null("HUD")
 
 	var colonist_root: Node = get_node_or_null("Colonists")
@@ -372,7 +402,11 @@ func _process(delta: float) -> void:
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
 		_building_view.call("set_colony", colony)
-	if enable_camera_follow and _camera != null and _selected != null:
+	# Issue #25: keyboard pan runs on the real frame delta, before the (disabled
+	# by default) follow snap, so holding a pan key with follow explicitly turned
+	# on pans first and switches follow off for that same frame.
+	_handle_camera_keys(delta)
+	if _camera_follow and _camera != null and _selected != null:
 		_camera.global_position = (_selected as Node2D).global_position
 
 
@@ -1386,7 +1420,7 @@ func debug_failures_for(key: String) -> int:
 ## Test hook: park the camera somewhere and stop following, to prove work keeps
 ## running off-screen.
 func debug_move_camera(world_pos: Vector2) -> void:
-	enable_camera_follow = false
+	_camera_follow = false
 	if _camera != null:
 		_camera.global_position = world_pos
 
@@ -1497,8 +1531,8 @@ func _apply_priority_hotkey(level: int, research: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		# Prototype build/research hotkeys (see docs): B place bench, X demolish,
-		# R research the next available node at the hovered bench. They call the
-		# same public methods the tests use, so there is no second code path.
+		# R research the next available node at the hovered bench. F is the
+		# Issue #25 camera focus (one shot, never continuous follow).
 		var kb: InputEventKey = event as InputEventKey
 		if not kb.pressed or kb.echo:
 			return
@@ -1514,6 +1548,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				var bench: Dictionary = building_at(tile)
 				if not bench.is_empty():
 					command_selected_research_next(str(bench.get("id", "")))
+			KEY_F:
+				focus_selected()
 			# Work policy for the selected colonist: 0..4 with 1 the highest and
 			# 4 the lowest. Plain digits set mining, Shift+digit sets research.
 			KEY_0, KEY_1, KEY_2, KEY_3, KEY_4:
@@ -1521,15 +1557,58 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_KP_0, KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4:
 				_apply_priority_hotkey(_keycode_to_level(kb.keycode), kb.shift_pressed)
 		return
-	if not (event is InputEventMouseButton):
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		# Issue #25: wheel and middle-drag are camera-only. They return before the
+		# selection/command branch below, so zooming or dragging can never select a
+		# colonist or issue an order.
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if mb.pressed:
+				var factor: float = CAMERA_ZOOM_STEP if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / CAMERA_ZOOM_STEP
+				zoom_camera(factor, mb.position)
+			return
+		if mb.button_index == MOUSE_BUTTON_MIDDLE:
+			_camera_dragging = mb.pressed
+			if mb.pressed:
+				disable_camera_follow()
+			return
+		if not mb.pressed:
+			return
+		# Use the event's own position, not the OS cursor: a click must resolve at
+		# the pixel it was delivered at, which also keeps synthetic events in tests
+		# equivalent to real ones.
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			select_colonist_nearest(screen_to_world(mb.position))
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			command_selected_at(screen_to_world(mb.position))
 		return
-	var mb: InputEventMouseButton = event as InputEventMouseButton
-	if not mb.pressed:
+	if event is InputEventMouseMotion and _camera_dragging and _camera != null:
+		# `relative` is in screen pixels; divide by the zoom scale to get world
+		# units. Dragging right moves the world right, so the camera goes left.
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		pan_camera(-(mm.relative / _camera.zoom))
+
+
+## WASD / arrows move the camera only, on the real frame delta. This never writes
+## a colonist position or a command, so camera control cannot control units.
+## Diagonals are normalized: holding W+D covers the same distance as W alone.
+func _handle_camera_keys(delta: float) -> void:
+	if _camera == null:
 		return
-	if mb.button_index == MOUSE_BUTTON_LEFT:
-		select_colonist_nearest(get_global_mouse_position())
-	elif mb.button_index == MOUSE_BUTTON_RIGHT:
-		command_selected_at(get_global_mouse_position())
+	var pan: Vector2 = Vector2.ZERO
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		pan.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		pan.x += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		pan.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		pan.y += 1.0
+	if pan == Vector2.ZERO:
+		return
+	if pan.length() > 1.0:
+		pan = pan.normalized()
+	pan_camera(pan * camera_pan_speed * delta)
 
 
 ## Shared by real left-click input and automated tests.
@@ -1851,6 +1930,9 @@ func get_selected_index() -> int:
 	return _colonists.find(_selected)
 
 
+## Only the selection changes here. Issue #25: switching colonists must never
+## move the camera -- the player decides where to look, and F is the explicit
+## one-shot way to bring a colonist into view.
 func select_colonist(index: int) -> void:
 	if index < 0 or index >= _colonists.size():
 		return
@@ -1858,8 +1940,6 @@ func select_colonist(index: int) -> void:
 		(_selected as Object).call("set_selected", false)
 	_selected = _colonists[index]
 	(_selected as Object).call("set_selected", true)
-	if enable_camera_follow and _camera != null:
-		_camera.global_position = (_selected as Node2D).global_position
 
 
 func get_fog_stats() -> Dictionary:
@@ -2185,7 +2265,9 @@ func teleport_colonist(index: int, world_pos: Vector2) -> void:
 	var colonist = _colonists[index]
 	colonist.call("stop")
 	(colonist as Node2D).global_position = world_pos
-	if _camera != null and _selected == colonist:
+	# Issue #25: the camera only follows when follow was explicitly enabled; a
+	# test teleport must not drag the viewport around otherwise.
+	if _camera_follow and _camera != null and _selected == colonist:
 		_camera.global_position = world_pos
 
 
@@ -2286,6 +2368,73 @@ func reset_tile_ops_stats() -> void:
 
 func camera_position() -> Vector2:
 	return _camera.global_position if _camera != null else Vector2.ZERO
+
+
+## --- Issue #25: camera API (input, HUD and tests share one path) -----------
+
+func camera_zoom() -> float:
+	return _camera.zoom.x if _camera != null else 1.0
+
+
+func camera_follow_enabled() -> bool:
+	return _camera_follow
+
+
+## Explicitly turn continuous follow on or off. Turning it on snaps once to the
+## current selection so the state is visible; it is the only place that does.
+func set_camera_follow(value: bool) -> void:
+	_camera_follow = value
+	if value and _camera != null and _selected != null:
+		_camera.global_position = (_selected as Node2D).global_position
+
+
+func disable_camera_follow() -> void:
+	_camera_follow = false
+
+
+## Manual camera motion. Keyboard and middle-drag both end continuous follow, so
+## there is exactly one place that moves the camera and clears the flag.
+func pan_camera(world_delta: Vector2) -> void:
+	if _camera == null:
+		return
+	_camera.global_position += world_delta
+	disable_camera_follow()
+
+
+## One-shot re-centre on the selection (the F key). It deliberately does NOT
+## re-enable continuous follow, so the camera stays put when the colonist walks.
+func focus_selected() -> bool:
+	if _camera == null or _selected == null:
+		return false
+	_camera.global_position = (_selected as Node2D).global_position
+	return true
+
+
+## Screen (viewport) position -> world position under that pixel. The single
+## conversion used by zoom anchoring and by tests that assert the anchor holds.
+func screen_to_world(screen_pos: Vector2) -> Vector2:
+	var viewport: Viewport = get_viewport()
+	if viewport == null:
+		return screen_pos
+	return viewport.get_canvas_transform().affine_inverse() * screen_pos
+
+
+## Zoom about a screen point: the world position under the cursor stays under
+## the cursor. `factor` > 1 zooms in, < 1 zooms out; the result is clamped to
+## CAMERA_ZOOM_MIN..CAMERA_ZOOM_MAX, and a clamped request is a no-op.
+func zoom_camera(factor: float, screen_pos: Vector2) -> void:
+	if _camera == null:
+		return
+	var old_zoom: float = _camera.zoom.x
+	var new_zoom: float = clampf(old_zoom * factor, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX)
+	if is_equal_approx(new_zoom, old_zoom):
+		return
+	var centre: Vector2 = get_viewport_rect().size * 0.5
+	var offset: Vector2 = (screen_pos - centre) / old_zoom
+	var world_under_cursor: Vector2 = _camera.global_position + offset
+	_camera.zoom = Vector2(new_zoom, new_zoom)
+	_camera.global_position = world_under_cursor - (screen_pos - centre) / new_zoom
+	disable_camera_follow()
 
 
 ## --- MVP-02B test helpers ---------------------------------------------------
