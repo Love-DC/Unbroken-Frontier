@@ -1,0 +1,300 @@
+{
+  "camera_pan_speed": 320.0,
+  "checks": [
+    {
+      "detail": "slot=default",
+      "name": "world started",
+      "ok": true
+    },
+    {
+      "detail": "(8.0, 8.0)",
+      "name": "camera keeps the scene's initial position (8,8)",
+      "ok": true
+    },
+    {
+      "detail": "camera_follow_enabled=false seed=false",
+      "name": "camera does not follow by default",
+      "ok": true
+    },
+    {
+      "detail": "1.0000",
+      "name": "camera starts at zoom 1.0",
+      "ok": true
+    },
+    {
+      "detail": "selected=0",
+      "name": "left click selects colonist 0",
+      "ok": true
+    },
+    {
+      "detail": "(8.0, 8.0) -> (8.0, 8.0)",
+      "name": "selecting colonist 0 does not move the camera",
+      "ok": true
+    },
+    {
+      "detail": "selected=1",
+      "name": "left click switches the selection to colonist 1",
+      "ok": true
+    },
+    {
+      "detail": "(8.0, 8.0) -> (8.0, 8.0)",
+      "name": "switching the selection does not move the camera",
+      "ok": true
+    },
+    {
+      "detail": "ok=true reason=path found",
+      "name": "right click still issues a move command",
+      "ok": true
+    },
+    {
+      "detail": "(24.0, 24.0) -> (120.0, 56.0)",
+      "name": "the colonist actually moved",
+      "ok": true
+    },
+    {
+      "detail": "(8.0, 8.0) -> (8.0, 8.0)",
+      "name": "the camera did not move while the colonist walked",
+      "ok": true
+    },
+    {
+      "detail": "(64.27712, 0.0)",
+      "name": "D pans the camera right",
+      "ok": true
+    },
+    {
+      "detail": "measured=64.28 expected=64.28",
+      "name": "D pan distance matches camera_pan_speed * delta",
+      "ok": true
+    },
+    {
+      "detail": "(-51.34016, 0.0)",
+      "name": "left arrow pans the camera left",
+      "ok": true
+    },
+    {
+      "detail": "(0.0, -68.49728)",
+      "name": "W pans the camera up",
+      "ok": true
+    },
+    {
+      "detail": "(0.0, 51.2256)",
+      "name": "down arrow pans the camera down",
+      "ok": true
+    },
+    {
+      "detail": "(39.46178, -39.46176)",
+      "name": "diagonal runs both axes",
+      "ok": true
+    },
+    {
+      "detail": "axis=50.85 diag=55.81 ratio=1.098",
+      "name": "diagonal movement is normalized (not 1.41x a single axis)",
+      "ok": true
+    },
+    {
+      "detail": "[(120.0, 56.0), (136.0, 72.0)] -> [(120.0, 56.0), (136.0, 72.0)]",
+      "name": "keyboard panning moves no colonist",
+      "ok": true
+    },
+    {
+      "detail": "Colonist0 move=false work=false, Colonist1 move=false work=false",
+      "name": "keyboard panning issues no command",
+      "ok": true
+    },
+    {
+      "detail": "measured=(-164.0, -91.99999) expected=(-164.0, -92.0)",
+      "name": "middle drag pans the camera by the dragged world distance",
+      "ok": true
+    },
+    {
+      "detail": "0 -> 0",
+      "name": "middle drag does not change the selection",
+      "ok": true
+    },
+    {
+      "detail": "last_navigation unchanged",
+      "name": "middle drag issues no command",
+      "ok": true
+    },
+    {
+      "detail": "(-52.75551, -140.7334) -> (-52.75551, -140.7334)",
+      "name": "the camera stops when the middle button is released",
+      "ok": true
+    },
+    {
+      "detail": "1.0000 -> 1.1500",
+      "name": "wheel up zooms in by one step",
+      "ok": true
+    },
+    {
+      "detail": "(291.2445, -108.7334) -> (291.2446, -108.7334) (delta 0.00006)",
+      "name": "the world point under the cursor stays put when zooming in",
+      "ok": true
+    },
+    {
+      "detail": "1.1500 -> 1.0000",
+      "name": "wheel down zooms back out by one step",
+      "ok": true
+    },
+    {
+      "detail": "(291.2446, -108.7334) -> (291.2445, -108.7334)",
+      "name": "the world point under the cursor stays put when zooming out",
+      "ok": true
+    },
+    {
+      "detail": "selected=0",
+      "name": "zooming does not change the selection",
+      "ok": true
+    },
+    {
+      "detail": "last_navigation unchanged",
+      "name": "zooming issues no command",
+      "ok": true
+    },
+    {
+      "detail": "3.00000",
+      "name": "zoom clamps at CAMERA_ZOOM_MAX (3.0)",
+      "ok": true
+    },
+    {
+      "detail": "0.50000",
+      "name": "zoom clamps at CAMERA_ZOOM_MIN (0.5)",
+      "ok": true
+    },
+    {
+      "detail": "camera=(120.0, 56.0) colonist=(120.0, 56.0)",
+      "name": "F centres the camera on the selected colonist",
+      "ok": true
+    },
+    {
+      "detail": "camera_follow_enabled=false",
+      "name": "F does not enable continuous follow",
+      "ok": true
+    },
+    {
+      "detail": "(120.0, 56.0) -> (40.00006, 120.0)",
+      "name": "the colonist walks after F",
+      "ok": true
+    },
+    {
+      "detail": "(120.0, 56.0) -> (120.0, 56.0)",
+      "name": "the camera stays where F left it after the colonist walks",
+      "ok": true
+    },
+    {
+      "detail": "camera_follow_enabled=true",
+      "name": "follow can be enabled for the F-focus test",
+      "ok": true
+    },
+    {
+      "detail": "(40.00006, 120.0) vs (40.00006, 120.0)",
+      "name": "an enabled follow snaps the camera to the selection",
+      "ok": true
+    },
+    {
+      "detail": "last_navigation={ \"ok\": true, \"status\": \"ok\", \"path\": [(2, 7), (3, 6), (4, 5), (5, 4), (6, 3), (7, 3)], \"cost\": 6.65685424949238, \"expanded\": 6, \"elapsed_ms\": 1, \"reason\": \"path found\", \"start\": (2, 7), \"goal\": (7, 3), \"path_length\": 6 }",
+      "name": "the colonist accepts a move while follow is on",
+      "ok": true
+    },
+    {
+      "detail": "colonist moved 97.65, camera moved 97.65",
+      "name": "the camera tracked the colonist while follow was on",
+      "ok": true
+    },
+    {
+      "detail": "camera=(120.0001, 63.99997) colonist=(120.0001, 63.99997)",
+      "name": "F centres the camera on the colonist while follow is running",
+      "ok": true
+    },
+    {
+      "detail": "camera_follow_enabled=false",
+      "name": "F turns the running follow off",
+      "ok": true
+    },
+    {
+      "detail": "last_navigation={ \"ok\": true, \"status\": \"ok\", \"path\": [(7, 3), (6, 4), (5, 5), (4, 6), (3, 7), (2, 8), (1, 8)], \"cost\": 8.07106781186548, \"expanded\": 7, \"elapsed_ms\": 1, \"reason\": \"path found\", \"start\": (7, 3), \"goal\": (1, 8), \"path_length\": 7 }",
+      "name": "the colonist accepts a move after the F focus cleared follow",
+      "ok": true
+    },
+    {
+      "detail": "(120.0001, 63.99997) -> (24.00012, 136.0)",
+      "name": "the colonist walks away after the F focus",
+      "ok": true
+    },
+    {
+      "detail": "(120.0001, 63.99997) -> (120.0001, 63.99997)",
+      "name": "the camera stays at the F focus spot after that walk",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "follow can be enabled explicitly",
+      "ok": true
+    },
+    {
+      "detail": "(24.00012, 136.0) vs (24.00012, 136.0)",
+      "name": "explicit follow snaps to the selection",
+      "ok": true
+    },
+    {
+      "detail": "camera_follow_enabled=false",
+      "name": "keyboard pan clears the follow state",
+      "ok": true
+    },
+    {
+      "detail": "camera_follow_enabled=false",
+      "name": "zoom clears the follow state",
+      "ok": true
+    },
+    {
+      "detail": "camera_follow_enabled=false",
+      "name": "middle drag clears the follow state",
+      "ok": true
+    },
+    {
+      "detail": "has_move_target=false has_work_target=true",
+      "name": "the colonist reached the ore and started working",
+      "ok": true
+    },
+    {
+      "detail": "pins=[\"0,0\"] work_chunk=(0, 0)",
+      "name": "the working chunk is pinned while the job runs",
+      "ok": true
+    },
+    {
+      "detail": "camera_chunk=(1, 0) work_chunk=(0, 0)",
+      "name": "the camera is off the work chunk while the job runs",
+      "ok": true
+    },
+    {
+      "detail": "has_work_target=true (the ore had 3 cycles left)",
+      "name": "the job is still running while the camera is away",
+      "ok": true
+    },
+    {
+      "detail": "3 -> 0 (frames=468)",
+      "name": "the off-screen mining cycle still produced ore",
+      "ok": true
+    },
+    {
+      "detail": "has_work_target=false after 468 frames",
+      "name": "the off-screen job finished instead of hanging",
+      "ok": true
+    },
+    {
+      "detail": "[]",
+      "name": "finished work releases its chunk pins",
+      "ok": true
+    }
+  ],
+  "duration_ms": 12474,
+  "engine": "4.7.2-stable (official)",
+  "failures": [],
+  "head": "729c808",
+  "notes": [],
+  "os": "Windows",
+  "os_version": "10.0.26300",
+  "passed": 57,
+  "total": 57,
+  "viewport": "(1280.0, 720.0)"
+}

@@ -1,0 +1,43 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[CAMERA] shot cam_01_initial -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_01_initial.png (err=0, 1280x720)
+[CAMERA] initial camera pos=(8.0, 8.0) zoom=1.0000 viewport=(1280.0, 720.0)
+[CAMERA] click select colonist 0 at (656.0, 376.0) (button 1)
+[CAMERA] click select colonist 1 at (768.0, 424.0) (button 1)
+[CAMERA] shot cam_02_selected -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_02_selected.png (err=0, 1280x720)
+[CAMERA] click select colonist 0 again at (656.0, 376.0) (button 1)
+[CAMERA] click right click move at (752.0, 408.0) (button 2)
+[CAMERA] shot cam_03_after_walk -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_03_after_walk.png (err=0, 1280x720)
+[CAMERA] axis D=(50.84576, 0.0) (0.159s) diagonal W+D=(39.46178, -39.46176) (0.174s) ratio=1.098
+[CAMERA] shot cam_04_panned -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_04_panned.png (err=0, 1280x720)
+[CAMERA] middle drag (520.0, 300.0) -> (684.0, 392.0) moved camera by (-164.0, -91.99999) (expected (-164.0, -92.0))
+[CAMERA] shot cam_05_dragged -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_05_dragged.png (err=0, 1280x720)
+[CAMERA] wheel up zoom 1.0000 -> 1.1500, world under cursor (291.2445, -108.7334) -> (291.2446, -108.7334)
+[CAMERA] shot cam_06_zoomed -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_06_zoomed.png (err=0, 1280x720)
+[CAMERA] shot cam_07_zoom_max -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_07_zoom_max.png (err=0, 1280x720)
+[CAMERA] shot cam_08_zoom_min -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_08_zoom_min.png (err=0, 1280x720)
+[CAMERA] normalise: drift=(-76.75549, 3.266571) drag (640.0, 360.0) -> (562.8087, 363.2851)
+[CAMERA] after normalisation camera=(7.99999, 7.999993) zoom=1.0057
+[CAMERA] click select colonist 0 for F at (752.636, 408.2726) (button 1)
+[CAMERA] shot cam_09_focus -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_09_focus.png (err=0, 1280x720)
+[CAMERA] click move after F at (559.5457, 424.3634) (button 2)
+[CAMERA] click move by (80.0, -56.0) at (640.0001, 368.0454) (button 2)
+[CAMERA] follow walk (40.00006, 120.0) -> (120.0001, 63.99997), camera (40.00006, 120.0) -> (120.0001, 63.99997)
+[CAMERA] F while following: camera=(120.0001, 63.99997) colonist=(120.0001, 63.99997) follow=false
+[CAMERA] shot cam_09b_focus_clears_follow -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_09b_focus_clears_follow.png (err=0, 1280x720)
+[CAMERA] click move by (-96.0, 72.0) at (543.4548, 432.4089) (button 2)
+[CAMERA] after the F focus: colonist (120.0001, 63.99997) -> (24.00012, 136.0), camera (120.0001, 63.99997) -> (120.0001, 63.99997)
+[CAMERA] normalise: drift=(-35.87918, 102.0603) drag (640.0, 360.0) -> (603.9171, 462.6399)
+[CAMERA] click select colonist 0 for off-screen work at (656.0909, 488.7268) (button 1)
+[CAMERA] pins while working=["0,0"] work_chunk=(0, 0) remaining=3
+[CAMERA] camera moved to (775.234, 7.999997) (chunk (1, 0)), work chunk (0, 0)
+[CAMERA] shot cam_10_offscreen_work -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_10_offscreen_work.png (err=0, 1280x720)
+[CAMERA] ore remaining 3 -> 0 after 468 frames off-screen
+[CAMERA] pins after the job finished=[]
+[CAMERA] shot cam_11_after_work -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/cam_11_after_work.png (err=0, 1280x720)
+[CAMERA] report -> E:/Unbroken-Frontier-25/docs/technical/evidence/issue-25/review_fix/camera_gui_report.json
+[CAMERA] SUMMARY passed=57 total=57 failures=0
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
