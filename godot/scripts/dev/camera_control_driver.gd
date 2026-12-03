@@ -271,6 +271,73 @@ func _run() -> void:
 		_controller.call("camera_position").distance_to(after_f) <= TOL_POS,
 		"%s -> %s" % [str(after_f), str(_controller.call("camera_position"))])
 
+	# --- 7b. F clears a follow that is already running (review follow-up) --
+	# Section 7 covers the default path (follow off). This one starts from an
+	# explicitly enabled follow and walks the colonist while it is on, so the
+	# camera is observably being carried by the colonist before F, and provably
+	# is not afterwards.
+	_controller.call("set_camera_follow", true)
+	_check("follow can be enabled for the F-focus test",
+		bool(_controller.call("camera_follow_enabled")),
+		"camera_follow_enabled=%s" % str(_controller.call("camera_follow_enabled")))
+	var follow_start: Vector2 = _controller.call("colonist_positions")[0]
+	var cam_before_follow_walk: Vector2 = _controller.call("camera_position")
+	_check("an enabled follow snaps the camera to the selection",
+		cam_before_follow_walk.distance_to(follow_start) <= 1.0,
+		"%s vs %s" % [str(cam_before_follow_walk), str(follow_start)])
+	var followed_walk: bool = await _command_walk(0, [Vector2(80, -56), Vector2(72, 64),
+		Vector2(-80, -64)])
+	_check("the colonist accepts a move while follow is on", followed_walk,
+		"last_navigation=%s" % str(_controller.call("last_navigation")))
+	if followed_walk:
+		await _wait_until_colonist_moves(0, follow_start, 240)
+		await _wait_until_colonist_idle(0, 240)
+	var followed_pos: Vector2 = _controller.call("colonist_positions")[0]
+	var cam_while_following: Vector2 = _controller.call("camera_position")
+	_say("follow walk %s -> %s, camera %s -> %s" % [str(follow_start), str(followed_pos),
+		str(cam_before_follow_walk), str(cam_while_following)])
+	_check("the camera tracked the colonist while follow was on",
+		followed_pos.distance_to(follow_start) > 4.0
+			and cam_while_following.distance_to(cam_before_follow_walk) > 4.0,
+		"colonist moved %.2f, camera moved %.2f" % [followed_pos.distance_to(follow_start),
+			cam_while_following.distance_to(cam_before_follow_walk)])
+
+	var focus_spot: Vector2 = _controller.call("colonist_positions")[0]
+	_key_event(KEY_F, true)
+	await _wait_frames(3)
+	_key_event(KEY_F, false)
+	await _wait_frames(2)
+	var after_f_follow: Vector2 = _controller.call("camera_position")
+	_say("F while following: camera=%s colonist=%s follow=%s" % [
+		str(after_f_follow), str(focus_spot),
+		str(_controller.call("camera_follow_enabled"))])
+	_check("F centres the camera on the colonist while follow is running",
+		after_f_follow.distance_to(focus_spot) <= 1.0,
+		"camera=%s colonist=%s" % [str(after_f_follow), str(focus_spot)])
+	_check("F turns the running follow off",
+		not bool(_controller.call("camera_follow_enabled")),
+		"camera_follow_enabled=%s" % str(_controller.call("camera_follow_enabled")))
+	await _shot("cam_09b_focus_clears_follow")
+
+	var walk_from_focused: Vector2 = _controller.call("colonist_positions")[0]
+	var moved_after_focus: bool = await _command_walk(0, [Vector2(-96, 72), Vector2(64, 88),
+		Vector2(-72, -56)])
+	_check("the colonist accepts a move after the F focus cleared follow", moved_after_focus,
+		"last_navigation=%s" % str(_controller.call("last_navigation")))
+	if moved_after_focus:
+		await _wait_until_colonist_moves(0, walk_from_focused, 240)
+		await _wait_until_colonist_idle(0, 240)
+	var walk_after_focused: Vector2 = _controller.call("colonist_positions")[0]
+	_say("after the F focus: colonist %s -> %s, camera %s -> %s" % [
+		str(walk_from_focused), str(walk_after_focused), str(after_f_follow),
+		str(_controller.call("camera_position"))])
+	_check("the colonist walks away after the F focus",
+		walk_after_focused.distance_to(walk_from_focused) > 4.0,
+		"%s -> %s" % [str(walk_from_focused), str(walk_after_focused)])
+	_check("the camera stays at the F focus spot after that walk",
+		_controller.call("camera_position").distance_to(after_f_follow) <= TOL_POS,
+		"%s -> %s" % [str(after_f_follow), str(_controller.call("camera_position"))])
+
 	# --- 8. manual pan / zoom clear an explicitly enabled follow ----------
 	_controller.call("set_camera_follow", true)
 	_check("follow can be enabled explicitly", bool(_controller.call("camera_follow_enabled")), "")
@@ -551,6 +618,21 @@ func _wait_until_colonist_idle(index: int, max_frames: int) -> void:
 		await get_tree().process_frame
 		if not bool((_controller.get_node("Colonists").get_child(index) as Object).get("has_move_target")):
 			return
+
+
+## Right-click move via real input, retrying the offsets in order until the
+## navigation service accepts one. Keeps the check about the camera rather than
+## about whether one particular tile happens to be walkable.
+func _command_walk(index: int, offsets: Array) -> bool:
+	var from: Vector2 = _controller.call("colonist_positions")[index]
+	for offset in offsets:
+		await _click(_screen_of(from + (offset as Vector2)), MOUSE_BUTTON_RIGHT,
+			"move by %s" % str(offset))
+		var nav: Dictionary = _controller.call("last_navigation")
+		if bool(nav.get("ok", false)):
+			return true
+		_say("move by %s refused: %s" % [str(offset), str(nav.get("reason"))])
+	return false
 
 
 func _wait_until_working(colonist: Node, max_frames: int) -> bool:

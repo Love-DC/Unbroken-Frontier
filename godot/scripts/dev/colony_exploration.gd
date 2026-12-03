@@ -2401,12 +2401,15 @@ func pan_camera(world_delta: Vector2) -> void:
 	disable_camera_follow()
 
 
-## One-shot re-centre on the selection (the F key). It deliberately does NOT
-## re-enable continuous follow, so the camera stays put when the colonist walks.
+## One-shot re-centre on the selection (the F key). It never enables follow, and
+## it clears a follow that is already running: F must be one-shot even when the
+## scene or the player had continuous follow switched on, otherwise the next
+## frame would drag the camera along with the colonist again.
 func focus_selected() -> bool:
 	if _camera == null or _selected == null:
 		return false
 	_camera.global_position = (_selected as Node2D).global_position
+	disable_camera_follow()
 	return true
 
 
