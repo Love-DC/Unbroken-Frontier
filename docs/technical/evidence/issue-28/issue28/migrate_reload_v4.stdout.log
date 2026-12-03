@@ -1,0 +1,13 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE28_CHECK] mig_v1_load=true flag=0
+[ISSUE28_CHECK] mig_v1_cells_exact=true rows=2 mismatches=0
+[ISSUE28_CHECK] mig_v1_depleted_stays=true no vein resurrection
+[ISSUE28_CHECK] mig_v2_load=true flag=0
+[ISSUE28_CHECK] mig_v2_cells_exact=true rows=2 mismatches=0
+[ISSUE28_CHECK] mig_v2_depleted_stays=true no vein resurrection
+[ISSUE28_CHECK] mig_v3_load=true flag=0
+[ISSUE28_CHECK] mig_v3_cells_exact=true rows=2 mismatches=0
+[ISSUE28_CHECK] mig_v3_depleted_stays=true no vein resurrection
+[ISSUE28_RESULT] mode=migrate_reload ok=true passed=9 failed=0 exit=0 head=20f3fdc53c1776761f38301ff7afca2464a7291f
