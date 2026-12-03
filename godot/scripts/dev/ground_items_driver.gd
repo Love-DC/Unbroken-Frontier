@@ -32,6 +32,10 @@ const REPORT_PATH: String = "user://issue28_report.json"
 const EXPECTED_PATH: String = "user://issue28_expected.json"
 const MIGRATE_PATH: String = "user://issue28_migrate_expected.json"
 const SLOT: String = "issue28_gui"
+const TRUE_V1_SLOT: String = "issue28_v1_true"
+const TRUE_V1_WORLD_TIME: float = 12.0
+const TRUE_V1_ORIGIN := Vector2i(-1, 0)
+const TRUE_V1_EDIT_LOCAL := Vector2i(7, 9)
 const IRON_TILE := Vector2i(2, 3)
 const COPPER_TILE := Vector2i(-3, 2)
 
@@ -163,6 +167,93 @@ func _rows_equal(a: Variant, b: Variant) -> bool:
 	return true
 
 
+func _rows_for(data: Object, local: Vector2i, item_type_id: String) -> Array:
+	var idx: int = local.y * ChunkCoordsScript.CHUNK_SIZE + local.x
+	var out: Array = []
+	for row in _stack_rows(data):
+		var s: Dictionary = row as Dictionary
+		if int(s.get("cell_index", -1)) == idx and str(s.get("item_type_id", "")) == item_type_id:
+			out.append(s)
+	return out
+
+
+func _rows_total(rows: Array) -> int:
+	var total: int = 0
+	for row in rows:
+		total += int((row as Dictionary).get("count", 0))
+	return total
+
+
+## Canonical saved layout: every stack except the last is exactly full.
+func _canonical_rows(rows: Array) -> bool:
+	for i in rows.size():
+		var count: int = int((rows[i] as Dictionary).get("count", 0))
+		if count < 1 or count > ItemTypesScript.MAX_STACK_COUNT:
+			return false
+		if i < rows.size() - 1 and count != ItemTypesScript.MAX_STACK_COUNT:
+			return false
+	return true
+
+
+func _row_ids(rows: Array) -> Array[String]:
+	var out: Array[String] = []
+	for row in rows:
+		out.append(str((row as Dictionary).get("stack_id", "")))
+	return out
+
+
+func _same_ids(a: Array, b: Array) -> bool:
+	var left: Dictionary = {}
+	for id in a:
+		left[str(id)] = true
+	var right: Dictionary = {}
+	for id in b:
+		var key: String = str(id)
+		if not left.has(key) or right.has(key):
+			return false
+		right[key] = true
+	return left.size() == right.size()
+
+
+func _ids_well_formed(rows: Array, coord: Vector2i, local: Vector2i, item_type_id: String) -> bool:
+	var seen: Dictionary = {}
+	for row in rows:
+		var id: String = str((row as Dictionary).get("stack_id", ""))
+		if seen.has(id) or not id.begins_with("s:"):
+			return false
+		seen[id] = true
+		var parts: PackedStringArray = id.split(":")
+		if parts.size() != 6:
+			return false
+		if not (parts[1].is_valid_int() and parts[2].is_valid_int() and parts[3].is_valid_int() and parts[5].is_valid_int()):
+			return false
+		if int(parts[1]) != coord.x or int(parts[2]) != coord.y:
+			return false
+		if int(parts[3]) != local.y * ChunkCoordsScript.CHUNK_SIZE + local.x:
+			return false
+		if parts[4] != item_type_id or int(parts[5]) < 1:
+			return false
+	return not rows.is_empty()
+
+
+func _bytes_equal(a: PackedByteArray, b: PackedByteArray) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in a.size():
+		if int(a[i]) != int(b[i]):
+			return false
+	return true
+
+
+func _floats_equal(a: PackedFloat32Array, b: PackedFloat32Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in a.size():
+		if not is_equal_approx(float(a[i]), float(b[i])):
+			return false
+	return true
+
+
 func _wait_frames(n: int) -> void:
 	for _i in n:
 		await get_tree().process_frame
@@ -187,6 +278,7 @@ func _unit_checks() -> void:
 		and not ItemTypes.is_valid_count(0) and not ItemTypes.is_valid_count(256), "1..255")
 	_check("plant_output_integer_remainder", ItemTypes.plant_output(0.9) == 0
 		and ItemTypes.plant_output(1.0) == 1 and ItemTypes.plant_output(2.7) == 2, "floor, no free unit")
+	_stack_layout_checks()
 
 	var c: Object = ChunkDataScript.new(Vector2i(0, 0))
 	var a: Dictionary = c.call("add_ground_items", Vector2i(1, 1), ItemTypes.ID_IRON_ORE, 260)
@@ -324,6 +416,113 @@ func _unit_checks() -> void:
 	_migration_checks()
 
 
+## Review fix: a public partial remove must never produce a layout the strict
+## loader rejects. Every scenario ends with serialize -> fresh deserialize.
+func _stack_layout_checks() -> void:
+	var coord := Vector2i(0, 0)
+	var cell := Vector2i(4, 4)
+	var iron: String = ItemTypes.ID_IRON_ORE
+	var p: Object = ChunkDataScript.new(coord)
+	p.call("add_ground_items", cell, iron, 260)
+	var initial: Array = _rows_for(p, cell, iron)
+	_check("layout_initial_255_5", initial.size() == 2 and _canonical_rows(initial)
+		and int((initial[0] as Dictionary)["count"]) == 255
+		and int((initial[1] as Dictionary)["count"]) == 5, str(initial))
+	_check("layout_initial_ids_stable", _ids_well_formed(initial, coord, cell, iron)
+		and _same_ids(_row_ids(initial), _row_ids(initial)), str(initial))
+
+	var rem: Dictionary = p.call("remove_ground_items", cell, iron, 1)
+	var after_one: Array = _rows_for(p, cell, iron)
+	_check("layout_partial_remove_one", bool(rem.get("ok", false))
+		and int(rem.get("remaining", -1)) == 259 and after_one.size() == 2
+		and _rows_total(after_one) == 259 and _canonical_rows(after_one)
+		and int((after_one[0] as Dictionary)["count"]) == 255
+		and int((after_one[1] as Dictionary)["count"]) == 4, str(after_one))
+	_check("layout_partial_remove_ids_kept", _same_ids(_row_ids(initial), _row_ids(after_one))
+		and _ids_well_formed(after_one, coord, cell, iron), str(after_one))
+	var record: Dictionary = p.call("serialize")
+	var loaded: Object = ChunkDataScript.new()
+	_check("layout_partial_roundtrip", bool(loaded.call("deserialize", record))
+		and _rows_equal(_rows_for(loaded, cell, iron), after_one)
+		and _canonical_rows(_rows_for(loaded, cell, iron)), str(_rows_for(loaded, cell, iron)))
+
+	var added: Dictionary = p.call("add_ground_items", cell, iron, 2)
+	var after_add: Array = _rows_for(p, cell, iron)
+	_check("layout_readd_merges_and_splits", bool(added.get("ok", false))
+		and _rows_total(after_add) == 261 and after_add.size() == 2
+		and _canonical_rows(after_add)
+		and int((after_add[0] as Dictionary)["count"]) == 255
+		and int((after_add[1] as Dictionary)["count"]) == 6, str(after_add))
+	_check("layout_readd_ids_kept", _same_ids(_row_ids(initial), _row_ids(after_add))
+		and (added.get("added", []) as Array).is_empty(), str(added))
+
+	# Drain the primary stack first, then remove from the overflow stack only.
+	var q: Object = ChunkDataScript.new(coord)
+	q.call("add_ground_items", cell, iron, 260)
+	var q_initial: Array = _rows_for(q, cell, iron)
+	var overflow_id: String = str((q_initial[1] as Dictionary)["stack_id"])
+	q.call("remove_ground_items", cell, iron, 255)
+	_check("layout_primary_stack_drained", _rows_for(q, cell, iron).size() == 1
+		and str((_rows_for(q, cell, iron)[0] as Dictionary)["stack_id"]) == overflow_id
+		and _rows_total(_rows_for(q, cell, iron)) == 5, str(_rows_for(q, cell, iron)))
+	q.call("remove_ground_items", cell, iron, 1)
+	_check("layout_overflow_stack_partial", _rows_total(_rows_for(q, cell, iron)) == 4
+		and _canonical_rows(_rows_for(q, cell, iron))
+		and str((_rows_for(q, cell, iron)[0] as Dictionary)["stack_id"]) == overflow_id,
+		str(_rows_for(q, cell, iron)))
+	q.call("remove_ground_items", cell, iron, 4)
+	_check("layout_complete_removal", q.call("get_ground_item_count", cell, iron) == 0
+		and (q.item_stacks as Array).is_empty(), "no stacks")
+
+	# Ten consecutive one-unit removals take 260 down to a single canonical
+	# stack of 250; the original primary ID survives, the overflow ID is retired.
+	var d: Object = ChunkDataScript.new(coord)
+	d.call("add_ground_items", cell, iron, 260)
+	var d_initial: Array = _rows_for(d, cell, iron)
+	for _i in 10:
+		d.call("remove_ground_items", cell, iron, 1)
+	var repeated: Array = _rows_for(d, cell, iron)
+	_check("layout_repeated_partial_removes", _rows_total(repeated) == 250
+		and repeated.size() == 1 and _canonical_rows(repeated)
+		and str((repeated[0] as Dictionary)["stack_id"]) == str((d_initial[0] as Dictionary)["stack_id"]),
+		str(repeated))
+	var d_record: Dictionary = d.call("serialize")
+	var d_loaded: Object = ChunkDataScript.new()
+	_check("layout_repeated_roundtrip", bool(d_loaded.call("deserialize", d_record))
+		and _rows_equal(_rows_for(d_loaded, cell, iron), repeated), str(_rows_for(d_loaded, cell, iron)))
+	d.call("remove_ground_items", cell, iron, 250)
+	_check("layout_final_complete_removal", d.call("get_ground_item_count", cell, iron) == 0
+		and (d.item_stacks as Array).is_empty(), "no stacks")
+
+	# Other item types in the same cell keep their own canonical groups.
+	var m: Object = ChunkDataScript.new(coord)
+	m.call("add_ground_items", cell, iron, 260)
+	m.call("add_ground_items", cell, ItemTypes.ID_COPPER_ORE, 300)
+	m.call("add_ground_items", cell, ItemTypes.ID_PLANT_MATERIAL, 1)
+	m.call("remove_ground_items", cell, iron, 1)
+	m.call("remove_ground_items", cell, ItemTypes.ID_COPPER_ORE, 1)
+	var iron_rows: Array = _rows_for(m, cell, iron)
+	var copper_rows: Array = _rows_for(m, cell, ItemTypes.ID_COPPER_ORE)
+	var plant_rows: Array = _rows_for(m, cell, ItemTypes.ID_PLANT_MATERIAL)
+	_check("layout_multi_type_after_removes", _rows_total(iron_rows) == 259
+		and _rows_total(copper_rows) == 299 and _rows_total(plant_rows) == 1
+		and _canonical_rows(iron_rows) and _canonical_rows(copper_rows)
+		and _canonical_rows(plant_rows), "iron=%s copper=%s plant=%s" % [str(iron_rows), str(copper_rows), str(plant_rows)])
+	var all_rows: Array = _stack_rows(m)
+	var all_ids: Dictionary = {}
+	var unique_ids: bool = true
+	for row in all_rows:
+		var id: String = str((row as Dictionary)["stack_id"])
+		if all_ids.has(id):
+			unique_ids = false
+		all_ids[id] = true
+	_check("layout_multi_type_ids_unique", unique_ids and all_ids.size() == all_rows.size(), str(all_rows))
+	var m_record: Dictionary = m.call("serialize")
+	var m_loaded: Object = ChunkDataScript.new()
+	_check("layout_multi_type_roundtrip", bool(m_loaded.call("deserialize", m_record))
+		and _rows_equal(_stack_rows(m_loaded), all_rows), str(_stack_rows(m_loaded)))
+
+
 func _migration_checks() -> void:
 	var cases: Array = [1, 2, 3]
 	for version in cases:
@@ -355,28 +554,29 @@ func _migration_checks() -> void:
 		record["ground_ore_ids_b64"] = Marshalls.raw_to_base64(generated.ground_ore_ids)
 		record["ground_ore_counts_b64"] = Marshalls.raw_to_base64(generated.ground_ore_counts)
 		var raw: Dictionary = _legacy_root(version, [record])
-		_check("fixture_v%d_written" % version, _write_slot(slot, raw), "version=%d" % version)
+		var label: String = "compat_v1_additive" if version == 1 else "v%d_migrate" % version
+		_check("%s_fixture_written" % label, _write_slot(slot, raw), "version=%d" % version)
 		var ws: Object = WorldSaveScript.new(slot)
 		var loaded: Dictionary = ws.call("load_world")
 		if not bool(loaded.get("ok", false)):
-			_check("v%d_migrate_load" % version, false, str(loaded.get("error", "")))
+			_check("%s_load" % label, false, str(loaded.get("error", "")))
 			continue
 		var chunk: Object = ws.call("load_modified_chunk", "-1,0")
 		var rows: Array = _stack_rows(chunk)
-		var expected_count: int = 5 if version != 1 else 5
-		_check("v%d_migrate_pile_exact" % version, rows.size() == 1
+		var expected_count: int = 5
+		_check("%s_pile_exact" % label, rows.size() == 1
 			and int(rows[0]["count"]) == expected_count
 			and str(rows[0]["item_type_id"]) == ItemTypes.ID_IRON_ORE
 			and int(rows[0]["cell_index"]) == iron_idx
 			and str(rows[0]["stack_id"]).begins_with("m:"), str(rows))
-		_check("v%d_migrate_vein_stays_depleted" % version,
+		_check("%s_vein_stays_depleted" % label,
 			int(chunk.call("get_surface_ore_id", iron_local)) == 0
 			and int(chunk.call("get_surface_ore_remaining", iron_local)) == 0, "no resurrection")
-		_check("v%d_migrate_flag" % version, int(loaded.get("migrated_from_version", -1)) == version, "flag")
+		_check("%s_flag" % label, int(loaded.get("migrated_from_version", -1)) == version, "flag")
 		var saved: bool = bool(ws.call("save_world", Vector2i.ZERO, 1.0, {}, []))
 		var again: Dictionary = ws.call("load_world")
 		var chunk2: Object = ws.call("load_modified_chunk", "-1,0")
-		_check("v%d_rewrite_no_duplicate" % version, saved and bool(again.get("ok", false))
+		_check("%s_rewrite_no_duplicate" % label, saved and bool(again.get("ok", false))
 			and int(again.get("version", -1)) == 4
 			and int(again.get("migrated_from_version", -1)) == 0
 			and _rows_equal(_stack_rows(chunk2), rows), "no duplicate migration")
@@ -598,7 +798,10 @@ func _migrate_write() -> void:
 		var chunks: Array = _migration_record(version)
 		var raw: Dictionary = _legacy_root(version, chunks)
 		var ok: bool = _write_slot(MIG_SLOTS[i], raw)
-		_check("mig_v%d_write" % version, ok, MIG_SLOTS[i])
+		# v1 here is the deliberate additive-channel compatibility fixture, not
+		# the historical v1 shape. It is kept to prove old ground piles migrate.
+		_check("compat_v1_additive_write" if version == 1 else "mig_v%d_write" % version,
+			ok, MIG_SLOTS[i])
 		var record: Dictionary = chunks[0] as Dictionary
 		var ids: PackedByteArray = Marshalls.base64_to_raw(str(record["ground_ore_ids_b64"]))
 		var counts: PackedByteArray = Marshalls.base64_to_raw(str(record["ground_ore_counts_b64"]))
@@ -615,16 +818,46 @@ func _migrate_write() -> void:
 				"count": int(counts[idx]),
 			})
 		(expected["cases"] as Array).append({"version": version, "slot": MIG_SLOTS[i], "rows": rows})
+
+	# Real historical v1: terrain only, no resource channels, no ecology payload
+	# and no item stacks. It proves the deterministic rebuild path, not pile
+	# migration (a genuine v1 file cannot contain a ground pile).
+	var true_v1: Array = _true_v1_record()
+	var v1_record: Dictionary = true_v1[0] as Dictionary
+	var v1_meta: Dictionary = (true_v1[1] as Dictionary).duplicate(true)
+	var v1_raw: Dictionary = _legacy_root(1, [v1_record])
+	v1_raw["world_time"] = TRUE_V1_WORLD_TIME
+	_check("true_v1_native_write", _write_slot(TRUE_V1_SLOT, v1_raw), TRUE_V1_SLOT)
+	v1_meta["slot"] = TRUE_V1_SLOT
+	expected["true_v1"] = v1_meta
 	_check("migrate_expected_written", _write_json(MIGRATE_PATH, expected), MIGRATE_PATH)
 
 
+func _true_v1_record() -> Array:
+	var generated: Object = ChunkGeneratorScript.generate(TRUE_V1_ORIGIN)
+	var original_tile: int = int(generated.call("get_tile", TRUE_V1_EDIT_LOCAL))
+	var edited_tile: int = original_tile + 1 if original_tile < 255 else 0
+	generated.call("set_tile", TRUE_V1_EDIT_LOCAL, edited_tile)
+	var record: Dictionary = generated.call("serialize_v1_compat")
+	var meta: Dictionary = {
+		"coord": [TRUE_V1_ORIGIN.x, TRUE_V1_ORIGIN.y],
+		"tiles_b64": str(record.get("tiles_b64", "")),
+		"local": [TRUE_V1_EDIT_LOCAL.x, TRUE_V1_EDIT_LOCAL.y],
+		"original_tile": original_tile,
+		"edited_tile": edited_tile,
+		"world_time": TRUE_V1_WORLD_TIME,
+	}
+	return [record, meta]
+
+
 func _check_migrated(version: int, slot: String, rows: Array, rewrite: bool) -> void:
+	var label: String = "compat_v1" if version == 1 else "mig_v%d" % version
 	var ws: Object = WorldSaveScript.new(slot)
 	var loaded: Dictionary = ws.call("load_world")
 	if not bool(loaded.get("ok", false)):
-		_check("mig_v%d_load" % version, false, str(loaded.get("error", "")))
+		_check("%s_load" % label, false, str(loaded.get("error", "")))
 		return
-	_check("mig_v%d_load" % version,
+	_check("%s_load" % label,
 		int(loaded.get("migrated_from_version", -1)) == version if rewrite else int(loaded.get("version", -1)) == 4,
 		"flag=%s" % str(loaded.get("migrated_from_version", -1)))
 	var mismatches: int = 0
@@ -644,16 +877,103 @@ func _check_migrated(version: int, slot: String, rows: Array, rewrite: bool) -> 
 					matches_id = str(d["stack_id"]).begins_with("m:")
 		if got_count != want_count or not matches_id:
 			mismatches += 1
-	_check("mig_v%d_cells_exact" % version, mismatches == 0, "rows=%d mismatches=%d" % [rows.size(), mismatches])
+	_check("%s_cells_exact" % label, mismatches == 0, "rows=%d mismatches=%d" % [rows.size(), mismatches])
 	var iron_local: Vector2i = ChunkCoordsScript.world_to_local_tile(IRON_TILE + Vector2i(-32, 0))
 	var chunk0: Object = ws.call("load_modified_chunk", "-1,0")
-	_check("mig_v%d_depleted_stays" % version, chunk0 != null
+	_check("%s_depleted_stays" % label, chunk0 != null
 		and int(chunk0.call("get_surface_ore_id", iron_local)) == 0, "no vein resurrection")
 	if rewrite:
 		var ok: bool = bool(ws.call("save_world", Vector2i.ZERO, 1.0, {}, []))
 		var raw: Dictionary = _raw_slot(slot)
-		_check("mig_v%d_rewrite_v4" % version, ok and int(raw.get("version", -1)) == 4
+		_check("%s_rewrite_v4" % label, ok and int(raw.get("version", -1)) == 4
 			and int(raw.get("item_version", -1)) == 1, "version=%s" % str(raw.get("version", -1)))
+
+
+func _check_true_v1(rewrite: bool) -> void:
+	var all: Dictionary = _read_json(MIGRATE_PATH)
+	if not all.has("true_v1"):
+		_check("true_v1_expected_present", false, MIGRATE_PATH)
+		return
+	var meta: Dictionary = all.get("true_v1") as Dictionary
+	var slot: String = str(meta.get("slot", TRUE_V1_SLOT))
+	var raw: Dictionary = _raw_slot(slot)
+	var raw_chunks: Array = raw.get("modified_chunks", []) as Array
+	var raw_chunk: Dictionary = raw_chunks[0] if raw_chunks.size() > 0 else {}
+	if rewrite:
+		_check("true_v1_native_shape", int(raw.get("version", -1)) == 1
+			and not raw.has("item_version")
+			and not raw.has("surface_resource_generator_version")
+			and not raw.has("ecology_version")
+			and not raw_chunk.has("surface_ore_ids_b64")
+			and not raw_chunk.has("surface_ore_remaining_b64")
+			and not raw_chunk.has("ground_ore_ids_b64")
+			and not raw_chunk.has("ground_ore_counts_b64")
+			and not raw_chunk.has("item_stacks")
+			and not raw_chunk.has("ecology"), "genuine v1: terrain only")
+	else:
+		_check("true_v1_rewritten_shape", int(raw.get("version", -1)) == 4
+			and int(raw.get("item_version", -1)) == 1
+			and raw_chunk.has("item_stacks")
+			and not raw_chunk.has("ground_ore_ids_b64")
+			and not raw_chunk.has("ground_ore_counts_b64")
+			and raw_chunk.has("ecology"), "v4 rewrite")
+
+	var ws: Object = WorldSaveScript.new(slot)
+	var loaded: Dictionary = ws.call("load_world")
+	if not bool(loaded.get("ok", false)):
+		_check("true_v1_load", false, str(loaded.get("error", "")))
+		return
+	_check("true_v1_load", int(loaded.get("migrated_from_version", -1)) == 1 if rewrite else int(loaded.get("version", -1)) == 4,
+		"flag=%s version=%s" % [str(loaded.get("migrated_from_version", -1)), str(loaded.get("version", -1))])
+	_check("true_v1_ecology_mode", bool(loaded.get("legacy_ecology", false)) == rewrite,
+		"legacy=%s" % str(loaded.get("legacy_ecology", false)))
+
+	var pair: Array = meta.get("coord", []) as Array
+	if pair.size() != 2:
+		_check("true_v1_coord", false, "missing coord")
+		return
+	var coord := Vector2i(int(pair[0]), int(pair[1]))
+	var chunk: Object = ws.call("load_modified_chunk", ChunkCoordsScript.chunk_key(coord)) as Object
+	if chunk == null:
+		_check("true_v1_chunk_present", false, ChunkCoordsScript.chunk_key(coord))
+		return
+	var local_pair: Array = meta.get("local", []) as Array
+	var local := Vector2i(int(local_pair[0]), int(local_pair[1]))
+	var generated: Object = ChunkGeneratorScript.generate(coord)
+	var chunk_record: Dictionary = chunk.call("serialize") as Dictionary
+	_check("true_v1_terrain_preserved", str(chunk_record.get("tiles_b64", "")) == str(meta.get("tiles_b64", ""))
+		and int(chunk.call("get_tile", local)) == int(meta.get("edited_tile", -1))
+		and int(generated.call("get_tile", local)) == int(meta.get("original_tile", -2)),
+		"v1 terrain edit kept, generator baseline differs")
+	_check("true_v1_resources_rebuilt", _bytes_equal(chunk.surface_ore_ids, generated.surface_ore_ids)
+		and _bytes_equal(chunk.surface_ore_remaining, generated.surface_ore_remaining)
+		and _bytes_equal(chunk.ground_ore_ids, generated.ground_ore_ids)
+		and _bytes_equal(chunk.ground_ore_counts, generated.ground_ore_counts)
+		and (chunk.item_stacks as Array).is_empty(), "deterministic rebuild, no invented piles")
+	_check("true_v1_no_item_data", chunk.call("get_ground_item_count", local, ItemTypes.ID_IRON_ORE) == 0
+		and chunk.call("get_ground_item_count", local, ItemTypes.ID_COPPER_ORE) == 0
+		and chunk.call("get_ground_item_count", local, ItemTypes.ID_PLANT_MATERIAL) == 0, "genuine v1 has no ground items")
+
+	var eco_expected: Object = ChunkGeneratorScript.generate(coord)
+	PlantEcologyScript.catch_up(eco_expected, float(meta.get("world_time", 0.0)))
+	_check("true_v1_ecology_rebuilt", _bytes_equal(chunk.plant_type, eco_expected.plant_type)
+		and _floats_equal(chunk.plant_biomass, eco_expected.plant_biomass)
+		and _bytes_equal(chunk.plant_flags, eco_expected.plant_flags)
+		and _floats_equal(chunk.plant_updated, eco_expected.plant_updated)
+		and _bytes_equal(chunk.corruption, eco_expected.corruption)
+		and is_equal_approx(float(chunk.plant_next_slice), float(eco_expected.plant_next_slice)),
+		"baseline + catch-up to %.1f" % float(meta.get("world_time", 0.0)))
+
+	if rewrite:
+		var saved: bool = bool(ws.call("save_world", Vector2i.ZERO, 1.0, {}, []))
+		var after: Dictionary = _raw_slot(slot)
+		var after_chunks: Array = after.get("modified_chunks", []) as Array
+		var after_chunk: Dictionary = after_chunks[0] if after_chunks.size() > 0 else {}
+		_check("true_v1_rewrite_v4", saved and int(after.get("version", -1)) == 4
+			and int(after.get("item_version", -1)) == 1
+			and after_chunk.has("item_stacks")
+			and not after_chunk.has("ground_ore_ids_b64")
+			and not after_chunk.has("ground_ore_counts_b64"), "v4, stacks only")
 
 
 func _migrate_read() -> void:
@@ -664,6 +984,7 @@ func _migrate_read() -> void:
 	for case in (expected.get("cases", []) as Array):
 		_check_migrated(int((case as Dictionary)["version"]), str((case as Dictionary)["slot"]),
 			(case as Dictionary)["rows"], true)
+	_check_true_v1(true)
 
 
 func _migrate_reload() -> void:
@@ -674,6 +995,7 @@ func _migrate_reload() -> void:
 	for case in (expected.get("cases", []) as Array):
 		_check_migrated(int((case as Dictionary)["version"]), str((case as Dictionary)["slot"]),
 			(case as Dictionary)["rows"], false)
+	_check_true_v1(false)
 
 
 ## --- mode: shot ------------------------------------------------------------

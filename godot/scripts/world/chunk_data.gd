@@ -138,10 +138,86 @@ func get_ground_ore_count(local: Vector2i) -> int:
 ## coordinate + cell + type + a persisted monotonic ordinal, so neither load
 ## order nor a Node instance id can change an identity across a restart.
 
+## Runtime IDs carry a numeric ordinal. Sorting them as plain strings would put
+## `...:10` before `...:2`, which would make canonical packing depend on how many
+## overflow stacks happened to be allocated. Migration IDs have no runtime
+## ordinal and sort before runtime IDs: they existed first in a migrated cell.
+static func _runtime_ordinal(stack_id: String) -> int:
+	var parts: PackedStringArray = stack_id.split(":")
+	if parts.size() == 6 and parts[0] == "s" and parts[5].is_valid_int():
+		return int(parts[5])
+	return -1
+
+
 static func _stack_sort(a: Dictionary, b: Dictionary) -> bool:
-	var ai: String = str(a.get("stack_id", ""))
-	var bi: String = str(b.get("stack_id", ""))
-	return ai < bi
+	var aid: String = str(a.get("stack_id", ""))
+	var bid: String = str(b.get("stack_id", ""))
+	var ao: int = _runtime_ordinal(aid)
+	var bo: int = _runtime_ordinal(bid)
+	if ao != bo:
+		if ao < 0:
+			return true
+		if bo < 0:
+			return false
+		return ao < bo
+	return aid < bid
+
+
+## Re-pack each (cell, item type) group into canonical form: every stack except
+## the last is exactly 255, and zero-count stacks are removed. Existing IDs are
+## kept and counts move between them; no new ID is allocated and total quantity
+## is preserved. This keeps every state produced by add/remove loadable by the
+## strict `_decode_item_records()` without weakening that decoder.
+func _canonicalize_item_stacks() -> void:
+	var groups: Dictionary = {}
+	for entry in item_stacks:
+		if not (entry is Dictionary):
+			continue
+		var stack: Dictionary = entry as Dictionary
+		var group_key: String = "%d|%s" % [int(stack.get("cell_index", -1)), str(stack.get("item_type_id", ""))]
+		if not groups.has(group_key):
+			groups[group_key] = []
+		(groups[group_key] as Array).append(stack)
+	for group_key in groups.keys():
+		var group: Array = groups[group_key]
+		var preferred: Array = []
+		var emptied: Array = []
+		var total: int = 0
+		for entry in group:
+			var count: int = int((entry as Dictionary).get("count", 0))
+			total += count
+			# Keep IDs that still hold items before reusing IDs that this very
+			# operation emptied. Draining the primary stack therefore retires
+			# the primary ID, not the overflow ID that still has the items.
+			if count > 0:
+				preferred.append(entry)
+			else:
+				emptied.append(entry)
+		preferred.sort_custom(_stack_sort)
+		emptied.sort_custom(_stack_sort)
+		var ordered: Array = []
+		ordered.append_array(preferred)
+		ordered.append_array(emptied)
+		var needed: int = 0
+		if total > 0:
+			needed = (total + ItemTypesScript.MAX_STACK_COUNT - 1) / ItemTypesScript.MAX_STACK_COUNT
+		var left: int = total
+		for i in ordered.size():
+			var stack: Dictionary = ordered[i]
+			if i < needed:
+				var take: int = mini(ItemTypesScript.MAX_STACK_COUNT, left)
+				stack["count"] = take
+				left -= take
+			else:
+				stack["count"] = 0
+	var rebuilt: Array[Dictionary] = []
+	for entry in item_stacks:
+		if not (entry is Dictionary):
+			continue
+		if int((entry as Dictionary).get("count", 0)) > 0:
+			rebuilt.append(entry as Dictionary)
+	rebuilt.sort_custom(_stack_sort)
+	item_stacks = rebuilt
 
 
 func _refresh_legacy_view() -> void:
@@ -231,7 +307,7 @@ func add_ground_items(local: Vector2i, item_type_id: String, count: int) -> Dict
 		})
 		added.append(id)
 		remaining -= take
-	item_stacks.sort_custom(_stack_sort)
+	_canonicalize_item_stacks()
 	modified = true
 	_refresh_legacy_view()
 	return {
@@ -273,11 +349,10 @@ func remove_ground_items(local: Vector2i, item_type_id: String, count: int) -> D
 		var take: int = mini(int(stack.get("count", 0)), remaining)
 		stack["count"] = int(stack.get("count", 0)) - take
 		remaining -= take
-	var kept: Array[Dictionary] = []
-	for stack in item_stacks:
-		if int(stack.get("count", 0)) > 0:
-			kept.append(stack)
-	item_stacks = kept
+	# Do not leave a partially drained overflow stack (e.g. 254+5). Re-pack the
+	# group into 255+4 while keeping both original stack IDs; this is the state
+	# the strict loader expects and later adds still fill the last stack first.
+	_canonicalize_item_stacks()
 	modified = true
 	_refresh_legacy_view()
 	return {"ok": true, "removed": count, "remaining": get_ground_item_count(local, item_type_id)}
@@ -482,9 +557,22 @@ func serialize() -> Dictionary:
 	}
 
 
-## Compatibility fixture writer: the exact v1-v3 chunk shape (old ground ore
-## pair, no item stacks). It exists so migration tests can build genuine legacy
-## files from a live chunk; WorldSave never calls this path when writing.
+## Test fixture writer for a genuine version 1 chunk: terrain only, no surface
+## resource channels, no ground ore channels, no ecology payload and no item
+## stacks. WorldSave never writes this shape; it is used only to prove that a
+## real v1 file (which predates all four resource channels) still migrates.
+func serialize_v1_compat() -> Dictionary:
+	return {
+		"key": key,
+		"coord": [coord.x, coord.y],
+		"tiles_b64": Marshalls.raw_to_base64(tiles),
+		"modified": modified,
+	}
+
+
+## Compatibility fixture writer for v2/v3 chunk shape (old ground ore pair,
+## no item stacks). A v1 record with these additive channels is a deliberate
+## compatibility fixture, not the historical v1 format; see serialize_v1_compat().
 func serialize_v3_compat() -> Dictionary:
 	var record: Dictionary = serialize()
 	record.erase("item_stacks")

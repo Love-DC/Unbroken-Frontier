@@ -64,12 +64,16 @@ for v in 1 2 3; do
 	cp "$ISO/migrate/Godot/app_userdata/Unbroken Frontier/saves/issue28_v$v/world.json" \
 		"$OUT/migration_samples/before_v$v.json" 2>/dev/null || true
 done
+cp "$ISO/migrate/Godot/app_userdata/Unbroken Frontier/saves/issue28_v1_true/world.json" \
+	"$OUT/migration_samples/before_v1_true.json" 2>/dev/null || true
 run migrate_read_v123       "$ISO/migrate"   --headless "$SCENE" -- --uf-items-mode=migrate_read --uf-head="$HEAD_SHA"
 run migrate_reload_v4       "$ISO/migrate"   --headless "$SCENE" -- --uf-items-mode=migrate_reload --uf-head="$HEAD_SHA"
 for v in 1 2 3; do
 	cp "$ISO/migrate/Godot/app_userdata/Unbroken Frontier/saves/issue28_v$v/world.json" \
 		"$OUT/migration_samples/after_v$v.json" 2>/dev/null || true
 done
+cp "$ISO/migrate/Godot/app_userdata/Unbroken Frontier/saves/issue28_v1_true/world.json" \
+	"$OUT/migration_samples/after_v1_true.json" 2>/dev/null || true
 run screenshot              "$ISO/shot"      "$SCENE" --resolution 1280x720 --position 40,40 -- --uf-items-mode=shot --uf-shot-path="$OUT/ground_items.png" --uf-head="$HEAD_SHA"
 
 # Existing 15-suite sweep, unchanged parameters, separate isolated user data.
