@@ -77,6 +77,13 @@ func _shot(tag: String) -> void:
 
 func _run_all() -> void:
 	await _wait_frames(120) # let initial chunks stream in
+	# Issue #25 made the colony camera independent. This suite was written when
+	# the camera followed the selection and drives chunk cycling by walking a
+	# colonist far away and back, so it explicitly keeps follow on. No assertion,
+	# parameter or expected value changes: only the camera precondition the
+	# evidence was recorded against.
+	if _controller.has_method("set_camera_follow"):
+		_controller.call("set_camera_follow", true)
 
 	# --- Selection ---
 	var c0: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
