@@ -955,14 +955,24 @@ func _check_true_v1(rewrite: bool) -> void:
 		and chunk.call("get_ground_item_count", local, ItemTypes.ID_PLANT_MATERIAL) == 0, "genuine v1 has no ground items")
 
 	var eco_expected: Object = ChunkGeneratorScript.generate(coord)
+	# WorldSave normalises the legacy cursor to 0.0 before historical catch-up.
+	eco_expected.plant_next_slice = 0.0
 	PlantEcologyScript.catch_up(eco_expected, float(meta.get("world_time", 0.0)))
-	_check("true_v1_ecology_rebuilt", _bytes_equal(chunk.plant_type, eco_expected.plant_type)
-		and _floats_equal(chunk.plant_biomass, eco_expected.plant_biomass)
-		and _bytes_equal(chunk.plant_flags, eco_expected.plant_flags)
-		and _floats_equal(chunk.plant_updated, eco_expected.plant_updated)
-		and _bytes_equal(chunk.corruption, eco_expected.corruption)
-		and is_equal_approx(float(chunk.plant_next_slice), float(eco_expected.plant_next_slice)),
-		"baseline + catch-up to %.1f" % float(meta.get("world_time", 0.0)))
+	var eco_fields: Array[String] = []
+	if not _bytes_equal(chunk.plant_type, eco_expected.plant_type):
+		eco_fields.append("type")
+	if not _floats_equal(chunk.plant_biomass, eco_expected.plant_biomass):
+		eco_fields.append("biomass")
+	if not _bytes_equal(chunk.plant_flags, eco_expected.plant_flags):
+		eco_fields.append("flags")
+	if not _floats_equal(chunk.plant_updated, eco_expected.plant_updated):
+		eco_fields.append("updated")
+	if not _bytes_equal(chunk.corruption, eco_expected.corruption):
+		eco_fields.append("corruption")
+	if not is_equal_approx(float(chunk.plant_next_slice), float(eco_expected.plant_next_slice)):
+		eco_fields.append("next_slice")
+	_check("true_v1_ecology_rebuilt", eco_fields.is_empty(),
+		"baseline + catch-up to %.1f mismatch=%s" % [float(meta.get("world_time", 0.0)), ", ".join(eco_fields)])
 
 	if rewrite:
 		var saved: bool = bool(ws.call("save_world", Vector2i.ZERO, 1.0, {}, []))
