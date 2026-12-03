@@ -10,7 +10,6 @@ script = ExtResource("2_xkw5j")
 
 [node name="Control" parent="."]
 theme = ExtResource("3_theme")
-auto_translate_mode = 2
 
 [node name="BackgroundColor" parent="Control"]
 color = Color(0.027, 0.039, 0.047, 1)

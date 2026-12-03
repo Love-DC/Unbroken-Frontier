@@ -19,7 +19,6 @@ size_flags_vertical = 3
 packed_scene = ExtResource("2_mljqd")
 update_content = true
 theme = ExtResource("3_theme")
-auto_translate_mode = 2
 close_button_text = "Back"
 
 [node name="CloseButton" parent="ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons" parent_id_path=PackedInt32Array(1371114575) index="0" unique_id=314526102]

@@ -1,4 +1,6 @@
-[gd_resource type="Theme" format=3]
+[gd_resource type="Theme" load_steps=10 format=3]
+
+[ext_resource type="SystemFont" uid="uid://cuf8m2uk6wq1x" path="res://resources/themes/ui_font.tres" id="1_font"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
 content_margin_left = 20.0
@@ -116,6 +118,7 @@ corner_radius_bottom_right = 2
 corner_radius_bottom_left = 2
 
 [resource]
+default_font = ExtResource("1_font")
 default_font_size = 20
 default_color = Color(0.929, 0.902, 0.855, 1)
 Button/colors/font_color = Color(0.929, 0.902, 0.855, 1)

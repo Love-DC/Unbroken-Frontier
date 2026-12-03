@@ -28,10 +28,10 @@ offset_bottom = 74.0
 theme_override_constants/margin_top = 152
 
 [node name="SubTitleLabel" parent="MenuContainer/SubTitleMargin/SubTitleContainer" index="0"]
-visible = true
+visible = false
 theme_override_colors/font_color = Color(0.561, 0.639, 0.667, 1)
 theme_override_font_sizes/font_size = 18
-text = "Colony survival prototype · MVP-02C"
+text = ""
 offset_bottom = 26.0
 
 [node name="BrandAccentRule" type="ColorRect" parent="MenuContainer/SubTitleMargin/SubTitleContainer" index="1"]
@@ -40,9 +40,9 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -80.0
-offset_top = 58.0
+offset_top = 20.0
 offset_right = 80.0
-offset_bottom = 60.0
+offset_bottom = 22.0
 grow_horizontal = 2
 mouse_filter = 2
 color = Color(0.878, 0.643, 0.345, 1)
@@ -54,19 +54,15 @@ offset_right = 160.0
 offset_bottom = 124.0
 
 [node name="NewGameButton" parent="MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer" index="0"]
-auto_translate_mode = 2
 text = "Enter Colony"
 
 [node name="OptionsButton" parent="MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer" index="1"]
-auto_translate_mode = 2
-text = "Options"
+text = "Settings"
 
 [node name="CreditsButton" parent="MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer" index="2"]
-auto_translate_mode = 2
 text = "Credits"
 
 [node name="ExitButton" parent="MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer" index="3"]
-auto_translate_mode = 2
 text = "Exit"
 
 [node name="ExitConfirmation" parent="."]
@@ -78,9 +74,7 @@ offset_bottom = 116.0
 theme = ExtResource("4_theme")
 
 [node name="CloseButton" parent="ExitConfirmation/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons" index="0"]
-auto_translate_mode = 2
 text = "Cancel"
 
 [node name="ConfirmButton" parent="ExitConfirmation/ContentContainer/BoxContainer/MenuButtonsMargin/MenuButtons" index="1"]
-auto_translate_mode = 2
 text = "Confirm"
