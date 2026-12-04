@@ -23,20 +23,33 @@ extends RefCounted
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 
-const SCHEMA_VERSION: int = 2
-## MVP-03-A: version 1 records carried only {id,type,x,y}, i.e. every building
-## was already finished. The migration rule is therefore explicit and total:
-## a v1 record becomes a COMPLETE building with its bill fully delivered and its
-## construction clock at the finish line. Anything else would either break the
-## old save's benches or silently turn a finished bench into a blueprint.
+## Sub-schema of the colony payload. Root WorldSave stays at version 4; this
+## counter only tracks the colony object itself.
+##   1 -> buildings + research + empty deposit ledger (MVP-02C-A).
+##   2 -> adds the colonist cargo ledger (Issue #30).
+##   3 -> adds the building lifecycle: state / delivered / progress (MVP-03-A).
+## Anything older migrates forward instead of being refused: 1 and 2 both
+## describe a colony whose buildings were all finished, so their records become
+## complete and their bill is rebuilt from the type table.
+const SCHEMA_VERSION: int = 3
 const LEGACY_SCHEMA_VERSION: int = 1
+## The cargo generation, named so "pre-cargo" and "cargo without lifecycle" stay
+## distinguishable without counting up from the bottom.
+const CARGO_SCHEMA_VERSION: int = 2
 const ID_PREFIX: String = "building:"
 
 ## Blueprint lifecycle. A blueprint owns its cells (nothing may overlap it) but
 ## blocks no movement and is not usable until it becomes `complete`.
 const STATE_BLUEPRINT: String = "blueprint"
 const STATE_COMPLETE: String = "complete"
+
+## Cargo identity lives in its own namespace. A ground stack id encodes the
+## chunk, the cell and an allocation ordinal, so carrying one of those around
+## would tie a colonist's inventory to a place it has already left.
+const CARGO_ID_PREFIX: String = "cargo:"
+const MAX_CARGO_RECORDS: int = 4096
 
 const COORD_MIN: int = -2147483648
 const COORD_MAX: int = 2147483647
@@ -49,6 +62,9 @@ const PROGRESS_EPSILON: float = 0.000001
 ## Persistent building id counter. The next placed building gets this number.
 var next_building_id: int = 1
 
+## Persistent cargo id counter, independent of the ground-stack namespace.
+var next_cargo_id: int = 1
+
 ## Set whenever a rule that must be written to disk changed.
 var modified: bool = false
 
@@ -60,6 +76,9 @@ var _buildings: Dictionary = {}
 var _occupied: Dictionary = {}
 var _unlocked: Dictionary = {}
 var _progress: Dictionary = {}
+## holder colonist stable id -> {cargo_id, item_type_id, count}. One active
+## stack per colonist, keyed by stable id (never a node id or array index).
+var _cargo: Dictionary = {}
 
 
 func _init() -> void:
@@ -68,10 +87,12 @@ func _init() -> void:
 
 func _clear() -> void:
 	next_building_id = 1
+	next_cargo_id = 1
 	_buildings = {}
 	_occupied = {}
 	_unlocked = {}
 	_progress = {}
+	_cargo = {}
 	modified = false
 	for tech_id in ResearchTreeScript.all_ids():
 		_progress[str(tech_id)] = 0.0
@@ -460,6 +481,142 @@ func deposit_count() -> int:
 	return 0
 
 
+## --- Colonist cargo (Issue #30) --------------------------------------------
+##
+## The authoritative record of what each colonist is carrying. It is deliberately
+## here and not on the Colonist node: a node id must never become a save
+## identity, and cargo has to survive an interrupted work cycle, a chunk unload
+## and a process restart.
+##
+## Every mutator validates first and assigns last, so a refused call leaves the
+## ledger byte-identical. Callers that pair this with a ground-stack change use
+## the returned result to decide whether to roll the other side back.
+
+func cargo_holder_ids() -> Array:
+	var ids: Array = _cargo.keys()
+	ids.sort()
+	var out: Array = []
+	for holder in ids:
+		out.append(str(holder))
+	return out
+
+
+## Copy, so a caller cannot mutate the ledger by accident. Empty when the
+## colonist carries nothing.
+func cargo_of(colonist_id: String) -> Dictionary:
+	if colonist_id == "" or not _cargo.has(colonist_id):
+		return {}
+	return (_cargo[colonist_id] as Dictionary).duplicate()
+
+
+func cargo_id_of(colonist_id: String) -> String:
+	if not _cargo.has(colonist_id):
+		return ""
+	return str((_cargo[colonist_id] as Dictionary).get("cargo_id", ""))
+
+
+## How much of `item_type_id` every colonist carries, summed. Used by the
+## conservation checks: ground + carried must stay equal across a transfer.
+func cargo_total(item_type_id: String = "") -> int:
+	var total: int = 0
+	for holder in _cargo.keys():
+		var record: Dictionary = _cargo[holder] as Dictionary
+		if item_type_id != "" and str(record.get("item_type_id", "")) != item_type_id:
+			continue
+		total += int(record.get("count", 0))
+	return total
+
+
+func carried_count(colonist_id: String) -> int:
+	if not _cargo.has(colonist_id):
+		return 0
+	return int((_cargo[colonist_id] as Dictionary).get("count", 0))
+
+
+## Capacity gate. Kept separate from add_cargo() so a UI can preview how much a
+## pickup would actually take without touching state.
+func can_accept_cargo(colonist_id: String, item_type_id: String, count: int) -> Dictionary:
+	if colonist_id == "":
+		return {"ok": false, "accepted": 0, "capacity_left": 0, "error": "empty colonist id"}
+	if not ItemTypesScript.is_valid_id(item_type_id):
+		return {"ok": false, "accepted": 0, "capacity_left": 0, "error": "unknown item type '%s'" % item_type_id}
+	if count < 1:
+		return {"ok": false, "accepted": 0, "capacity_left": 0, "error": "illegal item count"}
+	if _cargo.has(colonist_id):
+		var held: Dictionary = _cargo[colonist_id] as Dictionary
+		if str(held.get("item_type_id", "")) != item_type_id:
+			return {"ok": false, "accepted": 0, "capacity_left": 0,
+				"error": "already carrying '%s'" % str(held.get("item_type_id", ""))}
+	var left: int = ItemTypesScript.CARRY_CAPACITY - carried_count(colonist_id)
+	if left <= 0:
+		return {"ok": false, "accepted": 0, "capacity_left": 0, "error": "carry capacity is full"}
+	var accepted: int = mini(count, left)
+	return {"ok": true, "accepted": accepted, "capacity_left": left - accepted, "error": ""}
+
+
+## Add to the carried stack, merging into an existing same-type stack. Refuses a
+## second item type: this phase keeps exactly one active stack per colonist.
+func add_cargo(colonist_id: String, item_type_id: String, count: int) -> Dictionary:
+	var gate: Dictionary = can_accept_cargo(colonist_id, item_type_id, count)
+	if not bool(gate.get("ok", false)):
+		return {"ok": false, "cargo_id": "", "count": 0, "total": carried_count(colonist_id),
+			"error": str(gate.get("error", "cargo rejected"))}
+	var take: int = int(gate.get("accepted", 0))
+	if _cargo.has(colonist_id):
+		var existing: Dictionary = _cargo[colonist_id] as Dictionary
+		existing["count"] = int(existing.get("count", 0)) + take
+		modified = true
+		return {"ok": true, "cargo_id": str(existing.get("cargo_id", "")), "count": take,
+			"total": int(existing.get("count", 0)), "error": ""}
+	if next_cargo_id > MAX_NEXT_ID:
+		return {"ok": false, "cargo_id": "", "count": 0, "total": 0, "error": "cargo id counter exhausted"}
+	var cargo_id: String = "%s%d" % [CARGO_ID_PREFIX, next_cargo_id]
+	_cargo[colonist_id] = {
+		"cargo_id": cargo_id,
+		"item_type_id": item_type_id,
+		"count": take,
+	}
+	next_cargo_id += 1
+	modified = true
+	return {"ok": true, "cargo_id": cargo_id, "count": take, "total": take, "error": ""}
+
+
+## Remove `count` from the carried stack. The stack keeps its cargo id while it
+## still holds something; the id retires when the stack empties, so a later
+## pickup never reuses a dead identity.
+func remove_cargo(colonist_id: String, count: int) -> Dictionary:
+	if not _cargo.has(colonist_id):
+		return {"ok": false, "removed": 0, "remaining": 0, "error": "colonist carries nothing"}
+	if count < 1:
+		return {"ok": false, "removed": 0, "remaining": carried_count(colonist_id), "error": "illegal item count"}
+	var held: Dictionary = _cargo[colonist_id] as Dictionary
+	var have: int = int(held.get("count", 0))
+	if count > have:
+		return {"ok": false, "removed": 0, "remaining": have,
+			"error": "cannot remove %d of %d carried" % [count, have]}
+	var left: int = have - count
+	if left == 0:
+		_cargo.erase(colonist_id)
+	else:
+		held["count"] = left
+	modified = true
+	return {"ok": true, "removed": count, "remaining": left, "error": ""}
+
+
+## Reject a save whose cargo names a colonist this scene does not have. Called by
+## the controller after a load, because only the scene knows its stable ids.
+## SDD-02 §6: a record pointing at a missing holder is corruption, not a record
+## to drop silently.
+func validate_cargo_holders(known_ids: Array) -> String:
+	var known: Dictionary = {}
+	for colonist_id in known_ids:
+		known[str(colonist_id)] = true
+	for holder in cargo_holder_ids():
+		if not known.has(holder):
+			return "cargo is held by unknown colonist '%s'" % holder
+	return ""
+
+
 ## --- Serialization ---------------------------------------------------------
 
 ## Deterministic payload: buildings by numeric id, research ids sorted. Two
@@ -491,6 +648,15 @@ func serialize() -> Dictionary:
 	var tech_ids: Array = ResearchTreeScript.all_ids()
 	for tech_id in tech_ids:
 		progress[str(tech_id)] = progress_of(str(tech_id))
+	var held: Array = []
+	for holder in cargo_holder_ids():
+		var record: Dictionary = _cargo[holder] as Dictionary
+		held.append({
+			"cargo_id": str(record.get("cargo_id", "")),
+			"holder_id": holder,
+			"item_type_id": str(record.get("item_type_id", "")),
+			"count": int(record.get("count", 0)),
+		})
 	return {
 		"schema_version": SCHEMA_VERSION,
 		"next_building_id": next_building_id,
@@ -502,6 +668,12 @@ func serialize() -> Dictionary:
 		# Always present from 02C-A on: the field is part of the v3 contract even
 		# while this stage cannot produce any deposit.
 		"underground_deposits": [],
+		# Schema 2 (Issue #30). Written even when empty, so "nobody carries
+		# anything" is an explicit statement rather than a missing field.
+		"cargo": {
+			"next_cargo_id": next_cargo_id,
+			"held": held,
+		},
 	}
 
 
@@ -519,10 +691,12 @@ func deserialize(data: Variant) -> bool:
 	if not _is_integral_number(payload.get("schema_version")):
 		return _reject("schema_version is not an integer")
 	var payload_version: int = int(payload.get("schema_version"))
-	if payload_version != SCHEMA_VERSION and payload_version != LEGACY_SCHEMA_VERSION:
-		return _reject("unsupported schema_version %d (this build reads %d or migrates %d)" % [
-			payload_version, SCHEMA_VERSION, LEGACY_SCHEMA_VERSION])
-	var migrating: bool = payload_version == LEGACY_SCHEMA_VERSION
+	if payload_version < LEGACY_SCHEMA_VERSION or payload_version > SCHEMA_VERSION:
+		return _reject("unsupported schema_version %d (this build reads %d..%d)" % [
+			payload_version, LEGACY_SCHEMA_VERSION, SCHEMA_VERSION])
+	# Anything below the current version describes a colony whose buildings were
+	# all finished and whose per-record lifecycle fields do not exist yet.
+	var migrating: bool = payload_version < SCHEMA_VERSION
 
 	if not _is_nonneg_integral(payload.get("next_building_id")):
 		return _reject("next_building_id is not a non-negative integer")
@@ -724,11 +898,82 @@ func deserialize(data: Variant) -> bool:
 	if not (payload.get("underground_deposits") as Array).is_empty():
 		return _reject("underground_deposits must stay empty until MVP-02C-C")
 
+	# Version 1 predates cargo. Adding the field there would let a hand-edited old
+	# save smuggle in items that no version-1 build could have produced, so it is
+	# treated as corruption; the migration is "empty ledger", not "whatever the
+	# file claims". From version 2 on the ledger must be present, because that is
+	# the only shape those builds ever wrote.
+	var decoded_cargo: Dictionary = {}
+	var decoded_next_cargo: int = 1
+	if payload_version < CARGO_SCHEMA_VERSION:
+		if payload.has("cargo"):
+			return _reject("schema_version %d must not carry cargo" % payload_version)
+	else:
+		if not (payload.get("cargo") is Dictionary):
+			return _reject("cargo is not an object")
+		var cargo: Dictionary = payload.get("cargo") as Dictionary
+		if not _is_nonneg_integral(cargo.get("next_cargo_id")):
+			return _reject("cargo.next_cargo_id is not a non-negative integer")
+		decoded_next_cargo = int(cargo.get("next_cargo_id"))
+		if decoded_next_cargo < 1 or decoded_next_cargo > MAX_NEXT_ID:
+			return _reject("cargo.next_cargo_id %d is out of range" % decoded_next_cargo)
+		if not (cargo.get("held") is Array):
+			return _reject("cargo.held is not an array")
+		var raw_held: Array = cargo.get("held") as Array
+		if raw_held.size() > MAX_CARGO_RECORDS:
+			return _reject("cargo.held count %d exceeds the limit" % raw_held.size())
+		var seen_cargo_ids: Dictionary = {}
+		var seen_holders: Dictionary = {}
+		var max_cargo_number: int = 0
+		for i in raw_held.size():
+			var entry: Variant = raw_held[i]
+			if not (entry is Dictionary):
+				return _reject("cargo.held[%d] is not an object" % i)
+			var record: Dictionary = entry as Dictionary
+			var raw_cargo_id: Variant = record.get("cargo_id")
+			if not (raw_cargo_id is String):
+				return _reject("cargo.held[%d] has a non-string cargo_id" % i)
+			var cargo_id: String = str(raw_cargo_id)
+			var number: int = _cargo_number(cargo_id)
+			if number < 1:
+				return _reject("cargo.held[%d] has a malformed cargo_id '%s'" % [i, cargo_id])
+			if seen_cargo_ids.has(cargo_id):
+				return _reject("duplicate cargo_id '%s'" % cargo_id)
+			seen_cargo_ids[cargo_id] = true
+			var raw_holder: Variant = record.get("holder_id")
+			if not (raw_holder is String) or str(raw_holder) == "":
+				return _reject("cargo.held[%d] has an empty holder_id" % i)
+			var holder: String = str(raw_holder)
+			if seen_holders.has(holder):
+				return _reject("colonist '%s' holds two cargo stacks" % holder)
+			seen_holders[holder] = true
+			var type_id: String = str(record.get("item_type_id", ""))
+			if not ItemTypesScript.is_valid_id(type_id):
+				return _reject("cargo '%s' has unknown item type '%s'" % [cargo_id, type_id])
+			# Upper bound is the stack limit, not CARRY_CAPACITY: lowering the
+			# prototype capacity later must not turn existing saves into
+			# corruption. The runtime gate still refuses to exceed capacity.
+			if not _is_integral_number(record.get("count")):
+				return _reject("cargo '%s' has a non-integer count" % cargo_id)
+			var count: int = int(record.get("count"))
+			if count < 1 or count > ItemTypesScript.MAX_STACK_COUNT:
+				return _reject("cargo '%s' has an illegal count %d" % [cargo_id, count])
+			decoded_cargo[holder] = {
+				"cargo_id": cargo_id,
+				"item_type_id": type_id,
+				"count": count,
+			}
+			max_cargo_number = maxi(max_cargo_number, number)
+		if max_cargo_number >= decoded_next_cargo:
+			return _reject("cargo.next_cargo_id %d is not ahead of the highest used id %d" % [decoded_next_cargo, max_cargo_number])
+
 	next_building_id = next_id
+	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
 	_occupied = decoded_occupancy
 	_unlocked = decoded_unlocked
 	_progress = decoded_progress
+	_cargo = decoded_cargo
 	modified = false
 	return true
 
@@ -771,6 +1016,19 @@ func _id_number(building_id: String) -> int:
 	if not building_id.begins_with(ID_PREFIX):
 		return -1
 	var suffix: String = building_id.substr(ID_PREFIX.length())
+	if suffix == "" or not suffix.is_valid_int():
+		return -1
+	if suffix.begins_with("0"):
+		return -1
+	var number: int = int(suffix)
+	return number if number >= 1 else -1
+
+
+## Parses "cargo:12" -> 12, with the same strictness as building ids.
+func _cargo_number(cargo_id: String) -> int:
+	if not cargo_id.begins_with(CARGO_ID_PREFIX):
+		return -1
+	var suffix: String = cargo_id.substr(CARGO_ID_PREFIX.length())
 	if suffix == "" or not suffix.is_valid_int():
 		return -1
 	if suffix.begins_with("0"):

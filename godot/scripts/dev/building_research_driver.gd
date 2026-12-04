@@ -56,9 +56,6 @@ const BENCH_B_ORIGIN: Vector2i = Vector2i(14, 10)
 const BENCH_A_INTERACT: Vector2i = Vector2i(10, 11)
 const BENCH_B_INTERACT: Vector2i = Vector2i(14, 11)
 const WORK_PERIOD: float = 0.2
-## A schema number this build has never written, used to prove the version gate
-## still rejects unknown payloads now that 2 is legal.
-const SCHEMA_NEVER_WRITTEN: int = 3
 
 ## Each broken kind must fail for its own reason, not just "something is wrong".
 ## A generic rejection would pass the tests while telling a player nothing.
@@ -303,10 +300,11 @@ func _run_colony_validation_checks() -> void:
 	_check("colony_valid_payload_accepted", bool(probe.call("deserialize", base)), "baseline")
 
 	_check("colony_missing_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", null)))
-	# 2 is the current version now (MVP-03-A lifecycle fields), so the unsupported
-	# case has to be a version this build has never written.
-	_check("colony_bad_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", SCHEMA_NEVER_WRITTEN)))
-	_check("colony_current_schema_accepted", _colony_accepts(base), "v2 is the current version")
+	# The unsupported case is expressed relative to the constant: a literal would
+	# silently become a positive test after the next schema bump, which has
+	# already happened twice (cargo, then the MVP-03-A lifecycle).
+	_check("colony_bad_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", ColonyStateScript.SCHEMA_VERSION + 1)))
+	_check("colony_current_schema_accepted", _colony_accepts(base), "v%d is the current version" % ColonyStateScript.SCHEMA_VERSION)
 	_check("colony_string_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", "1")))
 	_check("colony_zero_next_id_rejected", not _colony_accepts(_mutated(base, "next_building_id", 0)))
 	_check("colony_string_next_id_rejected", not _colony_accepts(_mutated(base, "next_building_id", "2")))
@@ -728,7 +726,7 @@ func _run_architect_checks() -> void:
 		and is_equal_approx(float((raw_buildings[2] as Dictionary).get("progress", 0.0)), 4.0)
 		and (raw_buildings[0] as Dictionary).has("delivered")
 		and (raw_buildings[0] as Dictionary).has("progress")
-		and int((raw.get("colony_state", {}) as Dictionary).get("schema_version", 0)) == 2,
+		and int((raw.get("colony_state", {}) as Dictionary).get("schema_version", 0)) == ColonyStateScript.SCHEMA_VERSION,
 		str(raw_buildings))
 
 	var loaded: Dictionary = _controller.call("load_slot", ARCH_SLOT)

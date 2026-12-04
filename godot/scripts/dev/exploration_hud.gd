@@ -63,6 +63,7 @@ func _process(_delta: float) -> void:
 		+ _colony_line()
 		+ _architect_lines()
 		+ _work_lines()
+		+ _cargo_lines()
 		+ _ecology_lines()
 		+ "FPS: %d\n" % Engine.get_frames_per_second()
 	)
@@ -223,4 +224,36 @@ func _work_lines() -> String:
 			# candidates left unmeasured belongs to the pass that hit the budget,
 			# so it is reported from the dispatch stats, not guessed here.
 			text += "Ranking: %d incomplete\n" % int(stats.get("ranking_incomplete", 0))
+	return text
+
+
+## Issue #30 carrying feedback. One line per colonist, plus what the hovered tile
+## holds and how to interact with it. The badge above a colonist shows *that* it
+## carries something; this shows *what* and *how much*.
+func _cargo_lines() -> String:
+	if not _controller.has_method("cargo_report"):
+		return ""
+	var rows: Array = _controller.call("cargo_report")
+	var text: String = "-- Carry (prototype, one stack each) --\n"
+	for row_v in rows:
+		var row: Dictionary = row_v as Dictionary
+		var count: int = int(row.get("count", 0))
+		if count <= 0:
+			text += "  %s  empty\n" % str(row.get("colonist_id", "?"))
+		else:
+			text += "  %s  %s x%d  %s\n" % [
+				str(row.get("colonist_id", "?")),
+				str(row.get("item_type_id", "")), count,
+				str(row.get("cargo_id", "")),
+			]
+	var hover: Vector2i = _controller.call("hover_tile")
+	if bool(_controller.call("has_ground_items", hover)):
+		var type_id: String = str(_controller.call("pickup_item_type_at", hover))
+		var total: int = 0
+		for stack_v in (_controller.call("ground_items_at", hover).get("items", []) as Array):
+			if str((stack_v as Dictionary).get("item_type_id", "")) == type_id:
+				total += int((stack_v as Dictionary).get("count", 0))
+		text += "On ground here: %s x%d   RMB pick up   G drop carried\n" % [type_id, total]
+	else:
+		text += "On ground here: -   RMB pick up   G drop carried\n"
 	return text

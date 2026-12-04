@@ -64,6 +64,10 @@ const WORK_MINE: String = "mine"
 const WORK_RESEARCH: String = "research"
 ## Issue #34-A: a chop cycle consumes one mature tree and deposits wood.log.
 const WORK_CHOP: String = "chop"
+## Issue #30: walk to a ground stack and transfer it. The transfer itself is the
+## controller's atomic commit; this kind only means "arrive, then let the
+## controller try".
+const WORK_PICKUP: String = "pickup"
 var work_kind: String = WORK_NONE
 var work_building_id: String = ""
 var work_tech: String = ""
@@ -81,8 +85,22 @@ var work_abort_reason: String = ""
 
 signal work_cycle_finished(colonist: Node, tile: Vector2i)
 
+## Issue #30: what this colonist visibly carries. Display only -- the
+## authoritative record is ColonyState's cargo ledger, and this is re-synced from
+## it after every transfer and after a load. Nothing here is ever saved.
+var cargo_type_id: String = ""
+var cargo_count: int = 0
+
 var _marker: Polygon2D = null
 var _ring: Line2D = null
+var _cargo_dot: Polygon2D = null
+
+const CARGO_COLORS: Dictionary = {
+	"ore.iron": Color(0.62, 0.68, 0.78),
+	"ore.copper": Color(0.85, 0.51, 0.24),
+	"plant.material": Color(0.45, 0.78, 0.35),
+}
+const CARGO_FALLBACK_COLOR := Color(0.9, 0.9, 0.9)
 
 
 func _ready() -> void:
@@ -128,6 +146,32 @@ func _build_marker() -> void:
 	_ring.points = ring_pts
 	_ring.visible = false
 	add_child(_ring)
+
+	# Carried-stack badge: a small square above the marker. A player must be able
+	# to tell at a glance whether a colonist is hauling something, without opening
+	# any panel. Hidden while the colonist carries nothing.
+	_cargo_dot = Polygon2D.new()
+	_cargo_dot.polygon = PackedVector2Array([
+		Vector2(-4, -20), Vector2(4, -20), Vector2(4, -13), Vector2(-4, -13),
+	])
+	_cargo_dot.color = CARGO_FALLBACK_COLOR
+	_cargo_dot.visible = false
+	add_child(_cargo_dot)
+
+
+## Mirror the colony ledger onto this node. `count <= 0` clears the badge, so a
+## finished drop never leaves a stale square floating above the colonist.
+func set_cargo_visual(item_type_id: String, count: int) -> void:
+	cargo_type_id = item_type_id if count > 0 else ""
+	cargo_count = maxi(0, count)
+	if _cargo_dot == null:
+		return
+	_cargo_dot.visible = cargo_count > 0
+	_cargo_dot.color = CARGO_COLORS.get(cargo_type_id, CARGO_FALLBACK_COLOR)
+
+
+func is_carrying() -> bool:
+	return cargo_count > 0
 
 
 func update_marker() -> void:
@@ -234,7 +278,8 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 	if tiles.is_empty():
 		path_failure = "empty work path"
 		return false
-	if kind != WORK_MINE and kind != WORK_RESEARCH and kind != WORK_CHOP:
+	if kind != WORK_MINE and kind != WORK_RESEARCH and kind != WORK_CHOP \
+			and kind != WORK_PICKUP:
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()

@@ -23,6 +23,7 @@ const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
 const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd")
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 
 @export var vision_radius: int = 8
 ## Issue #25: the camera is independent by default, so selecting or watching a
@@ -326,6 +327,12 @@ func _bind_initial_session() -> void:
 			_enter_load_failure("validated colony state was not returned by load_world")
 			return
 		colony = saved_colony
+		# A cargo record whose holder is not in this scene cannot be attached to
+		# anybody. Dropping it would silently delete items, so the load fails.
+		var holder_error: String = str(colony.call("validate_cargo_holders", _stable_ids()))
+		if holder_error != "":
+			_enter_load_failure("colony cargo is invalid: " + holder_error)
+			return
 		# Restore the slot's accumulated simulation time before the first frame
 		# can advance it. A malformed value fails the world start, like any
 		# other corrupt persisted field.
@@ -340,6 +347,9 @@ func _bind_initial_session() -> void:
 			return
 	if _streamer != null and _streamer.has_method("set_disk_provider"):
 		_streamer.call("set_disk_provider", _session)
+	# A restored save must show its carried stacks on the colonists right away,
+	# not only after the next transfer.
+	_sync_cargo_visuals()
 
 
 ## Refuse to run a world we could not read. Streaming is stopped so no
@@ -1674,6 +1684,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					command_selected_research_next(str(bench.get("id", "")))
 			KEY_F:
 				focus_selected()
+			# Issue #30: G drops the whole carried stack at the selected
+			# colonist's own tile. Picking up needs a target, so it uses the
+			# right-click dispatcher instead of a key.
+			KEY_G:
+				command_selected_drop()
 			# Work policy for the selected colonist: 0..4 with 1 the highest and
 			# 4 the lowest. Plain digits set mining, Shift+digit sets research.
 			KEY_0, KEY_1, KEY_2, KEY_3, KEY_4:
@@ -1890,13 +1905,17 @@ func command_selected_mine(ore_tile: Vector2i) -> bool:
 	return true
 
 
-## Returns "mine", "move" or "none" so the test driver can assert the branch.
+## Returns "mine", "pickup", "move" or "none" so the test driver can assert the
+## branch. Ore wins over a pile on the same cell: mining is the action that
+## produced that pile, and it is the one the player is aiming at.
 func command_selected_at(world_pos: Vector2) -> String:
 	if _selected == null:
 		return "none"
 	var tile: Vector2i = ExplorationScript.world_pos_to_tile(world_pos)
 	if is_mineable_ore(tile):
 		return "mine" if command_selected_mine(tile) else "none"
+	if has_ground_items(tile):
+		return "pickup" if bool(command_selected_pickup(tile).get("ok", false)) else "none"
 	return "move" if command_selected_move(world_pos) else "none"
 
 
@@ -1911,6 +1930,8 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		return
 	if str(colonist.get("work_kind")) == "chop":
 		_apply_chopping_cycle(colonist, tile)
+	if str(colonist.get("work_kind")) == "pickup":
+		_apply_pickup_cycle(colonist, tile)
 		return
 	_apply_mining_cycle(colonist, tile)
 
@@ -2533,6 +2554,15 @@ func load_slot(slot: String) -> Dictionary:
 		result["error"] = _load_failed_error
 		return result
 	colony = loaded_colony
+	# Same rule as the startup bind: a cargo record for a colonist that does not
+	# exist here fails the switch instead of silently discarding the item.
+	var loaded_holder_error: String = str(colony.call("validate_cargo_holders", _stable_ids()))
+	if loaded_holder_error != "":
+		_enter_load_failure("colony cargo is invalid: " + loaded_holder_error)
+		result["ok"] = false
+		result["error"] = _load_failed_error
+		return result
+
 	var loaded_work: Variant = result.get("work_settings", null)
 	if loaded_work == null or not (loaded_work is Object) or not _adopt_work_settings(loaded_work):
 		_enter_load_failure("validated work settings could not be applied after load_slot")
@@ -2549,6 +2579,7 @@ func load_slot(slot: String) -> Dictionary:
 	for colonist in _colonists:
 		(colonist as Object).call("cancel_work")
 	_reset_runtime_work_state()
+	_sync_cargo_visuals()
 	if _streamer != null:
 		_streamer.set_process(true)
 	return result
@@ -2924,6 +2955,282 @@ func ground_items_at(world_tile: Vector2i) -> Dictionary:
 	if _streamer == null or not _streamer.has_method("get_ground_items_at"):
 		return {"available": false, "items": []}
 	return _streamer.call("get_ground_items_at", world_tile)
+
+
+## --- Issue #30 colonist cargo ----------------------------------------------
+##
+## Ground stacks stay in ChunkData; carried stacks live in ColonyState. A
+## transfer touches both, so every operation here is written as: validate
+## everything -> mutate the ground -> mutate the ledger -> undo the ground if the
+## ledger refused. Nothing is deferred to the next frame, because a half-applied
+## transfer is exactly the "items vanished" bug this feature has to avoid.
+
+## Test/dev helper: put a real ground stack on an active chunk. Used to seed the
+## pickup scenarios; it goes through the same ChunkData write path as mining, so a
+## seeded pile is indistinguishable from a mined one.
+func debug_add_ground_items(world_tile: Vector2i, item_type_id: String, count: int) -> Dictionary:
+	if _streamer == null:
+		return {"ok": false, "reason": "no streamer"}
+	return _streamer.call("add_ground_items_at", world_tile, item_type_id, count)
+
+
+## Visibility-gated read used by the right-click dispatcher: a tile the player
+## cannot see must not advertise items.
+func has_ground_items(world_tile: Vector2i) -> bool:
+	if fog == null or _streamer == null:
+		return false
+	if int(fog.state.call("get_state", world_tile)) != ExplorationScript.VISIBLE:
+		return false
+	var info: Dictionary = ground_items_at(world_tile)
+	if not bool(info.get("available", false)):
+		return false
+	return not (info.get("items", []) as Array).is_empty()
+
+
+## Which stack a pickup on this cell would take: the type with the largest total,
+## ties broken by item_type_id. Deterministic, so two presses on the same cell
+## always name the same item type in the HUD and in the tests.
+func pickup_item_type_at(world_tile: Vector2i) -> String:
+	var info: Dictionary = ground_items_at(world_tile)
+	if not bool(info.get("available", false)):
+		return ""
+	var totals: Dictionary = {}
+	for stack in info.get("items", []):
+		var type_id: String = str((stack as Dictionary).get("item_type_id", ""))
+		if not ItemTypesScript.is_valid_id(type_id):
+			continue
+		totals[type_id] = int(totals.get(type_id, 0)) + int((stack as Dictionary).get("count", 0))
+	var best: String = ""
+	var best_count: int = 0
+	var keys: Array = totals.keys()
+	keys.sort()
+	for key in keys:
+		var count: int = int(totals[key])
+		if count > best_count:
+			best_count = count
+			best = str(key)
+	return best
+
+
+## Atomic pickup. `max_count` <= 0 means "as much as fits".
+##
+## The ground removal happens first: ChunkData.remove_ground_items() is the only
+## component that knows whether the requested amount is really there, and its
+## refusal is the one that must win. The ledger write after it cannot fail for a
+## pre-validated request, but if it ever does the just-removed items are put back
+## so a failed pickup can never destroy them.
+func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int = -1) -> Dictionary:
+	if colony == null:
+		return {"ok": false, "taken": 0, "type_id": "", "remaining": 0, "cargo_id": "", "error": "colony state unavailable"}
+	if _streamer == null:
+		return {"ok": false, "taken": 0, "type_id": "", "remaining": 0, "cargo_id": "", "error": "world unavailable"}
+	if colonist_id == "" or _colonist_by_id(colonist_id) == null:
+		return {"ok": false, "taken": 0, "type_id": "", "remaining": 0, "cargo_id": "", "error": "unknown colonist '%s'" % colonist_id}
+	if fog != null and int(fog.state.call("get_state", world_tile)) != ExplorationScript.VISIBLE:
+		return {"ok": false, "taken": 0, "type_id": "", "remaining": 0, "cargo_id": "", "error": "source tile is not visible"}
+	var type_id: String = pickup_item_type_at(world_tile)
+	if type_id == "":
+		return {"ok": false, "taken": 0, "type_id": "", "remaining": 0, "cargo_id": "", "error": "no ground items on this tile"}
+	var available: int = 0
+	for stack in (ground_items_at(world_tile).get("items", []) as Array):
+		if str((stack as Dictionary).get("item_type_id", "")) == type_id:
+			available += int((stack as Dictionary).get("count", 0))
+	var wanted: int = available if max_count <= 0 else mini(max_count, available)
+	var gate: Dictionary = colony.call("can_accept_cargo", colonist_id, type_id, wanted)
+	if not bool(gate.get("ok", false)):
+		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "", "error": str(gate.get("error", "cargo refused"))}
+	var take: int = int(gate.get("accepted", 0))
+	if take <= 0:
+		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "", "error": "nothing can be taken"}
+	var removed: Dictionary = _streamer.call("remove_ground_items_at", world_tile, type_id, take)
+	if not bool(removed.get("ok", false)):
+		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
+			"error": "ground stack refused the removal: " + str(removed.get("reason", ""))}
+	var added: Dictionary = colony.call("add_cargo", colonist_id, type_id, take)
+	if not bool(added.get("ok", false)):
+		# Put the items back. A restore failure would be a genuine loss, so it is
+		# reported instead of being swallowed.
+		var restore: Dictionary = _streamer.call("add_ground_items_at", world_tile, type_id, take)
+		if not bool(restore.get("ok", false)):
+			return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
+				"error": "pickup rolled back but the ground restore failed: " + str(restore.get("reason", ""))}
+		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
+			"error": "carry ledger refused the item: " + str(added.get("error", ""))}
+	_sync_cargo_visuals()
+	if fog != null:
+		fog.call("refresh_visible")
+	return {
+		"ok": true,
+		"taken": take,
+		"type_id": type_id,
+		"remaining": int(removed.get("remaining", 0)),
+		"cargo_id": str(added.get("cargo_id", "")),
+		"error": "",
+	}
+
+
+## Atomic drop at the colonist's own tile. The colonist is always standing on a
+## walkable cell, so no separate legallity search is needed here.
+##
+## The ground write comes first for the same reason as pickup: if the destination
+## refuses the stack (corrupt chunk data, inactive chunk) the carried items were
+## never touched. If the ledger then refuses to clear, the ground pile is removed
+## again so the items are never duplicated.
+func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, use_tile: bool = false) -> Dictionary:
+	if colony == null:
+		return {"ok": false, "dropped": 0, "type_id": "", "tile": Vector2i.ZERO, "error": "colony state unavailable"}
+	if _streamer == null:
+		return {"ok": false, "dropped": 0, "type_id": "", "tile": Vector2i.ZERO, "error": "world unavailable"}
+	var colonist: Object = _colonist_by_id(colonist_id)
+	if colonist == null:
+		return {"ok": false, "dropped": 0, "type_id": "", "tile": Vector2i.ZERO, "error": "unknown colonist '%s'" % colonist_id}
+	var cargo: Dictionary = colony.call("cargo_of", colonist_id)
+	if cargo.is_empty():
+		return {"ok": false, "dropped": 0, "type_id": "", "tile": Vector2i.ZERO, "error": "colonist carries nothing"}
+	var target: Vector2i = world_tile if use_tile else (colonist.call("world_tile") as Vector2i)
+	var type_id: String = str(cargo.get("item_type_id", ""))
+	var count: int = int(cargo.get("count", 0))
+	var added: Dictionary = _streamer.call("add_ground_items_at", target, type_id, count)
+	if not bool(added.get("ok", false)):
+		return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target,
+			"error": "ground refused the drop: " + str(added.get("reason", ""))}
+	var removed: Dictionary = colony.call("remove_cargo", colonist_id, count)
+	if not bool(removed.get("ok", false)):
+		var undo: Dictionary = _streamer.call("remove_ground_items_at", target, type_id, count)
+		if not bool(undo.get("ok", false)):
+			return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target,
+				"error": "drop rolled back but the ground undo failed: " + str(undo.get("reason", ""))}
+		return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target,
+			"error": "carry ledger refused the removal: " + str(removed.get("error", ""))}
+	_sync_cargo_visuals()
+	if fog != null:
+		fog.call("refresh_visible")
+	return {"ok": true, "dropped": count, "type_id": type_id, "tile": target, "error": ""}
+
+
+## "Walk to this stack and take it". The transfer itself still happens on the
+## work-cycle commit, so a path that fails leaves the items where they were.
+func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
+	if _selected == null:
+		return {"ok": false, "error": "no colonist selected"}
+	if not has_ground_items(world_tile):
+		return {"ok": false, "error": "no visible ground items on this tile"}
+	var colonist: Object = _selected as Object
+	var colonist_id: String = str(colonist.get("stable_id"))
+	var from_tile: Vector2i = colonist.call("world_tile")
+	# Standing on the stack is the natural target; a stack on an unwalkable cell
+	# (mined ore leaves its output on the ore tile) is reached from next to it.
+	var plan: Dictionary = _plan_direct(from_tile, world_tile, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		plan = _plan_adjacent(from_tile, world_tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		_note(colonist_id, "cannot reach the item stack")
+		return {"ok": false, "error": "no path to the item stack"}
+	var goal: Vector2i = plan.get("goal", world_tile)
+	_detach_auto(colonist, "manual pickup")
+	if not _claim_manual(colonist_id, "pickup:%d,%d" % [world_tile.x, world_tile.y]):
+		_note(colonist_id, "target already ordered by another colonist")
+		return {"ok": false, "error": "another colonist already claimed this stack"}
+	if not bool(colonist.call("command_work_path", plan.get("path", []),
+			ExplorationScript.tile_center_world(goal), goal, "pickup", world_tile, "", "",
+			MOVE_PATH_BUDGET, "manual")):
+		_release_manual(colonist_id)
+		return {"ok": false, "error": "pickup path was refused"}
+	return {"ok": true, "error": ""}
+
+
+## G: drop the whole carried stack where the selected colonist stands.
+func command_selected_drop() -> Dictionary:
+	if _selected == null:
+		return {"ok": false, "error": "no colonist selected"}
+	var colonist_id: String = str((_selected as Object).get("stable_id"))
+	var result: Dictionary = drop_cargo_for(colonist_id)
+	if not bool(result.get("ok", false)):
+		_note(colonist_id, "drop failed: " + str(result.get("error", "")))
+		return result
+	_note(colonist_id, "dropped %s x%d" % [str(result.get("type_id", "")), int(result.get("dropped", 0))])
+	return result
+
+
+## One finished pickup cycle: re-validate the tile and the ledger, transfer, then
+## decide whether the order continues (more items + spare capacity) or ends.
+func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
+	var colonist_id: String = str(colonist.get("stable_id"))
+	var here: Vector2i = colonist.call("world_tile")
+	if here != tile and not _is_adjacent_to(here, tile):
+		_fail_work_target(colonist, "not standing at the item stack")
+		return
+	var result: Dictionary = pickup_from_tile(colonist_id, tile, ItemTypesScript.CARRY_CAPACITY)
+	if not bool(result.get("ok", false)):
+		_fail_work_target(colonist, "pickup failed: " + str(result.get("error", "")))
+		return
+	if int(result.get("remaining", 0)) <= 0:
+		colonist.call("cancel_work")
+		_release_manual(colonist_id)
+		return
+	var gate: Dictionary = colony.call("can_accept_cargo", colonist_id, str(result.get("type_id", "")), 1)
+	if not bool(gate.get("ok", false)):
+		colonist.call("cancel_work")
+		_release_manual(colonist_id)
+		_note(colonist_id, "carrying capacity full")
+
+
+## Mirror ColonyState onto the colonist badges. Called after every transfer and
+## after any load, so a restored save shows the carried stack immediately.
+func _sync_cargo_visuals() -> void:
+	if colony == null:
+		return
+	for colonist in _colonists:
+		if colonist == null or not is_instance_valid(colonist):
+			continue
+		var colonist_id: String = str((colonist as Object).get("stable_id"))
+		var cargo: Dictionary = colony.call("cargo_of", colonist_id)
+		if cargo.is_empty():
+			(colonist as Object).call("set_cargo_visual", "", 0)
+		else:
+			(colonist as Object).call("set_cargo_visual",
+				str(cargo.get("item_type_id", "")), int(cargo.get("count", 0)))
+
+
+## Per-colonist cargo summary for the HUD and the verification drivers.
+func cargo_report() -> Array:
+	var out: Array = []
+	if colony == null:
+		return out
+	for colonist in _colonists:
+		if colonist == null or not is_instance_valid(colonist):
+			continue
+		var colonist_id: String = str((colonist as Object).get("stable_id"))
+		var cargo: Dictionary = colony.call("cargo_of", colonist_id)
+		out.append({
+			"colonist_id": colonist_id,
+			"cargo_id": str(cargo.get("cargo_id", "")),
+			"item_type_id": str(cargo.get("item_type_id", "")),
+			"count": int(cargo.get("count", 0)),
+		})
+	return out
+
+
+## Carried amount for one stable id. Accessor rather than a raw ledger read, so a
+## caller cannot accidentally depend on the ledger's internal shape.
+func carried_count_of(colonist_id: String) -> int:
+	if colony == null:
+		return 0
+	return int(colony.call("carried_count", colonist_id))
+
+
+func cargo_id_of_holder(colonist_id: String) -> String:
+	if colony == null:
+		return ""
+	return str(colony.call("cargo_id_of", colonist_id))
+
+
+## The colonist node behind a stable id, for verification drivers that need the
+## display badge rather than the ledger.
+func colonist_node(index: int) -> Node:
+	if index < 0 or index >= _colonists.size():
+		return null
+	return _colonists[index] as Node
 
 
 ## Uproot a patch. No item is produced: unlike a harvest, uprooting destroys the
