@@ -1,0 +1,68 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[CARGO_CHECK] world_ready=true
+[CARGO_CHECK] colonist_count=true  count=2
+[CARGO_CHECK] stable_ids_distinct=true  Colonist0 / Colonist1
+[CARGO_CHECK] seed_ground_A=true
+[CARGO_CHECK] full_pickup_ok=true  { "ok": true, "taken": 10, "type_id": "ore.iron", "remaining": 0, "cargo_id": "cargo:1", "error": "" }
+[CARGO_CHECK] full_pickup_ground_empty=true
+[CARGO_CHECK] full_pickup_carried=true  carried=10
+[CARGO_CHECK] conservation_after_pickup=true
+[CARGO_CHECK] drop_ok=true  { "ok": true, "dropped": 10, "type_id": "ore.iron", "tile": (3, 1), "error": "" }
+[CARGO_CHECK] drop_clears_cargo=true
+[CARGO_CHECK] drop_restores_ground=true
+[CARGO_CHECK] conservation_after_drop=true
+[CARGO_CHECK] drop_with_nothing_refused=true  colonist carries nothing
+[CARGO_CHECK] seed_ground_B=true
+[CARGO_CHECK] partial_pickup_takes_capacity=true  { "ok": true, "taken": 60, "type_id": "ore.copper", "remaining": 25, "cargo_id": "cargo:2", "error": "" }
+[CARGO_CHECK] partial_pickup_leaves_rest=true  left=25
+[CARGO_CHECK] partial_pickup_capacity_reported=true
+[CARGO_CHECK] pickup_at_capacity_refused=true  carry capacity is full
+[CARGO_CHECK] pickup_at_capacity_ground_untouched=true
+[CARGO_CHECK] seed_ground_A2=true
+[CARGO_CHECK] second_seed_landed=true  10 -> 14
+[CARGO_CHECK] pickup_second_type_refused=true  already carrying 'ore.copper'
+[CARGO_CHECK] pickup_second_type_ground_untouched=true  14 vs 14
+[CARGO_CHECK] competition_started_empty=true  dumped_c0=60 c0=0 c1=0
+[CARGO_CHECK] race_seed=true
+[CARGO_CHECK] competition_first_wins=true  { "ok": true, "taken": 4, "type_id": "ore.iron", "remaining": 0, "cargo_id": "cargo:3", "error": "" }
+[CARGO_CHECK] competition_second_gets_nothing=true  no ground items on this tile
+[CARGO_CHECK] competition_no_duplication=true  ground=0 c0=4 c1=0
+[CARGO_CHECK] negative_tile_chunk_is_negative=true
+[CARGO_CHECK] seed_negative=true
+[CARGO_CHECK] negative_pickup_ok=true  { "ok": true, "taken": 7, "type_id": "ore.iron", "remaining": 0, "cargo_id": "cargo:4", "error": "" }
+[CARGO_CHECK] negative_drop_ok=true  { "ok": true, "dropped": 7, "type_id": "ore.iron", "tile": (-2, 1), "error": "" }
+[CARGO_CHECK] negative_roundtrip_amount=true
+[CARGO_CHECK] cross_chunk_active=true  (1, 0)
+[CARGO_CHECK] seed_cross=true
+[CARGO_CHECK] cross_chunk_pickup_ok=true  { "ok": true, "taken": 6, "type_id": "ore.iron", "remaining": 0, "cargo_id": "cargo:5", "error": "" }
+[CARGO_CHECK] cross_chunk_drop_ok=true  { "ok": true, "dropped": 6, "type_id": "ore.iron", "tile": (3, 1), "error": "" }
+[CARGO_CHECK] cross_chunk_conserved=true  20 vs 20
+[CARGO_CHECK] chunk_unloaded_cargo_kept=true
+[CARGO_CHECK] chunk_reloaded=true
+[CARGO_CHECK] reload_keeps_ground_stack=true  iron 20 vs 20, copper 0 vs 0
+[CARGO_CHECK] pickup_before_unload=true  { "ok": true, "taken": 5, "type_id": "ore.iron", "remaining": 15, "cargo_id": "cargo:6", "error": "" }
+[CARGO_CHECK] cargo_survives_chunk_unload=true  carried=5
+[CARGO_CHECK] far_chunk_inactive=true
+[CARGO_CHECK] pickup_in_inactive_chunk_refused=true  source tile is not visible
+[CARGO_CHECK] drop_in_inactive_chunk_refused=true  ground refused the drop: chunk not active
+[CARGO_CHECK] failed_drop_keeps_cargo=true  carried=5
+[CARGO_CHECK] interaction_starts_empty=true  handed=5 carried=0
+[CARGO_CHECK] right_click_dispatches_pickup=true  dispatch=pickup
+[CARGO_CHECK] interaction_pickup_carried=true  carried=25
+[CARGO_CHECK] interaction_pickup_amount=true  carried=25 ground_before=25
+[CARGO_CHECK] cargo_badge_visible=true  badge=25
+[CARGO_CHECK] interaction_drop_ok=true  { "ok": true, "dropped": 25, "type_id": "ore.copper", "tile": (5, 1), "error": "" }
+[CARGO_CHECK] interaction_drop_cleared_cargo=true
+[CARGO_CHECK] interaction_badge_cleared=true
+[CARGO_CHECK] interaction_conservation=true  ground=25 carried=0 before=25
+[CARGO_CHECK] direct_move_cancels_pickup_only=true  carried=7
+[CARGO_CHECK] interrupted_work_not_working=true
+[CARGO_CHECK] scene_bound_to_slot=true  bound=issue30_cargo expected=issue30_cargo
+[CARGO_CHECK] save_ok=true
+[CARGO_CHECK] load_ok=true
+[CARGO_CHECK] load_restores_cargo=true  c0=7 c1=0 expected=7
+[CARGO_CHECK] load_restores_badge=true
+[CARGO_CHECK] expected_written=true  user://issue30_expected.json
+[CARGO_RESULT] mode=scene ok=true passed=64 failed=0 exit=0 head=
