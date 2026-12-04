@@ -147,15 +147,30 @@ func _write_json(path: String, data: Dictionary) -> bool:
 
 
 func _read_json(path: String) -> Variant:
-	if not FileAccess.file_exists(path):
+	var text: String = _read_text(path)
+	if text == "":
 		return null
+	return JSON.parse_string(text)
+
+
+func _read_text(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		return null
+		return ""
 	var text: String = f.get_as_text()
 	f.close()
-	var parsed: Variant = JSON.parse_string(text)
-	return parsed
+	return text
+
+
+func _write_text(path: String, text: String) -> bool:
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(text)
+	f.close()
+	return true
 
 
 func _wait_frames(count: int) -> void:
@@ -641,6 +656,31 @@ func _run_scene() -> void:
 		"ground_neg": _type_total(_ground(TILE_NEG), ItemTypesScript.ID_IRON_ORE),
 	}
 	_check("expected_written", _write_json(EXPECTED_PATH, expected), EXPECTED_PATH)
+
+	# --- a save whose cargo names a missing colonist is refused, not trimmed ---
+	# Dropping such a record would silently delete items, so the load must fail
+	# and lock the slot instead of adopting a world with the stack removed.
+	var save_path: String = "user://saves/%s/world.json" % SLOT
+	var raw: Variant = JSON.parse_string(_read_text(save_path))
+	if _check("corrupt_source_readable", raw is Dictionary, save_path):
+		var payload: Dictionary = (raw as Dictionary).duplicate(true)
+		var colony_payload: Variant = payload.get("colony_state", null)
+		if _check("corrupt_source_has_colony", colony_payload is Dictionary, "colony_state"):
+			(colony_payload as Dictionary)["cargo"] = {
+				"next_cargo_id": 1000,
+				"held": [{
+					"cargo_id": "cargo:999",
+					"holder_id": "Ghost",
+					"item_type_id": ItemTypesScript.ID_IRON_ORE,
+					"count": 3,
+				}],
+			}
+			_check("corrupt_save_written", _write_text(save_path, JSON.stringify(payload, "  ")), save_path)
+			var refused: Dictionary = _controller.call("load_slot", SLOT)
+			var error_text: String = str(refused.get("error", ""))
+			_check("ghost_holder_load_refused", not bool(refused.get("ok", false)), error_text)
+			_check("ghost_holder_error_names_cargo", error_text.contains("cargo"), error_text)
+			_check("ghost_holder_save_blocked", bool(_controller.call("save_blocked")))
 
 
 # ---------------------------------------------------------------------------
