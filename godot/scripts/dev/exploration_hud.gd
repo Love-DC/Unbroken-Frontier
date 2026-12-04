@@ -61,10 +61,41 @@ func _process(_delta: float) -> void:
 		]
 		+ _ore_line()
 		+ _colony_line()
+		+ _architect_lines()
 		+ _work_lines()
 		+ _ecology_lines()
 		+ "FPS: %d\n" % Engine.get_frames_per_second()
 	)
+
+
+## MVP-03-A. The Architect menu, drawn as text rows: the category, one line per
+## buildable type with its bill, and the live placement status (including why a
+## spot is refused). Nothing here is hidden while the session is closed, so the
+## player can always see what B does.
+func _architect_lines() -> String:
+	if not _controller.has_method("architect_status"):
+		return ""
+	var status: Dictionary = _controller.call("architect_status")
+	var text: String = "-- Architect (B) --\n"
+	if str(status.get("state", "closed")) == "closed":
+		return text + "Menu closed. Press B to choose a building.\n"
+	var tabs: Array = []
+	for category_id in status.get("categories", []):
+		var id: String = str(category_id)
+		tabs.append("[%s]" % id if id == str(status.get("category", "")) else id)
+	text += "  ".join(tabs) + "\n"
+	var rows: Array = status.get("rows", [])
+	var selected: int = int(status.get("selected_index", 0))
+	for i in rows.size():
+		var row: Dictionary = rows[i] as Dictionary
+		var marker: String = ">" if i == selected else " "
+		text += "%s %d. %s   %s\n" % [
+			marker, i + 1, str(row.get("label", "")), str(row.get("cost", ""))]
+	text += "   [Tab: category  Enter: choose  Esc: close]\n"
+	# status_text() already starts with what it is describing ("Placing ..." or
+	# "Structure > ..."), so the HUD adds no prefix of its own.
+	text += str(status.get("status", "")) + "\n"
+	return text
 
 
 ## MVP-02B. Only the controller's visibility-gated query is used, so hovering a

@@ -38,6 +38,13 @@ const REJECT_SLOT: String = "mvp02c_a_reject"
 ## counter, same count, different coordinates.
 const VIEW_A_SLOT: String = "mvp02c_a_view_a"
 const VIEW_B_SLOT: String = "mvp02c_a_view_b"
+## MVP-03-A: a throwaway world for the build loop, so the architect checks cannot
+## inherit benches from the persistence section.
+const ARCH_SLOT: String = "mvp02c_a_arch"
+const ARCH_START_TILE: Vector2i = Vector2i(6, 6)
+const ARCH_OVERLAP_TILE: Vector2i = Vector2i(6, 6)
+const ARCH_FINISHED_TILE: Vector2i = Vector2i(9, 9)
+const ARCH_BENCH_TILE: Vector2i = Vector2i(12, 6)
 
 const REPORT_PATH: String = "user://mvp02c_a_report.json"
 const RESTART_REPORT_PATH: String = "user://mvp02c_a_restart_report.json"
@@ -49,6 +56,9 @@ const BENCH_B_ORIGIN: Vector2i = Vector2i(14, 10)
 const BENCH_A_INTERACT: Vector2i = Vector2i(10, 11)
 const BENCH_B_INTERACT: Vector2i = Vector2i(14, 11)
 const WORK_PERIOD: float = 0.2
+## A schema number this build has never written, used to prove the version gate
+## still rejects unknown payloads now that 2 is legal.
+const SCHEMA_NEVER_WRITTEN: int = 3
 
 ## Each broken kind must fail for its own reason, not just "something is wrong".
 ## A generic rejection would pass the tests while telling a player nothing.
@@ -117,6 +127,7 @@ func _run_full() -> void:
 	_run_rejected_load_checks()
 	_run_migration_checks()
 	_run_save_failure_checks()
+	await _run_architect_checks()
 	await _run_view_switch_checks()
 
 	_report["ok"] = _all_checks_ok()
@@ -127,7 +138,30 @@ func _run_full() -> void:
 
 func _run_registry_checks() -> void:
 	var placeable: Array = BuildingTypesScript.placeable_types()
-	_check("registry_placeable_list", placeable.size() == 1 and str(placeable[0]) == BuildingTypesScript.TYPE_RESEARCH_BENCH, str(placeable))
+	# MVP-03-A adds the two structural pieces next to the bench. Asserting the exact
+	# sorted list (not "contains") keeps a future type from slipping in unnoticed.
+	_check("registry_placeable_list",
+		placeable == [BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_WALL],
+		str(placeable))
+	_check("registry_categories",
+		BuildingTypesScript.CATEGORIES == ["structure", "function"]
+		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE) == [BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_WALL]
+		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_FUNCTION) == [BuildingTypesScript.TYPE_RESEARCH_BENCH]
+		and BuildingTypesScript.types_in_category("nonsense").is_empty(),
+		"structure=%s function=%s" % [
+			str(BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE)),
+			str(BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_FUNCTION))])
+	_check("registry_wall_blocks_door_does_not",
+		BuildingTypesScript.blocks_movement(BuildingTypesScript.TYPE_WOOD_WALL)
+		and not BuildingTypesScript.blocks_movement(BuildingTypesScript.TYPE_WOOD_DOOR),
+		"wall blocks, door passes")
+	_check("registry_costs_are_positive",
+		int(BuildingTypesScript.build_materials(BuildingTypesScript.TYPE_WOOD_WALL).get("wood.log", 0)) == 2
+		and int(BuildingTypesScript.build_materials(BuildingTypesScript.TYPE_WOOD_DOOR).get("wood.log", 0)) == 3
+		and int(BuildingTypesScript.build_materials(BuildingTypesScript.TYPE_RESEARCH_BENCH).get("wood.log", 0)) == 6
+		and BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_WOOD_WALL) > 0.0
+		and BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_RESEARCH_BENCH) > BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_WOOD_WALL),
+		"wall 2, door 3, bench 6")
 	_check("registry_reserved_known_not_placeable", BuildingTypesScript.is_known("basic_generator") and not BuildingTypesScript.is_placeable("basic_generator"), "reserved")
 	_check("registry_unknown_type", not BuildingTypesScript.is_known("castle"), "unknown")
 	_check("registry_bench_footprint", BuildingTypesScript.footprint(BuildingTypesScript.TYPE_RESEARCH_BENCH) == Vector2i(2, 1), str(BuildingTypesScript.footprint(BuildingTypesScript.TYPE_RESEARCH_BENCH)))
@@ -269,7 +303,10 @@ func _run_colony_validation_checks() -> void:
 	_check("colony_valid_payload_accepted", bool(probe.call("deserialize", base)), "baseline")
 
 	_check("colony_missing_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", null)))
-	_check("colony_bad_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", 2)))
+	# 2 is the current version now (MVP-03-A lifecycle fields), so the unsupported
+	# case has to be a version this build has never written.
+	_check("colony_bad_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", SCHEMA_NEVER_WRITTEN)))
+	_check("colony_current_schema_accepted", _colony_accepts(base), "v2 is the current version")
 	_check("colony_string_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", "1")))
 	_check("colony_zero_next_id_rejected", not _colony_accepts(_mutated(base, "next_building_id", 0)))
 	_check("colony_string_next_id_rejected", not _colony_accepts(_mutated(base, "next_building_id", "2")))
@@ -531,6 +568,195 @@ func _run_save_failure_checks() -> void:
 	_check("fail_retry_wrote_colony", (raw.get("colony_state", {}).get("buildings", []) as Array).size() == count_before, "retry wrote the same state")
 
 
+# ------------------------------------------------- MVP-03-A build loop
+
+## The first playable build loop, at the data level: menu -> choose a type ->
+## preview -> blueprint -> refused overlap -> save -> reload, still a blueprint.
+##
+## Every claim in MVP-03-A is paired with its control: a finished wall sits next
+## to the fresh blueprint so "a blueprint is not a finished building" is proven by
+## two records in the same world rather than by one record and an assumption.
+func _run_architect_checks() -> void:
+	_clear_slot(ARCH_SLOT)
+	var started: bool = bool(_controller.call("start_new_world", ARCH_SLOT))
+	_check("arch_world_started", started, "fresh world for the build loop")
+	await _wait_frames(20)
+
+	# --- menu ------------------------------------------------------------
+	_controller.call("toggle_architect")
+	var status: Dictionary = _controller.call("architect_status")
+	_check("arch_menu_opens",
+		bool(status.get("active", false)) and str(status.get("state", "")) == "menu",
+		str(status.get("state", "")))
+	_check("arch_menu_categories",
+		(status.get("categories", []) as Array) == ["structure", "function"],
+		str(status.get("categories", [])))
+	var structure_rows: Array = status.get("rows", [])
+	_check("arch_menu_structure_rows",
+		structure_rows.size() == 2
+		and str((structure_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_DOOR
+		and str((structure_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WALL,
+		str(structure_rows))
+	# The row cost has to be the blueprint's real bill, otherwise the player plans
+	# against a number the build never asks for.
+	_check("arch_menu_row_shows_bill",
+		str((structure_rows[1] as Dictionary).get("cost", "")) == "2 wood.log  4s",
+		str((structure_rows[1] as Dictionary).get("cost", "")))
+	_check("arch_menu_marks_wall_and_door",
+		bool((structure_rows[1] as Dictionary).get("blocks_movement", false))
+		and not bool((structure_rows[0] as Dictionary).get("blocks_movement", true)),
+		"wall blocks, door passes")
+
+	var switched: String = str(_controller.call("set_architect_category", "function"))
+	var function_rows: Array = (_controller.call("architect_status") as Dictionary).get("rows", [])
+	_check("arch_menu_switches_category",
+		switched == "function"
+		and function_rows.size() == 1
+		and str((function_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH,
+		"%s rows=%s" % [switched, str(function_rows)])
+	# Back to Structure so the screenshot and the next choice match what a player
+	# sees when they open the menu for the first time.
+	_controller.call("set_architect_category", "structure")
+	_move_camera(ARCH_START_TILE)
+	await _wait_frames(2)
+	await _shot("06_architect_menu")
+
+	# --- choose + preview -------------------------------------------------
+	# Pinning the cursor is how a headless run drives the preview: the real mouse
+	# is not there, and the pinned tile takes exactly the same code path.
+	_controller.call("set_architect_cursor", ARCH_START_TILE)
+	var chosen: Dictionary = _controller.call("choose_building", BuildingTypesScript.TYPE_WOOD_WALL)
+	var placing_status: Dictionary = _controller.call("architect_status")
+	_check("arch_choose_wall_enters_placing",
+		bool(chosen.get("ok", false))
+		and str(placing_status.get("state", "")) == "placing"
+		and str(placing_status.get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WALL,
+		str(chosen))
+	await _wait_frames(3)
+	var preview: Dictionary = _controller.call("preview_report")
+	_check("arch_preview_legal",
+		bool(preview.get("drawn", false)) and bool(preview.get("valid", false))
+		and int(preview.get("cells", 0)) == 1
+		and (preview.get("origin") as Vector2i) == ARCH_START_TILE
+		and str(preview.get("error", "")) == "",
+		str(preview))
+	_move_camera(ARCH_START_TILE)
+	await _wait_frames(2)
+	await _shot("07_architect_preview")
+
+	# --- place a blueprint -------------------------------------------------
+	var placed: Dictionary = _controller.call("place_blueprint_at", ARCH_START_TILE)
+	var wall_id: String = str(placed.get("id", ""))
+	_check("arch_blueprint_placed",
+		bool(placed.get("ok", false)) and wall_id == "building:1", str(placed))
+	_check("arch_blueprint_is_blueprint",
+		str(_controller.call("building_state_of", wall_id)) == "blueprint",
+		str(_controller.call("building_state_of", wall_id)))
+	_check("arch_blueprint_is_listed_as_blueprint",
+		(_controller.call("blueprint_ids") as Array).has(wall_id),
+		str(_controller.call("blueprint_ids")))
+	_check("arch_blueprint_blocks_nothing",
+		not bool(_controller.call("tile_blocks_movement", ARCH_START_TILE)),
+		"a foundation cannot wall anyone in")
+	_check("arch_blueprint_owes_its_bill",
+		int((_controller.call("building_missing_materials", wall_id) as Dictionary).get("wood.log", 0)) == 2
+		and int((_controller.call("building_delivered_materials", wall_id) as Dictionary).get("wood.log", -1)) == 0,
+		str(_controller.call("building_missing_materials", wall_id)))
+	_check("arch_blueprint_progress_is_zero",
+		float(_controller.call("building_construction_fraction", wall_id)) == 0.0,
+		str(_controller.call("building_construction_fraction", wall_id)))
+
+	# --- illegal spot ------------------------------------------------------
+	var overlap: Dictionary = _controller.call("place_blueprint_at", ARCH_OVERLAP_TILE)
+	_check("arch_overlap_refused",
+		not bool(overlap.get("ok", false))
+		and str(overlap.get("error", "")).contains("overlaps"),
+		str(overlap))
+	_check("arch_overlap_places_nothing",
+		int(_controller.call("building_count")) == 1, "still one record")
+	await _wait_frames(3)
+	var blocked: Dictionary = _controller.call("preview_report")
+	_check("arch_preview_reports_the_refusal",
+		bool(blocked.get("drawn", false)) and not bool(blocked.get("valid", false))
+		and str(blocked.get("error", "")).contains("overlaps"),
+		str(blocked))
+	await _shot("08_architect_blueprint")
+
+	# --- a blueprint is not usable ----------------------------------------
+	var bench_choice: Dictionary = _controller.call("choose_building", BuildingTypesScript.TYPE_RESEARCH_BENCH)
+	_check("arch_choose_bench", bool(bench_choice.get("ok", false)), str(bench_choice))
+	var bench_placed: Dictionary = _controller.call("place_blueprint_at", ARCH_BENCH_TILE)
+	var bench_bp_id: String = str(bench_placed.get("id", ""))
+	_check("arch_bench_blueprint_placed",
+		bool(bench_placed.get("ok", false)) and bench_bp_id == "building:2", str(bench_placed))
+	_controller.call("select_colonist", 0)
+	var bench_research: Dictionary = _controller.call(
+		"command_selected_research", bench_bp_id, ResearchTreeScript.TECH_DEEP_DRILLING)
+	_check("arch_bench_blueprint_not_usable",
+		not bool(bench_research.get("ok", false))
+		and str(bench_research.get("error", "")).contains("not finished"),
+		str(bench_research))
+
+	# --- control: a finished building in the same world --------------------
+	var finished: Dictionary = _controller.call(
+		"place_building", BuildingTypesScript.TYPE_WOOD_WALL, ARCH_FINISHED_TILE)
+	var finished_id: String = str(finished.get("id", ""))
+	_check("arch_finished_control_placed",
+		bool(finished.get("ok", false))
+		and str(_controller.call("building_state_of", finished_id)) == "complete",
+		str(finished))
+	_check("arch_finished_wall_blocks",
+		bool(_controller.call("tile_blocks_movement", ARCH_FINISHED_TILE)),
+		"control: a finished wall blocks")
+	_check("arch_blueprint_differs_from_finished",
+		str(_controller.call("building_state_of", wall_id)) == "blueprint"
+		and str(_controller.call("building_state_of", finished_id)) == "complete"
+		and not bool(_controller.call("tile_blocks_movement", ARCH_START_TILE)),
+		"blueprint %s vs finished %s" % [wall_id, finished_id])
+
+	# --- persistence ------------------------------------------------------
+	var saved: bool = bool(_controller.call("save_slot", ARCH_SLOT))
+	_check("arch_save_ok", saved, str(_controller.call("last_save_error")))
+	var raw: Dictionary = _read_raw_slot(ARCH_SLOT)
+	var raw_buildings: Array = (raw.get("colony_state", {}) as Dictionary).get("buildings", [])
+	_check("arch_saved_records_carry_lifecycle",
+		raw_buildings.size() == 3
+		and str((raw_buildings[0] as Dictionary).get("state", "")) == "blueprint"
+		and str((raw_buildings[1] as Dictionary).get("state", "")) == "blueprint"
+		and str((raw_buildings[2] as Dictionary).get("state", "")) == "complete"
+		and int((raw_buildings[2] as Dictionary).get("delivered", {}).get("wood.log", 0)) == 2
+		and is_equal_approx(float((raw_buildings[2] as Dictionary).get("progress", 0.0)), 4.0)
+		and (raw_buildings[0] as Dictionary).has("delivered")
+		and (raw_buildings[0] as Dictionary).has("progress")
+		and int((raw.get("colony_state", {}) as Dictionary).get("schema_version", 0)) == 2,
+		str(raw_buildings))
+
+	var loaded: Dictionary = _controller.call("load_slot", ARCH_SLOT)
+	_check("arch_load_ok", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
+	await _wait_frames(4)
+	_check("arch_blueprint_survives_reload",
+		str(_controller.call("building_state_of", wall_id)) == "blueprint"
+		and (_controller.call("blueprint_ids") as Array).has(wall_id)
+		and int((_controller.call("building_missing_materials", wall_id) as Dictionary).get("wood.log", 0)) == 2
+		and float(_controller.call("building_construction_fraction", wall_id)) == 0.0,
+		"id=%s state=%s" % [wall_id, str(_controller.call("building_state_of", wall_id))])
+	_check("arch_reload_does_not_finish_a_wall",
+		not bool(_controller.call("tile_blocks_movement", ARCH_START_TILE)),
+		"shipping materials was never done, so it cannot be built")
+	_check("arch_reload_keeps_the_finished_wall",
+		bool(_controller.call("tile_blocks_movement", ARCH_FINISHED_TILE)),
+		"the finished control survived too")
+
+	# --- session closes cleanly -------------------------------------------
+	_controller.call("toggle_architect")
+	_check("arch_menu_closes",
+		str((_controller.call("architect_status") as Dictionary).get("state", "")) == "closed",
+		"B toggles the session off from placing mode")
+	# Release the pinned cursor so the later view screenshots show a clean world
+	# instead of a ghost frame left over from the build loop.
+	_controller.call("clear_architect_cursor")
+
+
 # ---------------------------------------------------- building view / redraw
 
 ## Two saves the old signature could not tell apart: each holds exactly one bench as
@@ -598,12 +824,19 @@ func _run_view_switch_checks() -> void:
 ## view slots differ in nothing but the placement.
 func _build_view_slot(slot: String, origin: Vector2i) -> bool:
 	if not bool(_controller.call("start_new_world", slot)):
+		print("[VIEWDBG] start_new_world refused slot=", slot)
 		return false
 	await _wait_frames(20)
 	var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, origin)
 	if not bool(placed.get("ok", false)):
+		print("[VIEWDBG] place refused ", placed)
 		return false
-	return bool(_controller.call("save_slot", slot))
+	if not bool(_controller.call("save_slot", slot)):
+		print("[VIEWDBG] save refused slot=", slot,
+			" save=", str(_controller.call("last_save_error")),
+			" switch=", str(_controller.call("last_switch_error")))
+		return false
+	return true
 
 
 func _origins_match(expected: Array) -> bool:

@@ -13,6 +13,16 @@ extends RefCounted
 ## would then have to be migrated once its real behaviour lands.
 
 const TYPE_RESEARCH_BENCH: String = "research_bench"
+## MVP-03-A structural pieces. They exist to close the first build loop: a wall
+## that blocks movement once finished and a door that stays passable.
+const TYPE_WOOD_WALL: String = "wood_wall"
+const TYPE_WOOD_DOOR: String = "wood_door"
+
+## Menu grouping. The Architect menu is built from these, so adding a type never
+## means touching the UI: it only has to declare a category.
+const CATEGORY_STRUCTURE: String = "structure"
+const CATEGORY_FUNCTION: String = "function"
+const CATEGORIES: Array[String] = ["structure", "function"]
 
 ## Declared by the specifications for later stages; not placeable in 02C-A.
 const RESERVED_TYPES: Array[String] = [
@@ -23,6 +33,14 @@ const RESERVED_TYPES: Array[String] = [
 ]
 
 ## Kept as plain arrays so the entries stay constant expressions.
+##
+## `materials` is the exact bill of the blueprint: what a colonist has to carry
+## to the site before construction may start. `build_seconds` is simulated time,
+## not frames, so a paused colony cannot advance a build.
+##
+## `blocks_movement` describes the FINISHED building only. A blueprint never
+## blocks anything -- otherwise placing a wall blueprint would trap colonists
+## behind a wall that does not exist yet.
 const _DEFINITIONS: Dictionary = {
 	"research_bench": {
 		"footprint": [2, 1],
@@ -30,6 +48,30 @@ const _DEFINITIONS: Dictionary = {
 		"interact_offset": [0, 1],
 		"unlock": "",
 		"stage": "02C-A",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.log": 6},
+		"build_seconds": 8.0,
+	},
+	"wood_door": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "MVP-03-A",
+		"category": "structure",
+		"blocks_movement": false,
+		"materials": {"wood.log": 3},
+		"build_seconds": 5.0,
+	},
+	"wood_wall": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "MVP-03-A",
+		"category": "structure",
+		"blocks_movement": true,
+		"materials": {"wood.log": 2},
+		"build_seconds": 4.0,
 	},
 }
 
@@ -44,6 +86,57 @@ static func is_placeable(type_id: String) -> bool:
 
 static func is_reserved(type_id: String) -> bool:
 	return RESERVED_TYPES.has(type_id)
+
+
+## Category of a placeable type, or "" when the id is unknown/reserved.
+static func category(type_id: String) -> String:
+	if not _DEFINITIONS.has(type_id):
+		return ""
+	return str((_DEFINITIONS[type_id] as Dictionary).get("category", ""))
+
+
+## Placeable types of one category, sorted. The Architect menu reads this so the
+## order never depends on Dictionary iteration.
+static func types_in_category(category_id: String) -> Array:
+	var result: Array = []
+	for type_id in _DEFINITIONS.keys():
+		if str((_DEFINITIONS[type_id] as Dictionary).get("category", "")) == category_id:
+			result.append(str(type_id))
+	result.sort()
+	return result
+
+
+## True when the FINISHED building occupies its cells for movement purposes.
+## Blueprints are handled by ColonyState, which only consults this for records
+## whose state is `complete`.
+static func blocks_movement(type_id: String) -> bool:
+	if not _DEFINITIONS.has(type_id):
+		return false
+	return bool((_DEFINITIONS[type_id] as Dictionary).get("blocks_movement", false))
+
+
+## Exact bill of materials: item type id -> count. Empty means "builds for free"
+## (no such type exists today, but the rule is explicit rather than implied).
+static func build_materials(type_id: String) -> Dictionary:
+	if not _DEFINITIONS.has(type_id):
+		return {}
+	var raw: Variant = (_DEFINITIONS[type_id] as Dictionary).get("materials", {})
+	if not (raw is Dictionary):
+		return {}
+	var out: Dictionary = {}
+	for key in (raw as Dictionary).keys():
+		var item_id: String = str(key)
+		var count: int = int((raw as Dictionary)[key])
+		if item_id != "" and count > 0:
+			out[item_id] = count
+	return out
+
+
+## Simulated seconds a finished building needs. 0.0 for unknown ids.
+static func build_seconds(type_id: String) -> float:
+	if not _DEFINITIONS.has(type_id):
+		return 0.0
+	return float((_DEFINITIONS[type_id] as Dictionary).get("build_seconds", 0.0))
 
 
 ## Stable, sorted list of ids this stage can place. Used by tests and the HUD so

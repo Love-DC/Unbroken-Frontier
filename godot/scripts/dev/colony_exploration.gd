@@ -21,6 +21,8 @@ const WalkabilityScript = preload("res://scripts/world/walkability.gd")
 const NavigationServiceScript = preload("res://scripts/world/navigation_service.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
+const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
+const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd")
 
 @export var vision_radius: int = 8
 ## Issue #25: the camera is independent by default, so selecting or watching a
@@ -53,6 +55,16 @@ var _camera_dragging: bool = false
 var _colonists: Array = []
 var _selected: Object = null
 var _hud: Object = null
+
+## MVP-03-A build session: menu -> placing -> blueprint. Owns no nodes; the
+## preview node below paints whatever it reports.
+var architect: Object = null
+var _blueprint_preview: Node2D = null
+## Explicit cursor for the build preview. A headless test has no reliable mouse
+## position, so the controller can pin where the preview looks without faking an
+## input event. Play never sets this.
+var _architect_cursor: Vector2i = Vector2i.ZERO
+var _architect_cursor_pinned: bool = false
 
 ## One authoritative clock for the whole world. Created here (not in the scene
 ## file) so every dev scene gets the same service without scene-tree ordering
@@ -258,6 +270,22 @@ func _ready() -> void:
 	# first chunk generation already sees the session's modified chunks. Doing
 	# this later would let already-generated chunks ignore the disk data.
 	_bind_initial_session()
+	_bind_architect()
+
+
+## MVP-03-A: the build session and its preview node. Built in code rather than in
+## the scene file so every dev scene and the formal entry share one setup, and a
+## scene cannot accidentally ship a session wired to nothing.
+func _bind_architect() -> void:
+	architect = ArchitectModeScript.new()
+	architect.call("set_colony", colony)
+	_blueprint_preview = BlueprintPreviewScript.new()
+	_blueprint_preview.name = "BlueprintPreview"
+	# The preview reads textures from the building view but owns no state, so a
+	# missing building layer only costs the ghost sprite, never the outline.
+	_blueprint_preview.call("set_building_view", _building_view)
+	_blueprint_preview.call("set_mode", architect)
+	add_child(_blueprint_preview)
 
 
 ## Slot-scoped session bootstrap. `--uf-save-slot=<slot>` selects the slot (the
@@ -408,6 +436,14 @@ func _process(delta: float) -> void:
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
 		_building_view.call("set_colony", colony)
+	# The build session follows the colony instance, so a slot switch or a reload
+	# can never leave it placing into a discarded state.
+	if architect != null:
+		architect.call("set_colony", colony)
+		# Tracking the cursor here instead of in the mouse-motion handler keeps the
+		# preview correct when the camera pans under a still cursor.
+		if bool(architect.call("placing")):
+			architect.call("set_origin", _build_cursor_tile())
 	# Issue #25: keyboard pan runs on the real frame delta, before the (disabled
 	# by default) follow snap, so holding a pan key with follow explicitly turned
 	# on pans first and switches follow off for that same frame.
@@ -1127,12 +1163,20 @@ func _research_candidates() -> Array:
 	if available.is_empty():
 		return out
 	var benches: Array = colony.call("buildings_of_type", BuildingTypesScript.TYPE_RESEARCH_BENCH)
-	if benches.is_empty():
+	# Only a FINISHED bench offers research work. A blueprint keeps the same id the
+	# finished bench will have, so filtering on state (not id) is what stops the
+	# dispatcher from sending a colonist to a foundation that can never complete.
+	var usable: Array = []
+	for bench_v in benches:
+		var candidate_id: String = str(bench_v)
+		if bool(colony.call("is_complete", candidate_id)):
+			usable.append(candidate_id)
+	if usable.is_empty():
 		return out
 	# Lowest stable building id, so two benches produce the same target twice
 	# only if the first one disappears. No nearest-bench search: that would be a
 	# second unbounded path campaign per dispatch pass.
-	var bench_id: String = str(benches[0])
+	var bench_id: String = str(usable[0])
 	var interact: Vector2i = colony.call("building_interact_tile", bench_id)
 	var count: int = 0
 	for tech_v in available:
@@ -1606,16 +1650,20 @@ func _apply_priority_hotkey(level: int, research: bool) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
-		# Prototype build/research hotkeys (see docs): B place bench, X demolish,
-		# R research the next available node at the hovered bench. F is the
-		# Issue #25 camera focus (one shot, never continuous follow).
+		# Prototype build/research hotkeys (see docs): B opens the Architect menu
+		# (MVP-03-A), X demolish, R research the next available node at the hovered
+		# bench. F is the Issue #25 camera focus (one shot, never continuous follow).
 		var kb: InputEventKey = event as InputEventKey
 		if not kb.pressed or kb.echo:
 			return
 		var tile: Vector2i = hover_tile()
+		# The build session owns the keyboard while it is open, so digits mean
+		# "pick a building" instead of "set a work priority".
+		if _handle_architect_key(kb):
+			return
 		match kb.keycode:
 			KEY_B:
-				place_building(BuildingTypesScript.TYPE_RESEARCH_BENCH, tile)
+				toggle_architect()
 			KEY_X:
 				var hovered: Dictionary = building_at(tile)
 				if not hovered.is_empty():
@@ -1650,6 +1698,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if not mb.pressed:
 			return
+		# Placing owns both buttons: left places the blueprint the preview shows,
+		# right backs out to the menu. Neither may fall through to colonist
+		# selection or a move order.
+		if architect != null and bool(architect.call("placing")):
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				place_blueprint_at_cursor()
+				return
+			if mb.button_index == MOUSE_BUTTON_RIGHT:
+				architect.call("back_to_menu")
+				return
 		# Use the event's own position, not the OS cursor: a click must resolve at
 		# the pixel it was delivered at, which also keeps synthetic events in tests
 		# equivalent to real ones.
@@ -1663,6 +1721,57 @@ func _unhandled_input(event: InputEvent) -> void:
 		# units. Dragging right moves the world right, so the camera goes left.
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
 		pan_camera(-(mm.relative / _camera.zoom))
+
+
+## Keyboard ownership for the build session. Returns true when the key was
+## consumed, so the caller stops before the work-priority digits and the
+## demolish / research hotkeys ever see it. That is what keeps "1" meaning "pick
+## the first building" only while the menu is open.
+func _handle_architect_key(kb: InputEventKey) -> bool:
+	if architect == null:
+		return false
+	if kb.keycode == KEY_ESCAPE:
+		if bool(architect.call("placing")):
+			architect.call("back_to_menu")
+			return true
+		if bool(architect.call("menu_open")):
+			architect.call("close")
+			return true
+		return false
+	if not bool(architect.call("active")):
+		return false
+	if kb.keycode == KEY_TAB:
+		architect.call("cycle_category", -1 if kb.shift_pressed else 1)
+		return true
+	# Placing mode owns only Esc and the mouse: arrows and digits stay with the
+	# rest of the game so camera and work policy keep working while building.
+	if not bool(architect.call("menu_open")):
+		return false
+	if kb.keycode == KEY_UP:
+		architect.call("move_selection", -1)
+		return true
+	if kb.keycode == KEY_DOWN:
+		architect.call("move_selection", 1)
+		return true
+	if kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER:
+		architect.call("choose_selected")
+		return true
+	var digit: int = _architect_digit_index(kb.keycode)
+	if digit < 0:
+		return false
+	# A digit both moves the cursor and confirms: one key press picks a building,
+	# which is exactly what the menu row advertises.
+	if bool(architect.call("select_index", digit)):
+		architect.call("choose_selected")
+	return true
+
+
+func _architect_digit_index(keycode: int) -> int:
+	if keycode >= KEY_1 and keycode <= KEY_9:
+		return keycode - KEY_1
+	if keycode >= KEY_KP_1 and keycode <= KEY_KP_9:
+		return keycode - KEY_KP_1
+	return -1
 
 
 ## WASD / arrows move the camera only, on the real frame delta. This never writes
@@ -1924,7 +2033,197 @@ func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 		_release_auto(colonist, "research complete")
 
 
+## --- MVP-03-A: Architect menu and blueprint placement -----------------------
+
+## Where the build preview looks. A pinned cursor (tests only) wins over the
+## mouse so the preview can be asserted from a headless run; gameplay leaves the
+## pin off and gets the real cursor.
+func _build_cursor_tile() -> Vector2i:
+	if _architect_cursor_pinned:
+		return _architect_cursor
+	return hover_tile()
+
+
+## Pins the build preview to `tile` and moves the session there immediately, so a
+## caller does not have to wait for the next frame to see the new preview.
+func set_architect_cursor(tile: Vector2i) -> void:
+	_architect_cursor = tile
+	_architect_cursor_pinned = true
+	if architect != null and bool(architect.call("placing")):
+		architect.call("set_origin", tile)
+
+
+func clear_architect_cursor() -> void:
+	_architect_cursor_pinned = false
+
+
+## Opens / closes the build menu. B is the player-facing way in.
+func toggle_architect() -> void:
+	if architect == null:
+		return
+	architect.call("toggle_menu")
+
+
+## Everything the HUD and a test need to describe the current session without
+## reaching into the object.
+func architect_status() -> Dictionary:
+	if architect == null:
+		return {"active": false, "state": "closed", "rows": [], "status": ""}
+	return {
+		"active": bool(architect.call("active")),
+		"state": str(architect.call("state")),
+		"category": str(architect.call("category")),
+		"category_label": str(architect.call("category_label")),
+		"categories": architect.call("categories"),
+		"selected_index": int(architect.call("selected_index")),
+		"selected": architect.call("selected_row"),
+		"rows": architect.call("rows"),
+		"type_id": str(architect.call("type_id")),
+		"status": str(architect.call("status_text")),
+		"last_error": str(architect.get("last_error")),
+		"last_placed_id": str(architect.get("last_placed_id")),
+	}
+
+
+## Programmatic selection, shared by the menu hotkey and the tests. Returns the
+## ArchitectMode answer so a caller can assert the refusal reason.
+func choose_building(type_id: String) -> Dictionary:
+	if architect == null:
+		return {"ok": false, "error": "build session unavailable"}
+	return architect.call("choose_type", type_id)
+
+
+## Switches the menu category. Returns the new category, "" when disabled.
+func set_architect_category(category_id: String) -> String:
+	if architect == null:
+		return ""
+	architect.call("open_menu")
+	architect.call("cycle_category", 0)
+	var categories: Array = architect.call("categories")
+	if not categories.has(category_id):
+		return str(architect.call("category"))
+	while str(architect.call("category")) != category_id:
+		var before: String = str(architect.call("category"))
+		architect.call("cycle_category", 1)
+		if str(architect.call("category")) == before:
+			break
+	return str(architect.call("category"))
+
+
+## Places the currently selected blueprint at `tile`. This is the single path the
+## mouse click and the tests both use, so what a test asserts is what a player
+## gets.
+func place_blueprint_at(tile: Vector2i) -> Dictionary:
+	if architect == null:
+		return {"ok": false, "id": "", "error": "build session unavailable"}
+	if not bool(architect.call("placing")):
+		return {"ok": false, "id": "", "error": "no building selected"}
+	architect.call("set_origin", tile)
+	return architect.call("commit")
+
+
+func place_blueprint_at_cursor() -> Dictionary:
+	return place_blueprint_at(hover_tile())
+
+
+## What the preview would do at `tile` without placing anything. Leaves the
+## session's own origin untouched so a test can probe a spot without moving the
+## player's cursor.
+func blueprint_preview_at(tile: Vector2i) -> Dictionary:
+	if architect == null:
+		return {"active": false, "valid": false, "error": "build session unavailable"}
+	var previous: Vector2i = architect.call("origin")
+	var had_hover: bool = bool(architect.call("has_hover"))
+	architect.call("set_origin", tile)
+	var view: Dictionary = architect.call("preview")
+	if had_hover:
+		architect.call("set_origin", previous)
+	return view
+
+
+## Last painted preview state. Test-facing only.
+func preview_report() -> Dictionary:
+	if _blueprint_preview == null:
+		return {"drawn": false, "cells": 0, "valid": false, "error": "", "type_id": "", "origin": Vector2i.ZERO, "draws": 0}
+	return {
+		"drawn": bool(_blueprint_preview.get("drawn_preview")),
+		"cells": int(_blueprint_preview.get("drawn_cells")),
+		"valid": bool(_blueprint_preview.get("preview_valid")),
+		"error": str(_blueprint_preview.get("preview_error")),
+		"type_id": str(_blueprint_preview.get("drawn_type_id")),
+		"origin": _blueprint_preview.get("drawn_origin"),
+		"draws": int(_blueprint_preview.get("draw_calls")),
+	}
+
+
+func blueprint_preview_signature() -> String:
+	if _blueprint_preview == null:
+		return "none"
+	return str(_blueprint_preview.call("signature"))
+
+
+## Ids of every blueprint (not yet finished) in stable order.
+func blueprint_ids() -> Array:
+	var result: Array = []
+	if colony == null:
+		return result
+	for building_id in colony.call("building_ids"):
+		if not bool(colony.call("is_complete", str(building_id))):
+			result.append(str(building_id))
+	return result
+
+
+## "blueprint" / "complete" / "" straight from the colony record.
+func building_state_of(building_id: String) -> String:
+	if colony == null:
+		return ""
+	return str(colony.call("building_state", building_id))
+
+
+func is_building_complete(building_id: String) -> bool:
+	if colony == null:
+		return false
+	return bool(colony.call("is_complete", building_id))
+
+
+## What still has to be carried to a blueprint ({} once it is fully supplied).
+func building_missing_materials(building_id: String) -> Dictionary:
+	if colony == null:
+		return {}
+	return colony.call("missing_materials", building_id)
+
+
+## What already arrived at a blueprint, item type id -> count.
+func building_delivered_materials(building_id: String) -> Dictionary:
+	if colony == null:
+		return {}
+	return colony.call("delivered_of", building_id)
+
+
+## Exact bill of a building, independent of what has arrived.
+func building_bill(building_id: String) -> Dictionary:
+	if colony == null:
+		return {}
+	return colony.call("build_materials", building_id)
+
+
+## 0..1 of the construction time already served; 1.0 for a finished building.
+func building_construction_fraction(building_id: String) -> float:
+	if colony == null:
+		return 0.0
+	return float(colony.call("construction_fraction", building_id))
+
+
+## True when the FINISHED building at that tile blocks movement. Blueprints and
+## empty tiles never block.
+func tile_blocks_movement(tile: Vector2i) -> bool:
+	if colony == null:
+		return false
+	return bool(colony.call("blocks_movement_at", tile))
+
+
 ## --- MVP-02C-A: buildings and research -------------------------------------
+
 
 ## Instant, free placement (prototype rule). Returns the stable id on success so
 ## callers and tests never have to guess it.
@@ -1976,6 +2275,11 @@ func command_selected_research(building_id: String, tech_id: String) -> Dictiona
 		return {"ok": false, "tile": Vector2i.ZERO, "error": "unknown building '%s'" % building_id}
 	if str(record.get("type", "")) != BuildingTypesScript.TYPE_RESEARCH_BENCH:
 		return {"ok": false, "tile": Vector2i.ZERO, "error": "building '%s' is not a research bench" % building_id}
+	# MVP-03-A: a bench only works once it is finished. The blueprint keeps the id
+	# the finished bench will have, so the check has to be the lifecycle state and
+	# not the id or the type.
+	if not bool(colony.call("is_complete", building_id)):
+		return {"ok": false, "tile": Vector2i.ZERO, "error": "research bench '%s' is not finished yet" % building_id}
 	if not bool(colony.call("can_research", tech_id)):
 		return {"ok": false, "tile": Vector2i.ZERO, "error": "research '%s' is not available" % tech_id}
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)

@@ -24,8 +24,19 @@ extends RefCounted
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 
-const SCHEMA_VERSION: int = 1
+const SCHEMA_VERSION: int = 2
+## MVP-03-A: version 1 records carried only {id,type,x,y}, i.e. every building
+## was already finished. The migration rule is therefore explicit and total:
+## a v1 record becomes a COMPLETE building with its bill fully delivered and its
+## construction clock at the finish line. Anything else would either break the
+## old save's benches or silently turn a finished bench into a blueprint.
+const LEGACY_SCHEMA_VERSION: int = 1
 const ID_PREFIX: String = "building:"
+
+## Blueprint lifecycle. A blueprint owns its cells (nothing may overlap it) but
+## blocks no movement and is not usable until it becomes `complete`.
+const STATE_BLUEPRINT: String = "blueprint"
+const STATE_COMPLETE: String = "complete"
 
 const COORD_MIN: int = -2147483648
 const COORD_MAX: int = 2147483647
@@ -133,8 +144,12 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
-## Instant, free placement (prototype rule, see spec §3.1). Returns the new
-## stable id so callers never guess it.
+## Instant, free placement of a FINISHED building.
+##
+## Kept as the direct path because it is what every pre-MVP-03 caller (and the
+## 02C-A regression suite) means by "place a bench": the building exists, works
+## and can be researched at immediately. Gameplay places blueprints instead --
+## see place_blueprint().
 func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	var gate: Dictionary = can_place(type_id, origin)
 	if not bool(gate.get("ok", false)):
@@ -142,17 +157,201 @@ func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	if next_building_id > MAX_NEXT_ID:
 		return {"ok": false, "id": "", "error": "building id counter exhausted"}
 	var building_id: String = "%s%d" % [ID_PREFIX, next_building_id]
-	var record: Dictionary = {
-		"id": building_id,
-		"type": type_id,
-		"x": origin.x,
-		"y": origin.y,
-	}
-	_buildings[building_id] = record
+	_buildings[building_id] = _complete_record(building_id, type_id, origin)
 	next_building_id += 1
 	_rebuild_occupancy()
 	modified = true
 	return {"ok": true, "id": building_id, "error": ""}
+
+
+## Place a BLUEPRINT: the site exists, owns its cells and is saved, but it is
+## not a building yet. Nothing can overlap it; it blocks no movement; it is not
+## a valid research target. `id` is the same stable id the finished building will
+## keep, so every reference (a colonist's haul job, a HUD row, a save) survives
+## the completion instead of having to be re-pointed.
+func place_blueprint(type_id: String, origin: Vector2i) -> Dictionary:
+	var gate: Dictionary = can_place(type_id, origin)
+	if not bool(gate.get("ok", false)):
+		return {"ok": false, "id": "", "error": str(gate.get("error", "placement rejected"))}
+	if next_building_id > MAX_NEXT_ID:
+		return {"ok": false, "id": "", "error": "building id counter exhausted"}
+	var building_id: String = "%s%d" % [ID_PREFIX, next_building_id]
+	var delivered: Dictionary = {}
+	for item_id in BuildingTypesScript.build_materials(type_id).keys():
+		delivered[str(item_id)] = 0
+	_buildings[building_id] = {
+		"id": building_id,
+		"type": type_id,
+		"x": origin.x,
+		"y": origin.y,
+		"state": STATE_BLUEPRINT,
+		"delivered": delivered,
+		"progress": 0.0,
+	}
+	next_building_id += 1
+	_rebuild_occupancy()
+	modified = true
+	return {"ok": true, "id": building_id, "error": ""}
+
+
+func _complete_record(building_id: String, type_id: String, origin: Vector2i) -> Dictionary:
+	var delivered: Dictionary = {}
+	var bill: Dictionary = BuildingTypesScript.build_materials(type_id)
+	for item_id in bill.keys():
+		delivered[str(item_id)] = int(bill[item_id])
+	return {
+		"id": building_id,
+		"type": type_id,
+		"x": origin.x,
+		"y": origin.y,
+		"state": STATE_COMPLETE,
+		"delivered": delivered,
+		"progress": BuildingTypesScript.build_seconds(type_id),
+	}
+
+
+## "blueprint" / "complete" / "" for an unknown id.
+func building_state(building_id: String) -> String:
+	if not _buildings.has(building_id):
+		return ""
+	return str((_buildings[building_id] as Dictionary).get("state", STATE_COMPLETE))
+
+
+func is_complete(building_id: String) -> bool:
+	return building_state(building_id) == STATE_COMPLETE
+
+
+## Exact bill of this blueprint. Empty for unknown ids.
+func build_materials(building_id: String) -> Dictionary:
+	if not _buildings.has(building_id):
+		return {}
+	return BuildingTypesScript.build_materials(
+		str((_buildings[building_id] as Dictionary).get("type", "")))
+
+
+## What has already been carried to the site, item type id -> count.
+func delivered_of(building_id: String) -> Dictionary:
+	if not _buildings.has(building_id):
+		return {}
+	var raw: Variant = (_buildings[building_id] as Dictionary).get("delivered", {})
+	if not (raw is Dictionary):
+		return {}
+	var out: Dictionary = {}
+	for key in (raw as Dictionary).keys():
+		out[str(key)] = int((raw as Dictionary)[key])
+	return out
+
+
+## Bill minus delivered, clamped at zero. Empty when the site is fully supplied.
+func missing_materials(building_id: String) -> Dictionary:
+	var bill: Dictionary = build_materials(building_id)
+	var have: Dictionary = delivered_of(building_id)
+	var out: Dictionary = {}
+	for item_id in bill.keys():
+		var need: int = int(bill[item_id]) - int(have.get(item_id, 0))
+		if need > 0:
+			out[str(item_id)] = need
+	return out
+
+
+## True when every item of the bill has arrived. A blueprint with an empty bill
+## is supplied from the start.
+func is_supplied(building_id: String) -> bool:
+	if not _buildings.has(building_id):
+		return false
+	return missing_materials(building_id).is_empty()
+
+
+## Deliver materials to a blueprint.
+##
+## Refuses anything the bill does not ask for, refuses to overfill, and refuses
+## a completed building. Partial delivery is legal and the normal case: a
+## colonist may arrive with a smaller load than the site still needs. The
+## remainder stays with the caller, so a refused or partial delivery never
+## destroys items -- the accounting is "accepted, not consumed".
+func deliver_material(building_id: String, item_type_id: String, count: int) -> Dictionary:
+	if not _buildings.has(building_id):
+		return {"ok": false, "accepted": 0, "error": "unknown building '%s'" % building_id}
+	if building_state(building_id) == STATE_COMPLETE:
+		return {"ok": false, "accepted": 0, "error": "building '%s' is already complete" % building_id}
+	if count <= 0:
+		return {"ok": false, "accepted": 0, "error": "delivery count must be positive"}
+	var bill: Dictionary = build_materials(building_id)
+	if not bill.has(item_type_id):
+		return {"ok": false, "accepted": 0,
+			"error": "building '%s' does not require '%s'" % [building_id, item_type_id]}
+	var record: Dictionary = _buildings[building_id] as Dictionary
+	var delivered: Dictionary = delivered_of(building_id)
+	var have: int = int(delivered.get(item_type_id, 0))
+	var need: int = int(bill[item_type_id]) - have
+	if need <= 0:
+		return {"ok": false, "accepted": 0,
+			"error": "building '%s' already has enough '%s'" % [building_id, item_type_id]}
+	var accepted: int = mini(count, need)
+	delivered[item_type_id] = have + accepted
+	record["delivered"] = delivered
+	modified = true
+	return {"ok": true, "accepted": accepted, "error": ""}
+
+
+## Advance construction by `seconds` of SIMULATED time. The caller owns the
+## clock: a paused colony passes 0 and nothing happens, which is what makes
+## pause / interrupt / resume fall out of the design instead of needing extra
+## flags. Returns `completed` on the tick that crosses the finish line.
+func advance_construction(building_id: String, seconds: float) -> Dictionary:
+	if not _buildings.has(building_id):
+		return {"ok": false, "completed": false, "progress": 0.0, "error": "unknown building '%s'" % building_id}
+	if building_state(building_id) == STATE_COMPLETE:
+		return {"ok": true, "completed": false,
+			"progress": BuildingTypesScript.build_seconds(str((_buildings[building_id] as Dictionary).get("type", ""))),
+			"error": ""}
+	if not is_finite(seconds) or seconds < 0.0:
+		return {"ok": false, "completed": false, "progress": float((_buildings[building_id] as Dictionary).get("progress", 0.0)), "error": "seconds must be a finite non-negative number"}
+	# Materials gate construction. Without this a wall could be finished out of
+	# thin air the moment it was blueprinted.
+	if not is_supplied(building_id):
+		return {"ok": false, "completed": false,
+			"progress": float((_buildings[building_id] as Dictionary).get("progress", 0.0)),
+			"error": "building '%s' is still missing materials" % building_id}
+	var record: Dictionary = _buildings[building_id] as Dictionary
+	var type_id: String = str(record.get("type", ""))
+	var required: float = BuildingTypesScript.build_seconds(type_id)
+	var progress: float = float(record.get("progress", 0.0)) + seconds
+	if progress + PROGRESS_EPSILON < required:
+		record["progress"] = progress
+		modified = true
+		return {"ok": true, "completed": false, "progress": progress, "error": ""}
+	record["progress"] = required
+	record["state"] = STATE_COMPLETE
+	modified = true
+	return {"ok": true, "completed": true, "progress": required, "error": ""}
+
+
+## Finished construction as a fraction of the required time, 0..1. A complete
+## building is 1.0; an unknown id is 0.0.
+func construction_fraction(building_id: String) -> float:
+	if not _buildings.has(building_id):
+		return 0.0
+	if building_state(building_id) == STATE_COMPLETE:
+		return 1.0
+	var type_id: String = str((_buildings[building_id] as Dictionary).get("type", ""))
+	var required: float = BuildingTypesScript.build_seconds(type_id)
+	if required <= 0.0:
+		return 1.0
+	var progress: float = float((_buildings[building_id] as Dictionary).get("progress", 0.0))
+	return clampf(progress / required, 0.0, 1.0)
+
+
+## True when the FINISHED building at that tile blocks movement. A blueprint
+## (and an unknown tile) never blocks: placing a wall must not wall anyone in
+## before it exists.
+func blocks_movement_at(tile: Vector2i) -> bool:
+	var record: Dictionary = building_at_tile(tile)
+	if record.is_empty():
+		return false
+	if str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
+		return false
+	return BuildingTypesScript.blocks_movement(str(record.get("type", "")))
 
 
 ## Demolition. Research progress and the deposit ledger are deliberately
@@ -176,10 +375,16 @@ func buildings_of_type(type_id: String) -> Array:
 
 
 ## The bench whose interaction cell is `tile`, or "" when no building matches.
+##
+## Only FINISHED buildings answer: a blueprint owns its cells but is not usable,
+## so a colonist must never walk to a foundation and start researching at it.
 func building_working_at(tile: Vector2i) -> String:
 	for building_id in building_ids():
-		if building_interact_tile(str(building_id)) == tile:
-			return str(building_id)
+		var id: String = str(building_id)
+		if not is_complete(id):
+			continue
+		if building_interact_tile(id) == tile:
+			return id
 	return ""
 
 
@@ -263,11 +468,24 @@ func serialize() -> Dictionary:
 	var building_list: Array = []
 	for building_id in building_ids():
 		var record: Dictionary = _buildings[building_id] as Dictionary
+		var type_id: String = str(record.get("type", ""))
+		# A blueprint's bill is fully described by its type, so only the
+		# delivered amounts and the clock are per-instance. Sorted keys keep the
+		# payload byte-identical for identical colonies.
+		var delivered: Dictionary = {}
+		var raw_delivered: Dictionary = delivered_of(str(building_id))
+		var item_ids: Array = raw_delivered.keys()
+		item_ids.sort()
+		for item_id in item_ids:
+			delivered[str(item_id)] = int(raw_delivered[item_id])
 		building_list.append({
 			"id": str(record.get("id", building_id)),
-			"type": str(record.get("type", "")),
+			"type": type_id,
 			"x": int(record.get("x", 0)),
 			"y": int(record.get("y", 0)),
+			"state": str(record.get("state", STATE_COMPLETE)),
+			"delivered": delivered,
+			"progress": float(record.get("progress", 0.0)),
 		})
 	var progress: Dictionary = {}
 	var tech_ids: Array = ResearchTreeScript.all_ids()
@@ -300,8 +518,11 @@ func deserialize(data: Variant) -> bool:
 		return _reject("missing schema_version")
 	if not _is_integral_number(payload.get("schema_version")):
 		return _reject("schema_version is not an integer")
-	if int(payload.get("schema_version")) != SCHEMA_VERSION:
-		return _reject("unsupported schema_version %d (expected %d)" % [int(payload.get("schema_version")), SCHEMA_VERSION])
+	var payload_version: int = int(payload.get("schema_version"))
+	if payload_version != SCHEMA_VERSION and payload_version != LEGACY_SCHEMA_VERSION:
+		return _reject("unsupported schema_version %d (this build reads %d or migrates %d)" % [
+			payload_version, SCHEMA_VERSION, LEGACY_SCHEMA_VERSION])
+	var migrating: bool = payload_version == LEGACY_SCHEMA_VERSION
 
 	if not _is_nonneg_integral(payload.get("next_building_id")):
 		return _reject("next_building_id is not a non-negative integer")
@@ -349,7 +570,85 @@ func deserialize(data: Variant) -> bool:
 			if decoded_occupancy.has(key):
 				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(decoded_occupancy[key]), tile.x, tile.y])
 			decoded_occupancy[key] = building_id
-		decoded[building_id] = {"id": building_id, "type": type_id, "x": origin.x, "y": origin.y}
+		# --- lifecycle: blueprint vs finished --------------------------------
+		var record_state: String = STATE_COMPLETE
+		var record_delivered: Dictionary = {}
+		var record_progress: float = 0.0
+		if migrating:
+			# v1 carried no lifecycle: every record it wrote was a finished
+			# building. Reconstruct the bill and the clock from the type table so
+			# a migrated colony is indistinguishable from one built today.
+			if record.has("state") or record.has("delivered") or record.has("progress"):
+				return _reject("buildings[%d] is a legacy record carrying v2 lifecycle fields" % i)
+			var legacy_bill: Dictionary = BuildingTypesScript.build_materials(type_id)
+			var legacy_items: Array = legacy_bill.keys()
+			legacy_items.sort()
+			for legacy_item in legacy_items:
+				record_delivered[str(legacy_item)] = int(legacy_bill[legacy_item])
+			record_progress = BuildingTypesScript.build_seconds(type_id)
+		else:
+			var raw_state: Variant = record.get("state", null)
+			if not (raw_state is String):
+				return _reject("buildings[%d] has no state" % i)
+			record_state = str(raw_state)
+			if record_state != STATE_BLUEPRINT and record_state != STATE_COMPLETE:
+				return _reject("building '%s' has unknown state '%s'" % [building_id, record_state])
+			if not (record.get("delivered") is Dictionary):
+				return _reject("building '%s' has no delivered map" % building_id)
+			var raw_delivered: Dictionary = record.get("delivered") as Dictionary
+			var record_bill: Dictionary = BuildingTypesScript.build_materials(type_id)
+			for delivered_key in raw_delivered.keys():
+				if not (delivered_key is String):
+					return _reject("building '%s' has a non-string delivered key" % building_id)
+				var delivered_id: String = str(delivered_key)
+				if not record_bill.has(delivered_id):
+					return _reject("building '%s' delivered '%s' that its bill does not require" % [building_id, delivered_id])
+				if not _is_nonneg_integral(raw_delivered.get(delivered_key)):
+					return _reject("building '%s' delivered a non-integer amount of '%s'" % [building_id, delivered_id])
+				var delivered_amount: int = int(raw_delivered.get(delivered_key))
+				if delivered_amount > int(record_bill[delivered_id]):
+					return _reject("building '%s' delivered more '%s' than its bill requires" % [building_id, delivered_id])
+				record_delivered[delivered_id] = delivered_amount
+			# Every bill item needs an explicit amount. A missing key would be
+			# indistinguishable from "0 delivered" and could hide a corrupt save.
+			var bill_item_ids: Array = record_bill.keys()
+			bill_item_ids.sort()
+			for bill_item in bill_item_ids:
+				if not record_delivered.has(str(bill_item)):
+					return _reject("building '%s' is missing the delivered amount for '%s'" % [building_id, str(bill_item)])
+			var raw_progress: Variant = record.get("progress", null)
+			if not (typeof(raw_progress) == TYPE_INT or typeof(raw_progress) == TYPE_FLOAT):
+				return _reject("building '%s' has a non-numeric progress" % building_id)
+			record_progress = float(raw_progress)
+			if not is_finite(record_progress) or record_progress < 0.0 or record_progress > MAX_PROGRESS_SECONDS:
+				return _reject("building '%s' has an invalid progress" % building_id)
+			var required_seconds: float = BuildingTypesScript.build_seconds(type_id)
+			if record_progress > required_seconds + PROGRESS_EPSILON:
+				return _reject("building '%s' has more progress than its type needs" % building_id)
+			# A complete record must be fully supplied and at the finish line; a
+			# blueprint must not be. Any other combination is an impossible state
+			# that no API in this file can produce.
+			var fully_supplied: bool = true
+			for bill_item in bill_item_ids:
+				if int(record_delivered.get(str(bill_item), 0)) < int(record_bill[bill_item]):
+					fully_supplied = false
+			if record_state == STATE_COMPLETE:
+				if not fully_supplied:
+					return _reject("building '%s' is complete without its full bill" % building_id)
+				if record_progress + PROGRESS_EPSILON < required_seconds:
+					return _reject("building '%s' is complete without finishing its build time" % building_id)
+			elif fully_supplied and required_seconds > 0.0 \
+					and record_progress + PROGRESS_EPSILON >= required_seconds:
+				return _reject("building '%s' has finished construction but is still a blueprint" % building_id)
+		decoded[building_id] = {
+			"id": building_id,
+			"type": type_id,
+			"x": origin.x,
+			"y": origin.y,
+			"state": record_state,
+			"delivered": record_delivered,
+			"progress": record_progress,
+		}
 		max_seen_id = maxi(max_seen_id, number)
 
 	# A counter that is not ahead of the ids already in use would hand out a

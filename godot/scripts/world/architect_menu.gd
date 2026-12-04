@@ -1,0 +1,89 @@
+class_name ArchitectMenu
+extends RefCounted
+
+## MVP-03-A Architect menu data.
+##
+## Presentation only: the categories and type ids come from BuildingTypes, and
+## this file adds the human labels, the display order and the cost string. The
+## HUD therefore never hard-codes a building, and adding a type to BuildingTypes
+## with a category makes it appear in the menu automatically.
+##
+## Nothing here mutates the colony. The menu answers "what can the player pick",
+## ArchitectMode answers "what is being placed".
+
+const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
+
+const CATEGORY_LABELS: Dictionary = {
+	"structure": "Structure",
+	"function": "Function",
+}
+
+const TYPE_LABELS: Dictionary = {
+	"wood_wall": "Wood Wall",
+	"wood_door": "Wood Door",
+	"research_bench": "Research Bench",
+}
+
+## Fallback for a type that has no label yet: the raw id, so a data-only addition
+## is still selectable instead of showing a blank row.
+static func label_for(type_id: String) -> String:
+	if TYPE_LABELS.has(type_id):
+		return str(TYPE_LABELS[type_id])
+	return type_id
+
+
+static func category_label(category_id: String) -> String:
+	if CATEGORY_LABELS.has(category_id):
+		return str(CATEGORY_LABELS[category_id])
+	return category_id
+
+
+## Stable display order: the declared category order from BuildingTypes, then the
+## sorted type ids inside each category.
+static func categories() -> Array:
+	var result: Array = []
+	for category_id in BuildingTypesScript.CATEGORIES:
+		if not BuildingTypesScript.types_in_category(str(category_id)).is_empty():
+			result.append(str(category_id))
+	return result
+
+
+## Menu rows for one category. Every row carries everything the HUD and the
+## preview need, so neither has to re-derive it from the registry.
+static func entries(category_id: String) -> Array:
+	var rows: Array = []
+	for type_id in BuildingTypesScript.types_in_category(category_id):
+		var id: String = str(type_id)
+		rows.append({
+			"type_id": id,
+			"label": label_for(id),
+			"cost": cost_text(id),
+			"seconds": BuildingTypesScript.build_seconds(id),
+			"blocks_movement": BuildingTypesScript.blocks_movement(id),
+		})
+	return rows
+
+
+## "2 wood.log  4s" -- one line per material, joined, then the build time. Kept
+## exact so a test can assert the number the player reads is the number the
+## blueprint will demand.
+static func cost_text(type_id: String) -> String:
+	var bill: Dictionary = BuildingTypesScript.build_materials(type_id)
+	var item_ids: Array = bill.keys()
+	item_ids.sort()
+	var parts: Array = []
+	for item_id in item_ids:
+		parts.append("%d %s" % [int(bill[item_id]), str(item_id)])
+	var seconds: float = BuildingTypesScript.build_seconds(type_id)
+	if seconds > 0.0:
+		parts.append("%ds" % int(round(seconds)))
+	return "  ".join(parts)
+
+
+## Total item count of the bill, used by tests and the HUD header.
+static func total_items(type_id: String) -> int:
+	var bill: Dictionary = BuildingTypesScript.build_materials(type_id)
+	var total: int = 0
+	for key in bill.keys():
+		total += int(bill[key])
+	return total
