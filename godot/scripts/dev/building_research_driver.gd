@@ -269,7 +269,11 @@ func _run_colony_validation_checks() -> void:
 	_check("colony_valid_payload_accepted", bool(probe.call("deserialize", base)), "baseline")
 
 	_check("colony_missing_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", null)))
-	_check("colony_bad_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", 2)))
+	# Issue #30 raised the colony sub-schema to 2, so 2 is now a legal payload and
+	# a literal 2 here would silently become a positive test. The intent is "a
+	# schema this build does not know", so it is expressed relative to the
+	# constant and stays correct after future bumps.
+	_check("colony_bad_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", ColonyStateScript.SCHEMA_VERSION + 1)))
 	_check("colony_string_schema_rejected", not _colony_accepts(_mutated(base, "schema_version", "1")))
 	_check("colony_zero_next_id_rejected", not _colony_accepts(_mutated(base, "next_building_id", 0)))
 	_check("colony_string_next_id_rejected", not _colony_accepts(_mutated(base, "next_building_id", "2")))

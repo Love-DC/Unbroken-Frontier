@@ -667,6 +667,38 @@ func refresh_ore_tile(world_tile: Vector2i) -> void:
 		_ore_view.call("refresh_tile", world_tile)
 
 
+## --- Issue #30 ground-item writes ------------------------------------------
+##
+## Pickup and drop both need to move real items into and out of an *active*
+## chunk. Neither may allocate a chunk (a colonist standing in an unloaded area
+## would otherwise materialise terrain), so both refuse when the chunk is not
+## active and the caller has to treat that as a failed transaction.
+##
+## ChunkData stays the only place that knows how stacks merge and split; these
+## wrappers only resolve world -> local and refresh the overlay.
+
+func add_ground_items_at(world_tile: Vector2i, item_type_id: String, count: int) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	var result: Dictionary = (ctx["data"] as Object).call(
+		"add_ground_items", ctx["local"], item_type_id, count)
+	if bool(result.get("ok", false)) and _ore_view != null and _ore_view.has_method("refresh_tile"):
+		_ore_view.call("refresh_tile", world_tile)
+	return result
+
+
+func remove_ground_items_at(world_tile: Vector2i, item_type_id: String, count: int) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	var result: Dictionary = (ctx["data"] as Object).call(
+		"remove_ground_items", ctx["local"], item_type_id, count)
+	if bool(result.get("ok", false)) and _ore_view != null and _ore_view.has_method("refresh_tile"):
+		_ore_view.call("refresh_tile", world_tile)
+	return result
+
+
 ## --- Issue #21 plant layer ------------------------------------------------
 ##
 ## Same availability contract as the ore queries: `available=false` means "this
