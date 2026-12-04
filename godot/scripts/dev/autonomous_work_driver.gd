@@ -20,6 +20,7 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
+const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 
 const REPORT_PATH: String = "user://autonomous_work_report.json"
 const VERIFY_REPORT_PATH: String = "user://autonomous_work_verify_report.json"
@@ -1392,7 +1393,8 @@ func _check_save_load() -> void:
 	var saved_a: bool = bool(_controller.call("save_slot", SLOT_A))
 	var raw_a: Dictionary = _read_raw_slot(SLOT_A)
 	_check("save_writes_work_settings",
-		saved_a and int((raw_a.get("work_settings", {}) as Dictionary).get("version", -1)) == 3
+		saved_a and int((raw_a.get("work_settings", {}) as Dictionary).get("version", -1)) \
+			== WorkSettingsScript.SCHEMA_VERSION
 		and _raw_priority(raw_a, WORKER_A, "mining") == 1
 		and _raw_priority(raw_a, WORKER_B, "research") == 2
 		and _raw_priority(raw_a, WORKER_B, "mining") == 0,
@@ -1415,7 +1417,7 @@ func _check_save_load() -> void:
 		_raw_priority(raw_b, WORKER_B, "mining") == 3 and _raw_priority(raw_b, WORKER_A, "mining") == 0,
 		"B/M=%d A/M=%d" % [_raw_priority(raw_b, WORKER_B, "mining"), _raw_priority(raw_b, WORKER_A, "mining")])
 
-	# Older version 3 save without the field: both jobs off, and it still loads.
+	# An older save without the field: both jobs off, and it still loads.
 	var legacy: Dictionary = raw_a.duplicate(true)
 	legacy.erase("work_settings")
 	_write_raw_slot(SLOT_LEGACY, legacy)
@@ -1436,7 +1438,7 @@ func _check_save_load() -> void:
 	var raw_v1_after: Dictionary = _read_raw_slot(SLOT_V1)
 	var settings_after: Dictionary = raw_v1_after.get("work_settings", {}) as Dictionary
 	_check("legacy_v1_migrated",
-		migrated_on_load and int(settings_after.get("version", -1)) == 3
+		migrated_on_load and int(settings_after.get("version", -1)) == WorkSettingsScript.SCHEMA_VERSION
 		and _raw_priority(raw_v1_after, WORKER_B, "mining") == 1
 		and not settings_after.has("auto_mine"),
 		"loaded=%s version=%s B/M=%d legacy_field=%s" % [str(migrated_on_load),
@@ -1445,8 +1447,10 @@ func _check_save_load() -> void:
 
 	# Invalid payload: fail closed, and the file on disk must stay byte-identical.
 	var bad: Dictionary = raw_a.duplicate(true)
-	bad["work_settings"] = {"version": 3, "jobs": ["mining", "research"],
-		"priorities": {WORKER_A: {"mining": 9}}}
+	# A well-formed current payload whose only flaw is an out-of-range priority:
+	# the point of the case is the range check, not the version number.
+	bad["work_settings"] = {"version": WorkSettingsScript.SCHEMA_VERSION,
+		"jobs": ["mining", "research"], "priorities": {WORKER_A: {"mining": 9}}}
 	_write_raw_slot(SLOT_BAD, bad)
 	var before_text: String = _read_raw_text(SLOT_BAD)
 	var loaded_bad: Dictionary = _controller.call("load_slot", SLOT_BAD)

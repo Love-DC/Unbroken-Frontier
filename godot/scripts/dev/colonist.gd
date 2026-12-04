@@ -72,6 +72,10 @@ const WORK_PICKUP: String = "pickup"
 ## it. Like pickup, the kind only means "arrive, then let the controller try":
 ## the transfer itself is one atomic commit, never a per-frame trickle.
 const WORK_HAUL: String = "haul"
+## MVP-03-C: stand next to a supplied blueprint and let the controller advance
+## its construction clock. The progress lives in ColonyState, so an interrupted
+## build loses nothing: the site keeps whatever time it already earned.
+const WORK_BUILD: String = "build"
 var work_kind: String = WORK_NONE
 var work_building_id: String = ""
 var work_tech: String = ""
@@ -283,7 +287,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 		path_failure = "empty work path"
 		return false
 	if kind != WORK_MINE and kind != WORK_RESEARCH and kind != WORK_CHOP \
-			and kind != WORK_PICKUP and kind != WORK_HAUL:
+			and kind != WORK_PICKUP and kind != WORK_HAUL and kind != WORK_BUILD:
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()
@@ -421,7 +425,8 @@ func simulate(delta: float) -> void:
 		# Walking away from the bench pauses research instead of crediting it to
 		# an empty room. The progress stays, so coming back continues where it
 		# stopped.
-		if work_kind == WORK_RESEARCH and global_position.distance_to(work_anchor) > RESEARCH_STATION_RADIUS:
+		if (work_kind == WORK_RESEARCH or work_kind == WORK_BUILD) \
+				and global_position.distance_to(work_anchor) > RESEARCH_STATION_RADIUS:
 			return
 		work_progress += delta
 		while work_progress >= work_period:

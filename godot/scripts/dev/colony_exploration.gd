@@ -129,6 +129,9 @@ const MAX_RESEARCH_CANDIDATES: int = 16
 ## targets per pass, so a large colony cannot turn one dispatch into an unbounded
 ## scan of every blueprint and every pile.
 const MAX_HAUL_CANDIDATES: int = 8
+## Active build sites are few by nature; the cap keeps a pathological colony from
+## turning one dispatch pass into an unbounded list.
+const MAX_BUILD_CANDIDATES: int = 8
 ## How far (in chunks) the haul search looks for a source pile. Matches the
 ## walkability of a short errand, not a colony-wide logistics network.
 const HAUL_SEARCH_CHUNK_RADIUS: int = 3
@@ -915,11 +918,13 @@ func _dispatch_pass() -> void:
 			WorkSettings.JOB_RESEARCH: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_RESEARCH)),
 			WorkSettings.JOB_CHOPPING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CHOPPING)),
 			WorkSettings.JOB_HAULING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_HAULING)),
+			WorkSettings.JOB_CONSTRUCTION: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CONSTRUCTION)),
 		}
 		if int(priorities[WorkSettings.JOB_MINING]) <= 0 \
 				and int(priorities[WorkSettings.JOB_RESEARCH]) <= 0 \
 				and int(priorities[WorkSettings.JOB_CHOPPING]) <= 0 \
-				and int(priorities[WorkSettings.JOB_HAULING]) <= 0:
+				and int(priorities[WorkSettings.JOB_HAULING]) <= 0 \
+				and int(priorities[WorkSettings.JOB_CONSTRUCTION]) <= 0:
 			_note(str(id), "all jobs off")
 			continue
 		var ranked: Array = scheduler.call("rank_candidates", candidates, priorities)
@@ -1059,7 +1064,7 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	var job: String = str(candidate.get("job", ""))
 	var work_kind: String = str(candidate.get("work_kind", ""))
 	if job == WorkSettings.JOB_MINING or job == WorkSettings.JOB_CHOPPING \
-			or work_kind == "pickup":
+			or work_kind == "pickup" or work_kind == "build":
 		plan = _plan_adjacent(from_tile, target_tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET, ctx)
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
@@ -1090,6 +1095,7 @@ func _work_candidates(ids: Array) -> Array:
 	var any_research: bool = false
 	var any_chopping: bool = false
 	var any_hauling: bool = false
+	var any_construction: bool = false
 	for id in ids:
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_MINING)) > 0:
 			any_mining = true
@@ -1099,6 +1105,8 @@ func _work_candidates(ids: Array) -> Array:
 			any_chopping = true
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_HAULING)) > 0:
 			any_hauling = true
+		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CONSTRUCTION)) > 0:
+			any_construction = true
 	var out: Array = []
 	if any_mining:
 		out.append_array(_mining_candidates())
@@ -1108,6 +1116,40 @@ func _work_candidates(ids: Array) -> Array:
 		out.append_array(_tree_candidates())
 	if any_hauling:
 		out.append_array(_haul_candidates(ids))
+	if any_construction:
+		out.append_array(_construction_candidates())
+	return out
+
+
+## Construction targets: every blueprint whose bill is fully delivered and which
+## is not finished yet. A site that still waits for materials is not a build
+## candidate at all - the colonist would walk there and be refused, and the
+## dispatch pass would spend a path search to learn that.
+##
+## One key per site (`build:<id>`), so two colonists cannot advance the same
+## clock in the same pass; the scheduler's claim is what serialises them.
+func _construction_candidates() -> Array:
+	var out: Array = []
+	if colony == null:
+		return out
+	for site_v in blueprint_ids():
+		if out.size() >= MAX_BUILD_CANDIDATES:
+			break
+		var site: String = str(site_v)
+		if bool(colony.call("is_supplied", site)) == false:
+			continue
+		var key: String = "build:%s" % site
+		if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES:
+			continue
+		if str(scheduler.call("owner_of", key)) != "":
+			continue
+		out.append({
+			"key": key,
+			"job": WorkSettings.JOB_CONSTRUCTION,
+			"work_kind": "build",
+			"tile": colony.call("building_interact_tile", site),
+			"building": site,
+		})
 	return out
 
 
@@ -1347,6 +1389,12 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 	elif job == WorkSettings.JOB_CHOPPING:
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
 			"chop", target_tile, "", "", WORK_PATH_BUDGET, "auto"))
+	elif job == WorkSettings.JOB_CONSTRUCTION:
+		# Adjacent to the footprint, never on it: a finished wall would otherwise
+		# seal the builder inside the tile it just built.
+		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
+			"build", target_tile, str(sample.get("building", "")), "",
+			WORK_PATH_BUDGET, "auto"))
 	elif job == WorkSettings.JOB_HAULING:
 		# pickup or haul comes from the candidate: the same job covers both legs
 		# of the trip, and the work tile is where the transfer will be committed.
@@ -1589,6 +1637,7 @@ func work_report() -> Array:
 			"research": int(work_settings.call("job_priority", id, WorkSettings.JOB_RESEARCH)) if work_settings != null else 0,
 			"chopping": int(work_settings.call("job_priority", id, WorkSettings.JOB_CHOPPING)) if work_settings != null else 0,
 			"hauling": int(work_settings.call("job_priority", id, WorkSettings.JOB_HAULING)) if work_settings != null else 0,
+			"construction": int(work_settings.call("job_priority", id, WorkSettings.JOB_CONSTRUCTION)) if work_settings != null else 0,
 			"reason": str(_work_notes.get(id, "")),
 			"ranking": str(_ranking_incomplete.get(id, "")),
 		})
@@ -1787,6 +1836,18 @@ func _toggle_selected_hauling() -> void:
 	set_work_priority(id, WorkSettings.JOB_HAULING, next)
 
 
+## MVP-03-C: C flips construction for the selected colonist. Turning it off is
+## also how a player pauses a build: the progress lives in ColonyState, so the
+## site keeps what it earned and resumes from there.
+func _toggle_selected_construction() -> void:
+	if _selected == null or work_settings == null:
+		return
+	var id: String = str((_selected as Object).get("stable_id"))
+	var current: int = int(work_settings.call("job_priority", id, WorkSettings.JOB_CONSTRUCTION))
+	var next: int = 0 if current > 0 else WorkSettings.ENABLED_PRIORITY
+	set_work_priority(id, WorkSettings.JOB_CONSTRUCTION, next)
+
+
 func _apply_priority_hotkey(level: int, research: bool) -> void:
 	var job: String = WorkSettings.JOB_RESEARCH if research else WorkSettings.JOB_MINING
 	set_selected_work_priority(job, level)
@@ -1820,6 +1881,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				focus_selected()
 			KEY_H:
 				_toggle_selected_hauling()
+			KEY_C:
+				_toggle_selected_construction()
 			# Issue #30: G drops the whole carried stack at the selected
 			# colonist's own tile. Picking up needs a target, so it uses the
 			# right-click dispatcher instead of a key.
@@ -2072,6 +2135,9 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		return
 	if str(colonist.get("work_kind")) == "haul":
 		_apply_haul_cycle(colonist, tile)
+		return
+	if str(colonist.get("work_kind")) == "build":
+		_apply_construction_cycle(colonist, tile)
 		return
 	_apply_mining_cycle(colonist, tile)
 
@@ -3329,6 +3395,61 @@ func _carried_count(colonist_id: String) -> int:
 ## the site refused", never the reverse: if the ledger lost the items first and
 ## the delivery then failed, the logs would exist nowhere. A refused or partial
 ## delivery therefore always leaves exactly the unaccepted amount carried.
+## One construction cycle. The seconds credited are the colonist's own work
+## period on the shared simulation clock, exactly like research: construction
+## cannot outrun the world it happens in.
+##
+## Order of refusals matters. Standing check first (a colonist whose path was
+## re-planned must not build from a distance), then the site still exists, then
+## the bill, then the clock. Progress is written by advance_construction() only;
+## this function never touches it directly, so an interruption can only ever
+## leave the site with the time it already earned.
+func _apply_construction_cycle(colonist: Node, tile: Vector2i) -> void:
+	if colony == null:
+		_fail_work_target(colonist, "colony state unavailable")
+		return
+	var site: String = str(colonist.get("work_building_id"))
+	if site == "":
+		_fail_work_target(colonist, "build target lost its site")
+		return
+	var record: Dictionary = colony.call("get_building", site)
+	if record.is_empty():
+		_fail_work_target(colonist, "build site was removed")
+		return
+	var here: Vector2i = colonist.call("world_tile")
+	var footprint: Vector2i = colony.call("building_origin", site)
+	if here != tile and not _is_adjacent_to(here, footprint):
+		_fail_work_target(colonist, "not standing at the build site")
+		return
+	if bool(colony.call("is_complete", site)):
+		_fail_work_target(colonist, "build site is already finished")
+		return
+	if not bool(colony.call("is_supplied", site)):
+		# Materials were removed from under the builder (a demolition elsewhere,
+		# a hand-edited save). Stop instead of finishing out of thin air.
+		_fail_work_target(colonist, "build site is missing materials")
+		return
+	var seconds: float = float(colonist.get("work_period"))
+	var result: Dictionary = colony.call("advance_construction", site, seconds)
+	if not bool(result.get("ok", false)):
+		_fail_work_target(colonist, "construction refused: " + str(result.get("error", "")))
+		return
+	if bool(result.get("completed", false)):
+		# The wall is now a wall. Drop the walkability caches so the next path
+		# search already sees the tile as blocked, then let the colonist go.
+		if walkability != null and walkability.has_method("invalidate"):
+			walkability.call("invalidate")
+		colonist.call("cancel_work")
+		_release_auto(colonist, "construction finished")
+		_note(str(colonist.get("stable_id")),
+			"finished %s %s" % [str(record.get("type", "")), site])
+		return
+	# Keep the assignment: construction is many cycles on one target, unlike a
+	# delivery. Nothing is released here, so the next pass need not re-plan it.
+	_note(str(colonist.get("stable_id")),
+		"building %s %d%%" % [site, int(round(float(colony.call("construction_fraction", site)) * 100.0))])
+
+
 func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 	if colony == null:
 		_fail_work_target(colonist, "colony state unavailable")
@@ -3395,6 +3516,61 @@ func _sync_cargo_visuals() -> void:
 		else:
 			(colonist as Object).call("set_cargo_visual",
 				str(cargo.get("item_type_id", "")), int(cargo.get("count", 0)))
+
+
+## What a player should be told about one build site. The status is derived, not
+## stored: a paused site is simply a site with progress and nobody working on it,
+## so there is no "paused" flag to get out of sync with the progress itself.
+func building_construction_status(building_id: String) -> String:
+	if colony == null or str(colony.call("building_state", building_id)) == "":
+		return "unknown"
+	if bool(colony.call("is_complete", building_id)):
+		return "complete"
+	if not bool(colony.call("is_supplied", building_id)):
+		return "waiting for materials"
+	if _builder_of(building_id) != "":
+		return "building"
+	if float(colony.call("construction_fraction", building_id)) > 0.0:
+		return "paused"
+	return "ready to build"
+
+
+## The colonist currently advancing this site, or "" when nobody is. Only a
+## colonist that has actually arrived counts: walking there is not building.
+func _builder_of(building_id: String) -> String:
+	for colonist in _colonists:
+		if colonist == null or not is_instance_valid(colonist):
+			continue
+		var node: Object = colonist as Object
+		if str(node.get("work_kind")) != "build":
+			continue
+		if str(node.get("work_building_id")) != building_id:
+			continue
+		if not bool(node.call("is_working")):
+			continue
+		return str(node.get("stable_id"))
+	return ""
+
+
+## Per-site construction summary for the HUD and the verification drivers.
+func construction_report() -> Array:
+	var out: Array = []
+	if colony == null:
+		return out
+	for site_v in blueprint_ids():
+		var site: String = str(site_v)
+		var type_id: String = str((colony.call("get_building", site) as Dictionary).get("type", ""))
+		out.append({
+			"id": site,
+			"type": type_id,
+			"status": building_construction_status(site),
+			"builder": _builder_of(site),
+			"supplied": bool(colony.call("is_supplied", site)),
+			"progress": float((colony.call("get_building", site) as Dictionary).get("progress", 0.0)),
+			"required": BuildingTypesScript.build_seconds(type_id),
+			"fraction": float(colony.call("construction_fraction", site)),
+		})
+	return out
 
 
 ## Per-colonist cargo summary for the HUD and the verification drivers.

@@ -17,7 +17,11 @@ extends RefCounted
 ## refused while that conversion is pending, so an un-migrated payload can never
 ## overwrite the player's settings with an empty object.
 
-const SCHEMA_VERSION: int = 3
+const SCHEMA_VERSION: int = 4
+## Version 3 added the chopping and hauling job ids to the `jobs` list. Same
+## shape as version 4, so it decodes with the current rules; the only difference
+## is that an older save lists fewer jobs, which is not an error.
+const PREVIOUS_VERSION: int = 3
 ## Version 2 is the first id-keyed payload: same shape and range as version 3,
 ## so it decodes with the current rules.
 const PRIORITY_VERSION: int = 2
@@ -33,7 +37,12 @@ const JOB_CHOPPING: String = "chopping"
 ## Adding a job does not change the payload shape: a save that predates it simply
 ## decodes it as 0 ("off"), which is the same rule every other job follows.
 const JOB_HAULING: String = "hauling"
-const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING]
+## MVP-03-C: standing at a supplied blueprint and advancing its construction
+## clock. Separate from hauling so a player can staff a builder without ordering
+## everybody to carry logs, and so a paused build is just "this job is off".
+const JOB_CONSTRUCTION: String = "construction"
+const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING,
+	JOB_CONSTRUCTION]
 
 const MAX_COLONISTS: int = 64
 const MAX_ID_LENGTH: int = 64
@@ -256,7 +265,8 @@ func deserialize(data: Variant) -> bool:
 			last_error = "work_settings version is not an integer"
 			return false
 	var version: int = int(version_v)
-	if version != SCHEMA_VERSION and version != PRIORITY_VERSION and version != LEGACY_VERSION:
+	if version != SCHEMA_VERSION and version != PREVIOUS_VERSION \
+			and version != PRIORITY_VERSION and version != LEGACY_VERSION:
 		last_error = "unsupported work_settings version %d" % version
 		return false
 	if version == LEGACY_VERSION:

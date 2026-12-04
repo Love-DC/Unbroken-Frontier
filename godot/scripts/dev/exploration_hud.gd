@@ -78,6 +78,16 @@ func _build_sites_lines() -> String:
 		return ""
 	var report: Dictionary = _controller.call("haul_report")
 	var rows: Array = report.get("rows", [])
+	# The status is derived by the controller (building / paused / complete), so
+	# the HUD never re-implements "is anybody working on this" from the details.
+	var statuses: Dictionary = {}
+	if _controller.has_method("construction_report"):
+		for entry_v in (_controller.call("construction_report") as Array):
+			var entry: Dictionary = entry_v as Dictionary
+			statuses[str(entry.get("id", ""))] = str(entry.get("status", ""))
+	for row_v in rows:
+		var row: Dictionary = row_v as Dictionary
+		row["status"] = statuses.get(str(row.get("id", "")), "")
 	if rows.is_empty():
 		return ""
 	var text: String = "-- Build sites --\n"
@@ -90,12 +100,15 @@ func _build_sites_lines() -> String:
 		keys.sort()
 		for key in keys:
 			parts.append("%s %d/%d" % [str(key), int(have.get(key, 0)), int(bill[key])])
+		var status: String = str(row.get("status", ""))
+		if status == "":
+			status = "ready to build" if bool(row.get("supplied", false)) else "waiting for materials"
 		text += "%s %s   %s   %d%%   %s\n" % [
 			str(row.get("type", "")),
 			str(row.get("id", "")),
 			"  ".join(parts),
 			int(round(float(row.get("construction", 0.0)) * 100.0)),
-			"ready to build" if bool(row.get("supplied", false)) else "waiting for materials",
+			status,
 		]
 	return text
 
@@ -231,10 +244,12 @@ func _work_lines() -> String:
 			target = " pick up (%d,%d)" % [tile.x, tile.y]
 		elif str(row.get("job", "")) == "haul":
 			target = " haul to %s" % str(row.get("building", ""))
-		var line: String = "  %s  M%d R%d H%d  %s%s" % [
+		elif str(row.get("job", "")) == "build":
+			target = " build %s" % str(row.get("building", ""))
+		var line: String = "  %s  M%d R%d H%d C%d  %s%s" % [
 			str(row.get("id", "?")),
 			int(row.get("mining", 0)), int(row.get("research", 0)),
-			int(row.get("hauling", 0)),
+			int(row.get("hauling", 0)), int(row.get("construction", 0)),
 			str(row.get("state", "idle")), target,
 		]
 		if str(row.get("state", "")) == "working":
@@ -248,7 +263,7 @@ func _work_lines() -> String:
 		if ranking != "":
 			line += "  [%s]" % ranking
 		text += line + "\n"
-	text += "Keys: 0-4 mining, Shift+0-4 research, H hauling (1 highest, 4 lowest, 0 off)\n"
+	text += "Keys: 0-4 mining, Shift+0-4 research, H hauling, C construction (1 highest, 4 lowest, 0 off)\n"
 	var stats: Dictionary = _controller.call("work_dispatch_stats") if _controller.has_method("work_dispatch_stats") else {}
 	if not stats.is_empty():
 		text += "Claims: %d   Dispatch passes: %d   Path calls: %d/%d\n" % [
