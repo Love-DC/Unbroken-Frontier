@@ -24,12 +24,15 @@ const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+const TreeHistoryViewScript = preload("res://scripts/world/tree_history_view.gd")
 
 const EXPECTED_PATH: String = "user://issue34a_expected.json"
 const REPORT_PATH: String = "user://issue34a_report.json"
 const SLOT: String = "issue34a"
 const SLOT_MIGRATION: String = "issue34a_legacy_migration"
 const SLOT_SCHEMA: String = "issue34a_schema_base"
+const SLOT_V1: String = "issue34a_tree_v1"
+const SLOT_REPLAY: String = "issue34a_tree_replay"
 const TARGET_TREE := Vector2i(32, 5)
 
 var _report: Dictionary = {"checks": [], "ok": false, "mode": "", "head": "", "godot": ""}
@@ -191,6 +194,100 @@ func _wood_at(data: Object, local: Vector2i) -> int:
 	return int(data.call("get_ground_item_count", local, ItemTypesScript.ID_WOOD_LOG))
 
 
+## --- exact fixtures ---------------------------------------------------------
+
+## A chunk with no terrain and no trees at all. Cross-chunk and time-slice
+## checks need exactly one source and one target; natural forest would make the
+## result depend on which cells happened to be seeded first.
+func _bare_chunk(coord: Vector2i) -> Object:
+	var data: Object = ChunkDataScript.new(coord)
+	data.tiles.fill(0)
+	return data
+
+
+func _forest_cell(data: Object, local: Vector2i) -> void:
+	data.tiles[_cell_index(local)] = TreeTypesScript.TERRAIN_FOREST
+
+
+func _place_tree(data: Object, local: Vector2i, tree_id: int, growth: int) -> void:
+	var idx: int = _cell_index(local)
+	data.tree_id[idx] = tree_id
+	data.tree_growth[idx] = growth
+	data.tree_roots[idx] = TreeTypesScript.FLAG_ROOTS
+	data.tree_updated[idx] = 0.0
+
+
+## Deterministic provider over an explicit set of fixture chunks. Every tile it
+## is asked about is answered, so "no tree" here really means "this fixture has
+## no tree", not "this tile was never loaded".
+func _chunk_provider(chunks: Dictionary) -> Callable:
+	return func(world_tile: Vector2i, _at_time: float) -> Dictionary:
+		var coord: Vector2i = ChunkCoordsScript.world_to_chunk(world_tile)
+		var key: String = ChunkCoordsScript.chunk_key(coord)
+		var data_v: Variant = chunks.get(key, null)
+		if data_v == null:
+			return {"available": false, "tree_id": 0, "growth": 0, "mature": false, "corrupted": false}
+		var data: Object = data_v as Object
+		var local: Vector2i = ChunkCoordsScript.world_to_local_tile(world_tile)
+		var idx: int = _cell_index(local)
+		var id: int = int(data.tree_id[idx])
+		var growth: int = int(data.tree_growth[idx])
+		return {
+			"available": true,
+			"tree_id": id,
+			"growth": growth,
+			"mature": id != TreeTypesScript.TREE_NONE and growth >= TreeTypesScript.GROWTH_MATURE,
+			"corrupted": int(data.corruption[idx]) != 0,
+		}
+
+
+func _advance_to(data: Object, target_time: float, step: float = TreeTypesScript.ESTABLISHMENT_INTERVAL) -> void:
+	var t: float = step
+	while t <= target_time + 0.001:
+		TreeEcologyScript.catch_up(data, t)
+		t += step
+
+
+## Two-chunk fixture for the load-order check. `a` holds one mature tree on its
+## east border, `b` is bare forest along its west border plus one inland source.
+## Each target is replayed against its OWN time-aware view, built from the same
+## origin state, so the order the two chunks are simulated in cannot change what
+## either of them sees across the border.
+func _load_order_pair(order: Array, target_time: float, seed: int) -> Array:
+	var a: Object = _bare_chunk(Vector2i(6, 0))
+	var b: Object = _bare_chunk(Vector2i(7, 0))
+	_place_tree(a, Vector2i(31, 5), 620001, TreeTypesScript.GROWTH_MAX)
+	_forest_cell(a, Vector2i(31, 5))
+	for y in range(0, 32):
+		_forest_cell(b, Vector2i(0, y))
+	_place_tree(b, Vector2i(16, 16), 620002, TreeTypesScript.GROWTH_MAX)
+	_forest_cell(b, Vector2i(16, 16))
+	var view_a: Object = TreeHistoryViewScript.new(seed)
+	view_a.call("add_chunk", a)
+	view_a.call("add_chunk", b)
+	var view_b: Object = TreeHistoryViewScript.new(seed)
+	view_b.call("add_chunk", a)
+	view_b.call("add_chunk", b)
+	view_a.call("begin_tick", 100000)
+	view_b.call("begin_tick", 100000)
+	for role in order:
+		if str(role) == "a":
+			TreeEcologyScript.catch_up(a, target_time, seed, Callable(view_a, "cell_at"))
+		else:
+			TreeEcologyScript.catch_up(b, target_time, seed, Callable(view_b, "cell_at"))
+	return [TreeEcologyScript.signature(a), TreeEcologyScript.signature(b),
+		TreeEcologyScript.count_trees(a), TreeEcologyScript.count_trees(b)]
+
+
+## First slice index whose establishment roll passes for this world tile.
+func _first_passing_slice(wx: int, wy: int, seed: int, limit: int = 64) -> int:
+	for k in limit:
+		if TreeTypesScript.roll(seed, wx, wy,
+				TreeTypesScript.establishment_salt_for_slice(k)) < TreeTypesScript.ESTABLISHMENT_CHANCE:
+			return k
+	return -1
+
+
 ## --- unit ------------------------------------------------------------------
 
 func _unit_checks() -> void:
@@ -264,10 +361,11 @@ func _unit_checks() -> void:
 			after_clear += 1
 	_check("corruption_clears_trees", int(corrupt_result.get("trees_cleared", 0)) > 0
 		and after_clear == 0, "before=%d cleared=%d" % [before_trees, int(corrupt_result.get("trees_cleared", 0))])
-	TreeEcologyScript.catch_up(corrupt_chunk, 500.0)
+	TreeEcologyScript.catch_up(corrupt_chunk, 2000.0)
 	var recovered: int = 0
 	for i in TreeEcologyScript.CELL_COUNT:
-		if int(corrupt_chunk.corruption[i]) != 0 and (int(corrupt_chunk.tree_growth[i]) > 0
+		if int(corrupt_chunk.corruption[i]) != 0 and (int(corrupt_chunk.tree_id[i]) != TreeTypesScript.TREE_NONE
+				or int(corrupt_chunk.tree_growth[i]) > 0
 				or int(corrupt_chunk.tree_roots[i]) != 0
 				or int(corrupt_chunk.tree_updated[i]) != 0.0):
 			recovered += 1
@@ -286,62 +384,269 @@ func _unit_checks() -> void:
 		and float(felled.tree_updated[ridge]) == 0.0,
 		"old_id=%d after=%d" % [ridge_id, int(felled.tree_id[ridge])])
 	_check("felled_id_disappears", _find_tree_with_id(felled, ridge_id) < 0, "id=%d" % ridge_id)
-	for t in [1.0, 20.0, 120.0, 100000.0]:
+	for t in [1.0, 20.0, 120.0, 2000.0]:
 		TreeEcologyScript.catch_up(felled, t)
+	# The felled individual never returns. A NEW tree may legitimately be
+	# established on the same cell by seed dispersal from a living neighbour --
+	# but only as a different, valid individual, never as a refreshed old id.
+	var occupant: int = int(felled.tree_id[ridge])
 	_check("no_time_refreshes_felled_tree", _find_tree_with_id(felled, ridge_id) < 0
-		and int(felled.tree_id[ridge]) == TreeTypesScript.TREE_NONE,
-		"id=%d cell=%d" % [ridge_id, int(felled.tree_id[ridge])])
+		and (occupant == TreeTypesScript.TREE_NONE
+			or (TreeTypesScript.is_valid_id(occupant) and occupant != ridge_id)),
+		"old=%d cell=%d" % [ridge_id, occupant])
 
-	# Empty forest with no living seed source must stay empty forever.
+	# Empty forest with no living seed source must stay empty, however long the
+	# replay runs (no provider: this chunk has no neighbours in this fixture).
 	var barren: Object = ChunkGeneratorScript.generate(Vector2i(0, 0), seed)
-	var barren_idx: int = _find_empty_forest(barren)
-	_check("barren_fixture_found", barren_idx >= 0, "idx=%d" % barren_idx)
-	if barren_idx >= 0:
-		var barren_local: Vector2i = _local_of(barren_idx)
-		_clear_neighborhood(barren, barren_local, 2)
-		TreeEcologyScript.catch_up(barren, 20.0)
-		TreeEcologyScript.catch_up(barren, 1000.0)
-		_check("no_seed_source_no_tree", int(barren.tree_id[barren_idx]) == TreeTypesScript.TREE_NONE,
-			"cell=%d" % barren_idx)
+	for i in TreeEcologyScript.CELL_COUNT:
+		TreeEcologyScript.clear_tree(barren, i)
+	var barren_target: Vector2i = Vector2i(16, 16)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			barren.tiles[_cell_index(Vector2i(16 + dx, 16 + dy))] = TreeTypesScript.TERRAIN_FOREST
+	TreeEcologyScript.catch_up(barren, 20.0)
+	TreeEcologyScript.catch_up(barren, 2000.0)
+	_check("no_seed_source_no_tree", int(barren.tree_id[_cell_index(barren_target)]) == TreeTypesScript.TREE_NONE
+		and TreeEcologyScript.count_trees(barren) == 0,
+		"cell=%d trees=%d" % [int(barren.tree_id[_cell_index(barren_target)]),
+			TreeEcologyScript.count_trees(barren)])
 
-	# A living mature neighbour is the ONLY way a new tree is established.
-	var seeded: Object = ChunkGeneratorScript.generate(Vector2i(0, 0), seed)
-	var cell_idx: int = _find_empty_forest(seeded)
-	_check("seed_fixture_found", cell_idx >= 0, "idx=%d" % cell_idx)
-	if cell_idx >= 0:
-		var cell_local: Vector2i = _local_of(cell_idx)
-		_clear_neighborhood(seeded, cell_local, 2)
-		var source_local: Vector2i = Vector2i(cell_local.x + 1, cell_local.y)
-		if source_local.x >= ChunkCoordsScript.CHUNK_SIZE:
-			source_local.x = cell_local.x - 1
-		var source_idx: int = TreeEcologyScript.cell_index(source_local)
-		seeded.tree_id[source_idx] = 111111
-		seeded.tree_growth[source_idx] = TreeTypesScript.GROWTH_MAX
-		seeded.tree_roots[source_idx] = TreeTypesScript.FLAG_ROOTS
-		seeded.tree_updated[source_idx] = 0.0
-		var wx: int = origin.x + cell_local.x
-		var wy: int = origin.y + cell_local.y
-		var establish_time: float = -1.0
-		for step in 40:
-			var candidate: float = float(step) * TreeTypesScript.ESTABLISHMENT_INTERVAL
-			if TreeTypesScript.roll(seed, wx, wy,
-					TreeTypesScript.establishment_salt(candidate)) < TreeTypesScript.ESTABLISHMENT_CHANCE:
-				establish_time = candidate
-				break
-		_check("establishment_slice_found", establish_time >= 0.0, "time=%f" % establish_time)
-		if establish_time >= 0.0:
-			var step_result: Dictionary = TreeEcologyScript.catch_up(seeded, establish_time)
-			var new_id: int = int(seeded.tree_id[cell_idx])
-			var expected_id: int = TreeTypesScript.seedling_id(seed, wx, wy, establish_time)
-			_check("seed_source_establishes_tree", int(step_result.get("established", 0)) > 0
-				and new_id != TreeTypesScript.TREE_NONE,
-				"established=%d id=%d" % [int(step_result.get("established", 0)), new_id])
-			_check("new_tree_has_stable_identity", new_id == expected_id
-				and TreeTypesScript.is_valid_id(new_id), "id=%d expected=%d" % [new_id, expected_id])
-			_check("new_tree_differs_from_old_identity", new_id != int(felled.tree_id[ridge])
-				and new_id != ridge_id, "new=%d old=%d" % [new_id, ridge_id])
+	# --- Issue #34-A round 3: dispersal time slices -------------------------
+	var cursor_probe: Object = ChunkGeneratorScript.generate(Vector2i(3, 3), seed)
+	_check("tree_cursor_unset_before_first_tick", float(cursor_probe.tree_next_slice) < 0.0,
+		"cursor=%.1f" % float(cursor_probe.tree_next_slice))
+	var first_tick: Dictionary = TreeEcologyScript.catch_up(cursor_probe, 45.0)
+	_check("tree_cursor_advances_on_slice_boundary",
+		bool(first_tick.get("initialized", false))
+		and absf(float(cursor_probe.tree_next_slice) - 40.0) < 0.001,
+		"cursor=%.1f slices=%d" % [float(cursor_probe.tree_next_slice), int(first_tick.get("slices", 0))])
+	var cursor_eco: Dictionary = cursor_probe.serialize_ecology()
+	var cursor_restored: Object = ChunkDataScript.new(Vector2i(3, 3))
+	_check("tree_cursor_persisted_roundtrip",
+		bool(cursor_restored.call("deserialize_ecology", cursor_eco, false))
+		and absf(float(cursor_restored.tree_next_slice) - float(cursor_probe.tree_next_slice)) < 0.001
+		and TreeEcologyScript.signature(cursor_restored) == TreeEcologyScript.signature(cursor_probe),
+		"cursor=%.1f" % float(cursor_restored.tree_next_slice))
 
-	# Atomicity: a rejected wood write must leave the tree untouched.
+	# Stepping slice by slice and jumping straight to the same time must agree.
+	var stepped: Object = ChunkGeneratorScript.generate(Vector2i(1, 3), seed)
+	var jumped: Object = ChunkGeneratorScript.generate(Vector2i(1, 3), seed)
+	_advance_to(stepped, 400.0)
+	var jump_step: Dictionary = TreeEcologyScript.catch_up(jumped, 400.0)
+	_check("jump_replays_every_slice", TreeEcologyScript.signature(stepped) == TreeEcologyScript.signature(jumped)
+		and absf(float(stepped.tree_next_slice) - float(jumped.tree_next_slice)) < 0.001
+		and int(jump_step.get("backlog", -1)) == 0,
+		"established=%d slices=%d cursor=%.1f" % [int(jump_step.get("established", 0)),
+			int(jump_step.get("slices", 0)), float(jumped.tree_next_slice)])
+	_check("jump_and_steps_establish_the_same_trees",
+		TreeEcologyScript.count_trees(stepped) == TreeEcologyScript.count_trees(jumped),
+		"stepped=%d jumped=%d" % [TreeEcologyScript.count_trees(stepped),
+			TreeEcologyScript.count_trees(jumped)])
+
+	# Unload at t=120, save, reload, finish the replay: identical to a chunk that
+	# never left memory. This is the bug the cursor exists to prevent.
+	var reference: Object = ChunkGeneratorScript.generate(Vector2i(2, -2), seed)
+	_advance_to(reference, 400.0)
+	var interrupted: Object = ChunkGeneratorScript.generate(Vector2i(2, -2), seed)
+	_advance_to(interrupted, 120.0)
+	var interrupted_eco: Dictionary = interrupted.serialize_ecology()
+	var reloaded: Object = ChunkGeneratorScript.generate(Vector2i(2, -2), seed)
+	var reloaded_ok: bool = bool(reloaded.call("deserialize_ecology", interrupted_eco, false))
+	var reload_resume: Dictionary = TreeEcologyScript.catch_up(reloaded, 400.0)
+	_check("unload_reload_matches_continuous",
+		reloaded_ok and TreeEcologyScript.signature(reference) == TreeEcologyScript.signature(reloaded),
+		"cursor=%.1f slices=%d" % [float(reloaded.tree_next_slice),
+			int(reload_resume.get("slices", 0))])
+
+	# Corruption that happens between the save and the resume stays barren
+	# through the whole replay gap.
+	var gap: Object = ChunkGeneratorScript.generate(Vector2i(0, 0), seed)
+	_advance_to(gap, 40.0)
+	PlantEcologyScript.apply_corruption(gap, Vector2i(16, 16), 5)
+	var gap_resume: Dictionary = TreeEcologyScript.catch_up(gap, 2000.0)
+	var gap_trees: int = 0
+	for i in TreeEcologyScript.CELL_COUNT:
+		if int(gap.corruption[i]) != 0 and int(gap.tree_id[i]) != TreeTypesScript.TREE_NONE:
+			gap_trees += 1
+	_check("corruption_survives_replay_gap", gap_trees == 0
+		and int(gap_resume.get("backlog", -1)) == 0, "trees=%d" % gap_trees)
+
+	# A paused frame must not move the clock: same call, same time, no change.
+	var paused: Object = ChunkGeneratorScript.generate(Vector2i(0, 0), seed)
+	TreeEcologyScript.catch_up(paused, 200.0)
+	var paused_sig: String = TreeEcologyScript.signature(paused)
+	var paused_cursor: float = float(paused.tree_next_slice)
+	TreeEcologyScript.catch_up(paused, 200.0)
+	TreeEcologyScript.catch_up(paused, 200.0)
+	_check("no_advance_without_time",
+		paused_sig == TreeEcologyScript.signature(paused)
+		and absf(paused_cursor - float(paused.tree_next_slice)) < 0.001,
+		"cursor=%.1f" % float(paused.tree_next_slice))
+
+	# A seedling established in slice k must not seed its neighbours in the SAME
+	# slice. Fixture: one mature source, target A next to it, target B two tiles
+	# away -- B can only be reached after A has grown into a source.
+	var source_local := Vector2i(16, 16)
+	var pass_slice: int = -1
+	for ox in range(1, 28):
+		source_local = Vector2i(ox, 16)
+		var probe_wx: int = origin.x + ox + 1
+		if _first_passing_slice(probe_wx, origin.y + 16, seed, 1) == 0:
+			pass_slice = 0
+			break
+	_check("same_slice_fixture_found", pass_slice == 0, "source=%s" % str(source_local))
+	var same_slice: Object = _bare_chunk(Vector2i(0, 0))
+	same_slice.corruption.fill(0)
+	for i in TreeEcologyScript.CELL_COUNT:
+		TreeEcologyScript.clear_tree(same_slice, i)
+	var target_a := Vector2i(source_local.x + 1, 16)
+	var target_b := Vector2i(source_local.x + 2, 16)
+	_forest_cell(same_slice, source_local)
+	_forest_cell(same_slice, target_a)
+	_forest_cell(same_slice, target_b)
+	_place_tree(same_slice, source_local, 555001, TreeTypesScript.GROWTH_MAX)
+	var slice_one: Dictionary = TreeEcologyScript.catch_up(same_slice, 20.0)
+	var a_idx: int = _cell_index(target_a)
+	var b_idx: int = _cell_index(target_b)
+	_check("seedling_not_source_in_same_slice",
+		int(slice_one.get("slices", 0)) == 1
+		and int(same_slice.tree_id[a_idx]) != TreeTypesScript.TREE_NONE
+		and int(same_slice.tree_id[b_idx]) == TreeTypesScript.TREE_NONE,
+		"a=%d b=%d" % [int(same_slice.tree_id[a_idx]), int(same_slice.tree_id[b_idx])])
+	var young_ok: bool = true
+	for t in [40.0, 60.0, 80.0, 100.0, 120.0]:
+		TreeEcologyScript.catch_up(same_slice, t)
+		if int(same_slice.tree_id[b_idx]) != TreeTypesScript.TREE_NONE:
+			young_ok = false
+	_check("seedling_needs_to_mature_before_seeding", young_ok
+		and int(same_slice.tree_growth[a_idx]) < TreeTypesScript.GROWTH_MATURE,
+		"a_growth=%d b=%d" % [int(same_slice.tree_growth[a_idx]), int(same_slice.tree_id[b_idx])])
+
+	# A living mature neighbour is the ONLY way a new tree is established, and
+	# its identity is the seedling id of the slice that established it.
+	var seeded: Object = _bare_chunk(Vector2i(4, 4))
+	var cell_local := Vector2i(16, 16)
+	var source := Vector2i(17, 16)
+	_forest_cell(seeded, cell_local)
+	_forest_cell(seeded, source)
+	_place_tree(seeded, source, 111111, TreeTypesScript.GROWTH_MAX)
+	var seeded_wx: int = ChunkCoordsScript.chunk_to_world_origin(Vector2i(4, 4)).x + cell_local.x
+	var seeded_wy: int = ChunkCoordsScript.chunk_to_world_origin(Vector2i(4, 4)).y + cell_local.y
+	var wanted_slice: int = _first_passing_slice(seeded_wx, seeded_wy, seed, 64)
+	var wanted_time: float = float(wanted_slice + 1) * TreeTypesScript.ESTABLISHMENT_INTERVAL
+	_check("establishment_slice_found", wanted_slice >= 0, "slice=%d" % wanted_slice)
+	if wanted_slice >= 0:
+		var step_result: Dictionary = TreeEcologyScript.catch_up(seeded, wanted_time)
+		var new_id: int = int(seeded.tree_id[_cell_index(cell_local)])
+		var expected_id: int = TreeTypesScript.seedling_id(seed, seeded_wx, seeded_wy, wanted_time)
+		_check("seed_source_establishes_tree", int(step_result.get("established", 0)) > 0
+			and new_id != TreeTypesScript.TREE_NONE,
+			"established=%d id=%d" % [int(step_result.get("established", 0)), new_id])
+		_check("new_tree_has_stable_identity", new_id == expected_id
+			and TreeTypesScript.is_valid_id(new_id), "id=%d expected=%d" % [new_id, expected_id])
+		_check("new_tree_differs_from_old_identity", new_id != int(felled.tree_id[ridge])
+			and new_id != ridge_id, "new=%d old=%d" % [new_id, ridge_id])
+
+	# --- Issue #34-A round 3: cross-chunk seed sources ----------------------
+	# (31,y) -> (32,y): the eastern border of chunk (0,0) into chunk (1,0).
+	var west: Object = _bare_chunk(Vector2i(0, 0))
+	var east: Object = _bare_chunk(Vector2i(1, 0))
+	_place_tree(west, Vector2i(31, 5), 610001, TreeTypesScript.GROWTH_MAX)
+	_forest_cell(east, Vector2i(0, 5))
+	var pair: Dictionary = {"0,0": west, "1,0": east}
+	var east_step: Dictionary = TreeEcologyScript.catch_up(east,
+		float(_first_passing_slice(32, 5, seed, 64) + 1) * TreeTypesScript.ESTABLISHMENT_INTERVAL,
+		seed, _chunk_provider(pair))
+	_check("east_border_seeded_from_west_chunk",
+		int(east.tree_id[_cell_index(Vector2i(0, 5))]) != TreeTypesScript.TREE_NONE
+		and int(east_step.get("unresolved", -1)) == 0,
+		"id=%d unresolved=%d" % [int(east.tree_id[_cell_index(Vector2i(0, 5))]),
+			int(east_step.get("unresolved", -1))])
+
+	# (-1,y) -> (0,y): negative coordinates, same absolute world-space rule.
+	var west_neg: Object = _bare_chunk(Vector2i(-1, 0))
+	var east_neg: Object = _bare_chunk(Vector2i(0, 0))
+	_place_tree(west_neg, Vector2i(31, 9), 610002, TreeTypesScript.GROWTH_MAX)
+	_forest_cell(east_neg, Vector2i(0, 9))
+	var pair_neg: Dictionary = {"-1,0": west_neg, "0,0": east_neg}
+	var neg_step: Dictionary = TreeEcologyScript.catch_up(east_neg,
+		float(_first_passing_slice(0, 9, seed, 64) + 1) * TreeTypesScript.ESTABLISHMENT_INTERVAL,
+		seed, _chunk_provider(pair_neg))
+	_check("negative_border_seeded_across_chunks",
+		int(east_neg.tree_id[_cell_index(Vector2i(0, 9))]) != TreeTypesScript.TREE_NONE
+		and int(neg_step.get("unresolved", -1)) == 0,
+		"id=%d" % int(east_neg.tree_id[_cell_index(Vector2i(0, 9))]))
+
+	# Vertical border: chunk (0,-1) local (5,31) -> chunk (0,0) local (5,0).
+	var north: Object = _bare_chunk(Vector2i(0, -1))
+	var south: Object = _bare_chunk(Vector2i(0, 0))
+	_place_tree(north, Vector2i(5, 31), 610003, TreeTypesScript.GROWTH_MAX)
+	_forest_cell(south, Vector2i(5, 0))
+	var pair_v: Dictionary = {"0,-1": north, "0,0": south}
+	var v_step: Dictionary = TreeEcologyScript.catch_up(south,
+		float(_first_passing_slice(5, 0, seed, 64) + 1) * TreeTypesScript.ESTABLISHMENT_INTERVAL,
+		seed, _chunk_provider(pair_v))
+	_check("vertical_border_seeded_across_chunks",
+		int(south.tree_id[_cell_index(Vector2i(5, 0))]) != TreeTypesScript.TREE_NONE
+		and int(v_step.get("unresolved", -1)) == 0,
+		"id=%d" % int(south.tree_id[_cell_index(Vector2i(5, 0))]))
+
+	# Simulating the two sides in either order must land on the same world. The
+	# provider is the time-aware view, so the second chunk never reads the first
+	# one's already-advanced state.
+	var order_ab: Array = _load_order_pair(["a", "b"], 240.0, seed)
+	var order_ba: Array = _load_order_pair(["b", "a"], 240.0, seed)
+	_check("chunk_load_order_independent", order_ab == order_ba,
+		"ab=%s ba=%s" % [str(order_ab.slice(2, 4)), str(order_ba.slice(2, 4))])
+	_check("load_order_fixture_really_established", int(order_ab[3]) > 1,
+		"trees_b=%d" % int(order_ab[3]))
+
+	# No mature neighbour, unsuitable ground and corruption all refuse to seed.
+	# The target sits ON the west border of chunk (2,2) so the only legal source
+	# is the immature tree across the chunk line in (1,2).
+	var sterile: Object = _bare_chunk(Vector2i(2, 2))
+	_forest_cell(sterile, Vector2i(0, 10))
+	var immature_west: Object = _bare_chunk(Vector2i(1, 2))
+	_place_tree(immature_west, Vector2i(31, 10), 610004, TreeTypesScript.GROWTH_MATURE - 1)
+	TreeEcologyScript.catch_up(sterile, 400.0, seed,
+		_chunk_provider({"1,2": immature_west, "2,2": sterile}))
+	_check("immature_neighbour_cannot_seed",
+		int(sterile.tree_id[_cell_index(Vector2i(0, 10))]) == TreeTypesScript.TREE_NONE, "no tree")
+
+	var bare_target: Object = _bare_chunk(Vector2i(2, 3))
+	_place_tree(bare_target, Vector2i(10, 10), 610005, TreeTypesScript.GROWTH_MAX)
+	TreeEcologyScript.catch_up(bare_target, 400.0)
+	_check("non_forest_target_cannot_be_seeded",
+		TreeEcologyScript.count_trees(bare_target) == 1, "trees=%d" % TreeEcologyScript.count_trees(bare_target))
+
+	var corrupt_target: Object = _bare_chunk(Vector2i(2, 4))
+	_forest_cell(corrupt_target, Vector2i(10, 10))
+	_place_tree(corrupt_target, Vector2i(11, 10), 610006, TreeTypesScript.GROWTH_MAX)
+	PlantEcologyScript.apply_corruption(corrupt_target, Vector2i(10, 10), 0)
+	TreeEcologyScript.catch_up(corrupt_target, 400.0)
+	_check("corrupted_target_cannot_be_seeded",
+		int(corrupt_target.tree_id[_cell_index(Vector2i(10, 10))]) == TreeTypesScript.TREE_NONE, "no tree")
+
+	var corrupt_source: Object = _bare_chunk(Vector2i(2, 5))
+	_forest_cell(corrupt_source, Vector2i(10, 10))
+	_place_tree(corrupt_source, Vector2i(11, 10), 610007, TreeTypesScript.GROWTH_MAX)
+	corrupt_source.corruption[_cell_index(Vector2i(11, 10))] = 1
+	TreeEcologyScript.catch_up(corrupt_source, 400.0)
+	_check("corrupted_source_cannot_seed",
+		int(corrupt_source.tree_id[_cell_index(Vector2i(10, 10))]) == TreeTypesScript.TREE_NONE, "no tree")
+
+	# "Unloaded" must never be read as "empty": an unavailable neighbour leaves
+	# the cell alone and is reported, instead of silently forbidding the tree.
+	var unknown_target: Object = _bare_chunk(Vector2i(0, 0))
+	_forest_cell(unknown_target, Vector2i(0, 5))
+	var unknown_step: Dictionary = TreeEcologyScript.catch_up(unknown_target, 400.0, seed,
+		_chunk_provider({}))
+	_check("unavailable_neighbour_is_not_empty",
+		int(unknown_step.get("unresolved", 0)) > 0
+		and int(unknown_target.tree_id[_cell_index(Vector2i(0, 5))]) == TreeTypesScript.TREE_NONE,
+		"unresolved=%d" % int(unknown_step.get("unresolved", 0)))
+
+	# Atomics: a rejected wood write must leave the tree untouched.
 	var atomic: Object = ChunkGeneratorScript.generate(Vector2i(0, 0), seed)
 	var ai: int = _find_tree(atomic)
 	var alocal: Vector2i = _local_of(ai)
@@ -371,20 +676,21 @@ func _unit_checks() -> void:
 		atomic, alocal, 11.0, _wood_commit(atomic)).get("ok", false)), "no tree remains")
 
 	# Cross-chunk: each chunk owns its own cell even at the border.
-	var west: Object = ChunkGeneratorScript.generate(Vector2i(0, 0), seed)
-	var east: Object = ChunkGeneratorScript.generate(Vector2i(1, 0), seed)
-	west.tree_id[_cell_index(Vector2i(31, 5))] = 424242
-	west.tree_growth[_cell_index(Vector2i(31, 5))] = 90
-	west.tree_roots[_cell_index(Vector2i(31, 5))] = 1
-	var east_attempt: Dictionary = TreeEcologyScript.prepare_chop(east, Vector2i(0, 5))
+	var west_own: Object = ChunkGeneratorScript.generate(Vector2i(0, 0), seed)
+	var east_own: Object = ChunkGeneratorScript.generate(Vector2i(1, 0), seed)
+	west_own.tree_id[_cell_index(Vector2i(31, 5))] = 424242
+	west_own.tree_growth[_cell_index(Vector2i(31, 5))] = 90
+	west_own.tree_roots[_cell_index(Vector2i(31, 5))] = 1
+	var east_attempt: Dictionary = TreeEcologyScript.prepare_chop(east_own, Vector2i(0, 5))
 	_check("cross_chunk_chunk_authority", not bool(east_attempt.get("ok", false))
-		and int(west.tree_id[_cell_index(Vector2i(31, 5))]) == 424242,
+		and int(west_own.tree_id[_cell_index(Vector2i(31, 5))]) == 424242,
 		str(east_attempt.get("reason", "")))
 
 	# Save channels: sparse ecology + full record + legacy payload.
 	var saved_eco: Dictionary = atomic.serialize_ecology()
 	var restored: Object = ChunkDataScript.new(Vector2i(0, 0))
-	_check("ecology_payload_has_trees", saved_eco.has("trees") and saved_eco.has("tree_version"),
+	_check("ecology_payload_has_trees", saved_eco.has("trees") and saved_eco.has("tree_version")
+		and saved_eco.has("tree_cursor"),
 		"version=%s" % str(saved_eco.get("tree_version", -1)))
 	_check("sparse_roundtrip", restored.call("deserialize_ecology", saved_eco, false)
 		and TreeEcologyScript.signature(restored) == TreeEcologyScript.signature(atomic),
@@ -393,11 +699,12 @@ func _unit_checks() -> void:
 	var full_restored: Object = ChunkDataScript.new()
 	_check("full_record_roundtrip", full_restored.call("deserialize", full, true, true, false)
 		and TreeEcologyScript.signature(full_restored) == TreeEcologyScript.signature(atomic)
-		and _wood_at(full_restored, alocal) == wood, "tree + wood survived")
+		and _wood_at(full_restored, alocal) == wood, "tree + cursor + wood survived")
 	var legacy: Dictionary = {"version": 1, "plants": [], "corrupted": [], "next_slice": -1.0}
 	var legacy_chunk: Object = ChunkDataScript.new(Vector2i(0, 0))
 	_check("legacy_payload_starts_without_trees", legacy_chunk.call("deserialize_ecology", legacy, true)
-		and TreeEcologyScript.count_trees(legacy_chunk) == 0, "rebuild by WorldSave")
+		and TreeEcologyScript.count_trees(legacy_chunk) == 0
+		and float(legacy_chunk.tree_next_slice) < 0.0, "rebuild by WorldSave")
 
 	# Chunk-level schema strictness, before the full WorldSave negative suite.
 	var missing_trees: Dictionary = saved_eco.duplicate()
@@ -408,6 +715,10 @@ func _unit_checks() -> void:
 	missing_version.erase("tree_version")
 	_check("chunk_current_root_requires_tree_version", not restored.call(
 		"deserialize_ecology", missing_version, false), "trees only")
+	var missing_cursor: Dictionary = saved_eco.duplicate()
+	missing_cursor.erase("tree_cursor")
+	_check("chunk_current_root_requires_cursor", not restored.call(
+		"deserialize_ecology", missing_cursor, false), "v2 without tree_cursor")
 	var wrong_version: Dictionary = saved_eco.duplicate()
 	wrong_version["tree_version"] = 999
 	_check("chunk_tree_version_mismatch_rejected", not restored.call(
@@ -416,6 +727,24 @@ func _unit_checks() -> void:
 	legacy_with_tree["trees"] = []
 	_check("legacy_chunk_with_tree_fields_rejected", not restored.call(
 		"deserialize_ecology", legacy_with_tree, true), "pre-tree + trees")
+	var v1_payload: Dictionary = saved_eco.duplicate()
+	v1_payload["tree_version"] = TreeTypesScript.LEGACY_SCHEMA_VERSION
+	v1_payload.erase("tree_cursor")
+	var v1_chunk: Object = ChunkDataScript.new(Vector2i(0, 0))
+	_check("v1_payload_migrates_with_save_time",
+		bool(v1_chunk.call("deserialize_ecology", v1_payload, false, 300.0, TreeTypesScript.LEGACY_SCHEMA_VERSION))
+		and absf(float(v1_chunk.tree_next_slice) - 300.0) < 0.001
+		and TreeEcologyScript.count_trees(v1_chunk) == TreeEcologyScript.count_trees(atomic),
+		"cursor=%.1f" % float(v1_chunk.tree_next_slice))
+	var v1_with_cursor: Dictionary = v1_payload.duplicate()
+	v1_with_cursor["tree_cursor"] = 40.0
+	_check("v1_payload_with_cursor_rejected", not restored.call(
+		"deserialize_ecology", v1_with_cursor, false), "v1 + tree_cursor")
+	var mismatched: Dictionary = saved_eco.duplicate()
+	_check("chunk_version_must_match_root", not restored.call(
+		"deserialize_ecology", mismatched, false, 0.0, TreeTypesScript.LEGACY_SCHEMA_VERSION),
+		"root=1 chunk=2")
+
 
 
 ## --- real colonist work cycle ---------------------------------------------
@@ -506,6 +835,70 @@ func _integration_checks() -> void:
 		"id=%d growth=%d" % [int(after.get("tree_id", 0)), int(after.get("growth", -1))])
 	_check("unload_reload_keeps_wood", after_wood == 5, "wood=%d" % after_wood)
 
+	# --- real streamer: replay must be independent of how time arrived ------
+	# Same world, same camera, same seed. Run A walks the clock in 20 s steps;
+	# run B jumps straight to the same world time and drains the backlog. The
+	# tree layer of the observed chunk must be byte-identical, and the replay
+	# clock must end on the requested boundary with nothing left unknown.
+	var stepped_run: Dictionary = await _replay_run(200.0, 10)
+	var jumped_run: Dictionary = await _replay_run(200.0, 1)
+	_check("streamer_step_and_jump_agree", stepped_run.get("signature", "-") == jumped_run.get("signature", "?"),
+		"step=%s jump=%s" % [str(stepped_run.get("signature", "-")).substr(0, 12),
+			str(jumped_run.get("signature", "?")).substr(0, 12)])
+	_check("streamer_cursor_follows_world_time",
+		absf(float(stepped_run.get("cursor", -1.0)) - 200.0) < 0.001
+		and absf(float(jumped_run.get("cursor", -1.0)) - 200.0) < 0.001,
+		"step=%.1f jump=%.1f" % [float(stepped_run.get("cursor", -1.0)),
+			float(jumped_run.get("cursor", -1.0))])
+	_check("streamer_replay_never_guessed_a_neighbour",
+		int(stepped_run.get("unresolved", -1)) == 0 and int(jumped_run.get("unresolved", -1)) == 0,
+		"step=%d jump=%d" % [int(stepped_run.get("unresolved", -1)),
+			int(jumped_run.get("unresolved", -1))])
+
+	# A paused world must not advance the clock or a single dispersal slice.
+	var pause_chunk: Object = _controller.call("chunk_data", Vector2i(1, 0))
+	var pause_cursor: float = float(pause_chunk.tree_next_slice) if pause_chunk != null else -2.0
+	var pause_time: float = float(_controller.call("simulation_time"))
+	_controller.call("set_simulation_paused", true)
+	await _wait_frames(60)
+	var paused_time: float = float(_controller.call("simulation_time"))
+	var paused_cursor: float = float(pause_chunk.tree_next_slice) if pause_chunk != null else -2.0
+	_controller.call("set_simulation_paused", false)
+	_check("paused_world_does_not_advance_tree_slices",
+		pause_chunk != null and absf(paused_time - pause_time) < 0.0001
+		and absf(paused_cursor - pause_cursor) < 0.0001,
+		"clock=%.3f->%.3f cursor=%.1f->%.1f" % [pause_time, paused_time, pause_cursor, paused_cursor])
+
+
+## Rebuild a fresh world, wait for it, then advance `target_time` in `steps`
+## equal chunks. Returns the tree signature/cursor of chunk (1,0) plus the number
+## of neighbour queries the replay could not answer.
+func _replay_run(target_time: float, steps: int) -> Dictionary:
+	_controller.call("start_new_world", SLOT_REPLAY)
+	var ready: bool = await _wait_until(func() -> bool: return _queue_empty(), 900)
+	if not ready:
+		return {"signature": "-", "cursor": -1.0, "unresolved": -1}
+	_controller.call("debug_move_camera", Vector2(528.0, 88.0))
+	var resident: bool = await _wait_until(func() -> bool: return _tile_available(Vector2i(40, 5)), 900)
+	if not resident:
+		return {"signature": "-", "cursor": -1.0, "unresolved": -1}
+	var step: float = target_time / float(maxi(1, steps))
+	for i in steps:
+		_controller.call("debug_advance_ecology", step, true)
+	# The shipped loop is bounded per tick; drain whatever a single jump could
+	# not finish so the comparison is about the final state, not the budget.
+	var drained: Dictionary = _controller.call("debug_tree_drain", 0.0)
+	var data: Object = _controller.call("chunk_data", Vector2i(1, 0))
+	if data == null:
+		return {"signature": "-", "cursor": -1.0, "unresolved": -1}
+	var report: Dictionary = _controller.call("ecology_report")
+	return {
+		"signature": TreeEcologyScript.signature(data),
+		"cursor": float(data.tree_next_slice),
+		"unresolved": int(report.get("tree_unresolved_total", -1)),
+		"backlog": int(drained.get("backlog", -1)),
+	}
+
 
 func _persist_write() -> void:
 	# Own this slot explicitly: save_slot(other) would first commit the default
@@ -520,10 +913,18 @@ func _persist_write() -> void:
 	_check("write_chunk_resident", resident, "")
 	if not resident:
 		return
+	# Give the chunk a real dispersal history before saving, so the persisted
+	# cursor is a meaningful boundary rather than the "never simulated" -1.
+	_controller.call("debug_advance_ecology", 200.0, true)
+	var drained: Dictionary = _controller.call("debug_tree_drain", 0.0)
+	_check("write_tree_replay_drained", int(drained.get("backlog", -1)) == 0,
+		"backlog=%d" % int(drained.get("backlog", -1)))
 	var planted: bool = bool(_controller.call("debug_set_tree", TARGET_TREE, 987654, 100))
 	await _wait_frames(20)
 	var result: Dictionary = _controller.call("chop_tree", TARGET_TREE)
 	_check("write_chop_ok", planted and bool(result.get("ok", false)), str(result.get("reason", "")))
+	var owner: Object = _controller.call("chunk_data", Vector2i(1, 0))
+	var cursor_at_save: float = float(owner.tree_next_slice) if owner != null else -2.0
 	var saved: bool = bool(_controller.call("save_slot", SLOT))
 	_check("write_save_ok", saved, str(_controller.call("last_save_error")))
 	var expected: Dictionary = {
@@ -532,6 +933,7 @@ func _persist_write() -> void:
 		"tree_id": TreeTypesScript.TREE_NONE,
 		"wood": 5,
 		"world_time": _controller.call("simulation_time"),
+		"tree_cursor": cursor_at_save,
 	}
 	var f: FileAccess = FileAccess.open(EXPECTED_PATH, FileAccess.WRITE)
 	if f != null:
@@ -577,6 +979,20 @@ func _persist_read() -> void:
 	var root: Dictionary = _read_slot_root(str(expected.get("slot", SLOT)))
 	_check("root_has_tree_version", int(root.get("tree_version", -1)) == TreeTypesScript.SCHEMA_VERSION,
 		"tree_version=%d" % int(root.get("tree_version", -1)))
+	var cursor_in_file: float = _saved_tree_cursor(root, Vector2i(1, 0))
+	var cursor_expected: float = float(expected.get("tree_cursor", -2.0))
+	_check("saved_chunk_carries_disperal_cursor",
+		cursor_in_file >= 0.0 and cursor_expected >= 0.0
+		and absf(cursor_in_file - cursor_expected) < 0.001,
+		"file=%.1f written=%.1f" % [cursor_in_file, cursor_expected])
+	var reloaded_cursor: float = -2.0
+	var reloaded_chunk: Object = _controller.call("chunk_data", Vector2i(1, 0))
+	if reloaded_chunk != null:
+		reloaded_cursor = float(reloaded_chunk.tree_next_slice)
+	_check("restart_resumes_cursor_at_or_after_saved_slice",
+		reloaded_cursor >= cursor_expected - 0.001
+		and absf(reloaded_cursor - TreeTypesScript.slice_boundary(reloaded_cursor)) < 0.001,
+		"reloaded=%.1f saved=%.1f" % [reloaded_cursor, cursor_expected])
 	_check("root_world_time_preserved", absf(float(root.get("world_time", -1.0))
 		- float(expected.get("world_time", 0.0))) < 0.001, "time=%s" % str(root.get("world_time", -1.0)))
 
@@ -628,12 +1044,16 @@ func _migration_checks() -> void:
 	if not (chunks_v is Array) or (chunks_v as Array).is_empty():
 		return
 	var strippable: bool = false
+	# Keep the untouched current-format file: the tree sub-schema v1 migration
+	# below downgrades THIS save instead of writing a second one.
+	var current_root: Dictionary = root.duplicate(true)
 	for row in (chunks_v as Array):
 		var eco: Variant = (row as Dictionary).get("ecology", null)
 		if eco is Dictionary and (eco as Dictionary).has("trees"):
 			strippable = true
 			(eco as Dictionary).erase("trees")
 			(eco as Dictionary).erase("tree_version")
+			(eco as Dictionary).erase("tree_cursor")
 	root.erase("tree_version")
 	_check("migration_tree_fields_stripped", strippable, "root + every chunk ecology")
 	_check("migration_legacy_file_written", _write_slot_json(SLOT_MIGRATION, root), "pre-tree v4 file")
@@ -696,6 +1116,86 @@ func _migration_checks() -> void:
 	_check("migration_world_time_preserved", absf(float(loaded.get("world_time", -1.0))
 		- float(root.get("world_time", 0.0))) < 0.001, "time=%s" % str(loaded.get("world_time", -1.0)))
 
+	# --- tree sub-schema v1 -> v2 migration --------------------------------
+	# A save written before the dispersal cursor existed: root says 1, every
+	# chunk says 1, `trees` is present, `tree_cursor` is absent. The rule is
+	# explicit -- keep the saved trees, restart the replay at the file's own
+	# world time -- and the file must never be read as "a brand new forest".
+	var v1_root: Dictionary = current_root.duplicate(true)
+	v1_root["tree_version"] = TreeTypesScript.LEGACY_SCHEMA_VERSION
+	# A save taken at a later moment, so the migration rule ("restart the replay
+	# at the file's own world time") is observable instead of collapsing to 0.
+	v1_root["world_time"] = 600.0
+	var downgraded: int = 0
+	for row in (v1_root.get("modified_chunks", []) as Array):
+		var eco_v: Variant = (row as Dictionary).get("ecology", null)
+		if not (eco_v is Dictionary):
+			continue
+		var eco: Dictionary = eco_v as Dictionary
+		if not eco.has("trees"):
+			continue
+		eco["tree_version"] = TreeTypesScript.LEGACY_SCHEMA_VERSION
+		eco.erase("tree_cursor")
+		downgraded += 1
+	_check("v1_migration_fixture_written", downgraded > 0
+		and _write_slot_json(SLOT_V1, v1_root), "chunks=%d" % downgraded)
+	var ws_v1: Object = WorldSaveScript.new(SLOT_V1)
+	var loaded_v1: Dictionary = ws_v1.call("load_world")
+	_check("v1_migration_load_ok", bool(loaded_v1.get("ok", false)),
+		str(loaded_v1.get("error", "")))
+	if bool(loaded_v1.get("ok", false)):
+		var saved_time: float = float(v1_root.get("world_time", 0.0))
+		var expected_cursor: float = TreeTypesScript.slice_boundary(saved_time)
+		var v1_key: String = "-"
+		var v1_chunk: Object = null
+		for key_v in ws_v1.call("modified_keys"):
+			var candidate: Object = ws_v1.call("load_modified_chunk", str(key_v))
+			if candidate != null and TreeEcologyScript.count_trees(candidate) > 0:
+				v1_chunk = candidate
+				v1_key = str(key_v)
+				break
+		_check("v1_migration_keeps_saved_trees", v1_chunk != null, "key=%s" % v1_key)
+		if v1_chunk != null:
+			var expected_trees: int = -1
+			for row in (v1_root.get("modified_chunks", []) as Array):
+				var entry: Dictionary = row as Dictionary
+				var coords: Array = entry.get("coord", []) as Array
+				if coords.size() != 2:
+					continue
+				if int(coords[0]) != (v1_chunk.coord as Vector2i).x \
+						or int(coords[1]) != (v1_chunk.coord as Vector2i).y:
+					continue
+				var eco_v: Variant = entry.get("ecology", null)
+				if eco_v is Dictionary:
+					expected_trees = ((eco_v as Dictionary).get("trees", []) as Array).size()
+			_check("v1_migration_adopts_exactly_the_saved_trees",
+				expected_trees >= 0 and TreeEcologyScript.count_trees(v1_chunk) == expected_trees,
+				"saved=%d adopted=%d" % [expected_trees, TreeEcologyScript.count_trees(v1_chunk)])
+			_check("v1_migration_cursor_from_save_time",
+				absf(float(v1_chunk.tree_next_slice) - expected_cursor) < 0.001,
+				"cursor=%.1f expected=%.1f" % [float(v1_chunk.tree_next_slice), expected_cursor])
+			_check("v1_migration_marks_chunk_for_upgrade", bool(v1_chunk.ecology_dirty), "dirty=true")
+			_check("v1_migration_no_tree_on_blocked_cells", _no_tree_on_blocked(v1_chunk),
+				"corrupted/non-forest empty")
+		_check("v1_migration_reports_current_schema",
+			int(loaded_v1.get("tree_version", -1)) == TreeTypesScript.SCHEMA_VERSION
+			and int(loaded_v1.get("tree_version_saved", -1)) == TreeTypesScript.LEGACY_SCHEMA_VERSION,
+			"saved=%s current=%s" % [str(loaded_v1.get("tree_version_saved", "?")),
+				str(loaded_v1.get("tree_version", "?"))])
+
+
+## True when no corrupted cell and no non-forest cell carries a tree or any
+## residual growth state.
+func _no_tree_on_blocked(data: Object) -> bool:
+	for i in TreeEcologyScript.CELL_COUNT:
+		var blocked: bool = int(data.corruption[i]) != 0 \
+			or int(data.tiles[i]) != TreeTypesScript.TERRAIN_FOREST
+		if blocked and (int(data.tree_id[i]) != TreeTypesScript.TREE_NONE
+				or int(data.tree_growth[i]) != 0 or int(data.tree_roots[i]) != 0
+				or float(data.tree_updated[i]) != 0.0):
+			return false
+	return true
+
 
 ## --- WorldSave tree schema negative suite ----------------------------------
 
@@ -739,10 +1239,14 @@ func _schema_checks() -> void:
 	_negative_schema("missing_trees", base, "missing_trees")
 	_negative_schema("only_tree_version", base, "only_tree_version")
 	_negative_schema("only_trees", base, "only_trees")
+	_negative_schema("missing_cursor", base, "missing_cursor")
 	_negative_schema("chunk_version_mismatch", base, "chunk_version_mismatch")
 	_negative_schema("legacy_root_with_trees", base, "legacy_root_with_trees")
 	_negative_schema("root_version_mismatch", base, "root_version_mismatch")
 	_negative_schema("tree_without_ecology_marker", base, "tree_without_ecology_marker")
+	_negative_schema("v1_root_with_v2_chunks", base, "v1_root_with_v2_chunks")
+	_negative_schema("v1_chunk_with_cursor", base, "v1_chunk_with_cursor")
+	_negative_schema("v1_chunk_missing_trees", base, "v1_chunk_missing_trees")
 
 
 func _negative_schema(tag: String, base: Dictionary, kind: String) -> void:
@@ -759,6 +1263,10 @@ func _negative_schema(tag: String, base: Dictionary, kind: String) -> void:
 			eco.erase("trees")
 		"only_trees":
 			eco.erase("tree_version")
+		"missing_cursor":
+			# Current format with a forest but no clock: must be refused, never
+			# read as "a chunk that was never simulated".
+			eco.erase("tree_cursor")
 		"chunk_version_mismatch":
 			eco["tree_version"] = 999
 		# A root that predates trees must not ship tree bytes: that combination
@@ -770,6 +1278,23 @@ func _negative_schema(tag: String, base: Dictionary, kind: String) -> void:
 			payload["tree_version"] = 999
 		"tree_without_ecology_marker":
 			payload.erase("ecology_version")
+		# Root declares v1 (no cursor) while the chunks still carry the current
+		# format. Silently reinterpreting either side would change the replay.
+		"v1_root_with_v2_chunks":
+			payload["tree_version"] = TreeTypesScript.LEGACY_SCHEMA_VERSION
+		"v1_chunk_with_cursor":
+			payload["tree_version"] = TreeTypesScript.LEGACY_SCHEMA_VERSION
+			for row in chunks:
+				var c: Dictionary = (row as Dictionary).get("ecology", {}) as Dictionary
+				c["tree_version"] = TreeTypesScript.LEGACY_SCHEMA_VERSION
+				c["tree_cursor"] = 40.0
+		"v1_chunk_missing_trees":
+			payload["tree_version"] = TreeTypesScript.LEGACY_SCHEMA_VERSION
+			for row in chunks:
+				var c2: Dictionary = (row as Dictionary).get("ecology", {}) as Dictionary
+				c2["tree_version"] = TreeTypesScript.LEGACY_SCHEMA_VERSION
+				c2.erase("tree_cursor")
+				c2.erase("trees")
 	var slot: String = "issue34a_bad_" + tag
 	_check("schema_bad_written_" + tag, _write_slot_json(slot, payload), slot)
 	var ws: Object = WorldSaveScript.new(slot)
@@ -784,6 +1309,24 @@ func _negative_schema(tag: String, base: Dictionary, kind: String) -> void:
 
 func _local_of_tile(world_tile: Vector2i) -> Vector2i:
 	return ChunkCoordsScript.world_to_local_tile(world_tile)
+
+## Persisted dispersal cursor of one chunk record, read straight out of the
+## save file. Returns -1 when the record (or its cursor) is missing, so the
+## caller can tell "absent" from a legal 0.0.
+func _saved_tree_cursor(root: Dictionary, coord: Vector2i) -> float:
+	for row in (root.get("modified_chunks", []) as Array):
+		var entry: Dictionary = row as Dictionary
+		var coords: Array = entry.get("coord", []) as Array
+		if coords.size() != 2 or int(coords[0]) != coord.x or int(coords[1]) != coord.y:
+			continue
+		var eco: Variant = entry.get("ecology", null)
+		if not (eco is Dictionary):
+			return -1.0
+		if not (eco as Dictionary).has("tree_cursor"):
+			return -1.0
+		return float((eco as Dictionary).get("tree_cursor"))
+	return -1.0
+
 
 func _read_slot_root(slot: String) -> Dictionary:
 	var path: String = "user://saves/%s/world.json" % slot

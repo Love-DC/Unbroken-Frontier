@@ -2761,6 +2761,22 @@ func debug_ecology_drain(seconds: float = 0.0, max_rounds: int = 4096) -> Dictio
 	return result
 
 
+## Test-only: drain the TREE catch-up until no chunk still owes a dispersal
+## slice. Kept separate from debug_ecology_drain() because the two layers have
+## independent budgets and backlogs: the plant layer being caught up says nothing
+## about a tree replay that is still walking through its own history.
+func debug_tree_drain(seconds: float = 0.0, max_rounds: int = 4096) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("drain_trees_at"):
+		return {"ok": false}
+	if seconds > 0.0 and simulation_clock != null:
+		simulation_clock.call("advance", seconds)
+	_ecology_timer = 0.0
+	var result: Dictionary = _streamer.call("drain_trees_at", simulation_time(), max_rounds)
+	result["ok"] = true
+	result["world_time"] = simulation_time()
+	return result
+
+
 ## Test-only: first cell inside the rectangle whose plant matches `wanted`.
 ## `wanted = "young"` finds a plant below its maturity threshold, which is how a
 ## dispersal seedling is identified without exposing the dispersal internals.

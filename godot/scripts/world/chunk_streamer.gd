@@ -35,6 +35,7 @@ const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
+const TreeHistoryViewScript = preload("res://scripts/world/tree_history_view.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 
 const LOAD_RADIUS: int = 3
@@ -107,6 +108,11 @@ const ECOLOGY_CHUNKS_PER_TICK: int = 2
 ## world-time backlog is.
 const MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK: int = 2
 const MAX_HISTORY_VIEW_SLICES_PER_TICK: int = ECOLOGY_CHUNKS_PER_TICK * MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK
+## Tree dispersal is replayed on the same bounded budget as plants: at most two
+## slices per ticked chunk, and the 3x3 neighbour view advances one slice per
+## target slice, so a tick can never turn into an unbounded catch-up.
+const TREE_SLICES_PER_CHUNK_TICK: int = 2
+const TREE_SLICES_PER_TICK: int = ECOLOGY_CHUNKS_PER_TICK * TREE_SLICES_PER_CHUNK_TICK
 var _ecology_cursor: int = 0
 var _ecology_ticks: int = 0
 var _ecology_grown_total: int = 0
@@ -122,6 +128,20 @@ var _ecology_history: Object = null
 var _ecology_history_by_chunk: Dictionary = {}
 var _ecology_history_created_total: int = 0
 var _ecology_history_budget_deferred_total: int = 0
+## Tree equivalents. A tree replay view is time-aware for the same reason the
+## plant one is: a historical slice must observe a neighbour at that slice's
+## simulated time, never at the replay's wall-clock time.
+var _tree_history_by_chunk: Dictionary = {}
+var _tree_history_created_total: int = 0
+var _tree_history_budget_deferred_total: int = 0
+var _tree_history: Object = null
+var _tree_grown_total: int = 0
+var _tree_established_total: int = 0
+var _tree_unresolved_total: int = 0
+## Lazily built noise field for the single-cell baseline lookup. Rebuilding a
+## FastNoiseLite per query would make the live seed check the slowest part of a
+## tick; the field itself is immutable.
+var _baseline_tree_noise: FastNoiseLite = null
 ## Deterministic baselines are immutable and expensive to regenerate, so the
 ## replay view copies from this cache instead of running generate() for every
 ## neighbour on every ecology tick. It is a bounded LRU: exploring an unlimited
@@ -941,6 +961,15 @@ func update_ecology(world_time: float) -> Dictionary:
 		"initialized": 0,
 		"active_chunks": _active.size(),
 		"trees_grown": 0,
+		"trees_established": 0,
+		"trees_cleared": 0,
+		"tree_slices": 0,
+		"tree_backlog": 0,
+		"tree_unresolved": 0,
+		"tree_initialized": 0,
+		"tree_history_slices": 0,
+		"tree_history_created": 0,
+		"tree_history_budget_deferred": 0,
 		"history_slices": 0,
 		"history_budget": MAX_HISTORY_VIEW_SLICES_PER_TICK,
 		"history_view_created": 0,
@@ -954,6 +983,7 @@ func update_ecology(world_time: float) -> Dictionary:
 	var processed: int = 0
 	var scanned: int = 0
 	var history_budget: int = MAX_HISTORY_VIEW_SLICES_PER_TICK
+	var tree_budget: int = TREE_SLICES_PER_TICK
 	while processed < ECOLOGY_CHUNKS_PER_TICK and scanned < keys.size():
 		var key: String = str(keys[_ecology_cursor % keys.size()])
 		_ecology_cursor = (_ecology_cursor + 1) % keys.size()
@@ -963,9 +993,9 @@ func update_ecology(world_time: float) -> Dictionary:
 			continue
 		processed += 1
 		var used: int = _tick_ecology_chunk(data_v as Object, world_time, stats, history_budget)
-		var tree_step: Dictionary = TreeEcologyScript.catch_up(data_v as Object, world_time)
-		stats["trees_grown"] = int(stats["trees_grown"]) + int(tree_step.get("grown", 0))
+		var tree_used: int = _tick_tree_chunk(data_v as Object, world_time, stats, tree_budget)
 		history_budget = maxi(0, history_budget - used)
+		tree_budget = maxi(0, tree_budget - tree_used)
 	_prune_ecology_history()
 	_ecology_last_stats = stats
 	return stats
@@ -986,6 +1016,15 @@ func update_ecology_all(world_time: float) -> Dictionary:
 		"initialized": 0,
 		"active_chunks": _active.size(),
 		"trees_grown": 0,
+		"trees_established": 0,
+		"trees_cleared": 0,
+		"tree_slices": 0,
+		"tree_backlog": 0,
+		"tree_unresolved": 0,
+		"tree_initialized": 0,
+		"tree_history_slices": 0,
+		"tree_history_created": 0,
+		"tree_history_budget_deferred": 0,
 		"all_chunks": true,
 		"history_slices": 0,
 		"history_budget": MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK * _active.size(),
@@ -1002,8 +1041,7 @@ func update_ecology_all(world_time: float) -> Dictionary:
 		if data_v == null:
 			continue
 		_tick_ecology_chunk(data_v as Object, world_time, stats, MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK)
-		var tree_step_all: Dictionary = TreeEcologyScript.catch_up(data_v as Object, world_time)
-		stats["trees_grown"] = int(stats["trees_grown"]) + int(tree_step_all.get("grown", 0))
+		_tick_tree_chunk(data_v as Object, world_time, stats, TREE_SLICES_PER_CHUNK_TICK)
 	_prune_ecology_history()
 	_ecology_last_stats = stats
 	return stats
@@ -1013,6 +1051,12 @@ func _prune_ecology_history() -> void:
 	for key in _ecology_history_by_chunk.keys():
 		if not _active.has(str(key)):
 			_ecology_history_by_chunk.erase(str(key))
+	# A tree replay view belongs to the chunk object that owned it; once that
+	# chunk is no longer resident the view must go too, otherwise the shadow
+	# baselines of a whole explored map would stay alive.
+	for key in _tree_history_by_chunk.keys():
+		if not _active.has(str(key)):
+			_tree_history_by_chunk.erase(str(key))
 
 
 ## Returns how many historical neighbour slices this chunk consumed. The
@@ -1099,6 +1143,235 @@ func _tick_ecology_chunk(data: Object, world_time: float, stats: Dictionary, his
 		_refresh_plant_tile(Vector2i(origin.x + idx % CoordsScript.CHUNK_SIZE, origin.y + int(idx / CoordsScript.CHUNK_SIZE)))
 	stats["chunks"] = int(stats["chunks"]) + 1
 	return history_slices
+
+
+## Advance one chunk's tree layer to `world_time`, replaying the dispersal slices
+## it still owes. Returns how many slices it used from the tick's tree budget.
+##
+## The chunk's own `tree_next_slice` decides whether this is a live tick or a
+## replay. A live tick reads neighbours from their current state, which is safe
+## because no resident chunk can be ahead of `world_time`. A replay must observe
+## neighbours at each slice's own simulated time, so it runs through the
+## TreeHistoryView in lockstep; if that view cannot reach the chunk's cursor this
+## tick, the chunk is left alone instead of being advanced against stale
+## neighbour state.
+func _tick_tree_chunk(data: Object, world_time: float, stats: Dictionary,
+		history_budget: int = TREE_SLICES_PER_CHUNK_TICK) -> int:
+	var cursor: float = float(data.tree_next_slice)
+	if cursor < 0.0:
+		cursor = 0.0
+	var historical: bool = cursor + TreeTypesScript.ESTABLISHMENT_INTERVAL \
+		<= world_time + TreeEcologyScript.TIME_EPSILON
+	var provider: Callable
+	var history: Object = null
+	var history_created: int = 0
+	if historical:
+		var budget: int = mini(history_budget, TREE_SLICES_PER_CHUNK_TICK)
+		var created_before: int = _tree_history_created_total
+		history = _prepare_tree_history(data)
+		history_created = _tree_history_created_total - created_before
+		history.call("begin_tick", budget)
+		# A reloaded chunk can carry a nonzero cursor while its fresh view still
+		# sits at t=0. Bring the view to that cursor in bounded slices first and
+		# do not touch the target until the two clocks agree.
+		if float(history.call("clock")) < cursor - TreeEcologyScript.TIME_EPSILON:
+			history.call("advance_to", cursor, budget)
+		provider = Callable(self, "tree_cell_anywhere_at")
+	else:
+		_tree_history = null
+		provider = Callable(self, "tree_cell_anywhere")
+	if history != null and (float(history.call("clock")) < cursor - TreeEcologyScript.TIME_EPSILON \
+			or int(history.call("remaining_tick_budget")) <= 0):
+		stats["tree_history_slices"] = int(stats["tree_history_slices"]) \
+			+ int(history.call("last_tick_slices"))
+		stats["tree_history_created"] = int(stats["tree_history_created"]) + history_created
+		if bool(history.call("last_tick_budget_exhausted")):
+			stats["tree_history_budget_deferred"] = int(stats["tree_history_budget_deferred"]) + 1
+			_tree_history_budget_deferred_total += 1
+		return 0
+	var allowance: int = TREE_SLICES_PER_CHUNK_TICK
+	if history != null:
+		allowance = mini(allowance, int(history.call("remaining_tick_budget")))
+	var step: Dictionary = TreeEcologyScript.catch_up(data, world_time,
+		CoordsScript.SEED, provider, allowance)
+	if history != null:
+		stats["tree_history_slices"] = int(stats["tree_history_slices"]) \
+			+ int(history.call("last_tick_slices"))
+		stats["tree_history_created"] = int(stats["tree_history_created"]) + history_created
+		if bool(history.call("last_tick_budget_exhausted")):
+			stats["tree_history_budget_deferred"] = int(stats["tree_history_budget_deferred"]) + 1
+			_tree_history_budget_deferred_total += 1
+	var grown: int = int(step.get("grown", 0))
+	var established: int = int(step.get("established", 0))
+	stats["trees_grown"] = int(stats["trees_grown"]) + grown
+	stats["trees_established"] = int(stats["trees_established"]) + established
+	stats["trees_cleared"] = int(stats["trees_cleared"]) + int(step.get("cleared", 0))
+	stats["tree_slices"] = int(stats["tree_slices"]) + int(step.get("slices", 0))
+	stats["tree_backlog"] = int(stats["tree_backlog"]) + int(step.get("backlog", 0))
+	stats["tree_unresolved"] = int(stats["tree_unresolved"]) + int(step.get("unresolved", 0))
+	if bool(step.get("initialized", false)):
+		stats["tree_initialized"] = int(stats["tree_initialized"]) + 1
+	_tree_grown_total += grown
+	_tree_established_total += established
+	_tree_unresolved_total += int(step.get("unresolved", 0))
+	if established > 0 or int(step.get("cleared", 0)) > 0:
+		# A new or removed individual changes the overlay; growth alone does not
+		# (both atlas variants are already drawn per cell).
+		if _tree_view != null and _tree_view.has_method("apply_chunk"):
+			_tree_view.call("apply_chunk", data)
+	return int(step.get("slices", 0))
+
+
+## Current-state tree lookup. Used on live ticks, by the HUD and by tests. Seed
+## dispersal is a world-space neighbourhood, so a source may sit one tile outside
+## the chunk being simulated; this resolves it without letting load order change
+## the answer: live data if we have it, the saved record if the chunk was
+## modified, and otherwise the deterministic baseline that generate() would have
+## written for that single cell.
+func tree_cell_anywhere(world_tile: Vector2i) -> Dictionary:
+	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var key: String = CoordsScript.chunk_key(coord)
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+	var data_v: Variant = _active.get(key, null)
+	if data_v == null:
+		data_v = _cached.get(key, null)
+	if data_v != null:
+		return _tree_cell_of(data_v as Object, idx)
+	if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") \
+			and bool(_disk_provider.call("has_modified_chunk", key)):
+		var saved: Object = _disk_provider.call("load_modified_chunk", key)
+		if saved != null:
+			return _tree_cell_of(saved, idx)
+	return _baseline_tree_cell(world_tile)
+
+
+## Time-aware neighbour lookup used by historical dispersal slices. The view is
+## prepared for the chunk currently being ticked, so replayed slices see the
+## neighbour at their own simulated time rather than at the replay's clock.
+func tree_cell_anywhere_at(world_tile: Vector2i, at_time: float) -> Dictionary:
+	if _tree_history == null:
+		return tree_cell_anywhere(world_tile)
+	return (_tree_history as Object).call("cell_at", world_tile, at_time) as Dictionary
+
+
+func _tree_cell_of(chunk: Object, idx: int) -> Dictionary:
+	var id: int = int(chunk.tree_id[idx])
+	var growth: int = int(chunk.tree_growth[idx])
+	return {
+		"available": true,
+		"tree_id": id,
+		"growth": growth,
+		"mature": id != TreeTypesScript.TREE_NONE and growth >= TreeTypesScript.GROWTH_MATURE,
+		"corrupted": int(chunk.corruption[idx]) != 0,
+	}
+
+
+## The single cell that ChunkGenerator + TreeEcology.fill_chunk would produce,
+## computed directly instead of generating all 1024 cells of a chunk nobody has
+## touched yet. Kept in lockstep with fill_chunk(): same corruption test, same
+## clearing, same density roll.
+func _baseline_tree_cell(world_tile: Vector2i) -> Dictionary:
+	var world_seed: int = CoordsScript.SEED
+	if PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
+		return {"available": true, "tree_id": TreeTypesScript.TREE_NONE,
+			"growth": 0, "mature": false, "corrupted": true}
+	var terrain: int = GeneratorScript.tile_id_at_world(world_tile.x, world_tile.y, world_seed)
+	if terrain != TreeTypesScript.TERRAIN_FOREST:
+		return {"available": true, "tree_id": TreeTypesScript.TREE_NONE,
+			"growth": 0, "mature": false, "corrupted": false}
+	if _baseline_tree_noise == null:
+		_baseline_tree_noise = FastNoiseLite.new()
+		_baseline_tree_noise.seed = world_seed + TreeTypesScript.SEED_TREE_DISTRIBUTION
+		_baseline_tree_noise.frequency = TreeTypesScript.TREE_FREQUENCY
+	var patch: float = _baseline_tree_noise.get_noise_2d(float(world_tile.x), float(world_tile.y))
+	if patch < -0.15:
+		return {"available": true, "tree_id": TreeTypesScript.TREE_NONE,
+			"growth": 0, "mature": false, "corrupted": false}
+	var density: float = TreeTypesScript.TREE_DENSITY * (0.6 + 0.4 * (patch * 0.5 + 0.5))
+	if TreeTypesScript.roll(world_seed, world_tile.x, world_tile.y,
+			TreeTypesScript.TREE_SALT_DENSITY) >= density:
+		return {"available": true, "tree_id": TreeTypesScript.TREE_NONE,
+			"growth": 0, "mature": false, "corrupted": false}
+	var growth: int = int(round(lerpf(float(TreeTypesScript.GROWTH_MATURE),
+		float(TreeTypesScript.GROWTH_MAX),
+		TreeTypesScript.roll(world_seed, world_tile.x, world_tile.y, TreeTypesScript.TREE_SALT_GROWTH))))
+	return {
+		"available": true,
+		"tree_id": TreeTypesScript.stable_id(world_seed, world_tile.x, world_tile.y),
+		"growth": growth,
+		"mature": growth >= TreeTypesScript.GROWTH_MATURE,
+		"corrupted": false,
+	}
+
+
+## Return the persistent deterministic replay view for one target chunk.
+## Terrain and corruption come from live/saved chunks because they are persistent
+## world facts; tree channels come from the generated baseline, so a neighbour
+## cannot leak future trees into the past. The view is reused across every tick
+## of this target's backlog and dropped on unload/replacement.
+func _prepare_tree_history(data: Object) -> Object:
+	var key: String = CoordsScript.chunk_key(data.coord)
+	var entry_v: Variant = _tree_history_by_chunk.get(key, null)
+	if entry_v != null:
+		var entry: Dictionary = entry_v as Dictionary
+		if entry.get("owner", null) == data and entry.get("view", null) != null:
+			_tree_history = entry.get("view", null) as Object
+			return _tree_history
+		_tree_history_by_chunk.erase(key)
+	var view: Object = TreeHistoryViewScript.new(CoordsScript.SEED)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			view.call("add_chunk", _tree_origin_for(data.coord + Vector2i(dx, dy)))
+	_tree_history_by_chunk[key] = {"view": view, "owner": data}
+	_tree_history_created_total += 1
+	_tree_history = view
+	return view
+
+
+func _tree_origin_for(coord: Vector2i) -> Object:
+	var key: String = CoordsScript.chunk_key(coord)
+	var origin: Object = _ecology_origin_for(coord)
+	var baseline_v: Variant = _ecology_baseline_cache.get(key, null)
+	if not (baseline_v is Object):
+		return origin
+	var baseline: Object = baseline_v as Object
+	origin.tree_id = (baseline.tree_id as PackedInt64Array).duplicate()
+	origin.tree_growth = (baseline.tree_growth as PackedByteArray).duplicate()
+	origin.tree_roots = (baseline.tree_roots as PackedByteArray).duplicate()
+	origin.tree_updated = (baseline.tree_updated as PackedFloat32Array).duplicate()
+	origin.tree_next_slice = 0.0
+	# Live/saved corruption is a persistent fact: a cell that was corrupted must
+	# not start the replay holding a template tree.
+	for idx in TreeEcologyScript.CELL_COUNT:
+		if int(origin.corruption[idx]) != 0:
+			TreeEcologyScript.clear_tree(origin, idx)
+	return origin
+
+
+## Drain the tree catch-up for every active chunk at `world_time`, exactly the
+## bounded shipped path repeated until nothing is owed. Verification uses this to
+## observe "the forest caught up deterministically" without a second, unbounded
+## implementation.
+func drain_trees_at(world_time: float, max_rounds: int = 4096) -> Dictionary:
+	var rounds: int = 0
+	var established: int = 0
+	var slices: int = 0
+	var backlog: int = 0
+	var unresolved: int = 0
+	while rounds < max_rounds:
+		var before: int = _tree_established_total + _tree_grown_total
+		var stats: Dictionary = update_ecology_all(world_time)
+		rounds += 1
+		established += int(stats.get("trees_established", 0))
+		slices += int(stats.get("tree_slices", 0))
+		backlog = int(stats.get("tree_backlog", 0))
+		unresolved += int(stats.get("tree_unresolved", 0))
+		if backlog == 0 and int(stats.get("tree_slices", 0)) == 0 \
+				and _tree_established_total + _tree_grown_total == before:
+			break
+	return {"rounds": rounds, "established": established, "slices": slices,
+		"backlog": backlog, "unresolved": unresolved}
 
 
 ## Current-state lookup for the live game, HUD and tests. Seed dispersal is a
@@ -1335,6 +1608,13 @@ func ecology_stats() -> Dictionary:
 	out["history_views"] = _ecology_history_by_chunk.size()
 	out["history_view_created_total"] = _ecology_history_created_total
 	out["history_budget_deferred_total"] = _ecology_history_budget_deferred_total
+	out["tree_grown_total"] = _tree_grown_total
+	out["tree_established_total"] = _tree_established_total
+	out["tree_unresolved_total"] = _tree_unresolved_total
+	out["tree_history_views"] = _tree_history_by_chunk.size()
+	out["tree_history_view_created_total"] = _tree_history_created_total
+	out["tree_history_budget_deferred_total"] = _tree_history_budget_deferred_total
+	out["tree_overlay_attached"] = _tree_view != null
 	out["baseline_cache_size"] = _ecology_baseline_cache.size()
 	out["baseline_cache_limit"] = ECOLOGY_BASELINE_CACHE_LIMIT
 	out["baseline_evicted_total"] = _ecology_baseline_evicted

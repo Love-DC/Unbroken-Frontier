@@ -13,10 +13,22 @@ extends RefCounted
 ## It is never a Node id, an array index or a load counter, so a chunk can be
 ## unloaded, reloaded, saved and restarted without changing which tree it is.
 
-## Version of the sparse tree record inside the ecology payload. Absent in a
-## pre-Issue-34 save; such a save rebuilds the deterministic baseline against
-## that save's own corruption and terrain channels.
-const SCHEMA_VERSION: int = 1
+## Version of the sparse tree record inside the ecology payload.
+##
+## 1: `trees` only. Dispersal was evaluated once per catch-up at the caller's
+##    world time, so the chunk had no persistent slice cursor; a chunk that was
+##    unloaded while the world ran skipped every slice in between.
+## 2: adds `tree_cursor`, the world time of the next unprocessed dispersal
+##    slice. The cursor is what makes a reload replay the slices it missed
+##    instead of jumping to the current moment. A version 2 payload without a
+##    cursor is a broken file, never "a chunk with no history".
+##
+## Absent in a pre-Issue-34 save; such a save rebuilds the deterministic
+## baseline against that save's own corruption and terrain channels.
+const SCHEMA_VERSION: int = 2
+## Last format that carried trees without a dispersal cursor. Accepted only
+## through the explicit v1 migration rule in ChunkData.deserialize_ecology().
+const LEGACY_SCHEMA_VERSION: int = 1
 
 const TERRAIN_FOREST: int = 3
 
@@ -34,10 +46,15 @@ const FLAG_ROOTS: int = 1
 ## Growth of a *living* tree only. There is deliberately no stump regrow rate.
 const GROWTH_PER_SECOND: float = 0.6
 
-## Deterministic establishment: one attempt per time slice, gated by a live
-## mature tree in the neighbouring cells of the SAME chunk. Keeping dispersal
-## inside the chunk means tick order, camera movement and unload/reload cannot
-## change which new trees exist.
+## Deterministic establishment runs on fixed ecological slices, never per frame
+## and never per load. Slice k covers (k*INTERVAL, (k+1)*INTERVAL] and is
+## identified by its index alone, so the outcome is reproducible from
+## (state, slice index). The time slice is the only clock dispersal uses: the
+## wall-clock moment of a catch-up never enters the hash.
+##
+## The seed neighbourhood is a world-space square, not a chunk-shaped one: a
+## mature tree one tile across a chunk border seeds the edge of its neighbour.
+## That is why the query takes absolute world tiles.
 const ESTABLISHMENT_INTERVAL: float = 20.0
 const ESTABLISHMENT_CHANCE: float = 0.55
 const SEED_SOURCE_RADIUS: int = 1
@@ -100,9 +117,26 @@ static func seedling_id(seed: int, wx: int, wy: int, at: float) -> int:
 	return 2 if baseline == 1 else 1
 
 
+## Slice index of an absolute world time. Slice k is processed at
+## t = (k+1)*ESTABLISHMENT_INTERVAL, so the cursor always sits on a boundary.
+static func slice_index_at(at: float) -> int:
+	return int(floor(maxf(0.0, at) / ESTABLISHMENT_INTERVAL)) & 0x7FFFFFFF
+
+
+## Largest slice boundary <= `at`. The dispersal cursor is always one of these,
+## which is what makes "cursor + INTERVAL" the next slice time.
+static func slice_boundary(at: float) -> float:
+	return floor(maxf(0.0, at) / ESTABLISHMENT_INTERVAL) * ESTABLISHMENT_INTERVAL
+
+
+static func establishment_salt_for_slice(slice_index: int) -> int:
+	return TREE_SALT_ESTABLISH + (maxi(0, slice_index) % 1000003)
+
+
+## Salt of the slice that ENDS at `at`. Kept for callers that only know a time;
+## the replay loop passes the slice index directly to avoid a float round-trip.
 static func establishment_salt(at: float) -> int:
-	var slice: int = int(floor(maxf(0.0, at) / ESTABLISHMENT_INTERVAL)) & 0x7FFFFFFF
-	return TREE_SALT_ESTABLISH + (slice % 1000003)
+	return establishment_salt_for_slice(slice_index_at(at))
 
 
 static func stable_key(wx: int, wy: int) -> String:
