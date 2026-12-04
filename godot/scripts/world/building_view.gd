@@ -189,8 +189,12 @@ func _draw() -> void:
 	for frame in frames:
 		_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]))
 	for frame in frames:
-		# A blueprint has no station: you cannot research at a foundation.
+		# Only a FUNCTION building has a station: you cannot research at a
+		# foundation, and a finished wall is not a workstation either. Drawing the
+		# outline for every completed record put a cyan box around walls.
 		if str(frame["state"]) != "complete":
+			continue
+		if BuildingTypesScript.category(str(frame["type"])) != BuildingTypesScript.CATEGORY_FUNCTION:
 			continue
 		var station: Vector2i = _colony.call("building_interact_tile", str(frame["id"]))
 		draw_rect(
