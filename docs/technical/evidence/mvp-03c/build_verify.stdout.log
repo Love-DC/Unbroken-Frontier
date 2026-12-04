@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] verify_autoload_ok 
+[PASS] verify_expected_available site=building:1 fraction=0.4500 status=paused
+[PASS] verify_site_still_a_blueprint blueprint
+[PASS] verify_progress_restored 0.4500 vs 0.4500
+[PASS] verify_status_restored paused
+[PASS] verify_bill_restored { "wood.log": 2 }
+[PASS] verify_not_finished_while_away a save is not a construction crew
+[MVP03C_BUILD_VERIFY_RESULT] ok=true passed=7/7 mode=verify

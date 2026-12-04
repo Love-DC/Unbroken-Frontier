@@ -1,0 +1,15 @@
+branch: feat/mvp-03-build
+workspace: E:/UF-mvp03
+code head: ec03153c98660ea591cd37775c603196a67f0150
+base: 2182f93 (MVP-03-B evidence; B code at 0e81b9b)
+headline suites (build_test.tscn, this HEAD):
+  build full (headless)            66/66  exit 0
+  build full (window + HUD + shots) 69/69  exit 0
+  build prepare                     4/4   exit 0
+  build verify (new process)        7/7   exit 0
+regressions (at 6c07381; only build_driver.gd changed afterwards):
+  02C full (window + HUD + shots) 210/210 exit 0
+  autonomous work                  75/75  exit 0
+  cargo unit/scene/write/read      49,64,7,6  exit 0
+  art scene                        52/0   exit 0
+  haul full                        31/31  exit 0
