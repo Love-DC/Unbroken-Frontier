@@ -1,0 +1,181 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[CARGO_CHECK] world_ready=true
+[CARGO_CHECK] colonist_count=true  count=2
+[CARGO_CHECK] stable_ids_distinct=true  Colonist0 / Colonist1
+[CARGO_CHECK] seed_ground_A=true
+[CARGO_CHECK] full_pickup_ok=true  { "ok": true, "taken": 10, "type_id": "ore.iron", "remaining": 0, "cargo_id": "cargo:1", "error": "" }
+[CARGO_CHECK] full_pickup_ground_empty=true
+[CARGO_CHECK] full_pickup_carried=true  carried=10
+[CARGO_CHECK] conservation_after_pickup=true
+[CARGO_CHECK] drop_ok=true  { "ok": true, "dropped": 10, "type_id": "ore.iron", "tile": (3, 1), "error": "" }
+[CARGO_CHECK] drop_clears_cargo=true
+[CARGO_CHECK] drop_restores_ground=true
+[CARGO_CHECK] conservation_after_drop=true
+[CARGO_CHECK] drop_with_nothing_refused=true  colonist carries nothing
+[CARGO_CHECK] seed_ground_B=true
+[CARGO_CHECK] partial_pickup_takes_capacity=true  { "ok": true, "taken": 60, "type_id": "ore.copper", "remaining": 25, "cargo_id": "cargo:2", "error": "" }
+[CARGO_CHECK] partial_pickup_leaves_rest=true  left=25
+[CARGO_CHECK] partial_pickup_capacity_reported=true
+[CARGO_CHECK] pickup_at_capacity_refused=true  carry capacity is full
+[CARGO_CHECK] pickup_at_capacity_ground_untouched=true
+[CARGO_CHECK] seed_ground_A2=true
+[CARGO_CHECK] second_seed_landed=true  10 -> 14
+[CARGO_CHECK] pickup_second_type_refused=true  already carrying 'ore.copper'
+[CARGO_CHECK] pickup_second_type_ground_untouched=true  14 vs 14
+[CARGO_CHECK] competition_started_empty=true  dumped_c0=60 c0=0 c1=0
+[CARGO_CHECK] race_seed=true
+[CARGO_CHECK] competition_first_wins=true  { "ok": true, "taken": 4, "type_id": "ore.iron", "remaining": 0, "cargo_id": "cargo:3", "error": "" }
+[CARGO_CHECK] competition_second_gets_nothing=true  no ground items on this tile
+[CARGO_CHECK] competition_no_duplication=true  ground=0 c0=4 c1=0
+[CARGO_CHECK] negative_tile_chunk_is_negative=true
+[CARGO_CHECK] seed_negative=true
+[CARGO_CHECK] negative_pickup_ok=true  { "ok": true, "taken": 7, "type_id": "ore.iron", "remaining": 0, "cargo_id": "cargo:4", "error": "" }
+[CARGO_CHECK] negative_drop_ok=true  { "ok": true, "dropped": 7, "type_id": "ore.iron", "tile": (-2, 1), "error": "" }
+[CARGO_CHECK] negative_roundtrip_amount=true
+[CARGO_CHECK] cross_chunk_active=true  (1, 0)
+[CARGO_CHECK] seed_cross=true
+[CARGO_CHECK] cross_chunk_pickup_ok=true  { "ok": true, "taken": 6, "type_id": "ore.iron", "remaining": 0, "cargo_id": "cargo:5", "error": "" }
+[CARGO_CHECK] cross_chunk_drop_ok=true  { "ok": true, "dropped": 6, "type_id": "ore.iron", "tile": (3, 1), "error": "" }
+[CARGO_CHECK] cross_chunk_conserved=true  20 vs 20
+[CARGO_CHECK] chunk_unloaded_cargo_kept=true
+[CARGO_CHECK] chunk_reloaded=true
+[CARGO_CHECK] reload_keeps_ground_stack=true  iron 20 vs 20, copper 0 vs 0
+[CARGO_CHECK] pickup_before_unload=true  { "ok": true, "taken": 5, "type_id": "ore.iron", "remaining": 15, "cargo_id": "cargo:6", "error": "" }
+[CARGO_CHECK] cargo_survives_chunk_unload=true  carried=5
+[CARGO_CHECK] far_chunk_inactive=true
+[CARGO_CHECK] pickup_in_inactive_chunk_refused=true  source tile is not visible
+[CARGO_CHECK] drop_in_inactive_chunk_refused=true  destination could not be read: chunk not active
+[CARGO_CHECK] failed_drop_keeps_cargo=true  carried=5
+[CARGO_CHECK] interaction_starts_empty=true  handed=5 carried=0
+[CARGO_CHECK] right_click_dispatches_pickup=true  dispatch=pickup
+[CARGO_CHECK] interaction_pickup_carried=true  carried=25
+[CARGO_CHECK] interaction_pickup_amount=true  carried=25 ground_before=25
+[CARGO_CHECK] cargo_badge_visible=true  badge=25
+[CARGO_CHECK] interaction_drop_ok=true  { "ok": true, "dropped": 25, "type_id": "ore.copper", "tile": (5, 1), "error": "" }
+[CARGO_CHECK] interaction_drop_cleared_cargo=true
+[CARGO_CHECK] interaction_badge_cleared=true
+[CARGO_CHECK] interaction_conservation=true  ground=25 carried=0 before=25
+[CARGO_CHECK] direct_move_cancels_pickup_only=true  carried=7
+[CARGO_CHECK] interrupted_work_not_working=true
+[CARGO_CHECK] scene_bound_to_slot=true  bound=issue30_cargo expected=issue30_cargo
+[CARGO_CHECK] save_ok=true
+[CARGO_CHECK] load_ok=true
+[CARGO_CHECK] load_restores_cargo=true  c0=7 c1=0 expected=7
+[CARGO_CHECK] load_restores_badge=true
+[CARGO_CHECK] expected_written=true  user://issue30_expected.json
+[CARGO_CHECK] manual_claim_started_empty=true  c0=0 c1=0
+[CARGO_CHECK] manual_claim_seed=true
+[CARGO_CHECK] manual_claim_granted=true
+[CARGO_CHECK] manual_claim_recorded=true  owner=Colonist0 expected=Colonist0
+[CARGO_CHECK] manual_claim_failed_synchronously=true  debug_fail_work_target
+[CARGO_CHECK] manual_claim_released_without_dispatch=true  owner=
+[CARGO_CHECK] manual_failed_colonist_not_working=true
+[CARGO_CHECK] manual_claim_regranted=true  ok=true owner=Colonist0
+[CARGO_CHECK] manual_claim_source_taken=true  taken=20 group=20
+[CARGO_CHECK] manual_claim_source_empty=true
+[CARGO_CHECK] manual_claim_released_after_failure=true  owner=
+[CARGO_CHECK] manual_failed_colonist_stopped=true
+[CARGO_CHECK] manual_failure_reason_kept=true  pickup failed: no ground items on this tile
+[CARGO_CHECK] manual_claim_reseed=true
+[CARGO_CHECK] manual_claim_reclaimable_by_other=true  ok=true owner=Colonist1
+[CARGO_CHECK] manual_claim_released_by_move=true  owner=
+[CARGO_CHECK] reservation_seed_bigger_than_one_carry=true  seed=90 capacity=60
+[CARGO_CHECK] reservation_first_granted=true
+[CARGO_CHECK] reservation_first_owns_target=true  owner=Colonist0
+[CARGO_CHECK] reservation_second_refused=true  another colonist already claimed this stack
+[CARGO_CHECK] reservation_second_reason=true  another colonist already claimed this stack
+[CARGO_CHECK] reservation_owner_unchanged=true  owner=Colonist0
+[CARGO_CHECK] reservation_refusal_keeps_ground=true  ground=90 expected=90
+[CARGO_CHECK] reservation_second_carries_nothing=true  c1=0
+[CARGO_CHECK] reservation_first_filled_capacity=true  carried=60
+[CARGO_CHECK] reservation_released_when_full=true  owner=
+[CARGO_CHECK] reservation_conservation_after_first=true  ground=30 carried=60 total=90
+[CARGO_CHECK] reservation_remainder_claimable=true
+[CARGO_CHECK] reservation_remainder_taken=true  c1=30
+[CARGO_CHECK] reservation_final_conservation=true  c0=60 c1=30 ground=0 total=90
+[CARGO_CHECK] reservation_released_at_end=true  owner=
+[CARGO_CHECK] roll_chunk_active=true  (1, 0)
+[CARGO_CHECK] roll_pickup_seed=true
+[CARGO_CHECK] roll_pickup_seed_is_two_stacks=true  stacks=2 sig=s:1:0:65:ore.iron:2=255|s:1:0:65:ore.iron:3=5
+[CARGO_CHECK] roll_pickup_refused=true  carry ledger refused the item: injected cargo add failure
+[CARGO_CHECK] roll_pickup_ledger_blamed=true  carry ledger refused the item: injected cargo add failure
+[CARGO_CHECK] roll_pickup_ground_exact=true  s:1:0:65:ore.iron:2=255|s:1:0:65:ore.iron:3=5 vs s:1:0:65:ore.iron:2=255|s:1:0:65:ore.iron:3=5
+[CARGO_CHECK] roll_pickup_stack_count_exact=true  stacks=2
+[CARGO_CHECK] roll_pickup_ordinal_restored=true  3 vs 3
+[CARGO_CHECK] roll_pickup_no_cargo=true  carried=0
+[CARGO_CHECK] roll_drop_carry_seeded=true  { "ok": true, "taken": 10, "type_id": "ore.iron", "remaining": 250, "cargo_id": "cargo:12", "error": "" }
+[CARGO_CHECK] roll_drop_dest_seed=true
+[CARGO_CHECK] roll_drop_dest_is_nearly_full=true  ground=250
+[CARGO_CHECK] roll_drop_refused=true  carry ledger refused the removal: injected cargo remove failure
+[CARGO_CHECK] roll_drop_ledger_blamed=true  carry ledger refused the removal: injected cargo remove failure
+[CARGO_CHECK] roll_drop_ground_exact=true  s:1:0:98:ore.iron:4=250 vs s:1:0:98:ore.iron:4=250
+[CARGO_CHECK] roll_drop_ordinal_restored=true  4 vs 4
+[CARGO_CHECK] roll_drop_cargo_kept=true  carried=10
+[CARGO_CHECK] roll_drop_works_after_clear=true  { "ok": true, "dropped": 10, "type_id": "ore.iron", "tile": (34, 3), "error": "" }
+[CARGO_CHECK] roll_drop_conservation=true  ground=260
+[CARGO_CHECK] roll_restore_rejects_foreign_cell=true
+[CARGO_CHECK] roll_restore_rejects_ordinal_behind=true
+[CARGO_CHECK] roll_restore_rejects_missing_id=true
+[CARGO_CHECK] roll_restore_refusals_keep_ground=true
+[CARGO_CHECK] restore_fixture_is_full_plus_remainder=true  stacks=2
+[CARGO_CHECK] restore_rejects_over_cap_count=true  malformed capture: illegal count changed=false
+[CARGO_CHECK] restore_rejects_zero_count=true  malformed capture: illegal count
+[CARGO_CHECK] restore_rejects_unknown_namespace=true  malformed capture: unknown stack_id namespace
+[CARGO_CHECK] restore_rejects_id_naming_another_cell=true  malformed capture: stack id names another cell
+[CARGO_CHECK] restore_rejects_id_naming_another_chunk=true  malformed capture: stack id names another chunk
+[CARGO_CHECK] restore_rejects_id_naming_another_type=true  malformed capture: stack id names another item type
+[CARGO_CHECK] restore_rejects_id_owned_by_another_group=true  malformed capture: stack id names another cell
+[CARGO_CHECK] restore_rejects_duplicate_id_in_capture=true  capture id collides with another group
+[CARGO_CHECK] restore_rejects_extra_fields=true  malformed capture: illegal fields
+[CARGO_CHECK] restore_rejects_non_canonical_split=true  capture is not a canonical stack split
+[CARGO_CHECK] restore_rejects_ordinal_behind_own_ids=true  capture ordinal is behind its own stack ids
+[CARGO_CHECK] restore_rejects_allocator_rewind=true  capture ordinal would rewind the allocator
+[CARGO_CHECK] restore_accepts_its_own_capture=true
+[CARGO_CHECK] restore_keeps_other_group=true  copper=3
+[CARGO_CHECK] slot_iron_seed=true
+[CARGO_CHECK] slot_main_carries_iron=true  { "ok": true, "taken": 3, "type_id": "ore.iron", "remaining": 5, "cargo_id": "cargo:13", "error": "" }
+[CARGO_CHECK] slot_main_saved=true
+[CARGO_CHECK] slot_alt_new_world=true
+[CARGO_CHECK] new_world_clears_badge=true  badge=0
+[CARGO_CHECK] slot_alt_bound=true  issue30_cargo_alt
+[CARGO_CHECK] slot_alt_copper_seed=true
+[CARGO_CHECK] slot_alt_carries_copper=true  { "ok": true, "taken": 4, "type_id": "ore.copper", "remaining": 0, "cargo_id": "cargo:1", "error": "" }
+[CARGO_CHECK] slot_alt_badge_copper=true
+[CARGO_CHECK] slot_alt_saved=true
+[CARGO_CHECK] slot_switch_back_ok=true
+[CARGO_CHECK] slot_switch_back_bound=true  issue30_cargo
+[CARGO_CHECK] slot_switch_back_badge_iron=true  type=ore.iron count=3
+[CARGO_CHECK] slot_switch_back_ledger_iron=true  carried=3
+[CARGO_CHECK] slot_switch_alt_ok=true
+[CARGO_CHECK] slot_switch_alt_badge_copper=true  type=ore.copper count=4
+[CARGO_CHECK] slot_switch_alt_chunk_active=true
+[CARGO_CHECK] slot_switch_alt_ground_has_no_iron=true  iron=0
+[CARGO_CHECK] slot_empty_new_world=true
+[CARGO_CHECK] slot_empty_badge_cleared=true  type= count=0
+[CARGO_CHECK] slot_empty_no_cargo_report=true
+[CARGO_CHECK] slot_return_ok=true
+[CARGO_CHECK] slot_return_carries_iron=true  carried=3
+[CARGO_CHECK] switch_ghost_fixture_written=true  user://saves/issue30_cargo_ghost/world.json
+[CARGO_CHECK] switch_to_ghost_slot_refused=true  target slot 'issue30_cargo_ghost' has invalid colony cargo: cargo is held by unknown colonist 'Ghost'
+[CARGO_CHECK] switch_ghost_error_names_cargo=true  target slot 'issue30_cargo_ghost' has invalid colony cargo: cargo is held by unknown colonist 'Ghost'
+[CARGO_CHECK] switch_ghost_keeps_slot=true  issue30_cargo
+[CARGO_CHECK] switch_ghost_keeps_cargo=true  carried=3 expected=3
+[CARGO_CHECK] switch_ghost_keeps_badge=true
+[CARGO_CHECK] switch_ghost_not_blocked=true
+[CARGO_CHECK] switch_ghost_original_slot_still_writable=true
+[CARGO_CHECK] corrupt_source_readable=true  user://saves/issue30_cargo/world.json
+[CARGO_CHECK] corrupt_source_has_colony=true  colony_state
+[CARGO_CHECK] corrupt_save_written=true  user://saves/issue30_cargo/world.json
+[CARGO_CHECK] ghost_holder_load_refused=true  colony cargo is invalid: cargo is held by unknown colonist 'Ghost'
+[CARGO_CHECK] ghost_holder_error_names_cargo=true  colony cargo is invalid: cargo is held by unknown colonist 'Ghost'
+[CARGO_CHECK] ghost_load_keeps_slot=true  issue30_cargo
+[CARGO_CHECK] ghost_load_keeps_cargo=true  carried=3 expected=3
+[CARGO_CHECK] ghost_load_keeps_badge=true
+[CARGO_CHECK] ghost_load_keeps_ground=true
+[CARGO_CHECK] ghost_load_not_blocked=true
+[CARGO_CHECK] ghost_load_slot_still_writable=true
+[CARGO_CHECK] ghost_load_recovered_after_rewrite=true
+[CARGO_CHECK] ghost_load_recovered_cargo=true  carried=3
+[CARGO_RESULT] mode=scene ok=true passed=177 failed=0 exit=0 head=36f1f4f

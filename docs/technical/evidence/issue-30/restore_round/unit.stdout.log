@@ -1,0 +1,51 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[CARGO_CHECK] schema_is_2=true  schema=2
+[CARGO_CHECK] legacy_schema_is_1=true
+[CARGO_CHECK] capacity_within_stack_limit=true  capacity=60 max_stack=255
+[CARGO_CHECK] cargo_starts_empty=true
+[CARGO_CHECK] add_cargo_ok=true  { "ok": true, "cargo_id": "cargo:1", "count": 12, "total": 12, "error": "" }
+[CARGO_CHECK] cargo_id_uses_own_namespace=true  cargo:1
+[CARGO_CHECK] cargo_id_is_not_a_ground_stack_id=true  cargo:1
+[CARGO_CHECK] cargo_total_after_add=true
+[CARGO_CHECK] merge_same_type_keeps_id=true  { "ok": true, "cargo_id": "cargo:1", "count": 8, "total": 20, "error": "" }
+[CARGO_CHECK] refuses_second_item_type=true  already carrying 'ore.iron'
+[CARGO_CHECK] refusal_left_count_untouched=true
+[CARGO_CHECK] capacity_gate_clamps=true  { "ok": true, "accepted": 60, "capacity_left": 0, "error": "" }
+[CARGO_CHECK] fill_to_capacity=true  { "ok": true, "cargo_id": "cargo:2", "count": 60, "total": 60, "error": "" }
+[CARGO_CHECK] capacity_full_refused=true  carry capacity is full
+[CARGO_CHECK] partial_remove_ok=true  { "ok": true, "removed": 5, "remaining": 15, "error": "" }
+[CARGO_CHECK] partial_remove_keeps_cargo_id=true
+[CARGO_CHECK] remove_more_than_held_refused=true  cannot remove 99 of 15 carried
+[CARGO_CHECK] refused_remove_left_count=true
+[CARGO_CHECK] full_remove_empties=true  { "ok": true, "removed": 15, "remaining": 0, "error": "" }
+[CARGO_CHECK] retired_cargo_id_is_not_reused=true  cargo:3 vs cargo:1
+[CARGO_CHECK] serialize_schema_2=true
+[CARGO_CHECK] serialize_carries_cargo=true
+[CARGO_CHECK] roundtrip_accepted=true
+[CARGO_CHECK] roundtrip_cargo_equal=true
+[CARGO_CHECK] roundtrip_preserves_next_id=true
+[CARGO_CHECK] v1_payload_accepted=true
+[CARGO_CHECK] v1_migrates_to_empty_cargo=true
+[CARGO_CHECK] v1_rewrites_as_schema_2=true
+[CARGO_CHECK] v1_with_cargo_rejected=true  a schema 1 file must not smuggle cargo
+[CARGO_CHECK] cargo_payload_baseline_ok=true  baseline
+[CARGO_CHECK] duplicate_cargo_id_rejected=true
+[CARGO_CHECK] duplicate_holder_rejected=true
+[CARGO_CHECK] zero_count_rejected=true
+[CARGO_CHECK] over_stack_count_rejected=true
+[CARGO_CHECK] fractional_count_rejected=true
+[CARGO_CHECK] unknown_item_type_rejected=true
+[CARGO_CHECK] malformed_cargo_id_rejected=true
+[CARGO_CHECK] ground_stack_id_rejected=true
+[CARGO_CHECK] empty_holder_rejected=true
+[CARGO_CHECK] counter_not_ahead_rejected=true
+[CARGO_CHECK] missing_cargo_field_rejected=true
+[CARGO_CHECK] cargo_not_object_rejected=true
+[CARGO_CHECK] unknown_holder_rejected=true
+[CARGO_CHECK] known_holder_accepted=true
+[CARGO_CHECK] refusals_do_not_mutate=true  state must be byte-identical after refused calls
+[CARGO_CHECK] ceiling_add_rejected=true
+[CARGO_CHECK] ceiling_add_does_not_mutate=true
+[CARGO_RESULT] mode=unit ok=true passed=47 failed=0 exit=0 head=36f1f4f

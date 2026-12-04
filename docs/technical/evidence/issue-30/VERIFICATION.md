@@ -1,17 +1,18 @@
 # Issue #30：殖民者携带物品与原子化转移 — 验证报告
 
 **状态：** 已实现并本机 Godot 4.7.2 实测 · 提交 PR · **未合并**，等待独立代码审查与用户批准
-**代码测试 HEAD：** `4bc8830fb232f22c097f9314973d490fac05c8ed`（评审修复后）
+**代码测试 HEAD：** `36f1f4f989b51345304bb624da21c5ead7f5f0fc`（PR 复审 High 修复后）
 **基线 HEAD：** `1c77a1115e6062ca56f06c98eaa0a5043d51b2da`（`main`，开工前确认）
 **分支：** `feat/issue-30-colonist-cargo`，独立 worktree `E:/UF-issue30`
 **引擎：** `4.7.2.stable.official.ed1daf0bf`，`D:/工具/Godot_v4.7.2-stable_win64_console.exe`，Windows 11 build 26300
 **一键命令：** `PROJ=<worktree>/godot OUT=<本目录> bash docs/technical/evidence/issue-30/run_issue30.sh`
 **总退出码：** `0`（`ISSUE30 SWEEP PASS: all 8 stages exited 0`）
 
-> 本报告对应的代码 HEAD 是 `4bc8830f`；其后只有证据与文档提交，不改任何 `godot/` 下的文件。
+> 本报告对应的代码 HEAD 是 `36f1f4f9`；其后只有证据与文档提交，不改任何 `godot/` 下的文件。
 > 判定只看子进程退出码，从不解析日志字符串。每阶段独立保留 `stdout` / `stderr` / `.exit`，
 > 并把驱动的机器可读报告 `issue30_report.json` 复制为 `<stage>_report.json`。
 > 全部阶段使用一次性 `APPDATA`，真实玩家 profile 未被读写（见 §7）。
+> 第三轮复审（§5.8）的日志在 `restore_round/`。
 
 ---
 
@@ -83,7 +84,7 @@
 | 阶段 | 命令要点 | 断言数 | 退出码 | 结果文件 |
 |---|---|---|---|---|
 | `unit` | `--headless cargo_test.tscn -- --uf-cargo-mode=unit` | 47 | 0 | `unit_report.json` |
-| `scene` | `--uf-cargo-mode=scene --uf-save-slot=issue30_cargo` | 162 | 0 | `scene_report.json` |
+| `scene` | `--uf-cargo-mode=scene --uf-save-slot=issue30_cargo` | 177 | 0 | `scene_report.json` |
 | `persist_write` | `--uf-cargo-mode=persist_write --uf-save-slot=issue30_cargo` | 7 | 0 | `persist_write_report.json` |
 | `persist_read` | 新进程 `--uf-cargo-mode=persist_read --uf-save-slot=issue30_cargo --uf-autoload-save` | 6 | 0 | `persist_read_report.json` |
 | `shot` | 真实 1280×720 窗口 `cargo_shot_test.tscn --uf-cargo-mode=shot` | 23 | 0 | `shot_report.json` |
@@ -93,7 +94,7 @@
 
 合计 **8 个阶段**（5 个 cargo 专项 + 2 个美术回归 + 1 套冻结回归扫描），全部退出码 `0`，`ISSUE30 SWEEP PASS: all 8 stages exited 0`。
 
-本轮新增断言的分布：`unit` 47 条覆盖台账/容量/schema2 往返/v1 迁移/全部拒绝路径；`scene` 162 条覆盖原子转移、竞争、负坐标、跨区块、卸载重载、进程内 save→load、右键与 `G`、损坏存档拒绝，以及 §5.2 的六组评审修复用例；`shot` 23 条覆盖真实窗口流程。
+本轮新增断言的分布：`unit` 47 条覆盖台账/容量/schema2 往返/v1 迁移/全部拒绝路径；`scene` 177 条覆盖原子转移、竞争、负坐标、跨区块、卸载重载、进程内 save→load、右键与 `G`、损坏存档拒绝、§5.2 的六组评审修复用例，以及 §5.8 的 19 条 `restore_item_group` 校验用例；`shot` 23 条覆盖真实窗口流程。
 
 ### 5.2 评审修复与其专项用例（本轮新增 92 条 scene 断言）
 
@@ -207,6 +208,46 @@ TOTAL 819 / 819
 
 唯一一处被迫的既有测试改动：`building_research_driver.gd` 的 `colony_bad_schema_rejected` 原本传字面量 `2`，`SCHEMA_VERSION` 升到 2 后该负向用例会静默变成正向。改为 `ColonyStateScript.SCHEMA_VERSION + 1` 并加注释。断言总数不变。
 
+### 5.8 PR 复审 High 修复：`restore_item_group()` 全量校验快照
+
+复审指出 `restore_item_group()` 会接受"看似合法、实则破坏世界"的快照。它是转移事务的撤回半边，所以**不可信的快照必须让区块保持字节级不变**，绝不能部分写入。修复把严格加载器与运行时写入路径的每一条不变量都前置到写 `item_stacks` 之前（`36f1f4f9`）：
+
+| 校验项 | 拒绝的输入 | 用例 |
+|---|---|---|
+| 字段集合恰为 4 个 | 多一个 `note` 键 | `restore_rejects_extra_fields` |
+| `count` ∈ `1..MAX_STACK_COUNT` 且为整数 | `256` / `0` / 小数 | `restore_rejects_over_cap_count` / `restore_rejects_zero_count` |
+| `stack_id` 命名空间合法 | `x:...` | `restore_rejects_unknown_namespace` |
+| `stack_id` 内嵌 chunk/cell/type 身份与组一致 | 指向别格 / 别区块 / 别类型 | `restore_rejects_id_naming_another_cell` / `..._another_chunk` / `..._another_type` |
+| 组内唯一 | 同一 id 出现两次 | `restore_rejects_duplicate_id_in_capture` |
+| 与区块其它组不冲突 | 占用邻居组的 id | `restore_rejects_id_owned_by_another_group` |
+| 规范化 255 拆分 | `200 + 60` | `restore_rejects_non_canonical_split` |
+| 分配器领先自身 id | `next_ordinal = 1` | `restore_rejects_ordinal_behind_own_ids` |
+| 分配器不回退到区块已有 id 之后 | 空组 + `next_ordinal = 1` | `restore_rejects_allocator_rewind` |
+| 正向对照 | 未改动的原始快照 | `restore_accepts_its_own_capture` / `restore_keeps_other_group` |
+
+**失败不改世界是被断言的，不是被假定的。** 每个负向用例都走同一个探针 `_restore_probe()`：先对**整个区块**取一份库存指纹（逐组逐 stack 的 id/type/count 按序拼接 + `item_next_ordinal`），调用后重新取一次，两次必须完全相等。日志里 `changed=false` 就是这条断言的输出，因此它覆盖的是"整块库存 + 分配器"，不只是目标格：
+
+```
+restore_rejects_over_cap_count=true    malformed capture: illegal count changed=false
+restore_rejects_non_canonical_split=true  capture is not a canonical stack split
+restore_rejects_allocator_rewind=true  capture ordinal would rewind the allocator
+```
+
+夹具刻意不是"单堆"：目标格是 `255 + 2`（满堆 + 余数，正好是规范化形状），旁边另有一组 3 个铜矿。所以"只恢复目标格"与"破坏邻居组"是两件可分辨的事，`restore_keeps_other_group`（`copper=3`）单独钉住后者。
+
+本轮实测（全部在代码 HEAD `36f1f4f9` 上，日志在 `restore_round/`）：
+
+| 阶段 | 断言 | 退出码 | 说明 |
+|---|---|---:|---|
+| `unit` | 47 | 0 | 台账/容量/schema 往返/v1 迁移 |
+| `scene` | **177** | 0 | 含新增 19 条 restore 用例（162 → 177） |
+| `persist_write` | 7 | 0 | |
+| `persist_read` | 6 | 0 | 新进程读回地面 5 / 徽标一致 |
+| `mvp02b_ore` | 150 | 0 | 必要回归：地面物品与采矿循环 |
+| `mvp02a_persist` | 178 | 0 | 必要回归：存档全流程 |
+
+`mvp02b_ore` / `mvp02a_persist` 的 stderr `ERROR` 行数与基线逐条相同（7 = 7、11 = 11），未引入新告警。按"不做无谓重型重跑"的要求，本轮**没有**重跑 15 套全量扫描与 `shot` 真实窗口套件：改动只落在 `ChunkData.restore_item_group()` 与其测试驱动，未触碰场景/HUD/美术，上一次全量结果（§5.5、§5.6）仍然有效。
+
 ---
 
 ## 6. 已知限制
@@ -260,7 +301,8 @@ diff before after -> 无差异
 |---|---|
 | `ed293b38b73ad8b521b4209e5ebed0f971e3be78` | 实现：cargo 台账、schema 2、原子拾取/放下、交互与 HUD、验证驱动与场景 |
 | `d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9` | 测试：新增"携带记录持有者不存在"的读档拒绝用例 |
-| `4bc8830fb232f22c097f9314973d490fac05c8ed` | 评审修复：跨槽/读档校验前置、徽标同步、手动预留释放、精确快照回滚、92 条专项断言（**代码测试 HEAD**） |
+| `4bc8830fb232f22c097f9314973d490fac05c8ed` | 评审修复：跨槽/读档校验前置、徽标同步、手动预留释放、精确快照回滚、92 条专项断言 |
+| `36f1f4f989b51345304bb624da21c5ead7f5f0fc` | PR 复审 High 修复：`restore_item_group()` 全量校验快照（字段集合/数量上限/id 命名空间与身份/组内与区块唯一/规范化拆分/分配器领先与不回退），19 条断言（**代码测试 HEAD**） |
 | 本报告所在提交 | 仅证据与文档，不改 `godot/` |
 
 > 说明：因本机代理封禁 `github.com:443` 且 SSH 22 被拒，分支是通过 GitHub Git Data API 物化的。
