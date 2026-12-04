@@ -279,6 +279,7 @@ SWEEP_EXIT=0
 5. **atlas 无 mipmap，建筑 PNG 有 mipmap**。这是刻意的：地形按 1:1 像素对齐绘制，开 mipmap 会在缩小视图下糊掉像素边缘；建筑会被缩放，需要 mipmap 抗锯齿。
 6. **`art_scene` 的加载/重载测试借用真实 `ChunkView` 实例**，通过 `unload_chunk` → `apply_chunk` 复现，不是另起一套模拟实现。
 7. **本分支没有 CI 结果**。上表全部是本机真实进程的退出码与断言计数，不应表述为"CI 通过"。
+8. **回归脚本的已知盲点（本次意外撞到，`main` 上同样存在，与本 PR 无关）**：一个套件可以在**零断言**的情况下 `exit=0`，被判定为 PASS。证据收集期间有一次基线运行在资源导入完成前就启动，`eco_full` 只打印了引擎横幅、没有任何断言，却仍然 `exit=0`；而 `eco_full` 同时是 `eco_legacy` / `eco_broken` 的夹具写入方（`user://saves/eco_legacy`、`eco_broken`、`eco_sparse` 等），夹具没生成，后两个套件随即 `exit=1`，报 `save file missing`。这是既有测试基建的脆弱点，本 PR 没有触碰生态与存档代码。本报告采用的基线是**导入完成后串行执行**的干净运行（15/15 `exit=0`、819 断言、生态夹具齐全）。建议后续给 `run_regression.sh` 加一条"断言数 > 0"的下限检查，让静默空跑的套件不再蒙混过关。
 
 ---
 
