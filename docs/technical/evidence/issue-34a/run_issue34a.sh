@@ -71,7 +71,13 @@ run_tree unit
 run_tree integration
 run_tree persist_write
 
-# 4: a NEW Godot process reads the slot written above. --uf-save-slot is a user
+# 4: real WorldSave v4 legacy tree migration (runtime corruption + terrain edit).
+run_tree migration
+
+# 5: strict tree-schema negative cases with no partial world replacement.
+run_tree schema
+
+# 6: a NEW Godot process reads the slot written above. --uf-save-slot is a user
 # argument and therefore must be after `--`.
 "$BIN" --headless --path . --quit-after 3600 "$SCENE" -- \
 	--uf-save-slot=issue34a --uf-autoload-save \
@@ -86,7 +92,7 @@ passed="${passed:-0}"
 [ "$passed" -le 0 ] && code=3
 record persist_read "$code" "$passed"
 
-# 5: real window screenshots.
+# 7: real window screenshots.
 ("$BIN" --path . --quit-after 3600 "$SCENE" -- \
 	--uf-tree-mode=shot --uf-head="$HEAD_VALUE" \
 	--uf-tree-shot-prefix="$OUT/shots/" \
@@ -100,7 +106,7 @@ passed="${passed:-0}"
 [ "$passed" -le 0 ] && code=3
 record shot "$code" "$passed"
 
-# 6: the 15 existing regression suites, unchanged command lines.
+# 8: the 15 existing regression suites, unchanged command lines.
 REG_SCRIPT="$(cd "$(dirname "$0")/../issue-25" && pwd)/run_regression.sh"
 REGOUT="$OUT/regression"
 mkdir -p "$REGOUT"

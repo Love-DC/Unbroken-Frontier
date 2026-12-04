@@ -27,6 +27,7 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
+const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 
 const REPORT_PATH: String = "user://mvp02a_persistence_report.json"
 const RESTART_REPORT_PATH: String = "user://mvp02a_restart_report.json"
@@ -296,6 +297,12 @@ func _write_raw_text(slot: String, text: String) -> bool:
 
 ## A valid save header, so a failure can only come from the chunk payload.
 func _raw_world(chunks: Array) -> Dictionary:
+	# A version 1 file predates Issue #34, so its chunk records cannot carry the
+	# tree channel. Strip it instead of hand-editing every call site: the fixture
+	# then looks exactly like something the old build could have written.
+	var pre_tree: Array = []
+	for item in chunks:
+		pre_tree.append(TreeEcologyScript.strip_tree_channel(item as Dictionary))
 	return {
 		"format": "uf_world",
 		"version": 1,
@@ -306,7 +313,7 @@ func _raw_world(chunks: Array) -> Dictionary:
 		"camera_chunk": [0, 0],
 		"world_time": 0.0,
 		"ecs_snapshot": {},
-		"modified_chunks": chunks,
+		"modified_chunks": pre_tree,
 	}
 
 

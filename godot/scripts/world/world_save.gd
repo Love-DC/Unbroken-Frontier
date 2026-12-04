@@ -463,6 +463,11 @@ func load_world() -> Dictionary:
 			return _load_fail("tree version mismatch: %d (expected %d)" % [
 				int(tree_version_v), TreeTypesScript.SCHEMA_VERSION])
 		legacy_trees = false
+	# A current tree marker inside an ecology-blind v4 root would let a chunk
+	# record without `ecology` reset the tree channels while the root still
+	# claims a forest. Refuse that combination instead of silently clearing it.
+	if version == VERSION and not legacy_trees and legacy_ecology:
+		return _load_fail("tree_version in a save without an ecology marker")
 
 	var colony_check: Dictionary = _validate_colony_state(data, version)
 	if not bool(colony_check.get("ok", false)):
@@ -507,7 +512,7 @@ func load_world() -> Dictionary:
 			if record_coord == null:
 				return _load_fail("modified_chunks[%d] is an ecology-only record with an invalid coord" % i)
 			var rebuilt: Object = ChunkGeneratorScript.generate(record_coord)
-			if not bool(rebuilt.call("deserialize_ecology", (item as Dictionary).get("ecology"))):
+			if not bool(rebuilt.call("deserialize_ecology", (item as Dictionary).get("ecology"), legacy_trees)):
 				return _load_fail("modified_chunks[%d] ecology payload is missing or invalid" % i)
 			rebuilt.set("ecology_only_persisted", true)
 			var rebuilt_key: String = str(rebuilt.key)
@@ -521,7 +526,7 @@ func load_world() -> Dictionary:
 			if (item as Dictionary).has("ground_ore_ids_b64") or (item as Dictionary).has("ground_ore_counts_b64"):
 				return _load_fail("modified_chunks[%d] has two ground item authorities" % i)
 		var chunk: Object = ChunkDataScript.new()
-		if not bool(chunk.call("deserialize", item, not migrating, not legacy_ecology)):
+		if not bool(chunk.call("deserialize", item, not migrating, not legacy_ecology, legacy_trees)):
 			if migrating:
 				return _load_fail("modified_chunks[%d] does not decode as a version %d record" % [i, LEGACY_VERSION])
 			# Name the channel that actually failed. A save that declares an
@@ -531,7 +536,8 @@ func load_world() -> Dictionary:
 			var record: Dictionary = item as Dictionary
 			if not legacy_ecology and not record.has("ecology"):
 				return _load_fail("modified_chunks[%d] is missing its ecology payload" % i)
-			if not legacy_ecology and not bool(chunk.call("deserialize_ecology", record.get("ecology"))):
+			if not legacy_ecology and not bool(chunk.call("deserialize_ecology",
+					record.get("ecology"), legacy_trees)):
 				return _load_fail("modified_chunks[%d] ecology payload is invalid" % i)
 			return _load_fail("modified_chunks[%d] does not decode into a %dx%d chunk with resources" % [i, ChunkCoordsScript.CHUNK_SIZE, ChunkCoordsScript.CHUNK_SIZE])
 		if migrating:
@@ -571,17 +577,16 @@ func load_world() -> Dictionary:
 			PlantEcologyScript.catch_up(legacy_chunk, saved_world_time)
 			legacy_chunk.ecology_dirty = true
 
-	# Pre-tree save: copy only the tree channels from the deterministic generator.
-	# Terrain, ore, plants, exploration and ground items stay exactly as decoded.
+	# Pre-tree save: the deterministic generator supplies only a TEMPLATE. The
+	# migrated chunk's own saved corruption and saved terrain decide which
+	# template cells may carry a tree; corrupted or non-forest ground stays
+	# empty (id, growth, roots and clock). Terrain, ore, plants, exploration and
+	# ground items stay exactly as decoded.
 	if legacy_trees:
 		for key in decoded.keys():
 			var tree_chunk: Object = decoded[key]
 			var tree_generated: Object = ChunkGeneratorScript.generate(tree_chunk.coord)
-			tree_chunk.tree_id = tree_generated.tree_id
-			tree_chunk.tree_growth = tree_generated.tree_growth
-			tree_chunk.tree_roots = tree_generated.tree_roots
-			tree_chunk.tree_updated = tree_generated.tree_updated
-			tree_chunk.ecology_dirty = true
+			TreeEcologyScript.adopt_baseline(tree_chunk, tree_generated)
 
 	# Validation finished: only now replace the session's in-memory state.
 	_modified = decoded

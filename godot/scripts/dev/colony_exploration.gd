@@ -1491,6 +1491,16 @@ func debug_move_camera(world_pos: Vector2) -> void:
 		_camera.global_position = world_pos
 
 
+## Test hook: zoom the playback camera so a single tile is legible in an
+## evidence screenshot. Rendering only; vision radius and simulation are
+## untouched.
+func debug_set_camera_zoom(zoom_level: float) -> void:
+	if _camera == null:
+		return
+	var z: float = clampf(zoom_level, 0.25, 8.0)
+	_camera.zoom = Vector2(z, z)
+
+
 ## Test hook: drop every command and reservation so the next dispatch starts
 ## from a known state. Gameplay never needs this; a load does the same thing.
 func debug_reset_work_state() -> void:
@@ -2797,10 +2807,17 @@ func debug_set_tree(world_tile: Vector2i, tree_id: int, growth: int, roots: bool
 	if data == null:
 		return false
 	var local: Vector2i = ChunkCoordsScript.world_to_local_tile(world_tile)
-	data.tree_id[_cell_index_of(data, local)] = tree_id
-	data.tree_growth[_cell_index_of(data, local)] = growth
-	data.tree_roots[_cell_index_of(data, local)] = 1 if roots else 0
-	data.tree_updated[_cell_index_of(data, local)] = simulation_time()
+	var idx: int = _cell_index_of(data, local)
+	if tree_id == 0 or growth <= 0:
+		data.tree_id[idx] = 0
+		data.tree_growth[idx] = 0
+		data.tree_roots[idx] = 0
+		data.tree_updated[idx] = 0.0
+	else:
+		data.tree_id[idx] = tree_id
+		data.tree_growth[idx] = growth
+		data.tree_roots[idx] = 1 if roots else 0
+		data.tree_updated[idx] = simulation_time()
 	data.ecology_dirty = true
 	_streamer.call("refresh_tree_tile", world_tile)
 	return true

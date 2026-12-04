@@ -586,6 +586,11 @@ func serialize_v1_compat() -> Dictionary:
 ## Compatibility fixture writer for v2/v3 chunk shape (old ground ore pair,
 ## no item stacks). A v1 record with these additive channels is a deliberate
 ## compatibility fixture, not the historical v1 format; see serialize_v1_compat().
+##
+## A v2/v3 record predates Issue #34, so it also carries no tree channel: the
+## root marker of such a file cannot name trees, and the loader refuses half a
+## tree record. Emitting the current tree channel here would make the "old"
+## fixture a file the old build could never have written.
 func serialize_v3_compat() -> Dictionary:
 	var record: Dictionary = serialize()
 	record.erase("item_stacks")
@@ -593,7 +598,7 @@ func serialize_v3_compat() -> Dictionary:
 	record.erase("item_next_ordinal")
 	record["ground_ore_ids_b64"] = Marshalls.raw_to_base64(ground_ore_ids)
 	record["ground_ore_counts_b64"] = Marshalls.raw_to_base64(ground_ore_counts)
-	return record
+	return TreeEcologyScript.strip_tree_channel(record)
 
 
 ## Sparse record for a chunk that has no terrain edit: only the ecology payload
@@ -756,13 +761,43 @@ func serialize_ecology() -> Dictionary:
 ## the schema limit, roots/updated time inside range, and -- most important --
 ## no cell that is both corrupted and vegetated. A payload that violates that
 ## last one is corruption, not a save to salvage.
-func deserialize_ecology(record: Variant) -> bool:
+## `legacy_trees` couples this payload to the ROOT marker, not to whatever this
+## particular record happens to contain:
+##   true  -> pre-tree save: neither `tree_version` nor `trees` may be present.
+##   false -> current save: both must be present and the version must match.
+##   null  -> standalone/legacy callers auto-detect, but a half-present pair is
+##            still rejected. WorldSave always passes an explicit boolean.
+func deserialize_ecology(record: Variant, legacy_trees: Variant = null) -> bool:
 	if not (record is Dictionary):
 		return false
 	var payload: Dictionary = record as Dictionary
 	var version: Variant = _integral(payload.get("version", null))
 	if version == null or int(version) != PlantEcologyScript.SCHEMA_VERSION:
 		return false
+	var has_tree_version: bool = payload.has("tree_version")
+	var has_trees: bool = payload.has("trees")
+	# The tree channel is all-or-nothing, and it is coupled to the root marker.
+	# Half a record (a version with no trees, or trees with no version) is
+	# corruption under any root, never a legacy shape.
+	if has_tree_version != has_trees:
+		return false
+	if legacy_trees is bool:
+		if bool(legacy_trees):
+			# A pre-tree root means the file predates trees: its chunks cannot
+			# carry a tree channel at all. Accepting one here would let a file
+			# with a stripped root marker silently resurrect a felled forest.
+			if has_tree_version:
+				return false
+		elif not has_tree_version:
+			# A current root owes every chunk record the tree channel. Missing
+			# tree data is a broken save, never an excuse to empty the forest of
+			# a world that was saved with trees.
+			return false
+	var carries_trees: bool = has_tree_version and has_trees
+	if carries_trees:
+		var tree_version: Variant = _integral(payload.get("tree_version"))
+		if tree_version == null or int(tree_version) != TreeTypesScript.SCHEMA_VERSION:
+			return false
 
 	var raw_next: Variant = payload.get("next_slice", -1.0)
 	if not (raw_next is int or raw_next is float):
@@ -841,15 +876,16 @@ func deserialize_ecology(record: Variant) -> bool:
 		flags[idx] = cell_flags
 		updated[idx] = cell_updated
 
-	# Issue #34-A: a pre-tree payload carries no `trees` key and is rebuilt from
-	# the generator by WorldSave. A payload that DECLARES tree_version but omits
-	# the trees is corruption, not a legacy record. Pass the validated
-	# corruption array, not this instance's older one, so both channels are
-	# checked against the same record before anything is assigned.
-	if payload.has("tree_version") and not payload.has("trees"):
-		return false
-	if not TreeEcologyScript.deserialize_trees(self, payload.get("trees", null), corrupted):
-		return false
+	# Pass the validated corruption array, not this instance's older one, so
+	# both channels are checked against the same record before anything is
+	# assigned. A pre-tree record is explicitly emptied here; WorldSave then
+	# rebuilds exactly the cells its own saved corruption and terrain allow.
+	if carries_trees:
+		if not TreeEcologyScript.deserialize_trees(self, payload.get("trees"), corrupted):
+			return false
+	else:
+		for i in CELL_COUNT:
+			TreeEcologyScript.clear_tree(self, i)
 	plant_type = types
 	plant_biomass = biomass
 	plant_flags = flags
@@ -911,7 +947,8 @@ static func coord_from_record(record: Variant) -> Variant:
 ## Ground inventory: a record with `item_stacks` is the v4 authority and must
 ## NOT carry the old `ground_ore_*_b64` pair; a record with the old pair (v1-v3)
 ## is migrated into `m:` stacks. Carrying both is refused.
-func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool = true) -> bool:
+func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool = true,
+		legacy_trees: Variant = null) -> bool:
 	if not (data is Dictionary):
 		return false
 	var record: Dictionary = data as Dictionary
@@ -1032,7 +1069,7 @@ func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool 
 	# caller rebuilds the deterministic baseline (version 1/2/3 records written
 	# before the plant layer existed).
 	if record.has("ecology"):
-		if not deserialize_ecology(record.get("ecology")):
+		if not deserialize_ecology(record.get("ecology"), legacy_trees):
 			return false
 	elif with_ecology:
 		return false

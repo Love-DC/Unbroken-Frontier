@@ -17,6 +17,7 @@ const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
+const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.gd")
 const StreamerScript = preload("res://scripts/world/chunk_streamer.gd")
 const TypesScript = preload("res://scripts/world/plant_types.gd")
@@ -1746,6 +1747,10 @@ func _write_legacy_fixtures() -> void:
 	sparse_chunk.plant_updated[5] = 0.0
 	sparse_chunk.plant_next_slice = 40.0
 	var sparse_record: Dictionary = sparse_chunk.serialize_ecology_only()
+	# This is a version 3 (pre-tree) fixture: a genuine pre-tree ecology record
+	# carries neither tree_version nor trees. WorldSave couples both fields to
+	# the root marker, so strip them from the current-build serializer output.
+	sparse_record = TreeEcologyScript.strip_tree_channel(sparse_record)
 	var sparse_payload: Dictionary = _with_chunks(_base_payload(3), [sparse_record])
 	written = _write_raw_slot(SLOT_SPARSE, sparse_payload) and written
 
