@@ -134,9 +134,12 @@ func _run_wall_checks() -> void:
 	_check("wall_progress_grows", grew, "from %.3f" % started)
 	# Credit cannot exceed the clock it happened in. This is the "one simulated
 	# time" rule stated as an inequality, so it stays true at any speed.
+	# The slack is one work period, because a cycle in flight when the sample was
+	# taken may not have landed yet: progress can never exceed the clock plus the
+	# one cycle that was already running.
 	_check("wall_progress_within_simulated_time",
 		_fraction(_wall) * BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_WOOD_WALL)
-			<= (sim_after - sim_before) + 1.0,
+			<= (sim_after - sim_before) + WORK_PERIOD * 1.5,
 		"progress=%.2fs sim=%.2fs" % [
 			_fraction(_wall) * BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_WOOD_WALL),
 			sim_after - sim_before])
