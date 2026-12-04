@@ -125,6 +125,13 @@ const MANUAL_APPROACH_PROBES: int = 8
 ## Bounded enumeration of remembered ore / research candidates per pass.
 const MAX_ORE_CANDIDATES: int = 32
 const MAX_RESEARCH_CANDIDATES: int = 16
+## MVP-03-B. Hauling is bounded like research: at most this many fetch/deliver
+## targets per pass, so a large colony cannot turn one dispatch into an unbounded
+## scan of every blueprint and every pile.
+const MAX_HAUL_CANDIDATES: int = 8
+## How far (in chunks) the haul search looks for a source pile. Matches the
+## walkability of a short errand, not a colony-wide logistics network.
+const HAUL_SEARCH_CHUNK_RADIUS: int = 3
 ## How often a single target may fail its commit before the scheduler stops
 ## offering it until the slot is reloaded. Without this a stale ore memory would
 ## re-trigger the same failing cycle every dispatch interval.
@@ -907,10 +914,12 @@ func _dispatch_pass() -> void:
 			WorkSettings.JOB_MINING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_MINING)),
 			WorkSettings.JOB_RESEARCH: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_RESEARCH)),
 			WorkSettings.JOB_CHOPPING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CHOPPING)),
+			WorkSettings.JOB_HAULING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_HAULING)),
 		}
 		if int(priorities[WorkSettings.JOB_MINING]) <= 0 \
 				and int(priorities[WorkSettings.JOB_RESEARCH]) <= 0 \
-				and int(priorities[WorkSettings.JOB_CHOPPING]) <= 0:
+				and int(priorities[WorkSettings.JOB_CHOPPING]) <= 0 \
+				and int(priorities[WorkSettings.JOB_HAULING]) <= 0:
 			_note(str(id), "all jobs off")
 			continue
 		var ranked: Array = scheduler.call("rank_candidates", candidates, priorities)
@@ -963,6 +972,13 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 		var entry: Dictionary = item as Dictionary
 		var key: String = str(entry.get("key", ""))
 		if bool(scheduler.call("is_claimed_by_other", key, colonist_id)):
+			continue
+		# MVP-03-B: a deliver target only exists for the colonist carrying the
+		# item, and a pickup target is useless to one whose hands are full. Both
+		# are filtered here, before any path search is charged.
+		if str(entry.get("carrier", "")) != "" and str(entry.get("carrier", "")) != colonist_id:
+			continue
+		if bool(entry.get("needs_empty_cargo", false)) and _carried_count(colonist_id) > 0:
 			continue
 		var priority: int = int(entry.get("priority", 0))
 		if best_priority < 0:
@@ -1040,8 +1056,10 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	var from_tile: Vector2i = colonist.call("world_tile")
 	var target_tile: Vector2i = candidate.get("tile", Vector2i.ZERO)
 	var plan: Dictionary = {}
-	if str(candidate.get("job", "")) == WorkSettings.JOB_MINING \
-			or str(candidate.get("job", "")) == WorkSettings.JOB_CHOPPING:
+	var job: String = str(candidate.get("job", ""))
+	var work_kind: String = str(candidate.get("work_kind", ""))
+	if job == WorkSettings.JOB_MINING or job == WorkSettings.JOB_CHOPPING \
+			or work_kind == "pickup":
 		plan = _plan_adjacent(from_tile, target_tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET, ctx)
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
@@ -1071,6 +1089,7 @@ func _work_candidates(ids: Array) -> Array:
 	var any_mining: bool = false
 	var any_research: bool = false
 	var any_chopping: bool = false
+	var any_hauling: bool = false
 	for id in ids:
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_MINING)) > 0:
 			any_mining = true
@@ -1078,6 +1097,8 @@ func _work_candidates(ids: Array) -> Array:
 			any_research = true
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CHOPPING)) > 0:
 			any_chopping = true
+		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_HAULING)) > 0:
+			any_hauling = true
 	var out: Array = []
 	if any_mining:
 		out.append_array(_mining_candidates())
@@ -1085,7 +1106,101 @@ func _work_candidates(ids: Array) -> Array:
 		out.append_array(_research_candidates())
 	if any_chopping:
 		out.append_array(_tree_candidates())
+	if any_hauling:
+		out.append_array(_haul_candidates(ids))
 	return out
+
+
+## Build-material hauling, in two kinds of target.
+##
+##   pickup  - a visible ground stack of something a blueprint still needs. Any
+##             colonist with empty hands may take it; a colonist already carrying
+##             a load is filtered out before it is measured, so an occupied
+##             carrier never wastes a path search on a trip it cannot make.
+##   deliver - a colonist already carrying a needed item walks it to the site.
+##             Bound to that one carrier, because "the items are on my back" is
+##             not a property of a tile.
+##
+## Splitting the trip in two is what makes the whole thing survive an interrupted
+## work cycle: the carried stack lives in ColonyState, so a cancelled haul leaves
+## the logs on the colonist instead of dropping them on the ground.
+func _haul_candidates(ids: Array) -> Array:
+	var out: Array = []
+	if colony == null or _streamer == null:
+		return out
+	if not _streamer.has_method("find_ground_stack"):
+		return out
+	var sites: Array = blueprint_ids()
+	if sites.is_empty():
+		return out
+	for site_v in sites:
+		if out.size() >= MAX_HAUL_CANDIDATES:
+			return out
+		var site: String = str(site_v)
+		var missing: Dictionary = colony.call("missing_materials", site)
+		if missing.is_empty():
+			continue
+		var interact: Vector2i = colony.call("building_interact_tile", site)
+		var item_ids: Array = missing.keys()
+		item_ids.sort()
+		for item_v in item_ids:
+			var item: String = str(item_v)
+			# 1) Somebody is already holding it: that colonist delivers.
+			for id_v in ids:
+				var carrier: String = str(id_v)
+				var cargo: Dictionary = colony.call("cargo_of", carrier)
+				if cargo.is_empty() or str(cargo.get("item_type_id", "")) != item:
+					continue
+				var deliver_key: String = "haul:%s:deliver:%s" % [site, carrier]
+				if int(_failed_targets.get(deliver_key, 0)) >= MAX_TARGET_FAILURES:
+					continue
+				if str(scheduler.call("owner_of", deliver_key)) != "":
+					continue
+				out.append({
+					"key": deliver_key,
+					"job": WorkSettings.JOB_HAULING,
+					"work_kind": "haul",
+					"tile": interact,
+					"building": site,
+					"item": item,
+					"carrier": carrier,
+				})
+			# 2) Otherwise fetch it from the nearest loaded pile.
+			var pickup_key: String = "haul:%s:pickup:%s" % [site, item]
+			if int(_failed_targets.get(pickup_key, 0)) >= MAX_TARGET_FAILURES:
+				continue
+			if str(scheduler.call("owner_of", pickup_key)) != "":
+				continue
+			if _carrier_exists_for(ids, item):
+				# Somebody can already deliver this site's item; buying a second
+				# trip would only overfill the blueprint and leave logs stranded.
+				continue
+			var center: Vector2i = interact
+			var stack: Dictionary = _streamer.call("find_ground_stack", item, center, HAUL_SEARCH_CHUNK_RADIUS)
+			if stack.is_empty():
+				continue
+			out.append({
+				"key": pickup_key,
+				"job": WorkSettings.JOB_HAULING,
+				"work_kind": "pickup",
+				"tile": stack.get("tile", interact),
+				"building": site,
+				"item": item,
+				"needs_empty_cargo": true,
+			})
+	return out
+
+
+## True when any of these colonists already carries `item_type_id`. Used to stop
+## scheduling a second trip for a site that a carrier is already walking to.
+func _carrier_exists_for(ids: Array, item_type_id: String) -> bool:
+	if colony == null:
+		return false
+	for id_v in ids:
+		var cargo: Dictionary = colony.call("cargo_of", str(id_v))
+		if not cargo.is_empty() and str(cargo.get("item_type_id", "")) == item_type_id:
+			return true
+	return false
 
 
 ## Trees are discovered from resident chunks, then gated by fog: an area the
@@ -1232,6 +1347,12 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 	elif job == WorkSettings.JOB_CHOPPING:
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
 			"chop", target_tile, "", "", WORK_PATH_BUDGET, "auto"))
+	elif job == WorkSettings.JOB_HAULING:
+		# pickup or haul comes from the candidate: the same job covers both legs
+		# of the trip, and the work tile is where the transfer will be committed.
+		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
+			str(sample.get("work_kind", "haul")), target_tile,
+			str(sample.get("building", "")), "", WORK_PATH_BUDGET, "auto"))
 	else:
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
 			"research", target_tile, str(sample.get("building", "")), str(sample.get("tech", "")),
@@ -1467,6 +1588,7 @@ func work_report() -> Array:
 			"mining": int(work_settings.call("job_priority", id, WorkSettings.JOB_MINING)) if work_settings != null else 0,
 			"research": int(work_settings.call("job_priority", id, WorkSettings.JOB_RESEARCH)) if work_settings != null else 0,
 			"chopping": int(work_settings.call("job_priority", id, WorkSettings.JOB_CHOPPING)) if work_settings != null else 0,
+			"hauling": int(work_settings.call("job_priority", id, WorkSettings.JOB_HAULING)) if work_settings != null else 0,
 			"reason": str(_work_notes.get(id, "")),
 			"ranking": str(_ranking_incomplete.get(id, "")),
 		})
@@ -1653,6 +1775,18 @@ func _keycode_to_level(keycode: int) -> int:
 
 ## `research` is true for Shift+digit. Off (0) is a legal level and stops a
 ## running automatic job of that kind; other levels only affect future picks.
+## MVP-03-B: H flips hauling for the selected colonist. Hauling is a separate
+## job, so it needs its own switch: a player who wants builders fetching materials
+## should not have to leave mining on for everybody.
+func _toggle_selected_hauling() -> void:
+	if _selected == null or work_settings == null:
+		return
+	var id: String = str((_selected as Object).get("stable_id"))
+	var current: int = int(work_settings.call("job_priority", id, WorkSettings.JOB_HAULING))
+	var next: int = 0 if current > 0 else WorkSettings.ENABLED_PRIORITY
+	set_work_priority(id, WorkSettings.JOB_HAULING, next)
+
+
 func _apply_priority_hotkey(level: int, research: bool) -> void:
 	var job: String = WorkSettings.JOB_RESEARCH if research else WorkSettings.JOB_MINING
 	set_selected_work_priority(job, level)
@@ -1684,6 +1818,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					command_selected_research_next(str(bench.get("id", "")))
 			KEY_F:
 				focus_selected()
+			KEY_H:
+				_toggle_selected_hauling()
 			# Issue #30: G drops the whole carried stack at the selected
 			# colonist's own tile. Picking up needs a target, so it uses the
 			# right-click dispatcher instead of a key.
@@ -1930,8 +2066,12 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		return
 	if str(colonist.get("work_kind")) == "chop":
 		_apply_chopping_cycle(colonist, tile)
+		return
 	if str(colonist.get("work_kind")) == "pickup":
 		_apply_pickup_cycle(colonist, tile)
+		return
+	if str(colonist.get("work_kind")) == "haul":
+		_apply_haul_cycle(colonist, tile)
 		return
 	_apply_mining_cycle(colonist, tile)
 
@@ -3175,6 +3315,71 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		_note(colonist_id, "carrying capacity full")
 
 
+## Carried amount for a build candidate filter. Kept tiny and explicit so the
+## dispatch path never reaches into ColonyState's ledger shape.
+func _carried_count(colonist_id: String) -> int:
+	if colony == null:
+		return 0
+	return int(colony.call("carried_count", colonist_id))
+
+
+## Commit one delivery at a blueprint.
+##
+## The order is "take from the colonist, then give to the site, and put it back if
+## the site refused", never the reverse: if the ledger lost the items first and
+## the delivery then failed, the logs would exist nowhere. A refused or partial
+## delivery therefore always leaves exactly the unaccepted amount carried.
+func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
+	if colony == null:
+		_fail_work_target(colonist, "colony state unavailable")
+		return
+	var colonist_id: String = str(colonist.get("stable_id"))
+	var building_id: String = str(colonist.get("work_building_id"))
+	if building_id == "":
+		_fail_work_target(colonist, "haul target lost its site")
+		return
+	var cargo: Dictionary = colony.call("cargo_of", colonist_id)
+	if cargo.is_empty():
+		_fail_work_target(colonist, "nothing to deliver")
+		return
+	var item: String = str(cargo.get("item_type_id", ""))
+	var carried: int = int(cargo.get("count", 0))
+	var site: Vector2i = colony.call("building_interact_tile", building_id)
+	var here: Vector2i = colonist.call("world_tile")
+	if here != site and not _is_adjacent_to(here, site):
+		_fail_work_target(colonist, "not standing at the blueprint")
+		return
+	if bool(colony.call("is_complete", building_id)):
+		_fail_work_target(colonist, "blueprint is already finished")
+		return
+	var missing: Dictionary = colony.call("missing_materials", building_id)
+	if not missing.has(item):
+		# Never destroy what the site no longer wants: the load stays carried and
+		# the player can drop it somewhere useful.
+		_fail_work_target(colonist, "site no longer needs %s" % item)
+		return
+	var take: int = mini(carried, int(missing[item]))
+	if take <= 0:
+		_fail_work_target(colonist, "nothing the site still needs")
+		return
+	var removed: Dictionary = colony.call("remove_cargo", colonist_id, take)
+	if not bool(removed.get("ok", false)):
+		_fail_work_target(colonist, "cannot release the carried stack")
+		return
+	var delivered: Dictionary = colony.call("deliver_material", building_id, item, take)
+	if not bool(delivered.get("ok", false)):
+		# Put the load back: a refused delivery is a no-op, never a loss.
+		var restored: Dictionary = colony.call("add_cargo", colonist_id, item, take)
+		if not bool(restored.get("ok", false)):
+			_note(colonist_id, "delivery refused AND the load could not be restored")
+		_fail_work_target(colonist, "delivery refused: " + str(delivered.get("error", "")))
+		return
+	_sync_cargo_visuals()
+	colonist.call("cancel_work")
+	_release_auto(colonist, "materials delivered")
+	_note(colonist_id, "delivered %d %s to %s" % [take, item, building_id])
+
+
 ## Mirror ColonyState onto the colonist badges. Called after every transfer and
 ## after any load, so a restored save shows the carried stack immediately.
 func _sync_cargo_visuals() -> void:
@@ -3209,6 +3414,69 @@ func cargo_report() -> Array:
 			"count": int(cargo.get("count", 0)),
 		})
 	return out
+
+
+## --- MVP-03-B build-material hauling: test-facing reads ----------------------
+
+## Ground amount of one item on a tile; -1 when the chunk is not loaded, so
+## "unavailable" and "empty" stay different answers.
+func ground_item_count(world_tile: Vector2i, item_type_id: String) -> int:
+	var info: Dictionary = ground_items_at(world_tile)
+	if not bool(info.get("available", false)):
+		return -1
+	var total: int = 0
+	for stack in (info.get("items", []) as Array):
+		if str((stack as Dictionary).get("item_type_id", "")) == item_type_id:
+			total += int((stack as Dictionary).get("count", 0))
+	return total
+
+
+## The live ColonyState. Exposed for verification drivers that need a pure-data
+## call (deliver_material and friends) without going through a colonist.
+func colony_object() -> Object:
+	return colony
+
+
+func work_priority_of(colonist_id: String, job: String) -> int:
+	if work_settings == null:
+		return 0
+	return int(work_settings.call("job_priority", colonist_id, job))
+
+
+## True when a blueprint has every item of its bill.
+func is_building_supplied(building_id: String) -> bool:
+	if colony == null:
+		return false
+	return bool(colony.call("is_supplied", building_id))
+
+
+## One line per unfinished site for the HUD and the driver: what it still needs
+## and how far the construction has come. Sorted by building id, never by hash.
+func haul_report() -> Dictionary:
+	var rows: Array = []
+	var delivered_total: int = 0
+	if colony != null:
+		for building_id in building_ids():
+			var id: String = str(building_id)
+			if bool(colony.call("is_complete", id)):
+				continue
+			var bill: Dictionary = colony.call("build_materials", id)
+			var have: Dictionary = colony.call("delivered_of", id)
+			var need: Dictionary = colony.call("missing_materials", id)
+			var delivered: int = 0
+			for key in have.keys():
+				delivered += int(have[key])
+			delivered_total += delivered
+			rows.append({
+				"id": id,
+				"type": str((colony.call("get_building", id) as Dictionary).get("type", "")),
+				"bill": bill,
+				"delivered": have,
+				"missing": need,
+				"supplied": need.is_empty(),
+				"construction": float(colony.call("construction_fraction", id)),
+			})
+	return {"rows": rows, "delivered_total": delivered_total}
 
 
 ## Carried amount for one stable id. Accessor rather than a raw ledger read, so a

@@ -670,6 +670,52 @@ func get_surface_ore_at(world_tile: Vector2i) -> Dictionary:
 
 ## Read-only ground item stacks for the HUD/verification path. `available=false`
 ## means the chunk is not active, never "no items".
+## --- MVP-03-B haul search ---------------------------------------------------
+##
+## The nearest ACTIVE ground stack of one item type, for build-material hauling.
+##
+## Only loaded chunks inside `max_chunk_radius` are scanned, and that is a rule,
+## not an optimisation: ordering a colonist to items in a chunk nobody has loaded
+## would walk it towards terrain that does not exist yet, and the pickup would
+## then fail with "chunk not active". Returning {} means "nothing reachable",
+## never "nothing exists".
+func find_ground_stack(item_type_id: String, center: Vector2i,
+		max_chunk_radius: int = 3) -> Dictionary:
+	if not ItemTypesScript.is_valid_id(item_type_id):
+		return {}
+	var center_chunk: Vector2i = CoordsScript.world_to_chunk(center)
+	var best: Dictionary = {}
+	var best_distance: int = 0x7fffffff
+	for key in _active.keys():
+		var data_v: Variant = _active[key]
+		if data_v == null:
+			continue
+		var chunk: Vector2i = (data_v as Object).get("coord")
+		if maxi(absi(chunk.x - center_chunk.x), absi(chunk.y - center_chunk.y)) > max_chunk_radius:
+			continue
+		var origin: Vector2i = CoordsScript.chunk_to_world_origin(chunk)
+		for stack in ((data_v as Object).get("item_stacks") as Array):
+			var entry: Dictionary = stack as Dictionary
+			if str(entry.get("item_type_id", "")) != item_type_id:
+				continue
+			var count: int = int(entry.get("count", 0))
+			if count <= 0:
+				continue
+			var cell: int = int(entry.get("cell_index", -1))
+			if cell < 0:
+				continue
+			var tile: Vector2i = origin + Vector2i(
+				cell % CoordsScript.CHUNK_SIZE, cell / CoordsScript.CHUNK_SIZE)
+			var distance: int = maxi(absi(tile.x - center.x), absi(tile.y - center.y))
+			# Ties break on the tile, so two identical piles always resolve the
+			# same way instead of following hash order.
+			if distance < best_distance or (distance == best_distance and not best.is_empty()
+					and tile < (best.get("tile") as Vector2i)):
+				best_distance = distance
+				best = {"tile": tile, "item_type_id": item_type_id, "count": count}
+	return best
+
+
 func get_ground_items_at(world_tile: Vector2i) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():

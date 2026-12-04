@@ -61,12 +61,43 @@ func _process(_delta: float) -> void:
 		]
 		+ _ore_line()
 		+ _colony_line()
+		+ _build_sites_lines()
 		+ _architect_lines()
 		+ _work_lines()
 		+ _cargo_lines()
 		+ _ecology_lines()
 		+ "FPS: %d\n" % Engine.get_frames_per_second()
 	)
+
+
+## MVP-03-B. One line per unfinished site: the bill as "have/need", so "0/2" and
+## "2/2" are distinguishable at a glance, plus how far construction has come and
+## whether the site is still waiting for a delivery.
+func _build_sites_lines() -> String:
+	if not _controller.has_method("haul_report"):
+		return ""
+	var report: Dictionary = _controller.call("haul_report")
+	var rows: Array = report.get("rows", [])
+	if rows.is_empty():
+		return ""
+	var text: String = "-- Build sites --\n"
+	for row_v in rows:
+		var row: Dictionary = row_v as Dictionary
+		var bill: Dictionary = row.get("bill", {})
+		var have: Dictionary = row.get("delivered", {})
+		var parts: Array = []
+		var keys: Array = bill.keys()
+		keys.sort()
+		for key in keys:
+			parts.append("%s %d/%d" % [str(key), int(have.get(key, 0)), int(bill[key])])
+		text += "%s %s   %s   %d%%   %s\n" % [
+			str(row.get("type", "")),
+			str(row.get("id", "")),
+			"  ".join(parts),
+			int(round(float(row.get("construction", 0.0)) * 100.0)),
+			"ready to build" if bool(row.get("supplied", false)) else "waiting for materials",
+		]
+	return text
 
 
 ## MVP-03-A. The Architect menu, drawn as text rows: the category, one line per
@@ -196,9 +227,14 @@ func _work_lines() -> String:
 			target = " mine (%d,%d)" % [tile.x, tile.y]
 		elif str(row.get("job", "")) == "research":
 			target = " research %s" % str(row.get("tech", ""))
-		var line: String = "  %s  M%d R%d  %s%s" % [
+		elif str(row.get("job", "")) == "pickup":
+			target = " pick up (%d,%d)" % [tile.x, tile.y]
+		elif str(row.get("job", "")) == "haul":
+			target = " haul to %s" % str(row.get("building", ""))
+		var line: String = "  %s  M%d R%d H%d  %s%s" % [
 			str(row.get("id", "?")),
 			int(row.get("mining", 0)), int(row.get("research", 0)),
+			int(row.get("hauling", 0)),
 			str(row.get("state", "idle")), target,
 		]
 		if str(row.get("state", "")) == "working":
@@ -212,7 +248,7 @@ func _work_lines() -> String:
 		if ranking != "":
 			line += "  [%s]" % ranking
 		text += line + "\n"
-	text += "Keys: 0-4 mining, Shift+0-4 research (1 highest, 4 lowest, 0 off)\n"
+	text += "Keys: 0-4 mining, Shift+0-4 research, H hauling (1 highest, 4 lowest, 0 off)\n"
 	var stats: Dictionary = _controller.call("work_dispatch_stats") if _controller.has_method("work_dispatch_stats") else {}
 	if not stats.is_empty():
 		text += "Claims: %d   Dispatch passes: %d   Path calls: %d/%d\n" % [

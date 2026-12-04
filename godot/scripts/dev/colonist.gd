@@ -68,6 +68,10 @@ const WORK_CHOP: String = "chop"
 ## controller's atomic commit; this kind only means "arrive, then let the
 ## controller try".
 const WORK_PICKUP: String = "pickup"
+## MVP-03-B: walk a carried stack to a blueprint and let the controller deliver
+## it. Like pickup, the kind only means "arrive, then let the controller try":
+## the transfer itself is one atomic commit, never a per-frame trickle.
+const WORK_HAUL: String = "haul"
 var work_kind: String = WORK_NONE
 var work_building_id: String = ""
 var work_tech: String = ""
@@ -279,7 +283,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 		path_failure = "empty work path"
 		return false
 	if kind != WORK_MINE and kind != WORK_RESEARCH and kind != WORK_CHOP \
-			and kind != WORK_PICKUP:
+			and kind != WORK_PICKUP and kind != WORK_HAUL:
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()

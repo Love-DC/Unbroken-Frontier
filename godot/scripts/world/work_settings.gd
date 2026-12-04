@@ -28,7 +28,12 @@ const JOB_MINING: String = "mining"
 const JOB_RESEARCH: String = "research"
 ## Issue #34-A: felling a forest tree, using the same priority/claim machinery.
 const JOB_CHOPPING: String = "chopping"
-const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING]
+## MVP-03-B: carrying build materials from a ground stack to a blueprint. A
+## separate job because a player may want builders hauling while nobody mines.
+## Adding a job does not change the payload shape: a save that predates it simply
+## decodes it as 0 ("off"), which is the same rule every other job follows.
+const JOB_HAULING: String = "hauling"
+const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING]
 
 const MAX_COLONISTS: int = 64
 const MAX_ID_LENGTH: int = 64

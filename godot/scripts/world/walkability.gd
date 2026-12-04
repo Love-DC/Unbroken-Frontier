@@ -152,7 +152,13 @@ func check(tile: Vector2i) -> Dictionary:
 
 	var terrain: int = _terrain_id_at(tile)
 	var blocked_by_building: bool = false
-	if _colony != null and _colony.has_method("building_at_tile"):
+	if _colony != null and _colony.has_method("blocks_movement_at"):
+		# MVP-03-A: only a FINISHED building blocks. A blueprint owns its cells and
+		# refuses overlaps, but it has to stay walkable -- otherwise no colonist
+		# could ever reach the site to deliver materials to it or to build it.
+		blocked_by_building = bool(_colony.call("blocks_movement_at", tile))
+	elif _colony != null and _colony.has_method("building_at_tile"):
+		# Fallback for a colony implementation that predates the lifecycle.
 		blocked_by_building = not (_colony.call("building_at_tile", tile) as Dictionary).is_empty()
 
 	if terrain < 0:
