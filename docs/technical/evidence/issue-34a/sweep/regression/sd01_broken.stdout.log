@@ -1,0 +1,13 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[WORK_BROKEN_CHECKS]
+[PASS] broken_load_failed work_settings is invalid: work_settings priority for 'worker-a/mining' is invalid
+[PASS] broken_error_names_work_settings work_settings is invalid: work_settings priority for 'worker-a/mining' is invalid
+[PASS] broken_save_blocked 
+[PASS] broken_file_untouched saved=false unchanged=true
+
+[WORK_RESULT] ok=true passed=4/4 mode=broken
+[WORK_REPORT] user://autonomous_work_broken_report.json
+
+exit=0

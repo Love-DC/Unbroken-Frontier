@@ -1,0 +1,30 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE34A_CHECK] wood_log_is_distinct_type=true wood.log
+[ISSUE34A_CHECK] wood_output_is_integer=true 100=5 9=0
+[ISSUE34A_CHECK] generation_order_independent=true 5 chunks
+[ISSUE34A_CHECK] forest_has_trees=true idx=673
+[ISSUE34A_CHECK] trees_only_on_forest=true terrain=3
+[ISSUE34A_CHECK] baseline_trees_not_corrupted=true corruption=0
+[ISSUE34A_CHECK] stable_identity_across_generation=true id=2000484852
+[ISSUE34A_CHECK] stable_key_from_world_tile=true tree:1,21
+[ISSUE34A_CHECK] negative_chunk_trees=true chunk=-1,-1
+[ISSUE34A_CHECK] negative_chunk_chop=true wood=3
+[ISSUE34A_CHECK] corruption_clears_trees=true before=55 cleared=3
+[ISSUE34A_CHECK] corruption_blocks_regrowth=true recovered=0
+[ISSUE34A_CHECK] chop_clears_growth_keeps_identity=true id=2000484852 wood=3
+[ISSUE34A_CHECK] stump_recovers_without_corruption=true growth=12
+[ISSUE34A_CHECK] atomic_reject_leaves_tree=true reason=wood output rejected: corrupt stack data: illegal stack_id
+[ISSUE34A_CHECK] chop_produces_real_wood_log=true wood=3 ground=3
+[ISSUE34A_CHECK] wood_does_not_use_plant_material=true plant.material=0
+[ISSUE34A_CHECK] conservation_exact_output=true expected=3
+[ISSUE34A_CHECK] second_chop_refused=true stump has no wood
+[ISSUE34A_CHECK] cross_chunk_chunk_authority=true no tree
+[ISSUE34A_CHECK] ecology_payload_has_trees=true version=1
+[ISSUE34A_CHECK] sparse_roundtrip=true signature restored
+[ISSUE34A_CHECK] full_record_roundtrip=true tree + wood survived
+[ISSUE34A_CHECK] legacy_payload_starts_without_trees=true rebuild by WorldSave
+[ISSUE34A_RESULT] mode=unit ok=true passed=24 failed=0 exit=0 head=7494fe09aada1b371167acf0e693d31489dd34f8
+
+exit=0

@@ -1,0 +1,13 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE34A_CHECK] read_chunks_loaded=true 
+[ISSUE34A_CHECK] read_chunk_resident=true 
+[ISSUE34A_CHECK] restart_keeps_tree_identity=true id=987654 growth=0
+[ISSUE34A_CHECK] restart_keeps_wood_log=true wood=5
+[ISSUE34A_CHECK] restart_stack_ids_stable=true ["s:1:0:160:wood.log:1"]
+[ISSUE34A_CHECK] root_has_tree_version=true tree_version=1
+[ISSUE34A_CHECK] root_world_time_preserved=true time=2.01225766666667
+[ISSUE34A_RESULT] mode=persist_read ok=true passed=7 failed=0 exit=0 head=7494fe09aada1b371167acf0e693d31489dd34f8
+
+exit=0
