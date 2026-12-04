@@ -378,6 +378,166 @@ func remove_ground_items(local: Vector2i, item_type_id: String, count: int) -> D
 	return {"ok": true, "removed": count, "remaining": get_ground_item_count(local, item_type_id)}
 
 
+## Exact, round-trippable copy of one (cell, item type) group plus the allocator
+## counter, for a caller that writes to the ground first and may have to put the
+## group back if its own half of the transaction fails.
+##
+## Re-adding the same *count* through add_ground_items() would keep the total
+## right but would hand out a fresh ordinal and could merge into a different
+## stack, which is a rewrite, not a rollback. A capture restores the original
+## stack ids, the original counts and the original next ordinal -- that is what
+## "the failed transfer left the world exactly as it was" has to mean, and what a
+## test can actually assert.
+func capture_item_group(local: Vector2i, item_type_id: String) -> Dictionary:
+	var idx: int = _cell_index(local)
+	if idx < 0:
+		return {"ok": false, "reason": "cell out of range"}
+	if not ItemTypesScript.is_valid_id(item_type_id):
+		return {"ok": false, "reason": "unknown item type"}
+	var captured: Array = []
+	for stack in item_stacks:
+		if int((stack as Dictionary).get("cell_index", -1)) == idx \
+				and str((stack as Dictionary).get("item_type_id", "")) == item_type_id:
+			captured.append((stack as Dictionary).duplicate(true))
+	return {"ok": true, "stacks": captured, "next_ordinal": item_next_ordinal}
+
+
+## Identity rule for one captured stack id. `s:` ids are derived from this
+## chunk's coordinate, the cell, the item type and a persisted ordinal; `m:` ids
+## are rebuilt from the legacy ore channel, so they must resolve back to this
+## very cell. Returns "" when the id is legal for (chunk, cell, type).
+func _capture_id_error(sid: String, cell_index: int, item_type_id: String) -> String:
+	var parts: PackedStringArray = sid.split(":")
+	if parts.size() < 2:
+		return "illegal stack id"
+	if parts[0] == "s":
+		if parts.size() != 6:
+			return "malformed runtime stack id"
+		for field in [1, 2, 3, 5]:
+			if not parts[field].is_valid_int():
+				return "malformed runtime stack id"
+		if int(parts[1]) != coord.x or int(parts[2]) != coord.y:
+			return "stack id names another chunk"
+		if int(parts[3]) != cell_index:
+			return "stack id names another cell"
+		if parts[4] != item_type_id:
+			return "stack id names another item type"
+		if int(parts[5]) < 1:
+			return "runtime stack ordinal is not positive"
+		return ""
+	if parts[0] == "m":
+		if parts.size() != 5 or not parts[1].is_valid_int() or not parts[2].is_valid_int():
+			return "malformed migration stack id"
+		if parts[4] != "0":
+			return "malformed migration stack id"
+		if parts[3] != item_type_id:
+			return "stack id names another item type"
+		var world: Vector2i = Vector2i(int(parts[1]), int(parts[2]))
+		if ChunkCoordsScript.world_to_chunk(world) != coord:
+			return "stack id names another chunk"
+		var size: int = ChunkCoordsScript.CHUNK_SIZE
+		var expected: Vector2i = Vector2i(cell_index % size, cell_index / size)
+		if ChunkCoordsScript.world_to_local_tile(world) != expected:
+			return "stack id names another cell"
+		return ""
+	return "unknown stack_id namespace"
+
+
+## Put a group captured by capture_item_group() back exactly as it was.
+##
+## This API exists to undo one half of a transfer transaction, so a snapshot it
+## cannot fully trust must leave the chunk byte-identical -- never partially
+## applied. Before touching item_stacks it re-checks every invariant the strict
+## loader and the runtime write paths enforce: the exact field set, an integer
+## count in 1..MAX_STACK_COUNT, a stack_id whose namespace and embedded
+## chunk/cell/type identity match this group, uniqueness inside the capture and
+## against every other group of the chunk, a canonical 255-split inside the
+## group, and an allocator ordinal that is ahead of both the ids it restores and
+## every ordinal the chunk still holds.
+func restore_item_group(local: Vector2i, item_type_id: String, capture: Dictionary) -> Dictionary:
+	var idx: int = _cell_index(local)
+	if idx < 0:
+		return {"ok": false, "reason": "cell out of range"}
+	if not ItemTypesScript.is_valid_id(item_type_id):
+		return {"ok": false, "reason": "unknown item type"}
+	var records: Variant = capture.get("stacks", null)
+	var next_ordinal: Variant = _integral(capture.get("next_ordinal", null))
+	if not (records is Array):
+		return {"ok": false, "reason": "malformed capture: no stack list"}
+	if next_ordinal == null or int(next_ordinal) < 0 or int(next_ordinal) > 1_000_000_000:
+		return {"ok": false, "reason": "malformed capture: illegal ordinal"}
+	# IDs that survive the restore, and the highest ordinal the chunk keeps.
+	# A capture may not reuse an id and may not rewind the allocator behind them.
+	var used: Dictionary = {}
+	var chunk_highest: int = 0
+	for stack in item_stacks:
+		if int((stack as Dictionary).get("cell_index", -1)) == idx \
+				and str((stack as Dictionary).get("item_type_id", "")) == item_type_id:
+			continue
+		var other_id: String = str((stack as Dictionary).get("stack_id", ""))
+		used[other_id] = true
+		chunk_highest = maxi(chunk_highest, _runtime_ordinal(other_id))
+	var rebuilt: Array[Dictionary] = []
+	var counts: Array[int] = []
+	var highest: int = 0
+	for entry in (records as Array):
+		if not (entry is Dictionary):
+			return {"ok": false, "reason": "malformed capture: stack is not an object"}
+		var rec: Dictionary = entry as Dictionary
+		if rec.size() != 4 or not rec.has("stack_id") or not rec.has("item_type_id") \
+				or not rec.has("count") or not rec.has("cell_index"):
+			return {"ok": false, "reason": "malformed capture: illegal fields"}
+		if not (rec.get("stack_id", null) is String):
+			return {"ok": false, "reason": "malformed capture: illegal stack id"}
+		var sid: String = str(rec.get("stack_id", ""))
+		var cell: Variant = _integral(rec.get("cell_index", null))
+		var count: Variant = _integral(rec.get("count", null))
+		if sid == "" or cell == null or int(cell) != idx \
+				or str(rec.get("item_type_id", "")) != item_type_id:
+			return {"ok": false, "reason": "capture belongs to another cell or type"}
+		if count == null or not ItemTypesScript.is_valid_count(int(count)):
+			return {"ok": false, "reason": "malformed capture: illegal count"}
+		var id_error: String = _capture_id_error(sid, idx, item_type_id)
+		if id_error != "":
+			return {"ok": false, "reason": "malformed capture: " + id_error}
+		if used.has(sid):
+			return {"ok": false, "reason": "capture id collides with another group"}
+		used[sid] = true
+		counts.append(int(count))
+		highest = maxi(highest, _runtime_ordinal(sid))
+		rebuilt.append({
+			"stack_id": sid,
+			"item_type_id": item_type_id,
+			"count": int(count),
+			"cell_index": idx,
+		})
+	# The restored records go straight into item_stacks, so they must already be
+	# canonical: full stacks first, remainder last. Otherwise the rollback would
+	# write a state the strict loader refuses to read back.
+	counts.sort()
+	counts.reverse()
+	for i in range(counts.size() - 1):
+		if int(counts[i]) != ItemTypesScript.MAX_STACK_COUNT:
+			return {"ok": false, "reason": "capture is not a canonical stack split"}
+	if int(next_ordinal) < highest:
+		return {"ok": false, "reason": "capture ordinal is behind its own stack ids"}
+	if int(next_ordinal) < chunk_highest:
+		return {"ok": false, "reason": "capture ordinal would rewind the allocator"}
+	var kept: Array[Dictionary] = []
+	for stack in item_stacks:
+		if int((stack as Dictionary).get("cell_index", -1)) == idx \
+				and str((stack as Dictionary).get("item_type_id", "")) == item_type_id:
+			continue
+		kept.append(stack)
+	kept.append_array(rebuilt)
+	item_stacks = kept
+	_canonicalize_item_stacks()
+	item_next_ordinal = int(next_ordinal)
+	modified = true
+	_refresh_legacy_view()
+	return {"ok": true, "count": get_ground_item_count(local, item_type_id)}
+
+
 ## Canonical, sorted output. Old `ground_ore_*_b64` channels are never written.
 func _serialize_item_stacks() -> Array:
 	var ordered: Array[Dictionary] = item_stacks.duplicate(true)

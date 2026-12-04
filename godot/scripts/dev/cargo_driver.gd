@@ -48,6 +48,9 @@ const TILE_CROSS := Vector2i(33, 2)
 const TILE_DUMP := Vector2i(7, 3)
 ## Dedicated tile for the two-colonist race.
 const TILE_RACE := Vector2i(9, 3)
+## Same chunk as TILE_CROSS, so the drop rollback can be tested without moving
+## the camera (and therefore without unloading the source chunk).
+const TILE_ROLL_DROP := Vector2i(34, 3)
 
 var _controller: Object = null
 var _mode: String = "unit"
@@ -412,6 +415,67 @@ func _reveal(world_tile: Vector2i) -> void:
 	await _wait_frames(4)
 
 
+## Exact ground identity for one cell/type: every stack id with its count, in
+## canonical order. Two equal signatures mean the ground was not rewritten --
+## same ids, same amounts -- which "the total is right" can never prove.
+func _stack_signature(world_tile: Vector2i, type_id: String) -> String:
+	var parts: PackedStringArray = []
+	for stack in _ground(world_tile):
+		if str((stack as Dictionary).get("item_type_id", "")) != type_id:
+			continue
+		parts.append("%s=%d" % [str((stack as Dictionary).get("stack_id", "")),
+			int((stack as Dictionary).get("count", 0))])
+	return "|".join(parts)
+
+
+## The chunk's stack-id allocator counter. A rollback that re-adds an amount
+## instead of restoring the snapshot burns an ordinal, so this has to be part of
+## "the failed transfer changed nothing".
+func _ordinal(world_tile: Vector2i) -> int:
+	var data: Object = _controller.call("chunk_data", ChunkCoordsScript.world_to_chunk(world_tile))
+	if data == null:
+		return -1
+	return int((data as Object).get("item_next_ordinal"))
+
+
+## Whole-chunk inventory fingerprint: every stack record plus the allocator
+## counter. The negative restore cases assert on this rather than one cell,
+## because "the refused rollback changed nothing" must cover every group.
+func _inventory_of(chunk: Object) -> String:
+	if chunk == null:
+		return "no-chunk"
+	var rows: PackedStringArray = []
+	for stack in (chunk as Object).get("item_stacks"):
+		rows.append("%s|%s|%d|%d" % [
+			str((stack as Dictionary).get("stack_id", "")),
+			str((stack as Dictionary).get("item_type_id", "")),
+			int((stack as Dictionary).get("count", 0)),
+			int((stack as Dictionary).get("cell_index", -1)),
+		])
+	rows.sort()
+	return "%d:%s" % [int((chunk as Object).get("item_next_ordinal")), "|".join(rows)]
+
+
+## Attempt one restore and report both the verdict and whether the chunk came
+## out of it unchanged. `same == false` means a rejected snapshot mutated state.
+func _restore_probe(chunk: Object, local: Vector2i, type_id: String, capture: Dictionary) -> Dictionary:
+	var before: String = _inventory_of(chunk)
+	var result: Dictionary = chunk.call("restore_item_group", local, type_id, capture)
+	return {
+		"ok": bool(result.get("ok", false)),
+		"reason": str(result.get("reason", "")),
+		"same": _inventory_of(chunk) == before,
+	}
+
+
+## Point the camera at a tile and wait for its chunk to be active. Every chunk
+## (re)bind after a slot switch or a new world needs this before seeding.
+func _focus(world_tile: Vector2i) -> bool:
+	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(world_tile))
+	var chunk: Vector2i = ChunkCoordsScript.world_to_chunk(world_tile)
+	return await _wait_until(func(): return bool(_controller.call("chunk_active", chunk)), 900)
+
+
 ## Give a colonist empty hands without cheating: the carried stack is really
 ## dropped into the world at a tile nothing else asserts on.
 func _empty_carry(index: int) -> int:
@@ -652,6 +716,284 @@ func _run_scene() -> void:
 		"ground_neg": _type_total(_ground(TILE_NEG), ItemTypesScript.ID_IRON_ORE),
 	}
 	_check("expected_written", _write_json(EXPECTED_PATH, expected), EXPECTED_PATH)
+
+	# =====================================================================
+	# PR #37 alignment: exact snapshot rollback of pickup/drop (MVP-03)
+	# =====================================================================
+	# The ledger is pre-validated, so an injected refusal is the only way to reach
+	# a half-applied transfer. Each case compares the exact stack ids, counts, the
+	# allocator and the whole chunk inventory -- a restored total would pass a
+	# weaker test while silently rewriting the ground.
+	await _empty_carry(0)
+	await _empty_carry(1)
+	var roll_active: bool = await _focus(TILE_CROSS)
+	_check("roll_chunk_active", roll_active, str(ChunkCoordsScript.world_to_chunk(TILE_CROSS)))
+	await _reveal(TILE_CROSS)
+
+	# (a) ground removal succeeds, the ledger refuses the add.
+	# 255 + 5 means taking 11 collapses two stacks into one and would retire an
+	# id. Re-adding an amount cannot bring that id back without burning an ordinal.
+	var roll_chunk: Object = _controller.call("chunk_data", ChunkCoordsScript.world_to_chunk(TILE_CROSS))
+	_check("roll_pickup_seed", _seed(TILE_CROSS, ItemTypesScript.ID_IRON_ORE, ItemTypesScript.MAX_STACK_COUNT + 5))
+	var pickup_sig: String = _stack_signature(TILE_CROSS, ItemTypesScript.ID_IRON_ORE)
+	var pickup_stacks: int = _ground(TILE_CROSS).size()
+	var pickup_ordinal: int = _ordinal(TILE_CROSS)
+	var pickup_inventory: String = _inventory_of(roll_chunk)
+	_check("roll_pickup_seed_is_two_stacks", pickup_stacks == 2,
+		"stacks=%d sig=%s" % [pickup_stacks, pickup_sig])
+	_controller.call("debug_inject_transfer_fault", "cargo_add")
+	var failed_pickup: Dictionary = _controller.call("pickup_from_tile", c0, TILE_CROSS, 11)
+	_controller.call("debug_clear_transfer_fault")
+	_check("roll_pickup_refused", not bool(failed_pickup.get("ok", false)),
+		str(failed_pickup.get("error", "")))
+	_check("roll_pickup_ledger_blamed", str(failed_pickup.get("error", "")).contains("carry ledger"),
+		str(failed_pickup.get("error", "")))
+	_check("roll_pickup_ground_exact",
+		_stack_signature(TILE_CROSS, ItemTypesScript.ID_IRON_ORE) == pickup_sig,
+		"%s vs %s" % [_stack_signature(TILE_CROSS, ItemTypesScript.ID_IRON_ORE), pickup_sig])
+	_check("roll_pickup_stack_count_exact", _ground(TILE_CROSS).size() == 2,
+		"stacks=%d" % _ground(TILE_CROSS).size())
+	_check("roll_pickup_ordinal_restored", _ordinal(TILE_CROSS) == pickup_ordinal,
+		"%d vs %d" % [_ordinal(TILE_CROSS), pickup_ordinal])
+	_check("roll_pickup_chunk_exact", _inventory_of(roll_chunk) == pickup_inventory,
+		"whole chunk item_stacks and allocator unchanged")
+	_check("roll_pickup_no_cargo", _carried(c0) == 0, "carried=%d" % _carried(c0))
+
+	# (b) ground write succeeds, the ledger refuses the removal.
+	# The destination has 250, so the 10-item drop creates a second stack. A
+	# naive "remove the amount again" undo cannot restore the pre-merge state.
+	var real_pickup: Dictionary = _controller.call("pickup_from_tile", c0, TILE_CROSS, 10)
+	_check("roll_drop_carry_seeded", bool(real_pickup.get("ok", false)) and _carried(c0) == 10,
+		str(real_pickup))
+	_check("roll_drop_dest_seed",
+		_seed(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE, ItemTypesScript.MAX_STACK_COUNT - 5))
+	var drop_sig: String = _stack_signature(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE)
+	var drop_ordinal: int = _ordinal(TILE_ROLL_DROP)
+	var drop_inventory: String = _inventory_of(roll_chunk)
+	_check("roll_drop_dest_is_nearly_full",
+		_type_total(_ground(TILE_ROLL_DROP), ItemTypesScript.ID_IRON_ORE) == ItemTypesScript.MAX_STACK_COUNT - 5,
+		"ground=%d" % _type_total(_ground(TILE_ROLL_DROP), ItemTypesScript.ID_IRON_ORE))
+	_controller.call("debug_inject_transfer_fault", "cargo_remove")
+	var failed_drop: Dictionary = _controller.call("drop_cargo_for", c0, TILE_ROLL_DROP, true)
+	_controller.call("debug_clear_transfer_fault")
+	_check("roll_drop_refused", not bool(failed_drop.get("ok", false)), str(failed_drop.get("error", "")))
+	_check("roll_drop_ledger_blamed", str(failed_drop.get("error", "")).contains("carry ledger"),
+		str(failed_drop.get("error", "")))
+	_check("roll_drop_ground_exact",
+		_stack_signature(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE) == drop_sig,
+		"%s vs %s" % [_stack_signature(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE), drop_sig])
+	_check("roll_drop_ordinal_restored", _ordinal(TILE_ROLL_DROP) == drop_ordinal,
+		"%d vs %d" % [_ordinal(TILE_ROLL_DROP), drop_ordinal])
+	_check("roll_drop_chunk_exact", _inventory_of(roll_chunk) == drop_inventory,
+		"whole chunk item_stacks and allocator unchanged")
+	_check("roll_drop_cargo_kept", _carried(c0) == 10, "carried=%d" % _carried(c0))
+	var real_drop: Dictionary = _controller.call("drop_cargo_for", c0, TILE_ROLL_DROP, true)
+	_check("roll_drop_works_after_clear", bool(real_drop.get("ok", false)) and _carried(c0) == 0,
+		str(real_drop))
+	_check("roll_drop_conservation",
+		_type_total(_ground(TILE_ROLL_DROP), ItemTypesScript.ID_IRON_ORE) == ItemTypesScript.MAX_STACK_COUNT + 5,
+		"ground=%d" % _type_total(_ground(TILE_ROLL_DROP), ItemTypesScript.ID_IRON_ORE))
+
+	# (c) the restore entry point itself refuses a capture it cannot trust.
+	var good_capture: Dictionary = roll_chunk.call("capture_item_group",
+		ChunkCoordsScript.world_to_local_tile(TILE_ROLL_DROP), ItemTypesScript.ID_IRON_ORE)
+	var sig_before_bad: String = _stack_signature(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE)
+	var foreign: Dictionary = good_capture.duplicate(true)
+	(foreign["stacks"] as Array).append({
+		"stack_id": "s:1:0:0:%s:1" % ItemTypesScript.ID_IRON_ORE,
+		"item_type_id": ItemTypesScript.ID_IRON_ORE, "count": 1, "cell_index": 0})
+	_check("roll_restore_rejects_foreign_cell",
+		not bool((roll_chunk.call("restore_item_group",
+			ChunkCoordsScript.world_to_local_tile(TILE_ROLL_DROP),
+			ItemTypesScript.ID_IRON_ORE, foreign) as Dictionary).get("ok", true)))
+	var behind: Dictionary = good_capture.duplicate(true)
+	behind["next_ordinal"] = 0
+	_check("roll_restore_rejects_ordinal_behind",
+		not bool((roll_chunk.call("restore_item_group",
+			ChunkCoordsScript.world_to_local_tile(TILE_ROLL_DROP),
+			ItemTypesScript.ID_IRON_ORE, behind) as Dictionary).get("ok", true)))
+	var no_id: Dictionary = good_capture.duplicate(true)
+	if not (no_id["stacks"] as Array).is_empty():
+		((no_id["stacks"] as Array)[0] as Dictionary)["stack_id"] = ""
+	_check("roll_restore_rejects_missing_id",
+		not bool((roll_chunk.call("restore_item_group",
+			ChunkCoordsScript.world_to_local_tile(TILE_ROLL_DROP),
+			ItemTypesScript.ID_IRON_ORE, no_id) as Dictionary).get("ok", true)))
+	_check("roll_restore_refusals_keep_ground",
+		_stack_signature(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE) == sig_before_bad)
+
+	# =====================================================================
+	# restore_item_group(): a malformed snapshot is refused atomically
+	# =====================================================================
+	# Every negative probe also asserts the entire chunk inventory (all groups
+	# plus item_next_ordinal) is unchanged, not just the target cell.
+	var sandbox: Object = ChunkDataScript.new(Vector2i(2, -1))
+	var sb_iron := Vector2i(1, 1)
+	var sb_copper := Vector2i(2, 1)
+	var sb_empty := Vector2i(3, 1)
+	sandbox.call("add_ground_items", sb_iron, ItemTypesScript.ID_IRON_ORE, ItemTypesScript.MAX_STACK_COUNT + 5)
+	sandbox.call("add_ground_items", sb_copper, ItemTypesScript.ID_COPPER_ORE, 3)
+	var iron_cap: Dictionary = sandbox.call("capture_item_group", sb_iron, ItemTypesScript.ID_IRON_ORE)
+	var copper_cap: Dictionary = sandbox.call("capture_item_group", sb_copper, ItemTypesScript.ID_COPPER_ORE)
+	var iron_stacks: Array = iron_cap.get("stacks", [])
+	var copper_id: String = ""
+	if not (copper_cap.get("stacks", []) as Array).is_empty():
+		copper_id = str(((copper_cap.get("stacks", []) as Array)[0] as Dictionary).get("stack_id", ""))
+	var iron_cell: int = sb_iron.y * ChunkCoordsScript.CHUNK_SIZE + sb_iron.x
+	_check("restore_fixture_is_full_plus_remainder",
+		iron_stacks.size() == 2
+			and int((iron_stacks[0] as Dictionary).get("count", 0)) == ItemTypesScript.MAX_STACK_COUNT
+			and int((iron_stacks[1] as Dictionary).get("count", 0)) == 5,
+		"stacks=%d" % iron_stacks.size())
+	_check("restore_fixture_is_single_stack",
+		(copper_cap.get("stacks", []) as Array).size() == 1
+			and int(((copper_cap.get("stacks", []) as Array)[0] as Dictionary).get("count", 0)) == 3)
+
+	# count above the single-stack cap: _canonicalize_item_stacks() would keep
+	# 255 and silently drop the rest, which is the data loss under test.
+	var over_cap: Dictionary = iron_cap.duplicate(true)
+	((over_cap["stacks"] as Array)[0] as Dictionary)["count"] = ItemTypesScript.MAX_STACK_COUNT + 1
+	var probe: Dictionary = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, over_cap)
+	_check("restore_rejects_over_cap_count", not bool(probe["ok"]) and bool(probe["same"]),
+		"%s changed=%s" % [str(probe["reason"]), str(not bool(probe["same"]))])
+
+	var zero: Dictionary = iron_cap.duplicate(true)
+	((zero["stacks"] as Array)[1] as Dictionary)["count"] = 0
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, zero)
+	_check("restore_rejects_zero_count", not bool(probe["ok"]) and bool(probe["same"]), str(probe["reason"]))
+
+	# missing field in a stack record, and missing top-level capture fields
+	var missing_field: Dictionary = iron_cap.duplicate(true)
+	((missing_field["stacks"] as Array)[0] as Dictionary).erase("count")
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, missing_field)
+	_check("restore_rejects_missing_field", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var missing_stacks: Dictionary = {"next_ordinal": int(iron_cap.get("next_ordinal", 0))}
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, missing_stacks)
+	_check("restore_rejects_missing_stack_list", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var missing_ordinal: Dictionary = iron_cap.duplicate(true)
+	missing_ordinal.erase("next_ordinal")
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, missing_ordinal)
+	_check("restore_rejects_missing_ordinal", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+
+	# unknown namespace, and a known namespace with malformed fields
+	var ns: Dictionary = iron_cap.duplicate(true)
+	((ns["stacks"] as Array)[0] as Dictionary)["stack_id"] = "x:%d:%d:%d:%s:1" % [2, -1, iron_cell, ItemTypesScript.ID_IRON_ORE]
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, ns)
+	_check("restore_rejects_unknown_namespace", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var malformed_id: Dictionary = iron_cap.duplicate(true)
+	((malformed_id["stacks"] as Array)[0] as Dictionary)["stack_id"] = "s:2:-1:x:%s:1" % ItemTypesScript.ID_IRON_ORE
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, malformed_id)
+	_check("restore_rejects_malformed_stack_id", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+
+	# legal namespace, forged identity: another cell / another chunk / another type
+	var wrong_cell: Dictionary = iron_cap.duplicate(true)
+	((wrong_cell["stacks"] as Array)[0] as Dictionary)["stack_id"] = "s:%d:%d:%d:%s:1" % [2, -1, iron_cell + 1, ItemTypesScript.ID_IRON_ORE]
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, wrong_cell)
+	_check("restore_rejects_id_naming_another_cell", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var wrong_chunk: Dictionary = iron_cap.duplicate(true)
+	((wrong_chunk["stacks"] as Array)[0] as Dictionary)["stack_id"] = "s:%d:%d:%d:%s:1" % [7, 7, iron_cell, ItemTypesScript.ID_IRON_ORE]
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, wrong_chunk)
+	_check("restore_rejects_id_naming_another_chunk", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var bad_type_id: Dictionary = iron_cap.duplicate(true)
+	((bad_type_id["stacks"] as Array)[0] as Dictionary)["stack_id"] = "s:%d:%d:%d:%s:1" % [2, -1, iron_cell, ItemTypesScript.ID_COPPER_ORE]
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, bad_type_id)
+	_check("restore_rejects_id_naming_another_type", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var forged_cell_record: Dictionary = iron_cap.duplicate(true)
+	((forged_cell_record["stacks"] as Array)[0] as Dictionary)["cell_index"] = sb_copper.y * ChunkCoordsScript.CHUNK_SIZE + sb_copper.x
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, forged_cell_record)
+	_check("restore_rejects_forged_cell_record", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var forged_type_record: Dictionary = iron_cap.duplicate(true)
+	((forged_type_record["stacks"] as Array)[0] as Dictionary)["item_type_id"] = ItemTypesScript.ID_COPPER_ORE
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, forged_type_record)
+	_check("restore_rejects_forged_type_record", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+
+	# an id that belongs to another group of this chunk
+	var other_group: Dictionary = iron_cap.duplicate(true)
+	((other_group["stacks"] as Array)[0] as Dictionary)["stack_id"] = copper_id
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, other_group)
+	_check("restore_rejects_id_owned_by_another_group",
+		copper_id != "" and not bool(probe["ok"]) and bool(probe["same"]), str(probe["reason"]))
+	# the same id twice inside one snapshot (chunk-wide uniqueness check)
+	var dup: Dictionary = iron_cap.duplicate(true)
+	((dup["stacks"] as Array)[1] as Dictionary)["stack_id"] = str((iron_stacks[0] as Dictionary).get("stack_id", ""))
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, dup)
+	_check("restore_rejects_duplicate_id_in_capture", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+
+	# extra fields: the strict loader refuses a 5-key record, so a rollback that
+	# wrote one would leave a save that cannot be read back.
+	var extra: Dictionary = iron_cap.duplicate(true)
+	((extra["stacks"] as Array)[0] as Dictionary)["note"] = "restored"
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, extra)
+	_check("restore_rejects_extra_fields", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+
+	var split: Dictionary = iron_cap.duplicate(true)
+	((split["stacks"] as Array)[0] as Dictionary)["count"] = 200
+	((split["stacks"] as Array)[1] as Dictionary)["count"] = 60
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, split)
+	_check("restore_rejects_non_canonical_split", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+
+	# allocator: behind its own ids, behind ids the chunk still holds, and illegal values
+	var behind_ids: Dictionary = iron_cap.duplicate(true)
+	behind_ids["next_ordinal"] = 1
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, behind_ids)
+	_check("restore_rejects_ordinal_behind_own_ids", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var empty_cap: Dictionary = sandbox.call("capture_item_group", sb_empty, ItemTypesScript.ID_IRON_ORE)
+	var rewind: Dictionary = empty_cap.duplicate(true)
+	rewind["next_ordinal"] = 1
+	probe = _restore_probe(sandbox, sb_empty, ItemTypesScript.ID_IRON_ORE, rewind)
+	_check("restore_rejects_allocator_rewind", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var negative_ordinal: Dictionary = iron_cap.duplicate(true)
+	negative_ordinal["next_ordinal"] = -1
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, negative_ordinal)
+	_check("restore_rejects_negative_ordinal", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var oversized_ordinal: Dictionary = iron_cap.duplicate(true)
+	oversized_ordinal["next_ordinal"] = 1_000_000_001
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, oversized_ordinal)
+	_check("restore_rejects_oversized_ordinal", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var fractional_ordinal: Dictionary = iron_cap.duplicate(true)
+	fractional_ordinal["next_ordinal"] = 2.5
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, fractional_ordinal)
+	_check("restore_rejects_fractional_ordinal", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+	var string_ordinal: Dictionary = iron_cap.duplicate(true)
+	string_ordinal["next_ordinal"] = "5"
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, string_ordinal)
+	_check("restore_rejects_string_ordinal", not bool(probe["ok"]) and bool(probe["same"]),
+		str(probe["reason"]))
+
+	# positive controls: the untouched captures still restore exactly, for both
+	# a multi-stack and a single-stack group; every case above is a refusal of
+	# bad input rather than a function that never works.
+	var before_good: String = _inventory_of(sandbox)
+	probe = _restore_probe(sandbox, sb_iron, ItemTypesScript.ID_IRON_ORE, iron_cap)
+	_check("restore_accepts_its_own_capture",
+		bool(probe["ok"]) and _inventory_of(sandbox) == before_good, str(probe["reason"]))
+	before_good = _inventory_of(sandbox)
+	probe = _restore_probe(sandbox, sb_copper, ItemTypesScript.ID_COPPER_ORE, copper_cap)
+	_check("restore_accepts_single_stack_capture",
+		bool(probe["ok"]) and _inventory_of(sandbox) == before_good, str(probe["reason"]))
+	var sb_copper_items: Array = sandbox.call("get_ground_items", sb_copper)
+	_check("restore_keeps_other_group",
+		_type_total(sb_copper_items, ItemTypesScript.ID_COPPER_ORE) == 3,
+		"copper=%d" % _type_total(sb_copper_items, ItemTypesScript.ID_COPPER_ORE))
+	_check("restore_keeps_ordinal", int(sandbox.get("item_next_ordinal")) == int(copper_cap.get("next_ordinal", -1)))
 
 
 # ---------------------------------------------------------------------------

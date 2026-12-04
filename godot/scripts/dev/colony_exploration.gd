@@ -224,6 +224,12 @@ var _failed_targets: Dictionary = {}
 ## Append-only log of the reasons shown in the HUD. Evidence uses it to prove
 ## *why* a colonist stopped, after the row already moved on to the next job.
 var _note_history: Array = []
+## Test-only fault injection for the carry-ledger half of a pickup/drop. The
+## ledger is pre-validated, so without this hook the rollback branch is
+## unreachable and an amount-based "undo" could pass every ordinary test while
+## silently rewriting stack ids. Only the ledger half is injected; by then the
+## ground half has really succeeded. Never persisted, default empty in play.
+var _inject_transfer_fault: String = ""
 
 ## Fail-closed guard. When the requested save slot cannot be loaded, the world is
 ## NOT started: no chunks are generated, no session is bound and saving is
@@ -1774,6 +1780,17 @@ func debug_dispatch_now() -> int:
 ## Test hook: which stable id owns a target key ("" when free).
 func debug_claim_owner(key: String) -> String:
 	return str(scheduler.call("owner_of", key)) if scheduler != null else ""
+
+
+## Test-only: force the carry ledger half of the next transfer to refuse, after
+## the ground half already succeeded. `kind` is "cargo_add" (pickup) or
+## "cargo_remove" (drop); any other value leaves both transactions untouched.
+func debug_inject_transfer_fault(kind: String) -> void:
+	_inject_transfer_fault = kind
+
+
+func debug_clear_transfer_fault() -> void:
+	_inject_transfer_fault = ""
 
 
 ## Test hook: the note text the HUD would print for one colonist.
@@ -3391,9 +3408,10 @@ func pickup_item_type_at(world_tile: Vector2i) -> String:
 ##
 ## The ground removal happens first: ChunkData.remove_ground_items() is the only
 ## component that knows whether the requested amount is really there, and its
-## refusal is the one that must win. The ledger write after it cannot fail for a
-## pre-validated request, but if it ever does the just-removed items are put back
-## so a failed pickup can never destroy them.
+## refusal is the one that must win. Before that write the exact (cell, type)
+## group is captured. If the ledger write after it fails, the snapshot is put
+## back -- stack ids, counts and allocator included -- so a failed pickup leaves
+## the ground byte-identical instead of merely having the right total.
 func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int = -1) -> Dictionary:
 	if colony == null:
 		return {"ok": false, "taken": 0, "type_id": "", "remaining": 0, "cargo_id": "", "error": "colony state unavailable"}
@@ -3417,15 +3435,26 @@ func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int 
 	var take: int = int(gate.get("accepted", 0))
 	if take <= 0:
 		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "", "error": "nothing can be taken"}
+	# Snapshot the exact group first. Undoing a removal by re-adding the same
+	# amount would restore the total but not the world: the count would merge into
+	# whichever stack survived and a fresh ordinal would be burnt. A failed pickup
+	# has to leave the ground byte-identical, so the capture is what the rollback
+	# puts back.
+	var capture: Dictionary = _streamer.call("capture_ground_items_at", world_tile, type_id)
+	if not bool(capture.get("ok", false)):
+		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
+			"error": "ground stack could not be read: " + str(capture.get("reason", ""))}
 	var removed: Dictionary = _streamer.call("remove_ground_items_at", world_tile, type_id, take)
 	if not bool(removed.get("ok", false)):
 		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
 			"error": "ground stack refused the removal: " + str(removed.get("reason", ""))}
-	var added: Dictionary = colony.call("add_cargo", colonist_id, type_id, take)
+	var added: Dictionary = {"ok": false, "error": "injected cargo add failure"}
+	if _inject_transfer_fault != "cargo_add":
+		added = colony.call("add_cargo", colonist_id, type_id, take)
 	if not bool(added.get("ok", false)):
-		# Put the items back. A restore failure would be a genuine loss, so it is
-		# reported instead of being swallowed.
-		var restore: Dictionary = _streamer.call("add_ground_items_at", world_tile, type_id, take)
+		# Put the group back exactly. A restore failure would be a genuine loss,
+		# so it is reported instead of being swallowed.
+		var restore: Dictionary = _streamer.call("restore_ground_items_at", world_tile, type_id, capture)
 		if not bool(restore.get("ok", false)):
 			return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
 				"error": "pickup rolled back but the ground restore failed: " + str(restore.get("reason", ""))}
@@ -3449,8 +3478,9 @@ func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int 
 ##
 ## The ground write comes first for the same reason as pickup: if the destination
 ## refuses the stack (corrupt chunk data, inactive chunk) the carried items were
-## never touched. If the ledger then refuses to clear, the ground pile is removed
-## again so the items are never duplicated.
+## never touched. Before that write the destination group is captured. If the
+## ledger then refuses to clear, the snapshot is restored exactly: the stack this
+## drop created is removed, merges are undone and the allocator is not advanced.
 func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, use_tile: bool = false) -> Dictionary:
 	if colony == null:
 		return {"ok": false, "dropped": 0, "type_id": "", "tile": Vector2i.ZERO, "error": "colony state unavailable"}
@@ -3465,13 +3495,22 @@ func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, u
 	var target: Vector2i = world_tile if use_tile else (colonist.call("world_tile") as Vector2i)
 	var type_id: String = str(cargo.get("item_type_id", ""))
 	var count: int = int(cargo.get("count", 0))
+	# Snapshot the destination group so a ledger refusal can be undone exactly:
+	# the stack this drop created is removed and the stacks it merged into go back
+	# to their previous counts, with the allocator counter restored too.
+	var capture: Dictionary = _streamer.call("capture_ground_items_at", target, type_id)
+	if not bool(capture.get("ok", false)):
+		return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target,
+			"error": "destination could not be read: " + str(capture.get("reason", ""))}
 	var added: Dictionary = _streamer.call("add_ground_items_at", target, type_id, count)
 	if not bool(added.get("ok", false)):
 		return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target,
 			"error": "ground refused the drop: " + str(added.get("reason", ""))}
-	var removed: Dictionary = colony.call("remove_cargo", colonist_id, count)
+	var removed: Dictionary = {"ok": false, "error": "injected cargo remove failure"}
+	if _inject_transfer_fault != "cargo_remove":
+		removed = colony.call("remove_cargo", colonist_id, count)
 	if not bool(removed.get("ok", false)):
-		var undo: Dictionary = _streamer.call("remove_ground_items_at", target, type_id, count)
+		var undo: Dictionary = _streamer.call("restore_ground_items_at", target, type_id, capture)
 		if not bool(undo.get("ok", false)):
 			return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target,
 				"error": "drop rolled back but the ground undo failed: " + str(undo.get("reason", ""))}
