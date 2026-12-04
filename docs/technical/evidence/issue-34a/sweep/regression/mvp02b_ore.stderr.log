@@ -2,7 +2,7 @@ ERROR: [WorldSave:mvp02b_corrupt] load failed: modified_chunks[0] does not decod
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
-       [1] load_world (res://scripts/world/world_save.gd:542)
+       [1] load_world (res://scripts/world/world_save.gd:550)
        [2] _expect_load_failure (res://scripts/dev/ore_loop_driver.gd:864)
        [3] _run_migration_checks (res://scripts/dev/ore_loop_driver.gd:836)
        [4] _run_full (res://scripts/dev/ore_loop_driver.gd:1042)
@@ -22,7 +22,7 @@ ERROR: [WorldSave:mvp02b_corrupt] load failed: unsupported exploration version 4
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
-       [1] load_world (res://scripts/world/world_save.gd:484)
+       [1] load_world (res://scripts/world/world_save.gd:490)
        [2] _expect_load_failure (res://scripts/dev/ore_loop_driver.gd:864)
        [3] _run_migration_checks (res://scripts/dev/ore_loop_driver.gd:838)
        [4] _run_full (res://scripts/dev/ore_loop_driver.gd:1042)
@@ -32,7 +32,7 @@ ERROR: [WorldSave:mvp02b_corrupt] load failed: modified_chunks[0] does not decod
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
-       [1] load_world (res://scripts/world/world_save.gd:542)
+       [1] load_world (res://scripts/world/world_save.gd:550)
        [2] _expect_load_failure (res://scripts/dev/ore_loop_driver.gd:864)
        [3] _run_migration_checks (res://scripts/dev/ore_loop_driver.gd:839)
        [4] _run_full (res://scripts/dev/ore_loop_driver.gd:1042)
@@ -42,7 +42,7 @@ ERROR: [WorldSave:mvp02b_reject_state] load failed: modified_chunks[0] does not 
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
-       [1] load_world (res://scripts/world/world_save.gd:542)
+       [1] load_world (res://scripts/world/world_save.gd:550)
        [2] _run_migration_checks (res://scripts/dev/ore_loop_driver.gd:851)
        [3] _run_full (res://scripts/dev/ore_loop_driver.gd:1042)
        [4] _run_persistence_checks (res://scripts/dev/ore_loop_driver.gd:763)

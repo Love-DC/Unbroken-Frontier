@@ -11,9 +11,13 @@
 #     bash run_issue34a.sh
 set -u
 
+# Resolve our own directory BEFORE cd'ing into the project, so every later path
+# stays valid no matter whether the caller used a relative or absolute $0.
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+
 BIN="${BIN:-D:/工具/Godot_v4.7.2-stable_win64_console.exe}"
 PROJ="${PROJ:-E:/UF-issue34A/godot}"
-OUT="${OUT:-$(cd "$(dirname "$0")" && pwd)/sweep}"
+OUT="${OUT:-$SELF_DIR/sweep}"
 HEAD_VALUE="${HEAD_VALUE:-local}"
 SCENE="res://scenes/dev/tree_loop_test.tscn"
 mkdir -p "$OUT/shots"
@@ -107,7 +111,11 @@ passed="${passed:-0}"
 record shot "$code" "$passed"
 
 # 8: the 15 existing regression suites, unchanged command lines.
-REG_SCRIPT="$(cd "$(dirname "$0")/../issue-25" && pwd)/run_regression.sh"
+REG_SCRIPT="$(cd "$SELF_DIR/../issue-25" && pwd)/run_regression.sh"
+if [ ! -f "$REG_SCRIPT" ]; then
+	echo "FATAL: regression runner not found at $REG_SCRIPT" >&2
+	exit 2
+fi
 REGOUT="$OUT/regression"
 mkdir -p "$REGOUT"
 (export OUT="$REGOUT"; bash "$REG_SCRIPT") > "$OUT/regression.log" 2>&1

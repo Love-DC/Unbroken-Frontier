@@ -62,7 +62,7 @@ ERROR: [WorldSave:mvp02a_strict_bad] load failed: modified_chunks[1] does not de
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
-       [1] load_world (res://scripts/world/world_save.gd:531)
+       [1] load_world (res://scripts/world/world_save.gd:539)
        [2] _t13_strict_load (res://scripts/dev/persistence_driver.gd:972)
        [3] _run_full (res://scripts/dev/persistence_driver.gd:405)
        [4] _t12_target_commit_rollback (res://scripts/dev/persistence_driver.gd:915)
@@ -71,7 +71,7 @@ ERROR: [WorldSave:mvp02a_strict_bad] load failed: modified_chunks[1] does not de
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
-       [1] load_world (res://scripts/world/world_save.gd:531)
+       [1] load_world (res://scripts/world/world_save.gd:539)
        [2] _t13_strict_load (res://scripts/dev/persistence_driver.gd:981)
        [3] _run_full (res://scripts/dev/persistence_driver.gd:405)
        [4] _t12_target_commit_rollback (res://scripts/dev/persistence_driver.gd:915)
@@ -80,7 +80,7 @@ ERROR: [WorldSave:mvp02a_strict_dup] load failed: duplicate chunk record: 1,1
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
-       [1] load_world (res://scripts/world/world_save.gd:557)
+       [1] load_world (res://scripts/world/world_save.gd:565)
        [2] _t13_strict_load (res://scripts/dev/persistence_driver.gd:988)
        [3] _run_full (res://scripts/dev/persistence_driver.gd:405)
        [4] _t12_target_commit_rollback (res://scripts/dev/persistence_driver.gd:915)
@@ -89,7 +89,7 @@ ERROR: [WorldSave:mvp02a_strict_frac] load failed: modified_chunks[1] does not d
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
-       [1] load_world (res://scripts/world/world_save.gd:531)
+       [1] load_world (res://scripts/world/world_save.gd:539)
        [2] _t13_strict_load (res://scripts/dev/persistence_driver.gd:1005)
        [3] _run_full (res://scripts/dev/persistence_driver.gd:405)
        [4] _t12_target_commit_rollback (res://scripts/dev/persistence_driver.gd:915)

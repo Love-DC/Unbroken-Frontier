@@ -2,7 +2,7 @@ ERROR: [WorldSave:mvp02c_a_reject] load failed: colony_state is invalid: duplica
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
-       [1] load_world (res://scripts/world/world_save.gd:474)
+       [1] load_world (res://scripts/world/world_save.gd:480)
        [2] load_slot (res://scripts/dev/colony_exploration.gd:2203)
        [3] _run_rejected_load_checks (res://scripts/dev/building_research_driver.gd:412)
        [4] _run_full (res://scripts/dev/building_research_driver.gd:117)

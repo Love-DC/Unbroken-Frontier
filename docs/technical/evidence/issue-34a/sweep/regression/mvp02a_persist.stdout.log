@@ -38,7 +38,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t3_file_tile_from_new_instance file_tile=5 expected=5
 [PASS] t4_chunk_active_before chunk=(2, 2)
 [PASS] t4_tile_edit_applied chunk=(2, 2)
-[PASS] t4_erase_queued_before_save chunk=(2, 2) queue=36
+[PASS] t4_erase_queued_before_save chunk=(2, 2) queue=35
 [PASS] t4_chunk_not_active_while_queued chunk=(2, 2)
 [PASS] t4_save_ok 
 [PASS] t4_file_tile_from_new_instance file_tile=5 expected=5
@@ -53,7 +53,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t6_chunk_active chunk=(-6, -7)
 [PASS] t6_tile_edit_applied chunk=(-6, -7)
 [PASS] t6_save_ok 
-[PASS] t6_file_key_present ["-3,-7", "-3,-8", "-3,-9", "-4,-10", "-4,-4", "-4,-5", "-6,-7"]
+[PASS] t6_file_key_present ["-5,-7", "-5,-8", "-5,-9", "-6,-10", "-6,-4", "-6,-5", "-6,-7"]
 [PASS] t6_file_tile_from_new_instance file_tile=5
 [PASS] t6_load_world_ok 
 [PASS] t6_in_memory_tile_restored tile=5
@@ -61,20 +61,20 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t7_round1_save 
 [PASS] t7_round2_edit chunk=2,1
 [PASS] t7_round2_save 
-[PASS] t7_round2_file_has_both ["-1,4", "-2,-1", "-2,-2", "-2,0", "-2,1", "-2,2", "1,1", "2,1"]
+[PASS] t7_round2_file_has_both ["-1,3", "-1,4", "-2,-1", "-2,-2", "-2,0", "-2,1", "1,1", "2,1"]
 [PASS] t7_load_ok 
 [PASS] t7_restored_a tile
 [PASS] t7_restored_b tile
 [PASS] t7_round3_edit chunk=3,1
 [PASS] t7_round3_save 
-[PASS] t7_round3_file_has_all ["-1,4", "-2,-1", "-2,-2", "-2,0", "-2,1", "-2,2", "1,1", "2,1", "3,1"]
+[PASS] t7_round3_file_has_all ["-1,3", "-1,4", "-2,-1", "-2,-2", "-2,0", "-2,1", "1,1", "2,1", "3,1"]
 [PASS] t7_round3_file_tile_a tile
 [PASS] t7_round3_file_tile_c tile
 [PASS] t8_tile_edit_applied chunk=1,2
 [PASS] t8_failure_target_created world.json is a directory
 [PASS] t8_save_reports_failure cannot replace user://saves/mvp02a_fail/world.json (rename error 1)
 [PASS] t8_error_is_diagnostic cannot replace user://saves/mvp02a_fail/world.json (rename error 1)
-[PASS] t8_dirty_flag_preserved ["0,0", "0,1", "0,2", "0,3", "0,4", "0,5", "1,2"]
+[PASS] t8_dirty_flag_preserved ["0,1", "0,2", "0,3", "0,4", "0,5", "1,-1", "1,2"]
 [PASS] t8_session_keeps_chunk chunk=1,2
 [PASS] t8_no_tmp_file_left tmp cleaned
 [PASS] t8_retry_succeeds 
@@ -111,7 +111,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] t11_a_file_only_own_chunk ["1,1"]
 [PASS] t11_a_file_other_records_sparse 7 records, 1 with terrain
 [PASS] t11_a_file_has_no_b_terrain tile=0 (B wrote 3, A's baseline 0) 
-[PASS] t11_a_keys_contain_own_chunk ["1,1", "2,-1", "2,-2", "2,0", "2,1", "2,2", "2,3"]
+[PASS] t11_a_keys_contain_own_chunk ["1,1", "2,-2", "2,0", "2,1", "2,2", "2,3", "2,4"]
 [PASS] t11_b_file_keeps_own_edit tile
 [PASS] t11_b_file_only_own_chunk ["2,2"]
 [PASS] t11_b_file_other_records_sparse 21 records, 1 with terrain
