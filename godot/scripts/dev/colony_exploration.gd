@@ -2797,6 +2797,33 @@ func drawn_building_origins() -> Array:
 	return _building_view.get("drawn_origins")
 
 
+## Test helper: how many of the painted buildings used a real sprite texture.
+func drawn_building_sprites() -> int:
+	if _building_view == null:
+		return -1
+	return int(_building_view.get("drawn_sprite_buildings"))
+
+
+## Test helper: sprite paths the building layer used on its last redraw.
+func drawn_building_texture_paths() -> Array:
+	if _building_view == null:
+		return []
+	return _building_view.get("drawn_texture_paths")
+
+
+## True when the scene actually contains a BuildingLayer node (Issue #33: it used
+## to be missing from the production scene, so the controller got null).
+func has_building_layer() -> bool:
+	return _building_view != null
+
+
+## True when the terrain layer paints the real preproduction atlas.
+func terrain_uses_real_art() -> bool:
+	if _view == null or not _view.has_method("uses_real_art"):
+		return false
+	return bool(_view.call("uses_real_art"))
+
+
 ## What the building layer treats as "same picture". Two different slots must never
 ## produce the same value unless they really would draw the same thing.
 func building_view_signature() -> String:

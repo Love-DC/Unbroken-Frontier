@@ -6,9 +6,36 @@ extends TileMapLayer
 ## When a fog state is injected, terrain is shown only for visible tiles;
 ## explored-but-hidden tiles use a dimmed atlas and unexplored tiles use pure
 ## black. No real terrain information is ever written for unexplored cells.
+##
+## Issue #33: the palette atlas is gone. Tiles now come from the real
+## preproduction atlas (16x16 px, 4 columns x 13 rows):
+##   row 0-5  : ocean, beach, grass, forest, stone, snow -- 4 visual variants each
+##   row 6    : unexplored black
+##   row 7-12 : the same six terrains, dimmed for explored-but-hidden memory
+## The variant is picked from the *absolute* world coordinate, so a chunk that is
+## unloaded and reloaded repaints the identical sprite. Terrain ids, world
+## coordinates, chunk generation and save data are untouched.
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 
+const TERRAIN_ATLAS_PATH: String = "res://assets/art/terrain/terrain_atlas_16x16.png"
+const TERRAIN_ATLAS: Texture2D = preload("res://assets/art/terrain/terrain_atlas_16x16.png")
+
+const TERRAIN_COUNT: int = 6
+## Visual variants per terrain row in the real atlas.
+const ATLAS_COLUMNS: int = 4
+const ATLAS_ROWS: int = 13
+## Row 6 is solid black and has no variants; rows 7..12 mirror rows 0..5 dimmed.
+const UNEXPLORED_ROW: int = 6
+const DIM_ROW_OFFSET: int = 7
+
+## Legacy flat ids from the one-row palette atlas. The row index equals the old
+## id for every terrain, the fog row and the dim rows, so `rendered_atlas()`
+## keeps returning the same numbers the existing drivers assert on.
+const UNEXPLORED_ATLAS: int = UNEXPLORED_ROW
+const DIM_OFFSET: int = DIM_ROW_OFFSET
+
+## Kept for reference only; nothing paints with these colours any more.
 const TERRAIN_COLORS: Array[Color] = [
 	Color(0.10, 0.30, 0.55), # ocean
 	Color(0.85, 0.78, 0.45), # beach
@@ -18,11 +45,6 @@ const TERRAIN_COLORS: Array[Color] = [
 	Color(0.92, 0.94, 0.98), # snow
 ]
 
-const TERRAIN_COUNT: int = 6
-const UNEXPLORED_ATLAS: int = 6
-const DIM_OFFSET: int = 7
-const DIM_FACTOR: float = 0.34
-
 var _applied_ops: int = 0
 var _erased_ops: int = 0
 var _refreshed_ops: int = 0
@@ -31,58 +53,93 @@ var _active_data: Dictionary = {}
 
 
 func _ready() -> void:
-	_build_placeholder_tileset()
+	# 1:1 pixel art: sample the nearest texel, never smear neighbouring tiles.
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_build_tileset()
 
 
 func set_fog_state(state: Object) -> void:
 	_fog_state = state
 
 
-func _build_placeholder_tileset() -> void:
+## Deterministic variant for a world cell. Pure function of the absolute
+## coordinate: no RNG, no chunk index, no frame counter, so unloading and
+## reloading a chunk (or walking into negative coordinates) can never shuffle
+## which sprite a cell uses.
+##
+## The coordinate is folded into one 32-bit word and run through a Murmur3-style
+## finaliser. A plain `x * A ^ y * B` mix is not enough here: it leaves the low
+## two bits correlated with the chunk offset, so neighbouring chunks would repeat
+## the same variant pattern.
+static func variant_for(world_tile: Vector2i) -> int:
+	var seed: int = ((world_tile.x & 0xFFFF) << 16) | (world_tile.y & 0xFFFF)
+	return _mix32(seed) % ATLAS_COLUMNS
+
+
+static func _mix32(value: int) -> int:
+	var h: int = value & 0xFFFFFFFF
+	h = (h ^ (h >> 16)) & 0xFFFFFFFF
+	h = (h * 0x85EBCA6B) & 0xFFFFFFFF
+	h = (h ^ (h >> 13)) & 0xFFFFFFFF
+	h = (h * 0xC2B2AE35) & 0xFFFFFFFF
+	h = (h ^ (h >> 16)) & 0xFFFFFFFF
+	return h
+
+
+func _build_tileset() -> void:
 	var tile_size: int = CoordsScript.TILE_SIZE
-	var columns: int = DIM_OFFSET + TERRAIN_COUNT
-	var img := Image.create(tile_size * columns, tile_size, false, Image.FORMAT_RGBA8)
-	for i in TERRAIN_COLORS.size():
-		img.fill_rect(Rect2i(i * tile_size, 0, tile_size, tile_size), TERRAIN_COLORS[i])
-	img.fill_rect(Rect2i(UNEXPLORED_ATLAS * tile_size, 0, tile_size, tile_size), Color(0, 0, 0, 1))
-	for i in TERRAIN_COLORS.size():
-		var dim: Color = TERRAIN_COLORS[i] * DIM_FACTOR
-		dim.a = 1.0
-		img.fill_rect(Rect2i((DIM_OFFSET + i) * tile_size, 0, tile_size, tile_size), dim)
-	var tex := ImageTexture.create_from_image(img)
 	var source := TileSetAtlasSource.new()
-	source.texture = tex
-	for i in columns:
-		source.create_tile(Vector2i(i, 0))
+	source.texture = TERRAIN_ATLAS
+	source.texture_region_size = Vector2i(tile_size, tile_size)
+	# Every (variant, row) pair is a real tile, including the black fog row, so
+	# set_cell() never depends on a tile existing by accident.
+	for row in ATLAS_ROWS:
+		for col in ATLAS_COLUMNS:
+			source.create_tile(Vector2i(col, row))
 	var ts := TileSet.new()
+	ts.tile_size = Vector2i(tile_size, tile_size)
 	ts.add_source(source, 0)
 	tile_set = ts
 
 
-func _atlas_for(world_tile: Vector2i, terrain: int) -> int:
-	if terrain < 0 or terrain >= TERRAIN_COLORS.size():
-		return -1
+## Compatibility alias: older callers still ask for the placeholder builder.
+func _build_placeholder_tileset() -> void:
+	_build_tileset()
+
+
+## Atlas coordinates (variant_x, row_y) for a cell, or (-1, -1) when the terrain
+## id is out of range and the cell must stay empty.
+func _atlas_cell(world_tile: Vector2i, terrain: int) -> Vector2i:
+	if terrain < 0 or terrain >= TERRAIN_COUNT:
+		return Vector2i(-1, -1)
+	var variant: int = variant_for(world_tile)
 	if _fog_state == null:
-		return terrain
+		return Vector2i(variant, terrain)
 	var st: int = int(_fog_state.call("get_state", world_tile))
 	match st:
-		0: # UNEXPLORED -- never reveal real terrain
-			return UNEXPLORED_ATLAS
+		0: # UNEXPLORED -- never reveal real terrain, not even a variant
+			return Vector2i(0, UNEXPLORED_ROW)
 		1: # EXPLORED, currently hidden -- dimmed remembered terrain
 			var remembered: int = int(_fog_state.call("get_remembered_terrain", world_tile))
-			if remembered < 0 or remembered >= TERRAIN_COLORS.size():
+			if remembered < 0 or remembered >= TERRAIN_COUNT:
 				remembered = terrain
-			return DIM_OFFSET + remembered
+			return Vector2i(variant, DIM_ROW_OFFSET + remembered)
 		_: # VISIBLE
-			return terrain
+			return Vector2i(variant, terrain)
+
+
+## Legacy shape of the old single-row atlas: the flat id equals the row index.
+func _atlas_for(world_tile: Vector2i, terrain: int) -> int:
+	var cell: Vector2i = _atlas_cell(world_tile, terrain)
+	return cell.y if cell.x >= 0 else -1
 
 
 func _set_world_tile(world_tile: Vector2i, terrain: int) -> void:
-	var atlas: int = _atlas_for(world_tile, terrain)
-	if atlas < 0:
+	var cell: Vector2i = _atlas_cell(world_tile, terrain)
+	if cell.x < 0:
 		erase_cell(world_tile)
 	else:
-		set_cell(world_tile, 0, Vector2i(atlas, 0), 0)
+		set_cell(world_tile, 0, cell, 0)
 
 
 func apply_chunk(data: Object) -> int:
@@ -165,11 +222,35 @@ func ops_since_start() -> Dictionary:
 
 ## Read-only inspection of what is actually painted in the TileMap.
 ## Used by regression tests to distinguish normal / dim / black tiles.
+## The returned value is the legacy flat id, which is the atlas *row*: 0-5 for
+## terrain, 6 for unexplored and 7-12 for dimmed memory.
 func rendered_atlas(world_tile: Vector2i) -> int:
 	var coords: Vector2i = get_cell_atlas_coords(world_tile)
 	if coords.x < 0 or coords.y < 0:
 		return -1
-	return coords.x
+	return coords.y
+
+
+## Raw atlas cell (variant_x, row_y), or (-1, -1) for an empty cell.
+func rendered_atlas_coords(world_tile: Vector2i) -> Vector2i:
+	var coords: Vector2i = get_cell_atlas_coords(world_tile)
+	if coords.x < 0 or coords.y < 0:
+		return Vector2i(-1, -1)
+	return coords
+
+
+func rendered_variant(world_tile: Vector2i) -> int:
+	return rendered_atlas_coords(world_tile).x
+
+
+## True when the layer paints real preproduction art instead of palette colours.
+func uses_real_art() -> bool:
+	if tile_set == null or tile_set.get_source_count() == 0:
+		return false
+	var source := tile_set.get_source(0) as TileSetAtlasSource
+	if source == null or source.texture == null:
+		return false
+	return source.texture.resource_path == TERRAIN_ATLAS_PATH
 
 
 func atlas_kind(atlas: int) -> String:
