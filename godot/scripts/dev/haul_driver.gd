@@ -304,7 +304,12 @@ func _run_verify() -> void:
 
 	var expected: Dictionary = _read_report(RESTART_REPORT_PATH + ".prepare").get("expected", {})
 	var site_id: String = str(expected.get("site_id", ""))
-	_check("verify_expected_available", site_id != "", str(expected))
+	# JSON round-trips integers as floats; widen once here so every comparison
+	# below is integer against integer and every log line reads as a count.
+	var exp_delivered: int = int(expected.get("delivered", -2))
+	var exp_carried: int = int(expected.get("carried", -2))
+	_check("verify_expected_available", site_id != "",
+		"site=%s delivered=%d carried=%d" % [site_id, exp_delivered, exp_carried])
 
 	_check("verify_site_is_blueprint",
 		str(_controller.call("building_state_of", site_id)) == "blueprint",
@@ -313,14 +318,12 @@ func _run_verify() -> void:
 		str(_controller.call("building_missing_materials", site_id)))
 	_check("verify_delivered_restored",
 		int((_controller.call("building_delivered_materials", site_id) as Dictionary)
-			.get(ItemTypesScript.ID_WOOD_LOG, -1)) == int(expected.get("delivered", -2)),
-		"delivered=%s expected=%s" % [
-			str(_controller.call("building_delivered_materials", site_id)),
-			str(expected.get("delivered", -2))])
+			.get(ItemTypesScript.ID_WOOD_LOG, -1)) == exp_delivered,
+		"delivered=%s expected=%d" % [
+			str(_controller.call("building_delivered_materials", site_id)), exp_delivered])
 	_check("verify_cargo_restored",
-		int(_controller.call("carried_count_of", CARRIER)) == int(expected.get("carried", -2)),
-		"carried=%d expected=%d" % [
-			int(_controller.call("carried_count_of", CARRIER)), int(expected.get("carried", -2))])
+		int(_controller.call("carried_count_of", CARRIER)) == exp_carried,
+		"carried=%d expected=%d" % [int(_controller.call("carried_count_of", CARRIER)), exp_carried])
 	# The bill arrived once and only once: the wall is supplied, not triple-fed.
 	_check("verify_bill_not_double_counted",
 		int((_controller.call("building_delivered_materials", site_id) as Dictionary)
