@@ -38,6 +38,12 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 ## one exists. Dev scenes leave it off: they must start from a known clean slot
 ## unless a test explicitly passes --uf-autoload-save.
 @export var autoload_save_if_exists: bool = false
+## Jobs a brand-new world starts with, for colonists to begin with. Empty means
+## the engine default ("every job off"), which is what every test scene wants:
+## a suite must never be fast because the scene quietly turned work on. The
+## player-facing scene opts in, because a colony that does nothing until the
+## player finds the priority keys is not a working game.
+@export var new_game_jobs: Array[String] = []
 
 var fog: Object = null
 var _view: Object = null
@@ -410,6 +416,22 @@ func save_blocked() -> bool:
 ## Explicit recovery: the caller has looked at load_failed_error() and decided to
 ## abandon that save and start a different world. This is the only way out of the
 ## blocked state; nothing recovers implicitly.
+## Apply the scene's starting policy to a brand-new world. Only called from
+## start_new_world: a loaded save brings its own settings and must not be
+## overwritten by the scene's defaults.
+func _seed_new_game_jobs() -> void:
+	if new_game_jobs.is_empty() or work_settings == null:
+		return
+	var ids: Array = colonist_ids()
+	for id_v in ids:
+		for job_v in new_game_jobs:
+			var job: String = str(job_v)
+			if not WorkSettingsScript.is_known_job(job):
+				continue
+			work_settings.call("set_priority", str(id_v), job,
+				WorkSettingsScript.ENABLED_PRIORITY)
+
+
 func start_new_world(slot: String) -> bool:
 	if slot == "":
 		_last_switch_error = "start_new_world: empty slot"
@@ -420,8 +442,8 @@ func start_new_world(slot: String) -> bool:
 	_load_failed_error = ""
 	_last_switch_error = ""
 	colony = ColonyStateScript.new()
-	# A new world has no work policy: both jobs start off for everybody.
 	work_settings = WorkSettingsScript.new()
+	_seed_new_game_jobs()
 	if scheduler == null:
 		scheduler = WorkSchedulerScript.new()
 	_reset_runtime_work_state()
@@ -2568,6 +2590,27 @@ func get_selected_index() -> int:
 ## Only the selection changes here. Issue #25: switching colonists must never
 ## move the camera -- the player decides where to look, and F is the explicit
 ## one-shot way to bring a colonist into view.
+## Stable id of the colonist the player is looking at, or "" when none is
+## selected. The HUD needs the id, not the node: every report is keyed by it.
+func selected_colonist_id() -> String:
+	if _selected == null or not is_instance_valid(_selected):
+		return ""
+	return str((_selected as Object).get("stable_id"))
+
+
+func selected_colonist_index() -> int:
+	if _selected == null or not is_instance_valid(_selected):
+		return -1
+	return _colonists.find(_selected)
+
+
+func colonist_ids() -> Array:
+	var out: Array = []
+	for colonist in _colonists:
+		out.append(str((colonist as Object).get("stable_id")))
+	return out
+
+
 func select_colonist(index: int) -> void:
 	if index < 0 or index >= _colonists.size():
 		return
@@ -3445,9 +3488,10 @@ func _apply_construction_cycle(colonist: Node, tile: Vector2i) -> void:
 			"finished %s %s" % [str(record.get("type", "")), site])
 		return
 	# Keep the assignment: construction is many cycles on one target, unlike a
-	# delivery. Nothing is released here, so the next pass need not re-plan it.
-	_note(str(colonist.get("stable_id")),
-		"building %s %d%%" % [site, int(round(float(colony.call("construction_fraction", site)) * 100.0))])
+	# delivery. Nothing is released here, so the next pass need not re-plan it,
+	# and no note is written: a per-cycle "building 15%" message is the same fact
+	# the site panel already shows, and on the HUD it reads as a second, competing
+	# percentage next to the colonist's own cycle progress.
 
 
 func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
