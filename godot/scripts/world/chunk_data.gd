@@ -788,7 +788,7 @@ func serialize_ecology() -> Dictionary:
 ## exactly the format its root declares; a mixed file is refused instead of being
 ## silently reinterpreted.
 func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
-		saved_world_time: float = 0.0, root_tree_version: int = 0) -> bool:
+		saved_world_time: float = -1.0, root_tree_version: int = 0) -> bool:
 	if not (record is Dictionary):
 		return false
 	var payload: Dictionary = record as Dictionary
@@ -839,6 +839,28 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 			tree_cursor = float(raw_cursor)
 			if not is_finite(tree_cursor) or tree_cursor < -1.0:
 				return false
+			# -1 is the documented "never simulated" sentinel. Anything else has
+			# to be a real cursor, and a real cursor has exactly two properties
+			# the replay loop depends on:
+			#
+			#   1. it sits on a slice boundary. catch_up() advances by exactly
+			#      one interval, so an off-grid cursor would make the next
+			#      `cursor + INTERVAL` miss the grid and shift the salt of every
+			#      following slice -- the same world would replant differently.
+			#   2. it is not ahead of the moment the file was written. A chunk
+			#      saved at t=100 carrying cursor=400 claims to have already
+			#      simulated (100, 400]; loading it would skip that history
+			#      instead of replaying it, which is exactly the defect the
+			#      cursor exists to prevent.
+			if tree_cursor != -1.0:
+				if tree_cursor < 0.0:
+					return false
+				if absf(TreeTypesScript.slice_boundary(tree_cursor) - tree_cursor) \
+						> TreeEcologyScript.TIME_EPSILON:
+					return false
+				if is_finite(saved_world_time) and saved_world_time >= 0.0 \
+						and tree_cursor > saved_world_time + TreeEcologyScript.TIME_EPSILON:
+					return false
 		else:
 			# Version 1 never carried a cursor. A v1 record that has one is a
 			# half-migrated file, not a legal old save.
@@ -999,7 +1021,7 @@ static func coord_from_record(record: Variant) -> Variant:
 ## NOT carry the old `ground_ore_*_b64` pair; a record with the old pair (v1-v3)
 ## is migrated into `m:` stacks. Carrying both is refused.
 func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool = true,
-		legacy_trees: Variant = null, saved_world_time: float = 0.0,
+		legacy_trees: Variant = null, saved_world_time: float = -1.0,
 		root_tree_version: int = 0) -> bool:
 	if not (data is Dictionary):
 		return false

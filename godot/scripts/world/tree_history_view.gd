@@ -166,15 +166,35 @@ func _advance_one_slice() -> void:
 	var provider: Callable = Callable(self, "cell_at")
 	var slice_time: float = _clock + TreeTypesScript.ESTABLISHMENT_INTERVAL
 	var slice_index: int = int(round(slice_time / TreeTypesScript.ESTABLISHMENT_INTERVAL)) - 1
-	# Chunk keys are sorted, matching the streamer's sorted tick order. Each
-	# chunk is grown and then dispersed before the next chunk is touched, so a
-	# provider call sees earlier chunks at this slice time and later chunks at
-	# the previous one -- exactly what the continuous path sees.
+	# Two phases, in this order for every chunk:
+	#
+	#   1. grow every shadow to `slice_time`
+	#   2. run the establishment rule of this slice for every shadow
+	#
+	# Doing grow+disperse per chunk would let the result depend on the sorted
+	# key order: a chunk that happened to be visited early would ask a later
+	# chunk for a seed source and read its PREVIOUS slice growth, missing a tree
+	# that matured exactly at `slice_time`. Growing all shadows first makes every
+	# provider answer describe the same moment regardless of which chunk is
+	# being simulated, which is the whole point of a lockstep view.
+	#
+	# Seedlings established in phase 2 are still growth == GROWTH_SEEDLING, far
+	# below maturity, so no chunk can use another chunk's new seedling as a
+	# source in this same slice. That is the "a new individual cannot seed in the
+	# slice that created it" invariant, and it holds without any extra guard.
 	for key in keys:
 		var data: Object = _chunks.get(str(key)) as Object
 		if data == null:
 			continue
-		TreeEcologyScript.advance_one_slice(data, slice_index, slice_time, _seed, provider)
+		TreeEcologyScript.grow_to(data, slice_time)
+	for key in keys:
+		var data: Object = _chunks.get(str(key)) as Object
+		if data == null:
+			continue
+		TreeEcologyScript.run_establishment_slice(data, slice_index, slice_time,
+			_seed, provider)
+		data.tree_next_slice = slice_time
+		data.ecology_dirty = true
 	_clock = slice_time
 	_advancing = false
 

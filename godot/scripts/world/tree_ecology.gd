@@ -114,6 +114,19 @@ static func count_trees(data: Object) -> int:
 ## of unload/reload cycles -- and after a save round-trip, which is why the
 ## cursor is part of the hash: a chunk that silently forgot its clock would
 ## replay (or skip) history on the next load.
+##
+## `tree_updated` is part of the hash as well. Two states can carry the same
+## ids, the same growth bytes and the same cursor while starting their next
+## growth interval at different moments; the next slice would then divide the
+## elapsed time differently and the forests would diverge. Without this channel
+## such a divergence is invisible to the signature.
+##
+## Only *effective* clocks are hashed: the clock of a living tree that has not
+## reached GROWTH_MAX. A saturated tree never grows again, so its clock cannot
+## decide anything -- and including it would make a fast-forward (one `grow_to`
+## at the jump target) hash differently from a slice-by-slice replay that
+## stopped updating the clock once the cell capped. That is a byte difference
+## with no ecological meaning, and the signature exists to talk about ecology.
 static func signature(data: Object) -> String:
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)
@@ -124,6 +137,15 @@ static func signature(data: Object) -> String:
 	ctx.update(str(data.tree_id).to_utf8_buffer())
 	ctx.update(data.tree_growth)
 	ctx.update(data.tree_roots)
+	# HashingContext.update() only takes PackedByteArray; the growth clock is a
+	# float channel, so its raw bytes go in explicitly.
+	var clocks := PackedFloat32Array()
+	clocks.resize(CELL_COUNT)
+	for idx in CELL_COUNT:
+		if int(data.tree_id[idx]) != TypesScript.TREE_NONE \
+				and int(data.tree_growth[idx]) < TypesScript.GROWTH_MAX:
+			clocks[idx] = float(data.tree_updated[idx])
+	ctx.update(clocks.to_byte_array())
 	ctx.update(("%.3f" % float(data.tree_next_slice)).to_utf8_buffer())
 	return ctx.finish().hex_encode()
 
@@ -199,6 +221,77 @@ static func _earliest_maturity(data: Object) -> float:
 			+ missing / TypesScript.GROWTH_PER_SECOND
 		if at < best:
 			best = at
+	return best
+
+
+## Earliest moment at which a tree OUTSIDE this chunk can mature and start
+## seeding it.
+##
+## `_earliest_maturity()` only sees the chunk's own trees, which was enough
+## while every source had to be inside the chunk. Dispersal is now world-space,
+## so a neighbour is a legal source, and jumping over a slice in which a
+## neighbour becomes mature would silently drop every establishment roll of the
+## affected slices -- the "future maturity event skipped by fast-forward"
+## defect. Whatever the target time is, it must be no later than the first
+## pending outside maturity.
+##
+## Only the one-tile frame around the chunk is examined: SEED_SOURCE_RADIUS is
+## one tile, so no source for a cell inside this chunk can sit further out.
+## Interior cells are skipped because their whole neighbourhood is inside the
+## chunk and `_earliest_maturity()` already covered those trees.
+##
+## A neighbour the provider cannot observe (`available == false`) may mature at
+## any moment, so the answer is "cannot skip at all", reported as the current
+## slice time.
+static func _earliest_outside_maturity(data: Object, provider: Callable,
+		slice_time: float) -> float:
+	if not provider.is_valid():
+		return INF
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	var best: float = INF
+	var seen: Dictionary = {}
+	for idx in CELL_COUNT:
+		if int(data.tiles[idx]) != TypesScript.TERRAIN_FOREST:
+			continue
+		if int(data.tree_id[idx]) != TypesScript.TREE_NONE:
+			continue
+		if int(data.corruption[idx]) != 0:
+			continue
+		var lx: int = idx % CHUNK_SIZE
+		var ly: int = int(idx / CHUNK_SIZE)
+		for dy in range(-TypesScript.SEED_SOURCE_RADIUS, TypesScript.SEED_SOURCE_RADIUS + 1):
+			for dx in range(-TypesScript.SEED_SOURCE_RADIUS, TypesScript.SEED_SOURCE_RADIUS + 1):
+				if dx == 0 and dy == 0:
+					continue
+				var nx: int = lx + dx
+				var ny: int = ly + dy
+				if nx >= 0 and ny >= 0 and nx < CHUNK_SIZE and ny < CHUNK_SIZE:
+					continue
+				var tile: Vector2i = Vector2i(origin.x + nx, origin.y + ny)
+				var key: String = "%d,%d" % [tile.x, tile.y]
+				if seen.has(key):
+					continue
+				seen[key] = true
+				var cell_v: Variant = provider.call(tile, slice_time)
+				if not (cell_v is Dictionary):
+					return slice_time
+				var cell: Dictionary = cell_v as Dictionary
+				if not bool(cell.get("available", true)):
+					return slice_time
+				if bool(cell.get("corrupted", false)):
+					continue
+				if int(cell.get("tree_id", TypesScript.TREE_NONE)) == TypesScript.TREE_NONE:
+					continue
+				var growth: int = int(cell.get("growth", 0))
+				if growth >= TypesScript.GROWTH_MATURE:
+					# Already mature. If it could seed this chunk it would have
+					# produced a candidate, and no candidate exists in this
+					# branch, so it cannot change the future by itself.
+					continue
+				var missing: float = float(TypesScript.GROWTH_MATURE - growth)
+				var at: float = slice_time + missing / TypesScript.GROWTH_PER_SECOND
+				if at < best:
+					best = at
 	return best
 
 
@@ -391,9 +484,14 @@ static func catch_up(data: Object, now: float, seed: int = CoordsScript.SEED,
 
 		if int(step.get("candidates", 0)) > 0:
 			continue
-		# Nothing can be colonised right now. Skip the dead slices in one step;
-		# the next possible change is the earliest maturity of a seedling.
+		# Nothing can be colonised in this slice. Skip the dead slices in one
+		# step; the next possible change is the earliest maturity of a living
+		# tree -- including a tree across the border, which is a legal source
+		# since dispersal became world-space.
 		var next_event: float = _earliest_maturity(data)
+		var outside: float = _earliest_outside_maturity(data, provider, cursor)
+		if outside < next_event:
+			next_event = outside
 		var jump: float = -1.0
 		if next_event == INF:
 			jump = TypesScript.slice_boundary(now)

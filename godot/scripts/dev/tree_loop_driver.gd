@@ -241,6 +241,36 @@ func _chunk_provider(chunks: Dictionary) -> Callable:
 		}
 
 
+## Time-aware variant of `_chunk_provider`: the reported growth is the cell's
+## growth AT the requested moment, computed with the same closed form growth
+## uses. A neighbour that is still immature at t=0 can therefore mature inside a
+## slice, which is exactly the case the fast-forward must not skip.
+func _timed_provider(chunks: Dictionary) -> Callable:
+	return func(world_tile: Vector2i, at_time: float) -> Dictionary:
+		var coord: Vector2i = ChunkCoordsScript.world_to_chunk(world_tile)
+		var key: String = ChunkCoordsScript.chunk_key(coord)
+		var data_v: Variant = chunks.get(key, null)
+		if data_v == null:
+			return {"available": false, "tree_id": 0, "growth": 0, "mature": false, "corrupted": false}
+		var data: Object = data_v as Object
+		var local: Vector2i = ChunkCoordsScript.world_to_local_tile(world_tile)
+		var idx: int = _cell_index(local)
+		var id: int = int(data.tree_id[idx])
+		var growth: int = int(data.tree_growth[idx])
+		if id != TreeTypesScript.TREE_NONE and growth < TreeTypesScript.GROWTH_MAX \
+				and int(data.corruption[idx]) == 0:
+			var elapsed: float = maxf(0.0, at_time - float(data.tree_updated[idx]))
+			growth = mini(TreeTypesScript.GROWTH_MAX,
+				growth + int(floor(elapsed * TreeTypesScript.GROWTH_PER_SECOND)))
+		return {
+			"available": true,
+			"tree_id": id,
+			"growth": growth,
+			"mature": id != TreeTypesScript.TREE_NONE and growth >= TreeTypesScript.GROWTH_MATURE,
+			"corrupted": int(data.corruption[idx]) != 0,
+		}
+
+
 func _advance_to(data: Object, target_time: float, step: float = TreeTypesScript.ESTABLISHMENT_INTERVAL) -> void:
 	var t: float = step
 	while t <= target_time + 0.001:
@@ -422,8 +452,11 @@ func _unit_checks() -> void:
 		"cursor=%.1f slices=%d" % [float(cursor_probe.tree_next_slice), int(first_tick.get("slices", 0))])
 	var cursor_eco: Dictionary = cursor_probe.serialize_ecology()
 	var cursor_restored: Object = ChunkDataScript.new(Vector2i(3, 3))
+	# The save time is part of the record contract now: a cursor may not claim
+	# more history than the moment the file was written. 45.0 is the world time
+	# the chunk above was actually caught up to.
 	_check("tree_cursor_persisted_roundtrip",
-		bool(cursor_restored.call("deserialize_ecology", cursor_eco, false))
+		bool(cursor_restored.call("deserialize_ecology", cursor_eco, false, 45.0))
 		and absf(float(cursor_restored.tree_next_slice) - float(cursor_probe.tree_next_slice)) < 0.001
 		and TreeEcologyScript.signature(cursor_restored) == TreeEcologyScript.signature(cursor_probe),
 		"cursor=%.1f" % float(cursor_restored.tree_next_slice))
@@ -451,7 +484,7 @@ func _unit_checks() -> void:
 	_advance_to(interrupted, 120.0)
 	var interrupted_eco: Dictionary = interrupted.serialize_ecology()
 	var reloaded: Object = ChunkGeneratorScript.generate(Vector2i(2, -2), seed)
-	var reloaded_ok: bool = bool(reloaded.call("deserialize_ecology", interrupted_eco, false))
+	var reloaded_ok: bool = bool(reloaded.call("deserialize_ecology", interrupted_eco, false, 120.0))
 	var reload_resume: Dictionary = TreeEcologyScript.catch_up(reloaded, 400.0)
 	_check("unload_reload_matches_continuous",
 		reloaded_ok and TreeEcologyScript.signature(reference) == TreeEcologyScript.signature(reloaded),
@@ -745,6 +778,162 @@ func _unit_checks() -> void:
 		"deserialize_ecology", mismatched, false, 0.0, TreeTypesScript.LEGACY_SCHEMA_VERSION),
 		"root=1 chunk=2")
 
+	# --- Issue #34-A round 4: fast-forward must respect neighbour maturity ----
+	# A chunk whose own cells hold no tree used to skip every remaining slice in
+	# one jump, because the only maturity clock it consulted was its own. Since a
+	# tree across the border is now a legal source, that jump could land after the
+	# neighbour matured and drop every establishment roll in between.
+	var nb_jumped: Object = _bare_chunk(Vector2i(0, 0))
+	_forest_cell(nb_jumped, Vector2i(31, 5))
+	var nb_source: Object = _bare_chunk(Vector2i(1, 0))
+	# A seedling needs (70-5)/0.6 = 108 s to mature, so it is still immature for
+	# slices 0..4 (t=20..100) and becomes a source at slice 5 (t=120). That gap
+	# is what a fast-forward must not skip: with only this chunk's own clock
+	# consulted, the jump goes straight to 400 and every roll from 120 to 400 is
+	# lost.
+	_place_tree(nb_source, Vector2i(0, 5), 640001, TreeTypesScript.GROWTH_SEEDLING)
+	var nb_pair: Dictionary = {"0,0": nb_jumped, "1,0": nb_source}
+	var nb_jump_step: Dictionary = TreeEcologyScript.catch_up(nb_jumped, 400.0, seed,
+		_timed_provider(nb_pair))
+	var nb_stepped: Object = _bare_chunk(Vector2i(0, 0))
+	_forest_cell(nb_stepped, Vector2i(31, 5))
+	var nb_time: float = TreeTypesScript.ESTABLISHMENT_INTERVAL
+	while nb_time <= 400.0 + 0.001:
+		TreeEcologyScript.catch_up(nb_stepped, nb_time, seed, _timed_provider(nb_pair))
+		nb_time += TreeTypesScript.ESTABLISHMENT_INTERVAL
+	_check("neighbour_maturity_is_not_fast_forwarded",
+		TreeEcologyScript.signature(nb_jumped) == TreeEcologyScript.signature(nb_stepped),
+		"jump_slices=%d trees=%d steps_trees=%d" % [int(nb_jump_step.get("slices", 0)),
+			TreeEcologyScript.count_trees(nb_jumped), TreeEcologyScript.count_trees(nb_stepped)])
+	_check("neighbour_maturity_replay_established_a_tree",
+		TreeEcologyScript.count_trees(nb_jumped) > 0,
+		"trees=%d slices=%d" % [TreeEcologyScript.count_trees(nb_jumped),
+			int(nb_jump_step.get("slices", 0))])
+	# A neighbour that is permanently unavailable must forbid the jump outright:
+	# the chunk cannot know whether that tree would have matured in between.
+	var nb_blind: Object = _bare_chunk(Vector2i(0, 0))
+	_forest_cell(nb_blind, Vector2i(31, 5))
+	var nb_blind_step: Dictionary = TreeEcologyScript.catch_up(nb_blind, 400.0, seed,
+		_chunk_provider({}))
+	_check("unavailable_neighbour_forbids_the_jump",
+		int(nb_blind_step.get("slices", 0)) >= 20,
+		"slices=%d unresolved=%d" % [int(nb_blind_step.get("slices", 0)),
+			int(nb_blind_step.get("unresolved", 0))])
+
+	# --- Issue #34-A round 4: growth precedes dispersal within one slice ------
+	# Two live chunks share a lockstep view. The east border of chunk a can only
+	# be seeded by chunk b's west border tree, which matures exactly when the
+	# first slice ends. Growing each shadow just before dispersing it made this
+	# depend on the sorted key order: "a" runs first and asked "b", which still
+	# described the previous slice.
+	var ord_y: int = -1
+	for y in 32:
+		if _first_passing_slice(8 * ChunkCoordsScript.CHUNK_SIZE + 31, y, seed, 1) == 0:
+			ord_y = y
+			break
+	_check("same_slice_fixture_found", ord_y >= 0, "y=%d" % ord_y)
+	if ord_y >= 0:
+		var ord_a: Object = _bare_chunk(Vector2i(8, 0))
+		var ord_b: Object = _bare_chunk(Vector2i(9, 0))
+		_forest_cell(ord_a, Vector2i(31, ord_y))
+		_forest_cell(ord_b, Vector2i(0, ord_y))
+		_place_tree(ord_b, Vector2i(0, ord_y), 640010, TreeTypesScript.GROWTH_MATURE - 6)
+		var ord_view: Object = TreeHistoryViewScript.new(seed)
+		ord_view.call("add_chunk", ord_a)
+		ord_view.call("add_chunk", ord_b)
+		ord_view.call("begin_tick", 8)
+		ord_view.call("advance_to", TreeTypesScript.ESTABLISHMENT_INTERVAL, 8)
+		var ord_shadow_a: Object = ord_view.call("snapshot", Vector2i(8, 0))
+		_check("same_slice_growth_precedes_dispersal",
+			ord_shadow_a != null and int(ord_shadow_a.tree_id[_cell_index(
+				Vector2i(31, ord_y))]) != TreeTypesScript.TREE_NONE,
+			"seedling=%d" % (0 if ord_shadow_a == null else
+				int(ord_shadow_a.tree_id[_cell_index(Vector2i(31, ord_y))])))
+
+		# Control: 13 units short is still immature when the slice ends
+		# (57 + 20*0.6 = 69 < 70), so the same cell must stay empty. Without this
+		# pair the check above would also pass for "any neighbour tree counts".
+		var ord_a2: Object = _bare_chunk(Vector2i(8, 0))
+		var ord_b2: Object = _bare_chunk(Vector2i(9, 0))
+		_forest_cell(ord_a2, Vector2i(31, ord_y))
+		_forest_cell(ord_b2, Vector2i(0, ord_y))
+		_place_tree(ord_b2, Vector2i(0, ord_y), 640011, TreeTypesScript.GROWTH_MATURE - 13)
+		var ord_view2: Object = TreeHistoryViewScript.new(seed)
+		ord_view2.call("add_chunk", ord_a2)
+		ord_view2.call("add_chunk", ord_b2)
+		ord_view2.call("begin_tick", 8)
+		ord_view2.call("advance_to", TreeTypesScript.ESTABLISHMENT_INTERVAL, 8)
+		var ord_shadow_a2: Object = ord_view2.call("snapshot", Vector2i(8, 0))
+		_check("immature_neighbour_at_slice_end_still_blocks",
+			ord_shadow_a2 != null and int(ord_shadow_a2.tree_id[_cell_index(
+				Vector2i(31, ord_y))]) == TreeTypesScript.TREE_NONE,
+			"growth=%d" % (0 if ord_shadow_a2 == null else
+				int(ord_shadow_a2.tree_growth[_cell_index(Vector2i(0, ord_y))])))
+
+	# --- Issue #34-A round 4: the v2 cursor is validated, not just present ----
+	# A cursor that is off the slice grid would shift every following slice's
+	# salt, and a cursor ahead of the save time claims history that never
+	# happened. Both are broken files, not "a chunk with an exotic clock".
+	var cursor_off_grid: Dictionary = saved_eco.duplicate()
+	cursor_off_grid["tree_cursor"] = 37.0
+	_check("tree_cursor_off_slice_boundary_rejected", not restored.call(
+		"deserialize_ecology", cursor_off_grid, false, 100.0), "cursor=37")
+	var cursor_ahead: Dictionary = saved_eco.duplicate()
+	cursor_ahead["tree_cursor"] = 400.0
+	_check("tree_cursor_ahead_of_save_time_rejected", not restored.call(
+		"deserialize_ecology", cursor_ahead, false, 100.0), "cursor=400 save=100")
+	var cursor_fraction: Dictionary = saved_eco.duplicate()
+	cursor_fraction["tree_cursor"] = -0.5
+	_check("tree_cursor_negative_fraction_rejected", not restored.call(
+		"deserialize_ecology", cursor_fraction, false, 100.0), "cursor=-0.5")
+	var cursor_valid: Dictionary = saved_eco.duplicate()
+	cursor_valid["tree_cursor"] = 40.0
+	var cursor_ok_chunk: Object = ChunkDataScript.new(Vector2i(0, 0))
+	_check("tree_cursor_on_boundary_accepted",
+		bool(cursor_ok_chunk.call("deserialize_ecology", cursor_valid, false, 100.0))
+		and absf(float(cursor_ok_chunk.tree_next_slice) - 40.0) < 0.001,
+		"cursor=%.1f" % float(cursor_ok_chunk.tree_next_slice))
+	# -1 stays legal: it is the documented "never simulated" baseline state of a
+	# chunk that has just been generated and saved before any catch-up ran.
+	var cursor_origin: Dictionary = saved_eco.duplicate()
+	cursor_origin["tree_cursor"] = -1.0
+	var cursor_origin_chunk: Object = ChunkDataScript.new(Vector2i(0, 0))
+	_check("tree_cursor_origin_sentinel_accepted",
+		bool(cursor_origin_chunk.call("deserialize_ecology", cursor_origin, false, 100.0))
+		and float(cursor_origin_chunk.tree_next_slice) < 0.0,
+		"cursor=%.1f" % float(cursor_origin_chunk.tree_next_slice))
+
+	# --- Issue #34-A round 4: the signature covers the growth clock -----------
+	# Same ids, same growth bytes, same roots, same cursor, different
+	# `tree_updated`: the next slice divides elapsed time differently, so the
+	# forests diverge. Without the clock in the hash the signature would call
+	# them identical.
+	var sig_cell := Vector2i(5, 5)
+	var sig_a: Object = _bare_chunk(Vector2i(0, 0))
+	var sig_b: Object = _bare_chunk(Vector2i(0, 0))
+	_forest_cell(sig_a, sig_cell)
+	_forest_cell(sig_b, sig_cell)
+	_place_tree(sig_a, sig_cell, 640020, 50)
+	_place_tree(sig_b, sig_cell, 640020, 50)
+	sig_b.tree_updated[_cell_index(sig_cell)] = 30.0
+	_check("signature_fixture_differs_only_by_the_clock",
+		sig_a.tree_id == sig_b.tree_id and sig_a.tree_growth == sig_b.tree_growth
+		and sig_a.tree_roots == sig_b.tree_roots
+		and absf(float(sig_a.tree_next_slice) - float(sig_b.tree_next_slice)) < 0.001,
+		"ids/growth/roots/cursor equal")
+	_check("signature_tracks_growth_clock",
+		TreeEcologyScript.signature(sig_a) != TreeEcologyScript.signature(sig_b),
+		"a=%s b=%s" % [TreeEcologyScript.signature(sig_a).substr(0, 8),
+			TreeEcologyScript.signature(sig_b).substr(0, 8)])
+	# And the clock really changes the outcome: the same wall time gives the
+	# older-clock chunk more growth.
+	TreeEcologyScript.grow_to(sig_a, 40.0)
+	TreeEcologyScript.grow_to(sig_b, 40.0)
+	_check("growth_clock_changes_the_outcome",
+		int(sig_a.tree_growth[_cell_index(sig_cell)]) \
+			> int(sig_b.tree_growth[_cell_index(sig_cell)]),
+		"a=%d b=%d" % [int(sig_a.tree_growth[_cell_index(sig_cell)]),
+			int(sig_b.tree_growth[_cell_index(sig_cell)])])
 
 
 ## --- real colonist work cycle ---------------------------------------------
