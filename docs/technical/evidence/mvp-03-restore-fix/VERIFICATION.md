@@ -5,7 +5,7 @@
 - 前一测试 HEAD：`007337fcaa2f329bab04908f0bf3e2de060a3659`
 - 参考提交：`36f1f4f989b51345304bb624da21c5ead7f5f0fc`（`feat/issue-30-colonist-cargo`）
 - Godot：`v4.7.2.stable.official.ed1daf0bf`，Windows
-- **状态：已提交，待推送；不合并、不建 PR。**
+- **状态：已推送 `feat/mvp-03-build`，未合并、未建 PR。**
 
 本轮只做局部事务恢复修复：把 PR #37 后续的**精确快照恢复**移植进 MVP-03，
 使拾取/放下在台账写入失败时恢复原始物品堆身份，而不是"加回/移除数量"。
