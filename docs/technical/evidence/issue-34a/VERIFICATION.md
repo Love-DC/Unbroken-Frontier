@@ -94,6 +94,7 @@ SWEEP PASS: all 6 stages exited 0 with checks
 
 ## 7. 证据链接
 
-- PR / GitHub 链接：见下方「PR 与审查交接」章节（创建后填入）。
+- **PR #38**：https://github.com/Love-DC/Unbroken-Frontier/pull/38 （open / 非 Draft / mergeable clean / merged=false；base `1c77a111`，head `bca0b38`）
+- GitHub 提交 HEAD：代码 `7494fe09aada1b371167acf0e693d31489dd34f8` 与分支最终 `bca0b38e9b75d5a9e127682e34ecacd9808d544b`，均与本地 SHA 完全一致。
 - 本地代码 HEAD：`7494fe09aada1b371167acf0e693d31489dd34f8`。
 - 复现命令：`APPDATA=<tmp> PROJ=E:/UF-issue34A/godot OUT=<evidence>/issue-34a/sweep HEAD_VALUE=7494fe09... bash docs/technical/evidence/issue-34a/run_issue34a.sh`。
