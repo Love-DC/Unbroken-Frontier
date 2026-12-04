@@ -10,7 +10,7 @@
 | 分支 | `feat/issue-34a-tree-wood`（原分支上修复，**未新建 PR**） |
 | **代码测试 HEAD** | **`49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9`**（`code_head.txt`；此后只追加 `docs/technical/evidence/issue-34a/` 证据提交，代码不再改动） |
 | 引擎 | Godot 4.7.2.stable.official.ed1daf0bf（`D:/工具/Godot_v4.7.2-stable_win64_console.exe`） |
-| 总控退出码 | `SWEEP_EXIT=0`（`sweep.exit`；`sweep.log` 末行 `SWEEP PASS: all 8 stages exited 0 with checks`） |
+| 总控退出码 | `0`（`sweep.exit` 内容 `EXIT=0`；`sweep.log` 末行 `SWEEP PASS: all 8 stages exited 0 with checks`） |
 
 8 个阶段由 `run_issue34a.sh` 一次性串联执行，判定只看**子进程退出码**与**断言数非零**；日志里的 marker 仅作证据上下文。
 
