@@ -6,16 +6,16 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [ISSUE34A_CHECK] fixture_tree_planted=true (32, 5)
 [ISSUE34A_CHECK] tree_visible_to_controller=true id=987654
 [ISSUE34A_CHECK] chopping_priority_persisted=true Colonist0 chopping=1
-[ISSUE34A_CHECK] chopping_job_dispatched=true claims=1 stats={ "passes": 4, "claims": 1, "assignments": 1, "manual_claims": 0, "interval": 0.4, "max_path_attempts": 6, "path_budget": 12, "path_calls": 1, "cost_samples": 1, "unmeasured": 0, "ranking_incomplete": 0, "ranking_reason": "", "duplicates": [], "failed_targets": 0, "paused": false } note=
+[ISSUE34A_CHECK] chopping_job_dispatched=true claims=1 stats={ "passes": 5, "claims": 1, "assignments": 1, "manual_claims": 0, "interval": 0.4, "max_path_attempts": 6, "path_budget": 12, "path_calls": 1, "cost_samples": 1, "unmeasured": 0, "ranking_incomplete": 0, "ranking_reason": "", "duplicates": [], "failed_targets": 0, "paused": false } note=
 [ISSUE34A_CHECK] stable_target_reservation=true owner=Colonist0
-[ISSUE34A_CHECK] colonist_felled_tree=true growth=0 id=987654
+[ISSUE34A_CHECK] colonist_removed_tree=true id=0 growth=0
 [ISSUE34A_CHECK] wood_log_on_ground=true wood=5
 [ISSUE34A_CHECK] reservation_released_after_chop=true released
 [ISSUE34A_CHECK] work_kind_cleared=true 
 [ISSUE34A_CHECK] cross_chunk_output_in_owner_chunk=true chunk=1,0 local=0,5
 [ISSUE34A_CHECK] cross_chunk_no_duplicate_output=true no west duplicate
-[ISSUE34A_CHECK] unload_reload_keeps_stump=true id=987654 growth=0
+[ISSUE34A_CHECK] unload_reload_keeps_cut_clear=true id=0 growth=0
 [ISSUE34A_CHECK] unload_reload_keeps_wood=true wood=5
-[ISSUE34A_RESULT] mode=integration ok=true passed=15 failed=0 exit=0 head=7494fe09aada1b371167acf0e693d31489dd34f8
+[ISSUE34A_RESULT] mode=integration ok=true passed=15 failed=0 exit=0 head=f062599f13c7083a2f545d0db9d79ad11f67b9ed
 
 exit=0

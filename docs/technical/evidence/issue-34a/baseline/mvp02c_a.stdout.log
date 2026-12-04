@@ -39,7 +39,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] research_cycle_credits_period credited=0.200000 cycles=1.00
 [PASS] research_not_unlocked_early still in progress
 [PASS] research_leave_cancels command cleared
-[PASS] research_progress_kept 0.200 kept
+[PASS] research_progress_kept 0.400 kept
 [PASS] research_completion_reported { "ok": true, "completed": true, "progress": 3.0, "required": 3.0, "error": "" }
 [PASS] research_unlocked ["deep_drilling"]
 [PASS] research_progress_clamped clamped to required
@@ -101,7 +101,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] save_colony_unlocked ["deep_drilling", "ground_penetrating_scanner"]
 [PASS] save_colony_progress deep drilling = 3.0
 [PASS] save_colony_deposits_empty 02C-A keeps the ledger empty
-[PASS] save_chunks_present 13 chunks
+[PASS] save_chunks_present 16 chunks
 [PASS] save_exploration_v2 exploration v2
 [PASS] reload_ok 
 [PASS] reload_no_migration native v3
@@ -164,7 +164,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] view_load_b 
 [PASS] view_b_count drawn=1
 [PASS] view_b_origin_moved [(16, 10)]
-[PASS] view_signature_distinguishes_slots -9223371936174700149|2|building:1:research_bench:10,10 vs -9223371931040872056|2|building:1:research_bench:16,10
+[PASS] view_signature_distinguishes_slots -9223371936325695092|2|building:1:research_bench:10,10 vs -9223371931191867000|2|building:1:research_bench:16,10
 [PASS] view_forced_redraws_ran 9 -> 11
 [PASS] view_forced_redraw_count drawn=1 buildings=1
 [PASS] view_forced_redraw_origin [(16, 10)]

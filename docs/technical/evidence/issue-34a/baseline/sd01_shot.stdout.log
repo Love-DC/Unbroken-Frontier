@@ -4,12 +4,12 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [vortarisecs] world created
 [WORK_SHOT_CHECKS]
 [PASS] shot_dispatch_state claims={ "mine:3,1": "worker-a", "research:deep_drilling": "worker-b" } memory_ore=3 bench=true A=working/
-[PASS] shot_dispatch E:/UF-issue34A/.workbuddy/tmp/base-regen/sd01_dispatch.png
-[PASS] shot_progress_visible state=working progress=0.213
-[PASS] shot_working E:/UF-issue34A/.workbuddy/tmp/base-regen/sd01_working.png
-[PASS] shot_mining_off E:/UF-issue34A/.workbuddy/tmp/base-regen/sd01_mining_off.png
+[PASS] shot_dispatch E:/UF-issue34A/.workbuddy/tmp/base-regen2/sd01_dispatch.png
+[PASS] shot_progress_visible state=working progress=0.517
+[PASS] shot_working E:/UF-issue34A/.workbuddy/tmp/base-regen2/sd01_working.png
+[PASS] shot_mining_off E:/UF-issue34A/.workbuddy/tmp/base-regen2/sd01_mining_off.png
 [PASS] shot_ranking_incomplete_visible ranking='ranking incomplete: path call budget exhausted' state=moving to work
-[PASS] shot_ranking_incomplete E:/UF-issue34A/.workbuddy/tmp/base-regen/sd01_ranking_incomplete.png
+[PASS] shot_ranking_incomplete E:/UF-issue34A/.workbuddy/tmp/base-regen2/sd01_ranking_incomplete.png
 
 [WORK_RESULT] ok=true passed=7/7 mode=shot
 [WORK_REPORT] user://autonomous_work_shot_report.json

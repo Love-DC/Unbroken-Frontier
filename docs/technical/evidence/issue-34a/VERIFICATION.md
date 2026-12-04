@@ -1,4 +1,4 @@
-# Issue #34-A — 树木与木材资源循环：验证报告
+# Issue #34-A — 树木与木材资源循环：验证报告（审查修复轮）
 
 ## 1. 交付标识
 
@@ -7,71 +7,124 @@
 | 基线 | `main @ 1c77a1115e6062ca56f06c98eaa0a5043d51b2da` |
 | 隔离工作区 | `E:/UF-issue34A`（独立仓库，不修改 `E:/Unbroken-Frontier`） |
 | 对比工作区 | `E:/UF-issue34A-base`（`git worktree --detach 1c77a111`） |
-| 分支 | `feat/issue-34a-tree-wood` |
-| **代码测试 HEAD** | **`7494fe09aada1b371167acf0e693d31489dd34f8`**（后续只追加证据提交，代码不再改动） |
-| 分支最终 HEAD | 见 PR head（随证据提交推进） |
+| 分支 | `feat/issue-34a-tree-wood`（原分支上修复，未新建 PR） |
+| **代码测试 HEAD** | **`f062599f13c7083a2f545d0db9d79ad11f67b9ed`**（后续只追加证据提交，代码不再改动） |
 | 引擎 | Godot 4.7.2.stable.official.ed1daf0bf（`D:/工具/Godot_v4.7.2-stable_win64_console.exe`） |
-| 总控退出码 | `SWEEP_EXIT=0`（`sweep.exit`，`sweep.log` 末行 `SWEEP PASS: all 6 stages exited 0 with checks`） |
+| 总控退出码 | `SWEEP_EXIT=0`（`sweep.exit`；`sweep.log` 末行 `SWEEP PASS: all 8 stages exited 0 with checks`） |
 
 代码提交已规范化提交消息末尾换行，使 GitHub API 重放后的远端 SHA 与本地一致。
 
-## 2. 实现摘要（复用优先）
+## 2. 本轮修复（对应独立审查三项）
 
-1. **树的表示**：`ChunkData` 增加 4 个并行通道 `tree_id / tree_growth / tree_roots / tree_updated`，每格一个条目。`tree_id=0` 表示无树；身份由 `(世界种子, 绝对世界格)` 的确定性哈希得到，不是 Node id、数组下标或加载计数。没有为树创建任何独立 Node；`TreeView` 是**一个** TileMapLayer，程序化生成 atlas。
-2. **生成**：`ChunkGenerator.generate()` 在 `PlantEcology.fill_chunk()` 之后调用 `TreeEcology.fill_chunk()`。只在森林地形、未腐化地块生成；低频噪声决定斑块、整数哈希决定单格，与区块加载顺序、线程顺序、卸载和重启无关。`PlantEcology` 的植物通道与签名完全不变。
-3. **生长与腐化**：`TreeEcology.catch_up()` 从树自身时间戳闭式恢复；砍伐后的树桩保留身份和 roots。`PlantEcology.apply_corruption()` 在标记腐化的**同一次调用**里清除树及 roots；`catch_up()` 修复被手工篡改的腐化格；生成器也不在腐化格生成树。
-4. **物品**：新增独立类型 `ItemTypes.ID_WOOD_LOG = "wood.log"`，`plant.material` 未改作木材。`wood_output(growth)` 给出整数产量（成熟树 4–5 根）。
-5. **原子砍伐**：`TreeEcology.prepare_chop()` 只做计划；`chop()` 先调用 `ChunkData.add_ground_items(..., wood.log, count)`，写入成功后再 `commit_chop()` 扣树资源。物品写入被拒时树、生长时钟和 roots 全部不变（单元用例 `atomic_reject_leaves_tree`）。
-6. **殖民者工作**：新增 `WorkSettings.JOB_CHOPPING`、`Colonist.WORK_CHOP`；沿用 `_work_candidates → rank_candidates → 真实 A* 路径测量 → scheduler.claim("chop:x,y") → command_work_path → work_cycle_finished` 的完整既有链路。候选仅取可见成熟树，按到殖民者的距离排序后才受上限约束（避免按区块键排序时负坐标区块饿死正坐标区块）。
-7. **持久化**：树写进既有 `ChunkData.serialize_ecology()` 的稀疏 `trees` 记录；木材写进既有 `item_stacks`；根存档新增 `tree_version=1`。无 tree marker 的旧档在加载时只重建树的确定性基线，地形/植物/矿石/探索/地面物品保持原样。严格解码拒绝「腐化格上有树」和「声明 tree_version 却没有 trees」的记录。
-8. **未做**：Architect / 建筑蓝图、建材搬运存储施工、动物生态、植物生态重构、PR #37 的等待或 cherry-pick。
+### 2.1 树木生命周期：砍伐移除个体，只允许种源扩散
+
+- `TreeEcology.commit_chop()` 直接 `clear_tree()`：`tree_id / tree_growth / tree_roots / tree_updated` 四个通道同时归零。**不存在树桩状态**，`REGROW_PER_SECOND` 已删除，只保留活树生长速率 `GROWTH_PER_SECOND`。
+- `catch_up()` 只做两件事：活树向成熟生长；**空格**在「同区块、半径 1 内存在存活成熟树（种源）」且自身为森林、未腐化时，按时间片确定性抽签establish。没有种源就没有新树，被砍格不会凭空长回。
+- 新树身份由 `seedling_id(seed, wx, wy, at)` 给出：把建立时间片折进哈希，因此既是 `(seed, 绝对格, 世界时间)` 的纯函数，又**必然不同于**被砍掉的那棵的 `stable_id`。
+- 腐化格在 `fill_chunk()`、`catch_up()`、`adopt_baseline()` 三条路径上都被排除；`PlantEcology.apply_corruption()` 在同一事务里清树与 roots。
+- 植物生态规则未改动：`PlantTypes` 未增加树种，植物通道与签名不变。
+
+### 2.2 旧存档树木迁移：以存档自身保存的 corruption 与 terrain 为准
+
+- 新增 `TreeEcology.adopt_baseline(data, baseline)`：生成器只当**模板**，逐格判定 `corruption == 0 && tile == 森林` 才采纳，其余格连同 id/growth/roots/时钟一起清空。
+- `world_save.gd` 的 pre-tree 迁移分支改为调用它，不再整通道复制（旧实现会覆盖腐化格的地形判定）。
+- 迁移用例（真实 WorldSave v4 文件 + 运行期腐化 + 地形改动 + 地面物品/矿/植物/探索/时间）验证：腐化格与非森林格无树、无 roots、无残留生长时钟；其余状态逐项保留。
+
+### 2.3 树木 schema 严格校验：root 与 chunk 强耦合
+
+最终规则（`ChunkData.deserialize_ecology()` + `WorldSave.load_world()`）：
+
+| root `tree_version` | chunk `trees` / `tree_version` | 结果 |
+| --- | --- | --- |
+| 存在且 = 1（当前版本） | 两者都必须存在且合法 | 接受 |
+| 存在且 = 1 | 缺任一 | **拒绝**（不再静默清空森林） |
+| 存在但不等于 1 | — | **拒绝**（root 版本不匹配） |
+| 不存在（pre-tree legacy） | 两者都不存在 | 接受，随后按 2.2 重建基线 |
+| 不存在（pre-tree legacy） | 存在任一 | **拒绝**（旧档不可能有树通道；防止删掉 root 标记即静默复活森林） |
+| 任意 | 只出现其中一个 | **拒绝**（半条记录） |
+| 任意 | `tree_version` ≠ 1 | **拒绝** |
+| v4 且无 `ecology_version`，但有 `tree_version` | — | **拒绝** |
+
+负向用例先在槽里放一个哨兵区块，再加载坏档，断言 `ok=false` 且 `modified_chunk_count==1 / has_modified_chunk("7,7")` 仍成立——即**没有任何部分替换**。
+
+### 2.4 既有迁移 fixture 的准确性修正（4 处，断言不变）
+
+严格化后，几个既有套件用**当前**序列化器合成旧档，会写出「旧版本 root + 带树通道的 chunk」这种历史构建不可能产生的文件。修正的是 fixture 形状，不是断言：
+
+- `ChunkData.serialize_v3_compat()`：v2/v3 记录在 Issue #34 之前不存在树通道，改为经 `TreeEcology.strip_tree_channel()` 输出。
+- `TreeEcology.strip_tree_channel(record)`：新增，迁移 fixture 用它表达真实旧档形状。
+- `persistence_driver._raw_world()`：v1 根下逐条剥离树通道。
+- `plant_ecology_driver` 的 v3 稀疏 fixture：同样改用它。
+
+15 套回归的断言名与结果**逐条未变**（见 §5 的 819/819 对比）。
 
 ## 3. 单项测试报告与完整退出码
 
-全部由 `docs/technical/evidence/issue-34a/run_issue34a.sh` 以**子进程退出码**为唯一判定；日志中的 marker 只作为证据上下文。每个阶段的 stdout/stderr/`.exit` 保存在 `sweep/`。
+全部由 `docs/technical/evidence/issue-34a/run_issue34a.sh` 以**子进程退出码**为唯一判定；日志中的 marker 只作为证据上下文。
 
-| 阶段 | 命令要点 | 断言数 | 退出码 | 证据 |
+| 阶段 | 内容 | 断言数 | 退出码 | 证据 |
 | --- | --- | ---: | ---: | --- |
-| `unit` | headless，纯规则 + 内存存档往返 | 24 | **0** | `sweep/unit.stdout.log`, `.exit` |
-| `integration` | headless，真实调度/导航/预留/工作周期 | 15 | **0** | `sweep/integration.stdout.log`, `.exit` |
-| `persist_write` | headless，真实场景砍伐并写槽 | 5 | **0** | `sweep/persist_write.stdout.log`, `.exit` |
+| `unit` | 规则、生命周期、守恒、稀疏记录、chunk 级 schema | 36 | **0** | `sweep/unit.stdout.log`, `.exit` |
+| `integration` | 真实调度/导航/预留/工作周期、跨区块、卸载重载 | 15 | **0** | `sweep/integration.stdout.log`, `.exit` |
+| `persist_write` | 真实场景砍伐并写槽 | 5 | **0** | `sweep/persist_write.stdout.log`, `.exit` |
+| `migration` | 真实 v4 档 → pre-tree 旧档迁移（腐化 + 地形 + 全状态） | 25 | **0** | `sweep/migration.stdout.log`, `.exit` |
+| `schema` | 6 个坏档 + 1 个合法档，断言无部分替换 | 26 | **0** | `sweep/schema.stdout.log`, `.exit` |
 | `persist_read` | **新 Godot 进程**，同槽读回 | 7 | **0** | `sweep/persist_read.stdout.log`, `.exit` |
-| `shot` | 真实窗口 1280×720 截图 | 8 | **0** | `sweep/shot.stdout.log`, `.exit` |
+| `shot` | 真实窗口 1280×720 截图 | 10 | **0** | `sweep/shot.stdout.log`, `.exit` |
 | `regression` | 既有 15 套，命令参数不变 | 15/15 套 | **0** | `sweep/regression.log`, `sweep/regression/*.exit` |
-| **总计** | | **59 新增断言 + 15 套回归** | **0** | `sweep.log` |
+| **总计** | | **124 新增断言 + 15 套回归** | **0** | `sweep.log` |
 
-关键结果行：
+### 3.1 审查要求 → 断言对照
+
+| 审查要求 | 断言 |
+| --- | --- |
+| 砍伐后原 tree_id 消失 | `chop_removes_tree_identity`、`felled_id_disappears`、`colonist_removed_tree`、`restart_keeps_cut_clear` |
+| 推进任意模拟时间都不会使原树重新出现 | `no_time_refreshes_felled_tree`（t = 1 / 20 / 120 / 100000 s 后按 id 全表搜索）、`unload_reload_keeps_cut_clear`、`second_chop_refused` |
+| 有有效种源时才允许产生新树 | `no_seed_source_no_tree`（无种源空地永不生树）、`seed_source_establishes_tree`、`establishment_slice_found` |
+| 新树具有正确稳定身份 | `new_tree_has_stable_identity`、`new_tree_differs_from_old_identity` |
+| 腐化地块永久不能恢复树木 | `corruption_clears_trees`、`corruption_permanently_blocks_trees`、`migration_corruption_stays_tree_free` |
+| 迁移遵守存档 corruption | `migration_saved_corruption_intact`、`migration_no_residual_on_blocked_cells`、`migration_corruption_stays_tree_free` |
+| 迁移遵守存档 terrain | `migration_saved_terrain_intact`、`migration_no_residual_on_blocked_cells` |
+| 旧档其他状态不丢 | `migration_ground_items_preserved`、`migration_ore_preserved`、`migration_plant_preserved`、`migration_exploration_preserved`、`migration_world_time_preserved` |
+| root/chunk 版本耦合与坏档拒绝 | `schema_reject_missing_trees / only_tree_version / only_trees / chunk_version_mismatch / legacy_root_with_trees / root_version_mismatch / tree_without_ecology_marker` |
+| 坏档不部分替换世界状态 | 每个 `schema_no_partial_*`（7 条） |
+| 新进程读回、卸载重载、负坐标 | `restart_*`、`unload_reload_*`、`negative_chunk_trees`、`negative_chunk_chop` |
+
+关键结果行（`head=` 为代码测试 HEAD 前 8 位）：
 
 ```
-[ISSUE34A_RESULT] mode=unit ok=true passed=24 failed=0 exit=0 head=7494fe09...
-[ISSUE34A_RESULT] mode=integration ok=true passed=15 failed=0 exit=0 head=7494fe09...
-[ISSUE34A_RESULT] mode=persist_write ok=true passed=5 failed=0 exit=0 head=7494fe09...
-[ISSUE34A_RESULT] mode=persist_read ok=true passed=7 failed=0 exit=0 head=7494fe09...
-[ISSUE34A_RESULT] mode=shot ok=true passed=8 failed=0 exit=0 head=7494fe09...
+[ISSUE34A_RESULT] mode=unit ok=true passed=36 failed=0 exit=0 head=f062599f
+[ISSUE34A_RESULT] mode=integration ok=true passed=15 failed=0 exit=0 head=f062599f
+[ISSUE34A_RESULT] mode=persist_write ok=true passed=5 failed=0 exit=0 head=f062599f
+[ISSUE34A_RESULT] mode=migration ok=true passed=25 failed=0 exit=0 head=f062599f
+[ISSUE34A_RESULT] mode=schema ok=true passed=26 failed=0 exit=0 head=f062599f
+[ISSUE34A_RESULT] mode=persist_read ok=true passed=7 failed=0 exit=0 head=f062599f
+[ISSUE34A_RESULT] mode=shot ok=true passed=10 failed=0 exit=0 head=f062599f
 REGRESSION PASS: all 15 suites exited 0
-SWEEP PASS: all 6 stages exited 0 with checks
+SWEEP PASS: all 8 stages exited 0 with checks
 ```
 
-覆盖点：生成确定性（正/倒序生成 5 个区块签名一致）、仅森林且非腐化、稳定身份与 `tree:wx,wy` 键、负坐标区块生成与砍伐、跨区块所有权与木材落在正确区块、砍伐产量与资源守恒、重复砍伐拒绝、写入失败注入下树完全不变、腐化清除与禁止恢复、树桩恢复、卸载重载不复活不丢木材、真实存档重启后身份/生长/木材/stack ID 一致、根 `tree_version`。
-
-## 4. 截图（真实窗口）
+## 4. 截图（真实窗口，1280×720）
 
 | 文件 | 内容 |
 | --- | --- |
-| `sweep/shots/01_forest_generated.png` | 森林生成的真实画面；断言 `tree_overlay_rendered=true atlas=1` 证明可见格上确实绘制了树，而不只是数据存在 |
-| `sweep/shots/02_tree_chopped.png` | 同一位置砍伐后的真实画面 |
-| `sweep/shots/03_cross_chunk_tree.png` | 跨区块边界 `(32,5)` 的树与已生成木材 |
+| `sweep/shots/01_forest_generated.png` | 相机 4× 近景对准待砍伐的那棵树；`tree_overlay_rendered=true atlas=1` |
+| `sweep/shots/02_tree_chopped.png` | 同一位置砍伐后；`shot_tree_overlay_erased=true rendered=-1`、`shot_wood_on_ground=true wood.log=4` |
+| `sweep/shots/03_cross_chunk_tree.png` | 跨区块边界 `(32,5)` 的树 |
+| `sweep/shots/pixel_diff.txt` | 01 与 02 的逐像素对比：`changed_pixels=2080`，包围盒 `614,330–665,385`（4× 缩放下即**恰好一格**），中心 `640,352` 正是视口中心 |
+
+即：两张真实画面之间唯一变化的区域，就是被砍掉的那一格；树精灵消失与地面木材产出来自同一次提交。
 
 ## 5. 既有生态 / 物品 / 存档回归
 
-在**干净基线 worktree** `E:/UF-issue34A-base` 与功能分支上跑同一 `run_regression.sh`（隔离 APPDATA）。
+干净基线 worktree `E:/UF-issue34A-base` 与功能分支使用同一 `run_regression.sh`、同一隔离 APPDATA 策略。
 
 | 套件 | 基线 exit | 功能 exit | 基线断言 | 功能断言 |
 | --- | ---: | ---: | ---: | ---: |
 | eco_full | 0 | 0 | 116 | 116 |
-| eco_legacy | 0 | 0 | — | — |
-| eco_broken | 0 | 0 | — | — |
-| eco_shot | 0 | 0 | — | — |
+| eco_legacy | 0 | 0 | 12 | 12 |
+| eco_broken | 0 | 0 | 8 | 8 |
+| eco_shot | 0 | 0 | 7 | 7 |
 | sd01_full | 0 | 0 | 75 | 75 |
 | sd01_verify | 0 | 0 | 5 | 5 |
 | sd01_broken | 0 | 0 | 4 | 4 |
@@ -84,18 +137,21 @@ SWEEP PASS: all 6 stages exited 0 with checks
 | mvp02b_ore | 0 | 0 | 150 | 150 |
 | mvp02c_a | 0 | 0 | 166 | 166 |
 
-- 15/15 套件退出码全 0，12 个带 marker 的套件断言数逐套相同（合计 792；`eco_legacy/eco_broken/eco_shot` 不输出该 marker，两边一致）。
+- 15/15 退出码全 0；按「断言名 + 结果」做集合比对：**基线 819 条、功能 819 条，差集为空、翻转 0 条**。
 - 归一化 stderr 的 ERROR/SCRIPT ERROR/WARNING 集合：基线 28 行、功能 28 行，`diff` 为空——**新增 0 条**。
-- 原始日志在 `sweep/regression/` 与 `baseline/`。
-- 已知遗留问题：既有 `run_regression.sh` 允许「零断言 + exit 0」蒙混；本 sweep 额外用 marker 的断言数做守卫，因此不会出现该假阳性。
+- 原始日志在 `sweep/regression/` 与 `baseline/`（`baseline/base_head.txt` = `1c77a111`）。
 
 ## 6. 用户数据与隔离
 
-所有 Godot 进程（包括导入、各测试阶段、截图）都在脚本开头统一导出隔离的 `APPDATA`；真实玩家档案与 `saves/default` 未被测试写入。截图与存档证据均位于隔离目录内。
+所有 Godot 进程（导入、各测试阶段、截图）统一导出隔离 `APPDATA`；真实玩家档案与 `saves/default` 未被写入。主工作区 `E:/Unbroken-Frontier` 未被修改。
 
 ## 7. 证据链接
 
-- **PR #38**：https://github.com/Love-DC/Unbroken-Frontier/pull/38 （open / 非 Draft / mergeable clean / merged=false；base `1c77a111`；head 以 PR 页面为准，证据提交会推进该指针）
-- GitHub 代码提交 `7494fe09aada1b371167acf0e693d31489dd34f8` 与本地 SHA 完全一致；后续证据提交同样逐 SHA 推送。
-- 本地代码 HEAD：`7494fe09aada1b371167acf0e693d31489dd34f8`。
-- 复现命令：`APPDATA=<tmp> PROJ=E:/UF-issue34A/godot OUT=<evidence>/issue-34a/sweep HEAD_VALUE=7494fe09... bash docs/technical/evidence/issue-34a/run_issue34a.sh`。
+- **PR #38**（原 PR，未新建、未合并）：https://github.com/Love-DC/Unbroken-Frontier/pull/38
+- 代码提交：`f062599f13c7083a2f545d0db9d79ad11f67b9ed`（与 GitHub 远端 SHA 逐字节一致；分支后续提交只改 `docs/technical/evidence/issue-34a/`）
+- 复现：`APPDATA=<tmp> PROJ=E:/UF-issue34A/godot OUT=<evidence>/sweep HEAD_VALUE=f062599f... bash docs/technical/evidence/issue-34a/run_issue34a.sh`
+
+## 8. 已知环境事实（与本次改动无关）
+
+- 其中一次 `mvp02a_persist` 在引擎启动后、执行首条断言前以 `exit=139`（SIGSEGV）退出，stderr 为空；同一命令紧接重跑 3 次均 `178/178`，最终 sweep 亦通过。判定为引擎级偶发崩溃，非代码回归。
+- `godot/scripts/world/power_grid.gd` 在基线上就有 `BuildingTypes.is_power_conduit()/power_demand()/power_supply()` 未定义的解析错误（导入日志可见），本轮未触碰该模块。

@@ -4,7 +4,7 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [vortarisecs] world created
 [PASS] legacy_load_ok
 [PASS] legacy_terrain_and_ore_preserved  (chunk=2,-1 units=0/0)
-[PASS] legacy_world_time_preserved  (world_time=500.39)
+[PASS] legacy_world_time_preserved  (world_time=500.42)
 [PASS] legacy_chunk_active  (chunk=(2, -1))
 [PASS] legacy_ecology_rebuilt  (plants=209 mature=206)
 [PASS] legacy_plants_caught_up  (biomass=24.00 max=24.00)

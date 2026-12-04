@@ -1,5 +1,5 @@
-APPDATA=E:/UF-issue34A-base/.workbuddy/tmp/appdata
-OUT=/e/UF-issue34A/.workbuddy/tmp/base-regen
+APPDATA=E:/UF-issue34A-base/.workbuddy/tmp/appdata2
+OUT=/e/UF-issue34A/.workbuddy/tmp/base-regen2
 HEAD=1c77a1115e6062ca56f06c98eaa0a5043d51b2da
 engine=4.7.2.stable.official.ed1daf0bf
 [PASS] eco_full exit=0

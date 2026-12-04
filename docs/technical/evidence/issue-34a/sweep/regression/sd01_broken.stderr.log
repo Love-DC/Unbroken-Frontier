@@ -2,7 +2,7 @@ ERROR: [WorldSave:work_bad] load failed: work_settings is invalid: work_settings
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
-       [1] load_world (res://scripts/world/world_save.gd:474)
+       [1] load_world (res://scripts/world/world_save.gd:479)
        [2] _bind_initial_session (res://scripts/dev/colony_exploration.gd:282)
        [3] _ready (res://scripts/dev/colony_exploration.gd:260)
 ERROR: [ColonyExploration] world not started, save slot could not be loaded: work_settings is invalid: work_settings priority for 'worker-a/mining' is invalid

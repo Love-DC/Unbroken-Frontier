@@ -1,6 +1,6 @@
-APPDATA=E:/UF-issue34A/.workbuddy/tmp/final-appdata
+APPDATA=E:/UF-issue34A/.workbuddy/tmp/ev-appdata
 OUT=/e/UF-issue34A/docs/technical/evidence/issue-34a/sweep/regression
-HEAD=7494fe09aada1b371167acf0e693d31489dd34f8
+HEAD=f062599f13c7083a2f545d0db9d79ad11f67b9ed
 engine=4.7.2.stable.official.ed1daf0bf
 [PASS] eco_full exit=0
 [PASS] eco_legacy exit=0

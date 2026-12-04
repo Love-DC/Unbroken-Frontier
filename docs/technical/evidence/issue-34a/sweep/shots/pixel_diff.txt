@@ -1,0 +1,3 @@
+size 1280 720 ch 4 changed_pixels 2080
+bbox 614 330 665 385
+center 640 352

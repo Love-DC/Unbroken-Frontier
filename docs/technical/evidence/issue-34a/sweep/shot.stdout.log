@@ -8,8 +8,10 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [ISSUE34A_CHECK] shot_01_forest_generated=true E:/UF-issue34A/docs/technical/evidence/issue-34a/sweep/shots/01_forest_generated.png
 [ISSUE34A_CHECK] shot_chop_ok=true 
 [ISSUE34A_CHECK] shot_02_tree_chopped=true E:/UF-issue34A/docs/technical/evidence/issue-34a/sweep/shots/02_tree_chopped.png
+[ISSUE34A_CHECK] shot_tree_overlay_erased=true rendered=-1
+[ISSUE34A_CHECK] shot_wood_on_ground=true wood.log=4
 [ISSUE34A_CHECK] shot_03_cross_chunk_tree=true E:/UF-issue34A/docs/technical/evidence/issue-34a/sweep/shots/03_cross_chunk_tree.png
 [ISSUE34A_CHECK] shot_cross_chunk_planted=true (32, 5)
-[ISSUE34A_RESULT] mode=shot ok=true passed=8 failed=0 exit=0 head=7494fe09aada1b371167acf0e693d31489dd34f8
+[ISSUE34A_RESULT] mode=shot ok=true passed=10 failed=0 exit=0 head=f062599f13c7083a2f545d0db9d79ad11f67b9ed
 
 exit=0
