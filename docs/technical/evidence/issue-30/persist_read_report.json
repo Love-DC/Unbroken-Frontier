@@ -1,0 +1,41 @@
+{
+  "checks": [
+    {
+      "detail": "bound=issue30_cargo expected=issue30_cargo",
+      "name": "pr_scene_bound_to_slot",
+      "ok": true
+    },
+    {
+      "detail": "ok",
+      "name": "pr_autoloaded_at_startup",
+      "ok": true
+    },
+    {
+      "detail": "carried=25 expected=25",
+      "name": "pr_carried",
+      "ok": true
+    },
+    {
+      "detail": "cargo:1 vs cargo:1",
+      "name": "pr_cargo_id_stable",
+      "ok": true
+    },
+    {
+      "detail": "ground=5 expected=5",
+      "name": "pr_ground_restored",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pr_badge_restored",
+      "ok": true
+    }
+  ],
+  "failed": 0,
+  "godot": "4.7.2-stable (official)",
+  "head": "d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9",
+  "mode": "persist_read",
+  "ok": true,
+  "os": "Windows",
+  "passed": 6
+}

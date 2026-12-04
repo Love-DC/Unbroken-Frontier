@@ -1,0 +1,17 @@
+suite              base   branch base_exit branch_exit
+clock_full         27     27     0      0
+eco_broken         8      8      0      0
+eco_full           116    116    0      0
+eco_legacy         12     12     0      0
+eco_shot           7      7      0      0
+mvp01_auto         31     31     0      0
+mvp02a_persist     178    178    0      0
+mvp02b_ore         150    150    0      0
+mvp02c_a           166    166    0      0
+nav_full           31     31     0      0
+sd01_broken        4      4      0      0
+sd01_dup           2      2      0      0
+sd01_full          75     75     0      0
+sd01_shot          7      7      0      0
+sd01_verify        5      5      0      0
+TOTAL 819 / 819  identical=1

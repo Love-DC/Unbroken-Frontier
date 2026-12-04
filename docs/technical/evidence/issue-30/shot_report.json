@@ -1,0 +1,126 @@
+{
+  "checks": [
+    {
+      "detail": "E:/UF-issue30/docs/technical/evidence/issue-30/shot_01_main_menu.png",
+      "name": "shot_saved_01_main_menu",
+      "ok": true
+    },
+    {
+      "detail": "res://scenes/menus/main_menu/main_menu.tscn",
+      "name": "shot_menu_loaded",
+      "ok": true
+    },
+    {
+      "detail": "NewGameButton",
+      "name": "shot_menu_entry_button",
+      "ok": true
+    },
+    {
+      "detail": "res://scenes/game/colony_world.tscn",
+      "name": "shot_entered_colony",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "shot_world_ready",
+      "ok": true
+    },
+    {
+      "detail": "n=2",
+      "name": "shot_has_colonist",
+      "ok": true
+    },
+    {
+      "detail": "(3, 1)",
+      "name": "shot_seeded_crate",
+      "ok": true
+    },
+    {
+      "detail": "ground=12",
+      "name": "shot_crate_on_ground",
+      "ok": true
+    },
+    {
+      "detail": "E:/UF-issue30/docs/technical/evidence/issue-30/shot_02_ground_stack.png",
+      "name": "shot_saved_02_ground_stack",
+      "ok": true
+    },
+    {
+      "detail": "index=0",
+      "name": "shot_clicked_selection",
+      "ok": true
+    },
+    {
+      "detail": "carried=12",
+      "name": "shot_right_click_picked_up",
+      "ok": true
+    },
+    {
+      "detail": "(24.0, 24.0) -> (56.0, 24.0)",
+      "name": "shot_colonist_walked",
+      "ok": true
+    },
+    {
+      "detail": "carried=12",
+      "name": "shot_carried_amount",
+      "ok": true
+    },
+    {
+      "detail": "ground=0",
+      "name": "shot_ground_emptied",
+      "ok": true
+    },
+    {
+      "detail": "badge=12",
+      "name": "shot_badge_on_screen",
+      "ok": true
+    },
+    {
+      "detail": "E:/UF-issue30/docs/technical/evidence/issue-30/shot_03_carrying.png",
+      "name": "shot_saved_03_carrying",
+      "ok": true
+    },
+    {
+      "detail": "carried=0",
+      "name": "shot_key_g_dropped",
+      "ok": true
+    },
+    {
+      "detail": "badge=0",
+      "name": "shot_badge_cleared",
+      "ok": true
+    },
+    {
+      "detail": "tile=(3, 1) ground=12",
+      "name": "shot_ground_restored",
+      "ok": true
+    },
+    {
+      "detail": "total=12 before=12 drop_tile=(3, 1) crate_tile=(3, 1)",
+      "name": "shot_conserved",
+      "ok": true
+    },
+    {
+      "detail": "E:/UF-issue30/docs/technical/evidence/issue-30/shot_04_dropped.png",
+      "name": "shot_saved_04_dropped",
+      "ok": true
+    },
+    {
+      "detail": "carried=12",
+      "name": "shot_pickup_again",
+      "ok": true
+    },
+    {
+      "detail": "E:/UF-issue30/docs/technical/evidence/issue-30/shot_05_carrying_again.png",
+      "name": "shot_saved_05_carrying_again",
+      "ok": true
+    }
+  ],
+  "failed": 0,
+  "godot": "4.7.2-stable (official)",
+  "head": "d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9",
+  "mode": "shot",
+  "ok": true,
+  "os": "Windows",
+  "passed": 23
+}

@@ -1,0 +1,10 @@
+ERROR: [WorldSave:clock_bad] load failed: world_time is not a number
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:341)
+       [1] load_world (res://scripts/world/world_save.gd:434)
+       [2] load_slot (res://scripts/dev/colony_exploration.gd:2121)
+       [3] _run_full (res://scripts/dev/simulation_clock_driver.gd:343)
+       [4] _wait_frames (res://scripts/dev/simulation_clock_driver.gd:64)
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

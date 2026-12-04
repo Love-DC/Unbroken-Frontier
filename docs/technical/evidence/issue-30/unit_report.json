@@ -1,0 +1,246 @@
+{
+  "checks": [
+    {
+      "detail": "schema=2",
+      "name": "schema_is_2",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "legacy_schema_is_1",
+      "ok": true
+    },
+    {
+      "detail": "capacity=60 max_stack=255",
+      "name": "capacity_within_stack_limit",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "cargo_starts_empty",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"cargo_id\": \"cargo:1\", \"count\": 12, \"total\": 12, \"error\": \"\" }",
+      "name": "add_cargo_ok",
+      "ok": true
+    },
+    {
+      "detail": "cargo:1",
+      "name": "cargo_id_uses_own_namespace",
+      "ok": true
+    },
+    {
+      "detail": "cargo:1",
+      "name": "cargo_id_is_not_a_ground_stack_id",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "cargo_total_after_add",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"cargo_id\": \"cargo:1\", \"count\": 8, \"total\": 20, \"error\": \"\" }",
+      "name": "merge_same_type_keeps_id",
+      "ok": true
+    },
+    {
+      "detail": "already carrying 'ore.iron'",
+      "name": "refuses_second_item_type",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "refusal_left_count_untouched",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"accepted\": 60, \"capacity_left\": 0, \"error\": \"\" }",
+      "name": "capacity_gate_clamps",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"cargo_id\": \"cargo:2\", \"count\": 60, \"total\": 60, \"error\": \"\" }",
+      "name": "fill_to_capacity",
+      "ok": true
+    },
+    {
+      "detail": "carry capacity is full",
+      "name": "capacity_full_refused",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"removed\": 5, \"remaining\": 15, \"error\": \"\" }",
+      "name": "partial_remove_ok",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "partial_remove_keeps_cargo_id",
+      "ok": true
+    },
+    {
+      "detail": "cannot remove 99 of 15 carried",
+      "name": "remove_more_than_held_refused",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "refused_remove_left_count",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"removed\": 15, \"remaining\": 0, \"error\": \"\" }",
+      "name": "full_remove_empties",
+      "ok": true
+    },
+    {
+      "detail": "cargo:3 vs cargo:1",
+      "name": "retired_cargo_id_is_not_reused",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "serialize_schema_2",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "serialize_carries_cargo",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "roundtrip_accepted",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "roundtrip_cargo_equal",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "roundtrip_preserves_next_id",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "v1_payload_accepted",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "v1_migrates_to_empty_cargo",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "v1_rewrites_as_schema_2",
+      "ok": true
+    },
+    {
+      "detail": "a schema 1 file must not smuggle cargo",
+      "name": "v1_with_cargo_rejected",
+      "ok": true
+    },
+    {
+      "detail": "baseline",
+      "name": "cargo_payload_baseline_ok",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "duplicate_cargo_id_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "duplicate_holder_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "zero_count_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "over_stack_count_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "fractional_count_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "unknown_item_type_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "malformed_cargo_id_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "ground_stack_id_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "empty_holder_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "counter_not_ahead_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "missing_cargo_field_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "cargo_not_object_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "unknown_holder_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "known_holder_accepted",
+      "ok": true
+    },
+    {
+      "detail": "state must be byte-identical after refused calls",
+      "name": "refusals_do_not_mutate",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "ceiling_add_rejected",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "ceiling_add_does_not_mutate",
+      "ok": true
+    }
+  ],
+  "failed": 0,
+  "godot": "4.7.2-stable (official)",
+  "head": "d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9",
+  "mode": "unit",
+  "ok": true,
+  "os": "Windows",
+  "passed": 47
+}

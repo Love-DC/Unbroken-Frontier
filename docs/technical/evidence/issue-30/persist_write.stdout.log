@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[CARGO_CHECK] pw_scene_bound_to_slot=true  bound=issue30_cargo expected=issue30_cargo
+[CARGO_CHECK] pw_seed=true
+[CARGO_CHECK] pw_pickup=true  { "ok": true, "taken": 25, "type_id": "ore.iron", "remaining": 5, "cargo_id": "cargo:1", "error": "" }
+[CARGO_CHECK] pw_ground_left=true
+[CARGO_CHECK] pw_carried=true  carried=25
+[CARGO_CHECK] pw_save=true
+[CARGO_CHECK] pw_expected_written=true  user://issue30_expected.json
+[CARGO_RESULT] mode=persist_write ok=true passed=7 failed=0 exit=0 head=d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9

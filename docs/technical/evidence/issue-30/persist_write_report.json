@@ -1,0 +1,46 @@
+{
+  "checks": [
+    {
+      "detail": "bound=issue30_cargo expected=issue30_cargo",
+      "name": "pw_scene_bound_to_slot",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pw_seed",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"taken\": 25, \"type_id\": \"ore.iron\", \"remaining\": 5, \"cargo_id\": \"cargo:1\", \"error\": \"\" }",
+      "name": "pw_pickup",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pw_ground_left",
+      "ok": true
+    },
+    {
+      "detail": "carried=25",
+      "name": "pw_carried",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pw_save",
+      "ok": true
+    },
+    {
+      "detail": "user://issue30_expected.json",
+      "name": "pw_expected_written",
+      "ok": true
+    }
+  ],
+  "failed": 0,
+  "godot": "4.7.2-stable (official)",
+  "head": "d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9",
+  "mode": "persist_write",
+  "ok": true,
+  "os": "Windows",
+  "passed": 7
+}

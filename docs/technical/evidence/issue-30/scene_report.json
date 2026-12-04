@@ -1,0 +1,361 @@
+{
+  "checks": [
+    {
+      "detail": "",
+      "name": "world_ready",
+      "ok": true
+    },
+    {
+      "detail": "count=2",
+      "name": "colonist_count",
+      "ok": true
+    },
+    {
+      "detail": "Colonist0 / Colonist1",
+      "name": "stable_ids_distinct",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "seed_ground_A",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"taken\": 10, \"type_id\": \"ore.iron\", \"remaining\": 0, \"cargo_id\": \"cargo:1\", \"error\": \"\" }",
+      "name": "full_pickup_ok",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "full_pickup_ground_empty",
+      "ok": true
+    },
+    {
+      "detail": "carried=10",
+      "name": "full_pickup_carried",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "conservation_after_pickup",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"dropped\": 10, \"type_id\": \"ore.iron\", \"tile\": (3, 1), \"error\": \"\" }",
+      "name": "drop_ok",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "drop_clears_cargo",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "drop_restores_ground",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "conservation_after_drop",
+      "ok": true
+    },
+    {
+      "detail": "colonist carries nothing",
+      "name": "drop_with_nothing_refused",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "seed_ground_B",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"taken\": 60, \"type_id\": \"ore.copper\", \"remaining\": 25, \"cargo_id\": \"cargo:2\", \"error\": \"\" }",
+      "name": "partial_pickup_takes_capacity",
+      "ok": true
+    },
+    {
+      "detail": "left=25",
+      "name": "partial_pickup_leaves_rest",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "partial_pickup_capacity_reported",
+      "ok": true
+    },
+    {
+      "detail": "carry capacity is full",
+      "name": "pickup_at_capacity_refused",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "pickup_at_capacity_ground_untouched",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "seed_ground_A2",
+      "ok": true
+    },
+    {
+      "detail": "10 -> 14",
+      "name": "second_seed_landed",
+      "ok": true
+    },
+    {
+      "detail": "already carrying 'ore.copper'",
+      "name": "pickup_second_type_refused",
+      "ok": true
+    },
+    {
+      "detail": "14 vs 14",
+      "name": "pickup_second_type_ground_untouched",
+      "ok": true
+    },
+    {
+      "detail": "dumped_c0=60 c0=0 c1=0",
+      "name": "competition_started_empty",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "race_seed",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"taken\": 4, \"type_id\": \"ore.iron\", \"remaining\": 0, \"cargo_id\": \"cargo:3\", \"error\": \"\" }",
+      "name": "competition_first_wins",
+      "ok": true
+    },
+    {
+      "detail": "no ground items on this tile",
+      "name": "competition_second_gets_nothing",
+      "ok": true
+    },
+    {
+      "detail": "ground=0 c0=4 c1=0",
+      "name": "competition_no_duplication",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "negative_tile_chunk_is_negative",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "seed_negative",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"taken\": 7, \"type_id\": \"ore.iron\", \"remaining\": 0, \"cargo_id\": \"cargo:4\", \"error\": \"\" }",
+      "name": "negative_pickup_ok",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"dropped\": 7, \"type_id\": \"ore.iron\", \"tile\": (-2, 1), \"error\": \"\" }",
+      "name": "negative_drop_ok",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "negative_roundtrip_amount",
+      "ok": true
+    },
+    {
+      "detail": "(1, 0)",
+      "name": "cross_chunk_active",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "seed_cross",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"taken\": 6, \"type_id\": \"ore.iron\", \"remaining\": 0, \"cargo_id\": \"cargo:5\", \"error\": \"\" }",
+      "name": "cross_chunk_pickup_ok",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"dropped\": 6, \"type_id\": \"ore.iron\", \"tile\": (3, 1), \"error\": \"\" }",
+      "name": "cross_chunk_drop_ok",
+      "ok": true
+    },
+    {
+      "detail": "20 vs 20",
+      "name": "cross_chunk_conserved",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "chunk_unloaded_cargo_kept",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "chunk_reloaded",
+      "ok": true
+    },
+    {
+      "detail": "iron 20 vs 20, copper 0 vs 0",
+      "name": "reload_keeps_ground_stack",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"taken\": 5, \"type_id\": \"ore.iron\", \"remaining\": 15, \"cargo_id\": \"cargo:6\", \"error\": \"\" }",
+      "name": "pickup_before_unload",
+      "ok": true
+    },
+    {
+      "detail": "carried=5",
+      "name": "cargo_survives_chunk_unload",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "far_chunk_inactive",
+      "ok": true
+    },
+    {
+      "detail": "source tile is not visible",
+      "name": "pickup_in_inactive_chunk_refused",
+      "ok": true
+    },
+    {
+      "detail": "ground refused the drop: chunk not active",
+      "name": "drop_in_inactive_chunk_refused",
+      "ok": true
+    },
+    {
+      "detail": "carried=5",
+      "name": "failed_drop_keeps_cargo",
+      "ok": true
+    },
+    {
+      "detail": "handed=5 carried=0",
+      "name": "interaction_starts_empty",
+      "ok": true
+    },
+    {
+      "detail": "dispatch=pickup",
+      "name": "right_click_dispatches_pickup",
+      "ok": true
+    },
+    {
+      "detail": "carried=25",
+      "name": "interaction_pickup_carried",
+      "ok": true
+    },
+    {
+      "detail": "carried=25 ground_before=25",
+      "name": "interaction_pickup_amount",
+      "ok": true
+    },
+    {
+      "detail": "badge=25",
+      "name": "cargo_badge_visible",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"dropped\": 25, \"type_id\": \"ore.copper\", \"tile\": (5, 1), \"error\": \"\" }",
+      "name": "interaction_drop_ok",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "interaction_drop_cleared_cargo",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "interaction_badge_cleared",
+      "ok": true
+    },
+    {
+      "detail": "ground=25 carried=0 before=25",
+      "name": "interaction_conservation",
+      "ok": true
+    },
+    {
+      "detail": "carried=7",
+      "name": "direct_move_cancels_pickup_only",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "interrupted_work_not_working",
+      "ok": true
+    },
+    {
+      "detail": "bound=issue30_cargo expected=issue30_cargo",
+      "name": "scene_bound_to_slot",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "save_ok",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "load_ok",
+      "ok": true
+    },
+    {
+      "detail": "c0=7 c1=0 expected=7",
+      "name": "load_restores_cargo",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "load_restores_badge",
+      "ok": true
+    },
+    {
+      "detail": "user://issue30_expected.json",
+      "name": "expected_written",
+      "ok": true
+    },
+    {
+      "detail": "user://saves/issue30_cargo/world.json",
+      "name": "corrupt_source_readable",
+      "ok": true
+    },
+    {
+      "detail": "colony_state",
+      "name": "corrupt_source_has_colony",
+      "ok": true
+    },
+    {
+      "detail": "user://saves/issue30_cargo/world.json",
+      "name": "corrupt_save_written",
+      "ok": true
+    },
+    {
+      "detail": "colony cargo is invalid: cargo is held by unknown colonist 'Ghost'",
+      "name": "ghost_holder_load_refused",
+      "ok": true
+    },
+    {
+      "detail": "colony cargo is invalid: cargo is held by unknown colonist 'Ghost'",
+      "name": "ghost_holder_error_names_cargo",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "ghost_holder_save_blocked",
+      "ok": true
+    }
+  ],
+  "failed": 0,
+  "godot": "4.7.2-stable (official)",
+  "head": "d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9",
+  "mode": "scene",
+  "ok": true,
+  "os": "Windows",
+  "passed": 70
+}
