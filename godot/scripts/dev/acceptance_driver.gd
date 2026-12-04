@@ -1,0 +1,700 @@
+extends Node
+
+## Final acceptance run for MVP-03 (Issue #31), from the real main menu.
+##
+## This driver is not a unit suite. It boots the official entry, presses the real
+## New Game button, and then plays the loop the phase promised with real mouse
+## and keyboard input:
+##
+##   guide -> chop a tree -> pick the wood up -> B menu -> place a wall ->
+##   haul -> build -> wall blocks -> place a door -> door passes ->
+##   place a bench -> build it -> R researches -> F5 saves
+##
+## Two things are seeded through test seams and are named as such: the pile the
+## bench needs (eleven logs is several trees and would make this a farming test),
+## and the save slot. Everything else is input.
+##
+## Modes (--uf-accept-mode=):
+##   full     the whole run in one process
+##   verify   a second process: the save written above is the world that loads
+##
+## The scene this is attached to is not the player scene: it only uses it as a
+## starting point, the same way the cargo shot run does.
+
+const MAIN_MENU_PATH: String = "res://scenes/menus/main_menu/main_menu.tscn"
+const COLONY_SCENE: String = "res://scenes/game/colony_world.tscn"
+const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const WorksSettingsScript = preload("res://scripts/world/work_settings.gd")
+const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
+
+## The slot comes from `--uf-save-slot=` so the world the menu creates and the
+## save F5 writes are the same session. The default matches what the player scene
+## bootstraps with.
+const DEFAULT_SLOT: String = "default"
+const TILE_PX: float = 16.0
+
+var _mode: String = "full"
+var _shot_prefix: String = ""
+var _report: Dictionary = {"checks": {}, "ok": false, "completed": false}
+var _controller: Node = null
+var _hud: Object = null
+## True on the copy that lives under the tree root; change_scene_to_file() frees
+## the scene this script was attached to, so the run has to move first.
+var _is_proxy: bool = false
+var _slot: String = DEFAULT_SLOT
+var _saved_report_path: String = "user://mvp03_acceptance_report.json"
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--uf-accept-mode="):
+			_mode = str(arg.trim_prefix("--uf-accept-mode="))
+		elif arg.begins_with("--uf-accept-shot-prefix="):
+			_shot_prefix = str(arg.trim_prefix("--uf-accept-shot-prefix="))
+		elif arg.begins_with("--uf-save-slot="):
+			_slot = str(arg.trim_prefix("--uf-save-slot="))
+	_report["mode"] = _mode
+	call_deferred("_dispatch")
+
+
+func _dispatch() -> void:
+	if not _is_proxy:
+		_spawn_proxy()
+		return
+	if _mode == "verify":
+		await _run_verify()
+	else:
+		await _run_full()
+	_report["ok"] = _all_checks_ok()
+	_check("run_completed", bool(_report.get("completed", false)),
+		"every step ran" if bool(_report.get("completed", false)) else "aborted early")
+	# Only the full run owns the report. It is written here, after `ok` and the
+	# final `run_completed` check exist, so the file a reviewer opens never says
+	# ok=false next to a log that says 42/42. The verify process only reads it.
+	if _mode != "verify":
+		_write_report(_saved_report_path)
+	_print_summary("MVP03_ACCEPT" if _mode != "verify" else "MVP03_ACCEPT_VERIFY")
+	get_tree().quit(0 if bool(_report["ok"]) else 2)
+
+
+## Move the run onto the tree root so the scene changes below cannot free it.
+func _spawn_proxy() -> void:
+	var proxy: Node = Node.new()
+	proxy.name = "AcceptanceDriver"
+	proxy.set_script(get_script())
+	proxy.set("_is_proxy", true)
+	proxy.set("_mode", _mode)
+	proxy.set("_shot_prefix", _shot_prefix)
+	proxy.set("_slot", _slot)
+	get_tree().root.add_child(proxy)
+
+
+# ---------------------------------------------------------------------- full
+
+func _run_full() -> void:
+	_clear_slot(_slot)
+	var tree: SceneTree = get_tree()
+	tree.change_scene_to_file(MAIN_MENU_PATH)
+	await _wait_frames(20)
+	await _shot("00_main_menu")
+	_check("menu_loaded", _at_scene(MAIN_MENU_PATH), _scene_path())
+	var button: Button = _find_button(tree.current_scene, "NewGameButton")
+	if not _check("menu_has_new_game", button != null, "NewGameButton"):
+		return
+	button.emit_signal("pressed")
+	var arrived: bool = await _wait_until(func() -> bool: return _at_scene(COLONY_SCENE), 2400)
+	if not _check("menu_enters_the_colony", arrived, _scene_path()):
+		return
+	await _wait_frames(40)
+	_controller = tree.current_scene
+	_hud = _controller.get_node_or_null("HUD")
+	_check("session_slot_matches", str(_controller.call("session_slot")) == _slot,
+		str(_controller.call("session_slot")))
+	_check("colony_has_player_hud", _hud != null
+		and str((_hud.get_script() as Script).resource_path).ends_with("player_hud.gd"),
+		"HUD script")
+	var ready_chunk: bool = await _wait_until(func() -> bool:
+		return bool(_controller.call("chunk_active", Vector2i.ZERO)), 900)
+	_check("world_streamed", ready_chunk, "first chunk")
+
+	# --- first entry: the guide, dismissed with the key a player would press ---
+	_check("guide_is_open", bool(_hud.call("guide_visible")), "first entry")
+	await _shot("01_first_entry")
+	_press_key(KEY_ENTER)
+	await _wait_frames(6)
+	_check("guide_dismissed_by_enter", not bool(_hud.call("guide_visible")), "Enter")
+	_check("hud_has_no_diagnostics",
+		bool(PlayerTextScript.is_player_facing(str(_hud.call("visible_text")))),
+		"player-facing text only")
+	_check("colony_starts_working",
+		int(_controller.call("work_priority_of", "Colonist0",
+			WorksSettingsScript.JOB_MINING)) > 0,
+		"new world enables mining")
+
+	# --- chop: the colony's own chopping job, watched the way a player would ---
+	var trees: Array = _nearest_trees(12)
+	if not _check("found_trees", not trees.is_empty(), "%d near the colony" % trees.size()):
+		return
+	# A player orders work on a tree they can see. Fog is the colony's knowledge,
+	# not the camera's, so the run looks for a tree the colony already knows and
+	# only then moves the camera there for the screenshot.
+	var tree_tile: Vector2i = await _first_visible_tree(trees, 1800)
+	if not _check("tree_visible", tree_tile != Vector2i(-1, -1),
+			"visible tree of %d remembered" % trees.size()):
+		return
+	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(tree_tile))
+	_controller.call("debug_set_camera_zoom", 3.0)
+	await _wait_frames(8)
+	var chosen: bool = await _select_first_colonist()
+	_check("colonist_selected_by_click", chosen, "left click")
+	await _shot("02_before_chop")
+
+	var wood_tile: Vector2i = await _wait_for_wood(trees, 7200)
+	_check("tree_chopped_into_wood", wood_tile != Vector2i(-1, -1),
+		"wood at %s" % str(wood_tile))
+	if wood_tile == Vector2i(-1, -1):
+		return
+	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(wood_tile))
+	await _wait_frames(8)
+	# A ground stack has no sprite yet, so the cursor line is the player's only
+	# cue for where the felled tree went. Hover the real pile and prove the HUD
+	# names it: without this, "chop -> pick up" is a blind operation.
+	_hover_tile(wood_tile)
+	var ground_cue: bool = await _wait_until(func() -> bool:
+		return _hud_names_ground(), 240)
+	_check("hud_names_the_wood_on_the_ground", ground_cue,
+		"cursor over %s" % str(wood_tile))
+	await _shot("03_wood_on_the_ground")
+
+	# --- pick the wood up: real right click on the pile ----------------------
+	_click_world(ExplorationScript.tile_center_world(wood_tile), MOUSE_BUTTON_RIGHT, true)
+	_click_world(ExplorationScript.tile_center_world(wood_tile), MOUSE_BUTTON_RIGHT, false)
+	var carried: bool = await _wait_until(func() -> bool:
+		return int(_controller.call("carried_count_of", "Colonist0")) > 0, 1800)
+	_check("wood_picked_up", carried, "carried=%d" % int(_controller.call(
+		"carried_count_of", "Colonist0")))
+
+	# --- place a wall through the B menu, with real keys --------------------
+	var origin: Vector2i = _free_site_near(tree_tile)
+	var wall: String = await _place_building_by_input(
+		BuildingTypesScript.TYPE_WOOD_WALL, origin)
+	var placed: bool = _check("wall_blueprint_placed_by_input", wall != "",
+		"status=%s" % str(_controller.call("building_construction_status", wall)))
+	await _focus(origin)
+	await _shot("04_blueprint_placed")
+	if not placed:
+		return
+	_print_dispatch_wall(wall)
+	var placed_at: Vector2i = _tile_of(building_record(wall))
+	_check("wall_landed_where_clicked", placed_at == origin,
+		"asked %s, colony says %s" % [str(origin), str(placed_at)])
+	# --- the colony carries and builds without being told --------------------
+	# The chosen tree is close by, so the hauling trip is short; the wood already
+	# on the colonist's back counts too.
+	var supplied: bool = await _wait_until_watched(func() -> bool:
+		return bool(_controller.call("is_building_supplied", wall)), 5400, "wall_supply")
+	_check("materials_reach_the_site", supplied,
+		str(_controller.call("building_delivered_materials", wall)))
+	await _shot("05_materials_delivered")
+	var built: bool = await _wait_until_watched(func() -> bool:
+		return bool(_controller.call("is_building_complete", wall)), 7200, "wall_build")
+	_check("wall_finished_itself", built,
+		"fraction=%.2f" % float(_controller.call("building_construction_fraction", wall)))
+	_check("wall_now_blocks",
+		not bool(_controller.call("is_tile_walkable", origin)), "is_tile_walkable")
+	await _shot("06_wall_finished")
+
+	# --- a door in the same wall line, and it stays passable ----------------
+	var door_origin: Vector2i = origin + Vector2i(1, 0)
+	if bool(_controller.call("is_tile_walkable", door_origin)):
+		var door: String = await _place_building_by_input(
+			BuildingTypesScript.TYPE_WOOD_DOOR, door_origin)
+		_check("door_blueprint_placed_by_input", door != "", str(door_origin))
+		var door_done: bool = await _wait_until_watched(func() -> bool:
+			return bool(_controller.call("is_building_complete", door)), 7200, "door_build")
+		_check("door_finished", door_done, door)
+		_check("door_stays_passable",
+			bool(_controller.call("is_tile_walkable", door_origin)), "is_tile_walkable")
+		await _focus(door_origin, 3.0)
+		await _shot("06b_door_finished")
+
+	# --- research: a bench, then R at a finished bench -----------------------
+	await _run_bench_and_research(tree_tile)
+
+	# --- the save a player can actually make --------------------------------
+	_press_key(KEY_F5)
+	await _wait_frames(8)
+	_check("save_toast_shown", str(_controller.call("toast_text")) == "Saved",
+		"%s / %s" % [str(_controller.call("toast_text")),
+			str(_controller.call("last_save_error"))])
+	_check("save_written", FileAccess.file_exists("user://saves/%s/world.json" % _slot),
+		_slot)
+	await _shot("09_saved")
+	_report["expected"] = {
+		"wall": wall,
+		"wall_tile": [origin.x, origin.y],
+		"door_tile": [door_origin.x, door_origin.y],
+		"research_seconds": float(_controller.call("research_seconds", "deep_drilling")),
+	}
+	_report["completed"] = true
+
+
+## A bench needs six logs and a finished bench needs minutes of a real colony;
+## the pile is seeded, the building and the research order are input.
+func _run_bench_and_research(tree_tile: Vector2i) -> void:
+	var bench_origin: Vector2i = _free_site_near(tree_tile + Vector2i(2, 1))
+	var bench: String = await _place_building_by_input(
+		BuildingTypesScript.TYPE_RESEARCH_BENCH, bench_origin)
+	_check("bench_blueprint_placed_by_input", bench != "", str(bench_origin))
+	if bench == "":
+		return
+	var pile: Vector2i = bench_origin + Vector2i(2, 2)
+	await _seed_pile(pile, 10)
+	var supplied: bool = await _wait_until_watched(func() -> bool:
+		return bool(_controller.call("is_building_supplied", bench)), 9000, "bench_supply")
+	_check("bench_materials_arrive", supplied,
+		str(_controller.call("building_delivered_materials", bench)))
+	var built: bool = await _wait_until_watched(func() -> bool:
+		return bool(_controller.call("is_building_complete", bench)), 9000, "bench_build")
+	_check("bench_finished", built,
+		"fraction=%.2f" % float(_controller.call("building_construction_fraction", bench)))
+	await _focus(bench_origin, 3.0)
+	await _shot("07_bench_finished")
+	if not built:
+		return
+	# R researches the bench under the cursor. The cursor has to be on the bench
+	# itself, not on the cell the colonist stands in to use it: the hotkey looks the
+	# building up by the tile it is on.
+	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(bench_origin))
+	await _wait_frames(6)
+	_hover_tile(bench_origin)
+	await _wait_frames(6)
+	_press_key(KEY_R)
+	var started: bool = await _wait_until(func() -> bool:
+		return float(_controller.call("research_seconds", "deep_drilling")) > 0.0, 2400)
+	_check("research_started_by_key", started,
+		"seconds=%.2f" % float(_controller.call("research_seconds", "deep_drilling")))
+	await _shot("08_research_under_way")
+
+
+# -------------------------------------------------------------------- verify
+
+## Second process: the save written by the full run is opened the way the game
+## opens it, and the world it describes is what comes back.
+func _run_verify() -> void:
+	var expected: Dictionary = _read_report(_saved_report_path).get("expected", {})
+	_check("expected_available", not expected.is_empty(), str(expected))
+	var tree: SceneTree = get_tree()
+	tree.change_scene_to_file(COLONY_SCENE)
+	await _wait_frames(40)
+	_controller = tree.current_scene
+	_hud = _controller.get_node_or_null("HUD")
+	var loaded: Dictionary = _controller.get("session_autoload_result")
+	_check("save_loaded_on_entry", bool(loaded.get("ok", false)),
+		str(loaded.get("error", "")))
+	var wall: String = str(expected.get("wall", ""))
+	_check("wall_still_finished",
+		str(_controller.call("building_state_of", wall)) == "complete",
+		str(_controller.call("building_state_of", wall)))
+	var coords: Array = expected.get("wall_tile", [])
+	if coords.size() == 2:
+		var tile: Vector2i = Vector2i(int(coords[0]), int(coords[1]))
+		_check("wall_still_blocks", not bool(_controller.call("is_tile_walkable", tile)),
+			"after reload")
+	_check("door_still_passable",
+		bool(_controller.call("is_tile_walkable", Vector2i(
+			int((expected.get("door_tile", [0, 0]) as Array)[0]),
+			int((expected.get("door_tile", [0, 0]) as Array)[1])))), "after reload")
+	_check("research_progress_kept",
+		float(_controller.call("research_seconds", "deep_drilling")) >=
+			float(expected.get("research_seconds", 0.0)),
+		"seconds=%.2f" % float(_controller.call("research_seconds", "deep_drilling")))
+	_check("player_hud_after_reload",
+		_hud != null and bool(PlayerTextScript.is_player_facing(str(_hud.call("visible_text")))),
+		"still no diagnostics")
+	_check("build_sites_are_gone_when_finished",
+		not str(_hud.call("visible_text")).contains("Waiting for materials"),
+		"nothing is waiting")
+	_report["completed"] = true
+
+
+# ------------------------------------------------------------------- helpers
+
+## True when the player HUD explicitly names the pile under the cursor. Kept as
+## a named function so no inline lambda has to juggle a multiline `return` and
+## the trailing wait argument in one expression.
+func _hud_names_ground() -> bool:
+	_hud.call("refresh_now")
+	var text: String = str(_hud.call("visible_text"))
+	return text.contains("On the ground here") and text.contains("wood")
+
+
+## Trees ordered by distance to the colony, capped. Vision is not consulted here:
+## the run moves the camera to the nearest one and lets the fog catch up, the same
+## way a player pans over before ordering work.
+func _nearest_trees(limit: int) -> Array:
+	var entries: Array = []
+	var origin: Vector2i = Vector2i.ZERO
+	for tile_v in (_controller.call("debug_active_tree_tiles") as Array):
+		var tile: Vector2i = tile_v as Vector2i
+		entries.append({
+			"tile": tile,
+			"distance": maxi(absi(tile.x - origin.x), absi(tile.y - origin.y)),
+		})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["distance"]) != int(b["distance"]):
+			return int(a["distance"]) < int(b["distance"])
+		return str(a["tile"]) < str(b["tile"]))
+	var out: Array = []
+	for i in mini(entries.size(), limit):
+		out.append((entries[i] as Dictionary)["tile"])
+	return out
+
+
+## First of these trees the colony can see right now, or (-1,-1) after the wait.
+func _first_visible_tree(tiles: Array, max_frames: int) -> Vector2i:
+	for i in max_frames:
+		for tile_v in tiles:
+			var tile: Vector2i = tile_v as Vector2i
+			if int(_controller.call("tile_state", tile)) == ExplorationScript.VISIBLE:
+				return tile
+		await get_tree().process_frame
+	return Vector2i(-1, -1)
+
+
+## Poll the nearby trees until wood is lying on the ground at one of them.
+func _wait_for_wood(tiles: Array, max_frames: int) -> Vector2i:
+	for i in max_frames:
+		await get_tree().process_frame
+		for tile_v in tiles:
+			var tile: Vector2i = tile_v as Vector2i
+			if int(_controller.call("ground_item_count", tile,
+					ItemTypesScript.ID_WOOD_LOG)) > 0:
+				return tile
+	return Vector2i(-1, -1)
+
+
+## A tile next to `anchor` that is walkable and free, so a 1x1 building can go
+## there without overlapping anything the run already placed.
+func _free_site_near(anchor: Vector2i) -> Vector2i:
+	for offset in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0),
+			Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+		var tile: Vector2i = anchor + offset
+		if not bool(_controller.call("is_tile_walkable", tile)):
+			continue
+		if not (_controller.call("building_at", tile) as Dictionary).is_empty():
+			continue
+		return tile
+	return anchor
+
+
+## Origin of a building record, as the record stores it.
+func _tile_of(record: Dictionary) -> Vector2i:
+	return Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
+
+
+func building_record(building_id: String) -> Dictionary:
+	return _controller.call("building_record", building_id) as Dictionary
+
+
+## Close the build menu if a previous placement left it open, using the key the
+## menu itself advertises ("B: close"). Returns false when it will not close.
+func _close_build_menu() -> bool:
+	for attempt in 4:
+		if not bool((_controller.call("architect_status") as Dictionary).get("active", false)):
+			return true
+		_press_key(KEY_B)
+		await _wait_frames(6)
+	return not bool((_controller.call("architect_status") as Dictionary).get("active", false))
+
+
+
+## The whole Architect interaction, as input: B, pick the type from the menu,
+## move the cursor onto the tile, then left click. Returns the id the colony
+## actually gave the site ("" when nothing was placed), so no downstream
+## assertion has to assume what the next id will be.
+##
+## A placement at a time, from a closed menu: pressing B on a menu that is
+## already open would close it, and the digits that follow would then fall
+## through to the work-policy keys instead of the building list.
+func _place_building_by_input(type_id: String, origin: Vector2i) -> String:
+	await _close_build_menu()
+	var wall_index: int = 1
+	match type_id:
+		BuildingTypesScript.TYPE_WOOD_DOOR:
+			wall_index = 1
+		BuildingTypesScript.TYPE_WOOD_WALL:
+			wall_index = 2
+		BuildingTypesScript.TYPE_RESEARCH_BENCH:
+			wall_index = 1
+	# Move first, then hover: the camera changes the world-to-screen transform, so
+	# a pointer placed before the camera stops moving is a pointer on another tile.
+	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(origin))
+	await _wait_frames(6)
+	_hover_tile(origin)
+	await _wait_frames(4)
+	_press_key(KEY_B)
+	await _wait_frames(8)
+	# Structure is the first category; the bench lives in Function, one Tab away.
+	if type_id == BuildingTypesScript.TYPE_RESEARCH_BENCH:
+		_press_key(KEY_TAB)
+		await _wait_frames(6)
+	_press_key(KEY_0 + wall_index)
+	await _wait_frames(6)
+	_hover_tile(origin)
+	await _wait_frames(6)
+	var mid: Dictionary = _controller.call("architect_status") as Dictionary
+	print("[PLACE] %s want=%s state=%s selected=%s hover=%s" % [
+		type_id, str(origin), str(mid.get("state", "?")),
+		str(mid.get("type_id", "")), str(_controller.call("hover_tile"))])
+	_click_world(ExplorationScript.tile_center_world(origin), MOUSE_BUTTON_LEFT, true)
+	_click_world(ExplorationScript.tile_center_world(origin), MOUSE_BUTTON_LEFT, false)
+	await _wait_frames(10)
+	var after: Dictionary = _controller.call("architect_status") as Dictionary
+	print("[PLACE] %s after: state=%s last_placed=%s error=%s status=%s" % [
+		type_id, str(after.get("state", "?")), str(after.get("last_placed_id", "")),
+		str(after.get("last_error", "")), str(after.get("status", ""))])
+	var record: Dictionary = _controller.call("building_at", origin)
+	if not record.is_empty():
+		return str(record.get("id", ""))
+	# A blueprint that landed one tile off is still a successful input path: the
+	# newest site is the one this click created, and its id is what the rest of
+	# the run has to use.
+	var ids: Array = _controller.call("blueprint_ids")
+	# Leave the menu closed: a session left in placing keeps painting its
+	# "blocked here" preview over the tile that was just filled, which is correct
+	# while building and misleading in a screenshot of the finished thing.
+	await _close_build_menu()
+	return str(ids[ids.size() - 1]) if not ids.is_empty() else ""
+
+
+func _select_first_colonist() -> bool:
+	var positions: Array = _controller.call("colonist_positions")
+	if positions.is_empty():
+		return false
+	var pos: Vector2 = positions[0] as Vector2
+	_click_world(pos, MOUSE_BUTTON_LEFT, true)
+	_click_world(pos, MOUSE_BUTTON_LEFT, false)
+	await _wait_frames(6)
+	return int(_controller.call("get_selected_index")) == 0
+
+
+## The game reads the tile under the mouse, so a placed cursor needs a real
+## mouse position, not just a camera move.
+func _hover_tile(tile: Vector2i) -> void:
+	var world: Vector2 = ExplorationScript.tile_center_world(tile)
+	var screen: Vector2 = get_viewport().get_canvas_transform() * world
+	var ev: InputEventMouseMotion = InputEventMouseMotion.new()
+	ev.position = screen
+	ev.global_position = screen
+	get_viewport().push_input(ev, true)
+
+
+func _seed_pile(tile: Vector2i, count: int) -> void:
+	for attempt in 60:
+		var result: Dictionary = _controller.call("debug_add_ground_items", tile,
+			ItemTypesScript.ID_WOOD_LOG, count) as Dictionary
+		if bool(result.get("ok", false)):
+			return
+		await get_tree().process_frame
+
+
+func _click_world(world_pos: Vector2, index: MouseButton, pressed: bool) -> void:
+	var screen_pos: Vector2 = get_viewport().get_canvas_transform() * world_pos
+	var ev: InputEventMouseButton = InputEventMouseButton.new()
+	ev.position = screen_pos
+	ev.global_position = screen_pos
+	ev.button_index = index
+	ev.pressed = pressed
+	if pressed:
+		ev.button_mask = MOUSE_BUTTON_MASK_LEFT if index == MOUSE_BUTTON_LEFT \
+			else MOUSE_BUTTON_MASK_RIGHT
+	get_viewport().push_input(ev, true)
+
+
+func _press_key(keycode: int, pressed: bool = true) -> void:
+	var ev: InputEventKey = InputEventKey.new()
+	ev.keycode = keycode
+	ev.physical_keycode = keycode
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+
+
+func _find_button(root: Node, name_hint: String) -> Button:
+	if root == null:
+		return null
+	if root is Button and str(root.name).contains(name_hint):
+		return root as Button
+	for child in root.get_children():
+		var found: Button = _find_button(child, name_hint)
+		if found != null:
+			return found
+	return null
+
+
+func _at_scene(path: String) -> bool:
+	var current: Node = get_tree().current_scene
+	return current != null and str(current.scene_file_path) == path
+
+
+func _scene_path() -> String:
+	var current: Node = get_tree().current_scene
+	return str(current.scene_file_path) if current != null else "null"
+
+
+## Capture the frame the player would be looking at.
+##
+## The HUD rebuilds on a timer, so a shot taken right after an assertion can show
+## the state from a quarter of a second earlier - a wall labelled "finished" while
+## the panel still says 75%. Refresh first: that is the difference between a
+## screenshot and a claim.
+func _shot(tag: String) -> void:
+	if _shot_prefix == "":
+		return
+	if _hud != null and _hud.has_method("refresh_now"):
+		_hud.call("refresh_now")
+	await _wait_frames(2)
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	var err: int = img.save_png("%s%s.png" % [_shot_prefix, tag])
+	_check("shot_%s" % tag, err == OK, "%s%s.png" % [_shot_prefix, tag])
+
+
+## Look at a one-cell building closely enough to read it. At the walking zoom a
+## wall is a few pixels of texture, which is not evidence of anything.
+func _focus(tile: Vector2i, zoom: float = 4.0) -> void:
+	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(tile))
+	_controller.call("debug_set_camera_zoom", zoom)
+	await _wait_frames(6)
+
+
+func _check(name: String, ok: bool, detail: String = "") -> bool:
+	(_report["checks"] as Dictionary)[name] = {"ok": ok, "detail": detail}
+	if ok:
+		print("[PASS] %s %s" % [name, detail])
+	else:
+		print("[FAIL] %s %s" % [name, detail])
+	return ok
+
+
+func _all_checks_ok() -> bool:
+	# A run that stopped halfway must never sum to green: a GDScript error inside
+	# the loop returns early without recording a failure, and "everything I
+	# checked passed" is then true and meaningless.
+	if not bool(_report.get("completed", false)):
+		return false
+	for key in (_report["checks"] as Dictionary).keys():
+		if not bool((_report["checks"] as Dictionary)[key].get("ok", false)):
+			return false
+	return true
+
+
+func _print_summary(tag: String) -> void:
+	var total: int = (_report["checks"] as Dictionary).size()
+	var passed: int = 0
+	for key in (_report["checks"] as Dictionary).keys():
+		if bool((_report["checks"] as Dictionary)[key].get("ok", false)):
+			passed += 1
+	print("[%s_RESULT] ok=%s passed=%d/%d mode=%s" % [
+		tag, str(bool(_report["ok"])), passed, total, _mode])
+
+
+func _write_report(path: String) -> void:
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(_report, "  "))
+	f.close()
+
+
+func _read_report(path: String) -> Dictionary:
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+func _wait_frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+func _wait_until(predicate: Callable, max_frames: int = 600) -> bool:
+	for i in max_frames:
+		await get_tree().process_frame
+		if bool(predicate.call()):
+			return true
+	return false
+
+
+## Same wait, but says what the colony was doing while it waited. A silent
+## timeout only proves "not yet"; the snapshot is what tells a reader whether the
+## work was unreachable, unclaimed or never offered.
+func _wait_until_watched(predicate: Callable, max_frames: int, label: String) -> bool:
+	for i in max_frames:
+		await get_tree().process_frame
+		if bool(predicate.call()):
+			return true
+		if i > 0 and i % 300 == 0:
+			print("[WATCH %s@%d] %s" % [label, i, _work_snapshot()])
+	return false
+
+
+## Why a waiting site gets no carrier. Says whether a deliver target was ever
+## offered (claim / failure counters) or offered and outranked (someone is
+## chopping instead), which are two very different defects.
+func _print_dispatch_wall(site: String) -> void:
+	var stats: Dictionary = _controller.call("work_dispatch_stats")
+	print("[DISPATCH] passes=%d claims=%d failed=%d budget=%d/%d" % [
+		int(stats.get("passes", 0)), int(stats.get("claims", 0)),
+		int(stats.get("failed_targets", 0)), int(stats.get("path_calls", 0)),
+		int(stats.get("path_budget", 0))])
+	for carrier_v in (_controller.call("colonist_ids") as Array):
+		var carrier: String = str(carrier_v)
+		var deliver_key: String = "haul:%s:deliver:%s" % [site, carrier]
+		print("[DISPATCH] %s deliver_key=%s owner=%s failures=%d" % [
+			carrier, deliver_key,
+			str(_controller.call("debug_claim_owner", deliver_key)),
+			int(_controller.call("debug_failures_for", deliver_key))])
+	print("[DISPATCH] claims=%s" % str(_controller.call("work_claims")))
+	print("[DISPATCH] haul=%s" % str(_controller.call("haul_report")))
+
+
+## One line about what every colonist is doing and what every site is waiting for.
+func _work_snapshot() -> String:
+	var parts: Array = []
+	for row_v in (_controller.call("work_report") as Array):
+		var row: Dictionary = row_v as Dictionary
+		parts.append("%s{%s job=%s key=%s reason=%s prio[m%d r%d c%d h%d b%d]}" % [
+			str(row.get("id", "?")),
+			str(row.get("state", "?")),
+			str(row.get("job", "")),
+			str(row.get("claimed_key", "")),
+			str(row.get("reason", "")),
+			int(row.get("mining", 0)), int(row.get("research", 0)),
+			int(row.get("chopping", 0)), int(row.get("hauling", 0)),
+			int(row.get("construction", 0)),
+		])
+	for row_v in (_controller.call("construction_report") as Array):
+		var site: Dictionary = row_v as Dictionary
+		parts.append("%s{%s supply=%s}" % [
+			str(site.get("id", "?")), str(site.get("status", "?")),
+			str(site.get("supplied", false))])
+	parts.append("cargo=%s" % str((_controller.call("cargo_report") as Array)))
+	return " ".join(parts)
+
+
+func _clear_slot(slot: String) -> void:
+	var dir: String = "user://saves/%s" % slot
+	if DirAccess.dir_exists_absolute(dir):
+		var handle: DirAccess = DirAccess.open(dir)
+		if handle != null:
+			for file_name in handle.get_files():
+				handle.remove(file_name)
+	var path: String = "%s/world.json" % dir
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)

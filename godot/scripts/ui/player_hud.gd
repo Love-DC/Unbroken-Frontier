@@ -27,6 +27,7 @@ var _colony_label: Label = null
 var _colonist_label: Label = null
 var _sites_label: Label = null
 var _hint_label: Label = null
+var _ground_label: Label = null
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _elapsed: float = 0.0
@@ -66,7 +67,22 @@ func _ready() -> void:
 	_hint_label.offset_top = -34
 	_hint_label.offset_bottom = -12
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hint_label.text = "B build   F1 help"
+	_hint_label.text = "B build   F5 save   F1 help"
+	# A ground stack has no sprite yet, so this line is the only thing that tells
+	# the player where the wood from a felled tree actually is. It sits directly
+	# above the hint line and only appears when the cursor is over a visible pile.
+	_ground_label = _make_label(Vector2(0, 0), 14, ACCENT_COLOR)
+	_ground_label.name = "GroundLine"
+	_ground_label.anchor_top = 1.0
+	_ground_label.anchor_bottom = 1.0
+	_ground_label.anchor_left = 1.0
+	_ground_label.anchor_right = 1.0
+	_ground_label.offset_left = -430
+	_ground_label.offset_right = -16
+	_ground_label.offset_top = -56
+	_ground_label.offset_bottom = -36
+	_ground_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_ground_label.visible = false
 	_guide_panel = _make_panel("FirstEntryGuide")
 	_help_panel = _make_panel("HelpPanel")
 	_fill_guide()
@@ -128,8 +144,36 @@ func _refresh() -> void:
 	_colony_label.text = _colony_text()
 	_colonist_label.text = _colonist_text()
 	_sites_label.text = _sites_text()
+	_hint_label.text = _toast_or_hint()
+	_ground_label.text = _ground_text()
 	_colonist_label.visible = _colonist_label.text != ""
 	_sites_label.visible = _sites_label.text != ""
+	_ground_label.visible = _ground_label.text != ""
+
+
+## The hint line doubles as a toast: one line of feedback, no separate widget to
+## keep in sync with the panel it belongs to.
+func _toast_or_hint() -> String:
+	var toast: String = str(_controller.call("toast_text")) \
+		if _controller.has_method("toast_text") else ""
+	if toast != "":
+		return toast
+	return "B build   F5 save   F1 help"
+
+
+## "On the ground here: 3 wood". Ground stacks have no sprite yet, so this is
+## the player's only cue for where the felled tree went.Visibility-gated by the
+## controller: a tile under fog must never advertise what is lying on it.
+func _ground_text() -> String:
+	if not _controller.has_method("hover_tile") \
+			or not _controller.has_method("has_ground_items") \
+			or not _controller.has_method("ground_items_at"):
+		return ""
+	var tile: Vector2i = _controller.call("hover_tile")
+	if not bool(_controller.call("has_ground_items", tile)):
+		return ""
+	var info: Dictionary = _controller.call("ground_items_at", tile)
+	return Text.ground_line(info.get("items", []) as Array)
 
 
 func _colony_text() -> String:
@@ -241,7 +285,7 @@ func dismiss_guide() -> void:
 ## numbers" and "the wording says what happened" assertions.
 func visible_text() -> String:
 	var parts: Array = []
-	for label in [_colony_label, _colonist_label, _sites_label, _hint_label]:
+	for label in [_colony_label, _colonist_label, _sites_label, _hint_label, _ground_label]:
 		if label != null and label.visible:
 			parts.append(label.text)
 	if _guide_open and _guide_panel != null:

@@ -43,6 +43,12 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 ## a suite must never be fast because the scene quietly turned work on. The
 ## player-facing scene opts in, because a colony that does nothing until the
 ## player finds the priority keys is not a working game.
+##
+## The list order *is* the priority order: the first job listed is the job done
+## first (1 = highest, 4 = lowest, see WorkSettings.MIN_PRIORITY). This matters
+## because the player HUD shows work but cannot yet reorder it, so the default
+## has to be an order that actually finishes what the player placed instead of
+## one that gathers forever - see _seed_new_game_jobs().
 @export var new_game_jobs: Array[String] = []
 
 var fog: Object = null
@@ -62,6 +68,10 @@ var _camera_dragging: bool = false
 var _colonists: Array = []
 var _selected: Object = null
 var _hud: Object = null
+## Short-lived player feedback ("Saved", "Could not save: ..."), in seconds of
+## wall time. Never used for gameplay state: losing a toast must not lose a fact.
+var _toast_text: String = ""
+var _toast_left: float = 0.0
 
 ## MVP-03-A build session: menu -> placing -> blueprint. Owns no nodes; the
 ## preview node below paints whatever it reports.
@@ -72,6 +82,12 @@ var _blueprint_preview: Node2D = null
 ## input event. Play never sets this.
 var _architect_cursor: Vector2i = Vector2i.ZERO
 var _architect_cursor_pinned: bool = false
+
+## Last pointer position, in viewport pixels, from the input events this node
+## received. `_pointer_seen` stays false until the first mouse event, which keeps
+## the OS cursor as the fallback for a scene that never sees one.
+var _pointer_screen: Vector2 = Vector2.ZERO
+var _pointer_seen: bool = false
 
 ## One authoritative clock for the whole world. Created here (not in the scene
 ## file) so every dev scene gets the same service without scene-tree ordering
@@ -323,6 +339,9 @@ func _bind_initial_session() -> void:
 	_session = WorldSaveScript.new(slot)
 	_session_slot = slot
 	colony = ColonyStateScript.new()
+	if not autoload_save:
+		# The player path: a fresh world from the menu, not start_new_world().
+		_seed_new_game_jobs()
 	if autoload_save:
 		session_autoload_result = _session.call("load_world")
 		if not bool(session_autoload_result.get("ok", false)):
@@ -419,17 +438,25 @@ func save_blocked() -> bool:
 ## Apply the scene's starting policy to a brand-new world. Only called from
 ## start_new_world: a loaded save brings its own settings and must not be
 ## overwritten by the scene's defaults.
+##
+## List order becomes priority: first entry gets MIN_PRIORITY, each later one a
+## step lower, clamped at MAX_PRIORITY. Equal priorities look harmless but are
+## not: candidates of one rank are ordered by their target key and only the first
+## few are measured against a path, so with every job enabled at the same level a
+## colonist chops twelve trees before a carried load is ever considered for the
+## blueprint three tiles away.
 func _seed_new_game_jobs() -> void:
 	if new_game_jobs.is_empty() or work_settings == null:
 		return
 	var ids: Array = colonist_ids()
 	for id_v in ids:
-		for job_v in new_game_jobs:
-			var job: String = str(job_v)
+		for i in new_game_jobs.size():
+			var job: String = str(new_game_jobs[i])
 			if not WorkSettingsScript.is_known_job(job):
 				continue
-			work_settings.call("set_priority", str(id_v), job,
-				WorkSettingsScript.ENABLED_PRIORITY)
+			var priority: int = mini(
+				WorkSettingsScript.ENABLED_PRIORITY + i, WorkSettingsScript.MAX_PRIORITY)
+			work_settings.call("set_priority", str(id_v), job, priority)
 
 
 func start_new_world(slot: String) -> bool:
@@ -466,6 +493,7 @@ func start_new_world(slot: String) -> bool:
 
 func _process(delta: float) -> void:
 	_sync_navigation_bindings()
+	_advance_toast(delta)
 	_advance_simulation(delta)
 	# Pins are recomputed from the colonists' *current* targets, so a finished or
 	# cancelled job releases its chunks on the same frame it stopped. This runs
@@ -1087,7 +1115,11 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	var work_kind: String = str(candidate.get("work_kind", ""))
 	if job == WorkSettings.JOB_MINING or job == WorkSettings.JOB_CHOPPING \
 			or work_kind == "pickup" or work_kind == "build":
-		plan = _plan_adjacent(from_tile, target_tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET, ctx)
+		var blocked: Dictionary = {}
+		if work_kind == "build":
+			blocked = _site_footprint(str(candidate.get("building", "")))
+		plan = _plan_adjacent(from_tile, target_tile, WORK_APPROACH_PROBES,
+			WORK_PATH_BUDGET, ctx, blocked)
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
 	return {
@@ -1098,6 +1130,22 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 		"reason": str(plan.get("reason", "")),
 		"exhausted": bool(plan.get("exhausted", false)),
 	}
+
+
+## Cells a builder must not stand in: the site's own footprint, in stable order.
+## Empty for a site that no longer exists, which makes the refusal happen in the
+## work cycle instead of at path time.
+func _site_footprint(site_id: String) -> Dictionary:
+	var out: Dictionary = {}
+	if colony == null or site_id == "":
+		return out
+	var record: Dictionary = colony.call("get_building", site_id)
+	if record.is_empty():
+		return out
+	var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
+	for cell_v in BuildingTypesScript.footprint_cells(str(record.get("type", "")), origin):
+		out[cell_v as Vector2i] = true
+	return out
 
 
 ## True when the colonist already owns a target (automatic or manual). Used to
@@ -1459,11 +1507,18 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 ## `exhausted` means the budget ran out before the comparison finished. The user
 ## of this plan must not present the returned cell as the cheapest one: it is
 ## only the cheapest of the cells that could still be measured.
+##
+## `blocked` names cells that may not be stood in at all. A builder passes its
+## own site's footprint: finishing the last second of a two-cell bench while
+## standing on the bench's other cell would walk the colonist into a wall it just
+## built.
 func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: int,
-		ctx: Dictionary = {}) -> Dictionary:
+		ctx: Dictionary = {}, blocked: Dictionary = {}) -> Dictionary:
 	var ordered: Array = []
 	for offset in APPROACH_ORDER:
 		var tile: Vector2i = target + offset
+		if blocked.has(tile):
+			continue
 		var estimate: Dictionary = navigation.call("estimate_cost", from_tile, tile)
 		ordered.append({"tile": tile, "estimate": float(estimate.get("cost", 0.0))})
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -1875,6 +1930,24 @@ func _apply_priority_hotkey(level: int, research: bool) -> void:
 	set_selected_work_priority(job, level)
 
 
+## Remember where the pointer was, in viewport pixels, from the events the game
+## actually receives.
+##
+## `hover_tile()` used to ask the operating system for the mouse position, which
+## is a different source than the click that follows it: the preview and the
+## commit could therefore name different tiles whenever the two disagreed (a
+## synthetic event in a test, a camera that moved between the two reads). One
+## source of truth removes that class of disagreement, and for a player the two
+## values are the same pixel anyway.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_pointer_screen = (event as InputEventMouseMotion).position
+		_pointer_seen = true
+	elif event is InputEventMouseButton:
+		_pointer_screen = (event as InputEventMouseButton).position
+		_pointer_seen = true
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		# Prototype build/research hotkeys (see docs): B opens the Architect menu
@@ -1905,6 +1978,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_selected_hauling()
 			KEY_C:
 				_toggle_selected_construction()
+			# Player-facing save/load. There is no file dialog: a world is bound to
+			# the slot it was started with, and F5 is the only way a player has to
+			# keep progress.
+			KEY_F5:
+				player_save()
+			KEY_F9:
+				player_load()
 			# Issue #30: G drops the whole carried stack at the selected
 			# colonist's own tile. Picking up needs a target, so it uses the
 			# right-click dispatcher instead of a key.
@@ -2372,7 +2452,10 @@ func place_blueprint_at(tile: Vector2i) -> Dictionary:
 
 
 func place_blueprint_at_cursor() -> Dictionary:
-	return place_blueprint_at(hover_tile())
+	# The click places where the preview already stands. Both go through the same
+	# resolver, so a placed wall can never be one tile away from the ghost the
+	# player was looking at.
+	return place_blueprint_at(_build_cursor_tile())
 
 
 ## What the preview would do at `tile` without placing anything. Leaves the
@@ -2671,6 +2754,47 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 ##               missing one starts as a fresh world. Chunks modified in the
 ##               previous slot are never staged into the new session.
 ## Returns true only when the target slot's world.json was written and verified.
+## Player-facing save. The session slot is whatever this world was started with,
+## so "save" never asks the player to name a file.
+func player_save() -> Dictionary:
+	var slot: String = _session_slot
+	if save_slot(slot):
+		show_toast("Saved")
+		return {"ok": true, "slot": slot, "error": ""}
+	var error: String = last_save_error()
+	show_toast("Could not save: %s" % error)
+	return {"ok": false, "slot": slot, "error": error}
+
+
+## Player-facing reload of the current session slot.
+func player_load() -> Dictionary:
+	var result: Dictionary = load_slot(_session_slot)
+	if bool(result.get("ok", false)):
+		show_toast("Loaded")
+	else:
+		show_toast("Could not load: %s" % str(result.get("error", "")))
+	return result
+
+
+func show_toast(text: String, seconds: float = 2.5) -> void:
+	_toast_text = text
+	_toast_left = seconds
+
+
+func toast_text() -> String:
+	return _toast_text
+
+
+func _advance_toast(delta: float) -> void:
+	if _toast_left <= 0.0:
+		if _toast_text != "":
+			_toast_text = ""
+		return
+	_toast_left -= delta
+	if _toast_left <= 0.0:
+		_toast_text = ""
+
+
 func save_slot(slot: String) -> bool:
 	_last_switch_error = ""
 	if _load_failed:
@@ -3133,6 +3257,8 @@ func zoom_camera(factor: float, screen_pos: Vector2) -> void:
 ## --- MVP-02B test helpers ---------------------------------------------------
 
 func hover_tile() -> Vector2i:
+	if _pointer_seen:
+		return ExplorationScript.world_pos_to_tile(screen_to_world(_pointer_screen))
 	return ExplorationScript.world_pos_to_tile(get_global_mouse_position())
 
 
@@ -3460,8 +3586,12 @@ func _apply_construction_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "build site was removed")
 		return
 	var here: Vector2i = colonist.call("world_tile")
-	var footprint: Vector2i = colony.call("building_origin", site)
-	if here != tile and not _is_adjacent_to(here, footprint):
+	# `tile` is the interaction cell the plan walked to, so "standing next to it"
+	# is the same question the planner answered. Measuring "next to the footprint
+	# origin" instead only agrees for a one-cell building: a bench is two cells
+	# wide with its interaction cell outside the footprint, so its builders were
+	# refused on arrival and the site sat at 0% forever.
+	if here != tile and not _is_adjacent_to(here, tile):
 		_fail_work_target(colonist, "not standing at the build site")
 		return
 	if bool(colony.call("is_complete", site)):

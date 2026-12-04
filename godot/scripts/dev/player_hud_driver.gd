@@ -21,6 +21,7 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const SLOT: String = "mvp03c_hud"
 const PLAYER_SCENE: String = "res://scenes/game/colony_world.tscn"
 const WALL_SITE: Vector2i = Vector2i(6, 6)
+const GROUND_TILE: Vector2i = Vector2i(9, 9)
 const CARRIER: String = "Colonist0"
 
 var _controller: Node = null
@@ -123,8 +124,8 @@ func _run_wording_checks() -> void:
 		and PlayerTextScript.site_status("waiting for materials") == "Waiting for materials"
 		and PlayerTextScript.site_status("building") == "Under construction", "paused/waiting/building")
 	_check("guide_is_short_and_concrete",
-		PlayerTextScript.guide_lines().size() == 5
-		and "Architect" in "\n".join(PlayerTextScript.guide_lines()), "5 lines")
+		PlayerTextScript.guide_lines().size() == 6
+		and "Architect" in "\n".join(PlayerTextScript.guide_lines()), "6 lines")
 	_check("help_lists_the_jobs",
 		"C" in "\n".join(PlayerTextScript.help_lines())
 		and "F1" in "\n".join(PlayerTextScript.help_lines()), "construction and help")
@@ -134,6 +135,16 @@ func _run_wording_checks() -> void:
 		and not PlayerTextScript.is_player_facing("Path calls: 0/12")
 		and PlayerTextScript.is_player_facing("Wood Wall   2/2 wood   25%   Paused"),
 		"marker table")
+	_check("ground_line_names_the_pile",
+		PlayerTextScript.ground_line([
+			{"item_type_id": "wood.log", "count": 3},
+			{"item_type_id": "ore.iron", "count": 2},
+		]) == "On the ground here: 3 wood, 2 iron ore",
+		PlayerTextScript.ground_line([{"item_type_id": "wood.log", "count": 3}]))
+	_check("ground_line_is_empty_for_nothing",
+		PlayerTextScript.ground_line([{"item_type_id": "wood.log", "count": 0}]) == ""
+		and PlayerTextScript.ground_line([]) == "",
+		"no pile, no line")
 
 
 ## The HUD itself, on the live world.

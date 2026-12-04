@@ -158,6 +158,25 @@ static func site_detail(row: Dictionary) -> String:
 	return "   ".join(parts)
 
 
+## "On the ground here: 3 wood" - what a right click at the cursor would pick up.
+##
+## A stack on the ground has no sprite yet, so without this line a player who has
+## just felled a tree has nothing to click: the only evidence was a developer
+## readout. Empty when the tile holds nothing, which keeps the line off screen.
+static func ground_line(items: Array) -> String:
+	var parts: Array = []
+	for item_v in items:
+		var item: Dictionary = item_v as Dictionary
+		var count: int = int(item.get("count", 0))
+		if count <= 0:
+			continue
+		var name: String = item_name(str(item.get("item_type_id", "")))
+		parts.append("%d %s" % [count, name])
+	if parts.is_empty():
+		return ""
+	return "On the ground here: " + ", ".join(parts)
+
+
 static func research_line(summary: Dictionary) -> String:
 	var available: Array = summary.get("available", [])
 	var unlocked: Array = summary.get("unlocked", [])
@@ -209,6 +228,7 @@ static func guide_lines() -> Array:
 		"Press B to open the Architect menu: pick a building, then click to place it.",
 		"Buildings need materials. Colonists carry them once Hauling is switched on.",
 		"Once the materials arrive, builders finish the job on their own.",
+		"F5 saves the colony. The next launch continues from that save.",
 	]
 
 
@@ -226,6 +246,7 @@ static func help_lines() -> Array:
 		"C              toggle construction",
 		"F              centre the camera on the selected colonist",
 		"WASD / drag    move the camera, wheel zooms",
+		"F5 / F9        save the colony / reload it",
 		"F1             show or hide this help",
 	]
 
