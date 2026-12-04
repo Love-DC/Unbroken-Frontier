@@ -5,6 +5,7 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
+const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 
 # 0=ocean, 1=beach, 2=grass, 3=forest, 4=stone, 5=snow
 const TERRAIN_OCEAN: int = 0
@@ -82,4 +83,8 @@ static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED) -> Obj
 	# coordinate and the world seed, so generating the same chunk twice -- or on
 	# a worker thread while the player walks -- yields the same vegetation.
 	PlantEcologyScript.fill_chunk(data, seed)
+	# Issue #34-A tree layer: separate channels, same pure per-cell rules. The
+	# plant call above has already written the corruption markers that trees
+	# must never occupy, so order here is fixed and load-order independent.
+	TreeEcologyScript.fill_chunk(data, seed)
 	return data

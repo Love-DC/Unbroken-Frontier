@@ -40,6 +40,7 @@ var fog: Object = null
 var _view: Object = null
 var _ore_view: Object = null
 var _plant_view: Object = null
+var _tree_view: Object = null
 var _building_view: Node2D = null
 var _streamer: Object = null
 var _camera: Camera2D = null
@@ -197,6 +198,7 @@ func _ready() -> void:
 	_view = get_node_or_null("TileMapLayer")
 	_ore_view = get_node_or_null("OreLayer")
 	_plant_view = get_node_or_null("PlantLayer")
+	_tree_view = get_node_or_null("TreeLayer")
 	_building_view = get_node_or_null("BuildingLayer") as Node2D
 	_streamer = get_node_or_null("ChunkStreamer")
 	_camera = get_node_or_null("Camera2D") as Camera2D
@@ -225,6 +227,10 @@ func _ready() -> void:
 		_streamer.call("set_ore_view", _ore_view)
 	if _streamer != null and _streamer.has_method("set_plant_view"):
 		_streamer.call("set_plant_view", _plant_view)
+	if _tree_view != null and _tree_view.has_method("set_fog_state"):
+		_tree_view.call("set_fog_state", fog.state)
+	if _streamer != null and _streamer.has_method("set_tree_view"):
+		_streamer.call("set_tree_view", _tree_view)
 	for colonist in _colonists:
 		if colonist.has_signal("work_cycle_finished"):
 			colonist.work_cycle_finished.connect(_on_work_cycle_finished)
@@ -854,8 +860,11 @@ func _dispatch_pass() -> void:
 		var priorities: Dictionary = {
 			WorkSettings.JOB_MINING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_MINING)),
 			WorkSettings.JOB_RESEARCH: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_RESEARCH)),
+			WorkSettings.JOB_CHOPPING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CHOPPING)),
 		}
-		if int(priorities[WorkSettings.JOB_MINING]) <= 0 and int(priorities[WorkSettings.JOB_RESEARCH]) <= 0:
+		if int(priorities[WorkSettings.JOB_MINING]) <= 0 \
+				and int(priorities[WorkSettings.JOB_RESEARCH]) <= 0 \
+				and int(priorities[WorkSettings.JOB_CHOPPING]) <= 0:
 			_note(str(id), "all jobs off")
 			continue
 		var ranked: Array = scheduler.call("rank_candidates", candidates, priorities)
@@ -985,7 +994,8 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	var from_tile: Vector2i = colonist.call("world_tile")
 	var target_tile: Vector2i = candidate.get("tile", Vector2i.ZERO)
 	var plan: Dictionary = {}
-	if str(candidate.get("job", "")) == WorkSettings.JOB_MINING:
+	if str(candidate.get("job", "")) == WorkSettings.JOB_MINING \
+			or str(candidate.get("job", "")) == WorkSettings.JOB_CHOPPING:
 		plan = _plan_adjacent(from_tile, target_tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET, ctx)
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
@@ -1014,17 +1024,69 @@ func _is_busy(colonist_id: String) -> bool:
 func _work_candidates(ids: Array) -> Array:
 	var any_mining: bool = false
 	var any_research: bool = false
+	var any_chopping: bool = false
 	for id in ids:
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_MINING)) > 0:
 			any_mining = true
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_RESEARCH)) > 0:
 			any_research = true
+		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CHOPPING)) > 0:
+			any_chopping = true
 	var out: Array = []
 	if any_mining:
 		out.append_array(_mining_candidates())
 	if any_research:
 		out.append_array(_research_candidates())
+	if any_chopping:
+		out.append_array(_tree_candidates())
 	return out
+
+
+## Trees are discovered from resident chunks, then gated by fog: an area the
+## colony has never seen cannot become a work target. The key is the absolute
+## tile, so a tree's reservation is stable across chunk unload/reload.
+func _tree_candidates() -> Array:
+	var out: Array = []
+	if _streamer == null or fog == null or not _streamer.has_method("active_tree_tiles"):
+		return out
+	# The streamer emits in sorted chunk-key order, which would starve positive
+	# coordinates once the cap is reached. Keep every discovered tree, then pick
+	# the nearest ones to a colonist before applying the dispatch cap.
+	var tiles: Array = _streamer.call("active_tree_tiles", 4096)
+	var near: Array = []
+	for tile_v in tiles:
+		var tile: Vector2i = tile_v as Vector2i
+		# Only a tree the colony can actually see may be ordered: the work
+		# cycle itself enforces the same rule when it commits.
+		if int(fog.state.call("get_state", tile)) != ExplorationScript.VISIBLE:
+			continue
+		var key: String = "chop:%d,%d" % [tile.x, tile.y]
+		if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES:
+			continue
+		if str(scheduler.call("owner_of", key)) != "":
+			continue
+		near.append({"tile": tile, "key": key, "distance": _nearest_colonist_distance(tile)})
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["distance"]) != int(b["distance"]):
+			return int(a["distance"]) < int(b["distance"])
+		return str(a["key"]) < str(b["key"]))
+	for i in mini(near.size(), MAX_ORE_CANDIDATES):
+		var entry: Dictionary = near[i]
+		out.append({
+			"key": str(entry["key"]),
+			"job": WorkSettings.JOB_CHOPPING,
+			"tile": entry["tile"],
+		})
+	return out
+
+
+func _nearest_colonist_distance(tile: Vector2i) -> int:
+	var best: int = 1 << 30
+	for colonist in _colonists:
+		var here: Vector2i = (colonist as Object).call("world_tile")
+		var d: int = maxi(absi(tile.x - here.x), absi(tile.y - here.y))
+		best = mini(best, d)
+	return best
 
 
 func _mining_candidates() -> Array:
@@ -1113,6 +1175,9 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 	if job == WorkSettings.JOB_MINING:
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
 			"mine", target_tile, "", "", WORK_PATH_BUDGET, "auto"))
+	elif job == WorkSettings.JOB_CHOPPING:
+		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
+			"chop", target_tile, "", "", WORK_PATH_BUDGET, "auto"))
 	else:
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
 			"research", target_tile, str(sample.get("building", "")), str(sample.get("tech", "")),
@@ -1347,6 +1412,7 @@ func work_report() -> Array:
 			"progress": float(c.call("work_progress_fraction")),
 			"mining": int(work_settings.call("job_priority", id, WorkSettings.JOB_MINING)) if work_settings != null else 0,
 			"research": int(work_settings.call("job_priority", id, WorkSettings.JOB_RESEARCH)) if work_settings != null else 0,
+			"chopping": int(work_settings.call("job_priority", id, WorkSettings.JOB_CHOPPING)) if work_settings != null else 0,
 			"reason": str(_work_notes.get(id, "")),
 			"ranking": str(_ranking_incomplete.get(id, "")),
 		})
@@ -1724,6 +1790,9 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if str(colonist.get("work_kind")) == "research":
 		_apply_research_cycle(colonist, tile)
 		return
+	if str(colonist.get("work_kind")) == "chop":
+		_apply_chopping_cycle(colonist, tile)
+		return
 	_apply_mining_cycle(colonist, tile)
 
 
@@ -1782,6 +1851,31 @@ func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
 	if bool(result.get("depleted", false)):
 		colonist.call("cancel_work")
 		_release_auto(colonist, "ore depleted")
+
+
+## Issue #34-A: one chop cycle, committed only when the colonist is next to the
+## tree and can still see it. The streamer's chop_tree() is atomic: the tree is
+## cut only after the wood.log stack write succeeds.
+func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
+	if _streamer == null or fog == null:
+		_fail_work_target(colonist, "world unavailable")
+		return
+	var here: Vector2i = colonist.call("world_tile")
+	if not _is_adjacent_to(here, tile):
+		_fail_work_target(colonist, "not adjacent to the tree tile")
+		return
+	if int(fog.state.call("get_state", tile)) != ExplorationScript.VISIBLE:
+		_fail_work_target(colonist, "tree is no longer visible")
+		return
+	var result: Dictionary = _streamer.call("chop_tree", tile, simulation_time())
+	if not bool(result.get("ok", false)):
+		_fail_work_target(colonist, "tree target is not choppable: " + str(result.get("reason", "")))
+		return
+	fog.call("refresh_visible")
+	# A felled tree is now a stump and no longer a candidate; release the claim
+	# so the colonist can be dispatched to the next tree on the following pass.
+	colonist.call("cancel_work")
+	_release_auto(colonist, "tree felled")
 
 
 ## MVP-02C-A research cycle. The bench, the tech and the prerequisite chain are
@@ -2253,6 +2347,8 @@ func apply_exploration(data: Dictionary) -> bool:
 		# radius, which the "visibility changed" pass would not revisit.
 		if _plant_view != null and _plant_view.has_method("reset_view"):
 			_plant_view.call("reset_view")
+		if _tree_view != null and _tree_view.has_method("reset_view"):
+			_tree_view.call("reset_view")
 		fog.call("refresh_after_exploration_restore")
 		fog.call("refresh_all_visible_cells")
 	return ok
@@ -2495,6 +2591,20 @@ func harvest_plant(world_tile: Vector2i, amount: float) -> Dictionary:
 	return _streamer.call("harvest_plant", world_tile, amount, simulation_time())
 
 
+## Issue #34-A read-only tree state and the same atomic chop entry point the
+## colonist work cycle uses. Useful for verification drivers and the debug HUD.
+func tree_info(world_tile: Vector2i) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("get_tree_at"):
+		return {"available": false}
+	return _streamer.call("get_tree_at", world_tile)
+
+
+func chop_tree(world_tile: Vector2i) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("chop_tree"):
+		return {"ok": false, "reason": "no streamer"}
+	return _streamer.call("chop_tree", world_tile, simulation_time())
+
+
 ## Read-only ground item stacks for verification / debug HUD.
 func ground_items_at(world_tile: Vector2i) -> Dictionary:
 	if _streamer == null or not _streamer.has_method("get_ground_items_at"):
@@ -2662,6 +2772,61 @@ func debug_find_plant(min_tile: Vector2i, max_tile: Vector2i, wanted: String = "
 			out["tile"] = Vector2i(x, y)
 			return out
 	return {"found": false, "tile": Vector2i.ZERO}
+
+
+## Test-only: first mature tree inside the rectangle. Uses the same read path
+## gameplay uses, so a "found" result also proves the chunk is active.
+func debug_find_tree(min_tile: Vector2i, max_tile: Vector2i) -> Dictionary:
+	for y in range(min_tile.y, max_tile.y + 1):
+		for x in range(min_tile.x, max_tile.x + 1):
+			var tile := Vector2i(x, y)
+			var info: Dictionary = tree_info(tile)
+			if bool(info.get("available", false)) and bool(info.get("mature", false)) \
+					and not bool(info.get("corrupted", false)):
+				var out: Dictionary = info.duplicate()
+				out["found"] = true
+				out["tile"] = tile
+				return out
+	return {"found": false, "tile": Vector2i.ZERO}
+
+
+## Test-only: place a tree with a chosen id/growth in a live chunk. Never used
+## by gameplay; it lets a check build an exact cross-chunk/atomicity fixture.
+func debug_set_tree(world_tile: Vector2i, tree_id: int, growth: int, roots: bool = true) -> bool:
+	var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
+	if data == null:
+		return false
+	var local: Vector2i = ChunkCoordsScript.world_to_local_tile(world_tile)
+	data.tree_id[_cell_index_of(data, local)] = tree_id
+	data.tree_growth[_cell_index_of(data, local)] = growth
+	data.tree_roots[_cell_index_of(data, local)] = 1 if roots else 0
+	data.tree_updated[_cell_index_of(data, local)] = simulation_time()
+	data.ecology_dirty = true
+	_streamer.call("refresh_tree_tile", world_tile)
+	return true
+
+
+func _cell_index_of(data: Object, local: Vector2i) -> int:
+	return local.y * ChunkCoordsScript.CHUNK_SIZE + local.x
+
+
+## Test-only: raw streamer candidate list, before the fog gate.
+func debug_active_tree_tiles() -> Array:
+	if _streamer == null or not _streamer.has_method("active_tree_tiles"):
+		return []
+	return _streamer.call("active_tree_tiles", 4096)
+
+
+## Test-only: mature trees that are currently visible, in sorted world order.
+func tree_candidates_for_test() -> Array:
+	var out: Array = []
+	if _streamer == null or fog == null or not _streamer.has_method("active_tree_tiles"):
+		return out
+	for tile_v in _streamer.call("active_tree_tiles", 256):
+		var tile: Vector2i = tile_v as Vector2i
+		if int(fog.state.call("get_state", tile)) == ExplorationScript.VISIBLE:
+			out.append(tile)
+	return out
 
 
 ## Read-only view of the persisted plant memory channel (ExplorationState).

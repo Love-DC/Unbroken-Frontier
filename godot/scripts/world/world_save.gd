@@ -26,6 +26,8 @@ const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
+const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
@@ -174,6 +176,9 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"work_settings": settings_payload,
 		"ecology_version": ECOLOGY_VERSION,
 		"ecology_generator_version": ECOLOGY_GENERATOR_VERSION,
+		## Issue #34-A: an absent marker on load means "pre-tree save"; the
+		## deterministic tree baseline is rebuilt and the next save writes it.
+		"tree_version": TreeTypesScript.SCHEMA_VERSION,
 		"item_version": ITEM_VERSION,
 	}
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
@@ -444,6 +449,20 @@ func load_world() -> Dictionary:
 	if not bool(ecology_check.get("ok", false)):
 		return _load_fail(str(ecology_check.get("error", "invalid ecology marker")))
 	var legacy_ecology: bool = bool(ecology_check.get("legacy", true))
+	# Issue #34-A: old roots have no tree marker. Those worlds get the same
+	# deterministic tree baseline a freshly generated chunk has; nothing in a
+	# pre-tree save can describe a felled tree, so there is nothing to salvage.
+	var legacy_trees: bool = true
+	if version != VERSION and data.has("tree_version"):
+		return _load_fail("version %d save must not carry a tree marker" % version)
+	if data.has("tree_version"):
+		var tree_version_v: Variant = data.get("tree_version")
+		if not _is_version_number(tree_version_v):
+			return _load_fail("tree_version is not an integer")
+		if int(tree_version_v) != TreeTypesScript.SCHEMA_VERSION:
+			return _load_fail("tree version mismatch: %d (expected %d)" % [
+				int(tree_version_v), TreeTypesScript.SCHEMA_VERSION])
+		legacy_trees = false
 
 	var colony_check: Dictionary = _validate_colony_state(data, version)
 	if not bool(colony_check.get("ok", false)):
@@ -552,6 +571,18 @@ func load_world() -> Dictionary:
 			PlantEcologyScript.catch_up(legacy_chunk, saved_world_time)
 			legacy_chunk.ecology_dirty = true
 
+	# Pre-tree save: copy only the tree channels from the deterministic generator.
+	# Terrain, ore, plants, exploration and ground items stay exactly as decoded.
+	if legacy_trees:
+		for key in decoded.keys():
+			var tree_chunk: Object = decoded[key]
+			var tree_generated: Object = ChunkGeneratorScript.generate(tree_chunk.coord)
+			tree_chunk.tree_id = tree_generated.tree_id
+			tree_chunk.tree_growth = tree_generated.tree_growth
+			tree_chunk.tree_roots = tree_generated.tree_roots
+			tree_chunk.tree_updated = tree_generated.tree_updated
+			tree_chunk.ecology_dirty = true
+
 	# Validation finished: only now replace the session's in-memory state.
 	_modified = decoded
 	var restored_chunks: int = decoded.size()
@@ -565,7 +596,9 @@ func load_world() -> Dictionary:
 	data["surface_resource_generator_version"] = SURFACE_RESOURCE_GENERATOR_VERSION
 	data["ecology_version"] = ECOLOGY_VERSION
 	data["ecology_generator_version"] = ECOLOGY_GENERATOR_VERSION
+	data["tree_version"] = TreeTypesScript.SCHEMA_VERSION
 	data["legacy_ecology"] = legacy_ecology
+	data["legacy_trees"] = legacy_trees
 	data["generator_compatible"] = true
 	data["restored_chunks"] = restored_chunks
 	data["ok"] = true

@@ -1,0 +1,51 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/colony_exploration.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scripts/world/chunk_view.gd" id="2_view"]
+[ext_resource type="Script" path="res://scripts/world/ore_view.gd" id="3_ore"]
+[ext_resource type="Script" path="res://scripts/world/plant_view.gd" id="4_plant"]
+[ext_resource type="Script" path="res://scripts/world/tree_view.gd" id="5_tree"]
+[ext_resource type="Script" path="res://scripts/world/chunk_streamer.gd" id="6_stream"]
+[ext_resource type="Script" path="res://scripts/dev/colonist.gd" id="7_colonist"]
+[ext_resource type="Script" path="res://scripts/dev/exploration_hud.gd" id="8_hud"]
+[ext_resource type="Script" path="res://scripts/dev/tree_loop_driver.gd" id="9_driver"]
+
+[node name="TreeLoopTest" type="Node2D"]
+script = ExtResource("1_ctrl")
+vision_radius = 20
+enable_camera_follow = false
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(96, 80)
+current = true
+
+[node name="TileMapLayer" type="TileMapLayer" parent="."]
+script = ExtResource("2_view")
+
+[node name="OreLayer" type="TileMapLayer" parent="."]
+script = ExtResource("3_ore")
+
+[node name="PlantLayer" type="TileMapLayer" parent="."]
+script = ExtResource("4_plant")
+
+[node name="TreeLayer" type="TileMapLayer" parent="."]
+script = ExtResource("5_tree")
+
+[node name="ChunkStreamer" type="Node" parent="."]
+script = ExtResource("6_stream")
+
+[node name="Colonists" type="Node2D" parent="."]
+
+[node name="Colonist0" type="Node2D" parent="Colonists"]
+position = Vector2(528, 88)
+script = ExtResource("7_colonist")
+
+[node name="Colonist1" type="Node2D" parent="Colonists"]
+position = Vector2(560, 160)
+script = ExtResource("7_colonist")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("8_hud")
+
+[node name="TreeLoopDriver" type="Node" parent="."]
+script = ExtResource("9_driver")

@@ -6,6 +6,8 @@ const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
+const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 
 ## Vector2i is int32 on every platform. A value outside this range cannot be
 ## represented, so it must be rejected rather than wrapped/truncated into a
@@ -52,6 +54,13 @@ var plant_next_slice: float = -1.0
 ## layer only reads it, because "corrupted ground has no plants" is a rule that
 ## has to hold from the first day the plants exist.
 var corruption: PackedByteArray = PackedByteArray()
+## Issue #34-A tree overlay. Four parallel channels, one entry per cell, same
+## determinism/slot-isolation rules as the plant layer. `tree_id == 0` means no
+## tree; a felled tree keeps its id and ROOT_FLAG as a stump so it can regrow.
+var tree_id: PackedInt64Array = PackedInt64Array()
+var tree_growth: PackedByteArray = PackedByteArray()
+var tree_roots: PackedByteArray = PackedByteArray()
+var tree_updated: PackedFloat32Array = PackedFloat32Array()
 var modified: bool = false
 ## Independent "the ecology channels differ from the deterministic baseline"
 ## flag. It is deliberately NOT `modified`: `modified` means "this chunk carries a
@@ -87,6 +96,10 @@ func _init(coord_: Vector2i = Vector2i.ZERO) -> void:
 	plant_flags.resize(CELL_COUNT)
 	plant_updated.resize(CELL_COUNT)
 	corruption.resize(CELL_COUNT)
+	tree_id.resize(CELL_COUNT)
+	tree_growth.resize(CELL_COUNT)
+	tree_roots.resize(CELL_COUNT)
+	tree_updated.resize(CELL_COUNT)
 
 func hash_tiles() -> String:
 	var ctx := HashingContext.new()
@@ -662,6 +675,38 @@ func is_corrupted(local: Vector2i) -> bool:
 	return idx >= 0 and int(corruption[idx]) != 0
 
 
+## --- Issue #34-A tree overlay ----------------------------------------------
+
+func has_tree(local: Vector2i) -> bool:
+	var idx: int = _cell_index(local)
+	return idx >= 0 and int(tree_id[idx]) != TreeTypesScript.TREE_NONE
+
+
+func get_tree_id(local: Vector2i) -> int:
+	var idx: int = _cell_index(local)
+	return TreeTypesScript.TREE_NONE if idx < 0 else int(tree_id[idx])
+
+
+func get_tree_growth(local: Vector2i) -> int:
+	var idx: int = _cell_index(local)
+	return 0 if idx < 0 else int(tree_growth[idx])
+
+
+func get_tree_roots(local: Vector2i) -> bool:
+	var idx: int = _cell_index(local)
+	return idx >= 0 and (int(tree_roots[idx]) & TreeTypesScript.FLAG_ROOTS) != 0
+
+
+func get_tree_updated(local: Vector2i) -> float:
+	var idx: int = _cell_index(local)
+	return 0.0 if idx < 0 else float(tree_updated[idx])
+
+
+func tree_stable_key(local: Vector2i) -> String:
+	var origin: Vector2i = ChunkCoordsScript.chunk_to_world_origin(coord)
+	return TreeTypesScript.stable_key(origin.x + local.x, origin.y + local.y)
+
+
 ## Clear every ecology channel. Used when a version 1 record is migrated: the
 ## baseline is rebuilt from the generator afterwards, so the chunk is never left
 ## with a half-populated plant layer.
@@ -671,6 +716,10 @@ func reset_ecology() -> void:
 	plant_flags.fill(0)
 	plant_updated.fill(0.0)
 	corruption.fill(0)
+	tree_id.fill(0)
+	tree_growth.fill(0)
+	tree_roots.fill(0)
+	tree_updated.fill(0.0)
 	plant_next_slice = -1.0
 	ecology_dirty = false
 
@@ -695,6 +744,8 @@ func serialize_ecology() -> Dictionary:
 		"plants": plants,
 		"corrupted": corrupted,
 		"next_slice": plant_next_slice,
+		"tree_version": TreeTypesScript.SCHEMA_VERSION,
+		"trees": TreeEcologyScript.serialize_trees(self),
 	}
 
 
@@ -790,6 +841,15 @@ func deserialize_ecology(record: Variant) -> bool:
 		flags[idx] = cell_flags
 		updated[idx] = cell_updated
 
+	# Issue #34-A: a pre-tree payload carries no `trees` key and is rebuilt from
+	# the generator by WorldSave. A payload that DECLARES tree_version but omits
+	# the trees is corruption, not a legacy record. Pass the validated
+	# corruption array, not this instance's older one, so both channels are
+	# checked against the same record before anything is assigned.
+	if payload.has("tree_version") and not payload.has("trees"):
+		return false
+	if not TreeEcologyScript.deserialize_trees(self, payload.get("trees", null), corrupted):
+		return false
 	plant_type = types
 	plant_biomass = biomass
 	plant_flags = flags

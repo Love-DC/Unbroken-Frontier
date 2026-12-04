@@ -1,0 +1,151 @@
+class_name TreeView
+extends TileMapLayer
+
+## Issue #34-A tree overlay. ONE TileMapLayer draws all trees from ChunkData;
+## there is no Node per tree. The atlas is generated in memory, so no art asset
+## is added and the existing terrain/ore/plant atlas indices stay untouched.
+##
+## Only VISIBLE tiles are painted. Trees are not part of the persisted fog
+## memory yet, so showing a remembered tree would invent information the save
+## does not actually hold.
+
+const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
+
+const TILE: int = 16
+const KIND_NONE: int = 0
+const KIND_MATURE: int = 1
+const KIND_STUMP: int = 2
+const ATLAS_COLUMNS: int = 3
+
+var _fog_state: Object = null
+var _active_data: Dictionary = {}
+var _drawn: Dictionary = {}
+var _set_ops: int = 0
+var _erased_ops: int = 0
+
+
+func _ready() -> void:
+	_build_tileset()
+
+
+func set_fog_state(state: Object) -> void:
+	_fog_state = state
+
+
+func _build_tileset() -> void:
+	var img := Image.create(TILE * ATLAS_COLUMNS, TILE, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_paint_tree(img, TILE, true)
+	_paint_tree(img, TILE * 2, false)
+	var tex := ImageTexture.create_from_image(img)
+	var source := TileSetAtlasSource.new()
+	source.texture = tex
+	for i in ATLAS_COLUMNS:
+		source.create_tile(Vector2i(i, 0))
+	var ts := TileSet.new()
+	ts.add_source(source, 0)
+	tile_set = ts
+
+
+func _paint_tree(img: Image, ox: int, mature: bool) -> void:
+	var trunk := Color(0.38, 0.24, 0.12)
+	var leaf := Color(0.16, 0.42, 0.21)
+	var edge := Color(0.07, 0.16, 0.08)
+	if mature:
+		for y in range(4, 14):
+			for x in range(7, 10):
+				img.set_pixel(ox + x, y, trunk)
+		for y in range(1, 9):
+			for x in range(2, 14):
+				var dx: float = float(x - 8) / 1.25
+				var dy: float = float(y - 5) / 1.05
+				if dx * dx + dy * dy > 25.0:
+					continue
+				var c: Color = edge if dx * dx + dy * dy > 20.0 else leaf
+				if x < 7 and y < 5:
+					c = c.lightened(0.16)
+				img.set_pixel(ox + x, y, c)
+	else:
+		for y in range(10, 14):
+			for x in range(6, 10):
+				img.set_pixel(ox + x, y, trunk)
+		for y in range(8, 11):
+			for x in range(5, 11):
+				img.set_pixel(ox + x, y, trunk.lightened(0.14))
+
+
+func _desired_kind(world_tile: Vector2i) -> int:
+	if _fog_state == null or int(_fog_state.call("get_state", world_tile)) != 2:
+		return -1
+	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var data_v: Variant = _active_data.get(CoordsScript.chunk_key(chunk), null)
+	if data_v == null:
+		return -1
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	if int((data_v as Object).call("get_tree_id", local)) == TreeTypesScript.TREE_NONE:
+		return -1
+	if int((data_v as Object).call("get_tree_growth", local)) <= 0:
+		return KIND_STUMP
+	return KIND_MATURE
+
+
+func _tile_key(world_tile: Vector2i) -> String:
+	return "%d,%d" % [world_tile.x, world_tile.y]
+
+
+func _paint(world_tile: Vector2i, kind: int) -> void:
+	var k: String = _tile_key(world_tile)
+	if kind < 0:
+		if _drawn.has(k):
+			erase_cell(world_tile)
+			_drawn.erase(k)
+			_erased_ops += 1
+		return
+	if int(_drawn.get(k, -1)) == kind:
+		return
+	set_cell(world_tile, 0, Vector2i(kind, 0), 0)
+	_drawn[k] = kind
+	_set_ops += 1
+
+
+func apply_chunk(data: Object) -> int:
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	var before: int = _set_ops + _erased_ops
+	_active_data[str(data.key)] = data
+	for ly in CoordsScript.CHUNK_SIZE:
+		for lx in CoordsScript.CHUNK_SIZE:
+			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
+			_paint(world_tile, _desired_kind(world_tile))
+	return (_set_ops + _erased_ops) - before
+
+
+func erase_chunk(data: Object) -> void:
+	_active_data.erase(str(data.key))
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	for ly in CoordsScript.CHUNK_SIZE:
+		for lx in CoordsScript.CHUNK_SIZE:
+			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
+			_paint(world_tile, -1)
+
+
+func refresh_tile(world_tile: Vector2i) -> void:
+	_paint(world_tile, _desired_kind(world_tile))
+
+
+func reset_view() -> void:
+	for k in _drawn.keys():
+		var parts: PackedStringArray = str(k).split(",")
+		if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+			erase_cell(Vector2i(int(parts[0]), int(parts[1])))
+			_erased_ops += 1
+	_drawn.clear()
+	_active_data.clear()
+
+
+func rendered_tree_kind(world_tile: Vector2i) -> int:
+	return int(_drawn.get(_tile_key(world_tile), -1))
+
+
+func ops_since_start() -> Dictionary:
+	return {"set": _set_ops, "erased": _erased_ops}

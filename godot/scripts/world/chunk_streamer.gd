@@ -33,6 +33,8 @@ const ChunkJobScript = preload("res://scripts/world/chunk_job.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.gd")
+const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
+const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 
 const LOAD_RADIUS: int = 3
@@ -88,6 +90,11 @@ var _plant_set_ops: int = 0
 var _plant_erased_ops: int = 0
 var _plant_last_set_snapshot: int = 0
 var _plant_last_erased_snapshot: int = 0
+
+## Issue #34-A tree overlay. Optional: logic never depends on a view being
+## present, but the real-window screenshot scene uses it to draw a single
+## TileMapLayer for all trees (never one Node per tree).
+var _tree_view: Object = null
 
 ## Ecology ticking is bounded in chunks per call, not in cells per frame. The
 ## cursor walks the active set round-robin, so a large loaded area is caught up
@@ -169,6 +176,10 @@ func set_ore_view(view: Object) -> void:
 
 func set_plant_view(view: Object) -> void:
 	_plant_view = view
+
+
+func set_tree_view(view: Object) -> void:
+	_tree_view = view
 
 
 ## Replace the simulation pin set. `cells` holds chunk coordinates (Vector2i).
@@ -491,6 +502,8 @@ func _finish_erase(op: Dictionary) -> void:
 		_ore_view.call("erase_chunk", data)
 	if _plant_view != null and _plant_view.has_method("erase_chunk"):
 		_plant_view.call("erase_chunk", data)
+	if _tree_view != null and _tree_view.has_method("erase_chunk"):
+		_tree_view.call("erase_chunk", data)
 	_cache_chunk(key, data)
 	_unloaded_count += 1
 
@@ -514,6 +527,8 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 		_ore_view.call("apply_chunk", data)
 	if _plant_view != null and _plant_view.has_method("apply_chunk"):
 		_plant_view.call("apply_chunk", data)
+	if _tree_view != null and _tree_view.has_method("apply_chunk"):
+		_tree_view.call("apply_chunk", data)
 
 
 func _cache_chunk(key: String, data: Object) -> void:
@@ -722,6 +737,77 @@ func clear_plant(world_tile: Vector2i) -> Dictionary:
 	return result
 
 
+## --- Issue #34-A tree layer ------------------------------------------------
+
+## Same availability contract as ore/plants: `available=false` means the chunk
+## is not resident here, never "no tree".
+func get_tree_at(world_tile: Vector2i) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"available": false}
+	var data: Object = ctx["data"]
+	var local: Vector2i = ctx["local"]
+	var idx: int = TreeEcologyScript.cell_index(local)
+	return {
+		"available": true,
+		"tree_id": TreeEcologyScript.tree_id_at(data, idx),
+		"growth": TreeEcologyScript.growth_at(data, idx),
+		"mature": TreeEcologyScript.is_mature(data, idx),
+		"stable_key": str(data.call("tree_stable_key", local)),
+		"corrupted": bool(data.call("is_corrupted", local)),
+	}
+
+
+## One atomic chop cycle. The wood stack write wins: a rejected
+## add_ground_items() leaves the tree and its growth clock untouched.
+func chop_tree(world_tile: Vector2i, now: float) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	var data: Object = ctx["data"]
+	var commit: Callable = func(local: Vector2i, count: int) -> Dictionary:
+		return data.call("add_ground_items", local, ItemTypesScript.ID_WOOD_LOG, count)
+	var result: Dictionary = TreeEcologyScript.chop(data, ctx["local"], now, commit)
+	if bool(result.get("ok", false)):
+		_refresh_tree_tile(world_tile)
+	return result
+
+
+func refresh_tree_tile(world_tile: Vector2i) -> void:
+	_refresh_tree_tile(world_tile)
+
+
+func _refresh_tree_tile(world_tile: Vector2i) -> void:
+	if _tree_view != null and _tree_view.has_method("refresh_tile"):
+		_tree_view.call("refresh_tile", world_tile)
+
+
+## Bounded, sorted candidate source for automatic chopping. Only resident
+## chunks are scanned, and the caller still gates each tile through fog.
+func active_tree_tiles(limit: int = 4096) -> Array:
+	var out: Array = []
+	if limit <= 0:
+		return out
+	var keys: Array = _active.keys()
+	keys.sort()
+	for key in keys:
+		var data: Object = _active.get(str(key), null)
+		if data == null:
+			continue
+		var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+		for idx in TreeEcologyScript.CELL_COUNT:
+			if int(data.tree_id[idx]) == TreeTypesScript.TREE_NONE:
+				continue
+			if int(data.tree_growth[idx]) < TreeTypesScript.GROWTH_MATURE:
+				continue
+			if int(data.corruption[idx]) != 0:
+				continue
+			out.append(Vector2i(origin.x + idx % 32, origin.y + idx / 32))
+			if out.size() >= limit:
+				return out
+	return out
+
+
 ## Apply corruption around an absolute world tile and clear the plants in the
 ## same transaction.
 ##
@@ -759,6 +845,7 @@ func corrupt_area(world_tile: Vector2i, radius: int = 0) -> Dictionary:
 	# Phase 2: apply. Every chunk is changed, marked dirty and repainted.
 	var total_cells: int = 0
 	var total_plants: int = 0
+	var total_trees: int = 0
 	var total_biomass: float = 0.0
 	var touched: Array = []
 	var per_chunk: Array = []
@@ -774,6 +861,7 @@ func corrupt_area(world_tile: Vector2i, radius: int = 0) -> Dictionary:
 			continue
 		total_cells += int(result.get("cells", 0))
 		total_plants += int(result.get("plants_cleared", 0))
+		total_trees += int(result.get("trees_cleared", 0))
 		total_biomass += float(result.get("biomass_lost", 0.0))
 		touched.append(data)
 		per_chunk.append({
@@ -781,6 +869,7 @@ func corrupt_area(world_tile: Vector2i, radius: int = 0) -> Dictionary:
 			"coord": [(data as Object).coord.x, (data as Object).coord.y],
 			"cells": int(result.get("cells", 0)),
 			"plants_cleared": int(result.get("plants_cleared", 0)),
+			"trees_cleared": int(result.get("trees_cleared", 0)),
 		})
 
 	# Phase 3: persist + repaint only what actually changed.
@@ -789,12 +878,15 @@ func corrupt_area(world_tile: Vector2i, radius: int = 0) -> Dictionary:
 		var origin: Vector2i = CoordsScript.chunk_to_world_origin((data as Object).coord)
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
-				_refresh_plant_tile(Vector2i(world_tile.x + dx, world_tile.y + dy))
+				var touched_tile := Vector2i(world_tile.x + dx, world_tile.y + dy)
+				_refresh_plant_tile(touched_tile)
+				_refresh_tree_tile(touched_tile)
 	_ecology_corruption_cleared += total_plants
 	return {
 		"ok": true,
 		"cells": total_cells,
 		"plants_cleared": total_plants,
+		"trees_cleared": total_trees,
 		"biomass_lost": total_biomass,
 		"dropped": 0,
 		"chunks": per_chunk,
@@ -848,6 +940,7 @@ func update_ecology(world_time: float) -> Dictionary:
 		"backlog": 0,
 		"initialized": 0,
 		"active_chunks": _active.size(),
+		"trees_grown": 0,
 		"history_slices": 0,
 		"history_budget": MAX_HISTORY_VIEW_SLICES_PER_TICK,
 		"history_view_created": 0,
@@ -870,6 +963,8 @@ func update_ecology(world_time: float) -> Dictionary:
 			continue
 		processed += 1
 		var used: int = _tick_ecology_chunk(data_v as Object, world_time, stats, history_budget)
+		var tree_step: Dictionary = TreeEcologyScript.catch_up(data_v as Object, world_time)
+		stats["trees_grown"] = int(stats["trees_grown"]) + int(tree_step.get("grown", 0))
 		history_budget = maxi(0, history_budget - used)
 	_prune_ecology_history()
 	_ecology_last_stats = stats
@@ -890,6 +985,7 @@ func update_ecology_all(world_time: float) -> Dictionary:
 		"backlog": 0,
 		"initialized": 0,
 		"active_chunks": _active.size(),
+		"trees_grown": 0,
 		"all_chunks": true,
 		"history_slices": 0,
 		"history_budget": MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK * _active.size(),
@@ -906,6 +1002,8 @@ func update_ecology_all(world_time: float) -> Dictionary:
 		if data_v == null:
 			continue
 		_tick_ecology_chunk(data_v as Object, world_time, stats, MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK)
+		var tree_step_all: Dictionary = TreeEcologyScript.catch_up(data_v as Object, world_time)
+		stats["trees_grown"] = int(stats["trees_grown"]) + int(tree_step_all.get("grown", 0))
 	_prune_ecology_history()
 	_ecology_last_stats = stats
 	return stats
@@ -1391,6 +1489,7 @@ func get_debug_stats() -> Dictionary:
 		"seed": CoordsScript.SEED,
 		"camera_chunk": _camera_chunk(),
 		"active_chunks": _active.size(),
+		"trees_grown": 0,
 		"cached_chunks": _cached.size(),
 		"pending_chunks": _pending.size(),
 		"generated": _generated_count,
