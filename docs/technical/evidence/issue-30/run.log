@@ -1,9 +1,9 @@
-HEAD=d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9
+HEAD=4bc8830fb232f22c097f9314973d490fac05c8ed
 engine=4.7.2.stable.official.ed1daf0bf
 OUT=/e/UF-issue30/docs/technical/evidence/issue-30
-ISO=/e/UF-iso/issue30j
+ISO=/e/UF-iso/issue30m
 [PASS] unit               exit=0 checks=47
-[PASS] scene              exit=0 checks=70
+[PASS] scene              exit=0 checks=162
 [PASS] persist_write      exit=0 checks=7
 [PASS] persist_read       exit=0 checks=6
 [PASS] shot               exit=0 checks=23

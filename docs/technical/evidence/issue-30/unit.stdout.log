@@ -48,4 +48,4 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [CARGO_CHECK] refusals_do_not_mutate=true  state must be byte-identical after refused calls
 [CARGO_CHECK] ceiling_add_rejected=true
 [CARGO_CHECK] ceiling_add_does_not_mutate=true
-[CARGO_RESULT] mode=unit ok=true passed=47 failed=0 exit=0 head=d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9
+[CARGO_RESULT] mode=unit ok=true passed=47 failed=0 exit=0 head=4bc8830fb232f22c097f9314973d490fac05c8ed

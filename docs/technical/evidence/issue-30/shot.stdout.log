@@ -25,4 +25,4 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [CARGO_CHECK] shot_saved_04_dropped=true  E:/UF-issue30/docs/technical/evidence/issue-30/shot_04_dropped.png
 [CARGO_CHECK] shot_pickup_again=true  carried=12
 [CARGO_CHECK] shot_saved_05_carrying_again=true  E:/UF-issue30/docs/technical/evidence/issue-30/shot_05_carrying_again.png
-[CARGO_RESULT] mode=shot ok=true passed=23 failed=0 exit=0 head=d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9
+[CARGO_RESULT] mode=shot ok=true passed=23 failed=0 exit=0 head=4bc8830fb232f22c097f9314973d490fac05c8ed

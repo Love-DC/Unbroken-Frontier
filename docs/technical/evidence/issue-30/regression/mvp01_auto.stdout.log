@@ -6,7 +6,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] state_visible center=2
 [PASS] state_unexplored far=0
 [PASS] right_click_command_accepted 
-[PASS] right_click_move from=(24.0, 24.0) to=(173.0726, 8.0)
+[PASS] right_click_move from=(24.0, 24.0) to=(210.8485, 8.0)
 [PASS] reveal_on_move target=2
 [PASS] state_explored_dim old=1
 [PASS] explored_tile_rendered_dim kind=dim
@@ -23,8 +23,8 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] unload_reload_rendered_not_black kind=normal
 [PASS] save_world 
 [PASS] load_world 
-[PASS] save_contains_exploration cells=6751
-[PASS] exploration_roundtrip restored=6751 expected=6751
+[PASS] save_contains_exploration cells=6802
+[PASS] exploration_roundtrip restored=6802 expected=6802
 [PASS] apply_exploration 
 [PASS] restore_colonist_tile_visible state=2
 [PASS] restore_tile_rendered_normal kind=normal

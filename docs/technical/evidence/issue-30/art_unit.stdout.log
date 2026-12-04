@@ -61,4 +61,4 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [ART_CHECK] view_uses_real_art=true tileset source texture
 [ART_CHECK] tileset_has_all_cells=true 52 tiles (expect 4x13)
 [ART_CHECK] tileset_tile_size=true (16, 16)
-[ART_RESULT] mode=unit ok=true passed=60 failed=0 exit=0 head=d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9
+[ART_RESULT] mode=unit ok=true passed=60 failed=0 exit=0 head=4bc8830fb232f22c097f9314973d490fac05c8ed

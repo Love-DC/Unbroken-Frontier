@@ -226,7 +226,7 @@
       "ok": true
     },
     {
-      "detail": "ground refused the drop: chunk not active",
+      "detail": "destination could not be read: chunk not active",
       "name": "drop_in_inactive_chunk_refused",
       "ok": true
     },
@@ -321,6 +321,431 @@
       "ok": true
     },
     {
+      "detail": "c0=0 c1=0",
+      "name": "manual_claim_started_empty",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "manual_claim_seed",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "manual_claim_granted",
+      "ok": true
+    },
+    {
+      "detail": "owner=Colonist0 expected=Colonist0",
+      "name": "manual_claim_recorded",
+      "ok": true
+    },
+    {
+      "detail": "debug_fail_work_target",
+      "name": "manual_claim_failed_synchronously",
+      "ok": true
+    },
+    {
+      "detail": "owner=",
+      "name": "manual_claim_released_without_dispatch",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "manual_failed_colonist_not_working",
+      "ok": true
+    },
+    {
+      "detail": "ok=true owner=Colonist0",
+      "name": "manual_claim_regranted",
+      "ok": true
+    },
+    {
+      "detail": "taken=20 group=20",
+      "name": "manual_claim_source_taken",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "manual_claim_source_empty",
+      "ok": true
+    },
+    {
+      "detail": "owner=",
+      "name": "manual_claim_released_after_failure",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "manual_failed_colonist_stopped",
+      "ok": true
+    },
+    {
+      "detail": "pickup failed: no ground items on this tile",
+      "name": "manual_failure_reason_kept",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "manual_claim_reseed",
+      "ok": true
+    },
+    {
+      "detail": "ok=true owner=Colonist1",
+      "name": "manual_claim_reclaimable_by_other",
+      "ok": true
+    },
+    {
+      "detail": "owner=",
+      "name": "manual_claim_released_by_move",
+      "ok": true
+    },
+    {
+      "detail": "seed=90 capacity=60",
+      "name": "reservation_seed_bigger_than_one_carry",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "reservation_first_granted",
+      "ok": true
+    },
+    {
+      "detail": "owner=Colonist0",
+      "name": "reservation_first_owns_target",
+      "ok": true
+    },
+    {
+      "detail": "another colonist already claimed this stack",
+      "name": "reservation_second_refused",
+      "ok": true
+    },
+    {
+      "detail": "another colonist already claimed this stack",
+      "name": "reservation_second_reason",
+      "ok": true
+    },
+    {
+      "detail": "owner=Colonist0",
+      "name": "reservation_owner_unchanged",
+      "ok": true
+    },
+    {
+      "detail": "ground=90 expected=90",
+      "name": "reservation_refusal_keeps_ground",
+      "ok": true
+    },
+    {
+      "detail": "c1=0",
+      "name": "reservation_second_carries_nothing",
+      "ok": true
+    },
+    {
+      "detail": "carried=60",
+      "name": "reservation_first_filled_capacity",
+      "ok": true
+    },
+    {
+      "detail": "owner=",
+      "name": "reservation_released_when_full",
+      "ok": true
+    },
+    {
+      "detail": "ground=30 carried=60 total=90",
+      "name": "reservation_conservation_after_first",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "reservation_remainder_claimable",
+      "ok": true
+    },
+    {
+      "detail": "c1=30",
+      "name": "reservation_remainder_taken",
+      "ok": true
+    },
+    {
+      "detail": "c0=60 c1=30 ground=0 total=90",
+      "name": "reservation_final_conservation",
+      "ok": true
+    },
+    {
+      "detail": "owner=",
+      "name": "reservation_released_at_end",
+      "ok": true
+    },
+    {
+      "detail": "(1, 0)",
+      "name": "roll_chunk_active",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "roll_pickup_seed",
+      "ok": true
+    },
+    {
+      "detail": "stacks=2 sig=s:1:0:65:ore.iron:2=255|s:1:0:65:ore.iron:3=5",
+      "name": "roll_pickup_seed_is_two_stacks",
+      "ok": true
+    },
+    {
+      "detail": "carry ledger refused the item: injected cargo add failure",
+      "name": "roll_pickup_refused",
+      "ok": true
+    },
+    {
+      "detail": "carry ledger refused the item: injected cargo add failure",
+      "name": "roll_pickup_ledger_blamed",
+      "ok": true
+    },
+    {
+      "detail": "s:1:0:65:ore.iron:2=255|s:1:0:65:ore.iron:3=5 vs s:1:0:65:ore.iron:2=255|s:1:0:65:ore.iron:3=5",
+      "name": "roll_pickup_ground_exact",
+      "ok": true
+    },
+    {
+      "detail": "stacks=2",
+      "name": "roll_pickup_stack_count_exact",
+      "ok": true
+    },
+    {
+      "detail": "3 vs 3",
+      "name": "roll_pickup_ordinal_restored",
+      "ok": true
+    },
+    {
+      "detail": "carried=0",
+      "name": "roll_pickup_no_cargo",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"taken\": 10, \"type_id\": \"ore.iron\", \"remaining\": 250, \"cargo_id\": \"cargo:12\", \"error\": \"\" }",
+      "name": "roll_drop_carry_seeded",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "roll_drop_dest_seed",
+      "ok": true
+    },
+    {
+      "detail": "ground=250",
+      "name": "roll_drop_dest_is_nearly_full",
+      "ok": true
+    },
+    {
+      "detail": "carry ledger refused the removal: injected cargo remove failure",
+      "name": "roll_drop_refused",
+      "ok": true
+    },
+    {
+      "detail": "carry ledger refused the removal: injected cargo remove failure",
+      "name": "roll_drop_ledger_blamed",
+      "ok": true
+    },
+    {
+      "detail": "s:1:0:98:ore.iron:4=250 vs s:1:0:98:ore.iron:4=250",
+      "name": "roll_drop_ground_exact",
+      "ok": true
+    },
+    {
+      "detail": "4 vs 4",
+      "name": "roll_drop_ordinal_restored",
+      "ok": true
+    },
+    {
+      "detail": "carried=10",
+      "name": "roll_drop_cargo_kept",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"dropped\": 10, \"type_id\": \"ore.iron\", \"tile\": (34, 3), \"error\": \"\" }",
+      "name": "roll_drop_works_after_clear",
+      "ok": true
+    },
+    {
+      "detail": "ground=260",
+      "name": "roll_drop_conservation",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "roll_restore_rejects_foreign_cell",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "roll_restore_rejects_ordinal_behind",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "roll_restore_rejects_missing_id",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "roll_restore_refusals_keep_ground",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_iron_seed",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"taken\": 3, \"type_id\": \"ore.iron\", \"remaining\": 5, \"cargo_id\": \"cargo:13\", \"error\": \"\" }",
+      "name": "slot_main_carries_iron",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_main_saved",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_alt_new_world",
+      "ok": true
+    },
+    {
+      "detail": "badge=0",
+      "name": "new_world_clears_badge",
+      "ok": true
+    },
+    {
+      "detail": "issue30_cargo_alt",
+      "name": "slot_alt_bound",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_alt_copper_seed",
+      "ok": true
+    },
+    {
+      "detail": "{ \"ok\": true, \"taken\": 4, \"type_id\": \"ore.copper\", \"remaining\": 0, \"cargo_id\": \"cargo:1\", \"error\": \"\" }",
+      "name": "slot_alt_carries_copper",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_alt_badge_copper",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_alt_saved",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_switch_back_ok",
+      "ok": true
+    },
+    {
+      "detail": "issue30_cargo",
+      "name": "slot_switch_back_bound",
+      "ok": true
+    },
+    {
+      "detail": "type=ore.iron count=3",
+      "name": "slot_switch_back_badge_iron",
+      "ok": true
+    },
+    {
+      "detail": "carried=3",
+      "name": "slot_switch_back_ledger_iron",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_switch_alt_ok",
+      "ok": true
+    },
+    {
+      "detail": "type=ore.copper count=4",
+      "name": "slot_switch_alt_badge_copper",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_switch_alt_chunk_active",
+      "ok": true
+    },
+    {
+      "detail": "iron=0",
+      "name": "slot_switch_alt_ground_has_no_iron",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_empty_new_world",
+      "ok": true
+    },
+    {
+      "detail": "type= count=0",
+      "name": "slot_empty_badge_cleared",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_empty_no_cargo_report",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "slot_return_ok",
+      "ok": true
+    },
+    {
+      "detail": "carried=3",
+      "name": "slot_return_carries_iron",
+      "ok": true
+    },
+    {
+      "detail": "user://saves/issue30_cargo_ghost/world.json",
+      "name": "switch_ghost_fixture_written",
+      "ok": true
+    },
+    {
+      "detail": "target slot 'issue30_cargo_ghost' has invalid colony cargo: cargo is held by unknown colonist 'Ghost'",
+      "name": "switch_to_ghost_slot_refused",
+      "ok": true
+    },
+    {
+      "detail": "target slot 'issue30_cargo_ghost' has invalid colony cargo: cargo is held by unknown colonist 'Ghost'",
+      "name": "switch_ghost_error_names_cargo",
+      "ok": true
+    },
+    {
+      "detail": "issue30_cargo",
+      "name": "switch_ghost_keeps_slot",
+      "ok": true
+    },
+    {
+      "detail": "carried=3 expected=3",
+      "name": "switch_ghost_keeps_cargo",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "switch_ghost_keeps_badge",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "switch_ghost_not_blocked",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "switch_ghost_original_slot_still_writable",
+      "ok": true
+    },
+    {
       "detail": "user://saves/issue30_cargo/world.json",
       "name": "corrupt_source_readable",
       "ok": true
@@ -346,16 +771,51 @@
       "ok": true
     },
     {
+      "detail": "issue30_cargo",
+      "name": "ghost_load_keeps_slot",
+      "ok": true
+    },
+    {
+      "detail": "carried=3 expected=3",
+      "name": "ghost_load_keeps_cargo",
+      "ok": true
+    },
+    {
       "detail": "",
-      "name": "ghost_holder_save_blocked",
+      "name": "ghost_load_keeps_badge",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "ghost_load_keeps_ground",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "ghost_load_not_blocked",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "ghost_load_slot_still_writable",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "ghost_load_recovered_after_rewrite",
+      "ok": true
+    },
+    {
+      "detail": "carried=3",
+      "name": "ghost_load_recovered_cargo",
       "ok": true
     }
   ],
   "failed": 0,
   "godot": "4.7.2-stable (official)",
-  "head": "d3dc97fe0b3149b77f48b0a8931502fd7f81c2e9",
+  "head": "4bc8830fb232f22c097f9314973d490fac05c8ed",
   "mode": "scene",
   "ok": true,
   "os": "Windows",
-  "passed": 70
+  "passed": 162
 }

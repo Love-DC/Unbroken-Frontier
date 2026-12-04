@@ -3,7 +3,7 @@ ERROR: [WorldSave:mvp02c_a_reject] load failed: colony_state is invalid: duplica
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:341)
        [1] load_world (res://scripts/world/world_save.gd:450)
-       [2] load_slot (res://scripts/dev/colony_exploration.gd:2121)
+       [2] load_slot (res://scripts/dev/colony_exploration.gd:2173)
        [3] _run_rejected_load_checks (res://scripts/dev/building_research_driver.gd:416)
        [4] _run_full (res://scripts/dev/building_research_driver.gd:117)
        [5] _run_surface_coexistence_checks (res://scripts/dev/building_research_driver.gd:356)
@@ -13,8 +13,8 @@ ERROR: [WorldSave:mvp02c_a_fail] cannot replace user://saves/mvp02c_a_fail/world
    GDScript backtrace (most recent call first):
        [0] _fail (res://scripts/world/world_save.gd:234)
        [1] save_world (res://scripts/world/world_save.gd:201)
-       [2] _commit_session (res://scripts/dev/colony_exploration.gd:2006)
-       [3] save_slot (res://scripts/dev/colony_exploration.gd:2032)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:2039)
+       [3] save_slot (res://scripts/dev/colony_exploration.gd:2065)
        [4] _run_save_failure_checks (res://scripts/dev/building_research_driver.gd:524)
        [5] _run_full (res://scripts/dev/building_research_driver.gd:119)
        [6] _run_surface_coexistence_checks (res://scripts/dev/building_research_driver.gd:356)
