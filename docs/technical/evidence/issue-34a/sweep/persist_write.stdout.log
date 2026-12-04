@@ -7,6 +7,6 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [ISSUE34A_CHECK] write_chop_ok=true 
 [ISSUE34A_CHECK] write_save_ok=true 
 [ISSUE34A_CHECK] write_expected_saved=true user://issue34a_expected.json
-[ISSUE34A_RESULT] mode=persist_write ok=true passed=6 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
+[ISSUE34A_RESULT] mode=persist_write ok=true passed=6 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
 
 exit=0

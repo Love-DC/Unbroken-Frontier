@@ -9,7 +9,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [ISSUE34A_CHECK] root_has_tree_version=true tree_version=2
 [ISSUE34A_CHECK] saved_chunk_carries_disperal_cursor=true file=200.0 written=200.0
 [ISSUE34A_CHECK] restart_resumes_cursor_at_or_after_saved_slice=true reloaded=200.0 saved=200.0
-[ISSUE34A_CHECK] root_world_time_preserved=true time=201.916011666667
-[ISSUE34A_RESULT] mode=persist_read ok=true passed=9 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
+[ISSUE34A_CHECK] root_world_time_preserved=true time=201.930801333333
+[ISSUE34A_RESULT] mode=persist_read ok=true passed=9 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
 
 exit=0

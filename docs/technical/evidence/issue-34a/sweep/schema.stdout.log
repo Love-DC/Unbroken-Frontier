@@ -39,6 +39,6 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [ISSUE34A_CHECK] schema_bad_written_v1_chunk_missing_trees=true issue34a_bad_v1_chunk_missing_trees
 [ISSUE34A_CHECK] schema_reject_v1_chunk_missing_trees=true modified_chunks[0] ecology payload is missing or invalid
 [ISSUE34A_CHECK] schema_no_partial_v1_chunk_missing_trees=true chunks=1
-[ISSUE34A_RESULT] mode=schema ok=true passed=38 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
+[ISSUE34A_RESULT] mode=schema ok=true passed=38 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
 
 exit=0

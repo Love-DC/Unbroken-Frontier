@@ -16,10 +16,10 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [ISSUE34A_CHECK] cross_chunk_no_duplicate_output=true no west duplicate
 [ISSUE34A_CHECK] unload_reload_keeps_cut_clear=true id=0 growth=0
 [ISSUE34A_CHECK] unload_reload_keeps_wood=true wood=5
-[ISSUE34A_CHECK] streamer_step_and_jump_agree=true step=d535bc2c58d9 jump=d535bc2c58d9
+[ISSUE34A_CHECK] streamer_step_and_jump_agree=true step=11e83687aecd jump=11e83687aecd
 [ISSUE34A_CHECK] streamer_cursor_follows_world_time=true step=200.0 jump=200.0
 [ISSUE34A_CHECK] streamer_replay_never_guessed_a_neighbour=true step=0 jump=0
-[ISSUE34A_CHECK] paused_world_does_not_advance_tree_slices=true clock=200.889->200.889 cursor=200.0->200.0
-[ISSUE34A_RESULT] mode=integration ok=true passed=19 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
+[ISSUE34A_CHECK] paused_world_does_not_advance_tree_slices=true clock=200.913->200.913 cursor=200.0->200.0
+[ISSUE34A_RESULT] mode=integration ok=true passed=19 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
 
 exit=0

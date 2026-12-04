@@ -1,10 +1,10 @@
-APPDATA=E:/UF-issue34A/.workbuddy/tmp/ev-appdata-r4
+APPDATA=E:/UF-issue34A/.workbuddy/tmp/ev-appdata-r5
 PROJ=E:/UF-issue34A/godot
 OUT=E:/UF-issue34A/docs/technical/evidence/issue-34a/sweep
-HEAD=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
+HEAD=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
 engine=4.7.2.stable.official.ed1daf0bf
 --- summary (verdict = exit code + nonzero assertion count) ---
-PASS unit             exit=0   checks=59
+PASS unit             exit=0   checks=73
 PASS integration      exit=0   checks=19
 PASS persist_write    exit=0   checks=6
 PASS migration        exit=0   checks=33

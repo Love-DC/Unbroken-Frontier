@@ -41,7 +41,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [ISSUE34A_CHECK] non_forest_target_cannot_be_seeded=true trees=1
 [ISSUE34A_CHECK] corrupted_target_cannot_be_seeded=true no tree
 [ISSUE34A_CHECK] corrupted_source_cannot_seed=true no tree
-[ISSUE34A_CHECK] unavailable_neighbour_is_not_empty=true unresolved=1
+[ISSUE34A_CHECK] unavailable_neighbour_is_not_empty=true unresolved=20
 [ISSUE34A_CHECK] atomic_reject_leaves_tree=true reason=wood output rejected: corrupt stack data: illegal stack_id
 [ISSUE34A_CHECK] chop_produces_real_wood_log=true wood=3 ground=3
 [ISSUE34A_CHECK] wood_does_not_use_plant_material=true plant.material=0
@@ -60,6 +60,20 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [ISSUE34A_CHECK] v1_payload_migrates_with_save_time=true cursor=300.0
 [ISSUE34A_CHECK] v1_payload_with_cursor_rejected=true v1 + tree_cursor
 [ISSUE34A_CHECK] chunk_version_must_match_root=true root=1 chunk=2
-[ISSUE34A_RESULT] mode=unit ok=true passed=59 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
+[ISSUE34A_CHECK] neighbour_maturity_is_not_fast_forwarded=true jump_slices=4 trees=1 steps_trees=1
+[ISSUE34A_CHECK] neighbour_maturity_replay_established_a_tree=true trees=1 slices=4
+[ISSUE34A_CHECK] unavailable_neighbour_forbids_the_jump=true slices=20 unresolved=20
+[ISSUE34A_CHECK] same_slice_fixture_found=true y=0
+[ISSUE34A_CHECK] same_slice_growth_precedes_dispersal=true seedling=1346826129
+[ISSUE34A_CHECK] immature_neighbour_at_slice_end_still_blocks=true growth=0
+[ISSUE34A_CHECK] tree_cursor_off_slice_boundary_rejected=true cursor=37
+[ISSUE34A_CHECK] tree_cursor_ahead_of_save_time_rejected=true cursor=400 save=100
+[ISSUE34A_CHECK] tree_cursor_negative_fraction_rejected=true cursor=-0.5
+[ISSUE34A_CHECK] tree_cursor_on_boundary_accepted=true cursor=40.0
+[ISSUE34A_CHECK] tree_cursor_origin_sentinel_accepted=true cursor=-1.0
+[ISSUE34A_CHECK] signature_fixture_differs_only_by_the_clock=true ids/growth/roots/cursor equal
+[ISSUE34A_CHECK] signature_tracks_growth_clock=true a=34feee0a b=bb48ac97
+[ISSUE34A_CHECK] growth_clock_changes_the_outcome=true a=74 b=56
+[ISSUE34A_RESULT] mode=unit ok=true passed=73 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
 
 exit=0

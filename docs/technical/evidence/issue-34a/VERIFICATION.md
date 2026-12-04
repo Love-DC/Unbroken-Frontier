@@ -1,4 +1,4 @@
-# Issue #34-A — 树木与木材资源循环：验证报告（第三轮审查修复）
+# Issue #34-A — 树木与木材资源循环：验证报告（第四轮：四项最小修复）
 
 ## 1. 交付标识
 
@@ -8,13 +8,17 @@
 | 隔离工作区 | `E:/UF-issue34A`（独立仓库，未修改 `E:/Unbroken-Frontier`） |
 | 对比工作区 | `E:/UF-issue34A-base`（`git worktree --detach 1c77a111`） |
 | 分支 | `feat/issue-34a-tree-wood`（原分支上修复，**未新建 PR**） |
-| **代码测试 HEAD** | **`49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9`**（`code_head.txt`；此后只追加 `docs/technical/evidence/issue-34a/` 证据提交，代码不再改动） |
+| **代码测试 HEAD** | **`ad3d12549367fd39ed87c369e7c2220b6ead3e2d`**（`code_head.txt`；此后只追加 `docs/technical/evidence/issue-34a/` 证据提交，代码不再改动） |
 | 引擎 | Godot 4.7.2.stable.official.ed1daf0bf（`D:/工具/Godot_v4.7.2-stable_win64_console.exe`） |
 | 总控退出码 | `0`（`sweep.exit` 内容 `EXIT=0`；`sweep.log` 末行 `SWEEP PASS: all 8 stages exited 0 with checks`） |
 
 8 个阶段由 `run_issue34a.sh` 一次性串联执行，判定只看**子进程退出码**与**断言数非零**；日志里的 marker 仅作证据上下文。
 
+> 第三轮的 8 阶段证据归档在 `.workbuddy/tmp/sweep-round3/`，本轮报告只描述第四轮在 `ad3d125` 上的实测。第三轮的三项修复（游标重放、跨 Chunk 种源、schema v2）在本轮全部保持，相关断言仍全绿。
+
 ## 2. 本轮修复（对应第三轮三项审查意见）
+
+> 第四轮的四项最小修复见 §2.4。以下 2.1–2.3 为第三轮内容，本轮未回退。
 
 ### 2.1 扩散时间片：持久化游标 + 完整重放
 
@@ -58,11 +62,75 @@
 
 负向用例先在槽里放一个哨兵区块，再加载坏档，断言 `ok=false` 且 `modified_chunk_count==1 / has_modified_chunk("7,7")` 仍成立 —— 即**没有任何部分替换**（11 个坏档 × 3 条断言 = 33）。
 
+### 2.4 第四轮：四项最小修复（不扩大范围）
+
+#### (1) 邻区未来成熟事件不再被快进跳过
+
+`catch_up()` 的固定点快进原先只问「**本区块**最近的成熟时刻」（`_earliest_maturity`）。跨 Chunk 种源生效后这个前提失效了：一个自己没有任何树的区块会把 `_earliest_maturity` 判成 `INF`，直接跳到 `now`，而隔壁那棵树在 `now` 之前成熟的那些片全部被跳过。
+
+新增 `_earliest_outside_maturity(data, provider, slice_time)`：只扫 chunk 外**一格宽的框**（`SEED_SOURCE_RADIUS = 1`，更远的位置不可能成为本区块内某格的种源；内部格的邻域完全在区块内，已由 `_earliest_maturity` 覆盖），对每个外部格按 provider 在 `slice_time` 时刻的 `growth` 反算成熟时刻，取最小值。快进目标改为 `min(本区块最早成熟, 邻区最早成熟)`。
+
+一个额外的不变量：**邻区不可观测（`available=false`）时禁止快进**，返回当前片时刻。无法观测的邻区树可能在任何时刻成熟，跳过就是猜。
+
+实测（`neighbour_maturity_is_not_fast_forwarded`）：邻区树从幼苗起算，第 5 片（t=120）才成熟；一次 `catch_up(400)` 与逐片推进 20 次签名相同、建树数相同（`jump_slices=4 trees=1 steps_trees=1`）。`unavailable_neighbour_forbids_the_jump` 断言不可观测时确实跑了 20 片而不是 1 片。
+
+#### (2) 同一时间片内先全部生长、再全部播种
+
+`TreeHistoryView._advance_one_slice()` 原先按 chunk key 排序，**每个影子块「先 grow 再 establish」**，然后才轮到下一个。于是先被访问的块去问后访问的块要种源时，读到的是后者**上一片**的 growth —— 一棵恰好在 `slice_time` 成熟的树看不见，结果因此依赖排序。
+
+改成两阶段：先对全部 9 个影子块 `grow_to(slice_time)`，再对全部 9 个跑 `run_establishment_slice`。这样无论正在模拟哪一块，任何 provider 回答描述的都是同一个时刻。
+
+本片新建的幼苗 `growth = GROWTH_SEEDLING (5)`，离成熟 70 很远，因此第二阶段建立的树不可能在同片被别的块当作种源 —— "新个体不能在同一个片当下一轮种源" 这条不变量不需要额外加锁。
+
+实测是成对的正反用例，夹具选在 chunk (8,0) 东边界、由 (9,0) 西边界树供源，且该格第 0 片抽签通过：
+- `same_slice_growth_precedes_dispersal`：邻区树距成熟 6 单位（本片末 64+12=76 ≥ 70），目标格建成（`seedling=1346826129`）。
+- `immature_neighbour_at_slice_end_still_blocks`：只差 13 单位（57+12=69 < 70），同一格必须仍为空。没有这一条，上一条对「任何邻区树都算数」也会通过。
+
+#### (3) v2 `tree_cursor` 是校验过的，不只是「存在」
+
+原实现只检查字段存在、是数字、`>= -1.0`。补上两条重放循环真正依赖的性质：
+
+| 性质 | 为什么必须 | 用例 |
+| --- | --- | --- |
+| 要么是 `-1` 原点哨兵，要么是**片边界**（`ESTABLISHMENT_INTERVAL` 的整数倍） | `catch_up` 每次只加一个 interval，游标若不在网格上，之后每片的 `slice_time` 都会偏，`establishment_salt_for_slice(k)` 随之全错 —— 同一个世界会长出不同森林 | `tree_cursor_off_slice_boundary_rejected`（`37.0`） |
+| 不得**超前于存档时的世界时间** | 存档写于 t=100 却带 `cursor=400`，等于宣称 `(100,400]` 已经模拟过；加载时会跳过这段历史而不是重放 —— 正是游标要防的那个缺陷 | `tree_cursor_ahead_of_save_time_rejected`（`cursor=400 save=100`） |
+
+同时 `-0.5` 这类「负数但又不是 -1」的值被显式拒绝（`tree_cursor_negative_fraction_rejected`），`40.0` 这样的合法边界被接受（`tree_cursor_on_boundary_accepted`），`-1.0` 原点哨兵仍合法（`tree_cursor_origin_sentinel_accepted`）—— 刚生成、还没跑过 catch-up 的区块就是 `-1`，它必须能存能读。
+
+实现细节：`deserialize_ecology()` / `deserialize()` 的 `saved_world_time` 默认值从 `0.0` 改成 `-1.0`（显式"未知"）。原来的 `0.0` 无法与「存档世界时间真的是 0」区分，会让不带该参数的底层调用被静默判为损坏。`WorldSave` 与测试驱动都传真实值，所以上界校验在真实路径上始终生效。**WorldSave 根版本仍然不动（v4）**。
+
+#### (4) `signature()` 纳入生长时钟
+
+只哈希 `tree_id` / `tree_growth` / `tree_roots` / `tree_next_slice` 时，两个状态可以**完全相同地哈希，却在下一片分叉**：`tree_updated` 不同，`grow_to` 算出的 `elapsed` 就不同。
+
+现在把 `tree_updated` 纳入哈希，但只纳入**有效时钟** —— 仍是活的、且 `growth < GROWTH_MAX` 的树的时钟。理由：已经长满的树永远不会再增长，它的时钟不再决定任何事；把它算进去会让一次合法的快进（在跳转点做一次 `grow_to`）与逐片重放哈希不同，而那只是字节差异、没有生态含义。这条在实现时是被测试抓出来的：首版直接哈希整个 `tree_updated` 通道，`neighbour_maturity_is_not_fast_forwarded` 立刻变红（`jump_slices=5 trees=1 steps_trees=1`，树一样但签名不同），改成有效时钟后转绿。
+
+用例：
+- `signature_fixture_differs_only_by_the_clock` —— 先证明两个夹具的 `tree_id` / `tree_growth` / `tree_roots` / `tree_next_slice` **逐字节相同**，唯一差别是 `tree_updated`。
+- `signature_tracks_growth_clock` —— 上述前提下签名必须不同（`a=34feee0a b=bb48ac97`）。
+- `growth_clock_changes_the_outcome` —— 同一 wall time 下，时钟更早的块长出更多 growth，证明这不是「为了签名而签名」。
+
+#### 反向验证（关键）
+
+把 (1) 的快进纳入邻区、（2）的两阶段调度**同时撤销**后，在同一 `APPDATA` 隔离下重跑 `unit`：
+
+```
+[ISSUE34A_RESULT] mode=unit ok=false passed=69 failed=4 exit=2 head=reverted2
+neighbour_maturity_is_not_fast_forwarded=false   jump_slices=1 trees=0 steps_trees=1
+neighbour_maturity_replay_established_a_tree=false  trees=0 slices=1
+unavailable_neighbour_forbids_the_jump=false     slices=1 unresolved=1
+same_slice_growth_precedes_dispersal=false       seedling=0
+```
+
+`jump_slices=1 trees=0` 对 `steps_trees=1` 就是「一次跳跃只处理了 1 片、一棵树都没建成，而逐片推进建成了 1 棵」的直接证据。恢复修复后同一命令回到 `passed=73 failed=0 exit=0`。撤销版 stdout/stderr 存在 `negative_validation/`。
+
+---
+
 ## 3. 阶段测试与完整退出码
 
 | 阶段 | 内容 | 断言数 | 退出码 | 证据 |
 | --- | --- | ---: | ---: | --- |
-| `unit` | 时间片游标、跳跃等价、跨 Chunk 种源、生命周期、chunk 级 schema | 59 | **0** | `sweep/unit.stdout.log`, `.exit` |
+| `unit` | 时间片游标、跳跃等价、跨 Chunk 种源、生命周期、chunk 级 schema、**第四轮四项修复** | 73 | **0** | `sweep/unit.stdout.log`, `.exit` |
 | `integration` | 真实调度/导航/预留/工作周期、跨区块卸载重载、流式 vs 跳跃 | 19 | **0** | `sweep/integration.stdout.log`, `.exit` |
 | `persist_write` | 真实场景推进生态并砍伐写槽 | 6 | **0** | `sweep/persist_write.stdout.log`, `.exit` |
 | `migration` | 真实 v4 档 → pre-tree 旧档；v1 子 schema 迁移（腐化 + 地形 + 全状态） | 33 | **0** | `sweep/migration.stdout.log`, `.exit` |
@@ -70,7 +138,9 @@
 | `persist_read` | **新 Godot 进程**，同槽读回（含游标续跑） | 9 | **0** | `sweep/persist_read.stdout.log`, `.exit` |
 | `shot` | 真实窗口 1280×720 截图 | 10 | **0** | `sweep/shot.stdout.log`, `.exit` |
 | `regression` | 既有 15 套，命令参数不变 | 15/15 套（819 条） | **0** | `sweep/regression.log`, `sweep/regression/*.exit` |
-| **总计** | | **174 新增断言 + 15 套回归** | **0** | `sweep.log` |
+| **总计** | | **188 断言 + 15 套回归** | **0** | `sweep.log` |
+
+第四轮新增 14 条断言（`unit` 59 → 73），全部集中在 §2.4 的四项修复上；其余阶段断言数与第三轮**逐条相同**，说明修复没有以删改既有断言为代价。
 
 `run_issue34a.sh` 本轮同时修掉一个**脚本**缺陷：它原先用 `$(dirname "$0")` 拼回归脚本路径，而脚本在开头 `cd "$PROJ"`，相对路径调用时该路径失效（上一版会得到 `exit=127`）。现在开头就把自身目录解析成绝对路径 `SELF_DIR`，并在回归脚本不存在时 `FATAL ... exit 2` 硬失败，不再可能把「找不到脚本」伪装成阶段失败。本次 sweep 就是用**相对路径**调用脚本跑出来的，已覆盖该修复。
 
@@ -84,7 +154,7 @@
 | 按游标补算**所有**未处理时间片 | `jump_replays_every_slice=true established=139 slices=20 cursor=400.0`（一次跳到 t=400 共重放 20 片，而不是抽一次签） |
 | 每片按确定性规则执行 | 盐只由 `k` 决定（`establishment_salt_for_slice(k)`），见 `same_slice_fixture_found=true source=(2, 16)` |
 | 多片连续推进 = 一次跳跃 | `jump_and_steps_establish_the_same_trees=true stepped=162 jumped=162` |
-| 整条链路（流式）也等价 | `streamer_step_and_jump_agree=true step=d535bc2c58d9 jump=d535bc2c58d9`（**签名逐字节相同**，签名含游标） |
+| 整条链路（流式）也等价 | `streamer_step_and_jump_agree=true step=11e83687aecd jump=11e83687aecd`（**签名逐字节相同**，签名含游标与有效生长时钟） |
 | 卸载 / 保存 / 重载 / 补算 = 持续加载 | `unload_reload_matches_continuous=true cursor=400.0 slices=14`、`restart_resumes_cursor_at_or_after_saved_slice=true reloaded=200.0 saved=200.0` |
 | 同 seed / 同初始状态 / 同最终 `world_time` ⇒ 同分布 | `chunk_load_order_independent=true ab=[1, 6] ba=[1, 6]`、`unload_reload_matches_continuous`、`streamer_step_and_jump_agree`（三者均比对签名或逐格树集合） |
 | 生长 / 种源扩散 / 持久化时间一致 | `saved_chunk_carries_disperal_cursor=true file=200.0 written=200.0`、`streamer_cursor_follows_world_time=true step=200.0 jump=200.0` |
@@ -114,23 +184,23 @@
 `head=` 为代码测试 HEAD 全 40 位（日志原样）：
 
 ```
-[ISSUE34A_RESULT] mode=unit ok=true passed=59 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
-[ISSUE34A_RESULT] mode=integration ok=true passed=19 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
-[ISSUE34A_RESULT] mode=persist_write ok=true passed=6 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
-[ISSUE34A_RESULT] mode=migration ok=true passed=33 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
-[ISSUE34A_RESULT] mode=schema ok=true passed=38 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
-[ISSUE34A_RESULT] mode=persist_read ok=true passed=9 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
-[ISSUE34A_RESULT] mode=shot ok=true passed=10 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
+[ISSUE34A_RESULT] mode=unit ok=true passed=73 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
+[ISSUE34A_RESULT] mode=integration ok=true passed=19 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
+[ISSUE34A_RESULT] mode=persist_write ok=true passed=6 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
+[ISSUE34A_RESULT] mode=migration ok=true passed=33 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
+[ISSUE34A_RESULT] mode=schema ok=true passed=38 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
+[ISSUE34A_RESULT] mode=persist_read ok=true passed=9 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
+[ISSUE34A_RESULT] mode=shot ok=true passed=10 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
 REGRESSION PASS: all 15 suites exited 0
 SWEEP PASS: all 8 stages exited 0 with checks
 ```
 
-时间片等价（三条互相独立的证据链，签名均含游标 `tree_next_slice`）：
+时间片等价（三条互相独立的证据链，签名包含游标 `tree_next_slice` 与有效生长时钟）：
 
 ```
 [ISSUE34A_CHECK] jump_and_steps_establish_the_same_trees=true stepped=162 jumped=162
 [ISSUE34A_CHECK] unload_reload_matches_continuous=true cursor=400.0 slices=14
-[ISSUE34A_CHECK] streamer_step_and_jump_agree=true step=d535bc2c58d9 jump=d535bc2c58d9
+[ISSUE34A_CHECK] streamer_step_and_jump_agree=true step=11e83687aecd jump=11e83687aecd
 [ISSUE34A_CHECK] streamer_cursor_follows_world_time=true step=200.0 jump=200.0
 ```
 
@@ -141,7 +211,26 @@ SWEEP PASS: all 8 stages exited 0 with checks
 [ISSUE34A_CHECK] negative_border_seeded_across_chunks=true id=1240374201
 [ISSUE34A_CHECK] vertical_border_seeded_across_chunks=true id=484370509
 [ISSUE34A_CHECK] chunk_load_order_independent=true ab=[1, 6] ba=[1, 6]
-[ISSUE34A_CHECK] unavailable_neighbour_is_not_empty=true unresolved=1
+[ISSUE34A_CHECK] unavailable_neighbour_is_not_empty=true unresolved=20
+```
+
+第四轮四项修复：
+
+```
+[ISSUE34A_CHECK] neighbour_maturity_is_not_fast_forwarded=true jump_slices=4 trees=1 steps_trees=1
+[ISSUE34A_CHECK] neighbour_maturity_replay_established_a_tree=true trees=1 slices=4
+[ISSUE34A_CHECK] unavailable_neighbour_forbids_the_jump=true slices=20 unresolved=20
+[ISSUE34A_CHECK] same_slice_growth_precedes_dispersal=true seedling=1346826129
+[ISSUE34A_CHECK] immature_neighbour_at_slice_end_still_blocks=true growth=0
+[ISSUE34A_CHECK] tree_cursor_off_slice_boundary_rejected=true cursor=37
+[ISSUE34A_CHECK] tree_cursor_ahead_of_save_time_rejected=true cursor=400 save=100
+[ISSUE34A_CHECK] tree_cursor_negative_fraction_rejected=true cursor=-0.5
+[ISSUE34A_CHECK] tree_cursor_on_boundary_accepted=true cursor=40.0
+[ISSUE34A_CHECK] tree_cursor_origin_sentinel_accepted=true cursor=-1.0
+[ISSUE34A_CHECK] signature_fixture_differs_only_by_the_clock=true ids/growth/roots/cursor equal
+[ISSUE34A_CHECK] signature_tracks_growth_clock=true a=34feee0a b=bb48ac97
+[ISSUE34A_CHECK] growth_clock_changes_the_outcome=true
+[ISSUE34A_CHECK] same_slice_fixture_found=true
 ```
 
 ## 6. 截图（真实窗口，1280×720）
@@ -194,14 +283,14 @@ SWEEP PASS: all 8 stages exited 0 with checks
 ## 10. 证据链接与复现
 
 - **PR #38**（原 PR，未新建、未合并）：https://github.com/Love-DC/Unbroken-Frontier/pull/38
-- 代码提交：`49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9`
+- 代码提交：`ad3d12549367fd39ed87c369e7c2220b6ead3e2d`
 - 复现（脚本已支持相对路径调用）：
 
 ```bash
 APPDATA="<tmp>/ev-appdata" \
 PROJ="E:/UF-issue34A/godot" \
 OUT="E:/UF-issue34A/docs/technical/evidence/issue-34a/sweep" \
-HEAD_VALUE=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9 \
+HEAD_VALUE=ad3d12549367fd39ed87c369e7c2220b6ead3e2d \
 bash docs/technical/evidence/issue-34a/run_issue34a.sh
 ```
 

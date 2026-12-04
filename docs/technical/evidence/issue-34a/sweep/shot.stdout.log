@@ -12,6 +12,6 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [ISSUE34A_CHECK] shot_wood_on_ground=true wood.log=4
 [ISSUE34A_CHECK] shot_03_cross_chunk_tree=true E:/UF-issue34A/docs/technical/evidence/issue-34a/sweep/shots/03_cross_chunk_tree.png
 [ISSUE34A_CHECK] shot_cross_chunk_planted=true (32, 5)
-[ISSUE34A_RESULT] mode=shot ok=true passed=10 failed=0 exit=0 head=49eb27be0d398b82cbb4e4a1e7e003e966f3ecd9
+[ISSUE34A_RESULT] mode=shot ok=true passed=10 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
 
 exit=0

@@ -11,12 +11,12 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] auto_mine_produced ore=2 ground=1
 [PASS] auto_mine_keeps_claim_while_working worker-a
 [PASS] mining_disable_accepted 
-[PASS] disable_stops_running_job state=idle owner='' notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "mining disabled", "t": 1.90892533333332 }]
+[PASS] disable_stops_running_job state=idle owner='' notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "mining disabled", "t": 1.92061699999999 }]
 [PASS] disable_blocks_new_claim {  }
 [PASS] research_fixture_ready { "ok": true, "id": "building:1", "error": "" }
 [PASS] auto_research_claimed claims=1 owner=worker-a tech=deep_drilling
 [PASS] auto_research_uses_path path_active=true len=2
-[PASS] auto_research_completed unlocked=true owner='' notes=[{ "id": "worker-a", "text": "no work available", "t": 0.005807 }, { "id": "worker-a", "text": "research complete", "t": 0.998029 }]
+[PASS] auto_research_completed unlocked=true owner='' notes=[{ "id": "worker-a", "text": "no work available", "t": 0.007154 }, { "id": "worker-a", "text": "research complete", "t": 1.009153 }]
 [PASS] priority_lower_number_wins research_owner=worker-a mining_owner=
 [PASS] priority_falls_back_to_mining mining_owner=worker-a
 [PASS] cost_beats_key_when_nearer near_owner=worker-a far_owner= cost=1.00
@@ -29,13 +29,13 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] approach_probes_are_charged calls=3 samples=1 owner=worker-a
 [PASS] dispatch_path_calls_bounded calls=11 samples=11 cap=12 claims=2
 [PASS] claimed_targets_cost_no_path_calls first_calls=1 second_calls=0 claims=1
-[PASS] unreachable_candidate_keeps_reason claims=0 calls=4 notes=[{ "id": "worker-a", "text": "no work available", "t": 0.006531 }, { "id": "worker-a", "text": "unreachable: target_blocked: dynamic", "t": 0.824068 }]
+[PASS] unreachable_candidate_keeps_reason claims=0 calls=4 notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "unreachable: target_blocked: dynamic", "t": 0.780046 }]
 [PASS] ranking_incomplete_after_partial_measure planted=10 samples=6 unmeasured=4 incomplete=1 note='ranking incomplete: path call budget exhausted'
 [PASS] assigned_keeps_ranking_incomplete claims=1 state=moving to work cost=1.41 ranking='ranking incomplete: path call budget exhausted'
 [PASS] partial_ranking_stats_explicit reason='ranking incomplete: path call budget exhausted' calls=6 cap=12
 [PASS] single_claim_single_worker claims=1 owner=worker-a other_auto=false
 [PASS] no_duplicate_claim_on_retry { "mine:3,1": "worker-a" }
-[PASS] stale_memory_claims_then_releases cleared=true memory=2 claimed=true released=true notes=[{ "id": "worker-a", "text": "no work available", "t": 0.012452 }, { "id": "worker-a", "text": "ore target is no longer minable: memory refreshed", "t": 0.811238 }]
+[PASS] stale_memory_claims_then_releases cleared=true memory=2 claimed=true released=true notes=[{ "id": "worker-a", "text": "no work available", "t": 0.012285 }, { "id": "worker-a", "text": "ore target is no longer minable: memory refreshed", "t": 0.801831 }]
 [PASS] stale_target_not_retried retried=false failures=1
 [PASS] fog_ore_not_scheduled planted=true memory_ore=0 claims=0
 [PASS] live_ore_not_read_behind_fog live_remaining=5
@@ -50,16 +50,16 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] research_path_around_wall owner=worker-a len=9 walkable=true tiles=[(1, 1), (2, 2), (3, 3), (4, 3), (5, 3), (6, 3), (7, 2), (8, 2), (9, 2)]
 [PASS] dynamic_block_replans_or_stops blocked=true replans=0 failure='target_blocked: dynamic' active=false walkable=false
 [PASS] path_failure_stops_work claimed=1 mine_owner=true blocked=true released=true state=idle
-[PASS] path_failure_keeps_reason notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.77856 }]
+[PASS] path_failure_keeps_reason notes=[{ "id": "worker-a", "text": "no work available", "t": 0.006901 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.80374966666667 }]
 [PASS] path_failure_no_remote_ore ore=4->4 ground=0->0
-[PASS] remote_commit_refused working=true ore=4->4 failures=1 state=moving to work notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "not adjacent to the ore tile", "t": 1.116565 }]
+[PASS] remote_commit_refused working=true ore=4->4 failures=1 state=moving to work notes=[{ "id": "worker-a", "text": "no work available", "t": 0.006899 }, { "id": "worker-a", "text": "not adjacent to the ore tile", "t": 1.119479 }]
 [PASS] research_path_failure_stops_work bench=true claimed=1 tech_owner=true blocked=true released=true
-[PASS] research_path_failure_no_progress seconds=0.000->0.000 notes=[{ "id": "worker-a", "text": "no work available", "t": 0.006901 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.710162 }]
+[PASS] research_path_failure_no_progress seconds=0.000->0.000 notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.713024 }]
 [PASS] manual_path_failure_stops_work ordered=true owner=true blocked=true released=true state=idle
-[PASS] manual_path_failure_keeps_reason notes=[{ "id": "worker-a", "text": "no work available", "t": 0.020406 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.705439 }]
+[PASS] manual_path_failure_keeps_reason notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.700576 }]
 [PASS] manual_path_failure_no_ore ore=4->4 ground=0->0
 [PASS] manual_research_path_failure_stops_work ok=true owner=true blocked=true released=true
-[PASS] manual_research_path_failure_keeps_reason notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.751732 }]
+[PASS] manual_research_path_failure_keeps_reason notes=[{ "id": "worker-a", "text": "no work available", "t": 0.009338 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.759355 }]
 [PASS] manual_research_path_failure_no_progress seconds=0.000->0.000
 [PASS] manual_mining_reserves_target ordered=true manualA=true owner=worker-a claims=1 autoB=false
 [PASS] manual_mining_no_double_claim second=false owner=worker-a manualB=false
