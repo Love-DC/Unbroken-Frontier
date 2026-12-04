@@ -753,7 +753,7 @@ func deserialize(data: Variant) -> bool:
 			# building. Reconstruct the bill and the clock from the type table so
 			# a migrated colony is indistinguishable from one built today.
 			if record.has("state") or record.has("delivered") or record.has("progress"):
-				return _reject("buildings[%d] is a legacy record carrying v2 lifecycle fields" % i)
+				return _reject("buildings[%d] is a legacy record carrying lifecycle fields from a newer generation" % i)
 			var legacy_bill: Dictionary = BuildingTypesScript.build_materials(type_id)
 			var legacy_items: Array = legacy_bill.keys()
 			legacy_items.sort()

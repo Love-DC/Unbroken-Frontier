@@ -3,7 +3,9 @@ extends Node
 ## MVP-03-B verification driver: build materials actually reach a blueprint.
 ##
 ## Modes (pass with `-- --uf-haul-mode=`):
-##   full   in-scene suite: conservation, delivery, interruption, persistence
+##   full     in-scene suite: conservation, delivery, interruption, persistence
+##   prepare  write a supplied-site save and record what it should look like
+##   verify   separate process: --uf-autoload-save reads that slot back
 ##   (default is full)
 ##
 ## The whole suite is written around ONE invariant: across the ground pile, the
@@ -35,6 +37,7 @@ const CARRIER: String = "Colonist0"
 ## 16px tiles at zoom 1 make a 2x2 blueprint a 32px smudge. Evidence screenshots
 ## zoom so the thing they claim to show is actually visible.
 const SHOT_ZOOM: float = 5.0
+const RESTART_REPORT_PATH: String = "user://mvp03b_haul_restart_report.json"
 
 var _controller: Node = null
 var _mode: String = "full"
@@ -54,7 +57,13 @@ func _ready() -> void:
 
 
 func _dispatch() -> void:
-	await _run_full()
+	match _mode:
+		"prepare":
+			await _run_prepare()
+		"verify":
+			await _run_verify()
+		_:
+			await _run_full()
 
 
 # --------------------------------------------------------------------- suite
@@ -244,6 +253,89 @@ func _run_atomicity_checks() -> void:
 		"still exactly the bill")
 
 
+# ------------------------------------------------- cross-process save / load
+
+## Leave the world in the state a player would exit from: a supplied site, a
+## colonist still holding the leftover load, then quit. Nothing is asserted
+## about the reload here - that is the other process's job.
+func _run_prepare() -> void:
+	var slot: String = str(_controller.call("session_slot"))
+	_clear_slot(slot)
+	_check("prepare_world_started", bool(_controller.call("start_new_world", slot)), "fresh world")
+	await _wait_frames(24)
+	_prepare_carrier()
+	_controller.call("choose_building", BuildingTypesScript.TYPE_WOOD_WALL)
+	var placed: Dictionary = _controller.call("place_blueprint_at", SITE)
+	var site_id: String = str(placed.get("id", ""))
+	_controller.call("toggle_architect")
+	_check("prepare_blueprint_placed", bool(placed.get("ok", false)), str(placed))
+	var seeded: Dictionary = await _seed_pile(PILE, SEED_TOTAL)
+	_check("prepare_pile_seeded", bool(seeded.get("ok", false)), str(seeded))
+	var delivered: bool = await _wait_until(func() -> bool:
+		return int((_controller.call("building_delivered_materials", site_id) as Dictionary)
+			.get(ItemTypesScript.ID_WOOD_LOG, 0)) >= WALL_BILL, 2400)
+	_check("prepare_materials_delivered", delivered, "site=%s" % site_id)
+
+	_check("prepare_save_ok", bool(_controller.call("save_slot", slot)),
+		str(_controller.call("last_save_error")))
+	var totals: Dictionary = _totals(site_id, PILE)
+	_report["expected"] = {
+		"slot": slot,
+		"site_id": site_id,
+		"delivered": totals["delivered"],
+		"carried": totals["carried"],
+		"total": totals["total"],
+	}
+	_write_report(RESTART_REPORT_PATH + ".prepare")
+	_report["ok"] = _all_checks_ok()
+	_print_summary("MVP03B_HAUL_PREPARE")
+	get_tree().quit(0 if bool(_report["ok"]) else 2)
+
+
+## A fresh process reads the slot back. Everything here is compared against the
+## numbers the prepare run actually wrote, not against constants, so a change in
+## the bill or the pile cannot quietly make this test agree with itself.
+func _run_verify() -> void:
+	var autoload_result: Dictionary = _controller.get("session_autoload_result")
+	_check("verify_autoload_ok", bool(autoload_result.get("ok", false)),
+		str(autoload_result.get("error", "")))
+	_check("verify_migrated_from", int(autoload_result.get("migrated_from_version", -1)) == 0,
+		"v%d native load" % ColonyStateScript.SCHEMA_VERSION)
+
+	var expected: Dictionary = _read_report(RESTART_REPORT_PATH + ".prepare").get("expected", {})
+	var site_id: String = str(expected.get("site_id", ""))
+	_check("verify_expected_available", site_id != "", str(expected))
+
+	_check("verify_site_is_blueprint",
+		str(_controller.call("building_state_of", site_id)) == "blueprint",
+		str(_controller.call("building_state_of", site_id)))
+	_check("verify_site_is_supplied", bool(_controller.call("is_building_supplied", site_id)),
+		str(_controller.call("building_missing_materials", site_id)))
+	_check("verify_delivered_restored",
+		int((_controller.call("building_delivered_materials", site_id) as Dictionary)
+			.get(ItemTypesScript.ID_WOOD_LOG, -1)) == int(expected.get("delivered", -2)),
+		"delivered=%s expected=%s" % [
+			str(_controller.call("building_delivered_materials", site_id)),
+			str(expected.get("delivered", -2))])
+	_check("verify_cargo_restored",
+		int(_controller.call("carried_count_of", CARRIER)) == int(expected.get("carried", -2)),
+		"carried=%d expected=%d" % [
+			int(_controller.call("carried_count_of", CARRIER)), int(expected.get("carried", -2))])
+	# The bill arrived once and only once: the wall is supplied, not triple-fed.
+	_check("verify_bill_not_double_counted",
+		int((_controller.call("building_delivered_materials", site_id) as Dictionary)
+			.get(ItemTypesScript.ID_WOOD_LOG, 0)) == WALL_BILL,
+		"still exactly the bill")
+	_check("verify_nothing_finished_while_away",
+		str(_controller.call("building_state_of", site_id)) == "blueprint",
+		"a save is not a construction crew")
+
+	_report["ok"] = _all_checks_ok()
+	_write_report(RESTART_REPORT_PATH + ".verify")
+	_print_summary("MVP03B_HAUL_VERIFY")
+	get_tree().quit(0 if bool(_report["ok"]) else 2)
+
+
 # ------------------------------------------------------------------- helpers
 
 ## One colonist, hauling only. The other jobs are switched off so a passing test
@@ -345,6 +437,23 @@ func _wait_until(predicate: Callable, max_frames: int = 600) -> bool:
 		if bool(predicate.call()):
 			return true
 	return false
+
+
+func _read_report(path: String) -> Dictionary:
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+func _write_report(path: String) -> void:
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(_report, "  "))
+	f.close()
 
 
 func _slot_dir(slot: String) -> String:
