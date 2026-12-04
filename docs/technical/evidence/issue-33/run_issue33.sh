@@ -24,7 +24,11 @@ OUT="${OUT:-$SCRIPT_DIR/issue33}"
 ISO="${ISO:-/tmp/uf-issue33}"
 SLOT="${SLOT:-issue33_gui}"
 
-mkdir -p "$OUT" "$ISO"
+mkdir -p "$OUT" "$ISO" "$ISO/appdata"
+# Isolate user:// for *every* stage, not just the regression sweep: Godot writes
+# its own log into user://logs and rotates five of them, which would otherwise
+# touch the real player profile.
+export APPDATA="$ISO/appdata"
 cd "$PROJ" || exit 1
 
 HEAD="$(git -C .. rev-parse HEAD)"

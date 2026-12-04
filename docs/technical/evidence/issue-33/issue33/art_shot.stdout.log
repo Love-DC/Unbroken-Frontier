@@ -1,0 +1,18 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[ART_CHECK] shot_01_main_menu=true E:/Unbroken-Frontier-33/docs/technical/evidence/issue-33/issue33/shots/01_main_menu.png
+[ART_CHECK] shot_menu_loaded=true res://scenes/menus/main_menu/main_menu.tscn
+[ART_CHECK] shot_menu_entry_button=true NewGameButton
+[ART_CHECK] shot_entered_colony=true res://scenes/game/colony_world.tscn
+[ART_CHECK] shot_world_has_art=true terrain atlas
+[ART_CHECK] shot_02_colony_terrain=true E:/Unbroken-Frontier-33/docs/technical/evidence/issue-33/issue33/shots/02_colony_terrain.png
+[ART_CHECK] shot_03_terrain_closeup=true E:/Unbroken-Frontier-33/docs/technical/evidence/issue-33/issue33/shots/03_terrain_closeup.png
+[ART_CHECK] shot_04_fog_edge=true E:/Unbroken-Frontier-33/docs/technical/evidence/issue-33/issue33/shots/04_fog_edge.png
+[ART_CHECK] shot_bench_placed=true { "ok": true, "id": "building:1", "error": "" }
+[ART_CHECK] shot_bench_sprite=true sprites=1
+[ART_CHECK] shot_05_research_bench=true E:/Unbroken-Frontier-33/docs/technical/evidence/issue-33/issue33/shots/05_research_bench.png
+[ART_RESULT] mode=shot ok=true passed=11 failed=0 exit=0 head=8e5887567de116dfdb784213a4921cd9861c4b4d
+
+exit=0

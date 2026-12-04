@@ -1,0 +1,16 @@
+HEAD=8e5887567de116dfdb784213a4921cd9861c4b4d
+PROJ=/e/Unbroken-Frontier-33/godot
+OUT=/e/Unbroken-Frontier-33/docs/technical/evidence/issue-33/issue33
+ISO=E:/UF-iso/issue33-fixed
+engine=4.7.2.stable.official.ed1daf0bf
+[PASS] art_unit exit=0
+[PASS] art_scene exit=0
+[PASS] art_shot exit=0
+[PASS] regression exit=0
+--- summary (verdict = child exit code, not log text) ---
+PASS art_scene    exit=0
+PASS art_shot     exit=0
+PASS art_unit     exit=0
+PASS regression   exit=0
+ISSUE33 SWEEP PASS: all 4 stages exited 0 (head=8e5887567de116dfdb784213a4921cd9861c4b4d)
+SWEEP_EXIT=0

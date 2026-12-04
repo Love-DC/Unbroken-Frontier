@@ -1,0 +1,56 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ART_CHECK] scene_world_present=true colony_world.tscn instance
+[ART_CHECK] scene_terrain_layer=true TileMapLayer
+[ART_CHECK] scene_has_building_layer=true BuildingLayer
+[ART_CHECK] scene_terrain_uses_art=true real atlas
+[ART_CHECK] scene_tilemap_nearest_filter=true filter=1
+[ART_CHECK] scene_chunks_painted=true tile (1,1) painted
+[ART_CHECK] visible_tile_has_terrain=true terrain=2
+[ART_CHECK] visible_row_is_terrain=true row=2 terrain=2
+[ART_CHECK] visible_variant_matches_formula=true painted=0 formula=0
+[ART_CHECK] visible_coords_shape=true (0, 2)
+[ART_CHECK] visible_kind_normal=true normal
+[ART_CHECK] scene_fog_present=true FogController
+[ART_CHECK] unexplored_tile_painted=true tile (74, 74)
+[ART_CHECK] unexplored_tile_is_black=true state=0
+[ART_CHECK] unexplored_row_is_fog_row=true row=6
+[ART_CHECK] unexplored_kind=true unexplored
+[ART_CHECK] unexplored_has_no_variant=true (0, 6)
+[ART_CHECK] unexplored_hides_terrain_id=true 6/6
+[ART_CHECK] explored_state_is_dim_source=true state=1
+[ART_CHECK] explored_row_is_dim_row=true row=9 expect 9
+[ART_CHECK] explored_kind_dim=true dim
+[ART_CHECK] explored_variant_stable=true painted=0 formula=0
+[ART_CHECK] explored_uses_remembered_terrain=true row=11
+[ART_CHECK] reload_sample_available=true 16/16 tiles painted
+[ART_CHECK] reload_chunk_unloaded=true old chunk erased after camera jump
+[ART_CHECK] reload_chunk_reloaded=true old chunk repainted
+[ART_CHECK] reload_variants_identical=true 0/16 changed []
+[ART_CHECK] negative_tiles_painted=true tile (-115, -115)
+[ART_CHECK] negative_tiles_visible=true state=2
+[ART_CHECK] negative_tiles_checked=true 25 visible tiles, 0 black
+[ART_CHECK] negative_rows_are_terrain=true 0 rows outside expectation
+[ART_CHECK] negative_variants_follow_formula=true 0 mismatches
+[ART_CHECK] negative_reload_stable=true 0/9 changed
+[ART_CHECK] only_bench_placeable=true ["research_bench"]
+[ART_CHECK] wood_wall_not_placeable=true candidate art only
+[ART_CHECK] wood_door_not_placeable=true candidate art only
+[ART_CHECK] building_layer_is_sprite_view=true BuildingLayer
+[ART_CHECK] bench_has_texture=true research_bench.png
+[ART_CHECK] bench_texture_path=true res://assets/art/buildings/research_bench.png
+[ART_CHECK] bench_not_fallback_rect=true no coloured rect
+[ART_CHECK] candidates_registered_not_painted=true ["wood_door", "wood_wall"]
+[ART_CHECK] bench_place_ok=true { "ok": true, "id": "building:1", "error": "" }
+[ART_CHECK] bench_drawn=true drawn=1
+[ART_CHECK] bench_drawn_with_sprite=true sprites=1
+[ART_CHECK] bench_sprite_path_used=true ["res://assets/art/buildings/research_bench.png"]
+[ART_CHECK] bench_drawn_at_origin=true [(-114, -117)]
+[ART_CHECK] bench_rect_matches_footprint=true [P: (-1824.0, -1872.0), S: (32.0, 16.0)]
+[ART_CHECK] bench_texture_is_4x=true 128x64
+[ART_CHECK] bench_interact_tile_south=true (-114, -116)
+[ART_CHECK] bench_sprite_does_not_cover_interact=true rect=[P: (-1824.0, -1872.0), S: (32.0, 16.0)] station=(-114, -116)
+[ART_RESULT] mode=scene ok=true passed=50 failed=0 exit=0 head=8e5887567de116dfdb784213a4921cd9861c4b4d
+
+exit=0
