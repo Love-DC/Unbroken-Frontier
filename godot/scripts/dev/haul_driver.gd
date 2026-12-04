@@ -32,6 +32,9 @@ const INTERRUPT_SEED: int = 7
 const WALL_BILL: int = 2
 
 const CARRIER: String = "Colonist0"
+## 16px tiles at zoom 1 make a 2x2 blueprint a 32px smudge. Evidence screenshots
+## zoom so the thing they claim to show is actually visible.
+const SHOT_ZOOM: float = 5.0
 
 var _controller: Node = null
 var _mode: String = "full"
@@ -282,10 +285,16 @@ func _totals(site_id: String, pile: Vector2i) -> Dictionary:
 	}
 
 
-## Park the camera on the build site. Rendering only: vision and simulation are
+## Park the camera on the build site and zoom in until a 2x2 footprint reads as
+## something larger than a dot. Rendering only: vision and simulation are
 ## untouched, so a screenshot cannot change the result it is recording.
 func _focus(tile: Vector2i) -> void:
+	# The pinned architect cursor draws a highlight disc right on the site, which
+	# is exactly the tile the screenshot is about. Release it first; placement
+	# already happened, so nothing in the run depends on it.
+	_controller.call("clear_architect_cursor")
 	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(tile))
+	_controller.call("debug_set_camera_zoom", SHOT_ZOOM)
 
 
 ## Evidence screenshots are opt-in (--uf-haul-shot-prefix=). A headless run has
