@@ -8,7 +8,8 @@
 | 隔离工作区 | `E:/UF-issue34A`（独立仓库，不修改 `E:/Unbroken-Frontier`） |
 | 对比工作区 | `E:/UF-issue34A-base`（`git worktree --detach 1c77a111`） |
 | 分支 | `feat/issue-34a-tree-wood` |
-| **代码测试 HEAD** | **`7494fe09aada1b371167acf0e693d31489dd34f8`** |
+| **代码测试 HEAD** | **`7494fe09aada1b371167acf0e693d31489dd34f8`**（后续只追加证据提交，代码不再改动） |
+| 分支最终 HEAD | 见 PR head（随证据提交推进） |
 | 引擎 | Godot 4.7.2.stable.official.ed1daf0bf（`D:/工具/Godot_v4.7.2-stable_win64_console.exe`） |
 | 总控退出码 | `SWEEP_EXIT=0`（`sweep.exit`，`sweep.log` 末行 `SWEEP PASS: all 6 stages exited 0 with checks`） |
 
@@ -94,7 +95,7 @@ SWEEP PASS: all 6 stages exited 0 with checks
 
 ## 7. 证据链接
 
-- **PR #38**：https://github.com/Love-DC/Unbroken-Frontier/pull/38 （open / 非 Draft / mergeable clean / merged=false；base `1c77a111`，head `bca0b38`）
-- GitHub 提交 HEAD：代码 `7494fe09aada1b371167acf0e693d31489dd34f8` 与分支最终 `bca0b38e9b75d5a9e127682e34ecacd9808d544b`，均与本地 SHA 完全一致。
+- **PR #38**：https://github.com/Love-DC/Unbroken-Frontier/pull/38 （open / 非 Draft / mergeable clean / merged=false；base `1c77a111`；head 以 PR 页面为准，证据提交会推进该指针）
+- GitHub 代码提交 `7494fe09aada1b371167acf0e693d31489dd34f8` 与本地 SHA 完全一致；后续证据提交同样逐 SHA 推送。
 - 本地代码 HEAD：`7494fe09aada1b371167acf0e693d31489dd34f8`。
 - 复现命令：`APPDATA=<tmp> PROJ=E:/UF-issue34A/godot OUT=<evidence>/issue-34a/sweep HEAD_VALUE=7494fe09... bash docs/technical/evidence/issue-34a/run_issue34a.sh`。
