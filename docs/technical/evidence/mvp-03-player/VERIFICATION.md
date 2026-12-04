@@ -1,6 +1,6 @@
 # MVP-03 阶段三 / 最终验收：第一条可玩的殖民地建造循环
 
-- 代码 HEAD：`007337fcaa2f329bab04908f0bf3e2de060a3659`
+- 代码 HEAD：`629d7692409484d907489208155d1af3a444b7d1`（当前；第 1–7 节历史证据的 HEAD 为 `007337fcaa2f329bab04908f0bf3e2de060a3659`，见第 8 节）
 - 分支：`feat/mvp-03-build`（工作区 `E:/UF-mvp03`，独立于主工作区 `E:/Unbroken-Frontier`）
 - 环境：Godot `v4.7.2.stable.official.ed1daf0bf`，Windows
 - 基线：`abf9bb0`（阶段三玩家 HUD 第一版）、`b5c8830`（MVP-03-C 证据）
@@ -174,3 +174,21 @@ APPDATA="E:/UF-mvp03/.ufapp/regress" "$G" --headless --path . \
 
 `full` 与 `verify` 必须**串行**且共用同一个 `APPDATA`，否则两个进程会争用
 `user://mvp03_acceptance_report.json`。
+
+---
+
+## 8. 后续增量：PR #37 精确物品回滚对齐（HEAD `629d769`）
+
+上表与本文件第 1–7 节记录的是 `007337f` 的完整验收。此后在同分支上做了一个
+**局部事务恢复修复**，代码 HEAD 更新为
+`629d7692409484d907489208155d1af3a444b7d1`。修复把 PR #37 的
+`ChunkData.capture_item_group()` / `restore_item_group()` 与
+`ChunkStreamer.capture_ground_items_at()` / `restore_ground_items_at()` 移植进来，
+`pickup_from_tile()` / `drop_cargo_for()` 在台账失败时用精确快照恢复，
+不再用加回/移除数量。ColonyState v3 与 WorldSave 根版本未变，
+树木、木材、Architect、建造、施工和研究流程未改。
+
+复验结果（隔离 APPDATA，完整证据见 `../mvp-03-restore-fix/VERIFICATION.md`）：
+cargo unit 49/0、scene 117/0、persist_write 7/0、persist_read 6/0；
+图形窗口最终验收 42/42、新进程读档 9/9；搬运 31/31、施工 66/66、
+02C 建筑/研究 headless 201/201。本轮按任务书未重跑全部 819 条历史回归。
