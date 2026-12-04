@@ -47,6 +47,16 @@ const TILE_CROSS := Vector2i(33, 2)
 const TILE_DUMP := Vector2i(7, 3)
 ## Dedicated tile for the two-colonist race.
 const TILE_RACE := Vector2i(9, 3)
+## Drop destination for the rollback case, in the same neighbour chunk as
+## TILE_CROSS so the destination is active without moving the camera again.
+const TILE_ROLL_DROP := Vector2i(34, 3)
+
+## Slots used by the cross-slot badge and refuse-to-switch cases. Each run gets a
+## fresh APPDATA, so these start empty and cannot collide with the player's own
+## saves.
+const SLOT_ALT: String = "issue30_cargo_alt"
+const SLOT_EMPTY: String = "issue30_cargo_empty"
+const SLOT_GHOST: String = "issue30_cargo_ghost"
 
 var _controller: Object = null
 var _mode: String = "unit"
@@ -429,6 +439,76 @@ func _empty_carry(index: int) -> int:
 	return held
 
 
+## Exact ground identity for one cell/type: every stack id with its count, in
+## canonical order. Two equal signatures mean the ground was not rewritten --
+## same ids, same amounts -- which "the total is right" can never prove.
+func _stack_signature(world_tile: Vector2i, type_id: String) -> String:
+	var parts: PackedStringArray = []
+	for stack in _ground(world_tile):
+		if str((stack as Dictionary).get("item_type_id", "")) != type_id:
+			continue
+		parts.append("%s=%d" % [str((stack as Dictionary).get("stack_id", "")),
+			int((stack as Dictionary).get("count", 0))])
+	return "|".join(parts)
+
+
+## The chunk's stack-id allocator counter. A rollback that re-adds an amount
+## instead of restoring the snapshot burns an ordinal, so this has to be part of
+## "the failed transfer changed nothing".
+func _ordinal(world_tile: Vector2i) -> int:
+	var data: Object = _controller.call("chunk_data", ChunkCoordsScript.world_to_chunk(world_tile))
+	if data == null:
+		return -1
+	return int((data as Object).get("item_next_ordinal"))
+
+
+## Point the camera at a tile and wait for its chunk to be active. Every chunk
+## (re)bind after a slot switch or a new world needs this before seeding.
+func _focus(world_tile: Vector2i) -> bool:
+	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(world_tile))
+	var chunk: Vector2i = ChunkCoordsScript.world_to_chunk(world_tile)
+	return await _wait_until(func(): return bool(_controller.call("chunk_active", chunk)), 900)
+
+
+func _claim_owner(key: String) -> String:
+	return str(_controller.call("debug_claim_owner", key))
+
+
+func _pickup_key(world_tile: Vector2i) -> String:
+	return "pickup:%d,%d" % [world_tile.x, world_tile.y]
+
+
+func _slot_file(slot: String) -> String:
+	return "user://saves/%s/world.json" % slot
+
+
+## Copy a real save into another slot with one cargo record whose holder is not a
+## colonist in this scene. JSON text is copied verbatim, so everything else stays
+## a genuinely loadable world -- only the holder is impossible.
+func _write_ghost_save(source_slot: String, target_slot: String, holder: String) -> bool:
+	var raw: Variant = JSON.parse_string(_read_text(_slot_file(source_slot)))
+	if not (raw is Dictionary):
+		return false
+	var payload: Dictionary = (raw as Dictionary).duplicate(true)
+	var colony_payload: Variant = payload.get("colony_state", null)
+	if not (colony_payload is Dictionary):
+		return false
+	(colony_payload as Dictionary)["cargo"] = {
+		"next_cargo_id": 1000,
+		"held": [{
+			"cargo_id": "cargo:999",
+			"holder_id": holder,
+			"item_type_id": ItemTypesScript.ID_IRON_ORE,
+			"count": 3,
+		}],
+	}
+	var dir: String = "user://saves/%s" % target_slot
+	if not DirAccess.dir_exists_absolute(dir):
+		if DirAccess.make_dir_recursive_absolute(dir) != OK:
+			return false
+	return _write_text(_slot_file(target_slot), JSON.stringify(payload, "  "))
+
+
 func _run_scene() -> void:
 	if _controller == null:
 		_check("controller_present", false, "no parent controller")
@@ -657,10 +737,332 @@ func _run_scene() -> void:
 	}
 	_check("expected_written", _write_json(EXPECTED_PATH, expected), EXPECTED_PATH)
 
-	# --- a save whose cargo names a missing colonist is refused, not trimmed ---
-	# Dropping such a record would silently delete items, so the load must fail
-	# and lock the slot instead of adopting a world with the stack removed.
-	var save_path: String = "user://saves/%s/world.json" % SLOT
+	# =====================================================================
+	# Manual reservations: a failed order must release its claim
+	# =====================================================================
+	# A player order holds the same reservation table as the automatic pass, and
+	# that claim is what stops every other colonist from taking the target. If a
+	# failed order kept its claim, the stack would stay locked for the rest of the
+	# session with nobody working it.
+	await _reveal(TILE_A)
+	await _empty_carry(0)
+	_check("manual_claim_started_empty", _carried(c0) == 0 and _carried(c1) == 0,
+		"c0=%d c1=%d" % [_carried(c0), _carried(c1)])
+	var claim_key: String = _pickup_key(TILE_A)
+	_check("manual_claim_seed", _seed(TILE_A, ItemTypesScript.ID_IRON_ORE, 5))
+	var claim_iron: int = _type_total(_ground(TILE_A), ItemTypesScript.ID_IRON_ORE)
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(TILE_A))
+	await _wait_frames(3)
+	_controller.call("select_colonist", 0)
+	var manual_order: Dictionary = _controller.call("command_selected_pickup", TILE_A)
+	_check("manual_claim_granted", bool(manual_order.get("ok", false)), str(manual_order.get("error", "")))
+	_check("manual_claim_recorded", _claim_owner(claim_key) == c0,
+		"owner=%s expected=%s" % [_claim_owner(claim_key), c0])
+	# The failure path itself has to drop the claim. Waiting for the periodic
+	# reconcile would also end up releasing it, so that alone cannot tell the two
+	# apart: this call is synchronous, and the claim must already be gone.
+	_check("manual_claim_failed_synchronously",
+		bool(_controller.call("debug_fail_work_target", 0, "injected work failure")),
+		"debug_fail_work_target")
+	_check("manual_claim_released_without_dispatch", _claim_owner(claim_key) == "",
+		"owner=%s" % _claim_owner(claim_key))
+	_check("manual_failed_colonist_not_working",
+		not bool((_controller.call("colonist_node", 0) as Node).call("is_working")))
+	# Re-order the same stack for the end-to-end case below.
+	var manual_order2: Dictionary = _controller.call("command_selected_pickup", TILE_A)
+	_check("manual_claim_regranted", bool(manual_order2.get("ok", false))
+		and _claim_owner(claim_key) == c0,
+		"ok=%s owner=%s" % [str(manual_order2.get("ok", false)), _claim_owner(claim_key)])
+	# Empty the stack from under the order. The ordered colonist now arrives at a
+	# tile with nothing on it, which is the "target became invalid" case.
+	var stolen: Dictionary = _controller.call("pickup_from_tile", c1, TILE_A, -1)
+	_check("manual_claim_source_taken",
+		bool(stolen.get("ok", false)) and int(stolen.get("taken", 0)) == claim_iron,
+		"taken=%d group=%d" % [int(stolen.get("taken", -1)), claim_iron])
+	_check("manual_claim_source_empty",
+		_type_total(_ground(TILE_A), ItemTypesScript.ID_IRON_ORE) == 0)
+	var released: bool = await _wait_until(func(): return _claim_owner(claim_key) == "", 300)
+	_check("manual_claim_released_after_failure", released, "owner=%s" % _claim_owner(claim_key))
+	_check("manual_failed_colonist_stopped", not bool((_controller.call("colonist_node", 0) as Node).call("is_working")))
+	var fail_note: String = str(_controller.call("debug_work_note", c0))
+	_check("manual_failure_reason_kept", fail_note.contains("pickup"), fail_note)
+	# The target is free again: another colonist may order the same stack.
+	_check("manual_claim_reseed", _seed(TILE_A, ItemTypesScript.ID_IRON_ORE, 5))
+	_controller.call("teleport_colonist", 1, ExplorationScript.tile_center_world(TILE_A))
+	await _wait_frames(3)
+	_controller.call("select_colonist", 1)
+	var reorder: Dictionary = _controller.call("command_selected_pickup", TILE_A)
+	_check("manual_claim_reclaimable_by_other", bool(reorder.get("ok", false))
+		and _claim_owner(claim_key) == c1,
+		"ok=%s owner=%s" % [str(reorder.get("ok", false)), _claim_owner(claim_key)])
+	# Hand the claim back so the next block starts from a clean table.
+	_controller.call("command_selected_move", ExplorationScript.tile_center_world(TILE_A))
+	await _wait_frames(2)
+	_check("manual_claim_released_by_move", _claim_owner(claim_key) == "",
+		"owner=%s" % _claim_owner(claim_key))
+
+	# =====================================================================
+	# A real reservation test: a stack bigger than one colonist can carry
+	# =====================================================================
+	# The stack has to outlast one carry cycle, otherwise the winner finishes and
+	# releases before the loser even asks, and the test would prove nothing.
+	await _empty_carry(0)
+	await _empty_carry(1)
+	await _focus(TILE_B)
+	await _reveal(TILE_B)
+	var big_iron_before: int = _type_total(_ground(TILE_B), ItemTypesScript.ID_IRON_ORE)
+	var big_seed: int = ItemTypesScript.CARRY_CAPACITY + 30
+	_check("reservation_seed_bigger_than_one_carry", _seed(TILE_B, ItemTypesScript.ID_IRON_ORE, big_seed),
+		"seed=%d capacity=%d" % [big_seed, ItemTypesScript.CARRY_CAPACITY])
+	var big_total: int = big_iron_before + big_seed
+	# Both colonists are placed first, then both orders are issued in the same
+	# frame: no work cycle can run between them, so "the first still holds the
+	# claim" is a fact of the test and not a race.
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(TILE_B))
+	_controller.call("teleport_colonist", 1, ExplorationScript.tile_center_world(TILE_B))
+	await _wait_frames(3)
+	var reserve_key: String = _pickup_key(TILE_B)
+	_controller.call("select_colonist", 0)
+	var first_order: Dictionary = _controller.call("command_selected_pickup", TILE_B)
+	_controller.call("select_colonist", 1)
+	var second_order: Dictionary = _controller.call("command_selected_pickup", TILE_B)
+	_check("reservation_first_granted", bool(first_order.get("ok", false)), str(first_order.get("error", "")))
+	_check("reservation_first_owns_target", _claim_owner(reserve_key) == c0,
+		"owner=%s" % _claim_owner(reserve_key))
+	_check("reservation_second_refused", not bool(second_order.get("ok", false)),
+		str(second_order.get("error", "")))
+	_check("reservation_second_reason", str(second_order.get("error", "")).contains("claimed"),
+		str(second_order.get("error", "")))
+	_check("reservation_owner_unchanged", _claim_owner(reserve_key) == c0,
+		"owner=%s" % _claim_owner(reserve_key))
+	_check("reservation_refusal_keeps_ground",
+		_type_total(_ground(TILE_B), ItemTypesScript.ID_IRON_ORE) == big_total,
+		"ground=%d expected=%d" % [_type_total(_ground(TILE_B), ItemTypesScript.ID_IRON_ORE), big_total])
+	_check("reservation_second_carries_nothing", _carried(c1) == 0, "c1=%d" % _carried(c1))
+	var filled: bool = await _wait_until(
+		func(): return _carried(c0) == ItemTypesScript.CARRY_CAPACITY, 400)
+	_check("reservation_first_filled_capacity", filled, "carried=%d" % _carried(c0))
+	_check("reservation_released_when_full", _claim_owner(reserve_key) == "",
+		"owner=%s" % _claim_owner(reserve_key))
+	_check("reservation_conservation_after_first",
+		_type_total(_ground(TILE_B), ItemTypesScript.ID_IRON_ORE) + _carried(c0) == big_total,
+		"ground=%d carried=%d total=%d" % [_type_total(_ground(TILE_B), ItemTypesScript.ID_IRON_ORE),
+			_carried(c0), big_total])
+	# The remainder is claimable again, which is the point of releasing the claim.
+	_controller.call("select_colonist", 1)
+	var remainder_order: Dictionary = _controller.call("command_selected_pickup", TILE_B)
+	_check("reservation_remainder_claimable", bool(remainder_order.get("ok", false)),
+		str(remainder_order.get("error", "")))
+	var rest_taken: bool = await _wait_until(
+		func(): return _carried(c1) == big_total - ItemTypesScript.CARRY_CAPACITY, 400)
+	_check("reservation_remainder_taken", rest_taken, "c1=%d" % _carried(c1))
+	_check("reservation_final_conservation",
+		_carried(c0) + _carried(c1) == big_total
+		and _type_total(_ground(TILE_B), ItemTypesScript.ID_IRON_ORE) == 0,
+		"c0=%d c1=%d ground=%d total=%d" % [_carried(c0), _carried(c1),
+			_type_total(_ground(TILE_B), ItemTypesScript.ID_IRON_ORE), big_total])
+	_check("reservation_released_at_end", _claim_owner(reserve_key) == "",
+		"owner=%s" % _claim_owner(reserve_key))
+	await _empty_carry(0)
+	await _empty_carry(1)
+
+	# =====================================================================
+	# Atomic rollback under injected ledger failures
+	# =====================================================================
+	# These are the only paths that can prove a half-applied transfer leaves the
+	# world untouched: the ledger is pre-validated, so an injected refusal is the
+	# only way to reach the undo branch. Each case asserts the exact stack ids,
+	# the exact counts and the allocator counter -- a restored *total* would pass
+	# while the ground had been silently rewritten.
+	var roll_active: bool = await _focus(TILE_CROSS)
+	_check("roll_chunk_active", roll_active, str(ChunkCoordsScript.world_to_chunk(TILE_CROSS)))
+	await _reveal(TILE_CROSS)
+
+	# (a) ground removal succeeds, the ledger refuses the add.
+	# The source is two stacks (255 + 5) on purpose: taking 11 collapses them into
+	# one, which retires the second stack id. Undoing by re-adding the amount
+	# cannot bring that id back, so it would allocate a new one and burn an
+	# ordinal -- a "restored total" with a rewritten world. Only a real snapshot
+	# puts the two original ids back.
+	_check("roll_pickup_seed", _seed(TILE_CROSS, ItemTypesScript.ID_IRON_ORE, ItemTypesScript.MAX_STACK_COUNT + 5))
+	var pickup_sig: String = _stack_signature(TILE_CROSS, ItemTypesScript.ID_IRON_ORE)
+	var pickup_stacks: int = _ground(TILE_CROSS).size()
+	var pickup_ordinal: int = _ordinal(TILE_CROSS)
+	_check("roll_pickup_seed_is_two_stacks", pickup_stacks == 2, "stacks=%d sig=%s" % [pickup_stacks, pickup_sig])
+	_controller.call("debug_inject_transfer_fault", "cargo_add")
+	var failed_pickup: Dictionary = _controller.call("pickup_from_tile", c0, TILE_CROSS, 11)
+	_controller.call("debug_clear_transfer_fault")
+	_check("roll_pickup_refused", not bool(failed_pickup.get("ok", false)),
+		str(failed_pickup.get("error", "")))
+	_check("roll_pickup_ledger_blamed", str(failed_pickup.get("error", "")).contains("carry ledger"),
+		str(failed_pickup.get("error", "")))
+	_check("roll_pickup_ground_exact",
+		_stack_signature(TILE_CROSS, ItemTypesScript.ID_IRON_ORE) == pickup_sig,
+		"%s vs %s" % [_stack_signature(TILE_CROSS, ItemTypesScript.ID_IRON_ORE), pickup_sig])
+	_check("roll_pickup_stack_count_exact", _ground(TILE_CROSS).size() == 2,
+		"stacks=%d" % _ground(TILE_CROSS).size())
+	_check("roll_pickup_ordinal_restored", _ordinal(TILE_CROSS) == pickup_ordinal,
+		"%d vs %d" % [_ordinal(TILE_CROSS), pickup_ordinal])
+	_check("roll_pickup_no_cargo", _carried(c0) == 0, "carried=%d" % _carried(c0))
+
+	# (b) ground write succeeds, the ledger refuses the removal
+	var real_pickup: Dictionary = _controller.call("pickup_from_tile", c0, TILE_CROSS, 10)
+	_check("roll_drop_carry_seeded", bool(real_pickup.get("ok", false)) and _carried(c0) == 10,
+		str(real_pickup))
+	# The destination holds a nearly full stack, so the drop has to merge into it
+	# *and* allocate a second one. That is the state a naive "remove the amount
+	# again" undo gets wrong.
+	_check("roll_drop_dest_seed",
+		_seed(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE, ItemTypesScript.MAX_STACK_COUNT - 5))
+	var drop_sig: String = _stack_signature(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE)
+	var drop_ordinal: int = _ordinal(TILE_ROLL_DROP)
+	_check("roll_drop_dest_is_nearly_full",
+		_type_total(_ground(TILE_ROLL_DROP), ItemTypesScript.ID_IRON_ORE) == ItemTypesScript.MAX_STACK_COUNT - 5,
+		"ground=%d" % _type_total(_ground(TILE_ROLL_DROP), ItemTypesScript.ID_IRON_ORE))
+	_controller.call("debug_inject_transfer_fault", "cargo_remove")
+	var failed_drop: Dictionary = _controller.call("drop_cargo_for", c0, TILE_ROLL_DROP, true)
+	_controller.call("debug_clear_transfer_fault")
+	_check("roll_drop_refused", not bool(failed_drop.get("ok", false)), str(failed_drop.get("error", "")))
+	_check("roll_drop_ledger_blamed", str(failed_drop.get("error", "")).contains("carry ledger"),
+		str(failed_drop.get("error", "")))
+	_check("roll_drop_ground_exact",
+		_stack_signature(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE) == drop_sig,
+		"%s vs %s" % [_stack_signature(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE), drop_sig])
+	_check("roll_drop_ordinal_restored", _ordinal(TILE_ROLL_DROP) == drop_ordinal,
+		"%d vs %d" % [_ordinal(TILE_ROLL_DROP), drop_ordinal])
+	_check("roll_drop_cargo_kept", _carried(c0) == 10, "carried=%d" % _carried(c0))
+	# The injector must be inert again: the same drop now goes through.
+	var real_drop: Dictionary = _controller.call("drop_cargo_for", c0, TILE_ROLL_DROP, true)
+	_check("roll_drop_works_after_clear", bool(real_drop.get("ok", false)) and _carried(c0) == 0,
+		str(real_drop))
+	_check("roll_drop_conservation",
+		_type_total(_ground(TILE_ROLL_DROP), ItemTypesScript.ID_IRON_ORE) == ItemTypesScript.MAX_STACK_COUNT + 5,
+		"ground=%d" % _type_total(_ground(TILE_ROLL_DROP), ItemTypesScript.ID_IRON_ORE))
+
+	# (c) the restore entry point itself refuses a capture it cannot trust
+	var roll_chunk: Object = _controller.call("chunk_data", ChunkCoordsScript.world_to_chunk(TILE_CROSS))
+	var roll_local: Vector2i = ChunkCoordsScript.world_to_local_tile(TILE_ROLL_DROP)
+	var good_capture: Dictionary = roll_chunk.call("capture_item_group", roll_local, ItemTypesScript.ID_IRON_ORE)
+	var sig_before_bad: String = _stack_signature(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE)
+	var foreign: Dictionary = good_capture.duplicate(true)
+	(foreign["stacks"] as Array).append({
+		"stack_id": "s:0:0:0:%s:1" % ItemTypesScript.ID_IRON_ORE,
+		"item_type_id": ItemTypesScript.ID_IRON_ORE, "count": 1, "cell_index": 0})
+	_check("roll_restore_rejects_foreign_cell",
+		not bool((roll_chunk.call("restore_item_group", roll_local, ItemTypesScript.ID_IRON_ORE, foreign) as Dictionary).get("ok", true)))
+	var behind: Dictionary = good_capture.duplicate(true)
+	behind["next_ordinal"] = 0
+	_check("roll_restore_rejects_ordinal_behind",
+		not bool((roll_chunk.call("restore_item_group", roll_local, ItemTypesScript.ID_IRON_ORE, behind) as Dictionary).get("ok", true)))
+	var no_id: Dictionary = good_capture.duplicate(true)
+	if not (no_id["stacks"] as Array).is_empty():
+		((no_id["stacks"] as Array)[0] as Dictionary)["stack_id"] = ""
+	_check("roll_restore_rejects_missing_id",
+		not bool((roll_chunk.call("restore_item_group", roll_local, ItemTypesScript.ID_IRON_ORE, no_id) as Dictionary).get("ok", true)))
+	_check("roll_restore_refusals_keep_ground",
+		_stack_signature(TILE_ROLL_DROP, ItemTypesScript.ID_IRON_ORE) == sig_before_bad)
+
+	# =====================================================================
+	# Badge sync across a slot switch and a new world
+	# =====================================================================
+	# The badge is a mirror of the ledger, so it has to follow a slot switch and a
+	# new world. Each case uses a slot that really holds the described cargo.
+	await _empty_carry(0)
+	await _empty_carry(1)
+	await _focus(TILE_A)
+	await _reveal(TILE_A)
+	_check("slot_iron_seed", _seed(TILE_A, ItemTypesScript.ID_IRON_ORE, 3))
+	var slot_iron: Dictionary = _controller.call("pickup_from_tile", c0, TILE_A, 3)
+	_check("slot_main_carries_iron", bool(slot_iron.get("ok", false)) and _carried(c0) == 3, str(slot_iron))
+	_check("slot_main_saved", bool(_controller.call("save_slot", SLOT)),
+		str(_controller.call("last_save_error")))
+
+	# A second slot with a *different* carried type, built from a new world.
+	_check("slot_alt_new_world", bool(_controller.call("start_new_world", SLOT_ALT)))
+	_check("new_world_clears_badge", int((_controller.call("colonist_node", 0) as Node).get("cargo_count")) == 0,
+		"badge=%s" % str((_controller.call("colonist_node", 0) as Node).get("cargo_count")))
+	_check("slot_alt_bound", str(_controller.call("session_slot")) == SLOT_ALT,
+		str(_controller.call("session_slot")))
+	await _focus(TILE_A)
+	await _reveal(TILE_A)
+	_check("slot_alt_copper_seed", _seed(TILE_A, ItemTypesScript.ID_COPPER_ORE, 4))
+	var alt_pick: Dictionary = _controller.call("pickup_from_tile", c0, TILE_A, 4)
+	_check("slot_alt_carries_copper", bool(alt_pick.get("ok", false)) and _carried(c0) == 4, str(alt_pick))
+	_check("slot_alt_badge_copper", int((_controller.call("colonist_node", 0) as Node).get("cargo_count")) == 4)
+	_check("slot_alt_saved", bool(_controller.call("save_slot", SLOT_ALT)),
+		str(_controller.call("last_save_error")))
+
+	# Cross-slot switch back to the iron slot: the badge must become the iron
+	# stack on its own, without any transfer happening.
+	_check("slot_switch_back_ok", bool(_controller.call("save_slot", SLOT)),
+		str(_controller.call("last_switch_error")))
+	_check("slot_switch_back_bound", str(_controller.call("session_slot")) == SLOT,
+		str(_controller.call("session_slot")))
+	var back_node: Node = _controller.call("colonist_node", 0)
+	_check("slot_switch_back_badge_iron",
+		str(back_node.get("cargo_type_id")) == ItemTypesScript.ID_IRON_ORE and int(back_node.get("cargo_count")) == 3,
+		"type=%s count=%s" % [str(back_node.get("cargo_type_id")), str(back_node.get("cargo_count"))])
+	_check("slot_switch_back_ledger_iron", _carried(c0) == 3, "carried=%d" % _carried(c0))
+
+	# Switching to the copper slot must replace the badge with the other type.
+	_check("slot_switch_alt_ok", bool(_controller.call("save_slot", SLOT_ALT)),
+		str(_controller.call("last_switch_error")))
+	var alt_node: Node = _controller.call("colonist_node", 0)
+	_check("slot_switch_alt_badge_copper",
+		str(alt_node.get("cargo_type_id")) == ItemTypesScript.ID_COPPER_ORE and int(alt_node.get("cargo_count")) == 4,
+		"type=%s count=%s" % [str(alt_node.get("cargo_type_id")), str(alt_node.get("cargo_count"))])
+	var alt_active: bool = await _focus(TILE_A)
+	_check("slot_switch_alt_chunk_active", alt_active)
+	_check("slot_switch_alt_ground_has_no_iron",
+		_type_total(_ground(TILE_A), ItemTypesScript.ID_IRON_ORE) == 0,
+		"iron=%d" % _type_total(_ground(TILE_A), ItemTypesScript.ID_IRON_ORE))
+
+	# An empty brand-new world has nothing to show.
+	_check("slot_empty_new_world", bool(_controller.call("start_new_world", SLOT_EMPTY)))
+	var empty_node: Node = _controller.call("colonist_node", 0)
+	_check("slot_empty_badge_cleared",
+		str(empty_node.get("cargo_type_id")) == "" and int(empty_node.get("cargo_count")) == 0,
+		"type=%s count=%s" % [str(empty_node.get("cargo_type_id")), str(empty_node.get("cargo_count"))])
+	_check("slot_empty_no_cargo_report",
+		int((_controller.call("carried_count_of", c0))) == 0)
+
+	# Back to the main slot for the remaining cases.
+	_check("slot_return_ok", bool(_controller.call("save_slot", SLOT)),
+		str(_controller.call("last_switch_error")))
+	await _focus(TILE_A)
+	_check("slot_return_carries_iron", _carried(c0) == 3, "carried=%d" % _carried(c0))
+
+	# =====================================================================
+	# A cross-slot save must refuse a target whose cargo names a ghost
+	# =====================================================================
+	# The switch is refused *before* the provider changes, so the current slot
+	# keeps running and stays writable. Adopting the ghost slot would have to
+	# either delete the stack or fail with the previous slot already handed over.
+	var ghost_built: bool = _write_ghost_save(SLOT, SLOT_GHOST, "Ghost")
+	_check("switch_ghost_fixture_written", ghost_built, _slot_file(SLOT_GHOST))
+	var switch_carried: int = _carried(c0)
+	var switch_badge: int = int((_controller.call("colonist_node", 0) as Node).get("cargo_count"))
+	var ghost_switch: bool = bool(_controller.call("save_slot", SLOT_GHOST))
+	var ghost_error: String = str(_controller.call("last_switch_error"))
+	_check("switch_to_ghost_slot_refused", not ghost_switch, ghost_error)
+	_check("switch_ghost_error_names_cargo", ghost_error.contains("cargo"), ghost_error)
+	_check("switch_ghost_keeps_slot", str(_controller.call("session_slot")) == SLOT,
+		str(_controller.call("session_slot")))
+	_check("switch_ghost_keeps_cargo", _carried(c0) == switch_carried,
+		"carried=%d expected=%d" % [_carried(c0), switch_carried])
+	_check("switch_ghost_keeps_badge",
+		int((_controller.call("colonist_node", 0) as Node).get("cargo_count")) == switch_badge)
+	_check("switch_ghost_not_blocked", not bool(_controller.call("save_blocked")))
+	_check("switch_ghost_original_slot_still_writable", bool(_controller.call("save_slot", SLOT)),
+		str(_controller.call("last_save_error")))
+
+	# =====================================================================
+	# A load whose cargo names a ghost must refuse without losing the world
+	# =====================================================================
+	# A refused load is not allowed to clear a world the player never left, so the
+	# session, the carried stack and the badge all have to survive it, and saving
+	# must still work afterwards.
+	var save_path: String = _slot_file(SLOT)
 	var raw: Variant = JSON.parse_string(_read_text(save_path))
 	if _check("corrupt_source_readable", raw is Dictionary, save_path):
 		var payload: Dictionary = (raw as Dictionary).duplicate(true)
@@ -676,11 +1078,32 @@ func _run_scene() -> void:
 				}],
 			}
 			_check("corrupt_save_written", _write_text(save_path, JSON.stringify(payload, "  ")), save_path)
+			var load_carried: int = _carried(c0)
+			var load_badge: int = int((_controller.call("colonist_node", 0) as Node).get("cargo_count"))
+			var load_ground: String = _stack_signature(TILE_A, ItemTypesScript.ID_IRON_ORE)
 			var refused: Dictionary = _controller.call("load_slot", SLOT)
 			var error_text: String = str(refused.get("error", ""))
 			_check("ghost_holder_load_refused", not bool(refused.get("ok", false)), error_text)
 			_check("ghost_holder_error_names_cargo", error_text.contains("cargo"), error_text)
-			_check("ghost_holder_save_blocked", bool(_controller.call("save_blocked")))
+			# The world the player never left is untouched: same slot, same carried
+			# stack, same badge, same ground.
+			_check("ghost_load_keeps_slot", str(_controller.call("session_slot")) == SLOT,
+				str(_controller.call("session_slot")))
+			_check("ghost_load_keeps_cargo", _carried(c0) == load_carried and load_carried == 3,
+				"carried=%d expected=%d" % [_carried(c0), load_carried])
+			_check("ghost_load_keeps_badge",
+				int((_controller.call("colonist_node", 0) as Node).get("cargo_count")) == load_badge)
+			_check("ghost_load_keeps_ground",
+				_stack_signature(TILE_A, ItemTypesScript.ID_IRON_ORE) == load_ground)
+			_check("ghost_load_not_blocked", not bool(_controller.call("save_blocked")))
+			# Still writable: the refused load did not throw the world away.
+			_check("ghost_load_slot_still_writable", bool(_controller.call("save_slot", SLOT)),
+				str(_controller.call("last_save_error")))
+			var recovered: Dictionary = _controller.call("load_slot", SLOT)
+			_check("ghost_load_recovered_after_rewrite", bool(recovered.get("ok", false)),
+				str(recovered.get("error", "")))
+			_check("ghost_load_recovered_cargo", _carried(c0) == 3, "carried=%d" % _carried(c0))
+
 
 
 # ---------------------------------------------------------------------------

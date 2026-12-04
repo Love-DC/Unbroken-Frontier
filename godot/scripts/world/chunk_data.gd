@@ -358,6 +358,81 @@ func remove_ground_items(local: Vector2i, item_type_id: String, count: int) -> D
 	return {"ok": true, "removed": count, "remaining": get_ground_item_count(local, item_type_id)}
 
 
+## Exact, round-trippable copy of one (cell, item type) group plus the allocator
+## counter, for a caller that writes to the ground first and may have to put the
+## group back if its own half of the transaction fails.
+##
+## Re-adding the same *count* through add_ground_items() would keep the total
+## right but would hand out a fresh ordinal and could merge into a different
+## stack, which is a rewrite, not a rollback. A capture restores the original
+## stack ids, the original counts and the original next ordinal -- that is what
+## "the failed transfer left the world exactly as it was" has to mean, and what a
+## test can actually assert.
+func capture_item_group(local: Vector2i, item_type_id: String) -> Dictionary:
+	var idx: int = _cell_index(local)
+	if idx < 0:
+		return {"ok": false, "reason": "cell out of range"}
+	if not ItemTypesScript.is_valid_id(item_type_id):
+		return {"ok": false, "reason": "unknown item type"}
+	var captured: Array = []
+	for stack in item_stacks:
+		if int((stack as Dictionary).get("cell_index", -1)) == idx \
+				and str((stack as Dictionary).get("item_type_id", "")) == item_type_id:
+			captured.append((stack as Dictionary).duplicate(true))
+	return {"ok": true, "stacks": captured, "next_ordinal": item_next_ordinal}
+
+
+## Put a group captured by capture_item_group() back exactly as it was. Validates
+## the capture first, so a malformed or foreign snapshot cannot rewrite the chunk:
+## every record must belong to this cell and type, ids must be unique, and the
+## recorded ordinal must be ahead of every id it contains.
+func restore_item_group(local: Vector2i, item_type_id: String, capture: Dictionary) -> Dictionary:
+	var idx: int = _cell_index(local)
+	if idx < 0:
+		return {"ok": false, "reason": "cell out of range"}
+	if not ItemTypesScript.is_valid_id(item_type_id):
+		return {"ok": false, "reason": "unknown item type"}
+	var records: Variant = capture.get("stacks", null)
+	var next_ordinal: Variant = _integral(capture.get("next_ordinal", null))
+	if not (records is Array):
+		return {"ok": false, "reason": "malformed capture: no stack list"}
+	if next_ordinal == null or int(next_ordinal) < 0:
+		return {"ok": false, "reason": "malformed capture: illegal ordinal"}
+	var rebuilt: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	var highest: int = 0
+	for entry in (records as Array):
+		if not (entry is Dictionary):
+			return {"ok": false, "reason": "malformed capture: stack is not an object"}
+		var rec: Dictionary = (entry as Dictionary).duplicate(true)
+		if int(rec.get("cell_index", -1)) != idx or str(rec.get("item_type_id", "")) != item_type_id:
+			return {"ok": false, "reason": "capture belongs to another cell or type"}
+		var sid: String = str(rec.get("stack_id", ""))
+		var count: Variant = _integral(rec.get("count", null))
+		if sid == "" or seen.has(sid):
+			return {"ok": false, "reason": "malformed capture: illegal stack id"}
+		if count == null or int(count) < 1:
+			return {"ok": false, "reason": "malformed capture: illegal count"}
+		seen[sid] = true
+		rebuilt.append(rec)
+		highest = maxi(highest, _runtime_ordinal(sid))
+	if int(next_ordinal) < highest:
+		return {"ok": false, "reason": "capture ordinal is behind its own stack ids"}
+	var kept: Array[Dictionary] = []
+	for stack in item_stacks:
+		if int((stack as Dictionary).get("cell_index", -1)) == idx \
+				and str((stack as Dictionary).get("item_type_id", "")) == item_type_id:
+			continue
+		kept.append(stack)
+	kept.append_array(rebuilt)
+	item_stacks = kept
+	_canonicalize_item_stacks()
+	item_next_ordinal = int(next_ordinal)
+	modified = true
+	_refresh_legacy_view()
+	return {"ok": true, "count": get_ground_item_count(local, item_type_id)}
+
+
 ## Canonical, sorted output. Old `ground_ore_*_b64` channels are never written.
 func _serialize_item_stacks() -> Array:
 	var ordered: Array[Dictionary] = item_stacks.duplicate(true)

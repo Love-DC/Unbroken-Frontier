@@ -186,6 +186,12 @@ var _note_history: Array = []
 ## and the first save would overwrite the unreadable-but-still-precious file.
 var _load_failed: bool = false
 var _load_failed_error: String = ""
+## Test-only fault injection for the two transfer transactions. Empty means "off".
+## It exists because the rollback branch is otherwise unreachable: the ledger is
+## pre-validated, so only an injected refusal can prove that a half-applied
+## transfer really puts the world back. Only the ledger half is injected -- the
+## ground half has already succeeded by then, which is the case under test.
+var _inject_transfer_fault: String = ""
 
 
 func _ready() -> void:
@@ -395,6 +401,10 @@ func start_new_world(slot: String) -> bool:
 		elif _streamer.has_method("set_disk_provider"):
 			_streamer.call("set_disk_provider", _session)
 		_streamer.set_process(true)
+	# A new world carries nothing. The badges mirror the ledger, so they have to
+	# be cleared here too -- otherwise a colonist that was carrying in the world
+	# the player just abandoned keeps its badge until the next transfer.
+	_sync_cargo_visuals()
 	return true
 
 
@@ -1444,6 +1454,21 @@ func debug_reset_work_state() -> void:
 	_reset_runtime_work_state()
 
 
+## Test hook: end a colonist's current work target through the same failure path
+## the work cycles use, synchronously. A test can therefore assert that the manual
+## reservation is dropped *by the failure itself* rather than by a later dispatch
+## pass, which is the difference between "released now" and "released whenever the
+## reconcile runs next".
+func debug_fail_work_target(index: int, reason: String) -> bool:
+	if index < 0 or index >= _colonists.size():
+		return false
+	var colonist: Object = _colonists[index]
+	if colonist == null or not is_instance_valid(colonist):
+		return false
+	_fail_work_target(colonist, reason)
+	return true
+
+
 ## Test hook: block/unblock one tile through the shared Walkability service, so
 ## "the world changed under the path" is reproducible without a second code path.
 func debug_block_tile(tile: Vector2i) -> bool:
@@ -1768,13 +1793,21 @@ func _fail_work_target(colonist: Object, reason: String) -> void:
 	# with the world instead of repeating the same doomed assignment.
 	if fog != null:
 		fog.call("refresh_visible")
+	var colonist_id: String = str(colonist.get("stable_id"))
 	colonist.call("cancel_work")
+	# Both reservation kinds have to go, and the manual one is the one that is
+	# easy to miss: an automatic assignment is released below, but a manual order
+	# (mine, pickup, research) holds a claim in the same table and that claim is
+	# what stops every other colonist from taking the target. Cancelling the work
+	# alone leaves the claim behind until the next dispatch reconcile, so the
+	# stack the player ordered stays locked for a colonist that already failed.
+	_release_manual(colonist_id)
 	if key != "":
 		_release_auto(colonist, reason)
 	else:
 		# A manual order has no automatic assignment to release, but the player
 		# still needs to see why the ordered work stopped.
-		_note(str(colonist.get("stable_id")), reason)
+		_note(colonist_id, reason)
 
 
 ## True when `tile` is one of the eight interaction neighbours of `target`.
@@ -2077,7 +2110,18 @@ func _switch_slot_and_save(slot: String) -> bool:
 			_last_switch_error = "target slot '%s' has an invalid world_time" % slot
 			return false
 
-	# 3) Switch the provider before touching the new session. Nothing from the
+	# 3) Validate the target slot's carried stacks *before* anything is replaced.
+	#    A cargo record whose holder is not in this scene cannot be attached to
+	#    anybody; adopting it would either drop items or fail after the previous
+	#    slot had already been handed over. Refusing here keeps the current
+	#    session, the disk provider and the current world exactly as they were,
+	#    and the original slot stays writable -- it was committed in step 1.
+	var target_holder_error: String = str(target_colony.call("validate_cargo_holders", _stable_ids()))
+	if target_holder_error != "":
+		_last_switch_error = "target slot '%s' has invalid colony cargo: %s" % [slot, target_holder_error]
+		return false
+
+	# 4) Switch the provider before touching the new session. Nothing from the
 	#    previous slot is staged here: rebind either restores the target slot's
 	#    own modified chunks or regenerates clean ones.
 	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
@@ -2085,7 +2129,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 	_session = target
 	_session_slot = slot
 
-	# 4) Commit the target slot with the target slot's own exploration and colony
+	# 5) Commit the target slot with the target slot's own exploration and colony
 	#    data: the previous slot's buildings must never follow the switch.
 	if not _commit_session(target, target_exploration, target_colony, target_time, target_work):
 		_last_switch_error = "target slot '%s' could not be saved: %s" % [
@@ -2097,7 +2141,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 			_streamer.call("rebind_disk_provider", previous_session)
 		return false
 
-	# 5) The in-memory fog, colony AND clock now belong to the target slot.
+	# 6) The in-memory fog, colony AND clock now belong to the target slot.
 	#    Only after the target file was verified do we adopt its time.
 	apply_exploration(target_exploration)
 	colony = target_colony
@@ -2105,6 +2149,10 @@ func _switch_slot_and_save(slot: String) -> bool:
 	# The reservations of the previous slot must not follow the switch.
 	_reset_runtime_work_state()
 	_apply_saved_world_time(target_time)
+	# The badges are a mirror of the ledger, and the ledger just became the target
+	# slot's. Without this the colonists would keep showing the previous slot's
+	# carried stacks until something else happened to transfer an item.
+	_sync_cargo_visuals()
 	return true
 
 
@@ -2113,9 +2161,13 @@ func last_switch_error() -> String:
 
 
 ## Load `slot` from disk into a fresh session and adopt it.
-## A failed load leaves the current session and chunk state untouched; it also
-## keeps (or enters) the blocked state, so the failure can never be papered over
-## by a later save.
+##
+## Every check runs against the *candidate* world before a single live field is
+## touched. A refusal therefore leaves the current session, provider, fog, colony,
+## clock and reservations exactly as they were: a failed load may not clear a
+## world the player never left, and it may not lose a carried stack that only
+## exists in memory. Only a controller with no world at all (startup) enters the
+## blocked state.
 func load_slot(slot: String) -> Dictionary:
 	var fresh: Object = WorldSaveScript.new(slot)
 	var result: Dictionary = fresh.call("load_world")
@@ -2128,46 +2180,47 @@ func load_slot(slot: String) -> Dictionary:
 			_load_failed = true
 			_load_failed_error = str(result.get("error", "unknown error"))
 		return result
+
+	# --- validation phase: nothing below this line may be mutated yet ---
+	var candidate_exploration: Variant = result.get("exploration", {})
+	if not (candidate_exploration is Dictionary):
+		return _refuse_load(result, "validated exploration payload is not a dictionary")
+	var candidate_colony: Variant = result.get("colony_state", null)
+	if candidate_colony == null or not (candidate_colony is Object):
+		return _refuse_load(result, "validated colony state was not returned by load_world")
+	# A cargo record whose holder does not exist here cannot be attached to
+	# anybody. Dropping it would silently delete items, so the load is refused
+	# now -- while the previously held world is still untouched.
+	var candidate_holder_error: String = str(
+		(candidate_colony as Object).call("validate_cargo_holders", _stable_ids()))
+	if candidate_holder_error != "":
+		return _refuse_load(result, "colony cargo is invalid: " + candidate_holder_error)
+	var candidate_work: Variant = result.get("work_settings", null)
+	if candidate_work == null or not (candidate_work is Object) \
+			or not _prepare_work_settings(candidate_work as Object):
+		return _refuse_load(result, "validated work settings could not be applied after load_slot")
+	var restored_time: float = _decode_world_time(result.get("world_time", 0.0))
+	if restored_time < 0.0:
+		return _refuse_load(result, "save slot has an invalid world_time")
+
+	# --- commit phase ---
+	# apply_exploration() is the only call here that writes a live field, so the
+	# fog is captured first and put back if the payload turns out to be unusable.
+	# That keeps the "a failed load changes nothing" promise even for a payload
+	# that passed validation but cannot be applied.
+	var previous_fog: Dictionary = _serialize_fog()
+	if not apply_exploration(candidate_exploration as Dictionary):
+		apply_exploration(previous_fog)
+		return _refuse_load(result, "validated exploration payload could not be applied after load_slot")
+
 	_session = fresh
 	_session_slot = slot
 	_load_failed = false
 	_load_failed_error = ""
 	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
 		_streamer.call("rebind_disk_provider", _session)
-	var loaded_exploration: Variant = result.get("exploration", {})
-	if not (loaded_exploration is Dictionary) or not apply_exploration(loaded_exploration as Dictionary):
-		_enter_load_failure("validated exploration payload could not be applied after load_slot")
-		result["ok"] = false
-		result["error"] = _load_failed_error
-		return result
-	var loaded_colony: Variant = result.get("colony_state", null)
-	if loaded_colony == null or not (loaded_colony is Object):
-		_enter_load_failure("validated colony state was not returned by load_world")
-		result["ok"] = false
-		result["error"] = _load_failed_error
-		return result
-	colony = loaded_colony
-	# Same rule as the startup bind: a cargo record for a colonist that does not
-	# exist here fails the switch instead of silently discarding the item.
-	var loaded_holder_error: String = str(colony.call("validate_cargo_holders", _stable_ids()))
-	if loaded_holder_error != "":
-		_enter_load_failure("colony cargo is invalid: " + loaded_holder_error)
-		result["ok"] = false
-		result["error"] = _load_failed_error
-		return result
-
-	var loaded_work: Variant = result.get("work_settings", null)
-	if loaded_work == null or not (loaded_work is Object) or not _adopt_work_settings(loaded_work):
-		_enter_load_failure("validated work settings could not be applied after load_slot")
-		result["ok"] = false
-		result["error"] = _load_failed_error
-		return result
-	var restored_time: float = _decode_world_time(result.get("world_time", 0.0))
-	if restored_time < 0.0:
-		_enter_load_failure("save slot has an invalid world_time")
-		result["ok"] = false
-		result["error"] = _load_failed_error
-		return result
+	colony = candidate_colony
+	work_settings = candidate_work
 	_apply_saved_world_time(restored_time)
 	for colonist in _colonists:
 		(colonist as Object).call("cancel_work")
@@ -2175,6 +2228,17 @@ func load_slot(slot: String) -> Dictionary:
 	_sync_cargo_visuals()
 	if _streamer != null:
 		_streamer.set_process(true)
+	return result
+
+
+## Refuse a candidate world that did not survive validation. Nothing has been
+## switched yet, so the held session keeps running; only "no world at all" is a
+## reason to enter the blocked state.
+func _refuse_load(result: Dictionary, error: String) -> Dictionary:
+	if _session == null:
+		_enter_load_failure(error)
+	result["ok"] = false
+	result["error"] = error
 	return result
 
 
@@ -2551,6 +2615,17 @@ func debug_add_ground_items(world_tile: Vector2i, item_type_id: String, count: i
 	return _streamer.call("add_ground_items_at", world_tile, item_type_id, count)
 
 
+## Test-only: force the carry ledger half of the next transfer to refuse, after
+## the ground half already succeeded. `kind` is "cargo_add" (pickup) or
+## "cargo_remove" (drop); any other value leaves both transactions untouched.
+func debug_inject_transfer_fault(kind: String) -> void:
+	_inject_transfer_fault = kind
+
+
+func debug_clear_transfer_fault() -> void:
+	_inject_transfer_fault = ""
+
+
 ## Visibility-gated read used by the right-click dispatcher: a tile the player
 ## cannot see must not advertise items.
 func has_ground_items(world_tile: Vector2i) -> bool:
@@ -2619,15 +2694,26 @@ func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int 
 	var take: int = int(gate.get("accepted", 0))
 	if take <= 0:
 		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "", "error": "nothing can be taken"}
+	# Snapshot the exact group first. Undoing a removal by re-adding the same
+	# amount would restore the total but not the world: the count would merge into
+	# whichever stack survived and a fresh ordinal would be burnt. A failed pickup
+	# has to leave the ground byte-identical, so the capture is what the rollback
+	# puts back.
+	var capture: Dictionary = _streamer.call("capture_ground_items_at", world_tile, type_id)
+	if not bool(capture.get("ok", false)):
+		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
+			"error": "ground stack could not be read: " + str(capture.get("reason", ""))}
 	var removed: Dictionary = _streamer.call("remove_ground_items_at", world_tile, type_id, take)
 	if not bool(removed.get("ok", false)):
 		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
 			"error": "ground stack refused the removal: " + str(removed.get("reason", ""))}
-	var added: Dictionary = colony.call("add_cargo", colonist_id, type_id, take)
+	var added: Dictionary = {"ok": false, "error": "injected cargo add failure"}
+	if _inject_transfer_fault != "cargo_add":
+		added = colony.call("add_cargo", colonist_id, type_id, take)
 	if not bool(added.get("ok", false)):
-		# Put the items back. A restore failure would be a genuine loss, so it is
-		# reported instead of being swallowed.
-		var restore: Dictionary = _streamer.call("add_ground_items_at", world_tile, type_id, take)
+		# Put the group back exactly. A restore failure would be a genuine loss,
+		# so it is reported instead of being swallowed.
+		var restore: Dictionary = _streamer.call("restore_ground_items_at", world_tile, type_id, capture)
 		if not bool(restore.get("ok", false)):
 			return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
 				"error": "pickup rolled back but the ground restore failed: " + str(restore.get("reason", ""))}
@@ -2667,13 +2753,22 @@ func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, u
 	var target: Vector2i = world_tile if use_tile else (colonist.call("world_tile") as Vector2i)
 	var type_id: String = str(cargo.get("item_type_id", ""))
 	var count: int = int(cargo.get("count", 0))
+	# Snapshot the destination group so a ledger refusal can be undone exactly:
+	# the stack this drop created is removed and the stacks it merged into go back
+	# to their previous counts, with the allocator counter restored too.
+	var capture: Dictionary = _streamer.call("capture_ground_items_at", target, type_id)
+	if not bool(capture.get("ok", false)):
+		return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target,
+			"error": "destination could not be read: " + str(capture.get("reason", ""))}
 	var added: Dictionary = _streamer.call("add_ground_items_at", target, type_id, count)
 	if not bool(added.get("ok", false)):
 		return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target,
 			"error": "ground refused the drop: " + str(added.get("reason", ""))}
-	var removed: Dictionary = colony.call("remove_cargo", colonist_id, count)
+	var removed: Dictionary = {"ok": false, "error": "injected cargo remove failure"}
+	if _inject_transfer_fault != "cargo_remove":
+		removed = colony.call("remove_cargo", colonist_id, count)
 	if not bool(removed.get("ok", false)):
-		var undo: Dictionary = _streamer.call("remove_ground_items_at", target, type_id, count)
+		var undo: Dictionary = _streamer.call("restore_ground_items_at", target, type_id, capture)
 		if not bool(undo.get("ok", false)):
 			return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target,
 				"error": "drop rolled back but the ground undo failed: " + str(undo.get("reason", ""))}

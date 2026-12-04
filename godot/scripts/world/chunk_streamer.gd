@@ -699,6 +699,29 @@ func remove_ground_items_at(world_tile: Vector2i, item_type_id: String, count: i
 	return result
 
 
+## Exact snapshot of one cell/type group, so a caller that has to undo its own
+## ground write restores the original stack ids and allocator counter instead of
+## re-adding an amount. Both directions require an active chunk for the same
+## reason the writes do: an inactive chunk must never be materialised by a
+## rollback.
+func capture_ground_items_at(world_tile: Vector2i, item_type_id: String) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	return (ctx["data"] as Object).call("capture_item_group", ctx["local"], item_type_id)
+
+
+func restore_ground_items_at(world_tile: Vector2i, item_type_id: String, capture: Dictionary) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	var result: Dictionary = (ctx["data"] as Object).call(
+		"restore_item_group", ctx["local"], item_type_id, capture)
+	if bool(result.get("ok", false)) and _ore_view != null and _ore_view.has_method("refresh_tile"):
+		_ore_view.call("refresh_tile", world_tile)
+	return result
+
+
 ## --- Issue #21 plant layer ------------------------------------------------
 ##
 ## Same availability contract as the ore queries: `available=false` means "this
