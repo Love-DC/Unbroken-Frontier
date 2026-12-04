@@ -282,7 +282,23 @@ SWEEP_EXIT=0
 
 ---
 
-## 11. 产物索引
+## 11. 远端分支镜像说明
+
+本机到 `github.com:443` 的 HTTPS 被本地代理以 `CONNECT tunnel failed, response 502` 拒绝，`git push` 无法直接完成（`api.github.com` 是通的）。因此本分支的提交是用 GitHub Git Data API 逐个重放的：blob 字节取自本地对象库（`git cat-file blob`），mode 取自 `git ls-tree`，作者/提交者/时间/提交信息原样带入。仅含文档的补充提交（包括本节本身）用同样方式重放，不再单列。
+
+结果是 **tree 逐字节相同、提交信息相同、父提交相同，但提交对象 SHA 不同**——GitHub 把提交者时间归一化成 `+0000`，而本地提交是 `+0800`，同一时刻、不同时区串，因此 SHA 必然不同。下表是两个实质提交的对应关系：
+
+| 角色 | 本地 SHA（本报告所有测试都在此） | 远端 SHA（PR 分支） | tree |
+|---|---|---|---|
+| 代码提交 | `8e5887567de116dfdb784213a4921cd9861c4b4d` | `1aeeb117985dd103e35c8807439a7804aee9172d` | `41ffd53e…` **相同** |
+| 证据提交 | `20d1db8dc939d31b24e6f4c5c1828decf0a760eb` | `fb90adcfdfc9cfde70bd94c345db9297c2ce95e6` | `c1fd515c…` **相同** |
+
+复查方式：远端分支的 tree 与本报告第 2 节列出的文件集合完全一致；`git cat-file blob` 的字节、路径 mode 都与本地相同。审查者如需以本地 SHA 复现，直接在 `8e58875` 上跑第 5 节的命令即可。
+
+---
+
+## 12. 产物索引
+
 
 ```
 docs/technical/evidence/issue-33/
