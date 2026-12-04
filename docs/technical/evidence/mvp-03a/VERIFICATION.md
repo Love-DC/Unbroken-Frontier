@@ -21,16 +21,23 @@
 | 蓝图 ID 稳定并入库 | `place_blueprint()` 用同一个 `next_building_id` | `arch_blueprint_placed`（`building:1`）/ `arch_bench_blueprint_placed`（`building:2`） |
 | 存档往返后蓝图仍是蓝图 | `serialize()` 写 `state`/`delivered`/`progress`；`deserialize()` 校验 | `arch_saved_records_carry_lifecycle` / `arch_blueprint_survives_reload` / `arch_reload_does_not_finish_a_wall` |
 
-## 2. ColonyState schema 2 与 v1 迁移
+## 2. ColonyState schema 与迁移
 
-`schema_version` 由 `1` 升到 `2`，`LEGACY_SCHEMA_VERSION = 1` 保留。
+> **订正（合并 Issue #30 cargo 账本后，见提交 `d50b39a`）**：03A 当时把
+> `schema_version` 由 1 升到 **2**，而 Issue #30 也各自升到 2，两条线语义撞车。
+> 合并后版本线统一为 **1 → 2（cargo 账本）→ 3（本阶段的生命周期字段）**，
+> `SCHEMA_VERSION = 3`、`CARGO_SCHEMA_VERSION = 2`、`LEGACY_SCHEMA_VERSION = 1`。
+> 本节以下按合并后的现行版本描述；原始记录中的"2"应读作"3"。
 
-**v1 → v2 规则是显式且完整的**：v1 记录只可能是「已完工建筑」，因此迁移结果为
-`state = complete`、账单全部交付、`progress = build_seconds(type)`。迁移过程中若
-v1 记录**已经带有** `state`/`delivered`/`progress` 字段，直接拒绝，不做「半个 v2」
-的猜测。
+**v1 / v2 → v3 规则是显式且完整的**：低版本记录只可能是「已完工建筑」，因此迁移结果为
+`state = complete`、账单全部交付、`progress = build_seconds(type)`。两条硬约束：
 
-**v2 解码拒绝以下本文件任何 API 都产生不出来的状态**：
+- **v1 不得携带 `cargo` 键**：那一代产物不可能有账本，迁移是「空账本」，而不是
+  「文件说有什么就信什么」；
+- 低版本记录**已经带有** `state`/`delivered`/`progress` 字段时直接拒绝，不做「半个新版本」
+  的猜测。
+
+**v3 解码拒绝以下本文件任何 API 都产生不出来的状态**：
 
 - `state` 不在 `{blueprint, complete}` 内；
 - 交付数量超出账单、或账单项缺少显式数量（缺键无法与「0」区分）；
@@ -53,10 +60,11 @@ v1 记录**已经带有** `state`/`delivered`/`progress` 字段，直接拒绝�
 02C 全量从基线 166 条增长到 210 条：
 
 - `+31` 条 MVP-03-A 断言（`arch_*`）；
-- `+4` 条 registry / schema 断言（新增类型与 v2 合法版本）；
+- `+4` 条 registry / schema 断言（新增类型与「当前版本合法」）；
 - `+8` 条截图断言（`shot_*`，仅窗口模式带 `--uf-02c-shot-prefix` 时产生）；
 - 基线 166 条中，`registry_placeable_list` 与 `colony_bad_schema_rejected` 因
-  「新增类型」「2 变成合法版本」两条语义变化而改写，其余原样通过。
+  「新增类型」「本次升版后 2 变成合法旧版本」两条语义变化而改写，其余原样通过。
+  合并 cargo 后该断言已改为相对常量 `SCHEMA_VERSION + 1`，不再随版本号再次变红。
 
 ## 4. 过程中发现并修复的问题
 
@@ -103,6 +111,9 @@ APPDATA="E:/UF-mvp03/.ufapp/app" Godot --headless --path . \
 ```
 
 ## 7. 未覆盖（留给 B / C）
+
+> B 阶段已交付，下列第 1 条与「送料」相关部分见 `../mvp-03b/VERIFICATION.md`；
+> 其余仍待 C。本节保留 03A 当时的原始记录，未按后续进展改写。
 
 - 蓝图不会自行领取搬运任务，建材不会从地面进入 `delivered`（B）。
 - 施工进度没有任何殖民者推进；`advance_construction()` 有单元级规则但无施工作业（C）。

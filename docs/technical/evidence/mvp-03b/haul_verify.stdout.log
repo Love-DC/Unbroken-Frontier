@@ -1,0 +1,13 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] verify_autoload_ok 
+[PASS] verify_migrated_from v3 native load
+[PASS] verify_expected_available site=building:1 delivered=2 carried=8
+[PASS] verify_site_is_blueprint blueprint
+[PASS] verify_site_is_supplied {  }
+[PASS] verify_delivered_restored delivered={ "wood.log": 2 } expected=2
+[PASS] verify_cargo_restored carried=8 expected=8
+[PASS] verify_bill_not_double_counted still exactly the bill
+[PASS] verify_nothing_finished_while_away a save is not a construction crew
+[MVP03B_HAUL_VERIFY_RESULT] ok=true passed=9/9 mode=verify

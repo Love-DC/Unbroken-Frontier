@@ -1,0 +1,9 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] prepare_world_started fresh world
+[PASS] prepare_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] prepare_pile_seeded { "ok": true, "added": ["s:0:0:201:wood.log:1"], "count": 10, "total": 10 }
+[PASS] prepare_materials_delivered site=building:1
+[PASS] prepare_save_ok 
+[MVP03B_HAUL_PREPARE_RESULT] ok=true passed=5/5 mode=prepare
