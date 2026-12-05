@@ -1,0 +1,51 @@
+﻿Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[MVP01_EVIDENCE]
+[PASS] left_click_select selected=0
+[PASS] state_visible center=2
+[PASS] state_unexplored far=0
+[PASS] right_click_command_accepted 
+[PASS] right_click_move from=(24.0, 24.0) to=(171.3118, 8.0)
+[PASS] reveal_on_move target=2
+[PASS] state_explored_dim old=1
+[PASS] explored_tile_rendered_dim kind=dim
+[PASS] union_keeps_visible union_tile=2
+[PASS] union_multiple_colonists colonists=2
+[PASS] negative_coords chunk=(-2, -1)
+[PASS] negative_explored state=2
+[PASS] unload_record_tile_valid tile=(-40, -25) state=2
+[PASS] unload_record_chunk_active_before chunk=(-2, -1)
+[PASS] unload_chunk_left_active chunk=(-2, -1)
+[PASS] unload_count_increased before=0 after=30
+[PASS] reload_chunk_active_again chunk=(-2, -1)
+[PASS] unload_reload_keeps_exact_tile tile=(-40, -25) state=2
+[PASS] unload_reload_rendered_not_black kind=normal
+[PASS] save_world 
+[PASS] load_world 
+[PASS] save_contains_exploration cells=6734
+[PASS] exploration_roundtrip restored=6734 expected=6734
+[PASS] apply_exploration 
+[PASS] restore_colonist_tile_visible state=2
+[PASS] restore_tile_rendered_normal kind=normal
+[PASS] restore_tile_explored_after_leave state=1
+[PASS] restore_tile_rendered_dim_after_leave kind=dim
+[PASS] legacy_save_written 
+[PASS] legacy_save_loads 
+[PASS] legacy_exploration_default legacy flag
+
+[MVP01_RESULT] ok=true checks=31
+[MVP01_REPORT] user://mvp01_evidence_report.json
+Godot_v4.7.2-stable_win64_console.exe : ERROR: Capture not registered: 'beehave'.
+所在位置 E:\UF-issue42\.uf-harness\regress.ps1:57 字符: 15
++     $output = & $Godot @argv 2>&1 | Out-String
++               ~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ERROR: Capture ...red: 'beehave'.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+

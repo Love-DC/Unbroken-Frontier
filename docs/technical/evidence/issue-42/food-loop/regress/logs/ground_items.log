@@ -1,0 +1,93 @@
+﻿Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE28_CHECK] registry_four_ids=true stable IDs only
+[ISSUE28_CHECK] registry_count_bounds=true 1..255
+[ISSUE28_CHECK] plant_output_integer_remainder=true floor, no free unit
+[ISSUE28_CHECK] layout_initial_255_5=true [{ "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 5, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_initial_ids_stable=true [{ "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 5, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_partial_remove_one=true [{ "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 4, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_partial_remove_ids_kept=true [{ "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 4, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_partial_roundtrip=true [{ "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 4, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_readd_merges_and_splits=true [{ "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 6, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_readd_ids_kept=true { "ok": true, "added": [], "count": 2, "total": 261 }
+[ISSUE28_CHECK] layout_primary_stack_drained=true [{ "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 5, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_overflow_stack_partial=true [{ "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 4, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_complete_removal=true no stacks
+[ISSUE28_CHECK] layout_repeated_partial_removes=true [{ "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 250, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_repeated_roundtrip=true [{ "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 250, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_final_complete_removal=true no stacks
+[ISSUE28_CHECK] layout_multi_type_after_removes=true iron=[{ "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 4, "cell_index": 132 }] copper=[{ "stack_id": "s:0:0:132:ore.copper:3", "item_type_id": "ore.copper", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.copper:4", "item_type_id": "ore.copper", "count": 44, "cell_index": 132 }] plant=[{ "stack_id": "s:0:0:132:plant.material:5", "item_type_id": "plant.material", "count": 1, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_multi_type_ids_unique=true [{ "stack_id": "s:0:0:132:ore.copper:3", "item_type_id": "ore.copper", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.copper:4", "item_type_id": "ore.copper", "count": 44, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 4, "cell_index": 132 }, { "stack_id": "s:0:0:132:plant.material:5", "item_type_id": "plant.material", "count": 1, "cell_index": 132 }]
+[ISSUE28_CHECK] layout_multi_type_roundtrip=true [{ "stack_id": "s:0:0:132:ore.copper:3", "item_type_id": "ore.copper", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.copper:4", "item_type_id": "ore.copper", "count": 44, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 132 }, { "stack_id": "s:0:0:132:ore.iron:2", "item_type_id": "ore.iron", "count": 4, "cell_index": 132 }, { "stack_id": "s:0:0:132:plant.material:5", "item_type_id": "plant.material", "count": 1, "cell_index": 132 }]
+[ISSUE28_CHECK] stack_split_at_cap=true [{ "stack_id": "s:0:0:33:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 33 }, { "stack_id": "s:0:0:33:ore.iron:2", "item_type_id": "ore.iron", "count": 5, "cell_index": 33 }]
+[ISSUE28_CHECK] stack_ids_unique_stable=true [{ "stack_id": "s:0:0:33:ore.iron:1", "item_type_id": "ore.iron", "count": 255, "cell_index": 33 }, { "stack_id": "s:0:0:33:ore.iron:2", "item_type_id": "ore.iron", "count": 5, "cell_index": 33 }]
+[ISSUE28_CHECK] multi_type_same_cell=true 3 types / 4 stacks
+[ISSUE28_CHECK] remove_is_exact=true [{ "stack_id": "s:0:0:33:ore.copper:3", "item_type_id": "ore.copper", "count": 7, "cell_index": 33 }, { "stack_id": "s:0:0:33:plant.material:4", "item_type_id": "plant.material", "count": 255, "cell_index": 33 }, { "stack_id": "s:0:0:33:plant.material:5", "item_type_id": "plant.material", "count": 1, "cell_index": 33 }]
+[ISSUE28_CHECK] remaining_ids_unchanged=true ids kept
+[ISSUE28_CHECK] query_returns_copy=true no external write
+[ISSUE28_CHECK] illegal_stack_input_rejected=true validation
+[ISSUE28_CHECK] v4_roundtrip=true [{ "stack_id": "s:0:0:33:ore.copper:3", "item_type_id": "ore.copper", "count": 7, "cell_index": 33 }, { "stack_id": "s:0:0:33:plant.material:4", "item_type_id": "plant.material", "count": 255, "cell_index": 33 }, { "stack_id": "s:0:0:33:plant.material:5", "item_type_id": "plant.material", "count": 1, "cell_index": 33 }]
+[ISSUE28_CHECK] id_independent_of_order=true reversed
+[ISSUE28_CHECK] reject_duplicate_id=true duplicate id
+[ISSUE28_CHECK] reject_unknown_type=true unknown type
+[ISSUE28_CHECK] reject_illegal_count=true count=0
+[ISSUE28_CHECK] reject_illegal_cell=true cell=1024
+[ISSUE28_CHECK] reject_noncanonical_split=true 254+5 split
+[ISSUE28_CHECK] reject_two_authorities=true old + new channels
+[ISSUE28_CHECK] no_old_channels_written=true v4 record
+[ISSUE28_CHECK] negative_chunk_items=true -2,-3
+[ISSUE28_CHECK] sparse_record_shape=true sparse before items
+[ISSUE28_CHECK] items_force_full_record=true full after items
+[ISSUE28_CHECK] fixture_iron_vein=true iron
+[ISSUE28_CHECK] mine_failure_is_atomic=true { "ok": false, "reason": "item output rejected: corrupt stack data: illegal item count" }
+[ISSUE28_CHECK] mine_success_atomic=true { "ok": true, "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1, "item_type_id": "ore.iron", "stack_ids": ["s:0:0:98:ore.iron:1"], "depleted": false }
+[ISSUE28_CHECK] vein_unbound_from_ground=true copper vein + iron pile
+[ISSUE28_CHECK] harvest_failure_is_atomic=true { "ok": false, "reason": "item output rejected: injected" }
+[ISSUE28_CHECK] harvest_success_atomic=true { "ok": true, "species": 1, "taken": 4.0, "biomass": 1.0, "max_biomass": 24.0, "roots": true, "item_type_id": "plant.material", "item_count": 4, "items_committed": true, "stack_ids": ["s:0:0:330:plant.material:1"] }
+[ISSUE28_CHECK] sub_unit_yields_no_item=true { "ok": true, "species": 1, "taken": 0.5, "biomass": 0.5, "max_biomass": 24.0, "roots": true, "item_type_id": "plant.material", "item_count": 0, "items_committed": false, "stack_ids": [] }
+[ISSUE28_CHECK] compat_v1_additive_fixture_written=true version=1
+Godot_v4.7.2-stable_win64_console.exe : ERROR: [WorldSave:issue28_unit_v1] load failed: modified_chunks[0] does not dec
+ode as a version 1 record
+所在位置 E:\UF-issue42\.uf-harness\regress.ps1:57 字符: 15
++     $output = & $Godot @argv 2>&1 | Out-String
++               ~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ERROR: [WorldSa...ersion 1 record:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:539)
+       [2] _migration_checks (res://scripts/dev/ground_items_driver.gd:563)
+       [3] _unit_checks (res://scripts/dev/ground_items_driver.gd:419)
+       [4] _dispatch (res://scripts/dev/ground_items_driver.gd:69)
+[ISSUE28_CHECK] compat_v1_additive_load=false modified_chunks[0] does not decode as a version 1 record
+[ISSUE28_CHECK] v2_migrate_fixture_written=true version=2
+ERROR: [WorldSave:issue28_unit_v2] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:550)
+       [2] _migration_checks (res://scripts/dev/ground_items_driver.gd:563)
+       [3] _unit_checks (res://scripts/dev/ground_items_driver.gd:419)
+       [4] _dispatch (res://scripts/dev/ground_items_driver.gd:69)
+[ISSUE28_CHECK] v2_migrate_load=false modified_chunks[0] does not decode into a 32x32 chunk with resources
+[ISSUE28_CHECK] v3_migrate_fixture_written=true version=3
+ERROR: [WorldSave:issue28_unit_v3] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:550)
+       [2] _migration_checks (res://scripts/dev/ground_items_driver.gd:563)
+       [3] _unit_checks (res://scripts/dev/ground_items_driver.gd:419)
+       [4] _dispatch (res://scripts/dev/ground_items_driver.gd:69)
+[ISSUE28_CHECK] v3_migrate_load=false modified_chunks[0] does not decode into a 32x32 chunk with resources
+[ISSUE28_RESULT] mode=unit ok=false passed=48 failed=3 exit=2 head=
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+
