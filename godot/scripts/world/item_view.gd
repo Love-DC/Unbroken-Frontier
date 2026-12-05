@@ -9,11 +9,13 @@ extends Node2D
 ## the first playable loop ("chop a tree, carry the wood to the blueprint") asked
 ## the player to right-click a tile that looked empty.
 ##
-## This layer draws ONE icon per visible ground stack, straight from the active
+## This layer draws one icon per visible ground stack, straight from the active
 ## `ChunkData`. It never writes, never remembers and never invents a stack:
 ##
 ##   * the stack list comes from `ChunkStreamer.active_ground_stacks()`, which
-##     only walks chunks that are already active;
+##     only walks chunks that are already active and applies this layer's fog
+##     gate before it fills the bounded result -- an invisible pile can never
+##     take a slot away from a visible one;
 ##   * only `VISIBLE` tiles are painted. `EXPLORED` is the dimmed fog memory and
 ##     it has no item channel, so drawing a remembered pile would show a stack
 ##     the save cannot prove still exists;
@@ -34,8 +36,10 @@ const TILE: int = 16
 const ICON_SIZE: int = 12
 const ICON_INSET: int = 2
 const REFRESH_SECONDS: float = 0.15
-## Bounded pass: a 1280x720 view shows at most a few hundred tiles, and the
-## streamer keeps the same order every pass so two frames never disagree.
+## Bounded pass over VISIBLE stacks only: a 1280x720 view shows at most a few
+## hundred tiles, and the streamer keeps the same order every pass so two frames
+## never disagree. The fog/ore filter is pushed into the enumeration so this
+## cap cannot be consumed by piles the player cannot see.
 const MAX_STACKS: int = 2048
 
 ## Types already painted by `OreView`. Keep this in sync if that layer ever
@@ -104,19 +108,18 @@ func _process(delta: float) -> void:
 
 
 ## Everything this layer is allowed to paint, in the streamer's stable order.
+## The fog gate is a callback into the streamer so the MAX_STACKS bound is spent
+## only on piles that can actually be painted.
 func _visible_stacks() -> Array:
 	var grouped: Dictionary = {}
 	if _streamer == null or not _streamer.has_method("active_ground_stacks"):
 		return []
-	var raw: Array = _streamer.call("active_ground_stacks", MAX_STACKS) as Array
+	var raw: Array = _streamer.call("active_ground_stacks", MAX_STACKS,
+		Callable(self, "_accept_stack")) as Array
 	for entry_v in raw:
 		var entry: Dictionary = entry_v as Dictionary
 		var tile: Vector2i = entry.get("tile", Vector2i.ZERO)
 		var item: String = str(entry.get("item_type_id", ""))
-		if item.is_empty() or ORE_VIEW_TYPES.has(item):
-			continue
-		if not _tile_visible(tile):
-			continue
 		var count: int = int(entry.get("count", 0))
 		if count <= 0:
 			continue
@@ -137,6 +140,14 @@ func _visible_stacks() -> Array:
 			return ta.x < tb.x
 		return str(a["item_type_id"]) < str(b["item_type_id"]))
 	return out
+
+
+## Streamer-side gate: reject ore (OreView owns that channel) and anything the
+## colony cannot currently see before the bounded result is filled.
+func _accept_stack(tile: Vector2i, item_type_id: String) -> bool:
+	if item_type_id.is_empty() or ORE_VIEW_TYPES.has(item_type_id):
+		return false
+	return _tile_visible(tile)
 
 
 ## Fog is authoritative: a tile the colony cannot see is a tile whose pile the

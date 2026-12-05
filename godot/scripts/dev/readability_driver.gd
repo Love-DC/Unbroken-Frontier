@@ -75,10 +75,11 @@ func _run() -> void:
 	_check_layer_wiring(world)
 	_check_player_reason_localization()
 	await _check_trees(world, streamer)
-	await _check_building_vegetation(world, state)
+	await _check_building_vegetation(world, state, streamer)
 	await _check_ground_items(world, streamer, state)
 	await _check_ore_ownership(world, streamer)
 	await _check_item_reload(world)
+	_check_visible_stack_budget(world, streamer)
 	await _check_colonist_figure(world)
 
 
@@ -191,7 +192,7 @@ func _find_mature_tree(streamer: Object, centre: Vector2i, radius: int) -> Vecto
 
 # ------------------------------------------------------- building / vegetation
 
-func _check_building_vegetation(world: Node, state: Object) -> void:
+func _check_building_vegetation(world: Node, state: Object, streamer: Object) -> void:
 	var plant_view: Object = world.get_node_or_null("PlantLayer")
 	if plant_view == null:
 		_check("building_vegetation_layer_present", false, "no PlantLayer")
@@ -207,6 +208,7 @@ func _check_building_vegetation(world: Node, state: Object) -> void:
 		return
 	var before: int = int(plant_view.call("rendered_plant_atlas", tile))
 	var before_kind: String = str(plant_view.call("plant_kind", before))
+	var plant_before: Dictionary = (streamer.call("get_plant_at", tile) as Dictionary).duplicate(true)
 	var fake_colony: Object = ColonyStateScript.new()
 	var placed: Dictionary = fake_colony.call("place_blueprint", "wood_door", tile)
 	_check("vegetation_blueprint_fixture_created", bool(placed.get("ok", false)), str(placed))
@@ -216,11 +218,17 @@ func _check_building_vegetation(world: Node, state: Object) -> void:
 	var masked: int = int(plant_view.call("rendered_plant_atlas", tile))
 	_check("building_footprint_masks_vegetation", masked < 0,
 		"before=%s/%d after=%d" % [before_kind, before, masked])
+	var plant_masked: Dictionary = (streamer.call("get_plant_at", tile) as Dictionary).duplicate(true)
+	_check("occupancy_mask_leaves_plant_data_intact", plant_masked == plant_before,
+		"before=%s masked=%s" % [str(plant_before), str(plant_masked)])
 	fake_colony.call("remove_building", str(placed.get("id", "")))
 	plant_view.call("set_occupancy_source", fake_colony)
 	var restored: int = int(plant_view.call("rendered_plant_atlas", tile))
 	_check("removing_blueprint_restores_vegetation", restored == before,
 		"before=%d restored=%d" % [before, restored])
+	var plant_after: Dictionary = (streamer.call("get_plant_at", tile) as Dictionary).duplicate(true)
+	_check("removed_blueprint_leaves_plant_data_intact", plant_after == plant_before,
+		"before=%s after=%s" % [str(plant_before), str(plant_after)])
 	plant_view.call("set_occupancy_source", world.get("colony"))
 
 
@@ -239,6 +247,13 @@ func _find_visible_vegetation(state: Object, plant_view: Object) -> Vector2i:
 
 func _check_player_reason_localization() -> void:
 	var previous_locale: String = TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	_check("tree_felled_reason_is_english",
+		PlayerTextScript.reason_label("tree felled") == "Tree felled",
+		PlayerTextScript.reason_label("tree felled"))
+	_check("manual_move_reason_is_english",
+		PlayerTextScript.reason_label("manual move") == "Manual move",
+		PlayerTextScript.reason_label("manual move"))
 	TranslationServer.set_locale("zh_CN")
 	_check("tree_felled_reason_is_chinese",
 		PlayerTextScript.reason_label("tree felled") == "树木已砍倒",
@@ -301,6 +316,25 @@ func _check_ground_items(world: Node, streamer: Object, state: Object) -> void:
 	_check("unknown_item_fallback_registered",
 		(item.call("icon_columns") as Dictionary).has("__unknown__"),
 		str((item.call("icon_columns") as Dictionary).keys()))
+
+	# The two icons are a read-only projection, not two independent click
+	# targets: a right-click pickup still chooses one type by total count (ties
+	# by id). Assert the shipped semantics instead of claiming per-icon picking.
+	var chosen: String = str(world.call("pickup_item_type_at", wood_tile))
+	_check("mixed_pile_pickup_uses_largest_total",
+		chosen == ItemTypesScript.ID_WOOD_LOG,
+		"wood=4 plant=3 picked=%s icons=%s" % [chosen, str(item.call("items_at", wood_tile))])
+	world.call("debug_add_ground_items", wood_tile, ItemTypesScript.ID_PLANT_MATERIAL, 2)
+	var chosen_after: String = str(world.call("pickup_item_type_at", wood_tile))
+	_check("mixed_pile_pickup_follows_new_largest_total",
+		chosen_after == ItemTypesScript.ID_PLANT_MATERIAL,
+		"wood=4 plant=5 picked=%s" % chosen_after)
+	var tie_tile := Vector2i(6, 6)
+	world.call("debug_add_ground_items", tie_tile, ItemTypesScript.ID_WOOD_LOG, 2)
+	world.call("debug_add_ground_items", tie_tile, ItemTypesScript.ID_PLANT_MATERIAL, 2)
+	_check("mixed_pile_pickup_tie_breaks_on_item_id",
+		str(world.call("pickup_item_type_at", tie_tile)) == ItemTypesScript.ID_PLANT_MATERIAL,
+		"wood=2 plant=2 picked=%s" % str(world.call("pickup_item_type_at", tie_tile)))
 
 	# Fog gate. The pile exists in a resident chunk but no colonist has seen it.
 	var hidden_added: Dictionary = world.call("debug_add_ground_items", HIDDEN_TILE,
@@ -368,6 +402,51 @@ func _check_item_reload(world: Node) -> void:
 	_check("item_view_is_read_only",
 		not item.has_method("serialize") and not item.has_method("save_state"),
 		"no write path on the overlay")
+
+
+# ------------------------------------------------------- bounded visible pass
+
+## The old order (global sort -> truncate -> fog filter) let twelve earlier
+## piles consume a limit of three, so this late visible pile never reached the
+## layer. The predicate is the same shape ItemView passes through ItemView's
+## fog gate; the unfiltered call is the negative control.
+func _check_visible_stack_budget(world: Node, streamer: Object) -> void:
+	var late_tile := Vector2i(14, 14)
+	for x in range(1, 13):
+		world.call("debug_add_ground_items", Vector2i(x, 1), ItemTypesScript.ID_WOOD_LOG, 1)
+	var seeded: Dictionary = world.call("debug_add_ground_items", late_tile,
+		ItemTypesScript.ID_WOOD_LOG, 1)
+	_check("visibility_budget_fixture_seeded", bool(seeded.get("ok", false)), str(seeded))
+	var filtered: Array = streamer.call("active_ground_stacks", 3,
+		Callable(self, "_accept_only_late_tile"))
+	_check("visible_filter_precedes_stack_limit", _array_has_tile(filtered, late_tile),
+		"filtered=%s" % str(_tiles_of(filtered)))
+	var unfiltered: Array = streamer.call("active_ground_stacks", 3)
+	_check("unfiltered_limit_drops_late_tile", not _array_has_tile(unfiltered, late_tile),
+		"unfiltered=%s" % str(_tiles_of(unfiltered)))
+	var again: Array = streamer.call("active_ground_stacks", 3,
+		Callable(self, "_accept_only_late_tile"))
+	_check("visible_budget_result_is_stable", _tiles_of(filtered) == _tiles_of(again),
+		"%s vs %s" % [str(_tiles_of(filtered)), str(_tiles_of(again))])
+
+
+func _accept_only_late_tile(tile: Vector2i, _item_type_id: String) -> bool:
+	return tile == Vector2i(14, 14)
+
+
+func _array_has_tile(entries: Array, tile: Vector2i) -> bool:
+	for entry_v in entries:
+		if (entry_v as Dictionary).get("tile") == tile:
+			return true
+	return false
+
+
+func _tiles_of(entries: Array) -> Array:
+	var out: Array = []
+	for entry_v in entries:
+		out.append(str((entry_v as Dictionary).get("tile", Vector2i(-1, -1))))
+	out.sort()
+	return out
 
 
 # ------------------------------------------------------------------- figure

@@ -726,7 +726,13 @@ func find_ground_stack(item_type_id: String, center: Vector2i,
 ##
 ## Order is by tile, not by dictionary iteration, so two consecutive frames (and
 ## two different runs) list the same piles in the same order.
-func active_ground_stacks(limit: int = 2048) -> Array:
+##
+## `accept` (when given) receives `(tile, item_type_id)` and is called BEFORE a
+## stack is admitted to the bounded result. A caller with a fog gate therefore
+## never lets an invisible pile consume one of its `limit` slots; the limit also
+## caps how much sorting/allocation the walk performs, since only the current
+## best `limit` entries are retained (insertion into a bounded sorted array).
+func active_ground_stacks(limit: int = 2048, accept: Callable = Callable()) -> Array:
 	var out: Array = []
 	if limit <= 0:
 		return out
@@ -746,23 +752,44 @@ func active_ground_stacks(limit: int = 2048) -> Array:
 			var item: String = str(entry.get("item_type_id", ""))
 			if item.is_empty():
 				continue
-			out.append({
-				"tile": origin + Vector2i(
-					cell % CoordsScript.CHUNK_SIZE, cell / CoordsScript.CHUNK_SIZE),
+			var tile: Vector2i = origin + Vector2i(
+				cell % CoordsScript.CHUNK_SIZE, cell / CoordsScript.CHUNK_SIZE)
+			if accept.is_valid() and not bool(accept.call(tile, item)):
+				continue
+			_insert_bounded_stack(out, {
+				"tile": tile,
 				"item_type_id": item,
 				"count": count,
-			})
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var ta: Vector2i = a["tile"]
-		var tb: Vector2i = b["tile"]
-		if ta.y != tb.y:
-			return ta.y < tb.y
-		if ta.x != tb.x:
-			return ta.x < tb.x
-		return str(a["item_type_id"]) < str(b["item_type_id"]))
-	if out.size() > limit:
-		out.resize(limit)
+			}, limit)
 	return out
+
+
+## Same ordering as the previous full sort -- tile row, tile column, item id --
+## but the array never grows past `limit` entries.
+func _insert_bounded_stack(out: Array, entry: Dictionary, limit: int) -> void:
+	var low: int = 0
+	var high: int = out.size()
+	while low < high:
+		var mid: int = (low + high) / 2
+		if _stack_order_less(entry, out[mid] as Dictionary):
+			high = mid
+		else:
+			low = mid + 1
+	if low >= limit:
+		return
+	out.insert(low, entry)
+	if out.size() > limit:
+		out.remove_at(limit)
+
+
+func _stack_order_less(a: Dictionary, b: Dictionary) -> bool:
+	var ta: Vector2i = a["tile"]
+	var tb: Vector2i = b["tile"]
+	if ta.y != tb.y:
+		return ta.y < tb.y
+	if ta.x != tb.x:
+		return ta.x < tb.x
+	return str(a["item_type_id"]) < str(b["item_type_id"])
 
 
 func get_ground_items_at(world_tile: Vector2i) -> Dictionary:
