@@ -192,3 +192,17 @@ APPDATA="E:/UF-mvp03/.ufapp/regress" "$G" --headless --path . \
 cargo unit 49/0、scene 117/0、persist_write 7/0、persist_read 6/0；
 图形窗口最终验收 42/42、新进程读档 9/9；搬运 31/31、施工 66/66、
 02C 建筑/研究 headless 201/201。本轮按任务书未重跑全部 819 条历史回归。
+
+---
+
+## 9. 后续增量：PR #39 蓝图放置合法性（HEAD `ff1a8c0`）
+
+代码测试 HEAD：`ff1a8c029fc7118833c0e18b12b82e4bf7cc31eb`。`can_place()` 接入共享
+Walkability 地点提供者：逐个 footprint 格禁止水域，要求至少一处可施工邻格，
+并保证声明在占地外的功能交互格完工后仍可用；腐化陆地不因此被禁止。预览与点击
+提交共用同一闸门，提交时重新校验。schema v3、WorldSave 根版本、cargo、树木/木材、
+施工和研究流程未改。
+
+复验（隔离 APPDATA，完整证据见 `../mvp-03-placement-legality/VERIFICATION.md`）：
+放置合法性 23/23、图形窗口 42/42、新进程读档 9/9、搬运 31/31、施工 66/66、
+02C 建筑/研究 201/201，全部真实退出码为 0。本轮同样未重跑全部 819 条历史回归。
