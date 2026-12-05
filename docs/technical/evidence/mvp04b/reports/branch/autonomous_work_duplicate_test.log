@@ -1,0 +1,104 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+ERROR: [ColonyExploration] duplicate colonist id(s): ["dup-worker"]; automatic work dispatch disabled
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _dispatch_pass (res://scripts/dev/colony_exploration.gd:1337)
+       [1] _tick_work (res://scripts/dev/colony_exploration.gd:818)
+       [2] _advance_simulation (res://scripts/dev/colony_exploration.gd:603)
+       [3] _process (res://scripts/dev/colony_exploration.gd:557)
+ERROR: [WorldSave:work_bad] load failed: work_settings is invalid: work_settings priority for 'worker-a/mining' is invalid
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:485)
+       [2] load_slot (res://scripts/dev/colony_exploration.gd:3425)
+       [3] _check_save_load (res://scripts/dev/autonomous_work_driver.gd:1456)
+       [4] _fresh (res://scripts/dev/autonomous_work_driver.gd:216)
+       [5] _wait_frames (res://scripts/dev/autonomous_work_driver.gd:142)
+[WORK_FULL_CHECKS]
+[FAIL] stable_ids_distinct ids=["dup-worker", "dup-worker"] duplicates=["dup-worker"]
+[FAIL] defaults_both_jobs_off claims=0 A=M-1/R-1 B=M-1/R-1
+[FAIL] defaults_nothing_happens planted=true immediate=3 ore=3 stateA= stateB=
+[PASS] mining_enable_accepted 
+[FAIL] auto_mine_claimed claims=0 owner= job=
+[FAIL] auto_mine_uses_path_and_vision path_active=false len=0 target=(0, 0)
+[FAIL] auto_mine_produced ore=3 ground=0
+[FAIL] auto_mine_keeps_claim_while_working 
+[PASS] mining_disable_accepted 
+[FAIL] disable_stops_running_job state= owner='' notes=[]
+[PASS] disable_blocks_new_claim {  }
+[PASS] research_fixture_ready { "ok": true, "id": "building:1", "error": "" }
+[FAIL] auto_research_claimed claims=0 owner= tech=
+[FAIL] auto_research_uses_path path_active=false len=0
+[FAIL] auto_research_completed unlocked=false owner='' notes=[]
+[FAIL] priority_lower_number_wins research_owner= mining_owner=
+[FAIL] priority_falls_back_to_mining mining_owner=
+[FAIL] cost_beats_key_when_nearer near_owner= far_owner= cost=-1.00
+[FAIL] cost_orders_mining_and_research research_owner= mining_owner= cost=-1.00
+[FAIL] cost_prefers_cheaper_source_either_way mining_owner= research_owner= cost=-1.00
+[FAIL] priority_beats_cheaper_target research_owner= mining_owner=
+[FAIL] cost_tie_falls_back_to_stable_key first= second=
+[FAIL] approach_cell_prefers_cheaper_path goal=(0, 0) want=(3, 6) owner= cost=-1.00 (the first octile cell costs 5.00)
+[FAIL] approach_probe_compares_costs calls=0 (a first-success search would stop at 1)
+[FAIL] approach_probes_are_charged calls=0 samples=0 owner=
+[FAIL] dispatch_path_calls_bounded calls=0 samples=0 cap=12 claims=0
+[FAIL] claimed_targets_cost_no_path_calls first_calls=0 second_calls=0 claims=0
+[FAIL] unreachable_candidate_keeps_reason claims=0 calls=0 notes=[]
+[FAIL] ranking_incomplete_after_partial_measure planted=10 samples=0 unmeasured=0 incomplete=0 note=''
+[FAIL] assigned_keeps_ranking_incomplete claims=0 state=idle cost=-1.00 ranking=''
+[FAIL] partial_ranking_stats_explicit reason='' calls=0 cap=12
+[FAIL] single_claim_single_worker claims=0 owner= other_auto=false
+[FAIL] no_duplicate_claim_on_retry {  }
+[FAIL] stale_memory_claims_then_releases cleared=true memory=2 claimed=false released=true notes=[]
+[FAIL] stale_target_not_retried retried=false failures=0
+[PASS] fog_ore_not_scheduled planted=true memory_ore=0 claims=0
+[PASS] live_ore_not_read_behind_fog live_remaining=5
+[FAIL] manual_move_overrides_auto auto_before=false moved=true owner='' state=
+[FAIL] manual_mining_overrides_auto research_before=false mined=true job=
+[FAIL] manual_research_overrides_auto mining_before=false ordered={ "ok": true, "tile": (9, 2), "error": "" } job=
+[PASS] pause_no_dispatch claims=0 moved=0.0000
+[FAIL] pause_no_progress progress=-1.000000 state=
+[FAIL] pause_resume_dispatches owner=
+[PASS] wall_fixture_ready bench={ "ok": true, "id": "building:1", "error": "" } memory_ore=1
+[FAIL] mine_path_around_wall owner= len=0 walkable=false hits_wall=false tiles=[]
+[FAIL] research_path_around_wall owner= len=0 walkable=false tiles=[]
+[FAIL] dynamic_block_replans_or_stops blocked=true replans=0 failure='' active=false walkable=false
+[FAIL] path_failure_stops_work claimed=0 mine_owner=false blocked=true released=true state=
+[FAIL] path_failure_keeps_reason notes=[]
+[PASS] path_failure_no_remote_ore ore=4->4 ground=0->0
+[FAIL] remote_commit_refused working=false ore=4->4 failures=0 state= notes=[]
+[FAIL] research_path_failure_stops_work bench=true claimed=0 tech_owner=false blocked=true released=true
+[FAIL] research_path_failure_no_progress seconds=0.000->0.000 notes=[]
+[FAIL] manual_path_failure_stops_work ordered=true owner=false blocked=true released=true state=
+[FAIL] manual_path_failure_keeps_reason notes=[]
+[PASS] manual_path_failure_no_ore ore=4->4 ground=0->0
+[FAIL] manual_research_path_failure_stops_work ok=true owner=false blocked=true released=true
+[FAIL] manual_research_path_failure_keeps_reason notes=[]
+[PASS] manual_research_path_failure_no_progress seconds=0.000->0.000
+[FAIL] manual_mining_reserves_target ordered=true manualA=false owner=dup-worker claims=1 autoB=false
+[FAIL] manual_mining_no_double_claim second=true owner=dup-worker manualB=false
+[FAIL] manual_target_released_for_auto freed=true owner=
+[FAIL] manual_research_reserves_target ok=true owner=dup-worker claims=1
+[FAIL] manual_research_released_for_auto freed=true owner=
+[FAIL] manual_preempts_auto claimed=0 auto_before=false ordered=true owner=dup-worker stateB=
+[FAIL] offscreen_work_completes ore=6->-1 pinned=0 keys=[] after_jump=[] worker_chunk_active=false
+[PASS] pin_released_after_work pinned=0 worker_chunk_active=false
+[PASS] save_writes_work_settings version=4.0 A/M=1 B/R=2
+[PASS] new_slot_starts_off A/M=0 B/R=0
+[PASS] slot_isolation A/M=1 B/R=2 B/M=0
+[PASS] other_slot_keeps_its_own_settings B/M=3 A/M=0
+[PASS] legacy_v3_defaults_off ok=true A/M=0 B/R=0 absent=true
+[FAIL] legacy_v1_migrated loaded=false version=4.0 B/M=0 legacy_field=false
+[PASS] invalid_settings_fail_closed ok=false error=work_settings is invalid: work_settings priority for 'worker-a/mining' is invalid unchanged=true
+[PASS] recover_after_rejected_load ok=true A/M=1
+
+[WORK_RESULT] ok=false passed=19/75 mode=full
+[WORK_REPORT] user://autonomous_work_report.json
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 24 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

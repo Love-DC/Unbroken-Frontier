@@ -77,6 +77,10 @@ static func tech_name(tech_id: String) -> String:
 
 ## One colonist, one sentence: what it is doing right now.
 static func job_label(row: Dictionary) -> String:
+	# MVP-04B: resting outranks everything else. It is a personal activity, not a
+	# job, so it must not be described by the work target it does not have.
+	if bool(row.get("resting", false)):
+		return _t("Resting")
 	var job: String = str(row.get("job", ""))
 	var state: String = str(row.get("state", ""))
 	# `building` is the record id ("building:1"); the readable name comes from the
@@ -118,10 +122,14 @@ static func colonist_detail(row: Dictionary) -> String:
 	var state: String = str(row.get("state", ""))
 	var job: String = str(row.get("job", ""))
 	var parts: Array = []
-	if state == "working" and job != "build" and job != "haul":
-		parts.append("%d%%" % int(round(float(row.get("progress", 0.0)) * 100.0)))
-	elif state == "moving":
-		parts.append(_t("on the way"))
+	# A resting colonist has no work cycle to report. Printing its 0% would
+	# describe a job that is not running, which is exactly the misleading
+	# progress the rest slice is required to avoid.
+	if not bool(row.get("resting", false)):
+		if state == "working" and job != "build" and job != "haul":
+			parts.append("%d%%" % int(round(float(row.get("progress", 0.0)) * 100.0)))
+		elif state == "moving":
+			parts.append(_t("on the way"))
 	var reason: String = reason_label(str(row.get("reason", "")))
 	if reason != "":
 		parts.append(reason)

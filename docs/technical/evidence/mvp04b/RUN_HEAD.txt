@@ -1,0 +1,70 @@
+0a0e21da67e0d9b0b18288331cf42a745c373a6f
+
+# 以上是本机实际运行全部测试与截图时的 HEAD（代码提交）。本目录（证据）用后续一个
+# docs-only 提交补入，因此仓库里看到的证据提交 SHA 会比它新，而**被测代码就是上面这个
+# SHA**。基线对照使用同一仓库 9d363e25c9b3de2d6e9bd2f145fcc027d09f003d（main 上
+# MVP-04B 文档提交）的干净 worktree。
+
+引擎：Godot 4.7.2.stable.official.ed1daf0bf（D:/工具/Godot_v4.7.2-stable_win64_console.exe）
+
+每个 run 都使用独立的 APPDATA 沙箱（.ufapp/final_* 等，已在 .gitignore 中），因此
+存档互不干扰；所有命令都在 E:/UF-issue46 下执行。
+
+## 一、MVP-04B 套件（headless）
+
+| # | 命令 | 退出码 | 结果 |
+|---|------|--------|------|
+| 1 | `godot --headless --path godot res://scenes/dev/rest_loop_test.tscn` | 0 | `[REST_RESULT] total=83 failed=0 ok=true` |
+| 2 | `godot --headless --path godot res://scenes/dev/rest_loop_test.tscn -- --uf-rest-mode=legacy --uf-save-slot=rest_legacy --uf-autoload-save` | 0 | `[REST_LEGACY] total=6 failed=0 ok=true` |
+| 3 | `godot --headless --path godot res://scenes/dev/rest_loop_test.tscn -- --uf-rest-mode=broken --uf-save-slot=rest_broken --uf-autoload-save` | 0 | `[REST_BROKEN] total=4 failed=0 ok=true` |
+| 4 | `godot --headless --path godot res://scenes/dev/rest_loop_test.tscn -- --uf-rest-mode=process --uf-save-slot=rest_process --uf-autoload-save` | 0 | `[REST_PROCESS] total=5 failed=0 ok=true` |
+
+模式 2/3 的 fixture 由模式 1 结束时写入（v4 无 energy 通道；energy 值 999 非法），
+因此必须先跑模式 1，且两者共用同一个 APPDATA。
+
+## 二、图形证据（真实窗口，非 headless）
+
+```
+godot --path godot --resolution 1280x720 res://scenes/dev/rest_loop_test.tscn \
+  -- --uf-rest-mode=gui --uf-sim-scale=300 --uf-shot-prefix=<证据目录>/gui/
+```
+
+退出码 0。日志：`rest_gui.log`；截图：`gui/01_working.png` … `gui/06_no_food_rest.png`。
+
+驱动只布置起始条件（矿脉、初始精力 34），之后每一步都由发布代码自己完成：
+工作、精力下降到 25 触发原地休息、恢复到 85 结束休息并被原有调度器重新派发。
+测试侧没有调用任何"完成休息"接口，也没有直接把 `is_resting` 写死。
+
+## 三、既有套件的文档化全量调用（headless）
+
+| 套件 | 命令 | 退出码 | 结果 |
+|------|------|--------|------|
+| MVP-02B 采矿 | `godot --headless --path godot res://scenes/dev/ore_loop_test.tscn -- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400` | 0 | `[MVP02B_ORE_RESULT] ok=true passed=150/150 mode=full` |
+| MVP-02C-A 研究 | `godot --headless --path godot res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400` | 0 | `[MVP02C_A_RESULT] ok=true passed=201/201 mode=full` |
+
+## 四、回归：分支 vs 基线逐行对照
+
+`reports/regression_summary.txt` 是分支上的 25 个场景，`reports/branch/` 与
+`reports/baseline/` 是两侧完整日志，`reports/regression_compare.txt` 是逐行对照
+（两棵树用**完全相同**的命令和参数各跑一遍，因此"两边同时红"即历史遗留，不是本次新增）。
+
+- 除 `rest_loop_test`（本切片新增）外，两侧差异只有两处，且都不是功能回归：
+  - `acceptance_test`：基线首次运行红 1 项（`door_finished building:2`），分支 31 项全过；
+    基线复跑一次即 31/31 全过（`reports/baseline_acceptance_rerun.log`），属该套件既有的
+    时序抖动，本切片不声称修好它。
+  - `world_streaming_test`：仅耗时统计不同（avg 7.51 vs 7.58、max 16.18 vs 16.37），
+    `holes=0` 且 ok=true，属机器噪声。
+- 历史遗留红（两侧一致，本次未改动其语义）：`autonomous_work_duplicate_test` 56 项失败、
+  `placement_legality_test` 8 项失败、`ground_items_test` 进程退出码 2、
+  `building_research_test`/`ore_loop_test` 在不带文档参数时各有 1 项
+  `save_session_slot` 失败（带上面第三节的参数即全过）。
+- `colony_exploration_test` 在 headless 下两侧都停在 `[vortarisecs] world created` 不再推进，
+  两侧均在 600 s 后人工终止（日志只有两行），属既有行为，不计入回归结论。
+
+## 五、已知问题（不在本切片范围）
+
+`colony_state.gd` 的 `advance_food()` 仍用 `is_equal_approx()` 判断"值是否变化"，
+60 fps 下单帧步长约 3e-5，会被判为"没变"而丢弃，真实游玩中食物值会停滞。
+MVP-04B 的 `advance_energy()` 使用精确比较规避了同一个坑（新增回归
+`one_frame_at_sixty_fps_registers` 守住它）；修改 food 会改变已交付的 MVP-04A 语义，
+因此只记录、不改动。

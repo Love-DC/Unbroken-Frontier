@@ -1,0 +1,44 @@
+class_name RestConfig
+extends RefCounted
+
+## MVP-04B: the single place for prototype rest/energy numbers (SDD-07 §3).
+##
+## These are GPT-recommended tuning defaults, NOT confirmed balance decisions.
+## A playtest may change them here; no gameplay script should carry its own copy.
+##
+## The two thresholds are deliberately far apart. A single threshold would make
+## a colonist flip between resting and working on consecutive frames; with a
+## start at 25 and an end at 85 one rest cycle always lasts long enough to be
+## worth watching.
+
+const INITIAL_ENERGY: float = 100.0
+const MIN_ENERGY: float = 0.0
+const MAX_ENERGY: float = 100.0
+
+## 6 points per simulated hour == 6 / 3600 per simulated second.
+const DRAIN_PER_SIMULATED_HOUR: float = 6.0
+const DRAIN_PER_SIMULATED_SECOND: float = DRAIN_PER_SIMULATED_HOUR / 3600.0
+## 30 points per simulated hour == 30 / 3600 per simulated second.
+const RESTORE_PER_SIMULATED_HOUR: float = 30.0
+const RESTORE_PER_SIMULATED_SECOND: float = RESTORE_PER_SIMULATED_HOUR / 3600.0
+
+## At or below this value a colonist interrupts ordinary work and rests where
+## it stands.
+const REST_START_THRESHOLD: float = 25.0
+## A rest that started is kept until this value, so the two thresholds form the
+## hysteresis band described in the spec.
+const REST_END_THRESHOLD: float = 85.0
+
+
+static func config() -> Dictionary:
+	return {
+		"initial": INITIAL_ENERGY,
+		"min": MIN_ENERGY,
+		"max": MAX_ENERGY,
+		"drain_per_simulated_hour": DRAIN_PER_SIMULATED_HOUR,
+		"drain_per_simulated_second": DRAIN_PER_SIMULATED_SECOND,
+		"restore_per_simulated_hour": RESTORE_PER_SIMULATED_HOUR,
+		"restore_per_simulated_second": RESTORE_PER_SIMULATED_SECOND,
+		"rest_start_threshold": REST_START_THRESHOLD,
+		"rest_end_threshold": REST_END_THRESHOLD,
+	}

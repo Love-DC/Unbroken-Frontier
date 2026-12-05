@@ -1,0 +1,36 @@
+{
+  "checks": {
+    "legacy_energy_migrated_on_start": {
+      "detail": "[{\"energy\":99.9996082244444,\"id\":\"Colonist0\",\"needs_rest\":false,\"reason\":\"\",\"resting\":false,\"work_kind\":\"mine\"},{\"energy\":99.9996082244444,\"id\":\"Colonist1\",\"needs_rest\":false,\"reason\":\"all jobs off\",\"resting\":false,\"work_kind\":\"\"}]",
+      "ok": true
+    },
+    "legacy_fixture_is_v4_without_energy": {
+      "detail": "schema=4.0",
+      "ok": true
+    },
+    "legacy_food_is_preserved": {
+      "detail": "[{\"food\":62.9982638888889,\"id\":\"Colonist0\",\"reason\":\"\",\"seeking\":false,\"target\":{},\"work_kind\":\"mine\"},{\"food\":36.9977972071759,\"id\":\"Colonist1\",\"reason\":\"all jobs off\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"}]",
+      "ok": true
+    },
+    "legacy_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_resave_has_energy": {
+      "detail": "schema=5.0",
+      "ok": true
+    },
+    "legacy_save_rewrites_schema": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "energy_item_id": "energy",
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "mode": "legacy",
+  "ok": true,
+  "schema": 5,
+  "total": 6,
+  "world_time": 18969.792135
+}

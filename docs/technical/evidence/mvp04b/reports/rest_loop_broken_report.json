@@ -1,0 +1,28 @@
+{
+  "checks": {
+    "broken_energy_rejected": {
+      "detail": "colony_state is invalid: energy.values[0] is outside 0..100",
+      "ok": true
+    },
+    "broken_error_names_energy": {
+      "detail": "colony_state is invalid: energy.values[0] is outside 0..100",
+      "ok": true
+    },
+    "broken_file_is_not_overwritten": {
+      "detail": "[[\"Colonist0\",999.0],[\"Colonist1\",36.9991666666667]]",
+      "ok": true
+    },
+    "broken_save_blocked": {
+      "detail": "save_blocked=true",
+      "ok": true
+    }
+  },
+  "energy_item_id": "energy",
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "mode": "broken",
+  "ok": true,
+  "schema": 5,
+  "total": 4,
+  "world_time": 0.0
+}

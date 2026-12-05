@@ -1,0 +1,25 @@
+acceptance_test                    exit=0 fails=0 
+art_scene_test                     exit=0 fails=0 [ART_RESULT] mode=unit ok=true passed=60 failed=0 exit=0 head=unknown
+autonomous_work_test               exit=0 fails=0 [WORK_RESULT] ok=true passed=75/75 mode=full
+autonomous_work_duplicate_test     exit=0 fails=56 [WORK_RESULT] ok=false passed=19/75 mode=full
+build_test                         exit=0 fails=0 
+building_research_test             exit=0 fails=1 
+camera_control_test                exit=0 fails=0 
+cargo_test                         exit=0 fails=0 [CARGO_RESULT] mode=unit ok=true passed=49 failed=0 exit=0 head=
+colony_exploration_test            exit=1 fails=0 
+food_loop_test                     exit=0 fails=0 [FOOD_RESULT] total=80 failed=0 ok=true
+ground_items_test                  exit=2 fails=0 
+haul_test                          exit=0 fails=0 
+issue32_guidance_test              exit=0 fails=0 
+navigation_test                    exit=0 fails=0 [NAV_RESULT] ok=true passed=31/31
+ore_loop_test                      exit=0 fails=1 
+persistence_test                   exit=0 fails=0 
+placement_legality_test            exit=2 fails=8 [PLACEMENT_LEGALITY_RESULT] ok=false passed=17/25 head=
+plant_ecology_test                 exit=0 fails=0 [ECO_RESULT] total=116 failed=0 ok=true
+player_hud_test                    exit=0 fails=0 
+readability_test                   exit=0 fails=0 [READ_RESULT] ok=true passed=69 failed=0 exit=0
+rest_loop_test                     exit=0 fails=0 [REST_RESULT] total=83 failed=0 ok=true
+simulation_clock_test              exit=0 fails=0 [CLOCK_RESULT] ok=true passed=27/27 mode=full
+tile_budget_test                   exit=0 fails=0 [TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0
+tree_loop_test                     exit=0 fails=0 
+world_streaming_test               exit=0 fails=0 [SWEEP_RESULT] holes=0 avg=7.51 p95=15.73 p99=15.81 max=16.18

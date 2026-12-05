@@ -1,0 +1,70 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ART_CHECK] atlas_path=true res://assets/art/terrain/terrain_atlas_16x16.png
+[ART_CHECK] atlas_size_4x13_tiles=true (64, 208) (expect 64x208 = 4x13 of 16px)
+[ART_CHECK] atlas_grid_constants=true cols=4 rows=13 fog=6 dim=7
+[ART_CHECK] atlas_all_cells_opaque=true 52/52
+[ART_CHECK] atlas_fog_row_pure_black=true (0.0, 0.0, 0.0, 0.0)
+[ART_CHECK] atlas_terrain_row_0_variants=true distinct=4
+[ART_CHECK] atlas_terrain_row_1_variants=true distinct=4
+[ART_CHECK] atlas_terrain_row_2_variants=true distinct=4
+[ART_CHECK] atlas_terrain_row_3_variants=true distinct=4
+[ART_CHECK] atlas_terrain_row_4_variants=true distinct=4
+[ART_CHECK] atlas_terrain_row_5_variants=true distinct=4
+[ART_CHECK] atlas_dim_row_0_darker=true normal=0.306 dim=0.104
+[ART_CHECK] atlas_dim_row_1_darker=true normal=0.734 dim=0.250
+[ART_CHECK] atlas_dim_row_2_darker=true normal=0.472 dim=0.161
+[ART_CHECK] atlas_dim_row_3_darker=true normal=0.346 dim=0.118
+[ART_CHECK] atlas_dim_row_4_darker=true normal=0.468 dim=0.159
+[ART_CHECK] atlas_dim_row_5_darker=true normal=0.865 dim=0.294
+[ART_CHECK] manifest_parses=true res://assets/art/buildings/manifest.json
+[ART_CHECK] manifest_asset_count=true 8
+[ART_CHECK] manifest_tile_size=true 16.0
+[ART_CHECK] manifest_ids_match_files=true ["campfire", "research_bench", "small_cabin", "stone_furnace", "wood_door", "wood_floor", "wood_wall", "workshop"] vs ["campfire", "research_bench", "small_cabin", "stone_furnace", "wood_door", "wood_floor", "wood_wall", "workshop"]
+[ART_CHECK] building_file_campfire=true res://assets/art/buildings/campfire.png
+[ART_CHECK] building_size_campfire=true (64, 64) expect (64, 64)
+[ART_CHECK] building_alpha_campfire=true transparent=39.3%
+[ART_CHECK] building_corners_clear_campfire=true res://assets/art/buildings/campfire.png
+[ART_CHECK] building_file_research_bench=true res://assets/art/buildings/research_bench.png
+[ART_CHECK] building_size_research_bench=true (128, 64) expect (128, 64)
+[ART_CHECK] building_alpha_research_bench=true transparent=55.3%
+[ART_CHECK] building_corners_clear_research_bench=true res://assets/art/buildings/research_bench.png
+[ART_CHECK] building_file_small_cabin=true res://assets/art/buildings/small_cabin.png
+[ART_CHECK] building_size_small_cabin=true (128, 128) expect (128, 128)
+[ART_CHECK] building_alpha_small_cabin=true transparent=25.3%
+[ART_CHECK] building_corners_clear_small_cabin=true res://assets/art/buildings/small_cabin.png
+[ART_CHECK] building_file_stone_furnace=true res://assets/art/buildings/stone_furnace.png
+[ART_CHECK] building_size_stone_furnace=true (128, 128) expect (128, 128)
+[ART_CHECK] building_alpha_stone_furnace=true transparent=25.4%
+[ART_CHECK] building_corners_clear_stone_furnace=true res://assets/art/buildings/stone_furnace.png
+[ART_CHECK] building_file_wood_door=true res://assets/art/buildings/wood_door.png
+[ART_CHECK] building_size_wood_door=true (64, 64) expect (64, 64)
+[ART_CHECK] building_alpha_wood_door=true transparent=38.8%
+[ART_CHECK] building_corners_clear_wood_door=true res://assets/art/buildings/wood_door.png
+[ART_CHECK] building_file_wood_floor=true res://assets/art/buildings/wood_floor.png
+[ART_CHECK] building_size_wood_floor=true (64, 64) expect (64, 64)
+[ART_CHECK] building_alpha_wood_floor=true transparent=30.2%
+[ART_CHECK] building_corners_clear_wood_floor=true res://assets/art/buildings/wood_floor.png
+[ART_CHECK] building_file_wood_wall=true res://assets/art/buildings/wood_wall.png
+[ART_CHECK] building_size_wood_wall=true (64, 64) expect (64, 64)
+[ART_CHECK] building_alpha_wood_wall=true transparent=34.7%
+[ART_CHECK] building_corners_clear_wood_wall=true res://assets/art/buildings/wood_wall.png
+[ART_CHECK] building_file_workshop=true res://assets/art/buildings/workshop.png
+[ART_CHECK] building_size_workshop=true (128, 128) expect (128, 128)
+[ART_CHECK] building_alpha_workshop=true transparent=25.3%
+[ART_CHECK] building_corners_clear_workshop=true res://assets/art/buildings/workshop.png
+[ART_CHECK] variant_deterministic=true repeat calls agree
+[ART_CHECK] variant_in_range=true out_of_range=0
+[ART_CHECK] variant_covers_four=true seen=[0, 3, 2, 1]
+[ART_CHECK] variant_not_chunk_local=true 10/64 collisions with the chunk neighbour
+[ART_CHECK] view_uses_real_art=true tileset source texture
+[ART_CHECK] tileset_has_all_cells=true 52 tiles (expect 4x13)
+[ART_CHECK] tileset_tile_size=true (16, 16)
+[ART_RESULT] mode=unit ok=true passed=60 failed=0 exit=0 head=unknown
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

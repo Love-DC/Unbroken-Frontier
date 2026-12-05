@@ -762,6 +762,8 @@ func _test_persistence() -> void:
 	var legacy: Dictionary = payload.duplicate(true)
 	legacy["schema_version"] = 3
 	legacy.erase("food")
+	# Schema 3 also predates the MVP-04B energy channel.
+	legacy.erase("energy")
 	var migrated: Object = ColonyStateScript.new()
 	_check("legacy_colony_deserializes", bool(migrated.call("deserialize", legacy)),
 		str(migrated.get("last_error")))
@@ -777,6 +779,9 @@ func _test_persistence() -> void:
 		str(modern.get("last_error")))
 	var smuggled: Dictionary = payload.duplicate(true)
 	smuggled["schema_version"] = 3
+	# Keep the rejection about the food field: the energy channel would otherwise
+	# be the first rule this payload trips.
+	smuggled.erase("energy")
 	var s1: Object = ColonyStateScript.new()
 	_check("older_schema_with_food_rejected", not bool(s1.call("deserialize", smuggled)),
 		str(s1.get("last_error")))
@@ -804,8 +809,9 @@ func _test_persistence() -> void:
 	var raw: Dictionary = _read_raw_slot(SLOT_MAIN)
 	var saved_colony: Dictionary = raw.get("colony_state", {})
 	var food_rows: Array = (saved_colony.get("food", {}) as Dictionary).get("values", [])
-	_check("save_carries_food_channel", int(saved_colony.get("schema_version", 0)) == 4 \
-		and food_rows.size() == ids.size(),
+	_check("save_carries_food_channel",
+		int(saved_colony.get("schema_version", 0)) == ColonyStateScript.SCHEMA_VERSION \
+			and food_rows.size() == ids.size(),
 		"schema=%s rows=%d" % [str(saved_colony.get("schema_version", "?")), food_rows.size()])
 	var loaded: Dictionary = _controller.call("load_slot", SLOT_MAIN)
 	_check("load_slot_ok", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
@@ -1013,7 +1019,7 @@ func _run_legacy() -> void:
 		str(_controller.call("last_save_error")))
 	var rewritten: Dictionary = _read_raw_slot(SLOT_LEGACY)
 	_check("legacy_resave_has_food",
-		int((rewritten.get("colony_state", {}) as Dictionary).get("schema_version", 0)) == 4 \
+		int((rewritten.get("colony_state", {}) as Dictionary).get("schema_version", 0)) == ColonyStateScript.SCHEMA_VERSION \
 			and (rewritten.get("colony_state", {}) as Dictionary).has("food"),
 		"schema=%s" % str((rewritten.get("colony_state", {}) as Dictionary).get("schema_version", "?")))
 	_finish(LEGACY_REPORT_PATH, "FOOD_LEGACY")
@@ -1073,7 +1079,11 @@ func _write_fixtures() -> void:
 	var legacy: Dictionary = source.duplicate(true)
 	var legacy_colony: Dictionary = (legacy.get("colony_state", {}) as Dictionary).duplicate(true)
 	legacy_colony["schema_version"] = 3
+	# A version-3 payload predates both the food channel (v4) and the energy
+	# channel (v5). Carrying either one would be refused as smuggling, so the
+	# fixture has to drop both, not just the field this suite is about.
 	legacy_colony.erase("food")
+	legacy_colony.erase("energy")
 	legacy["colony_state"] = legacy_colony
 	written = _write_raw_slot(SLOT_LEGACY, legacy) and written
 	var broken: Dictionary = source.duplicate(true)
