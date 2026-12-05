@@ -30,6 +30,7 @@ const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
+const RestConfigScript = preload("res://scripts/world/rest_config.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 
@@ -111,6 +112,14 @@ var simulation_clock: Object = null
 var walkability: Object = null
 var navigation: Object = null
 var last_navigation_result: Dictionary = {}
+
+## Test-only time compression (`--uf-sim-scale=<n>`), default 1.0. It multiplies
+## the frame delta handed to SimulationClock and nothing else, so the whole
+## pipeline (movement, work cycles, needs, dispatch) still runs in its normal
+## order — only simulated time passes faster. A capture session needs it because
+## one rest cycle is 45000 simulated seconds at the prototype rates; nothing in
+## gameplay reads it, and 1.0 is a byte-for-byte no-op.
+var simulation_scale: float = 1.0
 
 ## Eight-neighbour approach order. Ties keep the first entry, so the chosen
 ## approach cell is deterministic for a given colonist position.
@@ -267,6 +276,12 @@ func _ready() -> void:
 			vision_radius = int(arg.substr(16))
 		elif arg == "--uf-mvp-no-follow":
 			enable_camera_follow = false
+		elif arg.begins_with("--uf-sim-scale="):
+			# Capture-only knob: see simulation_scale. Clamped so a typo cannot
+			# ask for a negative or absurd frame step. The prefix is stripped by
+			# name so a length change here can never shift the parsed number.
+			var raw_scale: String = arg.trim_prefix("--uf-sim-scale=")
+			simulation_scale = clampf(float(raw_scale), 0.01, 100000.0)
 
 	_view = get_node_or_null("TileMapLayer")
 	_ore_view = get_node_or_null("OreLayer")
@@ -377,7 +392,7 @@ func _bind_initial_session() -> void:
 	_session = WorldSaveScript.new(slot)
 	_session_slot = slot
 	colony = ColonyStateScript.new()
-	_prepare_colony_food(colony)
+	_prepare_colony_needs(colony)
 	if not autoload_save:
 		# The player path: a fresh world from the menu, not start_new_world().
 		_seed_new_game_jobs()
@@ -407,9 +422,9 @@ func _bind_initial_session() -> void:
 		if holder_error != "":
 			_enter_load_failure("colony cargo is invalid: " + holder_error)
 			return
-		var food_error: String = _prepare_colony_food(colony)
-		if food_error != "":
-			_enter_load_failure(food_error)
+		var needs_error: String = _prepare_colony_needs(colony)
+		if needs_error != "":
+			_enter_load_failure(needs_error)
 			return
 		# Restore the slot's accumulated simulation time before the first frame
 		# can advance it. A malformed value fails the world start, like any
@@ -513,7 +528,7 @@ func start_new_world(slot: String) -> bool:
 	_load_failed_error = ""
 	_last_switch_error = ""
 	colony = ColonyStateScript.new()
-	_prepare_colony_food(colony)
+	_prepare_colony_needs(colony)
 	work_settings = WorkSettingsScript.new()
 	_seed_new_game_jobs()
 	if scheduler == null:
@@ -578,7 +593,7 @@ func _advance_simulation(delta: float) -> void:
 	if _load_failed:
 		simulation_clock.call("advance", 0.0)
 		return
-	var sim_delta: float = float(simulation_clock.call("advance", delta))
+	var sim_delta: float = float(simulation_clock.call("advance", delta * simulation_scale))
 	for colonist in _colonists:
 		if colonist != null and colonist.has_method("simulate"):
 			colonist.call("simulate", sim_delta)
@@ -684,6 +699,31 @@ func _prepare_colony_food(target_colony: Object) -> String:
 	return ""
 
 
+## Validate a colony's persisted energy ledger against this scene and give every
+## current colonist a value when the save predates the energy channel. Exactly
+## the food contract, one channel later: an unknown holder is corruption, a
+## missing value is a migration.
+func _prepare_colony_energy(target_colony: Object) -> String:
+	if target_colony == null or not target_colony.has_method("ensure_energy_values"):
+		return "colony state has no energy ledger"
+	var ids: Array = _stable_ids()
+	if target_colony.has_method("validate_energy_holders"):
+		var error: String = str(target_colony.call("validate_energy_holders", ids))
+		if error != "":
+			return "colony energy is invalid: " + error
+	target_colony.call("ensure_energy_values", ids)
+	return ""
+
+
+## Both per-colonist survival ledgers are completed in one place, so a load path
+## can never adopt a colony that has food but silently no energy.
+func _prepare_colony_needs(target_colony: Object) -> String:
+	var food_error: String = _prepare_colony_food(target_colony)
+	if food_error != "":
+		return food_error
+	return _prepare_colony_energy(target_colony)
+
+
 func _colonist_by_id(colonist_id: String) -> Object:
 	for colonist in _colonists:
 		if str((colonist as Object).get("stable_id")) == colonist_id:
@@ -745,6 +785,11 @@ func _reset_runtime_work_state() -> void:
 	for colonist in _colonists:
 		var c: Object = colonist
 		c.set("auto_note", "")
+		# MVP-04B: resting is runtime state too. A loaded world re-evaluates the
+		# need on its first simulation tick instead of resuming a rest that the
+		# file never stored.
+		if c.has_method("stop_rest"):
+			c.call("stop_rest")
 
 
 func work_settings_object() -> Object:
@@ -754,6 +799,10 @@ func work_settings_object() -> Object:
 ## --- SDD-01: dispatch loop -------------------------------------------------
 
 func _tick_work(sim_delta: float) -> void:
+	# MVP-04B runs first: energy decides whether this colonist is available at
+	# all, and starting a rest releases an ordinary auto claim before the food
+	# need and the dispatch pass get to look at the same colonist.
+	_tick_energy(sim_delta)
 	# MVP-04A runs on the same authoritative tick as every other job. Hunger is
 	# advanced and ordinary auto work is pre-empted BEFORE reconciliation, so a
 	# hungry colonist releases its old claim in the same frame it decides to eat.
@@ -767,6 +816,98 @@ func _tick_work(sim_delta: float) -> void:
 	# the ordinary scheduler skips it. No second work system is introduced.
 	_dispatch_food()
 	_dispatch_pass()
+
+
+## --- MVP-04B: energy and in-place rest -------------------------------------
+##
+## The authoritative energy value lives in ColonyState, exactly like food. This
+## controller advances it by the shared clock and decides whether a colonist is
+## resting; the Colonist only carries the activity flag.
+##
+## Rest is deliberately NOT a work target: it never enters the candidate list,
+## never takes a scheduler claim and never emits work_cycle_finished. That is
+## what makes "two colonists rest at the same time" true by construction instead
+## of by a reservation scheme.
+
+func _tick_energy(sim_delta: float) -> void:
+	if colony == null or not colony.has_method("advance_energy"):
+		return
+	# One step for the whole colony, then one decision per colonist on the value
+	# that step produced. A colonist that crosses the threshold this frame starts
+	# (or ends) resting in that same frame, so the HUD never shows "25% and
+	# working" for a frame after the decision should have been made.
+	colony.call("advance_energy", sim_delta, _resting_ids())
+	_evaluate_rest()
+
+
+func _resting_ids() -> Array:
+	var out: Array = []
+	for colonist in _colonists:
+		var c: Object = colonist as Object
+		if c != null and is_instance_valid(c) and bool(c.get("is_resting")):
+			out.append(str(c.get("stable_id")))
+	return out
+
+
+## Start and end rest. Both thresholds come from RestConfig, and a rest that
+## already started is kept until the higher one, so the value sitting near a
+## single number cannot toggle the activity back and forth.
+func _evaluate_rest() -> void:
+	for colonist in _colonists:
+		var c: Object = colonist as Object
+		if c == null or not is_instance_valid(c):
+			continue
+		var id: String = str(c.get("stable_id"))
+		if bool(c.get("is_resting")):
+			if bool(colony.call("should_end_rest", id)):
+				_end_rest(c)
+			continue
+		if not bool(colony.call("should_rest", id)):
+			continue
+		# A player's direct order outranks the rest need, and an eat cycle that
+		# is already running outranks it too. Neither is interrupted here.
+		if _manual_command_active(c):
+			continue
+		if bool(c.get("has_work_target")) and str(c.get("work_kind")) == "eat":
+			continue
+		_start_rest(c)
+
+
+## True while the colonist is executing an order the player issued, which is the
+## only timer-free way to tell "manual move" from "walking to an auto job".
+func _manual_command_active(colonist: Object) -> bool:
+	if str(colonist.get("work_source")) != "manual":
+		return false
+	return bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
+
+
+## Interrupt ordinary automatic work and rest where the colonist stands.
+##
+## The reservation is released before the target is dropped so the ore, bench or
+## site becomes available on the same pass; `stop()` clears the move, the path
+## and any unfinished cycle so nothing keeps accruing (or can be committed)
+## while resting.
+func _start_rest(colonist: Object) -> void:
+	var id: String = str(colonist.get("stable_id"))
+	var key: String = _auto_key_of(colonist)
+	if key != "":
+		_release_auto_by_id(id, key)
+	_release_manual(id)
+	colonist.call("stop")
+	colonist.call("start_rest")
+	# Resting is a state, not a failure: the HUD reads it from `resting`, and a
+	# stale "work target ended" line would read as if something went wrong.
+	_note(id, "")
+
+
+## Leave rest. Nothing is released because nothing was reserved: the ordinary
+## scheduler re-assigns work on its own next pass, which is the "no new dispatch
+## loop" rule of SDD-01 §3.3.
+func _end_rest(colonist: Object) -> void:
+	if not bool(colonist.get("is_resting")):
+		return
+	colonist.call("stop_rest")
+	_note(str(colonist.get("stable_id")), "")
 
 
 ## --- MVP-04A: food need and eating work provider ---------------------------
@@ -866,12 +1007,18 @@ func _dispatch_food() -> void:
 			continue
 		var candidates: Array = _food_candidates(colonist, colonist_id, pass_budget)
 		var assigned: bool = false
+		# Food outranks rest (SDD-07 §7). Assigning the walk is what ends a rest:
+		# _assign_food() issues an ordinary work command, and command_work_path()
+		# runs cancel_work(), the single interruption path. A resting colonist is
+		# only woken when a pile was really reachable, because a failed candidate
+		# list never reaches this loop.
 		for sample_v in candidates:
 			if _assign_food(colonist, colonist_id, sample_v as Dictionary):
 				assigned = true
 				break
 		if not assigned:
 			# No fallback item is generated, and no abstract stock is consulted.
+			# A resting colonist keeps resting and keeps showing this reason.
 			_note(colonist_id, "no reachable known food")
 
 
@@ -1223,6 +1370,10 @@ func _dispatch_pass() -> void:
 		var colonist: Object = _colonist_by_id(str(id))
 		if colonist == null:
 			continue
+		# A resting colonist is not available for ordinary work: handing it an
+		# ore tile would wake it up on the same pass that put it to rest.
+		if bool(colonist.get("is_resting")):
+			continue
 		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
 			continue
 		var priorities: Dictionary = {
@@ -1416,7 +1567,10 @@ func _is_busy(colonist_id: String) -> bool:
 	var colonist: Object = _colonist_by_id(colonist_id)
 	if colonist == null:
 		return false
-	return bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
+	# Resting counts as busy: the colonist is doing something on purpose, so an
+	# empty candidate list is not a reason to tell it there is nothing to do.
+	return bool(colonist.get("is_resting")) \
+		or bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
 
 
 ## Build the bounded candidate list for this pass. Mining candidates come from
@@ -1952,8 +2106,14 @@ func work_report() -> Array:
 		var id: String = str(c.get("stable_id"))
 		var has_work: bool = bool(c.get("has_work_target"))
 		var has_move: bool = bool(c.get("has_move_target"))
+		var resting: bool = bool(c.get("is_resting"))
 		var state: String = "idle"
-		if has_work and has_move:
+		# MVP-04B: resting is its own activity. It must never fall through to
+		# "idle", which would read as "nothing to do" while the colonist is
+		# deliberately recovering.
+		if resting:
+			state = "resting"
+		elif has_work and has_move:
 			state = "moving to work"
 		elif has_work:
 			state = "working"
@@ -1988,6 +2148,11 @@ func work_report() -> Array:
 			"seeking_food": bool(colony.call("should_seek_food", id)) if colony != null \
 				and colony.has_method("should_seek_food") else false,
 			"food_reason": str(_work_notes.get(id, "")),
+			"resting": resting,
+			"energy": float(colony.call("energy_value", id)) if colony != null \
+				and colony.has_method("energy_value") else RestConfigScript.INITIAL_ENERGY,
+			"needs_rest": bool(colony.call("should_rest", id)) if colony != null \
+				and colony.has_method("should_rest") else false,
 		})
 	return rows
 
@@ -3202,9 +3367,9 @@ func _switch_slot_and_save(slot: String) -> bool:
 		var loaded_colony: Variant = loaded.get("colony_state", null)
 		if loaded_colony != null and loaded_colony is Object:
 			target_colony = loaded_colony
-		var target_food_error: String = _prepare_colony_food(target_colony)
-		if target_food_error != "":
-			_last_switch_error = "target slot '%s' has invalid food: %s" % [slot, target_food_error]
+		var target_needs_error: String = _prepare_colony_needs(target_colony)
+		if target_needs_error != "":
+			_last_switch_error = "target slot '%s' has invalid survival state: %s" % [slot, target_needs_error]
 			return false
 		var loaded_work: Variant = loaded.get("work_settings", null)
 		if loaded_work == null or not (loaded_work is Object) or not _prepare_work_settings(loaded_work):
@@ -3294,9 +3459,9 @@ func load_slot(slot: String) -> Dictionary:
 		result["ok"] = false
 		result["error"] = _load_failed_error
 		return result
-	var loaded_food_error: String = _prepare_colony_food(colony)
-	if loaded_food_error != "":
-		_enter_load_failure(loaded_food_error)
+	var loaded_needs_error: String = _prepare_colony_needs(colony)
+	if loaded_needs_error != "":
+		_enter_load_failure(loaded_needs_error)
 		result["ok"] = false
 		result["error"] = _load_failed_error
 		return result
@@ -4562,6 +4727,7 @@ func colonist_work_state(index: int) -> Dictionary:
 	return {
 		"has_target": bool(colonist.get("has_work_target")),
 		"working": bool(colonist.call("is_working")),
+		"resting": bool(colonist.get("is_resting")),
 		"tile": colonist.get("work_tile"),
 		# `progress` stays as the historical 0..1 fraction for existing tests.
 		# The seconds-based fields let the clock driver prove that an unfinished
@@ -4604,6 +4770,38 @@ func debug_set_food(colonist_id: String, value: float) -> bool:
 		return false
 	colony.call("ensure_food_values", [colonist_id])
 	return bool(colony.call("set_food_value", colonist_id, value))
+
+
+## Read-only energy state for the HUD/test drivers. Like food_state(), an
+## unrecorded colonist reports the documented new-colonist default instead of
+## inventing a ledger entry.
+func energy_state(colonist_id: String) -> Dictionary:
+	var value: float = RestConfigScript.INITIAL_ENERGY
+	if colony != null and colony.has_method("energy_value"):
+		value = float(colony.call("energy_value", colonist_id))
+	var node: Object = _colonist_by_id(colonist_id)
+	return {
+		"id": colonist_id,
+		"energy": value,
+		"resting": bool(node.get("is_resting")) if node != null else false,
+		"needs_rest": value <= RestConfigScript.REST_START_THRESHOLD,
+		"work_kind": str(node.get("work_kind")) if node != null else "",
+		"reason": str(_work_notes.get(colonist_id, "")),
+	}
+
+
+func energy_report() -> Array:
+	var out: Array = []
+	for id in _stable_ids():
+		out.append(energy_state(str(id)))
+	return out
+
+
+func debug_set_energy(colonist_id: String, value: float) -> bool:
+	if colony == null or not colony.has_method("set_energy_value"):
+		return false
+	colony.call("ensure_energy_values", [colonist_id])
+	return bool(colony.call("set_energy_value", colonist_id, value))
 
 
 func set_colonist_work_period(index: int, seconds: float) -> void:
@@ -4757,9 +4955,18 @@ func colonist_research_target(index: int) -> Dictionary:
 func debug_adopt_colony(payload: Dictionary) -> bool:
 	if colony == null:
 		return false
+	# Validate the payload on a throwaway ledger before touching the live one.
+	# Handing it straight to the live object would half-adopt a payload this
+	# scene must refuse (deserialize succeeds, the holder check then fails), and
+	# the "previous state is untouched" assertion would be a lie.
+	var probe: Object = ColonyStateScript.new()
+	if not bool(probe.call("deserialize", payload)):
+		return false
+	if _prepare_colony_needs(probe) != "":
+		return false
 	if not bool(colony.call("deserialize", payload)):
 		return false
-	return _prepare_colony_food(colony) == ""
+	return _prepare_colony_needs(colony) == ""
 
 
 ## Test helper: credit research without waiting for colonist cycles. The real

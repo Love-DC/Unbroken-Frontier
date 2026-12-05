@@ -217,7 +217,9 @@ func _v1_payload(extra_cargo: bool = false) -> Dictionary:
 	base.erase("cargo")
 	# A schema 1 file predates the MVP-04A food ledger, so it carries no food
 	# field either. Keeping it would smuggle a schema 4 field into a v1 payload.
+	# The MVP-04B energy ledger (schema 5) is refused for the same reason.
 	base.erase("food")
+	base.erase("energy")
 	if extra_cargo:
 		base["cargo"] = {"next_cargo_id": 1, "held": []}
 	return base
@@ -227,8 +229,9 @@ func _run_unit() -> void:
 	var colony: Object = ColonyStateScript.new()
 	# MVP-03-A added the building lifecycle on top of the cargo generation, so the
 	# current schema is 3 and cargo is the generation that introduced version 2.
-	# MVP-04A raised the colony schema to 4 for the persisted food ledger.
-	_check("schema_is_current", ColonyStateScript.SCHEMA_VERSION == 4, "schema=%d" % ColonyStateScript.SCHEMA_VERSION)
+	# MVP-04A raised the colony schema to 4 for the persisted food ledger, and
+	# MVP-04B raised it to 5 for the persisted energy ledger.
+	_check("schema_is_current", ColonyStateScript.SCHEMA_VERSION == 5, "schema=%d" % ColonyStateScript.SCHEMA_VERSION)
 	_check("cargo_schema_is_2", ColonyStateScript.CARGO_SCHEMA_VERSION == 2, "cargo generation")
 	_check("legacy_schema_is_1", ColonyStateScript.LEGACY_SCHEMA_VERSION == 1)
 	_check("capacity_within_stack_limit",

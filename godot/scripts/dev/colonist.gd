@@ -67,6 +67,12 @@ var has_work_target: bool = false
 var work_tile: Vector2i = Vector2i.ZERO
 var work_progress: float = 0.0
 
+## MVP-04B: the colonist is resting where it stands. This is deliberately NOT a
+## work kind: a resting colonist owns no work target, no reservation and no work
+## cycle, so the ordinary `work_cycle_finished` commit path can never be reached
+## from resting and no resource can be produced by "resting at" a tile.
+var is_resting: bool = false
+
 ## MVP-02C-A: what the current work target means. "" = no work, "mine" = the
 ## MVP-02B ore cycle, "research" = a bench cycle. The controller routes the
 ## completed cycle by this value, so one colonist still has exactly one target.
@@ -353,6 +359,11 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 
 ## Drop the current command. An unfinished cycle never takes ore and never
 ## credits research; this is why nothing is applied here.
+##
+## MVP-04B: this is also the single interruption path for rest. Every direct and
+## scheduled command already starts with cancel_work(), so a player order, a new
+## work target and an eat assignment all end rest in one place instead of each
+## input branch remembering to clear a flag.
 func cancel_work() -> void:
 	has_work_target = false
 	work_progress = 0.0
@@ -362,6 +373,22 @@ func cancel_work() -> void:
 	work_anchor = Vector2.ZERO
 	work_source = ""
 	work_abort_reason = ""
+	is_resting = false
+
+
+## Start resting in place. The colonist does not move, does not path and does not
+## acquire a world target: rest is a personal activity.
+func start_rest() -> void:
+	has_move_target = false
+	_clear_path()
+	cancel_work()
+	is_resting = true
+
+
+## Leave rest without starting anything. The ordinary scheduler is what decides
+## the next job, on its own cadence.
+func stop_rest() -> void:
+	is_resting = false
 
 
 ## Consume the reason recorded by the last `_abort_work`. Reading it clears it,
@@ -492,6 +519,9 @@ func visual_state() -> Dictionary:
 		"facing_left": bool(_sprite.flip_h) if _sprite != null else false,
 		"placeholder_polygon": false,
 		"figure_pixels": Vector2i(ColonistArtScript.FRAME_W, ColonistArtScript.FRAME_H),
+		# MVP-04B: a screenshot review must be able to tell "resting in place"
+		# from "standing idle with nothing to do".
+		"resting": is_resting,
 	}
 
 
