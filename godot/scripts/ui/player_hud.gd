@@ -39,6 +39,10 @@ var _elapsed: float = 0.0
 var _guide_open: bool = false
 var _help_open: bool = false
 var _guide_step: int = 0
+## F1 from the first-entry guide opens help without consuming the guide: the
+## step is held here and restored when the player leaves help again.
+var _help_from_guide: bool = false
+var _help_return_step: int = 0
 ## Test-facing: the scene slot the guide key should be remembered under.
 var guide_key: String = ""
 
@@ -159,8 +163,11 @@ func _input(event: InputEvent) -> void:
 	if not kb.pressed or kb.echo:
 		return
 	if kb.keycode == KEY_F1:
+		# Issue #32 review: the guide footer promises "F1: controls", so F1 must
+		# really show the controls instead of closing the guide and recording it
+		# as seen. The guide step survives the detour and comes back on Enter.
 		if _guide_open:
-			dismiss_guide()
+			open_help_from_guide()
 		else:
 			toggle_help()
 		get_viewport().set_input_as_handled()
@@ -168,8 +175,7 @@ func _input(event: InputEvent) -> void:
 	# Help offers a real way back into the guide; Enter is unused by the help
 	# panel and does not belong to any gameplay action while it is open.
 	if _help_open and (kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER):
-		toggle_help()
-		reopen_guide()
+		return_from_help()
 		get_viewport().set_input_as_handled()
 		return
 	if _guide_open and kb.keycode == KEY_N:
@@ -381,8 +387,44 @@ func help_visible() -> bool:
 
 
 func toggle_help() -> void:
+	# Closing help that was opened from the guide always returns to that step,
+	# so F1 and Enter behave the same way and the player cannot lose their place.
+	if _help_open and _help_from_guide:
+		return_from_help()
+		return
 	_help_open = not _help_open
 	_help_panel.visible = _help_open
+	_help_from_guide = false
+	if _help_open:
+		_fill_help()
+
+
+## F1 while the guide is open: show the controls, keep the current step, and do
+## not write the "seen" flag. This is a detour, not a dismissal.
+func open_help_from_guide() -> void:
+	_help_return_step = _guide_step
+	_help_from_guide = true
+	_guide_open = false
+	_guide_panel.visible = false
+	_help_open = true
+	_help_panel.visible = true
+	_fill_help()
+
+
+## Leave help. A help panel opened from the guide restores exactly that step;
+## a help panel opened with F1 elsewhere reopens the guide where it was left.
+func return_from_help() -> void:
+	if _help_from_guide:
+		_help_open = false
+		_help_panel.visible = false
+		_help_from_guide = false
+		_guide_step = _help_return_step
+		_guide_open = true
+		_guide_panel.visible = true
+		_fill_guide()
+		return
+	toggle_help()
+	reopen_guide()
 
 
 func dismiss_guide() -> void:
@@ -429,11 +471,19 @@ func reopen_guide() -> void:
 	_guide_panel.visible = true
 	_help_open = false
 	_help_panel.visible = false
+	_help_from_guide = false
 	_fill_guide()
 
 
 func guide_step_index() -> int:
 	return _guide_step
+
+
+## Test-facing: whether the persisted "seen" flag already covers this slot. The
+## F1 detour must leave it false, so a screenshot review cannot be mistaken for
+## the player having finished the tutorial.
+func guide_marked_seen() -> bool:
+	return _guide_seen()
 
 
 ## Test-facing: the exact text a player currently sees, for both "no developer

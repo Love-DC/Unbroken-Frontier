@@ -2878,6 +2878,17 @@ func player_context() -> Dictionary:
 	ctx["building"] = not building.is_empty()
 	ctx["bench"] = ctx["building"] and str(building.get("type", "")) \
 		== BuildingTypesScript.TYPE_RESEARCH_BENCH
+	# The hint must match what command_selected_research() accepts: an
+	# unfinished bench is refused, and a fully researched tree has no next node.
+	# Both checks are read-only and only run on a VISIBLE tile.
+	if bool(ctx["bench"]):
+		var bench_id: String = str(building.get("id", ""))
+		ctx["bench_complete"] = bench_id != "" and colony != null \
+			and bool(colony.call("is_complete", bench_id))
+		var available: Array = []
+		if colony != null and colony.has_method("available_research"):
+			available = colony.call("available_research") as Array
+		ctx["research_available"] = not available.is_empty()
 	ctx["walkable"] = is_tile_walkable(tile)
 	return ctx
 

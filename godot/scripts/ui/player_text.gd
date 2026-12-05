@@ -289,6 +289,7 @@ static func help_lines() -> Array:
 		"F: focus the selected colonist once",
 		"WASD / arrows: pan; middle drag: pan; wheel: zoom",
 		"F5 / F9: save / reload the current slot",
+		"Esc: open the pause menu",
 		"F1: show or hide this help",
 		"Enter in help: reopen the first-entry guide",
 	]
@@ -306,14 +307,21 @@ static func context_hint(ctx: Dictionary) -> String:
 		return _t("Placing: left click place, right click / Esc back, B close")
 	if bool(ctx.get("architect_menu", false)):
 		return _t("Architect menu: 1-9 pick, Tab category, Enter choose, B/Esc close")
-	if not bool(ctx.get("selected", false)):
+	var selected: bool = bool(ctx.get("selected", false))
+	if not selected:
+		# Building facts do not depend on a colonist: X demolishes with nothing
+		# selected, and an unfinished or exhausted bench must not advertise R.
+		if bool(ctx.get("bench", false)):
+			return _bench_hint(ctx, false)
+		if bool(ctx.get("building", false)):
+			return _t("X demolishes the building under the cursor")
 		return _t("No colonist selected - left click one first")
 	if bool(ctx.get("ore", false)):
 		return _t("Right click visible ore to mine")
 	if bool(ctx.get("ground", false)):
 		return _t("Right click the pile to pick it up")
 	if bool(ctx.get("bench", false)):
-		return _t("Finished bench: R starts the next research; X demolishes")
+		return _bench_hint(ctx, true)
 	if bool(ctx.get("building", false)):
 		return _t("X demolishes the building under the cursor")
 	if bool(ctx.get("tree", false)):
@@ -322,6 +330,20 @@ static func context_hint(ctx: Dictionary) -> String:
 	if bool(ctx.get("walkable", false)):
 		return _t("Right click open ground to move the selected colonist")
 	return _t("B build   F5 save   F1 help")
+
+
+## A bench hint describes what command_selected_research() will really accept:
+## it refuses an unfinished bench, and once every node is unlocked there is no
+## next research to start. Both facts come from the controller, after its
+## VISIBLE gate, never from a guess here.
+static func _bench_hint(ctx: Dictionary, selected: bool) -> String:
+	if not bool(ctx.get("bench_complete", false)):
+		return _t("Bench under construction: wait until it is finished before research; X demolishes")
+	if not bool(ctx.get("research_available", false)):
+		return _t("Finished bench: all research is done; X demolishes")
+	if not selected:
+		return _t("Finished bench: select a colonist, then R starts research; X demolishes")
+	return _t("Finished bench: R starts the next research; X demolishes")
 
 
 ## Player-facing feedback for a refused action. Exact keys are translated; a

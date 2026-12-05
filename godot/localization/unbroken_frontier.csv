@@ -15,6 +15,7 @@ Another colonist is already doing that,Another colonist is already doing that,�
 B build   F5 save   F1 help,B build   F5 save   F1 help,B 建造   F5 保存   F1 帮助,B 建造   F5 儲存   F1 說明,B construire   F5 sauvegarder   F1 aide
 "B: Architect menu - 1-9 pick, Tab category, Enter choose","B: Architect menu - 1-9 pick, Tab category, Enter choose",B：建筑菜单 - 1-9 选择，Tab 切换分类，Enter 确认,B：建築選單 - 1-9 選擇，Tab 切換分類，Enter 確認,"B : menu Architecte - 1-9 choisir, Tab catégorie, Entrée valider"
 BUILD SITES,BUILD SITES,建筑工地,建築工地,CHARIANTS
+Bench under construction: wait until it is finished before research; X demolishes,Bench under construction: wait until it is finished before research; X demolishes,研究台尚未完工：等它完工后才能研究；X 拆除,研究台尚未完工：等它完工後才能研究；X 拆除,Établi en construction : attendez la fin des travaux avant de chercher ; X démolit
 Building,Building,建造中,建造中,Construction
 Building %s,Building %s,正在建造 %s,正在建造 %s,Construction de %s
 CONTROLS,CONTROLS,操作说明,操作說明,COMMANDES
@@ -35,6 +36,7 @@ English,English,英语,英語,Anglais
 Enter Colony,Enter Colony,进入殖民地,進入殖民地,Entrer dans la colonie
 Enter in help: reopen the first-entry guide,Enter in help: reopen the first-entry guide,帮助界面按 Enter：重新打开首次引导,說明介面按 Enter：重新開啟首次引導,Entrée dans l’aide : rouvrir le guide de départ
 Enter: close   F1: controls   N: skip ore step,Enter: close   F1: controls   N: skip ore step,Enter：关闭   F1：操作说明   N：跳过采矿,Enter：關閉   F1：操作說明   N：跳過採礦,Entrée : fermer   F1 : commandes   N : ignorer l’étape minerai
+Esc: open the pause menu,Esc: open the pause menu,Esc：打开暂停菜单,Esc：開啟暫停選單,Échap : ouvrir le menu pause
 Exit,Exit,退出,結束,Quitter
 Exit Game?,Exit Game?,退出游戏？,結束遊戲？,Quitter le jeu ?
 F1: show or hide this help,F1: show or hide this help,F1：显示或隐藏帮助,F1：顯示或隱藏說明,F1 : afficher ou masquer cette aide
@@ -43,6 +45,8 @@ F: focus the selected colonist once,F: focus the selected colonist once,F：一�
 Felling a tree,Felling a tree,正在砍树,正在砍樹,Abattage d’un arbre
 Finished,Finished,已完成,已完成,Terminé
 Finished bench: R starts the next research; X demolishes,Finished bench: R starts the next research; X demolishes,完工研究台：R 开始下一项研究，X 拆除,完工研究台：R 開始下一項研究，X 拆除,"Établi terminé : R lance la recherche suivante, X démolit"
+Finished bench: all research is done; X demolishes,Finished bench: all research is done; X demolishes,研究台已完工：所有研究已完成；X 拆除,研究台已完工：所有研究已完成；X 拆除,Établi terminé : toutes les recherches sont faites ; X démolit
+"Finished bench: select a colonist, then R starts research; X demolishes","Finished bench: select a colonist, then R starts research; X demolishes",研究台已完工：先选中殖民者，再按 R 开始研究；X 拆除,研究台已完工：先選中殖民者，再按 R 開始研究；X 拆除,Établi terminé : sélectionnez un colon avant que R lance la recherche ; X démolit
 Function,Function,功能,功能,Fonction
 G: drop the carried stack at the colonist's tile,G: drop the carried stack at the colonist's tile,G：把携带的整堆物品放在殖民者当前位置,G：把攜帶的整堆物品放在殖民者當前位置,G : déposer la pile transportée sur la case du colon
 Ground-Penetrating Scanner,Ground-Penetrating Scanner,探地扫描仪,探地掃描儀,Scanner géophysique

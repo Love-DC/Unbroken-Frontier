@@ -469,6 +469,9 @@ func _find_option(root: Node, node_name: String) -> OptionButton:
 ## mouse event delivered to the viewport, and every assertion reads the official
 ## PlayerHUD's visible text or the resulting world state.
 func _run_issue32() -> void:
+	# The guide is per-slot UI memory, not save data. A fresh slot starts with a
+	# fresh first-entry guide, so the isolated test profile is reset here too.
+	_clear_guide_memory()
 	_clear_slot(_slot)
 	LocaleScript.set_locale(LocaleScript.EN, true)
 	var tree: SceneTree = get_tree()
@@ -490,25 +493,36 @@ func _run_issue32() -> void:
 			"official HUD"):
 		return
 	await _wait_until(func() -> bool: return bool(_controller.call("chunk_active", Vector2i.ZERO)), 900)
-	_press_key(KEY_ENTER)
-	await _wait_frames(4)
 
-	# F1 help, and Enter in help reopens the first-entry guide.
+	# The first-entry guide is on screen right now; this is the guide evidence.
+	var step_on_entry: int = int(_hud.call("guide_step_index"))
+	_check("i32_first_entry_guide_visible", bool(_hud.call("guide_visible")),
+		"step=%d" % step_on_entry)
+	await _shot("32_02_guide_en")
+
+	# F1 in the guide shows the controls without consuming the guide: the step
+	# is kept, nothing is marked seen, and Enter returns to the same step.
 	_press_key(KEY_F1)
 	await _wait_frames(5)
 	var help: String = str(_hud.call("help_text"))
 	_check("i32_help_is_visible", bool(_hud.call("help_visible"))
 		and help.contains("CONTROLS") and help.contains("Shift+0-4")
+		and help.contains("Esc: open the pause menu")
 		and help.contains("F5 / F9") and not help.contains("Right click a tree"),
 		help.substr(0, 140))
+	_check("i32_guide_f1_opens_help", not bool(_hud.call("guide_visible"))
+		and int(_hud.call("guide_step_index")) == step_on_entry
+		and not bool(_hud.call("guide_marked_seen")), "F1 detour")
 	await _shot("32_01_help_en")
 	_press_key(KEY_ENTER)
 	await _wait_frames(5)
-	_check("i32_help_reopens_guide", bool(_hud.call("guide_visible"))
-		and not bool(_hud.call("help_visible")), "Enter in help")
+	_check("i32_help_enter_returns_to_guide", bool(_hud.call("guide_visible"))
+		and not bool(_hud.call("help_visible"))
+		and int(_hud.call("guide_step_index")) == step_on_entry,
+		"step=%d" % int(_hud.call("guide_step_index")))
 	_press_key(KEY_ENTER)
 	await _wait_frames(4)
-	await _shot("32_02_guide_en")
+	_check("i32_guide_closes_after_enter", not bool(_hud.call("guide_visible")), "closed")
 
 	# Architect menu and a real illegal-placement reason.
 	_press_key(KEY_B)
@@ -658,6 +672,7 @@ func _run_issue32() -> void:
 	await _wait_frames(5)
 	var zh_help: String = str(_hud.call("help_text"))
 	_check("i32_zh_help", zh_help.contains("操作说明") and zh_help.contains("建筑菜单")
+		and zh_help.contains("Esc：打开暂停菜单")
 		and not zh_help.contains("CONTROLS"), zh_help.substr(0, 180))
 	await _shot("32_08_help_zh")
 	_press_key(KEY_F1)
@@ -1251,3 +1266,11 @@ func _clear_slot(slot: String) -> void:
 	var path: String = "%s/world.json" % dir
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
+
+
+## Isolated-profile reset for the first-entry guide: seen/progress are per-slot
+## UI memory stored outside the save, so a fresh slot runs with both cleared.
+func _clear_guide_memory() -> void:
+	for path in ["user://player_guide_seen.json", "user://player_guide_progress.json"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)

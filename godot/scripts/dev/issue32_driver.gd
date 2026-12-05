@@ -83,6 +83,7 @@ func _run_full() -> void:
 	_check_en_text()
 	_check_font()
 	_check_help()
+	_check_context_table()
 	await _check_zh_text()
 	_check_language_persistence()
 	await _check_context()
@@ -133,10 +134,56 @@ func _check_help() -> void:
 		help.contains("1-9") and help.contains("Shift+0-4") and help.contains("Architect")
 		and help.contains("F5 / F9") and help.contains("G:") and help.contains("H / C"),
 		"real key table")
+	_check("help_lists_escape_pause", help.contains("Esc: open the pause menu"),
+		"Esc entry")
 	_check("help_does_not_claim_right_click_chops",
 		not help.contains("Right click a tree") and "Trees are felled automatically"
 			in str(PlayerTextScript.guide_detail(2)), "no stale chop claim")
 	_check("help_offers_guide_reopen", help.contains("reopen the first-entry guide"), "help entry")
+
+
+## The hint table as data, including the states the world has to supply. Every
+## bench branch is paired with a negative so "R starts research" can never come
+## back for a bench the game will refuse.
+func _check_context_table() -> void:
+	var unfinished: String = PlayerTextScript.context_hint({
+		"selected": true, "bench": true, "building": true,
+		"bench_complete": false, "research_available": true,
+	})
+	_check("hint_unfinished_bench_waits",
+		unfinished.contains("under construction") and not unfinished.contains("R starts")
+		and unfinished.contains("X demolishes"), unfinished)
+	var exhausted: String = PlayerTextScript.context_hint({
+		"selected": true, "bench": true, "building": true,
+		"bench_complete": true, "research_available": false,
+	})
+	_check("hint_finished_bench_without_research",
+		exhausted.contains("all research is done") and not exhausted.contains("R starts")
+		and exhausted.contains("X demolishes"), exhausted)
+	var needs_colonist: String = PlayerTextScript.context_hint({
+		"selected": false, "bench": true, "building": true,
+		"bench_complete": true, "research_available": true,
+	})
+	_check("hint_bench_names_selection_prerequisite",
+		needs_colonist.contains("select a colonist") and needs_colonist.contains("R starts")
+		and needs_colonist.contains("X demolishes"), needs_colonist)
+	var ready: String = PlayerTextScript.context_hint({
+		"selected": true, "bench": true, "building": true,
+		"bench_complete": true, "research_available": true,
+	})
+	_check("hint_finished_bench_offers_research",
+		ready.contains("R starts the next research") and ready.contains("X demolishes"), ready)
+	var wall_only: String = PlayerTextScript.context_hint({
+		"selected": false, "building": true, "bench": false,
+	})
+	_check("hint_demolish_without_selection",
+		wall_only.contains("X demolishes") and not wall_only.contains("No colonist selected"),
+		wall_only)
+	var ore_without_selection: String = PlayerTextScript.context_hint({
+		"selected": false, "ore": true,
+	})
+	_check("hint_selection_still_required_for_mining",
+		ore_without_selection.contains("No colonist selected"), ore_without_selection)
 
 
 func _check_zh_text() -> void:
@@ -149,6 +196,8 @@ func _check_zh_text() -> void:
 	_check("zh_help", str(_hud.call("help_text")).contains("操作说明")
 		and str(_hud.call("help_text")).contains("建筑菜单")
 		and str(_hud.call("help_text")).contains("右键"), "Chinese help")
+	_check("zh_help_lists_escape_pause",
+		str(_hud.call("help_text")).contains("Esc：打开暂停菜单"), "Esc entry")
 	_check("zh_help_no_english_header", not str(_hud.call("help_text")).contains("CONTROLS"),
 		"no mixed header")
 	var zh_guide: String = str(_hud.call("guide_text"))
@@ -243,6 +292,95 @@ func _check_context() -> void:
 	_check("architect_menu_context", _hint().contains("建筑菜单"), _hint())
 	_controller.call("toggle_architect")
 
+	# --- bench states: the hint has to match command_selected_research() -----
+	var bench_type: String = BuildingTypesScript.TYPE_RESEARCH_BENCH
+	var colony: Object = _controller.call("colony_object") as Object
+	var unfinished_site: Vector2i = _free_site_for(bench_type, Vector2i(-6, -6))
+	var blueprint: Dictionary = colony.call("place_blueprint", bench_type, unfinished_site)
+	_check("unfinished_bench_placed", bool(blueprint.get("ok", false)),
+		"%s %s" % [str(unfinished_site), str(blueprint)])
+	_check("unfinished_bench_site_visible",
+		int(_controller.call("tile_state", unfinished_site)) == ExplorationScript.VISIBLE,
+		str(unfinished_site))
+	_hover(unfinished_site)
+	await _wait_frames(2)
+	var unfinished_ctx: Dictionary = _controller.call("player_context") as Dictionary
+	_check("unfinished_bench_context", bool(unfinished_ctx.get("bench", false))
+		and not bool(unfinished_ctx.get("bench_complete", true)), str(unfinished_ctx))
+	var unfinished_hint: String = _hint()
+	_check("unfinished_bench_hint_waits", unfinished_hint.contains("尚未完工")
+		and not unfinished_hint.contains("R") and unfinished_hint.contains("X 拆除"),
+		unfinished_hint)
+	await _shot("32_zh_context_bench_unfinished")
+
+	var ready_site: Vector2i = _free_site_for(bench_type, Vector2i.ZERO)
+	var built: Dictionary = colony.call("place_building", bench_type, ready_site)
+	_check("finished_bench_placed", bool(built.get("ok", false)),
+		"%s %s" % [str(ready_site), str(built)])
+	_check("finished_bench_site_visible",
+		int(_controller.call("tile_state", ready_site)) == ExplorationScript.VISIBLE,
+		str(ready_site))
+	_hover(ready_site)
+	await _wait_frames(2)
+	var ready_ctx: Dictionary = _controller.call("player_context") as Dictionary
+	_check("finished_bench_context", bool(ready_ctx.get("bench_complete", false))
+		and bool(ready_ctx.get("research_available", false))
+		and bool(ready_ctx.get("selected", false)), str(ready_ctx))
+	var ready_hint: String = _hint()
+	_check("finished_bench_hint_offers_research",
+		ready_hint.contains("R 开始下一项研究") and ready_hint.contains("X 拆除"), ready_hint)
+	await _shot("32_zh_context_bench_ready")
+
+	# No colonist selected: research has to name its prerequisite, while the
+	# demolition half stays visible because X needs no colonist at all.
+	_controller.set("_selected", null)
+	_hover(ready_site)
+	await _wait_frames(2)
+	var no_selection_ctx: Dictionary = _controller.call("player_context") as Dictionary
+	_check("bench_context_without_colonist",
+		not bool(no_selection_ctx.get("selected", true)), str(no_selection_ctx))
+	var no_selection_hint: String = _hint()
+	_check("bench_hint_names_selection_prerequisite",
+		no_selection_hint.contains("先选中殖民者") and no_selection_hint.contains("R 开始研究")
+		and no_selection_hint.contains("X 拆除"), no_selection_hint)
+
+	var wall_site: Vector2i = _free_site_for(BuildingTypesScript.TYPE_WOOD_WALL,
+		Vector2i.ZERO)
+	var wall: Dictionary = colony.call("place_building", BuildingTypesScript.TYPE_WOOD_WALL,
+		wall_site)
+	_check("wall_placed_without_selection", bool(wall.get("ok", false)),
+		"%s %s" % [str(wall_site), str(wall)])
+	_check("wall_site_visible",
+		int(_controller.call("tile_state", wall_site)) == ExplorationScript.VISIBLE,
+		str(wall_site))
+	_hover(wall_site)
+	await _wait_frames(2)
+	var wall_hint: String = _hint()
+	_check("building_demolish_hint_without_colonist",
+		wall_hint.contains("X 拆除") and not wall_hint.contains("未选中"), wall_hint)
+	await _shot("32_zh_context_demolish_no_selection")
+
+	# Every node unlocked: nothing is left to start, so R must not be offered.
+	for _round in 4:
+		var available: Array = colony.call("available_research") as Array
+		if available.is_empty():
+			break
+		for tech_v in available:
+			colony.call("add_research_seconds", str(tech_v), 1000000.0)
+	_check("all_research_completed",
+		(colony.call("available_research") as Array).is_empty(),
+		str(colony.call("available_research")))
+	_hover(ready_site)
+	await _wait_frames(2)
+	var exhausted_ctx: Dictionary = _controller.call("player_context") as Dictionary
+	_check("exhausted_bench_context",
+		not bool(exhausted_ctx.get("research_available", true)), str(exhausted_ctx))
+	var exhausted_hint: String = _hint()
+	_check("exhausted_bench_hint_has_no_research",
+		exhausted_hint.contains("所有研究已完成") and not exhausted_hint.contains("R")
+		and exhausted_hint.contains("X 拆除"), exhausted_hint)
+	await _shot("32_zh_context_bench_exhausted")
+
 
 func _check_guide() -> void:
 	_clear_guide_memory()
@@ -285,6 +423,30 @@ func _check_guide() -> void:
 		"%s step=%d" % [str(placed), int(_hud.call("guide_step_index"))])
 	await _shot("32_en_guide_progress")
 
+	# F1 in the guide is a detour into the controls, not a dismissal: the step
+	# survives, the "seen" flag stays false, and Enter comes back to that step.
+	var step_before: int = int(_hud.call("guide_step_index"))
+	_press_key(KEY_F1)
+	await _wait_frames(3)
+	var help_from_guide: String = str(_hud.call("help_text"))
+	_check("guide_f1_shows_help", bool(_hud.call("help_visible"))
+		and not bool(_hud.call("guide_visible")), "F1 in guide")
+	_check("guide_f1_keeps_step", int(_hud.call("guide_step_index")) == step_before,
+		str(int(_hud.call("guide_step_index"))))
+	_check("guide_f1_does_not_mark_seen",
+		not bool(_hud.call("guide_marked_seen")), "seen flag untouched")
+	_check("guide_f1_help_lists_escape_pause",
+		help_from_guide.contains("Esc: open the pause menu"), help_from_guide.substr(0, 80))
+	await _shot("32_en_help_from_guide")
+	_press_key(KEY_ENTER)
+	await _wait_frames(3)
+	_check("help_enter_returns_to_guide_step", bool(_hud.call("guide_visible"))
+		and not bool(_hud.call("help_visible"))
+		and int(_hud.call("guide_step_index")) == step_before
+		and not bool(_hud.call("guide_marked_seen")),
+		"step=%d seen=%s" % [int(_hud.call("guide_step_index")),
+			str(bool(_hud.call("guide_marked_seen")))])
+
 	# Opening help never advances a step; Enter there reopens the guide.
 	_hud.call("toggle_help")
 	await _wait_frames(2)
@@ -297,6 +459,7 @@ func _check_guide() -> void:
 	_hud.call("dismiss_guide")
 	await _wait_frames(2)
 	_check("guide_can_close_anytime", not bool(_hud.call("guide_visible")), "closed")
+	_check("dismiss_marks_seen", bool(_hud.call("guide_marked_seen")), "seen after dismiss")
 
 
 func _find_visible_ore() -> Vector2i:
@@ -311,15 +474,23 @@ func _find_visible_ore() -> Vector2i:
 
 
 func _free_site_near(anchor: Vector2i) -> Vector2i:
-	for dy in range(-3, 4):
-		for dx in range(-3, 4):
+	return _free_site_for(BuildingTypesScript.TYPE_WOOD_WALL, anchor)
+
+
+## Any visible, buildable origin for `type_id`. Used only to create world state;
+## every assertion below still reads the official HUD. The search is wide because
+## fog only reveals a ring around the colony and an invisible tile would answer
+## `player_context()` with `visible=false` instead of a hint.
+func _free_site_for(type_id: String, anchor: Vector2i) -> Vector2i:
+	for dy in range(-12, 13):
+		for dx in range(-12, 13):
 			var tile: Vector2i = anchor + Vector2i(dx, dy)
 			if int(_controller.call("tile_state", tile)) != ExplorationScript.VISIBLE:
 				continue
 			if not bool(_controller.call("is_tile_walkable", tile)):
 				continue
 			var gate: Dictionary = (_controller.call("colony_object") as Object).call(
-				"can_place", BuildingTypesScript.TYPE_WOOD_WALL, tile)
+				"can_place", type_id, tile)
 			if bool(gate.get("ok", false)):
 				return tile
 	return anchor
