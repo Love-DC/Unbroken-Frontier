@@ -21,6 +21,12 @@ const ID_WOOD_LOG: String = "wood.log"
 
 const MAX_STACK_COUNT: int = 255
 
+## Prototype carry capacity per colonist (Issue #30). One active cargo stack per
+## colonist, so this must stay <= MAX_STACK_COUNT: a carried stack is the same
+## kind of record as a ground stack and is refused if it cannot be represented.
+## This is a prototype parameter, NOT a balance value.
+const CARRY_CAPACITY: int = 60
+
 ## Prototype conversion, not a final balance value. Biomass is a float, items
 ## are integers: the remainder stays on the plant instead of being rounded up.
 const PLANT_MATERIAL_PER_BIOMASS: float = 1.0

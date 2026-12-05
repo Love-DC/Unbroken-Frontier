@@ -23,9 +23,35 @@ extends RefCounted
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
+const WalkabilityScript = preload("res://scripts/world/walkability.gd")
 
-const SCHEMA_VERSION: int = 1
+## Sub-schema of the colony payload. Root WorldSave stays at version 4; this
+## counter only tracks the colony object itself.
+##   1 -> buildings + research + empty deposit ledger (MVP-02C-A).
+##   2 -> adds the colonist cargo ledger (Issue #30).
+##   3 -> adds the building lifecycle: state / delivered / progress (MVP-03-A).
+## Anything older migrates forward instead of being refused: 1 and 2 both
+## describe a colony whose buildings were all finished, so their records become
+## complete and their bill is rebuilt from the type table.
+const SCHEMA_VERSION: int = 3
+const LEGACY_SCHEMA_VERSION: int = 1
+## The cargo generation, named so "pre-cargo" and "cargo without lifecycle" stay
+## distinguishable without counting up from the bottom.
+const CARGO_SCHEMA_VERSION: int = 2
 const ID_PREFIX: String = "building:"
+
+## Blueprint lifecycle. A blueprint owns its cells (nothing may overlap it) but
+## blocks no movement and is not usable until it becomes `complete`.
+const STATE_BLUEPRINT: String = "blueprint"
+const STATE_COMPLETE: String = "complete"
+
+## Cargo identity lives in its own namespace. A ground stack id encodes the
+## chunk, the cell and an allocation ordinal, so carrying one of those around
+## would tie a colonist's inventory to a place it has already left.
+const CARGO_ID_PREFIX: String = "cargo:"
+const MAX_CARGO_RECORDS: int = 4096
 
 const COORD_MIN: int = -2147483648
 const COORD_MAX: int = 2147483647
@@ -38,6 +64,9 @@ const PROGRESS_EPSILON: float = 0.000001
 ## Persistent building id counter. The next placed building gets this number.
 var next_building_id: int = 1
 
+## Persistent cargo id counter, independent of the ground-stack namespace.
+var next_cargo_id: int = 1
+
 ## Set whenever a rule that must be written to disk changed.
 var modified: bool = false
 
@@ -49,6 +78,12 @@ var _buildings: Dictionary = {}
 var _occupied: Dictionary = {}
 var _unlocked: Dictionary = {}
 var _progress: Dictionary = {}
+## holder colonist stable id -> {cargo_id, item_type_id, count}. One active
+## stack per colonist, keyed by stable id (never a node id or array index).
+var _cargo: Dictionary = {}
+## Optional read-only site provider (the shared Walkability service in play).
+## When absent, can_place() keeps the data-only gate used by standalone fixtures.
+var _placement_provider: Object = null
 
 
 func _init() -> void:
@@ -57,13 +92,25 @@ func _init() -> void:
 
 func _clear() -> void:
 	next_building_id = 1
+	next_cargo_id = 1
 	_buildings = {}
 	_occupied = {}
 	_unlocked = {}
 	_progress = {}
+	_cargo = {}
 	modified = false
 	for tech_id in ResearchTreeScript.all_ids():
 		_progress[str(tech_id)] = 0.0
+
+
+## Wires the live Walkability service into the placement gate. The provider is
+## never serialized: it is a view of the current world, reconstructed on load.
+func set_placement_provider(provider: Object) -> void:
+	_placement_provider = provider
+
+
+func placement_provider() -> Object:
+	return _placement_provider
 
 
 ## --- Buildings -------------------------------------------------------------
@@ -112,7 +159,8 @@ func building_interact_tile(building_id: String) -> Vector2i:
 
 
 ## Placement gate. Kept separate from place_building() so a UI can preview
-## validity without touching state.
+## validity without touching state. With a site provider attached this is also
+## the single rule used by the click path: preview and commit both land here.
 func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 	if BuildingTypesScript.is_reserved(type_id):
 		return {"ok": false, "error": "building type '%s' is reserved for a later MVP-02C stage" % type_id}
@@ -123,18 +171,126 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 	var required_tech: String = BuildingTypesScript.required_tech(type_id)
 	if required_tech != "" and not is_unlocked(required_tech):
 		return {"ok": false, "error": "building type '%s' requires research '%s'" % [type_id, required_tech]}
-	for cell in BuildingTypesScript.footprint_cells(type_id, origin):
+	# Vector2i components are int32, so `origin + size - 1` can wrap inside
+	# footprint_cells(). Do the edge test in plain ints before asking for cells.
+	var size: Vector2i = BuildingTypesScript.footprint(type_id)
+	if not _is_coord(int(origin.x) + int(size.x) - 1) \
+		or not _is_coord(int(origin.y) + int(size.y) - 1):
+		return {"ok": false, "error": "footprint leaves the int32 coordinate range"}
+	var cells: Array = BuildingTypesScript.footprint_cells(type_id, origin)
+	for cell in cells:
 		var tile: Vector2i = cell
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
 			return {"ok": false, "error": "footprint leaves the int32 coordinate range"}
 		var occupied_by: String = str(_occupied.get(_cell_key(tile), ""))
 		if occupied_by != "":
 			return {"ok": false, "error": "footprint overlaps building '%s' at (%d,%d)" % [occupied_by, tile.x, tile.y]}
+	if _placement_provider == null:
+		return {"ok": true, "error": ""}
+	# SDD-03 §4.2: terrain rules apply to every footprint cell, not just the
+	# origin. Only water is forbidden here; corruption is deliberately not a
+	# placement rule (§2.1 / §9.3).
+	for cell in cells:
+		var tile: Vector2i = cell
+		var info: Dictionary = _placement_tile_info(tile)
+		if not bool(info.get("available", false)):
+			return {"ok": false, "error": "terrain data is unavailable at (%d,%d)" % [tile.x, tile.y]}
+		if int(info.get("terrain", -1)) == GeneratorScript.TERRAIN_OCEAN \
+			or str(info.get("reason", "")) == WalkabilityScript.REASON_OCEAN:
+			return {"ok": false, "error": "cannot build on ocean or deep water at (%d,%d)" % [tile.x, tile.y]}
+	# SDD-03 §4.1/§4.3: a plan nobody can reach is not a buildable plan.
+	var access: Dictionary = _construction_access(type_id, origin)
+	if not bool(access.get("ok", false)):
+		return access
+	# A functional building must still be usable once its own footprint starts
+	# blocking movement. Types whose declared interact cell is inside their own
+	# footprint (walls/doors) have no such external function to preserve.
+	var inside: Dictionary = {}
+	for cell in cells:
+		inside[_cell_key(cell)] = true
+	var interact: Vector2i = BuildingTypesScript.interact_tile(type_id, origin)
+	if not inside.has(_cell_key(interact)) and not _site_tile_usable(interact):
+		return {"ok": false, "error": "functional interaction tile (%d,%d) is blocked; the finished building would be unusable" % [interact.x, interact.y]}
 	return {"ok": true, "error": ""}
 
 
-## Instant, free placement (prototype rule, see spec §3.1). Returns the new
-## stable id so callers never guess it.
+## Read-only view of one tile through the attached provider. Walkability.check()
+## caches per query but never mutates the world, so preview() stays side-effect
+## free. A missing provider is only legal for standalone data fixtures.
+func _placement_tile_info(tile: Vector2i) -> Dictionary:
+	if not _is_coord(tile.x) or not _is_coord(tile.y):
+		return {"available": false, "walkable": false,
+			"reason": WalkabilityScript.REASON_INVALID, "terrain": -1}
+	if _placement_provider == null or not _placement_provider.has_method("check"):
+		return {"available": false, "walkable": false,
+			"reason": WalkabilityScript.REASON_UNAVAILABLE, "terrain": -1}
+	var raw: Variant = _placement_provider.call("check", tile)
+	if not (raw is Dictionary):
+		return {"available": false, "walkable": false,
+			"reason": WalkabilityScript.REASON_UNAVAILABLE, "terrain": -1}
+	var result: Dictionary = raw as Dictionary
+	return {
+		"available": bool(result.get("available", false)),
+		"walkable": bool(result.get("walkable", false)),
+		"reason": str(result.get("reason", WalkabilityScript.REASON_UNAVAILABLE)),
+		"terrain": int(result.get("terrain", -1)),
+	}
+
+
+## A cell can host a builder or a player interaction only when it is passable
+## now and no planned wall will take it over later. Finished doors stay usable.
+func _site_tile_usable(tile: Vector2i) -> bool:
+	var info: Dictionary = _placement_tile_info(tile)
+	if not bool(info.get("available", false)) or not bool(info.get("walkable", false)):
+		return false
+	var id: String = str(_occupied.get(_cell_key(tile), ""))
+	if id != "" and _buildings.has(id):
+		var record: Dictionary = _buildings[id] as Dictionary
+		if str(record.get("state", STATE_COMPLETE)) == STATE_BLUEPRINT \
+			and BuildingTypesScript.blocks_movement(str(record.get("type", ""))):
+			return false
+	return true
+
+
+## Cells outside the footprint where a builder could stand. The construction
+## planner (ExplorationScript.APPROACH_ORDER) uses eight neighbours and accepts
+## diagonal adjacency, so the placement gate must use the same eight cells.
+## This checks local tile usability only: it is not a promise about a global
+## path from any given colonist, and the reason says "usable" for that reason.
+func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
+	var cells: Array = BuildingTypesScript.footprint_cells(type_id, origin)
+	var inside: Dictionary = {}
+	for cell in cells:
+		inside[_cell_key(cell)] = true
+	var dirs: Array[Vector2i] = [
+		Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
+		Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1),
+	]
+	var candidates: Array[Vector2i] = []
+	for cell in cells:
+		var tile: Vector2i = cell
+		for dir in dirs:
+			var step: Vector2i = dir
+			var nx: int = int(tile.x) + int(step.x)
+			var ny: int = int(tile.y) + int(step.y)
+			if not _is_coord(nx) or not _is_coord(ny):
+				continue
+			var neighbour: Vector2i = Vector2i(nx, ny)
+			if inside.has(_cell_key(neighbour)) or candidates.has(neighbour):
+				continue
+			candidates.append(neighbour)
+	for tile in candidates:
+		if _site_tile_usable(tile):
+			return {"ok": true, "error": ""}
+	return {"ok": false, "error": "no usable construction position around the footprint at (%d,%d)" % [origin.x, origin.y]}
+
+
+## Instant, free placement of a FINISHED building.
+##
+## Kept as the direct path because it is what every pre-MVP-03 caller (and the
+## 02C-A regression suite) means by "place a bench": the building exists, works
+## and can be researched at immediately. Gameplay places blueprints instead --
+## see place_blueprint().
 func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	var gate: Dictionary = can_place(type_id, origin)
 	if not bool(gate.get("ok", false)):
@@ -142,17 +298,201 @@ func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	if next_building_id > MAX_NEXT_ID:
 		return {"ok": false, "id": "", "error": "building id counter exhausted"}
 	var building_id: String = "%s%d" % [ID_PREFIX, next_building_id]
-	var record: Dictionary = {
-		"id": building_id,
-		"type": type_id,
-		"x": origin.x,
-		"y": origin.y,
-	}
-	_buildings[building_id] = record
+	_buildings[building_id] = _complete_record(building_id, type_id, origin)
 	next_building_id += 1
 	_rebuild_occupancy()
 	modified = true
 	return {"ok": true, "id": building_id, "error": ""}
+
+
+## Place a BLUEPRINT: the site exists, owns its cells and is saved, but it is
+## not a building yet. Nothing can overlap it; it blocks no movement; it is not
+## a valid research target. `id` is the same stable id the finished building will
+## keep, so every reference (a colonist's haul job, a HUD row, a save) survives
+## the completion instead of having to be re-pointed.
+func place_blueprint(type_id: String, origin: Vector2i) -> Dictionary:
+	var gate: Dictionary = can_place(type_id, origin)
+	if not bool(gate.get("ok", false)):
+		return {"ok": false, "id": "", "error": str(gate.get("error", "placement rejected"))}
+	if next_building_id > MAX_NEXT_ID:
+		return {"ok": false, "id": "", "error": "building id counter exhausted"}
+	var building_id: String = "%s%d" % [ID_PREFIX, next_building_id]
+	var delivered: Dictionary = {}
+	for item_id in BuildingTypesScript.build_materials(type_id).keys():
+		delivered[str(item_id)] = 0
+	_buildings[building_id] = {
+		"id": building_id,
+		"type": type_id,
+		"x": origin.x,
+		"y": origin.y,
+		"state": STATE_BLUEPRINT,
+		"delivered": delivered,
+		"progress": 0.0,
+	}
+	next_building_id += 1
+	_rebuild_occupancy()
+	modified = true
+	return {"ok": true, "id": building_id, "error": ""}
+
+
+func _complete_record(building_id: String, type_id: String, origin: Vector2i) -> Dictionary:
+	var delivered: Dictionary = {}
+	var bill: Dictionary = BuildingTypesScript.build_materials(type_id)
+	for item_id in bill.keys():
+		delivered[str(item_id)] = int(bill[item_id])
+	return {
+		"id": building_id,
+		"type": type_id,
+		"x": origin.x,
+		"y": origin.y,
+		"state": STATE_COMPLETE,
+		"delivered": delivered,
+		"progress": BuildingTypesScript.build_seconds(type_id),
+	}
+
+
+## "blueprint" / "complete" / "" for an unknown id.
+func building_state(building_id: String) -> String:
+	if not _buildings.has(building_id):
+		return ""
+	return str((_buildings[building_id] as Dictionary).get("state", STATE_COMPLETE))
+
+
+func is_complete(building_id: String) -> bool:
+	return building_state(building_id) == STATE_COMPLETE
+
+
+## Exact bill of this blueprint. Empty for unknown ids.
+func build_materials(building_id: String) -> Dictionary:
+	if not _buildings.has(building_id):
+		return {}
+	return BuildingTypesScript.build_materials(
+		str((_buildings[building_id] as Dictionary).get("type", "")))
+
+
+## What has already been carried to the site, item type id -> count.
+func delivered_of(building_id: String) -> Dictionary:
+	if not _buildings.has(building_id):
+		return {}
+	var raw: Variant = (_buildings[building_id] as Dictionary).get("delivered", {})
+	if not (raw is Dictionary):
+		return {}
+	var out: Dictionary = {}
+	for key in (raw as Dictionary).keys():
+		out[str(key)] = int((raw as Dictionary)[key])
+	return out
+
+
+## Bill minus delivered, clamped at zero. Empty when the site is fully supplied.
+func missing_materials(building_id: String) -> Dictionary:
+	var bill: Dictionary = build_materials(building_id)
+	var have: Dictionary = delivered_of(building_id)
+	var out: Dictionary = {}
+	for item_id in bill.keys():
+		var need: int = int(bill[item_id]) - int(have.get(item_id, 0))
+		if need > 0:
+			out[str(item_id)] = need
+	return out
+
+
+## True when every item of the bill has arrived. A blueprint with an empty bill
+## is supplied from the start.
+func is_supplied(building_id: String) -> bool:
+	if not _buildings.has(building_id):
+		return false
+	return missing_materials(building_id).is_empty()
+
+
+## Deliver materials to a blueprint.
+##
+## Refuses anything the bill does not ask for, refuses to overfill, and refuses
+## a completed building. Partial delivery is legal and the normal case: a
+## colonist may arrive with a smaller load than the site still needs. The
+## remainder stays with the caller, so a refused or partial delivery never
+## destroys items -- the accounting is "accepted, not consumed".
+func deliver_material(building_id: String, item_type_id: String, count: int) -> Dictionary:
+	if not _buildings.has(building_id):
+		return {"ok": false, "accepted": 0, "error": "unknown building '%s'" % building_id}
+	if building_state(building_id) == STATE_COMPLETE:
+		return {"ok": false, "accepted": 0, "error": "building '%s' is already complete" % building_id}
+	if count <= 0:
+		return {"ok": false, "accepted": 0, "error": "delivery count must be positive"}
+	var bill: Dictionary = build_materials(building_id)
+	if not bill.has(item_type_id):
+		return {"ok": false, "accepted": 0,
+			"error": "building '%s' does not require '%s'" % [building_id, item_type_id]}
+	var record: Dictionary = _buildings[building_id] as Dictionary
+	var delivered: Dictionary = delivered_of(building_id)
+	var have: int = int(delivered.get(item_type_id, 0))
+	var need: int = int(bill[item_type_id]) - have
+	if need <= 0:
+		return {"ok": false, "accepted": 0,
+			"error": "building '%s' already has enough '%s'" % [building_id, item_type_id]}
+	var accepted: int = mini(count, need)
+	delivered[item_type_id] = have + accepted
+	record["delivered"] = delivered
+	modified = true
+	return {"ok": true, "accepted": accepted, "error": ""}
+
+
+## Advance construction by `seconds` of SIMULATED time. The caller owns the
+## clock: a paused colony passes 0 and nothing happens, which is what makes
+## pause / interrupt / resume fall out of the design instead of needing extra
+## flags. Returns `completed` on the tick that crosses the finish line.
+func advance_construction(building_id: String, seconds: float) -> Dictionary:
+	if not _buildings.has(building_id):
+		return {"ok": false, "completed": false, "progress": 0.0, "error": "unknown building '%s'" % building_id}
+	if building_state(building_id) == STATE_COMPLETE:
+		return {"ok": true, "completed": false,
+			"progress": BuildingTypesScript.build_seconds(str((_buildings[building_id] as Dictionary).get("type", ""))),
+			"error": ""}
+	if not is_finite(seconds) or seconds < 0.0:
+		return {"ok": false, "completed": false, "progress": float((_buildings[building_id] as Dictionary).get("progress", 0.0)), "error": "seconds must be a finite non-negative number"}
+	# Materials gate construction. Without this a wall could be finished out of
+	# thin air the moment it was blueprinted.
+	if not is_supplied(building_id):
+		return {"ok": false, "completed": false,
+			"progress": float((_buildings[building_id] as Dictionary).get("progress", 0.0)),
+			"error": "building '%s' is still missing materials" % building_id}
+	var record: Dictionary = _buildings[building_id] as Dictionary
+	var type_id: String = str(record.get("type", ""))
+	var required: float = BuildingTypesScript.build_seconds(type_id)
+	var progress: float = float(record.get("progress", 0.0)) + seconds
+	if progress + PROGRESS_EPSILON < required:
+		record["progress"] = progress
+		modified = true
+		return {"ok": true, "completed": false, "progress": progress, "error": ""}
+	record["progress"] = required
+	record["state"] = STATE_COMPLETE
+	modified = true
+	return {"ok": true, "completed": true, "progress": required, "error": ""}
+
+
+## Finished construction as a fraction of the required time, 0..1. A complete
+## building is 1.0; an unknown id is 0.0.
+func construction_fraction(building_id: String) -> float:
+	if not _buildings.has(building_id):
+		return 0.0
+	if building_state(building_id) == STATE_COMPLETE:
+		return 1.0
+	var type_id: String = str((_buildings[building_id] as Dictionary).get("type", ""))
+	var required: float = BuildingTypesScript.build_seconds(type_id)
+	if required <= 0.0:
+		return 1.0
+	var progress: float = float((_buildings[building_id] as Dictionary).get("progress", 0.0))
+	return clampf(progress / required, 0.0, 1.0)
+
+
+## True when the FINISHED building at that tile blocks movement. A blueprint
+## (and an unknown tile) never blocks: placing a wall must not wall anyone in
+## before it exists.
+func blocks_movement_at(tile: Vector2i) -> bool:
+	var record: Dictionary = building_at_tile(tile)
+	if record.is_empty():
+		return false
+	if str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
+		return false
+	return BuildingTypesScript.blocks_movement(str(record.get("type", "")))
 
 
 ## Demolition. Research progress and the deposit ledger are deliberately
@@ -176,10 +516,16 @@ func buildings_of_type(type_id: String) -> Array:
 
 
 ## The bench whose interaction cell is `tile`, or "" when no building matches.
+##
+## Only FINISHED buildings answer: a blueprint owns its cells but is not usable,
+## so a colonist must never walk to a foundation and start researching at it.
 func building_working_at(tile: Vector2i) -> String:
 	for building_id in building_ids():
-		if building_interact_tile(str(building_id)) == tile:
-			return str(building_id)
+		var id: String = str(building_id)
+		if not is_complete(id):
+			continue
+		if building_interact_tile(id) == tile:
+			return id
 	return ""
 
 
@@ -255,6 +601,142 @@ func deposit_count() -> int:
 	return 0
 
 
+## --- Colonist cargo (Issue #30) --------------------------------------------
+##
+## The authoritative record of what each colonist is carrying. It is deliberately
+## here and not on the Colonist node: a node id must never become a save
+## identity, and cargo has to survive an interrupted work cycle, a chunk unload
+## and a process restart.
+##
+## Every mutator validates first and assigns last, so a refused call leaves the
+## ledger byte-identical. Callers that pair this with a ground-stack change use
+## the returned result to decide whether to roll the other side back.
+
+func cargo_holder_ids() -> Array:
+	var ids: Array = _cargo.keys()
+	ids.sort()
+	var out: Array = []
+	for holder in ids:
+		out.append(str(holder))
+	return out
+
+
+## Copy, so a caller cannot mutate the ledger by accident. Empty when the
+## colonist carries nothing.
+func cargo_of(colonist_id: String) -> Dictionary:
+	if colonist_id == "" or not _cargo.has(colonist_id):
+		return {}
+	return (_cargo[colonist_id] as Dictionary).duplicate()
+
+
+func cargo_id_of(colonist_id: String) -> String:
+	if not _cargo.has(colonist_id):
+		return ""
+	return str((_cargo[colonist_id] as Dictionary).get("cargo_id", ""))
+
+
+## How much of `item_type_id` every colonist carries, summed. Used by the
+## conservation checks: ground + carried must stay equal across a transfer.
+func cargo_total(item_type_id: String = "") -> int:
+	var total: int = 0
+	for holder in _cargo.keys():
+		var record: Dictionary = _cargo[holder] as Dictionary
+		if item_type_id != "" and str(record.get("item_type_id", "")) != item_type_id:
+			continue
+		total += int(record.get("count", 0))
+	return total
+
+
+func carried_count(colonist_id: String) -> int:
+	if not _cargo.has(colonist_id):
+		return 0
+	return int((_cargo[colonist_id] as Dictionary).get("count", 0))
+
+
+## Capacity gate. Kept separate from add_cargo() so a UI can preview how much a
+## pickup would actually take without touching state.
+func can_accept_cargo(colonist_id: String, item_type_id: String, count: int) -> Dictionary:
+	if colonist_id == "":
+		return {"ok": false, "accepted": 0, "capacity_left": 0, "error": "empty colonist id"}
+	if not ItemTypesScript.is_valid_id(item_type_id):
+		return {"ok": false, "accepted": 0, "capacity_left": 0, "error": "unknown item type '%s'" % item_type_id}
+	if count < 1:
+		return {"ok": false, "accepted": 0, "capacity_left": 0, "error": "illegal item count"}
+	if _cargo.has(colonist_id):
+		var held: Dictionary = _cargo[colonist_id] as Dictionary
+		if str(held.get("item_type_id", "")) != item_type_id:
+			return {"ok": false, "accepted": 0, "capacity_left": 0,
+				"error": "already carrying '%s'" % str(held.get("item_type_id", ""))}
+	var left: int = ItemTypesScript.CARRY_CAPACITY - carried_count(colonist_id)
+	if left <= 0:
+		return {"ok": false, "accepted": 0, "capacity_left": 0, "error": "carry capacity is full"}
+	var accepted: int = mini(count, left)
+	return {"ok": true, "accepted": accepted, "capacity_left": left - accepted, "error": ""}
+
+
+## Add to the carried stack, merging into an existing same-type stack. Refuses a
+## second item type: this phase keeps exactly one active stack per colonist.
+func add_cargo(colonist_id: String, item_type_id: String, count: int) -> Dictionary:
+	var gate: Dictionary = can_accept_cargo(colonist_id, item_type_id, count)
+	if not bool(gate.get("ok", false)):
+		return {"ok": false, "cargo_id": "", "count": 0, "total": carried_count(colonist_id),
+			"error": str(gate.get("error", "cargo rejected"))}
+	var take: int = int(gate.get("accepted", 0))
+	if _cargo.has(colonist_id):
+		var existing: Dictionary = _cargo[colonist_id] as Dictionary
+		existing["count"] = int(existing.get("count", 0)) + take
+		modified = true
+		return {"ok": true, "cargo_id": str(existing.get("cargo_id", "")), "count": take,
+			"total": int(existing.get("count", 0)), "error": ""}
+	if next_cargo_id > MAX_NEXT_ID:
+		return {"ok": false, "cargo_id": "", "count": 0, "total": 0, "error": "cargo id counter exhausted"}
+	var cargo_id: String = "%s%d" % [CARGO_ID_PREFIX, next_cargo_id]
+	_cargo[colonist_id] = {
+		"cargo_id": cargo_id,
+		"item_type_id": item_type_id,
+		"count": take,
+	}
+	next_cargo_id += 1
+	modified = true
+	return {"ok": true, "cargo_id": cargo_id, "count": take, "total": take, "error": ""}
+
+
+## Remove `count` from the carried stack. The stack keeps its cargo id while it
+## still holds something; the id retires when the stack empties, so a later
+## pickup never reuses a dead identity.
+func remove_cargo(colonist_id: String, count: int) -> Dictionary:
+	if not _cargo.has(colonist_id):
+		return {"ok": false, "removed": 0, "remaining": 0, "error": "colonist carries nothing"}
+	if count < 1:
+		return {"ok": false, "removed": 0, "remaining": carried_count(colonist_id), "error": "illegal item count"}
+	var held: Dictionary = _cargo[colonist_id] as Dictionary
+	var have: int = int(held.get("count", 0))
+	if count > have:
+		return {"ok": false, "removed": 0, "remaining": have,
+			"error": "cannot remove %d of %d carried" % [count, have]}
+	var left: int = have - count
+	if left == 0:
+		_cargo.erase(colonist_id)
+	else:
+		held["count"] = left
+	modified = true
+	return {"ok": true, "removed": count, "remaining": left, "error": ""}
+
+
+## Reject a save whose cargo names a colonist this scene does not have. Called by
+## the controller after a load, because only the scene knows its stable ids.
+## SDD-02 §6: a record pointing at a missing holder is corruption, not a record
+## to drop silently.
+func validate_cargo_holders(known_ids: Array) -> String:
+	var known: Dictionary = {}
+	for colonist_id in known_ids:
+		known[str(colonist_id)] = true
+	for holder in cargo_holder_ids():
+		if not known.has(holder):
+			return "cargo is held by unknown colonist '%s'" % holder
+	return ""
+
+
 ## --- Serialization ---------------------------------------------------------
 
 ## Deterministic payload: buildings by numeric id, research ids sorted. Two
@@ -263,16 +745,38 @@ func serialize() -> Dictionary:
 	var building_list: Array = []
 	for building_id in building_ids():
 		var record: Dictionary = _buildings[building_id] as Dictionary
+		var type_id: String = str(record.get("type", ""))
+		# A blueprint's bill is fully described by its type, so only the
+		# delivered amounts and the clock are per-instance. Sorted keys keep the
+		# payload byte-identical for identical colonies.
+		var delivered: Dictionary = {}
+		var raw_delivered: Dictionary = delivered_of(str(building_id))
+		var item_ids: Array = raw_delivered.keys()
+		item_ids.sort()
+		for item_id in item_ids:
+			delivered[str(item_id)] = int(raw_delivered[item_id])
 		building_list.append({
 			"id": str(record.get("id", building_id)),
-			"type": str(record.get("type", "")),
+			"type": type_id,
 			"x": int(record.get("x", 0)),
 			"y": int(record.get("y", 0)),
+			"state": str(record.get("state", STATE_COMPLETE)),
+			"delivered": delivered,
+			"progress": float(record.get("progress", 0.0)),
 		})
 	var progress: Dictionary = {}
 	var tech_ids: Array = ResearchTreeScript.all_ids()
 	for tech_id in tech_ids:
 		progress[str(tech_id)] = progress_of(str(tech_id))
+	var held: Array = []
+	for holder in cargo_holder_ids():
+		var record: Dictionary = _cargo[holder] as Dictionary
+		held.append({
+			"cargo_id": str(record.get("cargo_id", "")),
+			"holder_id": holder,
+			"item_type_id": str(record.get("item_type_id", "")),
+			"count": int(record.get("count", 0)),
+		})
 	return {
 		"schema_version": SCHEMA_VERSION,
 		"next_building_id": next_building_id,
@@ -284,6 +788,12 @@ func serialize() -> Dictionary:
 		# Always present from 02C-A on: the field is part of the v3 contract even
 		# while this stage cannot produce any deposit.
 		"underground_deposits": [],
+		# Schema 2 (Issue #30). Written even when empty, so "nobody carries
+		# anything" is an explicit statement rather than a missing field.
+		"cargo": {
+			"next_cargo_id": next_cargo_id,
+			"held": held,
+		},
 	}
 
 
@@ -300,8 +810,13 @@ func deserialize(data: Variant) -> bool:
 		return _reject("missing schema_version")
 	if not _is_integral_number(payload.get("schema_version")):
 		return _reject("schema_version is not an integer")
-	if int(payload.get("schema_version")) != SCHEMA_VERSION:
-		return _reject("unsupported schema_version %d (expected %d)" % [int(payload.get("schema_version")), SCHEMA_VERSION])
+	var payload_version: int = int(payload.get("schema_version"))
+	if payload_version < LEGACY_SCHEMA_VERSION or payload_version > SCHEMA_VERSION:
+		return _reject("unsupported schema_version %d (this build reads %d..%d)" % [
+			payload_version, LEGACY_SCHEMA_VERSION, SCHEMA_VERSION])
+	# Anything below the current version describes a colony whose buildings were
+	# all finished and whose per-record lifecycle fields do not exist yet.
+	var migrating: bool = payload_version < SCHEMA_VERSION
 
 	if not _is_nonneg_integral(payload.get("next_building_id")):
 		return _reject("next_building_id is not a non-negative integer")
@@ -349,7 +864,85 @@ func deserialize(data: Variant) -> bool:
 			if decoded_occupancy.has(key):
 				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(decoded_occupancy[key]), tile.x, tile.y])
 			decoded_occupancy[key] = building_id
-		decoded[building_id] = {"id": building_id, "type": type_id, "x": origin.x, "y": origin.y}
+		# --- lifecycle: blueprint vs finished --------------------------------
+		var record_state: String = STATE_COMPLETE
+		var record_delivered: Dictionary = {}
+		var record_progress: float = 0.0
+		if migrating:
+			# v1 carried no lifecycle: every record it wrote was a finished
+			# building. Reconstruct the bill and the clock from the type table so
+			# a migrated colony is indistinguishable from one built today.
+			if record.has("state") or record.has("delivered") or record.has("progress"):
+				return _reject("buildings[%d] is a legacy record carrying lifecycle fields from a newer generation" % i)
+			var legacy_bill: Dictionary = BuildingTypesScript.build_materials(type_id)
+			var legacy_items: Array = legacy_bill.keys()
+			legacy_items.sort()
+			for legacy_item in legacy_items:
+				record_delivered[str(legacy_item)] = int(legacy_bill[legacy_item])
+			record_progress = BuildingTypesScript.build_seconds(type_id)
+		else:
+			var raw_state: Variant = record.get("state", null)
+			if not (raw_state is String):
+				return _reject("buildings[%d] has no state" % i)
+			record_state = str(raw_state)
+			if record_state != STATE_BLUEPRINT and record_state != STATE_COMPLETE:
+				return _reject("building '%s' has unknown state '%s'" % [building_id, record_state])
+			if not (record.get("delivered") is Dictionary):
+				return _reject("building '%s' has no delivered map" % building_id)
+			var raw_delivered: Dictionary = record.get("delivered") as Dictionary
+			var record_bill: Dictionary = BuildingTypesScript.build_materials(type_id)
+			for delivered_key in raw_delivered.keys():
+				if not (delivered_key is String):
+					return _reject("building '%s' has a non-string delivered key" % building_id)
+				var delivered_id: String = str(delivered_key)
+				if not record_bill.has(delivered_id):
+					return _reject("building '%s' delivered '%s' that its bill does not require" % [building_id, delivered_id])
+				if not _is_nonneg_integral(raw_delivered.get(delivered_key)):
+					return _reject("building '%s' delivered a non-integer amount of '%s'" % [building_id, delivered_id])
+				var delivered_amount: int = int(raw_delivered.get(delivered_key))
+				if delivered_amount > int(record_bill[delivered_id]):
+					return _reject("building '%s' delivered more '%s' than its bill requires" % [building_id, delivered_id])
+				record_delivered[delivered_id] = delivered_amount
+			# Every bill item needs an explicit amount. A missing key would be
+			# indistinguishable from "0 delivered" and could hide a corrupt save.
+			var bill_item_ids: Array = record_bill.keys()
+			bill_item_ids.sort()
+			for bill_item in bill_item_ids:
+				if not record_delivered.has(str(bill_item)):
+					return _reject("building '%s' is missing the delivered amount for '%s'" % [building_id, str(bill_item)])
+			var raw_progress: Variant = record.get("progress", null)
+			if not (typeof(raw_progress) == TYPE_INT or typeof(raw_progress) == TYPE_FLOAT):
+				return _reject("building '%s' has a non-numeric progress" % building_id)
+			record_progress = float(raw_progress)
+			if not is_finite(record_progress) or record_progress < 0.0 or record_progress > MAX_PROGRESS_SECONDS:
+				return _reject("building '%s' has an invalid progress" % building_id)
+			var required_seconds: float = BuildingTypesScript.build_seconds(type_id)
+			if record_progress > required_seconds + PROGRESS_EPSILON:
+				return _reject("building '%s' has more progress than its type needs" % building_id)
+			# A complete record must be fully supplied and at the finish line; a
+			# blueprint must not be. Any other combination is an impossible state
+			# that no API in this file can produce.
+			var fully_supplied: bool = true
+			for bill_item in bill_item_ids:
+				if int(record_delivered.get(str(bill_item), 0)) < int(record_bill[bill_item]):
+					fully_supplied = false
+			if record_state == STATE_COMPLETE:
+				if not fully_supplied:
+					return _reject("building '%s' is complete without its full bill" % building_id)
+				if record_progress + PROGRESS_EPSILON < required_seconds:
+					return _reject("building '%s' is complete without finishing its build time" % building_id)
+			elif fully_supplied and required_seconds > 0.0 \
+					and record_progress + PROGRESS_EPSILON >= required_seconds:
+				return _reject("building '%s' has finished construction but is still a blueprint" % building_id)
+		decoded[building_id] = {
+			"id": building_id,
+			"type": type_id,
+			"x": origin.x,
+			"y": origin.y,
+			"state": record_state,
+			"delivered": record_delivered,
+			"progress": record_progress,
+		}
 		max_seen_id = maxi(max_seen_id, number)
 
 	# A counter that is not ahead of the ids already in use would hand out a
@@ -425,11 +1018,82 @@ func deserialize(data: Variant) -> bool:
 	if not (payload.get("underground_deposits") as Array).is_empty():
 		return _reject("underground_deposits must stay empty until MVP-02C-C")
 
+	# Version 1 predates cargo. Adding the field there would let a hand-edited old
+	# save smuggle in items that no version-1 build could have produced, so it is
+	# treated as corruption; the migration is "empty ledger", not "whatever the
+	# file claims". From version 2 on the ledger must be present, because that is
+	# the only shape those builds ever wrote.
+	var decoded_cargo: Dictionary = {}
+	var decoded_next_cargo: int = 1
+	if payload_version < CARGO_SCHEMA_VERSION:
+		if payload.has("cargo"):
+			return _reject("schema_version %d must not carry cargo" % payload_version)
+	else:
+		if not (payload.get("cargo") is Dictionary):
+			return _reject("cargo is not an object")
+		var cargo: Dictionary = payload.get("cargo") as Dictionary
+		if not _is_nonneg_integral(cargo.get("next_cargo_id")):
+			return _reject("cargo.next_cargo_id is not a non-negative integer")
+		decoded_next_cargo = int(cargo.get("next_cargo_id"))
+		if decoded_next_cargo < 1 or decoded_next_cargo > MAX_NEXT_ID:
+			return _reject("cargo.next_cargo_id %d is out of range" % decoded_next_cargo)
+		if not (cargo.get("held") is Array):
+			return _reject("cargo.held is not an array")
+		var raw_held: Array = cargo.get("held") as Array
+		if raw_held.size() > MAX_CARGO_RECORDS:
+			return _reject("cargo.held count %d exceeds the limit" % raw_held.size())
+		var seen_cargo_ids: Dictionary = {}
+		var seen_holders: Dictionary = {}
+		var max_cargo_number: int = 0
+		for i in raw_held.size():
+			var entry: Variant = raw_held[i]
+			if not (entry is Dictionary):
+				return _reject("cargo.held[%d] is not an object" % i)
+			var record: Dictionary = entry as Dictionary
+			var raw_cargo_id: Variant = record.get("cargo_id")
+			if not (raw_cargo_id is String):
+				return _reject("cargo.held[%d] has a non-string cargo_id" % i)
+			var cargo_id: String = str(raw_cargo_id)
+			var number: int = _cargo_number(cargo_id)
+			if number < 1:
+				return _reject("cargo.held[%d] has a malformed cargo_id '%s'" % [i, cargo_id])
+			if seen_cargo_ids.has(cargo_id):
+				return _reject("duplicate cargo_id '%s'" % cargo_id)
+			seen_cargo_ids[cargo_id] = true
+			var raw_holder: Variant = record.get("holder_id")
+			if not (raw_holder is String) or str(raw_holder) == "":
+				return _reject("cargo.held[%d] has an empty holder_id" % i)
+			var holder: String = str(raw_holder)
+			if seen_holders.has(holder):
+				return _reject("colonist '%s' holds two cargo stacks" % holder)
+			seen_holders[holder] = true
+			var type_id: String = str(record.get("item_type_id", ""))
+			if not ItemTypesScript.is_valid_id(type_id):
+				return _reject("cargo '%s' has unknown item type '%s'" % [cargo_id, type_id])
+			# Upper bound is the stack limit, not CARRY_CAPACITY: lowering the
+			# prototype capacity later must not turn existing saves into
+			# corruption. The runtime gate still refuses to exceed capacity.
+			if not _is_integral_number(record.get("count")):
+				return _reject("cargo '%s' has a non-integer count" % cargo_id)
+			var count: int = int(record.get("count"))
+			if count < 1 or count > ItemTypesScript.MAX_STACK_COUNT:
+				return _reject("cargo '%s' has an illegal count %d" % [cargo_id, count])
+			decoded_cargo[holder] = {
+				"cargo_id": cargo_id,
+				"item_type_id": type_id,
+				"count": count,
+			}
+			max_cargo_number = maxi(max_cargo_number, number)
+		if max_cargo_number >= decoded_next_cargo:
+			return _reject("cargo.next_cargo_id %d is not ahead of the highest used id %d" % [decoded_next_cargo, max_cargo_number])
+
 	next_building_id = next_id
+	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
 	_occupied = decoded_occupancy
 	_unlocked = decoded_unlocked
 	_progress = decoded_progress
+	_cargo = decoded_cargo
 	modified = false
 	return true
 
@@ -472,6 +1136,19 @@ func _id_number(building_id: String) -> int:
 	if not building_id.begins_with(ID_PREFIX):
 		return -1
 	var suffix: String = building_id.substr(ID_PREFIX.length())
+	if suffix == "" or not suffix.is_valid_int():
+		return -1
+	if suffix.begins_with("0"):
+		return -1
+	var number: int = int(suffix)
+	return number if number >= 1 else -1
+
+
+## Parses "cargo:12" -> 12, with the same strictness as building ids.
+func _cargo_number(cargo_id: String) -> int:
+	if not cargo_id.begins_with(CARGO_ID_PREFIX):
+		return -1
+	var suffix: String = cargo_id.substr(CARGO_ID_PREFIX.length())
 	if suffix == "" or not suffix.is_valid_int():
 		return -1
 	if suffix.begins_with("0"):

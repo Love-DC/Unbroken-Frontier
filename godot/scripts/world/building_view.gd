@@ -24,21 +24,35 @@ const TILE_SIZE: int = 16
 ## empty hole at runtime.
 const RESEARCH_BENCH_TEXTURE: Texture2D = preload("res://assets/art/buildings/research_bench.png")
 
+## MVP-03-A wired the two structural pieces into the table: they are placeable
+## now, so the view must paint them instead of reporting candidate art.
+const WOOD_WALL_TEXTURE: Texture2D = preload("res://assets/art/buildings/wood_wall.png")
+const WOOD_DOOR_TEXTURE: Texture2D = preload("res://assets/art/buildings/wood_door.png")
+
 const TEXTURES: Dictionary = {
 	"research_bench": RESEARCH_BENCH_TEXTURE,
+	"wood_wall": WOOD_WALL_TEXTURE,
+	"wood_door": WOOD_DOOR_TEXTURE,
 }
 
-## Imported and registered, but deliberately not paintable yet: BuildingTypes has
-## no footprint or behaviour for them, so painting them would fake a building
-## that cannot be built. They stay listed so a later slice can enable them by
-## adding the type to BuildingTypes, not by re-importing art.
+## Imported and registered art that still has no building type, so painting it
+## would fake a building that cannot be placed. Kept listed so a later slice can
+## enable one by adding the type to BuildingTypes, not by re-importing art.
 const REGISTERED_NOT_PAINTED: Dictionary = {
-	"wood_wall": "res://assets/art/buildings/wood_wall.png",
-	"wood_door": "res://assets/art/buildings/wood_door.png",
+	"campfire": "res://assets/art/buildings/campfire.png",
+	"small_cabin": "res://assets/art/buildings/small_cabin.png",
+	"stone_furnace": "res://assets/art/buildings/stone_furnace.png",
+	"workshop": "res://assets/art/buildings/workshop.png",
+	"wood_floor": "res://assets/art/buildings/wood_floor.png",
 }
 
 const STATION_COLOR := Color(0.35, 0.85, 0.95)
 const MISSING_ART_COLOR := Color(0.55, 0.38, 0.22)
+## A blueprint must read as "not built yet" from a single glance: the sprite is
+## there but washed out, and the outline is dashed instead of solid.
+const BLUEPRINT_TINT := Color(1.0, 1.0, 1.0, 0.58)
+const BLUEPRINT_COLOR := Color(0.95, 0.85, 0.35)
+const BLUEPRINT_DASH: float = 4.0
 
 var _colony: Object = null
 var _signature: String = ""
@@ -49,6 +63,10 @@ var drawn_buildings: int = 0
 ## How many of those used a real sprite texture; the rest fell back to a
 ## rectangle. Test-facing only, so a test can prove the art is actually used.
 var drawn_sprite_buildings: int = 0
+
+## How many of the painted records are still blueprints. Test-facing only: it lets
+## a test prove a placed blueprint did not paint as a finished building.
+var drawn_blueprints: int = 0
 
 ## Origins painted by the last _draw(), in draw order. Test-facing only: it lets a
 ## test prove the view followed a slot switch even when the building ids match.
@@ -96,16 +114,20 @@ func _colony_signature() -> String:
 		return "none"
 	# Type and origin belong in the signature: a reloaded slot can rewrite where a
 	# building stands without changing its id or the counter.
+	# The lifecycle state belongs there too: a blueprint that finishes construction
+	# keeps its id and origin, so without it the view would keep painting the
+	# washed-out blueprint forever.
 	var parts: Array = []
 	for building_id in _colony.call("building_ids"):
 		var record: Dictionary = _colony.call("get_building", str(building_id))
 		if record.is_empty():
 			continue
-		parts.append("%s:%s:%d,%d" % [
+		parts.append("%s:%s:%d,%d:%s" % [
 			str(building_id),
 			str(record.get("type", "")),
 			int(record.get("x", 0)),
 			int(record.get("y", 0)),
+			str(record.get("state", "")),
 		])
 	return "%d|%d|%s" % [int(_colony.get_instance_id()), int(_colony.get("next_building_id")), "|".join(parts)]
 
@@ -143,6 +165,7 @@ func _draw() -> void:
 	# Reset before anything else: these describe this frame, not the node's history.
 	drawn_buildings = 0
 	drawn_sprite_buildings = 0
+	drawn_blueprints = 0
 	drawn_origins.clear()
 	drawn_texture_paths.clear()
 	draw_calls += 1
@@ -158,13 +181,21 @@ func _draw() -> void:
 			"id": str(building_id),
 			"type": str(record.get("type", "")),
 			"origin": Vector2i(int(record.get("x", 0)), int(record.get("y", 0))),
+			"state": str(record.get("state", "")),
 		})
 
 	# Pass 1: every sprite. Pass 2: every interaction outline. Splitting the passes
 	# keeps a sprite from covering a neighbouring building's marker.
 	for frame in frames:
-		_draw_building(str(frame["type"]), frame["origin"])
+		_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]))
 	for frame in frames:
+		# Only a FUNCTION building has a station: you cannot research at a
+		# foundation, and a finished wall is not a workstation either. Drawing the
+		# outline for every completed record put a cyan box around walls.
+		if str(frame["state"]) != "complete":
+			continue
+		if BuildingTypesScript.category(str(frame["type"])) != BuildingTypesScript.CATEGORY_FUNCTION:
+			continue
 		var station: Vector2i = _colony.call("building_interact_tile", str(frame["id"]))
 		draw_rect(
 			Rect2(station.x * TILE_SIZE + 2, station.y * TILE_SIZE + 2, TILE_SIZE - 4, TILE_SIZE - 4),
@@ -172,11 +203,12 @@ func _draw() -> void:
 		)
 
 
-func _draw_building(type_id: String, origin: Vector2i) -> void:
+func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
 	var rect: Rect2 = building_rect(type_id, origin)
+	var is_blueprint: bool = state != "complete"
 	var tex: Texture2D = texture_for(type_id)
 	if tex != null:
-		draw_texture_rect(tex, rect, false)
+		draw_texture_rect(tex, rect, false, BLUEPRINT_TINT if is_blueprint else Color.WHITE)
 		drawn_sprite_buildings += 1
 		drawn_texture_paths.append(tex.resource_path)
 	else:
@@ -184,5 +216,33 @@ func _draw_building(type_id: String, origin: Vector2i) -> void:
 		# mistake stays visible instead of silently invisible.
 		draw_rect(rect, MISSING_ART_COLOR, true)
 		drawn_texture_paths.append("")
+	if is_blueprint:
+		drawn_blueprints += 1
+		_draw_dashed_rect(rect.grow(-1.0), BLUEPRINT_COLOR)
 	drawn_buildings += 1
 	drawn_origins.append(origin)
+
+
+## Dashes instead of a solid line: a blueprint and a finished building can share
+## a sprite, so the outline carries the difference at a glance.
+func _draw_dashed_rect(rect: Rect2, color: Color) -> void:
+	var corners: Array[Vector2] = [
+		rect.position,
+		Vector2(rect.end.x, rect.position.y),
+		rect.end,
+		Vector2(rect.position.x, rect.end.y),
+	]
+	for i in 4:
+		_draw_dashed_line(corners[i], corners[(i + 1) % 4], color)
+
+
+func _draw_dashed_line(from: Vector2, to: Vector2, color: Color) -> void:
+	var total: float = from.distance_to(to)
+	if total <= 0.0:
+		return
+	var dir: Vector2 = (to - from) / total
+	var travelled: float = 0.0
+	while travelled < total:
+		var seg: float = minf(BLUEPRINT_DASH, total - travelled)
+		draw_line(from + dir * travelled, from + dir * (travelled + seg), color, 1.0)
+		travelled += BLUEPRINT_DASH * 2.0

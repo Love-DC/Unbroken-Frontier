@@ -1,0 +1,47 @@
+[gd_scene load_steps=10 format=3 uid="uid://dmvp03haul01"]
+
+[ext_resource type="Script" path="res://scripts/dev/colony_exploration.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scripts/world/chunk_view.gd" id="2_view"]
+[ext_resource type="Script" path="res://scripts/world/ore_view.gd" id="3_ore"]
+[ext_resource type="Script" path="res://scripts/world/chunk_streamer.gd" id="4_stream"]
+[ext_resource type="Script" path="res://scripts/dev/colonist.gd" id="5_colonist"]
+[ext_resource type="Script" path="res://scripts/dev/exploration_hud.gd" id="6_hud"]
+[ext_resource type="Script" path="res://scripts/dev/haul_driver.gd" id="7_driver"]
+[ext_resource type="Script" path="res://scripts/world/building_view.gd" id="8_build"]
+
+[node name="HaulTest" type="Node2D"]
+script = ExtResource("1_ctrl")
+vision_radius = 8
+enable_camera_follow = false
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(8, 8)
+current = true
+
+[node name="TileMapLayer" type="TileMapLayer" parent="."]
+script = ExtResource("2_view")
+
+[node name="OreLayer" type="TileMapLayer" parent="."]
+script = ExtResource("3_ore")
+
+[node name="BuildingLayer" type="Node2D" parent="."]
+script = ExtResource("8_build")
+
+[node name="ChunkStreamer" type="Node" parent="."]
+script = ExtResource("4_stream")
+
+[node name="Colonists" type="Node2D" parent="."]
+
+[node name="Colonist0" type="Node2D" parent="Colonists"]
+position = Vector2(24, 24)
+script = ExtResource("5_colonist")
+
+[node name="Colonist1" type="Node2D" parent="Colonists"]
+position = Vector2(136, 72)
+script = ExtResource("5_colonist")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("6_hud")
+
+[node name="HaulDriver" type="Node" parent="."]
+script = ExtResource("7_driver")

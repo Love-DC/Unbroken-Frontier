@@ -1,0 +1,10 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[CARGO_CHECK] pr_scene_bound_to_slot=true  bound=issue30_cargo expected=issue30_cargo
+[CARGO_CHECK] pr_autoloaded_at_startup=true  ok
+[CARGO_CHECK] pr_carried=true  carried=25 expected=25
+[CARGO_CHECK] pr_cargo_id_stable=true  cargo:1 vs cargo:1
+[CARGO_CHECK] pr_ground_restored=true  ground=5 expected=5
+[CARGO_CHECK] pr_badge_restored=true
+[CARGO_RESULT] mode=persist_read ok=true passed=6 failed=0 exit=0 head=

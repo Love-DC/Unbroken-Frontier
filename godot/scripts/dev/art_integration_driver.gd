@@ -36,8 +36,11 @@ const BUILDINGS: Dictionary = {
 	"workshop": Vector2i(128, 128),
 }
 
-## Only these two are "imported but not enabled"; the rest are plain candidates.
-const NOT_PAINTED: Array[String] = ["wood_door", "wood_wall"]
+## Imported art that still has no building type. MVP-03-A enabled wood_wall and
+## wood_door, so the "registered but not painted" set is now the remaining art.
+const NOT_PAINTED: Array[String] = [
+	"campfire", "small_cabin", "stone_furnace", "workshop", "wood_floor",
+]
 
 var _mode: String = "unit"
 var _head: String = "unknown"
@@ -449,10 +452,15 @@ func _check_negative_coords(world: Node, view: Object) -> void:
 
 
 func _check_building_sprite(world: Node) -> void:
-	_check("only_bench_placeable", (BuildingTypesScript.placeable_types() as Array) == ["research_bench"],
+	# MVP-03-A promoted the two structural pieces from candidate art to real
+	# placeable types, so this section now proves they PAINT instead of proving
+	# they are refused.
+	_check("placeable_types_are_the_build_loop",
+		(BuildingTypesScript.placeable_types() as Array)
+		== ["research_bench", "wood_door", "wood_wall"],
 		str(BuildingTypesScript.placeable_types()))
-	_check("wood_wall_not_placeable", not BuildingTypesScript.is_placeable("wood_wall"), "candidate art only")
-	_check("wood_door_not_placeable", not BuildingTypesScript.is_placeable("wood_door"), "candidate art only")
+	_check("wood_wall_is_placeable", BuildingTypesScript.is_placeable("wood_wall"), "structure")
+	_check("wood_door_is_placeable", BuildingTypesScript.is_placeable("wood_door"), "structure")
 
 	var view: Node = world.get_node_or_null("BuildingLayer")
 	_check("building_layer_is_sprite_view", view != null and view.has_method("has_texture"), "BuildingLayer")
@@ -461,10 +469,18 @@ func _check_building_sprite(world: Node) -> void:
 		str(view.call("texture_path_for", "research_bench")))
 	_check("bench_not_fallback_rect", bool(view.call("has_texture", "research_bench")), "no coloured rect")
 
+	_check("wall_and_door_have_textures",
+		bool(view.call("has_texture", "wood_wall")) and bool(view.call("has_texture", "wood_door")),
+		"wood_wall.png / wood_door.png")
+	_check("wall_texture_path",
+		str(view.call("texture_path_for", "wood_wall")) == "res://assets/art/buildings/wood_wall.png",
+		str(view.call("texture_path_for", "wood_wall")))
 	var registered: Array = view.call("registered_not_painted")
-	_check("candidates_registered_not_painted",
-		registered.has("wood_wall") and registered.has("wood_door")
-		and not bool(view.call("has_texture", "wood_wall")),
+	# Unused art must still be listed, so a later slice enables a type by adding it
+	# to BuildingTypes rather than by re-importing the sprite.
+	_check("unused_art_still_registered",
+		registered.has("campfire") and registered.has("small_cabin")
+		and not bool(view.call("has_texture", "campfire")),
 		str(registered))
 
 	var origin := Vector2i(-114, -117)

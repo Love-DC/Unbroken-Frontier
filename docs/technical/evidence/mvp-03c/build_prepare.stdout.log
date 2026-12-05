@@ -1,0 +1,8 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] prepare_world_started fresh world
+[PASS] prepare_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] prepare_progress_happened 0.450
+[PASS] prepare_save_ok 
+[MVP03C_BUILD_PREPARE_RESULT] ok=true passed=4/4 mode=prepare

@@ -1,0 +1,473 @@
+extends CanvasLayer
+
+## The player-facing HUD (MVP-03, Issue #32).
+##
+## This is deliberately a different node from the developer panel in
+## `scripts/dev/exploration_hud.gd`. The dev panel prints what the code knows and
+## is what every test scene binds to; this one prints what a player needs and
+## never shows a frame counter, a path-call count or a chunk-loading number.
+##
+## Layout: colony line (top left), selected colonist card (bottom left), build
+## sites (right), a one-line hint (bottom right), a first-entry guide (centre)
+## and an F1 help panel. Everything is built in code so a test can read the text
+## without parsing drawn pixels.
+
+const Text = preload("res://scripts/ui/player_text.gd")
+const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
+
+const REFRESH_INTERVAL: float = 0.25
+const GUIDE_SEEN_PATH: String = "user://player_guide_seen.json"
+const PANEL_BG: Color = Color(0.08, 0.09, 0.10, 0.78)
+const PANEL_BORDER: Color = Color(0.55, 0.62, 0.66, 0.55)
+const TEXT_COLOR: Color = Color(0.95, 0.93, 0.88)
+const DIM_COLOR: Color = Color(0.68, 0.72, 0.74)
+const ACCENT_COLOR: Color = Color(0.93, 0.78, 0.38)
+
+var _controller: Object = null
+var _colony_label: Label = null
+var _colonist_label: Label = null
+var _sites_label: Label = null
+var _hint_label: Label = null
+var _ground_label: Label = null
+var _guide_panel: PanelContainer = null
+var _help_panel: PanelContainer = null
+var _architect_panel: PanelContainer = null
+var _elapsed: float = 0.0
+var _guide_open: bool = false
+var _help_open: bool = false
+## Test-facing: the scene slot the guide key should be remembered under.
+var guide_key: String = ""
+
+
+func _ready() -> void:
+	layer = 10
+	_colony_label = _make_label(Vector2(16, 12), 15, TEXT_COLOR)
+	_colony_label.name = "ColonyLine"
+	_colonist_label = _make_label(Vector2(16, 0), 15, TEXT_COLOR)
+	_colonist_label.name = "ColonistCard"
+	_colonist_label.anchor_top = 1.0
+	_colonist_label.anchor_bottom = 1.0
+	_colonist_label.offset_left = 16
+	_colonist_label.offset_bottom = -52
+	_colonist_label.offset_right = 460
+	_colonist_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_sites_label = _make_label(Vector2(0, 12), 15, TEXT_COLOR)
+	_sites_label.name = "SitesPanel"
+	_sites_label.anchor_left = 1.0
+	_sites_label.anchor_right = 1.0
+	_sites_label.offset_left = -430
+	_sites_label.offset_right = -16
+	_sites_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint_label = _make_label(Vector2(0, 0), 13, DIM_COLOR)
+	_hint_label.name = "HintLine"
+	_hint_label.anchor_top = 1.0
+	_hint_label.anchor_bottom = 1.0
+	_hint_label.anchor_left = 1.0
+	_hint_label.anchor_right = 1.0
+	_hint_label.offset_left = -430
+	_hint_label.offset_right = -16
+	_hint_label.offset_top = -34
+	_hint_label.offset_bottom = -12
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint_label.text = "B build   F5 save   F1 help"
+	# A ground stack has no sprite yet, so this line is the only thing that tells
+	# the player where the wood from a felled tree actually is. It sits directly
+	# above the hint line and only appears when the cursor is over a visible pile.
+	_ground_label = _make_label(Vector2(0, 0), 14, ACCENT_COLOR)
+	_ground_label.name = "GroundLine"
+	_ground_label.anchor_top = 1.0
+	_ground_label.anchor_bottom = 1.0
+	_ground_label.anchor_left = 1.0
+	_ground_label.anchor_right = 1.0
+	_ground_label.offset_left = -430
+	_ground_label.offset_right = -16
+	_ground_label.offset_top = -56
+	_ground_label.offset_bottom = -36
+	_ground_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_ground_label.visible = false
+	_guide_panel = _make_panel("FirstEntryGuide")
+	_help_panel = _make_panel("HelpPanel")
+	# The build panel sits on the left, clear of the centred guide/help overlay,
+	# so the player can read the reason while the red footprint is under the cursor.
+	_architect_panel = _make_panel("ArchitectPanel")
+	_architect_panel.anchor_left = 0.0
+	_architect_panel.anchor_right = 0.0
+	_architect_panel.anchor_top = 0.0
+	_architect_panel.anchor_bottom = 0.0
+	_architect_panel.offset_left = 16
+	_architect_panel.offset_right = 430
+	_architect_panel.offset_top = 96
+	_architect_panel.offset_bottom = 452
+	_fill_guide()
+	_fill_help()
+	_help_panel.visible = false
+
+
+## Same contract as the dev panel, so the controller does not care which one it
+## is talking to.
+func bind(controller: Object) -> void:
+	_controller = controller
+	if guide_key == "" and controller.has_method("session_slot"):
+		guide_key = str(controller.call("session_slot"))
+	_refresh()
+	_show_guide_if_new()
+
+
+## Test hook: update the labels now instead of waiting for the next tick. The
+## refresh is time-based, and a headless run has frames far shorter than 0.25 s,
+## so a test that wants to read the text after a state change must ask for it.
+func refresh_now() -> void:
+	_refresh()
+
+
+func _process(delta: float) -> void:
+	if _controller == null:
+		return
+	_elapsed += delta
+	if _elapsed < REFRESH_INTERVAL:
+		return
+	_elapsed = 0.0
+	_refresh()
+
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var kb: InputEventKey = event as InputEventKey
+	if not kb.pressed or kb.echo:
+		return
+	if kb.keycode == KEY_F1:
+		if _guide_open:
+			dismiss_guide()
+		else:
+			toggle_help()
+		get_viewport().set_input_as_handled()
+		return
+	if _guide_open and (kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER
+			or kb.keycode == KEY_ESCAPE):
+		dismiss_guide()
+		get_viewport().set_input_as_handled()
+
+
+# ------------------------------------------------------------------ sections
+
+func _refresh() -> void:
+	if _controller == null:
+		return
+	_colony_label.text = _colony_text()
+	_colonist_label.text = _colonist_text()
+	_sites_label.text = _sites_text()
+	_hint_label.text = _toast_or_hint()
+	var arch_text: String = _architect_text()
+	(_architect_panel.get_node("Body") as Label).text = arch_text
+	_architect_panel.visible = arch_text != ""
+	_ground_label.text = _ground_text()
+	_colonist_label.visible = _colonist_label.text != ""
+	_sites_label.visible = _sites_label.text != ""
+	_ground_label.visible = _ground_label.text != ""
+
+
+## The hint line doubles as a toast: one line of feedback, no separate widget to
+## keep in sync with the panel it belongs to.
+func _toast_or_hint() -> String:
+	var toast: String = str(_controller.call("toast_text")) \
+		if _controller.has_method("toast_text") else ""
+	if toast != "":
+		return toast
+	return "B build   F5 save   F1 help"
+
+
+## The Architect panel the player actually reads. Everything comes from the
+## controller's architect_status(), which already carries ArchitectMode's
+## status_text() and the menu rows; the HUD keeps no second copy of that state.
+## "blocked: ..." is printed verbatim, so a red footprint always comes with the
+## reason the placement gate gave.
+func _architect_text() -> String:
+	if _controller == null or not _controller.has_method("architect_status"):
+		return ""
+	var status: Dictionary = _controller.call("architect_status") as Dictionary
+	if not bool(status.get("active", false)):
+		return ""
+	var state: String = str(status.get("state", ""))
+	var lines: Array = []
+	if state == "menu":
+		lines.append("ARCHITECT MENU")
+		var category_names: Array = []
+		for category_v in (status.get("categories", []) as Array):
+			var category_id: String = str(category_v)
+			var marker: String = " *" if category_id == str(status.get("category", "")) else ""
+			category_names.append(ArchitectMenuScript.category_label(category_id) + marker)
+		lines.append("Categories: " + (" | ".join(category_names) if not category_names.is_empty() else "none"))
+		var rows: Array = status.get("rows", []) as Array
+		var selected: int = int(status.get("selected_index", 0))
+		for i in rows.size():
+			var row: Dictionary = rows[i] as Dictionary
+			var chosen: String = "   < selected" if i == selected else ""
+			lines.append("[%d] %s   %s%s" % [i + 1, str(row.get("label", "")),
+				str(row.get("cost", "")), chosen])
+		var selected_row: Dictionary = status.get("selected", {}) as Dictionary
+		lines.append("Selected: %s (%s)" % [str(selected_row.get("label", "")),
+			str(status.get("category", ""))])
+		lines.append(str(status.get("status", "")))
+		lines.append("1-9 pick   Tab category   Enter choose   B/Esc close")
+	elif state == "placing":
+		var type_id: String = str(status.get("type_id", ""))
+		lines.append("PLACING " + Text.building_name(type_id) + " (" + type_id + ")")
+		var status_line: String = str(status.get("status", ""))
+		lines.append(status_line)
+		if status_line.contains("blocked:"):
+			lines.append("Cannot place here")
+		else:
+			lines.append("Can place here - left click to place")
+		var preview_error: String = ""
+		if _controller.has_method("preview_report"):
+			preview_error = str((_controller.call("preview_report") as Dictionary).get("error", ""))
+		if preview_error != "" and not status_line.contains(preview_error):
+			lines.append("Reason: " + preview_error)
+		lines.append("LMB: place   RMB/Esc: back   B: close")
+	else:
+		return ""
+	return "\n".join(lines)
+
+
+## "On the ground here: 3 wood". Ground stacks have no sprite yet, so this is
+## the player's only cue for where the felled tree went.Visibility-gated by the
+## controller: a tile under fog must never advertise what is lying on it.
+func _ground_text() -> String:
+	if not _controller.has_method("hover_tile") \
+			or not _controller.has_method("has_ground_items") \
+			or not _controller.has_method("ground_items_at"):
+		return ""
+	var tile: Vector2i = _controller.call("hover_tile")
+	if not bool(_controller.call("has_ground_items", tile)):
+		return ""
+	var info: Dictionary = _controller.call("ground_items_at", tile)
+	return Text.ground_line(info.get("items", []) as Array)
+
+
+func _colony_text() -> String:
+	var counts: Dictionary = {
+		"colonists": (_controller.call("colonist_ids") as Array).size(),
+		"buildings": int(_controller.call("building_count")),
+	}
+	var summary: Dictionary = _controller.call("research_summary")
+	return "%s\n%s" % [Text.colony_line(counts), Text.research_line(summary)]
+
+
+## One card for the selected colonist: what it is doing, why it stopped, and what
+## it is carrying. This is the whole of "工作状态与失败原因".
+func _colonist_text() -> String:
+	var selected: String = str(_controller.call("selected_colonist_id"))
+	if selected == "":
+		return ""
+	var row: Dictionary = {}
+	for entry_v in (_controller.call("work_report") as Array):
+		var entry: Dictionary = entry_v as Dictionary
+		if str(entry.get("id", "")) == selected:
+			row = entry
+			break
+	if row.is_empty():
+		return ""
+	# The report carries the record id; the card needs the type.
+	var record: Dictionary = _controller.call("building_record", str(row.get("building", ""))) \
+		if str(row.get("building", "")) != "" else {}
+	row["building_type"] = str(record.get("type", ""))
+	var lines: Array = ["%s  -  %s" % [selected, Text.job_label(row)]]
+	var detail: String = Text.colonist_detail(row)
+	if detail != "":
+		lines.append(detail)
+	var cargo: Dictionary = _cargo_of(selected)
+	# "Carrying 0" is noise: an empty hold is the normal case, not a status.
+	if not cargo.is_empty() and int(cargo.get("count", 0)) > 0:
+		lines.append("Carrying %d %s" % [int(cargo.get("count", 0)),
+			Text.item_name(str(cargo.get("item_type_id", "")))])
+	var job_parts: Array = []
+	if int(row.get("mining", 0)) > 0:
+		job_parts.append("mining %d" % int(row["mining"]))
+	if int(row.get("research", 0)) > 0:
+		job_parts.append("research %d" % int(row["research"]))
+	if int(row.get("chopping", 0)) > 0:
+		job_parts.append("chopping %d" % int(row["chopping"]))
+	if int(row.get("hauling", 0)) > 0:
+		job_parts.append("hauling %d" % int(row["hauling"]))
+	if int(row.get("construction", 0)) > 0:
+		job_parts.append("building %d" % int(row["construction"]))
+	lines.append("Jobs: " + (", ".join(job_parts) if not job_parts.is_empty() else "all off"))
+	return "\n".join(lines)
+
+
+func _cargo_of(colonist_id: String) -> Dictionary:
+	for entry_v in (_controller.call("cargo_report") as Array):
+		var entry: Dictionary = entry_v as Dictionary
+		if str(entry.get("colonist_id", "")) == colonist_id:
+			return entry
+	return {}
+
+
+## Build sites: name, bill as have/need, progress and the status the controller
+## derives. A finished site drops off this list instead of lingering at 100%.
+func _sites_text() -> String:
+	if not _controller.has_method("haul_report"):
+		return ""
+	var statuses: Dictionary = {}
+	for entry_v in (_controller.call("construction_report") as Array):
+		var entry: Dictionary = entry_v as Dictionary
+		statuses[str(entry.get("id", ""))] = str(entry.get("status", ""))
+	var rows: Array = []
+	for row_v in ((_controller.call("haul_report") as Dictionary).get("rows", []) as Array):
+		var row: Dictionary = (row_v as Dictionary).duplicate()
+		row["status"] = statuses.get(str(row.get("id", "")), "")
+		rows.append(row)
+	if rows.is_empty():
+		return ""
+	var lines: Array = ["BUILD SITES"]
+	for row_v in rows:
+		var row: Dictionary = row_v as Dictionary
+		lines.append("%s  %s" % [Text.building_name(str(row.get("type", ""))),
+			str(row.get("id", ""))])
+		lines.append("   " + Text.site_detail(row))
+	return "\n".join(lines)
+
+
+# -------------------------------------------------------------- guide / help
+
+func guide_visible() -> bool:
+	return _guide_open
+
+
+func help_visible() -> bool:
+	return _help_open
+
+
+func toggle_help() -> void:
+	_help_open = not _help_open
+	_help_panel.visible = _help_open
+
+
+func dismiss_guide() -> void:
+	_guide_open = false
+	_guide_panel.visible = false
+	_mark_guide_seen()
+
+
+## Test-facing: the exact text a player currently sees, for both "no developer
+## numbers" and "the wording says what happened" assertions.
+func visible_text() -> String:
+	var parts: Array = []
+	for label in [_colony_label, _colonist_label, _sites_label, _hint_label, _ground_label]:
+		if label != null and label.visible:
+			parts.append(label.text)
+	if _architect_panel != null and _architect_panel.visible:
+		parts.append((_architect_panel.get_node("Body") as Label).text)
+	if _guide_open and _guide_panel != null:
+		parts.append(_guide_body_text())
+	if _help_open and _help_panel != null:
+		parts.append(_help_body_text())
+	return "\n".join(parts)
+
+
+func guide_text() -> String:
+	return _guide_body_text()
+
+
+func help_text() -> String:
+	return _help_body_text()
+
+
+func _show_guide_if_new() -> void:
+	if _guide_seen():
+		return
+	_guide_open = true
+	_guide_panel.visible = true
+
+
+func _guide_seen() -> bool:
+	var seen: Dictionary = _read_seen()
+	if guide_key == "":
+		return false
+	return bool(seen.get(guide_key, false))
+
+
+func _mark_guide_seen() -> void:
+	if guide_key == "":
+		return
+	var seen: Dictionary = _read_seen()
+	if bool(seen.get(guide_key, false)):
+		return
+	seen[guide_key] = true
+	var f: FileAccess = FileAccess.open(GUIDE_SEEN_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(seen, "  "))
+	f.close()
+
+
+func _read_seen() -> Dictionary:
+	if not FileAccess.file_exists(GUIDE_SEEN_PATH):
+		return {}
+	var f: FileAccess = FileAccess.open(GUIDE_SEEN_PATH, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+# -------------------------------------------------------------------- layout
+
+func _fill_guide() -> void:
+	var body: Label = _guide_panel.get_node("Body") as Label
+	body.text = _guide_body_text()
+
+
+func _fill_help() -> void:
+	var body: Label = _help_panel.get_node("Body") as Label
+	body.text = _help_body_text()
+
+
+func _guide_body_text() -> String:
+	return "WELCOME TO THE FRONTIER\n\n%s\n\nEnter: start   F1: controls" % "\n".join(Text.guide_lines())
+
+
+func _help_body_text() -> String:
+	return "CONTROLS\n\n%s" % "\n".join(Text.help_lines())
+
+
+func _make_label(pos: Vector2, size: int, color: Color) -> Label:
+	var label: Label = Label.new()
+	label.position = pos
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	label.add_theme_constant_override("outline_size", 4)
+	add_child(label)
+	return label
+
+
+func _make_panel(panel_name: String) -> PanelContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = panel_name
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = PANEL_BG
+	style.border_color = PANEL_BORDER
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(4)
+	style.set_content_margin_all(16)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -300
+	panel.offset_right = 300
+	panel.offset_top = -150
+	panel.offset_bottom = 150
+	var body: Label = Label.new()
+	body.name = "Body"
+	body.add_theme_font_size_override("font_size", 15)
+	body.add_theme_color_override("font_color", ACCENT_COLOR if panel_name == "FirstEntryGuide" else TEXT_COLOR)
+	body.add_theme_constant_override("line_spacing", 6)
+	panel.add_child(body)
+	add_child(panel)
+	panel.visible = false
+	return panel

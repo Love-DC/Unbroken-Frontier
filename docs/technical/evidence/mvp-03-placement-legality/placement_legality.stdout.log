@@ -1,0 +1,29 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] ocean_origin_rejected { "ok": false, "error": "cannot build on ocean or deep water at (5,5)" }
+[PASS] ocean_error_names_the_tile { "ok": false, "error": "cannot build on ocean or deep water at (5,5)" }
+[PASS] valid_land_accepted { "ok": true, "error": "" }
+[PASS] unavailable_terrain_rejected { "ok": false, "error": "terrain data is unavailable at (30,30)" }
+[PASS] sealed_by_walls_rejected { "ok": false, "error": "no usable construction position around the footprint at (5,5)" }
+[PASS] diagonal_work_tile_accepted { "ok": true, "error": "" }
+[PASS] diagonal_work_tile_reachable_by_navigation status=ok path=[(3, 4), (4, 4)]
+[PASS] bench_interact_blocked_rejected { "ok": false, "error": "functional interaction tile (10,11) is blocked; the finished building would be unusable" }
+[PASS] bench_interact_clear_accepted { "ok": true, "error": "" }
+[PASS] chunk_corruption_marker_present local=(2, 2)
+[PASS] corrupted_land_still_buildable { "ok": true, "error": "" }
+[PASS] multi_cell_footprint_ocean_rejected { "ok": false, "error": "cannot build on ocean or deep water at (21,10)" }
+[PASS] preview_valid_on_land { "active": true, "type_id": "wood_wall", "origin": (7, 7), "cells": [(7, 7)], "footprint": (1, 1), "valid": true, "error": "" }
+[PASS] preview_leaves_state_untouched signature stable
+[PASS] commit_matches_valid_preview { "ok": true, "id": "building:1", "error": "" }
+[PASS] successful_commit_changes_state signature moved
+[PASS] preview_rejects_ocean { "active": true, "type_id": "wood_wall", "origin": (8, 8), "cells": [(8, 8)], "footprint": (1, 1), "valid": false, "error": "cannot build on ocean or deep water at (8,8)" }
+[PASS] failed_preview_leaves_state_untouched signature stable
+[PASS] commit_matches_invalid_preview { "ok": false, "id": "", "error": "cannot build on ocean or deep water at (8,8)" }
+[PASS] failed_commit_keeps_all_state records / next_building_id / occupancy unchanged
+[PASS] preview_valid_before_world_change { "active": true, "type_id": "wood_wall", "origin": (9, 9), "cells": [(9, 9)], "footprint": (1, 1), "valid": true, "error": "" }
+[PASS] commit_rechecks_gate { "ok": false, "id": "", "error": "cannot build on ocean or deep water at (9,9)" }
+[PASS] land_placement_still_works { "ok": true, "id": "building:1", "error": "" }
+[PASS] overlap_still_rejected { "ok": false, "error": "footprint overlaps building \'building:1\' at (15,15)" }
+[PASS] out_of_range_still_rejected { "ok": false, "error": "footprint leaves the int32 coordinate range" }
+[PLACEMENT_LEGALITY_RESULT] ok=true passed=25/25 head=cc091fdfcee21b644202df3b980e445ba6c79709

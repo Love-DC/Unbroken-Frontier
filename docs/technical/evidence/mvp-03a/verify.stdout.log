@@ -1,0 +1,23 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] verify_autoload_ok 
+[PASS] verify_migrated_from v3 native load
+[PASS] verify_expected_available ["building:1", "building:2"]
+[PASS] verify_building_ids got ["building:1", "building:2"] expected ["building:1", "building:2"]
+[PASS] verify_building_count count
+[PASS] verify_next_id next=3
+[PASS] verify_interact_tile interaction cell derived from type
+[PASS] verify_research_unlocked ["deep_drilling"]
+[PASS] verify_research_seconds 3.000
+[PASS] verify_scanner_available ["ground_penetrating_scanner"]
+[PASS] verify_iron_chunk_active (0, 0)
+[PASS] verify_iron_tile_visible state=2
+[PASS] verify_ore_remaining { "available": true, "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
+[PASS] verify_ore_pile { "available": true, "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
+[PASS] verify_exploration_restored 455
+[PASS] verify_no_work_in_progress { "kind": "", "building": "", "tech": "", "tile": (0, 0), "has_target": false, "progress": 0.0 }
+[PASS] verify_resave_ok 
+[PASS] verify_resave_version version=4
+[PASS] verify_resave_ids_unchanged ids stable
+[MVP02C_A_VERIFY_RESULT] ok=true passed=19/19 mode=verify

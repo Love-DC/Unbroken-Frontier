@@ -61,10 +61,86 @@ func _process(_delta: float) -> void:
 		]
 		+ _ore_line()
 		+ _colony_line()
+		+ _build_sites_lines()
+		+ _architect_lines()
 		+ _work_lines()
+		+ _cargo_lines()
 		+ _ecology_lines()
 		+ "FPS: %d\n" % Engine.get_frames_per_second()
 	)
+
+
+## MVP-03-B. One line per unfinished site: the bill as "have/need", so "0/2" and
+## "2/2" are distinguishable at a glance, plus how far construction has come and
+## whether the site is still waiting for a delivery.
+func _build_sites_lines() -> String:
+	if not _controller.has_method("haul_report"):
+		return ""
+	var report: Dictionary = _controller.call("haul_report")
+	var rows: Array = report.get("rows", [])
+	# The status is derived by the controller (building / paused / complete), so
+	# the HUD never re-implements "is anybody working on this" from the details.
+	var statuses: Dictionary = {}
+	if _controller.has_method("construction_report"):
+		for entry_v in (_controller.call("construction_report") as Array):
+			var entry: Dictionary = entry_v as Dictionary
+			statuses[str(entry.get("id", ""))] = str(entry.get("status", ""))
+	for row_v in rows:
+		var row: Dictionary = row_v as Dictionary
+		row["status"] = statuses.get(str(row.get("id", "")), "")
+	if rows.is_empty():
+		return ""
+	var text: String = "-- Build sites --\n"
+	for row_v in rows:
+		var row: Dictionary = row_v as Dictionary
+		var bill: Dictionary = row.get("bill", {})
+		var have: Dictionary = row.get("delivered", {})
+		var parts: Array = []
+		var keys: Array = bill.keys()
+		keys.sort()
+		for key in keys:
+			parts.append("%s %d/%d" % [str(key), int(have.get(key, 0)), int(bill[key])])
+		var status: String = str(row.get("status", ""))
+		if status == "":
+			status = "ready to build" if bool(row.get("supplied", false)) else "waiting for materials"
+		text += "%s %s   %s   %d%%   %s\n" % [
+			str(row.get("type", "")),
+			str(row.get("id", "")),
+			"  ".join(parts),
+			int(round(float(row.get("construction", 0.0)) * 100.0)),
+			status,
+		]
+	return text
+
+
+## MVP-03-A. The Architect menu, drawn as text rows: the category, one line per
+## buildable type with its bill, and the live placement status (including why a
+## spot is refused). Nothing here is hidden while the session is closed, so the
+## player can always see what B does.
+func _architect_lines() -> String:
+	if not _controller.has_method("architect_status"):
+		return ""
+	var status: Dictionary = _controller.call("architect_status")
+	var text: String = "-- Architect (B) --\n"
+	if str(status.get("state", "closed")) == "closed":
+		return text + "Menu closed. Press B to choose a building.\n"
+	var tabs: Array = []
+	for category_id in status.get("categories", []):
+		var id: String = str(category_id)
+		tabs.append("[%s]" % id if id == str(status.get("category", "")) else id)
+	text += "  ".join(tabs) + "\n"
+	var rows: Array = status.get("rows", [])
+	var selected: int = int(status.get("selected_index", 0))
+	for i in rows.size():
+		var row: Dictionary = rows[i] as Dictionary
+		var marker: String = ">" if i == selected else " "
+		text += "%s %d. %s   %s\n" % [
+			marker, i + 1, str(row.get("label", "")), str(row.get("cost", ""))]
+	text += "   [Tab: category  Enter: choose  Esc: close]\n"
+	# status_text() already starts with what it is describing ("Placing ..." or
+	# "Structure > ..."), so the HUD adds no prefix of its own.
+	text += str(status.get("status", "")) + "\n"
+	return text
 
 
 ## MVP-02B. Only the controller's visibility-gated query is used, so hovering a
@@ -164,9 +240,16 @@ func _work_lines() -> String:
 			target = " mine (%d,%d)" % [tile.x, tile.y]
 		elif str(row.get("job", "")) == "research":
 			target = " research %s" % str(row.get("tech", ""))
-		var line: String = "  %s  M%d R%d  %s%s" % [
+		elif str(row.get("job", "")) == "pickup":
+			target = " pick up (%d,%d)" % [tile.x, tile.y]
+		elif str(row.get("job", "")) == "haul":
+			target = " haul to %s" % str(row.get("building", ""))
+		elif str(row.get("job", "")) == "build":
+			target = " build %s" % str(row.get("building", ""))
+		var line: String = "  %s  M%d R%d H%d C%d  %s%s" % [
 			str(row.get("id", "?")),
 			int(row.get("mining", 0)), int(row.get("research", 0)),
+			int(row.get("hauling", 0)), int(row.get("construction", 0)),
 			str(row.get("state", "idle")), target,
 		]
 		if str(row.get("state", "")) == "working":
@@ -180,7 +263,7 @@ func _work_lines() -> String:
 		if ranking != "":
 			line += "  [%s]" % ranking
 		text += line + "\n"
-	text += "Keys: 0-4 mining, Shift+0-4 research (1 highest, 4 lowest, 0 off)\n"
+	text += "Keys: 0-4 mining, Shift+0-4 research, H hauling, C construction (1 highest, 4 lowest, 0 off)\n"
 	var stats: Dictionary = _controller.call("work_dispatch_stats") if _controller.has_method("work_dispatch_stats") else {}
 	if not stats.is_empty():
 		text += "Claims: %d   Dispatch passes: %d   Path calls: %d/%d\n" % [
@@ -192,4 +275,36 @@ func _work_lines() -> String:
 			# candidates left unmeasured belongs to the pass that hit the budget,
 			# so it is reported from the dispatch stats, not guessed here.
 			text += "Ranking: %d incomplete\n" % int(stats.get("ranking_incomplete", 0))
+	return text
+
+
+## Issue #30 carrying feedback. One line per colonist, plus what the hovered tile
+## holds and how to interact with it. The badge above a colonist shows *that* it
+## carries something; this shows *what* and *how much*.
+func _cargo_lines() -> String:
+	if not _controller.has_method("cargo_report"):
+		return ""
+	var rows: Array = _controller.call("cargo_report")
+	var text: String = "-- Carry (prototype, one stack each) --\n"
+	for row_v in rows:
+		var row: Dictionary = row_v as Dictionary
+		var count: int = int(row.get("count", 0))
+		if count <= 0:
+			text += "  %s  empty\n" % str(row.get("colonist_id", "?"))
+		else:
+			text += "  %s  %s x%d  %s\n" % [
+				str(row.get("colonist_id", "?")),
+				str(row.get("item_type_id", "")), count,
+				str(row.get("cargo_id", "")),
+			]
+	var hover: Vector2i = _controller.call("hover_tile")
+	if bool(_controller.call("has_ground_items", hover)):
+		var type_id: String = str(_controller.call("pickup_item_type_at", hover))
+		var total: int = 0
+		for stack_v in (_controller.call("ground_items_at", hover).get("items", []) as Array):
+			if str((stack_v as Dictionary).get("item_type_id", "")) == type_id:
+				total += int((stack_v as Dictionary).get("count", 0))
+		text += "On ground here: %s x%d   RMB pick up   G drop carried\n" % [type_id, total]
+	else:
+		text += "On ground here: -   RMB pick up   G drop carried\n"
 	return text

@@ -670,6 +670,52 @@ func get_surface_ore_at(world_tile: Vector2i) -> Dictionary:
 
 ## Read-only ground item stacks for the HUD/verification path. `available=false`
 ## means the chunk is not active, never "no items".
+## --- MVP-03-B haul search ---------------------------------------------------
+##
+## The nearest ACTIVE ground stack of one item type, for build-material hauling.
+##
+## Only loaded chunks inside `max_chunk_radius` are scanned, and that is a rule,
+## not an optimisation: ordering a colonist to items in a chunk nobody has loaded
+## would walk it towards terrain that does not exist yet, and the pickup would
+## then fail with "chunk not active". Returning {} means "nothing reachable",
+## never "nothing exists".
+func find_ground_stack(item_type_id: String, center: Vector2i,
+		max_chunk_radius: int = 3) -> Dictionary:
+	if not ItemTypesScript.is_valid_id(item_type_id):
+		return {}
+	var center_chunk: Vector2i = CoordsScript.world_to_chunk(center)
+	var best: Dictionary = {}
+	var best_distance: int = 0x7fffffff
+	for key in _active.keys():
+		var data_v: Variant = _active[key]
+		if data_v == null:
+			continue
+		var chunk: Vector2i = (data_v as Object).get("coord")
+		if maxi(absi(chunk.x - center_chunk.x), absi(chunk.y - center_chunk.y)) > max_chunk_radius:
+			continue
+		var origin: Vector2i = CoordsScript.chunk_to_world_origin(chunk)
+		for stack in ((data_v as Object).get("item_stacks") as Array):
+			var entry: Dictionary = stack as Dictionary
+			if str(entry.get("item_type_id", "")) != item_type_id:
+				continue
+			var count: int = int(entry.get("count", 0))
+			if count <= 0:
+				continue
+			var cell: int = int(entry.get("cell_index", -1))
+			if cell < 0:
+				continue
+			var tile: Vector2i = origin + Vector2i(
+				cell % CoordsScript.CHUNK_SIZE, cell / CoordsScript.CHUNK_SIZE)
+			var distance: int = maxi(absi(tile.x - center.x), absi(tile.y - center.y))
+			# Ties break on the tile, so two identical piles always resolve the
+			# same way instead of following hash order.
+			if distance < best_distance or (distance == best_distance and not best.is_empty()
+					and tile < (best.get("tile") as Vector2i)):
+				best_distance = distance
+				best = {"tile": tile, "item_type_id": item_type_id, "count": count}
+	return best
+
+
 func get_ground_items_at(world_tile: Vector2i) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
@@ -700,6 +746,61 @@ func mine_surface_ore(world_tile: Vector2i) -> Dictionary:
 func refresh_ore_tile(world_tile: Vector2i) -> void:
 	if _ore_view != null and _ore_view.has_method("refresh_tile"):
 		_ore_view.call("refresh_tile", world_tile)
+
+
+## --- Issue #30 ground-item writes ------------------------------------------
+##
+## Pickup and drop both need to move real items into and out of an *active*
+## chunk. Neither may allocate a chunk (a colonist standing in an unloaded area
+## would otherwise materialise terrain), so both refuse when the chunk is not
+## active and the caller has to treat that as a failed transaction.
+##
+## ChunkData stays the only place that knows how stacks merge and split; these
+## wrappers only resolve world -> local and refresh the overlay.
+
+func add_ground_items_at(world_tile: Vector2i, item_type_id: String, count: int) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	var result: Dictionary = (ctx["data"] as Object).call(
+		"add_ground_items", ctx["local"], item_type_id, count)
+	if bool(result.get("ok", false)) and _ore_view != null and _ore_view.has_method("refresh_tile"):
+		_ore_view.call("refresh_tile", world_tile)
+	return result
+
+
+func remove_ground_items_at(world_tile: Vector2i, item_type_id: String, count: int) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	var result: Dictionary = (ctx["data"] as Object).call(
+		"remove_ground_items", ctx["local"], item_type_id, count)
+	if bool(result.get("ok", false)) and _ore_view != null and _ore_view.has_method("refresh_tile"):
+		_ore_view.call("refresh_tile", world_tile)
+	return result
+
+
+## Exact snapshot of one cell/type group, so a caller that has to undo its own
+## ground write restores the original stack ids and allocator counter instead of
+## re-adding an amount. Both directions require an active chunk for the same
+## reason the writes do: an inactive chunk must never be materialised by a
+## rollback.
+func capture_ground_items_at(world_tile: Vector2i, item_type_id: String) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	return (ctx["data"] as Object).call("capture_item_group", ctx["local"], item_type_id)
+
+
+func restore_ground_items_at(world_tile: Vector2i, item_type_id: String, capture: Dictionary) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "chunk not active"}
+	var result: Dictionary = (ctx["data"] as Object).call(
+		"restore_item_group", ctx["local"], item_type_id, capture)
+	if bool(result.get("ok", false)) and _ore_view != null and _ore_view.has_method("refresh_tile"):
+		_ore_view.call("refresh_tile", world_tile)
+	return result
 
 
 ## --- Issue #21 plant layer ------------------------------------------------

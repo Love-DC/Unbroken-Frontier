@@ -1,0 +1,5 @@
+007337fcaa2f329bab04908f0bf3e2de060a3659
+feat/mvp-03-build
+Godot v4.7.2.stable.official.ed1daf0bf
+worktree E:/UF-mvp03
+baseline abf9bb0 (player HUD), b5c8830 (MVP-03-C evidence)

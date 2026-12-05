@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scripts/world/chunk_view.gd" id="2_view"]
 [ext_resource type="Script" path="res://scripts/world/chunk_streamer.gd" id="3_stream"]
 [ext_resource type="Script" path="res://scripts/dev/colonist.gd" id="4_colonist"]
-[ext_resource type="Script" path="res://scripts/dev/exploration_hud.gd" id="5_hud"]
+[ext_resource type="Script" path="res://scripts/ui/player_hud.gd" id="5_hud"]
 [ext_resource type="Script" path="res://scripts/world/ore_view.gd" id="7_ore"]
 [ext_resource type="Script" path="res://scripts/world/plant_view.gd" id="8_plant"]
 [ext_resource type="Script" path="res://scripts/world/building_view.gd" id="11_building"]
@@ -14,6 +14,7 @@
 [node name="ColonyWorld" type="Node2D"]
 script = ExtResource("1_ctrl")
 autoload_save_if_exists = true
+new_game_jobs = Array[String](["construction", "hauling", "chopping", "mining"])
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(8, 8)
@@ -46,7 +47,6 @@ script = ExtResource("4_colonist")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("5_hud")
-always_visible = true
 
 [node name="PauseMenuController" type="Node" parent="."]
 script = ExtResource("9_pause_controller")
