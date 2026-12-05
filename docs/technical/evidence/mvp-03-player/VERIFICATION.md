@@ -206,3 +206,24 @@ Walkability 地点提供者：逐个 footprint 格禁止水域，要求至少一
 复验（隔离 APPDATA，完整证据见 `../mvp-03-placement-legality/VERIFICATION.md`）：
 放置合法性 23/23、图形窗口 42/42、新进程读档 9/9、搬运 31/31、施工 66/66、
 02C 建筑/研究 201/201，全部真实退出码为 0。本轮同样未重跑全部 819 条历史回归。
+
+---
+
+## 10. ChatGPT 复审后的第二轮修复（HEAD `cc091fdf`）
+
+代码测试 HEAD：`cc091fdfcee21b644202df3b980e445ba6c79709`。本轮不改变第 1–9 节的
+任何已通过流程，只做两处复审修复：
+
+1. 正式 PlayerHUD 新增可见 Architect 面板。按 B 后玩家能读到分类、数字键对应的
+   建筑名与材料费用、当前选择；数字键进入放置后能看到建筑、坐标、操作说明、
+   `Can place here` 或 `status_text()` 给出的具体 `blocked:` 原因；B 关闭后面板隐藏。
+   面板只读控制器的 `architect_status()`，没有第二套建筑状态数据。
+2. 放置闸门的可施工位置由四邻格扩为八邻格，与实际施工系统的 `APPROACH_ORDER`、
+   `_plan_adjacent()`、`_is_adjacent_to()` 一致；拒绝文案改为 “no usable construction
+   position”，不把局部检查说成全局路径保证。
+
+复验（隔离 APPDATA，完整证据与截图见 `../mvp-03-placement-legality/VERIFICATION.md`）：
+放置合法性 25/25（含八格全封负向、对角工作位正向与真实 NavigationService 可达验证）、
+HUD 真实图形窗口输入 24/24（断言读取正式 PlayerHUD 的可见文本，不使用业务 API 代替输入）、
+图形窗口 42/42、新进程读档 9/9、搬运 31/31、施工 66/66、02C 建筑/研究 201/201，
+全部真实退出码为 0。本轮按任务书未重跑全部 819 条历史回归。

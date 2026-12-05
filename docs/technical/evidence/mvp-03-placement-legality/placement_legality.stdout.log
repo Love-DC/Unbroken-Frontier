@@ -5,7 +5,9 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] ocean_error_names_the_tile { "ok": false, "error": "cannot build on ocean or deep water at (5,5)" }
 [PASS] valid_land_accepted { "ok": true, "error": "" }
 [PASS] unavailable_terrain_rejected { "ok": false, "error": "terrain data is unavailable at (30,30)" }
-[PASS] sealed_by_walls_rejected { "ok": false, "error": "no reachable construction position around the footprint at (5,5)" }
+[PASS] sealed_by_walls_rejected { "ok": false, "error": "no usable construction position around the footprint at (5,5)" }
+[PASS] diagonal_work_tile_accepted { "ok": true, "error": "" }
+[PASS] diagonal_work_tile_reachable_by_navigation status=ok path=[(3, 4), (4, 4)]
 [PASS] bench_interact_blocked_rejected { "ok": false, "error": "functional interaction tile (10,11) is blocked; the finished building would be unusable" }
 [PASS] bench_interact_clear_accepted { "ok": true, "error": "" }
 [PASS] chunk_corruption_marker_present local=(2, 2)
@@ -24,4 +26,4 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] land_placement_still_works { "ok": true, "id": "building:1", "error": "" }
 [PASS] overlap_still_rejected { "ok": false, "error": "footprint overlaps building \'building:1\' at (15,15)" }
 [PASS] out_of_range_still_rejected { "ok": false, "error": "footprint leaves the int32 coordinate range" }
-[PLACEMENT_LEGALITY_RESULT] ok=true passed=23/23 head=ff1a8c029fc7118833c0e18b12b82e4bf7cc31eb
+[PLACEMENT_LEGALITY_RESULT] ok=true passed=25/25 head=cc091fdfcee21b644202df3b980e445ba6c79709

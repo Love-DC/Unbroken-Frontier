@@ -1,0 +1,62 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[PASS] hud_menu_has_new_game NewGameButton
+[PASS] hud_enters_colony res://scenes/game/colony_world.tscn
+[PASS] hud_uses_player_hud official HUD
+[PASS] hud_panel_hidden_before_b closed session
+[PASS] hud_b_opens_architect_panel 2 colonists   0 buildings
+Research: Deep Drilling 0%
+Colonist0  -  Mining ore
+37%
+Jobs: mining 4, chopping 3, hauling 2, building 1
+B build   F5 save   F1 help
+ARCHITECT MENU
+Categories: Structure * | Function
+[1] Wood Door   3 wood.log  5s   < selected
+[2] Wood Wall   2 wood.log  4s
+Selected: Wood Door (structure)
+Structure > Wood Door   [1..2]  Tab: category  B: close
+1-9 pick   Tab category   Enter choose   B/Esc close
+[PASS] hud_menu_lists_categories category labels
+[PASS] hud_menu_lists_buildings_with_keys numbered rows
+[PASS] hud_menu_shows_material_costs bill text
+[PASS] hud_menu_shows_selected_row selection
+[PASS] hud_menu_shows_key_help keys a player can press
+[PASS] hud_menu_has_no_diagnostics player-facing text
+[PASS] shot_hud_01_menu E:/UF-mvp03/docs/technical/evidence/mvp-03-placement-legality/screenshots/hud/hud_01_menu.png
+[PASS] hud_digit_enters_placing selected by number key
+[PASS] hud_placing_shows_coordinates origin
+[PASS] hud_placing_shows_controls placement controls
+[PASS] shot_hud_02_placing E:/UF-mvp03/docs/technical/evidence/mvp-03-placement-legality/screenshots/hud/hud_02_placing.png
+[PASS] hud_shows_legal_spot (0, 1) 2 colonists   0 buildings
+Research: Deep Drilling 0%
+Colonist0  -  Mining ore
+81%
+Jobs: mining 4, chopping 3, hauling 2, building 1
+B build   F5 save   F1 help
+PLACING Wood Wall (wood_wall)
+Placing wood_wall at (0,1)   [LMB: place  RMB/Esc: back]
+Can place here - left click to place
+LMB: place   RMB/Esc: back   B: close
+[PASS] shot_hud_03_legal E:/UF-mvp03/docs/technical/evidence/mvp-03-placement-legality/screenshots/hud/hud_03_legal.png
+[PASS] hud_real_click_places_blueprint { "id": "building:1", "type": "wood_wall", "x": 0, "y": 1, "state": "blueprint", "delivered": { "wood.log": 0 }, "progress": 0.0 }
+[PASS] hud_shows_actual_reason 2 colonists   1 building
+Research: Deep Drilling 0%
+Colonist0  -  Mining ore
+16%
+Jobs: mining 4, chopping 3, hauling 2, building 1
+BUILD SITES
+Wood Wall  building:1
+   0/2 wood   0%   Waiting for materials
+B build   F5 save   F1 help
+PLACING Wood Wall (wood_wall)
+Placing wood_wall at (0,1)   blocked: footprint overlaps building 'building:1' at (0,1)
+Cannot place here
+LMB: place   RMB/Esc: back   B: close
+[PASS] shot_hud_04_illegal E:/UF-mvp03/docs/technical/evidence/mvp-03-placement-legality/screenshots/hud/hud_04_illegal.png
+[PASS] hud_b_hides_panel menu closed by B
+[PASS] shot_hud_05_closed E:/UF-mvp03/docs/technical/evidence/mvp-03-placement-legality/screenshots/hud/hud_05_closed.png
+[PASS] run_completed every step ran
+[MVP03_HUD_RESULT] ok=true passed=24/24 mode=hud
