@@ -1,6 +1,6 @@
 # Issue #31：第一段可玩内容收尾 —— 验证报告（VERIFICATION）
 
-**状态：** 真实窗口玩家流程 + 自动化回归 + 美术缺口修复已完成，待审查合并。
+**状态：** 原代码 HEAD `3221632784975c8de68e90da52e8e8493c5a89c4` 的 47/47 可读性验证与玩家流程已记录；后续修复补丁新增植物占地遮挡、多物品同格显示和工作原因本地化检查，**该补丁尚待 WorkBuddy 本地重新运行**。
 **跟踪：** [Issue #31](https://github.com/Love-DC/Unbroken-Frontier/issues/31)
 **基线：** `main` @ `67a3073f9db123b8e1c703dde8970f3216dbc80c`（`Merge pull request #40: bilingual player guidance`）
 **分支：** `feat/issue-31-playable-finish`
@@ -196,3 +196,14 @@ powershell -File E:/UF-issue31/.uf-harness/regress.ps1 \
 图形验证（1280×720 真实窗口、`PrintWindow` 抓客户区）：先以隔离 APPDATA 启动 `Godot_v4.7.2-stable_win64.exe --path godot --resolution 1280x720`，再由 `.uf-harness/play.ps1` 投递真实键鼠消息并截图（计划文件 `run1_*` / `run2_*` / `run3_*` / `run4_*`）。
 
 > `Godot` 二进制以 ASCII 路径副本运行（`E:\UF-tools\godot472\`）：PowerShell 5.1 按 ANSI 读取 `.ps1`，含中文的安装路径会变成乱码。原始安装未被修改。
+
+## 8. 后续玩家可读性修复（待本地验证）
+
+基于首轮 PR 审查与实际玩家反馈，追加以下修复：
+
+- `PlantView.set_occupancy_source()`：蓝图/建筑占地遮挡普通植被贴图；被取消/拆除的蓝图会恢复原有植被显示。该视图修复不删除或改写底层植物生态数据，腐化地表标记仍保留。
+- `ItemView`：同一世界格中的不同物品类型分别绘制，不再由后遍历的堆覆盖前一个；同类多堆先聚合数量；未来物品类型使用中性木箱图标。
+- `PlayerText.reason_label()`：补充 `tree felled` 与 `manual move` 的简体中文/繁体中文翻译。
+- `readability_driver.gd`：增加建筑占地遮挡/移除恢复、同格混合物品和工作原因本地化检查。
+
+**验证状态：** 代码提交后必须由 WorkBuddy 使用已确认的 Godot 4.7.2 GUI/console 可执行文件路径重新运行正式场景可读性套件与相关回归。旧 HEAD 的 47/47 结果不能用来证明新补丁已通过。新测试实际总数与结果以运行报告为准。

@@ -43,6 +43,7 @@ const MAX_STACKS: int = 2048
 const ORE_VIEW_TYPES: Array[String] = ["ore.iron", "ore.copper"]
 
 const ICON_ORDER: Array[String] = ["wood.log", "plant.material"]
+const UNKNOWN_ICON_KEY: String = "__unknown__"
 
 const OUTLINE := Color(0.06, 0.05, 0.04)
 const WOOD_BARK := Color(0.47, 0.30, 0.16)
@@ -58,7 +59,8 @@ var _atlas: ImageTexture = null
 var _column_of: Dictionary = {}
 var _elapsed: float = 0.0
 var _last_signature: String = ""
-## Read-only projection for the HUD/tests: tile -> item id of the icon drawn.
+## Read-only projection for the HUD/tests: tile -> Array[{item_type_id,count}].
+## Several item types may coexist on one world cell.
 var _drawn: Dictionary = {}
 var _drawn_count: int = 0
 
@@ -103,22 +105,37 @@ func _process(delta: float) -> void:
 
 ## Everything this layer is allowed to paint, in the streamer's stable order.
 func _visible_stacks() -> Array:
-	var out: Array = []
+	var grouped: Dictionary = {}
 	if _streamer == null or not _streamer.has_method("active_ground_stacks"):
-		return out
+		return []
 	var raw: Array = _streamer.call("active_ground_stacks", MAX_STACKS) as Array
 	for entry_v in raw:
 		var entry: Dictionary = entry_v as Dictionary
 		var tile: Vector2i = entry.get("tile", Vector2i.ZERO)
 		var item: String = str(entry.get("item_type_id", ""))
-		if not _column_of.has(item) or ORE_VIEW_TYPES.has(item):
+		if item.is_empty() or ORE_VIEW_TYPES.has(item):
 			continue
 		if not _tile_visible(tile):
 			continue
 		var count: int = int(entry.get("count", 0))
 		if count <= 0:
 			continue
-		out.append({"tile": tile, "item_type_id": item, "count": count})
+		var key: String = "%d,%d:%s" % [tile.x, tile.y, item]
+		if not grouped.has(key):
+			grouped[key] = {"tile": tile, "item_type_id": item, "count": count}
+		else:
+			var existing: Dictionary = grouped[key]
+			existing["count"] = int(existing.get("count", 0)) + count
+			grouped[key] = existing
+	var out: Array = grouped.values()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ta: Vector2i = a["tile"]
+		var tb: Vector2i = b["tile"]
+		if ta.y != tb.y:
+			return ta.y < tb.y
+		if ta.x != tb.x:
+			return ta.x < tb.x
+		return str(a["item_type_id"]) < str(b["item_type_id"]))
 	return out
 
 
@@ -145,32 +162,59 @@ func _reindex(stacks: Array) -> void:
 	_drawn_count = 0
 	for entry_v in stacks:
 		var entry: Dictionary = entry_v as Dictionary
-		_drawn[entry["tile"]] = str(entry["item_type_id"])
-		_drawn_count += 1
+		var tile: Vector2i = entry["tile"]
+		if not _drawn.has(tile):
+			_drawn[tile] = []
+		(_drawn[tile] as Array).append(entry)
+	for tile_v in _drawn.keys():
+		var entries: Array = _drawn[tile_v] as Array
+		entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var ca: int = int(_column_of.get(str(a.get("item_type_id", "")), ICON_ORDER.size()))
+			var cb: int = int(_column_of.get(str(b.get("item_type_id", "")), ICON_ORDER.size()))
+			if ca != cb:
+				return ca < cb
+			return str(a.get("item_type_id", "")) < str(b.get("item_type_id", "")))
+		_drawn[tile_v] = entries
+		_drawn_count += entries.size()
 
 
 func _draw() -> void:
 	if _atlas == null:
 		return
+	var mini_offsets: Array[Vector2i] = [
+		Vector2i(1, 1), Vector2i(8, 1), Vector2i(1, 8), Vector2i(8, 8)
+	]
 	for tile_v in _drawn.keys():
 		var tile: Vector2i = tile_v
-		var item: String = str(_drawn[tile])
-		var column: int = int(_column_of.get(item, -1))
-		if column < 0:
+		var entries: Array = _drawn[tile] as Array
+		if entries.size() == 1:
+			_draw_icon(tile, str((entries[0] as Dictionary).get("item_type_id", "")),
+				Vector2i(ICON_INSET, ICON_INSET), ICON_SIZE)
 			continue
-		var target := Rect2(
-			float(tile.x * TILE + ICON_INSET),
-			float(tile.y * TILE + ICON_INSET),
-			float(ICON_SIZE),
-			float(ICON_SIZE))
-		var source := Rect2(float(column * 16), 0.0, float(ICON_SIZE), float(ICON_SIZE))
-		draw_texture_rect_region(_atlas, target, source)
+		# Multiple item types on one tile get a compact 2x2 icon layout rather
+		# than overwriting each other in the tile -> item index.
+		for i in range(mini(entries.size(), mini_offsets.size())):
+			var entry: Dictionary = entries[i] as Dictionary
+			_draw_icon(tile, str(entry.get("item_type_id", "")), mini_offsets[i], 7)
+
+
+func _draw_icon(tile: Vector2i, item_type_id: String, offset: Vector2i, size: int) -> void:
+	var column: int = int(_column_of.get(item_type_id, _column_of.get(UNKNOWN_ICON_KEY, -1)))
+	if column < 0:
+		return
+	var target := Rect2(
+		float(tile.x * TILE + offset.x),
+		float(tile.y * TILE + offset.y),
+		float(size),
+		float(size))
+	var source := Rect2(float(column * 16), 0.0, 16.0, 16.0)
+	draw_texture_rect_region(_atlas, target, source)
 
 
 # --------------------------------------------------------------- icon atlas
 
 func _build_atlas() -> void:
-	var img := Image.create(ICON_ORDER.size() * 16, 16, false, Image.FORMAT_RGBA8)
+	var img := Image.create((ICON_ORDER.size() + 1) * 16, 16, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for i in ICON_ORDER.size():
 		var item: String = ICON_ORDER[i]
@@ -183,6 +227,8 @@ func _build_atlas() -> void:
 				_paint_plant(img, ox)
 			_:
 				_paint_unknown(img, ox)
+	_column_of[UNKNOWN_ICON_KEY] = ICON_ORDER.size()
+	_paint_unknown(img, ICON_ORDER.size() * 16)
 	_atlas = ImageTexture.create_from_image(img)
 
 
@@ -244,7 +290,18 @@ func drawn_tiles() -> Array:
 
 
 func item_at(tile: Vector2i) -> String:
-	return str(_drawn.get(tile, ""))
+	var entries: Array = _drawn.get(tile, []) as Array
+	if entries.is_empty():
+		return ""
+	return str((entries[0] as Dictionary).get("item_type_id", ""))
+
+
+## All visible item types at one tile, in stable icon order.
+func items_at(tile: Vector2i) -> Array:
+	var out: Array = []
+	for entry_v in (_drawn.get(tile, []) as Array):
+		out.append(str((entry_v as Dictionary).get("item_type_id", "")))
+	return out
 
 
 func icon_columns() -> Dictionary:

@@ -22,6 +22,7 @@ extends TileMapLayer
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const TypesScript = preload("res://scripts/world/plant_types.gd")
+const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 
 const TILE: int = 16
 
@@ -49,6 +50,11 @@ var _active_data: Dictionary = {}
 var _drawn: Dictionary = {}
 var _set_ops: int = 0
 var _erased_ops: int = 0
+## Current building footprints. Vegetation is visually covered by a blueprint or
+## building, but the underlying ecology is not mutated by this render layer.
+var _occupancy_source: Object = null
+var _occupancy_signature: String = ""
+var _occupied_cells: Dictionary = {}
 
 
 func _ready() -> void:
@@ -57,6 +63,45 @@ func _ready() -> void:
 
 func set_fog_state(state: Object) -> void:
 	_fog_state = state
+
+
+## Keep the vegetation overlay aligned with the colony's current building
+## footprints. Called by the controller alongside BuildingView's colony sync.
+## A blueprint masks foliage immediately; removing an unfinished blueprint
+## restores the vegetation that was underneath it.
+func set_occupancy_source(source: Object) -> void:
+	var next_cells: Dictionary = {}
+	var parts: Array[String] = []
+	if source != null and source.has_method("building_ids") and source.has_method("get_building"):
+		var ids: Array = source.call("building_ids")
+		for id_v in ids:
+			var building_id: String = str(id_v)
+			var record: Dictionary = source.call("get_building", building_id)
+			if record.is_empty():
+				continue
+			var type_id: String = str(record.get("type", ""))
+			if not BuildingTypesScript.is_placeable(type_id):
+				continue
+			var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
+			parts.append("%s:%s:%d,%d" % [building_id, type_id, origin.x, origin.y])
+			for tile_v in BuildingTypesScript.footprint_cells(type_id, origin):
+				next_cells[tile_v] = true
+	parts.sort()
+	var next_signature: String = "|".join(parts)
+	var changed: bool = next_signature != _occupancy_signature \
+		or next_cells.size() != _occupied_cells.size()
+	_occupancy_source = source
+	if not changed:
+		return
+	var dirty: Dictionary = {}
+	for tile_v in _occupied_cells.keys():
+		dirty[tile_v] = true
+	for tile_v in next_cells.keys():
+		dirty[tile_v] = true
+	_occupied_cells = next_cells
+	_occupancy_signature = next_signature
+	if not dirty.is_empty():
+		refresh_tiles(dirty.keys())
 
 
 func _build_tileset() -> void:
@@ -159,8 +204,11 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 		var mem: Dictionary = _fog_state.call("get_remembered_plant", world_tile)
 		if not bool(mem.get("known", false)):
 			return -1
+		var remembered_corruption: bool = bool(mem.get("corrupted", false))
+		if _occupied_cells.has(world_tile) and not remembered_corruption:
+			return -1
 		return _atlas_for(int(mem.get("species", 0)), bool(mem.get("mature", false)),
-			bool(mem.get("corrupted", false)), true)
+			remembered_corruption, true)
 	# VISIBLE: live data only. A chunk that is not active draws nothing rather
 	# than presenting a remembered value as the current truth.
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
@@ -171,6 +219,8 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 	var species: int = int((data_v as Object).call("get_plant_type", local))
 	var corrupted: bool = bool((data_v as Object).call("is_corrupted", local))
 	var mature: bool = bool((data_v as Object).call("is_plant_mature", local))
+	if _occupied_cells.has(world_tile) and not corrupted:
+		species = TypesScript.NONE
 	return _atlas_for(species, mature, corrupted, false)
 
 

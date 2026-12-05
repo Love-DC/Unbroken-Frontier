@@ -536,6 +536,8 @@ func _process(delta: float) -> void:
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
 		_building_view.call("set_colony", colony)
+	if _plant_view != null and _plant_view.has_method("set_occupancy_source"):
+		_plant_view.call("set_occupancy_source", colony)
 	# The build session follows the colony instance, so a slot switch or a reload
 	# can never leave it placing into a discarded state.
 	if architect != null:

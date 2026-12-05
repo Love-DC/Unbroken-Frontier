@@ -34,6 +34,8 @@ extends Node
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const ColonistArtScript = preload("res://scripts/world/colonist_art.gd")
+const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
+const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 
 ## A tile inside the initially resident chunk that no colonist can see: it is
 ## the "pile the player has not discovered yet" subject.
@@ -71,7 +73,9 @@ func _run() -> void:
 	_check("scene_chunks_settled", settled, "tile (1,1) painted")
 
 	_check_layer_wiring(world)
+	_check_player_reason_localization()
 	await _check_trees(world, streamer)
+	await _check_building_vegetation(world, state)
 	await _check_ground_items(world, streamer, state)
 	await _check_ore_ownership(world, streamer)
 	await _check_item_reload(world)
@@ -185,6 +189,66 @@ func _find_mature_tree(streamer: Object, centre: Vector2i, radius: int) -> Vecto
 	return best
 
 
+# ------------------------------------------------------- building / vegetation
+
+func _check_building_vegetation(world: Node, state: Object) -> void:
+	var plant_view: Object = world.get_node_or_null("PlantLayer")
+	if plant_view == null:
+		_check("building_vegetation_layer_present", false, "no PlantLayer")
+		return
+	var ready: bool = await _wait_until(func():
+		return bool(world.call("plant_view_has_chunk", Vector2i(0, 0)), 900)
+	_check("plant_layer_chunk_ready_for_occupancy", ready, "origin chunk applied")
+	if not ready:
+		return
+	var tile: Vector2i = _find_visible_vegetation(state, plant_view)
+	_check("visible_vegetation_fixture_found", tile != Vector2i(-1, -1), str(tile))
+	if tile == Vector2i(-1, -1):
+		return
+	var before: int = int(plant_view.call("rendered_plant_atlas", tile))
+	var before_kind: String = str(plant_view.call("plant_kind", before))
+	var fake_colony: Object = ColonyStateScript.new()
+	var placed: Dictionary = fake_colony.call("place_blueprint", "wood_door", tile)
+	_check("vegetation_blueprint_fixture_created", bool(placed.get("ok", false)), str(placed))
+	if not bool(placed.get("ok", false)):
+		return
+	plant_view.call("set_occupancy_source", fake_colony)
+	var masked: int = int(plant_view.call("rendered_plant_atlas", tile))
+	_check("building_footprint_masks_vegetation", masked < 0,
+		"before=%s/%d after=%d" % [before_kind, before, masked])
+	fake_colony.call("remove_building", str(placed.get("id", "")))
+	plant_view.call("set_occupancy_source", fake_colony)
+	var restored: int = int(plant_view.call("rendered_plant_atlas", tile))
+	_check("removing_blueprint_restores_vegetation", restored == before,
+		"before=%d restored=%d" % [before, restored])
+	plant_view.call("set_occupancy_source", world.get("colony"))
+
+
+func _find_visible_vegetation(state: Object, plant_view: Object) -> Vector2i:
+	for dy in range(-8, 9):
+		for dx in range(-8, 9):
+			var tile := Vector2i(1 + dx, 1 + dy)
+			if int(state.call("get_state", tile)) != 2:
+				continue
+			var atlas: int = int(plant_view.call("rendered_plant_atlas", tile))
+			var kind: String = str(plant_view.call("plant_kind", atlas))
+			if kind == "vegetation_young" or kind == "vegetation_mature":
+				return tile
+	return Vector2i(-1, -1)
+
+
+func _check_player_reason_localization() -> void:
+	var previous_locale: String = TranslationServer.get_locale()
+	TranslationServer.set_locale("zh_CN")
+	_check("tree_felled_reason_is_chinese",
+		PlayerTextScript.reason_label("tree felled") == "树木已砍倒",
+		PlayerTextScript.reason_label("tree felled"))
+	_check("manual_move_reason_is_chinese",
+		PlayerTextScript.reason_label("manual move") == "手动移动",
+		PlayerTextScript.reason_label("manual move"))
+	TranslationServer.set_locale(previous_locale)
+
+
 # -------------------------------------------------------------- ground items
 
 func _check_ground_items(world: Node, streamer: Object, state: Object) -> void:
@@ -221,6 +285,22 @@ func _check_ground_items(world: Node, streamer: Object, state: Object) -> void:
 				and int(entry.get("count", 0)) == 4:
 			projected = true
 	_check("stack_is_projected_from_chunk", projected, "%d stacks resident" % streamed.size())
+
+	# Different item types may coexist at one cell. Both must remain represented
+	# instead of the last iterated stack overwriting the first icon.
+	var plant_added: Dictionary = world.call("debug_add_ground_items", wood_tile,
+		ItemTypesScript.ID_PLANT_MATERIAL, 3)
+	_check("second_item_type_deposit_ok", bool(plant_added.get("ok", false)), str(plant_added))
+	var mixed_visible: bool = await _wait_until(func():
+		var ids: Array = item.call("items_at", wood_tile)
+		return ids.has(ItemTypesScript.ID_WOOD_LOG) and ids.has(ItemTypesScript.ID_PLANT_MATERIAL), 240)
+	_check("same_tile_mixed_items_both_drawn", mixed_visible,
+		"items_at=%s" % str(item.call("items_at", wood_tile)))
+	_check("same_tile_mixed_items_have_two_icons", int(item.call("drawn_count")) >= 2,
+		"drawn=%d" % int(item.call("drawn_count")))
+	_check("unknown_item_fallback_registered",
+		(item.call("icon_columns") as Dictionary).has("__unknown__"),
+		str((item.call("icon_columns") as Dictionary).keys()))
 
 	# Fog gate. The pile exists in a resident chunk but no colonist has seen it.
 	var hidden_added: Dictionary = world.call("debug_add_ground_items", HIDDEN_TILE,
