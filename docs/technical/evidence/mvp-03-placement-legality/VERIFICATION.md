@@ -3,8 +3,8 @@
 **分支：** `feat/mvp-03-build`（未合并，未创建/关闭 PR，未改 PR #38）
 **本轮起始远端 HEAD：** `410e03040375052ff750ded6feac63a0fd9bed60`
 **代码测试 HEAD：** `cc091fdfcee21b644202df3b980e445ba6c79709`
-**证据提交 HEAD：** 见 `code_head.txt`（证据落盘后记录）
-**最终远端 HEAD：** 见推送回执 / `git ls-remote`（证据提交后记录）
+**证据提交 HEAD：** `bd48cdcdb1eecbc047215302d9217a20afe7ff43`
+**最终远端 HEAD：** 见交付回复 / `git ls-remote refs/heads/feat/mvp-03-build`
 **依据：** ChatGPT 第二轮独立复审意见；Issue #34 与
 `docs/production/specs/building-and-construction.md` §4、§9
 
