@@ -1,0 +1,31 @@
+Issue #49 food clock precision - run summary
+code HEAD: 8375a7f (every row below was produced on this HEAD)
+
+== food clock suite + migration / invalid save / new process ==
+food_full                    exit=0   fail_lines=0   [FOOD_RESULT] total=88 failed=0 ok=true
+food_legacy                  exit=0   fail_lines=0   [FOOD_LEGACY] total=5 failed=0 ok=true
+food_broken                  exit=0   fail_lines=0   [FOOD_BROKEN] total=3 failed=0 ok=true
+food_process                 exit=0   fail_lines=0   [FOOD_PROCESS] total=5 failed=0 ok=true
+rest_full                    exit=0   fail_lines=0   [REST_RESULT] total=83 failed=0 ok=true
+rest_legacy                  exit=0   fail_lines=0   [REST_LEGACY] total=6 failed=0 ok=true
+rest_broken                  exit=0   fail_lines=0   [REST_BROKEN] total=4 failed=0 ok=true
+rest_process                 exit=0   fail_lines=0   [REST_PROCESS] total=5 failed=0 ok=true
+
+== other regressions (one APPDATA sandbox each) ==
+persistence_test             exit=0   fail_lines=0   
+cargo_test                   exit=0   fail_lines=0   [CARGO_RESULT] mode=unit ok=true passed=49 failed=0 exit=0 head=
+build_test                   exit=0   fail_lines=0   
+acceptance_test              exit=0   fail_lines=0   
+simulation_clock_test        exit=0   fail_lines=0   [CLOCK_RESULT] ok=true passed=27/27 mode=full
+plant_ecology_test           exit=0   fail_lines=0   [ECO_RESULT] total=116 failed=0 ok=true
+navigation_test              exit=0   fail_lines=0   [NAV_RESULT] ok=true passed=31/31
+autonomous_work_test         exit=0   fail_lines=0   [WORK_RESULT] ok=true passed=75/75 mode=full
+readability_test             exit=0   fail_lines=0   [READ_RESULT] ok=true passed=69 failed=0 exit=0
+player_hud_test              exit=0   fail_lines=0   
+tree_loop_test               exit=0   fail_lines=0   
+haul_test                    exit=0   fail_lines=0   
+art_scene_test               exit=0   fail_lines=0   [ART_RESULT] mode=unit ok=true passed=60 failed=0 exit=0 head=unknown
+tile_budget_test             exit=0   fail_lines=0   [TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0
+issue32_guidance_test        exit=0   fail_lines=0   
+camera_control_test          exit=0   fail_lines=0   
+world_streaming_test         exit=0   fail_lines=0   [SWEEP_RESULT] holes=0 avg=6.90 p95=6.90 p99=6.90 max=7.21

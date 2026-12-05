@@ -1,0 +1,91 @@
+Issue #49 — 食物时钟精度修复（run record）
+
+被测代码 HEAD : 8375a7f7410ad8d96972157c3a96bdf7a437e4b2
+                 ("fix: make the food clock count a single frame (issue #49)")
+分支          : fix/issue-49-food-tick-precision（base origin/main 6ba1dfb）
+引擎          : Godot v4.7.2.stable.official.ed1daf0bf
+工作目录      : E:/UF-issue49（git worktree，由 E:/UF-issue46 的 clone 派生）
+
+下面所有行都是在 8375a7f 上跑出来的。证据目录本身由后续 docs-only 提交补入，
+因此仓库中证据提交的 SHA 会更新；被测代码就是上面这个 SHA。
+
+## 环境准备（一次性）
+
+    "D:/工具/Godot_v4.7.2-stable_win64_console.exe" --headless \
+        --path E:/UF-issue49/godot --import          # 退出码 0
+
+## 必需项 1：食物专项（完整）＋ 迁移 / 非法档 / 新进程
+
+同一个 APPDATA 沙箱，因为 legacy / broken / process 三种模式要读完整运行
+写出的 fixture 与存档槽：
+
+    APPDATA=E:/UF-issue49/.ufapp/food "…console.exe" --headless \
+        --path E:/UF-issue49/godot res://scenes/dev/food_loop_test.tscn \
+        -- --uf-save-slot=food_main
+        → 退出码 0  [FOOD_RESULT] total=88 failed=0 ok=true   (food_full.log)
+
+    … -- --uf-food-mode=legacy  --uf-save-slot=food_legacy  --uf-autoload-save
+        → 退出码 0  [FOOD_LEGACY] total=5 failed=0 ok=true     (food_legacy.log)
+    … -- --uf-food-mode=broken  --uf-save-slot=food_broken  --uf-autoload-save
+        → 退出码 0  [FOOD_BROKEN] total=3 failed=0 ok=true     (food_broken.log)
+    … -- --uf-food-mode=process --uf-save-slot=food_process --uf-autoload-save
+        → 退出码 0  [FOOD_PROCESS] total=5 failed=0 ok=true    (food_process.log)
+
+## 必需项 2：MVP-04B 休息与食物优先级
+
+    APPDATA=E:/UF-issue49/.ufapp/rest … res://scenes/dev/rest_loop_test.tscn
+        → 退出码 0  [REST_RESULT] total=83 failed=0 ok=true    (rest_full.log)
+    … -- --uf-rest-mode=legacy  --uf-save-slot=rest_legacy  --uf-autoload-save
+        → 退出码 0  [REST_LEGACY] total=6 failed=0 ok=true     (rest_legacy.log)
+    … -- --uf-rest-mode=broken  --uf-save-slot=rest_broken  --uf-autoload-save
+        → 退出码 0  [REST_BROKEN] total=4 failed=0 ok=true     (rest_broken.log)
+    … -- --uf-rest-mode=process --uf-save-slot=rest_process --uf-autoload-save
+        → 退出码 0  [REST_PROCESS] total=5 failed=0 ok=true    (rest_process.log)
+
+食物优先于休息的断言在 rest_full 的 reachable_food_interrupts_rest /
+food_target_took_over / resting_colonist_really_ate / hungry_colonist_can_still_rest
+/ missing_food_reason_stays_visible 一节；休息期间不提交资源在
+rest_never_emits_a_work_cycle / rest_consumes_no_ore / rest_accumulates_no_progress。
+均为上面这次运行里通过的 83 项之内。
+
+## 必需项 3/4：持久化与新进程读档
+
+persistence_test（178 项）与 food_process / rest_process 覆盖：前者验证
+WorldSave 往返与分块持久化，后两者各起一个全新进程读上一进程写的存档，
+并断言食物值与精力值都来自文件、休息状态是重新计算的。
+
+    APPDATA=E:/UF-issue49/.ufapp/persistence_test … res://scenes/dev/persistence_test.tscn
+        → 退出码 0  [MVP02A_PERSISTENCE_RESULT] ok=true passed=178/178  (regressions/persistence_test.log)
+
+## 前向对照（证明新增用例能抓住缺陷）
+
+把 advance_food() 的判定临时改回 is_equal_approx()（未提交、未推送），
+用同一个驱动跑同一套件：
+
+    → 退出码 1  [FOOD_RESULT] total=88 failed=5 ok=false   (food_full_pre_fix.log)
+
+    [FAIL] one_frame_at_sixty_fps_is_recorded        changed=0 drop=0.0000000000 expected=0.0000578704
+    [FAIL] sixty_fps_frames_keep_draining            food=100.0000000000 expected=99.9826388889 monotonic=false
+    [FAIL] small_step_near_max_stays_under_the_ceiling  food=100.0000000000
+    [FAIL] zero_delta_is_a_no_op                     dirty_after_real_frame=false food=42.0000000000
+    [FAIL] live_controller_second_of_frames_drains_food  drop=0.00000000 expected=0.00347222
+
+修复后同样五项全部通过（food_full.log 中可见具体数值）。
+
+## 其余回归（各套件独立 APPDATA，命令同上只换场景）
+
+见 summary.txt 与 regressions/ 下逐套件日志：全部退出码 0、无 [FAIL] 行。
+cargo 49、simulation_clock 27/27、plant_ecology 116、navigation 31/31、
+autonomous_work 75/75、readability 69、art_scene 60、tile_budget 28，
+persistence 178/178、build / acceptance / player_hud / tree_loop / haul /
+issue32_guidance / camera_control / world_streaming 均退出码 0。
+
+## 未执行
+
+- colony_exploration_test：headless 下会卡在 "[vortarisecs] world created"
+  不再推进（MVP-04B 的基线对照里两侧同样卡住，属既有问题），本次未纳入。
+- ground_items / placement_legality / autonomous_work_duplicate：改动前即为红的
+  历史套件，与本次单函数改动无关，未重复运行。
+- 图形化截图：本次修复是数值层，没有新增 HUD 文案或画面状态，因此未做截图取证；
+  60 fps 单帧、连续帧、边界与暂停场景由 88 项断言覆盖，其中一节直接驱动
+  发布代码的每帧入口（_process → _advance_simulation）。
