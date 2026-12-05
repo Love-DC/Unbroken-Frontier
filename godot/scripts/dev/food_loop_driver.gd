@@ -49,6 +49,7 @@ var _checks: Dictionary = {}
 var _order: Array = []
 var _report: Dictionary = {}
 var _gui_log_timer: float = 0.0
+var _gui_berry_tile: Vector2i = TILE_PILE
 var _shot_prefix: String = ""
 
 
@@ -90,7 +91,7 @@ func _process(delta: float) -> void:
 	var state: Dictionary = _controller.call("food_state", str(ids[0]))
 	print("[FOOD_GUI_STATE] %s berries=%d claims=%s" % [
 		JSON.stringify(state),
-		int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)),
+		int(_controller.call("ground_item_count", _gui_berry_tile, FoodConfigScript.FOOD_ITEM_ID)),
 		JSON.stringify(_controller.call("work_claims"))])
 
 
@@ -117,6 +118,7 @@ func _run_full() -> void:
 	await _test_auto_eat()
 	await _test_contention()
 	await _test_failure_paths()
+	await _test_explored_but_hidden()
 	await _test_pause()
 	await _test_ui()
 	await _test_persistence()
@@ -424,6 +426,97 @@ func _test_failure_paths() -> void:
 	_reset_work_and_food()
 
 
+## SDD-02 §5 regression: a berry pile on a tile that was explored but is no
+## longer visible must never enter the food candidate search, even while its
+## live stack still sits in the loaded chunk.
+##
+## The test walks the real transition instead of asserting a visibility helper:
+## the tile is remembered and marked visible, then the visible set is dropped
+## exactly the way FogController.refresh_visible() drops it when a colonist
+## walks away. With the pile still readable in the authoritative store, the
+## candidate pass, the reservation and the committed food value must all stay
+## untouched -- and must stay untouched again after the hidden amount changes,
+## which is what proves no live data leaked into the AI's view. Re-revealing the
+## same tile must then make the same pile an ordinary target, so the earlier
+## silence cannot be explained by an unreachable or missing stack.
+func _test_explored_but_hidden() -> void:
+	_reset_work_and_food()
+	var ids: Array = _controller.call("colonist_ids")
+	var id0: String = str(ids[0])
+	var colonist: Object = _controller.get_node("Colonists/Colonist0")
+	var streamer: Object = _controller.get("_streamer")
+	var fog: Object = _controller.get("fog")
+	_set_visible(TILE_HIDDEN)
+	_controller.call("debug_add_ground_items", TILE_HIDDEN, FoodConfigScript.FOOD_ITEM_ID, 3)
+	# refresh_visible() == clear_visible() + re-mark every tile inside the
+	# vision radius. The driver owns the tick here, so dropping the visible set
+	# produces the same state a player walking out of range produces.
+	fog.state.call("clear_visible")
+	_check("hidden_pile_is_explored_not_visible",
+		_controller.call("tile_state", TILE_HIDDEN) == ExplorationScript.EXPLORED,
+		"state=%d" % int(_controller.call("tile_state", TILE_HIDDEN)))
+
+	# Guard against a vacuous pass: the stack really is in the loaded chunk, so
+	# only the visibility rule can keep it out of the candidate list.
+	var live_count: int = _live_berry_count(streamer, TILE_HIDDEN)
+	_check("hidden_pile_exists_in_the_live_store", live_count == 3, "live=%d" % live_count)
+
+	_controller.call("debug_set_food", id0, 10.0)
+	var candidates: Array = _controller.call("_food_candidates", colonist, id0,
+		{"calls": 0, "limit": 4096}) as Array
+	_check("hidden_pile_is_not_a_candidate", not _has_food_sample(candidates, TILE_HIDDEN),
+		JSON.stringify(candidates))
+	_advance(1)
+	var hidden_state: Dictionary = _controller.call("food_state", id0)
+	var hidden_target: Dictionary = hidden_state.get("target", {}) as Dictionary
+	_check("hidden_pile_is_not_reserved",
+		hidden_target.is_empty() \
+			and str(_controller.call("work_claims").get(_food_key(TILE_HIDDEN), "")) == "",
+		"target=%s claims=%s" % [JSON.stringify(hidden_target),
+			JSON.stringify(_controller.call("work_claims"))])
+
+	# The live amount changes while the tile is hidden. A correct gate keeps the
+	# AI at "nothing to eat", not merely "eat somewhere else".
+	_controller.call("debug_remove_ground_items", TILE_HIDDEN, FoodConfigScript.FOOD_ITEM_ID, 2)
+	var changed: int = _live_berry_count(streamer, TILE_HIDDEN)
+	var changed_candidates: Array = _controller.call("_food_candidates", colonist, id0,
+		{"calls": 0, "limit": 4096}) as Array
+	_advance(1)
+	var changed_state: Dictionary = _controller.call("food_state", id0)
+	var changed_target: Dictionary = changed_state.get("target", {}) as Dictionary
+	_check("hidden_amount_change_stays_unknown",
+		changed == 1 \
+			and not _has_food_sample(changed_candidates, TILE_HIDDEN) \
+			and changed_target.is_empty() \
+			and absf(float(changed_state.get("food", 0.0)) - 10.0) < 0.01,
+		"live=%d target=%s food=%.3f" % [changed, JSON.stringify(changed_target),
+			float(changed_state.get("food", 0.0))])
+
+	# Same tile, now VISIBLE again: the ordinary candidate search must find it.
+	_set_visible(TILE_HIDDEN)
+	var revealed: Array = _controller.call("_food_candidates", colonist, id0,
+		{"calls": 0, "limit": 4096}) as Array
+	_check("revealed_pile_is_a_candidate", _has_food_sample(revealed, TILE_HIDDEN),
+		JSON.stringify(revealed))
+	var eaten: bool = false
+	for i in 400:
+		_advance(1)
+		if int(_controller.call("ground_item_count", TILE_HIDDEN,
+				FoodConfigScript.FOOD_ITEM_ID)) == 0:
+			eaten = true
+			break
+	_check("revealed_pile_is_eaten", eaten \
+		and float((_controller.call("food_state", id0) as Dictionary).get("food", 0.0)) > 10.0,
+		"berries=%d food=%.2f" % [
+			int(_controller.call("ground_item_count", TILE_HIDDEN, FoodConfigScript.FOOD_ITEM_ID)),
+			float((_controller.call("food_state", id0) as Dictionary).get("food", 0.0))])
+
+	# Put the spawned colonist back so later sections start where they assume.
+	_controller.call("debug_move_colonist_keep_work", 0,
+		ExplorationScript.tile_center_world(Vector2i(3, 3)))
+	_reset_work_and_food()
+
+
 func _test_pause() -> void:
 	var ids: Array = _controller.call("colonist_ids")
 	var id0: String = str(ids[0])
@@ -547,6 +640,13 @@ func _test_persistence() -> void:
 ## controller tick, fog refresh and HUD stay enabled so the screenshots show
 ## the same world a player sees.
 ##
+## The berry pile is produced by the shipped harvest entry point on a real berry
+## bush -- the same call a player's harvest command reaches -- instead of being
+## injected into the ground store. The frames therefore show the whole loop in
+## one run: plant -> harvest -> real ground stack -> automatic eating -> stack
+## shrinks -> food restored. This is an evidence scene driven by test helpers,
+## not a claim that a human played the sequence by hand.
+##
 ## Three phases are staged so the frames differ: low food while the eat cycle
 ## is still running, the moment after the first berry, and a second cycle from
 ## the same pile. Each phase is held long enough for an external capture, and
@@ -556,16 +656,20 @@ func _run_gui() -> void:
 	await _wait_frames(4)
 	_controller.call("start_new_world", SLOT_GUI)
 	await _wait_active(Vector2i(0, 0))
-	var berry_tile: Vector2i = TILE_PILE + Vector2i(0, -2)
-	_set_live_plant(berry_tile, PlantTypesScript.BERRY_BUSH,
+	var bush_tile: Vector2i = TILE_PILE + Vector2i(0, -2)
+	_gui_berry_tile = bush_tile
+	_set_live_plant(bush_tile, PlantTypesScript.BERRY_BUSH,
 		PlantTypesScript.max_biomass(PlantTypesScript.BERRY_BUSH), true)
+	# A second mature bush stays unharvested as scenery; it must not contribute
+	# a berry to the pile under test.
 	_set_live_plant(TILE_PLANT, PlantTypesScript.BERRY_BUSH,
 		PlantTypesScript.max_biomass(PlantTypesScript.BERRY_BUSH), true)
-	_set_visible(berry_tile)
+	_set_visible(bush_tile)
 	_set_visible(TILE_PLANT)
-	_prepare_visible_pile(TILE_PILE, 5)
-	_set_visible(TILE_SECOND)
-	_prepare_visible_pile(TILE_SECOND, 3)
+	# The pile the colonists eat comes from harvesting that bush, not from the
+	# ground-item helper, so the evidence covers the production step too.
+	var harvest: Dictionary = _gui_harvest_berries(bush_tile, 5)
+	print("[FOOD_GUI_HARVEST] %s" % JSON.stringify(harvest))
 	var ids: Array = _controller.call("colonist_ids")
 	_controller.call("debug_set_food", str(ids[0]), 12.0)
 	_controller.call("debug_set_food", str(ids[1]), 95.0)
@@ -573,8 +677,8 @@ func _run_gui() -> void:
 	# between two frames.
 	_controller.call("set_colonist_work_period", 0, 4.0)
 	_controller.call("select_colonist", 0)
-	# Zoomed in on the pile so the berry bush, the ground stack and the colonist
-	# are all readable in one frame instead of a few pixels each.
+	# Zoomed in on the bush so the plant, the ground stack and the colonist are
+	# all readable in one frame instead of a few pixels each.
 	_controller.call("debug_move_camera", Vector2(36, 24))
 	_controller.call("debug_set_camera_zoom", 6.0)
 	# The shipped game enables these four filters for a new colony. Enabling them
@@ -591,9 +695,8 @@ func _run_gui() -> void:
 	var hud: Node = _controller.get_node_or_null("HUD")
 	if hud != null and hud.has_method("dismiss_guide"):
 		hud.call("dismiss_guide")
-	print("[FOOD_GUI_READY] slot=%s berry_tile=%s pile=%s food=%s" % [
-		SLOT_GUI, str(berry_tile), str(TILE_PILE),
-		JSON.stringify(_controller.call("food_report"))])
+	print("[FOOD_GUI_READY] slot=%s bush=%s food=%s" % [
+		SLOT_GUI, str(bush_tile), JSON.stringify(_controller.call("food_report"))])
 
 	# Phase 1: colonist is at the pile, eat cycle still running, food still low.
 	await _gui_wait(2.0)
@@ -601,7 +704,7 @@ func _run_gui() -> void:
 	print("[FOOD_GUI_PHASE] 1 %s" % _gui_state_line())
 
 	# Phase 2: first berry consumed, food restored, pile one smaller.
-	await _gui_wait_for_berries(TILE_PILE, 4, 12.0)
+	await _gui_wait_for_berries(bush_tile, 4, 12.0)
 	await _gui_wait(1.5)
 	await _gui_shot("02_after_first_berry")
 	print("[FOOD_GUI_PHASE] 2 %s" % _gui_state_line())
@@ -612,7 +715,7 @@ func _run_gui() -> void:
 	await _gui_wait(6.0)
 	_controller.call("set_colonist_work_period", 0, 0.8)
 	_controller.call("debug_set_food", str(ids[0]), 5.0)
-	await _gui_wait_for_berries(TILE_PILE, 3, 15.0)
+	await _gui_wait_for_berries(bush_tile, 3, 15.0)
 	await _gui_wait(1.5)
 	await _gui_shot("03_after_second_berry")
 	print("[FOOD_GUI_PHASE] 3 %s" % _gui_state_line())
@@ -622,13 +725,51 @@ func _run_gui() -> void:
 	get_tree().quit()
 
 
+## Harvests a real mature berry bush through ChunkStreamer.harvest_plant(), the
+## public gameplay entry point, and reports what a reviewer can check against
+## the frames: species, produced item id and amount, biomass before/after and
+## the resulting ground stack size. No ground item is invented here.
+func _gui_harvest_berries(tile: Vector2i, wanted: int) -> Dictionary:
+	var streamer: Object = _controller.get("_streamer")
+	if streamer == null:
+		print("[FOOD_GUI_HARVEST_ERROR] no streamer")
+		return {"ok": false, "reason": "no streamer"}
+	_clear_pile(tile)
+	var before: float = -1.0
+	var species: int = PlantTypesScript.NONE
+	var data: Object = _controller.call("debug_ecology_chunk", tile)
+	if data != null:
+		var local: Vector2i = CoordsScript.world_to_local_tile(tile)
+		var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+		before = float(data.plant_biomass[idx])
+		species = int(data.plant_type[idx])
+	var now: float = float(_controller.call("simulation_time"))
+	var result: Dictionary = streamer.call("harvest_plant", tile, float(wanted), now) as Dictionary
+	var report: Dictionary = {
+		"ok": bool(result.get("ok", false)),
+		"reason": str(result.get("reason", "")),
+		"tile": [tile.x, tile.y],
+		"species": species,
+		"item_type_id": str(result.get("item_type_id", "")),
+		"item_count": int(result.get("item_count", 0)),
+		"items_committed": bool(result.get("items_committed", false)),
+		"biomass_before": before,
+		"biomass_after": float(result.get("biomass", -1.0)),
+		"roots": bool(result.get("roots", false)),
+		"ground_count": int(_controller.call("ground_item_count", tile, FoodConfigScript.FOOD_ITEM_ID)),
+		"world_time": now,
+	}
+	if not bool(report["ok"]):
+		print("[FOOD_GUI_HARVEST_ERROR] %s" % JSON.stringify(report))
+	return report
+
+
 func _gui_state_line() -> String:
 	var ids: Array = _controller.call("colonist_ids")
 	var state: Dictionary = _controller.call("food_state", str(ids[0]))
-	return "%s berries=%d second=%d" % [
+	return "%s berries=%d" % [
 		JSON.stringify(state),
-		int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)),
-		int(_controller.call("ground_item_count", TILE_SECOND, FoodConfigScript.FOOD_ITEM_ID))]
+		int(_controller.call("ground_item_count", _gui_berry_tile, FoodConfigScript.FOOD_ITEM_ID))]
 
 
 func _gui_wait(seconds: float) -> void:
@@ -821,6 +962,35 @@ func _work_report_has_food(colonist_id: String) -> bool:
 		if str(entry.get("id", "")) == colonist_id:
 			return entry.has("food") and entry.has("seeking_food") and entry.has("food_reason")
 	return false
+
+
+## Reads the stack straight from the loaded chunk with no fog filter, so a test
+## can prove the data is present and that only the visibility rule hides it.
+## An invalid Callable means "accept every stack", which is exactly the read the
+## food candidate pass is not allowed to do for a hidden tile.
+func _live_berry_count(streamer: Object, tile: Vector2i) -> int:
+	if streamer == null:
+		return -1
+	var stacks: Array = streamer.call("active_ground_stacks", 4096, Callable()) as Array
+	var count: int = 0
+	for entry_v in stacks:
+		var entry: Dictionary = entry_v as Dictionary
+		if Vector2i(entry.get("tile", Vector2i.ZERO)) == tile \
+				and str(entry.get("item_type_id", "")) == FoodConfigScript.FOOD_ITEM_ID:
+			count += int(entry.get("count", 0))
+	return count
+
+
+func _has_food_sample(samples: Array, tile: Vector2i) -> bool:
+	for sample_v in samples:
+		var sample: Dictionary = sample_v as Dictionary
+		if Vector2i(sample.get("tile", Vector2i.ZERO)) == tile:
+			return true
+	return false
+
+
+func _food_key(tile: Vector2i) -> String:
+	return "eat:%d,%d" % [tile.x, tile.y]
 
 
 func _note_history_has(colonist_id: String, text: String) -> bool:

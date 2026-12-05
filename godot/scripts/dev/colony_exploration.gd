@@ -797,14 +797,21 @@ func _tick_food_state(sim_delta: float) -> void:
 
 
 ## Food targets come from the authoritative active ground stacks, filtered by
-## fog memory before the bounded list is filled. Unexplored tiles can never be
-## named, and a tile another colonist already reserved is skipped.
+## the fog boundary before the bounded list is filled.
+##
+## SDD-02 §5: an explored tile that is no longer visible may only be used
+## through the last observed memory, never by reading its live ChunkData. This
+## candidate pass reads real stacks, so it may only ask about tiles that are
+## VISIBLE right now. MVP-04A deliberately stops here: there is no ground-item
+## memory yet, therefore no hidden berry pile can enter the candidate list, and
+## tracking a remembered pile outside the vision radius is out of scope until
+## such a memory exists.
 func _accept_food_stack(tile: Vector2i, item_type_id: String) -> bool:
 	if item_type_id != FoodConfigScript.FOOD_ITEM_ID:
 		return false
 	if fog == null or fog.state == null:
 		return false
-	return int(fog.state.call("get_state", tile)) != ExplorationScript.UNEXPLORED
+	return int(fog.state.call("get_state", tile)) == ExplorationScript.VISIBLE
 
 
 func _food_target_key(tile: Vector2i) -> String:
