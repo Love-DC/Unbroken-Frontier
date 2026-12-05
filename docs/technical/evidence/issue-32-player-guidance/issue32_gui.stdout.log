@@ -6,38 +6,41 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] i32_menu_has_new_game NewGameButton
 [PASS] i32_enters_colony res://scenes/game/colony_world.tscn
 [PASS] i32_uses_player_hud official HUD
+[PASS] i32_first_entry_guide_visible step=0
+[PASS] shot_32_02_guide_en E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_02_guide_en.png
 [PASS] i32_help_is_visible CONTROLS
 
 LMB: select a colonist
 RMB: mine visible ore, pick up a visible pile, or move
 B: Architect menu - 1-9 pick, Tab category, Enter ch
+[PASS] i32_guide_f1_opens_help F1 detour
 [PASS] shot_32_01_help_en E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_01_help_en.png
-[PASS] i32_help_reopens_guide Enter in help
-[PASS] shot_32_02_guide_en E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_02_guide_en.png
+[PASS] i32_help_enter_returns_to_guide step=0
+[PASS] i32_guide_closes_after_enter closed
 [PASS] i32_architect_menu_visible 2 colonists   0 buildings
 Research: Deep Drilling 0%
 Colonist0  -  Mining ore
-42%
+37%
 Jobs: mining 4, chopping 3, hauling 2, building 1
 Architect menu: 1-9 pick, Ta
 [PASS] shot_32_03_architect_en E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_03_architect_en.png
 [PASS] i32_placing_by_number_key 2 colonists   0 buildings
 Research: Deep Drilling 0%
 Colonist0  -  Mining ore
-54%
+52%
 Jobs: mining 4, chopping 3, hauling 2, building 1
 Placing: left click place, r
 [PASS] i32_legal_hint 2 colonists   0 buildings
 Research: Deep Drilling 0%
 Colonist0  -  Mining ore
-76%
+72%
 Jobs: mining 4, chopping 3, hauling 2, building 1
 Placing: left click place, r
 [PASS] shot_32_04_legal_en E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_04_legal_en.png
 [PASS] i32_illegal_reason_visible 2 colonists   1 building
 Research: Deep Drilling 0%
 Colonist0  -  Mining ore
-5%
+2%
 Jobs: mining 4, chopping 3, hauling 2, building 1
 BUILD SITES
 Wood Wall  building:1
@@ -100,4 +103,4 @@ Loaded
 [PASS] i32_zh_context 右键点击物品堆进行拾取
 [PASS] shot_32_10_context_zh E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_10_context_zh.png
 [PASS] run_completed every step ran
-[ISSUE32_GUI_RESULT] ok=true passed=42/42 mode=issue32
+[ISSUE32_GUI_RESULT] ok=true passed=45/45 mode=issue32

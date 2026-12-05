@@ -1,0 +1,274 @@
+{
+  "checks": {
+    "all_research_completed": {
+      "detail": "[]",
+      "ok": true
+    },
+    "architect_menu_context": {
+      "detail": "建筑菜单：1-9 选择，Tab 分类，Enter 确认，B/Esc 关闭",
+      "ok": true
+    },
+    "bench_context_without_colonist": {
+      "detail": "{ \"visible\": true, \"selected\": false, \"ore\": false, \"ground\": false, \"tree\": false, \"building\": true, \"bench\": true, \"bench_complete\": true, \"research_available\": true, \"walkable\": false }",
+      "ok": true
+    },
+    "bench_hint_names_selection_prerequisite": {
+      "detail": "研究台已完工：先选中殖民者，再按 R 开始研究；X 拆除",
+      "ok": true
+    },
+    "building_demolish_hint_without_colonist": {
+      "detail": "X 拆除光标下的建筑",
+      "ok": true
+    },
+    "dismiss_marks_seen": {
+      "detail": "seen after dismiss",
+      "ok": true
+    },
+    "dynamic_labels_use_project_theme": {
+      "detail": "6 labels",
+      "ok": true
+    },
+    "en_colony_and_research": {
+      "detail": "2 colonists   0 buildings\nResearch: Deep Drilling 0%\nColonist0  -  Idle\nnothing to do right now\nJobs: all off\nRight clic",
+      "ok": true
+    },
+    "en_guide_header": {
+      "detail": "WELCOME TO THE FRONTIER\n\nStep 1 of 7: Select a colonist\nLeft",
+      "ok": true
+    },
+    "en_help_header": {
+      "detail": "CONTROLS\n\nLMB: select a colonist\nRMB: mi",
+      "ok": true
+    },
+    "exhausted_bench_context": {
+      "detail": "{ \"visible\": true, \"selected\": false, \"ore\": false, \"ground\": false, \"tree\": false, \"building\": true, \"bench\": true, \"bench_complete\": true, \"research_available\": false, \"walkable\": false }",
+      "ok": true
+    },
+    "exhausted_bench_hint_has_no_research": {
+      "detail": "研究台已完工：所有研究已完成；X 拆除",
+      "ok": true
+    },
+    "finished_bench_context": {
+      "detail": "{ \"visible\": true, \"selected\": true, \"ore\": false, \"ground\": false, \"tree\": false, \"building\": true, \"bench\": true, \"bench_complete\": true, \"research_available\": true, \"walkable\": false }",
+      "ok": true
+    },
+    "finished_bench_hint_offers_research": {
+      "detail": "完工研究台：R 开始下一项研究，X 拆除",
+      "ok": true
+    },
+    "finished_bench_placed": {
+      "detail": "(0, -6) { \"ok\": true, \"id\": \"building:3\", \"error\": \"\" }",
+      "ok": true
+    },
+    "finished_bench_site_visible": {
+      "detail": "(0, -6)",
+      "ok": true
+    },
+    "guide_after_blueprint": {
+      "detail": "{ \"ok\": true, \"id\": \"building:1\", \"error\": \"\" } step=5",
+      "ok": true
+    },
+    "guide_after_camera_move": {
+      "detail": "2",
+      "ok": true
+    },
+    "guide_after_priority": {
+      "detail": "4",
+      "ok": true
+    },
+    "guide_after_real_select": {
+      "detail": "1",
+      "ok": true
+    },
+    "guide_can_close_anytime": {
+      "detail": "closed",
+      "ok": true
+    },
+    "guide_f1_does_not_mark_seen": {
+      "detail": "seen flag untouched",
+      "ok": true
+    },
+    "guide_f1_help_lists_escape_pause": {
+      "detail": "CONTROLS\n\nLMB: select a colonist\nRMB: mine visible ore, pick up a visible pile, ",
+      "ok": true
+    },
+    "guide_f1_keeps_step": {
+      "detail": "5",
+      "ok": true
+    },
+    "guide_f1_shows_help": {
+      "detail": "F1 in guide",
+      "ok": true
+    },
+    "guide_ore_step_skipped": {
+      "detail": "3",
+      "ok": true
+    },
+    "guide_starts_at_select": {
+      "detail": "0",
+      "ok": true
+    },
+    "help_does_not_advance_guide": {
+      "detail": "5",
+      "ok": true
+    },
+    "help_does_not_claim_right_click_chops": {
+      "detail": "no stale chop claim",
+      "ok": true
+    },
+    "help_enter_returns_to_guide_step": {
+      "detail": "step=5 seen=false",
+      "ok": true
+    },
+    "help_lists_escape_pause": {
+      "detail": "Esc entry",
+      "ok": true
+    },
+    "help_matches_real_controls": {
+      "detail": "real key table",
+      "ok": true
+    },
+    "help_offers_guide_reopen": {
+      "detail": "help entry",
+      "ok": true
+    },
+    "help_reopens_guide": {
+      "detail": "Enter in help",
+      "ok": true
+    },
+    "hidden_tile_no_leak": {
+      "detail": "B 建造   F5 保存   F1 帮助",
+      "ok": true
+    },
+    "hidden_tile_state": {
+      "detail": "0",
+      "ok": true
+    },
+    "hint_bench_names_selection_prerequisite": {
+      "detail": "Finished bench: select a colonist, then R starts research; X demolishes",
+      "ok": true
+    },
+    "hint_demolish_without_selection": {
+      "detail": "X demolishes the building under the cursor",
+      "ok": true
+    },
+    "hint_finished_bench_offers_research": {
+      "detail": "Finished bench: R starts the next research; X demolishes",
+      "ok": true
+    },
+    "hint_finished_bench_without_research": {
+      "detail": "Finished bench: all research is done; X demolishes",
+      "ok": true
+    },
+    "hint_selection_still_required_for_mining": {
+      "detail": "No colonist selected - left click one first",
+      "ok": true
+    },
+    "hint_unfinished_bench_waits": {
+      "detail": "Bench under construction: wait until it is finished before research; X demolishes",
+      "ok": true
+    },
+    "hud_bound": {
+      "detail": "official HUD",
+      "ok": true
+    },
+    "locale_config_file_written": {
+      "detail": "[InterfaceSettings]\n\nLanguage=\"zh_CN\"\n",
+      "ok": true
+    },
+    "locale_saved_to_player_config": {
+      "detail": "InterfaceSettings/Language",
+      "ok": true
+    },
+    "project_theme_has_chinese_fallback": {
+      "detail": "ui_font.tres",
+      "ok": true
+    },
+    "restart_for_guide": {
+      "detail": "issue32_guidance",
+      "ok": true
+    },
+    "tree_context_is_automatic": {
+      "detail": "树木由伐木工作自动砍伐",
+      "ok": true
+    },
+    "unfinished_bench_context": {
+      "detail": "{ \"visible\": true, \"selected\": true, \"ore\": false, \"ground\": false, \"tree\": false, \"building\": true, \"bench\": true, \"bench_complete\": false, \"research_available\": true, \"walkable\": true }",
+      "ok": true
+    },
+    "unfinished_bench_hint_waits": {
+      "detail": "研究台尚未完工：等它完工后才能研究；X 拆除",
+      "ok": true
+    },
+    "unfinished_bench_placed": {
+      "detail": "(-2, -6) { \"ok\": true, \"id\": \"building:2\", \"error\": \"\" }",
+      "ok": true
+    },
+    "unfinished_bench_site_visible": {
+      "detail": "(-2, -6)",
+      "ok": true
+    },
+    "visible_ore_context": {
+      "detail": "hover=(-3, 2) ctx={ \"visible\": true, \"selected\": true, \"ore\": true, \"ground\": false, \"tree\": false, \"building\": false, \"bench\": false, \"walkable\": true } hint=右键点击可见矿脉进行采矿",
+      "ok": true
+    },
+    "visible_ore_exists": {
+      "detail": "(-3, 2)",
+      "ok": true
+    },
+    "visible_pile_context": {
+      "detail": "右键点击物品堆进行拾取",
+      "ok": true
+    },
+    "wall_placed_without_selection": {
+      "detail": "(2, -6) { \"ok\": true, \"id\": \"building:4\", \"error\": \"\" }",
+      "ok": true
+    },
+    "wall_site_visible": {
+      "detail": "(2, -6)",
+      "ok": true
+    },
+    "world_started": {
+      "detail": "issue32_guidance",
+      "ok": true
+    },
+    "zh_architect_menu": {
+      "detail": "2 殖民者   0 建筑\n研究： 深层钻探 0%\nColonist0  -  空闲\n暂时没有事可做\n工作：全部关闭\n建筑菜单：1-9 选择，Tab 分类，Enter 确认，B/Esc 关闭\n建筑菜单\n分类：结构 * | 功能\n[1] 木门   3 木材  5s   < 已选中\n[2] 木墙   2 木材  4s\n已选：",
+      "ok": true
+    },
+    "zh_colony_and_research": {
+      "detail": "2 殖民者   0 建筑\n研究： 深层钻探 0%\nColonist0  -  空闲\n暂时没有事可做\n工作：全部关闭\n右键点击空地移动选中的殖民者\n欢迎来到边疆\n\n第 1 步 / 共 7 步：选择殖民者\n左键点击殖民者以选中。\n\nEnter：",
+      "ok": true
+    },
+    "zh_guide_real_steps": {
+      "detail": "欢迎来到边疆\n\n第 1 步 / 共 7 步：选择殖民者\n左键点击殖民者以选中。\n\nEnter：关闭   F1：操作说明   N：跳过采矿",
+      "ok": true
+    },
+    "zh_help": {
+      "detail": "Chinese help",
+      "ok": true
+    },
+    "zh_help_lists_escape_pause": {
+      "detail": "Esc entry",
+      "ok": true
+    },
+    "zh_help_no_english_header": {
+      "detail": "no mixed header",
+      "ok": true
+    },
+    "zh_job_and_item_names": {
+      "detail": "names from CSV",
+      "ok": true
+    },
+    "zh_placement_reason": {
+      "detail": "2 殖民者   1 建筑\n研究： 深层钻探 0%\nColonist0  -  空闲\n暂时没有事可做\n工作：全部关闭\n建筑工地\n木墙  building:1\n   0/2 木材   0%   等待材料\n放置中：左键放置，右键 / Esc 返回，B 关闭\n正在放置 木墙（wood_wall）\n正在放置 wood_wall 于 (1,-7)   受阻：占地与建筑“building:1”在 (1,-7) ",
+      "ok": true
+    },
+    "zh_placement_setup": {
+      "detail": "{ \"ok\": true, \"id\": \"building:1\", \"error\": \"\" }",
+      "ok": true
+    }
+  },
+  "mode": "full",
+  "ok": true
+}

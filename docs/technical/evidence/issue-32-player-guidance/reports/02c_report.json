@@ -646,7 +646,7 @@
       "ok": true
     },
     "research_progress_kept": {
-      "detail": "0.400 kept",
+      "detail": "0.200 kept",
       "ok": true
     },
     "research_repeat_rejected": {
@@ -686,7 +686,7 @@
       "ok": true
     },
     "save_chunks_present": {
-      "detail": "13 chunks",
+      "detail": "11 chunks",
       "ok": true
     },
     "save_clears_colony_dirty": {
@@ -782,7 +782,7 @@
       "ok": true
     },
     "view_signature_distinguishes_slots": {
-      "detail": "-9223371912149727455|2|building:1:research_bench:10,10:complete vs -9223371906193815144|2|building:1:research_bench:16,10:complete",
+      "detail": "-9223371912166504673|2|building:1:research_bench:10,10:complete vs -9223371906210592360|2|building:1:research_bench:16,10:complete",
       "ok": true
     },
     "view_slot_a_built": {

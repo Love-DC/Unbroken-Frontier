@@ -20,8 +20,15 @@ RMB: mi
 [PASS] dynamic_labels_use_project_theme 6 labels
 [PASS] project_theme_has_chinese_fallback ui_font.tres
 [PASS] help_matches_real_controls real key table
+[PASS] help_lists_escape_pause Esc entry
 [PASS] help_does_not_claim_right_click_chops no stale chop claim
 [PASS] help_offers_guide_reopen help entry
+[PASS] hint_unfinished_bench_waits Bench under construction: wait until it is finished before research; X demolishes
+[PASS] hint_finished_bench_without_research Finished bench: all research is done; X demolishes
+[PASS] hint_bench_names_selection_prerequisite Finished bench: select a colonist, then R starts research; X demolishes
+[PASS] hint_finished_bench_offers_research Finished bench: R starts the next research; X demolishes
+[PASS] hint_demolish_without_selection X demolishes the building under the cursor
+[PASS] hint_selection_still_required_for_mining No colonist selected - left click one first
 [PASS] zh_colony_and_research 2 殖民者   0 建筑
 研究： 深层钻探 0%
 Colonist0  -  空闲
@@ -35,6 +42,7 @@ Colonist0  -  空闲
 
 Enter：
 [PASS] zh_help Chinese help
+[PASS] zh_help_lists_escape_pause Esc entry
 [PASS] zh_help_no_english_header no mixed header
 [PASS] zh_guide_real_steps 欢迎来到边疆
 
@@ -65,7 +73,7 @@ Colonist0  -  空闲
    0/2 木材   0%   等待材料
 放置中：左键放置，右键 / Esc 返回，B 关闭
 正在放置 木墙（wood_wall）
-正在放置 wood_wall 于 (-2,-2)   受阻：占地与建筑“building:1”在 (-2,-2
+正在放置 wood_wall 于 (1,-7)   受阻：占地与建筑“building:1”在 (1,-7) 
 [PASS] locale_saved_to_player_config InterfaceSettings/Language
 [PASS] locale_config_file_written [InterfaceSettings]
 
@@ -78,6 +86,22 @@ Language="zh_CN"
 [PASS] visible_pile_context 右键点击物品堆进行拾取
 [PASS] tree_context_is_automatic 树木由伐木工作自动砍伐
 [PASS] architect_menu_context 建筑菜单：1-9 选择，Tab 分类，Enter 确认，B/Esc 关闭
+[PASS] unfinished_bench_placed (-2, -6) { "ok": true, "id": "building:2", "error": "" }
+[PASS] unfinished_bench_site_visible (-2, -6)
+[PASS] unfinished_bench_context { "visible": true, "selected": true, "ore": false, "ground": false, "tree": false, "building": true, "bench": true, "bench_complete": false, "research_available": true, "walkable": true }
+[PASS] unfinished_bench_hint_waits 研究台尚未完工：等它完工后才能研究；X 拆除
+[PASS] finished_bench_placed (0, -6) { "ok": true, "id": "building:3", "error": "" }
+[PASS] finished_bench_site_visible (0, -6)
+[PASS] finished_bench_context { "visible": true, "selected": true, "ore": false, "ground": false, "tree": false, "building": true, "bench": true, "bench_complete": true, "research_available": true, "walkable": false }
+[PASS] finished_bench_hint_offers_research 完工研究台：R 开始下一项研究，X 拆除
+[PASS] bench_context_without_colonist { "visible": true, "selected": false, "ore": false, "ground": false, "tree": false, "building": true, "bench": true, "bench_complete": true, "research_available": true, "walkable": false }
+[PASS] bench_hint_names_selection_prerequisite 研究台已完工：先选中殖民者，再按 R 开始研究；X 拆除
+[PASS] wall_placed_without_selection (2, -6) { "ok": true, "id": "building:4", "error": "" }
+[PASS] wall_site_visible (2, -6)
+[PASS] building_demolish_hint_without_colonist X 拆除光标下的建筑
+[PASS] all_research_completed []
+[PASS] exhausted_bench_context { "visible": true, "selected": false, "ore": false, "ground": false, "tree": false, "building": true, "bench": true, "bench_complete": true, "research_available": false, "walkable": false }
+[PASS] exhausted_bench_hint_has_no_research 研究台已完工：所有研究已完成；X 拆除
 [PASS] restart_for_guide issue32_guidance
 [PASS] guide_starts_at_select 0
 [PASS] guide_after_real_select 1
@@ -85,7 +109,16 @@ Language="zh_CN"
 [PASS] guide_ore_step_skipped 3
 [PASS] guide_after_priority 4
 [PASS] guide_after_blueprint { "ok": true, "id": "building:1", "error": "" } step=5
+[PASS] guide_f1_shows_help F1 in guide
+[PASS] guide_f1_keeps_step 5
+[PASS] guide_f1_does_not_mark_seen seen flag untouched
+[PASS] guide_f1_help_lists_escape_pause CONTROLS
+
+LMB: select a colonist
+RMB: mine visible ore, pick up a visible pile, 
+[PASS] help_enter_returns_to_guide_step step=5 seen=false
 [PASS] help_does_not_advance_guide 5
 [PASS] help_reopens_guide Enter in help
 [PASS] guide_can_close_anytime closed
-[ISSUE32_RESULT] ok=true passed=37/37 mode=full
+[PASS] dismiss_marks_seen seen after dismiss
+[ISSUE32_RESULT] ok=true passed=67/67 mode=full

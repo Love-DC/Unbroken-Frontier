@@ -1,7 +1,7 @@
 {
   "checks": {
     "bench_blueprint_placed_by_input": {
-      "detail": "(-11, -4)",
+      "detail": "(-4, 11)",
       "ok": true
     },
     "bench_finished": {
@@ -25,7 +25,7 @@
       "ok": true
     },
     "door_blueprint_placed_by_input": {
-      "detail": "(-12, -5)",
+      "detail": "(-5, 10)",
       "ok": true
     },
     "door_finished": {
@@ -53,7 +53,7 @@
       "ok": true
     },
     "hud_names_the_wood_on_the_ground": {
-      "detail": "cursor over (-13, -6)",
+      "detail": "cursor over (-6, 9)",
       "ok": true
     },
     "materials_reach_the_site": {
@@ -137,7 +137,7 @@
       "ok": true
     },
     "tree_chopped_into_wood": {
-      "detail": "wood at (-13, -6)",
+      "detail": "wood at (-6, 9)",
       "ok": true
     },
     "tree_visible": {
@@ -153,7 +153,7 @@
       "ok": true
     },
     "wall_landed_where_clicked": {
-      "detail": "asked (-13, -5), colony says (-13, -5)",
+      "detail": "asked (-6, 10), colony says (-6, 10)",
       "ok": true
     },
     "wall_now_blocks": {
@@ -172,14 +172,14 @@
   "completed": true,
   "expected": {
     "door_tile": [
-      -12,
-      -5
+      -5,
+      10
     ],
     "research_seconds": 1.0,
     "wall": "building:1",
     "wall_tile": [
-      -13,
-      -5
+      -6,
+      10
     ]
   },
   "mode": "full",

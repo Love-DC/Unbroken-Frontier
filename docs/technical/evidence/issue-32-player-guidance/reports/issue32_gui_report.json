@@ -1,7 +1,7 @@
 {
   "checks": {
     "i32_architect_menu_visible": {
-      "detail": "2 colonists   0 buildings\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n42%\nJobs: mining 4, chopping 3, hauling 2, building 1\nArchitect menu: 1-9 pick, Ta",
+      "detail": "2 colonists   0 buildings\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n37%\nJobs: mining 4, chopping 3, hauling 2, building 1\nArchitect menu: 1-9 pick, Ta",
       "ok": true
     },
     "i32_camera_key": {
@@ -16,6 +16,10 @@
       "detail": "res://scenes/game/colony_world.tscn",
       "ok": true
     },
+    "i32_first_entry_guide_visible": {
+      "detail": "step=0",
+      "ok": true
+    },
     "i32_fog_no_leak": {
       "detail": "B build   F5 save   F1 help",
       "ok": true
@@ -24,24 +28,32 @@
       "detail": "carried 0->0 toast=No building under the cursor",
       "ok": true
     },
+    "i32_guide_closes_after_enter": {
+      "detail": "closed",
+      "ok": true
+    },
+    "i32_guide_f1_opens_help": {
+      "detail": "F1 detour",
+      "ok": true
+    },
     "i32_h_c_toggle_jobs": {
       "detail": "haul 2->0 build 1->0",
+      "ok": true
+    },
+    "i32_help_enter_returns_to_guide": {
+      "detail": "step=0",
       "ok": true
     },
     "i32_help_is_visible": {
       "detail": "CONTROLS\n\nLMB: select a colonist\nRMB: mine visible ore, pick up a visible pile, or move\nB: Architect menu - 1-9 pick, Tab category, Enter ch",
       "ok": true
     },
-    "i32_help_reopens_guide": {
-      "detail": "Enter in help",
-      "ok": true
-    },
     "i32_illegal_reason_visible": {
-      "detail": "2 colonists   1 building\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n5%\nJobs: mining 4, chopping 3, hauling 2, building 1\nBUILD SITES\nWood Wall  building:1\n   0/2 wood   0%   Waiting for materials\nPlacing: left c",
+      "detail": "2 colonists   1 building\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n2%\nJobs: mining 4, chopping 3, hauling 2, building 1\nBUILD SITES\nWood Wall  building:1\n   0/2 wood   0%   Waiting for materials\nPlacing: left c",
       "ok": true
     },
     "i32_legal_hint": {
-      "detail": "2 colonists   0 buildings\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n76%\nJobs: mining 4, chopping 3, hauling 2, building 1\nPlacing: left click place, r",
+      "detail": "2 colonists   0 buildings\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n72%\nJobs: mining 4, chopping 3, hauling 2, building 1\nPlacing: left click place, r",
       "ok": true
     },
     "i32_load_toast_en": {
@@ -77,7 +89,7 @@
       "ok": true
     },
     "i32_placing_by_number_key": {
-      "detail": "2 colonists   0 buildings\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n54%\nJobs: mining 4, chopping 3, hauling 2, building 1\nPlacing: left click place, r",
+      "detail": "2 colonists   0 buildings\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n52%\nJobs: mining 4, chopping 3, hauling 2, building 1\nPlacing: left click place, r",
       "ok": true
     },
     "i32_rmb_mine_keeps_world": {
