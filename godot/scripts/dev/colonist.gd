@@ -62,6 +62,8 @@ var work_progress: float = 0.0
 const WORK_NONE: String = ""
 const WORK_MINE: String = "mine"
 const WORK_RESEARCH: String = "research"
+## Issue #34-A: a chop cycle consumes one mature tree and deposits wood.log.
+const WORK_CHOP: String = "chop"
 var work_kind: String = WORK_NONE
 var work_building_id: String = ""
 var work_tech: String = ""
@@ -232,7 +234,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 	if tiles.is_empty():
 		path_failure = "empty work path"
 		return false
-	if kind != WORK_MINE and kind != WORK_RESEARCH:
+	if kind != WORK_MINE and kind != WORK_RESEARCH and kind != WORK_CHOP:
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()

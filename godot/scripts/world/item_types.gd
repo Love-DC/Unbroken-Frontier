@@ -15,6 +15,9 @@ const SCHEMA_VERSION: int = 1
 const ID_IRON_ORE: String = "ore.iron"
 const ID_COPPER_ORE: String = "ore.copper"
 const ID_PLANT_MATERIAL: String = "plant.material"
+## Issue #34-A: felled trees produce real logs. This is a distinct storage id;
+## `plant.material` remains the generic wild-vegetation harvest product.
+const ID_WOOD_LOG: String = "wood.log"
 
 const MAX_STACK_COUNT: int = 255
 
@@ -28,7 +31,8 @@ const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 static func is_valid_id(item_type_id: Variant) -> bool:
 	if not (item_type_id is String):
 		return false
-	return item_type_id == ID_IRON_ORE or item_type_id == ID_COPPER_ORE or item_type_id == ID_PLANT_MATERIAL
+	return item_type_id == ID_IRON_ORE or item_type_id == ID_COPPER_ORE \
+		or item_type_id == ID_PLANT_MATERIAL or item_type_id == ID_WOOD_LOG
 
 
 static func is_valid_count(count: Variant) -> bool:
@@ -53,4 +57,17 @@ static func plant_output(taken: float) -> int:
 	if not is_finite(taken) or taken <= 0.0:
 		return 0
 	var produced: int = int(floor(taken * PLANT_MATERIAL_PER_BIOMASS))
+	return clampi(produced, 0, 1_000_000)
+
+
+## Issue #34-A: integer logs from a tree's growth byte. A mature tree (growth
+## 70..100) yields 4..5 logs; a cut stump regrows before it can be felled again,
+## so the same tree cannot be harvested twice in one cycle.
+const WOOD_LOG_PER_GROWTH: float = 0.05
+
+
+static func wood_output(growth: float) -> int:
+	if not is_finite(growth) or growth <= 0.0:
+		return 0
+	var produced: int = int(floor(growth * WOOD_LOG_PER_GROWTH))
 	return clampi(produced, 0, 1_000_000)

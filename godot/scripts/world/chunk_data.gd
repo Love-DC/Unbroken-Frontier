@@ -6,6 +6,8 @@ const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
+const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 
 ## Vector2i is int32 on every platform. A value outside this range cannot be
 ## represented, so it must be rejected rather than wrapped/truncated into a
@@ -52,6 +54,20 @@ var plant_next_slice: float = -1.0
 ## layer only reads it, because "corrupted ground has no plants" is a rule that
 ## has to hold from the first day the plants exist.
 var corruption: PackedByteArray = PackedByteArray()
+## Issue #34-A tree overlay. Four parallel channels, one entry per cell, same
+## determinism/slot-isolation rules as the plant layer. `tree_id == 0` means no
+## tree: a felled individual leaves no stump, no roots and no clock behind, so a
+## chop can never be "refreshed" by the growth pass.
+var tree_id: PackedInt64Array = PackedInt64Array()
+var tree_growth: PackedByteArray = PackedByteArray()
+var tree_roots: PackedByteArray = PackedByteArray()
+var tree_updated: PackedFloat32Array = PackedFloat32Array()
+## World time of the next UNPROCESSED tree dispersal slice. -1 means "never
+## simulated": the chunk is the t=0 baseline and the first catch-up replays the
+## whole history of the area. The cursor is persisted with the chunk, so a reload
+## continues the replay instead of skipping every slice that ran while the chunk
+## was unloaded.
+var tree_next_slice: float = -1.0
 var modified: bool = false
 ## Independent "the ecology channels differ from the deterministic baseline"
 ## flag. It is deliberately NOT `modified`: `modified` means "this chunk carries a
@@ -87,6 +103,10 @@ func _init(coord_: Vector2i = Vector2i.ZERO) -> void:
 	plant_flags.resize(CELL_COUNT)
 	plant_updated.resize(CELL_COUNT)
 	corruption.resize(CELL_COUNT)
+	tree_id.resize(CELL_COUNT)
+	tree_growth.resize(CELL_COUNT)
+	tree_roots.resize(CELL_COUNT)
+	tree_updated.resize(CELL_COUNT)
 
 func hash_tiles() -> String:
 	var ctx := HashingContext.new()
@@ -573,6 +593,11 @@ func serialize_v1_compat() -> Dictionary:
 ## Compatibility fixture writer for v2/v3 chunk shape (old ground ore pair,
 ## no item stacks). A v1 record with these additive channels is a deliberate
 ## compatibility fixture, not the historical v1 format; see serialize_v1_compat().
+##
+## A v2/v3 record predates Issue #34, so it also carries no tree channel: the
+## root marker of such a file cannot name trees, and the loader refuses half a
+## tree record. Emitting the current tree channel here would make the "old"
+## fixture a file the old build could never have written.
 func serialize_v3_compat() -> Dictionary:
 	var record: Dictionary = serialize()
 	record.erase("item_stacks")
@@ -580,7 +605,7 @@ func serialize_v3_compat() -> Dictionary:
 	record.erase("item_next_ordinal")
 	record["ground_ore_ids_b64"] = Marshalls.raw_to_base64(ground_ore_ids)
 	record["ground_ore_counts_b64"] = Marshalls.raw_to_base64(ground_ore_counts)
-	return record
+	return TreeEcologyScript.strip_tree_channel(record)
 
 
 ## Sparse record for a chunk that has no terrain edit: only the ecology payload
@@ -662,6 +687,38 @@ func is_corrupted(local: Vector2i) -> bool:
 	return idx >= 0 and int(corruption[idx]) != 0
 
 
+## --- Issue #34-A tree overlay ----------------------------------------------
+
+func has_tree(local: Vector2i) -> bool:
+	var idx: int = _cell_index(local)
+	return idx >= 0 and int(tree_id[idx]) != TreeTypesScript.TREE_NONE
+
+
+func get_tree_id(local: Vector2i) -> int:
+	var idx: int = _cell_index(local)
+	return TreeTypesScript.TREE_NONE if idx < 0 else int(tree_id[idx])
+
+
+func get_tree_growth(local: Vector2i) -> int:
+	var idx: int = _cell_index(local)
+	return 0 if idx < 0 else int(tree_growth[idx])
+
+
+func get_tree_roots(local: Vector2i) -> bool:
+	var idx: int = _cell_index(local)
+	return idx >= 0 and (int(tree_roots[idx]) & TreeTypesScript.FLAG_ROOTS) != 0
+
+
+func get_tree_updated(local: Vector2i) -> float:
+	var idx: int = _cell_index(local)
+	return 0.0 if idx < 0 else float(tree_updated[idx])
+
+
+func tree_stable_key(local: Vector2i) -> String:
+	var origin: Vector2i = ChunkCoordsScript.chunk_to_world_origin(coord)
+	return TreeTypesScript.stable_key(origin.x + local.x, origin.y + local.y)
+
+
 ## Clear every ecology channel. Used when a version 1 record is migrated: the
 ## baseline is rebuilt from the generator afterwards, so the chunk is never left
 ## with a half-populated plant layer.
@@ -671,6 +728,11 @@ func reset_ecology() -> void:
 	plant_flags.fill(0)
 	plant_updated.fill(0.0)
 	corruption.fill(0)
+	tree_id.fill(0)
+	tree_growth.fill(0)
+	tree_roots.fill(0)
+	tree_updated.fill(0.0)
+	tree_next_slice = -1.0
 	plant_next_slice = -1.0
 	ecology_dirty = false
 
@@ -695,6 +757,9 @@ func serialize_ecology() -> Dictionary:
 		"plants": plants,
 		"corrupted": corrupted,
 		"next_slice": plant_next_slice,
+		"tree_version": TreeTypesScript.SCHEMA_VERSION,
+		"tree_cursor": tree_next_slice,
+		"trees": TreeEcologyScript.serialize_trees(self),
 	}
 
 
@@ -705,12 +770,104 @@ func serialize_ecology() -> Dictionary:
 ## the schema limit, roots/updated time inside range, and -- most important --
 ## no cell that is both corrupted and vegetated. A payload that violates that
 ## last one is corruption, not a save to salvage.
-func deserialize_ecology(record: Variant) -> bool:
+## `legacy_trees` couples this payload to the ROOT marker, not to whatever this
+## particular record happens to contain:
+##   true  -> pre-tree save: none of `tree_version`, `tree_cursor`, `trees`.
+##   false -> current save: `tree_version` + `trees` required, `tree_cursor`
+##            required by version 2 and forbidden by version 1.
+##   null  -> standalone/legacy callers auto-detect, but a half-present pair is
+##            still rejected. WorldSave always passes an explicit boolean.
+##
+## `saved_world_time` is the file's own world time. It is the explicit migration
+## input for a version 1 tree payload, which recorded trees but no dispersal
+## cursor: the replay must restart at the save moment, not at t=0 (that would
+## re-derive a history the player already lived through) and not at `now` (that
+## would skip every slice between the save and this load).
+##
+## `root_tree_version` is the root marker (0 = absent). A chunk record must use
+## exactly the format its root declares; a mixed file is refused instead of being
+## silently reinterpreted.
+func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
+		saved_world_time: float = -1.0, root_tree_version: int = 0) -> bool:
 	if not (record is Dictionary):
 		return false
 	var payload: Dictionary = record as Dictionary
 	var version: Variant = _integral(payload.get("version", null))
 	if version == null or int(version) != PlantEcologyScript.SCHEMA_VERSION:
+		return false
+	var has_tree_version: bool = payload.has("tree_version")
+	var has_trees: bool = payload.has("trees")
+	var has_tree_cursor: bool = payload.has("tree_cursor")
+	# The tree channel is all-or-nothing, and it is coupled to the root marker.
+	# Half a record (a version with no trees, or trees with no version) is
+	# corruption under any root, never a legacy shape.
+	if has_tree_version != has_trees:
+		return false
+	if legacy_trees is bool:
+		if bool(legacy_trees):
+			# A pre-tree root means the file predates trees: its chunks cannot
+			# carry a tree channel at all. Accepting one here would let a file
+			# with a stripped root marker silently resurrect a felled forest.
+			if has_tree_version or has_tree_cursor:
+				return false
+		elif not has_tree_version:
+			# A current root owes every chunk record the tree channel. Missing
+			# tree data is a broken save, never an excuse to empty the forest of
+			# a world that was saved with trees.
+			return false
+	var carries_trees: bool = has_tree_version and has_trees
+	var tree_cursor: float = -1.0
+	if carries_trees:
+		var tree_version: Variant = _integral(payload.get("tree_version"))
+		if tree_version == null:
+			return false
+		if int(tree_version) != TreeTypesScript.SCHEMA_VERSION \
+				and int(tree_version) != TreeTypesScript.LEGACY_SCHEMA_VERSION:
+			return false
+		if root_tree_version > 0 and int(tree_version) != root_tree_version:
+			return false
+		if int(tree_version) == TreeTypesScript.SCHEMA_VERSION:
+			# A cursor is mandatory in the current format. Treating a missing
+			# one as "a chunk with no history" would replay the world from the
+			# origin over a forest that was already simulated -- the save would
+			# quietly become a different world.
+			if not has_tree_cursor:
+				return false
+			var raw_cursor: Variant = payload.get("tree_cursor")
+			if not (raw_cursor is int or raw_cursor is float):
+				return false
+			tree_cursor = float(raw_cursor)
+			if not is_finite(tree_cursor) or tree_cursor < -1.0:
+				return false
+			# -1 is the documented "never simulated" sentinel. Anything else has
+			# to be a real cursor, and a real cursor has exactly two properties
+			# the replay loop depends on:
+			#
+			#   1. it sits on a slice boundary. catch_up() advances by exactly
+			#      one interval, so an off-grid cursor would make the next
+			#      `cursor + INTERVAL` miss the grid and shift the salt of every
+			#      following slice -- the same world would replant differently.
+			#   2. it is not ahead of the moment the file was written. A chunk
+			#      saved at t=100 carrying cursor=400 claims to have already
+			#      simulated (100, 400]; loading it would skip that history
+			#      instead of replaying it, which is exactly the defect the
+			#      cursor exists to prevent.
+			if tree_cursor != -1.0:
+				if tree_cursor < 0.0:
+					return false
+				if absf(TreeTypesScript.slice_boundary(tree_cursor) - tree_cursor) \
+						> TreeEcologyScript.TIME_EPSILON:
+					return false
+				if is_finite(saved_world_time) and saved_world_time >= 0.0 \
+						and tree_cursor > saved_world_time + TreeEcologyScript.TIME_EPSILON:
+					return false
+		else:
+			# Version 1 never carried a cursor. A v1 record that has one is a
+			# half-migrated file, not a legal old save.
+			if has_tree_cursor:
+				return false
+			tree_cursor = TreeEcologyScript.legacy_cursor(payload.get("trees"), saved_world_time)
+	elif has_tree_cursor:
 		return false
 
 	var raw_next: Variant = payload.get("next_slice", -1.0)
@@ -790,6 +947,18 @@ func deserialize_ecology(record: Variant) -> bool:
 		flags[idx] = cell_flags
 		updated[idx] = cell_updated
 
+	# Pass the validated corruption array, not this instance's older one, so
+	# both channels are checked against the same record before anything is
+	# assigned. A pre-tree record is explicitly emptied here; WorldSave then
+	# rebuilds exactly the cells its own saved corruption and terrain allow.
+	if carries_trees:
+		if not TreeEcologyScript.deserialize_trees(self, payload.get("trees"), corrupted):
+			return false
+		tree_next_slice = tree_cursor
+	else:
+		for i in CELL_COUNT:
+			TreeEcologyScript.clear_tree(self, i)
+		tree_next_slice = -1.0
 	plant_type = types
 	plant_biomass = biomass
 	plant_flags = flags
@@ -851,7 +1020,9 @@ static func coord_from_record(record: Variant) -> Variant:
 ## Ground inventory: a record with `item_stacks` is the v4 authority and must
 ## NOT carry the old `ground_ore_*_b64` pair; a record with the old pair (v1-v3)
 ## is migrated into `m:` stacks. Carrying both is refused.
-func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool = true) -> bool:
+func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool = true,
+		legacy_trees: Variant = null, saved_world_time: float = -1.0,
+		root_tree_version: int = 0) -> bool:
 	if not (data is Dictionary):
 		return false
 	var record: Dictionary = data as Dictionary
@@ -972,7 +1143,8 @@ func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool 
 	# caller rebuilds the deterministic baseline (version 1/2/3 records written
 	# before the plant layer existed).
 	if record.has("ecology"):
-		if not deserialize_ecology(record.get("ecology")):
+		if not deserialize_ecology(record.get("ecology"), legacy_trees,
+				saved_world_time, root_tree_version):
 			return false
 	elif with_ecology:
 		return false

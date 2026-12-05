@@ -1,0 +1,39 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE34A_CHECK] migration_chunks_loaded=true 
+[ISSUE34A_CHECK] migration_chunk_resident=true 
+[ISSUE34A_CHECK] migration_runtime_corruption=true { "ok": true, "cells": 25, "plants_cleared": 2, "trees_cleared": 0, "biomass_lost": 39.0383453369141, "dropped": 0, "chunks": [{ "key": "0,0", "coord": [0, 0], "cells": 25, "plants_cleared": 2, "trees_cleared": 0 }], "chunk_count": 1 }
+[ISSUE34A_CHECK] migration_terrain_edited=true tile=(8, 8) id=2
+[ISSUE34A_CHECK] migration_ground_item_added=true wood.log x3
+[ISSUE34A_CHECK] migration_ore_added=true ore=1 remaining=7
+[ISSUE34A_CHECK] migration_plant_added=true wild biomass=4
+[ISSUE34A_CHECK] migration_v4_saved=true 
+[ISSUE34A_CHECK] migration_root_was_current=true tree_version=2
+[ISSUE34A_CHECK] migration_has_full_chunk=true chunks=6
+[ISSUE34A_CHECK] migration_tree_fields_stripped=true root + every chunk ecology
+[ISSUE34A_CHECK] migration_legacy_file_written=true pre-tree v4 file
+[ISSUE34A_CHECK] migration_load_ok=true 
+[ISSUE34A_CHECK] migration_flagged_legacy_trees=true legacy_trees=true
+[ISSUE34A_CHECK] migration_chunk_restored=true key=0,0
+[ISSUE34A_CHECK] migration_saved_corruption_intact=true corruption=1 tree=0
+[ISSUE34A_CHECK] migration_saved_terrain_intact=true terrain=2 tree=0
+[ISSUE34A_CHECK] migration_no_residual_on_blocked_cells=true all blocked cells empty
+[ISSUE34A_CHECK] migration_clean_forest_has_trees=true trees=55
+[ISSUE34A_CHECK] migration_corruption_stays_tree_free=true trees=0
+[ISSUE34A_CHECK] migration_ground_items_preserved=true wood=3
+[ISSUE34A_CHECK] migration_ore_preserved=true id=1 remaining=7
+[ISSUE34A_CHECK] migration_plant_preserved=true species=1 biomass=4.0
+[ISSUE34A_CHECK] migration_exploration_preserved=true chunks=6
+[ISSUE34A_CHECK] migration_world_time_preserved=true time=0.95364533333333
+[ISSUE34A_CHECK] v1_migration_fixture_written=true chunks=6
+[ISSUE34A_CHECK] v1_migration_load_ok=true 
+[ISSUE34A_CHECK] v1_migration_keeps_saved_trees=true key=-1,0
+[ISSUE34A_CHECK] v1_migration_adopts_exactly_the_saved_trees=true saved=101 adopted=101
+[ISSUE34A_CHECK] v1_migration_cursor_from_save_time=true cursor=600.0 expected=600.0
+[ISSUE34A_CHECK] v1_migration_marks_chunk_for_upgrade=true dirty=true
+[ISSUE34A_CHECK] v1_migration_no_tree_on_blocked_cells=true corrupted/non-forest empty
+[ISSUE34A_CHECK] v1_migration_reports_current_schema=true saved=1 current=2
+[ISSUE34A_RESULT] mode=migration ok=true passed=33 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
+
+exit=0

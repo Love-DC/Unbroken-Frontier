@@ -1,0 +1,90 @@
+ERROR: [WorldSave:issue34a_bad_missing_trees] load failed: modified_chunks[0] ecology payload is missing or invalid
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:523)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1428)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: [WorldSave:issue34a_bad_only_tree_version] load failed: modified_chunks[0] ecology payload is missing or invalid
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:523)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1429)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: [WorldSave:issue34a_bad_only_trees] load failed: modified_chunks[0] ecology payload is missing or invalid
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:523)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1430)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: [WorldSave:issue34a_bad_missing_cursor] load failed: modified_chunks[0] ecology payload is missing or invalid
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:523)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1431)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: [WorldSave:issue34a_bad_chunk_version_mismatch] load failed: modified_chunks[0] ecology payload is missing or invalid
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:523)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1432)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: [WorldSave:issue34a_bad_legacy_root_with_trees] load failed: modified_chunks[0] ecology payload is missing or invalid
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:523)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1433)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: [WorldSave:issue34a_bad_root_version_mismatch] load failed: tree version mismatch: 999 (expected 1 or 2)
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:468)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1434)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: [WorldSave:issue34a_bad_tree_without_ecology_marker] load failed: tree_version in a save without an ecology marker
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:476)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1435)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: [WorldSave:issue34a_bad_v1_root_with_v2_chunks] load failed: modified_chunks[0] ecology payload is missing or invalid
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:523)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1436)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: [WorldSave:issue34a_bad_v1_chunk_with_cursor] load failed: modified_chunks[0] ecology payload is missing or invalid
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:523)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1437)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: [WorldSave:issue34a_bad_v1_chunk_missing_trees] load failed: modified_chunks[0] ecology payload is missing or invalid
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:523)
+       [2] _negative_schema (res://scripts/dev/tree_loop_driver.gd:1492)
+       [3] _schema_checks (res://scripts/dev/tree_loop_driver.gd:1438)
+       [4] _wait_until (res://scripts/dev/tree_loop_driver.gd:116)
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

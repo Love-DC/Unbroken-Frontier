@@ -1,0 +1,44 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE34A_CHECK] schema_chunks_loaded=true 
+[ISSUE34A_CHECK] schema_chunk_resident=true 
+[ISSUE34A_CHECK] schema_valid_save_written=true 
+[ISSUE34A_CHECK] schema_root_current=true tree_version=2
+[ISSUE34A_CHECK] schema_valid_save_loads=true ok=true key=-1,0 trees=101
+[ISSUE34A_CHECK] schema_bad_written_missing_trees=true issue34a_bad_missing_trees
+[ISSUE34A_CHECK] schema_reject_missing_trees=true modified_chunks[0] ecology payload is missing or invalid
+[ISSUE34A_CHECK] schema_no_partial_missing_trees=true chunks=1
+[ISSUE34A_CHECK] schema_bad_written_only_tree_version=true issue34a_bad_only_tree_version
+[ISSUE34A_CHECK] schema_reject_only_tree_version=true modified_chunks[0] ecology payload is missing or invalid
+[ISSUE34A_CHECK] schema_no_partial_only_tree_version=true chunks=1
+[ISSUE34A_CHECK] schema_bad_written_only_trees=true issue34a_bad_only_trees
+[ISSUE34A_CHECK] schema_reject_only_trees=true modified_chunks[0] ecology payload is missing or invalid
+[ISSUE34A_CHECK] schema_no_partial_only_trees=true chunks=1
+[ISSUE34A_CHECK] schema_bad_written_missing_cursor=true issue34a_bad_missing_cursor
+[ISSUE34A_CHECK] schema_reject_missing_cursor=true modified_chunks[0] ecology payload is missing or invalid
+[ISSUE34A_CHECK] schema_no_partial_missing_cursor=true chunks=1
+[ISSUE34A_CHECK] schema_bad_written_chunk_version_mismatch=true issue34a_bad_chunk_version_mismatch
+[ISSUE34A_CHECK] schema_reject_chunk_version_mismatch=true modified_chunks[0] ecology payload is missing or invalid
+[ISSUE34A_CHECK] schema_no_partial_chunk_version_mismatch=true chunks=1
+[ISSUE34A_CHECK] schema_bad_written_legacy_root_with_trees=true issue34a_bad_legacy_root_with_trees
+[ISSUE34A_CHECK] schema_reject_legacy_root_with_trees=true modified_chunks[0] ecology payload is missing or invalid
+[ISSUE34A_CHECK] schema_no_partial_legacy_root_with_trees=true chunks=1
+[ISSUE34A_CHECK] schema_bad_written_root_version_mismatch=true issue34a_bad_root_version_mismatch
+[ISSUE34A_CHECK] schema_reject_root_version_mismatch=true tree version mismatch: 999 (expected 1 or 2)
+[ISSUE34A_CHECK] schema_no_partial_root_version_mismatch=true chunks=1
+[ISSUE34A_CHECK] schema_bad_written_tree_without_ecology_marker=true issue34a_bad_tree_without_ecology_marker
+[ISSUE34A_CHECK] schema_reject_tree_without_ecology_marker=true tree_version in a save without an ecology marker
+[ISSUE34A_CHECK] schema_no_partial_tree_without_ecology_marker=true chunks=1
+[ISSUE34A_CHECK] schema_bad_written_v1_root_with_v2_chunks=true issue34a_bad_v1_root_with_v2_chunks
+[ISSUE34A_CHECK] schema_reject_v1_root_with_v2_chunks=true modified_chunks[0] ecology payload is missing or invalid
+[ISSUE34A_CHECK] schema_no_partial_v1_root_with_v2_chunks=true chunks=1
+[ISSUE34A_CHECK] schema_bad_written_v1_chunk_with_cursor=true issue34a_bad_v1_chunk_with_cursor
+[ISSUE34A_CHECK] schema_reject_v1_chunk_with_cursor=true modified_chunks[0] ecology payload is missing or invalid
+[ISSUE34A_CHECK] schema_no_partial_v1_chunk_with_cursor=true chunks=1
+[ISSUE34A_CHECK] schema_bad_written_v1_chunk_missing_trees=true issue34a_bad_v1_chunk_missing_trees
+[ISSUE34A_CHECK] schema_reject_v1_chunk_missing_trees=true modified_chunks[0] ecology payload is missing or invalid
+[ISSUE34A_CHECK] schema_no_partial_v1_chunk_missing_trees=true chunks=1
+[ISSUE34A_RESULT] mode=schema ok=true passed=38 failed=0 exit=0 head=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
+
+exit=0

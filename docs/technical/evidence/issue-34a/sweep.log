@@ -1,0 +1,15 @@
+APPDATA=E:/UF-issue34A/.workbuddy/tmp/ev-appdata-r5
+PROJ=E:/UF-issue34A/godot
+OUT=E:/UF-issue34A/docs/technical/evidence/issue-34a/sweep
+HEAD=ad3d12549367fd39ed87c369e7c2220b6ead3e2d
+engine=4.7.2.stable.official.ed1daf0bf
+--- summary (verdict = exit code + nonzero assertion count) ---
+PASS unit             exit=0   checks=73
+PASS integration      exit=0   checks=19
+PASS persist_write    exit=0   checks=6
+PASS migration        exit=0   checks=33
+PASS schema           exit=0   checks=38
+PASS persist_read     exit=0   checks=9
+PASS shot             exit=0   checks=10
+PASS regression       exit=0   checks=12
+SWEEP PASS: all 8 stages exited 0 with checks

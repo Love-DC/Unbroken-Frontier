@@ -17,6 +17,9 @@ extends RefCounted
 const TypesScript = preload("res://scripts/world/plant_types.gd")
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+## Issue #34-A: corruption clears trees in the same transaction as plants.
+## TreeEcology does not import PlantEcology, so there is no preload cycle.
+const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 
 const CHUNK_SIZE: int = 32
 const CELL_COUNT: int = CHUNK_SIZE * CHUNK_SIZE
@@ -547,6 +550,7 @@ static func clear_patch(data: Object, local: Vector2i) -> Dictionary:
 ## but the plants are still there would contradict the rule the player sees.
 static func apply_corruption(data: Object, center: Vector2i, radius: int) -> Dictionary:
 	var cleared: int = 0
+	var trees_cleared: int = 0
 	var cells: int = 0
 	var biomass_lost: float = 0.0
 	var r: int = maxi(0, radius)
@@ -561,12 +565,17 @@ static func apply_corruption(data: Object, center: Vector2i, radius: int) -> Dic
 				_wipe(data, idx)
 				cleared += 1
 			data.corruption[idx] = 1
+			# Same rule as plants: a corrupted cell can hold no tree, and a
+			# cleared tree leaves no roots to recover after the event.
+			if data.get("tree_id") != null and TreeEcologyScript.clear_for_corruption(data, idx):
+				trees_cleared += 1
 	data.modified = true
 	data.ecology_dirty = true
 	return {
 		"ok": true,
 		"cells": cells,
 		"plants_cleared": cleared,
+		"trees_cleared": trees_cleared,
 		"biomass_lost": biomass_lost,
 		"dropped": 0,
 	}
