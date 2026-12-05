@@ -1,0 +1,187 @@
+{
+  "checks": {
+    "bench_blueprint_placed_by_input": {
+      "detail": "(-11, -4)",
+      "ok": true
+    },
+    "bench_finished": {
+      "detail": "fraction=1.00",
+      "ok": true
+    },
+    "bench_materials_arrive": {
+      "detail": "{ \"wood.log\": 6 }",
+      "ok": true
+    },
+    "colonist_selected_by_click": {
+      "detail": "left click",
+      "ok": true
+    },
+    "colony_has_player_hud": {
+      "detail": "HUD script",
+      "ok": true
+    },
+    "colony_starts_working": {
+      "detail": "new world enables mining",
+      "ok": true
+    },
+    "door_blueprint_placed_by_input": {
+      "detail": "(-12, -5)",
+      "ok": true
+    },
+    "door_finished": {
+      "detail": "building:2",
+      "ok": true
+    },
+    "door_stays_passable": {
+      "detail": "is_tile_walkable",
+      "ok": true
+    },
+    "found_trees": {
+      "detail": "12 near the colony",
+      "ok": true
+    },
+    "guide_dismissed_by_enter": {
+      "detail": "Enter",
+      "ok": true
+    },
+    "guide_is_open": {
+      "detail": "first entry",
+      "ok": true
+    },
+    "hud_has_no_diagnostics": {
+      "detail": "player-facing text only",
+      "ok": true
+    },
+    "hud_names_the_wood_on_the_ground": {
+      "detail": "cursor over (-13, -6)",
+      "ok": true
+    },
+    "materials_reach_the_site": {
+      "detail": "{ \"wood.log\": 2 }",
+      "ok": true
+    },
+    "menu_enters_the_colony": {
+      "detail": "res://scenes/game/colony_world.tscn",
+      "ok": true
+    },
+    "menu_has_new_game": {
+      "detail": "NewGameButton",
+      "ok": true
+    },
+    "menu_loaded": {
+      "detail": "res://scenes/menus/main_menu/main_menu.tscn",
+      "ok": true
+    },
+    "research_started_by_key": {
+      "detail": "seconds=1.00",
+      "ok": true
+    },
+    "run_completed": {
+      "detail": "every step ran",
+      "ok": true
+    },
+    "save_toast_shown": {
+      "detail": "Saved / ",
+      "ok": true
+    },
+    "save_written": {
+      "detail": "mvp03_acceptance",
+      "ok": true
+    },
+    "session_slot_matches": {
+      "detail": "mvp03_acceptance",
+      "ok": true
+    },
+    "shot_00_main_menu": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/00_main_menu.png",
+      "ok": true
+    },
+    "shot_01_first_entry": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/01_first_entry.png",
+      "ok": true
+    },
+    "shot_02_before_chop": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/02_before_chop.png",
+      "ok": true
+    },
+    "shot_03_wood_on_the_ground": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/03_wood_on_the_ground.png",
+      "ok": true
+    },
+    "shot_04_blueprint_placed": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/04_blueprint_placed.png",
+      "ok": true
+    },
+    "shot_05_materials_delivered": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/05_materials_delivered.png",
+      "ok": true
+    },
+    "shot_06_wall_finished": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/06_wall_finished.png",
+      "ok": true
+    },
+    "shot_06b_door_finished": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/06b_door_finished.png",
+      "ok": true
+    },
+    "shot_07_bench_finished": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/07_bench_finished.png",
+      "ok": true
+    },
+    "shot_08_research_under_way": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/08_research_under_way.png",
+      "ok": true
+    },
+    "shot_09_saved": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/acceptance/09_saved.png",
+      "ok": true
+    },
+    "tree_chopped_into_wood": {
+      "detail": "wood at (-13, -6)",
+      "ok": true
+    },
+    "tree_visible": {
+      "detail": "visible tree of 12 remembered",
+      "ok": true
+    },
+    "wall_blueprint_placed_by_input": {
+      "detail": "status=waiting for materials",
+      "ok": true
+    },
+    "wall_finished_itself": {
+      "detail": "fraction=1.00",
+      "ok": true
+    },
+    "wall_landed_where_clicked": {
+      "detail": "asked (-13, -5), colony says (-13, -5)",
+      "ok": true
+    },
+    "wall_now_blocks": {
+      "detail": "is_tile_walkable",
+      "ok": true
+    },
+    "wood_picked_up": {
+      "detail": "carried=3",
+      "ok": true
+    },
+    "world_streamed": {
+      "detail": "first chunk",
+      "ok": true
+    }
+  },
+  "completed": true,
+  "expected": {
+    "door_tile": [
+      -12,
+      -5
+    ],
+    "research_seconds": 1.0,
+    "wall": "building:1",
+    "wall_tile": [
+      -13,
+      -5
+    ]
+  },
+  "mode": "full",
+  "ok": true
+}

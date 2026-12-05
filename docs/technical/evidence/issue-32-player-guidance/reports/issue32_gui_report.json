@@ -1,0 +1,175 @@
+{
+  "checks": {
+    "i32_architect_menu_visible": {
+      "detail": "2 colonists   0 buildings\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n42%\nJobs: mining 4, chopping 3, hauling 2, building 1\nArchitect menu: 1-9 pick, Ta",
+      "ok": true
+    },
+    "i32_camera_key": {
+      "detail": "D pans",
+      "ok": true
+    },
+    "i32_colonist_selected": {
+      "detail": "left click",
+      "ok": true
+    },
+    "i32_enters_colony": {
+      "detail": "res://scenes/game/colony_world.tscn",
+      "ok": true
+    },
+    "i32_fog_no_leak": {
+      "detail": "B build   F5 save   F1 help",
+      "ok": true
+    },
+    "i32_g_drops_or_explains": {
+      "detail": "carried 0->0 toast=No building under the cursor",
+      "ok": true
+    },
+    "i32_h_c_toggle_jobs": {
+      "detail": "haul 2->0 build 1->0",
+      "ok": true
+    },
+    "i32_help_is_visible": {
+      "detail": "CONTROLS\n\nLMB: select a colonist\nRMB: mine visible ore, pick up a visible pile, or move\nB: Architect menu - 1-9 pick, Tab category, Enter ch",
+      "ok": true
+    },
+    "i32_help_reopens_guide": {
+      "detail": "Enter in help",
+      "ok": true
+    },
+    "i32_illegal_reason_visible": {
+      "detail": "2 colonists   1 building\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n5%\nJobs: mining 4, chopping 3, hauling 2, building 1\nBUILD SITES\nWood Wall  building:1\n   0/2 wood   0%   Waiting for materials\nPlacing: left c",
+      "ok": true
+    },
+    "i32_legal_hint": {
+      "detail": "2 colonists   0 buildings\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n76%\nJobs: mining 4, chopping 3, hauling 2, building 1\nPlacing: left click place, r",
+      "ok": true
+    },
+    "i32_load_toast_en": {
+      "detail": "Loaded",
+      "ok": true
+    },
+    "i32_menu_has_new_game": {
+      "detail": "NewGameButton",
+      "ok": true
+    },
+    "i32_move_context_hint": {
+      "detail": "Right click open ground to move the selected colonist",
+      "ok": true
+    },
+    "i32_move_tile_is_clear": {
+      "detail": "(-7, -4)",
+      "ok": true
+    },
+    "i32_ore_context_hint": {
+      "detail": "Right click visible ore to mine",
+      "ok": true
+    },
+    "i32_pause_does_not_break_hud": {
+      "detail": "colony running",
+      "ok": true
+    },
+    "i32_pile_context_hint": {
+      "detail": "hover=(-6, -3) tile=(-6, -3) ctx={ \"visible\": true, \"selected\": true, \"ore\": false, \"ground\": true, \"tree\": false, \"building\": false, \"bench\": false, \"walkable\": true } hint=Right click the pile to pick it up",
+      "ok": true
+    },
+    "i32_pile_seeded": {
+      "detail": "(-6, -3)",
+      "ok": true
+    },
+    "i32_placing_by_number_key": {
+      "detail": "2 colonists   0 buildings\nResearch: Deep Drilling 0%\nColonist0  -  Mining ore\n54%\nJobs: mining 4, chopping 3, hauling 2, building 1\nPlacing: left click place, r",
+      "ok": true
+    },
+    "i32_rmb_mine_keeps_world": {
+      "detail": "still in colony",
+      "ok": true
+    },
+    "i32_rmb_move_changed_position": {
+      "detail": "moved",
+      "ok": true
+    },
+    "i32_save_toast_en": {
+      "detail": "Saved",
+      "ok": true
+    },
+    "i32_uses_player_hud": {
+      "detail": "official HUD",
+      "ok": true
+    },
+    "i32_visible_ore_found": {
+      "detail": "(-3, 2)",
+      "ok": true
+    },
+    "i32_x_feedback": {
+      "detail": "No building under the cursor",
+      "ok": true
+    },
+    "i32_zh_architect": {
+      "detail": "2 殖民者   1 建筑\n研究： 深层钻探 0%\nColonist0  -  正在砍树\n工作：采矿 4, 伐木 3\n建筑工地\n木墙  building:1\n   0/2 木材   0%   等待材料\nLoaded\n建筑菜单\n分类：结构 * | 功能\n[1] 木门   3 木材  5s\n[2] 木墙   2 木材  4s   < 已选中\n已选：木墙（struc",
+      "ok": true
+    },
+    "i32_zh_context": {
+      "detail": "右键点击物品堆进行拾取",
+      "ok": true
+    },
+    "i32_zh_help": {
+      "detail": "操作说明\n\n鼠标左键：选择殖民者\n鼠标右键：采矿可见矿脉、拾取可见物品或移动\nB：建筑菜单 - 1-9 选择，Tab 切换分类，Enter 确认\nX：拆除光标下的建筑\nR：在光标下的研究台开展下一项研究\n0-4：采矿优先级；Shift+0-4：研究优先级\nH / C：切换选中殖民者的搬运 / 建造\nG：把携带的整堆物品放在殖民者当前位置\nF：一次聚焦选中的殖",
+      "ok": true
+    },
+    "i32_zh_hud": {
+      "detail": "2 殖民者   1 建筑\n研究： 深层钻探 0%\nColonist0  -  空闲\n工作：采矿 4, 伐木 3\n建筑工地\n木墙  building:1\n   0/2 木材   0%   等待材料\nLoaded",
+      "ok": true
+    },
+    "run_completed": {
+      "detail": "every step ran",
+      "ok": true
+    },
+    "shot_32_00_menu_en": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_00_menu_en.png",
+      "ok": true
+    },
+    "shot_32_01_help_en": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_01_help_en.png",
+      "ok": true
+    },
+    "shot_32_02_guide_en": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_02_guide_en.png",
+      "ok": true
+    },
+    "shot_32_03_architect_en": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_03_architect_en.png",
+      "ok": true
+    },
+    "shot_32_04_legal_en": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_04_legal_en.png",
+      "ok": true
+    },
+    "shot_32_05_illegal_en": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_05_illegal_en.png",
+      "ok": true
+    },
+    "shot_32_06_context_ore_en": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_06_context_ore_en.png",
+      "ok": true
+    },
+    "shot_32_07_hud_zh": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_07_hud_zh.png",
+      "ok": true
+    },
+    "shot_32_08_help_zh": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_08_help_zh.png",
+      "ok": true
+    },
+    "shot_32_09_architect_zh": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_09_architect_zh.png",
+      "ok": true
+    },
+    "shot_32_10_context_zh": {
+      "detail": "E:/UF-issue32/docs/technical/evidence/issue-32-player-guidance/screenshots/issue32/32_10_context_zh.png",
+      "ok": true
+    }
+  },
+  "completed": true,
+  "mode": "issue32",
+  "ok": true
+}

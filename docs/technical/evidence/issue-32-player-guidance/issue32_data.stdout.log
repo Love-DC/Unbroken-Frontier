@@ -1,0 +1,91 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] world_started issue32_guidance
+[PASS] hud_bound official HUD
+[PASS] en_colony_and_research 2 colonists   0 buildings
+Research: Deep Drilling 0%
+Colonist0  -  Idle
+nothing to do right now
+Jobs: all off
+Right clic
+[PASS] en_guide_header WELCOME TO THE FRONTIER
+
+Step 1 of 7: Select a colonist
+Left
+[PASS] en_help_header CONTROLS
+
+LMB: select a colonist
+RMB: mi
+[PASS] dynamic_labels_use_project_theme 6 labels
+[PASS] project_theme_has_chinese_fallback ui_font.tres
+[PASS] help_matches_real_controls real key table
+[PASS] help_does_not_claim_right_click_chops no stale chop claim
+[PASS] help_offers_guide_reopen help entry
+[PASS] zh_colony_and_research 2 殖民者   0 建筑
+研究： 深层钻探 0%
+Colonist0  -  空闲
+暂时没有事可做
+工作：全部关闭
+右键点击空地移动选中的殖民者
+欢迎来到边疆
+
+第 1 步 / 共 7 步：选择殖民者
+左键点击殖民者以选中。
+
+Enter：
+[PASS] zh_help Chinese help
+[PASS] zh_help_no_english_header no mixed header
+[PASS] zh_guide_real_steps 欢迎来到边疆
+
+第 1 步 / 共 7 步：选择殖民者
+左键点击殖民者以选中。
+
+Enter：关闭   F1：操作说明   N：跳过采矿
+[PASS] zh_job_and_item_names names from CSV
+[PASS] zh_architect_menu 2 殖民者   0 建筑
+研究： 深层钻探 0%
+Colonist0  -  空闲
+暂时没有事可做
+工作：全部关闭
+建筑菜单：1-9 选择，Tab 分类，Enter 确认，B/Esc 关闭
+建筑菜单
+分类：结构 * | 功能
+[1] 木门   3 木材  5s   < 已选中
+[2] 木墙   2 木材  4s
+已选：
+[PASS] zh_placement_setup { "ok": true, "id": "building:1", "error": "" }
+[PASS] zh_placement_reason 2 殖民者   1 建筑
+研究： 深层钻探 0%
+Colonist0  -  空闲
+暂时没有事可做
+工作：全部关闭
+建筑工地
+木墙  building:1
+   0/2 木材   0%   等待材料
+放置中：左键放置，右键 / Esc 返回，B 关闭
+正在放置 木墙（wood_wall）
+正在放置 wood_wall 于 (-2,-2)   受阻：占地与建筑“building:1”在 (-2,-2
+[PASS] locale_saved_to_player_config InterfaceSettings/Language
+[PASS] locale_config_file_written [InterfaceSettings]
+
+Language="zh_CN"
+
+[PASS] hidden_tile_state 0
+[PASS] hidden_tile_no_leak B 建造   F5 保存   F1 帮助
+[PASS] visible_ore_exists (-3, 2)
+[PASS] visible_ore_context hover=(-3, 2) ctx={ "visible": true, "selected": true, "ore": true, "ground": false, "tree": false, "building": false, "bench": false, "walkable": true } hint=右键点击可见矿脉进行采矿
+[PASS] visible_pile_context 右键点击物品堆进行拾取
+[PASS] tree_context_is_automatic 树木由伐木工作自动砍伐
+[PASS] architect_menu_context 建筑菜单：1-9 选择，Tab 分类，Enter 确认，B/Esc 关闭
+[PASS] restart_for_guide issue32_guidance
+[PASS] guide_starts_at_select 0
+[PASS] guide_after_real_select 1
+[PASS] guide_after_camera_move 2
+[PASS] guide_ore_step_skipped 3
+[PASS] guide_after_priority 4
+[PASS] guide_after_blueprint { "ok": true, "id": "building:1", "error": "" } step=5
+[PASS] help_does_not_advance_guide 5
+[PASS] help_reopens_guide Enter in help
+[PASS] guide_can_close_anytime closed
+[ISSUE32_RESULT] ok=true passed=37/37 mode=full

@@ -1,0 +1,43 @@
+{
+  "checks": {
+    "i32opt_control_visible": {
+      "detail": "visible=true rect=[P: (510.0, 335.0), S: (260.0, 52.0)] selected=0",
+      "ok": true
+    },
+    "i32opt_keyboard_choice_persists": {
+      "detail": "zh_CN",
+      "ok": true
+    },
+    "i32opt_language_control": {
+      "detail": "LanguageControl",
+      "ok": true
+    },
+    "i32opt_locale_applied": {
+      "detail": "zh_CN",
+      "ok": true
+    },
+    "i32opt_menu_label_translated": {
+      "detail": "英语 | 简体中文",
+      "ok": true
+    },
+    "i32opt_options_button": {
+      "detail": "OptionsButton",
+      "ok": true
+    },
+    "i32opt_tabs_found": {
+      "detail": "TabContainer",
+      "ok": true
+    },
+    "i32opt_two_choices": {
+      "detail": "2",
+      "ok": true
+    },
+    "run_completed": {
+      "detail": "every step ran",
+      "ok": true
+    }
+  },
+  "completed": true,
+  "mode": "i32options",
+  "ok": true
+}
