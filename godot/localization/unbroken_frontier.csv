@@ -165,3 +165,9 @@ wood,wood,木材,木材,bois
 简体中文,简体中文,简体中文,簡體中文,Chinois simplifié
 Tree felled,Tree felled,树木已砍倒,樹木已砍倒,Arbre abattu
 Manual move,Manual move,手动移动,手動移動,Déplacement manuel
+berries,berries,浆果,漿果,baies
+Eating berries,Eating berries,正在吃浆果,正在吃漿果,Mange des baies
+"Food %d%%","Food %d%%","饱食 %d%%","飽食 %d%%","Nourriture %d%%"
+no reachable known food,no reachable known food,附近没有已知食物,附近沒有已知食物,aucune nourriture connue à portée
+berry target was lost,berry target was lost,浆果目标已失效,漿果目標已失效,cible de baies perdue
+ate berries,ate berries,吃了浆果,吃了漿果,a mangé des baies

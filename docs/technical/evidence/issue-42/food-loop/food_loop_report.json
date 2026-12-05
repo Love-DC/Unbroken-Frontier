@@ -1,0 +1,284 @@
+{
+  "checks": {
+    "auto_eat_uses_work_scheduler": {
+      "detail": "claims={\"eat:4,3\":\"Colonist0\"}",
+      "ok": true
+    },
+    "berry_dispersal_keeps_species": {
+      "detail": "created=4 berry=4",
+      "ok": true
+    },
+    "berry_is_a_real_item": {
+      "detail": "food.berry",
+      "ok": true
+    },
+    "berry_item_is_bilingual": {
+      "detail": "en=berries zh=浆果",
+      "ok": true
+    },
+    "berry_plant_has_a_view_kind": {
+      "detail": "berry_mature",
+      "ok": true
+    },
+    "berry_regrows_from_roots": {
+      "detail": "biomass=20.00",
+      "ok": true
+    },
+    "berry_species_survives_load": {
+      "detail": "species=2",
+      "ok": true
+    },
+    "berry_survives_chunk_roundtrip": {
+      "detail": "species=2",
+      "ok": true
+    },
+    "berry_yields_real_ground_item": {
+      "detail": "item=food.berry count=5",
+      "ok": true
+    },
+    "both_berries_become_food_once_each": {
+      "detail": "total_food=49.99 states=[{\"food\":49.9895833333333,\"id\":\"Colonist0\",\"reason\":\"berry eaten\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"},{\"food\":0.0,\"id\":\"Colonist1\",\"reason\":\"no reachable known food\",\"seeking\":true,\"target\":{},\"work_kind\":\"\"}]",
+      "ok": true
+    },
+    "cancelled_target_releases_claim": {
+      "detail": "claims={}",
+      "ok": true
+    },
+    "corruption_clears_berry": {
+      "detail": "cleared=[]",
+      "ok": true
+    },
+    "current_colony_roundtrip": {
+      "detail": "",
+      "ok": true
+    },
+    "drain_per_simulated_hour": {
+      "detail": "food=25.00",
+      "ok": true
+    },
+    "eat_claim_released": {
+      "detail": "claims={}",
+      "ok": true
+    },
+    "eat_does_not_exceed_max": {
+      "detail": "food=100.00",
+      "ok": true
+    },
+    "eat_job_is_bilingual": {
+      "detail": "en=Eating berries zh=正在吃浆果",
+      "ok": true
+    },
+    "eat_restores_and_clamps": {
+      "detail": "food=25.00",
+      "ok": true
+    },
+    "eating_restores_food_and_consumes_one_item": {
+      "detail": "food=44.99 berries=2",
+      "ok": true
+    },
+    "failed_item_write_keeps_plant": {
+      "detail": "reason=item output rejected: test refusal",
+      "ok": true
+    },
+    "fixture_chunk_active": {
+      "detail": "chunk=(0,0)",
+      "ok": true
+    },
+    "fog_gates_food_targets": {
+      "detail": "target={} claims={}",
+      "ok": true
+    },
+    "food_clamps_at_zero": {
+      "detail": "food=0.00",
+      "ok": true
+    },
+    "food_config_values": {
+      "detail": "{\"approach_probes\":4,\"drain_per_simulated_hour\":12.5,\"drain_per_simulated_second\":0.00347222222222222,\"eat_restore\":25.0,\"initial\":100.0,\"item_type_id\":\"food.berry\",\"max\":100.0,\"max_candidates\":16,\"min\":0.0,\"path_budget\":1024,\"seek_threshold\":25.0}",
+      "ok": true
+    },
+    "food_hud_string_exists": {
+      "detail": "饱食 %d%%",
+      "ok": true
+    },
+    "food_reason_is_bilingual": {
+      "detail": "zh=附近没有已知食物",
+      "ok": true
+    },
+    "food_survives_load": {
+      "detail": "[{\"food\":63.0,\"id\":\"Colonist0\",\"reason\":\"\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"},{\"food\":37.0,\"id\":\"Colonist1\",\"reason\":\"\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"}]",
+      "ok": true
+    },
+    "ground_berries_survive_load": {
+      "detail": "berries=4",
+      "ok": true
+    },
+    "harvest_keeps_roots_and_removes_biomass": {
+      "detail": "biomass=13.00",
+      "ok": true
+    },
+    "hidden_amount_change_stays_unknown": {
+      "detail": "live=1 target={} food=9.997",
+      "ok": true
+    },
+    "hidden_pile_exists_in_the_live_store": {
+      "detail": "live=3",
+      "ok": true
+    },
+    "hidden_pile_is_explored_not_visible": {
+      "detail": "state=1",
+      "ok": true
+    },
+    "hidden_pile_is_not_a_candidate": {
+      "detail": "[]",
+      "ok": true
+    },
+    "hidden_pile_is_not_reserved": {
+      "detail": "target={} claims={}",
+      "ok": true
+    },
+    "hidden_tile_is_unexplored": {
+      "detail": "state=0",
+      "ok": true
+    },
+    "hungry_state_published": {
+      "detail": "{\"food\":20.0,\"id\":\"Colonist0\",\"reason\":\"\",\"seeking\":true,\"target\":{},\"work_kind\":\"\"}",
+      "ok": true
+    },
+    "invalid_delta_is_a_noop": {
+      "detail": "food=25.00",
+      "ok": true
+    },
+    "legacy_colony_deserializes": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_food_initialised": {
+      "detail": "values={\"Colonist0\":100.0,\"Colonist1\":100.0}",
+      "ok": true
+    },
+    "load_slot_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "material_is_not_food": {
+      "detail": "WILD=plant.material BERRY=food.berry",
+      "ok": true
+    },
+    "migration_fixtures_written": {
+      "detail": "legacy=food_legacy broken=food_broken",
+      "ok": true
+    },
+    "new_colonists_start_full": {
+      "detail": "[{\"food\":100.0,\"id\":\"Colonist0\",\"reason\":\"no work available\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"},{\"food\":100.0,\"id\":\"Colonist1\",\"reason\":\"no work available\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"}]",
+      "ok": true
+    },
+    "new_world_started": {
+      "detail": "",
+      "ok": true
+    },
+    "older_schema_with_food_rejected": {
+      "detail": "schema_version 3 must not carry food",
+      "ok": true
+    },
+    "one_reservation_per_pile": {
+      "detail": "claims={\"eat:4,3\":\"Colonist0\"}",
+      "ok": true
+    },
+    "out_of_range_food_rejected": {
+      "detail": "food.values[0] is outside 0..100",
+      "ok": true
+    },
+    "pause_freezes_food_and_dispatch": {
+      "detail": "food=10.00 target={} berries=3 claims={}",
+      "ok": true
+    },
+    "pile_is_visible_to_the_worker": {
+      "detail": "state=2",
+      "ok": true
+    },
+    "process_slot_written": {
+      "detail": "food_process",
+      "ok": true
+    },
+    "resume_continues_food_loop": {
+      "detail": "food=34.99",
+      "ok": true
+    },
+    "revealed_pile_is_a_candidate": {
+      "detail": "[{\"cost\":23.6274169979695,\"job\":\"eat\",\"key\":\"eat:20,20\",\"plan\":{\"cost\":23.6274169979695,\"exhausted\":false,\"goal\":\"(19, 19)\",\"ok\":true,\"path\":[\"(3, 2)\",\"(4, 3)\",\"(5, 4)\",\"(6, 5)\",\"(7, 6)\",\"(8, 7)\",\"(9, 8)\",\"(10, 9)\",\"(11, 10)\",\"(12, 11)\",\"(13, 12)\",\"(14, 13)\",\"(15, 14)\",\"(16, 15)\",\"(17, 16)\",\"(18, 17)\",\"(19, 18)\",\"(19, 19)\"],\"probed\":1,\"reason\":\"\"},\"tile\":\"(20, 20)\"}]",
+      "ok": true
+    },
+    "revealed_pile_is_eaten": {
+      "detail": "berries=0 food=34.97",
+      "ok": true
+    },
+    "save_carries_food_channel": {
+      "detail": "schema=4.0 rows=2",
+      "ok": true
+    },
+    "save_slot_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "second_colonist_reports_no_food": {
+      "detail": "note=no reachable known food",
+      "ok": true
+    },
+    "spare_pile_is_not_consumed": {
+      "detail": "second=0",
+      "ok": true
+    },
+    "species_ids_and_mix": {
+      "detail": "WILD=1 BERRY=2",
+      "ok": true
+    },
+    "species_pick_is_deterministic": {
+      "detail": "roll 0.0 / 0.99",
+      "ok": true
+    },
+    "stale_target_commits_nothing": {
+      "detail": "food=9.99 notes=[{\"id\":\"Colonist0\",\"t\":9.330401,\"text\":\"berry stack is empty\"},{\"id\":\"Colonist0\",\"t\":9.330401,\"text\":\"no reachable known food\"},{\"id\":\"Colonist0\",\"t\":9.830401,\"text\":\"no reachable known food\"},{\"id\":\"Colonist0\",\"t\":10.330401,\"text\":\"no reachable known food\"},{\"id\":\"Colonist0\",\"t\":10.830401,\"text\":\"no reachable known food\"}]",
+      "ok": true
+    },
+    "stale_target_was_reserved": {
+      "detail": "claims={\"eat:4,3\":\"Colonist0\"}",
+      "ok": true
+    },
+    "two_hungry_colonists_consume_two_berries": {
+      "detail": "before=0 after=0",
+      "ok": true
+    },
+    "unknown_food_holder_rejected": {
+      "detail": "decoded=true error=food is recorded for unknown colonist 'nobody'",
+      "ok": true
+    },
+    "unknown_holder_and_range_are_refused": {
+      "detail": "food value must be a finite number in 0..100",
+      "ok": true
+    },
+    "unreachable_pile_is_not_claimed": {
+      "detail": "no reachable known food",
+      "ok": true
+    },
+    "wild_still_yields_plant_material": {
+      "detail": "item=plant.material count=4",
+      "ok": true
+    },
+    "work_report_exposes_food": {
+      "detail": "selected=Colonist0",
+      "ok": true
+    },
+    "world_ready": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "item_id": "food.berry",
+  "mode": "full",
+  "ok": true,
+  "schema": 4,
+  "total": 68,
+  "world_time": 23.330401
+}

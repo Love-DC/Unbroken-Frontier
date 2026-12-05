@@ -1,0 +1,9 @@
+﻿[02:10:01.112] PLAN E:\UF-issue42\docs\technical\evidence\issue-42\food-loop\gui_plan.json steps=7
+[02:10:01.148] HWND=12912586 iconic=False
+[02:10:01.169] PROBE client=1280x720 iconic=False fg=12912586
+[02:10:04.190] SLEEP 3000
+[02:10:04.308] SHOT E:\UF-issue42\docs\technical\evidence\issue-42\food-loop\window_01_eating.png print=True 1280x720
+[02:10:08.317] SLEEP 4000
+[02:10:08.374] SHOT E:\UF-issue42\docs\technical\evidence\issue-42\food-loop\window_02_after_first_berry.png print=True 1280x720
+[02:10:16.378] SLEEP 8000
+[02:10:16.443] SHOT E:\UF-issue42\docs\technical\evidence\issue-42\food-loop\window_03_second_berry.png print=True 1280x720

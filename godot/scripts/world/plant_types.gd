@@ -10,20 +10,25 @@ extends RefCounted
 ## instead of being scattered through the generation and update code, because the
 ## design document explicitly asks for central configuration.
 ##
-## Issue #21 asks for **one** generic wild vegetation type in the first version,
-## so the table below has exactly one entry. The table shape (id -> parameters,
-## usability weights per terrain, one shared rule set) is kept on purpose: adding
-## later species is a new entry plus, at most, a render kind -- no change to the
-## channels, the dispersal rules or the save format.
+## Issue #21 shipped **one** generic wild vegetation type. MVP-04A adds a second,
+## independent berry species without changing the existing WILD id or meaning.
+## The table shape (id -> parameters, usability weights per terrain, one shared
+## rule set) is kept on purpose: a new species is a new entry plus, at most, a
+## render kind -- no change to the channels, the dispersal rules or the save
+## format.
 ##
 ## Biomass is a per-cell float. "Mature" is derived from biomass, never stored, so
 ## a patch that is harvested below the maturity threshold stops being a seed
 ## source without any extra bookkeeping.
 
 const NONE: int = 0
-## The single generic wild vegetation type of the first version.
+## The original generic wild vegetation type. Still inedible; still produces
+## `plant.material`. Its numeric id and meaning are unchanged.
 const WILD: int = 1
-const MAX_SPECIES: int = WILD
+## MVP-04A: a distinct edible species. It shares every ecological rule and data
+## channel with WILD, but its harvest output is `food.berry`.
+const BERRY_BUSH: int = 2
+const MAX_SPECIES: int = BERRY_BUSH
 
 ## Bit 0 of the per-cell plant flags. A patch with roots keeps regrowing after a
 ## harvest; clearing the patch removes the roots, and with them the local ability
@@ -57,6 +62,22 @@ static func table() -> Dictionary:
 				"color": Color(0.34, 0.58, 0.30),
 				"max_biomass": 24.0,
 				"mature_biomass": 14.0,
+				"regrow_rate": 0.25,
+				"seed_range": 3,
+				"seed_chance": 0.13,
+				"seedling_biomass": 3.0,
+				"harvestable": true,
+				"clearable": true,
+				"suitability": {
+					TERRAIN_GRASS: 1.0,
+					TERRAIN_FOREST: 0.9,
+				},
+			},
+			BERRY_BUSH: {
+				"name": "wild berry bush",
+				"color": Color(0.44, 0.28, 0.40),
+				"max_biomass": 20.0,
+				"mature_biomass": 12.0,
 				"regrow_rate": 0.25,
 				"seed_range": 3,
 				"seed_chance": 0.13,
@@ -129,8 +150,9 @@ static func is_clearable(species: int) -> bool:
 	return bool(config(species).get("clearable", false))
 
 
-## Planting density per terrain. Only grass and forest can host the first plant
+## Planting density per terrain. Only grass and forest can host the plant
 ## layer: ocean, beach, stone and snow stay bare (Issue #21, acceptance #3).
+## Total coverage is unchanged by MVP-04A; only the species mix changes.
 static func density_for(terrain: int) -> float:
 	match terrain:
 		TERRAIN_FOREST:
@@ -140,14 +162,18 @@ static func density_for(terrain: int) -> float:
 	return 0.0
 
 
+## Prototype species mix: 80% generic vegetation, 20% berry shrubs of the
+## suitable cells. These are tuning defaults, not a promise that a local area
+## contains berries; total plant coverage is decided by density_for().
+const BERRY_SHRUB_SHARE: float = 0.20
+
 ## Usability weights for one terrain, used with a 0..1 roll. A terrain that
 ## cannot host anything gets no weights, so this table alone decides where the
-## baseline distribution may put vegetation. With one species every supported
-## terrain maps to a single 1.0 weight; a future species only adds entries here.
+## baseline distribution may put vegetation.
 static func weights_for(terrain: int) -> Dictionary:
 	if density_for(terrain) <= 0.0:
 		return {}
-	return {WILD: 1.0}
+	return {WILD: 1.0 - BERRY_SHRUB_SHARE, BERRY_BUSH: BERRY_SHRUB_SHARE}
 
 
 ## Deterministic weighted pick. `roll` is the caller's 0..1 hash value, so this

@@ -6,6 +6,8 @@
 .ufapp-test/
 .ufapp-gui/
 .ufapp-gui2/
+# Per-run APPDATA sandboxes used by the issue #42 evidence runs.
+.ufapp-*/
 .uf-harness/
 .uf-shots/
 .uf-tmp/

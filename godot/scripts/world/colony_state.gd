@@ -26,20 +26,28 @@ const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WalkabilityScript = preload("res://scripts/world/walkability.gd")
+const FoodConfigScript = preload("res://scripts/world/food_config.gd")
 
 ## Sub-schema of the colony payload. Root WorldSave stays at version 4; this
 ## counter only tracks the colony object itself.
 ##   1 -> buildings + research + empty deposit ledger (MVP-02C-A).
 ##   2 -> adds the colonist cargo ledger (Issue #30).
 ##   3 -> adds the building lifecycle: state / delivered / progress (MVP-03-A).
+##   4 -> adds each colonist's persisted food value (MVP-04A).
 ## Anything older migrates forward instead of being refused: 1 and 2 both
 ## describe a colony whose buildings were all finished, so their records become
-## complete and their bill is rebuilt from the type table.
-const SCHEMA_VERSION: int = 3
+## complete and their bill is rebuilt from the type table. A pre-food save has
+## no `food` field; the controller initialises every current colonist to the
+## documented new-colonist default (100) when it adopts the colony.
+const SCHEMA_VERSION: int = 4
 const LEGACY_SCHEMA_VERSION: int = 1
 ## The cargo generation, named so "pre-cargo" and "cargo without lifecycle" stay
 ## distinguishable without counting up from the bottom.
 const CARGO_SCHEMA_VERSION: int = 2
+## The generation whose payload carries the food channel. Kept separate from
+## SCHEMA_VERSION because "before food" also covers schema 1 and 2 files.
+const FOOD_SCHEMA_VERSION: int = 4
+const MAX_FOOD_HOLDERS: int = 64
 const ID_PREFIX: String = "building:"
 
 ## Blueprint lifecycle. A blueprint owns its cells (nothing may overlap it) but
@@ -81,6 +89,9 @@ var _progress: Dictionary = {}
 ## holder colonist stable id -> {cargo_id, item_type_id, count}. One active
 ## stack per colonist, keyed by stable id (never a node id or array index).
 var _cargo: Dictionary = {}
+## stable colonist id -> food value in [0, 100]. Authoritative and persisted:
+## the HUD, the work provider and the eat commit all read/write this one ledger.
+var _food: Dictionary = {}
 ## Optional read-only site provider (the shared Walkability service in play).
 ## When absent, can_place() keeps the data-only gate used by standalone fixtures.
 var _placement_provider: Object = null
@@ -98,6 +109,7 @@ func _clear() -> void:
 	_unlocked = {}
 	_progress = {}
 	_cargo = {}
+	_food = {}
 	modified = false
 	for tech_id in ResearchTreeScript.all_ids():
 		_progress[str(tech_id)] = 0.0
@@ -741,6 +753,122 @@ func validate_cargo_holders(known_ids: Array) -> String:
 
 ## Deterministic payload: buildings by numeric id, research ids sorted. Two
 ## colonies in the same logical state must produce byte-identical JSON.
+## --- Colonist food (MVP-04A) -----------------------------------------------
+##
+## One float per stable colonist id. Everything that changes it goes through
+## set_food_value()/advance_food(), so a save, a load and an eat commit cannot
+## disagree about who holds how much food.
+
+static func _valid_food_holder(holder: Variant) -> bool:
+	if not (holder is String):
+		return false
+	var s: String = str(holder)
+	return s.length() > 0 and s.length() <= 64 and not s.contains("\n") and not s.contains(",")
+
+
+## Missing means "new colonist", i.e. the documented default. Never writes: a
+## read-only HUD probe must not turn an absent value into a persisted record.
+func food_value(colonist_id: String) -> float:
+	if not _food.has(colonist_id):
+		return FoodConfigScript.INITIAL_FOOD
+	return clampf(float(_food[colonist_id]), FoodConfigScript.MIN_FOOD, FoodConfigScript.MAX_FOOD)
+
+
+func has_food_value(colonist_id: String) -> bool:
+	return _food.has(colonist_id)
+
+
+func set_food_value(colonist_id: String, value: float) -> bool:
+	if not _valid_food_holder(colonist_id):
+		last_error = "food holder id is invalid"
+		return false
+	# Only a recorded colonist may hold food. A setter that silently invented a
+	# holder would write a save the scene's own loader must then reject, so the
+	# ledgers are kept in step here instead of failing at load time.
+	if not _food.has(colonist_id):
+		last_error = "unknown food holder '%s'" % colonist_id
+		return false
+	if not is_finite(value) or value < FoodConfigScript.MIN_FOOD \
+			or value > FoodConfigScript.MAX_FOOD:
+		last_error = "food value must be a finite number in 0..100"
+		return false
+	if _food.has(colonist_id) and is_equal_approx(float(_food[colonist_id]), value):
+		return true
+	_food[colonist_id] = value
+	modified = true
+	return true
+
+
+## Legacy migration helper: give every colonist in the current scene a persisted
+## value. Existing values are never overwritten, so loading an old slot can't
+## reset food the player already earned. Returns how many records were added.
+func ensure_food_values(ids: Array) -> int:
+	var added: int = 0
+	for id_v in ids:
+		var id: String = str(id_v)
+		if _valid_food_holder(id) and not _food.has(id):
+			_food[id] = FoodConfigScript.INITIAL_FOOD
+			added += 1
+	if added > 0:
+		modified = true
+	return added
+
+
+## The only time-driven mutation. Uses a delta the caller already sourced from
+## SimulationClock; a paused/invalid frame passes 0 and is a true no-op.
+func advance_food(delta: float) -> int:
+	if not is_finite(delta) or delta <= 0.0:
+		return 0
+	var changed: int = 0
+	var drain: float = FoodConfigScript.DRAIN_PER_SIMULATED_SECOND * delta
+	for id in _food.keys():
+		var before: float = float(_food[id])
+		var after: float = clampf(before - drain, FoodConfigScript.MIN_FOOD, FoodConfigScript.MAX_FOOD)
+		if is_equal_approx(before, after):
+			continue
+		_food[id] = after
+		changed += 1
+	if changed > 0:
+		modified = true
+	return changed
+
+
+func should_seek_food(colonist_id: String) -> bool:
+	return food_value(colonist_id) <= FoodConfigScript.SEEK_THRESHOLD
+
+
+## One atomic eat: the caller has already removed one real ground berry and this
+## is the other half of the same logical transaction.
+func eat_one_berry(colonist_id: String) -> bool:
+	if not _food.has(colonist_id):
+		return false
+	var restored: float = minf(food_value(colonist_id) + FoodConfigScript.EAT_RESTORE,
+		FoodConfigScript.MAX_FOOD)
+	return set_food_value(colonist_id, restored)
+
+
+func food_holder_ids() -> Array:
+	var ids: Array = _food.keys()
+	ids.sort()
+	return ids
+
+
+func food_report() -> Dictionary:
+	var out: Dictionary = {}
+	for id in food_holder_ids():
+		out[str(id)] = food_value(str(id))
+	return out
+
+
+## Refuse a save that names a colonist this scene does not have, with the same
+## strictness already applied to cargo holders.
+func validate_food_holders(known_ids: Array) -> String:
+	for holder in food_holder_ids():
+		if not known_ids.has(str(holder)):
+			return "food is recorded for unknown colonist '%s'" % str(holder)
+	return ""
+
+
 func serialize() -> Dictionary:
 	var building_list: Array = []
 	for building_id in building_ids():
@@ -794,7 +922,21 @@ func serialize() -> Dictionary:
 			"next_cargo_id": next_cargo_id,
 			"held": held,
 		},
+		# Schema 4 (MVP-04A). Written even when empty: "nobody has a recorded
+		# value" is an explicit state, not a missing field to guess at.
+		"food": {
+			"values": food_report_as_array(),
+		},
 	}
+
+
+## Stable [[holder, value], ...] form: JSON objects do not guarantee key order,
+## and a byte-identical save for identical state is useful in regression tests.
+func food_report_as_array() -> Array:
+	var rows: Array = []
+	for id in food_holder_ids():
+		rows.append([str(id), food_value(str(id))])
+	return rows
 
 
 ## Strict decode. Returns false and changes nothing when any invariant fails.
@@ -1087,6 +1229,45 @@ func deserialize(data: Variant) -> bool:
 		if max_cargo_number >= decoded_next_cargo:
 			return _reject("cargo.next_cargo_id %d is not ahead of the highest used id %d" % [decoded_next_cargo, max_cargo_number])
 
+	# MVP-04A: a pre-food save must not carry a food field (the same anti-smuggling
+	# rule cargo uses). A current save owes a well-formed one; values stay in
+	# 0..100 and holders must be distinct, so a corrupt ledger is refused rather
+	# than silently clamped into a plausible-looking colonist.
+	var decoded_food: Dictionary = {}
+	if payload_version < FOOD_SCHEMA_VERSION:
+		if payload.has("food"):
+			return _reject("schema_version %d must not carry food" % payload_version)
+	else:
+		if not (payload.get("food") is Dictionary):
+			return _reject("food is not an object")
+		var food_payload: Dictionary = payload.get("food") as Dictionary
+		if not (food_payload.get("values") is Array):
+			return _reject("food.values is not an array")
+		var raw_food: Array = food_payload.get("values") as Array
+		if raw_food.size() > MAX_FOOD_HOLDERS:
+			return _reject("food.values count %d exceeds the limit" % raw_food.size())
+		var seen_food: Dictionary = {}
+		for i in raw_food.size():
+			var row: Variant = raw_food[i]
+			if not (row is Array):
+				return _reject("food.values[%d] is not an array" % i)
+			var entry: Array = row as Array
+			if entry.size() != 2:
+				return _reject("food.values[%d] must have two fields" % i)
+			if not _valid_food_holder(entry[0]):
+				return _reject("food.values[%d] has an invalid holder id" % i)
+			var holder: String = str(entry[0])
+			if seen_food.has(holder):
+				return _reject("food.values repeats holder '%s'" % holder)
+			seen_food[holder] = true
+			if not _is_integral_number(entry[1]) and typeof(entry[1]) != TYPE_FLOAT:
+				return _reject("food.values[%d] has a non-numeric value" % i)
+			var value: float = float(entry[1])
+			if not is_finite(value) or value < FoodConfigScript.MIN_FOOD \
+					or value > FoodConfigScript.MAX_FOOD:
+				return _reject("food.values[%d] is outside 0..100" % i)
+			decoded_food[holder] = value
+
 	next_building_id = next_id
 	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
@@ -1094,6 +1275,7 @@ func deserialize(data: Variant) -> bool:
 	_unlocked = decoded_unlocked
 	_progress = decoded_progress
 	_cargo = decoded_cargo
+	_food = decoded_food
 	modified = false
 	return true
 

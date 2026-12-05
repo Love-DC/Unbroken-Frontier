@@ -457,6 +457,9 @@ func _legacy_payload() -> Dictionary:
 	var payload: Dictionary = colony.call("serialize")
 	payload["schema_version"] = ColonyStateScript.LEGACY_SCHEMA_VERSION
 	payload.erase("cargo")
+	# A pre-MVP-04A save has no food ledger; keeping the field would smuggle a
+	# schema 4 key into a schema 3 payload.
+	payload.erase("food")
 	var buildings: Array = []
 	for record_v in (payload["buildings"] as Array):
 		var record: Dictionary = (record_v as Dictionary).duplicate(true)

@@ -1,0 +1,24 @@
+{
+  "checks": {
+    "broken_error_names_food": {
+      "detail": "colony_state is invalid: food.values[0] is outside 0..100",
+      "ok": true
+    },
+    "broken_food_rejected": {
+      "detail": "colony_state is invalid: food.values[0] is outside 0..100",
+      "ok": true
+    },
+    "broken_save_blocked": {
+      "detail": "save_blocked=true",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "item_id": "food.berry",
+  "mode": "broken",
+  "ok": true,
+  "schema": 4,
+  "total": 3,
+  "world_time": 0.0
+}

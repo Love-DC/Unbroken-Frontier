@@ -4,7 +4,8 @@ extends TileMapLayer
 ## Issue #21 plant overlay.
 ##
 ## A dedicated TileMapLayer above the ore layer, with its own atlas, so terrain
-## indices (0..5 + fog) and ore indices never move. It draws the plant layer and
+## indices (0..5 + fog) and ore indices never move. MVP-04A appends berry render
+## kinds after the original vegetation ones. It draws the plant layer and
 ## the corruption marker, because "corrupted ground has no plants" is only
 ## readable to the player if both are visible at once.
 ##
@@ -26,13 +27,17 @@ const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 
 const TILE: int = 16
 
-## One generic wild vegetation type (Issue #21): a sprout, a mature patch, and
-## the corrupted ground marker that must never carry a plant.
+## Two plant species (Issue #21 + MVP-04A): each has a young and a mature
+## placeholder sprite, plus the corrupted ground marker that must never carry a
+## plant. Existing indices 0..3 are unchanged so old view assertions keep their
+## meaning; the berry kinds are appended after them.
 const KIND_NONE: int = 0
 const KIND_VEGETATION_YOUNG: int = 1
 const KIND_VEGETATION_MATURE: int = 2
 const KIND_CORRUPTED: int = 3
-const KIND_COUNT: int = 4
+const KIND_BERRY_YOUNG: int = 4
+const KIND_BERRY_MATURE: int = 5
+const KIND_COUNT: int = 6
 ## Dim atlases start after the last normal kind, so "corrupted" can never be read
 ## back as "dim vegetation" (the two ranges must not overlap).
 const DIM_OFFSET: int = KIND_COUNT
@@ -40,6 +45,8 @@ const ATLAS_COLUMNS: int = DIM_OFFSET + KIND_COUNT
 
 const DIM_FACTOR: float = 0.34
 const CORRUPT_COLOR := Color(0.30, 0.10, 0.28)
+## Placeholder berry highlight. Final art is explicitly out of MVP-04A's scope.
+const BERRY_COLOR := Color(0.72, 0.16, 0.24)
 ## A one pixel silhouette around the sprite. Without it a plant of the same hue
 ## as the ground it stands on is invisible at play zoom.
 const OUTLINE_COLOR := Color(0.09, 0.14, 0.08)
@@ -129,6 +136,11 @@ func _draw_kind(img: Image, kind: int, dim: bool, column: int) -> void:
 			_paint_vegetation(img, ox, TypesScript.color_for(TypesScript.WILD), dim, 6, 10)
 		KIND_CORRUPTED:
 			_paint_corrupted(img, ox, dim)
+		KIND_BERRY_YOUNG:
+			_paint_vegetation(img, ox, TypesScript.color_for(TypesScript.BERRY_BUSH), dim, 3, 12)
+		KIND_BERRY_MATURE:
+			_paint_vegetation(img, ox, TypesScript.color_for(TypesScript.BERRY_BUSH), dim, 6, 10)
+			_paint_berries(img, ox, dim)
 
 
 func _apply_dim(c: Color, dim: bool) -> Color:
@@ -163,6 +175,19 @@ func _paint_vegetation(img: Image, ox: int, color: Color, dim: bool, radius: int
 				img.set_pixel(ox + x, y, body)
 
 
+## A few bright dots on a mature berry shrub: enough to tell it apart from
+## generic vegetation at play zoom without pretending this is final art.
+func _paint_berries(img: Image, ox: int, dim: bool) -> void:
+	var body: Color = _apply_dim(BERRY_COLOR, dim)
+	var edge: Color = _apply_dim(OUTLINE_COLOR, dim)
+	for point in [Vector2i(5, 9), Vector2i(9, 8), Vector2i(7, 6)]:
+		img.set_pixel(ox + point.x, point.y, edge)
+		img.set_pixel(ox + point.x - 1, point.y, body)
+		img.set_pixel(ox + point.x + 1, point.y, body)
+		img.set_pixel(ox + point.x, point.y - 1, body)
+		img.set_pixel(ox + point.x, point.y + 1, body)
+
+
 ## Corrupted ground: dark speckled earth. Drawn under nothing -- a corrupted cell
 ## has no plant sprite, which is exactly the rule.
 func _paint_corrupted(img: Image, ox: int, dim: bool) -> void:
@@ -184,6 +209,8 @@ func _atlas_for(species: int, mature: bool, corrupted: bool, dim: bool) -> int:
 	var kind: int = KIND_NONE
 	if corrupted:
 		kind = KIND_CORRUPTED
+	elif species == TypesScript.BERRY_BUSH:
+		kind = KIND_BERRY_MATURE if mature else KIND_BERRY_YOUNG
 	elif species != TypesScript.NONE:
 		kind = KIND_VEGETATION_MATURE if mature else KIND_VEGETATION_YOUNG
 	if kind == KIND_NONE:
@@ -321,6 +348,10 @@ func plant_kind(atlas: int) -> String:
 			return prefix + "vegetation_young"
 		KIND_VEGETATION_MATURE:
 			return prefix + "vegetation_mature"
+		KIND_BERRY_YOUNG:
+			return prefix + "berry_young"
+		KIND_BERRY_MATURE:
+			return prefix + "berry_mature"
 		KIND_CORRUPTED:
 			return prefix + "corrupted"
 	return "none"

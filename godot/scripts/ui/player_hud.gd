@@ -319,6 +319,9 @@ func _colonist_text() -> String:
 		if str(row.get("building", "")) != "" else {}
 	row["building_type"] = str(record.get("type", ""))
 	var lines: Array = ["%s  -  %s" % [selected, Text.job_label(row)]]
+	# MVP-04A: the selected colonist's satiety is a first-class player-facing
+	# value, read from the same authoritative row as the work state.
+	lines.append(tr("Food %d%%") % int(round(float(row.get("food", 100.0)))))
 	var detail: String = Text.colonist_detail(row)
 	if detail != "":
 		lines.append(detail)
