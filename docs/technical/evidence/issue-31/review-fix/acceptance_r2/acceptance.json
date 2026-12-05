@@ -1,0 +1,19 @@
+﻿{
+    "head":  "a84d5e396a1d63429de9651cdc584672311a1d27",
+    "godot":  "4.7.2.stable.official.ed1daf0bf",
+    "isolation":  "E:/UF-issue31/.ufapp-reviewfix-accept2",
+    "ran_at":  "2026-12-06T00:08:15",
+    "total":  1,
+    "failed":  1,
+    "results":  [
+                    {
+                        "name":  "acceptance",
+                        "scene":  "res://scenes/dev/acceptance_test.tscn",
+                        "args":  "-- --uf-accept-mode=full",
+                        "exit":  2,
+                        "seconds":  94.5,
+                        "summary":  "[MVP03_ACCEPT_RESULT] ok=false passed=30/31 mode=full",
+                        "log":  "E:\\UF-issue31\\docs\\technical\\evidence\\issue-31\\review-fix\\acceptance_r2\\logs\\acceptance.log"
+                    }
+                ]
+}

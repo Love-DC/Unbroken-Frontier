@@ -132,6 +132,10 @@ static func reason_label(reason: String) -> String:
 	if reason.strip_edges() == "":
 		return ""
 	var text: String = reason.to_lower()
+	if text.contains("tree felled"):
+		return _t("Tree felled")
+	if text.contains("manual move"):
+		return _t("Manual move")
 	if text.contains("target_blocked") or text.contains("blocked by"):
 		return _t("blocked - something is in the way")
 	if text.contains("unreachable") or text.contains("no path"):

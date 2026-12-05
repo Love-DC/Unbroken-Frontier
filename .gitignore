@@ -1,2 +1,11 @@
 .workbuddy/
 .ufapp/
+# Issue #31 evidence harness. The logs and screenshots that back
+# docs/technical/issue-31-playable-slice/VERIFICATION.md are committed under
+# docs/technical/evidence/issue-31/; these are the raw working folders.
+.ufapp-test/
+.ufapp-gui/
+.ufapp-gui2/
+.uf-harness/
+.uf-shots/
+.uf-tmp/

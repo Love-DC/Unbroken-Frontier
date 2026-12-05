@@ -716,6 +716,82 @@ func find_ground_stack(item_type_id: String, center: Vector2i,
 	return best
 
 
+## Every ground stack in every RESIDENT chunk, as `{tile, item_type_id, count}`.
+##
+## Issue #31 added this for `ItemView`: before it, a wood pile was real data with
+## no pixel, so "chop a tree, carry the logs to the blueprint" asked the player to
+## right-click a tile that looked empty. The list is read-only and bounded, and
+## it only walks `_active` -- an unloaded chunk has no items to show yet, exactly
+## like `find_ground_stack` and `active_tree_tiles`.
+##
+## Order is by tile, not by dictionary iteration, so two consecutive frames (and
+## two different runs) list the same piles in the same order.
+##
+## `accept` (when given) receives `(tile, item_type_id)` and is called BEFORE a
+## stack is admitted to the bounded result. A caller with a fog gate therefore
+## never lets an invisible pile consume one of its `limit` slots; the limit also
+## caps how much sorting/allocation the walk performs, since only the current
+## best `limit` entries are retained (insertion into a bounded sorted array).
+func active_ground_stacks(limit: int = 2048, accept: Callable = Callable()) -> Array:
+	var out: Array = []
+	if limit <= 0:
+		return out
+	for key in _active.keys():
+		var data_v: Variant = _active[key]
+		if data_v == null:
+			continue
+		var origin: Vector2i = CoordsScript.chunk_to_world_origin((data_v as Object).get("coord"))
+		for stack in ((data_v as Object).get("item_stacks") as Array):
+			var entry: Dictionary = stack as Dictionary
+			var count: int = int(entry.get("count", 0))
+			if count <= 0:
+				continue
+			var cell: int = int(entry.get("cell_index", -1))
+			if cell < 0 or cell >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
+				continue
+			var item: String = str(entry.get("item_type_id", ""))
+			if item.is_empty():
+				continue
+			var tile: Vector2i = origin + Vector2i(
+				cell % CoordsScript.CHUNK_SIZE, cell / CoordsScript.CHUNK_SIZE)
+			if accept.is_valid() and not bool(accept.call(tile, item)):
+				continue
+			_insert_bounded_stack(out, {
+				"tile": tile,
+				"item_type_id": item,
+				"count": count,
+			}, limit)
+	return out
+
+
+## Same ordering as the previous full sort -- tile row, tile column, item id --
+## but the array never grows past `limit` entries.
+func _insert_bounded_stack(out: Array, entry: Dictionary, limit: int) -> void:
+	var low: int = 0
+	var high: int = out.size()
+	while low < high:
+		var mid: int = (low + high) / 2
+		if _stack_order_less(entry, out[mid] as Dictionary):
+			high = mid
+		else:
+			low = mid + 1
+	if low >= limit:
+		return
+	out.insert(low, entry)
+	if out.size() > limit:
+		out.remove_at(limit)
+
+
+func _stack_order_less(a: Dictionary, b: Dictionary) -> bool:
+	var ta: Vector2i = a["tile"]
+	var tb: Vector2i = b["tile"]
+	if ta.y != tb.y:
+		return ta.y < tb.y
+	if ta.x != tb.x:
+		return ta.x < tb.x
+	return str(a["item_type_id"]) < str(b["item_type_id"])
+
+
 func get_ground_items_at(world_tile: Vector2i) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():

@@ -11,6 +11,17 @@ class_name Colonist
 
 const TILE_SIZE: int = 16
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const ColonistArtScript = preload("res://scripts/world/colonist_art.gd")
+
+## Issue #31: the figure is a 12x16 pixel colonist instead of an octagon. The
+## walk cycle is driven by the simulation delta handed to `simulate()`, so a
+## paused world freezes the animation exactly like it freezes movement.
+const WALK_FRAME_SECONDS: float = 0.16
+## Feet sit two pixels below the node centre: the node is the tile centre, and a
+## figure standing on the ground reads as "on this tile" only if its boots are.
+const SPRITE_OFFSET := Vector2(0.0, -2.0)
+const SELECTED_MODULATE := Color(1.22, 1.14, 1.02)
+const IDLE_MODULATE := Color(1.0, 1.0, 1.0)
 
 ## One full mining cycle in seconds (product default 1.0, overridable per colonist
 ## and with --uf-mvp-work-time= for automated runs).
@@ -99,9 +110,11 @@ signal work_cycle_finished(colonist: Node, tile: Vector2i)
 var cargo_type_id: String = ""
 var cargo_count: int = 0
 
-var _marker: Polygon2D = null
+var _sprite: Sprite2D = null
 var _ring: Line2D = null
 var _cargo_dot: Polygon2D = null
+var _walk_accum: float = 0.0
+var _step_toggle: int = 0
 
 const CARGO_COLORS: Dictionary = {
 	"ore.iron": Color(0.62, 0.68, 0.78),
@@ -135,14 +148,13 @@ func resolve_stable_id() -> String:
 
 
 func _build_marker() -> void:
-	_marker = Polygon2D.new()
-	var pts := PackedVector2Array()
-	for i in 8:
-		var a: float = TAU * float(i) / 8.0
-		pts.append(Vector2(cos(a), sin(a)) * 11.0)
-	_marker.polygon = pts
-	_marker.color = Color(0.95, 0.55, 0.20, 1.0)
-	add_child(_marker)
+	_sprite = Sprite2D.new()
+	_sprite.texture = ColonistArtScript.build_atlas()
+	_sprite.hframes = ColonistArtScript.FRAMES
+	_sprite.vframes = 1
+	_sprite.frame = ColonistArtScript.FRAME_IDLE
+	_sprite.offset = SPRITE_OFFSET
+	add_child(_sprite)
 
 	_ring = Line2D.new()
 	_ring.width = 2.0
@@ -152,12 +164,14 @@ func _build_marker() -> void:
 		ring_pts.append(Vector2(cos(a), sin(a)) * 15.0)
 	ring_pts.append(ring_pts[0])
 	_ring.points = ring_pts
+	# The ring circles the body, not the tile centre: the boots reach below it.
+	_ring.position = SPRITE_OFFSET
 	_ring.visible = false
 	add_child(_ring)
 
-	# Carried-stack badge: a small square above the marker. A player must be able
-	# to tell at a glance whether a colonist is hauling something, without opening
-	# any panel. Hidden while the colonist carries nothing.
+	# Carried-stack badge: a small square above the figure's head. A player must
+	# be able to tell at a glance whether a colonist is hauling something, without
+	# opening any panel. Hidden while the colonist carries nothing.
 	_cargo_dot = Polygon2D.new()
 	_cargo_dot.polygon = PackedVector2Array([
 		Vector2(-4, -20), Vector2(4, -20), Vector2(4, -13), Vector2(-4, -13),
@@ -186,8 +200,11 @@ func update_marker() -> void:
 	if _ring != null:
 		_ring.visible = selected
 		_ring.default_color = Color(1.0, 1.0, 1.0, 1.0) if selected else Color(0, 0, 0, 0)
-	if _marker != null:
-		_marker.color = Color(1.0, 0.85, 0.35) if selected else Color(0.95, 0.55, 0.20)
+	if _sprite != null:
+		# The figure keeps its own palette; selection brightens it and the ring
+		# does the rest. Recolouring the tunic would break the one colour that
+		# identifies a colonist at a glance.
+		_sprite.modulate = SELECTED_MODULATE if selected else IDLE_MODULATE
 
 
 func set_selected(value: bool) -> void:
@@ -408,6 +425,7 @@ func simulate(delta: float) -> void:
 	# the world clock is frozen.
 	if not is_finite(delta) or delta <= 0.0:
 		return
+	var start_x: float = global_position.x
 	if has_move_target:
 		if path_active:
 			_advance_path(delta)
@@ -434,6 +452,42 @@ func simulate(delta: float) -> void:
 			work_cycle_finished.emit(self, work_tile)
 			if not has_work_target:
 				break
+	_update_animation(delta, global_position.x - start_x)
+
+
+## Facing and pose are display only: they never feed back into movement, work or
+## the save. Four frames plus a horizontal flip are enough to read "walking",
+## "working" and "idle" at 16 px, which is what the first hour of play needs.
+func _update_animation(delta: float, dx: float) -> void:
+	if _sprite == null:
+		return
+	if absf(dx) > 0.001:
+		_sprite.flip_h = dx < 0.0
+	if has_move_target:
+		_walk_accum += delta
+		if _walk_accum >= WALK_FRAME_SECONDS:
+			_walk_accum -= WALK_FRAME_SECONDS
+			_step_toggle = 1 - _step_toggle
+		_sprite.frame = ColonistArtScript.FRAME_STEP_A if _step_toggle == 0 \
+			else ColonistArtScript.FRAME_STEP_B
+	elif has_work_target:
+		_walk_accum = 0.0
+		_sprite.frame = ColonistArtScript.FRAME_WORK
+	else:
+		_walk_accum = 0.0
+		_sprite.frame = ColonistArtScript.FRAME_IDLE
+
+
+## Read-only projection for the HUD/verification path.
+func visual_state() -> Dictionary:
+	return {
+		"has_sprite": _sprite != null,
+		"frame": int(_sprite.frame) if _sprite != null else -1,
+		"frames": ColonistArtScript.FRAMES,
+		"facing_left": bool(_sprite.flip_h) if _sprite != null else false,
+		"placeholder_polygon": false,
+		"figure_pixels": Vector2i(ColonistArtScript.FRAME_W, ColonistArtScript.FRAME_H),
+	}
 
 
 func _advance_path(delta: float) -> void:

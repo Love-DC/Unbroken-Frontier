@@ -1,0 +1,9 @@
+[
+  {"op":"activate"},
+  {"op":"sleep","ms":2500},
+  {"op":"shot","name":"readability_scene"},
+  {"op":"pwheel","x":640,"y":360,"delta":-2400},
+  {"op":"sleep","ms":400},
+  {"op":"shot","name":"readability_scene_zoom"},
+  {"op":"probe"}
+]
