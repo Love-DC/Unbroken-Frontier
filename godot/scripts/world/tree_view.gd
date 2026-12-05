@@ -133,6 +133,18 @@ func refresh_tile(world_tile: Vector2i) -> void:
 	_paint(world_tile, _desired_kind(world_tile))
 
 
+## Repaint only the cells whose fog state changed (called by FogController).
+##
+## Without this, a tree that came into sight was only painted if the whole chunk
+## happened to be re-applied afterwards: walking into an already-resident forest
+## left the ground bare, which is the "chop a tree I cannot see" bug.
+func refresh_tiles(tiles: Array) -> int:
+	var before: int = _set_ops + _erased_ops
+	for tile_v in tiles:
+		_paint(tile_v, _desired_kind(tile_v))
+	return (_set_ops + _erased_ops) - before
+
+
 func reset_view() -> void:
 	for k in _drawn.keys():
 		var parts: PackedStringArray = str(k).split(",")

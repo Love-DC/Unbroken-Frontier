@@ -1,0 +1,137 @@
+﻿Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] world_started issue32_guidance
+[PASS] hud_bound official HUD
+[PASS] en_colony_and_research 2 colonists   0 buildings
+Research: Deep Drilling 0%
+Colonist0  -  Idle
+nothing to do right now
+Jobs: all off
+Right clic
+[PASS] en_guide_header WELCOME TO THE FRONTIER
+
+Step 1 of 7: Select a colonist
+Left
+[PASS] en_help_header CONTROLS
+
+LMB: select a colonist
+RMB: mi
+[PASS] dynamic_labels_use_project_theme 6 labels
+[PASS] project_theme_has_chinese_fallback ui_font.tres
+[PASS] help_matches_real_controls real key table
+[PASS] help_lists_escape_pause Esc entry
+[PASS] help_does_not_claim_right_click_chops no stale chop claim
+[PASS] help_offers_guide_reopen help entry
+[PASS] hint_unfinished_bench_waits Bench under construction: wait until it is finished before research; X demolishes
+[PASS] hint_finished_bench_without_research Finished bench: all research is done; X demolishes
+[PASS] hint_bench_names_selection_prerequisite Finished bench: select a colonist, then R starts research; X demolishes
+[PASS] hint_finished_bench_offers_research Finished bench: R starts the next research; X demolishes
+[PASS] hint_demolish_without_selection X demolishes the building under the cursor
+[PASS] hint_selection_still_required_for_mining No colonist selected - left click one first
+[PASS] zh_colony_and_research 2 娈栨皯鑰?  0 寤虹瓚
+鐮旂┒锛?娣卞眰閽绘帰 0%
+Colonist0  -  绌洪棽
+鏆傛椂娌℃湁浜嬪彲鍋?
+宸ヤ綔锛氬叏閮ㄥ叧闂?
+鍙抽敭鐐瑰嚮绌哄湴绉诲姩閫変腑鐨勬畺姘戣€?
+娆㈣繋鏉ュ埌杈圭枂
+
+绗?1 姝?/ 鍏?7 姝ワ細閫夋嫨娈栨皯鑰?
+宸﹂敭鐐瑰嚮娈栨皯鑰呬互閫変腑銆?
+
+Enter锛?
+[PASS] zh_help Chinese help
+[PASS] zh_help_lists_escape_pause Esc entry
+[PASS] zh_help_no_english_header no mixed header
+[PASS] zh_guide_real_steps 娆㈣繋鏉ュ埌杈圭枂
+
+绗?1 姝?/ 鍏?7 姝ワ細閫夋嫨娈栨皯鑰?
+宸﹂敭鐐瑰嚮娈栨皯鑰呬互閫変腑銆?
+
+Enter锛氬叧闂?  F1锛氭搷浣滆鏄?  N锛氳烦杩囬噰鐭?
+[PASS] zh_job_and_item_names names from CSV
+[PASS] zh_architect_menu 2 娈栨皯鑰?  0 寤虹瓚
+鐮旂┒锛?娣卞眰閽绘帰 0%
+Colonist0  -  绌洪棽
+鏆傛椂娌℃湁浜嬪彲鍋?
+宸ヤ綔锛氬叏閮ㄥ叧闂?
+寤虹瓚鑿滃崟锛?-9 閫夋嫨锛孴ab 鍒嗙被锛孍nter 纭锛孊/Esc 鍏抽棴
+寤虹瓚鑿滃崟
+鍒嗙被锛氱粨鏋?* | 鍔熻兘
+[1] 鏈ㄩ棬   3 鏈ㄦ潗  5s   < 宸查€変腑
+[2] 鏈ㄥ   2 鏈ㄦ潗  4s
+宸查€夛細
+[PASS] zh_placement_setup { "ok": true, "id": "building:1", "error": "" }
+[PASS] zh_placement_reason 2 娈栨皯鑰?  1 寤虹瓚
+鐮旂┒锛?娣卞眰閽绘帰 0%
+Colonist0  -  绌洪棽
+鏆傛椂娌℃湁浜嬪彲鍋?
+宸ヤ綔锛氬叏閮ㄥ叧闂?
+寤虹瓚宸ュ湴
+鏈ㄥ  building:1
+   0/2 鏈ㄦ潗   0%   绛夊緟鏉愭枡
+鏀剧疆涓細宸﹂敭鏀剧疆锛屽彸閿?/ Esc 杩斿洖锛孊 鍏抽棴
+姝ｅ湪鏀剧疆 鏈ㄥ锛坵ood_wall锛?
+姝ｅ湪鏀剧疆 wood_wall 浜?(1,-7)   鍙楅樆锛氬崰鍦颁笌寤虹瓚鈥渂uilding:1鈥濆湪 (1,-7) 
+[PASS] locale_saved_to_player_config InterfaceSettings/Language
+[PASS] locale_config_file_written [InterfaceSettings]
+
+Language="zh_CN"
+
+[PASS] hidden_tile_state 0
+[PASS] hidden_tile_no_leak B 寤洪€?  F5 淇濆瓨   F1 甯姪
+[PASS] visible_ore_exists (-3, 2)
+[PASS] visible_ore_context hover=(-3, 2) ctx={ "visible": true, "selected": true, "ore": true, "ground": false, "tree": false, "building": false, "bench": false, "walkable": true } hint=鍙抽敭鐐瑰嚮鍙鐭胯剦杩涜閲囩熆
+[PASS] visible_pile_context 鍙抽敭鐐瑰嚮鐗╁搧鍫嗚繘琛屾嬀鍙?
+[PASS] tree_context_is_automatic 鏍戞湪鐢变紣鏈ㄥ伐浣滆嚜鍔ㄧ爫浼?
+[PASS] architect_menu_context 寤虹瓚鑿滃崟锛?-9 閫夋嫨锛孴ab 鍒嗙被锛孍nter 纭锛孊/Esc 鍏抽棴
+[PASS] unfinished_bench_placed (-2, -6) { "ok": true, "id": "building:2", "error": "" }
+[PASS] unfinished_bench_site_visible (-2, -6)
+[PASS] unfinished_bench_context { "visible": true, "selected": true, "ore": false, "ground": false, "tree": false, "building": true, "bench": true, "bench_complete": false, "research_available": true, "walkable": true }
+[PASS] unfinished_bench_hint_waits 鐮旂┒鍙板皻鏈畬宸ワ細绛夊畠瀹屽伐鍚庢墠鑳界爺绌讹紱X 鎷嗛櫎
+[PASS] finished_bench_placed (0, -6) { "ok": true, "id": "building:3", "error": "" }
+[PASS] finished_bench_site_visible (0, -6)
+[PASS] finished_bench_context { "visible": true, "selected": true, "ore": false, "ground": false, "tree": false, "building": true, "bench": true, "bench_complete": true, "research_available": true, "walkable": false }
+[PASS] finished_bench_hint_offers_research 瀹屽伐鐮旂┒鍙帮細R 寮€濮嬩笅涓€椤圭爺绌讹紝X 鎷嗛櫎
+[PASS] bench_context_without_colonist { "visible": true, "selected": false, "ore": false, "ground": false, "tree": false, "building": true, "bench": true, "bench_complete": true, "research_available": true, "walkable": false }
+[PASS] bench_hint_names_selection_prerequisite 鐮旂┒鍙板凡瀹屽伐锛氬厛閫変腑娈栨皯鑰咃紝鍐嶆寜 R 寮€濮嬬爺绌讹紱X 鎷嗛櫎
+[PASS] wall_placed_without_selection (2, -6) { "ok": true, "id": "building:4", "error": "" }
+[PASS] wall_site_visible (2, -6)
+[PASS] building_demolish_hint_without_colonist X 鎷嗛櫎鍏夋爣涓嬬殑寤虹瓚
+[PASS] all_research_completed []
+[PASS] exhausted_bench_context { "visible": true, "selected": false, "ore": false, "ground": false, "tree": false, "building": true, "bench": true, "bench_complete": true, "research_available": false, "walkable": false }
+[PASS] exhausted_bench_hint_has_no_research 鐮旂┒鍙板凡瀹屽伐锛氭墍鏈夌爺绌跺凡瀹屾垚锛沊 鎷嗛櫎
+[PASS] restart_for_guide issue32_guidance
+[PASS] guide_starts_at_select 0
+[PASS] guide_after_real_select 1
+[PASS] guide_after_camera_move 2
+[PASS] guide_ore_step_skipped 3
+[PASS] guide_after_priority 4
+[PASS] guide_after_blueprint { "ok": true, "id": "building:1", "error": "" } step=5
+[PASS] guide_f1_shows_help F1 in guide
+[PASS] guide_f1_keeps_step 5
+[PASS] guide_f1_does_not_mark_seen seen flag untouched
+[PASS] guide_f1_help_lists_escape_pause CONTROLS
+
+LMB: select a colonist
+RMB: mine visible ore, pick up a visible pile, 
+[PASS] help_enter_returns_to_guide_step step=5 seen=false
+[PASS] help_does_not_advance_guide 5
+[PASS] help_reopens_guide Enter in help
+[PASS] guide_can_close_anytime closed
+[PASS] dismiss_marks_seen seen after dismiss
+[ISSUE32_RESULT] ok=true passed=67/67 mode=full
+Godot_v4.7.2-stable_win64_console.exe : ERROR: Capture not registered: 'beehave'.
+所在位置 E:\UF-issue31\.uf-harness\regress.ps1:53 字符: 15
++     $output = & $Godot @argv 2>&1 | Out-String
++               ~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ERROR: Capture ...red: 'beehave'.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+

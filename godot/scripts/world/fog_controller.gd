@@ -16,6 +16,11 @@ var _resource_view: Object = null
 ## Issue #21 plant overlay. It has its own memory rule (last observation only),
 ## so it is a separate view rather than a second responsibility of the ore layer.
 var _plant_view: Object = null
+## Issue #34-A tree overlay. Fog is the only thing that can tell the layer
+## "this cell just became visible"; without it a tree was painted only when the
+## whole chunk was re-applied, so walking into an already-resident forest showed
+## bare ground.
+var _tree_view: Object = null
 var _colonists: Array = []
 var _terrain_provider: Object = null
 var _last_visible: Dictionary = {}
@@ -35,6 +40,10 @@ func set_resource_view(view: Object) -> void:
 
 func set_plant_view(view: Object) -> void:
 	_plant_view = view
+
+
+func set_tree_view(view: Object) -> void:
+	_tree_view = view
 
 
 func set_circle_radius(radius: int) -> void:
@@ -114,6 +123,8 @@ func refresh_visible() -> Array:
 		_resource_view.call("refresh_tiles", dirty)
 	if _plant_view != null and _plant_view.has_method("refresh_tiles"):
 		_plant_view.call("refresh_tiles", dirty)
+	if _tree_view != null and _tree_view.has_method("refresh_tiles"):
+		_tree_view.call("refresh_tiles", dirty)
 	return dirty
 
 
@@ -140,6 +151,8 @@ func refresh_after_exploration_restore() -> Array:
 		_resource_view.call("refresh_tiles", extra)
 	if not extra.is_empty() and _plant_view != null and _plant_view.has_method("refresh_tiles"):
 		_plant_view.call("refresh_tiles", extra)
+	if not extra.is_empty() and _tree_view != null and _tree_view.has_method("refresh_tiles"):
+		_tree_view.call("refresh_tiles", extra)
 	return dirty + extra
 
 
@@ -150,6 +163,8 @@ func refresh_all_visible_cells() -> void:
 		_resource_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))
 	if _plant_view != null and _plant_view.has_method("refresh_tiles"):
 		_plant_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))
+	if _tree_view != null and _tree_view.has_method("refresh_tiles"):
+		_tree_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))
 
 
 func stats() -> Dictionary:

@@ -63,6 +63,10 @@ var _view: Object = null
 var _ore_view: Object = null
 var _plant_view: Object = null
 var _tree_view: Object = null
+## Issue #31: ground item overlay. A wood pile used to be real data with no
+## pixel, so "chop a tree, carry the log to the blueprint" pointed the player at
+## an empty-looking tile. This layer draws one icon per VISIBLE ground stack.
+var _item_view: Object = null
 var _building_view: Node2D = null
 var _streamer: Object = null
 var _camera: Camera2D = null
@@ -260,6 +264,7 @@ func _ready() -> void:
 	_ore_view = get_node_or_null("OreLayer")
 	_plant_view = get_node_or_null("PlantLayer")
 	_tree_view = get_node_or_null("TreeLayer")
+	_item_view = get_node_or_null("ItemLayer")
 	_building_view = get_node_or_null("BuildingLayer") as Node2D
 	_streamer = get_node_or_null("ChunkStreamer")
 	_camera = get_node_or_null("Camera2D") as Camera2D
@@ -290,8 +295,14 @@ func _ready() -> void:
 		_streamer.call("set_plant_view", _plant_view)
 	if _tree_view != null and _tree_view.has_method("set_fog_state"):
 		_tree_view.call("set_fog_state", fog.state)
+	if _tree_view != null and fog.has_method("set_tree_view"):
+		fog.call("set_tree_view", _tree_view)
 	if _streamer != null and _streamer.has_method("set_tree_view"):
 		_streamer.call("set_tree_view", _tree_view)
+	if _item_view != null and _item_view.has_method("set_fog_state"):
+		_item_view.call("set_fog_state", fog.state)
+	if _streamer != null and _item_view != null and _item_view.has_method("set_streamer"):
+		_item_view.call("set_streamer", _streamer)
 	for colonist in _colonists:
 		if colonist.has_signal("work_cycle_finished"):
 			colonist.work_cycle_finished.connect(_on_work_cycle_finished)
@@ -3175,6 +3186,8 @@ func apply_exploration(data: Dictionary) -> bool:
 			_plant_view.call("reset_view")
 		if _tree_view != null and _tree_view.has_method("reset_view"):
 			_tree_view.call("reset_view")
+		if _item_view != null and _item_view.has_method("reset_view"):
+			_item_view.call("reset_view")
 		fog.call("refresh_after_exploration_restore")
 		fog.call("refresh_all_visible_cells")
 	return ok

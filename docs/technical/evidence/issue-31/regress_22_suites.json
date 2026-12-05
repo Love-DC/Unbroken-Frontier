@@ -1,0 +1,208 @@
+﻿{
+    "head":  "67a3073f9db123b8e1c703dde8970f3216dbc80c",
+    "godot":  "4.7.2.stable.official.ed1daf0bf",
+    "isolation":  "E:\\UF-issue31\\.ufapp",
+    "ran_at":  "2026-12-05T19:17:39",
+    "total":  22,
+    "failed":  3,
+    "results":  [
+                    {
+                        "name":  "readability",
+                        "scene":  "res://scenes/dev/readability_test.tscn",
+                        "args":  "",
+                        "exit":  0,
+                        "seconds":  7.1,
+                        "summary":  "[READ_CHECK] wood_deposit_ok=true { \"ok\": true, \"added\": [\"s:0:0:66:wood.log:1\"], \"count\": 4, \"total\": 4 }\r | [READ_CHECK] ore_deposit_ok=true { \"ok\": true, \"added\": [\"s:0:0:99:ore.iron:3\"], \"count\": 3, \"total\": 3 }\r | [READ_RESULT] ok=true passed=47 failed=0 exit=0",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\readability.log"
+                    },
+                    {
+                        "name":  "art_unit",
+                        "scene":  "res://scenes/dev/art_assets_test.tscn",
+                        "args":  "",
+                        "exit":  0,
+                        "seconds":  1.2,
+                        "summary":  "[ART_RESULT] mode=unit ok=true passed=60 failed=0 exit=0 head=unknown",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\art_unit.log"
+                    },
+                    {
+                        "name":  "art_scene",
+                        "scene":  "res://scenes/dev/art_scene_test.tscn",
+                        "args":  "-- --uf-art-mode=scene",
+                        "exit":  2,
+                        "seconds":  38.3,
+                        "summary":  "[ART_CHECK] bench_place_ok=true { \"ok\": true, \"id\": \"building:1\", \"error\": \"\" }\r | [ART_RESULT] mode=scene ok=false passed=50 failed=2 exit=2 head=unknown",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\art_scene.log"
+                    },
+                    {
+                        "name":  "exploration",
+                        "scene":  "res://scenes/dev/colony_exploration_test.tscn",
+                        "args":  "-- --uf-mvp-auto",
+                        "exit":  0,
+                        "seconds":  34.7,
+                        "summary":  "[MVP01_RESULT] ok=true checks=31",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\exploration.log"
+                    },
+                    {
+                        "name":  "persistence",
+                        "scene":  "res://scenes/dev/persistence_test.tscn",
+                        "args":  "-- --uf-persist-mode=full --uf-mvp-speed=2400",
+                        "exit":  0,
+                        "seconds":  42.4,
+                        "summary":  "[MVP02A_PERSISTENCE_RESULT] ok=true passed=178/178 mode=full",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\persistence.log"
+                    },
+                    {
+                        "name":  "ore_loop",
+                        "scene":  "res://scenes/dev/ore_loop_test.tscn",
+                        "args":  "-- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400",
+                        "exit":  0,
+                        "seconds":  20,
+                        "summary":  "[MVP02B_ORE_RESULT] ok=true passed=150/150 mode=full",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\ore_loop.log"
+                    },
+                    {
+                        "name":  "research",
+                        "scene":  "res://scenes/dev/building_research_test.tscn",
+                        "args":  "-- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400",
+                        "exit":  0,
+                        "seconds":  7.7,
+                        "summary":  "[MVP02C_A_RESULT] ok=true passed=201/201 mode=full",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\research.log"
+                    },
+                    {
+                        "name":  "clock",
+                        "scene":  "res://scenes/dev/simulation_clock_test.tscn",
+                        "args":  "-- --uf-clock-mode=full",
+                        "exit":  0,
+                        "seconds":  7.1,
+                        "summary":  "[CLOCK_RESULT] ok=true passed=27/27 mode=full",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\clock.log"
+                    },
+                    {
+                        "name":  "navigation",
+                        "scene":  "res://scenes/dev/navigation_test.tscn",
+                        "args":  "",
+                        "exit":  0,
+                        "seconds":  2.7,
+                        "summary":  "[NAV_RESULT] ok=true passed=31/31",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\navigation.log"
+                    },
+                    {
+                        "name":  "ground_items",
+                        "scene":  "res://scenes/dev/ground_items_test.tscn",
+                        "args":  "",
+                        "exit":  2,
+                        "seconds":  3.1,
+                        "summary":  "[ISSUE28_RESULT] mode=unit ok=false passed=48 failed=3 exit=2 head=",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\ground_items.log"
+                    },
+                    {
+                        "name":  "tree_loop",
+                        "scene":  "res://scenes/dev/tree_loop_test.tscn",
+                        "args":  "",
+                        "exit":  0,
+                        "seconds":  4.3,
+                        "summary":  "[ISSUE34A_RESULT] mode=unit ok=true passed=73 failed=0 exit=0 head=",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\tree_loop.log"
+                    },
+                    {
+                        "name":  "plant_ecology",
+                        "scene":  "res://scenes/dev/plant_ecology_test.tscn",
+                        "args":  "-- --uf-eco-mode=full --uf-mvp-hud",
+                        "exit":  0,
+                        "seconds":  62.9,
+                        "summary":  "[PASS] fog_file_reload_a_explored  (ok=true kind=dim_vegetation_mature)\r | [PASS] fog_file_reload_b_explored  (ok=true kind=dim_corrupted)\r | [ECO_RESULT] total=116 failed=0 ok=true",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\plant_ecology.log"
+                    },
+                    {
+                        "name":  "build",
+                        "scene":  "res://scenes/dev/build_test.tscn",
+                        "args":  "-- --uf-build-mode=full --uf-save-slot=mvp03c_build",
+                        "exit":  0,
+                        "seconds":  41.7,
+                        "summary":  "[MVP03C_BUILD_RESULT] ok=true passed=66/66 mode=full",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\build.log"
+                    },
+                    {
+                        "name":  "haul",
+                        "scene":  "res://scenes/dev/haul_test.tscn",
+                        "args":  "-- --uf-haul-mode=full --uf-save-slot=mvp03_haul",
+                        "exit":  0,
+                        "seconds":  10.4,
+                        "summary":  "[MVP03B_HAUL_RESULT] ok=true passed=31/31 mode=full",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\haul.log"
+                    },
+                    {
+                        "name":  "cargo",
+                        "scene":  "res://scenes/dev/cargo_test.tscn",
+                        "args":  "-- --uf-cargo-mode=unit",
+                        "exit":  0,
+                        "seconds":  2.3,
+                        "summary":  "[CARGO_CHECK] partial_remove_ok=true  { \"ok\": true, \"removed\": 5, \"remaining\": 15, \"error\": \"\" }\r | [CARGO_CHECK] cargo_payload_baseline_ok=true  baseline\r | [CARGO_RESULT] mode=unit ok=true passed=49 failed=0 exit=0 head=",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\cargo.log"
+                    },
+                    {
+                        "name":  "player_hud",
+                        "scene":  "res://scenes/dev/player_hud_test.tscn",
+                        "args":  "-- --uf-hud-mode=full",
+                        "exit":  0,
+                        "seconds":  7.2,
+                        "summary":  "[MVP03_HUD_RESULT] ok=true passed=40/40 mode=full",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\player_hud.log"
+                    },
+                    {
+                        "name":  "placement",
+                        "scene":  "res://scenes/dev/placement_legality_test.tscn",
+                        "args":  "",
+                        "exit":  2,
+                        "seconds":  1.5,
+                        "summary":  "[PLACEMENT_LEGALITY_RESULT] ok=false passed=17/25 head=",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\placement.log"
+                    },
+                    {
+                        "name":  "camera",
+                        "scene":  "res://scenes/dev/camera_control_test.tscn",
+                        "args":  "",
+                        "exit":  0,
+                        "seconds":  17,
+                        "summary":  "",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\camera.log"
+                    },
+                    {
+                        "name":  "guidance32",
+                        "scene":  "res://scenes/dev/issue32_guidance_test.tscn",
+                        "args":  "-- --uf-32-mode=full",
+                        "exit":  0,
+                        "seconds":  6.2,
+                        "summary":  "[ISSUE32_RESULT] ok=true passed=67/67 mode=full",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\guidance32.log"
+                    },
+                    {
+                        "name":  "autonomous",
+                        "scene":  "res://scenes/dev/autonomous_work_test.tscn",
+                        "args":  "-- --uf-work-mode=full",
+                        "exit":  0,
+                        "seconds":  73.4,
+                        "summary":  "[PASS] invalid_settings_fail_closed ok=false error=work_settings is invalid: work_settings priority for \u0027worker-a/mining\u0027 is invalid unchanged=true\r | [PASS] recover_after_rejected_load ok=true A/M=1\r | [WORK_RESULT] ok=true passed=75/75 mode=full",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\autonomous.log"
+                    },
+                    {
+                        "name":  "tile_budget",
+                        "scene":  "res://scenes/dev/tile_budget_test.tscn",
+                        "args":  "-- --uf-mvp-speed=2400",
+                        "exit":  0,
+                        "seconds":  23.4,
+                        "summary":  "[TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\tile_budget.log"
+                    },
+                    {
+                        "name":  "acceptance",
+                        "scene":  "res://scenes/dev/acceptance_test.tscn",
+                        "args":  "-- --uf-accept-mode=full",
+                        "exit":  0,
+                        "seconds":  69.3,
+                        "summary":  "[MVP03_ACCEPT_RESULT] ok=true passed=31/31 mode=full",
+                        "log":  "E:\\UF-issue31\\.uf-tmp\\logs\\acceptance.log"
+                    }
+                ]
+}
