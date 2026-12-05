@@ -119,6 +119,8 @@ func _run_full() -> void:
 	await _test_contention()
 	await _test_failure_paths()
 	await _test_explored_but_hidden()
+	await _test_eat_commit_after_arrival()
+	await _test_eat_commit_blocked_out_of_sight()
 	await _test_pause()
 	await _test_ui()
 	await _test_persistence()
@@ -514,6 +516,193 @@ func _test_explored_but_hidden() -> void:
 	# Put the spawned colonist back so later sections start where they assume.
 	_controller.call("debug_move_colonist_keep_work", 0,
 		ExplorationScript.tile_center_world(Vector2i(3, 3)))
+	_reset_work_and_food()
+
+
+## SDD-02 §5, commit side (A): arriving and finishing the eat cycle in the same
+## simulation frame must still be allowed.
+##
+## The frame order is what makes this delicate: ColonyExploration._advance_
+## simulation() calls Colonist.simulate(), the colonist finishes its walk and
+## emits work_cycle_finished from inside that call, and only afterwards does
+## _process() recompute the vision union. The fog snapshot the commit sees can
+## therefore still describe the pile tile as EXPLORED even though the colonist is
+## standing next to it. The commit has to refresh from the live position and then
+## accept VISIBLE.
+##
+## The sequence below is the real one, not a shortcut: the reservation is made
+## while the pile is visible, the visible set is then dropped without touching
+## the colonist (exactly the state a frame boundary leaves behind), and a single
+## advance must arrive, complete the cycle and commit. A rule change to VISIBLE
+## without the refresh fails here; the visible set is never restored by hand.
+func _test_eat_commit_after_arrival() -> void:
+	_reset_work_and_food()
+	var ids: Array = _controller.call("colonist_ids")
+	var id0: String = str(ids[0])
+	var colonist: Object = _controller.get_node("Colonists/Colonist0")
+	var fog: Object = _controller.get("fog")
+	_controller.call("debug_move_colonist_keep_work", 0,
+		ExplorationScript.tile_center_world(Vector2i(3, 3)))
+	_controller.call("set_colonist_work_period", 0, 0.1)
+	_controller.call("debug_set_food", id0, 10.0)
+	# TILE_SECOND is six tiles from the spawn cell, so the colonist really has to
+	# walk and the commit frame is a genuine arrival frame.
+	_prepare_visible_pile(TILE_SECOND, 2)
+	_controller.call("_reconcile_assignments")
+	_advance(1)
+	var key: String = _food_key(TILE_SECOND)
+	var assigned: Dictionary = _controller.call("food_state", id0) as Dictionary
+	_check("arrival_commit_was_dispatched",
+		str(_controller.call("work_claims").get(key, "")) == id0 \
+			and str((assigned.get("target", {}) as Dictionary).get("key", "")) == key,
+		"claims=%s state=%s" % [JSON.stringify(_controller.call("work_claims")),
+			JSON.stringify(assigned)])
+
+	# Step the walk until only the final leg is left, so the next advance is the
+	# one that both arrives and completes the cycle.
+	var guard: int = 0
+	while bool(colonist.get("has_move_target")) and guard < 40:
+		var path: Array = colonist.get("path_tiles") as Array
+		if int(colonist.get("path_index")) >= path.size() - 1:
+			break
+		guard += 1
+		_advance(1)
+	_check("arrival_commit_walk_is_ready",
+		bool(colonist.get("has_move_target")) and guard < 40 \
+			and Vector2i(colonist.call("world_tile")) != TILE_SECOND,
+		"tile=%s guard=%d" % [str(colonist.call("world_tile")), guard])
+
+	# Stale snapshot: the union still describes the previous frame. Only the
+	# commit's own refresh may put this tile back into VISIBLE.
+	fog.state.call("clear_visible")
+	_check("arrival_commit_starts_from_explored",
+		_controller.call("tile_state", TILE_SECOND) == ExplorationScript.EXPLORED,
+		"state=%d" % int(_controller.call("tile_state", TILE_SECOND)))
+
+	_advance(1)
+	var after: Dictionary = _controller.call("food_state", id0)
+	var berries_left: int = int(_controller.call("ground_item_count", TILE_SECOND,
+		FoodConfigScript.FOOD_ITEM_ID))
+	_check("arrival_commit_eats_exactly_one_berry",
+		berries_left == 1 and absf(float(after.get("food", 0.0)) - 35.0) < 0.1,
+		"berries=%d food=%.3f" % [berries_left, float(after.get("food", 0.0))])
+	_check("arrival_commit_did_not_cancel_the_job",
+		not _note_history_has(id0, "out of sight") \
+			and not _note_history_has(id0, "not close enough") \
+			and str(after.get("work_kind", "")) != "eat",
+		JSON.stringify(_controller.call("work_note_history", id0)))
+	_check("arrival_commit_released_the_reservation",
+		str(_controller.call("work_claims").get(key, "")) == "" \
+			and _controller.call("tile_state", TILE_SECOND) == ExplorationScript.VISIBLE,
+		"claims=%s state=%d" % [JSON.stringify(_controller.call("work_claims")),
+			int(_controller.call("tile_state", TILE_SECOND))])
+
+	_reset_work_and_food()
+	_controller.call("debug_move_colonist_keep_work", 0,
+		ExplorationScript.tile_center_world(Vector2i(3, 3)))
+
+
+## SDD-02 §5, commit side (B): a pile the colonist cannot see must not be
+## consumed, even though the reservation and the live stack both exist.
+##
+## Two cases are covered because two different guards can stop the commit, and
+## the second one is the visibility rule this fix is about:
+##   B1 the colonist is far away -- the commit is refused by the arrival guard,
+##      the visible set stays EXPLORED and nothing is taken.
+##   B2 the colonist is adjacent but the tile is outside the vision union (a
+##      circle of radius 1 does not cover the diagonal neighbour). Only the
+##      visibility gate can stop this commit, so the assertion cannot be
+##      satisfied by the distance guard.
+## In both cases the live chunk still holds the berries, which is what proves the
+## refusal comes from the fog rule and not from a missing or empty stack.
+func _test_eat_commit_blocked_out_of_sight() -> void:
+	_reset_work_and_food()
+	var ids: Array = _controller.call("colonist_ids")
+	var id0: String = str(ids[0])
+	var colonist: Object = _controller.get_node("Colonists/Colonist0")
+	var fog: Object = _controller.get("fog")
+	var streamer: Object = _controller.get("_streamer")
+	var radius: int = int(_controller.get("vision_radius"))
+	var key: String = _food_key(TILE_PILE)
+	var home: Vector2 = ExplorationScript.tile_center_world(Vector2i(3, 3))
+
+	# --- B1: the colonist walks away, the pile stays behind. ------------------
+	_controller.call("debug_move_colonist_keep_work", 0, home)
+	_controller.call("set_colonist_work_period", 0, 10.0)
+	_controller.call("debug_set_food", id0, 10.0)
+	_prepare_visible_pile(TILE_PILE, 2)
+	_controller.call("_reconcile_assignments")
+	_advance(1)
+	_check("out_of_sight_target_was_reserved",
+		str(_controller.call("work_claims").get(key, "")) == id0,
+		JSON.stringify(_controller.call("work_claims")))
+	# A one-tile circle cannot reach a tile two cells away, so the refresh the
+	# refusal performs keeps the pile at memory-only state.
+	fog.call("set_circle_radius", 1)
+	_controller.call("debug_move_colonist_keep_work", 0,
+		ExplorationScript.tile_center_world(Vector2i(3, 1)))
+	fog.state.call("clear_visible")
+	_controller.call("set_colonist_work_period", 0, 0.1)
+	_advance(1)
+	var far_state: Dictionary = _controller.call("food_state", id0)
+	var far_live: int = _live_berry_count(streamer, TILE_PILE)
+	_check("out_of_sight_commit_is_refused",
+		_note_history_has(id0, "not close enough to berries") \
+			and int(_controller.call("ground_item_count", TILE_PILE,
+				FoodConfigScript.FOOD_ITEM_ID)) == 2 \
+			and absf(float(far_state.get("food", 0.0)) - 10.0) < 0.1 \
+			and str(_controller.call("work_claims").get(key, "")) == "",
+		"food=%.3f claims=%s notes=%s" % [float(far_state.get("food", 0.0)),
+			JSON.stringify(_controller.call("work_claims")),
+			JSON.stringify(_controller.call("work_note_history", id0))])
+	_check("out_of_sight_pile_stays_hidden_but_present",
+		_controller.call("tile_state", TILE_PILE) == ExplorationScript.EXPLORED \
+			and far_live == 2,
+		"state=%d live=%d" % [int(_controller.call("tile_state", TILE_PILE)), far_live])
+
+	# --- B2: adjacent, but outside the vision union. -------------------------
+	_reset_work_and_food()
+	_controller.call("debug_move_colonist_keep_work", 0, home)
+	_controller.call("set_colonist_work_period", 0, 10.0)
+	_controller.call("debug_set_food", id0, 10.0)
+	_prepare_visible_pile(TILE_PILE, 2)
+	_controller.call("_reconcile_assignments")
+	_advance(1)
+	_check("blind_commit_target_was_reserved",
+		str(_controller.call("work_claims").get(key, "")) == id0,
+		JSON.stringify(_controller.call("work_claims")))
+	# (3,4) is a diagonal neighbour of (4,3): still inside reach, outside a
+	# radius-1 circle. That is the only precondition left to fail.
+	_controller.call("debug_move_colonist_keep_work", 0,
+		ExplorationScript.tile_center_world(Vector2i(3, 4)))
+	fog.state.call("clear_visible")
+	_controller.call("set_colonist_work_period", 0, 0.1)
+	_advance(1)
+	var blind_state: Dictionary = _controller.call("food_state", id0)
+	var blind_candidates: Array = _controller.call("_food_candidates", colonist, id0,
+		{"calls": 0, "limit": 4096}) as Array
+	_check("blind_commit_is_refused_by_the_fog_rule",
+		_note_history_has(id0, "berry stack out of sight") \
+			and int(_controller.call("ground_item_count", TILE_PILE,
+				FoodConfigScript.FOOD_ITEM_ID)) == 2 \
+			and absf(float(blind_state.get("food", 0.0)) - 10.0) < 0.1 \
+			and str((blind_state.get("target", {}) as Dictionary).get("key", "")) == "" \
+			and str(_controller.call("work_claims").get(key, "")) == "",
+		"food=%.3f target=%s claims=%s notes=%s" % [float(blind_state.get("food", 0.0)),
+			JSON.stringify(blind_state.get("target", {})),
+			JSON.stringify(_controller.call("work_claims")),
+			JSON.stringify(_controller.call("work_note_history", id0))])
+	_check("blind_commit_leaks_no_live_stack",
+		not _has_food_sample(blind_candidates, TILE_PILE) \
+			and _live_berry_count(streamer, TILE_PILE) == 2 \
+			and _controller.call("tile_state", TILE_PILE) == ExplorationScript.EXPLORED,
+		"candidates=%s live=%d state=%d" % [JSON.stringify(blind_candidates),
+			_live_berry_count(streamer, TILE_PILE),
+			int(_controller.call("tile_state", TILE_PILE))])
+
+	fog.call("set_circle_radius", radius)
+	_controller.call("set_colonist_work_period", 0, 0.1)
+	_controller.call("debug_move_colonist_keep_work", 0, home)
 	_reset_work_and_food()
 
 

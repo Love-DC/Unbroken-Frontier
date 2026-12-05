@@ -920,7 +920,18 @@ func _apply_eat_cycle(colonist: Node, tile: Vector2i) -> void:
 	if here != tile and not _is_adjacent_to(here, tile):
 		_fail_work_target(colonist, "not close enough to berries")
 		return
-	if fog == null or int(fog.state.call("get_state", tile)) == ExplorationScript.UNEXPLORED:
+	if fog == null:
+		_fail_work_target(colonist, "berry stack out of sight")
+		return
+	# The work cycle completes inside Colonist.simulate(), which runs before
+	# _process() recomputes the vision union for the frame. A colonist that has
+	# just walked up to the berries is therefore still described by the previous
+	# frame's fog snapshot, which can know the tile as EXPLORED only. Recompute
+	# from the live colonist positions first, then demand the strict VISIBLE
+	# state: an EXPLORED memory is not allowed to hand over live ground items,
+	# and it is also not allowed to reject a legitimate arrival.
+	fog.call("refresh_visible")
+	if int(fog.state.call("get_state", tile)) != ExplorationScript.VISIBLE:
 		_fail_work_target(colonist, "berry stack out of sight")
 		return
 	if colony == null or _streamer == null:
