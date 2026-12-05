@@ -56,6 +56,8 @@ func _ready() -> void:
 		elif arg.begins_with("--uf-save-slot="):
 			_slot = str(arg.trim_prefix("--uf-save-slot="))
 	_report["mode"] = _mode
+	if _mode == "hud":
+		_saved_report_path = "user://hud_architect_report.json"
 	call_deferred("_dispatch")
 
 
@@ -65,6 +67,8 @@ func _dispatch() -> void:
 		return
 	if _mode == "verify":
 		await _run_verify()
+	elif _mode == "hud":
+		await _run_hud()
 	else:
 		await _run_full()
 	_report["ok"] = _all_checks_ok()
@@ -75,7 +79,12 @@ func _dispatch() -> void:
 	# ok=false next to a log that says 42/42. The verify process only reads it.
 	if _mode != "verify":
 		_write_report(_saved_report_path)
-	_print_summary("MVP03_ACCEPT" if _mode != "verify" else "MVP03_ACCEPT_VERIFY")
+	var summary_tag: String = "MVP03_ACCEPT"
+	if _mode == "verify":
+		summary_tag = "MVP03_ACCEPT_VERIFY"
+	elif _mode == "hud":
+		summary_tag = "MVP03_HUD"
+	_print_summary(summary_tag)
 	get_tree().quit(0 if bool(_report["ok"]) else 2)
 
 
@@ -239,6 +248,109 @@ func _run_full() -> void:
 		"research_seconds": float(_controller.call("research_seconds", "deep_drilling")),
 	}
 	_report["completed"] = true
+
+
+## PR #39 second pass: the *player* HUD, driven by real key and mouse input in
+## a real window. Every assertion reads the text of the official PlayerHUD node;
+## architect_status() is never used as a substitute for what a player sees.
+func _run_hud() -> void:
+	_clear_slot(_slot)
+	var tree: SceneTree = get_tree()
+	tree.change_scene_to_file(MAIN_MENU_PATH)
+	await _wait_frames(20)
+	var button: Button = _find_button(tree.current_scene, "NewGameButton")
+	if not _check("hud_menu_has_new_game", button != null, "NewGameButton"):
+		return
+	button.emit_signal("pressed")
+	var arrived: bool = await _wait_until(func() -> bool: return _at_scene(COLONY_SCENE), 2400)
+	if not _check("hud_enters_colony", arrived, _scene_path()):
+		return
+	await _wait_frames(40)
+	_controller = tree.current_scene
+	_hud = _controller.get_node_or_null("HUD")
+	if not _check("hud_uses_player_hud", _hud != null
+			and str((_hud.get_script() as Script).resource_path).ends_with("player_hud.gd"),
+			"official HUD"):
+		return
+	await _wait_until(func() -> bool: return bool(_controller.call("chunk_active", Vector2i.ZERO)), 900)
+	_press_key(KEY_ENTER)
+	await _wait_frames(6)
+	_check("hud_panel_hidden_before_b", not _hud_panel_visible(), "closed session")
+
+	_press_key(KEY_B)
+	await _wait_frames(8)
+	var menu_text: String = _hud_text()
+	_check("hud_b_opens_architect_panel", _hud_panel_visible()
+		and menu_text.contains("ARCHITECT MENU"), menu_text)
+	_check("hud_menu_lists_categories", menu_text.contains("Structure")
+		and menu_text.contains("Function"), "category labels")
+	_check("hud_menu_lists_buildings_with_keys", menu_text.contains("[1] Wood Door")
+		and menu_text.contains("[2] Wood Wall"), "numbered rows")
+	_check("hud_menu_shows_material_costs", menu_text.contains("3 wood.log")
+		and menu_text.contains("2 wood.log"), "bill text")
+	_check("hud_menu_shows_selected_row", menu_text.contains("< selected")
+		and menu_text.contains("Selected: Wood Door"), "selection")
+	_check("hud_menu_shows_key_help", menu_text.contains("Tab: category")
+		and menu_text.contains("1-9"), "keys a player can press")
+	_check("hud_menu_has_no_diagnostics",
+		PlayerTextScript.is_player_facing(menu_text), "player-facing text")
+	await _shot("hud_01_menu")
+
+	_press_key(KEY_2)
+	await _wait_frames(8)
+	var placing_text: String = _hud_text()
+	_check("hud_digit_enters_placing", placing_text.contains("PLACING Wood Wall (wood_wall)"),
+		"selected by number key")
+	_check("hud_placing_shows_coordinates", placing_text.contains("Placing wood_wall at ("),
+		"origin")
+	_check("hud_placing_shows_controls", placing_text.contains("LMB: place")
+		and placing_text.contains("RMB/Esc: back"), "placement controls")
+	await _shot("hud_02_placing")
+
+	var target: Vector2i = _free_site_near(Vector2i.ZERO)
+	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(target))
+	await _wait_frames(6)
+	_hover_tile(target)
+	await _wait_frames(8)
+	var legal_text: String = _hud_text()
+	_check("hud_shows_legal_spot", legal_text.contains("Can place here"),
+		"%s %s" % [str(target), legal_text])
+	await _shot("hud_03_legal")
+	_click_world(ExplorationScript.tile_center_world(target), MOUSE_BUTTON_LEFT, true)
+	_click_world(ExplorationScript.tile_center_world(target), MOUSE_BUTTON_LEFT, false)
+	await _wait_frames(10)
+	var record: Dictionary = _controller.call("building_at", target)
+	_check("hud_real_click_places_blueprint", not record.is_empty(), str(record))
+
+	_hover_tile(target)
+	await _wait_frames(8)
+	var illegal_text: String = _hud_text()
+	_check("hud_shows_actual_reason", illegal_text.contains("blocked:")
+		and illegal_text.contains("overlaps building")
+		and illegal_text.contains("Cannot place here"), illegal_text)
+	await _shot("hud_04_illegal")
+
+	_press_key(KEY_B)
+	await _wait_frames(8)
+	var closed_text: String = _hud_text()
+	_check("hud_b_hides_panel", not _hud_panel_visible()
+		and not closed_text.contains("ARCHITECT MENU")
+		and not closed_text.contains("PLACING"), "menu closed by B")
+	await _shot("hud_05_closed")
+	_report["completed"] = true
+
+
+## Reads the text of the actual PlayerHUD panel, never the controller's status.
+func _hud_text() -> String:
+	_hud.call("refresh_now")
+	return str(_hud.call("visible_text"))
+
+
+func _hud_panel_visible() -> bool:
+	if _hud == null:
+		return false
+	var panel: Object = _hud.call("get_node_or_null", "ArchitectPanel") as Object
+	return panel != null and bool(panel.get("visible"))
 
 
 ## A bench needs six logs and a finished bench needs minutes of a real colony;

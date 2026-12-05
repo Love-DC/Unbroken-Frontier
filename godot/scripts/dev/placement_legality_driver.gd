@@ -16,6 +16,7 @@ const WalkabilityScript = preload("res://scripts/world/walkability.gd")
 const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const NavigationScript = preload("res://scripts/world/navigation_service.gd")
 
 const REPORT_PATH: String = "user://placement_legality_report.json"
 const LAND: int = 2
@@ -57,6 +58,7 @@ func _ready() -> void:
 func _run_suite() -> void:
 	_check_ocean_and_land()
 	_check_sealed_footprint()
+	_check_diagonal_construction_access()
 	_check_bench_interaction()
 	_check_corrupted_land()
 	_check_multi_cell_footprint()
@@ -171,12 +173,32 @@ func _check_ocean_and_land() -> void:
 
 
 func _check_sealed_footprint() -> void:
-	var walls: Array = [Vector2i(4, 5), Vector2i(6, 5), Vector2i(5, 4), Vector2i(5, 6)]
+	# The construction planner accepts diagonals, so all eight neighbours have
+	# to be closed for this negative case to mean anything.
+	var walls: Array = [Vector2i(4, 5), Vector2i(6, 5), Vector2i(5, 4), Vector2i(5, 6),
+		Vector2i(4, 4), Vector2i(4, 6), Vector2i(6, 4), Vector2i(6, 6)]
 	var site: Dictionary = _site_with_walls(walls)
 	var gate: Dictionary = (site["colony"] as Object).call(
 		"can_place", BuildingTypesScript.TYPE_WOOD_WALL, Vector2i(5, 5))
 	_check("sealed_by_walls_rejected", not bool(gate.get("ok", false))
-		and str(gate.get("error", "")).contains("no reachable construction position"), str(gate))
+		and str(gate.get("error", "")).contains("no usable construction position"), str(gate))
+
+
+## Positive counterpart: the four orthogonal neighbours are walls, but the
+## diagonal working tile is open and the real NavigationService can reach it.
+func _check_diagonal_construction_access() -> void:
+	var orth_walls: Array = [Vector2i(4, 5), Vector2i(6, 5), Vector2i(5, 4), Vector2i(5, 6)]
+	var site: Dictionary = _site_with_walls(orth_walls)
+	var gate: Dictionary = (site["colony"] as Object).call(
+		"can_place", BuildingTypesScript.TYPE_WOOD_WALL, Vector2i(5, 5))
+	_check("diagonal_work_tile_accepted", bool(gate.get("ok", false)), str(gate))
+
+	var nav: Object = NavigationScript.new()
+	nav.call("configure", site["walk"], 512)
+	var path: Dictionary = nav.call("find_path", Vector2i(3, 4), Vector2i(4, 4), 512)
+	_check("diagonal_work_tile_reachable_by_navigation", bool(path.get("ok", false))
+		and int(path.get("path_length", 0)) > 0,
+		"status=%s path=%s" % [str(path.get("status", "")), str(path.get("path", []))])
 
 
 func _check_bench_interaction() -> void:

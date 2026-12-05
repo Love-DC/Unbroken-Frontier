@@ -13,6 +13,7 @@ extends CanvasLayer
 ## without parsing drawn pixels.
 
 const Text = preload("res://scripts/ui/player_text.gd")
+const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
 
 const REFRESH_INTERVAL: float = 0.25
 const GUIDE_SEEN_PATH: String = "user://player_guide_seen.json"
@@ -30,6 +31,7 @@ var _hint_label: Label = null
 var _ground_label: Label = null
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
+var _architect_panel: PanelContainer = null
 var _elapsed: float = 0.0
 var _guide_open: bool = false
 var _help_open: bool = false
@@ -85,6 +87,17 @@ func _ready() -> void:
 	_ground_label.visible = false
 	_guide_panel = _make_panel("FirstEntryGuide")
 	_help_panel = _make_panel("HelpPanel")
+	# The build panel sits on the left, clear of the centred guide/help overlay,
+	# so the player can read the reason while the red footprint is under the cursor.
+	_architect_panel = _make_panel("ArchitectPanel")
+	_architect_panel.anchor_left = 0.0
+	_architect_panel.anchor_right = 0.0
+	_architect_panel.anchor_top = 0.0
+	_architect_panel.anchor_bottom = 0.0
+	_architect_panel.offset_left = 16
+	_architect_panel.offset_right = 430
+	_architect_panel.offset_top = 96
+	_architect_panel.offset_bottom = 452
 	_fill_guide()
 	_fill_help()
 	_help_panel.visible = false
@@ -145,6 +158,9 @@ func _refresh() -> void:
 	_colonist_label.text = _colonist_text()
 	_sites_label.text = _sites_text()
 	_hint_label.text = _toast_or_hint()
+	var arch_text: String = _architect_text()
+	(_architect_panel.get_node("Body") as Label).text = arch_text
+	_architect_panel.visible = arch_text != ""
 	_ground_label.text = _ground_text()
 	_colonist_label.visible = _colonist_label.text != ""
 	_sites_label.visible = _sites_label.text != ""
@@ -159,6 +175,59 @@ func _toast_or_hint() -> String:
 	if toast != "":
 		return toast
 	return "B build   F5 save   F1 help"
+
+
+## The Architect panel the player actually reads. Everything comes from the
+## controller's architect_status(), which already carries ArchitectMode's
+## status_text() and the menu rows; the HUD keeps no second copy of that state.
+## "blocked: ..." is printed verbatim, so a red footprint always comes with the
+## reason the placement gate gave.
+func _architect_text() -> String:
+	if _controller == null or not _controller.has_method("architect_status"):
+		return ""
+	var status: Dictionary = _controller.call("architect_status") as Dictionary
+	if not bool(status.get("active", false)):
+		return ""
+	var state: String = str(status.get("state", ""))
+	var lines: Array = []
+	if state == "menu":
+		lines.append("ARCHITECT MENU")
+		var category_names: Array = []
+		for category_v in (status.get("categories", []) as Array):
+			var category_id: String = str(category_v)
+			var marker: String = " *" if category_id == str(status.get("category", "")) else ""
+			category_names.append(ArchitectMenuScript.category_label(category_id) + marker)
+		lines.append("Categories: " + (" | ".join(category_names) if not category_names.is_empty() else "none"))
+		var rows: Array = status.get("rows", []) as Array
+		var selected: int = int(status.get("selected_index", 0))
+		for i in rows.size():
+			var row: Dictionary = rows[i] as Dictionary
+			var chosen: String = "   < selected" if i == selected else ""
+			lines.append("[%d] %s   %s%s" % [i + 1, str(row.get("label", "")),
+				str(row.get("cost", "")), chosen])
+		var selected_row: Dictionary = status.get("selected", {}) as Dictionary
+		lines.append("Selected: %s (%s)" % [str(selected_row.get("label", "")),
+			str(status.get("category", ""))])
+		lines.append(str(status.get("status", "")))
+		lines.append("1-9 pick   Tab category   Enter choose   B/Esc close")
+	elif state == "placing":
+		var type_id: String = str(status.get("type_id", ""))
+		lines.append("PLACING " + Text.building_name(type_id) + " (" + type_id + ")")
+		var status_line: String = str(status.get("status", ""))
+		lines.append(status_line)
+		if status_line.contains("blocked:"):
+			lines.append("Cannot place here")
+		else:
+			lines.append("Can place here - left click to place")
+		var preview_error: String = ""
+		if _controller.has_method("preview_report"):
+			preview_error = str((_controller.call("preview_report") as Dictionary).get("error", ""))
+		if preview_error != "" and not status_line.contains(preview_error):
+			lines.append("Reason: " + preview_error)
+		lines.append("LMB: place   RMB/Esc: back   B: close")
+	else:
+		return ""
+	return "\n".join(lines)
 
 
 ## "On the ground here: 3 wood". Ground stacks have no sprite yet, so this is
@@ -288,6 +357,8 @@ func visible_text() -> String:
 	for label in [_colony_label, _colonist_label, _sites_label, _hint_label, _ground_label]:
 		if label != null and label.visible:
 			parts.append(label.text)
+	if _architect_panel != null and _architect_panel.visible:
+		parts.append((_architect_panel.get_node("Body") as Label).text)
 	if _guide_open and _guide_panel != null:
 		parts.append(_guide_body_text())
 	if _help_open and _help_panel != null:

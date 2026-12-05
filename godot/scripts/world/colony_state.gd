@@ -252,14 +252,20 @@ func _site_tile_usable(tile: Vector2i) -> bool:
 	return true
 
 
-## Orthogonal cells outside the footprint. One reachable cell is enough; a
-## fully walled/waterlocked footprint has no legal construction position.
+## Cells outside the footprint where a builder could stand. The construction
+## planner (ExplorationScript.APPROACH_ORDER) uses eight neighbours and accepts
+## diagonal adjacency, so the placement gate must use the same eight cells.
+## This checks local tile usability only: it is not a promise about a global
+## path from any given colonist, and the reason says "usable" for that reason.
 func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 	var cells: Array = BuildingTypesScript.footprint_cells(type_id, origin)
 	var inside: Dictionary = {}
 	for cell in cells:
 		inside[_cell_key(cell)] = true
-	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var dirs: Array[Vector2i] = [
+		Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
+		Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1),
+	]
 	var candidates: Array[Vector2i] = []
 	for cell in cells:
 		var tile: Vector2i = cell
@@ -276,7 +282,7 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 	for tile in candidates:
 		if _site_tile_usable(tile):
 			return {"ok": true, "error": ""}
-	return {"ok": false, "error": "no reachable construction position around the footprint at (%d,%d)" % [origin.x, origin.y]}
+	return {"ok": false, "error": "no usable construction position around the footprint at (%d,%d)" % [origin.x, origin.y]}
 
 
 ## Instant, free placement of a FINISHED building.
