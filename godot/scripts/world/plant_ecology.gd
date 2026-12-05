@@ -465,6 +465,10 @@ static func prepare_harvest(data: Object, local: Vector2i, amount: float, now: f
 	if biomass <= 0.0:
 		return {"ok": false, "reason": "no biomass"}
 	var taken: float = minf(amount, biomass)
+	# MVP-04A: the species, not the caller, decides which real item is produced.
+	# WILD keeps plant.material; BERRY_BUSH produces food.berry. Both use the
+	# same integer/remainder rule, and the biomass cut is still committed only
+	# after the output stack write succeeds.
 	return {
 		"ok": true,
 		"idx": idx,
@@ -472,8 +476,8 @@ static func prepare_harvest(data: Object, local: Vector2i, amount: float, now: f
 		"taken": taken,
 		"biomass": biomass,
 		"now": now,
-		"item_type_id": ItemTypesScript.ID_PLANT_MATERIAL,
-		"item_count": ItemTypesScript.plant_output(taken),
+		"item_type_id": ItemTypesScript.harvest_item_id(species),
+		"item_count": ItemTypesScript.harvest_output(species, taken),
 	}
 
 
@@ -505,19 +509,25 @@ static func commit_harvest(data: Object, plan: Dictionary) -> Dictionary:
 	}
 
 
-## `item_commit` is an optional Callable(local, item_count) -> Dictionary
-## returning {"ok": bool}. The gameplay path binds ChunkData.add_ground_items
-## with its data object and the plant.material type; a bare 4-argument call
-## keeps the old "cut only, no item" behaviour for ecology unit tests.
+## `item_commit` is an optional Callable(local, item_count[, item_type_id]) ->
+## Dictionary returning {"ok": bool}. A three-argument callback receives the
+## species-derived item id and is what the gameplay path uses; the original
+## two-argument form is still accepted so older ecology tests and callers that
+## deliberately hard-code plant.material keep working. A bare 4-argument call
+## keeps the "cut only, no item" behaviour for ecology unit tests.
 static func harvest(data: Object, local: Vector2i, amount: float, now: float, item_commit: Callable = Callable()) -> Dictionary:
 	var plan: Dictionary = prepare_harvest(data, local, amount, now)
 	if not bool(plan.get("ok", false)):
 		return plan
 	var item_count: int = int(plan.get("item_count", 0))
+	var item_id: String = str(plan.get("item_type_id", ""))
 	var committed: bool = false
 	var written: Dictionary = {}
 	if item_count > 0 and item_commit.is_valid():
-		written = item_commit.call(local, item_count)
+		if item_commit.get_argument_count() >= 3:
+			written = item_commit.call(local, item_count, item_id)
+		else:
+			written = item_commit.call(local, item_count)
 		if not bool(written.get("ok", false)):
 			return {"ok": false, "reason": "item output rejected: %s" % str(written.get("reason", ""))}
 		committed = true

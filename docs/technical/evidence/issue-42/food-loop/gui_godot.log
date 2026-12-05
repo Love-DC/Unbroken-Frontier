@@ -1,0 +1,38 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[FOOD_GUI_READY] slot=food_gui berry_tile=(4, 1) pile=(4, 3) food=[{"food":12.0,"id":"Colonist0","reason":"no work available","seeking":true,"target":{},"work_kind":""},{"food":95.0,"id":"Colonist1","reason":"no work available","seeking":false,"target":{},"work_kind":""}]
+[FOOD_GUI_STATE] {"food":12.0,"id":"Colonist0","reason":"no work available","seeking":true,"target":{},"work_kind":""} berries=5 claims={}
+[FOOD_GUI_STATE] {"food":12.0,"id":"Colonist0","reason":"","seeking":true,"target":{"key":"eat:4,3","tile":"(4, 3)"},"work_kind":"eat"} berries=5 claims={"eat:4,3":"Colonist0"}
+[FOOD_GUI_SHOT] E:/UF-issue42/docs/technical/evidence/issue-42/food-loop/gui/01_eating.png err=0
+[FOOD_GUI_PHASE] 1 {"food":12.0,"id":"Colonist0","reason":"","seeking":true,"target":{"key":"eat:4,3","tile":"(4, 3)"},"work_kind":"eat"} berries=5 second=3
+[FOOD_GUI_STATE] {"food":11.9998449722222,"id":"Colonist0","reason":"","seeking":true,"target":{"key":"eat:4,3","tile":"(4, 3)"},"work_kind":"eat"} berries=5 claims={"eat:4,3":"Colonist0"}
+[FOOD_GUI_STATE] {"food":11.9998449722222,"id":"Colonist0","reason":"","seeking":true,"target":{"key":"eat:4,3","tile":"(4, 3)"},"work_kind":"eat"} berries=5 claims={"eat:4,3":"Colonist0"}
+[FOOD_GUI_STATE] {"food":11.9998449722222,"id":"Colonist0","reason":"","seeking":true,"target":{"key":"eat:4,3","tile":"(4, 3)"},"work_kind":"eat"} berries=5 claims={"eat:4,3":"Colonist0"}
+[FOOD_GUI_STATE] {"food":36.9998449722222,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=4 claims={"mine:2,3":"Colonist0"}
+[FOOD_GUI_SHOT] E:/UF-issue42/docs/technical/evidence/issue-42/food-loop/gui/02_after_first_berry.png err=0
+[FOOD_GUI_PHASE] 2 {"food":36.9998449722222,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=4 second=3
+[FOOD_GUI_STATE] {"food":36.9998449722222,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=4 claims={"mine:2,3":"Colonist0"}
+[FOOD_GUI_STATE] {"food":36.9998449722222,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=4 claims={"mine:2,3":"Colonist0"}
+[FOOD_GUI_STATE] {"food":36.9998449722222,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=4 claims={"mine:2,3":"Colonist0"}
+[FOOD_GUI_STATE] {"food":36.9998449722222,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=4 claims={"mine:2,3":"Colonist0"}
+[FOOD_GUI_STATE] {"food":36.9998449722222,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=4 claims={"mine:2,3":"Colonist0"}
+[FOOD_GUI_STATE] {"food":36.9998449722222,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=4 claims={"mine:2,3":"Colonist0"}
+[FOOD_GUI_STATE] {"food":4.99993960069444,"id":"Colonist0","reason":"ore depleted","seeking":true,"target":{},"work_kind":""} berries=4 claims={}
+[FOOD_GUI_STATE] {"food":29.9999396006944,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=3 claims={"mine:-3,2":"Colonist0"}
+[FOOD_GUI_STATE] {"food":29.9999396006944,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=3 claims={"mine:-3,2":"Colonist0"}
+[FOOD_GUI_SHOT] E:/UF-issue42/docs/technical/evidence/issue-42/food-loop/gui/03_after_second_berry.png err=0
+[FOOD_GUI_PHASE] 3 {"food":29.9999396006944,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=3 second=3
+[FOOD_GUI_DONE] [{"food":29.9999396006944,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"},{"food":95.0,"id":"Colonist1","reason":"all jobs off","seeking":false,"target":{},"work_kind":""}]
+[FOOD_GUI_STATE] {"food":29.9999396006944,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=3 claims={"mine:-3,2":"Colonist0"}
+[FOOD_GUI_STATE] {"food":29.9999396006944,"id":"Colonist0","reason":"","seeking":false,"target":{},"work_kind":"mine"} berries=3 claims={"mine:-3,2":"Colonist0"}
+[FOOD_GUI_STATE] {"food":29.9999396006944,"id":"Colonist0","reason":"ore depleted","seeking":false,"target":{},"work_kind":""} berries=3 claims={}
+[FOOD_GUI_STATE] {"food":29.9999396006944,"id":"Colonist0","reason":"ore depleted","seeking":false,"target":{},"work_kind":""} berries=3 claims={}
+[FOOD_GUI_STATE] {"food":29.9999396006944,"id":"Colonist0","reason":"ore depleted","seeking":false,"target":{},"work_kind":""} berries=3 claims={}
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

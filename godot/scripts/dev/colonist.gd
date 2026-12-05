@@ -87,6 +87,10 @@ const WORK_HAUL: String = "haul"
 ## its construction clock. The progress lives in ColonyState, so an interrupted
 ## build loses nothing: the site keeps whatever time it already earned.
 const WORK_BUILD: String = "build"
+## MVP-04A: walk to a real ground berry stack and let the controller commit the
+## atomic item removal + food restore. Like pickup/haul, this kind only means
+## "arrive, then let the controller try".
+const WORK_EAT: String = "eat"
 var work_kind: String = WORK_NONE
 var work_building_id: String = ""
 var work_tech: String = ""
@@ -304,7 +308,8 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 		path_failure = "empty work path"
 		return false
 	if kind != WORK_MINE and kind != WORK_RESEARCH and kind != WORK_CHOP \
-			and kind != WORK_PICKUP and kind != WORK_HAUL and kind != WORK_BUILD:
+			and kind != WORK_PICKUP and kind != WORK_HAUL and kind != WORK_BUILD \
+			and kind != WORK_EAT:
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()

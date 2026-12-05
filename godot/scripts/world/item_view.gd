@@ -46,7 +46,8 @@ const MAX_STACKS: int = 2048
 ## stops drawing piles; nothing else in this file assumes the split.
 const ORE_VIEW_TYPES: Array[String] = ["ore.iron", "ore.copper"]
 
-const ICON_ORDER: Array[String] = ["wood.log", "plant.material"]
+## Append-only: existing icon columns must not move when a new item id appears.
+const ICON_ORDER: Array[String] = ["wood.log", "plant.material", "food.berry"]
 const UNKNOWN_ICON_KEY: String = "__unknown__"
 
 const OUTLINE := Color(0.06, 0.05, 0.04)
@@ -56,6 +57,9 @@ const WOOD_END := Color(0.72, 0.54, 0.32)
 const PLANT_STALK := Color(0.34, 0.60, 0.26)
 const PLANT_LIGHT := Color(0.46, 0.74, 0.34)
 const PLANT_BAND := Color(0.66, 0.53, 0.28)
+const BERRY_RED := Color(0.76, 0.18, 0.26)
+const BERRY_DARK := Color(0.38, 0.10, 0.16)
+const BERRY_LEAF := Color(0.36, 0.58, 0.28)
 
 var _streamer: Object = null
 var _fog_state: Object = null
@@ -236,6 +240,8 @@ func _build_atlas() -> void:
 				_paint_wood(img, ox)
 			"plant.material":
 				_paint_plant(img, ox)
+			"food.berry":
+				_paint_berries(img, ox)
 			_:
 				_paint_unknown(img, ox)
 	_column_of[UNKNOWN_ICON_KEY] = ICON_ORDER.size()
@@ -270,6 +276,17 @@ func _paint_plant(img: Image, ox: int) -> void:
 	_fill_rect(img, ox + 9, 1, 1, 2, PLANT_LIGHT)
 	_fill_rect(img, ox + 4, 8, 8, 2, OUTLINE)
 	_fill_rect(img, ox + 4, 8, 7, 1, PLANT_BAND)
+
+
+## A small cluster of red berries with two leaves: readable against the same
+## grass/forest ground the berry shrub grows on, and distinct from the green
+## plant-fibre sheaf. Placeholder art, not a final asset.
+func _paint_berries(img: Image, ox: int) -> void:
+	_fill_rect(img, ox + 6, 4, 1, 4, BERRY_LEAF)
+	_fill_rect(img, ox + 9, 3, 1, 4, BERRY_LEAF)
+	for point in [Vector2i(4, 8), Vector2i(7, 9), Vector2i(10, 8)]:
+		_fill_rect(img, ox + point.x, point.y, 3, 3, BERRY_DARK)
+		_fill_rect(img, ox + point.x, point.y, 2, 2, BERRY_RED)
 
 
 ## Any future item id gets a neutral crate icon instead of an invisible pile.

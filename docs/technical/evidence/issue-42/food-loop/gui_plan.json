@@ -1,0 +1,9 @@
+[
+  {"op": "probe"},
+  {"op": "sleep", "ms": 3000},
+  {"op": "shot", "name": "window_01_eating"},
+  {"op": "sleep", "ms": 4000},
+  {"op": "shot", "name": "window_02_after_first_berry"},
+  {"op": "sleep", "ms": 8000},
+  {"op": "shot", "name": "window_03_second_berry"}
+]

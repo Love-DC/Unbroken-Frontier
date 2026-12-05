@@ -270,10 +270,13 @@ func _wait_until(condition: Callable, frames: int) -> bool:
 ## --- mode: unit ------------------------------------------------------------
 
 func _unit_checks() -> void:
-	_check("registry_three_ids", ItemTypes.is_valid_id(ItemTypes.ID_IRON_ORE)
+	# MVP-04A added food.berry as a fourth stable ground-item id. The registry is
+	# still a closed allow-list: an unknown id must stay invalid.
+	_check("registry_four_ids", ItemTypes.is_valid_id(ItemTypes.ID_IRON_ORE)
 		and ItemTypes.is_valid_id(ItemTypes.ID_COPPER_ORE)
 		and ItemTypes.is_valid_id(ItemTypes.ID_PLANT_MATERIAL)
-		and not ItemTypes.is_valid_id("food.berry"), "stable IDs only")
+		and ItemTypes.is_valid_id(ItemTypes.ID_FOOD_BERRY)
+		and not ItemTypes.is_valid_id("ore.gold"), "stable IDs only")
 	_check("registry_count_bounds", ItemTypes.is_valid_count(1) and ItemTypes.is_valid_count(255)
 		and not ItemTypes.is_valid_count(0) and not ItemTypes.is_valid_count(256), "1..255")
 	_check("plant_output_integer_remainder", ItemTypes.plant_output(0.9) == 0
@@ -309,7 +312,7 @@ func _unit_checks() -> void:
 	var copy: Array = c.call("get_ground_items", Vector2i(1, 1))
 	(copy[0] as Dictionary)["count"] = 999
 	_check("query_returns_copy", int((c.item_stacks[0] as Dictionary)["count"]) != 999, "no external write")
-	_check("illegal_stack_input_rejected", not bool(c.call("add_ground_items", Vector2i(1, 1), "food.berry", 1).get("ok", true))
+	_check("illegal_stack_input_rejected", not bool(c.call("add_ground_items", Vector2i(1, 1), "ore.gold", 1).get("ok", true))
 		and not bool(c.call("add_ground_items", Vector2i(1, 1), ItemTypes.ID_IRON_ORE, 0).get("ok", true))
 		and not bool(c.call("remove_ground_items", Vector2i(1, 1), ItemTypes.ID_IRON_ORE, 999).get("ok", true)), "validation")
 

@@ -203,8 +203,11 @@ func _test_live_rules() -> void:
 	_clear_fixture()
 	await _wait_frames(2)
 
-	_check("single_generic_species",
-		TypesScript.MAX_SPECIES == TypesScript.WILD and TypesScript.table().size() == 1,
+	# MVP-04A added a second species; WILD's id and behaviour are unchanged.
+	_check("species_table_has_berry_bush",
+		TypesScript.MAX_SPECIES == TypesScript.BERRY_BUSH
+			and TypesScript.table().size() == 2
+			and TypesScript.WILD == 1 and TypesScript.BERRY_BUSH == 2,
 		"species=%d table=%d" % [TypesScript.MAX_SPECIES, TypesScript.table().size()])
 
 	var maximum: float = TypesScript.max_biomass(TypesScript.WILD)

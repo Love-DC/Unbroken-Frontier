@@ -29,6 +29,7 @@ const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
 const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const FoodConfigScript = preload("res://scripts/world/food_config.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 
@@ -165,6 +166,9 @@ const MAX_HAUL_CANDIDATES: int = 8
 ## Active build sites are few by nature; the cap keeps a pathological colony from
 ## turning one dispatch pass into an unbounded list.
 const MAX_BUILD_CANDIDATES: int = 8
+## MVP-04A eating uses the same bounded dispatch budgets as the other jobs; the
+## numeric tuning values live in FoodConfig, not here.
+const FOOD_TARGET_KEY_PREFIX: String = "eat:"
 ## How far (in chunks) the haul search looks for a source pile. Matches the
 ## walkability of a short errand, not a colony-wide logistics network.
 const HAUL_SEARCH_CHUNK_RADIUS: int = 3
@@ -232,6 +236,10 @@ var _ranking_incomplete: Dictionary = {}
 var _duplicate_ids_reported: bool = false
 ## target key -> failed commit count. Reset on load / slot switch / new world.
 var _failed_targets: Dictionary = {}
+## Runtime-only eating targets: colonist id -> {"key","tile"}. Deliberately not
+## persisted: after load every colonist reevaluates food and targets, and no
+## stale reservation can survive a new process.
+var _food_targets: Dictionary = {}
 ## Append-only log of the reasons shown in the HUD. Evidence uses it to prove
 ## *why* a colonist stopped, after the row already moved on to the next job.
 var _note_history: Array = []
@@ -369,6 +377,7 @@ func _bind_initial_session() -> void:
 	_session = WorldSaveScript.new(slot)
 	_session_slot = slot
 	colony = ColonyStateScript.new()
+	_prepare_colony_food(colony)
 	if not autoload_save:
 		# The player path: a fresh world from the menu, not start_new_world().
 		_seed_new_game_jobs()
@@ -397,6 +406,10 @@ func _bind_initial_session() -> void:
 		var holder_error: String = str(colony.call("validate_cargo_holders", _stable_ids()))
 		if holder_error != "":
 			_enter_load_failure("colony cargo is invalid: " + holder_error)
+			return
+		var food_error: String = _prepare_colony_food(colony)
+		if food_error != "":
+			_enter_load_failure(food_error)
 			return
 		# Restore the slot's accumulated simulation time before the first frame
 		# can advance it. A malformed value fails the world start, like any
@@ -436,6 +449,7 @@ func _enter_load_failure(error: String) -> void:
 	_manual_claims.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
+	_food_targets.clear()
 	_ecology_timer = 0.0
 	_ecology_last_stats = {}
 	if simulation_clock != null:
@@ -499,6 +513,7 @@ func start_new_world(slot: String) -> bool:
 	_load_failed_error = ""
 	_last_switch_error = ""
 	colony = ColonyStateScript.new()
+	_prepare_colony_food(colony)
 	work_settings = WorkSettingsScript.new()
 	_seed_new_game_jobs()
 	if scheduler == null:
@@ -654,6 +669,21 @@ func _stable_ids() -> Array:
 	return ids
 
 
+## Validate a colony's persisted food ledger against this scene and give every
+## current colonist a value when the save predates the food channel. Returns ""
+## on success, otherwise the reason a world must not be started.
+func _prepare_colony_food(target_colony: Object) -> String:
+	if target_colony == null or not target_colony.has_method("ensure_food_values"):
+		return "colony state has no food ledger"
+	var ids: Array = _stable_ids()
+	if target_colony.has_method("validate_food_holders"):
+		var error: String = str(target_colony.call("validate_food_holders", ids))
+		if error != "":
+			return "colony food is invalid: " + error
+	target_colony.call("ensure_food_values", ids)
+	return ""
+
+
 func _colonist_by_id(colonist_id: String) -> Object:
 	for colonist in _colonists:
 		if str((colonist as Object).get("stable_id")) == colonist_id:
@@ -706,6 +736,7 @@ func _reset_runtime_work_state() -> void:
 	_manual_claims.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
+	_food_targets.clear()
 	_ecology_timer = 0.0
 	_ecology_last_stats = {}
 	_failed_targets.clear()
@@ -723,12 +754,188 @@ func work_settings_object() -> Object:
 ## --- SDD-01: dispatch loop -------------------------------------------------
 
 func _tick_work(sim_delta: float) -> void:
+	# MVP-04A runs on the same authoritative tick as every other job. Hunger is
+	# advanced and ordinary auto work is pre-empted BEFORE reconciliation, so a
+	# hungry colonist releases its old claim in the same frame it decides to eat.
+	_tick_food_state(sim_delta)
 	_reconcile_assignments()
 	_dispatch_timer -= sim_delta
 	if _dispatch_timer > 0.0:
 		return
 	_dispatch_timer = WORK_DISPATCH_INTERVAL
+	# Eating is dispatched first: a hungry colonist is then genuinely busy and
+	# the ordinary scheduler skips it. No second work system is introduced.
+	_dispatch_food()
 	_dispatch_pass()
+
+
+## --- MVP-04A: food need and eating work provider ---------------------------
+##
+## The authoritative value lives in ColonyState; this controller only advances
+## it by the shared clock, publishes eat targets through the existing scheduler,
+## and commits the ground-stack removal together with the food restore.
+
+func _tick_food_state(sim_delta: float) -> void:
+	if colony == null or not colony.has_method("advance_food"):
+		return
+	colony.call("advance_food", sim_delta)
+	for colonist in _colonists:
+		var c: Object = colonist as Object
+		if c == null or not is_instance_valid(c):
+			continue
+		var id: String = str(c.get("stable_id"))
+		if not bool(colony.call("should_seek_food", id)):
+			continue
+		if str(c.get("work_kind")) == "eat":
+			continue
+		# Automatic work yields to an urgent need. A player's direct command is
+		# left alone: the existing direct-command contract is unchanged here.
+		if bool(c.get("has_work_target")) and str(c.get("work_source")) == "auto":
+			c.call("stop")
+			_release_auto(c, "food needed")
+			_note(id, "looking for food")
+
+
+## Food targets come from the authoritative active ground stacks, filtered by
+## fog memory before the bounded list is filled. Unexplored tiles can never be
+## named, and a tile another colonist already reserved is skipped.
+func _accept_food_stack(tile: Vector2i, item_type_id: String) -> bool:
+	if item_type_id != FoodConfigScript.FOOD_ITEM_ID:
+		return false
+	if fog == null or fog.state == null:
+		return false
+	return int(fog.state.call("get_state", tile)) != ExplorationScript.UNEXPLORED
+
+
+func _food_target_key(tile: Vector2i) -> String:
+	return "%s%d,%d" % [FOOD_TARGET_KEY_PREFIX, tile.x, tile.y]
+
+
+func _food_candidates(colonist: Object, colonist_id: String,
+		pass_budget: Dictionary) -> Array:
+	var out: Array = []
+	if _streamer == null or not _streamer.has_method("active_ground_stacks"):
+		return out
+	var raw: Array = _streamer.call("active_ground_stacks",
+		FoodConfigScript.MAX_FOOD_CANDIDATES, Callable(self, "_accept_food_stack")) as Array
+	var from_tile: Vector2i = colonist.call("world_tile")
+	var ctx: Dictionary = {"pass": pass_budget, "left": WORK_MAX_PATH_ATTEMPTS, "calls": 0}
+	for entry_v in raw:
+		if out.size() >= FoodConfigScript.MAX_FOOD_CANDIDATES:
+			break
+		var entry: Dictionary = entry_v as Dictionary
+		var tile: Vector2i = entry.get("tile", Vector2i.ZERO)
+		if int(entry.get("count", 0)) < 1:
+			continue
+		var key: String = _food_target_key(tile)
+		if bool(scheduler.call("is_claimed_by_other", key, colonist_id)):
+			continue
+		var plan: Dictionary = _plan_adjacent(from_tile, tile,
+			FoodConfigScript.FOOD_APPROACH_PROBES, FoodConfigScript.FOOD_PATH_BUDGET, ctx)
+		if not bool(plan.get("ok", false)):
+			continue
+		out.append({
+			"key": key,
+			"job": "eat",
+			"tile": tile,
+			"cost": float(plan.get("cost", 0.0)),
+			"plan": plan,
+		})
+	return scheduler.call("sort_by_path_cost", out) as Array
+
+
+func _dispatch_food() -> void:
+	if _load_failed or scheduler == null or colony == null:
+		return
+	var pass_budget: Dictionary = {"calls": 0, "limit": WORK_DISPATCH_PATH_BUDGET}
+	for id in _dispatch_order(_stable_ids()):
+		var colonist_id: String = str(id)
+		var colonist: Object = _colonist_by_id(colonist_id)
+		if colonist == null or not is_instance_valid(colonist):
+			continue
+		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
+			continue
+		if not bool(colony.call("should_seek_food", colonist_id)):
+			continue
+		var candidates: Array = _food_candidates(colonist, colonist_id, pass_budget)
+		var assigned: bool = false
+		for sample_v in candidates:
+			if _assign_food(colonist, colonist_id, sample_v as Dictionary):
+				assigned = true
+				break
+		if not assigned:
+			# No fallback item is generated, and no abstract stock is consulted.
+			_note(colonist_id, "no reachable known food")
+
+
+func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> bool:
+	var key: String = str(sample.get("key", ""))
+	var tile: Vector2i = sample.get("tile", Vector2i.ZERO)
+	var plan: Dictionary = sample.get("plan", {})
+	if key == "" or not bool(plan.get("ok", false)):
+		return false
+	if not bool(scheduler.call("claim", key, colonist_id)):
+		return false
+	var approach: Vector2i = plan.get("goal", tile)
+	var final_pos: Vector2 = ExplorationScript.tile_center_world(approach)
+	var ok: bool = bool(colonist.call("command_work_path", plan.get("path", []), final_pos,
+		approach, "eat", tile, "", "", WORK_PATH_BUDGET, "auto"))
+	if not ok:
+		scheduler.call("release", key, colonist_id)
+		return false
+	_auto_assignments[colonist_id] = {"key": key, "job": "eat", "tile": tile,
+		"cost": float(sample.get("cost", 0.0))}
+	_food_targets[colonist_id] = {"key": key, "tile": tile}
+	_work_notes.erase(colonist_id)
+	colonist.set("auto_note", "")
+	return true
+
+
+## One eat action, committed only when every precondition still holds. The
+## ground-stack capture/restore pair makes the item half reversible if the food
+## half refuses to write, so the two halves are one logical operation.
+func _apply_eat_cycle(colonist: Node, tile: Vector2i) -> void:
+	if colonist == null or not is_instance_valid(colonist):
+		return
+	var id: String = str(colonist.get("stable_id"))
+	var target_v: Variant = _food_targets.get(id, null)
+	if target_v == null or not (target_v is Dictionary):
+		_fail_work_target(colonist, "berry target was cancelled")
+		return
+	var target: Dictionary = target_v as Dictionary
+	var expected_key: String = _food_target_key(tile)
+	if str(target.get("key", "")) != expected_key \
+			or str(colonist.get("work_kind")) != "eat" \
+			or (colonist.get("work_tile") as Vector2i) != tile:
+		_fail_work_target(colonist, "berry target is invalid")
+		return
+	var here: Vector2i = colonist.call("world_tile")
+	if here != tile and not _is_adjacent_to(here, tile):
+		_fail_work_target(colonist, "not close enough to berries")
+		return
+	if fog == null or int(fog.state.call("get_state", tile)) == ExplorationScript.UNEXPLORED:
+		_fail_work_target(colonist, "berry stack out of sight")
+		return
+	if colony == null or _streamer == null:
+		_fail_work_target(colonist, "world unavailable")
+		return
+	var food_id: String = FoodConfigScript.FOOD_ITEM_ID
+	var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, food_id)
+	if not bool(captured.get("ok", false)):
+		_fail_work_target(colonist, "berry stack is empty")
+		return
+	var removed: Dictionary = _streamer.call("remove_ground_items_at", tile, food_id, 1)
+	if not bool(removed.get("ok", false)):
+		_fail_work_target(colonist, "berry stack is empty")
+		return
+	if not bool(colony.call("eat_one_berry", id)):
+		# Undo the exact stack ids/counts, not an equivalent re-add.
+		_streamer.call("restore_ground_items_at", tile, food_id, captured)
+		_fail_work_target(colonist, "food state invalid")
+		return
+	_food_targets.erase(id)
+	colonist.call("cancel_work")
+	_release_auto(colonist, "berry eaten")
 
 
 ## Release the reservation of every colonist that no longer holds its work
@@ -833,6 +1040,7 @@ func _release_auto_by_id(colonist_id: String, key: String) -> bool:
 		if int(scheduler.call("release_all_for", colonist_id)) > 0:
 			released = true
 	_auto_assignments.erase(colonist_id)
+	_food_targets.erase(colonist_id)
 	return released
 
 
@@ -1757,6 +1965,11 @@ func work_report() -> Array:
 			"construction": int(work_settings.call("job_priority", id, WorkSettings.JOB_CONSTRUCTION)) if work_settings != null else 0,
 			"reason": str(_work_notes.get(id, "")),
 			"ranking": str(_ranking_incomplete.get(id, "")),
+			"food": float(colony.call("food_value", id)) if colony != null \
+				and colony.has_method("food_value") else FoodConfigScript.INITIAL_FOOD,
+			"seeking_food": bool(colony.call("should_seek_food", id)) if colony != null \
+				and colony.has_method("should_seek_food") else false,
+			"food_reason": str(_work_notes.get(id, "")),
 		})
 	return rows
 
@@ -2307,6 +2520,9 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		return
 	if str(colonist.get("work_kind")) == "build":
 		_apply_construction_cycle(colonist, tile)
+		return
+	if str(colonist.get("work_kind")) == "eat":
+		_apply_eat_cycle(colonist, tile)
 		return
 	_apply_mining_cycle(colonist, tile)
 
@@ -2968,6 +3184,10 @@ func _switch_slot_and_save(slot: String) -> bool:
 		var loaded_colony: Variant = loaded.get("colony_state", null)
 		if loaded_colony != null and loaded_colony is Object:
 			target_colony = loaded_colony
+		var target_food_error: String = _prepare_colony_food(target_colony)
+		if target_food_error != "":
+			_last_switch_error = "target slot '%s' has invalid food: %s" % [slot, target_food_error]
+			return false
 		var loaded_work: Variant = loaded.get("work_settings", null)
 		if loaded_work == null or not (loaded_work is Object) or not _prepare_work_settings(loaded_work):
 			_last_switch_error = "target slot '%s' has unreadable work settings" % slot
@@ -3053,6 +3273,12 @@ func load_slot(slot: String) -> Dictionary:
 	var loaded_holder_error: String = str(colony.call("validate_cargo_holders", _stable_ids()))
 	if loaded_holder_error != "":
 		_enter_load_failure("colony cargo is invalid: " + loaded_holder_error)
+		result["ok"] = false
+		result["error"] = _load_failed_error
+		return result
+	var loaded_food_error: String = _prepare_colony_food(colony)
+	if loaded_food_error != "":
+		_enter_load_failure(loaded_food_error)
 		result["ok"] = false
 		result["error"] = _load_failed_error
 		return result
@@ -3473,6 +3699,15 @@ func debug_add_ground_items(world_tile: Vector2i, item_type_id: String, count: i
 	if _streamer == null:
 		return {"ok": false, "reason": "no streamer"}
 	return _streamer.call("add_ground_items_at", world_tile, item_type_id, count)
+
+
+## Test-only removal from the authoritative ground store, used to invalidate an
+## eat target between reservation and commit. Gameplay still goes through the
+## controller's atomic eat path; this helper only sets up the failure case.
+func debug_remove_ground_items(world_tile: Vector2i, item_type_id: String, count: int) -> Dictionary:
+	if _streamer == null:
+		return {"ok": false, "reason": "no streamer"}
+	return _streamer.call("remove_ground_items_at", world_tile, item_type_id, count)
 
 
 ## Visibility-gated read used by the right-click dispatcher: a tile the player
@@ -4322,6 +4557,37 @@ func colonist_work_state(index: int) -> Dictionary:
 	}
 
 
+## Read-only food state for the HUD/test drivers. No hidden fallback is created
+## here: an unrecorded colonist reports the documented new-colonist default.
+func food_state(colonist_id: String) -> Dictionary:
+	var value: float = FoodConfigScript.INITIAL_FOOD
+	if colony != null and colony.has_method("food_value"):
+		value = float(colony.call("food_value", colonist_id))
+	var node: Object = _colonist_by_id(colonist_id)
+	return {
+		"id": colonist_id,
+		"food": value,
+		"seeking": value <= FoodConfigScript.SEEK_THRESHOLD,
+		"work_kind": str(node.get("work_kind")) if node != null else "",
+		"target": _food_targets.get(colonist_id, {}),
+		"reason": str(_work_notes.get(colonist_id, "")),
+	}
+
+
+func food_report() -> Array:
+	var out: Array = []
+	for id in _stable_ids():
+		out.append(food_state(str(id)))
+	return out
+
+
+func debug_set_food(colonist_id: String, value: float) -> bool:
+	if colony == null or not colony.has_method("set_food_value"):
+		return false
+	colony.call("ensure_food_values", [colonist_id])
+	return bool(colony.call("set_food_value", colonist_id, value))
+
+
 func set_colonist_work_period(index: int, seconds: float) -> void:
 	if index < 0 or index >= _colonists.size():
 		return
@@ -4473,7 +4739,9 @@ func colonist_research_target(index: int) -> Dictionary:
 func debug_adopt_colony(payload: Dictionary) -> bool:
 	if colony == null:
 		return false
-	return bool(colony.call("deserialize", payload))
+	if not bool(colony.call("deserialize", payload)):
+		return false
+	return _prepare_colony_food(colony) == ""
 
 
 ## Test helper: credit research without waiting for colonist cycles. The real

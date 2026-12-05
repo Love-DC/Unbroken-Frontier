@@ -1,0 +1,32 @@
+{
+  "checks": {
+    "legacy_fixture_has_no_food_channel": {
+      "detail": "schema=3.0",
+      "ok": true
+    },
+    "legacy_food_migrated_on_start": {
+      "detail": "[{\"food\":100.0,\"id\":\"Colonist0\",\"reason\":\"no work available\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"},{\"food\":100.0,\"id\":\"Colonist1\",\"reason\":\"no work available\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"}]",
+      "ok": true
+    },
+    "legacy_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_resave_has_food": {
+      "detail": "schema=4.0",
+      "ok": true
+    },
+    "legacy_save_rewrites_schema": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "item_id": "food.berry",
+  "mode": "legacy",
+  "ok": true,
+  "schema": 4,
+  "total": 5,
+  "world_time": 13.2374393333333
+}

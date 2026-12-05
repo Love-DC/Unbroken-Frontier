@@ -23,6 +23,7 @@ const ITEM_NAMES: Dictionary = {
 	"ore.iron": "iron ore",
 	"ore.copper": "copper ore",
 	"plant.material": "plant fibre",
+	"food.berry": "berries",
 }
 const TECH_NAMES: Dictionary = {
 	"deep_drilling": "Deep Drilling",
@@ -85,6 +86,8 @@ static func job_label(row: Dictionary) -> String:
 	var building: String = building_name(type_id) if type_id != "" \
 		else str(row.get("building", ""))
 	match job:
+		"eat":
+			return _t("Eating berries")
 		"mine":
 			return _t("Mining ore")
 		"chop":
@@ -134,6 +137,13 @@ static func reason_label(reason: String) -> String:
 	var text: String = reason.to_lower()
 	if text.contains("tree felled"):
 		return _t("Tree felled")
+	if text.contains("berry eaten") or text.contains("ate berries"):
+		return _t("ate berries")
+	if text.contains("no reachable known food") or text.contains("looking for food"):
+		return _t("no reachable known food")
+	if text.contains("berry stack is empty") or text.contains("berry target is invalid") \
+			or text.contains("berry stack out of sight") or text.contains("not close enough to berries"):
+		return _t("berry target was lost")
 	if text.contains("manual move"):
 		return _t("Manual move")
 	if text.contains("target_blocked") or text.contains("blocked by"):

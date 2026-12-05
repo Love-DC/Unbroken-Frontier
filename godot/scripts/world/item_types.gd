@@ -18,6 +18,10 @@ const ID_PLANT_MATERIAL: String = "plant.material"
 ## Issue #34-A: felled trees produce real logs. This is a distinct storage id;
 ## `plant.material` remains the generic wild-vegetation harvest product.
 const ID_WOOD_LOG: String = "wood.log"
+## MVP-04A: the one edible item of the first food slice. It is a real ground-item
+## id with the same stack/persistence rules as every other id here; it is NOT an
+## alias for plant.material, which remains inedible.
+const ID_FOOD_BERRY: String = "food.berry"
 
 const MAX_STACK_COUNT: int = 255
 
@@ -32,13 +36,15 @@ const CARRY_CAPACITY: int = 60
 const PLANT_MATERIAL_PER_BIOMASS: float = 1.0
 
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 
 
 static func is_valid_id(item_type_id: Variant) -> bool:
 	if not (item_type_id is String):
 		return false
 	return item_type_id == ID_IRON_ORE or item_type_id == ID_COPPER_ORE \
-		or item_type_id == ID_PLANT_MATERIAL or item_type_id == ID_WOOD_LOG
+		or item_type_id == ID_PLANT_MATERIAL or item_type_id == ID_WOOD_LOG \
+		or item_type_id == ID_FOOD_BERRY
 
 
 static func is_valid_count(count: Variant) -> bool:
@@ -56,14 +62,34 @@ static func ore_item_id(ore_id: int) -> String:
 	return ""
 
 
+## Prototype conversion for berries: one integer item per unit of harvested
+## biomass, with any fractional remainder left on the plant. Same rule and same
+## central style as plant.material; neither id is derived from the other.
+const FOOD_BERRY_PER_BIOMASS: float = 1.0
+
 ## Deterministic integer output for a harvested biomass amount. `taken` has
 ## already been clamped to the plant's biomass by PlantEcology; a partial unit
 ## yields zero items and the remainder is left on the plant.
-static func plant_output(taken: float) -> int:
-	if not is_finite(taken) or taken <= 0.0:
+static func plant_output(taken: float, per_biomass: float = PLANT_MATERIAL_PER_BIOMASS) -> int:
+	if not is_finite(taken) or taken <= 0.0 or not is_finite(per_biomass) or per_biomass <= 0.0:
 		return 0
-	var produced: int = int(floor(taken * PLANT_MATERIAL_PER_BIOMASS))
+	var produced: int = int(floor(taken * per_biomass))
 	return clampi(produced, 0, 1_000_000)
+
+
+## The item a plant species produces. This is the single place where the two
+## species map to two different storage ids; WILD stays plant.material.
+static func harvest_item_id(species: int) -> String:
+	if species == PlantTypesScript.BERRY_BUSH:
+		return ID_FOOD_BERRY
+	return ID_PLANT_MATERIAL
+
+
+## Integer output for one harvested species, using that species' conversion.
+static func harvest_output(species: int, taken: float) -> int:
+	if species == PlantTypesScript.BERRY_BUSH:
+		return plant_output(taken, FOOD_BERRY_PER_BIOMASS)
+	return plant_output(taken)
 
 
 ## Issue #34-A: integer logs from a tree's growth byte. A mature tree (growth

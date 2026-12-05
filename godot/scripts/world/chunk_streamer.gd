@@ -905,16 +905,18 @@ func get_plant_at(world_tile: Vector2i) -> Dictionary:
 	}
 
 
-## Cut biomass, keep roots, and commit the integer plant-material output in the
-## same work cycle. ChunkData.add_ground_items is the item_commit callback, so
-## a rejected stack write leaves the plant (and the world time) untouched.
+## Cut biomass, keep roots, and commit the species-derived integer output in the
+## same work cycle. ChunkData.add_ground_items is the item_commit callback, with
+## its item id supplied by the harvest plan, so a rejected stack write leaves
+## the plant (and the world time) untouched. WILD still creates plant.material;
+## BERRY_BUSH creates real food.berry stacks.
 func harvest_plant(world_tile: Vector2i, amount: float, now: float) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return {"ok": false, "reason": "chunk not active"}
 	var data: Object = ctx["data"]
-	var commit: Callable = func(local: Vector2i, count: int) -> Dictionary:
-		return data.call("add_ground_items", local, ItemTypesScript.ID_PLANT_MATERIAL, count)
+	var commit: Callable = func(local: Vector2i, count: int, item_id: String) -> Dictionary:
+		return data.call("add_ground_items", local, item_id, count)
 	var result: Dictionary = PlantEcologyScript.harvest(
 		data, ctx["local"], amount, now, commit
 	)

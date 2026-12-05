@@ -1,0 +1,32 @@
+{
+  "checks": {
+    "berries_restored_in_new_process": {
+      "detail": "berries=4",
+      "ok": true
+    },
+    "berry_plant_restored_in_new_process": {
+      "detail": "species=2",
+      "ok": true
+    },
+    "food_restored_in_new_process": {
+      "detail": "[{\"food\":63.0,\"id\":\"Colonist0\",\"reason\":\"no work available\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"},{\"food\":36.9995205127315,\"id\":\"Colonist1\",\"reason\":\"no work available\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"}]",
+      "ok": true
+    },
+    "process_chunk_active": {
+      "detail": "chunk=(0,0)",
+      "ok": true
+    },
+    "process_load_ok": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "item_id": "food.berry",
+  "mode": "process",
+  "ok": true,
+  "schema": 4,
+  "total": 5,
+  "world_time": 13.5587603333333
+}
