@@ -3,7 +3,8 @@
 **分支：** `feat/mvp-03-build`（未合并，未创建/关闭 PR）
 **修复前远端 HEAD：** `f851b102b6102655867153507d80c1eca8500ace`
 **代码测试 HEAD：** `ff1a8c029fc7118833c0e18b12b82e4bf7cc31eb`
-**最终分支 HEAD：** 见 `code_head.txt`（证据提交落盘后更新）
+**证据提交 HEAD：** `c54022e313432e9c7d2d3edce094544660640c27`
+**最终分支 HEAD：** 以本轮推送回执 / `git ls-remote` 为准（见交付回复）
 **依据：** Issue #34 与 `docs/production/specs/building-and-construction.md` §4、§9
 **验收方式：** 全部使用独立 `APPDATA`；记录真实进程退出码，并同时记录驱动自报 PASS 数。
 
