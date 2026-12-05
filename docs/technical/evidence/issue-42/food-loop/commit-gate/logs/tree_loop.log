@@ -1,0 +1,90 @@
+﻿Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[ISSUE34A_CHECK] wood_log_is_distinct_type=true wood.log
+[ISSUE34A_CHECK] wood_output_is_integer=true 100=5 9=0
+[ISSUE34A_CHECK] generation_order_independent=true 5 chunks
+[ISSUE34A_CHECK] forest_has_trees=true idx=673
+[ISSUE34A_CHECK] trees_only_on_forest=true terrain=3
+[ISSUE34A_CHECK] baseline_trees_not_corrupted=true corruption=0
+[ISSUE34A_CHECK] stable_identity_across_generation=true id=2000484852
+[ISSUE34A_CHECK] stable_key_from_world_tile=true tree:1,21
+[ISSUE34A_CHECK] negative_chunk_trees=true chunk=-1,-1
+[ISSUE34A_CHECK] negative_chunk_chop=true wood=3
+[ISSUE34A_CHECK] corruption_clears_trees=true before=55 cleared=3
+[ISSUE34A_CHECK] corruption_permanently_blocks_trees=true residual=0
+[ISSUE34A_CHECK] chop_removes_tree_identity=true old_id=2000484852 after=0
+[ISSUE34A_CHECK] felled_id_disappears=true id=2000484852
+[ISSUE34A_CHECK] no_time_refreshes_felled_tree=true old=2000484852 cell=2039435811
+[ISSUE34A_CHECK] no_seed_source_no_tree=true cell=0 trees=0
+[ISSUE34A_CHECK] tree_cursor_unset_before_first_tick=true cursor=-1.0
+[ISSUE34A_CHECK] tree_cursor_advances_on_slice_boundary=true cursor=40.0 slices=2
+[ISSUE34A_CHECK] tree_cursor_persisted_roundtrip=true cursor=40.0
+[ISSUE34A_CHECK] jump_replays_every_slice=true established=139 slices=20 cursor=400.0
+[ISSUE34A_CHECK] jump_and_steps_establish_the_same_trees=true stepped=162 jumped=162
+[ISSUE34A_CHECK] unload_reload_matches_continuous=true cursor=400.0 slices=14
+[ISSUE34A_CHECK] corruption_survives_replay_gap=true trees=0
+[ISSUE34A_CHECK] no_advance_without_time=true cursor=200.0
+[ISSUE34A_CHECK] same_slice_fixture_found=true source=(2, 16)
+[ISSUE34A_CHECK] seedling_not_source_in_same_slice=true a=1478584277 b=0
+[ISSUE34A_CHECK] seedling_needs_to_mature_before_seeding=true a_growth=65 b=0
+[ISSUE34A_CHECK] establishment_slice_found=true slice=1
+[ISSUE34A_CHECK] seed_source_establishes_tree=true established=1 id=539897556
+[ISSUE34A_CHECK] new_tree_has_stable_identity=true id=539897556 expected=539897556
+[ISSUE34A_CHECK] new_tree_differs_from_old_identity=true new=539897556 old=2000484852
+[ISSUE34A_CHECK] east_border_seeded_from_west_chunk=true id=352698092 unresolved=0
+[ISSUE34A_CHECK] negative_border_seeded_across_chunks=true id=1240374201
+[ISSUE34A_CHECK] vertical_border_seeded_across_chunks=true id=484370509
+[ISSUE34A_CHECK] chunk_load_order_independent=true ab=[1, 6] ba=[1, 6]
+[ISSUE34A_CHECK] load_order_fixture_really_established=true trees_b=6
+[ISSUE34A_CHECK] immature_neighbour_cannot_seed=true no tree
+[ISSUE34A_CHECK] non_forest_target_cannot_be_seeded=true trees=1
+[ISSUE34A_CHECK] corrupted_target_cannot_be_seeded=true no tree
+[ISSUE34A_CHECK] corrupted_source_cannot_seed=true no tree
+[ISSUE34A_CHECK] unavailable_neighbour_is_not_empty=true unresolved=20
+[ISSUE34A_CHECK] atomic_reject_leaves_tree=true reason=wood output rejected: corrupt stack data: illegal stack_id
+[ISSUE34A_CHECK] chop_produces_real_wood_log=true wood=3 ground=3
+[ISSUE34A_CHECK] wood_does_not_use_plant_material=true plant.material=0
+[ISSUE34A_CHECK] conservation_exact_output=true expected=3
+[ISSUE34A_CHECK] second_chop_refused=true no tree remains
+[ISSUE34A_CHECK] cross_chunk_chunk_authority=true no tree
+[ISSUE34A_CHECK] ecology_payload_has_trees=true version=2
+[ISSUE34A_CHECK] sparse_roundtrip=true signature restored
+[ISSUE34A_CHECK] full_record_roundtrip=true tree + cursor + wood survived
+[ISSUE34A_CHECK] legacy_payload_starts_without_trees=true rebuild by WorldSave
+[ISSUE34A_CHECK] chunk_current_root_requires_trees=true tree_version only
+[ISSUE34A_CHECK] chunk_current_root_requires_tree_version=true trees only
+[ISSUE34A_CHECK] chunk_current_root_requires_cursor=true v2 without tree_cursor
+[ISSUE34A_CHECK] chunk_tree_version_mismatch_rejected=true version=999
+[ISSUE34A_CHECK] legacy_chunk_with_tree_fields_rejected=true pre-tree + trees
+[ISSUE34A_CHECK] v1_payload_migrates_with_save_time=true cursor=300.0
+[ISSUE34A_CHECK] v1_payload_with_cursor_rejected=true v1 + tree_cursor
+[ISSUE34A_CHECK] chunk_version_must_match_root=true root=1 chunk=2
+[ISSUE34A_CHECK] neighbour_maturity_is_not_fast_forwarded=true jump_slices=4 trees=1 steps_trees=1
+[ISSUE34A_CHECK] neighbour_maturity_replay_established_a_tree=true trees=1 slices=4
+[ISSUE34A_CHECK] unavailable_neighbour_forbids_the_jump=true slices=20 unresolved=20
+[ISSUE34A_CHECK] same_slice_fixture_found=true y=0
+[ISSUE34A_CHECK] same_slice_growth_precedes_dispersal=true seedling=1346826129
+[ISSUE34A_CHECK] immature_neighbour_at_slice_end_still_blocks=true growth=0
+[ISSUE34A_CHECK] tree_cursor_off_slice_boundary_rejected=true cursor=37
+[ISSUE34A_CHECK] tree_cursor_ahead_of_save_time_rejected=true cursor=400 save=100
+[ISSUE34A_CHECK] tree_cursor_negative_fraction_rejected=true cursor=-0.5
+[ISSUE34A_CHECK] tree_cursor_on_boundary_accepted=true cursor=40.0
+[ISSUE34A_CHECK] tree_cursor_origin_sentinel_accepted=true cursor=-1.0
+[ISSUE34A_CHECK] signature_fixture_differs_only_by_the_clock=true ids/growth/roots/cursor equal
+[ISSUE34A_CHECK] signature_tracks_growth_clock=true a=34feee0a b=bb48ac97
+[ISSUE34A_CHECK] growth_clock_changes_the_outcome=true a=74 b=56
+[ISSUE34A_RESULT] mode=unit ok=true passed=73 failed=0 exit=0 head=
+Godot_v4.7.2-stable_win64_console.exe : ERROR: Capture not registered: 'beehave'.
+所在位置 E:\UF-issue42\.uf-harness\regress.ps1:57 字符: 15
++     $output = & $Godot @argv 2>&1 | Out-String
++               ~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ERROR: Capture ...red: 'beehave'.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+

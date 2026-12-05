@@ -1,0 +1,161 @@
+{
+  "engine": "Godot 4.7.2-stable (win64, console binary)",
+  "binary": "D:/工具/Godot_v4.7.2-stable_win64_console.exe",
+  "method": "identical command line and isolated APPDATA per run; logs written with plain stdout redirection",
+  "commits": {
+    "base": "39377a3e212d38ac874cc45f685f32f72940071e",
+    "branch_previous": "a0db237c558fd4e9b6d30f2218313bbeb6623292",
+    "final": "e5088063f25cbc1d2a507fe2889c17de9ae0dbad"
+  },
+  "suites": {
+    "art_scene": {
+      "base": {
+        "passed": 50,
+        "failed": 2,
+        "failing_checks": [
+          "negative_tiles_visible",
+          "negative_rows_are_terrain"
+        ]
+      },
+      "branch_previous": {
+        "passed": 50,
+        "failed": 2,
+        "failing_checks": [
+          "negative_tiles_visible",
+          "negative_rows_are_terrain"
+        ]
+      },
+      "final": {
+        "passed": 50,
+        "failed": 2,
+        "failing_checks": [
+          {
+            "check": "negative_tiles_visible",
+            "detail": "state=1"
+          },
+          {
+            "check": "negative_rows_are_terrain",
+            "detail": "25 rows outside expectation"
+          }
+        ]
+      },
+      "same_failing_names_as_base": true,
+      "same_failure_count_as_base": true,
+      "verdict": "pre-existing, failing set identical on the untouched base commit"
+    },
+    "ground_items": {
+      "base": {
+        "passed": 48,
+        "failed": 3,
+        "failing_checks": [
+          "compat_v1_additive_load",
+          "v2_migrate_load",
+          "v3_migrate_load"
+        ]
+      },
+      "branch_previous": {
+        "passed": 48,
+        "failed": 3,
+        "failing_checks": [
+          "compat_v1_additive_load",
+          "v2_migrate_load",
+          "v3_migrate_load"
+        ]
+      },
+      "final": {
+        "passed": 48,
+        "failed": 3,
+        "failing_checks": [
+          {
+            "check": "compat_v1_additive_load",
+            "detail": "modified_chunks[0] does not decode as a version 1 record"
+          },
+          {
+            "check": "v2_migrate_load",
+            "detail": "modified_chunks[0] does not decode into a 32x32 chunk with resources"
+          },
+          {
+            "check": "v3_migrate_load",
+            "detail": "modified_chunks[0] does not decode into a 32x32 chunk with resources"
+          }
+        ]
+      },
+      "same_failing_names_as_base": true,
+      "same_failure_count_as_base": true,
+      "verdict": "pre-existing, failing set identical on the untouched base commit"
+    },
+    "placement": {
+      "base": {
+        "passed": 17,
+        "failed": 8,
+        "failing_checks": [
+          "ocean_origin_rejected",
+          "unavailable_terrain_rejected",
+          "sealed_by_walls_rejected",
+          "bench_interact_blocked_rejected",
+          "preview_rejects_ocean",
+          "commit_rechecks_gate",
+          "overlap_still_rejected",
+          "out_of_range_still_rejected"
+        ]
+      },
+      "branch_previous": {
+        "passed": 17,
+        "failed": 8,
+        "failing_checks": [
+          "ocean_origin_rejected",
+          "unavailable_terrain_rejected",
+          "sealed_by_walls_rejected",
+          "bench_interact_blocked_rejected",
+          "preview_rejects_ocean",
+          "commit_rechecks_gate",
+          "overlap_still_rejected",
+          "out_of_range_still_rejected"
+        ]
+      },
+      "final": {
+        "passed": 17,
+        "failed": 8,
+        "failing_checks": [
+          {
+            "check": "ocean_origin_rejected",
+            "detail": "{ \"ok\": false, \"error\": \"不能在 (5,5) 的海洋或深水上建造\" }"
+          },
+          {
+            "check": "unavailable_terrain_rejected",
+            "detail": "{ \"ok\": false, \"error\": \"无法读取 (30,30) 的地形数据\" }"
+          },
+          {
+            "check": "sealed_by_walls_rejected",
+            "detail": "{ \"ok\": false, \"error\": \"(5,5) 的占地周围没有可用施工位置\" }"
+          },
+          {
+            "check": "bench_interact_blocked_rejected",
+            "detail": "{ \"ok\": false, \"error\": \"功能交互格 (10,11) 被阻挡；完工后无法使用\" }"
+          },
+          {
+            "check": "preview_rejects_ocean",
+            "detail": "{ \"active\": true, \"type_id\": \"wood_wall\", \"origin\": (8, 8), \"cells\": [(8, 8)], \"footprint\": (1, 1), \"valid\": false, \"error\": \"不能在 (8,8) 的海洋或深水上建造\" }"
+          },
+          {
+            "check": "commit_rechecks_gate",
+            "detail": "{ \"ok\": false, \"id\": \"\", \"error\": \"不能在 (9,9) 的海洋或深水上建造\" }"
+          },
+          {
+            "check": "overlap_still_rejected",
+            "detail": "{ \"ok\": false, \"error\": \"占地与建筑“building:1”在 (15,15) 重叠\" }"
+          },
+          {
+            "check": "out_of_range_still_rejected",
+            "detail": "{ \"ok\": false, \"error\": \"占地超出坐标范围\" }"
+          }
+        ]
+      },
+      "same_failing_names_as_base": true,
+      "same_failure_count_as_base": true,
+      "verdict": "pre-existing, failing set identical on the untouched base commit"
+    }
+  },
+  "new_failures": [],
+  "introduced_by_this_branch": 0
+}
