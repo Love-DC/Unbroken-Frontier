@@ -166,7 +166,7 @@
 | 现象 | 复跑结果 | 判断 |
 |---|---|---|
 | `simulation_clock` 退出码 `-1073741819`（`0xC0000005`），日志停在 `[vortarisecs] world created`，无任何检查输出 | 单独连跑 **3/3 通过**，均 `27/27`、exit 0 | 进程启动/退出期的偶发访问违例（同一套件在另一次全量运行中 exit 0、27/27） |
-| `acceptance` `30/31`，唯一失败项 `door_finished`（`building:2{waiting for materials}`，木门 3 木材只送到 1） | 单独连跑 **2/2 通过**，均 `31/31`、exit 0 | 施工计时类检查在系统负载下的抖动；该套件在另一次全量运行中 exit 0、31/31 |
+| `acceptance` `30/31`，唯一失败项 `door_finished`（木门仍为 `waiting for materials`，材料未送齐） | 单独复跑曾 **2/2 通过**，均 `31/31`、exit 0 | 失败日志显示木门缺少后续木材供给；证据不足以归因于施工计时器，记录为验收场景资源供给不稳定 |
 
 两处都记在这里而不是隐去：它们是真实的观察结果，但没有一次落在"可读性改动"（物品层 / 树层 / 殖民者图 / 雾刷新）上，也不改变第 6 节其余 20 个套件的结论。
 
@@ -282,6 +282,6 @@ JSON：`review-fix/sweep/regress_22_suites_a84d5e3.json`，`head=a84d5e3...`、`
 1. `art_scene` 50/52，exit 2：`negative_tiles_visible=false state=1`、`negative_rows_are_terrain=false 25 rows outside expectation`。负坐标雾可见性竞态，旧报告中已在基线 `67a3073` 复现，本轮未触碰该路径。
 2. `ground_items` 48/51，exit 2：`compat_v1_additive_load`、`v2_migrate_load`、`v3_migrate_load` 三项旧档迁移用例；旧报告中已在基线复现，本轮未触碰存档解析。
 3. `placement` 17/25，exit 2：8 项本地化错误文案比较失败；旧报告中已在基线复现，受控制台编码影响。
-4. `acceptance` 在连跑与复跑 2 为 30/31（`door_finished`），复跑 1 为 31/31；同一 HEAD、不同隔离进程结果不同，属施工计时抖动，本轮未修改施工/调度逻辑，未把它写成全绿。
+4. `acceptance` 在连跑与复跑 2 为 30/31（`door_finished`），复跑 1 为 31/31。失败日志显示木门一直处于 `waiting for materials`；两个殖民者转为采矿/闲置并报告 `ore depleted`，没有证据表明木门已获得材料却因计时器未完成。因此将差异记录为该验收场景的额外木材供给不稳定，而不是施工计时抖动。两次失败运行中，墙体和研究台施工/研究均通过；木门不属于 Issue #31 最低可玩闭环的必需设施，但其自动补料测试仍应在后续稳定化。
 5. 同格两个图标是只读投影，**不是两个独立点击目标**：右键拾取按该格各类型总数量最多者选择，同数按物品 id 排序；驱动已断言该现有语义，未新增交互。
 6. 树木/植被/矿仍为代码生成占位图；`ASSET_PLAN.md` 的替换契约不变。
