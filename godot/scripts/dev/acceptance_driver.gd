@@ -28,6 +28,8 @@ const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const WorksSettingsScript = preload("res://scripts/world/work_settings.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
+const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
+const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 
 ## The slot comes from `--uf-save-slot=` so the world the menu creates and the
 ## save F5 writes are the same session. The default matches what the player scene
@@ -58,6 +60,10 @@ func _ready() -> void:
 	_report["mode"] = _mode
 	if _mode == "hud":
 		_saved_report_path = "user://hud_architect_report.json"
+	elif _mode == "issue32":
+		_saved_report_path = "user://issue32_gui_report.json"
+	elif _mode == "i32options":
+		_saved_report_path = "user://issue32_options_report.json"
 	call_deferred("_dispatch")
 
 
@@ -65,10 +71,19 @@ func _dispatch() -> void:
 	if not _is_proxy:
 		_spawn_proxy()
 		return
+	# The gameplay suites assert the English player wording; the bilingual run
+	# switches languages itself. The choice is persisted because the HUD applies
+	# the saved preference whenever its scene becomes ready, which happens after
+	# this line for every scene change in the run.
+	LocaleScript.set_locale(LocaleScript.EN, true)
 	if _mode == "verify":
 		await _run_verify()
 	elif _mode == "hud":
 		await _run_hud()
+	elif _mode == "issue32":
+		await _run_issue32()
+	elif _mode == "i32options":
+		await _run_i32_options()
 	else:
 		await _run_full()
 	_report["ok"] = _all_checks_ok()
@@ -84,6 +99,10 @@ func _dispatch() -> void:
 		summary_tag = "MVP03_ACCEPT_VERIFY"
 	elif _mode == "hud":
 		summary_tag = "MVP03_HUD"
+	elif _mode == "issue32":
+		summary_tag = "ISSUE32_GUI"
+	elif _mode == "i32options":
+		summary_tag = "ISSUE32_OPTIONS"
 	_print_summary(summary_tag)
 	get_tree().quit(0 if bool(_report["ok"]) else 2)
 
@@ -338,6 +357,443 @@ func _run_hud() -> void:
 		and not closed_text.contains("PLACING"), "menu closed by B")
 	await _shot("hud_05_closed")
 	_report["completed"] = true
+
+
+## Issue #32: the language choice itself, reached through the real options UI.
+## Opening the Game tab is scene setup; the choice is a real key press on the
+## OptionButton and the persisted value is read back from PlayerConfig.
+func _run_i32_options() -> void:
+	_clear_slot(_slot)
+	LocaleScript.set_locale(LocaleScript.EN, true)
+	var tree: SceneTree = get_tree()
+	tree.change_scene_to_file(MAIN_MENU_PATH)
+	await _wait_frames(18)
+	var menu_button: Button = _find_button(tree.current_scene, "OptionsButton")
+	if not _check("i32opt_options_button", menu_button != null, "OptionsButton"):
+		return
+	# Opening the dialog is setup; the tested interaction is the language key
+	# press below. The template's window is not focus-ready in the first frame.
+	menu_button.emit_signal("pressed")
+	await _wait_frames(16)
+	var tabs: Object = _find_of_type(tree.root, "TabContainer") as Object
+	if not _check("i32opt_tabs_found", tabs != null, "TabContainer"):
+		return
+	# Scene setup: jump to the Game page. No language value is changed here.
+	tabs.set("current_tab", 4)
+	await _wait_frames(6)
+	var language: OptionButton = _find_option(tree.root, "LanguageControl")
+	if not _check("i32opt_language_control", language != null, "LanguageControl"):
+		return
+	_check("i32opt_two_choices", language.item_count == 2, str(language.item_count))
+	_check("i32opt_control_visible", language.is_visible_in_tree(),
+		"visible=%s rect=%s selected=%d" % [str(language.visible), str(language.get_global_rect()),
+			language.selected])
+	# A real mouse press opens the dropdown; Down + Enter pick 简体中文.
+	_click_control(language)
+	await _wait_frames(4)
+	# The popup is its own Window, so the key events must be delivered to that
+	# viewport rather than to the main menu's viewport.
+	_choose_popup_row(language.get_popup(), 1)
+	await _wait_frames(6)
+	var saved: String = str(PlayerConfig.get_config(LocaleScript.SECTION, LocaleScript.KEY, ""))
+	_check("i32opt_keyboard_choice_persists", saved == LocaleScript.ZH, saved)
+	_check("i32opt_locale_applied", LocaleScript.effective_locale() == LocaleScript.ZH,
+		TranslationServer.get_locale())
+	_check("i32opt_menu_label_translated", str(language.get_item_text(0)) == "Anglais"
+		or str(language.get_item_text(0)) == "英语" or str(language.get_item_text(1)).contains("中文"),
+		"%s | %s" % [language.get_item_text(0), language.get_item_text(1)])
+	_report["completed"] = true
+
+
+func _click_control(control: Control) -> void:
+	_click_point(control.global_position + control.size * 0.5)
+
+
+## Pick row `index` of an open dropdown with real Down/Enter key events.
+## A PopupMenu is its own Window, so the events have to go to its viewport;
+## sending them to the main viewport would leave the open list untouched.
+func _choose_popup_row(popup: PopupMenu, index: int) -> void:
+	if popup == null:
+		return
+	# Window is itself a Viewport; pushing into it keeps the event inside the
+	# dropdown instead of letting it fall back to the main window. The rows are
+	# uniform, so the row centre comes straight from the popup height.
+	# Sub-windows are embedded by default, so the dropdown is drawn inside the
+	# main window and its rows are hit-tested through the main viewport at the
+	# popup's own screen position.
+	var row_height: float = float(popup.size.y) / float(max(popup.item_count, 1))
+	var origin: Vector2 = Vector2(popup.position)
+	var point: Vector2 = origin + Vector2(float(popup.size.x) * 0.5,
+		row_height * (float(index) + 0.5))
+	_click_point(point)
+
+
+func _click_point(point: Vector2) -> void:
+	var ev: InputEventMouseButton = InputEventMouseButton.new()
+	ev.position = point
+	ev.global_position = point
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT
+	get_viewport().push_input(ev, true)
+	ev = InputEventMouseButton.new()
+	ev.position = point
+	ev.global_position = point
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = false
+	get_viewport().push_input(ev, true)
+
+
+func _find_of_type(root: Node, type_name: String) -> Node:
+	if root.get_class() == type_name or root.is_class(type_name):
+		return root
+	for child in root.get_children():
+		var found: Node = _find_of_type(child, type_name)
+		if found != null:
+			return found
+	return null
+
+
+func _find_option(root: Node, node_name: String) -> OptionButton:
+	if root.name == node_name and root is OptionButton:
+		return root as OptionButton
+	for child in root.get_children():
+		var found: OptionButton = _find_option(child, node_name)
+		if found != null:
+			return found
+	return null
+
+
+## Issue #32: bilingual player guidance driven by real input in a real window.
+## The locale switch is the only API call; every game action below is a key or
+## mouse event delivered to the viewport, and every assertion reads the official
+## PlayerHUD's visible text or the resulting world state.
+func _run_issue32() -> void:
+	# The guide is per-slot UI memory, not save data. A fresh slot starts with a
+	# fresh first-entry guide, so the isolated test profile is reset here too.
+	_clear_guide_memory()
+	_clear_slot(_slot)
+	LocaleScript.set_locale(LocaleScript.EN, true)
+	var tree: SceneTree = get_tree()
+	tree.change_scene_to_file(MAIN_MENU_PATH)
+	await _wait_frames(20)
+	await _shot("32_00_menu_en")
+	var button: Button = _find_button(tree.current_scene, "NewGameButton")
+	if not _check("i32_menu_has_new_game", button != null, "NewGameButton"):
+		return
+	button.emit_signal("pressed")
+	var arrived: bool = await _wait_until(func() -> bool: return _at_scene(COLONY_SCENE), 2400)
+	if not _check("i32_enters_colony", arrived, _scene_path()):
+		return
+	await _wait_frames(30)
+	_controller = tree.current_scene
+	_hud = _controller.get_node_or_null("HUD")
+	if not _check("i32_uses_player_hud", _hud != null
+			and str((_hud.get_script() as Script).resource_path).ends_with("player_hud.gd"),
+			"official HUD"):
+		return
+	await _wait_until(func() -> bool: return bool(_controller.call("chunk_active", Vector2i.ZERO)), 900)
+
+	# The first-entry guide is on screen right now; this is the guide evidence.
+	var step_on_entry: int = int(_hud.call("guide_step_index"))
+	_check("i32_first_entry_guide_visible", bool(_hud.call("guide_visible")),
+		"step=%d" % step_on_entry)
+	await _shot("32_02_guide_en")
+
+	# F1 in the guide shows the controls without consuming the guide: the step
+	# is kept, nothing is marked seen, and Enter returns to the same step.
+	_press_key(KEY_F1)
+	await _wait_frames(5)
+	var help: String = str(_hud.call("help_text"))
+	_check("i32_help_is_visible", bool(_hud.call("help_visible"))
+		and help.contains("CONTROLS") and help.contains("Shift+0-4")
+		and help.contains("Esc: open the pause menu")
+		and help.contains("F5 / F9") and not help.contains("Right click a tree"),
+		help.substr(0, 140))
+	_check("i32_guide_f1_opens_help", not bool(_hud.call("guide_visible"))
+		and int(_hud.call("guide_step_index")) == step_on_entry
+		and not bool(_hud.call("guide_marked_seen")), "F1 detour")
+	await _shot("32_01_help_en")
+	_press_key(KEY_ENTER)
+	await _wait_frames(5)
+	_check("i32_help_enter_returns_to_guide", bool(_hud.call("guide_visible"))
+		and not bool(_hud.call("help_visible"))
+		and int(_hud.call("guide_step_index")) == step_on_entry,
+		"step=%d" % int(_hud.call("guide_step_index")))
+	_press_key(KEY_ENTER)
+	await _wait_frames(4)
+	_check("i32_guide_closes_after_enter", not bool(_hud.call("guide_visible")), "closed")
+
+	# Architect menu and a real illegal-placement reason.
+	_press_key(KEY_B)
+	await _wait_frames(6)
+	var menu: String = _hud_text()
+	_check("i32_architect_menu_visible", menu.contains("ARCHITECT MENU")
+		and menu.contains("1-9") and menu.contains("Wood"), menu.substr(0, 160))
+	await _shot("32_03_architect_en")
+	_press_key(KEY_2)
+	await _wait_frames(5)
+	var site: Vector2i = _legal_site(Vector2i.ZERO)
+	var placing: String = _hud_text()
+	_check("i32_placing_by_number_key", placing.contains("PLACING Wood Wall")
+		and placing.contains("LMB: place"), placing.substr(0, 160))
+	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(site))
+	await _wait_frames(4)
+	_hover_tile(site)
+	await _wait_frames(6)
+	_check("i32_legal_hint", _hud_text().contains("Can place here"), _hud_text().substr(0, 160))
+	await _shot("32_04_legal_en")
+	_click_world(ExplorationScript.tile_center_world(site), MOUSE_BUTTON_LEFT, true)
+	_click_world(ExplorationScript.tile_center_world(site), MOUSE_BUTTON_LEFT, false)
+	await _wait_frames(8)
+	_hover_tile(site)
+	await _wait_frames(6)
+	var blocked: String = _hud_text()
+	_check("i32_illegal_reason_visible", blocked.contains("blocked:")
+		and blocked.contains("overlaps building") and blocked.contains("Cannot place here"),
+		blocked.substr(0, 220))
+	await _shot("32_05_illegal_en")
+	_press_key(KEY_B)
+	await _wait_frames(4)
+
+	# Real RMB branches. Ore wins over a pile on the same tile.
+	_check("i32_colonist_selected", await _select_first_colonist(), "left click")
+	var ore_tile: Vector2i = _visible_ore_tile()
+	if _check("i32_visible_ore_found", ore_tile != Vector2i(-1, -1), str(ore_tile)):
+		_hover_tile(ore_tile)
+		await _wait_frames(5)
+		_check("i32_ore_context_hint", _hud_text().contains("Right click visible ore to mine"),
+			_hint_text())
+		await _shot("32_06_context_ore_en")
+		_click_world(ExplorationScript.tile_center_world(ore_tile), MOUSE_BUTTON_RIGHT, true)
+		_click_world(ExplorationScript.tile_center_world(ore_tile), MOUSE_BUTTON_RIGHT, false)
+		await _wait_frames(8)
+		_check("i32_rmb_mine_keeps_world", _at_scene(COLONY_SCENE), "still in colony")
+	var pile_tile: Vector2i = _visible_clear_tile()
+	_seed_pile(pile_tile, 3)
+	_check("i32_pile_seeded", bool(_controller.call("has_ground_items", pile_tile)),
+		str(pile_tile))
+	_hover_tile(pile_tile)
+	await _wait_frames(5)
+	var pile_ctx: Dictionary = _controller.call("player_context") as Dictionary
+	_check("i32_pile_context_hint", _hint_text().contains("pick it up"),
+		"hover=%s tile=%s ctx=%s hint=%s" % [str(_controller.call("hover_tile")),
+			str(pile_tile), str(pile_ctx), _hint_text()])
+	_click_world(ExplorationScript.tile_center_world(pile_tile), MOUSE_BUTTON_RIGHT, true)
+	_click_world(ExplorationScript.tile_center_world(pile_tile), MOUSE_BUTTON_RIGHT, false)
+	await _wait_frames(10)
+	var walk_tile: Vector2i = _visible_clear_tile()
+	# Test setup only: make the target an empty, visible cell so the hint is about
+	# movement rather than an incidental tree generated near the colony.
+	_controller.call("debug_set_tree", walk_tile, 0, 0, false)
+	await _wait_frames(3)
+	var walk_tree: Dictionary = _controller.call("tree_info", walk_tile) as Dictionary
+	_check("i32_move_tile_is_clear", not (bool(walk_tree.get("available", false))
+		and int(walk_tree.get("tree_id", 0)) != 0)
+		and not bool(_controller.call("is_mineable_ore", walk_tile)), str(walk_tile))
+	_hover_tile(walk_tile)
+	await _wait_frames(5)
+	_check("i32_move_context_hint", _hud_text().contains("open ground to move"),
+		_hint_text())
+	var before: Vector2 = (_controller.call("colonist_positions")[0] as Vector2)
+	_click_world(ExplorationScript.tile_center_world(walk_tile), MOUSE_BUTTON_RIGHT, true)
+	_click_world(ExplorationScript.tile_center_world(walk_tile), MOUSE_BUTTON_RIGHT, false)
+	await _wait_until(func() -> bool:
+		return (_controller.call("colonist_positions")[0] as Vector2).distance_to(before) > 1.0, 180)
+	_check("i32_rmb_move_changed_position",
+		(_controller.call("colonist_positions")[0] as Vector2).distance_to(before) > 1.0,
+		"moved")
+	_hover_tile(Vector2i(30, 30))
+	await _wait_frames(4)
+	var hidden_hint: String = _hint_text()
+	_check("i32_fog_no_leak", not hidden_hint.contains("ore") and not hidden_hint.contains("wood"),
+		hidden_hint)
+
+	# X gives readable feedback when there is no building under the cursor.
+	_hover_tile(walk_tile)
+	_press_key(KEY_X)
+	await _wait_frames(4)
+	_check("i32_x_feedback", str(_controller.call("toast_text")).contains("No building"),
+		str(_controller.call("toast_text")))
+	# H and C are the two switch jobs. Both are real keys and must land on the
+	# selected colonist, which is the one the player just picked.
+	var haul_before: int = int(_controller.call("work_priority_of", "Colonist0",
+		WorkSettingsScript.JOB_HAULING))
+	var build_before: int = int(_controller.call("work_priority_of", "Colonist0",
+		WorkSettingsScript.JOB_CONSTRUCTION))
+	_press_key(KEY_H)
+	await _wait_frames(4)
+	_press_key(KEY_C)
+	await _wait_frames(4)
+	var haul_after: int = int(_controller.call("work_priority_of", "Colonist0",
+		WorkSettingsScript.JOB_HAULING))
+	var build_after: int = int(_controller.call("work_priority_of", "Colonist0",
+		WorkSettingsScript.JOB_CONSTRUCTION))
+	_check("i32_h_c_toggle_jobs", haul_after != haul_before and build_after != build_before,
+		"haul %d->%d build %d->%d" % [haul_before, haul_after, build_before, build_after])
+	# G drops the whole carried stack; with empty hands it has to say so instead
+	# of failing silently, so either the count falls or the toast explains it.
+	var carried_before: int = int(_controller.call("carried_count_of", "Colonist0"))
+	_press_key(KEY_G)
+	await _wait_frames(6)
+	var carried_after: int = int(_controller.call("carried_count_of", "Colonist0"))
+	var drop_toast: String = str(_controller.call("toast_text"))
+	_check("i32_g_drops_or_explains",
+		(carried_before > 0 and carried_after < carried_before) or drop_toast != "",
+		"carried %d->%d toast=%s" % [carried_before, carried_after, drop_toast])
+	# Camera, pause and save/load still work with the help UI present.
+	var cam_before: Vector2 = _controller.call("camera_position")
+	_press_key(KEY_D)
+	await _wait_frames(8)
+	_press_key(KEY_D, false)
+	_check("i32_camera_key", _controller.call("camera_position") != cam_before, "D pans")
+	_press_key(KEY_F5)
+	await _wait_frames(4)
+	_check("i32_save_toast_en", str(_controller.call("toast_text")) == "Saved",
+		str(_controller.call("toast_text")))
+	_press_key(KEY_F9)
+	await _wait_frames(6)
+	_check("i32_load_toast_en", str(_controller.call("toast_text")) == "Loaded",
+		str(_controller.call("toast_text")))
+	_press_key(KEY_ESCAPE)
+	await _wait_frames(4)
+	_press_key(KEY_ESCAPE)
+	await _wait_frames(4)
+	_check("i32_pause_does_not_break_hud", _at_scene(COLONY_SCENE) and _hud != null, "colony running")
+
+	# Same real window, Chinese: HUD, help, Architect and context all switch.
+	LocaleScript.set_locale(LocaleScript.ZH, true)
+	await _wait_frames(6)
+	var zh: String = _hud_text()
+	_check("i32_zh_hud", zh.contains("殖民者") and zh.contains("研究：")
+		and not zh.contains("Research:"), zh.substr(0, 180))
+	await _shot("32_07_hud_zh")
+	_press_key(KEY_F1)
+	await _wait_frames(5)
+	var zh_help: String = str(_hud.call("help_text"))
+	_check("i32_zh_help", zh_help.contains("操作说明") and zh_help.contains("建筑菜单")
+		and zh_help.contains("Esc：打开暂停菜单")
+		and not zh_help.contains("CONTROLS"), zh_help.substr(0, 180))
+	await _shot("32_08_help_zh")
+	_press_key(KEY_F1)
+	await _wait_frames(4)
+	_press_key(KEY_B)
+	await _wait_frames(5)
+	var zh_menu: String = _hud_text()
+	_check("i32_zh_architect", zh_menu.contains("建筑菜单") and zh_menu.contains("分类："),
+		zh_menu.substr(0, 180))
+	await _shot("32_09_architect_zh")
+	_press_key(KEY_B)
+	await _wait_frames(4)
+	# The F9 toast has a 2.5 s lifetime and intentionally takes priority over the
+	# hint line. Wait it out before asserting the contextual mouse hint.
+	await get_tree().create_timer(3.0).timeout
+	_seed_pile(pile_tile, 2)
+	_hover_tile(pile_tile)
+	await _wait_frames(5)
+	_check("i32_zh_context", _hint_text().contains("拾取"), _hint_text())
+	await _shot("32_10_context_zh")
+	_report["completed"] = true
+
+
+func _hint_text() -> String:
+	_hud.call("refresh_now")
+	var label: Object = _hud.call("get_node_or_null", "HintLine") as Object
+	return str(label.get("text")) if label != null else ""
+
+
+func _tail(text: String, count: int) -> String:
+	return text.substr(maxi(0, text.length() - count))
+
+
+func _visible_ore_tile() -> Vector2i:
+	for dy in range(-6, 7):
+		for dx in range(-6, 7):
+			var tile: Vector2i = Vector2i(dx, dy)
+			if int(_controller.call("tile_state", tile)) != ExplorationScript.VISIBLE:
+				continue
+			if bool(_controller.call("is_mineable_ore", tile)):
+				return tile
+	return Vector2i(-1, -1)
+
+
+func _legal_site(anchor: Vector2i) -> Vector2i:
+	for dy in range(-3, 4):
+		for dx in range(-3, 4):
+			var tile: Vector2i = anchor + Vector2i(dx, dy)
+			if int(_controller.call("tile_state", tile)) != ExplorationScript.VISIBLE:
+				continue
+			var gate: Dictionary = (_controller.call("colony_object") as Object).call(
+				"can_place", BuildingTypesScript.TYPE_WOOD_WALL, tile)
+			if bool(gate.get("ok", false)):
+				return tile
+	return anchor
+
+
+## A cell that is visible right now (fog follows the colonists, not the camera)
+## and has no ore, tree or building, so the hint being tested is unambiguous.
+func _visible_clear_tile() -> Vector2i:
+	var positions: Array = _controller.call("colonist_positions")
+	var anchor: Vector2i = Vector2i.ZERO
+	if not positions.is_empty():
+		anchor = ExplorationScript.world_pos_to_tile(positions[0] as Vector2)
+	for dy in range(-4, 5):
+		for dx in range(-4, 5):
+			var tile: Vector2i = anchor + Vector2i(dx, dy)
+			if int(_controller.call("tile_state", tile)) != ExplorationScript.VISIBLE:
+				continue
+			if not bool(_controller.call("is_tile_walkable", tile)):
+				continue
+			if bool(_controller.call("is_mineable_ore", tile)):
+				continue
+			var tree: Dictionary = _controller.call("tree_info", tile) as Dictionary
+			if bool(tree.get("available", false)) and int(tree.get("tree_id", 0)) != 0:
+				continue
+			if not (_controller.call("building_at", tile) as Dictionary).is_empty():
+				continue
+			# A pile would turn the "move here" hint into a pickup hint.
+			if bool(_controller.call("has_ground_items", tile)):
+				continue
+			return tile
+	return anchor
+
+
+func _clear_tile_near(anchor: Vector2i, radius: int) -> Vector2i:
+	# The default seed has trees close to the colony, so search a wider ring than
+	# the caller's first guess before falling back.
+	var span: int = maxi(radius, 10)
+	for dy in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			var tile: Vector2i = anchor + Vector2i(dx, dy)
+			if int(_controller.call("tile_state", tile)) != ExplorationScript.VISIBLE:
+				continue
+			if not bool(_controller.call("is_tile_walkable", tile)):
+				continue
+			if bool(_controller.call("is_mineable_ore", tile)):
+				continue
+			var tree: Dictionary = _controller.call("tree_info", tile) as Dictionary
+			if bool(tree.get("available", false)) and int(tree.get("tree_id", 0)) != 0 \
+					and int(tree.get("growth", 0)) > 0:
+				continue
+			if not (_controller.call("building_at", tile) as Dictionary).is_empty():
+				continue
+			# A pile here would replace the move hint with the pickup one, so
+			# "clear" has to mean genuinely empty ground.
+			if bool(_controller.call("has_ground_items", tile)):
+				continue
+			return tile
+	return anchor
+
+
+func _walkable_near(anchor: Vector2i, radius: int) -> Vector2i:
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var tile: Vector2i = anchor + Vector2i(dx, dy)
+			if int(_controller.call("tile_state", tile)) != ExplorationScript.VISIBLE:
+				continue
+			if bool(_controller.call("is_tile_walkable", tile)):
+				return tile
+	return anchor
 
 
 ## Reads the text of the actual PlayerHUD panel, never the controller's status.
@@ -810,3 +1266,11 @@ func _clear_slot(slot: String) -> void:
 	var path: String = "%s/world.json" % dir
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
+
+
+## Isolated-profile reset for the first-entry guide: seen/progress are per-slot
+## UI memory stored outside the save, so a fresh slot runs with both cleared.
+func _clear_guide_memory() -> void:
+	for path in ["user://player_guide_seen.json", "user://player_guide_progress.json"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)

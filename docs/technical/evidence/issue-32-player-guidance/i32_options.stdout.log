@@ -1,0 +1,14 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[PASS] i32opt_options_button OptionsButton
+[PASS] i32opt_tabs_found TabContainer
+[PASS] i32opt_language_control LanguageControl
+[PASS] i32opt_two_choices 2
+[PASS] i32opt_control_visible visible=true rect=[P: (510.0, 335.0), S: (260.0, 52.0)] selected=0
+[PASS] i32opt_keyboard_choice_persists zh_CN
+[PASS] i32opt_locale_applied zh_CN
+[PASS] i32opt_menu_label_translated 英语 | 简体中文
+[PASS] run_completed every step ran
+[ISSUE32_OPTIONS_RESULT] ok=true passed=9/9 mode=i32options

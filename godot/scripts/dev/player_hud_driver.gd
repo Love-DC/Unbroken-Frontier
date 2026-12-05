@@ -16,6 +16,7 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
+const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 
 const SLOT: String = "mvp03c_hud"
@@ -32,6 +33,9 @@ var _report: Dictionary = {"checks": {}, "ok": false}
 
 
 func _ready() -> void:
+	# This suite asserts the English wording table; a zh_CN host must not change
+	# its expectations. Bilingual behaviour has its own driver.
+	LocaleScript.set_locale(LocaleScript.EN, false)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--uf-hud-mode="):
 			_mode = str(arg.trim_prefix("--uf-hud-mode="))
@@ -92,6 +96,9 @@ func _run_scene_checks() -> void:
 ## The wording table, checked as data. Every one of these strings is something
 ## the controller really produces somewhere in the tree.
 func _run_wording_checks() -> void:
+	# The HUD applies the saved/system language when it becomes ready, so this
+	# English wording table has to be pinned right before it is read.
+	LocaleScript.set_locale(LocaleScript.EN, false)
 	_check("reason_blocked_is_plain",
 		PlayerTextScript.reason_label("path failed: target_blocked: building")
 			== "blocked - something is in the way",
@@ -124,8 +131,9 @@ func _run_wording_checks() -> void:
 		and PlayerTextScript.site_status("waiting for materials") == "Waiting for materials"
 		and PlayerTextScript.site_status("building") == "Under construction", "paused/waiting/building")
 	_check("guide_is_short_and_concrete",
-		PlayerTextScript.guide_lines().size() == 6
-		and "Architect" in "\n".join(PlayerTextScript.guide_lines()), "6 lines")
+		PlayerTextScript.guide_lines().size() == PlayerTextScript.GUIDE_STEPS.size()
+		and PlayerTextScript.guide_detail(4).contains("B")
+		and PlayerTextScript.guide_detail(4).contains("1-9"), "real action steps")
 	_check("help_lists_the_jobs",
 		"C" in "\n".join(PlayerTextScript.help_lines())
 		and "F1" in "\n".join(PlayerTextScript.help_lines()), "construction and help")
@@ -160,11 +168,16 @@ func _run_hud_checks() -> void:
 	_hud.set("guide_key", SLOT)
 	_hud.call("bind", _controller)
 	await _wait_frames(10)
+	# Binding runs the HUD's startup language choice; a zh_CN host would
+	# otherwise answer this English suite in Chinese.
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	_hud.call("refresh_now")
+	await _wait_frames(2)
 
 	_check("hud_guide_appears_on_first_entry", bool(_hud.call("guide_visible")), "guide open")
 	_check("hud_guide_text_is_player_text",
 		str(_hud.call("guide_text")).contains("WELCOME TO THE FRONTIER")
-		and str(_hud.call("guide_text")).contains("Enter: start"),
+		and str(_hud.call("guide_text")).contains("Step 1 of"),
 		str(_hud.call("guide_text")).substr(0, 40))
 	_focus(Vector2i(6, 6))
 	await _wait_frames(8)
@@ -291,9 +304,9 @@ func _run_hud_checks() -> void:
 ## The guide memory is user-level UI state, not save data: deleting it is how a
 ## test asks "what does a player who has never seen this see?".
 func _clear_guide_memory() -> void:
-	var path: String = "user://player_guide_seen.json"
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
+	for path in ["user://player_guide_seen.json", "user://player_guide_progress.json"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
 
 
 func _focus(tile: Vector2i, zoom: float = 1.0) -> void:

@@ -8,6 +8,10 @@ extends RefCounted
 ## the opposite order: what is this colonist doing, why did it stop, and what is
 ## this building waiting for. Keeping the translation in a class that renders
 ## nothing means the wording is testable without opening a window.
+##
+## Issue #32: every player-facing string goes through the project CSV pipeline.
+## Static helpers use TranslationServer directly because Godot forbids calling
+## the instance-only tr() from a static function.
 
 const BUILDING_NAMES: Dictionary = {
 	"wood_wall": "Wood Wall",
@@ -33,17 +37,41 @@ const DIAGNOSTIC_MARKERS: Array = [
 	"Ticks", "Pinned", "Camera chunk", "Newly revealed", "ore_remaining",
 ]
 
+## Lightweight, real-action-driven guide. `action` is the controller event that
+## advances the step; nothing here advances on a timer or on panel opening.
+const GUIDE_STEPS: Array = [
+	{"id": "select", "action": "select", "title": "Select a colonist",
+		"detail": "Left click a colonist to select them."},
+	{"id": "move", "action": "move", "title": "Look around and move",
+		"detail": "WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist."},
+	{"id": "mine", "action": "mine", "title": "Mine visible ore",
+		"detail": "Right click a visible ore patch to order mining. Trees are felled automatically by the chopping job."},
+	{"id": "priority", "action": "priority", "title": "Set work priorities",
+		"detail": "0-4 sets mining priority, Shift+0-4 research. H and C toggle hauling and construction for the selected colonist."},
+	{"id": "blueprint", "action": "blueprint", "title": "Place a blueprint",
+		"detail": "Press B, pick a building with 1-9 or Enter, then left click a legal tile. The panel explains a blocked spot."},
+	{"id": "build", "action": "build", "title": "Watch the materials arrive",
+		"detail": "Haulers and builders work on their own once their jobs are switched on."},
+	{"id": "research", "action": "research", "title": "Research at a bench",
+		"detail": "With a finished bench under the cursor, press R to start the next available research."},
+]
+
+
+## The single translation lookup. Keep all keys in unbroken_frontier.csv.
+static func _t(key: String) -> String:
+	return TranslationServer.translate(key)
+
 
 static func building_name(type_id: String) -> String:
-	return str(BUILDING_NAMES.get(type_id, type_id))
+	return _t(str(BUILDING_NAMES.get(type_id, type_id)))
 
 
 static func item_name(item_type_id: String) -> String:
-	return str(ITEM_NAMES.get(item_type_id, item_type_id))
+	return _t(str(ITEM_NAMES.get(item_type_id, item_type_id)))
 
 
 static func tech_name(tech_id: String) -> String:
-	return str(TECH_NAMES.get(tech_id, tech_id))
+	return _t(str(TECH_NAMES.get(tech_id, tech_id)))
 
 
 ## One colonist, one sentence: what it is doing right now.
@@ -58,23 +86,23 @@ static func job_label(row: Dictionary) -> String:
 		else str(row.get("building", ""))
 	match job:
 		"mine":
-			return "Mining ore"
+			return _t("Mining ore")
 		"chop":
-			return "Felling a tree"
+			return _t("Felling a tree")
 		"pickup":
-			return "Collecting wood"
+			return _t("Collecting wood")
 		"haul":
-			return "Delivering to %s" % building if building != "" else "Delivering materials"
+			return _t("Delivering to %s") % building if building != "" else _t("Delivering materials")
 		"build":
-			return "Building %s" % building if building != "" else "Building"
+			return _t("Building %s") % building if building != "" else _t("Building")
 		"research":
 			var tech: String = tech_name(str(row.get("tech", "")))
-			return "Researching %s" % tech if tech != "" else "Researching"
+			return _t("Researching %s") % tech if tech != "" else _t("Researching")
 	if state == "idle" or job == "":
-		return "Idle"
+		return _t("Idle")
 	if state == "moving":
-		return "Walking"
-	return "Working"
+		return _t("Walking")
+	return _t("Working")
 
 
 ## The second half of a colonist line: progress, or why nothing is happening.
@@ -90,7 +118,7 @@ static func colonist_detail(row: Dictionary) -> String:
 	if state == "working" and job != "build" and job != "haul":
 		parts.append("%d%%" % int(round(float(row.get("progress", 0.0)) * 100.0)))
 	elif state == "moving":
-		parts.append("on the way")
+		parts.append(_t("on the way"))
 	var reason: String = reason_label(str(row.get("reason", "")))
 	if reason != "":
 		parts.append(reason)
@@ -105,25 +133,25 @@ static func reason_label(reason: String) -> String:
 		return ""
 	var text: String = reason.to_lower()
 	if text.contains("target_blocked") or text.contains("blocked by"):
-		return "blocked - something is in the way"
+		return _t("blocked - something is in the way")
 	if text.contains("unreachable") or text.contains("no path"):
-		return "no route to the target"
+		return _t("no route to the target")
 	if text.contains("not adjacent"):
-		return "could not get close enough"
+		return _t("could not get close enough")
 	if text.contains("no longer visible"):
-		return "out of sight now"
+		return _t("out of sight now")
 	if text.contains("already complete") or text.contains("already finished"):
-		return "someone else finished it"
+		return _t("someone else finished it")
 	if text.contains("missing materials"):
-		return "there are no materials yet"
+		return _t("there are no materials yet")
 	if text.contains("no longer needs"):
-		return "the site does not need it any more"
+		return _t("the site does not need it any more")
 	if text.contains("nothing to deliver"):
-		return "nothing in hand to deliver"
+		return _t("nothing in hand to deliver")
 	if text.contains("all jobs off"):
-		return "every job is turned off"
+		return _t("every job is turned off")
 	if text.contains("no target") or text.contains("no work available"):
-		return "nothing to do right now"
+		return _t("nothing to do right now")
 	return reason
 
 
@@ -131,15 +159,15 @@ static func reason_label(reason: String) -> String:
 static func site_status(status: String) -> String:
 	match status:
 		"waiting for materials":
-			return "Waiting for materials"
+			return _t("Waiting for materials")
 		"ready to build":
-			return "Ready to build"
+			return _t("Ready to build")
 		"building":
-			return "Under construction"
+			return _t("Under construction")
 		"paused":
-			return "Paused"
+			return _t("Paused")
 		"complete":
-			return "Finished"
+			return _t("Finished")
 	return status
 
 
@@ -151,7 +179,7 @@ static func site_detail(row: Dictionary) -> String:
 	var keys: Array = bill.keys()
 	keys.sort()
 	for key in keys:
-		parts.append("%d/%d %s" % [int(have.get(key, 0)), int(bill[key]),
+		parts.append(_t("%d/%d %s") % [int(have.get(key, 0)), int(bill[key]),
 			item_name(str(key))])
 	parts.append("%d%%" % int(round(float(row.get("construction", 0.0)) * 100.0)))
 	parts.append(site_status(str(row.get("status", ""))))
@@ -171,10 +199,10 @@ static func ground_line(items: Array) -> String:
 		if count <= 0:
 			continue
 		var name: String = item_name(str(item.get("item_type_id", "")))
-		parts.append("%d %s" % [count, name])
+		parts.append(_t("%d %s") % [count, name])
 	if parts.is_empty():
 		return ""
-	return "On the ground here: " + ", ".join(parts)
+	return _t("On the ground here: %s") % ", ".join(parts)
 
 
 static func research_line(summary: Dictionary) -> String:
@@ -185,19 +213,19 @@ static func research_line(summary: Dictionary) -> String:
 	for tech_v in available:
 		var tech: String = str(tech_v)
 		var current: float = _fraction_of(progress.get(tech, 0.0))
-		parts.append("%s %d%%" % [tech_name(tech), int(round(current * 100.0))])
-	var text: String = "Research: "
+		parts.append(_t("%s %d%%") % [tech_name(tech), int(round(current * 100.0))])
+	var text: String = _t("Research:") + " "
 	if not parts.is_empty():
 		text += ", ".join(parts)
 	elif unlocked.is_empty():
-		text += "nothing available"
+		text += _t("nothing available")
 	else:
-		text += "all known"
+		text += _t("all known")
 	if not unlocked.is_empty():
 		var names: Array = []
 		for tech_v in unlocked:
 			names.append(tech_name(str(tech_v)))
-		text += "   known: " + ", ".join(names)
+		text += "   " + _t("known: %s") % ", ".join(names)
 	return text
 
 
@@ -214,41 +242,137 @@ static func _fraction_of(value: Variant) -> float:
 static func colony_line(summary: Dictionary) -> String:
 	var colonists: int = int(summary.get("colonists", 0))
 	var buildings: int = int(summary.get("buildings", 0))
-	return "%d colonist%s   %d building%s" % [
-		colonists, "" if colonists == 1 else "s",
-		buildings, "" if buildings == 1 else "s"]
+	var c_word: String = _t("colonist") if colonists == 1 else _t("colonists")
+	var b_word: String = _t("building") if buildings == 1 else _t("buildings")
+	return _t("%d %s   %d %s") % [colonists, c_word, buildings, b_word]
 
 
-## The first-entry guide. Short on purpose: five lines a player can read while
-## the world is already running behind the panel.
+## The first-entry guide: short, and each line is tied to a real player action.
 static func guide_lines() -> Array:
-	return [
-		"Your colonists work on their own. You set what they are allowed to do.",
-		"Right-click a tree, ore or pile to order it by hand. LMB selects a colonist.",
-		"Press B to open the Architect menu: pick a building, then click to place it.",
-		"Buildings need materials. Colonists carry them once Hauling is switched on.",
-		"Once the materials arrive, builders finish the job on their own.",
-		"F5 saves the colony. The next launch continues from that save.",
-	]
+	var lines: Array = []
+	for step in GUIDE_STEPS:
+		lines.append(_t(str((step as Dictionary).get("title", ""))))
+	return lines
 
 
-## The help panel, reachable at any time with F1.
+static func guide_title(index: int) -> String:
+	if index < 0 or index >= GUIDE_STEPS.size():
+		return ""
+	return _t(str((GUIDE_STEPS[index] as Dictionary).get("title", "")))
+
+
+static func guide_detail(index: int) -> String:
+	if index < 0 or index >= GUIDE_STEPS.size():
+		return ""
+	return _t(str((GUIDE_STEPS[index] as Dictionary).get("detail", "")))
+
+
+static func guide_action(index: int) -> String:
+	if index < 0 or index >= GUIDE_STEPS.size():
+		return ""
+	return str((GUIDE_STEPS[index] as Dictionary).get("action", ""))
+
+
+## The help panel, reachable at any time with F1. Every line matches an input
+## branch in ColonyExploration._unhandled_input(); in particular, right-clicking
+## a tree is NOT a chop command.
 static func help_lines() -> Array:
-	return [
-		"LMB            select a colonist",
-		"RMB            order work at the tile under the cursor",
-		"B              Architect menu (pick a building, then click to place)",
-		"X              demolish the building under the cursor",
-		"R              research the next node at the bench under the cursor",
-		"0-4            mining priority for the selected colonist (0 = off)",
-		"Shift+0-4      research priority",
-		"H              toggle hauling",
-		"C              toggle construction",
-		"F              centre the camera on the selected colonist",
-		"WASD / drag    move the camera, wheel zooms",
-		"F5 / F9        save the colony / reload it",
-		"F1             show or hide this help",
+	var keys: Array = [
+		"LMB: select a colonist",
+		"RMB: mine visible ore, pick up a visible pile, or move",
+		"B: Architect menu - 1-9 pick, Tab category, Enter choose",
+		"X: demolish the building under the cursor",
+		"R: next research at the bench under the cursor",
+		"0-4: mining priority; Shift+0-4: research priority",
+		"H / C: toggle hauling / construction for the selected colonist",
+		"G: drop the carried stack at the colonist's tile",
+		"F: focus the selected colonist once",
+		"WASD / arrows: pan; middle drag: pan; wheel: zoom",
+		"F5 / F9: save / reload the current slot",
+		"Esc: open the pause menu",
+		"F1: show or hide this help",
+		"Enter in help: reopen the first-entry guide",
 	]
+	var lines: Array = []
+	for key in keys:
+		lines.append(_t(str(key)))
+	return lines
+
+
+## Contextual mouse hint, built from the controller's visibility gates. The
+## caller supplies only booleans already checked through those gates, so a fogged
+## tile can never leak a resource, pile, tree or building into this line.
+static func context_hint(ctx: Dictionary) -> String:
+	if bool(ctx.get("placing", false)):
+		return _t("Placing: left click place, right click / Esc back, B close")
+	if bool(ctx.get("architect_menu", false)):
+		return _t("Architect menu: 1-9 pick, Tab category, Enter choose, B/Esc close")
+	var selected: bool = bool(ctx.get("selected", false))
+	if not selected:
+		# Building facts do not depend on a colonist: X demolishes with nothing
+		# selected, and an unfinished or exhausted bench must not advertise R.
+		if bool(ctx.get("bench", false)):
+			return _bench_hint(ctx, false)
+		if bool(ctx.get("building", false)):
+			return _t("X demolishes the building under the cursor")
+		return _t("No colonist selected - left click one first")
+	if bool(ctx.get("ore", false)):
+		return _t("Right click visible ore to mine")
+	if bool(ctx.get("ground", false)):
+		return _t("Right click the pile to pick it up")
+	if bool(ctx.get("bench", false)):
+		return _bench_hint(ctx, true)
+	if bool(ctx.get("building", false)):
+		return _t("X demolishes the building under the cursor")
+	if bool(ctx.get("tree", false)):
+		# Chopping is automatic; never promise that RMB fells a tree.
+		return _t("Trees are felled automatically by the chopping work")
+	if bool(ctx.get("walkable", false)):
+		return _t("Right click open ground to move the selected colonist")
+	return _t("B build   F5 save   F1 help")
+
+
+## A bench hint describes what command_selected_research() will really accept:
+## it refuses an unfinished bench, and once every node is unlocked there is no
+## next research to start. Both facts come from the controller, after its
+## VISIBLE gate, never from a guess here.
+static func _bench_hint(ctx: Dictionary, selected: bool) -> String:
+	if not bool(ctx.get("bench_complete", false)):
+		return _t("Bench under construction: wait until it is finished before research; X demolishes")
+	if not bool(ctx.get("research_available", false)):
+		return _t("Finished bench: all research is done; X demolishes")
+	if not selected:
+		return _t("Finished bench: select a colonist, then R starts research; X demolishes")
+	return _t("Finished bench: R starts the next research; X demolishes")
+
+
+## Player-facing feedback for a refused action. Exact keys are translated; a
+## formatted refusal is mapped to a known short explanation instead of dumping a
+## developer string into the HUD.
+static func feedback(reason: String) -> String:
+	var raw: String = reason.strip_edges()
+	if raw == "":
+		return ""
+	var lower: String = raw.to_lower()
+	if lower.contains("no colonist selected"):
+		return _t("Select a colonist first")
+	if lower.contains("no research bench under the cursor"):
+		return _t("No research bench under the cursor")
+	if lower.contains("no building under the cursor") or lower.contains("unknown building"):
+		return _t("No building under the cursor")
+	if lower.contains("not a research bench"):
+		return _t("That is not a research bench")
+	if lower.contains("not finished"):
+		return _t("That bench is not finished yet")
+	if lower.contains("no research available") or lower.contains("research target"):
+		return _t("No research is available right now")
+	if lower.contains("unreachable") or lower.contains("no path"):
+		return _t("There is no route to that target")
+	if lower.contains("already ordered"):
+		return _t("Another colonist is already doing that")
+	if lower.contains("cannot demolish") or lower.contains("demolition"):
+		return _t("That building cannot be demolished")
+	return _t(raw)
 
 
 ## True when a block of text carries no developer-only numbers. Used by the

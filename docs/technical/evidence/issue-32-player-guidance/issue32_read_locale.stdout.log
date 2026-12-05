@@ -1,0 +1,23 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] saved_locale_is_zh_CN zh_CN
+[PASS] restart_world_started issue32_guidance
+[PASS] restart_hud_is_chinese 2 殖民者   0 建筑
+研究： 深层钻探 0%
+Colonist0  -  空闲
+暂时没有事可做
+工作：全部关闭
+右键点击空地移动选中的殖民者
+欢迎来到边疆
+
+第 1 步 / 共 7 步：选择殖民者
+左键点击殖民者以选中。
+
+Enter：
+[PASS] restart_help_is_chinese 操作说明
+
+鼠标左键：选择殖民者
+鼠标右键：采矿可见矿脉、拾取可见物品或移动
+B：建筑菜单 - 1-9 选择，Tab 切
+[ISSUE32_RESULT] ok=true passed=4/4 mode=read_locale

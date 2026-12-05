@@ -1,7 +1,165 @@
 ﻿keys,en,zh_CN,zh_TW,fr
-Unbroken Frontier,Unbroken Frontier,Unbroken Frontier,Unbroken Frontier,Unbroken Frontier
-Enter Colony,Enter Colony,进入殖民地,進入殖民地,Entrer dans la colonie
-Settings,Settings,设置,設定,Paramètres
+%d %s,%d %s,%d %s,%d %s,%d %s
+%d %s   %d %s,%d %s   %d %s,%d %s   %d %s,%d %s   %d %s,%d %s   %d %s
+%d/%d %s,%d/%d %s,%d/%d %s,%d/%d %s,%d/%d %s
+%s %d%%,%s %d%%,%s %d%%,%s %d%%,%s %d%%
+%s > %s   [1..%d]  Tab: category  B: close,%s > %s   [1..%d]  Tab: category  B: close,%s > %s   [1..%d]  Tab：分类  B：关闭,%s > %s   [1..%d]  Tab：分類  B：關閉,%s > %s   [1..%d]  Tab : catégorie  B : fermer
+%s: (empty),%s: (empty),%s：（空）,%s：（空）,%s : (vide)
+"0-4 sets mining priority, Shift+0-4 research. H and C toggle hauling and construction for the selected colonist.","0-4 sets mining priority, Shift+0-4 research. H and C toggle hauling and construction for the selected colonist.",0-4 设置采矿优先级，Shift+0-4 设置研究优先级。H / C 切换选中殖民者的搬运与建造。,0-4 設定採礦優先順序，Shift+0-4 設定研究優先順序。H / C 切換選中殖民者的搬運與建造。,"0-4 : priorité d’extraction, Maj+0-4 : recherche. H et C activent le transport et la construction du colon sélectionné."
+0-4: mining priority; Shift+0-4: research priority,0-4: mining priority; Shift+0-4: research priority,0-4：采矿优先级；Shift+0-4：研究优先级,0-4：採礦優先順序；Shift+0-4：研究優先順序,0-4 : priorité d’extraction ; Maj+0-4 : priorité de recherche
+1-9 pick   Tab category   Enter choose   B/Esc close,1-9 pick   Tab category   Enter choose   B/Esc close,1-9 选择   Tab 分类   Enter 确认   B/Esc 关闭,1-9 選擇   Tab 分類   Enter 確認   B/Esc 關閉,1-9 choisir   Tab catégorie   Entrée valider   B/Échap fermer
+< selected,< selected,< 已选中,< 已選中,< sélectionné
+ARCHITECT MENU,ARCHITECT MENU,建筑菜单,建築選單,MENU ARCHITECTE
+Another colonist is already doing that,Another colonist is already doing that,已有其他殖民者在执行,已有其他殖民者在執行,Un autre colon s’en occupe déjà
+"Architect menu: 1-9 pick, Tab category, Enter choose, B/Esc close","Architect menu: 1-9 pick, Tab category, Enter choose, B/Esc close",建筑菜单：1-9 选择，Tab 分类，Enter 确认，B/Esc 关闭,建築選單：1-9 選擇，Tab 分類，Enter 確認，B/Esc 關閉,"Menu Architecte : 1-9 choisir, Tab catégorie, Entrée valider, B/Échap fermer"
+B build   F5 save   F1 help,B build   F5 save   F1 help,B 建造   F5 保存   F1 帮助,B 建造   F5 儲存   F1 說明,B construire   F5 sauvegarder   F1 aide
+"B: Architect menu - 1-9 pick, Tab category, Enter choose","B: Architect menu - 1-9 pick, Tab category, Enter choose",B：建筑菜单 - 1-9 选择，Tab 切换分类，Enter 确认,B：建築選單 - 1-9 選擇，Tab 切換分類，Enter 確認,"B : menu Architecte - 1-9 choisir, Tab catégorie, Entrée valider"
+BUILD SITES,BUILD SITES,建筑工地,建築工地,CHARIANTS
+Bench under construction: wait until it is finished before research; X demolishes,Bench under construction: wait until it is finished before research; X demolishes,研究台尚未完工：等它完工后才能研究；X 拆除,研究台尚未完工：等它完工後才能研究；X 拆除,Établi en construction : attendez la fin des travaux avant de chercher ; X démolit
+Building,Building,建造中,建造中,Construction
+Building %s,Building %s,正在建造 %s,正在建造 %s,Construction de %s
+CONTROLS,CONTROLS,操作说明,操作說明,COMMANDES
+Can place here - left click to place,Can place here - left click to place,此处可放置 - 左键确认,此處可放置 - 左鍵確認,Placement possible - clic gauche pour placer
+Cancel,Cancel,取消,取消,Annuler
+Cannot place here,Cannot place here,此处不可放置,此處不可放置,Placement impossible ici
+Carrying %d %s,Carrying %d %s,携带 %d %s,攜帶 %d %s,Transporte %d %s
+Categories: %s,Categories: %s,分类：%s,分類：%s,Catégories : %s
+Collecting wood,Collecting wood,正在收集木材,正在收集木材,Collecte de bois
 Confirm,Confirm,确认,確認,Confirmer
-Exit Game?,Exit Game?,退出游戏？,退出遊戲？,Quitter le jeu ?
-Really exit the game?,Really exit the game?,确实要退出游戏吗？,確定要退出遊戲嗎？,Voulez-vous vraiment quitter le jeu ?
+Could not load: %s,Could not load: %s,读取失败：%s,讀取失敗：%s,Échec du chargement : %s
+Could not save: %s,Could not save: %s,保存失败：%s,儲存失敗：%s,Échec de la sauvegarde : %s
+Credits,Credits,制作人员,製作人員,Crédits
+Deep Drilling,Deep Drilling,深层钻探,深層鑽探,Forage profond
+Delivering materials,Delivering materials,正在运送材料,正在運送材料,Livraison de matériaux
+Delivering to %s,Delivering to %s,正在运送到 %s,正在運送至 %s,Livraison vers %s
+English,English,英语,英語,Anglais
+Enter Colony,Enter Colony,进入殖民地,進入殖民地,Entrer dans la colonie
+Enter in help: reopen the first-entry guide,Enter in help: reopen the first-entry guide,帮助界面按 Enter：重新打开首次引导,說明介面按 Enter：重新開啟首次引導,Entrée dans l’aide : rouvrir le guide de départ
+Enter: close   F1: controls   N: skip ore step,Enter: close   F1: controls   N: skip ore step,Enter：关闭   F1：操作说明   N：跳过采矿,Enter：關閉   F1：操作說明   N：跳過採礦,Entrée : fermer   F1 : commandes   N : ignorer l’étape minerai
+Esc: open the pause menu,Esc: open the pause menu,Esc：打开暂停菜单,Esc：開啟暫停選單,Échap : ouvrir le menu pause
+Exit,Exit,退出,結束,Quitter
+Exit Game?,Exit Game?,退出游戏？,結束遊戲？,Quitter le jeu ?
+F1: show or hide this help,F1: show or hide this help,F1：显示或隐藏帮助,F1：顯示或隱藏說明,F1 : afficher ou masquer cette aide
+F5 / F9: save / reload the current slot,F5 / F9: save / reload the current slot,F5 / F9：保存 / 重新加载当前存档,F5 / F9：儲存 / 重新載入當前存檔,F5 / F9 : sauvegarder / recharger la partie
+F: focus the selected colonist once,F: focus the selected colonist once,F：一次聚焦选中的殖民者,F：一次聚焦選中的殖民者,F : centrer une fois sur le colon sélectionné
+Felling a tree,Felling a tree,正在砍树,正在砍樹,Abattage d’un arbre
+Finished,Finished,已完成,已完成,Terminé
+Finished bench: R starts the next research; X demolishes,Finished bench: R starts the next research; X demolishes,完工研究台：R 开始下一项研究，X 拆除,完工研究台：R 開始下一項研究，X 拆除,"Établi terminé : R lance la recherche suivante, X démolit"
+Finished bench: all research is done; X demolishes,Finished bench: all research is done; X demolishes,研究台已完工：所有研究已完成；X 拆除,研究台已完工：所有研究已完成；X 拆除,Établi terminé : toutes les recherches sont faites ; X démolit
+"Finished bench: select a colonist, then R starts research; X demolishes","Finished bench: select a colonist, then R starts research; X demolishes",研究台已完工：先选中殖民者，再按 R 开始研究；X 拆除,研究台已完工：先選中殖民者，再按 R 開始研究；X 拆除,Établi terminé : sélectionnez un colon avant que R lance la recherche ; X démolit
+Function,Function,功能,功能,Fonction
+G: drop the carried stack at the colonist's tile,G: drop the carried stack at the colonist's tile,G：把携带的整堆物品放在殖民者当前位置,G：把攜帶的整堆物品放在殖民者當前位置,G : déposer la pile transportée sur la case du colon
+Ground-Penetrating Scanner,Ground-Penetrating Scanner,探地扫描仪,探地掃描儀,Scanner géophysique
+H / C: toggle hauling / construction for the selected colonist,H / C: toggle hauling / construction for the selected colonist,H / C：切换选中殖民者的搬运 / 建造,H / C：切換選中殖民者的搬運 / 建造,H / C : activer transport / construction du colon sélectionné
+Haulers and builders work on their own once their jobs are switched on.,Haulers and builders work on their own once their jobs are switched on.,开启搬运与建造工作后，殖民者会自行完成。,開啟搬運與建造工作後，殖民者會自行完成。,"Une fois le transport et la construction activés, les colons travaillent seuls."
+Idle,Idle,空闲,空閒,Inactif
+Jobs: %s,Jobs: %s,工作：%s,工作：%s,Travaux : %s
+LMB: place   RMB/Esc: back   B: close,LMB: place   RMB/Esc: back   B: close,左键：放置   右键/Esc：返回   B：关闭,左鍵：放置   右鍵/Esc：返回   B：關閉,Clic gauche : placer   Clic droit/Échap : retour   B : fermer
+LMB: select a colonist,LMB: select a colonist,鼠标左键：选择殖民者,滑鼠左鍵：選擇殖民者,Clic gauche : sélectionner un colon
+Language,Language,语言,語言,Langue
+Left click a colonist to select them.,Left click a colonist to select them.,左键点击殖民者以选中。,左鍵點擊殖民者以選中。,Clic gauche sur un colon pour le sélectionner.
+Loaded,Loaded,已读取,已讀取,Chargé
+Look around and move,Look around and move,查看四周与移动,查看四周與移動,Explorer et se déplacer
+Mine visible ore,Mine visible ore,采集可见矿物,採集可見礦物,Extraire le minerai visible
+Mining ore,Mining ore,正在采矿,正在採礦,Extraction de minerai
+No building under the cursor,No building under the cursor,光标下没有建筑,游標下沒有建築,Aucun bâtiment sous le curseur
+No colonist selected - left click one first,No colonist selected - left click one first,未选中殖民者 - 先左键点击一位,未選中殖民者 - 先左鍵點擊一位,Aucun colon sélectionné - cliquez d’abord dessus
+No ore in sight? N: skip and explore,No ore in sight? N: skip and explore,看不到矿？按 N 跳过并继续探索,看不到礦？按 N 跳過並繼續探索,Aucun minerai visible ? N : ignorer et explorer
+No research bench under the cursor,No research bench under the cursor,光标下没有研究台,游標下沒有研究台,Aucun établi sous le curseur
+No research is available right now,No research is available right now,目前没有可研究的项目,目前沒有可研究的項目,Aucune recherche disponible pour le moment
+On the ground here: %s,On the ground here: %s,地上物品：%s,地上物品：%s,Au sol ici : %s
+PLACING %s (%s),PLACING %s (%s),正在放置 %s（%s）,正在放置 %s（%s）,PLACEMENT %s (%s)
+Paused,Paused,已暂停,已暫停,En pause
+Place a blueprint,Place a blueprint,放置蓝图,放置藍圖,Placer un plan
+"Placing %s at (%d,%d)","Placing %s at (%d,%d)","正在放置 %s 于 (%d,%d)","正在放置 %s 於 (%d,%d)","Placement de %s en (%d,%d)"
+"Placing: left click place, right click / Esc back, B close","Placing: left click place, right click / Esc back, B close",放置中：左键放置，右键 / Esc 返回，B 关闭,放置中：左鍵放置，右鍵 / Esc 返回，B 關閉,"Placement : clic gauche placer, clic droit / Échap retour, B fermer"
+"Press B, pick a building with 1-9 or Enter, then left click a legal tile. The panel explains a blocked spot.","Press B, pick a building with 1-9 or Enter, then left click a legal tile. The panel explains a blocked spot.",按 B 打开菜单，用 1-9 或 Enter 选择建筑，再左键点击合法地块。面板会说明被拒绝的原因。,按 B 開啟選單，用 1-9 或 Enter 選擇建築，再左鍵點擊合法地塊。面板會說明被拒絕的原因。,"Appuyez sur B, choisissez un bâtiment avec 1-9 ou Entrée, puis cliquez sur une case valide. Le panneau explique les refus."
+R: next research at the bench under the cursor,R: next research at the bench under the cursor,R：在光标下的研究台开展下一项研究,R：在游標下的研究台開展下一項研究,R : recherche suivante sur l’établi sous le curseur
+"RMB: mine visible ore, pick up a visible pile, or move","RMB: mine visible ore, pick up a visible pile, or move",鼠标右键：采矿可见矿脉、拾取可见物品或移动,滑鼠右鍵：採礦可見礦脈、拾取可見物品或移動,"Clic droit : extraire un minerai visible, ramasser un tas visible ou se déplacer"
+Ready to build,Ready to build,可以施工,可以施工,Prêt à construire
+Really exit the game?,Really exit the game?,确实要退出游戏吗？,確定要結束遊戲嗎？,Voulez-vous vraiment quitter le jeu ?
+Reason: %s,Reason: %s,原因：%s,原因：%s,Raison : %s
+Research Bench,Research Bench,研究台,研究台,Établi de recherche
+Research at a bench,Research at a bench,在研究台开展研究,在研究台開展研究,Rechercher sur un établi
+Research:,Research:,研究：,研究：,Recherche :
+Researching,Researching,研究中,研究中,Recherche
+Researching %s,Researching %s,正在研究 %s,正在研究 %s,Recherche : %s
+Right click a visible ore patch to order mining. Trees are felled automatically by the chopping job.,Right click a visible ore patch to order mining. Trees are felled automatically by the chopping job.,右键点击可见矿脉下达采矿命令。树木由伐木工作自动砍伐。,右鍵點擊可見礦脈下達採礦命令。樹木由伐木工作自動砍伐。,Clic droit sur un gisement visible pour ordonner l’extraction. Les arbres sont abattus automatiquement par le travail de bûcheronnage.
+Right click open ground to move the selected colonist,Right click open ground to move the selected colonist,右键点击空地移动选中的殖民者,右鍵點擊空地移動選中的殖民者,Clic droit sur un sol libre pour déplacer le colon
+Right click the pile to pick it up,Right click the pile to pick it up,右键点击物品堆进行拾取,右鍵點擊物品堆進行拾取,Clic droit sur le tas pour le ramasser
+Right click visible ore to mine,Right click visible ore to mine,右键点击可见矿脉进行采矿,右鍵點擊可見礦脈進行採礦,Clic droit sur le minerai visible pour l’extraire
+Saved,Saved,已保存,已儲存,Sauvegardé
+Select a colonist,Select a colonist,选择殖民者,選擇殖民者,Sélectionner un colon
+Select a colonist first,Select a colonist first,请先选择殖民者,請先選擇殖民者,Sélectionnez d’abord un colon
+Selected: %s (%s),Selected: %s (%s),已选：%s（%s）,已選：%s（%s）,Sélection : %s (%s)
+Set work priorities,Set work priorities,设置工作优先级,設定工作優先順序,Définir les priorités de travail
+Settings,Settings,设置,設定,Paramètres
+Simplified Chinese,Simplified Chinese,简体中文,簡體中文,Chinois simplifié
+Step %d of %d: %s,Step %d of %d: %s,第 %d 步 / 共 %d 步：%s,第 %d 步 / 共 %d 步：%s,Étape %d sur %d : %s
+Structure,Structure,结构,結構,Structure
+That bench is not finished yet,That bench is not finished yet,研究台尚未完工,研究台尚未完工,L’établi n’est pas encore terminé
+That building cannot be demolished,That building cannot be demolished,该建筑无法拆除,該建築無法拆除,Ce bâtiment ne peut pas être démoli
+That is not a research bench,That is not a research bench,这不是研究台,這不是研究台,Ce n’est pas un établi de recherche
+There is no route to that target,There is no route to that target,没有通往该目标的路线,沒有通往該目標的路線,Aucun chemin vers cette cible
+Trees are felled automatically by the chopping work,Trees are felled automatically by the chopping work,树木由伐木工作自动砍伐,樹木由伐木工作自動砍伐,Les arbres sont abattus automatiquement par le bûcheronnage
+Unbroken Frontier,Unbroken Frontier,Unbroken Frontier,Unbroken Frontier,Unbroken Frontier
+Under construction,Under construction,施工中,施工中,En construction
+"WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist.","WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist.",WASD / 方向键平移，滚轮缩放。右键点击空地移动选中的殖民者。,WASD / 方向鍵平移，滾輪縮放。右鍵點擊空地移動選中的殖民者。,"WASD / flèches pour déplacer la caméra, molette pour zoomer. Clic droit sur un sol libre pour déplacer le colon sélectionné."
+WASD / arrows: pan; middle drag: pan; wheel: zoom,WASD / arrows: pan; middle drag: pan; wheel: zoom,WASD / 方向键：平移；中键拖动：平移；滚轮：缩放,WASD / 方向鍵：平移；中鍵拖動：平移；滾輪：縮放,WASD / flèches : déplacer ; clic molette : déplacer ; molette : zoom
+WELCOME TO THE FRONTIER,WELCOME TO THE FRONTIER,欢迎来到边疆,歡迎來到邊疆,BIENVENUE SUR LA FRONTIÈRE
+Waiting for materials,Waiting for materials,等待材料,等待材料,En attente de matériaux
+Walking,Walking,行走中,行走中,En marche
+Watch the materials arrive,Watch the materials arrive,观察材料送达,觀察材料送達,Observer l’arrivée des matériaux
+"With a finished bench under the cursor, press R to start the next available research.","With a finished bench under the cursor, press R to start the next available research.",光标对准完工的研究台后按 R，开始下一项可用研究。,游標對準完工的研究台後按 R，開始下一項可用研究。,"Avec un établi terminé sous le curseur, appuyez sur R pour lancer la recherche suivante."
+Wood Door,Wood Door,木门,木門,Porte en bois
+Wood Wall,Wood Wall,木墙,木牆,Mur de bois
+Working,Working,工作中,工作中,Au travail
+X demolishes the building under the cursor,X demolishes the building under the cursor,X 拆除光标下的建筑,X 拆除游標下的建築,X démolit le bâtiment sous le curseur
+X: demolish the building under the cursor,X: demolish the building under the cursor,X：拆除光标下的建筑,X：拆除游標下的建築,X : démolir le bâtiment sous le curseur
+[%d] %s   %s%s,[%d] %s   %s%s,[%d] %s   %s%s,[%d] %s   %s%s,[%d] %s   %s%s
+[LMB: place  RMB/Esc: back],[LMB: place  RMB/Esc: back],[左键：放置  右键/Esc：返回],[左鍵：放置  右鍵/Esc：返回],[Clic gauche : placer  Clic droit/Échap : retour]
+all known,all known,全部已知,全部已知,tout est connu
+all off,all off,全部关闭,全部關閉,tout désactivé
+blocked - something is in the way,blocked - something is in the way,受阻 - 有东西挡住了,受阻 - 有東西擋住了,bloqué - un obstacle
+blocked:,blocked:,受阻：,受阻：,bloqué :
+blocked: %s,blocked: %s,受阻：%s,受阻：%s,bloqué : %s
+building,building,建筑,建築,bâtiment
+building %d,building %d,建造 %d,建造 %d,construction %d
+building limit reached (%d),building limit reached (%d),已达到建筑上限（%d）,已達到建築上限（%d）,Limite de bâtiments atteinte (%d)
+building type '%s' is reserved for a later MVP-02C stage,building type '%s' is reserved for a later MVP-02C stage,建筑类型“%s”保留给后续阶段,建築類型「%s」保留給後續階段,Le type de bâtiment « %s » est réservé à une étape ultérieure
+building type '%s' requires research '%s',building type '%s' requires research '%s',建筑类型“%s”需要先研究“%s”,建築類型「%s」需要先研究「%s」,Le type « %s » nécessite la recherche « %s »
+buildings,buildings,建筑,建築,bâtiments
+"cannot build on ocean or deep water at (%d,%d)","cannot build on ocean or deep water at (%d,%d)","不能在 (%d,%d) 的海洋或深水上建造","不能在 (%d,%d) 的海洋或深水上建造","Impossible de construire sur l’océan ou l’eau profonde en (%d,%d)"
+chopping %d,chopping %d,伐木 %d,伐木 %d,abattage %d
+colonist,colonist,殖民者,殖民者,colon
+colonists,colonists,殖民者,殖民者,colons
+copper ore,copper ore,铜矿,銅礦,minerai de cuivre
+could not get close enough,could not get close enough,无法靠近,無法靠近,impossible de s’approcher
+every job is turned off,every job is turned off,所有工作都已关闭,所有工作都已關閉,tous les travaux sont désactivés
+footprint leaves the int32 coordinate range,footprint leaves the int32 coordinate range,占地超出坐标范围,占地超出座標範圍,L’emprise dépasse la plage de coordonnées
+"footprint overlaps building '%s' at (%d,%d)","footprint overlaps building '%s' at (%d,%d)","占地与建筑“%s”在 (%d,%d) 重叠","占地與建築「%s」在 (%d,%d) 重疊","L’emprise chevauche le bâtiment « %s » en (%d,%d)"
+"functional interaction tile (%d,%d) is blocked; the finished building would be unusable","functional interaction tile (%d,%d) is blocked; the finished building would be unusable","功能交互格 (%d,%d) 被阻挡；完工后无法使用","功能交互格 (%d,%d) 被阻擋；完工後無法使用","La case d’interaction (%d,%d) est bloquée ; le bâtiment fini serait inutilisable"
+hauling %d,hauling %d,搬运 %d,搬運 %d,livraison %d
+iron ore,iron ore,铁矿,鐵礦,minerai de fer
+known: %s,known: %s,已知：%s,已知：%s,connues : %s
+mining %d,mining %d,采矿 %d,採礦 %d,extraction %d
+move the cursor to choose a spot,move the cursor to choose a spot,移动光标选择位置,移動游標選擇位置,déplacez le curseur pour choisir un emplacement
+no building selected,no building selected,未选择建筑,未選擇建築,aucun bâtiment sélectionné
+no colony loaded,no colony loaded,尚未载入殖民地,尚未載入殖民地,aucune colonie chargée
+no route to the target,no route to the target,无法到达目标,無法到達目標,aucun chemin vers la cible
+"no usable construction position around the footprint at (%d,%d)","no usable construction position around the footprint at (%d,%d)","(%d,%d) 的占地周围没有可用施工位置","(%d,%d) 的占地周圍沒有可用施工位置","Aucun poste de construction utilisable autour de l’emprise en (%d,%d)"
+none,none,无,無,aucune
+nothing available,nothing available,暂无可选,暫無可選,aucune disponible
+nothing in hand to deliver,nothing in hand to deliver,手上没有可运送的东西,手上沒有可運送的東西,rien à livrer
+nothing to do right now,nothing to do right now,暂时没有事可做,暫時沒有事可做,rien à faire pour le moment
+on the way,on the way,在路上,在路上,en route
+out of sight now,out of sight now,现在看不见了,現在看不見了,plus visible
+plant fibre,plant fibre,植物纤维,植物纖維,fibre végétale
+research %d,research %d,研究 %d,研究 %d,recherche %d
+someone else finished it,someone else finished it,别人已经完成了,別人已經完成了,quelqu’un d’autre a terminé
+"terrain data is unavailable at (%d,%d)","terrain data is unavailable at (%d,%d)","无法读取 (%d,%d) 的地形数据","無法讀取 (%d,%d) 的地形資料","Données de terrain indisponibles en (%d,%d)"
+the site does not need it any more,the site does not need it any more,工地不再需要它,工地不再需要它,le chantier n’en a plus besoin
+there are no materials yet,there are no materials yet,材料还没送到,材料還沒送到,pas encore de matériaux
+unknown building type '%s',unknown building type '%s',未知建筑类型“%s”,未知建築類型「%s」,Type de bâtiment inconnu « %s »
+wood,wood,木材,木材,bois
+简体中文,简体中文,简体中文,簡體中文,Chinois simplifié
