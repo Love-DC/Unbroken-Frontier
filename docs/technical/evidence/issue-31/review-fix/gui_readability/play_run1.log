@@ -1,0 +1,4 @@
+﻿[00:11:25.301] PLAN E:/UF-issue31/docs/technical/evidence/issue-31/review-fix/plans/gui_readability.json steps=7
+[00:11:25.329] HWND=2098768 iconic=False
+[00:11:30.359] SLEEP 5000
+[00:11:30.399] NO_WINDOW

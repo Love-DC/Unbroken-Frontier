@@ -1,6 +1,6 @@
 # Issue #31：第一段可玩内容收尾 —— 验证报告（VERIFICATION）
 
-**状态：** 原代码 HEAD `3221632784975c8de68e90da52e8e8493c5a89c4` 的 47/47 可读性验证与玩家流程已记录；后续修复补丁新增植物占地遮挡、多物品同格显示和工作原因本地化检查，**该补丁尚待 WorkBuddy 本地重新运行**。
+**状态：** 修复后代码 HEAD `a84d5e396a1d63429de9651cdc584672311a1d27` 已于 Godot 4.7.2 本地重跑：可读性 **69/69（exit 0）**，22 套件回归 **18 通过 / 4 未通过**（详见第 9 节）。本轮结果取代旧 HEAD `3221632` 的 47/47 与旧 `7b3c4a2` 的待验证说明；旧结果只保留为历史记录，不作为本次证据。
 **跟踪：** [Issue #31](https://github.com/Love-DC/Unbroken-Frontier/issues/31)
 **基线：** `main` @ `67a3073f9db123b8e1c703dde8970f3216dbc80c`（`Merge pull request #40: bilingual player guidance`）
 **分支：** `feat/issue-31-playable-finish`
@@ -104,7 +104,7 @@
 <godot> --headless --path godot res://scenes/dev/readability_test.tscn
 ```
 
-`[READ_RESULT] ok=true passed=47 failed=0 exit=0`（完整日志：`evidence/issue-31/readability_headless.log`）
+`[READ_RESULT] ok=true passed=47 failed=0 exit=0`（完整日志：`evidence/issue-31/readability_headless.log`）。**该 47/47 属于旧 HEAD `3221632`，不是修复后证据；最新 HEAD `a84d5e3` 的 69/69 见第 9 节。**
 
 覆盖三类断言，正反双向：
 
@@ -119,6 +119,8 @@
 
 命令：`.uf-harness/regress.ps1`（每个套件独立进程，逐项记录 exit code 与结果行；机器可读报告 `evidence/issue-31/regress_*.json`）。
 环境：隔离 APPDATA `E:\UF-issue31\.ufapp-test`（**空目录起跑**）。
+
+> 本节为旧 HEAD 的历史回归。原两个 `regress_22_suites*.json` 都把 `head` 写成基线 `67a3073`，且两次 acceptance 共用同一日志路径，**不得作为修复后 HEAD 的证据**；修复后的 JSON/逐套件日志见第 9 节。
 
 | 套件 | 退出码 | 结果 |
 |---|---|---|
@@ -197,7 +199,7 @@ powershell -File E:/UF-issue31/.uf-harness/regress.ps1 \
 
 > `Godot` 二进制以 ASCII 路径副本运行（`E:\UF-tools\godot472\`）：PowerShell 5.1 按 ANSI 读取 `.ps1`，含中文的安装路径会变成乱码。原始安装未被修改。
 
-## 8. 后续玩家可读性修复（待本地验证）
+## 8. 后续玩家可读性修复（已在 `a84d5e3` 验证，见第 9 节）
 
 基于首轮 PR 审查与实际玩家反馈，追加以下修复：
 
@@ -206,4 +208,80 @@ powershell -File E:/UF-issue31/.uf-harness/regress.ps1 \
 - `PlayerText.reason_label()`：补充 `tree felled` 与 `manual move` 的简体中文/繁体中文翻译。
 - `readability_driver.gd`：增加建筑占地遮挡/移除恢复、同格混合物品和工作原因本地化检查。
 
-**验证状态：** 代码提交后必须由 WorkBuddy 使用已确认的 Godot 4.7.2 GUI/console 可执行文件路径重新运行正式场景可读性套件与相关回归。旧 HEAD 的 47/47 结果不能用来证明新补丁已通过。新测试实际总数与结果以运行报告为准。
+**验证状态：** 已由 WorkBuddy 在精确代码 HEAD `a84d5e396a1d63429de9651cdc584672311a1d27` 用 Godot `4.7.2.stable.official.ed1daf0bf` 重跑；旧 HEAD 的 47/47 不作为本补丁证据。结果、命令、逐项退出码与截图见第 9 节。
+
+---
+
+## 9. 独立审查修复轮：精确 HEAD `a84d5e396a1d63429de9651cdc584672311a1d27`
+
+本轮只改视图层和验证驱动，不改玩法规则、存档格式、工作调度或导航。代码提交后再跑测试，所以 JSON 中的 `head` 与被测源码一致；证据目录为 [`../../evidence/issue-31/review-fix/`](../../evidence/issue-31/review-fix/)。
+
+### 9.1 代码改动
+
+| 文件 | 改动 |
+|---|---|
+| `scripts/world/chunk_streamer.gd` | `active_ground_stacks(limit, accept)`：可见性/物品类型回调在条目构造与排序之前执行；用有界有序插入取代「全量收集→全量排序→截断」，输出顺序仍为 tile 行、列、物品 id，最多保留 `limit` 项。无回调时行为与旧调用一致。 |
+| `scripts/world/item_view.gd` | 把 `_accept_stack(tile, item)`（迷雾 + `ore.*` 排除）作为回调传入流送器；`MAX_STACKS` 只统计可绘制堆；图层仍只读，`OreView` 仍独占 ore。 |
+| `scripts/dev/readability_driver.gd` | 新增 22 项检查：英文工作原因、遮挡期间与恢复后植物数据不变、同格拾取按最大数量/同数按 id、可见过滤先于限额（含未过滤负对照）与结果稳定性；保留原有遮挡、双物品、迷雾、卸载重载、ore 归属、殖民者图形检查。 |
+
+### 9.2 运行命令（全部为真实退出码）
+
+```bash
+G="E:/UF-tools/godot472/Godot_v4.7.2-stable_win64_console.exe"
+P="E:/UF-issue31/godot"
+APPDATA="E:/UF-issue31/.ufapp-reviewfix"
+"$G" --headless --path "$P" res://scenes/dev/readability_test.tscn
+
+powershell -File E:/UF-issue31/.uf-harness/regress.ps1 \
+  -Out E:/UF-issue31/docs/technical/evidence/issue-31/review-fix/sweep/regress_22_suites_a84d5e3.json \
+  -AppData E:/UF-issue31/.ufapp-reviewfix-sweep
+
+powershell -File E:/UF-issue31/.uf-harness/regress.ps1 \
+  -Out E:/UF-issue31/docs/technical/evidence/issue-31/review-fix/acceptance_r1/acceptance.json \
+  -AppData E:/UF-issue31/.ufapp-reviewfix-accept1 -Only acceptance
+
+powershell -File E:/UF-issue31/.uf-harness/regress.ps1 \
+  -Out E:/UF-issue31/docs/technical/evidence/issue-31/review-fix/acceptance_r2/acceptance.json \
+  -AppData E:/UF-issue31/.ufapp-reviewfix-accept2 -Only acceptance
+```
+
+### 9.3 可读性套件
+
+- headless：`[READ_RESULT] ok=true passed=69 failed=0 exit=0`，退出码 0。
+  日志 `review-fix/readability_headless_a84d5e3.log`，退出码文件 `readability_headless_a84d5e3.log.exit`。
+- GUI（真实窗口）：`godot_gui_run1.log`、`godot_gui_run2.log`、`godot_gui.log` 三次均为 `69/69 exit 0`。
+- 关键新断言：`visible_filter_precedes_stack_limit=true filtered=["(14, 14)"]`；未过滤负对照 `unfiltered=["(1, 1)", "(2, 1)", "(3, 1)"]`，证明旧顺序会让不可见堆挤掉可见堆。`mixed_pile_pickup_uses_largest_total/follows_new_largest_total/tie_breaks_on_item_id` 均 true。`occupancy_mask_leaves_plant_data_intact` 与 `removed_blueprint_leaves_plant_data_intact` 均 true（species/biomass/roots/corrupted 逐字段一致）。中英文 `tree felled` / `manual move` 均 true。
+
+### 9.4 22 套件回归（同一 HEAD）
+
+JSON：`review-fix/sweep/regress_22_suites_a84d5e3.json`，`head=a84d5e3...`、`godot=4.7.2.stable.official.ed1daf0bf`、`total=22`、`failed=4`；逐套件原始日志在 `sweep/logs/<suite>.log`（一个套件一个文件）。18 个套件 exit 0，包括 readability 69/69、art_unit 60/60、exploration 31、persistence 178/178、ore_loop 150/150、research 201/201、clock 27/27、navigation 31/31、tree_loop 73/73、plant_ecology 116/116、build 66/66、haul 31/31、cargo 49/49、player_hud 40/40、guidance32 67/67、autonomous 75/75、tile_budget 28 checks / 0 超限、camera。
+
+### 9.5 acceptance 的独立日志（修正旧报告共用日志的问题）
+
+| 运行 | 结果 | 退出码 | JSON / 原始日志 |
+|---|---|---|---|
+| 22 套件连跑内 | 30/31，`[FAIL] door_finished building:2` | 2 | `sweep/regress_22_suites_a84d5e3.json` → `sweep/logs/acceptance.log` |
+| 单独复跑 1 | 31/31 | 0 | `acceptance_r1/acceptance.json` → `acceptance_r1/logs/acceptance.log` |
+| 单独复跑 2 | 30/31，`[FAIL] door_finished building:2` | 2 | `acceptance_r2/acceptance.json` → `acceptance_r2/logs/acceptance.log` |
+
+每次运行的 `-Out` 都位于独立目录，因此日志路径互不重叠；所有 JSON 的 `head` 都是 `a84d5e3...`。旧的两个 `regress_22_suites*.json`（head 写成基线、acceptance 共用日志）仍留在 `../issue-31/` 作为历史记录，但不再作为本轮证据；本轮曾因输出目录相同而产生歧义的临时 JSON/日志已删除。
+
+### 9.6 图形截图（1280×720 客户区，真实键鼠）
+
+正式游戏、全新隔离存档、`--resolution 1280x720`，`play.ps1` 投递真实按键：
+
+- `review-fix/gui_game/80_main_menu.png`：正式主菜单。
+- `review-fix/gui_game/81_entry.png`：首次进入，中文引导与 HUD。
+- `review-fix/gui_game/82_after_30s.png`、`83_after_75s.png`：可见范围内的殖民者人形、植被与地面木堆图标；`83` 中 HUD 显示 `ore depleted`。
+- `review-fix/gui_game/84_hero.png`：引导关闭后的世界视野。
+- 运行日志：`gui_game/play_a.log`、`gui_game/godot_gui.log`。
+- 可读性场景早帧截图：`gui_readability/readability_scene_run2.png`、`readability_scene_zoom_run2.png`；三次运行日志见 9.3。驱动结束时自动退出，晚于早帧的抓图尝试留下 `play.log`（`NO_WINDOW`），保留作为过程记录，不作为功能证据。
+
+### 9.7 未通过项与边界
+
+1. `art_scene` 50/52，exit 2：`negative_tiles_visible=false state=1`、`negative_rows_are_terrain=false 25 rows outside expectation`。负坐标雾可见性竞态，旧报告中已在基线 `67a3073` 复现，本轮未触碰该路径。
+2. `ground_items` 48/51，exit 2：`compat_v1_additive_load`、`v2_migrate_load`、`v3_migrate_load` 三项旧档迁移用例；旧报告中已在基线复现，本轮未触碰存档解析。
+3. `placement` 17/25，exit 2：8 项本地化错误文案比较失败；旧报告中已在基线复现，受控制台编码影响。
+4. `acceptance` 在连跑与复跑 2 为 30/31（`door_finished`），复跑 1 为 31/31；同一 HEAD、不同隔离进程结果不同，属施工计时抖动，本轮未修改施工/调度逻辑，未把它写成全绿。
+5. 同格两个图标是只读投影，**不是两个独立点击目标**：右键拾取按该格各类型总数量最多者选择，同数按物品 id 排序；驱动已断言该现有语义，未新增交互。
+6. 树木/植被/矿仍为代码生成占位图；`ASSET_PLAN.md` 的替换契约不变。

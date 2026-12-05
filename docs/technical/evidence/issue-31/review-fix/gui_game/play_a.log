@@ -1,0 +1,15 @@
+﻿[00:08:57.262] PLAN E:/UF-issue31/.uf-harness/plans/run4_a.json steps=13
+[00:08:57.313] HWND=3866788 iconic=True
+[00:08:58.248] ACTIVATE ok=False
+[00:08:58.344] SHOT E:\UF-issue31\docs\technical\evidence\issue-31\review-fix\gui_game\80_main_menu.png print=True 1280x720
+[00:08:58.438] PKEY ENTER
+[00:09:07.457] SLEEP 9000
+[00:09:08.023] SHOT E:\UF-issue31\docs\technical\evidence\issue-31\review-fix\gui_game\81_entry.png print=True 1280x720
+[00:09:38.037] SLEEP 30000
+[00:09:38.091] SHOT E:\UF-issue31\docs\technical\evidence\issue-31\review-fix\gui_game\82_after_30s.png print=True 1280x720
+[00:10:23.095] SLEEP 45000
+[00:10:23.166] SHOT E:\UF-issue31\docs\technical\evidence\issue-31\review-fix\gui_game\83_after_75s.png print=True 1280x720
+[00:10:23.250] PKEY ENTER
+[00:10:24.160] SLEEP 900
+[00:10:24.217] SHOT E:\UF-issue31\docs\technical\evidence\issue-31\review-fix\gui_game\84_hero.png print=True 1280x720
+[00:10:24.224] PROBE client=1280x720 iconic=False fg=131804

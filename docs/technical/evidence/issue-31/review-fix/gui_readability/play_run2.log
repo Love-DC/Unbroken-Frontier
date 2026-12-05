@@ -1,0 +1,7 @@
+﻿[00:11:51.312] PLAN E:/UF-issue31/docs/technical/evidence/issue-31/review-fix/plans/gui_readability.json steps=6
+[00:11:51.346] HWND=1312344 iconic=False
+[00:11:51.462] SHOT E:\UF-issue31\docs\technical\evidence\issue-31\review-fix\gui_readability\readability_scene.png print=True 1280x720
+[00:11:51.561] PWHEEL -2400 at 640,360
+[00:11:51.966] SLEEP 400
+[00:11:52.012] SHOT E:\UF-issue31\docs\technical\evidence\issue-31\review-fix\gui_readability\readability_scene_zoom.png print=True 1280x720
+[00:11:52.019] PROBE client=1280x720 iconic=False fg=1312344

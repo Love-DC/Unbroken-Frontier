@@ -1,0 +1,79 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[READ_CHECK] scene_world_present=true colony_world.tscn instance
+[READ_CHECK] scene_streamer_present=true ChunkStreamer
+[READ_CHECK] scene_fog_present=true FogState
+[READ_CHECK] scene_chunks_settled=true tile (1,1) painted
+[READ_CHECK] item_layer_present=true ItemLayer in colony_world.tscn
+[READ_CHECK] item_layer_uses_item_view=true ItemView script / drawn_count
+[READ_CHECK] item_layer_bound_by_controller=true controller _item_view
+[READ_CHECK] item_layer_has_streamer=true ItemView._streamer
+[READ_CHECK] item_layer_receives_fog=true ItemView._fog_state
+[READ_CHECK] tree_layer_present=true TreeLayer in colony_world.tscn
+[READ_CHECK] tree_layer_uses_tree_view=true TreeView script / rendered_tree_kind
+[READ_CHECK] tree_layer_bound_by_controller=true controller _tree_view
+[READ_CHECK] item_layer_above_trees=true ["Camera2D", "TileMapLayer", "OreLayer", "PlantLayer", "TreeLayer", "ItemLayer", "BuildingLayer", "ChunkStreamer", "Colonists", "HUD", "PauseMenuController", "BlueprintPreview"]
+[READ_CHECK] item_layer_below_buildings=true ["Camera2D", "TileMapLayer", "OreLayer", "PlantLayer", "TreeLayer", "ItemLayer", "BuildingLayer", "ChunkStreamer", "Colonists", "HUD", "PauseMenuController", "BlueprintPreview"]
+[READ_CHECK] tree_felled_reason_is_english=true Tree felled
+[READ_CHECK] manual_move_reason_is_english=true Manual move
+[READ_CHECK] tree_felled_reason_is_chinese=true 树木已砍倒
+[READ_CHECK] manual_move_reason_is_chinese=true 手动移动
+[READ_CHECK] world_contains_mature_trees=true nearest mature tree: (-5, 13) (search radius 72)
+[READ_CHECK] mature_tree_is_painted=true rendered_tree_kind((-5, 13))=1
+[READ_CHECK] tree_sprite_is_not_the_stump=true kind=1 (1 = mature canopy)
+[READ_CHECK] treeless_tile_stays_empty=true tile (-4, 15) rendered=-1
+[READ_CHECK] plant_layer_chunk_ready_for_occupancy=true origin chunk applied
+[READ_CHECK] visible_vegetation_fixture_found=true (-5, -4)
+[READ_CHECK] vegetation_blueprint_fixture_created=true { "ok": true, "id": "building:1", "error": "" }
+[READ_CHECK] building_footprint_masks_vegetation=true before=vegetation_mature/2 after=-1
+[READ_CHECK] occupancy_mask_leaves_plant_data_intact=true before={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.3282814025879, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false } masked={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.3282814025879, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false }
+[READ_CHECK] removing_blueprint_restores_vegetation=true before=2 restored=2
+[READ_CHECK] removed_blueprint_leaves_plant_data_intact=true before={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.3282814025879, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false } after={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.3282814025879, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false }
+[READ_CHECK] wood_deposit_ok=true { "ok": true, "added": ["s:0:0:66:wood.log:1"], "count": 4, "total": 4 }
+[READ_CHECK] wood_pile_has_icon=true item_at((2, 2))=wood.log
+[READ_CHECK] wood_icon_is_in_the_atlas=true ["wood.log", "plant.material", "__unknown__"]
+[READ_CHECK] drawn_count_counts_the_pile=true drawn=1
+[READ_CHECK] stack_is_projected_from_chunk=true 1 stacks resident
+[READ_CHECK] second_item_type_deposit_ok=true { "ok": true, "added": ["s:0:0:66:plant.material:2"], "count": 3, "total": 3 }
+[READ_CHECK] same_tile_mixed_items_both_drawn=true items_at=["wood.log", "plant.material"]
+[READ_CHECK] same_tile_mixed_items_have_two_icons=true drawn=2
+[READ_CHECK] unknown_item_fallback_registered=true ["wood.log", "plant.material", "__unknown__"]
+[READ_CHECK] mixed_pile_pickup_uses_largest_total=true wood=4 plant=3 picked=wood.log icons=["wood.log", "plant.material"]
+[READ_CHECK] mixed_pile_pickup_follows_new_largest_total=true wood=4 plant=5 picked=plant.material
+[READ_CHECK] mixed_pile_pickup_tie_breaks_on_item_id=true wood=2 plant=2 picked=plant.material
+[READ_CHECK] hidden_pile_deposited=true { "ok": true, "added": ["s:0:0:660:wood.log:5"], "count": 2, "total": 2 }
+[READ_CHECK] hidden_tile_is_unexplored=true state=0
+[READ_CHECK] unseen_pile_not_drawn=true item_at((20, 20))=
+[READ_CHECK] revealed_pile_drawn=true item_at((20, 20))=wood.log
+[READ_CHECK] pile_hidden_again_after_leaving=true item_at((20, 20))=
+[READ_CHECK] ore_deposit_ok=true { "ok": true, "added": ["s:0:0:99:ore.iron:6"], "count": 3, "total": 3 }
+[READ_CHECK] ore_pile_left_to_ore_view=true item_at((3, 3))=
+[READ_CHECK] ore_view_still_owns_the_pile=true OreView atlas=3
+[READ_CHECK] pile_cleared_when_chunk_unloads=true drawn=0
+[READ_CHECK] pile_repainted_when_chunk_returns=true drawn=4
+[READ_CHECK] item_view_is_read_only=true no write path on the overlay
+[READ_CHECK] visibility_budget_fixture_seeded=true { "ok": true, "added": ["s:0:0:462:wood.log:20"], "count": 1, "total": 1 }
+[READ_CHECK] visible_filter_precedes_stack_limit=true filtered=["(14, 14)"]
+[READ_CHECK] unfiltered_limit_drops_late_tile=true unfiltered=["(1, 1)", "(2, 1)", "(3, 1)"]
+[READ_CHECK] visible_budget_result_is_stable=true ["(14, 14)"] vs ["(14, 14)"]
+[READ_CHECK] colonist_present=true Colonists/Colonist0
+[READ_CHECK] colonist_uses_sprite=true { "has_sprite": true, "frame": 2, "frames": 4, "facing_left": true, "placeholder_polygon": false, "figure_pixels": (12, 16) }
+[READ_CHECK] colonist_sprite_has_four_frames=true 4 frames
+[READ_CHECK] colonist_not_placeholder_polygon=true octagon retired
+[READ_CHECK] colonist_frame_size=true (12, 16)
+[READ_CHECK] colonist_frame_in_range=true frame=2
+[READ_CHECK] colonist_atlas_size=true (48, 16)
+[READ_CHECK] colonist_keeps_identity_colour=true 105 tunic pixels
+[READ_CHECK] colonist_figure_is_not_a_blob=true 496 opaque pixels across 4 frames
+[READ_CHECK] colonist_frames_are_distinct=true 4 distinct poses
+[READ_CHECK] colonist_walks_into_a_step_frame=true frame=2
+[READ_CHECK] colonist_faces_direction_of_travel=true flip_h after walking west
+[READ_CHECK] colonist_returns_to_idle=true frame=0
+[READ_RESULT] ok=true passed=69 failed=0 exit=0
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 21 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
