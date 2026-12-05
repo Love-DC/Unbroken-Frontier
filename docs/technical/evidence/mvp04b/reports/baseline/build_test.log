@@ -1,0 +1,76 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] wall_world_started fresh world
+[PASS] wall_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] wall_starts_waiting_for_materials waiting for materials
+[PASS] wall_refused_without_materials { "ok": false, "completed": false, "progress": 0.0, "error": "building \'building:1\' is still missing materials" }
+[PASS] wall_progress_still_zero 0.000
+[PASS] wall_not_assigned_while_unsupplied builder=
+[PASS] wall_has_no_eager_progress 0.000 after 30 frames
+[PASS] wall_supplied { "ok": true, "accepted": 2, "error": "" }
+[PASS] wall_ready_to_build ready to build
+[PASS] wall_gets_a_builder status=building builder=Colonist0
+[PASS] wall_builder_is_the_colonist Colonist0
+[PASS] wall_progress_grows from 0.000
+[PASS] wall_progress_within_simulated_time progress=0.20s sim=0.19s
+[PASS] wall_completes fraction=1.000
+[PASS] wall_state_is_complete complete
+[PASS] wall_fraction_is_one 1.000
+[PASS] wall_id_did_not_change building:1
+[PASS] wall_blocks_movement blocks_movement_at
+[PASS] wall_tile_is_not_walkable is_tile_walkable
+[PASS] wall_blocks_pathing building
+[PASS] pause_world_started fresh world
+[PASS] pause_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] pause_progress_happened fraction=0.250
+[PASS] pause_status_is_paused paused
+[PASS] pause_froze_progress was 0.2500 now 0.2500
+[PASS] pause_kept_the_progress 0.2500
+[PASS] resume_continues_from_where_it_stopped from 0.2500 to 0.3000
+[PASS] simulation_pause_freezes_construction 0.3000 -> 0.3000
+[PASS] simulation_resume_continues 0.3000 -> 0.3500
+[PASS] interrupt_never_rewinds_progress 0.3500 -> 0.3500
+[PASS] door_world_started fresh world
+[PASS] door_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] door_blueprint_is_walkable_while_planned a blueprint blocks nothing
+[PASS] door_completes fraction=1.000
+[PASS] door_does_not_block blocks_movement_at
+[PASS] door_stays_walkable is_tile_walkable
+[PASS] door_can_be_walked_through path found
+[PASS] bench_world_started fresh world
+[PASS] bench_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] bench_blueprint_not_usable { "ok": false, "tile": (0, 0), "error": "research bench \'building:1\' is not finished yet" }
+[PASS] bench_completes fraction=1.000
+[PASS] bench_interact_tile_is_derived (12, 10)
+[PASS] bench_usable_after_completion { "ok": true, "tile": (12, 10), "error": "" }
+[PASS] bench_actually_researches seconds=0.200
+[PASS] persist_world_started fresh world
+[PASS] persist_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] persist_progress_happened 0.350
+[PASS] persist_save_ok 
+[PASS] persist_load_ok 
+[PASS] persist_progress_restored before=0.3500 after=0.3500
+[PASS] persist_material_restored { "wood.log": 2 }
+[PASS] persist_status_restored paused
+[PASS] persist_still_not_finished half a wall is still half a wall
+[PASS] legacy_payload_accepted 
+[PASS] legacy_bench_is_complete complete
+[PASS] legacy_bench_is_supplied {  }
+[PASS] legacy_bench_progress_is_full 1.000
+[PASS] legacy_into_live_colony 
+[PASS] legacy_live_bench_complete complete
+[PASS] legacy_live_bench_answers_at_its_interact_tile building:1
+[PASS] chain_world_started fresh world
+[PASS] chain_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] chain_pile_seeded { "ok": true, "added": ["s:0:0:201:wood.log:1"], "count": 6, "total": 6 }
+[PASS] chain_wall_built_end_to_end status=complete fraction=1.000
+[PASS] chain_conserved ground=0 carried=4 delivered=2 expected=6
+[PASS] chain_wall_now_blocks blocks_movement_at
+[MVP03C_BUILD_RESULT] ok=true passed=66/66 mode=full
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

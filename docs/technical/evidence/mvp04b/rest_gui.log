@@ -1,0 +1,53 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[REST_GUI_SCALE] from_cmdline=300.0
+[REST_GUI_STATE] {"energy":98.7589116666667,"id":"Colonist0","needs_rest":false,"reason":"no work available","resting":false,"work_kind":""}
+[REST_GUI_STATE] {"energy":97.0897927777778,"id":"Colonist0","needs_rest":false,"reason":"no work available","resting":false,"work_kind":""}
+[REST_GUI_STATE] {"energy":95.39973,"id":"Colonist0","needs_rest":false,"reason":"no work available","resting":false,"work_kind":""}
+[REST_GUI_STATE] {"energy":93.6219044444445,"id":"Colonist0","needs_rest":false,"reason":"no work available","resting":false,"work_kind":""}
+[REST_GUI_STATE] {"energy":91.855715,"id":"Colonist0","needs_rest":false,"reason":"no work available","resting":false,"work_kind":""}
+[REST_GUI_ORE] planted=true remaining=200
+[REST_GUI_READY] energy=[{"energy":34.0,"id":"Colonist0","needs_rest":false,"reason":"no work available","resting":false,"work_kind":""},{"energy":91.0156755555556,"id":"Colonist1","needs_rest":false,"reason":"no work available","resting":false,"work_kind":""}]
+[REST_GUI_STATE] {"energy":33.0542172222222,"id":"Colonist0","needs_rest":false,"reason":"","resting":false,"work_kind":"mine"}
+[REST_GUI_SHOT] E:/UF-issue46/evidence/gui/01_working.png err=0
+[REST_GUI_PHASE] 1 Colonist0 energy=32.52 food=81.92 state=working reason=''
+[REST_GUI_STATE] {"energy":31.2648805555556,"id":"Colonist0","needs_rest":false,"reason":"","resting":false,"work_kind":"mine"}
+[REST_GUI_STATE] {"energy":29.4818827777778,"id":"Colonist0","needs_rest":false,"reason":"","resting":false,"work_kind":"mine"}
+[REST_GUI_STATE] {"energy":27.7865127777778,"id":"Colonist0","needs_rest":false,"reason":"","resting":false,"work_kind":"mine"}
+[REST_GUI_STATE] {"energy":26.0690205555556,"id":"Colonist0","needs_rest":false,"reason":"","resting":false,"work_kind":"mine"}
+[REST_GUI_STATE] {"energy":27.769105,"id":"Colonist0","needs_rest":false,"reason":"","resting":true,"work_kind":""}
+[REST_GUI_SHOT] E:/UF-issue46/evidence/gui/02_resting.png err=0
+[REST_GUI_PHASE] 2 Colonist0 energy=30.36 food=63.76 state=resting reason=''
+[REST_GUI_TRANSITION] work=true rest=true
+[REST_GUI_STATE] {"energy":36.1055827777778,"id":"Colonist0","needs_rest":false,"reason":"","resting":true,"work_kind":""}
+[REST_GUI_STATE] {"energy":44.4485827777778,"id":"Colonist0","needs_rest":false,"reason":"","resting":true,"work_kind":""}
+[REST_GUI_STATE] {"energy":53.2519411111111,"id":"Colonist0","needs_rest":false,"reason":"","resting":true,"work_kind":""}
+[REST_GUI_STATE] {"energy":61.8164744444445,"id":"Colonist0","needs_rest":false,"reason":"","resting":true,"work_kind":""}
+[REST_GUI_STATE] {"energy":70.6552077777778,"id":"Colonist0","needs_rest":false,"reason":"","resting":true,"work_kind":""}
+[REST_GUI_STATE] {"energy":79.0037911111111,"id":"Colonist0","needs_rest":false,"reason":"","resting":true,"work_kind":""}
+[REST_GUI_STATE] {"energy":85.5935161161111,"id":"Colonist0","needs_rest":false,"reason":"","resting":false,"work_kind":"mine"}
+[REST_GUI_SHOT] E:/UF-issue46/evidence/gui/03_after_rest.png err=0
+[REST_GUI_PHASE] 3 Colonist0 energy=85.59 food=40.75 state=working reason=''
+[REST_GUI_STATE] {"energy":85.5106942594444,"id":"Colonist0","needs_rest":false,"reason":"","resting":false,"work_kind":"mine"}
+[REST_GUI_SHOT] E:/UF-issue46/evidence/gui/04_work_resumed.png err=0
+[REST_GUI_PHASE] 4 Colonist0 energy=85.51 food=40.57 state=working reason=''
+[REST_GUI_TRANSITION] recovered=true resumed=true
+[REST_GUI_TRANSITION] manual_mine=true before='Colonist0 energy=20.00 food=40.57 state=resting reason=''' resting_after=false working_after=true
+[REST_GUI_SHOT] E:/UF-issue46/evidence/gui/05_manual_interrupt.png err=0
+[REST_GUI_PHASE] 5 Colonist0 energy=20.00 food=40.57 state=manual working reason=''
+[REST_GUI_STATE] {"energy":20.0028928416667,"id":"Colonist0","needs_rest":true,"reason":"no reachable known food","resting":true,"work_kind":""}
+[REST_GUI_STATE] {"energy":20.0112322916667,"id":"Colonist0","needs_rest":true,"reason":"no reachable known food","resting":true,"work_kind":""}
+[REST_GUI_SHOT] E:/UF-issue46/evidence/gui/06_no_food_rest.png err=0
+[REST_GUI_PHASE] 6 Colonist0 energy=20.01 food=8.00 state=resting reason='no reachable known food'
+[REST_GUI_DONE] [{"energy":20.012105325,"id":"Colonist0","needs_rest":true,"reason":"no reachable known food","resting":true,"work_kind":""},{"energy":69.6872145883334,"id":"Colonist1","needs_rest":false,"reason":"all jobs off","resting":false,"work_kind":""}]
+[REST_GUI_STATE] {"energy":20.019615425,"id":"Colonist0","needs_rest":true,"reason":"no reachable known food","resting":true,"work_kind":""}
+[REST_GUI_STATE] {"energy":20.0279574083333,"id":"Colonist0","needs_rest":true,"reason":"no reachable known food","resting":true,"work_kind":""}
+[REST_GUI_STATE] {"energy":20.0363407833333,"id":"Colonist0","needs_rest":true,"reason":"no reachable known food","resting":true,"work_kind":""}
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

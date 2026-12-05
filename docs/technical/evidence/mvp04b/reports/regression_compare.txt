@@ -1,0 +1,25 @@
+acceptance_test                    DIFF     branch: f=0 pass_lines=31                                    baseline: f=1 pass_lines=30
+art_scene_test                     same     branch: f=0 [ART_RESULT] mode=unit ok=true passed=60 failed=0 exit=0 head=unknown baseline: f=0 [ART_RESULT] mode=unit ok=true passed=60 failed=0 exit=0 head=unknown
+autonomous_work_test               same     branch: f=0 [WORK_RESULT] ok=true passed=75/75 mode=full     baseline: f=0 [WORK_RESULT] ok=true passed=75/75 mode=full
+autonomous_work_duplicate_test     same     branch: f=56 [WORK_RESULT] ok=false passed=19/75 mode=full   baseline: f=56 [WORK_RESULT] ok=false passed=19/75 mode=full
+build_test                         same     branch: f=0 pass_lines=66                                    baseline: f=0 pass_lines=66
+building_research_test             same     branch: f=1 pass_lines=200                                   baseline: f=1 pass_lines=200
+camera_control_test                same     branch: f=0 pass_lines=0                                     baseline: f=0 pass_lines=0
+cargo_test                         same     branch: f=0 [CARGO_RESULT] mode=unit ok=true passed=49 failed=0 exit=0 head= baseline: f=0 [CARGO_RESULT] mode=unit ok=true passed=49 failed=0 exit=0 head=
+colony_exploration_test            same     branch: f=0 pass_lines=0                                     baseline: f=0 pass_lines=0
+food_loop_test                     same     branch: f=0 [FOOD_RESULT] total=80 failed=0 ok=true          baseline: f=0 [FOOD_RESULT] total=80 failed=0 ok=true
+ground_items_test                  same     branch: f=0 pass_lines=0                                     baseline: f=0 pass_lines=0
+haul_test                          same     branch: f=0 pass_lines=31                                    baseline: f=0 pass_lines=31
+issue32_guidance_test              same     branch: f=0 pass_lines=67                                    baseline: f=0 pass_lines=67
+navigation_test                    same     branch: f=0 [NAV_RESULT] ok=true passed=31/31                baseline: f=0 [NAV_RESULT] ok=true passed=31/31
+ore_loop_test                      same     branch: f=1 pass_lines=149                                   baseline: f=1 pass_lines=149
+persistence_test                   same     branch: f=0 pass_lines=178                                   baseline: f=0 pass_lines=178
+placement_legality_test            same     branch: f=8 [PLACEMENT_LEGALITY_RESULT] ok=false passed=17/25 head= baseline: f=8 [PLACEMENT_LEGALITY_RESULT] ok=false passed=17/25 head=
+plant_ecology_test                 same     branch: f=0 [ECO_RESULT] total=116 failed=0 ok=true          baseline: f=0 [ECO_RESULT] total=116 failed=0 ok=true
+player_hud_test                    same     branch: f=0 pass_lines=40                                    baseline: f=0 pass_lines=40
+readability_test                   same     branch: f=0 [READ_RESULT] ok=true passed=69 failed=0 exit=0  baseline: f=0 [READ_RESULT] ok=true passed=69 failed=0 exit=0
+rest_loop_test                     DIFF     branch: f=0 [REST_RESULT] total=83 failed=0 ok=true          baseline: MISSING
+simulation_clock_test              same     branch: f=0 [CLOCK_RESULT] ok=true passed=27/27 mode=full    baseline: f=0 [CLOCK_RESULT] ok=true passed=27/27 mode=full
+tile_budget_test                   same     branch: f=0 [TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0 baseline: f=0 [TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0
+tree_loop_test                     same     branch: f=0 pass_lines=0                                     baseline: f=0 pass_lines=0
+world_streaming_test               DIFF     branch: f=0 [SWEEP_RESULT] holes=0 avg=7.51 p95=15.73 p99=15.81 max=16.18 baseline: f=0 [SWEEP_RESULT] holes=0 avg=7.58 p95=15.83 p99=16.03 max=16.37
