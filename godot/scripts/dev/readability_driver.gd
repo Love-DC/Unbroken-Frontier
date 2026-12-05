@@ -197,8 +197,7 @@ func _check_building_vegetation(world: Node, state: Object) -> void:
 		_check("building_vegetation_layer_present", false, "no PlantLayer")
 		return
 	var ready: bool = await _wait_until(func():
-		return bool(world.call("plant_view_has_chunk", Vector2i(0, 0)))
-	, 900)
+		return bool(world.call("plant_view_has_chunk", Vector2i(0, 0))), 900)
 	_check("plant_layer_chunk_ready_for_occupancy", ready, "origin chunk applied")
 	if not ready:
 		return
