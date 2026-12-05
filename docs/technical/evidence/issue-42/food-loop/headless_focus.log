@@ -41,7 +41,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] unreachable_pile_is_not_claimed  (no reachable known food)
 [PASS] cancelled_target_releases_claim  (claims={})
 [PASS] stale_target_was_reserved  (claims={"eat:4,3":"Colonist0"})
-[PASS] stale_target_commits_nothing  (food=9.99 notes=[{"id":"Colonist0","t":8.982689,"text":"berry stack is empty"},{"id":"Colonist0","t":8.982689,"text":"no reachable known food"},{"id":"Colonist0","t":9.482689,"text":"no reachable known food"},{"id":"Colonist0","t":9.982689,"text":"no reachable known food"},{"id":"Colonist0","t":10.482689,"text":"no reachable known food"}])
+[PASS] stale_target_commits_nothing  (food=9.99 notes=[{"id":"Colonist0","t":9.330401,"text":"berry stack is empty"},{"id":"Colonist0","t":9.330401,"text":"no reachable known food"},{"id":"Colonist0","t":9.830401,"text":"no reachable known food"},{"id":"Colonist0","t":10.330401,"text":"no reachable known food"},{"id":"Colonist0","t":10.830401,"text":"no reachable known food"}])
 [PASS] hidden_pile_is_explored_not_visible  (state=1)
 [PASS] hidden_pile_exists_in_the_live_store  (live=3)
 [PASS] hidden_pile_is_not_a_candidate  ([])

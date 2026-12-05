@@ -1,18 +1,18 @@
 ﻿{
-    "head":  "05fa103bff8819abaf339b06f0d7d3d8b8eb6a0e",
+    "head":  "a0db237c558fd4e9b6d30f2218313bbeb6623292",
     "godot":  "4.7.2.stable.official.ed1daf0bf",
     "isolation":  "E:\\UF-issue42\\.ufapp",
-    "ran_at":  "2026-12-06T02:28:26",
+    "ran_at":  "2026-12-06T03:15:03",
     "total":  23,
-    "failed":  2,
+    "failed":  3,
     "results":  [
                     {
                         "name":  "food_loop",
                         "scene":  "res://scenes/dev/food_loop_test.tscn",
                         "args":  "",
                         "exit":  0,
-                        "seconds":  2.6,
-                        "summary":  "[FOOD_RESULT] total=61 failed=0 ok=true",
+                        "seconds":  4.2,
+                        "summary":  "[FOOD_RESULT] total=68 failed=0 ok=true",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\food_loop.log"
                     },
                     {
@@ -20,7 +20,7 @@
                         "scene":  "res://scenes/dev/readability_test.tscn",
                         "args":  "",
                         "exit":  0,
-                        "seconds":  7.5,
+                        "seconds":  6.7,
                         "summary":  "[READ_CHECK] ore_deposit_ok=true { \"ok\": true, \"added\": [\"s:0:0:99:ore.iron:6\"], \"count\": 3, \"total\": 3 }\r | [READ_CHECK] visible_budget_result_is_stable=true [\"(14, 14)\"] vs [\"(14, 14)\"]\r | [READ_RESULT] ok=true passed=69 failed=0 exit=0",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\readability.log"
                     },
@@ -29,7 +29,7 @@
                         "scene":  "res://scenes/dev/art_assets_test.tscn",
                         "args":  "",
                         "exit":  0,
-                        "seconds":  1.2,
+                        "seconds":  1.3,
                         "summary":  "[ART_RESULT] mode=unit ok=true passed=60 failed=0 exit=0 head=unknown",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\art_unit.log"
                     },
@@ -37,9 +37,9 @@
                         "name":  "art_scene",
                         "scene":  "res://scenes/dev/art_scene_test.tscn",
                         "args":  "-- --uf-art-mode=scene",
-                        "exit":  0,
-                        "seconds":  64,
-                        "summary":  "[ART_CHECK] bench_place_ok=true { \"ok\": true, \"id\": \"building:1\", \"error\": \"\" }\r | [ART_RESULT] mode=scene ok=true passed=52 failed=0 exit=0 head=unknown",
+                        "exit":  2,
+                        "seconds":  35.9,
+                        "summary":  "[ART_CHECK] bench_place_ok=true { \"ok\": true, \"id\": \"building:1\", \"error\": \"\" }\r | [ART_RESULT] mode=scene ok=false passed=50 failed=2 exit=2 head=unknown",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\art_scene.log"
                     },
                     {
@@ -47,7 +47,7 @@
                         "scene":  "res://scenes/dev/colony_exploration_test.tscn",
                         "args":  "-- --uf-mvp-auto",
                         "exit":  0,
-                        "seconds":  34.3,
+                        "seconds":  34.8,
                         "summary":  "[MVP01_RESULT] ok=true checks=31",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\exploration.log"
                     },
@@ -56,7 +56,7 @@
                         "scene":  "res://scenes/dev/persistence_test.tscn",
                         "args":  "-- --uf-persist-mode=full --uf-mvp-speed=2400",
                         "exit":  0,
-                        "seconds":  42.3,
+                        "seconds":  42.4,
                         "summary":  "[MVP02A_PERSISTENCE_RESULT] ok=true passed=178/178 mode=full",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\persistence.log"
                     },
@@ -65,7 +65,7 @@
                         "scene":  "res://scenes/dev/ore_loop_test.tscn",
                         "args":  "-- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400",
                         "exit":  0,
-                        "seconds":  16.9,
+                        "seconds":  16.7,
                         "summary":  "[MVP02B_ORE_RESULT] ok=true passed=150/150 mode=full",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\ore_loop.log"
                     },
@@ -92,7 +92,7 @@
                         "scene":  "res://scenes/dev/navigation_test.tscn",
                         "args":  "",
                         "exit":  0,
-                        "seconds":  2.2,
+                        "seconds":  2.1,
                         "summary":  "[NAV_RESULT] ok=true passed=31/31",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\navigation.log"
                     },
@@ -110,7 +110,7 @@
                         "scene":  "res://scenes/dev/tree_loop_test.tscn",
                         "args":  "",
                         "exit":  0,
-                        "seconds":  3.3,
+                        "seconds":  3.2,
                         "summary":  "[ISSUE34A_RESULT] mode=unit ok=true passed=73 failed=0 exit=0 head=",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\tree_loop.log"
                     },
@@ -119,7 +119,7 @@
                         "scene":  "res://scenes/dev/plant_ecology_test.tscn",
                         "args":  "-- --uf-eco-mode=full --uf-mvp-hud",
                         "exit":  0,
-                        "seconds":  45.2,
+                        "seconds":  48.1,
                         "summary":  "[PASS] fog_file_reload_a_explored  (ok=true kind=dim_vegetation_mature)\r | [PASS] fog_file_reload_b_explored  (ok=true kind=dim_corrupted)\r | [ECO_RESULT] total=116 failed=0 ok=true",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\plant_ecology.log"
                     },
@@ -128,7 +128,7 @@
                         "scene":  "res://scenes/dev/build_test.tscn",
                         "args":  "-- --uf-build-mode=full --uf-save-slot=mvp03c_build",
                         "exit":  0,
-                        "seconds":  35.6,
+                        "seconds":  37.7,
                         "summary":  "[MVP03C_BUILD_RESULT] ok=true passed=66/66 mode=full",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\build.log"
                     },
@@ -137,7 +137,7 @@
                         "scene":  "res://scenes/dev/haul_test.tscn",
                         "args":  "-- --uf-haul-mode=full --uf-save-slot=mvp03_haul",
                         "exit":  0,
-                        "seconds":  6.9,
+                        "seconds":  7.8,
                         "summary":  "[MVP03B_HAUL_RESULT] ok=true passed=31/31 mode=full",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\haul.log"
                     },
@@ -146,7 +146,7 @@
                         "scene":  "res://scenes/dev/cargo_test.tscn",
                         "args":  "-- --uf-cargo-mode=unit",
                         "exit":  0,
-                        "seconds":  1.3,
+                        "seconds":  1.8,
                         "summary":  "[CARGO_CHECK] partial_remove_ok=true  { \"ok\": true, \"removed\": 5, \"remaining\": 15, \"error\": \"\" }\r | [CARGO_CHECK] cargo_payload_baseline_ok=true  baseline\r | [CARGO_RESULT] mode=unit ok=true passed=49 failed=0 exit=0 head=",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\cargo.log"
                     },
@@ -155,7 +155,7 @@
                         "scene":  "res://scenes/dev/player_hud_test.tscn",
                         "args":  "-- --uf-hud-mode=full",
                         "exit":  0,
-                        "seconds":  4.8,
+                        "seconds":  6.1,
                         "summary":  "[MVP03_HUD_RESULT] ok=true passed=40/40 mode=full",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\player_hud.log"
                     },
@@ -164,7 +164,7 @@
                         "scene":  "res://scenes/dev/placement_legality_test.tscn",
                         "args":  "",
                         "exit":  2,
-                        "seconds":  0.9,
+                        "seconds":  1.4,
                         "summary":  "[PLACEMENT_LEGALITY_RESULT] ok=false passed=17/25 head=",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\placement.log"
                     },
@@ -173,7 +173,7 @@
                         "scene":  "res://scenes/dev/camera_control_test.tscn",
                         "args":  "",
                         "exit":  0,
-                        "seconds":  13.5,
+                        "seconds":  14.9,
                         "summary":  "",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\camera.log"
                     },
@@ -182,7 +182,7 @@
                         "scene":  "res://scenes/dev/issue32_guidance_test.tscn",
                         "args":  "-- --uf-32-mode=full",
                         "exit":  0,
-                        "seconds":  2.8,
+                        "seconds":  4.5,
                         "summary":  "[ISSUE32_RESULT] ok=true passed=67/67 mode=full",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\guidance32.log"
                     },
@@ -191,7 +191,7 @@
                         "scene":  "res://scenes/dev/autonomous_work_test.tscn",
                         "args":  "-- --uf-work-mode=full",
                         "exit":  0,
-                        "seconds":  40.1,
+                        "seconds":  49,
                         "summary":  "[PASS] invalid_settings_fail_closed ok=false error=work_settings is invalid: work_settings priority for \u0027worker-a/mining\u0027 is invalid unchanged=true\r | [PASS] recover_after_rejected_load ok=true A/M=1\r | [WORK_RESULT] ok=true passed=75/75 mode=full",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\autonomous.log"
                     },
@@ -200,7 +200,7 @@
                         "scene":  "res://scenes/dev/tile_budget_test.tscn",
                         "args":  "-- --uf-mvp-speed=2400",
                         "exit":  0,
-                        "seconds":  25.2,
+                        "seconds":  27.8,
                         "summary":  "[TILE_BUDGET_RESULT] ok=true checks=28 max_frame_ops=1024 budget_exceeded=0 queue_remaining=0",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\tile_budget.log"
                     },
@@ -209,7 +209,7 @@
                         "scene":  "res://scenes/dev/acceptance_test.tscn",
                         "args":  "-- --uf-accept-mode=full",
                         "exit":  0,
-                        "seconds":  67.7,
+                        "seconds":  54.5,
                         "summary":  "[MVP03_ACCEPT_RESULT] ok=true passed=31/31 mode=full",
                         "log":  "E:\\UF-issue42\\docs\\technical\\evidence\\issue-42\\food-loop\\regress\\logs\\acceptance.log"
                     }

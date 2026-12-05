@@ -9,7 +9,7 @@
       "ok": true
     },
     "food_restored_in_new_process": {
-      "detail": "[{\"food\":63.0,\"id\":\"Colonist0\",\"reason\":\"no work available\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"},{\"food\":36.9995205127315,\"id\":\"Colonist1\",\"reason\":\"no work available\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"}]",
+      "detail": "[{\"food\":63.0,\"id\":\"Colonist0\",\"reason\":\"no work available\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"},{\"food\":36.9995235358796,\"id\":\"Colonist1\",\"reason\":\"no work available\",\"seeking\":false,\"target\":{},\"work_kind\":\"\"}]",
       "ok": true
     },
     "process_chunk_active": {
@@ -28,5 +28,5 @@
   "ok": true,
   "schema": 4,
   "total": 5,
-  "world_time": 13.5587603333333
+  "world_time": 24.303991
 }

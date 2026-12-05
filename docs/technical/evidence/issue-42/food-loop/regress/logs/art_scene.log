@@ -29,9 +29,9 @@
 [ART_CHECK] reload_chunk_reloaded=true old chunk repainted
 [ART_CHECK] reload_variants_identical=true 0/16 changed []
 [ART_CHECK] negative_tiles_painted=true tile (-115, -115)
-[ART_CHECK] negative_tiles_visible=true state=2
+[ART_CHECK] negative_tiles_visible=false state=1
 [ART_CHECK] negative_tiles_checked=true 25 visible tiles, 0 black
-[ART_CHECK] negative_rows_are_terrain=true 0 rows outside expectation
+[ART_CHECK] negative_rows_are_terrain=false 25 rows outside expectation
 [ART_CHECK] negative_variants_follow_formula=true 0 mismatches
 [ART_CHECK] negative_reload_stable=true 0/9 changed
 [ART_CHECK] placeable_types_are_the_build_loop=true ["research_bench", "wood_door", "wood_wall"]
@@ -53,7 +53,7 @@
 [ART_CHECK] bench_texture_is_4x=true 128x64
 [ART_CHECK] bench_interact_tile_south=true (-114, -116)
 [ART_CHECK] bench_sprite_does_not_cover_interact=true rect=[P: (-1824.0, -1872.0), S: (32.0, 16.0)] station=(-114, -116)
-[ART_RESULT] mode=scene ok=true passed=52 failed=0 exit=0 head=unknown
+[ART_RESULT] mode=scene ok=false passed=50 failed=2 exit=2 head=unknown
 Godot_v4.7.2-stable_win64_console.exe : ERROR: Capture not registered: 'beehave'.
 所在位置 E:\UF-issue42\.uf-harness\regress.ps1:57 字符: 15
 +     $output = & $Godot @argv 2>&1 | Out-String
@@ -62,7 +62,7 @@ Godot_v4.7.2-stable_win64_console.exe : ERROR: Capture not registered: 'beehave'
     + FullyQualifiedErrorId : NativeCommandError
  
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
-WARNING: 65 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+WARNING: 78 ObjectDB instances were leaked at exit (run with `--verbose` for details).
    at: cleanup (core/object/object.cpp:2536)
 ERROR: 4 resources still in use at exit (run with --verbose for details).
    at: clear (core/io/resource.cpp:822)

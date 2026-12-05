@@ -6,12 +6,12 @@
 [CAMERA] click select colonist 1 at (160.0, 96.0) (button 1)
 [CAMERA] click select colonist 0 again at (48.0, 48.0) (button 1)
 [CAMERA] click right click move at (144.0, 80.0) (button 2)
-[CAMERA] axis D=(55.272, 0.0) (0.173s) diagonal W+D=(40.15371, -40.15371) (0.177s) ratio=1.027
+[CAMERA] axis D=(52.97055, 0.0) (0.166s) diagonal W+D=(37.45538, -37.45539) (0.166s) ratio=1.000
 [CAMERA] middle drag (520.0, 300.0) -> (684.0, 392.0) moved camera by (-164.0, -92.0) (expected (-164.0, -92.0))
-[CAMERA] wheel up zoom 1.0000 -> 1.1500, world under cursor (891.4456, 217.1369) -> (891.4456, 217.1368)
-[CAMERA] normalise: drift=(-692.5544, -326.8632) drag (32.0, 32.0) -> (4.0, 4.0)
-[CAMERA] after normalisation camera=(-656.7126, -291.0214) zoom=1.0057
-[CAMERA] click select colonist 0 for F at (813.1234, 380.992) (button 1)
+[CAMERA] wheel up zoom 1.0000 -> 1.1500, world under cursor (882.7859, 219.8531) -> (882.786, 219.8531)
+[CAMERA] normalise: drift=(-701.2141, -324.1469) drag (32.0, 32.0) -> (4.0, 4.0)
+[CAMERA] after normalisation camera=(-665.3723, -288.3051) zoom=1.0057
+[CAMERA] click select colonist 0 for F at (821.8322, 378.2603) (button 1)
 [CAMERA] click move after F at (-48.4543, 96.36343) (button 2)
 [CAMERA] click move by (80.0, -56.0) at (32.0, 40.04542) (button 2)
 [CAMERA] follow walk (40.0, 120.0) -> (120.0, 63.99998), camera (40.0, 120.0) -> (120.0, 63.99998)
@@ -21,8 +21,8 @@
 [CAMERA] normalise: drift=(-35.87932, 102.0603) drag (32.0, 32.0) -> (4.0, 134.6399)
 [CAMERA] click select colonist 0 for off-screen work at (56.17391, 160.7268) (button 1)
 [CAMERA] pins while working=["0,0"] work_chunk=(0, 0) remaining=3
-[CAMERA] camera moved to (728.978, 7.999997) (chunk (1, 0)), work chunk (0, 0)
-[CAMERA] ore remaining 3 -> 0 after 561 frames off-screen
+[CAMERA] camera moved to (761.6183, 7.999997) (chunk (1, 0)), work chunk (0, 0)
+[CAMERA] ore remaining 3 -> 0 after 387 frames off-screen
 [CAMERA] pins after the job finished=[]
 [CAMERA] report -> user://camera_gui_report.json
 [CAMERA] SUMMARY passed=57 total=57 failures=0

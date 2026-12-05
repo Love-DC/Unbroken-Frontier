@@ -2,7 +2,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
 [vortarisecs] world created
 [PASS] process_load_ok
-[PASS] food_restored_in_new_process  ([{"food":63.0,"id":"Colonist0","reason":"no work available","seeking":false,"target":{},"work_kind":""},{"food":36.9995205127315,"id":"Colonist1","reason":"no work available","seeking":false,"target":{},"work_kind":""}])
+[PASS] food_restored_in_new_process  ([{"food":63.0,"id":"Colonist0","reason":"no work available","seeking":false,"target":{},"work_kind":""},{"food":36.9995235358796,"id":"Colonist1","reason":"no work available","seeking":false,"target":{},"work_kind":""}])
 [PASS] process_chunk_active  (chunk=(0,0))
 [PASS] berries_restored_in_new_process  (berries=4)
 [PASS] berry_plant_restored_in_new_process  (species=2)

@@ -116,6 +116,26 @@
       "detail": "biomass=13.00",
       "ok": true
     },
+    "hidden_amount_change_stays_unknown": {
+      "detail": "live=1 target={} food=9.997",
+      "ok": true
+    },
+    "hidden_pile_exists_in_the_live_store": {
+      "detail": "live=3",
+      "ok": true
+    },
+    "hidden_pile_is_explored_not_visible": {
+      "detail": "state=1",
+      "ok": true
+    },
+    "hidden_pile_is_not_a_candidate": {
+      "detail": "[]",
+      "ok": true
+    },
+    "hidden_pile_is_not_reserved": {
+      "detail": "target={} claims={}",
+      "ok": true
+    },
     "hidden_tile_is_unexplored": {
       "detail": "state=0",
       "ok": true
@@ -184,6 +204,14 @@
       "detail": "food=34.99",
       "ok": true
     },
+    "revealed_pile_is_a_candidate": {
+      "detail": "[{\"cost\":23.6274169979695,\"job\":\"eat\",\"key\":\"eat:20,20\",\"plan\":{\"cost\":23.6274169979695,\"exhausted\":false,\"goal\":\"(19, 19)\",\"ok\":true,\"path\":[\"(3, 2)\",\"(4, 3)\",\"(5, 4)\",\"(6, 5)\",\"(7, 6)\",\"(8, 7)\",\"(9, 8)\",\"(10, 9)\",\"(11, 10)\",\"(12, 11)\",\"(13, 12)\",\"(14, 13)\",\"(15, 14)\",\"(16, 15)\",\"(17, 16)\",\"(18, 17)\",\"(19, 18)\",\"(19, 19)\"],\"probed\":1,\"reason\":\"\"},\"tile\":\"(20, 20)\"}]",
+      "ok": true
+    },
+    "revealed_pile_is_eaten": {
+      "detail": "berries=0 food=34.97",
+      "ok": true
+    },
     "save_carries_food_channel": {
       "detail": "schema=4.0 rows=2",
       "ok": true
@@ -209,7 +237,7 @@
       "ok": true
     },
     "stale_target_commits_nothing": {
-      "detail": "food=9.99 notes=[{\"id\":\"Colonist0\",\"t\":8.993709,\"text\":\"berry stack is empty\"},{\"id\":\"Colonist0\",\"t\":8.993709,\"text\":\"no reachable known food\"},{\"id\":\"Colonist0\",\"t\":9.493709,\"text\":\"no reachable known food\"},{\"id\":\"Colonist0\",\"t\":9.993709,\"text\":\"no reachable known food\"},{\"id\":\"Colonist0\",\"t\":10.493709,\"text\":\"no reachable known food\"}]",
+      "detail": "food=9.99 notes=[{\"id\":\"Colonist0\",\"t\":9.330401,\"text\":\"berry stack is empty\"},{\"id\":\"Colonist0\",\"t\":9.330401,\"text\":\"no reachable known food\"},{\"id\":\"Colonist0\",\"t\":9.830401,\"text\":\"no reachable known food\"},{\"id\":\"Colonist0\",\"t\":10.330401,\"text\":\"no reachable known food\"},{\"id\":\"Colonist0\",\"t\":10.830401,\"text\":\"no reachable known food\"}]",
       "ok": true
     },
     "stale_target_was_reserved": {
@@ -251,6 +279,6 @@
   "mode": "full",
   "ok": true,
   "schema": 4,
-  "total": 61,
-  "world_time": 12.993709
+  "total": 68,
+  "world_time": 23.330401
 }

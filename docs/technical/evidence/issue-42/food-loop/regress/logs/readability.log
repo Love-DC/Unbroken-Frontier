@@ -27,9 +27,9 @@
 [READ_CHECK] visible_vegetation_fixture_found=true (-5, -4)
 [READ_CHECK] vegetation_blueprint_fixture_created=true { "ok": true, "id": "building:1", "error": "" }
 [READ_CHECK] building_footprint_masks_vegetation=true before=vegetation_mature/2 after=-1
-[READ_CHECK] occupancy_mask_leaves_plant_data_intact=true before={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.4562530517578, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false } masked={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.4562530517578, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false }
+[READ_CHECK] occupancy_mask_leaves_plant_data_intact=true before={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.3282814025879, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false } masked={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.3282814025879, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false }
 [READ_CHECK] removing_blueprint_restores_vegetation=true before=2 restored=2
-[READ_CHECK] removed_blueprint_leaves_plant_data_intact=true before={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.4562530517578, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false } after={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.4562530517578, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false }
+[READ_CHECK] removed_blueprint_leaves_plant_data_intact=true before={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.3282814025879, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false } after={ "available": true, "species": 1, "name": "wild vegetation", "biomass": 23.3282814025879, "max_biomass": 24.0, "mature_biomass": 14.0, "mature": true, "roots": true, "corrupted": false }
 [READ_CHECK] wood_deposit_ok=true { "ok": true, "added": ["s:0:0:66:wood.log:1"], "count": 4, "total": 4 }
 [READ_CHECK] wood_pile_has_icon=true item_at((2, 2))=wood.log
 [READ_CHECK] wood_icon_is_in_the_atlas=true ["wood.log", "plant.material", "food.berry", "__unknown__"]
@@ -58,11 +58,11 @@
 [READ_CHECK] unfiltered_limit_drops_late_tile=true unfiltered=["(1, 1)", "(2, 1)", "(3, 1)"]
 [READ_CHECK] visible_budget_result_is_stable=true ["(14, 14)"] vs ["(14, 14)"]
 [READ_CHECK] colonist_present=true Colonists/Colonist0
-[READ_CHECK] colonist_uses_sprite=true { "has_sprite": true, "frame": 1, "frames": 4, "facing_left": true, "placeholder_polygon": false, "figure_pixels": (12, 16) }
+[READ_CHECK] colonist_uses_sprite=true { "has_sprite": true, "frame": 2, "frames": 4, "facing_left": true, "placeholder_polygon": false, "figure_pixels": (12, 16) }
 [READ_CHECK] colonist_sprite_has_four_frames=true 4 frames
 [READ_CHECK] colonist_not_placeholder_polygon=true octagon retired
 [READ_CHECK] colonist_frame_size=true (12, 16)
-[READ_CHECK] colonist_frame_in_range=true frame=1
+[READ_CHECK] colonist_frame_in_range=true frame=2
 [READ_CHECK] colonist_atlas_size=true (48, 16)
 [READ_CHECK] colonist_keeps_identity_colour=true 105 tunic pixels
 [READ_CHECK] colonist_figure_is_not_a_blob=true 496 opaque pixels across 4 frames
@@ -79,7 +79,7 @@ Godot_v4.7.2-stable_win64_console.exe : ERROR: Capture not registered: 'beehave'
     + FullyQualifiedErrorId : NativeCommandError
  
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
-WARNING: 21 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+WARNING: 17 ObjectDB instances were leaked at exit (run with `--verbose` for details).
    at: cleanup (core/object/object.cpp:2536)
 ERROR: 4 resources still in use at exit (run with --verbose for details).
    at: clear (core/io/resource.cpp:822)

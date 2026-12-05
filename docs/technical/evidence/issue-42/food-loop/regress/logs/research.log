@@ -128,7 +128,7 @@ ate building id 'building:1'
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
        [1] load_world (res://scripts/world/world_save.gd:480)
-       [2] load_slot (res://scripts/dev/colony_exploration.gd:3242)
+       [2] load_slot (res://scripts/dev/colony_exploration.gd:3249)
        [3] _run_rejected_load_checks (res://scripts/dev/building_research_driver.gd:451)
        [4] _run_full (res://scripts/dev/building_research_driver.gd:128)
        [5] _run_surface_coexistence_checks (res://scripts/dev/building_research_driver.gd:391)
@@ -172,8 +172,8 @@ ERROR: [WorldSave:mvp02c_a_fail] cannot replace user://saves/mvp02c_a_fail/world
    GDScript backtrace (most recent call first):
        [0] _fail (res://scripts/world/world_save.gd:239)
        [1] save_world (res://scripts/world/world_save.gd:206)
-       [2] _commit_session (res://scripts/dev/colony_exploration.gd:3033)
-       [3] save_slot (res://scripts/dev/colony_exploration.gd:3149)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:3040)
+       [3] save_slot (res://scripts/dev/colony_exploration.gd:3156)
        [4] _run_save_failure_checks (res://scripts/dev/building_research_driver.gd:559)
        [5] _run_full (res://scripts/dev/building_research_driver.gd:130)
        [6] _run_surface_coexistence_checks (res://scripts/dev/building_research_driver.gd:391)
@@ -227,7 +227,7 @@ ERROR: [WorldSave:mvp02c_a_fail] cannot replace user://saves/mvp02c_a_fail/world
 [PASS] view_load_b 
 [PASS] view_b_count drawn=1
 [PASS] view_b_origin_moved [(16, 10)]
-[PASS] view_signature_distinguishes_slots -9223371911025653978|2|building:1:research_bench:10,10:complete vs -9223371905069741666|2|building:1:research_bench:16,10:complete
+[PASS] view_signature_distinguishes_slots -9223371910773995738|2|building:1:research_bench:10,10:complete vs -9223371904818083426|2|building:1:research_bench:16,10:complete
 [PASS] view_forced_redraws_ran 12 -> 14
 [PASS] view_forced_redraw_count drawn=1 buildings=1
 [PASS] view_forced_redraw_origin [(16, 10)]

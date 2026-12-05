@@ -41,7 +41,14 @@
 [PASS] unreachable_pile_is_not_claimed  (no reachable known food)
 [PASS] cancelled_target_releases_claim  (claims={})
 [PASS] stale_target_was_reserved  (claims={"eat:4,3":"Colonist0"})
-[PASS] stale_target_commits_nothing  (food=9.99 notes=[{"id":"Colonist0","t":9.058794,"text":"berry stack is empty"},{"id":"Colonist0","t":9.058794,"text":"no reachable known food"},{"id":"Colonist0","t":9.558794,"text":"no reachable known food"},{"id":"Colonist0","t":10.058794,"text":"no reachable known food"},{"id":"Colonist0","t":10.558794,"text":"no reachable known food"}])
+[PASS] stale_target_commits_nothing  (food=9.99 notes=[{"id":"Colonist0","t":9.068687,"text":"berry stack is empty"},{"id":"Colonist0","t":9.068687,"text":"no reachable known food"},{"id":"Colonist0","t":9.568687,"text":"no reachable known food"},{"id":"Colonist0","t":10.068687,"text":"no reachable known food"},{"id":"Colonist0","t":10.568687,"text":"no reachable known food"}])
+[PASS] hidden_pile_is_explored_not_visible  (state=1)
+[PASS] hidden_pile_exists_in_the_live_store  (live=3)
+[PASS] hidden_pile_is_not_a_candidate  ([])
+[PASS] hidden_pile_is_not_reserved  (target={} claims={})
+[PASS] hidden_amount_change_stays_unknown  (live=1 target={} food=9.997)
+[PASS] revealed_pile_is_a_candidate  ([{"cost":23.6274169979695,"job":"eat","key":"eat:20,20","plan":{"cost":23.6274169979695,"exhausted":false,"goal":"(19, 19)","ok":true,"path":["(3, 2)","(4, 3)","(5, 4)","(6, 5)","(7, 6)","(8, 7)","(9, 8)","(10, 9)","(11, 10)","(12, 11)","(13, 12)","(14, 13)","(15, 14)","(16, 15)","(17, 16)","(18, 17)","(19, 18)","(19, 19)"],"probed":1,"reason":""},"tile":"(20, 20)"}])
+[PASS] revealed_pile_is_eaten  (berries=0 food=34.97)
 [PASS] pause_freezes_food_and_dispatch  (food=10.00 target={} berries=3 claims={})
 [PASS] resume_continues_food_loop  (food=34.99)
 [PASS] berry_item_is_bilingual  (en=berries zh=娴嗘灉)
@@ -62,7 +69,7 @@
 [PASS] berry_species_survives_load  (species=2)
 [PASS] process_slot_written  (food_process)
 [PASS] migration_fixtures_written  (legacy=food_legacy broken=food_broken)
-[FOOD_RESULT] total=61 failed=0 ok=true
+[FOOD_RESULT] total=68 failed=0 ok=true
 Godot_v4.7.2-stable_win64_console.exe : ERROR: Capture not registered: 'beehave'.
 所在位置 E:\UF-issue42\.uf-harness\regress.ps1:57 字符: 15
 +     $output = & $Godot @argv 2>&1 | Out-String

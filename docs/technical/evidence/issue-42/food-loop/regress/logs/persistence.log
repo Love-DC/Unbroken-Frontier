@@ -14,8 +14,8 @@ on (rename error 1)
    GDScript backtrace (most recent call first):
        [0] _fail (res://scripts/world/world_save.gd:239)
        [1] save_world (res://scripts/world/world_save.gd:206)
-       [2] _commit_session (res://scripts/dev/colony_exploration.gd:3033)
-       [3] save_slot (res://scripts/dev/colony_exploration.gd:3149)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:3040)
+       [3] save_slot (res://scripts/dev/colony_exploration.gd:3156)
        [4] _t8_save_failure (res://scripts/dev/persistence_driver.gd:637)
        [5] _ensure_session (res://scripts/dev/persistence_driver.gd:383)
        [6] _wait_frames (res://scripts/dev/persistence_driver.gd:97)
@@ -46,8 +46,8 @@ ERROR: [WorldSave:mvp02a_iso_bad] load failed: unsupported save version: 99 (sup
    GDScript backtrace (most recent call first):
        [0] _load_fail (res://scripts/world/world_save.gd:346)
        [1] load_world (res://scripts/world/world_save.gd:393)
-       [2] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:3175)
-       [3] save_slot (res://scripts/dev/colony_exploration.gd:3150)
+       [2] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:3182)
+       [3] save_slot (res://scripts/dev/colony_exploration.gd:3157)
        [4] _t11_slot_isolation (res://scripts/dev/persistence_driver.gd:848)
        [5] _wait_frames (res://scripts/dev/persistence_driver.gd:97)
 [EXPECTED_FAILURE_INJECTION] current slot world.json replaced by a directory; the next WorldSave error is deliberate
@@ -56,9 +56,9 @@ ERROR: [WorldSave:mvp02a_iso_c] cannot replace user://saves/mvp02a_iso_c/world.j
    GDScript backtrace (most recent call first):
        [0] _fail (res://scripts/world/world_save.gd:239)
        [1] save_world (res://scripts/world/world_save.gd:206)
-       [2] _commit_session (res://scripts/dev/colony_exploration.gd:3033)
-       [3] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:3161)
-       [4] save_slot (res://scripts/dev/colony_exploration.gd:3150)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:3040)
+       [3] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:3168)
+       [4] save_slot (res://scripts/dev/colony_exploration.gd:3157)
        [5] _t11_slot_isolation (res://scripts/dev/persistence_driver.gd:859)
        [6] _wait_frames (res://scripts/dev/persistence_driver.gd:97)
 [EXPECTED_FAILURE_INJECTION] target slot world.json replaced by a directory; the commit after rebind is deliberate
@@ -67,9 +67,9 @@ ERROR: [WorldSave:mvp02a_rb_y] cannot replace user://saves/mvp02a_rb_y/world.jso
    GDScript backtrace (most recent call first):
        [0] _fail (res://scripts/world/world_save.gd:239)
        [1] save_world (res://scripts/world/world_save.gd:206)
-       [2] _commit_session (res://scripts/dev/colony_exploration.gd:3033)
-       [3] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:3211)
-       [4] save_slot (res://scripts/dev/colony_exploration.gd:3150)
+       [2] _commit_session (res://scripts/dev/colony_exploration.gd:3040)
+       [3] _switch_slot_and_save (res://scripts/dev/colony_exploration.gd:3218)
+       [4] save_slot (res://scripts/dev/colony_exploration.gd:3157)
        [5] _t12_target_commit_rollback (res://scripts/dev/persistence_driver.gd:895)
        [6] _ensure_session (res://scripts/dev/persistence_driver.gd:383)
        [7] _wait_frames (res://scripts/dev/persistence_driver.gd:97)
@@ -147,7 +147,7 @@ ERROR: [WorldSave:mvp02a_strict_frac] load failed: modified_chunks[1] does not d
 [PASS] t4_file_tile_from_new_instance file_tile=5 expected=5
 [PASS] t5_tile_edit_applied chunk=(3, 3)
 [PASS] t5_chunk_unloaded_to_cache chunk=(3, 3)
-[PASS] t5_apply_queued_before_save chunk=(3, 3) queue=92
+[PASS] t5_apply_queued_before_save chunk=(3, 3) queue=93
 [PASS] t5_chunk_not_active_yet chunk=(3, 3)
 [PASS] t5_save_ok 
 [PASS] t5_file_tile_from_new_instance file_tile=5 expected=5
@@ -295,7 +295,7 @@ ERROR: [WorldSave:mvp02a_strict_frac] load failed: modified_chunks[1] does not d
 [MVP02A_PERSISTENCE_RESULT] ok=true passed=178/178 mode=full
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
-WARNING: 21 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+WARNING: 22 ObjectDB instances were leaked at exit (run with `--verbose` for details).
    at: cleanup (core/object/object.cpp:2536)
 ERROR: 4 resources still in use at exit (run with --verbose for details).
    at: clear (core/io/resource.cpp:822)
