@@ -309,6 +309,9 @@ func _ready() -> void:
 	# first chunk generation already sees the session's modified chunks. Doing
 	# this later would let already-generated chunks ignore the disk data.
 	_bind_initial_session()
+	# The placement gate follows the same live world view as navigation. Doing
+	# this before the session is built would leave the first preview unchecked.
+	_sync_navigation_bindings()
 	_bind_architect()
 
 
@@ -575,6 +578,10 @@ func _sync_navigation_bindings() -> void:
 		navigation = NavigationServiceScript.new()
 		navigation.call("configure", walkability)
 	walkability.call("configure", _streamer, _session, colony, ChunkCoordsScript.SEED)
+	# SDD-03 §4: preview and commit both ask ColonyState.can_place(); giving it
+	# the shared Walkability view is what makes terrain/access legality live.
+	if colony != null and colony.has_method("set_placement_provider"):
+		colony.call("set_placement_provider", walkability)
 	for colonist in _colonists:
 		var c: Object = colonist as Object
 		if c.get("navigation_client") != self:

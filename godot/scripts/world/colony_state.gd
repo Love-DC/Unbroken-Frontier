@@ -24,6 +24,8 @@ extends RefCounted
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
+const WalkabilityScript = preload("res://scripts/world/walkability.gd")
 
 ## Sub-schema of the colony payload. Root WorldSave stays at version 4; this
 ## counter only tracks the colony object itself.
@@ -79,6 +81,9 @@ var _progress: Dictionary = {}
 ## holder colonist stable id -> {cargo_id, item_type_id, count}. One active
 ## stack per colonist, keyed by stable id (never a node id or array index).
 var _cargo: Dictionary = {}
+## Optional read-only site provider (the shared Walkability service in play).
+## When absent, can_place() keeps the data-only gate used by standalone fixtures.
+var _placement_provider: Object = null
 
 
 func _init() -> void:
@@ -96,6 +101,16 @@ func _clear() -> void:
 	modified = false
 	for tech_id in ResearchTreeScript.all_ids():
 		_progress[str(tech_id)] = 0.0
+
+
+## Wires the live Walkability service into the placement gate. The provider is
+## never serialized: it is a view of the current world, reconstructed on load.
+func set_placement_provider(provider: Object) -> void:
+	_placement_provider = provider
+
+
+func placement_provider() -> Object:
+	return _placement_provider
 
 
 ## --- Buildings -------------------------------------------------------------
@@ -144,7 +159,8 @@ func building_interact_tile(building_id: String) -> Vector2i:
 
 
 ## Placement gate. Kept separate from place_building() so a UI can preview
-## validity without touching state.
+## validity without touching state. With a site provider attached this is also
+## the single rule used by the click path: preview and commit both land here.
 func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 	if BuildingTypesScript.is_reserved(type_id):
 		return {"ok": false, "error": "building type '%s' is reserved for a later MVP-02C stage" % type_id}
@@ -155,14 +171,112 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 	var required_tech: String = BuildingTypesScript.required_tech(type_id)
 	if required_tech != "" and not is_unlocked(required_tech):
 		return {"ok": false, "error": "building type '%s' requires research '%s'" % [type_id, required_tech]}
-	for cell in BuildingTypesScript.footprint_cells(type_id, origin):
+	# Vector2i components are int32, so `origin + size - 1` can wrap inside
+	# footprint_cells(). Do the edge test in plain ints before asking for cells.
+	var size: Vector2i = BuildingTypesScript.footprint(type_id)
+	if not _is_coord(int(origin.x) + int(size.x) - 1) \
+		or not _is_coord(int(origin.y) + int(size.y) - 1):
+		return {"ok": false, "error": "footprint leaves the int32 coordinate range"}
+	var cells: Array = BuildingTypesScript.footprint_cells(type_id, origin)
+	for cell in cells:
 		var tile: Vector2i = cell
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
 			return {"ok": false, "error": "footprint leaves the int32 coordinate range"}
 		var occupied_by: String = str(_occupied.get(_cell_key(tile), ""))
 		if occupied_by != "":
 			return {"ok": false, "error": "footprint overlaps building '%s' at (%d,%d)" % [occupied_by, tile.x, tile.y]}
+	if _placement_provider == null:
+		return {"ok": true, "error": ""}
+	# SDD-03 §4.2: terrain rules apply to every footprint cell, not just the
+	# origin. Only water is forbidden here; corruption is deliberately not a
+	# placement rule (§2.1 / §9.3).
+	for cell in cells:
+		var tile: Vector2i = cell
+		var info: Dictionary = _placement_tile_info(tile)
+		if not bool(info.get("available", false)):
+			return {"ok": false, "error": "terrain data is unavailable at (%d,%d)" % [tile.x, tile.y]}
+		if int(info.get("terrain", -1)) == GeneratorScript.TERRAIN_OCEAN \
+			or str(info.get("reason", "")) == WalkabilityScript.REASON_OCEAN:
+			return {"ok": false, "error": "cannot build on ocean or deep water at (%d,%d)" % [tile.x, tile.y]}
+	# SDD-03 §4.1/§4.3: a plan nobody can reach is not a buildable plan.
+	var access: Dictionary = _construction_access(type_id, origin)
+	if not bool(access.get("ok", false)):
+		return access
+	# A functional building must still be usable once its own footprint starts
+	# blocking movement. Types whose declared interact cell is inside their own
+	# footprint (walls/doors) have no such external function to preserve.
+	var inside: Dictionary = {}
+	for cell in cells:
+		inside[_cell_key(cell)] = true
+	var interact: Vector2i = BuildingTypesScript.interact_tile(type_id, origin)
+	if not inside.has(_cell_key(interact)) and not _site_tile_usable(interact):
+		return {"ok": false, "error": "functional interaction tile (%d,%d) is blocked; the finished building would be unusable" % [interact.x, interact.y]}
 	return {"ok": true, "error": ""}
+
+
+## Read-only view of one tile through the attached provider. Walkability.check()
+## caches per query but never mutates the world, so preview() stays side-effect
+## free. A missing provider is only legal for standalone data fixtures.
+func _placement_tile_info(tile: Vector2i) -> Dictionary:
+	if not _is_coord(tile.x) or not _is_coord(tile.y):
+		return {"available": false, "walkable": false,
+			"reason": WalkabilityScript.REASON_INVALID, "terrain": -1}
+	if _placement_provider == null or not _placement_provider.has_method("check"):
+		return {"available": false, "walkable": false,
+			"reason": WalkabilityScript.REASON_UNAVAILABLE, "terrain": -1}
+	var raw: Variant = _placement_provider.call("check", tile)
+	if not (raw is Dictionary):
+		return {"available": false, "walkable": false,
+			"reason": WalkabilityScript.REASON_UNAVAILABLE, "terrain": -1}
+	var result: Dictionary = raw as Dictionary
+	return {
+		"available": bool(result.get("available", false)),
+		"walkable": bool(result.get("walkable", false)),
+		"reason": str(result.get("reason", WalkabilityScript.REASON_UNAVAILABLE)),
+		"terrain": int(result.get("terrain", -1)),
+	}
+
+
+## A cell can host a builder or a player interaction only when it is passable
+## now and no planned wall will take it over later. Finished doors stay usable.
+func _site_tile_usable(tile: Vector2i) -> bool:
+	var info: Dictionary = _placement_tile_info(tile)
+	if not bool(info.get("available", false)) or not bool(info.get("walkable", false)):
+		return false
+	var id: String = str(_occupied.get(_cell_key(tile), ""))
+	if id != "" and _buildings.has(id):
+		var record: Dictionary = _buildings[id] as Dictionary
+		if str(record.get("state", STATE_COMPLETE)) == STATE_BLUEPRINT \
+			and BuildingTypesScript.blocks_movement(str(record.get("type", ""))):
+			return false
+	return true
+
+
+## Orthogonal cells outside the footprint. One reachable cell is enough; a
+## fully walled/waterlocked footprint has no legal construction position.
+func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
+	var cells: Array = BuildingTypesScript.footprint_cells(type_id, origin)
+	var inside: Dictionary = {}
+	for cell in cells:
+		inside[_cell_key(cell)] = true
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var candidates: Array[Vector2i] = []
+	for cell in cells:
+		var tile: Vector2i = cell
+		for dir in dirs:
+			var step: Vector2i = dir
+			var nx: int = int(tile.x) + int(step.x)
+			var ny: int = int(tile.y) + int(step.y)
+			if not _is_coord(nx) or not _is_coord(ny):
+				continue
+			var neighbour: Vector2i = Vector2i(nx, ny)
+			if inside.has(_cell_key(neighbour)) or candidates.has(neighbour):
+				continue
+			candidates.append(neighbour)
+	for tile in candidates:
+		if _site_tile_usable(tile):
+			return {"ok": true, "error": ""}
+	return {"ok": false, "error": "no reachable construction position around the footprint at (%d,%d)" % [origin.x, origin.y]}
 
 
 ## Instant, free placement of a FINISHED building.
