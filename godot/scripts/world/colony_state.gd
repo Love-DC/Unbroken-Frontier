@@ -840,7 +840,14 @@ func advance_food(delta: float) -> int:
 	for id in _food.keys():
 		var before: float = float(_food[id])
 		var after: float = clampf(before - drain, FoodConfigScript.MIN_FOOD, FoodConfigScript.MAX_FOOD)
-		if is_equal_approx(before, after):
+		# Exact comparison, deliberately (issue #49). One 60 fps frame moves food
+		# by drain / 60 == ~5.8e-5, while is_equal_approx() calls anything within
+		# ~1e-3 of a value near 100 "equal". Every frame was therefore discarded,
+		# so the value never moved in normal play and only jumped when a caller
+		# advanced by a huge delta. advance_energy() already does it this way.
+		# A clamped value (0 or 100) still compares equal, so the clamp itself
+		# never marks the save dirty.
+		if after == before:
 			continue
 		_food[id] = after
 		changed += 1
