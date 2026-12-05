@@ -14,9 +14,12 @@ extends CanvasLayer
 
 const Text = preload("res://scripts/ui/player_text.gd")
 const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
+const LocaleScript = preload("res://scripts/ui/player_locale.gd")
+const UI_THEME = preload("res://resources/themes/unbroken_frontier.tres")
 
 const REFRESH_INTERVAL: float = 0.25
 const GUIDE_SEEN_PATH: String = "user://player_guide_seen.json"
+const GUIDE_PROGRESS_PATH: String = "user://player_guide_progress.json"
 const PANEL_BG: Color = Color(0.08, 0.09, 0.10, 0.78)
 const PANEL_BORDER: Color = Color(0.55, 0.62, 0.66, 0.55)
 const TEXT_COLOR: Color = Color(0.95, 0.93, 0.88)
@@ -35,11 +38,13 @@ var _architect_panel: PanelContainer = null
 var _elapsed: float = 0.0
 var _guide_open: bool = false
 var _help_open: bool = false
+var _guide_step: int = 0
 ## Test-facing: the scene slot the guide key should be remembered under.
 var guide_key: String = ""
 
 
 func _ready() -> void:
+	LocaleScript.apply_startup()
 	layer = 10
 	_colony_label = _make_label(Vector2(16, 12), 15, TEXT_COLOR)
 	_colony_label.name = "ColonyLine"
@@ -69,7 +74,7 @@ func _ready() -> void:
 	_hint_label.offset_top = -34
 	_hint_label.offset_bottom = -12
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hint_label.text = "B build   F5 save   F1 help"
+	_hint_label.text = tr("B build   F5 save   F1 help")
 	# A ground stack has no sprite yet, so this line is the only thing that tells
 	# the player where the wood from a felled tree actually is. It sits directly
 	# above the hint line and only appears when the cursor is over a visible pile.
@@ -109,8 +114,25 @@ func bind(controller: Object) -> void:
 	_controller = controller
 	if guide_key == "" and controller.has_method("session_slot"):
 		guide_key = str(controller.call("session_slot"))
+	if controller.has_signal("player_action") and not controller.is_connected(
+			"player_action", Callable(self, "_on_player_action")):
+		controller.connect("player_action", Callable(self, "_on_player_action"))
+	_guide_step = _read_step()
 	_refresh()
 	_show_guide_if_new()
+
+
+func _notification(what: int) -> void:
+	# TranslationServer emits this on a language switch. Rebuild the static panel
+	# bodies as well as the live labels so no English line stays behind.
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		# A locale may be applied before this CanvasLayer finished _ready(); the
+		# panels are rebuilt in _ready() in that case.
+		if _guide_panel == null or _help_panel == null:
+			return
+		_fill_guide()
+		_fill_help()
+		_refresh()
 
 
 ## Test hook: update the labels now instead of waiting for the next tick. The
@@ -141,6 +163,17 @@ func _input(event: InputEvent) -> void:
 			dismiss_guide()
 		else:
 			toggle_help()
+		get_viewport().set_input_as_handled()
+		return
+	# Help offers a real way back into the guide; Enter is unused by the help
+	# panel and does not belong to any gameplay action while it is open.
+	if _help_open and (kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER):
+		toggle_help()
+		reopen_guide()
+		get_viewport().set_input_as_handled()
+		return
+	if _guide_open and kb.keycode == KEY_N:
+		_skip_guide_step()
 		get_viewport().set_input_as_handled()
 		return
 	if _guide_open and (kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER
@@ -174,7 +207,13 @@ func _toast_or_hint() -> String:
 		if _controller.has_method("toast_text") else ""
 	if toast != "":
 		return toast
-	return "B build   F5 save   F1 help"
+	# One line of context, never a guess from raw chunk data: the controller
+	# answers only through its own visibility gates (ore, ground, fog, building).
+	if _controller.has_method("player_context"):
+		var ctx: Dictionary = _controller.call("player_context") as Dictionary
+		if not ctx.is_empty():
+			return Text.context_hint(ctx)
+	return tr("B build   F5 save   F1 help")
 
 
 ## The Architect panel the player actually reads. Everything comes from the
@@ -191,40 +230,41 @@ func _architect_text() -> String:
 	var state: String = str(status.get("state", ""))
 	var lines: Array = []
 	if state == "menu":
-		lines.append("ARCHITECT MENU")
+		lines.append(tr("ARCHITECT MENU"))
 		var category_names: Array = []
 		for category_v in (status.get("categories", []) as Array):
 			var category_id: String = str(category_v)
 			var marker: String = " *" if category_id == str(status.get("category", "")) else ""
-			category_names.append(ArchitectMenuScript.category_label(category_id) + marker)
-		lines.append("Categories: " + (" | ".join(category_names) if not category_names.is_empty() else "none"))
+			category_names.append(tr(ArchitectMenuScript.category_label(category_id)) + marker)
+		lines.append(tr("Categories: %s") % (" | ".join(category_names) \
+			if not category_names.is_empty() else tr("none")))
 		var rows: Array = status.get("rows", []) as Array
 		var selected: int = int(status.get("selected_index", 0))
 		for i in rows.size():
 			var row: Dictionary = rows[i] as Dictionary
-			var chosen: String = "   < selected" if i == selected else ""
-			lines.append("[%d] %s   %s%s" % [i + 1, str(row.get("label", "")),
+			var chosen: String = "   " + tr("< selected") if i == selected else ""
+			lines.append(tr("[%d] %s   %s%s") % [i + 1, tr(str(row.get("label", ""))),
 				str(row.get("cost", "")), chosen])
 		var selected_row: Dictionary = status.get("selected", {}) as Dictionary
-		lines.append("Selected: %s (%s)" % [str(selected_row.get("label", "")),
+		lines.append(tr("Selected: %s (%s)") % [tr(str(selected_row.get("label", ""))),
 			str(status.get("category", ""))])
 		lines.append(str(status.get("status", "")))
-		lines.append("1-9 pick   Tab category   Enter choose   B/Esc close")
+		lines.append(tr("1-9 pick   Tab category   Enter choose   B/Esc close"))
 	elif state == "placing":
 		var type_id: String = str(status.get("type_id", ""))
-		lines.append("PLACING " + Text.building_name(type_id) + " (" + type_id + ")")
+		lines.append(tr("PLACING %s (%s)") % [Text.building_name(type_id), type_id])
 		var status_line: String = str(status.get("status", ""))
 		lines.append(status_line)
-		if status_line.contains("blocked:"):
-			lines.append("Cannot place here")
+		if status_line.contains("blocked:") or status_line.contains(tr("blocked:")):
+			lines.append(tr("Cannot place here"))
 		else:
-			lines.append("Can place here - left click to place")
+			lines.append(tr("Can place here - left click to place"))
 		var preview_error: String = ""
 		if _controller.has_method("preview_report"):
 			preview_error = str((_controller.call("preview_report") as Dictionary).get("error", ""))
 		if preview_error != "" and not status_line.contains(preview_error):
-			lines.append("Reason: " + preview_error)
-		lines.append("LMB: place   RMB/Esc: back   B: close")
+			lines.append(tr("Reason: %s") % Text.feedback(preview_error))
+		lines.append(tr("LMB: place   RMB/Esc: back   B: close"))
 	else:
 		return ""
 	return "\n".join(lines)
@@ -279,20 +319,21 @@ func _colonist_text() -> String:
 	var cargo: Dictionary = _cargo_of(selected)
 	# "Carrying 0" is noise: an empty hold is the normal case, not a status.
 	if not cargo.is_empty() and int(cargo.get("count", 0)) > 0:
-		lines.append("Carrying %d %s" % [int(cargo.get("count", 0)),
+		lines.append(tr("Carrying %d %s") % [int(cargo.get("count", 0)),
 			Text.item_name(str(cargo.get("item_type_id", "")))])
 	var job_parts: Array = []
 	if int(row.get("mining", 0)) > 0:
-		job_parts.append("mining %d" % int(row["mining"]))
+		job_parts.append(tr("mining %d") % int(row["mining"]))
 	if int(row.get("research", 0)) > 0:
-		job_parts.append("research %d" % int(row["research"]))
+		job_parts.append(tr("research %d") % int(row["research"]))
 	if int(row.get("chopping", 0)) > 0:
-		job_parts.append("chopping %d" % int(row["chopping"]))
+		job_parts.append(tr("chopping %d") % int(row["chopping"]))
 	if int(row.get("hauling", 0)) > 0:
-		job_parts.append("hauling %d" % int(row["hauling"]))
+		job_parts.append(tr("hauling %d") % int(row["hauling"]))
 	if int(row.get("construction", 0)) > 0:
-		job_parts.append("building %d" % int(row["construction"]))
-	lines.append("Jobs: " + (", ".join(job_parts) if not job_parts.is_empty() else "all off"))
+		job_parts.append(tr("building %d") % int(row["construction"]))
+	lines.append(tr("Jobs: %s") % (", ".join(job_parts) \
+		if not job_parts.is_empty() else tr("all off")))
 	return "\n".join(lines)
 
 
@@ -320,7 +361,7 @@ func _sites_text() -> String:
 		rows.append(row)
 	if rows.is_empty():
 		return ""
-	var lines: Array = ["BUILD SITES"]
+	var lines: Array = [tr("BUILD SITES")]
 	for row_v in rows:
 		var row: Dictionary = row_v as Dictionary
 		lines.append("%s  %s" % [Text.building_name(str(row.get("type", ""))),
@@ -348,6 +389,51 @@ func dismiss_guide() -> void:
 	_guide_open = false
 	_guide_panel.visible = false
 	_mark_guide_seen()
+	_write_step(_guide_step)
+
+
+## Only a real controller event advances a step. Opening a panel, waiting, or a
+## test-only call never counts; this is the whole tutorial state machine.
+func _on_player_action(action: String) -> void:
+	if not _guide_open:
+		return
+	if Text.guide_action(_guide_step) != action:
+		return
+	if _guide_step >= Text.GUIDE_STEPS.size() - 1:
+		_guide_step = Text.GUIDE_STEPS.size()
+		_write_step(_guide_step)
+		_mark_guide_seen()
+		_guide_open = false
+		_guide_panel.visible = false
+	else:
+		_guide_step += 1
+		_write_step(_guide_step)
+	_fill_guide()
+
+
+## The ore step is the one a generated world may not offer. N lets the player
+## explore instead of being stuck; it never advances any other step.
+func _skip_guide_step() -> void:
+	if not _guide_open or Text.guide_action(_guide_step) != "mine":
+		return
+	_guide_step += 1
+	_write_step(_guide_step)
+	_fill_guide()
+
+
+func reopen_guide() -> void:
+	_guide_step = _read_step()
+	if _guide_step >= Text.GUIDE_STEPS.size():
+		_guide_step = 0
+	_guide_open = true
+	_guide_panel.visible = true
+	_help_open = false
+	_help_panel.visible = false
+	_fill_guide()
+
+
+func guide_step_index() -> int:
+	return _guide_step
 
 
 ## Test-facing: the exact text a player currently sees, for both "no developer
@@ -377,8 +463,10 @@ func help_text() -> String:
 func _show_guide_if_new() -> void:
 	if _guide_seen():
 		return
+	_guide_step = _read_step()
 	_guide_open = true
 	_guide_panel.visible = true
+	_fill_guide()
 
 
 func _guide_seen() -> bool:
@@ -403,14 +491,38 @@ func _mark_guide_seen() -> void:
 
 
 func _read_seen() -> Dictionary:
-	if not FileAccess.file_exists(GUIDE_SEEN_PATH):
+	return _read_json(GUIDE_SEEN_PATH)
+
+
+func _read_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
 		return {}
-	var f: FileAccess = FileAccess.open(GUIDE_SEEN_PATH, FileAccess.READ)
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {}
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
 	f.close()
 	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+func _read_step() -> int:
+	if guide_key == "":
+		return 0
+	var record: Dictionary = _read_json(GUIDE_PROGRESS_PATH)
+	var entry: Dictionary = record.get(guide_key, {}) as Dictionary
+	return clampi(int(entry.get("step", 0)), 0, Text.GUIDE_STEPS.size())
+
+
+func _write_step(step: int) -> void:
+	if guide_key == "":
+		return
+	var record: Dictionary = _read_json(GUIDE_PROGRESS_PATH)
+	record[guide_key] = {"step": clampi(step, 0, Text.GUIDE_STEPS.size())}
+	var f: FileAccess = FileAccess.open(GUIDE_PROGRESS_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(record, "  "))
+	f.close()
 
 
 # -------------------------------------------------------------------- layout
@@ -426,15 +538,31 @@ func _fill_help() -> void:
 
 
 func _guide_body_text() -> String:
-	return "WELCOME TO THE FRONTIER\n\n%s\n\nEnter: start   F1: controls" % "\n".join(Text.guide_lines())
+	var total: int = Text.GUIDE_STEPS.size()
+	var index: int = clampi(_guide_step, 0, total - 1)
+	var lines: Array = [
+		tr("WELCOME TO THE FRONTIER"),
+		"",
+		tr("Step %d of %d: %s") % [index + 1, total, Text.guide_title(index)],
+		Text.guide_detail(index),
+	]
+	if Text.guide_action(index) == "mine":
+		lines.append(tr("No ore in sight? N: skip and explore"))
+	lines.append("")
+	lines.append(tr("Enter: close   F1: controls   N: skip ore step"))
+	return "\n".join(lines)
 
 
 func _help_body_text() -> String:
-	return "CONTROLS\n\n%s" % "\n".join(Text.help_lines())
+	return "%s\n\n%s" % [tr("CONTROLS"), "\n".join(Text.help_lines())]
 
 
 func _make_label(pos: Vector2, size: int, color: Color) -> Label:
 	var label: Label = Label.new()
+	# Issue #32: dynamic labels must use the project theme, whose ui_font.tres
+	# carries the Chinese fallback. Without this, generated labels would render
+	# zh_CN with Godot's default bitmap font.
+	label.theme = UI_THEME
 	label.position = pos
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
@@ -446,6 +574,7 @@ func _make_label(pos: Vector2, size: int, color: Color) -> Label:
 
 func _make_panel(panel_name: String) -> PanelContainer:
 	var panel: PanelContainer = PanelContainer.new()
+	panel.theme = UI_THEME
 	panel.name = panel_name
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = PANEL_BG
@@ -463,6 +592,7 @@ func _make_panel(panel_name: String) -> PanelContainer:
 	panel.offset_top = -150
 	panel.offset_bottom = 150
 	var body: Label = Label.new()
+	body.theme = UI_THEME
 	body.name = "Body"
 	body.add_theme_font_size_override("font_size", 15)
 	body.add_theme_color_override("font_color", ACCENT_COLOR if panel_name == "FirstEntryGuide" else TEXT_COLOR)

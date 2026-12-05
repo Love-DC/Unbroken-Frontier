@@ -1,5 +1,10 @@
 extends Node2D
 
+## Issue #32: a player action that succeeded. The first-entry guide listens to
+## this; it is emitted only from real operation paths, never from a timer or a
+## test-only advance function.
+signal player_action(action: String)
+
 ## MVP-01 development scene controller.
 ## Wires ChunkView + ChunkStreamer + FogController + colonists + free camera.
 ## No gameplay systems beyond selection/movement/fog (per spec).
@@ -24,6 +29,8 @@ const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
 const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
+const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 
 @export var vision_radius: int = 8
 ## Issue #25: the camera is independent by default, so selecting or watching a
@@ -240,6 +247,9 @@ var _load_failed_error: String = ""
 
 
 func _ready() -> void:
+	# Issue #32: restore the saved language before any player-facing text is
+	# built by the HUD. Tests may override it afterwards via PlayerLocale.
+	LocaleScript.apply_startup()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--uf-mvp-vision="):
 			vision_radius = int(arg.substr(16))
@@ -1670,7 +1680,11 @@ func _stop_job_for(colonist_id: String, job: String) -> void:
 func set_selected_work_priority(job: String, value: int) -> bool:
 	if _selected == null:
 		return false
-	return set_work_priority(str((_selected as Object).get("stable_id")), job, value)
+	var id: String = str((_selected as Object).get("stable_id"))
+	if not set_work_priority(id, job, value):
+		return false
+	_record_player_action("priority")
+	return true
 
 
 func cycle_work_priority(colonist_id: String, job: String) -> int:
@@ -1934,7 +1948,8 @@ func _toggle_selected_hauling() -> void:
 	var id: String = str((_selected as Object).get("stable_id"))
 	var current: int = int(work_settings.call("job_priority", id, WorkSettings.JOB_HAULING))
 	var next: int = 0 if current > 0 else WorkSettings.ENABLED_PRIORITY
-	set_work_priority(id, WorkSettings.JOB_HAULING, next)
+	if set_work_priority(id, WorkSettings.JOB_HAULING, next):
+		_record_player_action("priority")
 
 
 ## MVP-03-C: C flips construction for the selected colonist. Turning it off is
@@ -1946,11 +1961,14 @@ func _toggle_selected_construction() -> void:
 	var id: String = str((_selected as Object).get("stable_id"))
 	var current: int = int(work_settings.call("job_priority", id, WorkSettings.JOB_CONSTRUCTION))
 	var next: int = 0 if current > 0 else WorkSettings.ENABLED_PRIORITY
-	set_work_priority(id, WorkSettings.JOB_CONSTRUCTION, next)
+	if set_work_priority(id, WorkSettings.JOB_CONSTRUCTION, next):
+		_record_player_action("priority")
 
 
 func _apply_priority_hotkey(level: int, research: bool) -> void:
 	var job: String = WorkSettings.JOB_RESEARCH if research else WorkSettings.JOB_MINING
+	# The single event comes from set_selected_work_priority(), so the guide can
+	# never skip two steps when a hotkey and the public API share a code path.
 	set_selected_work_priority(job, level)
 
 
@@ -1990,12 +2008,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				toggle_architect()
 			KEY_X:
 				var hovered: Dictionary = building_at(tile)
-				if not hovered.is_empty():
-					demolish_building(str(hovered.get("id", "")))
+				if hovered.is_empty():
+					show_toast(PlayerTextScript.feedback("No building under the cursor"))
+				elif not demolish_building(str(hovered.get("id", ""))):
+					show_toast(PlayerTextScript.feedback("That building cannot be demolished"))
 			KEY_R:
 				var bench: Dictionary = building_at(tile)
-				if not bench.is_empty():
-					command_selected_research_next(str(bench.get("id", "")))
+				if bench.is_empty():
+					show_toast(PlayerTextScript.feedback("No research bench under the cursor"))
+				else:
+					var ordered: Dictionary = command_selected_research_next(str(bench.get("id", "")))
+					if not bool(ordered.get("ok", false)):
+						show_toast(PlayerTextScript.feedback(str(ordered.get("error", ""))))
 			KEY_F:
 				focus_selected()
 			KEY_H:
@@ -2167,7 +2191,11 @@ func command_selected_move(world_pos: Vector2) -> bool:
 	# A move also ends whatever manual work target this colonist was holding, so
 	# the ore tile or tech becomes available to the scheduler again.
 	_release_manual(str((_selected as Object).get("stable_id")))
-	return bool((_selected as Object).call("command_path", result.get("path", []), world_pos, goal_tile, MOVE_PATH_BUDGET))
+	var moved: bool = bool((_selected as Object).call("command_path", result.get("path", []),
+		world_pos, goal_tile, MOVE_PATH_BUDGET))
+	if moved:
+		_record_player_action("move")
+	return moved
 
 
 ## --- MVP-02B: surface ore commands -----------------------------------------
@@ -2227,6 +2255,7 @@ func command_selected_mine(ore_tile: Vector2i) -> bool:
 			MOVE_PATH_BUDGET, "manual")):
 		_release_manual(colonist_id)
 		return false
+	_record_player_action("mine")
 	return true
 
 
@@ -2235,6 +2264,7 @@ func command_selected_mine(ore_tile: Vector2i) -> bool:
 ## produced that pile, and it is the one the player is aiming at.
 func command_selected_at(world_pos: Vector2) -> String:
 	if _selected == null:
+		show_toast(PlayerTextScript.feedback("no colonist selected"))
 		return "none"
 	var tile: Vector2i = ExplorationScript.world_pos_to_tile(world_pos)
 	if is_mineable_ore(tile):
@@ -2586,7 +2616,10 @@ func tile_blocks_movement(tile: Vector2i) -> bool:
 func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	if colony == null:
 		return {"ok": false, "id": "", "error": "colony state unavailable"}
-	return colony.call("place_building", type_id, origin)
+	var placed: Dictionary = colony.call("place_building", type_id, origin)
+	if bool(placed.get("ok", false)):
+		_record_player_action("blueprint")
+	return placed
 
 
 ## Demolition also clears any colonist working at that bench. Research progress
@@ -2655,6 +2688,7 @@ func command_selected_research(building_id: String, tech_id: String) -> Dictiona
 			MOVE_PATH_BUDGET, "manual")):
 		_release_manual(colonist_id)
 		return {"ok": false, "tile": interact, "error": "research command rejected"}
+	_record_player_action("research")
 	return {"ok": true, "tile": interact, "error": ""}
 
 
@@ -2725,6 +2759,7 @@ func select_colonist(index: int) -> void:
 		(_selected as Object).call("set_selected", false)
 	_selected = _colonists[index]
 	(_selected as Object).call("set_selected", true)
+	_record_player_action("select")
 
 
 func get_fog_stats() -> Dictionary:
@@ -2783,10 +2818,10 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 func player_save() -> Dictionary:
 	var slot: String = _session_slot
 	if save_slot(slot):
-		show_toast("Saved")
+		show_toast(tr("Saved"))
 		return {"ok": true, "slot": slot, "error": ""}
 	var error: String = last_save_error()
-	show_toast("Could not save: %s" % error)
+	show_toast(tr("Could not save: %s") % error)
 	return {"ok": false, "slot": slot, "error": error}
 
 
@@ -2794,9 +2829,9 @@ func player_save() -> Dictionary:
 func player_load() -> Dictionary:
 	var result: Dictionary = load_slot(_session_slot)
 	if bool(result.get("ok", false)):
-		show_toast("Loaded")
+		show_toast(tr("Loaded"))
 	else:
-		show_toast("Could not load: %s" % str(result.get("error", "")))
+		show_toast(tr("Could not load: %s") % str(result.get("error", "")))
 	return result
 
 
@@ -2807,6 +2842,44 @@ func show_toast(text: String, seconds: float = 2.5) -> void:
 
 func toast_text() -> String:
 	return _toast_text
+
+
+func _record_player_action(action: String) -> void:
+	player_action.emit(action)
+
+
+## Issue #32 context hint input. Every content-bearing field is answered through
+## the controller's visibility gates: a fogged tile returns only `visible=false`,
+## so the HUD cannot name a resource, pile, tree or building the player cannot
+## see (and cannot even say "nothing here" about one).
+func player_context() -> Dictionary:
+	var tile: Vector2i = hover_tile()
+	var visible: bool = tile_state(tile) == ExplorationScript.VISIBLE
+	var ctx: Dictionary = {
+		"visible": visible,
+		"selected": selected_colonist_id() != "",
+	}
+	if architect != null and bool(architect.call("active")):
+		ctx["architect_menu"] = bool(architect.call("menu_open"))
+		ctx["placing"] = bool(architect.call("placing"))
+		return ctx
+	if not visible:
+		return ctx
+	# Same order as command_selected_at(): ore wins over a pile on the same tile.
+	ctx["ore"] = is_mineable_ore(tile)
+	ctx["ground"] = has_ground_items(tile)
+	var tree: Dictionary = tree_info(tile)
+	# `available` means the chunk answered, not that a tree is there. A mature or
+	# growing tree_id is the fact the hint must describe; an empty cell with an
+	# available chunk must fall through to the move hint.
+	ctx["tree"] = bool(tree.get("available", false)) \
+		and int(tree.get("tree_id", 0)) != 0 and int(tree.get("growth", 0)) > 0
+	var building: Dictionary = building_at(tile)
+	ctx["building"] = not building.is_empty()
+	ctx["bench"] = ctx["building"] and str(building.get("type", "")) \
+		== BuildingTypesScript.TYPE_RESEARCH_BENCH
+	ctx["walkable"] = is_tile_walkable(tile)
+	return ctx
 
 
 func _advance_toast(delta: float) -> void:
@@ -3237,6 +3310,8 @@ func pan_camera(world_delta: Vector2) -> void:
 		return
 	_camera.global_position += world_delta
 	disable_camera_follow()
+	if world_delta.length_squared() > 0.0001:
+		_record_player_action("move")
 
 
 ## One-shot re-centre on the selection (the F key). It never enables follow, and
@@ -3276,6 +3351,7 @@ func zoom_camera(factor: float, screen_pos: Vector2) -> void:
 	_camera.zoom = Vector2(new_zoom, new_zoom)
 	_camera.global_position = world_under_cursor - (screen_pos - centre) / new_zoom
 	disable_camera_follow()
+	_record_player_action("move")
 
 
 ## --- MVP-02B test helpers ---------------------------------------------------
@@ -3653,6 +3729,9 @@ func _apply_construction_cycle(colonist: Node, tile: Vector2i) -> void:
 	if not bool(result.get("ok", false)):
 		_fail_work_target(colonist, "construction refused: " + str(result.get("error", "")))
 		return
+	# A real construction cycle is the event the "watch the builders" guide step
+	# describes; it cannot be advanced by opening a panel or by waiting.
+	_record_player_action("build")
 	if bool(result.get("completed", false)):
 		# The wall is now a wall. Drop the walkability caches so the next path
 		# search already sees the tile as blocked, then let the colonist go.

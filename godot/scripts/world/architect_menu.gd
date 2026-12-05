@@ -12,6 +12,7 @@ extends RefCounted
 ## ArchitectMode answers "what is being placed".
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
+const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 
 const CATEGORY_LABELS: Dictionary = {
 	"structure": "Structure",
@@ -28,13 +29,13 @@ const TYPE_LABELS: Dictionary = {
 ## is still selectable instead of showing a blank row.
 static func label_for(type_id: String) -> String:
 	if TYPE_LABELS.has(type_id):
-		return str(TYPE_LABELS[type_id])
+		return TranslationServer.translate(str(TYPE_LABELS[type_id]))
 	return type_id
 
 
 static func category_label(category_id: String) -> String:
 	if CATEGORY_LABELS.has(category_id):
-		return str(CATEGORY_LABELS[category_id])
+		return TranslationServer.translate(str(CATEGORY_LABELS[category_id]))
 	return category_id
 
 
@@ -73,7 +74,7 @@ static func cost_text(type_id: String) -> String:
 	item_ids.sort()
 	var parts: Array = []
 	for item_id in item_ids:
-		parts.append("%d %s" % [int(bill[item_id]), str(item_id)])
+		parts.append("%d %s" % [int(bill[item_id]), PlayerTextScript.item_name(str(item_id))])
 	var seconds: float = BuildingTypesScript.build_seconds(type_id)
 	if seconds > 0.0:
 		parts.append("%ds" % int(round(seconds)))

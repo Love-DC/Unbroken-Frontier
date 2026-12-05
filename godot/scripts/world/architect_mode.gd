@@ -244,13 +244,13 @@ func preview() -> Dictionary:
 		"error": "",
 	}
 	if _state != STATE_PLACING:
-		result["error"] = "no building selected"
+		result["error"] = tr("no building selected")
 		return result
 	if not _has_hover:
-		result["error"] = "move the cursor to choose a spot"
+		result["error"] = tr("move the cursor to choose a spot")
 		return result
 	if _colony == null:
-		result["error"] = "no colony loaded"
+		result["error"] = tr("no colony loaded")
 		return result
 	var gate: Dictionary = _colony.call("can_place", _type_id, _origin)
 	result["valid"] = bool(gate.get("ok", false))
@@ -282,14 +282,14 @@ func status_text() -> String:
 	if _state == STATE_MENU:
 		var row: Dictionary = selected_row()
 		if row.is_empty():
-			return "%s: (empty)" % category_label()
-		return "%s > %s   [1..%d]  Tab: category  B: close" % [
+			return tr("%s: (empty)") % category_label()
+		return tr("%s > %s   [1..%d]  Tab: category  B: close") % [
 			category_label(), str(row.get("label", "")), rows().size()]
 	if _state != STATE_PLACING:
 		return ""
 	var view: Dictionary = preview()
-	var head: String = "Placing %s at (%d,%d)" % [
+	var head: String = tr("Placing %s at (%d,%d)") % [
 		str(view.get("type_id", "")), _origin.x, _origin.y]
 	if bool(view.get("valid", false)):
-		return head + "   [LMB: place  RMB/Esc: back]"
-	return head + "   blocked: " + str(view.get("error", ""))
+		return head + "   " + tr("[LMB: place  RMB/Esc: back]")
+	return head + "   " + tr("blocked: %s") % str(view.get("error", ""))

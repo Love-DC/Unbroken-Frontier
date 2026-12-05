@@ -163,28 +163,28 @@ func building_interact_tile(building_id: String) -> Vector2i:
 ## the single rule used by the click path: preview and commit both land here.
 func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 	if BuildingTypesScript.is_reserved(type_id):
-		return {"ok": false, "error": "building type '%s' is reserved for a later MVP-02C stage" % type_id}
+		return {"ok": false, "error": tr("building type '%s' is reserved for a later MVP-02C stage") % type_id}
 	if not BuildingTypesScript.is_placeable(type_id):
-		return {"ok": false, "error": "unknown building type '%s'" % type_id}
+		return {"ok": false, "error": tr("unknown building type '%s'") % type_id}
 	if _buildings.size() >= MAX_BUILDINGS:
-		return {"ok": false, "error": "building limit reached (%d)" % MAX_BUILDINGS}
+		return {"ok": false, "error": tr("building limit reached (%d)") % MAX_BUILDINGS}
 	var required_tech: String = BuildingTypesScript.required_tech(type_id)
 	if required_tech != "" and not is_unlocked(required_tech):
-		return {"ok": false, "error": "building type '%s' requires research '%s'" % [type_id, required_tech]}
+		return {"ok": false, "error": tr("building type '%s' requires research '%s'") % [type_id, required_tech]}
 	# Vector2i components are int32, so `origin + size - 1` can wrap inside
 	# footprint_cells(). Do the edge test in plain ints before asking for cells.
 	var size: Vector2i = BuildingTypesScript.footprint(type_id)
 	if not _is_coord(int(origin.x) + int(size.x) - 1) \
 		or not _is_coord(int(origin.y) + int(size.y) - 1):
-		return {"ok": false, "error": "footprint leaves the int32 coordinate range"}
+		return {"ok": false, "error": tr("footprint leaves the int32 coordinate range")}
 	var cells: Array = BuildingTypesScript.footprint_cells(type_id, origin)
 	for cell in cells:
 		var tile: Vector2i = cell
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
-			return {"ok": false, "error": "footprint leaves the int32 coordinate range"}
+			return {"ok": false, "error": tr("footprint leaves the int32 coordinate range")}
 		var occupied_by: String = str(_occupied.get(_cell_key(tile), ""))
 		if occupied_by != "":
-			return {"ok": false, "error": "footprint overlaps building '%s' at (%d,%d)" % [occupied_by, tile.x, tile.y]}
+			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
 	if _placement_provider == null:
 		return {"ok": true, "error": ""}
 	# SDD-03 §4.2: terrain rules apply to every footprint cell, not just the
@@ -194,10 +194,10 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		var tile: Vector2i = cell
 		var info: Dictionary = _placement_tile_info(tile)
 		if not bool(info.get("available", false)):
-			return {"ok": false, "error": "terrain data is unavailable at (%d,%d)" % [tile.x, tile.y]}
+			return {"ok": false, "error": tr("terrain data is unavailable at (%d,%d)") % [tile.x, tile.y]}
 		if int(info.get("terrain", -1)) == GeneratorScript.TERRAIN_OCEAN \
 			or str(info.get("reason", "")) == WalkabilityScript.REASON_OCEAN:
-			return {"ok": false, "error": "cannot build on ocean or deep water at (%d,%d)" % [tile.x, tile.y]}
+			return {"ok": false, "error": tr("cannot build on ocean or deep water at (%d,%d)") % [tile.x, tile.y]}
 	# SDD-03 §4.1/§4.3: a plan nobody can reach is not a buildable plan.
 	var access: Dictionary = _construction_access(type_id, origin)
 	if not bool(access.get("ok", false)):
@@ -210,7 +210,7 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		inside[_cell_key(cell)] = true
 	var interact: Vector2i = BuildingTypesScript.interact_tile(type_id, origin)
 	if not inside.has(_cell_key(interact)) and not _site_tile_usable(interact):
-		return {"ok": false, "error": "functional interaction tile (%d,%d) is blocked; the finished building would be unusable" % [interact.x, interact.y]}
+		return {"ok": false, "error": tr("functional interaction tile (%d,%d) is blocked; the finished building would be unusable") % [interact.x, interact.y]}
 	return {"ok": true, "error": ""}
 
 
@@ -282,7 +282,7 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 	for tile in candidates:
 		if _site_tile_usable(tile):
 			return {"ok": true, "error": ""}
-	return {"ok": false, "error": "no usable construction position around the footprint at (%d,%d)" % [origin.x, origin.y]}
+	return {"ok": false, "error": tr("no usable construction position around the footprint at (%d,%d)") % [origin.x, origin.y]}
 
 
 ## Instant, free placement of a FINISHED building.

@@ -18,6 +18,7 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
+const PlayerLocaleScript = preload("res://scripts/ui/player_locale.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
@@ -83,6 +84,9 @@ var _broken_hash: String = ""
 
 
 func _ready() -> void:
+	# Issue #32: the HUD and menu labels are localized now, and this suite
+	# asserts the English wording table. A zh_CN host must not change it.
+	PlayerLocaleScript.set_locale(PlayerLocaleScript.EN, false)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--uf-02c-mode="):
 			_mode = str(arg.trim_prefix("--uf-02c-mode="))
@@ -598,7 +602,7 @@ func _run_architect_checks() -> void:
 	# The row cost has to be the blueprint's real bill, otherwise the player plans
 	# against a number the build never asks for.
 	_check("arch_menu_row_shows_bill",
-		str((structure_rows[1] as Dictionary).get("cost", "")) == "2 wood.log  4s",
+		str((structure_rows[1] as Dictionary).get("cost", "")) == "2 wood  4s",
 		str((structure_rows[1] as Dictionary).get("cost", "")))
 	_check("arch_menu_marks_wall_and_door",
 		bool((structure_rows[1] as Dictionary).get("blocks_movement", false))

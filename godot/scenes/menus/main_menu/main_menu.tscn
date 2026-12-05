@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://scenes/windows/main_menu_credits_window.tscn" id="3_credits"]
 [ext_resource type="Theme" path="res://resources/themes/unbroken_frontier.tres" id="4_theme"]
 [ext_resource type="Texture2D" path="res://resources/themes/backdrop_gradient.tres" id="5_backdrop"]
+[ext_resource type="Script" path="res://scripts/ui/main_menu_locale.gd" id="6_locale"]
 
 [node name="MainMenu" instance=ExtResource("1_base")]
 game_scene_path = "res://scenes/game/colony_world.tscn"
@@ -13,7 +14,10 @@ credits_packed_scene = ExtResource("3_credits")
 confirm_exit = true
 theme = ExtResource("4_theme")
 
-[node name="BackgroundTextureRect" parent="." index="0"]
+[node name="LocaleHelper" type="Node" parent="." index="0"]
+script = ExtResource("6_locale")
+
+[node name="BackgroundTextureRect" parent="." index="1"]
 texture = ExtResource("5_backdrop")
 
 [node name="TitleMargin" parent="MenuContainer" index="0"]
