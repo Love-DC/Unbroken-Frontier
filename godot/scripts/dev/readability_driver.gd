@@ -254,15 +254,15 @@ func _check_player_reason_localization() -> void:
 	_check("manual_move_reason_is_english",
 		PlayerTextScript.reason_label("manual move") == "Manual move",
 		PlayerTextScript.reason_label("manual move"))
-	var automatic_move: Dictionary = {"job": "", "state": "moving"}
+	var automatic_move: Dictionary = {"job": "mine", "state": "moving to work"}
 	var manual_move: Dictionary = {"job": "", "state": "manual moving"}
 	var idle: Dictionary = {"job": "", "state": "idle"}
 	_check("move_labels_are_english",
-		PlayerTextScript.job_label(automatic_move) == "Walking"
+		PlayerTextScript.job_label(automatic_move) == "Mining ore"
 		and PlayerTextScript.job_label(manual_move) == "Walking"
 		and PlayerTextScript.colonist_detail(manual_move).contains("Manual move")
 		and PlayerTextScript.job_label(idle) == "Idle",
-		"automatic=Walking manual=Walking + Manual move idle=Idle")
+		"automatic=Mining ore manual=Walking + Manual move idle=Idle")
 	TranslationServer.set_locale("zh_CN")
 	_check("tree_felled_reason_is_chinese",
 		PlayerTextScript.reason_label("tree felled") == "树木已砍倒",
@@ -270,15 +270,15 @@ func _check_player_reason_localization() -> void:
 	_check("manual_move_reason_is_chinese",
 		PlayerTextScript.reason_label("manual move") == "手动移动",
 		PlayerTextScript.reason_label("manual move"))
-	var zh_automatic_move: Dictionary = {"job": "", "state": "moving"}
+	var zh_automatic_move: Dictionary = {"job": "mine", "state": "moving to work"}
 	var zh_manual_move: Dictionary = {"job": "", "state": "manual moving"}
 	var zh_idle: Dictionary = {"job": "", "state": "idle"}
 	_check("move_labels_are_chinese",
-		PlayerTextScript.job_label(zh_automatic_move) == "行走中"
+		PlayerTextScript.job_label(zh_automatic_move) == "正在采矿"
 		and PlayerTextScript.job_label(zh_manual_move) == "行走中"
 		and PlayerTextScript.colonist_detail(zh_manual_move).contains("手动移动")
 		and PlayerTextScript.job_label(zh_idle) == "空闲",
-		"automatic=行走中 manual=行走中 + 手动移动 idle=空闲")
+		"automatic=正在采矿 manual=行走中 + 手动移动 idle=空闲")
 	TranslationServer.set_locale(previous_locale)
 
 
