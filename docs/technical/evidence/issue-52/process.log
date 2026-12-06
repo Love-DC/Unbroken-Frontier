@@ -1,0 +1,14 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] process_slot_loads
+[PASS] process_identities_survive  ([{"id":"work_profile_1","member_ids":["Colonist0"],"members":1,"name":"Field crew","policy":{"chopping":2,"hauling":2,"mining":1}},{"id":"work_profile_2","member_ids":["Colonist1"],"members":1,"name":"Solo","policy":{"research":1}}])
+[PASS] process_policies_survive  (a chopping=2 b research=1)
+[PASS] process_scheduler_reads_the_loaded_policy
+[IDENTITY_PROCESS] total=4 failed=0 ok=true mode=process
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 57 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

@@ -58,6 +58,16 @@
 - **删除限制**：仍有成员的身份拒绝删除（返回成员数）；空身份可删；最后一个身份即使无人也不删，避免出现「无处可指派」的存档。
 - **确定性序列化**：profile id 与殖民者 id 均排序输出，零值不落盘，因此同一状态写出的字节稳定。
 - **`job_priority(colonist_id, job)` 保留**：内部改为「查归属 → 查身份策略」，是调度器唯一入口。
+- **空载荷等于缺失载荷**：`{"profiles": {}, "assignments": {}}` 与「字段不存在」表达同一件事——没有记录过任何策略，因此同样按「每名殖民者一个全关身份」解码，而不是判为损坏。写盘的一方（`save_world()` 在没有 settings 对象时）本来就会写下这个空对象，若加载端拒绝，存档会在下一次读档时自毁。
+
+## 3.1 「新世界」的两种入口
+
+| 入口 | 行为 |
+|---|---|
+| 菜单新开世界（`start_new_world`） | 用 `new_game_jobs`（首项最高）生成策略，创建**一个**共享身份 `tr("Default")` 并指派全部殖民者 |
+| 切槽到一个还没有存档的槽（`_switch_slot_and_save`） | 同样是新世界，同样播种一份共享身份；否则这个槽第一次保存会撞上「迁移未完成，拒绝覆盖」的保护 |
+
+两种入口共用 `_seed_new_game_identity()`，区别只在于传进去的是当前 session 还是目标槽的 settings 对象。`new_game_jobs` 为空时身份照样存在、策略为空——「全关」是合法起点，不是错误。
 
 ## 4. 迁移（v1 / v2 / v3 / v4 / 缺失）
 
@@ -125,18 +135,33 @@ Tab: colonists / identities   Esc: close
 
 | 模式 | 内容 | 结果 |
 |---|---|---|
-| `full` | 数据模型、优先级语义、共享同步、改名/复制/删除、批量指派、热键反馈、停用全成员、调级不打断、直接命令优先、需求独立、损坏输入、v1–v4 与缺失迁移、存档往返、槽位隔离、四语 UI | 108 / 108 |
+| `full` | 数据模型、优先级语义、共享同步、改名/复制/删除、批量指派、热键反馈、停用全成员、调级不打断、直接命令优先、需求独立、损坏输入、v1–v4 与缺失迁移、存档往返、槽位隔离、四语 UI | 109 / 109 |
 | `legacy` | 新进程读取真实启动路径下的 v4 存档 | 7 / 7 |
 | `broken` | 悬空归属的 v5 存档必须拒绝加载且不改写文件 | 5 / 5 |
 | `process` | 新进程读回 `full` 写出的存档 | 4 / 4 |
 | `gui` | 真实窗口、真实按键、四种语言截图 | 8 / 8 |
 
-判定方式说明：英文列与源文相同，所以「`translation(key) != key`」在英文下永远不成立。本地化检查因此分两层——先按 CSV 数据核对四列都存在，再对 `zh_CN` / `zh_TW` / `fr` 断言「运行时结果等于该列且不等于源文」，英文只断言「运行时结果等于英文列」。
+判定方式说明：英文列与源文相同，所以「`translation(key) != key`」在英文下永远不成立。本地化检查因此分两层——先按 CSV 数据核对四列都存在，再对 `zh_CN` / `zh_TW` / `fr` 断言「运行时结果等于该列且不等于源文」，英文只断言「运行时结果等于英文列」。面板文案断言先把 locale 钉到 `en` 再读，否则断言的是运行机器的语言而不是这一列。
 
-正向控制：临时移除「停用后遍历全部成员」这一步后重跑同一套件，`disabling_a_job_stops_every_member`、`disabling_a_job_releases_each_claim`、`both_members_record_a_reason` 三项转红且其余 105 项保持绿，证明这三条断言确实在验证该行为，而不是恒真。
+正向控制：临时移除「停用后遍历全部成员」这一步后重跑同一套件，`disabling_a_job_stops_every_member`、`disabling_a_job_releases_each_claim`、`both_members_record_a_reason` 三项转红且其余 106 项保持绿（`total=109 failed=3`），证明这三条断言确实在验证该行为，而不是恒真。
+
+### 8.1 既有回归
+
+22 个既有场景套件 + food / rest 各 4 个模式（共 30 次运行），用同一份脚本、同一组命令分别在特性分支与 `0c4045b` 的干净 worktree 上跑。逐套件的 PASS / FAIL 计数**完全一致**，唯一差异是验收场景：
+
+| 套件 | 特性分支 | 基线 `0c4045b` | 说明 |
+|---|---|---|---|
+| `acceptance` | 31 / 31 | 30 / 31（连跑与单独复跑各一次均 `[FAIL] door_finished`） | 该用例是既有不稳定项：Issue #31 的记录里同样是 30/31、木门卡在 `waiting for materials`，并注明单独复跑曾 31/31。本轮**不**声称修复，只如实记录两次运行结果 |
+| `ore_loop` | 149 / 150 | 149 / 150 | 两边同为 `[FAIL] save_session_slot`：`DirAccess.rename_absolute` 返回 `rename error 1`，与工作身份无关，复现于基线 |
+| `building_research` | 200 / 201 | 200 / 201 | 同上，同一条 `save_session_slot` |
+| 其余 20 套件 | 全绿 | 全绿 | 逐项计数相同 |
+
+`ground_items_test` / `placement_legality_test` 两边都是 `exit=2`（既有失败项），`camera_control` / `world_streaming` / `art_scene` / `readability` / `tree_loop` / `cargo` 的输出格式没有 `total=` 行，只比对退出码与 `ok=`，两边一致。
 
 ## 9. 未覆盖与已知问题
 
 - **健康系统**：尚未实现，本轮不新建；身份策略不含 `eat` / `rest` / `health`（有断言保证）。
+- **工作注记（work note）仍是英文**：`<job> disabled` 与既有的 `ore target is no longer minable`、`duplicate colonist id` 走同一条注记通道，该通道在 main 上一直是不翻译的诊断文本，多个既有套件用英文子串断言它（`work_note_contains`）。本轮沿用这一约定，**没有**单独翻译其中一句，否则 HUD 会在同一行中英混排、测试也会随运行机器的语言变化。玩家可见的提示（toast / 面板 / 身份名 / 成员数）已全部四语化。
 - **无关的既有解析错误**：`scripts/world/power_grid.gd` 引用了 `BuildingTypes.power_supply / power_demand / is_power_conduit`，这些成员不存在。该脚本未被任何场景或脚本引用，属死代码，与本轮无关，**未修改**，留待单独处理。
+- **`save_session_slot` 的 `rename error 1`**：`ore_loop` / `building_research` 各有一项在特性分支与基线上同样失败，不是本轮引入；未在本轮定位（怀疑与槽目录被占用有关），如实记录。
 - **`is_equal_approx` 类精度问题**：食物时钟已在 Issue #49 修复；本轮未触碰需求时钟。

@@ -1,0 +1,30 @@
+acceptance_test	exit=2	ok=false passed=30/31 
+autonomous_work_test	exit=0	ok=true ok=true passed=75/75 
+autonomous_work_duplicate_test	exit=0	ok=true passed=2/2 
+art_scene_test	exit=0	ok=true 
+build_test	exit=0	ok=true passed=66/66 
+building_research_test	exit=0	ok=false passed=200/201 
+camera_control_test	exit=0	no-result-line
+cargo_test	exit=0	ok=true ok=true ok=true 
+ground_items_test	exit=2	ok=false 
+haul_test	exit=0	ok=true passed=31/31 
+issue32_guidance_test	exit=0	ok=true passed=67/67 
+navigation_test	exit=0	ok=true passed=31/31 
+persistence_test	exit=0	ok=true passed=178/178 
+placement_legality_test	exit=2	ok=false passed=17/25 
+plant_ecology_test	exit=0	ok=true total=116 failed=0 ok=true 
+player_hud_test	exit=0	ok=true passed=40/40 
+readability_test	exit=0	ok=true ok=true ok=true 
+simulation_clock_test	exit=0	ok=true passed=27/27 
+tile_budget_test	exit=0	ok=true checks=28 
+tree_loop_test	exit=0	ok=true 
+world_streaming_test	exit=0	no-result-line
+ore_loop_test	exit=0	ok=false passed=149/150 
+food_loop_full	exit=0	total=88 failed=0 ok=true 
+food_loop_legacy	exit=0	total=5 failed=0 ok=true 
+food_loop_broken	exit=0	total=3 failed=0 ok=true 
+food_loop_process	exit=0	total=5 failed=0 ok=true 
+rest_loop_full	exit=0	ok=true total=83 failed=0 ok=true 
+rest_loop_legacy	exit=0	total=6 failed=0 ok=true 
+rest_loop_broken	exit=0	total=4 failed=0 ok=true 
+rest_loop_process	exit=0	total=5 failed=0 ok=true 

@@ -1,0 +1,104 @@
+Issue #52 — 共享殖民者工作身份系统（run record）
+
+被测代码 HEAD : be5769fcb6dc5dfa25cec6a3b05e12ba3faf3a6e
+                 ("fix: describe every colonist before a slot is written")
+                 其上两个提交属于同一分支的测试/取证修正：
+                   b7ce673  test: wait out the HUD refresh interval before capturing an identity shot
+                   dedd8a3  test: capture identity GUI shots one frame after the key, not during it
+分支          : feat/issue-52-shared-work-identities（base origin/main 0c4045b）
+引擎          : Godot v4.7.2.stable.official.ed1daf0bf
+工作目录      : E:/UF-issue52（git worktree，由仓库主 clone 派生）
+基线对照目录  : E:/UF-issue52-base（同一仓库 git worktree add --detach 0c4045b）
+
+下面所有结果都是在 be5769f 上跑出来的。本目录由后续 docs-only 提交补入，因此
+仓库中证据提交的 SHA 会更新；被测代码就是上面这个 SHA。
+
+## 环境准备（一次性）
+
+    "D:/工具/Godot_v4.7.2-stable_win64_console.exe" --headless \
+        --path E:/UF-issue52/godot --import        # 退出码 0
+
+## 必需项 1：身份系统五模式
+
+full 必须先跑，它写出 legacy / broken / process 要读的 fixture 与存档槽，因此
+这四种模式共用同一个 APPDATA 沙箱：
+
+    APPDATA=E:/UF-issue52/.ufapp/f_id_full "…console.exe" --headless \
+        --path E:/UF-issue52/godot res://scenes/dev/work_identity_test.tscn
+        → 退出码 0  [IDENTITY_RESULT] total=109 failed=0 ok=true mode=full      (full.log)
+
+    … 同上 APPDATA -- --uf-identity-mode=legacy
+        → 退出码 0  [IDENTITY_LEGACY] total=7 failed=0 ok=true                  (legacy.log)
+    … 同上 APPDATA -- --uf-identity-mode=broken
+        → 退出码 0  [IDENTITY_BROKEN] total=5 failed=0 ok=true                  (broken.log)
+    … 同上 APPDATA -- --uf-identity-mode=process
+        → 退出码 0  [IDENTITY_PROCESS] total=4 failed=0 ok=true                 (process.log)
+
+full 覆盖的断言分组：新世界单一共享身份、优先级语义（0 关 / 1 最高 … 4 最低）、
+共享策略同步、改名保持 id 与归属、复制相互独立、删除限制、缺席 job 视为关闭、
+批量指派、热键反馈文案、停用后全部成员停止并各自释放占用、仅调级不打断、
+手动命令优先、吃饭/休息独立、损坏输入 fail closed、v1/v2/v3/v4 与缺失载荷迁移、
+存档往返、槽位隔离、四语面板与本地化列。
+
+## 必需项 2：真实窗口 GUI（四语）
+
+    APPDATA=E:/UF-issue52/.ufapp/f_id_gui "…console.exe" --path E:/UF-issue52/godot \
+        --resolution 1280x720 res://scenes/dev/work_identity_test.tscn \
+        -- --uf-identity-mode=gui --uf-shot-prefix=E:/UF-issue52/.evidence/gui/
+        → 退出码 0  [IDENTITY_GUI] total=8 failed=0 ok=true mode=gui             (gui.log)
+        → gui/roster_en.png  roster_zh_CN.png  roster_zh_TW.png  roster_fr.png
+          gui/multi_select.png  gui/new_identity.png  gui/assigned.png
+
+按键走的是玩家路径（PlayerHud._input → press_roster_key），不是直接调方法；
+截图等过 HUD 的 0.25 s 刷新节拍再抓，否则画面会出现「名册已更新、殖民者卡片
+还是上一帧」的时序假象。
+
+## 必需项 3：前向对照（证明新断言能抓住缺陷）
+
+把 set_work_priority() 里「停用后遍历该身份全部成员」一步临时删掉（未提交），
+同一驱动、同一命令重跑：
+
+    → 退出码 1  [IDENTITY_RESULT] total=109 failed=3 ok=false mode=full
+                                                                 (forward_control.log)
+    [FAIL] disabling_a_job_stops_every_member   (idle / working)
+    [FAIL] disabling_a_job_releases_each_claim  (before=2 after=1)
+    [FAIL] both_members_record_a_reason         (mining disabled / )
+
+恢复后同样 109 项全绿（full.log）。三项转红、其余 106 项保持绿，说明这三条
+断言确实在验证「停用要影响全部成员」，而不是恒真。
+
+## 必需项 4/5：既有回归，特性分支 vs 基线
+
+同一份脚本 regressions/run_regression.sh、同一组命令，分别对两棵树执行；每个
+套件独立 APPDATA 沙箱（food / rest 的多进程组共用一份，因为后续模式要读前一个
+模式写的 fixture）。
+
+    bash .evidence/run_regression.sh E:/UF-issue52      "…console.exe" .evidence/reg_feat2
+    bash .evidence/run_regression.sh E:/UF-issue52-base "…console.exe" .evidence/reg_base2
+
+结果：22 个既有场景套件 + food / rest 各 4 模式（共 30 次运行），逐套件 PASS/FAIL 计数完全一致
+（regressions/compare.txt、feature_summary.txt、baseline_summary.txt）。
+
+唯一差异：
+
+    acceptance_test     feature 31/31   baseline 30/31
+
+    baseline: [FAIL] door_finished building:2
+    连跑与单独复跑（regressions/baseline_acceptance_recheck.log）都是 30/31，
+    与 docs/technical/issue-31-playable-slice/VERIFICATION.md 记录的既有不稳定项
+    一致（木门停在 waiting for materials，材料未送齐）。本轮不声称修复。
+
+两边同样失败、因此不是本轮引入的：
+
+    ore_loop_test       149/150    [FAIL] save_session_slot slot=default
+    building_research   200/201    [FAIL] save_session_slot default
+        → WorldSave 报 "cannot replace user://saves/default/world.json (rename error 1)"，
+          基线与特性分支复现一致。
+
+两边同样红的既有套件：ground_items_test、placement_legality_test（exit=2）。
+
+## 未执行
+
+- colony_exploration_test：headless 下卡在 "[vortarisecs] world created" 不再推进，
+  Issue #49 的记录里已作为既有问题登记，本次同样未纳入。
+- 健康系统相关回归：health 尚未实现，本轮不新建，无可执行用例。
