@@ -358,7 +358,7 @@ func _run_manual_move_gui_check() -> void:
 		str(_work_row(CARRIER)))
 	_check("issue50_gui_shows_walking_and_manual_move",
 		moving_text.contains("Walking") and moving_text.contains("Manual move"),
-		moving_text.replace("\\n", " | "))
+		moving_text.replace("\n", " | "))
 
 	var reached_goal: bool = await _wait_until(func() -> bool:
 		return not bool(colonist.get("has_move_target"))
@@ -390,13 +390,13 @@ func _find_open_move_tile(start_tile: Vector2i) -> Vector2i:
 				if not bool(path.get("ok", false)):
 					continue
 				var screen: Vector2 = canvas * ExplorationScript.tile_center_world(tile)
-				if screen.x < 430.0 or screen.x > viewport_size.x - 24.0 \\
+				if screen.x < 430.0 or screen.x > viewport_size.x - 24.0 \
 						or screen.y < 100.0 or screen.y > viewport_size.y - 150.0:
 					continue
 				var payload: Dictionary = _controller.call("context_actions_at_screen", screen)
 				var target: Dictionary = payload.get("target", {}) as Dictionary
-				if str(target.get("kind", "")) == "tile" \\
-						and bool(target.get("visible", false)) and bool(target.get("walkable", false):
+				if str(target.get("kind", "")) == "tile" \
+						and bool(target.get("visible", false)) and bool(target.get("walkable", false)):
 					return tile
 	return Vector2i(-1, -1)
 
@@ -417,7 +417,7 @@ func _click_screen(point: Vector2, index: MouseButton) -> void:
 		event.button_index = index
 		event.pressed = bool(pressed)
 		if pressed:
-			event.button_mask = MOUSE_BUTTON_MASK_LEFT if index == MOUSE_BUTTON_LEFT \\
+			event.button_mask = MOUSE_BUTTON_MASK_LEFT if index == MOUSE_BUTTON_LEFT \
 				else MOUSE_BUTTON_MASK_RIGHT
 		get_viewport().push_input(event, true)
 
