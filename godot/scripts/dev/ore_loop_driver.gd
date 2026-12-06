@@ -1,5 +1,7 @@
 extends Node
 
+const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
+
 ## MVP-02B surface ore loop regression driver.
 ##
 ## Runs inside the real dev scene (real ChunkStreamer, ChunkView, OreView,
@@ -143,6 +145,8 @@ func _print_summary(tag: String) -> void:
 		lines += ("[PASS] " if bool(c.get("ok", false)) else "[FAIL] ") + str(k) + " " + str(c.get("detail", "")) + "\n"
 	print("[%s_CHECKS]\n%s" % [tag, lines])
 	print("[%s_RESULT] ok=%s passed=%d/%d mode=%s" % [tag, str(_report["ok"]), passed, total, _mode])
+	_report["_runner_exit_code"] = RegressionResultScript.finish(
+		total, passed, total - passed, bool(_report["ok"]))
 
 
 func _write_report(path: String) -> void:
@@ -1047,7 +1051,7 @@ func _run_full() -> void:
 	_report["ok"] = _all_checks_ok()
 	_write_report(REPORT_PATH)
 	_print_summary("MVP02B_ORE")
-	get_tree().quit()
+	get_tree().quit(int(_report.get("_runner_exit_code", 1)))
 
 
 ## --- restart: prepare / verify --------------------------------------------
@@ -1095,7 +1099,7 @@ func _run_prepare() -> void:
 	_report["ok"] = _all_checks_ok()
 	_write_report(RESTART_REPORT_PATH + ".prepare")
 	_print_summary("MVP02B_PREPARE")
-	get_tree().quit()
+	get_tree().quit(int(_report.get("_runner_exit_code", 1)))
 
 
 func _run_verify() -> void:
@@ -1138,7 +1142,7 @@ func _run_verify() -> void:
 	_report["ok"] = _all_checks_ok()
 	_write_report(RESTART_REPORT_PATH + ".verify")
 	_print_summary("MVP02B_VERIFY")
-	get_tree().quit()
+	get_tree().quit(int(_report.get("_runner_exit_code", 1)))
 
 
 ## --- startup with an unreadable / unmigratable v2 save ---------------------
@@ -1201,4 +1205,4 @@ func _run_broken_start() -> void:
 	_report["ok"] = _all_checks_ok()
 	_write_report(BROKEN_REPORT_PREFIX + _broken_kind + ".json")
 	_print_summary("MVP02B_BROKEN_START")
-	get_tree().quit()
+	get_tree().quit(int(_report.get("_runner_exit_code", 1)))
