@@ -246,19 +246,21 @@ run_missing_fixture_negative_control
 FAILED=$((FAILED + GUARD_FAILED))
 
 run eco_full no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=full --uf-mvp-hud
+ECO_FULL_INDEX=$((${#SUITE_STATUS[@]} - 1))
+ECO_FULL_STATUS="${SUITE_STATUS[$ECO_FULL_INDEX]}"
 run_fixture_preflight eco_legacy_fixtures eco_full "eco_legacy,eco_legacy_v2,eco_sparse,eco_bad_sparse,eco_bad_sparse_terrain"
 LAST_PREFLIGHT_INDEX=$((${#PREFLIGHT_STATUS[@]} - 1))
-if [ "${PREFLIGHT_STATUS[$LAST_PREFLIGHT_INDEX]}" = "PASS" ]; then
+if [ "$ECO_FULL_STATUS" = "PASS" ] && [ "${PREFLIGHT_STATUS[$LAST_PREFLIGHT_INDEX]}" = "PASS" ]; then
 	run eco_legacy no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=legacy --uf-mvp-hud --uf-save-slot=eco_legacy --uf-autoload-save
 else
-	block_suite eco_legacy "eco_full did not create all legacy fixtures"
+	block_suite eco_legacy "eco_full status=$ECO_FULL_STATUS; required legacy fixtures missing or invalid"
 fi
 run_fixture_preflight eco_broken_fixtures eco_full "eco_broken,eco_bad_mixed,eco_bad_version,eco_bad_generator"
 LAST_PREFLIGHT_INDEX=$((${#PREFLIGHT_STATUS[@]} - 1))
-if [ "${PREFLIGHT_STATUS[$LAST_PREFLIGHT_INDEX]}" = "PASS" ]; then
+if [ "$ECO_FULL_STATUS" = "PASS" ] && [ "${PREFLIGHT_STATUS[$LAST_PREFLIGHT_INDEX]}" = "PASS" ]; then
 	run eco_broken no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=broken --uf-mvp-hud --uf-save-slot=eco_broken --uf-autoload-save
 else
-	block_suite eco_broken "eco_full did not create all broken-save fixtures"
+	block_suite eco_broken "eco_full status=$ECO_FULL_STATUS; required broken-save fixtures missing or invalid"
 fi
 run eco_shot no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=shot --uf-mvp-hud --uf-eco-shot-prefix="$OUT/eco_"
 
