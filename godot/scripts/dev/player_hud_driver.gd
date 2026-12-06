@@ -126,6 +126,22 @@ func _run_wording_checks() -> void:
 		and PlayerTextScript.job_label({"job": "mine", "state": "working"}) == "Mining ore",
 		str(PlayerTextScript.job_label({"job": "build", "state": "working",
 			"building": "building:1", "building_type": "wood_wall"})))
+	var automatic_move: Dictionary = {"job": "", "state": "moving"}
+	var manual_move: Dictionary = {"job": "", "state": "manual moving"}
+	var idle: Dictionary = {"job": "", "state": "idle"}
+	_check("automatic_move_is_walking_not_idle",
+		PlayerTextScript.job_label(automatic_move) == "Walking"
+		and PlayerTextScript.colonist_detail(automatic_move).contains("on the way"),
+		PlayerTextScript.job_label(automatic_move))
+	_check("manual_move_is_walking_and_identified",
+		PlayerTextScript.job_label(manual_move) == "Walking"
+		and PlayerTextScript.colonist_detail(manual_move).contains("on the way")
+		and PlayerTextScript.colonist_detail(manual_move).contains("Manual move"),
+		PlayerTextScript.colonist_detail(manual_move))
+	_check("true_idle_remains_idle",
+		PlayerTextScript.job_label(idle) == "Idle"
+		and PlayerTextScript.colonist_detail(idle) == "",
+		PlayerTextScript.job_label(idle))
 	_check("site_status_is_plain",
 		PlayerTextScript.site_status("paused") == "Paused"
 		and PlayerTextScript.site_status("waiting for materials") == "Waiting for materials"
@@ -297,6 +313,113 @@ func _run_hud_checks() -> void:
 	_hud.call("toggle_help")
 	await _wait_frames(4)
 	_check("hud_help_closes", not bool(_hud.call("help_visible")), "closed")
+
+	# This path runs only in a real window. It sends mouse events through the
+	# production input route, not directly through command_selected_move().
+	await _run_manual_move_gui_check()
+
+
+## Issue #50: exercise the exact player path in a graphical run. The test
+## deselects Colonist0, left-clicks it again, then right-clicks visible empty
+## ground. The move must be reported while in flight and return to true Idle
+## after the target is reached. All jobs are disabled by the setup above.
+func _run_manual_move_gui_check() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var colonist: Node2D = _controller.get_node_or_null("Colonists/Colonist0") as Node2D
+	if colonist == null:
+		_check("issue50_gui_colonist_present", false, "Colonist0")
+		return
+	var start_tile: Vector2i = colonist.call("world_tile")
+	var goal_tile: Vector2i = _find_open_move_tile(start_tile)
+	_check("issue50_gui_open_move_goal_found", goal_tile != Vector2i(-1, -1), str(goal_tile))
+	if goal_tile == Vector2i(-1, -1):
+		return
+
+	# Start from Colonist1 so this cannot pass merely because setup already
+	# selected Colonist0: the pointer event must perform the selection.
+	_controller.call("select_colonist", 1)
+	var colonist_screen: Vector2 = get_viewport().get_canvas_transform() * colonist.global_position
+	_click_screen(colonist_screen, MOUSE_BUTTON_LEFT)
+	await _wait_frames(2)
+	_check("issue50_real_left_click_selects_colonist",
+		int(_controller.call("selected_colonist_index")) == 0,
+		"selected=%d" % int(_controller.call("selected_colonist_index")))
+
+	var goal_world: Vector2 = ExplorationScript.tile_center_world(goal_tile)
+	var goal_screen: Vector2 = get_viewport().get_canvas_transform() * goal_world
+	_click_screen(goal_screen, MOUSE_BUTTON_RIGHT)
+	var entered_manual_move: bool = await _wait_until(func() -> bool:
+		return _work_row(CARRIER).get("state", "") == "manual moving"
+	, 180)
+	_hud.call("refresh_now")
+	var moving_text: String = str(_hud.call("visible_text"))
+	_check("issue50_real_right_click_starts_manual_move", entered_manual_move,
+		str(_work_row(CARRIER)))
+	_check("issue50_gui_shows_walking_and_manual_move",
+		moving_text.contains("Walking") and moving_text.contains("Manual move"),
+		moving_text.replace("\\n", " | "))
+
+	var reached_goal: bool = await _wait_until(func() -> bool:
+		return not bool(colonist.get("has_move_target"))
+	, 2400)
+	_hud.call("refresh_now")
+	var final_row: Dictionary = _work_row(CARRIER)
+	var final_text: String = str(_hud.call("visible_text"))
+	_check("issue50_manual_move_returns_to_idle",
+		reached_goal and str(final_row.get("state", "")) == "idle"
+		and final_text.contains("Idle") and not final_text.contains("Walking"),
+		"reached=%s row=%s" % [str(reached_goal), str(final_row)])
+
+
+## Find a visible, walkable, unobstructed cell far enough away to keep the
+## intermediate movement state observable in the GUI test. The search reuses
+## navigation and the same screen-space target query as the production input.
+func _find_open_move_tile(start_tile: Vector2i) -> Vector2i:
+	var canvas: Transform2D = get_viewport().get_canvas_transform()
+	var viewport_size: Vector2 = get_viewport_rect().size
+	for radius in range(8, 25):
+		for dy in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var tile: Vector2i = start_tile + Vector2i(dx, dy)
+				if not bool(_controller.call("is_tile_walkable", tile)):
+					continue
+				var path: Dictionary = _controller.call("find_path", start_tile, tile)
+				if not bool(path.get("ok", false)):
+					continue
+				var screen: Vector2 = canvas * ExplorationScript.tile_center_world(tile)
+				if screen.x < 430.0 or screen.x > viewport_size.x - 24.0 \\
+						or screen.y < 100.0 or screen.y > viewport_size.y - 150.0:
+					continue
+				var payload: Dictionary = _controller.call("context_actions_at_screen", screen)
+				var target: Dictionary = payload.get("target", {}) as Dictionary
+				if str(target.get("kind", "")) == "tile" \\
+						and bool(target.get("visible", false)) and bool(target.get("walkable", false):
+					return tile
+	return Vector2i(-1, -1)
+
+
+func _work_row(colonist_id: String) -> Dictionary:
+	for row_v in (_controller.call("work_report") as Array):
+		var row: Dictionary = row_v as Dictionary
+		if str(row.get("id", "")) == colonist_id:
+			return row
+	return {}
+
+
+func _click_screen(point: Vector2, index: MouseButton) -> void:
+	for pressed in [true, false]:
+		var event: InputEventMouseButton = InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = index
+		event.pressed = bool(pressed)
+		if pressed:
+			event.button_mask = MOUSE_BUTTON_MASK_LEFT if index == MOUSE_BUTTON_LEFT \\
+				else MOUSE_BUTTON_MASK_RIGHT
+		get_viewport().push_input(event, true)
 
 
 # ------------------------------------------------------------------- helpers
