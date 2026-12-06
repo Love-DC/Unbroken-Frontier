@@ -1,5 +1,7 @@
 extends Node
 
+const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
+
 ## MVP-01 automated evidence driver.
 ## Runs a deterministic script inside the real Godot scene, exercising:
 ## selection, movement, three fog states, union of two colonists, negative
@@ -228,9 +230,16 @@ func _run_all() -> void:
 		var c: Dictionary = _report["checks"][k]
 		summary += ("[PASS] " if bool(c.get("ok", false)) else "[FAIL] ") + str(k) + " " + str(c.get("detail", "")) + "\n"
 	print("[MVP01_EVIDENCE]\n" + summary)
-	print("[MVP01_RESULT] ok=%s checks=%d" % [str(_report["ok"]), _report["checks"].size()])
+	var total: int = (_report["checks"] as Dictionary).size()
+	var passed: int = 0
+	for check_v in (_report["checks"] as Dictionary).values():
+		if bool((check_v as Dictionary).get("ok", false)):
+			passed += 1
+	var failed: int = total - passed
+	print("[MVP01_RESULT] ok=%s checks=%d" % [str(_report["ok"]), total])
 	print("[MVP01_REPORT] " + REPORT_PATH)
-	get_tree().quit()
+	var exit_code: int = RegressionResultScript.finish(total, passed, failed, bool(_report["ok"]))
+	get_tree().quit(exit_code)
 
 
 func _write_legacy_save() -> bool:
