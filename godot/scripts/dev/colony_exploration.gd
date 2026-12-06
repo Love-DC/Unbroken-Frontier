@@ -498,6 +498,11 @@ func save_blocked() -> bool:
 ## start_new_world: a loaded save brings its own settings and must not be
 ## overwritten by the scene's defaults.
 ##
+## Issue #52: a new world starts with ONE identity shared by every initial
+## colonist, never one identity per colonist. The player is meant to see that
+## work policy is a shared thing from the first frame, and the roster is where
+## they split it up if they want to.
+##
 ## List order becomes priority: first entry gets MIN_PRIORITY, each later one a
 ## step lower, clamped at MAX_PRIORITY. Equal priorities look harmless but are
 ## not: candidates of one rank are ordered by their target key and only the first
@@ -505,17 +510,22 @@ func save_blocked() -> bool:
 ## colonist chops twelve trees before a carried load is ever considered for the
 ## blueprint three tiles away.
 func _seed_new_game_jobs() -> void:
-	if new_game_jobs.is_empty() or work_settings == null:
+	if work_settings == null:
 		return
-	var ids: Array = colonist_ids()
-	for id_v in ids:
-		for i in new_game_jobs.size():
-			var job: String = str(new_game_jobs[i])
-			if not WorkSettingsScript.is_known_job(job):
-				continue
-			var priority: int = mini(
-				WorkSettingsScript.ENABLED_PRIORITY + i, WorkSettingsScript.MAX_PRIORITY)
-			work_settings.call("set_priority", str(id_v), job, priority)
+	var policy: Dictionary = {}
+	for i in new_game_jobs.size():
+		var job: String = str(new_game_jobs[i])
+		if not WorkSettingsScript.is_known_job(job):
+			continue
+		policy[job] = mini(
+			WorkSettingsScript.ENABLED_PRIORITY + i, WorkSettingsScript.MAX_PRIORITY)
+	# The identity exists even when the scene lists no default jobs: every
+	# colonist must belong to one, and an empty policy is a legal starting point
+	# ("nobody works until you assign something").
+	var profile_id: String = str(work_settings.call(
+		"seed_shared_profile", tr("Default"), colonist_ids(), policy))
+	if profile_id == "":
+		show_toast(PlayerTextScript.feedback(str(work_settings.get("last_error"))))
 
 
 func start_new_world(slot: String) -> bool:
@@ -754,15 +764,24 @@ func _adopt_work_settings(settings: Object) -> bool:
 	return true
 
 
-## Brings a decoded settings object into a state that is legal to save: a
-## version 1 (PR #9) index payload is converted with the current scene's stable
-## ids. Returns false when that conversion cannot be trusted.
+## Brings a decoded settings object into a state that is legal to save and to
+## schedule with. Two steps, in this order:
+##
+## 1. finalize_migration() turns anything older than v5 (per-colonist v2/v3/v4
+##    priorities, a v1 index list, or an absent payload) into one identity per
+##    current colonist. A real v5 payload is already finalized and this is a
+##    no-op.
+## 2. validate_against() proves the invariant the scheduler relies on: every
+##    colonist in this scene owns exactly one identity that exists. A v5 file
+##    that cannot describe everybody is corruption, and the load must fail
+##    instead of quietly handing out a default policy.
 func _prepare_work_settings(settings: Object) -> bool:
 	if settings == null or not settings.has_method("migration_pending"):
 		return false
-	if bool(settings.call("migration_pending")):
-		if not bool(settings.call("migrate_legacy_indices", _stable_ids())):
-			return false
+	if not bool(settings.call("finalize_migration", _stable_ids())):
+		return false
+	if not bool(settings.call("validate_against", _stable_ids())):
+		return false
 	return true
 
 
@@ -2049,9 +2068,48 @@ func set_work_priority(colonist_id: String, job: String, value: int) -> bool:
 		return false
 	if not bool(work_settings.call("set_priority", colonist_id, job, value)):
 		return false
-	if value <= 0:
-		_stop_job_for(colonist_id, job)
+	# The edit went into a shared identity, so it did not only change this
+	# colonist: every member that was working a now-disabled job has to stop and
+	# release its claim, otherwise the other members keep mining a job the
+	# player just switched off. Members whose job is still enabled are left
+	# alone by the guard inside _enforce_policy_of.
+	_enforce_policy_of(colonist_id)
+	_enforce_profile_policy(work_profile_of(colonist_id))
 	return true
+
+
+## Identity-first variant, used by the roster's identity editor.
+func set_work_profile_priority(profile_id: String, job: String, value: int) -> bool:
+	if work_settings == null:
+		return false
+	if not bool(work_settings.call("set_profile_priority", profile_id, job, value)):
+		return false
+	_enforce_profile_policy(profile_id)
+	return true
+
+
+## Issue #52: after a policy edit or a reassignment, every member whose CURRENT
+## automatic job is now switched off must let go of it and release its claim.
+## Members whose job is still enabled are deliberately left alone: a priority
+## change alone must never make an in-progress job thrash (SDD-01 §4), the new
+## level only matters at the next selection.
+func _enforce_profile_policy(profile_id: String) -> void:
+	for id_v in (work_settings.call("member_ids", profile_id) as Array):
+		_enforce_policy_of(str(id_v))
+
+
+func _enforce_policy_of(colonist_id: String) -> void:
+	if work_settings == null:
+		return
+	var assignment: Variant = _auto_assignments.get(colonist_id, null)
+	if assignment == null:
+		return
+	var job: String = str((assignment as Dictionary).get("job", ""))
+	if job == "":
+		return
+	if int(work_settings.call("job_priority", colonist_id, job)) > 0:
+		return
+	_stop_job_for(colonist_id, job)
 
 
 ## Turning a job off must not leave a colonist silently working it. Only the
@@ -2076,8 +2134,140 @@ func set_selected_work_priority(job: String, value: int) -> bool:
 	var id: String = str((_selected as Object).get("stable_id"))
 	if not set_work_priority(id, job, value):
 		return false
+	# SDD-01 §3.2 / acceptance #21: the existing hotkeys now edit a shared
+	# identity, so the feedback has to say which identity changed and how many
+	# colonists it affects. Without that a player reasonably assumes they only
+	# changed the one colonist they had selected.
+	show_toast(PlayerTextScript.priority_feedback(
+		work_profile_name(id), PlayerTextScript.job_name(job), value,
+		int(work_settings.call("member_count", work_profile_of(id)))))
 	_record_player_action("priority")
 	return true
+
+
+# ------------------------------------------------- shared work identities (#52)
+
+## One row per identity, for the roster panel and the tests. Sorted by the
+## settings object (profile id), which is stable across renames.
+func work_profile_report() -> Array:
+	var rows: Array = []
+	if work_settings == null:
+		return rows
+	for id_v in (work_settings.call("profile_ids") as Array):
+		var profile_id: String = str(id_v)
+		rows.append({
+			"id": profile_id,
+			"name": str(work_settings.call("profile_name", profile_id)),
+			"members": int(work_settings.call("member_count", profile_id)),
+			"member_ids": work_settings.call("member_ids", profile_id),
+			"policy": work_settings.call("profile_policy", profile_id),
+		})
+	return rows
+
+
+func work_profile_of(colonist_id: String) -> String:
+	if work_settings == null:
+		return ""
+	return str(work_settings.call("profile_of", colonist_id))
+
+
+func work_profile_name(colonist_id: String) -> String:
+	if work_settings == null:
+		return ""
+	return str(work_settings.call("profile_name", work_profile_of(colonist_id)))
+
+
+## Feedback shape for every identity operation: {ok, error, ...}. The UI never
+## has to guess why something was refused, and a refused operation changes
+## nothing.
+func create_work_profile(display_name: String) -> Dictionary:
+	if work_settings == null:
+		return {"ok": false, "error": "no work settings"}
+	var profile_id: String = str(work_settings.call("create_profile", display_name))
+	if profile_id == "":
+		return {"ok": false, "error": str(work_settings.get("last_error"))}
+	return {"ok": true, "id": profile_id,
+		"name": str(work_settings.call("profile_name", profile_id))}
+
+
+func rename_work_profile(profile_id: String, display_name: String) -> Dictionary:
+	if work_settings == null:
+		return {"ok": false, "error": "no work settings"}
+	var previous: String = str(work_settings.call("profile_name", profile_id))
+	if not bool(work_settings.call("rename_profile", profile_id, display_name)):
+		return {"ok": false, "error": str(work_settings.get("last_error"))}
+	return {"ok": true, "id": profile_id, "name": display_name,
+		"previous": previous,
+		"members": int(work_settings.call("member_count", profile_id))}
+
+
+func duplicate_work_profile(profile_id: String, display_name: String = "") -> Dictionary:
+	if work_settings == null:
+		return {"ok": false, "error": "no work settings"}
+	var copy_id: String = str(work_settings.call("duplicate_profile", profile_id, display_name))
+	if copy_id == "":
+		return {"ok": false, "error": str(work_settings.get("last_error"))}
+	return {"ok": true, "id": copy_id,
+		"name": str(work_settings.call("profile_name", copy_id))}
+
+
+func delete_work_profile(profile_id: String) -> Dictionary:
+	if work_settings == null:
+		return {"ok": false, "error": "no work settings"}
+	var name: String = str(work_settings.call("profile_name", profile_id))
+	var members: int = int(work_settings.call("member_count", profile_id))
+	if not bool(work_settings.call("delete_profile", profile_id)):
+		return {"ok": false, "error": str(work_settings.get("last_error")),
+			"name": name, "members": members}
+	return {"ok": true, "name": name}
+
+
+## Bulk assignment from the roster. Reassigning is immediate (SDD-01 §3.1): the
+## new policy is in force on the same frame, and any member whose current
+## automatic job the new identity does not allow stops and releases its claim.
+func assign_work_profile(ids: Array, profile_id: String) -> Dictionary:
+	if work_settings == null:
+		return {"ok": false, "error": "no work settings", "moved": 0}
+	# A bulk assignment is all-or-nothing, and only this scene knows who its
+	# colonists are: an id that is not one of them would otherwise get an
+	# assignment nobody can ever satisfy.
+	var known: Array = colonist_ids()
+	for id_v in ids:
+		if not known.has(str(id_v)):
+			return {"ok": false, "error": "unknown colonist '%s'" % str(id_v), "moved": 0}
+	var moved: int = int(work_settings.call("assign_many", ids, profile_id))
+	if moved < 0:
+		return {"ok": false, "error": str(work_settings.get("last_error")), "moved": 0}
+	for id_v in ids:
+		_enforce_policy_of(str(id_v))
+	return {"ok": true, "moved": moved, "id": profile_id,
+		"name": str(work_settings.call("profile_name", profile_id)),
+		"members": int(work_settings.call("member_count", profile_id))}
+
+
+## Test/setup hook: give every colonist a private copy of its current identity.
+## A new world deliberately starts with one shared identity, so a scene that
+## needs per-colonist policies (the older work suites) has to say so explicitly
+## instead of relying on a hidden private copy.
+func debug_split_profiles() -> int:
+	if work_settings == null:
+		return 0
+	var created: int = 0
+	for id_v in colonist_ids():
+		var id: String = str(id_v)
+		var current: String = work_profile_of(id)
+		if current == "":
+			continue
+		if int(work_settings.call("member_count", current)) <= 1:
+			continue
+		var copy_id: String = str(work_settings.call(
+			"duplicate_profile", current, str(work_settings.call("profile_name", current))))
+		if copy_id == "":
+			continue
+		if not bool(work_settings.call("assign", id, copy_id)):
+			continue
+		created += 1
+	return created
 
 
 func cycle_work_priority(colonist_id: String, job: String) -> int:
@@ -2126,6 +2316,10 @@ func work_report() -> Array:
 		rows.append({
 			"index": i,
 			"id": id,
+			# Issue #52: the card and the roster both name the shared identity this
+			# colonist belongs to, so "why is it not mining" has a visible answer.
+			"profile_id": work_profile_of(id),
+			"profile_name": work_profile_name(id),
 			"state": state,
 			"job": str(c.get("work_kind")) if has_work else str(assignment.get("job", "")),
 			"target": c.get("work_tile") if has_work else assignment.get("tile", Vector2i.ZERO),

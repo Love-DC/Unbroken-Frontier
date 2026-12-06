@@ -25,6 +25,10 @@ const ITEM_NAMES: Dictionary = {
 	"plant.material": "plant fibre",
 	"food.berry": "berries",
 }
+## The five ordinary work categories, in the order the identity editor cycles
+## them with J. Only these take priorities: eating, resting and health are needs,
+## not jobs (SDD-01 §3.5).
+const JOB_ORDER: Array = ["mining", "research", "chopping", "hauling", "construction"]
 const TECH_NAMES: Dictionary = {
 	"deep_drilling": "Deep Drilling",
 	"ground_penetrating_scanner": "Ground-Penetrating Scanner",
@@ -307,6 +311,7 @@ static func help_lines() -> Array:
 		"R: next research at the bench under the cursor",
 		"0-4: mining priority; Shift+0-4: research priority",
 		"H / C: toggle hauling / construction for the selected colonist",
+		"P: colonist roster and shared work identities",
 		"G: drop the carried stack at the colonist's tile",
 		"F: focus the selected colonist once",
 		"WASD / arrows: pan; middle drag: pan; wheel: zoom",
@@ -404,3 +409,67 @@ static func is_player_facing(text: String) -> bool:
 		if text.contains(str(marker)):
 			return false
 	return true
+
+
+# ------------------------------------------------- shared work identities (#52)
+
+## Readable name of a work category. The five ids are scheduling data; a player
+## reads "hauling", not "hauling" in English and 搬运 in Chinese.
+static func job_name(job: String) -> String:
+	return _t(job)
+
+
+## 0 is not a level, it is "off"; 1..4 are spoken as ranks rather than numbers so
+## the UI never looks like it disagrees with the scheduling order.
+static func priority_level(value: int) -> String:
+	match value:
+		0:
+			return _t("off")
+		1:
+			return _t("highest")
+		2:
+			return _t("high")
+		3:
+			return _t("low")
+		_:
+			return _t("lowest")
+
+
+## "Builder: mining highest (2 colonists)". The member count is the whole point
+## of the line: the player pressed a key while one colonist was selected, and the
+## change landed on a shared identity.
+static func priority_feedback(identity: String, job: String, value: int,
+		members: int) -> String:
+	return _t("%s: %s %s (%d colonists)") % [identity, job, priority_level(value), members]
+
+
+## One line of policy: "mining highest, hauling low" or "all off".
+static func policy_line(policy: Dictionary) -> String:
+	var jobs: Array = policy.keys()
+	jobs.sort()
+	var parts: Array = []
+	for job in jobs:
+		var value: int = int(policy[job])
+		if value <= 0:
+			continue
+		parts.append("%s %s" % [job_name(str(job)), priority_level(value)])
+	if parts.is_empty():
+		return _t("all off")
+	return ", ".join(parts)
+
+
+## Roster row: "[1] Colonist0   Builder   Mining ore". The bracket index is the
+## key the player presses, so the list doubles as its own legend.
+static func roster_row(index: int, colonist_id: String, identity: String,
+		activity: String, chosen: bool) -> String:
+	var mark: String = "*" if chosen else " "
+	return _t("[%d]%s %s   %s   %s") % [index + 1, mark, colonist_id, identity, activity]
+
+
+## Identity row: "[2] Builder  -  2 members  -  mining highest, hauling low".
+static func identity_row(index: int, display_name: String, members: int,
+		policy: Dictionary, chosen: bool) -> String:
+	var mark: String = ">" if chosen else " "
+	var count: String = _t("%d members") % members if members > 0 else _t("no members")
+	return _t("[%d]%s %s   %s   %s") % [index + 1, mark, display_name, count,
+		policy_line(policy)]

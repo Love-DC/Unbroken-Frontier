@@ -35,6 +35,20 @@ var _ground_label: Label = null
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _architect_panel: PanelContainer = null
+## Issue #52: colonist roster and shared work identities.
+var _roster_panel: PanelContainer = null
+var _roster_open: bool = false
+## "colonists" or "identities": which list the digit keys address.
+var _roster_focus: String = "colonists"
+## Colonist ids ticked for a bulk assignment. Cleared when the panel closes.
+var _roster_selection: Array = []
+## Highlighted identity in the identity list.
+var _roster_cursor: int = 0
+## Which job the 0-4 keys edit while the identity list has focus.
+var _roster_job_index: int = 0
+var _roster_feedback: String = ""
+var _rename_edit: LineEdit = null
+var _renaming: bool = false
 var _elapsed: float = 0.0
 var _guide_open: bool = false
 var _help_open: bool = false
@@ -107,6 +121,26 @@ func _ready() -> void:
 	_architect_panel.offset_right = 430
 	_architect_panel.offset_top = 96
 	_architect_panel.offset_bottom = 452
+	# The roster is the one panel big enough to need its own placement: it sits on
+	# the right so it does not cover the selected colonist card or the build menu.
+	_roster_panel = _make_panel("RosterPanel")
+	_roster_panel.anchor_left = 1.0
+	_roster_panel.anchor_right = 1.0
+	_roster_panel.anchor_top = 0.0
+	_roster_panel.anchor_bottom = 0.0
+	_roster_panel.offset_left = -620
+	_roster_panel.offset_right = -16
+	_roster_panel.offset_top = 96
+	_roster_panel.offset_bottom = 420
+	_rename_edit = LineEdit.new()
+	_rename_edit.theme = UI_THEME
+	_rename_edit.name = "RenameEdit"
+	_rename_edit.max_length = 64
+	_rename_edit.visible = false
+	_rename_edit.position = Vector2(16, 470)
+	_rename_edit.size = Vector2(320, 32)
+	_rename_edit.text_submitted.connect(_on_rename_submitted)
+	add_child(_rename_edit)
 	_fill_guide()
 	_fill_help()
 	_help_panel.visible = false
@@ -162,6 +196,23 @@ func _input(event: InputEvent) -> void:
 	var kb: InputEventKey = event as InputEventKey
 	if not kb.pressed or kb.echo:
 		return
+	# A rename field owns every key while it is open; Esc backs out of it without
+	# closing the panel the player was in the middle of.
+	if _renaming:
+		if kb.keycode == KEY_ESCAPE:
+			_cancel_rename()
+			get_viewport().set_input_as_handled()
+		return
+	if kb.keycode == KEY_P:
+		toggle_roster()
+		get_viewport().set_input_as_handled()
+		return
+	# Modal: while the roster is open nothing reaches the gameplay hotkeys, so
+	# editing an identity cannot also issue work orders.
+	if _roster_open:
+		press_roster_key(kb.keycode, kb.shift_pressed)
+		get_viewport().set_input_as_handled()
+		return
 	if kb.keycode == KEY_F1:
 		# Issue #32 review: the guide footer promises "F1: controls", so F1 must
 		# really show the controls instead of closing the guide and recording it
@@ -201,6 +252,8 @@ func _refresh() -> void:
 	(_architect_panel.get_node("Body") as Label).text = arch_text
 	_architect_panel.visible = arch_text != ""
 	_ground_label.text = _ground_text()
+	if _roster_open:
+		_fill_roster()
 	_colonist_label.visible = _colonist_label.text != ""
 	_sites_label.visible = _sites_label.text != ""
 	_ground_label.visible = _ground_label.text != ""
@@ -319,6 +372,9 @@ func _colonist_text() -> String:
 		if str(row.get("building", "")) != "" else {}
 	row["building_type"] = str(record.get("type", ""))
 	var lines: Array = ["%s  -  %s" % [selected, Text.job_label(row)]]
+	var identity: String = str(row.get("profile_name", ""))
+	if identity != "":
+		lines.append(tr("Identity: %s") % identity)
 	# MVP-04A: the selected colonist's satiety is a first-class player-facing
 	# value, read from the same authoritative row as the work state.
 	lines.append(tr("Food %d%%") % int(round(float(row.get("food", 100.0)))))
@@ -500,6 +556,8 @@ func visible_text() -> String:
 			parts.append(label.text)
 	if _architect_panel != null and _architect_panel.visible:
 		parts.append((_architect_panel.get_node("Body") as Label).text)
+	if _roster_open and _roster_panel != null:
+		parts.append(_roster_body_text())
 	if _guide_open and _guide_panel != null:
 		parts.append(_guide_body_text())
 	if _help_open and _help_panel != null:
@@ -578,6 +636,345 @@ func _write_step(step: int) -> void:
 		return
 	f.store_string(JSON.stringify(record, "  "))
 	f.close()
+
+
+# ------------------------------------------------- roster / identities (#52)
+
+## The roster is modal on purpose: while it is open the digits, letters and
+# arrows address the panel instead of work priorities and camera movement, so a
+# player editing an identity cannot accidentally order a colonist to mine.
+func roster_visible() -> bool:
+	return _roster_open
+
+
+## Test-facing: exactly the text the panel shows, built from the same state the
+## labels use.
+func roster_text() -> String:
+	return _roster_body_text()
+
+
+func roster_focus() -> String:
+	return _roster_focus
+
+
+func roster_selection() -> Array:
+	return _roster_selection.duplicate()
+
+
+func roster_cursor() -> int:
+	return _roster_cursor
+
+
+func roster_feedback() -> String:
+	return _roster_feedback
+
+
+func marked_job() -> String:
+	return str(Text.JOB_ORDER[_roster_job_index % Text.JOB_ORDER.size()])
+
+
+func toggle_roster() -> void:
+	if _roster_open:
+		close_roster()
+		return
+	if _controller == null or not _controller.has_method("work_profile_report"):
+		return
+	_roster_open = true
+	_roster_panel.visible = true
+	_roster_selection.clear()
+	_roster_focus = "colonists"
+	_roster_cursor = 0
+	_roster_feedback = ""
+	_fill_roster()
+
+
+func close_roster() -> void:
+	if _renaming:
+		_cancel_rename()
+	_roster_open = false
+	_roster_panel.visible = false
+	_roster_selection.clear()
+	_roster_feedback = ""
+
+
+## The whole keyboard contract of the panel, in one place so the driver exercises
+## the same code a player does.
+func press_roster_key(code: int, shift: bool) -> bool:
+	if not _roster_open:
+		return false
+	if code == KEY_ESCAPE or code == KEY_P:
+		close_roster()
+		return true
+	match code:
+		KEY_TAB:
+			_roster_focus = "identities" if _roster_focus == "colonists" else "colonists"
+			return true
+		KEY_UP:
+			_move_cursor(-1)
+			return true
+		KEY_DOWN:
+			_move_cursor(1)
+			return true
+		KEY_A:
+			_assign_selected()
+			return true
+		KEY_N:
+			_new_identity()
+			return true
+		KEY_E:
+			_begin_rename()
+			return true
+		KEY_D:
+			_duplicate_identity()
+			return true
+		KEY_X:
+			_delete_identity()
+			return true
+		KEY_J:
+			_roster_job_index = (_roster_job_index + 1) % Text.JOB_ORDER.size()
+			return true
+		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4:
+			if _roster_focus == "colonists":
+				_toggle_colonist(code - KEY_1)
+			else:
+				_set_level(code - KEY_0)
+			return true
+		KEY_KP_0, KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4:
+			if _roster_focus == "colonists":
+				_toggle_colonist(code - KEY_KP_1)
+			else:
+				_set_level(code - KEY_KP_0)
+			return true
+	return false
+
+
+func _toggle_colonist(index: int) -> void:
+	var ids: Array = _controller.call("colonist_ids") as Array
+	if index < 0 or index >= ids.size():
+		return
+	var id: String = str(ids[index])
+	if _roster_selection.has(id):
+		_roster_selection.erase(id)
+	else:
+		_roster_selection.append(id)
+	_fill_roster()
+
+
+func _move_cursor(delta: int) -> void:
+	var rows: Array = _controller.call("work_profile_report") as Array
+	if rows.is_empty():
+		return
+	_roster_cursor = clampi(_roster_cursor + delta, 0, rows.size() - 1)
+	_fill_roster()
+
+
+func _cursor_profile_id() -> String:
+	var rows: Array = _controller.call("work_profile_report") as Array
+	if rows.is_empty():
+		return ""
+	var index: int = clampi(_roster_cursor, 0, rows.size() - 1)
+	return str((rows[index] as Dictionary).get("id", ""))
+
+
+func _assign_selected() -> void:
+	if _roster_selection.is_empty():
+		_roster_feedback = tr("Select at least one colonist first")
+		_fill_roster()
+		return
+	var profile_id: String = _cursor_profile_id()
+	if profile_id == "":
+		_roster_feedback = tr("No identity selected")
+		_fill_roster()
+		return
+	var result: Dictionary = _controller.call("assign_work_profile",
+		_roster_selection.duplicate(), profile_id) as Dictionary
+	if not bool(result.get("ok", false)):
+		_roster_feedback = Text.feedback(str(result.get("error", "")))
+	else:
+		_roster_feedback = tr("Assigned %d colonists to %s") % [
+			int(result.get("moved", 0)), str(result.get("name", ""))]
+		_roster_selection.clear()
+	_fill_roster()
+
+
+func _new_identity() -> void:
+	var name: String = tr("Default")
+	var count: int = (_controller.call("work_profile_report") as Array).size()
+	var result: Dictionary = _controller.call("create_work_profile",
+		"%s %d" % [name, count + 1]) as Dictionary
+	if not bool(result.get("ok", false)):
+		_roster_feedback = Text.feedback(str(result.get("error", "")))
+		_fill_roster()
+		return
+	_roster_focus = "identities"
+	var rows: Array = _controller.call("work_profile_report") as Array
+	for i in rows.size():
+		if str((rows[i] as Dictionary).get("id", "")) == str(result.get("id", "")):
+			_roster_cursor = i
+			break
+	_roster_feedback = tr("Created %s") % str(result.get("name", ""))
+	_fill_roster()
+
+
+## Renaming is the one action that needs free text, so it uses a real LineEdit
+## instead of inventing a letter-by-letter editor.
+func _begin_rename() -> void:
+	var profile_id: String = _cursor_profile_id()
+	if profile_id == "":
+		return
+	_renaming = true
+	_rename_edit.text = ""
+	for row_v in (_controller.call("work_profile_report") as Array):
+		var row: Dictionary = row_v as Dictionary
+		if str(row.get("id", "")) == profile_id:
+			_rename_edit.text = str(row.get("name", ""))
+			break
+	_rename_edit.visible = true
+	_rename_edit.grab_focus()
+	_rename_edit.select_all()
+	_fill_roster()
+
+
+func _on_rename_submitted(value: String) -> void:
+	if not _renaming:
+		return
+	var profile_id: String = _cursor_profile_id()
+	_renaming = false
+	_rename_edit.visible = false
+	_rename_edit.release_focus()
+	if profile_id == "":
+		_fill_roster()
+		return
+	var result: Dictionary = _controller.call("rename_work_profile", profile_id, value) as Dictionary
+	if not bool(result.get("ok", false)):
+		_roster_feedback = Text.feedback(str(result.get("error", "")))
+	else:
+		_roster_feedback = tr("Renamed to %s") % str(result.get("name", ""))
+	_fill_roster()
+
+
+func _cancel_rename() -> void:
+	_renaming = false
+	_rename_edit.visible = false
+	_rename_edit.release_focus()
+	_fill_roster()
+
+
+func _duplicate_identity() -> void:
+	var profile_id: String = _cursor_profile_id()
+	if profile_id == "":
+		return
+	var result: Dictionary = _controller.call("duplicate_work_profile", profile_id) as Dictionary
+	if not bool(result.get("ok", false)):
+		_roster_feedback = Text.feedback(str(result.get("error", "")))
+	else:
+		_roster_feedback = tr("Duplicated as %s") % str(result.get("name", ""))
+		_roster_focus = "identities"
+		var rows: Array = _controller.call("work_profile_report") as Array
+		for i in rows.size():
+			if str((rows[i] as Dictionary).get("id", "")) == str(result.get("id", "")):
+				_roster_cursor = i
+				break
+	_fill_roster()
+
+
+func _delete_identity() -> void:
+	var profile_id: String = _cursor_profile_id()
+	if profile_id == "":
+		return
+	var result: Dictionary = _controller.call("delete_work_profile", profile_id) as Dictionary
+	if not bool(result.get("ok", false)):
+		_roster_feedback = tr("Cannot delete %s: %d members") % [
+			str(result.get("name", "")), int(result.get("members", 0))]
+	else:
+		_roster_feedback = tr("%s deleted") % str(result.get("name", ""))
+		var rows: Array = _controller.call("work_profile_report") as Array
+		_roster_cursor = clampi(_roster_cursor, 0, maxi(rows.size() - 1, 0))
+	_fill_roster()
+
+
+func _set_level(level: int) -> void:
+	var profile_id: String = _cursor_profile_id()
+	if profile_id == "":
+		return
+	var job: String = marked_job()
+	if not bool(_controller.call("set_work_profile_priority", profile_id, job, level)):
+		_roster_feedback = Text.feedback(str(_settings_error()))
+	else:
+		_roster_feedback = tr("%s: %s %s (%d colonists)") % [
+			_staring_name(profile_id), Text.job_name(job), Text.priority_level(level),
+			_member_count(profile_id)]
+	_fill_roster()
+
+
+func _settings_error() -> String:
+	var settings: Object = _controller.call("work_settings_object") \
+		if _controller.has_method("work_settings_object") else null
+	return str(settings.get("last_error")) if settings != null else ""
+
+
+func _staring_name(profile_id: String) -> String:
+	for row_v in (_controller.call("work_profile_report") as Array):
+		var row: Dictionary = row_v as Dictionary
+		if str(row.get("id", "")) == profile_id:
+			return str(row.get("name", ""))
+	return ""
+
+
+func _member_count(profile_id: String) -> int:
+	for row_v in (_controller.call("work_profile_report") as Array):
+		var row: Dictionary = row_v as Dictionary
+		if str(row.get("id", "")) == profile_id:
+			return int(row.get("members", 0))
+	return 0
+
+
+func _fill_roster() -> void:
+	if _roster_panel == null:
+		return
+	(_roster_panel.get_node("Body") as Label).text = _roster_body_text()
+
+
+func _roster_body_text() -> String:
+	if _controller == null or not _controller.has_method("work_profile_report"):
+		return ""
+	var ids: Array = _controller.call("colonist_ids") as Array
+	var profiles: Array = _controller.call("work_profile_report") as Array
+	var activity: Dictionary = {}
+	for entry_v in (_controller.call("work_report") as Array):
+		var entry: Dictionary = entry_v as Dictionary
+		activity[str(entry.get("id", ""))] = Text.job_label(entry)
+	var lines: Array = []
+	lines.append(tr("COLONISTS") + "   " + tr("P: colonist roster"))
+	for i in ids.size():
+		var id: String = str(ids[i])
+		var identity: String = str(_controller.call("work_profile_name", id))
+		if identity == "":
+			identity = tr("no identity")
+		lines.append(Text.roster_row(i, id, identity,
+			str(activity.get(id, "")), _roster_selection.has(id)))
+	if _roster_selection.is_empty():
+		lines.append(tr("Select at least one colonist first"))
+	else:
+		lines.append(tr("%d selected") % _roster_selection.size())
+	lines.append("")
+	lines.append(tr("WORK IDENTITIES"))
+	for i in profiles.size():
+		var row: Dictionary = profiles[i] as Dictionary
+		lines.append(Text.identity_row(i, str(row.get("name", "")),
+			int(row.get("members", 0)), row.get("policy", {}) as Dictionary,
+			i == _roster_cursor))
+	lines.append(tr("Shared identity - edits affect every member"))
+	lines.append("%s: %s" % [tr("Job"), Text.job_name(marked_job())])
+	lines.append("")
+	if _roster_feedback != "":
+		lines.append(_roster_feedback)
+	var footer: String = tr("A: assign   N: new   E: rename   D: copy   X: delete")
+	if _roster_focus == "identities":
+		footer = tr("0-4: level   J: job") + "   " + footer
+	lines.append(footer)
+	lines.append(tr("Tab: colonists / identities") + "   " + tr("Esc: close"))
+	return "\n".join(lines)
 
 
 # -------------------------------------------------------------------- layout

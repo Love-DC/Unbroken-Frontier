@@ -173,3 +173,40 @@ berry target was lost,berry target was lost,浆果目标已失效,漿果目標�
 ate berries,ate berries,吃了浆果,吃了漿果,a mangé des baies
 "Energy %d%%","Energy %d%%","精力 %d%%","精力 %d%%","Énergie %d%%"
 Resting,Resting,正在休息,正在休息,Se repose
+mining,mining,采矿,採礦,extraction
+research,research,研究,研究,recherche
+chopping,chopping,砍伐,砍伐,abattage
+hauling,hauling,搬运,搬運,transport
+construction,construction,建造,建造,construction
+off,off,关闭,關閉,désactivé
+highest,highest,最高,最高,la plus haute
+high,high,高,高,haute
+low,low,低,低,basse
+lowest,lowest,最低,最低,la plus basse
+Default,Default,默认身份,預設身分,Identité par défaut
+%s: %s %s (%d colonists),%s: %s %s (%d colonists),%s：%s %s（%d 名成员）,%s：%s %s（%d 名成員）,%s : %s %s (%d colons)
+[%d]%s %s   %s   %s,[%d]%s %s   %s   %s,[%d]%s %s   %s   %s,[%d]%s %s   %s   %s,[%d]%s %s   %s   %s
+%d members,%d members,%d 名成员,%d 名成員,%d membres
+no members,no members,暂无成员,暫無成員,aucun membre
+COLONISTS,COLONISTS,殖民者,殖民者,COLONS
+WORK IDENTITIES,WORK IDENTITIES,工作身份,工作身分,IDENTITÉS DE TRAVAIL
+Shared identity - edits affect every member,Shared identity - edits affect every member,共享身份——修改会影响全部成员,共享身分——修改會影響全部成員,Identité partagée - les modifications touchent tous les membres
+Assigned %d colonists to %s,Assigned %d colonists to %s,已将 %d 名殖民者分配到 %s,已將 %d 名殖民者分配到 %s,%d colons affectés à %s
+Created %s,Created %s,已创建 %s,已建立 %s,%s créé
+Renamed to %s,Renamed to %s,已重命名为 %s,已重新命名為 %s,Renommé en %s
+Duplicated as %s,Duplicated as %s,已复制为 %s,已複製為 %s,Copié en %s
+%s deleted,%s deleted,已删除 %s,已刪除 %s,%s supprimé
+Cannot delete %s: %d members,Cannot delete %s: %d members,无法删除 %s：还有 %d 名成员,無法刪除 %s：還有 %d 名成員,Impossible de supprimer %s : %d membres
+Select at least one colonist first,Select at least one colonist first,请先选择至少一名殖民者,請先選擇至少一名殖民者,Sélectionnez d'abord au moins un colon
+No identity selected,No identity selected,未选中身份,未選取身分,Aucune identité sélectionnée
+P: colonist roster,P: colonist roster,P：殖民者名册,P：殖民者名冊,P : liste des colons
+Tab: colonists / identities,Tab: colonists / identities,Tab：殖民者 / 身份,Tab：殖民者 / 身分,Tab : colons / identités
+A: assign   N: new   E: rename   D: copy   X: delete,A: assign   N: new   E: rename   D: copy   X: delete,A：分配   N：新建   E：重命名   D：复制   X：删除,A：分配   N：新建   E：重新命名   D：複製   X：刪除,A : affecter   N : nouveau   E : renommer   D : copier   X : supprimer
+0-4: level   J: job,0-4: level   J: job,0-4：档位   J：工作类别,0-4：檔位   J：工作類別,0-4 : niveau   J : métier
+New name,New name,新名称,新名稱,Nouveau nom
+Enter: confirm   Esc: cancel,Enter: confirm   Esc: cancel,Enter：确认   Esc：取消,Enter：確認   Esc：取消,Entrée : valider   Échap : annuler
+Esc: close,Esc: close,Esc：关闭,Esc：關閉,Échap : fermer
+no identity,no identity,无身份,無身分,aucune identité
+%d selected,%d selected,已选 %d 名,已選 %d 名,%d sélectionné(s)
+Job,Job,工作类别,工作類別,Métier
+Identity: %s,Identity: %s,身份：%s,身分：%s,Identité : %s
