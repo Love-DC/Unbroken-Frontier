@@ -1,7 +1,7 @@
 # Unbroken Frontier — Visual Development Brief
 
-**Status:** GPT visual-development proposal; not an approved replacement for the current art-direction decision.  
-**Research baseline:** `main @ 39377a3e212d38ac874cc45f685f32f72940071e` (checked 2026-12-06).  
+**Status:** GPT visual-development proposal for the approved 2D route; sub-style recommendation remains subject to product-owner confirmation.  
+**Research baseline:** `main @ aac4fc9c20de7555531aed4a97b6e0d6597bacb2` (checked 2026-12-07).  
 **Related:** [Issue #31](https://github.com/Love-DC/Unbroken-Frontier/issues/31) · [ART_DIRECTION_RESEARCH.md](ART_DIRECTION_RESEARCH.md) · [PR #45](https://github.com/Love-DC/Unbroken-Frontier/pull/45)
 
 This document turns the cross-genre reference research into a practical visual-development brief. It is not an asset-production task list and does not change the approved rendering direction.
@@ -16,7 +16,7 @@ This document turns the cross-genre reference research into a practical visual-d
 - The world simulation, tile coordinates, chunk streaming, fog, pathfinding and saves are currently built around a square orthogonal grid.
 - The active Godot scene is a 2D `Node2D` world with a `Camera2D`, `TileMapLayer` terrain, separate overlay layers for ore / plants / trees, and separate item / building / colonist / UI layers.
 - World tiles currently use a 16-world-unit grid. The terrain atlas is 16×16 px per tile and `ChunkView` sets nearest-neighbour filtering.
-- The existing project art decision (Issue #31, comment 7404442516 and follow-up comments) is a hand-painted/detailed orthogonal top-down 2D direction; it explicitly rejects diamond-isometric projection and a 2.5D scene at that time.
+- The current product decision (Issue #31, latest 2026-12-07 decision record) is to continue with high-readability, hand-painted orthogonal top-down 2D; 2.5D is deferred until player feedback or playtesting identifies a concrete limitation worth its added cost.
 - The user likes a dusk atmosphere, but the world must not be limited to an orange filter.
 - The user wants a systemic art upgrade, with one asset category presented and approved before moving on to the next category.
 
@@ -24,7 +24,7 @@ This document turns the cross-genre reference research into a practical visual-d
 
 - Visual language candidate: **Painterly Stylized Naturalism / 风格化绘画自然主义**.
 - Mood identity: **暮色边疆 / A Frontier at Dusk**.
-- Rendering approach to test first: keep the same visual language and compare high-quality 2D orthographic against stylized 2.5D orthographic presentation.
+- Current rendering route: high-quality orthogonal 2D. Compare visual languages and asset treatments within this 2D route; do not treat 2.5D as a current A/B candidate.
 - No 2.5D migration, camera projection change, grid change, art import change or asset replacement is approved by this document.
 
 The distinction matters: an artistic direction describes what the player sees; a rendering route describes how the engine produces it. They must not be decided as if they were the same choice.
@@ -131,7 +131,7 @@ The exact tile/atlas representation should be selected after seeing it in the cu
 
 ### Dusk as a signature condition, not the only condition
 
-The preferred target moment is late afternoon moving toward dusk. Firewatch is a strong reference for a warm-light / cool-shadow relationship; DREDGE shows how a small pool of local light can make a settlement or dock feel safe against a more uncertain environment. Neither should be copied literally.
+The preferred target moment is late afternoon moving toward dusk. Firewatch is a strong reference for a warm-light / cool-shadow relationship; DREDGE provides a useful reference for how a small pool of local light can make a settlement or dock feel safe against a more uncertain environment; borrow the colour and composition idea, not its 3D rendering route. Neither should be copied literally.
 
 | Condition | Main relationship | Intended feeling |
 |---|---|---|
@@ -196,54 +196,48 @@ The normal-play view is the highest-priority acceptance view. The close view mus
 
 ---
 
-## 7. 2D and 2.5D should be compared fairly
+## 7. Compare visual languages within the approved 2D route
 
-Use the same art statement, composition, asset categories, lighting mood and camera framing. Only the rendering treatment changes.
+The current production baseline is high-readability orthogonal top-down 2D. The meaningful comparison is between 2D art treatments, using the same scene composition, logical grid, camera and gameplay interactions.
 
-### A. High-quality orthogonal 2D
+### A. Painterly stylized naturalism
 
-Possible ingredients:
+- Hand-painted surface texture with material-specific brushwork rather than uniformly noisy overlays.
+- Natural but designed silhouettes for trees, shrubs, rocks, ground clutter and terrain edges.
+- Controlled value grouping: broad biome shapes first, object silhouettes second, small material details last.
+- Soft local shadows and restrained 2D lighting to add separation without hiding gameplay information.
 
-- hand-painted, multi-resolution sprites rather than treating 16×16 pixels as the final artwork limit;
-- layered terrain, transition tiles, decals and object sprites;
-- controlled 2D lighting and shadows;
-- separate background / midground / gameplay / foreground layers;
-- hand-authored occlusion and tree cutaway rules.
+### B. Storybook painted illustration
 
-Godot 4.7 provides `CanvasModulate`, `PointLight2D`, `DirectionalLight2D` and `LightOccluder2D` for 2D lighting and shadow effects. This means a visually ambitious 2D route should be explored before assuming 3D is required.  
+- More expressive hand-drawn silhouettes, softer brush edges and stronger colour grouping.
+- Slightly simplified materials with a warmer, more authored emotional character.
+- Use as a visual influence for characters, foliage and settlement life; keep interactive boundaries crisp.
+
+### C. Graphic stylized naturalism
+
+- Strong object silhouettes, deliberate material planes and limited texture detail.
+- Clear separation between terrain, foliage, colonists, items and buildings.
+- Use as a control for normal/far zoom readability and for UI-adjacent objects.
+
+### Recommended working direction (GPT proposal)
+
+Start with A as the primary candidate, while borrowing B's warmth and C's clarity. This is a proposal for the first art pilot, not an additional confirmed product decision. Test it with actual sprite assets in the formal game scene before expanding the art family.
+
+The current 2D route can use Godot 4.7's CanvasModulate, PointLight2D, DirectionalLight2D and LightOccluder2D where useful. Lighting remains subordinate to silhouette readability and fog-of-war visibility.  
 Official documentation: [Godot 4.7 — 2D lights and shadows](https://docs.godotengine.org/en/4.7/tutorials/2d/2d_lights_and_shadows.html)
 
-### B. Stylized 2.5D with an orthographic camera
+### Zoom and production criteria
 
-Possible ingredients:
+| Criterion | Required result |
+|---|---|
+| Normal management zoom | Colonists, item types, building state, resources and corruption boundary are immediately legible |
+| Close zoom | Brushwork, material, foliage structure and character action reward inspection without revealing sprite seams |
+| Far zoom | Biome masses, forest edges, colony footprint and corruption remain recognizable; small details simplify rather than turn into noise |
+| Fog / occlusion | Unexplored information never leaks; trees and objects do not hide essential interaction targets |
+| Asset reuse | Every sprite has a stable pivot, transparent safety margin, world-space size and documented import settings |
+| Mobile cost | Texture memory, overdraw, filtering and redraw cost remain bounded on the actual target device |
 
-- 3D terrain and structures with painted / hand-authored materials;
-- stylized tree canopies and trunks;
-- fixed orthographic camera with a slight elevation, subject to preserving the readable square-grid layout;
-- baked or carefully limited real-time lighting;
-- 2D simulation and player UI retained above / alongside the visual world.
-
-The benefit to test is the additional volume, cast shadows, material response and spatial depth. The risks to test are screen-to-world picking, grid alignment, foliage occlusion, chunk streaming, transparency sorting and mobile performance.
-
-Godot 4.7 provides mesh LOD; its documentation identifies LOD and occlusion culling as important 3D optimization tools. The general 3D performance guide also warns that transparent objects are costly to sort and that distant objects should use lower-detail representations.  
-Official documentation: [Godot 4.7 — Mesh LOD](https://docs.godotengine.org/en/4.7/tutorials/3d/mesh_lod.html) · [Optimizing 3D performance](https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html)
-
-### Comparison matrix
-
-| Criterion | 2D orthogonal | 2.5D orthographic |
-|---|---|---|
-| Preserve current world / picking / fog architecture | Lower integration risk | Requires a new visual projection and picking bridge |
-| Hand-painted look | Strong, controllable | Strong if the materials and lighting are art-directed |
-| Cast shadows / volume | Authored or 2D-light simulated | Natural 3D volume and shadows |
-| Dense forest readability | Needs explicit layering / transparency rules | Needs depth sorting / cutaway / occlusion rules |
-| Infinite world | Naturally maps to current chunk TileMaps | Requires chunked 3D visuals, visibility and LOD policy |
-| Asset production | 2D paintings / sprites / atlases | Models, materials, textures and LOD variants |
-| Mobile risk | Usually easier to bound | Must be measured on target hardware |
-| Main risk | Flatness / repeated tile appearance | Technical scope and visual clutter |
-
-**Important:** this comparison is about implementation and production cost, not an artistic-quality ranking. The visual target can be excellent in either route.
-
----
+A 2.5D route is not part of this production task. Revisit it only if later player feedback or playtesting identifies a specific visual limitation the 2D route cannot reasonably solve.
 
 ## 8. Current project implications
 
@@ -254,7 +248,7 @@ Code and asset metadata checked on main show several specific constraints:
 - The current tree and plant views generate their atlases in code. Those images are deliberately simple placeholders, not the final visual direction.
 - Buildings have separate PNG source art, but the current documented import/render sizing differs from the terrain atlas path.
 - `PlayerHUD` is a CanvasLayer and should remain visually independent from the world-rendering experiment.
-- The simulation and visual rendering are not yet abstracted as independent render backends; treating a 2.5D port as a simple asset swap would understate the work.
+- The current visual representation is distributed across existing TileMapLayer and Node2D views; production assets should integrate with these existing view layers rather than introduce a new rendering backend.
 
 ### The resolution issue
 
@@ -286,7 +280,7 @@ Pass condition: the proposed identity is understood and accepted before asset pr
 
 Deliver the same benchmark scene in two render treatments:
 - 2D orthogonal;
-- stylized 2.5D orthographic.
+- current high-readability orthogonal 2D.
 
 Each must use the same content, composition and visual pillars. Do not present unrelated images as an A/B comparison.
 
@@ -363,7 +357,7 @@ The visual target is not complete until these samples work together in the actua
 These are legitimate future decisions, but none needs to be pushed onto the user as a technical questionnaire:
 
 - precise camera elevation and zoom range;
-- 2D versus 2.5D rendering;
+- differences between the approved 2D visual-language candidates;
 - final source resolutions and filtering;
 - precise palette values;
 - final material / brush treatment;
