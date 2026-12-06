@@ -195,6 +195,10 @@ block_suite() { # record a dependent suite not started because its producer fixt
 	printf '[BLOCKED] %s: %s\n' "$name" "$reason"
 }
 
+fixture_dependency_ready() { # <producer-suite-status> <fixture-preflight-status>
+	[ "$1" = "PASS" ] && [ "$2" = "PASS" ]
+}
+
 run_fixture_preflight() { # <name> <producer-id> <comma-separated slots>
 	local name="$1" producer="$2" slots="$3"
 	local code=0 result_ok=0 status="FAIL"
@@ -241,6 +245,30 @@ run_missing_fixture_negative_control() {
 	fi
 }
 
+GUARD_TOTAL=$((GUARD_TOTAL + 1))
+if fixture_dependency_ready "FAIL" "PASS"; then
+	GUARD_FAILED=$((GUARD_FAILED + 1))
+	printf '[FAIL] stale existing files bypassed a failed fixture producer\n'
+else
+	printf '[PASS] failed fixture producer blocks consumers even when old files exist\n'
+fi
+
+GUARD_TOTAL=$((GUARD_TOTAL + 1))
+if fixture_dependency_ready "PASS" "FAIL"; then
+	GUARD_FAILED=$((GUARD_FAILED + 1))
+	printf '[FAIL] missing fixture passed dependency gate\n'
+else
+	printf '[PASS] missing fixture blocks consumers\n'
+fi
+
+GUARD_TOTAL=$((GUARD_TOTAL + 1))
+if fixture_dependency_ready "PASS" "PASS"; then
+	printf '[PASS] successful producer and fixture preflight allow consumer\n'
+else
+	GUARD_FAILED=$((GUARD_FAILED + 1))
+	printf '[FAIL] valid fixture dependency was rejected\n'
+fi
+
 run_contract_selftests
 run_missing_fixture_negative_control
 FAILED=$((FAILED + GUARD_FAILED))
@@ -250,14 +278,14 @@ ECO_FULL_INDEX=$((${#SUITE_STATUS[@]} - 1))
 ECO_FULL_STATUS="${SUITE_STATUS[$ECO_FULL_INDEX]}"
 run_fixture_preflight eco_legacy_fixtures eco_full "eco_legacy,eco_legacy_v2,eco_sparse,eco_bad_sparse,eco_bad_sparse_terrain"
 LAST_PREFLIGHT_INDEX=$((${#PREFLIGHT_STATUS[@]} - 1))
-if [ "$ECO_FULL_STATUS" = "PASS" ] && [ "${PREFLIGHT_STATUS[$LAST_PREFLIGHT_INDEX]}" = "PASS" ]; then
+if fixture_dependency_ready "$ECO_FULL_STATUS" "${PREFLIGHT_STATUS[$LAST_PREFLIGHT_INDEX]}"; then
 	run eco_legacy no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=legacy --uf-mvp-hud --uf-save-slot=eco_legacy --uf-autoload-save
 else
 	block_suite eco_legacy "eco_full status=$ECO_FULL_STATUS; required legacy fixtures missing or invalid"
 fi
 run_fixture_preflight eco_broken_fixtures eco_full "eco_broken,eco_bad_mixed,eco_bad_version,eco_bad_generator"
 LAST_PREFLIGHT_INDEX=$((${#PREFLIGHT_STATUS[@]} - 1))
-if [ "$ECO_FULL_STATUS" = "PASS" ] && [ "${PREFLIGHT_STATUS[$LAST_PREFLIGHT_INDEX]}" = "PASS" ]; then
+if fixture_dependency_ready "$ECO_FULL_STATUS" "${PREFLIGHT_STATUS[$LAST_PREFLIGHT_INDEX]}"; then
 	run eco_broken no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=broken --uf-mvp-hud --uf-save-slot=eco_broken --uf-autoload-save
 else
 	block_suite eco_broken "eco_full status=$ECO_FULL_STATUS; required broken-save fixtures missing or invalid"
