@@ -438,9 +438,23 @@ func _run_input_isolation_checks() -> void:
 
 ## The first round dispatched mouse isolation from the panel rect only, so a
 ## wheel tick or a right/middle click that landed ON a real menu Button was
-## treated as "over a Button" and passed through to the world camera. Hover the
-## pointer onto an actual Button and fire every non-left button there.
+## treated as "over a Button" and passed through to the world camera. Point the
+## cursor at an actual Button and fire every non-left button there, including a
+## full middle-button drag (press -> motion with `relative` -> release), which is
+## what `_unhandled_input()` turns into a `pan_camera()` move.
 func _run_button_mouse_leak_checks() -> void:
+	# Sensitivity control first: the very same drag injected over open ground MUST
+	# pan Camera2D, otherwise "no pan over the menu Button" would prove nothing
+	# about the probe and everything about a dead test.
+	await _focus_tile(_empty_tile, 5.0)
+	var ground: Vector2 = _tile_screen(_empty_tile)
+	var control_before: String = str(_controller.call("camera_position"))
+	_middle_drag_at(ground, Vector2(60.0, 40.0))
+	await _wait_frames(4)
+	_check("middle_drag_probe_is_sensitive",
+		str(_controller.call("camera_position")) != control_before,
+		"pos %s -> %s" % [control_before, str(_controller.call("camera_position"))])
+
 	await _focus_tile(BENCH_TILE, 5.0)
 	_click_tile(BENCH_TILE, MOUSE_BUTTON_RIGHT)
 	await _wait_frames(4)
@@ -452,20 +466,59 @@ func _run_button_mouse_leak_checks() -> void:
 		return
 	var button: Button = rows.get_child(0) as Button
 	var centre: Vector2 = button.global_position + button.size * 0.5
+	var button_rect: Rect2 = button.get_global_rect()
+	var menu_rect: Rect2 = _hud.call("context_menu_rect") as Rect2
+	# Where the "hit" comes from matters for the evidence: the headless viewport is
+	# 64x64, so a point can only be inside the Button *rectangle* there. Real GUI
+	# hit-testing is asserted below only when a real viewport exists.
+	print("[UX01_BTN] hit_test=%s view=%s button=%s centre=%s menu=%s" % [
+		"gui" if _graphical else "synthetic-rect",
+		str(get_viewport().get_visible_rect().size), str(button_rect), str(centre),
+		str(menu_rect)])
+	_check("button_centre_is_inside_button_rect",
+		button_rect.has_point(centre) and menu_rect.has_point(centre),
+		"centre=%s button=%s menu=%s" % [str(centre), str(button_rect), str(menu_rect)])
+	if _graphical:
+		_hover_at(centre)
+		await _wait_frames(2)
+		var hovered: Control = get_viewport().gui_get_hovered_control()
+		_check("button_centre_is_real_gui_hit", hovered == button,
+			hovered.name if hovered != null else "none")
+
 	var before: Dictionary = _world_snapshot()
 	var zoom_before: String = str(_controller.call("camera_zoom"))
 	var pos_before: String = str(_controller.call("camera_position"))
-	print("[UX01_BTN] button=%s centre=%s menu=%s" % [str(button.get_global_rect()),
-		str(centre), str(_hud.call("context_menu_rect"))])
 
-	# Wheel both ways, then right and middle click, all dead centre on a Button.
+	# The middle drag goes FIRST, from a clean menu state: a leaked wheel tick or
+	# right click can re-anchor the camera (and a leaked right click re-opens the
+	# menu over a different tile), which would invalidate the Button rect this
+	# drag is aimed at. Capture the camera immediately before the drag so the
+	# assertion is attributable to the drag alone.
+	var drag_pos_before: String = pos_before
+	var drag_zoom_before: String = zoom_before
+	_middle_drag_at(centre, Vector2(60.0, 40.0))
+	await _wait_frames(4)
+	_check("button_middle_drag_does_not_pan_camera",
+		str(_controller.call("camera_position")) == drag_pos_before
+		and str(_controller.call("camera_zoom")) == drag_zoom_before,
+		"pos %s -> %s zoom %s -> %s" % [drag_pos_before,
+			str(_controller.call("camera_position")), drag_zoom_before,
+			str(_controller.call("camera_zoom"))])
+	_check("button_middle_drag_keeps_menu_open",
+		bool(_hud.call("context_menu_open")), "still open")
+	# The press itself must never arm the world drag; this is the state that would
+	# have let the very next motion pan Camera2D.
+	_check("button_middle_press_does_not_start_camera_drag",
+		not bool(_controller.get("_camera_dragging")),
+		"dragging=%s" % str(_controller.get("_camera_dragging")))
+
+	# Wheel both ways, then a right click, all dead centre on the Button. None of
+	# them is a menu action, and none may reach the world.
 	_wheel_at(centre, MOUSE_BUTTON_WHEEL_UP)
 	await _wait_frames(2)
 	_wheel_at(centre, MOUSE_BUTTON_WHEEL_DOWN)
 	await _wait_frames(2)
 	_click_point(centre, MOUSE_BUTTON_RIGHT)
-	await _wait_frames(2)
-	_click_point(centre, MOUSE_BUTTON_MIDDLE)
 	await _wait_frames(3)
 
 	var after: Dictionary = _world_snapshot()
@@ -911,6 +964,42 @@ func _wheel_at(point: Vector2, index: MouseButton) -> void:
 	ev.button_index = index
 	ev.pressed = true
 	get_viewport().push_input(ev, true)
+
+
+func _hover_at(point: Vector2) -> void:
+	var ev: InputEventMouseMotion = InputEventMouseMotion.new()
+	ev.position = point
+	ev.global_position = point
+	get_viewport().push_input(ev, true)
+
+
+## Middle press -> one motion carrying a non-zero `relative` -> release, all at
+## the same Button. This is exactly what `ColonyExploration._unhandled_input()`
+## converts into `_camera_dragging = true` plus `pan_camera()`; the button mask is
+## set on both the press and the motion so the drag is a real one.
+func _middle_drag_at(point: Vector2, relative: Vector2) -> void:
+	var press: InputEventMouseButton = InputEventMouseButton.new()
+	press.position = point
+	press.global_position = point
+	press.button_index = MOUSE_BUTTON_MIDDLE
+	press.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+	press.pressed = true
+	get_viewport().push_input(press, true)
+
+	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
+	motion.position = point + relative
+	motion.global_position = point + relative
+	motion.relative = relative
+	motion.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+	get_viewport().push_input(motion, true)
+
+	var release: InputEventMouseButton = InputEventMouseButton.new()
+	release.position = point + relative
+	release.global_position = point + relative
+	release.button_index = MOUSE_BUTTON_MIDDLE
+	release.button_mask = 0
+	release.pressed = false
+	get_viewport().push_input(release, true)
 
 
 func _focus_tile(tile: Vector2i, zoom: float) -> void:
