@@ -74,6 +74,72 @@ run_contract_selftests() {
 	fi
 
 	GUARD_TOTAL=$((GUARD_TOTAL + 1))
+	name="contract_duplicate_summary"
+	log="$OUT/$name.stdout.log"
+	printf '[UF_SUITE_RESULT] suite=%s total=1 passed=1 failed=0 ok=true\n[UF_SUITE_RESULT] suite=%s total=1 passed=1 failed=0 ok=true\n' "$name" "$name" > "$log"
+	if validate_suite_result "$name" 0 "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		GUARD_FAILED=$((GUARD_FAILED + 1))
+		printf '[FAIL] runner accepted duplicate result summaries\n'
+	else
+		printf '[PASS] runner rejects duplicate result summaries\n'
+	fi
+
+	GUARD_TOTAL=$((GUARD_TOTAL + 1))
+	name="contract_malformed_summary"
+	log="$OUT/$name.stdout.log"
+	printf '[UF_SUITE_RESULT] suite=%s total=three passed=3 failed=0 ok=true\n' "$name" > "$log"
+	if validate_suite_result "$name" 0 "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		GUARD_FAILED=$((GUARD_FAILED + 1))
+		printf '[FAIL] runner accepted malformed result summary\n'
+	else
+		printf '[PASS] runner rejects malformed result summary\n'
+	fi
+
+	GUARD_TOTAL=$((GUARD_TOTAL + 1))
+	name="contract_inconsistent_counts"
+	log="$OUT/$name.stdout.log"
+	printf '[UF_SUITE_RESULT] suite=%s total=3 passed=2 failed=0 ok=true\n' "$name" > "$log"
+	if validate_suite_result "$name" 0 "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		GUARD_FAILED=$((GUARD_FAILED + 1))
+		printf '[FAIL] runner accepted inconsistent assertion counts\n'
+	else
+		printf '[PASS] runner rejects inconsistent assertion counts\n'
+	fi
+
+	GUARD_TOTAL=$((GUARD_TOTAL + 1))
+	name="contract_failed_assertion"
+	log="$OUT/$name.stdout.log"
+	printf '[UF_SUITE_RESULT] suite=%s total=3 passed=2 failed=1 ok=false\n' "$name" > "$log"
+	if validate_suite_result "$name" 0 "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		GUARD_FAILED=$((GUARD_FAILED + 1))
+		printf '[FAIL] runner accepted failed assertions\n'
+	else
+		printf '[PASS] runner rejects failed assertions\n'
+	fi
+
+	GUARD_TOTAL=$((GUARD_TOTAL + 1))
+	name="contract_wrong_suite_id"
+	log="$OUT/$name.stdout.log"
+	printf '[UF_SUITE_RESULT] suite=another_suite total=1 passed=1 failed=0 ok=true\n' > "$log"
+	if validate_suite_result "$name" 0 "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		GUARD_FAILED=$((GUARD_FAILED + 1))
+		printf '[FAIL] runner accepted result for another suite id\n'
+	else
+		printf '[PASS] runner rejects a result from another suite id\n'
+	fi
+
+	GUARD_TOTAL=$((GUARD_TOTAL + 1))
+	name="contract_nonzero_exit"
+	log="$OUT/$name.stdout.log"
+	printf '[UF_SUITE_RESULT] suite=%s total=1 passed=1 failed=0 ok=true\n' "$name" > "$log"
+	if validate_suite_result "$name" 2 "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		GUARD_FAILED=$((GUARD_FAILED + 1))
+		printf '[FAIL] runner accepted non-zero child exit\n'
+	else
+		printf '[PASS] runner rejects non-zero child exit\n'
+	fi
+
+	GUARD_TOTAL=$((GUARD_TOTAL + 1))
 	name="contract_valid_control"
 	log="$OUT/$name.stdout.log"
 	printf '[UF_SUITE_RESULT] suite=%s total=3 passed=3 failed=0 ok=true\n' "$name" > "$log"
