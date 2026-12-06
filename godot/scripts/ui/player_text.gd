@@ -413,6 +413,29 @@ static func is_player_facing(text: String) -> bool:
 
 # ------------------------------------------------- shared work identities (#52)
 
+## Player-facing text for a refused identity action. The settings layer reports
+## developer diagnostics ("work identity name is invalid"); the roster must never
+## print those, so every case maps to a sentence and anything unrecognised gets a
+## neutral one instead of the raw string.
+static func identity_error(reason: String) -> String:
+	var raw: String = reason.strip_edges()
+	if raw == "":
+		return ""
+	var lower: String = raw.to_lower()
+	if lower.contains("name is invalid"):
+		return _t("Identity name cannot be empty or span several lines")
+	if lower.contains("too many work identities"):
+		return _t("There are too many work identities")
+	if lower.contains("still has") and lower.contains("member"):
+		return _t("Move its colonists to another identity first")
+	if lower.contains("last work identity cannot be deleted"):
+		return _t("The last work identity cannot be deleted")
+	if lower.contains("unknown work identity") or lower.contains("no work identity"):
+		return _t("That work identity no longer exists")
+	if lower.contains("priority") or lower.contains("job"):
+		return _t("That priority level is not available")
+	return _t("That work identity change was not applied")
+
 ## Readable name of a work category. The five ids are scheduling data; a player
 ## reads "hauling", not "hauling" in English and 搬运 in Chinese.
 static func job_name(job: String) -> String:
@@ -458,12 +481,15 @@ static func policy_line(policy: Dictionary) -> String:
 	return ", ".join(parts)
 
 
-## Roster row: "[1] Colonist0   Builder   Mining ore". The bracket index is the
-## key the player presses, so the list doubles as its own legend.
+## Roster row: "[1] * Colonist0   Builder   Mining ore". The bracket index is the
+## shortest key that reaches the row, the second cell says where the arrows are
+## standing (">"), the third whether the colonist is ticked ("*").
 static func roster_row(index: int, colonist_id: String, identity: String,
-		activity: String, chosen: bool) -> String:
+		activity: String, chosen: bool, cursor: bool = false) -> String:
 	var mark: String = "*" if chosen else " "
-	return _t("[%d]%s %s   %s   %s") % [index + 1, mark, colonist_id, identity, activity]
+	var here: String = ">" if cursor else " "
+	return _t("[%d]%s%s %s   %s   %s") % [
+		index + 1, here, mark, colonist_id, identity, activity]
 
 
 ## Identity row: "[2] Builder  -  2 members  -  mining highest, hauling low".

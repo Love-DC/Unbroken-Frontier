@@ -705,12 +705,20 @@ func _deserialize_identities(d: Dictionary) -> bool:
 	if (raw_profiles as Dictionary).size() > MAX_PROFILES:
 		last_error = "work_settings.profiles has too many identities"
 		return false
-	# A payload that describes nobody says exactly what an absent payload says. A
-	# caller that serialized a settings object it never seeded (an old writer, or a
-	# direct save_world()) must not produce a file the strict loader then refuses.
-	var empty_links: Variant = d.get("assignments", {})
-	if (raw_profiles as Dictionary).is_empty() and empty_links is Dictionary \
-			and (empty_links as Dictionary).is_empty():
+	# Both required keys must be present. Deriving "no assignments" from a missing
+	# key would let a truncated v5 payload through and then have the controller
+	# mint all-off identities for a save the player never wrote that way.
+	var raw_links: Variant = d.get("assignments", null)
+	if not (raw_links is Dictionary):
+		last_error = "work_settings.assignments is not an object"
+		return false
+	if (raw_links as Dictionary).size() > MAX_COLONISTS:
+		last_error = "work_settings.assignments has too many colonists"
+		return false
+	# Only when the key is really there and really empty: a settings object that
+	# was serialized before it was ever seeded describes nobody, which is what an
+	# absent payload says too. A payload that merely *omits* the key is corrupt.
+	if (raw_profiles as Dictionary).is_empty() and (raw_links as Dictionary).is_empty():
 		clear()
 		return true
 	var decoded_profiles: Dictionary = {}
@@ -740,13 +748,6 @@ func _deserialize_identities(d: Dictionary) -> bool:
 			return false
 		decoded_profiles[profile_id] = {"name": str(entry["name"]), "priorities": policy}
 
-	var raw_links: Variant = d.get("assignments", null)
-	if not (raw_links is Dictionary):
-		last_error = "work_settings.assignments is not an object"
-		return false
-	if (raw_links as Dictionary).size() > MAX_COLONISTS:
-		last_error = "work_settings.assignments has too many colonists"
-		return false
 	var decoded_links: Dictionary = {}
 	for id_v in (raw_links as Dictionary).keys():
 		if not _valid_id(id_v):

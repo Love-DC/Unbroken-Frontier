@@ -17,11 +17,14 @@ const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
 const RestConfigScript = preload("res://scripts/world/rest_config.gd")
+const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 
 const REPORT_PATH: String = "user://work_identity_report.json"
 const LEGACY_REPORT_PATH: String = "user://work_identity_legacy_report.json"
 const BROKEN_REPORT_PATH: String = "user://work_identity_broken_report.json"
 const PROCESS_REPORT_PATH: String = "user://work_identity_process_report.json"
+const ROSTER_REPORT_PATH: String = "user://work_identity_roster_report.json"
+const ROSTER_GUI_REPORT_PATH: String = "user://work_identity_roster_gui_report.json"
 const LOCALIZATION_PATH: String = "res://localization/unbroken_frontier.csv"
 
 const SLOT_MAIN: String = "identity_main"
@@ -30,6 +33,7 @@ const SLOT_LEGACY: String = "identity_legacy"
 const SLOT_BROKEN: String = "identity_broken"
 const SLOT_PROCESS: String = "identity_process"
 const SLOT_GUI: String = "identity_gui"
+const SLOT_ROSTER: String = "identity_roster"
 
 const HOME_A: Vector2i = Vector2i(1, 1)
 const HOME_B: Vector2i = Vector2i(8, 4)
@@ -65,6 +69,10 @@ func _run_mode() -> void:
 			await _run_process()
 		"gui":
 			await _run_gui()
+		"roster":
+			await _run_roster()
+		"roster_gui":
+			await _run_roster_gui()
 		_:
 			await _run_full()
 
@@ -284,6 +292,7 @@ func _run_full() -> void:
 	_test_priority_semantics()
 	_test_shared_policy_sync()
 	_test_rename_keeps_identity()
+	_test_identity_name_errors()
 	_test_duplicate_is_independent()
 	_test_delete_rules()
 	_test_missing_job_is_off()
@@ -397,6 +406,66 @@ func _test_rename_keeps_identity() -> void:
 		not bool((_controller.call("rename_work_profile", profile_id, "") as Dictionary).get("ok", true)) \
 			and not bool((_controller.call("rename_work_profile", profile_id, "a\nb") as Dictionary).get("ok", true)),
 		str(_controller.call("work_profile_report")[0]))
+
+
+## Review finding #3: a refused name reaches the player as a localized sentence.
+## The settings layer reports an English diagnostic; the roster must translate it
+## instead of printing it, and the refusal must leave everything untouched.
+func _test_identity_name_errors() -> void:
+	var ids: Array = _ids()
+	var settings: Object = _settings()
+	var profile_id: String = str(_controller.call("work_profile_of", str(ids[0])))
+	var before_name: String = str(settings.call("profile_name", profile_id))
+	var before_ids: Array = (settings.call("profile_ids") as Array).duplicate()
+	var before_links: Dictionary = (settings.get("assignments") as Dictionary).duplicate(true)
+	var before_policy: Dictionary = (settings.call("profile_policy", profile_id) as Dictionary).duplicate(true)
+
+	var accepted: Array = []
+	for bad_v in ["", " ", "   ", "\t", "  \t ", "a\nb", "line\n", "\r\n", "  x  \n"]:
+		var bad: String = str(bad_v)
+		var result: Dictionary = _controller.call("rename_work_profile", profile_id, bad) as Dictionary
+		if bool(result.get("ok", false)):
+			accepted.append(bad.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t"))
+	_check("blank_whitespace_and_multiline_names_are_refused", accepted.is_empty(),
+		str(accepted))
+	_check("a_refused_name_changes_nothing",
+		str(settings.call("profile_name", profile_id)) == before_name \
+			and (settings.call("profile_ids") as Array) == before_ids \
+			and (settings.get("assignments") as Dictionary) == before_links \
+			and (settings.call("profile_policy", profile_id) as Dictionary) == before_policy
+			and str(_controller.call("work_profile_name", str(ids[1]))) == before_name,
+		"%s / %s" % [before_name, str(settings.call("profile_name", profile_id))])
+
+	var diagnostic: String = str(settings.get("last_error"))
+	_check("the_refusal_is_a_developer_diagnostic", diagnostic.contains("name is invalid"),
+		diagnostic)
+	var table: Dictionary = _translation_rows()
+	var key: String = "Identity name cannot be empty or span several lines"
+	var missing: Array = []
+	var wrong: Array = []
+	var original: String = TranslationServer.get_locale()
+	for loc in ["en", "zh_CN", "zh_TW", "fr"]:
+		TranslationServer.set_locale(loc)
+		var shown: String = PlayerTextScript.identity_error(diagnostic)
+		var expected: String = str((table.get(key, {}) as Dictionary).get(loc, ""))
+		if expected == "":
+			missing.append(str(loc))
+		if shown != expected:
+			wrong.append("%s='%s' expected '%s'" % [str(loc), shown, expected])
+	_check("the_name_error_has_all_four_columns", missing.is_empty(), str(missing))
+	_check("the_name_error_is_never_the_raw_diagnostic", wrong.is_empty(), str(wrong))
+	TranslationServer.set_locale("en")
+	var english: String = PlayerTextScript.identity_error(diagnostic)
+	TranslationServer.set_locale("zh_CN")
+	var chinese: String = PlayerTextScript.identity_error(diagnostic)
+	TranslationServer.set_locale(original)
+	_check("the_name_error_differs_between_languages",
+		english != chinese and not english.contains("name is invalid")
+			and not chinese.contains("name is invalid"),
+		"%s / %s" % [english, chinese])
+	# The same mapping must not invent an error for a successful action.
+	_check("a_clean_action_shows_no_error",
+		PlayerTextScript.identity_error("") == "", "")
 
 
 ## Acceptance #5: a duplicate has its own id and its own policy.
@@ -673,6 +742,24 @@ func _test_validation_fails_closed() -> void:
 		d["version"] = 99)
 	cases["jobs_not_array"] = _mutate(good, func(d: Dictionary) -> void:
 		d["jobs"] = "mining")
+	# Review finding #1: a v5 payload that simply omits a required key is corrupt.
+	# Defaulting the missing key to "empty" let a truncated current-schema save
+	# pass decode and then be re-minted into all-off identities.
+	cases["missing_assignments_field"] = _mutate(good, func(d: Dictionary) -> void:
+		d.erase("assignments"))
+	cases["missing_profiles_field"] = _mutate(good, func(d: Dictionary) -> void:
+		d.erase("profiles"))
+	cases["empty_profiles_without_assignments"] = {
+		"version": 5,
+		"jobs": (good["jobs"] as Array).duplicate(),
+		"profiles": {},
+	}
+	cases["empty_profiles_null_assignments"] = {
+		"version": 5,
+		"jobs": (good["jobs"] as Array).duplicate(),
+		"profiles": {},
+		"assignments": null,
+	}
 
 	var failures: Array = []
 	for name in cases.keys():
@@ -680,6 +767,37 @@ func _test_validation_fails_closed() -> void:
 		if bool(probe.call("deserialize", cases[name])):
 			failures.append(str(name))
 	_check("every_malformed_payload_is_refused", failures.is_empty(), str(failures))
+
+	# The exact shape from the review: version/jobs/profiles present, assignments
+	# omitted. The decoder must say so instead of deriving "no assignments" from a
+	# key that is not there.
+	var truncated: Object = WorkSettingsScript.new()
+	var truncated_raw: Dictionary = {
+		"version": WorkSettingsScript.SCHEMA_VERSION,
+		"jobs": (good["jobs"] as Array).duplicate(),
+		"profiles": {},
+	}
+	_check("truncated_v5_payload_is_refused_by_the_decoder",
+		not bool(truncated.call("deserialize", truncated_raw)) \
+			and str(truncated.get("last_error")).contains("assignments"),
+		str(truncated.get("last_error")))
+	# Nothing was adopted, so the "one all-off identity per colonist" repair never
+	# gets a chance to run on this payload.
+	_check("truncated_payload_adopts_no_identities",
+		(truncated.call("profile_ids") as Array).is_empty()
+			and (truncated.get("assignments") as Dictionary).is_empty(),
+		str(truncated.call("profile_ids")))
+
+	# The compatibility case the fix must keep: both keys really present and both
+	# empty says the same thing an absent payload says.
+	var explicit_empty: Object = WorkSettingsScript.new()
+	_check("explicit_empty_v5_payload_is_still_accepted",
+		bool(explicit_empty.call("deserialize", {
+			"version": WorkSettingsScript.SCHEMA_VERSION,
+			"jobs": (good["jobs"] as Array).duplicate(),
+			"profiles": {}, "assignments": {},
+		})) and bool(explicit_empty.call("migration_pending")),
+		str(explicit_empty.get("last_error")))
 
 	# A refusal must not damage the object it was applied to.
 	var keeper: Object = WorkSettingsScript.new()
@@ -690,6 +808,14 @@ func _test_validation_fails_closed() -> void:
 		rejected and str(keeper.call("profile_name", "work_profile_1")) == before_name \
 			and int(keeper.call("job_priority", "a", "mining")) == 2,
 		"%s / %s" % [before_name, str(keeper.get("last_error"))])
+	var keeper2: Object = WorkSettingsScript.new()
+	keeper2.call("deserialize", good)
+	var kept: String = str(keeper2.call("profile_name", "work_profile_1"))
+	var truncated_refused: bool = not bool(keeper2.call("deserialize", cases["missing_assignments_field"]))
+	_check("a_truncated_payload_does_not_damage_the_loaded_state",
+		truncated_refused and str(keeper2.call("profile_name", "work_profile_1")) == kept \
+			and int(keeper2.call("job_priority", "a", "mining")) == 2,
+		"%s / %s" % [kept, str(keeper2.get("last_error"))])
 
 	# A v5 payload that cannot describe the scene's colonists is corruption.
 	var partial: Object = WorkSettingsScript.new()
@@ -1122,6 +1248,7 @@ func _run_broken() -> void:
 		_finish(BROKEN_REPORT_PATH, "IDENTITY_BROKEN")
 		return
 	var raw: Dictionary = _read_raw_slot(slot)
+	var pristine: Dictionary = raw.duplicate(true)
 	var settings: Dictionary = raw.get("work_settings", {}) as Dictionary
 	(settings.get("assignments", {}) as Dictionary)[str(ids[0])] = "work_profile_ghost"
 	raw["work_settings"] = settings
@@ -1136,6 +1263,23 @@ func _run_broken() -> void:
 		str(result.get("error", "")))
 	_check("broken_save_is_not_overwritten",
 		JSON.stringify(_read_raw_slot(slot), "  ") == text_before, "")
+
+	# Review finding #1, through the real load path: the same save with the
+	# `assignments` key deleted and empty identity table. Decoding must fail, and
+	# the file on disk must come back byte-identical - not rewritten into six
+	# all-off identities.
+	var truncated: Dictionary = pristine.duplicate(true)
+	var truncated_settings: Dictionary = (truncated.get("work_settings", {}) as Dictionary).duplicate(true)
+	truncated_settings["profiles"] = {}
+	truncated_settings.erase("assignments")
+	truncated["work_settings"] = truncated_settings
+	var truncated_text: String = JSON.stringify(truncated, "  ")
+	_check("truncated_fixture_written", _write_raw_slot(slot, truncated), "")
+	var truncated_result: Dictionary = _controller.call("load_slot", slot) as Dictionary
+	_check("truncated_v5_save_is_refused_by_the_real_load_path",
+		not bool(truncated_result.get("ok", true)), str(truncated_result.get("error", "")))
+	_check("truncated_v5_save_is_not_rewritten",
+		JSON.stringify(_read_raw_slot(slot), "  ") == truncated_text, "")
 	_finish(BROKEN_REPORT_PATH, "IDENTITY_BROKEN")
 
 
@@ -1211,13 +1355,249 @@ func _run_gui() -> void:
 	_finish(REPORT_PATH.replace("report", "gui_report"), "IDENTITY_GUI")
 
 
+# ------------------------------------------------------- roster of many (#52)
+
+## Review finding #2: a colony can hold up to 64 colonists, but the panel only
+## reached the first four with digits. These checks walk the colonist cursor and
+## tick colonists at both ends of a six-colonist roster.
+func _run_roster() -> void:
+	# Identity names are data, but the default names the panel mints come from the
+	# active language, so pin it and assert against the name the game really made.
+	TranslationServer.set_locale("en")
+	await _wait_frames(6)
+	await _fresh(SLOT_ROSTER)
+	var ids: Array = _ids()
+	var hud: Object = _hud()
+	_check("roster_scene_has_six_colonists", ids.size() == 6, str(ids))
+	_check("roster_hud_is_bound", hud != null and hud.has_method("roster_colonist_cursor"), "")
+	if hud == null or ids.size() != 6:
+		_finish(ROSTER_REPORT_PATH, "IDENTITY_ROSTER")
+		return
+	hud.call("toggle_roster")
+	_check("roster_opens_with_more_than_four_colonists",
+		bool(hud.call("roster_visible")), "")
+	var text: String = str(hud.call("roster_text"))
+	var listed: Array = []
+	for i in 6:
+		if not text.contains("Colonist%d" % i):
+			listed.append("Colonist%d" % i)
+	_check("every_colonist_is_listed", listed.is_empty(), str(listed))
+	_check("cursor_starts_on_the_first_colonist",
+		int(hud.call("roster_colonist_cursor")) == 0,
+		str(hud.call("roster_colonist_cursor")))
+
+	# Arrows reach past the fourth colonist.
+	for i in 4:
+		hud.call("press_roster_key", KEY_DOWN, false)
+	_check("arrows_reach_the_fifth_colonist",
+		int(hud.call("roster_colonist_cursor")) == 4,
+		str(hud.call("roster_colonist_cursor")))
+	_check("the_cursor_row_is_marked_in_the_text",
+		_text_row_of(str(hud.call("roster_text")), "Colonist4").contains(">"),
+		_text_row_of(str(hud.call("roster_text")), "Colonist4"))
+	hud.call("press_roster_key", KEY_ENTER, false)
+	_check("enter_ticks_the_fifth_colonist",
+		(hud.call("roster_selection") as Array) == [str(ids[4])],
+		str(hud.call("roster_selection")))
+	_check("a_ticked_row_is_marked_in_the_text",
+		_text_row_of(str(hud.call("roster_text")), "Colonist4").contains("*"),
+		_text_row_of(str(hud.call("roster_text")), "Colonist4"))
+
+	# Space ticks the sixth, so selection is not limited to adjacent rows.
+	hud.call("press_roster_key", KEY_DOWN, false)
+	hud.call("press_roster_key", KEY_SPACE, false)
+	var two: Array = hud.call("roster_selection") as Array
+	_check("space_ticks_the_sixth_colonist",
+		two.size() == 2 and two.has(str(ids[4])) and two.has(str(ids[5])), str(two))
+
+	# Walk back to the top and tick a colonist three rows away from the first two.
+	for i in 6:
+		hud.call("press_roster_key", KEY_UP, false)
+	_check("the_cursor_clamps_at_the_first_colonist",
+		int(hud.call("roster_colonist_cursor")) == 0,
+		str(hud.call("roster_colonist_cursor")))
+	hud.call("press_roster_key", KEY_ENTER, false)
+	var three: Array = hud.call("roster_selection") as Array
+	_check("non_adjacent_colonists_stay_ticked",
+		three.size() == 3 and three.has(str(ids[0])) and three.has(str(ids[4]))
+			and three.has(str(ids[5])), str(three))
+
+	# The original digit shortcut still ticks, and keeps the cursor with it.
+	hud.call("press_roster_key", KEY_2, false)
+	var four: Array = hud.call("roster_selection") as Array
+	_check("digit_keys_still_tick_a_colonist",
+		four.size() == 4 and four.has(str(ids[1])), str(four))
+	_check("a_digit_moves_the_cursor_to_that_colonist",
+		int(hud.call("roster_colonist_cursor")) == 1,
+		str(hud.call("roster_colonist_cursor")))
+
+	# Identity focus keeps its own cursor and its own arrows.
+	hud.call("press_roster_key", KEY_TAB, false)
+	_check("tab_moves_focus_to_the_identity_list",
+		str(hud.call("roster_focus")) == "identities", str(hud.call("roster_focus")))
+	var colonist_cursor: int = int(hud.call("roster_colonist_cursor"))
+	hud.call("press_roster_key", KEY_N, false)
+	_check("a_second_identity_is_created",
+		(_profiles() as Array).size() == 2, JSON.stringify(_profiles()))
+	var identity_cursor_before: int = int(hud.call("roster_cursor"))
+	hud.call("press_roster_key", KEY_UP, false)
+	_check("identity_arrows_move_the_identity_cursor",
+		int(hud.call("roster_cursor")) != identity_cursor_before,
+		"%d -> %d" % [identity_cursor_before, int(hud.call("roster_cursor"))])
+	_check("identity_arrows_leave_the_colonist_cursor_alone",
+		int(hud.call("roster_colonist_cursor")) == colonist_cursor,
+		"%d vs %d" % [colonist_cursor, int(hud.call("roster_colonist_cursor"))])
+	hud.call("press_roster_key", KEY_DOWN, false)
+	var rows: Array = _profiles()
+	var cursor_index: int = clampi(int(hud.call("roster_cursor")), 0, rows.size() - 1)
+	var target: String = str((rows[cursor_index] as Dictionary).get("id", ""))
+	var target_name: String = str((rows[cursor_index] as Dictionary).get("name", ""))
+	_check("the_new_identity_is_the_assignment_target",
+		target != "" and int((rows[cursor_index] as Dictionary).get("members", -1)) == 0,
+		target_name)
+
+	var selected: Array = (hud.call("roster_selection") as Array).duplicate()
+	hud.call("press_roster_key", KEY_A, false)
+	var moved: Array = []
+	for id_v in selected:
+		if str(_controller.call("work_profile_of", str(id_v))) == target:
+			moved.append(str(id_v))
+	_check("bulk_assignment_takes_every_ticked_colonist",
+		selected.size() == 4 and moved.size() == 4,
+		"selected=%s moved=%s" % [str(selected), str(moved)])
+	_check("bulk_assignment_reports_the_count",
+		str(hud.call("roster_feedback")).contains("4"),
+		str(hud.call("roster_feedback")))
+	_check("bulk_assignment_leaves_no_cursor_side_effects",
+		int(hud.call("roster_colonist_cursor")) == colonist_cursor,
+		str(hud.call("roster_colonist_cursor")))
+	_check("the_unticked_colonists_keep_their_identity",
+		str(_controller.call("work_profile_of", str(ids[2]))) != target \
+			and str(_controller.call("work_profile_of", str(ids[3]))) != target,
+		"%s / %s" % [str(_controller.call("work_profile_name", str(ids[2]))),
+			str(_controller.call("work_profile_name", str(ids[3])))])
+
+	# The panel still states the new contract in every language. The colonist
+	# hint belongs to the colonist list, so the focus goes back there first.
+	hud.call("press_roster_key", KEY_TAB, false)
+	_check("tab_moves_focus_back_to_the_colonist_list",
+		str(hud.call("roster_focus")) == "colonists", str(hud.call("roster_focus")))
+	var table: Dictionary = _translation_rows()
+	var missing: Array = []
+	var original: String = TranslationServer.get_locale()
+	for loc in ["en", "zh_CN", "zh_TW", "fr"]:
+		TranslationServer.set_locale(loc)
+		var hint: String = str(hud.call("roster_text"))
+		var expected: String = str((table.get("Up/Down: colonist   Enter: select", {}) as Dictionary).get(loc, ""))
+		if expected == "" or not hint.contains(expected):
+			missing.append(str(loc))
+	TranslationServer.set_locale(original)
+	_check("the_colonist_hint_is_shown_in_every_language", missing.is_empty(),
+		str(missing))
+	hud.call("toggle_roster")
+	_check("roster_closes_again", not bool(hud.call("roster_visible")), "")
+	_finish(ROSTER_REPORT_PATH, "IDENTITY_ROSTER")
+
+
+## The line of a roster dump that mentions this colonist.
+func _text_row_of(text: String, needle: String) -> String:
+	for line in text.split("\n"):
+		if str(line).contains(needle):
+			return str(line)
+	return ""
+
+
+## Windowed run: real key events through InputEventKey, six colonists, screenshots
+## of the cursor on the fifth colonist, a non-adjacent multi-select, the bulk
+## assignment, and the refused-name message in each language.
+func _run_roster_gui() -> void:
+	await _wait_frames(6)
+	await _fresh(SLOT_ROSTER)
+	var ids: Array = _ids()
+	var hud: Object = _hud()
+	_check("roster_gui_scene_has_six_colonists", ids.size() == 6, str(ids))
+	if hud == null or ids.size() != 6:
+		_finish(ROSTER_GUI_REPORT_PATH, "IDENTITY_ROSTER_GUI")
+		return
+	TranslationServer.set_locale("en")
+	await _gui_key(hud, KEY_P)
+	_check("gui_p_opens_the_roster", bool(hud.call("roster_visible")),
+		str(hud.call("roster_visible")))
+	for i in 4:
+		await _gui_key(hud, KEY_DOWN)
+	_check("gui_arrows_reach_the_fifth_colonist",
+		int(hud.call("roster_colonist_cursor")) == 4,
+		str(hud.call("roster_colonist_cursor")))
+	await _shot("roster_five_colonists")
+	await _gui_key(hud, KEY_ENTER)
+	await _gui_key(hud, KEY_DOWN)
+	await _gui_key(hud, KEY_ENTER)
+	for i in 5:
+		await _gui_key(hud, KEY_UP)
+	await _gui_key(hud, KEY_ENTER)
+	var picked: Array = hud.call("roster_selection") as Array
+	_check("gui_ticks_colonists_1_5_and_6",
+		picked.size() == 3 and picked.has(str(ids[0])) and picked.has(str(ids[4]))
+			and picked.has(str(ids[5])), str(picked))
+	await _shot("roster_multi_select")
+
+	await _gui_key(hud, KEY_TAB)
+	await _gui_key(hud, KEY_N)
+	_check("gui_creates_the_target_identity",
+		(_profiles() as Array).size() == 2, JSON.stringify(_profiles()))
+	await _gui_key(hud, KEY_A)
+	_check("gui_bulk_assignment_moves_three_colonists",
+		int(_profile_named("Default 2").get("members", 0)) == 3,
+		str(hud.call("roster_feedback")))
+	await _shot("roster_assigned")
+
+	# Empty name: open the rename field, submit nothing, keep the refusal on screen.
+	await _gui_key(hud, KEY_E)
+	_check("gui_rename_field_is_open", bool(hud.call("is_renaming")), "")
+	hud.call("submit_rename_for_test", "")
+	await _wait_frames(2)
+	print("[IDENTITY_ROSTER_GUI] feedback=%s" % str(hud.call("roster_feedback")))
+	_check("gui_empty_name_is_refused",
+		str(hud.call("roster_feedback")) != "" \
+			and not str(hud.call("roster_feedback")).contains("name is invalid"),
+		str(hud.call("roster_feedback")))
+	_check("gui_empty_name_keeps_the_name",
+		_profile_named("Default 2").size() > 0 and (_profiles() as Array).size() == 2,
+		JSON.stringify(_profiles()))
+	for loc in ["en", "zh_CN", "zh_TW", "fr"]:
+		TranslationServer.set_locale(loc)
+		await _gui_key(hud, KEY_E)
+		hud.call("submit_rename_for_test", " ")
+		await _wait_frames(2)
+		await _shot("name_error_%s" % loc)
+		print("[IDENTITY_ROSTER_GUI] locale=%s feedback=%s" % [
+			loc, str(hud.call("roster_feedback"))])
+	TranslationServer.set_locale("en")
+	hud.call("toggle_roster")
+	_check("gui_roster_closes", not bool(hud.call("roster_visible")), "")
+	_finish(ROSTER_GUI_REPORT_PATH, "IDENTITY_ROSTER_GUI")
+
+
+## One real key press: an InputEventKey through the engine's input pipeline, then
+## a frame, so the panel reacts the way it does for a player.
+func _gui_key(hud: Object, keycode: int) -> void:
+	var down: InputEventKey = InputEventKey.new()
+	down.keycode = keycode
+	down.physical_keycode = keycode
+	down.pressed = true
+	Input.parse_input_event(down)
+	await get_tree().process_frame
+	var up: InputEventKey = InputEventKey.new()
+	up.keycode = keycode
+	up.physical_keycode = keycode
+	up.pressed = false
+	Input.parse_input_event(up)
+	await get_tree().process_frame
+
+
 func _shot(tag: String) -> void:
 	if _shot_prefix == "":
 		return
-	# The panel fills itself immediately in the key handler, but the HUD rebuilds
-	# its text on its own 0.25 s cadence. A capture taken right after a key would
-	# photograph the new roster next to a colonist card from before the change,
-	# which reads like a staleness bug that is not there.
 	await get_tree().create_timer(0.35).timeout
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()

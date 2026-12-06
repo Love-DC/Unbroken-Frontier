@@ -167,11 +167,11 @@ Tree felled,Tree felled,树木已砍倒,樹木已砍倒,Arbre abattu
 Manual move,Manual move,手动移动,手動移動,Déplacement manuel
 berries,berries,浆果,漿果,baies
 Eating berries,Eating berries,正在吃浆果,正在吃漿果,Mange des baies
-"Food %d%%","Food %d%%","饱食 %d%%","飽食 %d%%","Nourriture %d%%"
+Food %d%%,Food %d%%,饱食 %d%%,飽食 %d%%,Nourriture %d%%
 no reachable known food,no reachable known food,附近没有已知食物,附近沒有已知食物,aucune nourriture connue à portée
 berry target was lost,berry target was lost,浆果目标已失效,漿果目標已失效,cible de baies perdue
 ate berries,ate berries,吃了浆果,吃了漿果,a mangé des baies
-"Energy %d%%","Energy %d%%","精力 %d%%","精力 %d%%","Énergie %d%%"
+Energy %d%%,Energy %d%%,精力 %d%%,精力 %d%%,Énergie %d%%
 Resting,Resting,正在休息,正在休息,Se repose
 mining,mining,采矿,採礦,extraction
 research,research,研究,研究,recherche
@@ -210,3 +210,12 @@ no identity,no identity,无身份,無身分,aucune identité
 %d selected,%d selected,已选 %d 名,已選 %d 名,%d sélectionné(s)
 Job,Job,工作类别,工作類別,Métier
 Identity: %s,Identity: %s,身份：%s,身分：%s,Identité : %s
+Up/Down: colonist   Enter: select,Up/Down: colonist   Enter: select,上/下：殖民者   回车：选择,上/下：殖民者   Enter：選擇,Haut/Bas : colon   Entrée : sélectionner
+Up/Down: identity,Up/Down: identity,上/下：身份,上/下：身分,Haut/Bas : identité
+Identity name cannot be empty or span several lines,Identity name cannot be empty or span several lines,身份名称不能为空，也不能包含换行,身分名稱不能為空，也不能包含換行,Le nom de l'identité ne peut pas être vide ni comporter plusieurs lignes
+There are too many work identities,There are too many work identities,工作身份数量已达上限,工作身分數量已達上限,Il y a trop d'identités de travail
+That work identity no longer exists,That work identity no longer exists,该工作身份已不存在,該工作身分已不存在,Cette identité de travail n'existe plus
+Move its colonists to another identity first,Move its colonists to another identity first,请先把它的殖民者移到其他身份,請先把它的殖民者移到其他身分,Déplacez d'abord ses colons vers une autre identité
+The last work identity cannot be deleted,The last work identity cannot be deleted,最后一个工作身份不能删除,最後一個工作身分不能刪除,La dernière identité de travail ne peut pas être supprimée
+That priority level is not available,That priority level is not available,该优先级层级不可用,該優先級層級不可用,Ce niveau de priorité n'est pas disponible
+That work identity change was not applied,That work identity change was not applied,该工作身份修改未生效,該工作身分修改未生效,Cette modification d'identité n'a pas été appliquée

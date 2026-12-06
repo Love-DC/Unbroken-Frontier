@@ -44,6 +44,10 @@ var _roster_focus: String = "colonists"
 var _roster_selection: Array = []
 ## Highlighted identity in the identity list.
 var _roster_cursor: int = 0
+## Highlighted colonist in the colonist list. Digits only reach nine of them and
+## a real colony can hold far more, so the arrows walk this cursor and Enter
+## ticks the colonist it stands on.
+var _roster_colonist_cursor: int = 0
 ## Which job the 0-4 keys edit while the identity list has focus.
 var _roster_job_index: int = 0
 var _roster_feedback: String = ""
@@ -665,12 +669,29 @@ func roster_cursor() -> int:
 	return _roster_cursor
 
 
+func roster_colonist_cursor() -> int:
+	return _roster_colonist_cursor
+
+
 func roster_feedback() -> String:
 	return _roster_feedback
 
 
 func marked_job() -> String:
 	return str(Text.JOB_ORDER[_roster_job_index % Text.JOB_ORDER.size()])
+
+
+func is_renaming() -> bool:
+	return _renaming
+
+
+## Test-facing: submitting the rename field is the LineEdit's own signal, so a
+## driver fires that signal instead of typing into a control it cannot focus.
+func submit_rename_for_test(value: String) -> void:
+	if _rename_edit == null:
+		return
+	_rename_edit.text = value
+	_rename_edit.text_submitted.emit(value)
 
 
 func toggle_roster() -> void:
@@ -684,6 +705,7 @@ func toggle_roster() -> void:
 	_roster_selection.clear()
 	_roster_focus = "colonists"
 	_roster_cursor = 0
+	_roster_colonist_cursor = 0
 	_roster_feedback = ""
 	_fill_roster()
 
@@ -710,10 +732,22 @@ func press_roster_key(code: int, shift: bool) -> bool:
 			_roster_focus = "identities" if _roster_focus == "colonists" else "colonists"
 			return true
 		KEY_UP:
-			_move_cursor(-1)
+			# Each list owns the arrows while it has focus, so the panel never
+			# moves a highlight the player is not looking at.
+			if _roster_focus == "colonists":
+				_move_colonist_cursor(-1)
+			else:
+				_move_cursor(-1)
 			return true
 		KEY_DOWN:
-			_move_cursor(1)
+			if _roster_focus == "colonists":
+				_move_colonist_cursor(1)
+			else:
+				_move_cursor(1)
+			return true
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			if _roster_focus == "colonists":
+				_toggle_colonist(_roster_colonist_cursor)
 			return true
 		KEY_A:
 			_assign_selected()
@@ -752,11 +786,22 @@ func _toggle_colonist(index: int) -> void:
 	var ids: Array = _controller.call("colonist_ids") as Array
 	if index < 0 or index >= ids.size():
 		return
+	# The digit is also a jump: leaving the cursor behind would make the next
+	# arrow press move a highlight the player just navigated away from.
+	_roster_colonist_cursor = index
 	var id: String = str(ids[index])
 	if _roster_selection.has(id):
 		_roster_selection.erase(id)
 	else:
 		_roster_selection.append(id)
+	_fill_roster()
+
+
+func _move_colonist_cursor(delta: int) -> void:
+	var ids: Array = _controller.call("colonist_ids") as Array
+	if ids.is_empty():
+		return
+	_roster_colonist_cursor = clampi(_roster_colonist_cursor + delta, 0, ids.size() - 1)
 	_fill_roster()
 
 
@@ -789,7 +834,7 @@ func _assign_selected() -> void:
 	var result: Dictionary = _controller.call("assign_work_profile",
 		_roster_selection.duplicate(), profile_id) as Dictionary
 	if not bool(result.get("ok", false)):
-		_roster_feedback = Text.feedback(str(result.get("error", "")))
+		_roster_feedback = Text.identity_error(str(result.get("error", "")))
 	else:
 		_roster_feedback = tr("Assigned %d colonists to %s") % [
 			int(result.get("moved", 0)), str(result.get("name", ""))]
@@ -803,7 +848,7 @@ func _new_identity() -> void:
 	var result: Dictionary = _controller.call("create_work_profile",
 		"%s %d" % [name, count + 1]) as Dictionary
 	if not bool(result.get("ok", false)):
-		_roster_feedback = Text.feedback(str(result.get("error", "")))
+		_roster_feedback = Text.identity_error(str(result.get("error", "")))
 		_fill_roster()
 		return
 	_roster_focus = "identities"
@@ -847,7 +892,7 @@ func _on_rename_submitted(value: String) -> void:
 		return
 	var result: Dictionary = _controller.call("rename_work_profile", profile_id, value) as Dictionary
 	if not bool(result.get("ok", false)):
-		_roster_feedback = Text.feedback(str(result.get("error", "")))
+		_roster_feedback = Text.identity_error(str(result.get("error", "")))
 	else:
 		_roster_feedback = tr("Renamed to %s") % str(result.get("name", ""))
 	_fill_roster()
@@ -866,7 +911,7 @@ func _duplicate_identity() -> void:
 		return
 	var result: Dictionary = _controller.call("duplicate_work_profile", profile_id) as Dictionary
 	if not bool(result.get("ok", false)):
-		_roster_feedback = Text.feedback(str(result.get("error", "")))
+		_roster_feedback = Text.identity_error(str(result.get("error", "")))
 	else:
 		_roster_feedback = tr("Duplicated as %s") % str(result.get("name", ""))
 		_roster_focus = "identities"
@@ -884,8 +929,14 @@ func _delete_identity() -> void:
 		return
 	var result: Dictionary = _controller.call("delete_work_profile", profile_id) as Dictionary
 	if not bool(result.get("ok", false)):
-		_roster_feedback = tr("Cannot delete %s: %d members") % [
-			str(result.get("name", "")), int(result.get("members", 0))]
+		# A refused delete is either "still staffed" (worth a count) or "this is
+		# the last identity" (a count of zero would read as a bug).
+		var members: int = int(result.get("members", 0))
+		if members > 0:
+			_roster_feedback = tr("Cannot delete %s: %d members") % [
+				str(result.get("name", "")), members]
+		else:
+			_roster_feedback = Text.identity_error(str(result.get("error", "")))
 	else:
 		_roster_feedback = tr("%s deleted") % str(result.get("name", ""))
 		var rows: Array = _controller.call("work_profile_report") as Array
@@ -899,7 +950,7 @@ func _set_level(level: int) -> void:
 		return
 	var job: String = marked_job()
 	if not bool(_controller.call("set_work_profile_priority", profile_id, job, level)):
-		_roster_feedback = Text.feedback(str(_settings_error()))
+		_roster_feedback = Text.identity_error(str(_settings_error()))
 	else:
 		_roster_feedback = tr("%s: %s %s (%d colonists)") % [
 			_staring_name(profile_id), Text.job_name(job), Text.priority_level(level),
@@ -946,17 +997,20 @@ func _roster_body_text() -> String:
 		activity[str(entry.get("id", ""))] = Text.job_label(entry)
 	var lines: Array = []
 	lines.append(tr("COLONISTS") + "   " + tr("P: colonist roster"))
+	var cursor: int = clampi(_roster_colonist_cursor, 0, maxi(ids.size() - 1, 0))
 	for i in ids.size():
 		var id: String = str(ids[i])
 		var identity: String = str(_controller.call("work_profile_name", id))
 		if identity == "":
 			identity = tr("no identity")
 		lines.append(Text.roster_row(i, id, identity,
-			str(activity.get(id, "")), _roster_selection.has(id)))
+			str(activity.get(id, "")), _roster_selection.has(id), i == cursor))
 	if _roster_selection.is_empty():
 		lines.append(tr("Select at least one colonist first"))
 	else:
 		lines.append(tr("%d selected") % _roster_selection.size())
+	if _roster_focus == "colonists":
+		lines.append(tr("Up/Down: colonist   Enter: select"))
 	lines.append("")
 	lines.append(tr("WORK IDENTITIES"))
 	for i in profiles.size():
@@ -969,9 +1023,11 @@ func _roster_body_text() -> String:
 	lines.append("")
 	if _roster_feedback != "":
 		lines.append(_roster_feedback)
+	# One hint per line: with both lists the single footer line used to run past
+	# the panel edge and clip the delete key.
 	var footer: String = tr("A: assign   N: new   E: rename   D: copy   X: delete")
 	if _roster_focus == "identities":
-		footer = tr("0-4: level   J: job") + "   " + footer
+		lines.append(tr("Up/Down: identity") + "   " + tr("0-4: level   J: job"))
 	lines.append(footer)
 	lines.append(tr("Tab: colonists / identities") + "   " + tr("Esc: close"))
 	return "\n".join(lines)
