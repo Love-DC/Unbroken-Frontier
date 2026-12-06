@@ -126,12 +126,11 @@ func _run_wording_checks() -> void:
 		and PlayerTextScript.job_label({"job": "mine", "state": "working"}) == "Mining ore",
 		str(PlayerTextScript.job_label({"job": "build", "state": "working",
 			"building": "building:1", "building_type": "wood_wall"})))
-	var automatic_move: Dictionary = {"job": "", "state": "moving"}
+	var automatic_move: Dictionary = {"job": "mine", "state": "moving to work"}
 	var manual_move: Dictionary = {"job": "", "state": "manual moving"}
 	var idle: Dictionary = {"job": "", "state": "idle"}
-	_check("automatic_move_is_walking_not_idle",
-		PlayerTextScript.job_label(automatic_move) == "Walking"
-		and PlayerTextScript.colonist_detail(automatic_move).contains("on the way"),
+	_check("automatic_work_movement_keeps_its_job_label",
+		PlayerTextScript.job_label(automatic_move) == "Mining ore",
 		PlayerTextScript.job_label(automatic_move))
 	_check("manual_move_is_walking_and_identified",
 		PlayerTextScript.job_label(manual_move) == "Walking"
