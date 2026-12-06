@@ -834,6 +834,18 @@ func _test_migration_absent() -> void:
 		"%s / %s" % [str(settings.call("profile_of", "A")), str(settings.call("profile_of", "B"))])
 	_check("absent_payload_does_not_merge_colonists",
 		str(settings.call("profile_of", "A")) != str(settings.call("profile_of", "B")), "")
+	# An empty current-version payload is the same statement as an absent one. A
+	# writer that serialized a settings object it never seeded must not produce a
+	# file the strict loader refuses.
+	var empty: Object = WorkSettingsScript.new()
+	var empty_raw: Dictionary = {
+		"version": WorkSettingsScript.SCHEMA_VERSION,
+		"jobs": WorkSettingsScript.KNOWN_JOBS.duplicate(),
+		"profiles": {}, "assignments": {},
+	}
+	_check("empty_current_payload_decodes",
+		bool(empty.call("deserialize", empty_raw)) and bool(empty.call("migration_pending")),
+		str(empty.get("last_error")))
 
 
 ## Acceptance #12: round trip through a real save slot. The slot is started

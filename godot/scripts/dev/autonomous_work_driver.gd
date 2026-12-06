@@ -198,6 +198,10 @@ func _fresh(slot: String) -> bool:
 	_controller.call("debug_reset_dynamic_blocks")
 	_controller.call("debug_move_camera", _tile_center(Vector2i(0, 0)))
 	_controller.call("debug_reset_work_state")
+	# Issue #52: a new world now starts with one shared identity, while this suite
+	# is about two workers with different priorities. Give each colonist its own
+	# identity so the per-worker setup below keeps meaning what it says.
+	_controller.call("debug_split_profiles")
 	# Let the streamer finish re-applying the chunks it queued on rebind before
 	# touching fixtures: a queued apply that lands later would replace the chunk
 	# object under the fixture.
@@ -431,17 +435,16 @@ func _write_raw_slot(slot: String, data: Dictionary) -> bool:
 	return true
 
 
+## Reads a saved payload's policy through the same decoder the game uses, so an
+## assertion about "what did we write" does not hard-code the payload shape.
+## Issue #52 moved the policy from per-colonist rows to shared identities; this
+## helper asked the raw `priorities` dict directly and would have needed a rewrite
+## for every schema change.
 func _raw_priority(raw: Dictionary, id: String, job: String) -> int:
-	var settings: Variant = raw.get("work_settings", null)
-	if not (settings is Dictionary):
+	var probe: Object = WorkSettingsScript.new()
+	if not bool(probe.call("deserialize", raw.get("work_settings", {}))):
 		return -1
-	var priorities: Variant = (settings as Dictionary).get("priorities", null)
-	if not (priorities is Dictionary):
-		return -1
-	var row: Variant = (priorities as Dictionary).get(id, null)
-	if not (row is Dictionary):
-		return 0
-	return int((row as Dictionary).get(job, 0))
+	return int(probe.call("job_priority", id, job))
 
 
 ## --- full mode -------------------------------------------------------------

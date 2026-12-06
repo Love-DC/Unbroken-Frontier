@@ -1091,6 +1091,10 @@ func _reset_world() -> void:
 			node.call("stop")
 	_controller.call("set_simulation_paused", false)
 	_controller.call("debug_reset_work_state")
+	# Issue #52: a new world seeds one shared identity, and these sections give the
+	# first colonist a job while expecting the second to stay idle. Split the
+	# identity so "enable mining for one colonist" still means one colonist.
+	_controller.call("debug_split_profiles")
 	for tile in [PILE, HOME_A, HOME_B, WALK_TARGET, ORE, ORE + Vector2i(0, -1), ORE + Vector2i(0, 1)]:
 		_clear_pile(tile)
 	_hold_food(100.0)

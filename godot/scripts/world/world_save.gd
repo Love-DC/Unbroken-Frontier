@@ -146,14 +146,20 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	if not (colony_payload is Dictionary):
 		return _fail("colony_state did not serialize into an object")
 
-	var settings: Object = work_settings if work_settings != null else WorkSettingsScript.new()
-	if work_settings != null and not settings.has_method("serialize"):
-		return _fail("work_settings is not a WorkSettings instance")
-	if bool(settings.call("migration_pending")):
-		return _fail("work_settings still holds an un-migrated version 1 payload; refusing to overwrite it")
-	var settings_payload: Variant = settings.call("serialize")
-	if not (settings_payload is Dictionary):
-		return _fail("work_settings did not serialize into an object")
+	# No settings object means "nothing recorded yet", which is the same statement
+	# as an absent field: the loader turns an empty payload into one all-off
+	# identity per colonist. Serializing a fresh WorkSettings here instead would
+	# write a payload that describes nobody and that the strict v5 loader refuses.
+	var settings_payload: Dictionary = {}
+	if work_settings != null:
+		if not work_settings.has_method("serialize"):
+			return _fail("work_settings is not a WorkSettings instance")
+		if bool(work_settings.call("migration_pending")):
+			return _fail("work_settings still holds an un-migrated version 1 payload; refusing to overwrite it")
+		var serialized: Variant = work_settings.call("serialize")
+		if not (serialized is Dictionary):
+			return _fail("work_settings did not serialize into an object")
+		settings_payload = serialized as Dictionary
 
 	if DirAccess.make_dir_recursive_absolute(slot_dir()) != OK:
 		return _fail("cannot create save directory: " + slot_dir())

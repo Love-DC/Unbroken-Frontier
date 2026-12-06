@@ -705,6 +705,14 @@ func _deserialize_identities(d: Dictionary) -> bool:
 	if (raw_profiles as Dictionary).size() > MAX_PROFILES:
 		last_error = "work_settings.profiles has too many identities"
 		return false
+	# A payload that describes nobody says exactly what an absent payload says. A
+	# caller that serialized a settings object it never seeded (an old writer, or a
+	# direct save_world()) must not produce a file the strict loader then refuses.
+	var empty_links: Variant = d.get("assignments", {})
+	if (raw_profiles as Dictionary).is_empty() and empty_links is Dictionary \
+			and (empty_links as Dictionary).is_empty():
+		clear()
+		return true
 	var decoded_profiles: Dictionary = {}
 	for profile_v in (raw_profiles as Dictionary).keys():
 		if not _valid_id(profile_v):

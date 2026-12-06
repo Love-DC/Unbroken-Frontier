@@ -512,6 +512,10 @@ func save_blocked() -> bool:
 func _seed_new_game_jobs() -> void:
 	if work_settings == null:
 		return
+	_seed_new_game_identity(work_settings)
+
+
+func _new_game_policy() -> Dictionary:
 	var policy: Dictionary = {}
 	for i in new_game_jobs.size():
 		var job: String = str(new_game_jobs[i])
@@ -519,13 +523,21 @@ func _seed_new_game_jobs() -> void:
 			continue
 		policy[job] = mini(
 			WorkSettingsScript.ENABLED_PRIORITY + i, WorkSettingsScript.MAX_PRIORITY)
-	# The identity exists even when the scene lists no default jobs: every
-	# colonist must belong to one, and an empty policy is a legal starting point
-	# ("nobody works until you assign something").
-	var profile_id: String = str(work_settings.call(
-		"seed_shared_profile", tr("Default"), colonist_ids(), policy))
+	return policy
+
+
+## The identity exists even when the scene lists no default jobs: every colonist
+## must belong to one, and an empty policy is a legal starting point ("nobody
+## works until you assign something").
+func _seed_new_game_identity(settings: Object) -> bool:
+	if settings == null:
+		return false
+	var profile_id: String = str(settings.call(
+		"seed_shared_profile", tr("Default"), _stable_ids(), _new_game_policy()))
 	if profile_id == "":
-		show_toast(PlayerTextScript.feedback(str(work_settings.get("last_error"))))
+		show_toast(PlayerTextScript.feedback(str(settings.get("last_error"))))
+		return false
+	return true
 
 
 func start_new_world(slot: String) -> bool:
@@ -3573,6 +3585,16 @@ func _switch_slot_and_save(slot: String) -> bool:
 		target_time = _decode_world_time(loaded.get("world_time", 0.0))
 		if target_time < 0.0:
 			_last_switch_error = "target slot '%s' has an invalid world_time" % slot
+			return false
+	else:
+		# A slot with no file is a new world and starts the way a new world does:
+		# one editable identity shared by every colonist. Seeding it here is also
+		# what keeps the first save of that slot out of the un-migrated-payload
+		# guard, which would otherwise refuse to write a settings object that
+		# describes nobody.
+		_seed_new_game_identity(target_work)
+		if not _prepare_work_settings(target_work):
+			_last_switch_error = "target slot '%s' could not prepare work settings" % slot
 			return false
 
 	# 3) Switch the provider before touching the new session. Nothing from the
