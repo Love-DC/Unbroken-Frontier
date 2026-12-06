@@ -2902,8 +2902,103 @@ func command_selected_at(world_pos: Vector2) -> String:
 ## below is a read-only projection. The only functions that change the world are
 ## the execute_* entry points, which call the existing command methods again.
 
+## UX-01 review fix: the HUD calls this on every refresh, so the projection is
+## rebuilt from the authoritative stores instead of returning the dictionary
+## copied at click time. `_inspect_target` now holds only a stable identity
+## (object id / world tile); quantities, construction state and fog visibility
+## are re-read here. A target that no longer exists returns {}, which makes the
+## HUD drop the panel instead of showing a finished/demolished object forever.
 func inspect_target() -> Dictionary:
-	return _inspect_target.duplicate(true)
+	if _inspect_target.is_empty():
+		return {}
+	var spec: Dictionary = _inspect_target
+	var kind: String = str(spec.get("kind", "tile"))
+	var tile: Vector2i = spec.get("tile", Vector2i.ZERO)
+	var id: String = str(spec.get("id", ""))
+	var visible_now: bool = tile_state(tile) == ExplorationScript.VISIBLE
+	var target: Dictionary = {
+		"kind": kind,
+		"id": id,
+		"tile": tile,
+		"visible": visible_now,
+		"actor_id": selected_colonist_id(),
+		"world_pos": spec.get("world_pos", ExplorationScript.tile_center_world(tile)),
+	}
+	match kind:
+		"colonist":
+			var chosen: Object = null
+			for colonist_v in _colonists:
+				var colonist: Object = colonist_v as Object
+				if colonist == null or not is_instance_valid(colonist):
+					continue
+				if str(colonist.get("stable_id")) == id:
+					chosen = colonist
+					break
+			if chosen == null:
+				return {}
+			target["tile"] = chosen.call("world_tile")
+			target["world_pos"] = (chosen as Node2D).global_position
+			target["visible"] = true
+		"building":
+			if colony == null:
+				return {}
+			var record: Dictionary = colony.call("get_building", id)
+			if record.is_empty() or not _building_visible(record):
+				return {}
+			target["type"] = str(record.get("type", ""))
+			target["state"] = str(record.get("state", ""))
+			target["status"] = "complete" if str(record.get("state", "")) == "complete" else "building"
+			target["bill"] = colony.call("build_materials", id)
+			target["delivered"] = colony.call("delivered_of", id)
+			target["construction"] = float(colony.call("construction_fraction", id))
+		"item":
+			if not visible_now:
+				return target
+			var painted: Array = _painted_item_types(tile)
+			if painted.is_empty():
+				return {}
+			target["item_types"] = painted
+			target["items"] = _ground_item_counts(tile, painted)
+		"ore":
+			if not visible_now:
+				return target
+			if not _painted_vein_at(tile) or not is_mineable_ore(tile):
+				return {}
+			var ore: Dictionary = surface_ore_info(tile)
+			target["ore_id"] = int(ore.get("ore_id", 0))
+			target["remaining"] = int(ore.get("remaining", 0))
+		"tree":
+			if not visible_now:
+				return target
+			if not _painted_tree_at(tile):
+				return {}
+			var tree: Dictionary = tree_info(tile)
+			if not bool(tree.get("available", false)) or int(tree.get("tree_id", 0)) == 0:
+				return {}
+			target["tree_id"] = int(tree.get("tree_id", 0))
+			target["growth"] = int(tree.get("growth", 0))
+		"plant":
+			if not visible_now:
+				return target
+			if _plant_view == null or not _plant_view.has_method("rendered_plant_atlas"):
+				return {}
+			var plant_kind: String = str(_plant_view.call("plant_kind",
+				int(_plant_view.call("rendered_plant_atlas", tile))))
+			if plant_kind == "none" or plant_kind.begins_with("dim_"):
+				return {}
+		_:
+			# Tile: re-read the terrain every refresh so an unloaded/reloaded
+			# chunk cannot leave a stale atlas name in the panel.
+			if visible_now:
+				var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(tile))
+				if data != null and data.has_method("get_terrain_at"):
+					target["terrain"] = int(data.call("get_terrain_at",
+						ChunkCoordsScript.world_to_local_tile(tile)))
+				target["walkable"] = is_tile_walkable(tile)
+				if _view != null and _view.has_method("rendered_atlas"):
+					target["terrain_kind"] = str(_view.call("atlas_kind",
+						int(_view.call("rendered_atlas", tile))))
+	return target
 
 
 func context_target() -> Dictionary:
@@ -3065,7 +3160,16 @@ func inspect_at_screen(screen_pos: Vector2) -> Dictionary:
 	if str(hit.get("kind", "")) == "colonist" and int(hit.get("index", -1)) >= 0:
 		select_colonist(int(hit["index"]))
 	hit["actor_id"] = selected_colonist_id()
-	_inspect_target = hit
+	# Store identity only. inspect_target() rebuilds the live projection from
+	# this spec on each HUD refresh, so the panel follows quantities, ore
+	# remaining, construction progress and fog changes without another click.
+	_inspect_target = {
+		"kind": str(hit.get("kind", "tile")),
+		"id": str(hit.get("id", "")),
+		"tile": hit.get("tile", Vector2i.ZERO),
+		"visible": bool(hit.get("visible", false)),
+		"world_pos": hit.get("world_pos", Vector2.ZERO),
+	}
 	_record_player_action("inspect")
 	if _hud != null and _hud.has_method("refresh_now"):
 		_hud.call("refresh_now")

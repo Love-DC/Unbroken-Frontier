@@ -145,7 +145,8 @@ func _ready() -> void:
 	_inspect_panel.anchor_top = 1.0
 	_inspect_panel.anchor_bottom = 1.0
 	_inspect_panel.offset_left = 16
-	_inspect_panel.offset_right = 470
+	# Narrow enough to stay clear of the centre of a 900px-wide window.
+	_inspect_panel.offset_right = 400
 	_inspect_panel.offset_top = -330
 	_inspect_panel.offset_bottom = -58
 	(_inspect_panel.get_node("Body") as Label).add_theme_color_override("font_color", TEXT_COLOR)
@@ -200,6 +201,13 @@ func _ready() -> void:
 	_rename_edit.size = Vector2(320, 32)
 	_rename_edit.text_submitted.connect(_on_rename_submitted)
 	add_child(_rename_edit)
+	# Read-outs must never steal a world click. In a small window the inspect
+	# card can sit over the tile the player is aiming at; it is a projection,
+	# not a modal surface. Only the context menu, roster and rename field own
+	# mouse input.
+	for passive in [_colony_label, _colonist_label, _sites_label, _hint_label,
+			_ground_label, _inspect_panel, _architect_panel]:
+		_set_mouse_through(passive as Control)
 	_fill_guide()
 	_fill_help()
 	_help_panel.visible = false
@@ -274,14 +282,31 @@ func _input(event: InputEvent) -> void:
 			var menu_key: InputEventKey = event as InputEventKey
 			if menu_key.pressed and not menu_key.echo and menu_key.keycode == KEY_ESCAPE:
 				close_context_menu()
-				get_viewport().set_input_as_handled()
+			# Every other key (X/R/B/F5/F9/H/C/0-4 and modifiers) belongs to
+			# the menu while it is open. GUI key input for the Buttons is not
+			# needed: a player chooses an action with the left mouse button.
+			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventMouseButton:
 			var menu_mb: InputEventMouseButton = event as InputEventMouseButton
-			if menu_mb.pressed and not _context_panel.get_global_rect().has_point(menu_mb.position):
-				close_context_menu()
+			# GUI input is delivered AFTER _input in Godot 4. Marking a press on
+			# a menu Button as handled here would stop its `pressed` signal, so
+			# those two events are deliberately left alone. Everything else -
+			# outside clicks, RMB inside the menu, wheel and middle button - is
+			# consumed before the world controller can see it.
+			if not _context_button_at(menu_mb.position):
+				if menu_mb.pressed and not _context_panel.get_global_rect().has_point(menu_mb.position):
+					close_context_menu()
 				get_viewport().set_input_as_handled()
 			return
+		if event is InputEventMouseMotion:
+			# Hover is visual only; leaving motion unhandled lets the Button
+			# highlight itself, while middle-drag cannot start (its press was
+			# consumed above) and so cannot pan the world.
+			return
+		# Joypad, actions and any other event type are not menu commands.
+		get_viewport().set_input_as_handled()
+		return
 	if not (event is InputEventKey):
 		return
 	var kb: InputEventKey = event as InputEventKey
@@ -332,25 +357,65 @@ func _input(event: InputEvent) -> void:
 
 # ------------------------------------------------------------------ sections
 
+## The inspection card sits immediately ABOVE the selected-colonist card.
+## `ColonistCard` keeps its root path (issue #32's test contract), so instead
+## of reparenting both into a container the inspect panel is re-anchored from
+## the card's measured/line-count height on every refresh. No two texts share
+## the same pixels, and the stack grows upward away from the hint line.
+func _layout_inspect_panel() -> void:
+	if _inspect_panel == null:
+		return
+	var body: Label = _inspect_panel.get_node("Body") as Label
+	if body == null:
+		return
+	var view: Rect2 = get_viewport().get_visible_rect()
+	var card_height: float = 0.0
+	var lines: int = _colonist_label.text.count("\n") + 1
+	if _colonist_label.visible:
+		# `size.y` is one layout pass behind a text change; the line count is
+		# authoritative. 24px overestimates the 15px theme line, so the card can
+		# never grow into the inspection panel between two refreshes.
+		card_height = maxf(_colonist_label.size.y, float(lines) * 24.0)
+	var bottom_abs: float = view.size.y - 52.0 - card_height - 8.0
+	var panel_height: float = maxf(body.get_combined_minimum_size().y + 32.0, 64.0)
+	var min_top_abs: float = 56.0
+	# Only clamp when a real viewport can fit both cards. A 64x64 headless
+	# window has negative bottom offsets; shrinking the panel there would push
+	# it back into the colonist card.
+	if bottom_abs > min_top_abs + 48.0 and bottom_abs - panel_height < min_top_abs:
+		panel_height = bottom_abs - min_top_abs
+	var top_abs: float = bottom_abs - panel_height
+	_inspect_panel.offset_left = 16
+	# Narrow enough to stay clear of the centre of a 900px-wide window.
+	_inspect_panel.offset_right = 400
+	_inspect_panel.offset_top = top_abs - view.size.y
+	_inspect_panel.offset_bottom = bottom_abs - view.size.y
+
+
 func _refresh() -> void:
 	if _controller == null:
 		return
 	_colony_label.text = _colony_text()
 	_colonist_label.text = _colonist_text()
+	_colonist_label.visible = _colonist_label.text != ""
 	_sites_label.text = _sites_text()
+	_sites_label.visible = _sites_label.text != ""
 	_hint_label.text = _toast_or_hint()
 	var arch_text: String = _architect_text()
 	(_architect_panel.get_node("Body") as Label).text = arch_text
 	_architect_panel.visible = arch_text != ""
 	_ground_label.text = _ground_text()
-	_inspect_panel.visible = not _inspect_text().is_empty()
+	_ground_label.visible = _ground_label.text != ""
+	# The architect menu owns the left-hand column while it is open; showing the
+	# inspection card on top of it was the overlap the UX-01 review caught.
+	var inspect_body: Label = _inspect_panel.get_node("Body") as Label
+	var inspect_message: String = _inspect_text()
+	inspect_body.text = inspect_message
+	_inspect_panel.visible = not inspect_message.is_empty() and not _architect_panel.visible
 	if _inspect_panel.visible:
-		(_inspect_panel.get_node("Body") as Label).text = _inspect_text()
+		_layout_inspect_panel()
 	if _roster_open:
 		_fill_roster()
-	_colonist_label.visible = _colonist_label.text != ""
-	_sites_label.visible = _sites_label.text != ""
-	_ground_label.visible = _ground_label.text != ""
 
 
 ## The hint line doubles as a toast: one line of feedback, no separate widget to
@@ -483,6 +548,25 @@ func context_menu_row_rect(index: int) -> Rect2:
 	return (_context_rows.get_child(index) as Control).get_global_rect()
 
 
+## Window rects used by the layout regression: the two read-outs must form a
+## vertical stack, never two texts drawn over each other.
+func inspect_panel_rect() -> Rect2:
+	return _inspect_panel.get_global_rect() if _inspect_panel != null and _inspect_panel.visible else Rect2()
+
+
+func colonist_card_rect() -> Rect2:
+	return _colonist_label.get_global_rect() if _colonist_label != null and _colonist_label.visible else Rect2()
+
+
+func _context_button_at(point: Vector2) -> bool:
+	if _context_rows == null:
+		return false
+	for child in _context_rows.get_children():
+		if child is Button and (child as Button).get_global_rect().has_point(point):
+			return true
+	return false
+
+
 ## Opens the menu from the controller's read-only payload. `screen_pos` is only
 ## used to place the panel; the actions themselves carry stable target ids.
 func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) -> void:
@@ -509,12 +593,23 @@ func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) 
 		_context_rows.add_child(label)
 	_context_panel.visible = true
 	_context_menu_open = true
-	# Position after the rows exist, so Godot has a real panel size to clamp.
-	var rect: Rect2 = _context_panel.get_global_rect()
+	# Size from the rows that were just built: one Mine button must not occupy
+	# the 600x300 generic panel, and a two-action menu grows only as needed.
 	var view: Rect2 = get_viewport().get_visible_rect()
+	var content: Vector2 = _context_rows.get_combined_minimum_size()
+	var width: float = clampf(content.x + 32.0, 150.0, maxf(view.size.x - 16.0, 150.0))
+	var height: float = clampf(content.y + 32.0, 56.0, maxf(view.size.y - 16.0, 56.0))
+	_context_panel.anchor_left = 0.0
+	_context_panel.anchor_right = 0.0
+	_context_panel.anchor_top = 0.0
+	_context_panel.anchor_bottom = 0.0
+	_context_panel.offset_left = 0.0
+	_context_panel.offset_top = 0.0
+	_context_panel.offset_right = width
+	_context_panel.offset_bottom = height
 	var pos: Vector2 = screen_pos + Vector2(12, 12)
-	pos.x = clampf(pos.x, 0.0, maxf(view.size.x - rect.size.x, 0.0))
-	pos.y = clampf(pos.y, 0.0, maxf(view.size.y - rect.size.y, 0.0))
+	pos.x = clampf(pos.x, view.position.x + 4.0, maxf(view.end.x - width - 4.0, view.position.x + 4.0))
+	pos.y = clampf(pos.y, view.position.y + 4.0, maxf(view.end.y - height - 4.0, view.position.y + 4.0))
 	_context_panel.position = pos
 	refresh_now()
 
@@ -1532,6 +1627,15 @@ func _guide_body_text() -> String:
 
 func _help_body_text() -> String:
 	return "%s\n\n%s" % [tr("CONTROLS"), "\n".join(Text.help_lines())]
+
+
+func _set_mouse_through(control: Control) -> void:
+	if control == null:
+		return
+	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in control.get_children():
+		if child is Control:
+			_set_mouse_through(child as Control)
 
 
 func _make_label(pos: Vector2, size: int, color: Color) -> Label:
