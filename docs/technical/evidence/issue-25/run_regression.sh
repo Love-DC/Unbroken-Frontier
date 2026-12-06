@@ -271,6 +271,13 @@ fi
 
 run_contract_selftests
 run_missing_fixture_negative_control
+if [ "$GUARD_TOTAL" -ne 13 ]; then
+	GUARD_FAILED=$((GUARD_FAILED + 1))
+	printf '[FAIL] runner guard count changed: expected=13 actual=%s\n' "$GUARD_TOTAL"
+else
+	printf '[PASS] all %s runner guard controls executed\n' "$GUARD_TOTAL"
+fi
+printf 'RUNNER_GUARDS total=%s failed=%s\n' "$GUARD_TOTAL" "$GUARD_FAILED"
 FAILED=$((FAILED + GUARD_FAILED))
 
 run eco_full no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=full --uf-mvp-hud
