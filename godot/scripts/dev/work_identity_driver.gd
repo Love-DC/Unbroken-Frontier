@@ -1202,10 +1202,11 @@ func _run_gui() -> void:
 func _shot(tag: String) -> void:
 	if _shot_prefix == "":
 		return
-	# Two frames: the panel fills itself synchronously in the key handler, while
-	# the colonist card is rebuilt from _process, so capturing in the same frame
-	# as the key would photograph the two halves of the HUD at different moments.
-	await _wait_frames(2)
+	# The panel fills itself immediately in the key handler, but the HUD rebuilds
+	# its text on its own 0.25 s cadence. A capture taken right after a key would
+	# photograph the new roster next to a colonist card from before the change,
+	# which reads like a staleness bug that is not there.
+	await get_tree().create_timer(0.35).timeout
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()
 	var path: String = "%s%s.png" % [_shot_prefix, tag]
