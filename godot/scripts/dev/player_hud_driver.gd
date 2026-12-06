@@ -345,6 +345,7 @@ func _run_manual_move_gui_check() -> void:
 		int(_controller.call("selected_colonist_index")) == 0,
 		"selected=%d" % int(_controller.call("selected_colonist_index")))
 
+	await _shot("issue50_selected_before_move")
 	var goal_world: Vector2 = ExplorationScript.tile_center_world(goal_tile)
 	var goal_screen: Vector2 = get_viewport().get_canvas_transform() * goal_world
 	_click_screen(goal_screen, MOUSE_BUTTON_RIGHT)
@@ -358,6 +359,7 @@ func _run_manual_move_gui_check() -> void:
 	_check("issue50_gui_shows_walking_and_manual_move",
 		moving_text.contains("Walking") and moving_text.contains("Manual move"),
 		moving_text.replace("\n", " | "))
+	await _shot("issue50_manual_moving")
 
 	var reached_goal: bool = await _wait_until(func() -> bool:
 		return not bool(colonist.get("has_move_target"))
@@ -369,6 +371,7 @@ func _run_manual_move_gui_check() -> void:
 		reached_goal and str(final_row.get("state", "")) == "idle"
 		and final_text.contains("Idle") and not final_text.contains("Walking"),
 		"reached=%s row=%s" % [str(reached_goal), str(final_row)])
+	await _shot("issue50_manual_move_idle")
 
 
 ## Find a visible, walkable, unobstructed cell far enough away to keep the
