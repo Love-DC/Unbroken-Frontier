@@ -82,7 +82,7 @@ run art_scene yes "res://scenes/dev/art_scene_test.tscn" --uf-art-mode=scene --u
 run art_shot no "res://scenes/dev/art_shot_test.tscn" --uf-art-mode=shot --uf-save-slot="${SLOT}_shot" --uf-art-shot-prefix="$OUT/shots/"
 
 mkdir -p "$OUT/regression"
-BIN="$BIN" PROJ="$PROJ" OUT="$OUT/regression" APPDATA="$ISO/regression" IMPORT_DONE=1 \
+BIN="$BIN" PROJ="$PROJ" OUT="$OUT/regression" UF_TEST_APPDATA="$ISO/regression" IMPORT_DONE=1 \
 	bash "$SCRIPT_DIR/../issue-25/run_regression.sh" > "$OUT/regression.log" 2>&1
 code=$?
 printf '%s\n' "$code" > "$OUT/regression.exit"
