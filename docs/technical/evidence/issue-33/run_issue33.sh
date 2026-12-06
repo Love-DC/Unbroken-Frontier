@@ -77,7 +77,7 @@ run() { # run <name> <headless:yes|no> <scene> [args...]
 }
 
 mkdir -p "$OUT/shots"
-run art_unit yes "res://scenes/dev/art_assets_test.tscn" --uf-art-mode=unit --uf-head="$HEAD"
+run art_unit yes "res://scenes/dev/art_assets_test.tscn" --uf-art-mode=unit
 run art_scene yes "res://scenes/dev/art_scene_test.tscn" --uf-art-mode=scene --uf-save-slot="$SLOT"
 run art_shot no "res://scenes/dev/art_shot_test.tscn" --uf-art-mode=shot --uf-save-slot="${SLOT}_shot" --uf-art-shot-prefix="$OUT/shots/"
 
