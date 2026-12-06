@@ -1,0 +1,24 @@
+{
+  "checks": {
+    "process_identities_survive": {
+      "detail": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\"],\"members\":1,\"name\":\"Field crew\",\"policy\":{\"chopping\":2,\"hauling\":2,\"mining\":1}},{\"id\":\"work_profile_2\",\"member_ids\":[\"Colonist1\"],\"members\":1,\"name\":\"Solo\",\"policy\":{\"research\":1}}]",
+      "ok": true
+    },
+    "process_policies_survive": {
+      "detail": "a chopping=2 b research=1",
+      "ok": true
+    },
+    "process_scheduler_reads_the_loaded_policy": {
+      "detail": "",
+      "ok": true
+    },
+    "process_slot_loads": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "process",
+  "notes": [],
+  "ok": true
+}

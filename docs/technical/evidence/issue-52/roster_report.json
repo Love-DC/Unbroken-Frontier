@@ -1,0 +1,112 @@
+{
+  "checks": {
+    "a_digit_moves_the_cursor_to_that_colonist": {
+      "detail": "1",
+      "ok": true
+    },
+    "a_second_identity_is_created": {
+      "detail": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\",\"Colonist2\",\"Colonist3\",\"Colonist4\",\"Colonist5\"],\"members\":6,\"name\":\"Default\",\"policy\":{\"hauling\":2,\"mining\":1}},{\"id\":\"work_profile_2\",\"member_ids\":[],\"members\":0,\"name\":\"Default 2\",\"policy\":{}}]",
+      "ok": true
+    },
+    "a_ticked_row_is_marked_in_the_text": {
+      "detail": "[5]>* Colonist4   Default   Idle",
+      "ok": true
+    },
+    "arrows_reach_the_fifth_colonist": {
+      "detail": "4",
+      "ok": true
+    },
+    "bulk_assignment_leaves_no_cursor_side_effects": {
+      "detail": "1",
+      "ok": true
+    },
+    "bulk_assignment_reports_the_count": {
+      "detail": "Assigned 4 colonists to Default 2",
+      "ok": true
+    },
+    "bulk_assignment_takes_every_ticked_colonist": {
+      "detail": "selected=[\"Colonist4\", \"Colonist5\", \"Colonist0\", \"Colonist1\"] moved=[\"Colonist4\", \"Colonist5\", \"Colonist0\", \"Colonist1\"]",
+      "ok": true
+    },
+    "cursor_starts_on_the_first_colonist": {
+      "detail": "0",
+      "ok": true
+    },
+    "digit_keys_still_tick_a_colonist": {
+      "detail": "[\"Colonist4\", \"Colonist5\", \"Colonist0\", \"Colonist1\"]",
+      "ok": true
+    },
+    "enter_ticks_the_fifth_colonist": {
+      "detail": "[\"Colonist4\"]",
+      "ok": true
+    },
+    "every_colonist_is_listed": {
+      "detail": "[]",
+      "ok": true
+    },
+    "identity_arrows_leave_the_colonist_cursor_alone": {
+      "detail": "1 vs 1",
+      "ok": true
+    },
+    "identity_arrows_move_the_identity_cursor": {
+      "detail": "1 -> 0",
+      "ok": true
+    },
+    "non_adjacent_colonists_stay_ticked": {
+      "detail": "[\"Colonist4\", \"Colonist5\", \"Colonist0\"]",
+      "ok": true
+    },
+    "roster_closes_again": {
+      "detail": "",
+      "ok": true
+    },
+    "roster_hud_is_bound": {
+      "detail": "",
+      "ok": true
+    },
+    "roster_opens_with_more_than_four_colonists": {
+      "detail": "",
+      "ok": true
+    },
+    "roster_scene_has_six_colonists": {
+      "detail": "[\"Colonist0\", \"Colonist1\", \"Colonist2\", \"Colonist3\", \"Colonist4\", \"Colonist5\"]",
+      "ok": true
+    },
+    "space_ticks_the_sixth_colonist": {
+      "detail": "[\"Colonist4\", \"Colonist5\"]",
+      "ok": true
+    },
+    "tab_moves_focus_back_to_the_colonist_list": {
+      "detail": "colonists",
+      "ok": true
+    },
+    "tab_moves_focus_to_the_identity_list": {
+      "detail": "identities",
+      "ok": true
+    },
+    "the_colonist_hint_is_shown_in_every_language": {
+      "detail": "[]",
+      "ok": true
+    },
+    "the_cursor_clamps_at_the_first_colonist": {
+      "detail": "0",
+      "ok": true
+    },
+    "the_cursor_row_is_marked_in_the_text": {
+      "detail": "[5]>  Colonist4   Default   Idle",
+      "ok": true
+    },
+    "the_new_identity_is_the_assignment_target": {
+      "detail": "Default 2",
+      "ok": true
+    },
+    "the_unticked_colonists_keep_their_identity": {
+      "detail": "Default / Default",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "roster",
+  "notes": [],
+  "ok": true
+}

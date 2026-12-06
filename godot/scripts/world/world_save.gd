@@ -146,14 +146,20 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	if not (colony_payload is Dictionary):
 		return _fail("colony_state did not serialize into an object")
 
-	var settings: Object = work_settings if work_settings != null else WorkSettingsScript.new()
-	if work_settings != null and not settings.has_method("serialize"):
-		return _fail("work_settings is not a WorkSettings instance")
-	if bool(settings.call("migration_pending")):
-		return _fail("work_settings still holds an un-migrated version 1 payload; refusing to overwrite it")
-	var settings_payload: Variant = settings.call("serialize")
-	if not (settings_payload is Dictionary):
-		return _fail("work_settings did not serialize into an object")
+	# No settings object means "nothing recorded yet", which is the same statement
+	# as an absent field: the loader turns an empty payload into one all-off
+	# identity per colonist. Serializing a fresh WorkSettings here instead would
+	# write a payload that describes nobody and that the strict v5 loader refuses.
+	var settings_payload: Dictionary = {}
+	if work_settings != null:
+		if not work_settings.has_method("serialize"):
+			return _fail("work_settings is not a WorkSettings instance")
+		if bool(work_settings.call("migration_pending")):
+			return _fail("work_settings still holds an un-migrated version 1 payload; refusing to overwrite it")
+		var serialized: Variant = work_settings.call("serialize")
+		if not (serialized is Dictionary):
+			return _fail("work_settings did not serialize into an object")
+		settings_payload = serialized as Dictionary
 
 	if DirAccess.make_dir_recursive_absolute(slot_dir()) != OK:
 		return _fail("cannot create save directory: " + slot_dir())
@@ -315,6 +321,11 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 func _settings_match(probe: Object, expected: Dictionary) -> Dictionary:
 	if expected.is_empty():
 		return {"ok": true}
+	# Issue #52: a v5 payload stores shared identities, not per-colonist rows, so
+	# the comparison asks the decoded object what each colonist's effective policy
+	# is instead of reading a field that no longer exists.
+	if int(expected.get("version", 0)) >= WorkSettingsScript.SCHEMA_VERSION:
+		return _settings_match_identities(probe, expected)
 	var raw: Variant = expected.get("priorities", {})
 	if not (raw is Dictionary):
 		return {"ok": false, "error": "work settings payload has no priorities object"}
@@ -337,6 +348,43 @@ func _settings_match(probe: Object, expected: Dictionary) -> Dictionary:
 	if actual != seen:
 		return {"ok": false, "error": "saved work settings hold %d priorities, expected %d" % [actual, seen]}
 	return {"ok": true}
+
+## Verifies a written v5 payload against the object that produced it: every
+## colonist still points at the identity that was written, every job still
+## resolves to the same level, and no identity name or id was lost.
+func _settings_match_identities(probe: Object, expected: Dictionary) -> Dictionary:
+	var profiles: Dictionary = expected.get("profiles", {}) as Dictionary
+	var links: Dictionary = expected.get("assignments", {}) as Dictionary
+	if (probe.call("profile_ids") as Array).size() != profiles.size():
+		return {"ok": false, "error": "saved file holds %d work identities, expected %d" % [
+			(probe.call("profile_ids") as Array).size(), profiles.size()]}
+	for profile_v in profiles.keys():
+		var profile_id: String = str(profile_v)
+		var entry: Dictionary = profiles[profile_v] as Dictionary
+		if str(probe.call("profile_name", profile_id)) != str(entry.get("name", "")):
+			return {"ok": false, "error": "work identity '%s' lost its name" % profile_id}
+		var policy: Dictionary = entry.get("priorities", {}) as Dictionary
+		for job_v in WorkSettingsScript.KNOWN_JOBS:
+			var job: String = str(job_v)
+			var want: int = int(policy.get(job, 0))
+			if int(probe.call("profile_priority", profile_id, job)) != want:
+				return {"ok": false, "error": "work identity '%s/%s' wrote %d but read back %d" % [
+					profile_id, job, want, int(probe.call("profile_priority", profile_id, job))]}
+	for id_v in links.keys():
+		var id: String = str(id_v)
+		var target: String = str(links[id_v])
+		if str(probe.call("profile_of", id)) != target:
+			return {"ok": false, "error": "colonist '%s' was written with identity '%s' but read back '%s'" % [
+				id, target, str(probe.call("profile_of", id))]}
+		var policy: Dictionary = (profiles.get(target, {}) as Dictionary).get("priorities", {}) as Dictionary
+		for job_v in WorkSettingsScript.KNOWN_JOBS:
+			var job: String = str(job_v)
+			var want: int = int(policy.get(job, 0))
+			if int(probe.call("job_priority", id, job)) != want:
+				return {"ok": false, "error": "work policy for '%s/%s' wrote %d but read back %d" % [
+					id, job, want, int(probe.call("job_priority", id, job))]}
+	return {"ok": true}
+
 
 ## --- Load -----------------------------------------------------------------
 

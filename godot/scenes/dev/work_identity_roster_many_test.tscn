@@ -1,0 +1,194 @@
+[gd_scene load_steps=9 format=3 uid="uid://bissue52rostermany"]
+
+[ext_resource type="Script" path="res://scripts/dev/colony_exploration.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scripts/world/chunk_view.gd" id="2_view"]
+[ext_resource type="Script" path="res://scripts/world/chunk_streamer.gd" id="3_stream"]
+[ext_resource type="Script" path="res://scripts/dev/colonist.gd" id="4_colonist"]
+[ext_resource type="Script" path="res://scripts/ui/player_hud.gd" id="5_hud"]
+[ext_resource type="Script" path="res://scripts/dev/work_identity_driver.gd" id="6_driver"]
+[ext_resource type="Script" path="res://scripts/world/ore_view.gd" id="7_ore"]
+
+[node name="WorkIdentityRosterManyTest" type="Node2D"]
+script = ExtResource("1_ctrl")
+new_game_jobs = Array[String](["mining", "hauling"])
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(8, 8)
+current = true
+
+[node name="TileMapLayer" type="TileMapLayer" parent="."]
+script = ExtResource("2_view")
+
+[node name="OreLayer" type="TileMapLayer" parent="."]
+script = ExtResource("7_ore")
+
+[node name="ChunkStreamer" type="Node" parent="."]
+script = ExtResource("3_stream")
+
+[node name="Colonists" type="Node2D" parent="."]
+
+[node name="Colonist0" type="Node2D" parent="Colonists"]
+position = Vector2(24, 24)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist0"
+
+[node name="Colonist1" type="Node2D" parent="Colonists"]
+position = Vector2(56, 24)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist1"
+
+[node name="Colonist2" type="Node2D" parent="Colonists"]
+position = Vector2(88, 24)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist2"
+
+[node name="Colonist3" type="Node2D" parent="Colonists"]
+position = Vector2(120, 24)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist3"
+
+[node name="Colonist4" type="Node2D" parent="Colonists"]
+position = Vector2(152, 24)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist4"
+
+[node name="Colonist5" type="Node2D" parent="Colonists"]
+position = Vector2(184, 24)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist5"
+
+[node name="Colonist6" type="Node2D" parent="Colonists"]
+position = Vector2(216, 24)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist6"
+
+[node name="Colonist7" type="Node2D" parent="Colonists"]
+position = Vector2(248, 24)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist7"
+
+[node name="Colonist8" type="Node2D" parent="Colonists"]
+position = Vector2(24, 56)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist8"
+
+[node name="Colonist9" type="Node2D" parent="Colonists"]
+position = Vector2(56, 56)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist9"
+
+[node name="Colonist10" type="Node2D" parent="Colonists"]
+position = Vector2(88, 56)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist10"
+
+[node name="Colonist11" type="Node2D" parent="Colonists"]
+position = Vector2(120, 56)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist11"
+
+[node name="Colonist12" type="Node2D" parent="Colonists"]
+position = Vector2(152, 56)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist12"
+
+[node name="Colonist13" type="Node2D" parent="Colonists"]
+position = Vector2(184, 56)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist13"
+
+[node name="Colonist14" type="Node2D" parent="Colonists"]
+position = Vector2(216, 56)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist14"
+
+[node name="Colonist15" type="Node2D" parent="Colonists"]
+position = Vector2(248, 56)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist15"
+
+[node name="Colonist16" type="Node2D" parent="Colonists"]
+position = Vector2(24, 88)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist16"
+
+[node name="Colonist17" type="Node2D" parent="Colonists"]
+position = Vector2(56, 88)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist17"
+
+[node name="Colonist18" type="Node2D" parent="Colonists"]
+position = Vector2(88, 88)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist18"
+
+[node name="Colonist19" type="Node2D" parent="Colonists"]
+position = Vector2(120, 88)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist19"
+
+[node name="Colonist20" type="Node2D" parent="Colonists"]
+position = Vector2(152, 88)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist20"
+
+[node name="Colonist21" type="Node2D" parent="Colonists"]
+position = Vector2(184, 88)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist21"
+
+[node name="Colonist22" type="Node2D" parent="Colonists"]
+position = Vector2(216, 88)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist22"
+
+[node name="Colonist23" type="Node2D" parent="Colonists"]
+position = Vector2(248, 88)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist23"
+
+[node name="Colonist24" type="Node2D" parent="Colonists"]
+position = Vector2(24, 120)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist24"
+
+[node name="Colonist25" type="Node2D" parent="Colonists"]
+position = Vector2(56, 120)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist25"
+
+[node name="Colonist26" type="Node2D" parent="Colonists"]
+position = Vector2(88, 120)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist26"
+
+[node name="Colonist27" type="Node2D" parent="Colonists"]
+position = Vector2(120, 120)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist27"
+
+[node name="Colonist28" type="Node2D" parent="Colonists"]
+position = Vector2(152, 120)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist28"
+
+[node name="Colonist29" type="Node2D" parent="Colonists"]
+position = Vector2(184, 120)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist29"
+
+[node name="Colonist30" type="Node2D" parent="Colonists"]
+position = Vector2(216, 120)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist30"
+
+[node name="Colonist31" type="Node2D" parent="Colonists"]
+position = Vector2(248, 120)
+script = ExtResource("4_colonist")
+colonist_id = "Colonist31"
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("5_hud")
+
+[node name="WorkIdentityDriver" type="Node" parent="."]
+script = ExtResource("6_driver")

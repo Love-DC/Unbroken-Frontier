@@ -1,0 +1,9 @@
+autonomous_work_run1	exit=0	ok=true ok=true passed=75/75 
+autonomous_work_run2	exit=0	ok=true ok=true passed=75/75 
+autonomous_work_run3	exit=0	ok=true ok=true passed=75/75 
+food_full1	exit=0	total=88 failed=0 ok=true 
+food_legacy1	exit=1	total=5 failed=1 ok=false 
+food_full2	exit=0	total=88 failed=0 ok=true 
+food_legacy2	exit=1	total=5 failed=1 ok=false 
+rest_full1	exit=1	ok=true total=83 failed=2 ok=false 
+rest_full2	exit=1	ok=true total=83 failed=2 ok=false 

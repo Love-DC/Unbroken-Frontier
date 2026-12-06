@@ -1,0 +1,40 @@
+{
+  "checks": {
+    "broken_error_names_work_settings": {
+      "detail": "work_settings is invalid: work_settings assignment for 'Colonist0' points at a missing identity",
+      "ok": true
+    },
+    "broken_fixture_prepared": {
+      "detail": "",
+      "ok": true
+    },
+    "broken_fixture_written": {
+      "detail": "",
+      "ok": true
+    },
+    "broken_save_is_not_overwritten": {
+      "detail": "",
+      "ok": true
+    },
+    "broken_save_is_refused": {
+      "detail": "work_settings is invalid: work_settings assignment for 'Colonist0' points at a missing identity",
+      "ok": true
+    },
+    "truncated_fixture_written": {
+      "detail": "",
+      "ok": true
+    },
+    "truncated_v5_save_is_not_rewritten": {
+      "detail": "",
+      "ok": true
+    },
+    "truncated_v5_save_is_refused_by_the_real_load_path": {
+      "detail": "work_settings is invalid: work_settings.assignments is not an object",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "broken",
+  "notes": [],
+  "ok": true
+}

@@ -1,0 +1,488 @@
+{
+  "checks": {
+    "a_clean_action_shows_no_error": {
+      "detail": "",
+      "ok": true
+    },
+    "a_level_key_sets_the_marked_job": {
+      "detail": "Default 2: mining high (0 colonists)",
+      "ok": true
+    },
+    "a_refused_load_keeps_the_previous_state": {
+      "detail": "Valid / work_settings assignment for 'a' points at a missing identity",
+      "ok": true
+    },
+    "a_refused_name_changes_nothing": {
+      "detail": "Diggers / Diggers",
+      "ok": true
+    },
+    "a_truncated_payload_does_not_damage_the_loaded_state": {
+      "detail": "Valid / work_settings.assignments is not an object",
+      "ok": true
+    },
+    "absent_payload_does_not_merge_colonists": {
+      "detail": "",
+      "ok": true
+    },
+    "absent_payload_keeps_all_jobs_off": {
+      "detail": "",
+      "ok": true
+    },
+    "absent_payload_needs_migration": {
+      "detail": "",
+      "ok": true
+    },
+    "absent_payload_still_gives_every_colonist_an_identity": {
+      "detail": "work_profile_1 / work_profile_2",
+      "ok": true
+    },
+    "assignment_to_a_missing_identity_is_refused": {
+      "detail": "unknown work identity 'work_profile_missing'",
+      "ok": true
+    },
+    "blank_whitespace_and_multiline_names_are_refused": {
+      "detail": "[]",
+      "ok": true
+    },
+    "both_members_are_working_the_shared_job": {
+      "detail": "moving to work / moving to work",
+      "ok": true
+    },
+    "both_members_record_a_reason": {
+      "detail": "mining disabled / mining disabled",
+      "ok": true
+    },
+    "bulk_assignment_moves_every_selected_colonist": {
+      "detail": "{\"id\":\"work_profile_6\",\"members\":2,\"moved\":2,\"name\":\"Haulers\",\"ok\":true}",
+      "ok": true
+    },
+    "bulk_assignment_refuses_an_unknown_colonist": {
+      "detail": "unknown colonist 'ghost'",
+      "ok": true
+    },
+    "bulk_assignment_takes_effect_immediately": {
+      "detail": "a hauling=1 mining=0",
+      "ok": true
+    },
+    "complete_assignments_validate": {
+      "detail": "",
+      "ok": true
+    },
+    "controller_ready": {
+      "detail": "",
+      "ok": true
+    },
+    "deleting_an_empty_identity_from_the_panel_works": {
+      "detail": "Default 2 deleted",
+      "ok": true
+    },
+    "digit_zero_switches_the_marked_job_off_in_the_editor": {
+      "detail": "mining",
+      "ok": true
+    },
+    "digits_tick_more_than_one_colonist": {
+      "detail": "[\"Colonist0\", \"Colonist1\"]",
+      "ok": true
+    },
+    "disabling_a_job_releases_each_claim": {
+      "detail": "before=2 after=0",
+      "ok": true
+    },
+    "disabling_a_job_stops_every_member": {
+      "detail": "idle / idle",
+      "ok": true
+    },
+    "duplicate_has_a_new_id": {
+      "detail": "work_profile_2 vs work_profile_1",
+      "ok": true
+    },
+    "duplicate_starts_empty_and_matches_the_original": {
+      "detail": "{\"hauling\":3,\"mining\":3}",
+      "ok": true
+    },
+    "duplicate_succeeds": {
+      "detail": "",
+      "ok": true
+    },
+    "editing_one_member_edits_the_shared_policy": {
+      "detail": "a=4 b=4",
+      "ok": true
+    },
+    "editing_the_copy_does_not_touch_the_original": {
+      "detail": "original=3 copy={ \"hauling\": 3 }",
+      "ok": true
+    },
+    "empty_current_payload_decodes": {
+      "detail": "",
+      "ok": true
+    },
+    "empty_identity_can_be_deleted": {
+      "detail": "work_profile_3",
+      "ok": true
+    },
+    "en_is_really_translated": {
+      "detail": "[]",
+      "ok": true
+    },
+    "every_colonist_has_an_identity": {
+      "detail": "work_profile_1",
+      "ok": true
+    },
+    "every_malformed_payload_is_refused": {
+      "detail": "[]",
+      "ok": true
+    },
+    "every_panel_text_has_all_four_columns": {
+      "detail": "[]",
+      "ok": true
+    },
+    "explicit_empty_v5_payload_is_still_accepted": {
+      "detail": "",
+      "ok": true
+    },
+    "food_clock_is_unaffected_by_identity_edits": {
+      "detail": "food 99.95008 -> 99.94661",
+      "ok": true
+    },
+    "fr_is_really_translated": {
+      "detail": "[]",
+      "ok": true
+    },
+    "french_differs_from_both_chinese_scripts": {
+      "detail": "IDENTITÉS DE TRAVAIL",
+      "ok": true
+    },
+    "hotkey_feedback_names_identity_and_members": {
+      "detail": "toast=Diggers：采矿 高（2 名成员） identity=Diggers",
+      "ok": true
+    },
+    "hotkey_feedback_uses_a_priority_word": {
+      "detail": "Diggers：采矿 高（2 名成员）",
+      "ok": true
+    },
+    "identities_survive_a_roundtrip": {
+      "detail": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\"],\"members\":1,\"name\":\"Field crew\",\"policy\":{\"chopping\":2,\"hauling\":2,\"mining\":1}},{\"id\":\"work_profile_2\",\"member_ids\":[\"Colonist1\"],\"members\":1,\"name\":\"Solo\",\"policy\":{\"research\":1}}]",
+      "ok": true
+    },
+    "identity_edit_does_not_disturb_a_resting_colonist": {
+      "detail": "resting_before=true after=true",
+      "ok": true
+    },
+    "identity_left_with_one_member_is_still_protected": {
+      "detail": "work_profile_1",
+      "ok": true
+    },
+    "identity_with_members_cannot_be_deleted": {
+      "detail": "work identity 'Diggers' still has 2 member(s)",
+      "ok": true
+    },
+    "initial_identity_is_shared_by_every_colonist": {
+      "detail": "members=2 colonists=2",
+      "ok": true
+    },
+    "initial_identity_name_is_editable_text": {
+      "detail": "默认身份",
+      "ok": true
+    },
+    "initial_policy_matches_new_game_jobs": {
+      "detail": "{\"hauling\":2,\"mining\":1}",
+      "ok": true
+    },
+    "load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "loading_the_first_slot_restores_its_identity": {
+      "detail": " [{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\"],\"members\":2,\"name\":\"Slot A crew\",\"policy\":{\"hauling\":2,\"mining\":1}}]",
+      "ok": true
+    },
+    "loading_the_second_slot_restores_its_identity": {
+      "detail": " [{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\"],\"members\":2,\"name\":\"Slot B crew\",\"policy\":{\"hauling\":2,\"mining\":1,\"research\":1}}]",
+      "ok": true
+    },
+    "localization_table_is_readable": {
+      "detail": "rows=220",
+      "ok": true
+    },
+    "lowering_a_priority_does_not_interrupt_the_job": {
+      "detail": "state=working",
+      "ok": true
+    },
+    "manual_order_accepted": {
+      "detail": "",
+      "ok": true
+    },
+    "manual_order_is_not_cancelled_by_an_identity_edit": {
+      "detail": "move=true source=manual",
+      "ok": true
+    },
+    "members_share_one_profiles_policy": {
+      "detail": "work_profile_1",
+      "ok": true
+    },
+    "missing_assignment_for_a_current_colonist_is_refused": {
+      "detail": "work settings have no identity for c",
+      "ok": true
+    },
+    "missing_jobs_are_off": {
+      "detail": "{\"mining\":2}",
+      "ok": true
+    },
+    "needs_are_not_work_categories_in_a_policy": {
+      "detail": "{\"hauling\":2}",
+      "ok": true
+    },
+    "new_identity_appears_in_the_list": {
+      "detail": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\"],\"members\":2,\"name\":\"Slot B crew\",\"policy\":{\"hauling\":2,\"mining\":1,\"research\":1}},{\"id\":\"work_profile_2\",\"member_ids\":[],\"members\":0,\"name\":\"Default 2\",\"policy\":{}}]",
+      "ok": true
+    },
+    "new_world_has_one_identity": {
+      "detail": "identities=1",
+      "ok": true
+    },
+    "new_world_started": {
+      "detail": "",
+      "ok": true
+    },
+    "out_of_range_priority_is_refused": {
+      "detail": "priority -1 is outside 0..4",
+      "ok": true
+    },
+    "player_hud_is_bound": {
+      "detail": "",
+      "ok": true
+    },
+    "policies_survive_a_roundtrip": {
+      "detail": "a chopping=2 b research=1",
+      "ok": true
+    },
+    "policy_edit_reaches_both_members_again": {
+      "detail": "b=3",
+      "ok": true
+    },
+    "priority_fixture_planted": {
+      "detail": "(3, 1)",
+      "ok": true
+    },
+    "priority_fixture_working": {
+      "detail": "working",
+      "ok": true
+    },
+    "priority_levels_0_to_4_are_stored": {
+      "detail": "0..4",
+      "ok": true
+    },
+    "priority_one_is_the_most_urgent": {
+      "detail": "mining=2 hauling=1",
+      "ok": true
+    },
+    "probe_seeds_a_valid_identity": {
+      "detail": "",
+      "ok": true
+    },
+    "reassigning_back_restores_the_shared_identity": {
+      "detail": "work_profile_1",
+      "ok": true
+    },
+    "rename_keeps_the_id_and_the_members": {
+      "detail": "work_profile_1",
+      "ok": true
+    },
+    "rename_keeps_the_policy": {
+      "detail": "mining=3",
+      "ok": true
+    },
+    "rename_rejects_an_empty_or_multiline_name": {
+      "detail": "{ \"id\": \"work_profile_1\", \"name\": \"Diggers\", \"members\": 2, \"member_ids\": [\"Colonist0\", \"Colonist1\"], \"policy\": { \"hauling\": 3, \"mining\": 3 } }",
+      "ok": true
+    },
+    "rename_succeeds": {
+      "detail": "",
+      "ok": true
+    },
+    "rest_still_recovers_after_an_identity_edit": {
+      "detail": "energy 20.003 -> 20.012",
+      "ok": true
+    },
+    "root_save_version_is_unchanged": {
+      "detail": "root=4.0",
+      "ok": true
+    },
+    "roster_closes": {
+      "detail": "",
+      "ok": true
+    },
+    "roster_lists_colonists_and_identities": {
+      "detail": "COLONISTS   P: colonist roster\n[1]>  Colonist0   Slot B crew   Idle\n[2]   Colonist1   Slot B crew   Idle\nSelect at least one colonist first\nUp/Down: colonist   ",
+      "ok": true
+    },
+    "roster_opens": {
+      "detail": "",
+      "ok": true
+    },
+    "roster_states_that_the_identity_is_shared": {
+      "detail": "",
+      "ok": true
+    },
+    "runtime_serves_the_en_column": {
+      "detail": "[]",
+      "ok": true
+    },
+    "runtime_serves_the_fr_column": {
+      "detail": "[]",
+      "ok": true
+    },
+    "runtime_serves_the_zh_CN_column": {
+      "detail": "[]",
+      "ok": true
+    },
+    "runtime_serves_the_zh_TW_column": {
+      "detail": "[]",
+      "ok": true
+    },
+    "save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "save_writes_v5_work_settings": {
+      "detail": "version=5.0 keys=[\"assignments\", \"jobs\", \"profiles\", \"version\"]",
+      "ok": true
+    },
+    "second_slot_starts_from_its_own_new_world": {
+      "detail": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\"],\"members\":2,\"name\":\"Slot B crew\",\"policy\":{\"hauling\":2,\"mining\":1,\"research\":1}}]",
+      "ok": true
+    },
+    "serialize_is_v5_with_profiles_and_assignments": {
+      "detail": "version=5",
+      "ok": true
+    },
+    "simplified_and_traditional_differ": {
+      "detail": "工作身份 / 工作身分",
+      "ok": true
+    },
+    "slot_a_saved": {
+      "detail": "",
+      "ok": true
+    },
+    "slot_b_saved": {
+      "detail": "",
+      "ok": true
+    },
+    "stop_fixture_planted": {
+      "detail": "A=(3, 1):true B=(10, 4):true",
+      "ok": true
+    },
+    "tab_moves_focus_to_the_identity_list": {
+      "detail": "identities",
+      "ok": true
+    },
+    "the_name_error_differs_between_languages": {
+      "detail": "Identity name cannot be empty or span several lines / 身份名称不能为空，也不能包含换行",
+      "ok": true
+    },
+    "the_name_error_has_all_four_columns": {
+      "detail": "[]",
+      "ok": true
+    },
+    "the_name_error_is_never_the_raw_diagnostic": {
+      "detail": "[]",
+      "ok": true
+    },
+    "the_refusal_is_a_developer_diagnostic": {
+      "detail": "work identity name is invalid",
+      "ok": true
+    },
+    "the_running_cycle_keeps_its_progress": {
+      "detail": "before=0.250 after=0.750",
+      "ok": true
+    },
+    "truncated_payload_adopts_no_identities": {
+      "detail": "[]",
+      "ok": true
+    },
+    "truncated_v5_payload_is_refused_by_the_decoder": {
+      "detail": "work_settings.assignments is not an object",
+      "ok": true
+    },
+    "unknown_job_answers_zero": {
+      "detail": "farming",
+      "ok": true
+    },
+    "v1_converted_identities_are_per_colonist": {
+      "detail": "",
+      "ok": true
+    },
+    "v1_converted_payload_serializes_as_v5": {
+      "detail": "",
+      "ok": true
+    },
+    "v1_index_converts_to_the_stable_id_first": {
+      "detail": "A=0 B=1",
+      "ok": true
+    },
+    "v1_payload_is_pending": {
+      "detail": "",
+      "ok": true
+    },
+    "v2_payload_migrates_with_priorities_kept": {
+      "detail": "A={\"mining\":2,\"research\":1}",
+      "ok": true
+    },
+    "v3_jobs_missing_from_the_payload_are_off": {
+      "detail": "",
+      "ok": true
+    },
+    "v3_payload_migrates_with_priorities_kept": {
+      "detail": "A=4",
+      "ok": true
+    },
+    "v4_each_colonist_gets_its_own_identity": {
+      "detail": "A=work_profile_1 B=work_profile_2",
+      "ok": true
+    },
+    "v4_migrated_payload_is_v5": {
+      "detail": "",
+      "ok": true
+    },
+    "v4_migration_finalizes": {
+      "detail": "",
+      "ok": true
+    },
+    "v4_migration_is_pending_until_the_scene_names_its_colonists": {
+      "detail": "",
+      "ok": true
+    },
+    "v4_missing_jobs_stay_off": {
+      "detail": "",
+      "ok": true
+    },
+    "v4_payload_decodes": {
+      "detail": "",
+      "ok": true
+    },
+    "v4_priorities_are_preserved_exactly": {
+      "detail": "A={\"hauling\":3,\"mining\":1} B={\"construction\":4,\"research\":2}",
+      "ok": true
+    },
+    "v4_settings_of_a_missing_colonist_are_kept_not_dropped": {
+      "detail": "work_profile_2 research=2",
+      "ok": true
+    },
+    "v4_unknown_colonist_gets_an_all_off_identity": {
+      "detail": "work_profile_3",
+      "ok": true
+    },
+    "zh_CN_is_really_translated": {
+      "detail": "[]",
+      "ok": true
+    },
+    "zh_TW_is_really_translated": {
+      "detail": "[]",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "full",
+  "notes": [],
+  "ok": true
+}

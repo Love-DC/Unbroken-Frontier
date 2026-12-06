@@ -1,0 +1,40 @@
+{
+  "checks": {
+    "gui_roster_round_trip": {
+      "detail": "[{\"id\":\"work_profile_1\",\"member_ids\":[],\"members\":0,\"name\":\"Field crew\",\"policy\":{\"hauling\":2,\"mining\":1}},{\"id\":\"work_profile_2\",\"member_ids\":[\"Colonist0\",\"Colonist1\"],\"members\":2,\"name\":\"Default 2\",\"policy\":{}}]",
+      "ok": true
+    },
+    "shot_assigned": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/assigned.png",
+      "ok": true
+    },
+    "shot_multi_select": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/multi_select.png",
+      "ok": true
+    },
+    "shot_new_identity": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/new_identity.png",
+      "ok": true
+    },
+    "shot_roster_en": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/roster_en.png",
+      "ok": true
+    },
+    "shot_roster_fr": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/roster_fr.png",
+      "ok": true
+    },
+    "shot_roster_zh_CN": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/roster_zh_CN.png",
+      "ok": true
+    },
+    "shot_roster_zh_TW": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/roster_zh_TW.png",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "gui",
+  "notes": [],
+  "ok": true
+}

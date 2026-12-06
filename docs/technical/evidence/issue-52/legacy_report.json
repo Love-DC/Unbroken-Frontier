@@ -1,0 +1,36 @@
+{
+  "checks": {
+    "legacy_colonists_are_not_merged": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_each_colonist_keeps_its_own_policy": {
+      "detail": "a mining=1 hauling=3 b research=2",
+      "ok": true
+    },
+    "legacy_fixture_slot_started": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_fixture_written": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_resave_writes_v5": {
+      "detail": "version=5.0",
+      "ok": true
+    },
+    "legacy_save_loads": {
+      "detail": "",
+      "ok": true
+    },
+    "legacy_save_migrates_to_v5_on_load": {
+      "detail": "identities=2",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "legacy",
+  "notes": [],
+  "ok": true
+}

@@ -1,0 +1,188 @@
+{
+  "checks": {
+    "large_gui_assignment_is_reported": {
+      "detail": "Assigned 3 colonists to Default 2",
+      "ok": true
+    },
+    "large_gui_body_overflows_the_viewport": {
+      "detail": "content=1112.0 view=512.0",
+      "ok": true
+    },
+    "large_gui_bulk_assignment_moves_the_three_ticked_colonists": {
+      "detail": "[0, 15, 31]",
+      "ok": true
+    },
+    "large_gui_closing_clears_the_ticks": {
+      "detail": "[]",
+      "ok": true
+    },
+    "large_gui_creates_the_target_identity": {
+      "detail": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\",\"Colonist10\",\"Colonist11\",\"Colonist12\",\"Colonist13\",\"Colonist14\",\"Colonist15\",\"Colonist16\",\"Colonist17\",\"Colonist18\",\"Colonist19\",\"Colonist2\",\"Colonist20\",\"Colonist21\",\"Colonist22\",\"Colonist23\",\"Colonist24\",\"Colonist25\",\"Colonist26\",\"Colonist27\",\"Colonist28\",\"Colonist29\",\"Colonist3\",\"Colonist30\",\"Colonist31\",\"Colonist4\",\"Colonist5\",\"Colonist6\",\"Colonist7\",\"Colonist8\",\"Colonist9\"],\"members\":32,\"name\":\"默认身份\",\"policy\":{\"hauling\":2,\"mining\":1}},{\"id\":\"work_profile_2\",\"member_ids\":[],\"members\":0,\"name\":\"Default 2\",\"policy\":{}}]",
+      "ok": true
+    },
+    "large_gui_cursor_reaches_the_last_colonist": {
+      "detail": "31",
+      "ok": true
+    },
+    "large_gui_cursor_reaches_the_middle": {
+      "detail": "15",
+      "ok": true
+    },
+    "large_gui_first_row_is_visible": {
+      "detail": "[P: (676.0, 138.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "large_gui_gameplay_keys_work_after_the_close": {
+      "detail": "(15.12992, 5.459535) -> (24.7376, 5.459535)",
+      "ok": true
+    },
+    "large_gui_last_row_is_fully_visible": {
+      "detail": "[P: (676.0, 344.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "large_gui_last_row_is_inside_the_panel": {
+      "detail": "[P: (676.0, 344.0), S: (564.0, 20.0)] in [P: (660.0, 96.0), S: (604.0, 544.0)]",
+      "ok": true
+    },
+    "large_gui_last_row_is_off_screen_to_begin_with": {
+      "detail": "[P: (676.0, 944.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "large_gui_last_row_shows_the_cursor_mark": {
+      "detail": "[32]>  Colonist31   默认身份   Idle",
+      "ok": true
+    },
+    "large_gui_last_row_shows_the_tick_mark": {
+      "detail": "[32]>* Colonist31   默认身份   Idle",
+      "ok": true
+    },
+    "large_gui_last_row_sits_above_the_hint_line": {
+      "detail": "364.0 vs 686.0",
+      "ok": true
+    },
+    "large_gui_last_row_stays_visible_after_the_tick": {
+      "detail": "[P: (676.0, 344.0), S: (564.0, 20.0)] in [P: (676.0, 112.0), S: (564.0, 512.0)]",
+      "ok": true
+    },
+    "large_gui_middle_row_carries_the_cursor_mark": {
+      "detail": "[16]>  Colonist15   默认身份   Idle",
+      "ok": true
+    },
+    "large_gui_middle_row_is_fully_visible": {
+      "detail": "[P: (676.0, 528.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "large_gui_middle_row_is_visible_again": {
+      "detail": "[P: (676.0, 112.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "large_gui_new_identity_is_scrolled_into_view": {
+      "detail": "[P: (676.0, 422.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "large_gui_no_scroll_state_survives_the_close": {
+      "detail": "",
+      "ok": true
+    },
+    "large_gui_p_opens_the_roster": {
+      "detail": "",
+      "ok": true
+    },
+    "large_gui_panel_stays_inside_the_window": {
+      "detail": "[P: (660.0, 96.0), S: (604.0, 544.0)] in [P: (0.0, 0.0), S: (1280.0, 720.0)]",
+      "ok": true
+    },
+    "large_gui_roster_closes": {
+      "detail": "",
+      "ok": true
+    },
+    "large_gui_scene_has_32_colonists": {
+      "detail": "32",
+      "ok": true
+    },
+    "large_gui_scroll_really_moved": {
+      "detail": "offset=600 content=1112 view=512",
+      "ok": true
+    },
+    "large_gui_space_and_enter_tick_the_last_colonist": {
+      "detail": "[\"Colonist31\"]",
+      "ok": true
+    },
+    "large_gui_tab_keeps_the_ticks": {
+      "detail": "[\"Colonist31\", \"Colonist15\", \"Colonist0\"]",
+      "ok": true
+    },
+    "large_gui_tab_scrolls_to_the_identity_list": {
+      "detail": "[P: (676.0, 448.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "large_gui_the_first_row_has_scrolled_away": {
+      "detail": "[P: (676.0, -462.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "large_gui_ticks_are_kept_across_the_whole_scroll": {
+      "detail": "[\"Colonist31\", \"Colonist15\", \"Colonist0\"]",
+      "ok": true
+    },
+    "large_gui_top_row_is_visible_again": {
+      "detail": "[P: (676.0, 112.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "large_gui_unticked_colonists_keep_their_identity": {
+      "detail": "work_profile_1 vs work_profile_1",
+      "ok": true
+    },
+    "large_gui_viewport_is_inside_the_panel": {
+      "detail": "[P: (676.0, 112.0), S: (564.0, 512.0)] in [P: (660.0, 96.0), S: (604.0, 544.0)]",
+      "ok": true
+    },
+    "large_gui_wheel_really_scrolls": {
+      "detail": "26 -> 90",
+      "ok": true
+    },
+    "large_gui_wheel_scrolling_keeps_the_cursor": {
+      "detail": "0",
+      "ok": true
+    },
+    "large_gui_wheel_scrolling_keeps_the_ticks": {
+      "detail": "[\"Colonist31\", \"Colonist15\", \"Colonist0\"] -> [\"Colonist31\", \"Colonist15\", \"Colonist0\"]",
+      "ok": true
+    },
+    "large_gui_window_is_1280x720": {
+      "detail": "[P: (0.0, 0.0), S: (1280.0, 720.0)]",
+      "ok": true
+    },
+    "shot_many_assigned": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/many_assigned.png",
+      "ok": true
+    },
+    "shot_many_identities": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/many_identities.png",
+      "ok": true
+    },
+    "shot_many_last": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/many_last.png",
+      "ok": true
+    },
+    "shot_many_last_ticked": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/many_last_ticked.png",
+      "ok": true
+    },
+    "shot_many_middle": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/many_middle.png",
+      "ok": true
+    },
+    "shot_many_multi_select": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/many_multi_select.png",
+      "ok": true
+    },
+    "shot_many_top": {
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/many_top.png",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "roster_large_gui",
+  "notes": [],
+  "ok": true
+}

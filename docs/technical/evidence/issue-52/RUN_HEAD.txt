@@ -1,0 +1,139 @@
+Issue #52 — 共享殖民者工作身份系统（第三轮：完成 PR #54 名册滚动并更新审查材料）
+
+被测代码 HEAD : 7a367e252025ee3307f2b9d0293f639972e10e0c
+                 ("fix(roster): scroll the colonist list so the cursor row stays
+                   on screen (#52 review M1)")
+分支          : feat/issue-52-shared-work-identities（base origin/main 0c4045b）
+引擎          : Godot v4.7.2.stable.official.ed1daf0bf
+工作目录      : E:/UF-issue52（git worktree）
+基线对照目录  : E:/UF-issue52-base（同一仓库 git worktree，--detach 0c4045b）
+
+本轮所有九种身份模式、五组前向对照、两树既有回归，全部在 7a367e2 上跑出。
+本目录由后续 docs-only 提交补入，因此仓库中证据提交的 SHA 会更新；被测的
+运行时代码就是上面这个 7a367e2。相对于上一轮 6a038ed，本轮唯一的运行时代码
+改动是 godot/scripts/ui/player_hud.gd 的名册滚动；其余均为测试驱动、测试场景、
+文档与证据。存档格式、迁移、共享身份语义、调度器一行未改。
+
+## 环境准备（一次性）
+
+    "D:/工具/Godot_v4.7.2-stable_win64_console.exe" --headless \
+        --path E:/UF-issue52/godot --import          # 退出码 0
+    # 新增 32 人测试场景 work_identity_roster_many_test.tscn 后重新 import。
+
+## 1. Work Identity 九模式
+
+full 先跑，它写出 legacy / broken / process 要读的 fixture 与存档槽，因此这四种模式
+共用同一个 APPDATA 沙箱：
+
+    APPDATA=E:/UF-issue52/.ufapp/H "…console.exe" --headless \
+        --path E:/UF-issue52/godot res://scenes/dev/work_identity_test.tscn
+        → 退出码 0  [IDENTITY_RESULT] total=120 failed=0 ok=true mode=full     (full.log)
+    … 同 APPDATA -- --uf-identity-mode=legacy
+        → 退出码 0  [IDENTITY_LEGACY] total=7 failed=0 ok=true                 (legacy.log)
+    … 同 APPDATA -- --uf-identity-mode=broken
+        → 退出码 0  [IDENTITY_BROKEN] total=8 failed=0 ok=true                 (broken.log)
+    … 同 APPDATA -- --uf-identity-mode=process
+        → 退出码 0  [IDENTITY_PROCESS] total=4 failed=0 ok=true                (process.log)
+
+## 2. 六殖民者名册（审查 Medium-2）
+
+    APPDATA=E:/UF-issue52/.ufapp/Hr "…console.exe" --headless \
+        --path E:/UF-issue52/godot res://scenes/dev/work_identity_roster_test.tscn \
+        -- --uf-identity-mode=roster
+        → 退出码 0  [IDENTITY_ROSTER] total=26 failed=0 ok=true                (roster.log)
+
+## 3. 真实窗口 GUI（六人场景，17 项）
+
+    APPDATA=E:/UF-issue52/.ufapp/Hg "…console.exe" --path E:/UF-issue52/godot \
+        --resolution 1280x720 res://scenes/dev/work_identity_test.tscn \
+        -- --uf-identity-mode=gui --uf-shot-prefix=…/gui/
+        → 退出码 0  [IDENTITY_GUI] total=8 failed=0 ok=true                    (gui.log)
+
+    APPDATA=E:/UF-issue52/.ufapp/Hr2 "…console.exe" --path E:/UF-issue52/godot \
+        --resolution 1280x720 res://scenes/dev/work_identity_roster_test.tscn \
+        -- --uf-identity-mode=roster_gui --uf-shot-prefix=…/gui/
+        → 退出码 0  [IDENTITY_ROSTER_GUI] total=17 failed=0 ok=true            (roster_gui.log)
+
+    roster_gui 的每一次按键都是 InputEventKey → Input.parse_input_event()，走的是
+    PlayerHud._input 这条玩家路径，不是直接调方法。四语空名称反馈见 gui/name_error_*.png：
+
+        locale=en     Identity name cannot be empty or span several lines
+        locale=zh_CN  身份名称不能为空，也不能包含换行
+        locale=zh_TW  身分名稱不能為空，也不能包含換行
+        locale=fr     Le nom de l'identité ne peut pas être vide ni comporter plusieurs lignes
+
+## 4. 本轮新增 — 32 殖民者名册滚动（审查最后一轮功能问题）
+
+新增场景 godot/scenes/dev/work_identity_roster_many_test.tscn（32 名殖民者）。
+名册正文改为 ScrollContainer + VBoxContainer，每行一个 Label；游标行始终滚进视图。
+测试走真实窗口和真实输入：InputEventKey → Input.parse_input_event() → PlayerHud._input。
+
+    APPDATA=E:/UF-issue52/.ufapp/Hl "…console.exe" --headless \
+        --path E:/UF-issue52/godot res://scenes/dev/work_identity_roster_many_test.tscn \
+        -- --uf-identity-mode=roster_large
+        → 退出码 0  [IDENTITY_ROSTER_LARGE] total=27 failed=0 ok=true          (roster_large.log)
+
+    APPDATA=E:/UF-issue52/.ufapp/Hlg "…console.exe" --path E:/UF-issue52/godot \
+        --resolution 1280x720 res://scenes/dev/work_identity_roster_many_test.tscn \
+        -- --uf-identity-mode=roster_large_gui --uf-shot-prefix=…/gui/
+        → 退出码 0  [IDENTITY_ROSTER_LARGE_GUI] total=45 failed=0 ok=true      (roster_large_gui.log)
+
+**判定不是「滚动变量变了」或「Label 里有这行字」。** roster_row_is_visible() 取该行
+控件在窗口里的真实 Rect2，要求整块落在滚动视口 Rect2 内（已扣滚动条宽度）；并额外
+断言面板矩形在 1280×720 内、末尾行下沿在底部提示行（y≈686）之上。roster_large_gui
+里 8 项几何断言覆盖：顶部视图、连续 Down 到中部、到末尾、末尾 Enter/Space 勾选、
+跨位置（顶部/中部/末尾）多选后 Tab 切身份列表批量指派、未勾选者保持原身份、滚轮只
+滚视图不改勾选、关闭名册后游戏按键恢复。
+
+截图（gui/）：many_top（顶部）、many_middle（中部游标）、many_last（末尾游标）、
+many_last_ticked（末尾成员勾选，[32]>* 可见）、many_multi_select（跨位置 3 selected）、
+many_identities（Tab 后身份区滚进视图，页脚完整）、many_assigned（批量指派结果）。
+
+## 5. 前向对照（五组，每组都是「改坏 → 跑同一套件 → 恢复」）
+
+| 控制 | 结果 | 转红项 |
+|---|---|---|
+| A 审查 Blocker 原状：`assignments` 缺省值改回 `{}` | full 120→117 绿 3 红；broken 8→7 绿 1 红 | 截断 v5 载荷在真实读档路径被放行 |
+| B 审查 Medium-2 原状：方向键恒走身份光标 | roster 26→17 绿 9 红 | 第五/六名勾不上、整批指派只带走一名 |
+| C 审查 Medium-3 原状：`identity_error()` 返回原始诊断 | full 120→118 绿 2 红 | 空名称报错退回英文原始诊断 |
+| D 停用后不再遍历全部成员（上一轮既有控制，本 HEAD 复跑） | full 120→117 绿 3 红 | 停用不停全成员、不释放各自 claim |
+| E 本轮：关掉游标自动滚动 | roster_large 27→25 绿 2 红；roster_large_gui 45→37 绿 8 红；6 人 roster 仍 26/26 全绿 | 大名单 8 项几何断言转红（末尾行不在视口内、offset=0 content=1112 view=512、Tab 后身份行不可见等）；6 人场景行数不溢出视口，故不受影响 |
+
+日志：control_a_full.log、control_a_broken.log、control_b_roster.log、
+control_c_full.log、control_d_full.log、control_e_roster_large.log、
+control_e_roster_large_gui.log、control_e_roster.log。恢复后九个模式全部重新跑过
+（上面第 1–4 节）。
+
+## 6. 既有回归（特性分支 7a367e2 vs 基线 0c4045b，同一脚本同一命令）
+
+    bash .evidence/run_regression.sh E:/UF-issue52      "…console.exe" .evidence/reg_feat_final all
+    bash .evidence/run_regression.sh E:/UF-issue52-base "…console.exe" .evidence/reg_base_final all
+
+22 个既有场景套件 + food / rest 各 4 模式（共 30 次运行）。原始逐套件结果见
+regressions/feature_summary.txt、baseline_summary.txt；完整对照见 regressions/compare.txt。
+**如实记录：本轮 30 项里有 3 项出现 DIFF**，但经两树多次复跑确认全部是既有的时序/超时
+不稳定项，与本轮改动（只在 `player_hud.gd` 名册展示层）无因果关系：
+
+| 套件 | 单次回归（特性 / 基线） | 两树多次复跑（特性 / 基线） | 结论 |
+|---|---|---|---|
+| `autonomous_work_test` | 74/1 · 75/0 | 3×75/75 · 3×75/75 | 偶发 flake（`dynamic_block_replans_or_stops`）；同一 HEAD 的 plain 回归 reg_feat6 也是 75/75 |
+| `food_loop_legacy` | 4/1 · 5/0 | 2×4/1 · 2×4/1 | 两树复跑**都**红同一项 `legacy_food_migrated_on_start`（food=99.998，多推进一帧），基线单次 5/0 是同一 flake 的另一面 |
+| `cargo_test` | exit=124 · exit=0 | 两树日志均 `[CARGO_RESULT] 49/49` | 420 s 框架超时，非失败；两树单独 900 s 重跑均 49/49（regressions/cargo_*.log） |
+
+复跑脚本与原始结果：regressions/recheck_flaky.sh、recheck_feature.txt、recheck_baseline.txt。
+`rest_loop_full` 两树**都**是 81/2（`new_colonist_energy_is_100` /
+`work_report_carries_energy_and_rest`，energy=99.998），两侧失败文本一致，非 DIFF，属
+Issue #49 同类的帧时序精度波动。`player_hud_test` 两树都 40/40 全绿。
+
+- 27 / 30 项两树计数完全一致，含所有 HUD / 输入 / 名册相关套件；3 项 DIFF 经复跑两树
+  得到相同结果，没有一个「基线绿、特性红」的稳定项。
+- 两棵树同样失败、非本轮引入：`acceptance_test` 30/31（`door_finished`，Issue #31 既有
+  flake）、`ore_loop_test` 149/150 与 `building_research_test` 200/201（各一项
+  `save_session_slot`，`rename error 1`）、`placement_legality_test` 17/25、
+  `ground_items_test`（exit=2）。以上既有红不擅自归类为本轮回归，也不声称本轮修复。
+
+## 未执行
+
+- colony_exploration_test：headless 下卡在 "[vortarisecs] world created"，Issue #49 已
+  登记为既有问题，本轮同样未纳入。
+- 健康系统相关回归：health 尚未实现，本轮不新建。

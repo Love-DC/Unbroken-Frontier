@@ -11,3 +11,7 @@
 .uf-harness/
 .uf-shots/
 .uf-tmp/
+
+# Raw working folder for the issue #52 evidence runs; the curated logs and
+# screenshots are committed under docs/technical/evidence/issue-52/.
+.evidence/

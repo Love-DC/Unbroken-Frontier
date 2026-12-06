@@ -35,6 +35,39 @@ var _ground_label: Label = null
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _architect_panel: PanelContainer = null
+## Issue #52: colonist roster and shared work identities.
+var _roster_panel: PanelContainer = null
+var _roster_open: bool = false
+## "colonists" or "identities": which list the digit keys address.
+var _roster_focus: String = "colonists"
+## Colonist ids ticked for a bulk assignment. Cleared when the panel closes.
+var _roster_selection: Array = []
+## Highlighted identity in the identity list.
+var _roster_cursor: int = 0
+## Highlighted colonist in the colonist list. Digits only reach nine of them and
+## a real colony can hold far more, so the arrows walk this cursor and Enter
+## ticks the colonist it stands on.
+var _roster_colonist_cursor: int = 0
+## Which job the 0-4 keys edit while the identity list has focus.
+var _roster_job_index: int = 0
+var _roster_feedback: String = ""
+## Issue #52 review M1: a colony holds up to 64 colonists, so the body is a
+## scrolling column of one Label per line instead of a single Label. The scroll
+## position follows the cursor, otherwise every row past the panel edge would be
+## a blind keypress.
+var _roster_scroll: ScrollContainer = null
+var _roster_rows: VBoxContainer = null
+var _roster_row_labels: Array = []
+## Line the viewport must reveal, -1 when nothing is pending.
+var _roster_reveal_line: int = -1
+## Frames left to re-apply that reveal. The container lays rows out after
+## `_process` in the same frame, so the first attempt uses last frame's heights.
+var _roster_reveal_frames: int = 0
+## Focus/cursor/content signature the current reveal was computed for, so a
+## plain refresh does not fight a scroll the player made with the wheel.
+var _roster_reveal_key: String = ""
+var _rename_edit: LineEdit = null
+var _renaming: bool = false
 var _elapsed: float = 0.0
 var _guide_open: bool = false
 var _help_open: bool = false
@@ -107,6 +140,31 @@ func _ready() -> void:
 	_architect_panel.offset_right = 430
 	_architect_panel.offset_top = 96
 	_architect_panel.offset_bottom = 452
+	# The roster is the one panel big enough to need its own placement: it sits on
+	# the right so it does not cover the selected colonist card or the build menu.
+	_roster_panel = _make_panel("RosterPanel")
+	_roster_panel.anchor_left = 1.0
+	_roster_panel.anchor_right = 1.0
+	_roster_panel.anchor_top = 0.0
+	_roster_panel.anchor_bottom = 0.0
+	_roster_panel.offset_left = -620
+	_roster_panel.offset_right = -16
+	_roster_panel.offset_top = 96
+	# The panel now reaches the bottom hint line instead of stopping mid-screen:
+	# the taller viewport is the cheap half of "a big colony stays readable", the
+	# scroll view below it is the half that actually removes the ceiling.
+	_roster_panel.offset_bottom = 640
+	# Unlike every other panel the roster body is a scroll view, not one Label.
+	_attach_roster_scroll(_roster_panel)
+	_rename_edit = LineEdit.new()
+	_rename_edit.theme = UI_THEME
+	_rename_edit.name = "RenameEdit"
+	_rename_edit.max_length = 64
+	_rename_edit.visible = false
+	_rename_edit.position = Vector2(16, 470)
+	_rename_edit.size = Vector2(320, 32)
+	_rename_edit.text_submitted.connect(_on_rename_submitted)
+	add_child(_rename_edit)
 	_fill_guide()
 	_fill_help()
 	_help_panel.visible = false
@@ -149,6 +207,10 @@ func refresh_now() -> void:
 func _process(delta: float) -> void:
 	if _controller == null:
 		return
+	# Runs before the refresh gate on purpose: a cursor move must pull the row into
+	# view on the next frame, not up to a quarter of a second later.
+	if _roster_reveal_frames > 0:
+		_apply_roster_reveal()
 	_elapsed += delta
 	if _elapsed < REFRESH_INTERVAL:
 		return
@@ -161,6 +223,23 @@ func _input(event: InputEvent) -> void:
 		return
 	var kb: InputEventKey = event as InputEventKey
 	if not kb.pressed or kb.echo:
+		return
+	# A rename field owns every key while it is open; Esc backs out of it without
+	# closing the panel the player was in the middle of.
+	if _renaming:
+		if kb.keycode == KEY_ESCAPE:
+			_cancel_rename()
+			get_viewport().set_input_as_handled()
+		return
+	if kb.keycode == KEY_P:
+		toggle_roster()
+		get_viewport().set_input_as_handled()
+		return
+	# Modal: while the roster is open nothing reaches the gameplay hotkeys, so
+	# editing an identity cannot also issue work orders.
+	if _roster_open:
+		press_roster_key(kb.keycode, kb.shift_pressed)
+		get_viewport().set_input_as_handled()
 		return
 	if kb.keycode == KEY_F1:
 		# Issue #32 review: the guide footer promises "F1: controls", so F1 must
@@ -201,6 +280,8 @@ func _refresh() -> void:
 	(_architect_panel.get_node("Body") as Label).text = arch_text
 	_architect_panel.visible = arch_text != ""
 	_ground_label.text = _ground_text()
+	if _roster_open:
+		_fill_roster()
 	_colonist_label.visible = _colonist_label.text != ""
 	_sites_label.visible = _sites_label.text != ""
 	_ground_label.visible = _ground_label.text != ""
@@ -319,6 +400,9 @@ func _colonist_text() -> String:
 		if str(row.get("building", "")) != "" else {}
 	row["building_type"] = str(record.get("type", ""))
 	var lines: Array = ["%s  -  %s" % [selected, Text.job_label(row)]]
+	var identity: String = str(row.get("profile_name", ""))
+	if identity != "":
+		lines.append(tr("Identity: %s") % identity)
 	# MVP-04A: the selected colonist's satiety is a first-class player-facing
 	# value, read from the same authoritative row as the work state.
 	lines.append(tr("Food %d%%") % int(round(float(row.get("food", 100.0)))))
@@ -500,6 +584,8 @@ func visible_text() -> String:
 			parts.append(label.text)
 	if _architect_panel != null and _architect_panel.visible:
 		parts.append((_architect_panel.get_node("Body") as Label).text)
+	if _roster_open and _roster_panel != null:
+		parts.append(_roster_body_text())
 	if _guide_open and _guide_panel != null:
 		parts.append(_guide_body_text())
 	if _help_open and _help_panel != null:
@@ -578,6 +664,645 @@ func _write_step(step: int) -> void:
 		return
 	f.store_string(JSON.stringify(record, "  "))
 	f.close()
+
+
+# ------------------------------------------------- roster / identities (#52)
+
+## The roster is modal on purpose: while it is open the digits, letters and
+# arrows address the panel instead of work priorities and camera movement, so a
+# player editing an identity cannot accidentally order a colonist to mine.
+func roster_visible() -> bool:
+	return _roster_open
+
+
+## Test-facing: exactly the text the panel shows, built from the same state the
+## labels use.
+func roster_text() -> String:
+	return _roster_body_text()
+
+
+func roster_focus() -> String:
+	return _roster_focus
+
+
+func roster_selection() -> Array:
+	return _roster_selection.duplicate()
+
+
+func roster_cursor() -> int:
+	return _roster_cursor
+
+
+func roster_colonist_cursor() -> int:
+	return _roster_colonist_cursor
+
+
+func roster_feedback() -> String:
+	return _roster_feedback
+
+
+## Window-space rect of one colonist row. A row scrolled out of view still has a
+## rect here; `roster_row_is_visible()` is what proves the player can see it.
+func roster_row_rect(index: int) -> Rect2:
+	return _roster_tag_rect("colonist:%d" % index)
+
+
+## Same for the identity list: with a big colony the identities sit far below the
+## colonists, so their rows need their own visibility check.
+func roster_identity_row_rect(index: int) -> Rect2:
+	return _roster_tag_rect("identity:%d" % index)
+
+
+func roster_identity_row_is_visible(index: int) -> bool:
+	return _roster_rect_is_visible(_roster_tag_rect("identity:%d" % index))
+
+
+func _roster_tag_rect(tag: String) -> Rect2:
+	for label_v in _roster_row_labels:
+		var label: Control = label_v as Control
+		if label != null and str(label.get_meta("tag", "")) == tag:
+			return label.get_global_rect()
+	return Rect2()
+
+
+## The text of the row the player actually sees, not the joined dump: the `>`
+## and `*` marks have to be on the drawn line, not only in the report string.
+func roster_row_text(index: int) -> String:
+	var tag: String = "colonist:%d" % index
+	for label_v in _roster_row_labels:
+		var label: Label = label_v as Label
+		if label != null and str(label.get_meta("tag", "")) == tag:
+			return label.text
+	return ""
+
+
+## The part of the panel a row has to be inside to be readable: the scroll view
+## minus the scrollbar that sits over its right edge.
+func roster_view_rect() -> Rect2:
+	if _roster_scroll == null or not _roster_scroll.visible:
+		return Rect2()
+	var rect: Rect2 = _roster_scroll.get_global_rect()
+	var bar: VScrollBar = _roster_scroll.get_v_scroll_bar()
+	if bar != null and bar.visible:
+		rect.size.x = maxf(rect.size.x - bar.size.x, 0.0)
+	return rect
+
+
+## True only when the whole row, both edges included, is inside the viewport.
+func roster_row_is_visible(index: int) -> bool:
+	return _roster_rect_is_visible(roster_row_rect(index))
+
+
+func _roster_rect_is_visible(row: Rect2) -> bool:
+	var view: Rect2 = roster_view_rect()
+	if row.size.y <= 0.0 or view.size.y <= 0.0:
+		return false
+	return row.position.y >= view.position.y - 0.5 \
+		and row.end.y <= view.end.y + 0.5 \
+		and row.position.x >= view.position.x - 0.5 \
+		and row.end.x <= view.end.x + 0.5
+
+
+func roster_content_height() -> float:
+	return _roster_rows.size.y if _roster_rows != null else 0.0
+
+
+func roster_scroll_offset() -> int:
+	return _roster_scroll.scroll_vertical if _roster_scroll != null else 0
+
+
+## True when the body is taller than the viewport, i.e. when scrolling is the
+## only way to read the last row.
+func roster_overflows() -> bool:
+	return roster_content_height() > roster_view_rect().size.y + 1.0
+
+
+func roster_panel_rect() -> Rect2:
+	return _roster_panel.get_global_rect() if _roster_panel != null else Rect2()
+
+
+## No reveal is pending and no scroll state survives a close.
+func roster_scroll_settled() -> bool:
+	return _roster_reveal_line < 0 and _roster_reveal_frames == 0
+
+
+func marked_job() -> String:
+	return str(Text.JOB_ORDER[_roster_job_index % Text.JOB_ORDER.size()])
+
+
+func is_renaming() -> bool:
+	return _renaming
+
+
+## Test-facing: submitting the rename field is the LineEdit's own signal, so a
+## driver fires that signal instead of typing into a control it cannot focus.
+func submit_rename_for_test(value: String) -> void:
+	if _rename_edit == null:
+		return
+	_rename_edit.text = value
+	_rename_edit.text_submitted.emit(value)
+
+
+func toggle_roster() -> void:
+	if _roster_open:
+		close_roster()
+		return
+	if _controller == null or not _controller.has_method("work_profile_report"):
+		return
+	_roster_open = true
+	_roster_panel.visible = true
+	_roster_selection.clear()
+	_roster_focus = "colonists"
+	_roster_cursor = 0
+	_roster_colonist_cursor = 0
+	_roster_feedback = ""
+	_reset_roster_scroll()
+	_fill_roster()
+
+
+func close_roster() -> void:
+	if _renaming:
+		_cancel_rename()
+	_roster_open = false
+	_roster_panel.visible = false
+	_roster_selection.clear()
+	_roster_feedback = ""
+	# Nothing about the scroll may outlive the panel, or the next open would start
+	# half-way down the list and the game would keep a stale input state.
+	_reset_roster_scroll()
+
+
+func _reset_roster_scroll() -> void:
+	_roster_reveal_line = -1
+	_roster_reveal_frames = 0
+	_roster_reveal_key = ""
+	if _roster_scroll != null:
+		_roster_scroll.scroll_vertical = 0
+
+
+## The whole keyboard contract of the panel, in one place so the driver exercises
+## the same code a player does.
+func press_roster_key(code: int, shift: bool) -> bool:
+	if not _roster_open:
+		return false
+	if code == KEY_ESCAPE or code == KEY_P:
+		close_roster()
+		return true
+	match code:
+		KEY_TAB:
+			_roster_focus = "identities" if _roster_focus == "colonists" else "colonists"
+			# The hint lines and the scroll target both belong to the focused list,
+			# so the panel has to be rebuilt now rather than on the next refresh.
+			_fill_roster()
+			return true
+		KEY_UP:
+			# Each list owns the arrows while it has focus, so the panel never
+			# moves a highlight the player is not looking at.
+			if _roster_focus == "colonists":
+				_move_colonist_cursor(-1)
+			else:
+				_move_cursor(-1)
+			return true
+		KEY_DOWN:
+			if _roster_focus == "colonists":
+				_move_colonist_cursor(1)
+			else:
+				_move_cursor(1)
+			return true
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			if _roster_focus == "colonists":
+				_toggle_colonist(_roster_colonist_cursor)
+			return true
+		KEY_A:
+			_assign_selected()
+			return true
+		KEY_N:
+			_new_identity()
+			return true
+		KEY_E:
+			_begin_rename()
+			return true
+		KEY_D:
+			_duplicate_identity()
+			return true
+		KEY_X:
+			_delete_identity()
+			return true
+		KEY_J:
+			_roster_job_index = (_roster_job_index + 1) % Text.JOB_ORDER.size()
+			_fill_roster()
+			return true
+		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4:
+			if _roster_focus == "colonists":
+				_toggle_colonist(code - KEY_1)
+			else:
+				_set_level(code - KEY_0)
+			return true
+		KEY_KP_0, KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4:
+			if _roster_focus == "colonists":
+				_toggle_colonist(code - KEY_KP_1)
+			else:
+				_set_level(code - KEY_KP_0)
+			return true
+	return false
+
+
+func _toggle_colonist(index: int) -> void:
+	var ids: Array = _controller.call("colonist_ids") as Array
+	if index < 0 or index >= ids.size():
+		return
+	# The digit is also a jump: leaving the cursor behind would make the next
+	# arrow press move a highlight the player just navigated away from.
+	_roster_colonist_cursor = index
+	var id: String = str(ids[index])
+	if _roster_selection.has(id):
+		_roster_selection.erase(id)
+	else:
+		_roster_selection.append(id)
+	_fill_roster()
+
+
+func _move_colonist_cursor(delta: int) -> void:
+	var ids: Array = _controller.call("colonist_ids") as Array
+	if ids.is_empty():
+		return
+	_roster_colonist_cursor = clampi(_roster_colonist_cursor + delta, 0, ids.size() - 1)
+	_fill_roster()
+
+
+func _move_cursor(delta: int) -> void:
+	var rows: Array = _controller.call("work_profile_report") as Array
+	if rows.is_empty():
+		return
+	_roster_cursor = clampi(_roster_cursor + delta, 0, rows.size() - 1)
+	_fill_roster()
+
+
+func _cursor_profile_id() -> String:
+	var rows: Array = _controller.call("work_profile_report") as Array
+	if rows.is_empty():
+		return ""
+	var index: int = clampi(_roster_cursor, 0, rows.size() - 1)
+	return str((rows[index] as Dictionary).get("id", ""))
+
+
+func _assign_selected() -> void:
+	if _roster_selection.is_empty():
+		_roster_feedback = tr("Select at least one colonist first")
+		_fill_roster()
+		return
+	var profile_id: String = _cursor_profile_id()
+	if profile_id == "":
+		_roster_feedback = tr("No identity selected")
+		_fill_roster()
+		return
+	var result: Dictionary = _controller.call("assign_work_profile",
+		_roster_selection.duplicate(), profile_id) as Dictionary
+	if not bool(result.get("ok", false)):
+		_roster_feedback = Text.identity_error(str(result.get("error", "")))
+	else:
+		_roster_feedback = tr("Assigned %d colonists to %s") % [
+			int(result.get("moved", 0)), str(result.get("name", ""))]
+		_roster_selection.clear()
+	_fill_roster()
+
+
+func _new_identity() -> void:
+	var name: String = tr("Default")
+	var count: int = (_controller.call("work_profile_report") as Array).size()
+	var result: Dictionary = _controller.call("create_work_profile",
+		"%s %d" % [name, count + 1]) as Dictionary
+	if not bool(result.get("ok", false)):
+		_roster_feedback = Text.identity_error(str(result.get("error", "")))
+		_fill_roster()
+		return
+	_roster_focus = "identities"
+	var rows: Array = _controller.call("work_profile_report") as Array
+	for i in rows.size():
+		if str((rows[i] as Dictionary).get("id", "")) == str(result.get("id", "")):
+			_roster_cursor = i
+			break
+	_roster_feedback = tr("Created %s") % str(result.get("name", ""))
+	_fill_roster()
+
+
+## Renaming is the one action that needs free text, so it uses a real LineEdit
+## instead of inventing a letter-by-letter editor.
+func _begin_rename() -> void:
+	var profile_id: String = _cursor_profile_id()
+	if profile_id == "":
+		return
+	_renaming = true
+	_rename_edit.text = ""
+	for row_v in (_controller.call("work_profile_report") as Array):
+		var row: Dictionary = row_v as Dictionary
+		if str(row.get("id", "")) == profile_id:
+			_rename_edit.text = str(row.get("name", ""))
+			break
+	_rename_edit.visible = true
+	_rename_edit.grab_focus()
+	_rename_edit.select_all()
+	_fill_roster()
+
+
+func _on_rename_submitted(value: String) -> void:
+	if not _renaming:
+		return
+	var profile_id: String = _cursor_profile_id()
+	_renaming = false
+	_rename_edit.visible = false
+	_rename_edit.release_focus()
+	if profile_id == "":
+		_fill_roster()
+		return
+	var result: Dictionary = _controller.call("rename_work_profile", profile_id, value) as Dictionary
+	if not bool(result.get("ok", false)):
+		_roster_feedback = Text.identity_error(str(result.get("error", "")))
+	else:
+		_roster_feedback = tr("Renamed to %s") % str(result.get("name", ""))
+	_fill_roster()
+
+
+func _cancel_rename() -> void:
+	_renaming = false
+	_rename_edit.visible = false
+	_rename_edit.release_focus()
+	_fill_roster()
+
+
+func _duplicate_identity() -> void:
+	var profile_id: String = _cursor_profile_id()
+	if profile_id == "":
+		return
+	var result: Dictionary = _controller.call("duplicate_work_profile", profile_id) as Dictionary
+	if not bool(result.get("ok", false)):
+		_roster_feedback = Text.identity_error(str(result.get("error", "")))
+	else:
+		_roster_feedback = tr("Duplicated as %s") % str(result.get("name", ""))
+		_roster_focus = "identities"
+		var rows: Array = _controller.call("work_profile_report") as Array
+		for i in rows.size():
+			if str((rows[i] as Dictionary).get("id", "")) == str(result.get("id", "")):
+				_roster_cursor = i
+				break
+	_fill_roster()
+
+
+func _delete_identity() -> void:
+	var profile_id: String = _cursor_profile_id()
+	if profile_id == "":
+		return
+	var result: Dictionary = _controller.call("delete_work_profile", profile_id) as Dictionary
+	if not bool(result.get("ok", false)):
+		# A refused delete is either "still staffed" (worth a count) or "this is
+		# the last identity" (a count of zero would read as a bug).
+		var members: int = int(result.get("members", 0))
+		if members > 0:
+			_roster_feedback = tr("Cannot delete %s: %d members") % [
+				str(result.get("name", "")), members]
+		else:
+			_roster_feedback = Text.identity_error(str(result.get("error", "")))
+	else:
+		_roster_feedback = tr("%s deleted") % str(result.get("name", ""))
+		var rows: Array = _controller.call("work_profile_report") as Array
+		_roster_cursor = clampi(_roster_cursor, 0, maxi(rows.size() - 1, 0))
+	_fill_roster()
+
+
+func _set_level(level: int) -> void:
+	var profile_id: String = _cursor_profile_id()
+	if profile_id == "":
+		return
+	var job: String = marked_job()
+	if not bool(_controller.call("set_work_profile_priority", profile_id, job, level)):
+		_roster_feedback = Text.identity_error(str(_settings_error()))
+	else:
+		_roster_feedback = tr("%s: %s %s (%d colonists)") % [
+			_staring_name(profile_id), Text.job_name(job), Text.priority_level(level),
+			_member_count(profile_id)]
+	_fill_roster()
+
+
+func _settings_error() -> String:
+	var settings: Object = _controller.call("work_settings_object") \
+		if _controller.has_method("work_settings_object") else null
+	return str(settings.get("last_error")) if settings != null else ""
+
+
+func _staring_name(profile_id: String) -> String:
+	for row_v in (_controller.call("work_profile_report") as Array):
+		var row: Dictionary = row_v as Dictionary
+		if str(row.get("id", "")) == profile_id:
+			return str(row.get("name", ""))
+	return ""
+
+
+func _member_count(profile_id: String) -> int:
+	for row_v in (_controller.call("work_profile_report") as Array):
+		var row: Dictionary = row_v as Dictionary
+		if str(row.get("id", "")) == profile_id:
+			return int(row.get("members", 0))
+	return 0
+
+
+func _fill_roster() -> void:
+	if _roster_panel == null or _roster_rows == null:
+		return
+	var rows: Array = _roster_lines()
+	# The body shrinks when identities are deleted, so surplus row labels go away
+	# instead of lingering as empty lines that still take vertical space.
+	while _roster_row_labels.size() > rows.size():
+		var extra: Label = _roster_row_labels.pop_back() as Label
+		if extra != null:
+			if extra.get_parent() != null:
+				extra.get_parent().remove_child(extra)
+			extra.queue_free()
+	for i in rows.size():
+		var record: Dictionary = rows[i] as Dictionary
+		var label: Label = _roster_row_label(i)
+		var text: String = str(record.get("text", ""))
+		# Only touch the text when it really changed: rewriting the same string
+		# still asks the container to re-sort, and that would nudge the scroll the
+		# player is reading four times a second.
+		if label.text != text:
+			label.text = text
+		label.set_meta("tag", str(record.get("tag", "")))
+	_reveal_roster_row(rows)
+
+
+## One Label per line: a single Label cannot be scrolled row by row, and a row is
+## what the viewport has to keep in sight.
+func _roster_row_label(index: int) -> Label:
+	while _roster_row_labels.size() <= index:
+		var label: Label = Label.new()
+		label.theme = UI_THEME
+		label.name = "Row%d" % _roster_row_labels.size()
+		label.add_theme_font_size_override("font_size", 15)
+		label.add_theme_color_override("font_color", TEXT_COLOR)
+		# Clip rather than grow: a 64-character identity name must not widen the
+		# panel until it leaves the screen.
+		label.clip_text = true
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_roster_rows.add_child(label)
+		_roster_row_labels.append(label)
+	return _roster_row_labels[index] as Label
+
+
+## The panel body as one record per line, so the renderer, the test-facing text
+## and the scroll target all read the same ordering and the same marks.
+func _roster_lines() -> Array:
+	var rows: Array = []
+	if _controller == null or not _controller.has_method("work_profile_report"):
+		return rows
+	var ids: Array = _controller.call("colonist_ids") as Array
+	var profiles: Array = _controller.call("work_profile_report") as Array
+	var activity: Dictionary = {}
+	for entry_v in (_controller.call("work_report") as Array):
+		var entry: Dictionary = entry_v as Dictionary
+		activity[str(entry.get("id", ""))] = Text.job_label(entry)
+	rows.append(_roster_line(tr("COLONISTS") + "   " + tr("P: colonist roster")))
+	var cursor: int = clampi(_roster_colonist_cursor, 0, maxi(ids.size() - 1, 0))
+	for i in ids.size():
+		var id: String = str(ids[i])
+		var identity: String = str(_controller.call("work_profile_name", id))
+		if identity == "":
+			identity = tr("no identity")
+		rows.append(_roster_line(Text.roster_row(i, id, identity,
+			str(activity.get(id, "")), _roster_selection.has(id), i == cursor),
+			"colonist:%d" % i))
+	if _roster_selection.is_empty():
+		rows.append(_roster_line(tr("Select at least one colonist first")))
+	else:
+		rows.append(_roster_line(tr("%d selected") % _roster_selection.size()))
+	if _roster_focus == "colonists":
+		rows.append(_roster_line(tr("Up/Down: colonist   Enter: select")))
+	rows.append(_roster_line(""))
+	rows.append(_roster_line(tr("WORK IDENTITIES")))
+	for i in profiles.size():
+		var row: Dictionary = profiles[i] as Dictionary
+		rows.append(_roster_line(Text.identity_row(i, str(row.get("name", "")),
+			int(row.get("members", 0)), row.get("policy", {}) as Dictionary,
+			i == _roster_cursor), "identity:%d" % i))
+	rows.append(_roster_line(tr("Shared identity - edits affect every member")))
+	rows.append(_roster_line("%s: %s" % [tr("Job"), Text.job_name(marked_job())]))
+	rows.append(_roster_line(""))
+	if _roster_feedback != "":
+		rows.append(_roster_line(_roster_feedback, "feedback"))
+	# One hint per line: with both lists the single footer line used to run past
+	# the panel edge and clip the delete key.
+	if _roster_focus == "identities":
+		rows.append(_roster_line(tr("Up/Down: identity") + "   " + tr("0-4: level   J: job")))
+	rows.append(_roster_line(tr("A: assign   N: new   E: rename   D: copy   X: delete")))
+	rows.append(_roster_line(tr("Tab: colonists / identities") + "   " + tr("Esc: close")))
+	return rows
+
+
+func _roster_line(text: String, tag: String = "") -> Dictionary:
+	return {"text": text, "tag": tag}
+
+
+func _roster_body_text() -> String:
+	var lines: Array = []
+	for row_v in _roster_lines():
+		lines.append(str((row_v as Dictionary).get("text", "")))
+	return "\n".join(lines)
+
+
+## Replaces the roster's single body Label with a scroll view of one Label per
+## line. Every other panel keeps its Label; only this one can outgrow the screen.
+func _attach_roster_scroll(panel: PanelContainer) -> void:
+	var body: Label = panel.get_node_or_null("Body") as Label
+	if body != null:
+		panel.remove_child(body)
+		body.queue_free()
+	_roster_scroll = ScrollContainer.new()
+	_roster_scroll.theme = UI_THEME
+	_roster_scroll.name = "Scroll"
+	# Horizontal stays off: rows clip at the panel edge instead of the whole body
+	# sliding sideways under a scrollbar the player never asked for.
+	_roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_roster_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_roster_scroll.follow_focus = false
+	panel.add_child(_roster_scroll)
+	_roster_rows = VBoxContainer.new()
+	_roster_rows.theme = UI_THEME
+	_roster_rows.name = "Rows"
+	_roster_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Same rhythm the Label used to draw with `line_spacing`.
+	_roster_rows.add_theme_constant_override("separation", 6)
+	_roster_scroll.add_child(_roster_rows)
+
+
+## Remember which row must be visible. Recomputing the reveal only when focus, the
+## cursor or the body length changed keeps a wheel scroll from being undone by the
+## next quarter-second refresh.
+func _reveal_roster_row(rows: Array) -> void:
+	var index: int = _roster_reveal_index(rows)
+	if index < 0:
+		_roster_reveal_line = -1
+		_roster_reveal_frames = 0
+		return
+	var key: String = "%s:%d:%d" % [_roster_focus, index, rows.size()]
+	if key == _roster_reveal_key:
+		return
+	_roster_reveal_key = key
+	_roster_reveal_line = index
+	# Two frames: the rows are laid out after `_process` in this frame, so the
+	# first attempt uses the previous frame's heights and the second corrects it.
+	_roster_reveal_frames = 2
+	_apply_roster_reveal()
+
+
+func _roster_reveal_index(rows: Array) -> int:
+	var tag: String = "colonist:%d" % _roster_colonist_cursor \
+		if _roster_focus == "colonists" else "identity:%d" % _roster_cursor
+	for i in rows.size():
+		if str((rows[i] as Dictionary).get("tag", "")) == tag:
+			return i
+	return -1
+
+
+## Scroll the smallest amount that puts the whole target row inside the viewport.
+func _apply_roster_reveal() -> void:
+	if _roster_scroll == null:
+		return
+	if not _roster_open or _roster_reveal_line < 0:
+		_roster_reveal_line = -1
+		_roster_reveal_frames = 0
+		return
+	if _roster_reveal_line >= _roster_row_labels.size():
+		_roster_reveal_frames = 0
+		_roster_reveal_line = -1
+		return
+	var view: float = _roster_scroll.size.y
+	var row: Control = _roster_row_labels[_roster_reveal_line] as Control
+	# A zero-height row or viewport means the container has not laid itself out
+	# yet; retry on the next frame instead of scrolling to a guess.
+	if view <= 0.0 or row == null or row.size.y <= 0.0:
+		return
+	# Work in content coordinates: the row's offset inside the scrolled column.
+	var top: float = row.get_global_rect().position.y \
+		- _roster_scroll.get_global_rect().position.y \
+		+ float(_roster_scroll.scroll_vertical)
+	var bottom: float = top + row.size.y
+	var current: float = float(_roster_scroll.scroll_vertical)
+	if top < current:
+		current = floorf(top)
+	elif bottom > current + view:
+		current = ceilf(bottom - view)
+	# A row pinned to the bottom edge hides the footer, and the footer carries the
+	# keys for the list the player is standing in. When the row still fits with the
+	# list pulled to its end, go there instead.
+	var max_scroll: float = maxf(0.0, _roster_rows.size.y - view)
+	if max_scroll > current and top >= max_scroll - 0.5 \
+			and bottom <= max_scroll + view + 0.5:
+		current = max_scroll
+	_roster_scroll.scroll_vertical = int(current)
+	if _roster_reveal_frames > 0:
+		_roster_reveal_frames -= 1
+		if _roster_reveal_frames == 0:
+			_roster_reveal_line = -1
 
 
 # -------------------------------------------------------------------- layout

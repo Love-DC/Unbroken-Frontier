@@ -1,0 +1,36 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] roster_scene_has_six_colonists  (["Colonist0", "Colonist1", "Colonist2", "Colonist3", "Colonist4", "Colonist5"])
+[PASS] roster_hud_is_bound
+[PASS] roster_opens_with_more_than_four_colonists
+[PASS] every_colonist_is_listed  ([])
+[PASS] cursor_starts_on_the_first_colonist  (0)
+[FAIL] arrows_reach_the_fifth_colonist  (0)
+[FAIL] the_cursor_row_is_marked_in_the_text  ([5]   Colonist4   Default   Idle)
+[FAIL] enter_ticks_the_fifth_colonist  ([])
+[FAIL] a_ticked_row_is_marked_in_the_text  ([5]   Colonist4   Default   Idle)
+[FAIL] space_ticks_the_sixth_colonist  ([])
+[PASS] the_cursor_clamps_at_the_first_colonist  (0)
+[FAIL] non_adjacent_colonists_stay_ticked  ([])
+[FAIL] digit_keys_still_tick_a_colonist  (["Colonist1"])
+[PASS] a_digit_moves_the_cursor_to_that_colonist  (1)
+[PASS] tab_moves_focus_to_the_identity_list  (identities)
+[PASS] a_second_identity_is_created  ([{"id":"work_profile_1","member_ids":["Colonist0","Colonist1","Colonist2","Colonist3","Colonist4","Colonist5"],"members":6,"name":"Default","policy":{"hauling":2,"mining":1}},{"id":"work_profile_2","member_ids":[],"members":0,"name":"Default 2","policy":{}}])
+[PASS] identity_arrows_move_the_identity_cursor  (1 -> 0)
+[PASS] identity_arrows_leave_the_colonist_cursor_alone  (1 vs 1)
+[PASS] the_new_identity_is_the_assignment_target  (Default 2)
+[FAIL] bulk_assignment_takes_every_ticked_colonist  (selected=["Colonist1"] moved=["Colonist1"])
+[FAIL] bulk_assignment_reports_the_count  (Assigned 1 colonists to Default 2)
+[PASS] bulk_assignment_leaves_no_cursor_side_effects  (1)
+[PASS] the_unticked_colonists_keep_their_identity  (Default / Default)
+[PASS] tab_moves_focus_back_to_the_colonist_list  (colonists)
+[PASS] the_colonist_hint_is_shown_in_every_language  ([])
+[PASS] roster_closes_again
+[IDENTITY_ROSTER] total=26 failed=9 ok=false mode=roster
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

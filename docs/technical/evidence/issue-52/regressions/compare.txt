@@ -1,0 +1,105 @@
+Issue #52 (third round: roster scroll) regression comparison
+feature tree : E:/UF-issue52 @ 7a367e2 (branch feat/issue-52-shared-work-identities)
+baseline tree: E:/UF-issue52-base @ 0c4045b (detached, SDD-01 v0.3 merged main)
+both trees   : identical script (regressions/run_regression.sh) and commands, scope=all
+engine       : Godot v4.7.2.stable.official.ed1daf0bf, --headless, one APPDATA per suite
+               (food/rest multi-process groups share one APPDATA per group)
+
+All 30 runs per tree completed on this round's final tested code 7a367e2.
+Raw per-suite lines: feature_summary.txt / baseline_summary.txt.
+
+suite                                      feature P/F   baseline P/F   note
+acceptance_test                              30/1          30/1          both [FAIL] door_finished (Issue #31 pre-existing flake)
+art_scene_test                                0/0           0/0          no total= line; exit codes match
+autonomous_work_duplicate_test                2/0           2/0
+autonomous_work_test                         74/1          75/0          <<< DIFF (see below)
+build_test                                   66/0          66/0
+building_research_test                      200/1         200/1          both [FAIL] save_session_slot rename error 1
+camera_control_test                           0/0           0/0          no result line; exit codes match
+cargo_test                                 exit=124      exit=0         <<< DIFF (framework timeout, both 49/49)
+food_loop_broken                              3/0           3/0
+food_loop_full                               88/0          88/0
+food_loop_legacy                              4/1           5/0          <<< DIFF (see below)
+food_loop_process                             5/0           5/0
+ground_items_test                         exit=2        exit=2          both pre-existing red, no result line
+haul_test                                    31/0          31/0
+issue32_guidance_test                        67/0          67/0
+navigation_test                              31/0          31/0
+ore_loop_test                               149/1         149/1          both [FAIL] save_session_slot rename error 1
+persistence_test                            178/0         178/0
+placement_legality_test                      17/8          17/8          both pre-existing red, identical items
+plant_ecology_test                          116/0         116/0
+player_hud_test                              40/0          40/0          HUD input suite, both fully green
+readability_test                              0/0           0/0          no result line; exit codes match
+rest_loop_broken                              4/0           4/0
+rest_loop_full                               81/2          81/2          both identical 2 timing failures (not a DIFF)
+rest_loop_legacy                              6/0           6/0
+rest_loop_process                             5/0           5/0
+simulation_clock_test                        27/0          27/0
+tile_budget_test                             28/0          28/0
+tree_loop_test                                0/0           0/0          no result line; exit codes match
+world_streaming_test                          0/0           0/0          no result line; exit codes match
+
+## The three DIFFs are timing/timeout flakes, NOT regressions from this round
+
+This round's only runtime-code change is godot/scripts/ui/player_hud.gd (roster
+scroll, a HUD display layer). The three suites that differ do not load the roster
+panel at all: autonomous_work_test exercises pathfinding/replanning, food_loop and
+rest_loop exercise the food/energy clock, cargo_test is a Rust unit test. None of
+them can reach the changed code path.
+
+To prove the differing counts are pre-existing instability (and not introduced by
+7a367e2), the same suites were re-run several times on BOTH trees with the same
+commands (recheck_flaky.sh, raw lines in recheck_feature.txt / recheck_baseline.txt):
+
+  autonomous_work_test   feature 3x 75/75, baseline 3x 75/75
+      -> the 74/1 in this round's single run is an occasional flake; both trees
+         reproduce a fully green 75/75 on re-run. The one failing assert was
+         dynamic_block_replans_or_stops (blocked=true replans=0), a pathfinding
+         timing check unrelated to HUD. The same HEAD's plain-scope regression
+         (reg_feat6) also recorded 75/75.
+
+  food_loop_legacy       feature 2x 4/1, baseline 2x 4/1
+      -> BOTH trees fail the SAME assert on re-run: legacy_food_migrated_on_start
+         with food=99.998x (a frame advanced before the assert). The 5/0 seen on
+         the baseline's single run is the other face of the same flake, not a
+         feature-only failure.
+
+  rest_loop_full         feature 2x 81/2, baseline 2x 81/2
+      -> both trees identically fail new_colonist_energy_is_100 and
+         work_report_carries_energy_and_rest with energy=99.998x. This is the
+         same frame-timing precision class as Issue #49; identical on both trees,
+         so it is not a DIFF and not introduced this round.
+
+  cargo_test             feature exit=124 (420 s harness timeout), baseline exit=0
+      -> BOTH trees' logs end with [CARGO_RESULT] mode=unit ok=true passed=49
+         failed=0. The feature run simply did not exit inside the 420 s framework
+         ceiling; standalone 900 s re-runs on both trees are 49/49
+         (cargo_feature.log / cargo_baseline.log). Not a test failure.
+
+## Honest summary
+
+- 27 of 30 suites: identical P/F counts on both trees, including player_hud_test
+  40/40 and everything HUD/input/roster related.
+- 3 suites differ only because of known timing flakes / a framework timeout; a
+  focused multi-run re-check produces the SAME counts on both trees, so none of
+  them is attributable to the roster-scroll change.
+- Pre-existing reds present on BOTH trees are disclosed, not claimed as fixed:
+  acceptance 30/31 door_finished (Issue #31), ore_loop 149/150 and
+  building_research 200/201 (save_session_slot rename error 1),
+  placement_legality 17/25, ground_items exit=2, and the food/rest frame-timing
+  asserts above. No suite that was green on baseline turned red on the feature
+  tree in the re-check.
+
+## Identical, non-zero failures on both trees (pre-existing, not this slice)
+
+  ore_loop_test              feature   [FAIL] save_session_slot slot=default
+  ore_loop_test              baseline  [FAIL] save_session_slot slot=default
+  building_research_test     feature   [FAIL] save_session_slot default
+  building_research_test     baseline  [FAIL] save_session_slot default
+  placement_legality_test    both      the same 8 [FAIL] items (ocean_origin_rejected,
+                                       unavailable_terrain_rejected, sealed_by_walls_rejected,
+                                       bench_interact_blocked_rejected, preview_rejects_ocean,
+                                       commit_rechecks_gate, overlap_still_rejected,
+                                       out_of_range_still_rejected)
+  acceptance_test            both      [FAIL] door_finished building:2 (Issue #31 flake)

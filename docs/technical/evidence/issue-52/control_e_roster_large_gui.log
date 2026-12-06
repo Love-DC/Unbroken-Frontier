@@ -1,0 +1,56 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[PASS] large_gui_scene_has_32_colonists  (32)
+[PASS] large_gui_window_is_1280x720  ([P: (0.0, 0.0), S: (1280.0, 720.0)])
+[PASS] large_gui_p_opens_the_roster
+[PASS] large_gui_panel_stays_inside_the_window  ([P: (660.0, 96.0), S: (604.0, 544.0)] in [P: (0.0, 0.0), S: (1280.0, 720.0)])
+[PASS] large_gui_viewport_is_inside_the_panel  ([P: (676.0, 112.0), S: (564.0, 512.0)] in [P: (660.0, 96.0), S: (604.0, 544.0)])
+[PASS] large_gui_body_overflows_the_viewport  (content=1112.0 view=512.0)
+[PASS] large_gui_first_row_is_visible  ([P: (676.0, 138.0), S: (564.0, 20.0)])
+[PASS] large_gui_last_row_is_off_screen_to_begin_with  ([P: (676.0, 944.0), S: (564.0, 20.0)])
+[PASS] shot_many_top  (E:/UF-issue52/.evidence/ctl/many_top.png)
+[PASS] large_gui_cursor_reaches_the_middle  (15)
+[PASS] large_gui_middle_row_is_fully_visible  ([P: (676.0, 528.0), S: (564.0, 20.0)])
+[PASS] large_gui_middle_row_carries_the_cursor_mark  ([16]>  Colonist15   默认身份   Idle)
+[PASS] shot_many_middle  (E:/UF-issue52/.evidence/ctl/many_middle.png)
+[PASS] large_gui_cursor_reaches_the_last_colonist  (31)
+[FAIL] large_gui_last_row_is_fully_visible  ([P: (676.0, 944.0), S: (564.0, 20.0)])
+[FAIL] large_gui_last_row_is_inside_the_panel  ([P: (676.0, 944.0), S: (564.0, 20.0)] in [P: (660.0, 96.0), S: (604.0, 544.0)])
+[FAIL] large_gui_last_row_sits_above_the_hint_line  (964.0 vs 686.0)
+[FAIL] large_gui_the_first_row_has_scrolled_away  ([P: (676.0, 138.0), S: (564.0, 20.0)])
+[PASS] large_gui_last_row_shows_the_cursor_mark  ([32]>  Colonist31   默认身份   Idle)
+[FAIL] large_gui_scroll_really_moved  (offset=0 content=1112 view=512)
+[PASS] shot_many_last  (E:/UF-issue52/.evidence/ctl/many_last.png)
+[PASS] large_gui_space_and_enter_tick_the_last_colonist  (["Colonist31"])
+[PASS] large_gui_last_row_shows_the_tick_mark  ([32]>* Colonist31   默认身份   Idle)
+[FAIL] large_gui_last_row_stays_visible_after_the_tick  ([P: (676.0, 944.0), S: (564.0, 20.0)] in [P: (676.0, 112.0), S: (564.0, 512.0)])
+[PASS] shot_many_last_ticked  (E:/UF-issue52/.evidence/ctl/many_last_ticked.png)
+[PASS] large_gui_middle_row_is_visible_again  ([P: (676.0, 528.0), S: (564.0, 20.0)])
+[PASS] large_gui_top_row_is_visible_again  ([P: (676.0, 138.0), S: (564.0, 20.0)])
+[PASS] large_gui_ticks_are_kept_across_the_whole_scroll  (["Colonist31", "Colonist15", "Colonist0"])
+[PASS] shot_many_multi_select  (E:/UF-issue52/.evidence/ctl/many_multi_select.png)
+[PASS] large_gui_wheel_really_scrolls  (0 -> 64)
+[PASS] large_gui_wheel_scrolling_keeps_the_ticks  (["Colonist31", "Colonist15", "Colonist0"] -> ["Colonist31", "Colonist15", "Colonist0"])
+[PASS] large_gui_wheel_scrolling_keeps_the_cursor  (0)
+[PASS] large_gui_tab_keeps_the_ticks  (["Colonist31", "Colonist15", "Colonist0"])
+[FAIL] large_gui_tab_scrolls_to_the_identity_list  ([P: (676.0, 984.0), S: (564.0, 20.0)])
+[PASS] shot_many_identities  (E:/UF-issue52/.evidence/ctl/many_identities.png)
+[PASS] large_gui_creates_the_target_identity  ([{"id":"work_profile_1","member_ids":["Colonist0","Colonist1","Colonist10","Colonist11","Colonist12","Colonist13","Colonist14","Colonist15","Colonist16","Colonist17","Colonist18","Colonist19","Colonist2","Colonist20","Colonist21","Colonist22","Colonist23","Colonist24","Colonist25","Colonist26","Colonist27","Colonist28","Colonist29","Colonist3","Colonist30","Colonist31","Colonist4","Colonist5","Colonist6","Colonist7","Colonist8","Colonist9"],"members":32,"name":"默认身份","policy":{"hauling":2,"mining":1}},{"id":"work_profile_2","member_ids":[],"members":0,"name":"Default 2","policy":{}}])
+[FAIL] large_gui_new_identity_is_scrolled_into_view  ([P: (676.0, 1010.0), S: (564.0, 20.0)])
+[PASS] large_gui_bulk_assignment_moves_the_three_ticked_colonists  ([0, 15, 31])
+[PASS] large_gui_unticked_colonists_keep_their_identity  (work_profile_1 vs work_profile_1)
+[PASS] large_gui_assignment_is_reported  (Assigned 3 colonists to Default 2)
+[PASS] shot_many_assigned  (E:/UF-issue52/.evidence/ctl/many_assigned.png)
+[PASS] large_gui_roster_closes
+[PASS] large_gui_no_scroll_state_survives_the_close
+[PASS] large_gui_closing_clears_the_ticks  ([])
+[PASS] large_gui_gameplay_keys_work_after_the_close  ((23.39328, 10.99028) -> (32.7696, 10.99028))
+[IDENTITY_ROSTER_LARGE_GUI] total=45 failed=8 ok=false mode=roster_large_gui
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
