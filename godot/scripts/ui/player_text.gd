@@ -109,10 +109,13 @@ static func job_label(row: Dictionary) -> String:
 		"research":
 			var tech: String = tech_name(str(row.get("tech", "")))
 			return _t("Researching %s") % tech if tech != "" else _t("Researching")
+	# A player-issued move has no work job, but work_report() marks its
+	# state as "manual moving". Check movement before the empty-job fallback,
+	# otherwise an active move is incorrectly rendered as Idle.
+	if state == "moving" or state == "manual moving":
+		return _t("Walking")
 	if state == "idle" or job == "":
 		return _t("Idle")
-	if state == "moving":
-		return _t("Walking")
 	return _t("Working")
 
 
@@ -132,11 +135,18 @@ static func colonist_detail(row: Dictionary) -> String:
 	if not bool(row.get("resting", false)):
 		if state == "working" and job != "build" and job != "haul":
 			parts.append("%d%%" % int(round(float(row.get("progress", 0.0)) * 100.0)))
-		elif state == "moving":
+		elif state == "moving" or state == "manual moving":
 			parts.append(_t("on the way"))
 	var reason: String = reason_label(str(row.get("reason", "")))
 	if reason != "":
 		parts.append(reason)
+	# Manual movement is a player command, not an automatic work assignment.
+	# Preserve that distinction in the existing compact detail line without
+	# adding another HUD row or changing work-report state semantics.
+	if state == "manual moving":
+		var manual_label: String = reason_label("manual move")
+		if not parts.has(manual_label):
+			parts.append(manual_label)
 	return "  ".join(parts)
 
 
