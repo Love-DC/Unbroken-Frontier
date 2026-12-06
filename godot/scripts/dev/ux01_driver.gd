@@ -1,0 +1,607 @@
+extends Node
+
+## UX-01 acceptance driver (Issue #64).
+##
+## Runs inside the formal `res://scenes/game/colony_world.tscn`, not a mock
+## scene. The driver spawns a proxy on the tree root so a scene change cannot
+## free it, then performs real pointer/key input through the viewport:
+##
+##   select colonist -> inspect building/blueprint/pile/tile ->
+##   right click ore/pile/bench/wall/tree -> choose a menu action ->
+##   confirm the controller actually executed it
+##
+## It also proves the menu query is read-only, Esc/outside clicks do not leak
+## world commands, fogged cells reveal nothing, and en/zh_CN labels render.
+##
+## Modes (`-- --uf-ux01-mode=`):
+##   full   the complete suite in one process (headless or graphical)
+##
+## Screenshots are written only when `--uf-ux01-shot-prefix=` is supplied.
+
+const COLONY_SCENE: String = "res://scenes/game/colony_world.tscn"
+const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
+const LocaleScript = preload("res://scripts/ui/player_locale.gd")
+
+const SLOT: String = "ux01_probe"
+const TILE_PX: float = 16.0
+const WALL_TILE: Vector2i = Vector2i(6, 6)
+const BLUEPRINT_TILE: Vector2i = Vector2i(7, 6)
+const BENCH_TILE: Vector2i = Vector2i(10, 6)
+const ITEM_TILE: Vector2i = Vector2i(9, 9)
+const ORE_TILE: Vector2i = Vector2i(4, 4)
+const FOGGED_TILE: Vector2i = Vector2i(15, 15)
+
+var _mode: String = "full"
+var _shot_prefix: String = ""
+var _report: Dictionary = {"checks": {}, "ok": false, "completed": false}
+var _controller: Node = null
+var _hud: Object = null
+var _is_proxy: bool = false
+var _tree_tile: Vector2i = Vector2i(-1, -1)
+var _empty_tile: Vector2i = Vector2i(-1, -1)
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--uf-ux01-mode="):
+			_mode = str(arg.trim_prefix("--uf-ux01-mode="))
+		elif arg.begins_with("--uf-ux01-shot-prefix="):
+			_shot_prefix = str(arg.trim_prefix("--uf-ux01-shot-prefix="))
+	_report["mode"] = _mode
+	call_deferred("_dispatch")
+
+
+func _dispatch() -> void:
+	if not _is_proxy:
+		var proxy: Node = Node.new()
+		proxy.name = "UX01Driver"
+		proxy.set_script(get_script())
+		proxy.set("_is_proxy", true)
+		proxy.set("_mode", _mode)
+		proxy.set("_shot_prefix", _shot_prefix)
+		get_tree().root.add_child(proxy)
+		return
+	await _run_full()
+	_report["ok"] = _all_checks_ok()
+	_check("run_completed", bool(_report.get("completed", false)),
+		"every step ran" if bool(_report.get("completed", false)) else "aborted early")
+	_print_summary()
+	get_tree().quit(0 if bool(_report["ok"]) else 2)
+
+
+func _run_full() -> void:
+	_clear_slot()
+	_clear_guide_memory()
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	var tree: SceneTree = get_tree()
+	tree.change_scene_to_file(COLONY_SCENE)
+	var arrived: bool = await _wait_until(func() -> bool: return _at_scene(COLONY_SCENE), 900)
+	if not _check("formal_scene_loaded", arrived, _scene_path()):
+		return
+	await _wait_frames(30)
+	_controller = tree.current_scene
+	_hud = _controller.get_node_or_null("HUD")
+	if not _check("player_hud_bound", _hud != null
+			and str((_hud.get_script() as Script).resource_path).ends_with("player_hud.gd"),
+			"HUD script"):
+		return
+	var streamed: bool = await _wait_until(func() -> bool:
+		return bool(_controller.call("chunk_active", Vector2i.ZERO)), 900)
+	if not _check("world_streamed", streamed, "chunk 0,0"):
+		return
+	await _wait_frames(20)
+	if bool(_hud.call("guide_visible")):
+		_press_key(KEY_ENTER)
+		await _wait_frames(6)
+	_freeze_autonomous_work()
+	await _seed_world()
+	var architect_status: Dictionary = _controller.call("architect_status") as Dictionary
+	_check("architect_closed_after_seed", not bool(architect_status.get("active", true)),
+		str(architect_status.get("state", "")))
+	if not await _locate_objects():
+		return
+	await _run_selection_checks()
+	await _run_context_checks()
+	await _run_cancel_and_move_checks()
+	await _run_fog_checks()
+	await _run_locale_checks()
+	_report["completed"] = true
+
+
+func _freeze_autonomous_work() -> void:
+	for id_v in (_controller.call("colonist_ids") as Array):
+		var id: String = str(id_v)
+		for job in PlayerTextScript.JOB_ORDER:
+			_controller.call("set_work_priority", id, str(job), 0)
+	_controller.call("debug_reset_work_state")
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(Vector2i(1, 1)))
+	_controller.call("teleport_colonist", 1, ExplorationScript.tile_center_world(Vector2i(8, 4)))
+
+
+func _seed_world() -> void:
+	# Complete building, blueprint, bench, pile and ore: all inside the initial
+	# vision union so the player can actually see what the test clicks.
+	_controller.call("place_building", "wood_wall", WALL_TILE)
+	_controller.call("choose_building", "wood_wall")
+	_controller.call("place_blueprint_at", BLUEPRINT_TILE)
+	_controller.call("place_building", "research_bench", BENCH_TILE)
+	_controller.call("debug_add_ground_items", ITEM_TILE, "wood.log", 3)
+	_controller.call("debug_set_surface_ore", ORE_TILE, 1, 12)
+	_controller.call("debug_set_surface_ore", FOGGED_TILE, 1, 9)
+	# A fixed visible tree keeps the "no direct chop order" assertion exact;
+	# gameplay never seeds a tree this way.
+	_controller.call("debug_set_tree", Vector2i(12, 9), 1, 100, true)
+	# choose_building() deliberately leaves ArchitectMode in placing mode: a
+	# player normally chains blueprints until Esc/right-click. This test seeds
+	# through controller methods, so close that modal session explicitly before
+	# exercising the real pointer path; otherwise LMB would keep placing and the
+	# first RMB would only return to the Architect menu.
+	var architect: Object = _controller.get("architect") as Object
+	if architect != null:
+		architect.call("close")
+	_controller.call("clear_architect_cursor")
+	# The dim ore memory may have been recorded by an earlier run; this isolated
+	# profile starts clean, so the far cell must stay UNEXPLORED.
+	await _wait_frames(20)
+
+
+func _locate_objects() -> bool:
+	for x in range(0, 15):
+		for y in range(0, 15):
+			var tile: Vector2i = Vector2i(x, y)
+			if int(_controller.call("tile_state", tile)) != ExplorationScript.VISIBLE:
+				continue
+			if _tree_tile == Vector2i(-1, -1):
+				var tree: Dictionary = _controller.call("tree_info", tile)
+				var layer: Node = _controller.get_node_or_null("TreeLayer")
+				if int(tree.get("tree_id", 0)) != 0 and layer != null \
+						and int(layer.call("rendered_tree_kind", tile)) > 0:
+					_tree_tile = tile
+			if _empty_tile == Vector2i(-1, -1) and _is_empty_walkable(tile):
+				_empty_tile = tile
+	if not _check("found_visible_tree", _tree_tile != Vector2i(-1, -1),
+			"tree at %s" % str(_tree_tile)):
+		return false
+	if not _check("found_empty_walkable_tile", _empty_tile != Vector2i(-1, -1),
+			"empty tile at %s" % str(_empty_tile)):
+		return false
+	return true
+
+
+func _is_empty_walkable(tile: Vector2i) -> bool:
+	if not bool(_controller.call("is_tile_walkable", tile)):
+		return false
+	if not (_controller.call("building_at", tile) as Dictionary).is_empty():
+		return false
+	if bool(_controller.call("has_ground_items", tile)):
+		return false
+	if bool(_controller.call("is_mineable_ore", tile)):
+		return false
+	for pos_v in (_controller.call("colonist_positions") as Array):
+		if ExplorationScript.world_pos_to_tile(pos_v as Vector2) == tile:
+			return false
+	return true
+
+
+# ---------------------------------------------------------------- selection
+
+func _run_selection_checks() -> void:
+	var colonist_pos: Vector2 = (_controller.call("colonist_positions") as Array)[0] as Vector2
+	await _focus_world(colonist_pos, 4.0)
+	_click_world(colonist_pos, MOUSE_BUTTON_LEFT)
+	await _wait_frames(4)
+	var actor: String = str(_controller.call("selected_colonist_id"))
+	_check("colonist_click_selects_command_actor", actor == "Colonist0", actor)
+	var target: Dictionary = _controller.call("inspect_target") as Dictionary
+	_check("colonist_is_inspect_target", str(target.get("kind", "")) == "colonist",
+		str(target.get("kind", "")))
+	_check("colonist_inspection_is_visible", str(_hud.call("inspect_text")).contains("Colonist"),
+		str(_hud.call("inspect_text")).replace("\n", " | "))
+	await _shot("01_select_colonist")
+
+	await _focus_tile(WALL_TILE, 5.0)
+	_click_tile(WALL_TILE, MOUSE_BUTTON_LEFT)
+	await _wait_frames(4)
+	target = _controller.call("inspect_target") as Dictionary
+	_check("building_inspected", str(target.get("kind", "")) == "building",
+		str(target.get("kind", "")))
+	_check("building_inspection_names_type",
+		str(_hud.call("inspect_text")).contains("Wood Wall"), "Wood Wall")
+	_check("actor_kept_when_inspecting_building",
+		str(_controller.call("selected_colonist_id")) == "Colonist0", "Colonist0")
+	await _shot("02_inspect_building")
+
+	await _focus_tile(BLUEPRINT_TILE, 5.0)
+	_click_tile(BLUEPRINT_TILE, MOUSE_BUTTON_LEFT)
+	await _wait_frames(4)
+	target = _controller.call("inspect_target") as Dictionary
+	_check("blueprint_inspected", str(target.get("kind", "")) == "building"
+		and str(target.get("state", "")) != "complete", str(target.get("state", "")))
+	_check("actor_kept_when_inspecting_blueprint",
+		str(_controller.call("selected_colonist_id")) == "Colonist0", "Colonist0")
+
+	await _focus_tile(ITEM_TILE, 5.0)
+	_click_tile(ITEM_TILE, MOUSE_BUTTON_LEFT)
+	await _wait_frames(4)
+	target = _controller.call("inspect_target") as Dictionary
+	_check("ground_item_inspected", str(target.get("kind", "")) == "item",
+		str(target.get("kind", "")))
+	_check("ground_item_shows_type_and_count",
+		str(_hud.call("inspect_text")).contains("wood") and str(_hud.call("inspect_text")).contains("3"),
+		str(_hud.call("inspect_text")).replace("\n", " | "))
+	_check("actor_kept_when_inspecting_item",
+		str(_controller.call("selected_colonist_id")) == "Colonist0", "Colonist0")
+	await _shot("03_inspect_item")
+
+	await _focus_tile(_empty_tile, 5.0)
+	_click_tile(_empty_tile, MOUSE_BUTTON_LEFT)
+	await _wait_frames(4)
+	target = _controller.call("inspect_target") as Dictionary
+	_check("tile_inspected", str(target.get("kind", "")) == "tile", str(target.get("kind", "")))
+	_check("tile_inspection_is_player_facing",
+		PlayerTextScript.is_player_facing(str(_hud.call("inspect_text"))),
+		str(_hud.call("inspect_text")).replace("\n", " | "))
+	_check("actor_kept_when_inspecting_tile",
+		str(_controller.call("selected_colonist_id")) == "Colonist0", "Colonist0")
+
+
+# ------------------------------------------------------------ context menu
+
+func _run_context_checks() -> void:
+	# Query purity: opening the menu must not move, claim or mutate an item.
+	await _focus_tile(ORE_TILE, 5.0)
+	var screen: Vector2 = _tile_screen(ORE_TILE)
+	var claims_before: String = JSON.stringify(_controller.call("work_claims"))
+	var ore_before: Dictionary = _controller.call("surface_ore_info", ORE_TILE)
+	var payload: Dictionary = _controller.call("context_actions_at_screen", screen)
+	var claims_after: String = JSON.stringify(_controller.call("work_claims"))
+	var ore_after: Dictionary = _controller.call("surface_ore_info", ORE_TILE)
+	_check("context_query_is_read_only", claims_before == claims_after
+		and ore_before == ore_after, "claims and ore unchanged")
+	_check("context_query_lists_mine", _has_action(payload, "mine"),
+		str((payload.get("actions", []) as Array).size()))
+
+	_click_tile(ORE_TILE, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(4)
+	_check("ore_menu_opened", bool(_hud.call("context_menu_open")), "mine")
+	_check("ore_menu_has_real_button", _has_hud_action("mine"), str(_hud.call("context_menu_actions")))
+	await _shot("04_context_mine")
+	_hud.call("choose_context_action", _hud_action_index("mine"))
+	var mined: bool = await _wait_until(func() -> bool:
+		return str(_controller.call("debug_claim_owner", "mine:%d,%d" % [ORE_TILE.x, ORE_TILE.y])) == "Colonist0", 240)
+	_check("mine_executed_through_existing_command", mined,
+		str(_controller.call("debug_claim_owner", "mine:%d,%d" % [ORE_TILE.x, ORE_TILE.y])))
+
+	await _focus_tile(ITEM_TILE, 5.0)
+	_click_tile(ITEM_TILE, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(4)
+	_check("item_menu_lists_pickup", _has_hud_action("pickup"), str(_hud.call("context_menu_actions")))
+	_hud.call("choose_context_action", _hud_action_index("pickup"))
+	var picked: bool = await _wait_until(func() -> bool:
+		return str(_controller.call("debug_claim_owner", "pickup:%d,%d" % [ITEM_TILE.x, ITEM_TILE.y])) == "Colonist0", 240)
+	_check("pickup_executed_through_existing_command", picked,
+		str(_controller.call("debug_claim_owner", "pickup:%d,%d" % [ITEM_TILE.x, ITEM_TILE.y])))
+
+	await _focus_tile(BENCH_TILE, 5.0)
+	_click_tile(BENCH_TILE, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(4)
+	_check("bench_menu_lists_research", _has_hud_action("research"), str(_hud.call("context_menu_actions")))
+	_check("building_menu_lists_demolish", _has_hud_action("demolish"), str(_hud.call("context_menu_actions")))
+	await _shot("05_context_bench")
+	_hud.call("choose_context_action", _hud_action_index("research"))
+	var researched: bool = await _wait_until(func() -> bool:
+		var colonist: Object = _controller.get_node_or_null("Colonists/Colonist0")
+		return colonist != null and str(colonist.get("work_kind")) == "research", 240)
+	_check("research_executed_through_existing_command", researched, "work_kind=research")
+
+	await _focus_tile(_tree_tile, 5.0)
+	_click_tile(_tree_tile, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(4)
+	_check("tree_menu_has_no_chop_action", not _has_hud_action("chop"),
+		str(_hud.call("context_menu_actions")))
+	_check("tree_menu_explains_automatic_chopping",
+		str(_hud.call("context_menu_notes")).to_lower().contains("chopping"),
+		str(_hud.call("context_menu_notes")))
+	_hud.call("close_context_menu")
+
+	# Demolish is the last destructive action so it cannot disturb the menu
+	# checks above.
+	await _focus_tile(WALL_TILE, 5.0)
+	_click_tile(WALL_TILE, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(4)
+	_check("wall_menu_lists_demolish", _has_hud_action("demolish"), str(_hud.call("context_menu_actions")))
+	_hud.call("choose_context_action", _hud_action_index("demolish"))
+	await _wait_frames(4)
+	_check("demolish_executed_through_existing_command",
+		(_controller.call("building_at", WALL_TILE) as Dictionary).is_empty(), "wall removed")
+
+
+func _run_cancel_and_move_checks() -> void:
+	_controller.call("teleport_colonist", 1, ExplorationScript.tile_center_world(Vector2i(8, 4)))
+	await _wait_frames(4)
+	var colonist: Object = _controller.get_node_or_null("Colonists/Colonist1")
+	var colonist_pos: Vector2 = (colonist as Node2D).global_position
+	# Keep the click inside the real viewport. The controller never auto-follows
+	# a teleport, so a test that skips this would be clicking off-screen.
+	await _focus_world(colonist_pos, 4.0)
+	colonist_pos = (colonist as Node2D).global_position
+	var colonist_screen: Vector2 = get_viewport().get_canvas_transform() * colonist_pos
+	var predicted: Dictionary = _controller.call("world_hit_at_screen", colonist_screen) as Dictionary
+	_click_world(colonist_pos, MOUSE_BUTTON_LEFT)
+	await _wait_frames(3)
+	var second_actor: String = str(_controller.call("selected_colonist_id"))
+	_check("second_colonist_selected", second_actor == "Colonist1",
+		"actor=%s predicted=%s#%s screen=%s pos=%s" % [
+			second_actor, str(predicted.get("kind", "")), str(predicted.get("id", "")),
+			str(colonist_screen), str(colonist_pos)])
+
+	await _focus_tile(BENCH_TILE, 5.0)
+	_click_tile(BENCH_TILE, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(3)
+	var claims_before: String = JSON.stringify(_controller.call("work_claims"))
+	var selected_before: String = str(_controller.call("selected_colonist_id"))
+	_press_key(KEY_ESCAPE)
+	await _wait_frames(3)
+	_check("esc_closes_menu", not bool(_hud.call("context_menu_open")), "Esc")
+	_check("esc_does_not_leak_commands", claims_before == JSON.stringify(_controller.call("work_claims"))
+		and selected_before == str(_controller.call("selected_colonist_id")), "no world change")
+
+	_click_tile(BENCH_TILE, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(3)
+	_check("menu_reopened_for_outside_click", bool(_hud.call("context_menu_open")), "bench")
+	var move_before: bool = bool(colonist.get("has_move_target"))
+	_click_tile(_empty_tile, MOUSE_BUTTON_LEFT)
+	await _wait_frames(3)
+	_check("outside_click_closes_menu", not bool(_hud.call("context_menu_open")), "outside")
+	_check("outside_click_does_not_select_or_move",
+		str(_controller.call("selected_colonist_id")) == selected_before
+		and bool(colonist.get("has_move_target")) == move_before, "no order leaked")
+
+	await _focus_tile(_empty_tile, 5.0)
+	var empty_screen: Vector2 = _tile_screen(_empty_tile)
+	var move_payload: Dictionary = _controller.call("context_actions_at_screen", empty_screen) as Dictionary
+	var move_target: Dictionary = move_payload.get("target", {}) as Dictionary
+	_click_tile(_empty_tile, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(4)
+	var moved: bool = await _wait_until(func() -> bool:
+		return bool(colonist.get("has_move_target")), 240)
+	_check("empty_ground_right_click_still_moves", moved and not bool(_hud.call("context_menu_open")),
+		"moved=%s target=%s kind=%s visible=%s walkable=%s actor=%s nav=%s" % [
+			str(moved), str(move_target.get("tile", "")), str(move_target.get("kind", "")),
+			str(move_target.get("visible", "")), str(move_target.get("walkable", "")),
+			second_actor, str(_controller.get("last_navigation_result"))])
+	_check("manual_move_is_player_facing",
+		PlayerTextScript.is_player_facing(str(_hud.call("visible_text"))),
+		str(_hud.call("visible_text")).replace("\n", " | "))
+
+
+func _run_fog_checks() -> void:
+	var state: int = int(_controller.call("tile_state", FOGGED_TILE))
+	_check("fogged_tile_is_unexplored", state == ExplorationScript.UNEXPLORED, str(state))
+	await _focus_tile(FOGGED_TILE, 5.0)
+	_click_tile(FOGGED_TILE, MOUSE_BUTTON_LEFT)
+	await _wait_frames(4)
+	var target: Dictionary = _controller.call("inspect_target") as Dictionary
+	_check("fogged_inspection_reveals_no_live_details",
+		str(target.get("kind", "")) == "tile" and not bool(target.get("visible", true))
+		and str(_hud.call("inspect_text")).contains("Not currently visible"),
+		str(_hud.call("inspect_text")).replace("\n", " | "))
+	# The selected colonist may still be walking from the previous move check.
+	# Compare before/after so this asserts "the fog click added no order", not
+	# "nobody was moving beforehand".
+	var selected_index: int = int(_controller.call("selected_colonist_index"))
+	var move_before_fog: bool = colonist_has_move(selected_index)
+	_click_tile(FOGGED_TILE, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(4)
+	_check("fogged_tile_has_no_mine_action", not _has_hud_action("mine"),
+		str(_hud.call("context_menu_actions")))
+	_check("fogged_tile_has_no_move_leak",
+		colonist_has_move(selected_index) == move_before_fog,
+		"selected=%d before=%s after=%s" % [
+			selected_index, str(move_before_fog), str(colonist_has_move(selected_index))])
+	_hud.call("close_context_menu")
+	await _shot("06_fog_no_leak")
+
+
+func colonist_has_move(index: int) -> bool:
+	var colonist: Object = _controller.get_node_or_null("Colonists/Colonist%d" % index)
+	return colonist != null and bool(colonist.get("has_move_target"))
+
+
+func _run_locale_checks() -> void:
+	await _focus_tile(BENCH_TILE, 5.0)
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	_hud.call("refresh_now")
+	_click_tile(BENCH_TILE, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(4)
+	var labels: Array = _hud.call("context_menu_actions") as Array
+	var zh_ok: bool = false
+	for action_v in labels:
+		var action: Dictionary = action_v as Dictionary
+		if str(action.get("id", "")) == "demolish" and str(action.get("label", "")) == "Demolish" \
+				and _button_text_contains("拆除"):
+			zh_ok = true
+	_check("zh_cn_menu_renders", zh_ok,
+		"actions=%s buttons=%s" % [str(labels), str(_button_texts())])
+	await _shot("07_zh_cn_menu")
+	_hud.call("close_context_menu")
+
+	_click_tile(BENCH_TILE, MOUSE_BUTTON_LEFT)
+	await _wait_frames(4)
+	_check("zh_cn_inspection_renders",
+		str(_hud.call("inspect_text")).contains("命令执行者"),
+		str(_hud.call("inspect_text")).replace("\n", " | "))
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	_hud.call("refresh_now")
+	await _wait_frames(2)
+	_check("en_inspection_renders",
+		str(_hud.call("inspect_text")).contains("Command actor"),
+		str(_hud.call("inspect_text")).replace("\n", " | "))
+
+
+func _button_text_contains(needle: String) -> bool:
+	for text in _button_texts():
+		if str(text).contains(needle):
+			return true
+	return false
+
+
+func _button_texts() -> Array:
+	var rows: Node = (_hud as Node).get_node_or_null("ContextMenu/Rows")
+	if rows == null:
+		return []
+	var texts: Array = []
+	for child in rows.get_children():
+		if child is Button:
+			texts.append((child as Button).text)
+	return texts
+
+
+# ----------------------------------------------------------------- helpers
+
+func _has_action(payload: Dictionary, id: String) -> bool:
+	for action_v in (payload.get("actions", []) as Array):
+		if str((action_v as Dictionary).get("id", "")) == id:
+			return true
+	return false
+
+
+func _has_hud_action(id: String) -> bool:
+	return _hud_action_index(id) >= 0
+
+
+func _hud_action_index(id: String) -> int:
+	var actions: Array = _hud.call("context_menu_actions") as Array
+	for i in actions.size():
+		if str((actions[i] as Dictionary).get("id", "")) == id:
+			return i
+	return -1
+
+
+func _tile_world(tile: Vector2i) -> Vector2:
+	return ExplorationScript.tile_center_world(tile)
+
+
+func _tile_screen(tile: Vector2i) -> Vector2:
+	return get_viewport().get_canvas_transform() * _tile_world(tile)
+
+
+func _click_tile(tile: Vector2i, index: MouseButton) -> void:
+	_click_point(_tile_screen(tile), index)
+
+
+func _click_world(world_pos: Vector2, index: MouseButton) -> void:
+	_click_point(get_viewport().get_canvas_transform() * world_pos, index)
+
+
+func _click_point(point: Vector2, index: MouseButton) -> void:
+	for pressed in [true, false]:
+		var ev: InputEventMouseButton = InputEventMouseButton.new()
+		ev.position = point
+		ev.global_position = point
+		ev.button_index = index
+		ev.pressed = pressed
+		if pressed:
+			ev.button_mask = MOUSE_BUTTON_MASK_LEFT if index == MOUSE_BUTTON_LEFT \
+				else MOUSE_BUTTON_MASK_RIGHT
+		get_viewport().push_input(ev, true)
+
+
+func _press_key(keycode: int) -> void:
+	var ev: InputEventKey = InputEventKey.new()
+	ev.keycode = keycode
+	ev.physical_keycode = keycode
+	ev.pressed = true
+	Input.parse_input_event(ev)
+
+
+func _focus_tile(tile: Vector2i, zoom: float) -> void:
+	_focus_world(_tile_world(tile), zoom)
+
+
+func _focus_world(world_pos: Vector2, zoom: float) -> void:
+	_controller.call("debug_move_camera", world_pos)
+	_controller.call("debug_set_camera_zoom", zoom)
+	await _wait_frames(6)
+
+
+func _shot(tag: String) -> void:
+	if _shot_prefix == "":
+		return
+	if _hud != null and _hud.has_method("refresh_now"):
+		_hud.call("refresh_now")
+	await _wait_frames(2)
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	var err: int = img.save_png("%s%s.png" % [_shot_prefix, tag])
+	_check("shot_%s" % tag, err == OK, "%s%s.png" % [_shot_prefix, tag])
+
+
+func _check(name: String, ok: bool, detail: String = "") -> bool:
+	(_report["checks"] as Dictionary)[name] = {"ok": ok, "detail": detail}
+	if ok:
+		print("[PASS] %s %s" % [name, detail])
+	else:
+		print("[FAIL] %s %s" % [name, detail])
+	return ok
+
+
+func _all_checks_ok() -> bool:
+	if not bool(_report.get("completed", false)):
+		return false
+	for key in (_report["checks"] as Dictionary).keys():
+		if not bool((_report["checks"] as Dictionary)[key].get("ok", false)):
+			return false
+	return true
+
+
+func _print_summary() -> void:
+	var total: int = (_report["checks"] as Dictionary).size()
+	var passed: int = 0
+	for key in (_report["checks"] as Dictionary).keys():
+		if bool((_report["checks"] as Dictionary)[key].get("ok", false)):
+			passed += 1
+	print("[UX01_RESULT] ok=%s passed=%d/%d mode=%s" % [
+		str(bool(_report["ok"])), passed, total, _mode])
+
+
+func _at_scene(path: String) -> bool:
+	var current: Node = get_tree().current_scene
+	return current != null and str(current.scene_file_path) == path
+
+
+func _scene_path() -> String:
+	var current: Node = get_tree().current_scene
+	return current.scene_file_path if current != null else ""
+
+
+func _wait_frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+func _wait_until(predicate: Callable, max_frames: int = 600) -> bool:
+	for i in max_frames:
+		await get_tree().process_frame
+		if bool(predicate.call()):
+			return true
+	return false
+
+
+func _clear_slot() -> void:
+	var dir: String = "user://saves/%s" % SLOT
+	if DirAccess.dir_exists_absolute(dir):
+		var handle: DirAccess = DirAccess.open(dir)
+		if handle != null:
+			for file_name in handle.get_files():
+				handle.remove(file_name)
+	var path: String = "%s/world.json" % dir
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+
+
+func _clear_guide_memory() -> void:
+	for path in ["user://player_guide_seen.json", "user://player_guide_progress.json"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)

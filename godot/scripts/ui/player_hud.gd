@@ -32,6 +32,16 @@ var _colonist_label: Label = null
 var _sites_label: Label = null
 var _hint_label: Label = null
 var _ground_label: Label = null
+## UX-01: the inspect target is independent of the command actor. This panel
+## never writes world state; every fact comes from the controller's read-only
+## inspect_target() projection.
+var _inspect_panel: PanelContainer = null
+var _context_panel: PanelContainer = null
+var _context_rows: VBoxContainer = null
+var _context_actions: Array = []
+var _context_notes: Array = []
+var _context_target: Dictionary = {}
+var _context_menu_open: bool = false
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _architect_panel: PanelContainer = null
@@ -127,6 +137,31 @@ func _ready() -> void:
 	_ground_label.offset_bottom = -36
 	_ground_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_ground_label.visible = false
+	# Inspect panel lives above the colonist card. It is a plain read-out; all
+	# state changes still go through controller commands.
+	_inspect_panel = _make_panel("InspectPanel")
+	_inspect_panel.anchor_left = 0.0
+	_inspect_panel.anchor_right = 0.0
+	_inspect_panel.anchor_top = 1.0
+	_inspect_panel.anchor_bottom = 1.0
+	_inspect_panel.offset_left = 16
+	_inspect_panel.offset_right = 470
+	_inspect_panel.offset_top = -330
+	_inspect_panel.offset_bottom = -58
+	(_inspect_panel.get_node("Body") as Label).add_theme_color_override("font_color", TEXT_COLOR)
+	# Context menu is a small stack of real Buttons. Its input ownership is
+	# handled in _input(), so a click that opens, chooses or cancels it can never
+	# fall through to the world underneath.
+	_context_panel = _make_panel("ContextMenu")
+	_context_rows = VBoxContainer.new()
+	_context_rows.theme = UI_THEME
+	_context_rows.name = "Rows"
+	_context_rows.add_theme_constant_override("separation", 4)
+	var old_body: Label = _context_panel.get_node_or_null("Body") as Label
+	if old_body != null:
+		_context_panel.remove_child(old_body)
+		old_body.queue_free()
+	_context_panel.add_child(_context_rows)
 	_guide_panel = _make_panel("FirstEntryGuide")
 	_help_panel = _make_panel("HelpPanel")
 	# The build panel sits on the left, clear of the centred guide/help overlay,
@@ -194,6 +229,18 @@ func _notification(what: int) -> void:
 			return
 		_fill_guide()
 		_fill_help()
+		if _context_menu_open and _context_rows != null:
+			var action_index: int = 0
+			for child in _context_rows.get_children():
+				if child is Button and action_index < _context_actions.size():
+					var action: Dictionary = _context_actions[action_index] as Dictionary
+					(child as Button).text = tr(str(action.get("label", "")))
+					action_index += 1
+				elif child is Label:
+					var note_index: int = child.get_index() - action_index
+					if note_index >= 0 and note_index < _context_notes.size():
+						(child as Label).text = Text.context_note(
+							str(_context_notes[note_index]))
 		_refresh()
 
 
@@ -219,6 +266,22 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# UX-01 input isolation. A modal context menu owns Esc and every mouse press
+	# until it closes: outside clicks and Esc only dismiss it, and inside clicks
+	# are left to the real Buttons so the world never sees them as commands.
+	if _context_menu_open:
+		if event is InputEventKey:
+			var menu_key: InputEventKey = event as InputEventKey
+			if menu_key.pressed and not menu_key.echo and menu_key.keycode == KEY_ESCAPE:
+				close_context_menu()
+				get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseButton:
+			var menu_mb: InputEventMouseButton = event as InputEventMouseButton
+			if menu_mb.pressed and not _context_panel.get_global_rect().has_point(menu_mb.position):
+				close_context_menu()
+				get_viewport().set_input_as_handled()
+			return
 	if not (event is InputEventKey):
 		return
 	var kb: InputEventKey = event as InputEventKey
@@ -280,6 +343,9 @@ func _refresh() -> void:
 	(_architect_panel.get_node("Body") as Label).text = arch_text
 	_architect_panel.visible = arch_text != ""
 	_ground_label.text = _ground_text()
+	_inspect_panel.visible = not _inspect_text().is_empty()
+	if _inspect_panel.visible:
+		(_inspect_panel.get_node("Body") as Label).text = _inspect_text()
 	if _roster_open:
 		_fill_roster()
 	_colonist_label.visible = _colonist_label.text != ""
@@ -370,6 +436,129 @@ func _ground_text() -> String:
 		return ""
 	var info: Dictionary = _controller.call("ground_items_at", tile)
 	return Text.ground_line(info.get("items", []) as Array)
+
+
+# ---------------------------------------------------------------- UX-01 inspect
+
+func _inspect_text() -> String:
+	if _controller == null or not _controller.has_method("inspect_target"):
+		return ""
+	var target: Dictionary = _controller.call("inspect_target") as Dictionary
+	if target.is_empty():
+		return ""
+	return Text.inspection_lines(target)
+
+
+## Test-facing exact wording of the inspection panel.
+func inspect_text() -> String:
+	return (_inspect_panel.get_node("Body") as Label).text if _inspect_panel != null else ""
+
+
+func context_menu_open() -> bool:
+	return _context_menu_open
+
+
+func context_menu_actions() -> Array:
+	var result: Array = []
+	for action_v in _context_actions:
+		var action: Dictionary = action_v as Dictionary
+		result.append({
+			"id": str(action.get("id", "")),
+			"label": str(action.get("label", "")),
+		})
+	return result
+
+
+func context_menu_notes() -> Array:
+	return _context_notes.duplicate()
+
+
+func context_menu_rect() -> Rect2:
+	return _context_panel.get_global_rect() if _context_panel != null else Rect2()
+
+
+func context_menu_row_rect(index: int) -> Rect2:
+	if index < 0 or index >= _context_rows.get_child_count():
+		return Rect2()
+	return (_context_rows.get_child(index) as Control).get_global_rect()
+
+
+## Opens the menu from the controller's read-only payload. `screen_pos` is only
+## used to place the panel; the actions themselves carry stable target ids.
+func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) -> void:
+	if _context_panel == null:
+		return
+	_context_target = (payload.get("target", {}) as Dictionary).duplicate(true)
+	_context_actions = (payload.get("actions", []) as Array).duplicate(true)
+	_context_notes = (payload.get("notes", []) as Array).duplicate(true)
+	_clear_context_rows()
+	for action_v in _context_actions:
+		var action: Dictionary = action_v as Dictionary
+		var button: Button = Button.new()
+		button.theme = UI_THEME
+		button.text = tr(str(action.get("label", "")))
+		button.name = "Action_%s" % str(action.get("id", ""))
+		button.pressed.connect(_on_context_action.bind(str(action.get("id", ""))))
+		_context_rows.add_child(button)
+	for note_v in _context_notes:
+		var label: Label = Label.new()
+		label.theme = UI_THEME
+		label.text = Text.context_note(str(note_v))
+		label.add_theme_font_size_override("font_size", 13)
+		label.add_theme_color_override("font_color", DIM_COLOR)
+		_context_rows.add_child(label)
+	_context_panel.visible = true
+	_context_menu_open = true
+	# Position after the rows exist, so Godot has a real panel size to clamp.
+	var rect: Rect2 = _context_panel.get_global_rect()
+	var view: Rect2 = get_viewport().get_visible_rect()
+	var pos: Vector2 = screen_pos + Vector2(12, 12)
+	pos.x = clampf(pos.x, 0.0, maxf(view.size.x - rect.size.x, 0.0))
+	pos.y = clampf(pos.y, 0.0, maxf(view.size.y - rect.size.y, 0.0))
+	_context_panel.position = pos
+	refresh_now()
+
+
+func close_context_menu() -> void:
+	_context_menu_open = false
+	if _context_panel != null:
+		_context_panel.visible = false
+	_context_actions.clear()
+	_context_notes.clear()
+	_context_target = {}
+	_clear_context_rows()
+
+
+func _clear_context_rows() -> void:
+	if _context_rows == null:
+		return
+	for child in _context_rows.get_children():
+		_context_rows.remove_child(child)
+		child.queue_free()
+
+
+func _on_context_action(action_id: String) -> void:
+	if not _context_menu_open or _controller == null:
+		return
+	close_context_menu()
+	var result: Dictionary = _controller.call("execute_context_action", action_id) as Dictionary
+	if not bool(result.get("ok", false)):
+		show_controller_toast(Text.feedback(str(result.get("error", ""))))
+	refresh_now()
+
+
+## The HUD owns no world state; player feedback still goes through the
+## controller so the same toast is shown for hotkeys and menu actions.
+func show_controller_toast(message: String) -> void:
+	if _controller != null and _controller.has_method("show_toast"):
+		_controller.call("show_toast", message)
+
+
+func choose_context_action(index: int) -> void:
+	if index < 0 or index >= _context_actions.size():
+		return
+	var action: Dictionary = _context_actions[index] as Dictionary
+	_on_context_action(str(action.get("id", "")))
 
 
 func _colony_text() -> String:
@@ -582,6 +771,14 @@ func visible_text() -> String:
 	for label in [_colony_label, _colonist_label, _sites_label, _hint_label, _ground_label]:
 		if label != null and label.visible:
 			parts.append(label.text)
+	if _inspect_panel != null and _inspect_panel.visible:
+		parts.append((_inspect_panel.get_node("Body") as Label).text)
+	if _context_panel != null and _context_panel.visible:
+		for child in _context_rows.get_children():
+			if child is Button:
+				parts.append((child as Button).text)
+			elif child is Label:
+				parts.append((child as Label).text)
 	if _architect_panel != null and _architect_panel.visible:
 		parts.append((_architect_panel.get_node("Body") as Label).text)
 	if _roster_open and _roster_panel != null:

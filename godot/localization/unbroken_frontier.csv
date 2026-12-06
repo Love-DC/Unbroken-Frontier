@@ -86,8 +86,8 @@ Researching,Researching,研究中,研究中,Recherche
 Researching %s,Researching %s,正在研究 %s,正在研究 %s,Recherche : %s
 Right click a visible ore patch to order mining. Trees are felled automatically by the chopping job.,Right click a visible ore patch to order mining. Trees are felled automatically by the chopping job.,右键点击可见矿脉下达采矿命令。树木由伐木工作自动砍伐。,右鍵點擊可見礦脈下達採礦命令。樹木由伐木工作自動砍伐。,Clic droit sur un gisement visible pour ordonner l’extraction. Les arbres sont abattus automatiquement par le travail de bûcheronnage.
 Right click open ground to move the selected colonist,Right click open ground to move the selected colonist,右键点击空地移动选中的殖民者,右鍵點擊空地移動選中的殖民者,Clic droit sur un sol libre pour déplacer le colon
-Right click the pile to pick it up,Right click the pile to pick it up,右键点击物品堆进行拾取,右鍵點擊物品堆進行拾取,Clic droit sur le tas pour le ramasser
-Right click visible ore to mine,Right click visible ore to mine,右键点击可见矿脉进行采矿,右鍵點擊可見礦脈進行採礦,Clic droit sur le minerai visible pour l’extraire
+"Right click the pile, then choose Pick up","Right click the pile, then choose Pick up",右键点击物品堆后选择“拾取”,右鍵點擊物品堆後選擇「拾取」,Clic droit sur le tas puis choisissez Ramasser
+"Right click visible ore, then choose Mine","Right click visible ore, then choose Mine",右键点击可见矿脉后选择“采矿”,右鍵點擊可見礦脈後選擇「採礦」,Clic droit sur le minerai visible puis choisissez Extraire
 Saved,Saved,已保存,已儲存,Sauvegardé
 Select a colonist,Select a colonist,选择殖民者,選擇殖民者,Sélectionner un colon
 Select a colonist first,Select a colonist first,请先选择殖民者,請先選擇殖民者,Sélectionnez d’abord un colon
@@ -219,3 +219,32 @@ Move its colonists to another identity first,Move its colonists to another ident
 The last work identity cannot be deleted,The last work identity cannot be deleted,最后一个工作身份不能删除,最後一個工作身分不能刪除,La dernière identité de travail ne peut pas être supprimée
 That priority level is not available,That priority level is not available,该优先级层级不可用,該優先級層級不可用,Ce niveau de priorité n'est pas disponible
 That work identity change was not applied,That work identity change was not applied,该工作身份修改未生效,該工作身分修改未生效,Cette modification d'identité n'a pas été appliquée
+Inspect: %s,Inspect: %s,检查：%s,檢查：%s,Inspection : %s
+Command actor: %s,Command actor: %s,命令执行者：%s,命令執行者：%s,Colonne exécutante : %s
+"Tile: %d,%d","Tile: %d,%d","地块：%d,%d","地塊：%d,%d","Case : %d,%d"
+Not currently visible - no live details,Not currently visible - no live details,当前不可见——不显示实时信息,目前不可見——不顯示即時資訊,Pas visible actuellement - aucun détail en direct
+Colonist: %s,Colonist: %s,殖民者：%s,殖民者：%s,Colon : %s
+Building: %s,Building: %s,建筑：%s,建築：%s,Bâtiment : %s
+Blueprint,Blueprint,蓝图,藍圖,Blueprint
+Ground items,Ground items,地面物品,地面物品,Objets au sol
+Ore,Ore,矿脉,礦脈,Minerai
+Tree,Tree,树木,樹木,Arbre
+Plant,Plant,植物,植物,Plante
+Tile,Tile,地块,地塊,Case
+Ground: %s,Ground: %s,地面：%s,地面：%s,Sol : %s
+Open ground,Open ground,空地,空地,Terrain dégagé
+Colonist,Colonist,殖民者,殖民者,Colon
+Plant life,Plant life,植被,植被,Végétation
+Tree   growth %d,Tree   growth %d,树木   生长 %d,樹木   生長 %d,Arbre   croissance %d
+Iron vein,Iron vein,铁矿脉,鐵礦脈,Veine de fer
+Copper vein,Copper vein,铜矿脉,銅礦脈,Veine de cuivre
+%s   %d left,%s   %d left,%s   剩余 %d,%s   剩餘 %d,%s   %d restants
+Mine,Mine,采矿,採礦,Extraire
+Pick up,Pick up,拾取,拾取,Ramasser
+Start next research,Start next research,开始下一项研究,開始下一項研究,Lancer la recherche suivante
+Demolish,Demolish,拆除,拆除,Démolir
+Not currently visible,Not currently visible,当前不可见,目前不可見,Pas visible actuellement
+No direct action here,No direct action here,此处没有直接操作,此處沒有直接操作,Aucune action directe ici
+LMB: inspect object / select a colonist,LMB: inspect object / select a colonist,左键：检查对象 / 选择殖民者,左鍵：檢查物件 / 選擇殖民者,LMB : inspecter un objet / sélectionner un colon
+RMB: open context actions on objects; right click open ground to move,RMB: open context actions on objects; right click open ground to move,右键：在对象上打开上下文操作；右键空地移动,右鍵：在物件上開啟上下文操作；右鍵空地移動,LMB : actions contextuelles sur les objets ; clic droit sur le sol pour se déplacer
+Right click visible ore and choose Mine from the menu. Trees are felled automatically by the chopping job.,Right click visible ore and choose Mine from the menu. Trees are felled automatically by the chopping job.,右键可见矿脉并从菜单选择采矿。树木由伐木工作自动处理。,右鍵可見礦脈並從選單選擇採礦。樹木由伐木工作自動處理。,Clic droit sur un minerai visible et choisissez Extraire dans le menu. Les arbres sont abattus automatiquement par le travail de bûcheronnage.
