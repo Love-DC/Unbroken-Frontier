@@ -83,7 +83,6 @@ run_contract_selftests() {
 		GUARD_FAILED=$((GUARD_FAILED + 1))
 		printf '[FAIL] runner rejected valid structured result\n'
 	fi
-	FAILED=$((FAILED + GUARD_FAILED))
 }
 
 run() { # run <name> <headless:yes|no> <scene> [user args...]
@@ -180,13 +179,15 @@ FAILED=$((FAILED + GUARD_FAILED))
 
 run eco_full no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=full --uf-mvp-hud
 run_fixture_preflight eco_legacy_fixtures eco_full "eco_legacy,eco_legacy_v2,eco_sparse,eco_bad_sparse,eco_bad_sparse_terrain"
-if [ "${PREFLIGHT_STATUS[-1]}" = "PASS" ]; then
+LAST_PREFLIGHT_INDEX=$((${#PREFLIGHT_STATUS[@]} - 1))
+if [ "${PREFLIGHT_STATUS[$LAST_PREFLIGHT_INDEX]}" = "PASS" ]; then
 	run eco_legacy no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=legacy --uf-mvp-hud --uf-save-slot=eco_legacy --uf-autoload-save
 else
 	block_suite eco_legacy "eco_full did not create all legacy fixtures"
 fi
 run_fixture_preflight eco_broken_fixtures eco_full "eco_broken,eco_bad_mixed,eco_bad_version,eco_bad_generator"
-if [ "${PREFLIGHT_STATUS[-1]}" = "PASS" ]; then
+LAST_PREFLIGHT_INDEX=$((${#PREFLIGHT_STATUS[@]} - 1))
+if [ "${PREFLIGHT_STATUS[$LAST_PREFLIGHT_INDEX]}" = "PASS" ]; then
 	run eco_broken no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=broken --uf-mvp-hud --uf-save-slot=eco_broken --uf-autoload-save
 else
 	block_suite eco_broken "eco_full did not create all broken-save fixtures"
