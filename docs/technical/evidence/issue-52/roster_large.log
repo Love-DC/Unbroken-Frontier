@@ -1,0 +1,37 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] large_roster_scene_has_32_colonists  (32)
+[PASS] large_roster_opens
+[PASS] large_roster_viewport_has_a_size  ([P: (-540.0, 112.0), S: (564.0, 512.0)])
+[PASS] large_roster_body_is_taller_than_the_viewport  (content=1112.0 view=512.0)
+[PASS] every_colonist_has_its_own_row  ([])
+[PASS] the_first_row_starts_visible  ([P: (-540.0, 138.0), S: (564.0, 20.0)])
+[PASS] the_last_row_starts_off_screen  ([P: (-540.0, 944.0), S: (564.0, 20.0)])
+[PASS] arrows_reach_the_last_colonist  (31)
+[PASS] the_last_row_is_visible_at_the_bottom  ([P: (-540.0, 344.0), S: (564.0, 20.0)])
+[PASS] the_first_row_has_scrolled_away  ([P: (-540.0, -462.0), S: (564.0, 20.0)])
+[PASS] the_last_row_carries_the_cursor_mark  ([32]>  Colonist31   Default   Idle)
+[PASS] enter_ticks_the_last_colonist_at_the_bottom  (["Colonist31"])
+[PASS] the_last_row_carries_the_tick_mark  ([32]>* Colonist31   Default   Idle)
+[PASS] arrows_land_on_the_middle_colonist  (15)
+[PASS] the_middle_row_is_visible  ([P: (-540.0, 112.0), S: (564.0, 20.0)])
+[PASS] arrows_return_to_the_first_colonist  (0)
+[PASS] the_first_row_is_visible_again  ([P: (-540.0, 112.0), S: (564.0, 20.0)])
+[PASS] top_middle_and_bottom_stay_ticked  (["Colonist31", "Colonist15", "Colonist0"])
+[PASS] tab_reaches_the_identity_list  (identities)
+[PASS] switching_focus_keeps_the_selection  (["Colonist31", "Colonist15", "Colonist0"])
+[PASS] bulk_assignment_takes_the_three_ticked_colonists  ([0, 15, 31])
+[PASS] the_unticked_colonists_keep_their_identity  (work_profile_1 vs work_profile_1)
+[PASS] tab_returns_to_the_colonist_list  (colonists)
+[PASS] the_cursor_stays_where_the_player_left_it  (0)
+[PASS] large_roster_closes
+[PASS] no_reveal_is_left_pending
+[PASS] closing_clears_the_selection  ([])
+[IDENTITY_ROSTER_LARGE] total=27 failed=0 ok=true mode=roster_large
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

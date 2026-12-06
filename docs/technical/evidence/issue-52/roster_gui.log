@@ -5,23 +5,23 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] roster_gui_scene_has_six_colonists  (["Colonist0", "Colonist1", "Colonist2", "Colonist3", "Colonist4", "Colonist5"])
 [PASS] gui_p_opens_the_roster  (true)
 [PASS] gui_arrows_reach_the_fifth_colonist  (4)
-[PASS] shot_roster_five_colonists  (E:/UF-issue52/.evidence/gui3/roster_five_colonists.png)
+[PASS] shot_roster_five_colonists  (E:/UF-issue52/docs/technical/evidence/issue-52/gui/roster_five_colonists.png)
 [PASS] gui_ticks_colonists_1_5_and_6  (["Colonist4", "Colonist5", "Colonist0"])
-[PASS] shot_roster_multi_select  (E:/UF-issue52/.evidence/gui3/roster_multi_select.png)
+[PASS] shot_roster_multi_select  (E:/UF-issue52/docs/technical/evidence/issue-52/gui/roster_multi_select.png)
 [PASS] gui_creates_the_target_identity  ([{"id":"work_profile_1","member_ids":["Colonist0","Colonist1","Colonist2","Colonist3","Colonist4","Colonist5"],"members":6,"name":"默认身份","policy":{"hauling":2,"mining":1}},{"id":"work_profile_2","member_ids":[],"members":0,"name":"Default 2","policy":{}}])
 [PASS] gui_bulk_assignment_moves_three_colonists  (Assigned 3 colonists to Default 2)
-[PASS] shot_roster_assigned  (E:/UF-issue52/.evidence/gui3/roster_assigned.png)
+[PASS] shot_roster_assigned  (E:/UF-issue52/docs/technical/evidence/issue-52/gui/roster_assigned.png)
 [PASS] gui_rename_field_is_open
 [IDENTITY_ROSTER_GUI] feedback=Identity name cannot be empty or span several lines
 [PASS] gui_empty_name_is_refused  (Identity name cannot be empty or span several lines)
 [PASS] gui_empty_name_keeps_the_name  ([{"id":"work_profile_1","member_ids":["Colonist1","Colonist2","Colonist3"],"members":3,"name":"默认身份","policy":{"hauling":2,"mining":1}},{"id":"work_profile_2","member_ids":["Colonist0","Colonist4","Colonist5"],"members":3,"name":"Default 2","policy":{}}])
-[PASS] shot_name_error_en  (E:/UF-issue52/.evidence/gui3/name_error_en.png)
+[PASS] shot_name_error_en  (E:/UF-issue52/docs/technical/evidence/issue-52/gui/name_error_en.png)
 [IDENTITY_ROSTER_GUI] locale=en feedback=Identity name cannot be empty or span several lines
-[PASS] shot_name_error_zh_CN  (E:/UF-issue52/.evidence/gui3/name_error_zh_CN.png)
+[PASS] shot_name_error_zh_CN  (E:/UF-issue52/docs/technical/evidence/issue-52/gui/name_error_zh_CN.png)
 [IDENTITY_ROSTER_GUI] locale=zh_CN feedback=身份名称不能为空，也不能包含换行
-[PASS] shot_name_error_zh_TW  (E:/UF-issue52/.evidence/gui3/name_error_zh_TW.png)
+[PASS] shot_name_error_zh_TW  (E:/UF-issue52/docs/technical/evidence/issue-52/gui/name_error_zh_TW.png)
 [IDENTITY_ROSTER_GUI] locale=zh_TW feedback=身分名稱不能為空，也不能包含換行
-[PASS] shot_name_error_fr  (E:/UF-issue52/.evidence/gui3/name_error_fr.png)
+[PASS] shot_name_error_fr  (E:/UF-issue52/docs/technical/evidence/issue-52/gui/name_error_fr.png)
 [IDENTITY_ROSTER_GUI] locale=fr feedback=Le nom de l'identité ne peut pas être vide ni comporter plusieurs lignes
 [PASS] gui_roster_closes
 [IDENTITY_ROSTER_GUI] total=17 failed=0 ok=true mode=roster_gui

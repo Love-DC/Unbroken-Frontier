@@ -1,5 +1,5 @@
 acceptance_test	exit=2	ok=false passed=30/31 
-autonomous_work_test	exit=0	ok=true ok=true passed=75/75 
+autonomous_work_test	exit=0	ok=true ok=false passed=74/75 
 autonomous_work_duplicate_test	exit=0	ok=true passed=2/2 
 art_scene_test	exit=0	ok=true 
 build_test	exit=0	ok=true passed=66/66 
@@ -21,10 +21,10 @@ tree_loop_test	exit=0	ok=true
 world_streaming_test	exit=0	no-result-line
 ore_loop_test	exit=0	ok=false passed=149/150 
 food_loop_full	exit=0	total=88 failed=0 ok=true 
-food_loop_legacy	exit=0	total=5 failed=0 ok=true 
+food_loop_legacy	exit=1	total=5 failed=1 ok=false 
 food_loop_broken	exit=0	total=3 failed=0 ok=true 
 food_loop_process	exit=0	total=5 failed=0 ok=true 
-rest_loop_full	exit=0	ok=true total=83 failed=0 ok=true 
+rest_loop_full	exit=1	ok=true total=83 failed=2 ok=false 
 rest_loop_legacy	exit=0	total=6 failed=0 ok=true 
 rest_loop_broken	exit=0	total=4 failed=0 ok=true 
 rest_loop_process	exit=0	total=5 failed=0 ok=true 

@@ -41,31 +41,31 @@
       "ok": true
     },
     "shot_name_error_en": {
-      "detail": "E:/UF-issue52/.evidence/gui3/name_error_en.png",
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/name_error_en.png",
       "ok": true
     },
     "shot_name_error_fr": {
-      "detail": "E:/UF-issue52/.evidence/gui3/name_error_fr.png",
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/name_error_fr.png",
       "ok": true
     },
     "shot_name_error_zh_CN": {
-      "detail": "E:/UF-issue52/.evidence/gui3/name_error_zh_CN.png",
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/name_error_zh_CN.png",
       "ok": true
     },
     "shot_name_error_zh_TW": {
-      "detail": "E:/UF-issue52/.evidence/gui3/name_error_zh_TW.png",
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/name_error_zh_TW.png",
       "ok": true
     },
     "shot_roster_assigned": {
-      "detail": "E:/UF-issue52/.evidence/gui3/roster_assigned.png",
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/roster_assigned.png",
       "ok": true
     },
     "shot_roster_five_colonists": {
-      "detail": "E:/UF-issue52/.evidence/gui3/roster_five_colonists.png",
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/roster_five_colonists.png",
       "ok": true
     },
     "shot_roster_multi_select": {
-      "detail": "E:/UF-issue52/.evidence/gui3/roster_multi_select.png",
+      "detail": "E:/UF-issue52/docs/technical/evidence/issue-52/gui/roster_multi_select.png",
       "ok": true
     }
   },

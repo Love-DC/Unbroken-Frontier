@@ -9,9 +9,9 @@ ERROR: [WorldSave:identity_broken] load failed: work_settings is invalid: work_s
        [0] _load_fail (res://scripts/world/world_save.gd:394)
        [1] load_world (res://scripts/world/world_save.gd:533)
        [2] load_slot (res://scripts/dev/colony_exploration.gd:3641)
-       [3] _run_broken (res://scripts/dev/work_identity_driver.gd:1257)
-       [4] _fresh (res://scripts/dev/work_identity_driver.gd:183)
-       [5] _wait_frames (res://scripts/dev/work_identity_driver.gd:112)
+       [3] _run_broken (res://scripts/dev/work_identity_driver.gd:1270)
+       [4] _fresh (res://scripts/dev/work_identity_driver.gd:196)
+       [5] _wait_frames (res://scripts/dev/work_identity_driver.gd:125)
 [PASS] broken_save_is_refused  (work_settings is invalid: work_settings assignment for 'Colonist0' points at a missing identity)
 [PASS] broken_error_names_work_settings  (work_settings is invalid: work_settings assignment for 'Colonist0' points at a missing identity)
 [PASS] broken_save_is_not_overwritten
@@ -22,9 +22,9 @@ ERROR: [WorldSave:identity_broken] load failed: work_settings is invalid: work_s
        [0] _load_fail (res://scripts/world/world_save.gd:394)
        [1] load_world (res://scripts/world/world_save.gd:533)
        [2] load_slot (res://scripts/dev/colony_exploration.gd:3641)
-       [3] _run_broken (res://scripts/dev/work_identity_driver.gd:1278)
-       [4] _fresh (res://scripts/dev/work_identity_driver.gd:183)
-       [5] _wait_frames (res://scripts/dev/work_identity_driver.gd:112)
+       [3] _run_broken (res://scripts/dev/work_identity_driver.gd:1291)
+       [4] _fresh (res://scripts/dev/work_identity_driver.gd:196)
+       [5] _wait_frames (res://scripts/dev/work_identity_driver.gd:125)
 [PASS] truncated_v5_save_is_refused_by_the_real_load_path  (work_settings is invalid: work_settings.assignments is not an object)
 [PASS] truncated_v5_save_is_not_rewritten
 [IDENTITY_BROKEN] total=8 failed=0 ok=true mode=broken

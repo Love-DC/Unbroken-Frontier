@@ -118,17 +118,31 @@ Tab: colonists / identities   Esc: close
 
 行首两格自带图例：第一格 `>` 是**游标**（方向键站的位置），第二格 `*` 是**已勾选**。数字键只够得着前十行，而工程允许 64 名殖民者，所以游标是完整名册的唯一入口。
 
+### 6.1 名册滚动（审查 M1）
+
+名册正文原本是**一个** `Label`，面板高度固定：殖民者一多，后面的行就被画到屏幕下沿之外，方向键还在动游标，玩家却在盲操作。现在正文是 `ScrollContainer` + `VBoxContainer`，**每行一个 `Label`**：
+
+- 只有这一块这么改。新手引导、帮助、建造面板仍是单个 `Label`，`Body` 节点名对它们不变。
+- 竖直滚动交给 `ScrollContainer`（`SCROLL_MODE_AUTO`），横向关闭：过长的身份名在面板右缘裁剪并加省略号（`clip_text` + `OVERRUN_TRIM_ELLIPSIS`），而不是把面板撑宽挤出屏幕。
+- 面板高度从 `96..420` 提到 `96..640`：下沿仍在底部提示行（`y≈686`）之上，不遮不挤；可视区 512 px，约 19 行。
+- **游标行始终可见**：`_reveal_roster_row()` 在焦点、游标或正文长度变化时记下目标行，`_apply_roster_reveal()` 只滚动「刚好露出整行」的距离；目标行已经可见时不动滚动条。焦点切到身份列表时同样按身份行滚动（大殖民地时身份区在第 30 行之后）。
+- **行尾不被裁掉**：如果目标行在「列表滚到底」时仍然完整可见，就直接滚到底。否则贴边的那一行会把页脚按键提示顶到屏幕外，而页脚正是玩家此刻要看的。
+- 滚动量按控件真实矩形算，不按「行高 × 行号」猜，字体或主题变化不会算错。
+- 容器在同一帧的 `_process` 之后才排版，所以重现只维持两帧；`_roster_reveal_key` 让同样的状态不重复滚，**鼠标滚轮滚走的视图不会被 0.25 s 一次的刷新拽回去**。
+- 打开时滚动归零，关闭时清空待滚动状态与选中项：面板关掉后不残留任何滚动/输入状态，游戏热键照常。
+
 | 键 | 作用 |
 |---|---|
 | `P` / `Esc` | 打开 / 关闭面板（打开时按键被面板独占，不会漏给世界） |
-| `Tab` | 在「殖民者列表」与「身份列表」之间切换焦点 |
-| `Up` / `Down` | 焦点在殖民者 → 移动**殖民者游标**；焦点在身份 → 移动身份光标 |
+| `Tab` | 在「殖民者列表」与「身份列表」之间切换焦点，并立即把焦点列表的游标行滚进视图 |
+| `Up` / `Down` | 焦点在殖民者 → 移动**殖民者游标**（视图跟随）；焦点在身份 → 移动身份光标（视图跟随） |
 | `Enter` / `Space`（焦点在殖民者） | 勾选/取消游标所在的殖民者，支持跨位置多选后整批指派 |
 | `1`–`9`（焦点在殖民者） | 直接勾选某名殖民者，并把游标带过去（只覆盖前十行，其余靠游标） |
 | `A` | 把已勾选的殖民者整批指派给光标身份（走 `assign_work_profile()`） |
 | `N` / `E` / `D` / `X` | 新建 / 改名（`LineEdit` 自由文本）/ 复制 / 删除空身份 |
 | `J` | 切换正在编辑的 job |
 | `0`–`4` | 设置该 job 的层级（0 = 关闭） |
+| 鼠标滚轮 | 只滚动视图，不改游标、不改勾选 |
 
 既有数字热键改为编辑「选中殖民者所属身份」，并在提示里说明身份名与受影响人数（`Field crew: mining high (2 colonists)`），否则玩家会以为只改了一个人。
 
@@ -140,7 +154,7 @@ Tab: colonists / identities   Esc: close
 
 ## 8. 测试与证据
 
-驱动 `scripts/dev/work_identity_driver.gd`，两个场景（`work_identity_test.tscn` 2 人、`work_identity_roster_test.tscn` 6 人），七种模式：
+驱动 `scripts/dev/work_identity_driver.gd`，三个场景（`work_identity_test.tscn` 2 人、`work_identity_roster_test.tscn` 6 人、`work_identity_roster_many_test.tscn` 32 人），九种模式：
 
 | 模式 | 场景 | 内容 | 结果 |
 |---|---|---|---|
@@ -151,6 +165,10 @@ Tab: colonists / identities   Esc: close
 | `process` | 2 殖民者 | 新进程读回 `full` 写出的存档 | 4 / 4 |
 | `gui` | 2 殖民者 | 真实窗口、真实按键、四种语言截图 | 8 / 8 |
 | `roster_gui` | 6 殖民者 | 真实窗口里用 `InputEventKey` 走完整条路径：`P` 开面板、方向键到第 5 名、跨位置多选、整批指派、空名称报错四语截图 | 17 / 17 |
+| `roster_large` | 32 殖民者 | 名册正文高于视口：32 行各占一行、游标从第 1 名走到第 32 名再走回、两端与中部勾选、焦点切换不清空勾选、整批指派只带走勾选的三名 | 27 / 27 |
+| `roster_large_gui` | 32 殖民者 | 真实窗口里的几何证明：**行矩形必须整块落在滚动视口内**；顶部/中部/末尾截图、末尾勾选、跨位置多选、滚轮只滚视图、`Tab` 后身份行滚进视图、关闭后游戏按键恢复 | 45 / 45 |
+
+`roster_large_gui` 不靠「滚动变量变了」「Label 里有这行字」判通过：`roster_row_is_visible()` 取该行控件在窗口里的真实 `Rect2`，要求它整体落在滚动视口 `Rect2` 之内（滚动条宽度已扣除），并额外断言面板矩形在 1280×720 窗口内、末尾行的下沿在底部提示行之上。截图只是给人看的旁证，判定来自矩形相交。
 
 判定方式说明：英文列与源文相同，所以「`translation(key) != key`」在英文下永远不成立。本地化检查因此分两层——先按 CSV 数据核对四列都存在，再对 `zh_CN` / `zh_TW` / `fr` 断言「运行时结果等于该列且不等于源文」，英文只断言「运行时结果等于英文列」。面板文案断言先把 locale 钉到 `en` 再读，否则断言的是运行机器的语言而不是这一列。
 
@@ -162,26 +180,38 @@ Tab: colonists / identities   Esc: close
 | `assignments` 缺省值改回 `{}`（审查 Blocker 的原状） | `full` 3 红：`every_malformed_payload_is_refused`、`truncated_v5_payload_is_refused_by_the_decoder`、`a_truncated_payload_does_not_damage_the_loaded_state`；`broken` 1 红：`truncated_v5_save_is_refused_by_the_real_load_path` | 真实读档路径上，截断存档被接受，正是审查报告的场景 |
 | 方向键恒走身份光标（审查 Medium-2 的原状） | `roster` 26 → 17 绿 / 9 红 | 游标停在 0、第五名勾不上、整批指派只带走一名 |
 | `identity_error()` 直接返回原始诊断（审查 Medium-3 的原状） | `full` 118 绿 / 2 红 | `the_name_error_is_never_the_raw_diagnostic`、`the_name_error_differs_between_languages` |
+| **E 关掉游标自动滚动**（本轮名册滚动的原状：删掉 `_process` 里的 `_apply_roster_reveal()` 调用与 `_reveal_roster_row()` 里的即时滚动） | `roster_large` 27 → 25 绿 / 2 红；`roster_large_gui` 45 → 37 绿 / 8 红；6 人 `roster` 仍 26 / 26 全绿 | 大名单里 8 项几何断言转红：`large_gui_last_row_is_inside_the_panel`、`large_gui_last_row_sits_above_the_hint_line`、`large_gui_the_first_row_has_scrolled_away`、`large_gui_scroll_really_moved`（`offset=0 content=1112 view=512`）、`large_gui_last_row_stays_visible_after_the_tick`、`large_gui_tab_scrolls_to_the_identity_list`、`large_gui_new_identity_is_scrolled_into_view`、`the_last_row_is_visible_at_the_bottom`。6 人场景行数不足以溢出视口，故不受影响，正好证明这些断言只在「真的溢出」时才可能转红 |
 
 ### 8.1 既有回归
 
-22 个既有场景套件 + food / rest 各 4 个模式（共 30 次运行），用同一份脚本、同一组命令分别在特性分支与 `0c4045b` 的干净 worktree 上跑。第二轮（HEAD `6a038ed`）逐套件 PASS / FAIL 计数**完全一致，没有任何差异项**：
+22 个既有场景套件 + food / rest 各 4 个模式（共 30 次运行），用同一份脚本、同一组命令分别在特性分支 `7a367e2` 与 `0c4045b` 的干净 worktree 上跑（scope=all）。原始逐套件结果见 `regressions/feature_summary.txt` / `baseline_summary.txt`，完整对照见 `regressions/compare.txt`。
+
+**如实记录：本轮 30 项里有 3 项出现 DIFF。** 本轮唯一的运行时代码改动是 `player_hud.gd` 的名册滚动（HUD 展示层），而这三个套件根本不加载名册面板：`autonomous_work_test` 测寻路重规划、`food_loop`/`rest_loop` 测食物/精力时钟、`cargo` 是 Rust 单测。为证明这些计数差异是既有不稳定项而非本轮引入，用 `regressions/recheck_flaky.sh` 在**两棵树各多次复跑**：
+
+| 套件 | 单次回归（特性 / 基线） | 两树多次复跑（特性 / 基线） | 结论 |
+|---|---|---|---|
+| `autonomous_work` | 74 / 1 · 75 / 0 | 3×75/75 · 3×75/75 | 偶发 flake（`dynamic_block_replans_or_stops`）；同一 HEAD 的 plain 回归也是 75/75 |
+| `food_loop_legacy` | 4 / 1 · 5 / 0 | 2×4/1 · 2×4/1 | 两树复跑**都**红同一项 `legacy_food_migrated_on_start`（food=99.998，多推进一帧），基线单次 5/0 是同一 flake 的另一面 |
+| `cargo` | exit=124 · exit=0 | 两树日志均 `[CARGO_RESULT] 49/49` | 420 s 框架超时，非失败；两树单独 900 s 重跑均 49/49（`cargo_*.log`） |
+
+`rest_loop_full` 两树**都**是 81/2（`new_colonist_energy_is_100` / `work_report_carries_energy_and_rest`，energy=99.998），两侧失败文本一致，非 DIFF，属 Issue #49 同类的帧时序精度波动。`player_hud_test` 两树都 40/40 全绿。一句话：**27 / 30 项两树计数一致，3 项 DIFF 经复跑两树得到相同结果，没有一个「基线绿、特性红」的稳定项。**
+
+两棵树同样失败、非本轮引入、也不声称修复的既有红：
 
 | 套件 | 特性分支 | 基线 `0c4045b` | 说明 |
 |---|---|---|---|
-| `acceptance` | 30 / 31 | 30 / 31 | 两边同为 `[FAIL] door_finished`。第一轮是「本分支 31/31、基线 30/31」，两轮合起来正好说明它是**既有不稳定项**（Issue #31 记录里木门卡在 `waiting for materials`），与本轮改动无关 |
-| `ore_loop` | 149 / 150 | 149 / 150 | 两边同为 `[FAIL] save_session_slot`：`DirAccess.rename_absolute` 返回 `rename error 1`，与工作身份无关，复现于基线 |
+| `acceptance` | 30 / 31 | 30 / 31 | 两边同为 `[FAIL] door_finished`（Issue #31 既有 flake，木门卡在 `waiting for materials`） |
+| `ore_loop` | 149 / 150 | 149 / 150 | 两边同为 `[FAIL] save_session_slot`：`rename error 1` |
 | `building_research` | 200 / 201 | 200 / 201 | 同上，同一条 `save_session_slot` |
 | `placement_legality` | 17 / 25 | 17 / 25 | 既有红，失败项与错误文本两侧逐条相同 |
-| `cargo` | 49 / 49 | 49 / 49 | 框架 420 s 超时内没跑完（两侧都 `exit=124`），单独以 900 s 重跑，两侧均全绿 |
-| 其余 17 套件 | 全绿 | 全绿 | 逐项计数相同 |
 
 `ground_items_test` 两边都是 `exit=2`（既有失败项），`camera_control` / `world_streaming` / `art_scene` / `readability` / `tree_loop` 的输出格式没有 `total=` 行，只比对退出码与 `ok=`，两边一致。
 
 ## 9. 未覆盖与已知问题
 
 - **健康系统**：尚未实现，本轮不新建；身份策略不含 `eat` / `rest` / `health`（有断言保证）。
-- **名册面板没有分页/滚动**：游标与勾选对 64 名殖民者都有效，但面板高度随行数增长，殖民者很多时会超出屏幕下沿（6 人时仍在屏内）。要读全部名字需要面板内滚动或分页，属于新的 UI 结构，本轮按「不必要不重做 UI」的要求未引入，记录为已知限制。
+- **名册滚动只有滚轮与方向键**：没有 `PgUp` / `PgDn`、没有拖拽滚动条、没有分页；滚动条本身可以用鼠标拖，但那不是被测路径。要按页跳转得另加按键，本轮按「不必要不加」的要求未做。
+- **大殖民地时身份区在列表末尾**：32 人时身份区落在第 33 行之后，靠 `Tab` 自动滚过去；玩家手动浏览要滚一段。这是「殖民者列表 + 身份列表同栏」的必然结果，改成双栏属于重排面板，本轮不做。
 - **工作注记（work note）仍是英文**：`<job> disabled` 与既有的 `ore target is no longer minable`、`duplicate colonist id` 走同一条注记通道，该通道在 main 上一直是不翻译的诊断文本，多个既有套件用英文子串断言它（`work_note_contains`）。本轮沿用这一约定，**没有**单独翻译其中一句，否则 HUD 会在同一行中英混排、测试也会随运行机器的语言变化。玩家可见的提示（toast / 面板 / 身份名 / 成员数）已全部四语化。
 - **无关的既有解析错误**：`scripts/world/power_grid.gd` 引用了 `BuildingTypes.power_supply / power_demand / is_power_conduit`，这些成员不存在。该脚本未被任何场景或脚本引用，属死代码，与本轮无关，**未修改**，留待单独处理。
 - **`save_session_slot` 的 `rename error 1`**：`ore_loop` / `building_research` 各有一项在特性分支与基线上同样失败，不是本轮引入；未在本轮定位（怀疑与槽目录被占用有关），如实记录。

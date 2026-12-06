@@ -1,0 +1,116 @@
+{
+  "checks": {
+    "arrows_land_on_the_middle_colonist": {
+      "detail": "15",
+      "ok": true
+    },
+    "arrows_reach_the_last_colonist": {
+      "detail": "31",
+      "ok": true
+    },
+    "arrows_return_to_the_first_colonist": {
+      "detail": "0",
+      "ok": true
+    },
+    "bulk_assignment_takes_the_three_ticked_colonists": {
+      "detail": "[0, 15, 31]",
+      "ok": true
+    },
+    "closing_clears_the_selection": {
+      "detail": "[]",
+      "ok": true
+    },
+    "enter_ticks_the_last_colonist_at_the_bottom": {
+      "detail": "[\"Colonist31\"]",
+      "ok": true
+    },
+    "every_colonist_has_its_own_row": {
+      "detail": "[]",
+      "ok": true
+    },
+    "large_roster_body_is_taller_than_the_viewport": {
+      "detail": "content=1112.0 view=512.0",
+      "ok": true
+    },
+    "large_roster_closes": {
+      "detail": "",
+      "ok": true
+    },
+    "large_roster_opens": {
+      "detail": "",
+      "ok": true
+    },
+    "large_roster_scene_has_32_colonists": {
+      "detail": "32",
+      "ok": true
+    },
+    "large_roster_viewport_has_a_size": {
+      "detail": "[P: (-540.0, 112.0), S: (564.0, 512.0)]",
+      "ok": true
+    },
+    "no_reveal_is_left_pending": {
+      "detail": "",
+      "ok": true
+    },
+    "switching_focus_keeps_the_selection": {
+      "detail": "[\"Colonist31\", \"Colonist15\", \"Colonist0\"]",
+      "ok": true
+    },
+    "tab_reaches_the_identity_list": {
+      "detail": "identities",
+      "ok": true
+    },
+    "tab_returns_to_the_colonist_list": {
+      "detail": "colonists",
+      "ok": true
+    },
+    "the_cursor_stays_where_the_player_left_it": {
+      "detail": "0",
+      "ok": true
+    },
+    "the_first_row_has_scrolled_away": {
+      "detail": "[P: (-540.0, -462.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "the_first_row_is_visible_again": {
+      "detail": "[P: (-540.0, 112.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "the_first_row_starts_visible": {
+      "detail": "[P: (-540.0, 138.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "the_last_row_carries_the_cursor_mark": {
+      "detail": "[32]>  Colonist31   Default   Idle",
+      "ok": true
+    },
+    "the_last_row_carries_the_tick_mark": {
+      "detail": "[32]>* Colonist31   Default   Idle",
+      "ok": true
+    },
+    "the_last_row_is_visible_at_the_bottom": {
+      "detail": "[P: (-540.0, 344.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "the_last_row_starts_off_screen": {
+      "detail": "[P: (-540.0, 944.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "the_middle_row_is_visible": {
+      "detail": "[P: (-540.0, 112.0), S: (564.0, 20.0)]",
+      "ok": true
+    },
+    "the_unticked_colonists_keep_their_identity": {
+      "detail": "work_profile_1 vs work_profile_1",
+      "ok": true
+    },
+    "top_middle_and_bottom_stay_ticked": {
+      "detail": "[\"Colonist31\", \"Colonist15\", \"Colonist0\"]",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "roster_large",
+  "notes": [],
+  "ok": true
+}
