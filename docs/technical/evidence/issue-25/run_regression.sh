@@ -4,7 +4,7 @@
 #
 # Usage:
 #   PROJ=/path/to/checkout/godot OUT=/path/to/evidence/regression \
-#     APPDATA=/tmp/uf-sweep bash run_regression.sh
+#     UF_TEST_APPDATA=/tmp/uf-sweep bash run_regression.sh
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -13,7 +13,7 @@ source "$SCRIPT_DIR/../validate_suite_result.sh"
 BIN="${BIN:-D:/工具/Godot_v4.7.2-stable_win64_console.exe}"
 PROJ="${PROJ:-E:/Unbroken-Frontier-25/godot}"
 OUT="${OUT:-$SCRIPT_DIR/regression}"
-APPDATA="${APPDATA:-$OUT/appdata}"
+APPDATA="${UF_TEST_APPDATA:-$OUT/appdata}"
 mkdir -p "$OUT" "$APPDATA"
 export APPDATA
 cd "$PROJ" || exit 1
