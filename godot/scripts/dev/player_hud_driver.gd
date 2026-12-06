@@ -376,30 +376,30 @@ func _run_manual_move_gui_check() -> void:
 ## intermediate movement state observable in the GUI test. The search reuses
 ## navigation and the same screen-space target query as the production input.
 func _find_open_move_tile(start_tile: Vector2i) -> Vector2i:
+	# Keep the target inside the starting vision radius and comfortably inside
+	# the viewport at both supported GUI sizes.
+	_controller.call("debug_set_camera_zoom", 2.0)
 	var canvas: Transform2D = get_viewport().get_canvas_transform()
 	var viewport_size: Vector2 = get_viewport_rect().size
-	for radius in range(8, 25):
-		for dy in range(-radius, radius + 1):
-			for dx in range(-radius, radius + 1):
-				if maxi(absi(dx), absi(dy)) != radius:
-					continue
-				var tile: Vector2i = start_tile + Vector2i(dx, dy)
-				if not bool(_controller.call("is_tile_walkable", tile)):
-					continue
-				var path: Dictionary = _controller.call("find_path", start_tile, tile)
-				if not bool(path.get("ok", false)):
-					continue
-				var screen: Vector2 = canvas * ExplorationScript.tile_center_world(tile)
-				if screen.x < 430.0 or screen.x > viewport_size.x - 24.0 \
-						or screen.y < 100.0 or screen.y > viewport_size.y - 150.0:
-					continue
-				var payload: Dictionary = _controller.call("context_actions_at_screen", screen)
-				var target: Dictionary = payload.get("target", {}) as Dictionary
-				if str(target.get("kind", "")) == "tile" \
-						and bool(target.get("visible", false)) and bool(target.get("walkable", false)):
-					return tile
+	for distance in range(6, 13):
+		for dy in [-2, -1, 0, 1, 2]:
+			var tile: Vector2i = start_tile + Vector2i(distance, dy)
+			var screen: Vector2 = canvas * ExplorationScript.tile_center_world(tile)
+			if screen.x < 430.0 or screen.x > viewport_size.x - 24.0 \
+					or screen.y < 100.0 or screen.y > viewport_size.y - 150.0:
+				continue
+			var payload: Dictionary = _controller.call("context_actions_at_screen", screen)
+			var target: Dictionary = payload.get("target", {}) as Dictionary
+			if str(target.get("kind", "")) != "tile" \
+					or not bool(target.get("visible", false)) \
+					or not bool(target.get("walkable", false)):
+				continue
+			if not bool(_controller.call("is_tile_walkable", tile)):
+				continue
+			var path: Dictionary = _controller.call("find_path", start_tile, tile)
+			if bool(path.get("ok", false)):
+				return tile
 	return Vector2i(-1, -1)
-
 
 func _work_row(colonist_id: String) -> Dictionary:
 	for row_v in (_controller.call("work_report") as Array):
