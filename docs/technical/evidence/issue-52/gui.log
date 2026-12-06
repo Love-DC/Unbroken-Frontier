@@ -2,19 +2,19 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
 
 [vortarisecs] world created
-[PASS] shot_roster_en  (E:/UF-issue52/.evidence/gui/roster_en.png)
+[PASS] shot_roster_en  (E:/UF-issue52/.evidence/gui3/roster_en.png)
 [IDENTITY_GUI] locale=en roster_open=true
-[PASS] shot_roster_zh_CN  (E:/UF-issue52/.evidence/gui/roster_zh_CN.png)
+[PASS] shot_roster_zh_CN  (E:/UF-issue52/.evidence/gui3/roster_zh_CN.png)
 [IDENTITY_GUI] locale=zh_CN roster_open=true
-[PASS] shot_roster_zh_TW  (E:/UF-issue52/.evidence/gui/roster_zh_TW.png)
+[PASS] shot_roster_zh_TW  (E:/UF-issue52/.evidence/gui3/roster_zh_TW.png)
 [IDENTITY_GUI] locale=zh_TW roster_open=true
-[PASS] shot_roster_fr  (E:/UF-issue52/.evidence/gui/roster_fr.png)
+[PASS] shot_roster_fr  (E:/UF-issue52/.evidence/gui3/roster_fr.png)
 [IDENTITY_GUI] locale=fr roster_open=true
-[PASS] shot_multi_select  (E:/UF-issue52/.evidence/gui/multi_select.png)
+[PASS] shot_multi_select  (E:/UF-issue52/.evidence/gui3/multi_select.png)
 [IDENTITY_GUI] selected=["Colonist0", "Colonist1"]
-[PASS] shot_new_identity  (E:/UF-issue52/.evidence/gui/new_identity.png)
+[PASS] shot_new_identity  (E:/UF-issue52/.evidence/gui3/new_identity.png)
 [IDENTITY_GUI] identities=2
-[PASS] shot_assigned  (E:/UF-issue52/.evidence/gui/assigned.png)
+[PASS] shot_assigned  (E:/UF-issue52/.evidence/gui3/assigned.png)
 [IDENTITY_GUI] feedback=Assigned 2 colonists to Default 2
 [PASS] gui_roster_round_trip  ([{"id":"work_profile_1","member_ids":[],"members":0,"name":"Field crew","policy":{"hauling":2,"mining":1}},{"id":"work_profile_2","member_ids":["Colonist0","Colonist1"],"members":2,"name":"Default 2","policy":{}}])
 [IDENTITY_GUI] total=8 failed=0 ok=true mode=gui

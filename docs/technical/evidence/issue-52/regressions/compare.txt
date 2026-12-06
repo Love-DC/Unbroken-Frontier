@@ -1,10 +1,10 @@
-Issue #52 regression comparison
-feature tree : E:/UF-issue52 @ be5769f (branch feat/issue-52-shared-work-identities)
+Issue #52 (second round) regression comparison
+feature tree : E:/UF-issue52 @ 6a038ed (branch feat/issue-52-shared-work-identities)
 baseline tree: E:/UF-issue52-base @ 0c4045b (detached)
-both trees   : identical commands, identical script (run_regression.sh), one APPDATA per suite
+both trees   : identical script and commands, one APPDATA per suite
 
 suite                                      feature P/F   baseline P/F
-acceptance_test                              31/0          30/1        <-- DIFF
+acceptance_test                              30/1          30/1     
 art_scene_test                                0/0           0/0     
 autonomous_work_duplicate_test                2/0           2/0     
 autonomous_work_test                         75/0          75/0     
@@ -35,36 +35,33 @@ tile_budget_test                             28/0          28/0
 tree_loop_test                                0/0           0/0     
 world_streaming_test                          0/0           0/0     
 
-differences: 1
-  acceptance_test: feature 31/0, baseline 30/1
-    baseline: [FAIL] door_finished building:2
-acceptance_test                        feature:exit=0         baseline:exit=2
-autonomous_work_test                   feature:exit=0         baseline:exit=0
-autonomous_work_duplicate_test         feature:exit=0         baseline:exit=0
-art_scene_test                         feature:exit=0         baseline:exit=0
-build_test                             feature:exit=0         baseline:exit=0
-building_research_test                 feature:exit=0         baseline:exit=0
-camera_control_test                    feature:exit=0         baseline:exit=0
-cargo_test                             feature:exit=0         baseline:exit=0
-ground_items_test                      feature:exit=2         baseline:exit=2
-haul_test                              feature:exit=0         baseline:exit=0
-issue32_guidance_test                  feature:exit=0         baseline:exit=0
-navigation_test                        feature:exit=0         baseline:exit=0
-persistence_test                       feature:exit=0         baseline:exit=0
-placement_legality_test                feature:exit=2         baseline:exit=2
-plant_ecology_test                     feature:exit=0         baseline:exit=0
-player_hud_test                        feature:exit=0         baseline:exit=0
-readability_test                       feature:exit=0         baseline:exit=0
-simulation_clock_test                  feature:exit=0         baseline:exit=0
-tile_budget_test                       feature:exit=0         baseline:exit=0
-tree_loop_test                         feature:exit=0         baseline:exit=0
-world_streaming_test                   feature:exit=0         baseline:exit=0
-ore_loop_test                          feature:exit=0         baseline:exit=0
-food_loop_full                         feature:exit=0         baseline:exit=0
-food_loop_legacy                       feature:exit=0         baseline:exit=0
-food_loop_broken                       feature:exit=0         baseline:exit=0
-food_loop_process                      feature:exit=0         baseline:exit=0
-rest_loop_full                         feature:exit=0         baseline:exit=0
-rest_loop_legacy                       feature:exit=0         baseline:exit=0
-rest_loop_broken                       feature:exit=0         baseline:exit=0
-rest_loop_process                      feature:exit=0         baseline:exit=0
+cargo_test timed out at the harness limit (420 s) on both trees in this round;
+re-run standalone with a 900 s limit: 49/49 on both (regressions/cargo_*.log).
+
+The only per-suite difference this round is none: both trees show the same counts.
+acceptance_test was 30/31 on BOTH trees this round with the same assertion
+[FAIL] door_finished building:2 - the pre-existing unstable fixture recorded in
+docs/technical/issue-31-playable-slice/VERIFICATION.md. The previous round had
+feature 31/31 and baseline 30/31, i.e. it flips on either side.
+
+Identical, non-zero failures on both trees (pre-existing, not this slice):
+  ore_loop_test              feature   [FAIL] save_session_slot slot=default
+  ore_loop_test              baseline  [FAIL] save_session_slot slot=default
+  building_research_test     feature   [FAIL] save_session_slot default
+  building_research_test     baseline  [FAIL] save_session_slot default
+  placement_legality_test    feature   [FAIL] ocean_origin_rejected { "ok": false, "error": "不能在 (5,5) 的海洋或深水上建造" }
+  placement_legality_test    feature   [FAIL] unavailable_terrain_rejected { "ok": false, "error": "无法读取 (30,30) 的地形数据" }
+  placement_legality_test    feature   [FAIL] sealed_by_walls_rejected { "ok": false, "error": "(5,5) 的占地周围没有可用施工位置" }
+  placement_legality_test    feature   [FAIL] bench_interact_blocked_rejected { "ok": false, "error": "功能交互格 (10,11) 被阻挡；完工后无法使用" }
+  placement_legality_test    feature   [FAIL] preview_rejects_ocean { "active": true, "type_id": "wood_wall", "origin": (8, 8), "cells": [(8, 8)], "footprint": (1, 1), "valid": false, "error": "不能在 (8,8) 的海洋或深水上建造" }
+  placement_legality_test    feature   [FAIL] commit_rechecks_gate { "ok": false, "id": "", "error": "不能在 (9,9) 的海洋或深水上建造" }
+  placement_legality_test    feature   [FAIL] overlap_still_rejected { "ok": false, "error": "占地与建筑“building:1”在 (15,15) 重叠" }
+  placement_legality_test    feature   [FAIL] out_of_range_still_rejected { "ok": false, "error": "占地超出坐标范围" }
+  placement_legality_test    baseline  [FAIL] ocean_origin_rejected { "ok": false, "error": "不能在 (5,5) 的海洋或深水上建造" }
+  placement_legality_test    baseline  [FAIL] unavailable_terrain_rejected { "ok": false, "error": "无法读取 (30,30) 的地形数据" }
+  placement_legality_test    baseline  [FAIL] sealed_by_walls_rejected { "ok": false, "error": "(5,5) 的占地周围没有可用施工位置" }
+  placement_legality_test    baseline  [FAIL] bench_interact_blocked_rejected { "ok": false, "error": "功能交互格 (10,11) 被阻挡；完工后无法使用" }
+  placement_legality_test    baseline  [FAIL] preview_rejects_ocean { "active": true, "type_id": "wood_wall", "origin": (8, 8), "cells": [(8, 8)], "footprint": (1, 1), "valid": false, "error": "不能在 (8,8) 的海洋或深水上建造" }
+  placement_legality_test    baseline  [FAIL] commit_rechecks_gate { "ok": false, "id": "", "error": "不能在 (9,9) 的海洋或深水上建造" }
+  placement_legality_test    baseline  [FAIL] overlap_still_rejected { "ok": false, "error": "占地与建筑“building:1”在 (15,15) 重叠" }
+  placement_legality_test    baseline  [FAIL] out_of_range_still_rejected { "ok": false, "error": "占地超出坐标范围" }

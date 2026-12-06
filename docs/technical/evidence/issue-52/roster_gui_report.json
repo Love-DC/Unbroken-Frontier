@@ -1,0 +1,76 @@
+{
+  "checks": {
+    "gui_arrows_reach_the_fifth_colonist": {
+      "detail": "4",
+      "ok": true
+    },
+    "gui_bulk_assignment_moves_three_colonists": {
+      "detail": "Assigned 3 colonists to Default 2",
+      "ok": true
+    },
+    "gui_creates_the_target_identity": {
+      "detail": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\",\"Colonist2\",\"Colonist3\",\"Colonist4\",\"Colonist5\"],\"members\":6,\"name\":\"默认身份\",\"policy\":{\"hauling\":2,\"mining\":1}},{\"id\":\"work_profile_2\",\"member_ids\":[],\"members\":0,\"name\":\"Default 2\",\"policy\":{}}]",
+      "ok": true
+    },
+    "gui_empty_name_is_refused": {
+      "detail": "Identity name cannot be empty or span several lines",
+      "ok": true
+    },
+    "gui_empty_name_keeps_the_name": {
+      "detail": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist1\",\"Colonist2\",\"Colonist3\"],\"members\":3,\"name\":\"默认身份\",\"policy\":{\"hauling\":2,\"mining\":1}},{\"id\":\"work_profile_2\",\"member_ids\":[\"Colonist0\",\"Colonist4\",\"Colonist5\"],\"members\":3,\"name\":\"Default 2\",\"policy\":{}}]",
+      "ok": true
+    },
+    "gui_p_opens_the_roster": {
+      "detail": "true",
+      "ok": true
+    },
+    "gui_rename_field_is_open": {
+      "detail": "",
+      "ok": true
+    },
+    "gui_roster_closes": {
+      "detail": "",
+      "ok": true
+    },
+    "gui_ticks_colonists_1_5_and_6": {
+      "detail": "[\"Colonist4\", \"Colonist5\", \"Colonist0\"]",
+      "ok": true
+    },
+    "roster_gui_scene_has_six_colonists": {
+      "detail": "[\"Colonist0\", \"Colonist1\", \"Colonist2\", \"Colonist3\", \"Colonist4\", \"Colonist5\"]",
+      "ok": true
+    },
+    "shot_name_error_en": {
+      "detail": "E:/UF-issue52/.evidence/gui3/name_error_en.png",
+      "ok": true
+    },
+    "shot_name_error_fr": {
+      "detail": "E:/UF-issue52/.evidence/gui3/name_error_fr.png",
+      "ok": true
+    },
+    "shot_name_error_zh_CN": {
+      "detail": "E:/UF-issue52/.evidence/gui3/name_error_zh_CN.png",
+      "ok": true
+    },
+    "shot_name_error_zh_TW": {
+      "detail": "E:/UF-issue52/.evidence/gui3/name_error_zh_TW.png",
+      "ok": true
+    },
+    "shot_roster_assigned": {
+      "detail": "E:/UF-issue52/.evidence/gui3/roster_assigned.png",
+      "ok": true
+    },
+    "shot_roster_five_colonists": {
+      "detail": "E:/UF-issue52/.evidence/gui3/roster_five_colonists.png",
+      "ok": true
+    },
+    "shot_roster_multi_select": {
+      "detail": "E:/UF-issue52/.evidence/gui3/roster_multi_select.png",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "roster_gui",
+  "notes": [],
+  "ok": true
+}

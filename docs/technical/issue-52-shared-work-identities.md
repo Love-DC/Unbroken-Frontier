@@ -50,15 +50,17 @@
 
 | 字段 | 含义 | 约束 |
 |---|---|---|
-| `profiles` | 身份 id → 名字 + 策略 | id 非空、长度受限、不重复；未知字段、未知 job、越界层级、空名/多行名一律拒绝 |
-| `assignments` | 稳定殖民者 id → 身份 id | 指向不存在的身份即判为损坏 |
+| `profiles` | 身份 id → 名字 + 策略 | **必须存在**；id 非空、长度受限、不重复；未知字段、未知 job、越界层级、空名/多行名一律拒绝 |
+| `assignments` | 稳定殖民者 id → 身份 id | **必须存在且必须是对象**；指向不存在的身份即判为损坏 |
 | `priorities` | 只写开启的 job | 缺席的 job 等于 0（关闭），不是「默认开启」 |
 
 - **名字是数据不是键**：改名只改 `name`，`id` 与全部 `assignments` 不变；复制产生新 id 与独立策略副本。
 - **删除限制**：仍有成员的身份拒绝删除（返回成员数）；空身份可删；最后一个身份即使无人也不删，避免出现「无处可指派」的存档。
 - **确定性序列化**：profile id 与殖民者 id 均排序输出，零值不落盘，因此同一状态写出的字节稳定。
 - **`job_priority(colonist_id, job)` 保留**：内部改为「查归属 → 查身份策略」，是调度器唯一入口。
-- **空载荷等于缺失载荷**：`{"profiles": {}, "assignments": {}}` 与「字段不存在」表达同一件事——没有记录过任何策略，因此同样按「每名殖民者一个全关身份」解码，而不是判为损坏。写盘的一方（`save_world()` 在没有 settings 对象时）本来就会写下这个空对象，若加载端拒绝，存档会在下一次读档时自毁。
+- **两个键缺一不可**：`_deserialize_identities()` 先分别取出 `profiles` 与 `assignments` 并校验类型，**之后**才判断「都为空」这一兼容分支。曾经的写法给 `assignments` 用了 `{}` 缺省值，于是「键不存在」和「键存在但是空」被判成同一件事：一个被截断的 v5 载荷（`{version:5, jobs:[...], profiles:{}}`）会被当成合法空档，随后 `finalize_migration()` 为当前殖民者凭空造出全关身份——损坏的当前版本存档被静默改写。缺失键、类型错误、悬空引用、截断载荷现在一律拒绝。
+- **显式空载荷仍然兼容**：`{"profiles": {}, "assignments": {}}`（两个键都在、都为空）确实等于「没有记录过任何策略」，按「每名殖民者一个全关身份」解码。`save_world()` 在没有 settings 对象时写下的空对象走的就是这条路径；若把它一并拒掉，存档会在下一次读档时自毁。
+- **解码失败不改状态**：所有字段先解码到临时字典，全部通过后才一次性接管；拒绝时 `profiles` / `assignments` 保持原样，`last_error` 只说明原因。
 
 ## 3.1 「新世界」的两种入口
 
@@ -99,9 +101,11 @@
 
 ```
 COLONISTS   P: colonist roster
-[1] Colonist0   Field crew   Idle
-[2] Colonist1   Field crew   Mining ore
+[1]   Colonist0   Field crew   Idle
+[2]   Colonist1   Field crew   Mining ore
+[5]>* Colonist4   Field crew   Idle
 Select at least one colonist first
+Up/Down: colonist   Enter: select
 
 WORK IDENTITIES
 [1]> Field crew   2 members   hauling high, mining highest
@@ -112,13 +116,16 @@ A: assign   N: new   E: rename   D: copy   X: delete
 Tab: colonists / identities   Esc: close
 ```
 
+行首两格自带图例：第一格 `>` 是**游标**（方向键站的位置），第二格 `*` 是**已勾选**。数字键只够得着前十行，而工程允许 64 名殖民者，所以游标是完整名册的唯一入口。
+
 | 键 | 作用 |
 |---|---|
 | `P` / `Esc` | 打开 / 关闭面板（打开时按键被面板独占，不会漏给世界） |
 | `Tab` | 在「殖民者列表」与「身份列表」之间切换焦点 |
-| `Up` / `Down` | 移动身份光标 |
-| `1`–`9`（焦点在殖民者） | 勾选/取消某名殖民者，支持多选后整批指派 |
-| `A` | 把已勾选的殖民者整批指派给光标身份 |
+| `Up` / `Down` | 焦点在殖民者 → 移动**殖民者游标**；焦点在身份 → 移动身份光标 |
+| `Enter` / `Space`（焦点在殖民者） | 勾选/取消游标所在的殖民者，支持跨位置多选后整批指派 |
+| `1`–`9`（焦点在殖民者） | 直接勾选某名殖民者，并把游标带过去（只覆盖前十行，其余靠游标） |
+| `A` | 把已勾选的殖民者整批指派给光标身份（走 `assign_work_profile()`） |
 | `N` / `E` / `D` / `X` | 新建 / 改名（`LineEdit` 自由文本）/ 复制 / 删除空身份 |
 | `J` | 切换正在编辑的 job |
 | `0`–`4` | 设置该 job 的层级（0 = 关闭） |
@@ -127,40 +134,54 @@ Tab: colonists / identities   Esc: close
 
 ## 7. 本地化
 
-`unbroken_frontier.csv` 追加 5 列（`keys,en,zh_CN,zh_TW,fr`）共 37 行：job 名、层级词（`off/highest/high/low/lowest`）、名册标题与行、成员数、共享警告、创建/改名/复制/删除反馈、删除受限提示、按键说明。全表 211 行、5 列无空格、无重复键。英文列即源文，因此不能用「翻译结果是否等于 key」判断是否缺失（见 §8 的判定方式）。
+`unbroken_frontier.csv` 追加 5 列（`keys,en,zh_CN,zh_TW,fr`），共 46 行：job 名、层级词（`off/highest/high/low/lowest`）、名册标题与行、成员数、共享警告、创建/改名/复制/删除反馈、删除受限提示、按键说明，以及游标提示与身份名称校验失败的玩家文案。全表 220 行、5 列无空格、无重复键。英文列即源文，因此不能用「翻译结果是否等于 key」判断是否缺失（见 §8 的判定方式）。
+
+身份名称校验失败不在 HUD 里直接显示 `last_error`：`WorkSettings` 报的是 `work identity name is invalid` 这类开发诊断，`PlayerTextScript.identity_error()` 把可预期的几种（名称非法、身份过多、身份已不存在、仍有成员、最后一个身份不可删、层级不可用）映射成四语文案，其余一律落到中性文案，**任何情况下都不把原始诊断字符串交给玩家**。
 
 ## 8. 测试与证据
 
-驱动 `scripts/dev/work_identity_driver.gd` + 场景 `scenes/dev/work_identity_test.tscn`，五种模式：
+驱动 `scripts/dev/work_identity_driver.gd`，两个场景（`work_identity_test.tscn` 2 人、`work_identity_roster_test.tscn` 6 人），七种模式：
 
-| 模式 | 内容 | 结果 |
-|---|---|---|
-| `full` | 数据模型、优先级语义、共享同步、改名/复制/删除、批量指派、热键反馈、停用全成员、调级不打断、直接命令优先、需求独立、损坏输入、v1–v4 与缺失迁移、存档往返、槽位隔离、四语 UI | 109 / 109 |
-| `legacy` | 新进程读取真实启动路径下的 v4 存档 | 7 / 7 |
-| `broken` | 悬空归属的 v5 存档必须拒绝加载且不改写文件 | 5 / 5 |
-| `process` | 新进程读回 `full` 写出的存档 | 4 / 4 |
-| `gui` | 真实窗口、真实按键、四种语言截图 | 8 / 8 |
+| 模式 | 场景 | 内容 | 结果 |
+|---|---|---|---|
+| `full` | 2 殖民者 | 数据模型、优先级语义、共享同步、改名/复制/删除、名称校验与四语文案、批量指派、热键反馈、停用全成员、调级不打断、直接命令优先、需求独立、损坏输入（含缺键/截断载荷）、v1–v4 与缺失迁移、存档往返、槽位隔离、四语 UI | 120 / 120 |
+| `roster` | 6 殖民者 | 六人名册全列、游标到第 5/第 6 名、Enter/Space 跨位置多选、数字键仍生效、焦点切换后方向键归属、整批指派到新身份、四语提示行 | 26 / 26 |
+| `legacy` | 2 殖民者 | 新进程读取真实启动路径下的 v4 存档 | 7 / 7 |
+| `broken` | 2 殖民者 | 悬空归属的 v5 存档、以及缺 `assignments` 的截断 v5 存档，都必须拒绝加载且不改写文件 | 8 / 8 |
+| `process` | 2 殖民者 | 新进程读回 `full` 写出的存档 | 4 / 4 |
+| `gui` | 2 殖民者 | 真实窗口、真实按键、四种语言截图 | 8 / 8 |
+| `roster_gui` | 6 殖民者 | 真实窗口里用 `InputEventKey` 走完整条路径：`P` 开面板、方向键到第 5 名、跨位置多选、整批指派、空名称报错四语截图 | 17 / 17 |
 
 判定方式说明：英文列与源文相同，所以「`translation(key) != key`」在英文下永远不成立。本地化检查因此分两层——先按 CSV 数据核对四列都存在，再对 `zh_CN` / `zh_TW` / `fr` 断言「运行时结果等于该列且不等于源文」，英文只断言「运行时结果等于英文列」。面板文案断言先把 locale 钉到 `en` 再读，否则断言的是运行机器的语言而不是这一列。
 
-正向控制：临时移除「停用后遍历全部成员」这一步后重跑同一套件，`disabling_a_job_stops_every_member`、`disabling_a_job_releases_each_claim`、`both_members_record_a_reason` 三项转红且其余 106 项保持绿（`total=109 failed=3`），证明这三条断言确实在验证该行为，而不是恒真。
+正向控制（每一轮都是「改坏 → 跑同一套件 → 恢复」）：
+
+| 控制的改动 | 结果 | 说明 |
+|---|---|---|
+| 移除「停用后遍历全部成员」 | `full` 120 → 117 绿 / 3 红 | `disabling_a_job_stops_every_member`、`disabling_a_job_releases_each_claim`、`both_members_record_a_reason` |
+| `assignments` 缺省值改回 `{}`（审查 Blocker 的原状） | `full` 3 红：`every_malformed_payload_is_refused`、`truncated_v5_payload_is_refused_by_the_decoder`、`a_truncated_payload_does_not_damage_the_loaded_state`；`broken` 1 红：`truncated_v5_save_is_refused_by_the_real_load_path` | 真实读档路径上，截断存档被接受，正是审查报告的场景 |
+| 方向键恒走身份光标（审查 Medium-2 的原状） | `roster` 26 → 17 绿 / 9 红 | 游标停在 0、第五名勾不上、整批指派只带走一名 |
+| `identity_error()` 直接返回原始诊断（审查 Medium-3 的原状） | `full` 118 绿 / 2 红 | `the_name_error_is_never_the_raw_diagnostic`、`the_name_error_differs_between_languages` |
 
 ### 8.1 既有回归
 
-22 个既有场景套件 + food / rest 各 4 个模式（共 30 次运行），用同一份脚本、同一组命令分别在特性分支与 `0c4045b` 的干净 worktree 上跑。逐套件的 PASS / FAIL 计数**完全一致**，唯一差异是验收场景：
+22 个既有场景套件 + food / rest 各 4 个模式（共 30 次运行），用同一份脚本、同一组命令分别在特性分支与 `0c4045b` 的干净 worktree 上跑。第二轮（HEAD `6a038ed`）逐套件 PASS / FAIL 计数**完全一致，没有任何差异项**：
 
 | 套件 | 特性分支 | 基线 `0c4045b` | 说明 |
 |---|---|---|---|
-| `acceptance` | 31 / 31 | 30 / 31（连跑与单独复跑各一次均 `[FAIL] door_finished`） | 该用例是既有不稳定项：Issue #31 的记录里同样是 30/31、木门卡在 `waiting for materials`，并注明单独复跑曾 31/31。本轮**不**声称修复，只如实记录两次运行结果 |
+| `acceptance` | 30 / 31 | 30 / 31 | 两边同为 `[FAIL] door_finished`。第一轮是「本分支 31/31、基线 30/31」，两轮合起来正好说明它是**既有不稳定项**（Issue #31 记录里木门卡在 `waiting for materials`），与本轮改动无关 |
 | `ore_loop` | 149 / 150 | 149 / 150 | 两边同为 `[FAIL] save_session_slot`：`DirAccess.rename_absolute` 返回 `rename error 1`，与工作身份无关，复现于基线 |
 | `building_research` | 200 / 201 | 200 / 201 | 同上，同一条 `save_session_slot` |
-| 其余 20 套件 | 全绿 | 全绿 | 逐项计数相同 |
+| `placement_legality` | 17 / 25 | 17 / 25 | 既有红，失败项与错误文本两侧逐条相同 |
+| `cargo` | 49 / 49 | 49 / 49 | 框架 420 s 超时内没跑完（两侧都 `exit=124`），单独以 900 s 重跑，两侧均全绿 |
+| 其余 17 套件 | 全绿 | 全绿 | 逐项计数相同 |
 
-`ground_items_test` / `placement_legality_test` 两边都是 `exit=2`（既有失败项），`camera_control` / `world_streaming` / `art_scene` / `readability` / `tree_loop` / `cargo` 的输出格式没有 `total=` 行，只比对退出码与 `ok=`，两边一致。
+`ground_items_test` 两边都是 `exit=2`（既有失败项），`camera_control` / `world_streaming` / `art_scene` / `readability` / `tree_loop` 的输出格式没有 `total=` 行，只比对退出码与 `ok=`，两边一致。
 
 ## 9. 未覆盖与已知问题
 
 - **健康系统**：尚未实现，本轮不新建；身份策略不含 `eat` / `rest` / `health`（有断言保证）。
+- **名册面板没有分页/滚动**：游标与勾选对 64 名殖民者都有效，但面板高度随行数增长，殖民者很多时会超出屏幕下沿（6 人时仍在屏内）。要读全部名字需要面板内滚动或分页，属于新的 UI 结构，本轮按「不必要不重做 UI」的要求未引入，记录为已知限制。
 - **工作注记（work note）仍是英文**：`<job> disabled` 与既有的 `ore target is no longer minable`、`duplicate colonist id` 走同一条注记通道，该通道在 main 上一直是不翻译的诊断文本，多个既有套件用英文子串断言它（`work_note_contains`）。本轮沿用这一约定，**没有**单独翻译其中一句，否则 HUD 会在同一行中英混排、测试也会随运行机器的语言变化。玩家可见的提示（toast / 面板 / 身份名 / 成员数）已全部四语化。
 - **无关的既有解析错误**：`scripts/world/power_grid.gd` 引用了 `BuildingTypes.power_supply / power_demand / is_power_conduit`，这些成员不存在。该脚本未被任何场景或脚本引用，属死代码，与本轮无关，**未修改**，留待单独处理。
 - **`save_session_slot` 的 `rename error 1`**：`ore_loop` / `building_research` 各有一项在特性分支与基线上同样失败，不是本轮引入；未在本轮定位（怀疑与槽目录被占用有关），如实记录。

@@ -1,104 +1,108 @@
-Issue #52 — 共享殖民者工作身份系统（run record）
+Issue #52 — 共享殖民者工作身份系统（第二轮：修复 PR #54 审查问题）
 
-被测代码 HEAD : be5769fcb6dc5dfa25cec6a3b05e12ba3faf3a6e
-                 ("fix: describe every colonist before a slot is written")
-                 其上两个提交属于同一分支的测试/取证修正：
-                   b7ce673  test: wait out the HUD refresh interval before capturing an identity shot
-                   dedd8a3  test: capture identity GUI shots one frame after the key, not during it
+被测代码 HEAD : 6a038ed68c3ad659e38f311418f40c2e27b4c7e8
+                 ("fix: close the v5 decode gap, walk the whole roster, localize
+                   name refusals (#52 review)")
 分支          : feat/issue-52-shared-work-identities（base origin/main 0c4045b）
 引擎          : Godot v4.7.2.stable.official.ed1daf0bf
-工作目录      : E:/UF-issue52（git worktree，由仓库主 clone 派生）
-基线对照目录  : E:/UF-issue52-base（同一仓库 git worktree add --detach 0c4045b）
+工作目录      : E:/UF-issue52（git worktree）
+基线对照目录  : E:/UF-issue52-base（同一仓库 git worktree，--detach 0c4045b）
 
-下面所有结果都是在 be5769f 上跑出来的。本目录由后续 docs-only 提交补入，因此
-仓库中证据提交的 SHA 会更新；被测代码就是上面这个 SHA。
+下面所有结果都是在 6a038ed 上跑出来的。本目录由后续 docs-only 提交补入，因此仓库中
+证据提交的 SHA 会更新；被测代码就是上面这个 SHA。
 
 ## 环境准备（一次性）
 
     "D:/工具/Godot_v4.7.2-stable_win64_console.exe" --headless \
-        --path E:/UF-issue52/godot --import        # 退出码 0
+        --path E:/UF-issue52/godot --import          # 退出码 0
+    # 本轮新增了 9 条本地化键，必须重新 import，否则运行时取不到译文。
 
-## 必需项 1：身份系统五模式
+## 1. Work Identity 七模式（be5769f 时为五模式，本轮新增 roster / roster_gui）
 
-full 必须先跑，它写出 legacy / broken / process 要读的 fixture 与存档槽，因此
-这四种模式共用同一个 APPDATA 沙箱：
+full 先跑，它写出 legacy / broken / process 要读的 fixture 与存档槽，因此这四种模式
+共用同一个 APPDATA 沙箱：
 
-    APPDATA=E:/UF-issue52/.ufapp/f_id_full "…console.exe" --headless \
+    APPDATA=E:/UF-issue52/.ufapp/H "…console.exe" --headless \
         --path E:/UF-issue52/godot res://scenes/dev/work_identity_test.tscn
-        → 退出码 0  [IDENTITY_RESULT] total=109 failed=0 ok=true mode=full      (full.log)
+        → 退出码 0  [IDENTITY_RESULT] total=120 failed=0 ok=true mode=full     (full.log)
+            断言 109 → 120：新增身份名称校验 9 项、v5 缺键/截断载荷 4 项
+            （其中 2 项在 full，2 项在 broken）
 
-    … 同上 APPDATA -- --uf-identity-mode=legacy
-        → 退出码 0  [IDENTITY_LEGACY] total=7 failed=0 ok=true                  (legacy.log)
-    … 同上 APPDATA -- --uf-identity-mode=broken
-        → 退出码 0  [IDENTITY_BROKEN] total=5 failed=0 ok=true                  (broken.log)
-    … 同上 APPDATA -- --uf-identity-mode=process
-        → 退出码 0  [IDENTITY_PROCESS] total=4 failed=0 ok=true                 (process.log)
+    … 同 APPDATA -- --uf-identity-mode=legacy
+        → 退出码 0  [IDENTITY_LEGACY] total=7 failed=0 ok=true                 (legacy.log)
+    … 同 APPDATA -- --uf-identity-mode=broken
+        → 退出码 0  [IDENTITY_BROKEN] total=8 failed=0 ok=true                 (broken.log)
+           5 → 8：新增「缺 assignments 的截断存档经真实读档路径被拒绝且文件未被改写」3 项
+    … 同 APPDATA -- --uf-identity-mode=process
+        → 退出码 0  [IDENTITY_PROCESS] total=4 failed=0 ok=true                (process.log)
 
-full 覆盖的断言分组：新世界单一共享身份、优先级语义（0 关 / 1 最高 … 4 最低）、
-共享策略同步、改名保持 id 与归属、复制相互独立、删除限制、缺席 job 视为关闭、
-批量指派、热键反馈文案、停用后全部成员停止并各自释放占用、仅调级不打断、
-手动命令优先、吃饭/休息独立、损坏输入 fail closed、v1/v2/v3/v4 与缺失载荷迁移、
-存档往返、槽位隔离、四语面板与本地化列。
+## 2. 六殖民者名册（审查 Medium-2）
 
-## 必需项 2：真实窗口 GUI（四语）
+    APPDATA=E:/UF-issue52/.ufapp/Hr "…console.exe" --headless \
+        --path E:/UF-issue52/godot res://scenes/dev/work_identity_roster_test.tscn \
+        -- --uf-identity-mode=roster
+        → 退出码 0  [IDENTITY_ROSTER] total=26 failed=0 ok=true                (roster.log)
 
-    APPDATA=E:/UF-issue52/.ufapp/f_id_gui "…console.exe" --path E:/UF-issue52/godot \
+## 3. 真实窗口 GUI（两种场景，共 25 项）
+
+    APPDATA=E:/UF-issue52/.ufapp/Hg "…console.exe" --path E:/UF-issue52/godot \
         --resolution 1280x720 res://scenes/dev/work_identity_test.tscn \
-        -- --uf-identity-mode=gui --uf-shot-prefix=E:/UF-issue52/.evidence/gui/
-        → 退出码 0  [IDENTITY_GUI] total=8 failed=0 ok=true mode=gui             (gui.log)
-        → gui/roster_en.png  roster_zh_CN.png  roster_zh_TW.png  roster_fr.png
-          gui/multi_select.png  gui/new_identity.png  gui/assigned.png
+        -- --uf-identity-mode=gui --uf-shot-prefix=E:/UF-issue52/.evidence/gui3/
+        → 退出码 0  [IDENTITY_GUI] total=8 failed=0 ok=true                    (gui.log)
 
-按键走的是玩家路径（PlayerHud._input → press_roster_key），不是直接调方法；
-截图等过 HUD 的 0.25 s 刷新节拍再抓，否则画面会出现「名册已更新、殖民者卡片
-还是上一帧」的时序假象。
+    APPDATA=E:/UF-issue52/.ufapp/Hr2 "…console.exe" --path E:/UF-issue52/godot \
+        --resolution 1280x720 res://scenes/dev/work_identity_roster_test.tscn \
+        -- --uf-identity-mode=roster_gui --uf-shot-prefix=E:/UF-issue52/.evidence/gui3/
+        → 退出码 0  [IDENTITY_ROSTER_GUI] total=17 failed=0 ok=true            (roster_gui.log)
 
-## 必需项 3：前向对照（证明新断言能抓住缺陷）
+    roster_gui 的每一次按键都是 InputEventKey → Input.parse_input_event()，走的是
+    PlayerHud._input 这条玩家路径，不是直接调方法。日志逐条记录了每次操作后的状态：
 
-把 set_work_priority() 里「停用后遍历该身份全部成员」一步临时删掉（未提交），
-同一驱动、同一命令重跑：
+        [IDENTITY_ROSTER_GUI] locale=en     feedback=Identity name cannot be empty or span several lines
+        [IDENTITY_ROSTER_GUI] locale=zh_CN  feedback=身份名称不能为空，也不能包含换行
+        [IDENTITY_ROSTER_GUI] locale=zh_TW  feedback=身分名稱不能為空，也不能包含換行
+        [IDENTITY_ROSTER_GUI] locale=fr     feedback=Le nom de l'identité ne peut pas être vide ni comporter plusieurs lignes
 
-    → 退出码 1  [IDENTITY_RESULT] total=109 failed=3 ok=false mode=full
-                                                                 (forward_control.log)
-    [FAIL] disabling_a_job_stops_every_member   (idle / working)
-    [FAIL] disabling_a_job_releases_each_claim  (before=2 after=1)
-    [FAIL] both_members_record_a_reason         (mining disabled / )
+    截图（gui/）：roster_five_colonists（六人全列、游标停在第 5 名）、
+    roster_multi_select（第 1/5/6 名同时勾选）、roster_assigned（整批指派后
+    3 名显示新身份、其余保持原身份）、name_error_{en,zh_CN,zh_TW,fr}（空名称报错四语），
+    以及原两殖民者场景的 roster_{en,zh_CN,zh_TW,fr} / multi_select / new_identity / assigned。
 
-恢复后同样 109 项全绿（full.log）。三项转红、其余 106 项保持绿，说明这三条
-断言确实在验证「停用要影响全部成员」，而不是恒真。
+## 4. 前向对照（四组，每组都是「改坏 → 跑同一套件 → 恢复」）
 
-## 必需项 4/5：既有回归，特性分支 vs 基线
+| 控制 | 命令 | 结果 | 转红项 |
+|---|---|---|---|
+| A 审查 Blocker 原状：`assignments` 缺省值改回 `{}` | full / broken | full 120 → 117 绿 3 红；broken 8 → 7 绿 1 红 | `every_malformed_payload_is_refused`、`truncated_v5_payload_is_refused_by_the_decoder`、`a_truncated_payload_does_not_damage_the_loaded_state`、`truncated_v5_save_is_refused_by_the_real_load_path` |
+| B 审查 Medium-2 原状：方向键恒走身份光标 | roster | 26 → 17 绿 9 红 | `arrows_reach_the_fifth_colonist`、`enter_ticks_the_fifth_colonist`、`space_ticks_the_sixth_colonist`、`non_adjacent_colonists_stay_ticked` 等 9 项 |
+| C 审查 Medium-3 原状：`identity_error()` 直接返回原始诊断 | full | 120 → 118 绿 2 红 | `the_name_error_is_never_the_raw_diagnostic`、`the_name_error_differs_between_languages` |
+| D 停用后不再遍历全部成员（上一轮既有控制，本 HEAD 复跑） | full | 120 → 117 绿 3 红 | `disabling_a_job_stops_every_member`、`disabling_a_job_releases_each_claim`、`both_members_record_a_reason` |
 
-同一份脚本 regressions/run_regression.sh、同一组命令，分别对两棵树执行；每个
-套件独立 APPDATA 沙箱（food / rest 的多进程组共用一份，因为后续模式要读前一个
-模式写的 fixture）。
+日志：control_a_full.log、control_a_broken.log、control_b_roster.log、
+control_c_full.log、control_d_full.log。恢复后 7 个模式全部重新跑过（上面第 1–3 节）。
 
-    bash .evidence/run_regression.sh E:/UF-issue52      "…console.exe" .evidence/reg_feat2
-    bash .evidence/run_regression.sh E:/UF-issue52-base "…console.exe" .evidence/reg_base2
+控制 A 的 broken 模式日志里可以看到真实读档路径放行了截断存档，正是审查报告的场景；
+加上修复后同一命令退出码 0。
 
-结果：22 个既有场景套件 + food / rest 各 4 模式（共 30 次运行），逐套件 PASS/FAIL 计数完全一致
-（regressions/compare.txt、feature_summary.txt、baseline_summary.txt）。
+## 5. 既有回归（特性分支 vs 基线，同一脚本同一命令）
 
-唯一差异：
+    bash .evidence/run_regression.sh E:/UF-issue52      "…console.exe" .evidence/reg_feat3
+    bash .evidence/run_regression.sh E:/UF-issue52-base "…console.exe" .evidence/reg_base3
 
-    acceptance_test     feature 31/31   baseline 30/31
+22 个既有场景套件 + food / rest 各 4 模式（共 30 次运行）。逐套件 PASS/FAIL 计数本
+轮**完全一致**，没有任何 DIFF（regressions/compare.txt、feature_summary.txt、
+baseline_summary.txt）。
 
-    baseline: [FAIL] door_finished building:2
-    连跑与单独复跑（regressions/baseline_acceptance_recheck.log）都是 30/31，
-    与 docs/technical/issue-31-playable-slice/VERIFICATION.md 记录的既有不稳定项
-    一致（木门停在 waiting for materials，材料未送齐）。本轮不声称修复。
-
-两边同样失败、因此不是本轮引入的：
-
-    ore_loop_test       149/150    [FAIL] save_session_slot slot=default
-    building_research   200/201    [FAIL] save_session_slot default
-        → WorldSave 报 "cannot replace user://saves/default/world.json (rename error 1)"，
-          基线与特性分支复现一致。
-
-两边同样红的既有套件：ground_items_test、placement_legality_test（exit=2）。
+- `cargo_test` 在 420 s 的框架超时内没跑完（两棵树都是 exit=124），单独以 900 s 重跑：
+  两棵树均 `[CARGO_RESULT] ok=true passed=49 failed=0`（regressions/cargo_*.log）。
+- `acceptance_test` 本轮两棵树都是 **30/31**，失败项同为 `[FAIL] door_finished
+  building:2`；上一轮同一命令下特性分支 31/31、基线 30/31。这是 Issue #31 已登记的
+  既有不稳定项（木门停在 waiting for materials），与本次改动无关，两轮结果都如实记录。
+- 两棵树同样失败、非本轮引入：`ore_loop_test` 149/150 与 `building_research_test`
+  200/201（各一项 `save_session_slot`，`rename error 1`；日志里两侧错误文本一致），
+  `placement_legality_test` 17/25 与 `ground_items_test`（exit=2）为既有红。
 
 ## 未执行
 
-- colony_exploration_test：headless 下卡在 "[vortarisecs] world created" 不再推进，
-  Issue #49 的记录里已作为既有问题登记，本次同样未纳入。
-- 健康系统相关回归：health 尚未实现，本轮不新建，无可执行用例。
+- colony_exploration_test：headless 下卡在 "[vortarisecs] world created"，Issue #49 已
+  登记为既有问题，本轮同样未纳入。
+- 健康系统相关回归：health 尚未实现，本轮不新建。

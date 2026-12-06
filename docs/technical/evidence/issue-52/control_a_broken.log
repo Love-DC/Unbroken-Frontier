@@ -1,0 +1,27 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] broken_fixture_prepared
+[PASS] broken_fixture_written
+ERROR: [WorldSave:identity_broken] load failed: work_settings is invalid: work_settings assignment for 'Colonist0' points at a missing identity
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:394)
+       [1] load_world (res://scripts/world/world_save.gd:533)
+       [2] load_slot (res://scripts/dev/colony_exploration.gd:3641)
+       [3] _run_broken (res://scripts/dev/work_identity_driver.gd:1257)
+       [4] _fresh (res://scripts/dev/work_identity_driver.gd:183)
+       [5] _wait_frames (res://scripts/dev/work_identity_driver.gd:112)
+[PASS] broken_save_is_refused  (work_settings is invalid: work_settings assignment for 'Colonist0' points at a missing identity)
+[PASS] broken_error_names_work_settings  (work_settings is invalid: work_settings assignment for 'Colonist0' points at a missing identity)
+[PASS] broken_save_is_not_overwritten
+[PASS] truncated_fixture_written
+[FAIL] truncated_v5_save_is_refused_by_the_real_load_path
+[PASS] truncated_v5_save_is_not_rewritten
+[IDENTITY_BROKEN] total=8 failed=1 ok=false mode=broken
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 30 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

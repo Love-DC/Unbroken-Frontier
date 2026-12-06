@@ -1,11 +1,23 @@
 {
   "checks": {
+    "a_clean_action_shows_no_error": {
+      "detail": "",
+      "ok": true
+    },
     "a_level_key_sets_the_marked_job": {
       "detail": "Default 2: mining high (0 colonists)",
       "ok": true
     },
     "a_refused_load_keeps_the_previous_state": {
       "detail": "Valid / work_settings assignment for 'a' points at a missing identity",
+      "ok": true
+    },
+    "a_refused_name_changes_nothing": {
+      "detail": "Diggers / Diggers",
+      "ok": true
+    },
+    "a_truncated_payload_does_not_damage_the_loaded_state": {
+      "detail": "Valid / work_settings.assignments is not an object",
       "ok": true
     },
     "absent_payload_does_not_merge_colonists": {
@@ -26,6 +38,10 @@
     },
     "assignment_to_a_missing_identity_is_refused": {
       "detail": "unknown work identity 'work_profile_missing'",
+      "ok": true
+    },
+    "blank_whitespace_and_multiline_names_are_refused": {
+      "detail": "[]",
       "ok": true
     },
     "both_members_are_working_the_shared_job": {
@@ -120,8 +136,12 @@
       "detail": "[]",
       "ok": true
     },
+    "explicit_empty_v5_payload_is_still_accepted": {
+      "detail": "",
+      "ok": true
+    },
     "food_clock_is_unaffected_by_identity_edits": {
-      "detail": "food 99.95006 -> 99.94659",
+      "detail": "food 99.95008 -> 99.94661",
       "ok": true
     },
     "fr_is_really_translated": {
@@ -181,7 +201,7 @@
       "ok": true
     },
     "localization_table_is_readable": {
-      "detail": "rows=211",
+      "detail": "rows=220",
       "ok": true
     },
     "lowering_a_priority_does_not_interrupt_the_job": {
@@ -293,7 +313,7 @@
       "ok": true
     },
     "roster_lists_colonists_and_identities": {
-      "detail": "COLONISTS   P: colonist roster\n[1]  Colonist0   Slot B crew   Idle\n[2]  Colonist1   Slot B crew   Idle\nSelect at least one colonist first\n\nWORK IDENTITIES\n[1]> ",
+      "detail": "COLONISTS   P: colonist roster\n[1]>  Colonist0   Slot B crew   Idle\n[2]   Colonist1   Slot B crew   Idle\nSelect at least one colonist first\nUp/Down: colonist   ",
       "ok": true
     },
     "roster_opens": {
@@ -356,8 +376,32 @@
       "detail": "identities",
       "ok": true
     },
+    "the_name_error_differs_between_languages": {
+      "detail": "Identity name cannot be empty or span several lines / 身份名称不能为空，也不能包含换行",
+      "ok": true
+    },
+    "the_name_error_has_all_four_columns": {
+      "detail": "[]",
+      "ok": true
+    },
+    "the_name_error_is_never_the_raw_diagnostic": {
+      "detail": "[]",
+      "ok": true
+    },
+    "the_refusal_is_a_developer_diagnostic": {
+      "detail": "work identity name is invalid",
+      "ok": true
+    },
     "the_running_cycle_keeps_its_progress": {
       "detail": "before=0.250 after=0.750",
+      "ok": true
+    },
+    "truncated_payload_adopts_no_identities": {
+      "detail": "[]",
+      "ok": true
+    },
+    "truncated_v5_payload_is_refused_by_the_decoder": {
+      "detail": "work_settings.assignments is not an object",
       "ok": true
     },
     "unknown_job_answers_zero": {
