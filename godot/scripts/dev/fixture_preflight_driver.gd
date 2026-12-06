@@ -1,5 +1,7 @@
 extends Node
 
+const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
+
 ## Preflight persistent fixtures before any consumer scene starts. The producer
 ## id is included in every failure so a missing save is attributed to the suite
 ## that should have created it, not only to the consumer that later loads it.
@@ -40,4 +42,5 @@ func _ready() -> void:
 	print("[UF_FIXTURE_RESULT] producer=%s total=%d passed=%d failed=%d ok=%s" % [
 		producer, total, passed, failed, str(ok),
 	])
-	get_tree().quit(0 if ok else 1)
+	var exit_code: int = RegressionResultScript.finish(total, passed, failed, ok)
+	get_tree().quit(exit_code)
