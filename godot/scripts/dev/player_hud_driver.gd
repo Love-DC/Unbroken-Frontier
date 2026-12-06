@@ -275,6 +275,7 @@ func _run_hud_checks() -> void:
 		automatic_approach and PlayerTextScript.job_label(automatic_row) == "Building Wood Wall" \
 			and str(_hud.call("visible_text")).contains("Building Wood Wall"),
 		str(automatic_row))
+	await _shot("issue50_automatic_work_moving")
 	var building: bool = await _wait_until(func() -> bool:
 		return float(_controller.call("building_construction_fraction", site)) > 0.1, 1800)
 	_hud.call("refresh_now")
