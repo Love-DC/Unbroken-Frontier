@@ -115,6 +115,7 @@ func _run_full() -> void:
 	await _test_ecology_rules()
 	await _test_harvest()
 	await _test_food_state()
+	await _test_food_tick_precision()
 	await _test_auto_eat()
 	await _test_contention()
 	await _test_failure_paths()
@@ -253,9 +254,15 @@ func _reject_item_write(_local: Vector2i, _count: int, _item_id: String) -> Dict
 func _test_food_state() -> void:
 	var colony: Object = _controller.call("colony_object")
 	var ids: Array = _controller.call("colonist_ids")
+	# Every colonist is seeded at the configured full value. The live world has
+	# already run real frames by the time this section looks, so food has
+	# legitimately drained by drain * elapsed since issue #49 made a 60 fps step
+	# count; the exact 100.0 case is asserted on a pristine ledger in
+	# _test_food_tick_precision(). Here the question is only whether anyone was
+	# seeded with a partial or missing value.
 	_check("new_colonists_start_full", ids.size() == 2 \
-		and is_equal_approx(float(colony.call("food_value", str(ids[0]))), 100.0) \
-		and is_equal_approx(float(colony.call("food_value", str(ids[1]))), 100.0),
+		and absf(float(colony.call("food_value", str(ids[0]))) - 100.0) < 0.05 \
+		and absf(float(colony.call("food_value", str(ids[1]))) - 100.0) < 0.05,
 		JSON.stringify(_controller.call("food_report")))
 	colony.call("set_food_value", str(ids[0]), 100.0)
 	colony.call("advance_food", 3600.0 * 6.0)
@@ -283,6 +290,114 @@ func _test_food_state() -> void:
 			and not bool(colony.call("set_food_value", str(ids[1]), 101.0)) \
 			and not bool(colony.call("eat_one_berry", "nobody")),
 		str(colony.get("last_error")))
+	_reset_work_and_food()
+
+
+## Issue #49: a normal 60 fps frame has to move food.
+##
+## advance_food() used is_equal_approx() to decide whether anything changed. At
+## 100 that test accepts anything within ~1e-3 as "the same value", while one
+## 60 fps frame only moves food by DRAIN / 3600 / 60 == ~5.8e-5, so every step
+## was discarded and the value froze at whatever had last been assigned. These
+## checks pin the frame-sized step, the accumulation over many frames, both
+## clamp boundaries and the paused frame.
+func _test_food_tick_precision() -> void:
+	var frame: float = 1.0 / 60.0
+	var per_frame: float = FoodConfigScript.DRAIN_PER_SIMULATED_SECOND * frame
+	# A scratch ledger, so these numbers are exactly what this function sets
+	# instead of whatever the live colonists happened to be at.
+	var scratch: Object = ColonyStateScript.new()
+	scratch.call("ensure_food_values", ["a"])
+	_check("fresh_ledger_starts_at_the_configured_full_value",
+		float(scratch.call("food_value", "a")) == FoodConfigScript.INITIAL_FOOD,
+		"food=%.10f" % float(scratch.call("food_value", "a")))
+
+	# 1) A single frame. Before the fix this returned 0 and left 100.0 behind.
+	var changed: int = int(scratch.call("advance_food", frame))
+	var after_one: float = float(scratch.call("food_value", "a"))
+	_check("one_frame_at_sixty_fps_is_recorded",
+		changed == 1 and after_one < FoodConfigScript.INITIAL_FOOD \
+			and absf((FoodConfigScript.INITIAL_FOOD - after_one) - per_frame) < 1e-9,
+		"changed=%d drop=%.10f expected=%.10f" % [changed,
+			FoodConfigScript.INITIAL_FOOD - after_one, per_frame])
+
+	# 2) Five seconds of consecutive frames: strictly decreasing every frame and
+	#    the total matches the per-second rate. This is the case that was broken
+	#    in real play, where nothing accumulated at all.
+	var steps: int = 300
+	var monotonic: bool = true
+	var previous: float = after_one
+	for i in steps - 1:
+		scratch.call("advance_food", frame)
+		var now: float = float(scratch.call("food_value", "a"))
+		if not now < previous:
+			monotonic = false
+			break
+		previous = now
+	var expected: float = FoodConfigScript.INITIAL_FOOD - per_frame * steps
+	_check("sixty_fps_frames_keep_draining",
+		monotonic and absf(previous - expected) < 1e-9,
+		"food=%.10f expected=%.10f monotonic=%s" % [previous, expected, str(monotonic)])
+
+	# 3) Near the ceiling a small step must move the value without overshooting.
+	scratch.call("set_food_value", "a", FoodConfigScript.MAX_FOOD)
+	scratch.call("advance_food", frame)
+	var near_max: float = float(scratch.call("food_value", "a"))
+	_check("small_step_near_max_stays_under_the_ceiling",
+		near_max < FoodConfigScript.MAX_FOOD \
+			and near_max > FoodConfigScript.MAX_FOOD - 1e-3,
+		"food=%.10f" % near_max)
+
+	# 4) Near zero the clamp absorbs the step, and a fully drained ledger then
+	#    reports "nothing changed", so it cannot flip the save dirty every frame
+	#    of a starving colonist.
+	scratch.call("set_food_value", "a", per_frame * 0.5)
+	scratch.call("advance_food", frame)
+	var drained: float = float(scratch.call("food_value", "a"))
+	var at_zero: int = int(scratch.call("advance_food", frame))
+	_check("small_step_near_zero_clamps_at_zero",
+		drained == FoodConfigScript.MIN_FOOD and at_zero == 0 \
+			and float(scratch.call("food_value", "a")) == FoodConfigScript.MIN_FOOD,
+		"food=%.10f changed_at_zero=%d" % [drained, at_zero])
+
+	# 5) A paused frame is a true no-op: it moves nothing and dirties nothing.
+	scratch.call("set_food_value", "a", 42.0)
+	scratch.set("modified", false)
+	var paused: int = int(scratch.call("advance_food", 0.0))
+	var paused_ok: bool = paused == 0 \
+		and float(scratch.call("food_value", "a")) == 42.0 \
+		and not bool(scratch.get("modified"))
+	scratch.call("advance_food", frame)
+	_check("zero_delta_is_a_no_op", paused_ok \
+		and bool(scratch.get("modified")) \
+		and float(scratch.call("food_value", "a")) < 42.0,
+		"changed=%d dirty_after_real_frame=%s food=%.10f" % [paused,
+			str(scratch.get("modified")), float(scratch.call("food_value", "a"))])
+
+	# 6) The same measurement through the shipped controller, because a fix in
+	#    the ledger only matters if the per-frame tick actually reaches it.
+	_reset_work_and_food()
+	var ids: Array = _controller.call("colonist_ids")
+	var id0: String = str(ids[0])
+	var colony: Object = _controller.call("colony_object")
+	colony.call("set_food_value", id0, FoodConfigScript.INITIAL_FOOD)
+	var before_live: float = float(colony.call("food_value", id0))
+	_advance(60, frame)
+	var after_live: float = float(colony.call("food_value", id0))
+	var second_drop: float = FoodConfigScript.DRAIN_PER_SIMULATED_SECOND * 1.0
+	_check("live_controller_second_of_frames_drains_food",
+		after_live < before_live \
+			and absf((before_live - after_live) - second_drop) < 1e-4,
+		"before=%.8f after=%.8f drop=%.8f expected=%.8f" % [before_live, after_live,
+			before_live - after_live, second_drop])
+
+	# 7) Paused frames through the controller must not reach the food clock at
+	#    all, which is what makes "pause does not starve the colony" hold.
+	var before_pause: float = float(colony.call("food_value", id0))
+	_advance(5, 0.0)
+	_check("paused_frames_do_not_drain_food",
+		float(colony.call("food_value", id0)) == before_pause,
+		"before=%.8f after=%.8f" % [before_pause, float(colony.call("food_value", id0))])
 	_reset_work_and_food()
 
 

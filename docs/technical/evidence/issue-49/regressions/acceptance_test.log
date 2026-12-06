@@ -1,0 +1,62 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] menu_loaded res://scenes/menus/main_menu/main_menu.tscn
+[PASS] menu_has_new_game NewGameButton
+[PASS] menu_enters_the_colony res://scenes/game/colony_world.tscn
+[PASS] session_slot_matches default
+[PASS] colony_has_player_hud HUD script
+[PASS] world_streamed first chunk
+[PASS] guide_is_open first entry
+[PASS] guide_dismissed_by_enter Enter
+[PASS] hud_has_no_diagnostics player-facing text only
+[PASS] colony_starts_working new world enables mining
+[PASS] found_trees 12 near the colony
+[PASS] tree_visible visible tree of 12 remembered
+[PASS] colonist_selected_by_click left click
+[PASS] tree_chopped_into_wood wood at (-6, 9)
+[PASS] hud_names_the_wood_on_the_ground cursor over (-6, 9)
+[PASS] wood_picked_up carried=3
+[PLACE] wood_wall want=(-6, 10) state=placing selected=wood_wall hover=(-6, 10)
+[PLACE] wood_wall after: state=placing last_placed=building:1 error= status=Placing wood_wall at (-6,10)   blocked: footprint overlaps building 'building:1' at (-6,10)
+[PASS] wall_blueprint_placed_by_input status=waiting for materials
+[DISPATCH] passes=20 claims=2 failed=0 budget=7/12
+[DISPATCH] Colonist0 deliver_key=haul:building:1:deliver:Colonist0 owner=Colonist0 failures=0
+[DISPATCH] Colonist1 deliver_key=haul:building:1:deliver:Colonist1 owner= failures=0
+[DISPATCH] claims={ "chop:-12,10": "Colonist1", "haul:building:1:deliver:Colonist0": "Colonist0" }
+[DISPATCH] haul={ "rows": [{ "id": "building:1", "type": "wood_wall", "bill": { "wood.log": 2 }, "delivered": { "wood.log": 0 }, "missing": { "wood.log": 2 }, "supplied": false, "construction": 0.0 }], "delivered_total": 0 }
+[PASS] wall_landed_where_clicked asked (-6, 10), colony says (-6, 10)
+[PASS] materials_reach_the_site { "wood.log": 2 }
+[WATCH wall_build@300] Colonist0{working job=build key=build:building:1 reason= prio[m4 r0 c3 h2 b1]} Colonist1{working job=chop key=chop:-12,11 reason= prio[m4 r0 c3 h2 b1]} building:1{building supply=true} cargo=[{ "colonist_id": "Colonist0", "cargo_id": "cargo:1", "item_type_id": "wood.log", "count": 1 }, { "colonist_id": "Colonist1", "cargo_id": "", "item_type_id": "", "count": 0 }]
+[WATCH wall_build@600] Colonist0{working job=build key=build:building:1 reason= prio[m4 r0 c3 h2 b1]} Colonist1{moving to work job=chop key=chop:-14,8 reason= prio[m4 r0 c3 h2 b1]} building:1{building supply=true} cargo=[{ "colonist_id": "Colonist0", "cargo_id": "cargo:1", "item_type_id": "wood.log", "count": 1 }, { "colonist_id": "Colonist1", "cargo_id": "", "item_type_id": "", "count": 0 }]
+[PASS] wall_finished_itself fraction=1.00
+[PASS] wall_now_blocks is_tile_walkable
+[PLACE] wood_door want=(-5, 10) state=placing selected=wood_door hover=(-5, 10)
+[PLACE] wood_door after: state=placing last_placed=building:2 error= status=Placing wood_door at (-5,10)   blocked: footprint overlaps building 'building:2' at (-5,10)
+[PASS] door_blueprint_placed_by_input (-5, 10)
+[WATCH door_build@300] Colonist0{working job=pickup key=haul:building:2:pickup:wood.log reason= prio[m4 r0 c3 h2 b1]} Colonist1{moving to work job=chop key=chop:-15,6 reason= prio[m4 r0 c3 h2 b1]} building:2{waiting for materials supply=false} cargo=[{ "colonist_id": "Colonist0", "cargo_id": "", "item_type_id": "", "count": 0 }, { "colonist_id": "Colonist1", "cargo_id": "", "item_type_id": "", "count": 0 }]
+[WATCH door_build@600] Colonist0{working job=build key=build:building:2 reason= prio[m4 r0 c3 h2 b1]} Colonist1{working job=chop key=chop:-15,5 reason= prio[m4 r0 c3 h2 b1]} building:2{building supply=true} cargo=[{ "colonist_id": "Colonist0", "cargo_id": "cargo:2", "item_type_id": "wood.log", "count": 2 }, { "colonist_id": "Colonist1", "cargo_id": "", "item_type_id": "", "count": 0 }]
+[WATCH door_build@900] Colonist0{working job=build key=build:building:2 reason= prio[m4 r0 c3 h2 b1]} Colonist1{working job=chop key=chop:-15,9 reason= prio[m4 r0 c3 h2 b1]} building:2{building supply=true} cargo=[{ "colonist_id": "Colonist0", "cargo_id": "cargo:2", "item_type_id": "wood.log", "count": 2 }, { "colonist_id": "Colonist1", "cargo_id": "", "item_type_id": "", "count": 0 }]
+[PASS] door_finished building:2
+[PASS] door_stays_passable is_tile_walkable
+[PLACE] research_bench want=(-4, 11) state=placing selected=research_bench hover=(-4, 11)
+[PLACE] research_bench after: state=placing last_placed=building:3 error= status=Placing research_bench at (-4,11)   blocked: footprint overlaps building 'building:3' at (-4,11)
+[PASS] bench_blueprint_placed_by_input (-4, 11)
+[WATCH bench_supply@300] Colonist0{working job=haul key=haul:building:3:deliver:Colonist0 reason= prio[m4 r0 c3 h2 b1]} Colonist1{working job=chop key=chop:-11,15 reason= prio[m4 r0 c3 h2 b1]} building:3{waiting for materials supply=false} cargo=[{ "colonist_id": "Colonist0", "cargo_id": "cargo:2", "item_type_id": "wood.log", "count": 2 }, { "colonist_id": "Colonist1", "cargo_id": "", "item_type_id": "", "count": 0 }]
+[WATCH bench_supply@600] Colonist0{idle job= key= reason=work target ended prio[m4 r0 c3 h2 b1]} Colonist1{working job=chop key=chop:-10,18 reason= prio[m4 r0 c3 h2 b1]} building:3{waiting for materials supply=false} cargo=[{ "colonist_id": "Colonist0", "cargo_id": "cargo:3", "item_type_id": "wood.log", "count": 10 }, { "colonist_id": "Colonist1", "cargo_id": "", "item_type_id": "", "count": 0 }]
+[PASS] bench_materials_arrive { "wood.log": 6 }
+[WATCH bench_build@300] Colonist0{working job=build key=build:building:3 reason= prio[m4 r0 c3 h2 b1]} Colonist1{working job=chop key=chop:-12,20 reason= prio[m4 r0 c3 h2 b1]} building:3{building supply=true} cargo=[{ "colonist_id": "Colonist0", "cargo_id": "cargo:3", "item_type_id": "wood.log", "count": 6 }, { "colonist_id": "Colonist1", "cargo_id": "", "item_type_id": "", "count": 0 }]
+[WATCH bench_build@600] Colonist0{working job=build key=build:building:3 reason= prio[m4 r0 c3 h2 b1]} Colonist1{working job=chop key=chop:-11,24 reason= prio[m4 r0 c3 h2 b1]} building:3{building supply=true} cargo=[{ "colonist_id": "Colonist0", "cargo_id": "cargo:3", "item_type_id": "wood.log", "count": 6 }, { "colonist_id": "Colonist1", "cargo_id": "", "item_type_id": "", "count": 0 }]
+[WATCH bench_build@900] Colonist0{working job=build key=build:building:3 reason= prio[m4 r0 c3 h2 b1]} Colonist1{working job=chop key=chop:-11,26 reason= prio[m4 r0 c3 h2 b1]} building:3{building supply=true} cargo=[{ "colonist_id": "Colonist0", "cargo_id": "cargo:3", "item_type_id": "wood.log", "count": 6 }, { "colonist_id": "Colonist1", "cargo_id": "", "item_type_id": "", "count": 0 }]
+[PASS] bench_finished fraction=1.00
+[PASS] research_started_by_key seconds=1.00
+[PASS] save_toast_shown Saved / 
+[PASS] save_written default
+[PASS] run_completed every step ran
+[MVP03_ACCEPT_RESULT] ok=true passed=31/31 mode=full
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 69 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

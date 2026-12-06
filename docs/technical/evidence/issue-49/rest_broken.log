@@ -1,0 +1,23 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+ERROR: [WorldSave:rest_broken] load failed: colony_state is invalid: energy.values[0] is outside 0..100
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:346)
+       [1] load_world (res://scripts/world/world_save.gd:480)
+       [2] _bind_initial_session (res://scripts/dev/colony_exploration.gd:400)
+       [3] _ready (res://scripts/dev/colony_exploration.gd:355)
+ERROR: [ColonyExploration] world not started, save slot could not be loaded: colony_state is invalid: energy.values[0] is outside 0..100
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _enter_load_failure (res://scripts/dev/colony_exploration.gd:478)
+       [1] _bind_initial_session (res://scripts/dev/colony_exploration.gd:402)
+       [2] _ready (res://scripts/dev/colony_exploration.gd:355)
+[PASS] broken_energy_rejected  (colony_state is invalid: energy.values[0] is outside 0..100)
+[PASS] broken_error_names_energy  (colony_state is invalid: energy.values[0] is outside 0..100)
+[PASS] broken_save_blocked  (save_blocked=true)
+[PASS] broken_file_is_not_overwritten  ([["Colonist0",999.0],["Colonist1",36.9991666666667]])
+[REST_BROKEN] total=4 failed=0 ok=true
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)

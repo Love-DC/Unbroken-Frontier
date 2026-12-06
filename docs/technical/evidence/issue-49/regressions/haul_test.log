@@ -1,0 +1,42 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] int_world_started fresh world
+[PASS] int_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] int_pile_seeded 7 logs at (9, 9) -> { "ok": true, "added": ["s:0:0:297:wood.log:1"], "count": 7, "total": 7 }
+[PASS] int_pickup_happened carried=7
+[PASS] int_ground_emptied_on_pickup pile is empty once carried
+[PASS] int_interrupted_keeps_cargo carried=7 expected=7
+[PASS] int_conserved_after_interrupt ground=0 carried=7 delivered=0 total=7 expected=7
+[PASS] int_blueprint_not_supplied_yet the trip was interrupted, so the site may only be short
+[PASS] haul_world_started fresh world
+[PASS] haul_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] haul_hauling_enabled priority 1
+[PASS] haul_pile_seeded 10 logs at (9, 6) -> { "ok": true, "added": ["s:0:0:201:wood.log:1"], "count": 10, "total": 10 }
+[PASS] haul_pickup_happened carried=10
+[HAULDBG] delivered=true note=delivered 2 wood.log to building:1 claim= fails=0 cargo={ "cargo_id": "cargo:1", "item_type_id": "wood.log", "count": 8 }
+[PASS] haul_materials_delivered delivered=2
+[PASS] haul_site_is_supplied bill is complete
+[PASS] haul_blueprint_still_a_blueprint shipping materials does not finish the build
+[PASS] haul_pile_fully_picked_up ground=0
+[PASS] haul_partial_load_stays_carried carried=8 expected=8
+[PASS] haul_conserved ground=0 carried=8 delivered=2 total=10 expected=10
+[PASS] haul_priority_is_visible_in_the_report { "rows": [{ "id": "building:1", "type": "wood_wall", "bill": { "wood.log": 2 }, "delivered": { "wood.log": 2 }, "missing": {  }, "supplied": true, "construction": 0.0 }], "delivered_total": 2 }
+[PASS] persist_save_ok 
+[PASS] persist_load_ok 
+[PASS] persist_delivered_restored before=2 after=2
+[PASS] persist_cargo_restored before=8 after=8
+[PASS] persist_conserved total=10 expected=10
+[PASS] persist_site_still_supplied supply state survives the round trip
+[PASS] atomic_control_is_complete { "ok": true, "id": "building:2", "error": "" }
+[PASS] atomic_complete_site_refuses_delivery { "ok": false, "accepted": 0, "error": "building \'building:2\' is already complete" }
+[PASS] atomic_refusal_keeps_cargo carried=8
+[PASS] atomic_overfill_refused { "ok": false, "accepted": 0, "error": "building \'building:1\' already has enough \'wood.log\'" }
+[PASS] atomic_overfill_keeps_the_bill still exactly the bill
+[MVP03B_HAUL_RESULT] ok=true passed=31/31 mode=full
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 22 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
