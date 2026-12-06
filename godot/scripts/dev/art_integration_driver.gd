@@ -1,5 +1,7 @@
 extends Node
 
+const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
+
 ## Issue #33 verification driver.
 ##
 ## Modes (pass with `-- --uf-art-mode=...`):
@@ -591,9 +593,10 @@ func _reveal_corridor(world: Node, camera: Camera2D) -> void:
 # --------------------------------------------------------------------- helpers
 
 func _finish() -> void:
-	var code: int = 0 if _failed == 0 else 2
+	var code: int = RegressionResultScript.finish(
+		_passed + _failed, _passed, _failed, _failed == 0)
 	print("[ART_RESULT] mode=%s ok=%s passed=%d failed=%d exit=%d head=%s" % [
-		_mode, str(_failed == 0), _passed, _failed, code, _head,
+		_mode, str(code == 0), _passed, _failed, code, _head,
 	])
 	await _wait_frames(60)
 	get_tree().quit(code)
