@@ -1,0 +1,109 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[PASS] formal_scene_loaded res://scenes/game/colony_world.tscn
+[PASS] player_hud_bound HUD script
+[PASS] world_streamed chunk 0,0
+[PASS] architect_closed_after_seed closed
+[PASS] found_visible_tree tree at (12, 9)
+[PASS] found_empty_walkable_tile empty tile at (0, 0)
+[UX01_VIEWPORT] size=(1280.0, 720.0) graphical=true
+[PASS] colonist_click_selects_command_actor Colonist0
+[PASS] colonist_is_inspect_target colonist
+[PASS] colonist_inspection_is_visible Inspect: Colonist | Command actor: Colonist0 | Tile: 1,1 | Colonist: Colonist0
+[PASS] building_inspected building
+[PASS] building_inspection_names_type Wood Wall
+[PASS] actor_kept_when_inspecting_building Colonist0
+[PASS] blueprint_inspected blueprint
+[PASS] actor_kept_when_inspecting_blueprint Colonist0
+[PASS] ground_item_inspected item
+[PASS] ground_item_shows_type_and_count Inspect: Ground items | Command actor: Colonist0 | Tile: 9,9 | On the ground here: 3 wood
+[PASS] actor_kept_when_inspecting_item Colonist0
+[PASS] tile_inspected tile
+[PASS] tile_inspection_is_player_facing Inspect: Tile | Command actor: Colonist0 | Tile: 0,0 | Ground: normal | Open ground
+[PASS] actor_kept_when_inspecting_tile Colonist0
+[PASS] dynamic_item_start Inspect: Ground items | Command actor: Colonist0 | Tile: 9,9 | On the ground here: 3 wood
+[PASS] ground_item_count_updates_live Inspect: Ground items | Command actor: Colonist0 | Tile: 9,9 | On the ground here: 5 wood
+[PASS] dynamic_ore_start Inspect: Ore | Command actor: Colonist0 | Tile: 4,4 | Iron vein   12 left
+[PASS] ore_remaining_updates_live Inspect: Ore | Command actor: Colonist0 | Tile: 4,4 | Iron vein   7 left
+[PASS] dynamic_blueprint_identified building:2
+[PASS] blueprint_materials_update_live Inspect: Building | Command actor: Colonist0 | Tile: 7,6 | Building: Wood Wall | Blueprint | 2/2 wood   0%   Under construction
+[PASS] blueprint_progress_updates_live Inspect: Building | Command actor: Colonist0 | Tile: 7,6 | Building: Wood Wall | Blueprint | 2/2 wood   25%   Under construction
+[PASS] finished_building_shows_finished Inspect: Building | Command actor: Colonist0 | Tile: 7,6 | Building: Wood Wall | Finished
+[PASS] demolished_building_clears_inspection target={  } panel=
+[PASS] colonist_card_readable [P: (16.0, 533.0), S: (444.0, 135.0)]
+[PASS] inspect_panel_readable [P: (16.0, 386.0), S: (384.0, 130.0)]
+[PASS] inspect_panel_stacks_above_colonist_card card=[P: (16.0, 533.0), S: (444.0, 135.0)] inspect=[P: (16.0, 386.0), S: (384.0, 130.0)]
+[PASS] inspect_panel_inside_viewport view=[P: (0.0, 0.0), S: (1280.0, 720.0)] inspect=[P: (16.0, 386.0), S: (384.0, 130.0)]
+[PASS] layout_no_overlap_at_6_6 card=[P: (16.0, 533.0), S: (444.0, 135.0)] inspect=[P: (16.0, 360.0), S: (384.0, 156.0)]
+[PASS] layout_no_overlap_at_9_9 card=[P: (16.0, 533.0), S: (444.0, 135.0)] inspect=[P: (16.0, 386.0), S: (384.0, 130.0)]
+[PASS] layout_no_overlap_at_0_0 card=[P: (16.0, 533.0), S: (444.0, 135.0)] inspect=[P: (16.0, 360.0), S: (384.0, 156.0)]
+[PASS] single_action_menu_compact [P: (651.9999, 372.0), S: (150.0, 86.0)]
+[PASS] multi_action_menu_grows_with_content single=[P: (651.9999, 372.0), S: (150.0, 86.0)] multi=[P: (651.9999, 371.9999), S: (269.0, 144.0)]
+[PASS] multi_action_menu_fits_viewport view=[P: (0.0, 0.0), S: (1280.0, 720.0)] multi=[P: (651.9999, 371.9999), S: (269.0, 144.0)]
+[PASS] menu_clamped_at_viewport_edge view=[P: (0.0, 0.0), S: (1280.0, 720.0)] menu=[P: (1007.0, 572.0), S: (269.0, 144.0)]
+[PASS] context_query_is_read_only claims and ore unchanged
+[PASS] context_query_lists_mine 1
+[PASS] ore_menu_opened mine
+[PASS] ore_menu_has_real_button [{ "id": "mine", "label": "Mine" }]
+[PASS] mine_executed_through_existing_command Colonist0
+[PASS] item_menu_lists_pickup [{ "id": "pickup", "label": "Pick up" }]
+[PASS] pickup_executed_through_existing_command Colonist0
+[PASS] bench_menu_lists_research [{ "id": "research", "label": "Start next research" }, { "id": "demolish", "label": "Demolish" }]
+[PASS] building_menu_lists_demolish [{ "id": "research", "label": "Start next research" }, { "id": "demolish", "label": "Demolish" }]
+[PASS] research_executed_through_existing_command work_kind=research
+[PASS] tree_menu_has_no_chop_action []
+[PASS] tree_menu_explains_automatic_chopping ["Trees and plants follow the chopping work; there is no direct order"]
+[PASS] wall_menu_lists_demolish [{ "id": "demolish", "label": "Demolish" }]
+[PASS] demolish_executed_through_existing_command wall removed
+[PASS] isolation_menu_opened bench
+[PASS] menu_consumes_keyboard_and_mouse_input before={ "claims": "{\"research:deep_drilling\":\"Colonist0\"}", "buildings": "[\"building:3\"]", "research": "{\"available\":[\"deep_drilling\"],\"progress\":{\"deep_drilling\":{\"fraction\":0.0,\"required\":3.0,\"seconds\":0.0,\"unlocked\":false},\"ground_penetrating_scanner\":{\"fraction\":0.0,\"required\":4.0,\"seconds\":0.0,\"unlocked\":false}},\"unlocked\":[]}", "profiles": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\"],\"members\":2,\"name\":\"Default\",\"policy\":{}}]", "work": "[[\"Colonist0\",\"research\",\"building:3\",\"(10, 7)\",true],[\"Colonist1\",\"\",\"\",\"(2, 3)\",false]]", "selected": "Colonist0", "architect": "{\"active\":false,\"categories\":[\"structure\",\"function\"],\"category\":\"structure\",\"category_label\":\"Structure\",\"last_error\":\"\",\"last_placed_id\":\"building:2\",\"rows\":[{\"blocks_movement\":false,\"cost\":\"3 wood  5s\",\"label\":\"Wood Door\",\"seconds\":5.0,\"type_id\":\"wood_door\"},{\"blocks_movement\":true,\"cost\":\"2 wood  4s\",\"label\":\"Wood Wall\",\"seconds\":4.0,\"type_id\":\"wood_wall\"}],\"selected\":{\"blocks_movement\":false,\"cost\":\"3 wood  5s\",\"label\":\"Wood Door\",\"seconds\":5.0,\"type_id\":\"wood_door\"},\"selected_index\":0,\"state\":\"closed\",\"status\":\"\",\"type_id\":\"\"}", "camera": "(168.0, 104.0)|5.0", "save": "none", "roster": "false", "guide": "false" } after={ "claims": "{\"research:deep_drilling\":\"Colonist0\"}", "buildings": "[\"building:3\"]", "research": "{\"available\":[\"deep_drilling\"],\"progress\":{\"deep_drilling\":{\"fraction\":0.0,\"required\":3.0,\"seconds\":0.0,\"unlocked\":false},\"ground_penetrating_scanner\":{\"fraction\":0.0,\"required\":4.0,\"seconds\":0.0,\"unlocked\":false}},\"unlocked\":[]}", "profiles": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\"],\"members\":2,\"name\":\"Default\",\"policy\":{}}]", "work": "[[\"Colonist0\",\"research\",\"building:3\",\"(10, 7)\",true],[\"Colonist1\",\"\",\"\",\"(2, 3)\",false]]", "selected": "Colonist0", "architect": "{\"active\":false,\"categories\":[\"structure\",\"function\"],\"category\":\"structure\",\"category_label\":\"Structure\",\"last_error\":\"\",\"last_placed_id\":\"building:2\",\"rows\":[{\"blocks_movement\":false,\"cost\":\"3 wood  5s\",\"label\":\"Wood Door\",\"seconds\":5.0,\"type_id\":\"wood_door\"},{\"blocks_movement\":true,\"cost\":\"2 wood  4s\",\"label\":\"Wood Wall\",\"seconds\":4.0,\"type_id\":\"wood_wall\"}],\"selected\":{\"blocks_movement\":false,\"cost\":\"3 wood  5s\",\"label\":\"Wood Door\",\"seconds\":5.0,\"type_id\":\"wood_door\"},\"selected_index\":0,\"state\":\"closed\",\"status\":\"\",\"type_id\":\"\"}", "camera": "(168.0, 104.0)|5.0", "save": "none", "roster": "false", "guide": "false" } open=true
+[PASS] menu_esc_still_consumes_input after={ "claims": "{\"research:deep_drilling\":\"Colonist0\"}", "buildings": "[\"building:3\"]", "research": "{\"available\":[\"deep_drilling\"],\"progress\":{\"deep_drilling\":{\"fraction\":0.0,\"required\":3.0,\"seconds\":0.0,\"unlocked\":false},\"ground_penetrating_scanner\":{\"fraction\":0.0,\"required\":4.0,\"seconds\":0.0,\"unlocked\":false}},\"unlocked\":[]}", "profiles": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\"],\"members\":2,\"name\":\"Default\",\"policy\":{}}]", "work": "[[\"Colonist0\",\"research\",\"building:3\",\"(10, 7)\",true],[\"Colonist1\",\"\",\"\",\"(2, 3)\",false]]", "selected": "Colonist0", "architect": "{\"active\":false,\"categories\":[\"structure\",\"function\"],\"category\":\"structure\",\"category_label\":\"Structure\",\"last_error\":\"\",\"last_placed_id\":\"building:2\",\"rows\":[{\"blocks_movement\":false,\"cost\":\"3 wood  5s\",\"label\":\"Wood Door\",\"seconds\":5.0,\"type_id\":\"wood_door\"},{\"blocks_movement\":true,\"cost\":\"2 wood  4s\",\"label\":\"Wood Wall\",\"seconds\":4.0,\"type_id\":\"wood_wall\"}],\"selected\":{\"blocks_movement\":false,\"cost\":\"3 wood  5s\",\"label\":\"Wood Door\",\"seconds\":5.0,\"type_id\":\"wood_door\"},\"selected_index\":0,\"state\":\"closed\",\"status\":\"\",\"type_id\":\"\"}", "camera": "(168.0, 104.0)|5.0", "save": "none", "roster": "false", "guide": "false" }
+[PASS] middle_drag_probe_is_sensitive pos (8.0, 8.0) -> (-4.0, 0.0)
+[PASS] button_leak_menu_opened bench
+[PASS] button_leak_rows_present 2
+[UX01_BTN] hit_test=gui view=(1280.0, 720.0) button=[P: (667.9999, 387.9999), S: (237.0, 54.0)] centre=(786.4999, 414.9999) menu=[P: (651.9999, 371.9999), S: (269.0, 144.0)]
+[PASS] button_centre_is_inside_button_rect centre=(786.4999, 414.9999) button=[P: (667.9999, 387.9999), S: (237.0, 54.0)] menu=[P: (651.9999, 371.9999), S: (269.0, 144.0)]
+[PASS] button_centre_is_real_gui_hit Action_research
+[PASS] button_middle_drag_does_not_pan_camera pos (168.0, 104.0) -> (168.0, 104.0) zoom 5.0 -> 5.0
+[PASS] button_middle_drag_keeps_menu_open still open
+[PASS] button_middle_press_does_not_start_camera_drag dragging=false
+[PASS] button_wheel_and_rmb_mmb_keep_menu_open still open
+[FAIL] button_wheel_and_rmb_mmb_do_not_change_world before={ "claims": "{\"research:deep_drilling\":\"Colonist0\"}", "buildings": "[\"building:3\"]", "research": "{\"available\":[\"deep_drilling\"],\"progress\":{\"deep_drilling\":{\"fraction\":0.0,\"required\":3.0,\"seconds\":0.0,\"unlocked\":false},\"ground_penetrating_scanner\":{\"fraction\":0.0,\"required\":4.0,\"seconds\":0.0,\"unlocked\":false}},\"unlocked\":[]}", "profiles": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\"],\"members\":2,\"name\":\"Default\",\"policy\":{}}]", "work": "[[\"Colonist0\",\"research\",\"building:3\",\"(10, 7)\",true],[\"Colonist1\",\"\",\"\",\"(2, 3)\",false]]", "selected": "Colonist0", "architect": "{\"active\":false,\"categories\":[\"structure\",\"function\"],\"category\":\"structure\",\"category_label\":\"Structure\",\"last_error\":\"\",\"last_placed_id\":\"building:2\",\"rows\":[{\"blocks_movement\":false,\"cost\":\"3 wood  5s\",\"label\":\"Wood Door\",\"seconds\":5.0,\"type_id\":\"wood_door\"},{\"blocks_movement\":true,\"cost\":\"2 wood  4s\",\"label\":\"Wood Wall\",\"seconds\":4.0,\"type_id\":\"wood_wall\"}],\"selected\":{\"blocks_movement\":false,\"cost\":\"3 wood  5s\",\"label\":\"Wood Door\",\"seconds\":5.0,\"type_id\":\"wood_door\"},\"selected_index\":0,\"state\":\"closed\",\"status\":\"\",\"type_id\":\"\"}", "camera": "(168.0, 104.0)|5.0", "save": "none", "roster": "false", "guide": "false" } after={ "claims": "{\"research:deep_drilling\":\"Colonist0\"}", "buildings": "[\"building:3\"]", "research": "{\"available\":[\"deep_drilling\"],\"progress\":{\"deep_drilling\":{\"fraction\":0.0,\"required\":3.0,\"seconds\":0.0,\"unlocked\":false},\"ground_penetrating_scanner\":{\"fraction\":0.0,\"required\":4.0,\"seconds\":0.0,\"unlocked\":false}},\"unlocked\":[]}", "profiles": "[{\"id\":\"work_profile_1\",\"member_ids\":[\"Colonist0\",\"Colonist1\"],\"members\":2,\"name\":\"Default\",\"policy\":{}}]", "work": "[[\"Colonist0\",\"research\",\"building:3\",\"(10, 7)\",true],[\"Colonist1\",\"\",\"\",\"(2, 3)\",false]]", "selected": "Colonist0", "architect": "{\"active\":false,\"categories\":[\"structure\",\"function\"],\"category\":\"structure\",\"category_label\":\"Structure\",\"last_error\":\"\",\"last_placed_id\":\"building:2\",\"rows\":[{\"blocks_movement\":false,\"cost\":\"3 wood  5s\",\"label\":\"Wood Door\",\"seconds\":5.0,\"type_id\":\"wood_door\"},{\"blocks_movement\":true,\"cost\":\"2 wood  4s\",\"label\":\"Wood Wall\",\"seconds\":4.0,\"type_id\":\"wood_wall\"}],\"selected\":{\"blocks_movement\":false,\"cost\":\"3 wood  5s\",\"label\":\"Wood Door\",\"seconds\":5.0,\"type_id\":\"wood_door\"},\"selected_index\":0,\"state\":\"closed\",\"status\":\"\",\"type_id\":\"\"}", "camera": "(141.1417, 93.91667)|2.60869574546814", "save": "none", "roster": "false", "guide": "false" }
+[FAIL] button_wheel_does_not_zoom_camera zoom 5.0 -> 2.60869574546814 pos (168.0, 104.0) -> (141.1417, 93.91667)
+[PASS] second_colonist_selected actor=Colonist1 predicted=colonist#Colonist1 screen=(640.0, 360.0) pos=(136.0, 72.0)
+[PASS] esc_closes_menu Esc
+[PASS] esc_does_not_leak_commands no world change
+[PASS] menu_reopened_for_outside_click bench
+[PASS] outside_click_closes_menu outside
+[PASS] outside_click_does_not_select_or_move no order leaked
+[PASS] empty_ground_right_click_still_moves moved=true target=(0, 0) kind=tile visible=true walkable=true actor=Colonist1 nav={ "ok": true, "status": "ok", "path": [(8, 4), (7, 3), (6, 2), (5, 1), (4, 0), (3, 0), (2, 0), (1, 0), (0, 0)], "cost": 9.65685424949238, "expanded": 9, "elapsed_ms": 1, "reason": "path found", "start": (8, 4), "goal": (0, 0), "path_length": 9 }
+[PASS] manual_move_is_player_facing 2 colonists   1 building | Research: Deep Drilling 0% | Colonist1  -  Idle | Identity: Default | Food 100% | Energy 100% | nothing to do right now | Jobs: all off | Finished bench: R starts the next research; X demolishes | Inspect: Colonist | Command actor: Colonist1 | Tile: 8,4 | Colonist: Colonist1
+[PASS] fogged_tile_is_unexplored 0
+[PASS] fogged_inspection_reveals_no_live_details Inspect: Tile | Command actor: Colonist1 | Tile: 15,15 | Not currently visible - no live details
+[PASS] fogged_tile_has_no_mine_action []
+[PASS] fogged_tile_has_no_move_leak selected=1 before=true after=true
+[PASS] zh_cn_menu_renders actions=[{ "id": "research", "label": "Start next research" }, { "id": "demolish", "label": "Demolish" }] buttons=["开始下一项研究", "拆除"]
+[PASS] zh_cn_inspection_renders 检查：建造中 | 命令执行者：Colonist1 | 地块：10,6 | 建筑：研究台 | 已完成
+[PASS] en_inspection_renders Inspect: Building | Command actor: Colonist1 | Tile: 10,6 | Building: Research Bench | Finished
+[PASS] gui_mine_menu_opened mine
+[PASS] gui_mine_button_pressed_signal Button.pressed fired
+[PASS] gui_real_click_starts_mining Colonist0
+[PASS] gui_research_button_pressed_signal Button.pressed fired
+[PASS] gui_real_click_starts_research research
+[PASS] gui_menu_blocks_x_r_f5 world unchanged
+[PASS] gui_esc_closes_menu_without_action closed and unchanged
+[PASS] gui_real_clicks_only_issued_menu_actions selected=Colonist0 buildings=["building:3"]
+[PASS] gui_snapshot_captured 11 fields
+[PASS] target_chunk_unloaded camera moved far away
+[PASS] unloaded_inspection_is_safe tile
+[PASS] reloaded_tile_inspection_is_player_facing Inspect: Tile | Command actor: Colonist0 | Tile: 0,0 | Ground: normal | Open ground
+[PASS] run_completed every step ran
+[UX01_RESULT] ok=false passed=94/96 mode=full
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 33 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

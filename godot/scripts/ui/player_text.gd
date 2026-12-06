@@ -50,7 +50,7 @@ const GUIDE_STEPS: Array = [
 	{"id": "move", "action": "move", "title": "Look around and move",
 		"detail": "WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist."},
 	{"id": "mine", "action": "mine", "title": "Mine visible ore",
-		"detail": "Right click a visible ore patch to order mining. Trees are felled automatically by the chopping job."},
+		"detail": "Right click visible ore and choose Mine from the menu. Trees are felled automatically by the chopping job."},
 	{"id": "priority", "action": "priority", "title": "Set work priorities",
 		"detail": "0-4 sets mining priority, Shift+0-4 research. H and C toggle hauling and construction for the selected colonist."},
 	{"id": "blueprint", "action": "blueprint", "title": "Place a blueprint",
@@ -304,8 +304,8 @@ static func guide_action(index: int) -> String:
 ## a tree is NOT a chop command.
 static func help_lines() -> Array:
 	var keys: Array = [
-		"LMB: select a colonist",
-		"RMB: mine visible ore, pick up a visible pile, or move",
+		"LMB: inspect object / select a colonist",
+		"RMB: open context actions on objects; right click open ground to move",
 		"B: Architect menu - 1-9 pick, Tab category, Enter choose",
 		"X: demolish the building under the cursor",
 		"R: next research at the bench under the cursor",
@@ -344,9 +344,9 @@ static func context_hint(ctx: Dictionary) -> String:
 			return _t("X demolishes the building under the cursor")
 		return _t("No colonist selected - left click one first")
 	if bool(ctx.get("ore", false)):
-		return _t("Right click visible ore to mine")
+		return _t("Right click visible ore, then choose Mine")
 	if bool(ctx.get("ground", false)):
-		return _t("Right click the pile to pick it up")
+		return _t("Right click the pile, then choose Pick up")
 	if bool(ctx.get("bench", false)):
 		return _bench_hint(ctx, true)
 	if bool(ctx.get("building", false)):
@@ -371,6 +371,92 @@ static func _bench_hint(ctx: Dictionary, selected: bool) -> String:
 	if not selected:
 		return _t("Finished bench: select a colonist, then R starts research; X demolishes")
 	return _t("Finished bench: R starts the next research; X demolishes")
+
+
+## UX-01 inspection panel. The controller supplies a read-only projection; this
+## function only names facts. A fogged target stops before any live detail is
+## formatted, so an unexplored cell can never name its ore, pile or building.
+static func inspection_lines(target: Dictionary) -> String:
+	var kind: String = str(target.get("kind", "tile"))
+	var tile: Vector2i = target.get("tile", Vector2i.ZERO)
+	var actor: String = str(target.get("actor_id", ""))
+	var lines: Array = [
+		_t("Inspect: %s") % inspect_kind(kind),
+		_t("Command actor: %s") % (actor if actor != "" else _t("none")),
+		_t("Tile: %d,%d") % [tile.x, tile.y],
+	]
+	if not bool(target.get("visible", false)):
+		lines.append(_t("Not currently visible - no live details"))
+		return "\n".join(lines)
+	match kind:
+		"colonist":
+			lines.append(_t("Colonist: %s") % str(target.get("id", "")))
+		"building":
+			lines.append(_t("Building: %s") % building_name(str(target.get("type", ""))))
+			var row: Dictionary = {
+				"bill": target.get("bill", {}),
+				"delivered": target.get("delivered", {}),
+				"construction": float(target.get("construction", 0.0)),
+				"status": str(target.get("status", "")),
+			}
+			if str(target.get("state", "")) == "complete":
+				lines.append(_t("Finished"))
+			else:
+				lines.append(_t("Blueprint"))
+				lines.append(site_detail(row))
+		"item":
+			lines.append(ground_line(target.get("items", []) as Array))
+		"ore":
+			var ore_name: String = _t("Copper vein") if int(target.get("ore_id", 0)) == 2 \
+				else _t("Iron vein")
+			lines.append(_t("%s   %d left") % [ore_name, int(target.get("remaining", 0))])
+		"tree":
+			lines.append(_t("Tree   growth %d") % int(target.get("growth", 0)))
+		"plant":
+			lines.append(_t("Plant life"))
+		_:
+			lines.append(_t("Ground: %s") % str(target.get("terrain_kind", "normal")))
+			if bool(target.get("walkable", false)):
+				lines.append(_t("Open ground"))
+	return "\n".join(lines)
+
+
+static func inspect_kind(kind: String) -> String:
+	match kind:
+		"colonist":
+			return _t("Colonist")
+		"building":
+			return _t("Building")
+		"item":
+			return _t("Ground items")
+		"ore":
+			return _t("Ore")
+		"tree":
+			return _t("Tree")
+		"plant":
+			return _t("Plant")
+		_:
+			return _t("Tile")
+
+
+## Short reason lines under the context menu. No invented action is shown; these
+## explain why a real one was withheld.
+static func context_note(reason: String) -> String:
+	var raw: String = reason.strip_edges()
+	if raw == "":
+		return ""
+	var lower: String = raw.to_lower()
+	if lower.contains("no colonist selected"):
+		return _t("Select a colonist first")
+	if lower.contains("out of sight"):
+		return _t("Not currently visible")
+	if lower.contains("no route") or lower.contains("no path"):
+		return _t("There is no route to that target")
+	if lower.contains("no direct action"):
+		return _t("No direct action here")
+	if lower.contains("chopping work"):
+		return _t("Trees are felled automatically by the chopping work")
+	return feedback(raw)
 
 
 ## Player-facing feedback for a refused action. Exact keys are translated; a

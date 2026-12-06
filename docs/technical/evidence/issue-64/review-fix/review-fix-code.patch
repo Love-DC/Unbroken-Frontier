@@ -1,0 +1,745 @@
+diff --git a/godot/scripts/dev/colony_exploration.gd b/godot/scripts/dev/colony_exploration.gd
+index 224c77f..028fd0e 100644
+--- a/godot/scripts/dev/colony_exploration.gd
++++ b/godot/scripts/dev/colony_exploration.gd
+@@ -2902,8 +2902,103 @@ func command_selected_at(world_pos: Vector2) -> String:
+ ## below is a read-only projection. The only functions that change the world are
+ ## the execute_* entry points, which call the existing command methods again.
+ 
++## UX-01 review fix: the HUD calls this on every refresh, so the projection is
++## rebuilt from the authoritative stores instead of returning the dictionary
++## copied at click time. `_inspect_target` now holds only a stable identity
++## (object id / world tile); quantities, construction state and fog visibility
++## are re-read here. A target that no longer exists returns {}, which makes the
++## HUD drop the panel instead of showing a finished/demolished object forever.
+ func inspect_target() -> Dictionary:
+-	return _inspect_target.duplicate(true)
++	if _inspect_target.is_empty():
++		return {}
++	var spec: Dictionary = _inspect_target
++	var kind: String = str(spec.get("kind", "tile"))
++	var tile: Vector2i = spec.get("tile", Vector2i.ZERO)
++	var id: String = str(spec.get("id", ""))
++	var visible_now: bool = tile_state(tile) == ExplorationScript.VISIBLE
++	var target: Dictionary = {
++		"kind": kind,
++		"id": id,
++		"tile": tile,
++		"visible": visible_now,
++		"actor_id": selected_colonist_id(),
++		"world_pos": spec.get("world_pos", ExplorationScript.tile_center_world(tile)),
++	}
++	match kind:
++		"colonist":
++			var chosen: Object = null
++			for colonist_v in _colonists:
++				var colonist: Object = colonist_v as Object
++				if colonist == null or not is_instance_valid(colonist):
++					continue
++				if str(colonist.get("stable_id")) == id:
++					chosen = colonist
++					break
++			if chosen == null:
++				return {}
++			target["tile"] = chosen.call("world_tile")
++			target["world_pos"] = (chosen as Node2D).global_position
++			target["visible"] = true
++		"building":
++			if colony == null:
++				return {}
++			var record: Dictionary = colony.call("get_building", id)
++			if record.is_empty() or not _building_visible(record):
++				return {}
++			target["type"] = str(record.get("type", ""))
++			target["state"] = str(record.get("state", ""))
++			target["status"] = "complete" if str(record.get("state", "")) == "complete" else "building"
++			target["bill"] = colony.call("build_materials", id)
++			target["delivered"] = colony.call("delivered_of", id)
++			target["construction"] = float(colony.call("construction_fraction", id))
++		"item":
++			if not visible_now:
++				return target
++			var painted: Array = _painted_item_types(tile)
++			if painted.is_empty():
++				return {}
++			target["item_types"] = painted
++			target["items"] = _ground_item_counts(tile, painted)
++		"ore":
++			if not visible_now:
++				return target
++			if not _painted_vein_at(tile) or not is_mineable_ore(tile):
++				return {}
++			var ore: Dictionary = surface_ore_info(tile)
++			target["ore_id"] = int(ore.get("ore_id", 0))
++			target["remaining"] = int(ore.get("remaining", 0))
++		"tree":
++			if not visible_now:
++				return target
++			if not _painted_tree_at(tile):
++				return {}
++			var tree: Dictionary = tree_info(tile)
++			if not bool(tree.get("available", false)) or int(tree.get("tree_id", 0)) == 0:
++				return {}
++			target["tree_id"] = int(tree.get("tree_id", 0))
++			target["growth"] = int(tree.get("growth", 0))
++		"plant":
++			if not visible_now:
++				return target
++			if _plant_view == null or not _plant_view.has_method("rendered_plant_atlas"):
++				return {}
++			var plant_kind: String = str(_plant_view.call("plant_kind",
++				int(_plant_view.call("rendered_plant_atlas", tile))))
++			if plant_kind == "none" or plant_kind.begins_with("dim_"):
++				return {}
++		_:
++			# Tile: re-read the terrain every refresh so an unloaded/reloaded
++			# chunk cannot leave a stale atlas name in the panel.
++			if visible_now:
++				var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(tile))
++				if data != null and data.has_method("get_terrain_at"):
++					target["terrain"] = int(data.call("get_terrain_at",
++						ChunkCoordsScript.world_to_local_tile(tile)))
++				target["walkable"] = is_tile_walkable(tile)
++				if _view != null and _view.has_method("rendered_atlas"):
++					target["terrain_kind"] = str(_view.call("atlas_kind",
++						int(_view.call("rendered_atlas", tile))))
++	return target
+ 
+ 
+ func context_target() -> Dictionary:
+@@ -3065,7 +3160,16 @@ func inspect_at_screen(screen_pos: Vector2) -> Dictionary:
+ 	if str(hit.get("kind", "")) == "colonist" and int(hit.get("index", -1)) >= 0:
+ 		select_colonist(int(hit["index"]))
+ 	hit["actor_id"] = selected_colonist_id()
+-	_inspect_target = hit
++	# Store identity only. inspect_target() rebuilds the live projection from
++	# this spec on each HUD refresh, so the panel follows quantities, ore
++	# remaining, construction progress and fog changes without another click.
++	_inspect_target = {
++		"kind": str(hit.get("kind", "tile")),
++		"id": str(hit.get("id", "")),
++		"tile": hit.get("tile", Vector2i.ZERO),
++		"visible": bool(hit.get("visible", false)),
++		"world_pos": hit.get("world_pos", Vector2.ZERO),
++	}
+ 	_record_player_action("inspect")
+ 	if _hud != null and _hud.has_method("refresh_now"):
+ 		_hud.call("refresh_now")
+diff --git a/godot/scripts/dev/ux01_driver.gd b/godot/scripts/dev/ux01_driver.gd
+index 480c3e8..2b09ac6 100644
+--- a/godot/scripts/dev/ux01_driver.gd
++++ b/godot/scripts/dev/ux01_driver.gd
+@@ -40,6 +40,10 @@ var _hud: Object = null
+ var _is_proxy: bool = false
+ var _tree_tile: Vector2i = Vector2i(-1, -1)
+ var _empty_tile: Vector2i = Vector2i(-1, -1)
++## A headless window is 64x64, so GUI Buttons cannot be hit there. Graphical
++## runs additionally exercise the real `pressed` signal with mouse events.
++var _graphical: bool = false
++var _window_size: Vector2i = Vector2i.ZERO
+ 
+ 
+ func _ready() -> void:
+@@ -48,6 +52,10 @@ func _ready() -> void:
+ 			_mode = str(arg.trim_prefix("--uf-ux01-mode="))
+ 		elif arg.begins_with("--uf-ux01-shot-prefix="):
+ 			_shot_prefix = str(arg.trim_prefix("--uf-ux01-shot-prefix="))
++		elif arg.begins_with("--uf-ux01-window="):
++			var parts: PackedStringArray = str(arg.trim_prefix("--uf-ux01-window=")).split("x")
++			if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
++				_window_size = Vector2i(parts[0].to_int(), parts[1].to_int())
+ 	_report["mode"] = _mode
+ 	call_deferred("_dispatch")
+ 
+@@ -60,8 +68,12 @@ func _dispatch() -> void:
+ 		proxy.set("_is_proxy", true)
+ 		proxy.set("_mode", _mode)
+ 		proxy.set("_shot_prefix", _shot_prefix)
++		proxy.set("_window_size", _window_size)
+ 		get_tree().root.add_child(proxy)
+ 		return
++	if DisplayServer.get_name() != "headless" and _window_size != Vector2i.ZERO:
++		DisplayServer.window_set_size(_window_size)
++		await _wait_frames(8)
+ 	await _run_full()
+ 	_report["ok"] = _all_checks_ok()
+ 	_check("run_completed", bool(_report.get("completed", false)),
+@@ -101,11 +113,19 @@ func _run_full() -> void:
+ 		str(architect_status.get("state", "")))
+ 	if not await _locate_objects():
+ 		return
++	_graphical = get_viewport().get_visible_rect().size.x >= 800.0
++	print("[UX01_VIEWPORT] size=%s graphical=%s" % [
++		str(get_viewport().get_visible_rect().size), str(_graphical)])
+ 	await _run_selection_checks()
++	await _run_dynamic_inspection_checks()
++	await _run_layout_and_menu_checks()
+ 	await _run_context_checks()
++	await _run_input_isolation_checks()
+ 	await _run_cancel_and_move_checks()
+ 	await _run_fog_checks()
+ 	await _run_locale_checks()
++	await _run_real_button_checks()
++	await _run_chunk_reload_checks()
+ 	_report["completed"] = true
+ 
+ 
+@@ -246,6 +266,206 @@ func _run_selection_checks() -> void:
+ 		str(_controller.call("selected_colonist_id")) == "Colonist0", "Colonist0")
+ 
+ 
++# ------------------------------------------------- dynamic inspection (review)
++
++func _run_dynamic_inspection_checks() -> void:
++	# The panel is a live projection, not the dictionary copied at click time.
++	await _focus_tile(ITEM_TILE, 5.0)
++	_click_tile(ITEM_TILE, MOUSE_BUTTON_LEFT)
++	await _wait_frames(4)
++	var before: String = str(_hud.call("inspect_text"))
++	_check("dynamic_item_start", before.contains("3"), before.replace("\n", " | "))
++	_controller.call("debug_add_ground_items", ITEM_TILE, "wood.log", 2)
++	var updated: bool = await _wait_until(func() -> bool:
++		_hud.call("refresh_now")
++		return str(_hud.call("inspect_text")).contains("5"), 300)
++	_check("ground_item_count_updates_live", updated,
++		str(_hud.call("inspect_text")).replace("\n", " | "))
++
++	await _focus_tile(ORE_TILE, 5.0)
++	_click_tile(ORE_TILE, MOUSE_BUTTON_LEFT)
++	await _wait_frames(4)
++	before = str(_hud.call("inspect_text"))
++	_check("dynamic_ore_start", before.contains("12"), before.replace("\n", " | "))
++	_controller.call("debug_set_surface_ore", ORE_TILE, 1, 7)
++	updated = await _wait_until(func() -> bool:
++		_hud.call("refresh_now")
++		return str(_hud.call("inspect_text")).contains("7 left"), 300)
++	_check("ore_remaining_updates_live", updated,
++		str(_hud.call("inspect_text")).replace("\n", " | "))
++
++	await _focus_tile(BLUEPRINT_TILE, 5.0)
++	_click_tile(BLUEPRINT_TILE, MOUSE_BUTTON_LEFT)
++	await _wait_frames(4)
++	var site: Dictionary = _controller.call("building_at", BLUEPRINT_TILE) as Dictionary
++	var site_id: String = str(site.get("id", ""))
++	_check("dynamic_blueprint_identified", site_id != "", site_id)
++	var colony_obj: Object = _controller.call("colony_object") as Object
++	colony_obj.call("deliver_material", site_id, "wood.log", 2)
++	updated = await _wait_until(func() -> bool:
++		_hud.call("refresh_now")
++		return str(_hud.call("inspect_text")).contains("2/2"), 300)
++	_check("blueprint_materials_update_live", updated,
++		str(_hud.call("inspect_text")).replace("\n", " | "))
++	colony_obj.call("advance_construction", site_id, 1.0)
++	updated = await _wait_until(func() -> bool:
++		_hud.call("refresh_now")
++		return str(_hud.call("inspect_text")).contains("25%"), 300)
++	_check("blueprint_progress_updates_live", updated,
++		str(_hud.call("inspect_text")).replace("\n", " | "))
++	colony_obj.call("advance_construction", site_id, 10.0)
++	updated = await _wait_until(func() -> bool:
++		_hud.call("refresh_now")
++		return str(_hud.call("inspect_text")).contains("Finished"), 300)
++	_check("finished_building_shows_finished", updated,
++		str(_hud.call("inspect_text")).replace("\n", " | "))
++	_controller.call("demolish_building", site_id)
++	_hud.call("refresh_now")
++	await _wait_frames(3)
++	var after_demolition: Dictionary = _controller.call("inspect_target") as Dictionary
++	_check("demolished_building_clears_inspection", after_demolition.is_empty()
++		and str(_hud.call("inspect_text")).is_empty(),
++		"target=%s panel=%s" % [str(after_demolition), str(_hud.call("inspect_text"))])
++
++
++# ------------------------------------------- layout / menu geometry (review)
++
++func _run_layout_and_menu_checks() -> void:
++	var colonist: Object = _controller.get_node_or_null("Colonists/Colonist0")
++	var world: Vector2 = (colonist as Node2D).global_position
++	await _focus_world(world, 4.0)
++	_click_world(world, MOUSE_BUTTON_LEFT)
++	await _wait_frames(4)
++	_hud.call("refresh_now")
++	await _wait_frames(2)
++	var card: Rect2 = _hud.call("colonist_card_rect")
++	var inspect: Rect2 = _hud.call("inspect_panel_rect")
++	var view: Rect2 = get_viewport().get_visible_rect()
++	_check("colonist_card_readable", card.size.y > 0.0, str(card))
++	_check("inspect_panel_readable", inspect.size.y > 0.0, str(inspect))
++	_check("inspect_panel_stacks_above_colonist_card",
++		card.size.y > 0.0 and inspect.size.y > 0.0 and not card.intersects(inspect)
++		and inspect.end.y <= card.position.y + 0.5,
++		"card=%s inspect=%s" % [str(card), str(inspect)])
++	if _graphical:
++		_check("inspect_panel_inside_viewport",
++			inspect.position.y >= 0.0 and inspect.end.y <= view.end.y + 0.5,
++			"view=%s inspect=%s" % [str(view), str(inspect)])
++
++	for tile in [WALL_TILE, ITEM_TILE, _empty_tile]:
++		await _focus_tile(tile, 5.0)
++		_click_tile(tile, MOUSE_BUTTON_LEFT)
++		await _wait_frames(4)
++		_hud.call("refresh_now")
++		card = _hud.call("colonist_card_rect")
++		inspect = _hud.call("inspect_panel_rect")
++		_check("layout_no_overlap_at_%d_%d" % [tile.x, tile.y],
++			card.size.y > 0.0 and inspect.size.y > 0.0 and not card.intersects(inspect),
++			"card=%s inspect=%s" % [str(card), str(inspect)])
++
++	await _focus_tile(ORE_TILE, 5.0)
++	_click_tile(ORE_TILE, MOUSE_BUTTON_RIGHT)
++	await _wait_frames(4)
++	var single: Rect2 = _hud.call("context_menu_rect")
++	_check("single_action_menu_compact",
++		single.size.x > 0.0 and single.size.x < 400.0 and single.size.y < 180.0, str(single))
++	await _shot("08_compact_menu")
++	_hud.call("close_context_menu")
++
++	await _focus_tile(BENCH_TILE, 5.0)
++	_click_tile(BENCH_TILE, MOUSE_BUTTON_RIGHT)
++	await _wait_frames(4)
++	var multi: Rect2 = _hud.call("context_menu_rect")
++	_check("multi_action_menu_grows_with_content", multi.size.y > single.size.y,
++		"single=%s multi=%s" % [str(single), str(multi)])
++	if _graphical:
++		_check("multi_action_menu_fits_viewport", multi.size.x <= view.size.x,
++			"view=%s multi=%s" % [str(view), str(multi)])
++	_hud.call("close_context_menu")
++
++	var payload: Dictionary = _controller.call("context_actions_at_screen", _tile_screen(BENCH_TILE))
++	_hud.call("open_context_menu", payload, view.end - Vector2(4, 4))
++	await _wait_frames(3)
++	var edge: Rect2 = _hud.call("context_menu_rect")
++	if _graphical:
++		_check("menu_clamped_at_viewport_edge",
++			edge.position.x >= view.position.x and edge.position.y >= view.position.y
++			and edge.end.x <= view.end.x and edge.end.y <= view.end.y,
++			"view=%s menu=%s" % [str(view), str(edge)])
++	await _shot("09_edge_menu")
++	_hud.call("close_context_menu")
++
++
++# ------------------------------------------- input isolation (review High 1)
++
++func _run_input_isolation_checks() -> void:
++	await _focus_tile(BENCH_TILE, 5.0)
++	_click_tile(BENCH_TILE, MOUSE_BUTTON_RIGHT)
++	await _wait_frames(4)
++	if not _check("isolation_menu_opened", bool(_hud.call("context_menu_open")), "bench"):
++		return
++	var before: Dictionary = _world_snapshot()
++	var keys: Array = [KEY_X, KEY_R, KEY_B, KEY_F5, KEY_F9, KEY_H, KEY_C,
++		KEY_G, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_P]
++	for keycode in keys:
++		_press_key(keycode, false)
++		await _wait_frames(2)
++	for keycode in [KEY_0, KEY_1, KEY_2, KEY_3, KEY_4]:
++		_press_key(keycode, true)
++		await _wait_frames(2)
++	# Non-menu mouse input inside the panel: RMB and wheel must stay local.
++	var menu: Rect2 = _hud.call("context_menu_rect")
++	var inside: Vector2 = menu.position + Vector2(6.0, 6.0)
++	_click_point(inside, MOUSE_BUTTON_RIGHT)
++	await _wait_frames(2)
++	_wheel_at(inside, MOUSE_BUTTON_WHEEL_UP)
++	_wheel_at(inside, MOUSE_BUTTON_WHEEL_DOWN)
++	await _wait_frames(3)
++	var after: Dictionary = _world_snapshot()
++	_check("menu_consumes_keyboard_and_mouse_input", before == after
++		and bool(_hud.call("context_menu_open")),
++		"before=%s after=%s open=%s" % [str(before), str(after),
++			str(_hud.call("context_menu_open"))])
++	_press_key(KEY_ESCAPE, false)
++	await _wait_frames(3)
++	_check("menu_esc_still_consumes_input", before == _world_snapshot()
++		and not bool(_hud.call("context_menu_open")),
++		"after=%s" % str(_world_snapshot()))
++
++
++func _world_snapshot() -> Dictionary:
++	var save_sig: String = "none"
++	var save_path: String = "user://saves/%s/world.json" % SLOT
++	if FileAccess.file_exists(save_path):
++		var f: FileAccess = FileAccess.open(save_path, FileAccess.READ)
++		if f != null:
++			save_sig = str(f.get_as_text().hash())
++			f.close()
++	var work_rows: Array = []
++	for id_v in (_controller.call("colonist_ids") as Array):
++		var id: String = str(id_v)
++		var colonist: Object = _controller.get_node_or_null("Colonists/%s" % id)
++		if colonist == null:
++			work_rows.append([id, "missing"])
++			continue
++		work_rows.append([id, str(colonist.get("work_kind")), str(colonist.get("work_building_id")),
++			str(colonist.get("work_tile")), bool(colonist.get("has_move_target"))])
++	return {
++		"claims": JSON.stringify(_controller.call("work_claims")),
++		"buildings": JSON.stringify(_controller.call("building_ids")),
++		"research": JSON.stringify(_controller.call("research_summary")),
++		"profiles": JSON.stringify(_controller.call("work_profile_report")),
++		"work": JSON.stringify(work_rows),
++		"selected": str(_controller.call("selected_colonist_id")),
++		"architect": JSON.stringify(_controller.call("architect_status")),
++		"camera": "%s|%s" % [str(_controller.call("camera_position")),
++			str(_controller.call("camera_zoom"))],
++		"save": save_sig,
++		"roster": str(_hud.call("roster_visible")),
++		"guide": str(_hud.call("guide_visible")),
++	}
++
++
+ # ------------------------------------------------------------ context menu
+ 
+ func _run_context_checks() -> void:
+@@ -458,6 +678,121 @@ func _button_texts() -> Array:
+ 	return texts
+ 
+ 
++# -------------------------------------------- real GUI button / chunk reload
++
++func _run_real_button_checks() -> void:
++	if not _graphical:
++		return
++	# Start from a clean claim so a second mine order can be attributed to the
++	# button click rather than to the earlier automated action.
++	_controller.call("debug_reset_work_state")
++	_controller.call("debug_set_surface_ore", ORE_TILE, 1, 12)
++	await _focus_tile(ORE_TILE, 5.0)
++	var colonist: Object = _controller.get_node_or_null("Colonists/Colonist0")
++	await _focus_world((colonist as Node2D).global_position, 4.0)
++	_click_world((colonist as Node2D).global_position, MOUSE_BUTTON_LEFT)
++	await _wait_frames(4)
++	var before: Dictionary = _world_snapshot()
++
++	_click_tile(ORE_TILE, MOUSE_BUTTON_RIGHT)
++	await _wait_frames(4)
++	_check("gui_mine_menu_opened", bool(_hud.call("context_menu_open")), "mine")
++	var pressed: bool = await _click_hud_button("mine")
++	_check("gui_mine_button_pressed_signal", pressed, "Button.pressed fired")
++	var mine_key: String = "mine:%d,%d" % [ORE_TILE.x, ORE_TILE.y]
++	var mined: bool = await _wait_until(func() -> bool:
++		return str(_controller.call("debug_claim_owner", mine_key)) == "Colonist0", 240)
++	_check("gui_real_click_starts_mining", mined,
++		str(_controller.call("debug_claim_owner", mine_key)))
++
++	await _focus_tile(BENCH_TILE, 5.0)
++	_click_tile(BENCH_TILE, MOUSE_BUTTON_RIGHT)
++	await _wait_frames(4)
++	pressed = await _click_hud_button("research")
++	_check("gui_research_button_pressed_signal", pressed, "Button.pressed fired")
++	var researching: bool = await _wait_until(func() -> bool:
++		return colonist != null and str(colonist.get("work_kind")) == "research", 240)
++	_check("gui_real_click_starts_research", researching,
++		str(colonist.get("work_kind")) if colonist != null else "missing")
++
++	# Menu open + X/R/F5 must not change the world in the graphical run either.
++	_click_tile(BENCH_TILE, MOUSE_BUTTON_RIGHT)
++	await _wait_frames(4)
++	var isolation_before: Dictionary = _world_snapshot()
++	for keycode in [KEY_X, KEY_R, KEY_F5]:
++		_press_key(keycode, false)
++		await _wait_frames(2)
++	_check("gui_menu_blocks_x_r_f5", isolation_before == _world_snapshot()
++		and bool(_hud.call("context_menu_open")), "world unchanged")
++	_press_key(KEY_ESCAPE, false)
++	await _wait_frames(3)
++	_check("gui_esc_closes_menu_without_action",
++		not bool(_hud.call("context_menu_open")) and isolation_before == _world_snapshot(),
++		"closed and unchanged")
++	# Research legitimately walks the colonist to the bench, so "no move target"
++	# would be a false assertion. What must not leak from a menu Button is a
++	# selection or build command.
++	var after_real: Dictionary = _world_snapshot()
++	_check("gui_real_clicks_only_issued_menu_actions",
++		str(after_real.get("selected", "")) == str(before.get("selected", ""))
++		and str(after_real.get("buildings", "")) == str(before.get("buildings", "")),
++		"selected=%s buildings=%s" % [str(after_real.get("selected", "")),
++			str(after_real.get("buildings", ""))])
++	_check("gui_snapshot_captured", not before.is_empty(), "%d fields" % before.size())
++
++
++func _run_chunk_reload_checks() -> void:
++	await _focus_tile(_empty_tile, 4.0)
++	_click_tile(_empty_tile, MOUSE_BUTTON_LEFT)
++	await _wait_frames(4)
++	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(Vector2i(220, 220)))
++	var unloaded: bool = await _wait_until(func() -> bool:
++		return not bool(_controller.call("chunk_active", Vector2i.ZERO)), 900)
++	_check("target_chunk_unloaded", unloaded, "camera moved far away")
++	var during: Dictionary = _controller.call("inspect_target") as Dictionary
++	_check("unloaded_inspection_is_safe", str(during.get("kind", "")) == "tile",
++		str(during.get("kind", "")))
++	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(_empty_tile))
++	var reloaded: bool = await _wait_until(func() -> bool:
++		return bool(_controller.call("chunk_active", Vector2i.ZERO)), 900)
++	_hud.call("refresh_now")
++	await _wait_frames(4)
++	var after: String = str(_hud.call("inspect_text"))
++	_check("reloaded_tile_inspection_is_player_facing",
++		reloaded and PlayerTextScript.is_player_facing(after) and after.contains("Tile:"),
++		after.replace("\n", " | "))
++
++
++## Drive a real Button: establish hover, press, then release with a frame between
++## them. No HUD helper is called, so `pressed` is the only path to the action.
++func _click_hud_button(action_id: String) -> bool:
++	var rows: Node = (_hud as Node).get_node_or_null("ContextMenu/Rows")
++	if rows == null:
++		return false
++	var button: Button = rows.get_node_or_null("Action_%s" % action_id) as Button
++	if button == null or not button.visible:
++		return false
++	var fired: Array = [false]
++	button.pressed.connect(func() -> void: fired[0] = true, CONNECT_ONE_SHOT)
++	var point: Vector2 = button.global_position + button.size * 0.5
++	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
++	motion.position = point
++	motion.global_position = point
++	get_viewport().push_input(motion, true)
++	await _wait_frames(2)
++	for pressed in [true, false]:
++		var ev: InputEventMouseButton = InputEventMouseButton.new()
++		ev.position = point
++		ev.global_position = point
++		ev.button_index = MOUSE_BUTTON_LEFT
++		ev.pressed = pressed
++		ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
++		get_viewport().push_input(ev, true)
++		await _wait_frames(3)
++	await _wait_frames(3)
++	return bool(fired[0])
++
++
+ # ----------------------------------------------------------------- helpers
+ 
+ func _has_action(payload: Dictionary, id: String) -> bool:
+@@ -508,14 +843,24 @@ func _click_point(point: Vector2, index: MouseButton) -> void:
+ 		get_viewport().push_input(ev, true)
+ 
+ 
+-func _press_key(keycode: int) -> void:
++func _press_key(keycode: int, shift: bool = false) -> void:
+ 	var ev: InputEventKey = InputEventKey.new()
+ 	ev.keycode = keycode
+ 	ev.physical_keycode = keycode
+ 	ev.pressed = true
++	ev.shift_pressed = shift
+ 	Input.parse_input_event(ev)
+ 
+ 
++func _wheel_at(point: Vector2, index: MouseButton) -> void:
++	var ev: InputEventMouseButton = InputEventMouseButton.new()
++	ev.position = point
++	ev.global_position = point
++	ev.button_index = index
++	ev.pressed = true
++	get_viewport().push_input(ev, true)
++
++
+ func _focus_tile(tile: Vector2i, zoom: float) -> void:
+ 	_focus_world(_tile_world(tile), zoom)
+ 
+diff --git a/godot/scripts/ui/player_hud.gd b/godot/scripts/ui/player_hud.gd
+index 5ef331c..d4442e2 100644
+--- a/godot/scripts/ui/player_hud.gd
++++ b/godot/scripts/ui/player_hud.gd
+@@ -145,7 +145,8 @@ func _ready() -> void:
+ 	_inspect_panel.anchor_top = 1.0
+ 	_inspect_panel.anchor_bottom = 1.0
+ 	_inspect_panel.offset_left = 16
+-	_inspect_panel.offset_right = 470
++	# Narrow enough to stay clear of the centre of a 900px-wide window.
++	_inspect_panel.offset_right = 400
+ 	_inspect_panel.offset_top = -330
+ 	_inspect_panel.offset_bottom = -58
+ 	(_inspect_panel.get_node("Body") as Label).add_theme_color_override("font_color", TEXT_COLOR)
+@@ -200,6 +201,13 @@ func _ready() -> void:
+ 	_rename_edit.size = Vector2(320, 32)
+ 	_rename_edit.text_submitted.connect(_on_rename_submitted)
+ 	add_child(_rename_edit)
++	# Read-outs must never steal a world click. In a small window the inspect
++	# card can sit over the tile the player is aiming at; it is a projection,
++	# not a modal surface. Only the context menu, roster and rename field own
++	# mouse input.
++	for passive in [_colony_label, _colonist_label, _sites_label, _hint_label,
++			_ground_label, _inspect_panel, _architect_panel]:
++		_set_mouse_through(passive as Control)
+ 	_fill_guide()
+ 	_fill_help()
+ 	_help_panel.visible = false
+@@ -274,14 +282,31 @@ func _input(event: InputEvent) -> void:
+ 			var menu_key: InputEventKey = event as InputEventKey
+ 			if menu_key.pressed and not menu_key.echo and menu_key.keycode == KEY_ESCAPE:
+ 				close_context_menu()
+-				get_viewport().set_input_as_handled()
++			# Every other key (X/R/B/F5/F9/H/C/0-4 and modifiers) belongs to
++			# the menu while it is open. GUI key input for the Buttons is not
++			# needed: a player chooses an action with the left mouse button.
++			get_viewport().set_input_as_handled()
+ 			return
+ 		if event is InputEventMouseButton:
+ 			var menu_mb: InputEventMouseButton = event as InputEventMouseButton
+-			if menu_mb.pressed and not _context_panel.get_global_rect().has_point(menu_mb.position):
+-				close_context_menu()
++			# GUI input is delivered AFTER _input in Godot 4. Marking a press on
++			# a menu Button as handled here would stop its `pressed` signal, so
++			# those two events are deliberately left alone. Everything else -
++			# outside clicks, RMB inside the menu, wheel and middle button - is
++			# consumed before the world controller can see it.
++			if not _context_button_at(menu_mb.position):
++				if menu_mb.pressed and not _context_panel.get_global_rect().has_point(menu_mb.position):
++					close_context_menu()
+ 				get_viewport().set_input_as_handled()
+ 			return
++		if event is InputEventMouseMotion:
++			# Hover is visual only; leaving motion unhandled lets the Button
++			# highlight itself, while middle-drag cannot start (its press was
++			# consumed above) and so cannot pan the world.
++			return
++		# Joypad, actions and any other event type are not menu commands.
++		get_viewport().set_input_as_handled()
++		return
+ 	if not (event is InputEventKey):
+ 		return
+ 	var kb: InputEventKey = event as InputEventKey
+@@ -332,25 +357,65 @@ func _input(event: InputEvent) -> void:
+ 
+ # ------------------------------------------------------------------ sections
+ 
++## The inspection card sits immediately ABOVE the selected-colonist card.
++## `ColonistCard` keeps its root path (issue #32's test contract), so instead
++## of reparenting both into a container the inspect panel is re-anchored from
++## the card's measured/line-count height on every refresh. No two texts share
++## the same pixels, and the stack grows upward away from the hint line.
++func _layout_inspect_panel() -> void:
++	if _inspect_panel == null:
++		return
++	var body: Label = _inspect_panel.get_node("Body") as Label
++	if body == null:
++		return
++	var view: Rect2 = get_viewport().get_visible_rect()
++	var card_height: float = 0.0
++	var lines: int = _colonist_label.text.count("\n") + 1
++	if _colonist_label.visible:
++		# `size.y` is one layout pass behind a text change; the line count is
++		# authoritative. 24px overestimates the 15px theme line, so the card can
++		# never grow into the inspection panel between two refreshes.
++		card_height = maxf(_colonist_label.size.y, float(lines) * 24.0)
++	var bottom_abs: float = view.size.y - 52.0 - card_height - 8.0
++	var panel_height: float = maxf(body.get_combined_minimum_size().y + 32.0, 64.0)
++	var min_top_abs: float = 56.0
++	# Only clamp when a real viewport can fit both cards. A 64x64 headless
++	# window has negative bottom offsets; shrinking the panel there would push
++	# it back into the colonist card.
++	if bottom_abs > min_top_abs + 48.0 and bottom_abs - panel_height < min_top_abs:
++		panel_height = bottom_abs - min_top_abs
++	var top_abs: float = bottom_abs - panel_height
++	_inspect_panel.offset_left = 16
++	# Narrow enough to stay clear of the centre of a 900px-wide window.
++	_inspect_panel.offset_right = 400
++	_inspect_panel.offset_top = top_abs - view.size.y
++	_inspect_panel.offset_bottom = bottom_abs - view.size.y
++
++
+ func _refresh() -> void:
+ 	if _controller == null:
+ 		return
+ 	_colony_label.text = _colony_text()
+ 	_colonist_label.text = _colonist_text()
++	_colonist_label.visible = _colonist_label.text != ""
+ 	_sites_label.text = _sites_text()
++	_sites_label.visible = _sites_label.text != ""
+ 	_hint_label.text = _toast_or_hint()
+ 	var arch_text: String = _architect_text()
+ 	(_architect_panel.get_node("Body") as Label).text = arch_text
+ 	_architect_panel.visible = arch_text != ""
+ 	_ground_label.text = _ground_text()
+-	_inspect_panel.visible = not _inspect_text().is_empty()
++	_ground_label.visible = _ground_label.text != ""
++	# The architect menu owns the left-hand column while it is open; showing the
++	# inspection card on top of it was the overlap the UX-01 review caught.
++	var inspect_body: Label = _inspect_panel.get_node("Body") as Label
++	var inspect_message: String = _inspect_text()
++	inspect_body.text = inspect_message
++	_inspect_panel.visible = not inspect_message.is_empty() and not _architect_panel.visible
+ 	if _inspect_panel.visible:
+-		(_inspect_panel.get_node("Body") as Label).text = _inspect_text()
++		_layout_inspect_panel()
+ 	if _roster_open:
+ 		_fill_roster()
+-	_colonist_label.visible = _colonist_label.text != ""
+-	_sites_label.visible = _sites_label.text != ""
+-	_ground_label.visible = _ground_label.text != ""
+ 
+ 
+ ## The hint line doubles as a toast: one line of feedback, no separate widget to
+@@ -483,6 +548,25 @@ func context_menu_row_rect(index: int) -> Rect2:
+ 	return (_context_rows.get_child(index) as Control).get_global_rect()
+ 
+ 
++## Window rects used by the layout regression: the two read-outs must form a
++## vertical stack, never two texts drawn over each other.
++func inspect_panel_rect() -> Rect2:
++	return _inspect_panel.get_global_rect() if _inspect_panel != null and _inspect_panel.visible else Rect2()
++
++
++func colonist_card_rect() -> Rect2:
++	return _colonist_label.get_global_rect() if _colonist_label != null and _colonist_label.visible else Rect2()
++
++
++func _context_button_at(point: Vector2) -> bool:
++	if _context_rows == null:
++		return false
++	for child in _context_rows.get_children():
++		if child is Button and (child as Button).get_global_rect().has_point(point):
++			return true
++	return false
++
++
+ ## Opens the menu from the controller's read-only payload. `screen_pos` is only
+ ## used to place the panel; the actions themselves carry stable target ids.
+ func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) -> void:
+@@ -509,12 +593,23 @@ func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO)
+ 		_context_rows.add_child(label)
+ 	_context_panel.visible = true
+ 	_context_menu_open = true
+-	# Position after the rows exist, so Godot has a real panel size to clamp.
+-	var rect: Rect2 = _context_panel.get_global_rect()
++	# Size from the rows that were just built: one Mine button must not occupy
++	# the 600x300 generic panel, and a two-action menu grows only as needed.
+ 	var view: Rect2 = get_viewport().get_visible_rect()
++	var content: Vector2 = _context_rows.get_combined_minimum_size()
++	var width: float = clampf(content.x + 32.0, 150.0, maxf(view.size.x - 16.0, 150.0))
++	var height: float = clampf(content.y + 32.0, 56.0, maxf(view.size.y - 16.0, 56.0))
++	_context_panel.anchor_left = 0.0
++	_context_panel.anchor_right = 0.0
++	_context_panel.anchor_top = 0.0
++	_context_panel.anchor_bottom = 0.0
++	_context_panel.offset_left = 0.0
++	_context_panel.offset_top = 0.0
++	_context_panel.offset_right = width
++	_context_panel.offset_bottom = height
+ 	var pos: Vector2 = screen_pos + Vector2(12, 12)
+-	pos.x = clampf(pos.x, 0.0, maxf(view.size.x - rect.size.x, 0.0))
+-	pos.y = clampf(pos.y, 0.0, maxf(view.size.y - rect.size.y, 0.0))
++	pos.x = clampf(pos.x, view.position.x + 4.0, maxf(view.end.x - width - 4.0, view.position.x + 4.0))
++	pos.y = clampf(pos.y, view.position.y + 4.0, maxf(view.end.y - height - 4.0, view.position.y + 4.0))
+ 	_context_panel.position = pos
+ 	refresh_now()
+ 
+@@ -1534,6 +1629,15 @@ func _help_body_text() -> String:
+ 	return "%s\n\n%s" % [tr("CONTROLS"), "\n".join(Text.help_lines())]
+ 
+ 
++func _set_mouse_through(control: Control) -> void:
++	if control == null:
++		return
++	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	for child in control.get_children():
++		if child is Control:
++			_set_mouse_through(child as Control)
++
++
+ func _make_label(pos: Vector2, size: int, color: Color) -> Label:
+ 	var label: Label = Label.new()
+ 	# Issue #32: dynamic labels must use the project theme, whose ui_font.tres

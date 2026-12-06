@@ -32,6 +32,16 @@ var _colonist_label: Label = null
 var _sites_label: Label = null
 var _hint_label: Label = null
 var _ground_label: Label = null
+## UX-01: the inspect target is independent of the command actor. This panel
+## never writes world state; every fact comes from the controller's read-only
+## inspect_target() projection.
+var _inspect_panel: PanelContainer = null
+var _context_panel: PanelContainer = null
+var _context_rows: VBoxContainer = null
+var _context_actions: Array = []
+var _context_notes: Array = []
+var _context_target: Dictionary = {}
+var _context_menu_open: bool = false
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _architect_panel: PanelContainer = null
@@ -127,6 +137,35 @@ func _ready() -> void:
 	_ground_label.offset_bottom = -36
 	_ground_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_ground_label.visible = false
+	# Inspect panel lives above the colonist card. It is a plain read-out; all
+	# state changes still go through controller commands.
+	_inspect_panel = _make_panel("InspectPanel")
+	_inspect_panel.anchor_left = 0.0
+	_inspect_panel.anchor_right = 0.0
+	_inspect_panel.anchor_top = 1.0
+	_inspect_panel.anchor_bottom = 1.0
+	_inspect_panel.offset_left = 16
+	# Narrow enough to stay clear of the centre of a 900px-wide window.
+	_inspect_panel.offset_right = 400
+	_inspect_panel.offset_top = -330
+	_inspect_panel.offset_bottom = -58
+	(_inspect_panel.get_node("Body") as Label).add_theme_color_override("font_color", TEXT_COLOR)
+	# Context menu is a small stack of real Buttons. Its input ownership is
+	# handled in _input(), so a click that opens, chooses or cancels it can never
+	# fall through to the world underneath.
+	_context_panel = _make_panel("ContextMenu")
+	# Wheel ticks must not bubble out of the menu to the world camera. The root
+	# panel swallows them, so a scroll over a Button cannot zoom the map.
+	_context_panel.mouse_force_pass_scroll_events = false
+	_context_rows = VBoxContainer.new()
+	_context_rows.theme = UI_THEME
+	_context_rows.name = "Rows"
+	_context_rows.add_theme_constant_override("separation", 4)
+	var old_body: Label = _context_panel.get_node_or_null("Body") as Label
+	if old_body != null:
+		_context_panel.remove_child(old_body)
+		old_body.queue_free()
+	_context_panel.add_child(_context_rows)
 	_guide_panel = _make_panel("FirstEntryGuide")
 	_help_panel = _make_panel("HelpPanel")
 	# The build panel sits on the left, clear of the centred guide/help overlay,
@@ -165,6 +204,13 @@ func _ready() -> void:
 	_rename_edit.size = Vector2(320, 32)
 	_rename_edit.text_submitted.connect(_on_rename_submitted)
 	add_child(_rename_edit)
+	# Read-outs must never steal a world click. In a small window the inspect
+	# card can sit over the tile the player is aiming at; it is a projection,
+	# not a modal surface. Only the context menu, roster and rename field own
+	# mouse input.
+	for passive in [_colony_label, _colonist_label, _sites_label, _hint_label,
+			_ground_label, _inspect_panel, _architect_panel]:
+		_set_mouse_through(passive as Control)
 	_fill_guide()
 	_fill_help()
 	_help_panel.visible = false
@@ -194,6 +240,18 @@ func _notification(what: int) -> void:
 			return
 		_fill_guide()
 		_fill_help()
+		if _context_menu_open and _context_rows != null:
+			var action_index: int = 0
+			for child in _context_rows.get_children():
+				if child is Button and action_index < _context_actions.size():
+					var action: Dictionary = _context_actions[action_index] as Dictionary
+					(child as Button).text = tr(str(action.get("label", "")))
+					action_index += 1
+				elif child is Label:
+					var note_index: int = child.get_index() - action_index
+					if note_index >= 0 and note_index < _context_notes.size():
+						(child as Label).text = Text.context_note(
+							str(_context_notes[note_index]))
 		_refresh()
 
 
@@ -219,6 +277,49 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# UX-01 input isolation. A modal context menu owns Esc and every mouse press
+	# until it closes: outside clicks and Esc only dismiss it, and inside clicks
+	# are left to the real Buttons so the world never sees them as commands.
+	if _context_menu_open:
+		if event is InputEventKey:
+			var menu_key: InputEventKey = event as InputEventKey
+			if menu_key.pressed and not menu_key.echo and menu_key.keycode == KEY_ESCAPE:
+				close_context_menu()
+			# Every other key (X/R/B/F5/F9/H/C/0-4 and modifiers) belongs to
+			# the menu while it is open. GUI key input for the Buttons is not
+			# needed: a player chooses an action with the left mouse button.
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseButton:
+			var menu_mb: InputEventMouseButton = event as InputEventMouseButton
+			# A wheel tick arrives as a `pressed` button event. It is neither a
+			# menu action nor an outside click, so it is consumed here: the menu
+			# stays open and the world camera never sees a zoom request.
+			if menu_mb.button_index == MOUSE_BUTTON_WHEEL_UP \
+					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_DOWN \
+					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_LEFT \
+					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_RIGHT:
+				get_viewport().set_input_as_handled()
+				return
+			# GUI input is delivered AFTER _input in Godot 4. Marking the left
+			# button ON a menu Button as handled here would stop its `pressed`
+			# signal, so exactly that one case is left alone. Any other button -
+			# right, middle, extra - is consumed even over a Button, otherwise
+			# `_context_button_at` would let it reach the world controller.
+			if menu_mb.button_index == MOUSE_BUTTON_LEFT and _context_button_at(menu_mb.position):
+				return
+			if menu_mb.pressed and not _context_panel.get_global_rect().has_point(menu_mb.position):
+				close_context_menu()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseMotion:
+			# Hover is visual only; leaving motion unhandled lets the Button
+			# highlight itself, while middle-drag cannot start (its press was
+			# consumed above) and so cannot pan the world.
+			return
+		# Joypad, actions and any other event type are not menu commands.
+		get_viewport().set_input_as_handled()
+		return
 	if not (event is InputEventKey):
 		return
 	var kb: InputEventKey = event as InputEventKey
@@ -269,22 +370,65 @@ func _input(event: InputEvent) -> void:
 
 # ------------------------------------------------------------------ sections
 
+## The inspection card sits immediately ABOVE the selected-colonist card.
+## `ColonistCard` keeps its root path (issue #32's test contract), so instead
+## of reparenting both into a container the inspect panel is re-anchored from
+## the card's measured/line-count height on every refresh. No two texts share
+## the same pixels, and the stack grows upward away from the hint line.
+func _layout_inspect_panel() -> void:
+	if _inspect_panel == null:
+		return
+	var body: Label = _inspect_panel.get_node("Body") as Label
+	if body == null:
+		return
+	var view: Rect2 = get_viewport().get_visible_rect()
+	var card_height: float = 0.0
+	var lines: int = _colonist_label.text.count("\n") + 1
+	if _colonist_label.visible:
+		# `size.y` is one layout pass behind a text change; the line count is
+		# authoritative. 24px overestimates the 15px theme line, so the card can
+		# never grow into the inspection panel between two refreshes.
+		card_height = maxf(_colonist_label.size.y, float(lines) * 24.0)
+	var bottom_abs: float = view.size.y - 52.0 - card_height - 8.0
+	var panel_height: float = maxf(body.get_combined_minimum_size().y + 32.0, 64.0)
+	var min_top_abs: float = 56.0
+	# Only clamp when a real viewport can fit both cards. A 64x64 headless
+	# window has negative bottom offsets; shrinking the panel there would push
+	# it back into the colonist card.
+	if bottom_abs > min_top_abs + 48.0 and bottom_abs - panel_height < min_top_abs:
+		panel_height = bottom_abs - min_top_abs
+	var top_abs: float = bottom_abs - panel_height
+	_inspect_panel.offset_left = 16
+	# Narrow enough to stay clear of the centre of a 900px-wide window.
+	_inspect_panel.offset_right = 400
+	_inspect_panel.offset_top = top_abs - view.size.y
+	_inspect_panel.offset_bottom = bottom_abs - view.size.y
+
+
 func _refresh() -> void:
 	if _controller == null:
 		return
 	_colony_label.text = _colony_text()
 	_colonist_label.text = _colonist_text()
+	_colonist_label.visible = _colonist_label.text != ""
 	_sites_label.text = _sites_text()
+	_sites_label.visible = _sites_label.text != ""
 	_hint_label.text = _toast_or_hint()
 	var arch_text: String = _architect_text()
 	(_architect_panel.get_node("Body") as Label).text = arch_text
 	_architect_panel.visible = arch_text != ""
 	_ground_label.text = _ground_text()
+	_ground_label.visible = _ground_label.text != ""
+	# The architect menu owns the left-hand column while it is open; showing the
+	# inspection card on top of it was the overlap the UX-01 review caught.
+	var inspect_body: Label = _inspect_panel.get_node("Body") as Label
+	var inspect_message: String = _inspect_text()
+	inspect_body.text = inspect_message
+	_inspect_panel.visible = not inspect_message.is_empty() and not _architect_panel.visible
+	if _inspect_panel.visible:
+		_layout_inspect_panel()
 	if _roster_open:
 		_fill_roster()
-	_colonist_label.visible = _colonist_label.text != ""
-	_sites_label.visible = _sites_label.text != ""
-	_ground_label.visible = _ground_label.text != ""
 
 
 ## The hint line doubles as a toast: one line of feedback, no separate widget to
@@ -370,6 +514,159 @@ func _ground_text() -> String:
 		return ""
 	var info: Dictionary = _controller.call("ground_items_at", tile)
 	return Text.ground_line(info.get("items", []) as Array)
+
+
+# ---------------------------------------------------------------- UX-01 inspect
+
+func _inspect_text() -> String:
+	if _controller == null or not _controller.has_method("inspect_target"):
+		return ""
+	var target: Dictionary = _controller.call("inspect_target") as Dictionary
+	if target.is_empty():
+		return ""
+	return Text.inspection_lines(target)
+
+
+## Test-facing exact wording of the inspection panel.
+func inspect_text() -> String:
+	return (_inspect_panel.get_node("Body") as Label).text if _inspect_panel != null else ""
+
+
+func context_menu_open() -> bool:
+	return _context_menu_open
+
+
+func context_menu_actions() -> Array:
+	var result: Array = []
+	for action_v in _context_actions:
+		var action: Dictionary = action_v as Dictionary
+		result.append({
+			"id": str(action.get("id", "")),
+			"label": str(action.get("label", "")),
+		})
+	return result
+
+
+func context_menu_notes() -> Array:
+	return _context_notes.duplicate()
+
+
+func context_menu_rect() -> Rect2:
+	return _context_panel.get_global_rect() if _context_panel != null else Rect2()
+
+
+func context_menu_row_rect(index: int) -> Rect2:
+	if index < 0 or index >= _context_rows.get_child_count():
+		return Rect2()
+	return (_context_rows.get_child(index) as Control).get_global_rect()
+
+
+## Window rects used by the layout regression: the two read-outs must form a
+## vertical stack, never two texts drawn over each other.
+func inspect_panel_rect() -> Rect2:
+	return _inspect_panel.get_global_rect() if _inspect_panel != null and _inspect_panel.visible else Rect2()
+
+
+func colonist_card_rect() -> Rect2:
+	return _colonist_label.get_global_rect() if _colonist_label != null and _colonist_label.visible else Rect2()
+
+
+func _context_button_at(point: Vector2) -> bool:
+	if _context_rows == null:
+		return false
+	for child in _context_rows.get_children():
+		if child is Button and (child as Button).get_global_rect().has_point(point):
+			return true
+	return false
+
+
+## Opens the menu from the controller's read-only payload. `screen_pos` is only
+## used to place the panel; the actions themselves carry stable target ids.
+func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) -> void:
+	if _context_panel == null:
+		return
+	_context_target = (payload.get("target", {}) as Dictionary).duplicate(true)
+	_context_actions = (payload.get("actions", []) as Array).duplicate(true)
+	_context_notes = (payload.get("notes", []) as Array).duplicate(true)
+	_clear_context_rows()
+	for action_v in _context_actions:
+		var action: Dictionary = action_v as Dictionary
+		var button: Button = Button.new()
+		button.theme = UI_THEME
+		button.text = tr(str(action.get("label", "")))
+		button.name = "Action_%s" % str(action.get("id", ""))
+		button.pressed.connect(_on_context_action.bind(str(action.get("id", ""))))
+		_context_rows.add_child(button)
+	for note_v in _context_notes:
+		var label: Label = Label.new()
+		label.theme = UI_THEME
+		label.text = Text.context_note(str(note_v))
+		label.add_theme_font_size_override("font_size", 13)
+		label.add_theme_color_override("font_color", DIM_COLOR)
+		_context_rows.add_child(label)
+	_context_panel.visible = true
+	_context_menu_open = true
+	# Size from the rows that were just built: one Mine button must not occupy
+	# the 600x300 generic panel, and a two-action menu grows only as needed.
+	var view: Rect2 = get_viewport().get_visible_rect()
+	var content: Vector2 = _context_rows.get_combined_minimum_size()
+	var width: float = clampf(content.x + 32.0, 150.0, maxf(view.size.x - 16.0, 150.0))
+	var height: float = clampf(content.y + 32.0, 56.0, maxf(view.size.y - 16.0, 56.0))
+	_context_panel.anchor_left = 0.0
+	_context_panel.anchor_right = 0.0
+	_context_panel.anchor_top = 0.0
+	_context_panel.anchor_bottom = 0.0
+	_context_panel.offset_left = 0.0
+	_context_panel.offset_top = 0.0
+	_context_panel.offset_right = width
+	_context_panel.offset_bottom = height
+	var pos: Vector2 = screen_pos + Vector2(12, 12)
+	pos.x = clampf(pos.x, view.position.x + 4.0, maxf(view.end.x - width - 4.0, view.position.x + 4.0))
+	pos.y = clampf(pos.y, view.position.y + 4.0, maxf(view.end.y - height - 4.0, view.position.y + 4.0))
+	_context_panel.position = pos
+	refresh_now()
+
+
+func close_context_menu() -> void:
+	_context_menu_open = false
+	if _context_panel != null:
+		_context_panel.visible = false
+	_context_actions.clear()
+	_context_notes.clear()
+	_context_target = {}
+	_clear_context_rows()
+
+
+func _clear_context_rows() -> void:
+	if _context_rows == null:
+		return
+	for child in _context_rows.get_children():
+		_context_rows.remove_child(child)
+		child.queue_free()
+
+
+func _on_context_action(action_id: String) -> void:
+	if not _context_menu_open or _controller == null:
+		return
+	close_context_menu()
+	var result: Dictionary = _controller.call("execute_context_action", action_id) as Dictionary
+	if not bool(result.get("ok", false)):
+		show_controller_toast(Text.feedback(str(result.get("error", ""))))
+	refresh_now()
+
+
+## The HUD owns no world state; player feedback still goes through the
+## controller so the same toast is shown for hotkeys and menu actions.
+func show_controller_toast(message: String) -> void:
+	if _controller != null and _controller.has_method("show_toast"):
+		_controller.call("show_toast", message)
+
+
+func choose_context_action(index: int) -> void:
+	if index < 0 or index >= _context_actions.size():
+		return
+	var action: Dictionary = _context_actions[index] as Dictionary
+	_on_context_action(str(action.get("id", "")))
 
 
 func _colony_text() -> String:
@@ -582,6 +879,14 @@ func visible_text() -> String:
 	for label in [_colony_label, _colonist_label, _sites_label, _hint_label, _ground_label]:
 		if label != null and label.visible:
 			parts.append(label.text)
+	if _inspect_panel != null and _inspect_panel.visible:
+		parts.append((_inspect_panel.get_node("Body") as Label).text)
+	if _context_panel != null and _context_panel.visible:
+		for child in _context_rows.get_children():
+			if child is Button:
+				parts.append((child as Button).text)
+			elif child is Label:
+				parts.append((child as Label).text)
 	if _architect_panel != null and _architect_panel.visible:
 		parts.append((_architect_panel.get_node("Body") as Label).text)
 	if _roster_open and _roster_panel != null:
@@ -1335,6 +1640,15 @@ func _guide_body_text() -> String:
 
 func _help_body_text() -> String:
 	return "%s\n\n%s" % [tr("CONTROLS"), "\n".join(Text.help_lines())]
+
+
+func _set_mouse_through(control: Control) -> void:
+	if control == null:
+		return
+	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in control.get_children():
+		if child is Control:
+			_set_mouse_through(child as Control)
 
 
 func _make_label(pos: Vector2, size: int, color: Color) -> Label:

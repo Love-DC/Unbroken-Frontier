@@ -197,8 +197,24 @@ func _run_full() -> void:
 	await _shot("03_wood_on_the_ground")
 
 	# --- pick the wood up: real right click on the pile ----------------------
+	# The ground pile exists in the model before its icon is rendered; wait for
+	# the read-only hit test to see it so RMB opens Pick up, not an empty tile.
+	var wood_ctx_ready: bool = await _wait_until(func() -> bool:
+		return _context_action_ready(wood_tile, "pickup"), 240)
+	_check("wood_pile_context_ready", wood_ctx_ready, str(wood_tile))
 	_click_world(ExplorationScript.tile_center_world(wood_tile), MOUSE_BUTTON_RIGHT, true)
 	_click_world(ExplorationScript.tile_center_world(wood_tile), MOUSE_BUTTON_RIGHT, false)
+	var menu_opened: bool = await _wait_context_menu()
+	var pickup_clicked: bool = false
+	if menu_opened:
+		pickup_clicked = _click_context_action("pickup")
+	await _wait_frames(4)
+	_check("wood_pickup_menu_clicked", pickup_clicked
+		and not bool(_hud.call("context_menu_open")),
+		"clicked=%s menu_opened_wait=%s open=%s actions=%s actor=%s toast=%s" % [
+			str(pickup_clicked), str(menu_opened), str(_hud.call("context_menu_open")),
+			str(_hud.call("context_menu_actions")),
+			str(_controller.call("selected_colonist_id")), str(_controller.call("toast_text"))])
 	var carried: bool = await _wait_until(func() -> bool:
 		return int(_controller.call("carried_count_of", "Colonist0")) > 0, 1800)
 	_check("wood_picked_up", carried, "carried=%d" % int(_controller.call(
@@ -409,6 +425,41 @@ func _click_control(control: Control) -> void:
 	_click_point(control.global_position + control.size * 0.5)
 
 
+## UX-01: right click opens a modal menu of real Buttons. The graphical UX-01
+## driver proves those Buttons render and receive clicks; this headless flow
+## uses the same public HUD dispatch the Button signal calls, because synthetic
+## mouse events do not reliably hit-test CanvasLayer controls in headless mode.
+func _context_action_ready(tile: Vector2i, action_id: String) -> bool:
+	var screen: Vector2 = get_viewport().get_canvas_transform() \
+		* ExplorationScript.tile_center_world(tile)
+	var payload: Dictionary = _controller.call("context_actions_at_screen", screen) as Dictionary
+	for action_v in (payload.get("actions", []) as Array):
+		if str((action_v as Dictionary).get("id", "")) == action_id:
+			return true
+	return false
+
+
+func _wait_context_menu() -> bool:
+	if _hud == null:
+		return false
+	var opened: bool = await _wait_until(func() -> bool:
+		return bool(_hud.call("context_menu_open")), 120)
+	await _wait_frames(2)
+	return opened
+
+
+func _click_context_action(action_id: String) -> bool:
+	if _hud == null:
+		return false
+	var actions: Array = _hud.call("context_menu_actions") as Array
+	for i in actions.size():
+		var action: Dictionary = actions[i] as Dictionary
+		if str(action.get("id", "")) == action_id:
+			_hud.call("choose_context_action", i)
+			return true
+	return false
+
+
 ## Pick row `index` of an open dropdown with real Down/Enter key events.
 ## A PopupMenu is its own Window, so the events have to go to its viewport;
 ## sending them to the main viewport would leave the open list untouched.
@@ -562,11 +613,19 @@ func _run_issue32() -> void:
 	if _check("i32_visible_ore_found", ore_tile != Vector2i(-1, -1), str(ore_tile)):
 		_hover_tile(ore_tile)
 		await _wait_frames(5)
-		_check("i32_ore_context_hint", _hud_text().contains("Right click visible ore to mine"),
+		_check("i32_ore_context_hint", _hud_text().contains("Right click visible ore, then choose Mine"),
 			_hint_text())
 		await _shot("32_06_context_ore_en")
+		var ore_ctx_ready: bool = await _wait_until(func() -> bool:
+			return _context_action_ready(ore_tile, "mine"), 240)
+		_check("i32_ore_context_ready", ore_ctx_ready, str(ore_tile))
 		_click_world(ExplorationScript.tile_center_world(ore_tile), MOUSE_BUTTON_RIGHT, true)
 		_click_world(ExplorationScript.tile_center_world(ore_tile), MOUSE_BUTTON_RIGHT, false)
+		var mine_menu_opened: bool = await _wait_context_menu()
+		var mine_clicked: bool = false
+		if mine_menu_opened:
+			mine_clicked = _click_context_action("mine")
+		_check("i32_rmb_mine_menu_clicked", mine_clicked, "menu=%s" % str(mine_menu_opened))
 		await _wait_frames(8)
 		_check("i32_rmb_mine_keeps_world", _at_scene(COLONY_SCENE), "still in colony")
 	var pile_tile: Vector2i = _visible_clear_tile()
@@ -576,11 +635,19 @@ func _run_issue32() -> void:
 	_hover_tile(pile_tile)
 	await _wait_frames(5)
 	var pile_ctx: Dictionary = _controller.call("player_context") as Dictionary
-	_check("i32_pile_context_hint", _hint_text().contains("pick it up"),
+	_check("i32_pile_context_hint", _hint_text().contains("choose Pick up"),
 		"hover=%s tile=%s ctx=%s hint=%s" % [str(_controller.call("hover_tile")),
 			str(pile_tile), str(pile_ctx), _hint_text()])
+	var pile_ctx_ready: bool = await _wait_until(func() -> bool:
+		return _context_action_ready(pile_tile, "pickup"), 240)
+	_check("i32_pile_context_ready", pile_ctx_ready, str(pile_tile))
 	_click_world(ExplorationScript.tile_center_world(pile_tile), MOUSE_BUTTON_RIGHT, true)
 	_click_world(ExplorationScript.tile_center_world(pile_tile), MOUSE_BUTTON_RIGHT, false)
+	var pile_menu_opened: bool = await _wait_context_menu()
+	var pile_clicked: bool = false
+	if pile_menu_opened:
+		pile_clicked = _click_context_action("pickup")
+	_check("i32_rmb_pickup_menu_clicked", pile_clicked, "menu=%s" % str(pile_menu_opened))
 	await _wait_frames(10)
 	var walk_tile: Vector2i = _visible_clear_tile()
 	# Test setup only: make the target an empty, visible cell so the hint is about

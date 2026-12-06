@@ -79,7 +79,12 @@ var _camera_follow: bool = false
 ## True while the middle mouse button is held down for drag-panning.
 var _camera_dragging: bool = false
 var _colonists: Array = []
+## UX-01 keeps the command actor and the inspected object apart. `_selected` is
+## the colonist that receives direct orders; `_inspect_target` is only what the
+## player is looking at and never changes world state.
 var _selected: Object = null
+var _inspect_target: Dictionary = {}
+var _context_target: Dictionary = {}
 var _hud: Object = null
 ## Short-lived player feedback ("Saved", "Could not save: ..."), in seconds of
 ## wall time. Never used for gameplay state: losing a toast must not lose a fact.
@@ -2691,9 +2696,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		# the pixel it was delivered at, which also keeps synthetic events in tests
 		# equivalent to real ones.
 		if mb.button_index == MOUSE_BUTTON_LEFT:
-			select_colonist_nearest(screen_to_world(mb.position))
+			inspect_at_screen(mb.position)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			command_selected_at(screen_to_world(mb.position))
+			_right_click_at_screen(mb.position)
 		return
 	if event is InputEventMouseMotion and _camera_dragging and _camera != null:
 		# `relative` is in screen pixels; divide by the zoom scale to get world
@@ -2887,6 +2892,425 @@ func command_selected_at(world_pos: Vector2) -> String:
 	if has_ground_items(tile):
 		return "pickup" if bool(command_selected_pickup(tile).get("ok", false)) else "none"
 	return "move" if command_selected_move(world_pos) else "none"
+
+
+## --- UX-01: inspection and context actions ---------------------------------
+##
+## The old right-click dispatcher guessed from the cursor tile. These queries
+## start from the object the player can actually see: colonist sprites, painted
+## building rects, painted item icons and painted ore/tree layers. Everything
+## below is a read-only projection. The only functions that change the world are
+## the execute_* entry points, which call the existing command methods again.
+
+## UX-01 review fix: the HUD calls this on every refresh, so the projection is
+## rebuilt from the authoritative stores instead of returning the dictionary
+## copied at click time. `_inspect_target` now holds only a stable identity
+## (object id / world tile); quantities, construction state and fog visibility
+## are re-read here. A target that no longer exists returns {}, which makes the
+## HUD drop the panel instead of showing a finished/demolished object forever.
+func inspect_target() -> Dictionary:
+	if _inspect_target.is_empty():
+		return {}
+	var spec: Dictionary = _inspect_target
+	var kind: String = str(spec.get("kind", "tile"))
+	var tile: Vector2i = spec.get("tile", Vector2i.ZERO)
+	var id: String = str(spec.get("id", ""))
+	var visible_now: bool = tile_state(tile) == ExplorationScript.VISIBLE
+	var target: Dictionary = {
+		"kind": kind,
+		"id": id,
+		"tile": tile,
+		"visible": visible_now,
+		"actor_id": selected_colonist_id(),
+		"world_pos": spec.get("world_pos", ExplorationScript.tile_center_world(tile)),
+	}
+	match kind:
+		"colonist":
+			var chosen: Object = null
+			for colonist_v in _colonists:
+				var colonist: Object = colonist_v as Object
+				if colonist == null or not is_instance_valid(colonist):
+					continue
+				if str(colonist.get("stable_id")) == id:
+					chosen = colonist
+					break
+			if chosen == null:
+				return {}
+			target["tile"] = chosen.call("world_tile")
+			target["world_pos"] = (chosen as Node2D).global_position
+			target["visible"] = true
+		"building":
+			if colony == null:
+				return {}
+			var record: Dictionary = colony.call("get_building", id)
+			if record.is_empty() or not _building_visible(record):
+				return {}
+			target["type"] = str(record.get("type", ""))
+			target["state"] = str(record.get("state", ""))
+			target["status"] = "complete" if str(record.get("state", "")) == "complete" else "building"
+			target["bill"] = colony.call("build_materials", id)
+			target["delivered"] = colony.call("delivered_of", id)
+			target["construction"] = float(colony.call("construction_fraction", id))
+		"item":
+			if not visible_now:
+				return target
+			var painted: Array = _painted_item_types(tile)
+			if painted.is_empty():
+				return {}
+			target["item_types"] = painted
+			target["items"] = _ground_item_counts(tile, painted)
+		"ore":
+			if not visible_now:
+				return target
+			if not _painted_vein_at(tile) or not is_mineable_ore(tile):
+				return {}
+			var ore: Dictionary = surface_ore_info(tile)
+			target["ore_id"] = int(ore.get("ore_id", 0))
+			target["remaining"] = int(ore.get("remaining", 0))
+		"tree":
+			if not visible_now:
+				return target
+			if not _painted_tree_at(tile):
+				return {}
+			var tree: Dictionary = tree_info(tile)
+			if not bool(tree.get("available", false)) or int(tree.get("tree_id", 0)) == 0:
+				return {}
+			target["tree_id"] = int(tree.get("tree_id", 0))
+			target["growth"] = int(tree.get("growth", 0))
+		"plant":
+			if not visible_now:
+				return target
+			if _plant_view == null or not _plant_view.has_method("rendered_plant_atlas"):
+				return {}
+			var plant_kind: String = str(_plant_view.call("plant_kind",
+				int(_plant_view.call("rendered_plant_atlas", tile))))
+			if plant_kind == "none" or plant_kind.begins_with("dim_"):
+				return {}
+		_:
+			# Tile: re-read the terrain every refresh so an unloaded/reloaded
+			# chunk cannot leave a stale atlas name in the panel.
+			if visible_now:
+				var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(tile))
+				if data != null and data.has_method("get_terrain_at"):
+					target["terrain"] = int(data.call("get_terrain_at",
+						ChunkCoordsScript.world_to_local_tile(tile)))
+				target["walkable"] = is_tile_walkable(tile)
+				if _view != null and _view.has_method("rendered_atlas"):
+					target["terrain_kind"] = str(_view.call("atlas_kind",
+						int(_view.call("rendered_atlas", tile))))
+	return target
+
+
+func context_target() -> Dictionary:
+	return _context_target.duplicate(true)
+
+
+func _building_visible(record: Dictionary) -> bool:
+	if record.is_empty():
+		return false
+	var type_id: String = str(record.get("type", ""))
+	var origin: Vector2i = Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
+	for cell_v in BuildingTypesScript.footprint_cells(type_id, origin):
+		if tile_state(cell_v as Vector2i) != ExplorationScript.VISIBLE:
+			return false
+	return true
+
+
+func _painted_item_types(tile: Vector2i) -> Array:
+	var result: Array = []
+	if _item_view != null and _item_view.has_method("items_at"):
+		for type_v in (_item_view.call("items_at", tile) as Array):
+			var type_id: String = str(type_v)
+			if type_id != "" and not result.has(type_id):
+				result.append(type_id)
+	# Ore piles are painted by OreView, not ItemView. A dim remembered pile is
+	# never a live target, so only the undimmed atlas kinds are accepted here.
+	var ore_kind: String = rendered_ore_kind(tile)
+	if not ore_kind.begins_with("dim_"):
+		if ore_kind.contains("iron_pile") or ore_kind.contains("iron_both"):
+			if not result.has("ore.iron"):
+				result.append("ore.iron")
+		if ore_kind.contains("copper_pile") or ore_kind.contains("copper_both"):
+			if not result.has("ore.copper"):
+				result.append("ore.copper")
+	return result
+
+
+func _painted_vein_at(tile: Vector2i) -> bool:
+	var ore_kind: String = rendered_ore_kind(tile)
+	return not ore_kind.begins_with("dim_") \
+		and (ore_kind.contains("_vein") or ore_kind.contains("_both"))
+
+
+func _painted_tree_at(tile: Vector2i) -> bool:
+	return _tree_view != null and _tree_view.has_method("rendered_tree_kind") \
+		and int(_tree_view.call("rendered_tree_kind", tile)) > 0
+
+
+## Hit test in draw order: colonists are children of the topmost node, then
+## buildings, item icons, ore/tree overlays and finally the terrain cell.
+func world_hit_at_screen(screen_pos: Vector2) -> Dictionary:
+	var world: Vector2 = screen_to_world(screen_pos)
+	var tile: Vector2i = ExplorationScript.world_pos_to_tile(world)
+	var visible: bool = tile_state(tile) == ExplorationScript.VISIBLE
+	var hit: Dictionary = {
+		"kind": "tile", "id": "", "tile": tile, "visible": visible,
+		"actor_id": selected_colonist_id(), "world_pos": world,
+	}
+
+	var nearest: int = -1
+	var nearest_dist: float = INF
+	for i in _colonists.size():
+		var colonist: Node2D = _colonists[i] as Node2D
+		if colonist == null or not is_instance_valid(colonist):
+			continue
+		var pos: Vector2 = colonist.global_position
+		# Sprite is 12x16 centred on the node with a (0,-2) offset. A small pad
+		# keeps the click target forgiving without reverting to the old 40px
+		# radius that selected a colonist several tiles away.
+		var rect: Rect2 = Rect2(pos.x - 8.0, pos.y - 10.0, 16.0, 18.0)
+		if not rect.has_point(world):
+			continue
+		var d: float = pos.distance_squared_to(world)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest = i
+	if nearest >= 0:
+		var chosen: Object = _colonists[nearest] as Object
+		hit["kind"] = "colonist"
+		hit["id"] = str(chosen.get("stable_id"))
+		hit["index"] = nearest
+		hit["tile"] = chosen.call("world_tile")
+		hit["visible"] = true
+		return hit
+
+	if colony != null and _building_view != null and _building_view.has_method("building_rect"):
+		for id_v in (colony.call("building_ids") as Array):
+			var building_id: String = str(id_v)
+			var record: Dictionary = colony.call("get_building", building_id)
+			if record.is_empty() or not _building_visible(record):
+				continue
+			var rect: Rect2 = _building_view.call("building_rect",
+				str(record.get("type", "")),
+				Vector2i(int(record.get("x", 0)), int(record.get("y", 0))))
+			if not rect.has_point(world):
+				continue
+			hit["kind"] = "building"
+			hit["id"] = building_id
+			hit["type"] = str(record.get("type", ""))
+			hit["state"] = str(record.get("state", ""))
+			hit["tile"] = Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
+			hit["visible"] = true
+			hit["bill"] = colony.call("build_materials", building_id)
+			hit["delivered"] = colony.call("delivered_of", building_id)
+			hit["construction"] = float(colony.call("construction_fraction", building_id))
+			hit["status"] = "complete" if hit["state"] == "complete" else "building"
+			return hit
+
+	if visible:
+		var painted_items: Array = _painted_item_types(tile)
+		if not painted_items.is_empty():
+			hit["kind"] = "item"
+			hit["items"] = _ground_item_counts(tile, painted_items)
+			hit["item_types"] = painted_items
+			return hit
+		if _painted_vein_at(tile) and is_mineable_ore(tile):
+			var ore: Dictionary = surface_ore_info(tile)
+			hit["kind"] = "ore"
+			hit["ore_id"] = int(ore.get("ore_id", 0))
+			hit["remaining"] = int(ore.get("remaining", 0))
+			return hit
+		if _painted_tree_at(tile):
+			var tree: Dictionary = tree_info(tile)
+			hit["kind"] = "tree"
+			hit["tree_id"] = int(tree.get("tree_id", 0))
+			hit["growth"] = int(tree.get("growth", 0))
+			return hit
+		if _plant_view != null and _plant_view.has_method("rendered_plant_atlas"):
+			var plant_kind: String = str(_plant_view.call("plant_kind",
+				int(_plant_view.call("rendered_plant_atlas", tile))))
+			if plant_kind != "none" and not plant_kind.begins_with("dim_"):
+				hit["kind"] = "plant"
+				return hit
+		var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(tile))
+		if data != null and data.has_method("get_terrain_at"):
+			hit["terrain"] = int(data.call("get_terrain_at",
+				ChunkCoordsScript.world_to_local_tile(tile)))
+		hit["walkable"] = is_tile_walkable(tile)
+		if _view != null and _view.has_method("rendered_atlas"):
+			hit["terrain_kind"] = str(_view.call("atlas_kind", int(_view.call("rendered_atlas", tile))))
+	return hit
+
+
+func _ground_item_counts(tile: Vector2i, wanted: Array) -> Array:
+	var result: Array = []
+	var info: Dictionary = ground_items_at(tile)
+	for stack_v in (info.get("items", []) as Array):
+		var stack: Dictionary = stack_v as Dictionary
+		var type_id: String = str(stack.get("item_type_id", ""))
+		if wanted.has(type_id):
+			result.append({"item_type_id": type_id, "count": int(stack.get("count", 0))})
+	return result
+
+
+## Left click: set the inspect target. Only clicking a colonist also changes the
+## command actor; inspecting a building, pile or tile leaves that actor alone.
+func inspect_at_screen(screen_pos: Vector2) -> Dictionary:
+	var hit: Dictionary = world_hit_at_screen(screen_pos)
+	if str(hit.get("kind", "")) == "colonist" and int(hit.get("index", -1)) >= 0:
+		select_colonist(int(hit["index"]))
+	hit["actor_id"] = selected_colonist_id()
+	# Store identity only. inspect_target() rebuilds the live projection from
+	# this spec on each HUD refresh, so the panel follows quantities, ore
+	# remaining, construction progress and fog changes without another click.
+	_inspect_target = {
+		"kind": str(hit.get("kind", "tile")),
+		"id": str(hit.get("id", "")),
+		"tile": hit.get("tile", Vector2i.ZERO),
+		"visible": bool(hit.get("visible", false)),
+		"world_pos": hit.get("world_pos", Vector2.ZERO),
+	}
+	_record_player_action("inspect")
+	if _hud != null and _hud.has_method("refresh_now"):
+		_hud.call("refresh_now")
+	return hit.duplicate(true)
+
+
+func _can_reach_mine(tile: Vector2i) -> bool:
+	if _selected == null:
+		return false
+	var from: Vector2i = (_selected as Object).call("world_tile")
+	return bool((_plan_adjacent(from, tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET) as Dictionary).get("ok", false))
+
+
+func _can_reach_pickup(tile: Vector2i) -> bool:
+	if _selected == null:
+		return false
+	var from: Vector2i = (_selected as Object).call("world_tile")
+	var plan: Dictionary = _plan_direct(from, tile, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		plan = _plan_adjacent(from, tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	return bool(plan.get("ok", false))
+
+
+func _can_research_at(building_id: String) -> bool:
+	if _selected == null or colony == null or not is_building_complete(building_id):
+		return false
+	var available: Array = colony.call("available_research") as Array
+	if available.is_empty():
+		return false
+	var from: Vector2i = (_selected as Object).call("world_tile")
+	var interact: Vector2i = colony.call("building_interact_tile", building_id)
+	return bool((_plan_direct(from, interact, MOVE_PATH_BUDGET) as Dictionary).get("ok", false))
+
+
+## Pure query: builds action descriptors without claiming a target, moving a
+## colonist, changing a reservation or touching ChunkData/ColonyState.
+func context_actions_for_target(target: Dictionary) -> Dictionary:
+	var actions: Array = []
+	var notes: Array = []
+	var tile: Vector2i = target.get("tile", Vector2i.ZERO)
+	var kind: String = str(target.get("kind", "tile"))
+	if not bool(target.get("visible", false)):
+		return {"target": target.duplicate(true), "actions": actions,
+			"notes": ["out of sight"]}
+
+	var actor_id: String = selected_colonist_id()
+	if is_mineable_ore(tile):
+		if actor_id == "":
+			notes.append("no colonist selected")
+		elif not _can_reach_mine(tile):
+			notes.append("no route to the target")
+		else:
+			actions.append({"id": "mine", "label": "Mine", "tile": tile})
+	if _painted_item_types(tile).size() > 0 and has_ground_items(tile):
+		if actor_id == "":
+			notes.append("no colonist selected")
+		elif not _can_reach_pickup(tile):
+			notes.append("no route to the target")
+		else:
+			actions.append({"id": "pickup", "label": "Pick up", "tile": tile})
+	if kind == "building" or kind == "tile":
+		var building: Dictionary = building_at(tile)
+		var building_id: String = str(building.get("id", ""))
+		if building_id != "" and str(building.get("type", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH:
+			if _can_research_at(building_id):
+				actions.append({"id": "research", "label": "Start next research",
+					"building_id": building_id})
+			elif actor_id == "":
+				notes.append("no colonist selected")
+			elif not is_building_complete(building_id):
+				notes.append("That bench is not finished yet")
+			elif colony != null and (colony.call("available_research") as Array).is_empty():
+				notes.append("No research is available right now")
+		if building_id != "":
+			actions.append({"id": "demolish", "label": "Demolish",
+				"building_id": building_id})
+	if kind == "tree" or kind == "plant":
+		notes.append("Trees and plants follow the chopping work; there is no direct order")
+	if actions.is_empty() and notes.is_empty():
+		notes.append("No direct action here")
+	return {"target": target.duplicate(true), "actions": actions, "notes": notes}
+
+
+func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
+	var hit: Dictionary = world_hit_at_screen(screen_pos)
+	_context_target = hit
+	return context_actions_for_target(hit)
+
+
+func _right_click_at_screen(screen_pos: Vector2) -> void:
+	var payload: Dictionary = context_actions_at_screen(screen_pos)
+	var target: Dictionary = payload.get("target", {}) as Dictionary
+	# Open ground keeps the old one-click move. A fogged cell never receives an
+	# order, because its content is not known to the colony.
+	if str(target.get("kind", "")) == "tile" and bool(target.get("visible", false)) \
+			and bool(target.get("walkable", false)):
+		command_selected_move(screen_to_world(screen_pos))
+		return
+	if _hud != null and _hud.has_method("open_context_menu"):
+		_hud.call("open_context_menu", payload, screen_pos)
+
+
+## Execute through the same controller methods the old hotkeys and right-click
+## dispatcher use. Re-query first so a stale menu can never act on a target that
+## became invisible, unreachable or empty while the menu was open.
+func execute_context_action(action_id: String) -> Dictionary:
+	if _context_target.is_empty():
+		return {"ok": false, "error": "no context target"}
+	var payload: Dictionary = context_actions_for_target(_context_target)
+	var chosen: Dictionary = {}
+	for action_v in (payload.get("actions", []) as Array):
+		var action: Dictionary = action_v as Dictionary
+		if str(action.get("id", "")) == action_id:
+			chosen = action
+			break
+	if chosen.is_empty():
+		var notes: Array = payload.get("notes", []) as Array
+		return {"ok": false, "error": str(notes[0]) if not notes.is_empty() else "action not available"}
+	var ok: bool = false
+	var error: String = ""
+	match action_id:
+		"mine":
+			ok = command_selected_mine(chosen.get("tile", Vector2i.ZERO))
+			if not ok:
+				error = "There is no route to that target"
+		"pickup":
+			var result: Dictionary = command_selected_pickup(chosen.get("tile", Vector2i.ZERO))
+			ok = bool(result.get("ok", false))
+			error = str(result.get("error", ""))
+		"research":
+			var result: Dictionary = command_selected_research_next(str(chosen.get("building_id", "")))
+			ok = bool(result.get("ok", false))
+			error = str(result.get("error", ""))
+		"demolish":
+			ok = demolish_building(str(chosen.get("building_id", "")))
+			if not ok:
+				error = "That building cannot be demolished"
+	if not ok and error != "":
+		show_toast(PlayerTextScript.feedback(error))
+	_context_target = {}
+	return {"ok": ok, "error": error if not ok else ""}
 
 
 ## One completed work cycle from a colonist. The controller re-checks the target
