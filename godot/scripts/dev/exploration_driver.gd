@@ -360,7 +360,13 @@ func _run_default_speed_test() -> void:
 		str(all_ok), speed, str(start), str(end), elapsed_ms, moving_frames, avg_speed,
 	])
 	print("[DEFAULT_SPEED_REPORT] " + SPEED_REPORT_PATH)
-	get_tree().quit()
+	var passed: int = 0
+	for check_v in (report["checks"] as Dictionary).values():
+		if bool((check_v as Dictionary).get("ok", false)):
+			passed += 1
+	var total: int = (report["checks"] as Dictionary).size()
+	var exit_code: int = RegressionResultScript.finish(total, passed, total - passed, all_ok)
+	get_tree().quit(exit_code)
 
 
 func _all_checks_ok() -> bool:
