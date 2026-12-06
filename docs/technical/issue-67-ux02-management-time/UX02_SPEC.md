@@ -152,6 +152,32 @@ UX-01 已解决“点中什么、对象是什么、右键能做什么”的基�
 - 精确 tested HEAD、命令、日志、退出码、关键状态截图；
 - 既有 HUD、工作、研究、暂停、存档和镜头回归。
 
+## 7.1 现有代码落点与测试复用
+
+以下是根据当前 main 源码确认的最小实现落点，避免另建管理层：
+
+| 变更 | 应复用的代码 | 不应新增的重复状态 |
+|---|---|---|
+| 管理工具栏 | `PlayerHUD._ready()` 中现有程序化控件创建；`ColonyExploration.toggle_architect()`；`PlayerHUD.toggle_roster()` | 不复制 ArchitectMode 或 WorkSettings 逻辑 |
+| 殖民者条 | `colonist_ids()`、`selected_colonist_id()`、`selected_colonist_index()`、`select_colonist()`、`work_report()` | 不在 HUD 保存第二份选择/活动状态；选择不改变 Camera2D |
+| Research 信息 | `research_summary()`、`PlayerText.research_line()`、已有研究台上下文动作 | 不增加研究树、科技目标选择或队列 |
+| 时间控制 | `set_simulation_paused()`、`is_simulation_paused()`、`simulation_scale`、`_advance_simulation()` | 只保留一个模拟 delta；速度值不写入存档 |
+| 输入重绑定 | `project.godot` InputMap、现有 Options Input Actions Tree、`AppSettings` | 不新增一套平行的按键设置文件 |
+
+`PlayerHUD` 目前在代码中创建 Label、PanelContainer 和真实 Button（上下文菜单）；UX-02 可以沿用同一程序化 UI 与主题，不必改造正式场景树或引入 UI 框架。
+
+### 已存在、可直接扩展的回归入口
+
+- `scenes/dev/player_hud_test.tscn`：玩家 HUD 与正式场景文字/面板回归。
+- `scenes/dev/readability_test.tscn`：英文、简体中文和正式场景可读性。
+- `scenes/dev/work_identity_test.tscn` / `work_identity_roster_test.tscn`：共享工作身份、名册和批量分配。
+- `scenes/dev/building_research_test.tscn`：研究台、研究动作与建筑交互。
+- `scenes/dev/simulation_clock_test.tscn`：现有 Clock 全量套件 27 项，以及独立进程读档验证 8 项（见 Issue #13 证据）；应在此基础上增加玩家速度档位和倍率一致性断言。
+- `scenes/dev/rest_loop_test.tscn`、`food_loop_test.tscn`：暂停时生存需求不推进。
+- `scenes/dev/navigation_test.tscn`、`camera_control_test.tscn`：路径暂停/恢复和自由镜头行为。
+
+不要为了 UX-02 重写上述测试入口。扩展最直接相关的 driver，并对不受影响的系统做必要回归即可。
+
 ## 7. 推荐实现拆分
 
 避免一个 PR 同时改布局、全部输入和模拟速度：
