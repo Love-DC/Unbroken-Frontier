@@ -50,12 +50,14 @@ else
 fi
 
 run_contract_selftests() {
-	local name log
+	local name log code
 	GUARD_TOTAL=$((GUARD_TOTAL + 1))
 	name="contract_banner_only"
 	log="$OUT/$name.stdout.log"
-	printf 'Godot Engine v4.7.2.stable.official\n' > "$log"
-	if validate_suite_result "$name" 0 "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+	# A real child process exits 0 while printing only the engine banner.
+	bash -c 'printf "Godot Engine v4.7.2.stable.official\\n"; exit 0' > "$log" 2> "$OUT/$name.stderr.log"
+	code=$?
+	if validate_suite_result "$name" "$code" "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
 		GUARD_FAILED=$((GUARD_FAILED + 1))
 		printf '[FAIL] runner accepted banner-only fake suite with exit=0\n'
 	else
