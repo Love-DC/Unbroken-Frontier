@@ -154,6 +154,9 @@ func _ready() -> void:
 	# handled in _input(), so a click that opens, chooses or cancels it can never
 	# fall through to the world underneath.
 	_context_panel = _make_panel("ContextMenu")
+	# Wheel ticks must not bubble out of the menu to the world camera. The root
+	# panel swallows them, so a scroll over a Button cannot zoom the map.
+	_context_panel.mouse_force_pass_scroll_events = false
 	_context_rows = VBoxContainer.new()
 	_context_rows.theme = UI_THEME
 	_context_rows.name = "Rows"
@@ -289,15 +292,25 @@ func _input(event: InputEvent) -> void:
 			return
 		if event is InputEventMouseButton:
 			var menu_mb: InputEventMouseButton = event as InputEventMouseButton
-			# GUI input is delivered AFTER _input in Godot 4. Marking a press on
-			# a menu Button as handled here would stop its `pressed` signal, so
-			# those two events are deliberately left alone. Everything else -
-			# outside clicks, RMB inside the menu, wheel and middle button - is
-			# consumed before the world controller can see it.
-			if not _context_button_at(menu_mb.position):
-				if menu_mb.pressed and not _context_panel.get_global_rect().has_point(menu_mb.position):
-					close_context_menu()
+			# A wheel tick arrives as a `pressed` button event. It is neither a
+			# menu action nor an outside click, so it is consumed here: the menu
+			# stays open and the world camera never sees a zoom request.
+			if menu_mb.button_index == MOUSE_BUTTON_WHEEL_UP \
+					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_DOWN \
+					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_LEFT \
+					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_RIGHT:
 				get_viewport().set_input_as_handled()
+				return
+			# GUI input is delivered AFTER _input in Godot 4. Marking the left
+			# button ON a menu Button as handled here would stop its `pressed`
+			# signal, so exactly that one case is left alone. Any other button -
+			# right, middle, extra - is consumed even over a Button, otherwise
+			# `_context_button_at` would let it reach the world controller.
+			if menu_mb.button_index == MOUSE_BUTTON_LEFT and _context_button_at(menu_mb.position):
+				return
+			if menu_mb.pressed and not _context_panel.get_global_rect().has_point(menu_mb.position):
+				close_context_menu()
+			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventMouseMotion:
 			# Hover is visual only; leaving motion unhandled lets the Button

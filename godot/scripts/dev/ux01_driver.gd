@@ -121,6 +121,7 @@ func _run_full() -> void:
 	await _run_layout_and_menu_checks()
 	await _run_context_checks()
 	await _run_input_isolation_checks()
+	await _run_button_mouse_leak_checks()
 	await _run_cancel_and_move_checks()
 	await _run_fog_checks()
 	await _run_locale_checks()
@@ -431,6 +432,57 @@ func _run_input_isolation_checks() -> void:
 	_check("menu_esc_still_consumes_input", before == _world_snapshot()
 		and not bool(_hud.call("context_menu_open")),
 		"after=%s" % str(_world_snapshot()))
+
+
+# ------------------------------- menu-Button mouse leak (review round 2, High)
+
+## The first round dispatched mouse isolation from the panel rect only, so a
+## wheel tick or a right/middle click that landed ON a real menu Button was
+## treated as "over a Button" and passed through to the world camera. Hover the
+## pointer onto an actual Button and fire every non-left button there.
+func _run_button_mouse_leak_checks() -> void:
+	await _focus_tile(BENCH_TILE, 5.0)
+	_click_tile(BENCH_TILE, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(4)
+	if not _check("button_leak_menu_opened", bool(_hud.call("context_menu_open")), "bench"):
+		return
+	var rows: Node = (_hud as Node).get_node_or_null("ContextMenu/Rows")
+	if not _check("button_leak_rows_present", rows != null
+			and rows.get_child_count() > 0, str(rows.get_child_count() if rows != null else -1)):
+		return
+	var button: Button = rows.get_child(0) as Button
+	var centre: Vector2 = button.global_position + button.size * 0.5
+	var before: Dictionary = _world_snapshot()
+	var zoom_before: String = str(_controller.call("camera_zoom"))
+	var pos_before: String = str(_controller.call("camera_position"))
+	print("[UX01_BTN] button=%s centre=%s menu=%s" % [str(button.get_global_rect()),
+		str(centre), str(_hud.call("context_menu_rect"))])
+
+	# Wheel both ways, then right and middle click, all dead centre on a Button.
+	_wheel_at(centre, MOUSE_BUTTON_WHEEL_UP)
+	await _wait_frames(2)
+	_wheel_at(centre, MOUSE_BUTTON_WHEEL_DOWN)
+	await _wait_frames(2)
+	_click_point(centre, MOUSE_BUTTON_RIGHT)
+	await _wait_frames(2)
+	_click_point(centre, MOUSE_BUTTON_MIDDLE)
+	await _wait_frames(3)
+
+	var after: Dictionary = _world_snapshot()
+	_check("button_wheel_and_rmb_mmb_keep_menu_open",
+		bool(_hud.call("context_menu_open")), "still open")
+	_check("button_wheel_and_rmb_mmb_do_not_change_world", before == after,
+		"before=%s after=%s" % [str(before), str(after)])
+	_check("button_wheel_does_not_zoom_camera",
+		str(_controller.call("camera_zoom")) == zoom_before
+		and str(_controller.call("camera_position")) == pos_before,
+		"zoom %s -> %s pos %s -> %s" % [zoom_before, str(_controller.call("camera_zoom")),
+			pos_before, str(_controller.call("camera_position"))])
+
+	# The left button path is asserted separately by `_run_real_button_checks`,
+	# which watches the Button's own `pressed` signal and the issued order.
+	_hud.call("close_context_menu")
+	await _wait_frames(2)
 
 
 func _world_snapshot() -> Dictionary:
