@@ -3,12 +3,18 @@ extends Node
 ## Issue #52 acceptance driver: shared colonist work identities.
 ##
 ## Modes (`--uf-identity-mode=`):
-##   full     in-process suite (data model, scheduler integration, UI model)
-##   legacy   separate process: a v4 per-colonist save is migrated at real start
-##   broken   separate process: an invalid v5 payload must fail closed
-##   process  separate process: identities survive a real save/load
-##   gui      real window: drive the roster panel with real key events, capture
-##            frames in each supported language
+##   full              in-process suite (data model, scheduler integration, UI model)
+##   legacy            separate process: a v4 per-colonist save is migrated at real start
+##   broken            separate process: an invalid v5 payload must fail closed
+##   process           separate process: identities survive a real save/load
+##   roster            headless, 6 colonists: the list cursor, multi-select, bulk assign
+##   roster_large      headless, 32 colonists: the body overflows, the cursor walks it all
+##   gui               real window: drive the roster panel with real key events, capture
+##                     frames in each supported language
+##   roster_gui        real window, 6 colonists: the same keys, plus screenshots
+##   roster_large_gui  real window, 32 colonists: proves the cursor row is ON SCREEN by
+##                     intersecting its rect with the scroll viewport, not by reading a
+##                     scroll value
 ##
 ## Every assertion prints [PASS]/[FAIL] and is also written to a JSON report.
 
@@ -25,6 +31,8 @@ const BROKEN_REPORT_PATH: String = "user://work_identity_broken_report.json"
 const PROCESS_REPORT_PATH: String = "user://work_identity_process_report.json"
 const ROSTER_REPORT_PATH: String = "user://work_identity_roster_report.json"
 const ROSTER_GUI_REPORT_PATH: String = "user://work_identity_roster_gui_report.json"
+const ROSTER_LARGE_REPORT_PATH: String = "user://work_identity_roster_large_report.json"
+const ROSTER_LARGE_GUI_REPORT_PATH: String = "user://work_identity_roster_large_gui_report.json"
 const LOCALIZATION_PATH: String = "res://localization/unbroken_frontier.csv"
 
 const SLOT_MAIN: String = "identity_main"
@@ -34,6 +42,7 @@ const SLOT_BROKEN: String = "identity_broken"
 const SLOT_PROCESS: String = "identity_process"
 const SLOT_GUI: String = "identity_gui"
 const SLOT_ROSTER: String = "identity_roster"
+const SLOT_ROSTER_LARGE: String = "identity_roster_large"
 
 const HOME_A: Vector2i = Vector2i(1, 1)
 const HOME_B: Vector2i = Vector2i(8, 4)
@@ -73,6 +82,10 @@ func _run_mode() -> void:
 			await _run_roster()
 		"roster_gui":
 			await _run_roster_gui()
+		"roster_large":
+			await _run_roster_large()
+		"roster_large_gui":
+			await _run_roster_large_gui()
 		_:
 			await _run_full()
 
@@ -1576,6 +1589,339 @@ func _run_roster_gui() -> void:
 	hud.call("toggle_roster")
 	_check("gui_roster_closes", not bool(hud.call("roster_visible")), "")
 	_finish(ROSTER_GUI_REPORT_PATH, "IDENTITY_ROSTER_GUI")
+
+
+# ------------------------------------------- roster taller than the panel (#52)
+
+## Review M1: a colony can hold 64 colonists and the panel used to show only the
+## rows that fitted. This scene holds 32, far more than the viewport draws, so the
+## suite walks the cursor from the first colonist to the last and back, ticks rows
+## at both ends and in the middle, and checks the body really does overflow.
+func _run_roster_large() -> void:
+	TranslationServer.set_locale("en")
+	await _wait_frames(6)
+	await _fresh(SLOT_ROSTER_LARGE)
+	var ids: Array = _ids()
+	var hud: Object = _hud()
+	var total: int = ids.size()
+	_check("large_roster_scene_has_32_colonists", total == 32, str(total))
+	if hud == null or total != 32:
+		_finish(ROSTER_LARGE_REPORT_PATH, "IDENTITY_ROSTER_LARGE")
+		return
+	hud.call("toggle_roster")
+	await _wait_frames(4)
+	_check("large_roster_opens", bool(hud.call("roster_visible")), "")
+	var view: Rect2 = hud.call("roster_view_rect") as Rect2
+	_check("large_roster_viewport_has_a_size", view.size.y > 0.0, str(view))
+	_check("large_roster_body_is_taller_than_the_viewport",
+		bool(hud.call("roster_overflows")),
+		"content=%.1f view=%.1f" % [float(hud.call("roster_content_height")),
+			view.size.y])
+
+	var absent: Array = []
+	for i in total:
+		var row_text: String = str(hud.call("roster_row_text", i))
+		if not row_text.contains(str(ids[i])):
+			absent.append("%d=%s" % [i, row_text])
+	_check("every_colonist_has_its_own_row", absent.is_empty(), str(absent))
+	_check("the_first_row_starts_visible", bool(hud.call("roster_row_is_visible", 0)),
+		str(hud.call("roster_row_rect", 0)))
+	_check("the_last_row_starts_off_screen",
+		not bool(hud.call("roster_row_is_visible", total - 1)),
+		str(hud.call("roster_row_rect", total - 1)))
+
+	# Bottom: the cursor row has to be on screen and the top has to have left.
+	await _walk_roster(hud, KEY_DOWN, total - 1)
+	_check("arrows_reach_the_last_colonist",
+		int(hud.call("roster_colonist_cursor")) == total - 1,
+		str(hud.call("roster_colonist_cursor")))
+	_check("the_last_row_is_visible_at_the_bottom",
+		bool(hud.call("roster_row_is_visible", total - 1)),
+		str(hud.call("roster_row_rect", total - 1)))
+	_check("the_first_row_has_scrolled_away",
+		not bool(hud.call("roster_row_is_visible", 0)),
+		str(hud.call("roster_row_rect", 0)))
+	_check("the_last_row_carries_the_cursor_mark",
+		str(hud.call("roster_row_text", total - 1)).contains(">"),
+		str(hud.call("roster_row_text", total - 1)))
+	hud.call("press_roster_key", KEY_ENTER, false)
+	await _wait_frames(2)
+	var one: Array = hud.call("roster_selection") as Array
+	_check("enter_ticks_the_last_colonist_at_the_bottom",
+		one == [str(ids[total - 1])], str(one))
+	_check("the_last_row_carries_the_tick_mark",
+		str(hud.call("roster_row_text", total - 1)).contains("*"),
+		str(hud.call("roster_row_text", total - 1)))
+
+	# Middle, ticked with Space so both keys are exercised away from the top.
+	await _walk_roster(hud, KEY_UP, 16)
+	_check("arrows_land_on_the_middle_colonist",
+		int(hud.call("roster_colonist_cursor")) == 15,
+		str(hud.call("roster_colonist_cursor")))
+	_check("the_middle_row_is_visible",
+		bool(hud.call("roster_row_is_visible", 15)), str(hud.call("roster_row_rect", 15)))
+	hud.call("press_roster_key", KEY_SPACE, false)
+	await _wait_frames(2)
+
+	# Back to the top: the viewport has to follow in this direction too.
+	await _walk_roster(hud, KEY_UP, 15)
+	_check("arrows_return_to_the_first_colonist",
+		int(hud.call("roster_colonist_cursor")) == 0,
+		str(hud.call("roster_colonist_cursor")))
+	_check("the_first_row_is_visible_again",
+		bool(hud.call("roster_row_is_visible", 0)), str(hud.call("roster_row_rect", 0)))
+	hud.call("press_roster_key", KEY_ENTER, false)
+	await _wait_frames(2)
+	var three: Array = hud.call("roster_selection") as Array
+	_check("top_middle_and_bottom_stay_ticked",
+		three.size() == 3 and three.has(str(ids[0])) and three.has(str(ids[15]))
+			and three.has(str(ids[total - 1])), str(three))
+
+	# The scroll and the focus switch must not clear the selection.
+	var untouched: String = str(_controller.call("work_profile_of", str(ids[7])))
+	hud.call("press_roster_key", KEY_TAB, false)
+	await _wait_frames(2)
+	_check("tab_reaches_the_identity_list",
+		str(hud.call("roster_focus")) == "identities", str(hud.call("roster_focus")))
+	_check("switching_focus_keeps_the_selection",
+		(hud.call("roster_selection") as Array).size() == 3,
+		str(hud.call("roster_selection")))
+	hud.call("press_roster_key", KEY_N, false)
+	hud.call("press_roster_key", KEY_A, false)
+	await _wait_frames(2)
+	var target: String = str(hud.call("_cursor_profile_id"))
+	var moved: Array = []
+	for i in total:
+		if str(_controller.call("work_profile_of", str(ids[i]))) == target:
+			moved.append(i)
+	_check("bulk_assignment_takes_the_three_ticked_colonists",
+		moved.size() == 3 and moved.has(0) and moved.has(15) and moved.has(total - 1),
+		str(moved))
+	_check("the_unticked_colonists_keep_their_identity",
+		str(_controller.call("work_profile_of", str(ids[7]))) == untouched,
+		"%s vs %s" % [untouched, str(_controller.call("work_profile_of", str(ids[7])))])
+	hud.call("press_roster_key", KEY_TAB, false)
+	await _wait_frames(2)
+	_check("tab_returns_to_the_colonist_list",
+		str(hud.call("roster_focus")) == "colonists", str(hud.call("roster_focus")))
+	_check("the_cursor_stays_where_the_player_left_it",
+		int(hud.call("roster_colonist_cursor")) == 0,
+		str(hud.call("roster_colonist_cursor")))
+
+	hud.call("toggle_roster")
+	await _wait_frames(2)
+	_check("large_roster_closes", not bool(hud.call("roster_visible")), "")
+	_check("no_reveal_is_left_pending", bool(hud.call("roster_scroll_settled")), "")
+	_check("closing_clears_the_selection",
+		(hud.call("roster_selection") as Array).is_empty(),
+		str(hud.call("roster_selection")))
+	_finish(ROSTER_LARGE_REPORT_PATH, "IDENTITY_ROSTER_LARGE")
+
+
+## Windowed proof for the same scene. Every assertion here is about pixels and
+## real keys: a row counts as visible only when its whole rect sits inside the
+## scroll viewport of a real 1280x720 window.
+func _run_roster_large_gui() -> void:
+	await _wait_frames(6)
+	await _fresh(SLOT_ROSTER_LARGE)
+	var ids: Array = _ids()
+	var hud: Object = _hud()
+	var total: int = ids.size()
+	TranslationServer.set_locale("en")
+	_check("large_gui_scene_has_32_colonists", total == 32, str(total))
+	if hud == null or total != 32:
+		_finish(ROSTER_LARGE_GUI_REPORT_PATH, "IDENTITY_ROSTER_LARGE_GUI")
+		return
+	var screen: Rect2 = get_viewport().get_visible_rect()
+	_check("large_gui_window_is_1280x720",
+		int(screen.size.x) == 1280 and int(screen.size.y) == 720, str(screen))
+
+	await _gui_key(hud, KEY_P)
+	await _wait_frames(3)
+	_check("large_gui_p_opens_the_roster", bool(hud.call("roster_visible")), "")
+	var panel: Rect2 = hud.call("roster_panel_rect") as Rect2
+	var view: Rect2 = hud.call("roster_view_rect") as Rect2
+	_check("large_gui_panel_stays_inside_the_window", screen.encloses(panel),
+		"%s in %s" % [str(panel), str(screen)])
+	_check("large_gui_viewport_is_inside_the_panel", panel.encloses(view),
+		"%s in %s" % [str(view), str(panel)])
+	_check("large_gui_body_overflows_the_viewport", bool(hud.call("roster_overflows")),
+		"content=%.1f view=%.1f" % [float(hud.call("roster_content_height")),
+			view.size.y])
+	_check("large_gui_first_row_is_visible",
+		bool(hud.call("roster_row_is_visible", 0)), str(hud.call("roster_row_rect", 0)))
+	_check("large_gui_last_row_is_off_screen_to_begin_with",
+		not bool(hud.call("roster_row_is_visible", total - 1)),
+		str(hud.call("roster_row_rect", total - 1)))
+	await _shot("many_top")
+
+	# Middle of the list.
+	for i in 15:
+		await _gui_key(hud, KEY_DOWN)
+	await _wait_frames(2)
+	_check("large_gui_cursor_reaches_the_middle",
+		int(hud.call("roster_colonist_cursor")) == 15,
+		str(hud.call("roster_colonist_cursor")))
+	_check("large_gui_middle_row_is_fully_visible",
+		bool(hud.call("roster_row_is_visible", 15)), str(hud.call("roster_row_rect", 15)))
+	_check("large_gui_middle_row_carries_the_cursor_mark",
+		str(hud.call("roster_row_text", 15)).contains(">"),
+		str(hud.call("roster_row_text", 15)))
+	await _shot("many_middle")
+
+	# Last colonist: the whole row, marks included, has to be on screen.
+	for i in 16:
+		await _gui_key(hud, KEY_DOWN)
+	await _wait_frames(2)
+	var last_rect: Rect2 = hud.call("roster_row_rect", total - 1) as Rect2
+	_check("large_gui_cursor_reaches_the_last_colonist",
+		int(hud.call("roster_colonist_cursor")) == total - 1,
+		str(hud.call("roster_colonist_cursor")))
+	_check("large_gui_last_row_is_fully_visible",
+		bool(hud.call("roster_row_is_visible", total - 1)), str(last_rect))
+	_check("large_gui_last_row_is_inside_the_panel", panel.grow(1.0).encloses(last_rect),
+		"%s in %s" % [str(last_rect), str(panel)])
+	_check("large_gui_last_row_sits_above_the_hint_line",
+		last_rect.end.y <= screen.end.y - 34.0,
+		"%.1f vs %.1f" % [last_rect.end.y, screen.end.y - 34.0])
+	_check("large_gui_the_first_row_has_scrolled_away",
+		not bool(hud.call("roster_row_is_visible", 0)),
+		str(hud.call("roster_row_rect", 0)))
+	_check("large_gui_last_row_shows_the_cursor_mark",
+		str(hud.call("roster_row_text", total - 1)).contains(">"),
+		str(hud.call("roster_row_text", total - 1)))
+	_check("large_gui_scroll_really_moved",
+		int(hud.call("roster_scroll_offset")) > 0,
+		"offset=%d content=%.0f view=%.0f" % [int(hud.call("roster_scroll_offset")),
+			float(hud.call("roster_content_height")), view.size.y])
+	await _shot("many_last")
+
+	await _gui_key(hud, KEY_ENTER)
+	await _wait_frames(2)
+	var bottom_selection: Array = hud.call("roster_selection") as Array
+	_check("large_gui_space_and_enter_tick_the_last_colonist",
+		bottom_selection == [str(ids[total - 1])], str(bottom_selection))
+	_check("large_gui_last_row_shows_the_tick_mark",
+		str(hud.call("roster_row_text", total - 1)).contains("*"),
+		str(hud.call("roster_row_text", total - 1)))
+	_check("large_gui_last_row_stays_visible_after_the_tick",
+		bool(hud.call("roster_row_is_visible", total - 1)),
+		"%s in %s" % [str(hud.call("roster_row_rect", total - 1)),
+			str(hud.call("roster_view_rect"))])
+	await _shot("many_last_ticked")
+
+	# Back up to the middle and the top, ticking as we go.
+	for i in 16:
+		await _gui_key(hud, KEY_UP)
+	await _wait_frames(2)
+	_check("large_gui_middle_row_is_visible_again",
+		bool(hud.call("roster_row_is_visible", 15)), str(hud.call("roster_row_rect", 15)))
+	await _gui_key(hud, KEY_SPACE)
+	for i in 15:
+		await _gui_key(hud, KEY_UP)
+	await _wait_frames(2)
+	_check("large_gui_top_row_is_visible_again",
+		bool(hud.call("roster_row_is_visible", 0)), str(hud.call("roster_row_rect", 0)))
+	await _gui_key(hud, KEY_ENTER)
+	await _wait_frames(2)
+	var picked: Array = hud.call("roster_selection") as Array
+	_check("large_gui_ticks_are_kept_across_the_whole_scroll",
+		picked.size() == 3 and picked.has(str(ids[0])) and picked.has(str(ids[15]))
+			and picked.has(str(ids[total - 1])), str(picked))
+	await _shot("many_multi_select")
+
+	# A wheel scroll is a view operation: it must move the list and leave every
+	# tick and the cursor exactly where the player put them.
+	var ticks_before: Array = (hud.call("roster_selection") as Array).duplicate()
+	var cursor_before: int = int(hud.call("roster_colonist_cursor"))
+	var offset_before: int = int(hud.call("roster_scroll_offset"))
+	await _send_wheel(view.get_center(), MOUSE_BUTTON_WHEEL_DOWN)
+	await _wait_frames(3)
+	_check("large_gui_wheel_really_scrolls",
+		int(hud.call("roster_scroll_offset")) > offset_before,
+		"%d -> %d" % [offset_before, int(hud.call("roster_scroll_offset"))])
+	_check("large_gui_wheel_scrolling_keeps_the_ticks",
+		(hud.call("roster_selection") as Array) == ticks_before,
+		"%s -> %s" % [str(ticks_before), str(hud.call("roster_selection"))])
+	_check("large_gui_wheel_scrolling_keeps_the_cursor",
+		int(hud.call("roster_colonist_cursor")) == cursor_before,
+		str(hud.call("roster_colonist_cursor")))
+
+	# Focus switch, new identity, bulk assign.
+	var untouched: String = str(_controller.call("work_profile_of", str(ids[7])))
+	await _gui_key(hud, KEY_TAB)
+	await _wait_frames(2)
+	_check("large_gui_tab_keeps_the_ticks",
+		(hud.call("roster_selection") as Array).size() == 3,
+		str(hud.call("roster_selection")))
+	_check("large_gui_tab_scrolls_to_the_identity_list",
+		bool(hud.call("roster_identity_row_is_visible", 0)),
+		str(hud.call("roster_identity_row_rect", 0)))
+	await _shot("many_identities")
+	await _gui_key(hud, KEY_N)
+	await _wait_frames(2)
+	_check("large_gui_creates_the_target_identity",
+		(_profiles() as Array).size() == 2, JSON.stringify(_profiles()))
+	_check("large_gui_new_identity_is_scrolled_into_view",
+		bool(hud.call("roster_identity_row_is_visible", 1)),
+		str(hud.call("roster_identity_row_rect", 1)))
+	await _gui_key(hud, KEY_A)
+	await _wait_frames(3)
+	var target: String = str(hud.call("_cursor_profile_id"))
+	var moved: Array = []
+	for i in total:
+		if str(_controller.call("work_profile_of", str(ids[i]))) == target:
+			moved.append(i)
+	_check("large_gui_bulk_assignment_moves_the_three_ticked_colonists",
+		moved.size() == 3 and moved.has(0) and moved.has(15) and moved.has(total - 1),
+		str(moved))
+	_check("large_gui_unticked_colonists_keep_their_identity",
+		str(_controller.call("work_profile_of", str(ids[7]))) == untouched,
+		"%s vs %s" % [untouched, str(_controller.call("work_profile_of", str(ids[7])))])
+	_check("large_gui_assignment_is_reported",
+		str(hud.call("roster_feedback")).contains("3"),
+		str(hud.call("roster_feedback")))
+	await _shot("many_assigned")
+
+	# Close: no reveal pending, no selection, and the game keys work again.
+	await _gui_key(hud, KEY_P)
+	await _wait_frames(2)
+	_check("large_gui_roster_closes", not bool(hud.call("roster_visible")), "")
+	_check("large_gui_no_scroll_state_survives_the_close",
+		bool(hud.call("roster_scroll_settled")), "")
+	_check("large_gui_closing_clears_the_ticks",
+		(hud.call("roster_selection") as Array).is_empty(),
+		str(hud.call("roster_selection")))
+	var before: Vector2 = _controller.call("camera_position") as Vector2
+	await _gui_key(hud, KEY_RIGHT)
+	await _wait_frames(3)
+	var after: Vector2 = _controller.call("camera_position") as Vector2
+	_check("large_gui_gameplay_keys_work_after_the_close", after.x > before.x + 0.05,
+		"%s -> %s" % [str(before), str(after)])
+	_finish(ROSTER_LARGE_GUI_REPORT_PATH, "IDENTITY_ROSTER_LARGE_GUI")
+
+
+## Press a roster key `count` times, giving the container two frames per press so
+## the reveal lands before anything reads the row geometry.
+func _walk_roster(hud: Object, keycode: int, count: int) -> void:
+	for i in count:
+		hud.call("press_roster_key", keycode, false)
+		await _wait_frames(2)
+
+
+## A real mouse wheel over the roster, through the engine's input pipeline, so the
+## ScrollContainer scrolls the way it does for a player rather than by assignment.
+func _send_wheel(at: Vector2, button: int) -> void:
+	for pressed in [true, false]:
+		var event: InputEventMouseButton = InputEventMouseButton.new()
+		event.button_index = button
+		event.pressed = pressed
+		event.factor = 1.0
+		event.position = at
+		event.global_position = at
+		Input.parse_input_event(event)
+		await get_tree().process_frame
+	await _wait_frames(2)
 
 
 ## One real key press: an InputEventKey through the engine's input pipeline, then
