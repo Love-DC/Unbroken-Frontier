@@ -1,73 +1,196 @@
 #!/usr/bin/env bash
-# Issue #25 evidence sweep: the 15 suites also used by the Issue #21 / Issue #16
-# runs, executed against an isolated Godot user data directory.
-#
-# Godot 4.7.2 has no --user-data-dir flag, so isolation is done by pointing
-# APPDATA at a throwaway directory for the child process. Godot derives user://
-# from it, which keeps `persistence_test --uf-persist-mode=full` (known to
-# overwrite user://saves/default) away from the real save slots.
-#
-# Exit status is the contract of this script:
-#   * every suite's own exit code is captured and kept (stdout, stderr and a
-#     `<name>.exit` file);
-#   * any non-zero suite makes the whole run exit 1, and the summary names it;
-#   * only an all-zero run exits 0.
-# The verdict is never derived from a marker string inside a log; the marker
-# line is printed as context only.
+# Issue #25 evidence sweep. A suite passes only when its process exit code and
+# exactly one structured [UF_SUITE_RESULT] both agree.
 #
 # Usage:
 #   PROJ=/path/to/checkout/godot OUT=/path/to/evidence/regression \
 #     APPDATA=/tmp/uf-sweep bash run_regression.sh
 set -u
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/../validate_suite_result.sh"
+
 BIN="${BIN:-D:/工具/Godot_v4.7.2-stable_win64_console.exe}"
 PROJ="${PROJ:-E:/Unbroken-Frontier-25/godot}"
-OUT="${OUT:-$(cd "$(dirname "$0")" && pwd)/regression}"
-mkdir -p "$OUT"
+OUT="${OUT:-$SCRIPT_DIR/regression}"
+APPDATA="${APPDATA:-$OUT/appdata}"
+mkdir -p "$OUT" "$APPDATA"
+export APPDATA
 cd "$PROJ" || exit 1
 
 SUITE_NAMES=()
 SUITE_CODES=()
+SUITE_STATUS=()
 FAILED=0
 TOTAL=0
+PREFLIGHT_NAMES=()
+PREFLIGHT_CODES=()
+PREFLIGHT_STATUS=()
+PREFLIGHT_FAILED=0
+GUARD_TOTAL=0
+GUARD_FAILED=0
 
-echo "APPDATA=${APPDATA:-<unset>}"
+echo "APPDATA=$APPDATA"
 echo "OUT=$OUT"
-echo "HEAD=$(git -C .. rev-parse HEAD)"
-echo "engine=$("$BIN" --version 2>&1 | head -1)"
+echo "HEAD=$(git -C .. rev-parse HEAD 2>/dev/null || echo unknown)"
+ENGINE_VERSION="$("$BIN" --version 2>&1 | head -1)"
+echo "engine=$ENGINE_VERSION"
 
-run() { # run <name> <headless:yes|no> <scene> [args...]
+if [ "${IMPORT_DONE:-0}" != "1" ]; then
+	"$BIN" --headless --path . --import > "$OUT/import.stdout.log" 2> "$OUT/import.stderr.log"
+	IMPORT_CODE=$?
+	printf '%s\n' "$IMPORT_CODE" > "$OUT/import.exit"
+	if [ "$IMPORT_CODE" -ne 0 ]; then
+		printf '[FAIL] Godot import exit=%s stdout=%s stderr=%s\n' "$IMPORT_CODE" "$OUT/import.stdout.log" "$OUT/import.stderr.log"
+		exit 1
+	fi
+	printf '[PASS] Godot import completed (exit=%s)\n' "$IMPORT_CODE"
+else
+	echo "[PASS] Godot import already completed by parent runner"
+fi
+
+run_contract_selftests() {
+	local name log
+	GUARD_TOTAL=$((GUARD_TOTAL + 1))
+	name="contract_banner_only"
+	log="$OUT/$name.stdout.log"
+	printf 'Godot Engine v4.7.2.stable.official\n' > "$log"
+	if validate_suite_result "$name" 0 "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		GUARD_FAILED=$((GUARD_FAILED + 1))
+		printf '[FAIL] runner accepted banner-only fake suite with exit=0\n'
+	else
+		printf '[PASS] runner rejects banner-only fake suite with exit=0\n'
+	fi
+
+	GUARD_TOTAL=$((GUARD_TOTAL + 1))
+	name="contract_zero_assertions"
+	log="$OUT/$name.stdout.log"
+	printf '[UF_SUITE_RESULT] suite=%s total=0 passed=0 failed=0 ok=true\n' "$name" > "$log"
+	if validate_suite_result "$name" 0 "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		GUARD_FAILED=$((GUARD_FAILED + 1))
+		printf '[FAIL] runner accepted zero-assertion fake suite\n'
+	else
+		printf '[PASS] runner rejects zero-assertion fake suite\n'
+	fi
+
+	GUARD_TOTAL=$((GUARD_TOTAL + 1))
+	name="contract_valid_control"
+	log="$OUT/$name.stdout.log"
+	printf '[UF_SUITE_RESULT] suite=%s total=3 passed=3 failed=0 ok=true\n' "$name" > "$log"
+	if validate_suite_result "$name" 0 "$log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		printf '[PASS] runner accepts valid structured result\n'
+	else
+		GUARD_FAILED=$((GUARD_FAILED + 1))
+		printf '[FAIL] runner rejected valid structured result\n'
+	fi
+	FAILED=$((FAILED + GUARD_FAILED))
+}
+
+run() { # run <name> <headless:yes|no> <scene> [user args...]
 	local name="$1" hl="$2" scene="$3"
 	shift 3
-	local code=0
+	local code=0 result_ok=0 status="FAIL" marker=""
 	TOTAL=$((TOTAL + 1))
 	if [ "$hl" = "yes" ]; then
-		"$BIN" --headless --path . "$scene" -- "$@" > "$OUT/$name.stdout.log" 2> "$OUT/$name.stderr.log"
+		"$BIN" --headless --path . "$scene" -- "$@" "--uf-suite-id=$name" > "$OUT/$name.stdout.log" 2> "$OUT/$name.stderr.log"
 	else
-		"$BIN" --path . "$scene" -- "$@" > "$OUT/$name.stdout.log" 2> "$OUT/$name.stderr.log"
+		"$BIN" --path . "$scene" -- "$@" "--uf-suite-id=$name" > "$OUT/$name.stdout.log" 2> "$OUT/$name.stderr.log"
 	fi
 	code=$?
-	# Keep the exit code in three places: the per-suite log (as before), its own
-	# file, and the in-memory summary.
-	printf '\nexit=%s\n' "$code" >> "$OUT/$name.stdout.log"
 	printf '%s\n' "$code" > "$OUT/$name.exit"
+	if validate_suite_result "$name" "$code" "$OUT/$name.stdout.log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		result_ok=1
+	fi
+	marker="$(grep -E '\[(UF_SUITE_RESULT|[A-Z0-9_]+_RESULT)\]' "$OUT/$name.stdout.log" 2>/dev/null | tail -2 | tr '\n' ' ')"
+	if [ "$code" -eq 0 ] && [ "$result_ok" -eq 1 ]; then
+		status="PASS"
+		printf '[PASS] %s exit=%s %s\n' "$name" "$code" "$marker"
+	else
+		status="FAIL"
+		FAILED=$((FAILED + 1))
+		printf '[FAIL] %s exit=%s structured_result=%s stdout=%s stderr=%s\n' \
+			"$name" "$code" "$result_ok" "$OUT/$name.stdout.log" "$OUT/$name.stderr.log"
+	fi
+	printf '\nexit=%s result_valid=%s\n' "$code" "$result_ok" >> "$OUT/$name.stdout.log"
 	SUITE_NAMES+=("$name")
 	SUITE_CODES+=("$code")
-	if [ "$code" -eq 0 ]; then
-		printf '[PASS] %s exit=%s\n' "$name" "$code"
-	else
-		FAILED=$((FAILED + 1))
-		printf '[FAIL] %s exit=%s stdout=%s stderr=%s\n' \
-			"$name" "$code" "$OUT/$name.stdout.log" "$OUT/$name.stderr.log"
-	fi
-	# `run` must not end on a command whose status could be mistaken for the
-	# suite's own: the caller only ever reads the arrays above.
+	SUITE_STATUS+=("$status")
 	return 0
 }
 
+block_suite() { # record a dependent suite not started because its producer fixture is invalid
+	local name="$1" reason="$2"
+	TOTAL=$((TOTAL + 1))
+	FAILED=$((FAILED + 1))
+	SUITE_NAMES+=("$name")
+	SUITE_CODES+=("BLOCKED")
+	SUITE_STATUS+=("BLOCKED")
+	printf '[BLOCKED] %s: %s\n' "$name" "$reason"
+}
+
+run_fixture_preflight() { # <name> <producer-id> <comma-separated slots>
+	local name="$1" producer="$2" slots="$3"
+	local code=0 result_ok=0 status="FAIL"
+	"$BIN" --headless --path . res://scenes/dev/fixture_preflight_test.tscn -- \
+		"--uf-fixture-producer=$producer" "--uf-fixture-slots=$slots" "--uf-suite-id=$name" \
+		> "$OUT/$name.stdout.log" 2> "$OUT/$name.stderr.log"
+	code=$?
+	printf '%s\n' "$code" > "$OUT/$name.exit"
+	if validate_suite_result "$name" "$code" "$OUT/$name.stdout.log" > "$OUT/$name.validate.stdout.log" 2> "$OUT/$name.validate.stderr.log"; then
+		result_ok=1
+	fi
+	if [ "$code" -eq 0 ] && [ "$result_ok" -eq 1 ]; then
+		status="PASS"
+		printf '[PASS] fixture preflight %s producer=%s slots=%s\n' "$name" "$producer" "$slots"
+	else
+		status="FAIL"
+		PREFLIGHT_FAILED=$((PREFLIGHT_FAILED + 1))
+		printf '[FAIL] fixture preflight %s: upstream producer=%s did not create all required slots; see %s\n' "$name" "$producer" "$OUT/$name.stdout.log"
+	fi
+	printf '\nexit=%s result_valid=%s\n' "$code" "$result_ok" >> "$OUT/$name.stdout.log"
+	PREFLIGHT_NAMES+=("$name")
+	PREFLIGHT_CODES+=("$code")
+	PREFLIGHT_STATUS+=("$status")
+	return 0
+}
+
+run_missing_fixture_negative_control() {
+	local slot="__uf_missing_fixture_probe_$$"
+	local name="fixture_missing_negative_control"
+	local code=0
+	GUARD_TOTAL=$((GUARD_TOTAL + 1))
+	"$BIN" --headless --path . res://scenes/dev/fixture_preflight_test.tscn -- \
+		--uf-fixture-producer=negative_control "--uf-fixture-slots=$slot" "--uf-suite-id=$name" \
+		> "$OUT/$name.stdout.log" 2> "$OUT/$name.stderr.log"
+	code=$?
+	printf '%s\n' "$code" > "$OUT/$name.exit"
+	if [ "$code" -ne 0 ] \
+		&& grep -Fq "[FAIL] fixture slot=$slot producer=negative_control" "$OUT/$name.stdout.log" \
+		&& grep -Fq "[UF_SUITE_RESULT] suite=$name total=1 passed=0 failed=1 ok=false" "$OUT/$name.stdout.log"; then
+		printf '[PASS] fixture preflight rejects a missing fixture with upstream producer diagnostic\n'
+	else
+		GUARD_FAILED=$((GUARD_FAILED + 1))
+		printf '[FAIL] missing-fixture negative control did not fail with the expected producer diagnostic\n'
+	fi
+}
+
+run_contract_selftests
+run_missing_fixture_negative_control
+FAILED=$((FAILED + GUARD_FAILED))
+
 run eco_full no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=full --uf-mvp-hud
-run eco_legacy no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=legacy --uf-mvp-hud --uf-save-slot=eco_legacy --uf-autoload-save
-run eco_broken no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=broken --uf-mvp-hud --uf-save-slot=eco_broken --uf-autoload-save
+run_fixture_preflight eco_legacy_fixtures eco_full "eco_legacy,eco_legacy_v2,eco_sparse,eco_bad_sparse,eco_bad_sparse_terrain"
+if [ "${PREFLIGHT_STATUS[-1]}" = "PASS" ]; then
+	run eco_legacy no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=legacy --uf-mvp-hud --uf-save-slot=eco_legacy --uf-autoload-save
+else
+	block_suite eco_legacy "eco_full did not create all legacy fixtures"
+fi
+run_fixture_preflight eco_broken_fixtures eco_full "eco_broken,eco_bad_mixed,eco_bad_version,eco_bad_generator"
+if [ "${PREFLIGHT_STATUS[-1]}" = "PASS" ]; then
+	run eco_broken no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=broken --uf-mvp-hud --uf-save-slot=eco_broken --uf-autoload-save
+else
+	block_suite eco_broken "eco_full did not create all broken-save fixtures"
+fi
 run eco_shot no res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=shot --uf-mvp-hud --uf-eco-shot-prefix="$OUT/eco_"
 
 run sd01_full yes res://scenes/dev/autonomous_work_test.tscn --uf-work-mode=full
@@ -82,22 +205,22 @@ run mvp02a_persist yes res://scenes/dev/persistence_test.tscn --uf-persist-mode=
 run mvp02b_ore yes res://scenes/dev/ore_loop_test.tscn --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400
 run mvp02c_a yes res://scenes/dev/building_research_test.tscn --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-mvp-speed=2400
 
-echo "--- summary (verdict = child exit code, not log text) ---"
+echo "--- summary (process exit + structured assertion report required) ---"
 for i in "${!SUITE_NAMES[@]}"; do
-	name="${SUITE_NAMES[$i]}"
-	code="${SUITE_CODES[$i]}"
-	if [ "$code" -eq 0 ]; then
-		verdict="PASS"
-	else
-		verdict="FAIL"
-	fi
-	marker="$(grep -E '\[[A-Z0-9_]+_RESULT\]' "$OUT/$name.stdout.log" 2>/dev/null | tail -1)"
-	printf '%-4s %-18s exit=%-3s %s\n' "$verdict" "$name" "$code" "$marker"
+	printf '%-7s %-18s exit=%-7s\n' "${SUITE_STATUS[$i]}" "${SUITE_NAMES[$i]}" "${SUITE_CODES[$i]}"
+done
+echo "--- fixture preflight ---"
+for i in "${!PREFLIGHT_NAMES[@]}"; do
+	printf '%-7s %-24s exit=%s\n' "${PREFLIGHT_STATUS[$i]}" "${PREFLIGHT_NAMES[$i]}" "${PREFLIGHT_CODES[$i]}"
 done
 
-if [ "$FAILED" -ne 0 ]; then
-	printf 'REGRESSION FAIL: %s of %s suites exited non-zero\n' "$FAILED" "$TOTAL"
+if [ "$PREFLIGHT_FAILED" -ne 0 ]; then
+	FAILED=$((FAILED + PREFLIGHT_FAILED))
+fi
+if [ "$FAILED" -ne 0 ] || [ "$TOTAL" -ne 15 ]; then
+	printf 'REGRESSION FAIL: failed=%s suites=%s expected_suites=15 fixture_preflight_failures=%s runner_guard_failures=%s\n' \
+		"$FAILED" "$TOTAL" "$PREFLIGHT_FAILED" "$GUARD_FAILED"
 	exit 1
 fi
-printf 'REGRESSION PASS: all %s suites exited 0\n' "$TOTAL"
+printf 'REGRESSION PASS: all %s suites, fixture prerequisites and runner guard checks passed\n' "$TOTAL"
 exit 0
