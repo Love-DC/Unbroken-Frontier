@@ -7,7 +7,7 @@
 - PR：[#73 UX-02B player pause and simulation speed](https://github.com/Love-DC/Unbroken-Frontier/pull/73)（Draft）
 - Issue：[ #72 UX-02B 玩家暂停与模拟速度控制](https://github.com/Love-DC/Unbroken-Frontier/issues/72)
 - 父任务：[Issue #67 UX-02](https://github.com/Love-DC/Unbroken-Frontier/issues/67)
-- 代码验收基线 HEAD：`7d0e09aec8c29052e1993859433fa4e5c77d436d`
+- 代码验收基线 HEAD：`37f35bd04dd5754260a2cca4ca1a3baa7cca4c53`
 - 分支：`feat/issue-72-ux02b-time-controls`
 - 基础分支：`feat/issue-70-ux02a-player-entry-strip`（堆叠于 PR #71；#71 合并后再将 #72 retarget 到 #71 的目标分支）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
@@ -78,7 +78,7 @@ run_godot headless_camera --headless --path "$PROJ" res://scenes/dev/camera_cont
 - 玩家速度只接受 1x、2x、3x，非法值不改变当前速度。
 - `0.001 × simulation_scale 2x × player speed 3x` 在唯一 SimulationClock 路径产生 0.006 秒模拟增量；测试使用微小 delta，避免扰动后续殖民者模拟。
 - 新世界、成功读档、成功切换槽位后，玩家暂停关闭、速度回到 1x。
-- 成功或失败的读档/切槽都不清零 capture-only `simulation_scale`；失败目标载入保留当前暂停与玩家速度。
+- 新世界、成功读档/切槽不清零 capture-only `simulation_scale`；在 adoption 前被拒绝的目标读档/切槽保留当前暂停与玩家速度。进入既有 `_enter_load_failure()` 的损坏状态保护路径时，仍保留其 fail-closed 时钟重置语义。
 - 存档中不新增玩家速度字段，不改变 WorldSave / ColonyState schema。
 - 原 `simulation_clock`、rest-loop、生态、工作和 persistence suite 均保持通过。rest-loop 现有 capture 时间压缩不得失效。
 
