@@ -369,7 +369,7 @@ func _refresh_management_controls() -> void:
 		if button == null:
 			button = Button.new()
 			button.theme = UI_THEME
-			button.name = "ColonistButton%d" % _colonist_strip_buttons.size()
+			button.name = "ColonistButton%d" % button.get_instance_id()
 			button.toggle_mode = true
 			button.button_group = _colonist_button_group
 			button.custom_minimum_size = Vector2(136, 46)
