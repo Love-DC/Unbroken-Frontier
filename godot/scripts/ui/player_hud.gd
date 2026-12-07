@@ -347,6 +347,7 @@ func _build_time_controls() -> void:
 			"Speed%sButton" % int(speed), speed_label, Vector2(42, 32))
 		speed_button.toggle_mode = true
 		speed_button.button_group = _time_speed_group
+		speed_button.set_meta("simulation_speed", float(speed))
 		speed_button.tooltip_text = tr("Simulation speed")
 		speed_button.pressed.connect(_on_time_speed_pressed.bind(float(speed)))
 		_time_speed_buttons[speed_label] = speed_button
@@ -382,7 +383,7 @@ func _refresh_time_controls() -> void:
 	var speed: float = float(_controller.call("player_simulation_speed"))
 	for speed_label in _time_speed_buttons.keys():
 		var button: Button = _time_speed_buttons[speed_label] as Button
-		var button_speed: float = float(str(speed_label).trim_suffix("x"))
+		var button_speed: float = float(button.get_meta("simulation_speed", 1.0))
 		button.button_pressed = is_equal_approx(speed, button_speed)
 
 
