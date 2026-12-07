@@ -38,6 +38,12 @@ var _ground_label: Label = null
 var _management_panel: PanelContainer = null
 var _management_build_button: Button = null
 var _management_work_button: Button = null
+## UX-02B: pause and speed controls stay in the player HUD. Speed is a player
+## runtime choice; the controller keeps it separate from capture-only scaling.
+var _time_controls_panel: PanelContainer = null
+var _time_pause_button: Button = null
+var _time_speed_buttons: Dictionary = {}
+var _time_speed_group: ButtonGroup = null
 ## Dynamic, horizontally scrollable selection strip; the controller's
 ## work_report() remains the only source of colonist activity and order.
 var _colonist_strip_panel: PanelContainer = null
@@ -299,6 +305,93 @@ func _build_management_controls() -> void:
 	_colonist_strip_rows.mouse_filter = Control.MOUSE_FILTER_PASS
 	_colonist_strip_scroll.add_child(_colonist_strip_rows)
 	_colonist_button_group = ButtonGroup.new()
+	_build_time_controls()
+
+
+## UX-02B: a compact bottom-right control group that remains responsive while the
+## simulation is paused. It is outside the world input path and above the hint row.
+func _build_time_controls() -> void:
+	_time_controls_panel = _make_panel("TimeControls")
+	var body: Label = _time_controls_panel.get_node_or_null("Body") as Label
+	if body != null:
+		_time_controls_panel.remove_child(body)
+		body.queue_free()
+	_time_controls_panel.anchor_left = 1.0
+	_time_controls_panel.anchor_right = 1.0
+	_time_controls_panel.anchor_top = 1.0
+	_time_controls_panel.anchor_bottom = 1.0
+	_time_controls_panel.offset_left = -276
+	_time_controls_panel.offset_right = -16
+	_time_controls_panel.offset_top = -104
+	_time_controls_panel.offset_bottom = -62
+	_set_compact_panel_style(_time_controls_panel, 4)
+	_time_controls_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_time_controls_panel.mouse_force_pass_scroll_events = false
+
+	var row: HBoxContainer = HBoxContainer.new()
+	row.name = "Buttons"
+	row.theme = UI_THEME
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	_time_controls_panel.add_child(row)
+
+	_time_pause_button = _management_button("PauseButton", "Pause", Vector2(76, 32))
+	_time_pause_button.pressed.connect(_on_time_pause_pressed)
+	row.add_child(_time_pause_button)
+
+	_time_speed_group = ButtonGroup.new()
+	for speed in [1.0, 2.0, 3.0]:
+		var speed_label: String = "%dx" % int(speed)
+		var speed_button: Button = _management_button(
+			"Speed%sButton" % int(speed), speed_label, Vector2(42, 32))
+		speed_button.toggle_mode = true
+		speed_button.button_group = _time_speed_group
+		speed_button.tooltip_text = tr("Simulation speed")
+		speed_button.pressed.connect(_on_time_speed_pressed.bind(float(speed)))
+		_time_speed_buttons[speed_label] = speed_button
+		row.add_child(speed_button)
+
+
+func _on_time_pause_pressed() -> void:
+	if _controller == null or not _controller.has_method("set_simulation_paused"):
+		return
+	var paused: bool = bool(_controller.call("is_simulation_paused"))
+	_controller.call("set_simulation_paused", not paused)
+	refresh_now()
+
+
+func _on_time_speed_pressed(speed: float) -> void:
+	if _controller == null or not _controller.has_method("set_player_simulation_speed"):
+		return
+	_controller.call("set_player_simulation_speed", speed)
+	refresh_now()
+
+
+func _refresh_time_controls() -> void:
+	if _time_controls_panel == null:
+		return
+	if _controller == null:
+		_time_controls_panel.visible = false
+		return
+	var modal_open: bool = _context_menu_open or _guide_open or _help_open \
+		or _renaming or _roster_open
+	_time_controls_panel.visible = not modal_open
+	var paused: bool = bool(_controller.call("is_simulation_paused"))
+	_time_pause_button.text = tr("Resume") if paused else tr("Pause")
+	var speed: float = float(_controller.call("player_simulation_speed"))
+	for speed_label in _time_speed_buttons.keys():
+		var button: Button = _time_speed_buttons[speed_label] as Button
+		var button_speed: float = float(str(speed_label).trim_suffix("x"))
+		button.button_pressed = is_equal_approx(speed, button_speed)
+
+
+func time_control_button_rect(which: String) -> Rect2:
+	var button: Button = null
+	if which == "pause":
+		button = _time_pause_button
+	else:
+		button = _time_speed_buttons.get(which) as Button
+	return button.get_global_rect() if button != null and button.visible else Rect2()
 
 
 ## Keep the right-side roster inside small desktop viewports. The content is
@@ -405,6 +498,7 @@ func _refresh_management_controls() -> void:
 		_colonist_strip_buttons.erase(colonist_id)
 
 	_colonist_strip_panel.visible = not modal_open and not _roster_open and not rows.is_empty()
+	_refresh_time_controls()
 
 
 func _on_management_build_pressed() -> void:
@@ -1144,6 +1238,10 @@ func visible_text() -> String:
 		for id_v in _colonist_strip_buttons.keys():
 			var strip_button: Button = _colonist_strip_buttons[id_v] as Button
 			parts.append(strip_button.text)
+	if _time_controls_panel != null and _time_controls_panel.visible:
+		parts.append(_time_pause_button.text)
+		for speed_button in _time_speed_buttons.values():
+			parts.append((speed_button as Button).text)
 	if _context_panel != null and _context_panel.visible:
 		for child in _context_rows.get_children():
 			if child is Button:
