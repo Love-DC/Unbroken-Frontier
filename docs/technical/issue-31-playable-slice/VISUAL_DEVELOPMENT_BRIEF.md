@@ -1,7 +1,7 @@
 # Unbroken Frontier — Visual Development Brief
 
 **Status:** GPT visual-development proposal for the approved 2D route; sub-style recommendation remains subject to product-owner confirmation.  
-**Research baseline:** `main @ b9e5024c12745b58ea007113735a05c46257d387` (checked 2026-12-07).
+**Research baseline:** `main @ 05dea2d84c12a0e0fae948f6c7d31b323dd3e4c7` (checked 2026-12-08).
 **Current visual-direction decision:** [Issue #31 latest user decision — remain on 2D](https://github.com/Love-DC/Unbroken-Frontier/issues/31#issuecomment-7460565522).  
 **Related:** [Issue #31](https://github.com/Love-DC/Unbroken-Frontier/issues/31) · [ART_DIRECTION_RESEARCH.md](ART_DIRECTION_RESEARCH.md) · [PR #45](https://github.com/Love-DC/Unbroken-Frontier/pull/45)
 
@@ -279,11 +279,11 @@ Pass condition: the proposed identity is understood and accepted before asset pr
 
 ### Gate 2 — Visual target
 
-Deliver the same benchmark scene in two render treatments:
-- 2D orthogonal;
-- current high-readability orthogonal 2D.
+Deliver the same benchmark scene in two distinct 2D art treatments, keeping the orthographic projection, logical grid, camera, gameplay content and composition fixed:
+- **A — Painterly Stylized Naturalism:** the leading proposal, with hand-painted material texture and natural, authored silhouettes.
+- **C — Graphic Stylized Naturalism:** a readability-control alternative, using stronger shape grouping, clearer material planes and more restrained texture detail.
 
-Each must use the same content, composition and visual pillars. Do not present unrelated images as an A/B comparison.
+The comparison is within the user-confirmed 2D route; it is not a 2D-versus-2.5D test. Use the same scene content, object positions, zooms and gameplay information in both treatments. Do not present unrelated images as an A/B comparison. The sub-style is still a proposal and this gate is not authorized until the product owner chooses to review the actual samples.
 
 Pass condition:
 - the normal-play view is readable;
