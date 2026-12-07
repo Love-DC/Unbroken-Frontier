@@ -32,6 +32,19 @@ var _colonist_label: Label = null
 var _sites_label: Label = null
 var _hint_label: Label = null
 var _ground_label: Label = null
+## Issue #70: visible entry points to the existing Architect and Colonists/Work
+## panels. These controls hold no game state; button presses delegate to the
+## existing controller/HUD methods.
+var _management_panel: PanelContainer = null
+var _management_build_button: Button = null
+var _management_work_button: Button = null
+## Dynamic, horizontally scrollable selection strip; the controller's
+## work_report() remains the only source of colonist activity and order.
+var _colonist_strip_panel: PanelContainer = null
+var _colonist_strip_scroll: ScrollContainer = null
+var _colonist_strip_rows: HBoxContainer = null
+var _colonist_strip_buttons: Dictionary = {}
+var _colonist_button_group: ButtonGroup = null
 ## UX-01: the inspect target is independent of the command actor. This panel
 ## never writes world state; every fact comes from the controller's read-only
 ## inspect_target() projection.
@@ -177,8 +190,8 @@ func _ready() -> void:
 	_architect_panel.anchor_bottom = 0.0
 	_architect_panel.offset_left = 16
 	_architect_panel.offset_right = 430
-	_architect_panel.offset_top = 96
-	_architect_panel.offset_bottom = 452
+	_architect_panel.offset_top = 150
+	_architect_panel.offset_bottom = 506
 	# The roster is the one panel big enough to need its own placement: it sits on
 	# the right so it does not cover the selected colonist card or the build menu.
 	_roster_panel = _make_panel("RosterPanel")
@@ -204,6 +217,7 @@ func _ready() -> void:
 	_rename_edit.size = Vector2(320, 32)
 	_rename_edit.text_submitted.connect(_on_rename_submitted)
 	add_child(_rename_edit)
+	_build_management_controls()
 	# Read-outs must never steal a world click. In a small window the inspect
 	# card can sit over the tile the player is aiming at; it is a projection,
 	# not a modal surface. Only the context menu, roster and rename field own
@@ -214,6 +228,205 @@ func _ready() -> void:
 	_fill_guide()
 	_fill_help()
 	_help_panel.visible = false
+
+
+## Build the compact management entry points and dynamic colonist strip.
+## They sit below the colony summary, within the 414px left column so the
+## existing right-side site summary remains clear at 900px and wider.
+func _build_management_controls() -> void:
+	_management_panel = _make_panel("ManagementToolbar")
+	var management_body: Label = _management_panel.get_node_or_null("Body") as Label
+	if management_body != null:
+		_management_panel.remove_child(management_body)
+		management_body.queue_free()
+	_management_panel.anchor_left = 0.0
+	_management_panel.anchor_right = 0.0
+	_management_panel.anchor_top = 0.0
+	_management_panel.anchor_bottom = 0.0
+	_management_panel.offset_left = 16
+	_management_panel.offset_right = 356
+	_management_panel.offset_top = 42
+	_management_panel.offset_bottom = 84
+	_set_compact_panel_style(_management_panel)
+	_management_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var management_row: HBoxContainer = HBoxContainer.new()
+	management_row.name = "Buttons"
+	management_row.theme = UI_THEME
+	management_row.add_theme_constant_override("separation", 8)
+	management_row.mouse_filter = Control.MOUSE_FILTER_STOP
+	_management_panel.add_child(management_row)
+
+	_management_build_button = _management_button("BuildButton", "Build", Vector2(126, 32))
+	_management_build_button.pressed.connect(_on_management_build_pressed)
+	management_row.add_child(_management_build_button)
+	_management_work_button = _management_button(
+		"ColonistsWorkButton", "Colonists / Work", Vector2(178, 32))
+	_management_work_button.pressed.connect(_on_management_work_pressed)
+	management_row.add_child(_management_work_button)
+
+	_colonist_strip_panel = _make_panel("ColonistStripPanel")
+	var strip_body: Label = _colonist_strip_panel.get_node_or_null("Body") as Label
+	if strip_body != null:
+		_colonist_strip_panel.remove_child(strip_body)
+		strip_body.queue_free()
+	_colonist_strip_panel.anchor_left = 0.0
+	_colonist_strip_panel.anchor_right = 0.0
+	_colonist_strip_panel.anchor_top = 0.0
+	_colonist_strip_panel.anchor_bottom = 0.0
+	_colonist_strip_panel.offset_left = 16
+	_colonist_strip_panel.offset_right = 430
+	_colonist_strip_panel.offset_top = 84
+	_colonist_strip_panel.offset_bottom = 144
+	_set_compact_panel_style(_colonist_strip_panel, 4)
+	_colonist_strip_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_colonist_strip_scroll = ScrollContainer.new()
+	_colonist_strip_scroll.name = "Scroll"
+	_colonist_strip_scroll.theme = UI_THEME
+	_colonist_strip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_colonist_strip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_colonist_strip_scroll.mouse_force_pass_scroll_events = false
+	_colonist_strip_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	_colonist_strip_panel.add_child(_colonist_strip_scroll)
+	_colonist_strip_rows = HBoxContainer.new()
+	_colonist_strip_rows.name = "Rows"
+	_colonist_strip_rows.theme = UI_THEME
+	_colonist_strip_rows.add_theme_constant_override("separation", 6)
+	_colonist_strip_rows.mouse_filter = Control.MOUSE_FILTER_PASS
+	_colonist_strip_scroll.add_child(_colonist_strip_rows)
+	_colonist_button_group = ButtonGroup.new()
+	_colonist_button_group.allow_unpress = true
+
+
+func _set_compact_panel_style(panel: PanelContainer, margin: int = 5) -> void:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = PANEL_BG
+	style.border_color = PANEL_BORDER
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(4)
+	style.set_content_margin_all(margin)
+	panel.add_theme_stylebox_override("panel", style)
+
+
+func _management_button(node_name: String, label: String, minimum: Vector2) -> Button:
+	var button: Button = Button.new()
+	button.theme = UI_THEME
+	button.name = node_name
+	button.text = tr(label)
+	button.custom_minimum_size = minimum
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	return button
+
+
+func _refresh_management_controls() -> void:
+	if _management_panel == null or _colonist_strip_panel == null:
+		return
+	if _controller == null:
+		_management_panel.visible = false
+		_colonist_strip_panel.visible = false
+		return
+	_management_build_button.text = tr("Build")
+	_management_work_button.text = tr("Colonists / Work")
+	var modal_open: bool = _context_menu_open or _guide_open or _help_open or _renaming
+	_management_panel.visible = not modal_open
+
+	var selected_id: String = str(_controller.call("selected_colonist_id"))
+	var rows: Array = _controller.call("work_report") as Array
+	var present: Dictionary = {}
+	for row_v in rows:
+		var row: Dictionary = row_v as Dictionary
+		var colonist_id: String = str(row.get("id", ""))
+		if colonist_id == "":
+			continue
+		present[colonist_id] = true
+		var button: Button = _colonist_strip_buttons.get(colonist_id) as Button
+		if button == null:
+			button = Button.new()
+			button.theme = UI_THEME
+			button.name = "ColonistButton%d" % _colonist_strip_buttons.size()
+			button.toggle_mode = true
+			button.button_group = _colonist_button_group
+			button.custom_minimum_size = Vector2(136, 46)
+			button.add_theme_font_size_override("font_size", 12)
+			button.focus_mode = Control.FOCUS_NONE
+			button.mouse_filter = Control.MOUSE_FILTER_STOP
+			button.pressed.connect(_on_colonist_strip_button_pressed.bind(button))
+			_colonist_strip_buttons[colonist_id] = button
+			_colonist_strip_rows.add_child(button)
+		var display_row: Dictionary = row.duplicate(true)
+		var building_id: String = str(display_row.get("building", ""))
+		var building: Dictionary = _controller.call("building_record", building_id) \
+			if building_id != "" and _controller.has_method("building_record") else {}
+		display_row["building_type"] = str(building.get("type", ""))
+		var activity: String = Text.job_label(display_row)
+		button.text = "%s\n%s" % [colonist_id, activity]
+		button.tooltip_text = "%s — %s" % [colonist_id, activity]
+		button.set_meta("colonist_id", colonist_id)
+		button.set_meta("colonist_index", int(row.get("index", -1)))
+		button.button_pressed = colonist_id == selected_id
+
+	for id_v in _colonist_strip_buttons.keys().duplicate():
+		var colonist_id: String = str(id_v)
+		if present.has(colonist_id):
+			continue
+		var stale: Button = _colonist_strip_buttons[colonist_id] as Button
+		_colonist_strip_rows.remove_child(stale)
+		stale.queue_free()
+		_colonist_strip_buttons.erase(colonist_id)
+
+	_colonist_strip_panel.visible = not modal_open and not _roster_open and not rows.is_empty()
+
+
+func _on_management_build_pressed() -> void:
+	if _controller == null or not _controller.has_method("toggle_architect"):
+		return
+	if _roster_open:
+		close_roster()
+	_controller.call("toggle_architect")
+	refresh_now()
+
+
+func _on_management_work_pressed() -> void:
+	if _controller == null:
+		return
+	if not _roster_open and _controller.has_method("architect_status"):
+		var status: Dictionary = _controller.call("architect_status") as Dictionary
+		if bool(status.get("active", false)) and _controller.has_method("toggle_architect"):
+			_controller.call("toggle_architect")
+	toggle_roster()
+	refresh_now()
+
+
+func _on_colonist_strip_button_pressed(button: Button) -> void:
+	if _controller == null or button == null:
+		return
+	var colonist_id: String = str(button.get_meta("colonist_id", ""))
+	var ids: Array = _controller.call("colonist_ids") as Array
+	var colonist_index: int = ids.find(colonist_id)
+	if colonist_index < 0:
+		refresh_now()
+		return
+	# This is selection only. Camera focus remains the separate one-shot F action.
+	_controller.call("select_colonist", colonist_index)
+	refresh_now()
+
+
+func management_button_rect(which: String) -> Rect2:
+	var button: Button = _management_build_button if which == "build" else _management_work_button
+	return button.get_global_rect() if button != null and button.visible else Rect2()
+
+
+func colonist_strip_button_rect(colonist_id: String) -> Rect2:
+	var button: Button = _colonist_strip_buttons.get(colonist_id) as Button
+	return button.get_global_rect() if button != null and button.visible else Rect2()
+
+
+func colonist_strip_count() -> int:
+	return _colonist_strip_buttons.size()
+
+
+func roster_visible() -> bool:
+	return _roster_open
 
 
 ## Same contract as the dev panel, so the controller does not care which one it
@@ -429,6 +642,7 @@ func _refresh() -> void:
 		_layout_inspect_panel()
 	if _roster_open:
 		_fill_roster()
+	_refresh_management_controls()
 
 
 ## The hint line doubles as a toast: one line of feedback, no separate widget to
@@ -881,6 +1095,13 @@ func visible_text() -> String:
 			parts.append(label.text)
 	if _inspect_panel != null and _inspect_panel.visible:
 		parts.append((_inspect_panel.get_node("Body") as Label).text)
+	if _management_panel != null and _management_panel.visible:
+		parts.append(_management_build_button.text)
+		parts.append(_management_work_button.text)
+	if _colonist_strip_panel != null and _colonist_strip_panel.visible:
+		for id_v in _colonist_strip_buttons.keys():
+			var strip_button: Button = _colonist_strip_buttons[id_v] as Button
+			parts.append(strip_button.text)
 	if _context_panel != null and _context_panel.visible:
 		for child in _context_rows.get_children():
 			if child is Button:
@@ -1123,6 +1344,7 @@ func toggle_roster() -> void:
 	_roster_feedback = ""
 	_reset_roster_scroll()
 	_fill_roster()
+	_refresh_management_controls()
 
 
 func close_roster() -> void:
@@ -1132,6 +1354,8 @@ func close_roster() -> void:
 	_roster_panel.visible = false
 	_roster_selection.clear()
 	_roster_feedback = ""
+	_refresh_management_controls()
+	_refresh_management_controls()
 	# Nothing about the scroll may outlive the panel, or the next open would start
 	# half-way down the list and the game would keep a stale input state.
 	_reset_roster_scroll()
