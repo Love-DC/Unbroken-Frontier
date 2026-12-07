@@ -233,9 +233,10 @@ func _run_hud_checks() -> void:
 		var selected_before_toolbar: String = str(_controller.call("selected_colonist_id"))
 		var camera_before_toolbar: Vector2 = _controller.call("camera_position")
 		await _click_at(build_rect.get_center())
+		var camera_after_toolbar: Vector2 = _controller.call("camera_position")
 		_check("hud_build_button_click_does_not_reach_world",
 			str(_controller.call("selected_colonist_id")) == selected_before_toolbar
-				and (_controller.call("camera_position") as Vector2).distance_to(camera_before_toolbar) < 0.01,
+				and camera_after_toolbar.distance_to(camera_before_toolbar) < 0.01,
 			"world selection and camera remain unchanged")
 		var architect_open: Dictionary = _controller.call("architect_status") as Dictionary
 		_check("hud_build_button_opens_architect",
@@ -248,7 +249,14 @@ func _run_hud_checks() -> void:
 			not bool(architect_closed.get("active", false)), str(architect_closed))
 
 		work_rect = _hud.call("management_button_rect", "work")
+		selected_before_toolbar = str(_controller.call("selected_colonist_id"))
+		camera_before_toolbar = _controller.call("camera_position")
 		await _click_at(work_rect.get_center())
+		camera_after_toolbar = _controller.call("camera_position")
+		_check("hud_work_button_click_does_not_reach_world",
+			str(_controller.call("selected_colonist_id")) == selected_before_toolbar
+				and camera_after_toolbar.distance_to(camera_before_toolbar) < 0.01,
+			"world selection and camera remain unchanged")
 		_check("hud_work_button_opens_existing_roster",
 			bool(_hud.call("roster_visible")), "roster open")
 		var roster_rect: Rect2 = (_hud.get_node("RosterPanel") as Control).get_global_rect()
