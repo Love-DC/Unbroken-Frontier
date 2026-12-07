@@ -394,7 +394,7 @@ func _find_open_move_tile(start_tile: Vector2i) -> Vector2i:
 	# the viewport at both supported GUI sizes.
 	_controller.call("debug_set_camera_zoom", 2.0)
 	var canvas: Transform2D = get_viewport().get_canvas_transform()
-	var viewport_size: Vector2 = get_viewport_rect().size
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	for distance in range(6, 13):
 		for dy in [-2, -1, 0, 1, 2]:
 			var tile: Vector2i = start_tile + Vector2i(distance, dy)
