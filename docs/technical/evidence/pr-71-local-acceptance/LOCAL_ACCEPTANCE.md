@@ -1,0 +1,129 @@
+# PR #71 本地验收记录（Godot 4.7.2 / Windows）
+
+## 当前状态
+
+**PENDING — 尚无 Godot 运行证据。** 本文件目前只定义待执行的验收范围与命令，不代表任何测试已通过。
+
+- PR：[#71 UX-02A management entry points and colonist strip](https://github.com/Love-DC/Unbroken-Frontier/pull/71)（Draft）
+- Issue：[ #70 UX-02A](https://github.com/Love-DC/Unbroken-Frontier/issues/70)
+- 代码验收基线 HEAD：`f76b70b21c437c0b5a77fbdae56a9fcecc4ffc12`
+- 分支：`feat/issue-70-ux02a-player-entry-strip`
+- PR base：`fix/issue-36-test-runner-result-contract`（堆叠于 PR #69；#69 合并后再将本 PR retarget 到 main）
+- Godot：要求 `4.7.2.stable.official.ed1daf0bf`
+- 引擎：`D:/工具/Godot_v4.7.2-stable_win64_console.exe`
+
+若后续只修改本文件或其他验收证据，必须保留本次实际被测代码 HEAD，不可将 evidence-only commit 描述成重新运行过 Godot。
+
+## 隔离要求
+
+使用独立 worktree，不触碰用户正常工作目录。每个 Godot 进程使用独立 APPDATA；不要继承 Windows 用户的真实 Godot 用户数据目录。
+
+示例路径（可按本机空闲位置调整）：
+
+```bash
+BIN='D:/工具/Godot_v4.7.2-stable_win64_console.exe'
+PROJ='E:/UF-PR-Validation/pr71/godot'
+EV='E:/UF-PR-Validation/pr71/docs/technical/evidence/pr-71-local-acceptance'
+ISO='E:/UF-PR-Validation/pr71-iso'
+mkdir -p "$EV" "$ISO"
+```
+
+建议用下面的 helper 保留每个进程独立 stdout、stderr、exit code 和 APPDATA：
+
+```bash
+run_godot() {
+  local name="$1"
+  shift
+  local profile="$ISO/$name/appdata"
+  mkdir -p "$profile"
+  APPDATA="$profile" "$BIN" "$@" \
+    > "$EV/$name.stdout.log" \
+    2> "$EV/$name.stderr.log"
+  local code=$?
+  printf '%s\n' "$code" > "$EV/$name.exit"
+  return 0
+}
+```
+
+运行前记录：
+
+```bash
+git rev-parse HEAD > "$EV/checkout-head.txt"
+"$BIN" --version > "$EV/godot-version.txt" 2>&1
+```
+
+确认 checkout 的代码 HEAD 与上方基线一致；如基线已更新，先在 PR 中更新本文件再执行。
+
+## 1. 导入与 headless 回归
+
+先导入，再运行正式 HUD、可读性和受影响系统：
+
+```bash
+run_godot import --headless --path "$PROJ" --import
+run_godot headless_player_hud --headless --path "$PROJ" res://scenes/dev/player_hud_test.tscn
+run_godot headless_readability --headless --path "$PROJ" res://scenes/dev/readability_test.tscn
+run_godot headless_work_identity --headless --path "$PROJ" res://scenes/dev/work_identity_test.tscn
+run_godot headless_work_identity_roster --headless --path "$PROJ" res://scenes/dev/work_identity_roster_test.tscn
+run_godot headless_ux01 --headless --path "$PROJ" res://scenes/dev/ux01_test.tscn
+run_godot headless_camera --headless --path "$PROJ" res://scenes/dev/camera_control_test.tscn
+run_godot headless_build --headless --path "$PROJ" res://scenes/dev/build_test.tscn
+run_godot headless_building_research --headless --path "$PROJ" res://scenes/dev/building_research_test.tscn
+run_godot headless_placement_legality --headless --path "$PROJ" res://scenes/dev/placement_legality_test.tscn
+```
+
+每个 suite 必须同时检查真实进程 exit code 与 stdout 中的断言摘要；只有日志文字不能替代 exit code。保留完整日志，不要只复制末尾摘要。
+
+## 2. 正式 GUI：1280×720
+
+```bash
+mkdir -p "$EV/gui_1280x720/shots"
+run_godot gui_1280x720 --path "$PROJ" --windowed --resolution 1280x720 --position 0,0 \
+  res://scenes/dev/player_hud_test.tscn -- \
+  --uf-hud-window=1280x720 \
+  --uf-hud-shot-prefix="$EV/gui_1280x720/shots/issue70_"
+```
+
+验收并记录：
+
+- `[HUD_WINDOW]` 的实际 viewport 必须是 1280×720；同时记录 screen/window/viewport 三个实值。
+- Build 按钮实际打开/关闭现有 Architect。
+- Colonists / Work 按钮实际打开/关闭现有名册。
+- 两种按钮点击均不改变世界选择或镜头，不产生底层世界输入。
+- 滚轮经过管理工具栏或殖民者条不会缩放世界镜头。
+- 名册打开时殖民者条隐藏，名册不与工具栏重叠且完整留在 viewport 内。
+- 点击 Colonist1 后选择发生变化，但 Camera2D 位置、缩放和 follow 状态不变。
+- 收窄殖民者条后出现水平滚动，并能将后续殖民者条目滚动到可见区域。
+- 英文与简体中文显示正确；四张截图中至少包含 `issue70_04_management_and_colonists.png`，并检查非空。
+
+## 3. 正式 GUI：900×600
+
+```bash
+mkdir -p "$EV/gui_900x600/shots"
+run_godot gui_900x600 --path "$PROJ" --windowed --resolution 900x600 --position 0,0 \
+  res://scenes/dev/player_hud_test.tscn -- \
+  --uf-hud-window=900x600 \
+  --uf-hud-shot-prefix="$EV/gui_900x600/shots/issue70_"
+```
+
+实际 viewport 必须为 900×600。重点检查：工具栏与殖民者条不遮挡右侧摘要；Architect 面板从殖民者条下方开始；打开名册时名册完整处于 viewport 内；中文文本不溢出；滚动条及命中区域可用。若系统无法提供指定尺寸，记录 screen/window/viewport 实值并判定该尺寸验收未通过，不能用启动参数替代实际尺寸。
+
+## 4. 结果表（待填）
+
+| 阶段 | 测试 HEAD | Godot | exit | 断言摘要 | 结论 |
+| --- | --- | --- | ---: | --- | --- |
+| import | — | — | — | — | PENDING |
+| headless player HUD | — | — | — | — | PENDING |
+| headless readability | — | — | — | — | PENDING |
+| headless work identity / roster | — | — | — | — | PENDING |
+| headless UX-01 | — | — | — | — | PENDING |
+| headless camera | — | — | — | — | PENDING |
+| headless build / research / placement | — | — | — | — | PENDING |
+| GUI 1280×720 | — | — | — | — | PENDING |
+| GUI 900×600 | — | — | — | — | PENDING |
+
+## 5. 交付边界
+
+- 只把真实执行过的 suite 标为 PASS；失败、超时、未运行分开记录。
+- 截图、stdout、stderr、exit code、Godot 版本、APPDATA 路径和精确测试 HEAD 一起提交到本目录。
+- 本地存档必须处于隔离 APPDATA；不得使用或覆盖用户日常存档。
+- 未完成上述验收前，PR #71 必须保持 Draft；不得将 PR #69 的测试证据当成本 PR 的 UI 验收证据。
