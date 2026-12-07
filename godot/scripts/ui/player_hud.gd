@@ -190,8 +190,8 @@ func _ready() -> void:
 	_architect_panel.anchor_bottom = 0.0
 	_architect_panel.offset_left = 16
 	_architect_panel.offset_right = 430
-	_architect_panel.offset_top = 150
-	_architect_panel.offset_bottom = 506
+	_architect_panel.offset_top = 162
+	_architect_panel.offset_bottom = 518
 	# The roster is the one panel big enough to need its own placement: it sits on
 	# the right so it does not cover the selected colonist card or the build menu.
 	_roster_panel = _make_panel("RosterPanel")
@@ -279,7 +279,7 @@ func _build_management_controls() -> void:
 	_colonist_strip_panel.offset_left = 16
 	_colonist_strip_panel.offset_right = 430
 	_colonist_strip_panel.offset_top = 84
-	_colonist_strip_panel.offset_bottom = 144
+	_colonist_strip_panel.offset_bottom = 156
 	_set_compact_panel_style(_colonist_strip_panel, 4)
 	_colonist_strip_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_colonist_strip_scroll = ScrollContainer.new()
