@@ -1389,7 +1389,6 @@ func close_roster() -> void:
 	_roster_selection.clear()
 	_roster_feedback = ""
 	_refresh_management_controls()
-	_refresh_management_controls()
 	# Nothing about the scroll may outlive the panel, or the next open would start
 	# half-way down the list and the game would keep a stale input state.
 	_reset_roster_scroll()
@@ -1566,6 +1565,7 @@ func _begin_rename() -> void:
 	_rename_edit.grab_focus()
 	_rename_edit.select_all()
 	_fill_roster()
+	_refresh_management_controls()
 
 
 func _on_rename_submitted(value: String) -> void:
@@ -1577,6 +1577,7 @@ func _on_rename_submitted(value: String) -> void:
 	_rename_edit.release_focus()
 	if profile_id == "":
 		_fill_roster()
+		_refresh_management_controls()
 		return
 	var result: Dictionary = _controller.call("rename_work_profile", profile_id, value) as Dictionary
 	if not bool(result.get("ok", false)):
@@ -1584,6 +1585,7 @@ func _on_rename_submitted(value: String) -> void:
 	else:
 		_roster_feedback = tr("Renamed to %s") % str(result.get("name", ""))
 	_fill_roster()
+	_refresh_management_controls()
 
 
 func _cancel_rename() -> void:
@@ -1591,6 +1593,7 @@ func _cancel_rename() -> void:
 	_rename_edit.visible = false
 	_rename_edit.release_focus()
 	_fill_roster()
+	_refresh_management_controls()
 
 
 func _duplicate_identity() -> void:
