@@ -1056,6 +1056,7 @@ func return_from_help() -> void:
 		_guide_open = true
 		_guide_panel.visible = true
 		_fill_guide()
+		_refresh_management_controls()
 		return
 	toggle_help()
 	reopen_guide()
@@ -1086,6 +1087,7 @@ func _on_player_action(action: String) -> void:
 		_guide_step += 1
 		_write_step(_guide_step)
 	_fill_guide()
+	_refresh_management_controls()
 
 
 ## The ore step is the one a generated world may not offer. N lets the player
@@ -1108,6 +1110,7 @@ func reopen_guide() -> void:
 	_help_panel.visible = false
 	_help_from_guide = false
 	_fill_guide()
+	_refresh_management_controls()
 
 
 func guide_step_index() -> int:
