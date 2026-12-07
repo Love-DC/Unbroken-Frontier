@@ -320,7 +320,7 @@ func _layout_responsive_panels() -> void:
 		_colonist_strip_panel.offset_right = minf(430.0, view_size.x - 16.0)
 	if is_instance_valid(_architect_panel):
 		_architect_panel.offset_right = minf(430.0, view_size.x - 16.0)
-		_architect_panel.offset_bottom = minf(506.0, view_size.y - 16.0)
+		_architect_panel.offset_bottom = minf(518.0, view_size.y - 16.0)
 
 
 func _set_compact_panel_style(panel: PanelContainer, margin: int = 5) -> void:
