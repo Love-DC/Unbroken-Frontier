@@ -653,13 +653,17 @@ func _refresh() -> void:
 		return
 	_colony_label.text = _colony_text()
 	_colonist_label.text = _colonist_text()
-	_colonist_label.visible = _colonist_label.text != ""
 	_sites_label.text = _sites_text()
 	_sites_label.visible = _sites_label.text != ""
 	_hint_label.text = _toast_or_hint()
 	var arch_text: String = _architect_text()
 	(_architect_panel.get_node("Body") as Label).text = arch_text
 	_architect_panel.visible = arch_text != ""
+	# The expanded colonist details and Architect menu share the left column.
+	# While building, the persistent colonist strip still identifies the selected
+	# worker and activity; hide the larger card rather than let it overlap a
+	# placement/menu panel at compact viewport heights.
+	_colonist_label.visible = _colonist_label.text != "" and not _architect_panel.visible
 	_ground_label.text = _ground_text()
 	_ground_label.visible = _ground_label.text != ""
 	# The architect menu owns the left-hand column while it is open; showing the
