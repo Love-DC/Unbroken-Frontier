@@ -184,6 +184,46 @@ func _run_hud_checks() -> void:
 	_clear_guide_memory()
 	_check("hud_world_started", bool(_controller.call("start_new_world", SLOT)), "fresh world")
 	await _wait_frames(20)
+
+	# UX-02B model checks: player speed is a separate runtime multiplier and
+	# combines with the existing capture-only scale on the single clock delta.
+	_check("player_speed_starts_at_one",
+		is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0),
+		"new world starts at 1x")
+	_check("player_speed_accepts_two_and_three",
+		bool(_controller.call("set_player_simulation_speed", 2.0))
+			and bool(_controller.call("set_player_simulation_speed", 3.0))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0),
+		"supported player speed presets")
+	var speed_before_invalid: float = float(_controller.call("player_simulation_speed"))
+	_check("player_speed_rejects_unknown_preset",
+		not bool(_controller.call("set_player_simulation_speed", 1.5))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), speed_before_invalid),
+		"invalid value does not mutate the selected speed")
+	var original_capture_scale: float = float(_controller.get("simulation_scale"))
+	_controller.set("simulation_scale", 2.0)
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("_advance_simulation", 0.1)
+	_check("player_speed_and_capture_scale_share_one_delta",
+		is_equal_approx(float(_controller.call("simulation_delta")), 0.6)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"0.1 × capture 2x × player 3x = 0.6 on the authoritative clock")
+	_controller.set("simulation_scale", original_capture_scale)
+	_controller.call("set_player_simulation_speed", 1.0)
+
+	# New-world adoption clears player controls, but must not overwrite the
+	# test/capture multiplier used by existing rest-loop GUI captures.
+	_controller.set("simulation_scale", 2.0)
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	var reset_new_world_ok: bool = bool(_controller.call("start_new_world", SLOT))
+	_check("new_world_resets_player_time_controls_only",
+		reset_new_world_ok
+			and not bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"pause off and player speed 1x; capture scale preserved")
+	_controller.set("simulation_scale", original_capture_scale)
 	_hud.set("guide_key", SLOT)
 	_hud.call("bind", _controller)
 	await _wait_frames(10)
@@ -198,6 +238,9 @@ func _run_hud_checks() -> void:
 		str(_hud.call("guide_text")).contains("WELCOME TO THE FRONTIER")
 		and str(_hud.call("guide_text")).contains("Step 1 of"),
 		str(_hud.call("guide_text")).substr(0, 40))
+	_check("hud_time_controls_hide_under_first_entry_guide",
+		(_hud.call("time_control_button_rect", "pause") as Rect2).size == Vector2.ZERO,
+		"the guide owns the screen while it is open")
 	_focus(Vector2i(6, 6))
 	await _wait_frames(8)
 	await _shot("01_first_entry_guide")
@@ -216,9 +259,16 @@ func _run_hud_checks() -> void:
 	_hud.call("refresh_now")
 	var build_rect: Rect2 = _hud.call("management_button_rect", "build")
 	var work_rect: Rect2 = _hud.call("management_button_rect", "work")
+	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
+	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")
+	var speed_three_rect: Rect2 = _hud.call("time_control_button_rect", "3x")
 	_check("hud_management_buttons_are_visible",
 		build_rect.size.x > 0.0 and work_rect.size.x > 0.0,
 		"Build and Colonists / Work entry points")
+	_check("hud_time_controls_are_visible",
+		pause_rect.size.x > 0.0 and speed_two_rect.size.x > 0.0
+			and speed_three_rect.size.x > 0.0,
+		"Pause and 1x/2x/3x buttons are in the player HUD")
 	_check("hud_colonist_strip_uses_live_colonists",
 		int(_hud.call("colonist_strip_count")) >= 2
 			and str(_hud.call("visible_text")).contains("Colonist0")
@@ -227,6 +277,46 @@ func _run_hud_checks() -> void:
 	await _shot("04_management_and_colonists")
 
 	if DisplayServer.get_name() != "headless":
+		# Pause is an in-game clock state, not SceneTree pause: HUD buttons keep
+		# receiving input, and the world timestamp must remain unchanged.
+		var zoom_before_time_controls: float = float(_controller.call("camera_zoom"))
+		await _wheel_at(pause_rect.get_center(), MOUSE_BUTTON_WHEEL_UP)
+		_check("hud_time_control_wheel_does_not_zoom_world",
+			is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_time_controls),
+			"wheel over time controls is consumed by the UI")
+		await _click_at(pause_rect.get_center())
+		var paused_world_time: float = float(_controller.call("simulation_time"))
+		await _wait_frames(8)
+		_check("hud_pause_stops_clock_without_pausing_scene_tree",
+			bool(_controller.call("is_simulation_paused"))
+				and not get_tree().paused
+				and is_equal_approx(float(_controller.call("simulation_time")), paused_world_time),
+			"world time is frozen while the HUD remains live")
+		_check("hud_pause_button_changes_to_resume",
+			str(_hud.call("visible_text")).contains("Resume"),
+			"the visible control exposes Resume while paused")
+		speed_three_rect = _hud.call("time_control_button_rect", "3x")
+		await _click_at(speed_three_rect.get_center())
+		_check("hud_speed_button_changes_player_rate_while_paused",
+			is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
+				and bool(_controller.call("is_simulation_paused")),
+			"speed choice remains editable while paused")
+		pause_rect = _hud.call("time_control_button_rect", "pause")
+		await _click_at(pause_rect.get_center())
+		_check("hud_resume_button_resumes_clock",
+			not bool(_controller.call("is_simulation_paused"))
+				and not get_tree().paused,
+			"Resume unpauses only the SimulationClock")
+		speed_two_rect = _hud.call("time_control_button_rect", "2x")
+		await _click_at(speed_two_rect.get_center())
+		_check("hud_speed_two_button_selects_two_x",
+			is_equal_approx(float(_controller.call("player_simulation_speed")), 2.0),
+			"2x selected")
+		await _click_at(_hud.call("time_control_button_rect", "1x").get_center())
+		_check("hud_speed_one_button_restores_one_x",
+			is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0),
+			"1x selected")
+
 		# The visible buttons must open and close the existing systems, not a
 		# second copy of Architect or the roster. Their clicks must also stop at
 		# the UI instead of selecting a world target underneath.
@@ -343,6 +433,16 @@ func _run_hud_checks() -> void:
 		chinese_management_text.contains("建造")
 			and chinese_management_text.contains("殖民者 / 工作"),
 		"Build and Colonists / Work use the existing translation table")
+	_controller.call("set_simulation_paused", true)
+	_hud.call("refresh_now")
+	_check("hud_pause_resume_text_localizes_chinese",
+		str(_hud.call("visible_text")).contains("继续"),
+		"paused control is translated as Resume")
+	_controller.call("set_simulation_paused", false)
+	_hud.call("refresh_now")
+	_check("hud_pause_text_localizes_chinese",
+		str(_hud.call("visible_text")).contains("暂停"),
+		"running control is translated as Pause")
 	LocaleScript.set_locale(LocaleScript.EN, false)
 	_hud.call("refresh_now")
 
@@ -369,12 +469,33 @@ func _run_hud_checks() -> void:
 	_controller.set("new_game_jobs", no_jobs)
 	_controller.call("save_slot", "mvp03c_hud_defaults")
 	_controller.call("set_work_priority", CARRIER, WorkSettingsScript.JOB_MINING, 0)
-	_controller.call("load_slot", "mvp03c_hud_defaults")
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var loaded_defaults: Dictionary = _controller.call("load_slot", "mvp03c_hud_defaults")
 	await _wait_frames(6)
 	_check("load_keeps_the_saved_policy",
 		int(_controller.call("work_priority_of", CARRIER,
 			WorkSettingsScript.JOB_MINING)) == WorkSettingsScript.ENABLED_PRIORITY,
 		"a load does not re-seed the scene defaults")
+	_check("successful_load_resets_player_time_controls_only",
+		bool(loaded_defaults.get("ok", false))
+			and not bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"successful load resets player pause/speed; capture scale is preserved")
+	_controller.set("simulation_scale", original_capture_scale)
+
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	var failed_load: Dictionary = _controller.call("load_slot", "mvp03c_missing_target")
+	_check("failed_load_preserves_current_player_time_controls",
+		not bool(failed_load.get("ok", true))
+			and bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0),
+		"rejected missing target does not change the current world clock state")
+	_controller.call("set_simulation_paused", false)
+	_controller.call("set_player_simulation_speed", 1.0)
 
 	# The colonist card, on a job whose timing this test controls: a builder with
 	# a supplied site and nothing else to do.
@@ -451,6 +572,20 @@ func _run_hud_checks() -> void:
 	_hud.call("toggle_help")
 	await _wait_frames(4)
 	_check("hud_help_closes", not bool(_hud.call("help_visible")), "closed")
+
+	# save_slot() on a new slot is the existing public route through
+	# _switch_slot_and_save(); successful adoption must reset only player state.
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var switched_slot_ok: bool = bool(_controller.call("save_slot", "mvp03c_ux02b_switch"))
+	_check("successful_slot_switch_resets_player_time_controls_only",
+		switched_slot_ok
+			and not bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"slot adoption resets pause/speed but preserves capture scale")
+	_controller.set("simulation_scale", original_capture_scale)
 
 
 # ------------------------------------------------------------------- helpers
