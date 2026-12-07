@@ -271,10 +271,17 @@ func _run_hud_checks() -> void:
 	, 300)
 	_hud.call("refresh_now")
 	var automatic_row: Dictionary = _work_row(CARRIER)
+	# Match the production HUD's display-row preparation: work_report() stores a
+	# building record id, while PlayerText.job_label() needs its resolved type.
+	var automatic_display_row: Dictionary = automatic_row.duplicate(true)
+	var automatic_building_id: String = str(automatic_display_row.get("building", ""))
+	var automatic_building: Dictionary = _controller.call("building_record", automatic_building_id) \
+		if automatic_building_id != "" else {}
+	automatic_display_row["building_type"] = str(automatic_building.get("type", ""))
 	_check("automatic_work_movement_keeps_specific_job",
-		automatic_approach and PlayerTextScript.job_label(automatic_row) == "Building Wood Wall" \
+		automatic_approach and PlayerTextScript.job_label(automatic_display_row) == "Building Wood Wall" \
 			and str(_hud.call("visible_text")).contains("Building Wood Wall"),
-		str(automatic_row))
+		"report=%s display=%s" % [str(automatic_row), PlayerTextScript.job_label(automatic_display_row)])
 	await _shot("issue50_automatic_work_moving")
 	var building: bool = await _wait_until(func() -> bool:
 		return float(_controller.call("building_construction_fraction", site)) > 0.1, 1800)
