@@ -232,6 +232,11 @@ func _run_hud_checks() -> void:
 		# the UI instead of selecting a world target underneath.
 		var selected_before_toolbar: String = str(_controller.call("selected_colonist_id"))
 		var camera_before_toolbar: Vector2 = _controller.call("camera_position")
+		var zoom_before_toolbar_wheel: float = float(_controller.call("camera_zoom"))
+		await _wheel_at(build_rect.get_center(), MOUSE_BUTTON_WHEEL_UP)
+		_check("hud_management_toolbar_wheel_does_not_zoom_world",
+			is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_toolbar_wheel),
+			"wheel over toolbar is consumed by the UI")
 		await _click_at(build_rect.get_center())
 		var camera_after_toolbar: Vector2 = _controller.call("camera_position")
 		_check("hud_build_button_click_does_not_reach_world",
@@ -294,6 +299,13 @@ func _run_hud_checks() -> void:
 				and is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_select)
 				and bool(_controller.call("camera_follow_enabled")) == follow_before_select,
 			"selection does not pan, zoom or restore follow")
+
+		var zoom_before_strip_wheel: float = float(_controller.call("camera_zoom"))
+		var strip_rect_before_scroll: Rect2 = (_hud.get_node("ColonistStripPanel") as Control).get_global_rect()
+		await _wheel_at(strip_rect_before_scroll.get_center(), MOUSE_BUTTON_WHEEL_UP)
+		_check("hud_colonist_strip_wheel_does_not_zoom_world",
+			is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_strip_wheel),
+			"wheel over strip stays out of the world camera")
 
 		# Force the same two real entries into a one-entry viewport. This proves
 		# the strip scrolls when content is wider than the visible width without
@@ -450,8 +462,7 @@ func _focus(tile: Vector2i, zoom: float = 1.0) -> void:
 	_controller.call("debug_set_camera_zoom", zoom)
 
 
-## Send a real viewport click through the normal GUI input path. The control
-## rects come from PlayerHUD so no button signal is called directly.
+## Send real mouse input through the viewport, never call a Button signal.
 func _click_at(point: Vector2) -> void:
 	for pressed in [true, false]:
 		var event: InputEventMouseButton = InputEventMouseButton.new()
@@ -463,6 +474,16 @@ func _click_at(point: Vector2) -> void:
 			event.button_mask = MOUSE_BUTTON_MASK_LEFT
 		get_viewport().push_input(event, true)
 		await get_tree().process_frame
+
+
+func _wheel_at(point: Vector2, direction: MouseButton) -> void:
+	var event: InputEventMouseButton = InputEventMouseButton.new()
+	event.position = point
+	event.global_position = point
+	event.button_index = direction
+	event.pressed = true
+	get_viewport().push_input(event, true)
+	await get_tree().process_frame
 
 
 func _shot(tag: String) -> void:
