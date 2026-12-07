@@ -387,6 +387,11 @@ func _refresh_time_controls() -> void:
 		button.button_pressed = is_equal_approx(speed, button_speed)
 
 
+func time_control_panel_rect() -> Rect2:
+	return _time_controls_panel.get_global_rect() \
+		if _time_controls_panel != null and _time_controls_panel.visible else Rect2()
+
+
 func time_control_button_rect(which: String) -> Rect2:
 	if _time_controls_panel == null or not _time_controls_panel.visible:
 		return Rect2()
