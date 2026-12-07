@@ -327,6 +327,7 @@ func _build_time_controls() -> void:
 	_set_compact_panel_style(_time_controls_panel, 4)
 	_time_controls_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_time_controls_panel.mouse_force_pass_scroll_events = false
+	_time_controls_panel.visible = false
 
 	var row: HBoxContainer = HBoxContainer.new()
 	row.name = "Buttons"
@@ -386,6 +387,8 @@ func _refresh_time_controls() -> void:
 
 
 func time_control_button_rect(which: String) -> Rect2:
+	if _time_controls_panel == null or not _time_controls_panel.visible:
+		return Rect2()
 	var button: Button = null
 	if which == "pause":
 		button = _time_pause_button
@@ -443,6 +446,7 @@ func _refresh_management_controls() -> void:
 	if _controller == null:
 		_management_panel.visible = false
 		_colonist_strip_panel.visible = false
+		_time_controls_panel.visible = false
 		return
 	_management_build_button.text = tr("Build")
 	_management_work_button.text = tr("Colonists / Work")
