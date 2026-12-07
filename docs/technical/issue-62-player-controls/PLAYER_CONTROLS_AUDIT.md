@@ -3,7 +3,7 @@
 **状态：** GPT 研究与规格提案；等待独立审查。  
 **追踪：** [Issue #62 — 建立参照 RimWorld 的殖民地操作体系](https://github.com/Love-DC/Unbroken-Frontier/issues/62)  
 **原始审查基线：** `main @ aac4fc9c20de7555531aed4a97b6e0d6597bacb2`  
-**当前状态快照：** `main @ b9e5024c12745b58ea007113735a05c46257d387`（PR #65 已合并；Issue #50 修复在 Draft PR #66）  
+**当前代码状态快照：** `main @ b9e5024c12745b58ea007113735a05c46257d387`（PR #65 已合并；PR #66 尚待 Godot 验收）。**后续任务状态：** Issue #70 / Draft PR #71 已承接 UX-02A 的常驻入口与殖民者选择条；该实现未进入 main，不改变本文件的代码快照。  
 **产品依据：** [整体游戏设计基线 v1.0](../../game-design/overall-game-design.md)、[SDD-01 殖民者与工作执行](../../production/specs/colonist-and-work-execution.md)、[SDD-09 殖民者导航与寻路](../../production/specs/colonist-navigation-and-pathfinding.md)。
 
 ---
@@ -238,14 +238,13 @@ PR #65 已把对象右键升级为上下文命令查询：
 
 ### UX-02：常驻管理入口与时间控制
 
-交付：
-- 主管理工具栏；
-- 殖民者条和名册入口；
-- Architect、Work/Colonists、Research 现有功能整合；
-- 暂停、1x/3x/6x 控制与快捷键；
-- 核心玩法按键的 InputMap 重绑定验证。
+已按独立交付拆分，避免将 UI、模拟时间和输入映射塞入一个 PR：
 
-不包含：尚未实现的日程、动物、完整区域策略等功能。
+- **UX-02A — Issue #70 / Draft PR #71：** 常驻 Build 与 Colonists / Work 入口、动态殖民者选择条。PR #71 复用现有 Architect / roster / work_report / select_colonist；选择不改变自由镜头。当前仍是 Draft，等待 Godot 4.7.2 headless 与真实 GUI（1280×720、900×600）验收，尚未进入 main。
+- **UX-02B — 玩家时间控制：** 仍由父 Issue #67 跟踪，继续复用唯一 SimulationClock；速度值和具体 UI 仍是 GPT 提案。实施要求需修正成功读档/切换存档时暂停与速度状态继承上一局的问题。
+- **UX-02C — InputMap 接线：** 独立迁移真实玩法输入路径并验证旧硬编码键不再触发，保持模态输入隔离。
+
+Research 继续使用现有摘要和研究台上下文动作，不新建研究选择系统。尚未实现的 Schedule、Animals、完整区域策略不加入空壳入口。
 
 ### UX-03：高频操作效率
 
@@ -310,7 +309,7 @@ PC 交互稳定后再做触控适配。触控目标尺寸、长按上下文菜�
 当前主要缺口已从“没有统一世界对象检查与右键上下文命令”收敛为两层：
 
 1. **UX-01 验收收尾：** PR #65 已把单对象检查、对象上下文命令、空地右键移动、输入隔离和迷雾门控合入 main；Issue #50 的手动移动状态显示修复在 Draft PR #66，尚待 Godot 4.7.2 本地与真实 GUI 验证。不能把 Draft PR 的实现提交视为已验证交付。
-2. **UX-02：常驻管理入口与时间控制。** [Issue #67](https://github.com/Love-DC/Unbroken-Frontier/issues/67) 与 [Draft PR #68](https://github.com/Love-DC/Unbroken-Frontier/pull/68) 已承接独立规格：复用 Architect、Colonists/Work 和现有 Research 数据；评估常驻管理入口、殖民者选择条、玩家暂停/速度控制与 InputMap 接线。工具栏布局、Research 是否单独成面板、速度档位仍是 GPT 提案，未被当成用户已确认决策。不要先重写整个 HUD，也不要提前增加尚不存在的 Schedule/Animals 等入口。
+2. **UX-02：常驻管理入口与时间控制。** [Issue #67](https://github.com/Love-DC/Unbroken-Frontier/issues/67) / [Draft PR #68](https://github.com/Love-DC/Unbroken-Frontier/pull/68) 是父规格；[Issue #70 / Draft PR #71](https://github.com/Love-DC/Unbroken-Frontier/pull/71) 已开始 UX-02A，范围仅限常驻 Build、Colonists / Work 入口和殖民者选择条。PR #71 仍待 Godot 本地验收，不视为已交付。时间控制和 InputMap 分别留在 UX-02B / UX-02C，不与本次实现混合。工具栏布局和速度档位仍区分 GPT 提案与用户确认决定。
 
 Shift 命令队列和世界框选继续放在 UX-03；移动端适配放在 UX-04。上述仍是阶段提案，不代表其具体布局、速度数值和快捷键已经得到用户逐项确认。
 
