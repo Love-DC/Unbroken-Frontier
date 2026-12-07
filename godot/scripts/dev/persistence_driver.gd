@@ -1,5 +1,7 @@
 extends Node
 
+const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
+
 ## MVP-02A chunk persistence regression driver.
 ##
 ## Runs inside the real dev scene (real ChunkStreamer + ChunkView + controller)
@@ -407,7 +409,7 @@ func _run_full() -> void:
 	_report["ok"] = _all_checks_ok()
 	_write_report(REPORT_PATH)
 	_print_summary("MVP02A_PERSISTENCE")
-	get_tree().quit()
+	get_tree().quit(int(_report.get("_runner_exit_code", 1)))
 
 
 ## 1. Active immediate save: no movement, just edit then save.
@@ -1052,7 +1054,7 @@ func _run_broken_start() -> void:
 	_report["ok"] = _all_checks_ok()
 	_write_report(BROKEN_REPORT_PREFIX + _broken_kind + ".json")
 	_print_summary("MVP02A_BROKEN_START")
-	get_tree().quit()
+	get_tree().quit(int(_report.get("_runner_exit_code", 1)))
 
 
 ## --- real process-restart mode -------------------------------------------
@@ -1082,7 +1084,7 @@ func _run_prepare() -> void:
 	_report["ok"] = _all_checks_ok()
 	_write_report(RESTART_REPORT_PATH)
 	_print_summary("MVP02A_PREPARE")
-	get_tree().quit()
+	get_tree().quit(int(_report.get("_runner_exit_code", 1)))
 
 
 func _run_verify() -> void:
@@ -1105,7 +1107,7 @@ func _run_verify() -> void:
 	_report["ok"] = _all_checks_ok()
 	_write_report(RESTART_REPORT_PATH + ".verify")
 	_print_summary("MVP02A_VERIFY")
-	get_tree().quit()
+	get_tree().quit(int(_report.get("_runner_exit_code", 1)))
 
 
 ## --- reporting ------------------------------------------------------------
@@ -1137,3 +1139,5 @@ func _print_summary(tag: String) -> void:
 		summary += ("[PASS] " if bool(entry.get("ok", false)) else "[FAIL] ") + str(key) + " " + str(entry.get("detail", "")) + "\n"
 	print("[PERSIST_CHECKS]\n" + summary)
 	print("[%s_RESULT] ok=%s passed=%d/%d mode=%s" % [tag, str(_report["ok"]), passed, total, _mode])
+	_report["_runner_exit_code"] = RegressionResultScript.finish(
+		total, passed, total - passed, bool(_report["ok"]))

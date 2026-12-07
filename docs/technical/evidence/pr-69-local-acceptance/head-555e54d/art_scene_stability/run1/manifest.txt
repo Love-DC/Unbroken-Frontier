@@ -1,0 +1,4 @@
+HEAD=555e54d946c000788b14c01191c1c2ad6ed527ad
+APPDATA=E:/UF-PR-Validation/pr69-r2/docs/technical/evidence/pr-69-local-acceptance/head-555e54d/art_scene_stability/run1/appdata
+SUITE_ID=art_scene_stab_1
+ENGINE=4.7.2.stable.official.ed1daf0bf

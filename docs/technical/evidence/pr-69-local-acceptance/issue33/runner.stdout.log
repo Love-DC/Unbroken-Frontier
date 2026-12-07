@@ -1,0 +1,16 @@
+HEAD=cf50b99bc447224080a256b7f99e0d596830e3a4
+PROJ=E:/UF-PR-Validation/pr69/godot
+OUT=E:/UF-PR-Validation/pr69/docs/technical/evidence/pr-69-local-acceptance/issue33
+ISO=E:/UF-PR-Validation/pr69-iso/issue33_iso
+engine=4.7.2.stable.official.ed1daf0bf
+[PASS] Godot import completed (exit=0)
+[PASS] art_unit exit=0
+[FAIL] art_scene exit=1 result_valid=0 stdout=E:/UF-PR-Validation/pr69/docs/technical/evidence/pr-69-local-acceptance/issue33/art_scene.stdout.log stderr=E:/UF-PR-Validation/pr69/docs/technical/evidence/pr-69-local-acceptance/issue33/art_scene.stderr.log
+[PASS] art_shot exit=0
+[PASS] regression exit=0
+--- summary (process exit + structured assertion report required) ---
+PASS    art_unit     exit=0
+FAIL    art_scene    exit=1
+PASS    art_shot     exit=0
+PASS    regression   exit=0
+ISSUE33 SWEEP FAIL: failed=1 stages=4 expected_stages=4 (head=cf50b99bc447224080a256b7f99e0d596830e3a4)

@@ -1,5 +1,7 @@
 extends Node
 
+const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
+
 ## Issue #33 verification driver.
 ##
 ## Modes (pass with `-- --uf-art-mode=...`):
@@ -394,9 +396,12 @@ func _check_negative_coords(world: Node, view: Object) -> void:
 	var fog: Object = world.get("fog")
 	var state: Object = fog.get("state") if fog != null else null
 	var centre := Vector2i(-115, -115)
-	# Walk a colonist into negative space so the area is genuinely VISIBLE: the
-	# point of this check is the terrain row and variant, not the black mask.
-	world.call("debug_move_colonist_keep_work", 0, Vector2(centre.x * 16 + 8, centre.y * 16 + 8))
+	# This check targets atlas/fog rendering at negative coordinates, not
+	# navigation or work scheduling. Stop the current command and hold simulation
+	# while FogController refreshes around a stable colonist position; otherwise
+	# an active work target can move the colonist away between refresh frames.
+	world.call("set_simulation_paused", true)
+	world.call("teleport_colonist", 0, Vector2(centre.x * 16 + 8, centre.y * 16 + 8))
 	world.call("debug_move_camera", Vector2(centre.x * 16 + 8, centre.y * 16 + 8))
 	var painted: bool = await _wait_until(func(): return int(view.call("rendered_atlas", centre)) >= 0, 1500)
 	_check("negative_tiles_painted", painted, "tile %s" % str(centre))
@@ -449,6 +454,7 @@ func _check_negative_coords(world: Node, view: Object) -> void:
 		if view.call("rendered_atlas_coords", tile) != snapshot[key]:
 			changed += 1
 	_check("negative_reload_stable", changed == 0, "%d/%d changed" % [changed, snapshot.size()])
+	world.call("set_simulation_paused", false)
 
 
 func _check_building_sprite(world: Node) -> void:
@@ -591,9 +597,10 @@ func _reveal_corridor(world: Node, camera: Camera2D) -> void:
 # --------------------------------------------------------------------- helpers
 
 func _finish() -> void:
-	var code: int = 0 if _failed == 0 else 2
+	var code: int = RegressionResultScript.finish(
+		_passed + _failed, _passed, _failed, _failed == 0)
 	print("[ART_RESULT] mode=%s ok=%s passed=%d failed=%d exit=%d head=%s" % [
-		_mode, str(_failed == 0), _passed, _failed, code, _head,
+		_mode, str(code == 0), _passed, _failed, code, _head,
 	])
 	await _wait_frames(60)
 	get_tree().quit(code)
