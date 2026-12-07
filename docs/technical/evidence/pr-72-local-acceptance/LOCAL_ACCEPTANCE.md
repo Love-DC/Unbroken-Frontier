@@ -4,10 +4,10 @@
 
 **PENDING — 尚无 Godot 运行证据。** 下列命令与断言定义待执行验收，不代表任何测试已经通过。
 
-- PR：[#72 UX-02B player pause and simulation speed](https://github.com/Love-DC/Unbroken-Frontier/pull/72)（Draft，创建后补入）
+- PR：[#73 UX-02B player pause and simulation speed](https://github.com/Love-DC/Unbroken-Frontier/pull/73)（Draft）
 - Issue：[ #72 UX-02B 玩家暂停与模拟速度控制](https://github.com/Love-DC/Unbroken-Frontier/issues/72)
 - 父任务：[Issue #67 UX-02](https://github.com/Love-DC/Unbroken-Frontier/issues/67)
-- 代码验收基线 HEAD：`70a102418fe6d6df0adbc793c9fa42ef562137dd`
+- 代码验收基线 HEAD：`7d0e09aec8c29052e1993859433fa4e5c77d436d`
 - 分支：`feat/issue-72-ux02b-time-controls`
 - 基础分支：`feat/issue-70-ux02a-player-entry-strip`（堆叠于 PR #71；#71 合并后再将 #72 retarget 到 #71 的目标分支）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
@@ -42,7 +42,7 @@ run_godot() {
   APPDATA="$profile" "$BIN" "$@" \
     > "$EV/$name.stdout.log" \
     2> "$EV/$name.stderr.log" || code=$?
-  printf '%s\\n' "$code" > "$EV/$name.exit"
+  printf '%s\n' "$code" > "$EV/$name.exit"
   return 0
 }
 ```
@@ -76,7 +76,7 @@ run_godot headless_camera --headless --path "$PROJ" res://scenes/dev/camera_cont
 重点核对：
 
 - 玩家速度只接受 1x、2x、3x，非法值不改变当前速度。
-- `0.1 × simulation_scale 2x × player speed 3x` 在唯一 SimulationClock 路径产生 0.6 秒模拟增量。
+- `0.001 × simulation_scale 2x × player speed 3x` 在唯一 SimulationClock 路径产生 0.006 秒模拟增量；测试使用微小 delta，避免扰动后续殖民者模拟。
 - 新世界、成功读档、成功切换槽位后，玩家暂停关闭、速度回到 1x。
 - 成功或失败的读档/切槽都不清零 capture-only `simulation_scale`；失败目标载入保留当前暂停与玩家速度。
 - 存档中不新增玩家速度字段，不改变 WorldSave / ColonyState schema。
