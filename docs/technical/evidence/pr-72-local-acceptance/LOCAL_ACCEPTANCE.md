@@ -1,4 +1,4 @@
-# PR #72 本地验收记录（Godot 4.7.2 / Windows）
+# PR #73 本地验收记录（Godot 4.7.2 / Windows）
 
 ## 当前状态
 
@@ -9,7 +9,7 @@
 - 父任务：[Issue #67 UX-02](https://github.com/Love-DC/Unbroken-Frontier/issues/67)
 - 代码验收基线 HEAD：`f93446574184a30bf627f68e5042dbd6f514d4db`
 - 分支：`feat/issue-72-ux02b-time-controls`
-- 基础分支：`feat/issue-70-ux02a-player-entry-strip`（堆叠于 PR #71；#71 合并后再将 #72 retarget 到 #71 的目标分支）
+- 基础分支：`feat/issue-70-ux02a-player-entry-strip`（堆叠于 PR #71；#71 合并后再将 #73 retarget 到 #71 的目标分支）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
 - 引擎：`D:/工具/Godot_v4.7.2-stable_win64_console.exe`
 - HUD 测试场景：`res://scenes/dev/player_hud_test.tscn`
