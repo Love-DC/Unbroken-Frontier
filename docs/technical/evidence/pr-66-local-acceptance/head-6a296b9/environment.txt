@@ -1,0 +1,3 @@
+HEAD=6a296b9c1b39d8eb4aa80198c66a5cf134a84edc
+ENGINE=4.7.2.stable.official.ed1daf0bf
+APPDATA=E:/UF-PR-Validation/pr66-r2-iso/appdata

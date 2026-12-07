@@ -105,3 +105,87 @@ var viewport_size: Vector2 = get_viewport_rect().size
 - 未合并任何 PR，未修改 main，未修改功能代码，未覆盖用户正常存档。
 - 所有 Godot 进程均使用隔离 APPDATA；`user://` 与存档槽位均落在 `E:/UF-PR-Validation/pr66-iso/` 下。
 - 本报告全部结果来自本地 Godot 实测，不是 mock；未测试的项一律标为未验证。
+
+---
+
+# 复验记录：新 HEAD `6a296b9c1b39d8eb4aa80198c66a5cf134a84edc`
+
+本章为追加记录；上方旧 HEAD `097053d...` 的 `get_viewport_rect()` 解析失败、超时 exit=124 和四张截图缺失记录保持不变。
+
+## 精确复验环境
+
+| 项目 | 值 |
+| --- | --- |
+| 镜像仓库 | `E:/UF-PR-Validation/uf-origin.git`（未使用损坏的 `E:/Unbroken-Frontier`） |
+| 分支 | `fix/issue-50-manual-movement-hud-state` |
+| fetch 后分支 HEAD | `6a296b9c1b39d8eb4aa80198c66a5cf134a84edc`（与要求一致） |
+| 隔离 worktree | `E:/UF-PR-Validation/pr66-r2`（detached） |
+| Godot | `4.7.2.stable.official.ed1daf0bf` |
+| 独立 APPDATA | `E:/UF-PR-Validation/pr66-r2-iso/appdata` |
+| 本轮证据根目录 | `docs/technical/evidence/pr-66-local-acceptance/head-6a296b9/` |
+| GUI 参数 | `--windowed --resolution 1280x720 --position 0,0`，截图前缀 `--uf-hud-shot-prefix=<证据目录>/gui/shots/issue50_` |
+
+用户提交的代码修正 `6a296b9 test: fix viewport lookup in HUD driver` 只把 `player_hud_driver.gd:397` 的 `get_viewport_rect().size` 改为 `get_viewport().get_visible_rect().size`；本轮未改动它或任何其他功能代码。
+
+## 1. 资源导入
+
+- `head-6a296b9/import.exit` = **0**。
+- stdout/stderr 完整保留：`head-6a296b9/import.stdout.log`、`import.stderr.log`。
+- stderr 仍含 6 条 `BuildingTypes.power_supply/power_demand/is_power_conduit` 解析错误（`power_grid.gd:53-55`）。按用户说明归类为**仓库既有问题**，不是本 PR 引入；本轮未修复。
+
+## 2. Headless 验证
+
+| 场景 | exit | 结构化断言摘要 | 结果 |
+| --- | --- | --- | --- |
+| `player_hud_test.tscn` | **2** | `[MVP03_HUD_RESULT] ok=false passed=43/44 mode=full` | FAIL |
+| `readability_test.tscn` | 0 | `[READ_RESULT] ok=true passed=71 failed=0 exit=0` | PASS |
+
+**原来的解析错误已消失**：headless 与 GUI 的 stderr 中 `get_viewport_rect` 出现次数均为 0；`player_hud_test.tscn` 已跑完 44 项断言并自行退出。
+
+唯一失败断言：
+
+```text
+[FAIL] automatic_work_movement_keeps_specific_job { ... "state": "moving to work", "job": "build", "building": "building:1", ... }
+```
+
+### 失败分类：测试驱动问题，不是产品 HUD 问题
+
+- `player_hud_driver.gd:274-277` 把 `_work_row(CARRIER)` 的原始字典直接传给 `PlayerTextScript.job_label()`，并要求结果等于 `"Building Wood Wall"`。
+- `work_report()`（`colony_exploration.gd:2333` 起）只给出记录 ID `building:1`，没有 `building_type` 字段。
+- `player_text.gd:83-95` 明确说明调用方必须解析 `building_type`；缺失时退化为显示记录 ID。
+- 真正的 HUD 卡片在 `player_hud.gd:696-699` 通过 `building_record()` 补齐 `building_type` 后再调用 `job_label()`。
+- 因此测试驱动拿到的原始行会得到 `"Building building:1"`，失败发生在测试断言的字段准备阶段。GUI 截图 `issue50_automatic_work_moving.png` 中 HUD 实际显示 `Colonist0 - Building Wood Wall`，证明产品显示正确。未修改测试或产品代码，等待独立审查。
+
+## 3. GUI 验证（1280×720 参数）
+
+- `head-6a296b9/gui/player_hud_gui.exit` = **2**，`[MVP03_HUD_RESULT] ok=false passed=56/57 mode=full`。
+- 采用真实 GUI 输入：`get_viewport().push_input()` 发送 `InputEventMouseButton`，未直接调用 `command_selected_move()`。
+- 关键行为断言：
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| `issue50_real_left_click_selects_colonist` | PASS（`selected=0`） | GUI stdout |
+| `issue50_real_right_click_starts_manual_move` | PASS（`state=manual moving`） | GUI stdout |
+| `issue50_gui_shows_walking_and_manual_move` | PASS（HUD 含 `Walking`、`Manual move`） | GUI stdout + 截图 |
+| `issue50_manual_move_returns_to_idle` | PASS（`reached=true`，`state=idle`，无 `Walking`） | GUI stdout + 截图 |
+| `automatic_work_movement_keeps_specific_job` | **FAIL** | 同 headless，测试驱动缺少 `building_type` |
+
+四张指定截图均已生成且非空。由于指定前缀本身以 `issue50_` 结尾、而驱动 tag 也以 `issue50_` 开头，原始文件名为双前缀；随后生成了字节完全一致的指定文件名副本：
+
+| 指定文件名 | 原始文件 | 尺寸 | 字节数 |
+| --- | --- | --- | --- |
+| `issue50_selected_before_move.png` | `issue50_issue50_selected_before_move.png` | 1028×720 | 201113 |
+| `issue50_automatic_work_moving.png` | `issue50_issue50_automatic_work_moving.png` | 1028×720 | 131757 |
+| `issue50_manual_moving.png` | `issue50_issue50_manual_moving.png` | 1028×720 | 203938 |
+| `issue50_manual_move_idle.png` | `issue50_issue50_manual_move_idle.png` | 1028×720 | 188819 |
+
+**未解决的分辨率差异**：命令使用了 `--resolution 1280x720`，`project.godot:35-36` 也是 `1280x720`，但实际截图 viewport 为 **1028×720**。高度正确、宽度少 252px。未在本次范围内改窗口/渲染设置，记录为待独立审查的环境/窗口尺寸问题。
+
+## 4. 本轮结论
+
+新 HEAD `6a296b9...` 的复验结论为 **FAIL**，原因不是旧的 `get_viewport_rect()` 解析错误（该错误已消失），而是：
+
+1. `automatic_work_movement_keeps_specific_job` 在 headless 与 GUI 均失败；证据显示是测试驱动未补 `building_type`，产品 HUD 文字正确。
+2. GUI 实际截图尺寸为 1028×720，与要求的 1280×720 不一致。
+
+真实左键选择、右键移动、移动中 `Walking`/`Manual move`、抵达后 `Idle` 均已由 GUI 断言和截图验证；自动工作名称的**产品显示**由截图确认，但对应测试断言未通过，不标记 PASS。未修改任何功能代码，未改 main，未合并 PR，未覆盖用户正常存档。
