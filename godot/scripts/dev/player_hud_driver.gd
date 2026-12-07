@@ -205,6 +205,7 @@ func _run_hud_checks() -> void:
 			and str(_hud.call("visible_text")).contains("Colonist0")
 			and str(_hud.call("visible_text")).contains("Colonist1"),
 		"dynamic rows come from the current work report")
+	await _shot("04_management_and_colonists")
 
 	if DisplayServer.get_name() != "headless":
 		# The visible buttons must open and close the existing systems, not a
@@ -242,8 +243,9 @@ func _run_hud_checks() -> void:
 		_check("hud_colonist_strip_selects_clicked_colonist",
 			str(_controller.call("selected_colonist_id")) == "Colonist1",
 			str(_controller.call("selected_colonist_id")))
+		var camera_after_select: Vector2 = _controller.call("camera_position")
 		_check("hud_colonist_selection_does_not_move_camera",
-			(_controller.call("camera_position") as Vector2).distance_to(camera_before_select) < 0.01
+			camera_after_select.distance_to(camera_before_select) < 0.01
 				and is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_select)
 				and bool(_controller.call("camera_follow_enabled")) == follow_before_select,
 			"selection does not pan, zoom or restore follow")
