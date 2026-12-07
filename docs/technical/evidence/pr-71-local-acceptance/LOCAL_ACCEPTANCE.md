@@ -89,11 +89,11 @@ run_godot gui_1280x720 --path "$PROJ" --windowed --resolution 1280x720 --positio
 - Build 按钮实际打开/关闭现有 Architect。
 - Colonists / Work 按钮实际打开/关闭现有名册。
 - 两种按钮点击均不改变世界选择或镜头，不产生底层世界输入。
-- 滚轮经过管理工具栏或殖民者条不会缩放世界镜头。
+- 滚轮经过管理工具栏或殖民者条不会缩放世界镜头（有单独断言）。
 - 名册打开时殖民者条隐藏，名册不与工具栏重叠且完整留在 viewport 内。
 - 点击 Colonist1 后选择发生变化，但 Camera2D 位置、缩放和 follow 状态不变。
 - 收窄殖民者条后出现水平滚动，并能将后续殖民者条目滚动到可见区域。
-- 英文与简体中文显示正确；四张截图中至少包含 `issue70_04_management_and_colonists.png`，并检查非空。
+- 英文与简体中文显示正确；检查截图目录中的关键 HUD 状态图，至少包含 `issue70_04_management_and_colonists.png`，并确认所有截图文件非空。
 
 ## 3. 正式 GUI：900×600
 
