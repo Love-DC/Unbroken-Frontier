@@ -515,6 +515,10 @@ func _run_hud_checks() -> void:
 	_controller.call("set_player_simulation_speed", 3.0)
 	_controller.call("set_simulation_paused", true)
 	_controller.set("simulation_scale", 2.0)
+	var missing_target: Object = WorldSaveScript.new("mvp03c_missing_target")
+	var missing_target_path: String = str(missing_target.call("save_path"))
+	if FileAccess.file_exists(missing_target_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(missing_target_path))
 	var failed_load: Dictionary = _controller.call("load_slot", "mvp03c_missing_target")
 	_check("failed_load_preserves_current_player_time_controls",
 		not bool(failed_load.get("ok", true))
