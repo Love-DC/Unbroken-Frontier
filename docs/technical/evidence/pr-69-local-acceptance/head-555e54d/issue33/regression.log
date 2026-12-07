@@ -1,0 +1,57 @@
+APPDATA=E:/UF-PR-Validation/pr69-r2/docs/technical/evidence/pr-69-local-acceptance/head-555e54d/issue33_iso/regression
+OUT=E:/UF-PR-Validation/pr69-r2/docs/technical/evidence/pr-69-local-acceptance/head-555e54d/issue33/regression
+HEAD=555e54d946c000788b14c01191c1c2ad6ed527ad
+engine=4.7.2.stable.official.ed1daf0bf
+[PASS] Godot import already completed by parent runner
+[PASS] failed fixture producer blocks consumers even when old files exist
+[PASS] missing fixture blocks consumers
+[PASS] successful producer and fixture preflight allow consumer
+[PASS] runner rejects banner-only fake suite with exit=0
+[PASS] runner rejects zero-assertion fake suite
+[PASS] runner rejects duplicate result summaries
+[PASS] runner rejects malformed result summary
+[PASS] runner rejects inconsistent assertion counts
+[PASS] runner rejects failed assertions
+[PASS] runner rejects a result from another suite id
+[PASS] runner rejects non-zero child exit
+[PASS] runner accepts valid structured result
+[PASS] fixture preflight rejects a missing fixture with upstream producer diagnostic
+[PASS] all 13 runner guard controls executed
+RUNNER_GUARDS total=13 failed=0
+[PASS] eco_full exit=0 [ECO_RESULT] total=116 failed=0 ok=true [UF_SUITE_RESULT] suite=eco_full total=116 passed=116 failed=0 ok=true 
+[PASS] fixture preflight eco_legacy_fixtures producer=eco_full slots=eco_legacy,eco_legacy_v2,eco_sparse,eco_bad_sparse,eco_bad_sparse_terrain
+[PASS] eco_legacy exit=0 [UF_SUITE_RESULT] suite=eco_legacy total=12 passed=12 failed=0 ok=true 
+[PASS] fixture preflight eco_broken_fixtures producer=eco_full slots=eco_broken,eco_bad_mixed,eco_bad_version,eco_bad_generator
+[PASS] eco_broken exit=0 [UF_SUITE_RESULT] suite=eco_broken total=8 passed=8 failed=0 ok=true 
+[PASS] eco_shot exit=0 [UF_SUITE_RESULT] suite=eco_shot total=7 passed=7 failed=0 ok=true 
+[PASS] sd01_full exit=0 [WORK_RESULT] ok=true passed=75/75 mode=full [UF_SUITE_RESULT] suite=sd01_full total=75 passed=75 failed=0 ok=true 
+[PASS] sd01_verify exit=0 [WORK_RESULT] ok=true passed=5/5 mode=verify [UF_SUITE_RESULT] suite=sd01_verify total=5 passed=5 failed=0 ok=true 
+[PASS] sd01_broken exit=0 [WORK_RESULT] ok=true passed=4/4 mode=broken [UF_SUITE_RESULT] suite=sd01_broken total=4 passed=4 failed=0 ok=true 
+[PASS] sd01_dup exit=0 [WORK_RESULT] ok=true passed=2/2 mode=dup [UF_SUITE_RESULT] suite=sd01_dup total=2 passed=2 failed=0 ok=true 
+[PASS] sd01_shot exit=0 [WORK_RESULT] ok=true passed=7/7 mode=shot [UF_SUITE_RESULT] suite=sd01_shot total=7 passed=7 failed=0 ok=true 
+[PASS] mvp01_auto exit=0 [MVP01_RESULT] ok=true checks=31 [UF_SUITE_RESULT] suite=mvp01_auto total=31 passed=31 failed=0 ok=true 
+[PASS] clock_full exit=0 [CLOCK_RESULT] ok=true passed=27/27 mode=full [UF_SUITE_RESULT] suite=clock_full total=27 passed=27 failed=0 ok=true 
+[PASS] nav_full exit=0 [NAV_RESULT] ok=true passed=31/31 [UF_SUITE_RESULT] suite=nav_full total=31 passed=31 failed=0 ok=true 
+[PASS] mvp02a_persist exit=0 [MVP02A_PERSISTENCE_RESULT] ok=true passed=178/178 mode=full [UF_SUITE_RESULT] suite=mvp02a_persist total=178 passed=178 failed=0 ok=true 
+[PASS] mvp02b_ore exit=0 [MVP02B_ORE_RESULT] ok=true passed=150/150 mode=full [UF_SUITE_RESULT] suite=mvp02b_ore total=150 passed=150 failed=0 ok=true 
+[PASS] mvp02c_a exit=0 [MVP02C_A_RESULT] ok=true passed=201/201 mode=full [UF_SUITE_RESULT] suite=mvp02c_a total=201 passed=201 failed=0 ok=true 
+--- summary (process exit + structured assertion report required) ---
+PASS    eco_full           exit=0      
+PASS    eco_legacy         exit=0      
+PASS    eco_broken         exit=0      
+PASS    eco_shot           exit=0      
+PASS    sd01_full          exit=0      
+PASS    sd01_verify        exit=0      
+PASS    sd01_broken        exit=0      
+PASS    sd01_dup           exit=0      
+PASS    sd01_shot          exit=0      
+PASS    mvp01_auto         exit=0      
+PASS    clock_full         exit=0      
+PASS    nav_full           exit=0      
+PASS    mvp02a_persist     exit=0      
+PASS    mvp02b_ore         exit=0      
+PASS    mvp02c_a           exit=0      
+--- fixture preflight ---
+PASS    eco_legacy_fixtures      exit=0
+PASS    eco_broken_fixtures      exit=0
+REGRESSION PASS: all 15 suites, fixture prerequisites and runner guard checks passed
