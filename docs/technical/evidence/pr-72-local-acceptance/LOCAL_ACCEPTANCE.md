@@ -7,7 +7,7 @@
 - PR：[#73 UX-02B player pause and simulation speed](https://github.com/Love-DC/Unbroken-Frontier/pull/73)（Draft）
 - Issue：[ #72 UX-02B 玩家暂停与模拟速度控制](https://github.com/Love-DC/Unbroken-Frontier/issues/72)
 - 父任务：[Issue #67 UX-02](https://github.com/Love-DC/Unbroken-Frontier/issues/67)
-- 代码验收基线 HEAD：`98309e1297ef9d55f08c32e54cf9e100ab12c58b`
+- 代码验收基线 HEAD：`f93446574184a30bf627f68e5042dbd6f514d4db`
 - 分支：`feat/issue-72-ux02b-time-controls`
 - 基础分支：`feat/issue-70-ux02a-player-entry-strip`（堆叠于 PR #71；#71 合并后再将 #72 retarget 到 #71 的目标分支）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
