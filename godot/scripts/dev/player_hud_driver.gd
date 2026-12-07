@@ -228,8 +228,15 @@ func _run_hud_checks() -> void:
 
 	if DisplayServer.get_name() != "headless":
 		# The visible buttons must open and close the existing systems, not a
-		# second copy of Architect or the roster.
+		# second copy of Architect or the roster. Their clicks must also stop at
+		# the UI instead of selecting a world target underneath.
+		var selected_before_toolbar: String = str(_controller.call("selected_colonist_id"))
+		var camera_before_toolbar: Vector2 = _controller.call("camera_position")
 		await _click_at(build_rect.get_center())
+		_check("hud_build_button_click_does_not_reach_world",
+			str(_controller.call("selected_colonist_id")) == selected_before_toolbar
+				and (_controller.call("camera_position") as Vector2).distance_to(camera_before_toolbar) < 0.01,
+			"world selection and camera remain unchanged")
 		var architect_open: Dictionary = _controller.call("architect_status") as Dictionary
 		_check("hud_build_button_opens_architect",
 			bool(architect_open.get("active", false)), str(architect_open))
