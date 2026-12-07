@@ -238,8 +238,9 @@ func _run_hud_checks() -> void:
 		str(_hud.call("guide_text")).contains("WELCOME TO THE FRONTIER")
 		and str(_hud.call("guide_text")).contains("Step 1 of"),
 		str(_hud.call("guide_text")).substr(0, 40))
+	var pause_rect_under_guide: Rect2 = _hud.call("time_control_button_rect", "pause")
 	_check("hud_time_controls_hide_under_first_entry_guide",
-		(_hud.call("time_control_button_rect", "pause") as Rect2).size == Vector2.ZERO,
+		pause_rect_under_guide.size == Vector2.ZERO,
 		"the guide owns the screen while it is open")
 	_focus(Vector2i(6, 6))
 	await _wait_frames(8)
