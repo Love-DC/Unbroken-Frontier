@@ -3,7 +3,7 @@
 **状态：** GPT 提案 / Draft；不是最终整包美术规范。
 **追踪：** [Issue #56](https://github.com/Love-DC/Unbroken-Frontier/issues/56)
 **当前产品决策来源：** [Issue #31 最新视觉路线决策](https://github.com/Love-DC/Unbroken-Frontier/issues/31#issuecomment-7460565522)（用户于 2026-12-07 再次明确确认现阶段继续 2D）
-**工程基线：** `main @ b9e5024c12745b58ea007113735a05c46257d387`
+**工程基线：** `main @ 05dea2d84c12a0e0fae948f6c7d31b323dd3e4c7`（2026-12-08 核对）
 **目标场景：** 黄昏森林边缘殖民地（沿用现有正交俯视游戏场景）。
 
 ---
