@@ -385,6 +385,7 @@ func _refresh_time_controls() -> void:
 		var button: Button = _time_speed_buttons[speed_label] as Button
 		var button_speed: float = float(button.get_meta("simulation_speed", 1.0))
 		button.button_pressed = is_equal_approx(speed, button_speed)
+		button.tooltip_text = tr("Simulation speed")
 
 
 func time_control_panel_rect() -> Rect2:
