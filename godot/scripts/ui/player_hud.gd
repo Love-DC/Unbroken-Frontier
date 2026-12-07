@@ -294,7 +294,6 @@ func _build_management_controls() -> void:
 	_colonist_strip_rows.mouse_filter = Control.MOUSE_FILTER_PASS
 	_colonist_strip_scroll.add_child(_colonist_strip_rows)
 	_colonist_button_group = ButtonGroup.new()
-	_colonist_button_group.allow_unpress = true
 
 
 func _set_compact_panel_style(panel: PanelContainer, margin: int = 5) -> void:
@@ -359,11 +358,15 @@ func _refresh_management_controls() -> void:
 			if building_id != "" and _controller.has_method("building_record") else {}
 		display_row["building_type"] = str(building.get("type", ""))
 		var activity: String = Text.job_label(display_row)
-		button.text = "%s\n%s" % [colonist_id, activity]
+		var button_text: String = "%s\n%s" % [colonist_id, activity]
+		if button.text != button_text:
+			button.text = button_text
 		button.tooltip_text = "%s — %s" % [colonist_id, activity]
 		button.set_meta("colonist_id", colonist_id)
 		button.set_meta("colonist_index", int(row.get("index", -1)))
-		button.button_pressed = colonist_id == selected_id
+		var should_be_pressed: bool = colonist_id == selected_id
+		if button.button_pressed != should_be_pressed:
+			button.button_pressed = should_be_pressed
 
 	for id_v in _colonist_strip_buttons.keys().duplicate():
 		var colonist_id: String = str(id_v)
@@ -820,6 +823,7 @@ func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) 
 		_context_rows.add_child(label)
 	_context_panel.visible = true
 	_context_menu_open = true
+	_refresh_management_controls()
 	# Size from the rows that were just built: one Mine button must not occupy
 	# the 600x300 generic panel, and a two-action menu grows only as needed.
 	var view: Rect2 = get_viewport().get_visible_rect()
@@ -849,6 +853,7 @@ func close_context_menu() -> void:
 	_context_notes.clear()
 	_context_target = {}
 	_clear_context_rows()
+	_refresh_management_controls()
 
 
 func _clear_context_rows() -> void:
@@ -997,6 +1002,7 @@ func toggle_help() -> void:
 	_help_from_guide = false
 	if _help_open:
 		_fill_help()
+	_refresh_management_controls()
 
 
 ## F1 while the guide is open: show the controls, keep the current step, and do
@@ -1009,6 +1015,7 @@ func open_help_from_guide() -> void:
 	_help_open = true
 	_help_panel.visible = true
 	_fill_help()
+	_refresh_management_controls()
 
 
 ## Leave help. A help panel opened from the guide restores exactly that step;
@@ -1032,6 +1039,7 @@ func dismiss_guide() -> void:
 	_guide_panel.visible = false
 	_mark_guide_seen()
 	_write_step(_guide_step)
+	_refresh_management_controls()
 
 
 ## Only a real controller event advances a step. Opening a panel, waiting, or a
@@ -1134,6 +1142,7 @@ func _show_guide_if_new() -> void:
 	_guide_open = true
 	_guide_panel.visible = true
 	_fill_guide()
+	_refresh_management_controls()
 
 
 func _guide_seen() -> bool:
