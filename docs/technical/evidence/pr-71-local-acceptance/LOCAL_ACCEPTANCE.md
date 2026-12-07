@@ -6,13 +6,13 @@
 
 - PR：[#71 UX-02A management entry points and colonist strip](https://github.com/Love-DC/Unbroken-Frontier/pull/71)（Draft）
 - Issue：[ #70 UX-02A](https://github.com/Love-DC/Unbroken-Frontier/issues/70)
-- 代码验收基线 HEAD：`7f97bed252a8e8cb6f1e5a1a56914f223ba81d14`
+- 代码验收基线 HEAD：`a573e816cb1a5ca7f2c5e3e6e40c555f26b3a2dc`
 - 分支：`feat/issue-70-ux02a-player-entry-strip`
 - PR base：`fix/issue-36-test-runner-result-contract`（堆叠于 PR #69；#69 合并后再将本 PR retarget 到 main）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
 - 引擎：`D:/工具/Godot_v4.7.2-stable_win64_console.exe`
 
-当前代码验收基线包含工具栏输入隔离、响应式布局、动态殖民者条，以及 Architect 打开期间收起/关闭后恢复殖民者详情卡的修正。后续若只修改本文件或其他验收证据，必须保留本次实际被测代码 HEAD，不可将 evidence-only commit 描述成重新运行过 Godot。
+当前代码验收基线包含工具栏输入隔离、响应式布局、动态殖民者条，以及 Architect 打开期间收起/关闭后恢复殖民者详情卡的修正；另已删除 UX-02A 新增代码块中重复的 `roster_visible()`，保留原有单一接口实现。此修复提交为 `a573e816...`。后续若只修改本文件或其他验收证据，必须保留本次实际被测代码 HEAD，不可将 evidence-only commit 描述成重新运行过 Godot。
 
 ## 隔离要求
 
@@ -52,7 +52,7 @@ git rev-parse HEAD > "$EV/checkout-head.txt"
 "$BIN" --version > "$EV/godot-version.txt" 2>&1
 ```
 
-确认 checkout 的代码 HEAD 与上方基线一致；如基线已更新，先在 PR 中更新本文件再执行。
+记录实际 checkout HEAD，并确认从代码验收基线 `a573e816...` 到 checkout HEAD 的差异仅包含本验收文档和运行结果证据文件，没有运行时代码、测试驱动或资源变化。若代码/测试驱动变化，先更新基线与本文件，再重新执行完整受影响验收。
 
 ## 1. 导入与 headless 回归
 
