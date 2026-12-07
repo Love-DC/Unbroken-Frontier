@@ -7,10 +7,10 @@
 - PR：[#73 UX-02B player pause and simulation speed](https://github.com/Love-DC/Unbroken-Frontier/pull/73)（Draft）
 - Issue：[ #72 UX-02B 玩家暂停与模拟速度控制](https://github.com/Love-DC/Unbroken-Frontier/issues/72)
 - 父任务：[Issue #67 UX-02](https://github.com/Love-DC/Unbroken-Frontier/issues/67)
-- 被测源码与测试驱动 HEAD：`f93446574184a30bf627f68e5042dbd6f514d4db`
+- 被测源码与测试驱动 HEAD：`b42d6e3e2a9bb61ac375db65276e045c71b731b5`（包含本轮两处 GDScript 重复声明修复）
 - PR 分支：`feat/issue-72-ux02b-time-controls`
-- 创建本验收规程时的 PR HEAD：`b892b387396a460e802ed2cd5a26399d9bda5d4f`；该 HEAD 相对被测源码 HEAD 只有本验收文档的证据性修改，无运行时代码/测试驱动变化。
-- 基础分支：`feat/issue-70-ux02a-player-entry-strip`（堆叠于 PR #71；#71 合并后再将 #73 retarget 到 #71 的目标分支）
+- 本次验收规程更新前的 PR HEAD：`b42d6e3e2a9bb61ac375db65276e045c71b731b5`；本次更新只修改验收文档，不修改运行时代码、测试驱动或资源。
+- 基础分支：`feat/issue-70-ux02a-player-entry-strip`（PR #71 修复提交 `a573e816cb1a5ca7f2c5e3e6e40c555f26b3a2dc`）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
 - 引擎：`D:/工具/Godot_v4.7.2-stable_win64_console.exe`
 - HUD 测试场景：`res://scenes/dev/player_hud_test.tscn`
@@ -55,7 +55,7 @@ git rev-parse HEAD > "$EV/checkout-head.txt"
 "$BIN" --version > "$EV/godot-version.txt" 2>&1
 ```
 
-在 PR 分支最新 HEAD 运行测试。记录实际 checkout HEAD；并验证被测源码 HEAD 到 checkout HEAD 的差异只有本验收文档及运行结果证据文件，没有任何运行时代码、测试驱动或资源变化。若出现源码/测试驱动差异，停止本轮并更新被测源码 HEAD 与验收范围，再重新执行。当前已知 `f934465...` 到 `b892b38...` 只有本验收文档变化。测试每个 suite 后核对真实进程退出码与结构化断言摘要；仅有日志中的 PASS 文本不能代替 exit code。
+在 PR 分支最新 HEAD 运行测试。记录实际 checkout HEAD；并验证被测源码 HEAD `b42d6e3e...` 到 checkout HEAD 的差异只有本验收文档及运行结果证据文件，没有任何运行时代码、测试驱动或资源变化。执行前运行 `git diff --name-only b42d6e3e2a9bb61ac375db65276e045c71b731b5 HEAD` 复核；若出现源码/测试驱动差异，停止本轮并更新被测源码 HEAD 与验收范围，再重新执行。测试每个 suite 后核对真实进程退出码与结构化断言摘要；仅有日志中的 PASS 文本不能代替 exit code。
 
 ## 1. 导入与 headless 回归
 
@@ -67,11 +67,15 @@ run_godot headless_rest_loop --headless --path "$PROJ" res://scenes/dev/rest_loo
 run_godot headless_plant_ecology --headless --path "$PROJ" res://scenes/dev/plant_ecology_test.tscn
 run_godot headless_persistence --headless --path "$PROJ" res://scenes/dev/persistence_test.tscn
 run_godot headless_autonomous_work --headless --path "$PROJ" res://scenes/dev/autonomous_work_test.tscn
-run_godot headless_autonomous_work_duplicate --headless --path "$PROJ" res://scenes/dev/autonomous_work_duplicate_test.tscn
+run_godot headless_autonomous_work_duplicate --headless --path "$PROJ" res://scenes/dev/autonomous_work_duplicate_test.tscn -- --uf-work-mode=dup
 run_godot headless_work_identity --headless --path "$PROJ" res://scenes/dev/work_identity_test.tscn
 run_godot headless_work_identity_roster --headless --path "$PROJ" res://scenes/dev/work_identity_roster_test.tscn
 run_godot headless_ux01 --headless --path "$PROJ" res://scenes/dev/ux01_test.tscn
 run_godot headless_camera --headless --path "$PROJ" res://scenes/dev/camera_control_test.tscn
+run_godot headless_readability --headless --path "$PROJ" res://scenes/dev/readability_test.tscn
+run_godot headless_build --headless --path "$PROJ" res://scenes/dev/build_test.tscn
+run_godot headless_building_research --headless --path "$PROJ" res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a
+run_godot headless_placement_legality --headless --path "$PROJ" res://scenes/dev/placement_legality_test.tscn
 ```
 
 重点核对：
@@ -82,6 +86,18 @@ run_godot headless_camera --headless --path "$PROJ" res://scenes/dev/camera_cont
 - 新世界、成功读档/切槽不清零 capture-only `simulation_scale`；在 adoption 前被拒绝的目标读档/切槽保留当前暂停与玩家速度。进入既有 `_enter_load_failure()` 的损坏状态保护路径时，仍保留其 fail-closed 时钟重置语义。
 - 存档中不新增玩家速度字段，不改变 WorldSave / ColonyState schema。
 - 原 `simulation_clock`、rest-loop、生态、工作和 persistence suite 均保持通过。rest-loop 现有 capture 时间压缩不得失效。
+
+
+## 上一轮诊断结果（仅作为复验背景）
+
+上一轮在旧 checkout HEAD `db40e048c7fa70fe0bacc364a0790c79bae34f8d` 执行时，HUD/GUI 测试被两个解析错误阻断：PR #71 引入的重复 `roster_visible()`，以及 PR #73 新增的第二个 `viewport_rect` 局部声明。前者已在 PR #71 提交 `a573e816` 修复，后者已在当前代码基线 `b42d6e3e` 修复。**旧 HEAD 的 PASS 结果不能替代本次新 HEAD 的复验。**
+
+上一轮还确认：
+
+- `autonomous_work_duplicate` 必须使用 `--uf-work-mode=dup`；
+- `building_research` 必须使用 `--uf-02c-mode=full --uf-save-slot=mvp02c_a`；
+- `placement_legality` 在旧 HEAD 为 17/25，WorkBuddy 将其归类为 Issue #52 已存在的本地化断言基线（测试写死英文子串、运行时返回本地化文本）。本轮仍须记录实际结果，并与 Issue #52 基线核对；相同既有红不应被误报为 UX-02B 新回归，新增失败则必须调查；
+- 导入日志曾报告 `power_grid.gd` 解析错误，WorkBuddy 将其归类为既有问题。本轮记录是否仍存在，并重点确认本次修改文件不再出现解析错误。
 
 ## 2. 正式 GUI：1280×720
 
@@ -131,8 +147,15 @@ run_godot gui_900x600 --path "$PROJ" --windowed --resolution 900x600 --position 
 | headless plant ecology | — | — | — | — | PENDING |
 | headless persistence | — | — | — | — | PENDING |
 | headless autonomous work | — | — | — | — | PENDING |
-| headless work identity / roster | — | — | — | — | PENDING |
-| headless UX-01 / camera | — | — | — | — | PENDING |
+| headless autonomous work duplicate (dup mode) | — | — | — | — | PENDING |
+| headless work identity | — | — | — | — | PENDING |
+| headless work identity roster | — | — | — | — | PENDING |
+| headless UX-01 | — | — | — | — | PENDING |
+| headless camera control | — | — | — | — | PENDING |
+| headless readability | — | — | — | — | PENDING |
+| headless build | — | — | — | — | PENDING |
+| headless building research (mvp02c_a) | — | — | — | — | PENDING |
+| headless placement legality (compare Issue #52 baseline) | — | — | — | — | PENDING |
 | GUI 1280×720 | — | — | — | — | PENDING |
 | GUI 900×600 | — | — | — | — | PENDING |
 
@@ -141,4 +164,4 @@ run_godot gui_900x600 --path "$PROJ" --windowed --resolution 900x600 --position 
 - 只把实际执行过的 suite 标为 PASS；失败、超时、未运行分开记录。
 - 截图、stdout、stderr、exit code、Godot 版本、APPDATA 路径和精确测试 HEAD 一起提交到本目录。
 - 所有新存档与用户级 guide 文件必须处于隔离 APPDATA；不得使用或覆盖日常数据。
-- 本验收完成前，PR #72 必须保持 Draft。PR #69 / #71 的测试证据不能替代本 PR 的时钟与 GUI 验收。
+- 本验收完成前，PR #73 必须保持 Draft。PR #69 / #71 的测试证据不能替代本 PR 的时钟与 GUI 验收。
