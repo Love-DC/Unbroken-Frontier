@@ -7,8 +7,9 @@
 - PR：[#73 UX-02B player pause and simulation speed](https://github.com/Love-DC/Unbroken-Frontier/pull/73)（Draft）
 - Issue：[ #72 UX-02B 玩家暂停与模拟速度控制](https://github.com/Love-DC/Unbroken-Frontier/issues/72)
 - 父任务：[Issue #67 UX-02](https://github.com/Love-DC/Unbroken-Frontier/issues/67)
-- 代码验收基线 HEAD：`f93446574184a30bf627f68e5042dbd6f514d4db`
-- 分支：`feat/issue-72-ux02b-time-controls`
+- 被测源码与测试驱动 HEAD：`f93446574184a30bf627f68e5042dbd6f514d4db`
+- PR 分支：`feat/issue-72-ux02b-time-controls`
+- 创建本验收规程时的 PR HEAD：`b892b387396a460e802ed2cd5a26399d9bda5d4f`；该 HEAD 相对被测源码 HEAD 只有本验收文档的证据性修改，无运行时代码/测试驱动变化。
 - 基础分支：`feat/issue-70-ux02a-player-entry-strip`（堆叠于 PR #71；#71 合并后再将 #73 retarget 到 #71 的目标分支）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
 - 引擎：`D:/工具/Godot_v4.7.2-stable_win64_console.exe`
@@ -54,7 +55,7 @@ git rev-parse HEAD > "$EV/checkout-head.txt"
 "$BIN" --version > "$EV/godot-version.txt" 2>&1
 ```
 
-确认 checkout HEAD 与上方代码验收基线完全一致。测试每个 suite 后核对真实进程退出码与结构化断言摘要；仅有日志中的 PASS 文本不能代替 exit code。
+在 PR 分支最新 HEAD 运行测试。记录实际 checkout HEAD；并验证被测源码 HEAD 到 checkout HEAD 的差异只有本验收文档及运行结果证据文件，没有任何运行时代码、测试驱动或资源变化。若出现源码/测试驱动差异，停止本轮并更新被测源码 HEAD 与验收范围，再重新执行。当前已知 `f934465...` 到 `b892b38...` 只有本验收文档变化。测试每个 suite 后核对真实进程退出码与结构化断言摘要；仅有日志中的 PASS 文本不能代替 exit code。
 
 ## 1. 导入与 headless 回归
 
