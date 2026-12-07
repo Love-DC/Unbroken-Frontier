@@ -14,6 +14,7 @@ extends Node
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
+const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 const LocaleScript = preload("res://scripts/ui/player_locale.gd")
@@ -516,6 +517,33 @@ func _run_hud_checks() -> void:
 			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
 			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
 		"rejected missing target preserves pause, speed and capture scale")
+	_controller.call("set_simulation_paused", false)
+	_controller.call("set_player_simulation_speed", 1.0)
+	_controller.set("simulation_scale", original_capture_scale)
+
+	# A slot switch to an existing but unreadable save is rejected before target
+	# adoption. This uses only the isolated user:// profile of the test process.
+	var previous_slot_name: String = str(_controller.call("session_slot"))
+	var bad_target: Object = WorldSaveScript.new("mvp03c_ux02b_corrupt")
+	DirAccess.make_dir_recursive(str(bad_target.call("slot_dir")))
+	var bad_file: FileAccess = FileAccess.open(
+		str(bad_target.call("save_path")), FileAccess.WRITE)
+	var bad_file_written: bool = bad_file != null
+	if bad_file != null:
+		bad_file.store_string("{ invalid json")
+		bad_file.close()
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var failed_switch: bool = bool(_controller.call(
+		"save_slot", "mvp03c_ux02b_corrupt"))
+	_check("failed_slot_switch_preserves_current_player_time_controls",
+		bad_file_written and not failed_switch
+			and str(_controller.call("session_slot")) == previous_slot_name
+			and bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"unreadable target rejected before adoption; prior session and clock state remain")
 	_controller.call("set_simulation_paused", false)
 	_controller.call("set_player_simulation_speed", 1.0)
 	_controller.set("simulation_scale", original_capture_scale)
