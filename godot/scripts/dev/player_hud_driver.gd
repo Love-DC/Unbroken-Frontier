@@ -203,11 +203,11 @@ func _run_hud_checks() -> void:
 	var original_capture_scale: float = float(_controller.get("simulation_scale"))
 	_controller.set("simulation_scale", 2.0)
 	_controller.call("set_player_simulation_speed", 3.0)
-	_controller.call("_advance_simulation", 0.1)
+	_controller.call("_advance_simulation", 0.001)
 	_check("player_speed_and_capture_scale_share_one_delta",
-		is_equal_approx(float(_controller.call("simulation_delta")), 0.6)
+		is_equal_approx(float(_controller.call("simulation_delta")), 0.006)
 			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
-		"0.1 × capture 2x × player 3x = 0.6 on the authoritative clock")
+		"0.001 × capture 2x × player 3x = 0.006 on the authoritative clock")
 	_controller.set("simulation_scale", original_capture_scale)
 	_controller.call("set_player_simulation_speed", 1.0)
 
