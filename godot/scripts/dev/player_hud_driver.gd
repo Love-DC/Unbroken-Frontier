@@ -385,12 +385,12 @@ func _run_hud_checks() -> void:
 			bool(_hud.call("roster_visible")), "roster open")
 		var roster_rect: Rect2 = (_hud.get_node("RosterPanel") as Control).get_global_rect()
 		var management_rect: Rect2 = (_hud.get_node("ManagementToolbar") as Control).get_global_rect()
-		var viewport_rect: Rect2 = get_viewport().get_visible_rect()
+		var roster_viewport_rect: Rect2 = get_viewport().get_visible_rect()
 		_check("hud_roster_fits_current_viewport",
 			roster_rect.position.x >= -0.5 and roster_rect.position.y >= -0.5
-				and roster_rect.end.x <= viewport_rect.size.x + 0.5
-				and roster_rect.end.y <= viewport_rect.size.y + 0.5,
-			"roster=%s viewport=%s" % [str(roster_rect), str(viewport_rect.size)])
+				and roster_rect.end.x <= roster_viewport_rect.size.x + 0.5
+				and roster_rect.end.y <= roster_viewport_rect.size.y + 0.5,
+			"roster=%s viewport=%s" % [str(roster_rect), str(roster_viewport_rect.size)])
 		_check("hud_roster_does_not_overlap_management_toolbar",
 			not roster_rect.intersects(management_rect),
 			"roster and toolbar have separate screen space")

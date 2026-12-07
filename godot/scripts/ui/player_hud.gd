@@ -560,10 +560,6 @@ func colonist_strip_count() -> int:
 	return _colonist_strip_buttons.size()
 
 
-func roster_visible() -> bool:
-	return _roster_open
-
-
 ## Same contract as the dev panel, so the controller does not care which one it
 ## is talking to.
 func bind(controller: Object) -> void:
