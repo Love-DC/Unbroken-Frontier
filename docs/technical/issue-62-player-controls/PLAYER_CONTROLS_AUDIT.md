@@ -3,7 +3,7 @@
 **状态：** GPT 研究与规格提案；等待独立审查。  
 **追踪：** [Issue #62 — 建立参照 RimWorld 的殖民地操作体系](https://github.com/Love-DC/Unbroken-Frontier/issues/62)  
 **原始审查基线：** `main @ aac4fc9c20de7555531aed4a97b6e0d6597bacb2`  
-**当前代码状态快照：** `main @ b9e5024c12745b58ea007113735a05c46257d387`（PR #65 已合并；PR #66 尚待 Godot 验收）。**后续任务状态：** Issue #70 / Draft PR #71 已承接 UX-02A 的常驻入口与殖民者选择条；该实现未进入 main，不改变本文件的代码快照。  
+**当前代码状态快照：** `main @ 05dea2d84c12a0e0fae948f6c7d31b323dd3e4c7`（PR #65 已合并；PR #66 仍待 Godot 验收）。**后续任务状态：** UX-02A / Draft PR #71 已实现常驻入口与殖民者选择条，已直接 retarget 到 main；UX-02B / Draft PR #73 已实现玩家暂停与速度控制，仍堆叠在 #71 上。两者均未进入 main，也均未完成 Godot 4.7.2 验收。  
 **产品依据：** [整体游戏设计基线 v1.0](../../game-design/overall-game-design.md)、[SDD-01 殖民者与工作执行](../../production/specs/colonist-and-work-execution.md)、[SDD-09 殖民者导航与寻路](../../production/specs/colonist-navigation-and-pathfinding.md)。
 
 ---
@@ -49,7 +49,7 @@
 
 ## 3. 当前工程实现审查
 
-本节已从最初的 `aac4fc9` 基线更新为当前状态快照 `b9e5024c12745b58ea007113735a05c46257d387`。最初的差距描述仅作为历史背景；以下“当前实现”不把尚未合并或尚未实测的变更记为已交付。
+本节已从最初的 `aac4fc9` 基线更新为当前状态快照 `05dea2d84c12a0e0fae948f6c7d31b323dd3e4c7`。最初的差距描述仅作为历史背景；以下“当前实现”不把尚未合并或尚未实测的变更记为已交付。
 
 ### 3.1 世界选择与检查
 
@@ -202,16 +202,18 @@ PR #65 已把对象右键升级为上下文命令查询：
 
 ### 4.5 时间控制
 
-推荐玩家可用的三个速度档位：暂停、1x、3x、6x；数字键 1/2/3 可对应 1x/3x/6x，Space 暂停/恢复。倍率是 GPT 提议，最终值应结合运行测试与玩家反馈确定。
+时间档位的数字仍属于 GPT 提案，不是用户已确认的经济/体验平衡。当前 UX-02B / Issue #72 / Draft PR #73 实现了 1x、2x、3x 候选档位；本审计不再另提一组 1x/3x/6x，以免形成相互冲突的候选值。
 
-实现边界：
+实现和验收边界：
 - 唯一权威仍是 SimulationClock；
-- 移动、工作、进食/休息、植物生态和其他模拟系统必须使用同一模拟时间倍率；
-- 暂停时不推进世界状态；
-- 保存世界时间不保存玩家当时的速度选择，读档默认回到 1x；
+- 玩家速度与自动化/截图流程使用的 `simulation_scale` 分离，但最终在同一模拟 delta 路径相乘；
+- 移动、工作、进食/休息、植物生态和其他模拟系统必须使用同一个有效模拟时间；
+- 暂停时不推进世界状态，且 HUD 仍可操作 Resume；
+- 新世界、成功读档和成功切换存档槽后，玩家暂停/速度回到运行态/1x；玩家速度不写入世界存档；
+- 1x/2x/3x 必须通过行为级测试，分别验证移动、工作进度/产出、需求和生态推进；只验证 clock delta 算术不够；
+- Pause 必须冻结 world_time、移动、工作、需求和生态状态；
 - 测试大 delta 下是否出现移动越格、工作周期重复提交、生态漏算或区块流送异常；
 - 只有出现可复现问题时才引入最小必要的子步进或边界修复，不预先建设复杂时间框架。
-
 ### 4.6 快捷键与可发现性
 
 - 关键操作必须有屏幕入口或上下文提示。
@@ -224,7 +226,7 @@ PR #65 已把对象右键升级为上下文命令查询：
 
 ### UX-01：世界选择、检查面板与上下文命令（基础实现已合并，最后一项待验证）
 
-**已进入 main：PR #65 / commit `b9e5024c12745b58ea007113735a05c46257d387`，Issue #64 已关闭。**
+**已进入 main：PR #65 / commit `05dea2d84c12a0e0fae948f6c7d31b323dd3e4c7`，Issue #64 已关闭。**
 
 已交付：
 - 单对象选择和检查入口；
@@ -232,7 +234,7 @@ PR #65 已把对象右键升级为上下文命令查询：
 - 对象右键上下文菜单及空地直接移动；
 - 菜单输入隔离、取消语义、实时状态刷新和迷雾门控。
 
-**仍待完成：Issue #50 手动移动 HUD 状态修复。** Draft PR #66 已准备文案修复和回归测试，但尚未在 Godot 4.7.2 实际执行；在 GUI 与回归证据补齐前，UX-01 不能标记为完整验收。
+**仍待完成：Issue #50 手动移动 HUD 状态修复。** Draft PR #66 已加入测试驱动修正；当前代码/测试基线为 `fce941593dbb8374bf9643951a0b90c8dab5074c`，尚未在该精确 HEAD 上完成 Godot 4.7.2 实测。此前真实 GUI 已证明手动移动状态流程，但旧测试 HEAD 的自动工作断言和 viewport 尺寸有失败；这些旧结果不能替代当前基线验收。
 
 不包含：框选、连续命令队列、倍速和大规模面板重排。
 
@@ -240,9 +242,9 @@ PR #65 已把对象右键升级为上下文命令查询：
 
 已按独立交付拆分，避免将 UI、模拟时间和输入映射塞入一个 PR：
 
-- **UX-02A — Issue #70 / Draft PR #71：** 常驻 Build 与 Colonists / Work 入口、动态殖民者选择条。PR #71 复用现有 Architect / roster / work_report / select_colonist；选择不改变自由镜头。当前仍是 Draft，等待 Godot 4.7.2 headless 与真实 GUI（1280×720、900×600）验收，尚未进入 main。
-- **UX-02B — 玩家时间控制：** 仍由父 Issue #67 跟踪，继续复用唯一 SimulationClock；速度值和具体 UI 仍是 GPT 提案。实施要求需修正成功读档/切换存档时暂停与速度状态继承上一局的问题。
-- **UX-02C — InputMap 接线：** 独立迁移真实玩法输入路径并验证旧硬编码键不再触发，保持模态输入隔离。
+- **UX-02A — Issue #70 / Draft PR #71：** 常驻 Build 与 Colonists / Work 入口、动态殖民者选择条。PR #71 复用现有 Architect / roster / work_report / select_colonist；选择不改变自由镜头。PR #71 已直接以 main 为 base，源码静态审查无 blocker，但重复 `roster_visible()` 修复后的代码基线尚未通过 Godot 4.7.2 headless/GUI 验收；要求实际 viewport 为 1280×720 与 900×600。
+- **UX-02B — Issue #72 / Draft PR #73：** 已实现独立的玩家速度状态、Pause/Resume 与 1x/2x/3x 候选按钮；PR #73 仍以 PR #71 分支为 base。静态复审未发现时钟/adoption 路径阻断，但行为级倍率测试仍缺失：必须证明移动、工作、需求、生态按倍率推进，并证明 Pause 冻结这些状态。数值仍属 GPT 候选，不是用户最终确认。
+- **UX-02C — InputMap 接线：** 独立迁移真实玩法输入路径并验证旧硬编码键不再触发，保持模态输入隔离；尚未实现。
 
 Research 继续使用现有摘要和研究台上下文动作，不新建研究选择系统。尚未实现的 Schedule、Animals、完整区域策略不加入空壳入口。
 
@@ -309,7 +311,7 @@ PC 交互稳定后再做触控适配。触控目标尺寸、长按上下文菜�
 当前主要缺口已从“没有统一世界对象检查与右键上下文命令”收敛为两层：
 
 1. **UX-01 验收收尾：** PR #65 已把单对象检查、对象上下文命令、空地右键移动、输入隔离和迷雾门控合入 main；Issue #50 的手动移动状态显示修复在 Draft PR #66，尚待 Godot 4.7.2 本地与真实 GUI 验证。不能把 Draft PR 的实现提交视为已验证交付。
-2. **UX-02：常驻管理入口与时间控制。** [Issue #67](https://github.com/Love-DC/Unbroken-Frontier/issues/67) / [Draft PR #68](https://github.com/Love-DC/Unbroken-Frontier/pull/68) 是父规格；[Issue #70 / Draft PR #71](https://github.com/Love-DC/Unbroken-Frontier/pull/71) 已开始 UX-02A，范围仅限常驻 Build、Colonists / Work 入口和殖民者选择条。PR #71 仍待 Godot 本地验收，不视为已交付。时间控制和 InputMap 分别留在 UX-02B / UX-02C，不与本次实现混合。工具栏布局和速度档位仍区分 GPT 提案与用户确认决定。
+2. **UX-02：常驻管理入口与时间控制。** [Issue #67](https://github.com/Love-DC/Unbroken-Frontier/issues/67) / [Draft PR #68](https://github.com/Love-DC/Unbroken-Frontier/pull/68) 是父规格；[Issue #70 / Draft PR #71](https://github.com/Love-DC/Unbroken-Frontier/pull/71) 已实现 UX-02A，并直接 retarget 到 main，但仍待修正后代码基线的 Godot 本地验收。Issue #72 / Draft PR #73 已实现 UX-02B 时间控制，仍堆叠在 #71 上；行为级倍率和暂停冻结测试未完成。UX-02C InputMap 仍未实现。工具栏布局和速度档位仍区分 GPT 提案与用户确认决定。
 
 Shift 命令队列和世界框选继续放在 UX-03；移动端适配放在 UX-04。上述仍是阶段提案，不代表其具体布局、速度数值和快捷键已经得到用户逐项确认。
 
