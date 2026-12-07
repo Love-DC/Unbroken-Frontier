@@ -6,13 +6,13 @@
 
 - PR：[#71 UX-02A management entry points and colonist strip](https://github.com/Love-DC/Unbroken-Frontier/pull/71)（Draft）
 - Issue：[ #70 UX-02A](https://github.com/Love-DC/Unbroken-Frontier/issues/70)
-- 代码验收基线 HEAD：`9e62647c3a8098cff0290afadd1fefe1ae655852`
+- 代码验收基线 HEAD：`7f97bed252a8e8cb6f1e5a1a56914f223ba81d14`
 - 分支：`feat/issue-70-ux02a-player-entry-strip`
 - PR base：`fix/issue-36-test-runner-result-contract`（堆叠于 PR #69；#69 合并后再将本 PR retarget 到 main）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
 - 引擎：`D:/工具/Godot_v4.7.2-stable_win64_console.exe`
 
-PR HEAD `dfbef44bdf455eaf8bcbd0093a41496b9fa40c30` 相对代码验收基线只修改本文件；已通过 GitHub commit comparison 确认没有 Godot 源码差异。若后续只修改本文件或其他验收证据，必须保留本次实际被测代码 HEAD，不可将 evidence-only commit 描述成重新运行过 Godot。
+当前代码验收基线包含工具栏输入隔离、响应式布局、动态殖民者条，以及 Architect 打开期间收起/关闭后恢复殖民者详情卡的修正。后续若只修改本文件或其他验收证据，必须保留本次实际被测代码 HEAD，不可将 evidence-only commit 描述成重新运行过 Godot。
 
 ## 隔离要求
 
