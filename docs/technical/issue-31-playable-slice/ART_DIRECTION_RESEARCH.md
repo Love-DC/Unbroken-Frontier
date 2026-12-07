@@ -1,7 +1,7 @@
 # Unbroken Frontier — 跨类型美术参考研究与方向提案
 
 **状态：** GPT 研究提案，等待产品负责人确认。  
-**研究基线：** `main @ b9e5024c12745b58ea007113735a05c46257d387`（2026-12-07 核对）。
+**研究基线：** `main @ 05dea2d84c12a0e0fae948f6c7d31b323dd3e4c7`（2026-12-08 核对）。
 **视觉路线决策来源：** [Issue #31 最新用户决定（继续 2D）](https://github.com/Love-DC/Unbroken-Frontier/issues/31#issuecomment-7460565522)。  
 **入口：** [Issue #31 — 第一段可玩内容与美术方向](https://github.com/Love-DC/Unbroken-Frontier/issues/31)
 
