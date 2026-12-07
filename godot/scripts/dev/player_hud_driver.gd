@@ -260,6 +260,7 @@ func _run_hud_checks() -> void:
 	_hud.call("refresh_now")
 	var build_rect: Rect2 = _hud.call("management_button_rect", "build")
 	var work_rect: Rect2 = _hud.call("management_button_rect", "work")
+	var time_panel_rect: Rect2 = _hud.call("time_control_panel_rect")
 	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
 	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")
 	var speed_three_rect: Rect2 = _hud.call("time_control_button_rect", "3x")
@@ -270,6 +271,18 @@ func _run_hud_checks() -> void:
 		pause_rect.size.x > 0.0 and speed_two_rect.size.x > 0.0
 			and speed_three_rect.size.x > 0.0,
 		"Pause and 1x/2x/3x buttons are in the player HUD")
+	var hint_rect: Rect2 = (_hud.get_node("HintLine") as Control).get_global_rect()
+	var ground_rect: Rect2 = (_hud.get_node("GroundLine") as Control).get_global_rect()
+	var viewport_rect: Rect2 = get_viewport().get_visible_rect()
+	_check("hud_time_controls_fit_viewport",
+		time_panel_rect.position.x >= -0.5 and time_panel_rect.position.y >= -0.5
+			and time_panel_rect.end.x <= viewport_rect.size.x + 0.5
+			and time_panel_rect.end.y <= viewport_rect.size.y + 0.5,
+		"time panel=%s viewport=%s" % [str(time_panel_rect), str(viewport_rect.size)])
+	_check("hud_time_controls_do_not_overlap_status_lines",
+		not time_panel_rect.intersects(hint_rect)
+			and not time_panel_rect.intersects(ground_rect),
+		"time controls stay above the hint and ground readouts")
 	_check("hud_colonist_strip_uses_live_colonists",
 		int(_hud.call("colonist_strip_count")) >= 2
 			and str(_hud.call("visible_text")).contains("Colonist0")
@@ -296,12 +309,14 @@ func _run_hud_checks() -> void:
 		_check("hud_pause_button_changes_to_resume",
 			str(_hud.call("visible_text")).contains("Resume"),
 			"the visible control exposes Resume while paused")
+		await _shot("05_time_controls_paused")
 		speed_three_rect = _hud.call("time_control_button_rect", "3x")
 		await _click_at(speed_three_rect.get_center())
 		_check("hud_speed_button_changes_player_rate_while_paused",
 			is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
 				and bool(_controller.call("is_simulation_paused")),
 			"speed choice remains editable while paused")
+		await _shot("06_time_controls_speed_3x")
 		pause_rect = _hud.call("time_control_button_rect", "pause")
 		await _click_at(pause_rect.get_center())
 		_check("hud_resume_button_resumes_clock",
@@ -376,6 +391,9 @@ func _run_hud_checks() -> void:
 		_check("hud_colonist_strip_hides_behind_roster",
 			not bool((_hud.get_node("ColonistStripPanel") as Control).visible),
 			"no overlap with the right-side roster")
+		_check("hud_time_controls_hide_behind_roster",
+			(_hud.call("time_control_panel_rect") as Rect2).size == Vector2.ZERO,
+			"time panel yields to the roster")
 		work_rect = _hud.call("management_button_rect", "work")
 		await _click_at(work_rect.get_center())
 		_check("hud_work_button_closes_existing_roster",
@@ -489,14 +507,17 @@ func _run_hud_checks() -> void:
 
 	_controller.call("set_player_simulation_speed", 3.0)
 	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
 	var failed_load: Dictionary = _controller.call("load_slot", "mvp03c_missing_target")
 	_check("failed_load_preserves_current_player_time_controls",
 		not bool(failed_load.get("ok", true))
 			and bool(_controller.call("is_simulation_paused"))
-			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0),
-		"rejected missing target does not change the current world clock state")
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"rejected missing target preserves pause, speed and capture scale")
 	_controller.call("set_simulation_paused", false)
 	_controller.call("set_player_simulation_speed", 1.0)
+	_controller.set("simulation_scale", original_capture_scale)
 
 	# The colonist card, on a job whose timing this test controls: a builder with
 	# a supplied site and nothing else to do.
