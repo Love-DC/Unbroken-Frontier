@@ -252,6 +252,7 @@ func _build_management_controls() -> void:
 	_management_panel.offset_bottom = 84
 	_set_compact_panel_style(_management_panel)
 	_management_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_management_panel.mouse_force_pass_scroll_events = false
 	var management_row: HBoxContainer = HBoxContainer.new()
 	management_row.name = "Buttons"
 	management_row.theme = UI_THEME
@@ -282,6 +283,7 @@ func _build_management_controls() -> void:
 	_colonist_strip_panel.offset_bottom = 156
 	_set_compact_panel_style(_colonist_strip_panel, 4)
 	_colonist_strip_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_colonist_strip_panel.mouse_force_pass_scroll_events = false
 	_colonist_strip_scroll = ScrollContainer.new()
 	_colonist_strip_scroll.name = "Scroll"
 	_colonist_strip_scroll.theme = UI_THEME
