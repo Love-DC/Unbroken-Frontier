@@ -29,6 +29,7 @@ var _controller: Node = null
 var _hud: Object = null
 var _mode: String = "full"
 var _shot_prefix: String = ""
+var _requested_window_size: Vector2i = Vector2i.ZERO
 var _report: Dictionary = {"checks": {}, "ok": false}
 
 
@@ -41,16 +42,34 @@ func _ready() -> void:
 			_mode = str(arg.trim_prefix("--uf-hud-mode="))
 		elif arg.begins_with("--uf-hud-shot-prefix="):
 			_shot_prefix = str(arg.trim_prefix("--uf-hud-shot-prefix="))
+		elif arg.begins_with("--uf-hud-window="):
+			var parts: PackedStringArray = str(arg.trim_prefix("--uf-hud-window=")).split("x")
+			if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+				_requested_window_size = Vector2i(parts[0].to_int(), parts[1].to_int())
 	_report["mode"] = _mode
 	_controller = get_parent()
 	call_deferred("_dispatch")
 
 
 func _dispatch() -> void:
+	if DisplayServer.get_name() != "headless" and _requested_window_size != Vector2i.ZERO:
+		DisplayServer.window_set_size(_requested_window_size)
+		await _wait_frames(8)
+		print("[HUD_WINDOW] screen=%s window=%s viewport=%s requested=%s" % [
+			str(DisplayServer.screen_get_size()),
+			str(DisplayServer.window_get_size()),
+			str(get_viewport().get_visible_rect().size),
+			str(_requested_window_size)])
 	await _run_full()
 
 
 func _run_full() -> void:
+	if DisplayServer.get_name() != "headless" and _requested_window_size != Vector2i.ZERO:
+		var actual_viewport: Vector2i = Vector2i(get_viewport().get_visible_rect().size)
+		_check("gui_viewport_matches_requested_size", actual_viewport == _requested_window_size,
+			"actual=%s requested=%s screen=%s window=%s" % [
+				str(actual_viewport), str(_requested_window_size),
+				str(DisplayServer.screen_get_size()), str(DisplayServer.window_get_size())])
 	_run_scene_checks()
 	_run_wording_checks()
 	await _run_hud_checks()
