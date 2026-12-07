@@ -79,9 +79,10 @@ UX-01 已解决“点中什么、对象是什么、右键能做什么”的基�
 2. 速度缩放继续在单一模拟 delta 路径应用；不修改 `Engine.time_scale`，不增加第二个时钟。
 3. 游戏内 Pause 按钮调用现有 `set_simulation_paused()`，不暂停整个 SceneTree；确保 HUD 仍能显示 Resume 并响应按钮。
 4. Esc 仍打开系统暂停菜单，保留当前整体暂停语义。
-5. 新世界、成功读档和成功切换存档槽后都回到 1x；速度选择属于玩家运行时 UI 状态，不写入世界存档。
-6. 成功载入另一世界后，SimulationClock 的游戏内暂停标志必须回到运行态；暂停不写入世界存档。这里不覆盖 Esc 菜单的 SceneTree 整体暂停：系统菜单关闭后仍按原有逻辑恢复游戏。当前 `start_new_world()` 已调用 clock.reset()；当前 `load_slot()` / `_switch_slot_and_save()` 会恢复 world_time，但没有自行清除 clock.paused。UX-02 实现必须明确在成功 adoption 后重置暂停与速度状态。
-7. 本阶段不显示“第几天/几点/昼夜”这样的新世界时间信息。
+5. 新世界、成功读档和成功切换存档槽后，**玩家速度选择**都回到 1x；速度选择属于玩家运行时 UI 状态，不写入世界存档。
+6. 成功载入另一世界后，SimulationClock 的游戏内暂停标志必须回到运行态；暂停不写入世界存档。这里不覆盖 Esc 菜单的 SceneTree 整体暂停：系统菜单关闭后仍按原有逻辑恢复游戏。当前 `start_new_world()` 已调用 clock.reset()；当前 `load_slot()` / `_switch_slot_and_save()` 会恢复 world_time，但没有自行清除 clock.paused。UX-02 实现必须只在目标世界成功 adoption 后重置**玩家暂停状态与玩家速度**；失败读档/切槽不得改变当前世界的暂停与速度。
+7. 当前控制器的 `simulation_scale` 和 `--uf-sim-scale` 是**仅供自动化/截图流程使用的 capture multiplier**，不是玩家速度，也不能直接改作玩家速度状态。现有 `rest_loop` GUI 捕获会显式设置它来压缩长周期；若在读档/切槽时重置这个字段，会改变测试场景的时间行为。UX-02B 应新增独立的玩家速度状态/API（例如 `simulation_speed` / `set_simulation_speed()`），玩家速度在世界 adoption 时回到 1x；capture multiplier 继续独立应用于单一模拟 delta 路径，且不暴露给玩家、不写入存档。
+8. 本阶段不显示“第几天/几点/昼夜”这样的新世界时间信息。
 
 快捷键（例如 Space 暂停）暂为提案。必须先核对 `ui_accept` 等现有按键冲突，并确保只在正常游戏输入上下文生效；按钮是不可缺少的操作入口。
 
@@ -135,7 +136,8 @@ UX-01 已解决“点中什么、对象是什么、右键能做什么”的基�
 - 暂停时 UI 仍能操作 Resume；恢复后按当前档位继续推进。
 - 1x/2x/3x 的模拟时间、移动距离、工作进度和需求变化符合倍率关系（允许帧量化容差）；不得重复提交一个工作周期。
 - 高倍率下路径移动不跳过路径节点、不穿越阻挡；生态更新不漏算资源变化。
-- 保存/读档恢复世界时间和世界状态，但速度回到 1x；成功载入/切换世界后游戏内 Clock 不保持前一世界的 paused 标志。
+- 保存/读档恢复世界时间和世界状态，但玩家速度回到 1x；成功载入/切换世界后游戏内 Clock 不保持前一世界的 paused 标志。
+- 测试/截图使用的 `--uf-sim-scale` capture multiplier 与玩家速度状态相互独立；存档/读档/切槽不会意外清除 capture 测试倍率。
 - 在 Clock Pause 状态下切换存档，载入成功后恢复模拟运行；Esc 菜单暂停时游戏整体停止，返回后保留载入后的速度档（1x）且仍遵守系统菜单的 SceneTree 恢复流程，不与游戏内 Pause 混淆。
 
 ### InputMap
@@ -162,7 +164,7 @@ UX-01 已解决“点中什么、对象是什么、右键能做什么”的基�
 | 管理工具栏 | `PlayerHUD._ready()` 中现有程序化控件创建；`ColonyExploration.toggle_architect()`；`PlayerHUD.toggle_roster()` | 不复制 ArchitectMode 或 WorkSettings 逻辑 |
 | 殖民者条 | `colonist_ids()`、`selected_colonist_id()`、`selected_colonist_index()`、`select_colonist()`、`work_report()` | 不在 HUD 保存第二份选择/活动状态；选择不改变 Camera2D |
 | Research 信息 | `research_summary()`、`PlayerText.research_line()`、已有研究台上下文动作 | 不增加研究树、科技目标选择或队列 |
-| 时间控制 | `set_simulation_paused()`、`is_simulation_paused()`、`simulation_scale`、`_advance_simulation()` | 只保留一个模拟 delta；速度值不写入存档 |
+| 时间控制 | `set_simulation_paused()`、`is_simulation_paused()`、新增玩家速度状态/API、capture-only `simulation_scale`、`_advance_simulation()` | 只保留一个模拟 delta；玩家速度不写入存档；capture multiplier 不进入玩家 UI |
 | 输入重绑定 | `project.godot` InputMap、现有 Options Input Actions Tree、`AppSettings` | 不新增一套平行的按键设置文件 |
 
 `PlayerHUD` 目前在代码中创建 Label、PanelContainer 和真实 Button（上下文菜单）；UX-02 可以沿用同一程序化 UI 与主题，不必改造正式场景树或引入 UI 框架。
