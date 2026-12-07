@@ -324,6 +324,11 @@ func _run_hud_checks() -> void:
 			not bool(_controller.call("is_simulation_paused"))
 				and not get_tree().paused,
 			"Resume unpauses only the SimulationClock")
+		var resumed_world_time: float = float(_controller.call("simulation_time"))
+		await _wait_frames(8)
+		_check("hud_resume_advances_world_time",
+			float(_controller.call("simulation_time")) > resumed_world_time,
+			"world time advances again after Resume")
 		speed_two_rect = _hud.call("time_control_button_rect", "2x")
 		await _click_at(speed_two_rect.get_center())
 		_check("hud_speed_two_button_selects_two_x",
@@ -525,7 +530,8 @@ func _run_hud_checks() -> void:
 	# adoption. This uses only the isolated user:// profile of the test process.
 	var previous_slot_name: String = str(_controller.call("session_slot"))
 	var bad_target: Object = WorldSaveScript.new("mvp03c_ux02b_corrupt")
-	DirAccess.make_dir_recursive(str(bad_target.call("slot_dir")))
+	DirAccess.make_dir_recursive_absolute(
+		ProjectSettings.globalize_path(str(bad_target.call("slot_dir"))))
 	var bad_file: FileAccess = FileAccess.open(
 		str(bad_target.call("save_path")), FileAccess.WRITE)
 	var bad_file_written: bool = bad_file != null
