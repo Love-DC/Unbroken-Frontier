@@ -7,7 +7,7 @@
 - PR：[#73 UX-02B player pause and simulation speed](https://github.com/Love-DC/Unbroken-Frontier/pull/73)（Draft）
 - Issue：[ #72 UX-02B 玩家暂停与模拟速度控制](https://github.com/Love-DC/Unbroken-Frontier/issues/72)
 - 父任务：[Issue #67 UX-02](https://github.com/Love-DC/Unbroken-Frontier/issues/67)
-- 代码验收基线 HEAD：`37f35bd04dd5754260a2cca4ca1a3baa7cca4c53`
+- 代码验收基线 HEAD：`98309e1297ef9d55f08c32e54cf9e100ab12c58b`
 - 分支：`feat/issue-72-ux02b-time-controls`
 - 基础分支：`feat/issue-70-ux02a-player-entry-strip`（堆叠于 PR #71；#71 合并后再将 #72 retarget 到 #71 的目标分支）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
@@ -95,7 +95,7 @@ run_godot gui_1280x720 --path "$PROJ" --windowed --resolution 1280x720 --positio
 验收并记录：
 
 - `[HUD_WINDOW]` 实际 viewport 必须为 1280×720，同时记录 screen/window/viewport 实值。
-- Pause 点击后 SimulationClock 停止推进；SceneTree 不被暂停；连续至少 8 帧 world_time 保持不变。
+- Pause 点击后 SimulationClock 停止推进；SceneTree 不被暂停；连续至少 8 帧 world_time 保持不变。点击 Resume 后 world_time 必须继续增长。
 - 暂停期间 1x/2x/3x 控件仍可操作；Resume 能恢复模拟。
 - 滚轮经过时间控件不会缩放世界镜头。
 - 时间控件在 viewport 内，且不与 GroundLine / HintLine 重叠。
