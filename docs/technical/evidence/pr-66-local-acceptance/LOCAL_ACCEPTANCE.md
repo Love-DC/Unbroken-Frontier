@@ -1,8 +1,68 @@
 # PR #66 本地验收记录（Godot 4.7.2 / Windows）
 
-## 结论
+## 当前待验收状态 — 最终测试基线 `fce941593dbb8374bf9643951a0b90c8dab5074c`
 
-**FAIL / 待独立审查**。不得以本次结果合并 PR #66，也未修改 main 或任何功能代码。
+**PENDING — 此精确 HEAD 尚无 Godot 4.7.2 运行证据。** 前述 `097053d` 与 `6a296b9` 结果均为历史记录，不得作为当前代码的验收结果。
+
+- 当前 PR head / 测试基线：`fce941593dbb8374bf9643951a0b90c8dab5074c`
+- 其后无新增代码提交；运行时源码、测试驱动和资源均应以此 SHA 为准。
+- 新增测试修正：
+  - `adab70bba45941efa70b9bfb36384e589e314b11`：测试驱动先通过 `building_record()` 补齐 `building_type`，与正式 HUD 的数据准备路径一致。
+  - `fce941593dbb8374bf9643951a0b90c8dab5074c`：增加 `--uf-hud-window=WxH`，并记录/断言实际 screen、window、viewport 尺寸。
+- 先前 HEAD `6a296b9` 的真实鼠标选择/移动及 HUD 截图可保留为历史行为证据，但该 HEAD 的自动工作显示断言失败，且 viewport 只有 1028×720，不能替代当前基线验收。
+
+### 当前必须执行
+
+在隔离 worktree 和独立 APPDATA 下，先核对：
+
+```bash
+git rev-parse HEAD
+git status --short
+"$BIN" --version
+```
+
+要求 checkout HEAD 精确等于 `fce941593dbb8374bf9643951a0b90c8dab5074c`，工作树无非预期修改。每个 Godot 进程分别记录 stdout、stderr、exit code 和独立 APPDATA。
+
+Headless：
+
+```bash
+"$BIN" --headless --path "$PROJ" --import
+"$BIN" --headless --path "$PROJ" res://scenes/dev/player_hud_test.tscn
+"$BIN" --headless --path "$PROJ" res://scenes/dev/readability_test.tscn
+```
+
+正式 GUI：
+
+```bash
+mkdir -p "$EV/gui/shots"
+"$BIN" --path "$PROJ" --windowed --resolution 1280x720 --position 0,0 \
+  res://scenes/dev/player_hud_test.tscn -- \
+  --uf-hud-window=1280x720 \
+  --uf-hud-shot-prefix="$EV/gui/shots/"
+```
+
+### 当前验收判定
+
+1. Import、headless HUD、readability 和 GUI 每项都必须检查真实进程退出码及驱动断言摘要；不能只依据日志中出现的 PASS 文本。
+2. GUI 必须记录 `[HUD_WINDOW]` 的 screen/window/viewport 三个值，实际 viewport 必须为 1280×720；不满足则该项不通过。
+3. GUI 必须由 viewport 输入事件真实验证左键选择、右键移动、移动中 `Walking` + `Manual move`、移动完成后 `Idle`，以及自动工作移动期间继续显示具体工作名称。
+4. 检查以下截图文件均存在且非空：
+   - `issue50_selected_before_move.png`
+   - `issue50_automatic_work_moving.png`
+   - `issue50_manual_moving.png`
+   - `issue50_manual_move_idle.png`
+5. 本次结果必须绑定精确 HEAD `fce9415...`。若改动运行时代码、测试驱动或资源，更新测试基线并重跑受影响验收；仅更新验收文档/证据不得声称重新测试了代码。
+6. 旧 HEAD 的失败记录不得覆盖或删除；最终是否通过以本节新证据和独立复审为准。
+
+**当前结论仍为 PENDING，不是 PASS。PR #66 保持 Draft。**
+
+---
+
+
+
+## 历史结果（初始测试 HEAD `097053d`）
+
+**FAIL / 待独立审查**。以下记录只描述初始测试 HEAD `097053d07d44cb2705e662f5ff1ec7b0458a7132`，不代表当前分支最新测试状态。
 
 - Headless `readability_test.tscn`：PASS（71/71，exit=0）。
 - Headless `player_hud_test.tscn`：FAIL（有界超时 exit=124），驱动脚本 GDScript 解析错误，未产生断言摘要。
