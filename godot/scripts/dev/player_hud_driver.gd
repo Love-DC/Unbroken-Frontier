@@ -391,8 +391,9 @@ func _run_hud_checks() -> void:
 		_check("hud_colonist_strip_hides_behind_roster",
 			not bool((_hud.get_node("ColonistStripPanel") as Control).visible),
 			"no overlap with the right-side roster")
+		var time_panel_while_roster: Rect2 = _hud.call("time_control_panel_rect")
 		_check("hud_time_controls_hide_behind_roster",
-			(_hud.call("time_control_panel_rect") as Rect2).size == Vector2.ZERO,
+			time_panel_while_roster.size == Vector2.ZERO,
 			"time panel yields to the roster")
 		work_rect = _hud.call("management_button_rect", "work")
 		await _click_at(work_rect.get_center())
