@@ -1,0 +1,4 @@
+SCRIPT ERROR: Parse Error: Function "get_viewport_rect()" not found in base self.
+   at: GDScript::reload (res://scripts/dev/player_hud_driver.gd:397)
+ERROR: Failed to load script "res://scripts/dev/player_hud_driver.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
