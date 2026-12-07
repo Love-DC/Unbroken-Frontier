@@ -9,8 +9,9 @@
 - 父任务：[Issue #67 UX-02](https://github.com/Love-DC/Unbroken-Frontier/issues/67)
 - 被测源码与测试驱动 HEAD：`b42d6e3e2a9bb61ac375db65276e045c71b731b5`（包含本轮两处 GDScript 重复声明修复）
 - PR 分支：`feat/issue-72-ux02b-time-controls`
-- 本次验收规程更新前的 PR HEAD：`b42d6e3e2a9bb61ac375db65276e045c71b731b5`；本次更新只修改验收文档，不修改运行时代码、测试驱动或资源。
-- 基础分支：`feat/issue-70-ux02a-player-entry-strip`（PR #71 修复提交 `a573e816cb1a5ca7f2c5e3e6e40c555f26b3a2dc`）
+- 本次复验的代码/测试驱动 HEAD：`b42d6e3e2a9bb61ac375db65276e045c71b731b5`。
+- PR checkout HEAD：运行前由 `git rev-parse HEAD` 记录；相对上述代码/测试驱动 HEAD，预期只有 PR #71 与 PR #73 两份验收规程文档变化，不应有运行时代码、测试驱动或资源变化。
+- 基础分支：`feat/issue-70-ux02a-player-entry-strip`（PR #71 当前 head `ef61128011f2149018755a3b004c089d8da7b26d`；其中源码修复在 `a573e816...`，其后只更新验收文档）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
 - 引擎：`D:/工具/Godot_v4.7.2-stable_win64_console.exe`
 - HUD 测试场景：`res://scenes/dev/player_hud_test.tscn`
@@ -55,7 +56,7 @@ git rev-parse HEAD > "$EV/checkout-head.txt"
 "$BIN" --version > "$EV/godot-version.txt" 2>&1
 ```
 
-在 PR 分支最新 HEAD 运行测试。记录实际 checkout HEAD；并验证被测源码 HEAD `b42d6e3e...` 到 checkout HEAD 的差异只有本验收文档及运行结果证据文件，没有任何运行时代码、测试驱动或资源变化。执行前运行 `git diff --name-only b42d6e3e2a9bb61ac375db65276e045c71b731b5 HEAD` 复核；若出现源码/测试驱动差异，停止本轮并更新被测源码 HEAD 与验收范围，再重新执行。测试每个 suite 后核对真实进程退出码与结构化断言摘要；仅有日志中的 PASS 文本不能代替 exit code。
+在 PR 分支最新 HEAD 运行测试。记录实际 checkout HEAD；并验证被测源码 HEAD `b42d6e3e...` 到 checkout HEAD 的差异只有以下两份验收文档及本轮运行结果证据文件，没有任何运行时代码、测试驱动或资源变化：`docs/technical/evidence/pr-71-local-acceptance/LOCAL_ACCEPTANCE.md`、`docs/technical/evidence/pr-72-local-acceptance/LOCAL_ACCEPTANCE.md`。执行前运行 `git diff --name-only b42d6e3e2a9bb61ac375db65276e045c71b731b5 HEAD` 复核；若出现其他源码/测试驱动/资源差异，停止本轮并更新被测源码 HEAD 与验收范围，再重新执行。测试每个 suite 后核对真实进程退出码与结构化断言摘要；仅有日志中的 PASS 文本不能代替 exit code。
 
 ## 1. 导入与 headless 回归
 
