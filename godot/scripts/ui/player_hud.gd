@@ -218,6 +218,9 @@ func _ready() -> void:
 	_rename_edit.text_submitted.connect(_on_rename_submitted)
 	add_child(_rename_edit)
 	_build_management_controls()
+	if not get_viewport().size_changed.is_connected(_layout_responsive_panels):
+		get_viewport().size_changed.connect(_layout_responsive_panels)
+	_layout_responsive_panels()
 	# Read-outs must never steal a world click. In a small window the inspect
 	# card can sit over the tile the player is aiming at; it is a projection,
 	# not a modal surface. Only the context menu, roster and rename field own
@@ -294,6 +297,28 @@ func _build_management_controls() -> void:
 	_colonist_strip_rows.mouse_filter = Control.MOUSE_FILTER_PASS
 	_colonist_strip_scroll.add_child(_colonist_strip_rows)
 	_colonist_button_group = ButtonGroup.new()
+
+
+## Keep the right-side roster inside small desktop viewports. The content is
+## already scrollable, so shrinking its viewport is enough; no new layout
+## framework or alternate roster implementation is needed.
+func _layout_responsive_panels() -> void:
+	if not is_instance_valid(_roster_panel):
+		return
+	var view_size: Vector2 = get_viewport().get_visible_rect().size
+	if view_size.x <= 0.0 or view_size.y <= 0.0:
+		return
+	var roster_width: float = minf(604.0, maxf(240.0, view_size.x - 32.0))
+	_roster_panel.offset_left = -roster_width - 16.0
+	_roster_panel.offset_right = -16.0
+	_roster_panel.offset_bottom = maxf(216.0, minf(640.0, view_size.y - 16.0))
+	if is_instance_valid(_management_panel):
+		_management_panel.offset_right = minf(356.0, view_size.x - 16.0)
+	if is_instance_valid(_colonist_strip_panel):
+		_colonist_strip_panel.offset_right = minf(430.0, view_size.x - 16.0)
+	if is_instance_valid(_architect_panel):
+		_architect_panel.offset_right = minf(430.0, view_size.x - 16.0)
+		_architect_panel.offset_bottom = minf(506.0, view_size.y - 16.0)
 
 
 func _set_compact_panel_style(panel: PanelContainer, margin: int = 5) -> void:
