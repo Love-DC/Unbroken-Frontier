@@ -246,12 +246,19 @@ func _run_hud_checks() -> void:
 		var architect_open: Dictionary = _controller.call("architect_status") as Dictionary
 		_check("hud_build_button_opens_architect",
 			bool(architect_open.get("active", false)), str(architect_open))
+		_check("hud_build_hides_expanded_colonist_card",
+			not bool((_hud.get_node("ColonistCard") as Control).visible)
+				and bool((_hud.get_node("ColonistStripPanel") as Control).visible),
+			"the selected colonist remains visible in the strip without left-column overlap")
 		_hud.call("refresh_now")
 		build_rect = _hud.call("management_button_rect", "build")
 		await _click_at(build_rect.get_center())
 		var architect_closed: Dictionary = _controller.call("architect_status") as Dictionary
 		_check("hud_build_button_closes_architect",
 			not bool(architect_closed.get("active", false)), str(architect_closed))
+		_check("hud_build_restores_expanded_colonist_card",
+			bool((_hud.get_node("ColonistCard") as Control).visible),
+			"selected colonist details return when Architect closes")
 
 		work_rect = _hud.call("management_button_rect", "work")
 		selected_before_toolbar = str(_controller.call("selected_colonist_id"))
