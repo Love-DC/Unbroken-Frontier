@@ -1,61 +1,28 @@
-# PR #66 本地验收记录（Godot 4.7.2 / Windows）
+## 当前状态 — 最终验收完成（2026-12-08）
 
-## 当前状态 — 最终测试基线 `fce941593dbb8374bf9643951a0b90c8dab5074c`
+**PASS。** 精确代码/测试基线 `fce941593dbb8374bf9643951a0b90c8dab5074c` 已在隔离 worktree、独立 APPDATA 下使用 Godot 4.7.2 完成本地验收。Import、headless HUD、readability、GUI HUD 四项均通过；GUI 实际 viewport 为 1280×720，真实选择/移动/HUD 状态和四张截图均已核验。
 
-**PASS（2026-12-08 最终本地验收）— 此精确基线已在隔离 worktree / 独立 APPDATA 下完成 Godot 4.7.2 实测，四项全部通过。** 详见文末「最终验收：`fce9415...`」章节与 `head-fce9415/VERIFICATION_REPORT.md`。前述 `097053d` 与 `6a296b9` 结果均为历史记录，未被覆盖。
+- 当前 PR HEAD：`2d10c4ca0bc51c226ae310c49639b3eb11389d6c`。
+- 被测代码/测试基线：`fce941593dbb8374bf9643951a0b90c8dab5074c`。
+- 基线之后的 PR 提交只增加验收文档和证据，不改变运行时代码、测试驱动或资源；测试结果明确绑定上述精确基线。
+- 完整报告：`head-fce9415/VERIFICATION_REPORT.md`。
+- 全部 stdout/stderr/exit/manifest 和截图：`head-fce9415/`。
+- PR 最终验收记录：https://github.com/Love-DC/Unbroken-Frontier/pull/66#issuecomment-7511451693
+- PR #66 仍为 Open / Draft；未合并，未修改 main，未覆盖用户正常存档。
 
-- 代码/测试基线：`fce941593dbb8374bf9643951a0b90c8dab5074c`
-- 当前 PR head（文档更新后）：`0040d842b293ff093e646ae82068a6d3ec1c03bb`；它只更新本验收文档，不改变代码/测试基线。
-- 其后无新增代码提交；运行时源码、测试驱动和资源均应以此 SHA 为准。
-- 新增测试修正：
-  - `adab70bba45941efa70b9bfb36384e589e314b11`：测试驱动先通过 `building_record()` 补齐 `building_type`，与正式 HUD 的数据准备路径一致。
-  - `fce941593dbb8374bf9643951a0b90c8dab5074c`：增加 `--uf-hud-window=WxH`，并记录/断言实际 screen、window、viewport 尺寸。
-- 先前 HEAD `6a296b9` 的真实鼠标选择/移动及 HUD 截图可保留为历史行为证据，但该 HEAD 的自动工作显示断言失败，且 viewport 只有 1028×720，不能替代当前基线验收。
+### 验收结果
 
-### 当前必须执行
+| 阶段 | exit | 结构化断言摘要 | 结果 |
+| --- | ---: | --- | --- |
+| 资源导入 | 0 | 完成；stderr 有 6 条既有 `BuildingTypes.power_*` 解析错误 | PASS（遗留问题已记录） |
+| headless `player_hud_test.tscn` | 0 | `ok=true passed=44/44` | PASS |
+| headless `readability_test.tscn` | 0 | `ok=true passed=71 failed=0` | PASS |
+| GUI `player_hud_test.tscn` | 0 | `ok=true passed=58/58` | PASS |
 
-在隔离 worktree 和独立 APPDATA 下，先核对：
+GUI 实测 viewport：1280×720。左键选择、右键移动、移动中 `Walking` + `Manual move`、抵达后 `Idle`、自动工作显示 `Building Wood Wall` 均通过。四张指定截图均为非空 1280×720，并已核验关键画面。
 
-```bash
-git rev-parse HEAD
-git status --short
-"$BIN" --version
-```
+**遗留项：** 导入 stderr 中 6 条 `power_grid.gd` 静态函数解析错误为此前已存在的问题，非本 PR 引入，不影响本次验收；本轮未扩大修复范围。
 
-要求 checkout HEAD 精确等于 `fce941593dbb8374bf9643951a0b90c8dab5074c`，工作树无非预期修改。每个 Godot 进程分别记录 stdout、stderr、exit code 和独立 APPDATA。
-
-Headless：
-
-```bash
-"$BIN" --headless --path "$PROJ" --import
-"$BIN" --headless --path "$PROJ" res://scenes/dev/player_hud_test.tscn
-"$BIN" --headless --path "$PROJ" res://scenes/dev/readability_test.tscn
-```
-
-正式 GUI：
-
-```bash
-mkdir -p "$EV/gui/shots"
-"$BIN" --path "$PROJ" --windowed --resolution 1280x720 --position 0,0 \
-  res://scenes/dev/player_hud_test.tscn -- \
-  --uf-hud-window=1280x720 \
-  --uf-hud-shot-prefix="$EV/gui/shots/"
-```
-
-### 当前验收判定
-
-1. Import、headless HUD、readability 和 GUI 每项都必须检查真实进程退出码及驱动断言摘要；不能只依据日志中出现的 PASS 文本。
-2. GUI 必须记录 `[HUD_WINDOW]` 的 screen/window/viewport 三个值，实际 viewport 必须为 1280×720；不满足则该项不通过。
-3. GUI 必须由 viewport 输入事件真实验证左键选择、右键移动、移动中 `Walking` + `Manual move`、移动完成后 `Idle`，以及自动工作移动期间继续显示具体工作名称。
-4. 检查以下截图文件均存在且非空：
-   - `issue50_selected_before_move.png`
-   - `issue50_automatic_work_moving.png`
-   - `issue50_manual_moving.png`
-   - `issue50_manual_move_idle.png`
-5. 本次结果必须绑定精确 HEAD `fce9415...`。若改动运行时代码、测试驱动或资源，更新测试基线并重跑受影响验收；仅更新验收文档/证据不得声称重新测试了代码。
-6. 旧 HEAD 的失败记录不得覆盖或删除；最终是否通过以本节新证据和独立复审为准。
-
-**当前结论仍为 PENDING，不是 PASS。PR #66 保持 Draft。**
 
 ---
 
