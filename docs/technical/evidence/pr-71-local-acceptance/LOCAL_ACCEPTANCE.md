@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**PENDING — 尚无 Godot 运行证据。** 本文件目前只定义待执行的验收范围与命令，不代表任何测试已通过。
+**本地验收已完成（保留一个既有基线红）。** 实际被测 HEAD `2353c88231fb0d0fdf335aa8fc80356c26128a40`；除 `placement_legality` 维持 Issue #52 已记录的 17/25 本地化断言基线外，本轮所有 PR #71 相关 suite 与两种 GUI 尺寸均 PASS。详见文末「实际执行结果」。
 
 - PR：[#71 UX-02A management entry points and colonist strip](https://github.com/Love-DC/Unbroken-Frontier/pull/71)（Draft）
 - Issue：[ #70 UX-02A](https://github.com/Love-DC/Unbroken-Frontier/issues/70)
@@ -142,4 +142,75 @@ Required order:
 4. Record the merge commit and verify the worktree is clean.
 5. Run the full Godot 4.7.2 matrix below on that exact merge commit with isolated per-process APPDATA. Do not treat the earlier source baseline `a573e816` or evidence-only commits as proof of the integrated HEAD.
 6. Commit all new logs, screenshots, manifests and the final report to the PR branch. Keep PR Draft; do not merge.
+
+---
+
+## 实际执行结果（2026-12-08）
+
+### 基线与集成
+
+- 实际测试 HEAD：`2353c88231fb0d0fdf335aa8fc80356c26128a40`
+- main 集成提交：`57394af6eb43870935b5751c31c22078334a42bb`
+  - 父提交：`c5eef201f5423ccd789e0aad30a07f1cc7ded358`（PR #71 原 HEAD）
+  - 父提交：`7243441cbaa468eccc117b6fe5b3b012566a7451`（最新 `origin/main`）
+  - 策略：`git merge --no-ff`，无 rebase、无 force-push；无冲突。
+- 后续修复提交（均在测试 HEAD 之前）：
+  - `22452fbfee422b40c5d819ac15317a6819f301a8`：测试驱动补齐合成滚轮的 press/release 配对。
+  - `2353c88231fb0d0fdf335aa8fc80356c26128a40`：修复 900×600 下名册与工具栏重叠，并增强 GUI 断言诊断输出。
+- Godot：`4.7.2.stable.official.ed1daf0bf`
+- 引擎：`D:/工具/Godot_v4.7.2-stable_win64_console.exe`
+- 隔离 worktree：`E:/UF-PR-Validation/pr71-ux02`
+- 每个进程的独立 APPDATA：`E:/UF-PR-Validation/pr71-ux02-iso/<suite>/appdata`
+- 原始 stdout/stderr/exit：`docs/technical/evidence/pr-71-local-acceptance/runs/head-2353c88231fb/`
+- 首轮未修复 HEAD `57394af6...` 的失败证据保留在同目录 `runs/head-57394af6eb43/`，已由本轮取代。
+
+### 命令与结果
+
+headless 命令统一为：
+
+```bash
+APPDATA=<isolated> <BIN> --headless --path <worktree>/godot <scene> -- [args] --uf-suite-id=<name>
+```
+
+| suite | scene / 关键参数 | exit | 断言 | 结论 |
+| --- | --- | ---: | --- | --- |
+| import | `--headless --path .../godot --import` | 0 | — | PASS（stderr 有既有解析错误，见下） |
+| headless_player_hud | `player_hud_test.tscn` | 0 | 43/43 | PASS |
+| headless_readability | `readability_test.tscn` | 0 | 69/69 | PASS |
+| headless_work_identity | `work_identity_test.tscn` | 0 | 120/120 | PASS |
+| headless_work_identity_roster | `work_identity_roster_test.tscn --uf-identity-mode=roster` | 0 | 26/26 | PASS |
+| headless_ux01 | `ux01_test.tscn` | 0 | 83/83 | PASS |
+| headless_camera | `camera_control_test.tscn` | 0 | 57/57 | PASS |
+| headless_build | `build_test.tscn` | 0 | 66/66 | PASS |
+| headless_building_research | `building_research_test.tscn --uf-02c-mode=full --uf-save-slot=mvp02c_a` | 0 | 201/201 | PASS |
+| headless_placement_legality | `placement_legality_test.tscn` | 2 | 17/25 | FAIL（Issue #52 既有基线，见下） |
+| gui_1280x720 | `player_hud_test.tscn --windowed --resolution 1280x720 --position 0,0 -- --uf-hud-window=1280x720` | 0 | 66/66 | PASS |
+| gui_900x600 | 同上，`900x600` | 0 | 66/66 | PASS |
+
+规程原文的两个 suite 命令缺少驱动参数：roster 场景必须显式传 `--uf-identity-mode=roster`，building research 必须显式传 `--uf-02c-mode=full --uf-save-slot=mvp02c_a`；补齐后均通过。未修改生产代码来迎合这两项。
+
+### GUI 实值与截图
+
+- 1280×720：`[HUD_WINDOW] screen=(1920, 1080) window=(1280, 720) viewport=(1280.0, 720.0) requested=(1280, 720)`
+- 900×600：`[HUD_WINDOW] screen=(1920, 1080) window=(900, 600) viewport=(900.0, 600.0) requested=(900, 600)`
+- 截图目录：
+  - `runs/head-2353c88231fb/gui_1280x720/shots/issue70_*.png`
+  - `runs/head-2353c88231fb/gui_900x600/shots/issue70_*.png`
+- 关键截图：`gui_1280x720/shots/issue70_04_management_and_colonists.png`、`gui_900x600/shots/issue70_04_management_and_colonists.png`；所有截图非空。
+
+### stderr 中仍存在的问题
+
+- 所有 suite 均有 `ERROR: Capture not registered: 'beehave'.`、退出时 ObjectDB 泄漏警告与 `resources still in use at exit`；这些是既有引擎/插件清理问题，本轮未修复。
+- `import.stderr.log` 仍报告 `res://scripts/world/power_grid.gd` 的三处静态函数解析错误（既有问题，见 PR #73 规程背景），本轮未修改该脚本。
+- `headless_building_research.stderr.log` 中的 `duplicate building id` 与 `rename error 1` 是测试主动注入的损坏存档/失败写入路径，日志内已有 `[EXPECTED_FAILURE_INJECTION]` 说明，不属于意外错误。
+
+### 生产代码缺陷与最小修复
+
+1. GUI HUD 名册在 900×600 下与管理工具栏重叠 10px（实测 `roster=[P:(280,96),S:(604,488)]`，`toolbar=[P:(16,42),S:(360,64)]`）。`player_hud.gd` 现在按工具栏实际底边计算名册顶边，修复提交 `2353c88`。
+2. 测试驱动 `player_hud_driver.gd` 的合成滚轮事件缺少 release，导致 viewport 鼠标状态锁死、后续 Work 按钮和殖民者条点击全部被吞掉。补齐 press/release 配对（提交 `22452fb`），未放宽任何断言。
+
+### 未完成/基线红
+
+- `headless_placement_legality`：17/25、exit=2，与 `docs/technical/evidence/issue-52/regressions/baseline_summary.txt` 记录的本地化断言基线一致，不是本 PR 新回归；本轮未修复既有本地化测试问题。
+- 未合并 PR、未关闭 Issue，PR 保持 Draft。
 

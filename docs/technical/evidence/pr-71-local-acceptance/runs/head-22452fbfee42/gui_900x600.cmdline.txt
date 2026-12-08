@@ -1,0 +1,1 @@
+--path E:/UF-PR-Validation/pr71-ux02/godot --windowed --resolution 900x600 --position 0,0 res://scenes/dev/player_hud_test.tscn -- --uf-hud-window=900x600 --uf-hud-shot-prefix=E:/UF-PR-Validation/pr71-ux02/docs/technical/evidence/pr-71-local-acceptance/runs/head-22452fbfee42/gui_900x600/shots/issue70_ --uf-suite-id=gui_900x600

@@ -1,0 +1,1 @@
+--headless --path E:/UF-PR-Validation/pr71-ux02/godot res://scenes/dev/building_research_test.tscn -- --uf-suite-id=headless_building_research
