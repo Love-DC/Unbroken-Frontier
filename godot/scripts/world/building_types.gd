@@ -17,6 +17,9 @@ const TYPE_RESEARCH_BENCH: String = "research_bench"
 ## that blocks movement once finished and a door that stays passable.
 const TYPE_WOOD_WALL: String = "wood_wall"
 const TYPE_WOOD_DOOR: String = "wood_door"
+## MVP-05-A: the first real storage container. It uses the existing building
+## lifecycle; its contents live in ColonyState under this stable building id.
+const TYPE_WOOD_STORAGE: String = "wood_storage"
 
 ## Menu grouping. The Architect menu is built from these, so adding a type never
 ## means touching the UI: it only has to declare a category.
@@ -73,7 +76,52 @@ const _DEFINITIONS: Dictionary = {
 		"materials": {"wood.log": 2},
 		"build_seconds": 4.0,
 	},
+	"wood_storage": {
+		"footprint": [1, 1],
+		# The hauler stands south of the crate; the crate itself blocks movement.
+		"interact_offset": [0, 1],
+		"unlock": "",
+		"stage": "MVP-05-A",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.log": 4},
+		"build_seconds": 6.0,
+		# Prototype values, centralised here as the design docs require. Capacity
+		# counts individual item units, not stacks. One accepted item only: the
+		# storage slice explicitly does not introduce wood.plank or production.
+		"storage_capacity": 80,
+		"storage_items": ["wood.log"],
+	},
 }
+
+
+## True when a finished building of this type owns a storage ledger.
+static func is_storage_type(type_id: String) -> bool:
+	return type_id == TYPE_WOOD_STORAGE
+
+
+## Prototype capacity in individual item units. 0 for non-storage types.
+static func storage_capacity(type_id: String) -> int:
+	if not _DEFINITIONS.has(type_id):
+		return 0
+	var raw: Variant = (_DEFINITIONS[type_id] as Dictionary).get("storage_capacity", 0)
+	return maxi(0, int(raw))
+
+
+## Sorted, stable accepted-item set. Empty for non-storage types.
+static func storage_accepted_items(type_id: String) -> Array:
+	if not _DEFINITIONS.has(type_id):
+		return []
+	var raw: Variant = (_DEFINITIONS[type_id] as Dictionary).get("storage_items", [])
+	if not (raw is Array):
+		return []
+	var out: Array = []
+	for item_v in (raw as Array):
+		var item_id: String = str(item_v)
+		if item_id != "" and not out.has(item_id):
+			out.append(item_id)
+	out.sort()
+	return out
 
 
 static func is_known(type_id: String) -> bool:

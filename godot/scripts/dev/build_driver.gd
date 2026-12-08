@@ -462,6 +462,8 @@ func _legacy_payload() -> Dictionary:
 	# ledger, which only exists from schema 5 on.
 	payload.erase("food")
 	payload.erase("energy")
+	# MVP-05A storage is schema 6; a v1 file must not carry the field.
+	payload.erase("storage")
 	var buildings: Array = []
 	for record_v in (payload["buildings"] as Array):
 		var record: Dictionary = (record_v as Dictionary).duplicate(true)

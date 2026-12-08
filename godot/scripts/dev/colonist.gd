@@ -97,6 +97,11 @@ const WORK_BUILD: String = "build"
 ## atomic item removal + food restore. Like pickup/haul, this kind only means
 ## "arrive, then let the controller try".
 const WORK_EAT: String = "eat"
+## MVP-05-A player-issued retrieval: walk to a storage building, take the
+## requested units into cargo, then walk to a legal ground tile and drop them.
+## Both commits stay in the controller; these kinds only mark arrival.
+const WORK_RETRIEVE: String = "retrieve"
+const WORK_RETRIEVE_DROP: String = "retrieve_drop"
 var work_kind: String = WORK_NONE
 var work_building_id: String = ""
 var work_tech: String = ""
@@ -315,7 +320,8 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 		return false
 	if kind != WORK_MINE and kind != WORK_RESEARCH and kind != WORK_CHOP \
 			and kind != WORK_PICKUP and kind != WORK_HAUL and kind != WORK_BUILD \
-			and kind != WORK_EAT:
+			and kind != WORK_EAT and kind != WORK_RETRIEVE \
+			and kind != WORK_RETRIEVE_DROP:
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()

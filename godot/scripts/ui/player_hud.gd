@@ -1004,14 +1004,33 @@ func _sites_text() -> String:
 		var row: Dictionary = (row_v as Dictionary).duplicate()
 		row["status"] = statuses.get(str(row.get("id", "")), "")
 		rows.append(row)
-	if rows.is_empty():
+	var storage_rows: Array = []
+	if _controller.has_method("storage_report"):
+		storage_rows = _controller.call("storage_report") as Array
+	if rows.is_empty() and storage_rows.is_empty():
 		return ""
-	var lines: Array = [tr("BUILD SITES")]
+	var lines: Array = []
+	if not rows.is_empty():
+		lines.append(tr("BUILD SITES"))
 	for row_v in rows:
 		var row: Dictionary = row_v as Dictionary
 		lines.append("%s  %s" % [Text.building_name(str(row.get("type", ""))),
 			str(row.get("id", ""))])
 		lines.append("   " + Text.site_detail(row))
+	# MVP-05-A: the player must be able to read the stored count and remaining
+	# capacity without opening a developer panel. This reuses the existing site
+	# text area; storage remains attached to its building id.
+	if not storage_rows.is_empty():
+		lines.append(tr("LOCAL STORAGE"))
+		for storage_v in storage_rows:
+			var storage: Dictionary = storage_v as Dictionary
+			var stored: int = int(storage.get("stored", 0))
+			var capacity: int = int(storage.get("capacity", 0))
+			lines.append("%s  %s  %s" % [
+				Text.building_name(str(storage.get("type", ""))),
+				str(storage.get("id", "")),
+				tr("%d/%d stored  %d free") % [stored, capacity,
+					int(storage.get("free", 0))]])
 	return "\n".join(lines)
 
 

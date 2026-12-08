@@ -250,3 +250,12 @@ No direct action here,No direct action here,此处没有直接操作,此處沒�
 LMB: inspect object / select a colonist,LMB: inspect object / select a colonist,左键：检查对象 / 选择殖民者,左鍵：檢查物件 / 選擇殖民者,LMB : inspecter un objet / sélectionner un colon
 RMB: open context actions on objects; right click open ground to move,RMB: open context actions on objects; right click open ground to move,右键：在对象上打开上下文操作；右键空地移动,右鍵：在物件上開啟上下文操作；右鍵空地移動,LMB : actions contextuelles sur les objets ; clic droit sur le sol pour se déplacer
 Right click visible ore and choose Mine from the menu. Trees are felled automatically by the chopping job.,Right click visible ore and choose Mine from the menu. Trees are felled automatically by the chopping job.,右键可见矿脉并从菜单选择采矿。树木由伐木工作自动处理。,右鍵可見礦脈並從選單選擇採礦。樹木由伐木工作自動處理。,Clic droit sur un minerai visible et choisissez Extraire dans le menu. Les arbres sont abattus automatiquement par le travail de bûcheronnage.
+Wood Storage,Wood Storage,木材仓库,木材倉庫,Entrepôt de bois
+Retrieve 1 log,Retrieve 1 log,取出 1 个木料,取出 1 個木料,Récupérer 1 bûche
+LOCAL STORAGE,LOCAL STORAGE,本地仓储,本地倉儲,STOCKAGE LOCAL
+%d/%d stored  %d free,%d/%d stored  %d free,%d/%d 已存  剩余 %d,%d/%d 已存  剩餘 %d,%d/%d stockés  %d libres
+Taking from %s,Taking from %s,正在从 %s 取货,正在從 %s 取貨,Prélèvement dans %s
+Taking from storage,Taking from storage,正在从仓储取货,正在從倉儲取貨,Prélèvement dans le stockage
+Placing retrieved items,Placing retrieved items,正在放置取出的物品,正在放置取出的物品,Dépôt des objets récupérés
+That storage is not finished yet,That storage is not finished yet,该仓储尚未完工,該倉儲尚未完工,Cet entrepôt n'est pas encore terminé
+That storage is empty,That storage is empty,该仓储为空,該倉儲為空,Cet entrepôt est vide
