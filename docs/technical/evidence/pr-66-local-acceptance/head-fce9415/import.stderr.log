@@ -1,0 +1,128 @@
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.en.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.en.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.zh_CN.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.zh_CN.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.zh_TW.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.zh_TW.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.fr.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.fr.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.en.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.en.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.zh_CN.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.zh_CN.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.zh_TW.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.zh_TW.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.fr.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.fr.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+SCRIPT ERROR: Parse Error: Static function "power_supply()" not found in base "BuildingTypes".
+   at: GDScript::reload (res://scripts/world/power_grid.gd:53)
+   GDScript backtrace (most recent call first):
+       [0] _on_project_settings_changed (res://addons/dialogue_manager/components/code_edit.gd:1398)
+       [1] _ready (res://addons/dialogue_manager/components/code_edit.gd:82)
+       [2] _enter_tree (res://addons/dialogue_manager/plugin.gd:61)
+SCRIPT ERROR: Parse Error: Static function "power_demand()" not found in base "BuildingTypes".
+   at: GDScript::reload (res://scripts/world/power_grid.gd:54)
+   GDScript backtrace (most recent call first):
+       [0] _on_project_settings_changed (res://addons/dialogue_manager/components/code_edit.gd:1398)
+       [1] _ready (res://addons/dialogue_manager/components/code_edit.gd:82)
+       [2] _enter_tree (res://addons/dialogue_manager/plugin.gd:61)
+SCRIPT ERROR: Parse Error: Static function "is_power_conduit()" not found in base "BuildingTypes".
+   at: GDScript::reload (res://scripts/world/power_grid.gd:55)
+   GDScript backtrace (most recent call first):
+       [0] _on_project_settings_changed (res://addons/dialogue_manager/components/code_edit.gd:1398)
+       [1] _ready (res://addons/dialogue_manager/components/code_edit.gd:82)
+       [2] _enter_tree (res://addons/dialogue_manager/plugin.gd:61)
+ERROR: Failed to load script "res://scripts/world/power_grid.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+   GDScript backtrace (most recent call first):
+       [0] _on_project_settings_changed (res://addons/dialogue_manager/components/code_edit.gd:1398)
+       [1] _ready (res://addons/dialogue_manager/components/code_edit.gd:82)
+       [2] _enter_tree (res://addons/dialogue_manager/plugin.gd:61)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.en.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.en.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.zh_CN.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.zh_CN.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.zh_TW.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.zh_TW.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.fr.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.fr.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+SCRIPT ERROR: Parse Error: Static function "power_supply()" not found in base "BuildingTypes".
+   at: GDScript::reload (res://scripts/world/power_grid.gd:53)
+SCRIPT ERROR: Parse Error: Static function "power_demand()" not found in base "BuildingTypes".
+   at: GDScript::reload (res://scripts/world/power_grid.gd:54)
+SCRIPT ERROR: Parse Error: Static function "is_power_conduit()" not found in base "BuildingTypes".
+   at: GDScript::reload (res://scripts/world/power_grid.gd:55)
+WARNING: Canceling suspended execution of "_check_all_registered_plugins" due to a script reload.
+   at: cancel_pending_functions (modules/gdscript/gdscript.cpp:1497)

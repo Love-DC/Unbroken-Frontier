@@ -1,0 +1,6 @@
+PR=66
+TEST_HEAD=fce941593dbb8374bf9643951a0b90c8dab5074c
+PR_HEAD=7e447723c340d2ef91557ce14757c77e8f562598
+GODOT=4.7.2.stable.official.ed1daf0bf
+ISO_ROOT=E:/UF-PR-Validation/pr66-final-iso
+BASELINE_NOTE=tested against code baseline fce9415, PR head only adds acceptance doc

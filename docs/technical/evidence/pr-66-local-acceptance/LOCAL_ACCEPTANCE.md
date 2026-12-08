@@ -1,8 +1,8 @@
 # PR #66 本地验收记录（Godot 4.7.2 / Windows）
 
-## 当前待验收状态 — 最终测试基线 `fce941593dbb8374bf9643951a0b90c8dab5074c`
+## 当前状态 — 最终测试基线 `fce941593dbb8374bf9643951a0b90c8dab5074c`
 
-**PENDING — 此精确 HEAD 尚无 Godot 4.7.2 运行证据。** 前述 `097053d` 与 `6a296b9` 结果均为历史记录，不得作为当前代码的验收结果。
+**PASS（2026-12-08 最终本地验收）— 此精确基线已在隔离 worktree / 独立 APPDATA 下完成 Godot 4.7.2 实测，四项全部通过。** 详见文末「最终验收：`fce9415...`」章节与 `head-fce9415/VERIFICATION_REPORT.md`。前述 `097053d` 与 `6a296b9` 结果均为历史记录，未被覆盖。
 
 - 代码/测试基线：`fce941593dbb8374bf9643951a0b90c8dab5074c`
 - 当前 PR head（文档更新后）：`0040d842b293ff093e646ae82068a6d3ec1c03bb`；它只更新本验收文档，不改变代码/测试基线。
@@ -250,3 +250,73 @@ var viewport_size: Vector2 = get_viewport_rect().size
 2. GUI 实际截图尺寸为 1028×720，与要求的 1280×720 不一致。
 
 真实左键选择、右键移动、移动中 `Walking`/`Manual move`、抵达后 `Idle` 均已由 GUI 断言和截图验证；自动工作名称的**产品显示**由截图确认，但对应测试断言未通过，不标记 PASS。未修改任何功能代码，未改 main，未合并 PR，未覆盖用户正常存档。
+
+---
+
+# 最终验收：代码基线 `fce941593dbb8374bf9643951a0b90c8dab5074c`（2026-12-08）
+
+本章为追加记录；上方 `097053d`、`6a296b9` 的全部历史失败记录保持不变、未被覆盖。
+
+## 精确环境
+
+| 项目 | 值 |
+| --- | --- |
+| 被测代码/驱动 HEAD | `fce941593dbb8374bf9643951a0b90c8dab5074c` |
+| PR 文档 HEAD | `7e447723c340d2ef91557ce14757c77e8f562598`（仅增加验收文档，无源码/驱动/资源变化） |
+| Godot | `4.7.2.stable.official.ed1daf0bf` |
+| 镜像仓库 | `E:/UF-PR-Validation/uf-origin.git`（未使用损坏的 `E:/Unbroken-Frontier`） |
+| 隔离 worktree | `E:/UF-PR-Validation/pr66-final`（detached，未改正常工作目录） |
+| 独立 APPDATA | `E:/UF-PR-Validation/pr66-final-iso/<阶段>/appdata`（每进程独立） |
+| 本轮证据目录 | `docs/technical/evidence/pr-66-local-acceptance/head-fce9415/` |
+
+基线 `fce9415` 相对 `6a296b9` 的两处测试修正已核实存在：测试驱动通过 `building_record()` 补齐 `building_type`；新增 `--uf-hud-window=WxH` 并记录/断言实际 screen/window/viewport。
+
+## 结果（退出码 + 结构化断言双重判定）
+
+| 阶段 | exit | 结构化断言摘要 | 结果 |
+| --- | ---: | --- | --- |
+| 资源导入 | 0 | 导入完成；stderr 含 6 条既有 `BuildingTypes.power_*` 解析错误 | PASS（既有问题） |
+| headless `player_hud_test.tscn` | 0 | `[MVP03_HUD_RESULT] ok=true passed=44/44 mode=full` | PASS |
+| headless `readability_test.tscn` | 0 | `[READ_RESULT] ok=true passed=71 failed=0 exit=0` | PASS |
+| GUI `player_hud_test.tscn` 1280×720 | 0 | `[MVP03_HUD_RESULT] ok=true passed=58/58 mode=full` | PASS |
+
+不以日志 PASS 字样单独判定；GUI stderr 中 `Parse Error` 出现次数为 0，旧 `get_viewport_rect()` 解析错误未再出现。
+
+## GUI 真实 viewport
+
+`[HUD_WINDOW] screen=(1920, 1080) window=(1280, 720) viewport=(1280.0, 720.0) requested=(1280, 720)`
+
+实际 viewport 为 **1280×720**，与要求一致；旧 HEAD 的 1028×720 宽度缺失问题已消除。
+
+## 真实鼠标输入验证
+
+GUI 由 viewport 输入事件发送真实 `InputEventMouseButton` 左键/右键，未直接调用 `command_selected_move()`：
+
+| 检查 | 断言 | 结果 |
+| --- | --- | --- |
+| 左键选择殖民者 | `issue50_real_left_click_selects_colonist selected=0` | PASS |
+| 右键下达移动命令 | `issue50_real_right_click_starts_manual_move state=manual moving` | PASS |
+| 移动中 Walking + Manual move | `issue50_gui_shows_walking_and_manual_move` | PASS |
+| 抵达后恢复 Idle | `issue50_manual_move_returns_to_idle reached=true state=idle` | PASS |
+| 自动工作仍显示具体工作名 | `automatic_work_movement_keeps_specific_job display=Building Wood Wall` | PASS |
+
+## 四张截图核验
+
+全部生成、非空、真实分辨率 1280×720，并已查看关键画面确认内容有效：
+
+| 文件 | 尺寸 | 字节数 | 画面确认 |
+| --- | --- | ---: | --- |
+| `issue50_selected_before_move.png` | 1280×720 | 202001 | 已生成 |
+| `issue50_automatic_work_moving.png` | 1280×720 | 131441 | 已查看：`Colonist0 - Building Wood Wall` |
+| `issue50_manual_moving.png` | 1280×720 | 204769 | 已查看：`Colonist0 - Walking` + `Manual move` |
+| `issue50_manual_move_idle.png` | 1280×720 | 191973 | 已查看：`Colonist0 - Idle`，无 `Walking` |
+
+## 失败/遗留项分类
+
+- **既有问题（非本次 PR 引入）**：导入 stderr 中 6 条 `BuildingTypes.power_supply()` / `power_demand()` / `is_power_conduit()` 静态函数缺失的解析错误（`power_grid.gd`），此前所有 HEAD 均存在，本轮未修改、不影响四项验收结果。
+- 本轮**无代码问题、无测试问题、无环境问题**导致的失败；无需在 PR #66 范围内修改代码。
+- 完整报告见 `head-fce9415/VERIFICATION_REPORT.md`；全部 stdout/stderr/exit/manifest 与截图见 `head-fce9415/`。
+
+## 本轮结论
+
+代码基线 `fce9415...` 的四项验收全部 PASS，达到 PR #66 验收标准。未修改 main、未合并 PR、未覆盖用户正常存档、未修改任何功能代码。PR 保持 Draft。

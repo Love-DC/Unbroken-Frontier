@@ -1,0 +1,5 @@
+name=gui_1280x720
+APPDATA=E:/UF-PR-Validation/pr66-final-iso/gui/appdata
+HEAD=fce941593dbb8374bf9643951a0b90c8dab5074c
+exit=0
+requested=1280x720

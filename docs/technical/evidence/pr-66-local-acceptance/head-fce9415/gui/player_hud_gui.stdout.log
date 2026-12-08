@@ -1,0 +1,66 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[HUD_WINDOW] screen=(1920, 1080) window=(1280, 720) viewport=(1280.0, 720.0) requested=(1280, 720)
+[PASS] gui_viewport_matches_requested_size actual=(1280, 720) requested=(1280, 720) screen=(1920, 1080) window=(1280, 720)
+[PASS] player_scene_loads res://scenes/game/colony_world.tscn
+[PASS] player_scene_binds_player_hud res://scripts/ui/player_hud.gd
+[PASS] player_scene_has_no_dev_panel []
+[PASS] player_scene_keeps_colonists two colonists
+[PASS] player_scene_starts_the_colony_working ["construction", "hauling", "chopping", "mining"]
+[PASS] reason_blocked_is_plain blocked - something is in the way
+[PASS] reason_out_of_sight_is_plain out of sight now
+[PASS] reason_missing_materials_is_plain there are no materials yet
+[PASS] reason_all_off_is_plain every job is turned off
+[PASS] reason_unknown_passes_through something nobody predicted
+[PASS] job_labels_are_sentences Building Wood Wall
+[PASS] automatic_work_movement_keeps_its_job_label Mining ore
+[PASS] manual_move_is_walking_and_identified on the way  Manual move
+[PASS] true_idle_remains_idle Idle
+[PASS] site_status_is_plain paused/waiting/building
+[PASS] guide_is_short_and_concrete real action steps
+[PASS] help_lists_the_jobs construction and help
+[PASS] diagnostic_markers_are_caught marker table
+[PASS] ground_line_names_the_pile On the ground here: 3 wood
+[PASS] ground_line_is_empty_for_nothing no pile, no line
+[PASS] scene_has_a_hud HUD node
+[PASS] hud_world_started fresh world
+[PASS] hud_guide_appears_on_first_entry guide open
+[PASS] hud_guide_text_is_player_text WELCOME TO THE FRONTIER
+
+Step 1 of 7: Se
+[PASS] shot_01_first_entry_guide E:/UF-PR-Validation/pr66-final/docs/technical/evidence/pr-66-local-acceptance/head-fce9415/gui/shots/01_first_entry_guide.png
+[PASS] hud_guide_dismissed closed
+[PASS] hud_guide_does_not_repeat stays closed
+[PASS] hud_text_has_no_diagnostics no FPS / Explored / Path calls
+[PASS] hud_research_line_named research line
+[PASS] new_world_gets_the_starting_policy mining=1
+[PASS] load_keeps_the_saved_policy a load does not re-seed the scene defaults
+[PASS] hud_site_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] hud_site_shows_waiting site line before materials
+[PASS] automatic_work_movement_keeps_specific_job report={ "index": 0, "id": "Colonist0", "profile_id": "work_profile_1", "profile_name": "Default", "state": "moving to work", "job": "build", "target": (6, 6), "tech": "", "building": "building:1", "auto": true, "manual": false, "claimed_key": "build:building:1", "cost": 5.24264068711929, "progress": 0.0, "mining": 0, "research": 0, "chopping": 0, "hauling": 0, "construction": 1, "reason": "", "ranking": "", "food": 99.9978197708333, "seeking_food": false, "food_reason": "", "resting": false, "energy": 99.9989534899999, "needs_rest": false } display=Building Wood Wall
+[PASS] shot_issue50_automatic_work_moving E:/UF-PR-Validation/pr66-final/docs/technical/evidence/pr-66-local-acceptance/head-fce9415/gui/shots/issue50_automatic_work_moving.png
+[PASS] hud_site_shows_construction site line while building
+[PASS] hud_site_shows_the_bill_filled bill complete
+[PASS] hud_card_shows_the_job card job line
+[PASS] hud_card_shows_the_colonist selected colonist
+[PASS] hud_card_shows_priorities jobs line
+[PASS] shot_02_colonist_card_and_build_site E:/UF-PR-Validation/pr66-final/docs/technical/evidence/pr-66-local-acceptance/head-fce9415/gui/shots/02_colonist_card_and_build_site.png
+[PASS] hud_site_shows_paused paused status at 15%
+[PASS] hud_card_back_to_idle card after pause
+[PASS] hud_still_has_no_diagnostics after a full work cycle
+[PASS] shot_02b_build_site_paused E:/UF-PR-Validation/pr66-final/docs/technical/evidence/pr-66-local-acceptance/head-fce9415/gui/shots/02b_build_site_paused.png
+[PASS] hud_help_opens help open
+[PASS] hud_help_lists_controls controls list
+[PASS] shot_03_help_panel E:/UF-PR-Validation/pr66-final/docs/technical/evidence/pr-66-local-acceptance/head-fce9415/gui/shots/03_help_panel.png
+[PASS] hud_help_closes closed
+[PASS] issue50_gui_open_move_goal_found (11, 3)
+[PASS] issue50_real_left_click_selects_colonist selected=0
+[PASS] shot_issue50_selected_before_move E:/UF-PR-Validation/pr66-final/docs/technical/evidence/pr-66-local-acceptance/head-fce9415/gui/shots/issue50_selected_before_move.png
+[PASS] issue50_real_right_click_starts_manual_move { "index": 0, "id": "Colonist0", "profile_id": "work_profile_1", "profile_name": "Default", "state": "manual moving", "job": "", "target": (0, 0), "tech": "", "building": "", "auto": false, "manual": false, "claimed_key": "", "cost": -1.0, "progress": 0.0, "mining": 0, "research": 0, "chopping": 0, "hauling": 0, "construction": 0, "reason": "construction disabled", "ranking": "", "food": 99.9915966145833, "seeking_food": false, "food_reason": "construction disabled", "resting": false, "energy": 99.9959663749999, "needs_rest": false }
+[PASS] issue50_gui_shows_walking_and_manual_move 2 colonists   1 building | Research: Deep Drilling 0% | Colonist0  -  Walking | Identity: Default | Food 100% | Energy 100% | on the way  construction disabled  Manual move | Jobs: all off | BUILD SITES | Wood Wall  building:1 |    2/2 wood   15%   Paused | Right click open ground to move the selected colonist | Inspect: Colonist | Command actor: Colonist0 | Tile: 5,5 | Colonist: Colonist0
+[PASS] shot_issue50_manual_moving E:/UF-PR-Validation/pr66-final/docs/technical/evidence/pr-66-local-acceptance/head-fce9415/gui/shots/issue50_manual_moving.png
+[PASS] issue50_manual_move_returns_to_idle reached=true row={ "index": 0, "id": "Colonist0", "profile_id": "work_profile_1", "profile_name": "Default", "state": "idle", "job": "", "target": (0, 0), "tech": "", "building": "", "auto": false, "manual": false, "claimed_key": "", "cost": -1.0, "progress": 0.0, "mining": 0, "research": 0, "chopping": 0, "hauling": 0, "construction": 0, "reason": "construction disabled", "ranking": "", "food": 99.9876077534722, "seeking_food": false, "food_reason": "construction disabled", "resting": false, "energy": 99.9940517216666, "needs_rest": false }
+[PASS] shot_issue50_manual_move_idle E:/UF-PR-Validation/pr66-final/docs/technical/evidence/pr-66-local-acceptance/head-fce9415/gui/shots/issue50_manual_move_idle.png
+[MVP03_HUD_RESULT] ok=true passed=58/58 mode=full
