@@ -30,12 +30,12 @@
 
 | 阶段 | exit | 结构化断言摘要 | 结果 |
 | --- | ---: | --- | --- |
-| 资源导入 | 0 | 导入完成；stderr 含 6 条既有 `BuildingTypes.power_*` 解析错误 | PASS（既有问题，见下） |
+| 资源导入 | 0 | 导入完成；stderr 含缺失 `.translation` 资源诊断及 `BuildingTypes.power_*` 静态函数解析错误 | PASS（exit=0；诊断未全部溯源） |
 | headless `player_hud_test.tscn` | 0 | `[MVP03_HUD_RESULT] ok=true passed=44/44 mode=full` | PASS |
 | headless `readability_test.tscn` | 0 | `[READ_RESULT] ok=true passed=71 failed=0 exit=0` | PASS |
 | GUI `player_hud_test.tscn` 1280×720 | 0 | `[MVP03_HUD_RESULT] ok=true passed=58/58 mode=full` | PASS |
 
-所有阶段均同时核对真实进程退出码与驱动结构化断言摘要，不以日志中的 PASS 字样单独判定；GUI stderr 中 `Parse Error` 出现次数为 0，旧 `get_viewport_rect()` 解析错误未再出现。
+所有阶段均同时核对真实进程退出码与驱动结构化断言摘要，不以日志中的 PASS 字样单独判定；GUI stderr 中 `Parse Error` 出现次数为 0，旧 `get_viewport_rect()` 解析错误未再出现。注意：导入 stderr 还含 Maaacks 模板及项目语言目录下若干 `.translation` 编译资源无法打开的诊断；本轮未确认其来源。headless HUD、readability 与 GUI stderr 均含 Beehave capture 未注册、ObjectDB 实例泄漏及资源仍在使用的退出期诊断。相关进程 exit=0，结构化断言通过，但不能据此称 stderr clean。
 
 ## GUI 真实 viewport
 
@@ -68,7 +68,9 @@ GUI 由 viewport 输入事件发送真实 `InputEventMouseButton` 左键/右键�
 
 ## 失败/遗留项分类
 
-- **既有问题（非本次 PR 引入）**：导入 stderr 中 6 条 `BuildingTypes.power_supply()` / `power_demand()` / `is_power_conduit()` 静态函数缺失的解析错误（`power_grid.gd`），在此前所有 HEAD 均存在；本轮未修改、不影响四项验收结果。
+- **已知既有问题**：导入 stderr 中 `power_grid.gd` 对 `BuildingTypes.power_supply()` / `power_demand()` / `is_power_conduit()` 的静态函数解析错误，历史 HEAD 已存在。
+- **未溯源的导入诊断**：Maaacks 模板与项目语言目录下若干 `.translation` 编译资源无法打开；导入 exit=0，但本轮未确认是否由首次导入/资源生成时序造成。
+- **退出期诊断**：headless HUD、readability、GUI stderr 均报告 `Capture not registered: 'beehave'`、ObjectDB 实例泄漏和资源仍在使用。目标断言及进程退出码通过，但清理诊断未解决。
 - 本轮**无代码问题、无测试问题、无环境问题**导致的失败；无需在 PR #66 范围内修改代码。
 - 旧 HEAD `097053d`（解析失败/超时）、`6a296b9`（`building_type` 断言失败、1028×720）的记录均已保留在 `LOCAL_ACCEPTANCE.md` 历史章节，未被覆盖。
 
