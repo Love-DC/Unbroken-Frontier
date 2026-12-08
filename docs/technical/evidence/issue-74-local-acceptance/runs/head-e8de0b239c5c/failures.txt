@@ -1,3 +1,0 @@
-FAILED_SUITE=headless_building_research
-FAILED_SUITE=headless_ground_items
-FAILED_SUITE=headless_placement_legality

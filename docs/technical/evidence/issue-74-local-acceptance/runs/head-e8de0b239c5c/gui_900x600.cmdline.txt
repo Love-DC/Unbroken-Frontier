@@ -1,1 +1,0 @@
---path E:/UF-PR-Validation/mvp05a-storage/godot --windowed --resolution 900x600 --position 0,0 res://scenes/dev/storage_test.tscn -- --uf-hud-window=900x600 --uf-hud-shot-prefix=E:/UF-PR-Validation/mvp05a-storage/docs/technical/evidence/issue-74-local-acceptance/runs/head-e8de0b239c5c/gui_900x600/shots/issue74_ --uf-storage-mode=gui --uf-suite-id=gui_900x600

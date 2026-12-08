@@ -1,1 +1,0 @@
---headless --path E:/UF-PR-Validation/mvp05a-storage/godot res://scenes/dev/ground_items_test.tscn -- --uf-suite-id=headless_ground_items
