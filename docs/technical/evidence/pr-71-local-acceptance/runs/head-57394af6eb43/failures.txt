@@ -1,0 +1,6 @@
+FAILED_SUITE=headless_work_identity_roster
+FAILED_SUITE=headless_camera
+FAILED_SUITE=headless_building_research
+FAILED_SUITE=headless_placement_legality
+FAILED_SUITE=gui_1280x720
+FAILED_SUITE=gui_900x600

@@ -1,0 +1,1 @@
+--path E:/UF-PR-Validation/pr71-ux02/godot --windowed --resolution 900x600 --position 0,0 res://scenes/dev/player_hud_test.tscn -- --uf-hud-window=900x600

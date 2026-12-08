@@ -1,0 +1,28 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[CAMERA] initial camera pos=(8.0, 8.0) zoom=1.0000 viewport=(64.0, 64.0)
+[CAMERA] click select colonist 0 at (48.0, 48.0) (button 1)
+[CAMERA] click select colonist 1 at (160.0, 96.0) (button 1)
+[CAMERA] click select colonist 0 again at (48.0, 48.0) (button 1)
+[CAMERA] click right click move at (144.0, 80.0) (button 2)
+[CAMERA] axis D=(56.8416, 0.0) (0.178s) diagonal W+D=(40.20415, -40.20417) (0.178s) ratio=1.000
+[CAMERA] middle drag (520.0, 300.0) -> (684.0, 392.0) moved camera by (-164.0, -92.0) (expected (-164.0, -92.0))
+[CAMERA] wheel up zoom 1.0000 -> 1.1500, world under cursor (893.0659, 229.0029) -> (893.0659, 229.0029)
+[CAMERA] normalise: drift=(-690.9341, -314.9971) drag (32.0, 32.0) -> (4.0, 4.0)
+[CAMERA] after normalisation camera=(-655.0923, -279.1553) zoom=1.0057
+[CAMERA] click select colonist 0 for F at (811.4938, 369.0586) (button 1)
+[CAMERA] click move after F at (-48.4543, 96.36343) (button 2)
+[CAMERA] click move by (80.0, -56.0) at (32.0, 40.04542) (button 2)
+[CAMERA] follow walk (40.0, 120.0) -> (120.0, 63.99998), camera (40.0, 120.0) -> (120.0, 63.99998)
+[CAMERA] F while following: camera=(120.0, 63.99998) colonist=(120.0, 63.99998) follow=false
+[CAMERA] click move by (-96.0, 72.0) at (-64.54515, 104.4089) (button 2)
+[CAMERA] after the F focus: colonist (120.0, 63.99998) -> (23.99998, 136.0), camera (120.0, 63.99998) -> (120.0, 63.99998)
+[CAMERA] normalise: drift=(-35.87932, 102.0603) drag (32.0, 32.0) -> (4.0, 134.6399)
+[CAMERA] click select colonist 0 for off-screen work at (56.17391, 160.7268) (button 1)
+[CAMERA] pins while working=["0,0"] work_chunk=(0, 0) remaining=3
+[CAMERA] camera moved to (728.978, 7.999997) (chunk (1, 0)), work chunk (0, 0)
+[CAMERA] ore remaining 3 -> 0 after 537 frames off-screen
+[CAMERA] pins after the job finished=[]
+[CAMERA] report -> user://camera_gui_report.json
+[CAMERA] SUMMARY passed=57 total=57 failures=0
