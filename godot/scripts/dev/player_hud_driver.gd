@@ -484,13 +484,17 @@ func _click_at(point: Vector2) -> void:
 
 
 func _wheel_at(point: Vector2, direction: MouseButton) -> void:
-	var event: InputEventMouseButton = InputEventMouseButton.new()
-	event.position = point
-	event.global_position = point
-	event.button_index = direction
-	event.pressed = true
-	get_viewport().push_input(event, true)
-	await get_tree().process_frame
+	# A synthetic wheel press with no matching release leaves the viewport's
+	# mouse-button state latched, so every later synthetic click is swallowed.
+	# Send the complete press/release pair like a real wheel event.
+	for pressed in [true, false]:
+		var event: InputEventMouseButton = InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = direction
+		event.pressed = bool(pressed)
+		get_viewport().push_input(event, true)
+		await get_tree().process_frame
 
 
 func _shot(tag: String) -> void:
