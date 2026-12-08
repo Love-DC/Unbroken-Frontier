@@ -1,0 +1,1 @@
+--headless --path E:/UF-PR-Validation/pr73-ux02/godot res://scenes/dev/rest_loop_test.tscn -- --uf-suite-id=headless_rest_loop

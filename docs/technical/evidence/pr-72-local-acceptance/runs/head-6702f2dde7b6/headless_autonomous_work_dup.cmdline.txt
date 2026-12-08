@@ -1,0 +1,1 @@
+--headless --path E:/UF-PR-Validation/pr73-ux02/godot res://scenes/dev/autonomous_work_duplicate_test.tscn -- --uf-work-mode=dup --uf-suite-id=headless_autonomous_work_dup

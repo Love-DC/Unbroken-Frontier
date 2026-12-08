@@ -1,0 +1,100 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[HUD_WINDOW] screen=(1920, 1080) window=(1280, 720) viewport=(1280.0, 720.0) requested=(1280, 720)
+[PASS] gui_viewport_matches_requested_size actual=(1280, 720) requested=(1280, 720) screen=(1920, 1080) window=(1280, 720)
+[PASS] player_scene_loads res://scenes/game/colony_world.tscn
+[PASS] player_scene_binds_player_hud res://scripts/ui/player_hud.gd
+[PASS] player_scene_has_no_dev_panel []
+[PASS] player_scene_keeps_colonists two colonists
+[PASS] player_scene_starts_the_colony_working ["construction", "hauling", "chopping", "mining"]
+[PASS] reason_blocked_is_plain blocked - something is in the way
+[PASS] reason_out_of_sight_is_plain out of sight now
+[PASS] reason_missing_materials_is_plain there are no materials yet
+[PASS] reason_all_off_is_plain every job is turned off
+[PASS] reason_unknown_passes_through something nobody predicted
+[PASS] job_labels_are_sentences Building Wood Wall
+[PASS] site_status_is_plain paused/waiting/building
+[PASS] guide_is_short_and_concrete real action steps
+[PASS] help_lists_the_jobs construction and help
+[PASS] diagnostic_markers_are_caught marker table
+[PASS] ground_line_names_the_pile On the ground here: 3 wood
+[PASS] ground_line_is_empty_for_nothing no pile, no line
+[PASS] scene_has_a_hud HUD node
+[PASS] hud_world_started fresh world
+[PASS] player_speed_starts_at_one new world starts at 1x
+[PASS] player_speed_accepts_two_and_three supported player speed presets
+[PASS] player_speed_rejects_unknown_preset invalid value does not mutate the selected speed
+[PASS] player_speed_and_capture_scale_share_one_delta 0.001 × capture 2x × player 3x = 0.006 on the authoritative clock
+[PASS] new_world_resets_player_time_controls_only pause off and player speed 1x; capture scale preserved
+[PASS] hud_guide_appears_on_first_entry guide open
+[PASS] hud_guide_text_is_player_text WELCOME TO THE FRONTIER
+
+Step 1 of 7: Se
+[PASS] hud_time_controls_hide_under_first_entry_guide the guide owns the screen while it is open
+[PASS] shot_01_first_entry_guide E:/UF-PR-Validation/pr73-ux02/docs/technical/evidence/pr-72-local-acceptance/runs/head-473ba239af07/gui_1280x720/shots/issue72_01_first_entry_guide.png
+[PASS] hud_guide_dismissed closed
+[PASS] hud_guide_does_not_repeat stays closed
+[PASS] hud_management_buttons_are_visible Build and Colonists / Work entry points
+[PASS] hud_time_controls_are_visible Pause and 1x/2x/3x buttons are in the player HUD
+[PASS] hud_time_controls_fit_viewport time panel=[P: (949.0, 596.0), S: (331.0, 62.0)] viewport=(1280.0, 720.0)
+[PASS] hud_time_controls_do_not_overlap_status_lines time controls stay above the hint and ground readouts
+[PASS] hud_colonist_strip_uses_live_colonists dynamic rows come from the current work report
+[PASS] shot_04_management_and_colonists E:/UF-PR-Validation/pr73-ux02/docs/technical/evidence/pr-72-local-acceptance/runs/head-473ba239af07/gui_1280x720/shots/issue72_04_management_and_colonists.png
+[PASS] hud_time_control_wheel_does_not_zoom_world wheel over time controls is consumed by the UI
+[PASS] hud_pause_stops_clock_without_pausing_scene_tree world time is frozen while the HUD remains live
+[PASS] hud_pause_button_changes_to_resume the visible control exposes Resume while paused
+[PASS] shot_05_time_controls_paused E:/UF-PR-Validation/pr73-ux02/docs/technical/evidence/pr-72-local-acceptance/runs/head-473ba239af07/gui_1280x720/shots/issue72_05_time_controls_paused.png
+[PASS] hud_speed_button_changes_player_rate_while_paused speed choice remains editable while paused
+[PASS] shot_06_time_controls_speed_3x E:/UF-PR-Validation/pr73-ux02/docs/technical/evidence/pr-72-local-acceptance/runs/head-473ba239af07/gui_1280x720/shots/issue72_06_time_controls_speed_3x.png
+[PASS] hud_resume_button_resumes_clock Resume unpauses only the SimulationClock
+[PASS] hud_resume_advances_world_time world time advances again after Resume
+[PASS] hud_speed_two_button_selects_two_x 2x selected
+[PASS] hud_speed_one_button_restores_one_x 1x selected
+[PASS] hud_management_toolbar_wheel_does_not_zoom_world wheel over toolbar is consumed by the UI
+[PASS] hud_build_button_click_does_not_reach_world world selection and camera remain unchanged
+[PASS] hud_build_button_opens_architect { "active": true, "state": "menu", "category": "structure", "category_label": "Structure", "categories": ["structure", "function"], "selected_index": 0, "selected": { "type_id": "wood_door", "label": "Wood Door", "cost": "3 wood  5s", "seconds": 5.0, "blocks_movement": false }, "rows": [{ "type_id": "wood_door", "label": "Wood Door", "cost": "3 wood  5s", "seconds": 5.0, "blocks_movement": false }, { "type_id": "wood_wall", "label": "Wood Wall", "cost": "2 wood  4s", "seconds": 4.0, "blocks_movement": true }], "type_id": "", "status": "Structure > Wood Door   [1..2]  Tab: category  B: close", "last_error": "", "last_placed_id": "" }
+[PASS] hud_build_hides_expanded_colonist_card the selected colonist remains visible in the strip without left-column overlap
+[PASS] hud_build_button_closes_architect { "active": false, "state": "closed", "category": "structure", "category_label": "Structure", "categories": ["structure", "function"], "selected_index": 0, "selected": { "type_id": "wood_door", "label": "Wood Door", "cost": "3 wood  5s", "seconds": 5.0, "blocks_movement": false }, "rows": [{ "type_id": "wood_door", "label": "Wood Door", "cost": "3 wood  5s", "seconds": 5.0, "blocks_movement": false }, { "type_id": "wood_wall", "label": "Wood Wall", "cost": "2 wood  4s", "seconds": 4.0, "blocks_movement": true }], "type_id": "", "status": "", "last_error": "", "last_placed_id": "" }
+[PASS] hud_build_restores_expanded_colonist_card selected colonist details return when Architect closes
+[PASS] hud_work_button_click_does_not_reach_world world selection and camera remain unchanged
+[PASS] hud_work_button_opens_existing_roster roster open
+[PASS] hud_roster_fits_current_viewport roster=[P: (660.0, 114.0), S: (604.0, 526.0)] viewport=(1280.0, 720.0)
+[PASS] hud_roster_does_not_overlap_management_toolbar roster=[P: (660.0, 114.0), S: (604.0, 526.0)] toolbar=[P: (16.0, 42.0), S: (360.0, 64.0)] viewport=(1280.0, 720.0)
+[PASS] hud_colonist_strip_hides_behind_roster no overlap with the right-side roster
+[PASS] hud_time_controls_hide_behind_roster time panel yields to the roster
+[PASS] hud_work_button_closes_existing_roster roster closed
+[PASS] hud_colonist_strip_selects_clicked_colonist Colonist1
+[PASS] hud_colonist_selection_does_not_move_camera selection does not pan, zoom or restore follow
+[PASS] hud_colonist_strip_wheel_does_not_zoom_world wheel over strip stays out of the world camera
+[PASS] hud_colonist_strip_scrolls_when_narrow horizontal scroll max=278
+[PASS] hud_colonist_strip_scroll_reveals_later_entry second entry reaches the visible strip
+[PASS] hud_management_buttons_localize_chinese Build and Colonists / Work use the existing translation table
+[PASS] hud_pause_resume_text_localizes_chinese paused control is translated as Resume
+[PASS] hud_pause_text_localizes_chinese running control is translated as Pause
+[PASS] hud_text_has_no_diagnostics no FPS / Explored / Path calls
+[PASS] hud_research_line_named research line
+[PASS] new_world_gets_the_starting_policy mining=1
+[PASS] load_keeps_the_saved_policy a load does not re-seed the scene defaults
+[PASS] successful_load_resets_player_time_controls_only successful load resets player pause/speed; capture scale is preserved
+[PASS] failed_load_preserves_current_player_time_controls rejected missing target preserves pause, speed and capture scale
+[PASS] failed_slot_switch_preserves_current_player_time_controls unreadable target rejected before adoption; prior session and clock state remain
+[PASS] hud_site_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] hud_site_shows_waiting site line before materials
+[PASS] hud_site_shows_construction site line while building
+[PASS] hud_site_shows_the_bill_filled bill complete
+[PASS] hud_card_shows_the_job card job line
+[PASS] hud_card_shows_the_colonist selected colonist
+[PASS] hud_card_shows_priorities jobs line
+[PASS] shot_02_colonist_card_and_build_site E:/UF-PR-Validation/pr73-ux02/docs/technical/evidence/pr-72-local-acceptance/runs/head-473ba239af07/gui_1280x720/shots/issue72_02_colonist_card_and_build_site.png
+[PASS] hud_site_shows_paused paused status at 15%
+[PASS] hud_card_back_to_idle card after pause
+[PASS] hud_still_has_no_diagnostics after a full work cycle
+[PASS] shot_02b_build_site_paused E:/UF-PR-Validation/pr73-ux02/docs/technical/evidence/pr-72-local-acceptance/runs/head-473ba239af07/gui_1280x720/shots/issue72_02b_build_site_paused.png
+[PASS] hud_help_opens help open
+[PASS] hud_help_lists_controls controls list
+[PASS] shot_03_help_panel E:/UF-PR-Validation/pr73-ux02/docs/technical/evidence/pr-72-local-acceptance/runs/head-473ba239af07/gui_1280x720/shots/issue72_03_help_panel.png
+[PASS] hud_help_closes closed
+[PASS] successful_slot_switch_resets_player_time_controls_only slot adoption resets pause/speed but preserves capture scale
+[MVP03_HUD_RESULT] ok=true passed=92/92 mode=full

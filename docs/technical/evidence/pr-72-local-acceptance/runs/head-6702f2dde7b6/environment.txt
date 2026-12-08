@@ -1,0 +1,4 @@
+HEAD=6702f2dde7b6180e97f0ce32f59876b038183d73
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-PR-Validation/pr73-ux02/docs/technical/evidence/pr-72-local-acceptance/runs/head-6702f2dde7b6
+ISOLATION=E:/UF-PR-Validation/pr73-ux02-iso

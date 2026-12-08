@@ -1,0 +1,36 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] speed_1_fresh_world ux02b_speed_behavior
+[PASS] speed_1_move_command start=(136.0, 72.0) target=(136.0, 264.0)
+[PASS] speed_1_work_command ore_staged=true mine=true chunk_active=false chunk_cached=false
+[PASS] speed_1_plant_fixture (7, 5)
+[PASS] speed_1_clock speed=1x frames=80 delta=4.0000 expected=4.0000
+[PASS] speed_1_move_not_clamped speed=1x end=(136.0, 119.6) target=(136.0, 264.0)
+[PASS] speed_2_fresh_world ux02b_speed_behavior
+[PASS] speed_2_move_command start=(136.0, 137.9871) target=(136.0, 329.9871)
+[PASS] speed_2_work_command ore_staged=true mine=true chunk_active=false chunk_cached=false
+[PASS] speed_2_plant_fixture (7, 5)
+[PASS] speed_2_clock speed=2x frames=80 delta=8.0000 expected=8.0000
+[PASS] speed_2_move_not_clamped speed=2x end=(136.0, 230.4) target=(136.0, 329.9871)
+[PASS] speed_3_fresh_world ux02b_speed_behavior
+[PASS] speed_3_move_command start=(136.0, 251.7711) target=(136.0, 443.7711)
+[PASS] speed_3_work_command ore_staged=true mine=true chunk_active=false chunk_cached=false
+[PASS] speed_3_plant_fixture (7, 5)
+[PASS] speed_3_clock speed=3x frames=80 delta=12.0000 expected=12.0000
+[PASS] speed_3_move_not_clamped speed=3x end=(136.0, 393.8) target=(136.0, 443.7711)
+[PASS] behavior_clock_is_1_2_3 sim_time 1x=4.000 2x=8.000 3x=12.000
+[PASS] behavior_movement_scales_with_speed displacement 1x=47.60 2x=92.41 3x=142.03
+[PASS] behavior_work_cycles_1x speed=1x sim=4.000 cycles=4 expected=4 ore_consumed=4 ground_added=4
+[PASS] behavior_work_cycles_2x speed=2x sim=8.000 cycles=7 expected=8 ore_consumed=7 ground_added=7
+[PASS] behavior_work_cycles_3x speed=3x sim=12.000 cycles=12 expected=12 ore_consumed=12 ground_added=12
+[PASS] behavior_work_output_scales_with_speed ore units 1x=4 2x=7 3x=12
+[PASS] behavior_needs_scale_with_speed food 1x=0.013889 2x=0.027778 3x=0.041667 energy 1x=0.006667 2x=0.013333 3x=0.020000
+[PASS] behavior_ecology_grows_with_simulated_time biomass 1x=0.387 2x=0.650 3x=1.800 regrow_rate=0.250 sim=4.0/8.0/12.0
+[PASS] speed_2_fresh_world ux02b_speed_behavior
+[PASS] speed_2_move_command start=(136.0, 417.009) target=(136.0, 609.009)
+[PASS] speed_2_work_command ore_staged=true mine=true chunk_active=false chunk_cached=false
+[PASS] speed_2_plant_fixture (7, 5)
+[PASS] pause_freezes_clock_and_all_consumers paused 12 frames: time=1.9345->1.9345 move=(136.0, 417.009)->(136.0, 417.009) ore=255->255 food=50.000000->50.000000 energy=50.000000->50.000000 biomass=4.000->4.000
+[PASS] resume_restarts_all_consumers resumed 80 frames: time=1.9345->9.9345 ore=255->248 food=50.000000->49.972222 biomass=4.000->5.925
+[UF_SUITE_RESULT] suite=speed_behavior total=28 passed=28 failed=0 ok=true

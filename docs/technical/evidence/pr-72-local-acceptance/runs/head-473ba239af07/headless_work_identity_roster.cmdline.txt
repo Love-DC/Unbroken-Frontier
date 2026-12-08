@@ -1,0 +1,1 @@
+--headless --path E:/UF-PR-Validation/pr73-ux02/godot res://scenes/dev/work_identity_roster_test.tscn -- --uf-identity-mode=roster --uf-suite-id=headless_work_identity_roster

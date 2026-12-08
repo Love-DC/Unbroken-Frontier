@@ -1,0 +1,10 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[WORK_DUP_CHECKS]
+[PASS] duplicate_ids_detected ["dup-worker"]
+[PASS] duplicate_ids_block_dispatch claims=0 notes=duplicate colonist id: work dispatch disabled
+
+[WORK_RESULT] ok=true passed=2/2 mode=dup
+[WORK_REPORT] user://autonomous_work_dup_report.json
+[UF_SUITE_RESULT] suite=headless_autonomous_work_dup total=2 passed=2 failed=0 ok=true

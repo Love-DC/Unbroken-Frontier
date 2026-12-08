@@ -1,0 +1,128 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] controller_ready
+[PASS] new_world_started
+[PASS] new_world_has_one_identity  (identities=1)
+[PASS] initial_identity_is_shared_by_every_colonist  (members=2 colonists=2)
+[PASS] initial_identity_name_is_editable_text  (默认身份)
+[PASS] initial_policy_matches_new_game_jobs  ({"hauling":2,"mining":1})
+[PASS] every_colonist_has_an_identity  (work_profile_1)
+[PASS] priority_levels_0_to_4_are_stored  (0..4)
+[PASS] priority_one_is_the_most_urgent  (mining=2 hauling=1)
+[PASS] unknown_job_answers_zero  (farming)
+[PASS] out_of_range_priority_is_refused  (priority -1 is outside 0..4)
+[PASS] members_share_one_profiles_policy  (work_profile_1)
+[PASS] editing_one_member_edits_the_shared_policy  (a=4 b=4)
+[PASS] policy_edit_reaches_both_members_again  (b=3)
+[PASS] rename_succeeds
+[PASS] rename_keeps_the_id_and_the_members  (work_profile_1)
+[PASS] rename_keeps_the_policy  (mining=3)
+[PASS] rename_rejects_an_empty_or_multiline_name  ({ "id": "work_profile_1", "name": "Diggers", "members": 2, "member_ids": ["Colonist0", "Colonist1"], "policy": { "hauling": 3, "mining": 3 } })
+[PASS] blank_whitespace_and_multiline_names_are_refused  ([])
+[PASS] a_refused_name_changes_nothing  (Diggers / Diggers)
+[PASS] the_refusal_is_a_developer_diagnostic  (work identity name is invalid)
+[PASS] the_name_error_has_all_four_columns  ([])
+[PASS] the_name_error_is_never_the_raw_diagnostic  ([])
+[PASS] the_name_error_differs_between_languages  (Identity name cannot be empty or span several lines / 身份名称不能为空，也不能包含换行)
+[PASS] a_clean_action_shows_no_error
+[PASS] duplicate_succeeds
+[PASS] duplicate_has_a_new_id  (work_profile_2 vs work_profile_1)
+[PASS] duplicate_starts_empty_and_matches_the_original  ({"hauling":3,"mining":3})
+[PASS] editing_the_copy_does_not_touch_the_original  (original=3 copy={ "hauling": 3 })
+[PASS] identity_with_members_cannot_be_deleted  (work identity 'Diggers' still has 2 member(s))
+[PASS] empty_identity_can_be_deleted  (work_profile_3)
+[PASS] identity_left_with_one_member_is_still_protected  (work_profile_1)
+[PASS] reassigning_back_restores_the_shared_identity  (work_profile_1)
+[PASS] missing_jobs_are_off  ({"mining":2})
+[PASS] bulk_assignment_moves_every_selected_colonist  ({"id":"work_profile_6","members":2,"moved":2,"name":"Haulers","ok":true})
+[PASS] bulk_assignment_takes_effect_immediately  (a hauling=1 mining=0)
+[PASS] bulk_assignment_refuses_an_unknown_colonist  (unknown colonist 'ghost')
+[PASS] assignment_to_a_missing_identity_is_refused  (unknown work identity 'work_profile_missing')
+[PASS] hotkey_feedback_names_identity_and_members  (toast=Diggers：采矿 高（2 名成员） identity=Diggers)
+[PASS] hotkey_feedback_uses_a_priority_word  (Diggers：采矿 高（2 名成员）)
+[PASS] stop_fixture_planted  (A=(3, 1):true B=(10, 4):true)
+[PASS] both_members_are_working_the_shared_job  (moving to work / moving to work)
+[PASS] disabling_a_job_stops_every_member  (idle / idle)
+[PASS] disabling_a_job_releases_each_claim  (before=2 after=0)
+[PASS] both_members_record_a_reason  (mining disabled / mining disabled)
+[PASS] priority_fixture_planted  ((3, 1))
+[PASS] priority_fixture_working  (working)
+[PASS] lowering_a_priority_does_not_interrupt_the_job  (state=working)
+[PASS] the_running_cycle_keeps_its_progress  (before=0.250 after=0.750)
+[PASS] manual_order_accepted
+[PASS] manual_order_is_not_cancelled_by_an_identity_edit  (move=true source=manual)
+[PASS] identity_edit_does_not_disturb_a_resting_colonist  (resting_before=true after=true)
+[PASS] rest_still_recovers_after_an_identity_edit  (energy 20.003 -> 20.012)
+[PASS] food_clock_is_unaffected_by_identity_edits  (food 99.95019 -> 99.94672)
+[PASS] needs_are_not_work_categories_in_a_policy  ({"hauling":2})
+[PASS] probe_seeds_a_valid_identity
+[PASS] serialize_is_v5_with_profiles_and_assignments  (version=5)
+[PASS] every_malformed_payload_is_refused  ([])
+[PASS] truncated_v5_payload_is_refused_by_the_decoder  (work_settings.assignments is not an object)
+[PASS] truncated_payload_adopts_no_identities  ([])
+[PASS] explicit_empty_v5_payload_is_still_accepted
+[PASS] a_refused_load_keeps_the_previous_state  (Valid / work_settings assignment for 'a' points at a missing identity)
+[PASS] a_truncated_payload_does_not_damage_the_loaded_state  (Valid / work_settings.assignments is not an object)
+[PASS] missing_assignment_for_a_current_colonist_is_refused  (work settings have no identity for c)
+[PASS] complete_assignments_validate
+[PASS] v4_payload_decodes
+[PASS] v4_migration_is_pending_until_the_scene_names_its_colonists
+[PASS] v4_migration_finalizes
+[PASS] v4_each_colonist_gets_its_own_identity  (A=work_profile_1 B=work_profile_2)
+[PASS] v4_priorities_are_preserved_exactly  (A={"hauling":3,"mining":1} B={"construction":4,"research":2})
+[PASS] v4_missing_jobs_stay_off
+[PASS] v4_migrated_payload_is_v5
+[PASS] v4_unknown_colonist_gets_an_all_off_identity  (work_profile_3)
+[PASS] v4_settings_of_a_missing_colonist_are_kept_not_dropped  (work_profile_2 research=2)
+[PASS] v3_payload_migrates_with_priorities_kept  (A=4)
+[PASS] v3_jobs_missing_from_the_payload_are_off
+[PASS] v2_payload_migrates_with_priorities_kept  (A={"mining":2,"research":1})
+[PASS] v1_payload_is_pending
+[PASS] v1_index_converts_to_the_stable_id_first  (A=0 B=1)
+[PASS] v1_converted_identities_are_per_colonist
+[PASS] v1_converted_payload_serializes_as_v5
+[PASS] absent_payload_needs_migration
+[PASS] absent_payload_keeps_all_jobs_off
+[PASS] absent_payload_still_gives_every_colonist_an_identity  (work_profile_1 / work_profile_2)
+[PASS] absent_payload_does_not_merge_colonists
+[PASS] empty_current_payload_decodes
+[PASS] save_ok
+[PASS] save_writes_v5_work_settings  (version=5.0 keys=["assignments", "jobs", "profiles", "version"])
+[PASS] root_save_version_is_unchanged  (root=4.0)
+[PASS] load_ok
+[PASS] identities_survive_a_roundtrip  ([{"id":"work_profile_1","member_ids":["Colonist0"],"members":1,"name":"Field crew","policy":{"chopping":2,"hauling":2,"mining":1}},{"id":"work_profile_2","member_ids":["Colonist1"],"members":1,"name":"Solo","policy":{"research":1}}])
+[PASS] policies_survive_a_roundtrip  (a chopping=2 b research=1)
+[PASS] slot_a_saved
+[PASS] second_slot_starts_from_its_own_new_world  ([{"id":"work_profile_1","member_ids":["Colonist0","Colonist1"],"members":2,"name":"Slot B crew","policy":{"hauling":2,"mining":1,"research":1}}])
+[PASS] slot_b_saved
+[PASS] loading_the_first_slot_restores_its_identity  ( [{"id":"work_profile_1","member_ids":["Colonist0","Colonist1"],"members":2,"name":"Slot A crew","policy":{"hauling":2,"mining":1}}])
+[PASS] loading_the_second_slot_restores_its_identity  ( [{"id":"work_profile_1","member_ids":["Colonist0","Colonist1"],"members":2,"name":"Slot B crew","policy":{"hauling":2,"mining":1,"research":1}}])
+[PASS] player_hud_is_bound
+[PASS] roster_opens
+[PASS] roster_lists_colonists_and_identities  (COLONISTS   P: colonist roster
+[1]>  Colonist0   Slot B crew   Idle
+[2]   Colonist1   Slot B crew   Idle
+Select at least one colonist first
+Up/Down: colonist   )
+[PASS] roster_states_that_the_identity_is_shared
+[PASS] digits_tick_more_than_one_colonist  (["Colonist0", "Colonist1"])
+[PASS] tab_moves_focus_to_the_identity_list  (identities)
+[PASS] new_identity_appears_in_the_list  ([{"id":"work_profile_1","member_ids":["Colonist0","Colonist1"],"members":2,"name":"Slot B crew","policy":{"hauling":2,"mining":1,"research":1}},{"id":"work_profile_2","member_ids":[],"members":0,"name":"Default 2","policy":{}}])
+[PASS] digit_zero_switches_the_marked_job_off_in_the_editor  (mining)
+[PASS] a_level_key_sets_the_marked_job  (Default 2: mining high (0 colonists))
+[PASS] deleting_an_empty_identity_from_the_panel_works  (Default 2 deleted)
+[PASS] roster_closes
+[PASS] localization_table_is_readable  (rows=254)
+[PASS] every_panel_text_has_all_four_columns  ([])
+[PASS] runtime_serves_the_en_column  ([])
+[PASS] en_is_really_translated  ([])
+[PASS] runtime_serves_the_zh_CN_column  ([])
+[PASS] zh_CN_is_really_translated  ([])
+[PASS] runtime_serves_the_zh_TW_column  ([])
+[PASS] zh_TW_is_really_translated  ([])
+[PASS] runtime_serves_the_fr_column  ([])
+[PASS] fr_is_really_translated  ([])
+[PASS] simplified_and_traditional_differ  (工作身份 / 工作身分)
+[PASS] french_differs_from_both_chinese_scripts  (IDENTITÉS DE TRAVAIL)
+[IDENTITY_RESULT] total=120 failed=0 ok=true mode=full

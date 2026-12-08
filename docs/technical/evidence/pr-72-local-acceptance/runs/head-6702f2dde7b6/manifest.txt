@@ -1,0 +1,14 @@
+HEAD=6702f2dde7b6180e97f0ce32f59876b038183d73
+VERSION=4.7.2.stable.official.ed1daf0bf
+PARENTS=b2b56abec542142c99bbafaca1ef7431afc5f7ee
+WORKTREE_STATUS_BEGIN
+?? docs/technical/evidence/pr-72-local-acceptance/runs/
+?? godot/scripts/dev/fixture_preflight_driver.gd.uid
+?? godot/scripts/dev/regression_result.gd.uid
+WORKTREE_STATUS_END
+FAILURES_BEGIN
+FAILED_SUITE=headless_player_hud
+FAILED_SUITE=headless_placement_legality
+FAILED_SUITE=gui_1280x720
+FAILED_SUITE=gui_900x600
+FAILURES_END
