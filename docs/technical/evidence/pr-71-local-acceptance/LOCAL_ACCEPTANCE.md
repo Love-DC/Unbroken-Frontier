@@ -127,3 +127,19 @@ run_godot gui_900x600 --path "$PROJ" --windowed --resolution 900x600 --position 
 - 截图、stdout、stderr、exit code、Godot 版本、APPDATA 路径和精确测试 HEAD 一起提交到本目录。
 - 本地存档必须处于隔离 APPDATA；不得使用或覆盖用户日常存档。
 - 未完成上述验收前，PR #71 必须保持 Draft；不得将 PR #69 的测试证据当成本 PR 的 UI 验收证据。
+
+
+## 2026-12-08 integration gate before local acceptance
+
+A fresh GitHub compare against current `main @ 7243441cbaa468eccc117b6fe5b3b012566a7451` shows this branch is **diverged: 25 commits ahead / 12 behind**, with merge base `fea97a06ffdd645d119b6de9013561c5a6811d70`.
+
+The main-side changes since that merge base are documentation-only (SDD index/spec status, implementation gap review, consistency review, and 2D visual-direction decision). The PR-side changes are this acceptance handoff plus the UX-02A localization, HUD, and test-driver files. There are **no overlapping changed paths** between the two sides at this fetched state. Still, integrate the latest fetched main before runtime acceptance so the test HEAD represents the current base.
+
+Required order:
+1. Fetch again and record exact current `origin/main` and PR branch HEAD; do not assume the SHAs above remain current.
+2. Create a fresh isolated worktree on `feat/issue-70-ux02a-player-entry-strip`.
+3. Merge latest `origin/main` with a no-ff merge (no rebase, no force-push). Resolve only real conflicts; preserve both the UX-02A UI and all latest main documentation.
+4. Record the merge commit and verify the worktree is clean.
+5. Run the full Godot 4.7.2 matrix below on that exact merge commit with isolated per-process APPDATA. Do not treat the earlier source baseline `a573e816` or evidence-only commits as proof of the integrated HEAD.
+6. Commit all new logs, screenshots, manifests and the final report to the PR branch. Keep PR Draft; do not merge.
+
