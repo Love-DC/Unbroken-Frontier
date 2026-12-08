@@ -1,6 +1,6 @@
 ## 当前状态 — 最终验收完成（2026-12-08）
 
-**PASS。** 精确代码/测试基线 `fce941593dbb8374bf9643951a0b90c8dab5074c` 已在隔离 worktree、独立 APPDATA 下使用 Godot 4.7.2 完成本地验收。Import、headless HUD、readability、GUI HUD 四项均通过；GUI 实际 viewport 为 1280×720，真实选择/移动/HUD 状态和四张截图均已核验。
+**分支基线验收 PASS；与当前 main 集成后的验收仍 PENDING。** 精确代码/测试基线 `fce941593dbb8374bf9643951a0b90c8dab5074c` 已在隔离 worktree、独立 APPDATA 下使用 Godot 4.7.2 完成本地验收。Import、headless HUD、readability、GUI HUD 四项均通过；GUI 实际 viewport 为 1280×720，真实选择/移动/HUD 状态和四张截图均已核验。
 
 - 当前 PR HEAD：`2d10c4ca0bc51c226ae310c49639b3eb11389d6c`。
 - 被测代码/测试基线：`fce941593dbb8374bf9643951a0b90c8dab5074c`。
@@ -8,7 +8,7 @@
 - 完整报告：`head-fce9415/VERIFICATION_REPORT.md`。
 - 全部 stdout/stderr/exit/manifest 和截图：`head-fce9415/`。
 - PR 最终验收记录：https://github.com/Love-DC/Unbroken-Frontier/pull/66#issuecomment-7511451693
-- PR #66 仍为 Open / Draft；未合并，未修改 main，未覆盖用户正常存档。
+- 当前 PR head 相对当前 main `7243441c`：GitHub compare 为 diverged，ahead 19 / behind 42，merge base `b9e5024c`。因此本轮 PASS 只证明旧分支代码基线 `fce9415` 的目标行为；尚未证明把最新 main 合入该分支后的最终合并结果。必须先将 main 合入 PR 分支并在新的精确 HEAD 重跑本报告中的 Godot 验收，完成后才可做最终合并验收。PR #66 仍为 Open / Draft；未合并，未修改 main，未覆盖用户正常存档。
 
 ### 验收结果
 
@@ -19,7 +19,7 @@
 | headless `readability_test.tscn` | 0 | `ok=true passed=71 failed=0` | PASS |
 | GUI `player_hud_test.tscn` | 0 | `ok=true passed=58/58` | PASS |
 
-GUI 实测 viewport：1280×720。左键选择、右键移动、移动中 `Walking` + `Manual move`、抵达后 `Idle`、自动工作显示 `Building Wood Wall` 均通过。四张指定截图均为非空 1280×720，并已核验关键画面。
+GUI 实测 viewport：1280×720。左键选择、右键移动、移动中 `Walking` + `Manual move`、抵达后 `Idle`、自动工作显示 `Building Wood Wall` 均通过。四张指定截图均为非空 1280×720，并已核验关键画面。此结果绑定 `fce9415`，不是当前 main 集成后的结果。
 
 **stderr 诊断（非阻断，但未清零）：** 导入日志除重复出现的 3 类 `BuildingTypes.power_*` 静态函数解析错误外，还报告 Maaacks 模板及项目语言目录下若干 `.translation` 编译资源无法打开；其来源/是否仅为首次导入时序问题未在本轮确认。两个 headless suite 与 GUI suite 的 stderr 还报告 Beehave capture 未注册、ObjectDB 实例泄漏及资源仍在使用。对应进程均 exit=0，结构化断言分别为 44/44、71/71、58/58，目标 GUI 行为和截图均通过；这些引擎/插件清理与导入诊断应作为独立工程问题跟踪，不应描述为“stderr clean”。本轮未扩大修复范围。
 
