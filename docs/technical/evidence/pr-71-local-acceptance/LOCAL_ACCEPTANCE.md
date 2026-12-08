@@ -8,7 +8,7 @@
 - Issue：[ #70 UX-02A](https://github.com/Love-DC/Unbroken-Frontier/issues/70)
 - 代码验收基线 HEAD：`a573e816cb1a5ca7f2c5e3e6e40c555f26b3a2dc`
 - 分支：`feat/issue-70-ux02a-player-entry-strip`
-- PR base：`fix/issue-36-test-runner-result-contract`（堆叠于 PR #69；#69 合并后再将本 PR retarget 到 main）
+- PR base：`main`（PR #69 已合并；本 PR 已 retarget 到当前 main）
 - Godot：要求 `4.7.2.stable.official.ed1daf0bf`
 - 引擎：`D:/工具/Godot_v4.7.2-stable_win64_console.exe`
 
