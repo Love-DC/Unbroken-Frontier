@@ -1,14 +1,14 @@
-## 当前状态 — 最终验收完成（2026-12-08）
+## 当前状态 — main 集成后最终验收 PASS（2026-12-08）
 
-**分支基线验收 PASS；与当前 main 集成后的验收仍 PENDING。** 精确代码/测试基线 `fce941593dbb8374bf9643951a0b90c8dab5074c` 已在隔离 worktree、独立 APPDATA 下使用 Godot 4.7.2 完成本地验收。Import、headless HUD、readability、GUI HUD 四项均通过；GUI 实际 viewport 为 1280×720，真实选择/移动/HUD 状态和四张截图均已核验。
+**两阶段验收均 PASS，且明确区分：**（1）旧分支代码基线 `fce941593dbb8374bf9643951a0b90c8dab5074c` 的历史 PASS（见下方「最终验收：`fce9415...`」章节与 `head-fce9415/`，保留不改）；（2）**本次将最新 `origin/main`（`7243441...`）以 merge 合入 PR 分支后，在最终测试 HEAD `2f78aefa31b50cd522310ea6d7162bdb6990ff51` 上重新完成的 Godot 4.7.2 验收（见文末「main 集成后验收」章节与 `head-2f78aef/`）**。Import、headless HUD、readability、GUI HUD 四项在集成 HEAD 上均通过；GUI 实际 viewport 1280×720，真实鼠标输入/状态/四张截图均已核验。旧基线的 PASS 不被冒充为集成后结果。
 
-- 当前 PR HEAD：`2d10c4ca0bc51c226ae310c49639b3eb11389d6c`。
-- 被测代码/测试基线：`fce941593dbb8374bf9643951a0b90c8dab5074c`。
-- 基线之后的 PR 提交只增加验收文档和证据，不改变运行时代码、测试驱动或资源；测试结果明确绑定上述精确基线。
-- 完整报告：`head-fce9415/VERIFICATION_REPORT.md`。
-- 全部 stdout/stderr/exit/manifest 和截图：`head-fce9415/`。
-- PR 最终验收记录：https://github.com/Love-DC/Unbroken-Frontier/pull/66#issuecomment-7511451693
-- 当前 PR head 相对当前 main `7243441c`：GitHub compare 为 diverged，ahead 19 / behind 42，merge base `b9e5024c`。因此本轮 PASS 只证明旧分支代码基线 `fce9415` 的目标行为；尚未证明把最新 main 合入该分支后的最终合并结果。必须先将 main 合入 PR 分支并在新的精确 HEAD 重跑本报告中的 Godot 验收，完成后才可做最终合并验收。PR #66 仍为 Open / Draft；未合并，未修改 main，未覆盖用户正常存档。
+- 合入的 main：`7243441cbaa468eccc117b6fe5b3b012566a7451`（fetch 后核对）。
+- merge 前 PR HEAD：`16a372013e88ab3ffe7fb1128142e27aa4946dc9`；merge base `b9e5024c`；无冲突。
+- merge commit / 最终测试 HEAD：`2f78aefa31b50cd522310ea6d7162bdb6990ff51`（双亲 16a3720 + 7243441）。
+- 历史基线验收（旧）：`head-fce9415/VERIFICATION_REPORT.md`（fce9415，保留）。
+- 本次集成验收（新）：`head-2f78aef/VERIFICATION_REPORT.md`（2f78aef）。
+- PR 旧基线验收记录：https://github.com/Love-DC/Unbroken-Frontier/pull/66#issuecomment-7511451693
+- PR #66 仍为 Open / Draft；未合并，未修改 main，未覆盖用户正常存档。
 
 ### 验收结果
 
@@ -287,3 +287,53 @@ GUI 由 viewport 输入事件发送真实 `InputEventMouseButton` 左键/右键�
 ## 本轮结论
 
 代码基线 `fce9415...` 的四项验收全部 PASS，达到 PR #66 验收标准。未修改 main、未合并 PR、未覆盖用户正常存档、未修改任何功能代码。PR 保持 Draft。
+
+---
+
+# main 集成后验收：merge commit `2f78aefa31b50cd522310ea6d7162bdb6990ff51`（2026-12-08）
+
+本章为追加记录；上方 `097053d`、`6a296b9`、`fce9415` 的所有历史记录（含失败与 PASS）均保留、未覆盖。
+
+## 集成信息
+
+| 项目 | 值 |
+| --- | --- |
+| 合入的 main | `7243441cbaa468eccc117b6fe5b3b012566a7451`（fetch 后核对，未假定停留） |
+| merge 前 PR HEAD | `16a372013e88ab3ffe7fb1128142e27aa4946dc9` |
+| merge commit / 测试 HEAD | `2f78aefa31b50cd522310ea6d7162bdb6990ff51`（双亲 16a3720 + 7243441） |
+| merge base | `b9e5024c12745b58ea007113735a05c46257d387` |
+| 冲突 | 无（PR 与 main 改动文件无重叠，git merge 自动完成） |
+| 方式 | `git merge --no-ff`（未 rebase、未 force-push） |
+| Godot | `4.7.2.stable.official.ed1daf0bf` |
+| 隔离 worktree / APPDATA | `E:/UF-PR-Validation/pr66-merge` / `E:/UF-PR-Validation/pr66-merge-iso/<阶段>/appdata` |
+
+合并后核实 #50 关键行为保留：`player_text.gd:115/138` 的 `moving`/`manual moving → Walking`、`:146/170` 的 `colonist_detail → Manual move`、自动工作具体工作名（`building_record()` 补 `building_type`）、`--uf-hud-window` 断言；main 其他 HUD/UX/游戏逻辑均保留。
+
+## 结果（退出码 + 结构化断言双重判定）
+
+| 阶段 | exit | 结构化断言摘要 | 结果 |
+| --- | ---: | --- | --- |
+| 资源导入 | 0 | 导入完成；stderr 非空（见下） | PASS（诊断非阻断） |
+| headless `player_hud_test.tscn` | 0 | `[MVP03_HUD_RESULT] ok=true passed=44/44 mode=full` | PASS |
+| headless `readability_test.tscn` | 0 | `[READ_RESULT] ok=true passed=71 failed=0 exit=0` | PASS |
+| GUI `player_hud_test.tscn` 1280×720 | 0 | `[MVP03_HUD_RESULT] ok=true passed=58/58 mode=full` | PASS |
+
+## GUI 真实 viewport 与真实鼠标输入
+
+`[HUD_WINDOW] screen=(1920,1080) window=(1280,720) viewport=(1280.0,720.0) requested=(1280,720)` — 实测 1280×720。
+
+左键选择（`selected=0`）、右键移动（`state=manual moving`）、移动中 `Walking` + `Manual move`、抵达后 `Idle`、`automatic_work_movement_keeps_specific_job display=Building Wood Wall` 全部 PASS，由真实 viewport 鼠标事件驱动。
+
+## 四张截图
+
+`issue50_selected_before_move.png`（201987 B）、`issue50_automatic_work_moving.png`（131238 B）、`issue50_manual_moving.png`（204980 B）、`issue50_manual_move_idle.png`（191937 B）均存在、非空、1280×720；关键画面已查看并与断言一致。完整证据见 `head-2f78aef/`。
+
+## stderr 遗留诊断（非干净，如实记录）
+
+- import stderr（128 行）：`menus_translations.{en,fr,zh_CN,zh_TW}.translation` 与 `unbroken_frontier.{en,zh_CN,zh_TW,fr}.translation` 资源加载失败；`power_grid.gd:53-55` 三条既有 `BuildingTypes.power_*` 解析错误；末尾 `Canceling suspended execution of "_check_all_registered_plugins" due to a script reload`。
+- headless/GUI stderr（各 6 行）：`Capture not registered: 'beehave'`、`ObjectDB instances leaked at exit`、`resources still in use at exit` 退出期诊断。
+- 以上均为历史遗留/插件与退出期问题，不影响四项 exit=0 与断言 PASS。
+
+## 结论
+
+最新 `origin/main` 已以 merge 合入 PR #66 分支，无冲突；合并后精确 HEAD `2f78aef...` 的四项验收全部 PASS，达到最终验收标准。完整报告见 `head-2f78aef/VERIFICATION_REPORT.md`。未修改 main、未合并 PR、PR 保持 Draft、未覆盖正常存档、未删除旧证据。

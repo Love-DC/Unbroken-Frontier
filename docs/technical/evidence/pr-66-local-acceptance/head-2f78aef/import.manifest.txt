@@ -1,0 +1,4 @@
+name=import
+APPDATA=E:/UF-PR-Validation/pr66-merge-iso/import/appdata
+HEAD=2f78aefa31b50cd522310ea6d7162bdb6990ff51
+exit=0
