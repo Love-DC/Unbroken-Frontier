@@ -36,6 +36,7 @@ var _mode: String = "full"
 var _shot_prefix: String = ""
 var _requested_window: Vector2i = Vector2i.ZERO
 var _report: Dictionary = {"checks": {}, "ok": false}
+var _transform_checks: int = 0
 
 
 func _ready() -> void:
@@ -622,7 +623,11 @@ func _world_to_screen(tile: Vector2i) -> Vector2:
 	var world: Vector2 = ExplorationScript.tile_center_world(tile)
 	var screen: Vector2 = get_viewport().get_canvas_transform() * world
 	var back: Vector2 = _controller.call("screen_to_world", screen)
-	_check("gui_screen_transform_roundtrip", back.distance_to(world) < 1.0,
+	# Numbered so every click site keeps its own result instead of one name
+	# overwriting another in the report.
+	_transform_checks += 1
+	_check("gui_screen_transform_roundtrip_%d" % _transform_checks,
+		back.distance_to(world) < 1.0,
 		"world=%s screen=%s back=%s" % [str(world), str(screen), str(back)])
 	return screen
 
