@@ -14,14 +14,14 @@
 
 | 阶段 | exit | 结构化断言摘要 | 结果 |
 | --- | ---: | --- | --- |
-| 资源导入 | 0 | 完成；stderr 有 6 条既有 `BuildingTypes.power_*` 解析错误 | PASS（遗留问题已记录） |
+| 资源导入 | 0 | 导入完成；stderr 另含缺失 `.translation` 资源诊断及既有 `power_grid.gd` 静态函数解析错误 | PASS（非零退出；诊断已记录，来源未全部确认） |
 | headless `player_hud_test.tscn` | 0 | `ok=true passed=44/44` | PASS |
 | headless `readability_test.tscn` | 0 | `ok=true passed=71 failed=0` | PASS |
 | GUI `player_hud_test.tscn` | 0 | `ok=true passed=58/58` | PASS |
 
 GUI 实测 viewport：1280×720。左键选择、右键移动、移动中 `Walking` + `Manual move`、抵达后 `Idle`、自动工作显示 `Building Wood Wall` 均通过。四张指定截图均为非空 1280×720，并已核验关键画面。
 
-**遗留项：** 导入 stderr 中 6 条 `power_grid.gd` 静态函数解析错误为此前已存在的问题，非本 PR 引入，不影响本次验收；本轮未扩大修复范围。
+**stderr 诊断（非阻断，但未清零）：** 导入日志除重复出现的 3 类 `BuildingTypes.power_*` 静态函数解析错误外，还报告 Maaacks 模板及项目语言目录下若干 `.translation` 编译资源无法打开；其来源/是否仅为首次导入时序问题未在本轮确认。两个 headless suite 与 GUI suite 的 stderr 还报告 Beehave capture 未注册、ObjectDB 实例泄漏及资源仍在使用。对应进程均 exit=0，结构化断言分别为 44/44、71/71、58/58，目标 GUI 行为和截图均通过；这些引擎/插件清理与导入诊断应作为独立工程问题跟踪，不应描述为“stderr clean”。本轮未扩大修复范围。
 
 
 ---
