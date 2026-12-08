@@ -1,0 +1,16 @@
+HEAD=57394af6eb43870935b5751c31c22078334a42bb
+VERSION=4.7.2.stable.official.ed1daf0bf
+PARENTS=c5eef201f5423ccd789e0aad30a07f1cc7ded358 7243441cbaa468eccc117b6fe5b3b012566a7451
+WORKTREE_STATUS_BEGIN
+?? docs/technical/evidence/pr-71-local-acceptance/runs/
+?? godot/scripts/dev/fixture_preflight_driver.gd.uid
+?? godot/scripts/dev/regression_result.gd.uid
+WORKTREE_STATUS_END
+FAILURES_BEGIN
+FAILED_SUITE=headless_work_identity_roster
+FAILED_SUITE=headless_camera
+FAILED_SUITE=headless_building_research
+FAILED_SUITE=headless_placement_legality
+FAILED_SUITE=gui_1280x720
+FAILED_SUITE=gui_900x600
+FAILURES_END

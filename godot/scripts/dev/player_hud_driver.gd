@@ -29,6 +29,7 @@ var _controller: Node = null
 var _hud: Object = null
 var _mode: String = "full"
 var _shot_prefix: String = ""
+var _requested_window_size: Vector2i = Vector2i.ZERO
 var _report: Dictionary = {"checks": {}, "ok": false}
 
 
@@ -41,16 +42,34 @@ func _ready() -> void:
 			_mode = str(arg.trim_prefix("--uf-hud-mode="))
 		elif arg.begins_with("--uf-hud-shot-prefix="):
 			_shot_prefix = str(arg.trim_prefix("--uf-hud-shot-prefix="))
+		elif arg.begins_with("--uf-hud-window="):
+			var parts: PackedStringArray = str(arg.trim_prefix("--uf-hud-window=")).split("x")
+			if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+				_requested_window_size = Vector2i(parts[0].to_int(), parts[1].to_int())
 	_report["mode"] = _mode
 	_controller = get_parent()
 	call_deferred("_dispatch")
 
 
 func _dispatch() -> void:
+	if DisplayServer.get_name() != "headless" and _requested_window_size != Vector2i.ZERO:
+		DisplayServer.window_set_size(_requested_window_size)
+		await _wait_frames(8)
+		print("[HUD_WINDOW] screen=%s window=%s viewport=%s requested=%s" % [
+			str(DisplayServer.screen_get_size()),
+			str(DisplayServer.window_get_size()),
+			str(get_viewport().get_visible_rect().size),
+			str(_requested_window_size)])
 	await _run_full()
 
 
 func _run_full() -> void:
+	if DisplayServer.get_name() != "headless" and _requested_window_size != Vector2i.ZERO:
+		var actual_viewport: Vector2i = Vector2i(get_viewport().get_visible_rect().size)
+		_check("gui_viewport_matches_requested_size", actual_viewport == _requested_window_size,
+			"actual=%s requested=%s screen=%s window=%s" % [
+				str(actual_viewport), str(_requested_window_size),
+				str(DisplayServer.screen_get_size()), str(DisplayServer.window_get_size())])
 	_run_scene_checks()
 	_run_wording_checks()
 	await _run_hud_checks()
@@ -192,6 +211,141 @@ func _run_hud_checks() -> void:
 	await _wait_frames(4)
 	_check("hud_guide_does_not_repeat", not bool(_hud.call("guide_visible")), "stays closed")
 
+	_hud.call("refresh_now")
+	_controller.call("select_colonist", 0)
+	_hud.call("refresh_now")
+	var build_rect: Rect2 = _hud.call("management_button_rect", "build")
+	var work_rect: Rect2 = _hud.call("management_button_rect", "work")
+	_check("hud_management_buttons_are_visible",
+		build_rect.size.x > 0.0 and work_rect.size.x > 0.0,
+		"Build and Colonists / Work entry points")
+	_check("hud_colonist_strip_uses_live_colonists",
+		int(_hud.call("colonist_strip_count")) >= 2
+			and str(_hud.call("visible_text")).contains("Colonist0")
+			and str(_hud.call("visible_text")).contains("Colonist1"),
+		"dynamic rows come from the current work report")
+	await _shot("04_management_and_colonists")
+
+	if DisplayServer.get_name() != "headless":
+		# The visible buttons must open and close the existing systems, not a
+		# second copy of Architect or the roster. Their clicks must also stop at
+		# the UI instead of selecting a world target underneath.
+		var selected_before_toolbar: String = str(_controller.call("selected_colonist_id"))
+		var camera_before_toolbar: Vector2 = _controller.call("camera_position")
+		var zoom_before_toolbar_wheel: float = float(_controller.call("camera_zoom"))
+		await _wheel_at(build_rect.get_center(), MOUSE_BUTTON_WHEEL_UP)
+		_check("hud_management_toolbar_wheel_does_not_zoom_world",
+			is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_toolbar_wheel),
+			"wheel over toolbar is consumed by the UI")
+		await _click_at(build_rect.get_center())
+		var camera_after_toolbar: Vector2 = _controller.call("camera_position")
+		_check("hud_build_button_click_does_not_reach_world",
+			str(_controller.call("selected_colonist_id")) == selected_before_toolbar
+				and camera_after_toolbar.distance_to(camera_before_toolbar) < 0.01,
+			"world selection and camera remain unchanged")
+		var architect_open: Dictionary = _controller.call("architect_status") as Dictionary
+		_check("hud_build_button_opens_architect",
+			bool(architect_open.get("active", false)), str(architect_open))
+		_check("hud_build_hides_expanded_colonist_card",
+			not bool((_hud.get_node("ColonistCard") as Control).visible)
+				and bool((_hud.get_node("ColonistStripPanel") as Control).visible),
+			"the selected colonist remains visible in the strip without left-column overlap")
+		_hud.call("refresh_now")
+		build_rect = _hud.call("management_button_rect", "build")
+		await _click_at(build_rect.get_center())
+		var architect_closed: Dictionary = _controller.call("architect_status") as Dictionary
+		_check("hud_build_button_closes_architect",
+			not bool(architect_closed.get("active", false)), str(architect_closed))
+		_check("hud_build_restores_expanded_colonist_card",
+			bool((_hud.get_node("ColonistCard") as Control).visible),
+			"selected colonist details return when Architect closes")
+
+		work_rect = _hud.call("management_button_rect", "work")
+		selected_before_toolbar = str(_controller.call("selected_colonist_id"))
+		camera_before_toolbar = _controller.call("camera_position")
+		await _click_at(work_rect.get_center())
+		camera_after_toolbar = _controller.call("camera_position")
+		_check("hud_work_button_click_does_not_reach_world",
+			str(_controller.call("selected_colonist_id")) == selected_before_toolbar
+				and camera_after_toolbar.distance_to(camera_before_toolbar) < 0.01,
+			"world selection and camera remain unchanged")
+		_check("hud_work_button_opens_existing_roster",
+			bool(_hud.call("roster_visible")), "roster open")
+		var roster_rect: Rect2 = (_hud.get_node("RosterPanel") as Control).get_global_rect()
+		var management_rect: Rect2 = (_hud.get_node("ManagementToolbar") as Control).get_global_rect()
+		var viewport_rect: Rect2 = get_viewport().get_visible_rect()
+		_check("hud_roster_fits_current_viewport",
+			roster_rect.position.x >= -0.5 and roster_rect.position.y >= -0.5
+				and roster_rect.end.x <= viewport_rect.size.x + 0.5
+				and roster_rect.end.y <= viewport_rect.size.y + 0.5,
+			"roster=%s viewport=%s" % [str(roster_rect), str(viewport_rect.size)])
+		_check("hud_roster_does_not_overlap_management_toolbar",
+			not roster_rect.intersects(management_rect),
+			"roster=%s toolbar=%s viewport=%s" % [str(roster_rect), str(management_rect), str(viewport_rect.size)])
+		_check("hud_colonist_strip_hides_behind_roster",
+			not bool((_hud.get_node("ColonistStripPanel") as Control).visible),
+			"no overlap with the right-side roster")
+		work_rect = _hud.call("management_button_rect", "work")
+		await _click_at(work_rect.get_center())
+		_check("hud_work_button_closes_existing_roster",
+			not bool(_hud.call("roster_visible")), "roster closed")
+		_hud.call("refresh_now")
+
+		var camera_before_select: Vector2 = _controller.call("camera_position")
+		var zoom_before_select: float = float(_controller.call("camera_zoom"))
+		var follow_before_select: bool = bool(_controller.call("camera_follow_enabled"))
+		var second_colonist_rect: Rect2 = _hud.call(
+			"colonist_strip_button_rect", "Colonist1")
+		await _click_at(second_colonist_rect.get_center())
+		_check("hud_colonist_strip_selects_clicked_colonist",
+			str(_controller.call("selected_colonist_id")) == "Colonist1",
+			str(_controller.call("selected_colonist_id")))
+		var camera_after_select: Vector2 = _controller.call("camera_position")
+		_check("hud_colonist_selection_does_not_move_camera",
+			camera_after_select.distance_to(camera_before_select) < 0.01
+				and is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_select)
+				and bool(_controller.call("camera_follow_enabled")) == follow_before_select,
+			"selection does not pan, zoom or restore follow")
+
+		var zoom_before_strip_wheel: float = float(_controller.call("camera_zoom"))
+		var strip_rect_before_scroll: Rect2 = (_hud.get_node("ColonistStripPanel") as Control).get_global_rect()
+		await _wheel_at(strip_rect_before_scroll.get_center(), MOUSE_BUTTON_WHEEL_UP)
+		_check("hud_colonist_strip_wheel_does_not_zoom_world",
+			is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_strip_wheel),
+			"wheel over strip stays out of the world camera")
+
+		# Force the same two real entries into a one-entry viewport. This proves
+		# the strip scrolls when content is wider than the visible width without
+		# adding fake colonists to the live simulation.
+		var strip_panel: PanelContainer = _hud.get_node("ColonistStripPanel") as PanelContainer
+		var strip_scroll: ScrollContainer = strip_panel.get_node("Scroll") as ScrollContainer
+		var original_strip_right: float = strip_panel.offset_right
+		strip_panel.offset_right = 180.0
+		await _wait_frames(4)
+		var max_scroll: float = strip_scroll.get_h_scroll_bar().max_value
+		_check("hud_colonist_strip_scrolls_when_narrow",
+			max_scroll > 0.0, "horizontal scroll max=%d" % int(max_scroll))
+		if max_scroll > 0.0:
+			strip_scroll.scroll_horizontal = int(max_scroll)
+			await _wait_frames(2)
+			second_colonist_rect = _hud.call("colonist_strip_button_rect", "Colonist1")
+			_check("hud_colonist_strip_scroll_reveals_later_entry",
+				strip_scroll.get_global_rect().has_point(second_colonist_rect.get_center()),
+				"second entry reaches the visible strip")
+		strip_panel.offset_right = original_strip_right
+		strip_scroll.scroll_horizontal = 0
+		await _wait_frames(3)
+
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	_hud.call("refresh_now")
+	var chinese_management_text: String = str(_hud.call("visible_text"))
+	_check("hud_management_buttons_localize_chinese",
+		chinese_management_text.contains("建造")
+			and chinese_management_text.contains("殖民者 / 工作"),
+		"Build and Colonists / Work use the existing translation table")
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	_hud.call("refresh_now")
+
 	_check("hud_text_has_no_diagnostics",
 		bool(PlayerTextScript.is_player_facing(str(_hud.call("visible_text")))),
 		"no FPS / Explored / Path calls")
@@ -313,6 +467,34 @@ func _focus(tile: Vector2i, zoom: float = 1.0) -> void:
 	_controller.call("debug_move_camera",
 		ExplorationScript.tile_center_world(tile))
 	_controller.call("debug_set_camera_zoom", zoom)
+
+
+## Send real mouse input through the viewport, never call a Button signal.
+func _click_at(point: Vector2) -> void:
+	for pressed in [true, false]:
+		var event: InputEventMouseButton = InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = bool(pressed)
+		if pressed:
+			event.button_mask = MOUSE_BUTTON_MASK_LEFT
+		get_viewport().push_input(event, true)
+		await get_tree().process_frame
+
+
+func _wheel_at(point: Vector2, direction: MouseButton) -> void:
+	# A synthetic wheel press with no matching release leaves the viewport's
+	# mouse-button state latched, so every later synthetic click is swallowed.
+	# Send the complete press/release pair like a real wheel event.
+	for pressed in [true, false]:
+		var event: InputEventMouseButton = InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = direction
+		event.pressed = bool(pressed)
+		get_viewport().push_input(event, true)
+		await get_tree().process_frame
 
 
 func _shot(tag: String) -> void:

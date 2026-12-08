@@ -1,0 +1,3 @@
+22452fbfee422b40c5d819ac15317a6819f301a8
+parents=57394af6eb43870935b5751c31c22078334a42bb
+test(ux-02a): pair synthetic wheel press with release
