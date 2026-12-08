@@ -1,0 +1,6 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[FAIL] fixture slot=__uf_missing_fixture_probe_1772 producer=negative_control path=user://saves/__uf_missing_fixture_probe_1772/world.json exists=false bytes=0 valid_world=false
+[UF_FIXTURE_RESULT] producer=negative_control total=1 passed=0 failed=1 ok=false
+[UF_SUITE_RESULT] suite=fixture_missing_negative_control total=1 passed=0 failed=1 ok=false

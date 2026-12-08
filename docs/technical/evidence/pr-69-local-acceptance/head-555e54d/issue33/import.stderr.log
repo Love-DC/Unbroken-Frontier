@@ -1,0 +1,24 @@
+SCRIPT ERROR: Parse Error: Static function "power_supply()" not found in base "BuildingTypes".
+   at: GDScript::reload (res://scripts/world/power_grid.gd:53)
+   GDScript backtrace (most recent call first):
+       [0] _on_project_settings_changed (res://addons/dialogue_manager/components/code_edit.gd:1398)
+       [1] _ready (res://addons/dialogue_manager/components/code_edit.gd:82)
+       [2] _enter_tree (res://addons/dialogue_manager/plugin.gd:61)
+SCRIPT ERROR: Parse Error: Static function "power_demand()" not found in base "BuildingTypes".
+   at: GDScript::reload (res://scripts/world/power_grid.gd:54)
+   GDScript backtrace (most recent call first):
+       [0] _on_project_settings_changed (res://addons/dialogue_manager/components/code_edit.gd:1398)
+       [1] _ready (res://addons/dialogue_manager/components/code_edit.gd:82)
+       [2] _enter_tree (res://addons/dialogue_manager/plugin.gd:61)
+SCRIPT ERROR: Parse Error: Static function "is_power_conduit()" not found in base "BuildingTypes".
+   at: GDScript::reload (res://scripts/world/power_grid.gd:55)
+   GDScript backtrace (most recent call first):
+       [0] _on_project_settings_changed (res://addons/dialogue_manager/components/code_edit.gd:1398)
+       [1] _ready (res://addons/dialogue_manager/components/code_edit.gd:82)
+       [2] _enter_tree (res://addons/dialogue_manager/plugin.gd:61)
+ERROR: Failed to load script "res://scripts/world/power_grid.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+   GDScript backtrace (most recent call first):
+       [0] _on_project_settings_changed (res://addons/dialogue_manager/components/code_edit.gd:1398)
+       [1] _ready (res://addons/dialogue_manager/components/code_edit.gd:82)
+       [2] _enter_tree (res://addons/dialogue_manager/plugin.gd:61)

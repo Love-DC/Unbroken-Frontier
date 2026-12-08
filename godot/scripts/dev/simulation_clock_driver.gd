@@ -1,5 +1,7 @@
 extends Node
 
+const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
+
 ## Issue #13 acceptance driver: one authoritative SimulationClock.
 ##
 ## Modes (--uf-clock-mode=):
@@ -132,7 +134,11 @@ func _finish(path: String, tag: String) -> void:
 	print("[CLOCK_RESULT] ok=%s passed=%d/%d mode=%s" % [
 		str(_report["ok"]), _ok_count(), (_report["checks"] as Dictionary).size(), _mode])
 	print("[CLOCK_REPORT] " + path)
-	get_tree().quit()
+	var total: int = (_report["checks"] as Dictionary).size()
+	var passed: int = _ok_count()
+	var failed: int = total - passed
+	var exit_code: int = RegressionResultScript.finish(total, passed, failed, bool(_report["ok"]))
+	get_tree().quit(exit_code)
 
 
 func _ok_count() -> int:

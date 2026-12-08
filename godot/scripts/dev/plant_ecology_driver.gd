@@ -1,5 +1,7 @@
 extends Node
 
+const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
+
 ## Issue #21 evidence driver: plant distribution, growth, dispersal, harvest,
 ## uproot, corruption, chunk unload/reload, save compatibility and fog.
 ##
@@ -2279,4 +2281,6 @@ func _finish(path: String, tag: String) -> void:
 		f.store_string(JSON.stringify(_report, "  "))
 		f.close()
 	print("[%s] total=%d failed=%d ok=%s" % [tag, _order.size(), failed, str(_report["ok"])])
-	get_tree().quit(0 if failed == 0 else 1)
+	var exit_code: int = RegressionResultScript.finish(
+		_order.size(), _order.size() - failed, failed, bool(_report["ok"]))
+	get_tree().quit(exit_code)

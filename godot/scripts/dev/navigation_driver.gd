@@ -1,5 +1,7 @@
 extends Node
 
+const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
+
 ## SDD-09 acceptance driver: bounded grid navigation + direct move integration.
 ##
 ## --uf-nav-mode=full  run all unit and integration checks
@@ -136,8 +138,12 @@ func _finish() -> void:
 		var c: Dictionary = _report["checks"][k]
 		summary += ("[PASS] " if bool(c.get("ok", false)) else "[FAIL] ") + str(k) + " " + str(c.get("detail", "")) + "\n"
 	print("[NAV_CHECKS]\n" + summary)
-	print("[NAV_RESULT] ok=%s passed=%d/%d" % [str(_report["ok"]), _ok_count(), (_report["checks"] as Dictionary).size()])
-	get_tree().quit()
+	var total: int = (_report["checks"] as Dictionary).size()
+	var passed: int = _ok_count()
+	var failed: int = total - passed
+	print("[NAV_RESULT] ok=%s passed=%d/%d" % [str(_report["ok"]), passed, total])
+	var exit_code: int = RegressionResultScript.finish(total, passed, failed, bool(_report["ok"]))
+	get_tree().quit(exit_code)
 
 
 func _all_ok() -> bool:

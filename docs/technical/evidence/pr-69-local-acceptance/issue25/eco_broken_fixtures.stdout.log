@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] fixture slot=eco_broken bytes=8122
+[PASS] fixture slot=eco_bad_mixed bytes=8378
+[PASS] fixture slot=eco_bad_version bytes=8123
+[PASS] fixture slot=eco_bad_generator bytes=8088
+[UF_FIXTURE_RESULT] producer=eco_full total=4 passed=4 failed=0 ok=true
+[UF_SUITE_RESULT] suite=eco_broken_fixtures total=4 passed=4 failed=0 ok=true
+
+exit=0 result_valid=1
