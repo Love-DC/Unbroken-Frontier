@@ -137,6 +137,10 @@ func _run_config_and_ledger_checks() -> void:
 	var payload: Dictionary = colony.call("serialize")
 	var probe: Object = ColonyStateScript.new()
 	_check("v6_roundtrip", bool(probe.call("deserialize", payload)), str(probe.get("last_error")))
+	# The accepted-item gate must not disturb a legitimate wood.log row.
+	_check("v6_roundtrip_keeps_wood",
+		int(probe.call("storage_total", id, ItemTypesScript.ID_WOOD_LOG)) == 3,
+		"stored=%d" % int(probe.call("storage_total", id)))
 	var unknown: Dictionary = payload.duplicate(true)
 	((unknown["storage"] as Dictionary)["entries"] as Array)[0][0] = "building:404"
 	var p1: Object = ColonyStateScript.new()
@@ -152,6 +156,31 @@ func _run_config_and_ledger_checks() -> void:
 	entries.append((entries[0] as Array).duplicate(true))
 	var p3: Object = ColonyStateScript.new()
 	_check("duplicate_owner_rejected", not bool(p3.call("deserialize", duplicate)))
+	# A globally valid id that the container does not accept is corruption too:
+	# add_storage() refuses it at runtime and can_remove_storage() would then
+	# refuse to hand it back, so such a row could never come from normal play.
+	for item_id in [ItemTypesScript.ID_IRON_ORE, ItemTypesScript.ID_FOOD_BERRY]:
+		var unaccepted: Dictionary = payload.duplicate(true)
+		var unaccepted_rows: Array = (((unaccepted["storage"] as Dictionary)["entries"] as Array)[0] as Array)[1] as Array
+		unaccepted_rows[0][0] = str(item_id)
+		var p_unaccepted: Object = ColonyStateScript.new()
+		_check("unaccepted_%s_rejected" % str(item_id).replace(".", "_"),
+			not bool(p_unaccepted.call("deserialize", unaccepted))
+			and str(p_unaccepted.get("last_error")).contains("does not accept"),
+			str(p_unaccepted.get("last_error")))
+	# A rejected decode must not half-apply: an instance that already holds a
+	# valid colony comes out of the failed load byte-identical.
+	var polluted: Object = ColonyStateScript.new()
+	_check("pollution_probe_seeded", bool(polluted.call("deserialize", payload)), str(polluted.get("last_error")))
+	var before_text: String = var_to_str(polluted.call("serialize"))
+	var polluted_bad: Dictionary = payload.duplicate(true)
+	var polluted_rows: Array = (((polluted_bad["storage"] as Dictionary)["entries"] as Array)[0] as Array)[1] as Array
+	polluted_rows[0][0] = ItemTypesScript.ID_IRON_ORE
+	_check("pollution_decode_rejected", not bool(polluted.call("deserialize", polluted_bad)), str(polluted.get("last_error")))
+	_check("pollution_state_unchanged",
+		var_to_str(polluted.call("serialize")) == before_text
+		and int(polluted.call("storage_total", id)) == 3,
+		str(polluted.get("last_error")))
 	var smuggled: Dictionary = payload.duplicate(true)
 	smuggled["schema_version"] = 5
 	var p4: Object = ColonyStateScript.new()

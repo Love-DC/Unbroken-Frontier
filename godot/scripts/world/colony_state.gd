@@ -1710,6 +1710,13 @@ func deserialize(data: Variant) -> bool:
 				var item_id: String = str(pair[0])
 				if not ItemTypesScript.is_valid_id(item_id):
 					return _reject("storage['%s'] has unknown item '%s'" % [building_id, item_id])
+				# A globally valid item is not enough: the container's own accepted
+				# set is authoritative. add_storage() refuses anything outside it and
+				# can_remove_storage() would refuse to take it back, so a row like
+				# that could never be retrieved by normal play and cannot have been
+				# written by any API in this file. It is corruption, not a warning.
+				if not BuildingTypesScript.storage_accepted_items(type_id).has(item_id):
+					return _reject("storage['%s'] does not accept item '%s'" % [building_id, item_id])
 				if items.has(item_id):
 					return _reject("storage['%s'] repeats item '%s'" % [building_id, item_id])
 				if not _is_integral_number(pair[1]):
