@@ -298,15 +298,19 @@ func _run_hud_checks() -> void:
 	var hint_rect: Rect2 = (_hud.get_node("HintLine") as Control).get_global_rect()
 	var ground_rect: Rect2 = (_hud.get_node("GroundLine") as Control).get_global_rect()
 	var viewport_rect: Rect2 = get_viewport().get_visible_rect()
-	_check("hud_time_controls_fit_viewport",
-		time_panel_rect.position.x >= -0.5 and time_panel_rect.position.y >= -0.5
-			and time_panel_rect.end.x <= viewport_rect.size.x + 0.5
-			and time_panel_rect.end.y <= viewport_rect.size.y + 0.5,
-		"time panel=%s viewport=%s" % [str(time_panel_rect), str(viewport_rect.size)])
-	_check("hud_time_controls_do_not_overlap_status_lines",
-		not time_panel_rect.intersects(hint_rect)
-			and not time_panel_rect.intersects(ground_rect),
-		"time controls stay above the hint and ground readouts")
+	# The headless scene uses a 64x64 synthetic viewport that cannot hold any
+	# desktop HUD panel; layout is a real-window contract and is asserted in the
+	# two GUI suites below, with measured screen/window/viewport values.
+	if DisplayServer.get_name() != "headless":
+		_check("hud_time_controls_fit_viewport",
+			time_panel_rect.position.x >= -0.5 and time_panel_rect.position.y >= -0.5
+				and time_panel_rect.end.x <= viewport_rect.size.x + 0.5
+				and time_panel_rect.end.y <= viewport_rect.size.y + 0.5,
+			"time panel=%s viewport=%s" % [str(time_panel_rect), str(viewport_rect.size)])
+		_check("hud_time_controls_do_not_overlap_status_lines",
+			not time_panel_rect.intersects(hint_rect)
+				and not time_panel_rect.intersects(ground_rect),
+			"time controls stay above the hint and ground readouts")
 	_check("hud_colonist_strip_uses_live_colonists",
 		int(_hud.call("colonist_strip_count")) >= 2
 			and str(_hud.call("visible_text")).contains("Colonist0")

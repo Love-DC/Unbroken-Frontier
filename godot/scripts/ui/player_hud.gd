@@ -378,6 +378,8 @@ func _refresh_time_controls() -> void:
 	var modal_open: bool = _context_menu_open or _guide_open or _help_open \
 		or _renaming or _roster_open
 	_time_controls_panel.visible = not modal_open
+	if _time_controls_panel.visible:
+		_layout_responsive_panels()
 	var paused: bool = bool(_controller.call("is_simulation_paused"))
 	_time_pause_button.text = tr("Resume") if paused else tr("Pause")
 	var speed: float = float(_controller.call("player_simulation_speed"))
@@ -431,6 +433,19 @@ func _layout_responsive_panels() -> void:
 	if is_instance_valid(_architect_panel):
 		_architect_panel.offset_right = minf(430.0, view_size.x - 16.0)
 		_architect_panel.offset_bottom = minf(518.0, view_size.y - 16.0)
+	if is_instance_valid(_time_controls_panel):
+		# The button row's minimum width is larger than the original offset
+		# box, so anchor only its right edge and let the measured minimum size
+		# decide the left edge. Keep its bottom above the GroundLine band.
+		var minimum: Vector2 = _time_controls_panel.get_combined_minimum_size()
+		var panel_width: float = maxf(minimum.x, 260.0)
+		var panel_height: float = maxf(minimum.y, 42.0)
+		var status_top: float = view_size.y - 56.0
+		var bottom: float = minf(view_size.y - 16.0, status_top - 6.0)
+		_time_controls_panel.offset_right = -16.0
+		_time_controls_panel.offset_left = -minf(panel_width, maxf(120.0, view_size.x - 32.0))
+		_time_controls_panel.offset_bottom = bottom - view_size.y
+		_time_controls_panel.offset_top = bottom - panel_height - view_size.y
 
 
 func _set_compact_panel_style(panel: PanelContainer, margin: int = 5) -> void:
