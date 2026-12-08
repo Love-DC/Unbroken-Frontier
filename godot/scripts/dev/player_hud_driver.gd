@@ -281,7 +281,7 @@ func _run_hud_checks() -> void:
 			"roster=%s viewport=%s" % [str(roster_rect), str(viewport_rect.size)])
 		_check("hud_roster_does_not_overlap_management_toolbar",
 			not roster_rect.intersects(management_rect),
-			"roster and toolbar have separate screen space")
+			"roster=%s toolbar=%s viewport=%s" % [str(roster_rect), str(management_rect), str(viewport_rect.size)])
 		_check("hud_colonist_strip_hides_behind_roster",
 			not bool((_hud.get_node("ColonistStripPanel") as Control).visible),
 			"no overlap with the right-side roster")

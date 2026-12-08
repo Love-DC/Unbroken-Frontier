@@ -316,6 +316,13 @@ func _layout_responsive_panels() -> void:
 	_roster_panel.offset_bottom = maxf(216.0, minf(640.0, view_size.y - 16.0))
 	if is_instance_valid(_management_panel):
 		_management_panel.offset_right = minf(356.0, view_size.x - 16.0)
+		# Compact viewports make the management buttons taller (the wrapped
+		# label grows the PanelContainer). Keep the roster below the toolbar's
+		# real bottom edge instead of assuming the 96px default, otherwise the
+		# two panels overlap by a few pixels at 900x600.
+		var toolbar_bottom: float = _management_panel.get_global_rect().end.y \
+			if _management_panel.visible else 84.0
+		_roster_panel.offset_top = maxf(96.0, toolbar_bottom + 8.0)
 	if is_instance_valid(_colonist_strip_panel):
 		_colonist_strip_panel.offset_right = minf(430.0, view_size.x - 16.0)
 	if is_instance_valid(_architect_panel):
@@ -1376,6 +1383,7 @@ func toggle_roster() -> void:
 		return
 	_roster_open = true
 	_roster_panel.visible = true
+	_layout_responsive_panels()
 	_roster_selection.clear()
 	_roster_focus = "colonists"
 	_roster_cursor = 0
