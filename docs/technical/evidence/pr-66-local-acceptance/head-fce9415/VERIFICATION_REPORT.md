@@ -1,8 +1,8 @@
 # PR #66 最终本地验收报告 — 代码基线 `fce941593dbb8374bf9643951a0b90c8dab5074c`
 
-## 结论：PASS（达到验收标准）
+## 结论：分支基线目标行为 PASS；当前 main 集成验收 PENDING
 
-本轮为针对**精确代码基线** `fce941593dbb8374bf9643951a0b90c8dab5074c` 的本地 Godot 4.7.2 实测。PR HEAD `7e447723c340d2ef91557ce14757c77e8f562598` 相对该基线仅增加验收文档 `LOCAL_ACCEPTANCE.md`（63 增 2 删），无源码/测试驱动/资源变化，因此所有运行时结果均绑定基线 `fce9415...`，不以 PR HEAD 或历史 HEAD 的通过结果替代。
+本轮为针对**精确分支代码基线** `fce941593dbb8374bf9643951a0b90c8dab5074c` 的本地 Godot 4.7.2 实测。该结果证明此基线的目标行为通过，但不等于当前 main 集成后的最终验收。PR HEAD `7e447723c340d2ef91557ce14757c77e8f562598` 相对该基线仅增加验收文档 `LOCAL_ACCEPTANCE.md`（63 增 2 删），无源码/测试驱动/资源变化，因此所有运行时结果均绑定基线 `fce9415...`，不以 PR HEAD 或历史 HEAD 的通过结果替代。
 
 ## 精确环境
 
@@ -73,6 +73,10 @@ GUI 由 viewport 输入事件发送真实 `InputEventMouseButton` 左键/右键�
 - **退出期诊断**：headless HUD、readability、GUI stderr 均报告 `Capture not registered: 'beehave'`、ObjectDB 实例泄漏和资源仍在使用。目标断言及进程退出码通过，但清理诊断未解决。
 - 本轮**无代码问题、无测试问题、无环境问题**导致的失败；无需在 PR #66 范围内修改代码。
 - 旧 HEAD `097053d`（解析失败/超时）、`6a296b9`（`building_type` 断言失败、1028×720）的记录均已保留在 `LOCAL_ACCEPTANCE.md` 历史章节，未被覆盖。
+
+## 与当前 main 的集成状态
+
+当前 PR HEAD（2026-12-08）相对 base `main @ 7243441cbaa468eccc117b6fe5b3b012566a7451` 的 GitHub compare 状态为 diverged：PR 分支 ahead 19 / behind 42，merge base 为 `b9e5024c12745b58ea007113735a05c46257d387`。因此本报告的测试基线 `fce9415...` 尚未包含当前 main 的全部后续提交。必须先将最新 main 合入 PR 分支，在新的合并 HEAD 上重跑 import、headless HUD、readability 与 GUI 1280×720 验收；本报告保留为有效的历史分支基线证据，不得当作合并后验收。
 
 ## 边界声明
 
