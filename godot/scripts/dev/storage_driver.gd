@@ -62,6 +62,10 @@ func _dispatch() -> void:
 			await _run_gui()
 		_:
 			await _run_full()
+	# A chunk generation still queued on the WorkerThreadPool blocks engine
+	# shutdown: quitting immediately after an autoload load hangs the process on
+	# Windows. Drain the queue first (same rule the ground-item driver uses).
+	await _wait_frames(60)
 	_report["ok"] = _all_checks_ok()
 	var code: int = RegressionResultScript.finish(
 		(_report["checks"] as Dictionary).size(), _passed_count(),
