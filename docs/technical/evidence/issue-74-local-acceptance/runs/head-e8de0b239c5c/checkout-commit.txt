@@ -1,0 +1,3 @@
+e8de0b239c5c447d95bf05b58357814593d1becf
+parents=e6bd9ee400f2f8e47f80752b54a1b1fd04c55520
+test(mvp-05a): drain chunk jobs before quitting the driver

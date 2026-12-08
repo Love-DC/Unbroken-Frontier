@@ -1,0 +1,29 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[FAIL] ocean_origin_rejected { "ok": false, "error": "不能在 (5,5) 的海洋或深水上建造" }
+[PASS] ocean_error_names_the_tile { "ok": false, "error": "不能在 (5,5) 的海洋或深水上建造" }
+[PASS] valid_land_accepted { "ok": true, "error": "" }
+[FAIL] unavailable_terrain_rejected { "ok": false, "error": "无法读取 (30,30) 的地形数据" }
+[FAIL] sealed_by_walls_rejected { "ok": false, "error": "(5,5) 的占地周围没有可用施工位置" }
+[PASS] diagonal_work_tile_accepted { "ok": true, "error": "" }
+[PASS] diagonal_work_tile_reachable_by_navigation status=ok path=[(3, 4), (4, 4)]
+[FAIL] bench_interact_blocked_rejected { "ok": false, "error": "功能交互格 (10,11) 被阻挡；完工后无法使用" }
+[PASS] bench_interact_clear_accepted { "ok": true, "error": "" }
+[PASS] chunk_corruption_marker_present local=(2, 2)
+[PASS] corrupted_land_still_buildable { "ok": true, "error": "" }
+[PASS] multi_cell_footprint_ocean_rejected { "ok": false, "error": "不能在 (21,10) 的海洋或深水上建造" }
+[PASS] preview_valid_on_land { "active": true, "type_id": "wood_wall", "origin": (7, 7), "cells": [(7, 7)], "footprint": (1, 1), "valid": true, "error": "" }
+[PASS] preview_leaves_state_untouched signature stable
+[PASS] commit_matches_valid_preview { "ok": true, "id": "building:1", "error": "" }
+[PASS] successful_commit_changes_state signature moved
+[FAIL] preview_rejects_ocean { "active": true, "type_id": "wood_wall", "origin": (8, 8), "cells": [(8, 8)], "footprint": (1, 1), "valid": false, "error": "不能在 (8,8) 的海洋或深水上建造" }
+[PASS] failed_preview_leaves_state_untouched signature stable
+[PASS] commit_matches_invalid_preview { "ok": false, "id": "", "error": "不能在 (8,8) 的海洋或深水上建造" }
+[PASS] failed_commit_keeps_all_state records / next_building_id / occupancy unchanged
+[PASS] preview_valid_before_world_change { "active": true, "type_id": "wood_wall", "origin": (9, 9), "cells": [(9, 9)], "footprint": (1, 1), "valid": true, "error": "" }
+[FAIL] commit_rechecks_gate { "ok": false, "id": "", "error": "不能在 (9,9) 的海洋或深水上建造" }
+[PASS] land_placement_still_works { "ok": true, "id": "building:1", "error": "" }
+[FAIL] overlap_still_rejected { "ok": false, "error": "占地与建筑“building:1”在 (15,15) 重叠" }
+[FAIL] out_of_range_still_rejected { "ok": false, "error": "占地超出坐标范围" }
+[PLACEMENT_LEGALITY_RESULT] ok=false passed=17/25 head=

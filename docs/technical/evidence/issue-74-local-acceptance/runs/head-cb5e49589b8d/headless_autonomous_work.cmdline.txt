@@ -1,0 +1,1 @@
+--headless --path E:/UF-PR-Validation/mvp05a-storage/godot res://scenes/dev/autonomous_work_test.tscn -- --uf-suite-id=headless_autonomous_work

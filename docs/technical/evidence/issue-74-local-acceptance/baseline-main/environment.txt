@@ -1,0 +1,4 @@
+HEAD=2480ff7c7a786023893544e2d97be3200519bb99
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-PR-Validation/baseline-main-ev
+ISOLATION=E:/UF-PR-Validation/baseline-main-iso
