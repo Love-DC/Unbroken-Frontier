@@ -125,7 +125,8 @@
 
 `runs/head-c79408f08f9b/`、`runs/head-29422ad6a676/`、`runs/head-5c96e31287d0/` 是更早历史轮次，
 另见 §2A 的精确提交 carrier 复跑、§2B 的历史修复工作树矩阵、§2C 的历史精确提交矩阵、§2D 的
-`1381e99` 基准工作树矩阵、§2E 的 `4702ffa` 精确提交矩阵与 §2F 的本轮 `a642b59` 矩阵。
+`1381e99` 基准工作树矩阵、§2E 的 `4702ffa` 精确提交矩阵、§2F 的上一轮 `a642b59` 矩阵与
+§2G 的本轮 `2ec1828` 矩阵。
 产品取料转账、claim 与调度结构在所有轮次之间没有变化；各轮只改取料候选生成与玩家文案。
 
 ## 2E. 该轮精确提交矩阵（`4702ffa`，干净 checkout）
@@ -142,7 +143,7 @@
 | 证据 | `runs/head-4702ffacfdd6/`，166 个文件，含每进程 `cmdline/stdout/stderr/exit/appdata`、`godot-version.txt`、`manifest.txt`（HEAD、父提交、工作树状态）、两档 GUI 各 6 张截图与 `README.md`；另有 `reverse-check/` 反向验证日志 |
 | 反向验证 | 在 `E:/UF-pr78-fair-storage` 上临时把候选生成恢复为稳定 ID 前缀扫描后重跑同一 `storage_scan`：67 个调度轮次内 carried 始终为 0、9 号仓库存仍为 2、无木板，`scan_fetched_from_reachable_tail` 等 6 条断言失败（`reverse-check/storage_scan_old_prefix_scan.stdout.log`、`.exit` = 1）；恢复修复代码后 24/24 |
 
-## 2F. 本轮精确提交矩阵（`a642b59`，干净 checkout）
+## 2F. 上一轮精确提交矩阵（`a642b59`，干净 checkout）
 
 | 项目 | 值 |
 | --- | --- |
