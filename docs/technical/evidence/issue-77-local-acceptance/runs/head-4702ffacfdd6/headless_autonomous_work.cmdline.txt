@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-scan-clean/godot res://scenes/dev/autonomous_work_test.tscn -- --uf-suite-id=headless_autonomous_work

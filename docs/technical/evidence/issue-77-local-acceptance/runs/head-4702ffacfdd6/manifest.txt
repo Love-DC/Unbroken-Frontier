@@ -1,0 +1,12 @@
+HEAD=4702ffacfdd689f9c862212154441039710f235a
+VERSION=4.7.2.stable.official.ed1daf0bf
+PARENTS=26d4841afd89c95e3ad31f2a7ecfdebff70ad055
+WORKTREE_STATUS_BEGIN
+?? docs/technical/evidence/issue-77-local-acceptance/runs/head-4702ffacfdd6/
+?? godot/scripts/dev/fixture_preflight_driver.gd.uid
+?? godot/scripts/dev/regression_result.gd.uid
+WORKTREE_STATUS_END
+FAILURES_BEGIN
+FAILED_SUITE=headless_ground_items
+FAILED_SUITE=headless_placement_legality
+FAILURES_END

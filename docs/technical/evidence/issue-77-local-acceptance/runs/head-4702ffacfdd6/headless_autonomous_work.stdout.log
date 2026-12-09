@@ -1,0 +1,83 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[WORK_FULL_CHECKS]
+[PASS] stable_ids_distinct ids=["worker-a", "worker-b"] duplicates=[]
+[PASS] defaults_both_jobs_off claims=0 A=M0/R0 B=M0/R0
+[PASS] defaults_nothing_happens planted=true immediate=3 ore=3 stateA=idle stateB=idle
+[PASS] mining_enable_accepted 
+[PASS] auto_mine_claimed claims=1 owner=worker-a job=mine
+[PASS] auto_mine_uses_path_and_vision path_active=true len=2 target=(2, 1)
+[PASS] auto_mine_produced ore=2 ground=1
+[PASS] auto_mine_keeps_claim_while_working worker-a
+[PASS] mining_disable_accepted 
+[PASS] disable_stops_running_job state=idle owner='' notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "mining disabled", "t": 1.93757766666666 }]
+[PASS] disable_blocks_new_claim {  }
+[PASS] research_fixture_ready { "ok": true, "id": "building:1", "error": "" }
+[PASS] auto_research_claimed claims=1 owner=worker-a tech=deep_drilling
+[PASS] auto_research_uses_path path_active=true len=2
+[PASS] auto_research_completed unlocked=true owner='' notes=[{ "id": "worker-a", "text": "no work available", "t": 0.006135 }, { "id": "worker-a", "text": "research complete", "t": 1.00963166666667 }]
+[PASS] priority_lower_number_wins research_owner=worker-a mining_owner=
+[PASS] priority_falls_back_to_mining mining_owner=worker-a
+[PASS] cost_beats_key_when_nearer near_owner=worker-a far_owner= cost=1.00
+[PASS] cost_orders_mining_and_research research_owner=worker-a mining_owner= cost=2.00
+[PASS] cost_prefers_cheaper_source_either_way mining_owner=worker-a research_owner= cost=0.00
+[PASS] priority_beats_cheaper_target research_owner=worker-a mining_owner=
+[PASS] cost_tie_falls_back_to_stable_key first=mine:4,2 second=mine:4,2
+[PASS] approach_cell_prefers_cheaper_path goal=(3, 6) want=(3, 6) owner=worker-a cost=4.00 (the first octile cell costs 5.00)
+[PASS] approach_probe_compares_costs calls=3 (a first-success search would stop at 1)
+[PASS] approach_probes_are_charged calls=3 samples=1 owner=worker-a
+[PASS] dispatch_path_calls_bounded calls=11 samples=11 cap=12 claims=2
+[PASS] claimed_targets_cost_no_path_calls first_calls=1 second_calls=0 claims=1
+[PASS] unreachable_candidate_keeps_reason claims=0 calls=4 notes=[{ "id": "worker-a", "text": "no work available", "t": 0.006219 }, { "id": "worker-a", "text": "unreachable: target_blocked: dynamic", "t": 0.783331 }]
+[PASS] ranking_incomplete_after_partial_measure planted=10 samples=6 unmeasured=4 incomplete=1 note='ranking incomplete: path call budget exhausted'
+[PASS] assigned_keeps_ranking_incomplete claims=1 state=moving to work cost=1.41 ranking='ranking incomplete: path call budget exhausted'
+[PASS] partial_ranking_stats_explicit reason='ranking incomplete: path call budget exhausted' calls=6 cap=12
+[PASS] single_claim_single_worker claims=1 owner=worker-a other_auto=false
+[PASS] no_duplicate_claim_on_retry { "mine:3,1": "worker-a" }
+[PASS] stale_memory_claims_then_releases cleared=true memory=2 claimed=true released=true notes=[{ "id": "worker-a", "text": "no work available", "t": 0.012363 }, { "id": "worker-a", "text": "ore target is no longer minable: memory refreshed", "t": 0.81609066666667 }]
+[PASS] stale_target_not_retried retried=false failures=1
+[PASS] fog_ore_not_scheduled planted=true memory_ore=0 claims=0
+[PASS] live_ore_not_read_behind_fog live_remaining=5
+[PASS] manual_move_overrides_auto auto_before=true moved=true owner='' state=manual moving
+[PASS] manual_mining_overrides_auto research_before=true mined=true job=mine
+[PASS] manual_research_overrides_auto mining_before=true ordered={ "ok": true, "tile": (9, 2), "error": "" } job=research
+[PASS] pause_no_dispatch claims=0 moved=0.0000
+[PASS] pause_no_progress progress=0.000000 state=idle
+[PASS] pause_resume_dispatches owner=worker-a
+[PASS] wall_fixture_ready bench={ "ok": true, "id": "building:1", "error": "" } memory_ore=1
+[PASS] mine_path_around_wall owner=worker-a len=7 walkable=true hits_wall=false tiles=[(1, 1), (2, 0), (3, -1), (4, -1), (5, -1), (6, -1), (6, 0)]
+[PASS] research_path_around_wall owner=worker-a len=9 walkable=true tiles=[(1, 1), (2, 2), (3, 3), (4, 3), (5, 3), (6, 3), (7, 2), (8, 2), (9, 2)]
+[PASS] dynamic_block_replans_or_stops blocked=true replans=0 failure='target_blocked: dynamic' active=false walkable=false
+[PASS] path_failure_stops_work claimed=1 mine_owner=true blocked=true released=true state=idle
+[PASS] path_failure_keeps_reason notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.776193 }]
+[PASS] path_failure_no_remote_ore ore=4->4 ground=0->0
+[PASS] remote_commit_refused working=true ore=4->4 failures=1 state=moving to work notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "not adjacent to the ore tile", "t": 1.130827 }]
+[PASS] research_path_failure_stops_work bench=true claimed=1 tech_owner=true blocked=true released=true
+[PASS] research_path_failure_no_progress seconds=0.000->0.000 notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.72621966666667 }]
+[PASS] manual_path_failure_stops_work ordered=true owner=true blocked=true released=true state=idle
+[PASS] manual_path_failure_keeps_reason notes=[{ "id": "worker-a", "text": "no work available", "t": 0.00579 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.71172166666667 }]
+[PASS] manual_path_failure_no_ore ore=4->4 ground=0->0
+[PASS] manual_research_path_failure_stops_work ok=true owner=true blocked=true released=true
+[PASS] manual_research_path_failure_keeps_reason notes=[{ "id": "worker-a", "text": "no work available", "t": 0.0069 }, { "id": "worker-a", "text": "work stopped: target_blocked: dynamic", "t": 0.76764866666667 }]
+[PASS] manual_research_path_failure_no_progress seconds=0.000->0.000
+[PASS] manual_mining_reserves_target ordered=true manualA=true owner=worker-a claims=1 autoB=false
+[PASS] manual_mining_no_double_claim second=false owner=worker-a manualB=false
+[PASS] manual_target_released_for_auto freed=true owner=worker-b
+[PASS] manual_research_reserves_target ok=true owner=worker-a claims=1
+[PASS] manual_research_released_for_auto freed=true owner=worker-b
+[PASS] manual_preempts_auto claimed=1 auto_before=true ordered=true owner=worker-a stateB=idle
+[PASS] offscreen_work_completes ore=6->5 pinned=1 keys=["0,0"] after_jump=["0,0"] worker_chunk_active=true
+[PASS] pin_released_after_work pinned=0 worker_chunk_active=false
+[PASS] save_writes_work_settings version=5.0 A/M=1 B/R=2
+[PASS] new_slot_starts_off A/M=0 B/R=0
+[PASS] slot_isolation A/M=1 B/R=2 B/M=0
+[PASS] other_slot_keeps_its_own_settings B/M=3 A/M=0
+[PASS] legacy_v3_defaults_off ok=true A/M=0 B/R=0 absent=true
+[PASS] legacy_v1_migrated loaded=true version=5.0 B/M=1 legacy_field=false
+[PASS] invalid_settings_fail_closed ok=false error=work_settings is invalid: work_settings.profiles is not an object unchanged=true
+[PASS] recover_after_rejected_load ok=true A/M=1
+
+[WORK_RESULT] ok=true passed=75/75 mode=full
+[WORK_REPORT] user://autonomous_work_report.json
+[UF_SUITE_RESULT] suite=headless_autonomous_work total=75 passed=75 failed=0 ok=true

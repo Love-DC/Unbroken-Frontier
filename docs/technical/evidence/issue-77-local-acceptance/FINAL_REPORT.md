@@ -65,22 +65,25 @@
 | **新增：物流失效负向** | `logistics_negative` 31/31，exit 0；storage 拒绝扣料 / fetch 路线失效 / 持料后 workshop 路线失效，均可恢复且不丢料 |
 | **本轮新增：多仓库取料** | `multi_storage` 17/17，exit 0；近仓路线阻断后真实调度改走远仓，近仓库存不变、远仓只扣 1、恰好 1 木板、守恒、claim 释放、failed-target 为 0 |
 | **本轮新增：殖民者详情文案** | `colonist_label` 7/7，exit 0；选中殖民者卡片显示「正在为 木工作坊 取原料」与「正在 木工作坊 加工」，不是泛化 Walking/Working |
+| **本轮新增：仓库候选轮转** | `storage_scan` 24/24，exit 0；9 个有料仓库、前 8 个交互格阻断，多轮真实调度后从第 9 个取料并产出 1 板；原 8 仓库存不变、可达仓只扣 1、failed-target 为 0、每轮寻路 ≤ 12 次、候选上限仍为 8 |
 | 真实 GUI：建造、右键开单、工人取料、地面木板、搬运回库、HUD 生产行 | 1280×720 30/30、900×600 30/30，viewport 与请求一致；storage 种子保持为 1 |
 | 相关既有回归 | storage 85、haul 31、cargo 49、build 66、building_research 201、persistence 178、food 88、rest 83、autonomous_work 75、player_hud 43、simulation_clock 27、work_identity 120、readability 69、art_scene 60，全部 exit 0 |
 
 多个口径必须区分，不能互相替代：
 
-1. **本轮完整矩阵**：从 `1381e99` 建立的 `E:/UF-pr78-multistorage` 工作树，含本轮多仓库取料
-   修复、HUD 文案修复与新增测试（即随后新提交的内容）；证据在 `runs/head-1381e99a243b/`。
-2. 历史精确提交矩阵：`d4abb1c` 的干净 checkout `E:/UF-pr78-final-d4`，证据在
+1. **本轮完整矩阵**：`4702ffa` 的干净 checkout `E:/UF-pr78-scan-clean`（测试前 `git status`
+   为空），含本轮仓库候选轮转修复与 `storage_scan` 新测试；证据在 `runs/head-4702ffacfdd6/`。
+2. 上一轮基准工作树矩阵：从 `1381e99` 建立的 `E:/UF-pr78-multistorage` 工作树（含多仓库会取料
+   修复、HUD 文案修复与新增测试）；证据在 `runs/head-1381e99a243b/`。
+3. 历史精确提交矩阵：`d4abb1c` 的干净 checkout `E:/UF-pr78-final-d4`，证据在
    `runs/head-d4abb1c3195f/`。
-3. 历史修复工作树：`E:/UF-pr78-hud-logistics` 的 `9dda82c` 工作树，证据在 `runs/head-9dda82c61b8b/`。
-4. 精确提交复跑：`E:/UF-pr78-final-b49` 的干净 `b49dadb` checkout 上只验证 carrier 两进程，
+4. 历史修复工作树：`E:/UF-pr78-hud-logistics` 的 `9dda82c` 工作树，证据在 `runs/head-9dda82c61b8b/`。
+5. 精确提交复跑：`E:/UF-pr78-final-b49` 的干净 `b49dadb` checkout 上只验证 carrier 两进程，
    证据在 `runs/head-b49dadbdaca3/`。
-5. 更早历史矩阵：`E:/UF-pr78-carrier-recovery` 上以 `5c96e31` 为基准，证据在
+6. 更早历史矩阵：`E:/UF-pr78-carrier-recovery` 上以 `5c96e31` 为基准，证据在
    `runs/head-5c96e31287d0/`。
 
-本节表格中所有数字都来自本轮 `1381e99` 基准工作树的完整矩阵；上述历史轮次仅用于追溯。
+本节表格中所有数字都来自本轮 `4702ffa` 干净 checkout 的完整矩阵；上述历史轮次仅用于追溯。
 
 ### 新增 carrier 跨进程测试覆盖
 
@@ -111,25 +114,37 @@
 4. **本轮：殖民者详情文案**：`PlayerText.job_label()` 为 `produce_fetch` 与 `produce` 增加本地化
    文案，分别显示「正在为 %s 取原料」「正在 %s 加工」（另有英文/繁体/法文）；选中殖民者卡片不再
    落到泛化的 `Walking` / `Working`。新增 `colonist_label` 7/7 验证两条腿的实际 HUD 文本。
+5. **本轮：仓库候选饥饿修复**：`MAX_PRODUCTION_CANDIDATES`（8）小于殖民地可能的仓库数量，而候选
+   直接取自稳定 ID 排序，于是前 8 个仓库被阻断时每轮都重复测量同一批不可达目标，第 9 个可达仓库
+   永远不进候选，生产永久停滞。新增 `_storages_in_pass_order()`：每轮调度把仓库列表按数量轮转
+   一位后再套 8 条上限。候选上限、每轮路径预算、每殖民者寻路次数、真实路径测量、`produce:<workshop>`
+   唯一 claim 全部不变，也没有按 ID 永久排除任何仓库；完整轮转一圈即让每个仓库都成为首候选，
+   因此“某轮候选全不可达”的下一轮会继续检查尚未检查的仓库。新增 `storage_scan` 24 条断言
+   （9 个有料仓库、前 8 个交互格阻断、第 9 个可达，多轮真实调度后取料并产出，原 8 仓库存不变、
+   可达仓只扣实际取出量、恰好 1 板、无重复/丢失、claim 释放、failed-target 未被耗尽、每轮寻路
+   调用仍 ≤ 现有限制、候选上限仍为 8）。反向验证：临时恢复稳定 ID 前缀扫描后，同一测试 67 个
+   调度轮次仍未取到料（carried=0、无木板），6 条断言失败；恢复后 24/24。
 
 精确提交验证细节见 `runs/head-b49dadbdaca3/README.md`：干净 checkout 初次直接启动两个测试时，
 因缺少 Godot 生成的翻译二进制与 `.godot/imported` 贴图资源而失败（原始日志保留在
 `attempt-1-no-import/`）；按此前完整验收的同一方式执行一次标准资源导入后，两进程分别为
 14/14 与 21/21、exit 0。未修改测试期望、测试代码或生产代码，资源导入不是第三个测试用例。
 
-完整矩阵与复跑方式见 `LOCAL_ACCEPTANCE.md`。**本轮完整矩阵的实际测试 HEAD 基准是 `1381e99`**
-（工作树含本轮尚未提交的多仓库取料修复、文案修复与新增测试），原始日志、逐进程命令/
-stdout/stderr/exit/APPDATA 与两档 GUI 各 6 张截图在 `runs/head-1381e99a243b/`（`README.md`
-为索引）。历史精确提交矩阵在 `runs/head-d4abb1c3195f/`；历史修复工作树矩阵在
-`runs/head-9dda82c61b8b/`；更早历史矩阵在 `runs/head-5c96e31287d0/`；干净 checkout 的
-carrier 复跑证据在 `runs/head-b49dadbdaca3/`。各轮次不互相冒充。
+完整矩阵与复跑方式见 `LOCAL_ACCEPTANCE.md`。**本轮完整矩阵的实际测试 HEAD 是 `4702ffa`**
+（`E:/UF-pr78-scan-clean` 干净 checkout，测试前 `git status --porcelain` 为空，Godot
+`4.7.2.stable.official.ed1daf0bf`），原始日志、逐进程命令/stdout/stderr/exit/APPDATA 与两档 GUI
+各 6 张截图在 `runs/head-4702ffacfdd6/`（`README.md` 为索引，`reverse-check/` 保存反向验证日志）。
+上一轮 `1381e99` 基准工作树矩阵在 `runs/head-1381e99a243b/`；历史精确提交矩阵在
+`runs/head-d4abb1c3195f/`；历史修复工作树矩阵在 `runs/head-9dda82c61b8b/`；更早历史矩阵在
+`runs/head-5c96e31287d0/`；干净 checkout 的 carrier 复跑证据在 `runs/head-b49dadbdaca3/`。
+各轮次不互相冒充。
 
 ## 5. 遗留问题
 
 1. **既有基线红（非本分支引入）**
    - `headless_ground_items`：48/51，3 条 chunk 兼容性断言（`compat_v1_additive_load` / `v2_migrate_load` / `v3_migrate_load`）。
    - `headless_placement_legality`：17/25，8 条本地化错误文案断言（Issue #52 基线）。
-   - 本轮在 `1381e99` 基准工作树上再次得到完全相同的 48/51 与 17/25；三条 `ground_items` 失败断言与八条 `placement_legality` 失败名称都与 `runs/head-d4abb1c3195f/`、`runs/head-9dda82c61b8b/` 逐项一致。父提交 `c0dacf5` 上用同一 Godot 4.7.2 与独立 APPDATA 的对照日志见 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`。本轮原始失败日志在 `runs/head-1381e99a243b/`，不是新增失败，也没有隐去。
+   - 本轮在 `4702ffa` 干净 checkout 上再次得到完全相同的 48/51 与 17/25；三条 `ground_items` 失败断言与八条 `placement_legality` 失败名称都与 `runs/head-1381e99a243b/`、`runs/head-d4abb1c3195f/`、`runs/head-9dda82c61b8b/` 逐项一致。父提交 `c0dacf5` 上用同一 Godot 4.7.2 与独立 APPDATA 的对照日志见 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`。本轮原始失败日志在 `runs/head-4702ffacfdd6/`，不是新增失败，也没有隐去。
 2. **既有 import 期解析错误**：`power_grid.gd` 三个 `BuildingTypes` 静态方法缺失；不属于本切片，`main` 同样存在，import 退出码仍为 0。本轮 `runs/head-1381e99a243b/import.stderr.log` 同样保留这些错误，所有测试仍通过。
 3. **HUD 900×600 既有重叠**：殖民者条与左上「建造 / 殖民者・工作」按钮重叠，`main` 上同样存在（PR #71 验收截图一致），本切片未改动。
 4. **视觉细节**：木板图标是生成式占位（12×12，与既有木料/植物/浆果同风格），且可能被选中环或工人精灵部分遮挡；`gui_plank_is_painted` 断言保证它确实被绘制在可见地面上。

@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-scan-clean/godot res://scenes/dev/haul_test.tscn -- --uf-suite-id=headless_haul

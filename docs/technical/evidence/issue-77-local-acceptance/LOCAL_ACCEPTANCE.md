@@ -9,22 +9,24 @@
 | --- | --- |
 | Godot | `4.7.2.stable.official.ed1daf0bf`（`D:/工具/Godot_v4.7.2-stable_win64_console.exe`） |
 | 基线 | `origin/main` = `c0dacf5c4838b441abddaefabef8f8e48f1cf32c` |
-| **实际测试 HEAD（本轮完整矩阵）** | `1381e99a243b4cb1a78a11e40cfb268e1ef3e614`，隔离 worktree `E:/UF-pr78-multistorage`，工作树含本轮多仓库取料修复、HUD 文案修复与新增测试（即随后新提交的内容） |
+| **实际测试 HEAD（本轮完整矩阵）** | `4702ffacfdd689f9c862212154441039710f235a`，干净 worktree `E:/UF-pr78-scan-clean`，测试前 `git status --porcelain` 为空；见 §2E 与 `runs/head-4702ffacfdd6/` |
+| 历史基准工作树 HEAD | `1381e99a243b4cb1a78a11e40cfb268e1ef3e614`，隔离 worktree `E:/UF-pr78-multistorage`，工作树含多仓库取料修复、HUD 文案修复与新增测试（即随后新提交的内容） |
 | 历史精确提交矩阵 HEAD | `d4abb1c3195f2070d4ebc05ae7c25bf098029f56`，`E:/UF-pr78-final-d4` 干净 checkout 完整矩阵 |
 | 历史修复工作树 HEAD | `9dda82c61b8becb8672e2227563ae1c43559343c`，`E:/UF-pr78-hud-logistics` 工作树含随后成为 `d4abb1c` 的 HUD 状态修复与新测试改动 |
 | 历史完整矩阵 HEAD | `5c96e31287d0c8c64bcb37b576d26e97c846bc90`，证据见 `runs/head-5c96e31287d0/` |
 | 历史精确提交验证 HEAD | `b49dadbdaca39c10addaff97f7c12f497ffb2f9a`，全新隔离 worktree，测试前 `git status --porcelain` 为空，仅重跑两个 carrier 进程 |
-| 父提交 | `1381e99` 的父提交为 `d4abb1c3195f2070d4ebc05ae7c25bf098029f56`；更早基线父提交 `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
+| 父提交 | `4702ffa` 的父提交为 `26d4841afd89c95e3ad31f2a7ecfdebff70ad055`；`1381e99` 的父提交为 `d4abb1c3195f2070d4ebc05ae7c25bf098029f56`；更早基线父提交 `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
 | 驱动 | `godot/scripts/dev/production_driver.gd` + `godot/scenes/dev/production_test.tscn` |
 | 一键复跑 | `bash docs/technical/evidence/issue-77-local-acceptance/run_acceptance.sh` |
 
-**本轮**每个进程的 `*.cmdline.txt` / `*.exit` / `*.stdout.log` / `*.stderr.log` / `*.appdata.txt`
-都在 `runs/head-1381e99a243b/` 下；`manifest.txt` 记录 HEAD、父提交与工作树状态。历史精确提交
-矩阵在 `runs/head-d4abb1c3195f/`（含 `README.md`），历史修复工作树矩阵在 `runs/head-9dda82c61b8b/`，
-更早完整矩阵在 `runs/head-5c96e31287d0/`，父提交对照在 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`，
+**本轮**（`4702ffa`）每个进程的 `*.cmdline.txt` / `*.exit` / `*.stdout.log` / `*.stderr.log` /
+`*.appdata.txt` 都在 `runs/head-4702ffacfdd6/` 下；`manifest.txt` 记录 HEAD、父提交与工作树状态。
+上一轮 `1381e99` 的证据在 `runs/head-1381e99a243b/`，历史精确提交矩阵在 `runs/head-d4abb1c3195f/`
+（含 `README.md`），历史修复工作树矩阵在 `runs/head-9dda82c61b8b/`，更早完整矩阵在
+`runs/head-5c96e31287d0/`，父提交对照在 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`，
 精确提交 `b49dadb` 的干净 checkout 验证证据在 `runs/head-b49dadbdaca3/`，均未被覆盖。
 
-## 2. 矩阵与结果（本轮 `1381e99` 基准工作树完整重跑）
+## 2. 矩阵与结果（历史 `1381e99` 基准工作树完整重跑）
 
 | 套件 | 命令要点 | 结果 |
 | --- | --- | --- |
@@ -118,8 +120,23 @@
 | 反向验证 | 临时把取料候选恢复为“只选最近仓库”后，`multi_storage` 从 17/17 降为 11/17（6 条失败：工人不取料、无木板）；恢复修复后回到 17/17，证明测试覆盖真实缺陷 |
 
 `runs/head-c79408f08f9b/`、`runs/head-29422ad6a676/`、`runs/head-5c96e31287d0/` 是更早历史轮次，
-另见 §2A 的精确提交 carrier 复跑、§2B 的历史修复工作树矩阵与 §2C 的历史精确提交矩阵；本轮结果见 §2D。
-产品取料转账、claim 与调度结构在所有轮次之间没有变化；本轮只改取料候选生成与玩家文案。
+另见 §2A 的精确提交 carrier 复跑、§2B 的历史修复工作树矩阵、§2C 的历史精确提交矩阵、§2D 的
+`1381e99` 基准工作树矩阵与 §2E 的本轮精确提交矩阵。
+产品取料转账、claim 与调度结构在所有轮次之间没有变化；各轮只改取料候选生成与玩家文案。
+
+## 2E. 本轮精确提交矩阵（`4702ffa`，干净 checkout）
+
+| 项目 | 值 |
+| --- | --- |
+| worktree | `E:/UF-pr78-scan-clean`，detached HEAD = `4702ffacfdd689f9c862212154441039710f235a` |
+| 父提交 | `26d4841afd89c95e3ad31f2a7ecfdebff70ad055`（上一轮多仓库取料修复） |
+| 测试前状态 | `git status --porcelain` 为空（worktree 刚建立，未做任何改动） |
+| 运行方式 | `UF_ISOLATION_ROOT=E:/UF-PR-Validation/uf78-scan-iso bash docs/technical/evidence/issue-77-local-acceptance/run_acceptance.sh`，完整矩阵；脚本内 `uf_import` 生成翻译二进制与 `.godot/imported`，不算测试用例，也不改测试期望 |
+| 该轮改动 | `colony_exploration.gd` 新增 `_storages_in_pass_order()`：取料候选每轮按仓库数轮转一位再套 8 条上限；`work_dispatch_stats()` 增加只读字段 `production_candidate_cap`；`production_driver.gd` 新增 `storage_scan` 24 条断言并接入验收脚本。claim key、库存所有权、取料转账顺序、存档 schema、调度器与路径预算均未改 |
+| 该轮结果 | `production_full` 138/138、prepare/verify 3/3 与 7/7、carrier 14/14 与 21/21、`status_one_log` 16/16、`logistics_negative` 31/31、`multi_storage` 17/17、**`storage_scan` 24/24**、`colonist_label` 7/7、两档 GUI 各 30/30、14 个相关回归套件全部 exit 0 |
+| 基线红 | `headless_ground_items` **48/51**（exit 2）、`headless_placement_legality` **17/25**（exit 2）；失败断言与 `runs/head-1381e99a243b/`、`runs/head-d4abb1c3195f/`、`runs/head-9dda82c61b8b/` 及父提交对照逐项一致，本轮无新增失败，未改测试期望 |
+| 证据 | `runs/head-4702ffacfdd6/`，166 个文件，含每进程 `cmdline/stdout/stderr/exit/appdata`、`godot-version.txt`、`manifest.txt`（HEAD、父提交、工作树状态）、两档 GUI 各 6 张截图与 `README.md`；另有 `reverse-check/` 反向验证日志 |
+| 反向验证 | 在 `E:/UF-pr78-fair-storage` 上临时把候选生成恢复为稳定 ID 前缀扫描后重跑同一 `storage_scan`：67 个调度轮次内 carried 始终为 0、9 号仓库存仍为 2、无木板，`scan_fetched_from_reachable_tail` 等 6 条断言失败（`reverse-check/storage_scan_old_prefix_scan.stdout.log`、`.exit` = 1）；恢复修复代码后 24/24 |
 
 ## 3. `production_full` 覆盖的 138 条断言
 
@@ -171,6 +188,18 @@
 从 17/17 变为 11/17，确认它覆盖真实缺陷。`colonist_label` 直接读取 HUD 的 `_colonist_text()`，
 文案经本地化表翻译，四种语言均提供词条。
 
+## 3D. 仓库候选轮转（本轮新增）
+
+| 套件 | 断言数 | 关键实测事实 |
+| --- | --- | --- |
+| `storage_scan` | 24 | 1 个工坊 + 9 个各 2 根原木的完工仓库；按稳定 ID 排序后前 8 个仓库只阻断其唯一交互格（`find_path` 真实返回 `target_blocked`），第 9 个保持可达。真实调度第 1 轮必然拿不到料（该轮窗口正好不含第 9 仓），随后窗口每轮轮转一位；实测 9 个调度轮次后 carried=1、9 号仓 2→1、8 个不可达仓仍各 2、failed-target=0、无物品丢失；再恰好产出 1 块木板，总量守恒（18 根原木 → 17 根 + 1 板），claim 释放 |
+| `storage_scan`（预算） | 同上 | `max_pass_calls=12` 未超 `path_budget=12`；`max_path_attempts=6`、`path_budget=12`、`production_candidate_cap=8` 三条上限均与修复前一致；`debug_failures_for("produce:<workshop>")` 全程 0，未被不可达候选消耗 |
+
+`storage_scan` 只用 `debug_block_tile` 阻断交互格，取料、行走、加工与 claim 全是真实调度路径；
+没有伪造 cargo、没有第二套物流，也没有放宽候选上限或路径预算。反向验证（临时恢复稳定 ID 前缀扫描）
+在同一场景下 67 个调度轮次仍未取到料（carried=0、9 号仓 2、无木板），6 条断言失败，确认该测试
+覆盖真实缺陷。
+
 ## 4. 已知红（基线一致，非本切片引入）
 
 | 套件 | 本分支 | 父提交 `c0dacf5` | 说明 |
@@ -182,8 +211,9 @@
 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`（父提交 `c0dacf5` 上的同两条套件输出）。
 历史 `9dda82c` 完整矩阵得到 48/51 与 17/25，原始日志在 `runs/head-9dda82c61b8b/`；
 历史 `d4abb1c` 干净 checkout 完整重跑同样得到 48/51 与 17/25，原始日志在 `runs/head-d4abb1c3195f/`；
-**本轮 `1381e99` 基准工作树完整矩阵再次得到 48/51 与 17/25**，三条 `ground_items` 失败断言
-与八条 `placement_legality` 失败名称都与历史轮次逐项一致，原始日志在 `runs/head-1381e99a243b/`。
+`1381e99` 基准工作树完整矩阵再次得到 48/51 与 17/25，原始日志在 `runs/head-1381e99a243b/`；
+**本轮 `4702ffa` 干净 checkout 完整矩阵仍是 48/51 与 17/25**，三条 `ground_items` 失败断言
+与八条 `placement_legality` 失败名称都与历史轮次逐项一致，原始日志在 `runs/head-4702ffacfdd6/`。
 各轮都没有新增失败，也没有把基线红写成全绿。
 
 ## 5. 截图
@@ -207,4 +237,4 @@ bash docs/technical/evidence/issue-77-local-acceptance/run_acceptance.sh
 uf_gui / uf_finalize`，每个进程独立 `APPDATA`，证据目录按 `head-<sha>` 命名。全新 checkout 必须先
 执行 `uf_import`（或等价的 `godot --headless --path godot --import`）生成翻译与贴图资源，否则测试
 会在脚本预加载阶段失败；这与 carrier 逻辑无关。本轮脚本内已包含 `uf_import`，见
-`runs/head-d4abb1c3195f/import.*`；退出码 0，全部测试正常完成。
+`runs/head-4702ffacfdd6/import.*`；退出码 0，全部测试正常完成。
