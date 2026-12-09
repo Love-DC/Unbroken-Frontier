@@ -9,6 +9,11 @@ extends Node
 ##   carrier_prepare / carrier_verify
 ##            two-process regression where Colonist1 holds the input and the
 ##            higher-priority-ordered Colonist0 must not take the produce job
+##   status_one_log
+##            one real log drives the HUD through fetch, carry and work states
+##   logistics_negative
+##            storage refusal/unreachable and unreachable-workshop, each must
+##            keep the log and let the order recover afterwards
 ##   gui      real windowed mouse/keyboard walkthrough with screenshots
 ##
 ## The invariant is the same sum the storage slice uses, extended by the one
@@ -27,9 +32,12 @@ const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
+const Text = preload("res://scripts/ui/player_text.gd")
 
 const SLOT: String = "mvp05b_production"
 const CARRIER_SLOT: String = "mvp05b_carrier_recovery"
+const STATUS_SLOT: String = "mvp05b_status_one_log"
+const NEGATIVE_SLOT: String = "mvp05b_logistics_negative"
 const CARRIER: String = "Colonist0"
 const SECOND: String = "Colonist1"
 const SEED: int = 10
@@ -54,7 +62,7 @@ var _shot_prefix: String = ""
 var _requested_window: Vector2i = Vector2i.ZERO
 var _report: Dictionary = {"checks": {}, "ok": false}
 const GUI_PILE: int = 14
-const GUI_STORAGE_SEED: int = 4
+const GUI_STORAGE_SEED: int = 1
 var _transform_checks: int = 0
 
 
@@ -82,6 +90,10 @@ func _dispatch() -> void:
 			await _run_carrier_prepare()
 		"carrier_verify":
 			await _run_carrier_verify()
+		"status_one_log":
+			await _run_status_one_log()
+		"logistics_negative":
+			await _run_logistics_negative()
 		"gui":
 			await _run_gui()
 		_:
@@ -958,6 +970,266 @@ func _run_carrier_verify() -> void:
 		"carried=%d" % int(_controller.call("carried_count_of", CARRIER)))
 
 
+# -------------------------------------------------------- status / logistics
+
+## One crate log only: the HUD must follow the carrier, not the empty crate.
+func _run_status_one_log() -> void:
+	_check("status_world_started", await _prepare_world(STATUS_SLOT), "fresh world")
+	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage: String = _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("status_buildings_placed", workshop != "" and storage != "", "%s / %s" % [workshop, storage])
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("command_set_production", workshop, true)
+	_check("status_order_on", bool(colony.call("production_enabled", workshop)))
+	_check("status_seed_is_exactly_one",
+		int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)) == 1,
+		str(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)))
+	var fetched: bool = await _wait_until(func() -> bool:
+		return int(_controller.call("carried_count_of", CARRIER)) == 1, 2400)
+	_check("status_one_log_fetched_by_real_work", fetched,
+		"carried=%d stored=%d" % [int(_controller.call("carried_count_of", CARRIER)),
+			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG))])
+	_check("status_storage_empty_after_fetch",
+		int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)) == 0)
+	var waiting_word: String = tr("waiting for %s") % Text.item_name(ItemTypesScript.ID_WOOD_LOG)
+	var sites: String = _hud_sites_text()
+	_check("status_report_not_waiting_for_input_after_fetch",
+		str(_report_row().get("status", "")) != "waiting for input", JSON.stringify(_report_row()))
+	_check("status_hud_not_waiting_for_wood_after_fetch",
+		not sites.contains(waiting_word), sites.replace("\n", " | "))
+	# The carrier is walking the produce leg: the report must say so even though
+	# the crate is empty and the colonist has not started the clock yet.
+	var carrying: bool = await _wait_until(func() -> bool:
+		return str(_report_row().get("status", "")) == "carrying input", 2400)
+	var row: Dictionary = _report_row()
+	_check("status_reports_carrying_input", carrying, JSON.stringify(row))
+	_check("status_carrier_derived_from_cargo", str(row.get("carrier", "")) == CARRIER,
+		JSON.stringify(row))
+	sites = _hud_sites_text()
+	_check("status_hud_shows_carrying_input", sites.contains(tr("carrying input")),
+		sites.replace("\n", " | "))
+	var working_word: String = tr("working %.1f/%.1fs").split(" ")[0]
+	var working: bool = await _wait_until(func() -> bool:
+		var report: Dictionary = _report_row()
+		return str(report.get("status", "")) == "working" \
+			and float(report.get("progress", 0.0)) > 0.0, 3600)
+	row = _report_row()
+	_check("status_reports_working_with_progress", working, JSON.stringify(row))
+	sites = _hud_sites_text()
+	_check("status_hud_shows_working", sites.contains(working_word), sites.replace("\n", " | "))
+	var produced: bool = await _wait_until(func() -> bool:
+		return int(_plank_total()) == 1, 3600)
+	_check("status_one_log_produced_one_plank", produced, "planks=%d" % int(_plank_total()))
+	var totals: Dictionary = _totals()
+	_check("status_one_log_consumed_exactly_once", int(totals["total"]) == 0,
+		JSON.stringify(totals))
+	_check("status_one_log_conserved", int(totals["total"]) + int(_plank_total()) == 1,
+		"logs=%d planks=%d" % [int(totals["total"]), int(_plank_total())])
+
+
+## Three targeted negative cases. None of them fakes cargo: either the real
+## scheduler hands out the leg first, or the real fetch has already committed.
+func _run_logistics_negative() -> void:
+	await _negative_storage_refusal()
+	await _negative_storage_unreachable()
+	await _negative_workshop_unreachable()
+
+
+## A: storage refuses the removal before the first transfer commits.
+func _negative_storage_refusal() -> void:
+	_check("neg_storage_refusal_world_started", await _prepare_world(NEGATIVE_SLOT), "fresh world")
+	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage: String = _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("neg_storage_refusal_buildings_placed",
+		workshop != "" and storage != "", "%s / %s" % [workshop, storage])
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("command_set_production", workshop, true)
+	_controller.call("debug_inject_transfer_fault", "produce_storage")
+	var assigned: bool = await _wait_until(func() -> bool:
+		return str(_controller.call("debug_claim_owner", "produce:%s" % workshop)) != "", 1200)
+	_check("neg_storage_refusal_claim_assigned", assigned)
+	await _wait_frames(240)
+	_controller.call("debug_clear_transfer_fault")
+	var key: String = "produce:%s" % workshop
+	var totals: Dictionary = _totals()
+	_check("neg_storage_refusal_log_stays_in_storage",
+		int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)) == 1 \
+			and int(_controller.call("carried_count_of", CARRIER)) == 0,
+		"stored=%d carried=%d" % [
+			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)),
+			int(_controller.call("carried_count_of", CARRIER))])
+	_check("neg_storage_refusal_no_plank", int(_plank_total()) == 0)
+	_check("neg_storage_refusal_conserved", int(totals["total"]) == 1, JSON.stringify(totals))
+	var owner: String = str(_controller.call("debug_claim_owner", key))
+	# A transient refusal may immediately be retried by the same live worker;
+	# that is not a stale claim. It must either be released or still be on a
+	# real production leg, and it must be fully free once the unit completes.
+	_check("neg_storage_refusal_claim_is_not_stale",
+		owner == "" or (owner == CARRIER
+			and _is_produce_kind(str(_controller.call("colonist_work_kind", 0)))), owner)
+	_check("neg_storage_refusal_not_permanently_blocked",
+		int(_controller.call("debug_failures_for", key)) < 3,
+		str(_controller.call("debug_failures_for", key)))
+	var recovered: bool = await _wait_until(func() -> bool:
+		return int(_plank_total()) == 1, 3600)
+	_check("neg_storage_refusal_recovers_after_fault_clear", recovered,
+		"planks=%d" % int(_plank_total()))
+	var after: Dictionary = _totals()
+	_check("neg_storage_refusal_recovery_conserved",
+		int(after["total"]) + int(_plank_total()) == 1, JSON.stringify(after))
+	_check("neg_storage_refusal_claim_released_after_recovery",
+		str(_controller.call("debug_claim_owner", key)) == "",
+		str(_controller.call("debug_claim_owner", key)))
+
+
+## A (continued): the fetch leg exists, then the route to the crate is cut.
+func _negative_storage_unreachable() -> void:
+	_check("neg_storage_unreachable_world_started", await _prepare_world(NEGATIVE_SLOT), "fresh world")
+	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage: String = _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("neg_storage_unreachable_buildings_placed",
+		workshop != "" and storage != "", "%s / %s" % [workshop, storage])
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("command_set_production", workshop, true)
+	var assigned: bool = await _wait_until(func() -> bool:
+		return str(_controller.call("colonist_work_kind", 0)) == "produce_fetch" \
+			and str(_controller.call("debug_claim_owner", "produce:%s" % workshop)) != "", 1200)
+	_check("neg_storage_unreachable_real_fetch_assigned", assigned)
+	_controller.call("set_simulation_paused", true)
+	var tiles: Array = _site_tiles(colony.call("building_interact_tile", storage))
+	_block_site(tiles)
+	_teleport_worker_away(0)
+	_controller.call("set_simulation_paused", false)
+	var released: bool = await _wait_work_released(workshop, 900)
+	_check("neg_storage_unreachable_releases_claim", released)
+	_check("neg_storage_unreachable_log_stays_in_storage",
+		int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)) == 1 \
+			and int(_controller.call("carried_count_of", CARRIER)) == 0,
+		"stored=%d carried=%d" % [
+			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)),
+			int(_controller.call("carried_count_of", CARRIER))])
+	_check("neg_storage_unreachable_no_plank", int(_plank_total()) == 0)
+	var totals: Dictionary = _totals()
+	_check("neg_storage_unreachable_conserved", int(totals["total"]) == 1, JSON.stringify(totals))
+	_check("neg_storage_unreachable_not_permanently_blocked",
+		int(_controller.call("debug_failures_for", "produce:%s" % workshop)) < 3,
+		str(_controller.call("debug_failures_for", "produce:%s" % workshop)))
+	_unblock_site(tiles)
+	_controller.call("debug_dispatch_now")
+	var recovered: bool = await _wait_until(func() -> bool:
+		return int(_plank_total()) == 1, 3600)
+	_check("neg_storage_unreachable_recovers_after_route_returns", recovered,
+		"planks=%d" % int(_plank_total()))
+	var after: Dictionary = _totals()
+	_check("neg_storage_unreachable_recovery_conserved",
+		int(after["total"]) + int(_plank_total()) == 1, JSON.stringify(after))
+
+
+## B: the log is already in cargo, then the bench route becomes unreachable.
+func _negative_workshop_unreachable() -> void:
+	_check("neg_workshop_unreachable_world_started", await _prepare_world(NEGATIVE_SLOT), "fresh world")
+	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage: String = _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("neg_workshop_unreachable_buildings_placed",
+		workshop != "" and storage != "", "%s / %s" % [workshop, storage])
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("command_set_production", workshop, true)
+	var carrying: bool = await _wait_until(func() -> bool:
+		return int(_controller.call("carried_count_of", CARRIER)) == 1 \
+			and str(_report_row().get("status", "")) == "carrying input", 2400)
+	_check("neg_workshop_unreachable_real_cargo_taken", carrying, JSON.stringify(_report_row()))
+	_controller.call("set_simulation_paused", true)
+	var tiles: Array = _site_tiles(colony.call("building_interact_tile", workshop))
+	_block_site(tiles)
+	_teleport_worker_away(0)
+	_controller.call("set_simulation_paused", false)
+	var released: bool = await _wait_work_released(workshop, 900)
+	_check("neg_workshop_unreachable_releases_claim", released)
+	_check("neg_workshop_unreachable_cargo_keeps_the_log",
+		int(_controller.call("carried_count_of", CARRIER)) == 1,
+		"carried=%d" % int(_controller.call("carried_count_of", CARRIER)))
+	_check("neg_workshop_unreachable_no_plank", int(_plank_total()) == 0)
+	var totals: Dictionary = _totals()
+	_check("neg_workshop_unreachable_conserved", int(totals["total"]) == 1, JSON.stringify(totals))
+	_check("neg_workshop_unreachable_not_permanently_blocked",
+		int(_controller.call("debug_failures_for", "produce:%s" % workshop)) < 3,
+		str(_controller.call("debug_failures_for", "produce:%s" % workshop)))
+	_unblock_site(tiles)
+	_controller.call("debug_dispatch_now")
+	var recovered: bool = await _wait_until(func() -> bool:
+		return int(_plank_total()) == 1, 3600)
+	_check("neg_workshop_unreachable_recovers_after_route_returns", recovered,
+		"planks=%d" % int(_plank_total()))
+	var after: Dictionary = _totals()
+	_check("neg_workshop_unreachable_cargo_consumed_once",
+		int(_controller.call("carried_count_of", CARRIER)) == 0
+			and int(after["total"]) == 0 and int(_plank_total()) == 1,
+		"%s planks=%d" % [JSON.stringify(after), int(_plank_total())])
+
+
+func _report_row() -> Dictionary:
+	var rows: Array = _controller.call("production_report") as Array
+	if rows.is_empty():
+		return {}
+	return rows[0] as Dictionary
+
+
+func _hud_sites_text() -> String:
+	var hud: Object = _controller.get_node_or_null("HUD") as Object
+	if hud == null:
+		return ""
+	if hud.has_method("refresh_now"):
+		hud.call("refresh_now")
+	return str(hud.call("_sites_text"))
+
+
+func _site_tiles(tile: Vector2i) -> Array:
+	var out: Array = [tile]
+	for offset in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
+			Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1)]:
+		out.append(tile + offset)
+	return out
+
+
+func _block_site(tiles: Array) -> void:
+	for tile_v in tiles:
+		_controller.call("debug_block_tile", tile_v)
+
+
+func _unblock_site(tiles: Array) -> void:
+	for tile_v in tiles:
+		_controller.call("debug_unblock_tile", tile_v)
+
+
+func _teleport_worker_away(index: int) -> void:
+	# Keep the command so this is a route failure, not a cancelled order.
+	_controller.call("debug_move_colonist_keep_work", index,
+		ExplorationScript.tile_center_world(Vector2i(2, 2)))
+
+
+func _wait_work_released(workshop: String, frames: int) -> bool:
+	var key: String = "produce:%s" % workshop
+	return await _wait_until(func() -> bool:
+		return str(_controller.call("debug_claim_owner", key)) == "" \
+			and str(_controller.call("colonist_work_kind", 0)) == "", frames)
+
+
 func _is_produce_kind(kind: String) -> bool:
 	return kind == "produce" or kind == "produce_fetch"
 
@@ -1109,6 +1381,27 @@ func _run_gui() -> void:
 		"carried=%d" % int(_controller.call("carried_count_of", CARRIER)))
 	await _focus(_interact_tile(workshop))
 	await _shot("04_worker_carrying_log_to_workshop")
+	# With exactly one seeded log the crate is empty while the carrier walks.
+	# The old input_stored-first HUD called this "waiting for wood".
+	var carrying_row: Dictionary = _report_row()
+	var carrying_sites: String = str(hud.call("_sites_text"))
+	var waiting_word: String = tr("waiting for %s") % Text.item_name(ItemTypesScript.ID_WOOD_LOG)
+	_check("gui_hud_not_waiting_for_wood_while_carrying",
+		str(carrying_row.get("status", "")) != "waiting for input" \
+			and not carrying_sites.contains(waiting_word),
+		carrying_sites.replace("\n", " | "))
+	var carrying_status: bool = await _wait_until(func() -> bool:
+		return str(_report_row().get("status", "")) == "carrying input", 900)
+	_check("gui_hud_shows_carrying_input", carrying_status,
+		str(hud.call("_sites_text")).replace("\n", " | "))
+	var working_word: String = tr("working %.1f/%.1fs").split(" ")[0]
+	var gui_working: bool = await _wait_until(func() -> bool:
+		var report: Dictionary = _report_row()
+		return str(report.get("status", "")) == "working" \
+			and float(report.get("progress", 0.0)) > 0.0, 2400)
+	_check("gui_hud_shows_working_progress",
+		gui_working and str(hud.call("_sites_text")).contains(working_word),
+		str(hud.call("_sites_text")).replace("\n", " | "))
 	var produced: bool = await _wait_until(func() -> bool:
 		return int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) >= 1, 5400)
 	_check("gui_plank_produced", produced, "planks=%d" % int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)))

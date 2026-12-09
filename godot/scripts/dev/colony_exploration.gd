@@ -5129,19 +5129,30 @@ func production_report() -> Array:
 		var worker: String = _production_actor_of(workshop, "produce")
 		var fetching: String = _production_actor_of(workshop, "produce_fetch")
 		var working: bool = false
-		if worker != "":
+		var carrier: String = _production_carrier_of(worker, input_item, input_count)
+		if worker != "" and carrier == worker:
 			var node: Object = _colonist_by_id(worker)
 			working = node != null and bool(node.call("is_working"))
+		var holder: String = ""
+		if carrier == "" and input_item != "":
+			holder = _production_holder_of(input_item, input_count)
 		var status: String = "not finished"
 		if complete:
 			if not enabled:
 				status = "order off"
-			elif working:
-				status = "working"
+			elif input_item == "" or input_count <= 0:
+				status = "no recipe"
+			elif carrier != "":
+				# `is_working()` is false while the carrier is still walking, so
+				# this distinguishes "carrying to the bench" from "at the bench".
+				status = "working" if working else "carrying input"
 			elif fetching != "":
 				status = "fetching input"
-			elif input_item == "":
-				status = "no recipe"
+			elif worker != "" or holder != "" \
+					or int(colony.call("storage_total_all", input_item)) >= input_count:
+				# The log may already be on somebody's back, or in a crate with
+				# nobody assigned. Neither case is "waiting for wood".
+				status = "waiting for worker"
 			else:
 				status = "waiting for input"
 		out.append({
@@ -5154,6 +5165,7 @@ func production_report() -> Array:
 			"worker": worker,
 			"working": working,
 			"fetching": fetching,
+			"carrier": carrier,
 			"input_item": input_item,
 			"input_count": input_count,
 			"input_stored": int(colony.call("storage_total_all", input_item)) if input_item != "" else 0,
@@ -5177,6 +5189,37 @@ func _production_actor_of(workshop: String, kind: String) -> String:
 		if str(node.get("work_building_id")) != workshop:
 			continue
 		return str(node.get("stable_id"))
+	return ""
+
+
+## The colonist assigned to the produce leg who is actually carrying this
+## workshop's input. Cargo is a durable ledger, so it is the authority here;
+## the work assignment tells us which workshop that load belongs to.
+func _production_carrier_of(worker: String, input_item: String, input_count: int) -> String:
+	if worker == "" or input_item == "" or input_count <= 0 or colony == null:
+		return ""
+	var cargo: Dictionary = colony.call("cargo_of", worker)
+	if str(cargo.get("item_type_id", "")) != input_item:
+		return ""
+	if int(cargo.get("count", 0)) < input_count:
+		return ""
+	return worker
+
+
+## Any colonist holding the recipe input, even before the scheduler has handed
+## out the produce leg. Used only to avoid claiming "waiting for input" while a
+## real log is already on somebody's back.
+func _production_holder_of(input_item: String, input_count: int) -> String:
+	if colony == null or input_item == "" or input_count <= 0:
+		return ""
+	for colonist in _colonists:
+		if colonist == null or not is_instance_valid(colonist):
+			continue
+		var id: String = str((colonist as Object).get("stable_id"))
+		var cargo: Dictionary = colony.call("cargo_of", id)
+		if str(cargo.get("item_type_id", "")) == input_item \
+				and int(cargo.get("count", 0)) >= input_count:
+			return id
 	return ""
 
 

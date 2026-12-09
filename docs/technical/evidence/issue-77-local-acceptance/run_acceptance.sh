@@ -49,6 +49,10 @@ uf_raw carrier_verify carrier_recovery --headless --path "$W/godot" \
 uf_report_raw carrier_prepare
 uf_report_raw carrier_verify
 
+# Derived HUD status across a single real log, and invalid/unreachable logistics.
+uf_suite status_one_log       res://scenes/dev/production_test.tscn --uf-production-mode=status_one_log
+uf_suite logistics_negative   res://scenes/dev/production_test.tscn --uf-production-mode=logistics_negative
+
 # --- real GUI ---------------------------------------------------------------
 mkdir -p "$EV/gui_1280x720/shots" "$EV/gui_900x600/shots"
 uf_gui gui_1280x720 1280x720 res://scenes/dev/production_test.tscn --uf-production-mode=gui

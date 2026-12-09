@@ -1,0 +1,1 @@
+--path E:/UF-pr78-hud-logistics/godot --windowed --resolution 1280x720 --position 0,0 res://scenes/dev/production_test.tscn -- --uf-hud-window=1280x720 --uf-hud-shot-prefix=E:/UF-pr78-hud-logistics/docs/technical/evidence/issue-77-local-acceptance/runs/head-9dda82c61b8b/gui_1280x720/shots/issue77_ --uf-production-mode=gui --uf-suite-id=gui_1280x720

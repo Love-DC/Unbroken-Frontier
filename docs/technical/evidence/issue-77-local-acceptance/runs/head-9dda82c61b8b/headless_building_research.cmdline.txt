@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-hud-logistics/godot res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a --uf-suite-id=headless_building_research

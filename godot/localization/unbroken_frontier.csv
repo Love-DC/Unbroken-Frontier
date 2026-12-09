@@ -269,6 +269,10 @@ order off,order off,订单关闭,訂單關閉,ordre arrêté
 not finished,not finished,尚未完工,尚未完工,pas terminé
 waiting for %s,waiting for %s,等待 %s,等待 %s,en attente de %s
 working %.1f/%.1fs,working %.1f/%.1fs,加工中 %.1f/%.1f 秒,加工中 %.1f/%.1f 秒,en cours %.1f/%.1f s
+fetching input,fetching input,正在取料,正在取料,récupération de l'entrée
+carrying input,carrying input,携带原料前往工作坊,攜帶原料前往工作坊,transport de l'entrée
+waiting for worker,waiting for worker,等待工人,等待工人,en attente d'un ouvrier
+no recipe,no recipe,没有可用配方,沒有可用配方,aucune recette
 That workshop is not finished yet,That workshop is not finished yet,该工作坊尚未完工,該工作坊尚未完工,Cet atelier n'est pas encore terminé
 not a production building,not a production building,这不是生产设施,這不是生產設施,Ce n'est pas un bâtiment de production
 the workshop order is paused,the workshop order is paused,工作坊订单已暂停,工作坊訂單已暫停,l'ordre de l'atelier est suspendu

@@ -1,0 +1,4 @@
+HEAD=9dda82c61b8becb8672e2227563ae1c43559343c
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-pr78-hud-logistics/docs/technical/evidence/issue-77-local-acceptance/runs/head-9dda82c61b8b
+ISOLATION=E:/UF-PR-Validation/uf77-iso-222726-151

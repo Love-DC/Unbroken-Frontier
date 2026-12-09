@@ -9,16 +9,17 @@
 | --- | --- |
 | Godot | `4.7.2.stable.official.ed1daf0bf`（`D:/工具/Godot_v4.7.2-stable_win64_console.exe`） |
 | 基线 | `origin/main` = `c0dacf5c4838b441abddaefabef8f8e48f1cf32c` |
-| 实际测试 HEAD（完整矩阵） | `5c96e31287d0c8c64bcb37b576d26e97c846bc90`，工作树含当时尚未提交的新增测试驱动改动，生产代码未变 |
+| 实际测试 HEAD（本轮完整矩阵） | `9dda82c61b8becb8672e2227563ae1c43559343c`，`E:/UF-pr78-hud-logistics` 工作树含本轮 HUD 状态修复、新测试与验收改动；取料/加工/claim/carrier 逻辑未变 |
+| 历史完整矩阵 HEAD | `5c96e31287d0c8c64bcb37b576d26e97c846bc90`，证据见 `runs/head-5c96e31287d0/` |
 | 精确提交验证 HEAD | `b49dadbdaca39c10addaff97f7c12f497ffb2f9a`，全新隔离 worktree，测试前 `git status --porcelain` 为空，仅重跑两个 carrier 进程 |
 | 父提交 | `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
 | 驱动 | `godot/scripts/dev/production_driver.gd` + `godot/scenes/dev/production_test.tscn` |
 | 一键复跑 | `bash docs/technical/evidence/issue-77-local-acceptance/run_acceptance.sh` |
 
-每个进程的 `*.cmdline.txt` / `*.exit` / `*.stdout.log` / `*.stderr.log` / `*.appdata.txt`
-都在 `runs/head-5c96e31287d0/` 下；`manifest.txt` 记录 HEAD、父提交与工作树状态。父提交对照运行在
-`runs/head-5c96e31287d0/baseline-c0dacf5-current/`。精确提交 `b49dadb` 的干净 checkout 验证证据在
-`runs/head-b49dadbdaca3/`，不覆盖上述历史证据。
+本轮每个进程的 `*.cmdline.txt` / `*.exit` / `*.stdout.log` / `*.stderr.log` / `*.appdata.txt`
+都在 `runs/head-9dda82c61b8b/` 下；`manifest.txt` 记录 HEAD、父提交与工作树状态。历史完整矩阵在
+`runs/head-5c96e31287d0/`，父提交对照在 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`，
+精确提交 `b49dadb` 的干净 checkout 验证证据在 `runs/head-b49dadbdaca3/`，均未被覆盖。
 
 ## 2. 矩阵与结果
 
@@ -29,8 +30,10 @@
 | `production_verify` | `--uf-production-mode=verify --uf-autoload-save --uf-save-slot=mvp05b_production` | **7/7**，exit 0 |
 | `carrier_prepare` | `--uf-production-mode=carrier_prepare --uf-save-slot=mvp05b_carrier_recovery` | **14/14**，exit 0 |
 | `carrier_verify` | `--uf-production-mode=carrier_verify --uf-autoload-save --uf-save-slot=mvp05b_carrier_recovery` | **21/21**，exit 0 |
-| `gui_1280x720` | `--windowed --resolution 1280x720 --uf-production-mode=gui` | **27/27**，exit 0，viewport 1280×720 |
-| `gui_900x600` | `--windowed --resolution 900x600 --uf-production-mode=gui` | **27/27**，exit 0，viewport 900×600 |
+| `status_one_log` | `--uf-production-mode=status_one_log` | **16/16**，exit 0 |
+| `logistics_negative` | `--uf-production-mode=logistics_negative` | **31/31**，exit 0 |
+| `gui_1280x720` | `--windowed --resolution 1280x720 --uf-production-mode=gui` | **30/30**，exit 0，viewport 1280×720 |
+| `gui_900x600` | `--windowed --resolution 900x600 --uf-production-mode=gui` | **30/30**，exit 0，viewport 900×600 |
 | `headless_storage` | `--uf-storage-mode=full` | 85/85 |
 | `headless_haul` | 默认 full | 31/31 |
 | `headless_cargo` | 默认 unit | 49/49 |
@@ -71,8 +74,22 @@
 （`setup_import.*`，`exit=0`，不是测试用例），再做上述两进程验证并全绿。没有修改测试期望、
 测试代码或生产代码。
 
-`runs/head-c79408f08f9b/` 与 `runs/head-29422ad6a676/` 是历史轮次，保留用于追溯；
-完整矩阵的实际结果为 `runs/head-5c96e31287d0/`；精确提交验证见 §2A。产品代码在所有轮次之间没有变化。
+## 2B. 本轮修复后的完整矩阵（`9dda82c` 工作树）
+
+| 项目 | 值 |
+| --- | --- |
+| worktree | `E:/UF-pr78-hud-logistics`，HEAD `9dda82c61b8becb8672e2227563ae1c43559343c` |
+| 工作树内容 | 含本轮 HUD 状态修复、两个新测试模式、GUI 种子调整与验收脚本改动；取料/加工/claim/carrier 逻辑未改 |
+| 证据 | `runs/head-9dda82c61b8b/`，含 `manifest.txt`、每进程命令/stdout/stderr/exit/APPDATA、两档 GUI 各 6 张截图 |
+| 新增结果 | `status_one_log` 16/16、`logistics_negative` 31/31，exit 均为 0 |
+| 基线红 | `headless_ground_items` 48/51、`headless_placement_legality` 17/25，与父提交对照一致，本轮无新增失败 |
+
+单次仓储种子改为 1 后，两档 GUI 各 30/30；GUI 中新增断言确认 cargo=1、storage=0 时 HUD 不显示
+“等待木材”，并在携带中与加工中分别显示对应状态。`carrier_prepare` 14/14 与 `carrier_verify`
+21/21 继续通过；未添加 `_assign_work()` guard，未改 carrier 过滤。
+
+`runs/head-c79408f08f9b/`、`runs/head-29422ad6a676/`、`runs/head-5c96e31287d0/` 是历史轮次，
+精确提交验证见 §2A，本轮结果见 §2B。产品取料/加工/claim 工作逻辑在所有轮次之间没有变化。
 
 ## 3. `production_full` 覆盖的 138 条断言
 
@@ -98,7 +115,19 @@
 | `carrier_prepare` | 14 | 两人 production 优先级均为 1；`Colonist0` 先于 `Colonist1`；`Colonist0` 用真实移动命令保持忙碌；`Colonist1` 真实从 storage 取走 1 个 `wood.log`；保存时 `Colonist0` cargo=0、`Colonist1` cargo=1、storage=0、claim=`Colonist1`、failed-target=0、原木总量=1、木板总量=0 |
 | `carrier_verify` | 21 | 新进程读档后订单/cargo/优先级恢复，初始 claim 为空（无旧 claim 依赖）；`Colonist0` 被先评估但未领取 produce，`Colonist1` 重新获得 claim 并完成生产；failed-target 全程保持 0；最终原木 0、木板 1、总量守恒；`Colonist0` 始终 cargo=0 |
 
-测试直接复用现有只读接口 `debug_failures_for("produce:<id>")` 与 `debug_claim_owner()`，未为失败计数新增调试框架。实测未触发生产代码修改：`_measure_candidates()` 的 carrier 过滤在跨进程读档边界下有效。该结果与 §2A 在精确提交 `b49dadb` 干净 checkout 上的复跑一致。
+测试直接复用现有只读接口 `debug_failures_for("produce:<id>")` 与 `debug_claim_owner()`，未为失败计数新增调试框架。实测未触发生产代码修改：`_measure_candidates()` 的 carrier 过滤在跨进程读档边界下有效。该结果与 §2A 在精确提交 `b49dadb` 干净 checkout 上的复跑一致，本轮再次全绿。
+
+## 3B. 单原木状态与物流负向测试（本轮新增）
+
+| 套件 | 断言数 | 关键实测事实 |
+| --- | --- | --- |
+| `status_one_log` | 16 | 完成 storage/workshop 后只放 1 根原木；真实调度取料后 cargo=1、storage=0；`production_report().status` 不返回 `waiting for input`，HUD 不显示“等待木材”；随后依次观察到 `carrying input`、`working` 且进度 > 0；最终原木 0、木板 1、总量守恒 |
+| `logistics_negative` | 31 | ① `produce_storage` 拒绝扣料：原木仍 1、cargo=0、无木板、claim 不陈旧、failed-target<3、清除故障后产出 1 板；② fetch 路线被动态阻挡且工人保持工作离开站点：claim 释放、原木仍在 storage、无木板、恢复路线后产出；③ 持料后 workshop 路线被阻挡：cargo 仍 1、无木板、claim 释放、恢复后该 cargo 恰好产出 1 板 |
+
+三组负向场景都通过现有 `debug_inject_transfer_fault` / `debug_block_tile` /
+`debug_move_colonist_keep_work` / `debug_dispatch_now` 完成，没有引入新的通用故障注入系统，
+也没有伪造 cargo。`production_report()` 与 HUD 现在都从派生的 `status` 读取，
+`carrier / worker / fetching / input_stored` 仍保留供既有断言使用。
 
 ## 4. 已知红（基线一致，非本切片引入）
 
@@ -107,9 +136,10 @@
 | `headless_ground_items` | 48/51 | 48/51 | 3 条 chunk 兼容性断言，基线一致 |
 | `headless_placement_legality` | 17/25 | 17/25 | 8 条本地化错误文案断言（Issue #52 基线） |
 
-本轮父提交列在同一 Godot 4.7.2 环境下重新实测，失败断言与 PR HEAD 一一对应。原始日志：
+父提交列在同一 Godot 4.7.2 环境下重新实测，失败断言与 PR HEAD 一一对应。对照日志：
 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`（父提交 `c0dacf5` 上的同两条套件输出）。
-本轮没有新增失败。
+本轮 `9dda82c` 完整矩阵再次得到 48/51 与 17/25，原始日志在 `runs/head-9dda82c61b8b/`；
+没有新增失败。
 
 ## 5. 截图
 
