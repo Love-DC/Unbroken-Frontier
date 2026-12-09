@@ -4,7 +4,7 @@
 **状态：建立中；整体产品基线 v1.0 已批准；本索引按 2026-12-08 的 main 实现刷新，仍有多个系统仅完成最小切片。**  
 **上位设计：** [整体游戏设计基线](../game-design/overall-game-design.md)  
 **缺口审查：** [整体设计缺口审查与 SDD 推进路线](../game-design/design-gap-review-and-sdd-roadmap.md)  
-**战斗操作研究：** [《环世界》战斗操作研究与 UF 首版方案](../game-design/rimworld-combat-controls-research-and-uf-proposal.md)（GPT 提案；尚待用户确认）  
+**战斗与边境防御产品提案：** [前沿行动与威胁管理产品方案 v0.1](../game-design/frontier-operations-product-proposal-v0.1.md)（三个独立会话综合研究；GPT 提案，尚待用户确认）。竞品细节见[独立研究记录](../game-design/rimworld-combat-controls-research-and-uf-proposal.md)。  
 **生产流程：** [WORKFLOW.md](WORKFLOW.md)  
 **统一跟踪：** [Issue #12：完成系统 SDD 基线](https://github.com/Love-DC/Unbroken-Frontier/issues/12)  
 **首项实施：** [Issue #13：统一模拟时钟与 world_time 存档](https://github.com/Love-DC/Unbroken-Frontier/issues/13)  
