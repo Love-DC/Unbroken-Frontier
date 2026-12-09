@@ -2,7 +2,7 @@
 
 **状态：产品设计提案，等待用户审议；不是已批准规则。**  
 **关联：** [前沿行动与威胁管理产品方案 v0.1](frontier-operations-product-proposal-v0.1.md)、SDD-01、SDD-05、SDD-06、SDD-07。  
-**后续细化：** [战斗规则、伤情与成长结构提案 v0.3](frontier-combat-rules-injuries-and-progression-proposal-v0.3.md) —— 研究武器、伤情、技能、怪物目标与防御工程；仍为待审议提案。
+**后续细化：** [战斗规则、伤情与成长结构提案 v0.3](frontier-combat-rules-injuries-and-progression-proposal-v0.3.md) —— 研究武器、伤情、技能、怪物目标与防御工程；仍为待审议提案。  
 **研究基准：** 《环世界》（RimWorld）当前公开机制资料；访问日期 2026-12-10。
 
 ---
