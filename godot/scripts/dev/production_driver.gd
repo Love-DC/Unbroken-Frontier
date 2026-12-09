@@ -6,6 +6,9 @@ extends Node
 ##   full     deterministic headless suite (tables, ledger, real work, faults, saves)
 ##   prepare  build a stored world with a running order, save it, write expectations
 ##   verify   fresh process: --uf-autoload-save=<slot> reads that slot back
+##   carrier_prepare / carrier_verify
+##            two-process regression where Colonist1 holds the input and the
+##            higher-priority-ordered Colonist0 must not take the produce job
 ##   gui      real windowed mouse/keyboard walkthrough with screenshots
 ##
 ## The invariant is the same sum the storage slice uses, extended by the one
@@ -26,6 +29,7 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
 
 const SLOT: String = "mvp05b_production"
+const CARRIER_SLOT: String = "mvp05b_carrier_recovery"
 const CARRIER: String = "Colonist0"
 const SECOND: String = "Colonist1"
 const SEED: int = 10
@@ -33,6 +37,7 @@ const WORK_PERIOD: float = 0.12
 const SHOT_ZOOM: float = 5.0
 const RECIPE: String = RecipeTypesScript.RECIPE_PLANK
 const RESTART_REPORT_PATH: String = "user://mvp05b_production_restart_report.json"
+const CARRIER_REPORT_PATH: String = "user://mvp05b_carrier_recovery_report.json"
 
 ## Candidate origins, tried in order: world generation decides which tiles are
 ## buildable, so a fixed coordinate would make the suite depend on the seed.
@@ -73,6 +78,10 @@ func _dispatch() -> void:
 			await _run_prepare()
 		"verify":
 			await _run_verify()
+		"carrier_prepare":
+			await _run_carrier_prepare()
+		"carrier_verify":
+			await _run_carrier_verify()
 		"gui":
 			await _run_gui()
 		_:
@@ -757,6 +766,244 @@ func _run_verify() -> void:
 	_check("verify_planks_restored",
 		int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK))
 			== int(expected.get("planks", -1)))
+
+
+# ------------------------------------------- carrier recovery (issue #77 review)
+
+## Process A: keep the first stable id busy with real move orders while the
+## second colonist performs the real storage -> cargo fetch. Both colonists keep
+## production priority 1 the whole time, so after the restart the first stable
+## id is still evaluated before the carrier and must be filtered out.
+func _run_carrier_prepare() -> void:
+	_check("carrier_prepare_world_started", await _prepare_world(CARRIER_SLOT), "fresh world")
+	_check("carrier_prepare_two_colonists",
+		_colonist_id(0) == CARRIER and _colonist_id(1) == SECOND,
+		"%s / %s" % [_colonist_id(0), _colonist_id(1)])
+	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage: String = _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("carrier_prepare_buildings_placed", workshop != "" and storage != "",
+		"%s / %s" % [workshop, storage])
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_set_priority(SECOND, WorkSettingsScript.JOB_PRODUCTION, 1)
+	var rows: Array = _controller.call("work_report") as Array
+	_check("carrier_prepare_two_priorities_equal",
+		rows.size() >= 2 \
+			and int((rows[0] as Dictionary).get("production", -1)) == 1 \
+			and int((rows[1] as Dictionary).get("production", -1)) == 1,
+		str(rows))
+	_check("carrier_prepare_first_id_evaluated_first",
+		rows.size() >= 2 and str((rows[0] as Dictionary).get("id", "")) == CARRIER \
+			and str((rows[1] as Dictionary).get("id", "")) == SECOND,
+		str(rows))
+	# Occupy Colonist0 before the order can emit a fetch candidate. These are
+	# ordinary player move commands, not cargo edits or scheduler shortcuts.
+	_controller.call("select_colonist", 0)
+	var detours: Array = _detour_tiles(colony.call("building_interact_tile", storage))
+	_check("carrier_prepare_detour_tiles", detours.size() > 0, str(detours))
+	if detours.size() == 0:
+		return
+	_issue_detour(detours, 0)
+	_check("carrier_prepare_order_on",
+		bool((_controller.call("command_set_production", workshop, true) as Dictionary).get("ok", false)))
+	var fetched_by_second: bool = false
+	for i in 2400:
+		if i % 4 == 0:
+			_issue_detour(detours, i / 4)
+		await get_tree().process_frame
+		if int(_controller.call("carried_count_of", SECOND)) == 1:
+			fetched_by_second = true
+			break
+	_check("carrier_prepare_second_fetched_the_log", fetched_by_second,
+		"first=%d second=%d stored=%d" % [
+			int(_controller.call("carried_count_of", CARRIER)),
+			int(_controller.call("carried_count_of", SECOND)),
+			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG))])
+	_check("carrier_prepare_first_carries_nothing",
+		int(_controller.call("carried_count_of", CARRIER)) == 0,
+		"carried=%d" % int(_controller.call("carried_count_of", CARRIER)))
+	_check("carrier_prepare_storage_released_one_log",
+		int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)) == 0,
+		"stored=%d" % int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)))
+	var snapshot: Dictionary = _carrier_snapshot(workshop, storage)
+	_check("carrier_prepare_claim_held_by_second",
+		str(snapshot.get("claim_owner", "")) == SECOND, JSON.stringify(snapshot))
+	_check("carrier_prepare_failed_count_clean",
+		int(snapshot.get("failed", -1)) == 0, JSON.stringify(snapshot))
+	_check("carrier_prepare_one_log_no_plank",
+		int(snapshot.get("logs_total", -1)) == 1 \
+			and int(snapshot.get("planks_total", -1)) == 0, JSON.stringify(snapshot))
+	_check("carrier_prepare_save_ok", bool(_controller.call("save_slot", CARRIER_SLOT)),
+		str(_controller.call("last_save_error")))
+	_report["expected"] = snapshot
+	_write_report(CARRIER_REPORT_PATH + ".prepare")
+
+
+## Process B: a fresh Godot process loads the slot through the real autoload
+## entry. Simulation starts paused so the initial, pre-dispatch state can be
+## inspected before the scheduler gets a chance to rebuild any claim.
+func _run_carrier_verify() -> void:
+	_controller.call("set_simulation_paused", true)
+	var autoload: Dictionary = _controller.get("session_autoload_result")
+	_check("carrier_verify_autoload_ok", bool(autoload.get("ok", false)),
+		str(autoload.get("error", "")))
+	if not bool(autoload.get("ok", false)):
+		_controller.call("set_simulation_paused", false)
+		return
+	var expected: Dictionary = _read_report(CARRIER_REPORT_PATH + ".prepare").get("expected", {})
+	var workshop: String = str(expected.get("workshop", ""))
+	var storage: String = str(expected.get("storage", ""))
+	_check("carrier_verify_expected_available", workshop != "" and storage != "", str(expected))
+	if workshop == "" or storage == "":
+		_controller.call("set_simulation_paused", false)
+		return
+	var key: String = "produce:%s" % workshop
+	var colony: Object = _controller.call("colony_object")
+	_check("carrier_verify_order_restored",
+		bool(colony.call("production_enabled", workshop)) == bool(expected.get("enabled", false)))
+	var progress: float = float(colony.call("production_progress", workshop))
+	_check("carrier_verify_progress_restored",
+		progress >= float(expected.get("progress", 0.0)) - 0.001 \
+			and progress < RecipeTypesScript.seconds_of(RECIPE), str(progress))
+	var rows: Array = _controller.call("work_report") as Array
+	_check("carrier_verify_priorities_equal",
+		rows.size() >= 2 \
+			and int((rows[0] as Dictionary).get("production", -1)) == 1 \
+			and int((rows[1] as Dictionary).get("production", -1)) == 1,
+		str(rows))
+	_check("carrier_verify_first_id_evaluated_first",
+		rows.size() >= 2 and str((rows[0] as Dictionary).get("id", "")) == CARRIER \
+			and str((rows[1] as Dictionary).get("id", "")) == SECOND,
+		str(rows))
+	var second_cargo: Dictionary = colony.call("cargo_of", SECOND) as Dictionary
+	_check("carrier_verify_second_cargo_restored",
+		str(second_cargo.get("item_type_id", "")) == ItemTypesScript.ID_WOOD_LOG \
+			and int(second_cargo.get("count", 0)) == 1 \
+			and int(_controller.call("carried_count_of", SECOND)) == 1,
+		JSON.stringify(second_cargo))
+	_check("carrier_verify_first_cargo_empty",
+		int(_controller.call("carried_count_of", CARRIER)) == 0,
+		"carried=%d" % int(_controller.call("carried_count_of", CARRIER)))
+	_check("carrier_verify_storage_still_empty",
+		int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)) == 0,
+		"stored=%d" % int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)))
+	# Claims are transient. At this point one may exist only because the live
+	# scheduler already rebuilt it for the carrier on a production leg.
+	var initial_claim: String = str(_controller.call("debug_claim_owner", key))
+	_check("carrier_verify_no_stale_claim",
+		initial_claim == "" \
+			or (initial_claim == SECOND \
+				and _is_produce_kind(str(_controller.call("colonist_work_kind", 1)))),
+		"owner=%s" % initial_claim)
+	var failed_before: int = int(_controller.call("debug_failures_for", key))
+	_check("carrier_verify_failed_count_restored_clean",
+		failed_before == int(expected.get("failed", -1)),
+		"before=%d expected=%d" % [failed_before, int(expected.get("failed", -1))])
+	var initial_logs: int = int((_totals(ItemTypesScript.ID_WOOD_LOG))["total"])
+	var initial_planks: int = int((_totals(ItemTypesScript.ID_WOOD_PLANK))["total"])
+	var units_before: int = initial_logs + initial_planks
+	_check("carrier_verify_initial_conserved",
+		initial_logs == int(expected.get("logs_total", -1)) \
+			and initial_planks == int(expected.get("planks_total", -1)),
+		"logs=%d planks=%d expected=%s" % [initial_logs, initial_planks, JSON.stringify(expected)])
+	_controller.call("set_simulation_paused", false)
+	_controller.call("debug_dispatch_now")
+	var claim: String = str(_controller.call("debug_claim_owner", key))
+	_check("carrier_verify_second_reclaims_the_job",
+		claim == SECOND \
+			or _is_produce_kind(str(_controller.call("colonist_work_kind", 1))),
+		"owner=%s kind=%s" % [claim, str(_controller.call("colonist_work_kind", 1))])
+	_check("carrier_verify_first_did_not_take_the_job",
+		claim != CARRIER \
+			and not _is_produce_kind(str(_controller.call("colonist_work_kind", 0))),
+		"owner=%s kind=%s" % [claim, str(_controller.call("colonist_work_kind", 0))])
+	var saw_second_work: bool = claim == SECOND \
+		or _is_produce_kind(str(_controller.call("colonist_work_kind", 1)))
+	var failure_stayed_clean: bool = true
+	var first_stayed_idle: bool = true
+	var target_planks: int = initial_planks + 1
+	for i in 3600:
+		await get_tree().process_frame
+		if int(_controller.call("debug_failures_for", key)) != failed_before:
+			failure_stayed_clean = false
+			break
+		var owner: String = str(_controller.call("debug_claim_owner", key))
+		var first_kind: String = str(_controller.call("colonist_work_kind", 0))
+		if owner == CARRIER or _is_produce_kind(first_kind):
+			first_stayed_idle = false
+			break
+		if owner == SECOND or _is_produce_kind(str(_controller.call("colonist_work_kind", 1))):
+			saw_second_work = true
+		if int((_totals(ItemTypesScript.ID_WOOD_PLANK))["total"]) >= target_planks:
+			break
+	_check("carrier_verify_failed_count_never_increased", failure_stayed_clean,
+		"final=%d before=%d" % [int(_controller.call("debug_failures_for", key)), failed_before])
+	_check("carrier_verify_first_never_ran_produce", first_stayed_idle)
+	_check("carrier_verify_second_worked_the_job", saw_second_work)
+	var final_logs: int = int((_totals(ItemTypesScript.ID_WOOD_LOG))["total"])
+	var final_planks: int = int((_totals(ItemTypesScript.ID_WOOD_PLANK))["total"])
+	_check("carrier_verify_log_consumed_exactly_once",
+		final_logs == initial_logs - 1, "logs=%d expected=%d" % [final_logs, initial_logs - 1])
+	_check("carrier_verify_exactly_one_plank",
+		final_planks == target_planks, "planks=%d expected=%d" % [final_planks, target_planks])
+	_check("carrier_verify_conserved",
+		final_logs + final_planks == units_before,
+		"logs=%d planks=%d units=%d expected=%d" % [
+			final_logs, final_planks, final_logs + final_planks, units_before])
+	_check("carrier_verify_first_still_holds_nothing",
+		int(_controller.call("carried_count_of", CARRIER)) == 0,
+		"carried=%d" % int(_controller.call("carried_count_of", CARRIER)))
+
+
+func _is_produce_kind(kind: String) -> bool:
+	return kind == "produce" or kind == "produce_fetch"
+
+
+## A saved cargo owner is not part of the snapshot, so the only legal claim
+## after autoload is one rebuilt by the live carrier.
+func _carrier_snapshot(workshop: String, storage: String) -> Dictionary:
+	var colony: Object = _controller.call("colony_object")
+	var logs: Dictionary = _totals(ItemTypesScript.ID_WOOD_LOG)
+	var planks: Dictionary = _totals(ItemTypesScript.ID_WOOD_PLANK)
+	return {
+		"slot": CARRIER_SLOT, "workshop": workshop, "storage": storage,
+		"enabled": bool(colony.call("production_enabled", workshop)),
+		"progress": float(colony.call("production_progress", workshop)),
+		"stored_logs": int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)),
+		"carried_first": int(_controller.call("carried_count_of", CARRIER)),
+		"carried_second": int(_controller.call("carried_count_of", SECOND)),
+		"logs_total": int(logs["total"]), "planks_total": int(planks["total"]),
+		"claim_owner": str(_controller.call("debug_claim_owner", "produce:%s" % workshop)),
+		"failed": int(_controller.call("debug_failures_for", "produce:%s" % workshop)),
+	}
+
+
+func _detour_tiles(away_from: Vector2i) -> Array:
+	var candidates: Array[Vector2i] = [
+		Vector2i(2, 2), Vector2i(30, 30), Vector2i(2, 30), Vector2i(30, 2),
+		Vector2i(4, 24), Vector2i(24, 4),
+	]
+	var out: Array = []
+	for tile in candidates:
+		if not bool(_controller.call("is_tile_walkable", tile)):
+			continue
+		if absi(tile.x - away_from.x) + absi(tile.y - away_from.y) < 8:
+			continue
+		out.append(tile)
+	if out.is_empty():
+		out.append(_seed_tile_near(away_from))
+	return out
+
+
+func _issue_detour(tiles: Array, turn: int) -> bool:
+	for offset in tiles.size():
+		var tile: Vector2i = tiles[(turn + offset) % tiles.size()]
+		if bool(_controller.call("command_selected_move", ExplorationScript.tile_center_world(tile))):
+			return true
+	return false
 
 
 # ------------------------------------------------------------------- real GUI

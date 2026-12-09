@@ -1,17 +1,28 @@
 #!/usr/bin/env bash
 # MVP-05-B local acceptance (Issue #77): wood workshop, plank, production work.
 set -u
-source "E:/UF-PR-Validation/ux02-helpers.sh"
+source "${UF_HELPERS:-E:/UF-PR-Validation/ux02-helpers.sh}"
 
-W="E:/UF-PR-Validation/uf77"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+W="$(cd "$HERE/../../../.." && pwd -W)"
 EV="$W/docs/technical/evidence/issue-77-local-acceptance/runs/head-$(git -C "$W" rev-parse --short=12 HEAD)"
-ISO="E:/UF-PR-Validation/uf77-iso-$(date +%H%M%S)"
+ISO="${UF_ISOLATION_ROOT:-E:/UF-PR-Validation/uf77-iso}-$(date +%H%M%S)-$$"
 UF_SHOT_PREFIX="issue77"
 uf_init "$W" "$EV" "$ISO"
 git -C "$W" rev-parse HEAD > "$EV/head.txt"
 "$BIN" --version > "$EV/godot-version.txt" 2>&1
 UF_HEAD="$(git -C "$W" rev-parse HEAD)"
 UF_VERSION="$(cat "$EV/godot-version.txt")"
+
+uf_report_raw() {
+  local name="$1"
+  local summary
+  summary="$(uf_summary "$name")"
+  printf '%-42s %s\n' "$name" "$summary"
+  if [[ "$summary" != PASS* ]]; then
+    printf 'FAILED_SUITE=%s\n' "$name" >> "$UF_EV/failures.txt"
+  fi
+}
 
 uf_import
 
@@ -24,6 +35,19 @@ uf_raw production_prepare production_restart --headless --path "$W/godot" \
 uf_raw production_verify production_restart --headless --path "$W/godot" \
   res://scenes/dev/production_test.tscn -- --uf-production-mode=verify --uf-autoload-save \
   --uf-save-slot=mvp05b_production --uf-suite-id=production_verify
+uf_report_raw production_prepare
+uf_report_raw production_verify
+
+# Non-first carrier: real storage -> cargo on Colonist1, then a fresh process
+# where the earlier stable id is evaluated first but must not take the job.
+uf_raw carrier_prepare carrier_recovery --headless --path "$W/godot" \
+  res://scenes/dev/production_test.tscn -- --uf-production-mode=carrier_prepare \
+  --uf-save-slot=mvp05b_carrier_recovery --uf-suite-id=carrier_prepare
+uf_raw carrier_verify carrier_recovery --headless --path "$W/godot" \
+  res://scenes/dev/production_test.tscn -- --uf-production-mode=carrier_verify \
+  --uf-autoload-save --uf-save-slot=mvp05b_carrier_recovery --uf-suite-id=carrier_verify
+uf_report_raw carrier_prepare
+uf_report_raw carrier_verify
 
 # --- real GUI ---------------------------------------------------------------
 mkdir -p "$EV/gui_1280x720/shots" "$EV/gui_900x600/shots"

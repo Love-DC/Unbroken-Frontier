@@ -7,9 +7,10 @@
 | Issue | #77（MVP-05B 木材加工与真实木板产出），父 Issue #55 |
 | 分支 | `feat/issue-77-mvp05b-wood-plank` |
 | 基线 | `origin/main` = `c0dacf5c4838b441abddaefabef8f8e48f1cf32c` |
-| 实际测试 HEAD | `29422ad6a676f731d6bc82ebde992ef1faeaa5c1` |
+| 实际测试 HEAD | `5c96e31287d0c8c64bcb37b576d26e97c846bc90`（本轮测试工作树含下述新增测试改动，生产代码未变） |
+| 父提交 | `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
 | Godot | `4.7.2.stable.official.ed1daf0bf` |
-| 结果 | 新增 `production_full` 138/138、跨进程 3/3 & 7/7、两档 GUI 各 27/27；16 个相关回归全绿；仅 2 个基线红保持不变（见 §5） |
+| 结果 | `production_full` 138/138；原有跨进程 3/3 & 7/7；新增 carrier 跨进程 14/14 & 21/21；两档 GUI 各 27/27；17 个相关回归中 15 个全绿、2 个既有基线红（见 §5），无新增失败 |
 
 代码提交：
 
@@ -17,6 +18,7 @@
 | --- | --- |
 | `c79408f` | 实现：物品 / 配方 / 建筑 / 工作身份 / schema 7 / 生产工作流 / HUD / 本地化 / 验收驱动 |
 | `29422ad` | 登记表期望随 Architect 功能分类新增一行而更新（测试侧，非产品逻辑） |
+| 本轮 | 新增非首位 carrier 的跨进程回归测试与验收脚本；**未修改任何生产代码** |
 
 ## 2. 按 Issue #77 Scope 逐条交付
 
@@ -52,18 +54,27 @@
 | 生产循环、暂停/恢复、故障注入、双人争用、回库 | 60 条 |
 | 同进程存档往返 | 9 条 |
 | 保存 → 退出 → 新进程读档 | `production_prepare` 3/3 + `production_verify` 7/7 |
-| 真实 GUI：建造、右键开单、工人取料、地面木板、搬运回库、HUD 生产行 | 1280×720 27/27、900×600 27/27 |
+| **新增：非首位 carrier 跨进程恢复** | `carrier_prepare` 14/14 + `carrier_verify` 21/21，均 exit 0 |
+| 真实 GUI：建造、右键开单、工人取料、地面木板、搬运回库、HUD 生产行 | 1280×720 27/27、900×600 27/27，viewport 与请求一致 |
 | 相关既有回归 | storage 85、haul 31、cargo 49、build 66、building_research 201、persistence 178、food 88、rest 83、autonomous_work 75、player_hud 43、simulation_clock 27、work_identity 120、readability 69、art_scene 60，全部 exit 0 |
 
+### 新增 carrier 跨进程测试覆盖
+
+`godot/scripts/dev/production_driver.gd` 的 `carrier_prepare` / `carrier_verify`：
+
+- 进程 A 在全新隔离 slot 中真实放置仓库与工坊，通过普通玩家移动命令占用 `Colonist0`，让 `Colonist1` 在两人 production 优先级同为 1 时真实地从仓库取走 1 个 `wood.log` 入 cargo；保存前断言 `Colonist0` cargo 为空、storage 已减少、claim 归 `Colonist1`、失败计数为 0、物品总量守恒。
+- 进程 B 用 `--uf-autoload-save --uf-save-slot=mvp05b_carrier_recovery` 在新的 Godot 进程读档；先暂停模拟检查初始状态，再恢复调度。断言订单与 cargo 恢复、两人优先级相同且 stable ID 顺序为 `Colonist0` → `Colonist1`、旧 claim 未从存档 restored、`Colonist0` 从未领取或执行 `produce`、目标 failed-target 计数全程不增加、`Colonist1` 重新获得工作并恰好消耗 1 个原木产出 1 个木板、地面/cargo/storage/delivered 总量守恒。
+- 实测结果：现有 `_measure_candidates()` 中的 carrier 过滤在该跨进程边界下有效；未修改 `_assign_work()`、调度器或任何生产代码。
+
 完整矩阵与复跑方式见 `LOCAL_ACCEPTANCE.md`；原始日志与截图在
-`runs/head-29422ad6a676/`（含两档 GUI 各 6 张截图）。
+`runs/head-5c96e31287d0/`（含两档 GUI 各 6 张截图）。
 
 ## 5. 遗留问题
 
 1. **既有基线红（非本分支引入）**
-   - `headless_ground_items`：48/51，3 条 chunk 兼容性断言。
-   - `headless_placement_legality`：17/25，本地化错误文案与断言期望不一致（Issue #52 基线）。
-   - 父提交 `c0dacf5` 上完全一致，对照日志见 `runs/head-29422ad6a676/baseline-c0dacf5/`。
+   - `headless_ground_items`：48/51，3 条 chunk 兼容性断言（`compat_v1_additive_load` / `v2_migrate_load` / `v3_migrate_load`）。
+   - `headless_placement_legality`：17/25，8 条本地化错误文案断言（Issue #52 基线）。
+   - 本轮在 PR HEAD `5c96e31` 上得到上述结果；同日在父提交 `c0dacf5` 上用同一 Godot 4.7.2 与独立 APPDATA 复跑，得到完全相同的 48/51 与 17/25，且失败断言一一对应。对照日志见 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`。
 2. **既有 import 期解析错误**：`power_grid.gd` 三个 `BuildingTypes` 静态方法缺失；不属于本切片，`main` 同样存在，import 退出码仍为 0。
 3. **HUD 900×600 既有重叠**：殖民者条与左上「建造 / 殖民者・工作」按钮重叠，`main` 上同样存在（PR #71 验收截图一致），本切片未改动。
 4. **视觉细节**：木板图标是生成式占位（12×12，与既有木料/植物/浆果同风格），且可能被选中环或工人精灵部分遮挡；`gui_plank_is_painted` 断言保证它确实被绘制在可见地面上。
@@ -75,3 +86,4 @@
 - 未改写既有系统：建筑类型表、`ColonyState`、`ChunkData`、cargo、`WorkScheduler`、`NavigationService`、`WorkSettings` 全部复用；新增的是一个建筑类型、一张纯数据配方表、一个子记录、一个工作类别和一组控制器分支。
 - 未使用 PR #57 的分支或源码快照，全部从 `c0dacf5` 重新实现。
 - 所有 Godot 进程使用独立 `APPDATA` 与独立存档槽，日常存档未被读写。
+- 本轮 carrier 回归通过后，按约定**没有**增加 `_assign_work()` guard、没有重构调度器、没有改动生产代码；只改测试驱动与验收脚本。

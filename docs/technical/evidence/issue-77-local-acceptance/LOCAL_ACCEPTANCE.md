@@ -9,12 +9,14 @@
 | --- | --- |
 | Godot | `4.7.2.stable.official.ed1daf0bf`（`D:/工具/Godot_v4.7.2-stable_win64_console.exe`） |
 | 基线 | `origin/main` = `c0dacf5c4838b441abddaefabef8f8e48f1cf32c` |
-| 实际测试 HEAD | `29422ad6a676f731d6bc82ebde992ef1faeaa5c1` |
+| 实际测试 HEAD | `5c96e31287d0c8c64bcb37b576d26e97c846bc90` |
+| 父提交 | `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
 | 驱动 | `godot/scripts/dev/production_driver.gd` + `godot/scenes/dev/production_test.tscn` |
 | 一键复跑 | `bash docs/technical/evidence/issue-77-local-acceptance/run_acceptance.sh` |
 
 每个进程的 `*.cmdline.txt` / `*.exit` / `*.stdout.log` / `*.stderr.log` / `*.appdata.txt`
-都在 `runs/head-29422ad6a676/` 下；`manifest.txt` 记录 HEAD、父提交与工作树状态。
+都在 `runs/head-5c96e31287d0/` 下；`manifest.txt` 记录 HEAD、父提交与工作树状态。父提交对照运行在
+`runs/head-5c96e31287d0/baseline-c0dacf5-current/`。
 
 ## 2. 矩阵与结果
 
@@ -23,6 +25,8 @@
 | `production_full` | `--uf-production-mode=full` | **138/138**，exit 0 |
 | `production_prepare` | `--uf-production-mode=prepare --uf-save-slot=mvp05b_production` | **3/3**，exit 0 |
 | `production_verify` | `--uf-production-mode=verify --uf-autoload-save --uf-save-slot=mvp05b_production` | **7/7**，exit 0 |
+| `carrier_prepare` | `--uf-production-mode=carrier_prepare --uf-save-slot=mvp05b_carrier_recovery` | **14/14**，exit 0 |
+| `carrier_verify` | `--uf-production-mode=carrier_verify --uf-autoload-save --uf-save-slot=mvp05b_carrier_recovery` | **21/21**，exit 0 |
 | `gui_1280x720` | `--windowed --resolution 1280x720 --uf-production-mode=gui` | **27/27**，exit 0，viewport 1280×720 |
 | `gui_900x600` | `--windowed --resolution 900x600 --uf-production-mode=gui` | **27/27**，exit 0，viewport 900×600 |
 | `headless_storage` | `--uf-storage-mode=full` | 85/85 |
@@ -45,10 +49,8 @@
 `import` 退出码 0；stderr 仅 3 条既有 `power_grid.gd` 解析错误（`is_power_conduit` /
 `power_demand` / `power_supply`），该脚本不在本切片内，`main` 同样存在。
 
-`runs/head-c79408f08f9b/` 是同一脚本在实现提交 `c79408f` 上的首轮运行，保留用于追溯：
-该轮 `headless_building_research` 为 200/201，唯一失败是测试侧断言仍把 Architect 的功能分类
-写死为 2 行（`wood_workshop` 让分类变成 3 行）。修正测试期望后（提交 `29422ad`）整轮重跑，
-结果即上面的 `runs/head-29422ad6a676/`。产品代码在两轮之间没有变化。
+`runs/head-c79408f08f9b/` 与 `runs/head-29422ad6a676/` 是历史轮次，保留用于追溯；
+本轮实际结果为 `runs/head-5c96e31287d0/`。产品代码在本轮与历史轮次之间没有变化。
 
 ## 3. `production_full` 覆盖的 138 条断言
 
@@ -67,14 +69,25 @@
 | 存档 | 9 | 进度推进后保存、读档后订单与进度恢复、claim 只由活着的工人生成（不是从存档还原）、守恒且不复制 cargo |
 | GUI 坐标 | 2 | 屏幕/世界往返（每次 GUI 点击前） |
 
+## 3A. carrier 跨进程恢复测试（本轮新增）
+
+| 阶段 | 断言数 | 关键实测事实 |
+| --- | --- | --- |
+| `carrier_prepare` | 14 | 两人 production 优先级均为 1；`Colonist0` 先于 `Colonist1`；`Colonist0` 用真实移动命令保持忙碌；`Colonist1` 真实从 storage 取走 1 个 `wood.log`；保存时 `Colonist0` cargo=0、`Colonist1` cargo=1、storage=0、claim=`Colonist1`、failed-target=0、原木总量=1、木板总量=0 |
+| `carrier_verify` | 21 | 新进程读档后订单/cargo/优先级恢复，初始 claim 为空（无旧 claim 依赖）；`Colonist0` 被先评估但未领取 produce，`Colonist1` 重新获得 claim 并完成生产；failed-target 全程保持 0；最终原木 0、木板 1、总量守恒；`Colonist0` 始终 cargo=0 |
+
+测试直接复用现有只读接口 `debug_failures_for("produce:<id>")` 与 `debug_claim_owner()`，未为失败计数新增调试框架。实测未触发生产代码修改：`_measure_candidates()` 的 carrier 过滤在跨进程读档边界下有效。
+
 ## 4. 已知红（基线一致，非本切片引入）
 
 | 套件 | 本分支 | 父提交 `c0dacf5` | 说明 |
 | --- | --- | --- | --- |
 | `headless_ground_items` | 48/51 | 48/51 | 3 条 chunk 兼容性断言，基线一致 |
-| `headless_placement_legality` | 17/25 | 17/25 | 本地化错误文案与断言期望不一致（Issue #52 基线） |
+| `headless_placement_legality` | 17/25 | 17/25 | 8 条本地化错误文案断言（Issue #52 基线） |
 
-原始日志：`runs/head-29422ad6a676/baseline-c0dacf5/`（父提交上的同两条套件输出）。
+本轮父提交列在同一 Godot 4.7.2 环境下重新实测，失败断言与 PR HEAD 一一对应。原始日志：
+`runs/head-5c96e31287d0/baseline-c0dacf5-current/`（父提交 `c0dacf5` 上的同两条套件输出）。
+本轮没有新增失败。
 
 ## 5. 截图
 

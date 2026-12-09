@@ -1,0 +1,3 @@
+c0dacf5c4838b441abddaefabef8f8e48f1cf32c
+parents=2480ff7c7a786023893544e2d97be3200519bb99
+feat(mvp-05a): local storage building with physical hauling (#74) (#75)
