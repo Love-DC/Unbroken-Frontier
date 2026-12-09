@@ -67,7 +67,7 @@ v0.2 已定义玩家如何下令。本轮继续回答：**攻击怎样结算才�
 | 《Kenshi》 | HOLD 限制角色离开位置；PASSIVE 仅在自卫时战斗；JOBS 与战斗动作分开；伤口会流血，急救包真实消耗，肢体损伤影响功能 | 个人反应、工作自治、站位和伤情可以相互影响 | 不照搬大量逐人开关、复杂肢体损伤与高频状态管理 |
 | 《矮人要塞》 | 战斗可针对具体身体部位，涉及皮肤、肌肉、骨骼、肌腱和内脏等结构 | 复杂伤情能形成高度涌现结果 | 对 UF 首版而言过度复杂，难以清楚解释与平衡 |
 | 《Farthest Frontier》 | 平民受袭会逃跑；警铃召集避难；瞭望塔需守卫与维护；墙体只能拖延袭击；常备士兵需要招募和持续维护 | 将平民自保、警报、工程防御与常备军成本分开 | 不把常备军作为 UF 两人开局的前提 |
-| 《Going Medieval》 | Rally Point 绑定人员和战斗姿态；Bell 能一次触发多个集结点，开发者明确表示其目的是减少袭击时逐人 Draft 的微操 | 一次性召集比永久复杂编队更符合 UF 当前规模 | 不提前引入多据点、多警报矩阵 |
+| 《Going Medieval》 | Rally Point 绑定人员和战斗姿态；Large Bell 可一次触发多个集结点。该机制先于 2025 年开发者日志提出，并在 2026-03-17 的 1.0 正式发布说明中列为新增结构 | 一次性召集比永久复杂编队更符合 UF 当前规模 | 不提前引入多据点、多警报矩阵 |
 
 来源：[Kenshi Combat Mode](https://kenshi.wiki/getting-started)、[Kenshi Damage](https://kenshi.wiki/damage)、[Dwarf Fortress Combat](https://www.dwarffortresswiki.org/index.php/Combat)、[Farthest Frontier Combat](https://www.farthest-frontier.com/guide/gameplay/combat/)、[Going Medieval Rally Points developer post](https://store.steampowered.com/news/posts/?appids=1029780&enddate=1765196241&feed=steam_community_announcements)。
 
