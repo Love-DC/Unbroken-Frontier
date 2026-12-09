@@ -1853,11 +1853,18 @@ func _haul_candidates(ids: Array) -> Array:
 ## round robin over their extra crates. Emitting one workshop to exhaustion let
 ## the first workshop's crates fill every slot, and a second workshop with a
 ## reachable crate never entered the list at all.
+##
+## Two bounds sit on top of that: a crate belongs to exactly one bench, and the
+## set of benches on offer rotates once there are more of them than a colonist
+## can measure in one pass.
 func _production_candidates(ids: Array) -> Array:
 	var out: Array = []
 	if colony == null or scheduler == null or not colony.has_method("production_ids"):
 		return out
-	var shops: Array = []
+	# One cheap pass over the benches that can run right now. The rotation below
+	# needs the whole runnable set before a single candidate is emitted.
+	var runnable: Array = []
+	var recipes: Dictionary = {}
 	for workshop_v in (colony.call("production_ids") as Array):
 		var workshop: String = str(workshop_v)
 		if not bool(colony.call("is_production_building", workshop)) \
@@ -1875,6 +1882,33 @@ func _production_candidates(ids: Array) -> Array:
 			continue
 		if str(scheduler.call("owner_of", key)) != "":
 			continue
+		runnable.append(workshop)
+		recipes[workshop] = {"item": input_item, "count": input_count}
+	if runnable.is_empty():
+		return out
+	# A colonist measures at most WORK_MAX_PATH_ATTEMPTS production candidates
+	# per pass, and rank_candidates() orders them by (priority, stable key)
+	# again -- so a fixed prefix of benches is not only unfair, it is
+	# unmeasurable: the tail of the window never gets a path search at all, no
+	# matter how the benches are ordered when they are emitted. Once there are
+	# more runnable benches than that, the window itself rotates and stays no
+	# wider than the measurement capacity, so every bench in it really is
+	# measured and one turn of the list visits every bench.
+	var windowed: bool = runnable.size() > WORK_MAX_PATH_ATTEMPTS
+	var window: Array = runnable
+	if windowed:
+		window = _workshops_in_pass_order(runnable, WORK_MAX_PATH_ATTEMPTS)
+	# Crate ownership is one per-pass decision shared by every bench: computing
+	# it once per recipe input replaces the old per-bench rescan of all benches
+	# against all crates.
+	var ownership: Dictionary = {}
+	var shops: Array = []
+	for workshop_v in window:
+		var workshop: String = str(workshop_v)
+		var inputs: Dictionary = recipes[workshop] as Dictionary
+		var input_item: String = str(inputs["item"])
+		var input_count: int = int(inputs["count"])
+		var key: String = "produce:%s" % workshop
 		var head: Dictionary = {}
 		var tail: Array = []
 		# 1) Somebody is already holding the input: that colonist produces.
@@ -1900,14 +1934,24 @@ func _production_candidates(ids: Array) -> Array:
 			#    Each crate is offered to one workshop only -- the bench it sits
 			#    next to. Handing the same crate to every workshop made two
 			#    workers claim the same physical box for different benches; the
-			#    loser's order charged a failure and nothing was gained.
+			#    loser's order charged a failure and nothing was gained. A
+			#    colony with a single loaded crate is exactly the case that used
+			#    to skip this split, so the ownership is computed for one crate
+			#    as well.
+			if not ownership.has(input_item):
+				ownership[input_item] = _crate_ownership(input_item)
 			var storages: Array = _storages_in_pass_order(
-				_storages_for_workshop(_storages_holding(input_item), workshop, input_item))
+				_crates_of_workshop(ownership[input_item] as Dictionary, workshop))
 			if not storages.is_empty():
 				head = _fetch_candidate(workshop, key, input_item, str(storages[0]))
-				for index in range(1, storages.size()):
-					tail.append(_fetch_candidate(workshop, key, input_item,
-						str(storages[index])))
+				if not windowed:
+					# Extra crates of one bench only ride along when the window
+					# already covers every bench: otherwise they would occupy
+					# measurable slots that another bench needs. Their own turn
+					# comes through _storages_in_pass_order instead.
+					for index in range(1, storages.size()):
+						tail.append(_fetch_candidate(workshop, key, input_item,
+							str(storages[index])))
 		if head.is_empty():
 			continue
 		shops.append({"head": head, "tail": tail})
@@ -1986,19 +2030,25 @@ func _storages_holding(item_type_id: String) -> Array:
 	return out
 
 
-## The loaded crates that belong to `workshop`: each crate is served by the
-## bench it is nearest to. One physical crate can only supply one fetch per
-## pass, so offering it to every workshop would let two workers walk to the same
-## box and make the loser's order fail for nothing.
+## Which bench owns which loaded crate, for one recipe input, computed once per
+## dispatch pass and shared by every bench.
+##
+## `owner` maps each crate id to exactly one workshop id; when the input can only
+## be served by a single bench the map stays empty and every crate goes to that
+## bench. The map is built for a single crate as well: skipping the split when
+## there is only one loaded crate let two benches offer the same box under two
+## different `produce:<workshop>` claims, so two workers walked to the same crate
+## and one of the two orders failed for nothing.
 ##
 ## Distance is only used to decide *which* bench a crate belongs to. Whether
 ## that bench's worker can actually reach the crate is still measured by the
 ## existing path search; a crate is never dropped for being far from this bench,
 ## and a workshop whose order is off does not claim any crate.
-func _storages_for_workshop(storages: Array, workshop: String,
-		item_type_id: String) -> Array:
-	if storages.size() <= 1 or colony == null:
-		return storages
+func _crate_ownership(item_type_id: String) -> Dictionary:
+	var crates: Array = _storages_holding(item_type_id)
+	var owner: Dictionary = {}
+	if colony == null or crates.is_empty():
+		return {"crates": crates, "owner": owner}
 	var benches: Array = []
 	for workshop_v in (colony.call("production_ids") as Array):
 		var other: String = str(workshop_v)
@@ -2013,12 +2063,11 @@ func _storages_for_workshop(storages: Array, workshop: String,
 			continue
 		benches.append([other, colony.call("building_interact_tile", other)])
 	if benches.size() <= 1:
-		return storages
-	var out: Array = []
-	for storage_v in storages:
+		return {"crates": crates, "owner": owner}
+	for storage_v in crates:
 		var storage: String = str(storage_v)
 		var tile: Vector2i = colony.call("building_interact_tile", storage)
-		var owner: String = ""
+		var best_owner: String = ""
 		var best: int = -1
 		for pair_v in benches:
 			var pair: Array = pair_v
@@ -2027,11 +2076,44 @@ func _storages_for_workshop(storages: Array, workshop: String,
 			# Ties go to the lower stable id, so the split never depends on the
 			# order production_ids() happens to return.
 			if best < 0 or distance < best \
-					or (distance == best and str(pair[0]) < owner):
+					or (distance == best and str(pair[0]) < best_owner):
 				best = distance
-				owner = str(pair[0])
-		if owner == workshop:
-			out.append(storage)
+				best_owner = str(pair[0])
+		owner[storage] = best_owner
+	return {"crates": crates, "owner": owner}
+
+
+## The crates of `ownership` that this workshop owns, in stable id order. With a
+## single bench the ownership map is empty and every crate belongs to it.
+func _crates_of_workshop(ownership: Dictionary, workshop: String) -> Array:
+	var crates: Array = ownership.get("crates", []) as Array
+	var owner: Dictionary = ownership.get("owner", {}) as Dictionary
+	if owner.is_empty():
+		return crates.duplicate()
+	var out: Array = []
+	for crate_v in crates:
+		if str(owner.get(str(crate_v), "")) == workshop:
+			out.append(str(crate_v))
+	return out
+
+
+## The runnable benches this pass should offer, at most `width` of them, turning
+## by one bench per dispatch pass.
+##
+## Rotating the emitted list alone is not enough: rank_candidates() orders the
+## candidates by (priority, stable key) before the controller measures them, and
+## only the first WORK_MAX_PATH_ATTEMPTS candidates of a tier get a path search.
+## A bench whose key sorts last inside a full window is therefore never measured,
+## however the window was built. Keeping the window no wider than what a
+## colonist can measure means every bench it contains really is probed, and one
+## full turn of the list gives every bench its turn.
+func _workshops_in_pass_order(workshops: Array, width: int) -> Array:
+	if workshops.size() <= width:
+		return workshops.duplicate()
+	var start: int = _dispatch_passes % workshops.size()
+	var out: Array = []
+	for index in width:
+		out.append(workshops[(start + index) % workshops.size()])
 	return out
 
 

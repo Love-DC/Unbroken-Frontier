@@ -24,6 +24,14 @@ extends Node
 ##            two workshops under one global candidate cap: the first owns eight
 ##            blocked crates, the second a reachable one, and fair allocation
 ##            must still let the second bench fetch and produce
+##   workshop_single_crate
+##            two workshops but only one loaded crate and two production
+##            workers: the crate must be offered to a single bench, so the two
+##            workers cannot race for the same box
+##   workshop_overflow
+##            nine runnable workshops against a cap of eight: the first eight
+##            own blocked crates and only the ninth is reachable, so the bench
+##            window itself has to rotate for it to be measured at all
 ##   colonist_label
 ##            selected colonist card must name the production leg, not a bare
 ##            "Walking"/"Working"
@@ -55,6 +63,8 @@ const MULTI_SLOT: String = "mvp05b_multi_storage"
 const LABEL_SLOT: String = "mvp05b_colonist_label"
 const SCAN_SLOT: String = "mvp05b_storage_scan"
 const FAIR_SLOT: String = "mvp05b_workshop_fair"
+const SINGLE_SLOT: String = "mvp05b_workshop_single_crate"
+const OVERFLOW_SLOT: String = "mvp05b_workshop_overflow"
 const CARRIER: String = "Colonist0"
 const SECOND: String = "Colonist1"
 const SEED: int = 10
@@ -117,6 +127,10 @@ func _dispatch() -> void:
 			await _run_storage_scan()
 		"workshop_fair":
 			await _run_workshop_fair()
+		"workshop_single_crate":
+			await _run_workshop_single_crate()
+		"workshop_overflow":
+			await _run_workshop_overflow()
 		"colonist_label":
 			await _run_colonist_label()
 		"gui":
@@ -1681,6 +1695,399 @@ func _run_workshop_fair() -> void:
 	_controller.call("command_set_production", blocked_shop, false)
 	_controller.call("command_set_production", second, false)
 	_unblock_site(blocked)
+
+
+## Two workshops, both with the order on, one loaded crate and two colonists with
+## production switched on. A single crate has to be offered to exactly one bench:
+## while the ownership split was skipped for `storages.size() == 1`, both benches
+## published the same box under two different `produce:<workshop>` claims, so
+## both workers walked to it -- one took the log, the other failed for nothing.
+## Real dispatch and walking drive every check.
+func _run_workshop_single_crate() -> void:
+	_check("single_world_started", await _prepare_world(SINGLE_SLOT), "fresh world")
+	var first_shop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP,
+		WORKSHOP_ORIGINS)
+	_check("single_first_workshop_placed", first_shop != "", first_shop)
+	if first_shop == "":
+		return
+	var first_bench: Vector2i = _interact_tile(first_shop)
+	var crate_origins: Array = _scatter_storages(1, first_bench)
+	_check("single_one_crate_placed", crate_origins.size() == 1,
+		"placed=%d" % crate_origins.size())
+	if crate_origins.size() != 1:
+		return
+	var colony: Object = _controller.call("colony_object")
+	var crates: Array = (colony.call("storage_ids") as Array).duplicate()
+	crates.sort()
+	_check("single_one_loaded_crate", crates.size() == 1, "ids=%d" % crates.size())
+	if crates.size() != 1:
+		return
+	var crate: String = str(crates[0])
+	# Exactly one log: the crate empties on the only fetch, so "exactly one
+	# plank" is a property of the world rather than of when the test stopped
+	# watching -- and a second worker racing for the same box finds nothing.
+	_seed_crate(colony, crate, 1)
+	# The second bench stays far from the crate and from the first bench, so the
+	# nearest-bench rule cannot tie.
+	var second_shop: String = ""
+	for origin in _far_workshop_origins(crate_origins, first_bench):
+		var placed: Dictionary = _controller.call("place_building",
+			BuildingTypesScript.TYPE_WOOD_WORKSHOP, origin)
+		if bool(placed.get("ok", false)):
+			second_shop = str(placed.get("id", ""))
+			break
+	_check("single_second_workshop_placed", second_shop != "", second_shop)
+	if second_shop == "":
+		return
+	var crate_tile: Vector2i = _interact_tile(crate)
+	var first_distance: int = _manhattan(_interact_tile(first_shop), crate_tile)
+	var second_distance: int = _manhattan(_interact_tile(second_shop), crate_tile)
+	_check("single_ownership_is_unambiguous", first_distance != second_distance,
+		"first=%d second=%d" % [first_distance, second_distance])
+	# Which bench owns the crate follows the same nearest-bench rule the
+	# controller uses; the test does not assume it is the bench placed first.
+	# The point is that exactly one bench may offer the box.
+	var owner_shop: String = _nearest_bench(crate, [first_shop, second_shop])
+	var non_owner_shop: String = second_shop
+	if owner_shop == second_shop:
+		non_owner_shop = first_shop
+	_check("single_crate_has_one_owner",
+		owner_shop != "" and owner_shop != non_owner_shop,
+		"owner=%s other=%s" % [owner_shop, non_owner_shop])
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_set_priority(SECOND, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("command_set_production", first_shop, true)
+	_controller.call("command_set_production", second_shop, true)
+	_check("single_both_orders_enabled",
+		bool(colony.call("production_enabled", first_shop))
+			and bool(colony.call("production_enabled", second_shop)))
+	var owner_key: String = "produce:%s" % owner_shop
+	var other_key: String = "produce:%s" % non_owner_shop
+	var planks_before: int = int(_plank_total())
+	var logs_before: int = int((_totals())["total"])
+	var owner_claimed: bool = false
+	var other_claimed: bool = false
+	var max_carried: int = 0
+	var max_calls: int = 0
+	var fetched: bool = false
+	var settled: bool = false
+	for i in 7200:
+		await get_tree().process_frame
+		var carried: int = int(_controller.call("carried_count_of", CARRIER)) \
+			+ int(_controller.call("carried_count_of", SECOND))
+		max_carried = maxi(max_carried, carried)
+		max_calls = maxi(max_calls,
+			int((_controller.call("work_dispatch_stats") as Dictionary).get("path_calls", 0)))
+		if str(_controller.call("debug_claim_owner", owner_key)) != "":
+			owner_claimed = true
+		if str(_controller.call("debug_claim_owner", other_key)) != "":
+			other_claimed = true
+		if carried == 1:
+			fetched = true
+		if int(_plank_total()) == planks_before + 1 and carried == 0:
+			settled = true
+			break
+	_check("single_owner_bench_fetched_the_log", fetched and owner_claimed,
+		"fetched=%s owner_claimed=%s" % [str(fetched), str(owner_claimed)])
+	_check("single_non_owner_bench_never_offered_the_crate", not other_claimed,
+		"other_claimed=%s" % str(other_claimed))
+	_check("single_two_workers_never_raced", max_carried <= 1,
+		"max_carried=%d" % max_carried)
+	_check("single_crate_paid_exactly_once",
+		int(colony.call("storage_total", crate, ItemTypesScript.ID_WOOD_LOG)) == 0,
+		"crate=%d" % int(colony.call("storage_total", crate,
+			ItemTypesScript.ID_WOOD_LOG)))
+	_check("single_produced_one_plank", settled,
+		"planks=%d carried=%d" % [int(_plank_total()),
+			int(_controller.call("carried_count_of", CARRIER))
+				+ int(_controller.call("carried_count_of", SECOND))])
+	var after: Dictionary = _totals()
+	_check("single_single_conversion",
+		int(after["total"]) == logs_before - 1 and int(_plank_total()) == planks_before + 1,
+		"logs=%d planks=%d before=%d+%d" % [int(after["total"]), int(_plank_total()),
+			logs_before, planks_before])
+	_check("single_claims_released",
+		str(_controller.call("debug_claim_owner", owner_key)) == ""
+			and str(_controller.call("debug_claim_owner", other_key)) == "",
+		"owner=%s other=%s" % [str(_controller.call("debug_claim_owner", owner_key)),
+			str(_controller.call("debug_claim_owner", other_key))])
+	_check("single_no_order_charged_a_failure",
+		int(_controller.call("debug_failures_for", owner_key)) == 0
+			and int(_controller.call("debug_failures_for", other_key)) == 0,
+		"owner=%d other=%d" % [
+			int(_controller.call("debug_failures_for", owner_key)),
+			int(_controller.call("debug_failures_for", other_key))])
+	var stats_now: Dictionary = _controller.call("work_dispatch_stats") as Dictionary
+	_check("single_cap_and_budget_unchanged",
+		int(stats_now.get("production_candidate_cap", 0)) == 8
+			and int(stats_now.get("max_path_attempts", 0)) == 6
+			and int(stats_now.get("path_budget", 0)) == 12,
+		"cap=%d attempts=%d budget=%d" % [
+			int(stats_now.get("production_candidate_cap", 0)),
+			int(stats_now.get("max_path_attempts", 0)),
+			int(stats_now.get("path_budget", 0))])
+	_check("single_pass_respected_path_budget",
+		max_calls <= int(stats_now.get("path_budget", 0)),
+		"max_pass_calls=%d budget=%d" % [max_calls,
+			int(stats_now.get("path_budget", 0))])
+	_controller.call("command_set_production", first_shop, false)
+	_controller.call("command_set_production", second_shop, false)
+
+
+## Nine runnable workshops against a global cap of eight. The first eight own
+## loaded crates whose single interaction cell is walled off; the ninth owns a
+## reachable one. Candidates used to be a fixed stable-id prefix, so the ninth
+## bench never entered the list -- and rotating the emitted list alone would not
+## fix it either: rank_candidates() sorts by stable key again and the controller
+## only measures the first WORK_MAX_PATH_ATTEMPTS candidates of a tier, so the
+## lexicographically last bench would still never get a path search.
+func _run_workshop_overflow() -> void:
+	_check("overflow_world_started", await _prepare_world(OVERFLOW_SLOT), "fresh world")
+	# Benches first, crates afterwards: production_ids() sorts building ids as
+	# strings, so with ids 1..9 the ninth bench is also the last entry of that
+	# list -- exactly the "fixed stable-id prefix" position this test has to
+	# starve. Placing a crate between two benches would shift the numbers.
+	var blocked: Array = []
+	var used: Array = []
+	for i in 8:
+		var bench: Dictionary = _place_bench(Rect2i(2, 4, 34, 15), used)
+		if bench.is_empty():
+			break
+		blocked.append(bench)
+		used.append(bench["origin"])
+	_check("overflow_eight_workshops_placed", blocked.size() == 8,
+		"placed=%d" % blocked.size())
+	if blocked.size() != 8:
+		return
+	# The ninth bench lives in its own band, far below the blocked corner, so
+	# walling off eight crate cells cannot take part in cutting its route.
+	var ninth: Dictionary = _place_bench(Rect2i(2, 26, 34, 10), used)
+	_check("overflow_ninth_workshop_placed", not ninth.is_empty(),
+		str(ninth.get("id", "")))
+	if ninth.is_empty():
+		return
+	used.append(ninth["origin"])
+	var ninth_id: String = str(ninth["id"])
+	var colony: Object = _controller.call("colony_object")
+	var production_order: Array = (colony.call("production_ids") as Array).duplicate()
+	production_order.sort()
+	_check("overflow_ninth_bench_is_last_in_production_order",
+		production_order.size() == 9 and str(production_order[-1]) == ninth_id,
+		"%s last=%s" % [ninth_id, str(production_order[-1])])
+	var blocked_crates: Array = []
+	var blocked_tiles: Array = []
+	for bench_v in blocked:
+		var crate: Dictionary = _place_crate_near((bench_v as Dictionary)["origin"], used)
+		if crate.is_empty():
+			break
+		var crate_id: String = str(crate["id"])
+		(bench_v as Dictionary)["crate"] = crate_id
+		blocked_crates.append(crate_id)
+		used.append(crate["origin"])
+	_check("overflow_eight_blocked_crates_placed", blocked_crates.size() == 8,
+		"placed=%d" % blocked_crates.size())
+	if blocked_crates.size() != 8:
+		return
+	var ninth_crate: Dictionary = _place_crate_near(ninth["origin"], used)
+	_check("overflow_ninth_crate_placed", not ninth_crate.is_empty(),
+		str(ninth_crate.get("id", "")))
+	if ninth_crate.is_empty():
+		return
+	var ninth_crate_id: String = str(ninth_crate["id"])
+	_seed_crate(colony, ninth_crate_id, 1)
+	for crate_v in blocked_crates:
+		_seed_crate(colony, str(crate_v), 2)
+		var tile: Vector2i = _interact_tile(str(crate_v))
+		blocked_tiles.append(tile)
+		_controller.call("debug_block_tile", tile)
+	var routes_unreachable: bool = true
+	for tile_v in blocked_tiles:
+		if bool(_controller.call("is_tile_walkable", tile_v)):
+			routes_unreachable = false
+	_check("overflow_blocked_crate_routes_unreachable", routes_unreachable,
+		"blocked=%d" % blocked_tiles.size())
+	# Every bench is its own owner, so "unreachable" really means "this bench has
+	# no reachable crate" rather than "somebody else's crate is blocked".
+	var ninth_owner: String = _nearest_bench(ninth_crate_id,
+		_collect_bench_ids(blocked, ninth_id))
+	_check("overflow_ninth_crate_belongs_to_the_ninth_bench",
+		ninth_owner == ninth_id, "%s vs %s" % [ninth_owner, ninth_id])
+	var all_benches: Array = _collect_bench_ids(blocked, ninth_id)
+	var keys: Array = []
+	for bench_v in all_benches:
+		keys.append("produce:%s" % str(bench_v))
+	_controller.call("command_set_production", ninth_id, true)
+	for pair_v in blocked:
+		_controller.call("command_set_production", str((pair_v as Dictionary)["id"]), true)
+	var enabled: bool = true
+	for bench_v in all_benches:
+		if not bool(colony.call("production_enabled", str(bench_v))):
+			enabled = false
+	_check("overflow_all_orders_enabled", enabled, "benches=%d" % all_benches.size())
+	var logs_before: int = int((_totals())["total"])
+	var planks_before: int = int(_plank_total())
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	var max_calls: int = 0
+	var passes_used: int = 0
+	var ninth_claimed: bool = false
+	var prefix_claimed: bool = false
+	var ninth_key: String = "produce:%s" % ninth_id
+	var prefix_keys: Array = []
+	for pair_v in blocked:
+		prefix_keys.append("produce:%s" % str((pair_v as Dictionary)["id"]))
+	var passes_before: int = int((_controller.call("work_dispatch_stats") as Dictionary).get("passes", 0))
+	var fetched: bool = false
+	for i in 9000:
+		await get_tree().process_frame
+		var stats: Dictionary = _controller.call("work_dispatch_stats") as Dictionary
+		passes_used = int(stats.get("passes", 0)) - passes_before
+		if passes_used > 0:
+			max_calls = maxi(max_calls, int(stats.get("path_calls", 0)))
+		if str(_controller.call("debug_claim_owner", ninth_key)) != "":
+			ninth_claimed = true
+		for key_v in prefix_keys:
+			if str(_controller.call("debug_claim_owner", str(key_v))) != "":
+				prefix_claimed = true
+		if int(_controller.call("carried_count_of", CARRIER)) == 1:
+			fetched = true
+			break
+	_check("overflow_ninth_bench_fetched_its_crate", fetched and ninth_claimed,
+		"carried=%d claimed=%s passes=%d" % [
+			int(_controller.call("carried_count_of", CARRIER)), str(ninth_claimed),
+			passes_used])
+	_check("overflow_needed_more_than_one_dispatch_pass", passes_used >= 2,
+		"passes=%d" % passes_used)
+	_check("overflow_unreachable_prefix_was_really_measured", max_calls >= 4,
+		"max_pass_calls=%d" % max_calls)
+	_check("overflow_ninth_crate_paid_exactly_one",
+		int(colony.call("storage_total", ninth_crate_id,
+			ItemTypesScript.ID_WOOD_LOG)) == 0,
+		"crate=%d" % int(colony.call("storage_total", ninth_crate_id,
+			ItemTypesScript.ID_WOOD_LOG)))
+	var prefix_untouched: bool = true
+	for crate_v in blocked_crates:
+		if int(colony.call("storage_total", str(crate_v),
+				ItemTypesScript.ID_WOOD_LOG)) != 2:
+			prefix_untouched = false
+	_check("overflow_blocked_crates_untouched", prefix_untouched,
+		"crates=%d" % blocked_crates.size())
+	_check("overflow_no_prefix_bench_ever_worked", not prefix_claimed,
+		"prefix_claimed=%s" % str(prefix_claimed))
+	_check("overflow_fetch_kept_item_count", int((_totals())["total"]) == logs_before,
+		"%s before=%d" % [JSON.stringify(_totals()), logs_before])
+	var produced: bool = await _wait_until(func() -> bool:
+		return int(_plank_total()) == planks_before + 1, 9000)
+	_check("overflow_produced_one_plank", produced,
+		"planks=%d before=%d" % [int(_plank_total()), planks_before])
+	var after: Dictionary = _totals()
+	_check("overflow_single_conversion",
+		int(after["total"]) == logs_before - 1
+			and int(_plank_total()) == planks_before + 1,
+		"logs=%d planks=%d before=%d+%d" % [int(after["total"]), int(_plank_total()),
+			logs_before, planks_before])
+	_check("overflow_no_duplicate_output",
+		int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_PLANK)) == 0
+			and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK)) == 0,
+		"stored=%d cargo=%d" % [
+			int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_PLANK)),
+			int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK))])
+	var claims_released: bool = true
+	var failures_zero: bool = true
+	for key_v in keys:
+		if str(_controller.call("debug_claim_owner", str(key_v))) != "":
+			claims_released = false
+		if int(_controller.call("debug_failures_for", str(key_v))) != 0:
+			failures_zero = false
+	_check("overflow_claims_released", claims_released, "keys=%d" % keys.size())
+	_check("overflow_failures_not_charged_for_unreachable_crates", failures_zero,
+		"keys=%d" % keys.size())
+	var stats_now: Dictionary = _controller.call("work_dispatch_stats") as Dictionary
+	_check("overflow_candidate_cap_unchanged",
+		int(stats_now.get("production_candidate_cap", 0)) == 8,
+		"cap=%d" % int(stats_now.get("production_candidate_cap", 0)))
+	_check("overflow_path_budget_limits_unchanged",
+		int(stats_now.get("max_path_attempts", 0)) == 6
+			and int(stats_now.get("path_budget", 0)) == 12,
+		"attempts=%d budget=%d" % [int(stats_now.get("max_path_attempts", 0)),
+			int(stats_now.get("path_budget", 0))])
+	_check("overflow_pass_respected_path_budget",
+		max_calls <= int(stats_now.get("path_budget", 0)),
+		"max_pass_calls=%d budget=%d" % [max_calls,
+			int(stats_now.get("path_budget", 0))])
+	for bench_v in all_benches:
+		_controller.call("command_set_production", str(bench_v), false)
+	_unblock_site(blocked_tiles)
+
+
+## Places one finished workshop on a legal site clear of everything already in
+## `used`. Returns {"id", "origin"}, or an empty dictionary when the region has no
+## room left. Scanning instead of a fixed table keeps the suite independent of
+## how this seed generated its terrain.
+func _place_bench(region: Rect2i, used: Array) -> Dictionary:
+	for y in range(region.position.y, region.end.y):
+		for x in range(region.position.x, region.end.x):
+			var origin: Vector2i = Vector2i(x, y)
+			if not _clear_of(origin, used, 5):
+				continue
+			var placed: Dictionary = _controller.call("place_building",
+				BuildingTypesScript.TYPE_WOOD_WORKSHOP, origin)
+			if bool(placed.get("ok", false)):
+				return {"id": str(placed.get("id", "")), "origin": origin}
+	return {}
+
+
+## Places one finished crate a few cells from `bench_origin`, clear of `used`.
+## The offsets stay small so the crate is unambiguously nearest to that bench.
+func _place_crate_near(bench_origin: Vector2i, used: Array) -> Dictionary:
+	for offset in [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(3, 1),
+			Vector2i(-3, 1), Vector2i(3, -1), Vector2i(-3, -1), Vector2i(0, 3)]:
+		var origin: Vector2i = bench_origin + offset
+		if not _clear_of(origin, used, 3):
+			continue
+		var placed: Dictionary = _controller.call("place_building",
+			BuildingTypesScript.TYPE_WOOD_STORAGE, origin)
+		if bool(placed.get("ok", false)):
+			return {"id": str(placed.get("id", "")), "origin": origin}
+	return {}
+
+
+func _clear_of(origin: Vector2i, used: Array, spacing: int) -> bool:
+	for used_v in used:
+		var other: Vector2i = used_v
+		if maxi(absi(origin.x - other.x), absi(origin.y - other.y)) < spacing:
+			return false
+	return true
+
+
+func _manhattan(a: Vector2i, b: Vector2i) -> int:
+	return absi(a.x - b.x) + absi(a.y - b.y)
+
+
+## The bench the production code would pick for `crate`: nearest interaction
+## cell, ties to the lower stable id. Mirrored here so a test can state "this
+## crate belongs to that bench" without reading private state.
+func _nearest_bench(crate: String, benches: Array) -> String:
+	var crate_tile: Vector2i = _interact_tile(crate)
+	var best: String = ""
+	var best_distance: int = -1
+	for bench_v in benches:
+		var bench: String = str(bench_v)
+		var distance: int = _manhattan(_interact_tile(bench), crate_tile)
+		if best_distance < 0 or distance < best_distance \
+				or (distance == best_distance and bench < best):
+			best_distance = distance
+			best = bench
+	return best
+
+
+func _collect_bench_ids(blocked: Array, ninth_id: String) -> Array:
+	var out: Array = []
+	for pair_v in blocked:
+		out.append(str((pair_v as Dictionary)["id"]))
+	out.append(ninth_id)
+	out.sort()
+	return out
+
 
 
 ## Workshop origin candidates for the second bench: far from the first bench and
