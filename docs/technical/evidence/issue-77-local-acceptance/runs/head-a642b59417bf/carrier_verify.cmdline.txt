@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-fair-clean/godot res://scenes/dev/production_test.tscn -- --uf-production-mode=carrier_verify --uf-autoload-save --uf-save-slot=mvp05b_carrier_recovery --uf-suite-id=carrier_verify

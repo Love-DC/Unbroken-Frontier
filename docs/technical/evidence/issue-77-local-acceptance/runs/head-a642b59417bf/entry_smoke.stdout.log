@@ -1,0 +1,42 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[ENTRY_WINDOW] screen=(1920, 1080) window=(1280, 720) viewport=(1280.0, 720.0)
+[PASS] entry_project_boots_into_the_main_menu MainMenu
+[PASS] entry_menu_starts_the_colony_world res://scenes/game/colony_world.tscn
+[PASS] entry_new_game_button_is_visible NewGameButton:<Button#65548584675>
+[PASS] entry_shot_01_main_menu E:/UF-pr78-fair-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-a642b59417bf/entry_smoke/shots/issue77_entry_01_main_menu.png
+[PASS] entry_new_game_enters_the_colony_world ColonyWorld
+[PASS] entry_colony_session_is_live colony_object
+[PASS] entry_world_has_colonists colonists=2
+[PASS] entry_helper_parked_on_idle_identity {"id":"work_profile_2","name":"entry-smoke-idle","ok":true}
+[PASS] entry_world_starts_without_planks planks=0
+[PASS] entry_shot_02_colony_world_from_menu E:/UF-pr78-fair-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-a642b59417bf/entry_smoke/shots/issue77_entry_02_colony_world_from_menu.png
+[PASS] entry_hud_is_present HUD:<CanvasLayer#99824436841>
+[PASS] entry_build_button_visible [P: (16.0, 42.0), S: (126.0, 54.0)]
+[PASS] entry_architect_opened_by_click { "active": true, "state": "menu", "category": "structure", "category_label": "结构", "categories": ["structure", "function"], "selected_index": 0, "selected": { "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, "rows": [{ "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, { "type_id": "wood_wall", "label": "木墙", "cost": "2 木材  4s", "seconds": 4.0, "blocks_movement": true }], "type_id": "", "status": "结构 > 木门   [1..2]  Tab：分类  B：关闭", "last_error": "", "last_placed_id": "" }
+[PASS] entry_workshop_row_is_in_the_menu { "active": true, "state": "menu", "category": "structure", "category_label": "结构", "categories": ["structure", "function"], "selected_index": 0, "selected": { "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, "rows": [{ "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, { "type_id": "wood_wall", "label": "木墙", "cost": "2 木材  4s", "seconds": 4.0, "blocks_movement": true }], "type_id": "", "status": "结构 > 木门   [1..2]  Tab：分类  B：关闭", "last_error": "", "last_placed_id": "" }
+[PASS] entry_workshop_selected_by_key { "active": true, "state": "placing", "category": "function", "category_label": "功能", "categories": ["structure", "function"], "selected_index": 2, "selected": { "type_id": "wood_workshop", "label": "木工作坊", "cost": "8 木材  10s", "seconds": 10.0, "blocks_movement": true }, "rows": [{ "type_id": "research_bench", "label": "研究台", "cost": "6 木材  8s", "seconds": 8.0, "blocks_movement": true }, { "type_id": "wood_storage", "label": "木材仓库", "cost": "4 木材  6s", "seconds": 6.0, "blocks_movement": true }, { "type_id": "wood_workshop", "label": "木工作坊", "cost": "8 木材  10s", "seconds": 10.0, "blocks_movement": true }], "type_id": "wood_workshop", "status": "正在放置 wood_workshop 于 (-35,-18)   [左键：放置  右键/Esc：返回]", "last_error": "", "last_placed_id": "" }
+[PASS] entry_workshop_blueprint_placed building:1
+[PASS] entry_shot_03_workshop_blueprint_placed E:/UF-pr78-fair-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-a642b59417bf/entry_smoke/shots/issue77_entry_03_workshop_blueprint_placed.png
+[PASS] entry_architect_closed_by_key 
+[PASS] entry_material_pile_seeded (8, 7) logs=8
+[PASS] entry_workshop_completed_by_real_work state=complete
+[PASS] entry_worker_hands_free_before_the_order carried=0
+[PASS] entry_shot_04_workshop_completed E:/UF-pr78-fair-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-a642b59417bf/entry_smoke/shots/issue77_entry_04_workshop_completed.png
+[PASS] entry_output_crate_placed building:2
+[PASS] entry_production_action_offered [{"id":"production_toggle","label":"Start production order"},{"id":"demolish","label":"Demolish"}]
+[PASS] entry_shot_05_production_context_menu E:/UF-pr78-fair-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-a642b59417bf/entry_smoke/shots/issue77_entry_05_production_context_menu.png
+[PASS] entry_order_started_by_context_menu 
+[PASS] entry_worker_fetched_log_for_the_order carried=1
+[PASS] entry_shot_06_worker_carrying_log E:/UF-pr78-fair-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-a642b59417bf/entry_smoke/shots/issue77_entry_06_worker_carrying_log.png
+[PASS] entry_plank_produced_by_the_workshop ground_planks=1
+[PASS] entry_plank_is_drawn_on_the_map 1
+[PASS] entry_production_visible_in_the_hud 本地仓储 | 木材仓库  building:2  0/80 已存  剩余 80 | 生产 | 木工作坊  building:1  等待 木材
+[PASS] entry_shot_07_plank_on_the_ground E:/UF-pr78-fair-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-a642b59417bf/entry_smoke/shots/issue77_entry_07_plank_on_the_ground.png
+[PASS] entry_plank_enters_existing_storage stored=1
+[PASS] entry_shot_08_plank_in_storage E:/UF-pr78-fair-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-a642b59417bf/entry_smoke/shots/issue77_entry_08_plank_in_storage.png
+[PASS] entry_units_conserved {"carried":0,"delivered":0,"ground":0,"stored":0,"total":0} planks=1 expected=1
+[PASS] entry_exactly_one_plank planks=1 before=0
+[UF_SUITE_RESULT] suite=entry_smoke total=36 passed=36 failed=0 ok=true
