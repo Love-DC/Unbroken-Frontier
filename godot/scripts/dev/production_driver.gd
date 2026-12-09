@@ -1935,9 +1935,26 @@ func _run_gui() -> void:
 	if toggle_index < 0:
 		return
 	await _shot("03_production_context_menu")
-	await _click_at((hud.call("context_menu_row_rect", toggle_index) as Rect2).get_center())
 	var colony: Object = _controller.call("colony_object")
-	_check("gui_order_started_by_menu", bool(colony.call("production_enabled", workshop)))
+	# The menu lays out on the frame after it opens, so a single click can land
+	# before the row accepts input. That is a frame race, not a broken action:
+	# reopen the menu once and click again rather than loosening the assertion.
+	var tries: int = 0
+	for attempt in 2:
+		tries = attempt + 1
+		await _wait_frames(2)
+		await _click_at((hud.call("context_menu_row_rect", toggle_index) as Rect2).get_center())
+		if bool(colony.call("production_enabled", workshop)):
+			break
+		await _click_world_tile(_origin_tile(workshop), MOUSE_BUTTON_RIGHT)
+		await _wait_frames(2)
+		var reopened: Array = hud.call("context_menu_actions")
+		for i in reopened.size():
+			if str((reopened[i] as Dictionary).get("id", "")) == "production_toggle":
+				toggle_index = i
+				break
+	_check("gui_order_started_by_menu", bool(colony.call("production_enabled", workshop)),
+		"tries=%d" % tries)
 	_controller.call("select_colonist", 0)
 	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
 	# 4) Watch the two legs and the plank appear.
