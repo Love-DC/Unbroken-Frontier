@@ -271,16 +271,21 @@ Unbroken Frontier 应采用与《环世界》相同的殖民地经营分层思�
 
 具体建筑功能、木板成本和施工数值仍是产品提案，需确认后再实施。
 
-## 11. 当前 PR #78 的实现审查提醒（不是产品规则）
+## 11. 当前 PR #78 的生产恢复审查（源码复核 + 测试缺口）
 
-PR #78 的独立审查已报告一个与多殖民者读档恢复相关的阻塞问题：
+PR #78 的独立审查认为，携带输入的 `carrier` 字段没有限制生产任务执行者，并把它列为 Blocker。对当前 PR HEAD `5c96e31287d0c8c64bcb37b576d26e97c846bc90` 的源码复核发现，这一结论没有覆盖完整调度链：
 
-- 生产候选记录了已经携带投入物的 `carrier`，但候选分配阶段没有强制工作执行者必须是该殖民者。
-- 读档后若实际 carrier 不是先被调度的空闲殖民者，其他殖民者可能接到生产工作，却没有对应 cargo；实际 carrier 的 cargo 又可能阻止重新生成取料任务。
-- 应让含有 carrier 约束的生产候选只能分配给对应 stable colonist ID；carrier 忙碌时等待，不转派给其他人。
-- 必须增加至少两名殖民者、由非首位殖民者携带投入、保存并在新进程读档后恢复生产的测试。
+- `_production_candidates()` 在发现实际持有配方输入的殖民者后，将其 stable ID 写入候选的 `carrier` 字段。
+- `_dispatch_pass()` 对每名空闲殖民者都经由 `_measure_candidates()` 测量候选，再调用 `_assign_work()`；没有绕过测量路径的第二处 `_assign_work()` 调用。
+- `_measure_candidates()` 在寻路前执行 `carrier != "" && carrier != colonist_id` 过滤。因此非 carrier 不会测量或领取该生产候选；`_assign_work()` 不重复检查字段本身不构成该缺陷的证据。
 
-这是实现与既定物品所有权/工作执行语义不一致的工程缺陷。它不构成改变生产玩法规则的理由。具体证据见 [PR #78 的独立审查讨论](https://github.com/Love-DC/Unbroken-Frontier/pull/78)。
+**当前能确认的是测试覆盖缺口，而不是已证明的错误派工 Bug：**
+
+- 现有跨进程 `production_prepare/production_verify` 测试保存工坊订单、生产进度、storage 中的原木和木板；没有保存一个已经携带输入原料的殖民者 cargo。
+- 现有常规生产测试把 `Colonist0` 作为 carrier；没有覆盖 `Colonist1` 携带输入、`Colonist0` 先被调度评估的顺序。
+- 因此需要增加两名殖民者、非首位 carrier 的真实跨进程场景：取料后保存；新进程加载；验证非 carrier 不进入 produce、实际 carrier 恢复生产；最终验证原料/产物守恒且没有失败目标被错误累计。
+
+在该场景实测失败前，不应为了迎合审查文字而增加冗余的 `_assign_work()` guard 或重构调度器。若新测试能复现错误派工，再根据真实路径修复。讨论记录见 [PR #78 行内审查回复](https://github.com/Love-DC/Unbroken-Frontier/pull/78#discussion_r4855756906)。
 
 ## 12. 尚待产品确认或后续设计的问题
 
