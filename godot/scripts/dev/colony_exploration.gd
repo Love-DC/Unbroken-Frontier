@@ -1847,12 +1847,19 @@ func _haul_candidates(ids: Array) -> Array:
 ## a target, it is the absence of one. The recipe is read from RecipeTypes, so
 ## this function names no item id and no number itself.
 ##
-## The cap is global (`MAX_PRODUCTION_CANDIDATES`), so candidates are handed out
-## in two rounds instead of workshop by workshop. Round one gives every runnable
-## workshop exactly one candidate; round two spends whatever slots are left
-## round robin over their extra crates. Emitting one workshop to exhaustion let
-## the first workshop's crates fill every slot, and a second workshop with a
-## reachable crate never entered the list at all.
+## The cap is global (`MAX_PRODUCTION_CANDIDATES`), so exactly one candidate is
+## emitted per runnable workshop per pass: either the produce leg for a carrier
+## already holding the input, or a fetch leg for a single crate that workshop
+## owns. Extra crates of the same workshop do not ride along in the same pass.
+##
+## They used to. Every crate of a workshop shares one `produce:<workshop>` key,
+## and rank_candidates() orders by (priority, key) with a per-colonist
+## measurement budget of WORK_MAX_PATH_ATTEMPTS. A workshop owning many crates
+## therefore filled that whole measurement window with its own keys and left the
+## other workshops' candidates unmeasured -- even under the global cap of eight
+## and even with only two runnable benches. `_storages_in_pass_order()` turns the
+## crate list of each workshop by one crate per dispatch pass instead, so every
+## crate still gets its own path search, just in a later pass.
 ##
 ## Two bounds sit on top of that: a crate belongs to exactly one bench, and the
 ## set of benches on offer rotates once there are more of them than a colonist
@@ -1902,7 +1909,6 @@ func _production_candidates(ids: Array) -> Array:
 	# it once per recipe input replaces the old per-bench rescan of all benches
 	# against all crates.
 	var ownership: Dictionary = {}
-	var shops: Array = []
 	for workshop_v in window:
 		var workshop: String = str(workshop_v)
 		var inputs: Dictionary = recipes[workshop] as Dictionary
@@ -1910,7 +1916,6 @@ func _production_candidates(ids: Array) -> Array:
 		var input_count: int = int(inputs["count"])
 		var key: String = "produce:%s" % workshop
 		var head: Dictionary = {}
-		var tail: Array = []
 		# 1) Somebody is already holding the input: that colonist produces.
 		for id_v in ids:
 			var carrier: String = str(id_v)
@@ -1925,60 +1930,31 @@ func _production_candidates(ids: Array) -> Array:
 		if head.is_empty() and not _carrier_exists_for(ids, input_item):
 			# 2) Otherwise fetch it. A second trip for a bench somebody is
 			#    already servicing would only leave a log stranded in a spare
-			#    pair of hands. Every crate that really holds the input gets its
-			#    own candidate: the shared path measurement then picks the
-			#    reachable one with the lowest real cost. Picking one crate here
-			#    by straight-line distance used to hide a reachable crate behind
-			#    a blocked nearer one.
+			#    pair of hands. Each crate is offered to one workshop only -- the
+			#    bench it sits next to. Handing the same crate to every workshop
+			#    made two workers claim the same physical box for different
+			#    benches; the loser's order charged a failure and nothing was
+			#    gained. A colony with a single loaded crate is exactly the case
+			#    that used to skip this split, so the ownership is computed for
+			#    one crate as well.
 			#
-			#    Each crate is offered to one workshop only -- the bench it sits
-			#    next to. Handing the same crate to every workshop made two
-			#    workers claim the same physical box for different benches; the
-			#    loser's order charged a failure and nothing was gained. A
-			#    colony with a single loaded crate is exactly the case that used
-			#    to skip this split, so the ownership is computed for one crate
-			#    as well.
+			#    One crate per workshop per pass, never the whole list: the rest
+			#    of this workshop's crates share this key and would occupy the
+			#    measurement window that another bench needs. Their turn comes
+			#    through _storages_in_pass_order on a later dispatch pass, and
+			#    the shared path measurement then still picks the reachable crate
+			#    with the lowest real cost.
 			if not ownership.has(input_item):
 				ownership[input_item] = _crate_ownership(input_item)
 			var storages: Array = _storages_in_pass_order(
 				_crates_of_workshop(ownership[input_item] as Dictionary, workshop))
 			if not storages.is_empty():
 				head = _fetch_candidate(workshop, key, input_item, str(storages[0]))
-				if not windowed:
-					# Extra crates of one bench only ride along when the window
-					# already covers every bench: otherwise they would occupy
-					# measurable slots that another bench needs. Their own turn
-					# comes through _storages_in_pass_order instead.
-					for index in range(1, storages.size()):
-						tail.append(_fetch_candidate(workshop, key, input_item,
-							str(storages[index])))
 		if head.is_empty():
 			continue
-		shops.append({"head": head, "tail": tail})
-	# Round one: one candidate per workshop, so no single workshop can occupy
-	# the whole cap merely because it owns many loaded crates.
-	for shop_v in shops:
 		if out.size() >= MAX_PRODUCTION_CANDIDATES:
 			break
-		out.append((shop_v as Dictionary)["head"])
-	# Round two: the leftover slots go round robin, so extra crates still enter
-	# the scan in bounded numbers but never push another workshop out of it.
-	var cursors: Array = []
-	for i in shops.size():
-		cursors.append(0)
-	var progressed: bool = true
-	while out.size() < MAX_PRODUCTION_CANDIDATES and progressed:
-		progressed = false
-		for i in shops.size():
-			if out.size() >= MAX_PRODUCTION_CANDIDATES:
-				break
-			var tail: Array = (shops[i] as Dictionary)["tail"]
-			var cursor: int = int(cursors[i])
-			if cursor >= tail.size():
-				continue
-			cursors[i] = cursor + 1
-			out.append(tail[cursor])
-			progressed = true
+		out.append(head)
 	return out
 
 

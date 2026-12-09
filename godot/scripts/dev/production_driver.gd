@@ -32,6 +32,11 @@ extends Node
 ##            nine runnable workshops against a cap of eight: the first eight
 ##            own blocked crates and only the ninth is reachable, so the bench
 ##            window itself has to rotate for it to be measured at all
+##   workshop_tail_window
+##            one bench owning six blocked crates and a second bench with a
+##            reachable one: the crates of one bench must not ride along in the
+##            same pass, or they fill the measurement window that the second
+##            bench needs
 ##   colonist_label
 ##            selected colonist card must name the production leg, not a bare
 ##            "Walking"/"Working"
@@ -65,6 +70,7 @@ const SCAN_SLOT: String = "mvp05b_storage_scan"
 const FAIR_SLOT: String = "mvp05b_workshop_fair"
 const SINGLE_SLOT: String = "mvp05b_workshop_single_crate"
 const OVERFLOW_SLOT: String = "mvp05b_workshop_overflow"
+const TAIL_SLOT: String = "mvp05b_workshop_tail_window"
 const CARRIER: String = "Colonist0"
 const SECOND: String = "Colonist1"
 const SEED: int = 10
@@ -131,6 +137,8 @@ func _dispatch() -> void:
 			await _run_workshop_single_crate()
 		"workshop_overflow":
 			await _run_workshop_overflow()
+		"workshop_tail_window":
+			await _run_workshop_tail_window()
 		"colonist_label":
 			await _run_colonist_label()
 		"gui":
@@ -1457,7 +1465,11 @@ func _run_storage_scan() -> void:
 				ItemTypesScript.ID_WOOD_LOG)), passes_used])
 	_check("scan_needed_more_than_one_dispatch_pass", passes_used >= 2,
 		"passes=%d" % passes_used)
-	_check("scan_unreachable_prefix_was_really_measured", max_calls >= 4,
+	# One crate per pass is offered now, so the starvation pass spends a single
+	# path search on the crate it was handed. The point of this check is that the
+	# refusal came from a real find_path() (the crate was offered and measured),
+	# not that a whole window was probed at once.
+	_check("scan_unreachable_prefix_was_really_measured", max_calls >= 1,
 		"max_pass_calls=%d" % max_calls)
 	var stats_now: Dictionary = _controller.call("work_dispatch_stats") as Dictionary
 	_check("scan_starvation_passes_respected_path_budget",
@@ -1834,6 +1846,179 @@ func _run_workshop_single_crate() -> void:
 	_controller.call("command_set_production", second_shop, false)
 
 
+## Two runnable benches, and the first one owns six blocked crates. Every crate
+## of a bench shares the `produce:<bench>` key, so emitting them all in one pass
+## packs the (priority, key) ordered candidate list with six identical keys --
+## and a colonist only measures WORK_MAX_PATH_ATTEMPTS of them. The second
+## bench's single reachable crate was pushed past that budget and never got a
+## path search at all, even though the global cap of eight was never reached.
+## One crate per bench per pass, rotated by _storages_in_pass_order, is what
+## keeps the second bench measurable.
+func _run_workshop_tail_window() -> void:
+	_check("tail_world_started", await _prepare_world(TAIL_SLOT), "fresh world")
+	var used: Array = []
+	var first_bench: Dictionary = _place_bench(Rect2i(2, 4, 20, 10), used)
+	_check("tail_first_workshop_placed", not first_bench.is_empty(),
+		str(first_bench.get("id", "")))
+	if first_bench.is_empty():
+		return
+	used.append(first_bench["origin"])
+	var first_id: String = str(first_bench["id"])
+	var blocked: Array = _place_crates_around(first_bench["origin"], 6, used)
+	_check("tail_six_crates_placed", blocked.size() == 6,
+		"placed=%d" % blocked.size())
+	if blocked.size() != 6:
+		return
+	# The second bench lives in its own band, so walling off the first bench's
+	# crate cells cannot take part in cutting its route.
+	var second_bench: Dictionary = _place_bench(Rect2i(2, 28, 34, 8), used)
+	_check("tail_second_workshop_placed", not second_bench.is_empty(),
+		str(second_bench.get("id", "")))
+	if second_bench.is_empty():
+		return
+	used.append(second_bench["origin"])
+	var second_id: String = str(second_bench["id"])
+	var second_crate: Dictionary = _place_crate_near(second_bench["origin"], used)
+	_check("tail_second_crate_placed", not second_crate.is_empty(),
+		str(second_crate.get("id", "")))
+	if second_crate.is_empty():
+		return
+	var second_crate_id: String = str(second_crate["id"])
+	var colony: Object = _controller.call("colony_object")
+	_seed_crate(colony, second_crate_id, 1)
+	var blocked_ids: Array = []
+	for crate_v in blocked:
+		var crate_id: String = str((crate_v as Dictionary)["id"])
+		blocked_ids.append(crate_id)
+		_seed_crate(colony, crate_id, 1)
+		_controller.call("debug_block_tile", _interact_tile(crate_id))
+	# Every crate must belong to exactly one bench, and the six blocked ones must
+	# belong to the first one -- otherwise this test would be measuring "somebody
+	# else's crate is blocked" instead of "this bench has a reachable crate".
+	var benches: Array = [first_id, second_id]
+	var first_owns_all: bool = true
+	for crate_v in blocked_ids:
+		if _nearest_bench(str(crate_v), benches) != first_id:
+			first_owns_all = false
+	_check("tail_blocked_crates_belong_to_the_first_bench", first_owns_all,
+		"crates=%d" % blocked_ids.size())
+	_check("tail_crate_ownership_is_unambiguous",
+		_nearest_bench(second_crate_id, benches) == second_id,
+		"%s vs %s" % [_nearest_bench(second_crate_id, benches), second_id])
+	var unreachable: bool = true
+	for crate_v in blocked_ids:
+		if bool(_controller.call("is_tile_walkable", _interact_tile(str(crate_v)))):
+			unreachable = false
+	_check("tail_blocked_crate_routes_unreachable", unreachable,
+		"blocked=%d" % blocked_ids.size())
+	_check("tail_reachable_crate_route_open",
+		bool(_controller.call("is_tile_walkable", _interact_tile(second_crate_id))),
+		str(_interact_tile(second_crate_id)))
+	# Both benches run, both colonists work: two runnable benches are well below
+	# the measurement budget, so nothing here depends on the bench window.
+	var order_on: bool = true
+	for bench_v in benches:
+		_controller.call("command_set_production", str(bench_v), true)
+		if not bool(colony.call("production_enabled", str(bench_v))):
+			order_on = false
+	_check("tail_both_orders_enabled", order_on, "benches=%d" % benches.size())
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_set_priority(SECOND, WorkSettingsScript.JOB_PRODUCTION, 1)
+	var first_key: String = "produce:%s" % first_id
+	var second_key: String = "produce:%s" % second_id
+	var logs_before: int = int((_totals())["total"])
+	var planks_before: int = int(_plank_total())
+	var carried_seen: bool = false
+	var second_claimed: bool = false
+	var first_claimed: bool = false
+	var max_carried: int = 0
+	var max_calls: int = 0
+	var passes_used: int = 0
+	var passes_before: int = int((_controller.call("work_dispatch_stats") as Dictionary)
+		.get("passes", 0))
+	for i in 9000:
+		await get_tree().process_frame
+		var stats: Dictionary = _controller.call("work_dispatch_stats") as Dictionary
+		passes_used = int(stats.get("passes", 0)) - passes_before
+		if passes_used > 0:
+			max_calls = maxi(max_calls, int(stats.get("path_calls", 0)))
+		var carried: int = int(_controller.call("carried_count_of", CARRIER)) \
+			+ int(_controller.call("carried_count_of", SECOND))
+		max_carried = maxi(max_carried, carried)
+		if str(_controller.call("debug_claim_owner", second_key)) != "":
+			second_claimed = true
+		if str(_controller.call("debug_claim_owner", first_key)) != "":
+			first_claimed = true
+		if carried == 1:
+			carried_seen = true
+		if carried_seen and carried == 0 and int(_plank_total()) == planks_before + 1:
+			break
+	_check("tail_second_bench_fetched_its_crate", carried_seen and second_claimed,
+		"carried=%s claimed=%s passes=%d" % [str(carried_seen), str(second_claimed),
+			passes_used])
+	_check("tail_first_bench_never_claimed", not first_claimed,
+		"first_claimed=%s" % str(first_claimed))
+	_check("tail_two_workers_never_raced", max_carried <= 1,
+		"max_carried=%d" % max_carried)
+	_check("tail_both_candidates_were_measured", max_calls >= 2,
+		"max_pass_calls=%d" % max_calls)
+	_check("tail_reachable_crate_paid_exactly_once",
+		int(colony.call("storage_total", second_crate_id,
+			ItemTypesScript.ID_WOOD_LOG)) == 0,
+		"crate=%d" % int(colony.call("storage_total", second_crate_id,
+			ItemTypesScript.ID_WOOD_LOG)))
+	var untouched: bool = true
+	for crate_v in blocked_ids:
+		if int(colony.call("storage_total", str(crate_v),
+				ItemTypesScript.ID_WOOD_LOG)) != 1:
+			untouched = false
+	_check("tail_blocked_crates_untouched", untouched,
+		"crates=%d" % blocked_ids.size())
+	var produced: bool = await _wait_until(func() -> bool:
+		return int(_plank_total()) == planks_before + 1, 9000)
+	_check("tail_produced_one_plank", produced,
+		"planks=%d before=%d" % [int(_plank_total()), planks_before])
+	var after: Dictionary = _totals()
+	_check("tail_single_conversion",
+		int(after["total"]) == logs_before - 1
+			and int(_plank_total()) == planks_before + 1,
+		"logs=%d planks=%d before=%d+%d" % [int(after["total"]),
+			int(_plank_total()), logs_before, planks_before])
+	_check("tail_no_duplicate_output",
+		int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_PLANK)) == 0
+			and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK)) == 0,
+		"stored=%d cargo=%d" % [
+			int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_PLANK)),
+			int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK))])
+	_check("tail_claims_released",
+		str(_controller.call("debug_claim_owner", first_key)) == ""
+			and str(_controller.call("debug_claim_owner", second_key)) == "",
+		"first=%s second=%s" % [
+			str(_controller.call("debug_claim_owner", first_key)),
+			str(_controller.call("debug_claim_owner", second_key))])
+	_check("tail_no_order_charged_a_failure",
+		int(_controller.call("debug_failures_for", first_key)) == 0
+			and int(_controller.call("debug_failures_for", second_key)) == 0,
+		"first=%d second=%d" % [
+			int(_controller.call("debug_failures_for", first_key)),
+			int(_controller.call("debug_failures_for", second_key))])
+	var stats_now: Dictionary = _controller.call("work_dispatch_stats") as Dictionary
+	_check("tail_cap_and_budget_unchanged",
+		int(stats_now.get("production_candidate_cap", 0)) == 8
+			and int(stats_now.get("max_path_attempts", 0)) == 6
+			and int(stats_now.get("path_budget", 0)) == 12,
+		"cap=%d attempts=%d budget=%d" % [
+			int(stats_now.get("production_candidate_cap", 0)),
+			int(stats_now.get("max_path_attempts", 0)),
+			int(stats_now.get("path_budget", 0))])
+	_check("tail_pass_respected_path_budget",
+		max_calls <= int(stats_now.get("path_budget", 0)),
+		"max_pass_calls=%d budget=%d" % [max_calls,
+			int(stats_now.get("path_budget", 0))])
+	for bench_v in benches:
+		_controller.call("command_set_production", str(bench_v), false)
+
+
 ## Nine runnable workshops against a global cap of eight. The first eight own
 ## loaded crates whose single interaction cell is walled off; the ninth owns a
 ## reachable one. Candidates used to be a fixed stable-id prefix, so the ninth
@@ -2049,6 +2234,31 @@ func _place_crate_near(bench_origin: Vector2i, used: Array) -> Dictionary:
 		if bool(placed.get("ok", false)):
 			return {"id": str(placed.get("id", "")), "origin": origin}
 	return {}
+
+
+## Places up to `count` finished crates in rings around one bench. The rings keep
+## every crate within a few cells of that bench, so the nearest-bench rule cannot
+## hand one of them to a bench placed further away, and the three-cell spacing
+## keeps each crate clear of the others' interaction cells.
+func _place_crates_around(bench_origin: Vector2i, count: int, used: Array) -> Array:
+	var out: Array = []
+	for radius in range(3, 9):
+		for dy in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				if out.size() >= count:
+					return out
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var origin: Vector2i = bench_origin + Vector2i(dx, dy)
+				if not _clear_of(origin, used, 3):
+					continue
+				var placed: Dictionary = _controller.call("place_building",
+					BuildingTypesScript.TYPE_WOOD_STORAGE, origin)
+				if not bool(placed.get("ok", false)):
+					continue
+				out.append({"id": str(placed.get("id", "")), "origin": origin})
+				used.append(origin)
+	return out
 
 
 func _clear_of(origin: Vector2i, used: Array, spacing: int) -> bool:

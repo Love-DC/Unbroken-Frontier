@@ -55,9 +55,11 @@ uf_suite logistics_negative   res://scenes/dev/production_test.tscn --uf-product
 uf_suite multi_storage        res://scenes/dev/production_test.tscn --uf-production-mode=multi_storage
 uf_suite storage_scan         res://scenes/dev/production_test.tscn --uf-production-mode=storage_scan
 uf_suite workshop_fair        res://scenes/dev/production_test.tscn --uf-production-mode=workshop_fair
-# One loaded crate shared by two benches, and nine benches against the cap of 8.
+# One loaded crate shared by two benches, nine benches against the cap of 8, and
+# one bench owning six blocked crates next to a bench with a reachable one.
 uf_suite workshop_single_crate res://scenes/dev/production_test.tscn --uf-production-mode=workshop_single_crate
 uf_suite workshop_overflow     res://scenes/dev/production_test.tscn --uf-production-mode=workshop_overflow
+uf_suite workshop_tail_window  res://scenes/dev/production_test.tscn --uf-production-mode=workshop_tail_window
 uf_suite colonist_label       res://scenes/dev/production_test.tscn --uf-production-mode=colonist_label
 
 # --- real game entry --------------------------------------------------------
