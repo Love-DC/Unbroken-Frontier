@@ -45,6 +45,11 @@
 `import` 退出码 0；stderr 仅 3 条既有 `power_grid.gd` 解析错误（`is_power_conduit` /
 `power_demand` / `power_supply`），该脚本不在本切片内，`main` 同样存在。
 
+`runs/head-c79408f08f9b/` 是同一脚本在实现提交 `c79408f` 上的首轮运行，保留用于追溯：
+该轮 `headless_building_research` 为 200/201，唯一失败是测试侧断言仍把 Architect 的功能分类
+写死为 2 行（`wood_workshop` 让分类变成 3 行）。修正测试期望后（提交 `29422ad`）整轮重跑，
+结果即上面的 `runs/head-29422ad6a676/`。产品代码在两轮之间没有变化。
+
 ## 3. `production_full` 覆盖的 138 条断言
 
 | 分组 | 条数 | 内容 |
