@@ -1,0 +1,10 @@
+HEAD=d18ff39fd6230e4467dfd142ad58411d0b76796b
+VERSION=4.7.2.stable.official.ed1daf0bf
+PARENTS=cd73500536dec4a10b1866298b837c586767a2aa
+WORKTREE_STATUS_BEGIN
+?? docs/technical/evidence/issue-74-local-acceptance/runs/head-d18ff39fd623/
+?? godot/scripts/dev/fixture_preflight_driver.gd.uid
+?? godot/scripts/dev/regression_result.gd.uid
+WORKTREE_STATUS_END
+FAILURES_BEGIN
+FAILURES_END

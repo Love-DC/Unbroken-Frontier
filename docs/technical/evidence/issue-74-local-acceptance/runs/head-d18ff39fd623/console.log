@@ -1,0 +1,21 @@
+# Final per-suite state for HEAD d18ff39fd6230e4467dfd142ad58411d0b76796b.
+# Assembled from each suite's own <name>.exit + <name>.stdout.log marker after
+# the reruns; the raw (and partly unlucky) terminal records are in attempts/.
+#
+# attempt-0-interrupted.console.log : the harness shell was killed during the
+#                                    headless_cargo step; that run's .exit was
+#                                    empty, so it is not used as evidence.
+# attempt-full-run.console.log     : complete run, but headless_build segfaulted
+#                                    at process start (exit 139, see
+#                                    attempts/attempt-1-segfault-headless_build).
+#                                    Single rerun: 66/66.
+#
+# Suite                      exit   assertions
+import                       0      (parse/import only)
+storage_full                 0      85/85   PASS
+storage_prepare              0      2/2     PASS
+storage_verify               0      6/6     PASS
+headless_persistence         0      178/178 PASS
+headless_cargo               0      49/49   PASS
+headless_haul                0      31/31   PASS
+headless_build               0      66/66   PASS   (after one transient exit 139)

@@ -1,0 +1,4 @@
+HEAD=d18ff39fd6230e4467dfd142ad58411d0b76796b
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-PR-Validation/mvp05a-storage/docs/technical/evidence/issue-74-local-acceptance/runs/head-d18ff39fd623
+ISOLATION=E:/UF-PR-Validation/mvp05a-fix-iso-080509

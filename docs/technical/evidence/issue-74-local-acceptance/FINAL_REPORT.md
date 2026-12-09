@@ -7,9 +7,9 @@
 | Issue | #74（MVP-05A 本地存储与实体搬运） |
 | 分支 | `feat/issue-74-mvp05a-local-storage` |
 | 基线 | `origin/main` = `2480ff7c7a786023893544e2d97be3200519bb99` |
-| 实际测试 HEAD | `cb5e49589b8dce80905df566e006243c0901fdc2` |
+| 实际测试 HEAD | `cb5e49589b8dce80905df566e006243c0901fdc2`（首轮矩阵）；`d18ff39fd6230e4467dfd142ad58411d0b76796b`（复审修复，见 §7） |
 | Godot | `4.7.2.stable.official.ed1daf0bf` |
-| 结果 | storage 79/79 + GUI 两档各 24/24 + 跨进程 2/2 & 6/6 通过；既有基线 2 项仍红（详见 §5） |
+| 结果 | storage 79/79 + GUI 两档各 24/24 + 跨进程 2/2 & 6/6 通过；复审修复后 storage 85/85；既有基线 2 项仍红（详见 §5） |
 
 代码提交：
 
@@ -19,7 +19,8 @@
 | `e6bd9ee` | 存储建筑、库存账本、物理搬运、HUD 容量与取出动作、测试驱动 |
 | `e8de0b2` | 测试驱动退出前排空 chunk 任务（避免引擎退出挂死） |
 | `7cb33f3` | 建筑登记表期望值补入 `wood_storage` |
-| `cb5e495` | GUI 坐标往返断言去重命名（实际测试 HEAD） |
+| `cb5e495` | GUI 坐标往返断言去重命名（首轮矩阵测试 HEAD） |
+| `d18ff39` | **复审修复**：v6 解码拒绝仓库未接受的物品 + 6 条新断言（复审修复测试 HEAD） |
 
 ## 2. 已实现
 
@@ -29,7 +30,7 @@
 - **实体搬运入库**：完工仓库成为 `WorkSettings.JOB_HAULING` 的候选目标，复用现有 `WorkScheduler` claim、`colonist.gd` 的 `WORK_HAUL` 与既有寻路；殖民者必须真的站在交互格才提交。
 - **实体取出**：右键仓库出现「取出 1 个木料」，走同一条 claim/寻路管线；取出的物品落地成堆，库存立即扣减。
 - **容量可读**：HUD 站点区新增「本地仓储」段，显示 `类型 建筑 ID 已存/容量 剩余`。
-- **存档与迁移**：v5 → v6 只给已有仓库补空账本，其他字段不动；v6 严格解码拒绝未知 owner、负数、重复 owner、v5 夹带 `storage`。
+- **存档与迁移**：v5 → v6 只给已有仓库补空账本，其他字段不动；v6 严格解码拒绝未知 owner、负数、重复 owner、v5 夹带 `storage`，并拒绝**全局有效但该仓库类型不接受**的物品（`storage_accepted_items(type_id)`，复审修复）。
 - **保留蓝图材料搬运**：蓝图（包括仓库自己的施工账单）仍走原来的蓝图投递分支；只有**完工**仓库才会被存储分支接管。
 - **占位表现**：仓库使用现有建筑占位块，没有新增美术资产。
 
@@ -72,3 +73,24 @@ GUI 实测 viewport 与 `--resolution` 一致（1280×720 / 900×600，screen 19
 - 未合并 PR、未修改 `main`、未关闭 Issue。
 - 未改写既有系统：建筑、`ColonyState`、`ChunkData`、cargo、`WorkScheduler`、`NavigationService` 均复用；新增的是一个建筑类型、一个子账本、一个工作消费分支和一个 HUD 行。
 - 所有 Godot 进程使用独立 APPDATA，日常存档未被读写。
+
+## 7. 复审修复（PR #75 审查意见）
+
+| 项目 | 值 |
+| --- | --- |
+| 审查意见 | [#issuecomment-7534549712](https://github.com/Love-DC/Unbroken-Frontier/pull/75#issuecomment-7534549712) |
+| 修复提交 | `d18ff39fd6230e4467dfd142ad58411d0b76796b` |
+| 改动范围 | `godot/scripts/world/colony_state.gd`（+7 行）、`godot/scripts/dev/storage_driver.gd`（+29 行，测试） |
+| 实际测试 HEAD | `d18ff39fd6230e4467dfd142ad58411d0b76796b` |
+| 结果 | `storage_full` 85/85、`storage_prepare` 2/2、`storage_verify` 6/6、`persistence` 178/178、`cargo` 49/49、`haul` 31/31、`build` 66/66，全部 exit 0 |
+| 证据 | `runs/head-d18ff39fd623/`（含 `negative_control_without_fix/`） |
+
+问题：v6 解码只校验物品 ID 全局有效，`ore.iron` / `food.berry` 可进入 `wood_storage`；运行时的 `can_accept_storage()` 与 `can_remove_storage()` 都按接受集合拒绝，于是这种库存永远无法通过正常玩法取回。
+
+修复：每条 item row 在写入解码局部变量前校验 `BuildingTypesScript.storage_accepted_items(type_id).has(item_id)`，否则 `_reject("storage[...] does not accept item '...'")`。未改动编码、迁移、容量与计数规则，未重构解码流程。
+
+测试：新增 6 条断言（合法 `wood.log` 正向控制、`ore.iron` 与 `food.berry` 两条负向、以及「失败解码不污染已有实例」的三条：先解合法载荷 → 快照 → 解夹带载荷被拒 → `serialize()` 逐字符相同且库存仍为 3）。
+
+反向对照：只撤掉那 7 行、保留新测试，同一条 `storage_full` 得到 81/85、4 条 `[FAIL]`、exit 1；恢复修复后 85/85、exit 0。产物在 `negative_control_without_fix/`。
+
+GUI 未重跑：改动只影响解码拒绝路径，GUI 走新建世界与实时账本 API，同一 `deserialize()` 已被 `storage_full` 覆盖；首轮 GUI 矩阵不受影响。

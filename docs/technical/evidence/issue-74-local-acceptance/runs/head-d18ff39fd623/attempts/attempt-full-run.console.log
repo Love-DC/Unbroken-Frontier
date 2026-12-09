@@ -1,0 +1,20 @@
+import                                     exit=0   
+storage_full                               exit=0    PASS	UF_SUITE_RESULT total=85 passed=85 failed=0 ok=true	total=85 passed=85 failed=0
+storage_prepare                            exit=0   
+storage_verify                             exit=0    PASS	UF_SUITE_RESULT total=6 passed=6 failed=0 ok=true	total=6 passed=6 failed=0
+headless_persistence                       exit=0    PASS	UF_SUITE_RESULT total=178 passed=178 failed=0 ok=true	total=178 passed=178 failed=0
+headless_cargo                             exit=0    PASS	[CARGO_RESULT] mode=unit ok=true passed=49 failed=0 exit=0 head=	total=49 passed=49 failed=0
+headless_haul                              exit=0    PASS	[MVP03B_HAUL_RESULT] ok=true passed=31/31 mode=full	total=31 passed=31 failed=0
+E:/UF-PR-Validation/ux02-helpers.sh: line 37:   485 Segmentation fault         APPDATA="$profile" timeout "$UF_TIMEOUT" "$BIN" "$@" > "$UF_EV/$name.stdout.log" 2> "$UF_EV/$name.stderr.log"
+headless_build                             exit=139  FAIL_NO_MARKER	(no result marker) exit=139	total=? passed=? failed=?
+HEAD=d18ff39fd6230e4467dfd142ad58411d0b76796b
+VERSION=4.7.2.stable.official.ed1daf0bf
+PARENTS=cd73500536dec4a10b1866298b837c586767a2aa
+WORKTREE_STATUS_BEGIN
+?? docs/technical/evidence/issue-74-local-acceptance/runs/head-d18ff39fd623/
+?? godot/scripts/dev/fixture_preflight_driver.gd.uid
+?? godot/scripts/dev/regression_result.gd.uid
+WORKTREE_STATUS_END
+FAILURES_BEGIN
+FAILED_SUITE=headless_build
+FAILURES_END
