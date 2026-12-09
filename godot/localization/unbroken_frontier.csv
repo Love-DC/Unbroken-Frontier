@@ -259,3 +259,17 @@ Taking from storage,Taking from storage,正在从仓储取货,正在從倉儲取
 Placing retrieved items,Placing retrieved items,正在放置取出的物品,正在放置取出的物品,Dépôt des objets récupérés
 That storage is not finished yet,That storage is not finished yet,该仓储尚未完工,該倉儲尚未完工,Cet entrepôt n'est pas encore terminé
 That storage is empty,That storage is empty,该仓储为空,該倉儲為空,Cet entrepôt est vide
+Wood Workshop,Wood Workshop,木工作坊,木工作坊,Atelier à bois
+plank,plank,木板,木板,planche
+crafting %d,crafting %d,加工 %d,加工 %d,fabrication %d
+Start production order,Start production order,开始生产订单,開始生產訂單,Lancer l'ordre de production
+Pause production order,Pause production order,暂停生产订单,暫停生產訂單,Suspendre l'ordre de production
+PRODUCTION,PRODUCTION,生产,生產,PRODUCTION
+order off,order off,订单关闭,訂單關閉,ordre arrêté
+not finished,not finished,尚未完工,尚未完工,pas terminé
+waiting for %s,waiting for %s,等待 %s,等待 %s,en attente de %s
+working %.1f/%.1fs,working %.1f/%.1fs,加工中 %.1f/%.1f 秒,加工中 %.1f/%.1f 秒,en cours %.1f/%.1f s
+That workshop is not finished yet,That workshop is not finished yet,该工作坊尚未完工,該工作坊尚未完工,Cet atelier n'est pas encore terminé
+not a production building,not a production building,这不是生产设施,這不是生產設施,Ce n'est pas un bâtiment de production
+the workshop order is paused,the workshop order is paused,工作坊订单已暂停,工作坊訂單已暫停,l'ordre de l'atelier est suspendu
+the workshop input is not being carried,the workshop input is not being carried,工作坊原料不在携带中,工作坊原料不在攜帶中,l'entrée de l'atelier n'est pas portée

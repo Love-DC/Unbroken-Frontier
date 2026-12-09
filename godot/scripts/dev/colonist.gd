@@ -102,6 +102,12 @@ const WORK_EAT: String = "eat"
 ## Both commits stay in the controller; these kinds only mark arrival.
 const WORK_RETRIEVE: String = "retrieve"
 const WORK_RETRIEVE_DROP: String = "retrieve_drop"
+## MVP-05-B: the two legs of a production order. `produce_fetch` walks to a
+## storage building and lets the controller put the recipe input into cargo;
+## `produce` stands at the workshop and lets it credit the recipe clock. Both
+## carry the workshop id, so one claim key covers the whole trip.
+const WORK_PRODUCE: String = "produce"
+const WORK_PRODUCE_FETCH: String = "produce_fetch"
 var work_kind: String = WORK_NONE
 var work_building_id: String = ""
 var work_tech: String = ""
@@ -321,7 +327,8 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 	if kind != WORK_MINE and kind != WORK_RESEARCH and kind != WORK_CHOP \
 			and kind != WORK_PICKUP and kind != WORK_HAUL and kind != WORK_BUILD \
 			and kind != WORK_EAT and kind != WORK_RETRIEVE \
-			and kind != WORK_RETRIEVE_DROP:
+			and kind != WORK_RETRIEVE_DROP and kind != WORK_PRODUCE \
+			and kind != WORK_PRODUCE_FETCH:
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()
@@ -481,7 +488,8 @@ func simulate(delta: float) -> void:
 		# Walking away from the bench pauses research instead of crediting it to
 		# an empty room. The progress stays, so coming back continues where it
 		# stopped.
-		if (work_kind == WORK_RESEARCH or work_kind == WORK_BUILD) \
+		if (work_kind == WORK_RESEARCH or work_kind == WORK_BUILD
+				or work_kind == WORK_PRODUCE) \
 				and global_position.distance_to(work_anchor) > RESEARCH_STATION_RADIUS:
 			return
 		work_progress += delta

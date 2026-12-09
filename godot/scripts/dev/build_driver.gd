@@ -464,6 +464,8 @@ func _legacy_payload() -> Dictionary:
 	payload.erase("energy")
 	# MVP-05A storage is schema 6; a v1 file must not carry the field.
 	payload.erase("storage")
+	# MVP-05B production is schema 7.
+	payload.erase("production")
 	var buildings: Array = []
 	for record_v in (payload["buildings"] as Array):
 		var record: Dictionary = (record_v as Dictionary).duplicate(true)

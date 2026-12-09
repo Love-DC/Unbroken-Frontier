@@ -22,6 +22,7 @@ extends RefCounted
 ##      partial progress could not have been produced by normal play.
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
+const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
@@ -38,13 +39,17 @@ const RestConfigScript = preload("res://scripts/world/rest_config.gd")
 ##   5 -> adds each colonist's persisted energy value (MVP-04B).
 ##   6 -> adds the per-building storage ledger (MVP-05A). v5 saves migrate by
 ##        adding empty storage entries; no existing field is rewritten.
+##   7 -> adds the per-building production record: order enabled + committed
+##        work seconds (MVP-05B). v6 saves migrate by adding one DISABLED record
+##        per existing workshop; nothing else is rewritten, so an upgraded colony
+##        never starts producing until the player turns an order on.
 ## Anything older migrates forward instead of being refused: 1 and 2 both
 ## describe a colony whose buildings were all finished, so their records become
 ## complete and their bill is rebuilt from the type table. A pre-food save has
 ## no `food` field; the controller initialises every current colonist to the
 ## documented new-colonist default (100) when it adopts the colony. A pre-energy
 ## save works the same way and starts every colonist at 100 energy.
-const SCHEMA_VERSION: int = 6
+const SCHEMA_VERSION: int = 7
 const LEGACY_SCHEMA_VERSION: int = 1
 ## The cargo generation, named so "pre-cargo" and "cargo without lifecycle" stay
 ## distinguishable without counting up from the bottom.
@@ -56,6 +61,8 @@ const FOOD_SCHEMA_VERSION: int = 4
 const ENERGY_SCHEMA_VERSION: int = 5
 ## The generation whose payload carries the per-building storage ledger.
 const STORAGE_SCHEMA_VERSION: int = 6
+## The generation whose payload carries the per-building production record.
+const PRODUCTION_SCHEMA_VERSION: int = 7
 ## Building lifecycle fields arrived in v3. Later child-schema bumps must not
 ## make a v3+ record look like a pre-lifecycle legacy record.
 const LIFECYCLE_SCHEMA_VERSION: int = 3
@@ -113,6 +120,12 @@ var _energy: Dictionary = {}
 ## It is NOT a global inventory: an item here is physically at that building's
 ## world tile and can only leave through colonist cargo.
 var _storage: Dictionary = {}
+## stable building id -> {"building": id, "enabled": bool, "progress": float}.
+## One record per finished-or-planned production building. `progress` counts
+## COMMITTED simulated work seconds towards the current output unit; the worker's
+## own swing, the scheduler claim and any untransferred input reservation stay
+## runtime-only, exactly as SDD-04 (as aligned by PR #76) requires.
+var _production: Dictionary = {}
 ## Optional read-only site provider (the shared Walkability service in play).
 ## When absent, can_place() keeps the data-only gate used by standalone fixtures.
 var _placement_provider: Object = null
@@ -133,6 +146,7 @@ func _clear() -> void:
 	_food = {}
 	_energy = {}
 	_storage = {}
+	_production = {}
 	modified = false
 	for tech_id in ResearchTreeScript.all_ids():
 		_progress[str(tech_id)] = 0.0
@@ -335,6 +349,7 @@ func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	var building_id: String = "%s%d" % [ID_PREFIX, next_building_id]
 	_buildings[building_id] = _complete_record(building_id, type_id, origin)
 	_init_storage(building_id, type_id)
+	_init_production(building_id, type_id)
 	next_building_id += 1
 	_rebuild_occupancy()
 	modified = true
@@ -366,6 +381,7 @@ func place_blueprint(type_id: String, origin: Vector2i) -> Dictionary:
 		"progress": 0.0,
 	}
 	_init_storage(building_id, type_id)
+	_init_production(building_id, type_id)
 	next_building_id += 1
 	_rebuild_occupancy()
 	modified = true
@@ -394,6 +410,14 @@ func _complete_record(building_id: String, type_id: String, origin: Vector2i) ->
 func _init_storage(building_id: String, type_id: String) -> void:
 	if BuildingTypesScript.is_storage_type(type_id):
 		_storage[building_id] = {"building": building_id, "items": {}}
+
+
+## Production records are created with the building, like storage. A brand-new
+## workshop starts with its order OFF: an order is a player decision, and a
+## blueprint cannot run one anyway.
+func _init_production(building_id: String, type_id: String) -> void:
+	if BuildingTypesScript.is_production_type(type_id):
+		_production[building_id] = {"building": building_id, "enabled": false, "progress": 0.0}
 
 
 ## "blueprint" / "complete" / "" for an unknown id.
@@ -552,6 +576,10 @@ func remove_building(building_id: String) -> bool:
 	if _storage.has(building_id) and storage_total(building_id) > 0:
 		return false
 	_storage.erase(building_id)
+	# A production record is order state, not an item, so losing it on demolition
+	# destroys nothing: any input is in a colonist's cargo (a durable ledger) and
+	# the remaining progress describes a building that no longer exists.
+	_production.erase(building_id)
 	_buildings.erase(building_id)
 	_rebuild_occupancy()
 	modified = true
@@ -931,6 +959,142 @@ func remove_storage(building_id: String, item_type_id: String, count: int) -> Di
 	return {"ok": true, "removed": take, "error": ""}
 
 
+## --- Per-building production (MVP-05B) -------------------------------------
+##
+## The order switch and the committed work seconds of one workshop live here, for
+## the same reason storage does: they are facts about the colony that a save must
+## carry, and a second bookkeeping object would only be able to disagree with
+## this one. The transient half of production -- the scheduler claim, the
+## worker's current swing, an input still sitting in storage -- is deliberately
+## absent (SDD-04 §8 as aligned by PR #76).
+
+## Stable building ids that own a production record, in id order.
+func production_ids() -> Array:
+	var ids: Array = _production.keys()
+	ids.sort()
+	return ids
+
+
+func is_production_building(building_id: String) -> bool:
+	return _production.has(building_id) and _buildings.has(building_id)
+
+
+## Recipe id of the building's type, or "" when it produces nothing.
+func production_recipe_of(building_id: String) -> String:
+	if not is_production_building(building_id):
+		return ""
+	var type_id: String = str((_buildings[building_id] as Dictionary).get("type", ""))
+	return BuildingTypesScript.production_recipe(type_id)
+
+
+func production_enabled(building_id: String) -> bool:
+	if not is_production_building(building_id):
+		return false
+	return bool((_production[building_id] as Dictionary).get("enabled", false))
+
+
+## Turn the order on or off. A blueprint cannot run an order: the site has no
+## interior yet, and letting one be "enabled" would mean the record disagrees
+## with what the player sees. Nothing is produced or destroyed by this call.
+func set_production_enabled(building_id: String, enabled: bool) -> Dictionary:
+	if not is_production_building(building_id):
+		return {"ok": false, "error": "building '%s' is not a production building" % building_id}
+	if production_recipe_of(building_id) == "":
+		return {"ok": false, "error": "building '%s' has no recipe" % building_id}
+	if not is_complete(building_id):
+		return {"ok": false, "error": "building '%s' is not finished yet" % building_id}
+	var record: Dictionary = _production[building_id] as Dictionary
+	if bool(record.get("enabled", false)) == enabled:
+		return {"ok": true, "error": ""}
+	record["enabled"] = enabled
+	modified = true
+	return {"ok": true, "error": ""}
+
+
+## Committed simulated seconds towards the current output unit.
+func production_progress(building_id: String) -> float:
+	if not is_production_building(building_id):
+		return 0.0
+	return maxf(0.0, float((_production[building_id] as Dictionary).get("progress", 0.0)))
+
+
+## Simulated seconds one output unit needs. 0.0 when the recipe is unknown.
+func production_seconds(building_id: String) -> float:
+	return RecipeTypesScript.seconds_of(production_recipe_of(building_id))
+
+
+## Committed progress as a fraction of one output unit, 0..1.
+func production_fraction(building_id: String) -> float:
+	var required: float = production_seconds(building_id)
+	if required <= 0.0:
+		return 0.0
+	return clampf(production_progress(building_id) / required, 0.0, 1.0)
+
+
+## Credit `seconds` of real workshop work. The caller owns the clock: a paused
+## colony passes 0 (or simply never calls) and nothing advances.
+##
+## `completed` means "one output unit is ready to be committed". This function
+## only moves the clock -- the controller removes the carried input and spawns
+## the output, so a failed commit can retry without the ledger ever claiming a
+## product that does not exist. Progress is clamped at the finish line rather
+## than wrapping, which is what makes that retry idempotent.
+func advance_production(building_id: String, seconds: float) -> Dictionary:
+	if not is_production_building(building_id):
+		return {"ok": false, "completed": false, "progress": 0.0,
+			"error": "building '%s' is not a production building" % building_id}
+	var progress_now: float = production_progress(building_id)
+	if not is_complete(building_id):
+		return {"ok": false, "completed": false, "progress": progress_now,
+			"error": "building '%s' is not finished yet" % building_id}
+	if not production_enabled(building_id):
+		return {"ok": false, "completed": false, "progress": progress_now,
+			"error": "the order at '%s' is paused" % building_id}
+	var required: float = production_seconds(building_id)
+	if required <= 0.0:
+		return {"ok": false, "completed": false, "progress": progress_now,
+			"error": "building '%s' has no usable recipe" % building_id}
+	if not is_finite(seconds) or seconds < 0.0:
+		return {"ok": false, "completed": false, "progress": progress_now,
+			"error": "seconds must be a finite non-negative number"}
+	var record: Dictionary = _production[building_id] as Dictionary
+	var progress: float = progress_now + seconds
+	if progress + PROGRESS_EPSILON < required:
+		record["progress"] = progress
+		modified = true
+		return {"ok": true, "completed": false, "progress": progress, "error": ""}
+	if progress_now < required:
+		record["progress"] = required
+		modified = true
+	return {"ok": true, "completed": true, "progress": required, "error": ""}
+
+
+## Start the next output unit. Called only after the output really exists, so a
+## failed commit can leave the clock at the finish line and retry. Returns false
+## when the workshop is not actually at the finish line (nothing is reset).
+func complete_production(building_id: String) -> bool:
+	if not is_production_building(building_id):
+		return false
+	var required: float = production_seconds(building_id)
+	if required <= 0.0 or production_progress(building_id) + PROGRESS_EPSILON < required:
+		return false
+	var record: Dictionary = _production[building_id] as Dictionary
+	record["progress"] = 0.0
+	modified = true
+	return true
+
+
+## Stable [[building_id, [enabled, progress]], ...] rows. Sorted by building id
+## so two saves of the same colony stay byte-identical.
+func production_report_as_array() -> Array:
+	var rows: Array = []
+	for building_id in production_ids():
+		var record: Dictionary = _production[building_id] as Dictionary
+		rows.append([str(building_id), [bool(record.get("enabled", false)),
+			float(record.get("progress", 0.0))]])
+	return rows
+
+
 ## --- Serialization ---------------------------------------------------------
 
 ## Deterministic payload: buildings by numeric id, research ids sorted. Two
@@ -1250,6 +1414,12 @@ func serialize() -> Dictionary:
 		# ledger is still written, so "no storage" and "lost storage" differ.
 		"storage": {
 			"entries": storage_report_as_array(),
+		},
+		# Schema 7 (MVP-05B). Same explicit-row rule: one [id, [enabled, seconds]]
+		# row per production building, even at 0.000, so a truncated save cannot
+		# masquerade as "the player never built a workshop".
+		"production": {
+			"entries": production_report_as_array(),
 		},
 	}
 
@@ -1740,6 +1910,82 @@ func deserialize(data: Variant) -> bool:
 					and not seen_storage_buildings.has(str(building_id)):
 				return _reject("storage is missing building '%s'" % str(building_id))
 
+	# MVP-05B: production is the newest child schema, and follows the exact rule
+	# cargo/food/energy/storage already use. A pre-v7 payload must not carry the
+	# field, and migrates by attaching a DISABLED order to every existing
+	# production building -- an upgraded colony must never start producing on its
+	# own. Nothing else (buildings, delivered, cargo, research, food, energy,
+	# storage) is rewritten.
+	var decoded_production: Dictionary = {}
+	if payload_version < PRODUCTION_SCHEMA_VERSION:
+		if payload.has("production"):
+			return _reject("schema_version %d must not carry production" % payload_version)
+		for building_id in decoded.keys():
+			var type_id: String = str((decoded[building_id] as Dictionary).get("type", ""))
+			if BuildingTypesScript.is_production_type(type_id):
+				decoded_production[str(building_id)] = {
+					"building": str(building_id), "enabled": false, "progress": 0.0
+				}
+	else:
+		if not (payload.get("production") is Dictionary):
+			return _reject("production is not an object")
+		var production_payload: Dictionary = payload.get("production") as Dictionary
+		if not (production_payload.get("entries") is Array):
+			return _reject("production.entries is not an array")
+		var raw_production: Array = production_payload.get("entries") as Array
+		if raw_production.size() > MAX_BUILDINGS:
+			return _reject("production.entries count %d exceeds the limit" % raw_production.size())
+		var seen_production: Dictionary = {}
+		for i in raw_production.size():
+			var row: Variant = raw_production[i]
+			if not (row is Array):
+				return _reject("production.entries[%d] is not an array" % i)
+			var entry: Array = row as Array
+			if entry.size() != 2:
+				return _reject("production.entries[%d] must have two fields" % i)
+			if not (entry[0] is String) or str(entry[0]) == "":
+				return _reject("production.entries[%d] has an invalid building id" % i)
+			var building_id: String = str(entry[0])
+			if not decoded.has(building_id):
+				return _reject("production names unknown building '%s'" % building_id)
+			if seen_production.has(building_id):
+				return _reject("production repeats building '%s'" % building_id)
+			seen_production[building_id] = true
+			var building_record: Dictionary = decoded[building_id] as Dictionary
+			var type_id: String = str(building_record.get("type", ""))
+			if not BuildingTypesScript.is_production_type(type_id):
+				return _reject("building '%s' is not a production type" % building_id)
+			if not (entry[1] is Array):
+				return _reject("production['%s'] is not an array" % building_id)
+			var pair: Array = entry[1] as Array
+			if pair.size() != 2:
+				return _reject("production['%s'] must have two fields" % building_id)
+			# The order flag is a real boolean in the payload. Accepting 0/1 here
+			# would let a hand-edited save switch production on with a value no
+			# writer in this file ever produces.
+			if typeof(pair[0]) != TYPE_BOOL:
+				return _reject("production['%s'] has a non-boolean order flag" % building_id)
+			var required: float = RecipeTypesScript.seconds_of(
+				BuildingTypesScript.production_recipe(type_id))
+			if required <= 0.0:
+				return _reject("production['%s'] has no usable recipe" % building_id)
+			if not (typeof(pair[1]) == TYPE_INT or typeof(pair[1]) == TYPE_FLOAT):
+				return _reject("production['%s'] has a non-numeric progress" % building_id)
+			var progress: float = float(pair[1])
+			if not is_finite(progress) or progress < 0.0 \
+					or progress > required + PROGRESS_EPSILON:
+				return _reject("production['%s'] has an invalid progress" % building_id)
+			if bool(pair[0]) and str(building_record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
+				return _reject("blueprint '%s' cannot have a running order" % building_id)
+			decoded_production[building_id] = {"building": building_id,
+				"enabled": bool(pair[0]), "progress": minf(progress, required)}
+		# Same truncation rule as storage: every production building owns a row.
+		for building_id in decoded.keys():
+			var type_id: String = str((decoded[building_id] as Dictionary).get("type", ""))
+			if BuildingTypesScript.is_production_type(type_id) \
+					and not seen_production.has(str(building_id)):
+				return _reject("production is missing building '%s'" % str(building_id))
+
 	next_building_id = next_id
 	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
@@ -1750,6 +1996,7 @@ func deserialize(data: Variant) -> bool:
 	_food = decoded_food
 	_energy = decoded_energy
 	_storage = decoded_storage
+	_production = decoded_production
 	modified = false
 	return true
 

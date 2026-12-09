@@ -18,6 +18,7 @@ const BUILDING_NAMES: Dictionary = {
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
+	"wood_workshop": "Wood Workshop",
 }
 const ITEM_NAMES: Dictionary = {
 	"wood.log": "wood",
@@ -25,11 +26,13 @@ const ITEM_NAMES: Dictionary = {
 	"ore.copper": "copper ore",
 	"plant.material": "plant fibre",
 	"food.berry": "berries",
+	"wood.plank": "plank",
 }
 ## The five ordinary work categories, in the order the identity editor cycles
 ## them with J. Only these take priorities: eating, resting and health are needs,
 ## not jobs (SDD-01 §3.5).
-const JOB_ORDER: Array = ["mining", "research", "chopping", "hauling", "construction"]
+const JOB_ORDER: Array = ["mining", "research", "chopping", "hauling", "construction",
+	"production"]
 const TECH_NAMES: Dictionary = {
 	"deep_drilling": "Deep Drilling",
 	"ground_penetrating_scanner": "Ground-Penetrating Scanner",

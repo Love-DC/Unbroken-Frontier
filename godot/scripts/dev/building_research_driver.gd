@@ -143,16 +143,18 @@ func _run_registry_checks() -> void:
 	var placeable: Array = BuildingTypesScript.placeable_types()
 	# MVP-03-A adds the two structural pieces next to the bench. Asserting the exact
 	# sorted list (not "contains") keeps a future type from slipping in unnoticed.
-	# MVP-05-A adds the first storage container to the Function category.
+	# MVP-05-A adds the first storage container, MVP-05-B the workshop.
 	_check("registry_placeable_list",
 		placeable == [BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_WOOD_DOOR,
-			BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_WALL],
+			BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_WALL,
+			BuildingTypesScript.TYPE_WOOD_WORKSHOP],
 		str(placeable))
 	_check("registry_categories",
 		BuildingTypesScript.CATEGORIES == ["structure", "function"]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE) == [BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_WALL]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_FUNCTION) \
-			== [BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_WOOD_STORAGE]
+			== [BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_WOOD_STORAGE,
+				BuildingTypesScript.TYPE_WOOD_WORKSHOP]
 		and BuildingTypesScript.types_in_category("nonsense").is_empty(),
 		"structure=%s function=%s" % [
 			str(BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE)),

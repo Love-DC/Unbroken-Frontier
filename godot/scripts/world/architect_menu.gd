@@ -24,6 +24,7 @@ const TYPE_LABELS: Dictionary = {
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
+	"wood_workshop": "Wood Workshop",
 }
 
 ## Fallback for a type that has no label yet: the raw id, so a data-only addition

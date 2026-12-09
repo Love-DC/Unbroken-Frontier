@@ -55,8 +55,13 @@ const JOB_HAULING: String = "hauling"
 ## clock. Separate from hauling so a player can staff a builder without ordering
 ## everybody to carry logs, and so a paused build is just "this job is off".
 const JOB_CONSTRUCTION: String = "construction"
+## MVP-05-B: fetching a workshop's input from storage and working the recipe.
+## Like every job added before it this changes no payload shape: a v5 save that
+## predates it has no priority for it, and a missing priority reads as 0, so an
+## old colony never starts producing by itself after the upgrade.
+const JOB_PRODUCTION: String = "production"
 const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING,
-	JOB_CONSTRUCTION]
+	JOB_CONSTRUCTION, JOB_PRODUCTION]
 
 const MAX_COLONISTS: int = 64
 const MAX_PROFILES: int = 64

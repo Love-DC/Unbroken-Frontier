@@ -29,6 +29,7 @@ const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
 const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
 const RestConfigScript = preload("res://scripts/world/rest_config.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
@@ -189,6 +190,10 @@ const HAUL_SEARCH_CHUNK_RADIUS: int = 3
 ## MVP-05-A: a minimal retrieval request takes one accepted unit at a time.
 ## This is an interaction default, not an economic balance value.
 const RETRIEVE_UNITS: int = 1
+## MVP-05-B: workshops are few by nature (one bench, one recipe), and the cap
+## keeps a pathological colony from turning one dispatch pass into an unbounded
+## scan. It matches the other job budgets on purpose.
+const MAX_PRODUCTION_CANDIDATES: int = 8
 ## How often a single target may fail its commit before the scheduler stops
 ## offering it until the slot is reloaded. Without this a stale ore memory would
 ## re-trigger the same failing cycle every dispatch interval.
@@ -1427,12 +1432,14 @@ func _dispatch_pass() -> void:
 			WorkSettings.JOB_CHOPPING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CHOPPING)),
 			WorkSettings.JOB_HAULING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_HAULING)),
 			WorkSettings.JOB_CONSTRUCTION: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CONSTRUCTION)),
+			WorkSettings.JOB_PRODUCTION: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_PRODUCTION)),
 		}
 		if int(priorities[WorkSettings.JOB_MINING]) <= 0 \
 				and int(priorities[WorkSettings.JOB_RESEARCH]) <= 0 \
 				and int(priorities[WorkSettings.JOB_CHOPPING]) <= 0 \
 				and int(priorities[WorkSettings.JOB_HAULING]) <= 0 \
-				and int(priorities[WorkSettings.JOB_CONSTRUCTION]) <= 0:
+				and int(priorities[WorkSettings.JOB_CONSTRUCTION]) <= 0 \
+				and int(priorities[WorkSettings.JOB_PRODUCTION]) <= 0:
 			_note(str(id), "all jobs off")
 			continue
 		var ranked: Array = scheduler.call("rank_candidates", candidates, priorities)
@@ -1627,6 +1634,7 @@ func _work_candidates(ids: Array) -> Array:
 	var any_chopping: bool = false
 	var any_hauling: bool = false
 	var any_construction: bool = false
+	var any_production: bool = false
 	for id in ids:
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_MINING)) > 0:
 			any_mining = true
@@ -1638,6 +1646,8 @@ func _work_candidates(ids: Array) -> Array:
 			any_hauling = true
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CONSTRUCTION)) > 0:
 			any_construction = true
+		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_PRODUCTION)) > 0:
+			any_production = true
 	var out: Array = []
 	if any_mining:
 		out.append_array(_mining_candidates())
@@ -1649,6 +1659,8 @@ func _work_candidates(ids: Array) -> Array:
 		out.append_array(_haul_candidates(ids))
 	if any_construction:
 		out.append_array(_construction_candidates())
+	if any_production:
+		out.append_array(_production_candidates(ids))
 	return out
 
 
@@ -1820,6 +1832,108 @@ func _haul_candidates(ids: Array) -> Array:
 	return out
 
 
+## MVP-05-B production targets.
+##
+## One key per workshop (`produce:<id>`) covers both legs of the job, so the
+## reservation that stops two colonists from working the same bench also stops a
+## second colonist from carrying a log towards it. The leg offered depends on
+## whether somebody already holds the recipe input:
+##
+##   produce       - that carrier walks to the workshop and runs the recipe.
+##   produce_fetch - nobody holds it, so walk to a storage building that really
+##                   has it and take one unit into cargo first.
+##
+## A workshop with the order switched off emits nothing at all: "paused" is not
+## a target, it is the absence of one. The recipe is read from RecipeTypes, so
+## this function names no item id and no number itself.
+func _production_candidates(ids: Array) -> Array:
+	var out: Array = []
+	if colony == null or scheduler == null or not colony.has_method("production_ids"):
+		return out
+	for workshop_v in (colony.call("production_ids") as Array):
+		if out.size() >= MAX_PRODUCTION_CANDIDATES:
+			break
+		var workshop: String = str(workshop_v)
+		if not bool(colony.call("is_production_building", workshop)) \
+				or not bool(colony.call("is_complete", workshop)):
+			continue
+		if not bool(colony.call("production_enabled", workshop)):
+			continue
+		var recipe: String = str(colony.call("production_recipe_of", workshop))
+		var input_item: String = RecipeTypesScript.input_item(recipe)
+		var input_count: int = RecipeTypesScript.input_count(recipe)
+		if input_item == "" or input_count <= 0:
+			continue
+		var key: String = "produce:%s" % workshop
+		if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES:
+			continue
+		if str(scheduler.call("owner_of", key)) != "":
+			continue
+		var interact: Vector2i = colony.call("building_interact_tile", workshop)
+		# 1) Somebody is already holding the input: that colonist produces.
+		for id_v in ids:
+			var carrier: String = str(id_v)
+			var cargo: Dictionary = colony.call("cargo_of", carrier)
+			if cargo.is_empty() or str(cargo.get("item_type_id", "")) != input_item:
+				continue
+			if int(cargo.get("count", 0)) < input_count:
+				continue
+			out.append({
+				"key": key,
+				"job": WorkSettings.JOB_PRODUCTION,
+				"work_kind": "produce",
+				"tile": interact,
+				"building": workshop,
+				"item": input_item,
+				"carrier": carrier,
+			})
+			break
+		if out.size() >= MAX_PRODUCTION_CANDIDATES:
+			break
+		# 2) Otherwise fetch it. A second trip for a bench somebody is already
+		#    servicing would only leave a log stranded in a spare pair of hands.
+		if _carrier_exists_for(ids, input_item):
+			continue
+		var storage: String = _storage_holding(input_item, interact)
+		if storage == "":
+			continue
+		out.append({
+			"key": key,
+			"job": WorkSettings.JOB_PRODUCTION,
+			"work_kind": "produce_fetch",
+			"tile": colony.call("building_interact_tile", storage),
+			"building": workshop,
+			"item": input_item,
+			"storage": storage,
+			"needs_empty_cargo": true,
+		})
+	return out
+
+
+## Nearest finished storage building that really holds `item_type_id`, or "".
+## Distance is measured to the workshop so a colony with two crates fetches from
+## the closer one; ties break on the stable building id, never on hash order.
+func _storage_holding(item_type_id: String, from_tile: Vector2i) -> String:
+	if colony == null or item_type_id == "" or not colony.has_method("storage_ids"):
+		return ""
+	var best: String = ""
+	var best_distance: int = 1 << 30
+	for storage_v in (colony.call("storage_ids") as Array):
+		var storage: String = str(storage_v)
+		if not bool(colony.call("is_storage_building", storage)) \
+				or not bool(colony.call("is_complete", storage)):
+			continue
+		if int(colony.call("storage_total", storage, item_type_id)) < 1:
+			continue
+		var tile: Vector2i = colony.call("building_interact_tile", storage)
+		var distance: int = absi(tile.x - from_tile.x) + absi(tile.y - from_tile.y)
+		if distance < best_distance or (distance == best_distance
+				and (best == "" or storage < best)):
+			best = storage
+			best_distance = distance
+	return best
+
+
 ## True when any of these colonists already carries `item_type_id`. Used to stop
 ## scheduling a second trip for a site that a carrier is already walking to.
 func _carrier_exists_for(ids: Array, item_type_id: String) -> bool:
@@ -1987,6 +2101,14 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		# of the trip, and the work tile is where the transfer will be committed.
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
 			str(sample.get("work_kind", "haul")), target_tile,
+			str(sample.get("building", "")), "", WORK_PATH_BUDGET, "auto"))
+	elif job == WorkSettings.JOB_PRODUCTION:
+		# Two legs, one job and one claim key: "produce_fetch" walks to the crate
+		# and takes the input, "produce" walks to the bench and runs the recipe.
+		# The workshop is always the building, including on the fetch leg, so the
+		# controller never has to remember where the trip is headed.
+		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
+			str(sample.get("work_kind", "produce")), target_tile,
 			str(sample.get("building", "")), "", WORK_PATH_BUDGET, "auto"))
 	else:
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
@@ -2417,6 +2539,7 @@ func work_report() -> Array:
 			"chopping": int(work_settings.call("job_priority", id, WorkSettings.JOB_CHOPPING)) if work_settings != null else 0,
 			"hauling": int(work_settings.call("job_priority", id, WorkSettings.JOB_HAULING)) if work_settings != null else 0,
 			"construction": int(work_settings.call("job_priority", id, WorkSettings.JOB_CONSTRUCTION)) if work_settings != null else 0,
+			"production": int(work_settings.call("job_priority", id, WorkSettings.JOB_PRODUCTION)) if work_settings != null else 0,
 			"reason": str(_work_notes.get(id, "")),
 			"ranking": str(_ranking_incomplete.get(id, "")),
 			"food": float(colony.call("food_value", id)) if colony != null \
@@ -3351,6 +3474,19 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				notes.append("That storage is not finished yet")
 			else:
 				notes.append("That storage is empty")
+		# MVP-05-B: the order switch is the whole production UI. Both labels are
+		# translation keys, so a localized build reads them from the CSV.
+		if building_id != "" and colony != null \
+				and bool(colony.call("is_production_building", building_id)):
+			if bool(colony.call("is_complete", building_id)):
+				if production_order_enabled(building_id):
+					actions.append({"id": "production_toggle",
+						"label": "Pause production order", "building_id": building_id})
+				else:
+					actions.append({"id": "production_toggle",
+						"label": "Start production order", "building_id": building_id})
+			else:
+				notes.append("That workshop is not finished yet")
 		if building_id != "":
 			actions.append({"id": "demolish", "label": "Demolish",
 				"building_id": building_id})
@@ -3416,6 +3552,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 			var result: Dictionary = command_selected_research_next(str(chosen.get("building_id", "")))
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
+		"production_toggle":
+			var workshop_id: String = str(chosen.get("building_id", ""))
+			var turning_on: bool = colony != null \
+				and not bool(colony.call("production_enabled", workshop_id))
+			var result: Dictionary = command_set_production(workshop_id, turning_on)
+			ok = bool(result.get("ok", false))
+			error = str(result.get("error", ""))
 		"demolish":
 			ok = demolish_building(str(chosen.get("building_id", "")))
 			if not ok:
@@ -3450,6 +3593,12 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if str(colonist.get("work_kind")) == "retrieve_drop":
 		_apply_retrieve_drop_cycle(colonist, tile)
 		return
+	if str(colonist.get("work_kind")) == "produce_fetch":
+		_apply_production_fetch_cycle(colonist, tile)
+		return
+	if str(colonist.get("work_kind")) == "produce":
+		_apply_production_cycle(colonist, tile)
+		return
 	if str(colonist.get("work_kind")) == "build":
 		_apply_construction_cycle(colonist, tile)
 		return
@@ -3469,9 +3618,15 @@ func _auto_key_of(colonist: Object) -> String:
 ## Cancel a work target that could not commit. The reason is recorded for the
 ## HUD, the automatic reservation is dropped, and the target is charged one
 ## failure so a permanently stale memory cannot re-trigger the same cycle.
-func _fail_work_target(colonist: Object, reason: String) -> void:
+##
+## `charge` is false for a refusal that is known to be transient: a transfer
+## that was rejected (not a world that changed) leaves every ledger exactly as it
+## was, so the order is allowed to try again instead of being given up on after
+## two passes. A production order that gives up would silently stop working while
+## the HUD still says it is on.
+func _fail_work_target(colonist: Object, reason: String, charge: bool = true) -> void:
 	var key: String = _auto_key_of(colonist)
-	if key != "":
+	if key != "" and charge:
 		_failed_targets[key] = int(_failed_targets.get(key, 0)) + 1
 	# Repaint/refresh the memory while the colonist is standing next to the tile:
 	# if the remembered ore was stale, this is what makes the next pass agree
@@ -4638,9 +4793,7 @@ func ground_items_at(world_tile: Vector2i) -> Dictionary:
 ## pickup scenarios; it goes through the same ChunkData write path as mining, so a
 ## seeded pile is indistinguishable from a mined one.
 func debug_add_ground_items(world_tile: Vector2i, item_type_id: String, count: int) -> Dictionary:
-	if _streamer == null:
-		return {"ok": false, "reason": "no streamer"}
-	return _streamer.call("add_ground_items_at", world_tile, item_type_id, count)
+	return _add_ground_items(world_tile, item_type_id, count)
 
 
 ## Test-only removal from the authoritative ground store, used to invalidate an
@@ -4904,6 +5057,127 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 		_release_manual(colonist_id)
 		return {"ok": false, "error": "retrieval path was refused"}
 	return {"ok": true, "item": item, "drop_tile": drop_tile, "error": ""}
+
+
+## MVP-05-B: the one production order switch. There is no recipe selector and no
+## queue - a workshop either has its order switched on or it does not.
+##
+## Switching it off stops whoever is working this bench, but it never deletes a
+## carried input: a log someone already took out of storage stays in cargo, and
+## the existing drop / store paths can still place it. Switching it back on
+## forgives the failures charged to the old order, otherwise a bench that was
+## paused after two unreachable attempts could never be revived by the player.
+func command_set_production(building_id: String, enabled: bool) -> Dictionary:
+	if colony == null:
+		return {"ok": false, "error": "colony state unavailable"}
+	if building_id == "" or not bool(colony.call("is_production_building", building_id)):
+		return {"ok": false, "error": "not a production building"}
+	var result: Dictionary = colony.call("set_production_enabled", building_id, enabled)
+	if not bool(result.get("ok", false)):
+		return result
+	if enabled:
+		_failed_targets.erase("produce:%s" % building_id)
+	else:
+		_stop_production_work(building_id)
+	return {"ok": true, "enabled": enabled, "error": ""}
+
+
+## Copy `enabled` for the HUD/context-menu code, without a second source of truth.
+func production_order_enabled(building_id: String) -> bool:
+	if colony == null:
+		return false
+	return bool(colony.call("production_enabled", building_id))
+
+
+## A paused order must not leave a colonist silently working the bench. Only the
+## workshop's own workers are stopped: the fetch leg is included, because its
+## whole purpose is feeding this order, and the load it already carries is kept.
+func _stop_production_work(workshop: String) -> void:
+	for colonist in _colonists:
+		if colonist == null or not is_instance_valid(colonist):
+			continue
+		var node: Object = colonist as Object
+		var kind: String = str(node.get("work_kind"))
+		if kind != "produce" and kind != "produce_fetch":
+			continue
+		if str(node.get("work_building_id")) != workshop:
+			continue
+		var colonist_id: String = str(node.get("stable_id"))
+		node.call("stop")
+		if _auto_assignments.has(colonist_id):
+			_release_auto_by_id(colonist_id, _auto_key_of(node))
+		_release_manual(colonist_id)
+		_note(colonist_id, "the workshop order was paused")
+
+
+## Per-workshop summary for the HUD and the verification drivers. Status is
+## derived, never stored: "paused" is simply an order that is switched off.
+func production_report() -> Array:
+	var out: Array = []
+	if colony == null or not colony.has_method("production_ids"):
+		return out
+	for workshop_v in (colony.call("production_ids") as Array):
+		var workshop: String = str(workshop_v)
+		if not bool(colony.call("is_production_building", workshop)):
+			continue
+		var type_id: String = str((colony.call("get_building", workshop) as Dictionary).get("type", ""))
+		var recipe: String = str(colony.call("production_recipe_of", workshop))
+		var input_item: String = RecipeTypesScript.input_item(recipe)
+		var input_count: int = RecipeTypesScript.input_count(recipe)
+		var enabled: bool = bool(colony.call("production_enabled", workshop))
+		var complete: bool = bool(colony.call("is_complete", workshop))
+		var worker: String = _production_actor_of(workshop, "produce")
+		var fetching: String = _production_actor_of(workshop, "produce_fetch")
+		var working: bool = false
+		if worker != "":
+			var node: Object = _colonist_by_id(worker)
+			working = node != null and bool(node.call("is_working"))
+		var status: String = "not finished"
+		if complete:
+			if not enabled:
+				status = "order off"
+			elif working:
+				status = "working"
+			elif fetching != "":
+				status = "fetching input"
+			elif input_item == "":
+				status = "no recipe"
+			else:
+				status = "waiting for input"
+		out.append({
+			"id": workshop,
+			"type": type_id,
+			"recipe": recipe,
+			"enabled": enabled,
+			"complete": complete,
+			"status": status,
+			"worker": worker,
+			"working": working,
+			"fetching": fetching,
+			"input_item": input_item,
+			"input_count": input_count,
+			"input_stored": int(colony.call("storage_total_all", input_item)) if input_item != "" else 0,
+			"output_item": RecipeTypesScript.output_item(recipe),
+			"output_count": RecipeTypesScript.output_count(recipe),
+			"progress": float(colony.call("production_progress", workshop)),
+			"seconds": float(colony.call("production_seconds", workshop)),
+			"fraction": float(colony.call("production_fraction", workshop)),
+		})
+	return out
+
+
+## The colonist currently on one leg of this workshop's order, or "".
+func _production_actor_of(workshop: String, kind: String) -> String:
+	for colonist in _colonists:
+		if colonist == null or not is_instance_valid(colonist):
+			continue
+		var node: Object = colonist as Object
+		if str(node.get("work_kind")) != kind:
+			continue
+		if str(node.get("work_building_id")) != workshop:
+			continue
+		return str(node.get("stable_id"))
+	return ""
 
 
 ## Deterministic second-leg choice: the first nearby walkable tile with a real
@@ -5211,6 +5485,213 @@ func _apply_storage_deposit_cycle(colonist: Node, building_id: String,
 	colonist.call("cancel_work")
 	_release_auto(colonist, "items stored")
 	_note(colonist_id, "stored %d %s in %s" % [take, item, building_id])
+
+
+## The one place a work cycle writes new items onto the ground. It goes through
+## the same ChunkData path mining and chopping use, so a produced stack is
+## indistinguishable from a harvested one - which is what lets the existing
+## hauling job carry planks back into storage without a second item model.
+func _add_ground_items(world_tile: Vector2i, item_type_id: String, count: int) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("add_ground_items_at"):
+		return {"ok": false, "reason": "no streamer"}
+	return _streamer.call("add_ground_items_at", world_tile, item_type_id, count)
+
+
+## The finished storage building whose interaction cell is `tile`, or "". The
+## fetch leg re-reads this from the world instead of remembering a building id
+## in transient state: a demolished crate must stop the trip, not be trusted.
+func _storage_at(tile: Vector2i) -> String:
+	if colony == null or not colony.has_method("storage_ids"):
+		return ""
+	for storage_v in (colony.call("storage_ids") as Array):
+		var storage: String = str(storage_v)
+		if not bool(colony.call("is_storage_building", storage)) \
+				or not bool(colony.call("is_complete", storage)):
+			continue
+		if (colony.call("building_interact_tile", storage) as Vector2i) == tile:
+			return storage
+	return ""
+
+
+## First production leg: storage -> cargo. Same commit order as the MVP-05-A
+## retrieval (remove from the authoritative source, then add to the ledger, and
+## put the exact amount back if the ledger refuses), then the worker walks to the
+## bench under the SAME claim key. That is what stops a second colonist from
+## taking the workshop while the input is in somebody's hands.
+func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
+	if colony == null:
+		_fail_work_target(colonist, "colony state unavailable")
+		return
+	var colonist_id: String = str(colonist.get("stable_id"))
+	var workshop: String = str(colonist.get("work_building_id"))
+	var here: Vector2i = colonist.call("world_tile")
+	if here != tile and not _is_adjacent_to(here, tile):
+		_fail_work_target(colonist, "not standing at the storage building")
+		return
+	var storage: String = _storage_at(tile)
+	if storage == "":
+		_fail_work_target(colonist, "the storage building is no longer usable")
+		return
+	if not bool(colony.call("is_production_building", workshop)) \
+			or not bool(colony.call("is_complete", workshop)):
+		_fail_work_target(colonist, "the workshop is no longer usable")
+		return
+	if not bool(colony.call("production_enabled", workshop)):
+		_fail_work_target(colonist, "the workshop order is paused")
+		return
+	var recipe: String = str(colony.call("production_recipe_of", workshop))
+	var item: String = RecipeTypesScript.input_item(recipe)
+	var need: int = RecipeTypesScript.input_count(recipe)
+	if item == "" or need <= 0:
+		_fail_work_target(colonist, "the workshop has no usable recipe")
+		return
+	if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
+		_fail_work_target(colonist, "colonist is already carrying items")
+		return
+	var gate: Dictionary = colony.call("can_remove_storage", storage, item, need)
+	if not bool(gate.get("ok", false)):
+		_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")))
+		return
+	var removed: Dictionary = {"ok": false, "removed": 0, "error": "injected storage remove failure"}
+	if _inject_transfer_fault != "produce_storage":
+		removed = colony.call("remove_storage", storage, item, need)
+	if not bool(removed.get("ok", false)) or int(removed.get("removed", 0)) != need:
+		_fail_work_target(colonist, "storage could not release the input", false)
+		return
+	var added: Dictionary = {"ok": false, "count": 0, "error": "injected cargo add failure"}
+	if _inject_transfer_fault != "produce_cargo":
+		added = colony.call("add_cargo", colonist_id, item, need)
+	if not bool(added.get("ok", false)) or int(added.get("count", 0)) != need:
+		var restored: Dictionary = colony.call("add_storage", storage, item, need)
+		if not bool(restored.get("ok", false)):
+			_note(colonist_id, "cargo refused AND the storage could not be restored")
+		_fail_work_target(colonist, "cargo refused: " + str(added.get("error", "")), false)
+		return
+	_sync_cargo_visuals()
+	var interact: Vector2i = colony.call("building_interact_tile", workshop)
+	var plan: Dictionary = _plan_direct(here, interact, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)) \
+			or not bool(colonist.call("command_work_path", plan.get("path", []),
+				ExplorationScript.tile_center_world(interact), interact, "produce",
+				interact, workshop, "", MOVE_PATH_BUDGET, "auto")):
+		# The input stays in cargo: dropping it or storing it are existing,
+		# working paths, so an unreachable bench is never an item loss.
+		_fail_work_target(colonist,
+			"carrying %d %s but the workshop cannot be reached" % [need, item])
+		return
+	_note(colonist_id, "carrying %d %s to %s" % [need, item, workshop])
+
+
+## Where a produced unit lands. The workshop's own interaction cell keeps the
+## output next to the bench the player can see, and it is standable ground by
+## construction (the interaction cell is never part of the footprint).
+## Where a produced unit lands: the first walkable, unoccupied cell around the
+## workshop that nobody is standing on, so the plank is a ground stack the player
+## can see instead of an icon hidden under the worker. The interaction cell is
+## only the fallback, because it is standable by construction.
+func _production_output_tile(workshop: String, fallback: Vector2i) -> Vector2i:
+	var interact: Vector2i = fallback
+	if colony != null and workshop != "":
+		interact = colony.call("building_interact_tile", workshop)
+	var candidates: Array[Vector2i] = [interact]
+	for offset in APPROACH_ORDER:
+		candidates.append(interact + offset)
+	for tile in candidates:
+		if not is_tile_walkable(tile):
+			continue
+		if not building_at(tile).is_empty():
+			continue
+		if _colonist_on_tile(tile) != null:
+			continue
+		return tile
+	return interact
+
+
+## True when a live colonist stands on `tile`. Used to keep a fresh ground stack
+## out from under a colonist's sprite.
+func _colonist_on_tile(tile: Vector2i) -> Object:
+	for colonist in _colonists:
+		if colonist == null or not is_instance_valid(colonist):
+			continue
+		var node: Object = colonist as Object
+		if Vector2i(node.call("world_tile")) == tile:
+			return node
+	return null
+
+
+## Second production leg and the atomic commit. The order of the writes is the
+## whole design: re-validate -> credit the work seconds -> take the input out of
+## cargo -> write the real output -> reset the clock. If the output write fails
+## the input goes straight back into cargo and the clock deliberately stays at
+## the finish line, so the retry commits the SAME unit instead of losing the work
+## it already earned. Nothing here is a general transaction: each step restores
+## the exact previous value and gives up.
+func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
+	if colony == null:
+		_fail_work_target(colonist, "colony state unavailable")
+		return
+	var colonist_id: String = str(colonist.get("stable_id"))
+	var workshop: String = str(colonist.get("work_building_id"))
+	if workshop == "":
+		_fail_work_target(colonist, "production target lost its workshop")
+		return
+	var here: Vector2i = colonist.call("world_tile")
+	var interact: Vector2i = colony.call("building_interact_tile", workshop)
+	if here != interact and not _is_adjacent_to(here, interact):
+		_fail_work_target(colonist, "not standing at the workshop")
+		return
+	if not bool(colony.call("is_production_building", workshop)) \
+			or not bool(colony.call("is_complete", workshop)):
+		_fail_work_target(colonist, "the workshop is no longer usable")
+		return
+	if not bool(colony.call("production_enabled", workshop)):
+		_fail_work_target(colonist, "the workshop order is paused")
+		return
+	var recipe: String = str(colony.call("production_recipe_of", workshop))
+	var item: String = RecipeTypesScript.input_item(recipe)
+	var need: int = RecipeTypesScript.input_count(recipe)
+	var output_item: String = RecipeTypesScript.output_item(recipe)
+	var output_count: int = RecipeTypesScript.output_count(recipe)
+	if item == "" or need <= 0 or output_item == "" or output_count <= 0:
+		_fail_work_target(colonist, "the workshop has no usable recipe")
+		return
+	var cargo: Dictionary = colony.call("cargo_of", colonist_id)
+	if cargo.is_empty() or str(cargo.get("item_type_id", "")) != item \
+			or int(cargo.get("count", 0)) < need:
+		_fail_work_target(colonist, "the workshop input is not being carried")
+		return
+	var advanced: Dictionary = colony.call("advance_production", workshop,
+		float(colonist.get("work_period")))
+	if not bool(advanced.get("ok", false)):
+		_fail_work_target(colonist,
+			"production cannot advance: " + str(advanced.get("error", "")))
+		return
+	if not bool(advanced.get("completed", false)):
+		# Still working: keep the assignment, nothing is released, so the next
+		# cycle continues the same unit exactly where this one stopped.
+		return
+	var out_tile: Vector2i = _production_output_tile(workshop, interact)
+	var removed: Dictionary = {"ok": false, "error": "injected input removal failure"}
+	if _inject_transfer_fault != "produce_input":
+		removed = colony.call("remove_cargo", colonist_id, need)
+	if not bool(removed.get("ok", false)):
+		_fail_work_target(colonist, "cannot release the workshop input", false)
+		return
+	var produced: Dictionary = {"ok": false, "reason": "injected output write failure"}
+	if _inject_transfer_fault != "produce_output":
+		produced = _add_ground_items(out_tile, output_item, output_count)
+	if not bool(produced.get("ok", false)):
+		var restored: Dictionary = colony.call("add_cargo", colonist_id, item, need)
+		if not bool(restored.get("ok", false)):
+			_note(colonist_id, "the output could not be written AND the input could not be restored")
+		_fail_work_target(colonist,
+			"the workshop output could not be placed: " + str(produced.get("reason", "")), false)
+		return
+	_sync_cargo_visuals()
+	colony.call("complete_production", workshop)
+	colonist.call("cancel_work")
+	_release_auto(colonist, "")
+	_note(colonist_id, "produced %d %s at %s" % [output_count, output_item, workshop])
 
 
 ## Mirror ColonyState onto the colonist badges. Called after every transfer and
