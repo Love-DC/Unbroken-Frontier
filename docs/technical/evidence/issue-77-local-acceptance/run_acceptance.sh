@@ -52,6 +52,8 @@ uf_report_raw carrier_verify
 # Derived HUD status across a single real log, and invalid/unreachable logistics.
 uf_suite status_one_log       res://scenes/dev/production_test.tscn --uf-production-mode=status_one_log
 uf_suite logistics_negative   res://scenes/dev/production_test.tscn --uf-production-mode=logistics_negative
+uf_suite multi_storage        res://scenes/dev/production_test.tscn --uf-production-mode=multi_storage
+uf_suite colonist_label       res://scenes/dev/production_test.tscn --uf-production-mode=colonist_label
 
 # --- real GUI ---------------------------------------------------------------
 mkdir -p "$EV/gui_1280x720/shots" "$EV/gui_900x600/shots"

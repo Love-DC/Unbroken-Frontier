@@ -1,0 +1,4 @@
+HEAD=1381e99a243b4cb1a78a11e40cfb268e1ef3e614
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-pr78-multistorage/docs/technical/evidence/issue-77-local-acceptance/runs/head-1381e99a243b
+ISOLATION=E:/UF-PR-Validation/uf78-multi-final-iso-234832-613

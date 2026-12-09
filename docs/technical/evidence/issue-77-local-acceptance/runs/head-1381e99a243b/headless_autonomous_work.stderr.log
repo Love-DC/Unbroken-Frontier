@@ -1,0 +1,15 @@
+ERROR: [WorldSave:work_bad] load failed: work_settings is invalid: work_settings.profiles is not an object
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:394)
+       [1] load_world (res://scripts/world/world_save.gd:533)
+       [2] load_slot (res://scripts/dev/colony_exploration.gd:4340)
+       [3] _check_save_load (res://scripts/dev/autonomous_work_driver.gd:1465)
+       [4] _fresh (res://scripts/dev/autonomous_work_driver.gd:226)
+       [5] _wait_frames (res://scripts/dev/autonomous_work_driver.gd:144)
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 14 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

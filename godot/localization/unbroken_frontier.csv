@@ -270,6 +270,10 @@ not finished,not finished,尚未完工,尚未完工,pas terminé
 waiting for %s,waiting for %s,等待 %s,等待 %s,en attente de %s
 working %.1f/%.1fs,working %.1f/%.1fs,加工中 %.1f/%.1f 秒,加工中 %.1f/%.1f 秒,en cours %.1f/%.1f s
 fetching input,fetching input,正在取料,正在取料,récupération de l'entrée
+Fetching input for %s,Fetching input for %s,正在为 %s 取原料,正在為 %s 取原料,Récupération de l'entrée pour %s
+Fetching production input,Fetching production input,正在为生产取料,正在為生產取料,Récupération de l'entrée de production
+Crafting at %s,Crafting at %s,正在 %s 加工,正在 %s 加工,Fabrication au %s
+Crafting at the workshop,Crafting at the workshop,正在工坊加工,正在工坊加工,Fabrication à l'atelier
 carrying input,carrying input,携带原料前往工作坊,攜帶原料前往工作坊,transport de l'entrée
 waiting for worker,waiting for worker,等待工人,等待工人,en attente d'un ouvrier
 no recipe,no recipe,没有可用配方,沒有可用配方,aucune recette

@@ -14,6 +14,12 @@ extends Node
 ##   logistics_negative
 ##            storage refusal/unreachable and unreachable-workshop, each must
 ##            keep the log and let the order recover afterwards
+##   multi_storage
+##            two loaded crates: the nearer route is blocked, the farther one
+##            stays reachable, and real dispatch must fetch from the far crate
+##   colonist_label
+##            selected colonist card must name the production leg, not a bare
+##            "Walking"/"Working"
 ##   gui      real windowed mouse/keyboard walkthrough with screenshots
 ##
 ## The invariant is the same sum the storage slice uses, extended by the one
@@ -38,6 +44,8 @@ const SLOT: String = "mvp05b_production"
 const CARRIER_SLOT: String = "mvp05b_carrier_recovery"
 const STATUS_SLOT: String = "mvp05b_status_one_log"
 const NEGATIVE_SLOT: String = "mvp05b_logistics_negative"
+const MULTI_SLOT: String = "mvp05b_multi_storage"
+const LABEL_SLOT: String = "mvp05b_colonist_label"
 const CARRIER: String = "Colonist0"
 const SECOND: String = "Colonist1"
 const SEED: int = 10
@@ -94,6 +102,10 @@ func _dispatch() -> void:
 			await _run_status_one_log()
 		"logistics_negative":
 			await _run_logistics_negative()
+		"multi_storage":
+			await _run_multi_storage()
+		"colonist_label":
+			await _run_colonist_label()
 		"gui":
 			await _run_gui()
 		_:
@@ -1232,6 +1244,169 @@ func _wait_work_released(workshop: String, frames: int) -> bool:
 
 func _is_produce_kind(kind: String) -> bool:
 	return kind == "produce" or kind == "produce_fetch"
+
+
+# ------------------------------------------- multi-storage fetch / HUD labels
+
+## Two loaded crates, the nearer one cut off. The old provider picked one crate
+## by straight-line distance before navigation ran, so a blocked near crate
+## stopped the order even though a far crate was reachable. The fix emits every
+## loaded crate as a fetch candidate and lets the existing path measurement pick
+## the reachable one; this test drives that through real dispatch and walking.
+func _run_multi_storage() -> void:
+	_check("multi_world_started", await _prepare_world(MULTI_SLOT), "fresh world")
+	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	_check("multi_workshop_placed", workshop != "", workshop)
+	if workshop == "":
+		return
+	# Place two crates from separated corners of the origin table so blocking
+	# one approach cannot accidentally block the other. Each call retries its
+	# own origins; the second list excludes every origin the first consumed.
+	var first_origins: Array[Vector2i] = [Vector2i(12, 6), Vector2i(14, 6), Vector2i(14, 10)]
+	var second_origins: Array[Vector2i] = [Vector2i(4, 12), Vector2i(6, 12), Vector2i(2, 8)]
+	var first: String = _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, first_origins)
+	var second: String = _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, second_origins)
+	_check("multi_two_storages_placed", first != "" and second != "",
+		"%s / %s" % [first, second])
+	if first == "" or second == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	var bench: Vector2i = _interact_tile(workshop)
+	var first_tile: Vector2i = _interact_tile(first)
+	var second_tile: Vector2i = _interact_tile(second)
+	var first_dist: int = absi(first_tile.x - bench.x) + absi(first_tile.y - bench.y)
+	var second_dist: int = absi(second_tile.x - bench.x) + absi(second_tile.y - bench.y)
+	var near: String = first if first_dist <= second_dist else second
+	var far: String = second if first_dist <= second_dist else first
+	var near_tile: Vector2i = first_tile if first_dist <= second_dist else second_tile
+	_seed_crate(colony, near, 2)
+	_seed_crate(colony, far, 2)
+	# The generated world can leave loose logs on the ground; the invariant is
+	# measured against this authoritative baseline, not a hard-coded unit count.
+	var logs_before: int = int((_totals())["total"])
+	var planks_before: int = int(_plank_total())
+	_check("multi_near_crate_is_closer", first_dist != second_dist,
+		"near=%d far=%d" % [mini(first_dist, second_dist), maxi(first_dist, second_dist)])
+	_check("multi_both_crates_loaded",
+		int(colony.call("storage_total", near, ItemTypesScript.ID_WOOD_LOG)) == 2 \
+			and int(colony.call("storage_total", far, ItemTypesScript.ID_WOOD_LOG)) == 2)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("command_set_production", workshop, true)
+	# Cut the near crate's interaction tile and every approach cell before the
+	# first dispatch. The far crate's approach stays untouched.
+	var near_tiles: Array = _site_tiles(near_tile)
+	_block_site(near_tiles)
+	var carried_near: bool = await _wait_until(func() -> bool:
+		return int(_controller.call("carried_count_of", CARRIER)) == 1, 3600)
+	_check("multi_fetch_succeeded_from_reachable_crate", carried_near,
+		"carried=%d near=%d far=%d" % [int(_controller.call("carried_count_of", CARRIER)),
+			int(colony.call("storage_total", near, ItemTypesScript.ID_WOOD_LOG)),
+			int(colony.call("storage_total", far, ItemTypesScript.ID_WOOD_LOG))])
+	_check("multi_near_crate_untouched",
+		int(colony.call("storage_total", near, ItemTypesScript.ID_WOOD_LOG)) == 2,
+		"near=%d" % int(colony.call("storage_total", near, ItemTypesScript.ID_WOOD_LOG)))
+	_check("multi_far_crate_paid_exactly_one",
+		int(colony.call("storage_total", far, ItemTypesScript.ID_WOOD_LOG)) == 1,
+		"far=%d" % int(colony.call("storage_total", far, ItemTypesScript.ID_WOOD_LOG)))
+	_check("multi_carrier_holds_one_log",
+		int(_controller.call("carried_count_of", CARRIER)) == 1)
+	var totals: Dictionary = _totals()
+	_check("multi_no_item_loss_after_fetch", int(totals["total"]) == logs_before,
+		"%s before=%d" % [JSON.stringify(totals), logs_before])
+	var key: String = "produce:%s" % workshop
+	_check("multi_failed_target_not_charged_for_detour",
+		int(_controller.call("debug_failures_for", key)) == 0,
+		str(_controller.call("debug_failures_for", key)))
+	var produced: bool = await _wait_until(func() -> bool:
+		return int(_plank_total()) == planks_before + 1, 3600)
+	_check("multi_produced_one_plank", produced,
+		"planks=%d before=%d" % [int(_plank_total()), planks_before])
+	var after: Dictionary = _totals()
+	_check("multi_far_crate_only_deducted_once",
+		int(colony.call("storage_total", far, ItemTypesScript.ID_WOOD_LOG)) == 1,
+		"far=%d" % int(colony.call("storage_total", far, ItemTypesScript.ID_WOOD_LOG)))
+	_check("multi_near_crate_still_untouched",
+		int(colony.call("storage_total", near, ItemTypesScript.ID_WOOD_LOG)) == 2)
+	_check("multi_conserved_after_production",
+		int(after["total"]) + int(_plank_total()) == logs_before + planks_before,
+		"%s planks=%d before=%d+%d" % [JSON.stringify(after), int(_plank_total()),
+			logs_before, planks_before])
+	_check("multi_single_conversion",
+		int(after["total"]) == logs_before - 1 \
+			and int(_plank_total()) == planks_before + 1,
+		"logs=%d planks=%d before=%d+%d" % [int(after["total"]), int(_plank_total()),
+			logs_before, planks_before])
+	var released: bool = await _wait_work_released(workshop, 900)
+	_check("multi_claim_released_after_production", released,
+		"owner=%s" % str(_controller.call("debug_claim_owner", key)))
+	_unblock_site(near_tiles)
+
+
+func _seed_crate(colony: Object, storage: String, count: int) -> void:
+	colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, count)
+
+
+## The selected colonist card must say which production leg is running. Both
+## legs share the "production" job id (HUD's Jobs line shows "crafting"), so a
+## bare work_kind fallthrough would print only "Walking"/"Working".
+func _run_colonist_label() -> void:
+	_check("label_world_started", await _prepare_world(LABEL_SLOT), "fresh world")
+	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage: String = _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("label_buildings_placed", workshop != "" and storage != "",
+		"%s / %s" % [workshop, storage])
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	_seed_crate(colony, storage, 1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("select_colonist", 0)
+	_controller.call("command_set_production", workshop, true)
+	var saw_fetch: bool = false
+	var saw_work: bool = false
+	var fetch_text: String = ""
+	var work_text: String = ""
+	var generic_only: bool = false
+	var fetch_word: String = tr("Fetching input for %s") % Text.building_name(
+		BuildingTypesScript.TYPE_WOOD_WORKSHOP)
+	var craft_word: String = tr("Crafting at %s") % Text.building_name(
+		BuildingTypesScript.TYPE_WOOD_WORKSHOP)
+	for i in 3600:
+		await get_tree().process_frame
+		var kind: String = str(_controller.call("colonist_work_kind", 0))
+		if kind == "produce_fetch":
+			saw_fetch = true
+			fetch_text = _hud_colonist_text()
+		elif kind == "produce":
+			saw_work = true
+			work_text = _hud_colonist_text()
+		if fetch_text != "" and work_text != "":
+			break
+	_check("label_saw_both_production_legs", saw_fetch and saw_work,
+		"fetch=%s work=%s" % [str(saw_fetch), str(saw_work)])
+	_check("label_fetch_names_its_leg", fetch_text.contains(fetch_word),
+		"%s | want=%s" % [fetch_text.replace("\n", " | "), fetch_word])
+	_check("label_work_names_its_leg", work_text.contains(craft_word),
+		"%s | want=%s" % [work_text.replace("\n", " | "), craft_word])
+	generic_only = (fetch_text.contains(" - " + tr("Walking") + "\n")
+		or fetch_text.contains(" - " + tr("Walking"))
+		or work_text.contains(" - " + tr("Working")))
+	_check("label_not_only_generic_walking_or_working", not generic_only,
+		"fetch=%s work=%s" % [fetch_text.replace("\n", " | "),
+			work_text.replace("\n", " | ")])
+	var produced: bool = await _wait_until(func() -> bool:
+		return int(_plank_total()) == 1, 3600)
+	_check("label_production_still_finished", produced,
+		"planks=%d" % int(_plank_total()))
+
+
+func _hud_colonist_text() -> String:
+	var hud: Object = _controller.get_node_or_null("HUD") as Object
+	if hud == null:
+		return ""
+	if hud.has_method("refresh_now"):
+		hud.call("refresh_now")
+	return str(hud.call("_colonist_text"))
 
 
 ## A saved cargo owner is not part of the snapshot, so the only legal claim

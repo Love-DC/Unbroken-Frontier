@@ -1892,32 +1892,37 @@ func _production_candidates(ids: Array) -> Array:
 			break
 		# 2) Otherwise fetch it. A second trip for a bench somebody is already
 		#    servicing would only leave a log stranded in a spare pair of hands.
+		#    Every crate that really holds the input gets its own candidate: the
+		#    shared path measurement below then picks the reachable one with the
+		#    lowest real cost. Picking one crate here by straight-line distance
+		#    used to hide a reachable crate behind a blocked nearer one.
 		if _carrier_exists_for(ids, input_item):
 			continue
-		var storage: String = _storage_holding(input_item, interact)
-		if storage == "":
-			continue
-		out.append({
-			"key": key,
-			"job": WorkSettings.JOB_PRODUCTION,
-			"work_kind": "produce_fetch",
-			"tile": colony.call("building_interact_tile", storage),
-			"building": workshop,
-			"item": input_item,
-			"storage": storage,
-			"needs_empty_cargo": true,
-		})
+		for storage in _storages_holding(input_item):
+			if out.size() >= MAX_PRODUCTION_CANDIDATES:
+				break
+			out.append({
+				"key": key,
+				"job": WorkSettings.JOB_PRODUCTION,
+				"work_kind": "produce_fetch",
+				"tile": colony.call("building_interact_tile", storage),
+				"building": workshop,
+				"item": input_item,
+				"storage": storage,
+				"needs_empty_cargo": true,
+			})
 	return out
 
 
-## Nearest finished storage building that really holds `item_type_id`, or "".
-## Distance is measured to the workshop so a colony with two crates fetches from
-## the closer one; ties break on the stable building id, never on hash order.
-func _storage_holding(item_type_id: String, from_tile: Vector2i) -> String:
+## All finished storage buildings that really hold `item_type_id`, in stable id
+## order. This is a description of stock, not a routing decision: distance and
+## reachability belong to the existing navigation measurement in
+## `_measure_candidates()`, so a blocked nearer crate can no longer suppress a
+## farther crate the worker can actually reach.
+func _storages_holding(item_type_id: String) -> Array:
+	var out: Array = []
 	if colony == null or item_type_id == "" or not colony.has_method("storage_ids"):
-		return ""
-	var best: String = ""
-	var best_distance: int = 1 << 30
+		return out
 	for storage_v in (colony.call("storage_ids") as Array):
 		var storage: String = str(storage_v)
 		if not bool(colony.call("is_storage_building", storage)) \
@@ -1925,13 +1930,9 @@ func _storage_holding(item_type_id: String, from_tile: Vector2i) -> String:
 			continue
 		if int(colony.call("storage_total", storage, item_type_id)) < 1:
 			continue
-		var tile: Vector2i = colony.call("building_interact_tile", storage)
-		var distance: int = absi(tile.x - from_tile.x) + absi(tile.y - from_tile.y)
-		if distance < best_distance or (distance == best_distance
-				and (best == "" or storage < best)):
-			best = storage
-			best_distance = distance
-	return best
+		out.append(storage)
+	out.sort()
+	return out
 
 
 ## True when any of these colonists already carries `item_type_id`. Used to stop

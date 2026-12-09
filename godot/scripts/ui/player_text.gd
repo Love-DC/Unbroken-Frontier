@@ -114,6 +114,15 @@ static func job_label(row: Dictionary) -> String:
 			return _t("Placing retrieved items")
 		"build":
 			return _t("Building %s") % building if building != "" else _t("Building")
+		"produce_fetch":
+			# Two production legs share the "production" job id, so the card has
+			# to read the leg from `job` (work_report exposes work_kind there).
+			# "Walking" would hide that the trip is to fetch the workshop input.
+			return _t("Fetching input for %s") % building if building != "" \
+				else _t("Fetching production input")
+		"produce":
+			return _t("Crafting at %s") % building if building != "" \
+				else _t("Crafting at the workshop")
 		"research":
 			var tech: String = tech_name(str(row.get("tech", "")))
 			return _t("Researching %s") % tech if tech != "" else _t("Researching")

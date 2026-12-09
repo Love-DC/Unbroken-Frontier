@@ -1,0 +1,18 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] carrier_prepare_world_started fresh world
+[PASS] carrier_prepare_two_colonists Colonist0 / Colonist1
+[PASS] carrier_prepare_buildings_placed building:1 / building:2
+[PASS] carrier_prepare_two_priorities_equal [{ "index": 0, "id": "Colonist0", "profile_id": "work_profile_1", "profile_name": "默认身份", "state": "idle", "job": "", "target": (0, 0), "tech": "", "building": "", "auto": false, "manual": false, "claimed_key": "", "cost": -1.0, "progress": 0.0, "mining": 0, "research": 0, "chopping": 0, "hauling": 0, "construction": 0, "production": 1, "reason": "no work available", "ranking": "", "food": 99.9983658703704, "seeking_food": false, "food_reason": "no work available", "resting": false, "energy": 99.9992156177778, "needs_rest": false }, { "index": 1, "id": "Colonist1", "profile_id": "work_profile_1", "profile_name": "默认身份", "state": "idle", "job": "", "target": (0, 0), "tech": "", "building": "", "auto": false, "manual": false, "claimed_key": "", "cost": -1.0, "progress": 0.0, "mining": 0, "research": 0, "chopping": 0, "hauling": 0, "construction": 0, "production": 1, "reason": "no work available", "ranking": "", "food": 99.9983658703704, "seeking_food": false, "food_reason": "no work available", "resting": false, "energy": 99.9992156177778, "needs_rest": false }]
+[PASS] carrier_prepare_first_id_evaluated_first [{ "index": 0, "id": "Colonist0", "profile_id": "work_profile_1", "profile_name": "默认身份", "state": "idle", "job": "", "target": (0, 0), "tech": "", "building": "", "auto": false, "manual": false, "claimed_key": "", "cost": -1.0, "progress": 0.0, "mining": 0, "research": 0, "chopping": 0, "hauling": 0, "construction": 0, "production": 1, "reason": "no work available", "ranking": "", "food": 99.9983658703704, "seeking_food": false, "food_reason": "no work available", "resting": false, "energy": 99.9992156177778, "needs_rest": false }, { "index": 1, "id": "Colonist1", "profile_id": "work_profile_1", "profile_name": "默认身份", "state": "idle", "job": "", "target": (0, 0), "tech": "", "building": "", "auto": false, "manual": false, "claimed_key": "", "cost": -1.0, "progress": 0.0, "mining": 0, "research": 0, "chopping": 0, "hauling": 0, "construction": 0, "production": 1, "reason": "no work available", "ranking": "", "food": 99.9983658703704, "seeking_food": false, "food_reason": "no work available", "resting": false, "energy": 99.9992156177778, "needs_rest": false }]
+[PASS] carrier_prepare_detour_tiles [(2, 2), (30, 30), (2, 30), (30, 2), (4, 24), (24, 4)]
+[PASS] carrier_prepare_order_on 
+[PASS] carrier_prepare_second_fetched_the_log first=0 second=1 stored=0
+[PASS] carrier_prepare_first_carries_nothing carried=0
+[PASS] carrier_prepare_storage_released_one_log stored=0
+[PASS] carrier_prepare_claim_held_by_second {"carried_first":0,"carried_second":1,"claim_owner":"Colonist1","enabled":true,"failed":0,"logs_total":1,"planks_total":0,"progress":0.0,"slot":"mvp05b_carrier_recovery","storage":"building:2","stored_logs":0,"workshop":"building:1"}
+[PASS] carrier_prepare_failed_count_clean {"carried_first":0,"carried_second":1,"claim_owner":"Colonist1","enabled":true,"failed":0,"logs_total":1,"planks_total":0,"progress":0.0,"slot":"mvp05b_carrier_recovery","storage":"building:2","stored_logs":0,"workshop":"building:1"}
+[PASS] carrier_prepare_one_log_no_plank {"carried_first":0,"carried_second":1,"claim_owner":"Colonist1","enabled":true,"failed":0,"logs_total":1,"planks_total":0,"progress":0.0,"slot":"mvp05b_carrier_recovery","storage":"building:2","stored_logs":0,"workshop":"building:1"}
+[PASS] carrier_prepare_save_ok 
+[UF_SUITE_RESULT] suite=carrier_prepare total=14 passed=14 failed=0 ok=true

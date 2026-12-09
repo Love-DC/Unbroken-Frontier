@@ -7,12 +7,11 @@
 | Issue | #77（MVP-05B 木材加工与真实木板产出），父 Issue #55 |
 | 分支 | `feat/issue-77-mvp05b-wood-plank` |
 | 基线 | `origin/main` = `c0dacf5c4838b441abddaefabef8f8e48f1cf32c` |
-| **最终验收 HEAD（本轮完整矩阵）** | `d4abb1c3195f2070d4ebc05ae7c25bf098029f56`（全新隔离 worktree `E:/UF-pr78-final-d4`，detached HEAD，测试前 `git status --porcelain` 为空；本轮不改任何产品代码、测试或脚本） |
-| 父提交 | `9dda82c61b8becb8672e2227563ae1c43559343c`（`d4abb1c` 的父提交）；更早基线父提交 `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
+| **实际测试 HEAD（本轮完整矩阵）** | `1381e99a243b4cb1a78a11e40cfb268e1ef3e614`（隔离 worktree `E:/UF-pr78-multistorage`，从该提交建立；本轮工作树含下述多仓库取料修复、HUD 文案修复与新增测试，即本提交之后的改动） |
+| 父提交 | `d4abb1c3195f2070d4ebc05ae7c25bf098029f56`（`1381e99` 的父提交）；更早基线父提交 `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
 | Godot | `4.7.2.stable.official.ed1daf0bf` |
-| 结果 | `production_full` 138/138；原有跨进程 3/3 & 7/7；carrier 跨进程 14/14 & 21/21；`status_one_log` 16/16、`logistics_negative` 31/31；两档 GUI 各 30/30；17 个相关回归中 15 个全绿、2 个既有基线红（见 §5），无新增失败 |
-| 历史修复工作树 HEAD | `9dda82c61b8becb8672e2227563ae1c43559343c`（`E:/UF-pr78-hud-logistics`，当时含尚未提交的 HUD 状态修复、新增测试与验收改动，即随后成为 `d4abb1c` 的那批改动） |
-| 历史精确提交验证 | `b49dadbdaca39c10addaff97f7c12f497ffb2f9a`（`E:/UF-pr78-final-b49` 干净 checkout，仅重跑 carrier 两进程） |
+| 结果 | `production_full` 138/138；原有跨进程 3/3 & 7/7；carrier 跨进程 14/14 & 21/21；`status_one_log` 16/16、`logistics_negative` 31/31；新增 `multi_storage` 17/17、`colonist_label` 7/7；两档 GUI 各 30/30；17 个相关回归中 15 个全绿、2 个既有基线红（见 §5），无新增失败 |
+| 历史精确提交验证 | `d4abb1c3195f2070d4ebc05ae7c25bf098029f56`（`E:/UF-pr78-final-d4` 干净 checkout，完整矩阵）以及 `b49dadbdaca39c10addaff97f7c12f497ffb2f9a`（`E:/UF-pr78-final-b49`，仅 carrier 两进程） |
 
 代码提交：
 
@@ -23,7 +22,8 @@
 | `b49dadb` | 新增非首位 carrier 的跨进程回归测试与验收脚本；**未修改任何生产代码**（当时的 carrier 测试驱动改动提交） |
 | `9dda82c` | 在干净 checkout 上补跑两个 carrier 进程并提交证据；未改测试、脚本或生产代码 |
 | `d4abb1c` | 修正 `production_report()` / HUD 的生产状态语义与本地化；新增单原木状态回归和 storage/workshop 物流负向测试；取料、加工、claim 与 carrier 过滤逻辑未改 |
-| 本轮后续提交 | 仅在干净 `d4abb1c` checkout 上重跑完整矩阵、保存证据与更新报告；不改产品代码、测试或脚本 |
+| `1381e99` | 仅保存 `d4abb1c` 干净 checkout 上的完整矩阵证据与报告；不改产品代码、测试或脚本 |
+| 本轮 | **修复多仓库生产取料**：`_storages_holding()` 覆盖所有有原料的仓库，由现有路径测量选可达目标，保留 `produce:<workshop>` claim 与库存所有权；`PlayerText.job_label()` 增加 `produce_fetch` / `produce` 本地化文案；新增 `multi_storage` 与 `colonist_label` 回归及验收脚本条目 |
 
 ## 2. 按 Issue #77 Scope 逐条交付
 
@@ -63,21 +63,24 @@
 | **精确提交验证（干净 checkout）** | `b49dadb` 上 `carrier_prepare` 14/14 + `carrier_verify` 21/21，exit 0；仅这两个测试，未重跑完整矩阵 |
 | **新增：单原木 HUD 状态** | `status_one_log` 16/16，exit 0；真实取料后不误报等待木材，覆盖携带中、加工中、一料一板守恒 |
 | **新增：物流失效负向** | `logistics_negative` 31/31，exit 0；storage 拒绝扣料 / fetch 路线失效 / 持料后 workshop 路线失效，均可恢复且不丢料 |
-| 真实 GUI：建造、右键开单、工人取料、地面木板、搬运回库、HUD 生产行 | 1280×720 30/30、900×600 30/30，viewport 与请求一致；storage 种子改为 1 后仍通过 |
+| **本轮新增：多仓库取料** | `multi_storage` 17/17，exit 0；近仓路线阻断后真实调度改走远仓，近仓库存不变、远仓只扣 1、恰好 1 木板、守恒、claim 释放、failed-target 为 0 |
+| **本轮新增：殖民者详情文案** | `colonist_label` 7/7，exit 0；选中殖民者卡片显示「正在为 木工作坊 取原料」与「正在 木工作坊 加工」，不是泛化 Walking/Working |
+| 真实 GUI：建造、右键开单、工人取料、地面木板、搬运回库、HUD 生产行 | 1280×720 30/30、900×600 30/30，viewport 与请求一致；storage 种子保持为 1 |
 | 相关既有回归 | storage 85、haul 31、cargo 49、build 66、building_research 201、persistence 178、food 88、rest 83、autonomous_work 75、player_hud 43、simulation_clock 27、work_identity 120、readability 69、art_scene 60，全部 exit 0 |
 
-四种口径必须区分，不能互相替代：
+多个口径必须区分，不能互相替代：
 
-1. **本轮最终验收**：精确提交 `d4abb1c` 的全新干净 checkout `E:/UF-pr78-final-d4`，按
-   `run_acceptance.sh` 重跑**完整矩阵**，证据在 `runs/head-d4abb1c3195f/`。
-2. 历史修复工作树：`E:/UF-pr78-hud-logistics` 的 `9dda82c` 工作树，含随后成为 `d4abb1c`
-   的 HUD 状态修复与新测试改动，证据在 `runs/head-9dda82c61b8b/`。
-3. 精确提交复跑：`E:/UF-pr78-final-b49` 的干净 `b49dadb` checkout 上只验证 carrier 两进程，
+1. **本轮完整矩阵**：从 `1381e99` 建立的 `E:/UF-pr78-multistorage` 工作树，含本轮多仓库取料
+   修复、HUD 文案修复与新增测试（即随后新提交的内容）；证据在 `runs/head-1381e99a243b/`。
+2. 历史精确提交矩阵：`d4abb1c` 的干净 checkout `E:/UF-pr78-final-d4`，证据在
+   `runs/head-d4abb1c3195f/`。
+3. 历史修复工作树：`E:/UF-pr78-hud-logistics` 的 `9dda82c` 工作树，证据在 `runs/head-9dda82c61b8b/`。
+4. 精确提交复跑：`E:/UF-pr78-final-b49` 的干净 `b49dadb` checkout 上只验证 carrier 两进程，
    证据在 `runs/head-b49dadbdaca3/`。
-4. 更早历史矩阵：`E:/UF-pr78-carrier-recovery` 上以 `5c96e31` 为基准、含当时尚未提交的
-   carrier 测试驱动改动，证据在 `runs/head-5c96e31287d0/`。
+5. 更早历史矩阵：`E:/UF-pr78-carrier-recovery` 上以 `5c96e31` 为基准，证据在
+   `runs/head-5c96e31287d0/`。
 
-本节表格中所有数字都来自本轮 `d4abb1c` 干净 checkout 的完整矩阵；上述历史轮次仅用于追溯。
+本节表格中所有数字都来自本轮 `1381e99` 基准工作树的完整矩阵；上述历史轮次仅用于追溯。
 
 ### 新增 carrier 跨进程测试覆盖
 
@@ -99,25 +102,35 @@
    产出守恒；后者覆盖取料前 storage 拒绝扣料、fetch 路线失效、持料后 workshop 路线失效三种情况，
    每次都验证原木不丢失/不复制、无木板、claim 不陈旧、failed-target 未永久封锁，并验证解除故障后
    能由真实调度恢复并完成一次转换。GUI storage 种子从 4 改为 1，两档 GUI 仍为 30/30。
+3. **本轮：多仓库取料修复**：`colony_exploration.gd` 不再由 `_storage_holding()` 按曼哈顿距离先选
+   一个仓库；改为 `_storages_holding()` 列出所有已完工且真有原料的仓库，每个仓库各生成一条
+   `produce_fetch` 候选，沿用 `_measure_candidates()` 的真实路径测量选可达且代价最低者。候选仍共用
+   `produce:<workshop>` claim key，取料转账、库存所有权与调度器未改，未引入新物流系统。反向验证：
+   临时恢复旧的“只选最近仓库”逻辑后，`multi_storage` 从 17/17 变为 11/17 并出现 6 条失败
+   （工人不取料、无木板），证明该测试确实覆盖真实缺陷；修复后恢复 17/17。
+4. **本轮：殖民者详情文案**：`PlayerText.job_label()` 为 `produce_fetch` 与 `produce` 增加本地化
+   文案，分别显示「正在为 %s 取原料」「正在 %s 加工」（另有英文/繁体/法文）；选中殖民者卡片不再
+   落到泛化的 `Walking` / `Working`。新增 `colonist_label` 7/7 验证两条腿的实际 HUD 文本。
 
 精确提交验证细节见 `runs/head-b49dadbdaca3/README.md`：干净 checkout 初次直接启动两个测试时，
 因缺少 Godot 生成的翻译二进制与 `.godot/imported` 贴图资源而失败（原始日志保留在
 `attempt-1-no-import/`）；按此前完整验收的同一方式执行一次标准资源导入后，两进程分别为
 14/14 与 21/21、exit 0。未修改测试期望、测试代码或生产代码，资源导入不是第三个测试用例。
 
-完整矩阵与复跑方式见 `LOCAL_ACCEPTANCE.md`。**本轮完整矩阵的实际测试 HEAD 是 `d4abb1c`**，
-在全新干净 checkout 上执行，原始日志、逐进程命令/stdout/stderr/exit/APPDATA 与两档 GUI 各 6 张
-截图在 `runs/head-d4abb1c3195f/`（`README.md` 为索引）。历史修复工作树矩阵在
+完整矩阵与复跑方式见 `LOCAL_ACCEPTANCE.md`。**本轮完整矩阵的实际测试 HEAD 基准是 `1381e99`**
+（工作树含本轮尚未提交的多仓库取料修复、文案修复与新增测试），原始日志、逐进程命令/
+stdout/stderr/exit/APPDATA 与两档 GUI 各 6 张截图在 `runs/head-1381e99a243b/`（`README.md`
+为索引）。历史精确提交矩阵在 `runs/head-d4abb1c3195f/`；历史修复工作树矩阵在
 `runs/head-9dda82c61b8b/`；更早历史矩阵在 `runs/head-5c96e31287d0/`；干净 checkout 的
-carrier 复跑证据在 `runs/head-b49dadbdaca3/`。四者不互相冒充。
+carrier 复跑证据在 `runs/head-b49dadbdaca3/`。各轮次不互相冒充。
 
 ## 5. 遗留问题
 
 1. **既有基线红（非本分支引入）**
    - `headless_ground_items`：48/51，3 条 chunk 兼容性断言（`compat_v1_additive_load` / `v2_migrate_load` / `v3_migrate_load`）。
    - `headless_placement_legality`：17/25，8 条本地化错误文案断言（Issue #52 基线）。
-   - 本轮在 `d4abb1c` 干净 checkout 上再次得到完全相同的 48/51 与 17/25；三条 `ground_items` 失败断言与八条 `placement_legality` 失败名称都与 `runs/head-9dda82c61b8b/` 逐项一致。父提交 `c0dacf5` 上用同一 Godot 4.7.2 与独立 APPDATA 的对照日志见 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`。本轮原始失败日志在 `runs/head-d4abb1c3195f/`，不是新增失败，也没有隐去。
-2. **既有 import 期解析错误**：`power_grid.gd` 三个 `BuildingTypes` 静态方法缺失；不属于本切片，`main` 同样存在，import 退出码仍为 0。本轮 `runs/head-d4abb1c3195f/import.stderr.log` 另含 import 首遍生成翻译二进制时的 `Cannot open file *.translation` 报告，这些资源随后已生成，所有测试仍通过。
+   - 本轮在 `1381e99` 基准工作树上再次得到完全相同的 48/51 与 17/25；三条 `ground_items` 失败断言与八条 `placement_legality` 失败名称都与 `runs/head-d4abb1c3195f/`、`runs/head-9dda82c61b8b/` 逐项一致。父提交 `c0dacf5` 上用同一 Godot 4.7.2 与独立 APPDATA 的对照日志见 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`。本轮原始失败日志在 `runs/head-1381e99a243b/`，不是新增失败，也没有隐去。
+2. **既有 import 期解析错误**：`power_grid.gd` 三个 `BuildingTypes` 静态方法缺失；不属于本切片，`main` 同样存在，import 退出码仍为 0。本轮 `runs/head-1381e99a243b/import.stderr.log` 同样保留这些错误，所有测试仍通过。
 3. **HUD 900×600 既有重叠**：殖民者条与左上「建造 / 殖民者・工作」按钮重叠，`main` 上同样存在（PR #71 验收截图一致），本切片未改动。
 4. **视觉细节**：木板图标是生成式占位（12×12，与既有木料/植物/浆果同风格），且可能被选中环或工人精灵部分遮挡；`gui_plank_is_painted` 断言保证它确实被绘制在可见地面上。
 5. **产物落点**：优先选工坊周围「可行走 + 无建筑 + 无人站立」的第一格，全部不满足时回退到交互格。没有做「产物堆叠上限」，同一格继续产出会累加数量。
@@ -130,5 +143,5 @@ carrier 复跑证据在 `runs/head-b49dadbdaca3/`。四者不互相冒充。
 - 所有 Godot 进程使用独立 `APPDATA` 与独立存档槽，日常存档未被读写。
 - carrier 回归通过后，按约定**没有**增加 `_assign_work()` guard、没有重构调度器、没有改动 `_measure_candidates()` 的 carrier 过滤；物流负向测试证明现有 claim/cargo 机制可安全恢复。
 - `d4abb1c` 只修正了 `production_report()` 的状态推导、HUD 文案与本地化，并新增测试/验收改动；**没有改动取料、加工、claim、调度或 carrier 过滤等生产工作逻辑**。
-- 本轮最终验收只保存证据与更新报告，作为独立提交推送；没有再修改产品代码、测试期望或验收脚本。
+- 本轮仅修改取料候选生成（多仓库覆盖）与玩家文案，保留生产 claim key、库存所有权、转账顺序与调度器；没有改 `_assign_work()` guard、carrier 过滤，也没有引入新物流系统。
 - 未新建 PR、未合并 PR、未将 PR 转为 Ready for review，未关闭 Issue #77 或父 Issue #55。
