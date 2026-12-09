@@ -4,7 +4,8 @@
 **状态：系统规格草案；腐化定位与怪物死亡地形效果已由用户批准，怪物行为和具体数值为 GPT 推荐默认。**  
 **权威产品决策：** [整体游戏设计 v1.0](../../game-design/overall-game-design.md)、[核心世界与资源规则](../../game-design/core-world-and-resource-rules.md)。  
 **依赖：** SDD-00 世界与持久化、SDD-01 殖民者与工作执行、SDD-03 建筑与施工、SDD-05 世界探索与前沿据点、SDD-09 导航与寻路。  
-**关联索引：** [SDD 总索引](../SDD-INDEX.md)
+**关联索引：** [SDD 总索引](../SDD-INDEX.md)  
+**战斗操作研究：** [《环世界》战斗操作研究与 UF 首版方案](../../game-design/rimworld-combat-controls-research-and-uf-proposal.md)（GPT 提案；战斗控制方式尚未获用户确认）
 
 ---
 
