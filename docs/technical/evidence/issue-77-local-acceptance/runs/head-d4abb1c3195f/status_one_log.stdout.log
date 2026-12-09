@@ -1,0 +1,20 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] status_world_started fresh world
+[PASS] status_buildings_placed building:1 / building:2
+[PASS] status_order_on 
+[PASS] status_seed_is_exactly_one 1
+[PASS] status_one_log_fetched_by_real_work carried=1 stored=0
+[PASS] status_storage_empty_after_fetch 
+[PASS] status_report_not_waiting_for_input_after_fetch {"carrier":"Colonist0","complete":true,"enabled":true,"fetching":"","fraction":0.0,"id":"building:1","input_count":1,"input_item":"wood.log","input_stored":0,"output_count":1,"output_item":"wood.plank","progress":0.0,"recipe":"plank","seconds":4.0,"status":"carrying input","type":"wood_workshop","worker":"Colonist0","working":false}
+[PASS] status_hud_not_waiting_for_wood_after_fetch 本地仓储 | 木材仓库  building:2  0/80 已存  剩余 80 | 生产 | 木工作坊  building:1  携带原料前往工作坊
+[PASS] status_reports_carrying_input {"carrier":"Colonist0","complete":true,"enabled":true,"fetching":"","fraction":0.0,"id":"building:1","input_count":1,"input_item":"wood.log","input_stored":0,"output_count":1,"output_item":"wood.plank","progress":0.0,"recipe":"plank","seconds":4.0,"status":"carrying input","type":"wood_workshop","worker":"Colonist0","working":false}
+[PASS] status_carrier_derived_from_cargo {"carrier":"Colonist0","complete":true,"enabled":true,"fetching":"","fraction":0.0,"id":"building:1","input_count":1,"input_item":"wood.log","input_stored":0,"output_count":1,"output_item":"wood.plank","progress":0.0,"recipe":"plank","seconds":4.0,"status":"carrying input","type":"wood_workshop","worker":"Colonist0","working":false}
+[PASS] status_hud_shows_carrying_input 本地仓储 | 木材仓库  building:2  0/80 已存  剩余 80 | 生产 | 木工作坊  building:1  携带原料前往工作坊
+[PASS] status_reports_working_with_progress {"carrier":"Colonist0","complete":true,"enabled":true,"fetching":"","fraction":0.03,"id":"building:1","input_count":1,"input_item":"wood.log","input_stored":0,"output_count":1,"output_item":"wood.plank","progress":0.12,"recipe":"plank","seconds":4.0,"status":"working","type":"wood_workshop","worker":"Colonist0","working":true}
+[PASS] status_hud_shows_working 本地仓储 | 木材仓库  building:2  0/80 已存  剩余 80 | 生产 | 木工作坊  building:1  加工中 0.1/4.0 秒
+[PASS] status_one_log_produced_one_plank planks=1
+[PASS] status_one_log_consumed_exactly_once {"carried":0,"consumed":12,"delivered":0,"ground":0,"stored":0,"total":0}
+[PASS] status_one_log_conserved logs=0 planks=1
+[UF_SUITE_RESULT] suite=status_one_log total=16 passed=16 failed=0 ok=true
