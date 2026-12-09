@@ -1,0 +1,5 @@
+import                                     exit=0   
+storage_full                               exit=0    PASS	UF_SUITE_RESULT total=85 passed=85 failed=0 ok=true	total=85 passed=85 failed=0
+storage_prepare                            exit=0   
+storage_verify                             exit=0    PASS	UF_SUITE_RESULT total=6 passed=6 failed=0 ok=true	total=6 passed=6 failed=0
+headless_persistence                       exit=0    PASS	UF_SUITE_RESULT total=178 passed=178 failed=0 ok=true	total=178 passed=178 failed=0

@@ -1,0 +1,3 @@
+d18ff39fd6230e4467dfd142ad58411d0b76796b
+parents=cd73500536dec4a10b1866298b837c586767a2aa
+fix(mvp-05a): reject storage rows the container does not accept

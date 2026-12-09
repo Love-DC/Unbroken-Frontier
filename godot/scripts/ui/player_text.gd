@@ -17,6 +17,7 @@ const BUILDING_NAMES: Dictionary = {
 	"wood_wall": "Wood Wall",
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",
+	"wood_storage": "Wood Storage",
 }
 const ITEM_NAMES: Dictionary = {
 	"wood.log": "wood",
@@ -104,6 +105,10 @@ static func job_label(row: Dictionary) -> String:
 			return _t("Collecting wood")
 		"haul":
 			return _t("Delivering to %s") % building if building != "" else _t("Delivering materials")
+		"retrieve":
+			return _t("Taking from %s") % building if building != "" else _t("Taking from storage")
+		"retrieve_drop":
+			return _t("Placing retrieved items")
 		"build":
 			return _t("Building %s") % building if building != "" else _t("Building")
 		"research":

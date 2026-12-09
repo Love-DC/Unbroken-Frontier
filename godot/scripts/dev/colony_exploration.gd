@@ -186,6 +186,9 @@ const FOOD_TARGET_KEY_PREFIX: String = "eat:"
 ## How far (in chunks) the haul search looks for a source pile. Matches the
 ## walkability of a short errand, not a colony-wide logistics network.
 const HAUL_SEARCH_CHUNK_RADIUS: int = 3
+## MVP-05-A: a minimal retrieval request takes one accepted unit at a time.
+## This is an interaction default, not an economic balance value.
+const RETRIEVE_UNITS: int = 1
 ## How often a single target may fail its commit before the scheduler stops
 ## offering it until the slot is reloaded. Without this a stale ore memory would
 ## re-trigger the same failing cycle every dispatch interval.
@@ -263,6 +266,10 @@ var _note_history: Array = []
 ## silently rewriting stack ids. Only the ledger half is injected; by then the
 ## ground half has really succeeded. Never persisted, default empty in play.
 var _inject_transfer_fault: String = ""
+## MVP-05-A: the second leg of a player retrieval order is transient work state,
+## just like a path or a claim. Cargo/storage are the authoritative ledgers, so
+## a save or a load never persists this tile guess.
+var _retrieve_drops: Dictionary = {}
 
 ## Fail-closed guard. When the requested save slot cannot be loaded, the world is
 ## NOT started: no chunks are generated, no session is bound and saving is
@@ -467,6 +474,7 @@ func _enter_load_failure(error: String) -> void:
 		scheduler.call("reset")
 	_auto_assignments.clear()
 	_manual_claims.clear()
+	_retrieve_drops.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
 	_food_targets.clear()
@@ -810,6 +818,7 @@ func _reset_runtime_work_state() -> void:
 		scheduler.call("reset")
 	_auto_assignments.clear()
 	_manual_claims.clear()
+	_retrieve_drops.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
 	_food_targets.clear()
@@ -1694,9 +1703,10 @@ func _haul_candidates(ids: Array) -> Array:
 		return out
 	if not _streamer.has_method("find_ground_stack"):
 		return out
+	# Blueprint candidates are emitted first and unchanged. Storage candidates
+	# are appended through the same provider boundary, so a build-material trip
+	# can never be displaced by a storage job the player did not ask for.
 	var sites: Array = blueprint_ids()
-	if sites.is_empty():
-		return out
 	for site_v in sites:
 		if out.size() >= MAX_HAUL_CANDIDATES:
 			return out
@@ -1749,6 +1759,61 @@ func _haul_candidates(ids: Array) -> Array:
 				"work_kind": "pickup",
 				"tile": stack.get("tile", interact),
 				"building": site,
+				"item": item,
+				"needs_empty_cargo": true,
+			})
+	# MVP-05-A storage deposits. Capacity is checked again at the commit, so a
+	# candidate here is only "worth walking to", never a reservation of space.
+	if not colony.has_method("storage_ids"):
+		return out
+	for storage_v in colony.call("storage_ids"):
+		if out.size() >= MAX_HAUL_CANDIDATES:
+			return out
+		var storage: String = str(storage_v)
+		if not bool(colony.call("is_complete", storage)) \
+				or not bool(colony.call("is_storage_building", storage)):
+			continue
+		var interact: Vector2i = colony.call("building_interact_tile", storage)
+		for item_v in (colony.call("storage_accepted_items", storage) as Array):
+			var item: String = str(item_v)
+			if int(colony.call("storage_remaining", storage)) <= 0:
+				continue
+			for id_v in ids:
+				var carrier: String = str(id_v)
+				var cargo: Dictionary = colony.call("cargo_of", carrier)
+				if cargo.is_empty() or str(cargo.get("item_type_id", "")) != item:
+					continue
+				var key: String = "haulstore:%s:deliver:%s" % [storage, carrier]
+				if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES:
+					continue
+				if str(scheduler.call("owner_of", key)) != "":
+					continue
+				out.append({
+					"key": key,
+					"job": WorkSettings.JOB_HAULING,
+					"work_kind": "haul",
+					"tile": interact,
+					"building": storage,
+					"item": item,
+					"carrier": carrier,
+				})
+			var pickup_key: String = "haulstore:%s:pickup:%s" % [storage, item]
+			if int(_failed_targets.get(pickup_key, 0)) >= MAX_TARGET_FAILURES:
+				continue
+			if str(scheduler.call("owner_of", pickup_key)) != "":
+				continue
+			if _carrier_exists_for(ids, item):
+				continue
+			var stack: Dictionary = _streamer.call("find_ground_stack", item,
+				interact, HAUL_SEARCH_CHUNK_RADIUS)
+			if stack.is_empty():
+				continue
+			out.append({
+				"key": pickup_key,
+				"job": WorkSettings.JOB_HAULING,
+				"work_kind": "pickup",
+				"tile": stack.get("tile", interact),
+				"building": storage,
 				"item": item,
 				"needs_empty_cargo": true,
 			})
@@ -2423,15 +2488,46 @@ func debug_claim_owner(key: String) -> String:
 	return str(scheduler.call("owner_of", key)) if scheduler != null else ""
 
 
-## Test-only: force the carry ledger half of the next transfer to refuse, after
-## the ground half already succeeded. `kind` is "cargo_add" (pickup) or
-## "cargo_remove" (drop); any other value leaves both transactions untouched.
+## Test-only: force one target ledger half of the next transfer to refuse, after
+## the source half already succeeded. `kind` is "cargo_add" (pickup/retrieve),
+## "cargo_remove" (drop/deposit) or "storage_add" (deposit); any other value
+## leaves both transactions untouched.
 func debug_inject_transfer_fault(kind: String) -> void:
 	_inject_transfer_fault = kind
 
 
 func debug_clear_transfer_fault() -> void:
 	_inject_transfer_fault = ""
+
+
+## Test-only: run one deposit commit synchronously at the colonist's current
+## tile. Dispatch timing and A* are already covered by the real hauling tests;
+## this hook makes the commit-time capacity/invalidation/rollback branches
+## deterministic when a fault must be injected before arrival.
+func debug_deposit_to_storage(building_id: String, colonist_id: String) -> void:
+	if colony == null:
+		return
+	var node: Object = _colonist_by_id(colonist_id)
+	if node == null:
+		return
+	var cargo: Dictionary = colony.call("cargo_of", colonist_id)
+	if cargo.is_empty():
+		return
+	_apply_storage_deposit_cycle(node as Node, building_id,
+		str(cargo.get("item_type_id", "")), int(cargo.get("count", 0)), colonist_id)
+
+
+## Test-only counterpart for the storage -> cargo commit.
+func debug_take_from_storage(building_id: String, colonist_id: String, item_type_id: String) -> void:
+	if colony == null:
+		return
+	var node: Object = _colonist_by_id(colonist_id)
+	if node == null:
+		return
+	node.set("work_kind", "retrieve")
+	node.set("work_building_id", building_id)
+	node.set("work_tech", item_type_id)
+	_apply_retrieve_cycle(node as Node, colony.call("building_interact_tile", building_id))
 
 
 ## Test hook: the note text the HUD would print for one colonist.
@@ -3243,6 +3339,18 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				notes.append("That bench is not finished yet")
 			elif colony != null and (colony.call("available_research") as Array).is_empty():
 				notes.append("No research is available right now")
+		if building_id != "" and str(building.get("type", "")) \
+				== BuildingTypesScript.TYPE_WOOD_STORAGE:
+			if colony != null and bool(colony.call("is_complete", building_id)) \
+					and int(colony.call("storage_total", building_id)) > 0:
+				actions.append({"id": "retrieve", "label": "Retrieve 1 log",
+					"building_id": building_id})
+			elif actor_id == "":
+				notes.append("no colonist selected")
+			elif not is_building_complete(building_id):
+				notes.append("That storage is not finished yet")
+			else:
+				notes.append("That storage is empty")
 		if building_id != "":
 			actions.append({"id": "demolish", "label": "Demolish",
 				"building_id": building_id})
@@ -3299,6 +3407,11 @@ func execute_context_action(action_id: String) -> Dictionary:
 			var result: Dictionary = command_selected_pickup(chosen.get("tile", Vector2i.ZERO))
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
+		"retrieve":
+			var result: Dictionary = command_retrieve_from_storage(
+				str(chosen.get("building_id", "")), RETRIEVE_UNITS)
+			ok = bool(result.get("ok", false))
+			error = str(result.get("error", ""))
 		"research":
 			var result: Dictionary = command_selected_research_next(str(chosen.get("building_id", "")))
 			ok = bool(result.get("ok", false))
@@ -3330,6 +3443,12 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		return
 	if str(colonist.get("work_kind")) == "haul":
 		_apply_haul_cycle(colonist, tile)
+		return
+	if str(colonist.get("work_kind")) == "retrieve":
+		_apply_retrieve_cycle(colonist, tile)
+		return
+	if str(colonist.get("work_kind")) == "retrieve_drop":
+		_apply_retrieve_drop_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "build":
 		_apply_construction_cycle(colonist, tile)
@@ -4733,6 +4852,163 @@ func command_selected_drop() -> Dictionary:
 	return result
 
 
+## MVP-05-A: one minimal player retrieval order. The colonist walks to the
+## storage building, takes one accepted unit into its existing cargo ledger,
+## then walks to a legal ground tile and drops it. No stock is moved by this
+## command itself: only the two work-cycle commits below change ownership.
+func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UNITS) -> Dictionary:
+	if _selected == null:
+		return {"ok": false, "error": "no colonist selected"}
+	if colony == null:
+		return {"ok": false, "error": "colony state unavailable"}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if record.is_empty() or str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_STORAGE:
+		return {"ok": false, "error": "not a storage building"}
+	if not bool(colony.call("is_complete", building_id)):
+		return {"ok": false, "error": "storage is not finished"}
+	var colonist: Object = _selected as Object
+	var colonist_id: String = str(colonist.get("stable_id"))
+	if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
+		return {"ok": false, "error": "colonist is already carrying items"}
+	var item: String = ""
+	for candidate_v in (colony.call("storage_accepted_items", building_id) as Array):
+		var candidate: String = str(candidate_v)
+		if int(colony.call("storage_total", building_id, candidate)) > 0:
+			item = candidate
+			break
+	if item == "":
+		return {"ok": false, "error": "storage has no accepted items"}
+	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, count)
+	if not bool(gate.get("ok", false)):
+		return {"ok": false, "error": str(gate.get("error", "storage refused"))}
+	var key: String = "retrieve:%s:%s" % [building_id, colonist_id]
+	_detach_auto(colonist, "manual retrieval")
+	if not _claim_manual(colonist_id, key):
+		return {"ok": false, "error": "another colonist already claimed this storage"}
+	var from_tile: Vector2i = colonist.call("world_tile")
+	var interact: Vector2i = colony.call("building_interact_tile", building_id)
+	var plan: Dictionary = _plan_direct(from_tile, interact, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		plan = _plan_adjacent(from_tile, interact, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		_release_manual(colonist_id)
+		_note(colonist_id, "cannot reach the storage building")
+		return {"ok": false, "error": "no path to the storage building"}
+	var goal: Vector2i = plan.get("goal", interact)
+	var drop_tile: Vector2i = _retrieve_drop_tile(goal, interact)
+	_retrieve_drops[colonist_id] = drop_tile
+	if not bool(colonist.call("command_work_path", plan.get("path", []),
+			ExplorationScript.tile_center_world(goal), goal, "retrieve",
+			interact, building_id, item, MOVE_PATH_BUDGET, "manual")):
+		_retrieve_drops.erase(colonist_id)
+		_release_manual(colonist_id)
+		return {"ok": false, "error": "retrieval path was refused"}
+	return {"ok": true, "item": item, "drop_tile": drop_tile, "error": ""}
+
+
+## Deterministic second-leg choice: the first nearby walkable tile with a real
+## path from the storage interaction cell. Falling back to the interaction cell
+## itself is safe because the planner only ever puts the colonist on walkable
+## ground. This is transient work state, never saved.
+func _retrieve_drop_tile(from_tile: Vector2i, interact: Vector2i) -> Vector2i:
+	for offset in [Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0),
+			Vector2i(0, -2), Vector2i(1, 0), Vector2i(0, 1)]:
+		var tile: Vector2i = interact + offset
+		if not is_tile_walkable(tile):
+			continue
+		if bool((_plan_direct(from_tile, tile, MOVE_PATH_BUDGET) as Dictionary).get("ok", false)):
+			return tile
+	return interact
+
+
+## First retrieval commit: storage -> cargo. The storage count is removed
+## first because it is the authoritative source; a cargo refusal restores the
+## exact count immediately. Fault injection exercises that rollback branch.
+func _apply_retrieve_cycle(colonist: Node, tile: Vector2i) -> void:
+	if colony == null:
+		_fail_work_target(colonist, "colony state unavailable")
+		return
+	var colonist_id: String = str(colonist.get("stable_id"))
+	var building_id: String = str(colonist.get("work_building_id"))
+	var item: String = str(colonist.get("work_tech"))
+	var here: Vector2i = colonist.call("world_tile")
+	if here != tile and not _is_adjacent_to(here, tile):
+		_fail_work_target(colonist, "not standing at the storage building")
+		return
+	var record: Dictionary = colony.call("get_building", building_id)
+	if record.is_empty() or not bool(colony.call("is_complete", building_id)) \
+			or not bool(colony.call("is_storage_building", building_id)):
+		_fail_work_target(colonist, "storage is no longer usable")
+		return
+	if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
+		_fail_work_target(colonist, "colonist is already carrying items")
+		return
+	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, RETRIEVE_UNITS)
+	if not bool(gate.get("ok", false)):
+		_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")))
+		return
+	var amount: int = int(gate.get("available", 0))
+	var removed: Dictionary = colony.call("remove_storage", building_id, item, amount)
+	if not bool(removed.get("ok", false)) or int(removed.get("removed", 0)) != amount:
+		_fail_work_target(colonist, "storage could not release the items")
+		return
+	var added: Dictionary = {"ok": false, "error": "injected cargo add failure"}
+	if _inject_transfer_fault != "cargo_add":
+		added = colony.call("add_cargo", colonist_id, item, amount)
+	if not bool(added.get("ok", false)) or int(added.get("count", 0)) != amount:
+		var restored: Dictionary = colony.call("add_storage", building_id, item, amount)
+		if not bool(restored.get("ok", false)):
+			_note(colonist_id, "cargo refused AND the storage could not be restored")
+		_fail_work_target(colonist, "cargo refused: " + str(added.get("error", "")))
+		return
+	_sync_cargo_visuals()
+	var drop_tile: Vector2i = _retrieve_drops.get(colonist_id, here)
+	var drop_plan: Dictionary = _plan_direct(here, drop_tile, MOVE_PATH_BUDGET)
+	if not bool(drop_plan.get("ok", false)):
+		drop_tile = here
+		drop_plan = _plan_direct(here, here, MOVE_PATH_BUDGET)
+	if not bool(drop_plan.get("ok", false)) \
+			or not bool(colonist.call("command_work_path", drop_plan.get("path", []),
+					ExplorationScript.tile_center_world(drop_tile), drop_tile,
+					"retrieve_drop", drop_tile, building_id, item,
+					MOVE_PATH_BUDGET, "manual")):
+		# No second leg can be planned: the items are still in cargo, so the
+		# existing G drop path remains the safe fallback instead of a loss.
+		var dropped: Dictionary = drop_cargo_for(colonist_id)
+		_release_manual(colonist_id)
+		_retrieve_drops.erase(colonist_id)
+		if bool(dropped.get("ok", false)):
+			colonist.call("cancel_work")
+			_note(colonist_id, "retrieved %d %s (dropped at current tile)" % [amount, item])
+		else:
+			_fail_work_target(colonist, "retrieved items are still in cargo: " + str(dropped.get("error", "")))
+		return
+	_note(colonist_id, "carrying %d %s out of %s" % [amount, item, building_id])
+
+
+## Second retrieval commit: cargo -> ground at the physical drop tile. The
+## claim is released only after the drop succeeds, so an interrupted first leg
+## leaves the items in the cargo ledger rather than in limbo.
+func _apply_retrieve_drop_cycle(colonist: Node, tile: Vector2i) -> void:
+	if colony == null:
+		_fail_work_target(colonist, "colony state unavailable")
+		return
+	var colonist_id: String = str(colonist.get("stable_id"))
+	var here: Vector2i = colonist.call("world_tile")
+	if here != tile and not _is_adjacent_to(here, tile):
+		_fail_work_target(colonist, "not standing at the drop tile")
+		return
+	var result: Dictionary = drop_cargo_for(colonist_id, tile, true)
+	if not bool(result.get("ok", false)):
+		_fail_work_target(colonist, "retrieval drop failed: " + str(result.get("error", "")))
+		return
+	colonist.call("cancel_work")
+	_release_manual(colonist_id)
+	_retrieve_drops.erase(colonist_id)
+	_note(colonist_id, "placed %d %s on the ground" % [
+		int(result.get("dropped", 0)), str(result.get("type_id", ""))])
+
+
 ## One finished pickup cycle: re-validate the tile and the ledger, transfer, then
 ## decide whether the order continues (more items + spare capacity) or ends.
 func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
@@ -4848,6 +5124,15 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	var item: String = str(cargo.get("item_type_id", ""))
 	var carried: int = int(cargo.get("count", 0))
+	# MVP-05-A: same hauling work kind, a different destination ledger. The
+	# blueprint branch below stays byte-for-byte in control of construction.
+	# Only a finished storage accepts goods. While the site is still a blueprint
+	# its construction bill must keep flowing through the blueprint branch below,
+	# or the storage could never be built in the first place.
+	if bool(colony.call("is_storage_building", building_id)) \
+			and bool(colony.call("is_complete", building_id)):
+		_apply_storage_deposit_cycle(colonist, building_id, item, carried, colonist_id)
+		return
 	var site: Vector2i = colony.call("building_interact_tile", building_id)
 	var here: Vector2i = colonist.call("world_tile")
 	if here != site and not _is_adjacent_to(here, site):
@@ -4882,6 +5167,50 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 	colonist.call("cancel_work")
 	_release_auto(colonist, "materials delivered")
 	_note(colonist_id, "delivered %d %s to %s" % [take, item, building_id])
+
+
+## MVP-05-A inbound commit: cargo -> storage, with a commit-time capacity and
+## validity re-check. The cargo ledger is touched first only after every gate
+## passes; if storage then refuses, the exact amount is put back into cargo.
+## A loser of a capacity race therefore keeps the load instead of losing it.
+func _apply_storage_deposit_cycle(colonist: Node, building_id: String,
+		item: String, carried: int, colonist_id: String) -> void:
+	var site: Vector2i = colony.call("building_interact_tile", building_id)
+	var here: Vector2i = colonist.call("world_tile")
+	if here != site and not _is_adjacent_to(here, site):
+		_fail_work_target(colonist, "not standing at the storage building")
+		return
+	if not bool(colony.call("is_complete", building_id)) \
+			or not bool(colony.call("is_storage_building", building_id)):
+		_fail_work_target(colonist, "storage is no longer usable")
+		return
+	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, carried)
+	if not bool(gate.get("ok", false)):
+		_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")))
+		return
+	var take: int = int(gate.get("accepted", 0))
+	if take <= 0:
+		_fail_work_target(colonist, "no storage capacity left")
+		return
+	var removed: Dictionary = {"ok": false, "error": "injected cargo remove failure"}
+	if _inject_transfer_fault != "cargo_remove":
+		removed = colony.call("remove_cargo", colonist_id, take)
+	if not bool(removed.get("ok", false)):
+		_fail_work_target(colonist, "cannot release the carried stack")
+		return
+	var stored: Dictionary = {"ok": false, "error": "injected storage add failure"}
+	if _inject_transfer_fault != "storage_add":
+		stored = colony.call("add_storage", building_id, item, take)
+	if not bool(stored.get("ok", false)) or int(stored.get("accepted", 0)) != take:
+		var restored: Dictionary = colony.call("add_cargo", colonist_id, item, take)
+		if not bool(restored.get("ok", false)):
+			_note(colonist_id, "storage refused AND the load could not be restored")
+		_fail_work_target(colonist, "storage refused: " + str(stored.get("error", "")))
+		return
+	_sync_cargo_visuals()
+	colonist.call("cancel_work")
+	_release_auto(colonist, "items stored")
+	_note(colonist_id, "stored %d %s in %s" % [take, item, building_id])
 
 
 ## Mirror ColonyState onto the colonist badges. Called after every transfer and
@@ -5036,6 +5365,31 @@ func haul_report() -> Dictionary:
 				"construction": float(colony.call("construction_fraction", id)),
 			})
 	return {"rows": rows, "delivered_total": delivered_total}
+
+
+## MVP-05-A: read-only storage rows for HUD and tests. Capacity is the central
+## prototype value from BuildingTypes; free is derived from the authoritative
+## ledger, never from a runtime claim.
+func storage_report() -> Array:
+	var out: Array = []
+	if colony == null or not colony.has_method("storage_ids"):
+		return out
+	for id_v in colony.call("storage_ids"):
+		var id: String = str(id_v)
+		var stored: Dictionary = colony.call("storage_of", id)
+		var total: int = 0
+		for item_id in stored.keys():
+			total += int(stored[item_id])
+		out.append({
+			"id": id,
+			"type": str((colony.call("get_building", id) as Dictionary).get("type", "")),
+			"items": stored,
+			"stored": total,
+			"capacity": int(colony.call("storage_capacity", id)),
+			"free": maxi(0, int(colony.call("storage_remaining", id))),
+			"complete": bool(colony.call("is_complete", id)),
+		})
+	return out
 
 
 ## Carried amount for one stable id. Accessor rather than a raw ledger read, so a

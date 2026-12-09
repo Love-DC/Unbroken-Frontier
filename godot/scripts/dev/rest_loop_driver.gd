@@ -479,13 +479,14 @@ func _test_migration() -> void:
 	var colony: Object = _controller.call("colony_object")
 	var ids: Array = _controller.call("colonist_ids")
 	var payload: Dictionary = (colony.call("serialize") as Dictionary).duplicate(true)
-	_check("current_payload_is_v5", int(payload.get("schema_version", 0)) == 5 \
+	_check("current_payload_is_v5", int(payload.get("schema_version", 0)) == ColonyStateScript.SCHEMA_VERSION \
 		and (payload.get("energy") is Dictionary),
 		"schema=%s" % str(payload.get("schema_version", "?")))
 
 	var v4: Dictionary = payload.duplicate(true)
 	v4["schema_version"] = 4
 	v4.erase("energy")
+	v4.erase("storage")
 	var migrated: Object = ColonyStateScript.new()
 	_check("v4_payload_decodes", bool(migrated.call("deserialize", v4)),
 		str(migrated.get("last_error")))
@@ -503,7 +504,7 @@ func _test_migration() -> void:
 		JSON.stringify(migrated.call("energy_report")))
 	var resaved: Dictionary = migrated.call("serialize")
 	_check("migrated_colony_saves_as_v5",
-		int(resaved.get("schema_version", 0)) == 5 \
+		int(resaved.get("schema_version", 0)) == ColonyStateScript.SCHEMA_VERSION \
 			and (resaved.get("energy", {}) as Dictionary).has("values"),
 		"schema=%s" % str(resaved.get("schema_version", "?")))
 
@@ -540,6 +541,7 @@ func _minimal_payload(version: int) -> Dictionary:
 	payload["schema_version"] = version
 	payload.erase("food")
 	payload.erase("energy")
+	payload.erase("storage")
 	if version < ColonyStateScript.CARGO_SCHEMA_VERSION:
 		payload.erase("cargo")
 	return payload
@@ -708,7 +710,7 @@ func _run_legacy() -> void:
 	var rewritten: Dictionary = _read_raw_slot(SLOT_LEGACY)
 	var rewritten_colony: Dictionary = rewritten.get("colony_state", {})
 	_check("legacy_resave_has_energy",
-		int(rewritten_colony.get("schema_version", 0)) == 5 \
+		int(rewritten_colony.get("schema_version", 0)) == ColonyStateScript.SCHEMA_VERSION \
 			and rewritten_colony.has("energy") and rewritten_colony.has("food"),
 		"schema=%s" % str(rewritten_colony.get("schema_version", "?")))
 	_finish(LEGACY_REPORT_PATH, "REST_LEGACY")
@@ -795,6 +797,7 @@ func _write_fixtures() -> void:
 	var legacy_colony: Dictionary = (legacy.get("colony_state", {}) as Dictionary).duplicate(true)
 	legacy_colony["schema_version"] = 4
 	legacy_colony.erase("energy")
+	legacy_colony.erase("storage")
 	legacy["colony_state"] = legacy_colony
 	written = _write_raw_slot(SLOT_LEGACY, legacy) and written
 	var broken: Dictionary = source.duplicate(true)

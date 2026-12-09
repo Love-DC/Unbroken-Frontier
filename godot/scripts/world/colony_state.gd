@@ -36,13 +36,15 @@ const RestConfigScript = preload("res://scripts/world/rest_config.gd")
 ##   3 -> adds the building lifecycle: state / delivered / progress (MVP-03-A).
 ##   4 -> adds each colonist's persisted food value (MVP-04A).
 ##   5 -> adds each colonist's persisted energy value (MVP-04B).
+##   6 -> adds the per-building storage ledger (MVP-05A). v5 saves migrate by
+##        adding empty storage entries; no existing field is rewritten.
 ## Anything older migrates forward instead of being refused: 1 and 2 both
 ## describe a colony whose buildings were all finished, so their records become
 ## complete and their bill is rebuilt from the type table. A pre-food save has
 ## no `food` field; the controller initialises every current colonist to the
 ## documented new-colonist default (100) when it adopts the colony. A pre-energy
 ## save works the same way and starts every colonist at 100 energy.
-const SCHEMA_VERSION: int = 5
+const SCHEMA_VERSION: int = 6
 const LEGACY_SCHEMA_VERSION: int = 1
 ## The cargo generation, named so "pre-cargo" and "cargo without lifecycle" stay
 ## distinguishable without counting up from the bottom.
@@ -52,6 +54,11 @@ const CARGO_SCHEMA_VERSION: int = 2
 const FOOD_SCHEMA_VERSION: int = 4
 ## The generation whose payload carries the energy channel.
 const ENERGY_SCHEMA_VERSION: int = 5
+## The generation whose payload carries the per-building storage ledger.
+const STORAGE_SCHEMA_VERSION: int = 6
+## Building lifecycle fields arrived in v3. Later child-schema bumps must not
+## make a v3+ record look like a pre-lifecycle legacy record.
+const LIFECYCLE_SCHEMA_VERSION: int = 3
 const MAX_FOOD_HOLDERS: int = 64
 const MAX_ENERGY_HOLDERS: int = 64
 const ID_PREFIX: String = "building:"
@@ -101,6 +108,11 @@ var _food: Dictionary = {}
 ## stable colonist id -> energy value in [0, 100]. Same contract as _food: one
 ## authoritative ledger, persisted, written only through the mutators below.
 var _energy: Dictionary = {}
+## stable building id -> {"building": id, "items": {item type id -> count}}.
+## One authoritative storage ownership bucket per finished storage building.
+## It is NOT a global inventory: an item here is physically at that building's
+## world tile and can only leave through colonist cargo.
+var _storage: Dictionary = {}
 ## Optional read-only site provider (the shared Walkability service in play).
 ## When absent, can_place() keeps the data-only gate used by standalone fixtures.
 var _placement_provider: Object = null
@@ -120,6 +132,7 @@ func _clear() -> void:
 	_cargo = {}
 	_food = {}
 	_energy = {}
+	_storage = {}
 	modified = false
 	for tech_id in ResearchTreeScript.all_ids():
 		_progress[str(tech_id)] = 0.0
@@ -321,6 +334,7 @@ func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 		return {"ok": false, "id": "", "error": "building id counter exhausted"}
 	var building_id: String = "%s%d" % [ID_PREFIX, next_building_id]
 	_buildings[building_id] = _complete_record(building_id, type_id, origin)
+	_init_storage(building_id, type_id)
 	next_building_id += 1
 	_rebuild_occupancy()
 	modified = true
@@ -351,6 +365,7 @@ func place_blueprint(type_id: String, origin: Vector2i) -> Dictionary:
 		"delivered": delivered,
 		"progress": 0.0,
 	}
+	_init_storage(building_id, type_id)
 	next_building_id += 1
 	_rebuild_occupancy()
 	modified = true
@@ -371,6 +386,14 @@ func _complete_record(building_id: String, type_id: String, origin: Vector2i) ->
 		"delivered": delivered,
 		"progress": BuildingTypesScript.build_seconds(type_id),
 	}
+
+
+## Storage is created with the building and keeps the same stable id for its
+## whole life. An empty entry is written explicitly so a save never has to guess
+## whether "missing storage" means empty or corrupt.
+func _init_storage(building_id: String, type_id: String) -> void:
+	if BuildingTypesScript.is_storage_type(type_id):
+		_storage[building_id] = {"building": building_id, "items": {}}
 
 
 ## "blueprint" / "complete" / "" for an unknown id.
@@ -522,6 +545,13 @@ func blocks_movement_at(tile: Vector2i) -> bool:
 func remove_building(building_id: String) -> bool:
 	if not _buildings.has(building_id):
 		return false
+	# A stocked storage cannot be demolished: there is no existing "items spill
+	# to the ground" path, and deleting the record would destroy real items.
+	# Refusing here keeps the conservation invariant instead of inventing a new
+	# demolition economy in this slice.
+	if _storage.has(building_id) and storage_total(building_id) > 0:
+		return false
+	_storage.erase(building_id)
 	_buildings.erase(building_id)
 	_rebuild_occupancy()
 	modified = true
@@ -757,6 +787,148 @@ func validate_cargo_holders(known_ids: Array) -> String:
 		if not known.has(holder):
 			return "cargo is held by unknown colonist '%s'" % holder
 	return ""
+
+
+## --- Per-building storage (MVP-05A) ---------------------------------------
+##
+## Storage is a count-only ledger attached to a stable building id. Counts are
+## integers; capacity is measured in individual units, not stacks. There is no
+## global inventory and no reservation field: a work claim is runtime-only and
+## the count here is always the authoritative ownership.
+
+func storage_ids() -> Array:
+	var ids: Array = _storage.keys()
+	ids.sort()
+	var out: Array = []
+	for building_id in ids:
+		out.append(str(building_id))
+	return out
+
+
+func is_storage_building(building_id: String) -> bool:
+	return _storage.has(building_id) and _buildings.has(building_id)
+
+
+func storage_capacity(building_id: String) -> int:
+	if not is_storage_building(building_id):
+		return 0
+	var type_id: String = str((_buildings[building_id] as Dictionary).get("type", ""))
+	return BuildingTypesScript.storage_capacity(type_id)
+
+
+func storage_accepted_items(building_id: String) -> Array:
+	if not is_storage_building(building_id):
+		return []
+	var type_id: String = str((_buildings[building_id] as Dictionary).get("type", ""))
+	return BuildingTypesScript.storage_accepted_items(type_id)
+
+
+## Defensive copy: a caller must not be able to mutate the ledger by holding
+## the returned Dictionary.
+func storage_of(building_id: String) -> Dictionary:
+	if not is_storage_building(building_id):
+		return {}
+	var items: Variant = (_storage[building_id] as Dictionary).get("items", {})
+	if not (items is Dictionary):
+		return {}
+	var out: Dictionary = {}
+	for key in (items as Dictionary).keys():
+		out[str(key)] = int((items as Dictionary)[key])
+	return out
+
+
+func storage_total(building_id: String, item_type_id: String = "") -> int:
+	var items: Dictionary = storage_of(building_id)
+	var total: int = 0
+	for key in items.keys():
+		if item_type_id != "" and str(key) != item_type_id:
+			continue
+		total += int(items[key])
+	return total
+
+
+func storage_total_all(item_type_id: String = "") -> int:
+	var total: int = 0
+	for building_id in storage_ids():
+		total += storage_total(str(building_id), item_type_id)
+	return total
+
+
+func storage_remaining(building_id: String) -> int:
+	return storage_capacity(building_id) - storage_total(building_id)
+
+
+## Preview gate. Refuses an incomplete/invalid building, a disallowed item and
+## any non-positive count; accepts at most the remaining unit capacity.
+func can_accept_storage(building_id: String, item_type_id: String, count: int) -> Dictionary:
+	if not is_storage_building(building_id):
+		return {"ok": false, "accepted": 0, "remaining": 0,
+			"error": "unknown storage '%s'" % building_id}
+	if not is_complete(building_id):
+		return {"ok": false, "accepted": 0, "remaining": 0,
+			"error": "storage '%s' is not complete" % building_id}
+	if not storage_accepted_items(building_id).has(item_type_id):
+		return {"ok": false, "accepted": 0, "remaining": storage_remaining(building_id),
+			"error": "storage '%s' does not accept '%s'" % [building_id, item_type_id]}
+	if count < 1:
+		return {"ok": false, "accepted": 0, "remaining": storage_remaining(building_id),
+			"error": "storage count must be positive"}
+	var left: int = storage_remaining(building_id)
+	if left <= 0:
+		return {"ok": false, "accepted": 0, "remaining": 0, "error": "storage is full"}
+	var take: int = mini(count, left)
+	return {"ok": true, "accepted": take, "remaining": left - take, "error": ""}
+
+
+## Commit an inbound transfer. Partial acceptance is reported so the caller can
+## leave the unaccepted amount in cargo instead of destroying it.
+func add_storage(building_id: String, item_type_id: String, count: int) -> Dictionary:
+	var gate: Dictionary = can_accept_storage(building_id, item_type_id, count)
+	if not bool(gate.get("ok", false)):
+		return {"ok": false, "accepted": 0, "error": str(gate.get("error", "storage rejected"))}
+	var take: int = int(gate.get("accepted", 0))
+	var record: Dictionary = _storage[building_id] as Dictionary
+	var items: Dictionary = record.get("items", {}) as Dictionary
+	items[item_type_id] = int(items.get(item_type_id, 0)) + take
+	record["items"] = items
+	modified = true
+	return {"ok": true, "accepted": take, "error": ""}
+
+
+## Preview of an outbound transfer. The amount is clamped by real stock.
+func can_remove_storage(building_id: String, item_type_id: String, count: int) -> Dictionary:
+	if not is_storage_building(building_id):
+		return {"ok": false, "available": 0, "error": "unknown storage '%s'" % building_id}
+	if not is_complete(building_id):
+		return {"ok": false, "available": 0, "error": "storage '%s' is not complete" % building_id}
+	if not storage_accepted_items(building_id).has(item_type_id):
+		return {"ok": false, "available": 0,
+			"error": "storage '%s' does not hold '%s'" % [building_id, item_type_id]}
+	if count < 1:
+		return {"ok": false, "available": 0, "error": "storage count must be positive"}
+	var available: int = storage_total(building_id, item_type_id)
+	if available <= 0:
+		return {"ok": false, "available": 0, "error": "storage is empty"}
+	return {"ok": true, "available": mini(count, available), "error": ""}
+
+
+## Commit an outbound transfer. Returns the amount actually removed; callers
+## must use that number when writing the destination ledger.
+func remove_storage(building_id: String, item_type_id: String, count: int) -> Dictionary:
+	var gate: Dictionary = can_remove_storage(building_id, item_type_id, count)
+	if not bool(gate.get("ok", false)):
+		return {"ok": false, "removed": 0, "error": str(gate.get("error", "storage rejected"))}
+	var take: int = int(gate.get("available", 0))
+	var record: Dictionary = _storage[building_id] as Dictionary
+	var items: Dictionary = record.get("items", {}) as Dictionary
+	var left: int = int(items.get(item_type_id, 0)) - take
+	if left > 0:
+		items[item_type_id] = left
+	else:
+		items.erase(item_type_id)
+	record["items"] = items
+	modified = true
+	return {"ok": true, "removed": take, "error": ""}
 
 
 ## --- Serialization ---------------------------------------------------------
@@ -1074,6 +1246,11 @@ func serialize() -> Dictionary:
 		"energy": {
 			"values": energy_report_as_array(),
 		},
+		# Schema 6 (MVP-05A). Explicit rows in stable building-id order; an empty
+		# ledger is still written, so "no storage" and "lost storage" differ.
+		"storage": {
+			"entries": storage_report_as_array(),
+		},
 	}
 
 
@@ -1090,6 +1267,21 @@ func energy_report_as_array() -> Array:
 	var rows: Array = []
 	for id in energy_holder_ids():
 		rows.append([str(id), energy_value(str(id))])
+	return rows
+
+
+## [[building id, [[item id, count], ...]], ...] in stable id order. The nested
+## item rows are sorted so identical colonies serialize identically.
+func storage_report_as_array() -> Array:
+	var rows: Array = []
+	for building_id in storage_ids():
+		var items: Dictionary = storage_of(str(building_id))
+		var keys: Array = items.keys()
+		keys.sort()
+		var item_rows: Array = []
+		for item_id in keys:
+			item_rows.append([str(item_id), int(items[item_id])])
+		rows.append([str(building_id), item_rows])
 	return rows
 
 
@@ -1110,9 +1302,10 @@ func deserialize(data: Variant) -> bool:
 	if payload_version < LEGACY_SCHEMA_VERSION or payload_version > SCHEMA_VERSION:
 		return _reject("unsupported schema_version %d (this build reads %d..%d)" % [
 			payload_version, LEGACY_SCHEMA_VERSION, SCHEMA_VERSION])
-	# Anything below the current version describes a colony whose buildings were
-	# all finished and whose per-record lifecycle fields do not exist yet.
-	var migrating: bool = payload_version < SCHEMA_VERSION
+	# Only v1/v2 describe a colony whose buildings were all finished and whose
+	# per-record lifecycle fields do not exist yet. Child-schema bumps after v3
+	# (food, energy, storage) must leave this rule alone.
+	var legacy_lifecycle: bool = payload_version < LIFECYCLE_SCHEMA_VERSION
 
 	if not _is_nonneg_integral(payload.get("next_building_id")):
 		return _reject("next_building_id is not a non-negative integer")
@@ -1164,7 +1357,7 @@ func deserialize(data: Variant) -> bool:
 		var record_state: String = STATE_COMPLETE
 		var record_delivered: Dictionary = {}
 		var record_progress: float = 0.0
-		if migrating:
+		if legacy_lifecycle:
 			# v1 carried no lifecycle: every record it wrote was a finished
 			# building. Reconstruct the bill and the clock from the type table so
 			# a migrated colony is indistinguishable from one built today.
@@ -1460,6 +1653,93 @@ func deserialize(data: Variant) -> bool:
 				return _reject("energy.values[%d] is outside 0..100" % i)
 			decoded_energy[holder] = value
 
+	# MVP-05A: storage is the newest child schema. A pre-v6 save must not carry
+	# the field (anti-smuggling, same rule cargo/food/energy use), and migrates
+	# by attaching an empty ledger to every existing storage building without
+	# touching buildings, delivered, cargo, research, food or energy.
+	var decoded_storage: Dictionary = {}
+	if payload_version < STORAGE_SCHEMA_VERSION:
+		if payload.has("storage"):
+			return _reject("schema_version %d must not carry storage" % payload_version)
+		for building_id in decoded.keys():
+			var type_id: String = str((decoded[building_id] as Dictionary).get("type", ""))
+			if BuildingTypesScript.is_storage_type(type_id):
+				decoded_storage[str(building_id)] = {
+					"building": str(building_id), "items": {}
+				}
+	else:
+		if not (payload.get("storage") is Dictionary):
+			return _reject("storage is not an object")
+		var storage_payload: Dictionary = payload.get("storage") as Dictionary
+		if not (storage_payload.get("entries") is Array):
+			return _reject("storage.entries is not an array")
+		var raw_entries: Array = storage_payload.get("entries") as Array
+		if raw_entries.size() > MAX_BUILDINGS:
+			return _reject("storage.entries count %d exceeds the limit" % raw_entries.size())
+		var seen_storage_buildings: Dictionary = {}
+		for i in raw_entries.size():
+			var row: Variant = raw_entries[i]
+			if not (row is Array):
+				return _reject("storage.entries[%d] is not an array" % i)
+			var entry: Array = row as Array
+			if entry.size() != 2:
+				return _reject("storage.entries[%d] must have two fields" % i)
+			if not (entry[0] is String) or str(entry[0]) == "":
+				return _reject("storage.entries[%d] has an invalid building id" % i)
+			var building_id: String = str(entry[0])
+			if not decoded.has(building_id):
+				return _reject("storage names unknown building '%s'" % building_id)
+			if seen_storage_buildings.has(building_id):
+				return _reject("storage repeats building '%s'" % building_id)
+			seen_storage_buildings[building_id] = true
+			var building_record: Dictionary = decoded[building_id] as Dictionary
+			var type_id: String = str(building_record.get("type", ""))
+			if not BuildingTypesScript.is_storage_type(type_id):
+				return _reject("building '%s' is not a storage type" % building_id)
+			if not (entry[1] is Array):
+				return _reject("storage['%s'].items is not an array" % building_id)
+			var items: Dictionary = {}
+			var stored_total: int = 0
+			for j in (entry[1] as Array).size():
+				var item_row: Variant = (entry[1] as Array)[j]
+				if not (item_row is Array):
+					return _reject("storage['%s'].items[%d] is not an array" % [building_id, j])
+				var pair: Array = item_row as Array
+				if pair.size() != 2:
+					return _reject("storage['%s'].items[%d] must have two fields" % [building_id, j])
+				var item_id: String = str(pair[0])
+				if not ItemTypesScript.is_valid_id(item_id):
+					return _reject("storage['%s'] has unknown item '%s'" % [building_id, item_id])
+				# A globally valid item is not enough: the container's own accepted
+				# set is authoritative. add_storage() refuses anything outside it and
+				# can_remove_storage() would refuse to take it back, so a row like
+				# that could never be retrieved by normal play and cannot have been
+				# written by any API in this file. It is corruption, not a warning.
+				if not BuildingTypesScript.storage_accepted_items(type_id).has(item_id):
+					return _reject("storage['%s'] does not accept item '%s'" % [building_id, item_id])
+				if items.has(item_id):
+					return _reject("storage['%s'] repeats item '%s'" % [building_id, item_id])
+				if not _is_integral_number(pair[1]):
+					return _reject("storage['%s'] has a non-integer count of '%s'" % [building_id, item_id])
+				var amount: int = int(pair[1])
+				if amount < 1 or amount > BuildingTypesScript.storage_capacity(type_id):
+					return _reject("storage['%s'] has an illegal count of '%s'" % [building_id, item_id])
+				items[item_id] = amount
+				stored_total += amount
+			if stored_total > BuildingTypesScript.storage_capacity(type_id):
+				return _reject("storage['%s'] exceeds its capacity" % building_id)
+			if str(building_record.get("state", STATE_COMPLETE)) != STATE_COMPLETE \
+					and stored_total > 0:
+				return _reject("blueprint '%s' cannot hold storage items" % building_id)
+			decoded_storage[building_id] = {"building": building_id, "items": items}
+		# serialize() writes an explicit entry for every storage building, even
+		# an empty one. A missing row is a truncated save, not "zero items".
+		for building_id in decoded.keys():
+			var type_id: String = str((decoded[building_id] as Dictionary).get("type", ""))
+			if BuildingTypesScript.is_storage_type(type_id) \
+					and not seen_storage_buildings.has(str(building_id)):
+				return _reject("storage is missing building '%s'" % str(building_id))
+
 	next_building_id = next_id
 	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
@@ -1469,6 +1749,7 @@ func deserialize(data: Variant) -> bool:
 	_cargo = decoded_cargo
 	_food = decoded_food
 	_energy = decoded_energy
+	_storage = decoded_storage
 	modified = false
 	return true
 

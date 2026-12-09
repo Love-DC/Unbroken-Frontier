@@ -1,0 +1,1 @@
+--headless --path E:/UF-PR-Validation/mvp05a-storage/godot res://scenes/dev/storage_test.tscn -- --uf-storage-mode=verify --uf-autoload-save --uf-save-slot=mvp05a_storage --uf-suite-id=storage_verify
