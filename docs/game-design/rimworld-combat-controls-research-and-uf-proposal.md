@@ -371,7 +371,7 @@ SDD-05 已明确：前沿据点不是独立自治殖民地；远方发现的物�
 
 在这些问题形成连贯的玩家体验前，不创建实现任务、不修改正式规则，也不把 GPT 提案改写成用户已确认决策。
 
-## 10. 参考资料与证据边界
+## 11. 参考资料与证据边界
 
 **《环世界》**
 - [Drafting](https://rimworldwiki.com/wiki/Drafting) —— 临战接管、多单位移动、队形和命令队列。
@@ -402,5 +402,7 @@ SDD-05 已明确：前沿据点不是独立自治殖民地；远方发现的物�
 - [SDD-05：世界探索、区域与前沿经营](../production/specs/world-exploration-and-frontier-outposts.md)：连续世界、据点延伸、真实距离与补给。
 - [SDD-06：腐化、怪物威胁与防御](../production/specs/corruption-monsters-and-defense.md)：越线资产受威胁、目标选择建议、建筑损坏和怪物死亡局部腐化。
 - [SDD-01：殖民者与工作执行](../production/specs/colonist-and-work-execution.md)：自主劳动、直接命令与共享工作身份。
+
+**资料访问日期：** 2026-12-10。
 
 **证据边界：** 游戏 Wiki 用于记录机制，不代表用户认可照搬；Reddit 用于补充真实玩家遇到的可用性问题，是个案而非统计结论。UF 现有 SDD 中标为 GPT 推荐的默认行为仍是提案，不因被本文件引用而自动成为产品规则。
