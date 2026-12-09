@@ -7,10 +7,10 @@
 | Issue | #77（MVP-05B 木材加工与真实木板产出），父 Issue #55 |
 | 分支 | `feat/issue-77-mvp05b-wood-plank` |
 | 基线 | `origin/main` = `c0dacf5c4838b441abddaefabef8f8e48f1cf32c` |
-| **实际测试 HEAD（本轮完整矩阵）** | `2ec1828ec372e7427bdbbc7558f218bb0f756e47`（干净 worktree `E:/UF-pr78-fair5`，测试前 `git status --porcelain` 为空；代码与测试提交为 `e6f3e3e`，`2ec1828` 仅追加「建造」按钮点击的布局等待与一次重试） |
-| 父提交 | `e6f3e3e3db14a9d22a9d10b6d7b0a80b26ef36d8`（本轮代码/测试提交）；再上一级 `22ef2e756045f7cdd7f93c7b4bc5932e6be58822`（上一轮验收提交，本轮起点） |
+| **实际测试 HEAD（本轮完整矩阵）** | `3f6ad77885feb0ad66c486baf823badadca649fa`（干净 worktree `E:/UF-pr78-tail-clean`，测试前 `git status --porcelain` 为空；本轮代码与测试即该提交，文档与证据在后续提交） |
+| 父提交 | `37a6614d995e1a7f80739d48bbdaecbee1318b3b`（上一轮验收文档提交）；再上一级 `a68e30b72cfb5879ff5386bc8249ff14f82aec1d`（上一轮证据提交），其父为 `2ec1828ec372e7427bdbbc7558f218bb0f756e47` |
 | Godot | `4.7.2.stable.official.ed1daf0bf` |
-| 结果 | `production_full` 138/138；跨进程 3/3 & 7/7；carrier 跨进程 14/14 & 21/21；`status_one_log` 16/16、`logistics_negative` 31/31；`multi_storage` 17/17、`storage_scan` 24/24、`workshop_fair` 24/24、**`workshop_single_crate` 18/18**、**`workshop_overflow` 24/24**、`colonist_label` 7/7；正式入口烟测 `entry_smoke` 36/36；两档开发场景 GUI 各 30/30（两处点击均 `tries=1`）；16 个既有 headless 回归中 14 个 exit 0、2 个既有基线红（见 §5）；32 个测试进程无新增失败 |
+| 结果 | `production_full` 138/138；跨进程 3/3 & 7/7；carrier 跨进程 14/14 & 21/21；`status_one_log` 16/16、`logistics_negative` 31/31；`multi_storage` 17/17、`storage_scan` 24/24、`workshop_fair` 24/24、`workshop_single_crate` 18/18、`workshop_overflow` 24/24、**`workshop_tail_window` 23/23**、`colonist_label` 7/7；正式入口烟测 `entry_smoke` 36/36；两档开发场景 GUI 各 30/30（建造与订单点击均 `tries=1`）；16 个既有 headless 回归中 14 个 exit 0、2 个既有基线红（见 §5）；33 个测试进程无新增失败 |
 | 历史精确提交验证 | `d4abb1c3195f2070d4ebc05ae7c25bf098029f56`（`E:/UF-pr78-final-d4` 干净 checkout，完整矩阵）以及 `b49dadbdaca39c10addaff97f7c12f497ffb2f9a`（`E:/UF-pr78-final-b49`，仅 carrier 两进程） |
 
 代码提交：
@@ -30,6 +30,8 @@
 | `a642b59` | 测试健壮性：GUI 订单点击等待两帧、未开启时重开菜单再点一次（`tries=N` 记录尝试次数）；不改任何断言 |
 | `e6f3e3e` | **单仓归属与工坊窗口轮转**：`_crate_ownership()` / `_crates_of_workshop()` 让每个有料仓库（含只有一个）只归一座工坊，取代原 `_storages_for_workshop()` 的 `size <= 1` 提前返回与逐工坊重扫；`_workshops_in_pass_order()` 在可运行工坊多于可测量数量时轮转窗口且宽度不超过测量容量；新增 `workshop_single_crate` 18 条与 `workshop_overflow` 24 条断言并接入验收脚本 |
 | `2ec1828` | 测试健壮性：GUI「建造」按钮点击前等待两帧、重读按钮矩形、未打开则重试一次（`tries=N`）；不改任何断言 |
+| `37a6614` | 仅修正 `LOCAL_ACCEPTANCE.md` 的轮次标题与索引措辞（§2F/§2G） |
+| `3f6ad77` | **每工坊每轮只出一条取料候选**：删除 `!windowed` 时把同一工坊其余仓库一并放入 tail 的展开与两轮分配，改为每工坊每 pass 一条（持料者是 produce 腿，否则是 `_storages_in_pass_order()` 轮转到的那一个仓库的 fetch 腿）；新增 `workshop_tail_window` 23 条断言与 `_place_crates_around()` 辅助；`storage_scan` 的 `scan_unreachable_prefix_was_really_measured` 随候选宽度由 `>=4` 收敛为 `>=1`。上限 8、寻路 6、预算 12 与调度器/claim/归属/转账/生产事务均未改 |
 
 ## 2. 按 Issue #77 Scope 逐条交付
 
@@ -72,34 +74,38 @@
 | **本轮新增：多仓库取料** | `multi_storage` 17/17，exit 0；近仓路线阻断后真实调度改走远仓，近仓库存不变、远仓只扣 1、恰好 1 木板、守恒、claim 释放、failed-target 为 0 |
 | **本轮新增：殖民者详情文案** | `colonist_label` 7/7，exit 0；选中殖民者卡片显示「正在为 木工作坊 取原料」与「正在 木工作坊 加工」，不是泛化 Walking/Working |
 | **本轮新增：仓库候选轮转** | `storage_scan` 24/24，exit 0；9 个有料仓库、前 8 个交互格阻断，多轮真实调度后从第 9 个取料并产出 1 板；原 8 仓库存不变、可达仓只扣 1、failed-target 为 0、每轮寻路 ≤ 12 次、候选上限仍为 8 |
-| **本轮新增：跨工坊候选公平** | `workshop_fair` 24/24，exit 0；两座工坊同开订单，第一座 8 个有料仓库全部阻断、第二座 1 个可达仓库。取料成功、第二仓 1→0、第一座 8 仓不变、`produce:<first>` 从未被 claim 且进度为 0、恰好 1 板、守恒、两座 claim 均释放、failed-target 均为 0、寻路峰值 12、上限仍为 8 |
+| **本轮新增：跨工坊候选公平** | `workshop_fair` 24/24，exit 0；两座工坊同开订单，第一座 8 个有料仓库全部阻断、第二座 1 个可达仓库。取料成功、第二仓 1→0、第一座 8 仓不变、`produce:<first>` 从未被 claim 且进度为 0、恰好 1 板、守恒、两座 claim 均释放、failed-target 均为 0、寻路峰值 4、上限仍为 8 |
 | **本轮新增：单仓跨工坊归属** | `workshop_single_crate` 18/18，exit 0；两座工坊、**一个**只有 1 根原木的仓库、两名殖民者都开生产。归属方取料、非归属方从未获得该箱候选、两工人峰值携带 1、仓库 1→0、恰好 1 板、守恒、两座 claim 释放、两座 order 失败计数 0、每轮寻路峰值 1 |
 | **本轮新增：工坊数量溢出** | `workshop_overflow` 24/24，exit 0；**9 座**订单开启的工坊，前 8 座仓库全部阻断、第 9 座（`building:9`，断言为 `production_ids()` 末位）可达。14 个调度轮次后第 9 座取料，仓库 1→0、8 个阻断仓不变、前 8 座从未被 claim、恰 1 板、守恒、9 个 claim 释放、失败计数全 0、上限 8 与预算 12/6 未变 |
+| **本轮新增：同一工坊多仓库挤占测量窗口** | `workshop_tail_window` 23/23，exit 0；第一座工坊 6 个归属它、交互格全部阻断的仓库，第二座工坊一个归属它、可达的仓库。两座订单开启、两名殖民者都开生产：第二座 25 个调度轮次后取料、仓库 1→0、6 个阻断仓不变、第一座从未被 claim、峰值携带 1、恰 1 板、守恒 7→6+1、两座 claim 释放、失败计数 0、每轮寻路峰值 3 ≤ 12、上限 8 与寻路 6 未变 |
 | **本轮新增：正式入口 GUI 烟测** | `entry_smoke` 36/36，exit 0；从 `run/main_scene` 主菜单点击进入 `colony_world.tscn`，真实构建/右键开单/取料/加工/回库，8 张截图，1280×720 viewport；助手殖民者挂空闲身份、砍伐采矿关闭，因此"恰好 1 板"由世界状态决定 |
 | 真实 GUI：建造、右键开单、工人取料、地面木板、搬运回库、HUD 生产行 | 1280×720 30/30、900×600 30/30，viewport 与请求一致；storage 种子保持为 1 |
 | 相关既有回归 | storage 85、haul 31、cargo 49、build 66、building_research 201、persistence 178、food 88、rest 83、autonomous_work 75、player_hud 43、simulation_clock 27、work_identity 120、readability 69、art_scene 60，全部 exit 0 |
 
 多个口径必须区分，不能互相替代：
 
-1. **本轮完整矩阵**：`2ec1828` 的干净 checkout `E:/UF-pr78-fair5`（测试前 `git status`
-   为空），含单仓归属、工坊窗口轮转、`workshop_single_crate` / `workshop_overflow`、正式入口烟测
-   与两档 GUI；证据在 `runs/head-2ec1828ec372/`。第一次矩阵（代码提交 `e6f3e3e`）的
-   `gui_900x600` 点击偶发与 `headless_cargo` 退出挂起保留在该目录的 `attempt-1-first-matrix/`。
-2. 上一轮精确提交矩阵：`a642b59` 的干净 checkout `E:/UF-pr78-fair-clean`，含跨工坊候选公平、
+1. **本轮完整矩阵**：`3f6ad77` 的干净 checkout `E:/UF-pr78-tail-clean`（测试前 `git status`
+   为空），含每工坊单候选、`workshop_tail_window`、正式入口烟测与两档 GUI；证据在
+   `runs/head-3f6ad77885fe/`。同一提交的第一次矩阵（隔离根 `uf78-tail-clean-iso`）另有一次
+   `headless_rest_loop` 时序偶发，其原始输出与隔离复跑保留在该目录的 `attempt-1-full-matrix/`
+   与 `recheck-rest-loop/`。
+2. 上一轮精确提交矩阵：`2ec1828` 的干净 checkout `E:/UF-pr78-fair5`，含单仓归属、工坊窗口轮转、
+   `workshop_single_crate` / `workshop_overflow` 与正式入口烟测；证据在 `runs/head-2ec1828ec372/`。
+3. 更早精确提交矩阵：`a642b59` 的干净 checkout `E:/UF-pr78-fair-clean`，含跨工坊候选公平、
    `workshop_fair` 与正式入口烟测；证据在 `runs/head-a642b59417bf/`。
-3. 更早精确提交矩阵：`4702ffa` 的干净 checkout `E:/UF-pr78-scan-clean`，含仓库候选轮转修复与
+4. 更早精确提交矩阵：`4702ffa` 的干净 checkout `E:/UF-pr78-scan-clean`，含仓库候选轮转修复与
    `storage_scan`；证据在 `runs/head-4702ffacfdd6/`。
-4. 更早基准工作树矩阵：从 `1381e99` 建立的 `E:/UF-pr78-multistorage` 工作树（含多仓库取料修复、
+5. 更早基准工作树矩阵：从 `1381e99` 建立的 `E:/UF-pr78-multistorage` 工作树（含多仓库取料修复、
    HUD 文案修复与新增测试）；证据在 `runs/head-1381e99a243b/`。
-5. 历史精确提交矩阵：`d4abb1c` 的干净 checkout `E:/UF-pr78-final-d4`，证据在
+6. 历史精确提交矩阵：`d4abb1c` 的干净 checkout `E:/UF-pr78-final-d4`，证据在
    `runs/head-d4abb1c3195f/`。
-6. 历史修复工作树：`E:/UF-pr78-hud-logistics` 的 `9dda82c` 工作树，证据在 `runs/head-9dda82c61b8b/`。
-7. 精确提交复跑：`E:/UF-pr78-final-b49` 的干净 `b49dadb` checkout 上只验证 carrier 两进程，
+7. 历史修复工作树：`E:/UF-pr78-hud-logistics` 的 `9dda82c` 工作树，证据在 `runs/head-9dda82c61b8b/`。
+8. 精确提交复跑：`E:/UF-pr78-final-b49` 的干净 `b49dadb` checkout 上只验证 carrier 两进程，
    证据在 `runs/head-b49dadbdaca3/`。
-8. 更早历史矩阵：`E:/UF-pr78-carrier-recovery` 上以 `5c96e31` 为基准，证据在
+9. 更早历史矩阵：`E:/UF-pr78-carrier-recovery` 上以 `5c96e31` 为基准，证据在
    `runs/head-5c96e31287d0/`。
 
-本节表格中所有数字都来自本轮 `2ec1828` 干净 checkout 的完整矩阵；上述历史轮次仅用于追溯。
+本节表格中所有数字都来自本轮 `3f6ad77` 干净 checkout 的完整矩阵；上述历史轮次仅用于追溯。
 
 ### 新增 carrier 跨进程测试覆盖
 
@@ -172,36 +178,47 @@
    （168 轮后第 9 座仍不取料、无木板），仅轮转但窗口仍为 8 宽后同样 4 条失败（166 轮），后者
    正是"只改输出顺序不足以改变被测量子集"的直接证据。
 
+10. **本轮：同一工坊的多个仓库挤占测量窗口**：每个工坊的全部仓库候选共享 `produce:<workshop>`
+    一个 key，`rank_candidates()` 按 `(priority, key)` 重排后，`_measure_candidates()` 每名殖民者只
+    测前 `WORK_MAX_PATH_ATTEMPTS`（6）条；旧代码在"可运行工坊 ≤ 6"时把同一工坊其余仓库一并放进
+    tail，于是 6 条同 key 候选连续占满窗口，另一座工坊唯一那条可达候选排在第 7 位、当轮完全不被
+    测量——此时全局上限 8 尚未触及。现在删除 tail 展开与两轮分配，**每个工坊每个 dispatch pass
+    只产生 1 条候选**，其余仓库由 `_storages_in_pass_order()` 在后续 pass 依次轮转，每个仓库仍然
+    拿到自己的真实寻路。候选上限 8、每殖民者寻路 6、每轮预算 12、`WorkScheduler`、claim、仓库
+    归属、库存所有权、转账顺序与生产事务全部未改。新增 `workshop_tail_window` 23 条断言；反向
+    验证：恢复旧 tail 展开后 4 条失败（263 个调度轮次内第二座始终不取料、无木板），恢复后 23/23。
+
 精确提交验证细节见 `runs/head-b49dadbdaca3/README.md`：干净 checkout 初次直接启动两个测试时，
 因缺少 Godot 生成的翻译二进制与 `.godot/imported` 贴图资源而失败（原始日志保留在
 `attempt-1-no-import/`）；按此前完整验收的同一方式执行一次标准资源导入后，两进程分别为
 14/14 与 21/21、exit 0。未修改测试期望、测试代码或生产代码，资源导入不是第三个测试用例。
 
-完整矩阵与复跑方式见 `LOCAL_ACCEPTANCE.md`。**本轮完整矩阵的实际测试 HEAD 是 `2ec1828`**
-（`E:/UF-pr78-fair5` 干净 worktree，`HEAD=2ec1828ec372e7427bdbbc7558f218bb0f756e47`，测试前
+完整矩阵与复跑方式见 `LOCAL_ACCEPTANCE.md`。**本轮完整矩阵的实际测试 HEAD 是 `3f6ad77`**
+（`E:/UF-pr78-tail-clean` 干净 worktree，`HEAD=3f6ad77885feb0ad66c486baf823badadca649fa`，测试前
 `git status --porcelain` 为空，Godot `4.7.2.stable.official.ed1daf0bf`），原始日志、逐进程
 命令/stdout/stderr/exit/APPDATA、两档开发场景 GUI 各 6 张截图与正式入口烟测 8 张截图在
-`runs/head-2ec1828ec372/`（`README.md` 为索引；`reverse-check/` 保存三组反向验证；
-`attempt-1-first-matrix/` 保存第一次矩阵中 `gui_900x600` 点击偶发与 `headless_cargo` 退出挂起的
-原始证据；`plain_startup_no_smoke.*` 为不带测试标志的普通启动对照）。
-上一轮 `a642b59` 的干净 checkout 矩阵在 `runs/head-a642b59417bf/`；`4702ffa` 在
-`runs/head-4702ffacfdd6/`；更早基准工作树矩阵在 `runs/head-1381e99a243b/`；历史精确提交矩阵在
-`runs/head-d4abb1c3195f/`；历史修复工作树矩阵在 `runs/head-9dda82c61b8b/`；更早历史矩阵在
-`runs/head-5c96e31287d0/`；干净 checkout 的 carrier 复跑证据在 `runs/head-b49dadbdaca3/`。
-各轮次不互相冒充。
+`runs/head-3f6ad77885fe/`（`README.md` 为索引；`reverse-check/` 保存恢复旧 tail 展开的反向验证；
+`attempt-1-full-matrix/` 与 `recheck-rest-loop/` 保存第一次矩阵的 `headless_rest_loop` 时序偶发
+原始证据与隔离复跑；`matrix-run-2.log` 为正式矩阵的脚本输出）。
+上一轮 `2ec1828` 的干净 checkout 矩阵在 `runs/head-2ec1828ec372/`；`a642b59` 在
+`runs/head-a642b59417bf/`；`4702ffa` 在 `runs/head-4702ffacfdd6/`；更早基准工作树矩阵在
+`runs/head-1381e99a243b/`；历史精确提交矩阵在 `runs/head-d4abb1c3195f/`；历史修复工作树矩阵在
+`runs/head-9dda82c61b8b/`；更早历史矩阵在 `runs/head-5c96e31287d0/`；干净 checkout 的 carrier
+复跑证据在 `runs/head-b49dadbdaca3/`。各轮次不互相冒充。
 
 ## 5. 遗留问题
 
 1. **既有基线红（非本分支引入）**
    - `headless_ground_items`：48/51，3 条 chunk 兼容性断言（`compat_v1_additive_load` / `v2_migrate_load` / `v3_migrate_load`）。
    - `headless_placement_legality`：17/25，8 条本地化错误文案断言（Issue #52 基线）。
-   - 本轮在 `2ec1828` 干净 worktree 上再次得到完全相同的 48/51（`failed=3`）与 17/25；三条 `ground_items` 失败断言与八条 `placement_legality` 失败名称都与 `runs/head-a642b59417bf/`、`runs/head-4702ffacfdd6/`、`runs/head-1381e99a243b/`、`runs/head-d4abb1c3195f/`、`runs/head-9dda82c61b8b/` 逐项一致。父提交 `c0dacf5` 上用同一 Godot 4.7.2 与独立 APPDATA 的对照日志见 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`。本轮原始失败日志与 `failures.txt` 在 `runs/head-2ec1828ec372/`，不是新增失败，也没有隐去，验收脚本对这两项的期望值未做任何放宽。
-2. **既有 import 期解析错误**：`power_grid.gd` 三个 `BuildingTypes` 静态方法缺失；不属于本切片，`main` 同样存在，import 退出码仍为 0。本轮 `runs/head-2ec1828ec372/import.stderr.log` 同样保留这 7 条错误，所有测试仍通过。
-3. **既有入口/退出期日志噪声**：`entry_smoke.stderr.log` 里的 `Capture not registered: 'beehave'`、`ObjectDB instances were leaked at exit`、`resources still in use at exit` 并非入口烟测引入。本轮新增对照：不带 `--uf-entry-smoke` 的普通启动（`--headless --quit-after 180` 直接启动主菜单场景）同样打印 `beehave` capture 错误（`runs/head-2ec1828ec372/plain_startup_no_smoke.stderr.log`），且 `headless_storage` 等完全不用烟测的进程也有同一组错误。属引擎/插件层既有噪声，本轮未扩大范围处理。
-4. **GUI 点击与进程退出的偶发（本轮首次矩阵）**：第一次完整矩阵（代码 `e6f3e3e`）中 `gui_900x600` 在 `gui_architect_opened_by_click` 失败、`headless_cargo` 自身 49/49 通过却因退出挂起被 `timeout` 记为 124。两者隔离复跑均正常（30/30、exit 0），前者已按上一轮同类做法在不改断言的前提下加固（点击前等待两帧并重试一次，`2ec1828`），后者在本轮正式矩阵中 exit 0。原始证据保留在 `runs/head-2ec1828ec372/attempt-1-first-matrix/` 与 `recheck-*`。
-5. **HUD 900×600 既有重叠**：殖民者条与左上「建造 / 殖民者・工作」按钮重叠，`main` 上同样存在（PR #71 验收截图一致），本切片未改动。
-6. **视觉细节**：木板图标是生成式占位（12×12，与既有木料/植物/浆果同风格），且可能被选中环或工人精灵部分遮挡；`gui_plank_is_painted` 断言保证它确实被绘制在可见地面上。
-7. **产物落点**：优先选工坊周围「可行走 + 无建筑 + 无人站立」的第一格，全部不满足时回退到交互格。没有做「产物堆叠上限」，同一格继续产出会累加数量。
+   - 本轮在 `3f6ad77` 干净 worktree 上再次得到完全相同的 48/51（`failed=3`）与 17/25；三条 `ground_items` 失败断言与八条 `placement_legality` 失败名称都与 `runs/head-2ec1828ec372/`、`runs/head-a642b59417bf/`、`runs/head-4702ffacfdd6/`、`runs/head-1381e99a243b/`、`runs/head-d4abb1c3195f/`、`runs/head-9dda82c61b8b/` 逐项一致。父提交 `c0dacf5` 上用同一 Godot 4.7.2 与独立 APPDATA 的对照日志见 `runs/head-5c96e31287d0/baseline-c0dacf5-current/`。本轮原始失败日志与 `failures.txt` 在 `runs/head-3f6ad77885fe/`，不是新增失败，也没有隐去，验收脚本对这两项的期望值未做任何放宽。
+2. **`headless_rest_loop` 的时序偶发（本轮第一次矩阵，已排除为环境因素）**：第一次矩阵中 `new_colonist_energy_is_100` 与 `work_report_carries_energy_and_rest` 失败，实测 `energy=99.9987088183334`，对 100.0 的 `is_equal_approx` 因这一丝衰减不成立。隔离复跑：同提交先复现 1 次（exit 1），随后 **3/3 通过**；父提交 `37a6614` **4/4 通过**；第二次完整矩阵 **83/83、exit 0**。判定为该套件对"世界创建到检查之间经过的模拟时间"敏感，与本轮候选改动无关；**该套件的期望值未做任何修改**，两次矩阵输出与复跑日志全部保留在 `runs/head-3f6ad77885fe/`（`attempt-1-full-matrix/`、`recheck-rest-loop/`）。
+3. **既有 import 期解析错误**：`power_grid.gd` 三个 `BuildingTypes` 静态方法缺失；不属于本切片，`main` 同样存在，import 退出码仍为 0。本轮 `runs/head-3f6ad77885fe/import.stderr.log` 同样保留这 7 条错误，所有测试仍通过。
+4. **既有入口/退出期日志噪声**：`entry_smoke.stderr.log` 里的 `Capture not registered: 'beehave'`、`ObjectDB instances were leaked at exit`、`resources still in use at exit` 并非入口烟测引入。上一轮已用不带 `--uf-entry-smoke` 的普通启动对照确认（`runs/head-2ec1828ec372/plain_startup_no_smoke.stderr.log`），本轮 `runs/head-3f6ad77885fe/entry_smoke.stderr.log` 与 `headless_storage` 等进程仍是同一组错误。属引擎/插件层既有噪声，本轮未扩大范围处理。
+5. **GUI 点击与进程退出的偶发（历史）**：上一轮第一次矩阵中 `gui_900x600` 曾在 `gui_architect_opened_by_click` 失败、`headless_cargo` 曾因退出挂起被记为 124；前者已在不改断言的前提下加固（`2ec1828`），后者在隔离复跑与本轮均 exit 0。本轮两档 GUI 均 30/30 且 `tries=1`。历史原始证据保留在 `runs/head-2ec1828ec372/attempt-1-first-matrix/`。
+6. **HUD 900×600 既有重叠**：殖民者条与左上「建造 / 殖民者・工作」按钮重叠，`main` 上同样存在（PR #71 验收截图一致），本切片未改动。
+7. **视觉细节**：木板图标是生成式占位（12×12，与既有木料/植物/浆果同风格），且可能被选中环或工人精灵部分遮挡；`gui_plank_is_painted` 断言保证它确实被绘制在可见地面上。
+8. **产物落点**：优先选工坊周围「可行走 + 无建筑 + 无人站立」的第一格，全部不满足时回退到交互格。没有做「产物堆叠上限」，同一格继续产出会累加数量。
 
 ## 6. 边界与合规
 
@@ -211,7 +228,17 @@
 - 所有 Godot 进程使用独立 `APPDATA` 与独立存档槽，日常存档未被读写。
 - carrier 回归通过后，按约定**没有**增加 `_assign_work()` guard、没有重构调度器、没有改动 `_measure_candidates()` 的 carrier 过滤；物流负向测试证明现有 claim/cargo 机制可安全恢复。
 - `d4abb1c` 只修正了 `production_report()` 的状态推导、HUD 文案与本地化，并新增测试/验收改动；**没有改动取料、加工、claim、调度或 carrier 过滤等生产工作逻辑**。
-- 本轮（`e6f3e3e` / `2ec1828`）只改取料候选的**归属与窗口**：仓库归属改为每轮一次的
+- 本轮（`3f6ad77`）只改**候选的条数**：`_production_candidates()` 删除"同一工坊其余仓库随 head 一起
+  进入 tail"的展开与随之而来的两轮分配，改为每个工坊每个 dispatch pass 只发出 1 条候选（持料者是
+  produce 腿，否则是 `_storages_in_pass_order()` 按 `_dispatch_passes` 轮转出的那一个仓库的 fetch
+  腿）。被删掉的 tail 承担的公平性由已有的仓库轮转接续。候选上限 8、每殖民者每轮 6 次寻路、每轮
+  总预算 12、真实 `find_path` 测量、工坊窗口轮转、`produce:<workshop>` claim key、仓库归属、库存
+  所有权、转账顺序、生产事务、存档 schema 与 `WorkScheduler` 均未改动；没有改 `_assign_work()`
+  guard，没有改 `_measure_candidates()` 的 carrier 过滤，没有引入新的通用调度框架，也没有为公平性
+  物化所有未使用候选。唯一一条测试期望调整是本分支自己的 `storage_scan`：每轮只来一条候选后，
+  `scan_unreachable_prefix_was_really_measured` 的下界由"一轮内 4 次寻路"收敛为"至少 1 次"，语义
+  不变（不可达前缀确实被真实寻路测量），两条既有基线红的期望值一个字都没有改。
+- 上一轮（`e6f3e3e` / `2ec1828`）只改取料候选的**归属与窗口**：仓库归属改为每轮一次的
   `_crate_ownership()`（覆盖含单个仓库在内的全部有料仓库）+ `_crates_of_workshop()`，取代原先在
   `storages.size() <= 1` 时提前返回的 `_storages_for_workshop()` 与逐工坊重扫；可运行工坊多于
   测量容量时用 `_workshops_in_pass_order()` 轮转窗口且宽度不超过 `WORK_MAX_PATH_ATTEMPTS`。

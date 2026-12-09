@@ -1,0 +1,22 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] single_world_started fresh world
+[PASS] single_first_workshop_placed building:1
+[PASS] single_one_crate_placed placed=1
+[PASS] single_one_loaded_crate ids=1
+[PASS] single_second_workshop_placed building:3
+[PASS] single_ownership_is_unambiguous first=10 second=8
+[PASS] single_crate_has_one_owner owner=building:3 other=building:1
+[PASS] single_both_orders_enabled 
+[PASS] single_owner_bench_fetched_the_log fetched=true owner_claimed=true
+[PASS] single_non_owner_bench_never_offered_the_crate other_claimed=false
+[PASS] single_two_workers_never_raced max_carried=1
+[PASS] single_crate_paid_exactly_once crate=0
+[PASS] single_produced_one_plank planks=1 carried=0
+[PASS] single_single_conversion logs=0 planks=1 before=1+0
+[PASS] single_claims_released owner= other=
+[PASS] single_no_order_charged_a_failure owner=0 other=0
+[PASS] single_cap_and_budget_unchanged cap=8 attempts=6 budget=12
+[PASS] single_pass_respected_path_budget max_pass_calls=1 budget=12
+[UF_SUITE_RESULT] suite=workshop_single_crate total=18 passed=18 failed=0 ok=true

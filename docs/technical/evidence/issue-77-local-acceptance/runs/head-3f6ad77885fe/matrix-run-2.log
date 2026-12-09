@@ -1,0 +1,48 @@
+import                                     exit=0   
+production_full                            exit=0    PASS	UF_SUITE_RESULT total=138 passed=138 failed=0 ok=true	total=138 passed=138 failed=0
+production_prepare                         PASS	UF_SUITE_RESULT total=3 passed=3 failed=0 ok=true	total=3 passed=3 failed=0
+production_verify                          PASS	UF_SUITE_RESULT total=7 passed=7 failed=0 ok=true	total=7 passed=7 failed=0
+carrier_prepare                            PASS	UF_SUITE_RESULT total=14 passed=14 failed=0 ok=true	total=14 passed=14 failed=0
+carrier_verify                             PASS	UF_SUITE_RESULT total=21 passed=21 failed=0 ok=true	total=21 passed=21 failed=0
+status_one_log                             exit=0    PASS	UF_SUITE_RESULT total=16 passed=16 failed=0 ok=true	total=16 passed=16 failed=0
+logistics_negative                         exit=0    PASS	UF_SUITE_RESULT total=31 passed=31 failed=0 ok=true	total=31 passed=31 failed=0
+multi_storage                              exit=0    PASS	UF_SUITE_RESULT total=17 passed=17 failed=0 ok=true	total=17 passed=17 failed=0
+storage_scan                               exit=0    PASS	UF_SUITE_RESULT total=24 passed=24 failed=0 ok=true	total=24 passed=24 failed=0
+workshop_fair                              exit=0    PASS	UF_SUITE_RESULT total=24 passed=24 failed=0 ok=true	total=24 passed=24 failed=0
+workshop_single_crate                      exit=0    PASS	UF_SUITE_RESULT total=18 passed=18 failed=0 ok=true	total=18 passed=18 failed=0
+workshop_overflow                          exit=0    PASS	UF_SUITE_RESULT total=24 passed=24 failed=0 ok=true	total=24 passed=24 failed=0
+workshop_tail_window                       exit=0    PASS	UF_SUITE_RESULT total=23 passed=23 failed=0 ok=true	total=23 passed=23 failed=0
+colonist_label                             exit=0    PASS	UF_SUITE_RESULT total=7 passed=7 failed=0 ok=true	total=7 passed=7 failed=0
+entry_smoke                                PASS	UF_SUITE_RESULT total=36 passed=36 failed=0 ok=true	total=36 passed=36 failed=0
+gui_1280x720                               exit=0    PASS	UF_SUITE_RESULT total=30 passed=30 failed=0 ok=true	total=30 passed=30 failed=0
+    [HUD_WINDOW] screen=(1920, 1080) window=(1280, 720) viewport=(1280.0, 720.0)
+gui_900x600                                exit=0    PASS	UF_SUITE_RESULT total=30 passed=30 failed=0 ok=true	total=30 passed=30 failed=0
+    [HUD_WINDOW] screen=(1920, 1080) window=(900, 600) viewport=(900.0, 600.0)
+headless_storage                           exit=0    PASS	UF_SUITE_RESULT total=85 passed=85 failed=0 ok=true	total=85 passed=85 failed=0
+headless_haul                              exit=0    PASS	[MVP03B_HAUL_RESULT] ok=true passed=31/31 mode=full	total=31 passed=31 failed=0
+headless_cargo                             exit=0    PASS	[CARGO_RESULT] mode=unit ok=true passed=49 failed=0 exit=0 head=	total=49 passed=49 failed=0
+headless_build                             exit=0    PASS	[MVP03C_BUILD_RESULT] ok=true passed=66/66 mode=full	total=66 passed=66 failed=0
+headless_building_research                 exit=0    PASS	UF_SUITE_RESULT total=201 passed=201 failed=0 ok=true	total=201 passed=201 failed=0
+headless_persistence                       exit=0    PASS	UF_SUITE_RESULT total=178 passed=178 failed=0 ok=true	total=178 passed=178 failed=0
+headless_food_loop                         exit=0    PASS	[FOOD_RESULT] total=88 failed=0 ok=true	total=88 passed=88 failed=0
+headless_rest_loop                         exit=0    PASS	[REST_RESULT] total=83 failed=0 ok=true	total=83 passed=83 failed=0
+headless_autonomous_work                   exit=0    PASS	UF_SUITE_RESULT total=75 passed=75 failed=0 ok=true	total=75 passed=75 failed=0
+headless_player_hud                        exit=0    PASS	[MVP03_HUD_RESULT] ok=true passed=43/43 mode=full	total=43 passed=43 failed=0
+headless_simulation_clock                  exit=0    PASS	UF_SUITE_RESULT total=27 passed=27 failed=0 ok=true	total=27 passed=27 failed=0
+headless_ground_items                      exit=2    FAIL	[ISSUE28_RESULT] mode=unit ok=false passed=48 failed=3 exit=2 head= exit=2	total=51 passed=48 failed=3
+headless_placement_legality                exit=2    FAIL	[PLACEMENT_LEGALITY_RESULT] ok=false passed=17/25 head= exit=2	total=25 passed=17 failed=8
+headless_work_identity                     exit=0    PASS	[IDENTITY_RESULT] total=120 failed=0 ok=true mode=full	total=120 passed=120 failed=0
+headless_readability                       exit=0    PASS	[READ_RESULT] ok=true passed=69 failed=0 exit=0	total=69 passed=69 failed=0
+headless_art_scene                         exit=0    PASS	UF_SUITE_RESULT total=60 passed=60 failed=0 ok=true	total=60 passed=60 failed=0
+HEAD=3f6ad77885feb0ad66c486baf823badadca649fa
+VERSION=4.7.2.stable.official.ed1daf0bf
+PARENTS=37a6614d995e1a7f80739d48bbdaecbee1318b3b
+WORKTREE_STATUS_BEGIN
+?? docs/technical/evidence/issue-77-local-acceptance/runs/head-3f6ad77885fe/
+?? godot/scripts/dev/fixture_preflight_driver.gd.uid
+?? godot/scripts/dev/regression_result.gd.uid
+WORKTREE_STATUS_END
+FAILURES_BEGIN
+FAILED_SUITE=headless_ground_items
+FAILED_SUITE=headless_placement_legality
+FAILURES_END

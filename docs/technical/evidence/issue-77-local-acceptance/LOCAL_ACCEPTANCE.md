@@ -9,21 +9,23 @@
 | --- | --- |
 | Godot | `4.7.2.stable.official.ed1daf0bf`（`D:/工具/Godot_v4.7.2-stable_win64_console.exe`） |
 | 基线 | `origin/main` = `c0dacf5c4838b441abddaefabef8f8e48f1cf32c` |
-| **实际测试 HEAD（本轮完整矩阵）** | `2ec1828ec372e7427bdbbc7558f218bb0f756e47`，干净 worktree `E:/UF-pr78-fair5`，测试前 `git status --porcelain` 为空（运行结束时仅证据目录未跟踪 + 2 个 Godot 生成的 `.uid`，无 `M`/`D`）；见 §2G 与 `runs/head-2ec1828ec372/` |
-| 上一轮精确提交矩阵 HEAD | `a642b59417bf654a87a6005d84f769ed0df35332`，干净 worktree `E:/UF-pr78-fair-clean`，见 §2F 与 `runs/head-a642b59417bf/` |
+| **实际测试 HEAD（本轮完整矩阵）** | `3f6ad77885feb0ad66c486baf823badadca649fa`，干净 worktree `E:/UF-pr78-tail-clean`，测试前 `git status --porcelain` 为空（`status-before.txt` 0 字节；运行结束时仅证据目录未跟踪 + 2 个 Godot 生成的 `.uid`，无 `M`/`D`）；见 §2H 与 `runs/head-3f6ad77885fe/` |
+| 上一轮精确提交矩阵 HEAD | `2ec1828ec372e7427bdbbc7558f218bb0f756e47`，干净 worktree `E:/UF-pr78-fair5`，见 §2G 与 `runs/head-2ec1828ec372/` |
+| 更早精确提交矩阵 HEAD | `a642b59417bf654a87a6005d84f769ed0df35332`，干净 worktree `E:/UF-pr78-fair-clean`，见 §2F 与 `runs/head-a642b59417bf/` |
 | 更早精确提交矩阵 HEAD | `4702ffacfdd689f9c862212154441039710f235a`，干净 worktree `E:/UF-pr78-scan-clean`，见 §2E 与 `runs/head-4702ffacfdd6/` |
 | 历史基准工作树 HEAD | `1381e99a243b4cb1a78a11e40cfb268e1ef3e614`，隔离 worktree `E:/UF-pr78-multistorage`，工作树含多仓库取料修复、HUD 文案修复与新增测试（即随后新提交的内容） |
 | 历史精确提交矩阵 HEAD | `d4abb1c3195f2070d4ebc05ae7c25bf098029f56`，`E:/UF-pr78-final-d4` 干净 checkout 完整矩阵 |
 | 历史修复工作树 HEAD | `9dda82c61b8becb8672e2227563ae1c43559343c`，`E:/UF-pr78-hud-logistics` 工作树含随后成为 `d4abb1c` 的 HUD 状态修复与新测试改动 |
 | 历史完整矩阵 HEAD | `5c96e31287d0c8c64bcb37b576d26e97c846bc90`，证据见 `runs/head-5c96e31287d0/` |
 | 历史精确提交验证 HEAD | `b49dadbdaca39c10addaff97f7c12f497ffb2f9a`，全新隔离 worktree，测试前 `git status --porcelain` 为空，仅重跑两个 carrier 进程 |
-| 父提交 | `2ec1828` 的父提交为 `e6f3e3e3db14a9d22a9d10b6d7b0a80b26ef36d8`（本轮代码/测试提交），`e6f3e3e` 的父提交为 `22ef2e756045f7cdd7f93c7b4bc5932e6be58822`；`22ef2e7` 的父提交为 `a642b59417bf654a87a6005d84f769ed0df35332`；`a642b59` 的父提交为 `a51442d74f5439499fbae9ed7bd95eb0c0261f09`；更早基线父提交 `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
+| 父提交 | `3f6ad77` 的父提交为 `37a6614d995e1a7f80739d48bbdaecbee1318b3b`（上一轮验收文档提交），`37a6614` 的父提交为 `a68e30b72cfb5879ff5386bc8249ff14f82aec1d`；`a68e30b` 的父提交为 `2ec1828ec372e7427bdbbc7558f218bb0f756e47`（上一轮代码/测试与 GUI 加固），`2ec1828` 的父提交为 `e6f3e3e3db14a9d22a9d10b6d7b0a80b26ef36d8`，`e6f3e3e` 的父提交为 `22ef2e756045f7cdd7f93c7b4bc5932e6be58822`；`22ef2e7` 的父提交为 `a642b59417bf654a87a6005d84f769ed0df35332`；`a642b59` 的父提交为 `a51442d74f5439499fbae9ed7bd95eb0c0261f09`；更早基线父提交 `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
 | 驱动 | `godot/scripts/dev/production_driver.gd` + `godot/scenes/dev/production_test.tscn` |
 | 一键复跑 | `bash docs/technical/evidence/issue-77-local-acceptance/run_acceptance.sh` |
 
-**本轮**（`2ec1828`）每个进程的 `*.cmdline.txt` / `*.exit` / `*.stdout.log` / `*.stderr.log` /
-`*.appdata.txt` 都在 `runs/head-2ec1828ec372/` 下；`manifest.txt` 记录 HEAD、父提交与运行结束时的
-工作树状态。上一轮 `a642b59` 的证据在 `runs/head-a642b59417bf/`；`4702ffa` 的证据在
+**本轮**（`3f6ad77`）每个进程的 `*.cmdline.txt` / `*.exit` / `*.stdout.log` / `*.stderr.log` /
+`*.appdata.txt` 都在 `runs/head-3f6ad77885fe/` 下；`manifest.txt` 记录 HEAD、父提交与运行结束时的
+工作树状态，`matrix-run-2.log` 是脚本自身的完整输出。上一轮 `2ec1828` 的证据在
+`runs/head-2ec1828ec372/`；再上一轮 `a642b59` 的证据在 `runs/head-a642b59417bf/`；`4702ffa` 的证据在
 `runs/head-4702ffacfdd6/`（含 `README.md`），历史基准工作树 `1381e99`
 的证据在 `runs/head-1381e99a243b/`，历史精确提交矩阵在 `runs/head-d4abb1c3195f/`
 （含 `README.md`），历史修复工作树矩阵在 `runs/head-9dda82c61b8b/`，更早完整矩阵在
@@ -125,8 +127,8 @@
 
 `runs/head-c79408f08f9b/`、`runs/head-29422ad6a676/`、`runs/head-5c96e31287d0/` 是更早历史轮次，
 另见 §2A 的精确提交 carrier 复跑、§2B 的历史修复工作树矩阵、§2C 的历史精确提交矩阵、§2D 的
-`1381e99` 基准工作树矩阵、§2E 的 `4702ffa` 精确提交矩阵、§2F 的上一轮 `a642b59` 矩阵与
-§2G 的本轮 `2ec1828` 矩阵。
+`1381e99` 基准工作树矩阵、§2E 的 `4702ffa` 精确提交矩阵、§2F 的 `a642b59` 矩阵、
+§2G 的上一轮 `2ec1828` 矩阵与 §2H 的本轮 `3f6ad77` 矩阵。
 产品取料转账、claim 与调度结构在所有轮次之间没有变化；各轮只改取料候选生成与玩家文案。
 
 ## 2E. 该轮精确提交矩阵（`4702ffa`，干净 checkout）
@@ -157,7 +159,7 @@
 | 证据 | `runs/head-a642b59417bf/`，197 个文件（3.2M），含每进程 `cmdline/stdout/stderr/exit/appdata`、`godot-version.txt`、`manifest.txt`、两档开发场景 GUI 各 6 张截图、正式入口烟测 8 张截图与 `README.md`；另有 `reverse-check/` 两组反向验证与 `attempt-1-gui-click-race/` 第一次验收的原始失败证据 |
 | 反向验证 | ①恢复"按工坊逐个填满全局上限"后 `workshop_fair` 24 条中 4 条失败（第二座 `carried=0`、仓库仍为 1、`planks=0`，exit 1）；②保留两轮分配但去掉仓库归属后 4 条失败（两名工人抢同一箱、`produce:<first>` 被 claim 并记 1 次 failure，exit 1）。两次均已恢复修复代码后重跑正式矩阵 |
 
-## 2G. 本轮精确提交矩阵（`2ec1828`，干净 checkout）
+## 2G. 上一轮精确提交矩阵（`2ec1828`，干净 checkout）
 
 | 项目 | 值 |
 | --- | --- |
@@ -182,6 +184,27 @@ failed=0`，隔离复跑 `exit=0`（`recheck-headless_cargo.stdout.log`），第
 （`--headless --quit-after 180`，走 `main_menu.tscn`）：它同样打印 `Capture not registered:
 'beehave'` 与退出期的资源/ObjectDB 错误，与 `entry_smoke`、`headless_storage` 等套件 stderr 中的
 同一组行完全一致。因此这些是仓库既有的日志噪声，不是本轮入口烟测引入，本轮不扩大范围处理。
+
+## 2H. 本轮精确提交矩阵（`3f6ad77`，干净 checkout）
+
+| 项目 | 值 |
+| --- | --- |
+| worktree | `E:/UF-pr78-tail-clean`，detached HEAD = `3f6ad77885feb0ad66c486baf823badadca649fa`，从 `37a6614` 新建 |
+| 父提交 | `37a6614d995e1a7f80739d48bbdaecbee1318b3b`（上一轮验收文档提交）；本轮代码与测试即 `3f6ad77` 本身，运行期间未再修改 |
+| 测试前状态 | `status-before.txt` 记录 `git status --porcelain` 为空（0 字节）；`manifest.txt` 的 `WORKTREE_STATUS` 是运行结束时的状态，只有本证据目录未跟踪与两个 Godot 自动生成的 `.uid`，无 `M` / `D` / `R` |
+| 运行方式 | `UF_ISOLATION_ROOT=E:/UF-PR-Validation/uf78-tail-clean2-iso bash docs/technical/evidence/issue-77-local-acceptance/run_acceptance.sh`，完整矩阵（第二次运行，即正式矩阵）；脚本内 `uf_import` 生成翻译二进制与 `.godot/imported`，不算测试用例 |
+| 该轮改动 | `colony_exploration.gd`：`_production_candidates()` 删除"同一工坊其余仓库随 head 一起进入 tail"的展开与两轮分配，每个工坊每个 dispatch pass 只发出 1 条候选（持料者为 produce 腿，否则为 `_storages_in_pass_order()` 轮转出的那一个仓库的 fetch 腿）。`production_driver.gd`：新增 `workshop_tail_window` 23 条断言、`_place_crates_around()` 辅助，并把 `storage_scan` 的 `scan_unreachable_prefix_was_really_measured` 随候选宽度由 `>=4` 收敛为 `>=1`（语义不变）。验收脚本接入新套件。`WorkScheduler`、claim、仓库归属、库存所有权、转账顺序、生产事务、候选上限 8、寻路 6 / 预算 12 均未改 |
+| 该轮结果 | `production_full` 138/138、prepare/verify 3/3 与 7/7、carrier 14/14 与 21/21、`status_one_log` 16/16、`logistics_negative` 31/31、`multi_storage` 17/17、`storage_scan` 24/24、`workshop_fair` 24/24、`workshop_single_crate` 18/18、`workshop_overflow` 24/24、**`workshop_tail_window` 23/23**、`colonist_label` 7/7、`entry_smoke` 36/36、两档 GUI 各 30/30（建造与订单点击均 `tries=1`）、`headless_cargo` 49/49 exit 0；其余 13 个既有回归套件全部 exit 0（含 `headless_rest_loop` 83/83） |
+| 基线红 | `headless_ground_items` **48/51**（exit 2）、`headless_placement_legality` **17/25**（exit 2）；失败断言与 `runs/head-2ec1828ec372/`、`runs/head-a642b59417bf/`、`runs/head-4702ffacfdd6/`、`runs/head-1381e99a243b/`、`runs/head-d4abb1c3195f/`、`runs/head-9dda82c61b8b/` 逐项一致，本轮无新增失败，未改这两条套件的任何期望 |
+| 证据 | `runs/head-3f6ad77885fe/`，188 个文件（3.3M），含每进程 `cmdline/stdout/stderr/exit/appdata`、`godot-version.txt`、`manifest.txt`、`status-before.txt`、`matrix-run-2.log`、两档开发场景 GUI 各 6 张截图、入口烟测 8 张截图与 `README.md`；另有 `reverse-check/`、`attempt-1-full-matrix/`（第一次矩阵的 `headless_rest_loop` 失败证据与 `matrix-run-1.log`）、`recheck-rest-loop/`（该套件的隔离复跑） |
+| 反向验证 | 恢复旧的 tail 多仓库展开（`!windowed` 时把同一工坊其余仓库一并 append）后重跑 `workshop_tail_window`：23 条中 4 条失败 —— `tail_second_bench_fetched_its_crate carried=false claimed=false passes=263`、仓库仍为 1、`planks=0`、守恒断言随之失败，exit 1。恢复修复代码后同套件 23/23，正式矩阵再次 23/23 |
+
+第一次完整矩阵（同一提交 `3f6ad77`，隔离根 `uf78-tail-clean-iso`）除两条既有基线红外，另有
+`headless_rest_loop` 的 2 条失败：`new_colonist_energy_is_100` 与 `work_report_carries_energy_and_rest`，
+实测 `energy=99.9987088183334`，`is_equal_approx(…, 100.0)` 因这一丝衰减而不成立。隔离复跑结果为
+"同提交先复现 1 次、随后 3/3 通过；父提交 `37a6614` 4/4 通过；第二次完整矩阵 83/83"，据此判定为
+该套件对"世界创建到检查之间经过的模拟时间"的时序敏感，与本轮候选改动无关。两次矩阵的原始输出
+都保留（`attempt-1-full-matrix/matrix-run-1.log`、`matrix-run-2.log`），**该套件的期望值未做任何修改**。
 
 ## 3. `production_full` 覆盖的 138 条断言
 
@@ -233,12 +256,12 @@ failed=0`，隔离复跑 `exit=0`（`recheck-headless_cargo.stdout.log`），第
 从 17/17 变为 11/17，确认它覆盖真实缺陷。`colonist_label` 直接读取 HUD 的 `_colonist_text()`，
 文案经本地化表翻译，四种语言均提供词条。
 
-## 3D. 仓库候选轮转（本轮新增）
+## 3D. 仓库候选轮转
 
 | 套件 | 断言数 | 关键实测事实 |
 | --- | --- | --- |
-| `storage_scan` | 24 | 1 个工坊 + 9 个各 2 根原木的完工仓库；按稳定 ID 排序后前 8 个仓库只阻断其唯一交互格（`find_path` 真实返回 `target_blocked`），第 9 个保持可达。测试先对齐调度轮次，使第 1 轮候选窗口从第 2 个仓库开始、第 9 仓排在第 8 位，超出每名工人 6 次寻路预算而未被测量，因此该轮必然拿不到料；随后窗口每轮轮转一位。实测 9 个调度轮次后 carried=1、9 号仓 2→1、8 个不可达仓仍各 2、failed-target=0、无物品丢失；再恰好产出 1 块木板，总量守恒（18 根原木 → 17 根 + 1 板），claim 释放 |
-| `storage_scan`（预算） | 同上 | `max_pass_calls=12` 未超 `path_budget=12`；`max_path_attempts=6`、`path_budget=12`、`production_candidate_cap=8` 三条上限均与修复前一致；`debug_failures_for("produce:<workshop>")` 全程 0，未被不可达候选消耗 |
+| `storage_scan` | 24 | 1 个工坊 + 9 个各 2 根原木的完工仓库；按稳定 ID 排序后前 8 个仓库只阻断其唯一交互格（`find_path` 真实返回 `target_blocked`），第 9 个保持可达。测试先把调度轮次对齐到 `_dispatch_passes % 9 == 0`，使第 1 轮从第 1 个（不可达）仓库开始，因此当轮必然拿不到料；随后 `_storages_in_pass_order()` 每轮把仓库列表轮转一位，第 9 仓在被轮到的那个 pass 才被提供。实测 **14 个调度轮次**后 carried=1、9 号仓 2→1、8 个不可达仓仍各 2、failed-target=0、无物品丢失；再恰好产出 1 块木板，总量守恒（18 根原木 → 17 根 + 1 板），claim 释放 |
+| `storage_scan`（预算） | 同上 | `max_pass_calls=2` 未超 `path_budget=12`；`max_path_attempts=6`、`path_budget=12`、`production_candidate_cap=8` 三条上限均与修复前一致（本轮起每工坊每轮只提供 1 条候选，因此单轮寻路次数必然远小于旧窗口的 12）；`debug_failures_for("produce:<workshop>")` 全程 0，未被不可达候选消耗 |
 
 `storage_scan` 只用 `debug_block_tile` 阻断交互格，取料、行走、加工与 claim 全是真实调度路径；
 没有伪造 cargo、没有第二套物流，也没有放宽候选上限或路径预算。反向验证（临时恢复稳定 ID 前缀扫描）
@@ -249,11 +272,12 @@ failed=0`，隔离复跑 `exit=0`（`recheck-headless_cargo.stdout.log`），第
 
 | 套件 | 断言数 | 关键实测事实 |
 | --- | --- | --- |
-| `workshop_fair` | 24 | 两座已完工工坊。第一座 8 个各 2 根原木的仓库，唯一交互格全部阻断（`find_path` 真实返回 `target_blocked`）；第二座（`building:10`）有一个可达仓库（`building:11`，1 根原木）。两座订单同时开启、只有 `Colonist0` 开 production。实测取料成功：第二座仓库 1→0，第一座 8 仓仍各 2，`produce:<first>` 从未被 claim、进度始终 0、订单仍开启；随后恰好 1 块木板，日志 17→16、木板 0→1（守恒）；两座 claim 结束后为空、`debug_failures_for()` 均为 0；每轮寻路峰值 12、`max_path_attempts=6`、`production_candidate_cap=8` 未变 |
+| `workshop_fair` | 24 | 两座已完工工坊。第一座 8 个各 2 根原木的仓库，唯一交互格全部阻断（`find_path` 真实返回 `target_blocked`）；第二座（`building:10`）有一个可达仓库（`building:11`，1 根原木）。两座订单同时开启、只有 `Colonist0` 开 production。实测取料成功：第二座仓库 1→0，第一座 8 仓仍各 2，`produce:<first>` 从未被 claim、进度始终 0、订单仍开启；随后恰好 1 块木板，日志 17→16、木板 0→1（守恒）；两座 claim 结束后为空、`debug_failures_for()` 均为 0；每轮寻路峰值 4、`max_path_attempts=6`、`production_candidate_cap=8` 未变 |
 
 修复前的分配是"按工坊逐个填满全局上限 8"，第一座工坊的 8 个仓库就占满全部槽位，第二座连候选
-都进不去；仓库轮转只改变顺序、不改变谁先占满。现在先给每个可运行工坊 1 条候选，再用剩余槽位
-轮询补各自的其它仓库。
+都进不去；仓库轮转只改变顺序、不改变谁先占满。现在每座可运行工坊每轮各出 1 条候选（第 1 条
+来自轮转到的那一个仓库），第二座的可达仓库不会再被第一座的仓库挤掉测量机会；第一座剩余的
+仓库在后续 pass 依次轮转（见 §3I）。
 
 同时修复了候选展开带出的重复取料：原先每个工坊都会把所有有料仓库列进自己的候选，两座工坊会在
 同一轮各自 claim 同一个箱子（key 不同），一人取走原木、另一人的目标随即失败并记一次 failure。
@@ -281,7 +305,7 @@ failed=0`，隔离复跑 `exit=0`（`recheck-headless_cargo.stdout.log`），第
 
 | 套件 | 断言数 | 关键实测事实 |
 | --- | --- | --- |
-| `workshop_single_crate` | 18 | 两座已完工工坊（`building:1`、`building:3`）、**只有一个仓库且只有 1 根原木**；两座订单都开启，`Colonist0` 与 `Colonist1` 都开 production。测试按交互格曼哈顿距离实测归属：该箱到 `building:3` 为 8、到 `building:1` 为 10，因此 `building:3` 是唯一归属方（`single_ownership_is_unambiguous`、`single_crate_has_one_owner owner=building:3 other=building:1`）。实测 `building:3` 取到料（`fetched=true`），`building:1` **从未被提供该箱**（`other_claimed=false`），两工人峰值携带 ≤ 1、没有争抢；箱内 1 根恰好扣一次（`crate=0`），恰好产出 1 块木板，原木 1 → 0、木板 0 → 1（守恒），两座 claim 结束后均为空，`debug_failures_for("produce:<id>")` 两座都是 0；`production_candidate_cap=8`、`max_path_attempts=6`、`path_budget=12` 未变，本轮 `max_pass_calls=1` |
+| `workshop_single_crate` | 18 | 两座已完工工坊（`building:1`、`building:3`）、**只有一个仓库且只有 1 根原木**；两座订单都开启，`Colonist0` 与 `Colonist1` 都开 production。测试按交互格曼哈顿距离实测归属：该箱到 `building:3` 为 8、到 `building:1` 为 10，因此 `building:3` 是唯一归属方（`single_ownership_is_unambiguous`、`single_crate_has_one_owner owner=building:3 other=building:1`）。实测 `building:3` 取到料（`fetched=true`），`building:1` **从未被提供该箱**（`other_claimed=false`），两工人峰值携带 ≤ 1、没有争抢；箱内 1 根恰好扣一次（`crate=0`），恰好产出 1 块木板，原木 1 → 0、木板 0 → 1（守恒），两座 claim 结束后均为空，`debug_failures_for("produce:<id>")` 两座都是 0；`production_candidate_cap=8`、`max_path_attempts=6`、`path_budget=12` 未变，`max_pass_calls=1`（本轮复跑一致） |
 | 命名说明 | — | 断言名沿用"归属方 / 非归属方"（`owner` / `other`），不写死工坊 id：仓库位置由测试实际布置决定，归属由产品按最近交互格计算，测试只断言"恰好一座拿到该箱、另一座一次都不被提供" |
 
 修复前的成因在 `_storages_for_workshop()`：`if storages.size() <= 1: return storages`，即只有一个
@@ -302,6 +326,23 @@ failed=0`，隔离复跑 `exit=0`（`recheck-headless_cargo.stdout.log`），第
 本轮 `workshop_overflow` 补的是"工坊数本身超过测量预算"这一层，三者正交且都只用现有
 `debug_block_tile` / `debug_dispatch_now` / 只读报表接口，不伪造 cargo，不放宽预算。
 
+## 3I. 每工坊每轮一条"取料候选"（本轮新增）
+
+| 套件 | 断言数 | 关键实测事实 |
+| --- | --- | --- |
+| `workshop_tail_window` | 23 | 第一座工坊 `building:1`（北侧）拥有 **6 个**归属它的有料仓库，各 1 根原木，6 个交互格全部 `debug_block_tile` 阻断；第二座工坊 `building:8`（南侧独立区域）拥有归属它、可达的仓库 `building:9`（1 根原木）。两座订单开启、两名殖民者都开 production。归属断言实测 6 个阻断仓的最近工坊都是 `building:1`、`building:9` 的最近工坊是 `building:8`（无平局）。实测 `building:8` 在 **25 个调度轮次**后取料（`carried=true claimed=true`），`building:1` 的 key 从未被 claim，两工人峰值携带 1，`building:9` 1→0，6 个阻断仓仍各 1，恰好 1 块木板，原木 7 → 6（守恒 7 → 6 + 1 板），两座 claim 释放、两座失败计数 0，`cap=8` / `max_path_attempts=6` / `path_budget=12` 未变，`max_pass_calls=3` |
+| 缺陷成因 | — | 同一工坊的全部仓库候选共享 `produce:<workshop>` 一个 key。`rank_candidates()` 按 `(priority, key)` 重排后，`_measure_candidates()` 每名殖民者只测前 `WORK_MAX_PATH_ATTEMPTS`(6) 条，于是 6 条同 key 候选连续占满测量窗口，另一座工坊唯一那条可达候选排在第 7 位、当轮**完全不被测量**；此时全局上限 8 尚未触及，与"工坊数超过 8 座"是两件不同的事 |
+| 修法 | — | `!windowed` 时的 tail 多仓库展开与两轮分配一并删除：每个工坊每个 dispatch pass 只产生 1 条候选（持料者是 produce 腿，否则是由 `_storages_in_pass_order()` 按 `_dispatch_passes` 轮转出的那一个仓库的 fetch 腿）。被删掉的 tail 承担的公平性由已有的仓库轮转接续：每个仓库仍会得到自己的真实寻路，只是发生在后续 pass。候选上限 8、测量上限 6、预算 12 全部未动，未改调度器、claim、归属、库存所有权、转账顺序与生产事务 |
+| 反向验证 | — | 恢复旧展开后 23 条中 4 条失败：263 个调度轮次内第二座始终 `carried=false claimed=false`、仓库仍为 1、`planks=0`、守恒断言随之失败，exit 1（`reverse-check/workshop_tail_window.*`）；恢复修复后 23/23 |
+
+`storage_scan`（§3D）验证**同一工坊内**的仓库轮转、`workshop_fair`（§3E）与 `workshop_overflow`（§3H）
+验证**工坊之间**与**工坊数超预算**的分配，本轮补的是"单个工坊的仓库数本身就能吃满测量窗口"这一层。
+三者都只用现有 `debug_block_tile` / `debug_dispatch_now` / 只读报表接口，不伪造 cargo，不放宽预算。
+
+因为每轮只来一条候选，`storage_scan` 的 `scan_unreachable_prefix_was_really_measured` 由"一轮内至少
+4 次寻路"收敛为"至少 1 次寻路"——那是旧窗口宽度留下的数字，语义仍是"不可达前缀确实被真实
+`find_path()` 测量、而非被启发式跳过"。该套件其余 23 条断言未动。
+
 ## 4. 已知红（基线一致，非本切片引入）
 
 | 套件 | 本分支 | 父提交 `c0dacf5` | 说明 |
@@ -317,10 +358,15 @@ failed=0`，隔离复跑 `exit=0`（`recheck-headless_cargo.stdout.log`），第
 **上一轮 `4702ffa` 干净 checkout 完整矩阵仍是 48/51 与 17/25**，三条 `ground_items` 失败断言
 与八条 `placement_legality` 失败名称都与历史轮次逐项一致，原始日志在 `runs/head-4702ffacfdd6/`。
 **上一轮 `a642b59` 干净 worktree 完整矩阵同样是 48/51 与 17/25**，失败断言仍逐项一致，原始日志在
-`runs/head-a642b59417bf/`。**本轮 `2ec1828` 干净 worktree 完整矩阵同样是 48/51（exit 2）与
-17/25（exit 2）**，三条 `ground_items` 与八条 `placement_legality` 失败名称与历史轮次逐项一致，
-原始日志在 `runs/head-2ec1828ec372/`，`manifest.txt` 的 `FAILURES` 段只有这两项。各轮都没有新增
-失败，也没有把基线红写成全绿。
+`runs/head-a642b59417bf/`。**上一轮 `2ec1828` 干净 worktree 完整矩阵同样是 48/51（exit 2）与 17/25（exit 2）**，失败断言仍逐项
+一致，原始日志在 `runs/head-2ec1828ec372/`。**本轮 `3f6ad77` 干净 worktree 完整矩阵同样是
+48/51（exit 2）与 17/25（exit 2）**，三条 `ground_items` 与八条 `placement_legality` 失败名称与历史
+轮次逐项一致，原始日志在 `runs/head-3f6ad77885fe/`，`manifest.txt` 的 `FAILURES` 段只有这两项。
+各轮都没有新增失败，也没有把基线红写成全绿。
+
+本轮第一次矩阵另有一条**非基线**的偶发失败 `headless_rest_loop`（`energy=99.9987088183334` 对 100.0
+的 `is_equal_approx`），隔离复跑同提交先复现 1 次、随后 3/3 通过，父提交 `37a6614` 4/4 通过，第二次
+矩阵 83/83；判定为时序偶发，未改该套件期望，原始输出全部保留（§2H）。
 
 ## 5. 截图
 
@@ -344,10 +390,10 @@ failed=0`，隔离复跑 `exit=0`（`recheck-headless_cargo.stdout.log`），第
 7. `07_plank_on_the_ground` — 地面木板，选中卡片显示 `produced 1 wood.plank at building:1`
 8. `08_plank_in_storage` — 木板入库，右上角仓储行 `1/80 已存`
 
-本轮 `2ec1828` 的截图在 `runs/head-2ec1828ec372/gui_1280x720/shots/` 与 `gui_900x600/shots/`，
-命名与上面一致。`attempt-1-first-matrix/gui_900x600/shots/` 保留第一次矩阵 900 档的截图（当轮
-`gui_architect_opened_by_click` 因点击早于 HUD 布局而失败），`recheck-gui_900x600/shots/` 是加固后
-该档隔离复跑的 6 张，用于对照"按钮存在但菜单未开"与"菜单正常展开"两种画面。
+本轮 `3f6ad77` 的截图在 `runs/head-3f6ad77885fe/gui_1280x720/shots/` 与 `gui_900x600/shots/`，
+命名与上面一致，入口烟测 8 张在 `entry_smoke/shots/`。上一轮 `2ec1828` 的同类截图仍保留在
+`runs/head-2ec1828ec372/`（含 `attempt-1-first-matrix/gui_900x600/shots/` 与
+`recheck-gui_900x600/shots/`，用于对照"按钮存在但菜单未开"与"菜单正常展开"两种画面）。
 
 ## 6. 复跑方式
 
@@ -360,6 +406,6 @@ uf_gui / uf_finalize`，每个进程独立 `APPDATA`，证据目录按 `head-<sh
 `uf_raw` 直接启动主场景（没有场景参数，因此走 `run/main_scene`），其结果行与其它套件一样由
 `[UF_SUITE_RESULT]` 汇总。全新 checkout 必须先执行 `uf_import`（或等价的
 `godot --headless --path godot --import`）生成翻译与贴图资源，否则测试会在脚本预加载阶段失败；
-这与 carrier 逻辑无关。本轮脚本内已包含 `uf_import`，见 `runs/head-2ec1828ec372/import.*`；
-退出码 0，全部测试正常完成。脚本在 `workshop_fair` 之后依次追加
-`workshop_single_crate` 与 `workshop_overflow`，使用同一隔离根即可完整复现 §2G 的矩阵。
+这与 carrier 逻辑无关。本轮脚本内已包含 `uf_import`，见 `runs/head-3f6ad77885fe/import.*`；
+退出码 0，全部测试正常完成。脚本在 `workshop_overflow` 之后追加了 `workshop_tail_window`，
+使用同一隔离根即可完整复现 §2H 的矩阵；`matrix-run-2.log` 是本次运行的脚本原始输出。
