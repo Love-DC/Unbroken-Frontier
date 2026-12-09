@@ -92,7 +92,7 @@
 - 怪物死亡后产生用户已批准的持续局部腐化地形；腐化清除植物且不会自动恢复。
 - 不要求首版完整战斗 AI、复杂武器树、成群战术或全面塔防系统。
 
-**需要单独审批的设计内容：** 怪物如何被玩家击败、殖民者如何攻击或防御、首版建筑损坏/维修规则。当前 SDD-06 只给出推荐状态和边界，没有足够证据把某一种战斗交互当作已批准规则。具体提案必须先研究《环世界》的真实战斗/威胁机制，再结合 UF 当前代码给出最小方案。
+第一轮研究已放入 [PR #81](https://github.com/Love-DC/Unbroken-Frontier/pull/81)：《环世界》采用 Draft、直接移动/攻击命令、暂停/倍速和基础威胁响应的组合。该文档推荐先评估暂停—命令战术控制，但不等于已获用户批准；实现前仍须由用户确认控制定位。
 
 ### 3.6 真实存档与正式场景
 
@@ -129,11 +129,12 @@
 
 | PR | 当前状态 / 基线 | 本方案中的处理 |
 |---|---|---|
-| [#66 手动移动 HUD 状态](https://github.com/Love-DC/Unbroken-Frontier/pull/66) | Draft；已在旧整合提交 `2f78aef` 上有 Godot GUI/headless PASS 证据；当前分支相对最新 main 已分叉（最新 main 不是其测试基线） | 保留其窄范围修复；更新至当前 main 后跑受影响回归和正式 GUI，不直接把旧 PASS 当成当前整合 PASS |
-| [#73 玩家暂停/倍速](https://github.com/Love-DC/Unbroken-Frontier/pull/73) | Draft；行为测试 28/28、两档 GUI 各 92/92 的证据绑定旧整合 HEAD `473ba239`；当前分支基线早于最新 main | 价值明确，先更新当前 main 并重跑时钟、移动、工作、需求、生态和 GUI；旧证据保留为历史，不冒充最新整合验收 |
-| [#76 存储/生产所有权文档对齐](https://github.com/Love-DC/Unbroken-Frontier/pull/76) | 非 Draft、文档-only、基于当前 main；独立文档审查未发现阻塞 | 作为 SDD-02/04 的对齐候选；它不增加玩法，不代表 #55 完成 |
-| [#78 木材生产切片](https://github.com/Love-DC/Unbroken-Frontier/pull/78) | Draft；从当前 main 创建；代码/测试 HEAD `3f6ad778` 有完整本地 Godot 证据，PR HEAD `e5d84c2` 主要追加证据和报告 | 作为基地经济工作流的一部分继续独立审查；消费者尚未批准，不把它写成完整生产经济，也不合并进其他工作 |
-| [#79 RimWorld 系统研究](https://github.com/Love-DC/Unbroken-Frontier/pull/79) | Draft、文档-only、基于当前 main；含工作、搬运、库存、生产和木材材料对比 | 作为竞品研究来源；其设计建议仍需用户审批，不直接变为实施规格 |
+| [#66 手动移动 HUD 状态](https://github.com/Love-DC/Unbroken-Frontier/pull/66) | Draft；当前分支 25 commits ahead / 32 behind `main`，旧 GUI/headless PASS 绑定 `2f78aef`；当前 main 的 `PlayerText.job_label()` 仍会把 `state=manual moving, job=""` 显示成 Idle，源码缺口已复核 | 修复本身仍需要；不要合并整个旧分支。以当前 main 新建/更新干净分支，只移植 HUD 文案与最小回归，再重跑当前 HUD/readability 和真实 GUI |
+| [#73 玩家暂停/倍速](https://github.com/Love-DC/Unbroken-Frontier/pull/73) | Draft；当前分支 32 commits ahead / 1 behind `main`，历史行为与双分辨率 GUI PASS 绑定旧测试 HEAD `473ba239`，不是当前 main 的整合结果 | 保留现有 1x/2x/3x 与暂停控制；先把最新 main 纳入分支，再重跑 SimulationClock、移动、工作、需求、植物生态和 1280×720/900×600 GUI；不直接合并旧 PASS |
+| [#76 存储/生产所有权文档对齐](https://github.com/Love-DC/Unbroken-Frontier/pull/76) | 非 Draft、文档-only、基于当前 main；内容与现有 cargo、storage 和 `building.delivered` 账本一致；当前连接身份是 PR 作者，GitHub 拒绝自我 APPROVE，因此未合并 | 技术内容无阻塞；待非作者审查身份正式批准后合并。它不增加玩法，也不代表 #55 完成 |
+| [#78 木材生产切片](https://github.com/Love-DC/Unbroken-Frontier/pull/78) | Draft；基于当前 main；代码测试 HEAD `3f6ad778` 的 Godot 矩阵已记录，两条旧基线红为 `ground_items` 48/51 与 `placement_legality` 17/25；当前 PR HEAD `e5d84c2`，所有旧 inline review threads 已 resolved，但最终独立源码复审仍在进行 | 不把木板生产视为经济闭环。消费者尚未获批准；研究文档 PR #79 明确指出《环世界》直接使用 Wood 作建筑材料，并无通用 log→plank 阶段，因此 UF 木板必须有独立经营价值 |
+| [#79 RimWorld 系统研究](https://github.com/Love-DC/Unbroken-Frontier/pull/79) | Draft、文档-only、基于当前 main；研究覆盖工作、搬运、库存、生产和材料；确认《环世界》直接用 Wood 建造，不存在通用木板加工链 | 作为竞品研究来源；高容量木板仓储设施只是 GPT 候选，不直接变为实施规格 |
+| [#81 战斗操作研究](https://github.com/Love-DC/Unbroken-Frontier/pull/81) | Draft、文档-only、基于当前 main；已研究《环世界》Draft/直接命令/暂停和威胁响应；用户确认 UF 当前尚无 RTS 式战斗操作 | 作为战斗控制提案入口；推荐的《环世界》式暂停—命令模型尚待用户确认，不实施代码 |
 | [#58 / #61 / #63 / #68 文档 PR](https://github.com/Love-DC/Unbroken-Frontier/pulls) | 多个分支基于较早 main，当前已与 main 分叉；没有新增运行时代码 | 重新核对实际价值，避免把过期审查/规格重复并入；需要的内容迁移到当前权威文档，不机械合并旧分支 |
 
 **明确的版本规则：** 一个测试结果只能证明其 manifest 指定的测试 HEAD。分支更新、合并、代码或测试驱动变化后，必须重新评估受影响测试。当前 main 为 `c0dacf5`；未合并 PR 不属于当前已交付功能。
@@ -195,4 +196,5 @@
 
 **当前不请求审批具体配方、建筑成本、战斗操作、据点建筑或研究数值。** 这些会在对应工作流中先完成《环世界》机制研究和 UF 现状核对，再提交单项产品提案。
 
-用户批准本项目方案后，下一步先完成在途 PR 的当前 main 整合状态审查，再并行形成各工作流的最小实施规格；未经用户批准的玩法机制不进入实现。
+本方案根据 2026-12-10 最新审查更新：项目级里程碑已获用户批准；在途 PR 的当前 main 状态以 §5 为准。#66 的 HUD 显示缺陷仍存在于 main，#73 时间控制尚未进入 main；两者都必须在当前基线上整合验收。PR #76 的文档内容无阻塞但受 GitHub 作者自批限制而未合并。
+接下来先处理 #66 / #73 的当前 main 整合与 Godot 重验；同时完成 #78 独立代码复审。战斗控制和木板消费者分别保持在 PR #81 / #79 的待审批状态。
