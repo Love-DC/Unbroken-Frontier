@@ -5,6 +5,7 @@
 **研究基线：** main @ `c0dacf5c4838b441abddaefabef8f8e48f1cf32c`（2026-12-10）。  
 **关联：** [整体游戏设计](overall-game-design.md)、[整体游戏决策 v1.0](decisions/overall-game-design-v1.md)、[SDD-01](../production/specs/colonist-and-work-execution.md)、[SDD-05](../production/specs/world-exploration-and-frontier-outposts.md)、[SDD-06](../production/specs/corruption-monsters-and-defense.md)、[SDD-07](../production/specs/colonist-survival-needs.md)、[PR #81 竞品研究](https://github.com/Love-DC/Unbroken-Frontier/pull/81)。
 
+**战斗规则细化：** [战斗规则、伤情与成长结构提案 v0.3](frontier-combat-rules-injuries-and-progression-proposal-v0.3.md) —— 继续细化武器、伤情、技能、怪物目标和防御工程；仍为待审议提案。
 **详细战斗设计：** [战斗体验与人员控制方案 v0.2](frontier-combat-experience-and-controls-proposal-v0.2.md) —— 将整体方向具体化为人员响应、集结、战斗命令、武器/地形、怪物行为和战后处理；仍为待审议提案。
 
 ---
