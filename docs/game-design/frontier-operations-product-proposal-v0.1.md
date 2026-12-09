@@ -403,7 +403,7 @@ SDD-05 已指出据点核心被摧毁/拆除后，该地点不再是有效据点
 - [RimWorld Drafting](https://rimworldwiki.com/wiki/Drafting)、[Hostility response](https://rimworldwiki.com/wiki/Assign)
 - [Dwarf Fortress Scheduling](https://dwarffortresswiki.org/index.php/Scheduling)
 - [Kenshi Combat Mode](https://kenshi.wiki/getting-started)、[Jobs](https://kenshi.wiki/jobs)
-- [Going Medieval 开发者 MMT #69：Rally Points（2025-11-03）](https://store.steampowered.com/news/posts/?appids=1029780&enddate=1769006368&feed=steam_community_announcements)
+- [Going Medieval 开发者 MMT #69：Rally Points（2025-11-03）](https://store.steampowered.com/news/posts/?appids=1029780&enddate=1769006368&feed=steam_community_announcements)（设计意图）；[1.0 正式发布说明（2026-03-17）](https://steamcommunity.com/games/1029780/announcements/detail/511859650391441666)／[发布说明文本镜像](https://steamdb.info/patchnotes/22327570/)（确认 Rally Point 与 Large Bell 已实装）。
 - [Farthest Frontier 官方 Combat Guide](https://www.farthestfrontier.com/guide/gameplay/combat/)、[Buildings Guide](https://www.farthestfrontier.com/guide/gameplay/buildings/)
 - [Factorio Pollution](https://wiki.factorio.com/Pollution)
 - [Against the Storm 官方 Hostility Wiki](https://wiki.hoodedhorse.com/Against_the_Storm/Hostility)
