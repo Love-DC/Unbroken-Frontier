@@ -1846,13 +1846,19 @@ func _haul_candidates(ids: Array) -> Array:
 ## A workshop with the order switched off emits nothing at all: "paused" is not
 ## a target, it is the absence of one. The recipe is read from RecipeTypes, so
 ## this function names no item id and no number itself.
+##
+## The cap is global (`MAX_PRODUCTION_CANDIDATES`), so candidates are handed out
+## in two rounds instead of workshop by workshop. Round one gives every runnable
+## workshop exactly one candidate; round two spends whatever slots are left
+## round robin over their extra crates. Emitting one workshop to exhaustion let
+## the first workshop's crates fill every slot, and a second workshop with a
+## reachable crate never entered the list at all.
 func _production_candidates(ids: Array) -> Array:
 	var out: Array = []
 	if colony == null or scheduler == null or not colony.has_method("production_ids"):
 		return out
+	var shops: Array = []
 	for workshop_v in (colony.call("production_ids") as Array):
-		if out.size() >= MAX_PRODUCTION_CANDIDATES:
-			break
 		var workshop: String = str(workshop_v)
 		if not bool(colony.call("is_production_building", workshop)) \
 				or not bool(colony.call("is_complete", workshop)):
@@ -1869,7 +1875,8 @@ func _production_candidates(ids: Array) -> Array:
 			continue
 		if str(scheduler.call("owner_of", key)) != "":
 			continue
-		var interact: Vector2i = colony.call("building_interact_tile", workshop)
+		var head: Dictionary = {}
+		var tail: Array = []
 		# 1) Somebody is already holding the input: that colonist produces.
 		for id_v in ids:
 			var carrier: String = str(id_v)
@@ -1878,40 +1885,84 @@ func _production_candidates(ids: Array) -> Array:
 				continue
 			if int(cargo.get("count", 0)) < input_count:
 				continue
-			out.append({
-				"key": key,
-				"job": WorkSettings.JOB_PRODUCTION,
-				"work_kind": "produce",
-				"tile": interact,
-				"building": workshop,
-				"item": input_item,
-				"carrier": carrier,
-			})
+			head = _produce_candidate(workshop, key, input_item,
+				colony.call("building_interact_tile", workshop), carrier)
 			break
+		if head.is_empty() and not _carrier_exists_for(ids, input_item):
+			# 2) Otherwise fetch it. A second trip for a bench somebody is
+			#    already servicing would only leave a log stranded in a spare
+			#    pair of hands. Every crate that really holds the input gets its
+			#    own candidate: the shared path measurement then picks the
+			#    reachable one with the lowest real cost. Picking one crate here
+			#    by straight-line distance used to hide a reachable crate behind
+			#    a blocked nearer one.
+			#
+			#    Each crate is offered to one workshop only -- the bench it sits
+			#    next to. Handing the same crate to every workshop made two
+			#    workers claim the same physical box for different benches; the
+			#    loser's order charged a failure and nothing was gained.
+			var storages: Array = _storages_in_pass_order(
+				_storages_for_workshop(_storages_holding(input_item), workshop, input_item))
+			if not storages.is_empty():
+				head = _fetch_candidate(workshop, key, input_item, str(storages[0]))
+				for index in range(1, storages.size()):
+					tail.append(_fetch_candidate(workshop, key, input_item,
+						str(storages[index])))
+		if head.is_empty():
+			continue
+		shops.append({"head": head, "tail": tail})
+	# Round one: one candidate per workshop, so no single workshop can occupy
+	# the whole cap merely because it owns many loaded crates.
+	for shop_v in shops:
 		if out.size() >= MAX_PRODUCTION_CANDIDATES:
 			break
-		# 2) Otherwise fetch it. A second trip for a bench somebody is already
-		#    servicing would only leave a log stranded in a spare pair of hands.
-		#    Every crate that really holds the input gets its own candidate: the
-		#    shared path measurement below then picks the reachable one with the
-		#    lowest real cost. Picking one crate here by straight-line distance
-		#    used to hide a reachable crate behind a blocked nearer one.
-		if _carrier_exists_for(ids, input_item):
-			continue
-		for storage in _storages_in_pass_order(_storages_holding(input_item)):
+		out.append((shop_v as Dictionary)["head"])
+	# Round two: the leftover slots go round robin, so extra crates still enter
+	# the scan in bounded numbers but never push another workshop out of it.
+	var cursors: Array = []
+	for i in shops.size():
+		cursors.append(0)
+	var progressed: bool = true
+	while out.size() < MAX_PRODUCTION_CANDIDATES and progressed:
+		progressed = false
+		for i in shops.size():
 			if out.size() >= MAX_PRODUCTION_CANDIDATES:
 				break
-			out.append({
-				"key": key,
-				"job": WorkSettings.JOB_PRODUCTION,
-				"work_kind": "produce_fetch",
-				"tile": colony.call("building_interact_tile", storage),
-				"building": workshop,
-				"item": input_item,
-				"storage": storage,
-				"needs_empty_cargo": true,
-			})
+			var tail: Array = (shops[i] as Dictionary)["tail"]
+			var cursor: int = int(cursors[i])
+			if cursor >= tail.size():
+				continue
+			cursors[i] = cursor + 1
+			out.append(tail[cursor])
+			progressed = true
 	return out
+
+
+func _produce_candidate(workshop: String, key: String, input_item: String,
+		interact: Vector2i, carrier: String) -> Dictionary:
+	return {
+		"key": key,
+		"job": WorkSettings.JOB_PRODUCTION,
+		"work_kind": "produce",
+		"tile": interact,
+		"building": workshop,
+		"item": input_item,
+		"carrier": carrier,
+	}
+
+
+func _fetch_candidate(workshop: String, key: String, input_item: String,
+		storage: String) -> Dictionary:
+	return {
+		"key": key,
+		"job": WorkSettings.JOB_PRODUCTION,
+		"work_kind": "produce_fetch",
+		"tile": colony.call("building_interact_tile", storage),
+		"building": workshop,
+		"item": input_item,
+		"storage": storage,
+		"needs_empty_cargo": true,
+	}
 
 
 ## All finished storage buildings that really hold `item_type_id`, in stable id
@@ -1932,6 +1983,55 @@ func _storages_holding(item_type_id: String) -> Array:
 			continue
 		out.append(storage)
 	out.sort()
+	return out
+
+
+## The loaded crates that belong to `workshop`: each crate is served by the
+## bench it is nearest to. One physical crate can only supply one fetch per
+## pass, so offering it to every workshop would let two workers walk to the same
+## box and make the loser's order fail for nothing.
+##
+## Distance is only used to decide *which* bench a crate belongs to. Whether
+## that bench's worker can actually reach the crate is still measured by the
+## existing path search; a crate is never dropped for being far from this bench,
+## and a workshop whose order is off does not claim any crate.
+func _storages_for_workshop(storages: Array, workshop: String,
+		item_type_id: String) -> Array:
+	if storages.size() <= 1 or colony == null:
+		return storages
+	var benches: Array = []
+	for workshop_v in (colony.call("production_ids") as Array):
+		var other: String = str(workshop_v)
+		if not bool(colony.call("is_production_building", other)) \
+				or not bool(colony.call("is_complete", other)):
+			continue
+		if not bool(colony.call("production_enabled", other)):
+			continue
+		var other_item: String = RecipeTypesScript.input_item(
+			str(colony.call("production_recipe_of", other)))
+		if other_item != item_type_id:
+			continue
+		benches.append([other, colony.call("building_interact_tile", other)])
+	if benches.size() <= 1:
+		return storages
+	var out: Array = []
+	for storage_v in storages:
+		var storage: String = str(storage_v)
+		var tile: Vector2i = colony.call("building_interact_tile", storage)
+		var owner: String = ""
+		var best: int = -1
+		for pair_v in benches:
+			var pair: Array = pair_v
+			var bench: Vector2i = pair[1]
+			var distance: int = absi(bench.x - tile.x) + absi(bench.y - tile.y)
+			# Ties go to the lower stable id, so the split never depends on the
+			# order production_ids() happens to return.
+			if best < 0 or distance < best \
+					or (distance == best and str(pair[0]) < owner):
+				best = distance
+				owner = str(pair[0])
+		if owner == workshop:
+			out.append(storage)
 	return out
 
 

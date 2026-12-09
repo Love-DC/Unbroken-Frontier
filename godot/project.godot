@@ -23,6 +23,9 @@ BeehaveGlobalMetrics="*uid://c3ktl6ontsdt7"
 BeehaveGlobalDebugger="*uid://bl3ma400hpvsh"
 DialogueManager="*uid://c3rodes2l3gxb"
 PhantomCameraManager="*uid://duq6jhf6unyis"
+; Issue #77: inert unless --uf-entry-smoke is passed; it only drives the real
+; main menu -> colony world path for the local acceptance smoke.
+EntrySmoke="*res://scripts/dev/entry_smoke.gd"
 
 [clean_copy_examples]
 

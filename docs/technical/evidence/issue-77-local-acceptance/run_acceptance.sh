@@ -54,7 +54,18 @@ uf_suite status_one_log       res://scenes/dev/production_test.tscn --uf-product
 uf_suite logistics_negative   res://scenes/dev/production_test.tscn --uf-production-mode=logistics_negative
 uf_suite multi_storage        res://scenes/dev/production_test.tscn --uf-production-mode=multi_storage
 uf_suite storage_scan         res://scenes/dev/production_test.tscn --uf-production-mode=storage_scan
+uf_suite workshop_fair        res://scenes/dev/production_test.tscn --uf-production-mode=workshop_fair
 uf_suite colonist_label       res://scenes/dev/production_test.tscn --uf-production-mode=colonist_label
+
+# --- real game entry --------------------------------------------------------
+# Boots the project's own main scene (main menu -> colony_world), not the dev
+# scene the two GUI suites below use. The autoload is inert without the flag.
+mkdir -p "$EV/entry_smoke/shots"
+UF_TIMEOUT=900 uf_raw entry_smoke entry_smoke --path "$W/godot" --windowed \
+  --resolution 1280x720 --position 0,0 -- --uf-entry-smoke \
+  --uf-entry-shot-prefix="$EV/entry_smoke/shots/issue77_entry_" --uf-suite-id=entry_smoke
+uf_report_raw entry_smoke
+grep '^\[ENTRY_WINDOW\]' "$EV/entry_smoke.stdout.log" > "$EV/entry_smoke.window.txt" 2>/dev/null
 
 # --- real GUI ---------------------------------------------------------------
 mkdir -p "$EV/gui_1280x720/shots" "$EV/gui_900x600/shots"

@@ -20,6 +20,10 @@ extends Node
 ##   storage_scan
 ##            nine loaded crates: the eight stable-id-prefix crates are blocked,
 ##            so only a fair per-pass scan can reach the ninth and produce
+##   workshop_fair
+##            two workshops under one global candidate cap: the first owns eight
+##            blocked crates, the second a reachable one, and fair allocation
+##            must still let the second bench fetch and produce
 ##   colonist_label
 ##            selected colonist card must name the production leg, not a bare
 ##            "Walking"/"Working"
@@ -50,6 +54,7 @@ const NEGATIVE_SLOT: String = "mvp05b_logistics_negative"
 const MULTI_SLOT: String = "mvp05b_multi_storage"
 const LABEL_SLOT: String = "mvp05b_colonist_label"
 const SCAN_SLOT: String = "mvp05b_storage_scan"
+const FAIR_SLOT: String = "mvp05b_workshop_fair"
 const CARRIER: String = "Colonist0"
 const SECOND: String = "Colonist1"
 const SEED: int = 10
@@ -110,6 +115,8 @@ func _dispatch() -> void:
 			await _run_multi_storage()
 		"storage_scan":
 			await _run_storage_scan()
+		"workshop_fair":
+			await _run_workshop_fair()
 		"colonist_label":
 			await _run_colonist_label()
 		"gui":
@@ -1493,6 +1500,208 @@ func _run_storage_scan() -> void:
 	_check("scan_claim_released_after_production", released,
 		"owner=%s" % str(_controller.call("debug_claim_owner", key)))
 	_unblock_site(blocked)
+
+
+# --------------------------- fair production candidates across workshops
+
+## Two workshops, both with the order on. The first owns eight loaded crates
+## whose single interaction cell is walled off; the second owns one reachable
+## crate. While candidates were emitted workshop by workshop under one global
+## cap, the first workshop filled every slot, the second never entered the list,
+## and the colony could not produce at all. This drives real dispatch and
+## walking: the second bench must fetch the log and produce exactly one plank.
+func _run_workshop_fair() -> void:
+	_check("fair_world_started", await _prepare_world(FAIR_SLOT), "fresh world")
+	var blocked_shop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP,
+		WORKSHOP_ORIGINS)
+	_check("fair_first_workshop_placed", blocked_shop != "", blocked_shop)
+	if blocked_shop == "":
+		return
+	var blocked_bench: Vector2i = _interact_tile(blocked_shop)
+	var crate_origins: Array = _scatter_storages(8, blocked_bench)
+	_check("fair_eight_crates_placed", crate_origins.size() == 8,
+		"placed=%d" % crate_origins.size())
+	if crate_origins.size() != 8:
+		return
+	var colony: Object = _controller.call("colony_object")
+	var blocked_crates: Array = (colony.call("storage_ids") as Array).duplicate()
+	blocked_crates.sort()
+	_check("fair_eight_crates_registered", blocked_crates.size() == 8,
+		"ids=%d" % blocked_crates.size())
+	if blocked_crates.size() != 8:
+		return
+	for storage_v in blocked_crates:
+		_seed_crate(colony, str(storage_v), 2)
+	# Every blocked crate loses its only standable interaction cell, so the real
+	# find_path() refuses that goal (target_blocked): the routes are unreachable,
+	# not merely expensive. One cell each cannot merge into a wall that would
+	# also seal the second workshop's crate far away.
+	var blocked: Array = []
+	for storage_v in blocked_crates:
+		var tile: Vector2i = _interact_tile(str(storage_v))
+		blocked.append(tile)
+		_controller.call("debug_block_tile", tile)
+	var blocked_unreachable: bool = true
+	for tile_v in blocked:
+		if bool(_controller.call("is_tile_walkable", tile_v)):
+			blocked_unreachable = false
+	_check("fair_blocked_crate_routes_unreachable", blocked_unreachable,
+		"blocked=%d" % blocked.size())
+	# The second workshop and its crate stay clear of that corner, so the blocked
+	# cells cannot take part in cutting this route.
+	var second: String = ""
+	for origin in _far_workshop_origins(crate_origins, blocked_bench):
+		var placed: Dictionary = _controller.call("place_building",
+			BuildingTypesScript.TYPE_WOOD_WORKSHOP, origin)
+		if bool(placed.get("ok", false)):
+			second = str(placed.get("id", ""))
+			break
+	_check("fair_second_workshop_placed", second != "", second)
+	if second == "":
+		_unblock_site(blocked)
+		return
+	var reachable: String = ""
+	var reachable_tile: Vector2i = Vector2i(-1, -1)
+	var second_origin: Vector2i = _origin_tile(second)
+	for offset in [Vector2i(2, 0), Vector2i(3, 0), Vector2i(-3, 0), Vector2i(-2, 0),
+			Vector2i(2, 1), Vector2i(-3, 1), Vector2i(2, -1), Vector2i(3, 1)]:
+		var origin: Vector2i = second_origin + offset
+		var tile: Vector2i = origin + Vector2i(0, 1)
+		if not bool(_controller.call("is_tile_walkable", tile)):
+			continue
+		var placed: Dictionary = _controller.call("place_building",
+			BuildingTypesScript.TYPE_WOOD_STORAGE, origin)
+		if bool(placed.get("ok", false)):
+			reachable = str(placed.get("id", ""))
+			reachable_tile = tile
+			break
+	_check("fair_second_crate_placed", reachable != "" and reachable != blocked_shop,
+		"%s at %s" % [reachable, str(reachable_tile)])
+	if reachable == "":
+		_unblock_site(blocked)
+		return
+	# Exactly one log: the crate empties on the only fetch, so "one plank" is a
+	# property of the world rather than of when the test stopped watching.
+	_seed_crate(colony, reachable, 1)
+	var logs_before: int = int((_totals())["total"])
+	var planks_before: int = int(_plank_total())
+	_check("fair_reachable_crate_loaded",
+		int(colony.call("storage_total", reachable, ItemTypesScript.ID_WOOD_LOG)) == 1,
+		"crate=%d" % int(colony.call("storage_total", reachable,
+			ItemTypesScript.ID_WOOD_LOG)))
+	_check("fair_both_crates_distinct",
+		reachable != str(blocked_crates[0]) and not blocked_crates.has(reachable))
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("command_set_production", blocked_shop, true)
+	_controller.call("command_set_production", second, true)
+	_check("fair_both_orders_enabled",
+		bool(colony.call("production_enabled", blocked_shop))
+			and bool(colony.call("production_enabled", second)))
+	var blocked_key: String = "produce:%s" % blocked_shop
+	var second_key: String = "produce:%s" % second
+	var max_calls: int = 0
+	var blocked_claimed: bool = false
+	var fetched: bool = false
+	for i in 5400:
+		await get_tree().process_frame
+		var stats: Dictionary = _controller.call("work_dispatch_stats") as Dictionary
+		max_calls = maxi(max_calls, int(stats.get("path_calls", 0)))
+		if str(_controller.call("debug_claim_owner", blocked_key)) != "":
+			blocked_claimed = true
+		if int(_controller.call("carried_count_of", CARRIER)) == 1:
+			fetched = true
+			break
+	_check("fair_second_workshop_fetched_from_its_crate", fetched,
+		"carried=%d blocked=%d reachable=%d max_calls=%d" % [
+			int(_controller.call("carried_count_of", CARRIER)),
+			int(colony.call("storage_total", str(blocked_crates[0]),
+				ItemTypesScript.ID_WOOD_LOG)),
+			int(colony.call("storage_total", reachable, ItemTypesScript.ID_WOOD_LOG)),
+			max_calls])
+	_check("fair_reachable_crate_paid_exactly_one",
+		int(colony.call("storage_total", reachable, ItemTypesScript.ID_WOOD_LOG)) == 0,
+		"crate=%d" % int(colony.call("storage_total", reachable,
+			ItemTypesScript.ID_WOOD_LOG)))
+	var blocked_untouched: bool = true
+	for storage_v in blocked_crates:
+		if int(colony.call("storage_total", str(storage_v),
+				ItemTypesScript.ID_WOOD_LOG)) != 2:
+			blocked_untouched = false
+	_check("fair_blocked_crates_untouched", blocked_untouched,
+		"crates=%d" % blocked_crates.size())
+	_check("fair_fetch_kept_item_count", int((_totals())["total"]) == logs_before,
+		"%s before=%d" % [JSON.stringify(_totals()), logs_before])
+	var produced: bool = await _wait_until(func() -> bool:
+		return int(_plank_total()) == planks_before + 1, 5400)
+	_check("fair_second_workshop_produced_one_plank", produced,
+		"planks=%d before=%d" % [int(_plank_total()), planks_before])
+	_check("fair_first_workshop_never_worked", not blocked_claimed
+			and float(colony.call("production_progress", blocked_shop)) == 0.0,
+		"claimed=%s progress=%.3f" % [str(blocked_claimed),
+			float(colony.call("production_progress", blocked_shop))])
+	_check("fair_first_workshop_still_enabled",
+		bool(colony.call("production_enabled", blocked_shop)))
+	var after: Dictionary = _totals()
+	_check("fair_single_conversion",
+		int(after["total"]) == logs_before - 1
+			and int(_plank_total()) == planks_before + 1,
+		"logs=%d planks=%d before=%d+%d" % [int(after["total"]), int(_plank_total()),
+			logs_before, planks_before])
+	_check("fair_no_duplicate_output",
+		int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_PLANK)) == 0
+			and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK)) == 0,
+		"stored=%d cargo=%d" % [
+			int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_PLANK)),
+			int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK))])
+	_check("fair_claims_released_independently",
+		str(_controller.call("debug_claim_owner", blocked_key)) == ""
+			and str(_controller.call("debug_claim_owner", second_key)) == "",
+		"blocked=%s second=%s" % [
+			str(_controller.call("debug_claim_owner", blocked_key)),
+			str(_controller.call("debug_claim_owner", second_key))])
+	_check("fair_failures_not_charged_for_unreachable_crates",
+		int(_controller.call("debug_failures_for", blocked_key)) == 0
+			and int(_controller.call("debug_failures_for", second_key)) == 0,
+		"blocked=%d second=%d" % [
+			int(_controller.call("debug_failures_for", blocked_key)),
+			int(_controller.call("debug_failures_for", second_key))])
+	var stats_now: Dictionary = _controller.call("work_dispatch_stats") as Dictionary
+	_check("fair_path_budget_limits_unchanged",
+		int(stats_now.get("max_path_attempts", 0)) == 6
+			and int(stats_now.get("path_budget", 0)) == 12,
+		"attempts=%d budget=%d" % [int(stats_now.get("max_path_attempts", 0)),
+			int(stats_now.get("path_budget", 0))])
+	_check("fair_candidate_cap_unchanged",
+		int(stats_now.get("production_candidate_cap", 0)) == 8,
+		"cap=%d" % int(stats_now.get("production_candidate_cap", 0)))
+	_check("fair_scan_respected_path_budget",
+		max_calls <= int(stats_now.get("path_budget", 0)),
+		"max_pass_calls=%d budget=%d" % [max_calls,
+			int(stats_now.get("path_budget", 0))])
+	_controller.call("command_set_production", blocked_shop, false)
+	_controller.call("command_set_production", second, false)
+	_unblock_site(blocked)
+
+
+## Workshop origin candidates for the second bench: far from the first bench and
+## from every scattered crate, so blocking the first workshop's crate cells can
+## never take part in cutting the second route.
+func _far_workshop_origins(crate_origins: Array, away_from: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for y in range(18, 36):
+		for x in range(2, 40):
+			var origin: Vector2i = Vector2i(x, y)
+			if maxi(absi(origin.x - away_from.x), absi(origin.y - away_from.y)) < 6:
+				continue
+			var clear: bool = true
+			for origin_v in crate_origins:
+				var crate: Vector2i = origin_v
+				if maxi(absi(crate.x - origin.x), absi(crate.y - origin.y)) < 4:
+					clear = false
+					break
+			if clear:
+				out.append(origin)
+	return out
 
 
 ## Places `count` finished crates on legal, well-spread tiles. A crate's
