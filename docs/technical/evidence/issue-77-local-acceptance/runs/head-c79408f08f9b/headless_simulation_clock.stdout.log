@@ -1,0 +1,35 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[CLOCK_FULL_CHECKS]
+[PASS] clock_service_exists 
+[PASS] new_world_starts_at_zero t=0.000000
+[PASS] new_world_unpaused 
+[PASS] time_accumulates before=0.000000 after=0.472547
+[PASS] delta_is_shared_value sum=0.472547 time=0.472547
+[PASS] pause_freezes_world_time before=0.511584 after=0.511584
+[PASS] pause_zero_delta delta=0.000000
+[PASS] pause_freezes_movement from=(40.0, 24.0) to=(40.0, 24.0)
+[PASS] resume_continues paused=0.511584 resumed=0.525384
+[PASS] movement_uses_clock_delta from=(24.0, 24.0) now=(60.14, 24.0)
+[PASS] pause_near_target_keeps_state pos (60.14, 24.0) -> (60.14, 24.0), move_target (60.64, 24.0) -> (60.64, 24.0), has_move=true, work_target=false, progress=0.000000 -> 0.000000
+[PASS] resume_finishes_near_move target=(60.64, 24.0) now=(60.64, 24.0) has_move=false
+[PASS] work_fixture_ready ore=5
+[PASS] mine_command_accepted 
+[PASS] work_cycle_reached_active_state progress=0.006477 period=1.000 kind=mine
+[PASS] pause_freezes_work progress=0.006477/1.000 -> 0.006477/1.000 ore=5 time=0.615084->0.615084 pos=(40.0, 24.0)->(40.0, 24.0)
+[PASS] work_cycle_uses_clock_delta ore=4 t=1.608684
+[PASS] save_writes_real_world_time live=1.608684 file=1.608684
+[PASS] slot_b_new_world_zero t=0.000000
+[PASS] slot_b_independent_time A=1.608684 B=0.401432
+[PASS] load_slot_a_restores_time t=1.608684
+[PASS] load_slot_b_restores_time t=0.401432
+[PASS] switch_slot_does_not_bleed_time A=1.608684 B=0.401432 live=1.608684
+[PASS] legacy_slot_written 
+[PASS] missing_world_time_defaults_zero t=0.000000
+[PASS] bad_slot_written 
+[PASS] bad_world_time_rejected world_time is not a number
+
+[CLOCK_RESULT] ok=true passed=27/27 mode=full
+[CLOCK_REPORT] user://simulation_clock_report.json
+[UF_SUITE_RESULT] suite=headless_simulation_clock total=27 passed=27 failed=0 ok=true

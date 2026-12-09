@@ -1,0 +1,1 @@
+--path E:/UF-PR-Validation/uf77/godot --windowed --resolution 1280x720 --position 0,0 res://scenes/dev/production_test.tscn -- --uf-hud-window=1280x720 --uf-hud-shot-prefix=E:/UF-PR-Validation/uf77/docs/technical/evidence/issue-77-local-acceptance/runs/head-29422ad6a676/gui_1280x720/shots/issue77_ --uf-production-mode=gui --uf-suite-id=gui_1280x720

@@ -1,0 +1,13 @@
+HEAD=c79408f08f9b2f354186f201c67bb27359f2f48e
+VERSION=4.7.2.stable.official.ed1daf0bf
+PARENTS=c0dacf5c4838b441abddaefabef8f8e48f1cf32c
+WORKTREE_STATUS_BEGIN
+?? docs/technical/evidence/issue-77-local-acceptance/
+?? godot/scripts/dev/fixture_preflight_driver.gd.uid
+?? godot/scripts/dev/regression_result.gd.uid
+WORKTREE_STATUS_END
+FAILURES_BEGIN
+FAILED_SUITE=headless_building_research
+FAILED_SUITE=headless_ground_items
+FAILED_SUITE=headless_placement_legality
+FAILURES_END

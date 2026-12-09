@@ -1,0 +1,142 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] plank_is_a_real_item_id 
+[PASS] plank_id_is_stable 
+[PASS] workshop_is_placeable 
+[PASS] workshop_is_function_category 
+[PASS] workshop_blocks_movement 
+[PASS] workshop_is_production_type 
+[PASS] workshop_names_the_recipe 
+[PASS] bench_is_not_production 
+[PASS] recipe_is_known 
+[PASS] recipe_belongs_to_the_workshop 
+[PASS] recipe_input_is_one_log 
+[PASS] recipe_output_is_one_plank 
+[PASS] recipe_has_a_prototype_duration 4.0
+[PASS] workshop_bill_is_logs_only 
+[PASS] storage_still_accepts_log_and_plank 
+[PASS] storage_capacity_unchanged 
+[PASS] production_is_a_known_job 
+[PASS] ledger_workshop_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] ledger_creates_order_record 
+[PASS] ledger_order_starts_off 
+[PASS] ledger_exposes_recipe 
+[PASS] ledger_refuses_progress_while_off 
+[PASS] ledger_turns_order_on 
+[PASS] ledger_refuses_unknown_building 
+[PASS] ledger_credits_seconds 
+[PASS] ledger_fraction_is_relative 
+[PASS] ledger_clamps_at_finish_line { "ok": true, "completed": true, "progress": 4.0, "error": "" }
+[PASS] ledger_completion_is_idempotent 
+[PASS] ledger_resets_only_after_output 
+[PASS] ledger_cannot_reset_early 
+[PASS] ledger_blueprint_has_a_record 
+[PASS] ledger_blueprint_cannot_start_an_order 
+[PASS] ledger_non_production_building_refused 
+[PASS] v7_roundtrip 
+[PASS] v7_roundtrip_keeps_order 
+[PASS] v7_roundtrip_keeps_blueprint_record 
+[PASS] v7_rejects_unknown_building production names unknown building 'building:404'
+[PASS] v7_rejects_non_bool_flag production['building:1'] has a non-boolean order flag
+[PASS] v7_rejects_negative_progress production['building:1'] has an invalid progress
+[PASS] v7_rejects_progress_past_the_end production['building:1'] has an invalid progress
+[PASS] v7_rejects_missing_row production is missing building 'building:1'
+[PASS] v7_rejects_duplicate_row production repeats building 'building:1'
+[PASS] v7_rejects_blueprint_with_running_order blueprint 'building:2' cannot have a running order
+[PASS] pollution_probe_seeded 
+[PASS] pollution_decode_rejected production['building:1'] has an invalid progress
+[PASS] pollution_state_unchanged production['building:1'] has an invalid progress
+[PASS] v6_migrates 
+[PASS] v6_migration_adds_off_orders 
+[PASS] v6_migration_keeps_other_state 
+[PASS] v6_with_production_rejected 
+[PASS] demolish_removes_the_order 
+[PASS] legacy_v5_settings_accepted 
+[PASS] legacy_v5_production_is_zero 
+[PASS] legacy_v5_other_priority_kept 
+[PASS] legacy_v5_production_is_off 
+[PASS] settings_serialization_lists_the_job 
+[PASS] settings_roundtrip_ok 
+[PASS] settings_roundtrip_keeps_zero 
+[PASS] build_world_started fresh world
+[PASS] build_blueprint_placed { "ok": true, "id": "building:1", "x": 8, "y": 6 }
+[PASS] build_order_unavailable_while_unfinished 
+[PASS] build_context_menu_hides_the_switch ["That workshop is not finished yet"]
+[PASS] build_material_pile_seeded 
+[PASS] build_completed_by_real_work state=complete
+[PASS] build_context_menu_offers_the_switch [{"building_id":"building:1","id":"production_toggle","label":"Start production order"},{"building_id":"building:1","id":"demolish","label":"Demolish"}]
+[PASS] build_order_starts_by_command { "ok": true, "enabled": true, "error": "" }
+[PASS] build_report_shows_the_order [{"complete":true,"enabled":true,"fetching":"","fraction":0.0,"id":"building:1","input_count":1,"input_item":"wood.log","input_stored":0,"output_count":1,"output_item":"wood.plank","progress":0.0,"recipe":"plank","seconds":4.0,"status":"waiting for input","type":"wood_workshop","worker":"","working":false}]
+[PASS] loop_world_started fresh world
+[PASS] loop_buildings_placed building:1 / building:2
+[PASS] loop_order_on 
+[PASS] loop_input_fetched_into_cargo carried=1 stored=2
+[PASS] loop_storage_released_one_log stored=2
+[PASS] loop_claim_is_held 
+[PASS] loop_worker_is_on_a_production_leg produce
+[PASS] loop_plank_appeared_on_the_ground planks=1
+[PASS] loop_input_consumed {"carried":0,"consumed":12,"delivered":0,"ground":0,"stored":2,"total":2}
+[PASS] loop_clock_reset_after_output 0.0
+[PASS] loop_one_log_one_plank {"carried":0,"consumed":12,"delivered":0,"ground":0,"stored":2,"total":2}
+[PASS] loop_log_conserved {"carried":0,"consumed":12,"delivered":0,"ground":0,"stored":2,"total":2}
+[PASS] loop_order_keeps_producing planks=2
+[PASS] loop_stops_when_storage_is_empty planks=3 stored=0
+[PASS] loop_no_extra_planks planks=3
+[PASS] loop_report_is_player_readable [{"complete":true,"enabled":true,"fetching":"","fraction":0.0,"id":"building:1","input_count":1,"input_item":"wood.log","input_stored":0,"output_count":1,"output_item":"wood.plank","progress":0.0,"recipe":"plank","seconds":4.0,"status":"waiting for input","type":"wood_workshop","worker":"","working":false}]
+[PASS] pause_world_started fresh world
+[PASS] pause_buildings_placed building:1 / building:2
+[PASS] pause_worker_took_the_input 
+[PASS] pause_worker_started_the_unit 0.12
+[PASS] pause_order_stops 
+[PASS] pause_keeps_the_carried_input carried=1
+[PASS] pause_stops_the_worker 
+[PASS] pause_releases_the_claim 
+[PASS] pause_does_not_advance_the_clock 0.120000 -> 0.120000
+[PASS] pause_produced_nothing planks=0
+[PASS] pause_conserved {"carried":1,"consumed":12,"delivered":0,"ground":0,"stored":1,"total":2}
+[PASS] resume_finishes_the_carried_unit planks=1
+[PASS] resume_conserved {"carried":0,"consumed":12,"delivered":0,"ground":0,"stored":1,"total":1}
+[PASS] gui_screen_transform_roundtrip_1 world=(136.0, 104.0) screen=(32.0, 32.0) back=(136.0, 104.0)
+[PASS] context_menu_offers_pause [{"building_id":"building:1","id":"production_toggle","label":"Pause production order"},{"building_id":"building:1","id":"demolish","label":"Demolish"}]
+[PASS] context_menu_pauses_the_order { "ok": true, "error": "" }
+[PASS] fault_fetch_world_started fresh world
+[PASS] fault_buildings_placed building:1 / building:2
+[PASS] fault_fetch_cargo_refusal_restores_storage {"carried":0,"consumed":12,"delivered":0,"ground":0,"stored":2,"total":2}
+[PASS] fault_fetch_conserved {"carried":0,"consumed":12,"delivered":0,"ground":0,"stored":2,"total":2}
+[PASS] fault_output_worker_ready carried=1
+[PASS] fault_output_clock_reached_the_end 4.0
+[PASS] fault_output_keeps_the_input_in_cargo {"carried":1,"consumed":12,"delivered":0,"ground":0,"stored":1,"total":2}
+[PASS] fault_output_wrote_no_plank planks=0
+[PASS] fault_output_conserved {"carried":1,"consumed":12,"delivered":0,"ground":0,"stored":1,"total":2}
+[PASS] fault_output_retry_commits_once planks=1
+[PASS] fault_output_retry_conserved {"carried":0,"consumed":12,"delivered":0,"ground":0,"stored":1,"total":1}
+[PASS] fault_input_world_started fresh world
+[PASS] fault_input_worker_ready 
+[PASS] fault_input_keeps_the_log {"carried":1,"consumed":12,"delivered":0,"ground":0,"stored":0,"total":1}
+[PASS] fault_input_conserved {"carried":1,"consumed":12,"delivered":0,"ground":0,"stored":0,"total":1}
+[PASS] contention_world_started fresh world
+[PASS] contention_buildings_placed building:1 / building:2
+[PASS] contention_produces_each_log_once planks=2
+[PASS] contention_never_carries_two_logs peak=1
+[PASS] contention_no_duplicate_planks planks=2
+[PASS] contention_storage_drained stored=0
+[PASS] contention_work_report_exposes_the_job [1,1]
+[PASS] haulback_world_started fresh world
+[PASS] haulback_buildings_placed building:1 / building:2
+[PASS] haulback_plank_on_the_ground planks=1
+[PASS] haulback_plank_stored_by_hauling stored=1 ground=0
+[PASS] haulback_ground_emptied planks=0
+[PASS] haulback_conserved {"carried":0,"consumed":12,"delivered":0,"ground":0,"stored":0,"total":0}
+[PASS] haulback_retrieval_order_accepted { "ok": true, "item": "wood.plank", "drop_tile": (14, 7), "error": "" }
+[PASS] haulback_retrieval_takes_the_plank { "ok": true, "item": "wood.plank", "drop_tile": (14, 7), "error": "" }
+[PASS] persist_world_started fresh world
+[PASS] persist_buildings_placed building:1 / building:2
+[PASS] persist_progress_started 0.12
+[PASS] persist_save_ok 
+[PASS] persist_load_ok 
+[PASS] persist_order_restored 
+[PASS] persist_progress_restored 0.240000 >= 0.120000
+[PASS] persist_no_claim_survives_the_load owner=Colonist0
+[PASS] persist_conserved_and_bounded {"carried":1,"consumed":12,"delivered":0,"ground":0,"stored":3,"total":4}
+[UF_SUITE_RESULT] suite=production_full total=138 passed=138 failed=0 ok=true

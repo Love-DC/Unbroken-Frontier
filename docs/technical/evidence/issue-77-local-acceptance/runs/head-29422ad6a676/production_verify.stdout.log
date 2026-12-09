@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] verify_autoload_ok 
+[PASS] verify_native_schema native v7
+[PASS] verify_expected_available { "enabled": true, "logs": 5.0, "planks": 2.0, "progress": 2.0, "slot": "mvp05b_production", "storage": "building:2", "workshop": "building:1" }
+[PASS] verify_order_restored 
+[PASS] verify_progress_restored 2.0
+[PASS] verify_logs_restored 
+[PASS] verify_planks_restored 
+[UF_SUITE_RESULT] suite=production_verify total=7 passed=7 failed=0 ok=true

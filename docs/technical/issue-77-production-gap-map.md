@@ -53,3 +53,19 @@
 ## 5. 守恒口径
 
 `地面 + cargo + storage + building.delivered` 在搬运、取料、入库前后不变；唯一允许的转换是显式生产：`-input` 从 cargo 扣除的同时 `+output` 落在地面，且两者成对提交。
+
+## 6. 实施结果对照（落地后回填）
+
+| 差距项 | 落地位置 | 验收断言 |
+| --- | --- | --- |
+| 1 物品 | `item_types.gd` `ID_WOOD_PLANK` | `plank_is_a_real_item_id`、`plank_id_is_stable` |
+| 2 设施 | `building_types.gd` `TYPE_WOOD_WORKSHOP` | `workshop_is_placeable`、`workshop_is_function_category`、`workshop_blocks_movement`、`workshop_bill_is_logs_only` |
+| 3 仓库接受集合 | `wood_storage.storage_items = ["wood.log", "wood.plank"]` | `storage_still_accepts_log_and_plank`、`storage_capacity_unchanged` |
+| 4 配方 | `recipe_types.gd`（`RECIPE_PLANK`，4.0s） | `recipe_is_known`、`recipe_input_is_one_log`、`recipe_output_is_one_plank`、`recipe_has_a_prototype_duration` |
+| 5 工作类别 | `work_settings.gd` `JOB_PRODUCTION` | `production_is_a_known_job`、`legacy_v5_production_is_zero` |
+| 6 订单归属 | `colony_state.gd` schema 7 `_production` | `ledger_*` 21 条 + `v7_*` 16 条 + `v6_*` 5 条 |
+| 7 工作流 | `colony_exploration.gd` `_production_candidates` / `_work_candidates` / `_dispatch_pass` / `_assign_work` | `loop_*` 16 条、`contention_*` 7 条 |
+| 8 原子产出 | `_apply_production_cycle` + `_add_ground_items` | `fault_*` 14 条 |
+| 9 测试与证据 | `production_driver.gd`、`production_test.tscn`、`evidence/issue-77-local-acceptance/` | 138/138 + GUI 27/27 ×2 + 跨进程 3/3 & 7/7 |
+
+与上面 §3「明确不做」保持一致：没有新增多配方、电力、队列、平行库存或第二套调度器；`WorldSave` 根 schema 未改，没有新增美术资产。
