@@ -2281,9 +2281,22 @@ func _run_gui() -> void:
 	var build_rect: Rect2 = hud.call("management_button_rect", "build")
 	_check("gui_build_button_visible", build_rect.size.x > 0.0 and build_rect.size.y > 0.0,
 		str(build_rect))
-	await _click_at(build_rect.get_center())
-	var status: Dictionary = _controller.call("architect_status")
-	_check("gui_architect_opened_by_click", bool(status.get("active", false)), str(status))
+	# The HUD finishes laying out on the frame after the world starts, so a click
+	# sent with the very first rect can land before the button accepts input.
+	# Re-read the rect and retry once instead of weakening the assertion; the
+	# detail records how many clicks it actually took.
+	var status: Dictionary = {}
+	var build_tries: int = 0
+	for attempt in 2:
+		build_tries = attempt + 1
+		await _wait_frames(2)
+		build_rect = hud.call("management_button_rect", "build")
+		await _click_at(build_rect.get_center())
+		status = _controller.call("architect_status")
+		if bool(status.get("active", false)):
+			break
+	_check("gui_architect_opened_by_click", bool(status.get("active", false)),
+		"tries=%d %s" % [build_tries, str(status)])
 	# The menu is data driven, so the digit that picks the workshop is derived
 	# from the live row list instead of being hard-coded to "3".
 	var type_index: int = await _select_workshop_in_menu()
