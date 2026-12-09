@@ -621,9 +621,10 @@ func _run_architect_checks() -> void:
 	var function_rows: Array = (_controller.call("architect_status") as Dictionary).get("rows", [])
 	_check("arch_menu_switches_category",
 		switched == "function"
-		and function_rows.size() == 2
+		and function_rows.size() == 3
 		and str((function_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH
-		and str((function_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STORAGE,
+		and str((function_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STORAGE
+		and str((function_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP,
 		"%s rows=%s" % [switched, str(function_rows)])
 	# Back to Structure so the screenshot and the next choice match what a player
 	# sees when they open the menu for the first time.
