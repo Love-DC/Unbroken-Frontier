@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-fair5/godot res://scenes/dev/production_test.tscn -- --uf-production-mode=workshop_fair --uf-suite-id=workshop_fair

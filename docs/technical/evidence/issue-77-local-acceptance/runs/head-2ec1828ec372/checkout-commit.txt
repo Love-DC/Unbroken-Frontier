@@ -1,0 +1,3 @@
+2ec1828ec372e7427bdbbc7558f218bb0f756e47
+parents=e6f3e3e3db14a9d22a9d10b6d7b0a80b26ef36d8
+test(mvp-05b): settle the HUD layout before the build-button click
