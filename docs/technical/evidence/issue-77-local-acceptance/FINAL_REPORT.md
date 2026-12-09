@@ -11,6 +11,7 @@
 | 父提交 | `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
 | Godot | `4.7.2.stable.official.ed1daf0bf` |
 | 结果 | `production_full` 138/138；原有跨进程 3/3 & 7/7；新增 carrier 跨进程 14/14 & 21/21；两档 GUI 各 27/27；17 个相关回归中 15 个全绿、2 个既有基线红（见 §5），无新增失败 |
+| 精确提交验证 | `b49dadbdaca39c10addaff97f7c12f497ffb2f9a`（全新 `E:/UF-pr78-final-b49` 隔离 worktree，测试前 `git status --porcelain` 为空，仅重跑 carrier 两进程） |
 
 代码提交：
 
@@ -18,7 +19,8 @@
 | --- | --- |
 | `c79408f` | 实现：物品 / 配方 / 建筑 / 工作身份 / schema 7 / 生产工作流 / HUD / 本地化 / 验收驱动 |
 | `29422ad` | 登记表期望随 Architect 功能分类新增一行而更新（测试侧，非产品逻辑） |
-| 本轮 | 新增非首位 carrier 的跨进程回归测试与验收脚本；**未修改任何生产代码** |
+| `b49dadb` | 新增非首位 carrier 的跨进程回归测试与验收脚本；**未修改任何生产代码**（上述完整矩阵所在提交） |
+| 本次 | 在精确提交 `b49dadb` 的干净 checkout 上补跑两个 carrier 进程并提交证据；未改测试、脚本或生产代码 |
 
 ## 2. 按 Issue #77 Scope 逐条交付
 
@@ -55,8 +57,14 @@
 | 同进程存档往返 | 9 条 |
 | 保存 → 退出 → 新进程读档 | `production_prepare` 3/3 + `production_verify` 7/7 |
 | **新增：非首位 carrier 跨进程恢复** | `carrier_prepare` 14/14 + `carrier_verify` 21/21，均 exit 0 |
+| **精确提交验证（干净 checkout）** | `b49dadb` 上 `carrier_prepare` 14/14 + `carrier_verify` 21/21，exit 0；仅这两个测试，未重跑完整矩阵 |
 | 真实 GUI：建造、右键开单、工人取料、地面木板、搬运回库、HUD 生产行 | 1280×720 27/27、900×600 27/27，viewport 与请求一致 |
 | 相关既有回归 | storage 85、haul 31、cargo 49、build 66、building_research 201、persistence 178、food 88、rest 83、autonomous_work 75、player_hud 43、simulation_clock 27、work_identity 120、readability 69、art_scene 60，全部 exit 0 |
+
+两种口径必须区分：上表的 `production_full`、原有 prepare/verify、GUI 与全部相关回归是在
+`E:/UF-pr78-carrier-recovery` 上以 `5c96e31` 为基准、包含当时尚未提交的新增测试驱动改动的工作树中
+完成；生产代码与该基准一致。本次精确提交验证则在 `E:/UF-pr78-final-b49` 的干净 `b49dadb` checkout
+上执行，只重跑新增的两个跨进程测试，没有重跑完整矩阵。
 
 ### 新增 carrier 跨进程测试覆盖
 
@@ -66,8 +74,13 @@
 - 进程 B 用 `--uf-autoload-save --uf-save-slot=mvp05b_carrier_recovery` 在新的 Godot 进程读档；先暂停模拟检查初始状态，再恢复调度。断言订单与 cargo 恢复、两人优先级相同且 stable ID 顺序为 `Colonist0` → `Colonist1`、旧 claim 未从存档 restored、`Colonist0` 从未领取或执行 `produce`、目标 failed-target 计数全程不增加、`Colonist1` 重新获得工作并恰好消耗 1 个原木产出 1 个木板、地面/cargo/storage/delivered 总量守恒。
 - 实测结果：现有 `_measure_candidates()` 中的 carrier 过滤在该跨进程边界下有效；未修改 `_assign_work()`、调度器或任何生产代码。
 
-完整矩阵与复跑方式见 `LOCAL_ACCEPTANCE.md`；原始日志与截图在
-`runs/head-5c96e31287d0/`（含两档 GUI 各 6 张截图）。
+精确提交验证细节见 `runs/head-b49dadbdaca3/README.md`：干净 checkout 初次直接启动两个测试时，
+因缺少 Godot 生成的翻译二进制与 `.godot/imported` 贴图资源而失败（原始日志保留在
+`attempt-1-no-import/`）；按此前完整验收的同一方式执行一次标准资源导入后，两进程分别为
+14/14 与 21/21、exit 0。未修改测试期望、测试代码或生产代码，资源导入不是第三个测试用例。
+
+完整矩阵与复跑方式见 `LOCAL_ACCEPTANCE.md`；原始日志与截图在 `runs/head-5c96e31287d0/`
+（含两档 GUI 各 6 张截图）；精确提交干净 checkout 复跑证据在 `runs/head-b49dadbdaca3/`。
 
 ## 5. 遗留问题
 
@@ -87,3 +100,4 @@
 - 未使用 PR #57 的分支或源码快照，全部从 `c0dacf5` 重新实现。
 - 所有 Godot 进程使用独立 `APPDATA` 与独立存档槽，日常存档未被读写。
 - 本轮 carrier 回归通过后，按约定**没有**增加 `_assign_work()` guard、没有重构调度器、没有改动生产代码；只改测试驱动与验收脚本。
+- 本次精确提交验证只新增证据与报告，未改测试驱动、验收脚本或生产代码；未新建 PR、未合并 PR、未关闭 Issue #77 或父 Issue #55。

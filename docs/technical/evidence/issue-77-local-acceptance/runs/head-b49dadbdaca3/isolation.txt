@@ -1,0 +1,5 @@
+ISOLATION_ROOT=/e/UF-PR-Validation/uf77-b49-final-iso-20261209-205651-673
+SHARED_USERDATA=/e/UF-PR-Validation/uf77-b49-final-iso-20261209-205651-673/shared/Unbroken Frontier
+APPDATA_A=/e/UF-PR-Validation/uf77-b49-final-iso-20261209-205651-673/carrier_prepare/appdata
+APPDATA_B=/e/UF-PR-Validation/uf77-b49-final-iso-20261209-205651-673/carrier_verify/appdata
+NOTE=Each APPDATA root is distinct; Godot app_userdata/Unbroken Frontier is a junction to SHARED_USERDATA so both processes use one test save directory. Evidence was staged outside the worktree during the run and copied in afterwards to keep status --porcelain empty at test start.

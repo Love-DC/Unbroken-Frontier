@@ -9,14 +9,16 @@
 | --- | --- |
 | Godot | `4.7.2.stable.official.ed1daf0bf`（`D:/工具/Godot_v4.7.2-stable_win64_console.exe`） |
 | 基线 | `origin/main` = `c0dacf5c4838b441abddaefabef8f8e48f1cf32c` |
-| 实际测试 HEAD | `5c96e31287d0c8c64bcb37b576d26e97c846bc90` |
+| 实际测试 HEAD（完整矩阵） | `5c96e31287d0c8c64bcb37b576d26e97c846bc90`，工作树含当时尚未提交的新增测试驱动改动，生产代码未变 |
+| 精确提交验证 HEAD | `b49dadbdaca39c10addaff97f7c12f497ffb2f9a`，全新隔离 worktree，测试前 `git status --porcelain` 为空，仅重跑两个 carrier 进程 |
 | 父提交 | `45ee8558e9ba19f5d714d95819e130b1d562fb47` |
 | 驱动 | `godot/scripts/dev/production_driver.gd` + `godot/scenes/dev/production_test.tscn` |
 | 一键复跑 | `bash docs/technical/evidence/issue-77-local-acceptance/run_acceptance.sh` |
 
 每个进程的 `*.cmdline.txt` / `*.exit` / `*.stdout.log` / `*.stderr.log` / `*.appdata.txt`
 都在 `runs/head-5c96e31287d0/` 下；`manifest.txt` 记录 HEAD、父提交与工作树状态。父提交对照运行在
-`runs/head-5c96e31287d0/baseline-c0dacf5-current/`。
+`runs/head-5c96e31287d0/baseline-c0dacf5-current/`。精确提交 `b49dadb` 的干净 checkout 验证证据在
+`runs/head-b49dadbdaca3/`，不覆盖上述历史证据。
 
 ## 2. 矩阵与结果
 
@@ -49,8 +51,28 @@
 `import` 退出码 0；stderr 仅 3 条既有 `power_grid.gd` 解析错误（`is_power_conduit` /
 `power_demand` / `power_supply`），该脚本不在本切片内，`main` 同样存在。
 
+## 2A. 精确提交 `b49dadb` 干净 checkout 验证
+
+本次只验证新增的两个跨进程测试，没有重跑上表矩阵。
+
+| 项目 | 值 |
+| --- | --- |
+| worktree | `E:/UF-pr78-final-b49`，detached HEAD = `b49dadbdaca39c10addaff97f7c12f497ffb2f9a` |
+| 测试前状态 | `git status --porcelain` 为空（`runs/head-b49dadbdaca3/status-before.txt`，0 字节） |
+| 运行方式 | 证据先在 worktree 外暂存，进程结束后复制进仓库，避免证据目录本身让 checkout 变脏 |
+| 进程 A | `carrier_prepare`，14/14，`exit=0` |
+| 进程 B | `carrier_verify`，21/21，`exit=0` |
+| 隔离 | A/B 各自独立 APPDATA 根路径；各自 `Godot/app_userdata/Unbroken Frontier` junction 到同一个共享 userdata，存档槽 `mvp05b_carrier_recovery` |
+| 证据 | `runs/head-b49dadbdaca3/`（`README.md`、`*.cmdline.txt`、`*.appdata.txt`、`*.stdout.log`、`*.stderr.log`、`*.exit`、`results-summary.txt`） |
+
+干净 checkout 首次直接启动两个测试时，因缺少 Godot 生成的翻译二进制与 `.godot/imported`
+贴图资源而失败（A 为 0/3、`exit=1`，B 为 0 条断言、`exit=1`）。原始输出保留在
+`runs/head-b49dadbdaca3/attempt-1-no-import/`。随后执行一次 Godot 标准资源导入
+（`setup_import.*`，`exit=0`，不是测试用例），再做上述两进程验证并全绿。没有修改测试期望、
+测试代码或生产代码。
+
 `runs/head-c79408f08f9b/` 与 `runs/head-29422ad6a676/` 是历史轮次，保留用于追溯；
-本轮实际结果为 `runs/head-5c96e31287d0/`。产品代码在本轮与历史轮次之间没有变化。
+完整矩阵的实际结果为 `runs/head-5c96e31287d0/`；精确提交验证见 §2A。产品代码在所有轮次之间没有变化。
 
 ## 3. `production_full` 覆盖的 138 条断言
 
@@ -76,7 +98,7 @@
 | `carrier_prepare` | 14 | 两人 production 优先级均为 1；`Colonist0` 先于 `Colonist1`；`Colonist0` 用真实移动命令保持忙碌；`Colonist1` 真实从 storage 取走 1 个 `wood.log`；保存时 `Colonist0` cargo=0、`Colonist1` cargo=1、storage=0、claim=`Colonist1`、failed-target=0、原木总量=1、木板总量=0 |
 | `carrier_verify` | 21 | 新进程读档后订单/cargo/优先级恢复，初始 claim 为空（无旧 claim 依赖）；`Colonist0` 被先评估但未领取 produce，`Colonist1` 重新获得 claim 并完成生产；failed-target 全程保持 0；最终原木 0、木板 1、总量守恒；`Colonist0` 始终 cargo=0 |
 
-测试直接复用现有只读接口 `debug_failures_for("produce:<id>")` 与 `debug_claim_owner()`，未为失败计数新增调试框架。实测未触发生产代码修改：`_measure_candidates()` 的 carrier 过滤在跨进程读档边界下有效。
+测试直接复用现有只读接口 `debug_failures_for("produce:<id>")` 与 `debug_claim_owner()`，未为失败计数新增调试框架。实测未触发生产代码修改：`_measure_candidates()` 的 carrier 过滤在跨进程读档边界下有效。该结果与 §2A 在精确提交 `b49dadb` 干净 checkout 上的复跑一致。
 
 ## 4. 已知红（基线一致，非本切片引入）
 
@@ -107,4 +129,6 @@ bash docs/technical/evidence/issue-77-local-acceptance/run_acceptance.sh
 ```
 
 脚本使用 `E:/UF-PR-Validation/ux02-helpers.sh` 的 `uf_init / uf_import / uf_suite / uf_raw /
-uf_gui / uf_finalize`，每个进程独立 `APPDATA`，证据目录按 `head-<sha>` 命名。
+uf_gui / uf_finalize`，每个进程独立 `APPDATA`，证据目录按 `head-<sha>` 命名。全新 checkout 必须先
+执行 `uf_import`（或等价的 `godot --headless --path godot --import`）生成翻译与贴图资源，否则测试
+会在脚本预加载阶段失败；这与 carrier 逻辑无关。

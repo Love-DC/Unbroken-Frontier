@@ -1,0 +1,2 @@
+FAIL	UF_SUITE_RESULT count=1 exit=1 total=3 passed=0 failed=3 ok=false	total=3 passed=0 failed=3
+FAIL	UF_SUITE_RESULT count=1 exit=1 total=0 passed=0 failed=0 ok=false	total=0 passed=0 failed=0

@@ -1,0 +1,4 @@
+HEAD=b49dadbdaca39c10addaff97f7c12f497ffb2f9a
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=/e/UF-PR-Validation/uf77-b49-final-iso-20261209-205651-673/evidence
+ISOLATION=/e/UF-PR-Validation/uf77-b49-final-iso-20261209-205651-673

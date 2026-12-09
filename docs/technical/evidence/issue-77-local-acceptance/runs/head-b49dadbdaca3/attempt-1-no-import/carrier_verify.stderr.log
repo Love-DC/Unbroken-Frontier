@@ -1,0 +1,237 @@
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.en.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.en.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.fr.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_CN.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://addons/maaacks_game_template/base/translations/menus_translations.zh_TW.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.en.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.en.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.zh_CN.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.zh_CN.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.zh_TW.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.zh_TW.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Cannot open file 'res://localization/unbroken_frontier.fr.translation'.
+   at: load (core/io/resource_format_binary.cpp:1156)
+ERROR: Failed loading resource: res://localization/unbroken_frontier.fr.translation.
+   at: _load (core/io/resource_loader.cpp:317)
+WARNING: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.tscn:3 - ext_resource, invalid UID: uid://m85f3c35vh7o - using text path instead: res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd
+   at: load (scene/resources/resource_format_text.cpp:501)
+SCRIPT ERROR: Parse Error: Identifier "MaaacksSceneLoader" not declared in the current scope.
+   at: GDScript::reload (res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd:81)
+ERROR: Failed to load script "res://addons/maaacks_scene_loader/base/nodes/autoloads/scene_loader/scene_loader.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+WARNING: res://addons/maaacks_music_controller/base/scenes/autoloads/music_controller.tscn:3 - ext_resource, invalid UID: uid://ctrh4qyxqncss - using text path instead: res://addons/maaacks_music_controller/base/scripts/music_controller.gd
+   at: load (scene/resources/resource_format_text.cpp:501)
+WARNING: res://addons/maaacks_ui_sound_controller/base/scenes/autoloads/ui_sound_controller.tscn:3 - ext_resource, invalid UID: uid://b5oej1q4h7jvh - using text path instead: res://addons/maaacks_ui_sound_controller/base/scripts/ui_sound_controller.gd
+   at: load (scene/resources/resource_format_text.cpp:501)
+ERROR: Resource file not found: res:// (expected type: unknown)
+   at: _load (core/io/resource_loader.cpp:325)
+ERROR: Failed to instantiate an autoload, can't load from path: .
+   at: start (main/main.cpp:4533)
+ERROR: Resource file not found: res:// (expected type: unknown)
+   at: _load (core/io/resource_loader.cpp:325)
+ERROR: Failed to instantiate an autoload, can't load from path: .
+   at: start (main/main.cpp:4533)
+ERROR: Resource file not found: res:// (expected type: unknown)
+   at: _load (core/io/resource_loader.cpp:325)
+ERROR: Failed to instantiate an autoload, can't load from path: .
+   at: start (main/main.cpp:4533)
+ERROR: Resource file not found: res:// (expected type: unknown)
+   at: _load (core/io/resource_loader.cpp:325)
+ERROR: Failed to instantiate an autoload, can't load from path: .
+   at: start (main/main.cpp:4533)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1362)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1430)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1430)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1431)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1431)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1432)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1432)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1433)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1433)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1434)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1434)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1435)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1435)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1437)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1438)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1439)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1440)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1441)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1442)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1581)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1581)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1639)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1641)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1643)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1645)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1647)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1649)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1691)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1747)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1770)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1805)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1825)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1883)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1902)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:1981)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2019)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2061)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2087)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2090)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2093)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2099)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2105)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2482)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2537)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2538)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2539)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2540)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2541)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2542)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2788)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2789)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2790)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2801)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2802)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2803)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2808)
+SCRIPT ERROR: Parse Error: Identifier "WorkSettings" not declared in the current scope.
+   at: GDScript::reload (res://scripts/dev/colony_exploration.gd:2808)
+ERROR: Failed to load script "res://scripts/dev/colony_exploration.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+ERROR: Unable to open file: res://.godot/imported/terrain_atlas_16x16.png-4236c72f8b81d9a71256b5b7f750fc21.ctex.
+   at: _load_data (scene/resources/compressed_texture.cpp:45)
+ERROR: Failed loading resource: res://.godot/imported/terrain_atlas_16x16.png-4236c72f8b81d9a71256b5b7f750fc21.ctex.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Failed loading resource: res://assets/art/terrain/terrain_atlas_16x16.png.
+   at: _load (core/io/resource_loader.cpp:317)
+SCRIPT ERROR: Parse Error: Could not preload resource file "res://assets/art/terrain/terrain_atlas_16x16.png".
+   at: GDScript::reload (res://scripts/world/chunk_view.gd:22)
+ERROR: Failed to load script "res://scripts/world/chunk_view.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+WARNING: res://resources/themes/unbroken_frontier.tres:3 - ext_resource, invalid UID: uid://cuf8m2uk6wq1x - using text path instead: res://resources/themes/ui_font.tres
+   at: load (scene/resources/resource_format_text.cpp:501)
+SCRIPT ERROR: Parse Error: Identifier "PlayerConfig" not declared in the current scope.
+   at: GDScript::reload (res://scripts/ui/player_locale.gd:39)
+SCRIPT ERROR: Parse Error: Identifier "PlayerConfig" not declared in the current scope.
+   at: GDScript::reload (res://scripts/ui/player_locale.gd:50)
+SCRIPT ERROR: Parse Error: Identifier "PlayerConfig" not declared in the current scope.
+   at: GDScript::reload (res://scripts/ui/player_locale.gd:51)
+SCRIPT ERROR: Parse Error: Identifier "PlayerConfig" not declared in the current scope.
+   at: GDScript::reload (res://scripts/ui/player_locale.gd:65)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/ui/player_hud.gd:0)
+ERROR: Failed to load script "res://scripts/ui/player_hud.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+SCRIPT ERROR: Parse Error: Identifier "ExplorationState" not declared in the current scope.
+   at: GDScript::reload (res://scripts/world/item_view.gd:166)
+ERROR: Failed to load script "res://scripts/world/item_view.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+ERROR: Unable to open file: res://.godot/imported/research_bench.png-c93435fec2c6c19483fbd1594ef84492.ctex.
+   at: _load_data (scene/resources/compressed_texture.cpp:45)
+ERROR: Failed loading resource: res://.godot/imported/research_bench.png-c93435fec2c6c19483fbd1594ef84492.ctex.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Failed loading resource: res://assets/art/buildings/research_bench.png.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Unable to open file: res://.godot/imported/wood_wall.png-ed3517423a86e05b0d785daa4bf8a5ae.ctex.
+   at: _load_data (scene/resources/compressed_texture.cpp:45)
+ERROR: Failed loading resource: res://.godot/imported/wood_wall.png-ed3517423a86e05b0d785daa4bf8a5ae.ctex.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Failed loading resource: res://assets/art/buildings/wood_wall.png.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Unable to open file: res://.godot/imported/wood_door.png-903ff9113aa8fffb1d5f4ab7bcd44bc4.ctex.
+   at: _load_data (scene/resources/compressed_texture.cpp:45)
+ERROR: Failed loading resource: res://.godot/imported/wood_door.png-903ff9113aa8fffb1d5f4ab7bcd44bc4.ctex.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Failed loading resource: res://assets/art/buildings/wood_door.png.
+   at: _load (core/io/resource_loader.cpp:317)
+SCRIPT ERROR: Parse Error: Could not preload resource file "res://assets/art/buildings/research_bench.png".
+   at: GDScript::reload (res://scripts/world/building_view.gd:25)
+SCRIPT ERROR: Parse Error: Could not preload resource file "res://assets/art/buildings/wood_wall.png".
+   at: GDScript::reload (res://scripts/world/building_view.gd:29)
+SCRIPT ERROR: Parse Error: Could not preload resource file "res://assets/art/buildings/wood_door.png".
+   at: GDScript::reload (res://scripts/world/building_view.gd:30)
+ERROR: Failed to load script "res://scripts/world/building_view.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+SCRIPT ERROR: Invalid call. Nonexistent function 'apply_startup' in base 'GDScript'.
+   at: _ready (res://scripts/ui/player_hud.gd:107)
+   GDScript backtrace (most recent call first):
+       [0] _ready (res://scripts/ui/player_hud.gd:107)
+SCRIPT ERROR: Invalid call. Nonexistent function 'set_simulation_paused (via call)' in base 'Node2D'.
+   at: _run_carrier_verify (res://scripts/dev/production_driver.gd:849)
+   GDScript backtrace (most recent call first):
+       [0] _run_carrier_verify (res://scripts/dev/production_driver.gd:849)
+       [1] _dispatch (res://scripts/dev/production_driver.gd:84)
