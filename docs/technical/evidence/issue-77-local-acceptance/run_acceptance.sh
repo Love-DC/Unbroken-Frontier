@@ -53,6 +53,7 @@ uf_report_raw carrier_verify
 uf_suite status_one_log       res://scenes/dev/production_test.tscn --uf-production-mode=status_one_log
 uf_suite logistics_negative   res://scenes/dev/production_test.tscn --uf-production-mode=logistics_negative
 uf_suite multi_storage        res://scenes/dev/production_test.tscn --uf-production-mode=multi_storage
+uf_suite storage_scan         res://scenes/dev/production_test.tscn --uf-production-mode=storage_scan
 uf_suite colonist_label       res://scenes/dev/production_test.tscn --uf-production-mode=colonist_label
 
 # --- real GUI ---------------------------------------------------------------

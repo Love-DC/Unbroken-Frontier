@@ -1898,7 +1898,7 @@ func _production_candidates(ids: Array) -> Array:
 		#    used to hide a reachable crate behind a blocked nearer one.
 		if _carrier_exists_for(ids, input_item):
 			continue
-		for storage in _storages_holding(input_item):
+		for storage in _storages_in_pass_order(_storages_holding(input_item)):
 			if out.size() >= MAX_PRODUCTION_CANDIDATES:
 				break
 			out.append({
@@ -1932,6 +1932,29 @@ func _storages_holding(item_type_id: String) -> Array:
 			continue
 		out.append(storage)
 	out.sort()
+	return out
+
+
+## The loaded crates in the order this dispatch pass should try them.
+##
+## MAX_PRODUCTION_CANDIDATES is smaller than the crate count a colony can grow,
+## so a plain stable-id list would always offer the same prefix. If that prefix
+## is walled off, every pass re-tests the same unreachable crates, never reaches
+## the crate the worker could walk to, and production stalls for good.
+##
+## Turning the list by one crate per dispatch pass fixes that without touching
+## anything else: the cap, the per-pass path budget and the single
+## `produce:<workshop>` claim all stay as they were, and no crate is excluded by
+## its id. A pass whose window was entirely unreachable hands the next pass a
+## window shifted by one, so the crates it has not checked keep moving into the
+## measurable head of the list; one full turn of the list visits every crate.
+func _storages_in_pass_order(storages: Array) -> Array:
+	if storages.size() <= 1:
+		return storages
+	var start: int = _dispatch_passes % storages.size()
+	var out: Array = []
+	for index in storages.size():
+		out.append(storages[(start + index) % storages.size()])
 	return out
 
 
@@ -2570,6 +2593,7 @@ func work_dispatch_stats() -> Dictionary:
 		"interval": WORK_DISPATCH_INTERVAL,
 		"max_path_attempts": WORK_MAX_PATH_ATTEMPTS,
 		"path_budget": WORK_DISPATCH_PATH_BUDGET,
+		"production_candidate_cap": MAX_PRODUCTION_CANDIDATES,
 		"path_calls": _last_pass_path_calls,
 		"cost_samples": _last_pass_cost_samples,
 		"unmeasured": _last_pass_unmeasured,

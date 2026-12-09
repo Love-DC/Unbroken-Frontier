@@ -17,6 +17,9 @@ extends Node
 ##   multi_storage
 ##            two loaded crates: the nearer route is blocked, the farther one
 ##            stays reachable, and real dispatch must fetch from the far crate
+##   storage_scan
+##            nine loaded crates: the eight stable-id-prefix crates are blocked,
+##            so only a fair per-pass scan can reach the ninth and produce
 ##   colonist_label
 ##            selected colonist card must name the production leg, not a bare
 ##            "Walking"/"Working"
@@ -46,6 +49,7 @@ const STATUS_SLOT: String = "mvp05b_status_one_log"
 const NEGATIVE_SLOT: String = "mvp05b_logistics_negative"
 const MULTI_SLOT: String = "mvp05b_multi_storage"
 const LABEL_SLOT: String = "mvp05b_colonist_label"
+const SCAN_SLOT: String = "mvp05b_storage_scan"
 const CARRIER: String = "Colonist0"
 const SECOND: String = "Colonist1"
 const SEED: int = 10
@@ -104,6 +108,8 @@ func _dispatch() -> void:
 			await _run_logistics_negative()
 		"multi_storage":
 			await _run_multi_storage()
+		"storage_scan":
+			await _run_storage_scan()
 		"colonist_label":
 			await _run_colonist_label()
 		"gui":
@@ -1340,6 +1346,182 @@ func _run_multi_storage() -> void:
 	_check("multi_claim_released_after_production", released,
 		"owner=%s" % str(_controller.call("debug_claim_owner", key)))
 	_unblock_site(near_tiles)
+
+
+# ----------------------------------- candidate scan fairness (nine crates)
+
+## A colony can own more loaded crates than the production candidate cap. When
+## the cap kept re-offering the same stable-id prefix, eight walled-off crates
+## hid the only reachable ninth crate forever: the workshop re-measured the same
+## unreachable targets every pass and never produced. This drives that colony
+## through real dispatch and walking, with the eight prefix crates' interaction
+## cells blocked so their path measurement is a real refusal, not a guess.
+func _run_storage_scan() -> void:
+	_check("scan_world_started", await _prepare_world(SCAN_SLOT), "fresh world")
+	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	_check("scan_workshop_placed", workshop != "", workshop)
+	if workshop == "":
+		return
+	var bench: Vector2i = _interact_tile(workshop)
+	var origins: Array = _scatter_storages(9, bench)
+	_check("scan_nine_crates_placed", origins.size() == 9, "placed=%d" % origins.size())
+	if origins.size() != 9:
+		return
+	var colony: Object = _controller.call("colony_object")
+	var ids: Array = (colony.call("storage_ids") as Array).duplicate()
+	ids.sort()
+	_check("scan_nine_crates_registered", ids.size() == 9, "ids=%d" % ids.size())
+	if ids.size() != 9:
+		return
+	# The ninth stable id is the candidate the old prefix cap could never offer.
+	var tail: String = str(ids[8])
+	var prefix: Array = []
+	for index in 8:
+		prefix.append(str(ids[index]))
+	for storage_v in ids:
+		_seed_crate(colony, str(storage_v), 2)
+	var stocked: bool = true
+	for storage_v in ids:
+		if int(colony.call("storage_total", str(storage_v),
+				ItemTypesScript.ID_WOOD_LOG)) != 2:
+			stocked = false
+	_check("scan_every_crate_stocked", stocked, "crates=%d" % ids.size())
+	_check("scan_tail_crate_is_ninth_candidate", tail == str(ids[8]), tail)
+	var tail_tile: Vector2i = _interact_tile(tail)
+	_check("scan_tail_interact_tile_is_free",
+		bool(_controller.call("is_tile_walkable", tail_tile)), str(tail_tile))
+	# Block only each prefix crate's single standable interaction cell. That is
+	# enough to make the real find_path() refuse the goal (target_blocked), and
+	# it cannot merge into a wall that would also seal the tail crate.
+	var blocked: Array = []
+	for storage_v in prefix:
+		var tile: Vector2i = _interact_tile(str(storage_v))
+		blocked.append(tile)
+		_controller.call("debug_block_tile", tile)
+	var prefix_unreachable: bool = true
+	for tile_v in blocked:
+		if bool(_controller.call("is_tile_walkable", tile_v)):
+			prefix_unreachable = false
+	_check("scan_prefix_routes_unreachable", prefix_unreachable,
+		"blocked=%d tail=%s" % [blocked.size(), str(tail_tile)])
+	var logs_before: int = int((_totals())["total"])
+	var planks_before: int = int(_plank_total())
+	# Line the next dispatch pass up so the tail crate sits outside the
+	# measurable head of the list: one starvation pass is then certain, and the
+	# test proves the later pass, not luck, finds the crate.
+	for guard in 18:
+		if int((_controller.call("work_dispatch_stats") as Dictionary).get("passes", 0)) % 9 == 0:
+			break
+		_controller.call("debug_dispatch_now")
+	var passes_before: int = int((_controller.call("work_dispatch_stats") as Dictionary).get("passes", 0))
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("command_set_production", workshop, true)
+	var max_calls: int = 0
+	var passes_used: int = 0
+	var fetched: bool = false
+	for i in 3600:
+		await get_tree().process_frame
+		var stats: Dictionary = _controller.call("work_dispatch_stats") as Dictionary
+		passes_used = int(stats.get("passes", 0)) - passes_before
+		if passes_used > 0:
+			max_calls = maxi(max_calls, int(stats.get("path_calls", 0)))
+		if int(_controller.call("carried_count_of", CARRIER)) == 1:
+			fetched = true
+			break
+	_check("scan_fetched_from_reachable_tail", fetched,
+		"carried=%d tail=%d prefix=%d passes=%d" % [
+			int(_controller.call("carried_count_of", CARRIER)),
+			int(colony.call("storage_total", tail, ItemTypesScript.ID_WOOD_LOG)),
+			int(colony.call("storage_total", str(prefix[0]),
+				ItemTypesScript.ID_WOOD_LOG)), passes_used])
+	_check("scan_needed_more_than_one_dispatch_pass", passes_used >= 2,
+		"passes=%d" % passes_used)
+	_check("scan_unreachable_prefix_was_really_measured", max_calls >= 4,
+		"max_pass_calls=%d" % max_calls)
+	var stats_now: Dictionary = _controller.call("work_dispatch_stats") as Dictionary
+	_check("scan_starvation_passes_respected_path_budget",
+		max_calls <= int(stats_now.get("path_budget", 0)),
+		"max_pass_calls=%d budget=%d" % [max_calls, int(stats_now.get("path_budget", 0))])
+	_check("scan_path_budget_limits_unchanged",
+		int(stats_now.get("max_path_attempts", 0)) == 6 \
+			and int(stats_now.get("path_budget", 0)) == 12,
+		"attempts=%d budget=%d" % [int(stats_now.get("max_path_attempts", 0)),
+			int(stats_now.get("path_budget", 0))])
+	# The fix must not "solve" starvation by offering every crate: the scan
+	# stays capped, the rotation is what makes the cap fair.
+	_check("scan_candidate_cap_unchanged",
+		int(stats_now.get("production_candidate_cap", 0)) == 8,
+		"cap=%d" % int(stats_now.get("production_candidate_cap", 0)))
+	_check("scan_tail_crate_paid_exactly_one",
+		int(colony.call("storage_total", tail, ItemTypesScript.ID_WOOD_LOG)) == 1,
+		"tail=%d" % int(colony.call("storage_total", tail, ItemTypesScript.ID_WOOD_LOG)))
+	_check("scan_carrier_holds_one_log",
+		int(_controller.call("carried_count_of", CARRIER)) == 1)
+	var prefix_untouched: bool = true
+	for storage_v in prefix:
+		if int(colony.call("storage_total", str(storage_v),
+				ItemTypesScript.ID_WOOD_LOG)) != 2:
+			prefix_untouched = false
+	_check("scan_unreachable_crates_untouched", prefix_untouched,
+		"prefix=%d" % prefix.size())
+	var totals: Dictionary = _totals()
+	_check("scan_no_item_loss_after_fetch", int(totals["total"]) == logs_before,
+		"%s before=%d" % [JSON.stringify(totals), logs_before])
+	var key: String = "produce:%s" % workshop
+	_check("scan_failed_target_not_charged_for_unreachable_crates",
+		int(_controller.call("debug_failures_for", key)) == 0,
+		str(_controller.call("debug_failures_for", key)))
+	var produced: bool = await _wait_until(func() -> bool:
+		return int(_plank_total()) == planks_before + 1, 3600)
+	_check("scan_produced_one_plank", produced,
+		"planks=%d before=%d" % [int(_plank_total()), planks_before])
+	var after: Dictionary = _totals()
+	_check("scan_conserved_after_production",
+		int(after["total"]) + int(_plank_total()) == logs_before + planks_before,
+		"%s planks=%d before=%d+%d" % [JSON.stringify(after), int(_plank_total()),
+			logs_before, planks_before])
+	_check("scan_single_conversion",
+		int(after["total"]) == logs_before - 1 \
+			and int(_plank_total()) == planks_before + 1,
+		"logs=%d planks=%d before=%d+%d" % [int(after["total"]), int(_plank_total()),
+			logs_before, planks_before])
+	var tail_after: int = int(colony.call("storage_total", tail, ItemTypesScript.ID_WOOD_LOG))
+	_check("scan_tail_crate_debited_once", tail_after <= 1,
+		"tail=%d" % tail_after)
+	_controller.call("command_set_production", workshop, false)
+	var released: bool = await _wait_work_released(workshop, 900)
+	_check("scan_claim_released_after_production", released,
+		"owner=%s" % str(_controller.call("debug_claim_owner", key)))
+	_unblock_site(blocked)
+
+
+## Places `count` finished crates on legal, well-spread tiles. A crate's
+## interaction cell is the tile below it, so origins stay four cells apart: no
+## crate stands in another's way and the blocked interaction cells cannot seal
+## the tail crate. Scanning instead of a fixed table keeps the suite independent
+## of how this seed generated its terrain.
+func _scatter_storages(count: int, bench: Vector2i) -> Array:
+	var out: Array = []
+	for y in range(10, 30):
+		for x in range(2, 30):
+			if out.size() >= count:
+				return out
+			var origin: Vector2i = Vector2i(x, y)
+			if maxi(absi(origin.x - bench.x), absi(origin.y - bench.y)) < 3:
+				continue
+			var crowded: bool = false
+			for placed_v in out:
+				var placed: Vector2i = placed_v
+				if maxi(absi(placed.x - origin.x), absi(placed.y - origin.y)) < 4:
+					crowded = true
+					break
+			if crowded:
+				continue
+			var placed_result: Dictionary = _controller.call("place_building",
+				BuildingTypesScript.TYPE_WOOD_STORAGE, origin)
+			if bool(placed_result.get("ok", false)):
+				out.append(origin)
+	return out
 
 
 func _seed_crate(colony: Object, storage: String, count: int) -> void:
