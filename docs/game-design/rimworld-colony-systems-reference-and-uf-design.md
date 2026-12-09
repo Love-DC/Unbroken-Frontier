@@ -312,6 +312,9 @@ PR #78 的独立审查已报告一个与多殖民者读档恢复相关的阻塞�
 - [Hauling](https://rimworldwiki.com/wiki/Hauling)
 - [Stockpile zone](https://rimworldwiki.com/wiki/Stockpile)
 - [Bill](https://rimworldwiki.com/wiki/Bill)
+- [Wood](https://rimworldwiki.com/wiki/Wood)
+- [Materials](https://rimworldwiki.com/wiki/Materials)
+- [Furniture](https://rimworldwiki.com/wiki/Furniture)
 
 ### Unbroken Frontier
 - [整体游戏设计基线](overall-game-design.md)
