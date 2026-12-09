@@ -5,7 +5,7 @@
 **权威产品决策：** [整体游戏设计 v1.0](../../game-design/overall-game-design.md)、[核心世界与资源规则](../../game-design/core-world-and-resource-rules.md)。  
 **依赖：** SDD-00 世界与持久化、SDD-01 殖民者与工作执行、SDD-03 建筑与施工、SDD-05 世界探索与前沿据点、SDD-09 导航与寻路。  
 **关联索引：** [SDD 总索引](../SDD-INDEX.md)  
-**战斗与边境防御产品提案：** [前沿行动与威胁管理产品方案 v0.1](../../game-design/frontier-operations-product-proposal-v0.1.md)（GPT 综合研究提案；尚待用户确认）。竞品研究见[独立研究记录](../../game-design/rimworld-combat-controls-research-and-uf-proposal.md)。
+**战斗与边境防御产品提案：** [前沿行动与威胁管理产品方案 v0.1](../../game-design/frontier-operations-product-proposal-v0.1.md)、[战斗体验与人员控制 v0.2](../../game-design/frontier-combat-experience-and-controls-proposal-v0.2.md)、[战斗规则、伤情与成长 v0.3](../../game-design/frontier-combat-rules-injuries-and-progression-proposal-v0.3.md)（均为 GPT 研究提案，尚待用户确认）。竞品研究见[独立研究记录](../../game-design/rimworld-combat-controls-research-and-uf-proposal.md)。
 
 ---
 
