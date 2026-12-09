@@ -76,7 +76,7 @@
 
 ### 共识四：避免每次事件都重复逐人操作
 
-《Going Medieval》的 Rally Point + Bell 是关键参考：玩家预先把人员与集结点关联，威胁来临时一次命令召集；开发者明确表示其目的就是减少袭击发生时逐个 Draft、送人上墙和部署器械的微操。Farthest Frontier 也用 Town Center 警铃召集村民避难，并用独立 Rally Point 调动士兵。
+《Going Medieval》的 Rally Point + Bell 是关键参考：玩家预先把人员与集结点关联，威胁来临时一次命令召集；开发者最初明确表示其目的就是减少袭击时逐人 Draft 的微操，随后这两个结构已列入 2026-03-17 的 1.0 正式发布内容。Farthest Frontier 也用 Town Center 警铃召集村民避难，并用独立 Rally Point 调动士兵。
 
 UF 可借鉴“一次集结动作”，但不需要因此建立永久军事小队或必建军营。
 
