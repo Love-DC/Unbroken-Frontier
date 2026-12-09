@@ -192,7 +192,7 @@
 
 | 套件 | 断言数 | 关键实测事实 |
 | --- | --- | --- |
-| `storage_scan` | 24 | 1 个工坊 + 9 个各 2 根原木的完工仓库；按稳定 ID 排序后前 8 个仓库只阻断其唯一交互格（`find_path` 真实返回 `target_blocked`），第 9 个保持可达。真实调度第 1 轮必然拿不到料（该轮窗口正好不含第 9 仓），随后窗口每轮轮转一位；实测 9 个调度轮次后 carried=1、9 号仓 2→1、8 个不可达仓仍各 2、failed-target=0、无物品丢失；再恰好产出 1 块木板，总量守恒（18 根原木 → 17 根 + 1 板），claim 释放 |
+| `storage_scan` | 24 | 1 个工坊 + 9 个各 2 根原木的完工仓库；按稳定 ID 排序后前 8 个仓库只阻断其唯一交互格（`find_path` 真实返回 `target_blocked`），第 9 个保持可达。测试先对齐调度轮次，使第 1 轮候选窗口从第 2 个仓库开始、第 9 仓排在第 8 位，超出每名工人 6 次寻路预算而未被测量，因此该轮必然拿不到料；随后窗口每轮轮转一位。实测 9 个调度轮次后 carried=1、9 号仓 2→1、8 个不可达仓仍各 2、failed-target=0、无物品丢失；再恰好产出 1 块木板，总量守恒（18 根原木 → 17 根 + 1 板），claim 释放 |
 | `storage_scan`（预算） | 同上 | `max_pass_calls=12` 未超 `path_budget=12`；`max_path_attempts=6`、`path_budget=12`、`production_candidate_cap=8` 三条上限均与修复前一致；`debug_failures_for("produce:<workshop>")` 全程 0，未被不可达候选消耗 |
 
 `storage_scan` 只用 `debug_block_tile` 阻断交互格，取料、行走、加工与 claim 全是真实调度路径；
