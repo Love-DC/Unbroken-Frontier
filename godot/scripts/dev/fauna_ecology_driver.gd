@@ -1083,17 +1083,6 @@ func _test_migrant_history_replay() -> void:
 # destination's native population and cursor remain untouched.
 func _test_migrant_ahead_destination() -> void:
 	await _prepare_clear_chunk()
-	var now: float = float(_controller.call("simulation_time"))
-	if now < 200.0:
-		_controller.call("debug_advance_fauna", 200.0 - now, true)
-		now = float(_controller.call("simulation_time"))
-	var now_slice: float = floor(now / FaunaEcologyScript.SLICE_SECONDS) * FaunaEcologyScript.SLICE_SECONDS
-	var target_cursor: float = now_slice - FaunaEcologyScript.SLICE_SECONDS * 2.0
-	var source_cursor: float = target_cursor - FaunaEcologyScript.SLICE_SECONDS * 10.0
-	if source_cursor < 0.0:
-		_check("migrant_ahead_fixture_has_history", false, "simulation clock too small")
-		return
-
 	var source_chunk: Vector2i = _fixture_chunk
 	var source_key: String = CoordsScript.chunk_key(source_chunk)
 	var target_chunk: Vector2i = source_chunk + Vector2i(1, 0)
@@ -1107,6 +1096,12 @@ func _test_migrant_ahead_destination() -> void:
 	if not target_active:
 		return
 
+	# Run a small synthetic time window directly through the real streamer's
+	# chunk-tick path. This avoids fast-forwarding every unrelated active chunk
+	# and leaving their fauna cursors behind their plant channels.
+	const TEST_NOW: float = 50.0
+	const SOURCE_CURSOR: float = 0.0
+	const TARGET_CURSOR: float = 40.0
 	var source_origin: Vector2i = CoordsScript.chunk_to_world_origin(source_chunk)
 	var target_origin: Vector2i = CoordsScript.chunk_to_world_origin(target_chunk)
 	var direction: int = 1 if target_chunk.x > source_chunk.x else -1
@@ -1115,25 +1110,40 @@ func _test_migrant_ahead_destination() -> void:
 	var food_tile: Vector2i = across_tile + Vector2i(direction * 5, 0)
 	var native_tile: Vector2i = target_origin + Vector2i(20, 20)
 
-	_controller.call("debug_strip_plants", source_origin, source_origin + Vector2i(31, 31))
-	_controller.call("debug_strip_plants", target_origin, target_origin + Vector2i(31, 31))
-	_set_terrain(border_tile, PlantTypesScript.TERRAIN_GRASS)
-	_set_terrain(across_tile, PlantTypesScript.TERRAIN_GRASS)
-	_set_terrain(food_tile, PlantTypesScript.TERRAIN_GRASS)
-	_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
-
 	var source: Object = _controller.call("debug_ecology_chunk", border_tile)
 	var target: Object = _controller.call("debug_ecology_chunk", across_tile)
 	if source == null or target == null:
 		_check("migrant_ahead_chunks_resolved", false)
 		return
-	# The fixture's plant edits are current-time state, so advance its plant
-	# cursor to the same baseline before testing fauna-only backlog.
-	target.plant_next_slice = float(_controller.call("simulation_time"))
+
+	# Snapshot both live chunk records: this is a focused regression fixture and
+	# must not alter the running world after the assertion.
+	var saved_source_fauna: Array = (source.get("fauna_animals") as Array).duplicate(true)
+	var saved_target_fauna: Array = (target.get("fauna_animals") as Array).duplicate(true)
+	var saved_source_cursor: float = float(source.get("fauna_next_update"))
+	var saved_target_cursor: float = float(target.get("fauna_next_update"))
+	var saved_source_tiles: PackedByteArray = (source.tiles as PackedByteArray).duplicate()
+	var saved_target_tiles: PackedByteArray = (target.tiles as PackedByteArray).duplicate()
+	var saved_target_plant_type: PackedByteArray = (target.plant_type as PackedByteArray).duplicate()
+	var saved_target_plant_biomass: PackedFloat32Array = (target.plant_biomass as PackedFloat32Array).duplicate()
+	var saved_target_plant_flags: PackedByteArray = (target.plant_flags as PackedByteArray).duplicate()
+	var saved_target_plant_updated: PackedFloat32Array = (target.plant_updated as PackedFloat32Array).duplicate()
+	var saved_target_plant_cursor: float = float(target.plant_next_slice)
+	var saved_source_modified: bool = bool(source.get("modified"))
+	var saved_target_modified: bool = bool(target.get("modified"))
+	var saved_source_dirty: bool = bool(source.get("ecology_dirty"))
+	var saved_target_dirty: bool = bool(target.get("ecology_dirty"))
+
+	_controller.call("debug_strip_plants", target_origin, target_origin + Vector2i(31, 31))
+	_set_terrain(border_tile, PlantTypesScript.TERRAIN_GRASS)
+	_set_terrain(across_tile, PlantTypesScript.TERRAIN_GRASS)
+	_set_terrain(food_tile, PlantTypesScript.TERRAIN_GRASS)
+	_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
+	target.plant_next_slice = TEST_NOW
 	source.call("fauna_clear")
 	target.call("fauna_clear")
-	source.set("fauna_next_update", source_cursor)
-	target.set("fauna_next_update", target_cursor)
+	source.set("fauna_next_update", SOURCE_CURSOR)
+	target.set("fauna_next_update", TARGET_CURSOR)
 
 	var native_id: String = _id_for(native_tile, 94)
 	var migrant_id: String = _id_for(border_tile, 95)
@@ -1144,56 +1154,86 @@ func _test_migrant_ahead_destination() -> void:
 	var native: Dictionary = _find_animal_in_chunk(target, native_id)
 	var migrant: Dictionary = _find_animal_in_chunk(source, migrant_id)
 	if not native.is_empty():
-		native["updated"] = target_cursor
+		native["updated"] = TARGET_CURSOR
 	if not migrant.is_empty():
-		migrant["updated"] = source_cursor
+		migrant["updated"] = SOURCE_CURSOR
 	_check("migrant_ahead_fixture_clocks_and_animals",
 		native_placed and migrant_placed
-		and absf(float(source.get("fauna_next_update")) - source_cursor) < 0.001
-		and absf(float(target.get("fauna_next_update")) - target_cursor) < 0.001
-		and absf(float(migrant.get("updated", -1.0)) - source_cursor) < 0.001
-		and absf(float(native.get("updated", -1.0)) - target_cursor) < 0.001,
-		"source=%.1f target=%.1f now=%.1f" % [source_cursor, target_cursor, now_slice])
-	if not native_placed or not migrant_placed:
-		return
+		and absf(float(source.get("fauna_next_update")) - SOURCE_CURSOR) < 0.001
+		and absf(float(target.get("fauna_next_update")) - TARGET_CURSOR) < 0.001
+		and absf(float(migrant.get("updated", -1.0)) - SOURCE_CURSOR) < 0.001
+		and absf(float(native.get("updated", -1.0)) - TARGET_CURSOR) < 0.001
+		and _plant_biomass(food_tile) >= FaunaTypesScript.bite_biomass(FaunaTypesScript.HERBIVORE),
+		"source=%.1f target=%.1f now=%.1f food=%.1f" % [
+			float(source.get("fauna_next_update")), float(target.get("fauna_next_update")),
+			TEST_NOW, _plant_biomass(food_tile)])
 
-	# Source sorts first. Its first border attempt registers an inbound waiter,
-	# so the already-advanced destination must stay at target_cursor.
-	_controller.call("debug_advance_fauna", 0.0, true)
+	var streamer: Object = _controller.get("_streamer") as Object
+	var terrain_cache: Dictionary = streamer.get("_fauna_terrain_cache") as Dictionary
+	var target_key: String = CoordsScript.chunk_key(target_chunk)
+	var waiters: Dictionary = streamer.get("_fauna_inbound_waiters") as Dictionary
+	var first_stats: Dictionary = streamer.call("_empty_fauna_stats", 2)
+	terrain_cache.clear()
+	streamer.call("_tick_fauna_chunk", source, TEST_NOW, first_stats)
+	streamer.call("_tick_fauna_chunk", target, TEST_NOW, first_stats)
 	_check("migrant_ahead_destination_cursor_is_held",
-		absf(float(target.get("fauna_next_update")) - target_cursor) < 0.001,
-		"target_cursor=%.1f expected=%.1f source_cursor=%.1f" % [
-			float(target.get("fauna_next_update")), target_cursor,
-			float(source.get("fauna_next_update"))])
+		absf(float(target.get("fauna_next_update")) - TARGET_CURSOR) < 0.001
+		and absf(float(source.get("fauna_next_update")) - 20.0) < 0.001
+		and not _find_animal_in_chunk(source, migrant_id).is_empty()
+		and waiters.has(target_key),
+		"source_cursor=%.1f target_cursor=%.1f wait_registered=%s" % [
+			float(source.get("fauna_next_update")), float(target.get("fauna_next_update")),
+			str(waiters.has(target_key))])
 
-	var attempts: int = 0
-	while _find_animal_in_chunk(target, migrant_id).is_empty() and attempts < 12:
-		_controller.call("debug_advance_fauna", 0.0, true)
-		attempts += 1
+	var second_stats: Dictionary = streamer.call("_empty_fauna_stats", 2)
+	terrain_cache.clear()
+	streamer.call("_tick_fauna_chunk", source, TEST_NOW, second_stats)
+	streamer.call("_tick_fauna_chunk", target, TEST_NOW, second_stats)
 	var landed: Dictionary = _find_animal_in_chunk(target, migrant_id)
 	var final_cursor: float = float(target.get("fauna_next_update"))
-	var expected_age: float = 1000.0 + (now_slice - source_cursor)
+	var expected_age: float = 1000.0 + TEST_NOW
 	_check("migrant_ahead_transfer_eventually_lands",
 		not landed.is_empty() and _find_animal_in_chunk(source, migrant_id).is_empty(),
-		"attempts=%d source_cursor=%.1f target_cursor=%.1f failures=%s" % [
-			attempts, float(source.get("fauna_next_update")), final_cursor,
-			str((_controller.call("fauna_stats") as Dictionary).get("land_failures", {}))])
+		"source_cursor=%.1f target_cursor=%.1f" % [
+			float(source.get("fauna_next_update")), final_cursor])
 	_check("migrant_ahead_keeps_every_elapsed_age_slice",
 		not landed.is_empty()
 		and absf(float(landed.get("age", -1.0)) - expected_age) < 0.001
-		and absf(float(landed.get("updated", -1.0)) - now_slice) < 0.001,
+		and absf(float(landed.get("updated", -1.0)) - TEST_NOW) < 0.001,
 		"age=%.1f expected=%.1f updated=%.1f now=%.1f" % [
 			float(landed.get("age", -1.0)), expected_age,
-			float(landed.get("updated", -1.0)), now_slice])
+			float(landed.get("updated", -1.0)), TEST_NOW])
 	var native_after: Dictionary = _find_animal_in_chunk(target, native_id)
 	_check("migrant_ahead_preserves_native_destination_history",
-		absf(final_cursor - now_slice) < 0.001
+		absf(final_cursor - TEST_NOW) < 0.001
 		and not native_after.is_empty()
-		and absf(float(native_after.get("age", -1.0)) - 2020.0) < 0.001
-		and absf(float(native_after.get("updated", -1.0)) - now_slice) < 0.001,
+		and absf(float(native_after.get("age", -1.0)) - 2010.0) < 0.001
+		and absf(float(native_after.get("updated", -1.0)) - TEST_NOW) < 0.001,
 		"cursor=%.1f native_age=%.1f native_updated=%.1f" % [
 			final_cursor, float(native_after.get("age", -1.0)),
 			float(native_after.get("updated", -1.0))])
+
+	# Restore the records exactly; only the assertions above observe the fixture.
+	source.set("fauna_animals", saved_source_fauna)
+	target.set("fauna_animals", saved_target_fauna)
+	source.set("fauna_next_update", saved_source_cursor)
+	target.set("fauna_next_update", saved_target_cursor)
+	source.tiles = saved_source_tiles
+	target.tiles = saved_target_tiles
+	target.plant_type = saved_target_plant_type
+	target.plant_biomass = saved_target_plant_biomass
+	target.plant_flags = saved_target_plant_flags
+	target.plant_updated = saved_target_plant_updated
+	target.plant_next_slice = saved_target_plant_cursor
+	source.set("modified", saved_source_modified)
+	target.set("modified", saved_target_modified)
+	source.set("ecology_dirty", saved_source_dirty)
+	target.set("ecology_dirty", saved_target_dirty)
+	waiters.erase(target_key)
+	terrain_cache.clear()
+	streamer.call("refresh_fauna_tile", border_tile)
+	streamer.call("refresh_fauna_tile", across_tile)
+	streamer.call("refresh_fauna_tile", native_tile)
 
 
 # 8. unload / reload and cache eviction

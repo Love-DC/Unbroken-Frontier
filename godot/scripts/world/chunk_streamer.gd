@@ -1894,7 +1894,8 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"seed": CoordsScript.SEED,
 		"terrain_at": _fauna_terrain_at,
 		"blocked": _fauna_blocked,
-		"can_enter": _fauna_can_enter_at_time,
+		"can_enter": _fauna_can_enter,
+		"can_enter_at_time": _fauna_can_enter_at_time,
 		"plant_at": _fauna_plant_at,
 		"graze_at": _fauna_graze_at,
 	}

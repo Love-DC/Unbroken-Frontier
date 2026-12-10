@@ -934,13 +934,14 @@ static func _try_step(data: Object, animal: Dictionary, destination: Vector2i, s
 	# Crossing a border needs a destination the world can actually receive the
 	# individual into: the caller proves there is room, so the move is atomic
 	# (one identity, one record) instead of being a copy or a silent deletion.
-	var enter: Variant = ctx.get("can_enter", null)
-	if not (enter is Callable) or not (enter as Callable).is_valid():
-		return false
+	var timed_enter: Variant = ctx.get("can_enter_at_time", null)
 	var can_enter: bool
-	if (enter as Callable).get_argument_count() >= 3:
-		can_enter = bool((enter as Callable).call(destination, slice_time, data.coord))
+	if timed_enter is Callable and (timed_enter as Callable).is_valid():
+		can_enter = bool((timed_enter as Callable).call(destination, slice_time, data.coord))
 	else:
+		var enter: Variant = ctx.get("can_enter", null)
+		if not (enter is Callable) or not (enter as Callable).is_valid():
+			return false
 		can_enter = bool((enter as Callable).call(destination))
 	if not can_enter:
 		return false
