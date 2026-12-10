@@ -1727,11 +1727,11 @@ func _prepare_fauna_history(data: Object, target_cursor: float) -> Object:
 	return view
 
 
-## A cell at fauna slice time. If the live plant channel is from the current
-## tick and not ahead of this slice, it includes current player/world changes.
-## Otherwise the fauna owner's replay view prevents reading future plant growth.
+## A cell at fauna slice time. Read live state only when neither the chunk's
+## plant cursor nor this cell's own recovery timestamp is later than the fauna
+## slice. Otherwise use the owner's replay view, which cannot expose future growth.
 func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
-		owner_data: Object, tick_world_time: float) -> Dictionary:
+		owner_data: Object) -> Dictionary:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var key: String = CoordsScript.chunk_key(chunk)
 	var data_v: Variant = _active.get(key, null)
@@ -1745,8 +1745,7 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 			at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 		var live_cursor: float = float(live.get("plant_next_slice"))
 		if idx >= 0 and idx < CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE \
-				and at_time >= tick_world_time - 0.0001 \
-				and absf(live_cursor - expected_cursor) <= 0.0001 \
+				and live_cursor <= at_time + 0.0001 \
 				and float(live.plant_updated[idx]) <= at_time + 0.0001:
 			return _fauna_live_plant_cell_at(live, idx, at_time)
 	var owner_key: String = CoordsScript.chunk_key(owner_data.coord)
@@ -1988,7 +1987,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"can_enter": _fauna_can_enter,
 		"can_enter_at_time": _fauna_can_enter_at_time,
 		"plant_at": _fauna_plant_at,
-		"plant_at_at_time": Callable(self, "_fauna_plant_at_at_time").bind(data, world_time),
+		"plant_at_at_time": Callable(self, "_fauna_plant_at_at_time").bind(data),
 		"graze_at": _fauna_graze_at,
 	}
 	var result: Dictionary = FaunaEcologyScript.advance(
