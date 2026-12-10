@@ -153,9 +153,13 @@ static func colonist_detail(row: Dictionary) -> String:
 			parts.append("%d%%" % int(round(float(row.get("progress", 0.0)) * 100.0)))
 		elif state == "moving" or state == "manual moving":
 			parts.append(_t("on the way"))
-	var reason: String = reason_label(str(row.get("reason", "")))
-	if reason != "":
-		parts.append(reason)
+	# A direct move is not a work assignment. Suppress any previous work
+	# diagnostic (for example, "construction disabled") while the manual order
+	# is active, otherwise stale work state leaks into the movement detail.
+	if state != "manual moving":
+		var reason: String = reason_label(str(row.get("reason", "")))
+		if reason != "":
+			parts.append(reason)
 	if state == "manual moving":
 		var manual_label: String = reason_label("manual move")
 		if not parts.has(manual_label):
