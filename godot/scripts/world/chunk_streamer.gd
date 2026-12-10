@@ -1706,10 +1706,10 @@ func _prepare_ecology_history(data: Object, target_cursor: float) -> Object:
 	return view
 
 
-## Only allocate/replay a 3x3 plant history when an animal could read future
-## plant state. A future chunk cursor or per-cell recovery timestamp is enough
-## to require replay; otherwise live cells are already time-safe.
-func _fauna_chunk_needs_history(data: Object, fauna_cursor: float) -> bool:
+## Only allocate/replay a 3x3 plant history when plant state is later than the
+## first fauna slice this tick will process. Comparing against the current cursor
+## would incorrectly reject plants updated exactly at the next slice boundary.
+func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float) -> bool:
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			var coord: Vector2i = data.coord + Vector2i(dx, dy)
@@ -1720,10 +1720,10 @@ func _fauna_chunk_needs_history(data: Object, fauna_cursor: float) -> bool:
 			if candidate_v == null:
 				continue
 			var candidate: Object = candidate_v as Object
-			if float(candidate.get("plant_next_slice")) > fauna_cursor + 0.0001:
+			if float(candidate.get("plant_next_slice")) > first_fauna_slice + 0.0001:
 				return true
 			for updated_v in candidate.plant_updated:
-				if float(updated_v) > fauna_cursor + 0.0001:
+				if float(updated_v) > first_fauna_slice + 0.0001:
 					return true
 	return false
 
@@ -1994,7 +1994,8 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		fauna_cursor / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 	var fauna_history: Object = null
 	if FaunaEcologyScript.count(data) > 0 or raw_fauna_cursor < 0.0:
-		if _fauna_chunk_needs_history(data, fauna_cursor):
+		var first_fauna_slice: float = fauna_cursor + FaunaEcologyScript.SLICE_SECONDS
+		if _fauna_chunk_needs_history(data, first_fauna_slice):
 			fauna_history = _prepare_fauna_history(data, history_cursor)
 			# Two fauna slices can cross at most one new 20s plant boundary.
 			# Reserve one extra replay slice after any bounded cursor warm-up.
