@@ -1,6 +1,11 @@
 name: Godot Fauna Ecology
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - ".github/workflows/godot-fauna-ecology.yml"
   pull_request:
     branches: [main]
     paths:
