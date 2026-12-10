@@ -1040,24 +1040,19 @@ func _test_migrant_history_replay() -> void:
 	var native_signature: String = FaunaEcologyScript.signature(target)
 	target.set("fauna_animals", all_animals)
 	var continuous_signature: String = FaunaEcologyScript.signature(continuous)
-	var target_by_id: Dictionary = {}
-	for animal_v in native_animals:
-		var native_animal: Dictionary = animal_v as Dictionary
-		target_by_id[str(native_animal.get("id", ""))] = native_animal
+	var native_rows: Array = _fauna_signature_rows(native_animals)
+	var continuous_rows: Array = _fauna_signature_rows(continuous.get("fauna_animals") as Array)
 	var first_difference: String = ""
-	for animal_v in (continuous.get("fauna_animals") as Array):
-		var expected_animal: Dictionary = animal_v as Dictionary
-		var expected_id: String = str(expected_animal.get("id", ""))
-		if not target_by_id.has(expected_id):
-			first_difference = "missing " + expected_id
+	for row_index in mini(native_rows.size(), continuous_rows.size()):
+		if str(native_rows[row_index]) != str(continuous_rows[row_index]):
+			first_difference = "row[%d] target=%s continuous=%s" % [
+				row_index, str(native_rows[row_index]), str(continuous_rows[row_index])]
 			break
-		var actual_animal: Dictionary = target_by_id[expected_id] as Dictionary
-		if str(actual_animal) != str(expected_animal):
-			first_difference = "%s target=%s continuous=%s" % [
-				expected_id, str(actual_animal), str(expected_animal)]
-			break
+	if first_difference == "" and native_rows.size() != continuous_rows.size():
+		first_difference = "row_count target=%d continuous=%d" % [
+			native_rows.size(), continuous_rows.size()]
 	_check("migrant_does_not_change_native_baseline_replay",
-		native_signature == continuous_signature,
+		native_signature == continuous_signature and native_rows == continuous_rows,
 		"native=%s continuous=%s counts=%d/%d first=%s" % [
 			native_signature.substr(0, 12), continuous_signature.substr(0, 12),
 			native_animals.size(), (continuous.get("fauna_animals") as Array).size(),
@@ -2036,6 +2031,22 @@ func _diagnose_saved_ecology(root: Dictionary) -> void:
 				((payload.get("fauna", {}) as Dictionary).get("animals", []) as Array).size(),
 				(payload.get("plants", []) as Array).size(),
 				(payload.get("trees", []) as Array).size()])
+
+
+func _fauna_signature_rows(animals: Array) -> Array:
+	var rows: Array = []
+	for animal_v in animals:
+		var animal: Dictionary = animal_v as Dictionary
+		var pos: Array = animal.get("pos", [0, 0])
+		rows.append("%s|%d|%d|%.4f|%.4f|%d|%.4f|%d|%.4f" % [
+			str(animal.get("id", "")), int(animal.get("sex", 0)),
+			int(pos[0]), float(animal.get("condition", 0.0)),
+			float(animal.get("hunger", 0.0)), int(animal.get("phase", 0)),
+			float(animal.get("cooldown_until", 0.0)), int(animal.get("age", 0)),
+			float(animal.get("breed_started", 0.0)),
+		])
+	rows.sort()
+	return rows
 
 
 func _read_slot_root(slot: String) -> Dictionary:
