@@ -126,10 +126,12 @@ static func job_label(row: Dictionary) -> String:
 		"research":
 			var tech: String = tech_name(str(row.get("tech", "")))
 			return _t("Researching %s") % tech if tech != "" else _t("Researching")
+	# Direct player movement has no work job, but it is still movement.
+	# Handle it before the empty-job fallback so the HUD does not call it Idle.
+	if state == "moving" or state == "manual moving":
+		return _t("Walking")
 	if state == "idle" or job == "":
 		return _t("Idle")
-	if state == "moving":
-		return _t("Walking")
 	return _t("Working")
 
 
@@ -149,11 +151,19 @@ static func colonist_detail(row: Dictionary) -> String:
 	if not bool(row.get("resting", false)):
 		if state == "working" and job != "build" and job != "haul":
 			parts.append("%d%%" % int(round(float(row.get("progress", 0.0)) * 100.0)))
-		elif state == "moving":
+		elif state == "moving" or state == "manual moving":
 			parts.append(_t("on the way"))
-	var reason: String = reason_label(str(row.get("reason", "")))
-	if reason != "":
-		parts.append(reason)
+	# A direct move is not a work assignment. Suppress any previous work
+	# diagnostic (for example, "construction disabled") while the manual order
+	# is active, otherwise stale work state leaks into the movement detail.
+	if state != "manual moving":
+		var reason: String = reason_label(str(row.get("reason", "")))
+		if reason != "":
+			parts.append(reason)
+	if state == "manual moving":
+		var manual_label: String = reason_label("manual move")
+		if not parts.has(manual_label):
+			parts.append(manual_label)
 	return "  ".join(parts)
 
 
