@@ -61,8 +61,16 @@ const SEED_FAUNA: int = 78101
 ## same tile in the same millisecond.
 const ID_NAMESPACE: String = "f"
 const ID_FIELDS: int = 6
-const BIRTH_MS_LIMIT: int = 1000000000
 const ORDINAL_LIMIT: int = 1000000
+
+## The birth instant is a millisecond count taken from world seconds, so it grows
+## for as long as the colony exists: a sandbox save passes the old
+## 1,000,000,000 ms ceiling (about 11.6 days of world time) without anyone doing
+## anything unusual. A generator must never be able to produce an id its own
+## parser rejects, so the field is bounded by what it actually is -- a 64-bit
+## signed integer -- and nothing else. `INT64_MAX_MS` documents that bound; it is
+## not a tuning knob.
+const INT64_MAX_MS: int = 9223372036854775807
 
 ## Fixed payload row width. Row arrays keep the sparse record small, the same way
 ## the plant payload does, and every field is validated on the way back in.
@@ -103,14 +111,28 @@ static func parse_id(value: Variant) -> Dictionary:
 	var species: int = int(parts[1])
 	if not TypesScript.is_valid(species):
 		return {"ok": false, "reason": "id species out of range"}
+	# Length guard before the conversion: `String.is_valid_int()` accepts literals
+	# that do not fit, and converting them makes the engine log an error and
+	# silently wrap or clamp. Nineteen digits is the widest int64 decimal.
+	if parts[4].length() > 19:
+		return {"ok": false, "reason": "id birth time does not fit in 64 bits"}
 	var wx: int = int(parts[2])
 	var wy: int = int(parts[3])
 	var birth_ms: int = int(parts[4])
 	var ordinal: int = int(parts[5])
 	if wx < -2147483648 or wx > 2147483647 or wy < -2147483648 or wy > 2147483647:
 		return {"ok": false, "reason": "id birth tile outside int32"}
-	if birth_ms < 0 or birth_ms > BIRTH_MS_LIMIT:
+	# A birth instant is a non-negative 64-bit millisecond count and nothing more:
+	# there is no lifetime cap, because an id the generator can produce must always
+	# be an id this parser accepts. The canonical round-trip catches what the range
+	# check cannot -- a literal that wraps to INT64_MIN is caught by the sign test,
+	# but one that clamps to INT64_MAX would otherwise pass as a legal far-future
+	# birth. `animal_id()` writes with %d, so a second spelling of the same number
+	# would be a second way to name one individual.
+	if birth_ms < 0 or birth_ms > INT64_MAX_MS:
 		return {"ok": false, "reason": "id birth time out of range"}
+	if str(birth_ms) != parts[4]:
+		return {"ok": false, "reason": "id birth time is not a canonical int64"}
 	if ordinal < 1 or ordinal > ORDINAL_LIMIT:
 		return {"ok": false, "reason": "id ordinal out of range"}
 	return {
@@ -204,6 +226,37 @@ static func count(data: Object) -> int:
 	if data == null or not (data.get("fauna_animals") is Array):
 		return 0
 	return (data.get("fauna_animals") as Array).size()
+
+
+## True when this record has ever been simulated. The cursor is the fact: a
+## negative clock means "nobody has observed this chunk yet", which is exactly
+## when the deterministic baseline is owed.
+static func is_simulated(data: Object) -> bool:
+	return data != null and _cursor_of(data) >= 0.0
+
+
+## First observation of a chunk: give it the deterministic baseline it is owed
+## and pin its clock to `now`. Returns how many individuals the baseline added.
+##
+## This lives here, not inside `advance()`, because two callers need the same
+## rule. `advance()` calls it on its own first observation, and a cross-chunk
+## transfer calls it before landing: an individual that arrives before the chunk
+## has ever ticked must not silently suppress the base population -- the record
+## would then read "simulated with one animal" forever, which is indistinguishable
+## from a chunk whose wildlife really died out.
+##
+## A record that already holds individuals but has no clock (only reachable from
+## an older payload that was written that way) keeps them: they are the
+## population, and adding a baseline on top would breach the per-chunk bound.
+static func ensure_initialized(data: Object, now: float, seed: int) -> int:
+	if data == null or is_simulated(data):
+		return 0
+	var added: int = 0
+	if count(data) == 0:
+		added = baseline_animals(data, seed)
+	data.set("fauna_next_update", maxf(0.0, now))
+	data.set("ecology_dirty", true)
+	return added
 
 
 static func cell_index(local: Vector2i) -> int:
@@ -524,10 +577,9 @@ static func advance(data: Object, now: float, seed: int, ctx: Dictionary, max_sl
 		# clock starts here: an area nobody has ever seen must not have grazed
 		# its own plants for the whole history of the world, and "simulated with
 		# zero animals" is then a persisted fact, not a reason to respawn.
-		if count(data) == 0:
-			baseline_animals(data, seed)
-		data.set("fauna_next_update", maxf(0.0, now))
-		data.set("ecology_dirty", true)
+		# The rule is shared with the transfer path, which may reach a chunk
+		# before its first tick ever does.
+		ensure_initialized(data, now, seed)
 		stats["initialized"] = 1
 		return stats
 

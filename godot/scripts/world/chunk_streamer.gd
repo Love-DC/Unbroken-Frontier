@@ -1875,7 +1875,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 	# destination is proven to have room (that is why the step was allowed at
 	# all), so an individual is never duplicated and never lost.
 	for animal_v in (result.get("transfers", []) as Array):
-		if not _land_fauna_transfer(animal_v as Dictionary, data):
+		if not _land_fauna_transfer(animal_v as Dictionary, data, world_time):
 			_return_fauna_transfer(animal_v as Dictionary, data)
 	stats["chunks"] = int(stats["chunks"]) + 1
 	for field in ["slices", "backlog", "coarse_slices", "initialized", "fed",
@@ -1999,7 +1999,15 @@ func _fauna_can_enter(world_tile: Vector2i) -> bool:
 ## Append the SAME dictionary (same stable id) to the destination record and mark
 ## it dirty so the next save collects it. Returns false when the destination is
 ## no longer able to take it.
-func _land_fauna_transfer(animal: Dictionary, source: Object) -> bool:
+##
+## A resident destination is not necessarily a simulated one: a cached neighbour
+## can receive an individual before its first tick. Appending first would make
+## that chunk "simulated with one animal" forever -- `advance()` only builds the
+## deterministic baseline into an empty record -- so the baseline and the clock
+## are established here, in the same call, before the newcomer is added. The gate
+## proved there was room before the baseline existed, not after, so the cap is
+## checked again afterwards.
+func _land_fauna_transfer(animal: Dictionary, source: Object, world_time: float) -> bool:
 	var pos: Array = animal.get("pos", [])
 	if pos.size() != 2:
 		return _note_land_failure("bad_position")
@@ -2013,6 +2021,10 @@ func _land_fauna_transfer(animal: Dictionary, source: Object) -> bool:
 	var target: Object = target_v
 	if target == source:
 		return _note_land_failure("destination_is_source")
+	if not FaunaEcologyScript.is_simulated(target):
+		# Same first-observation rule `advance()` uses, so the destination ends up
+		# owning exactly the population it would have had if it had ticked first.
+		FaunaEcologyScript.ensure_initialized(target, world_time, CoordsScript.SEED)
 	if FaunaEcologyScript.count(target) >= FaunaTypesScript.MAX_ANIMALS_PER_CHUNK:
 		return _note_land_failure("destination_full")
 	animal.erase("_leaving")
@@ -2113,6 +2125,10 @@ func fauna_probe(world_tile: Vector2i) -> Dictionary:
 		"can_enter": _fauna_can_enter(world_tile),
 		"plant": _fauna_plant_at(world_tile),
 		"animals": 0 if data_v == null else FaunaEcologyScript.count(data_v as Object),
+		# "never simulated" is a state a check must be able to see from outside,
+		# not something it infers from an animal count of zero.
+		"simulated": data_v != null and FaunaEcologyScript.is_simulated(data_v as Object),
+		"cursor": -1.0 if data_v == null else float((data_v as Object).get("fauna_next_update")),
 	}
 
 

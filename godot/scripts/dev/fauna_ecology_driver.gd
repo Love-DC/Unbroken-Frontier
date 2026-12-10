@@ -117,12 +117,14 @@ func _run_full() -> void:
 		return
 
 	await _test_schema_and_identity()
+	await _test_far_future_id_persistence()
 	await _test_initial_population()
 	await _test_grazing_conservation()
 	await _test_breeding_cycle()
 	await _test_starvation_and_death()
 	await _test_corruption_limits()
 	await _test_cross_chunk_movement()
+	await _test_transfer_into_uninitialized_chunk()
 	await _test_unload_reload()
 	await _test_zero_population_persistence()
 	await _test_save_load_and_slot_isolation()
@@ -155,20 +157,90 @@ func _test_schema_and_identity() -> void:
 	var rejects: Array = [
 		"", "1:2:3:4:5:6", "f:1:2:3:4", "f:1:2:3:4:5:6:7",
 		"g:1:2:3:4:5", "f:0:2:3:4:5", "f:99:2:3:4:5", "f:1:x:3:4:5",
-		"f:1:2:3:-4:5", "f:1:2:3:4:0", "f:1:2:3:2000000000:1",
+		"f:1:2:3:-4:5", "f:1:2:3:4:0", "f:1:2:3:4:2000000",
 		"f:1:2:3:4:1000001", "f:1:2:3:4:1.5",
+		# A birth instant is a 64-bit millisecond count: values that wrap or clamp
+		# on the way in must be refused rather than silently renamed.
+		"f:1:2:3:9223372036854775808:1", "f:1:2:3:99999999999999999999:1",
+		"f:1:2:3:+5:1",
 	]
 	var bad: Array = []
 	for candidate in rejects:
 		if FaunaEcologyScript.is_valid_id(candidate):
 			bad.append(str(candidate))
 	_check("id_rejects_malformed", bad.is_empty(), ", ".join(bad))
+	# The birth instant is a real sandbox quantity: world seconds x 1000 grows for
+	# as long as the colony lives, so the parser must accept what the generator
+	# produces at any age of the world. There is no lifetime ceiling any more.
+	var old_cap_ms: int = 1000000000
+	var beyond: String = FaunaEcologyScript.animal_id(FaunaTypesScript.HERBIVORE, 5, -3, old_cap_ms + 1, 1)
+	var beyond_parsed: Dictionary = FaunaEcologyScript.parse_id(beyond)
+	_check("id_time_has_no_artificial_cap",
+		bool(beyond_parsed.get("ok", false))
+		and int(beyond_parsed.get("birth_ms", 0)) == old_cap_ms + 1, beyond)
+	# The exact literal the old parser rejected must be a valid identity now:
+	# saved animals written before the fix use the same field spelling.
+	_check("id_old_cap_value_still_valid",
+		FaunaEcologyScript.is_valid_id("f:1:2:3:2000000000:1"),
+		"former ceiling must remain readable")
+	# Far-future, still inside int64: 2e12 ms is about 63 years of world time.
+	var far_ms: int = 2000000000000
+	var far: String = FaunaEcologyScript.animal_id(FaunaTypesScript.HERBIVORE, 7, -9, far_ms, 3)
+	var far_parsed: Dictionary = FaunaEcologyScript.parse_id(far)
+	_check("id_far_future_roundtrip",
+		bool(far_parsed.get("ok", false))
+		and int(far_parsed.get("birth_ms", 0)) == far_ms
+		and int(far_parsed.get("ordinal", 0)) == 3
+		and str(far_parsed.get("birth_wx")) == "7"
+		and str(far_parsed.get("birth_wy")) == "-9", far)
+	_check("id_hash_of_far_future_is_stable",
+		FaunaEcologyScript.id_hash({"id": far}) != 0
+		and FaunaEcologyScript.id_hash({"id": far}) == FaunaEcologyScript.id_hash({"id": far, "hunger": 50.0}),
+		"hash %d" % FaunaEcologyScript.id_hash({"id": far}))
 	# The hash used for determinism must come from the id components only, so two
 	# dictionaries with equal ids hash equal even with different bookkeeping.
 	var a: Dictionary = {"id": id, "species": 1, "hunger": 0.0}
 	var b: Dictionary = {"id": id, "species": 1, "hunger": 88.0, "phase": 1}
 	_check("id_hash_is_identity_only",
 		FaunaEcologyScript.id_hash(a) == FaunaEcologyScript.id_hash(b), "hash equal")
+
+
+# PR #83 review: a birth instant beyond the old 1e9 ms ceiling must survive the
+# whole pipeline, not just parse_id(). The record, the decode and a real save/load
+# round-trip all have to keep the exact same identity.
+func _test_far_future_id_persistence() -> void:
+	await _prepare_clear_chunk()
+	var tile: Vector2i = _fixture_center()
+	var far_ms: int = 2000000000000
+	var id: String = FaunaEcologyScript.animal_id(
+		FaunaTypesScript.HERBIVORE, tile.x, tile.y, far_ms, 77)
+	_check("far_future_id_is_valid", FaunaEcologyScript.is_valid_id(id), id)
+	_controller.call("debug_set_animal", tile, id, FaunaTypesScript.HERBIVORE,
+		FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0)
+	var live: Object = _controller.call("debug_ecology_chunk", tile)
+	_check("far_future_id_seeded_live", not _find_animal_in_chunk(live, id).is_empty(), id)
+
+	# Wire format: serialize_ecology() -> deserialize_ecology() on a fresh record.
+	var record: Dictionary = live.call("serialize_ecology")
+	var probe: Object = ChunkDataScript.new(_fixture_chunk)
+	var decoded: bool = bool(probe.call("deserialize_ecology", record, false, -1.0, 0, false, _fixture_chunk))
+	var from_record: Dictionary = _find_animal_in_chunk(probe, id)
+	_check("far_future_id_survives_record", decoded and not from_record.is_empty(),
+		"decoded=%s id=%s" % [str(decoded), id])
+	_check("far_future_id_keeps_birth_instant",
+		int((FaunaEcologyScript.parse_id(str(from_record.get("id", ""))) as Dictionary).get("birth_ms", 0)) == far_ms,
+		str(from_record.get("id", "")))
+
+	# Real save slot, same process read-back.
+	_check("far_future_id_save_ok", bool(_controller.call("save_slot", SLOT_MAIN)),
+		str(_controller.call("last_save_error")))
+	var loaded: Dictionary = _controller.call("load_slot", SLOT_MAIN)
+	await _wait_frames(3)
+	await _wait_active(_fixture_chunk)
+	var after: Object = _controller.call("debug_ecology_chunk", tile)
+	_check("far_future_id_survives_load",
+		bool(loaded.get("ok", false)) and not _find_animal_in_chunk(after, id).is_empty(),
+		"load=%s" % str(loaded.get("error", "")))
 
 
 # --------------------------------------------------------------------------
@@ -544,6 +616,165 @@ func _test_cross_chunk_movement() -> void:
 	_check("cross_chunk_record_decodes",
 		bool(probe.call("deserialize_ecology", record, false, -1.0, 0, false, east_chunk)),
 		"decoded=%d" % FaunaEcologyScript.count(probe))
+
+
+# PR #83 review: a resident destination may never have been simulated. Appending
+# an immigrant into such a record would permanently suppress its deterministic
+# baseline -- "simulated with one animal" is indistinguishable from a herd that
+# really died out. Pick the neighbour whose chunk key sorts after the source so
+# the source ticks first in update_fauna_all and the destination is still
+# uninitialized at the moment of the crossing.
+func _test_transfer_into_uninitialized_chunk() -> void:
+	var source_key: String = CoordsScript.chunk_key(_fixture_chunk)
+	var dir: Vector2i = Vector2i(1, 0)
+	if CoordsScript.chunk_key(_fixture_chunk + dir) < source_key:
+		dir = Vector2i(-1, 0)
+	var neighbour: Vector2i = _fixture_chunk + dir
+	_check("uninit_neighbour_key_after_source",
+		CoordsScript.chunk_key(neighbour) > source_key,
+		"source=%s neighbour=%s" % [source_key, CoordsScript.chunk_key(neighbour)])
+	var resident: bool = await _wait_active(neighbour)
+	_check("uninit_neighbour_active", resident, "chunk=%s" % str(neighbour))
+	if not resident:
+		return
+	await _prepare_clear_chunk()
+
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(_fixture_chunk)
+	var norigin: Vector2i = CoordsScript.chunk_to_world_origin(neighbour)
+	var border_tile: Vector2i = origin + Vector2i(31 if dir.x > 0 else 0, 8)
+	var across_tile: Vector2i = border_tile + dir
+	# Two tiles away: one step crosses the line, the next slice grazes. At
+	# distance one the animal would eat from the border and never move.
+	var food_tile: Vector2i = across_tile + dir * 2
+	for tile in [border_tile, across_tile, food_tile]:
+		_set_terrain(tile, PlantTypesScript.TERRAIN_GRASS)
+
+	var target: Object = _controller.call("debug_ecology_chunk", across_tile)
+	target.call("fauna_clear")
+	# Half the neighbour stays habitable so its baseline leaves room for the
+	# immigrant. Movement reads terrain, not corruption, so the corridor works.
+	for idx in PlantEcologyScript.CELL_COUNT:
+		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, idx / CoordsScript.CHUNK_SIZE)
+		if local.y >= 16:
+			target.corruption[idx] = 1
+	target.set("fauna_next_update", -1.0)
+	target.set("ecology_dirty", true)
+	target.set("modified", true)
+	_controller.call("debug_strip_plants", norigin, norigin + Vector2i(31, 31))
+	_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
+
+	var probe: Dictionary = _controller.call("debug_fauna_probe", across_tile)
+	_check("uninit_target_empty_and_never_simulated",
+		int(probe.get("animals", -1)) == 0
+		and not bool(probe.get("simulated", true))
+		and float(probe.get("cursor", 0.0)) < 0.0
+		and bool(probe.get("can_enter", false)), str(probe))
+
+	# Expected baseline is computed from the exact live terrain/corruption the
+	# transfer path sees -- not from a second, looser guess.
+	var expected: Object = ChunkDataScript.new(neighbour)
+	for idx in PlantEcologyScript.CELL_COUNT:
+		expected.tiles[idx] = target.tiles[idx]
+		expected.corruption[idx] = target.corruption[idx]
+	var expected_baseline: int = FaunaEcologyScript.baseline_animals(expected, CoordsScript.SEED)
+	_check("uninit_baseline_leaves_room",
+		expected_baseline > 0 and expected_baseline < FaunaTypesScript.MAX_ANIMALS_PER_CHUNK,
+		"baseline=%d cap=%d" % [expected_baseline, FaunaTypesScript.MAX_ANIMALS_PER_CHUNK])
+
+	var id: String = _id_for(border_tile, 83)
+	_controller.call("debug_set_animal", border_tile, id, FaunaTypesScript.HERBIVORE,
+		FaunaTypesScript.SEX_MALE, 1000.0, 0.0, 1.0)
+	var landed: Dictionary = {}
+	for i in 4:
+		_controller.call("debug_strip_plants", norigin, norigin + Vector2i(31, 31))
+		_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
+		_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		landed = _find_animal_in_chunk(target, id)
+		if not landed.is_empty():
+			break
+	_check("uninit_transfer_landed", not landed.is_empty(),
+		"failures=%s" % str((_controller.call("fauna_stats") as Dictionary).get("land_failures", {})))
+	var after: Object = _controller.call("debug_ecology_chunk", across_tile)
+	var count: int = FaunaEcologyScript.count(after)
+	_check("uninit_baseline_and_immigrant_coexist",
+		count == expected_baseline + 1,
+		"count=%d expected=%d+1" % [count, expected_baseline])
+	_check("uninit_cursor_initialized",
+		float(after.get("fauna_next_update")) >= 0.0,
+		"cursor=%s" % str(after.get("fauna_next_update")))
+	_check("uninit_cap_respected",
+		count <= FaunaTypesScript.MAX_ANIMALS_PER_CHUNK, "count=%d" % count)
+	_check("uninit_immigrant_keeps_id", str(landed.get("id", "")) == id, id)
+	var pos: Array = landed.get("pos", [])
+	_check("uninit_immigrant_inside_owner",
+		pos.size() == 2 and CoordsScript.world_to_chunk(
+			Vector2i(int(pos[0]), int(pos[1]))) == neighbour, str(pos))
+	var source_after: Object = _controller.call("debug_ecology_chunk", border_tile)
+	_check("uninit_source_released_identity",
+		_find_animal_in_chunk(source_after, id).is_empty(), "source still holds the id")
+	var occurrences: int = 0
+	for animal_v in (_controller.call("fauna_population") as Array):
+		if str((animal_v as Dictionary).get("id", "")) == id:
+			occurrences += 1
+	_check("uninit_no_duplicate_identity", occurrences == 1, "occurrences=%d" % occurrences)
+
+	var record: Dictionary = after.call("serialize_ecology")
+	var decoded: Object = ChunkDataScript.new(neighbour)
+	var decoded_ok: bool = bool(decoded.call("deserialize_ecology", record, false, -1.0, 0, false, neighbour))
+	_check("uninit_record_decodes",
+		decoded_ok and FaunaEcologyScript.count(decoded) == count
+		and not _find_animal_in_chunk(decoded, id).is_empty(),
+		"decoded=%d expected=%d" % [FaunaEcologyScript.count(decoded), count])
+
+	_controller.call("debug_move_camera", _tile_center(norigin + Vector2i(16, 16)))
+	await _wait_frames(2)
+	_check("uninit_save_ok", bool(_controller.call("save_slot", SLOT_MAIN)),
+		str(_controller.call("last_save_error")))
+	# Decoding the JSON write is a read-back through the very decoder WorldSave
+	# uses, independent of which chunks happen to be resident after a load.
+	var root: Dictionary = _read_slot_root(SLOT_MAIN)
+	_check("uninit_slot_has_fauna_marker",
+		int(root.get("fauna_version", -1)) == FaunaEcologyScript.SCHEMA_VERSION,
+		"fauna_version=%s" % str(root.get("fauna_version", "missing")))
+	var saved_block: Dictionary = {}
+	for row in (root.get("modified_chunks", []) as Array):
+		var entry: Dictionary = row as Dictionary
+		var coords: Array = entry.get("coord", []) as Array
+		if coords.size() != 2 or int(coords[0]) != neighbour.x or int(coords[1]) != neighbour.y:
+			continue
+		var eco_v: Variant = entry.get("ecology", null)
+		if eco_v is Dictionary and (eco_v as Dictionary).get("fauna") is Dictionary:
+			saved_block = (eco_v as Dictionary)["fauna"] as Dictionary
+		break
+	var restored: Variant = FaunaEcologyScript.decode(saved_block, neighbour)
+	_check("uninit_saved_block_decodes",
+		restored != null and int((restored as Dictionary).get("animals", []).size()) == count
+		and absf(float((restored as Dictionary).get("next_update", -1.0))
+			- float(after.get("fauna_next_update"))) < 0.001,
+		"block=%d decoded=%s saved_cursor=%s saved_animals=%s live_cursor=%s live_count=%d" % [
+			saved_block.size(), str(restored != null), str(saved_block.get("next_update", "missing")),
+			str((saved_block.get("animals", []) as Array).size()),
+			str(after.get("fauna_next_update")), count])
+
+	# A real load as well: put an observer in the destination so it is resident
+	# immediately after the slot switch, then compare the whole population.
+	var loaded: Dictionary = _controller.call("load_slot", SLOT_MAIN)
+	await _wait_frames(3)
+	_controller.call("teleport_colonist", 0, _tile_center(norigin + Vector2i(16, 16)))
+	await _wait_frames(4)
+	await _wait_active(neighbour)
+	var reloaded: Object = _controller.call("debug_ecology_chunk", across_tile)
+	_check("uninit_save_load_keeps_population",
+		bool(loaded.get("ok", false)) and reloaded != null
+		and _population_ids(neighbour).size() == count
+		and not _find_animal_in_chunk(reloaded, id).is_empty()
+		and absf(float(reloaded.get("fauna_next_update"))
+			- float(after.get("fauna_next_update"))) < 0.001,
+		"ids=%d/%d cursor=%s" % [_population_ids(neighbour).size(), count,
+			str(reloaded.get("fauna_next_update")) if reloaded != null else "null"])
+	# Leave the session on the slot the rest of the suite expects.
+	_controller.call("load_slot", SLOT_MAIN)
+	await _wait_frames(3)
 
 
 # --------------------------------------------------------------------------
