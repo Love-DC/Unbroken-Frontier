@@ -1260,7 +1260,12 @@ func _test_migrant_ahead_destination() -> void:
 		var local: Vector2i = CoordsScript.world_to_local_tile(tile)
 		target.corruption[local.y * CoordsScript.CHUNK_SIZE + local.x] = 0
 	_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
-	target.plant_next_slice = TEST_NOW
+	var food_local: Vector2i = CoordsScript.world_to_local_tile(food_tile)
+	var food_idx: int = food_local.y * CoordsScript.CHUNK_SIZE + food_local.x
+	# The test uses synthetic fauna time starting at zero. Align this one live
+	# plant event to that timeline instead of retaining the test process clock.
+	target.plant_updated[food_idx] = 0.0
+	target.plant_next_slice = 0.0
 	source.call("fauna_clear")
 	target.call("fauna_clear")
 	source.set("fauna_next_update", SOURCE_CURSOR)
