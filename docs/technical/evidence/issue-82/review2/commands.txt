@@ -1,0 +1,56 @@
+PR #83 third review round acceptance: exact argv, one Godot process per line.
+All processes ran from E:/UF-issue82 with a unique APPDATA profile per suite.
+Driver arguments always come AFTER the standalone `--` separator when the
+driver requires one; see issue-82/commands-documented.txt for why.
+
+Godot: D:/工具/Godot_v4.7.2-stable_win64_console.exe
+Engine: 4.7.2.stable.official.ed1daf0bf
+Code HEAD: 70da8dd09afcee6fe033fa3196af7374cfdc570c
+
+fauna_full
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=full --uf-suite-id=fauna_full --uf-head=70da8dd09afcee6fe033fa3196af7374cfdc570c
+
+fauna_persist (same APPDATA profile as fauna_full; reads its fixture in a NEW process)
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=persist_read --uf-save-slot=fauna_persist --uf-autoload-save --uf-suite-id=fauna_persist --uf-head=70da8dd09afcee6fe033fa3196af7374cfdc570c
+
+fauna_migration
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=migration --uf-suite-id=fauna_migration --uf-head=70da8dd09afcee6fe033fa3196af7374cfdc570c
+
+fauna_world_shot (real window; official colony_world.tscn instantiated by the driver)
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --path E:/UF-issue82/godot res://scenes/dev/fauna_world_shot.tscn -- --uf-fauna-shot-prefix=E:/UF-issue82/docs/technical/evidence/issue-82/review2/runs/fw_ --uf-head=70da8dd09afcee6fe033fa3196af7374cfdc570c
+
+plant_full
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=full
+
+tree_loop
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/tree_loop_test.tscn
+
+persistence
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/persistence_test.tscn
+
+world_streaming
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/world_streaming_test.tscn
+
+simulation_clock
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/simulation_clock_test.tscn
+
+colony_exploration
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/colony_exploration_test.tscn -- --uf-mvp-auto
+
+ore_loop_documented
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/ore_loop_test.tscn -- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400
+
+building_research_documented
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a
+
+work_identity_roster
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/work_identity_roster_test.tscn -- --uf-identity-mode=roster
+
+ground_items (baseline-red control)
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/ground_items_test.tscn
+
+placement_legality (baseline-red control)
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/placement_legality_test.tscn
+
+Every process is wrapped in `timeout 420` only because some suites linger in
+engine shutdown on this machine. No committed run recorded exit 124.
