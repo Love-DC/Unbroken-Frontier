@@ -1174,6 +1174,14 @@ func _test_zero_population_persistence() -> void:
 		not animals.is_empty() and not bool(ChunkDataScript.new(_fixture_chunk).call(
 			"deserialize_ecology", broken, false, -1.0, 0, false, _fixture_chunk)),
 		"animals=%d" % animals.size())
+	# A fauna cursor later than the save's world clock is corrupt: accepting it
+	# would suppress catch-up until the clock eventually reached that future.
+	var future_cursor: Dictionary = populated.call("serialize_ecology")
+	(future_cursor["fauna"] as Dictionary)["next_update"] = 40.0
+	_check("payload_rejects_fauna_cursor_after_saved_world_time",
+		not bool(ChunkDataScript.new(_fixture_chunk).call(
+			"deserialize_ecology", future_cursor, false, 30.0, 0, false, _fixture_chunk)),
+		"fauna cursor=40 saved world time=30")
 	# A half record (fauna block in a pre-fauna root) is refused too.
 	var half: Dictionary = populated.call("serialize_ecology")
 	_check("payload_rejects_fauna_under_legacy_root",
