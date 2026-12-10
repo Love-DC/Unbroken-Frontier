@@ -129,6 +129,7 @@ func _run_full() -> void:
 	await _test_cross_chunk_movement()
 	await _test_transfer_into_uninitialized_chunk()
 	await _test_migrant_history_replay()
+	await _test_migrant_ahead_destination()
 	await _test_unload_reload()
 	await _test_zero_population_persistence()
 	await _test_save_load_and_slot_isolation()
@@ -1075,6 +1076,121 @@ func _test_migrant_history_replay() -> void:
 		and absf(float(landed.get("age", -1.0)) - 1010.0) < 0.001
 		and absf(float(landed.get("updated", -1.0)) - (arrival + FaunaEcologyScript.SLICE_SECONDS)) < 0.001,
 		"age=%s updated=%s" % [str(landed.get("age", -1.0)), str(landed.get("updated", -1.0))])
+
+
+# PR #83 review: a resident destination may already be ahead of a newly
+# observed source. The source must catch up before ownership moves, while the
+# destination's native population and cursor remain untouched.
+func _test_migrant_ahead_destination() -> void:
+	await _prepare_clear_chunk()
+	var now: float = float(_controller.call("simulation_time"))
+	if now < 200.0:
+		_controller.call("debug_advance_fauna", 200.0 - now, true)
+		now = float(_controller.call("simulation_time"))
+	var now_slice: float = floor(now / FaunaEcologyScript.SLICE_SECONDS) * FaunaEcologyScript.SLICE_SECONDS
+	var target_cursor: float = now_slice - FaunaEcologyScript.SLICE_SECONDS * 2.0
+	var source_cursor: float = target_cursor - FaunaEcologyScript.SLICE_SECONDS * 10.0
+	if source_cursor < 0.0:
+		_check("migrant_ahead_fixture_has_history", false, "simulation clock too small")
+		return
+
+	var source_chunk: Vector2i = _fixture_chunk
+	var source_key: String = CoordsScript.chunk_key(source_chunk)
+	var target_chunk: Vector2i = source_chunk + Vector2i(1, 0)
+	if CoordsScript.chunk_key(target_chunk) < source_key:
+		target_chunk = source_chunk + Vector2i(-1, 0)
+	var target_active: bool = await _wait_active(target_chunk)
+	_check("migrant_ahead_target_active_and_sorted",
+		target_active and CoordsScript.chunk_key(target_chunk) > source_key,
+		"source=%s target=%s active=%s" % [
+			source_key, CoordsScript.chunk_key(target_chunk), str(target_active)])
+	if not target_active:
+		return
+
+	var source_origin: Vector2i = CoordsScript.chunk_to_world_origin(source_chunk)
+	var target_origin: Vector2i = CoordsScript.chunk_to_world_origin(target_chunk)
+	var direction: int = 1 if target_chunk.x > source_chunk.x else -1
+	var border_tile: Vector2i = source_origin + Vector2i(31 if direction > 0 else 0, 16)
+	var across_tile: Vector2i = border_tile + Vector2i(direction, 0)
+	var food_tile: Vector2i = across_tile + Vector2i(direction * 5, 0)
+	var native_tile: Vector2i = target_origin + Vector2i(20, 20)
+
+	_controller.call("debug_strip_plants", source_origin, source_origin + Vector2i(31, 31))
+	_controller.call("debug_strip_plants", target_origin, target_origin + Vector2i(31, 31))
+	_set_terrain(border_tile, PlantTypesScript.TERRAIN_GRASS)
+	_set_terrain(across_tile, PlantTypesScript.TERRAIN_GRASS)
+	_set_terrain(food_tile, PlantTypesScript.TERRAIN_GRASS)
+	_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
+
+	var source: Object = _controller.call("debug_ecology_chunk", border_tile)
+	var target: Object = _controller.call("debug_ecology_chunk", across_tile)
+	if source == null or target == null:
+		_check("migrant_ahead_chunks_resolved", false)
+		return
+	source.call("fauna_clear")
+	target.call("fauna_clear")
+	source.set("fauna_next_update", source_cursor)
+	target.set("fauna_next_update", target_cursor)
+
+	var native_id: String = _id_for(native_tile, 94)
+	var migrant_id: String = _id_for(border_tile, 95)
+	var native_placed: bool = bool(_controller.call("debug_set_animal", native_tile, native_id,
+		FaunaTypesScript.HERBIVORE, FaunaTypesScript.SEX_FEMALE, 2000.0, 0.0, 1.0))
+	var migrant_placed: bool = bool(_controller.call("debug_set_animal", border_tile, migrant_id,
+		FaunaTypesScript.HERBIVORE, FaunaTypesScript.SEX_MALE, 1000.0, 0.0, 1.0))
+	var native: Dictionary = _find_animal_in_chunk(target, native_id)
+	var migrant: Dictionary = _find_animal_in_chunk(source, migrant_id)
+	if not native.is_empty():
+		native["updated"] = target_cursor
+	if not migrant.is_empty():
+		migrant["updated"] = source_cursor
+	_check("migrant_ahead_fixture_clocks_and_animals",
+		native_placed and migrant_placed
+		and absf(float(source.get("fauna_next_update")) - source_cursor) < 0.001
+		and absf(float(target.get("fauna_next_update")) - target_cursor) < 0.001
+		and absf(float(migrant.get("updated", -1.0)) - source_cursor) < 0.001
+		and absf(float(native.get("updated", -1.0)) - target_cursor) < 0.001,
+		"source=%.1f target=%.1f now=%.1f" % [source_cursor, target_cursor, now_slice])
+	if not native_placed or not migrant_placed:
+		return
+
+	# Source sorts first. Its first border attempt registers an inbound waiter,
+	# so the already-advanced destination must stay at target_cursor.
+	_controller.call("debug_advance_fauna", 0.0, true)
+	_check("migrant_ahead_destination_cursor_is_held",
+		absf(float(target.get("fauna_next_update")) - target_cursor) < 0.001,
+		"target_cursor=%.1f expected=%.1f source_cursor=%.1f" % [
+			float(target.get("fauna_next_update")), target_cursor,
+			float(source.get("fauna_next_update"))])
+
+	var attempts: int = 0
+	while _find_animal_in_chunk(target, migrant_id).is_empty() and attempts < 12:
+		_controller.call("debug_advance_fauna", 0.0, true)
+		attempts += 1
+	var landed: Dictionary = _find_animal_in_chunk(target, migrant_id)
+	var final_cursor: float = float(target.get("fauna_next_update"))
+	var expected_age: float = 1000.0 + (now_slice - source_cursor)
+	_check("migrant_ahead_transfer_eventually_lands",
+		not landed.is_empty() and _find_animal_in_chunk(source, migrant_id).is_empty(),
+		"attempts=%d source_cursor=%.1f target_cursor=%.1f failures=%s" % [
+			attempts, float(source.get("fauna_next_update")), final_cursor,
+			str((_controller.call("fauna_stats") as Dictionary).get("land_failures", {}))])
+	_check("migrant_ahead_keeps_every_elapsed_age_slice",
+		not landed.is_empty()
+		and absf(float(landed.get("age", -1.0)) - expected_age) < 0.001
+		and absf(float(landed.get("updated", -1.0)) - now_slice) < 0.001,
+		"age=%.1f expected=%.1f updated=%.1f now=%.1f" % [
+			float(landed.get("age", -1.0)), expected_age,
+			float(landed.get("updated", -1.0)), now_slice])
+	var native_after: Dictionary = _find_animal_in_chunk(target, native_id)
+	_check("migrant_ahead_preserves_native_destination_history",
+		absf(final_cursor - now_slice) < 0.001
+		and not native_after.is_empty()
+		and absf(float(native_after.get("age", -1.0)) - 2020.0) < 0.001
+		and absf(float(native_after.get("updated", -1.0)) - now_slice) < 0.001,
+		"cursor=%.1f native_age=%.1f native_updated=%.1f" % [
+			final_cursor, float(native_after.get("age", -1.0)),
+			float(native_after.get("updated", -1.0))])
 
 
 # 8. unload / reload and cache eviction

@@ -937,7 +937,12 @@ static func _try_step(data: Object, animal: Dictionary, destination: Vector2i, s
 	var enter: Variant = ctx.get("can_enter", null)
 	if not (enter is Callable) or not (enter as Callable).is_valid():
 		return false
-	if not bool((enter as Callable).call(destination)):
+	var can_enter: bool
+	if (enter as Callable).get_argument_count() >= 3:
+		can_enter = bool((enter as Callable).call(destination, slice_time, data.coord))
+	else:
+		can_enter = bool((enter as Callable).call(destination))
+	if not can_enter:
 		return false
 	# Leaving the chunk: remove from the owner and report the transfer. The
 	# previous position is kept on the animal so a caller that could not land it

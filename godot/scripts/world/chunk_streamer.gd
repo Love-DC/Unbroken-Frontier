@@ -116,6 +116,10 @@ var _fauna_terrain_cache: Dictionary = {}
 ## is the exact defect the issue calls out, so the counters are part of the
 ## evidence rather than a hidden drop.
 var _fauna_land_failures: Dictionary = {}
+## A destination with fauna history ahead of an inbound source waits for that
+## source to catch up before accepting the transfer. This is transient scheduling
+## state, not another persisted population or ecology channel.
+var _fauna_inbound_waiters: Dictionary = {}
 
 ## Issue #82 fauna overlay. Optional, like the other overlays: the ecology runs
 ## and persists without a view, and the layer is a pure projection of world
@@ -1270,6 +1274,9 @@ func update_ecology_all(world_time: float) -> Dictionary:
 
 
 func _prune_ecology_history() -> void:
+	for key in _fauna_inbound_waiters.keys():
+		if not _active.has(str(key)) and not _cached.has(str(key)):
+			_fauna_inbound_waiters.erase(str(key))
 	for key in _ecology_history_by_chunk.keys():
 		if not _active.has(str(key)):
 			_ecology_history_by_chunk.erase(str(key))
@@ -1872,6 +1879,17 @@ func _empty_fauna_stats(active_chunks: int) -> Dictionary:
 func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> void:
 	if data == null:
 		return
+	if _fauna_chunk_waiting_on_inbound_source(data):
+		# Preserve this destination's already-simulated history while an active
+		# source catches up. Its cursor remains authoritative: do not roll back or
+		# process native animals twice.
+		var held_cursor: float = float(data.get("fauna_next_update"))
+		stats["chunks"] = int(stats.get("chunks", 0)) + 1
+		stats["animals"] = int(stats.get("animals", 0)) + FaunaEcologyScript.count(data)
+		if held_cursor >= 0.0 and held_cursor + FaunaEcologyScript.SLICE_SECONDS <= world_time + 0.0001:
+			stats["backlog"] = int(stats.get("backlog", 0)) + int(floor(
+				(world_time - held_cursor) / FaunaEcologyScript.SLICE_SECONDS))
+		return
 	var ctx: Dictionary = {
 		"seed": CoordsScript.SEED,
 		"terrain_at": _fauna_terrain_at,
@@ -2006,14 +2024,61 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float) -> bo
 ## the step is refused there and the animal simply stays home -- it will be able
 ## to cross once the neighbouring chunk is resident, which it is whenever its own
 ## chunk is being simulated.
-func _fauna_can_enter(world_tile: Vector2i) -> bool:
+func _fauna_can_enter(world_tile: Vector2i, arrival_time: float = INF,
+		source_coord: Vector2i = Vector2i.ZERO) -> bool:
 	var key: String = CoordsScript.chunk_key(CoordsScript.world_to_chunk(world_tile))
 	var data_v: Variant = _active.get(key, null)
+	var destination_active: bool = data_v != null
 	if data_v == null:
 		data_v = _cached.get(key, null)
 	if data_v == null:
 		return false
-	return FaunaEcologyScript.count(data_v as Object) < FaunaTypesScript.MAX_ANIMALS_PER_CHUNK
+	var target: Object = data_v as Object
+	if FaunaEcologyScript.count(target) >= FaunaTypesScript.MAX_ANIMALS_PER_CHUNK:
+		return false
+	var target_cursor: float = float(target.get("fauna_next_update"))
+	if is_finite(arrival_time) and target_cursor > arrival_time + 0.0001:
+		# The destination has simulated beyond the source slice. Do not land an
+		# older migrant whose elapsed history cannot be reconstructed from the
+		# destination's current state. A cached destination is naturally frozen;
+		# an active one also needs a temporary wait until the source catches up.
+		var source_key: String = CoordsScript.chunk_key(source_coord)
+		if destination_active and source_key != key and _active.has(source_key):
+			var waiters_v: Variant = _fauna_inbound_waiters.get(key, {})
+			var waiters: Dictionary = waiters_v as Dictionary
+			waiters[source_key] = true
+			_fauna_inbound_waiters[key] = waiters
+		return false
+	return true
+
+
+## True while an active source still owes history up to this destination's cursor.
+## If a source unloads before arrival, its animal remains in its persisted source
+## record; removing the transient wait lets the destination resume normally.
+func _fauna_chunk_waiting_on_inbound_source(destination: Object) -> bool:
+	var target_key: String = CoordsScript.chunk_key(destination.coord)
+	var waiters_v: Variant = _fauna_inbound_waiters.get(target_key, null)
+	if not (waiters_v is Dictionary):
+		return false
+	var waiters: Dictionary = waiters_v as Dictionary
+	var target_cursor: float = float(destination.get("fauna_next_update"))
+	var waiting: bool = false
+	for source_key_v in waiters.keys():
+		var source_key: String = str(source_key_v)
+		var source_v: Variant = _active.get(source_key, null)
+		if source_v == null:
+			waiters.erase(source_key)
+			continue
+		var source_cursor: float = float((source_v as Object).get("fauna_next_update"))
+		if source_cursor + 0.0001 >= target_cursor:
+			waiters.erase(source_key)
+		else:
+			waiting = true
+	if waiters.is_empty():
+		_fauna_inbound_waiters.erase(target_key)
+	else:
+		_fauna_inbound_waiters[target_key] = waiters
+	return waiting
 
 
 ## Append the SAME dictionary (same stable id) to the destination record and mark
