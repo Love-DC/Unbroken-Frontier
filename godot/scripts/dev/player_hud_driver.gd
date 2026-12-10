@@ -530,6 +530,7 @@ func _run_manual_move_gui_check() -> void:
 		"selected=%s row=%s" % [str(_controller.call("selected_colonist_id")), str(moving_row)])
 	_check("issue50_gui_shows_walking_and_manual_move",
 		moving_label == "Walking" and moving_detail.contains("Manual move")
+		and not moving_detail.contains("construction disabled")
 		and moving_text.contains(moving_label) and moving_text.contains("Manual move"),
 		"label=%s detail=%s visible=%s" % [
 			moving_label, moving_detail, moving_text.replace("\n", " | ")])
