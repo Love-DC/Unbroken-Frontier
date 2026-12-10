@@ -1127,6 +1127,9 @@ func _test_migrant_ahead_destination() -> void:
 	if source == null or target == null:
 		_check("migrant_ahead_chunks_resolved", false)
 		return
+	# The fixture's plant edits are current-time state, so advance its plant
+	# cursor to the same baseline before testing fauna-only backlog.
+	target.plant_next_slice = float(_controller.call("simulation_time"))
 	source.call("fauna_clear")
 	target.call("fauna_clear")
 	source.set("fauna_next_update", source_cursor)

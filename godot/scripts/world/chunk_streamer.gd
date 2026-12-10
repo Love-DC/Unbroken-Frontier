@@ -1894,7 +1894,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"seed": CoordsScript.SEED,
 		"terrain_at": _fauna_terrain_at,
 		"blocked": _fauna_blocked,
-		"can_enter": _fauna_can_enter,
+		"can_enter": _fauna_can_enter_at_time,
 		"plant_at": _fauna_plant_at,
 		"graze_at": _fauna_graze_at,
 	}
@@ -2024,8 +2024,14 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float) -> bo
 ## the step is refused there and the animal simply stays home -- it will be able
 ## to cross once the neighbouring chunk is resident, which it is whenever its own
 ## chunk is being simulated.
-func _fauna_can_enter(world_tile: Vector2i, arrival_time: float = INF,
-		source_coord: Vector2i = Vector2i.ZERO) -> bool:
+func _fauna_can_enter(world_tile: Vector2i) -> bool:
+	return _fauna_can_enter_at_time(world_tile, INF, Vector2i.ZERO)
+
+
+## Explicit required parameters make the Callable's three-argument contract
+## unambiguous; the direct query wrapper above preserves the original API.
+func _fauna_can_enter_at_time(world_tile: Vector2i, arrival_time: float,
+		source_coord: Vector2i) -> bool:
 	var key: String = CoordsScript.chunk_key(CoordsScript.world_to_chunk(world_tile))
 	var data_v: Variant = _active.get(key, null)
 	var destination_active: bool = data_v != null
@@ -2038,10 +2044,6 @@ func _fauna_can_enter(world_tile: Vector2i, arrival_time: float = INF,
 		return false
 	var target_cursor: float = float(target.get("fauna_next_update"))
 	if is_finite(arrival_time) and target_cursor > arrival_time + 0.0001:
-		# The destination has simulated beyond the source slice. Do not land an
-		# older migrant whose elapsed history cannot be reconstructed from the
-		# destination's current state. A cached destination is naturally frozen;
-		# an active one also needs a temporary wait until the source catches up.
 		var source_key: String = CoordsScript.chunk_key(source_coord)
 		if destination_active and source_key != key and _active.has(source_key):
 			var waiters_v: Variant = _fauna_inbound_waiters.get(key, {})
