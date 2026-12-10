@@ -127,6 +127,7 @@ func _run_full() -> void:
 	await _test_building_blocking()
 	await _test_cross_chunk_movement()
 	await _test_transfer_into_uninitialized_chunk()
+	await _test_migrant_history_replay()
 	await _test_unload_reload()
 	await _test_zero_population_persistence()
 	await _test_save_load_and_slot_isolation()
@@ -954,6 +955,79 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 
 
 # --------------------------------------------------------------------------
+# Migrants must not be replayed through destination history before arrival.
+func _test_migrant_history_replay() -> void:
+	var seed: int = CoordsScript.SEED
+	var target: Object = GeneratorScript.generate(_fixture_chunk, seed)
+	var continuous: Object = GeneratorScript.generate(_fixture_chunk, seed)
+	var baseline_count: int = FaunaEcologyScript.ensure_initialized(target, 600.0, seed)
+	FaunaEcologyScript.ensure_initialized(continuous, 0.0, seed)
+	_check("migrant_fixture_has_native_baseline",
+		baseline_count > 0 and baseline_count < FaunaTypesScript.MAX_ANIMALS_PER_CHUNK,
+		"baseline=%d" % baseline_count)
+	if baseline_count <= 0 or baseline_count >= FaunaTypesScript.MAX_ANIMALS_PER_CHUNK:
+		return
+
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(_fixture_chunk)
+	var arrival: float = 600.0
+	var migrant_id: String = FaunaEcologyScript.animal_id(
+		FaunaTypesScript.HERBIVORE, origin.x + 31, origin.y + 31, 600000, 991)
+	var migrant: Dictionary = {
+		"id": migrant_id,
+		"species": FaunaTypesScript.HERBIVORE,
+		"sex": FaunaTypesScript.SEX_MALE,
+		"age": 1000.0,
+		"pos": [origin.x + 31, origin.y + 31],
+		"hunger": 35.0,
+		"condition": 0.8,
+		"phase": FaunaTypesScript.PHASE_IDLE,
+		"breed_started": 0.0,
+		"partner": "",
+		"cooldown_until": 0.0,
+		"updated": arrival,
+	}
+	target.call("fauna_append", migrant)
+	target.set("ecology_dirty", true)
+
+	var ctx: Dictionary = {"seed": seed, "terrain_at": Callable(self, "_ctx_terrain")}
+	for _i in 30:
+		FaunaEcologyScript.advance(target, arrival, seed, ctx)
+		FaunaEcologyScript.advance(continuous, arrival, seed, ctx)
+
+	var landed: Dictionary = _find_animal_in_chunk(target, migrant_id)
+	_check("migrant_historical_slices_do_not_advance_state",
+		not landed.is_empty()
+		and absf(float(landed.get("age", -1.0)) - 1000.0) < 0.001
+		and absf(float(landed.get("hunger", -1.0)) - 35.0) < 0.001
+		and absf(float(landed.get("condition", -1.0)) - 0.8) < 0.001
+		and absf(float(landed.get("updated", -1.0)) - arrival) < 0.001,
+		"age=%s hunger=%s condition=%s updated=%s" % [
+			str(landed.get("age", -1.0)), str(landed.get("hunger", -1.0)),
+			str(landed.get("condition", -1.0)), str(landed.get("updated", -1.0))])
+
+	var all_animals: Array = target.get("fauna_animals")
+	var native_animals: Array = []
+	for animal_v in all_animals:
+		if str((animal_v as Dictionary).get("id", "")) != migrant_id:
+			native_animals.append(animal_v)
+	target.set("fauna_animals", native_animals)
+	var native_signature: String = FaunaEcologyScript.signature(target)
+	target.set("fauna_animals", all_animals)
+	var continuous_signature: String = FaunaEcologyScript.signature(continuous)
+	_check("migrant_does_not_change_native_baseline_replay",
+		native_signature == continuous_signature,
+		"native=%s continuous=%s" % [native_signature.substr(0, 12),
+			continuous_signature.substr(0, 12)])
+
+	FaunaEcologyScript.advance(target, arrival + FaunaEcologyScript.SLICE_SECONDS, seed, ctx)
+	landed = _find_animal_in_chunk(target, migrant_id)
+	_check("migrant_resumes_after_arrival",
+		not landed.is_empty()
+		and absf(float(landed.get("age", -1.0)) - 1010.0) < 0.001
+		and absf(float(landed.get("updated", -1.0)) - (arrival + FaunaEcologyScript.SLICE_SECONDS)) < 0.001,
+		"age=%s updated=%s" % [str(landed.get("age", -1.0)), str(landed.get("updated", -1.0))])
+
+
 # 8. unload / reload and cache eviction
 # --------------------------------------------------------------------------
 
