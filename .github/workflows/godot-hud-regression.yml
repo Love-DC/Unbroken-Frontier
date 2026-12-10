@@ -61,7 +61,7 @@ jobs:
             res://scenes/dev/player_hud_test.tscn -- \
             --uf-hud-mode=full \
             --uf-hud-window=1280x720 \
-            --uf-hud-shot-prefix=artifacts/issue50/
+            --uf-hud-shot-prefix="$GITHUB_WORKSPACE/artifacts/issue50/"
           for shot in \
             issue50_automatic_work_moving.png \
             issue50_selected_before_move.png \
