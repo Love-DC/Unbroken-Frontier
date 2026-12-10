@@ -1,0 +1,78 @@
+name: Godot Fauna Ecology
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - ".github/workflows/godot-fauna-ecology.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fauna-ecology:
+    name: Godot 4.7.2 fauna ecology regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
+
+      - name: Import project resources
+        run: godot --headless --editor --path godot --import --quit
+
+      - name: Run fauna ecology full suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-fauna-mode=full
+          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -name fauna_ecology_report.json -print -quit)"
+          test -n "$REPORT"
+          cat "$REPORT"
+          cp "$REPORT" fauna_ecology_report.json
+
+      - name: Run persistence read in a fresh process
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-save-slot=fauna_persist --uf-autoload-save --uf-fauna-mode=persist_read
+          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -name fauna_ecology_persist_report.json -print -quit)"
+          test -n "$REPORT"
+          cat "$REPORT"
+          cp "$REPORT" fauna_ecology_persist_report.json
+
+      - name: Run legacy migration suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-fauna-mode=migration
+          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -name fauna_ecology_migration_report.json -print -quit)"
+          test -n "$REPORT"
+          cat "$REPORT"
+          cp "$REPORT" fauna_ecology_migration_report.json
+
+      - name: Upload regression reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fauna-ecology-reports-${{ github.run_id }}
+          path: |
+            fauna_ecology_report.json
+            fauna_ecology_persist_report.json
+            fauna_ecology_migration_report.json
+          if-no-files-found: warn
