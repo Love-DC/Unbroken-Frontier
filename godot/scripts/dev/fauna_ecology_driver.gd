@@ -750,6 +750,15 @@ func _test_cross_chunk_movement() -> void:
 	var east: Object = _controller.call("debug_ecology_chunk", across_tile)
 	var west_before: int = FaunaEcologyScript.count(west_chunk)
 	var east_before: int = FaunaEcologyScript.count(east)
+	# A never-simulated destination creates its native baseline before the
+	# migrant lands. Account for that deterministic increase separately.
+	var expected_native_baseline: int = 0
+	if not FaunaEcologyScript.is_simulated(east):
+		var baseline_probe: Object = ChunkDataScript.new(east_chunk)
+		baseline_probe.tiles = east.tiles.duplicate()
+		baseline_probe.corruption = east.corruption.duplicate()
+		expected_native_baseline = FaunaEcologyScript.baseline_animals(
+			baseline_probe, CoordsScript.SEED)
 	var moved: int = 0
 	# The real gate must be open before the crossing is even attempted: walkable
 	# land, a resident neighbour and room in it. This is the same Callable the
@@ -770,10 +779,11 @@ func _test_cross_chunk_movement() -> void:
 			FaunaEcologyScript.count(east),
 			str((_controller.call("fauna_stats") as Dictionary).get("land_failures", {}))])
 	_check("cross_chunk_no_duplicate",
-		FaunaEcologyScript.count(west_chunk) + FaunaEcologyScript.count(east) == west_before + east_before,
-		"west=%d->%d east=%d->%d (total %d)" % [west_before,
+		FaunaEcologyScript.count(west_chunk) + FaunaEcologyScript.count(east)
+			== west_before + east_before + expected_native_baseline,
+		"west=%d->%d east=%d->%d native_baseline=%d global_before=%d" % [west_before,
 			FaunaEcologyScript.count(west_chunk), east_before,
-			FaunaEcologyScript.count(east), before_total])
+			FaunaEcologyScript.count(east), expected_native_baseline, before_total])
 	var landed: Dictionary = _find_animal_in_chunk(east, id)
 	_check("cross_chunk_keeps_same_id", not landed.is_empty(), id)
 	_check("cross_chunk_removed_from_source", _find_animal_in_chunk(west_chunk, id).is_empty(),
@@ -961,6 +971,13 @@ func _test_migrant_history_replay() -> void:
 	var seed: int = CoordsScript.SEED
 	var target: Object = GeneratorScript.generate(_fixture_chunk, seed)
 	var continuous: Object = GeneratorScript.generate(_fixture_chunk, seed)
+	# Keep this fixture below the per-chunk cap so there is room for a migrant.
+	# Both worlds receive the exact same habitable area.
+	for idx in PlantEcologyScript.CELL_COUNT:
+		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, idx / CoordsScript.CHUNK_SIZE)
+		if local.y >= 16:
+			target.corruption[idx] = 1
+			continuous.corruption[idx] = 1
 	var baseline_count: int = FaunaEcologyScript.ensure_initialized(target, 600.0, seed)
 	FaunaEcologyScript.ensure_initialized(continuous, 0.0, seed)
 	_check("migrant_fixture_has_native_baseline",
