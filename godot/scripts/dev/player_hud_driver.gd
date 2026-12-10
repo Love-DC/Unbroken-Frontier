@@ -418,10 +418,12 @@ func _run_hud_checks() -> void:
 	, 300)
 	_hud.call("refresh_now")
 	var automatic_text: String = str(_hud.call("visible_text"))
+	var automatic_row: Dictionary = _work_row(CARRIER)
+	var automatic_label: String = PlayerTextScript.job_label(automatic_row)
 	_check("issue50_automatic_work_move_keeps_job",
-		automatic_approach and automatic_text.contains("Building Wood Wall")
-		and not automatic_text.contains("Walking"),
-		"state=%s" % str(_work_row(CARRIER)))
+		automatic_approach and automatic_label == "Building Wood Wall"
+		and automatic_text.contains(automatic_label),
+		"label=%s state=%s" % [automatic_label, str(automatic_row)])
 	await _shot("issue50_automatic_work_moving")
 	var building: bool = await _wait_until(func() -> bool:
 		return float(_controller.call("building_construction_fraction", site)) > 0.1, 1800)
@@ -510,11 +512,17 @@ func _run_manual_move_gui_check() -> void:
 	, 180)
 	_hud.call("refresh_now")
 	var moving_text: String = str(_hud.call("visible_text"))
-	_check("issue50_real_right_click_starts_manual_move", entered_manual_move,
-		str(_work_row(CARRIER)))
+	var moving_row: Dictionary = _work_row(CARRIER)
+	var moving_label: String = PlayerTextScript.job_label(moving_row)
+	var moving_detail: String = PlayerTextScript.colonist_detail(moving_row)
+	_check("issue50_real_right_click_starts_manual_move",
+		entered_manual_move and str(_controller.call("selected_colonist_id")) == CARRIER,
+		"selected=%s row=%s" % [str(_controller.call("selected_colonist_id")), str(moving_row)])
 	_check("issue50_gui_shows_walking_and_manual_move",
-		moving_text.contains("Walking") and moving_text.contains("Manual move"),
-		moving_text.replace("\n", " | "))
+		moving_label == "Walking" and moving_detail.contains("Manual move")
+		and moving_text.contains(moving_label) and moving_text.contains("Manual move"),
+		"label=%s detail=%s visible=%s" % [
+			moving_label, moving_detail, moving_text.replace("\n", " | ")])
 	await _shot("issue50_manual_moving")
 
 	var reached_goal: bool = await _wait_until(func() -> bool:
@@ -523,10 +531,14 @@ func _run_manual_move_gui_check() -> void:
 	_hud.call("refresh_now")
 	var final_row: Dictionary = _work_row(CARRIER)
 	var final_text: String = str(_hud.call("visible_text"))
+	var final_label: String = PlayerTextScript.job_label(final_row)
+	var final_detail: String = PlayerTextScript.colonist_detail(final_row)
 	_check("issue50_manual_move_returns_to_idle",
 		reached_goal and str(final_row.get("state", "")) == "idle"
-		and final_text.contains("Idle") and not final_text.contains("Walking"),
-		"reached=%s row=%s" % [str(reached_goal), str(final_row)])
+		and final_label == "Idle" and not final_detail.contains("Manual move")
+		and final_text.contains(final_label),
+		"reached=%s label=%s detail=%s row=%s" % [
+			str(reached_goal), final_label, final_detail, str(final_row)])
 	await _shot("issue50_manual_move_idle")
 
 
