@@ -230,6 +230,20 @@ static func count(data: Object) -> int:
 		return 0
 	return (data.get("fauna_animals") as Array).size()
 
+## Population present by a historical slice; later arrivals do not consume its cap.
+static func _count_at(data: Object, slice_time: float) -> int:
+	var total: int = 0
+	if data == null or not (data.get("fauna_animals") is Array):
+		return total
+	for animal_v in (data.get("fauna_animals") as Array):
+		var animal: Dictionary = animal_v as Dictionary
+		if bool(animal.get("_dead", false)) or bool(animal.get("_leaving", false)):
+			continue
+		if float(animal.get("updated", 0.0)) >= slice_time - 0.0001:
+			continue
+		total += 1
+	return total
+
 
 ## True when this record has ever been simulated. The cursor is the fact: a
 ## negative clock means "nobody has observed this chunk yet", which is exactly
@@ -730,7 +744,7 @@ static func _update_condition(animal: Dictionary, species: int, _slice_time: flo
 static func _try_pair(data: Object, animal: Dictionary, slice_time: float, ctx: Dictionary,
 		stats: Dictionary) -> void:
 	var species: int = int(animal.get("species", 0))
-	if count(data) >= TypesScript.MAX_ANIMALS_PER_CHUNK:
+	if _count_at(data, slice_time) >= TypesScript.MAX_ANIMALS_PER_CHUNK:
 		# At the local population bound no new cycle may start. This is the only
 		# population cap there is: no timer trims a herd, and no timer refills one.
 		return
@@ -815,7 +829,7 @@ static func _end_cycle(data: Object, animal: Dictionary, slice_time: float, stat
 
 ## Create the offspring with its own stable id, then put both parents on cooldown.
 static func _birth(data: Object, mother: Dictionary, cell: Vector2i, slice_time: float, seed: int, stats: Dictionary) -> void:
-	if count(data) >= TypesScript.MAX_ANIMALS_PER_CHUNK:
+	if _count_at(data, slice_time) >= TypesScript.MAX_ANIMALS_PER_CHUNK:
 		# The record has a hard bound and the strict decoder enforces it. A cycle
 		# that completes while the herd is already full aborts here instead of
 		# producing a save the loader would refuse.
