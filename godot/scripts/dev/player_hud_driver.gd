@@ -419,6 +419,11 @@ func _run_hud_checks() -> void:
 	_hud.call("refresh_now")
 	var automatic_text: String = str(_hud.call("visible_text"))
 	var automatic_row: Dictionary = _work_row(CARRIER)
+	# Match the production HUD projection: work_report carries a building record
+	# id, and the visible card resolves that id to a localized building type.
+	var automatic_building: Dictionary = _controller.call(
+		"building_record", str(automatic_row.get("building", "")))
+	automatic_row["building_type"] = str(automatic_building.get("type", ""))
 	var automatic_label: String = PlayerTextScript.job_label(automatic_row)
 	_check("issue50_automatic_work_move_keeps_job",
 		automatic_approach and automatic_label == "Building Wood Wall"
