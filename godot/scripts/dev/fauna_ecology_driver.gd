@@ -119,10 +119,12 @@ func _run_full() -> void:
 	await _test_schema_and_identity()
 	await _test_far_future_id_persistence()
 	await _test_initial_population()
+	await _test_first_observation_history()
 	await _test_grazing_conservation()
 	await _test_breeding_cycle()
 	await _test_starvation_and_death()
 	await _test_corruption_limits()
+	await _test_building_blocking()
 	await _test_cross_chunk_movement()
 	await _test_transfer_into_uninitialized_chunk()
 	await _test_unload_reload()
@@ -130,6 +132,7 @@ func _run_full() -> void:
 	await _test_save_load_and_slot_isolation()
 	await _test_fog_boundaries()
 	await _test_pause_and_no_offline_simulation()
+	await _test_long_unload_ecology()
 	await _test_existing_regressions()
 	await _write_persist_fixture()
 	_finish(REPORT_PATH, "FAUNA")
@@ -299,6 +302,54 @@ func _test_initial_population() -> void:
 
 
 # --------------------------------------------------------------------------
+# 2b. first observation: t=0 baseline, deterministic history (design §5)
+# --------------------------------------------------------------------------
+
+func _ctx_terrain(_tile: Vector2i) -> int:
+	return PlantTypesScript.TERRAIN_FOREST
+
+
+func _test_first_observation_history() -> void:
+	var seed: int = CoordsScript.SEED
+	var early: Object = GeneratorScript.generate(_fixture_chunk, seed)
+	var late: Object = GeneratorScript.generate(_fixture_chunk, seed)
+	var added_early: int = FaunaEcologyScript.ensure_initialized(early, 0.0, seed)
+	var added_late: int = FaunaEcologyScript.ensure_initialized(late, 600.0, seed)
+	_check("late_first_observe_starts_at_zero",
+		added_early > 0 and added_late == added_early
+		and absf(float(early.get("fauna_next_update"))) < 0.001
+		and absf(float(late.get("fauna_next_update"))) < 0.001,
+		"added=%d/%d cursor=%.1f/%.1f" % [added_early, added_late,
+			float(early.get("fauna_next_update")), float(late.get("fauna_next_update"))])
+	var young: int = 0
+	for animal_v in (late.get("fauna_animals") as Array):
+		if not FaunaEcologyScript.is_mature(animal_v as Dictionary):
+			young += 1
+	_check("late_first_observe_no_mature_cohort",
+		young == FaunaEcologyScript.count(late),
+		"young=%d total=%d" % [young, FaunaEcologyScript.count(late)])
+
+	var ctx: Dictionary = {"seed": seed, "terrain_at": Callable(self, "_ctx_terrain")}
+	# One world observed from t=0, another first seen at t=600. Both must replay
+	# exactly the same 60 slices instead of the late one skipping history.
+	for i in 60:
+		FaunaEcologyScript.advance(early, float(i + 1) * FaunaEcologyScript.SLICE_SECONDS, seed, ctx)
+	for _i in 60:
+		FaunaEcologyScript.advance(late, 600.0, seed, ctx)
+	_check("late_first_observe_matches_continuous",
+		FaunaEcologyScript.signature(early) == FaunaEcologyScript.signature(late)
+		and absf(float(early.get("fauna_next_update")) - 600.0) < 0.001
+		and absf(float(late.get("fauna_next_update")) - 600.0) < 0.001,
+		"cursors=%.1f/%.1f counts=%d/%d" % [float(early.get("fauna_next_update")),
+			float(late.get("fauna_next_update")), FaunaEcologyScript.count(early),
+			FaunaEcologyScript.count(late)])
+	_check("late_first_observe_cursor_persists",
+		absf(float(late.get("fauna_next_update")) - 600.0) < 0.001
+		and int(float(late.get("fauna_next_update"))) == 600,
+		"cursor=%s" % str(late.get("fauna_next_update")))
+
+
+# --------------------------------------------------------------------------
 # 3. grazing consumes real plant biomass
 # --------------------------------------------------------------------------
 
@@ -439,7 +490,9 @@ func _test_starvation_and_death() -> void:
 		"local=%d" % _local_count(tile))
 	var hunger_before: float = float((_controller.call("fauna_info", tile) as Dictionary).get("hunger", -1.0))
 	var starved: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS * 3.0, true)
-	var hunger_after: float = float((_controller.call("fauna_info", tile) as Dictionary).get("hunger", -1.0))
+	# Read by stable identity: the animal may legitimately wander off the exact
+	# fixture tile, and hunger must be checked on the same individual.
+	var hunger_after: float = float((_controller.call("fauna_lookup", id) as Dictionary).get("hunger", -1.0))
 	_check("starvation_hunger_rises", hunger_after > hunger_before,
 		"%.1f -> %.1f" % [hunger_before, hunger_after])
 	_check("starvation_stops_breeding",
@@ -532,6 +585,128 @@ func _test_corruption_limits() -> void:
 	_check("graze_refuses_corrupted_cell", not corrupt_grazed, "graze returned false")
 	_check("corruption_clears_plant_food", _plant_biomass(tile) <= 0.0,
 		"biomass=%.2f" % _plant_biomass(tile))
+
+
+# --------------------------------------------------------------------------
+# 6b. movement obeys the shared Walkability/ColonyState building rule
+# --------------------------------------------------------------------------
+
+func _finish_wall(tile: Vector2i, created: Array) -> String:
+	# place_building() is the legacy instant-complete path. A finished wall is
+	# exactly what it creates, so no blueprint/material fixture is needed here.
+	var placed: Dictionary = _controller.call("place_building", "wood_wall", tile)
+	if not bool(placed.get("ok", false)):
+		return ""
+	var id: String = str(placed.get("id", ""))
+	created.append(id)
+	return id
+
+
+func _test_building_blocking() -> void:
+	var colony: Object = _controller.call("colony_object") as Object
+	var walk: Object = _controller.call("walkability_service") as Object
+	var created: Array = []
+	var origin: Vector2i = _fixture_center()
+	var animal_id: String = _id_for(origin, 71)
+	var corner_tiles: Array = [origin, origin + Vector2i(1, 0), origin + Vector2i(2, 0),
+		origin + Vector2i(0, 1), origin + Vector2i(1, 1), origin + Vector2i(2, 2)]
+
+	# The fixture chunk is land-heavy, not uniformly land. Force a known walkable
+	# 2x2 pocket so a failed step can only be caused by a building rule.
+	await _prepare_clear_chunk()
+	for t in corner_tiles:
+		_set_terrain(t as Vector2i, PlantTypesScript.TERRAIN_GRASS)
+
+	# A blueprint owns the cell but must stay passable, exactly as for colonists.
+	await _prepare_clear_chunk()
+	var wall_tile: Vector2i = origin + Vector2i(1, 0)
+	var bp: Dictionary = colony.call("place_blueprint", "wood_wall", wall_tile)
+	var bp_ok: bool = bool(bp.get("ok", false))
+	if bp_ok:
+		created.append(str(bp.get("id", "")))
+	_check("fauna_blueprint_placed", bp_ok, str(bp.get("error", "")))
+	if bp_ok:
+		_check("fauna_blueprint_stays_walkable",
+			not bool(_controller.call("fauna_tile_blocked", wall_tile)),
+			"blocked=%s" % str(_controller.call("fauna_tile_blocked", wall_tile)))
+		_controller.call("debug_set_plant", origin + Vector2i(2, 0), PlantTypesScript.WILD, 20.0, true)
+		_controller.call("debug_set_animal", origin, animal_id, FaunaTypesScript.HERBIVORE,
+			FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0)
+		await _wait_frames(2)
+		_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		var moved: Array = (_controller.call("fauna_lookup", animal_id) as Dictionary).get("pos", [])
+		_check("fauna_walks_over_blueprint",
+			moved.size() == 2 and Vector2i(int(moved[0]), int(moved[1])) == wall_tile,
+			"pos=%s" % str(moved))
+
+	# The finished wall is a real blocker, not a decoy tile in a private map.
+	await _prepare_clear_chunk()
+	if colony != null and bp_ok:
+		colony.call("remove_building", str(bp.get("id", "")))
+	if walk != null:
+		walk.call("invalidate")
+	await _wait_frames(2)
+	var wall_id: String = _finish_wall(wall_tile, created)
+	_check("fauna_finished_wall_recorded", not wall_id.is_empty(), wall_id)
+	_check("fauna_finished_wall_blocks",
+		bool(_controller.call("fauna_tile_blocked", wall_tile)),
+		"colony_blocks=%s" % str(_controller.call("tile_blocks_movement", wall_tile)))
+	if not wall_id.is_empty():
+		_controller.call("debug_set_plant", origin + Vector2i(2, 0), PlantTypesScript.WILD, 20.0, true)
+		_controller.call("debug_set_animal", origin, animal_id, FaunaTypesScript.HERBIVORE,
+			FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0)
+		var food_before: float = _plant_biomass(origin + Vector2i(2, 0))
+		await _wait_frames(2)
+		_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		var stayed: Array = (_controller.call("fauna_lookup", animal_id) as Dictionary).get("pos", [])
+		_check("fauna_finished_wall_stops_step",
+			stayed.size() == 2 and Vector2i(int(stayed[0]), int(stayed[1])) == origin
+			and absf(_plant_biomass(origin + Vector2i(2, 0)) - food_before) < 0.001,
+			"pos=%s food=%.1f" % [str(stayed), food_before])
+
+	# Two finished walls make a sealed corner. Without the diagonal gate an
+	# animal slips through the one-tile gap between them.
+	await _prepare_clear_chunk()
+	if colony != null and not wall_id.is_empty():
+		colony.call("remove_building", wall_id)
+	if walk != null:
+		walk.call("invalidate")
+	await _wait_frames(2)
+	var side_a: Vector2i = origin + Vector2i(1, 0)
+	var side_b: Vector2i = origin + Vector2i(0, 1)
+	var diagonal: Vector2i = origin + Vector2i(2, 2)
+	var id_a: String = _finish_wall(side_a, created)
+	var id_b: String = _finish_wall(side_b, created)
+	_check("fauna_corner_walls_complete", not id_a.is_empty() and not id_b.is_empty(),
+		"%s/%s" % [id_a, id_b])
+	_controller.call("debug_set_plant", diagonal, PlantTypesScript.WILD, 20.0, true)
+	_controller.call("debug_set_animal", origin, animal_id, FaunaTypesScript.HERBIVORE,
+		FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0)
+	await _wait_frames(2)
+	_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+	var corner_pos: Array = (_controller.call("fauna_lookup", animal_id) as Dictionary).get("pos", [])
+	_check("fauna_no_diagonal_corner_cut",
+		corner_pos.size() == 2 and Vector2i(int(corner_pos[0]), int(corner_pos[1])) == origin,
+		"pos=%s" % str(corner_pos))
+	# Opening one side must not keep the animal imprisoned by the other wall.
+	if colony != null and not id_a.is_empty():
+		colony.call("remove_building", id_a)
+	if walk != null:
+		walk.call("invalidate")
+	await _wait_frames(2)
+	_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+	var opened_pos: Array = (_controller.call("fauna_lookup", animal_id) as Dictionary).get("pos", [])
+	_check("fauna_moves_after_corner_opens",
+		opened_pos.size() == 2 and Vector2i(int(opened_pos[0]), int(opened_pos[1])) != origin,
+		"pos=%s blocked=%s/%s food=%.1f" % [str(opened_pos),
+			str(_controller.call("fauna_tile_blocked", side_a)),
+			str(_controller.call("fauna_tile_blocked", side_b)), _plant_biomass(diagonal)])
+
+	# Leave no blueprints or buildings for later suites.
+	if colony != null:
+		for made in created:
+			colony.call("remove_building", str(made))
+	await _wait_frames(2)
 
 
 # --------------------------------------------------------------------------
@@ -910,6 +1085,10 @@ func _test_save_load_and_slot_isolation() -> void:
 	var saved_signature: String = FaunaEcologyScript.signature(chunk)
 	var saved_biomass: float = _plant_biomass(tile)
 
+	# Pause the clock around the round trip: plant growth is a live process, and
+	# an exact biomass comparison would otherwise measure elapsed frames rather
+	# than the saved ecology state.
+	_controller.call("set_simulation_paused", true)
 	_check("slot_save_ok", bool(_controller.call("save_slot", SLOT_MAIN)),
 		str(_controller.call("last_save_error")))
 	var root: Dictionary = _read_slot_root(SLOT_MAIN)
@@ -938,6 +1117,8 @@ func _test_save_load_and_slot_isolation() -> void:
 		int(loaded.get("fauna_version", -1)) == FaunaEcologyScript.SCHEMA_VERSION
 		and not bool(loaded.get("legacy_fauna", true)),
 		"legacy_fauna=%s" % str(loaded.get("legacy_fauna")))
+	_controller.call("set_simulation_paused", false)
+	await _wait_frames(2)
 
 	# Slot isolation: a different slot has its own population, and switching must
 	# not borrow the first one's animals.
@@ -1070,31 +1251,161 @@ func _test_pause_and_no_offline_simulation() -> void:
 	_controller.call("set_simulation_paused", false)
 	await _wait_frames(2)
 
-	# A very long gap (as if the game had been closed) must not invent a history:
-	# the bounded catch-up advances age/hunger/condition and reports the slices it
-	# covered, but never simulates births, grazing or movement it did not see.
+	# A very long gap (as if the game had been closed) is paid back in bounded
+	# slices. It must never jump the cursor to `now`: that used to collapse a long
+	# unload into hunger-only aging and skipped every birth and bite. The remaining
+	# slices stay as an observable, persisted backlog.
 	var far: Object = GeneratorScript.generate(_fixture_chunk)
-	FaunaEcologyScript.baseline_animals(far, CoordsScript.SEED)
+	far.call("fauna_clear")
 	far.set("fauna_next_update", 100.0)
-	var far_count: int = FaunaEcologyScript.count(far)
+	var far_start: float = 100.0 + FaunaEcologyScript.MAX_FINE_WINDOW + 400.0
 	var far_bytes: String = FaunaEcologyScript.signature(far)
-	var far_result: Dictionary = FaunaEcologyScript.advance(far, 100.0 + FaunaEcologyScript.MAX_FINE_WINDOW + 400.0,
+	var far_result: Dictionary = FaunaEcologyScript.advance(far, far_start,
 		CoordsScript.SEED, {"seed": CoordsScript.SEED})
 	_check("offline_gap_uses_bounded_catch_up",
-		int(far_result.get("coarse_slices", 0)) > 0
-		and int(far_result.get("born", 0)) == 0
-		and int(far_result.get("moved", 0)) == 0
-		and absf(float(far_result.get("biomass_eaten", 0.0))) < 0.0001,
-		"coarse=%d born=%d moved=%d" % [int(far_result.get("coarse_slices", 0)),
-			int(far_result.get("born", 0)), int(far_result.get("moved", 0))])
+		int(far_result.get("slices", 0)) == FaunaEcologyScript.MAX_SLICES_PER_TICK
+		and int(far_result.get("coarse_slices", 0)) == 0
+		and int(far_result.get("backlog", 0)) > 0,
+		"slices=%d backlog=%d coarse=%d" % [int(far_result.get("slices", 0)),
+			int(far_result.get("backlog", 0)), int(far_result.get("coarse_slices", 0))])
 	_check("offline_gap_does_not_refill_population",
-		FaunaEcologyScript.count(far) <= far_count
-		and absf(float(far.get("fauna_next_update")) - (100.0 + FaunaEcologyScript.MAX_FINE_WINDOW + 400.0)) < 0.001,
-		"count=%d->%d cursor=%.1f" % [far_count, FaunaEcologyScript.count(far),
+		FaunaEcologyScript.count(far) == 0
+		and absf(float(far.get("fauna_next_update")) - 120.0) < 0.001,
+		"count=%d cursor=%.1f" % [FaunaEcologyScript.count(far),
 			float(far.get("fauna_next_update"))])
 	_check("offline_gap_changes_state_only_by_time",
-		FaunaEcologyScript.signature(far) != far_bytes or FaunaEcologyScript.count(far) == 0,
-		"signature moved")
+		FaunaEcologyScript.signature(far) == far_bytes
+		and float(far.get("fauna_next_update")) < far_start,
+		"empty state kept, cursor=%.1f < now=%.1f" % [float(far.get("fauna_next_update")), far_start])
+
+
+# --------------------------------------------------------------------------
+# 12b. long unload: bounded replay keeps grazing, breeding and death
+# --------------------------------------------------------------------------
+
+func _add_standalone_animal(data: Object, tile: Vector2i, ordinal: int, sex: int,
+		age: float, hunger: float) -> void:
+	data.call("fauna_append", {
+		"id": FaunaEcologyScript.animal_id(FaunaTypesScript.HERBIVORE,
+			tile.x, tile.y, 0, ordinal),
+		"species": FaunaTypesScript.HERBIVORE,
+		"sex": sex,
+		"age": age,
+		"pos": [tile.x, tile.y],
+		"hunger": hunger,
+		"condition": FaunaTypesScript.CONDITION_LIMIT,
+		"phase": FaunaTypesScript.PHASE_IDLE,
+		"breed_started": 0.0,
+		"partner": "",
+		"cooldown_until": 0.0,
+		"updated": 0.0,
+	})
+
+
+func _feed_standalone(data: Object, center: Vector2i, radius: int, biomass: float) -> void:
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var local: Vector2i = CoordsScript.world_to_local_tile(center + Vector2i(dx, dy))
+			if local.x < 0 or local.y < 0 or local.x >= CoordsScript.CHUNK_SIZE \
+					or local.y >= CoordsScript.CHUNK_SIZE:
+				continue
+			var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+			data.plant_type[idx] = PlantTypesScript.WILD
+			data.plant_biomass[idx] = biomass
+			data.plant_updated[idx] = 0.0
+
+
+func _make_unload_chunk(seed: int, center: Vector2i, fed: bool) -> Object:
+	var data: Object = GeneratorScript.generate(_fixture_chunk, seed)
+	data.call("fauna_clear")
+	data.set("fauna_next_update", 100.0)
+	if fed:
+		_feed_standalone(data, center, 3, 500.0)
+	else:
+		# A generated chunk already carries plants: a starvation fixture must
+		# remove them or it is not a starvation fixture at all.
+		for idx in PlantEcologyScript.CELL_COUNT:
+			data.plant_type[idx] = PlantTypesScript.NONE
+			data.plant_biomass[idx] = 0.0
+			data.plant_flags[idx] = 0
+			data.plant_updated[idx] = 0.0
+	_add_standalone_animal(data, center, 900701, FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0)
+	_add_standalone_animal(data, center + Vector2i(1, 0), 900702,
+		FaunaTypesScript.SEX_MALE, 1000.0, 0.0)
+	return data
+
+
+func _test_long_unload_ecology() -> void:
+	var seed: int = CoordsScript.SEED
+	var center: Vector2i = _fixture_center() + Vector2i(-4, -4)
+	var ctx: Dictionary = {"seed": seed, "terrain_at": Callable(self, "_ctx_terrain")}
+	var now: float = 500.0
+
+	# A chunk unloaded for 400 s must pay back two slices this tick and keep the
+	# rest as an explicit backlog. It must not jump its cursor to `now`.
+	var fed: Object = _make_unload_chunk(seed, center, true)
+	var biomass_before: float = 0.0
+	for idx in PlantEcologyScript.CELL_COUNT:
+		biomass_before += float(fed.plant_biomass[idx])
+	var first: Dictionary = FaunaEcologyScript.advance(fed, now, seed, ctx)
+	_check("long_unload_bounded_with_backlog",
+		int(first.get("slices", 0)) == FaunaEcologyScript.MAX_SLICES_PER_TICK
+		and int(first.get("coarse_slices", 0)) == 0
+		and int(first.get("backlog", 0)) > 0
+		and absf(float(fed.get("fauna_next_update")) - 120.0) < 0.001,
+		"slices=%d backlog=%d cursor=%.1f" % [int(first.get("slices", 0)),
+			int(first.get("backlog", 0)), float(fed.get("fauna_next_update"))])
+
+	var born: int = 0
+	var eaten: float = 0.0
+	var fed_count: int = 0
+	for _i in 40:
+		var step: Dictionary = FaunaEcologyScript.advance(fed, now, seed, ctx)
+		born += int(step.get("born", 0))
+		eaten += float(step.get("biomass_eaten", 0.0))
+		fed_count += int(step.get("fed", 0))
+	var biomass_after: float = 0.0
+	for idx in PlantEcologyScript.CELL_COUNT:
+		biomass_after += float(fed.plant_biomass[idx])
+	_check("long_unload_grazes_real_plants",
+		eaten > 0.0 and biomass_after < biomass_before - 0.001
+		and biomass_before - biomass_after >= eaten - 0.001,
+		"eaten=%.1f biomass=%.1f->%.1f" % [eaten, biomass_before, biomass_after])
+	_check("long_unload_breeds_after_gap", born > 0 and fed_count > 0,
+		"born=%d fed=%d" % [born, fed_count])
+	_check("long_unload_drains_backlog",
+		int((FaunaEcologyScript.advance(fed, now, seed, ctx)).get("backlog", 0)) == 0
+		and absf(float(fed.get("fauna_next_update")) - now) < 0.001,
+		"cursor=%.1f" % float(fed.get("fauna_next_update")))
+
+	# No food at all: the same bounded replay must still starve and reap.
+	var hungry: Object = _make_unload_chunk(seed, center, false)
+	var hungry_animals: Array = hungry.get("fauna_animals") as Array
+	(hungry_animals[0] as Dictionary)["hunger"] = 60.0
+	var died: int = 0
+	for _i in 40:
+		died += int((FaunaEcologyScript.advance(hungry, now, seed, ctx)).get("died", 0))
+	_check("long_unload_starves_without_food",
+		died > 0 and FaunaEcologyScript.count(hungry) == 0,
+		"died=%d count=%d" % [died, FaunaEcologyScript.count(hungry)])
+
+	# Same seed, same slice sequence: continuous observation and a single long
+	# unload must converge to byte-identical ecology state.
+	var continuous: Object = _make_unload_chunk(seed, center, true)
+	var replayed: Object = _make_unload_chunk(seed, center, true)
+	for i in 40:
+		FaunaEcologyScript.advance(continuous, 100.0 + float(i + 1) * FaunaEcologyScript.SLICE_SECONDS,
+			seed, ctx)
+	for _i in 40:
+		FaunaEcologyScript.advance(replayed, now, seed, ctx)
+	_check("long_unload_matches_continuous",
+		FaunaEcologyScript.signature(continuous) == FaunaEcologyScript.signature(replayed)
+		and absf(float(continuous.get("fauna_next_update"))
+			- float(replayed.get("fauna_next_update"))) < 0.001,
+		"counts=%d/%d cursor=%.1f/%.1f" % [FaunaEcologyScript.count(continuous),
+			FaunaEcologyScript.count(replayed), float(continuous.get("fauna_next_update")),
+			float(replayed.get("fauna_next_update"))])
 
 
 # --------------------------------------------------------------------------
@@ -1295,6 +1606,14 @@ func _run_migration() -> void:
 	var chunk: Object = _controller.call("debug_ecology_chunk", tile)
 	_check("migration_builds_deterministic_baseline",
 		chunk != null and FaunaEcologyScript.count(chunk) > 0, "count=%d" % (0 if chunk == null else FaunaEcologyScript.count(chunk)))
+	var migrated_mature: int = 0
+	if chunk != null:
+		for animal_v in (chunk.get("fauna_animals") as Array):
+			if FaunaEcologyScript.is_mature(animal_v as Dictionary):
+				migrated_mature += 1
+	_check("migration_baseline_stays_adult",
+		chunk != null and migrated_mature == FaunaEcologyScript.count(chunk),
+		"mature=%d count=%d" % [migrated_mature, 0 if chunk == null else FaunaEcologyScript.count(chunk)])
 	_check("migration_clock_starts_at_save_time",
 		chunk != null and absf(float(chunk.get("fauna_next_update")) - LEGACY_WORLD_TIME) < 0.001,
 		"cursor=%.1f expected=%.1f" % [0.0 if chunk == null else float(chunk.get("fauna_next_update")),

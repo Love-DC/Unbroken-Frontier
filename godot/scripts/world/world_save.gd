@@ -29,6 +29,7 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
+const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
@@ -686,6 +687,13 @@ func load_world() -> Dictionary:
 		for key in decoded.keys():
 			var fauna_chunk: Object = decoded[key]
 			FaunaEcologyScript.baseline_animals(fauna_chunk, ChunkCoordsScript.SEED)
+			# A legacy save is an already-lived world, not a newly discovered
+			# area: keep the previously confirmed migrated herd adult while the
+			# live first-observation rule starts its founders at t=0.
+			for animal_v in (fauna_chunk.get("fauna_animals") as Array):
+				var animal: Dictionary = animal_v as Dictionary
+				animal["age"] = maxf(float(animal.get("age", 0.0)),
+					FaunaTypesScript.mature_age(int(animal.get("species", 0))))
 			fauna_chunk.fauna_next_update = saved_world_time
 			fauna_chunk.ecology_dirty = true
 

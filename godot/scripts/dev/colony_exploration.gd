@@ -697,6 +697,10 @@ func _sync_navigation_bindings() -> void:
 		navigation = NavigationServiceScript.new()
 		navigation.call("configure", walkability)
 	walkability.call("configure", _streamer, _session, colony, ChunkCoordsScript.SEED)
+	# Fauna movement asks the SAME service, not a private copy of the building
+	# rules: finished buildings block, blueprints stay passable.
+	if _streamer != null and _streamer.has_method("set_fauna_blocked_query"):
+		_streamer.call("set_fauna_blocked_query", Callable(self, "fauna_tile_blocked"))
 	# SDD-03 §4: preview and commit both ask ColonyState.can_place(); giving it
 	# the shared Walkability view is what makes terrain/access legality live.
 	if colony != null and colony.has_method("set_placement_provider"):
@@ -719,6 +723,15 @@ func is_tile_walkable(world_tile: Vector2i) -> bool:
 	if walkability == null:
 		_sync_navigation_bindings()
 	return bool(walkability.call("is_walkable", world_tile))
+
+
+## True when the shared Walkability service refuses this tile. Animals use the
+## same answer as colonists, so a finished wall blocks both and a blueprint
+## blocks neither.
+func fauna_tile_blocked(world_tile: Vector2i) -> bool:
+	if walkability == null:
+		_sync_navigation_bindings()
+	return not bool(walkability.call("is_walkable", world_tile))
 
 
 func tile_walkability(world_tile: Vector2i) -> Dictionary:

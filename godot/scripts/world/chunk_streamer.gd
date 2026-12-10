@@ -122,6 +122,16 @@ var _fauna_land_failures: Dictionary = {}
 ## state (one TileMapLayer, never one Node per animal).
 var _fauna_view: Object = null
 
+## Shared Walkability/ColonyState query for fauna movement. Injected by the
+## controller because the streamer must not own a second building rule: a
+## finished building blocks, a blueprint does not, and a corner cut needs both
+## side cells clear. An absent query only affects standalone ecology callers.
+var _fauna_blocked_query: Callable = Callable()
+
+
+func set_fauna_blocked_query(query: Callable) -> void:
+	_fauna_blocked_query = query
+
 ## Ecology ticking is bounded in chunks per call, not in cells per frame. The
 ## cursor walks the active set round-robin, so a large loaded area is caught up
 ## over several ticks instead of in one long frame.
@@ -1865,6 +1875,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 	var ctx: Dictionary = {
 		"seed": CoordsScript.SEED,
 		"terrain_at": _fauna_terrain_at,
+		"blocked": _fauna_blocked,
 		"can_enter": _fauna_can_enter,
 		"plant_at": _fauna_plant_at,
 		"graze_at": _fauna_graze_at,
@@ -1890,6 +1901,15 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 	_fauna_born_total += int(result.get("born", 0))
 	_fauna_died_total += int(result.get("died", 0))
 	_fauna_biomass_eaten_total += float(result.get("biomass_eaten", 0.0))
+
+
+## Building/dynamic obstruction for fauna, delegated to the project's shared
+## Walkability service. Terrain is still checked separately by FaunaEcology,
+## so a missing/standalone query cannot make an ocean tile walkable.
+func _fauna_blocked(world_tile: Vector2i) -> bool:
+	if not (_fauna_blocked_query is Callable) or not (_fauna_blocked_query as Callable).is_valid():
+		return false
+	return bool((_fauna_blocked_query as Callable).call(world_tile))
 
 
 ## Standing terrain for one world tile: the resident chunk when there is one

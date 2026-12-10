@@ -16,9 +16,9 @@ extends RefCounted
 ## Time is stepped in fixed ecological slices. A slice is deterministic from
 ## (state, slice index, seed), so two worlds with the same state and the same
 ## world time produce the same result -- regardless of which chunk was loaded
-## first. Growth-like catch-up for a long unobserved gap is closed-form and
-## bounded (see `_coarse_catch_up`), and the number of slices it covered is
-## reported instead of being dropped silently.
+## first. A long unobserved gap is replayed in bounded slices and its remaining
+## work is kept as a persisted backlog, so grazing, breeding and death are the
+## same deterministic events they would have been in an observed chunk.
 
 const TypesScript = preload("res://scripts/world/fauna_types.gd")
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
@@ -44,10 +44,9 @@ const SLICE_SECONDS: float = 10.0
 ## Per-chunk slices one tick may run. Two slices per tick is the shipped bound;
 ## the tests use the same number, so "bounded" is measured, not asserted.
 const MAX_SLICES_PER_TICK: int = 2
-## Beyond this gap the fine-grained step is replaced by the closed-form catch-up.
-## A chunk that was unloaded for a while must not replay hundreds of slices of
-## gazing and grazing that nobody observed; the bounded equivalent is "hunger and
-## condition advanced, deaths applied, nothing invented".
+## Kept as a documented constant for older callers and evidence: a gap larger
+## than this is no longer collapsed into a closed-form jump. The same bounded
+## slice replay is used for every gap, with the remaining work kept as backlog.
 const MAX_FINE_WINDOW: float = 30.0
 
 ## Noise seed offset for the baseline distribution, distinct from terrain/ore/
@@ -162,8 +161,10 @@ static func id_hash(animal: Dictionary) -> int:
 ##
 ## Pure function of (seed, absolute coordinate): the same world always gets the
 ## same individuals with the same ids and sexes, no matter which chunk was
-## generated first. Baseline animals are established adults, which is what "the
-## world already had wildlife before the player arrived" means.
+## generated first. These are the t=0 founders, not a ready-made adult herd:
+## their age and any descendants are derived by replaying ecology slices from
+## the world origin, the same way PlantEcology/TreeEcology derive a late-seen
+## area from their own t=0 baseline.
 ##
 ## Bounded by MAX_ANIMALS_PER_CHUNK: the cell walk stops once the cap is reached,
 ## so a future tuning pass cannot turn one slice into an unbounded loop.
@@ -190,7 +191,9 @@ static func baseline_animals(data: Object, seed: int) -> int:
 			if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 1) >= density:
 				continue
 			var sex: int = TypesScript.SEX_MALE if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 2) >= 0.5 else TypesScript.SEX_FEMALE
-			var age: float = TypesScript.mature_age(TypesScript.HERBIVORE) + roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 3) * 120.0
+			# Born at the ecological origin. The deterministic history replay
+			# ages them (and may breed them) before the player ever sees them.
+			var age: float = 0.0
 			data.call("fauna_append", {
 				"id": animal_id(TypesScript.HERBIVORE, origin.x + lx, origin.y + ly, 0, 1),
 				"species": TypesScript.HERBIVORE,
@@ -235,8 +238,12 @@ static func is_simulated(data: Object) -> bool:
 	return data != null and _cursor_of(data) >= 0.0
 
 
-## First observation of a chunk: give it the deterministic baseline it is owed
-## and pin its clock to `now`. Returns how many individuals the baseline added.
+## First observation of a chunk: give it its deterministic t=0 baseline and set
+## the cursor to the ecological origin, NOT to `now`. The history owed between t=0
+## and the current world time is replayed in bounded slices by advance(); a late
+## arrival must not conjure a fully grown herd. `now` is kept in the signature
+## because both callers observe the world at that moment, but it is deliberately
+## not the cursor: the cursor names simulated time, not discovery time.
 ##
 ## This lives here, not inside `advance()`, because two callers need the same
 ## rule. `advance()` calls it on its own first observation, and a cross-chunk
@@ -248,13 +255,13 @@ static func is_simulated(data: Object) -> bool:
 ## A record that already holds individuals but has no clock (only reachable from
 ## an older payload that was written that way) keeps them: they are the
 ## population, and adding a baseline on top would breach the per-chunk bound.
-static func ensure_initialized(data: Object, now: float, seed: int) -> int:
+static func ensure_initialized(data: Object, _now: float, seed: int) -> int:
 	if data == null or is_simulated(data):
 		return 0
 	var added: int = 0
 	if count(data) == 0:
 		added = baseline_animals(data, seed)
-	data.set("fauna_next_update", maxf(0.0, now))
+	data.set("fauna_next_update", 0.0)
 	data.set("ecology_dirty", true)
 	return added
 
@@ -573,20 +580,18 @@ static func advance(data: Object, now: float, seed: int, ctx: Dictionary, max_sl
 		return stats
 	var cursor: float = _cursor_of(data)
 	if cursor < 0.0:
-		# First observation of this chunk. The population starts here and the
-		# clock starts here: an area nobody has ever seen must not have grazed
-		# its own plants for the whole history of the world, and "simulated with
-		# zero animals" is then a persisted fact, not a reason to respawn.
-		# The rule is shared with the transfer path, which may reach a chunk
-		# before its first tick ever does.
+		# First observation: the deterministic t=0 baseline, then the same bounded
+		# history replay a continuously observed chunk would have performed. The
+		# rule is shared with the transfer path, which may reach a chunk before
+		# its first tick ever does. We deliberately do NOT return here: returning
+		# would pin a late-discovered chunk to t=0 forever and starve its backlog.
 		ensure_initialized(data, now, seed)
 		stats["initialized"] = 1
-		return stats
+		cursor = 0.0
 
 	var guard: int = 0
 	while cursor + SLICE_SECONDS <= now + 0.0001 \
-			and int(stats["slices"]) < max_slices \
-			and (now - cursor) <= MAX_FINE_WINDOW + 0.0001:
+			and int(stats["slices"]) < max_slices:
 		var slice_time: float = cursor + SLICE_SECONDS
 		_step_slice(data, int(floor(cursor / SLICE_SECONDS)), slice_time, seed, ctx, stats)
 		cursor = slice_time
@@ -597,18 +602,10 @@ static func advance(data: Object, now: float, seed: int, ctx: Dictionary, max_sl
 		if guard > 4096:
 			break
 
-	if cursor + SLICE_SECONDS <= now + 0.0001:
-		# Still behind after the fine window: closed-form catch-up. It is
-		# deterministic from (state, elapsed), bounded by the individual count,
-		# and the number of slices it covered is reported -- never dropped in
-		# silence. No movement, no grazing and no births are invented for a
-		# period that was not simulated.
-		var elapsed: float = now - cursor
-		_coarse_catch_up(data, elapsed, now, seed, stats)
-		cursor = now
-		data.set("fauna_next_update", cursor)
-		data.set("ecology_dirty", true)
-
+	# Any gap left is a real backlog, not a license to invent a closed-form
+	# history. It stays in the persisted cursor and is replayed in later ticks;
+	# grazing, pairing and births therefore survive a long unload just as they
+	# would have in an observed chunk.
 	if cursor + SLICE_SECONDS <= now + 0.0001:
 		stats["backlog"] = int(floor((now - cursor) / SLICE_SECONDS))
 	return stats
@@ -885,10 +882,19 @@ static func _wander(data: Object, animal: Dictionary, slice_index: int, seed: in
 static func _try_step(data: Object, animal: Dictionary, destination: Vector2i, ctx: Dictionary, stats: Dictionary) -> bool:
 	if not _walkable(ctx, destination):
 		return false
-	if _occupied(data, destination, str(animal.get("id", ""))):
-		return false
 	var from: Vector2i = _pos_of(animal)
 	if from == destination:
+		return false
+	# No corner cutting: a diagonal step is only legal when both orthogonal
+	# cells beside it are walkable. Otherwise an animal could slip through the
+	# single-tile gap between two finished buildings (the Walkability rule).
+	var step_delta: Vector2i = destination - from
+	if step_delta.x != 0 and step_delta.y != 0:
+		if not _walkable(ctx, from + Vector2i(step_delta.x, 0)):
+			return false
+		if not _walkable(ctx, from + Vector2i(0, step_delta.y)):
+			return false
+	if _occupied(data, destination, str(animal.get("id", ""))):
 		return false
 	var chunk: Vector2i = CoordsScript.world_to_chunk(destination)
 	if chunk == data.coord:
@@ -1138,44 +1144,6 @@ static func _reap(data: Object, slice_time: float) -> void:
 	if count(data) > TypesScript.MAX_ANIMALS_PER_CHUNK:
 		# Transfers in must never push a record past the decoder's bound.
 		data.set("ecology_dirty", true)
-
-
-## Bounded closed-form catch-up for a gap that is too long to replay.
-##
-## Only the parts that can be derived from elapsed time are applied: hunger,
-## condition, deaths and cycle aborts. No movement, no grazing and no births --
-## inventing them for a period nobody observed would be an offline simulation.
-static func _coarse_catch_up(data: Object, elapsed: float, now: float, seed: int, stats: Dictionary) -> void:
-	var slices: float = elapsed / SLICE_SECONDS
-	if slices <= 0.0:
-		return
-	var animals: Array = data.get("fauna_animals")
-	for animal_v in animals:
-		var animal: Dictionary = animal_v as Dictionary
-		var species: int = int(animal.get("species", 0))
-		animal["age"] = float(animal.get("age", 0.0)) + elapsed
-		animal["updated"] = now
-		animal["hunger"] = minf(TypesScript.HUNGER_LIMIT,
-			float(animal.get("hunger", 0.0)) + TypesScript.hunger_per_slice(species) * slices)
-		var hunger: float = float(animal.get("hunger", 0.0))
-		if hunger >= TypesScript.starve_hunger(species):
-			animal["condition"] = maxf(0.0,
-				float(animal.get("condition", 1.0)) - TypesScript.condition_loss_per_slice(species) * slices)
-		elif hunger <= TypesScript.condition_gain_hunger_max(species):
-			animal["condition"] = minf(TypesScript.CONDITION_LIMIT,
-				float(animal.get("condition", 1.0)) + TypesScript.condition_gain_per_slice(species) * slices)
-		if float(animal.get("condition", 1.0)) <= 0.0:
-			animal["_dead"] = true
-			stats["died"] = int(stats["died"]) + 1
-		elif int(animal.get("phase", 0)) == TypesScript.PHASE_BREEDING and hunger > TypesScript.hunger_breed_max(species):
-			animal["_coarse_abort"] = true
-	for animal_v in animals:
-		var animal: Dictionary = animal_v as Dictionary
-		if bool(animal.get("_coarse_abort", false)):
-			animal.erase("_coarse_abort")
-			_end_cycle(data, animal, now, stats, "hunger_coarse")
-	_reap(data, now)
-	stats["coarse_slices"] = int(stats["coarse_slices"]) + int(slices)
 
 
 ## --- ordering helpers ------------------------------------------------------
