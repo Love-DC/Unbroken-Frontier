@@ -756,7 +756,7 @@ static func _try_pair(data: Object, animal: Dictionary, slice_time: float, ctx: 
 		if bool(other.get("_dead", false)):
 			continue
 		# Future arrivals are not members of this historical slice yet.
-		if float(other.get("updated", 0.0)) > slice_time + 0.0001:
+		if float(other.get("updated", 0.0)) >= slice_time - 0.0001:
 			continue
 		if int(other.get("species", 0)) != species:
 			continue
@@ -947,7 +947,7 @@ static func _occupied(data: Object, tile: Vector2i, except_id: String, slice_tim
 		var animal: Dictionary = animal_v as Dictionary
 		if bool(animal.get("_dead", false)):
 			continue
-		if float(animal.get("updated", 0.0)) > slice_time + 0.0001:
+		if float(animal.get("updated", 0.0)) >= slice_time - 0.0001:
 			continue
 		if str(animal.get("id", "")) == except_id:
 			continue
@@ -1145,7 +1145,7 @@ static func _reap(data: Object, slice_time: float) -> void:
 	for animal in kept:
 		# Do not repair a migrant's source-chunk breeding relationship while
 		# replaying destination slices that predate its arrival.
-		if float(animal.get("updated", 0.0)) > slice_time + 0.0001:
+		if float(animal.get("updated", 0.0)) >= slice_time - 0.0001:
 			continue
 		if int(animal.get("phase", 0)) != TypesScript.PHASE_BREEDING:
 			continue
