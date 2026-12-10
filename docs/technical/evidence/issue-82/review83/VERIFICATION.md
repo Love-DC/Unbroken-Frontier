@@ -1,5 +1,23 @@
 # PR #83 审查意见修复验收记录
 
+## 最新 GitHub Actions 验收（2026-12-10）
+
+| 项目 | 结果 |
+| --- | --- |
+| PR | `#83`（Draft，未合并、未转 Ready） |
+| 本次验证的分支 HEAD | `789b78af70b9e8beaeb0a13c9c4963d42d1be583` |
+| GitHub Actions run | [48611477426](https://github.com/Love-DC/Unbroken-Frontier/actions/runs/48611477426) |
+| Godot | `4.7.2.stable.official.ed1daf0bf` |
+| fauna full | **153/153 PASS** |
+| 独立进程存档读取 | **7/7 PASS** |
+| 旧存档迁移 | **13/13 PASS** |
+| Workflow conclusion | **success** |
+| 报告 artifact | [fauna-ecology-reports-48611477426](https://github.com/Love-DC/Unbroken-Frontier/actions/runs/48611477426/artifacts/16436871628) |
+
+该工作流在 PR merge ref 上运行；日志中的测试 merge SHA 为 `906f5381067ccad063889b6f754afefee0e3544a`，对应 PR 分支 HEAD `789b78af70b9e8beaeb0a13c9c4963d42d1be583`。工作流覆盖 fauna full、跨进程 persistence 和 migration 三个套件，不等同于下方历史本地 15 套件矩阵。
+
+Godot 项目导入仍输出 `power_grid.gd` 对 `BuildingTypes.power_supply()`、`power_demand()`、`is_power_conduit()` 的既有脚本解析错误；这些不属于本 PR 的 fauna 改动，目标场景及三组 fauna CI 套件仍全部成功。该独立问题未在本次 PR 中改动。
+
 ## 1. 运行点
 
 | 项目 | 值 |
@@ -34,18 +52,20 @@
 
 目标区块可以是常驻的（active/cached）但从未模拟过：`fauna_next_update == -1`。旧逻辑直接 `fauna_append()`，于是该区块第一次 `advance()` 看到非空记录，永久跳过确定性基础种群 —— “模拟过且只有一只”与“兽群真的死绝”无法区分。
 
-- 抽出共享的 `FaunaEcology.ensure_initialized(data, now, seed)`：`advance()` 与跨块落地走**同一条**首次观察规则（空记录生成基础种群 + 游标钉在 `now` + `ecology_dirty`）。
+- 抽出共享的 `FaunaEcology.ensure_initialized(data, now, seed)`：`advance()` 与跨块落地走**同一条**首次观察规则（空记录生成 t=0 基础种群 + 游标设为 `0.0` + `ecology_dirty`），随后由 `advance()` 按每 tick 最多两个 slice 回放到当前世界时间，未完成部分保留为 backlog。
 - `chunk_streamer._land_fauna_transfer()` 在追加之前先初始化目标，然后**重新检查** `MAX_ANIMALS_PER_CHUNK`；超限则以 `land_failures.destination_full` 计数并由 `_return_fauna_transfer()` 把同一个 Dictionary 放回原格、原区块，ID 与 `_from`/`pos` 一并恢复。
 - 若目标已持有个体但无游标（旧 payload 才可能出现），保留它们而不再叠加基础种群，避免破坏上限。
+- 落地时将迁入个体的 `updated` 标记为源区块离开 slice 时间之后的 `+0.001s`。目标区块回放到该边界时不会提前推进迁入动物；下一个 slice 才恢复正常模拟。
+- `_count_at()` 与 `_occupied()` 排除未来到达者，但仍计入当前 slice 已处理的本地动物；否则同 slice 的 `updated` 时间戳会把本地动物错误排除在数量上限之外，导致记录超过 24 并被严格解码拒绝。`_reap()` 也只延后处理尚未到达的迁入个体。
 - `fauna_probe()` 新增 `simulated` / `cursor` 字段，测试可以直接观察“从未模拟”这个前提，而不用从数量反推。
 
 新增断言（17 项，全部经生产 API）：`uninit_neighbour_key_after_source`、`uninit_neighbour_active`、`uninit_target_empty_and_never_simulated`、`uninit_baseline_leaves_room`、`uninit_transfer_landed`、`uninit_baseline_and_immigrant_coexist`、`uninit_cursor_initialized`、`uninit_cap_respected`、`uninit_immigrant_keeps_id`、`uninit_immigrant_inside_owner`、`uninit_source_released_identity`、`uninit_no_duplicate_identity`、`uninit_record_decodes`、`uninit_save_ok`、`uninit_slot_has_fauna_marker`、`uninit_saved_block_decodes`、`uninit_save_load_keeps_population`。实测：目标 `cursor=-1 / animals=0` → 迁入后 `count=9 = 基础 8 + 迁入 1`、游标 `603.633874666667`、上限 24 未破、源区块不再持有该 ID、全局出现次数 1，序列化/解码/写入存档/读档后完全一致。
 
-夹具刻意把目标选为 `chunk_key` 排在源之后的邻居（`1,3 → 2,3`），保证 `update_fauna_all()` 先 tick 源区块，跨块落地时目标确实仍处于 `-1`；目标半区腐化使基础种群为 8 而非满额 24，才能同时验证“基础种群存在”和“迁入成功”以及上限重检。
+夹具刻意把目标选为 `chunk_key` 排在源之后的邻居（`1,3 → 2,3`），保证 `update_fauna_all()` 先 tick 源区块，跨块落地时目标确实仍处于 `-1`；目标半区腐化使基础种群为 8 而非满额 24，才能同时验证“基础种群存在”和“迁入成功”以及上限重检。当前 CI 夹具使用成年迁入个体（age=1000、hunger=35、condition=0.8），并通过迁入历史回放测试验证：排空目标 backlog 后，迁入个体在到达前的年龄/饥饿/体况不变，本地基础种群与从 t=0 连续回放一致，下一 slice 才推进迁入个体。
 
-## 3. 实际运行结果
+## 3. 历史本地运行结果（代码 HEAD `c0ed4be31e5b9e55a0315d3b6d77de5f1b8e0888`）
 
-全部命令、每进程 exit code、stdout/stderr 都在本目录 `commands.txt` 与 `runs/`。矩阵由 `build_matrix.py` 从日志解析生成，不是手抄。
+以下为较早代码 HEAD 的本地 15 进程矩阵，保留作历史回归参考；当前 PR 接受状态以本文件顶部最新 GitHub Actions run 为准。全部命令、每进程 exit code、stdout/stderr 都在本目录 `commands.txt` 与 `runs/`。矩阵由 `build_matrix.py` 从日志解析生成，不是手抄。
 
 | 套件（运行名） | exit | 结果 | 判定 |
 | --- | ---: | --- | --- |
