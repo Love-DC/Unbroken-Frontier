@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3 uid="uid://ufcolonyworld"]
+[gd_scene load_steps=14 format=3 uid="uid://ufcolonyworld"]
 
 [ext_resource type="Script" path="res://scripts/dev/colony_exploration.gd" id="1_ctrl"]
 [ext_resource type="Script" path="res://scripts/world/chunk_view.gd" id="2_view"]
@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scripts/world/tree_view.gd" id="12_tree"]
 [ext_resource type="Script" path="res://scripts/world/item_view.gd" id="13_item"]
 [ext_resource type="Script" path="res://scripts/world/building_view.gd" id="11_building"]
+[ext_resource type="Script" path="res://scripts/world/fauna_view.gd" id="14_fauna"]
 [ext_resource type="Script" path="res://addons/maaacks_game_template/base/nodes/utilities/pause_menu_controller.gd" id="9_pause_controller"]
 [ext_resource type="PackedScene" path="res://scenes/windows/pause_menu.tscn" id="10_pause_menu"]
 
@@ -33,6 +34,9 @@ script = ExtResource("8_plant")
 
 [node name="TreeLayer" type="TileMapLayer" parent="."]
 script = ExtResource("12_tree")
+
+[node name="FaunaLayer" type="TileMapLayer" parent="."]
+script = ExtResource("14_fauna")
 
 [node name="ItemLayer" type="Node2D" parent="."]
 script = ExtResource("13_item")

@@ -5,6 +5,7 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
+const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
@@ -54,6 +55,18 @@ var plant_next_slice: float = -1.0
 ## layer only reads it, because "corrupted ground has no plants" is a rule that
 ## has to hold from the first day the plants exist.
 var corruption: PackedByteArray = PackedByteArray()
+## Issue #82 wild herbivore channel. Sparse individual records that live on the
+## chunk that currently owns them (the record's position is always inside this
+## chunk -- the strict decoder refuses anything else, so a split ownership bug
+## fails loudly instead of drifting). Like the plant layer, it is ambient world
+## state: persisted through the sparse ecology record, never through `modified`.
+var fauna_animals: Array[Dictionary] = []
+## World time of the next fauna slice. -1 means "this chunk has never been
+## simulated", which is what a freshly generated chunk starts as. A value >= 0
+## with an empty array is a persisted fact -- "the ecology ran here and there
+## are no animals" -- and is exactly what stops a reload from respawning a
+## population that died out.
+var fauna_next_update: float = -1.0
 ## Issue #34-A tree overlay. Four parallel channels, one entry per cell, same
 ## determinism/slot-isolation rules as the plant layer. `tree_id == 0` means no
 ## tree: a felled individual leaves no stump, no roots and no clock behind, so a
@@ -765,7 +778,7 @@ func serialize_v3_compat() -> Dictionary:
 	record.erase("item_next_ordinal")
 	record["ground_ore_ids_b64"] = Marshalls.raw_to_base64(ground_ore_ids)
 	record["ground_ore_counts_b64"] = Marshalls.raw_to_base64(ground_ore_counts)
-	return TreeEcologyScript.strip_tree_channel(record)
+	return FaunaEcologyScript.strip_fauna_channel(TreeEcologyScript.strip_tree_channel(record))
 
 
 ## Sparse record for a chunk that has no terrain edit: only the ecology payload
@@ -894,7 +907,53 @@ func reset_ecology() -> void:
 	tree_updated.fill(0.0)
 	tree_next_slice = -1.0
 	plant_next_slice = -1.0
+	reset_fauna()
 	ecology_dirty = false
+
+
+## --- Issue #82 wild herbivore channel ---------------------------------------
+
+## Clear the fauna channel only. Used when a pre-fauna record is migrated: it
+## must end up with "never simulated here" rather than inheriting whatever this
+## instance happened to carry, and WorldSave then builds the deterministic
+## baseline exactly once.
+func reset_fauna() -> void:
+	fauna_animals.clear()
+	fauna_next_update = -1.0
+
+
+## Mutate the fauna record through the property, never through a local copy: a
+## `var animals: Array = data.get("fauna_animals")` conversion would append to a
+## detached array and silently lose the individual.
+func fauna_append(animal: Dictionary) -> void:
+	fauna_animals.append(animal)
+
+
+func fauna_clear() -> void:
+	fauna_animals.clear()
+
+
+func fauna_set(animals: Array[Dictionary]) -> void:
+	fauna_animals = animals
+
+
+func fauna_has_id(id: String) -> bool:
+	for animal in fauna_animals:
+		if str(animal.get("id", "")) == id:
+			return true
+	return false
+
+
+func fauna_count() -> int:
+	return fauna_animals.size()
+
+
+## True when this chunk has already run the fauna ecology at least once. The
+## distinction matters: "simulated, zero animals" is a persisted fact that must
+## survive a reload, while "never simulated" is the only state allowed to grow a
+## baseline population.
+func fauna_simulated() -> bool:
+	return fauna_next_update >= 0.0
 
 
 ## Sparse payload: only cells that hold a plant or corruption are written, so a
@@ -920,6 +979,11 @@ func serialize_ecology() -> Dictionary:
 		"tree_version": TreeTypesScript.SCHEMA_VERSION,
 		"tree_cursor": tree_next_slice,
 		"trees": TreeEcologyScript.serialize_trees(self),
+		# Issue #82 fauna sub-channel. It rides inside the ecology payload for the
+		# same reason trees do: the sparse ecology-only record and the dirty-flag
+		# bookkeeping already cover it, so animals are persisted without a second
+		# persistence path that could disagree with the plant one.
+		"fauna": FaunaEcologyScript.serialize(self),
 	}
 
 
@@ -948,7 +1012,8 @@ func serialize_ecology() -> Dictionary:
 ## exactly the format its root declares; a mixed file is refused instead of being
 ## silently reinterpreted.
 func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
-		saved_world_time: float = -1.0, root_tree_version: int = 0) -> bool:
+		saved_world_time: float = -1.0, root_tree_version: int = 0,
+		legacy_fauna: Variant = null, origin: Variant = null) -> bool:
 	if not (record is Dictionary):
 		return false
 	var payload: Dictionary = record as Dictionary
@@ -1028,6 +1093,33 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 				return false
 			tree_cursor = TreeEcologyScript.legacy_cursor(payload.get("trees"), saved_world_time)
 	elif has_tree_cursor:
+		return false
+
+	# Issue #82 fauna sub-channel: one key, all-or-nothing, coupled to the root
+	# `fauna_version` marker exactly like trees. Stage the decoded population
+	# first so a rejected block cannot leave this chunk carrying half a herd.
+	var chunk_origin: Vector2i
+	if origin is Vector2i:
+		chunk_origin = origin as Vector2i
+	else:
+		chunk_origin = coord
+	var has_fauna: bool = payload.has("fauna")
+	if legacy_fauna is bool and bool(legacy_fauna) and has_fauna:
+		# A pre-fauna root means the file predates the animal channel: its
+		# records cannot carry one. Accepting it here would let a file with a
+		# stripped root marker silently resurrect a population that died out.
+		return false
+	var staged_fauna: Variant = null
+	var carries_fauna: bool = false
+	if has_fauna:
+		staged_fauna = FaunaEcologyScript.decode(payload.get("fauna"), chunk_origin)
+		if not (staged_fauna is Dictionary):
+			return false
+		carries_fauna = true
+	elif legacy_fauna is bool and not bool(legacy_fauna):
+		# A current root owes every chunk record the fauna block. A missing one
+		# is a broken save, never an excuse to re-seed a world that was saved
+		# with animals -- that is precisely how a wiped-out valley repopulates.
 		return false
 
 	var raw_next: Variant = payload.get("next_slice", -1.0)
@@ -1125,6 +1217,15 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	plant_updated = updated
 	corruption = corrupted
 	plant_next_slice = next_slice
+	if carries_fauna:
+		var staged: Dictionary = staged_fauna as Dictionary
+		var rows: Array[Dictionary] = []
+		for entry in (staged.get("animals", []) as Array):
+			rows.append(entry as Dictionary)
+		fauna_animals = rows
+		fauna_next_update = float(staged.get("next_update", -1.0))
+	else:
+		reset_fauna()
 	return true
 
 
@@ -1182,7 +1283,7 @@ static func coord_from_record(record: Variant) -> Variant:
 ## is migrated into `m:` stacks. Carrying both is refused.
 func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool = true,
 		legacy_trees: Variant = null, saved_world_time: float = -1.0,
-		root_tree_version: int = 0) -> bool:
+		root_tree_version: int = 0, legacy_fauna: Variant = null) -> bool:
 	if not (data is Dictionary):
 		return false
 	var record: Dictionary = data as Dictionary
@@ -1304,7 +1405,8 @@ func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool 
 	# before the plant layer existed).
 	if record.has("ecology"):
 		if not deserialize_ecology(record.get("ecology"), legacy_trees,
-				saved_world_time, root_tree_version):
+				saved_world_time, root_tree_version, legacy_fauna,
+				Vector2i(int(pair[0]), int(pair[1]))):
 			return false
 	elif with_ecology:
 		return false
