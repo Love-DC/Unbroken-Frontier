@@ -412,6 +412,17 @@ func _run_hud_checks() -> void:
 	_controller.call("colony_object").call("deliver_material", site,
 		ItemTypesScript.ID_WOOD_LOG, 2)
 	_controller.call("set_work_priority", CARRIER, WorkSettingsScript.JOB_CONSTRUCTION, 1)
+	var automatic_approach: bool = await _wait_until(func() -> bool:
+		var row: Dictionary = _work_row(CARRIER)
+		return str(row.get("state", "")) == "moving to work" and str(row.get("job", "")) == "build"
+	, 300)
+	_hud.call("refresh_now")
+	var automatic_text: String = str(_hud.call("visible_text"))
+	_check("issue50_automatic_work_move_keeps_job",
+		automatic_approach and automatic_text.contains("Building Wood Wall")
+		and not automatic_text.contains("Walking"),
+		"state=%s" % str(_work_row(CARRIER)))
+	await _shot("issue50_automatic_work_moving")
 	var building: bool = await _wait_until(func() -> bool:
 		return float(_controller.call("building_construction_fraction", site)) > 0.1, 1800)
 	_hud.call("refresh_now")
