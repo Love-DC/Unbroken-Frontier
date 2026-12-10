@@ -981,6 +981,12 @@ func _test_migrant_history_replay() -> void:
 			continuous.corruption[idx] = 1
 	var baseline_count: int = FaunaEcologyScript.ensure_initialized(target, 600.0, seed)
 	FaunaEcologyScript.ensure_initialized(continuous, 0.0, seed)
+	var initial_target_signature: String = FaunaEcologyScript.signature(target)
+	var initial_continuous_signature: String = FaunaEcologyScript.signature(continuous)
+	_check("migrant_native_baselines_start_equal",
+		initial_target_signature == initial_continuous_signature,
+		"target=%s continuous=%s" % [initial_target_signature.substr(0, 12),
+			initial_continuous_signature.substr(0, 12)])
 	_check("migrant_fixture_has_native_baseline",
 		baseline_count > 0 and baseline_count < FaunaTypesScript.MAX_ANIMALS_PER_CHUNK,
 		"baseline=%d" % baseline_count)
@@ -1034,10 +1040,28 @@ func _test_migrant_history_replay() -> void:
 	var native_signature: String = FaunaEcologyScript.signature(target)
 	target.set("fauna_animals", all_animals)
 	var continuous_signature: String = FaunaEcologyScript.signature(continuous)
+	var target_by_id: Dictionary = {}
+	for animal_v in native_animals:
+		var native_animal: Dictionary = animal_v as Dictionary
+		target_by_id[str(native_animal.get("id", ""))] = native_animal
+	var first_difference: String = ""
+	for animal_v in (continuous.get("fauna_animals") as Array):
+		var expected_animal: Dictionary = animal_v as Dictionary
+		var expected_id: String = str(expected_animal.get("id", ""))
+		if not target_by_id.has(expected_id):
+			first_difference = "missing " + expected_id
+			break
+		var actual_animal: Dictionary = target_by_id[expected_id] as Dictionary
+		if str(actual_animal) != str(expected_animal):
+			first_difference = "%s target=%s continuous=%s" % [
+				expected_id, str(actual_animal), str(expected_animal)]
+			break
 	_check("migrant_does_not_change_native_baseline_replay",
 		native_signature == continuous_signature,
-		"native=%s continuous=%s" % [native_signature.substr(0, 12),
-			continuous_signature.substr(0, 12)])
+		"native=%s continuous=%s counts=%d/%d first=%s" % [
+			native_signature.substr(0, 12), continuous_signature.substr(0, 12),
+			native_animals.size(), (continuous.get("fauna_animals") as Array).size(),
+			first_difference])
 
 	FaunaEcologyScript.advance(target, arrival + FaunaEcologyScript.SLICE_SECONDS, seed, ctx)
 	landed = _find_animal_in_chunk(target, migrant_id)
