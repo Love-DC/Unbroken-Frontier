@@ -430,6 +430,7 @@ func _test_fauna_historic_plant_read() -> void:
 	shadow.plant_biomass[idx] = historical_biomass
 	shadow.plant_flags[idx] = PlantTypesScript.FLAG_ROOTS
 	shadow.plant_updated[idx] = 0.0
+	shadow.corruption[idx] = 0
 	view.call("begin_tick", MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK + 1)
 
 	var saved_animals: Array = (data.get("fauna_animals") as Array).duplicate(true)
@@ -442,6 +443,10 @@ func _test_fauna_historic_plant_read() -> void:
 	var saved_corruption: PackedByteArray = (data.corruption as PackedByteArray).duplicate()
 	var saved_dirty: bool = bool(data.get("ecology_dirty"))
 	var saved_modified: bool = bool(data.get("modified"))
+	var saved_fauna_slices: int = int(streamer.get("_fauna_slices_total"))
+	var saved_fauna_born: int = int(streamer.get("_fauna_born_total"))
+	var saved_fauna_died: int = int(streamer.get("_fauna_died_total"))
+	var saved_fauna_biomass_eaten: float = float(streamer.get("_fauna_biomass_eaten_total"))
 
 	data.call("fauna_clear")
 	data.set("fauna_next_update", 0.0)
@@ -507,7 +512,12 @@ func _test_fauna_historic_plant_read() -> void:
 	data.plant_next_slice = saved_plant_cursor
 	data.set("ecology_dirty", saved_dirty)
 	data.set("modified", saved_modified)
+	streamer.set("_fauna_slices_total", saved_fauna_slices)
+	streamer.set("_fauna_born_total", saved_fauna_born)
+	streamer.set("_fauna_died_total", saved_fauna_died)
+	streamer.set("_fauna_biomass_eaten_total", saved_fauna_biomass_eaten)
 	(streamer.get("_fauna_history_by_chunk") as Dictionary).erase(owner_key)
+	streamer.call("refresh_plant_tile", tile)
 
 
 # --------------------------------------------------------------------------
