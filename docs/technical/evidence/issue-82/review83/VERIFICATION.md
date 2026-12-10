@@ -118,3 +118,18 @@ Godot 项目导入仍输出 `power_grid.gd` 对 `BuildingTypes.power_supply()`�
 - `runs/*.stdout.log` / `*.stderr.log` / `*.exit`
 
 复现：`bash run_review83.sh`；`python build_matrix.py` 从日志重建矩阵。
+
+## Follow-up verification — fauna save cursor bound to saved world time
+
+- Tested PR branch HEAD: `5ee9e0e063414081b0961cff622be51f53a40a19`
+- GitHub Actions run: [48615854285 — success](https://github.com/Love-DC/Unbroken-Frontier/actions/runs/48615854285)
+- Pull-request merge ref used by runner: `1020bc25dab69c9dc5546cabc744a5282b79a103`
+- Godot: `4.7.2.stable.official.ed1daf0bf`
+- Fauna full: **154/154 PASS**
+- Fresh-process persistence read: **7/7 PASS**
+- Legacy migration: **13/13 PASS**
+- Artifact: [fauna-ecology-reports-48615854285](https://github.com/Love-DC/Unbroken-Frontier/actions/runs/48615854285/artifacts/16437422738)
+
+This run includes the new malformed-save regression: a fauna cursor at 40 seconds is rejected when the save's `saved_world_time` is 30 seconds. `ChunkData.deserialize_ecology()` now passes the save clock into `FaunaEcology.decode()`, which rejects a non-negative fauna cursor beyond that clock (with a 0.0001-second tolerance).
+
+This is targeted fauna/persistence/migration CI only. It does not resolve the separate migrant-to-ahead-destination or fauna-versus-plant-history findings, and it does not replace the required current-HEAD broad regression and real GUI evidence.
