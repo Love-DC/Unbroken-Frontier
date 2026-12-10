@@ -399,7 +399,7 @@ static func strip_fauna_channel(record: Dictionary) -> Dictionary:
 ## float}`, or null when the payload is not a legal fauna block. Callers stage it
 ## and only then write it, so a rejected payload never leaves a half-written
 ## chunk behind.
-static func decode(record: Variant, origin: Vector2i) -> Variant:
+static func decode(record: Variant, origin: Vector2i, saved_world_time: float = -1.0) -> Variant:
 	if not (record is Dictionary):
 		return null
 	var payload: Dictionary = record as Dictionary
@@ -436,6 +436,12 @@ static func decode(record: Variant, origin: Vector2i) -> Variant:
 		return null
 	var next_update: float = float(raw_next)
 	if not is_finite(next_update) or next_update < -1.0:
+		return null
+	# A persisted ecology cursor cannot claim simulation beyond the world's
+	# saved clock. Otherwise a corrupt/future cursor silently freezes this
+	# chunk until world time catches up.
+	if next_update >= 0.0 and is_finite(saved_world_time) and saved_world_time >= 0.0 \
+			and next_update > saved_world_time + 0.0001:
 		return null
 	var raw: Variant = payload.get("animals", null)
 	if not (raw is Array):
