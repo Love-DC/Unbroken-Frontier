@@ -710,8 +710,9 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 		pos.size() == 2 and CoordsScript.world_to_chunk(
 			Vector2i(int(pos[0]), int(pos[1]))) == neighbour, str(pos))
 	var source_after: Object = _controller.call("debug_ecology_chunk", border_tile)
-	_check("uninit_source_released_identity",
-		_find_animal_in_chunk(source_after, id).is_empty(), "source still holds the id")
+	var source_clear: bool = _find_animal_in_chunk(source_after, id).is_empty()
+	_check("uninit_source_released_identity", source_clear,
+		"source clear" if source_clear else "source still holds the id")
 	var occurrences: int = 0
 	for animal_v in (_controller.call("fauna_population") as Array):
 		if str((animal_v as Dictionary).get("id", "")) == id:
