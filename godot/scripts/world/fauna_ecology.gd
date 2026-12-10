@@ -239,7 +239,9 @@ static func _count_at(data: Object, slice_time: float) -> int:
 		var animal: Dictionary = animal_v as Dictionary
 		if bool(animal.get("_dead", false)) or bool(animal.get("_leaving", false)):
 			continue
-		if float(animal.get("updated", 0.0)) >= slice_time - 0.0001:
+		# Individuals already processed in this slice remain part of its
+		# population. Only arrivals from a later slice are excluded.
+		if float(animal.get("updated", 0.0)) > slice_time + 0.0001:
 			continue
 		total += 1
 	return total
@@ -961,7 +963,8 @@ static func _occupied(data: Object, tile: Vector2i, except_id: String, slice_tim
 		var animal: Dictionary = animal_v as Dictionary
 		if bool(animal.get("_dead", false)):
 			continue
-		if float(animal.get("updated", 0.0)) >= slice_time - 0.0001:
+		# Same-slice occupants count; a future-arriving migrant does not.
+		if float(animal.get("updated", 0.0)) > slice_time + 0.0001:
 			continue
 		if str(animal.get("id", "")) == except_id:
 			continue
@@ -1159,7 +1162,9 @@ static func _reap(data: Object, slice_time: float) -> void:
 	for animal in kept:
 		# Do not repair a migrant's source-chunk breeding relationship while
 		# replaying destination slices that predate its arrival.
-		if float(animal.get("updated", 0.0)) >= slice_time - 0.0001:
+		# Only a migrant whose arrival is still in the future is deferred.
+		# Native animals processed in this slice still receive pair repair.
+		if float(animal.get("updated", 0.0)) > slice_time + 0.0001:
 			continue
 		if int(animal.get("phase", 0)) != TypesScript.PHASE_BREEDING:
 			continue
