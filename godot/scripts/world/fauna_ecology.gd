@@ -673,7 +673,7 @@ static func _step_idle(data: Object, animal: Dictionary, slice_index: int, slice
 	var species: int = int(animal.get("species", 0))
 	animal["hunger"] = minf(TypesScript.HUNGER_LIMIT, float(animal.get("hunger", 0.0)) + TypesScript.hunger_per_slice(species))
 	var pos: Vector2i = _pos_of(animal)
-	var food: Dictionary = _find_food(data, pos, species, ctx)
+	var food: Dictionary = _find_food(data, pos, species, ctx, slice_time)
 	if not food.is_empty():
 		var target: Vector2i = food["world"] as Vector2i
 		if _chebyshev(pos, target) <= 1:
@@ -704,7 +704,7 @@ static func _step_breeding(data: Object, animal: Dictionary, slice_time: float, 
 	var species: int = int(animal.get("species", 0))
 	animal["hunger"] = minf(TypesScript.HUNGER_LIMIT, float(animal.get("hunger", 0.0)) + TypesScript.hunger_per_slice(species))
 	var pos: Vector2i = _pos_of(animal)
-	var food: Dictionary = _find_food(data, pos, species, ctx)
+	var food: Dictionary = _find_food(data, pos, species, ctx, slice_time)
 	if not food.is_empty() and _chebyshev(pos, food["world"] as Vector2i) <= 1:
 		if _graze(data, food["world"] as Vector2i, species, slice_time, ctx):
 			animal["hunger"] = maxf(0.0, float(animal.get("hunger", 0.0)) - TypesScript.bite_relief(species))
@@ -720,7 +720,7 @@ static func _step_breeding(data: Object, animal: Dictionary, slice_time: float, 
 	if slice_time - started < TypesScript.gestation(species) - 0.0001:
 		return
 	# Cycle complete: it must still be legal right now, not only when it began.
-	if _local_food(data, pos, species, ctx) < TypesScript.birth_food_min(species):
+	if _local_food(data, pos, species, ctx, slice_time) < TypesScript.birth_food_min(species):
 		_end_cycle(data, animal, slice_time, stats, "food")
 		return
 	var birth_cell: Vector2i = _birth_cell(data, pos, slice_index_of(slice_time), slice_time, seed, animal)
@@ -765,7 +765,7 @@ static func _try_pair(data: Object, animal: Dictionary, slice_time: float, ctx: 
 	if float(animal.get("condition", 0.0)) < TypesScript.condition_breed_min(species):
 		return
 	var pos: Vector2i = _pos_of(animal)
-	if _local_food(data, pos, species, ctx) < TypesScript.birth_food_min(species):
+	if _local_food(data, pos, species, ctx, slice_time) < TypesScript.birth_food_min(species):
 		return
 	var best: Dictionary = {}
 	var best_distance: int = 0
@@ -1012,7 +1012,14 @@ static func _sign(value: int) -> int:
 ## that owns the cell is the only writer; this is a read. A border is not a wall,
 ## so the search window is world-space and may cover a neighbour -- `plant_at`
 ## supplies those cells from their own record (or their deterministic baseline).
-static func _plant_at(data: Object, ctx: Dictionary, tile: Vector2i) -> Dictionary:
+static func _plant_at(data: Object, ctx: Dictionary, tile: Vector2i,
+		slice_time: float = -1.0) -> Dictionary:
+	var timed_call: Variant = ctx.get("plant_at_at_time", null)
+	if timed_call is Callable and (timed_call as Callable).is_valid() and slice_time >= 0.0:
+		var timed_info: Variant = (timed_call as Callable).call(tile, slice_time)
+		if timed_info is Dictionary:
+			return timed_info as Dictionary
+		return {}
 	var call_v: Variant = ctx.get("plant_at", null)
 	if call_v is Callable and (call_v as Callable).is_valid():
 		var info: Variant = (call_v as Callable).call(tile)
@@ -1036,7 +1043,8 @@ static func _plant_at(data: Object, ctx: Dictionary, tile: Vector2i) -> Dictiona
 ## Deterministic: Chebyshev distance first, stable world coordinate second -- so
 ## the same world state always feeds the same cell, no matter which chunk happens
 ## to be resident or in which order the scan visited it.
-static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionary) -> Dictionary:
+static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionary,
+		slice_time: float = -1.0) -> Dictionary:
 	var radius: int = TypesScript.activity_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
 	var best: Dictionary = {}
@@ -1044,7 +1052,7 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var tile := Vector2i(pos.x + dx, pos.y + dy)
-			var info: Dictionary = _plant_at(data, ctx, tile)
+			var info: Dictionary = _plant_at(data, ctx, tile, slice_time)
 			if info.is_empty():
 				continue
 			if bool(info.get("corrupted", false)):
@@ -1070,13 +1078,14 @@ static func _world_before(a: Vector2i, b: Vector2i) -> bool:
 
 ## Total biomass available around a cell, used as the "local food is sufficient"
 ## gate for breeding. Bounded by the radius square, not by the chunk.
-static func _local_food(data: Object, pos: Vector2i, species: int, ctx: Dictionary) -> float:
+static func _local_food(data: Object, pos: Vector2i, species: int, ctx: Dictionary,
+		slice_time: float = -1.0) -> float:
 	var radius: int = TypesScript.birth_food_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
 	var total: float = 0.0
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
-			var info: Dictionary = _plant_at(data, ctx, Vector2i(pos.x + dx, pos.y + dy))
+			var info: Dictionary = _plant_at(data, ctx, Vector2i(pos.x + dx, pos.y + dy), slice_time)
 			if info.is_empty() or bool(info.get("corrupted", false)):
 				continue
 			var biomass: float = float(info.get("biomass", 0.0))
@@ -1105,7 +1114,7 @@ static func _graze(data: Object, world_tile: Vector2i, species: int, slice_time:
 		data.plant_biomass[idx] = maxf(0.0, biomass - bite)
 		# Roots survive grazing, so the recovery clock restarts from this moment
 		# -- the same rule a partial harvest follows.
-		data.plant_updated[idx] = slice_time
+		data.plant_updated[idx] = maxf(float(data.plant_updated[idx]), slice_time)
 		data.set("ecology_dirty", true)
 		return true
 	# Outside this chunk: the owner of that cell performs the single atomic

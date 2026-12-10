@@ -135,7 +135,7 @@ func cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 		return _empty_cell()
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
-	return _cell_of(data, idx)
+	return _cell_of_at_time(data, idx, at_time)
 
 
 ## Snapshot of one replayed chunk, used by determinism tests that compare more
@@ -190,12 +190,18 @@ func _baseline_cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 	return {"species": species, "biomass": biomass, "corrupted": false}
 
 
-func _cell_of(chunk: Object, idx: int) -> Dictionary:
-	return {
-		"species": int(chunk.plant_type[idx]),
-		"biomass": float(chunk.plant_biomass[idx]),
-		"corrupted": int(chunk.corruption[idx]) != 0,
-	}
+func _cell_of_at_time(chunk: Object, idx: int, at_time: float) -> Dictionary:
+	var species: int = int(chunk.plant_type[idx])
+	var corrupted: bool = int(chunk.corruption[idx]) != 0
+	if species == TypesScript.NONE or corrupted:
+		return _empty_cell()
+	var biomass: float = float(chunk.plant_biomass[idx])
+	if (int(chunk.plant_flags[idx]) & TypesScript.FLAG_ROOTS) != 0:
+		var elapsed: float = at_time - float(chunk.plant_updated[idx])
+		if elapsed > 0.0 and biomass < TypesScript.max_biomass(species):
+			biomass = minf(TypesScript.max_biomass(species),
+				biomass + TypesScript.regrow_rate(species) * elapsed)
+	return {"species": species, "biomass": biomass, "corrupted": false}
 
 
 func _empty_cell() -> Dictionary:

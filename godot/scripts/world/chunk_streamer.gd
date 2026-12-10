@@ -165,6 +165,10 @@ var _ecology_history: Object = null
 ## key -> {"view": PlantHistoryView, "owner": ChunkData}. One persistent view
 ## per target chunk, dropped when that chunk is unloaded or replaced.
 var _ecology_history_by_chunk: Dictionary = {}
+## Fauna (10s slices) reads a plant history that can lag independently from the
+## live 20s plant spread channel. This view is derived/read-only, never a second
+## authoritative plant inventory.
+var _fauna_history_by_chunk: Dictionary = {}
 var _ecology_history_created_total: int = 0
 var _ecology_history_budget_deferred_total: int = 0
 ## Tree equivalents. A tree replay view is time-aware for the same reason the
@@ -1280,6 +1284,9 @@ func _prune_ecology_history() -> void:
 	for key in _ecology_history_by_chunk.keys():
 		if not _active.has(str(key)):
 			_ecology_history_by_chunk.erase(str(key))
+	for key in _fauna_history_by_chunk.keys():
+		if not _active.has(str(key)):
+			_fauna_history_by_chunk.erase(str(key))
 	# A tree replay view belongs to the chunk object that owned it; once that
 	# chunk is no longer resident the view must go too, otherwise the shadow
 	# baselines of a whole explored map would stay alive.
@@ -1699,6 +1706,72 @@ func _prepare_ecology_history(data: Object, target_cursor: float) -> Object:
 	return view
 
 
+## One deterministic 3x3 replay view per active fauna owner. The view contains
+## baseline + natural spread only; consumption still mutates the live owner's
+## single plant array through _fauna_graze_at().
+func _prepare_fauna_history(data: Object, target_cursor: float) -> Object:
+	var key: String = CoordsScript.chunk_key(data.coord)
+	var entry_v: Variant = _fauna_history_by_chunk.get(key, null)
+	if entry_v != null:
+		var entry: Dictionary = entry_v as Dictionary
+		var old_view: Object = entry.get("view", null) as Object
+		if entry.get("owner", null) == data and old_view != null \
+				and float(old_view.call("clock")) <= target_cursor + 0.0001:
+			return old_view
+		_fauna_history_by_chunk.erase(key)
+	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			view.call("add_chunk", _ecology_origin_for(data.coord + Vector2i(dx, dy)))
+	_fauna_history_by_chunk[key] = {"view": view, "owner": data}
+	return view
+
+
+## A cell at fauna slice time. If the live plant channel is from the current
+## tick and not ahead of this slice, it includes current player/world changes.
+## Otherwise the fauna owner's replay view prevents reading future plant growth.
+func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
+		owner_data: Object, tick_world_time: float) -> Dictionary:
+	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var key: String = CoordsScript.chunk_key(chunk)
+	var data_v: Variant = _active.get(key, null)
+	if data_v == null:
+		data_v = _cached.get(key, null)
+	if data_v != null:
+		var live: Object = data_v as Object
+		var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+		var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+		var expected_cursor: float = floor(
+			at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
+		var live_cursor: float = float(live.get("plant_next_slice"))
+		if idx >= 0 and idx < CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE \
+				and at_time >= tick_world_time - 0.0001 \
+				and absf(live_cursor - expected_cursor) <= 0.0001 \
+				and float(live.plant_updated[idx]) <= at_time + 0.0001:
+			return _fauna_live_plant_cell_at(live, idx, at_time)
+	var owner_key: String = CoordsScript.chunk_key(owner_data.coord)
+	var entry_v: Variant = _fauna_history_by_chunk.get(owner_key, null)
+	if entry_v is Dictionary:
+		var view: Object = (entry_v as Dictionary).get("view", null) as Object
+		if view != null:
+			return view.call("cell_at", world_tile, at_time) as Dictionary
+	return {}
+
+
+func _fauna_live_plant_cell_at(data: Object, idx: int, at_time: float) -> Dictionary:
+	var species: int = int(data.plant_type[idx])
+	var corrupted: bool = int(data.corruption[idx]) != 0
+	if species == PlantTypesScript.NONE or corrupted:
+		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": corrupted}
+	var biomass: float = float(data.plant_biomass[idx])
+	if (int(data.plant_flags[idx]) & PlantTypesScript.FLAG_ROOTS) != 0:
+		var elapsed: float = at_time - float(data.plant_updated[idx])
+		if elapsed > 0.0 and biomass < PlantTypesScript.max_biomass(species):
+			biomass = minf(PlantTypesScript.max_biomass(species),
+				biomass + PlantTypesScript.regrow_rate(species) * elapsed)
+	return {"species": species, "biomass": biomass, "corrupted": false}
+
+
 func _ecology_origin_for(coord: Vector2i) -> Object:
 	var key: String = CoordsScript.chunk_key(coord)
 	var baseline_v: Variant = _ecology_baseline_cache.get(key, null)
@@ -1890,6 +1963,24 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 			stats["backlog"] = int(stats.get("backlog", 0)) + int(floor(
 				(world_time - held_cursor) / FaunaEcologyScript.SLICE_SECONDS))
 		return
+	var raw_fauna_cursor: float = float(data.get("fauna_next_update"))
+	var fauna_cursor: float = maxf(0.0, raw_fauna_cursor)
+	var history_cursor: float = floor(
+		fauna_cursor / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
+	var fauna_history: Object = null
+	if FaunaEcologyScript.count(data) > 0 or raw_fauna_cursor < 0.0:
+		fauna_history = _prepare_fauna_history(data, history_cursor)
+		# Two fauna slices can cross at most one new 20s plant boundary. Reserve
+		# one extra history slice after any bounded cursor warm-up.
+		fauna_history.call("begin_tick", MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK + 1)
+		if float(fauna_history.call("clock")) + 0.0001 < history_cursor:
+			fauna_history.call("advance_to", history_cursor, MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK)
+			if float(fauna_history.call("clock")) + 0.0001 < history_cursor:
+				stats["chunks"] = int(stats.get("chunks", 0)) + 1
+				stats["animals"] = int(stats.get("animals", 0)) + FaunaEcologyScript.count(data)
+				stats["history_budget_deferred"] = int(stats.get("history_budget_deferred", 0)) + 1
+				stats["backlog"] = int(stats.get("backlog", 0)) + 1
+				return
 	var ctx: Dictionary = {
 		"seed": CoordsScript.SEED,
 		"terrain_at": _fauna_terrain_at,
@@ -1897,6 +1988,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"can_enter": _fauna_can_enter,
 		"can_enter_at_time": _fauna_can_enter_at_time,
 		"plant_at": _fauna_plant_at,
+		"plant_at_at_time": Callable(self, "_fauna_plant_at_at_time").bind(data, world_time),
 		"graze_at": _fauna_graze_at,
 	}
 	var result: Dictionary = FaunaEcologyScript.advance(
@@ -2013,7 +2105,7 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float) -> bo
 	if biomass < bite:
 		return false
 	data.plant_biomass[idx] = maxf(0.0, biomass - bite)
-	data.plant_updated[idx] = slice_time
+	data.plant_updated[idx] = maxf(float(data.plant_updated[idx]), slice_time)
 	data.set("ecology_dirty", true)
 	if _plant_view != null and _plant_view.has_method("refresh_tile"):
 		_plant_view.call("refresh_tile", world_tile)
