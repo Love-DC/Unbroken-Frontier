@@ -1107,7 +1107,7 @@ func _test_migrant_ahead_destination() -> void:
 	var direction: int = 1 if target_chunk.x > source_chunk.x else -1
 	var border_tile: Vector2i = source_origin + Vector2i(31 if direction > 0 else 0, 16)
 	var across_tile: Vector2i = border_tile + Vector2i(direction, 0)
-	var food_tile: Vector2i = across_tile + Vector2i(direction * 5, 0)
+	var food_tile: Vector2i = across_tile + Vector2i(direction * 2, 0)
 	var native_tile: Vector2i = target_origin + Vector2i(20, 20)
 
 	var source: Object = _controller.call("debug_ecology_chunk", border_tile)
@@ -1176,14 +1176,19 @@ func _test_migrant_ahead_destination() -> void:
 	terrain_cache.clear()
 	streamer.call("_tick_fauna_chunk", source, TEST_NOW, first_stats)
 	streamer.call("_tick_fauna_chunk", target, TEST_NOW, first_stats)
+	var source_after_first: Dictionary = _find_animal_in_chunk(source, migrant_id)
+	var source_pos_after_first: Array = source_after_first.get("pos", [])
 	_check("migrant_ahead_destination_cursor_is_held",
 		absf(float(target.get("fauna_next_update")) - TARGET_CURSOR) < 0.001
 		and absf(float(source.get("fauna_next_update")) - 20.0) < 0.001
-		and not _find_animal_in_chunk(source, migrant_id).is_empty()
+		and not source_after_first.is_empty()
 		and waiters.has(target_key),
-		"source_cursor=%.1f target_cursor=%.1f wait_registered=%s" % [
+		"source_cursor=%.1f target_cursor=%.1f wait_registered=%s migrant_pos=%s hunger=%.1f moved=%s transfers=%s food=%s" % [
 			float(source.get("fauna_next_update")), float(target.get("fauna_next_update")),
-			str(waiters.has(target_key))])
+			str(waiters.has(target_key)), str(source_pos_after_first),
+			float(source_after_first.get("hunger", -1.0)),
+			str(first_stats.get("moved", -1)), str(first_stats.get("transfers", -1)),
+			str(_controller.call("plant_info", food_tile))])
 
 	var second_stats: Dictionary = streamer.call("_empty_fauna_stats", 2)
 	terrain_cache.clear()
