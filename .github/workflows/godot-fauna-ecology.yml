@@ -45,31 +45,52 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          set +e
           godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-fauna-mode=full
-          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -name fauna_ecology_report.json -print -quit)"
-          test -n "$REPORT"
+          TEST_EXIT=$?
+          set -e
+          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -type f -name fauna_ecology_report.json -print -quit)"
+          if [[ -z "$REPORT" ]]; then
+            echo "Fauna suite did not write fauna_ecology_report.json"
+            exit 1
+          fi
           cat "$REPORT"
           cp "$REPORT" fauna_ecology_report.json
+          exit "$TEST_EXIT"
 
       - name: Run persistence read in a fresh process
         shell: bash
         run: |
           set -euo pipefail
+          set +e
           godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-save-slot=fauna_persist --uf-autoload-save --uf-fauna-mode=persist_read
-          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -name fauna_ecology_persist_report.json -print -quit)"
-          test -n "$REPORT"
+          TEST_EXIT=$?
+          set -e
+          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -type f -name fauna_ecology_persist_report.json -print -quit)"
+          if [[ -z "$REPORT" ]]; then
+            echo "Persistence suite did not write fauna_ecology_persist_report.json"
+            exit 1
+          fi
           cat "$REPORT"
           cp "$REPORT" fauna_ecology_persist_report.json
+          exit "$TEST_EXIT"
 
       - name: Run legacy migration suite
         shell: bash
         run: |
           set -euo pipefail
+          set +e
           godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-fauna-mode=migration
-          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -name fauna_ecology_migration_report.json -print -quit)"
-          test -n "$REPORT"
+          TEST_EXIT=$?
+          set -e
+          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -type f -name fauna_ecology_migration_report.json -print -quit)"
+          if [[ -z "$REPORT" ]]; then
+            echo "Migration suite did not write fauna_ecology_migration_report.json"
+            exit 1
+          fi
           cat "$REPORT"
           cp "$REPORT" fauna_ecology_migration_report.json
+          exit "$TEST_EXIT"
 
       - name: Upload regression reports
         if: always()
