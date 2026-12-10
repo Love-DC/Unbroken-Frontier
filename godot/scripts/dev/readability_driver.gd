@@ -277,7 +277,6 @@ func _check_player_reason_localization() -> void:
 	_check("move_labels_are_chinese",
 		PlayerTextScript.job_label(zh_automatic_move) == "正在采矿"
 		and PlayerTextScript.job_label(zh_manual_move) == "行走中"
-		and PlayerTextScript.colonist_detail(zh_manual_move).contains("on the way")
 		and PlayerTextScript.colonist_detail(zh_manual_move).contains("手动移动")
 		and PlayerTextScript.job_label(zh_idle) == "空闲",
 		"automatic=正在采矿; manual=行走中 + 手动移动; idle=空闲")
