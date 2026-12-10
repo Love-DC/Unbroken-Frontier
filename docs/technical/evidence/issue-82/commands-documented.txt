@@ -1,0 +1,19 @@
+These three suites REQUIRE the documented non-default arguments. Running them
+with bare argv produces one failure that is a parameter problem, not a defect:
+
+  * ore_loop_test.tscn          --uf-save-slot defaults to "default"; the suite
+                                writes a colliding slot, so save_session_slot fails.
+  * building_research_test.tscn --uf-02c-mode defaults to a mode that reuses the
+                                same slot; save_session_slot default fails.
+  * work_identity_roster_test.tscn needs --uf-identity-mode=roster; otherwise it
+                                boots the full identity suite (11 unrelated fails).
+
+Accepted invocations (exit 0):
+
+REG_ore_loop_documented  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/ore_loop_test.tscn -- --uf-ore-mode=full --uf-save-slot=mvp02b_ore --uf-mvp-speed=2400
+REG_building_research_documented  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/building_research_test.tscn -- --uf-02c-mode=full --uf-save-slot=mvp02c_a
+REG_work_identity_roster  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/work_identity_roster_test.tscn -- --uf-identity-mode=roster
+
+Note: every argument intended for the test driver must come AFTER the standalone
+`--` separator. Arguments placed before it are consumed by the engine itself and
+the driver silently never leaves its waiting state.
