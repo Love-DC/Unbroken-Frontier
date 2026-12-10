@@ -1112,7 +1112,7 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	var staged_fauna: Variant = null
 	var carries_fauna: bool = false
 	if has_fauna:
-		staged_fauna = FaunaEcologyScript.decode(payload.get("fauna"), chunk_origin)
+		staged_fauna = FaunaEcologyScript.decode(payload.get("fauna"), chunk_origin, saved_world_time)
 		if not (staged_fauna is Dictionary):
 			return false
 		carries_fauna = true
