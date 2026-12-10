@@ -549,12 +549,14 @@ func _run_manual_move_gui_check() -> void:
 		final_card_text.contains(CARRIER) and final_card_text.contains("Idle")
 		and not final_card_text.contains("Manual move"),
 		final_card_text.replace("\n", " | "))
+	var arrived_at_goal: bool = colonist.call("world_tile") == goal_tile
 	_check("issue50_manual_move_returns_to_idle",
-		reached_goal and str(final_row.get("state", "")) == "idle"
+		reached_goal and arrived_at_goal and str(final_row.get("state", "")) == "idle"
 		and final_label == "Idle" and not final_detail.contains("Manual move")
 		and final_text.contains(final_label),
-		"reached=%s label=%s detail=%s row=%s" % [
-			str(reached_goal), final_label, final_detail, str(final_row)])
+		"reached=%s arrived=%s goal=%s actual=%s label=%s detail=%s row=%s" % [
+			str(reached_goal), str(arrived_at_goal), str(goal_tile),
+			str(colonist.call("world_tile")), final_label, final_detail, str(final_row)])
 	await _shot("issue50_manual_move_idle")
 
 
