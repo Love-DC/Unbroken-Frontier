@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-multistorage/godot --import

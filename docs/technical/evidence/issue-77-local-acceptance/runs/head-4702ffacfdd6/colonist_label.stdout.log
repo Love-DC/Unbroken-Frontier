@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] label_world_started fresh world
+[PASS] label_buildings_placed building:1 / building:2
+[PASS] label_saw_both_production_legs fetch=true work=true
+[PASS] label_fetch_names_its_leg Colonist0  -  正在为 木工作坊 取原料 | 身份：默认身份 | 饱食 100% | 精力 100% | 97% | 工作：加工 1 | want=正在为 木工作坊 取原料
+[PASS] label_work_names_its_leg Colonist0  -  正在 木工作坊 加工 | 身份：默认身份 | 饱食 100% | 精力 100% | carrying 1 wood.log to building:1 | 携带 1 木材 | 工作：加工 1 | want=正在 木工作坊 加工
+[PASS] label_not_only_generic_walking_or_working fetch=Colonist0  -  正在为 木工作坊 取原料 | 身份：默认身份 | 饱食 100% | 精力 100% | 97% | 工作：加工 1 work=Colonist0  -  正在 木工作坊 加工 | 身份：默认身份 | 饱食 100% | 精力 100% | carrying 1 wood.log to building:1 | 携带 1 木材 | 工作：加工 1
+[PASS] label_production_still_finished planks=1
+[UF_SUITE_RESULT] suite=colonist_label total=7 passed=7 failed=0 ok=true

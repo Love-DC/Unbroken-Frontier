@@ -92,9 +92,11 @@ func _run_full() -> void:
 func _run_config_and_ledger_checks() -> void:
 	_check("type_is_placeable", BuildingTypesScript.is_placeable(BuildingTypesScript.TYPE_WOOD_STORAGE))
 	_check("type_is_storage", BuildingTypesScript.is_storage_type(BuildingTypesScript.TYPE_WOOD_STORAGE))
-	_check("accepted_set_is_wood_only",
+	# MVP-05B extends the accepted set with the workshop's output; the capacity
+	# number itself is unchanged.
+	_check("accepted_set_is_log_and_plank",
 		BuildingTypesScript.storage_accepted_items(BuildingTypesScript.TYPE_WOOD_STORAGE)
-			== [ItemTypesScript.ID_WOOD_LOG])
+			== [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK])
 	_check("capacity_counts_units",
 		BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STORAGE) >= 60
 		and BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STORAGE) <= 255)
@@ -190,6 +192,7 @@ func _run_config_and_ledger_checks() -> void:
 	var v5: Dictionary = payload.duplicate(true)
 	v5["schema_version"] = 5
 	v5.erase("storage")
+	v5.erase("production")
 	var migrated: Object = ColonyStateScript.new()
 	_check("v5_migrates", bool(migrated.call("deserialize", v5)), str(migrated.get("last_error")))
 	_check("v5_migration_adds_empty_storage",

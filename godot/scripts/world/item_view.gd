@@ -47,13 +47,16 @@ const MAX_STACKS: int = 2048
 const ORE_VIEW_TYPES: Array[String] = ["ore.iron", "ore.copper"]
 
 ## Append-only: existing icon columns must not move when a new item id appears.
-const ICON_ORDER: Array[String] = ["wood.log", "plant.material", "food.berry"]
+const ICON_ORDER: Array[String] = ["wood.log", "plant.material", "food.berry",
+	"wood.plank"]
 const UNKNOWN_ICON_KEY: String = "__unknown__"
 
 const OUTLINE := Color(0.06, 0.05, 0.04)
 const WOOD_BARK := Color(0.47, 0.30, 0.16)
 const WOOD_LIGHT := Color(0.60, 0.40, 0.21)
 const WOOD_END := Color(0.72, 0.54, 0.32)
+const PLANK_FACE := Color(0.82, 0.66, 0.44)
+const PLANK_GRAIN := Color(0.66, 0.50, 0.30)
 const PLANT_STALK := Color(0.34, 0.60, 0.26)
 const PLANT_LIGHT := Color(0.46, 0.74, 0.34)
 const PLANT_BAND := Color(0.66, 0.53, 0.28)
@@ -242,6 +245,8 @@ func _build_atlas() -> void:
 				_paint_plant(img, ox)
 			"food.berry":
 				_paint_berries(img, ox)
+			"wood.plank":
+				_paint_planks(img, ox)
 			_:
 				_paint_unknown(img, ox)
 	_column_of[UNKNOWN_ICON_KEY] = ICON_ORDER.size()
@@ -263,6 +268,18 @@ func _paint_wood(img: Image, ox: int) -> void:
 	_fill_rect(img, ox + 4, 4, 6, 1, WOOD_LIGHT)
 	img.set_pixel(ox + 2, 5, WOOD_END)
 	img.set_pixel(ox + 2, 6, WOOD_BARK)
+
+
+## Two sawn boards, flat face up: a different silhouette from the round log pile
+## so the workshop output reads as planks at 12 px. Placeholder art in the same
+## generated-icon style as the other stacks, not a final asset.
+func _paint_planks(img: Image, ox: int) -> void:
+	_fill_rect(img, ox + 2, 4, 11, 5, OUTLINE)
+	_fill_rect(img, ox + 3, 5, 9, 3, PLANK_FACE)
+	_fill_rect(img, ox + 4, 6, 7, 1, PLANK_GRAIN)
+	_fill_rect(img, ox + 1, 9, 12, 5, OUTLINE)
+	_fill_rect(img, ox + 2, 10, 10, 3, PLANK_FACE)
+	_fill_rect(img, ox + 3, 11, 8, 1, PLANK_GRAIN)
 
 
 ## Wild vegetation gathered into a small sheaf: three stalks and a binding band.

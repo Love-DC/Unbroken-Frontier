@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-scan-clean/godot res://scenes/dev/storage_test.tscn -- --uf-storage-mode=full --uf-suite-id=headless_storage

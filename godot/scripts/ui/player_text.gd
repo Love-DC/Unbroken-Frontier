@@ -18,6 +18,7 @@ const BUILDING_NAMES: Dictionary = {
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
+	"wood_workshop": "Wood Workshop",
 }
 const ITEM_NAMES: Dictionary = {
 	"wood.log": "wood",
@@ -25,11 +26,13 @@ const ITEM_NAMES: Dictionary = {
 	"ore.copper": "copper ore",
 	"plant.material": "plant fibre",
 	"food.berry": "berries",
+	"wood.plank": "plank",
 }
 ## The five ordinary work categories, in the order the identity editor cycles
 ## them with J. Only these take priorities: eating, resting and health are needs,
 ## not jobs (SDD-01 §3.5).
-const JOB_ORDER: Array = ["mining", "research", "chopping", "hauling", "construction"]
+const JOB_ORDER: Array = ["mining", "research", "chopping", "hauling", "construction",
+	"production"]
 const TECH_NAMES: Dictionary = {
 	"deep_drilling": "Deep Drilling",
 	"ground_penetrating_scanner": "Ground-Penetrating Scanner",
@@ -111,6 +114,15 @@ static func job_label(row: Dictionary) -> String:
 			return _t("Placing retrieved items")
 		"build":
 			return _t("Building %s") % building if building != "" else _t("Building")
+		"produce_fetch":
+			# Two production legs share the "production" job id, so the card has
+			# to read the leg from `job` (work_report exposes work_kind there).
+			# "Walking" would hide that the trip is to fetch the workshop input.
+			return _t("Fetching input for %s") % building if building != "" \
+				else _t("Fetching production input")
+		"produce":
+			return _t("Crafting at %s") % building if building != "" \
+				else _t("Crafting at the workshop")
 		"research":
 			var tech: String = tech_name(str(row.get("tech", "")))
 			return _t("Researching %s") % tech if tech != "" else _t("Researching")

@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-fair-clean/godot res://scenes/dev/production_test.tscn -- --uf-production-mode=multi_storage --uf-suite-id=multi_storage

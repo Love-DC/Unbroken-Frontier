@@ -1,0 +1,4 @@
+HEAD=c79408f08f9b2f354186f201c67bb27359f2f48e
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-PR-Validation/uf77/docs/technical/evidence/issue-77-local-acceptance/runs/head-c79408f08f9b
+ISOLATION=E:/UF-PR-Validation/uf77-iso-101049

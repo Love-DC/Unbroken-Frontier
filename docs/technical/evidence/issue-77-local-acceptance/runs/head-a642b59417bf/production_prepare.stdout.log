@@ -1,0 +1,7 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] prepare_world_started fresh world
+[PASS] prepare_buildings_placed building:1 / building:2
+[PASS] prepare_save_ok 
+[UF_SUITE_RESULT] suite=production_prepare total=3 passed=3 failed=0 ok=true

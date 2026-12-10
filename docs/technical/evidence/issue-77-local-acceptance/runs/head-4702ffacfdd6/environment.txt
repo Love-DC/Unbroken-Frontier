@@ -1,0 +1,4 @@
+HEAD=4702ffacfdd689f9c862212154441039710f235a
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-pr78-scan-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-4702ffacfdd6
+ISOLATION=E:/UF-PR-Validation/uf78-scan-iso-002458-1013

@@ -1,0 +1,4 @@
+HEAD=a642b59417bf654a87a6005d84f769ed0df35332
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-pr78-fair-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-a642b59417bf
+ISOLATION=E:/UF-PR-Validation/uf78-fair2-iso-015559-134

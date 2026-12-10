@@ -1,0 +1,3 @@
+d4abb1c3195f2070d4ebc05ae7c25bf098029f56
+parents=9dda82c61b8becb8672e2227563ae1c43559343c
+fix(mvp-05b): derive production status from live work state

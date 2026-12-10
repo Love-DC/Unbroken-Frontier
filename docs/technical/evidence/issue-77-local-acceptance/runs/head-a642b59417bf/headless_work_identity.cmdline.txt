@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-fair-clean/godot res://scenes/dev/work_identity_test.tscn -- --uf-suite-id=headless_work_identity

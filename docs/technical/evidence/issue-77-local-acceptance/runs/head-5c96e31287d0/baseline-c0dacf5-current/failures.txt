@@ -1,0 +1,2 @@
+FAILED_SUITE=baseline_ground_items
+FAILED_SUITE=baseline_placement_legality

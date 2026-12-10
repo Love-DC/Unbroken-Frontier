@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-tail-clean/godot res://scenes/dev/production_test.tscn -- --uf-production-mode=verify --uf-autoload-save --uf-save-slot=mvp05b_production --uf-suite-id=production_verify

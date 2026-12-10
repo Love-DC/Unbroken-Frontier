@@ -1,0 +1,1 @@
+--path E:/UF-pr78-fair5/godot --windowed --resolution 1280x720 --position 0,0 -- --uf-entry-smoke --uf-entry-shot-prefix=E:/UF-pr78-fair5/docs/technical/evidence/issue-77-local-acceptance/runs/head-2ec1828ec372/entry_smoke/shots/issue77_entry_ --uf-suite-id=entry_smoke

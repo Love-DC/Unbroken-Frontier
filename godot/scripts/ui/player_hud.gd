@@ -977,6 +977,8 @@ func _colonist_text() -> String:
 		job_parts.append(tr("hauling %d") % int(row["hauling"]))
 	if int(row.get("construction", 0)) > 0:
 		job_parts.append(tr("building %d") % int(row["construction"]))
+	if int(row.get("production", 0)) > 0:
+		job_parts.append(tr("crafting %d") % int(row["production"]))
 	lines.append(tr("Jobs: %s") % (", ".join(job_parts) \
 		if not job_parts.is_empty() else tr("all off")))
 	return "\n".join(lines)
@@ -1007,7 +1009,10 @@ func _sites_text() -> String:
 	var storage_rows: Array = []
 	if _controller.has_method("storage_report"):
 		storage_rows = _controller.call("storage_report") as Array
-	if rows.is_empty() and storage_rows.is_empty():
+	var production_rows: Array = []
+	if _controller.has_method("production_report"):
+		production_rows = _controller.call("production_report") as Array
+	if rows.is_empty() and storage_rows.is_empty() and production_rows.is_empty():
 		return ""
 	var lines: Array = []
 	if not rows.is_empty():
@@ -1031,7 +1036,51 @@ func _sites_text() -> String:
 				str(storage.get("id", "")),
 				tr("%d/%d stored  %d free") % [stored, capacity,
 					int(storage.get("free", 0))]])
+	# MVP-05-B: the order state and the work clock are player-facing facts, so
+	# they live in the same site text area instead of a separate workshop window.
+	if not production_rows.is_empty():
+		lines.append(tr("PRODUCTION"))
+		for row_v in production_rows:
+			var row: Dictionary = row_v as Dictionary
+			lines.append("%s  %s  %s" % [
+				Text.building_name(str(row.get("type", ""))),
+				str(row.get("id", "")),
+				_production_state_text(row)])
 	return "\n".join(lines)
+
+
+## One workshop's status in a few words: why it is not producing is more useful
+## than a bare percentage. The controller's derived `status` is the single
+## source of truth, so "fetching", "carrying", "working", "waiting" and the
+## paused/unfinished cases cannot disagree with `production_report()`.
+func _production_state_text(row: Dictionary) -> String:
+	# The report's derived status is authoritative. Reading `input_stored`
+	# here would call a fetched log "waiting" after it left the crate but before
+	# the colonist reached the bench.
+	var status: String = str(row.get("status", ""))
+	match status:
+		"not finished", "order off", "no recipe", "fetching input", \
+		"carrying input", "waiting for worker":
+			return tr(status)
+		"working":
+			return tr("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
+				float(row.get("seconds", 0.0))]
+		"waiting for input":
+			return tr("waiting for %s") % Text.item_name(str(row.get("input_item", "")))
+	# Older callers may hand us a row without `status`; keep the derived answer
+	# conservative instead of inventing a new state ledger here.
+	if not bool(row.get("complete", false)):
+		return tr("not finished")
+	if not bool(row.get("enabled", false)):
+		return tr("order off")
+	if str(row.get("fetching", "")) != "":
+		return tr("fetching input")
+	if str(row.get("carrier", "")) != "":
+		return tr("carrying input")
+	if int(row.get("input_stored", 0)) < maxi(1, int(row.get("input_count", 1))):
+		return tr("waiting for %s") % Text.item_name(str(row.get("input_item", "")))
+	return tr("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
+		float(row.get("seconds", 0.0))]
 
 
 # -------------------------------------------------------------- guide / help

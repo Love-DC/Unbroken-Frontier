@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-baseline/godot res://scenes/dev/placement_legality_test.tscn -- --uf-suite-id=baseline_placement_legality

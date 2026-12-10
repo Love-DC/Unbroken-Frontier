@@ -1,0 +1,17 @@
+HEAD=1381e99a243b4cb1a78a11e40cfb268e1ef3e614
+VERSION=4.7.2.stable.official.ed1daf0bf
+PARENTS=d4abb1c3195f2070d4ebc05ae7c25bf098029f56
+WORKTREE_STATUS_BEGIN
+ M docs/technical/evidence/issue-77-local-acceptance/run_acceptance.sh
+ M godot/localization/unbroken_frontier.csv
+ M godot/scripts/dev/colony_exploration.gd
+ M godot/scripts/dev/production_driver.gd
+ M godot/scripts/ui/player_text.gd
+?? docs/technical/evidence/issue-77-local-acceptance/runs/head-1381e99a243b/
+?? godot/scripts/dev/fixture_preflight_driver.gd.uid
+?? godot/scripts/dev/regression_result.gd.uid
+WORKTREE_STATUS_END
+FAILURES_BEGIN
+FAILED_SUITE=headless_ground_items
+FAILED_SUITE=headless_placement_legality
+FAILURES_END

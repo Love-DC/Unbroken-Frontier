@@ -880,6 +880,7 @@ func _test_persistence() -> void:
 	# Schema 3 also predates the MVP-04B energy channel and MVP-05A storage.
 	legacy.erase("energy")
 	legacy.erase("storage")
+	legacy.erase("production")
 	var migrated: Object = ColonyStateScript.new()
 	_check("legacy_colony_deserializes", bool(migrated.call("deserialize", legacy)),
 		str(migrated.get("last_error")))
@@ -1202,6 +1203,7 @@ func _write_fixtures() -> void:
 	legacy_colony.erase("food")
 	legacy_colony.erase("energy")
 	legacy_colony.erase("storage")
+	legacy_colony.erase("production")
 	legacy["colony_state"] = legacy_colony
 	written = _write_raw_slot(SLOT_LEGACY, legacy) and written
 	var broken: Dictionary = source.duplicate(true)

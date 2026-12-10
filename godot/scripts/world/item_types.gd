@@ -22,6 +22,11 @@ const ID_WOOD_LOG: String = "wood.log"
 ## id with the same stack/persistence rules as every other id here; it is NOT an
 ## alias for plant.material, which remains inedible.
 const ID_FOOD_BERRY: String = "food.berry"
+## MVP-05-B: the first manufactured item. One log becomes one plank at a
+## wood_workshop; planks are a real ground stack / storage / cargo id like any
+## other, which is what lets existing hauling carry them back into storage.
+## Nothing consumes planks yet -- that is a later slice of Issue #55.
+const ID_WOOD_PLANK: String = "wood.plank"
 
 const MAX_STACK_COUNT: int = 255
 
@@ -44,7 +49,7 @@ static func is_valid_id(item_type_id: Variant) -> bool:
 		return false
 	return item_type_id == ID_IRON_ORE or item_type_id == ID_COPPER_ORE \
 		or item_type_id == ID_PLANT_MATERIAL or item_type_id == ID_WOOD_LOG \
-		or item_type_id == ID_FOOD_BERRY
+		or item_type_id == ID_FOOD_BERRY or item_type_id == ID_WOOD_PLANK
 
 
 static func is_valid_count(count: Variant) -> bool:

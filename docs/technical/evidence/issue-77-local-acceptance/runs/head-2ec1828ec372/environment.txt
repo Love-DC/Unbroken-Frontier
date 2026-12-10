@@ -1,0 +1,4 @@
+HEAD=2ec1828ec372e7427bdbbc7558f218bb0f756e47
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-pr78-fair5/docs/technical/evidence/issue-77-local-acceptance/runs/head-2ec1828ec372
+ISOLATION=E:/UF-PR-Validation/uf78-fair5-iso-032217-1472

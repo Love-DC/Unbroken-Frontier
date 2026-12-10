@@ -1,0 +1,1 @@
+--headless --path /e/UF-pr78-final-b49/godot res://scenes/dev/production_test.tscn -- --uf-production-mode=carrier_prepare --uf-save-slot=mvp05b_carrier_recovery --uf-suite-id=carrier_prepare

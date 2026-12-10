@@ -1,0 +1,2 @@
+PASS	UF_SUITE_RESULT total=14 passed=14 failed=0 ok=true	total=14 passed=14 failed=0
+PASS	UF_SUITE_RESULT total=21 passed=21 failed=0 ok=true	total=21 passed=21 failed=0

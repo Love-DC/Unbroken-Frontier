@@ -1,0 +1,28 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] fair_world_started fresh world
+[PASS] fair_first_workshop_placed building:1
+[PASS] fair_eight_crates_placed placed=8
+[PASS] fair_eight_crates_registered ids=8
+[PASS] fair_blocked_crate_routes_unreachable blocked=8
+[PASS] fair_second_workshop_placed building:10
+[PASS] fair_second_crate_placed building:11 at (4, 19)
+[PASS] fair_reachable_crate_loaded crate=1
+[PASS] fair_both_crates_distinct 
+[PASS] fair_both_orders_enabled 
+[PASS] fair_second_workshop_fetched_from_its_crate carried=1 blocked=2 reachable=0 max_calls=4
+[PASS] fair_reachable_crate_paid_exactly_one crate=0
+[PASS] fair_blocked_crates_untouched crates=8
+[PASS] fair_fetch_kept_item_count {"carried":1,"consumed":52,"delivered":0,"ground":0,"stored":16,"total":17} before=17
+[PASS] fair_second_workshop_produced_one_plank planks=1 before=0
+[PASS] fair_first_workshop_never_worked claimed=false progress=0.000
+[PASS] fair_first_workshop_still_enabled 
+[PASS] fair_single_conversion logs=16 planks=1 before=17+0
+[PASS] fair_no_duplicate_output stored=0 cargo=0
+[PASS] fair_claims_released_independently blocked= second=
+[PASS] fair_failures_not_charged_for_unreachable_crates blocked=0 second=0
+[PASS] fair_path_budget_limits_unchanged attempts=6 budget=12
+[PASS] fair_candidate_cap_unchanged cap=8
+[PASS] fair_scan_respected_path_budget max_pass_calls=4 budget=12
+[UF_SUITE_RESULT] suite=workshop_fair total=24 passed=24 failed=0 ok=true

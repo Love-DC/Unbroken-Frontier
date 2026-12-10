@@ -1,0 +1,6 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[FAIL] carrier_prepare_world_started fresh world
+[FAIL] carrier_prepare_two_colonists  / 
+[FAIL] carrier_prepare_buildings_placed  / 
+[UF_SUITE_RESULT] suite=carrier_prepare total=3 passed=0 failed=3 ok=false

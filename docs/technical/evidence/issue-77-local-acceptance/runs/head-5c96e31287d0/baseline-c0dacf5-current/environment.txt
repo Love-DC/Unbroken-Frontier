@@ -1,0 +1,4 @@
+HEAD=c0dacf5c4838b441abddaefabef8f8e48f1cf32c
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-pr78-carrier-recovery/docs/technical/evidence/issue-77-local-acceptance/runs/head-5c96e31287d0/baseline-c0dacf5-current
+ISOLATION=E:/UF-PR-Validation/uf77-baseline-iso-201958-1800

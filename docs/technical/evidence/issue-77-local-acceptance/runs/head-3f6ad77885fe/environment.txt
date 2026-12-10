@@ -1,0 +1,4 @@
+HEAD=3f6ad77885feb0ad66c486baf823badadca649fa
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-pr78-tail-clean/docs/technical/evidence/issue-77-local-acceptance/runs/head-3f6ad77885fe
+ISOLATION=E:/UF-PR-Validation/uf78-tail-clean2-iso-055748-354

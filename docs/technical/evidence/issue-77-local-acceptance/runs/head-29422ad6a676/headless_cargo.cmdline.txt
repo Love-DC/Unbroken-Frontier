@@ -1,0 +1,1 @@
+--headless --path E:/UF-PR-Validation/uf77/godot res://scenes/dev/cargo_test.tscn -- --uf-suite-id=headless_cargo

@@ -1,0 +1,28 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] overflow_world_started fresh world
+[PASS] overflow_eight_workshops_placed placed=8
+[PASS] overflow_ninth_workshop_placed building:9
+[PASS] overflow_ninth_bench_is_last_in_production_order building:9 last=building:9
+[PASS] overflow_eight_blocked_crates_placed placed=8
+[PASS] overflow_ninth_crate_placed building:18
+[PASS] overflow_blocked_crate_routes_unreachable blocked=8
+[PASS] overflow_ninth_crate_belongs_to_the_ninth_bench building:9 vs building:9
+[PASS] overflow_all_orders_enabled benches=9
+[FAIL] overflow_ninth_bench_fetched_its_crate carried=0 claimed=false passes=168
+[PASS] overflow_needed_more_than_one_dispatch_pass passes=168
+[PASS] overflow_unreachable_prefix_was_really_measured max_pass_calls=12
+[FAIL] overflow_ninth_crate_paid_exactly_one crate=1
+[PASS] overflow_blocked_crates_untouched crates=8
+[PASS] overflow_no_prefix_bench_ever_worked prefix_claimed=false
+[PASS] overflow_fetch_kept_item_count {"carried":0,"consumed":108,"delivered":0,"ground":0,"stored":17,"total":17} before=17
+[FAIL] overflow_produced_one_plank planks=0 before=0
+[FAIL] overflow_single_conversion logs=17 planks=0 before=17+0
+[PASS] overflow_no_duplicate_output stored=0 cargo=0
+[PASS] overflow_claims_released keys=9
+[PASS] overflow_failures_not_charged_for_unreachable_crates keys=9
+[PASS] overflow_candidate_cap_unchanged cap=8
+[PASS] overflow_path_budget_limits_unchanged attempts=6 budget=12
+[PASS] overflow_pass_respected_path_budget max_pass_calls=12 budget=12
+[UF_SUITE_RESULT] suite=workshop_overflow total=24 passed=20 failed=4 ok=false

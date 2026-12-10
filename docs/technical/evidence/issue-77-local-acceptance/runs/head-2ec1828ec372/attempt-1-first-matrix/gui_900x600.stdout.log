@@ -1,0 +1,17 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[HUD_WINDOW] screen=(1920, 1080) window=(900, 600) viewport=(900.0, 600.0)
+[PASS] gui_viewport_matches_requested_size viewport=(900.0, 600.0) requested=(900, 600)
+[PASS] gui_world_started fresh world
+[PASS] gui_storage_placed building:1
+[PASS] gui_build_button_visible [P: (16.0, 42.0), S: (126.0, 54.0)]
+[FAIL] gui_architect_opened_by_click { "active": false, "state": "closed", "category": "structure", "category_label": "结构", "categories": ["structure", "function"], "selected_index": 0, "selected": { "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, "rows": [{ "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, { "type_id": "wood_wall", "label": "木墙", "cost": "2 木材  4s", "seconds": 4.0, "blocks_movement": true }], "type_id": "", "status": "", "last_error": "", "last_placed_id": "" }
+[FAIL] gui_workshop_is_in_the_menu { "active": false, "state": "closed", "category": "structure", "category_label": "结构", "categories": ["structure", "function"], "selected_index": 0, "selected": { "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, "rows": [{ "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, { "type_id": "wood_wall", "label": "木墙", "cost": "2 木材  4s", "seconds": 4.0, "blocks_movement": true }], "type_id": "", "status": "", "last_error": "", "last_placed_id": "" }
+[FAIL] gui_workshop_selected_by_key { "active": false, "state": "closed", "category": "structure", "category_label": "结构", "categories": ["structure", "function"], "selected_index": 0, "selected": { "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, "rows": [{ "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, { "type_id": "wood_wall", "label": "木墙", "cost": "2 木材  4s", "seconds": 4.0, "blocks_movement": true }], "type_id": "", "status": "", "last_error": "", "last_placed_id": "" }
+[PASS] gui_screen_transform_roundtrip_1 world=(136.0, 104.0) screen=(578.0, 396.0) back=(136.0, 104.0)
+[FAIL] gui_workshop_blueprint_placed 
+[PASS] shot_01_workshop_blueprint_placed E:/UF-pr78-fair4/docs/technical/evidence/issue-77-local-acceptance/runs/head-e6f3e3e3db14/gui_900x600/shots/issue77_01_workshop_blueprint_placed.png
+[FAIL] gui_architect_closed_by_key 
+[UF_SUITE_RESULT] suite=gui_900x600 total=11 passed=6 failed=5 ok=false

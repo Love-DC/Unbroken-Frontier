@@ -1,0 +1,1 @@
+--headless --path E:/UF-PR-Validation/uf77/godot res://scenes/dev/production_test.tscn -- --uf-production-mode=full --uf-suite-id=production_full

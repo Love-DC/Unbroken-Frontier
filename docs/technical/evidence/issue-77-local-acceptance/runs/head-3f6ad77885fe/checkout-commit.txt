@@ -1,0 +1,3 @@
+3f6ad77885feb0ad66c486baf823badadca649fa
+parents=37a6614d995e1a7f80739d48bbdaecbee1318b3b
+fix(mvp-05b): offer one crate per workshop per dispatch pass

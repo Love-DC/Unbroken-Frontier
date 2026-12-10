@@ -1,0 +1,4 @@
+HEAD=5c96e31287d0c8c64bcb37b576d26e97c846bc90
+VERSION=4.7.2.stable.official.ed1daf0bf
+EVIDENCE=E:/UF-pr78-carrier-recovery/docs/technical/evidence/issue-77-local-acceptance/runs/head-5c96e31287d0
+ISOLATION=E:/UF-PR-Validation/uf77-iso-201340-1163

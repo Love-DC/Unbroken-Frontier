@@ -1,0 +1,207 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] registry_placeable_list ["research_bench", "wood_door", "wood_storage", "wood_wall", "wood_workshop"]
+[PASS] registry_categories structure=["wood_door", "wood_wall"] function=["research_bench", "wood_storage", "wood_workshop"]
+[PASS] registry_wall_blocks_door_does_not wall blocks, door passes
+[PASS] registry_costs_are_positive wall 2, door 3, bench 6
+[PASS] registry_reserved_known_not_placeable reserved
+[PASS] registry_unknown_type unknown
+[PASS] registry_bench_footprint (2, 1)
+[PASS] registry_bench_interact (10, 11)
+[PASS] registry_no_unlock_required no tech gate
+[PASS] research_ids ["deep_drilling", "ground_penetrating_scanner"]
+[PASS] research_prereq_chain deep drilling first
+[PASS] research_seconds_config 3.0 / 4.0
+[PASS] place_colony_present colony state
+[PASS] place_initial_empty empty
+[PASS] place_first_ok { "ok": true, "id": "building:1", "error": "" }
+[PASS] place_counter_advanced next=2
+[PASS] place_covers_both_cells footprint 2x1
+[PASS] place_interact_cell_empty interaction cell is not part of the footprint
+[PASS] place_interact_tile_reported (10, 11)
+[PASS] place_marks_colony_dirty dirty
+[PASS] place_overlap_rejected { "ok": false, "id": "", "error": "footprint overlaps building \'building:1\' at (11,10)" }
+[PASS] place_overlap_keeps_counter no id burned on rejection
+[PASS] place_reserved_rejected { "ok": false, "id": "", "error": "building type \'basic_generator\' is reserved for a later MVP-02C stage" }
+[PASS] place_unknown_rejected { "ok": false, "id": "", "error": "unknown building type \'castle\'" }
+[PASS] place_second_ok { "ok": true, "id": "building:2", "error": "" }
+[PASS] place_buildings_of_type ["building:1", "building:2"]
+[PASS] place_view_draws_both drawn=2
+[PASS] demolish_unknown_false missing id
+[PASS] demolish_ok removed
+[PASS] demolish_frees_footprint cells free
+[PASS] demolish_keeps_other bench A intact
+[PASS] demolish_no_id_reuse { "ok": true, "id": "building:3", "error": "" }
+[PASS] demolish_next_id next=4
+[PASS] research_initial_available ["deep_drilling"]
+[PASS] research_scanner_gated prerequisite enforced
+[PASS] research_command_prereq_denied { "ok": false, "tile": (0, 0), "error": "research \'ground_penetrating_scanner\' is not available" }
+[PASS] research_command_ok { "ok": true, "tile": (10, 11), "error": "" }
+[PASS] research_work_kind research
+[PASS] research_cycle_credits_period credited=0.200000 cycles=1.00
+[PASS] research_not_unlocked_early still in progress
+[PASS] research_leave_cancels command cleared
+[PASS] research_progress_kept 0.200 kept
+[PASS] research_completion_reported { "ok": true, "completed": true, "progress": 3.0, "required": 3.0, "error": "" }
+[PASS] research_unlocked ["deep_drilling"]
+[PASS] research_progress_clamped clamped to required
+[PASS] research_scanner_now_available ["ground_penetrating_scanner"]
+[PASS] research_repeat_rejected { "ok": false, "tile": (0, 0), "error": "research \'deep_drilling\' is not available" }
+[PASS] research_scanner_command_ok { "ok": true, "tile": (14, 11), "error": "" }
+[PASS] research_scanner_cycle_credits progress=0.200
+[PASS] research_both_unlocked ["deep_drilling", "ground_penetrating_scanner"]
+[PASS] research_none_left []
+[PASS] research_survives_demolition unlocked kept
+[PASS] research_bench_replaced_new_id building:4
+[PASS] colony_valid_payload_accepted baseline
+[PASS] colony_missing_schema_rejected 
+[PASS] colony_bad_schema_rejected 
+[PASS] colony_current_schema_accepted v7 is the current version
+[PASS] colony_string_schema_rejected 
+[PASS] colony_zero_next_id_rejected 
+[PASS] colony_string_next_id_rejected 
+[PASS] colony_id_rollback_rejected counter must stay ahead of used ids
+[PASS] colony_duplicate_id_rejected 
+[PASS] colony_overlap_rejected 
+[PASS] colony_unknown_type_rejected 
+[PASS] colony_bad_id_format_rejected 
+[PASS] colony_fractional_coord_rejected 
+[PASS] colony_coord_overflow_rejected 
+[PASS] colony_unknown_tech_rejected unlocked has to name a known node
+[PASS] colony_unknown_progress_key_rejected progress has to name a known node
+[PASS] colony_negative_progress_rejected 
+[PASS] colony_nan_progress_rejected 
+[PASS] colony_inf_progress_rejected 
+[PASS] colony_missing_progress_deep_drilling research.progress is missing 'deep_drilling'
+[PASS] colony_missing_progress_ground_penetrating_scanner research.progress is missing 'ground_penetrating_scanner'
+[PASS] colony_unlock_without_progress_rejected research 'deep_drilling' is unlocked without the required progress
+[PASS] colony_scanner_without_prereq_rejected research 'ground_penetrating_scanner' is unlocked without its prerequisite
+[PASS] colony_locked_full_progress_rejected research 'deep_drilling' has full progress but is not unlocked
+[PASS] colony_locked_over_progress_rejected research 'deep_drilling' has full progress but is not unlocked
+[PASS] colony_locked_partial_progress_rejected research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked
+[PASS] colony_locked_tiny_progress_rejected research 'ground_penetrating_scanner' has progress but its prerequisite is not unlocked
+[PASS] colony_locked_near_full_accepted 2.999s < 3.0s
+[PASS] colony_unlocked_full_accepted finished node
+[PASS] colony_partial_progress_accepted 1.25s is legal
+[PASS] colony_unlocked_prereq_partial_progress_accepted scanner 1.0s after deep drilling unlocked
+[PASS] colony_deposits_missing_rejected 
+[PASS] colony_deposits_nonempty_rejected 
+[PASS] colony_not_an_object_rejected array
+[PASS] colony_reject_keeps_state state kept
+[PASS] coexist_ore_visible { "available": true, "ore_id": 1, "remaining": 3, "ground_id": 0, "ground_count": 0 }
+[PASS] coexist_mine_one_unit { "available": true, "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
+[PASS] coexist_pile_created { "available": true, "ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1 }
+[PASS] save_session_slot mvp02c_a
+[PASS] save_colony_dirty_before dirty
+[PASS] save_ok 
+[PASS] save_clears_colony_dirty clean
+[PASS] save_root_version_current version=4.0 expected=4
+[PASS] save_surface_version_kept surface=1
+[PASS] save_has_colony_state colony_state present
+[PASS] save_colony_schema schema=1
+[PASS] save_colony_buildings 2 benches
+[PASS] save_colony_next_id next=5
+[PASS] save_colony_unlocked ["deep_drilling", "ground_penetrating_scanner"]
+[PASS] save_colony_progress deep drilling = 3.0
+[PASS] save_colony_deposits_empty 02C-A keeps the ledger empty
+[PASS] save_chunks_present 11 chunks
+[PASS] save_exploration_v2 exploration v2
+[PASS] reload_ok 
+[PASS] reload_no_migration native v3
+[PASS] reload_colony_instance ColonyState returned
+[PASS] reload_building_ids ["building:1", "building:4"]
+[PASS] reload_next_id next=5
+[PASS] reload_research research restored
+[PASS] reload_interact_tile (10, 11)
+[PASS] reject_source_slot_readable source slot mvp02c_a
+[PASS] reject_slot_written corrupt v3
+[PASS] reject_load_fails colony_state is invalid: duplicate building id 'building:1'
+[PASS] reject_load_names_rule colony_state is invalid: duplicate building id 'building:1'
+[PASS] reject_slot_not_rewritten sha256 unchanged
+[PASS] reject_session_slot_kept mvp02c_a
+[PASS] reject_buildings_kept ["building:1", "building:4"]
+[PASS] reject_next_id_kept next=5
+[PASS] reject_research_kept ["deep_drilling", "ground_penetrating_scanner"]
+[PASS] reject_session_still_saves 
+[PASS] migrate_v2_slot_written raw v2
+[PASS] migrate_v2_load_ok 
+[PASS] migrate_v2_reports_version migrated from 2
+[PASS] migrate_v2_empty_colony empty colony
+[PASS] migrate_v2_terrain_kept terrain tiles preserved
+[PASS] migrate_v2_ore_kept surface ore preserved
+[PASS] migrate_v2_pile_kept ground pile preserved
+[PASS] migrate_v2_exploration_kept exploration preserved
+[PASS] migrate_v2_resave_ok 
+[PASS] migrate_v2_resave_is_current version=4
+[PASS] migrate_v2_resave_has_colony colony_state written
+[PASS] migrate_v2_reload_ok 
+[PASS] migrate_v2_resave_ore_kept ore still there after resave
+[PASS] migrate_v1_slot_written raw v1
+[PASS] migrate_v1_load_ok 
+[PASS] migrate_v1_reports_version migrated from 1
+[PASS] migrate_v1_empty_colony empty colony
+[PASS] migrate_v1_terrain_kept terrain tiles preserved
+[PASS] migrate_v1_channels_rebuilt deterministic rebuild
+[PASS] migrate_v1_exploration_legacy v1 payload passed through for the caller to migrate
+[PASS] migrate_v1_resave_ok 
+[PASS] migrate_v1_resave_is_current v4 root and v3 exploration (normalised)
+[PASS] fail_start_new_world 
+[PASS] fail_place_before_save { "ok": true, "id": "building:1", "error": "" }
+[PASS] fail_failure_injected world.json is now a directory
+[EXPECTED_FAILURE_INJECTION] slot mvp02c_a_fail world.json is a directory; the save error below is deliberate
+[PASS] fail_save_returns_false cannot replace user://saves/mvp02c_a_fail/world.json (rename error 1)
+[PASS] fail_error_is_rename cannot replace user://saves/mvp02c_a_fail/world.json (rename error 1)
+[PASS] fail_buildings_kept buildings kept
+[PASS] fail_colony_still_dirty dirty kept
+[PASS] fail_retry_ok 
+[PASS] fail_retry_clears_dirty clean after success
+[PASS] fail_retry_wrote_colony retry wrote the same state
+[PASS] arch_world_started fresh world for the build loop
+[PASS] arch_menu_opens menu
+[PASS] arch_menu_categories ["structure", "function"]
+[PASS] arch_menu_structure_rows [{ "type_id": "wood_door", "label": "Wood Door", "cost": "3 wood  5s", "seconds": 5.0, "blocks_movement": false }, { "type_id": "wood_wall", "label": "Wood Wall", "cost": "2 wood  4s", "seconds": 4.0, "blocks_movement": true }]
+[PASS] arch_menu_row_shows_bill 2 wood  4s
+[PASS] arch_menu_marks_wall_and_door wall blocks, door passes
+[PASS] arch_menu_switches_category function rows=[{ "type_id": "research_bench", "label": "Research Bench", "cost": "6 wood  8s", "seconds": 8.0, "blocks_movement": true }, { "type_id": "wood_storage", "label": "Wood Storage", "cost": "4 wood  6s", "seconds": 6.0, "blocks_movement": true }, { "type_id": "wood_workshop", "label": "Wood Workshop", "cost": "8 wood  10s", "seconds": 10.0, "blocks_movement": true }]
+[PASS] arch_choose_wall_enters_placing { "ok": true, "type_id": "wood_wall", "error": "" }
+[PASS] arch_preview_legal { "drawn": true, "cells": 1, "valid": true, "error": "", "type_id": "wood_wall", "origin": (6, 6), "draws": 3 }
+[PASS] arch_blueprint_placed { "ok": true, "id": "building:1", "error": "" }
+[PASS] arch_blueprint_is_blueprint blueprint
+[PASS] arch_blueprint_is_listed_as_blueprint ["building:1"]
+[PASS] arch_blueprint_blocks_nothing a foundation cannot wall anyone in
+[PASS] arch_blueprint_owes_its_bill { "wood.log": 2 }
+[PASS] arch_blueprint_progress_is_zero 0.0
+[PASS] arch_overlap_refused { "ok": false, "id": "", "error": "footprint overlaps building \'building:1\' at (6,6)" }
+[PASS] arch_overlap_places_nothing still one record
+[PASS] arch_preview_reports_the_refusal { "drawn": true, "cells": 1, "valid": false, "error": "footprint overlaps building \'building:1\' at (6,6)", "type_id": "wood_wall", "origin": (6, 6), "draws": 4 }
+[PASS] arch_choose_bench { "ok": true, "type_id": "research_bench", "error": "" }
+[PASS] arch_bench_blueprint_placed { "ok": true, "id": "building:2", "error": "" }
+[PASS] arch_bench_blueprint_not_usable { "ok": false, "tile": (0, 0), "error": "research bench \'building:2\' is not finished yet" }
+[PASS] arch_finished_control_placed { "ok": true, "id": "building:3", "error": "" }
+[PASS] arch_finished_wall_blocks control: a finished wall blocks
+[PASS] arch_blueprint_differs_from_finished blueprint building:1 vs finished building:3
+[PASS] arch_save_ok 
+[PASS] arch_saved_records_carry_lifecycle [{ "delivered": { "wood.log": 0.0 }, "id": "building:1", "progress": 0.0, "state": "blueprint", "type": "wood_wall", "x": 6.0, "y": 6.0 }, { "delivered": { "wood.log": 0.0 }, "id": "building:2", "progress": 0.0, "state": "blueprint", "type": "research_bench", "x": 12.0, "y": 6.0 }, { "delivered": { "wood.log": 2.0 }, "id": "building:3", "progress": 4.0, "state": "complete", "type": "wood_wall", "x": 9.0, "y": 9.0 }]
+[PASS] arch_load_ok 
+[PASS] arch_blueprint_survives_reload id=building:1 state=blueprint
+[PASS] arch_reload_does_not_finish_a_wall shipping materials was never done, so it cannot be built
+[PASS] arch_reload_keeps_the_finished_wall the finished control survived too
+[PASS] arch_menu_closes B toggles the session off from placing mode
+[PASS] view_slot_a_built one bench at (10,10)
+[PASS] view_slot_b_built one bench at (16,10)
+[PASS] view_slots_share_id_count [{ "delivered": { "wood.log": 6.0 }, "id": "building:1", "progress": 8.0, "state": "complete", "type": "research_bench", "x": 10.0, "y": 10.0 }] / [{ "delivered": { "wood.log": 6.0 }, "id": "building:1", "progress": 8.0, "state": "complete", "type": "research_bench", "x": 16.0, "y": 10.0 }]
+[PASS] view_slots_share_counter 2 vs 2
+[PASS] view_slots_differ_only_in_position x 10 vs 16
+[PASS] view_load_a 
+[PASS] view_a_count drawn=1
+[PASS] view_a_origin [(10, 10)]
+[PASS] view_load_b 
+[PASS] view_b_count drawn=1
+[PASS] view_b_origin_moved [(16, 10)]
+[PASS] view_signature_distinguishes_slots -9223371909935134933|2|building:1:research_bench:10,10:complete vs -9223371903979222623|2|building:1:research_bench:16,10:complete
+[PASS] view_forced_redraws_ran 12 -> 14
+[PASS] view_forced_redraw_count drawn=1 buildings=1
+[PASS] view_forced_redraw_origin [(16, 10)]
+[MVP02C_A_RESULT] ok=true passed=201/201 mode=full
+[UF_SUITE_RESULT] suite=headless_building_research total=201 passed=201 failed=0 ok=true

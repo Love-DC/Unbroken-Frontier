@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-multistorage/godot res://scenes/dev/production_test.tscn -- --uf-production-mode=logistics_negative --uf-suite-id=logistics_negative

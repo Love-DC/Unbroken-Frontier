@@ -1,0 +1,36 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+
+[vortarisecs] world created
+[HUD_WINDOW] screen=(1920, 1080) window=(1280, 720) viewport=(1280.0, 720.0)
+[PASS] gui_viewport_matches_requested_size viewport=(1280.0, 720.0) requested=(1280, 720)
+[PASS] gui_world_started fresh world
+[PASS] gui_storage_placed building:1
+[PASS] gui_build_button_visible [P: (16.0, 42.0), S: (126.0, 54.0)]
+[PASS] gui_architect_opened_by_click { "active": true, "state": "menu", "category": "structure", "category_label": "结构", "categories": ["structure", "function"], "selected_index": 0, "selected": { "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, "rows": [{ "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, { "type_id": "wood_wall", "label": "木墙", "cost": "2 木材  4s", "seconds": 4.0, "blocks_movement": true }], "type_id": "", "status": "结构 > 木门   [1..2]  Tab：分类  B：关闭", "last_error": "", "last_placed_id": "" }
+[PASS] gui_workshop_is_in_the_menu { "active": true, "state": "menu", "category": "structure", "category_label": "结构", "categories": ["structure", "function"], "selected_index": 0, "selected": { "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, "rows": [{ "type_id": "wood_door", "label": "木门", "cost": "3 木材  5s", "seconds": 5.0, "blocks_movement": false }, { "type_id": "wood_wall", "label": "木墙", "cost": "2 木材  4s", "seconds": 4.0, "blocks_movement": true }], "type_id": "", "status": "结构 > 木门   [1..2]  Tab：分类  B：关闭", "last_error": "", "last_placed_id": "" }
+[PASS] gui_workshop_selected_by_key { "active": true, "state": "placing", "category": "function", "category_label": "功能", "categories": ["structure", "function"], "selected_index": 2, "selected": { "type_id": "wood_workshop", "label": "木工作坊", "cost": "8 木材  10s", "seconds": 10.0, "blocks_movement": true }, "rows": [{ "type_id": "research_bench", "label": "研究台", "cost": "6 木材  8s", "seconds": 8.0, "blocks_movement": true }, { "type_id": "wood_storage", "label": "木材仓库", "cost": "4 木材  6s", "seconds": 6.0, "blocks_movement": true }, { "type_id": "wood_workshop", "label": "木工作坊", "cost": "8 木材  10s", "seconds": 10.0, "blocks_movement": true }], "type_id": "wood_workshop", "status": "正在放置 wood_workshop 于 (-35,-18)   [左键：放置  右键/Esc：返回]", "last_error": "", "last_placed_id": "" }
+[PASS] gui_screen_transform_roundtrip_1 world=(136.0, 104.0) screen=(768.0, 456.0) back=(136.0, 104.0)
+[PASS] gui_workshop_blueprint_placed building:2
+[PASS] shot_01_workshop_blueprint_placed E:/UF-pr78-multistorage/docs/technical/evidence/issue-77-local-acceptance/runs/head-1381e99a243b/gui_1280x720/shots/issue77_01_workshop_blueprint_placed.png
+[PASS] gui_architect_closed_by_key 
+[PASS] gui_material_pile_seeded (7, 5)
+[PASS] gui_workshop_completed_by_work state=complete
+[PASS] shot_02_workshop_completed E:/UF-pr78-multistorage/docs/technical/evidence/issue-77-local-acceptance/runs/head-1381e99a243b/gui_1280x720/shots/issue77_02_workshop_completed.png
+[PASS] gui_screen_transform_roundtrip_2 world=(136.0, 104.0) screen=(639.9999, 359.9999) back=(136.0, 104.0)
+[PASS] gui_production_action_offered [{"id":"production_toggle","label":"Start production order"},{"id":"demolish","label":"Demolish"}]
+[PASS] shot_03_production_context_menu E:/UF-pr78-multistorage/docs/technical/evidence/issue-77-local-acceptance/runs/head-1381e99a243b/gui_1280x720/shots/issue77_03_production_context_menu.png
+[PASS] gui_order_started_by_menu 
+[PASS] gui_worker_carrying_a_log carried=1
+[PASS] shot_04_worker_carrying_log_to_workshop E:/UF-pr78-multistorage/docs/technical/evidence/issue-77-local-acceptance/runs/head-1381e99a243b/gui_1280x720/shots/issue77_04_worker_carrying_log_to_workshop.png
+[PASS] gui_hud_not_waiting_for_wood_while_carrying 本地仓储 | 木材仓库  building:1  6/80 已存  剩余 74 | 生产 | 木工作坊  building:2  携带原料前往工作坊
+[PASS] gui_hud_shows_carrying_input 本地仓储 | 木材仓库  building:1  6/80 已存  剩余 74 | 生产 | 木工作坊  building:2  携带原料前往工作坊
+[PASS] gui_hud_shows_working_progress 本地仓储 | 木材仓库  building:1  6/80 已存  剩余 74 | 生产 | 木工作坊  building:2  加工中 0.1/4.0 秒
+[PASS] gui_plank_produced planks=1
+[PASS] gui_plank_is_painted tile=(7, 7) drawn=1 waits=14
+[PASS] gui_production_is_visible_in_the_hud 本地仓储 | 木材仓库  building:1  6/80 已存  剩余 74 | 生产 | 木工作坊  building:2  等待工人
+[PASS] shot_05_plank_on_the_ground E:/UF-pr78-multistorage/docs/technical/evidence/issue-77-local-acceptance/runs/head-1381e99a243b/gui_1280x720/shots/issue77_05_plank_on_the_ground.png
+[PASS] gui_plank_hauled_back_into_storage stored=1
+[PASS] shot_06_plank_in_storage E:/UF-pr78-multistorage/docs/technical/evidence/issue-77-local-acceptance/runs/head-1381e99a243b/gui_1280x720/shots/issue77_06_plank_in_storage.png
+[PASS] gui_conserved {"carried":0,"consumed":12,"delivered":0,"ground":0,"stored":6,"total":6} expected=7
+[UF_SUITE_RESULT] suite=gui_1280x720 total=30 passed=30 failed=0 ok=true

@@ -1,0 +1,1 @@
+--path E:/UF-pr78-fair4/godot --windowed --resolution 900x600 --position 0,0 res://scenes/dev/production_test.tscn -- --uf-hud-window=900x600 --uf-hud-shot-prefix=E:/UF-pr78-fair4/docs/technical/evidence/issue-77-local-acceptance/runs/head-e6f3e3e3db14/gui_900x600/shots/issue77_ --uf-production-mode=gui --uf-suite-id=gui_900x600

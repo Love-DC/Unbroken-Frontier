@@ -1,0 +1,1 @@
+--headless --path E:/UF-pr78-carrier-recovery/godot res://scenes/dev/production_test.tscn -- --uf-production-mode=full --uf-suite-id=production_full

@@ -1,0 +1,27 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] tail_world_started fresh world
+[PASS] tail_first_workshop_placed building:1
+[PASS] tail_six_crates_placed placed=6
+[PASS] tail_second_workshop_placed building:8
+[PASS] tail_second_crate_placed building:9
+[PASS] tail_blocked_crates_belong_to_the_first_bench crates=6
+[PASS] tail_crate_ownership_is_unambiguous building:8 vs building:8
+[PASS] tail_blocked_crate_routes_unreachable blocked=6
+[PASS] tail_reachable_crate_route_open (5, 29)
+[PASS] tail_both_orders_enabled benches=2
+[PASS] tail_second_bench_fetched_its_crate carried=true claimed=true passes=25
+[PASS] tail_first_bench_never_claimed first_claimed=false
+[PASS] tail_two_workers_never_raced max_carried=1
+[PASS] tail_both_candidates_were_measured max_pass_calls=3
+[PASS] tail_reachable_crate_paid_exactly_once crate=0
+[PASS] tail_blocked_crates_untouched crates=6
+[PASS] tail_produced_one_plank planks=1 before=0
+[PASS] tail_single_conversion logs=6 planks=1 before=7+0
+[PASS] tail_no_duplicate_output stored=0 cargo=0
+[PASS] tail_claims_released first= second=
+[PASS] tail_no_order_charged_a_failure first=0 second=0
+[PASS] tail_cap_and_budget_unchanged cap=8 attempts=6 budget=12
+[PASS] tail_pass_respected_path_budget max_pass_calls=3 budget=12
+[UF_SUITE_RESULT] suite=workshop_tail_window total=23 passed=23 failed=0 ok=true

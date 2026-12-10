@@ -1,0 +1,3 @@
+a642b59417bf654a87a6005d84f769ed0df35332
+parents=a51442d74f5439499fbae9ed7bd95eb0c0261f09
+test(mvp-05b): reopen the order menu once if a click lands early
