@@ -1,0 +1,79 @@
+name: Godot HUD and Readability Regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "godot/localization/unbroken_frontier.csv"
+      - "godot/scenes/dev/player_hud_test.tscn"
+      - "godot/scenes/dev/readability_test.tscn"
+      - "godot/scripts/dev/player_hud_driver.gd"
+      - "godot/scripts/dev/readability_driver.gd"
+      - "godot/scripts/ui/player_hud.gd"
+      - "godot/scripts/ui/player_text.gd"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hud-regression:
+    name: Godot 4.7.2 HUD and readability regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Godot 4.7.2 and Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
+
+      - name: Import project resources
+        run: godot --headless --editor --path godot --import --quit
+
+      - name: Run bilingual readability regression
+        run: godot --headless --path godot res://scenes/dev/readability_test.tscn -- --uf-head="${GITHUB_SHA}"
+
+      - name: Run HUD regression in headless mode
+        run: godot --headless --path godot res://scenes/dev/player_hud_test.tscn -- --uf-hud-mode=full
+
+      - name: Run actual GUI interactions and capture screenshots
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/issue50
+          xvfb-run -a -s "-screen 0 1600x900x24" godot \
+            --path godot --resolution 1280x720 --rendering-method gl_compatibility \
+            res://scenes/dev/player_hud_test.tscn -- \
+            --uf-hud-mode=full \
+            --uf-hud-window=1280x720 \
+            --uf-hud-shot-prefix=artifacts/issue50/
+          for shot in \
+            issue50_automatic_work_moving.png \
+            issue50_selected_before_move.png \
+            issue50_manual_moving.png \
+            issue50_manual_move_idle.png; do
+            test -s "artifacts/issue50/$shot"
+          done
+
+      - name: Upload HUD screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hud-gui-evidence-${{ github.run_id }}
+          path: artifacts/issue50/*.png
+          if-no-files-found: warn
