@@ -1192,6 +1192,7 @@ func _test_save_load_and_slot_isolation() -> void:
 
 	# Load the very same slot in this process: the population must be identical,
 	# not merely non-empty.
+	_diagnose_saved_ecology(root)
 	var loaded: Dictionary = _controller.call("load_slot", SLOT_MAIN)
 	_check("slot_load_ok", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
 	await _wait_frames(3)
@@ -1964,6 +1965,51 @@ func _chunk_has_fauna_block(root: Dictionary, coord: Vector2i) -> bool:
 		if eco_v is Dictionary and (eco_v as Dictionary).has("fauna"):
 			return true
 	return false
+
+
+func _diagnose_saved_ecology(root: Dictionary) -> void:
+	var saved_time: float = float(root.get("world_time", -1.0))
+	var tree_version: int = int(root.get("tree_version", 0))
+	var legacy_fauna: bool = not root.has("fauna_version")
+	var rows: Array = root.get("modified_chunks", []) as Array
+	for index in rows.size():
+		var row: Variant = rows[index]
+		if not (row is Dictionary):
+			continue
+		var record: Dictionary = row as Dictionary
+		var coord_v: Variant = ChunkDataScript.coord_from_record(record)
+		if not (coord_v is Vector2i):
+			continue
+		var coord: Vector2i = coord_v as Vector2i
+		var ecology: Variant = record.get("ecology", null)
+		if not (ecology is Dictionary):
+			continue
+		var payload: Dictionary = ecology as Dictionary
+		var fauna_ok: bool = FaunaEcologyScript.decode(payload.get("fauna"), coord) is Dictionary
+		var no_fauna: Dictionary = payload.duplicate(true)
+		no_fauna.erase("fauna")
+		var no_fauna_probe: Object = ChunkDataScript.new(coord)
+		var no_fauna_ok: bool = bool(no_fauna_probe.call("deserialize_ecology",
+			no_fauna, false, saved_time, tree_version, true, coord))
+		var no_trees: Dictionary = payload.duplicate(true)
+		no_trees.erase("tree_version")
+		no_trees.erase("tree_cursor")
+		no_trees.erase("trees")
+		var no_trees_probe: Object = ChunkDataScript.new(coord)
+		var no_trees_ok: bool = bool(no_trees_probe.call("deserialize_ecology",
+			no_trees, true, saved_time, 0, legacy_fauna, coord))
+		var ecology_probe: Object = ChunkDataScript.new(coord)
+		var ecology_ok: bool = bool(ecology_probe.call("deserialize_ecology",
+			payload, false, saved_time, tree_version, legacy_fauna, coord))
+		if not ecology_ok:
+			print("[SAVE_DIAG] index=%d coord=%s time=%.4f fauna_ok=%s no_fauna_ok=%s no_trees_ok=%s tree_cursor=%s plant_cursor=%s fauna_cursor=%s animals=%d plants=%d trees=%d" % [
+				index, str(coord), saved_time, str(fauna_ok), str(no_fauna_ok),
+				str(no_trees_ok), str(payload.get("tree_cursor", "missing")),
+				str(payload.get("next_slice", "missing")),
+				str((payload.get("fauna", {}) as Dictionary).get("next_update", "missing")),
+				((payload.get("fauna", {}) as Dictionary).get("animals", []) as Array).size(),
+				(payload.get("plants", []) as Array).size(),
+				(payload.get("trees", []) as Array).size()])
 
 
 func _read_slot_root(slot: String) -> Dictionary:
