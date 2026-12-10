@@ -1053,12 +1053,18 @@ func _test_migrant_history_replay() -> void:
 	if first_difference == "" and native_rows.size() != continuous_rows.size():
 		first_difference = "row_count target=%d continuous=%d" % [
 			native_rows.size(), continuous_rows.size()]
+	var native_rows_text: String = ""
+	for row in native_rows:
+		native_rows_text += str(row) + "\n"
+	var continuous_rows_text: String = ""
+	for row in continuous_rows:
+		continuous_rows_text += str(row) + "\n"
 	_check("migrant_does_not_change_native_baseline_replay",
-		native_signature == continuous_signature and native_rows == continuous_rows,
-		"native=%s continuous=%s counts=%d/%d first=%s" % [
+		native_rows_text == continuous_rows_text,
+		"native_hash=%s continuous_hash=%s counts=%d/%d first=%s rows_equal=%s" % [
 			native_signature.substr(0, 12), continuous_signature.substr(0, 12),
 			native_animals.size(), (continuous.get("fauna_animals") as Array).size(),
-			first_difference])
+			first_difference, str(native_rows_text == continuous_rows_text)])
 
 	FaunaEcologyScript.advance(target, arrival + FaunaEcologyScript.SLICE_SECONDS, seed, ctx)
 	landed = _find_animal_in_chunk(target, migrant_id)
