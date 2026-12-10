@@ -870,8 +870,10 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 		"baseline=%d cap=%d" % [expected_baseline, FaunaTypesScript.MAX_ANIMALS_PER_CHUNK])
 
 	var id: String = _id_for(border_tile, 83)
+	# A transferred adult already carries non-zero age, hunger and reduced
+	# condition from its source chunk; destination replay must not age it again.
 	_controller.call("debug_set_animal", border_tile, id, FaunaTypesScript.HERBIVORE,
-		FaunaTypesScript.SEX_MALE, 1000.0, 0.0, 1.0)
+		FaunaTypesScript.SEX_MALE, 1000.0, 35.0, 0.8)
 	var landed: Dictionary = {}
 	for i in 4:
 		_controller.call("debug_strip_plants", norigin, norigin + Vector2i(31, 31))
