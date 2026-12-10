@@ -96,7 +96,7 @@ ERROR: [WorldSave:mvp02a_strict_frac] load failed: modified_chunks[1] does not d
        [5] _wait_frames (res://scripts/dev/persistence_driver.gd:100)
 ERROR: Capture not registered: 'beehave'.
    at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
-WARNING: 26 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+WARNING: 27 ObjectDB instances were leaked at exit (run with `--verbose` for details).
    at: cleanup (core/object/object.cpp:2536)
 ERROR: 4 resources still in use at exit (run with --verbose for details).
    at: clear (core/io/resource.cpp:822)

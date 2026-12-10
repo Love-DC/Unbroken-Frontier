@@ -5,19 +5,19 @@ driver requires one; see issue-82/commands-documented.txt for why.
 
 Godot: D:/工具/Godot_v4.7.2-stable_win64_console.exe
 Engine: 4.7.2.stable.official.ed1daf0bf
-Code HEAD: 90de00cba14aec4a99ce82f842ea403e846433a9
+Code HEAD: c0ed4be31e5b9e55a0315d3b6d77de5f1b8e0888
 
 fauna_full
-  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=full --uf-suite-id=fauna_full --uf-head=90de00cba14aec4a99ce82f842ea403e846433a9
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=full --uf-suite-id=fauna_full --uf-head=c0ed4be31e5b9e55a0315d3b6d77de5f1b8e0888
 
 fauna_persist (same APPDATA profile as fauna_full; reads its fixture in a NEW process)
-  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=persist_read --uf-save-slot=fauna_persist --uf-autoload-save --uf-suite-id=fauna_persist --uf-head=90de00cba14aec4a99ce82f842ea403e846433a9
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=persist_read --uf-save-slot=fauna_persist --uf-autoload-save --uf-suite-id=fauna_persist --uf-head=c0ed4be31e5b9e55a0315d3b6d77de5f1b8e0888
 
 fauna_migration
-  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=migration --uf-suite-id=fauna_migration --uf-head=90de00cba14aec4a99ce82f842ea403e846433a9
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=migration --uf-suite-id=fauna_migration --uf-head=c0ed4be31e5b9e55a0315d3b6d77de5f1b8e0888
 
 fauna_world_shot (real window; official colony_world.tscn instantiated by the driver)
-  /d/工具/Godot_v4.7.2-stable_win64_console.exe --path E:/UF-issue82/godot res://scenes/dev/fauna_world_shot.tscn -- --uf-fauna-shot-prefix=E:/UF-issue82/docs/technical/evidence/issue-82/review83/runs/fw_ --uf-head=90de00cba14aec4a99ce82f842ea403e846433a9
+  /d/工具/Godot_v4.7.2-stable_win64_console.exe --path E:/UF-issue82/godot res://scenes/dev/fauna_world_shot.tscn -- --uf-fauna-shot-prefix=E:/UF-issue82/docs/technical/evidence/issue-82/review83/runs/fw_ --uf-head=c0ed4be31e5b9e55a0315d3b6d77de5f1b8e0888
 
 plant_full
   /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=full

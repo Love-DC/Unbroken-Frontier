@@ -6,14 +6,17 @@
 | --- | --- |
 | PR | `Love-DC/Unbroken-Frontier#83`（Draft，未合并、未转 Ready） |
 | 分支 | `feat/issue-82-mvp06a-herbivore-ecology` |
-| 前次证据 HEAD | `6dbf228e373bec27b8e008c2a5075f4360dcdeb8` |
-| **代码 HEAD（本次全部测试的实际运行点）** | **`90de00cba14aec4a99ce82f842ea403e846433a9`** |
+| 前次验收 HEAD | `90de00cba14aec4a99ce82f842ea403e846433a9` |
+| **代码 HEAD（本次全部测试的实际运行点；仅测试驱动文案修正）** | **`c0ed4be31e5b9e55a0315d3b6d77de5f1b8e0888`** |
+| **证据 HEAD（本文件所在提交）** | **本目录最后一次证据 commit；精确值 `git log -1 --format=%H -- docs/technical/evidence/issue-82/review83/VERIFICATION.md`（本轮交付消息亦列出）** |
 | Godot | `4.7.2.stable.official.ed1daf0bf` |
 | 引擎路径 | `D:/工具/Godot_v4.7.2-stable_win64_console.exe` |
 | 隔离工作区 | `E:/UF-issue82` |
 | 基线对照 | `c0dacf5c4838b441abddaefabef8f8e48f1cf32c`（`E:/UF-base`） |
 
-代码 commit `90de00c` 只改 3 个文件：`fauna_ecology.gd`（+58/−6）、`chunk_streamer.gd`（+18/−2）、`fauna_ecology_driver.gd`（+232/−1）。本目录的证据 commit 位于其后，不改任何 `.gd`/`.tscn`。
+代码 commit `90de00c` 只改 3 个文件：`fauna_ecology.gd`（+58/−6）、`chunk_streamer.gd`（+18/−2）、`fauna_ecology_driver.gd`（+232/−1）。随后的 `c0ed4be` **只改 `fauna_ecology_driver.gd` 的 `_check` 详情字符串**（成功时输出 `source clear`，失败时输出 `source still holds the id`），断言条件与所有运行时代码均未改动；`git diff 90de00c c0ed4be -- godot/scripts/world/` 为空。本目录的证据 commit 位于其后，不改任何 `.gd`/`.tscn`。
+
+本轮证据修正：① `§2.2` 的迁移测试断言数量由“19 项”更正为实际日志中的 **17 项**；② 上述断言的详情文案修正后重新以 `c0ed4be` 跑完 15 个进程，`fauna_full 129/129`，全部日志/JSON/截图/矩阵已重建。
 
 ## 2. 修复内容
 
@@ -36,7 +39,7 @@
 - 若目标已持有个体但无游标（旧 payload 才可能出现），保留它们而不再叠加基础种群，避免破坏上限。
 - `fauna_probe()` 新增 `simulated` / `cursor` 字段，测试可以直接观察“从未模拟”这个前提，而不用从数量反推。
 
-新增断言（19 项，全部经生产 API）：`uninit_neighbour_key_after_source`、`uninit_neighbour_active`、`uninit_target_empty_and_never_simulated`、`uninit_baseline_leaves_room`、`uninit_transfer_landed`、`uninit_baseline_and_immigrant_coexist`、`uninit_cursor_initialized`、`uninit_cap_respected`、`uninit_immigrant_keeps_id`、`uninit_immigrant_inside_owner`、`uninit_source_released_identity`、`uninit_no_duplicate_identity`、`uninit_record_decodes`、`uninit_save_ok`、`uninit_slot_has_fauna_marker`、`uninit_saved_block_decodes`、`uninit_save_load_keeps_population`。实测：目标 `cursor=-1 / animals=0` → 迁入后 `count=9 = 基础 8 + 迁入 1`、游标 `603.588613`、上限 24 未破、源区块不再持有该 ID、全局出现次数 1，序列化/解码/写入存档/读档后完全一致。
+新增断言（17 项，全部经生产 API）：`uninit_neighbour_key_after_source`、`uninit_neighbour_active`、`uninit_target_empty_and_never_simulated`、`uninit_baseline_leaves_room`、`uninit_transfer_landed`、`uninit_baseline_and_immigrant_coexist`、`uninit_cursor_initialized`、`uninit_cap_respected`、`uninit_immigrant_keeps_id`、`uninit_immigrant_inside_owner`、`uninit_source_released_identity`、`uninit_no_duplicate_identity`、`uninit_record_decodes`、`uninit_save_ok`、`uninit_slot_has_fauna_marker`、`uninit_saved_block_decodes`、`uninit_save_load_keeps_population`。实测：目标 `cursor=-1 / animals=0` → 迁入后 `count=9 = 基础 8 + 迁入 1`、游标 `603.633874666667`、上限 24 未破、源区块不再持有该 ID、全局出现次数 1，序列化/解码/写入存档/读档后完全一致。
 
 夹具刻意把目标选为 `chunk_key` 排在源之后的邻居（`1,3 → 2,3`），保证 `update_fauna_all()` 先 tick 源区块，跨块落地时目标确实仍处于 `-1`；目标半区腐化使基础种群为 8 而非满额 24，才能同时验证“基础种群存在”和“迁入成功”以及上限重检。
 

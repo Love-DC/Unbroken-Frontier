@@ -21,7 +21,7 @@
       "ok": true
     },
     "persist_signature_survived": {
-      "detail": "2146cc94 vs 2146cc94",
+      "detail": "5941ad2d vs 5941ad2d",
       "ok": true
     },
     "persist_slot_was_not_migrated": {
@@ -33,7 +33,7 @@
   "failed": 0,
   "fauna": {
     "aborted": 0,
-    "active_chunks": 13,
+    "active_chunks": 14,
     "animals": 43,
     "backlog": 0,
     "biomass_eaten": 0.0,
@@ -45,7 +45,7 @@
     "coarse_slices": 0,
     "controller_stats": {
       "aborted": 0,
-      "active_chunks": 13,
+      "active_chunks": 14,
       "animals": 43,
       "backlog": 0,
       "biomass_eaten": 0.0,
@@ -78,10 +78,10 @@
   },
   "fauna_generator": 1,
   "fauna_schema": 1,
-  "head": "90de00cba14aec4a99ce82f842ea403e846433a9",
+  "head": "c0ed4be31e5b9e55a0315d3b6d77de5f1b8e0888",
   "mode": "persist_read",
   "ok": true,
   "seed": 20261130,
   "total": 7,
-  "world_time": 21.2893036666667
+  "world_time": 21.2790276666667
 }

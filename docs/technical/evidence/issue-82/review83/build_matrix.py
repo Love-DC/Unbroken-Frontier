@@ -187,7 +187,7 @@ def build() -> dict:
         "issue": 82,
         "review": "PR #83 review fixes: int64 birth ids + initialize transfer destinations",
         "slice": "MVP-06A wild herbivore ecology",
-        "code_head": "90de00cba14aec4a99ce82f842ea403e846433a9",
+        "code_head": "c0ed4be31e5b9e55a0315d3b6d77de5f1b8e0888",
         "code_head_short": m.group(1) if m else None,
         "baseline_commit": "c0dacf5c4838b441abddaefabef8f8e48f1cf32c",
         "engine": "4.7.2.stable.official.ed1daf0bf",

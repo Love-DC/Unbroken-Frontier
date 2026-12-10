@@ -9,7 +9,7 @@ OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Dev
 [PASS] herd_drawn_on_fauna_layer  ({ "fauna_set": 8, "fauna_erased": 0, "fauna_drawn_cells": 8 })
 [PASS] shot_world_herd  (E:/UF-issue82/docs/technical/evidence/issue-82/review83/runs/fw_world_herd.png)
 [PASS] shot_world_herd_after_tick  (E:/UF-issue82/docs/technical/evidence/issue-82/review83/runs/fw_world_herd_after_tick.png)
-[PASS] world_tick_ran  (8)
+[PASS] world_tick_ran  (6)
 [PASS] world_population_live  (358)
 [PASS] herd_cell_became_explored  (state=1)
 [PASS] explored_herd_is_drawn_dimmed  (dim_female)

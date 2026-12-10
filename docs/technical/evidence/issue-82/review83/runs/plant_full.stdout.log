@@ -92,7 +92,7 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 [PASS] natural_chunk_unloaded  (chunk=(1, 3))
 [PASS] natural_chunk_staged  (session=eco_natural)
 [PASS] natural_cold_start_ok
-[PASS] natural_seedling_survives_cold_start  (species=1 biomass=13.09 expected=13.09)
+[PASS] natural_seedling_survives_cold_start  (species=1 biomass=13.08 expected=13.08)
 [PASS] natural_cursor_survives_cold_start  (cursor=600.0 expected=600.0)
 [PASS] isolation_fixture_cell  (tile=(37, 100))
 [PASS] isolation_a_saved
