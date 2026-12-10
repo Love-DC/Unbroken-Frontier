@@ -625,6 +625,11 @@ static func _step_slice(data: Object, slice_index: int, slice_time: float, seed:
 		var animal: Dictionary = animals[i]
 		if bool(animal.get("_dead", false)):
 			continue
+		# A transferred individual carries the world-time of its arrival in
+		# updated. The destination may still be replaying older baseline slices;
+		# it must not advance, move, graze, pair or die before it actually arrived.
+		if float(animal.get("updated", 0.0)) >= slice_time - 0.0001:
+			continue
 		var species: int = int(animal.get("species", 0))
 		animal["age"] = float(animal.get("age", 0.0)) + SLICE_SECONDS
 		animal["updated"] = slice_time
@@ -655,11 +660,11 @@ static func _step_idle(data: Object, animal: Dictionary, slice_index: int, slice
 				stats["fed"] = int(stats["fed"]) + 1
 				stats["biomass_eaten"] = float(stats["biomass_eaten"]) + TypesScript.bite_biomass(species)
 		else:
-			_move_toward(data, animal, target, ctx, stats)
+			_move_toward(data, animal, target, slice_time, ctx, stats)
 	else:
 		# No food in range: still move, so the population is visibly alive and
 		# the fog/position tests have something real to observe.
-		_wander(data, animal, slice_index, seed, ctx, stats)
+		_wander(data, animal, slice_index, slice_time, seed, ctx, stats)
 	if bool(animal.get("_leaving", false)):
 		# The individual now belongs to the neighbouring chunk. Its condition
 		# and any pairing attempt happen there, on its next slice -- pairing it
@@ -696,7 +701,7 @@ static func _step_breeding(data: Object, animal: Dictionary, slice_time: float, 
 	if _local_food(data, pos, species, ctx) < TypesScript.birth_food_min(species):
 		_end_cycle(data, animal, slice_time, stats, "food")
 		return
-	var birth_cell: Vector2i = _birth_cell(data, pos, slice_index_of(slice_time), seed, animal)
+	var birth_cell: Vector2i = _birth_cell(data, pos, slice_index_of(slice_time), slice_time, seed, animal)
 	if birth_cell == Vector2i(-1000000, -1000000):
 		_end_cycle(data, animal, slice_time, stats, "site")
 		return
@@ -749,6 +754,9 @@ static func _try_pair(data: Object, animal: Dictionary, slice_time: float, ctx: 
 		if other == animal:
 			continue
 		if bool(other.get("_dead", false)):
+			continue
+		# Future arrivals are not members of this historical slice yet.
+		if float(other.get("updated", 0.0)) > slice_time + 0.0001:
 			continue
 		if int(other.get("species", 0)) != species:
 			continue
@@ -846,7 +854,7 @@ static func _birth(data: Object, mother: Dictionary, cell: Vector2i, slice_time:
 
 ## --- movement -------------------------------------------------------------
 
-static func _move_toward(data: Object, animal: Dictionary, target: Vector2i, ctx: Dictionary, stats: Dictionary) -> void:
+static func _move_toward(data: Object, animal: Dictionary, target: Vector2i, slice_time: float, ctx: Dictionary, stats: Dictionary) -> void:
 	var pos: Vector2i = _pos_of(animal)
 	var dx: int = _sign(target.x - pos.x)
 	var dy: int = _sign(target.y - pos.y)
@@ -859,27 +867,27 @@ static func _move_toward(data: Object, animal: Dictionary, target: Vector2i, ctx
 		var step: Array = step_v as Array
 		if int(step[0]) == 0 and int(step[1]) == 0:
 			continue
-		if _try_step(data, animal, pos + Vector2i(int(step[0]), int(step[1])), ctx, stats):
+		if _try_step(data, animal, pos + Vector2i(int(step[0]), int(step[1])), slice_time, ctx, stats):
 			return
 
 
 ## A hash-derived direction, so an animal with no food still moves. No RNG state:
 ## the choice is a pure function of (seed, id, slice index).
-static func _wander(data: Object, animal: Dictionary, slice_index: int, seed: int, ctx: Dictionary, stats: Dictionary) -> void:
+static func _wander(data: Object, animal: Dictionary, slice_index: int, slice_time: float, seed: int, ctx: Dictionary, stats: Dictionary) -> void:
 	var pos: Vector2i = _pos_of(animal)
 	var pick: int = hash4(seed, id_hash(animal), slice_index, 7) % 8
 	var offsets: Array = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
 	for attempt in 3:
 		var index: int = (pick + attempt * 3) % 8
 		var offset: Array = offsets[index] as Array
-		if _try_step(data, animal, pos + Vector2i(int(offset[0]), int(offset[1])), ctx, stats):
+		if _try_step(data, animal, pos + Vector2i(int(offset[0]), int(offset[1])), slice_time, ctx, stats):
 			return
 
 
 ## One step, if the destination is legal. Stepping outside the chunk transfers
 ## ownership: the individual is removed here and handed to the caller, which
 ## appends it to the destination record in the same call -- one identity, no copy.
-static func _try_step(data: Object, animal: Dictionary, destination: Vector2i, ctx: Dictionary, stats: Dictionary) -> bool:
+static func _try_step(data: Object, animal: Dictionary, destination: Vector2i, slice_time: float, ctx: Dictionary, stats: Dictionary) -> bool:
 	if not _walkable(ctx, destination):
 		return false
 	var from: Vector2i = _pos_of(animal)
@@ -894,7 +902,7 @@ static func _try_step(data: Object, animal: Dictionary, destination: Vector2i, c
 			return false
 		if not _walkable(ctx, from + Vector2i(0, step_delta.y)):
 			return false
-	if _occupied(data, destination, str(animal.get("id", ""))):
+	if _occupied(data, destination, str(animal.get("id", "")), slice_time):
 		return false
 	var chunk: Vector2i = CoordsScript.world_to_chunk(destination)
 	if chunk == data.coord:
@@ -934,10 +942,12 @@ static func _walkable(ctx: Dictionary, tile: Vector2i) -> bool:
 	return true
 
 
-static func _occupied(data: Object, tile: Vector2i, except_id: String) -> bool:
+static func _occupied(data: Object, tile: Vector2i, except_id: String, slice_time: float = INF) -> bool:
 	for animal_v in (data.get("fauna_animals") as Array):
 		var animal: Dictionary = animal_v as Dictionary
 		if bool(animal.get("_dead", false)):
+			continue
+		if float(animal.get("updated", 0.0)) > slice_time + 0.0001:
 			continue
 		if str(animal.get("id", "")) == except_id:
 			continue
@@ -1081,7 +1091,7 @@ static func _graze(data: Object, world_tile: Vector2i, species: int, slice_time:
 ## A legal birth site: inside the owner chunk, uncorrupted, habitable, free of
 ## another individual, and near the mother. The scan order is fixed, so the same
 ## state always yields the same cell.
-static func _birth_cell(data: Object, mother_pos: Vector2i, slice_index: int, seed: int, mother: Dictionary) -> Vector2i:
+static func _birth_cell(data: Object, mother_pos: Vector2i, slice_index: int, slice_time: float, seed: int, mother: Dictionary) -> Vector2i:
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var local: Vector2i = Vector2i(mother_pos.x - origin.x, mother_pos.y - origin.y)
 	var radius: int = TypesScript.birth_radius(TypesScript.HERBIVORE)
@@ -1104,7 +1114,7 @@ static func _birth_cell(data: Object, mother_pos: Vector2i, slice_index: int, se
 			continue
 		if not TypesScript.terrain_habitable(TypesScript.HERBIVORE, terrain):
 			continue
-		if _occupied(data, Vector2i(origin.x + cell.x, origin.y + cell.y), str(mother.get("id", ""))):
+		if _occupied(data, Vector2i(origin.x + cell.x, origin.y + cell.y), str(mother.get("id", "")), slice_time):
 			continue
 		return Vector2i(origin.x + cell.x, origin.y + cell.y)
 	return Vector2i(-1000000, -1000000)
@@ -1133,6 +1143,10 @@ static func _reap(data: Object, slice_time: float) -> void:
 	for animal in kept:
 		present[str(animal.get("id", ""))] = true
 	for animal in kept:
+		# Do not repair a migrant's source-chunk breeding relationship while
+		# replaying destination slices that predate its arrival.
+		if float(animal.get("updated", 0.0)) > slice_time + 0.0001:
+			continue
 		if int(animal.get("phase", 0)) != TypesScript.PHASE_BREEDING:
 			continue
 		if present.has(str(animal.get("partner", ""))):
