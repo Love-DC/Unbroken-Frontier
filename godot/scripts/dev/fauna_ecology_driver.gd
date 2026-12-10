@@ -778,12 +778,13 @@ func _test_cross_chunk_movement() -> void:
 		"transfers=%d east=%d->%d failures=%s" % [moved, east_before,
 			FaunaEcologyScript.count(east),
 			str((_controller.call("fauna_stats") as Dictionary).get("land_failures", {}))])
-	_check("cross_chunk_no_duplicate",
-		FaunaEcologyScript.count(west_chunk) + FaunaEcologyScript.count(east)
-			== west_before + east_before + expected_native_baseline,
-		"west=%d->%d east=%d->%d native_baseline=%d global_before=%d" % [west_before,
-			FaunaEcologyScript.count(west_chunk), east_before,
-			FaunaEcologyScript.count(east), expected_native_baseline, before_total])
+	var migrant_occurrences: int = 0
+	for animal_v in (_controller.call("fauna_population") as Array):
+		if str((animal_v as Dictionary).get("id", "")) == id:
+			migrant_occurrences += 1
+	_check("cross_chunk_no_duplicate", migrant_occurrences == 1,
+		"migrant_id_occurrences=%d west=%d east=%d" % [migrant_occurrences,
+			FaunaEcologyScript.count(west_chunk), FaunaEcologyScript.count(east)])
 	var landed: Dictionary = _find_animal_in_chunk(east, id)
 	_check("cross_chunk_keeps_same_id", not landed.is_empty(), id)
 	_check("cross_chunk_removed_from_source", _find_animal_in_chunk(west_chunk, id).is_empty(),
@@ -1002,7 +1003,8 @@ func _test_migrant_history_replay() -> void:
 		"breed_started": 0.0,
 		"partner": "",
 		"cooldown_until": 0.0,
-		"updated": arrival,
+		# A real transfer marks the individual just after its departure slice.
+		"updated": arrival + 0.001,
 	}
 	target.call("fauna_append", migrant)
 	target.set("ecology_dirty", true)
