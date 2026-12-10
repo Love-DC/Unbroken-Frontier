@@ -1,0 +1,87 @@
+{
+  "checks": {
+    "persist_chunk_resident": {
+      "detail": "chunk=(1, 3)",
+      "ok": true
+    },
+    "persist_cursor_survived": {
+      "detail": "20.4 vs 20.4",
+      "ok": true
+    },
+    "persist_ids_survived": {
+      "detail": "ids=2",
+      "ok": true
+    },
+    "persist_plant_biomass_survived": {
+      "detail": "878.00 vs 878.00",
+      "ok": true
+    },
+    "persist_population_survived": {
+      "detail": "count=2 expected=2",
+      "ok": true
+    },
+    "persist_signature_survived": {
+      "detail": "2146cc94 vs 2146cc94",
+      "ok": true
+    },
+    "persist_slot_was_not_migrated": {
+      "detail": "legacy_fauna=false",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "fauna": {
+    "aborted": 0,
+    "active_chunks": 13,
+    "animals": 43,
+    "backlog": 0,
+    "biomass_eaten": 0.0,
+    "biomass_eaten_total": 0.0,
+    "born": 0,
+    "born_total": 0,
+    "capped": 0,
+    "chunks": 2,
+    "coarse_slices": 0,
+    "controller_stats": {
+      "aborted": 0,
+      "active_chunks": 13,
+      "animals": 43,
+      "backlog": 0,
+      "biomass_eaten": 0.0,
+      "born": 0,
+      "capped": 0,
+      "chunks": 2,
+      "coarse_slices": 0,
+      "died": 0,
+      "fed": 0,
+      "initialized": 0,
+      "moved": 0,
+      "paired": 0,
+      "slices": 0,
+      "transfers": 0
+    },
+    "died": 0,
+    "died_total": 0,
+    "fed": 0,
+    "initialized": 0,
+    "land_failures": {},
+    "moved": 0,
+    "overlay_attached": true,
+    "paired": 0,
+    "paused": false,
+    "slices": 0,
+    "slices_total": 0,
+    "ticks": 2,
+    "transferred_total": 0,
+    "transfers": 0
+  },
+  "fauna_generator": 1,
+  "fauna_schema": 1,
+  "head": "90de00cba14aec4a99ce82f842ea403e846433a9",
+  "mode": "persist_read",
+  "ok": true,
+  "seed": 20261130,
+  "total": 7,
+  "world_time": 21.2893036666667
+}
