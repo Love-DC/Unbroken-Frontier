@@ -3,6 +3,7 @@ extends Node
 const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
 
 ## Issue #82 evidence driver: wild herbivore ecology.
+## CI entry point: scenes/dev/fauna_ecology_test.tscn (headless, Godot 4.7.2).
 ##
 ## Everything runs inside the normal development scene, through the same
 ## controller, streamer, save session and view the game uses. There is no
