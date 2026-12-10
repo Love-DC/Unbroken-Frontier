@@ -520,6 +520,11 @@ func _run_manual_move_gui_check() -> void:
 	var moving_row: Dictionary = _work_row(CARRIER)
 	var moving_label: String = PlayerTextScript.job_label(moving_row)
 	var moving_detail: String = PlayerTextScript.colonist_detail(moving_row)
+	var moving_card_text: String = str(_hud.call("_colonist_text"))
+	_check("issue50_selected_colonist_card_shows_manual_move",
+		moving_card_text.contains(CARRIER) and moving_card_text.contains("Walking")
+		and moving_card_text.contains("Manual move"),
+		moving_card_text.replace("\n", " | "))
 	_check("issue50_real_right_click_starts_manual_move",
 		entered_manual_move and str(_controller.call("selected_colonist_id")) == CARRIER,
 		"selected=%s row=%s" % [str(_controller.call("selected_colonist_id")), str(moving_row)])
@@ -538,6 +543,11 @@ func _run_manual_move_gui_check() -> void:
 	var final_text: String = str(_hud.call("visible_text"))
 	var final_label: String = PlayerTextScript.job_label(final_row)
 	var final_detail: String = PlayerTextScript.colonist_detail(final_row)
+	var final_card_text: String = str(_hud.call("_colonist_text"))
+	_check("issue50_selected_colonist_card_returns_to_idle",
+		final_card_text.contains(CARRIER) and final_card_text.contains("Idle")
+		and not final_card_text.contains("Manual move"),
+		final_card_text.replace("\n", " | "))
 	_check("issue50_manual_move_returns_to_idle",
 		reached_goal and str(final_row.get("state", "")) == "idle"
 		and final_label == "Idle" and not final_detail.contains("Manual move")
