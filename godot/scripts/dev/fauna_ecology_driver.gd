@@ -1128,6 +1128,7 @@ func _test_migrant_ahead_destination() -> void:
 	var saved_target_plant_biomass: PackedFloat32Array = (target.plant_biomass as PackedFloat32Array).duplicate()
 	var saved_target_plant_flags: PackedByteArray = (target.plant_flags as PackedByteArray).duplicate()
 	var saved_target_plant_updated: PackedFloat32Array = (target.plant_updated as PackedFloat32Array).duplicate()
+	var saved_target_corruption: PackedByteArray = (target.corruption as PackedByteArray).duplicate()
 	var saved_target_plant_cursor: float = float(target.plant_next_slice)
 	var saved_source_modified: bool = bool(source.get("modified"))
 	var saved_target_modified: bool = bool(target.get("modified"))
@@ -1138,6 +1139,11 @@ func _test_migrant_ahead_destination() -> void:
 	_set_terrain(border_tile, PlantTypesScript.TERRAIN_GRASS)
 	_set_terrain(across_tile, PlantTypesScript.TERRAIN_GRASS)
 	_set_terrain(food_tile, PlantTypesScript.TERRAIN_GRASS)
+	# The neighbour may be corrupted by the deterministic fixture seed.
+	# This synthetic corridor must contain walkable, grazeable land.
+	for tile in [across_tile, food_tile]:
+		var local: Vector2i = CoordsScript.world_to_local_tile(tile)
+		target.corruption[local.y * CoordsScript.CHUNK_SIZE + local.x] = 0
 	_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
 	target.plant_next_slice = TEST_NOW
 	source.call("fauna_clear")
@@ -1229,6 +1235,7 @@ func _test_migrant_ahead_destination() -> void:
 	target.plant_biomass = saved_target_plant_biomass
 	target.plant_flags = saved_target_plant_flags
 	target.plant_updated = saved_target_plant_updated
+	target.corruption = saved_target_corruption
 	target.plant_next_slice = saved_target_plant_cursor
 	source.set("modified", saved_source_modified)
 	target.set("modified", saved_target_modified)
