@@ -2050,6 +2050,10 @@ func _land_fauna_transfer(animal: Dictionary, source: Object, world_time: float)
 	animal.erase("_leaving")
 	var from: Array = animal.get("_from", [])
 	animal.erase("_from")
+	# The source processed this animal at its departure slice. Keep it just
+	# beyond that boundary so destination replay skips the arrival slice while
+	# still counting native individuals already processed in that slice.
+	animal["updated"] = float(animal.get("updated", world_time)) + 0.001
 	# Same dictionary, same stable id: the destination record grows by exactly one
 	# identity and the source already removed it in the same call.
 	target.call("fauna_append", animal)
