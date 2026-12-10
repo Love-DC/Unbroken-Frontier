@@ -122,6 +122,7 @@ func _run_full() -> void:
 	await _test_initial_population()
 	await _test_first_observation_history()
 	await _test_grazing_conservation()
+	await _test_fauna_historic_plant_read()
 	await _test_breeding_cycle()
 	await _test_starvation_and_death()
 	await _test_corruption_limits()
@@ -403,6 +404,110 @@ func _test_grazing_conservation() -> void:
 		absf(_plant_biomass(plant_tile) - empty_before) < 0.001
 		and float((drained.get("stats", {}) as Dictionary).get("biomass_eaten", 0.0)) >= 0.0,
 		"biomass=%.2f" % _plant_biomass(plant_tile))
+
+
+func _test_fauna_historic_plant_read() -> void:
+	await _prepare_clear_chunk()
+	var tile: Vector2i = _fixture_center()
+	var data: Object = _controller.call("debug_ecology_chunk", tile)
+	var streamer: Object = _controller.get("_streamer") as Object
+	var owner_key: String = CoordsScript.chunk_key(data.coord)
+	var view: Object = streamer.call("_prepare_fauna_history", data, 0.0)
+	var shadow: Object = view.call("snapshot", data.coord)
+	var local: Vector2i = CoordsScript.world_to_local_tile(tile)
+	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+	var bite: float = FaunaTypesScript.bite_biomass(FaunaTypesScript.HERBIVORE)
+	var historical_biomass: float = PlantTypesScript.max_biomass(PlantTypesScript.WILD)
+
+	# Give the derived history view one isolated rooted plant. The live owner
+	# deliberately contains the same species at a later biomass/time.
+	for cell_idx in PlantEcologyScript.CELL_COUNT:
+		shadow.plant_type[cell_idx] = PlantTypesScript.NONE
+		shadow.plant_biomass[cell_idx] = 0.0
+		shadow.plant_flags[cell_idx] = 0
+		shadow.plant_updated[cell_idx] = 0.0
+	shadow.plant_type[idx] = PlantTypesScript.WILD
+	shadow.plant_biomass[idx] = historical_biomass
+	shadow.plant_flags[idx] = PlantTypesScript.FLAG_ROOTS
+	shadow.plant_updated[idx] = 0.0
+	view.call("begin_tick", MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK + 1)
+
+	var saved_animals: Array = (data.get("fauna_animals") as Array).duplicate(true)
+	var saved_fauna_cursor: float = float(data.get("fauna_next_update"))
+	var saved_plant_cursor: float = float(data.plant_next_slice)
+	var saved_type: PackedByteArray = (data.plant_type as PackedByteArray).duplicate()
+	var saved_biomass: PackedFloat32Array = (data.plant_biomass as PackedFloat32Array).duplicate()
+	var saved_flags: PackedByteArray = (data.plant_flags as PackedByteArray).duplicate()
+	var saved_updated: PackedFloat32Array = (data.plant_updated as PackedFloat32Array).duplicate()
+	var saved_corruption: PackedByteArray = (data.corruption as PackedByteArray).duplicate()
+	var saved_dirty: bool = bool(data.get("ecology_dirty"))
+	var saved_modified: bool = bool(data.get("modified"))
+
+	data.call("fauna_clear")
+	data.set("fauna_next_update", 0.0)
+	data.plant_type[idx] = PlantTypesScript.WILD
+	data.plant_biomass[idx] = 10.0
+	data.plant_flags[idx] = PlantTypesScript.FLAG_ROOTS
+	data.plant_updated[idx] = 40.0
+	data.corruption[idx] = 0
+	data.plant_next_slice = 40.0
+	var animal_id: String = _id_for(tile, 96)
+	var placed: bool = bool(_controller.call("debug_set_animal", tile, animal_id,
+		FaunaTypesScript.HERBIVORE, FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0))
+	var animal: Dictionary = _find_animal_in_chunk(data, animal_id)
+	if not animal.is_empty():
+		animal["updated"] = 0.0
+
+	var historical_read: Dictionary = streamer.call(
+		"_fauna_plant_at_at_time", tile, 10.0, data, 20.0)
+	_check("fauna_historic_read_uses_slice_time",
+		placed
+		and int(historical_read.get("species", PlantTypesScript.NONE)) == PlantTypesScript.WILD
+		and absf(float(historical_read.get("biomass", -1.0)) - historical_biomass) < 0.001
+		and absf(float(historical_read.get("biomass", 0.0)) - 10.0) > 0.001,
+		"historical=%s live_biomass=10.0" % str(historical_read))
+
+	var stats: Dictionary = streamer.call("_empty_fauna_stats", 1)
+	streamer.call("_tick_fauna_chunk", data, 20.0, stats)
+	var after_two_bites: float = float(data.plant_biomass[idx])
+	_check("fauna_historic_grazing_consumes_live_biomass",
+		int(stats.get("fed", 0)) == 2
+		and absf(after_two_bites - (10.0 - bite * 2.0)) < 0.001
+		and absf(float(data.plant_updated[idx]) - 40.0) < 0.001,
+		"fed=%d biomass=%.3f updated=%.1f" % [
+			int(stats.get("fed", 0)), after_two_bites, float(data.plant_updated[idx])])
+
+	var extra_bite_ok: bool = bool(streamer.call("_fauna_graze_at", tile, bite, 10.0))
+	var after_extra_bite: float = float(data.plant_biomass[idx])
+	_check("fauna_graze_callback_never_backdates",
+		extra_bite_ok
+		and absf(after_extra_bite - (10.0 - bite * 3.0)) < 0.001
+		and absf(float(data.plant_updated[idx]) - 40.0) < 0.001,
+		"bite_ok=%s biomass=%.3f updated=%.1f" % [
+			str(extra_bite_ok), after_extra_bite, float(data.plant_updated[idx])])
+
+	PlantEcologyScript.catch_up(data, 80.0)
+	var expected_growth: float = minf(PlantTypesScript.max_biomass(PlantTypesScript.WILD),
+		after_extra_bite + PlantTypesScript.regrow_rate(PlantTypesScript.WILD) * 40.0)
+	_check("fauna_grazing_does_not_double_grow",
+		absf(float(data.plant_biomass[idx]) - expected_growth) < 0.001
+		and absf(float(data.plant_updated[idx]) - 80.0) < 0.001,
+		"biomass=%.3f expected=%.3f updated=%.1f" % [
+			float(data.plant_biomass[idx]), expected_growth, float(data.plant_updated[idx])])
+
+	# Restore every live channel; this test must not leak fixture changes into
+	# subsequent persistence or slot-isolation checks.
+	data.set("fauna_animals", saved_animals)
+	data.set("fauna_next_update", saved_fauna_cursor)
+	data.plant_type = saved_type
+	data.plant_biomass = saved_biomass
+	data.plant_flags = saved_flags
+	data.plant_updated = saved_updated
+	data.corruption = saved_corruption
+	data.plant_next_slice = saved_plant_cursor
+	data.set("ecology_dirty", saved_dirty)
+	data.set("modified", saved_modified)
+	(streamer.get("_fauna_history_by_chunk") as Dictionary).erase(owner_key)
 
 
 # --------------------------------------------------------------------------
