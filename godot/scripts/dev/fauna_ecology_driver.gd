@@ -1036,9 +1036,11 @@ func _test_migrant_history_replay() -> void:
 	for animal_v in all_animals:
 		if str((animal_v as Dictionary).get("id", "")) != migrant_id:
 			native_animals.append(animal_v)
-	target.set("fauna_animals", native_animals)
-	var native_signature: String = FaunaEcologyScript.signature(target)
-	target.set("fauna_animals", all_animals)
+	# Build a separate record for the native-only comparison. Do not mutate
+	# and restore the target record while retaining aliases to its typed arrays.
+	var native_probe: Object = ChunkDataScript.new(_fixture_chunk)
+	native_probe.set("fauna_animals", native_animals.duplicate())
+	var native_signature: String = FaunaEcologyScript.signature(native_probe)
 	var continuous_signature: String = FaunaEcologyScript.signature(continuous)
 	var native_rows: Array = _fauna_signature_rows(native_animals)
 	var continuous_rows: Array = _fauna_signature_rows(continuous.get("fauna_animals") as Array)
