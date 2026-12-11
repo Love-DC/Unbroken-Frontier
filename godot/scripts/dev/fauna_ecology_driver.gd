@@ -3045,11 +3045,23 @@ func _fixture_center() -> Vector2i:
 func _prepare_clear_chunk() -> void:
 	_controller.call("debug_move_camera", _tile_center(_fixture_center()))
 	await _wait_active(_fixture_chunk)
+	await _wait_frames(2)
+	# Fixture chunks start on a plant spread boundary. This keeps the first
+	# ten-second fauna slice aligned with the plant cursor, so the ordinary test
+	# path reads the live fixture projection rather than inventing a future-plant
+	# backlog from a non-aligned starting clock.
+	var clock: Object = _controller.call("simulation_clock_service")
+	var now: float = float(_controller.call("simulation_time"))
+	var interval: float = PlantEcologyScript.SPREAD_INTERVAL
+	var aligned_time: float = ceil(now / interval) * interval
+	if clock != null and aligned_time > now + PlantEcologyScript.TIME_EPSILON:
+		clock.call("advance", aligned_time - now)
+	var fixture_time: float = float(_controller.call("simulation_time"))
 	var data: Object = _controller.call("debug_ecology_chunk", _fixture_center())
 	if data == null:
 		return
 	data.call("fauna_clear")
-	data.set("fauna_next_update", float(_controller.call("simulation_time")))
+	data.set("fauna_next_update", fixture_time)
 	# These are isolated rule fixtures. Remove prior event journals and every
 	# cached historical view so one test cannot inherit another test's timeline.
 	(data.get("plant_history_events") as Array).clear()
@@ -3063,10 +3075,9 @@ func _prepare_clear_chunk() -> void:
 		data.plant_flags[idx] = 0
 		data.plant_updated[idx] = 0.0
 		data.corruption[idx] = 0
-	data.plant_next_slice = float(_controller.call("simulation_time"))
+	data.plant_next_slice = fixture_time
 	data.set("ecology_dirty", true)
 	data.set("modified", true)
-	await _wait_frames(2)
 
 
 ## Record a test fixture's empty food radius in the same chronological journal
