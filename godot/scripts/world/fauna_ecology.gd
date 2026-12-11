@@ -241,9 +241,10 @@ static func _count_at(data: Object, slice_time: float) -> int:
 		var animal: Dictionary = animal_v as Dictionary
 		if bool(animal.get("_dead", false)) or bool(animal.get("_leaving", false)):
 			continue
-		# Individuals already processed in this slice remain part of its
-		# population. Only arrivals from a later slice are excluded.
-		if float(animal.get("updated", 0.0)) > slice_time + 0.0001:
+		# A just-landed individual is not simulated again on its arrival
+		# slice, but it already occupies population capacity in that slice.
+		# Only arrivals from a later slice are excluded.
+		if float(animal.get("updated", 0.0)) > slice_time + TRANSFER_ARRIVAL_OFFSET + 0.0001:
 			continue
 		total += 1
 	return total
