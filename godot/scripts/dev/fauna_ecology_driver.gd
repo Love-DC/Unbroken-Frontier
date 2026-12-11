@@ -368,6 +368,15 @@ func _test_grazing_conservation() -> void:
 	_check("graze_fixture_placed", placed and local_count == 1,
 		"placed=%s local=%d" % [str(placed), local_count])
 	await _wait_frames(2)
+	# Hold this cell's recovery timestamp exactly at the next fauna slice. The
+	# test measures one bite, not the net of one bite plus ten seconds of growth.
+	var plant_owner: Object = _controller.call("debug_ecology_chunk", plant_tile)
+	var plant_local: Vector2i = CoordsScript.world_to_local_tile(plant_tile)
+	var plant_idx: int = plant_local.y * CoordsScript.CHUNK_SIZE + plant_local.x
+	var graze_start: float = float(_controller.call("simulation_time"))
+	plant_owner.set("fauna_next_update", graze_start)
+	plant_owner.plant_next_slice = graze_start
+	plant_owner.plant_updated[plant_idx] = graze_start + FaunaEcologyScript.SLICE_SECONDS
 	var before: float = _plant_biomass(plant_tile)
 	var result: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
 	var after: float = _plant_biomass(plant_tile)
@@ -398,6 +407,10 @@ func _test_grazing_conservation() -> void:
 	# A repeated attempt cannot over-consume: drain the cell to below one bite and
 	# prove the animal simply stops eating there.
 	_controller.call("debug_set_plant", plant_tile, PlantTypesScript.WILD, 0.4, true)
+	var reject_start: float = float(_controller.call("simulation_time"))
+	plant_owner.set("fauna_next_update", reject_start)
+	plant_owner.plant_next_slice = reject_start
+	plant_owner.plant_updated[plant_idx] = reject_start + FaunaEcologyScript.SLICE_SECONDS
 	var empty_before: float = _plant_biomass(plant_tile)
 	var drained: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
 	_check("graze_refuses_cell_below_one_bite",
@@ -480,6 +493,15 @@ func _test_fauna_historic_plant_read() -> void:
 	var animal: Dictionary = _find_animal_in_chunk(data, animal_id)
 	if not animal.is_empty():
 		animal["updated"] = 0.0
+	# Prepare the owner's deterministic t=0 replay before querying a historical
+	# slice. The gameplay tick normally does this preflight itself; this direct
+	# provider assertion must establish the same context explicitly.
+	var history_view: Object = streamer.call("_prepare_fauna_history", data, 0.0)
+	_check("fauna_temporal_history_view_prepared",
+		history_view != null and absf(float(history_view.call("clock"))) < 0.001,
+		"clock=%.3f" % (float(history_view.call("clock")) if history_view != null else -1.0))
+	if history_view != null:
+		history_view.call("begin_tick", FaunaEcologyScript.MAX_SLICES_PER_TICK + 2)
 	var historical_before_bite: Dictionary = streamer.call(
 		"_fauna_plant_at_at_time", tile, 10.0, data)
 	_check("fauna_historic_read_uses_slice_time",
@@ -531,7 +553,16 @@ func _test_fauna_historic_plant_read() -> void:
 		"time": 40.0, "sequence": 3, "cell": best_idx,
 		"kind": PlantEcologyScript.HISTORY_HARVEST, "amount": harvest_amount,
 	})
-	var rebase_stats: Dictionary = streamer.call("_empty_ecology_stats")
+	# _tick_ecology_chunk consumes the same stat keys as update_ecology_all;
+	# build the minimal per-chunk accumulator here instead of calling a nonexistent
+	# private factory on ChunkStreamer.
+	var rebase_stats: Dictionary = {
+		"chunks": 0,
+		"history_slices": 0,
+		"history_view_created": 0,
+		"history_budget_deferred": 0,
+		"history_rebased": 0,
+	}
 	streamer.call("_tick_ecology_chunk", data, 40.0, rebase_stats, 2)
 	_check("fauna_historic_rebase_completes_with_bounded_history",
 		not bool(data.call("has_unapplied_plant_history_events"))
@@ -710,7 +741,8 @@ func _test_starvation_and_death() -> void:
 	# Long-term starvation ends in death, and the population does not refill.
 	await _prepare_clear_chunk()
 	_controller.call("debug_strip_plants", _fixture_min, _fixture_max)
-	_controller.call("debug_set_animal", tile, _id_for(tile, 41), FaunaTypesScript.HERBIVORE,
+	var death_id: String = _id_for(tile, 41)
+	_controller.call("debug_set_animal", tile, death_id, FaunaTypesScript.HERBIVORE,
 		FaunaTypesScript.SEX_MALE, 1000.0, 95.0, 0.2)
 	await _wait_frames(2)
 	var died: int = 0
@@ -720,16 +752,18 @@ func _test_starvation_and_death() -> void:
 		if died > 0:
 			break
 	_check("starvation_ends_in_death", died >= 1, "died=%d" % died)
-	_check("death_removes_the_individual", _local_count(tile) == 0,
-		"local=%d" % _local_count(tile))
-	# Simulating again must not grow a replacement: no timer, no respawn.
+	var death_lookup: Dictionary = _controller.call("fauna_lookup", death_id)
+	_check("death_removes_the_individual", death_lookup.is_empty(),
+		"id=%s remaining=%s" % [death_id, str(death_lookup)])
+	# Simulating again must not recreate this stable identity. Other legitimate
+	# individuals can enter the same chunk, so chunk population is not the oracle.
 	for i in 5:
 		_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+	var death_chunk: Object = _controller.call("debug_ecology_chunk", tile)
 	_check("dead_population_does_not_refill",
-		_local_count(tile) == 0
-		and _controller.call("debug_ecology_chunk", tile) != null
-		and bool((_controller.call("debug_ecology_chunk", tile) as Object).call("fauna_simulated")),
-		"local=%d simulated" % _local_count(tile))
+		_controller.call("fauna_lookup", death_id).is_empty()
+		and death_chunk != null and bool(death_chunk.call("fauna_simulated")),
+		"id=%s simulated=%s" % [death_id, str(death_chunk.call("fauna_simulated") if death_chunk != null else false)])
 
 
 # --------------------------------------------------------------------------
