@@ -1819,7 +1819,7 @@ func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float,
 				continue
 			var candidate: Object = candidate_v as Object
 			var plant_cursor: float = maxf(0.0, float(candidate.get("plant_next_slice")))
-			if plant_cursor > first_fauna_slice + 0.0001 \\
+			if plant_cursor > first_fauna_slice + 0.0001 \
 					or plant_cursor + 0.0001 < required_plant_cursor:
 				return true
 			for updated_v in candidate.plant_updated:
