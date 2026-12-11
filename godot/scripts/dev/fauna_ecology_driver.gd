@@ -27,6 +27,7 @@ const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
+const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
@@ -128,6 +129,7 @@ func _run_full() -> void:
 	await _test_first_observation_history()
 	await _test_grazing_conservation()
 	await _test_fauna_historic_plant_read()
+	await _test_history_event_cursor_order()
 	await _test_fauna_historic_cross_chunk_grazing()
 	await _test_breeding_cycle()
 	await _test_starvation_and_death()
@@ -815,6 +817,69 @@ func _test_fauna_historic_plant_read() -> void:
 	data.set("ecology_dirty", pending_saved_dirty)
 	fauna_history_map.erase(owner_key)
 
+
+
+
+## The history view should only inspect newly reached events, and a late event
+## that falls behind an already-applied timestamp must invalidate the view.
+func _test_history_event_cursor_order() -> void:
+	var coord: Vector2i = _fixture_chunk
+	var baseline: Object = GeneratorScript.generate(coord, CoordsScript.SEED)
+	var best_idx: int = -1
+	var bite: float = FaunaTypesScript.bite_biomass(FaunaTypesScript.HERBIVORE)
+	for idx in PlantEcologyScript.CELL_COUNT:
+		if int(baseline.plant_type[idx]) != PlantTypesScript.NONE \\
+				and int(baseline.corruption[idx]) == 0 \\
+				and float(baseline.plant_biomass[idx]) >= bite * 2.0:
+			best_idx = idx
+			break
+	if best_idx < 0:
+		_check("fauna_history_cursor_fixture_has_food", false, str(coord))
+		return
+	var tile: Vector2i = CoordsScript.chunk_to_world_origin(coord) + Vector2i(
+		best_idx % CoordsScript.CHUNK_SIZE, int(best_idx / CoordsScript.CHUNK_SIZE))
+	var species: int = int(baseline.plant_type[best_idx])
+	var later_event: Dictionary = {
+		"time": 10.0, "sequence": 1, "cell": best_idx,
+		"kind": PlantEcologyScript.HISTORY_GRAZE, "amount": bite,
+	}
+	var earlier_event: Dictionary = {
+		"time": 5.0, "sequence": 2, "cell": best_idx,
+		"kind": PlantEcologyScript.HISTORY_GRAZE, "amount": bite,
+	}
+
+	var late_view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	late_view.call("add_chunk", baseline)
+	var later_accepted: bool = bool(late_view.call("record_event", coord, later_event))
+	var out_of_order_accepted: bool = bool(late_view.call("record_event", coord, earlier_event))
+	_check("fauna_history_rejects_event_behind_applied_frontier",
+		later_accepted and not out_of_order_accepted,
+		"later=%s out_of_order=%s" % [str(later_accepted), str(out_of_order_accepted)])
+
+	var ordered_data: Object = GeneratorScript.generate(coord, CoordsScript.SEED)
+	ordered_data.call("record_plant_history_event", 5.0, best_idx,
+		PlantEcologyScript.HISTORY_GRAZE, bite, true)
+	ordered_data.call("record_plant_history_event", 10.0, best_idx,
+		PlantEcologyScript.HISTORY_GRAZE, bite, true)
+	var ordered_view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	ordered_view.call("add_chunk", ordered_data)
+	ordered_view.call("begin_tick", 2)
+	var actual: Dictionary = ordered_view.call("cell_at", tile, 10.0)
+
+	var chronological: Object = GeneratorScript.generate(coord, CoordsScript.SEED)
+	PlantEcologyScript.catch_up_cell(chronological, best_idx, 5.0)
+	PlantEcologyScript.apply_history_event(chronological, earlier_event)
+	PlantEcologyScript.catch_up_cell(chronological, best_idx, 10.0)
+	PlantEcologyScript.apply_history_event(chronological, later_event)
+	var expected_biomass: float = float(chronological.plant_biomass[best_idx])
+	var cursor_map: Dictionary = ordered_view.get("_event_cursor_by_chunk") as Dictionary
+	var cursor: int = int(cursor_map.get(CoordsScript.chunk_key(coord), -1))
+	_check("fauna_history_cursor_replays_each_event_once_in_time_order",
+		int(actual.get("species", PlantTypesScript.NONE)) == species
+			and absf(float(actual.get("biomass", -1.0)) - expected_biomass) < 0.01
+			and cursor == 2,
+		"actual=%s expected=%.3f cursor=%d" % [
+			str(actual), expected_biomass, cursor])
 
 
 ## A fauna owner may eat a plant owned by the neighbouring chunk while its
