@@ -2130,6 +2130,13 @@ func _prepare_clear_chunk() -> void:
 		return
 	data.call("fauna_clear")
 	data.set("fauna_next_update", float(_controller.call("simulation_time")))
+	# These are isolated rule fixtures. Remove prior event journals and every
+	# cached historical view so one test cannot inherit another test's timeline.
+	(data.get("plant_history_events") as Array).clear()
+	data.set("plant_history_next_sequence", 0)
+	var streamer: Object = _controller.get("_streamer") as Object
+	(streamer.get("_ecology_history_by_chunk") as Dictionary).clear()
+	(streamer.get("_fauna_history_by_chunk") as Dictionary).clear()
 	for idx in PlantEcologyScript.CELL_COUNT:
 		data.plant_type[idx] = PlantTypesScript.NONE
 		data.plant_biomass[idx] = 0.0
