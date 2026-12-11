@@ -2079,49 +2079,81 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 		if local.y >= 16:
 			target.corruption[idx] = 1
 
-	# Choose a border entry that is not occupied by the destination's t=0
-	# baseline. A fixed row can coincide with a legitimate native animal.
+	# Choose the final entry + food tiles together, then compute the exact
+	# t=0 native population from the completed terrain/corruption snapshot. This
+	# avoids selecting an empty tile before a later terrain edit changes baseline
+	# spawning in that very cell.
 	var border_tile: Vector2i = NO_TILE
 	var across_tile: Vector2i = NO_TILE
+	var food_tile: Vector2i = NO_TILE
+	var expected_baseline: int = 0
+	var source_border_idx: int = -1
+	var target_entry_idx: int = -1
+	var target_food_idx: int = -1
+	var saved_source_border_terrain: int = -1
+	var saved_target_entry_terrain: int = -1
+	var saved_target_entry_corruption: int = -1
+	var saved_target_food_terrain: int = -1
 	for row in range(0, 16):
 		var candidate_border: Vector2i = origin + Vector2i(31 if dir.x > 0 else 0, row)
 		var candidate_across: Vector2i = candidate_border + dir
+		var candidate_food: Vector2i = _find_baseline_food_tile(target,
+			Vector2i(2 if dir.x > 0 else 25, maxi(0, row - 4)),
+			Vector2i(6 if dir.x > 0 else 29, mini(15, row + 4)),
+			candidate_across, 2, 6)
+		if candidate_food == NO_TILE:
+			continue
+		var source_local: Vector2i = CoordsScript.world_to_local_tile(candidate_border)
+		var target_local: Vector2i = CoordsScript.world_to_local_tile(candidate_across)
+		var food_local: Vector2i = CoordsScript.world_to_local_tile(candidate_food)
+		var source_idx: int = source_local.y * CoordsScript.CHUNK_SIZE + source_local.x
+		var entry_idx: int = target_local.y * CoordsScript.CHUNK_SIZE + target_local.x
+		var food_idx: int = food_local.y * CoordsScript.CHUNK_SIZE + food_local.x
+		var old_source_terrain: int = int(source.tiles[source_idx])
+		var old_entry_terrain: int = int(target.tiles[entry_idx])
+		var old_entry_corruption: int = int(target.corruption[entry_idx])
+		var old_food_terrain: int = int(target.tiles[food_idx])
 		_set_terrain(candidate_border, PlantTypesScript.TERRAIN_GRASS)
 		_set_terrain(candidate_across, PlantTypesScript.TERRAIN_GRASS)
-		var across_local_candidate: Vector2i = CoordsScript.world_to_local_tile(candidate_across)
-		var across_idx_candidate: int = across_local_candidate.y * CoordsScript.CHUNK_SIZE + across_local_candidate.x
-		target.corruption[across_idx_candidate] = 0
+		target.corruption[entry_idx] = 0
+		_set_terrain(candidate_food, PlantTypesScript.TERRAIN_GRASS)
 		var baseline_probe: Object = ChunkDataScript.new(neighbour)
 		baseline_probe.tiles = target.tiles.duplicate()
 		baseline_probe.corruption = target.corruption.duplicate()
-		FaunaEcologyScript.baseline_animals(baseline_probe, CoordsScript.SEED)
-		var occupied: bool = false
+		var candidate_baseline_count: int = FaunaEcologyScript.baseline_animals(
+			baseline_probe, CoordsScript.SEED)
+		var entry_occupied: bool = false
 		for animal_v in (baseline_probe.get("fauna_animals") as Array):
 			if FaunaEcologyScript._pos_of(animal_v as Dictionary) == candidate_across:
-				occupied = true
+				entry_occupied = true
 				break
-		if not occupied:
+		if not entry_occupied:
 			border_tile = candidate_border
 			across_tile = candidate_across
+			food_tile = candidate_food
+			expected_baseline = candidate_baseline_count
+			source_border_idx = source_idx
+			target_entry_idx = entry_idx
+			target_food_idx = food_idx
+			saved_source_border_terrain = old_source_terrain
+			saved_target_entry_terrain = old_entry_terrain
+			saved_target_entry_corruption = old_entry_corruption
+			saved_target_food_terrain = old_food_terrain
 			break
+		# Restore failed candidates so each attempt is evaluated against a stable
+		# target, not a growing set of accidental terrain edits.
+		source.tiles[source_idx] = old_source_terrain
+		target.tiles[entry_idx] = old_entry_terrain
+		target.corruption[entry_idx] = old_entry_corruption
+		target.tiles[food_idx] = old_food_terrain
 	_check("uninit_fixture_finds_unoccupied_baseline_entry",
-		border_tile != NO_TILE and across_tile != NO_TILE,
-		"border=%s across=%s" % [str(border_tile), str(across_tile)])
-	if border_tile == NO_TILE or across_tile == NO_TILE:
+		border_tile != NO_TILE and across_tile != NO_TILE and food_tile != NO_TILE,
+		"border=%s across=%s food=%s" % [
+			str(border_tile), str(across_tile), str(food_tile)])
+	if border_tile == NO_TILE or across_tile == NO_TILE or food_tile == NO_TILE:
 		return
-
-	var across_local: Vector2i = CoordsScript.world_to_local_tile(across_tile)
-	var food_min_x: int = 2 if dir.x > 0 else 25
-	var food_max_x: int = 6 if dir.x > 0 else 29
-	var food_tile: Vector2i = _find_baseline_food_tile(target,
-		Vector2i(food_min_x, maxi(0, across_local.y - 4)),
-		Vector2i(food_max_x, mini(15, across_local.y + 4)),
-		across_tile, 2, 6)
-	_check("uninit_fixture_has_historical_food", food_tile != NO_TILE, str(food_tile))
-	if food_tile == NO_TILE:
-		return
-	_set_terrain(food_tile, PlantTypesScript.TERRAIN_GRASS)
-	var source: Object = _controller.call("debug_ecology_chunk", border_tile)
+	target.set("ecology_dirty", true)
+	target.set("modified", true)
 	var source_history_seeded: bool = _seed_history_fixture_plants(source, [])
 	var target_history_seeded: bool = _seed_history_fixture_plants(target, [food_tile])
 	_check("uninit_fixture_history_seeded",
@@ -2149,21 +2181,10 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 
 	# Expected baseline is computed from the final live terrain/corruption the
 	# transfer path sees, including the chosen empty arrival cell and food corridor.
-	var expected: Object = ChunkDataScript.new(neighbour)
-	expected.tiles = target.tiles.duplicate()
-	expected.corruption = target.corruption.duplicate()
-	var expected_baseline: int = FaunaEcologyScript.baseline_animals(expected, CoordsScript.SEED)
-	var expected_entry_occupied: bool = false
-	for animal_v in (expected.get("fauna_animals") as Array):
-		if FaunaEcologyScript._pos_of(animal_v as Dictionary) == across_tile:
-			expected_entry_occupied = true
-			break
 	_check("uninit_baseline_leaves_room",
-		expected_baseline > 0 and expected_baseline < FaunaTypesScript.MAX_ANIMALS_PER_CHUNK
-			and not expected_entry_occupied,
-		"baseline=%d cap=%d entry_occupied=%s" % [
-			expected_baseline, FaunaTypesScript.MAX_ANIMALS_PER_CHUNK,
-			str(expected_entry_occupied)])
+		expected_baseline > 0 and expected_baseline < FaunaTypesScript.MAX_ANIMALS_PER_CHUNK,
+		"baseline=%d cap=%d entry=(%s)" % [
+			expected_baseline, FaunaTypesScript.MAX_ANIMALS_PER_CHUNK, str(across_tile)])
 
 	var id: String = _id_for(border_tile, 83)
 	# A transferred adult already carries non-zero age, hunger and reduced
