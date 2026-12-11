@@ -627,6 +627,61 @@ func _test_fauna_historic_plant_read() -> void:
 		"t10=%s expected_t10=%.3f t40=%s chronological_t40=%.3f" % [
 			str(at_ten), expected_at_ten, str(at_forty),
 			float(chronological.plant_biomass[best_idx])])
+	# Plant and fauna chunks are advanced by separate round-robin cursors. Model
+	# the real case where fauna is about to process t=20 but this plant chunk is
+	# still at t=0. No cell timestamp is in the future: cursor lag alone must force
+	# the historical view, otherwise the t=20 spread slice is silently skipped.
+	var saved_plant_types: PackedByteArray = (data.plant_type as PackedByteArray).duplicate()
+	var saved_plant_biomass: PackedFloat32Array = (data.plant_biomass as PackedFloat32Array).duplicate()
+	var saved_plant_flags: PackedByteArray = (data.plant_flags as PackedByteArray).duplicate()
+	var saved_plant_updated: PackedFloat32Array = (data.plant_updated as PackedFloat32Array).duplicate()
+	var saved_plant_corruption: PackedByteArray = (data.corruption as PackedByteArray).duplicate()
+	var saved_plant_cursor: float = float(data.get("plant_next_slice"))
+	var saved_events: Array = (data.get("plant_history_events") as Array).duplicate(true)
+	data.plant_type = (baseline.plant_type as PackedByteArray).duplicate()
+	data.plant_biomass = (baseline.plant_biomass as PackedFloat32Array).duplicate()
+	data.plant_flags = (baseline.plant_flags as PackedByteArray).duplicate()
+	data.plant_updated = (baseline.plant_updated as PackedFloat32Array).duplicate()
+	data.corruption = (baseline.corruption as PackedByteArray).duplicate()
+	data.plant_next_slice = 0.0
+	for event_v in (data.get("plant_history_events") as Array):
+		(event_v as Dictionary)["projection_applied"] = false
+	var active_map: Dictionary = streamer.get("_active") as Dictionary
+	var cached_map: Dictionary = streamer.get("_cached") as Dictionary
+	var active_backup: Dictionary = active_map.duplicate()
+	var cached_backup: Dictionary = cached_map.duplicate()
+	active_map.clear()
+	active_map[owner_key] = data
+	cached_map.clear()
+	var lag_requires_history: bool = bool(streamer.call(
+		"_fauna_chunk_needs_history", data, 10.0, 20.0))
+	(streamer.get("_fauna_history_by_chunk") as Dictionary).erase(owner_key)
+	var lag_view: Object = streamer.call("_prepare_fauna_history", data, 0.0)
+	lag_view.call("begin_tick", 2)
+	var lagged_at_twenty: Dictionary = streamer.call(
+		"_fauna_plant_at_at_time", tile, 20.0, data)
+	var expected_at_twenty: float = minf(maximum,
+		baseline_biomass + PlantTypesScript.regrow_rate(species_id) * 20.0) - bite * 2.0
+	_check("fauna_plant_cursor_behind_second_slice_uses_historical_replay",
+		lag_requires_history
+			and int(lagged_at_twenty.get("species", PlantTypesScript.NONE)) == species_id
+			and absf(float(lagged_at_twenty.get("biomass", -1.0)) - expected_at_twenty) < 0.01,
+		"history=%s t20=%s expected=%.3f" % [
+			str(lag_requires_history), str(lagged_at_twenty), expected_at_twenty])
+	active_map.clear()
+	active_map.merge(active_backup, true)
+	cached_map.clear()
+	cached_map.merge(cached_backup, true)
+	data.plant_type = saved_plant_types
+	data.plant_biomass = saved_plant_biomass
+	data.plant_flags = saved_plant_flags
+	data.plant_updated = saved_plant_updated
+	data.corruption = saved_plant_corruption
+	data.plant_next_slice = saved_plant_cursor
+	(data.get("plant_history_events") as Array).clear()
+	for event_v in saved_events:
+		(data.get("plant_history_events") as Array).append(event_v)
+	(streamer.get("_fauna_history_by_chunk") as Dictionary).erase(owner_key)
 
 
 
