@@ -314,6 +314,14 @@ func _ctx_terrain(_tile: Vector2i) -> int:
 	return PlantTypesScript.TERRAIN_FOREST
 
 
+func _ctx_full_food(_tile: Vector2i) -> Dictionary:
+	return {
+		"species": PlantTypesScript.WILD,
+		"biomass": PlantTypesScript.max_biomass(PlantTypesScript.WILD),
+		"corrupted": false,
+	}
+
+
 func _test_first_observation_history() -> void:
 	var seed: int = CoordsScript.SEED
 	var early: Object = GeneratorScript.generate(_fixture_chunk, seed)
