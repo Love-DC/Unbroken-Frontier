@@ -1265,6 +1265,13 @@ func _test_starvation_and_death() -> void:
 		"local=%d" % _local_count(tile))
 	var hunger_before: float = float((_controller.call("fauna_info", tile) as Dictionary).get("hunger", -1.0))
 	var starved: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS * 3.0, true)
+	var starved_stats: Dictionary = starved.get("stats", {}) as Dictionary
+	_check("fauna_debug_driver_finishes_history_warmup",
+		not bool(starved_stats.get("history_warmup_incomplete", true))
+			and int(starved_stats.get("history_budget_deferred", 0)) == 0,
+		"passes=%s deferred=%s" % [
+			str(starved_stats.get("history_warmup_passes", -1)),
+			str(starved_stats.get("history_budget_deferred", -1))])
 	# Read by stable identity: the animal may legitimately wander off the exact
 	# fixture tile, and hunger must be checked on the same individual.
 	var hunger_after: float = float((_controller.call("fauna_lookup", id) as Dictionary).get("hunger", -1.0))
