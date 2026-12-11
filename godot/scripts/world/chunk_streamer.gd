@@ -2322,7 +2322,11 @@ func _fauna_chunk_waiting_on_inbound_source(destination: Object) -> bool:
 			waiters.erase(source_key)
 			continue
 		var source_cursor: float = float((source_v as Object).get("fauna_next_update"))
-		if source_cursor + 0.0001 >= target_cursor:
+		# Keep the destination at its authoritative cursor until the source
+		# has processed one slice beyond it. At equality the source still needs
+		# one movement attempt at the destination's current time; releasing here
+		# would let the destination jump ahead again before that attempt runs.
+		if source_cursor + 0.0001 >= target_cursor + FaunaEcologyScript.SLICE_SECONDS:
 			waiters.erase(source_key)
 		else:
 			waiting = true
