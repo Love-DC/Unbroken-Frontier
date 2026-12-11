@@ -627,13 +627,17 @@ func _test_fauna_historic_plant_read() -> void:
 
 	# The event journal must persist and decode as a single ecology state. The
 	# replay of the saved journal at t=40 must agree with the live projection.
+	# This scenario intentionally records a harvest at t=40 after two bites
+	# at t=10/t=20. The save validator correctly rejects future events, so bring
+	# the actual shared world clock to the scenario's final instant before taking
+	# the serialized snapshot. Do not lie to the decoder about root world time.
+	var clock: Object = _controller.call("simulation_clock_service")
+	var now: float = float(_controller.call("simulation_time"))
+	if clock != null and now < 40.0:
+		clock.call("advance", 40.0 - now)
+	var saved_world_time: float = float(_controller.call("simulation_time"))
 	var serialized: Dictionary = data.call("serialize_ecology")
 	var decoded: Object = ChunkDataScript.new(data.coord)
-	# The plant fixture uses synthetic historical timestamps (t=10/20/40), but
-	# the world clock and the chunk's fauna/tree cursors continue at real time.
-	# A valid save must be decoded against the actual root world clock, not the
-	# synthetic time used by this isolated plant-history scenario.
-	var saved_world_time: float = float(_controller.call("simulation_time"))
 	var decoded_ok: bool = bool(decoded.call(
 		"deserialize_ecology", serialized, false, saved_world_time, 0, false, data.coord))
 	_check("fauna_plant_history_journal_survives_serialization",
