@@ -6433,8 +6433,10 @@ func debug_advance_fauna(seconds: float, all_chunks: bool = true) -> Dictionary:
 	var remaining: float = maxf(0.0, seconds)
 	var combined: Dictionary = {}
 	var pass_count: int = 0
-	# Advance in the same ten-second ecological slices fauna consumes. Each
-	# slice advances plant/tree ecology first and fauna second at that exact
+	# Test-only chronological driver; the production scheduler retains its own
+	# frame/chunk budgets. Advance in the same ten-second ecological slices fauna
+	# consumes, with plant/tree ecology first and fauna second at each exact time.
+	# Never advance all plants to the final time before replaying earlier fauna.
 	# world time. Advancing all plants to the final time first would create an
 	# artificial future projection for earlier fauna slices and force history
 	# views to reconstruct debug-only plant fixtures that are not world events.
