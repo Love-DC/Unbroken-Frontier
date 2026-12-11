@@ -1261,6 +1261,42 @@ func _test_cross_chunk_movement() -> void:
 	var east: Object = _controller.call("debug_ecology_chunk", across_tile)
 	var west_before: int = FaunaEcologyScript.count(west_chunk)
 	var east_before: int = FaunaEcologyScript.count(east)
+
+	# A chunk-local occupancy check is insufficient at a world-chunk border:
+	# the destination owner must also reserve its own resident and just-arrived
+	# occupants. Keep this fixture isolated and restore the destination exactly.
+	var saved_east_fauna: Array = (east.get("fauna_animals") as Array).duplicate(true)
+	var saved_east_cursor: float = float(east.get("fauna_next_update"))
+	var saved_east_dirty: bool = bool(east.get("ecology_dirty"))
+	var arrival_time: float = float(_controller.call("simulation_time"))
+	var streamer: Object = _controller.get("_streamer") as Object
+	east.call("fauna_clear")
+	east.set("fauna_next_update", arrival_time)
+	var blocker_id: String = _id_for(across_tile, 510)
+	var blocker_placed: bool = bool(_controller.call("debug_set_animal", across_tile,
+		blocker_id, FaunaTypesScript.HERBIVORE, FaunaTypesScript.SEX_MALE, 1000.0, 0.0, 1.0))
+	var blocker: Dictionary = _find_animal_in_chunk(east, blocker_id)
+	if not blocker.is_empty():
+		blocker["updated"] = arrival_time + FaunaEcologyScript.TRANSFER_ARRIVAL_OFFSET
+	var occupied_gate: bool = bool(streamer.call(
+		"_fauna_can_enter_at_time", across_tile, arrival_time, _fixture_chunk))
+	_check("cross_chunk_occupied_destination_blocks_entry",
+		blocker_placed and not occupied_gate
+			and FaunaEcologyScript._occupied(east, across_tile, "incoming", arrival_time),
+			"occupied resident tile must refuse a migrant")
+	if not blocker.is_empty():
+		blocker["updated"] = arrival_time + FaunaEcologyScript.SLICE_SECONDS \
+			+ FaunaEcologyScript.TRANSFER_ARRIVAL_OFFSET
+	var future_gate: bool = bool(streamer.call(
+		"_fauna_can_enter_at_time", across_tile, arrival_time, _fixture_chunk))
+	_check("cross_chunk_future_arrival_does_not_block_earlier_slice",
+		blocker_placed and future_gate
+			and not FaunaEcologyScript._occupied(east, across_tile, "incoming", arrival_time),
+		"an occupant arriving in a later slice is not visible in this one")
+	east.set("fauna_animals", saved_east_fauna)
+	east.set("fauna_next_update", saved_east_cursor)
+	east.set("ecology_dirty", saved_east_dirty)
+	streamer.call("refresh_fauna_tile", across_tile)
 	# A never-simulated destination creates its native baseline before the
 	# migrant lands. Account for that deterministic increase separately.
 	var expected_native_baseline: int = 0
