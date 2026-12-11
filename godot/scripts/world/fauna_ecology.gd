@@ -648,7 +648,10 @@ static func _step_slice(data: Object, slice_index: int, slice_time: float, seed:
 	# continuous simulation would do too.
 	for i in initial:
 		var animal: Dictionary = animals[i]
-		if bool(animal.get("_dead", false)):
+		if bool(animal.get("_dead", false)) or bool(animal.get("_leaving", false)):
+			# Ownership transfer is committed after advance() returns. Once an
+			# individual has left, later slices in this same bounded call must not
+			# move or enqueue that same identity again.
 			continue
 		# A transferred individual carries the world-time of its arrival in
 		# updated. The destination may still be replaying older baseline slices;
