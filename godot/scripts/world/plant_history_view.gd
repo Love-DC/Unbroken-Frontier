@@ -35,6 +35,11 @@ var _seed: int = 0
 var _chunks: Dictionary = {}
 var _events_by_chunk: Dictionary = {}
 var _applied_event_sequences: Dictionary = {}
+## Sequence membership and replay cursors keep history ingestion/replay linear in
+## newly reached events instead of rescanning the full journal on every query.
+var _event_sequence_by_chunk: Dictionary = {}
+var _event_cursor_by_chunk: Dictionary = {}
+var _latest_applied_event_time: Dictionary = {}
 ## Generated baselines are immutable. Caching them keeps an outside-view
 ## neighbour query from generating all 1024 cells on every provider call.
 var _baseline_cache: Dictionary = {}
@@ -78,6 +83,14 @@ func add_chunk(data: Object) -> void:
 			events.append((event_v as Dictionary).duplicate(true))
 	events.sort_custom(_event_before)
 	_events_by_chunk[key] = events
+	var sequences: Dictionary = {}
+	for event_v in events:
+		var sequence: int = int((event_v as Dictionary).get("sequence", -1))
+		if sequence > 0:
+			sequences[sequence] = true
+	_event_sequence_by_chunk[key] = sequences
+	_event_cursor_by_chunk[key] = 0
+	_latest_applied_event_time[key] = -1.0
 	_applied_event_sequences[key] = {}
 
 
@@ -218,23 +231,54 @@ func record_event(coord: Vector2i, event: Dictionary) -> bool:
 	var sequence: int = int(event.get("sequence", -1))
 	if not is_finite(time) or time < 0.0 or sequence <= 0 or time < _clock - 0.0001:
 		return false
+	var sequences: Dictionary = _event_sequence_by_chunk.get(key, {}) as Dictionary
+	if sequences.has(sequence):
+		return true
+	# A view can have applied an event inside its current 20s interval before its
+	# clock reaches the next spread boundary. A newly arriving event earlier than
+	# that already-applied timestamp cannot be safely folded into the live shadow;
+	# the owner must discard this view and rebuild the ordered journal from origin.
+	var latest_applied: float = float(_latest_applied_event_time.get(key, -1.0))
+	if time < latest_applied - 0.0001:
+		return false
 	var events: Array = _events_by_chunk.get(key, []) as Array
-	for existing_v in events:
-		if int((existing_v as Dictionary).get("sequence", -1)) == sequence:
-			return true
-	events.append(event.duplicate(true))
-	events.sort_custom(_event_before)
+	var cursor: int = int(_event_cursor_by_chunk.get(key, 0))
+	var insert_at: int = events.size()
+	if not events.is_empty() and _event_before(event, events[events.size() - 1] as Dictionary):
+		insert_at = _event_insert_index(events, event, cursor)
+		# Entries before cursor have already been replayed. Never splice a new
+		# event into that prefix; the caller will rebuild the view instead.
+		if insert_at < cursor:
+			return false
+		events.insert(insert_at, event.duplicate(true))
+	else:
+		events.append(event.duplicate(true))
 	_events_by_chunk[key] = events
+	sequences[sequence] = true
+	_event_sequence_by_chunk[key] = sequences
 	var next_boundary: float = _clock + PlantEcologyScript.SPREAD_INTERVAL
 	# Events inside the current interval can be applied immediately, preventing
 	# two animals at the same slice time from consuming the same historical bite.
 	# An event exactly on the next boundary is deferred until after that spread.
 	if time <= _clock + 0.0001 or time < next_boundary - 0.0001:
 		var data: Object = _chunks.get(key) as Object
-		if data == null:
+		if data == null or not _apply_one_event(data, event):
 			return false
-		return _apply_one_event(data, event)
 	return true
+
+
+## Insert into the not-yet-replayed suffix. Most events arrive in time order and
+## take the O(1) append path; late-but-still-valid events use binary search.
+func _event_insert_index(events: Array, event: Dictionary, start_index: int) -> int:
+	var low: int = clampi(start_index, 0, events.size())
+	var high: int = events.size()
+	while low < high:
+		var middle: int = (low + high) / 2
+		if _event_before(events[middle] as Dictionary, event):
+			low = middle + 1
+		else:
+			high = middle
+	return low
 
 
 func _event_before(a: Dictionary, b: Dictionary) -> bool:
@@ -261,20 +305,27 @@ func _apply_one_event(data: Object, event: Dictionary) -> bool:
 		return false
 	applied[sequence] = true
 	_applied_event_sequences[key] = applied
+	_latest_applied_event_time[key] = maxf(
+		float(_latest_applied_event_time.get(key, -1.0)), time)
 	return true
 
 
 func _apply_events_up_to(key: String, data: Object, time: float, include_equal: bool) -> void:
 	var events: Array = _events_by_chunk.get(key, []) as Array
-	for event_v in events:
-		var event: Dictionary = event_v as Dictionary
+	var cursor: int = int(_event_cursor_by_chunk.get(key, 0))
+	while cursor < events.size():
+		var event: Dictionary = events[cursor] as Dictionary
 		var event_time: float = float(event.get("time", 0.0))
 		if event_time > time + 0.0001:
 			break
 		if not include_equal and event_time >= time - 0.0001:
-			continue
+			# Events at this exact spread boundary belong after the spread. Since
+			# the journal is ordered, every remaining event at this time is deferred.
+			break
 		if not _apply_one_event(data, event):
 			break
+		cursor += 1
+	_event_cursor_by_chunk[key] = cursor
 
 
 func _baseline_cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
