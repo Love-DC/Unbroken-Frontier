@@ -60,6 +60,27 @@ jobs:
       - name: Import project resources
         run: godot --headless --editor --path godot --import --quit
 
+      - name: Run chronological grazing review suite
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/godot-home-fauna-chronology"
+          export XDG_DATA_HOME="$HOME/.local/share"
+          mkdir -p "$HOME" artifacts/issue82/chronology
+          set +e
+          timeout --verbose --signal=TERM --kill-after=15s 10m godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-fauna-mode=chronology 2>&1 | tee artifacts/issue82/chronology/chronology.log
+          TEST_EXIT=${PIPESTATUS[0]}
+          set -e
+          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -type f -name fauna_ecology_chronology_report.json -print -quit)"
+          if [[ -z "$REPORT" ]]; then
+            echo "Chronology suite did not write fauna_ecology_chronology_report.json"
+            exit 1
+          fi
+          cat "$REPORT"
+          cp "$REPORT" fauna_ecology_chronology_report.json
+          exit "$TEST_EXIT"
+
       - name: Run fauna ecology full suite
         shell: bash
         timeout-minutes: 40
@@ -175,6 +196,8 @@ jobs:
           path: |
             fauna_ecology_report.json
             artifacts/issue82/fauna/**
+            artifacts/issue82/chronology/**
+            fauna_ecology_chronology_report.json
             fauna_ecology_persist_report.json
             fauna_ecology_migration_report.json
             artifacts/issue82/world/**
