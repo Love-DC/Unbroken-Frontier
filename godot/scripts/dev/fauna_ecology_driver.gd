@@ -755,8 +755,10 @@ func _test_fauna_historic_plant_read() -> void:
 	pending_view.call("begin_tick", 2)
 	var pending_before_bite: Dictionary = streamer.call(
 		"_fauna_plant_at_at_time", tile, 30.0, data)
+	var pending_at_fifteen: float = minf(maximum,
+		baseline_biomass + PlantTypesScript.regrow_rate(species_id) * 15.0) - bite
 	var pending_expected_before: float = minf(maximum,
-		baseline_biomass + PlantTypesScript.regrow_rate(species_id) * 30.0) - bite
+		pending_at_fifteen + PlantTypesScript.regrow_rate(species_id) * 15.0)
 	var pending_live_before: float = float(data.plant_biomass[best_idx])
 	var pending_second_bite_succeeded: bool = bool(streamer.call(
 		"_fauna_graze_at", tile, bite, 30.0, data))
