@@ -664,6 +664,10 @@ static func _step_slice(data: Object, slice_index: int, slice_time: float, seed:
 		var condition: float = float(animal.get("condition", 1.0))
 		if condition <= 0.0:
 			animal["_dead"] = true
+			# A departing animal that dies on this slice must not also be appended
+			# to its destination after this source record reaps it.
+			if bool(animal.get("_leaving", false)):
+				(stats.get("transfers", []) as Array).erase(animal)
 			stats["died"] = int(stats["died"]) + 1
 	_reap(data, slice_time)
 	if not animals.is_empty():
@@ -690,9 +694,12 @@ static func _step_idle(data: Object, animal: Dictionary, slice_index: int, slice
 		# the fog/position tests have something real to observe.
 		_wander(data, animal, slice_index, slice_time, seed, ctx, stats)
 	if bool(animal.get("_leaving", false)):
-		# The individual now belongs to the neighbouring chunk. Its condition
-		# and any pairing attempt happen there, on its next slice -- pairing it
-		# here would leave a partner behind in a chunk it no longer inhabits.
+		# The individual now belongs to the neighbouring chunk. Apply this
+		# departure slice's condition change here; the destination deliberately
+		# skips this slice and starts the individual on the next one.
+		# Pairing still happens in the destination so a partner cannot be left
+		# behind in the source chunk.
+		_update_condition(animal, species, slice_time)
 		return
 	_update_condition(animal, species, slice_time)
 	if not bool(animal.get("_dead", false)):
