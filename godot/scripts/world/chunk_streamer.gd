@@ -2167,18 +2167,21 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 			or int(historical.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE \
 			or float(historical.get("biomass", 0.0)) + 0.0001 < bite:
 		return false
+	var projection_is_current: bool = float(data.get("plant_next_slice")) <= slice_time + 0.0001 \
+		and float(data.plant_updated[idx]) <= slice_time + 0.0001
 	var event_result: Dictionary = data.call(
-		"record_plant_history_event", slice_time, idx, PlantEcologyScript.HISTORY_GRAZE, bite)
+		"record_plant_history_event", slice_time, idx,
+		PlantEcologyScript.HISTORY_GRAZE, bite, projection_is_current)
 	if not bool(event_result.get("ok", false)):
 		return false
 	var event: Dictionary = event_result.get("event", {}) as Dictionary
 	_notify_new_plant_history_events(data, (data.get("plant_history_events") as Array).size() - 1)
 
-	# Keep the live projection untouched when it is already ahead of this
-	# historical slice. The journal carries the bite at slice_time; the next
-	# plant-history reconciliation applies it in chronological order.
-	if float(data.get("plant_next_slice")) <= slice_time + 0.0001 \
-			and float(data.plant_updated[idx]) <= slice_time + 0.0001:
+	# When the live cell is at this time, commit the same event to its one
+	# authoritative projection immediately. If the plant cursor is ahead, leave
+	# the live arrays untouched and let the bounded history rebase fold this
+	# event and all earlier/later mutations into the current projection.
+	if projection_is_current:
 		PlantEcologyScript.catch_up_cell(data, idx, slice_time)
 		PlantEcologyScript.apply_history_event(data, event)
 	if _plant_view != null and _plant_view.has_method("refresh_tile"):
