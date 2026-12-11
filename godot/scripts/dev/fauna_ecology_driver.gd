@@ -1270,6 +1270,55 @@ func _test_cross_chunk_movement() -> void:
 	var saved_east_dirty: bool = bool(east.get("ecology_dirty"))
 	var arrival_time: float = float(_controller.call("simulation_time"))
 	var streamer: Object = _controller.get("_streamer") as Object
+
+	# The movement gate sees an uninitialized destination as empty. Landing
+	# initializes its deterministic baseline, so the final transaction must
+	# recheck the arrival tile against that newly created native population.
+	var baseline_collision_probe: Object = ChunkDataScript.new(east_chunk)
+	baseline_collision_probe.tiles = east.tiles.duplicate()
+	baseline_collision_probe.corruption = east.corruption.duplicate()
+	var baseline_collision_count: int = FaunaEcologyScript.baseline_animals(
+		baseline_collision_probe, CoordsScript.SEED)
+	var baseline_collision_blocked: bool = false
+	if baseline_collision_count > 0:
+		var baseline_animal: Dictionary = (baseline_collision_probe.get("fauna_animals") as Array)[0]
+		var baseline_pos: Vector2i = FaunaEcologyScript._pos_of(baseline_animal)
+		east.call("fauna_clear")
+		east.set("fauna_next_update", -1.0)
+		var baseline_migrant_id: String = _id_for(baseline_pos, 511)
+		var baseline_migrant: Dictionary = {
+			"id": baseline_migrant_id,
+			"species": FaunaTypesScript.HERBIVORE,
+			"sex": FaunaTypesScript.SEX_MALE,
+			"age": 1000.0,
+			"pos": [baseline_pos.x, baseline_pos.y],
+			"hunger": 0.0,
+			"condition": 1.0,
+			"phase": FaunaTypesScript.PHASE_IDLE,
+			"breed_started": 0.0,
+			"partner": "",
+			"cooldown_until": 0.0,
+			"updated": arrival_time,
+			"_from": [border_tile.x, border_tile.y],
+			"_leaving": true,
+		}
+		baseline_collision_blocked = not bool(streamer.call(
+			"_land_fauna_transfer", baseline_migrant, west_chunk, arrival_time))
+		_check("cross_chunk_uninitialized_baseline_blocks_occupied_tile",
+			baseline_collision_blocked
+				and FaunaEcologyScript.count(east) == baseline_collision_count
+				and FaunaEcologyScript.is_simulated(east)
+				and FaunaEcologyScript._occupied(east, baseline_pos, "incoming", arrival_time),
+			"count=%d expected=%d tile=%s" % [
+				FaunaEcologyScript.count(east), baseline_collision_count, str(baseline_pos)])
+	else:
+		_check("cross_chunk_uninitialized_baseline_blocks_occupied_tile", false,
+			"fixture baseline unexpectedly empty")
+	east.set("fauna_animals", saved_east_fauna)
+	east.set("fauna_next_update", saved_east_cursor)
+	east.set("ecology_dirty", saved_east_dirty)
+	streamer.call("refresh_fauna_tile", across_tile)
+
 	east.call("fauna_clear")
 	east.set("fauna_next_update", arrival_time)
 	var blocker_id: String = _id_for(across_tile, 510)
