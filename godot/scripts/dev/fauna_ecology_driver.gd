@@ -2171,6 +2171,10 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 			str(border_tile), str(across_tile), str(food_tile)])
 	if border_tile == NO_TILE or across_tile == NO_TILE or food_tile == NO_TILE:
 		return
+	var source: Object = _controller.call("debug_ecology_chunk", border_tile)
+	if source == null:
+		_check("uninit_source_chunk_resolved", false, str(border_tile))
+		return
 	target.set("ecology_dirty", true)
 	target.set("modified", true)
 	var source_history_seeded: bool = _seed_history_fixture_plants(source, [])
@@ -2458,6 +2462,7 @@ func _test_migrant_ahead_destination() -> void:
 	if source == null or target == null:
 		_check("migrant_ahead_chunks_resolved", false)
 		return
+	var streamer: Object = _controller.get("_streamer") as Object
 	var pair: Array = _find_migrant_ahead_food_pair(target, direction, 16)
 	_check("migrant_ahead_fixture_has_two_historical_food_cells",
 		pair.size() == 2, str(pair))
