@@ -2059,30 +2059,6 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 		return
 	await _prepare_clear_chunk()
 
-	var origin: Vector2i = CoordsScript.chunk_to_world_origin(_fixture_chunk)
-	var norigin: Vector2i = CoordsScript.chunk_to_world_origin(neighbour)
-	var border_tile: Vector2i = origin + Vector2i(31 if dir.x > 0 else 0, 8)
-	var across_tile: Vector2i = border_tile + dir
-	# Two tiles away: one step crosses the line, the next slice grazes. At
-	# distance one the animal would eat from the border and never move.
-	var food_tile: Vector2i = across_tile + dir * 2
-	for tile in [border_tile, across_tile, food_tile]:
-		_set_terrain(tile, PlantTypesScript.TERRAIN_GRASS)
-
-	var target: Object = _controller.call("debug_ecology_chunk", across_tile)
-	target.call("fauna_clear")
-	# Half the neighbour stays habitable so its baseline leaves room for the
-	# immigrant. Movement reads terrain, not corruption, so the corridor works.
-	for idx in PlantEcologyScript.CELL_COUNT:
-		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, idx / CoordsScript.CHUNK_SIZE)
-		if local.y >= 16:
-			target.corruption[idx] = 1
-	target.set("fauna_next_update", -1.0)
-	target.set("ecology_dirty", true)
-	target.set("modified", true)
-	_controller.call("debug_strip_plants", norigin, norigin + Vector2i(31, 31))
-	_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
-
 	# Inspect the raw destination record before asking the movement gate.
 	# debug_fauna_probe() intentionally calls the real gate, and that gate
 	# initializes a never-observed destination's deterministic t=0 population.
@@ -2098,16 +2074,23 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 			target_animals_before_gate, str(target_simulated_before_gate),
 			target_cursor_before_gate])
 
-	# Expected baseline is computed from the exact live terrain/corruption the
-	# transfer path sees -- not from a second, looser guess.
+	# Expected baseline is computed from the final live terrain/corruption the
+	# transfer path sees, including the chosen empty arrival cell and food corridor.
 	var expected: Object = ChunkDataScript.new(neighbour)
-	for idx in PlantEcologyScript.CELL_COUNT:
-		expected.tiles[idx] = target.tiles[idx]
-		expected.corruption[idx] = target.corruption[idx]
+	expected.tiles = target.tiles.duplicate()
+	expected.corruption = target.corruption.duplicate()
 	var expected_baseline: int = FaunaEcologyScript.baseline_animals(expected, CoordsScript.SEED)
+	var expected_entry_occupied: bool = false
+	for animal_v in (expected.get("fauna_animals") as Array):
+		if FaunaEcologyScript._pos_of(animal_v as Dictionary) == across_tile:
+			expected_entry_occupied = true
+			break
 	_check("uninit_baseline_leaves_room",
-		expected_baseline > 0 and expected_baseline < FaunaTypesScript.MAX_ANIMALS_PER_CHUNK,
-		"baseline=%d cap=%d" % [expected_baseline, FaunaTypesScript.MAX_ANIMALS_PER_CHUNK])
+		expected_baseline > 0 and expected_baseline < FaunaTypesScript.MAX_ANIMALS_PER_CHUNK
+			and not expected_entry_occupied,
+		"baseline=%d cap=%d entry_occupied=%s" % [
+			expected_baseline, FaunaTypesScript.MAX_ANIMALS_PER_CHUNK,
+			str(expected_entry_occupied)])
 
 	var id: String = _id_for(border_tile, 83)
 	# A transferred adult already carries non-zero age, hunger and reduced
@@ -2116,9 +2099,8 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 		FaunaTypesScript.SEX_MALE, 1000.0, 35.0, 0.8)
 	var landed: Dictionary = {}
 	for i in 4:
-		_controller.call("debug_strip_plants", norigin, norigin + Vector2i(31, 31))
-		_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
-		_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		_controller.call("debug_advance_fauna_chunk",
+			FaunaEcologyScript.SLICE_SECONDS, border_tile)
 		landed = _find_animal_in_chunk(target, id)
 		if not landed.is_empty():
 			break
