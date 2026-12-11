@@ -1872,9 +1872,9 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		var live_cursor: float = maxf(0.0, float(live.get("plant_next_slice")))
 		# Only use the live projection after it has processed every spread
 		# boundary preceding this fauna slice, and while it is not in the future.
-		if idx >= 0 and idx < CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE
-				and live_cursor + 0.0001 >= expected_cursor
-				and live_cursor <= at_time + 0.0001
+		if idx >= 0 and idx < CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE \
+				and live_cursor + 0.0001 >= expected_cursor \
+				and live_cursor <= at_time + 0.0001 \
 				and float(live.plant_updated[idx]) <= at_time + 0.0001:
 			return _fauna_live_plant_cell_at(live, idx, at_time)
 	var owner_key: String = CoordsScript.chunk_key(owner_data.coord)
