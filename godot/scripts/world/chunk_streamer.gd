@@ -1802,7 +1802,13 @@ func _prepare_ecology_history(data: Object, target_cursor: float) -> Object:
 ## Only allocate/replay a 3x3 plant history when plant state is later than the
 ## first fauna slice this tick will process. Comparing against the current cursor
 ## would incorrectly reject plants updated exactly at the next slice boundary.
-func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float) -> bool:
+func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float,
+		last_fauna_slice: float) -> bool:
+	# The plant and fauna schedulers have independent round-robin cursors. Fauna
+	# can therefore be ahead of a plant chunk as well as behind it. A replay view
+	# is needed in either case: prevent future leakage and fill missing plant slices.
+	var required_plant_cursor: float = floor(
+		last_fauna_slice / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			var coord: Vector2i = data.coord + Vector2i(dx, dy)
@@ -1813,7 +1819,9 @@ func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float) -> bool:
 			if candidate_v == null:
 				continue
 			var candidate: Object = candidate_v as Object
-			if float(candidate.get("plant_next_slice")) > first_fauna_slice + 0.0001:
+			var plant_cursor: float = maxf(0.0, float(candidate.get("plant_next_slice")))
+			if plant_cursor > first_fauna_slice + 0.0001 \\
+					or plant_cursor + 0.0001 < required_plant_cursor:
 				return true
 			for updated_v in candidate.plant_updated:
 				if float(updated_v) > first_fauna_slice + 0.0001:
@@ -1821,9 +1829,9 @@ func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float) -> bool:
 	return false
 
 
-## One deterministic 3x3 replay view per active fauna owner. The view contains
-## baseline + natural spread only; consumption still mutates the live owner's
-## single plant array through _fauna_graze_at().
+## One deterministic 3x3 replay view per active fauna owner. It reconstructs
+## baseline, natural spread and timestamped mutations without becoming a second
+## authoritative inventory; ChunkData remains the only persisted projection.
 func _prepare_fauna_history(data: Object, target_cursor: float) -> Object:
 	var key: String = CoordsScript.chunk_key(data.coord)
 	var entry_v: Variant = _fauna_history_by_chunk.get(key, null)
@@ -2088,7 +2096,13 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 	var fauna_history: Object = null
 	if FaunaEcologyScript.count(data) > 0 or raw_fauna_cursor < 0.0:
 		var first_fauna_slice: float = fauna_cursor + FaunaEcologyScript.SLICE_SECONDS
-		if _fauna_chunk_needs_history(data, first_fauna_slice):
+		var available_slices: int = maxi(1, mini(
+			FaunaEcologyScript.MAX_SLICES_PER_TICK,
+			int(floor(maxf(0.0, world_time - fauna_cursor + 0.0001)
+				/ FaunaEcologyScript.SLICE_SECONDS))))
+		var last_fauna_slice: float = fauna_cursor \\
+			+ FaunaEcologyScript.SLICE_SECONDS * float(available_slices)
+		if _fauna_chunk_needs_history(data, first_fauna_slice, last_fauna_slice):
 			fauna_history = _prepare_fauna_history(data, history_cursor)
 			# Two fauna slices can cross at most one new 20s plant boundary.
 			# Reserve one extra replay slice after any bounded cursor warm-up.
