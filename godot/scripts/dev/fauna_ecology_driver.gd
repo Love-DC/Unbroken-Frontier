@@ -1263,16 +1263,18 @@ func _test_starvation_and_death() -> void:
 		FaunaTypesScript.SEX_FEMALE, 1000.0, 60.0, 1.0))
 	_check("starvation_fixture_placed", placed and _local_count(tile) == 1,
 		"local=%d" % _local_count(tile))
+	var starvation_chunk: Object = _controller.call("debug_ecology_chunk", tile)
+	var fauna_cursor_before: float = float(starvation_chunk.get("fauna_next_update"))
 	var hunger_before: float = float((_controller.call("fauna_info", tile) as Dictionary).get("hunger", -1.0))
 	var starved: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS * 3.0, true)
 	var starved_stats: Dictionary = starved.get("stats", {}) as Dictionary
-	var warmup_passes: int = int(starved_stats.get("history_warmup_passes", 0))
-	_check("fauna_debug_driver_finishes_history_warmup",
-		warmup_passes >= 1 and warmup_passes <= 64
-			and not bool(starved_stats.get("history_warmup_incomplete", true))
-			and int(starved_stats.get("history_budget_deferred", 0)) == 0,
-		"passes=%d deferred=%s" % [
-			warmup_passes, str(starved_stats.get("history_budget_deferred", -1))])
+	var fauna_cursor_after: float = float(starvation_chunk.get("fauna_next_update"))
+	_check("fauna_debug_driver_advances_each_elapsed_slice",
+		int(starved_stats.get("simulation_passes", 0)) == 3
+			and fauna_cursor_after >= fauna_cursor_before + FaunaEcologyScript.SLICE_SECONDS * 3.0 - 0.001,
+		"passes=%s cursor=%.3f->%.3f" % [
+			str(starved_stats.get("simulation_passes", -1)),
+			fauna_cursor_before, fauna_cursor_after])
 	# Read by stable identity: the animal may legitimately wander off the exact
 	# fixture tile, and hunger must be checked on the same individual.
 	var hunger_after: float = float((_controller.call("fauna_lookup", id) as Dictionary).get("hunger", -1.0))
