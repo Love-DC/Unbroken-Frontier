@@ -532,46 +532,6 @@ func _run_hud_checks() -> void:
 		"saved world time restored; Pause off and player speed 1x; capture scale preserved")
 	await _wait_frames(6)
 
-	# A successful cross-slot adoption is also a fresh player clock state.
-	var switch_target: Object = WorldSaveScript.new("mvp03c_ux02b_switch_target")
-	var switch_path: String = str(switch_target.call("save_path"))
-	if FileAccess.file_exists(switch_path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(switch_path))
-	_controller.call("set_player_simulation_speed", 3.0)
-	_controller.call("set_simulation_paused", true)
-	_controller.set("simulation_scale", 2.0)
-	var switched_ok: bool = bool(_controller.call("save_slot", "mvp03c_ux02b_switch_target"))
-	_check("successful_slot_switch_resets_player_controls_only",
-		switched_ok and str(_controller.call("session_slot")) == "mvp03c_ux02b_switch_target"
-			and is_equal_approx(float(_controller.call("simulation_time")), 0.0)
-			and not bool(_controller.call("is_simulation_paused"))
-			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
-			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
-		"new target slot owns time zero; Pause off, speed 1x, capture scale preserved")
-
-	# A refused pre-adoption load must leave the active slot and its clock controls
-	# byte-for-byte in place. This slot is deliberately absent from the fixture.
-	var missing_target: Object = WorldSaveScript.new("mvp03c_ux02b_missing_target")
-	var missing_path: String = str(missing_target.call("save_path"))
-	if FileAccess.file_exists(missing_path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(missing_path))
-	var previous_slot: String = str(_controller.call("session_slot"))
-	var previous_world_time: float = float(_controller.call("simulation_time"))
-	_controller.call("set_player_simulation_speed", 3.0)
-	_controller.call("set_simulation_paused", true)
-	_controller.set("simulation_scale", 2.0)
-	var failed_load: Dictionary = _controller.call("load_slot", "mvp03c_ux02b_missing_target")
-	_check("failed_pre_adoption_load_preserves_player_clock",
-		not bool(failed_load.get("ok", true))
-			and str(_controller.call("session_slot")) == previous_slot
-			and is_equal_approx(float(_controller.call("simulation_time")), previous_world_time)
-			and bool(_controller.call("is_simulation_paused"))
-			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
-			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
-		"missing target rejected; active slot, time, pause, speed and capture multiplier preserved")
-	_controller.call("set_simulation_paused", false)
-	_controller.call("set_player_simulation_speed", 1.0)
-	_controller.set("simulation_scale", original_capture_scale)
 
 	# The colonist card, on a job whose timing this test controls: a builder with
 	# a supplied site and nothing else to do.
@@ -670,6 +630,48 @@ func _run_hud_checks() -> void:
 	# The selected-colonist card must distinguish an in-flight direct move from
 	# true idle through the actual world input route.
 	await _run_manual_move_gui_check()
+
+	# A successful cross-slot adoption is also a fresh player clock state.
+	var switch_target: Object = WorldSaveScript.new("mvp03c_ux02b_switch_target")
+	var switch_path: String = str(switch_target.call("save_path"))
+	if FileAccess.file_exists(switch_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(switch_path))
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var switched_ok: bool = bool(_controller.call("save_slot", "mvp03c_ux02b_switch_target"))
+	_check("successful_slot_switch_resets_player_controls_only",
+		switched_ok and str(_controller.call("session_slot")) == "mvp03c_ux02b_switch_target"
+			and is_equal_approx(float(_controller.call("simulation_time")), 0.0)
+			and not bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"new target slot owns time zero; Pause off, speed 1x, capture scale preserved")
+
+	# A refused pre-adoption load must leave the active slot and its clock controls
+	# byte-for-byte in place. This slot is deliberately absent from the fixture.
+	var missing_target: Object = WorldSaveScript.new("mvp03c_ux02b_missing_target")
+	var missing_path: String = str(missing_target.call("save_path"))
+	if FileAccess.file_exists(missing_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(missing_path))
+	var previous_slot: String = str(_controller.call("session_slot"))
+	var previous_world_time: float = float(_controller.call("simulation_time"))
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var failed_load: Dictionary = _controller.call("load_slot", "mvp03c_ux02b_missing_target")
+	_check("failed_pre_adoption_load_preserves_player_clock",
+		not bool(failed_load.get("ok", true))
+			and str(_controller.call("session_slot")) == previous_slot
+			and is_equal_approx(float(_controller.call("simulation_time")), previous_world_time)
+			and bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"missing target rejected; active slot, time, pause, speed and capture multiplier preserved")
+	_controller.call("set_simulation_paused", false)
+	_controller.call("set_player_simulation_speed", 1.0)
+	_controller.set("simulation_scale", original_capture_scale)
+
 
 
 ## Exercise the production mouse path in a real window. Headless runs retain the
