@@ -6481,6 +6481,17 @@ func debug_advance_fauna(seconds: float, all_chunks: bool = true) -> Dictionary:
 ## plant/tree clock chronological. This uses the same production chunk tick but
 ## prevents unrelated neighbouring herds from creating inbound wait edges that
 ## hold an isolated breeding/starvation fixture.
+func _debug_clear_fauna_wait_edges_for_key(chunk_key: String) -> void:
+	var waiters: Dictionary = _streamer.get("_fauna_inbound_waiters") as Dictionary
+	waiters.erase(chunk_key)
+	for destination_key_v in waiters.keys().duplicate():
+		var destination_key: String = str(destination_key_v)
+		var links: Dictionary = waiters.get(destination_key, {}) as Dictionary
+		links.erase(chunk_key)
+		if links.is_empty():
+			waiters.erase(destination_key)
+
+
 func debug_advance_fauna_chunk(seconds: float, world_tile: Vector2i) -> Dictionary:
 	if simulation_clock == null or _streamer == null:
 		return {"ok": false}
@@ -6488,14 +6499,7 @@ func debug_advance_fauna_chunk(seconds: float, world_tile: Vector2i) -> Dictiona
 	if data == null:
 		return {"ok": false}
 	var key: String = ChunkCoordsScript.chunk_key(data.coord)
-	var waiters: Dictionary = _streamer.get("_fauna_inbound_waiters") as Dictionary
-	waiters.erase(key)
-	for destination_key_v in waiters.keys().duplicate():
-		var destination_key: String = str(destination_key_v)
-		var links: Dictionary = waiters.get(destination_key, {}) as Dictionary
-		links.erase(key)
-		if links.is_empty():
-			waiters.erase(destination_key)
+	_debug_clear_fauna_wait_edges_for_key(key)
 	var remaining: float = maxf(0.0, seconds)
 	var pass_count: int = 0
 	var stats: Dictionary = _streamer.call("_empty_fauna_stats", 1)
@@ -6510,13 +6514,34 @@ func debug_advance_fauna_chunk(seconds: float, world_tile: Vector2i) -> Dictiona
 			_ecology_timer = 0.0
 			_ecology_last_stats = _streamer.call("update_ecology_all", simulation_time())
 		_fauna_timer = 0.0
+		_debug_clear_fauna_wait_edges_for_key(key)
 		var terrain_cache: Dictionary = _streamer.get("_fauna_terrain_cache") as Dictionary
 		terrain_cache.clear()
 		_streamer.call("_tick_fauna_chunk", data, simulation_time(), stats)
 		pass_count += 1
 		if requested_step <= 0.0:
 			break
+
+	# Historical plant views also catch up under a per-tick slice budget. The
+	# isolated driver may call the same production chunk tick repeatedly at the
+	# same world time to drain that bounded replay before asserting animal state.
+	var settle_passes: int = 0
+	var target_time: float = simulation_time()
+	while float(data.get("fauna_next_update")) + FaunaEcologyScript.SLICE_SECONDS \
+			<= target_time + 0.0001 and settle_passes < 64:
+		var cursor_before: float = float(data.get("fauna_next_update"))
+		var deferred_before: int = int(stats.get("history_budget_deferred", 0))
+		_debug_clear_fauna_wait_edges_for_key(key)
+		var terrain_cache: Dictionary = _streamer.get("_fauna_terrain_cache") as Dictionary
+		terrain_cache.clear()
+		_streamer.call("_tick_fauna_chunk", data, target_time, stats)
+		settle_passes += 1
+		var cursor_after: float = float(data.get("fauna_next_update"))
+		var deferred_after: int = int(stats.get("history_budget_deferred", 0))
+		if cursor_after <= cursor_before + 0.0001 and deferred_after <= deferred_before:
+			break
 	stats["simulation_passes"] = pass_count
+	stats["history_settle_passes"] = settle_passes
 	_fauna_last_stats = stats
 	return {"ok": true, "world_time": simulation_time(), "stats": stats.duplicate(true)}
 
