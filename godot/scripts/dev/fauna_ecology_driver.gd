@@ -123,6 +123,7 @@ func _run_full() -> void:
 	await _test_first_observation_history()
 	await _test_grazing_conservation()
 	await _test_fauna_historic_plant_read()
+	await _test_fauna_historic_cross_chunk_grazing()
 	await _test_breeding_cycle()
 	await _test_starvation_and_death()
 	await _test_corruption_limits()
@@ -579,10 +580,13 @@ func _test_fauna_historic_plant_read() -> void:
 			float(data.plant_biomass[best_idx]), float(chronological.plant_biomass[best_idx]),
 			float(data.plant_updated[best_idx]), float(chronological.plant_updated[best_idx])])
 	_check("fauna_historic_bites_then_harvest_preserve_single_live_plant_stock",
-		absf(float(data.plant_biomass[best_idx]) - future_biomass) < 0.01
+		absf(float(data.plant_biomass[best_idx])
+			- float(chronological.plant_biomass[best_idx])) < 0.01
 			and absf(float(data.plant_updated[best_idx]) - 40.0) < 0.01,
-		"biomass=%.3f updated=%.1f" % [
-			float(data.plant_biomass[best_idx]), float(data.plant_updated[best_idx])])
+		"biomass=%.3f chronological=%.3f updated=%.1f" % [
+			float(data.plant_biomass[best_idx]),
+			float(chronological.plant_biomass[best_idx]),
+			float(data.plant_updated[best_idx])])
 
 	# The event journal must persist and decode as a single ecology state. The
 	# replay of the saved journal at t=40 must agree with the live projection.
@@ -605,13 +609,302 @@ func _test_fauna_historic_plant_read() -> void:
 	reloaded_view.call("begin_tick", 2)
 	var at_ten: Dictionary = reloaded_view.call("cell_at", tile, 10.0)
 	var at_forty: Dictionary = reloaded_view.call("cell_at", tile, 40.0)
+	var expected_at_ten: float = minf(maximum,
+		baseline_biomass + PlantTypesScript.regrow_rate(species_id) * 10.0) - bite
 	_check("fauna_plant_history_replay_keeps_past_and_future_events",
 		int(at_ten.get("species", PlantTypesScript.NONE)) == species_id
-			and float(at_ten.get("biomass", 0.0)) > future_biomass + bite
-			and absf(float(at_forty.get("biomass", -1.0)) - future_biomass) < 0.01,
-		"t10=%s t40=%s" % [str(at_ten), str(at_forty)])
+			and absf(float(at_ten.get("biomass", -1.0)) - expected_at_ten) < 0.01
+			and absf(float(at_forty.get("biomass", -1.0))
+				- float(chronological.plant_biomass[best_idx])) < 0.01,
+		"t10=%s expected_t10=%.3f t40=%s chronological_t40=%.3f" % [
+			str(at_ten), expected_at_ten, str(at_forty),
+			float(chronological.plant_biomass[best_idx])])
 
 
+
+## A fauna owner may eat a plant owned by the neighbouring chunk while its
+## plant projection is ahead. The remote plant's one journal and history view
+## must record the bites at t=10/t=20, then replay them before the t=40 harvest.
+func _test_fauna_historic_cross_chunk_grazing() -> void:
+	await _prepare_clear_chunk()
+	var source_chunk: Vector2i = _fixture_chunk
+	var source_key: String = CoordsScript.chunk_key(source_chunk)
+	var target_chunk: Vector2i = source_chunk + Vector2i(1, 0)
+	if CoordsScript.chunk_key(target_chunk) < source_key:
+		target_chunk = source_chunk + Vector2i(-1, 0)
+	var target_active: bool = await _wait_active(target_chunk)
+	_check("fauna_cross_chunk_fixture_target_active", target_active, str(target_chunk))
+	if not target_active:
+		return
+
+	var source_origin: Vector2i = CoordsScript.chunk_to_world_origin(source_chunk)
+	var target_origin: Vector2i = CoordsScript.chunk_to_world_origin(target_chunk)
+	var direction: int = 1 if target_chunk.x > source_chunk.x else -1
+	var source_edge_x: int = CoordsScript.CHUNK_SIZE - 1 if direction > 0 else 0
+	var target_edge_x: int = 0 if direction > 0 else CoordsScript.CHUNK_SIZE - 1
+	var streamer: Object = _controller.get("_streamer") as Object
+	var baseline_cache: Dictionary = streamer.get("_ecology_baseline_cache") as Dictionary
+	var source_baseline: Object = baseline_cache.get(source_key, null)
+	if source_baseline == null:
+		source_baseline = streamer.call("_cache_ecology_baseline", source_key, source_chunk)
+	var target_key: String = CoordsScript.chunk_key(target_chunk)
+	var target_baseline: Object = baseline_cache.get(target_key, null)
+	if target_baseline == null:
+		target_baseline = streamer.call("_cache_ecology_baseline", target_key, target_chunk)
+
+	var source_tile: Vector2i = source_origin + Vector2i(source_edge_x, int(CoordsScript.CHUNK_SIZE / 2))
+	var source: Object = _controller.call("debug_ecology_chunk", source_tile)
+	var target_tile: Vector2i = target_origin + Vector2i(target_edge_x, int(CoordsScript.CHUNK_SIZE / 2))
+	var target: Object = _controller.call("debug_ecology_chunk", target_tile)
+	if source == null or target == null or source_baseline == null or target_baseline == null:
+		_check("fauna_cross_chunk_fixture_records_resolved", false)
+		return
+
+	var radius: int = FaunaTypesScript.activity_radius(FaunaTypesScript.HERBIVORE)
+	var bite: float = FaunaTypesScript.bite_biomass(FaunaTypesScript.HERBIVORE)
+	var best_idx: int = -1
+	var best_distance: int = 999999
+	var best_local: Vector2i = Vector2i.ZERO
+	for idx in PlantEcologyScript.CELL_COUNT:
+		var species: int = int(target_baseline.plant_type[idx])
+		if species == PlantTypesScript.NONE:
+			continue
+		if int(target_baseline.corruption[idx]) != 0:
+			continue
+		if not FaunaTypesScript.terrain_habitable(
+				FaunaTypesScript.HERBIVORE, int(target_baseline.tiles[idx])):
+			continue
+		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, int(idx / CoordsScript.CHUNK_SIZE))
+		var dx: int = local.x + 1 if direction > 0 else CoordsScript.CHUNK_SIZE - local.x
+		var dy: int = absi(local.y - int(CoordsScript.CHUNK_SIZE / 2))
+		var distance: int = maxi(dx, dy)
+		if distance > radius:
+			continue
+		var source_idx: int = local.y * CoordsScript.CHUNK_SIZE + source_edge_x
+		if int(source_baseline.corruption[source_idx]) != 0 or not FaunaTypesScript.terrain_habitable(
+				FaunaTypesScript.HERBIVORE, int(source_baseline.tiles[source_idx])):
+			continue
+		var at_ten: float = minf(PlantTypesScript.max_biomass(species),
+			float(target_baseline.plant_biomass[idx])
+				+ PlantTypesScript.regrow_rate(species) * 10.0)
+		if at_ten + 0.0001 < bite * 2.0:
+			continue
+		if distance < best_distance:
+			best_distance = distance
+			best_idx = idx
+			best_local = local
+	if best_idx < 0:
+		_check("fauna_cross_chunk_fixture_has_remote_food", false,
+			"target=%s radius=%d" % [str(target_chunk), radius])
+		return
+
+	var food_tile: Vector2i = target_origin + best_local
+	source_tile = source_origin + Vector2i(source_edge_x, best_local.y)
+	var animal_tile: Vector2i = source_tile
+	var species_id: int = int(target_baseline.plant_type[best_idx])
+	var baseline_biomass: float = float(target_baseline.plant_biomass[best_idx])
+	var maximum: float = PlantTypesScript.max_biomass(species_id)
+	var future_biomass: float = 0.25
+	var biomass_at_forty: float = minf(maximum,
+		baseline_biomass + PlantTypesScript.regrow_rate(species_id) * 40.0)
+	var harvest_amount: float = biomass_at_forty - future_biomass
+
+	# Save only the live records this focused fixture changes. The test restores
+	# them after its assertions so it cannot alter the player's running world.
+	var saved_source_fauna: Array = (source.get("fauna_animals") as Array).duplicate(true)
+	var saved_source_fauna_cursor: float = float(source.get("fauna_next_update"))
+	var saved_source_events: Array = (source.get("plant_history_events") as Array).duplicate(true)
+	var saved_source_sequence: int = int(source.get("plant_history_next_sequence"))
+	var saved_source_dirty: bool = bool(source.get("ecology_dirty"))
+	var saved_source_modified: bool = bool(source.get("modified"))
+	var saved_target_types: PackedByteArray = (target.plant_type as PackedByteArray).duplicate()
+	var saved_target_biomass: PackedFloat32Array = (target.plant_biomass as PackedFloat32Array).duplicate()
+	var saved_target_flags: PackedByteArray = (target.plant_flags as PackedByteArray).duplicate()
+	var saved_target_updated: PackedFloat32Array = (target.plant_updated as PackedFloat32Array).duplicate()
+	var saved_target_corruption: PackedByteArray = (target.corruption as PackedByteArray).duplicate()
+	var saved_target_cursor: float = float(target.get("plant_next_slice"))
+	var saved_target_events: Array = (target.get("plant_history_events") as Array).duplicate(true)
+	var saved_target_sequence: int = int(target.get("plant_history_next_sequence"))
+	var saved_target_dirty: bool = bool(target.get("ecology_dirty"))
+	var saved_target_modified: bool = bool(target.get("modified"))
+
+	# The source's live fixture was cleared by _prepare_clear_chunk(). Also write
+	# explicit t=0 clear events so its deterministic history origin is equally
+	# empty; otherwise the view would rediscover generated plants behind the test.
+	(source.get("plant_history_events") as Array).clear()
+	source.set("plant_history_next_sequence", 0)
+	var source_events_added: int = 0
+	for idx in PlantEcologyScript.CELL_COUNT:
+		if int(source_baseline.plant_type[idx]) == PlantTypesScript.NONE:
+			continue
+		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, int(idx / CoordsScript.CHUNK_SIZE))
+		if maxi(absi(local.x - source_edge_x), absi(local.y - best_local.y)) > radius:
+			continue
+		var cleared: Dictionary = source.call("record_plant_history_event", 0.0, idx,
+			PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
+		if bool(cleared.get("ok", false)):
+			source_events_added += 1
+
+	# Give the target a known t=40 live projection, but retain the generated t=0
+	# origin and timestamped clear/harvest operations as its sole history source.
+	target.plant_type = (target_baseline.plant_type as PackedByteArray).duplicate()
+	target.plant_biomass = (target_baseline.plant_biomass as PackedFloat32Array).duplicate()
+	target.plant_flags = (target_baseline.plant_flags as PackedByteArray).duplicate()
+	target.plant_updated = (target_baseline.plant_updated as PackedFloat32Array).duplicate()
+	target.corruption = (target_baseline.corruption as PackedByteArray).duplicate()
+	(target.get("plant_history_events") as Array).clear()
+	target.set("plant_history_next_sequence", 0)
+	var target_events_added: int = 0
+	for idx in PlantEcologyScript.CELL_COUNT:
+		if idx == best_idx or int(target_baseline.plant_type[idx]) == PlantTypesScript.NONE:
+			continue
+		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, int(idx / CoordsScript.CHUNK_SIZE))
+		var dx: int = local.x + 1 if direction > 0 else CoordsScript.CHUNK_SIZE - local.x
+		if maxi(dx, absi(local.y - best_local.y)) > radius:
+			continue
+		var cleared: Dictionary = target.call("record_plant_history_event", 0.0, idx,
+			PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
+		if bool(cleared.get("ok", false)):
+			target_events_added += 1
+		target.plant_type[idx] = PlantTypesScript.NONE
+		target.plant_biomass[idx] = 0.0
+		target.plant_flags[idx] = 0
+		target.plant_updated[idx] = 0.0
+	target.plant_type[best_idx] = species_id
+	target.plant_biomass[best_idx] = future_biomass
+	target.plant_flags[best_idx] = PlantTypesScript.FLAG_ROOTS
+	target.plant_updated[best_idx] = 40.0
+	target.corruption[best_idx] = 0
+	target.plant_next_slice = 40.0
+	var harvest_record: Dictionary = target.call("record_plant_history_event", 40.0, best_idx,
+		PlantEcologyScript.HISTORY_HARVEST, harvest_amount, true)
+
+	source.call("fauna_clear")
+	source.set("fauna_next_update", 0.0)
+	var animal_id: String = _id_for(animal_tile, 97)
+	var placed: bool = bool(_controller.call("debug_set_animal", animal_tile, animal_id,
+		FaunaTypesScript.HERBIVORE, FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0))
+	var animal: Dictionary = _find_animal_in_chunk(source, animal_id)
+	if not animal.is_empty():
+		animal["updated"] = 0.0
+
+	var history_view: Object = streamer.call("_prepare_fauna_history", source, 0.0)
+	if history_view != null:
+		history_view.call("begin_tick", FaunaEcologyScript.MAX_SLICES_PER_TICK + 2)
+	var historical_food: Dictionary = streamer.call(
+		"_fauna_plant_at_at_time", food_tile, 10.0, source)
+	_check("fauna_cross_chunk_history_reads_remote_pre_harvest_food",
+		placed and bool(harvest_record.get("ok", false))
+			and int(historical_food.get("species", PlantTypesScript.NONE)) == species_id
+			and float(historical_food.get("biomass", 0.0)) >= bite * 2.0,
+		"food=%s live_biomass=%.3f clears=%d/%d" % [
+			str(historical_food), future_biomass, source_events_added, target_events_added])
+
+	var stats: Dictionary = streamer.call("_empty_fauna_stats", 1)
+	streamer.call("_tick_fauna_chunk", source, 20.0, stats)
+	var graze_events: Array = []
+	for event_v in (target.get("plant_history_events") as Array):
+		var event: Dictionary = event_v as Dictionary
+		if int(event.get("kind", 0)) == PlantEcologyScript.HISTORY_GRAZE:
+			graze_events.append(event)
+	_check("fauna_cross_chunk_records_two_remote_historical_bites",
+		int(stats.get("fed", 0)) == 2 and graze_events.size() == 2
+			and absf(float((graze_events[0] as Dictionary).get("time", -1.0)) - 10.0) < 0.001
+			and absf(float((graze_events[1] as Dictionary).get("time", -1.0)) - 20.0) < 0.001,
+		"fed=%d journal=%s" % [int(stats.get("fed", 0)), str(graze_events)])
+	_check("fauna_cross_chunk_keeps_future_live_projection_until_rebase",
+		absf(float(target.plant_biomass[best_idx]) - future_biomass) < 0.001
+			and graze_events.size() == 2
+			and not bool((graze_events[0] as Dictionary).get("projection_applied", true))
+			and not bool((graze_events[1] as Dictionary).get("projection_applied", true)),
+		"live=%.3f future=%.3f" % [float(target.plant_biomass[best_idx]), future_biomass])
+
+	var chronological: Object = ChunkDataScript.new(target_chunk)
+	chronological.plant_type = (target_baseline.plant_type as PackedByteArray).duplicate()
+	chronological.plant_biomass = (target_baseline.plant_biomass as PackedFloat32Array).duplicate()
+	chronological.plant_flags = (target_baseline.plant_flags as PackedByteArray).duplicate()
+	chronological.plant_updated = (target_baseline.plant_updated as PackedFloat32Array).duplicate()
+	chronological.corruption = (target_baseline.corruption as PackedByteArray).duplicate()
+	PlantEcologyScript.catch_up_cell(chronological, best_idx, 10.0)
+	PlantEcologyScript.apply_history_event(chronological, {
+		"time": 10.0, "sequence": 1, "cell": best_idx,
+		"kind": PlantEcologyScript.HISTORY_GRAZE, "amount": bite,
+	})
+	PlantEcologyScript.catch_up_cell(chronological, best_idx, 20.0)
+	PlantEcologyScript.apply_history_event(chronological, {
+		"time": 20.0, "sequence": 2, "cell": best_idx,
+		"kind": PlantEcologyScript.HISTORY_GRAZE, "amount": bite,
+	})
+	PlantEcologyScript.catch_up_cell(chronological, best_idx, 40.0)
+	PlantEcologyScript.apply_history_event(chronological, {
+		"time": 40.0, "sequence": 3, "cell": best_idx,
+		"kind": PlantEcologyScript.HISTORY_HARVEST, "amount": harvest_amount,
+	})
+	var rebase_stats: Dictionary = {
+		"chunks": 0,
+		"history_slices": 0,
+		"history_view_created": 0,
+		"history_budget_deferred": 0,
+		"history_rebased": 0,
+	}
+	streamer.call("_tick_ecology_chunk", target, 40.0, rebase_stats, 2)
+	_check("fauna_cross_chunk_rebase_matches_continuous_chronology",
+		not bool(target.call("has_unapplied_plant_history_events"))
+			and int(rebase_stats.get("history_rebased", 0)) == 1
+			and absf(float(target.plant_biomass[best_idx])
+				- float(chronological.plant_biomass[best_idx])) < 0.01
+			and int(target.plant_type[best_idx]) == int(chronological.plant_type[best_idx])
+			and absf(float(target.plant_updated[best_idx])
+				- float(chronological.plant_updated[best_idx])) < 0.01,
+		"stats=%s replayed=%.3f chronological=%.3f" % [
+			str(rebase_stats), float(target.plant_biomass[best_idx]),
+			float(chronological.plant_biomass[best_idx])])
+
+	# The plant owner has exactly one authoritative stock. Its replayed result
+	# includes both historical fauna bites and the later player harvest.
+	var target_record: Dictionary = target.call("serialize_ecology")
+	var decoded_target: Object = ChunkDataScript.new(target_chunk)
+	var decoded_ok: bool = bool(decoded_target.call(
+		"deserialize_ecology", target_record, false, 40.0, 0, false, target_chunk))
+	_check("fauna_cross_chunk_journal_roundtrips_one_owner_stock",
+		decoded_ok and not bool(decoded_target.call("has_unapplied_plant_history_events"))
+			and (decoded_target.get("plant_history_events") as Array).size()
+				== (target.get("plant_history_events") as Array).size(),
+		"decoded=%s events=%d/%d" % [
+			str(decoded_ok), (decoded_target.get("plant_history_events") as Array).size(),
+			(target.get("plant_history_events") as Array).size()])
+
+	# Restore all touched state and discard synthetic history views.
+	source.set("fauna_animals", saved_source_fauna)
+	source.set("fauna_next_update", saved_source_fauna_cursor)
+	var source_event_array: Array = source.get("plant_history_events") as Array
+	source_event_array.clear()
+	for event_v in saved_source_events:
+		source_event_array.append((event_v as Dictionary).duplicate(true))
+	source.set("plant_history_next_sequence", saved_source_sequence)
+	source.set("ecology_dirty", saved_source_dirty)
+	source.set("modified", saved_source_modified)
+	target.plant_type = saved_target_types
+	target.plant_biomass = saved_target_biomass
+	target.plant_flags = saved_target_flags
+	target.plant_updated = saved_target_updated
+	target.corruption = saved_target_corruption
+	target.plant_next_slice = saved_target_cursor
+	var target_events: Array = target.get("plant_history_events") as Array
+	target_events.clear()
+	for event_v in saved_target_events:
+		target_events.append((event_v as Dictionary).duplicate(true))
+	target.set("plant_history_next_sequence", saved_target_sequence)
+	target.set("ecology_dirty", saved_target_dirty)
+	target.set("modified", saved_target_modified)
+	(streamer.get("_fauna_history_by_chunk") as Dictionary).clear()
+	(streamer.get("_ecology_history_by_chunk") as Dictionary).clear()
+	if streamer.has_method("refresh_fauna_tile"):
+		streamer.call("refresh_fauna_tile", animal_tile)
+	if streamer.has_method("refresh_plant_tile"):
+		for dy in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				streamer.call("refresh_plant_tile", food_tile + Vector2i(dx, dy))
 
 
 # --------------------------------------------------------------------------
