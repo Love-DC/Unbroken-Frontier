@@ -2373,6 +2373,10 @@ func _land_fauna_transfer(animal: Dictionary, source: Object, world_time: float)
 		# source record until the destination reaches the departure slice; a
 		# single append would otherwise skip its elapsed destination history.
 		return _note_land_failure("destination_ahead_of_arrival")
+	# Recheck after first-observation initialization: a previously empty record
+	# now contains its deterministic native baseline, which may occupy this tile.
+	if _fauna_destination_occupied(target, Vector2i(int(pos[0]), int(pos[1])), arrival_time):
+		return _note_land_failure("destination_occupied")
 	if FaunaEcologyScript.count(target) >= FaunaTypesScript.MAX_ANIMALS_PER_CHUNK:
 		return _note_land_failure("destination_full")
 	animal.erase("_leaving")
