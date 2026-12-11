@@ -1369,8 +1369,11 @@ func _test_migrant_ahead_destination() -> void:
 	var migrant_id: String = _id_for(border_tile, 95)
 	var native_placed: bool = bool(_controller.call("debug_set_animal", native_tile, native_id,
 		FaunaTypesScript.HERBIVORE, FaunaTypesScript.SEX_FEMALE, 2000.0, 0.0, 1.0))
+	# The migrant must actually seek the food patch across the border. A
+	# hunger value of zero is fully fed, so its deterministic idle roaming did
+	# not exercise the arrival-time gate in the previous fixture.
 	var migrant_placed: bool = bool(_controller.call("debug_set_animal", border_tile, migrant_id,
-		FaunaTypesScript.HERBIVORE, FaunaTypesScript.SEX_MALE, 1000.0, 0.0, 1.0))
+		FaunaTypesScript.HERBIVORE, FaunaTypesScript.SEX_MALE, 1000.0, 95.0, 1.0))
 	var native: Dictionary = _find_animal_in_chunk(target, native_id)
 	var migrant: Dictionary = _find_animal_in_chunk(source, migrant_id)
 	if not native.is_empty():
