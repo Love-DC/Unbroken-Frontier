@@ -628,9 +628,9 @@ func _test_fauna_historic_plant_read() -> void:
 			str(at_ten), expected_at_ten, str(at_forty),
 			float(chronological.plant_biomass[best_idx])])
 	# Plant and fauna chunks are advanced by separate round-robin cursors. Model
-	# the real case where fauna is about to process t=20 but this plant chunk is
-	# still at t=0. No cell timestamp is in the future: cursor lag alone must force
-	# the historical view, otherwise the t=20 spread slice is silently skipped.
+	# the real case where fauna processes t=10 and t=20 while this plant chunk is
+	# still at t=0. Cursor lag alone must trigger historical replay even though
+	# no individual plant timestamp is in the future.
 	var saved_plant_types: PackedByteArray = (data.plant_type as PackedByteArray).duplicate()
 	var saved_plant_biomass: PackedFloat32Array = (data.plant_biomass as PackedFloat32Array).duplicate()
 	var saved_plant_flags: PackedByteArray = (data.plant_flags as PackedByteArray).duplicate()
@@ -638,40 +638,71 @@ func _test_fauna_historic_plant_read() -> void:
 	var saved_plant_corruption: PackedByteArray = (data.corruption as PackedByteArray).duplicate()
 	var saved_plant_cursor: float = float(data.get("plant_next_slice"))
 	var saved_events: Array = (data.get("plant_history_events") as Array).duplicate(true)
+	var saved_event_sequence: int = int(data.get("plant_history_next_sequence"))
+	var saved_ecology_dirty: bool = bool(data.get("ecology_dirty"))
 	data.plant_type = (baseline.plant_type as PackedByteArray).duplicate()
 	data.plant_biomass = (baseline.plant_biomass as PackedFloat32Array).duplicate()
 	data.plant_flags = (baseline.plant_flags as PackedByteArray).duplicate()
 	data.plant_updated = (baseline.plant_updated as PackedFloat32Array).duplicate()
 	data.corruption = (baseline.corruption as PackedByteArray).duplicate()
 	data.plant_next_slice = 0.0
-	for event_v in (data.get("plant_history_events") as Array):
-		(event_v as Dictionary)["projection_applied"] = false
+	(data.get("plant_history_events") as Array).clear()
+	data.set("plant_history_next_sequence", 0)
+
 	var active_map: Dictionary = streamer.get("_active") as Dictionary
 	var cached_map: Dictionary = streamer.get("_cached") as Dictionary
+	var fauna_history_map: Dictionary = streamer.get("_fauna_history_by_chunk") as Dictionary
+	var ecology_history_map: Dictionary = streamer.get("_ecology_history_by_chunk") as Dictionary
 	var active_backup: Dictionary = active_map.duplicate()
 	var cached_backup: Dictionary = cached_map.duplicate()
+	var fauna_history_backup: Dictionary = fauna_history_map.duplicate()
+	var ecology_history_backup: Dictionary = ecology_history_map.duplicate()
 	active_map.clear()
 	active_map[owner_key] = data
 	cached_map.clear()
+	fauna_history_map.clear()
+	ecology_history_map.clear()
+
 	var lag_requires_history: bool = bool(streamer.call(
 		"_fauna_chunk_needs_history", data, 10.0, 20.0))
-	(streamer.get("_fauna_history_by_chunk") as Dictionary).erase(owner_key)
 	var lag_view: Object = streamer.call("_prepare_fauna_history", data, 0.0)
 	lag_view.call("begin_tick", 2)
 	var lagged_at_twenty: Dictionary = streamer.call(
 		"_fauna_plant_at_at_time", tile, 20.0, data)
 	var expected_at_twenty: float = minf(maximum,
-		baseline_biomass + PlantTypesScript.regrow_rate(species_id) * 20.0) - bite * 2.0
+		baseline_biomass + PlantTypesScript.regrow_rate(species_id) * 20.0)
+	var live_before_lagged_bite: float = float(data.plant_biomass[best_idx])
+	var lagged_bite_succeeded: bool = bool(streamer.call(
+		"_fauna_graze_at", tile, bite, 20.0, data))
+	var lagged_event: Dictionary = {}
+	var lag_events: Array = data.get("plant_history_events") as Array
+	if not lag_events.is_empty():
+		lagged_event = (lag_events[lag_events.size() - 1] as Dictionary)
+	var lagged_after_bite: Dictionary = streamer.call(
+		"_fauna_plant_at_at_time", tile, 20.0, data)
 	_check("fauna_plant_cursor_behind_second_slice_uses_historical_replay",
 		lag_requires_history
 			and int(lagged_at_twenty.get("species", PlantTypesScript.NONE)) == species_id
 			and absf(float(lagged_at_twenty.get("biomass", -1.0)) - expected_at_twenty) < 0.01,
 		"history=%s t20=%s expected=%.3f" % [
 			str(lag_requires_history), str(lagged_at_twenty), expected_at_twenty])
+	_check("fauna_lagged_boundary_bite_waits_for_plant_rebase",
+		lagged_bite_succeeded
+			and is_equal_approx(float(data.plant_biomass[best_idx]), live_before_lagged_bite)
+			and not bool(lagged_event.get("projection_applied", true))
+			and absf(float(lagged_after_bite.get("biomass", -1.0))
+				- (expected_at_twenty - bite)) < 0.01,
+		"live=%.3f event=%s historical_after=%s" % [
+			float(data.plant_biomass[best_idx]), str(lagged_event), str(lagged_after_bite)])
+
 	active_map.clear()
 	active_map.merge(active_backup, true)
 	cached_map.clear()
 	cached_map.merge(cached_backup, true)
+	fauna_history_map.clear()
+	fauna_history_map.merge(fauna_history_backup, true)
+	ecology_history_map.clear()
+	ecology_history_map.merge(ecology_history_backup, true)
 	data.plant_type = saved_plant_types
 	data.plant_biomass = saved_plant_biomass
 	data.plant_flags = saved_plant_flags
@@ -681,7 +712,9 @@ func _test_fauna_historic_plant_read() -> void:
 	(data.get("plant_history_events") as Array).clear()
 	for event_v in saved_events:
 		(data.get("plant_history_events") as Array).append(event_v)
-	(streamer.get("_fauna_history_by_chunk") as Dictionary).erase(owner_key)
+	data.set("plant_history_next_sequence", saved_event_sequence)
+	data.set("ecology_dirty", saved_ecology_dirty)
+	fauna_history_map.erase(owner_key)
 
 
 
