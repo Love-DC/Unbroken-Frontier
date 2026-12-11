@@ -716,6 +716,98 @@ func _test_fauna_historic_plant_read() -> void:
 	data.set("ecology_dirty", saved_ecology_dirty)
 	fauna_history_map.erase(owner_key)
 
+	# A historical bite can remain unapplied when the plant rebase exhausts its
+	# per-tick history budget. Even when the plant cursor equals the fauna-required
+	# boundary, that live projection is incomplete until the journal is rebased.
+	var pending_saved_types: PackedByteArray = (data.plant_type as PackedByteArray).duplicate()
+	var pending_saved_biomass: PackedFloat32Array = (data.plant_biomass as PackedFloat32Array).duplicate()
+	var pending_saved_flags: PackedByteArray = (data.plant_flags as PackedByteArray).duplicate()
+	var pending_saved_updated: PackedFloat32Array = (data.plant_updated as PackedFloat32Array).duplicate()
+	var pending_saved_corruption: PackedByteArray = (data.corruption as PackedByteArray).duplicate()
+	var pending_saved_cursor: float = float(data.get("plant_next_slice"))
+	var pending_saved_events: Array = (data.get("plant_history_events") as Array).duplicate(true)
+	var pending_saved_sequence: int = int(data.get("plant_history_next_sequence"))
+	var pending_saved_dirty: bool = bool(data.get("ecology_dirty"))
+	data.plant_type = (baseline.plant_type as PackedByteArray).duplicate()
+	data.plant_biomass = (baseline.plant_biomass as PackedFloat32Array).duplicate()
+	data.plant_flags = (baseline.plant_flags as PackedByteArray).duplicate()
+	data.plant_updated = (baseline.plant_updated as PackedFloat32Array).duplicate()
+	data.corruption = (baseline.corruption as PackedByteArray).duplicate()
+	data.plant_next_slice = 20.0
+	(data.get("plant_history_events") as Array).clear()
+	data.set("plant_history_next_sequence", 0)
+	var pending_first_event: Dictionary = data.call(
+		"record_plant_history_event", 15.0, best_idx,
+		PlantEcologyScript.HISTORY_GRAZE, bite, false)
+
+	var pending_active_backup: Dictionary = active_map.duplicate()
+	var pending_cached_backup: Dictionary = cached_map.duplicate()
+	var pending_fauna_history_backup: Dictionary = fauna_history_map.duplicate()
+	var pending_ecology_history_backup: Dictionary = ecology_history_map.duplicate()
+	active_map.clear()
+	active_map[owner_key] = data
+	cached_map.clear()
+	fauna_history_map.clear()
+	ecology_history_map.clear()
+	var pending_requires_history: bool = bool(streamer.call(
+		"_fauna_chunk_needs_history", data, 30.0, 30.0))
+	var pending_view: Object = streamer.call("_prepare_fauna_history", data, 20.0)
+	pending_view.call("begin_tick", 2)
+	var pending_before_bite: Dictionary = streamer.call(
+		"_fauna_plant_at_at_time", tile, 30.0, data)
+	var pending_expected_before: float = minf(maximum,
+		baseline_biomass + PlantTypesScript.regrow_rate(species_id) * 30.0) - bite
+	var pending_live_before: float = float(data.plant_biomass[best_idx])
+	var pending_second_bite_succeeded: bool = bool(streamer.call(
+		"_fauna_graze_at", tile, bite, 30.0, data))
+	var pending_journal: Array = data.get("plant_history_events") as Array
+	var pending_second_event: Dictionary = {}
+	if pending_journal.size() >= 2:
+		pending_second_event = pending_journal[pending_journal.size() - 1] as Dictionary
+	var pending_after_bite: Dictionary = streamer.call(
+		"_fauna_plant_at_at_time", tile, 30.0, data)
+	var pending_expected_after: float = pending_expected_before - bite
+	_check("fauna_unapplied_history_forces_historical_read_at_matching_cursor",
+		bool(pending_first_event.get("ok", false))
+			and pending_requires_history
+			and int(pending_before_bite.get("species", PlantTypesScript.NONE)) == species_id
+			and absf(float(pending_before_bite.get("biomass", -1.0))
+				- pending_expected_before) < 0.01,
+		"history=%s pending=%s read=%s expected=%.3f" % [
+			str(pending_requires_history), str(pending_first_event),
+			str(pending_before_bite), pending_expected_before])
+	_check("fauna_new_bite_stays_unapplied_behind_older_history_event",
+		pending_second_bite_succeeded
+			and is_equal_approx(float(data.plant_biomass[best_idx]), pending_live_before)
+			and pending_journal.size() == 2
+			and not bool(pending_second_event.get("projection_applied", true))
+			and absf(float(pending_after_bite.get("biomass", -1.0))
+				- pending_expected_after) < 0.01,
+		"live=%.3f second=%s after=%s expected=%.3f" % [
+			float(data.plant_biomass[best_idx]), str(pending_second_event),
+			str(pending_after_bite), pending_expected_after])
+
+	active_map.clear()
+	active_map.merge(pending_active_backup, true)
+	cached_map.clear()
+	cached_map.merge(pending_cached_backup, true)
+	fauna_history_map.clear()
+	fauna_history_map.merge(pending_fauna_history_backup, true)
+	ecology_history_map.clear()
+	ecology_history_map.merge(pending_ecology_history_backup, true)
+	data.plant_type = pending_saved_types
+	data.plant_biomass = pending_saved_biomass
+	data.plant_flags = pending_saved_flags
+	data.plant_updated = pending_saved_updated
+	data.corruption = pending_saved_corruption
+	data.plant_next_slice = pending_saved_cursor
+	(data.get("plant_history_events") as Array).clear()
+	for event_v in pending_saved_events:
+		(data.get("plant_history_events") as Array).append(event_v)
+	data.set("plant_history_next_sequence", pending_saved_sequence)
+	data.set("ecology_dirty", pending_saved_dirty)
+	fauna_history_map.erase(owner_key)
+
 
 
 ## A fauna owner may eat a plant owned by the neighbouring chunk while its
