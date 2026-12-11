@@ -164,6 +164,20 @@ func has_chunk(coord: Vector2i) -> bool:
 	return _chunks.has(CoordsScript.chunk_key(coord))
 
 
+## Apply every journal event for this chunk through `time`.
+## Used after the bounded dispersal replay when the last event is between slice
+## boundaries and therefore would not otherwise be applied by _advance_one_slice.
+func apply_events_to(coord: Vector2i, time: float) -> bool:
+	if not is_finite(time) or time < 0.0:
+		return false
+	var key: String = CoordsScript.chunk_key(coord)
+	var data: Object = _chunks.get(key, null) as Object
+	if data == null:
+		return false
+	_apply_events_up_to(key, data, time, true)
+	return true
+
+
 func _advance_one_slice() -> void:
 	if _advancing or _chunks.is_empty():
 		return
