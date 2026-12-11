@@ -1223,7 +1223,7 @@ func _test_breeding_cycle() -> void:
 		FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0)
 	await _wait_frames(2)
 	var before_ids: Array = _population_ids(_fixture_chunk)
-	var paired: Dictionary = _controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, tile)
+	var paired: Dictionary = _controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, origin)
 	_check("breeding_pairs_male_and_female",
 		int((paired.get("stats", {}) as Dictionary).get("paired", 0)) >= 1,
 		"paired=%d" % int((paired.get("stats", {}) as Dictionary).get("paired", 0)))
@@ -1249,7 +1249,7 @@ func _test_breeding_cycle() -> void:
 	var born: int = 0
 	for i in 30:
 		_seed_food_patch(origin, 5, 22.0)
-		var step: Dictionary = _controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, tile)
+		var step: Dictionary = _controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, origin)
 		var local_born: int = int((step.get("stats", {}) as Dictionary).get("born", 0))
 		born += local_born
 		if _population_ids(_fixture_chunk).size() > before_ids.size():
