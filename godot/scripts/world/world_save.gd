@@ -468,7 +468,7 @@ func _split_plant_history_records(records: Array) -> Dictionary:
 func _valid_history_archive_filename(file_name: String) -> bool:
 	return file_name.begins_with(PLANT_HISTORY_ARCHIVE_PREFIX) \
 		and file_name.ends_with(".bin") \
-		and file_name.find("/") < 0 and file_name.find("\\\\") < 0
+		and file_name.find("/") < 0 and file_name.find("\\") < 0
 
 
 func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
