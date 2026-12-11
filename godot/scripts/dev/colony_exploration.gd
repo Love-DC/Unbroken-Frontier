@@ -6510,6 +6510,8 @@ func debug_advance_fauna_chunk(seconds: float, world_tile: Vector2i) -> Dictiona
 			_ecology_timer = 0.0
 			_ecology_last_stats = _streamer.call("update_ecology_all", simulation_time())
 		_fauna_timer = 0.0
+		var terrain_cache: Dictionary = _streamer.get("_fauna_terrain_cache") as Dictionary
+		terrain_cache.clear()
 		_streamer.call("_tick_fauna_chunk", data, simulation_time(), stats)
 		pass_count += 1
 		if requested_step <= 0.0:
