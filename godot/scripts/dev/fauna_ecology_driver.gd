@@ -1823,7 +1823,8 @@ func _test_migrant_ahead_destination() -> void:
 	var plant_view: Object = streamer.get("_plant_view") as Object
 	if plant_view != null and plant_view.has_method("apply_chunk"):
 		plant_view.call("apply_chunk", target)
-	waiters.erase(target_key)
+	var inbound_waiters: Dictionary = streamer.get("_fauna_inbound_waiters") as Dictionary
+	inbound_waiters.erase(target_key)
 	terrain_cache.clear()
 	streamer.call("refresh_fauna_tile", border_tile)
 	streamer.call("refresh_fauna_tile", across_tile)
