@@ -81,6 +81,27 @@ jobs:
           cp "$REPORT" fauna_ecology_chronology_report.json
           exit "$TEST_EXIT"
 
+      - name: Run compressed plant-history archive page round-trip
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/godot-home-fauna-history-archive"
+          export XDG_DATA_HOME="$HOME/.local/share"
+          mkdir -p "$HOME" artifacts/issue82/history_archive
+          set +e
+          timeout --verbose --signal=TERM --kill-after=15s 10m godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-fauna-mode=history_archive 2>&1 | tee artifacts/issue82/history_archive/history_archive.log
+          TEST_EXIT=${PIPESTATUS[0]}
+          set -e
+          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -type f -name fauna_ecology_history_archive_report.json -print -quit)"
+          if [[ -z "$REPORT" ]]; then
+            echo "History archive suite did not write fauna_ecology_history_archive_report.json"
+            exit 1
+          fi
+          cat "$REPORT"
+          cp "$REPORT" fauna_ecology_history_archive_report.json
+          exit "$TEST_EXIT"
+
       - name: Run fauna ecology full suite
         shell: bash
         timeout-minutes: 40
@@ -198,6 +219,8 @@ jobs:
             artifacts/issue82/fauna/**
             artifacts/issue82/chronology/**
             fauna_ecology_chronology_report.json
+            artifacts/issue82/history_archive/**
+            fauna_ecology_history_archive_report.json
             fauna_ecology_persist_report.json
             fauna_ecology_migration_report.json
             artifacts/issue82/world/**
