@@ -1818,6 +1818,9 @@ func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float,
 			if candidate_v == null:
 				continue
 			var candidate: Object = candidate_v as Object
+			if candidate.has_method("has_unapplied_plant_history_events") \
+					and bool(candidate.call("has_unapplied_plant_history_events")):
+				return true
 			var plant_cursor: float = maxf(0.0, float(candidate.get("plant_next_slice")))
 			if plant_cursor > first_fauna_slice + 0.0001 \
 					or plant_cursor + 0.0001 < required_plant_cursor:
@@ -1870,9 +1873,11 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		var expected_cursor: float = floor(
 			at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 		var live_cursor: float = maxf(0.0, float(live.get("plant_next_slice")))
+		var has_unapplied_history: bool = live.has_method("has_unapplied_plant_history_events") \
+			and bool(live.call("has_unapplied_plant_history_events"))
 		# Only use the live projection after it has processed every spread
 		# boundary preceding this fauna slice, and while it is not in the future.
-		if idx >= 0 and idx < CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE \
+		if not has_unapplied_history and idx >= 0 and idx < CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE \
 				and live_cursor + 0.0001 >= expected_cursor \
 				and live_cursor <= at_time + 0.0001 \
 				and float(live.plant_updated[idx]) <= at_time + 0.0001:
@@ -2246,8 +2251,10 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 	var required_plant_cursor: float = floor(
 		slice_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 	var live_plant_cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
-	var projection_is_current: bool = live_plant_cursor + 0.0001 >= required_plant_cursor \
-		and live_plant_cursor <= slice_time + 0.0001 \
+	var has_unapplied_history: bool = data.has_method("has_unapplied_plant_history_events") \
+		and bool(data.call("has_unapplied_plant_history_events"))
+	var projection_is_current: bool = not has_unapplied_history \
+		and live_plant_cursor + 0.0001 >= required_plant_cursor \
 		and float(data.plant_updated[idx]) <= slice_time + 0.0001
 	var event_result: Dictionary = data.call(
 		"record_plant_history_event", slice_time, idx,
