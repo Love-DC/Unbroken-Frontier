@@ -319,9 +319,9 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 	if int(d.get("plant_history_archive_version", -1)) != PLANT_HISTORY_ARCHIVE_VERSION:
 		return {"ok": false, "error": "saved file lost its plant history archive version"}
 	var stored_manifest: Variant = d.get("plant_history_archive_manifest", null)
-	if not (stored_manifest is Dictionary) or (stored_manifest as Dictionary) != expected_history_manifest:
+	if not _history_archive_manifests_match(stored_manifest, expected_history_manifest):
 		return {"ok": false, "error": "saved file has an invalid plant history archive manifest"}
-	var archive_check: Dictionary = _read_plant_history_archive_manifest(expected_history_manifest)
+	var archive_check: Dictionary = _read_plant_history_archive_manifest(stored_manifest as Dictionary)
 	if not bool(archive_check.get("ok", false)):
 		return {"ok": false, "error": "saved plant history archive does not verify: " + str(archive_check.get("error", ""))}
 	var archive_records: Dictionary = archive_check.get("records", {}) as Dictionary
@@ -531,6 +531,53 @@ func _read_plant_history_page(file_name: String) -> Dictionary:
 	return {"ok": true, "events": events}
 
 
+## Compare a JSON round-trip manifest by meaning rather than Variant
+## numeric type: JSON decodes integer counters as floats, while the in-memory
+## writer created them as ints. File names and page order remain exact.
+func _history_archive_manifests_match(stored_v: Variant, expected: Dictionary) -> bool:
+	if not (stored_v is Dictionary):
+		return false
+	var stored: Dictionary = stored_v as Dictionary
+	var version_v: Variant = stored.get("version", null)
+	if not _is_version_number(version_v) or int(version_v) != PLANT_HISTORY_ARCHIVE_VERSION:
+		return false
+	var stored_chunks_v: Variant = stored.get("chunks", null)
+	var expected_chunks_v: Variant = expected.get("chunks", null)
+	if not (stored_chunks_v is Dictionary) or not (expected_chunks_v is Dictionary):
+		return false
+	var stored_chunks: Dictionary = stored_chunks_v as Dictionary
+	var expected_chunks: Dictionary = expected_chunks_v as Dictionary
+	if stored_chunks.size() != expected_chunks.size():
+		return false
+	for key_v in expected_chunks.keys():
+		var key: String = str(key_v)
+		if not stored_chunks.has(key):
+			return false
+		var stored_entry_v: Variant = stored_chunks.get(key, null)
+		var expected_entry_v: Variant = expected_chunks.get(key_v, null)
+		if not (stored_entry_v is Dictionary) or not (expected_entry_v is Dictionary):
+			return false
+		var stored_entry: Dictionary = stored_entry_v as Dictionary
+		var expected_entry: Dictionary = expected_entry_v as Dictionary
+		var stored_count: Variant = stored_entry.get("count", null)
+		var expected_count: Variant = expected_entry.get("count", null)
+		if not _is_version_number(stored_count) or not _is_version_number(expected_count) \
+				or int(stored_count) != int(expected_count):
+			return false
+		var stored_pages_v: Variant = stored_entry.get("pages", null)
+		var expected_pages_v: Variant = expected_entry.get("pages", null)
+		if not (stored_pages_v is Array) or not (expected_pages_v is Array):
+			return false
+		var stored_pages: Array = stored_pages_v as Array
+		var expected_pages: Array = expected_pages_v as Array
+		if stored_pages.size() != expected_pages.size():
+			return false
+		for page_index in expected_pages.size():
+			if str(stored_pages[page_index]) != str(expected_pages[page_index]):
+				return false
+	return true
+
+
 ## Write page-sized sidecar files. The manifest contains one filename per page;
 ## all pages are committed before world.json switches to the new generation.
 func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
@@ -578,7 +625,8 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 ## event array expected by ChunkData. Memory retains the full semantic history
 ## because future first-observation replay may query any past interval.
 func _read_plant_history_archive_manifest(manifest: Dictionary) -> Dictionary:
-	if int(manifest.get("version", -1)) != PLANT_HISTORY_ARCHIVE_VERSION:
+	var version_v: Variant = manifest.get("version", null)
+	if not _is_version_number(version_v) or int(version_v) != PLANT_HISTORY_ARCHIVE_VERSION:
 		return {"ok": false, "error": "unsupported plant history archive manifest version"}
 	var raw_chunks: Variant = manifest.get("chunks", null)
 	if not (raw_chunks is Dictionary):
