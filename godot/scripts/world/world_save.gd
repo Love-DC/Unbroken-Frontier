@@ -232,6 +232,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 
 	var f: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
+		_remove_plant_history_pages(history_archive_files)
 		return _fail("cannot open temp save file (%s), error=%d" % [tmp_path, FileAccess.get_open_error()])
 	f.store_string(text)
 	f.flush()
@@ -239,6 +240,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	f.close()
 	if write_error != OK:
 		DirAccess.remove_absolute(tmp_path)
+		_remove_plant_history_pages(history_archive_files)
 		return _fail("write error %d for %s" % [write_error, tmp_path])
 
 	# Verify the complete temporary JSON and every referenced history page
