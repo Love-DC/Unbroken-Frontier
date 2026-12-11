@@ -2059,6 +2059,74 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 		return
 	await _prepare_clear_chunk()
 
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(_fixture_chunk)
+	var norigin: Vector2i = CoordsScript.chunk_to_world_origin(neighbour)
+	var target_edge_x: int = 0 if dir.x > 0 else CoordsScript.CHUNK_SIZE - 1
+	var target: Object = _controller.call("debug_ecology_chunk",
+		norigin + Vector2i(target_edge_x, 8))
+	if target == null:
+		_check("uninit_target_chunk_resolved", false)
+		return
+	target.call("fauna_clear")
+	# Keep one half habitable so native fauna are deterministic but leave room.
+	for idx in PlantEcologyScript.CELL_COUNT:
+		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, idx / CoordsScript.CHUNK_SIZE)
+		if local.y >= 16:
+			target.corruption[idx] = 1
+
+	# Choose a border entry that is not occupied by the destination's t=0
+	# baseline. A fixed row can coincide with a legitimate native animal.
+	var border_tile: Vector2i = NO_TILE
+	var across_tile: Vector2i = NO_TILE
+	for row in range(0, 16):
+		var candidate_border: Vector2i = origin + Vector2i(31 if dir.x > 0 else 0, row)
+		var candidate_across: Vector2i = candidate_border + dir
+		_set_terrain(candidate_border, PlantTypesScript.TERRAIN_GRASS)
+		_set_terrain(candidate_across, PlantTypesScript.TERRAIN_GRASS)
+		var across_local_candidate: Vector2i = CoordsScript.world_to_local_tile(candidate_across)
+		var across_idx_candidate: int = across_local_candidate.y * CoordsScript.CHUNK_SIZE + across_local_candidate.x
+		target.corruption[across_idx_candidate] = 0
+		var baseline_probe: Object = ChunkDataScript.new(neighbour)
+		baseline_probe.tiles = target.tiles.duplicate()
+		baseline_probe.corruption = target.corruption.duplicate()
+		FaunaEcologyScript.baseline_animals(baseline_probe, CoordsScript.SEED)
+		var occupied: bool = false
+		for animal_v in (baseline_probe.get("fauna_animals") as Array):
+			if FaunaEcologyScript._pos_of(animal_v as Dictionary) == candidate_across:
+				occupied = true
+				break
+		if not occupied:
+			border_tile = candidate_border
+			across_tile = candidate_across
+			break
+	_check("uninit_fixture_finds_unoccupied_baseline_entry",
+		border_tile != NO_TILE and across_tile != NO_TILE,
+		"border=%s across=%s" % [str(border_tile), str(across_tile)])
+	if border_tile == NO_TILE or across_tile == NO_TILE:
+		return
+
+	var across_local: Vector2i = CoordsScript.world_to_local_tile(across_tile)
+	var food_min_x: int = 2 if dir.x > 0 else 25
+	var food_max_x: int = 6 if dir.x > 0 else 29
+	var food_tile: Vector2i = _find_baseline_food_tile(target,
+		Vector2i(food_min_x, maxi(0, across_local.y - 4)),
+		Vector2i(food_max_x, mini(15, across_local.y + 4)),
+		across_tile, 2, 6)
+	_check("uninit_fixture_has_historical_food", food_tile != NO_TILE, str(food_tile))
+	if food_tile == NO_TILE:
+		return
+	_set_terrain(food_tile, PlantTypesScript.TERRAIN_GRASS)
+	var source: Object = _controller.call("debug_ecology_chunk", border_tile)
+	var source_history_seeded: bool = _seed_history_fixture_plants(source, [])
+	var target_history_seeded: bool = _seed_history_fixture_plants(target, [food_tile])
+	_check("uninit_fixture_history_seeded",
+		source_history_seeded and target_history_seeded,
+		"source=%s target=%s food=%s" % [
+			str(source_history_seeded), str(target_history_seeded), str(food_tile)])
+	target.set("fauna_next_update", -1.0)
+	target.set("ecology_dirty", true)
+	target.set("modified", true)
+
 	# Inspect the raw destination record before asking the movement gate.
 	# debug_fauna_probe() intentionally calls the real gate, and that gate
 	# initializes a never-observed destination's deterministic t=0 population.
