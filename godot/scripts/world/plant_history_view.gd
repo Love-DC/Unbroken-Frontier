@@ -33,6 +33,8 @@ const TypesScript = preload("res://scripts/world/plant_types.gd")
 
 var _seed: int = 0
 var _chunks: Dictionary = {}
+var _events_by_chunk: Dictionary = {}
+var _applied_event_sequences: Dictionary = {}
 ## Generated baselines are immutable. Caching them keeps an outside-view
 ## neighbour query from generating all 1024 cells on every provider call.
 var _baseline_cache: Dictionary = {}
@@ -70,6 +72,13 @@ func add_chunk(data: Object) -> void:
 	shadow.corruption = (data.corruption as PackedByteArray).duplicate()
 	shadow.plant_next_slice = 0.0
 	_chunks[key] = shadow
+	var events: Array[Dictionary] = []
+	for event_v in (data.get("plant_history_events") as Array):
+		if event_v is Dictionary:
+			events.append((event_v as Dictionary).duplicate(true))
+	events.sort_custom(_event_before)
+	_events_by_chunk[key] = events
+	_applied_event_sequences[key] = {}
 
 
 ## Start one ecology tick with an explicit replay allowance. The streamer
@@ -133,6 +142,13 @@ func cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 	var data: Object = _chunks.get(key) as Object
 	if data == null:
 		return _empty_cell()
+	# A historical query may be at most one plant interval beyond the replay
+	# frontier. The owner chunk's preflight budget guarantees this for fauna;
+	# returning empty is safer than exposing an unreplayed future.
+	if at_time > _clock + PlantEcologyScript.SPREAD_INTERVAL + 0.0001:
+		return _empty_cell()
+	var include_equal: bool = not _advancing
+	_apply_events_up_to(key, data, at_time, include_equal)
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	return _cell_of_at_time(data, idx, at_time)
@@ -157,15 +173,90 @@ func _advance_one_slice() -> void:
 	# chunk is grown and then spread before the next chunk is touched, so a
 	# provider call sees earlier chunks at this slice time and later chunks
 	# still at the previous one -- exactly what the continuous path sees.
-	for key in keys:
-		var data: Object = _chunks.get(str(key)) as Object
+	for key_v in keys:
+		var key: String = str(key_v)
+		var data: Object = _chunks.get(key) as Object
 		if data == null:
 			continue
+		# Events strictly before this boundary happen after growth to their exact
+		# timestamp but before the dispersal slice. Same-time events are applied
+		# after the slice below, matching the live plant-then-fauna tick order.
+		_apply_events_up_to(key, data, slice_time, false)
 		PlantEcologyScript.catch_up(data, slice_time)
 		PlantEcologyScript.run_spread_slice(data, slice_index, slice_time, _seed, provider)
 		data.plant_next_slice = slice_time
+		_apply_events_up_to(key, data, slice_time, true)
 	_clock = slice_time
 	_advancing = false
+
+
+## Accept a new event when its timestamp is not behind this view's replay
+## frontier. An older event invalidates the view and must be replayed from t=0.
+func record_event(coord: Vector2i, event: Dictionary) -> bool:
+	var key: String = CoordsScript.chunk_key(coord)
+	if not _chunks.has(key):
+		return false
+	var time: float = float(event.get("time", -1.0))
+	var sequence: int = int(event.get("sequence", -1))
+	if not is_finite(time) or time < 0.0 or sequence <= 0 or time < _clock - 0.0001:
+		return false
+	var events: Array = _events_by_chunk.get(key, []) as Array
+	for existing_v in events:
+		if int((existing_v as Dictionary).get("sequence", -1)) == sequence:
+			return true
+	events.append(event.duplicate(true))
+	events.sort_custom(_event_before)
+	_events_by_chunk[key] = events
+	var next_boundary: float = _clock + PlantEcologyScript.SPREAD_INTERVAL
+	# Events inside the current interval can be applied immediately, preventing
+	# two animals at the same slice time from consuming the same historical bite.
+	# An event exactly on the next boundary is deferred until after that spread.
+	if time <= _clock + 0.0001 or time < next_boundary - 0.0001:
+		var data: Object = _chunks.get(key) as Object
+		if data == null:
+			return false
+		return _apply_one_event(data, event)
+	return true
+
+
+func _event_before(a: Dictionary, b: Dictionary) -> bool:
+	var at: float = float(a.get("time", 0.0))
+	var bt: float = float(b.get("time", 0.0))
+	if not is_equal_approx(at, bt):
+		return at < bt
+	return int(a.get("sequence", 0)) < int(b.get("sequence", 0))
+
+
+func _apply_one_event(data: Object, event: Dictionary) -> bool:
+	var key: String = CoordsScript.chunk_key(data.coord)
+	var sequence: int = int(event.get("sequence", -1))
+	var applied: Dictionary = _applied_event_sequences.get(key, {}) as Dictionary
+	if applied.has(sequence):
+		return true
+	var idx: int = int(event.get("cell", -1))
+	var time: float = float(event.get("time", -1.0))
+	if idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
+		return false
+	if not PlantEcologyScript.catch_up_cell(data, idx, time):
+		return false
+	if not PlantEcologyScript.apply_history_event(data, event):
+		return false
+	applied[sequence] = true
+	_applied_event_sequences[key] = applied
+	return true
+
+
+func _apply_events_up_to(key: String, data: Object, time: float, include_equal: bool) -> void:
+	var events: Array = _events_by_chunk.get(key, []) as Array
+	for event_v in events:
+		var event: Dictionary = event_v as Dictionary
+		var event_time: float = float(event.get("time", 0.0))
+		if event_time > time + 0.0001:
+			break
+		if not include_equal and event_time >= time - 0.0001:
+			continue
+		if not _apply_one_event(data, event):
+			break
 
 
 func _baseline_cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
