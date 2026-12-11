@@ -62,11 +62,13 @@ jobs:
 
       - name: Run fauna ecology full suite
         shell: bash
+        timeout-minutes: 40
         run: |
           set -euo pipefail
+          mkdir -p artifacts/issue82/fauna
           set +e
-          timeout --signal=TERM --kill-after=15s 35m godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-fauna-mode=full
-          TEST_EXIT=$?
+          timeout --verbose --signal=TERM --kill-after=15s 35m godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-fauna-mode=full 2>&1 | tee artifacts/issue82/fauna/fauna_full.log
+          TEST_EXIT=${PIPESTATUS[0]}
           set -e
           REPORT="$(find "$HOME/.local/share/godot/app_userdata" -type f -name fauna_ecology_report.json -print -quit)"
           if [[ -z "$REPORT" ]]; then
@@ -172,6 +174,7 @@ jobs:
           name: fauna-ecology-verification-${{ github.run_id }}
           path: |
             fauna_ecology_report.json
+            artifacts/issue82/fauna/**
             fauna_ecology_persist_report.json
             fauna_ecology_migration_report.json
             artifacts/issue82/world/**
