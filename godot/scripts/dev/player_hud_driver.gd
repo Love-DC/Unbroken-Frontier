@@ -513,12 +513,65 @@ func _run_hud_checks() -> void:
 	_controller.set("new_game_jobs", no_jobs)
 	_controller.call("save_slot", "mvp03c_hud_defaults")
 	_controller.call("set_work_priority", CARRIER, WorkSettingsScript.JOB_MINING, 0)
-	_controller.call("load_slot", "mvp03c_hud_defaults")
-	await _wait_frames(6)
+	var saved_world_time: float = float(_controller.call("simulation_time"))
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var successful_load: Dictionary = _controller.call("load_slot", "mvp03c_hud_defaults")
+	var restored_world_time: float = float(_controller.call("simulation_time"))
 	_check("load_keeps_the_saved_policy",
 		int(_controller.call("work_priority_of", CARRIER,
 			WorkSettingsScript.JOB_MINING)) == WorkSettingsScript.ENABLED_PRIORITY,
 		"a load does not re-seed the scene defaults")
+	_check("successful_load_restores_world_time_and_resets_player_controls",
+		bool(successful_load.get("ok", false))
+			and is_equal_approx(restored_world_time, saved_world_time)
+			and not bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"saved world time restored; Pause off and player speed 1x; capture scale preserved")
+	await _wait_frames(6)
+
+	# A successful cross-slot adoption is also a fresh player clock state.
+	var switch_target: Object = WorldSaveScript.new("mvp03c_ux02b_switch_target")
+	var switch_path: String = str(switch_target.call("save_path"))
+	if FileAccess.file_exists(switch_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(switch_path))
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var switched_ok: bool = bool(_controller.call("save_slot", "mvp03c_ux02b_switch_target"))
+	_check("successful_slot_switch_resets_player_controls_only",
+		switched_ok and str(_controller.call("session_slot")) == "mvp03c_ux02b_switch_target"
+			and is_equal_approx(float(_controller.call("simulation_time")), 0.0)
+			and not bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"new target slot owns time zero; Pause off, speed 1x, capture scale preserved")
+
+	# A refused pre-adoption load must leave the active slot and its clock controls
+	# byte-for-byte in place. This slot is deliberately absent from the fixture.
+	var missing_target: Object = WorldSaveScript.new("mvp03c_ux02b_missing_target")
+	var missing_path: String = str(missing_target.call("save_path"))
+	if FileAccess.file_exists(missing_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(missing_path))
+	var previous_slot: String = str(_controller.call("session_slot"))
+	var previous_world_time: float = float(_controller.call("simulation_time"))
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var failed_load: Dictionary = _controller.call("load_slot", "mvp03c_ux02b_missing_target")
+	_check("failed_pre_adoption_load_preserves_player_clock",
+		not bool(failed_load.get("ok", true))
+			and str(_controller.call("session_slot")) == previous_slot
+			and is_equal_approx(float(_controller.call("simulation_time")), previous_world_time)
+			and bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"missing target rejected; active slot, time, pause, speed and capture multiplier preserved")
+	_controller.call("set_simulation_paused", false)
+	_controller.call("set_player_simulation_speed", 1.0)
+	_controller.set("simulation_scale", original_capture_scale)
 
 	# The colonist card, on a job whose timing this test controls: a builder with
 	# a supplied site and nothing else to do.
