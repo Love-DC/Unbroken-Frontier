@@ -31,6 +31,7 @@ const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.g
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 
 const REPORT_PATH: String = "user://fauna_ecology_report.json"
 const PERSIST_REPORT_PATH: String = "user://fauna_ecology_persist_report.json"
@@ -3410,20 +3411,20 @@ func _diagnose_saved_ecology(root: Dictionary) -> void:
 	var saved_time: float = float(root.get("world_time", -1.0))
 	var tree_version: int = int(root.get("tree_version", 0))
 	var legacy_fauna: bool = not root.has("fauna_version")
-	var rows: Array = root.get("modified_chunks", []) as Array
-	for index in rows.size():
-		var row: Variant = rows[index]
-		if not (row is Dictionary):
+	# Current plant history is in a compressed sidecar. Reuse the real WorldSave
+	# reader so diagnostics inspect the same rehydrated ecology payload as load_slot.
+	var session: Object = WorldSaveScript.new(SLOT_MAIN)
+	var loaded: Dictionary = session.call("load_world")
+	if not bool(loaded.get("ok", false)):
+		print("[SAVE_DIAG] WorldSave load failed: %s" % str(loaded.get("error", "")))
+		return
+	var keys: Array = session.call("modified_keys")
+	for index in keys.size():
+		var chunk: Object = session.call("load_modified_chunk", str(keys[index]))
+		if chunk == null:
 			continue
-		var record: Dictionary = row as Dictionary
-		var coord_v: Variant = ChunkDataScript.coord_from_record(record)
-		if not (coord_v is Vector2i):
-			continue
-		var coord: Vector2i = coord_v as Vector2i
-		var ecology: Variant = record.get("ecology", null)
-		if not (ecology is Dictionary):
-			continue
-		var payload: Dictionary = ecology as Dictionary
+		var coord: Vector2i = chunk.coord
+		var payload: Dictionary = chunk.call("serialize_ecology")
 		var fauna_ok: bool = FaunaEcologyScript.decode(payload.get("fauna"), coord) is Dictionary
 		var no_fauna: Dictionary = payload.duplicate(true)
 		no_fauna.erase("fauna")
@@ -3441,14 +3442,15 @@ func _diagnose_saved_ecology(root: Dictionary) -> void:
 		var ecology_ok: bool = bool(ecology_probe.call("deserialize_ecology",
 			payload, false, saved_time, tree_version, legacy_fauna, coord))
 		if not ecology_ok:
-			print("[SAVE_DIAG] index=%d coord=%s time=%.4f fauna_ok=%s no_fauna_ok=%s no_trees_ok=%s tree_cursor=%s plant_cursor=%s fauna_cursor=%s animals=%d plants=%d trees=%d" % [
+			print("[SAVE_DIAG] index=%d coord=%s time=%.4f fauna_ok=%s no_fauna_ok=%s no_trees_ok=%s tree_cursor=%s plant_cursor=%s fauna_cursor=%s animals=%d plants=%d trees=%d history_events=%d" % [
 				index, str(coord), saved_time, str(fauna_ok), str(no_fauna_ok),
 				str(no_trees_ok), str(payload.get("tree_cursor", "missing")),
 				str(payload.get("next_slice", "missing")),
 				str((payload.get("fauna", {}) as Dictionary).get("next_update", "missing")),
 				((payload.get("fauna", {}) as Dictionary).get("animals", []) as Array).size(),
 				(payload.get("plants", []) as Array).size(),
-				(payload.get("trees", []) as Array).size()])
+				(payload.get("trees", []) as Array).size(),
+				(payload.get("plant_history_events", []) as Array).size()])
 
 
 func _fauna_signature_rows(animals: Array) -> Array:
