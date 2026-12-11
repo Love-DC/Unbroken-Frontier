@@ -2255,6 +2255,7 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 		and bool(data.call("has_unapplied_plant_history_events"))
 	var projection_is_current: bool = not has_unapplied_history \
 		and live_plant_cursor + 0.0001 >= required_plant_cursor \
+		and live_plant_cursor <= slice_time + 0.0001 \
 		and float(data.plant_updated[idx]) <= slice_time + 0.0001
 	var event_result: Dictionary = data.call(
 		"record_plant_history_event", slice_time, idx,
@@ -2264,9 +2265,9 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 	var event: Dictionary = event_result.get("event", {}) as Dictionary
 	_notify_new_plant_history_events(data, (data.get("plant_history_events") as Array).size() - 1)
 
-	# When the live cell is at this time, commit the same event to its one
-	# When the live projection has processed this time's preceding spread, commit
-	# the live arrays untouched and let the bounded history rebase fold this
+	# Only write into the live projection when it is current at this fauna slice.
+	# Otherwise the timestamped event remains unapplied until bounded rebase folds
+	# it into the same authoritative plant arrays in chronological order.
 	# event and all earlier/later mutations into the current projection.
 	if projection_is_current:
 		PlantEcologyScript.catch_up_cell(data, idx, slice_time)
