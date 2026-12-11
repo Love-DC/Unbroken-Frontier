@@ -1528,6 +1528,134 @@ func _test_corruption_limits() -> void:
 # 6b. movement obeys the shared Walkability/ColonyState building rule
 # --------------------------------------------------------------------------
 
+## Retrieve the generator-owned t=0 plant snapshot for a chunk. Tests that
+## edit the live arrays must also update the temporal journal; otherwise fauna
+## history correctly reconstructs the deterministic baseline and ignores the
+## test's unjournaled edits.
+func _plant_baseline_for_chunk(data: Object) -> Object:
+	var streamer: Object = _controller.get("_streamer") as Object
+	var key: String = CoordsScript.chunk_key(data.coord)
+	var cache: Dictionary = streamer.get("_ecology_baseline_cache") as Dictionary
+	var baseline: Object = cache.get(key, null)
+	if baseline == null:
+		baseline = streamer.call("_cache_ecology_baseline", key, data.coord)
+	return baseline
+
+
+## Retain only selected cells from the deterministic baseline and write explicit
+## t=0 clear events for every other baseline plant. This keeps the fixture honest
+## for the history-aware fauna reader without introducing a second plant stock.
+func _seed_history_fixture_plants(data: Object, keep_tiles: Array) -> bool:
+	var baseline: Object = _plant_baseline_for_chunk(data)
+	if baseline == null:
+		return false
+	var keep: Dictionary = {}
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	for tile_v in keep_tiles:
+		if not (tile_v is Vector2i):
+			return false
+		var tile: Vector2i = tile_v as Vector2i
+		var local: Vector2i = CoordsScript.world_to_local_tile(tile)
+		var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+		if idx < 0 or idx >= PlantEcologyScript.CELL_COUNT \
+				or int(baseline.plant_type[idx]) == PlantTypesScript.NONE \
+				or int(data.corruption[idx]) != 0:
+			return false
+		keep[idx] = true
+	(data.get("plant_history_events") as Array).clear()
+	data.set("plant_history_next_sequence", 0)
+	for idx in PlantEcologyScript.CELL_COUNT:
+		data.plant_type[idx] = PlantTypesScript.NONE
+		data.plant_biomass[idx] = 0.0
+		data.plant_flags[idx] = 0
+		data.plant_updated[idx] = 0.0
+		if int(baseline.plant_type[idx]) == PlantTypesScript.NONE:
+			continue
+		if keep.has(idx):
+			data.plant_type[idx] = int(baseline.plant_type[idx])
+			data.plant_biomass[idx] = float(baseline.plant_biomass[idx])
+			data.plant_flags[idx] = int(baseline.plant_flags[idx])
+			data.plant_updated[idx] = 0.0
+		else:
+			var clear: Dictionary = data.call("record_plant_history_event", 0.0,
+				idx, PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
+			if not bool(clear.get("ok", false)):
+				return false
+	data.plant_next_slice = 0.0
+	data.set("ecology_dirty", true)
+	data.set("modified", true)
+	var streamer: Object = _controller.get("_streamer") as Object
+	var key: String = CoordsScript.chunk_key(data.coord)
+	(streamer.get("_ecology_history_by_chunk") as Dictionary).erase(key)
+	(streamer.get("_fauna_history_by_chunk") as Dictionary).erase(key)
+	return true
+
+
+## Find a deterministic baseline plant inside a bounded local rectangle. The
+## chosen cell must be genuinely present in the generator snapshot so a
+## history-only replay can see it at any requested time.
+func _find_baseline_food_tile(data: Object, min_local: Vector2i,
+		max_local: Vector2i, reference_tile: Vector2i,
+		min_distance: int = 2, max_distance: int = 6) -> Vector2i:
+	var baseline: Object = _plant_baseline_for_chunk(data)
+	if baseline == null:
+		return NO_TILE
+	var best: Vector2i = NO_TILE
+	var best_distance: int = 999999
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	for y in range(maxi(0, min_local.y), mini(CoordsScript.CHUNK_SIZE - 1, max_local.y) + 1):
+		for x in range(maxi(0, min_local.x), mini(CoordsScript.CHUNK_SIZE - 1, max_local.x) + 1):
+			var idx: int = y * CoordsScript.CHUNK_SIZE + x
+			if int(baseline.plant_type[idx]) == PlantTypesScript.NONE \
+					or int(baseline.corruption[idx]) != 0 or int(data.corruption[idx]) != 0:
+				continue
+			var tile: Vector2i = origin + Vector2i(x, y)
+			var distance: int = maxi(absi(tile.x - reference_tile.x),
+				absi(tile.y - reference_tile.y))
+			if distance < min_distance or distance > max_distance:
+				continue
+			if distance < best_distance or (distance == best_distance and _world_before(tile, best)):
+				best = tile
+				best_distance = distance
+	return best
+
+
+func _world_before(a: Vector2i, b: Vector2i) -> bool:
+	if b == NO_TILE:
+		return true
+	if a.y != b.y:
+		return a.y < b.y
+	return a.x < b.x
+
+
+func _find_movement_fixture_origin() -> Vector2i:
+	var data: Object = _controller.call("debug_ecology_chunk", _fixture_center())
+	if data == null:
+		return NO_TILE
+	var baseline: Object = _plant_baseline_for_chunk(data)
+	if baseline == null:
+		return NO_TILE
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	var center: Vector2i = CoordsScript.world_to_local_tile(_fixture_center())
+	var best: Vector2i = NO_TILE
+	var best_distance: int = 999999
+	for y in range(4, CoordsScript.CHUNK_SIZE - 4):
+		for x in range(4, CoordsScript.CHUNK_SIZE - 4):
+			var east_idx: int = y * CoordsScript.CHUNK_SIZE + x + 2
+			var diagonal_idx: int = (y + 2) * CoordsScript.CHUNK_SIZE + x + 2
+			if int(baseline.plant_type[east_idx]) == PlantTypesScript.NONE \
+					or int(baseline.plant_type[diagonal_idx]) == PlantTypesScript.NONE \
+					or int(baseline.corruption[east_idx]) != 0 \
+					or int(baseline.corruption[diagonal_idx]) != 0:
+				continue
+			var distance: int = absi(x - center.x) + absi(y - center.y)
+			if distance < best_distance:
+				best_distance = distance
+				best = origin + Vector2i(x, y)
+		return best
+	return best
+
+
 func _finish_wall(tile: Vector2i, created: Array) -> String:
 	# place_building() is the legacy instant-complete path. A finished wall is
 	# exactly what it creates, so no blueprint/material fixture is needed here.
