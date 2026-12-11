@@ -1546,10 +1546,63 @@ func _plant_baseline_for_chunk(data: Object) -> Object:
 
 
 ## Retain only selected cells from the deterministic baseline and write explicit
-## t=0 clear events for every other baseline plant. This keeps the fixture honest
-## for the history-aware fauna reader without introducing a second plant stock.
-func _seed_history_fixture_plants(data: Object, keep_tiles: Array) -> bool:
+## clear events at the fixture's simulated time for every other baseline plant.
+## Isolated rule tests pass the aligned world time; historical chronology tests
+## keep the default t=0. This keeps the fixture honest for the history-aware
+## fauna reader without introducing a second plant stock.
+## Keep exactly one food tile in the whole 3x3 fauna neighbourhood. Ambient
+## baseline plants in unloaded neighbours are a legitimate food source in the
+## real world, but a border-crossing assertion must not depend on which distant
+## chunk happens to have a closer bush.
+func _seed_fauna_food_island(center_tile: Vector2i, keep_tile: Vector2i,
+		at_time: float) -> bool:
+	var center_chunk: Vector2i = CoordsScript.world_to_chunk(center_tile)
+	var seeded: bool = false
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var coord: Vector2i = center_chunk + Vector2i(dx, dy)
+			if not await _wait_active(coord):
+				continue
+			var sample: Vector2i = CoordsScript.chunk_to_world_origin(coord) \
+				+ Vector2i(16, 16)
+			var data: Object = _controller.call("debug_ecology_chunk", sample)
+			if data == null:
+				continue
+			var keep: Array = []
+			if CoordsScript.world_to_chunk(keep_tile) == coord:
+				keep.append(keep_tile)
+			if _seed_history_fixture_plants(data, keep, at_time):
+				seeded = true
+	return seeded and CoordsScript.world_to_chunk(keep_tile) != center_chunk
+
+
+func _find_food_near(data: Object, tile: Vector2i) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var probe: Vector2i = tile + Vector2i(dx, dy)
+			if CoordsScript.world_to_chunk(probe) != data.coord:
+				continue
+			var local: Vector2i = CoordsScript.world_to_local_tile(probe)
+			var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+			if int(data.plant_type[idx]) != PlantTypesScript.NONE \
+					and float(data.plant_biomass[idx]) >= 1.0:
+				return true
+	return false
+
+
+func _count_plant_grazes(data: Object) -> int:
+	var count: int = 0
+	for event_v in (data.get("plant_history_events") as Array):
+		var event: Dictionary = event_v as Dictionary
+		if int(event.get("kind", 0)) == PlantEcologyScript.HISTORY_GRAZE:
+			count += 1
+	return count
+
+
+func _seed_history_fixture_plants(data: Object, keep_tiles: Array,
+		at_time: float = 0.0) -> bool:
 	var baseline: Object = _plant_baseline_for_chunk(data)
+	var seed_time: float = maxf(0.0, at_time)
 	if baseline == null:
 		return false
 	var keep: Dictionary = {}
@@ -1580,11 +1633,11 @@ func _seed_history_fixture_plants(data: Object, keep_tiles: Array) -> bool:
 			data.plant_flags[idx] = int(baseline.plant_flags[idx])
 			data.plant_updated[idx] = 0.0
 		else:
-			var clear: Dictionary = data.call("record_plant_history_event", 0.0,
+			var clear: Dictionary = data.call("record_plant_history_event", seed_time,
 				idx, PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
 			if not bool(clear.get("ok", false)):
 				return false
-	data.plant_next_slice = 0.0
+	data.plant_next_slice = seed_time
 	data.set("ecology_dirty", true)
 	data.set("modified", true)
 	var streamer: Object = _controller.get("_streamer") as Object
@@ -1731,7 +1784,8 @@ func _test_building_blocking() -> void:
 	var bp_ok: bool = bool(bp.get("ok", false))
 	var blueprint_food_tile: Vector2i = origin + Vector2i(2, 0)
 	var blueprint_history_ok: bool = _seed_history_fixture_plants(
-		_controller.call("debug_ecology_chunk", origin), [blueprint_food_tile])
+		_controller.call("debug_ecology_chunk", origin), [blueprint_food_tile],
+		float(_controller.call("simulation_time")))
 	_check("fauna_blueprint_history_food_seeded", blueprint_history_ok, str(blueprint_food_tile))
 	if bp_ok:
 		created.append(str(bp.get("id", "")))
@@ -1763,18 +1817,22 @@ func _test_building_blocking() -> void:
 		"colony_blocks=%s" % str(_controller.call("tile_blocks_movement", wall_tile)))
 	if not wall_id.is_empty():
 		var wall_food_seeded: bool = _seed_history_fixture_plants(
-			_controller.call("debug_ecology_chunk", origin), [origin + Vector2i(2, 0)])
+			_controller.call("debug_ecology_chunk", origin), [origin + Vector2i(2, 0)],
+			float(_controller.call("simulation_time")))
 		_check("fauna_finished_wall_history_food_seeded", wall_food_seeded)
 		_controller.call("debug_set_animal", origin, animal_id, FaunaTypesScript.HERBIVORE,
 			FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0)
-		var food_before: float = _plant_biomass(origin + Vector2i(2, 0))
+		var wall_owner: Object = _controller.call("debug_ecology_chunk", origin)
+		var bites_before: int = _count_plant_grazes(wall_owner)
 		await _wait_frames(2)
 		_controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, origin)
 		var stayed: Array = (_controller.call("fauna_lookup", animal_id) as Dictionary).get("pos", [])
+		# Regrowth legitimately changes live biomass between slices; the rule under
+		# test is that no bite is taken behind a finished wall.
 		_check("fauna_finished_wall_stops_step",
 			stayed.size() == 2 and Vector2i(int(stayed[0]), int(stayed[1])) == origin
-			and absf(_plant_biomass(origin + Vector2i(2, 0)) - food_before) < 0.001,
-			"pos=%s food=%.1f" % [str(stayed), food_before])
+			and _count_plant_grazes(wall_owner) == bites_before,
+			"pos=%s bites=%d/%d" % [str(stayed), _count_plant_grazes(wall_owner), bites_before])
 
 	# Two finished walls make a sealed corner. Without the diagonal gate an
 	# animal slips through the one-tile gap between them.
@@ -1790,7 +1848,8 @@ func _test_building_blocking() -> void:
 	var id_a: String = _finish_wall(side_a, created)
 	var id_b: String = _finish_wall(side_b, created)
 	var corner_food_seeded: bool = _seed_history_fixture_plants(
-		_controller.call("debug_ecology_chunk", origin), [diagonal])
+		_controller.call("debug_ecology_chunk", origin), [diagonal],
+		float(_controller.call("simulation_time")))
 	_check("fauna_corner_history_food_seeded", corner_food_seeded)
 	_check("fauna_corner_walls_complete", not id_a.is_empty() and not id_b.is_empty(),
 		"%s/%s" % [id_a, id_b])
@@ -1808,7 +1867,20 @@ func _test_building_blocking() -> void:
 	if walk != null:
 		walk.call("invalidate")
 	await _wait_frames(2)
-	_controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, origin)
+	# Keep exactly one reachable meal beyond grazing distance. Natural dispersal
+	# can legitimately regrow a neighbouring bush during the earlier blocked
+	# slices, which would let the animal eat without exercising the opened gate.
+	_controller.call("debug_strip_plants", origin - Vector2i(3, 3),
+		diagonal + Vector2i(3, 3))
+	_controller.call("debug_set_plant", diagonal, PlantTypesScript.WILD, 24.0, true)
+	var opened_data: Object = _controller.call("debug_ecology_chunk", origin)
+	var opened_slice: float = float(_controller.call("simulation_time")) \
+		+ FaunaEcologyScript.SLICE_SECONDS
+	opened_data.plant_next_slice = floor(
+		opened_slice / PlantEcologyScript.SPREAD_INTERVAL) \
+		* PlantEcologyScript.SPREAD_INTERVAL
+	_controller.call("debug_advance_fauna_chunk",
+		FaunaEcologyScript.SLICE_SECONDS, origin)
 	var opened_pos: Array = (_controller.call("fauna_lookup", animal_id) as Dictionary).get("pos", [])
 	_check("fauna_moves_after_corner_opens",
 		opened_pos.size() == 2 and Vector2i(int(opened_pos[0]), int(opened_pos[1])) != origin,
@@ -2099,7 +2171,14 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(_fixture_chunk)
 	var norigin: Vector2i = CoordsScript.chunk_to_world_origin(neighbour)
+	var source_edge_x: int = 31 if dir.x > 0 else 0
 	var target_edge_x: int = 0 if dir.x > 0 else CoordsScript.CHUNK_SIZE - 1
+	var source: Object = _controller.call("debug_ecology_chunk",
+		origin + Vector2i(source_edge_x, 8))
+	_check("uninit_source_chunk_resolved", source != null,
+		"fixture=%s dir=%s" % [str(_fixture_chunk), str(dir)])
+	if source == null:
+		return
 	var target: Object = _controller.call("debug_ecology_chunk",
 		norigin + Vector2i(target_edge_x, 8))
 	if target == null:
@@ -2171,18 +2250,15 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 			str(border_tile), str(across_tile), str(food_tile)])
 	if border_tile == NO_TILE or across_tile == NO_TILE or food_tile == NO_TILE:
 		return
-	var source: Object = _controller.call("debug_ecology_chunk", border_tile)
-	if source == null:
-		_check("uninit_source_chunk_resolved", false, str(border_tile))
-		return
 	target.set("ecology_dirty", true)
 	target.set("modified", true)
-	var source_history_seeded: bool = _seed_history_fixture_plants(source, [])
-	var target_history_seeded: bool = _seed_history_fixture_plants(target, [food_tile])
+	var fixture_time: float = float(_controller.call("simulation_time"))
+	var island_seeded: bool = await _seed_fauna_food_island(
+		border_tile, food_tile, fixture_time)
 	_check("uninit_fixture_history_seeded",
-		source_history_seeded and target_history_seeded,
-		"source=%s target=%s food=%s" % [
-			str(source_history_seeded), str(target_history_seeded), str(food_tile)])
+		island_seeded and not _find_food_near(source, border_tile)
+			and not _find_food_near(target, across_tile),
+		"island=%s food=%s" % [str(island_seeded), str(food_tile)])
 	target.set("fauna_next_update", -1.0)
 	target.set("ecology_dirty", true)
 	target.set("modified", true)
@@ -2575,13 +2651,16 @@ func _test_migrant_ahead_destination() -> void:
 	# The source and destination each keep a two-slice budget. The source must
 	# replay ten slices to reach the resident destination's t=100 cursor before
 	# its next movement may land there; the target must never roll back.
-	for pass_index in 8:
+	for pass_index in 16:
 		var pass_stats: Dictionary = streamer.call("_empty_fauna_stats", 2)
 		terrain_cache.clear()
 		streamer.call("_tick_fauna_chunk", source, TEST_NOW, pass_stats)
 		streamer.call("_tick_fauna_chunk", target, TEST_NOW, pass_stats)
 		landed = _find_animal_in_chunk(target, migrant_id)
-		if not landed.is_empty():
+		# Landing alone is not the end of the scenario: the destination must also
+		# receive its own remaining slices once the inbound wait edge clears.
+		if not landed.is_empty() \
+				and absf(float(target.get("fauna_next_update")) - TEST_NOW) < 0.001:
 			break
 	var final_cursor: float = float(target.get("fauna_next_update"))
 	var expected_age: float = 1000.0 + TEST_NOW
