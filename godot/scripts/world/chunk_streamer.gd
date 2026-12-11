@@ -2049,7 +2049,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"can_enter_at_time": _fauna_can_enter_at_time,
 		"plant_at": _fauna_plant_at,
 		"plant_at_at_time": Callable(self, "_fauna_plant_at_at_time").bind(data),
-		"graze_at": _fauna_graze_at,
+		"graze_at": Callable(self, "_fauna_graze_at").bind(data),
 	}
 	var result: Dictionary = FaunaEcologyScript.advance(
 		data, world_time, CoordsScript.SEED, ctx, FaunaEcologyScript.MAX_SLICES_PER_TICK)
@@ -2142,14 +2142,15 @@ func _fauna_plant_at(world_tile: Vector2i) -> Dictionary:
 ## Atomic cross-border bite. The owner of the cell is the only writer, so there
 ## is still exactly one biomass number per cell and it only ever goes down by a
 ## real bite. Returns false when that cell cannot feed the animal right now.
-func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float) -> bool:
+func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
+		owner_data: Object) -> bool:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var key: String = CoordsScript.chunk_key(chunk)
 	var data_v: Variant = _active.get(key, null)
 	if data_v == null:
 		data_v = _cached.get(key, null)
 	if data_v == null:
-		# An unloaded neighbour cannot be written atomically, so it cannot be
+		# An unloaded neighbour cannot be committed atomically, so it cannot be
 		# eaten. The animal simply does not find food there.
 		return false
 	var data: Object = data_v
@@ -2157,16 +2158,29 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float) -> bo
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	if idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return false
-	if int(data.corruption[idx]) != 0:
+	if not is_finite(bite) or bite <= 0.0:
 		return false
-	if int(data.plant_type[idx]) == PlantTypesScript.NONE:
+	# Validate against the same time-aware read used by food selection. Never
+	# compare against a live cell that may already represent a later time.
+	var historical: Dictionary = _fauna_plant_at_at_time(world_tile, slice_time, owner_data)
+	if historical.is_empty() or bool(historical.get("corrupted", false)) \
+			or int(historical.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE \
+			or float(historical.get("biomass", 0.0)) + 0.0001 < bite:
 		return false
-	var biomass: float = float(data.plant_biomass[idx])
-	if biomass < bite:
+	var event_result: Dictionary = data.call(
+		"record_plant_history_event", slice_time, idx, PlantEcologyScript.HISTORY_GRAZE, bite)
+	if not bool(event_result.get("ok", false)):
 		return false
-	data.plant_biomass[idx] = maxf(0.0, biomass - bite)
-	data.plant_updated[idx] = maxf(float(data.plant_updated[idx]), slice_time)
-	data.set("ecology_dirty", true)
+	var event: Dictionary = event_result.get("event", {}) as Dictionary
+	_notify_new_plant_history_events(data, (data.get("plant_history_events") as Array).size() - 1)
+
+	# Keep the live projection untouched when it is already ahead of this
+	# historical slice. The journal carries the bite at slice_time; the next
+	# plant-history reconciliation applies it in chronological order.
+	if float(data.get("plant_next_slice")) <= slice_time + 0.0001 \
+			and float(data.plant_updated[idx]) <= slice_time + 0.0001:
+		PlantEcologyScript.catch_up_cell(data, idx, slice_time)
+		PlantEcologyScript.apply_history_event(data, event)
 	if _plant_view != null and _plant_view.has_method("refresh_tile"):
 		_plant_view.call("refresh_tile", world_tile)
 	return true
