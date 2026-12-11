@@ -2160,6 +2160,10 @@ func _test_save_load_and_slot_isolation() -> void:
 	_diagnose_saved_ecology(root)
 	var loaded: Dictionary = _controller.call("load_slot", SLOT_MAIN)
 	_check("slot_load_ok", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
+	# Slot adoption resets the player pause state. Freeze the newly loaded world
+	# again before waiting for its chunk to stream in, so this check compares the
+	# saved snapshot rather than three frames of legitimate post-load growth.
+	_controller.call("set_simulation_paused", true)
 	await _wait_frames(3)
 	await _wait_active(_fixture_chunk)
 	var after: Object = _controller.call("debug_ecology_chunk", tile)
