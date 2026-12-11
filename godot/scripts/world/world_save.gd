@@ -28,6 +28,8 @@ const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
+const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
+const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
@@ -55,6 +57,12 @@ const ECOLOGY_VERSION: int = 1
 ## what the plant channel means, so a file written by a different algorithm
 ## cannot be reinterpreted cell by cell.
 const ECOLOGY_GENERATOR_VERSION: int = 2
+## Issue #82 adds the wild-herbivore sub-channel inside the ecology payload. Same
+## contract as the tree marker: absent root marker = a file written before the
+## animal layer existed, whose population baseline is derived deterministically
+## once; present marker = every chunk record owes a decodable fauna block, and a
+## chunk with zero animals is a *fact* that must survive the reload.
+const FAUNA_VERSION: int = 1
 ## Terrain version is intentionally unchanged by MVP-02B and MVP-02C-A.
 const GENERATOR_VERSION: int = 1
 const SURFACE_RESOURCE_GENERATOR_VERSION: int = 1
@@ -185,6 +193,11 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		## Issue #34-A: an absent marker on load means "pre-tree save"; the
 		## deterministic tree baseline is rebuilt and the next save writes it.
 		"tree_version": TreeTypesScript.SCHEMA_VERSION,
+		## Issue #82: the fauna sub-channel rides inside every chunk's ecology
+		## payload, so its root marker is written here for the same reason the
+		## tree marker is -- a file that declares animals must prove the writer
+		## knew about them.
+		"fauna_version": FAUNA_VERSION,
 		"item_version": ITEM_VERSION,
 	}
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
@@ -523,6 +536,17 @@ func load_world() -> Dictionary:
 	if version == VERSION and not legacy_trees and legacy_ecology:
 		return _load_fail("tree_version in a save without an ecology marker")
 
+	# Issue #82: the fauna marker follows the same three-state rule as the tree
+	# marker. Absent -> pre-fauna file, whose population is derived from seed +
+	# absolute coordinate exactly once. Present -> every chunk record must carry
+	# a decodable fauna block. Present in a save that has no ecology marker at
+	# all is refused: the block lives inside the ecology payload, so a root that
+	# claims animals while denying ecology cannot describe them.
+	var fauna_check: Dictionary = _validate_fauna_marker(data, version, legacy_ecology)
+	if not bool(fauna_check.get("ok", false)):
+		return _load_fail(str(fauna_check.get("error", "invalid fauna marker")))
+	var legacy_fauna: bool = bool(fauna_check.get("legacy", true))
+
 	var colony_check: Dictionary = _validate_colony_state(data, version)
 	if not bool(colony_check.get("ok", false)):
 		return _load_fail(str(colony_check.get("error", "invalid colony state")))
@@ -567,7 +591,8 @@ func load_world() -> Dictionary:
 				return _load_fail("modified_chunks[%d] is an ecology-only record with an invalid coord" % i)
 			var rebuilt: Object = ChunkGeneratorScript.generate(record_coord)
 			if not bool(rebuilt.call("deserialize_ecology", (item as Dictionary).get("ecology"),
-					legacy_trees, saved_world_time, root_tree_version)):
+					legacy_trees, saved_world_time, root_tree_version, legacy_fauna,
+					record_coord)):
 				return _load_fail("modified_chunks[%d] ecology payload is missing or invalid" % i)
 			rebuilt.set("ecology_only_persisted", true)
 			var rebuilt_key: String = str(rebuilt.key)
@@ -582,7 +607,7 @@ func load_world() -> Dictionary:
 				return _load_fail("modified_chunks[%d] has two ground item authorities" % i)
 		var chunk: Object = ChunkDataScript.new()
 		if not bool(chunk.call("deserialize", item, not migrating, not legacy_ecology,
-				legacy_trees, saved_world_time, root_tree_version)):
+				legacy_trees, saved_world_time, root_tree_version, legacy_fauna)):
 			if migrating:
 				return _load_fail("modified_chunks[%d] does not decode as a version %d record" % [i, LEGACY_VERSION])
 			# Name the channel that actually failed. A save that declares an
@@ -593,7 +618,8 @@ func load_world() -> Dictionary:
 			if not legacy_ecology and not record.has("ecology"):
 				return _load_fail("modified_chunks[%d] is missing its ecology payload" % i)
 			if not legacy_ecology and not bool(chunk.call("deserialize_ecology",
-					record.get("ecology"), legacy_trees, saved_world_time, root_tree_version)):
+					record.get("ecology"), legacy_trees, saved_world_time, root_tree_version,
+					legacy_fauna, ChunkDataScript.coord_from_record(record))):
 				return _load_fail("modified_chunks[%d] ecology payload is invalid" % i)
 			return _load_fail("modified_chunks[%d] does not decode into a %dx%d chunk with resources" % [i, ChunkCoordsScript.CHUNK_SIZE, ChunkCoordsScript.CHUNK_SIZE])
 		if migrating:
@@ -652,6 +678,25 @@ func load_world() -> Dictionary:
 			var tree_generated: Object = ChunkGeneratorScript.generate(tree_chunk.coord)
 			TreeEcologyScript.adopt_baseline(tree_chunk, tree_generated)
 
+	# Pre-fauna save (Issue #82): the baseline population is a pure function of
+	# the seed and the absolute coordinate, so migrating derives it once instead
+	# of inventing it. The cursor is the file's own world time, on purpose: the
+	# game was closed, and nothing may be simulated while it was closed. Marking
+	# the chunk dirty is what makes the migration durable on the next save.
+	if legacy_fauna:
+		for key in decoded.keys():
+			var fauna_chunk: Object = decoded[key]
+			FaunaEcologyScript.baseline_animals(fauna_chunk, ChunkCoordsScript.SEED)
+			# A legacy save is an already-lived world, not a newly discovered
+			# area: keep the previously confirmed migrated herd adult while the
+			# live first-observation rule starts its founders at t=0.
+			for animal_v in (fauna_chunk.get("fauna_animals") as Array):
+				var animal: Dictionary = animal_v as Dictionary
+				animal["age"] = maxf(float(animal.get("age", 0.0)),
+					FaunaTypesScript.mature_age(int(animal.get("species", 0))))
+			fauna_chunk.fauna_next_update = saved_world_time
+			fauna_chunk.ecology_dirty = true
+
 	# Validation finished: only now replace the session's in-memory state.
 	_modified = decoded
 	var restored_chunks: int = decoded.size()
@@ -669,6 +714,8 @@ func load_world() -> Dictionary:
 	data["tree_version_saved"] = root_tree_version
 	data["legacy_ecology"] = legacy_ecology
 	data["legacy_trees"] = legacy_trees
+	data["fauna_version"] = FAUNA_VERSION
+	data["legacy_fauna"] = legacy_fauna
 	data["generator_compatible"] = true
 	data["restored_chunks"] = restored_chunks
 	data["ok"] = true
@@ -756,6 +803,38 @@ func _validate_ecology_marker(data: Dictionary, version: int) -> Dictionary:
 	var generator: int = int(data.get("ecology_generator_version"))
 	if generator != ECOLOGY_GENERATOR_VERSION:
 		return {"ok": false, "error": "ecology generator version mismatch: %d (expected %d)" % [generator, ECOLOGY_GENERATOR_VERSION]}
+	return {"ok": true, "legacy": false}
+
+
+## Fauna marker gate (Issue #82).
+##
+## The wild-herbivore channel is a sub-block of the ecology payload, so it is
+## coupled to the ecology marker as well as to its own:
+##   - absent        -> pre-fauna file; the baseline population is derived from
+##                     seed + absolute coordinate once, at the file's world time;
+##   - present       -> must equal FAUNA_VERSION and every chunk record then owes
+##                     a decodable fauna block, including the "zero animals"
+##                     state that keeps an exhausted valley exhausted;
+##   - present + no ecology marker -> refused. There is nowhere for the block to
+##                     live in a record that denies ecology, so a file claiming
+##                     both would have to be reinterpreted -- never guessed at.
+## Versions 1 and 2 predate even the plant layer, so a marker smuggled into one
+## of them is corruption rather than something to migrate.
+func _validate_fauna_marker(data: Dictionary, version: int, legacy_ecology: bool) -> Dictionary:
+	var has_marker: bool = data.has("fauna_version")
+	if version < V3_VERSION:
+		if has_marker:
+			return {"ok": false, "error": "version %d save must not carry a fauna marker" % version}
+		return {"ok": true, "legacy": true}
+	if not has_marker:
+		return {"ok": true, "legacy": true}
+	if not _is_version_number(data.get("fauna_version")):
+		return {"ok": false, "error": "fauna_version is not an integer"}
+	var schema: int = int(data.get("fauna_version"))
+	if schema != FAUNA_VERSION:
+		return {"ok": false, "error": "fauna version mismatch: %d (expected %d)" % [schema, FAUNA_VERSION]}
+	if legacy_ecology:
+		return {"ok": false, "error": "fauna_version in a save without an ecology marker"}
 	return {"ok": true, "legacy": false}
 
 

@@ -17,18 +17,28 @@ extends RefCounted
 ## switch, and survives a process restart. A version 2 payload still loads:
 ## its cells are kept and the plant field defaults to "nothing remembered", which
 ## is the honest answer -- that save never recorded plant observations.
+##
+## Issue #82 state version 4 adds one *fauna* memory field per cell: the last
+## animal the player actually saw standing there. It is the only legal source for
+## drawing an EXPLORED tile -- the live herd is never read while the chunk is
+## hidden -- and it is written only on a VISIBLE tile, so a dim marker cannot
+## leak the current position of a wandering animal. Versions 2 and 3 still load;
+## their fauna field defaults to "nothing remembered".
 
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
+const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
 
 const UNEXPLORED: int = 0
 const EXPLORED: int = 1
 const VISIBLE: int = 2
 
 ## 1 = MVP-01/02A triples [x, y, terrain]; 2 = seven-field records with surface
-## resources; 3 = eight-field records that add the plant snapshot.
-const STATE_VERSION: int = 3
+## resources; 3 = eight-field records that add the plant snapshot; 4 = nine-field
+## records that add the fauna snapshot.
+const STATE_VERSION: int = 4
+const V3_STATE_VERSION: int = 3
 const V2_STATE_VERSION: int = 2
 const LEGACY_STATE_VERSION: int = 1
 ## Oldest payload a current save may contain and still be migrated in memory.
@@ -47,8 +57,17 @@ const PLANT_MATURE_BIT: int = 0x10
 const PLANT_CORRUPT_BIT: int = 0x20
 const PLANT_CODE_MAX: int = PLANT_SPECIES_MASK | PLANT_MATURE_BIT | PLANT_CORRUPT_BIT
 
+## Fauna memory follows the same "one narrow integer" rule:
+##   bits 0..3  species id (0 = no animal remembered)
+##   bit 4      mature individual
+##   bit 5      male (meaningful only together with a species)
+const FAUNA_SPECIES_MASK: int = 0x0F
+const FAUNA_MATURE_BIT: int = 0x10
+const FAUNA_MALE_BIT: int = 0x20
+const FAUNA_CODE_MAX: int = FAUNA_SPECIES_MASK | FAUNA_MATURE_BIT | FAUNA_MALE_BIT
+
 # key "x,y" -> {"terrain", "ore_id", "ore_remaining", "ground_id", "ground_count",
-#               "plant"}
+#               "plant", "fauna"}
 var _cells: Dictionary = {}
 # key "x,y" -> true -- current visible set, recomputed every frame, not persisted
 var _visible: Dictionary = {}
@@ -86,7 +105,7 @@ static func tile_center_world(tile: Vector2i) -> Vector2:
 func _empty_cell() -> Dictionary:
 	return {
 		"terrain": -1, "ore_id": 0, "ore_remaining": 0, "ground_id": 0,
-		"ground_count": 0, "plant": 0,
+		"ground_count": 0, "plant": 0, "fauna": 0,
 	}
 
 
@@ -117,6 +136,33 @@ func clear_visible() -> void:
 	_visible.clear()
 
 
+## Encode an animal observation into the single per-cell integer. `species == 0`
+## means "no animal here", which is the only code allowed to carry no bits.
+static func encode_fauna(species: int, mature: bool, male: bool) -> int:
+	if species == FaunaTypesScript.NONE:
+		return 0
+	var code: int = species & FAUNA_SPECIES_MASK
+	if mature:
+		code |= FAUNA_MATURE_BIT
+	if male:
+		code |= FAUNA_MALE_BIT
+	return code
+
+
+## Decode a stored animal observation. `known=false` only appears for a tile the
+## player never explored (or explored with a save that predates the fauna
+## channel), so the view draws nothing instead of guessing.
+static func decode_fauna(code: int) -> Dictionary:
+	var species: int = code & FAUNA_SPECIES_MASK
+	return {
+		"known": code != 0 and species != FaunaTypesScript.NONE,
+		"code": code,
+		"species": species,
+		"mature": (code & FAUNA_MATURE_BIT) != 0,
+		"male": (code & FAUNA_MALE_BIT) != 0,
+	}
+
+
 ## Remember a tile as explored and mark it currently visible.
 ## `terrain < 0` keeps any previously remembered value.
 ## `ore` is the live resource snapshot ({"ore_id","remaining","ground_id",
@@ -126,7 +172,11 @@ func clear_visible() -> void:
 ## `plant_code` is the live plant observation (see encode_plant()); -1 keeps the
 ## previous memory, which is what happens when the chunk is not loaded and
 ## therefore cannot be observed at all.
-func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code: int = -1) -> void:
+## `fauna_code` is the live animal observation (see encode_fauna()); -1 keeps the
+## previous memory for exactly the same reason. FogController never passes a
+## live code for a tile outside the vision radius.
+func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code: int = -1,
+		fauna_code: int = -1) -> void:
 	var k: String = key(tile)
 	_visible[k] = true
 	var cell: Dictionary = (_cells.get(k, _empty_cell()) as Dictionary).duplicate()
@@ -134,6 +184,8 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code:
 		cell["terrain"] = terrain
 	if plant_code >= 0:
 		cell["plant"] = plant_code & PLANT_CODE_MAX
+	if fauna_code >= 0:
+		cell["fauna"] = fauna_code & FAUNA_CODE_MAX
 	if ore is Dictionary and not (ore as Dictionary).is_empty():
 		var info: Dictionary = ore as Dictionary
 		cell["ore_id"] = int(info.get("ore_id", 0))
@@ -207,6 +259,23 @@ func remembered_plant_cells() -> int:
 	return n
 
 
+## Last observed animal on this tile. This is a MEMORY query: it says what the
+## player saw, never what is standing there now.
+func get_remembered_fauna(tile: Vector2i) -> Dictionary:
+	var cell: Variant = _cells.get(key(tile), null)
+	if cell == null:
+		return {"known": false, "code": 0, "species": 0, "mature": false, "male": false}
+	return decode_fauna(int((cell as Dictionary).get("fauna", 0)))
+
+
+func remembered_fauna_cells() -> int:
+	var n: int = 0
+	for k in _cells.keys():
+		if int((_cells[k] as Dictionary).get("fauna", 0)) != 0:
+			n += 1
+	return n
+
+
 ## Remembered ore cells, ordered by (y, x). This is a *memory* index: it only
 ## answers "what did this colony last observe here", never "what is there now".
 ## Callers must re-validate against the live world before acting.
@@ -255,7 +324,7 @@ func serialize() -> Dictionary:
 			t.x, t.y, int(cell.get("terrain", -1)),
 			int(cell.get("ore_id", 0)), int(cell.get("ore_remaining", 0)),
 			int(cell.get("ground_id", 0)), int(cell.get("ground_count", 0)),
-			int(cell.get("plant", 0)),
+			int(cell.get("plant", 0)), int(cell.get("fauna", 0)),
 		])
 	return {"version": STATE_VERSION, "cells": arr}
 
@@ -316,6 +385,23 @@ static func _valid_plant_code(v: Variant) -> bool:
 	return true
 
 
+## A fauna snapshot is legal when the species id exists and the mature/male bits
+## are only set for a real animal. A record claiming "mature nothing" is rejected
+## instead of being drawn as a phantom.
+static func _valid_fauna_code(v: Variant) -> bool:
+	if not _is_int(v):
+		return false
+	var code: int = int(v)
+	if code < 0 or code > FAUNA_CODE_MAX:
+		return false
+	var species: int = code & FAUNA_SPECIES_MASK
+	if not (species == FaunaTypesScript.NONE or FaunaTypesScript.is_valid(species)):
+		return false
+	if species == FaunaTypesScript.NONE:
+		return code == 0
+	return true
+
+
 ## Strict, whole-payload decode. Every record is validated into a temporary
 ## dictionary first; `_cells` and `_visible` are replaced only when the entire
 ## payload is valid. A rejected payload must not clear existing exploration.
@@ -341,8 +427,10 @@ func deserialize(data: Dictionary) -> bool:
 	var expected_fields: int = 3
 	if version == V2_STATE_VERSION:
 		expected_fields = 7
-	elif version == STATE_VERSION:
+	elif version == V3_STATE_VERSION:
 		expected_fields = 8
+	elif version == STATE_VERSION:
+		expected_fields = 9
 	var decoded: Dictionary = {}
 	for item in (cells_v as Array):
 		if not (item is Array):
@@ -360,7 +448,7 @@ func deserialize(data: Dictionary) -> bool:
 			return false
 		var cell: Dictionary = {
 			"terrain": int(rec[2]), "ore_id": 0, "ore_remaining": 0,
-			"ground_id": 0, "ground_count": 0, "plant": 0,
+			"ground_id": 0, "ground_count": 0, "plant": 0, "fauna": 0,
 		}
 		if version >= V2_STATE_VERSION:
 			for i in range(3, 7):
@@ -375,10 +463,14 @@ func deserialize(data: Dictionary) -> bool:
 			cell["ore_remaining"] = int(rec[4])
 			cell["ground_id"] = int(rec[5])
 			cell["ground_count"] = int(rec[6])
-		if version == STATE_VERSION:
+		if version >= V3_STATE_VERSION:
 			if not _valid_plant_code(rec[7]):
 				return false
 			cell["plant"] = int(rec[7])
+		if version >= STATE_VERSION:
+			if not _valid_fauna_code(rec[8]):
+				return false
+			cell["fauna"] = int(rec[8])
 		decoded[k] = cell
 	_cells = decoded
 	_visible.clear()

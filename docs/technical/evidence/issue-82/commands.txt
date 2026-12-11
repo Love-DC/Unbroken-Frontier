@@ -1,0 +1,13 @@
+IMPORT  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot --import
+FAUNA_FULL  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=full --uf-suite-id=fauna_full --uf-head=d6b5366
+FAUNA_PERSIST  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=persist_read --uf-save-slot=fauna_persist --uf-autoload-save --uf-suite-id=fauna_persist --uf-head=d6b5366
+FAUNA_MIGRATION  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-fauna-mode=migration --uf-suite-id=fauna_migration --uf-head=d6b5366
+FAUNA_WORLD_SHOT  /d/工具/Godot_v4.7.2-stable_win64_console.exe --path E:/UF-issue82/godot res://scenes/dev/fauna_world_shot.tscn -- --uf-fauna-shot-prefix=E:/UF-issue82/docs/technical/evidence/issue-82/runs/fw_
+REG_plant_full  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=full
+REG_tree_loop  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/tree_loop_test.tscn 
+REG_ore_loop  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/ore_loop_test.tscn 
+REG_ground_items  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/ground_items_test.tscn 
+REG_persistence  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/persistence_test.tscn 
+REG_world_streaming  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/world_streaming_test.tscn 
+REG_simulation_clock  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/simulation_clock_test.tscn 
+REG_colony_exploration  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/colony_exploration_test.tscn --uf-mvp-auto

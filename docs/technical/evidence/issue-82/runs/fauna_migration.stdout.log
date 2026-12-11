@@ -1,0 +1,17 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] migration_chunk_active  (chunk=(1, 3))
+[PASS] migration_base_saved
+[PASS] migration_fixture_stripped  (chunks=35)
+[PASS] migration_fixture_written  (fauna_pre_fauna)
+[PASS] migration_load_ok
+[PASS] migration_reported_legacy_fauna  (true)
+[PASS] migration_builds_deterministic_baseline  (count=24)
+[PASS] migration_clock_starts_at_save_time  (cursor=640.0 expected=640.0)
+[PASS] migration_keeps_plant_channel  (biomass=6264.48 vs 6264.48 cursor=-1.0)
+[PASS] migration_resave_ok
+[PASS] migration_resave_has_marker  (fauna_version=1.0)
+[PASS] migration_resave_has_fauna_block  (chunk=(1, 3))
+[FAUNA_MIGRATION] total=12 failed=0 ok=true head=d6b5366
+[UF_SUITE_RESULT] suite=fauna_migration total=12 passed=12 failed=0 ok=true

@@ -544,8 +544,11 @@ func _run_migration_checks() -> void:
 	var v1_raw: Dictionary = _read_raw_slot(LEGACY_SLOT)
 	# The caller hands over the raw version 1 payload; save_world normalises it
 	# through ExplorationState, so the file must come back at the current schema
-	# version (3 since Issue #21 added the plant snapshot field).
-	_check("migrate_v1_resave_is_current", int(v1_raw.get("version", -1)) == WorldSaveScript.VERSION and int((v1_raw.get("exploration", {}) as Dictionary).get("version", -1)) == 3, "v4 root and v3 exploration (normalised)")
+	# version (raised to v4 by Issue #82, which appended the fauna memory field).
+	_check("migrate_v1_resave_is_current",
+		int(v1_raw.get("version", -1)) == WorldSaveScript.VERSION
+		and int((v1_raw.get("exploration", {}) as Dictionary).get("version", -1)) == ExplorationScript.STATE_VERSION,
+		"v4 root and exploration=%d (normalised)" % ExplorationScript.STATE_VERSION)
 
 
 func _run_save_failure_checks() -> void:

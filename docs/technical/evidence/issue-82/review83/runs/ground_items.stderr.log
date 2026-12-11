@@ -1,0 +1,30 @@
+ERROR: [WorldSave:issue28_unit_v1] load failed: modified_chunks[0] does not decode as a version 1 record
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:406)
+       [1] load_world (res://scripts/world/world_save.gd:611)
+       [2] _migration_checks (res://scripts/dev/ground_items_driver.gd:563)
+       [3] _unit_checks (res://scripts/dev/ground_items_driver.gd:419)
+       [4] _dispatch (res://scripts/dev/ground_items_driver.gd:69)
+ERROR: [WorldSave:issue28_unit_v2] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:406)
+       [1] load_world (res://scripts/world/world_save.gd:623)
+       [2] _migration_checks (res://scripts/dev/ground_items_driver.gd:563)
+       [3] _unit_checks (res://scripts/dev/ground_items_driver.gd:419)
+       [4] _dispatch (res://scripts/dev/ground_items_driver.gd:69)
+ERROR: [WorldSave:issue28_unit_v3] load failed: modified_chunks[0] does not decode into a 32x32 chunk with resources
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _load_fail (res://scripts/world/world_save.gd:406)
+       [1] load_world (res://scripts/world/world_save.gd:623)
+       [2] _migration_checks (res://scripts/dev/ground_items_driver.gd:563)
+       [3] _unit_checks (res://scripts/dev/ground_items_driver.gd:419)
+       [4] _dispatch (res://scripts/dev/ground_items_driver.gd:69)
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
