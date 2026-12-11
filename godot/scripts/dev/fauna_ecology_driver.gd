@@ -36,6 +36,7 @@ const REPORT_PATH: String = "user://fauna_ecology_report.json"
 const PERSIST_REPORT_PATH: String = "user://fauna_ecology_persist_report.json"
 const MIGRATION_REPORT_PATH: String = "user://fauna_ecology_migration_report.json"
 const CHRONOLOGY_REPORT_PATH: String = "user://fauna_ecology_chronology_report.json"
+const HISTORY_ARCHIVE_REPORT_PATH: String = "user://fauna_ecology_history_archive_report.json"
 const SHOT_REPORT_PATH: String = "user://fauna_ecology_shot_report.json"
 const EXPECTED_PATH: String = "user://fauna_expected.json"
 
@@ -101,6 +102,9 @@ func _dispatch() -> void:
 		"chronology":
 			_active_report_path = CHRONOLOGY_REPORT_PATH
 			await _run_chronology()
+		"history_archive":
+			_active_report_path = HISTORY_ARCHIVE_REPORT_PATH
+			await _run_history_archive()
 		"migration":
 			_active_report_path = MIGRATION_REPORT_PATH
 			await _run_migration()
@@ -130,6 +134,18 @@ func _run_chronology() -> void:
 	_finish(CHRONOLOGY_REPORT_PATH, "FAUNA_CHRONOLOGY")
 
 
+func _run_history_archive() -> void:
+	await _wait_frames(3)
+	_controller.call("start_new_world", SLOT_MAIN)
+	await _wait_frames(3)
+	_choose_fixture()
+	var active: bool = await _wait_active(_fixture_chunk)
+	_check("history_archive_fixture_active", active, "chunk=%s" % str(_fixture_chunk))
+	if active:
+		await _test_plant_history_archive_pages()
+	_finish(HISTORY_ARCHIVE_REPORT_PATH, "FAUNA_HISTORY_ARCHIVE")
+
+
 # --------------------------------------------------------------------------
 # full suite
 # --------------------------------------------------------------------------
@@ -153,6 +169,7 @@ func _run_full() -> void:
 	await _test_fauna_historic_plant_read()
 	await _test_history_event_cursor_order()
 	await _test_fauna_historic_cross_chunk_grazing()
+	await _test_plant_history_archive_pages()
 	await _test_breeding_cycle()
 	await _test_starvation_and_death()
 	await _test_corruption_limits()
@@ -1203,6 +1220,75 @@ func _test_fauna_historic_cross_chunk_grazing() -> void:
 		for dy in range(-radius, radius + 1):
 			for dx in range(-radius, radius + 1):
 				streamer.call("refresh_plant_tile", food_tile + Vector2i(dx, dy))
+
+
+# --------------------------------------------------------------------------
+# Lossless, paged plant-history save archive
+# --------------------------------------------------------------------------
+
+func _test_plant_history_archive_pages() -> void:
+	await _prepare_clear_chunk()
+	var tile: Vector2i = _fixture_center()
+	var data: Object = _controller.call("debug_ecology_chunk", tile)
+	if data == null:
+		_check("history_archive_chunk_resolved", false)
+		return
+	var local: Vector2i = CoordsScript.world_to_local_tile(tile)
+	var cell: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+	var now: float = float(_controller.call("simulation_time"))
+	const EVENT_COUNT: int = 8193
+	for _i in EVENT_COUNT:
+		var recorded: Dictionary = data.call("record_plant_history_event", now, cell,
+			PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
+		if not bool(recorded.get("ok", false)):
+			_check("history_archive_fixture_records_all_events", false, str(recorded))
+			return
+	_check("history_archive_fixture_records_all_events",
+		(data.get("plant_history_events") as Array).size() == EVENT_COUNT,
+		"events=%d expected=%d" % [
+			(data.get("plant_history_events") as Array).size(), EVENT_COUNT])
+	var saved: bool = bool(_controller.call("save_slot", SLOT_MAIN))
+	_check("history_archive_save_succeeds", saved, str(_controller.call("last_save_error")))
+	if not saved:
+		return
+	var root: Dictionary = _read_slot_root(SLOT_MAIN)
+	var archive_file: String = str(root.get("plant_history_archive_file", ""))
+	var saved_ecology: Dictionary = {}
+	for row_v in (root.get("modified_chunks", []) as Array):
+		var row: Dictionary = row_v as Dictionary
+		var coord_v: Variant = ChunkDataScript.coord_from_record(row)
+		if coord_v is Vector2i and (coord_v as Vector2i) == data.coord:
+			saved_ecology = row.get("ecology", {}) as Dictionary
+			break
+	_check("history_archive_root_marker",
+		int(root.get("plant_history_archive_version", -1)) == 1
+			and archive_file.begins_with("plant_history_")
+			and archive_file.ends_with(".bin"),
+		"version=%s file=%s" % [str(root.get("plant_history_archive_version")), archive_file])
+	_check("history_archive_sidecar_exists",
+		FileAccess.file_exists("user://saves/%s/%s" % [SLOT_MAIN, archive_file]),
+		archive_file)
+	_check("history_archive_json_uses_page_manifest",
+		not saved_ecology.has("plant_history_events")
+			and int(saved_ecology.get("plant_history_event_count", -1)) == EVENT_COUNT
+			and saved_ecology.has("plant_history_next_sequence"),
+		"fields=%s count=%s" % [
+			str(saved_ecology.keys()), str(saved_ecology.get("plant_history_event_count", -1))])
+
+	var loaded: Dictionary = _controller.call("load_slot", SLOT_MAIN)
+	await _wait_frames(3)
+	await _wait_active(_fixture_chunk)
+	var restored: Object = _controller.call("debug_ecology_chunk", tile)
+	var restored_events: Array = [] if restored == null else restored.get("plant_history_events") as Array
+	_check("history_archive_load_succeeds", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
+	_check("history_archive_all_pages_restore_in_sequence",
+		restored != null and restored_events.size() == EVENT_COUNT
+			and int(restored.get("plant_history_next_sequence")) == EVENT_COUNT
+			and int((restored_events[0] as Dictionary).get("sequence", 0)) == 1
+			and int((restored_events[EVENT_COUNT - 1] as Dictionary).get("sequence", 0)) == EVENT_COUNT,
+		"events=%d next=%s" % [
+			restored_events.size(),
+			str(restored.get("plant_history_next_sequence")) if restored != null else "null"])
 
 
 # --------------------------------------------------------------------------
