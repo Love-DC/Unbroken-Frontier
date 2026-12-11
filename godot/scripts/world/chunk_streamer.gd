@@ -977,11 +977,11 @@ func harvest_plant(world_tile: Vector2i, amount: float, now: float) -> Dictionar
 
 
 ## Uproot a patch: no roots, no local recovery, no automatic respawn later.
-func clear_plant(world_tile: Vector2i) -> Dictionary:
+func clear_plant(world_tile: Vector2i, now: float = -1.0) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return {"ok": false, "reason": "chunk not active"}
-	var result: Dictionary = PlantEcologyScript.clear_patch(ctx["data"], ctx["local"])
+	var result: Dictionary = PlantEcologyScript.clear_patch(ctx["data"], ctx["local"], now)
 	if bool(result.get("ok", false)):
 		_refresh_plant_tile(world_tile)
 	return result
@@ -1075,7 +1075,7 @@ func active_tree_tiles(limit: int = 4096) -> Array:
 ##
 ## The caller gets `plants_cleared` and `dropped` so the atomicity is checkable:
 ## corruption never yields a harvest drop (design §3.2).
-func corrupt_area(world_tile: Vector2i, radius: int = 0) -> Dictionary:
+func corrupt_area(world_tile: Vector2i, radius: int = 0, now: float = -1.0) -> Dictionary:
 	var r: int = maxi(0, radius)
 	var min_tile := Vector2i(world_tile.x - r, world_tile.y - r)
 	var max_tile := Vector2i(world_tile.x + r, world_tile.y + r)
@@ -1102,7 +1102,7 @@ func corrupt_area(world_tile: Vector2i, radius: int = 0) -> Dictionary:
 	for data in chunks:
 		var origin: Vector2i = CoordsScript.chunk_to_world_origin((data as Object).coord)
 		var local_center := Vector2i(world_tile.x - origin.x, world_tile.y - origin.y)
-		var result: Dictionary = PlantEcologyScript.apply_corruption(data, local_center, r)
+		var result: Dictionary = PlantEcologyScript.apply_corruption(data, local_center, r, now)
 		if not bool(result.get("ok", false)):
 			return {"ok": false, "reason": str(result.get("reason", "corruption failed"))}
 		if int(result.get("cells", 0)) <= 0:
