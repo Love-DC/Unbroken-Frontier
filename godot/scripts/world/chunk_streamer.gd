@@ -1304,7 +1304,67 @@ func _prune_ecology_history() -> void:
 
 ## Returns how many historical neighbour slices this chunk consumed. The
 ## shipped round-robin subtracts the result from a whole-tick budget.
+## Rebuild the live plant projection after a late historical event. The
+## history view owns the same deterministic plant rules as normal catch-up,
+## including neighbour seed sources. It advances with the existing per-tick
+## budget; while the replay is incomplete the stale live projection is not used
+## for further plant growth/spread.
+func _rebase_plant_projection(data: Object, world_time: float,
+		stats: Dictionary, history_budget: int) -> int:
+	if data == null or not is_finite(world_time) or world_time < 0.0:
+		return 0
+	var cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
+	var budget: int = mini(maxi(0, history_budget), MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK)
+	var created_before: int = _ecology_history_created_total
+	var view: Object = _prepare_ecology_history(data, cursor)
+	var created: int = _ecology_history_created_total - created_before
+	view.call("begin_tick", budget)
+	if float(view.call("clock")) < world_time - PlantEcologyScript.TIME_EPSILON:
+		view.call("advance_to", world_time, budget)
+	var used: int = int(view.call("last_tick_slices"))
+	stats["history_slices"] = int(stats.get("history_slices", 0)) + used
+	stats["history_view_created"] = int(stats.get("history_view_created", 0)) + created
+	var view_time: float = float(view.call("clock"))
+	if view_time + PlantEcologyScript.SPREAD_INTERVAL <= world_time + PlantEcologyScript.TIME_EPSILON:
+		stats["history_budget_deferred"] = int(stats.get("history_budget_deferred", 0)) + 1
+		_ecology_history_budget_deferred_total += 1
+		return used
+	# Events may fall between 20-second dispersal boundaries. Flush them after
+	# the last boundary, in timestamp/sequence order, before copying the current
+	# projection back to its one live owner.
+	if not bool(view.call("apply_events_to", data.coord, world_time)):
+		stats["history_budget_deferred"] = int(stats.get("history_budget_deferred", 0)) + 1
+		_ecology_history_budget_deferred_total += 1
+		return used
+	var projected: Object = view.call("snapshot", data.coord) as Object
+	if projected == null:
+		stats["history_budget_deferred"] = int(stats.get("history_budget_deferred", 0)) + 1
+		_ecology_history_budget_deferred_total += 1
+		return used
+	data.plant_type = (projected.plant_type as PackedByteArray).duplicate()
+	data.plant_biomass = (projected.plant_biomass as PackedFloat32Array).duplicate()
+	data.plant_flags = (projected.plant_flags as PackedByteArray).duplicate()
+	data.plant_updated = (projected.plant_updated as PackedFloat32Array).duplicate()
+	data.corruption = (projected.corruption as PackedByteArray).duplicate()
+	data.plant_next_slice = float(projected.get("plant_next_slice"))
+	PlantEcologyScript.catch_up(data, world_time)
+	data.call("mark_plant_history_projection_applied", world_time)
+	data.set("ecology_dirty", true)
+	if _plant_view != null and _plant_view.has_method("apply_chunk"):
+		_plant_view.call("apply_chunk", data)
+	stats["chunks"] = int(stats.get("chunks", 0)) + 1
+	stats["history_rebased"] = int(stats.get("history_rebased", 0)) + 1
+	return used
+
+
 func _tick_ecology_chunk(data: Object, world_time: float, stats: Dictionary, history_budget: int = MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK) -> int:
+	# A historical fauna bite can arrive after this plant chunk has already
+	# advanced. Rebuild its live projection from baseline + the ordered event
+	# journal before allowing any more plant work to run on the old future state.
+	if data.has_method("has_unapplied_plant_history_events") \
+			and bool(data.call("has_unapplied_plant_history_events")):
+		return _rebase_plant_projection(data, world_time, stats, history_budget)
+
 	# Growth is owned by advance_spread(): a chunk with a dispersal backlog must
 	# stay at its historical cursor until the backlog drains, otherwise later
 	# replayed slices would see plants grown to `now` instead of to their own
