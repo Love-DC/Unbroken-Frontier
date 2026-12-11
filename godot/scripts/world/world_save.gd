@@ -50,7 +50,8 @@ const ITEM_VERSION: int = 1
 ## Temporal plant mutations are stored outside world.json in lossless compressed
 ## pages. The page size bounds one serialized block; the full archive remains
 ## available because an unobserved neighbour may later need t=0 replay.
-const PLANT_HISTORY_ARCHIVE_VERSION: int = 1
+const PLANT_HISTORY_ARCHIVE_VERSION: int = 2
+const PLANT_HISTORY_ARCHIVE_LEGACY_VERSION: int = 1
 const PLANT_HISTORY_PAGE_EVENTS: int = 8192
 const PLANT_HISTORY_ARCHIVE_PREFIX: String = "plant_history_"
 ## Issue #21 adds the plant layer as an optional channel inside version 3, the
@@ -189,7 +190,8 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		history_split.get("records", {}) as Dictionary)
 	if not bool(history_archive_write.get("ok", false)):
 		return _fail(str(history_archive_write.get("error", "cannot write plant history archive")))
-	var history_archive_file: String = str(history_archive_write.get("file", ""))
+	var history_archive_manifest: Dictionary = history_archive_write.get("manifest", {}) as Dictionary
+	var history_archive_files: Array = history_archive_write.get("files", []) as Array
 
 	var data: Dictionary = {
 		"format": FORMAT,
@@ -219,7 +221,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"fauna_version": FAUNA_VERSION,
 		"item_version": ITEM_VERSION,
 		"plant_history_archive_version": PLANT_HISTORY_ARCHIVE_VERSION,
-		"plant_history_archive_file": history_archive_file,
+		"plant_history_archive_manifest": history_archive_manifest,
 	}
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
 	var expected_buildings: int = int(colony.call("building_count"))
@@ -245,7 +247,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		DirAccess.remove_absolute(tmp_path)
 		return _fail("cannot replace %s (rename error %d)" % [final_path, rename_error])
 
-	var verified: Dictionary = _verify_written(final_path, expected_chunks, expected_buildings, expected_settings, history_archive_file)
+	var verified: Dictionary = _verify_written(final_path, expected_chunks, expected_buildings, expected_settings, history_archive_manifest)
 	if not bool(verified.get("ok", false)):
 		return _fail(str(verified.get("error", "write verification failed")))
 
@@ -255,7 +257,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		(_modified[key] as Object).call("mark_persisted")
 	if colony_state != null:
 		colony_state.set("modified", false)
-	_prune_plant_history_archives(history_archive_file)
+	_prune_plant_history_archives(history_archive_files)
 
 	_last_save_ok = true
 	_last_save_path = final_path
@@ -287,7 +289,7 @@ func _fail(message: String) -> bool:
 ## checked for presence: a building id or research value that the loader would
 ## reject must fail the save too, while the file is still the caller's problem
 ## and not yet a save the player trusts.
-func _verify_written(path: String, expected_chunks: int, expected_buildings: int, expected_settings: Dictionary = {}, expected_history_file: String = "") -> Dictionary:
+func _verify_written(path: String, expected_chunks: int, expected_buildings: int, expected_settings: Dictionary = {}, expected_history_manifest: Dictionary = {}) -> Dictionary:
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {"ok": false, "error": "saved file cannot be reopened (%s), error=%d" % [path, FileAccess.get_open_error()]}
@@ -307,10 +309,10 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 		return {"ok": false, "error": "saved file lost its surface resource generator version"}
 	if int(d.get("plant_history_archive_version", -1)) != PLANT_HISTORY_ARCHIVE_VERSION:
 		return {"ok": false, "error": "saved file lost its plant history archive version"}
-	if str(d.get("plant_history_archive_file", "")) != expected_history_file \
-			or not _valid_history_archive_filename(expected_history_file):
-		return {"ok": false, "error": "saved file has an invalid plant history archive reference"}
-	var archive_check: Dictionary = _read_plant_history_archive(expected_history_file)
+	var stored_manifest: Variant = d.get("plant_history_archive_manifest", null)
+	if not (stored_manifest is Dictionary) or (stored_manifest as Dictionary) != expected_history_manifest:
+		return {"ok": false, "error": "saved file has an invalid plant history archive manifest"}
+	var archive_check: Dictionary = _read_plant_history_archive_manifest(expected_history_manifest)
 	if not bool(archive_check.get("ok", false)):
 		return {"ok": false, "error": "saved plant history archive does not verify: " + str(archive_check.get("error", ""))}
 	var archive_records: Dictionary = archive_check.get("records", {}) as Dictionary
@@ -471,90 +473,198 @@ func _valid_history_archive_filename(file_name: String) -> bool:
 		and file_name.find("/") < 0 and file_name.find("\\") < 0
 
 
-func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
-	var suffix: int = 0
-	var file_name: String = "%s%d.bin" % [
-		PLANT_HISTORY_ARCHIVE_PREFIX, Time.get_ticks_usec()]
-	while FileAccess.file_exists("%s/%s" % [slot_dir(), file_name]):
-		suffix += 1
-		file_name = "%s%d_%d.bin" % [
-			PLANT_HISTORY_ARCHIVE_PREFIX, Time.get_ticks_usec(), suffix]
+## Each page is an independent ZSTD stream and FileAccess operation. The save
+## writer never has to serialize one unbounded history blob.
+func _write_plant_history_page(file_name: String, page: Array) -> Dictionary:
+	if not _valid_history_archive_filename(file_name) or page.is_empty() \
+			or page.size() > PLANT_HISTORY_PAGE_EVENTS:
+		return {"ok": false, "error": "invalid history page metadata"}
 	var path: String = "%s/%s" % [slot_dir(), file_name]
 	var file: FileAccess = FileAccess.open_compressed(
 		path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if file == null:
-		return {"ok": false, "error": "cannot open plant history archive for write (error=%d)" % FileAccess.get_open_error()}
-	file.store_var(archive, false)
+		return {"ok": false, "error": "cannot open history page for write (error=%d)" % FileAccess.get_open_error()}
+	file.store_var(page, false)
 	file.flush()
 	var write_error: int = file.get_error()
 	file.close()
 	if write_error != OK:
 		DirAccess.remove_absolute(path)
-		return {"ok": false, "error": "plant history archive write failed (error=%d)" % write_error}
-	var verify: Dictionary = _read_plant_history_archive(file_name)
-	if not bool(verify.get("ok", false)) or (verify.get("records", {}) as Dictionary).size() != archive.size():
+		return {"ok": false, "error": "history page write failed (error=%d)" % write_error}
+	var check: Dictionary = _read_plant_history_page(file_name)
+	if not bool(check.get("ok", false)) or (check.get("events", []) as Array).size() != page.size():
 		DirAccess.remove_absolute(path)
-		return {"ok": false, "error": "plant history archive read-back failed: " + str(verify.get("error", ""))}
-	return {"ok": true, "file": file_name}
+		return {"ok": false, "error": "history page read-back failed: " + str(check.get("error", ""))}
+	return {"ok": true}
 
 
-## Read and validate every bounded page, flattening only for the existing
-## ChunkData / PlantHistoryView API. The on-disk pages avoid one giant JSON value
-## and each archive block has a fixed event bound.
-func _read_plant_history_archive(file_name: String) -> Dictionary:
+func _read_plant_history_page(file_name: String) -> Dictionary:
 	if not _valid_history_archive_filename(file_name):
-		return {"ok": false, "error": "invalid archive filename"}
+		return {"ok": false, "error": "invalid history page filename"}
 	var path: String = "%s/%s" % [slot_dir(), file_name]
 	if not FileAccess.file_exists(path):
-		return {"ok": false, "error": "archive file is missing"}
+		return {"ok": false, "error": "history page file is missing: " + file_name}
 	var file: FileAccess = FileAccess.open_compressed(
 		path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	if file == null:
-		return {"ok": false, "error": "cannot open archive (error=%d)" % FileAccess.get_open_error()}
+		return {"ok": false, "error": "cannot open history page (error=%d)" % FileAccess.get_open_error()}
 	var raw: Variant = file.get_var(false)
 	var read_error: int = file.get_error()
 	file.close()
-	if read_error != OK or not (raw is Dictionary):
-		return {"ok": false, "error": "archive payload is not a readable object"}
+	if read_error != OK or not (raw is Array):
+		return {"ok": false, "error": "history page is not a readable event array"}
+	var events: Array = raw as Array
+	if events.is_empty() or events.size() > PLANT_HISTORY_PAGE_EVENTS:
+		return {"ok": false, "error": "history page exceeds its event bound"}
+	for event_v in events:
+		if not (event_v is Dictionary):
+			return {"ok": false, "error": "history page contains a non-object event"}
+	return {"ok": true, "events": events}
+
+
+## Write page-sized sidecar files. The manifest contains one filename per page;
+## all pages are committed before world.json switches to the new generation.
+func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
+	var generation: int = Time.get_ticks_usec()
+	var manifest: Dictionary = {"version": PLANT_HISTORY_ARCHIVE_VERSION, "chunks": {}}
+	var chunk_manifest: Dictionary = {}
+	var written_files: Array = []
+	var page_ordinal: int = 0
+	for key_v in archive.keys():
+		var key: String = str(key_v)
+		var entry: Dictionary = archive[key_v] as Dictionary
+		var pages: Array = entry.get("pages", []) as Array
+		var page_files: Array = []
+		for page_v in pages:
+			if not (page_v is Array):
+				_prune_plant_history_archives(written_files)
+				return {"ok": false, "error": "history page is not an array"}
+			var page: Array = page_v as Array
+			var file_name: String = "%s%d_%d.bin" % [
+				PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
+			page_ordinal += 1
+			var result: Dictionary = _write_plant_history_page(file_name, page)
+			if not bool(result.get("ok", false)):
+				_prune_plant_history_archives(written_files)
+				return {"ok": false, "error": str(result.get("error", "page write failed"))}
+			page_files.append(file_name)
+			written_files.append(file_name)
+		chunk_manifest[key] = {
+			"count": int(entry.get("count", -1)),
+			"pages": page_files,
+		}
+	manifest["chunks"] = chunk_manifest
+	var check: Dictionary = _read_plant_history_archive_manifest(manifest)
+	if not bool(check.get("ok", false)):
+		_prune_plant_history_archives(written_files)
+		return {"ok": false, "error": "history archive manifest read-back failed: " + str(check.get("error", ""))}
+	return {"ok": true, "manifest": manifest, "files": written_files}
+
+
+## The loader validates each page independently, then reconstructs the ordered
+## event array expected by ChunkData. Memory retains the full semantic history
+## because future first-observation replay may query any past interval.
+func _read_plant_history_archive_manifest(manifest: Dictionary) -> Dictionary:
+	if int(manifest.get("version", -1)) != PLANT_HISTORY_ARCHIVE_VERSION:
+		return {"ok": false, "error": "unsupported plant history archive manifest version"}
+	var raw_chunks: Variant = manifest.get("chunks", null)
+	if not (raw_chunks is Dictionary):
+		return {"ok": false, "error": "plant history manifest chunks is not an object"}
 	var flattened: Dictionary = {}
-	for key_v in (raw as Dictionary).keys():
+	var files_seen: Dictionary = {}
+	for key_v in (raw_chunks as Dictionary).keys():
 		if not (key_v is String) or str(key_v) == "":
-			return {"ok": false, "error": "archive contains an invalid chunk key"}
-		var entry_v: Variant = (raw as Dictionary).get(key_v, null)
+			return {"ok": false, "error": "manifest contains an invalid chunk key"}
+		var entry_v: Variant = (raw_chunks as Dictionary).get(key_v, null)
 		if not (entry_v is Dictionary):
-			return {"ok": false, "error": "archive chunk entry is not an object"}
+			return {"ok": false, "error": "manifest chunk entry is not an object"}
 		var entry: Dictionary = entry_v as Dictionary
 		var count_v: Variant = entry.get("count", null)
 		var pages_v: Variant = entry.get("pages", null)
 		if not _is_version_number(count_v) or not (pages_v is Array):
-			return {"ok": false, "error": "archive chunk entry has invalid page metadata"}
+			return {"ok": false, "error": "manifest chunk page metadata is invalid"}
 		var expected_count: int = int(count_v)
+		var pages: Array = pages_v as Array
 		var events: Array = []
-		for page_v in (pages_v as Array):
-			if not (page_v is Array):
-				return {"ok": false, "error": "archive page is not an array"}
-			var page: Array = page_v as Array
-			if page.is_empty() or page.size() > PLANT_HISTORY_PAGE_EVENTS:
-				return {"ok": false, "error": "archive page exceeds its event bound"}
-			for event_v in page:
-				if not (event_v is Dictionary):
-					return {"ok": false, "error": "archive page contains a non-object event"}
+		if expected_count == 0 and not pages.is_empty():
+			return {"ok": false, "error": "empty event journal has non-empty page list"}
+		if expected_count > 0 and pages.is_empty():
+			return {"ok": false, "error": "non-empty event journal has no pages"}
+		for page_index in pages.size():
+			var file_v: Variant = pages[page_index]
+			if not (file_v is String) or not _valid_history_archive_filename(str(file_v)):
+				return {"ok": false, "error": "manifest contains an invalid page filename"}
+			var file_name: String = str(file_v)
+			if files_seen.has(file_name):
+				return {"ok": false, "error": "manifest references a page more than once"}
+			files_seen[file_name] = true
+			var page_result: Dictionary = _read_plant_history_page(file_name)
+			if not bool(page_result.get("ok", false)):
+				return {"ok": false, "error": str(page_result.get("error", ""))}
+			var page_events: Array = page_result.get("events", []) as Array
+			if page_index < pages.size() - 1 and page_events.size() != PLANT_HISTORY_PAGE_EVENTS:
+				return {"ok": false, "error": "non-final history page is not full"}
+			for event_v in page_events:
 				events.append(event_v)
 		if events.size() != expected_count:
-			return {"ok": false, "error": "archive event count does not match page contents"}
+			return {"ok": false, "error": "history page count does not match event total"}
+		flattened[str(key_v)] = events
+	return {"ok": true, "records": flattened, "files": files_seen.keys()}
+
+
+## Compatibility reader for the one-file v1 sidecar created by the first archive
+## iteration. New saves use independent page files and the v2 manifest.
+func _read_plant_history_archive(file_name: String) -> Dictionary:
+	if not _valid_history_archive_filename(file_name):
+		return {"ok": false, "error": "invalid legacy archive filename"}
+	var path: String = "%s/%s" % [slot_dir(), file_name]
+	if not FileAccess.file_exists(path):
+		return {"ok": false, "error": "legacy archive file is missing"}
+	var file: FileAccess = FileAccess.open_compressed(
+		path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if file == null:
+		return {"ok": false, "error": "cannot open legacy archive (error=%d)" % FileAccess.get_open_error()}
+	var raw: Variant = file.get_var(false)
+	var read_error: int = file.get_error()
+	file.close()
+	if read_error != OK or not (raw is Dictionary):
+		return {"ok": false, "error": "legacy archive payload is not a readable object"}
+	var flattened: Dictionary = {}
+	for key_v in (raw as Dictionary).keys():
+		var entry_v: Variant = (raw as Dictionary).get(key_v, null)
+		if not (entry_v is Dictionary):
+			return {"ok": false, "error": "legacy archive chunk entry is not an object"}
+		var entry: Dictionary = entry_v as Dictionary
+		var count_v: Variant = entry.get("count", null)
+		var pages_v: Variant = entry.get("pages", null)
+		if not _is_version_number(count_v) or not (pages_v is Array):
+			return {"ok": false, "error": "legacy archive page metadata is invalid"}
+		var events: Array = []
+		for page_v in (pages_v as Array):
+			if not (page_v is Array) or (page_v as Array).size() > PLANT_HISTORY_PAGE_EVENTS:
+				return {"ok": false, "error": "legacy archive page exceeds event bound"}
+			for event_v in page_v as Array:
+				if not (event_v is Dictionary):
+					return {"ok": false, "error": "legacy archive contains an invalid event"}
+				events.append(event_v)
+		if events.size() != int(count_v):
+			return {"ok": false, "error": "legacy archive event count mismatch"}
 		flattened[str(key_v)] = events
 	return {"ok": true, "records": flattened}
 
 
-func _prune_plant_history_archives(keep_file: String) -> void:
+func _prune_plant_history_archives(keep_files: Array) -> void:
+	var keep: Dictionary = {}
+	for file_v in keep_files:
+		keep[str(file_v)] = true
 	var directory: DirAccess = DirAccess.open(slot_dir())
 	if directory == null:
 		return
 	directory.list_dir_begin()
 	var entry: String = directory.get_next()
 	while entry != "":
-		if not directory.current_is_dir() and entry != keep_file \
-				and entry.begins_with(PLANT_HISTORY_ARCHIVE_PREFIX) and entry.ends_with(".bin"):
+		if not directory.current_is_dir() and entry.begins_with(PLANT_HISTORY_ARCHIVE_PREFIX) \
+				and entry.ends_with(".bin") and not keep.has(entry):
 			DirAccess.remove_absolute("%s/%s" % [slot_dir(), entry])
 		entry = directory.get_next()
 	directory.list_dir_end()
@@ -712,15 +822,27 @@ func load_world() -> Dictionary:
 	# saves carry the same event array inside each ecology JSON payload.
 	var has_history_archive_version: bool = data.has("plant_history_archive_version")
 	var has_history_archive_file: bool = data.has("plant_history_archive_file")
-	if has_history_archive_version != has_history_archive_file:
-		return _load_fail("plant history archive marker is incomplete")
+	var has_history_archive_manifest: bool = data.has("plant_history_archive_manifest")
+	if has_history_archive_version != (has_history_archive_file or has_history_archive_manifest) \
+			or (has_history_archive_file and has_history_archive_manifest):
+		return _load_fail("plant history archive marker is incomplete or ambiguous")
 	var history_archive_records: Dictionary = {}
 	if has_history_archive_version:
-		if version != VERSION or not _is_version_number(data.get("plant_history_archive_version")) \
-				or int(data.get("plant_history_archive_version")) != PLANT_HISTORY_ARCHIVE_VERSION:
+		if version != VERSION or not _is_version_number(data.get("plant_history_archive_version")):
+			return _load_fail("plant history archive version marker is invalid")
+		var archive_version: int = int(data.get("plant_history_archive_version"))
+		var archive_result: Dictionary
+		if archive_version == PLANT_HISTORY_ARCHIVE_VERSION:
+			var manifest_v: Variant = data.get("plant_history_archive_manifest", null)
+			if not (manifest_v is Dictionary) or has_history_archive_file:
+				return _load_fail("plant history archive v2 manifest is missing or ambiguous")
+			archive_result = _read_plant_history_archive_manifest(manifest_v as Dictionary)
+		elif archive_version == PLANT_HISTORY_ARCHIVE_LEGACY_VERSION:
+			if not has_history_archive_file or has_history_archive_manifest:
+				return _load_fail("legacy plant history archive file is missing or ambiguous")
+			archive_result = _read_plant_history_archive(str(data.get("plant_history_archive_file", "")))
+		else:
 			return _load_fail("plant history archive version mismatch")
-		var archive_result: Dictionary = _read_plant_history_archive(
-			str(data.get("plant_history_archive_file", "")))
 		if not bool(archive_result.get("ok", false)):
 			return _load_fail("plant history archive cannot be read: " + str(archive_result.get("error", "")))
 		history_archive_records = archive_result.get("records", {}) as Dictionary
