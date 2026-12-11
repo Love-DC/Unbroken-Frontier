@@ -212,6 +212,45 @@ func _run_hud_checks() -> void:
 	_clear_guide_memory()
 	_check("hud_world_started", bool(_controller.call("start_new_world", SLOT)), "fresh world")
 	await _wait_frames(20)
+
+	# Player speed is separate from capture-only simulation_scale. Both affect
+	# the one authoritative clock delta and never enter the save schema.
+	_check("player_speed_starts_at_one",
+		is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0),
+		"new world starts at 1x")
+	_check("player_speed_accepts_two_and_three",
+		bool(_controller.call("set_player_simulation_speed", 2.0))
+			and bool(_controller.call("set_player_simulation_speed", 3.0))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0),
+		"supported player speed presets")
+	var speed_before_invalid: float = float(_controller.call("player_simulation_speed"))
+	_check("player_speed_rejects_unknown_preset",
+		not bool(_controller.call("set_player_simulation_speed", 1.5))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), speed_before_invalid),
+		"invalid value does not mutate the selected speed")
+	var original_capture_scale: float = float(_controller.get("simulation_scale"))
+	_controller.set("simulation_scale", 2.0)
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("_advance_simulation", 0.001)
+	_check("player_speed_and_capture_scale_share_one_delta",
+		is_equal_approx(float(_controller.call("simulation_delta")), 0.006)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"0.001 × capture 2x × player 3x = 0.006 on one clock")
+	_controller.set("simulation_scale", original_capture_scale)
+	_controller.call("set_player_simulation_speed", 1.0)
+
+	# Creating a new world resets only player clock controls, never the capture
+	# multiplier used by automated acceptance.
+	_controller.set("simulation_scale", 2.0)
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	var reset_world_ok: bool = bool(_controller.call("start_new_world", SLOT))
+	_check("new_world_resets_player_time_controls_only",
+		reset_world_ok and not bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"pause off, player speed 1x, capture scale preserved")
+	_controller.set("simulation_scale", original_capture_scale)
 	_hud.set("guide_key", SLOT)
 	_hud.call("bind", _controller)
 	await _wait_frames(10)
@@ -226,6 +265,9 @@ func _run_hud_checks() -> void:
 		str(_hud.call("guide_text")).contains("WELCOME TO THE FRONTIER")
 		and str(_hud.call("guide_text")).contains("Step 1 of"),
 		str(_hud.call("guide_text")).substr(0, 40))
+	_check("hud_time_controls_hide_under_first_entry_guide",
+		(_hud.call("time_control_button_rect", "pause") as Rect2).size == Vector2.ZERO,
+		"time controls yield to the first-entry guide")
 	_focus(Vector2i(6, 6))
 	await _wait_frames(8)
 	await _shot("01_first_entry_guide")
@@ -252,9 +294,73 @@ func _run_hud_checks() -> void:
 			and str(_hud.call("visible_text")).contains("Colonist0")
 			and str(_hud.call("visible_text")).contains("Colonist1"),
 		"dynamic rows come from the current work report")
+	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
+	var speed_one_rect: Rect2 = _hud.call("time_control_button_rect", "1x")
+	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")
+	var speed_three_rect: Rect2 = _hud.call("time_control_button_rect", "3x")
+	_check("hud_time_controls_are_visible",
+		pause_rect.size.x > 0.0 and speed_one_rect.size.x > 0.0
+			and speed_two_rect.size.x > 0.0 and speed_three_rect.size.x > 0.0,
+		"Pause and 1x/2x/3x controls are visible after the guide closes")
 	await _shot("04_management_and_colonists")
 
 	if DisplayServer.get_name() != "headless":
+		# The game Pause is SimulationClock-only: the HUD remains interactive,
+		# the SceneTree keeps processing, and every simulation consumer freezes.
+		var time_panel: Control = _hud.get_node("TimeControls") as Control
+		var time_rect: Rect2 = time_panel.get_global_rect()
+		var view_rect: Rect2 = get_viewport().get_visible_rect()
+		var hint_rect: Rect2 = (_hud.get_node("HintLine") as Control).get_global_rect()
+		var ground_rect: Rect2 = (_hud.get_node("GroundLine") as Control).get_global_rect()
+		_check("hud_time_controls_fit_viewport",
+			time_rect.position.x >= -0.5 and time_rect.position.y >= -0.5
+				and time_rect.end.x <= view_rect.size.x + 0.5
+				and time_rect.end.y <= view_rect.size.y + 0.5,
+			"panel=%s viewport=%s" % [str(time_rect), str(view_rect.size)])
+		_check("hud_time_controls_do_not_overlap_status_lines",
+			not time_rect.intersects(hint_rect) and not time_rect.intersects(ground_rect),
+			"time controls stay above the hint and ground readouts")
+		var zoom_before_time_controls: float = float(_controller.call("camera_zoom"))
+		await _wheel_at(pause_rect.get_center(), MOUSE_BUTTON_WHEEL_UP)
+		_check("hud_time_control_wheel_does_not_zoom_world",
+			is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_time_controls),
+			"wheel over time controls is consumed by the UI")
+		await _click_at(pause_rect.get_center())
+		var paused_world_time: float = float(_controller.call("simulation_time"))
+		await _wait_frames(8)
+		_check("hud_pause_stops_clock_without_pausing_scene_tree",
+			bool(_controller.call("is_simulation_paused")) and not get_tree().paused
+				and is_equal_approx(float(_controller.call("simulation_time")), paused_world_time),
+			"world time freezes while the HUD/SceneTree remains active")
+		_check("hud_pause_button_changes_to_resume",
+			str(_hud.call("visible_text")).contains("Resume"),
+			"Resume is visible while paused")
+		speed_three_rect = _hud.call("time_control_button_rect", "3x")
+		await _click_at(speed_three_rect.get_center())
+		_check("hud_speed_button_changes_player_rate_while_paused",
+			is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
+				and bool(_controller.call("is_simulation_paused")),
+			"speed remains editable while paused")
+		pause_rect = _hud.call("time_control_button_rect", "pause")
+		await _click_at(pause_rect.get_center())
+		_check("hud_resume_button_resumes_clock",
+			not bool(_controller.call("is_simulation_paused")) and not get_tree().paused,
+			"Resume clears only SimulationClock pause")
+		var resumed_world_time: float = float(_controller.call("simulation_time"))
+		await _wait_frames(8)
+		_check("hud_resume_advances_world_time",
+			float(_controller.call("simulation_time")) > resumed_world_time,
+			"world time advances after Resume")
+		speed_two_rect = _hud.call("time_control_button_rect", "2x")
+		await _click_at(speed_two_rect.get_center())
+		_check("hud_speed_two_button_selects_two_x",
+			is_equal_approx(float(_controller.call("player_simulation_speed")), 2.0),
+			"2x selected")
+		speed_one_rect = _hud.call("time_control_button_rect", "1x")
+		await _click_at(speed_one_rect.get_center())
+		_check("hud_speed_one_button_restores_one_x",
+			is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0),
+			"1x selected")
 		# The visible buttons must open and close the existing systems, not a
 		# second copy of Architect or the roster. Their clicks must also stop at
 		# the UI instead of selecting a world target underneath.
@@ -371,6 +477,16 @@ func _run_hud_checks() -> void:
 		chinese_management_text.contains("建造")
 			and chinese_management_text.contains("殖民者 / 工作"),
 		"Build and Colonists / Work use the existing translation table")
+	_controller.call("set_simulation_paused", true)
+	_hud.call("refresh_now")
+	_check("hud_pause_resume_text_localizes_chinese",
+		str(_hud.call("visible_text")).contains("继续"),
+		"paused button is localized as Resume")
+	_controller.call("set_simulation_paused", false)
+	_hud.call("refresh_now")
+	_check("hud_pause_text_localizes_chinese",
+		str(_hud.call("visible_text")).contains("暂停"),
+		"running button is localized as Pause")
 	LocaleScript.set_locale(LocaleScript.EN, false)
 	_hud.call("refresh_now")
 
