@@ -6477,6 +6477,48 @@ func debug_advance_fauna(seconds: float, all_chunks: bool = true) -> Dictionary:
 	return {"ok": true, "world_time": simulation_time(), "stats": _fauna_last_stats.duplicate()}
 
 
+## Test-only: advance exactly one fauna owner chunk while keeping the shared
+## plant/tree clock chronological. This uses the same production chunk tick but
+## prevents unrelated neighbouring herds from creating inbound wait edges that
+## hold an isolated breeding/starvation fixture.
+func debug_advance_fauna_chunk(seconds: float, world_tile: Vector2i) -> Dictionary:
+	if simulation_clock == null or _streamer == null:
+		return {"ok": false}
+	var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
+	if data == null:
+		return {"ok": false}
+	var key: String = ChunkCoordsScript.chunk_key(data.coord)
+	var waiters: Dictionary = _streamer.get("_fauna_inbound_waiters") as Dictionary
+	waiters.erase(key)
+	for destination_key_v in waiters.keys().duplicate():
+		var destination_key: String = str(destination_key_v)
+		var links: Dictionary = waiters.get(destination_key, {}) as Dictionary
+		links.erase(key)
+		if links.is_empty():
+			waiters.erase(destination_key)
+	var remaining: float = maxf(0.0, seconds)
+	var pass_count: int = 0
+	var stats: Dictionary = _streamer.call("_empty_fauna_stats", 1)
+	while pass_count == 0 or remaining > 0.0001:
+		var requested_step: float = minf(FaunaEcologyScript.SLICE_SECONDS, remaining)
+		if requested_step > 0.0:
+			var advanced: float = float(simulation_clock.call("advance", requested_step))
+			if advanced <= 0.0:
+				break
+			remaining = maxf(0.0, remaining - advanced)
+		if _streamer.has_method("update_ecology_all"):
+			_ecology_timer = 0.0
+			_ecology_last_stats = _streamer.call("update_ecology_all", simulation_time())
+		_fauna_timer = 0.0
+		_streamer.call("_tick_fauna_chunk", data, simulation_time(), stats)
+		pass_count += 1
+		if requested_step <= 0.0:
+			break
+	stats["simulation_passes"] = pass_count
+	_fauna_last_stats = stats
+	return {"ok": true, "world_time": simulation_time(), "stats": stats.duplicate(true)}
+
+
 ## Test-only: empty one chunk's fauna record without touching its plants, so a
 ## check can build an exact population. Gameplay never calls this; the real
 ## removal paths are starvation and predation (the latter is out of scope here).
