@@ -241,15 +241,22 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		DirAccess.remove_absolute(tmp_path)
 		return _fail("write error %d for %s" % [write_error, tmp_path])
 
-	# Replace atomically so a crash mid-write cannot truncate a good save.
+	# Verify the complete temporary JSON and every referenced history page
+	# BEFORE replacing the prior save. A failed read-back must never leave a new
+	# world.json pointing at an unverified manifest or discard the old save.
+	var verified: Dictionary = _verify_written(tmp_path, expected_chunks,
+		expected_buildings, expected_settings, history_archive_manifest)
+	if not bool(verified.get("ok", false)):
+		DirAccess.remove_absolute(tmp_path)
+		_remove_plant_history_pages(history_archive_files)
+		return _fail(str(verified.get("error", "write verification failed")))
+
+	# Replace atomically only after the temporary save is proven readable.
 	var rename_error: int = DirAccess.rename_absolute(tmp_path, final_path)
 	if rename_error != OK:
 		DirAccess.remove_absolute(tmp_path)
+		_remove_plant_history_pages(history_archive_files)
 		return _fail("cannot replace %s (rename error %d)" % [final_path, rename_error])
-
-	var verified: Dictionary = _verify_written(final_path, expected_chunks, expected_buildings, expected_settings, history_archive_manifest)
-	if not bool(verified.get("ok", false)):
-		return _fail(str(verified.get("error", "write verification failed")))
 
 	# Disk state confirmed: only now is it safe to drop the dirty flags. The
 	# objects stay in _modified, so repeated saves still include them.
