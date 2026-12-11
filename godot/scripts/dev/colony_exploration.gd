@@ -5465,14 +5465,14 @@ func colonist_node(index: int) -> Node:
 func clear_plant(world_tile: Vector2i) -> Dictionary:
 	if _streamer == null or not _streamer.has_method("clear_plant"):
 		return {"ok": false, "reason": "no streamer"}
-	return _streamer.call("clear_plant", world_tile)
+	return _streamer.call("clear_plant", world_tile, simulation_time())
 
 
 ## Corrupt a square area and clear the plants in the same transaction.
 func corrupt_tile(world_tile: Vector2i, radius: int = 0) -> Dictionary:
 	if _streamer == null or not _streamer.has_method("corrupt_area"):
 		return {"ok": false, "reason": "no streamer"}
-	return _streamer.call("corrupt_area", world_tile, radius)
+	return _streamer.call("corrupt_area", world_tile, radius, simulation_time())
 
 
 func ecology_report() -> Dictionary:
