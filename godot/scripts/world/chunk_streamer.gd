@@ -2246,8 +2246,8 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 	var required_plant_cursor: float = floor(
 		slice_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 	var live_plant_cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
-	var projection_is_current: bool = live_plant_cursor + 0.0001 >= required_plant_cursor
-		and live_plant_cursor <= slice_time + 0.0001
+	var projection_is_current: bool = live_plant_cursor + 0.0001 >= required_plant_cursor\
+		and live_plant_cursor <= slice_time + 0.0001\
 		and float(data.plant_updated[idx]) <= slice_time + 0.0001
 	var event_result: Dictionary = data.call(
 		"record_plant_history_event", slice_time, idx,
