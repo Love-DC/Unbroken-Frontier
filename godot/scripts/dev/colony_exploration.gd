@@ -6430,24 +6430,27 @@ func fauna_stats() -> Dictionary:
 func debug_advance_fauna(seconds: float, all_chunks: bool = true) -> Dictionary:
 	if simulation_clock == null or _streamer == null or not _streamer.has_method("update_fauna"):
 		return {"ok": false}
-	if seconds > 0.0:
-		simulation_clock.call("advance", seconds)
-	# This test driver advances the shared world clock, not an isolated fauna
-	# clock. Bring plant/tree ecology to the same timestamp first, matching the
-	# normal world tick order. Otherwise fauna-only tests manufacture a plant
-	# backlog from t=0 and can spend their entire history budget rebuilding old
-	# flora instead of testing hunger, movement or transfer.
-	if _streamer.has_method("update_ecology_all"):
-		_ecology_timer = 0.0
-		_ecology_last_stats = _streamer.call("update_ecology_all", simulation_time())
-	_fauna_timer = 0.0
-	# Historical plant views are intentionally bounded per pass. A test step may
-	# need several zero-time passes to finish warming a view before fauna can act.
-	# Repeat only while the fauna pass explicitly reports that history budget was
-	# deferred; each pass retains the normal per-chunk slice limit.
+	var remaining: float = maxf(0.0, seconds)
 	var combined: Dictionary = {}
-	var warmup_passes: int = 0
-	while warmup_passes < 64:
+	var pass_count: int = 0
+	# Advance in the same ten-second ecological slices fauna consumes. Each
+	# slice advances plant/tree ecology first and fauna second at that exact
+	# world time. Advancing all plants to the final time first would create an
+	# artificial future projection for earlier fauna slices and force history
+	# views to reconstruct debug-only plant fixtures that are not world events.
+	while pass_count == 0 or remaining > 0.0001:
+		var requested_step: float = minf(FaunaEcologyScript.SLICE_SECONDS, remaining)
+		if requested_step > 0.0:
+			var advanced: float = float(simulation_clock.call("advance", requested_step))
+			if advanced <= 0.0:
+				break
+			remaining = maxf(0.0, remaining - advanced)
+		# The shared clock is authoritative; plant/tree ecology must observe this
+		# exact time before fauna reads its food.
+		if _streamer.has_method("update_ecology_all"):
+			_ecology_timer = 0.0
+			_ecology_last_stats = _streamer.call("update_ecology_all", simulation_time())
+		_fauna_timer = 0.0
 		var pass_stats: Dictionary
 		if all_chunks and _streamer.has_method("update_fauna_all"):
 			pass_stats = _streamer.call("update_fauna_all", simulation_time())
@@ -6463,14 +6466,11 @@ func debug_advance_fauna(seconds: float, all_chunks: bool = true) -> Dictionary:
 			for field in ["chunks", "backlog", "active_chunks", "animals", "all_chunks"]:
 				if pass_stats.has(field):
 					combined[field] = pass_stats[field]
-			# This is a per-pass status, not a cumulative counter. A final pass
-			# without the key means zero deferrals and must clear an earlier value.
 			combined["history_budget_deferred"] = int(pass_stats.get("history_budget_deferred", 0))
-		warmup_passes += 1
-		if int(pass_stats.get("history_budget_deferred", 0)) <= 0:
+		pass_count += 1
+		if requested_step <= 0.0:
 			break
-	combined["history_warmup_passes"] = warmup_passes
-	combined["history_warmup_incomplete"] = int(combined.get("history_budget_deferred", 0)) > 0
+	combined["simulation_passes"] = pass_count
 	_fauna_last_stats = combined
 	return {"ok": true, "world_time": simulation_time(), "stats": _fauna_last_stats.duplicate()}
 
