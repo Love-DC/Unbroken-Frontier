@@ -962,9 +962,12 @@ func has_unapplied_plant_history_events() -> bool:
 	return false
 
 
-func mark_plant_history_projection_applied() -> void:
+func mark_plant_history_projection_applied(up_to_time: float = INF) -> void:
+	if not is_finite(up_to_time) and up_to_time != INF:
+		return
 	for event in plant_history_events:
-		event["projection_applied"] = true
+		if float(event.get("time", INF)) <= up_to_time + 0.0001:
+			event["projection_applied"] = true
 	ecology_dirty = true
 
 
