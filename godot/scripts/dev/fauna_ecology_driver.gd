@@ -1253,7 +1253,8 @@ func _test_plant_history_archive_pages() -> void:
 	if not saved:
 		return
 	var root: Dictionary = _read_slot_root(SLOT_MAIN)
-	var archive_file: String = str(root.get("plant_history_archive_file", ""))
+	var archive_manifest: Dictionary = root.get("plant_history_archive_manifest", {}) as Dictionary
+	var archive_chunks: Dictionary = archive_manifest.get("chunks", {}) as Dictionary
 	var saved_ecology: Dictionary = {}
 	for row_v in (root.get("modified_chunks", []) as Array):
 		var row: Dictionary = row_v as Dictionary
@@ -1261,14 +1262,23 @@ func _test_plant_history_archive_pages() -> void:
 		if coord_v is Vector2i and (coord_v as Vector2i) == data.coord:
 			saved_ecology = row.get("ecology", {}) as Dictionary
 			break
+	var chunk_manifest: Dictionary = archive_chunks.get(str(data.key), {}) as Dictionary
+	var page_files: Array = chunk_manifest.get("pages", []) as Array
 	_check("history_archive_root_marker",
-		int(root.get("plant_history_archive_version", -1)) == 1
-			and archive_file.begins_with("plant_history_")
-			and archive_file.ends_with(".bin"),
-		"version=%s file=%s" % [str(root.get("plant_history_archive_version")), archive_file])
-	_check("history_archive_sidecar_exists",
-		FileAccess.file_exists("user://saves/%s/%s" % [SLOT_MAIN, archive_file]),
-		archive_file)
+		int(root.get("plant_history_archive_version", -1)) == 2
+			and int(archive_manifest.get("version", -1)) == 2
+			and chunk_manifest.has("count") and int(chunk_manifest.get("count", -1)) == EVENT_COUNT,
+		"version=%s manifest=%s chunk=%s" % [
+			str(root.get("plant_history_archive_version")), str(archive_manifest.keys()),
+			str(chunk_manifest.keys())])
+	_check("history_archive_pages_cross_bound",
+		page_files.size() == 2 and int(chunk_manifest.get("count", -1)) == EVENT_COUNT,
+		"pages=%d events=%s" % [page_files.size(), str(chunk_manifest.get("count", -1))])
+	var page_files_exist: bool = page_files.size() == 2
+	for page_v in page_files:
+		page_files_exist = page_files_exist and FileAccess.file_exists(
+			"user://saves/%s/%s" % [SLOT_MAIN, str(page_v)])
+	_check("history_archive_sidecar_exists", page_files_exist, str(page_files))
 	_check("history_archive_json_uses_page_manifest",
 		not saved_ecology.has("plant_history_events")
 			and int(saved_ecology.get("plant_history_event_count", -1)) == EVENT_COUNT
