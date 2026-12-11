@@ -1799,9 +1799,8 @@ func _prepare_ecology_history(data: Object, target_cursor: float) -> Object:
 	return view
 
 
-## Only allocate/replay a 3x3 plant history when plant state is later than the
-## first fauna slice this tick will process. Comparing against the current cursor
-## would incorrectly reject plants updated exactly at the next slice boundary.
+## Allocate a 3x3 plant history when a neighbouring projection is either ahead
+## of the first fauna slice or behind the last one this tick may process.
 func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float,
 		last_fauna_slice: float) -> bool:
 	# The plant and fauna schedulers have independent round-robin cursors. Fauna
@@ -1870,9 +1869,12 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 		var expected_cursor: float = floor(
 			at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
-		var live_cursor: float = float(live.get("plant_next_slice"))
-		if idx >= 0 and idx < CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE \
-				and live_cursor <= at_time + 0.0001 \
+		var live_cursor: float = maxf(0.0, float(live.get("plant_next_slice")))
+		# Only use the live projection after it has processed every spread
+		# boundary preceding this fauna slice, and while it is not in the future.
+		if idx >= 0 and idx < CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE
+				and live_cursor + 0.0001 >= expected_cursor
+				and live_cursor <= at_time + 0.0001
 				and float(live.plant_updated[idx]) <= at_time + 0.0001:
 			return _fauna_live_plant_cell_at(live, idx, at_time)
 	var owner_key: String = CoordsScript.chunk_key(owner_data.coord)
@@ -2100,7 +2102,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 			FaunaEcologyScript.MAX_SLICES_PER_TICK,
 			int(floor(maxf(0.0, world_time - fauna_cursor + 0.0001)
 				/ FaunaEcologyScript.SLICE_SECONDS))))
-		var last_fauna_slice: float = fauna_cursor \\
+		var last_fauna_slice: float = fauna_cursor \
 			+ FaunaEcologyScript.SLICE_SECONDS * float(available_slices)
 		if _fauna_chunk_needs_history(data, first_fauna_slice, last_fauna_slice):
 			fauna_history = _prepare_fauna_history(data, history_cursor)
@@ -2241,7 +2243,11 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 			or int(historical.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE \
 			or float(historical.get("biomass", 0.0)) + 0.0001 < bite:
 		return false
-	var projection_is_current: bool = float(data.get("plant_next_slice")) <= slice_time + 0.0001 \
+	var required_plant_cursor: float = floor(
+		slice_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
+	var live_plant_cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
+	var projection_is_current: bool = live_plant_cursor + 0.0001 >= required_plant_cursor
+		and live_plant_cursor <= slice_time + 0.0001
 		and float(data.plant_updated[idx]) <= slice_time + 0.0001
 	var event_result: Dictionary = data.call(
 		"record_plant_history_event", slice_time, idx,
