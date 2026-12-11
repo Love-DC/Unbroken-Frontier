@@ -18,12 +18,28 @@ const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
+const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
 
 const SLOT: String = "mvp03c_hud"
 const PLAYER_SCENE: String = "res://scenes/game/colony_world.tscn"
 const WALL_SITE: Vector2i = Vector2i(6, 6)
 const GROUND_TILE: Vector2i = Vector2i(9, 9)
 const CARRIER: String = "Colonist0"
+
+## Deterministic behaviour probes use identical wall-frame deltas at each speed.
+const PROBE_SLOT: String = "ux02b_speed_behavior"
+const PROBE_FRAMES: int = 80
+const PROBE_FRAME_DELTA: float = 0.05
+const PROBE_WORK_PERIOD: float = 1.0
+const PROBE_ORE: Vector2i = Vector2i(9, 4)
+const PROBE_WORKER_TILE: Vector2i = Vector2i(8, 4)
+const PROBE_PLANT: Vector2i = Vector2i(7, 5)
+const PROBE_MOVE_COLONIST: int = 1
+const PROBE_WORK_COLONIST: int = 0
 
 var _controller: Node = null
 var _hud: Object = null
@@ -52,6 +68,9 @@ func _ready() -> void:
 
 
 func _dispatch() -> void:
+	if _mode == "speed_behavior":
+		await _run_speed_behavior()
+		return
 	if DisplayServer.get_name() != "headless" and _requested_window_size != Vector2i.ZERO:
 		DisplayServer.window_set_size(_requested_window_size)
 		await _wait_frames(8)
@@ -193,6 +212,45 @@ func _run_hud_checks() -> void:
 	_clear_guide_memory()
 	_check("hud_world_started", bool(_controller.call("start_new_world", SLOT)), "fresh world")
 	await _wait_frames(20)
+
+	# Player speed is separate from capture-only simulation_scale. Both affect
+	# the one authoritative clock delta and never enter the save schema.
+	_check("player_speed_starts_at_one",
+		is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0),
+		"new world starts at 1x")
+	_check("player_speed_accepts_two_and_three",
+		bool(_controller.call("set_player_simulation_speed", 2.0))
+			and bool(_controller.call("set_player_simulation_speed", 3.0))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0),
+		"supported player speed presets")
+	var speed_before_invalid: float = float(_controller.call("player_simulation_speed"))
+	_check("player_speed_rejects_unknown_preset",
+		not bool(_controller.call("set_player_simulation_speed", 1.5))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), speed_before_invalid),
+		"invalid value does not mutate the selected speed")
+	var original_capture_scale: float = float(_controller.get("simulation_scale"))
+	_controller.set("simulation_scale", 2.0)
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("_advance_simulation", 0.001)
+	_check("player_speed_and_capture_scale_share_one_delta",
+		is_equal_approx(float(_controller.call("simulation_delta")), 0.006)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"0.001 × capture 2x × player 3x = 0.006 on one clock")
+	_controller.set("simulation_scale", original_capture_scale)
+	_controller.call("set_player_simulation_speed", 1.0)
+
+	# Creating a new world resets only player clock controls, never the capture
+	# multiplier used by automated acceptance.
+	_controller.set("simulation_scale", 2.0)
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	var reset_world_ok: bool = bool(_controller.call("start_new_world", SLOT))
+	_check("new_world_resets_player_time_controls_only",
+		reset_world_ok and not bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"pause off, player speed 1x, capture scale preserved")
+	_controller.set("simulation_scale", original_capture_scale)
 	_hud.set("guide_key", SLOT)
 	_hud.call("bind", _controller)
 	await _wait_frames(10)
@@ -207,6 +265,9 @@ func _run_hud_checks() -> void:
 		str(_hud.call("guide_text")).contains("WELCOME TO THE FRONTIER")
 		and str(_hud.call("guide_text")).contains("Step 1 of"),
 		str(_hud.call("guide_text")).substr(0, 40))
+	_check("hud_time_controls_hide_under_first_entry_guide",
+		(_hud.call("time_control_button_rect", "pause") as Rect2).size == Vector2.ZERO,
+		"time controls yield to the first-entry guide")
 	_focus(Vector2i(6, 6))
 	await _wait_frames(8)
 	await _shot("01_first_entry_guide")
@@ -233,9 +294,73 @@ func _run_hud_checks() -> void:
 			and str(_hud.call("visible_text")).contains("Colonist0")
 			and str(_hud.call("visible_text")).contains("Colonist1"),
 		"dynamic rows come from the current work report")
+	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
+	var speed_one_rect: Rect2 = _hud.call("time_control_button_rect", "1x")
+	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")
+	var speed_three_rect: Rect2 = _hud.call("time_control_button_rect", "3x")
+	_check("hud_time_controls_are_visible",
+		pause_rect.size.x > 0.0 and speed_one_rect.size.x > 0.0
+			and speed_two_rect.size.x > 0.0 and speed_three_rect.size.x > 0.0,
+		"Pause and 1x/2x/3x controls are visible after the guide closes")
 	await _shot("04_management_and_colonists")
 
 	if DisplayServer.get_name() != "headless":
+		# The game Pause is SimulationClock-only: the HUD remains interactive,
+		# the SceneTree keeps processing, and every simulation consumer freezes.
+		var time_panel: Control = _hud.get_node("TimeControls") as Control
+		var time_rect: Rect2 = time_panel.get_global_rect()
+		var view_rect: Rect2 = get_viewport().get_visible_rect()
+		var hint_rect: Rect2 = (_hud.get_node("HintLine") as Control).get_global_rect()
+		var ground_rect: Rect2 = (_hud.get_node("GroundLine") as Control).get_global_rect()
+		_check("hud_time_controls_fit_viewport",
+			time_rect.position.x >= -0.5 and time_rect.position.y >= -0.5
+				and time_rect.end.x <= view_rect.size.x + 0.5
+				and time_rect.end.y <= view_rect.size.y + 0.5,
+			"panel=%s viewport=%s" % [str(time_rect), str(view_rect.size)])
+		_check("hud_time_controls_do_not_overlap_status_lines",
+			not time_rect.intersects(hint_rect) and not time_rect.intersects(ground_rect),
+			"time controls stay above the hint and ground readouts")
+		var zoom_before_time_controls: float = float(_controller.call("camera_zoom"))
+		await _wheel_at(pause_rect.get_center(), MOUSE_BUTTON_WHEEL_UP)
+		_check("hud_time_control_wheel_does_not_zoom_world",
+			is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_time_controls),
+			"wheel over time controls is consumed by the UI")
+		await _click_at(pause_rect.get_center())
+		var paused_world_time: float = float(_controller.call("simulation_time"))
+		await _wait_frames(8)
+		_check("hud_pause_stops_clock_without_pausing_scene_tree",
+			bool(_controller.call("is_simulation_paused")) and not get_tree().paused
+				and is_equal_approx(float(_controller.call("simulation_time")), paused_world_time),
+			"world time freezes while the HUD/SceneTree remains active")
+		_check("hud_pause_button_changes_to_resume",
+			str(_hud.call("visible_text")).contains("Resume"),
+			"Resume is visible while paused")
+		speed_three_rect = _hud.call("time_control_button_rect", "3x")
+		await _click_at(speed_three_rect.get_center())
+		_check("hud_speed_button_changes_player_rate_while_paused",
+			is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
+				and bool(_controller.call("is_simulation_paused")),
+			"speed remains editable while paused")
+		pause_rect = _hud.call("time_control_button_rect", "pause")
+		await _click_at(pause_rect.get_center())
+		_check("hud_resume_button_resumes_clock",
+			not bool(_controller.call("is_simulation_paused")) and not get_tree().paused,
+			"Resume clears only SimulationClock pause")
+		var resumed_world_time: float = float(_controller.call("simulation_time"))
+		await _wait_frames(8)
+		_check("hud_resume_advances_world_time",
+			float(_controller.call("simulation_time")) > resumed_world_time,
+			"world time advances after Resume")
+		speed_two_rect = _hud.call("time_control_button_rect", "2x")
+		await _click_at(speed_two_rect.get_center())
+		_check("hud_speed_two_button_selects_two_x",
+			is_equal_approx(float(_controller.call("player_simulation_speed")), 2.0),
+			"2x selected")
+		speed_one_rect = _hud.call("time_control_button_rect", "1x")
+		await _click_at(speed_one_rect.get_center())
+		_check("hud_speed_one_button_restores_one_x",
+			is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0),
+			"1x selected")
 		# The visible buttons must open and close the existing systems, not a
 		# second copy of Architect or the roster. Their clicks must also stop at
 		# the UI instead of selecting a world target underneath.
@@ -352,6 +477,16 @@ func _run_hud_checks() -> void:
 		chinese_management_text.contains("建造")
 			and chinese_management_text.contains("殖民者 / 工作"),
 		"Build and Colonists / Work use the existing translation table")
+	_controller.call("set_simulation_paused", true)
+	_hud.call("refresh_now")
+	_check("hud_pause_resume_text_localizes_chinese",
+		str(_hud.call("visible_text")).contains("继续"),
+		"paused button is localized as Resume")
+	_controller.call("set_simulation_paused", false)
+	_hud.call("refresh_now")
+	_check("hud_pause_text_localizes_chinese",
+		str(_hud.call("visible_text")).contains("暂停"),
+		"running button is localized as Pause")
 	LocaleScript.set_locale(LocaleScript.EN, false)
 	_hud.call("refresh_now")
 
@@ -378,12 +513,25 @@ func _run_hud_checks() -> void:
 	_controller.set("new_game_jobs", no_jobs)
 	_controller.call("save_slot", "mvp03c_hud_defaults")
 	_controller.call("set_work_priority", CARRIER, WorkSettingsScript.JOB_MINING, 0)
-	_controller.call("load_slot", "mvp03c_hud_defaults")
-	await _wait_frames(6)
+	var saved_world_time: float = float(_controller.call("simulation_time"))
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var successful_load: Dictionary = _controller.call("load_slot", "mvp03c_hud_defaults")
+	var restored_world_time: float = float(_controller.call("simulation_time"))
 	_check("load_keeps_the_saved_policy",
 		int(_controller.call("work_priority_of", CARRIER,
 			WorkSettingsScript.JOB_MINING)) == WorkSettingsScript.ENABLED_PRIORITY,
 		"a load does not re-seed the scene defaults")
+	_check("successful_load_restores_world_time_and_resets_player_controls",
+		bool(successful_load.get("ok", false))
+			and is_equal_approx(restored_world_time, saved_world_time)
+			and not bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"saved world time restored; Pause off and player speed 1x; capture scale preserved")
+	await _wait_frames(6)
+
 
 	# The colonist card, on a job whose timing this test controls: a builder with
 	# a supplied site and nothing else to do.
@@ -482,6 +630,48 @@ func _run_hud_checks() -> void:
 	# The selected-colonist card must distinguish an in-flight direct move from
 	# true idle through the actual world input route.
 	await _run_manual_move_gui_check()
+
+	# A successful cross-slot adoption is also a fresh player clock state.
+	var switch_target: Object = WorldSaveScript.new("mvp03c_ux02b_switch_target")
+	var switch_path: String = str(switch_target.call("save_path"))
+	if FileAccess.file_exists(switch_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(switch_path))
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var switched_ok: bool = bool(_controller.call("save_slot", "mvp03c_ux02b_switch_target"))
+	_check("successful_slot_switch_resets_player_controls_only",
+		switched_ok and str(_controller.call("session_slot")) == "mvp03c_ux02b_switch_target"
+			and is_equal_approx(float(_controller.call("simulation_time")), 0.0)
+			and not bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 1.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"new target slot owns time zero; Pause off, speed 1x, capture scale preserved")
+
+	# A refused pre-adoption load must leave the active slot and its clock controls
+	# byte-for-byte in place. This slot is deliberately absent from the fixture.
+	var missing_target: Object = WorldSaveScript.new("mvp03c_ux02b_missing_target")
+	var missing_path: String = str(missing_target.call("save_path"))
+	if FileAccess.file_exists(missing_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(missing_path))
+	var previous_slot: String = str(_controller.call("session_slot"))
+	var previous_world_time: float = float(_controller.call("simulation_time"))
+	_controller.call("set_player_simulation_speed", 3.0)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 2.0)
+	var failed_load: Dictionary = _controller.call("load_slot", "mvp03c_ux02b_missing_target")
+	_check("failed_pre_adoption_load_preserves_player_clock",
+		not bool(failed_load.get("ok", true))
+			and str(_controller.call("session_slot")) == previous_slot
+			and is_equal_approx(float(_controller.call("simulation_time")), previous_world_time)
+			and bool(_controller.call("is_simulation_paused"))
+			and is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
+			and is_equal_approx(float(_controller.get("simulation_scale")), 2.0),
+		"missing target rejected; active slot, time, pause, speed and capture multiplier preserved")
+	_controller.call("set_simulation_paused", false)
+	_controller.call("set_player_simulation_speed", 1.0)
+	_controller.set("simulation_scale", original_capture_scale)
+
 
 
 ## Exercise the production mouse path in a real window. Headless runs retain the
@@ -684,6 +874,250 @@ func _print_summary(tag: String) -> void:
 			passed += 1
 	print("[%s_RESULT] ok=%s passed=%d/%d mode=%s" % [
 		tag, str(bool(_report["ok"])), passed, total, _mode])
+
+
+func _setup_probe(speed: float) -> void:
+	_controller.call("set_simulation_paused", true)
+	var started: bool = bool(_controller.call("start_new_world", PROBE_SLOT))
+	_check("speed_%d_fresh_world" % int(speed), started, PROBE_SLOT)
+	await _wait_frames(2)
+	# Fixture writes resolve an active/cached chunk through the real streamer.
+	# New worlds stream chunks in gradually, so wait for the chunk itself rather
+	# than assuming a fixed frame count.
+	await _wait_until(func() -> bool:
+		return bool(_controller.call("chunk_cached", PROBE_ORE)), 180)
+	_controller.call("set_simulation_paused", true)
+	_controller.set("simulation_scale", 1.0)
+	_controller.call("set_player_simulation_speed", speed)
+	# Disable automatic jobs so the scheduler cannot move the two probe
+	# colonists while their manual commands are measured.
+	var jobs: Array = [WorkSettingsScript.JOB_MINING, WorkSettingsScript.JOB_RESEARCH,
+		WorkSettingsScript.JOB_CHOPPING, WorkSettingsScript.JOB_HAULING,
+		WorkSettingsScript.JOB_CONSTRUCTION]
+	var ids: Array = _controller.call("colonist_ids") as Array
+	for id_v in ids:
+		for job_v in jobs:
+			_controller.call("set_work_priority", str(id_v), str(job_v), 0)
+		# Mid-range needs stay away from the eat/rest thresholds for this short
+		# probe, so the measured drain is the plain per-second drain.
+		_controller.call("debug_set_food", str(id_v), 50.0)
+		_controller.call("debug_set_energy", str(id_v), 50.0)
+	# Colonist 1 walks a long, unobstructed line. A reduced movement speed keeps
+	# the furthest sample far short of the target, so no arrival clamp can hide
+	# a missing multiplier.
+	var move_start: Vector2 = (_controller.call("colonist_positions") as Array)[PROBE_MOVE_COLONIST] as Vector2
+	var move_target: Vector2 = move_start + Vector2(0.0, float(ChunkCoordsScript.TILE_SIZE) * 12.0)
+	_controller.call("set_colonist_speed", PROBE_MOVE_COLONIST, 12.0)
+	_controller.call("select_colonist", PROBE_MOVE_COLONIST)
+	var move_ok: bool = bool(_controller.call("command_selected_move", move_target))
+	_check("speed_%d_move_command" % int(speed), move_ok,
+		"start=%s target=%s" % [str(move_start), str(move_target)])
+	# Colonist 0 mines one staged iron tile from an adjacent standing position.
+	var ore_ok: bool = bool(_controller.call("debug_set_surface_ore", PROBE_ORE,
+		SurfaceOreScript.ORE_IRON, 255))
+	var worker_pos: Vector2 = ExplorationScript.tile_center_world(PROBE_WORKER_TILE)
+	_controller.call("debug_move_colonist_keep_work", PROBE_WORK_COLONIST, worker_pos)
+	_controller.call("set_colonist_work_period", PROBE_WORK_COLONIST, PROBE_WORK_PERIOD)
+	_controller.call("select_colonist", PROBE_WORK_COLONIST)
+	var work_ok: bool = bool(_controller.call("command_selected_mine", PROBE_ORE))
+	_check("speed_%d_work_command" % int(speed), ore_ok and work_ok,
+		"ore_staged=%s mine=%s chunk_active=%s chunk_cached=%s" % [
+			str(ore_ok), str(work_ok),
+			str(_controller.call("chunk_active", PROBE_ORE)),
+			str(_controller.call("chunk_cached", PROBE_ORE))])
+	var plant_ok: bool = bool(_controller.call("debug_set_plant", PROBE_PLANT,
+		PlantTypesScript.WILD, 4.0, true))
+	_check("speed_%d_plant_fixture" % int(speed), plant_ok, str(PROBE_PLANT))
+	if move_ok:
+		_report["probe_move_target_%d" % int(speed)] = move_target
+
+
+func _probe_snapshot() -> Dictionary:
+	var positions: Array = _controller.call("colonist_positions") as Array
+	var ore: Dictionary = _controller.call("surface_ore_info", PROBE_ORE) as Dictionary
+	var ground: Dictionary = _controller.call("ground_items_at", PROBE_ORE) as Dictionary
+	var ground_count: int = 0
+	for stack_v in (ground.get("items", []) as Array):
+		ground_count += int((stack_v as Dictionary).get("count", 0))
+	var food_rows: Array = _controller.call("food_report") as Array
+	var energy_rows: Array = _controller.call("energy_report") as Array
+	var plant: Dictionary = _controller.call("plant_info", PROBE_PLANT) as Dictionary
+	var worker: Object = _controller.call("colonist_node", PROBE_WORK_COLONIST) as Object
+	return {
+		"time": float(_controller.call("simulation_time")),
+		"move": positions[PROBE_MOVE_COLONIST] as Vector2,
+		"ore": int(ore.get("remaining", -1)),
+		"ground": ground_count,
+		"food": float((food_rows[PROBE_WORK_COLONIST] as Dictionary).get("food", -1.0)),
+		"energy": float((energy_rows[PROBE_WORK_COLONIST] as Dictionary).get("energy", -1.0)),
+		"biomass": float(plant.get("biomass", -1.0)),
+		"work_fraction": float(worker.call("work_progress_fraction")) if worker != null else -1.0,
+	}
+
+
+func _advance_probe_frames(count: int) -> void:
+	for i in count:
+		_controller.call("_advance_simulation", PROBE_FRAME_DELTA)
+
+
+func _probe_delta(base: Dictionary, after: Dictionary) -> Dictionary:
+	return {
+		"time": float(after.get("time", 0.0)) - float(base.get("time", 0.0)),
+		"move": float((base.get("move", Vector2.ZERO) as Vector2).distance_to(
+			after.get("move", Vector2.ZERO) as Vector2)),
+		"ore": float(base.get("ore", 0)) - float(after.get("ore", 0)),
+		"ground": float(after.get("ground", 0)) - float(base.get("ground", 0)),
+		"food": float(base.get("food", 0.0)) - float(after.get("food", 0.0)),
+		"energy": float(base.get("energy", 0.0)) - float(after.get("energy", 0.0)),
+		"biomass": float(after.get("biomass", 0.0)) - float(base.get("biomass", 0.0)),
+	}
+
+
+func _run_speed_sample(speed: float) -> Dictionary:
+	var tag: String = "speed_%d" % int(speed)
+	await _setup_probe(speed)
+	var base: Dictionary = _probe_snapshot()
+	_controller.call("set_simulation_paused", false)
+	_advance_probe_frames(PROBE_FRAMES)
+	_controller.call("set_simulation_paused", true)
+	var after: Dictionary = _probe_snapshot()
+	var delta: Dictionary = _probe_delta(base, after)
+	_check("%s_clock" % tag,
+		is_equal_approx(float(delta["time"]), float(PROBE_FRAMES) * PROBE_FRAME_DELTA * speed),
+		"speed=%dx frames=%d delta=%.4f expected=%.4f" % [
+			int(speed), PROBE_FRAMES, float(delta["time"]),
+			float(PROBE_FRAMES) * PROBE_FRAME_DELTA * speed])
+	var target: Vector2 = _report.get("probe_move_target_%d" % int(speed), Vector2.ZERO) as Vector2
+	_check("%s_move_not_clamped" % tag,
+		target == Vector2.ZERO \
+			or (after["move"] as Vector2).distance_to(target) > 4.0,
+		"speed=%dx end=%s target=%s" % [int(speed), str(after["move"]), str(target)])
+	return {"base": base, "after": after, "delta": delta, "speed": speed}
+
+
+func _run_speed_behavior() -> void:
+	var samples: Dictionary = {}
+	for speed_v in [1.0, 2.0, 3.0]:
+		samples[int(speed_v)] = await _run_speed_sample(speed_v)
+	var d1: Dictionary = (samples[1] as Dictionary).get("delta", {}) as Dictionary
+	var d2: Dictionary = (samples[2] as Dictionary).get("delta", {}) as Dictionary
+	var d3: Dictionary = (samples[3] as Dictionary).get("delta", {}) as Dictionary
+	_check("behavior_clock_is_1_2_3",
+		is_equal_approx(float(d2["time"]), 2.0 * float(d1["time"]))
+			and is_equal_approx(float(d3["time"]), 3.0 * float(d1["time"])),
+		"sim_time 1x=%.3f 2x=%.3f 3x=%.3f" % [
+			float(d1["time"]), float(d2["time"]), float(d3["time"])])
+	# Movement is linear before arrival; allow one frame of quantisation on the
+	# ratio, but require a clearly increasing displacement at every step.
+	var m1: float = float(d1["move"])
+	var m2: float = float(d2["move"])
+	var m3: float = float(d3["move"])
+	_check("behavior_movement_scales_with_speed",
+		m1 > 1.0 and m2 > m1 * 1.6 and m3 > m2 * 1.25
+			and absf(m2 / maxf(m1, 0.0001) - 2.0) < 0.45
+			and absf(m3 / maxf(m1, 0.0001) - 3.0) < 0.75,
+		"displacement 1x=%.2f 2x=%.2f 3x=%.2f" % [m1, m2, m3])
+	# Work output is whole ore units per completed cycle. Require the count to
+	# track the simulated work time and the ground stack to match it exactly,
+	# so a duplicate cycle or a lost output cannot be hidden by a ratio.
+	for speed_v in [1, 2, 3]:
+		var d: Dictionary = (samples[speed_v] as Dictionary).get("delta", {}) as Dictionary
+		var expected_cycles: int = int(floorf(float(d["time"]) / PROBE_WORK_PERIOD + 0.001))
+		var consumed: int = int(d["ore"])
+		var ground: int = int(d["ground"])
+		_check("behavior_work_cycles_%dx" % speed_v,
+			consumed > 0 and absf(float(consumed - expected_cycles)) <= 1.0
+				and ground == consumed,
+			"speed=%dx sim=%.3f cycles=%d expected=%d ore_consumed=%d ground_added=%d" % [
+				speed_v, float(d["time"]), consumed, expected_cycles, consumed, ground])
+	var w1: float = float(d1["ore"])
+	var w2: float = float(d2["ore"])
+	var w3: float = float(d3["ore"])
+	_check("behavior_work_output_scales_with_speed",
+		w2 > w1 and w3 > w2 and w2 >= w1 * 1.7 and w3 >= w1 * 2.6,
+		"ore units 1x=%d 2x=%d 3x=%d" % [int(w1), int(w2), int(w3)])
+	var f1: float = float(d1["food"])
+	var f2: float = float(d2["food"])
+	var f3: float = float(d3["food"])
+	var e1: float = float(d1["energy"])
+	var e2: float = float(d2["energy"])
+	var e3: float = float(d3["energy"])
+	_check("behavior_needs_scale_with_speed",
+		f1 > 0.0 and e1 > 0.0
+			and absf(f2 / maxf(f1, 0.000001) - 2.0) < 0.05
+			and absf(f3 / maxf(f1, 0.000001) - 3.0) < 0.05
+			and absf(e2 / maxf(e1, 0.000001) - 2.0) < 0.05
+			and absf(e3 / maxf(e1, 0.000001) - 3.0) < 0.05,
+		"food 1x=%.6f 2x=%.6f 3x=%.6f energy 1x=%.6f 2x=%.6f 3x=%.6f" % [
+			f1, f2, f3, e1, e2, e3])
+	# Ecology only samples on a 0.25s simulation-time threshold, so a sample
+	# can lag the wall-frame total by up to one tick at that speed. The closed
+	# form growth still has to track simulated time within that bound.
+	var rate: float = PlantTypesScript.regrow_rate(PlantTypesScript.WILD)
+	var b1: float = float(d1["biomass"])
+	var b2: float = float(d2["biomass"])
+	var b3: float = float(d3["biomass"])
+	# Ecology samples on a 0.25s threshold and a round-robin chunk budget, so a
+	# sample can lag the frame total. Require real biomass growth, ordering by
+	# simulated time, and that no sample grew faster than the closed-form rate
+	# applied to its own simulated time.
+	_check("behavior_ecology_grows_with_simulated_time",
+		b1 > 0.0 and b2 > b1 and b3 > b2
+			and b1 <= rate * float(d1["time"]) + 0.01
+			and b2 <= rate * float(d2["time"]) + 0.01
+			and b3 <= rate * float(d3["time"]) + 0.01
+			and b3 >= b1 * 2.0,
+		"biomass 1x=%.3f 2x=%.3f 3x=%.3f regrow_rate=%.3f sim=%.1f/%.1f/%.1f" % [
+			b1, b2, b3, rate, float(d1["time"]), float(d2["time"]), float(d3["time"])])
+	await _run_pause_behavior()
+	_report["ok"] = _all_checks_ok()
+	var total: int = (_report["checks"] as Dictionary).size()
+	var passed: int = 0
+	for key in (_report["checks"] as Dictionary).keys():
+		if bool((_report["checks"] as Dictionary)[key].get("ok", false)):
+			passed += 1
+	var code: int = RegressionResultScript.finish(total, passed, total - passed,
+		bool(_report["ok"]) and total > 0)
+	get_tree().quit(code)
+
+
+func _run_pause_behavior() -> void:
+	await _setup_probe(2.0)
+	_controller.call("set_simulation_paused", true)
+	var before: Dictionary = _probe_snapshot()
+	_advance_probe_frames(12)
+	var frozen: Dictionary = _probe_snapshot()
+	_check("pause_freezes_clock_and_all_consumers",
+		is_equal_approx(float(frozen["time"]), float(before["time"]))
+			and (frozen["move"] as Vector2).distance_to(before["move"] as Vector2) < 0.0001
+			and int(frozen["ore"]) == int(before["ore"])
+			and absf(float(frozen["work_fraction"]) - float(before["work_fraction"])) < 0.0001
+			and absf(float(frozen["food"]) - float(before["food"])) < 0.000001
+			and absf(float(frozen["energy"]) - float(before["energy"])) < 0.000001
+			and absf(float(frozen["biomass"]) - float(before["biomass"])) < 0.0001,
+		"paused 12 frames: time=%.4f->%.4f move=%s->%s ore=%d->%d food=%.6f->%.6f energy=%.6f->%.6f biomass=%.3f->%.3f" % [
+			float(before["time"]), float(frozen["time"]),
+			str(before["move"]), str(frozen["move"]),
+			int(before["ore"]), int(frozen["ore"]),
+			float(before["food"]), float(frozen["food"]),
+			float(before["energy"]), float(frozen["energy"]),
+			float(before["biomass"]), float(frozen["biomass"])])
+	_controller.call("set_simulation_paused", false)
+	_advance_probe_frames(PROBE_FRAMES)
+	_controller.call("set_simulation_paused", true)
+	var resumed: Dictionary = _probe_snapshot()
+	_check("resume_restarts_all_consumers",
+		float(resumed["time"]) > float(frozen["time"])
+			and (resumed["move"] as Vector2).distance_to(frozen["move"] as Vector2) > 1.0
+			and int(resumed["ore"]) < int(frozen["ore"])
+			and float(resumed["food"]) < float(frozen["food"])
+			and float(resumed["energy"]) < float(frozen["energy"])
+			and float(resumed["biomass"]) > float(frozen["biomass"]),
+		"resumed %d frames: time=%.4f->%.4f ore=%d->%d food=%.6f->%.6f biomass=%.3f->%.3f" % [
+			PROBE_FRAMES, float(frozen["time"]), float(resumed["time"]),
+			int(frozen["ore"]), int(resumed["ore"]),
+			float(frozen["food"]), float(resumed["food"]),
+			float(frozen["biomass"]), float(resumed["biomass"])])
 
 
 func _wait_frames(count: int) -> void:

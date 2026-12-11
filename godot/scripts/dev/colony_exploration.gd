@@ -127,6 +127,11 @@ var last_navigation_result: Dictionary = {}
 ## gameplay reads it, and 1.0 is a byte-for-byte no-op.
 var simulation_scale: float = 1.0
 
+## UX-02B: player-selected speed is independent of the capture multiplier.
+## Both factors feed the same authoritative SimulationClock delta.
+const PLAYER_SIMULATION_SPEED_PRESETS: Array[float] = [1.0, 2.0, 3.0]
+var _player_simulation_speed: float = 1.0
+
 ## Eight-neighbour approach order. Ties keep the first entry, so the chosen
 ## approach cell is deterministic for a given colonist position.
 const APPROACH_ORDER: Array[Vector2i] = [
@@ -578,6 +583,7 @@ func start_new_world(slot: String) -> bool:
 	if simulation_clock == null:
 		simulation_clock = SimulationClockScript.new()
 	simulation_clock.call("reset")
+	_player_simulation_speed = 1.0
 	for colonist in _colonists:
 		(colonist as Object).call("cancel_work")
 	if _streamer != null:
@@ -633,7 +639,8 @@ func _advance_simulation(delta: float) -> void:
 	if _load_failed:
 		simulation_clock.call("advance", 0.0)
 		return
-	var sim_delta: float = float(simulation_clock.call("advance", delta * simulation_scale))
+	var sim_delta: float = float(simulation_clock.call(
+		"advance", delta * simulation_scale * _player_simulation_speed))
 	for colonist in _colonists:
 		if colonist != null and colonist.has_method("simulate"):
 			colonist.call("simulate", sim_delta)
@@ -2923,10 +2930,31 @@ func is_simulation_paused() -> bool:
 	return bool(simulation_clock.call("is_paused")) if simulation_clock != null else false
 
 
+func player_simulation_speed() -> float:
+	return _player_simulation_speed
+
+
+func set_player_simulation_speed(value: float) -> bool:
+	if not is_finite(value):
+		return false
+	for preset in PLAYER_SIMULATION_SPEED_PRESETS:
+		if is_equal_approx(value, preset):
+			_player_simulation_speed = preset
+			return true
+	return false
+
+
 func _apply_saved_world_time(value: Variant) -> bool:
 	if simulation_clock == null:
 		simulation_clock = SimulationClockScript.new()
-	return bool(simulation_clock.call("restore_time", value))
+	var restored: bool = bool(simulation_clock.call("restore_time", value))
+	if not restored:
+		return false
+	# A successful adoption starts with neutral player controls. The capture
+	# multiplier is separate and intentionally survives world/slot changes.
+	simulation_clock.call("set_paused", false)
+	_player_simulation_speed = 1.0
+	return true
 
 
 ## Decode a persisted world_time without touching the live clock. Returns -1
