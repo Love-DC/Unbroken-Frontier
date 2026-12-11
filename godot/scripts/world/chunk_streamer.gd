@@ -966,12 +966,14 @@ func harvest_plant(world_tile: Vector2i, amount: float, now: float) -> Dictionar
 	if ctx.is_empty():
 		return {"ok": false, "reason": "chunk not active"}
 	var data: Object = ctx["data"]
+	var event_start: int = (data.get("plant_history_events") as Array).size()
 	var commit: Callable = func(local: Vector2i, count: int, item_id: String) -> Dictionary:
 		return data.call("add_ground_items", local, item_id, count)
 	var result: Dictionary = PlantEcologyScript.harvest(
 		data, ctx["local"], amount, now, commit
 	)
 	if bool(result.get("ok", false)):
+		_notify_new_plant_history_events(data, event_start)
 		_refresh_plant_tile(world_tile)
 	return result
 
@@ -981,8 +983,11 @@ func clear_plant(world_tile: Vector2i, now: float = -1.0) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return {"ok": false, "reason": "chunk not active"}
-	var result: Dictionary = PlantEcologyScript.clear_patch(ctx["data"], ctx["local"], now)
+	var data: Object = ctx["data"]
+	var event_start: int = (data.get("plant_history_events") as Array).size()
+	var result: Dictionary = PlantEcologyScript.clear_patch(data, ctx["local"], now)
 	if bool(result.get("ok", false)):
+		_notify_new_plant_history_events(data, event_start)
 		_refresh_plant_tile(world_tile)
 	return result
 
@@ -1102,6 +1107,7 @@ func corrupt_area(world_tile: Vector2i, radius: int = 0, now: float = -1.0) -> D
 	for data in chunks:
 		var origin: Vector2i = CoordsScript.chunk_to_world_origin((data as Object).coord)
 		var local_center := Vector2i(world_tile.x - origin.x, world_tile.y - origin.y)
+		var event_start: int = ((data as Object).get("plant_history_events") as Array).size()
 		var result: Dictionary = PlantEcologyScript.apply_corruption(data, local_center, r, now)
 		if not bool(result.get("ok", false)):
 			return {"ok": false, "reason": str(result.get("reason", "corruption failed"))}
@@ -1114,6 +1120,7 @@ func corrupt_area(world_tile: Vector2i, radius: int = 0, now: float = -1.0) -> D
 		total_trees += int(result.get("trees_cleared", 0))
 		total_biomass += float(result.get("biomass_lost", 0.0))
 		touched.append(data)
+		_notify_new_plant_history_events(data, event_start)
 		per_chunk.append({
 			"key": str((data as Object).key),
 			"coord": [(data as Object).coord.x, (data as Object).coord.y],
@@ -1684,6 +1691,32 @@ func _plant_source_provider() -> Callable:
 ## are persistent world facts; plant channels come from the generated baseline,
 ## so a neighbour cannot leak future plants into the past. The view is reused
 ## for every tick of this target's backlog and dropped on unload/replacement.
+## Publish newly committed plant mutations to every 3x3 history view that
+## can read this owner chunk. A view already beyond the event time is discarded
+## and rebuilt from the persisted journal on its next use.
+func _notify_new_plant_history_events(data: Object, start_index: int) -> void:
+	if data == null:
+		return
+	var events: Array = data.get("plant_history_events") as Array
+	if start_index < 0 or start_index > events.size():
+		return
+	for event_index in range(start_index, events.size()):
+		var event: Dictionary = (events[event_index] as Dictionary).duplicate(true)
+		for history_map in [_fauna_history_by_chunk, _ecology_history_by_chunk]:
+			for owner_key_v in (history_map as Dictionary).keys().duplicate():
+				var owner_key: String = str(owner_key_v)
+				var entry_v: Variant = (history_map as Dictionary).get(owner_key, null)
+				if not (entry_v is Dictionary):
+					continue
+				var entry: Dictionary = entry_v as Dictionary
+				var view: Object = entry.get("view", null) as Object
+				if view == null or not view.has_method("has_chunk") \
+						or not bool(view.call("has_chunk", data.coord)):
+					continue
+				if not bool(view.call("record_event", data.coord, event)):
+					(history_map as Dictionary).erase(owner_key)
+
+
 func _prepare_ecology_history(data: Object, target_cursor: float) -> Object:
 	var key: String = CoordsScript.chunk_key(data.coord)
 	var entry_v: Variant = _ecology_history_by_chunk.get(key, null)
@@ -1805,10 +1838,9 @@ func _ecology_origin_for(coord: Vector2i) -> Object:
 	elif _ecology_baseline_cache.size() > 1:
 		_touch_ecology_baseline(key)
 	var baseline: Object = baseline_v as Object
-	# Build a fresh origin: the cache stays untouched and the replay view owns
-	# every array it mutates. Terrain/corruption overlays are persistent world
-	# facts; plant channels stay at the t=0 baseline so future growth cannot
-	# leak into a historical slice.
+	# Build a t=0 origin from the deterministic generator. Later corruption
+	# and plant edits are replayed from the chunk's timestamped mutation journal;
+	# copying the current corruption array here would leak future events backward.
 	var origin: Object = ChunkDataScript.new(coord)
 	origin.tiles = (baseline.tiles as PackedByteArray).duplicate()
 	origin.plant_type = (baseline.plant_type as PackedByteArray).duplicate()
@@ -1827,7 +1859,8 @@ func _ecology_origin_for(coord: Vector2i) -> Object:
 	if live_v != null:
 		var live: Object = live_v as Object
 		origin.tiles = (live.tiles as PackedByteArray).duplicate()
-		origin.corruption = (live.corruption as PackedByteArray).duplicate()
+		origin.plant_history_events = (live.get("plant_history_events") as Array).duplicate(true)
+		origin.plant_history_next_sequence = int(live.get("plant_history_next_sequence"))
 	return origin
 
 
