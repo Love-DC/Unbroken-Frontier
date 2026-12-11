@@ -4,6 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - ".github/workflows/godot-fauna-ecology.yml"
       - "godot/scenes/dev/fauna_ecology_test.tscn"
       - "godot/scenes/dev/fauna_world_shot.tscn"
       - "godot/scenes/game/colony_world.tscn"
@@ -32,17 +33,19 @@ jobs:
   fauna-ecology:
     name: Godot 4.7.2 fauna ecology regression
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Install Godot 4.7.2
+      - name: Install Godot 4.7.2 and Xvfb
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb
           curl -fL --retry 3 \
             "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
             -o /tmp/godot.zip
@@ -104,13 +107,69 @@ jobs:
           cp "$REPORT" fauna_ecology_migration_report.json
           exit "$TEST_EXIT"
 
-      - name: Upload regression reports
+      - name: Run official-world GUI and fog-memory screenshots
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/godot-home-world-shot"
+          export XDG_DATA_HOME="$HOME/.local/share"
+          mkdir -p "$HOME" artifacts/issue82/world
+          xvfb-run -a -s "-screen 0 1600x900x24" godot \
+            --path godot --resolution 1280x720 --rendering-method gl_compatibility \
+            res://scenes/dev/fauna_world_shot.tscn -- \
+            --uf-fauna-shot-prefix="$GITHUB_WORKSPACE/artifacts/issue82/world/fauna_" \
+            --uf-head="$GITHUB_SHA"
+          for shot in fauna_world_herd.png fauna_world_herd_after_tick.png fauna_world_fog_memory.png; do
+            test -s "artifacts/issue82/world/$shot"
+          done
+          REPORT="$(find "$HOME/.local/share/godot/app_userdata" -type f -name fauna_world_shot_report.json -print -quit)"
+          if [[ -z "$REPORT" ]]; then
+            echo "Official-world GUI suite did not write fauna_world_shot_report.json"
+            exit 1
+          fi
+          cat "$REPORT"
+          cp "$REPORT" artifacts/issue82/world/fauna_world_shot_report.json
+
+      - name: Run plant, tree, streaming, save and simulation-clock regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/issue82/broad
+          run_suite() {
+            local name="$1"
+            shift
+            local home="$RUNNER_TEMP/godot-home-$name"
+            mkdir -p "$home"
+            echo "===== $name (Godot 4.7.2, HEAD $GITHUB_SHA) ====="
+            if HOME="$home" XDG_DATA_HOME="$home/.local/share" \
+              godot --headless --path godot "$@" \
+              >"artifacts/issue82/broad/$name.log" 2>&1; then
+              tail -n 30 "artifacts/issue82/broad/$name.log"
+            else
+              local code=$?
+              cat "artifacts/issue82/broad/$name.log"
+              echo "$name failed with exit code $code"
+              return "$code"
+            fi
+          }
+          run_suite plant_full res://scenes/dev/plant_ecology_test.tscn --uf-eco-mode=full
+          run_suite tree_loop res://scenes/dev/tree_loop_test.tscn
+          run_suite persistence res://scenes/dev/persistence_test.tscn
+          run_suite world_streaming res://scenes/dev/world_streaming_test.tscn
+          run_suite simulation_clock res://scenes/dev/simulation_clock_test.tscn
+          run_suite colony_exploration res://scenes/dev/colony_exploration_test.tscn -- --uf-mvp-auto
+
+      - name: Upload exact-HEAD fauna verification evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fauna-ecology-reports-${{ github.run_id }}
+          name: fauna-ecology-verification-${{ github.run_id }}
           path: |
             fauna_ecology_report.json
             fauna_ecology_persist_report.json
             fauna_ecology_migration_report.json
+            artifacts/issue82/world/**
+            artifacts/issue82/broad/**
           if-no-files-found: warn
