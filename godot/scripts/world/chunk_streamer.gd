@@ -2281,7 +2281,27 @@ func _fauna_can_enter_at_time(world_tile: Vector2i, arrival_time: float,
 			waiters[source_key] = true
 			_fauna_inbound_waiters[key] = waiters
 		return false
+	if _fauna_destination_occupied(target, world_tile, arrival_time):
+		return false
 	return true
+
+
+## Check the destination owner's own occupants before a border transfer. A
+## just-landed animal has an update timestamp 0.001s beyond its arrival slice:
+## it must not be simulated twice, but it already owns that world tile.
+func _fauna_destination_occupied(target: Object, world_tile: Vector2i,
+		arrival_time: float) -> bool:
+	for animal_v in (target.get("fauna_animals") as Array):
+		var animal: Dictionary = animal_v as Dictionary
+		if bool(animal.get("_dead", false)):
+			continue
+		if is_finite(arrival_time) and float(animal.get("updated", 0.0)) \\
+				> arrival_time + FaunaEcologyScript.TRANSFER_ARRIVAL_OFFSET + 0.0001:
+			continue
+		var pos: Array = animal.get("pos", [])
+		if pos.size() == 2 and int(pos[0]) == world_tile.x and int(pos[1]) == world_tile.y:
+			return true
+	return false
 
 
 ## True while an active source still owes history up to this destination's cursor.
