@@ -1201,8 +1201,9 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 		if not (payload.get("plant_history_events", null) is Array):
 			return false
 		var raw_events: Array = payload.get("plant_history_events", []) as Array
-		if raw_events.size() > 1_000_000:
-			return false
+		# New saves carry this journal in bounded compressed pages. Keep legacy
+		# inline arrays readable without an artificial event-count ceiling; the
+		# sequence/time/cell validation below remains strict.
 		var raw_event_sequence: Variant = _integral(payload.get("plant_history_next_sequence", null))
 		if raw_event_sequence == null or int(raw_event_sequence) < 0:
 			return false
