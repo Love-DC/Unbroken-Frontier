@@ -1749,7 +1749,6 @@ func _test_building_blocking() -> void:
 	var diagonal: Vector2i = origin + Vector2i(2, 2)
 	var id_a: String = _finish_wall(side_a, created)
 	var id_b: String = _finish_wall(side_b, created)
-	var diagonal: Vector2i = origin + Vector2i(2, 2)
 	var corner_food_seeded: bool = _seed_history_fixture_plants(
 		_controller.call("debug_ecology_chunk", origin), [diagonal])
 	_check("fauna_corner_history_food_seeded", corner_food_seeded)
@@ -1798,35 +1797,38 @@ func _test_cross_chunk_movement() -> void:
 	if not east_active:
 		return
 	await _prepare_clear_chunk()
-	var destination_fixture_tile: Vector2i = origin + Vector2i(33, 16)
-	_controller.call("debug_clear_fauna", destination_fixture_tile)
-	# Clearing an uninitialized record alone is not a persisted zero population:
-	# first observation correctly recreates the deterministic baseline. This
-	# movement fixture intentionally needs an empty, already-simulated target.
-	_controller.call("debug_set_fauna_cursor", destination_fixture_tile,
-		float(_controller.call("simulation_time")))
 	var border_tile := Vector2i(origin.x + 31, origin.y + 16)
 	var across_tile: Vector2i = border_tile + Vector2i(1, 0)
-	# Make the border cell and the cell across it walkable land, and put the food
-	# beyond the line so the animal has a reason to cross.
 	_set_terrain(border_tile, PlantTypesScript.TERRAIN_GRASS)
 	_set_terrain(across_tile, PlantTypesScript.TERRAIN_GRASS)
-	# Food four tiles inside the neighbour: one bite away would be eaten from the
-	# border without moving, and the point of this check is the crossing step.
-	var food_tile: Vector2i = across_tile + Vector2i(3, 0)
-	# The neighbour chunk has its own baseline plants. Strip the corridor it can
-	# reach, otherwise the animal simply grazes across the line from where it
-	# stands and never has a reason to put a foot on the other side -- the check
-	# would pass for the wrong reason.
-	var strip_min: Vector2i = across_tile + Vector2i(-1, -7)
-	var strip_max: Vector2i = food_tile + Vector2i(7, 7)
+	var west_chunk: Object = _controller.call("debug_ecology_chunk", border_tile)
+	var east: Object = _controller.call("debug_ecology_chunk", across_tile)
+	if west_chunk == null or east == null:
+		_check("cross_chunk_fixture_chunks_resolved", false)
+		return
+	var food_tile: Vector2i = _find_baseline_food_tile(east,
+		Vector2i(2, 8), Vector2i(6, 24), border_tile, 2, 6)
+	_check("cross_chunk_fixture_has_historical_food", food_tile != NO_TILE, str(food_tile))
+	if food_tile == NO_TILE:
+		return
+	_set_terrain(food_tile, PlantTypesScript.TERRAIN_GRASS)
+	var source_history_seeded: bool = _seed_history_fixture_plants(west_chunk, [])
+	var target_history_seeded: bool = _seed_history_fixture_plants(east, [food_tile])
+	_check("cross_chunk_fixture_history_seeded",
+		source_history_seeded and target_history_seeded,
+		"source=%s target=%s food=%s" % [
+			str(source_history_seeded), str(target_history_seeded), str(food_tile)])
+	var destination_fixture_tile: Vector2i = origin + Vector2i(33, 16)
+	_controller.call("debug_clear_fauna", destination_fixture_tile)
+	# This regression explicitly exercises a resident, already-simulated empty
+	# destination; first-observation baseline collision is covered separately.
+	_controller.call("debug_set_fauna_cursor", destination_fixture_tile,
+		float(_controller.call("simulation_time")))
 	var id: String = _id_for(border_tile, 51)
 	_controller.call("debug_set_animal", border_tile, id, FaunaTypesScript.HERBIVORE,
 		FaunaTypesScript.SEX_MALE, 1000.0, 90.0, 1.0)
 	await _wait_frames(2)
 	var before_total: int = (_controller.call("fauna_population") as Array).size()
-	var west_chunk: Object = _controller.call("debug_ecology_chunk", border_tile)
-	var east: Object = _controller.call("debug_ecology_chunk", across_tile)
 	var west_before: int = FaunaEcologyScript.count(west_chunk)
 	var east_before: int = FaunaEcologyScript.count(east)
 
@@ -1999,9 +2001,8 @@ func _test_cross_chunk_movement() -> void:
 		bool(gate.get("can_enter", false)) and int(gate.get("terrain", -1)) >= 0
 		and bool(gate.get("active", false)), str(gate))
 	for i in 8:
-		_controller.call("debug_strip_plants", strip_min, strip_max)
-		_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
-		var step: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		var step: Dictionary = _controller.call(
+			"debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, border_tile)
 		moved += int((step.get("stats", {}) as Dictionary).get("transfers", 0))
 		if FaunaEcologyScript.count(east) > east_before:
 			break
