@@ -1820,6 +1820,9 @@ func _test_migrant_ahead_destination() -> void:
 		target_events.append((event_v as Dictionary).duplicate(true))
 	(streamer.get("_fauna_history_by_chunk") as Dictionary).clear()
 	(streamer.get("_ecology_history_by_chunk") as Dictionary).clear()
+	var plant_view: Object = streamer.get("_plant_view") as Object
+	if plant_view != null and plant_view.has_method("apply_chunk"):
+		plant_view.call("apply_chunk", target)
 	waiters.erase(target_key)
 	terrain_cache.clear()
 	streamer.call("refresh_fauna_tile", border_tile)
