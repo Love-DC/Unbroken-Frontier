@@ -6434,17 +6434,42 @@ func debug_advance_fauna(seconds: float, all_chunks: bool = true) -> Dictionary:
 		simulation_clock.call("advance", seconds)
 	# This test driver advances the shared world clock, not an isolated fauna
 	# clock. Bring plant/tree ecology to the same timestamp first, matching the
-	# normal world tick order. Otherwise every fauna-only test manufactures a
-	# plant backlog from t=0 and can spend its entire bounded history budget
-	# rebuilding old flora instead of testing hunger, movement or transfer.
+	# normal world tick order. Otherwise fauna-only tests manufacture a plant
+	# backlog from t=0 and can spend their entire history budget rebuilding old
+	# flora instead of testing hunger, movement or transfer.
 	if _streamer.has_method("update_ecology_all"):
 		_ecology_timer = 0.0
 		_ecology_last_stats = _streamer.call("update_ecology_all", simulation_time())
 	_fauna_timer = 0.0
-	if all_chunks and _streamer.has_method("update_fauna_all"):
-		_fauna_last_stats = _streamer.call("update_fauna_all", simulation_time())
-	else:
-		_fauna_last_stats = _streamer.call("update_fauna", simulation_time())
+	# Historical plant views are intentionally bounded per pass. A test step may
+	# need several zero-time passes to finish warming a view before fauna can act.
+	# Repeat only while the fauna pass explicitly reports that history budget was
+	# deferred; each pass retains the normal per-chunk slice limit.
+	var combined: Dictionary = {}
+	var warmup_passes: int = 0
+	while warmup_passes < 64:
+		var pass_stats: Dictionary
+		if all_chunks and _streamer.has_method("update_fauna_all"):
+			pass_stats = _streamer.call("update_fauna_all", simulation_time())
+		else:
+			pass_stats = _streamer.call("update_fauna", simulation_time())
+		if combined.is_empty():
+			combined = pass_stats.duplicate(true)
+		else:
+			for field in ["slices", "fed", "biomass_eaten", "born", "died",
+					"moved", "paired", "aborted", "transfers", "capped"]:
+				if pass_stats.has(field):
+					combined[field] = combined.get(field, 0) + pass_stats[field]
+			for field in ["chunks", "backlog", "active_chunks", "animals",
+					"history_budget_deferred", "all_chunks"]:
+				if pass_stats.has(field):
+					combined[field] = pass_stats[field]
+		warmup_passes += 1
+		if int(pass_stats.get("history_budget_deferred", 0)) <= 0:
+			break
+	combined["history_warmup_passes"] = warmup_passes
+	combined["history_warmup_incomplete"] = int(combined.get("history_budget_deferred", 0)) > 0
+	_fauna_last_stats = combined
 	return {"ok": true, "world_time": simulation_time(), "stats": _fauna_last_stats.duplicate()}
 
 
