@@ -1244,7 +1244,13 @@ func _test_cross_chunk_movement() -> void:
 	if not east_active:
 		return
 	await _prepare_clear_chunk()
-	_controller.call("debug_clear_fauna", origin + Vector2i(33, 16))
+	var destination_fixture_tile: Vector2i = origin + Vector2i(33, 16)
+	_controller.call("debug_clear_fauna", destination_fixture_tile)
+	# Clearing an uninitialized record alone is not a persisted zero population:
+	# first observation correctly recreates the deterministic baseline. This
+	# movement fixture intentionally needs an empty, already-simulated target.
+	_controller.call("debug_set_fauna_cursor", destination_fixture_tile,
+		float(_controller.call("simulation_time")))
 	var border_tile := Vector2i(origin.x + 31, origin.y + 16)
 	var across_tile: Vector2i = border_tile + Vector2i(1, 0)
 	# Make the border cell and the cell across it walkable land, and put the food
