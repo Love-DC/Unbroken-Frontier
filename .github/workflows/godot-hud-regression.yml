@@ -1,9 +1,14 @@
 name: Godot HUD and Readability Regression
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]
     paths:
+      - ".github/workflows/godot-hud-regression.yml"
       - "godot/localization/unbroken_frontier.csv"
       - "godot/scenes/dev/player_hud_test.tscn"
       - "godot/scenes/dev/readability_test.tscn"
