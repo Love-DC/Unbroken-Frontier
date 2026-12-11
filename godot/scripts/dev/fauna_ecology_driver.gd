@@ -58,6 +58,7 @@ var _order: Array = []
 var _report: Dictionary = {}
 var _head: String = ""
 var _shot_prefix: String = ""
+var _active_report_path: String = REPORT_PATH
 
 ## The chunk every live test works in: the land-heaviest chunk inside the load
 ## radius, so no test depends on the fixture happening to be ocean.
@@ -90,12 +91,16 @@ func _ready() -> void:
 func _dispatch() -> void:
 	match _mode:
 		"full":
+			_active_report_path = REPORT_PATH
 			await _run_full()
 		"persist_read":
+			_active_report_path = PERSIST_REPORT_PATH
 			await _run_persist_read()
 		"migration":
+			_active_report_path = MIGRATION_REPORT_PATH
 			await _run_migration()
 		"shot":
+			_active_report_path = SHOT_REPORT_PATH
 			await _run_shot()
 		_:
 			_check("known_mode", false, _mode)
@@ -1177,6 +1182,10 @@ func _test_breeding_cycle() -> void:
 func _test_starvation_and_death() -> void:
 	await _prepare_clear_chunk()
 	var tile: Vector2i = _fixture_center()
+	# The animal must have no historical food in reach. Clearing only the live
+	# biomass arrays is insufficient: a lagged fauna pass may reconstruct the
+	# deterministic t=0 plant baseline, so journal the fixture's clear operation.
+	_record_historical_clear_area(tile, 9)
 	var id: String = _id_for(tile, 21)
 	await _wait_frames(2)
 	var placed: bool = bool(_controller.call("debug_set_animal", tile, id, FaunaTypesScript.HERBIVORE,
@@ -1227,6 +1236,9 @@ func _test_starvation_and_death() -> void:
 	# Long-term starvation ends in death, and the population does not refill.
 	await _prepare_clear_chunk()
 	_controller.call("debug_strip_plants", _fixture_min, _fixture_max)
+	# A starving animal can wander several tiles before death. The clear events
+	# keep the historical food view empty throughout its reachable search area.
+	_record_historical_clear_area(tile, 11)
 	var death_id: String = _id_for(tile, 41)
 	_controller.call("debug_set_animal", tile, death_id, FaunaTypesScript.HERBIVORE,
 		FaunaTypesScript.SEX_MALE, 1000.0, 95.0, 0.2)
@@ -2970,6 +2982,35 @@ func _prepare_clear_chunk() -> void:
 	await _wait_frames(2)
 
 
+## Record a test fixture's empty food radius in the same chronological journal
+## that historical fauna reads. This is intentionally limited to the test area;
+## the gameplay plant inventory remains owned by ChunkData.
+func _record_historical_clear_area(center: Vector2i, radius: int) -> void:
+	var now: float = float(_controller.call("simulation_time"))
+	var streamer: Object = _controller.get("_streamer") as Object
+	var start_by_chunk: Dictionary = {}
+	var data_by_chunk: Dictionary = {}
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var tile: Vector2i = center + Vector2i(dx, dy)
+			var data: Object = _controller.call("debug_ecology_chunk", tile)
+			if data == null:
+				continue
+			var key: String = CoordsScript.chunk_key(data.coord)
+			if not start_by_chunk.has(key):
+				start_by_chunk[key] = (data.get("plant_history_events") as Array).size()
+				data_by_chunk[key] = data
+			var local: Vector2i = CoordsScript.world_to_local_tile(tile)
+			var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+			var cleared: Dictionary = PlantEcologyScript.clear_patch(data, local, now)
+			if not bool(cleared.get("ok", false)):
+				data.call("record_plant_history_event", now, idx, PlantEcologyScript.HISTORY_CLEAR)
+	for key_v in start_by_chunk.keys():
+		var key: String = str(key_v)
+		if streamer != null and streamer.has_method("_notify_new_plant_history_events"):
+			streamer.call("_notify_new_plant_history_events", data_by_chunk[key], int(start_by_chunk[key]))
+
+
 ## A block of real plant biomass around a tile: animals need food to pair, and the
 ## gate reads the plant layer, so the fixture must feed them through it.
 func _seed_food_patch(center: Vector2i, radius: int, biomass: float) -> void:
@@ -3257,10 +3298,11 @@ func _autoload_ran(slot: String, tag: String, report_path: String) -> bool:
 func _check(name: String, ok: bool, detail: String = "") -> void:
 	_checks[name] = {"ok": ok, "detail": detail}
 	_order.append(name)
+	_write_report_snapshot(_active_report_path)
 	print("[%s] %s%s" % ["PASS" if ok else "FAIL", name, "" if detail == "" else "  (" + detail + ")"])
 
 
-func _finish(path: String, tag: String) -> void:
+func _write_report_snapshot(path: String) -> void:
 	var failed: int = 0
 	for name in _order:
 		if not bool((_checks[name] as Dictionary).get("ok", false)):
@@ -3269,16 +3311,20 @@ func _finish(path: String, tag: String) -> void:
 	_report["total"] = _order.size()
 	_report["failed"] = failed
 	_report["ok"] = failed == 0 and _order.size() > 0
-	var world_time: float = 0.0
 	if _controller != null and _controller.has_method("simulation_time"):
-		world_time = float(_controller.call("simulation_time"))
-	_report["world_time"] = world_time
+		_report["world_time"] = float(_controller.call("simulation_time"))
 	if _controller != null and _controller.has_method("fauna_stats"):
 		_report["fauna"] = _controller.call("fauna_stats")
 	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(_report, "  "))
 		f.close()
+
+
+func _finish(path: String, tag: String) -> void:
+	_active_report_path = path
+	_write_report_snapshot(path)
+	var failed: int = int(_report.get("failed", 0))
 	print("[%s] total=%d failed=%d ok=%s head=%s" % [tag, _order.size(), failed,
 		str(_report["ok"]), _head])
 	var exit_code: int = RegressionResultScript.finish(
