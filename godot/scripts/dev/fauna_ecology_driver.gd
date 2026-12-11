@@ -408,116 +408,176 @@ func _test_grazing_conservation() -> void:
 
 func _test_fauna_historic_plant_read() -> void:
 	await _prepare_clear_chunk()
-	var tile: Vector2i = _fixture_center()
-	var data: Object = _controller.call("debug_ecology_chunk", tile)
+	var owner_tile: Vector2i = _fixture_center()
+	var data: Object = _controller.call("debug_ecology_chunk", owner_tile)
 	var streamer: Object = _controller.get("_streamer") as Object
 	var owner_key: String = CoordsScript.chunk_key(data.coord)
-	var view: Object = streamer.call("_prepare_fauna_history", data, 0.0)
-	var shadow: Object = view.call("snapshot", data.coord)
-	var local: Vector2i = CoordsScript.world_to_local_tile(tile)
-	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
+	var baseline: Object = (streamer.get("_ecology_baseline_cache") as Dictionary).get(owner_key, null)
+	if baseline == null:
+		baseline = streamer.call("_cache_ecology_baseline", owner_key, data.coord)
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	var best_idx: int = -1
+	var best_distance: int = 999999
+	var center_local: Vector2i = CoordsScript.world_to_local_tile(owner_tile)
+	for idx in PlantEcologyScript.CELL_COUNT:
+		var species: int = int(baseline.plant_type[idx])
+		if species == PlantTypesScript.NONE:
+			continue
+		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, int(idx / CoordsScript.CHUNK_SIZE))
+		if local.x < 3 or local.x > 28 or local.y < 3 or local.y > 28:
+			continue
+		if not FaunaTypesScript.terrain_habitable(FaunaTypesScript.HERBIVORE, int(baseline.tiles[idx])):
+			continue
+		var distance: int = absi(local.x - center_local.x) + absi(local.y - center_local.y)
+		if distance < best_distance:
+			best_distance = distance
+			best_idx = idx
+	if best_idx < 0:
+		_check("fauna_temporal_fixture_has_baseline_plant", false, str(data.coord))
+		return
+
+	var tile := Vector2i(origin.x + best_idx % CoordsScript.CHUNK_SIZE,
+		origin.y + int(best_idx / CoordsScript.CHUNK_SIZE))
+	var species_id: int = int(baseline.plant_type[best_idx])
+	var maximum: float = PlantTypesScript.max_biomass(species_id)
+	var baseline_biomass: float = float(baseline.plant_biomass[best_idx])
 	var bite: float = FaunaTypesScript.bite_biomass(FaunaTypesScript.HERBIVORE)
-	var historical_biomass: float = PlantTypesScript.max_biomass(PlantTypesScript.WILD)
+	var biomass_at_forty: float = minf(maximum,
+		baseline_biomass + PlantTypesScript.regrow_rate(species_id) * 40.0)
+	var future_biomass: float = 0.25
+	var harvest_amount: float = biomass_at_forty - future_biomass
+	_check("fauna_temporal_fixture_has_historic_food",
+		baseline_biomass > 0.0 and minf(maximum,
+			baseline_biomass + PlantTypesScript.regrow_rate(species_id) * 10.0) >= bite * 2.0,
+		"species=%d biomass_t0=%.3f max=%.3f bite=%.3f" % [
+			species_id, baseline_biomass, maximum, bite])
 
-	# Give the derived history view one isolated rooted plant. The live owner
-	# deliberately contains the same species at a later biomass/time.
-	for cell_idx in PlantEcologyScript.CELL_COUNT:
-		shadow.plant_type[cell_idx] = PlantTypesScript.NONE
-		shadow.plant_biomass[cell_idx] = 0.0
-		shadow.plant_flags[cell_idx] = 0
-		shadow.plant_updated[cell_idx] = 0.0
-	shadow.plant_type[idx] = PlantTypesScript.WILD
-	shadow.plant_biomass[idx] = historical_biomass
-	shadow.plant_flags[idx] = PlantTypesScript.FLAG_ROOTS
-	shadow.plant_updated[idx] = 0.0
-	shadow.corruption[idx] = 0
-	view.call("begin_tick", MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK + 1)
-
-	var saved_animals: Array = (data.get("fauna_animals") as Array).duplicate(true)
-	var saved_fauna_cursor: float = float(data.get("fauna_next_update"))
-	var saved_plant_cursor: float = float(data.plant_next_slice)
-	var saved_type: PackedByteArray = (data.plant_type as PackedByteArray).duplicate()
-	var saved_biomass: PackedFloat32Array = (data.plant_biomass as PackedFloat32Array).duplicate()
-	var saved_flags: PackedByteArray = (data.plant_flags as PackedByteArray).duplicate()
-	var saved_updated: PackedFloat32Array = (data.plant_updated as PackedFloat32Array).duplicate()
-	var saved_corruption: PackedByteArray = (data.corruption as PackedByteArray).duplicate()
-	var saved_dirty: bool = bool(data.get("ecology_dirty"))
-	var saved_modified: bool = bool(data.get("modified"))
-	var saved_fauna_slices: int = int(streamer.get("_fauna_slices_total"))
-	var saved_fauna_born: int = int(streamer.get("_fauna_born_total"))
-	var saved_fauna_died: int = int(streamer.get("_fauna_died_total"))
-	var saved_fauna_biomass_eaten: float = float(streamer.get("_fauna_biomass_eaten_total"))
-
+	# The live plant owner already represents t=40, after a player harvest. The
+	# journal keeps that event at t=40 while fauna is deliberately replayed at
+	# t=10 and t=20. A correct result must not deduct those old bites directly
+	# from this future live projection.
 	data.call("fauna_clear")
 	data.set("fauna_next_update", 0.0)
-	data.plant_type[idx] = PlantTypesScript.WILD
-	data.plant_biomass[idx] = 10.0
-	data.plant_flags[idx] = PlantTypesScript.FLAG_ROOTS
-	data.plant_updated[idx] = 40.0
-	data.corruption[idx] = 0
+	data.plant_type[best_idx] = species_id
+	data.plant_biomass[best_idx] = future_biomass
+	data.plant_flags[best_idx] = PlantTypesScript.FLAG_ROOTS
+	data.plant_updated[best_idx] = 40.0
+	data.corruption[best_idx] = 0
 	data.plant_next_slice = 40.0
+	(data.get("plant_history_events") as Array).clear()
+	data.set("plant_history_next_sequence", 0)
+	var harvest_record: Dictionary = data.call(
+		"record_plant_history_event", 40.0, best_idx,
+		PlantEcologyScript.HISTORY_HARVEST, harvest_amount, true)
+	_check("fauna_temporal_fixture_future_harvest_recorded",
+		bool(harvest_record.get("ok", false))
+			and absf(float(data.plant_biomass[best_idx]) - future_biomass) < 0.001,
+		str(harvest_record))
+
 	var animal_id: String = _id_for(tile, 96)
 	var placed: bool = bool(_controller.call("debug_set_animal", tile, animal_id,
 		FaunaTypesScript.HERBIVORE, FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0))
 	var animal: Dictionary = _find_animal_in_chunk(data, animal_id)
 	if not animal.is_empty():
 		animal["updated"] = 0.0
-
-	var historical_read: Dictionary = streamer.call(
-		"_fauna_plant_at_at_time", tile, 10.0, data, 20.0)
+	var historical_before_bite: Dictionary = streamer.call(
+		"_fauna_plant_at_at_time", tile, 10.0, data)
 	_check("fauna_historic_read_uses_slice_time",
 		placed
-		and int(historical_read.get("species", PlantTypesScript.NONE)) == PlantTypesScript.WILD
-		and absf(float(historical_read.get("biomass", -1.0)) - historical_biomass) < 0.001
-		and absf(float(historical_read.get("biomass", 0.0)) - 10.0) > 0.001,
-		"historical=%s live_biomass=10.0" % str(historical_read))
+			and int(historical_before_bite.get("species", PlantTypesScript.NONE)) == species_id
+			and float(historical_before_bite.get("biomass", 0.0)) >= bite * 2.0
+			and absf(float(historical_before_bite.get("biomass", -1.0)) - future_biomass) > 1.0,
+		"historical=%s live_biomass=%.3f" % [str(historical_before_bite), future_biomass])
 
 	var stats: Dictionary = streamer.call("_empty_fauna_stats", 1)
 	streamer.call("_tick_fauna_chunk", data, 20.0, stats)
-	var after_two_bites: float = float(data.plant_biomass[idx])
-	_check("fauna_historic_grazing_consumes_live_biomass",
-		int(stats.get("fed", 0)) == 2
-		and absf(after_two_bites - (10.0 - bite * 2.0)) < 0.001
-		and absf(float(data.plant_updated[idx]) - 40.0) < 0.001,
-		"fed=%d biomass=%.3f updated=%.1f" % [
-			int(stats.get("fed", 0)), after_two_bites, float(data.plant_updated[idx])])
+	var events: Array = data.get("plant_history_events") as Array
+	var graze_events: Array = []
+	for event_v in events:
+		var event: Dictionary = event_v as Dictionary
+		if int(event.get("kind", 0)) == PlantEcologyScript.HISTORY_GRAZE:
+			graze_events.append(event)
+	_check("fauna_historic_grazing_records_two_ordered_bites",
+		int(stats.get("fed", 0)) == 2 and graze_events.size() == 2
+			and absf(float((graze_events[0] as Dictionary).get("time", -1.0)) - 10.0) < 0.001
+			and absf(float((graze_events[1] as Dictionary).get("time", -1.0)) - 20.0) < 0.001,
+		"fed=%d journal=%s" % [int(stats.get("fed", 0)), str(graze_events)])
+	_check("fauna_historic_bites_do_not_mutate_future_projection",
+		absf(float(data.plant_biomass[best_idx]) - future_biomass) < 0.001
+			and not bool((graze_events[0] as Dictionary).get("projection_applied", true))
+			and not bool((graze_events[1] as Dictionary).get("projection_applied", true)),
+		"live=%.3f future=%.3f" % [float(data.plant_biomass[best_idx]), future_biomass])
 
-	var extra_bite_ok: bool = bool(streamer.call("_fauna_graze_at", tile, bite, 10.0))
-	var after_extra_bite: float = float(data.plant_biomass[idx])
-	_check("fauna_graze_callback_never_backdates",
-		extra_bite_ok
-		and absf(after_extra_bite - (10.0 - bite * 3.0)) < 0.001
-		and absf(float(data.plant_updated[idx]) - 40.0) < 0.001,
-		"bite_ok=%s biomass=%.3f updated=%.1f" % [
-			str(extra_bite_ok), after_extra_bite, float(data.plant_updated[idx])])
+	# Independent chronological reference for the same plant cell: t=10 bite,
+	# grow to t=20 and bite again, grow to t=40, then commit the t=40 harvest.
+	var chronological: Object = ChunkDataScript.new(data.coord)
+	chronological.plant_type = (baseline.plant_type as PackedByteArray).duplicate()
+	chronological.plant_biomass = (baseline.plant_biomass as PackedFloat32Array).duplicate()
+	chronological.plant_flags = (baseline.plant_flags as PackedByteArray).duplicate()
+	chronological.plant_updated = (baseline.plant_updated as PackedFloat32Array).duplicate()
+	chronological.corruption = (baseline.corruption as PackedByteArray).duplicate()
+	PlantEcologyScript.catch_up_cell(chronological, best_idx, 10.0)
+	PlantEcologyScript.apply_history_event(chronological, {
+		"time": 10.0, "sequence": 1, "cell": best_idx,
+		"kind": PlantEcologyScript.HISTORY_GRAZE, "amount": bite,
+	})
+	PlantEcologyScript.catch_up_cell(chronological, best_idx, 20.0)
+	PlantEcologyScript.apply_history_event(chronological, {
+		"time": 20.0, "sequence": 2, "cell": best_idx,
+		"kind": PlantEcologyScript.HISTORY_GRAZE, "amount": bite,
+	})
+	PlantEcologyScript.catch_up_cell(chronological, best_idx, 40.0)
+	PlantEcologyScript.apply_history_event(chronological, {
+		"time": 40.0, "sequence": 3, "cell": best_idx,
+		"kind": PlantEcologyScript.HISTORY_HARVEST, "amount": harvest_amount,
+	})
+	var rebase_stats: Dictionary = streamer.call("_empty_ecology_stats")
+	streamer.call("_tick_ecology_chunk", data, 40.0, rebase_stats, 2)
+	_check("fauna_historic_rebase_completes_with_bounded_history",
+		not bool(data.call("has_unapplied_plant_history_events"))
+			and int(rebase_stats.get("history_rebased", 0)) == 1
+			and int(rebase_stats.get("history_slices", 0)) <= 2,
+		str(rebase_stats))
+	_check("fauna_historic_live_projection_matches_chronological",
+		absf(float(data.plant_biomass[best_idx])
+			- float(chronological.plant_biomass[best_idx])) < 0.01
+			and int(data.plant_type[best_idx]) == int(chronological.plant_type[best_idx])
+			and absf(float(data.plant_updated[best_idx])
+				- float(chronological.plant_updated[best_idx])) < 0.01,
+		"replayed=%.3f chronological=%.3f updated=%.2f/%.2f" % [
+			float(data.plant_biomass[best_idx]), float(chronological.plant_biomass[best_idx]),
+			float(data.plant_updated[best_idx]), float(chronological.plant_updated[best_idx])])
+	_check("fauna_historic_bites_then_harvest_preserve_single_live_plant_stock",
+		absf(float(data.plant_biomass[best_idx]) - future_biomass) < 0.01
+			and absf(float(data.plant_updated[best_idx]) - 40.0) < 0.01,
+		"biomass=%.3f updated=%.1f" % [
+			float(data.plant_biomass[best_idx]), float(data.plant_updated[best_idx])])
 
-	PlantEcologyScript.catch_up(data, 80.0)
-	var expected_growth: float = minf(PlantTypesScript.max_biomass(PlantTypesScript.WILD),
-		after_extra_bite + PlantTypesScript.regrow_rate(PlantTypesScript.WILD) * 40.0)
-	_check("fauna_grazing_does_not_double_grow",
-		absf(float(data.plant_biomass[idx]) - expected_growth) < 0.001
-		and absf(float(data.plant_updated[idx]) - 80.0) < 0.001,
-		"biomass=%.3f expected=%.3f updated=%.1f" % [
-			float(data.plant_biomass[idx]), expected_growth, float(data.plant_updated[idx])])
+	# The event journal must persist and decode as a single ecology state. The
+	# replay of the saved journal at t=40 must agree with the live projection.
+	var serialized: Dictionary = data.call("serialize_ecology")
+	var decoded: Object = ChunkDataScript.new(data.coord)
+	var decoded_ok: bool = bool(decoded.call(
+		"deserialize_ecology", serialized, false, 40.0, 0, false, data.coord))
+	_check("fauna_plant_history_journal_survives_serialization",
+		decoded_ok and not bool(decoded.call("has_unapplied_plant_history_events"))
+			and (decoded.get("plant_history_events") as Array).size() == events.size(),
+		"decoded=%s events=%d/%d" % [
+			str(decoded_ok), (decoded.get("plant_history_events") as Array).size(), events.size()])
 
-	# Restore every live channel; this test must not leak fixture changes into
-	# subsequent persistence or slot-isolation checks.
-	data.set("fauna_animals", saved_animals)
-	data.set("fauna_next_update", saved_fauna_cursor)
-	data.plant_type = saved_type
-	data.plant_biomass = saved_biomass
-	data.plant_flags = saved_flags
-	data.plant_updated = saved_updated
-	data.corruption = saved_corruption
-	data.plant_next_slice = saved_plant_cursor
-	data.set("ecology_dirty", saved_dirty)
-	data.set("modified", saved_modified)
-	streamer.set("_fauna_slices_total", saved_fauna_slices)
-	streamer.set("_fauna_born_total", saved_fauna_born)
-	streamer.set("_fauna_died_total", saved_fauna_died)
-	streamer.set("_fauna_biomass_eaten_total", saved_fauna_biomass_eaten)
+	# Build a new history view from the journal and prove that t=10 still contains
+	# the first bite and t=40 contains the future harvest, independent of load order.
 	(streamer.get("_fauna_history_by_chunk") as Dictionary).erase(owner_key)
-	streamer.call("refresh_plant_tile", tile)
+	var reloaded_view: Object = streamer.call("_prepare_fauna_history", decoded, 0.0)
+	var at_ten: Dictionary = reloaded_view.call("cell_at", tile, 10.0)
+	var at_forty: Dictionary = reloaded_view.call("cell_at", tile, 40.0)
+	_check("fauna_plant_history_replay_keeps_past_and_future_events",
+		int(at_ten.get("species", PlantTypesScript.NONE)) == species_id
+			and float(at_ten.get("biomass", 0.0)) > future_biomass + bite
+			and absf(float(at_forty.get("biomass", -1.0)) - future_biomass) < 0.01,
+		"t10=%s t40=%s" % [str(at_ten), str(at_forty)])
+
+
 
 
 # --------------------------------------------------------------------------
