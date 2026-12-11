@@ -416,7 +416,7 @@ func _test_grazing_conservation() -> void:
 	plant_owner.plant_next_slice = graze_start
 	plant_owner.plant_updated[plant_idx] = graze_start + FaunaEcologyScript.SLICE_SECONDS
 	var before: float = _plant_biomass(plant_tile)
-	var result: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+	var result: Dictionary = _controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, plant_tile)
 	var after: float = _plant_biomass(plant_tile)
 	var stats: Dictionary = result.get("stats", {}) as Dictionary
 	var eaten: float = float(stats.get("biomass_eaten", 0.0))
@@ -450,7 +450,7 @@ func _test_grazing_conservation() -> void:
 	plant_owner.plant_next_slice = reject_start
 	plant_owner.plant_updated[plant_idx] = reject_start + FaunaEcologyScript.SLICE_SECONDS
 	var empty_before: float = _plant_biomass(plant_tile)
-	var drained: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+	var drained: Dictionary = _controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, plant_tile)
 	_check("graze_refuses_cell_below_one_bite",
 		absf(_plant_biomass(plant_tile) - empty_before) < 0.001
 		and float((drained.get("stats", {}) as Dictionary).get("biomass_eaten", 0.0)) >= 0.0,
@@ -1223,7 +1223,7 @@ func _test_breeding_cycle() -> void:
 		FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0)
 	await _wait_frames(2)
 	var before_ids: Array = _population_ids(_fixture_chunk)
-	var paired: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+	var paired: Dictionary = _controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, tile)
 	_check("breeding_pairs_male_and_female",
 		int((paired.get("stats", {}) as Dictionary).get("paired", 0)) >= 1,
 		"paired=%d" % int((paired.get("stats", {}) as Dictionary).get("paired", 0)))
@@ -1238,8 +1238,8 @@ func _test_breeding_cycle() -> void:
 		"%s <-> %s" % [str(male.get("partner", "")), str(female.get("partner", ""))])
 
 	# A cycle is a real elapsed period, not a timer: nothing may be born early.
-	var early: Dictionary = _controller.call("debug_advance_fauna",
-		FaunaTypesScript.gestation(FaunaTypesScript.HERBIVORE) * 0.5, true)
+	var early: Dictionary = _controller.call("debug_advance_fauna_chunk",
+		FaunaTypesScript.gestation(FaunaTypesScript.HERBIVORE) * 0.5, origin)
 	_check("breeding_no_birth_before_cycle",
 		int((early.get("stats", {}) as Dictionary).get("born", 0)) == 0
 		and _population_ids(_fixture_chunk).size() == before_ids.size(),
@@ -1249,7 +1249,7 @@ func _test_breeding_cycle() -> void:
 	var born: int = 0
 	for i in 30:
 		_seed_food_patch(origin, 5, 22.0)
-		var step: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		var step: Dictionary = _controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, tile)
 		var local_born: int = int((step.get("stats", {}) as Dictionary).get("born", 0))
 		born += local_born
 		if _population_ids(_fixture_chunk).size() > before_ids.size():
@@ -1298,7 +1298,7 @@ func _test_starvation_and_death() -> void:
 	var starvation_chunk: Object = _controller.call("debug_ecology_chunk", tile)
 	var fauna_cursor_before: float = float(starvation_chunk.get("fauna_next_update"))
 	var hunger_before: float = float((_controller.call("fauna_info", tile) as Dictionary).get("hunger", -1.0))
-	var starved: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS * 3.0, true)
+	var starved: Dictionary = _controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS * 3.0, tile)
 	var starved_stats: Dictionary = starved.get("stats", {}) as Dictionary
 	var fauna_cursor_after: float = float(starvation_chunk.get("fauna_next_update"))
 	_check("fauna_debug_driver_advances_each_elapsed_slice",
@@ -1328,12 +1328,12 @@ func _test_starvation_and_death() -> void:
 	await _wait_frames(2)
 	var pair_male: String = _id_for(male_tile, 31)
 	var pair_female: String = _id_for(tile, 32)
-	_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+	_controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, tile)
 	var aborted: bool = false
 	var phase_seen: String = ""
 	for i in 12:
 		_controller.call("debug_strip_plants", _fixture_min, _fixture_max)
-		_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		_controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, tile)
 		var m: Dictionary = _controller.call("fauna_lookup", pair_male)
 		var f: Dictionary = _controller.call("fauna_lookup", pair_female)
 		phase_seen = "%d/%d" % [int(m.get("phase", -1)), int(f.get("phase", -1))]
@@ -1359,7 +1359,7 @@ func _test_starvation_and_death() -> void:
 	var died: int = 0
 	var target_removed: bool = false
 	for i in 40:
-		var step: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		var step: Dictionary = _controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, tile)
 		died += int((step.get("stats", {}) as Dictionary).get("died", 0))
 		# Other baseline animals can die first; this regression follows the
 		# specific starving individual rather than stopping on an unrelated death.
@@ -1374,7 +1374,7 @@ func _test_starvation_and_death() -> void:
 	# Simulating again must not recreate this stable identity. Other legitimate
 	# individuals can enter the same chunk, so chunk population is not the oracle.
 	for i in 5:
-		_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		_controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, tile)
 	var death_chunk: Object = _controller.call("debug_ecology_chunk", tile)
 	_check("dead_population_does_not_refill",
 		_controller.call("fauna_lookup", death_id).is_empty()
