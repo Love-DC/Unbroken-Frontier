@@ -41,6 +41,8 @@ const GENERATOR_VERSION: int = 1
 ## grazing and a one-tile step look continuous in play, and long enough that the
 ## per-tick budget covers the whole active area instead of needing a per-frame AI.
 const SLICE_SECONDS: float = 10.0
+## A transferred animal occupies its destination immediately, but resumes AI on the next slice.
+const TRANSFER_ARRIVAL_OFFSET: float = 0.001
 ## Per-chunk slices one tick may run. Two slices per tick is the shipped bound;
 ## the tests use the same number, so "bounded" is measured, not asserted.
 const MAX_SLICES_PER_TICK: int = 2
@@ -975,8 +977,10 @@ static func _occupied(data: Object, tile: Vector2i, except_id: String, slice_tim
 		var animal: Dictionary = animal_v as Dictionary
 		if bool(animal.get("_dead", false)):
 			continue
-		# Same-slice occupants count; a future-arriving migrant does not.
-		if float(animal.get("updated", 0.0)) > slice_time + 0.0001:
+		# A migrant is not simulated again on its arrival slice, but its cell is
+		# occupied from that slice onward. Only arrivals from a later slice are
+		# ignored by this historical occupancy query.
+		if float(animal.get("updated", 0.0)) > slice_time + TRANSFER_ARRIVAL_OFFSET + 0.0001:
 			continue
 		if str(animal.get("id", "")) == except_id:
 			continue
