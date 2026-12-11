@@ -828,8 +828,8 @@ func _test_history_event_cursor_order() -> void:
 	var best_idx: int = -1
 	var bite: float = FaunaTypesScript.bite_biomass(FaunaTypesScript.HERBIVORE)
 	for idx in PlantEcologyScript.CELL_COUNT:
-		if int(baseline.plant_type[idx]) != PlantTypesScript.NONE \\
-				and int(baseline.corruption[idx]) == 0 \\
+		if int(baseline.plant_type[idx]) != PlantTypesScript.NONE \
+				and int(baseline.corruption[idx]) == 0 \
 				and float(baseline.plant_biomass[idx]) >= bite * 2.0:
 			best_idx = idx
 			break
