@@ -1849,9 +1849,9 @@ func _prepare_fauna_history(data: Object, target_cursor: float) -> Object:
 	return view
 
 
-## A cell at fauna slice time. Read live state only when neither the chunk's
-## plant cursor nor this cell's own recovery timestamp is later than the fauna
-## slice. Otherwise use the owner's replay view, which cannot expose future growth.
+## A cell at fauna slice time. Use the live projection only when its plant cursor
+## has reached the required spread boundary and neither the cursor nor this cell's
+## recovery timestamp is in the future. Otherwise use the owner's historical replay.
 func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		owner_data: Object) -> Dictionary:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
@@ -2246,8 +2246,8 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 	var required_plant_cursor: float = floor(
 		slice_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 	var live_plant_cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
-	var projection_is_current: bool = live_plant_cursor + 0.0001 >= required_plant_cursor\
-		and live_plant_cursor <= slice_time + 0.0001\
+	var projection_is_current: bool = live_plant_cursor + 0.0001 >= required_plant_cursor \
+		and live_plant_cursor <= slice_time + 0.0001 \
 		and float(data.plant_updated[idx]) <= slice_time + 0.0001
 	var event_result: Dictionary = data.call(
 		"record_plant_history_event", slice_time, idx,
@@ -2258,7 +2258,7 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 	_notify_new_plant_history_events(data, (data.get("plant_history_events") as Array).size() - 1)
 
 	# When the live cell is at this time, commit the same event to its one
-	# authoritative projection immediately. If the plant cursor is ahead, leave
+	# When the live projection has processed this time's preceding spread, commit
 	# the live arrays untouched and let the bounded history rebase fold this
 	# event and all earlier/later mutations into the current projection.
 	if projection_is_current:
