@@ -1279,6 +1279,59 @@ func _test_cross_chunk_movement() -> void:
 	var arrival_time: float = float(_controller.call("simulation_time"))
 	var streamer: Object = _controller.get("_streamer") as Object
 
+	# A same-slice migrant is not processed twice, but it still consumes the
+	# destination's population capacity. Otherwise a native pair can begin a
+	# birth while the migrant is present and push the record over its hard cap.
+	var cap_probe: Object = ChunkDataScript.new(east_chunk)
+	var cap_origin: Vector2i = CoordsScript.chunk_to_world_origin(east_chunk)
+	var cap_first: Dictionary = {}
+	for cap_index in FaunaTypesScript.MAX_ANIMALS_PER_CHUNK - 1:
+		var cap_tile: Vector2i = cap_origin + Vector2i(cap_index + 1, 1)
+		var cap_animal: Dictionary = {
+			"id": _id_for(cap_tile, 700 + cap_index),
+			"species": FaunaTypesScript.HERBIVORE,
+			"sex": FaunaTypesScript.SEX_MALE if cap_index % 2 == 0 else FaunaTypesScript.SEX_FEMALE,
+			"age": 1000.0,
+			"pos": [cap_tile.x, cap_tile.y],
+			"hunger": 0.0,
+			"condition": 1.0,
+			"phase": FaunaTypesScript.PHASE_IDLE,
+			"breed_started": 0.0,
+			"partner": "",
+			"cooldown_until": 0.0,
+			"updated": arrival_time if cap_index == 0 else maxf(0.0,
+				arrival_time - FaunaEcologyScript.SLICE_SECONDS),
+		}
+		cap_probe.fauna_animals.append(cap_animal)
+		if cap_index == 0:
+			cap_first = cap_animal
+	var incoming_tile: Vector2i = cap_origin + Vector2i(30, 30)
+	cap_probe.fauna_animals.append({
+		"id": _id_for(incoming_tile, 799),
+		"species": FaunaTypesScript.HERBIVORE,
+		"sex": FaunaTypesScript.SEX_MALE,
+		"age": 1000.0,
+		"pos": [incoming_tile.x, incoming_tile.y],
+		"hunger": 0.0,
+		"condition": 1.0,
+		"phase": FaunaTypesScript.PHASE_IDLE,
+		"breed_started": 0.0,
+		"partner": "",
+		"cooldown_until": 0.0,
+		"updated": arrival_time + FaunaEcologyScript.TRANSFER_ARRIVAL_OFFSET,
+	})
+	var cap_count_at_arrival: int = FaunaEcologyScript._count_at(cap_probe, arrival_time)
+	var cap_pair_stats: Dictionary = {"paired": 0}
+	FaunaEcologyScript._try_pair(cap_probe, cap_first, arrival_time,
+		{"plant_at": Callable(self, "_ctx_full_food")}, cap_pair_stats)
+	_check("cross_chunk_arrival_counts_toward_same_slice_cap",
+		cap_count_at_arrival == FaunaTypesScript.MAX_ANIMALS_PER_CHUNK
+			and int(cap_pair_stats.get("paired", 0)) == 0
+			and int(cap_first.get("phase", -1)) == FaunaTypesScript.PHASE_IDLE
+			and str(cap_first.get("partner", "")) == "",
+		"count=%d cap=%d paired=%d" % [cap_count_at_arrival,
+			FaunaTypesScript.MAX_ANIMALS_PER_CHUNK, int(cap_pair_stats.get("paired", 0))])
+
 	# The movement gate sees an uninitialized destination as empty. Landing
 	# initializes its deterministic baseline, so the final transaction must
 	# recheck the arrival tile against that newly created native population.
