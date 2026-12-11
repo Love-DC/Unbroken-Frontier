@@ -373,7 +373,7 @@ func _refresh_time_controls() -> void:
 	if _controller == null:
 		_time_controls_panel.visible = false
 		return
-	var modal_open: bool = _context_menu_open or _guide_open or _help_open \\
+	var modal_open: bool = _context_menu_open or _guide_open or _help_open \
 		or _renaming or _roster_open
 	_time_controls_panel.visible = not modal_open
 	if _time_controls_panel.visible:
