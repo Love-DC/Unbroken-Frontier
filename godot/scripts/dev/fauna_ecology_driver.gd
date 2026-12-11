@@ -1660,6 +1660,11 @@ func _test_migrant_ahead_destination() -> void:
 	var saved_target_sequence: int = int(target.get("plant_history_next_sequence"))
 
 	_controller.call("debug_strip_plants", target_origin, target_origin + Vector2i(31, 31))
+	# Keep the stripped neighbour projection aligned to the synthetic t=0 clock;
+	# otherwise old wall-clock per-cell timestamps would force historical reads
+	# back to generated baseline cells which this fixture intentionally cleared.
+	for idx in PlantEcologyScript.CELL_COUNT:
+		target.plant_updated[idx] = 0.0
 	# The source chunk's live plants were cleared by the fixture setup. A rebuilt
 	# history view starts from the generated t=0 baseline, so clear that same
 	# reachable area in the single persisted event journal as well.
