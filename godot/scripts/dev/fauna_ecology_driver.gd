@@ -1346,6 +1346,20 @@ func _test_cross_chunk_movement() -> void:
 		var baseline_pos: Vector2i = FaunaEcologyScript._pos_of(baseline_animal)
 		east.call("fauna_clear")
 		east.set("fauna_next_update", -1.0)
+		var baseline_gate_open: bool = bool(streamer.call(
+			"_fauna_can_enter_at_time", baseline_pos, arrival_time, _fixture_chunk))
+		_check("cross_chunk_uninitialized_baseline_blocks_entry_at_gate",
+			not baseline_gate_open
+				and FaunaEcologyScript.is_simulated(east)
+				and FaunaEcologyScript.count(east) == baseline_collision_count
+				and FaunaEcologyScript._occupied(east, baseline_pos, "incoming", arrival_time),
+			"gate=%s count=%d expected=%d tile=%s" % [
+				str(baseline_gate_open), FaunaEcologyScript.count(east),
+				baseline_collision_count, str(baseline_pos)])
+		# Restore the empty, never-simulated target so the final landing guard is
+		# exercised independently of the early movement gate.
+		east.call("fauna_clear")
+		east.set("fauna_next_update", -1.0)
 		var baseline_migrant_id: String = _id_for(baseline_pos, 511)
 		var baseline_migrant: Dictionary = {
 			"id": baseline_migrant_id,
