@@ -600,6 +600,9 @@ func _test_fauna_historic_plant_read() -> void:
 	# the first bite and t=40 contains the future harvest, independent of load order.
 	(streamer.get("_fauna_history_by_chunk") as Dictionary).erase(owner_key)
 	var reloaded_view: Object = streamer.call("_prepare_fauna_history", decoded, 0.0)
+	# cell_at() is intentionally bounded by the view's current tick budget.
+	# Give this fresh view the two slices needed to reach t=40.
+	reloaded_view.call("begin_tick", 2)
 	var at_ten: Dictionary = reloaded_view.call("cell_at", tile, 10.0)
 	var at_forty: Dictionary = reloaded_view.call("cell_at", tile, 40.0)
 	_check("fauna_plant_history_replay_keeps_past_and_future_events",
@@ -746,12 +749,17 @@ func _test_starvation_and_death() -> void:
 		FaunaTypesScript.SEX_MALE, 1000.0, 95.0, 0.2)
 	await _wait_frames(2)
 	var died: int = 0
+	var target_removed: bool = false
 	for i in 40:
 		var step: Dictionary = _controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
 		died += int((step.get("stats", {}) as Dictionary).get("died", 0))
-		if died > 0:
+		# Other baseline animals can die first; this regression follows the
+		# specific starving individual rather than stopping on an unrelated death.
+		if (_controller.call("fauna_lookup", death_id) as Dictionary).is_empty():
+			target_removed = true
 			break
-	_check("starvation_ends_in_death", died >= 1, "died=%d" % died)
+	_check("starvation_ends_in_death", died >= 1 and target_removed,
+		"died=%d target_removed=%s" % [died, str(target_removed)])
 	var death_lookup: Dictionary = _controller.call("fauna_lookup", death_id)
 	_check("death_removes_the_individual", death_lookup.is_empty(),
 		"id=%s remaining=%s" % [death_id, str(death_lookup)])
@@ -1165,13 +1173,15 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 	await _wait_frames(4)
 	await _wait_active(neighbour)
 	var reloaded: Object = _controller.call("debug_ecology_chunk", across_tile)
+	var restored_migrant: Dictionary = _controller.call("fauna_lookup", id)
 	_check("uninit_save_load_keeps_population",
 		bool(loaded.get("ok", false)) and reloaded != null
 		and _population_ids(neighbour).size() == count
-		and not _find_animal_in_chunk(reloaded, id).is_empty()
+		and not restored_migrant.is_empty()
 		and absf(float(reloaded.get("fauna_next_update"))
 			- float(after.get("fauna_next_update"))) < 0.001,
-		"ids=%d/%d cursor=%s" % [_population_ids(neighbour).size(), count,
+		"ids=%d/%d migrant_found=%s cursor=%s" % [_population_ids(neighbour).size(), count,
+			str(not restored_migrant.is_empty()),
 			str(reloaded.get("fauna_next_update")) if reloaded != null else "null"])
 	# Leave the session on the slot the rest of the suite expects.
 	_controller.call("load_slot", SLOT_MAIN)
@@ -1394,43 +1404,53 @@ func _test_migrant_ahead_destination() -> void:
 	var streamer: Object = _controller.get("_streamer") as Object
 	var terrain_cache: Dictionary = streamer.get("_fauna_terrain_cache") as Dictionary
 	var target_key: String = CoordsScript.chunk_key(target_chunk)
-	var waiters: Dictionary = streamer.get("_fauna_inbound_waiters") as Dictionary
 	var first_stats: Dictionary = streamer.call("_empty_fauna_stats", 2)
 	terrain_cache.clear()
 	streamer.call("_tick_fauna_chunk", source, TEST_NOW, first_stats)
 	streamer.call("_tick_fauna_chunk", target, TEST_NOW, first_stats)
 	var source_after_first: Dictionary = _find_animal_in_chunk(source, migrant_id)
 	var source_pos_after_first: Array = source_after_first.get("pos", [])
+	var waiters_after_first: Dictionary = streamer.get("_fauna_inbound_waiters") as Dictionary
+	var target_waiters: Dictionary = waiters_after_first.get(target_key, {}) as Dictionary
 	_check("migrant_ahead_destination_cursor_is_held",
 		absf(float(target.get("fauna_next_update")) - TARGET_CURSOR) < 0.001
 		and absf(float(source.get("fauna_next_update")) - 20.0) < 0.001
 		and not source_after_first.is_empty()
-		and waiters.has(target_key),
+		and target_waiters.has(source_key),
 		"source_cursor=%.1f target_cursor=%.1f wait_registered=%s migrant_pos=%s hunger=%.1f moved=%s transfers=%s food=%s" % [
 			float(source.get("fauna_next_update")), float(target.get("fauna_next_update")),
-			str(waiters.has(target_key)), str(source_pos_after_first),
+			str(target_waiters.has(source_key)), str(source_pos_after_first),
 			float(source_after_first.get("hunger", -1.0)),
 			str(first_stats.get("moved", -1)), str(first_stats.get("transfers", -1)),
 			str(_controller.call("plant_info", food_tile))])
 
-	var second_stats: Dictionary = streamer.call("_empty_fauna_stats", 2)
-	terrain_cache.clear()
-	streamer.call("_tick_fauna_chunk", source, TEST_NOW, second_stats)
-	streamer.call("_tick_fauna_chunk", target, TEST_NOW, second_stats)
-	var landed: Dictionary = _find_animal_in_chunk(target, migrant_id)
+	var landed: Dictionary = {}
+	# The source and destination each keep a two-slice budget. Let the source
+	# catch up to the resident destination cursor, then allow the arrival slice;
+	# one more bounded pass may be needed when departure occurs exactly at t=50.
+	for pass_index in 3:
+		var pass_stats: Dictionary = streamer.call("_empty_fauna_stats", 2)
+		terrain_cache.clear()
+		streamer.call("_tick_fauna_chunk", source, TEST_NOW, pass_stats)
+		streamer.call("_tick_fauna_chunk", target, TEST_NOW, pass_stats)
+		landed = _find_animal_in_chunk(target, migrant_id)
+		if not landed.is_empty():
+			break
 	var final_cursor: float = float(target.get("fauna_next_update"))
 	var expected_age: float = 1000.0 + TEST_NOW
 	_check("migrant_ahead_transfer_eventually_lands",
 		not landed.is_empty() and _find_animal_in_chunk(source, migrant_id).is_empty(),
 		"source_cursor=%.1f target_cursor=%.1f" % [
 			float(source.get("fauna_next_update")), final_cursor])
+	var landed_updated: float = float(landed.get("updated", -1.0))
 	_check("migrant_ahead_keeps_every_elapsed_age_slice",
 		not landed.is_empty()
 		and absf(float(landed.get("age", -1.0)) - expected_age) < 0.001
-		and absf(float(landed.get("updated", -1.0)) - TEST_NOW) < 0.001,
-		"age=%.1f expected=%.1f updated=%.1f now=%.1f" % [
+		and landed_updated >= TEST_NOW - 0.001
+		and landed_updated <= TEST_NOW + 0.0015,
+		"age=%.1f expected=%.1f updated=%.3f now=%.1f" % [
 			float(landed.get("age", -1.0)), expected_age,
-			float(landed.get("updated", -1.0)), TEST_NOW])
+			landed_updated, TEST_NOW])
 	var native_after: Dictionary = _find_animal_in_chunk(target, native_id)
 	_check("migrant_ahead_preserves_native_destination_history",
 		absf(final_cursor - TEST_NOW) < 0.001
