@@ -28,6 +28,12 @@ const CELL_COUNT: int = CHUNK_SIZE * CHUNK_SIZE
 ## version must decode as a whole; an absent one means "written before the plant
 ## layer existed" and the baseline is rebuilt deterministically.
 const SCHEMA_VERSION: int = 1
+## Temporal mutation operation ids persisted in ChunkData ecology payloads.
+## They are changes to the single plant ledger, not independent biomass stores.
+const HISTORY_GRAZE: int = 1
+const HISTORY_HARVEST: int = 2
+const HISTORY_CLEAR: int = 3
+const HISTORY_CORRUPTION: int = 4
 ## Version of the *distribution* algorithm. Kept apart from the schema so a
 ## tuning change cannot be mistaken for a format change -- but a mismatch is
 ## still refused instead of silently reshaping an existing world.
@@ -186,6 +192,49 @@ static func _wipe(data: Object, idx: int) -> void:
 	data.plant_biomass[idx] = 0.0
 	data.plant_flags[idx] = 0
 	data.plant_updated[idx] = 0.0
+
+
+## Store a chronological world mutation on the owning ChunkData. The journal
+## records operations; PlantHistoryView replays them over the deterministic
+## baseline so there is still only one plant biomass ledger.
+static func _record_history_event(
+		data: Object, now: float, idx: int, kind: int, amount: float = 0.0) -> void:
+	if data == null or not data.has_method("record_plant_history_event"):
+		return
+	data.call("record_plant_history_event", now, idx, kind, amount)
+
+
+## Apply one already-validated journal operation to a historical projection.
+## This deliberately does not write another event.
+static func apply_history_event(data: Object, event: Dictionary) -> bool:
+	if data == null:
+		return false
+	var idx: int = int(event.get("cell", -1))
+	if idx < 0 or idx >= CELL_COUNT:
+		return false
+	var time: float = float(event.get("time", -1.0))
+	var kind: int = int(event.get("kind", 0))
+	var amount: float = float(event.get("amount", 0.0))
+	if not is_finite(time) or time < 0.0:
+		return false
+	match kind:
+		HISTORY_GRAZE, HISTORY_HARVEST:
+			if int(data.corruption[idx]) != 0 or int(data.plant_type[idx]) == TypesScript.NONE:
+				return false
+			if not is_finite(amount) or amount <= 0.0:
+				return false
+			data.plant_biomass[idx] = maxf(0.0, float(data.plant_biomass[idx]) - amount)
+			data.plant_flags[idx] = int(data.plant_flags[idx]) | TypesScript.FLAG_ROOTS
+			data.plant_updated[idx] = time
+		HISTORY_CLEAR:
+			_wipe(data, idx)
+		HISTORY_CORRUPTION:
+			_wipe(data, idx)
+			data.corruption[idx] = 1
+		_:
+			return false
+	data.ecology_dirty = true
+	return true
 
 
 ## --- growth ---------------------------------------------------------------
@@ -497,6 +546,7 @@ static func commit_harvest(data: Object, plan: Dictionary) -> Dictionary:
 	data.plant_updated[idx] = float(plan.get("now", 0.0))
 	data.modified = true
 	data.ecology_dirty = true
+	_record_history_event(data, float(plan.get("now", 0.0)), idx, HISTORY_HARVEST, taken)
 	return {
 		"ok": true,
 		"species": species,
@@ -539,7 +589,7 @@ static func harvest(data: Object, local: Vector2i, amount: float, now: float, it
 
 ## Uproot a patch: biomass, roots and the local ability to recover all go away.
 ## Unlike a harvest, this destroys the plant without any item output.
-static func clear_patch(data: Object, local: Vector2i) -> Dictionary:
+static func clear_patch(data: Object, local: Vector2i, now: float = -1.0) -> Dictionary:
 	var idx: int = cell_index(local)
 	if idx < 0:
 		return {"ok": false, "reason": "out of range"}
@@ -552,13 +602,15 @@ static func clear_patch(data: Object, local: Vector2i) -> Dictionary:
 	_wipe(data, idx)
 	data.modified = true
 	data.ecology_dirty = true
+	if is_finite(now) and now >= 0.0:
+		_record_history_event(data, now, idx, HISTORY_CLEAR)
 	return {"ok": true, "species": species, "biomass_lost": lost}
 
 
 ## Apply corruption over a square radius, clearing plants in the SAME call.
 ## One atomic state change, because a world where the corruption marker exists
 ## but the plants are still there would contradict the rule the player sees.
-static func apply_corruption(data: Object, center: Vector2i, radius: int) -> Dictionary:
+static func apply_corruption(data: Object, center: Vector2i, radius: int, now: float = -1.0) -> Dictionary:
 	var cleared: int = 0
 	var trees_cleared: int = 0
 	var cells: int = 0
@@ -574,7 +626,10 @@ static func apply_corruption(data: Object, center: Vector2i, radius: int) -> Dic
 				biomass_lost += float(data.plant_biomass[idx])
 				_wipe(data, idx)
 				cleared += 1
+			var was_corrupted: bool = int(data.corruption[idx]) != 0
 			data.corruption[idx] = 1
+			if not was_corrupted and is_finite(now) and now >= 0.0:
+				_record_history_event(data, now, idx, HISTORY_CORRUPTION)
 			# Same rule as plants: a corrupted cell can hold no tree, and a
 			# cleared tree leaves no roots to recover after the event.
 			if data.get("tree_id") != null and TreeEcologyScript.clear_for_corruption(data, idx):
