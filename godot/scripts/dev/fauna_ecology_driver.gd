@@ -1988,19 +1988,17 @@ func _test_cross_chunk_movement() -> void:
 	east.set("fauna_next_update", saved_east_cursor)
 	east.set("ecology_dirty", saved_east_dirty)
 	streamer.call("refresh_fauna_tile", across_tile)
-	# A never-simulated destination creates its native baseline before the
-	# migrant lands. Account for that deterministic increase separately.
-	var expected_native_baseline: int = 0
-	if not FaunaEcologyScript.is_simulated(east):
-		var baseline_probe: Object = ChunkDataScript.new(east_chunk)
-		baseline_probe.tiles = east.tiles.duplicate()
-		baseline_probe.corruption = east.corruption.duplicate()
-		expected_native_baseline = FaunaEcologyScript.baseline_animals(
-			baseline_probe, CoordsScript.SEED)
 	var moved: int = 0
-	# The real gate must be open before the crossing is even attempted: walkable
-	# land, a resident neighbour and room in it. This is the same Callable the
-	# movement step consults, so a pass here and a pass below cannot disagree.
+	# The real gate must be open before the crossing is even attempted: this
+	# fixture intentionally uses a resident, already-simulated empty destination.
+	# First-observation native population and occupied-tile rejection are covered
+	# by the dedicated cases above, so do not restore an ambient baseline animal
+	# into the cell this migration test is supposed to enter.
+	east.call("fauna_clear")
+	east.set("fauna_next_update", arrival_time)
+	east.set("ecology_dirty", true)
+	east.set("modified", true)
+	streamer.call("refresh_fauna_tile", across_tile)
 	var gate: Dictionary = _controller.call("debug_fauna_probe", across_tile)
 	_check("cross_chunk_gate_open",
 		bool(gate.get("can_enter", false)) and int(gate.get("terrain", -1)) >= 0
@@ -2087,13 +2085,6 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 	var across_tile: Vector2i = NO_TILE
 	var food_tile: Vector2i = NO_TILE
 	var expected_baseline: int = 0
-	var source_border_idx: int = -1
-	var target_entry_idx: int = -1
-	var target_food_idx: int = -1
-	var saved_source_border_terrain: int = -1
-	var saved_target_entry_terrain: int = -1
-	var saved_target_entry_corruption: int = -1
-	var saved_target_food_terrain: int = -1
 	for row in range(0, 16):
 		var candidate_border: Vector2i = origin + Vector2i(31 if dir.x > 0 else 0, row)
 		var candidate_across: Vector2i = candidate_border + dir
@@ -2132,13 +2123,6 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 			across_tile = candidate_across
 			food_tile = candidate_food
 			expected_baseline = candidate_baseline_count
-			source_border_idx = source_idx
-			target_entry_idx = entry_idx
-			target_food_idx = food_idx
-			saved_source_border_terrain = old_source_terrain
-			saved_target_entry_terrain = old_entry_terrain
-			saved_target_entry_corruption = old_entry_corruption
-			saved_target_food_terrain = old_food_terrain
 			break
 		# Restore failed candidates so each attempt is evaluated against a stable
 		# target, not a growing set of accidental terrain edits.
