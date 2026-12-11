@@ -160,6 +160,10 @@ func snapshot(coord: Vector2i) -> Object:
 	return _chunks.get(CoordsScript.chunk_key(coord), null) as Object
 
 
+func has_chunk(coord: Vector2i) -> bool:
+	return _chunks.has(CoordsScript.chunk_key(coord))
+
+
 func _advance_one_slice() -> void:
 	if _advancing or _chunks.is_empty():
 		return
