@@ -8,6 +8,7 @@ on:
       - "godot/scenes/dev/player_hud_test.tscn"
       - "godot/scenes/dev/readability_test.tscn"
       - "godot/scripts/dev/player_hud_driver.gd"
+      - "godot/scripts/dev/colony_exploration.gd"
       - "godot/scripts/dev/readability_driver.gd"
       - "godot/scripts/ui/player_hud.gd"
       - "godot/scripts/ui/player_text.gd"
@@ -49,31 +50,55 @@ jobs:
       - name: Run HUD regression in headless mode
         run: godot --headless --path godot res://scenes/dev/player_hud_test.tscn -- --uf-hud-mode=full
 
-      - name: Run actual GUI interactions and capture screenshots
+      - name: Run 1x/2x/3x simulation behavior probes
+        run: godot --headless --path godot res://scenes/dev/player_hud_test.tscn -- --uf-hud-mode=speed_behavior
+
+      - name: Run actual GUI interactions at 1280x720
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           set -euo pipefail
-          mkdir -p artifacts/issue50
+          mkdir -p artifacts/issue02b/1280x720
           xvfb-run -a -s "-screen 0 1600x900x24" godot \
             --path godot --resolution 1280x720 --rendering-method gl_compatibility \
             res://scenes/dev/player_hud_test.tscn -- \
             --uf-hud-mode=full \
             --uf-hud-window=1280x720 \
-            --uf-hud-shot-prefix="$GITHUB_WORKSPACE/artifacts/issue50/"
+            --uf-hud-shot-prefix="$GITHUB_WORKSPACE/artifacts/issue02b/1280x720/"
           for shot in \
             issue50_automatic_work_moving.png \
             issue50_selected_before_move.png \
             issue50_manual_moving.png \
             issue50_manual_move_idle.png; do
-            test -s "artifacts/issue50/$shot"
+            test -s "artifacts/issue02b/1280x720/$shot"
           done
 
-      - name: Upload HUD screenshots
+      - name: Run responsive HUD interactions at 900x600
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/issue02b/900x600
+          xvfb-run -a -s "-screen 0 1600x900x24" godot \
+            --path godot --resolution 900x600 --rendering-method gl_compatibility \
+            res://scenes/dev/player_hud_test.tscn -- \
+            --uf-hud-mode=full \
+            --uf-hud-window=900x600 \
+            --uf-hud-shot-prefix="$GITHUB_WORKSPACE/artifacts/issue02b/900x600/"
+          for shot in \
+            issue50_automatic_work_moving.png \
+            issue50_selected_before_move.png \
+            issue50_manual_moving.png \
+            issue50_manual_move_idle.png; do
+            test -s "artifacts/issue02b/900x600/$shot"
+          done
+
+      - name: Upload HUD and time-control screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: hud-gui-evidence-${{ github.run_id }}
-          path: artifacts/issue50/*.png
+          name: hud-time-controls-evidence-${{ github.run_id }}
+          path: artifacts/issue02b/**/*.png
           if-no-files-found: warn
