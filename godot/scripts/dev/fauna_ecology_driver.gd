@@ -872,14 +872,20 @@ func _test_history_event_cursor_order() -> void:
 	PlantEcologyScript.catch_up_cell(chronological, best_idx, 10.0)
 	PlantEcologyScript.apply_history_event(chronological, later_event)
 	var expected_biomass: float = float(chronological.plant_biomass[best_idx])
+	var history_key: String = CoordsScript.chunk_key(coord)
 	var cursor_map: Dictionary = ordered_view.get("_event_cursor_by_chunk") as Dictionary
-	var cursor: int = int(cursor_map.get(CoordsScript.chunk_key(coord), -1))
+	var cursor: int = int(cursor_map.get(history_key, -1))
+	var applied_map: Dictionary = ordered_view.get("_applied_event_sequences") as Dictionary
+	var retained_applied: int = (applied_map.get(history_key, {}) as Dictionary).size()
 	_check("fauna_history_cursor_replays_each_event_once_in_time_order",
 		int(actual.get("species", PlantTypesScript.NONE)) == species
 			and absf(float(actual.get("biomass", -1.0)) - expected_biomass) < 0.01
 			and cursor == 2,
 		"actual=%s expected=%.3f cursor=%d" % [
 			str(actual), expected_biomass, cursor])
+	_check("fauna_history_releases_replayed_event_markers",
+		retained_applied == 0,
+		"retained=%d cursor=%d" % [retained_applied, cursor])
 
 
 ## A fauna owner may eat a plant owned by the neighbouring chunk while its
