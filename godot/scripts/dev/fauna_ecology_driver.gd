@@ -1793,12 +1793,20 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 	_controller.call("debug_strip_plants", norigin, norigin + Vector2i(31, 31))
 	_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
 
-	var probe: Dictionary = _controller.call("debug_fauna_probe", across_tile)
+	# Inspect the raw destination record before asking the movement gate.
+	# debug_fauna_probe() intentionally calls the real gate, and that gate
+	# initializes a never-observed destination's deterministic t=0 population.
+	# Calling it first would mutate the very state this assertion is measuring.
+	var target_animals_before_gate: int = FaunaEcologyScript.count(target)
+	var target_simulated_before_gate: bool = FaunaEcologyScript.is_simulated(target)
+	var target_cursor_before_gate: float = float(target.get("fauna_next_update"))
 	_check("uninit_target_empty_and_never_simulated",
-		int(probe.get("animals", -1)) == 0
-		and not bool(probe.get("simulated", true))
-		and float(probe.get("cursor", 0.0)) < 0.0
-		and bool(probe.get("can_enter", false)), str(probe))
+		target_animals_before_gate == 0
+			and not target_simulated_before_gate
+			and target_cursor_before_gate < 0.0,
+		"animals=%d simulated=%s cursor=%.3f" % [
+			target_animals_before_gate, str(target_simulated_before_gate),
+			target_cursor_before_gate])
 
 	# Expected baseline is computed from the exact live terrain/corruption the
 	# transfer path sees -- not from a second, looser guess.
