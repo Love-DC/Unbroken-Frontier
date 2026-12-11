@@ -1611,9 +1611,9 @@ func _test_migrant_ahead_destination() -> void:
 	# Run a small synthetic time window directly through the real streamer's
 	# chunk-tick path. This avoids fast-forwarding every unrelated active chunk
 	# and leaving their fauna cursors behind their plant channels.
-	const TEST_NOW: float = 50.0
+	const TEST_NOW: float = 120.0
 	const SOURCE_CURSOR: float = 0.0
-	const TARGET_CURSOR: float = 40.0
+	const TARGET_CURSOR: float = 100.0
 	var source_origin: Vector2i = CoordsScript.chunk_to_world_origin(source_chunk)
 	var target_origin: Vector2i = CoordsScript.chunk_to_world_origin(target_chunk)
 	var direction: int = 1 if target_chunk.x > source_chunk.x else -1
@@ -1626,6 +1626,14 @@ func _test_migrant_ahead_destination() -> void:
 	var target: Object = _controller.call("debug_ecology_chunk", across_tile)
 	if source == null or target == null:
 		_check("migrant_ahead_chunks_resolved", false)
+		return
+	var streamer: Object = _controller.get("_streamer") as Object
+	var baseline_cache: Dictionary = streamer.get("_ecology_baseline_cache") as Dictionary
+	var source_baseline: Object = baseline_cache.get(source_key, null)
+	if source_baseline == null:
+		source_baseline = streamer.call("_cache_ecology_baseline", source_key, source_chunk)
+	if source_baseline == null:
+		_check("migrant_ahead_source_baseline_resolved", false)
 		return
 
 	# Snapshot both live chunk records: this is a focused regression fixture and
@@ -1646,8 +1654,29 @@ func _test_migrant_ahead_destination() -> void:
 	var saved_target_modified: bool = bool(target.get("modified"))
 	var saved_source_dirty: bool = bool(source.get("ecology_dirty"))
 	var saved_target_dirty: bool = bool(target.get("ecology_dirty"))
+	var saved_source_events: Array = (source.get("plant_history_events") as Array).duplicate(true)
+	var saved_target_events: Array = (target.get("plant_history_events") as Array).duplicate(true)
+	var saved_source_sequence: int = int(source.get("plant_history_next_sequence"))
+	var saved_target_sequence: int = int(target.get("plant_history_next_sequence"))
 
 	_controller.call("debug_strip_plants", target_origin, target_origin + Vector2i(31, 31))
+	# The source chunk's live plants were cleared by the fixture setup. A rebuilt
+	# history view starts from the generated t=0 baseline, so clear that same
+	# reachable area in the single persisted event journal as well.
+	(source.get("plant_history_events") as Array).clear()
+	source.set("plant_history_next_sequence", 0)
+	var source_radius: int = FaunaTypesScript.activity_radius(FaunaTypesScript.HERBIVORE)
+	var source_local: Vector2i = CoordsScript.world_to_local_tile(border_tile)
+	for idx in PlantEcologyScript.CELL_COUNT:
+		if int(source_baseline.plant_type[idx]) == PlantTypesScript.NONE:
+			continue
+		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, int(idx / CoordsScript.CHUNK_SIZE))
+		if maxi(absi(local.x - source_local.x), absi(local.y - source_local.y)) > source_radius:
+			continue
+		source.call("record_plant_history_event", 0.0, idx,
+			PlantEcologyScript.HISTORY_CLEAR, 0.0)
+	(target.get("plant_history_events") as Array).clear()
+	target.set("plant_history_next_sequence", 0)
 	_set_terrain(border_tile, PlantTypesScript.TERRAIN_GRASS)
 	_set_terrain(across_tile, PlantTypesScript.TERRAIN_GRASS)
 	_set_terrain(food_tile, PlantTypesScript.TERRAIN_GRASS)
@@ -1694,7 +1723,6 @@ func _test_migrant_ahead_destination() -> void:
 			float(source.get("fauna_next_update")), float(target.get("fauna_next_update")),
 			TEST_NOW, _plant_biomass(food_tile)])
 
-	var streamer: Object = _controller.get("_streamer") as Object
 	var terrain_cache: Dictionary = streamer.get("_fauna_terrain_cache") as Dictionary
 	var target_key: String = CoordsScript.chunk_key(target_chunk)
 	var first_stats: Dictionary = streamer.call("_empty_fauna_stats", 2)
@@ -1718,10 +1746,10 @@ func _test_migrant_ahead_destination() -> void:
 			str(_controller.call("plant_info", food_tile))])
 
 	var landed: Dictionary = {}
-	# The source and destination each keep a two-slice budget. Let the source
-	# catch up to the resident destination cursor, then allow the arrival slice;
-	# one more bounded pass may be needed when departure occurs exactly at t=50.
-	for pass_index in 3:
+	# The source and destination each keep a two-slice budget. The source must
+	# replay ten slices to reach the resident destination's t=100 cursor before
+	# its next movement may land there; the target must never roll back.
+	for pass_index in 8:
 		var pass_stats: Dictionary = streamer.call("_empty_fauna_stats", 2)
 		terrain_cache.clear()
 		streamer.call("_tick_fauna_chunk", source, TEST_NOW, pass_stats)
@@ -1748,7 +1776,8 @@ func _test_migrant_ahead_destination() -> void:
 	_check("migrant_ahead_preserves_native_destination_history",
 		absf(final_cursor - TEST_NOW) < 0.001
 		and not native_after.is_empty()
-		and absf(float(native_after.get("age", -1.0)) - 2010.0) < 0.001
+		and absf(float(native_after.get("age", -1.0))
+			- (2000.0 + TEST_NOW - TARGET_CURSOR)) < 0.001
 		and absf(float(native_after.get("updated", -1.0)) - TEST_NOW) < 0.001,
 		"cursor=%.1f native_age=%.1f native_updated=%.1f" % [
 			final_cursor, float(native_after.get("age", -1.0)),
@@ -1771,6 +1800,18 @@ func _test_migrant_ahead_destination() -> void:
 	target.set("modified", saved_target_modified)
 	source.set("ecology_dirty", saved_source_dirty)
 	target.set("ecology_dirty", saved_target_dirty)
+	source.set("plant_history_next_sequence", saved_source_sequence)
+	target.set("plant_history_next_sequence", saved_target_sequence)
+	var source_events: Array = source.get("plant_history_events") as Array
+	source_events.clear()
+	for event_v in saved_source_events:
+		source_events.append((event_v as Dictionary).duplicate(true))
+	var target_events: Array = target.get("plant_history_events") as Array
+	target_events.clear()
+	for event_v in saved_target_events:
+		target_events.append((event_v as Dictionary).duplicate(true))
+	(streamer.get("_fauna_history_by_chunk") as Dictionary).clear()
+	(streamer.get("_ecology_history_by_chunk") as Dictionary).clear()
 	waiters.erase(target_key)
 	terrain_cache.clear()
 	streamer.call("refresh_fauna_tile", border_tile)

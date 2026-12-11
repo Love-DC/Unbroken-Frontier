@@ -2342,6 +2342,13 @@ func _land_fauna_transfer(animal: Dictionary, source: Object, world_time: float)
 		# Same first-observation rule `advance()` uses, so the destination ends up
 		# owning exactly the population it would have had if it had ticked first.
 		FaunaEcologyScript.ensure_initialized(target, world_time, CoordsScript.SEED)
+	var arrival_time: float = float(animal.get("updated", world_time))
+	var destination_cursor: float = float(target.get("fauna_next_update"))
+	if is_finite(arrival_time) and destination_cursor > arrival_time + 0.0001:
+		# A landing must not bypass the time-aware movement gate. Retain the
+		# source record until the destination reaches the departure slice; a
+		# single append would otherwise skip its elapsed destination history.
+		return _note_land_failure("destination_ahead_of_arrival")
 	if FaunaEcologyScript.count(target) >= FaunaTypesScript.MAX_ANIMALS_PER_CHUNK:
 		return _note_land_failure("destination_full")
 	animal.erase("_leaving")
