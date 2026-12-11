@@ -1100,30 +1100,29 @@ static func _local_food(data: Object, pos: Vector2i, species: int, ctx: Dictiona
 ## repeated attempt cannot over-consume or produce negative biomass.
 static func _graze(data: Object, world_tile: Vector2i, species: int, slice_time: float,
 		ctx: Dictionary) -> bool:
+	# Every bite, including one inside the animal's owner chunk, goes through the
+	# plant owner's temporal commit path. There must not be one direct live-array
+	# writer for same-chunk food and another callback writer across chunk borders.
+	var call_v: Variant = ctx.get("graze_at", null)
+	var bite: float = TypesScript.bite_biomass(species)
+	if call_v is Callable and (call_v as Callable).is_valid():
+		return bool((call_v as Callable).call(world_tile, bite, slice_time))
+	# Standalone unit fixtures may not provide a streamer callback. Retain a
+	# deterministic local fallback, but still append the same temporal event.
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var idx: int = cell_index(Vector2i(world_tile.x - origin.x, world_tile.y - origin.y))
-	if idx >= 0:
-		if int(data.corruption[idx]) != 0:
-			return false
-		if int(data.plant_type[idx]) == PlantTypesScript.NONE:
-			return false
-		var bite: float = TypesScript.bite_biomass(species)
-		var biomass: float = float(data.plant_biomass[idx])
-		if biomass < bite:
-			return false
-		data.plant_biomass[idx] = maxf(0.0, biomass - bite)
-		# Roots survive grazing, so the recovery clock restarts from this moment
-		# -- the same rule a partial harvest follows.
-		data.plant_updated[idx] = maxf(float(data.plant_updated[idx]), slice_time)
-		data.set("ecology_dirty", true)
-		return true
-	# Outside this chunk: the owner of that cell performs the single atomic
-	# deduction. There is still exactly one biomass number per cell, and only its
-	# owner may write it.
-	var call_v: Variant = ctx.get("graze_at", null)
-	if not (call_v is Callable) or not (call_v as Callable).is_valid():
+	if idx < 0 or int(data.corruption[idx]) != 0 \
+			or int(data.plant_type[idx]) == PlantTypesScript.NONE:
 		return false
-	return bool((call_v as Callable).call(world_tile, TypesScript.bite_biomass(species), slice_time))
+	var biomass: float = float(data.plant_biomass[idx])
+	if biomass < bite:
+		return false
+	data.plant_biomass[idx] = maxf(0.0, biomass - bite)
+	data.plant_updated[idx] = maxf(float(data.plant_updated[idx]), slice_time)
+	data.set("ecology_dirty", true)
+	if data.has_method("record_plant_history_event"):
+		data.call("record_plant_history_event", slice_time, idx, PlantEcologyScript.HISTORY_GRAZE, bite)
+	return true
 
 
 ## A legal birth site: inside the owner chunk, uncorrupted, habitable, free of
