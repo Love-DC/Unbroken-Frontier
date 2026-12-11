@@ -3382,6 +3382,12 @@ func _run_migration() -> void:
 			stripped += 1
 	_check("migration_fixture_stripped", stripped > 0, "chunks=%d" % stripped)
 	_check("migration_fixture_written", _write_slot_json(SLOT_PRE_FAUNA, root), SLOT_PRE_FAUNA)
+	# A pre-fauna save still carries the current lossless plant-history archive.
+	# The JSON root alone is not a complete slot: its manifest references
+	# physical page files that must travel with the hand-written legacy fixture.
+	_check("migration_fixture_pages_copied",
+		_copy_plant_history_pages(SLOT_MIGRATION, SLOT_PRE_FAUNA),
+		"%s -> %s" % [SLOT_MIGRATION, SLOT_PRE_FAUNA])
 
 	var loaded: Dictionary = _controller.call("load_slot", SLOT_PRE_FAUNA)
 	_check("migration_load_ok", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
@@ -3818,6 +3824,37 @@ func _write_slot_json(slot: String, data: Dictionary) -> bool:
 	f.store_string(JSON.stringify(data, "  "))
 	f.close()
 	return FileAccess.file_exists("%s/world.json" % dir)
+
+
+func _copy_plant_history_pages(from_slot: String, to_slot: String) -> bool:
+	var source_dir: String = "user://saves/%s" % from_slot
+	var target_dir: String = "user://saves/%s" % to_slot
+	if DirAccess.make_dir_recursive_absolute(target_dir) != OK:
+		return false
+	var dir: DirAccess = DirAccess.open(source_dir)
+	if dir == null:
+		return false
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	while entry != "":
+		if entry.begins_with("plant_history_") and entry.ends_with(".bin"):
+			var source_file: FileAccess = FileAccess.open(
+				"%s/%s" % [source_dir, entry], FileAccess.READ)
+			if source_file == null:
+				dir.list_dir_end()
+				return false
+			var bytes: PackedByteArray = source_file.get_buffer(source_file.get_length())
+			source_file.close()
+			var target_file: FileAccess = FileAccess.open(
+				"%s/%s" % [target_dir, entry], FileAccess.WRITE)
+			if target_file == null:
+				dir.list_dir_end()
+				return false
+			target_file.store_buffer(bytes)
+			target_file.close()
+		entry = dir.get_next()
+	dir.list_dir_end()
+	return true
 
 
 func _tile_center(tile: Vector2i) -> Vector2:
