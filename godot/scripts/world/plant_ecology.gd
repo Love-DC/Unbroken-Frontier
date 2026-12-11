@@ -206,6 +206,31 @@ static func _record_history_event(
 
 ## Apply one already-validated journal operation to a historical projection.
 ## This deliberately does not write another event.
+static func catch_up_cell(data: Object, idx: int, now: float) -> bool:
+	if data == null or idx < 0 or idx >= CELL_COUNT or not is_finite(now) or now < 0.0:
+		return false
+	if int(data.corruption[idx]) != 0:
+		if int(data.plant_type[idx]) != TypesScript.NONE:
+			_wipe(data, idx)
+			data.ecology_dirty = true
+		return true
+	var species: int = int(data.plant_type[idx])
+	if species == TypesScript.NONE or (int(data.plant_flags[idx]) & TypesScript.FLAG_ROOTS) == 0:
+		return true
+	var last: float = float(data.plant_updated[idx])
+	var elapsed: float = now - last
+	if elapsed <= 0.0:
+		return true
+	var before: float = float(data.plant_biomass[idx])
+	var after: float = minf(TypesScript.max_biomass(species),
+		before + TypesScript.regrow_rate(species) * elapsed)
+	data.plant_biomass[idx] = after
+	data.plant_updated[idx] = now
+	if after > before:
+		data.ecology_dirty = true
+	return true
+
+
 static func apply_history_event(data: Object, event: Dictionary) -> bool:
 	if data == null:
 		return false
