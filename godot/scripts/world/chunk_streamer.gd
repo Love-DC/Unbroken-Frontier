@@ -2268,7 +2268,6 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 	# Only write into the live projection when it is current at this fauna slice.
 	# Otherwise the timestamped event remains unapplied until bounded rebase folds
 	# it into the same authoritative plant arrays in chronological order.
-	# event and all earlier/later mutations into the current projection.
 	if projection_is_current:
 		PlantEcologyScript.catch_up_cell(data, idx, slice_time)
 		PlantEcologyScript.apply_history_event(data, event)
