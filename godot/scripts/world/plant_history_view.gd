@@ -324,6 +324,11 @@ func _apply_events_up_to(key: String, data: Object, time: float, include_equal: 
 			break
 		if not _apply_one_event(data, event):
 			break
+		# Immediate events are marked before the replay cursor reaches them.
+		# Once the cursor has crossed an event, the cursor itself guarantees it
+		# cannot be applied twice, so release the temporary duplicate marker.
+		var applied: Dictionary = _applied_event_sequences.get(key, {}) as Dictionary
+		applied.erase(int(event.get("sequence", -1)))
 		cursor += 1
 	_event_cursor_by_chunk[key] = cursor
 
