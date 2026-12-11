@@ -1652,7 +1652,6 @@ func _find_movement_fixture_origin() -> Vector2i:
 			if distance < best_distance:
 				best_distance = distance
 				best = origin + Vector2i(x, y)
-		return best
 	return best
 
 
@@ -1671,14 +1670,17 @@ func _test_building_blocking() -> void:
 	var colony: Object = _controller.call("colony_object") as Object
 	var walk: Object = _controller.call("walkability_service") as Object
 	var created: Array = []
-	var origin: Vector2i = _fixture_center()
+	await _prepare_clear_chunk()
+	var origin: Vector2i = _find_movement_fixture_origin()
+	_check("fauna_movement_fixture_has_historical_food", origin != NO_TILE, str(origin))
+	if origin == NO_TILE:
+		return
 	var animal_id: String = _id_for(origin, 71)
 	var corner_tiles: Array = [origin, origin + Vector2i(1, 0), origin + Vector2i(2, 0),
 		origin + Vector2i(0, 1), origin + Vector2i(1, 1), origin + Vector2i(2, 2)]
 
 	# The fixture chunk is land-heavy, not uniformly land. Force a known walkable
 	# 2x2 pocket so a failed step can only be caused by a building rule.
-	await _prepare_clear_chunk()
 	for t in corner_tiles:
 		_set_terrain(t as Vector2i, PlantTypesScript.TERRAIN_GRASS)
 
@@ -1687,6 +1689,10 @@ func _test_building_blocking() -> void:
 	var wall_tile: Vector2i = origin + Vector2i(1, 0)
 	var bp: Dictionary = colony.call("place_blueprint", "wood_wall", wall_tile)
 	var bp_ok: bool = bool(bp.get("ok", false))
+	var blueprint_food_tile: Vector2i = origin + Vector2i(2, 0)
+	var blueprint_history_ok: bool = _seed_history_fixture_plants(
+		_controller.call("debug_ecology_chunk", origin), [blueprint_food_tile])
+	_check("fauna_blueprint_history_food_seeded", blueprint_history_ok, str(blueprint_food_tile))
 	if bp_ok:
 		created.append(str(bp.get("id", "")))
 	_check("fauna_blueprint_placed", bp_ok, str(bp.get("error", "")))
@@ -1694,11 +1700,10 @@ func _test_building_blocking() -> void:
 		_check("fauna_blueprint_stays_walkable",
 			not bool(_controller.call("fauna_tile_blocked", wall_tile)),
 			"blocked=%s" % str(_controller.call("fauna_tile_blocked", wall_tile)))
-		_controller.call("debug_set_plant", origin + Vector2i(2, 0), PlantTypesScript.WILD, 20.0, true)
 		_controller.call("debug_set_animal", origin, animal_id, FaunaTypesScript.HERBIVORE,
 			FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0)
 		await _wait_frames(2)
-		_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		_controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, origin)
 		var moved: Array = (_controller.call("fauna_lookup", animal_id) as Dictionary).get("pos", [])
 		_check("fauna_walks_over_blueprint",
 			moved.size() == 2 and Vector2i(int(moved[0]), int(moved[1])) == wall_tile,
@@ -1717,12 +1722,14 @@ func _test_building_blocking() -> void:
 		bool(_controller.call("fauna_tile_blocked", wall_tile)),
 		"colony_blocks=%s" % str(_controller.call("tile_blocks_movement", wall_tile)))
 	if not wall_id.is_empty():
-		_controller.call("debug_set_plant", origin + Vector2i(2, 0), PlantTypesScript.WILD, 20.0, true)
+		var wall_food_seeded: bool = _seed_history_fixture_plants(
+			_controller.call("debug_ecology_chunk", origin), [origin + Vector2i(2, 0)])
+		_check("fauna_finished_wall_history_food_seeded", wall_food_seeded)
 		_controller.call("debug_set_animal", origin, animal_id, FaunaTypesScript.HERBIVORE,
 			FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0)
 		var food_before: float = _plant_biomass(origin + Vector2i(2, 0))
 		await _wait_frames(2)
-		_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+		_controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, origin)
 		var stayed: Array = (_controller.call("fauna_lookup", animal_id) as Dictionary).get("pos", [])
 		_check("fauna_finished_wall_stops_step",
 			stayed.size() == 2 and Vector2i(int(stayed[0]), int(stayed[1])) == origin
@@ -1742,13 +1749,16 @@ func _test_building_blocking() -> void:
 	var diagonal: Vector2i = origin + Vector2i(2, 2)
 	var id_a: String = _finish_wall(side_a, created)
 	var id_b: String = _finish_wall(side_b, created)
+	var diagonal: Vector2i = origin + Vector2i(2, 2)
+	var corner_food_seeded: bool = _seed_history_fixture_plants(
+		_controller.call("debug_ecology_chunk", origin), [diagonal])
+	_check("fauna_corner_history_food_seeded", corner_food_seeded)
 	_check("fauna_corner_walls_complete", not id_a.is_empty() and not id_b.is_empty(),
 		"%s/%s" % [id_a, id_b])
-	_controller.call("debug_set_plant", diagonal, PlantTypesScript.WILD, 20.0, true)
 	_controller.call("debug_set_animal", origin, animal_id, FaunaTypesScript.HERBIVORE,
 		FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0)
 	await _wait_frames(2)
-	_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+	_controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, origin)
 	var corner_pos: Array = (_controller.call("fauna_lookup", animal_id) as Dictionary).get("pos", [])
 	_check("fauna_no_diagonal_corner_cut",
 		corner_pos.size() == 2 and Vector2i(int(corner_pos[0]), int(corner_pos[1])) == origin,
@@ -1759,7 +1769,7 @@ func _test_building_blocking() -> void:
 	if walk != null:
 		walk.call("invalidate")
 	await _wait_frames(2)
-	_controller.call("debug_advance_fauna", FaunaEcologyScript.SLICE_SECONDS, true)
+	_controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, origin)
 	var opened_pos: Array = (_controller.call("fauna_lookup", animal_id) as Dictionary).get("pos", [])
 	_check("fauna_moves_after_corner_opens",
 		opened_pos.size() == 2 and Vector2i(int(opened_pos[0]), int(opened_pos[1])) != origin,
