@@ -1625,6 +1625,41 @@ func _find_baseline_food_tile(data: Object, min_local: Vector2i,
 	return best
 
 
+## Select an actual t=0 plant on the neighbour's entry edge and a second
+## plant several cells deeper. The first bite occurs at t=10; a journaled clear
+## between t=10 and t=20 makes the migrant seek the deeper patch and exercise
+## the destination-ahead wait gate instead of grazing forever at the border.
+func _find_migrant_ahead_food_pair(data: Object, direction: int,
+		reference_y: int) -> Array:
+	var baseline: Object = _plant_baseline_for_chunk(data)
+	if baseline == null:
+		return []
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	var edge_x: int = 0 if direction > 0 else CoordsScript.CHUNK_SIZE - 1
+	var food_min_x: int = 2 if direction > 0 else 25
+	var food_max_x: int = 6 if direction > 0 else 29
+	var best_across: Vector2i = NO_TILE
+	var best_food: Vector2i = NO_TILE
+	var best_score: int = 999999
+	for y in range(4, CoordsScript.CHUNK_SIZE - 4):
+		var idx: int = y * CoordsScript.CHUNK_SIZE + edge_x
+		if int(baseline.plant_type[idx]) == PlantTypesScript.NONE \
+				or int(baseline.corruption[idx]) != 0 or int(data.corruption[idx]) != 0:
+			continue
+		var across: Vector2i = origin + Vector2i(edge_x, y)
+		var food: Vector2i = _find_baseline_food_tile(data,
+			Vector2i(food_min_x, y - 3), Vector2i(food_max_x, y + 3),
+			across, 2, 6)
+		if food == NO_TILE:
+			continue
+		var score: int = absi(y - reference_y)
+		if score < best_score:
+			best_score = score
+			best_across = across
+			best_food = food
+	return [] if best_across == NO_TILE or best_food == NO_TILE else [best_across, best_food]
+
+
 func _world_before(a: Vector2i, b: Vector2i) -> bool:
 	if b == NO_TILE:
 		return true
@@ -2412,31 +2447,32 @@ func _test_migrant_ahead_destination() -> void:
 	var source_origin: Vector2i = CoordsScript.chunk_to_world_origin(source_chunk)
 	var target_origin: Vector2i = CoordsScript.chunk_to_world_origin(target_chunk)
 	var direction: int = 1 if target_chunk.x > source_chunk.x else -1
-	var border_tile: Vector2i = source_origin + Vector2i(31 if direction > 0 else 0, 16)
-	var across_tile: Vector2i = border_tile + Vector2i(direction, 0)
-	var food_tile: Vector2i = across_tile + Vector2i(direction * 2, 0)
+	var source_edge_x: int = 31 if direction > 0 else 0
+	var target_edge_x: int = 0 if direction > 0 else 31
+	var source_probe_tile: Vector2i = source_origin + Vector2i(source_edge_x, 16)
+	var target_probe_tile: Vector2i = target_origin + Vector2i(target_edge_x, 16)
 	var native_tile: Vector2i = target_origin + Vector2i(20, 20)
 
-	var source: Object = _controller.call("debug_ecology_chunk", border_tile)
-	var target: Object = _controller.call("debug_ecology_chunk", across_tile)
+	var source: Object = _controller.call("debug_ecology_chunk", source_probe_tile)
+	var target: Object = _controller.call("debug_ecology_chunk", target_probe_tile)
 	if source == null or target == null:
 		_check("migrant_ahead_chunks_resolved", false)
 		return
-	var streamer: Object = _controller.get("_streamer") as Object
-	var baseline_cache: Dictionary = streamer.get("_ecology_baseline_cache") as Dictionary
-	var source_baseline: Object = baseline_cache.get(source_key, null)
-	if source_baseline == null:
-		source_baseline = streamer.call("_cache_ecology_baseline", source_key, source_chunk)
-	if source_baseline == null:
-		_check("migrant_ahead_source_baseline_resolved", false)
+	var pair: Array = _find_migrant_ahead_food_pair(target, direction, 16)
+	_check("migrant_ahead_fixture_has_two_historical_food_cells",
+		pair.size() == 2, str(pair))
+	if pair.size() != 2:
 		return
-
+	var across_tile: Vector2i = pair[0] as Vector2i
+	var food_tile: Vector2i = pair[1] as Vector2i
+	var border_tile: Vector2i = across_tile - Vector2i(direction, 0)
 	# Snapshot both live chunk records: this is a focused regression fixture and
 	# must not alter the running world after the assertion.
 	var saved_source_fauna: Array = (source.get("fauna_animals") as Array).duplicate(true)
 	var saved_target_fauna: Array = (target.get("fauna_animals") as Array).duplicate(true)
 	var saved_source_cursor: float = float(source.get("fauna_next_update"))
 	var saved_target_cursor: float = float(target.get("fauna_next_update"))
+	var saved_source_plant_cursor: float = float(source.plant_next_slice)
 	var saved_source_tiles: PackedByteArray = (source.tiles as PackedByteArray).duplicate()
 	var saved_target_tiles: PackedByteArray = (target.tiles as PackedByteArray).duplicate()
 	var saved_target_plant_type: PackedByteArray = (target.plant_type as PackedByteArray).duplicate()
@@ -2454,44 +2490,29 @@ func _test_migrant_ahead_destination() -> void:
 	var saved_source_sequence: int = int(source.get("plant_history_next_sequence"))
 	var saved_target_sequence: int = int(target.get("plant_history_next_sequence"))
 
-	_controller.call("debug_strip_plants", target_origin, target_origin + Vector2i(31, 31))
-	# Keep the stripped neighbour projection aligned to the synthetic t=0 clock;
-	# otherwise old wall-clock per-cell timestamps would force historical reads
-	# back to generated baseline cells which this fixture intentionally cleared.
-	for idx in PlantEcologyScript.CELL_COUNT:
-		target.plant_updated[idx] = 0.0
-	# The source chunk's live plants were cleared by the fixture setup. A rebuilt
-	# history view starts from the generated t=0 baseline, so clear that same
-	# reachable area in the single persisted event journal as well.
-	(source.get("plant_history_events") as Array).clear()
-	source.set("plant_history_next_sequence", 0)
-	var source_radius: int = FaunaTypesScript.activity_radius(FaunaTypesScript.HERBIVORE)
-	var source_local: Vector2i = CoordsScript.world_to_local_tile(border_tile)
-	for idx in PlantEcologyScript.CELL_COUNT:
-		if int(source_baseline.plant_type[idx]) == PlantTypesScript.NONE:
-			continue
-		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, int(idx / CoordsScript.CHUNK_SIZE))
-		if maxi(absi(local.x - source_local.x), absi(local.y - source_local.y)) > source_radius:
-			continue
-		source.call("record_plant_history_event", 0.0, idx,
-			PlantEcologyScript.HISTORY_CLEAR, 0.0)
-	(target.get("plant_history_events") as Array).clear()
-	target.set("plant_history_next_sequence", 0)
 	_set_terrain(border_tile, PlantTypesScript.TERRAIN_GRASS)
 	_set_terrain(across_tile, PlantTypesScript.TERRAIN_GRASS)
 	_set_terrain(food_tile, PlantTypesScript.TERRAIN_GRASS)
-	# The neighbour may be corrupted by the deterministic fixture seed.
-	# This synthetic corridor must contain walkable, grazeable land.
 	for tile in [across_tile, food_tile]:
 		var local: Vector2i = CoordsScript.world_to_local_tile(tile)
 		target.corruption[local.y * CoordsScript.CHUNK_SIZE + local.x] = 0
-	_controller.call("debug_set_plant", food_tile, PlantTypesScript.WILD, 20.0, true)
-	var food_local: Vector2i = CoordsScript.world_to_local_tile(food_tile)
-	var food_idx: int = food_local.y * CoordsScript.CHUNK_SIZE + food_local.x
-	# The test uses synthetic fauna time starting at zero. Align this one live
-	# plant event to that timeline instead of retaining the test process clock.
-	target.plant_updated[food_idx] = 0.0
-	target.plant_next_slice = 0.0
+	var source_history_seeded: bool = _seed_history_fixture_plants(source, [])
+	var target_history_seeded: bool = _seed_history_fixture_plants(
+		target, [across_tile, food_tile])
+	_check("migrant_ahead_fixture_history_seeded",
+		source_history_seeded and target_history_seeded,
+		"source=%s target=%s across=%s food=%s" % [
+			str(source_history_seeded), str(target_history_seeded),
+			str(across_tile), str(food_tile)])
+	var across_local: Vector2i = CoordsScript.world_to_local_tile(across_tile)
+	var across_idx: int = across_local.y * CoordsScript.CHUNK_SIZE + across_local.x
+	# Let the migrant eat from the adjacent baseline cell at t=10, then remove
+	# it at t=15 so its t=20 decision targets the deeper patch and tests the
+	# destination cursor wait rather than grazing the same edge indefinitely.
+	var edge_clear: Dictionary = target.call("record_plant_history_event", 15.0,
+		across_idx, PlantEcologyScript.HISTORY_CLEAR, 0.0, false)
+	_check("migrant_ahead_fixture_edge_clear_journaled",
+		bool(edge_clear.get("ok", false)), str(edge_clear))
 	source.call("fauna_clear")
 	target.call("fauna_clear")
 	source.set("fauna_next_update", SOURCE_CURSOR)
@@ -2591,6 +2612,7 @@ func _test_migrant_ahead_destination() -> void:
 	target.set("fauna_animals", saved_target_fauna)
 	source.set("fauna_next_update", saved_source_cursor)
 	target.set("fauna_next_update", saved_target_cursor)
+	source.plant_next_slice = saved_source_plant_cursor
 	source.tiles = saved_source_tiles
 	target.tiles = saved_target_tiles
 	target.plant_type = saved_target_plant_type
