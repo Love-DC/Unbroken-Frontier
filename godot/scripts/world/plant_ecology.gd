@@ -65,6 +65,7 @@ const CORRUPTION_THRESHOLD_FAR: float = 0.30
 ## (state, slice index) alone. A chunk processes a bounded number of slices per
 ## ecology tick, and a backlog is reported instead of being silently dropped.
 const SPREAD_INTERVAL: float = 20.0
+const TIME_EPSILON: float = 0.0001
 const MAX_SPREAD_SLICES_PER_TICK: int = 2
 const SPREAD_SAMPLE_CELLS: int = 24
 const MAX_SPREADS_PER_SLICE: int = 2
