@@ -35,6 +35,7 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const REPORT_PATH: String = "user://fauna_ecology_report.json"
 const PERSIST_REPORT_PATH: String = "user://fauna_ecology_persist_report.json"
 const MIGRATION_REPORT_PATH: String = "user://fauna_ecology_migration_report.json"
+const CHRONOLOGY_REPORT_PATH: String = "user://fauna_ecology_chronology_report.json"
 const SHOT_REPORT_PATH: String = "user://fauna_ecology_shot_report.json"
 const EXPECTED_PATH: String = "user://fauna_expected.json"
 
@@ -97,6 +98,9 @@ func _dispatch() -> void:
 		"persist_read":
 			_active_report_path = PERSIST_REPORT_PATH
 			await _run_persist_read()
+		"chronology":
+			_active_report_path = CHRONOLOGY_REPORT_PATH
+			await _run_chronology()
 		"migration":
 			_active_report_path = MIGRATION_REPORT_PATH
 			await _run_migration()
@@ -106,6 +110,24 @@ func _dispatch() -> void:
 		_:
 			_check("known_mode", false, _mode)
 			_finish(REPORT_PATH, "FAUNA")
+
+
+# --------------------------------------------------------------------------
+# Focused chronological grazing review suite
+# --------------------------------------------------------------------------
+
+func _run_chronology() -> void:
+	await _wait_frames(3)
+	_controller.call("start_new_world", SLOT_MAIN)
+	await _wait_frames(3)
+	_choose_fixture()
+	var active: bool = await _wait_active(_fixture_chunk)
+	_check("chronology_fixture_active", active, "chunk=%s" % str(_fixture_chunk))
+	if active:
+		await _test_fauna_historic_plant_read()
+		await _test_history_event_cursor_order()
+		await _test_fauna_historic_cross_chunk_grazing()
+	_finish(CHRONOLOGY_REPORT_PATH, "FAUNA_CHRONOLOGY")
 
 
 # --------------------------------------------------------------------------
