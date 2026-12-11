@@ -629,13 +629,19 @@ func _test_fauna_historic_plant_read() -> void:
 	# replay of the saved journal at t=40 must agree with the live projection.
 	var serialized: Dictionary = data.call("serialize_ecology")
 	var decoded: Object = ChunkDataScript.new(data.coord)
+	# The plant fixture uses synthetic historical timestamps (t=10/20/40), but
+	# the world clock and the chunk's fauna/tree cursors continue at real time.
+	# A valid save must be decoded against the actual root world clock, not the
+	# synthetic time used by this isolated plant-history scenario.
+	var saved_world_time: float = float(_controller.call("simulation_time"))
 	var decoded_ok: bool = bool(decoded.call(
-		"deserialize_ecology", serialized, false, 40.0, 0, false, data.coord))
+		"deserialize_ecology", serialized, false, saved_world_time, 0, false, data.coord))
 	_check("fauna_plant_history_journal_survives_serialization",
 		decoded_ok and not bool(decoded.call("has_unapplied_plant_history_events"))
 			and (decoded.get("plant_history_events") as Array).size() == events.size(),
-		"decoded=%s events=%d/%d" % [
-			str(decoded_ok), (decoded.get("plant_history_events") as Array).size(), events.size()])
+		"decoded=%s events=%d/%d saved_world_time=%.3f" % [
+			str(decoded_ok), (decoded.get("plant_history_events") as Array).size(),
+			events.size(), saved_world_time])
 
 	# Build a new history view from the journal and prove that t=10 still contains
 	# the first bite and t=40 contains the future harvest, independent of load order.
@@ -3093,6 +3099,28 @@ func _prepare_clear_chunk() -> void:
 	var streamer: Object = _controller.get("_streamer") as Object
 	(streamer.get("_ecology_history_by_chunk") as Dictionary).clear()
 	(streamer.get("_fauna_history_by_chunk") as Dictionary).clear()
+	# The live world can create a deferred transfer while these tests yield to
+	# the frame loop. This test now replaces the fixture chunk's population and
+	# clock, so any inbound/outbound wait edge touching that chunk belongs to the
+	# discarded fixture state and must not hold the next synthetic fauna pass.
+	var inbound_waiters: Dictionary = streamer.get("_fauna_inbound_waiters") as Dictionary
+	var fixture_key: String = CoordsScript.chunk_key(_fixture_chunk)
+	var cleared_waiter_links: int = 0
+	if inbound_waiters.has(fixture_key):
+		var incoming_waiters: Dictionary = inbound_waiters[fixture_key] as Dictionary
+		cleared_waiter_links += incoming_waiters.size()
+		inbound_waiters.erase(fixture_key)
+	for destination_key_v in inbound_waiters.keys().duplicate():
+		var destination_key: String = str(destination_key_v)
+		var source_waiters: Dictionary = inbound_waiters.get(destination_key, {}) as Dictionary
+		if source_waiters.has(fixture_key):
+			source_waiters.erase(fixture_key)
+			cleared_waiter_links += 1
+		if source_waiters.is_empty():
+			inbound_waiters.erase(destination_key)
+	if cleared_waiter_links > 0:
+		print("[FAUNA_FIXTURE] cleared %d stale transfer wait link(s) for %s" % [
+			cleared_waiter_links, fixture_key])
 	for idx in PlantEcologyScript.CELL_COUNT:
 		data.plant_type[idx] = PlantTypesScript.NONE
 		data.plant_biomass[idx] = 0.0
