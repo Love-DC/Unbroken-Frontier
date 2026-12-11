@@ -955,11 +955,26 @@ func fauna_count() -> int:
 	return fauna_animals.size()
 
 
+func has_unapplied_plant_history_events() -> bool:
+	for event in plant_history_events:
+		if not bool(event.get("projection_applied", true)):
+			return true
+	return false
+
+
+func mark_plant_history_projection_applied() -> void:
+	for event in plant_history_events:
+		event["projection_applied"] = true
+	ecology_dirty = true
+
+
 ## Append one temporal plant mutation. The record describes an operation, not a
 ## second biomass inventory: history views replay it over the deterministic
 ## plant baseline. `kind` is PlantEcology's event constant and amount is
 ## used only by grazing/harvest.
-func record_plant_history_event(at_time: float, cell_index: int, kind: int, amount: float = 0.0) -> Dictionary:
+func record_plant_history_event(
+		at_time: float, cell_index: int, kind: int, amount: float = 0.0,
+		projection_applied: bool = true) -> Dictionary:
 	if not is_finite(at_time) or at_time < 0.0:
 		return {"ok": false, "reason": "invalid event time"}
 	if cell_index < 0 or cell_index >= CELL_COUNT:
@@ -977,6 +992,9 @@ func record_plant_history_event(at_time: float, cell_index: int, kind: int, amou
 		"cell": cell_index,
 		"kind": kind,
 		"amount": amount,
+		# False means the event is chronologically valid but has not yet been
+		# folded into this chunk's future live projection.
+		"projection_applied": projection_applied,
 	}
 	plant_history_events.append(event)
 	ecology_dirty = true
@@ -1195,8 +1213,10 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 			var raw_cell: Variant = _integral(event.get("cell", null))
 			var raw_kind: Variant = _integral(event.get("kind", null))
 			var raw_amount: Variant = event.get("amount", null)
+			var raw_projection_applied: Variant = event.get("projection_applied", true)
 			if not (raw_time is int or raw_time is float) or raw_sequence == null \
-					or raw_cell == null or raw_kind == null or not (raw_amount is int or raw_amount is float):
+					or raw_cell == null or raw_kind == null or not (raw_amount is int or raw_amount is float) \
+					or not (raw_projection_applied is bool):
 				return false
 			var event_time: float = float(raw_time)
 			var sequence: int = int(raw_sequence)
@@ -1218,6 +1238,7 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 			staged_plant_events.append({
 				"time": event_time, "sequence": sequence, "cell": cell,
 				"kind": kind, "amount": amount,
+				"projection_applied": bool(raw_projection_applied),
 			})
 		staged_plant_event_sequence = int(raw_event_sequence)
 		if previous_sequence > staged_plant_event_sequence:
