@@ -1767,10 +1767,13 @@ func _test_migrant_ahead_destination() -> void:
 	_check("migrant_ahead_keeps_every_elapsed_age_slice",
 		not landed.is_empty()
 		and absf(float(landed.get("age", -1.0)) - expected_age) < 0.001
+		and absf(float(landed.get("hunger", -1.0)) - 70.0) < 0.001
+		and absf(float(landed.get("condition", -1.0)) - 0.52) < 0.001
 		and landed_updated >= TEST_NOW - 0.001
 		and landed_updated <= TEST_NOW + 0.0015,
-		"age=%.1f expected=%.1f updated=%.3f now=%.1f" % [
+		"age=%.1f/%.1f hunger=%.1f/70.0 condition=%.2f/0.52 updated=%.3f now=%.1f" % [
 			float(landed.get("age", -1.0)), expected_age,
+			float(landed.get("hunger", -1.0)), float(landed.get("condition", -1.0)),
 			landed_updated, TEST_NOW])
 	var native_after: Dictionary = _find_animal_in_chunk(target, native_id)
 	_check("migrant_ahead_preserves_native_destination_history",
