@@ -2295,7 +2295,7 @@ func _fauna_destination_occupied(target: Object, world_tile: Vector2i,
 		var animal: Dictionary = animal_v as Dictionary
 		if bool(animal.get("_dead", false)):
 			continue
-		if is_finite(arrival_time) and float(animal.get("updated", 0.0)) \\
+		if is_finite(arrival_time) and float(animal.get("updated", 0.0)) \
 				> arrival_time + FaunaEcologyScript.TRANSFER_ARRIVAL_OFFSET + 0.0001:
 			continue
 		var pos: Array = animal.get("pos", [])
