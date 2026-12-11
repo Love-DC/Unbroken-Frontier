@@ -37,7 +37,7 @@ var _events_by_chunk: Dictionary = {}
 var _applied_event_sequences: Dictionary = {}
 ## Sequence membership and replay cursors keep history ingestion/replay linear in
 ## newly reached events instead of rescanning the full journal on every query.
-var _event_sequence_by_chunk: Dictionary = {}
+var _event_sequence_max_by_chunk: Dictionary = {}
 var _event_cursor_by_chunk: Dictionary = {}
 var _latest_applied_event_time: Dictionary = {}
 ## Generated baselines are immutable. Caching them keeps an outside-view
@@ -78,17 +78,18 @@ func add_chunk(data: Object) -> void:
 	shadow.plant_next_slice = 0.0
 	_chunks[key] = shadow
 	var events: Array[Dictionary] = []
+	var maximum_sequence: int = int(data.get("plant_history_next_sequence"))
 	for event_v in (data.get("plant_history_events") as Array):
 		if event_v is Dictionary:
-			events.append((event_v as Dictionary).duplicate(true))
+			var event: Dictionary = (event_v as Dictionary).duplicate(true)
+			events.append(event)
+			maximum_sequence = maxi(maximum_sequence, int(event.get("sequence", 0)))
 	events.sort_custom(_event_before)
 	_events_by_chunk[key] = events
-	var sequences: Dictionary = {}
-	for event_v in events:
-		var sequence: int = int((event_v as Dictionary).get("sequence", -1))
-		if sequence > 0:
-			sequences[sequence] = true
-	_event_sequence_by_chunk[key] = sequences
+	# ChunkData assigns sequence numbers monotonically and never reuses one.
+	# Retaining a scalar high-water mark avoids a second per-event hash table in
+	# every temporary neighbour view.
+	_event_sequence_max_by_chunk[key] = maximum_sequence
 	_event_cursor_by_chunk[key] = 0
 	_latest_applied_event_time[key] = -1.0
 	_applied_event_sequences[key] = {}
@@ -231,8 +232,8 @@ func record_event(coord: Vector2i, event: Dictionary) -> bool:
 	var sequence: int = int(event.get("sequence", -1))
 	if not is_finite(time) or time < 0.0 or sequence <= 0 or time < _clock - 0.0001:
 		return false
-	var sequences: Dictionary = _event_sequence_by_chunk.get(key, {}) as Dictionary
-	if sequences.has(sequence):
+	var maximum_sequence: int = int(_event_sequence_max_by_chunk.get(key, 0))
+	if sequence <= maximum_sequence:
 		return true
 	# A view can have applied an event inside its current 20s interval before its
 	# clock reaches the next spread boundary. A newly arriving event earlier than
@@ -254,8 +255,7 @@ func record_event(coord: Vector2i, event: Dictionary) -> bool:
 	else:
 		events.append(event.duplicate(true))
 	_events_by_chunk[key] = events
-	sequences[sequence] = true
-	_event_sequence_by_chunk[key] = sequences
+	_event_sequence_max_by_chunk[key] = maxi(maximum_sequence, sequence)
 	var next_boundary: float = _clock + PlantEcologyScript.SPREAD_INTERVAL
 	# Events inside the current interval can be applied immediately, preventing
 	# two animals at the same slice time from consuming the same historical bite.
