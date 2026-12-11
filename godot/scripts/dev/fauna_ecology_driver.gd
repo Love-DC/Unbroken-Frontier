@@ -1271,8 +1271,8 @@ func _test_breeding_cycle() -> void:
 		and int(newborn.get("birth_ms", 0)) > 0,
 		newborn_id)
 	# Both parents are on cooldown, so a second cycle cannot start immediately.
-	var cooldown_step: Dictionary = _controller.call("debug_advance_fauna",
-		FaunaEcologyScript.SLICE_SECONDS, true)
+	var cooldown_step: Dictionary = _controller.call("debug_advance_fauna_chunk",
+		FaunaEcologyScript.SLICE_SECONDS, origin)
 	_check("breeding_cooldown_blocks_repeat",
 		int((cooldown_step.get("stats", {}) as Dictionary).get("paired", 0)) == 0,
 		"paired=%d" % int((cooldown_step.get("stats", {}) as Dictionary).get("paired", 0)))
