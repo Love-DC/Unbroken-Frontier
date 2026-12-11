@@ -6460,10 +6460,12 @@ func debug_advance_fauna(seconds: float, all_chunks: bool = true) -> Dictionary:
 					"moved", "paired", "aborted", "transfers", "capped"]:
 				if pass_stats.has(field):
 					combined[field] = combined.get(field, 0) + pass_stats[field]
-			for field in ["chunks", "backlog", "active_chunks", "animals",
-					"history_budget_deferred", "all_chunks"]:
+			for field in ["chunks", "backlog", "active_chunks", "animals", "all_chunks"]:
 				if pass_stats.has(field):
 					combined[field] = pass_stats[field]
+			# This is a per-pass status, not a cumulative counter. A final pass
+			# without the key means zero deferrals and must clear an earlier value.
+			combined["history_budget_deferred"] = int(pass_stats.get("history_budget_deferred", 0))
 		warmup_passes += 1
 		if int(pass_stats.get("history_budget_deferred", 0)) <= 0:
 			break
