@@ -6432,6 +6432,14 @@ func debug_advance_fauna(seconds: float, all_chunks: bool = true) -> Dictionary:
 		return {"ok": false}
 	if seconds > 0.0:
 		simulation_clock.call("advance", seconds)
+	# This test driver advances the shared world clock, not an isolated fauna
+	# clock. Bring plant/tree ecology to the same timestamp first, matching the
+	# normal world tick order. Otherwise every fauna-only test manufactures a
+	# plant backlog from t=0 and can spend its entire bounded history budget
+	# rebuilding old flora instead of testing hunger, movement or transfer.
+	if _streamer.has_method("update_ecology_all"):
+		_ecology_timer = 0.0
+		_ecology_last_stats = _streamer.call("update_ecology_all", simulation_time())
 	_fauna_timer = 0.0
 	if all_chunks and _streamer.has_method("update_fauna_all"):
 		_fauna_last_stats = _streamer.call("update_fauna_all", simulation_time())
