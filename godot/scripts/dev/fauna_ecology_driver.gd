@@ -31,7 +31,6 @@ const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.g
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
-const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 
 const REPORT_PATH: String = "user://fauna_ecology_report.json"
 const PERSIST_REPORT_PATH: String = "user://fauna_ecology_persist_report.json"
