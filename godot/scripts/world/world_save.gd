@@ -537,7 +537,7 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 		var page_files: Array = []
 		for page_v in pages:
 			if not (page_v is Array):
-				_prune_plant_history_archives(written_files)
+				_remove_plant_history_pages(written_files)
 				return {"ok": false, "error": "history page is not an array"}
 			var page: Array = page_v as Array
 			var file_name: String = "%s%d_%d.bin" % [
@@ -545,7 +545,7 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 			page_ordinal += 1
 			var result: Dictionary = _write_plant_history_page(file_name, page)
 			if not bool(result.get("ok", false)):
-				_prune_plant_history_archives(written_files)
+				_remove_plant_history_pages(written_files)
 				return {"ok": false, "error": str(result.get("error", "page write failed"))}
 			page_files.append(file_name)
 			written_files.append(file_name)
@@ -556,7 +556,7 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 	manifest["chunks"] = chunk_manifest
 	var check: Dictionary = _read_plant_history_archive_manifest(manifest)
 	if not bool(check.get("ok", false)):
-		_prune_plant_history_archives(written_files)
+		_remove_plant_history_pages(written_files)
 		return {"ok": false, "error": "history archive manifest read-back failed: " + str(check.get("error", ""))}
 	return {"ok": true, "manifest": manifest, "files": written_files}
 
@@ -653,6 +653,15 @@ func _read_plant_history_archive(file_name: String) -> Dictionary:
 	return {"ok": true, "records": flattened}
 
 
+func _remove_plant_history_pages(file_names: Array) -> void:
+	for file_v in file_names:
+		var file_name: String = str(file_v)
+		if _valid_history_archive_filename(file_name):
+			DirAccess.remove_absolute("%s/%s" % [slot_dir(), file_name])
+
+
+## Called only after the new world.json and its complete sidecar manifest have
+## been verified. Old page files are retained on every failed save attempt.
 func _prune_plant_history_archives(keep_files: Array) -> void:
 	var keep: Dictionary = {}
 	for file_v in keep_files:
