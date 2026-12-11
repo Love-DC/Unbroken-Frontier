@@ -542,6 +542,10 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 			var page: Array = page_v as Array
 			var file_name: String = "%s%d_%d.bin" % [
 				PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
+			while FileAccess.file_exists("%s/%s" % [slot_dir(), file_name]):
+				page_ordinal += 1
+				file_name = "%s%d_%d.bin" % [
+					PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 			page_ordinal += 1
 			var result: Dictionary = _write_plant_history_page(file_name, page)
 			if not bool(result.get("ok", false)):
