@@ -1496,7 +1496,12 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 
 	# A real load as well: put an observer in the destination so it is resident
 	# immediately after the slot switch, then compare the whole population.
+	# Compare the loaded snapshot before the world is allowed to advance. A
+	# normal slot adoption resets player pause; immediately pause again so chunk
+	# streaming can finish without advancing the saved ecology cursor.
+	var expected_saved_cursor: float = float(after.get("fauna_next_update"))
 	var loaded: Dictionary = _controller.call("load_slot", SLOT_MAIN)
+	_controller.call("set_simulation_paused", true)
 	await _wait_frames(3)
 	_controller.call("teleport_colonist", 0, _tile_center(norigin + Vector2i(16, 16)))
 	await _wait_frames(4)
@@ -1507,11 +1512,12 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 		bool(loaded.get("ok", false)) and reloaded != null
 		and _population_ids(neighbour).size() == count
 		and not restored_migrant.is_empty()
-		and absf(float(reloaded.get("fauna_next_update"))
-			- float(after.get("fauna_next_update"))) < 0.001,
-		"ids=%d/%d migrant_found=%s cursor=%s" % [_population_ids(neighbour).size(), count,
+		and absf(float(reloaded.get("fauna_next_update")) - expected_saved_cursor) < 0.001,
+		"ids=%d/%d migrant_found=%s cursor=%s expected=%s" % [_population_ids(neighbour).size(), count,
 			str(not restored_migrant.is_empty()),
-			str(reloaded.get("fauna_next_update")) if reloaded != null else "null"])
+			str(reloaded.get("fauna_next_update")) if reloaded != null else "null",
+			str(expected_saved_cursor)])
+	_controller.call("set_simulation_paused", false)
 	# Leave the session on the slot the rest of the suite expects.
 	_controller.call("load_slot", SLOT_MAIN)
 	await _wait_frames(3)
