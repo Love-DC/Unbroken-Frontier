@@ -1,0 +1,905 @@
+{
+  "checks": {
+    "baseline_count_positive": {
+      "detail": "chunk=(1, 3) count=24",
+      "ok": true
+    },
+    "baseline_habitat_only": {
+      "detail": "violations=0",
+      "ok": true
+    },
+    "baseline_has_both_sexes": {
+      "detail": "sexes=2",
+      "ok": true
+    },
+    "baseline_ids_are_coordinate_stable": {
+      "detail": "violations=0",
+      "ok": true
+    },
+    "baseline_ids_unique": {
+      "detail": "unique=24 count=24",
+      "ok": true
+    },
+    "baseline_is_deterministic": {
+      "detail": "24 vs 24",
+      "ok": true
+    },
+    "baseline_never_spawns_on_corruption": {
+      "detail": "spawned=24 on_corrupt=0",
+      "ok": true
+    },
+    "baseline_within_record_bound": {
+      "detail": "count=24 bound=24",
+      "ok": true
+    },
+    "breeding_abort_does_not_create_offspring": {
+      "detail": "local=2",
+      "ok": true
+    },
+    "breeding_aborts_without_food": {
+      "detail": "phases=0/0",
+      "ok": true
+    },
+    "breeding_cooldown_blocks_repeat": {
+      "detail": "paired=0",
+      "ok": true
+    },
+    "breeding_no_birth_before_cycle": {
+      "detail": "ids=2",
+      "ok": true
+    },
+    "breeding_pairs_male_and_female": {
+      "detail": "paired=1",
+      "ok": true
+    },
+    "breeding_partners_are_mutual": {
+      "detail": "f:1:48:112:0:900012 <-> f:1:47:112:0:900011",
+      "ok": true
+    },
+    "breeding_produces_offspring": {
+      "detail": "ids=3 before=2 born=1",
+      "ok": true
+    },
+    "corruption_clears_plant_food": {
+      "detail": "biomass=0.00",
+      "ok": true
+    },
+    "cross_chunk_arrival_counts_toward_same_slice_cap": {
+      "detail": "count=24 cap=24 paired=0",
+      "ok": true
+    },
+    "cross_chunk_fixture_has_historical_food": {
+      "detail": "(66, 109)",
+      "ok": true
+    },
+    "cross_chunk_fixture_history_seeded": {
+      "detail": "source=true target=true food=(66, 109)",
+      "ok": true
+    },
+    "cross_chunk_future_arrival_does_not_block_earlier_slice": {
+      "detail": "an occupant arriving in a later slice is not visible in this one",
+      "ok": true
+    },
+    "cross_chunk_gate_open": {
+      "detail": "{ \"chunk\": (2, 3), \"active\": true, \"cached\": false, \"terrain\": 2, \"can_enter\": true, \"plant\": { \"species\": 0, \"biomass\": 0.0, \"corrupted\": false }, \"animals\": 0, \"simulated\": true, \"cursor\": 440.0 }",
+      "ok": true
+    },
+    "cross_chunk_keeps_same_id": {
+      "detail": "f:1:63:112:0:900051",
+      "ok": true
+    },
+    "cross_chunk_neighbour_active": {
+      "detail": "chunk=(2, 3)",
+      "ok": true
+    },
+    "cross_chunk_no_duplicate": {
+      "detail": "migrant_id_occurrences=1 west=0 east=1",
+      "ok": true
+    },
+    "cross_chunk_occupied_destination_blocks_entry": {
+      "detail": "occupied resident tile must refuse a migrant",
+      "ok": true
+    },
+    "cross_chunk_position_inside_owner": {
+      "detail": "[64, 111]",
+      "ok": true
+    },
+    "cross_chunk_record_bound_respected": {
+      "detail": "east=1",
+      "ok": true
+    },
+    "cross_chunk_record_decodes": {
+      "detail": "decoded=1",
+      "ok": true
+    },
+    "cross_chunk_removed_from_source": {
+      "detail": "source clear",
+      "ok": true
+    },
+    "cross_chunk_transfer_happened": {
+      "detail": "transfers=1 east=0->1 failures={ \"destination_occupied\": 1 }",
+      "ok": true
+    },
+    "cross_chunk_uninitialized_baseline_blocks_entry_at_gate": {
+      "detail": "gate=false count=24 expected=24 tile=(72, 96)",
+      "ok": true
+    },
+    "cross_chunk_uninitialized_baseline_blocks_occupied_tile": {
+      "detail": "count=24 expected=24 tile=(72, 96)",
+      "ok": true
+    },
+    "dead_population_does_not_refill": {
+      "detail": "id=f:1:48:112:0:900041 simulated=true",
+      "ok": true
+    },
+    "death_removes_the_individual": {
+      "detail": "id=f:1:48:112:0:900041 remaining={  }",
+      "ok": true
+    },
+    "far_future_id_is_valid": {
+      "detail": "f:1:48:112:2000000000000:77",
+      "ok": true
+    },
+    "far_future_id_keeps_birth_instant": {
+      "detail": "f:1:48:112:2000000000000:77",
+      "ok": true
+    },
+    "far_future_id_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "far_future_id_seeded_live": {
+      "detail": "f:1:48:112:2000000000000:77",
+      "ok": true
+    },
+    "far_future_id_survives_load": {
+      "detail": "load=",
+      "ok": true
+    },
+    "far_future_id_survives_record": {
+      "detail": "decoded=true id=f:1:48:112:2000000000000:77",
+      "ok": true
+    },
+    "fauna_blueprint_history_food_seeded": {
+      "detail": "(52, 113)",
+      "ok": true
+    },
+    "fauna_blueprint_placed": {
+      "detail": "",
+      "ok": true
+    },
+    "fauna_blueprint_stays_walkable": {
+      "detail": "blocked=false",
+      "ok": true
+    },
+    "fauna_corner_history_food_seeded": {
+      "detail": "",
+      "ok": true
+    },
+    "fauna_corner_walls_complete": {
+      "detail": "building:3/building:4",
+      "ok": true
+    },
+    "fauna_cross_chunk_fixture_target_active": {
+      "detail": "(2, 3)",
+      "ok": true
+    },
+    "fauna_cross_chunk_history_reads_remote_pre_harvest_food": {
+      "detail": "food={ \"species\": 1, \"biomass\": 24.0, \"corrupted\": false } live_biomass=0.250 clears=21/18",
+      "ok": true
+    },
+    "fauna_cross_chunk_journal_roundtrips_one_owner_stock": {
+      "detail": "decoded=true events=21/21",
+      "ok": true
+    },
+    "fauna_cross_chunk_keeps_future_live_projection_until_rebase": {
+      "detail": "live=0.250 future=0.250",
+      "ok": true
+    },
+    "fauna_cross_chunk_rebase_matches_continuous_chronology": {
+      "detail": "stats={ \"chunks\": 1, \"history_slices\": 2, \"history_view_created\": 1, \"history_budget_deferred\": 0, \"history_rebased\": 1 } replayed=0.250 chronological=0.250",
+      "ok": true
+    },
+    "fauna_cross_chunk_records_two_remote_historical_bites": {
+      "detail": "fed=2 journal=[{ \"time\": 10.0, \"sequence\": 20, \"cell\": 480, \"kind\": 1, \"amount\": 1.0, \"projection_applied\": false }, { \"time\": 20.0, \"sequence\": 21, \"cell\": 480, \"kind\": 1, \"amount\": 1.0, \"projection_applied\": false }]",
+      "ok": true
+    },
+    "fauna_debug_driver_advances_each_elapsed_slice": {
+      "detail": "passes=3 cursor=180.000->210.000",
+      "ok": true
+    },
+    "fauna_finished_wall_blocks": {
+      "detail": "colony_blocks=true",
+      "ok": true
+    },
+    "fauna_finished_wall_history_food_seeded": {
+      "detail": "",
+      "ok": true
+    },
+    "fauna_finished_wall_recorded": {
+      "detail": "building:2",
+      "ok": true
+    },
+    "fauna_finished_wall_stops_step": {
+      "detail": "pos=[50, 113] bites=0/0",
+      "ok": true
+    },
+    "fauna_historic_bites_do_not_mutate_future_projection": {
+      "detail": "live=0.250 future=0.250",
+      "ok": true
+    },
+    "fauna_historic_bites_then_harvest_preserve_single_live_plant_stock": {
+      "detail": "biomass=0.250 chronological=0.250 updated=40.0",
+      "ok": true
+    },
+    "fauna_historic_grazing_records_two_ordered_bites": {
+      "detail": "fed=2 journal=[{ \"time\": 10.0, \"sequence\": 2, \"cell\": 528, \"kind\": 1, \"amount\": 1.0, \"projection_applied\": false }, { \"time\": 20.0, \"sequence\": 3, \"cell\": 528, \"kind\": 1, \"amount\": 1.0, \"projection_applied\": false }]",
+      "ok": true
+    },
+    "fauna_historic_live_projection_matches_chronological": {
+      "detail": "replayed=0.250 chronological=0.250 updated=40.00/40.00",
+      "ok": true
+    },
+    "fauna_historic_read_uses_slice_time": {
+      "detail": "historical={ \"species\": 1, \"biomass\": 24.0, \"corrupted\": false } live_biomass=0.250",
+      "ok": true
+    },
+    "fauna_historic_rebase_completes_with_bounded_history": {
+      "detail": "{ \"chunks\": 1, \"history_slices\": 2, \"history_view_created\": 1, \"history_budget_deferred\": 0, \"history_rebased\": 1 }",
+      "ok": true
+    },
+    "fauna_history_cursor_replays_each_event_once_in_time_order": {
+      "detail": "actual={ \"species\": 1, \"biomass\": 20.237865447998, \"corrupted\": false } expected=20.238 cursor=2",
+      "ok": true
+    },
+    "fauna_history_rejects_event_behind_applied_frontier": {
+      "detail": "later=true out_of_order=false",
+      "ok": true
+    },
+    "fauna_history_releases_replayed_event_markers": {
+      "detail": "retained=0 cursor=2",
+      "ok": true
+    },
+    "fauna_lagged_boundary_bite_waits_for_plant_rebase": {
+      "detail": "live=21.983 event={ \"time\": 20.0, \"sequence\": 1, \"cell\": 528, \"kind\": 1, \"amount\": 1.0, \"projection_applied\": false } historical_after={ \"species\": 1, \"biomass\": 23.0, \"corrupted\": false }",
+      "ok": true
+    },
+    "fauna_movement_fixture_has_historical_food": {
+      "detail": "(50, 113)",
+      "ok": true
+    },
+    "fauna_moves_after_corner_opens": {
+      "detail": "pos=[51, 113] blocked=false/true food=24.0",
+      "ok": true
+    },
+    "fauna_new_bite_stays_unapplied_behind_older_history_event": {
+      "detail": "live=21.983 second={ \"time\": 30.0, \"sequence\": 2, \"cell\": 528, \"kind\": 1, \"amount\": 1.0, \"projection_applied\": false } after={ \"species\": 1, \"biomass\": 23.0, \"corrupted\": false } expected=23.000",
+      "ok": true
+    },
+    "fauna_no_diagonal_corner_cut": {
+      "detail": "pos=[50, 113]",
+      "ok": true
+    },
+    "fauna_plant_cursor_behind_second_slice_uses_historical_replay": {
+      "detail": "history=true t20={ \"species\": 1, \"biomass\": 24.0, \"corrupted\": false } expected=24.000",
+      "ok": true
+    },
+    "fauna_plant_history_journal_survives_serialization": {
+      "detail": "decoded=true events=3/3 saved_world_time=40.000",
+      "ok": true
+    },
+    "fauna_plant_history_replay_keeps_past_and_future_events": {
+      "detail": "t10={ \"species\": 1, \"biomass\": 23.0, \"corrupted\": false } expected_t10=23.000 t40={ \"species\": 1, \"biomass\": 0.25, \"corrupted\": false } chronological_t40=0.250",
+      "ok": true
+    },
+    "fauna_temporal_fixture_future_harvest_recorded": {
+      "detail": "{ \"ok\": true, \"event\": { \"time\": 40.0, \"sequence\": 1, \"cell\": 528, \"kind\": 2, \"amount\": 23.75, \"projection_applied\": true } }",
+      "ok": true
+    },
+    "fauna_temporal_fixture_has_historic_food": {
+      "detail": "species=1 biomass_t0=21.983 max=24.000 bite=1.000",
+      "ok": true
+    },
+    "fauna_temporal_history_view_prepared": {
+      "detail": "clock=0.000",
+      "ok": true
+    },
+    "fauna_unapplied_history_forces_historical_read_at_matching_cursor": {
+      "detail": "history=true pending={ \"ok\": true, \"event\": { \"time\": 15.0, \"sequence\": 1, \"cell\": 528, \"kind\": 1, \"amount\": 1.0, \"projection_applied\": false } } read={ \"species\": 1, \"biomass\": 24.0, \"corrupted\": false } expected=24.000",
+      "ok": true
+    },
+    "fauna_walks_over_blueprint": {
+      "detail": "pos=[51, 113]",
+      "ok": true
+    },
+    "fixture_chunk_active": {
+      "detail": "chunk=(1, 3)",
+      "ok": true
+    },
+    "fog_explored_chunk_unloaded": {
+      "detail": "chunk=(1, 3)",
+      "ok": true
+    },
+    "fog_explored_draws_memory_dimmed": {
+      "detail": "dim_female",
+      "ok": true
+    },
+    "fog_explored_has_no_live_read": {
+      "detail": "{ \"available\": false, \"present\": false, \"tile\": (48, 112) }",
+      "ok": true
+    },
+    "fog_explored_memory_survives_without_live_data": {
+      "detail": "dim_female",
+      "ok": true
+    },
+    "fog_reinserved_draws_live": {
+      "detail": "female",
+      "ok": true
+    },
+    "fog_tile_becomes_explored": {
+      "detail": "state=1",
+      "ok": true
+    },
+    "fog_tile_is_visible": {
+      "detail": "state=2",
+      "ok": true
+    },
+    "fog_unexplored_draws_nothing": {
+      "detail": "tile=(8, 112)",
+      "ok": true
+    },
+    "fog_visible_draws_live_animal": {
+      "detail": "male",
+      "ok": true
+    },
+    "fog_visible_records_memory": {
+      "detail": "{ \"known\": true, \"code\": 49, \"species\": 1, \"mature\": true, \"male\": true }",
+      "ok": true
+    },
+    "fog_visible_removal_stops_drawing": {
+      "detail": "none",
+      "ok": true
+    },
+    "graze_biomass_never_negative": {
+      "detail": "after=19.00",
+      "ok": true
+    },
+    "graze_conservation_exact": {
+      "detail": "delta=1.0000 bite=1.00 reported=1.00",
+      "ok": true
+    },
+    "graze_consumes_real_biomass": {
+      "detail": "eaten=1.00 before=20.00 after=19.00",
+      "ok": true
+    },
+    "graze_fixture_placed": {
+      "detail": "placed=true local=1",
+      "ok": true
+    },
+    "graze_keeps_plant_roots": {
+      "detail": "species=1",
+      "ok": true
+    },
+    "graze_produces_no_item": {
+      "detail": "items=0",
+      "ok": true
+    },
+    "graze_refuses_cell_below_one_bite": {
+      "detail": "biomass=0.40",
+      "ok": true
+    },
+    "graze_refuses_corrupted_cell": {
+      "detail": "graze returned false",
+      "ok": true
+    },
+    "graze_relieves_hunger": {
+      "detail": "hunger=70.0",
+      "ok": true
+    },
+    "history_archive_all_pages_restore_in_sequence": {
+      "detail": "events=8193 expected=8193 next=8193",
+      "ok": true
+    },
+    "history_archive_fixture_records_all_events": {
+      "detail": "events=8193 expected=8193",
+      "ok": true
+    },
+    "history_archive_json_uses_page_manifest": {
+      "detail": "fields=[\"corrupted\", \"fauna\", \"next_slice\", \"plant_history_event_count\", \"plant_history_next_sequence\", \"plants\", \"tree_cursor\", \"tree_version\", \"trees\", \"version\"] count=8193.0",
+      "ok": true
+    },
+    "history_archive_load_succeeds": {
+      "detail": "",
+      "ok": true
+    },
+    "history_archive_pages_cross_bound": {
+      "detail": "pages=2 events=8193",
+      "ok": true
+    },
+    "history_archive_root_marker": {
+      "detail": "version=2.0 manifest=[\"chunks\", \"version\"] chunk=[\"count\", \"pages\"]",
+      "ok": true
+    },
+    "history_archive_save_succeeds": {
+      "detail": "",
+      "ok": true
+    },
+    "history_archive_sidecar_exists": {
+      "detail": "[\"plant_history_9163397_0.bin\", \"plant_history_9163397_1.bin\"]",
+      "ok": true
+    },
+    "id_far_future_roundtrip": {
+      "detail": "f:1:7:-9:2000000000000:3",
+      "ok": true
+    },
+    "id_hash_is_identity_only": {
+      "detail": "hash equal",
+      "ok": true
+    },
+    "id_hash_of_far_future_is_stable": {
+      "detail": "hash 2974243075",
+      "ok": true
+    },
+    "id_old_cap_value_still_valid": {
+      "detail": "former ceiling must remain readable",
+      "ok": true
+    },
+    "id_rejects_malformed": {
+      "detail": "",
+      "ok": true
+    },
+    "id_roundtrip": {
+      "detail": "{ \"ok\": true, \"reason\": \"\", \"species\": 1, \"birth_wx\": 5, \"birth_wy\": -3, \"birth_ms\": 12000, \"ordinal\": 1 }",
+      "ok": true
+    },
+    "id_shape": {
+      "detail": "f:1:5:-3:12000:1",
+      "ok": true
+    },
+    "id_time_has_no_artificial_cap": {
+      "detail": "f:1:5:-3:1000000001:1",
+      "ok": true
+    },
+    "identity_independent_of_array_index": {
+      "detail": "signature after reversal",
+      "ok": true
+    },
+    "isolation_b_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "isolation_cold_start": {
+      "detail": "",
+      "ok": true
+    },
+    "isolation_switches_world": {
+      "detail": "a=1 b=1",
+      "ok": true
+    },
+    "late_first_observe_cursor_persists": {
+      "detail": "cursor=600.0",
+      "ok": true
+    },
+    "late_first_observe_matches_continuous": {
+      "detail": "cursors=600.0/600.0 counts=24/24",
+      "ok": true
+    },
+    "late_first_observe_no_mature_cohort": {
+      "detail": "young=24 total=24",
+      "ok": true
+    },
+    "late_first_observe_starts_at_zero": {
+      "detail": "added=24/24 cursor=0.0/0.0",
+      "ok": true
+    },
+    "long_unload_bounded_with_backlog": {
+      "detail": "slices=2 backlog=38 cursor=120.0",
+      "ok": true
+    },
+    "long_unload_breeds_after_gap": {
+      "detail": "born=1 fed=103",
+      "ok": true
+    },
+    "long_unload_drains_backlog": {
+      "detail": "cursor=500.0",
+      "ok": true
+    },
+    "long_unload_grazes_real_plants": {
+      "detail": "eaten=103.0 biomass=30415.2->30308.2",
+      "ok": true
+    },
+    "long_unload_matches_continuous": {
+      "detail": "counts=3/3 cursor=500.0/500.0",
+      "ok": true
+    },
+    "long_unload_starves_without_food": {
+      "detail": "died=2 count=0",
+      "ok": true
+    },
+    "migrant_ahead_destination_cursor_is_held": {
+      "detail": "source_cursor=20.0 target_cursor=100.0 wait_registered=true migrant_pos=[63, 110] hunger=82.0 moved=1 transfers=0 food={ \"available\": true, \"species\": 1, \"name\": \"wild vegetation\", \"biomass\": 22.6172847747803, \"max_biomass\": 24.0, \"mature_biomass\": 14.0, \"mature\": true, \"roots\": true, \"corrupted\": false }",
+      "ok": true
+    },
+    "migrant_ahead_fixture_clocks_and_animals": {
+      "detail": "source=0.0 target=100.0 now=120.0 food=22.6",
+      "ok": true
+    },
+    "migrant_ahead_fixture_edge_clear_journaled": {
+      "detail": "{ \"ok\": true, \"event\": { \"time\": 15.0, \"sequence\": 170, \"cell\": 480, \"kind\": 3, \"amount\": 0.0, \"projection_applied\": false } }",
+      "ok": true
+    },
+    "migrant_ahead_fixture_has_two_historical_food_cells": {
+      "detail": "[(64, 111), (66, 109)]",
+      "ok": true
+    },
+    "migrant_ahead_fixture_history_seeded": {
+      "detail": "source=true target=true across=(64, 111) food=(66, 109)",
+      "ok": true
+    },
+    "migrant_ahead_keeps_every_elapsed_age_slice": {
+      "detail": "age=1120.0/1120.0 hunger=70.0/70.0 condition=0.52/0.52 updated=120.000 now=120.0",
+      "ok": true
+    },
+    "migrant_ahead_preserves_native_destination_history": {
+      "detail": "cursor=120.0 native_age=2020.0 native_updated=120.0",
+      "ok": true
+    },
+    "migrant_ahead_target_active_and_sorted": {
+      "detail": "source=1,3 target=2,3 active=true",
+      "ok": true
+    },
+    "migrant_ahead_transfer_eventually_lands": {
+      "detail": "source_cursor=120.0 target_cursor=120.0",
+      "ok": true
+    },
+    "migrant_does_not_change_native_baseline_replay": {
+      "detail": "native_hash=80852ffca849 continuous_hash=64ae69ab5d59 counts=22/22 first= rows_equal=true",
+      "ok": true
+    },
+    "migrant_fixture_has_native_baseline": {
+      "detail": "baseline=18",
+      "ok": true
+    },
+    "migrant_historical_slices_do_not_advance_state": {
+      "detail": "age=1000.0 hunger=35.0 condition=0.8 updated=600.001",
+      "ok": true
+    },
+    "migrant_native_baselines_start_equal": {
+      "detail": "target=a2aa86ad0bd7 continuous=a2aa86ad0bd7",
+      "ok": true
+    },
+    "migrant_resumes_after_arrival": {
+      "detail": "age=1010.0 updated=610.0",
+      "ok": true
+    },
+    "never_simulated_still_gets_baseline": {
+      "detail": "count=24",
+      "ok": true
+    },
+    "offline_gap_changes_state_only_by_time": {
+      "detail": "empty state kept, cursor=120.0 < now=530.0",
+      "ok": true
+    },
+    "offline_gap_does_not_refill_population": {
+      "detail": "count=0 cursor=120.0",
+      "ok": true
+    },
+    "offline_gap_uses_bounded_catch_up": {
+      "detail": "slices=2 backlog=41 coarse=0",
+      "ok": true
+    },
+    "offspring_has_independent_id": {
+      "detail": "ids=3 before=2",
+      "ok": true
+    },
+    "offspring_id_is_birth_time_stable": {
+      "detail": "f:1:47:114:170000:1",
+      "ok": true
+    },
+    "pause_freezes_animal_cursor": {
+      "detail": "540.0 vs 540.0",
+      "ok": true
+    },
+    "pause_freezes_hunger": {
+      "detail": "20.00 vs 20.00",
+      "ok": true
+    },
+    "pause_freezes_world_time": {
+      "detail": "550.00",
+      "ok": true
+    },
+    "payload_rejects_animals_without_cursor": {
+      "detail": "animals=24",
+      "ok": true
+    },
+    "payload_rejects_fauna_cursor_after_saved_world_time": {
+      "detail": "fauna cursor=40 saved world time=30",
+      "ok": true
+    },
+    "payload_rejects_fauna_under_legacy_root": {
+      "detail": "legacy root + fauna block",
+      "ok": true
+    },
+    "payload_rejects_missing_fauna_under_current_root": {
+      "detail": "current root, no block",
+      "ok": true
+    },
+    "persist_expected_written": {
+      "detail": "user://fauna_expected.json",
+      "ok": true
+    },
+    "persist_fixture_saved": {
+      "detail": "",
+      "ok": true
+    },
+    "regression_chop_tree_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "regression_chop_yields_wood": {
+      "detail": "wood=5",
+      "ok": true
+    },
+    "regression_chunk_streaming": {
+      "detail": "chunk=(1, 3)",
+      "ok": true
+    },
+    "regression_clock_pause": {
+      "detail": "620.00 620.00 620.00",
+      "ok": true
+    },
+    "regression_harvest_keeps_roots": {
+      "detail": "species=1",
+      "ok": true
+    },
+    "regression_harvest_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "regression_load_roundtrip": {
+      "detail": "",
+      "ok": true
+    },
+    "regression_plant_grows": {
+      "detail": "6.00 -> 6.00",
+      "ok": true
+    },
+    "regression_save_roundtrip": {
+      "detail": "",
+      "ok": true
+    },
+    "reload_chunk_active_again": {
+      "detail": "",
+      "ok": true
+    },
+    "reload_chunk_active_before": {
+      "detail": "",
+      "ok": true
+    },
+    "reload_does_not_refill": {
+      "detail": "count=2 before=2",
+      "ok": true
+    },
+    "reload_keeps_cursor": {
+      "detail": "before=480.0 after=480.0",
+      "ok": true
+    },
+    "reload_keeps_population_identity": {
+      "detail": "before=258ec28a",
+      "ok": true
+    },
+    "reload_population_present": {
+      "detail": "count=2",
+      "ok": true
+    },
+    "save_chunk_has_fauna_block": {
+      "detail": "chunk=(1, 3)",
+      "ok": true
+    },
+    "save_load_keeps_ids": {
+      "detail": "ids=1",
+      "ok": true
+    },
+    "save_load_keeps_plant_biomass": {
+      "detail": "14.50 vs 14.50",
+      "ok": true
+    },
+    "save_load_keeps_signature": {
+      "detail": "before=2fc072a8",
+      "ok": true
+    },
+    "save_load_reports_current_fauna_marker": {
+      "detail": "legacy_fauna=false",
+      "ok": true
+    },
+    "save_root_has_fauna_marker": {
+      "detail": "fauna_version=1.0",
+      "ok": true
+    },
+    "slot_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "slot_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "starvation_ends_in_death": {
+      "detail": "died=1 target_removed=true",
+      "ok": true
+    },
+    "starvation_fixture_placed": {
+      "detail": "local=1",
+      "ok": true
+    },
+    "starvation_hunger_rises": {
+      "detail": "60.0 -> 96.0",
+      "ok": true
+    },
+    "starvation_stops_breeding": {
+      "detail": "hunger=96.0 breed_max=45.0",
+      "ok": true
+    },
+    "uninit_baseline_and_immigrant_coexist": {
+      "detail": "count=9 expected=8+1",
+      "ok": true
+    },
+    "uninit_baseline_leaves_room": {
+      "detail": "baseline=8 cap=24 entry=((64, 96))",
+      "ok": true
+    },
+    "uninit_cap_respected": {
+      "detail": "count=9",
+      "ok": true
+    },
+    "uninit_cursor_initialized": {
+      "detail": "cursor=0.0",
+      "ok": true
+    },
+    "uninit_fixture_finds_unoccupied_baseline_entry": {
+      "detail": "border=(63, 96) across=(64, 96) food=(67, 96)",
+      "ok": true
+    },
+    "uninit_fixture_history_seeded": {
+      "detail": "island=true food=(67, 96)",
+      "ok": true
+    },
+    "uninit_immigrant_inside_owner": {
+      "detail": "[64, 96]",
+      "ok": true
+    },
+    "uninit_immigrant_keeps_id": {
+      "detail": "f:1:63:96:0:900083",
+      "ok": true
+    },
+    "uninit_neighbour_active": {
+      "detail": "chunk=(2, 3)",
+      "ok": true
+    },
+    "uninit_neighbour_key_after_source": {
+      "detail": "source=1,3 neighbour=2,3",
+      "ok": true
+    },
+    "uninit_no_duplicate_identity": {
+      "detail": "occurrences=1",
+      "ok": true
+    },
+    "uninit_record_decodes": {
+      "detail": "decoded=9 expected=9",
+      "ok": true
+    },
+    "uninit_save_load_keeps_population": {
+      "detail": "ids=9/9 migrant_found=true cursor=0.0 expected=0.0",
+      "ok": true
+    },
+    "uninit_save_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "uninit_saved_block_decodes": {
+      "detail": "block=5 decoded=true saved_cursor=0.0 saved_animals=9 live_cursor=0.0 live_count=9",
+      "ok": true
+    },
+    "uninit_slot_has_fauna_marker": {
+      "detail": "fauna_version=1.0",
+      "ok": true
+    },
+    "uninit_source_chunk_resolved": {
+      "detail": "fixture=(1, 3) dir=(1, 0)",
+      "ok": true
+    },
+    "uninit_source_released_identity": {
+      "detail": "source clear",
+      "ok": true
+    },
+    "uninit_target_empty_and_never_simulated": {
+      "detail": "animals=0 simulated=false cursor=-1.000",
+      "ok": true
+    },
+    "uninit_transfer_landed": {
+      "detail": "failures={ \"destination_occupied\": 1 }",
+      "ok": true
+    },
+    "unload_chunk_left_active_set": {
+      "detail": "chunk=(1, 3)",
+      "ok": true
+    },
+    "zero_population_does_not_respawn": {
+      "detail": "count=0",
+      "ok": true
+    },
+    "zero_population_is_simulated": {
+      "detail": "cursor=510.0",
+      "ok": true
+    },
+    "zero_population_payload_carries_cursor": {
+      "detail": "510.0",
+      "ok": true
+    },
+    "zero_population_roundtrip": {
+      "detail": "count=0 simulated",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "fauna": {
+    "aborted": 0,
+    "active_chunks": 49,
+    "all_chunks": true,
+    "animals": 777,
+    "backlog": 0,
+    "biomass_eaten": 765.0,
+    "biomass_eaten_total": 7249.0,
+    "born": 0,
+    "born_total": 1,
+    "capped": 0,
+    "chunks": 49,
+    "coarse_slices": 0,
+    "controller_stats": {
+      "aborted": 0,
+      "active_chunks": 49,
+      "all_chunks": true,
+      "animals": 777,
+      "backlog": 0,
+      "biomass_eaten": 1460.0,
+      "born": 0,
+      "capped": 0,
+      "chunks": 49,
+      "coarse_slices": 0,
+      "died": 0,
+      "fed": 1460,
+      "history_budget_deferred": 0,
+      "initialized": 47,
+      "moved": 80,
+      "paired": 1,
+      "simulation_passes": 2,
+      "slices": 98,
+      "transfers": 0
+    },
+    "died": 0,
+    "died_total": 1,
+    "fed": 765,
+    "initialized": 0,
+    "land_failures": {
+      "destination_occupied": 1
+    },
+    "moved": 4,
+    "overlay_attached": true,
+    "paired": 0,
+    "paused": false,
+    "slices": 49,
+    "slices_total": 535,
+    "ticks": 7,
+    "transferred_total": 3,
+    "transfers": 0
+  },
+  "fauna_generator": 1,
+  "fauna_schema": 1,
+  "head": "7babb5522cba2551bec610ac93a07fbb5212f238",
+  "mode": "full",
+  "ok": true,
+  "seed": 20261130,
+  "total": 210,
+  "world_time": 20.0
+}

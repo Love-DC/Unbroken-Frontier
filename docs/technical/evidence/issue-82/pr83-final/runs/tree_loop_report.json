@@ -1,0 +1,375 @@
+{
+  "checks": [
+    {
+      "detail": "wood.log",
+      "name": "wood_log_is_distinct_type",
+      "ok": true
+    },
+    {
+      "detail": "100=5 9=0",
+      "name": "wood_output_is_integer",
+      "ok": true
+    },
+    {
+      "detail": "5 chunks",
+      "name": "generation_order_independent",
+      "ok": true
+    },
+    {
+      "detail": "idx=673",
+      "name": "forest_has_trees",
+      "ok": true
+    },
+    {
+      "detail": "terrain=3",
+      "name": "trees_only_on_forest",
+      "ok": true
+    },
+    {
+      "detail": "corruption=0",
+      "name": "baseline_trees_not_corrupted",
+      "ok": true
+    },
+    {
+      "detail": "id=2000484852",
+      "name": "stable_identity_across_generation",
+      "ok": true
+    },
+    {
+      "detail": "tree:1,21",
+      "name": "stable_key_from_world_tile",
+      "ok": true
+    },
+    {
+      "detail": "chunk=-1,-1",
+      "name": "negative_chunk_trees",
+      "ok": true
+    },
+    {
+      "detail": "wood=3",
+      "name": "negative_chunk_chop",
+      "ok": true
+    },
+    {
+      "detail": "before=55 cleared=3",
+      "name": "corruption_clears_trees",
+      "ok": true
+    },
+    {
+      "detail": "residual=0",
+      "name": "corruption_permanently_blocks_trees",
+      "ok": true
+    },
+    {
+      "detail": "old_id=2000484852 after=0",
+      "name": "chop_removes_tree_identity",
+      "ok": true
+    },
+    {
+      "detail": "id=2000484852",
+      "name": "felled_id_disappears",
+      "ok": true
+    },
+    {
+      "detail": "old=2000484852 cell=2039435811",
+      "name": "no_time_refreshes_felled_tree",
+      "ok": true
+    },
+    {
+      "detail": "cell=0 trees=0",
+      "name": "no_seed_source_no_tree",
+      "ok": true
+    },
+    {
+      "detail": "cursor=-1.0",
+      "name": "tree_cursor_unset_before_first_tick",
+      "ok": true
+    },
+    {
+      "detail": "cursor=40.0 slices=2",
+      "name": "tree_cursor_advances_on_slice_boundary",
+      "ok": true
+    },
+    {
+      "detail": "cursor=40.0",
+      "name": "tree_cursor_persisted_roundtrip",
+      "ok": true
+    },
+    {
+      "detail": "established=139 slices=20 cursor=400.0",
+      "name": "jump_replays_every_slice",
+      "ok": true
+    },
+    {
+      "detail": "stepped=162 jumped=162",
+      "name": "jump_and_steps_establish_the_same_trees",
+      "ok": true
+    },
+    {
+      "detail": "cursor=400.0 slices=14",
+      "name": "unload_reload_matches_continuous",
+      "ok": true
+    },
+    {
+      "detail": "trees=0",
+      "name": "corruption_survives_replay_gap",
+      "ok": true
+    },
+    {
+      "detail": "cursor=200.0",
+      "name": "no_advance_without_time",
+      "ok": true
+    },
+    {
+      "detail": "source=(2, 16)",
+      "name": "same_slice_fixture_found",
+      "ok": true
+    },
+    {
+      "detail": "a=1478584277 b=0",
+      "name": "seedling_not_source_in_same_slice",
+      "ok": true
+    },
+    {
+      "detail": "a_growth=65 b=0",
+      "name": "seedling_needs_to_mature_before_seeding",
+      "ok": true
+    },
+    {
+      "detail": "slice=1",
+      "name": "establishment_slice_found",
+      "ok": true
+    },
+    {
+      "detail": "established=1 id=539897556",
+      "name": "seed_source_establishes_tree",
+      "ok": true
+    },
+    {
+      "detail": "id=539897556 expected=539897556",
+      "name": "new_tree_has_stable_identity",
+      "ok": true
+    },
+    {
+      "detail": "new=539897556 old=2000484852",
+      "name": "new_tree_differs_from_old_identity",
+      "ok": true
+    },
+    {
+      "detail": "id=352698092 unresolved=0",
+      "name": "east_border_seeded_from_west_chunk",
+      "ok": true
+    },
+    {
+      "detail": "id=1240374201",
+      "name": "negative_border_seeded_across_chunks",
+      "ok": true
+    },
+    {
+      "detail": "id=484370509",
+      "name": "vertical_border_seeded_across_chunks",
+      "ok": true
+    },
+    {
+      "detail": "ab=[1, 6] ba=[1, 6]",
+      "name": "chunk_load_order_independent",
+      "ok": true
+    },
+    {
+      "detail": "trees_b=6",
+      "name": "load_order_fixture_really_established",
+      "ok": true
+    },
+    {
+      "detail": "no tree",
+      "name": "immature_neighbour_cannot_seed",
+      "ok": true
+    },
+    {
+      "detail": "trees=1",
+      "name": "non_forest_target_cannot_be_seeded",
+      "ok": true
+    },
+    {
+      "detail": "no tree",
+      "name": "corrupted_target_cannot_be_seeded",
+      "ok": true
+    },
+    {
+      "detail": "no tree",
+      "name": "corrupted_source_cannot_seed",
+      "ok": true
+    },
+    {
+      "detail": "unresolved=20",
+      "name": "unavailable_neighbour_is_not_empty",
+      "ok": true
+    },
+    {
+      "detail": "reason=wood output rejected: corrupt stack data: illegal stack_id",
+      "name": "atomic_reject_leaves_tree",
+      "ok": true
+    },
+    {
+      "detail": "wood=3 ground=3",
+      "name": "chop_produces_real_wood_log",
+      "ok": true
+    },
+    {
+      "detail": "plant.material=0",
+      "name": "wood_does_not_use_plant_material",
+      "ok": true
+    },
+    {
+      "detail": "expected=3",
+      "name": "conservation_exact_output",
+      "ok": true
+    },
+    {
+      "detail": "no tree remains",
+      "name": "second_chop_refused",
+      "ok": true
+    },
+    {
+      "detail": "no tree",
+      "name": "cross_chunk_chunk_authority",
+      "ok": true
+    },
+    {
+      "detail": "version=2",
+      "name": "ecology_payload_has_trees",
+      "ok": true
+    },
+    {
+      "detail": "signature restored",
+      "name": "sparse_roundtrip",
+      "ok": true
+    },
+    {
+      "detail": "tree + cursor + wood survived",
+      "name": "full_record_roundtrip",
+      "ok": true
+    },
+    {
+      "detail": "rebuild by WorldSave",
+      "name": "legacy_payload_starts_without_trees",
+      "ok": true
+    },
+    {
+      "detail": "tree_version only",
+      "name": "chunk_current_root_requires_trees",
+      "ok": true
+    },
+    {
+      "detail": "trees only",
+      "name": "chunk_current_root_requires_tree_version",
+      "ok": true
+    },
+    {
+      "detail": "v2 without tree_cursor",
+      "name": "chunk_current_root_requires_cursor",
+      "ok": true
+    },
+    {
+      "detail": "version=999",
+      "name": "chunk_tree_version_mismatch_rejected",
+      "ok": true
+    },
+    {
+      "detail": "pre-tree + trees",
+      "name": "legacy_chunk_with_tree_fields_rejected",
+      "ok": true
+    },
+    {
+      "detail": "cursor=300.0",
+      "name": "v1_payload_migrates_with_save_time",
+      "ok": true
+    },
+    {
+      "detail": "v1 + tree_cursor",
+      "name": "v1_payload_with_cursor_rejected",
+      "ok": true
+    },
+    {
+      "detail": "root=1 chunk=2",
+      "name": "chunk_version_must_match_root",
+      "ok": true
+    },
+    {
+      "detail": "jump_slices=4 trees=1 steps_trees=1",
+      "name": "neighbour_maturity_is_not_fast_forwarded",
+      "ok": true
+    },
+    {
+      "detail": "trees=1 slices=4",
+      "name": "neighbour_maturity_replay_established_a_tree",
+      "ok": true
+    },
+    {
+      "detail": "slices=20 unresolved=20",
+      "name": "unavailable_neighbour_forbids_the_jump",
+      "ok": true
+    },
+    {
+      "detail": "y=0",
+      "name": "same_slice_fixture_found",
+      "ok": true
+    },
+    {
+      "detail": "seedling=1346826129",
+      "name": "same_slice_growth_precedes_dispersal",
+      "ok": true
+    },
+    {
+      "detail": "growth=0",
+      "name": "immature_neighbour_at_slice_end_still_blocks",
+      "ok": true
+    },
+    {
+      "detail": "cursor=37",
+      "name": "tree_cursor_off_slice_boundary_rejected",
+      "ok": true
+    },
+    {
+      "detail": "cursor=400 save=100",
+      "name": "tree_cursor_ahead_of_save_time_rejected",
+      "ok": true
+    },
+    {
+      "detail": "cursor=-0.5",
+      "name": "tree_cursor_negative_fraction_rejected",
+      "ok": true
+    },
+    {
+      "detail": "cursor=40.0",
+      "name": "tree_cursor_on_boundary_accepted",
+      "ok": true
+    },
+    {
+      "detail": "cursor=-1.0",
+      "name": "tree_cursor_origin_sentinel_accepted",
+      "ok": true
+    },
+    {
+      "detail": "ids/growth/roots/cursor equal",
+      "name": "signature_fixture_differs_only_by_the_clock",
+      "ok": true
+    },
+    {
+      "detail": "a=34feee0a b=bb48ac97",
+      "name": "signature_tracks_growth_clock",
+      "ok": true
+    },
+    {
+      "detail": "a=74 b=56",
+      "name": "growth_clock_changes_the_outcome",
+      "ok": true
+    }
+  ],
+  "failed": 0,
+  "godot": "4.7.2-stable (official)",
+  "head": "",
+  "mode": "unit",
+  "ok": true,
+  "passed": 73
+}

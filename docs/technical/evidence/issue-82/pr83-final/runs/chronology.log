@@ -1,0 +1,36 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] chronology_fixture_active  (chunk=(1, 3))
+[PASS] fauna_temporal_fixture_has_historic_food  (species=1 biomass_t0=21.983 max=24.000 bite=1.000)
+[PASS] fauna_temporal_fixture_future_harvest_recorded  ({ "ok": true, "event": { "time": 40.0, "sequence": 1, "cell": 528, "kind": 2, "amount": 23.75, "projection_applied": true } })
+[PASS] fauna_temporal_history_view_prepared  (clock=0.000)
+[PASS] fauna_historic_read_uses_slice_time  (historical={ "species": 1, "biomass": 24.0, "corrupted": false } live_biomass=0.250)
+[PASS] fauna_historic_grazing_records_two_ordered_bites  (fed=2 journal=[{ "time": 10.0, "sequence": 2, "cell": 528, "kind": 1, "amount": 1.0, "projection_applied": false }, { "time": 20.0, "sequence": 3, "cell": 528, "kind": 1, "amount": 1.0, "projection_applied": false }])
+[PASS] fauna_historic_bites_do_not_mutate_future_projection  (live=0.250 future=0.250)
+[PASS] fauna_historic_rebase_completes_with_bounded_history  ({ "chunks": 1, "history_slices": 2, "history_view_created": 1, "history_budget_deferred": 0, "history_rebased": 1 })
+[PASS] fauna_historic_live_projection_matches_chronological  (replayed=0.250 chronological=0.250 updated=40.00/40.00)
+[PASS] fauna_historic_bites_then_harvest_preserve_single_live_plant_stock  (biomass=0.250 chronological=0.250 updated=40.0)
+[PASS] fauna_plant_history_journal_survives_serialization  (decoded=true events=3/3 saved_world_time=40.000)
+[PASS] fauna_plant_history_replay_keeps_past_and_future_events  (t10={ "species": 1, "biomass": 23.0, "corrupted": false } expected_t10=23.000 t40={ "species": 1, "biomass": 0.25, "corrupted": false } chronological_t40=0.250)
+[PASS] fauna_plant_cursor_behind_second_slice_uses_historical_replay  (history=true t20={ "species": 1, "biomass": 24.0, "corrupted": false } expected=24.000)
+[PASS] fauna_lagged_boundary_bite_waits_for_plant_rebase  (live=21.983 event={ "time": 20.0, "sequence": 1, "cell": 528, "kind": 1, "amount": 1.0, "projection_applied": false } historical_after={ "species": 1, "biomass": 23.0, "corrupted": false })
+[PASS] fauna_unapplied_history_forces_historical_read_at_matching_cursor  (history=true pending={ "ok": true, "event": { "time": 15.0, "sequence": 1, "cell": 528, "kind": 1, "amount": 1.0, "projection_applied": false } } read={ "species": 1, "biomass": 24.0, "corrupted": false } expected=24.000)
+[PASS] fauna_new_bite_stays_unapplied_behind_older_history_event  (live=21.983 second={ "time": 30.0, "sequence": 2, "cell": 528, "kind": 1, "amount": 1.0, "projection_applied": false } after={ "species": 1, "biomass": 23.0, "corrupted": false } expected=23.000)
+[PASS] fauna_history_rejects_event_behind_applied_frontier  (later=true out_of_order=false)
+[PASS] fauna_history_cursor_replays_each_event_once_in_time_order  (actual={ "species": 1, "biomass": 20.237865447998, "corrupted": false } expected=20.238 cursor=2)
+[PASS] fauna_history_releases_replayed_event_markers  (retained=0 cursor=2)
+[PASS] fauna_cross_chunk_fixture_target_active  ((2, 3))
+[PASS] fauna_cross_chunk_history_reads_remote_pre_harvest_food  (food={ "species": 1, "biomass": 24.0, "corrupted": false } live_biomass=0.250 clears=21/18)
+[PASS] fauna_cross_chunk_records_two_remote_historical_bites  (fed=2 journal=[{ "time": 10.0, "sequence": 20, "cell": 480, "kind": 1, "amount": 1.0, "projection_applied": false }, { "time": 20.0, "sequence": 21, "cell": 480, "kind": 1, "amount": 1.0, "projection_applied": false }])
+[PASS] fauna_cross_chunk_keeps_future_live_projection_until_rebase  (live=0.250 future=0.250)
+[PASS] fauna_cross_chunk_rebase_matches_continuous_chronology  (stats={ "chunks": 1, "history_slices": 2, "history_view_created": 1, "history_budget_deferred": 0, "history_rebased": 1 } replayed=0.250 chronological=0.250)
+[PASS] fauna_cross_chunk_journal_roundtrips_one_owner_stock  (decoded=true events=21/21)
+[FAUNA_CHRONOLOGY] total=25 failed=0 ok=true head=7babb5522cba2551bec610ac93a07fbb5212f238
+[UF_SUITE_RESULT] suite=direct total=25 passed=25 failed=0 ok=true
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 7 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
