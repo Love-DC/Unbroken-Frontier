@@ -46,6 +46,11 @@ var plant_type: PackedByteArray = PackedByteArray()
 var plant_biomass: PackedFloat32Array = PackedFloat32Array()
 var plant_flags: PackedByteArray = PackedByteArray()
 var plant_updated: PackedFloat32Array = PackedFloat32Array()
+## Ordered external plant mutations. The biomass arrays remain the live projection;
+## this journal lets historical ecology replay player/animal changes at their
+## original simulation times instead of reading a future live cell.
+var plant_history_events: Array[Dictionary] = []
+var plant_history_next_sequence: int = 0
 ## World time of the next dispersal slice. -1 means "this chunk has never been
 ## simulated", which is what a freshly generated chunk starts as: the baseline
 ## distribution is the state at the moment the area is first simulated, and past
@@ -901,6 +906,8 @@ func reset_ecology() -> void:
 	plant_flags.fill(0)
 	plant_updated.fill(0.0)
 	corruption.fill(0)
+	plant_history_events.clear()
+	plant_history_next_sequence = 0
 	tree_id.fill(0)
 	tree_growth.fill(0)
 	tree_roots.fill(0)
@@ -948,6 +955,34 @@ func fauna_count() -> int:
 	return fauna_animals.size()
 
 
+## Append one temporal plant mutation. The record describes an operation, not a
+## second biomass inventory: history views replay it over the deterministic
+## plant baseline. `kind` is PlantEcology's event constant and amount is
+## used only by grazing/harvest.
+func record_plant_history_event(at_time: float, cell_index: int, kind: int, amount: float = 0.0) -> Dictionary:
+	if not is_finite(at_time) or at_time < 0.0:
+		return {"ok": false, "reason": "invalid event time"}
+	if cell_index < 0 or cell_index >= CELL_COUNT:
+		return {"ok": false, "reason": "cell index out of range"}
+	if kind < 1 or kind > 4:
+		return {"ok": false, "reason": "unknown plant history event"}
+	if kind <= 2 and (not is_finite(amount) or amount <= 0.0):
+		return {"ok": false, "reason": "plant removal amount must be positive"}
+	if kind > 2 and not is_equal_approx(amount, 0.0):
+		return {"ok": false, "reason": "non-removal event cannot carry an amount"}
+	plant_history_next_sequence += 1
+	var event: Dictionary = {
+		"time": at_time,
+		"sequence": plant_history_next_sequence,
+		"cell": cell_index,
+		"kind": kind,
+		"amount": amount,
+	}
+	plant_history_events.append(event)
+	ecology_dirty = true
+	return {"ok": true, "event": event.duplicate(true)}
+
+
 ## True when this chunk has already run the fauna ecology at least once. The
 ## distinction matters: "simulated, zero animals" is a persisted fact that must
 ## survive a reload, while "never simulated" is the only state allowed to grow a
@@ -976,6 +1011,8 @@ func serialize_ecology() -> Dictionary:
 		"plants": plants,
 		"corrupted": corrupted,
 		"next_slice": plant_next_slice,
+		"plant_history_events": plant_history_events.duplicate(true),
+		"plant_history_next_sequence": plant_history_next_sequence,
 		"tree_version": TreeTypesScript.SCHEMA_VERSION,
 		"tree_cursor": tree_next_slice,
 		"trees": TreeEcologyScript.serialize_trees(self),
@@ -1135,6 +1172,56 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	var raw_corrupted: Variant = payload.get("corrupted", [])
 	if not (raw_corrupted is Array):
 		return false
+	# Optional on legacy saves written before temporal plant mutations existed.
+	# If present, the journal is all-or-nothing and sequence-stable.
+	var staged_plant_events: Array[Dictionary] = []
+	var staged_plant_event_sequence: int = 0
+	if payload.has("plant_history_events") or payload.has("plant_history_next_sequence"):
+		if not (payload.get("plant_history_events", null) is Array):
+			return false
+		var raw_events: Array = payload.get("plant_history_events", []) as Array
+		if raw_events.size() > 1_000_000:
+			return false
+		var raw_event_sequence: Variant = _integral(payload.get("plant_history_next_sequence", null))
+		if raw_event_sequence == null or int(raw_event_sequence) < 0:
+			return false
+		var previous_sequence: int = 0
+		for event_v in raw_events:
+			if not (event_v is Dictionary):
+				return false
+			var event: Dictionary = event_v as Dictionary
+			var raw_time: Variant = event.get("time", null)
+			var raw_sequence: Variant = _integral(event.get("sequence", null))
+			var raw_cell: Variant = _integral(event.get("cell", null))
+			var raw_kind: Variant = _integral(event.get("kind", null))
+			var raw_amount: Variant = event.get("amount", null)
+			if not (raw_time is int or raw_time is float) or raw_sequence == null \
+					or raw_cell == null or raw_kind == null or not (raw_amount is int or raw_amount is float):
+				return false
+			var event_time: float = float(raw_time)
+			var sequence: int = int(raw_sequence)
+			var cell: int = int(raw_cell)
+			var kind: int = int(raw_kind)
+			var amount: float = float(raw_amount)
+			if not is_finite(event_time) or event_time < 0.0 or sequence <= previous_sequence \
+					or sequence > int(raw_event_sequence) or cell < 0 or cell >= CELL_COUNT \
+					or kind < 1 or kind > 4 or not is_finite(amount):
+				return false
+			if kind <= 2 and amount <= 0.0:
+				return false
+			if kind > 2 and not is_equal_approx(amount, 0.0):
+				return false
+			if is_finite(saved_world_time) and saved_world_time >= 0.0 \
+					and event_time > saved_world_time + 0.0001:
+				return false
+			previous_sequence = sequence
+			staged_plant_events.append({
+				"time": event_time, "sequence": sequence, "cell": cell,
+				"kind": kind, "amount": amount,
+			})
+		staged_plant_event_sequence = int(raw_event_sequence)
+		if previous_sequence > staged_plant_event_sequence:
+			return false
 
 	var types := PackedByteArray()
 	var biomass := PackedFloat32Array()
@@ -1217,6 +1304,8 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	plant_updated = updated
 	corruption = corrupted
 	plant_next_slice = next_slice
+	plant_history_events = staged_plant_events
+	plant_history_next_sequence = staged_plant_event_sequence
 	if carries_fauna:
 		var staged: Dictionary = staged_fauna as Dictionary
 		var rows: Array[Dictionary] = []
