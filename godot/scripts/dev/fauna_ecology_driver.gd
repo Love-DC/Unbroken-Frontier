@@ -1442,6 +1442,9 @@ func _test_starvation_and_death() -> void:
 	var phase_seen: String = ""
 	for i in 12:
 		_controller.call("debug_strip_plants", _fixture_min, _fixture_max)
+		# Record the actual removal at this slice time so the historical provider
+		# does not reconstruct the t=0 baseline food during a later fauna backlog.
+		_record_historical_clear_area(tile, 9)
 		_controller.call("debug_advance_fauna_chunk", FaunaEcologyScript.SLICE_SECONDS, tile)
 		var m: Dictionary = _controller.call("fauna_lookup", pair_male)
 		var f: Dictionary = _controller.call("fauna_lookup", pair_female)
@@ -1585,9 +1588,11 @@ func _seed_history_fixture_plants(data: Object, keep_tiles: Array) -> bool:
 	data.set("ecology_dirty", true)
 	data.set("modified", true)
 	var streamer: Object = _controller.get("_streamer") as Object
-	var key: String = CoordsScript.chunk_key(data.coord)
-	(streamer.get("_ecology_history_by_chunk") as Dictionary).erase(key)
-	(streamer.get("_fauna_history_by_chunk") as Dictionary).erase(key)
+	# A fauna owner's 3x3 replay view contains neighbouring plant-owner chunks.
+	# Invalidate every cached view, not only the mutated chunk's own key, so a
+	# source fauna chunk cannot retain an old snapshot of a newly seeded target.
+	(streamer.get("_ecology_history_by_chunk") as Dictionary).clear()
+	(streamer.get("_fauna_history_by_chunk") as Dictionary).clear()
 	return true
 
 
