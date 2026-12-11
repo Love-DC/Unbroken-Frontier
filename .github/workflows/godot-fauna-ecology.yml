@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           set +e
-          godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-fauna-mode=full
+          timeout --signal=TERM --kill-after=15s 15m godot --headless --path godot res://scenes/dev/fauna_ecology_test.tscn -- --uf-head="${GITHUB_SHA}" --uf-fauna-mode=full
           TEST_EXIT=$?
           set -e
           REPORT="$(find "$HOME/.local/share/godot/app_userdata" -type f -name fauna_ecology_report.json -print -quit)"
