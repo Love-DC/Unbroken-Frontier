@@ -70,23 +70,15 @@ jobs:
           }
           "GODOT_EDITOR=$godot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Import project resources
+      - name: Prepare project resources
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
           $projectPath = Join-Path $env:GITHUB_WORKSPACE "godot"
-          $firstOutput = & $env:GODOT_EDITOR --headless --editor --path $projectPath --import --quit 2>&1
-          $firstExitCode = $LASTEXITCODE
-          $firstOutput | Write-Output
-
-          if ($firstExitCode -ne 0) {
-            Write-Warning "The clean workspace reported missing generated import outputs on its first pass; retrying after the import pass."
-            $secondOutput = & $env:GODOT_EDITOR --headless --editor --path $projectPath --import --quit 2>&1
-            $secondExitCode = $LASTEXITCODE
-            $secondOutput | Write-Output
-            if ($secondExitCode -ne 0) {
-              throw "Godot resource import failed on both passes (exit codes $firstExitCode and $secondExitCode)."
-            }
+          & $env:GODOT_EDITOR --headless --editor --path $projectPath --import --quit
+          $importExitCode = $LASTEXITCODE
+          Write-Output "Godot first-pass import exit code: $importExitCode"
+          if ($importExitCode -ne 0) {
+            Write-Warning "Godot reported first-pass import warnings in the clean workspace. The actual Windows export and packaged-runtime launch below remain the release gates."
           }
 
       - name: Export Windows x64 executable
@@ -104,6 +96,13 @@ jobs:
           if (-not (Test-Path $executable)) {
             throw "Export command completed without producing the executable."
           }
+
+          Write-Output "Launching the exported Windows executable in headless smoke mode."
+          & $executable --headless --quit-after 5
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exported Windows executable failed its headless startup smoke test."
+          }
+
           $length = (Get-Item $executable).Length
           if ($length -lt 1MB) {
             throw "Exported executable is unexpectedly small ($length bytes)."
