@@ -170,9 +170,10 @@ static func id_hash(animal: Dictionary) -> int:
 ##
 ## Bounded by MAX_ANIMALS_PER_CHUNK: the cell walk stops once the cap is reached,
 ## so a future tuning pass cannot turn one slice into an unbounded loop.
-static func baseline_animals(data: Object, seed: int) -> int:
+static func baseline_animals(data: Object, seed: int, at_time: float = 0.0) -> int:
 	var spawned: int = 0
-	if data == null or not (data.get("fauna_animals") is Array):
+	if data == null or not is_finite(at_time) or at_time < 0.0 \
+			or not (data.get("fauna_animals") is Array):
 		return 0
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	for ly in CHUNK_SIZE:
@@ -193,9 +194,8 @@ static func baseline_animals(data: Object, seed: int) -> int:
 			if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 1) >= density:
 				continue
 			var sex: int = TypesScript.SEX_MALE if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 2) >= 0.5 else TypesScript.SEX_FEMALE
-			# Born at the ecological origin. The deterministic history replay
-			# ages them (and may breed them) before the player ever sees them.
-			var age: float = 0.0
+			# Established local wildlife at first observation.
+			var age: float = TypesScript.mature_age(TypesScript.HERBIVORE)
 			data.call("fauna_append", {
 				"id": animal_id(TypesScript.HERBIVORE, origin.x + lx, origin.y + ly, 0, 1),
 				"species": TypesScript.HERBIVORE,
@@ -208,7 +208,7 @@ static func baseline_animals(data: Object, seed: int) -> int:
 				"breed_started": 0.0,
 				"partner": "",
 				"cooldown_until": 0.0,
-				"updated": 0.0,
+				"updated": at_time,
 			})
 			spawned += 1
 	return spawned
@@ -274,15 +274,44 @@ static func is_simulated(data: Object) -> bool:
 ## A record that already holds individuals but has no clock (only reachable from
 ## an older payload that was written that way) keeps them: they are the
 ## population, and adding a baseline on top would breach the per-chunk bound.
-static func ensure_initialized(data: Object, _now: float, seed: int) -> int:
-	if data == null or is_simulated(data):
+static func ensure_initialized(data: Object, now: float, seed: int) -> int:
+	if data == null or is_simulated(data) or not is_finite(now) or now < 0.0:
 		return 0
+	var cursor: float = floor(now / SLICE_SECONDS) * SLICE_SECONDS
 	var added: int = 0
 	if count(data) == 0:
-		added = baseline_animals(data, seed)
-	data.set("fauna_next_update", 0.0)
+		added = baseline_animals(data, seed, cursor)
+	data.set("fauna_next_update", cursor)
 	data.set("ecology_dirty", true)
 	return added
+
+
+## Regions outside the active simulation are paused. Individual identity, needs,
+## condition and location persist; an in-progress breeding timer is paused too.
+static func coarse_catch_up(data: Object, target_time: float) -> Dictionary:
+	var stats: Dictionary = {"coarse_slices": 0, "animals": 0}
+	if data == null or not is_finite(target_time) or target_time < 0.0:
+		return stats
+	var old_cursor: float = _cursor_of(data)
+	if old_cursor < 0.0:
+		ensure_initialized(data, target_time, CoordsScript.SEED)
+		stats["initialized"] = 1
+		return stats
+	var target_cursor: float = floor(target_time / SLICE_SECONDS) * SLICE_SECONDS
+	if target_cursor <= old_cursor + 0.0001:
+		return stats
+	var elapsed: float = target_cursor - old_cursor
+	for animal_v in (data.get("fauna_animals") as Array):
+		var animal: Dictionary = animal_v as Dictionary
+		if int(animal.get("phase", TypesScript.PHASE_IDLE)) == TypesScript.PHASE_BREEDING:
+			animal["breed_started"] = float(animal.get("breed_started", 0.0)) + elapsed
+		animal["cooldown_until"] = float(animal.get("cooldown_until", 0.0)) + elapsed
+		animal["updated"] = maxf(float(animal.get("updated", old_cursor)), target_cursor)
+	data.set("fauna_next_update", target_cursor)
+	data.set("ecology_dirty", true)
+	stats["coarse_slices"] = int(floor(elapsed / SLICE_SECONDS))
+	stats["animals"] = count(data)
+	return stats
 
 
 static func cell_index(local: Vector2i) -> int:
@@ -605,14 +634,11 @@ static func advance(data: Object, now: float, seed: int, ctx: Dictionary, max_sl
 		return stats
 	var cursor: float = _cursor_of(data)
 	if cursor < 0.0:
-		# First observation: the deterministic t=0 baseline, then the same bounded
-		# history replay a continuously observed chunk would have performed. The
-		# rule is shared with the transfer path, which may reach a chunk before
-		# its first tick ever does. We deliberately do NOT return here: returning
-		# would pin a late-discovered chunk to t=0 forever and starve its backlog.
+		# A new region establishes its local population now; it does not replay
+		# births, starvation, migration or age before first observation.
 		ensure_initialized(data, now, seed)
 		stats["initialized"] = 1
-		cursor = 0.0
+		return stats
 
 	var guard: int = 0
 	while cursor + SLICE_SECONDS <= now + 0.0001 \

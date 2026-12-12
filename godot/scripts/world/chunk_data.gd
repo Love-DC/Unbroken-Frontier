@@ -51,6 +51,8 @@ var plant_updated: PackedFloat32Array = PackedFloat32Array()
 ## original simulation times instead of reading a future live cell.
 var plant_history_events: Array[Dictionary] = []
 var plant_history_next_sequence: int = 0
+## Time through which the saved plant arrays include the mutation journal.
+var plant_history_checkpoint_time: float = -1.0
 ## World time of the next dispersal slice. -1 means "this chunk has never been
 ## simulated", which is what a freshly generated chunk starts as: the baseline
 ## distribution is the state at the moment the area is first simulated, and past
@@ -971,6 +973,25 @@ func mark_plant_history_projection_applied(up_to_time: float = INF) -> void:
 	ecology_dirty = true
 
 
+## Remove only events already incorporated into the authoritative plant arrays.
+func compact_plant_history_events(up_to_time: float) -> int:
+	if not is_finite(up_to_time) or up_to_time < 0.0:
+		return 0
+	var kept: Array[Dictionary] = []
+	var removed: int = 0
+	for event in plant_history_events:
+		var event_time: float = float(event.get("time", INF))
+		if event_time <= up_to_time + 0.0001 and bool(event.get("projection_applied", true)):
+			removed += 1
+		else:
+			kept.append(event)
+	if removed > 0:
+		plant_history_events = kept
+		plant_history_checkpoint_time = maxf(plant_history_checkpoint_time, up_to_time)
+		ecology_dirty = true
+	return removed
+
+
 ## Append one temporal plant mutation. The record describes an operation, not a
 ## second biomass inventory: history views replay it over the deterministic
 ## plant baseline. `kind` is PlantEcology's event constant and amount is
@@ -1034,6 +1055,7 @@ func serialize_ecology() -> Dictionary:
 		"next_slice": plant_next_slice,
 		"plant_history_events": plant_history_events.duplicate(true),
 		"plant_history_next_sequence": plant_history_next_sequence,
+		"plant_history_checkpoint_time": plant_history_checkpoint_time,
 		"tree_version": TreeTypesScript.SCHEMA_VERSION,
 		"tree_cursor": tree_next_slice,
 		"trees": TreeEcologyScript.serialize_trees(self),
@@ -1186,6 +1208,15 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	var next_slice: float = float(raw_next)
 	if not is_finite(next_slice) or next_slice < -1.0:
 		return false
+	# Older saves omit this field and retain their complete event journal.
+	var raw_checkpoint: Variant = payload.get("plant_history_checkpoint_time", -1.0)
+	if not (raw_checkpoint is int or raw_checkpoint is float):
+		return false
+	var checkpoint_time: float = float(raw_checkpoint)
+	if not is_finite(checkpoint_time) or checkpoint_time < -1.0:
+		return false
+	if saved_world_time >= 0.0 and checkpoint_time > saved_world_time + 0.0001:
+		return false
 
 	var raw_plants: Variant = payload.get("plants", [])
 	if not (raw_plants is Array):
@@ -1331,6 +1362,7 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	plant_next_slice = next_slice
 	plant_history_events = staged_plant_events
 	plant_history_next_sequence = staged_plant_event_sequence
+	plant_history_checkpoint_time = checkpoint_time
 	if carries_fauna:
 		var staged: Dictionary = staged_fauna as Dictionary
 		var rows: Array[Dictionary] = []

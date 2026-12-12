@@ -147,6 +147,7 @@ const ECOLOGY_CHUNKS_PER_TICK: int = 2
 ## world-time backlog is.
 const MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK: int = 2
 const MAX_HISTORY_VIEW_SLICES_PER_TICK: int = ECOLOGY_CHUNKS_PER_TICK * MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK
+const MAX_PLANT_HISTORY_EVENTS: int = 8192
 ## Tree dispersal is replayed on the same bounded budget as plants: at most two
 ## slices per ticked chunk, and the 3x3 neighbour view advances one slice per
 ## target slice, so a tick can never turn into an unbounded catch-up.
@@ -1316,7 +1317,10 @@ func _rebase_plant_projection(data: Object, world_time: float,
 	var cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
 	var budget: int = mini(maxi(0, history_budget), MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK)
 	var created_before: int = _ecology_history_created_total
-	var view: Object = _prepare_ecology_history(data, cursor)
+	var view: Object = _prepare_ecology_history(data, cursor, world_time)
+	if view == null:
+		stats["history_budget_deferred"] = int(stats.get("history_budget_deferred", 0)) + 1
+		return 0
 	var created: int = _ecology_history_created_total - created_before
 	view.call("begin_tick", budget)
 	if float(view.call("clock")) < world_time - PlantEcologyScript.TIME_EPSILON:
@@ -1349,6 +1353,8 @@ func _rebase_plant_projection(data: Object, world_time: float,
 	data.plant_next_slice = float(projected.get("plant_next_slice"))
 	PlantEcologyScript.catch_up(data, world_time)
 	data.call("mark_plant_history_projection_applied", world_time)
+	data.set("plant_history_checkpoint_time", maxf(
+		float(data.get("plant_history_checkpoint_time")), world_time))
 	data.set("ecology_dirty", true)
 	if _plant_view != null and _plant_view.has_method("apply_chunk"):
 		_plant_view.call("apply_chunk", data)
@@ -1777,22 +1783,174 @@ func _notify_new_plant_history_events(data: Object, start_index: int) -> void:
 					(history_map as Dictionary).erase(owner_key)
 
 
-func _prepare_ecology_history(data: Object, target_cursor: float) -> Object:
-	var key: String = CoordsScript.chunk_key(data.coord)
-	var entry_v: Variant = _ecology_history_by_chunk.get(key, null)
-	if entry_v != null:
-		var entry: Dictionary = entry_v as Dictionary
-		var old_view: Object = entry.get("view", null) as Object
-		if entry.get("owner", null) == data and old_view != null \
-				and float(old_view.call("clock")) <= target_cursor + 0.0001:
-			_ecology_history = old_view
-			return old_view
-		_ecology_history_by_chunk.erase(key)
-	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+## Current saved chunk state for ecology checkpoints. Unloaded modified data is
+## held in the ordinary bounded cache, so a checkpoint is not transient.
+func _plant_history_source_for(coord: Vector2i) -> Object:
+	var key: String = CoordsScript.chunk_key(coord)
+	var data_v: Variant = _active.get(key, null)
+	if data_v == null:
+		data_v = _cached.get(key, null)
+	if data_v == null and _disk_provider != null \
+			and _disk_provider.has_method("has_modified_chunk") \
+			and bool(_disk_provider.call("has_modified_chunk", key)):
+		data_v = _disk_provider.call("load_modified_chunk", key)
+		if data_v != null:
+			_cache_chunk(key, data_v as Object)
+	if data_v != null:
+		return data_v as Object
+	var generated: Object = _cache_ecology_baseline(key, coord)
+	var baseline: Object = ChunkDataScript.new(coord)
+	baseline.tiles = (generated.tiles as PackedByteArray).duplicate()
+	baseline.plant_type = (generated.plant_type as PackedByteArray).duplicate()
+	baseline.plant_biomass = (generated.plant_biomass as PackedFloat32Array).duplicate()
+	baseline.plant_flags = (generated.plant_flags as PackedByteArray).duplicate()
+	baseline.plant_updated = (generated.plant_updated as PackedFloat32Array).duplicate()
+	baseline.corruption = (generated.corruption as PackedByteArray).duplicate()
+	_cache_chunk(key, baseline)
+	return baseline
+
+
+## Choose a checkpoint no earlier than any persisted plant mutation or cell update.
+## This preserves already-happened harvesting, grazing, root recovery and corruption.
+func _ecology_checkpoint_anchor(center: Vector2i, fallback_time: float,
+		world_time: float) -> float:
+	var anchor: float = maxf(0.0, fallback_time)
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
-			var coord: Vector2i = data.coord + Vector2i(dx, dy)
-			view.call("add_chunk", _ecology_origin_for(coord))
+			var source: Object = _plant_history_source_for(center + Vector2i(dx, dy))
+			if source == null:
+				continue
+			anchor = maxf(anchor, float(source.get("plant_history_checkpoint_time")))
+			anchor = maxf(anchor, float(source.get("plant_next_slice")))
+			for updated_v in (source.get("plant_updated") as PackedFloat32Array):
+				anchor = maxf(anchor, float(updated_v))
+			for event_v in (source.get("plant_history_events") as Array):
+				var event: Dictionary = event_v as Dictionary
+				if bool(event.get("projection_applied", true)):
+					anchor = maxf(anchor, float(event.get("time", 0.0)))
+	if world_time >= 0.0 and anchor > world_time + 0.0001:
+		return -1.0
+	return anchor
+
+
+## Advance a 3x3 neighbourhood to one durable checkpoint, then discard only
+## events already represented in the plant arrays. Wildlife keeps its identity,
+## needs and location while its inactive simulation clock is paused.
+func _checkpoint_ecology_neighbourhood(center: Vector2i, anchor: float) -> bool:
+	if not is_finite(anchor) or anchor < 0.0:
+		return false
+	var plant_sources: Array[Object] = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var source: Object = _plant_history_source_for(center + Vector2i(dx, dy))
+			if source == null or bool(source.call("has_unapplied_plant_history_events")):
+				return false
+			plant_sources.append(source)
+	# Do not move population clocks while a cross-chunk handoff is in flight.
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var fauna_key: String = CoordsScript.chunk_key(center + Vector2i(dx, dy))
+			var fauna_v: Variant = _active.get(fauna_key, null)
+			if fauna_v == null:
+				fauna_v = _cached.get(fauna_key, null)
+			if fauna_v != null and _fauna_chunk_waiting_on_inbound_source(fauna_v as Object):
+				return false
+	for source in plant_sources:
+		if float(source.get("plant_next_slice")) < 0.0:
+			PlantEcologyScript.initialize_at(source, anchor)
+		else:
+			PlantEcologyScript.coarse_catch_up(source, anchor)
+		source.call("mark_plant_history_projection_applied", anchor)
+		source.set("plant_history_checkpoint_time", anchor)
+		source.call("compact_plant_history_events", anchor)
+		source.set("ecology_dirty", true)
+		var key: String = CoordsScript.chunk_key(source.coord)
+		if _active.has(key):
+			if _plant_view != null and _plant_view.has_method("apply_chunk"):
+				_plant_view.call("apply_chunk", source)
+			if _tree_view != null and _tree_view.has_method("apply_chunk"):
+				_tree_view.call("apply_chunk", source)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var fauna_key: String = CoordsScript.chunk_key(center + Vector2i(dx, dy))
+			var fauna_v: Variant = _active.get(fauna_key, null)
+			if fauna_v == null:
+				fauna_v = _cached.get(fauna_key, null)
+			if fauna_v != null:
+				var fauna_data: Object = fauna_v as Object
+				if float(fauna_data.get("fauna_next_update")) >= 0.0:
+					FaunaEcologyScript.coarse_catch_up(fauna_data, anchor)
+	_ecology_history_by_chunk.clear()
+	_fauna_history_by_chunk.clear()
+	return true
+
+
+## Keep each chunk's event journal bounded without discarding player-visible state.
+func _compact_plant_history(data: Object, world_time: float) -> int:
+	if data == null or (data.get("plant_history_events") as Array).size() < MAX_PLANT_HISTORY_EVENTS:
+		return 0
+	var anchor: float = _ecology_checkpoint_anchor(data.coord,
+		float(data.get("plant_next_slice")), world_time)
+	if anchor < 0.0 or not _checkpoint_ecology_neighbourhood(data.coord, anchor):
+		return 0
+	var total: int = 0
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var source: Object = _plant_history_source_for(data.coord + Vector2i(dx, dy))
+			if source != null:
+				total += int((source.get("plant_history_events") as Array).size())
+	return total
+
+
+func _prepare_ecology_history(data: Object, target_cursor: float,
+		world_time: float = -1.0) -> Object:
+	var key: String = CoordsScript.chunk_key(data.coord)
+	var entry_v: Variant = _ecology_history_by_chunk.get(key, null)
+	if entry_v is Dictionary:
+		var entry: Dictionary = entry_v as Dictionary
+		var old_view: Object = entry.get("view", null) as Object
+		if entry.get("owner", null) == data and old_view != null:
+			if bool(entry.get("checkpointed", false)) \
+					or float(old_view.call("clock")) <= target_cursor + 0.0001:
+				_ecology_history = old_view
+				return old_view
+	_ecology_history_by_chunk.erase(key)
+
+	var checkpointed: bool = false
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var source: Object = _plant_history_source_for(data.coord + Vector2i(dx, dy))
+			if source != null and float(source.get("plant_history_checkpoint_time")) >= 0.0:
+				checkpointed = true
+				break
+		if checkpointed:
+			break
+
+	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	if checkpointed:
+		var current_time: float = maxf(target_cursor, world_time)
+		if world_time < 0.0:
+			current_time = target_cursor
+		var anchor: float = _ecology_checkpoint_anchor(data.coord, current_time,
+			world_time if world_time >= 0.0 else current_time)
+		if anchor < 0.0 or not _checkpoint_ecology_neighbourhood(data.coord, anchor):
+			return null
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var source: Object = _plant_history_source_for(data.coord + Vector2i(dx, dy))
+				if source != null:
+					view.call("add_chunk", source, anchor, false)
+		_ecology_history_by_chunk[key] = {
+			"view": view, "owner": data, "checkpointed": true, "anchor": anchor,
+		}
+		_ecology_history_created_total += 1
+		_ecology_history = view
+		return view
+
+	# Legacy saves keep their full ordered journal until a successful rebase.
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			view.call("add_chunk", _ecology_origin_for(data.coord + Vector2i(dx, dy)))
 	_ecology_history_by_chunk[key] = {"view": view, "owner": data}
 	_ecology_history_created_total += 1
 	_ecology_history = view
@@ -2256,7 +2414,8 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 	var projection_is_current: bool = not has_unapplied_history \
 		and live_plant_cursor + 0.0001 >= required_plant_cursor \
 		and live_plant_cursor <= slice_time + 0.0001 \
-		and float(data.plant_updated[idx]) <= slice_time + 0.0001
+		and (float(data.get("plant_history_checkpoint_time")) >= 0.0 \
+			or float(data.plant_updated[idx]) <= slice_time + 0.0001)
 	var event_result: Dictionary = data.call(
 		"record_plant_history_event", slice_time, idx,
 		PlantEcologyScript.HISTORY_GRAZE, bite, projection_is_current)

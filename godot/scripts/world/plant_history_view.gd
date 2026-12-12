@@ -63,11 +63,14 @@ func _init(seed: int = CoordsScript.SEED) -> void:
 ## Register the deterministic origin state of one chunk. `data` may be a
 ## generated chunk or a test fixture; only its terrain, plant and corruption
 ## channels are copied, so the view can never mutate live state.
-func add_chunk(data: Object) -> void:
-	if data == null:
+func add_chunk(data: Object, start_time: float = 0.0,
+		include_applied_events: bool = true) -> void:
+	if data == null or not is_finite(start_time) or start_time < 0.0:
 		return
 	var coord: Vector2i = data.coord
 	var key: String = CoordsScript.chunk_key(coord)
+	if _chunks.is_empty():
+		_clock = start_time
 	var shadow: Object = ChunkDataScript.new(coord)
 	shadow.tiles = (data.tiles as PackedByteArray).duplicate()
 	shadow.plant_type = (data.plant_type as PackedByteArray).duplicate()
@@ -75,20 +78,21 @@ func add_chunk(data: Object) -> void:
 	shadow.plant_flags = (data.plant_flags as PackedByteArray).duplicate()
 	shadow.plant_updated = (data.plant_updated as PackedFloat32Array).duplicate()
 	shadow.corruption = (data.corruption as PackedByteArray).duplicate()
-	shadow.plant_next_slice = 0.0
+	shadow.plant_next_slice = floor(start_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 	_chunks[key] = shadow
 	var events: Array[Dictionary] = []
 	var maximum_sequence: int = int(data.get("plant_history_next_sequence"))
 	for event_v in (data.get("plant_history_events") as Array):
 		if event_v is Dictionary:
 			var event: Dictionary = (event_v as Dictionary).duplicate(true)
-			events.append(event)
+			var is_applied: bool = bool(event.get("projection_applied", true))
+			if float(event.get("time", -1.0)) > start_time + 0.0001 \
+					or (not is_applied and float(event.get("time", -1.0)) >= 0.0):
+				if include_applied_events or not is_applied:
+					events.append(event)
 			maximum_sequence = maxi(maximum_sequence, int(event.get("sequence", 0)))
 	events.sort_custom(_event_before)
 	_events_by_chunk[key] = events
-	# ChunkData assigns sequence numbers monotonically and never reuses one.
-	# Retaining a scalar high-water mark avoids a second per-event hash table in
-	# every temporary neighbour view.
 	_event_sequence_max_by_chunk[key] = maximum_sequence
 	_event_cursor_by_chunk[key] = 0
 	_latest_applied_event_time[key] = -1.0
@@ -129,15 +133,19 @@ func advance_to(time: float, budget: int = MAX_SLICES_PER_TICK) -> int:
 		return 0
 	var allowance: int = maxi(0, mini(budget, _tick_budget))
 	var advanced: int = 0
-	while allowance > 0 and _clock + PlantEcologyScript.SPREAD_INTERVAL <= time + 0.0001:
+	while allowance > 0 and _next_spread_boundary() <= time + 0.0001:
 		_advance_one_slice()
 		allowance -= 1
 		advanced += 1
 	_tick_budget -= advanced
 	_tick_slices += advanced
-	if _clock + PlantEcologyScript.SPREAD_INTERVAL <= time + 0.0001:
+	if _next_spread_boundary() <= time + 0.0001:
 		_tick_budget_exhausted = true
 	return advanced
+
+
+func _next_spread_boundary() -> float:
+	return (floor(_clock / PlantEcologyScript.SPREAD_INTERVAL) + 1.0) * PlantEcologyScript.SPREAD_INTERVAL
 
 
 ## Historical provider entry point, callable as `provider.call(world_tile, at_time)`.
@@ -199,7 +207,7 @@ func _advance_one_slice() -> void:
 	var keys: Array = _chunks.keys()
 	keys.sort()
 	var provider: Callable = Callable(self, "cell_at")
-	var slice_time: float = _clock + PlantEcologyScript.SPREAD_INTERVAL
+	var slice_time: float = _next_spread_boundary()
 	var slice_index: int = int(floor(_clock / PlantEcologyScript.SPREAD_INTERVAL))
 	# Chunk keys are sorted, matching the streamer's sorted tick order. Each
 	# chunk is grown and then spread before the next chunk is touched, so a
@@ -333,7 +341,7 @@ func _apply_events_up_to(key: String, data: Object, time: float, include_equal: 
 	_event_cursor_by_chunk[key] = cursor
 
 
-func _baseline_cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
+func _baseline_cell_at(world_tile: Vector2i, _at_time: float) -> Dictionary:
 	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var key: String = CoordsScript.chunk_key(coord)
 	var baseline_v: Variant = _baseline_cache.get(key, null)
@@ -346,13 +354,9 @@ func _baseline_cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 	var species: int = int(baseline.plant_type[idx])
 	if species == TypesScript.NONE or int(baseline.corruption[idx]) != 0:
 		return _empty_cell()
-	var biomass: float = float(baseline.plant_biomass[idx])
-	if (int(baseline.plant_flags[idx]) & TypesScript.FLAG_ROOTS) != 0:
-		# The baseline starts at t=0 with plant_updated=0, so closed-form growth
-		# equals what catch_up() would have written for this cell.
-		biomass = minf(TypesScript.max_biomass(species),
-			biomass + TypesScript.regrow_rate(species) * at_time)
-	return {"species": species, "biomass": biomass, "corrupted": false}
+	# A chunk outside this view has not entered simulation; return its generated
+	# baseline without adding invisible growth from world time zero.
+	return {"species": species, "biomass": float(baseline.plant_biomass[idx]), "corrupted": false}
 
 
 func _cell_of_at_time(chunk: Object, idx: int, at_time: float) -> Dictionary:
