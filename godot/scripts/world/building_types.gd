@@ -283,3 +283,22 @@ static func stage_of(type_id: String) -> String:
 	if not _DEFINITIONS.has(type_id):
 		return ""
 	return str((_DEFINITIONS[type_id] as Dictionary).get("stage", ""))
+
+## Power metadata used by the derived PowerGrid evaluator.
+##
+## Existing placeable buildings and reserved future devices have no configured
+## power values in the current playable slice. Keep them at zero until the
+## corresponding 02C-B device definitions are implemented; test records may
+## supply explicit overrides without making reserved types placeable.
+static func power_supply(_type_id: String) -> int:
+	return 0
+
+
+static func power_demand(_type_id: String) -> int:
+	return 0
+
+
+## The reserved id is known for data validation, but remains non-placeable until
+## the power-conduit stage is implemented.
+static func is_power_conduit(type_id: String) -> bool:
+	return type_id == "power_conduit"
