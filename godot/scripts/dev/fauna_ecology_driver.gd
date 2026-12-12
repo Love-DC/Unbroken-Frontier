@@ -1724,6 +1724,19 @@ func _test_plant_history_archive_pages() -> void:
 			str(first_event.get("sequence", -1)), str(last_event.get("sequence", -1)),
 			str(restored_source.call("cached_page_count")) if restored_source != null else "null"])
 
+	if restored != null:
+		var replay_origin: Object = GeneratorScript.generate(restored.coord, CoordsScript.SEED)
+		replay_origin.call("set_plant_history_event_source", restored)
+		var replay_view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+		replay_view.call("add_chunk", replay_origin, 0.0, true)
+		var replayed: bool = bool(replay_view.call("apply_events_to", restored.coord, now))
+		var replay_cursors: Dictionary = replay_view.get("_archive_cursor_by_chunk") as Dictionary
+		var replay_key: String = str(restored.coord.x) + "," + str(restored.coord.y)
+		_check("history_archive_t0_first_observation_replays_every_page",
+			replayed and int(replay_cursors.get(replay_key, -1)) == EVENT_COUNT,
+			"replayed=%s cursor=%s" % [
+				str(replayed), str(replay_cursors.get(replay_key, -1))])
+
 	# A subsequent live mutation is kept in the pending journal and merged with
 	# the archived stream on the next atomic save, without flattening old pages.
 	if restored != null:
@@ -1756,7 +1769,7 @@ func _test_plant_history_archive_pages() -> void:
 					str(merged_count), str(merged_last.get("sequence", -1)),
 					(restored.get("plant_history_events") as Array).size()])
 
-	await _test_history_archive_cache_bound()
+	_test_history_archive_cache_bound()
 
 
 func _test_history_archive_cache_bound() -> void:
