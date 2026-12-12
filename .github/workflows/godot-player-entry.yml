@@ -86,16 +86,16 @@ jobs:
           # The first-entry guide is a user preference, not world state. Capture
           # its persisted file so a relaunch cannot silently show the tutorial
           # again after the player has dismissed it.
-          find "$HOME" -type f \\( -name player_guide_seen.json -o -name player_guide_progress.json \\) \
-            -print -exec sh -c 'echo "--- $1"; cat "$1"; echo' _ {} \\; \
+          find "$HOME" -type f \( -name player_guide_seen.json -o -name player_guide_progress.json \) \
+            -print -exec sh -c 'echo "--- $1"; cat "$1"; echo' _ {} \; \
             | tee artifacts/player-entry/fresh/guide_persistence.txt
 
           # A separate Godot process starts at the same main menu and must
           # autoload the default slot saved by the first run.
           run_entry --uf-entry-load-smoke reload
           test -s "artifacts/player-entry/reload/entry_09_saved_colony_after_new_process_load.png"
-          find "$HOME" -type f \\( -name player_guide_seen.json -o -name player_guide_progress.json \\) \
-            -print -exec sh -c 'echo "--- $1"; cat "$1"; echo' _ {} \\; \
+          find "$HOME" -type f \( -name player_guide_seen.json -o -name player_guide_progress.json \) \
+            -print -exec sh -c 'echo "--- $1"; cat "$1"; echo' _ {} \; \
             | tee artifacts/player-entry/reload/guide_persistence.txt
 
       - name: Upload player entry and persistence evidence
