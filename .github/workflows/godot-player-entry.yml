@@ -1,0 +1,97 @@
+name: Godot Player Entry and Persistence
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/godot-player-entry.yml"
+      - "godot/scripts/dev/entry_smoke.gd"
+      - "godot/scripts/dev/colony_exploration.gd"
+      - "godot/scenes/menus/main_menu/main_menu.tscn"
+      - "godot/scenes/game/colony_world.tscn"
+      - "godot/scripts/world/world_save.gd"
+      - "godot/scripts/world/colony_state.gd"
+      - "godot/scripts/ui/player_hud.gd"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  player-entry:
+    name: Fresh player entry and new-process save/load
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Godot 4.7.2 and Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
+
+      - name: Import project resources
+        run: godot --headless --editor --path godot --import --quit
+
+      - name: Start from main menu, build and produce, then reload in a new process
+        shell: bash
+        timeout-minutes: 25
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/godot-home-player-entry"
+          export XDG_DATA_HOME="$HOME/.local/share"
+          mkdir -p "$HOME" artifacts/player-entry/fresh artifacts/player-entry/reload
+
+          run_entry() {
+            local mode="$1"
+            local tag="$2"
+            local log="artifacts/player-entry/$tag/entry.log"
+            echo "===== $mode (Godot 4.7.2, fresh process) ====="
+            set +e
+            timeout --verbose --signal=TERM --kill-after=15s 12m \
+              xvfb-run -a -s "-screen 0 1600x900x24" \
+              godot --path godot --resolution 1280x720 --rendering-method gl_compatibility -- \
+                "$mode" \
+                --uf-entry-shot-prefix="$GITHUB_WORKSPACE/artifacts/player-entry/$tag/entry_" \
+                2>&1 | tee "$log"
+            local code=${PIPESTATUS[0]}
+            set -e
+            grep -F "[UF_SUITE_RESULT] suite=direct" "$log"
+            grep -F "failed=0 ok=true" "$log"
+            return "$code"
+          }
+
+          run_entry --uf-entry-smoke fresh
+          for shot in 01_main_menu 02_colony_world_from_menu 03_workshop_blueprint_placed 04_workshop_completed 05_production_context_menu 06_worker_carrying_log 07_plank_on_the_ground 08_plank_in_storage; do
+            test -s "artifacts/player-entry/fresh/entry_${shot}.png"
+          done
+
+          # A separate Godot process starts at the same main menu and must
+          # autoload the default slot saved by the first run.
+          run_entry --uf-entry-load-smoke reload
+          test -s "artifacts/player-entry/reload/entry_09_saved_colony_after_new_process_load.png"
+
+      - name: Upload player entry and persistence evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: player-entry-persistence-${{ github.run_id }}
+          path: artifacts/player-entry/**
+          if-no-files-found: warn
