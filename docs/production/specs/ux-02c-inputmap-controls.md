@@ -26,7 +26,7 @@ This document records implementation scope and defaults; it does not change game
 
 Camera pan uses the existing `move_forward`, `move_backward`, `move_left`, and `move_right` InputMap actions (their existing WASD/joystick defaults). Arrow keys remain additional camera-navigation keys. Middle-mouse drag and wheel zoom remain mouse controls.
 
-The game help, first-entry guide, Architect hints, building hints, and research-bench hints read current keyboard bindings from InputMap rather than printing stale default letters. New player-facing strings are translated in the existing en, zh_CN, zh_TW, and fr CSV.
+The game help, first-entry guide, Architect hints, building hints, and research-bench hints read current keyboard bindings from InputMap rather than printing stale default letters. If an action has no keyboard binding, the help says “Unbound” instead of showing a stale default. New player-facing strings are translated in the existing en, zh_CN, zh_TW, and fr CSV.
 
 ## Input ownership and preserved behavior
 
