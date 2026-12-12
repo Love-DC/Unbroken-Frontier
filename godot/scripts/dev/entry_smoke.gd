@@ -135,8 +135,15 @@ func _run() -> void:
 	if hud == null:
 		await _finish()
 		return
+	var guide_key: String = str(hud.get("guide_key"))
+	_check("entry_guide_uses_the_active_save_slot", guide_key == "default",
+		"guide_key=%s session_slot=%s" % [guide_key, str(_controller.call("session_slot"))])
 	if bool(hud.call("guide_visible")):
 		hud.call("dismiss_guide")
+	_check("entry_guide_dismissal_is_persisted_for_the_slot",
+		bool(hud.call("guide_marked_seen")), "guide_key=%s" % guide_key)
+	_check("entry_guide_is_hidden_after_dismissal",
+		not bool(hud.call("guide_visible")))
 	# 1) Build the workshop through the real Build button, Architect menu,
 	#    keyboard row choice and a world click.
 	var build_rect: Rect2 = hud.call("management_button_rect", "build")
@@ -328,6 +335,17 @@ func _run_load() -> void:
 	if not autoload_ok:
 		await _finish()
 		return
+	var hud: Object = _controller.get_node_or_null("HUD") as Object
+	_check("entry_load_hud_is_present", hud != null, str(hud))
+	if hud != null:
+		_check("entry_load_guide_uses_the_restored_save_slot",
+			str(hud.get("guide_key")) == "default",
+			"guide_key=%s" % str(hud.get("guide_key")))
+		_check("entry_load_keeps_dismissed_guide_hidden",
+			not bool(hud.call("guide_visible")) and bool(hud.call("guide_marked_seen")),
+			"visible=%s seen=%s" % [
+				str(bool(hud.call("guide_visible"))),
+				str(bool(hud.call("guide_marked_seen")))])
 	var workshop_found: bool = false
 	var workshop_complete: bool = false
 	var storage_found: bool = false
