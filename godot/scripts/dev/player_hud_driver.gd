@@ -211,8 +211,10 @@ func _run_input_map_checks() -> void:
 		&"focus_selected_colonist", &"toggle_selected_hauling",
 		&"toggle_selected_construction", &"save_world", &"load_world",
 		&"drop_carried_stack", &"toggle_colonist_roster",
-		&"toggle_controls_help", &"digit_0", &"digit_9",
+		&"toggle_controls_help",
 	]
+	for digit in range(10):
+		required_actions.append(StringName("digit_%d" % digit))
 	var all_actions_exist: bool = true
 	for action_name in required_actions:
 		all_actions_exist = all_actions_exist and InputMap.has_action(action_name)
