@@ -202,6 +202,85 @@ func _run_wording_checks() -> void:
 		"no pile, no line")
 
 
+## Prove that real gameplay handlers follow the same InputMap bindings
+## presented by the Options screen. Each mutation is restored before the suite
+## continues, so this check cannot leak a temporary binding into later tests.
+func _run_input_map_checks() -> void:
+	var required_actions: Array[StringName] = [
+		&"open_architect", &"demolish_building", &"start_research",
+		&"focus_selected_colonist", &"toggle_selected_hauling",
+		&"toggle_selected_construction", &"save_world", &"load_world",
+		&"drop_carried_stack", &"toggle_colonist_roster",
+		&"toggle_controls_help", &"digit_0", &"digit_9",
+	]
+	var all_actions_exist: bool = true
+	for action_name in required_actions:
+		all_actions_exist = all_actions_exist and InputMap.has_action(action_name)
+	_check("inputmap_registers_player_actions", all_actions_exist, str(required_actions))
+
+	var default_b: InputEventKey = _input_test_key(KEY_B)
+	_check("inputmap_default_build_key_is_B",
+		default_b.is_action_pressed("open_architect"), "B resolves through InputMap")
+
+	var original_build_events: Array = InputMap.action_get_events("open_architect")
+	InputMap.action_erase_events("open_architect")
+	InputMap.action_add_event("open_architect", _input_test_key(KEY_K, false))
+	var remapped_build: InputEventKey = _input_test_key(KEY_K)
+	_check("inputmap_remapped_build_key_matches",
+		remapped_build.is_action_pressed("open_architect"), "K replaces B")
+	_check("inputmap_old_build_key_stops_matching",
+		not _input_test_key(KEY_B).is_action_pressed("open_architect"),
+		"old default is no longer active after remapping")
+	_check("inputmap_help_shows_remapped_build_key",
+		" K: Architect menu" in "\n".join(PlayerTextScript.help_lines()),
+		"help text reads the current binding")
+	_check("inputmap_guide_shows_remapped_build_key",
+		PlayerTextScript.guide_detail(4).contains("K"),
+		"first-entry guide reads the current binding")
+	_controller.call("_unhandled_input", remapped_build)
+	var architect: Object = _controller.get("architect") as Object
+	_check("inputmap_remapped_build_key_opens_architect",
+		architect != null and bool(architect.call("active")),
+		"the real controller handler accepts K")
+	if architect != null and bool(architect.call("active")):
+		architect.call("close")
+	InputMap.action_erase_events("open_architect")
+	for event_v in original_build_events:
+		InputMap.action_add_event("open_architect", event_v as InputEvent)
+
+	var original_digit_events: Array = InputMap.action_get_events("digit_1")
+	InputMap.action_erase_events("digit_1")
+	InputMap.action_add_event("digit_1", _input_test_key(KEY_K, false))
+	var remapped_digit: int = int(_controller.call("_architect_digit_index", _input_test_key(KEY_K)))
+	_check("inputmap_remapped_digit_selects_architect_choice",
+		remapped_digit == 0, "K resolves as architect choice 1")
+	InputMap.action_erase_events("digit_1")
+	for event_v in original_digit_events:
+		InputMap.action_add_event("digit_1", event_v as InputEvent)
+
+	var original_roster_events: Array = InputMap.action_get_events("toggle_colonist_roster")
+	InputMap.action_erase_events("toggle_colonist_roster")
+	InputMap.action_add_event("toggle_colonist_roster", _input_test_key(KEY_K, false))
+	var remapped_roster: InputEventKey = _input_test_key(KEY_K)
+	_hud.call("_input", remapped_roster)
+	_check("inputmap_remapped_roster_key_opens_panel",
+		bool(_hud.get("_roster_open")), "K opens the colonist roster")
+	_hud.call("_input", remapped_roster)
+	_check("inputmap_remapped_roster_key_closes_panel",
+		not bool(_hud.get("_roster_open")), "K closes the colonist roster")
+	InputMap.action_erase_events("toggle_colonist_roster")
+	for event_v in original_roster_events:
+		InputMap.action_add_event("toggle_colonist_roster", event_v as InputEvent)
+
+
+func _input_test_key(keycode: Key, pressed: bool = true) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	event.pressed = pressed
+	return event
+
+
 ## The HUD itself, on the live world.
 func _run_hud_checks() -> void:
 	_hud = _controller.get_node_or_null("HUD")
@@ -258,6 +337,7 @@ func _run_hud_checks() -> void:
 	# otherwise answer this English suite in Chinese.
 	LocaleScript.set_locale(LocaleScript.EN, false)
 	_hud.call("refresh_now")
+	_run_input_map_checks()
 	await _wait_frames(2)
 
 	_check("hud_guide_appears_on_first_entry", bool(_hud.call("guide_visible")), "guide open")
