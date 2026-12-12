@@ -2373,7 +2373,8 @@ func _fauna_can_enter_at_time(world_tile: Vector2i, arrival_time: float,
 	# and capacity, so a tile occupied by deterministic wildlife is refused at
 	# the movement gate rather than only after the source has marked a transfer.
 	if not FaunaEcologyScript.is_simulated(target):
-		FaunaEcologyScript.ensure_initialized(target, arrival_time, CoordsScript.SEED)
+		FaunaEcologyScript.ensure_initialized(
+			target, arrival_time, CoordsScript.SEED, _ecology_origin_for(target.coord))
 	if FaunaEcologyScript.count(target) >= FaunaTypesScript.MAX_ANIMALS_PER_CHUNK:
 		return false
 	var target_cursor: float = float(target.get("fauna_next_update"))

@@ -599,8 +599,8 @@ static func _integral(value: Variant) -> Variant:
 
 ## --- update ---------------------------------------------------------------
 
-## Advance one chunk's fauna to `now`, at most `max_slices` fine slices plus one
-## bounded closed-form catch-up if the gap is too large for a replay.
+## Advance one chunk's fauna to `now`, at most `max_slices` chronological
+## slices. Any remaining backlog stays on the persisted cursor for later ticks.
 ##
 ## `ctx` carries the terrain lookup for the step that may cross a chunk border:
 ##   {"seed": int, "terrain_at": Callable(world_tile)->int,
