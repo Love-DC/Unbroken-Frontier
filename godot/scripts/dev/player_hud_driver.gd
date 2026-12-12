@@ -284,6 +284,11 @@ func _run_input_map_checks() -> void:
 	_hud.call("_input", remapped_roster)
 	_check("inputmap_remapped_roster_key_opens_panel",
 		bool(_hud.get("_roster_open")), "K opens the colonist roster")
+	var remapped_roster_lines: Array = _hud.call("_roster_lines")
+	_check("inputmap_roster_header_shows_remapped_key",
+		not remapped_roster_lines.is_empty()
+			and str(remapped_roster_lines[0]).contains("K: colonist roster"),
+		str(remapped_roster_lines[0]) if not remapped_roster_lines.is_empty() else "no roster rows")
 	_hud.call("_input", remapped_roster)
 	_check("inputmap_remapped_roster_key_closes_panel",
 		not bool(_hud.get("_roster_open")), "K closes the colonist roster")
