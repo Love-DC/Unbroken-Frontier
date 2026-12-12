@@ -19,6 +19,7 @@ extends RefCounted
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
+const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 
 const STATE_CLOSED: String = "closed"
 const STATE_MENU: String = "menu"
@@ -283,8 +284,9 @@ func status_text() -> String:
 		var row: Dictionary = selected_row()
 		if row.is_empty():
 			return tr("%s: (empty)") % category_label()
-		return tr("%s > %s   [1..%d]  Tab: category  B: close") % [
-			category_label(), str(row.get("label", "")), rows().size()]
+		return tr("%s > %s   [1..%d]  Tab: category  %s: close") % [
+			category_label(), str(row.get("label", "")), rows().size(),
+			PlayerTextScript._shortcut("open_architect", "B")]
 	if _state != STATE_PLACING:
 		return ""
 	var view: Dictionary = preview()

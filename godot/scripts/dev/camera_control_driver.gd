@@ -152,6 +152,22 @@ func _run() -> void:
 		_ratio_ok(diag_delta.length(), axis_delta.length() * seconds_ratio),
 		"axis=%.2f diag=%.2f ratio=%.3f" % [axis_delta.length(), diag_delta.length(),
 			diag_delta.length() / maxf(axis_delta.length(), 0.001)])
+
+	# The camera's WASD path must use the remapped InputMap action, not a
+	# parallel hard-coded key check. Preserve and restore the full original map.
+	var original_move_right_events: Array = InputMap.action_get_events("move_right")
+	InputMap.action_erase_events("move_right")
+	var remap_right := InputEventKey.new()
+	remap_right.keycode = KEY_L
+	InputMap.action_add_event("move_right", remap_right)
+	var remapped_right_delta: Vector2 = await _hold_keys([KEY_L], PAN_FRAMES)
+	_check("remapped move_right action pans the camera",
+		remapped_right_delta.x > 8.0 and absf(remapped_right_delta.y) < 1.0,
+		str(remapped_right_delta))
+	InputMap.action_erase_events("move_right")
+	for event_v in original_move_right_events:
+		InputMap.action_add_event("move_right", event_v as InputEvent)
+
 	await _shot("cam_04_panned")
 
 	var after_pan_positions: Array = _controller.call("colonist_positions")

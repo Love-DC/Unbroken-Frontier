@@ -687,7 +687,7 @@ func _input(event: InputEvent) -> void:
 			_cancel_rename()
 			get_viewport().set_input_as_handled()
 		return
-	if kb.keycode == KEY_P:
+	if kb.is_action_pressed("toggle_colonist_roster"):
 		toggle_roster()
 		get_viewport().set_input_as_handled()
 		return
@@ -697,7 +697,7 @@ func _input(event: InputEvent) -> void:
 		press_roster_key(kb.keycode, kb.shift_pressed)
 		get_viewport().set_input_as_handled()
 		return
-	if kb.keycode == KEY_F1:
+	if kb.is_action_pressed("toggle_controls_help"):
 		# Issue #32 review: the guide footer promises "F1: controls", so F1 must
 		# really show the controls instead of closing the guide and recording it
 		# as seen. The guide step survives the detour and comes back on Enter.
@@ -840,7 +840,8 @@ func _architect_text() -> String:
 		lines.append(tr("Selected: %s (%s)") % [tr(str(selected_row.get("label", ""))),
 			str(status.get("category", ""))])
 		lines.append(str(status.get("status", "")))
-		lines.append(tr("1-9 pick   Tab category   Enter choose   B/Esc close"))
+		lines.append(tr("Architect menu: %s pick   Tab category   Enter choose   %s/Esc close") % [
+			Text._digit_range_hint(1, 9), Text._shortcut("open_architect", "B")])
 	elif state == "placing":
 		var type_id: String = str(status.get("type_id", ""))
 		lines.append(tr("PLACING %s (%s)") % [Text.building_name(type_id), type_id])
@@ -855,7 +856,8 @@ func _architect_text() -> String:
 			preview_error = str((_controller.call("preview_report") as Dictionary).get("error", ""))
 		if preview_error != "" and not status_line.contains(preview_error):
 			lines.append(tr("Reason: %s") % Text.feedback(preview_error))
-		lines.append(tr("LMB: place   RMB/Esc: back   B: close"))
+		lines.append(tr("LMB: place   RMB/Esc: back   %s: close") % Text._shortcut(
+			"open_architect", "B"))
 	else:
 		return ""
 	return "\n".join(lines)
@@ -1601,7 +1603,7 @@ func _reset_roster_scroll() -> void:
 func press_roster_key(code: int, shift: bool) -> bool:
 	if not _roster_open:
 		return false
-	if code == KEY_ESCAPE or code == KEY_P:
+	if code == KEY_ESCAPE:
 		close_roster()
 		return true
 	match code:
@@ -1921,7 +1923,8 @@ func _roster_lines() -> Array:
 	for entry_v in (_controller.call("work_report") as Array):
 		var entry: Dictionary = entry_v as Dictionary
 		activity[str(entry.get("id", ""))] = Text.job_label(entry)
-	rows.append(_roster_line(tr("COLONISTS") + "   " + tr("P: colonist roster")))
+	rows.append(_roster_line(tr("COLONISTS") + "   " + (tr("%s: colonist roster") % Text._shortcut(
+		"toggle_colonist_roster", "P"))))
 	var cursor: int = clampi(_roster_colonist_cursor, 0, maxi(ids.size() - 1, 0))
 	for i in ids.size():
 		var id: String = str(ids[i])

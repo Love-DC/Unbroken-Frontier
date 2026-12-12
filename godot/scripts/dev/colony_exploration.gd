@@ -3019,19 +3019,13 @@ func _decode_world_time(value: Variant) -> float:
 	return decoded
 
 
-func _keycode_to_level(keycode: int) -> int:
-	match keycode:
-		KEY_0, KEY_KP_0:
-			return 0
-		KEY_1, KEY_KP_1:
-			return 1
-		KEY_2, KEY_KP_2:
-			return 2
-		KEY_3, KEY_KP_3:
-			return 3
-		KEY_4, KEY_KP_4:
-			return 4
-	return 0
+## Resolve a number through InputMap so Architect selection and work priorities
+## follow the same user-configurable digit bindings.
+func _digit_action_index(event: InputEventKey) -> int:
+	for digit in range(10):
+		if event.is_action_pressed(StringName("digit_%d" % digit), false, false):
+			return digit
+	return -1
 
 
 ## `research` is true for Shift+digit. Off (0) is a legal level and stops a
@@ -3100,47 +3094,42 @@ func _unhandled_input(event: InputEvent) -> void:
 		# "pick a building" instead of "set a work priority".
 		if _handle_architect_key(kb):
 			return
-		match kb.keycode:
-			KEY_B:
-				toggle_architect()
-			KEY_X:
-				var hovered: Dictionary = building_at(tile)
-				if hovered.is_empty():
-					show_toast(PlayerTextScript.feedback("No building under the cursor"))
-				elif not demolish_building(str(hovered.get("id", ""))):
-					show_toast(PlayerTextScript.feedback("That building cannot be demolished"))
-			KEY_R:
-				var bench: Dictionary = building_at(tile)
-				if bench.is_empty():
-					show_toast(PlayerTextScript.feedback("No research bench under the cursor"))
-				else:
-					var ordered: Dictionary = command_selected_research_next(str(bench.get("id", "")))
-					if not bool(ordered.get("ok", false)):
-						show_toast(PlayerTextScript.feedback(str(ordered.get("error", ""))))
-			KEY_F:
-				focus_selected()
-			KEY_H:
-				_toggle_selected_hauling()
-			KEY_C:
-				_toggle_selected_construction()
-			# Player-facing save/load. There is no file dialog: a world is bound to
-			# the slot it was started with, and F5 is the only way a player has to
-			# keep progress.
-			KEY_F5:
-				player_save()
-			KEY_F9:
-				player_load()
-			# Issue #30: G drops the whole carried stack at the selected
-			# colonist's own tile. Picking up needs a target, so it uses the
-			# right-click dispatcher instead of a key.
-			KEY_G:
-				command_selected_drop()
-			# Work policy for the selected colonist: 0..4 with 1 the highest and
-			# 4 the lowest. Plain digits set mining, Shift+digit sets research.
-			KEY_0, KEY_1, KEY_2, KEY_3, KEY_4:
-				_apply_priority_hotkey(_keycode_to_level(kb.keycode), kb.shift_pressed)
-			KEY_KP_0, KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4:
-				_apply_priority_hotkey(_keycode_to_level(kb.keycode), kb.shift_pressed)
+		# World actions are matched against InputMap, not raw keycodes. This makes
+		# the Controls screen's remapping apply to the actual colony commands.
+		if kb.is_action_pressed("open_architect"):
+			toggle_architect()
+		elif kb.is_action_pressed("demolish_building"):
+			var hovered: Dictionary = building_at(tile)
+			if hovered.is_empty():
+				show_toast(PlayerTextScript.feedback("No building under the cursor"))
+			elif not demolish_building(str(hovered.get("id", ""))):
+				show_toast(PlayerTextScript.feedback("That building cannot be demolished"))
+		elif kb.is_action_pressed("start_research"):
+			var bench: Dictionary = building_at(tile)
+			if bench.is_empty():
+				show_toast(PlayerTextScript.feedback("No research bench under the cursor"))
+			else:
+				var ordered: Dictionary = command_selected_research_next(str(bench.get("id", "")))
+				if not bool(ordered.get("ok", false)):
+					show_toast(PlayerTextScript.feedback(str(ordered.get("error", ""))))
+		elif kb.is_action_pressed("focus_selected_colonist"):
+			focus_selected()
+		elif kb.is_action_pressed("toggle_selected_hauling"):
+			_toggle_selected_hauling()
+		elif kb.is_action_pressed("toggle_selected_construction"):
+			_toggle_selected_construction()
+		# Player-facing save/load. The slot remains bound to this world.
+		elif kb.is_action_pressed("save_world"):
+			player_save()
+		elif kb.is_action_pressed("load_world"):
+			player_load()
+		elif kb.is_action_pressed("drop_carried_stack"):
+			command_selected_drop()
+		else:
+			# Plain digits set mining priority; Shift+digit sets research.
+			var digit: int = _digit_action_index(kb)
+			if digit >= 0 and digit <= 4:
+				_apply_priority_hotkey(digit, kb.shift_pressed)
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -3217,7 +3206,7 @@ func _handle_architect_key(kb: InputEventKey) -> bool:
 	if kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER:
 		architect.call("choose_selected")
 		return true
-	var digit: int = _architect_digit_index(kb.keycode)
+	var digit: int = _architect_digit_index(kb)
 	if digit < 0:
 		return false
 	# A digit both moves the cursor and confirms: one key press picks a building,
@@ -3227,12 +3216,9 @@ func _handle_architect_key(kb: InputEventKey) -> bool:
 	return true
 
 
-func _architect_digit_index(keycode: int) -> int:
-	if keycode >= KEY_1 and keycode <= KEY_9:
-		return keycode - KEY_1
-	if keycode >= KEY_KP_1 and keycode <= KEY_KP_9:
-		return keycode - KEY_KP_1
-	return -1
+func _architect_digit_index(event: InputEventKey) -> int:
+	var digit: int = _digit_action_index(event)
+	return digit - 1 if digit >= 1 and digit <= 9 else -1
 
 
 ## WASD / arrows move the camera only, on the real frame delta. This never writes
@@ -3242,13 +3228,16 @@ func _handle_camera_keys(delta: float) -> void:
 	if _camera == null:
 		return
 	var pan: Vector2 = Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	# WASD now follows the same InputMap actions exposed in Controls. Arrow
+	# keys remain secondary defaults for keyboard navigation and legacy muscle
+	# memory; joystick move axes also work through these actions.
+	if Input.is_action_pressed("move_left") or Input.is_key_pressed(KEY_LEFT):
 		pan.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if Input.is_action_pressed("move_right") or Input.is_key_pressed(KEY_RIGHT):
 		pan.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if Input.is_action_pressed("move_forward") or Input.is_key_pressed(KEY_UP):
 		pan.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if Input.is_action_pressed("move_backward") or Input.is_key_pressed(KEY_DOWN):
 		pan.y += 1.0
 	if pan == Vector2.ZERO:
 		return

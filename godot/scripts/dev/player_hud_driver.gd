@@ -202,6 +202,113 @@ func _run_wording_checks() -> void:
 		"no pile, no line")
 
 
+## Prove that real gameplay handlers follow the same InputMap bindings
+## presented by the Options screen. Each mutation is restored before the suite
+## continues, so this check cannot leak a temporary binding into later tests.
+func _run_input_map_checks() -> void:
+	var required_actions: Array[StringName] = [
+		&"open_architect", &"demolish_building", &"start_research",
+		&"focus_selected_colonist", &"toggle_selected_hauling",
+		&"toggle_selected_construction", &"save_world", &"load_world",
+		&"drop_carried_stack", &"toggle_colonist_roster",
+		&"toggle_controls_help",
+	]
+	for digit in range(10):
+		required_actions.append(StringName("digit_%d" % digit))
+	var all_actions_exist: bool = true
+	for action_name in required_actions:
+		all_actions_exist = all_actions_exist and InputMap.has_action(action_name)
+	_check("inputmap_registers_player_actions", all_actions_exist, str(required_actions))
+
+	var default_b: InputEventKey = _input_test_key(KEY_B)
+	_check("inputmap_default_build_key_is_B",
+		default_b.is_action_pressed("open_architect"), "B resolves through InputMap")
+
+	var original_build_events: Array = InputMap.action_get_events("open_architect")
+	InputMap.action_erase_events("open_architect")
+	InputMap.action_add_event("open_architect", _input_test_key(KEY_K, false))
+	var remapped_build: InputEventKey = _input_test_key(KEY_K)
+	_check("inputmap_remapped_build_key_matches",
+		remapped_build.is_action_pressed("open_architect"), "K replaces B")
+	_check("inputmap_old_build_key_stops_matching",
+		not _input_test_key(KEY_B).is_action_pressed("open_architect"),
+		"old default is no longer active after remapping")
+	var remapped_architect_help: Array = PlayerTextScript.help_lines()
+	var remapped_architect_label: String = PlayerTextScript._shortcut("open_architect", "B")
+	_check("inputmap_help_shows_remapped_build_key",
+		remapped_architect_label == "K" and str(remapped_architect_help[2]).begins_with("K"),
+		"label=%s line=%s" % [remapped_architect_label, str(remapped_architect_help[2])])
+	_check("inputmap_guide_shows_remapped_build_key",
+		remapped_architect_label == "K" and PlayerTextScript.guide_detail(4).contains("K"),
+		"label=%s guide=%s" % [remapped_architect_label, PlayerTextScript.guide_detail(4)])
+	InputMap.action_erase_events("open_architect")
+	var unbound_architect_help: Array = PlayerTextScript.help_lines()
+	var translated_unbound: String = PlayerTextScript._t("Unbound")
+	_check("inputmap_help_marks_empty_binding_unbound",
+		PlayerTextScript._shortcut("open_architect", "B") == translated_unbound
+			and str(unbound_architect_help[2]).begins_with(translated_unbound),
+		"expected=%s line=%s" % [translated_unbound, str(unbound_architect_help[2])])
+	InputMap.action_add_event("open_architect", _input_test_key(KEY_K, false))
+	_controller.call("_unhandled_input", remapped_build)
+	var architect: Object = _controller.get("architect") as Object
+	_check("inputmap_remapped_build_key_opens_architect",
+		architect != null and bool(architect.call("active")),
+		"the real controller handler accepts K")
+	var architect_status: String = str(architect.call("status_text")) if architect != null else ""
+	_check("inputmap_architect_status_shows_remapped_close_key",
+		architect_status.contains("K: close"), architect_status)
+	var architect_hud_text: String = str(_hud.call("_architect_text"))
+	_check("inputmap_architect_hud_shows_remapped_close_key",
+		architect_hud_text.contains("K/Esc close") and architect_hud_text.contains("K: close"),
+		architect_hud_text)
+	if architect != null and bool(architect.call("active")):
+		architect.call("choose_selected")
+	var placing_hud_text: String = str(_hud.call("_architect_text"))
+	_check("inputmap_placing_hud_shows_remapped_close_key",
+		placing_hud_text.contains("K: close"), placing_hud_text)
+	if architect != null:
+		architect.call("close")
+	InputMap.action_erase_events("open_architect")
+	for event_v in original_build_events:
+		InputMap.action_add_event("open_architect", event_v as InputEvent)
+
+	var original_digit_events: Array = InputMap.action_get_events("digit_1")
+	InputMap.action_erase_events("digit_1")
+	InputMap.action_add_event("digit_1", _input_test_key(KEY_K, false))
+	var remapped_digit: int = int(_controller.call("_architect_digit_index", _input_test_key(KEY_K)))
+	_check("inputmap_remapped_digit_selects_architect_choice",
+		remapped_digit == 0, "K resolves as architect choice 1")
+	InputMap.action_erase_events("digit_1")
+	for event_v in original_digit_events:
+		InputMap.action_add_event("digit_1", event_v as InputEvent)
+
+	var original_roster_events: Array = InputMap.action_get_events("toggle_colonist_roster")
+	InputMap.action_erase_events("toggle_colonist_roster")
+	InputMap.action_add_event("toggle_colonist_roster", _input_test_key(KEY_K, false))
+	var remapped_roster: InputEventKey = _input_test_key(KEY_K)
+	_hud.call("_input", remapped_roster)
+	_check("inputmap_remapped_roster_key_opens_panel",
+		bool(_hud.get("_roster_open")), "K opens the colonist roster")
+	var remapped_roster_lines: Array = _hud.call("_roster_lines")
+	_check("inputmap_roster_header_shows_remapped_key",
+		not remapped_roster_lines.is_empty()
+			and str(remapped_roster_lines[0]).contains("K: colonist roster"),
+		str(remapped_roster_lines[0]) if not remapped_roster_lines.is_empty() else "no roster rows")
+	_hud.call("_input", remapped_roster)
+	_check("inputmap_remapped_roster_key_closes_panel",
+		not bool(_hud.get("_roster_open")), "K closes the colonist roster")
+	InputMap.action_erase_events("toggle_colonist_roster")
+	for event_v in original_roster_events:
+		InputMap.action_add_event("toggle_colonist_roster", event_v as InputEvent)
+
+
+func _input_test_key(keycode: Key, pressed: bool = true) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.pressed = pressed
+	return event
+
+
 ## The HUD itself, on the live world.
 func _run_hud_checks() -> void:
 	_hud = _controller.get_node_or_null("HUD")
@@ -258,6 +365,7 @@ func _run_hud_checks() -> void:
 	# otherwise answer this English suite in Chinese.
 	LocaleScript.set_locale(LocaleScript.EN, false)
 	_hud.call("refresh_now")
+	_run_input_map_checks()
 	await _wait_frames(2)
 
 	_check("hud_guide_appears_on_first_entry", bool(_hud.call("guide_visible")), "guide open")
@@ -617,11 +725,18 @@ func _run_hud_checks() -> void:
 	_hud.call("toggle_help")
 	await _wait_frames(6)
 	_check("hud_help_opens", bool(_hud.call("help_visible")), "help open")
+	var rendered_help: String = str(_hud.call("help_text"))
+	var expected_context_help: String = PlayerTextScript._t(
+		"RMB: open context actions on objects; right click open ground to move")
+	var expected_demolish_help: String = PlayerTextScript._t(
+		"%s: demolish the building under the cursor") % PlayerTextScript._shortcut(
+		"demolish_building", "X")
 	_check("hud_help_lists_controls",
-		str(_hud.call("help_text")).contains("RMB")
-		and str(_hud.call("help_text")).contains("demolish")
-		and bool(PlayerTextScript.is_player_facing(str(_hud.call("help_text")))),
-		"controls list")
+		rendered_help.contains(expected_context_help)
+		and rendered_help.contains(expected_demolish_help)
+		and bool(PlayerTextScript.is_player_facing(rendered_help)),
+		"expected RMB=%s demolish=%s rendered=%s" % [
+			expected_context_help, expected_demolish_help, rendered_help])
 	await _shot("03_help_panel")
 	_hud.call("toggle_help")
 	await _wait_frames(4)
