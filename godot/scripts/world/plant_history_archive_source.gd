@@ -158,15 +158,17 @@ func has_applied_event_after(chunk_key: String, time: float,
 		var page: Dictionary = page_v as Dictionary
 		if float(page.get("max_applied_time", -1.0)) > time + TIME_EPSILON:
 			return true
-		# A successful rebase applies every journal event through its checkpoint.
-		# Because each page is time-sorted, overlapping [time, checkpoint] with
-		# its event range proves that at least one archived event is in that band.
-		if checkpoint_time > time + TIME_EPSILON \
-				and float(page.get("first_time", INF)) <= checkpoint_time + TIME_EPSILON \
-				and float(page.get("last_time", -INF)) > time + TIME_EPSILON:
-			return true
-	return false
-
+	# Checkpoint overlays can make old pages applied without mutating the
+	# immutable page file. Inspect only the first event after this time instead
+	# of keeping an unbounded per-event index in memory.
+	if checkpoint_time <= time + TIME_EPSILON:
+		return false
+	var index: int = lower_bound_time(chunk_key, time + TIME_EPSILON * 2.0)
+	if index >= event_count(chunk_key):
+		return false
+	var next_event: Dictionary = event_at(chunk_key, index)
+	return not next_event.is_empty() \
+		and float(next_event.get("time", INF)) <= checkpoint_time + TIME_EPSILON
 
 func cached_page_count() -> int:
 	return _page_cache.size()
