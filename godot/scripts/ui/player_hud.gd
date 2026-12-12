@@ -840,7 +840,8 @@ func _architect_text() -> String:
 		lines.append(tr("Selected: %s (%s)") % [tr(str(selected_row.get("label", ""))),
 			str(status.get("category", ""))])
 		lines.append(str(status.get("status", "")))
-		lines.append(tr("1-9 pick   Tab category   Enter choose   B/Esc close"))
+		lines.append(tr("Architect menu: %s pick   Tab category   Enter choose   %s/Esc close") % [
+			Text._digit_range_hint(1, 9), Text._shortcut("open_architect", "B")])
 	elif state == "placing":
 		var type_id: String = str(status.get("type_id", ""))
 		lines.append(tr("PLACING %s (%s)") % [Text.building_name(type_id), type_id])
@@ -855,7 +856,8 @@ func _architect_text() -> String:
 			preview_error = str((_controller.call("preview_report") as Dictionary).get("error", ""))
 		if preview_error != "" and not status_line.contains(preview_error):
 			lines.append(tr("Reason: %s") % Text.feedback(preview_error))
-		lines.append(tr("LMB: place   RMB/Esc: back   B: close"))
+		lines.append(tr("LMB: place   RMB/Esc: back   %s: close") % Text._shortcut(
+			"open_architect", "B"))
 	else:
 		return ""
 	return "\n".join(lines)
