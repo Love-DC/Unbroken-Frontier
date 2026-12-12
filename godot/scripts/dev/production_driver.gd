@@ -871,17 +871,19 @@ func _run_storehouse_consumer_checks() -> void:
 		JSON.stringify(context.get("actions", [])))
 	_controller.call("select_colonist", 0)
 	var ground_before: int = int(_ground_total(ItemTypesScript.ID_WOOD_LOG))
-	var total_before: int = int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_LOG))
-		+ int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG)) + ground_before
+	var total_before: int = (
+		int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_LOG))
+		+ int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG)) + ground_before)
 	var retrieve: Dictionary = _controller.call("command_retrieve_from_storage", storehouse, 1)
 	_check("storehouse_manual_retrieval_accepted", bool(retrieve.get("ok", false)), str(retrieve))
 	var retrieved: bool = await _wait_until(func() -> bool:
 		return int(colony.call("storage_total", storehouse, ItemTypesScript.ID_WOOD_LOG)) == 0
 			and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG)) == 0
 			and int(_ground_total(ItemTypesScript.ID_WOOD_LOG)) > ground_before, 2400)
-	var total_after: int = int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_LOG))
+	var total_after: int = (
+		int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_LOG))
 		+ int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG))
-		+ int(_ground_total(ItemTypesScript.ID_WOOD_LOG))
+		+ int(_ground_total(ItemTypesScript.ID_WOOD_LOG)))
 	_check("storehouse_manual_retrieval_keeps_item_physical", retrieved,
 		"ground=%d before=%d" % [int(_ground_total(ItemTypesScript.ID_WOOD_LOG)), ground_before])
 	_check("storehouse_manual_retrieval_conserves_item", total_after == total_before,
