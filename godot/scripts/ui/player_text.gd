@@ -37,7 +37,6 @@ const TECH_NAMES: Dictionary = {
 	"deep_drilling": "Deep Drilling",
 	"ground_penetrating_scanner": "Ground-Penetrating Scanner",
 }
-const InputEventHelperScript = preload("res://addons/maaacks_game_template/base/nodes/utilities/input_helper.gd")
 
 
 ## Substrings that only ever belong to the developer panel. A player HUD is not
@@ -83,13 +82,40 @@ static func _shortcut(action_name: StringName, fallback: String) -> String:
 		var event: InputEvent = event_v as InputEvent
 		if not (event is InputEventKey):
 			continue
-		var label: String = InputEventHelperScript.get_text(event)
+		var label: String = _key_label(event)
 		if not label.is_empty() and not labels.has(label):
 			labels.append(label)
 	return " / ".join(PackedStringArray(labels)) if not labels.is_empty() else _t("Unbound")
 
 
+## Format a key without consulting DisplayServer. This matters because the same
+## player-text helpers run in headless regression jobs where keyboard layout
+## conversion is not supported by the display server.
+static func _key_label(event: InputEventKey) -> String:
+	var keycode: Key = event.get_keycode_with_modifiers()
+	if event.keycode == KEY_NONE:
+		keycode = event.get_physical_keycode_with_modifiers()
+	if keycode == KEY_NONE:
+		return ""
+	return OS.get_keycode_string(keycode)
+
+
 static func _digit_range_hint(first: int, last: int) -> String:
+	var defaults_match: bool = true
+	for digit in range(first, last + 1):
+		var action_name := StringName("digit_%d" % digit)
+		var expected_keycode: int = KEY_0 + digit
+		var has_default_number: bool = false
+		for event_v in InputMap.action_get_events(action_name):
+			if not (event_v is InputEventKey):
+				continue
+			var key_event: InputEventKey = event_v as InputEventKey
+			if key_event.keycode == expected_keycode or key_event.physical_keycode == expected_keycode:
+				has_default_number = true
+				break
+		defaults_match = defaults_match and has_default_number
+	if defaults_match:
+		return "%d-%d" % [first, last]
 	var labels: Array[String] = []
 	for digit in range(first, last + 1):
 		labels.append(_shortcut(StringName("digit_%d" % digit), str(digit)))
