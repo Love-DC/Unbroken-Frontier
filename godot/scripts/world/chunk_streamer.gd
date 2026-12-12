@@ -290,7 +290,9 @@ func set_disk_provider(provider: Object) -> void:
 
 
 func _attach_plant_history_source(data: Object) -> void:
-	if data != null and _disk_provider != null 			and _disk_provider.has_method("attach_plant_history_source"):
+	if data == null or _disk_provider == null:
+		return
+	if _disk_provider.has_method("attach_plant_history_source"):
 		_disk_provider.call("attach_plant_history_source", data)
 
 
