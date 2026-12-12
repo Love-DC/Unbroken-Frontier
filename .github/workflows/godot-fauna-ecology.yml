@@ -27,6 +27,7 @@ on:
       - "godot/scripts/world/fog_controller.gd"
       - "godot/scripts/world/plant_ecology.gd"
       - "godot/scripts/world/plant_history_view.gd"
+      - "godot/scripts/world/plant_history_archive_source.gd"
       - "godot/scripts/world/world_save.gd"
   workflow_dispatch:
 
