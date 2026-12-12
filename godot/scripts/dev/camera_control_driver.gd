@@ -159,7 +159,6 @@ func _run() -> void:
 	InputMap.action_erase_events("move_right")
 	var remap_right := InputEventKey.new()
 	remap_right.keycode = KEY_L
-	remap_right.physical_keycode = KEY_L
 	InputMap.action_add_event("move_right", remap_right)
 	var remapped_right_delta: Vector2 = await _hold_keys([KEY_L], PAN_FRAMES)
 	_check("remapped move_right action pans the camera",
