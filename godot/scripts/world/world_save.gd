@@ -324,8 +324,8 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 	var archive_check: Dictionary = _read_plant_history_archive_manifest(stored_manifest as Dictionary)
 	if not bool(archive_check.get("ok", false)):
 		return {"ok": false, "error": "saved plant history archive does not verify: " + str(archive_check.get("error", ""))}
-	var archive_records: Dictionary = archive_check.get("records", {}) as Dictionary
-	if archive_records.size() != expected_chunks:
+	var archive_chunk_count: int = int(archive_check.get("chunk_count", -1))
+	if archive_chunk_count != expected_chunks:
 		return {"ok": false, "error": "saved plant history archive chunk count mismatch"}
 	var chunks: Array = d.get("modified_chunks", [])
 	if chunks.size() != expected_chunks:
@@ -614,7 +614,10 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 			"pages": page_files,
 		}
 	manifest["chunks"] = chunk_manifest
-	var check: Dictionary = _read_plant_history_archive_manifest(manifest)
+	# The writer already owns the event pages it just wrote. Verification only
+	# needs to validate each decoded page and the total count; rebuilding a second
+	# full in-memory journal here needlessly doubles the save-time memory peak.
+	var check: Dictionary = _read_plant_history_archive_manifest(manifest, false)
 	if not bool(check.get("ok", false)):
 		_remove_plant_history_pages(written_files)
 		return {"ok": false, "error": "history archive manifest read-back failed: " + str(check.get("error", ""))}
@@ -624,7 +627,8 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 ## The loader validates each page independently, then reconstructs the ordered
 ## event array expected by ChunkData. Memory retains the full semantic history
 ## because future first-observation replay may query any past interval.
-func _read_plant_history_archive_manifest(manifest: Dictionary) -> Dictionary:
+func _read_plant_history_archive_manifest(
+		manifest: Dictionary, materialize_events: bool = true) -> Dictionary:
 	var version_v: Variant = manifest.get("version", null)
 	if not _is_version_number(version_v) or int(version_v) != PLANT_HISTORY_ARCHIVE_VERSION:
 		return {"ok": false, "error": "unsupported plant history archive manifest version"}
@@ -633,7 +637,9 @@ func _read_plant_history_archive_manifest(manifest: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "plant history manifest chunks is not an object"}
 	var flattened: Dictionary = {}
 	var files_seen: Dictionary = {}
+	var chunk_count: int = 0
 	for key_v in (raw_chunks as Dictionary).keys():
+		chunk_count += 1
 		if not (key_v is String) or str(key_v) == "":
 			return {"ok": false, "error": "manifest contains an invalid chunk key"}
 		var entry_v: Variant = (raw_chunks as Dictionary).get(key_v, null)
@@ -646,7 +652,8 @@ func _read_plant_history_archive_manifest(manifest: Dictionary) -> Dictionary:
 			return {"ok": false, "error": "manifest chunk page metadata is invalid"}
 		var expected_count: int = int(count_v)
 		var pages: Array = pages_v as Array
-		var events: Array = []
+		var events: Array = [] if materialize_events else []
+		var decoded_event_count: int = 0
 		if expected_count == 0 and not pages.is_empty():
 			return {"ok": false, "error": "empty event journal has non-empty page list"}
 		if expected_count > 0 and pages.is_empty():
@@ -665,12 +672,20 @@ func _read_plant_history_archive_manifest(manifest: Dictionary) -> Dictionary:
 			var page_events: Array = page_result.get("events", []) as Array
 			if page_index < pages.size() - 1 and page_events.size() != PLANT_HISTORY_PAGE_EVENTS:
 				return {"ok": false, "error": "non-final history page is not full"}
-			for event_v in page_events:
-				events.append(event_v)
-		if events.size() != expected_count:
+			decoded_event_count += page_events.size()
+			if materialize_events:
+				for event_v in page_events:
+					events.append(event_v)
+		if decoded_event_count != expected_count:
 			return {"ok": false, "error": "history page count does not match event total"}
-		flattened[str(key_v)] = events
-	return {"ok": true, "records": flattened, "files": files_seen.keys()}
+		if materialize_events:
+			flattened[str(key_v)] = events
+	return {
+		"ok": true,
+		"records": flattened,
+		"chunk_count": chunk_count,
+		"files": files_seen.keys(),
+	}
 
 
 ## Compatibility reader for the one-file v1 sidecar created by the first archive
