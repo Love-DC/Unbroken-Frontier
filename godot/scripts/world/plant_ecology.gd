@@ -315,42 +315,6 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 	return {"grown": grown, "matured": matured, "changed": grown > 0}
 
 
-## Establish a never-simulated region at first observation.
-## Generated vegetation is a starting condition, not the result of imaginary
-## growth and spreading since world time zero.
-static func initialize_at(data: Object, now: float) -> bool:
-	if data == null or not is_finite(now) or now < 0.0:
-		return false
-	if float(data.get("plant_next_slice")) >= 0.0:
-		return false
-	var boundary: float = floor(now / SPREAD_INTERVAL) * SPREAD_INTERVAL
-	for idx in CELL_COUNT:
-		if int(data.plant_type[idx]) != TypesScript.NONE:
-			data.plant_updated[idx] = now
-	data.plant_next_slice = boundary
-	data.plant_history_checkpoint_time = now
-	data.ecology_dirty = true
-	return true
-
-
-## Resume an inactive patch without replaying every missed seed-dispersal attempt.
-## Rooted plants recover; cleared cells and corruption remain depleted.
-static func coarse_catch_up(data: Object, now: float) -> Dictionary:
-	if data == null or not is_finite(now) or now < 0.0:
-		return {"grown": 0, "matured": [], "changed": false}
-	if float(data.get("plant_next_slice")) < 0.0:
-		initialize_at(data, now)
-		return {"grown": 0, "matured": [], "changed": false, "initialized": true}
-	var result: Dictionary = catch_up(data, now)
-	var boundary: float = floor(now / SPREAD_INTERVAL) * SPREAD_INTERVAL
-	data.plant_next_slice = maxf(float(data.get("plant_next_slice")), boundary)
-	data.plant_history_checkpoint_time = maxf(
-		float(data.get("plant_history_checkpoint_time")), now)
-	data.ecology_dirty = true
-	result["coarse_catch_up"] = true
-	return result
-
-
 ## Advance a chunk's dispersal clock to `now`, running at most
 ## MAX_SPREAD_SLICES_PER_TICK slices. Returns the cells that gained a plant and
 ## how many slices are still owed, so a backlog is visible rather than hidden.
@@ -381,9 +345,14 @@ static func advance_spread(data: Object, now: float, seed: int, provider: Callab
 	var initialized: bool = false
 	var next_time: float = float(data.plant_next_slice)
 	if next_time < 0.0:
-		initialized = initialize_at(data, now)
-		return {"created": [], "slices": 0, "backlog": 0,
-			"initialized": initialized, "grown": 0, "matured": []}
+		# First observation starts at the ecological origin, not at the time
+		# the player happened to load this chunk. Keep the initial plant
+		# timestamps intact so catch-up replays the same growth and spread as
+		# a chunk that was active from the beginning.
+		next_time = 0.0
+		data.plant_next_slice = 0.0
+		data.ecology_dirty = true
+		initialized = true
 	# Grow the patch to the cursor first. A seed source that matured in an
 	# earlier slice must already be mature when a later slice checks it.
 	var step: Dictionary = catch_up(data, next_time)
