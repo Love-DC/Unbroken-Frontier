@@ -44,6 +44,12 @@ The game help, first-entry guide, Architect menu/placing HUD status, building hi
 - The camera driver temporarily remaps `move_right` from D to K and checks that K pans the camera; the original action map is restored afterwards.
 - The public CI HUD job must run the player HUD driver and the independent camera-control GUI driver against the same `source_ref` as the Windows build.
 
-## Acceptance boundary
+## Verification evidence
 
-Godot 4.7.2 execution and GUI evidence are still required on the exact feature-branch HEAD. Until that run passes, this work remains unverified and the pull request remains Draft.
+The current implementation and UI hints were verified with Godot 4.7.2 on PR head `3d1b1dee5784b81adb3d01ffec392ffdf8289c1d`:
+
+- Public CI run `49035199402`: Windows x64 export and EXE startup smoke passed; HUD, readability, 1x/2x/3x behavior, camera controls and GUI interactions all passed.
+- HUD suite: 74/74 headless; 118/118 at 1280×720; 118/118 at 900×600.
+- Camera GUI suite: 58/58, including remapped movement and screenshots.
+- The full gameplay/ecology/production/persistence suite passed earlier on runtime commit `afca661f365f5f9e57fd9300901ff9f955d9dc3e`. The difference between that runtime and this feature head consists of player HUD/Architect text and translation updates plus test/documentation changes; the world simulation and ecology implementation was unchanged.
+
