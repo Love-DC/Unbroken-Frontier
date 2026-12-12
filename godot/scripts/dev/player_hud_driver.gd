@@ -257,6 +257,10 @@ func _run_input_map_checks() -> void:
 	var architect_status: String = str(architect.call("status_text")) if architect != null else ""
 	_check("inputmap_architect_status_shows_remapped_close_key",
 		architect_status.contains("K: close"), architect_status)
+	var architect_hud_text: String = str(_hud.call("_architect_text"))
+	_check("inputmap_architect_hud_shows_remapped_close_key",
+		architect_hud_text.contains("K/Esc close") and architect_hud_text.contains("K: close"),
+		architect_hud_text)
 	if architect != null and bool(architect.call("active")):
 		architect.call("close")
 	InputMap.action_erase_events("open_architect")
