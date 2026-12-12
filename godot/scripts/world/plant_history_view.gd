@@ -98,7 +98,10 @@ func add_chunk(data: Object, start_time: float = 0.0,
 	if data.has_method("plant_history_events_in_time_order"):
 		ordered_source_v = data.call("plant_history_events_in_time_order")
 	var archive_source: Object = data.get("_plant_history_archive_source") as Object
+	shadow.plant_history_checkpoint_time = float(data.get("plant_history_checkpoint_time"))
 	if archive_source != null and archive_source.has_method("event_count"):
+		shadow.call("set_plant_history_archive_source", archive_source,
+			str(data.get("_plant_history_archive_key")))
 		_archive_source_by_chunk[key] = archive_source
 		_chunk_archive_key_by_chunk[key] = str(data.get("_plant_history_archive_key"))
 		var minimum_index: int = 0
