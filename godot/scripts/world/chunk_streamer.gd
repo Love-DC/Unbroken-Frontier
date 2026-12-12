@@ -1989,7 +1989,7 @@ func _ecology_origin_for(coord: Vector2i) -> Object:
 	if live_v != null:
 		var live: Object = live_v as Object
 		origin.tiles = (live.tiles as PackedByteArray).duplicate()
-		origin.plant_history_events = (live.get("plant_history_events") as Array).duplicate(true)
+		origin.call("set_plant_history_event_source", live)
 		origin.plant_history_next_sequence = int(live.get("plant_history_next_sequence"))
 	return origin
 

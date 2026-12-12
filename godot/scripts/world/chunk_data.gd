@@ -51,6 +51,15 @@ var plant_updated: PackedFloat32Array = PackedFloat32Array()
 ## original simulation times instead of reading a future live cell.
 var plant_history_events: Array[Dictionary] = []
 var plant_history_next_sequence: int = 0
+## Views share this time-sorted index instead of retaining per-view deep copies.
+## Its entries reference the authoritative event dictionaries above.
+var _plant_history_events_by_time: Array[Dictionary] = []
+var _plant_history_events_by_time_dirty: bool = true
+var _plant_history_events_by_time_count: int = -1
+var _plant_history_events_by_time_sequence: int = -1
+## A t=0 replay origin can borrow the journal from its owning live/save chunk.
+## The origin keeps its own generated baseline arrays; only its history source is shared.
+var _plant_history_event_source: Object = null
 ## Time through which the saved plant arrays include the mutation journal.
 var plant_history_checkpoint_time: float = -1.0
 ## World time of the next dispersal slice. -1 means "this chunk has never been
@@ -910,6 +919,11 @@ func reset_ecology() -> void:
 	corruption.fill(0)
 	plant_history_events.clear()
 	plant_history_next_sequence = 0
+	_plant_history_event_source = null
+	_plant_history_events_by_time.clear()
+	_plant_history_events_by_time_dirty = true
+	_plant_history_events_by_time_count = -1
+	_plant_history_events_by_time_sequence = -1
 	tree_id.fill(0)
 	tree_growth.fill(0)
 	tree_roots.fill(0)
@@ -955,6 +969,46 @@ func fauna_has_id(id: String) -> bool:
 
 func fauna_count() -> int:
 	return fauna_animals.size()
+
+
+## Return one stable, shared array sorted by the history view's (time, sequence)
+## comparator. Rebuild in place so every existing view observes an appended
+## late event without allocating another journal-sized array.
+func plant_history_events_in_time_order() -> Array[Dictionary]:
+	if _plant_history_event_source != null and is_instance_valid(_plant_history_event_source) \
+			and _plant_history_event_source != self:
+		plant_history_next_sequence = int(_plant_history_event_source.get("plant_history_next_sequence"))
+		var delegated: Variant = _plant_history_event_source.call("plant_history_events_in_time_order")
+		if delegated is Array:
+			return delegated as Array[Dictionary]
+	if not _plant_history_events_by_time_dirty \
+			and _plant_history_events_by_time_count == plant_history_events.size() \
+			and _plant_history_events_by_time_sequence == plant_history_next_sequence:
+		return _plant_history_events_by_time
+	_plant_history_events_by_time.clear()
+	for event in plant_history_events:
+		_plant_history_events_by_time.append(event)
+	_plant_history_events_by_time.sort_custom(_plant_history_event_before)
+	_plant_history_events_by_time_dirty = false
+	_plant_history_events_by_time_count = plant_history_events.size()
+	_plant_history_events_by_time_sequence = plant_history_next_sequence
+	return _plant_history_events_by_time
+
+
+## Set the authoritative history owner for a deterministic t=0 origin object.
+## This does not copy or mutate the owner's event journal.
+func set_plant_history_event_source(source: Object) -> void:
+	_plant_history_event_source = source if source != self else null
+	if _plant_history_event_source != null:
+		plant_history_next_sequence = int(_plant_history_event_source.get("plant_history_next_sequence"))
+
+
+func _plant_history_event_before(a: Dictionary, b: Dictionary) -> bool:
+	var at: float = float(a.get("time", 0.0))
+	var bt: float = float(b.get("time", 0.0))
+	if not is_equal_approx(at, bt):
+		return at < bt
+	return int(a.get("sequence", 0)) < int(b.get("sequence", 0))
 
 
 func has_unapplied_plant_history_events() -> bool:
@@ -1014,6 +1068,7 @@ func record_plant_history_event(
 		"projection_applied": projection_applied,
 	}
 	plant_history_events.append(event)
+	_plant_history_events_by_time_dirty = true
 	ecology_dirty = true
 	return {"ok": true, "event": event.duplicate(true)}
 
@@ -1355,6 +1410,11 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	plant_next_slice = next_slice
 	plant_history_events = staged_plant_events
 	plant_history_next_sequence = staged_plant_event_sequence
+	_plant_history_event_source = null
+	_plant_history_events_by_time.clear()
+	_plant_history_events_by_time_dirty = true
+	_plant_history_events_by_time_count = -1
+	_plant_history_events_by_time_sequence = -1
 	plant_history_checkpoint_time = checkpoint_time
 	if carries_fauna:
 		var staged: Dictionary = staged_fauna as Dictionary

@@ -34,6 +34,9 @@ const TypesScript = preload("res://scripts/world/plant_types.gd")
 var _seed: int = 0
 var _chunks: Dictionary = {}
 var _events_by_chunk: Dictionary = {}
+## Default production views point at the ChunkData-owned sorted event array.
+## Non-default filtered views retain their private filtered suffix instead.
+var _event_source_by_chunk: Dictionary = {}
 var _applied_event_sequences: Dictionary = {}
 ## Sequence membership and replay cursors keep history ingestion/replay linear in
 ## newly reached events instead of rescanning the full journal on every query.
@@ -82,17 +85,29 @@ func add_chunk(data: Object, start_time: float = 0.0,
 	_chunks[key] = shadow
 	var events: Array[Dictionary] = []
 	var maximum_sequence: int = int(data.get("plant_history_next_sequence"))
-	for event_v in (data.get("plant_history_events") as Array):
-		if event_v is Dictionary:
-			var event: Dictionary = (event_v as Dictionary).duplicate(true)
-			var is_applied: bool = bool(event.get("projection_applied", true))
-			var event_time: float = float(event.get("time", -1.0))
-			if event_time >= start_time - 0.0001 \
-					or (not is_applied and event_time >= 0.0):
-				if include_applied_events or not is_applied:
-					events.append(event)
-			maximum_sequence = maxi(maximum_sequence, int(event.get("sequence", 0)))
-	events.sort_custom(_event_before)
+	var ordered_source_v: Variant = null
+	if data.has_method("plant_history_events_in_time_order"):
+		ordered_source_v = data.call("plant_history_events_in_time_order")
+	if ordered_source_v is Array and start_time <= 0.0001 and include_applied_events:
+		# The normal t=0 history path can share the owner cache directly. The
+		# dictionaries and containing Array are not copied per replay view.
+		events = ordered_source_v as Array[Dictionary]
+		_event_source_by_chunk[key] = data
+	else:
+		var source_events: Array = (ordered_source_v as Array) if ordered_source_v is Array \
+			else (data.get("plant_history_events") as Array)
+		for event_v in source_events:
+			if event_v is Dictionary:
+				var event: Dictionary = (event_v as Dictionary).duplicate(true)
+				var is_applied: bool = bool(event.get("projection_applied", true))
+				var event_time: float = float(event.get("time", -1.0))
+				if event_time >= start_time - 0.0001 \
+						or (not is_applied and event_time >= 0.0):
+					if include_applied_events or not is_applied:
+						events.append(event)
+				maximum_sequence = maxi(maximum_sequence, int(event.get("sequence", 0)))
+		events.sort_custom(_event_before)
+		_event_source_by_chunk.erase(key)
 	_events_by_chunk[key] = events
 	_event_sequence_max_by_chunk[key] = maximum_sequence
 	_event_cursor_by_chunk[key] = 0
@@ -241,9 +256,6 @@ func record_event(coord: Vector2i, event: Dictionary) -> bool:
 	var sequence: int = int(event.get("sequence", -1))
 	if not is_finite(time) or time < 0.0 or sequence <= 0 or time < _clock - 0.0001:
 		return false
-	var maximum_sequence: int = int(_event_sequence_max_by_chunk.get(key, 0))
-	if sequence <= maximum_sequence:
-		return true
 	# A view can have applied an event inside its current 20s interval before its
 	# clock reaches the next spread boundary. A newly arriving event earlier than
 	# that already-applied timestamp cannot be safely folded into the live shadow;
@@ -252,9 +264,34 @@ func record_event(coord: Vector2i, event: Dictionary) -> bool:
 	if time < latest_applied - 0.0001:
 		return false
 	var events: Array = _events_by_chunk.get(key, []) as Array
+	# The owner appends in sequence order, while replay is ordered by (time,
+	# sequence). Refreshing the shared cache moves a late-timestamp event into its
+	# chronological slot for every view that references this same Array object.
+	var shared_event_index: int = -1
+	var source_v: Variant = _event_source_by_chunk.get(key, null)
+	if source_v != null and (source_v as Object).has_method("plant_history_events_in_time_order"):
+		var refreshed_v: Variant = (source_v as Object).call("plant_history_events_in_time_order")
+		if refreshed_v is Array:
+			events = refreshed_v as Array
+			_events_by_chunk[key] = events
+			shared_event_index = _event_insert_index(events, event, 0)
+			if shared_event_index >= events.size() \
+					or int((events[shared_event_index] as Dictionary).get("sequence", -1)) != sequence:
+				shared_event_index = -1
+	var maximum_sequence: int = int(_event_sequence_max_by_chunk.get(key, 0))
+	if shared_event_index >= 0 and sequence <= maximum_sequence:
+		# Duplicate notification for an already-known event is idempotent.
+		return true
+	if shared_event_index < 0 and sequence <= maximum_sequence:
+		return true
 	var cursor: int = int(_event_cursor_by_chunk.get(key, 0))
 	var insert_at: int = events.size()
-	if not events.is_empty() and _event_before(event, events[events.size() - 1] as Dictionary):
+	if shared_event_index >= 0:
+		# The owner cache already contains this event; do not insert a duplicate.
+		insert_at = shared_event_index
+		if insert_at < cursor:
+			return false
+	elif not events.is_empty() and _event_before(event, events[events.size() - 1] as Dictionary):
 		insert_at = _event_insert_index(events, event, cursor)
 		# Entries before cursor have already been replayed. Never splice a new
 		# event into that prefix; the caller will rebuild the view instead.

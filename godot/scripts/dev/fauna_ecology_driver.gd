@@ -140,6 +140,7 @@ func _run_chronology() -> void:
 	if active:
 		await _test_fauna_historic_plant_read()
 		await _test_history_event_cursor_order()
+		await _test_history_views_share_owner_journal()
 		await _test_fauna_historic_cross_chunk_grazing()
 	_finish(CHRONOLOGY_REPORT_PATH, "FAUNA_CHRONOLOGY")
 
@@ -183,6 +184,7 @@ func _run_full() -> void:
 	await _test_grazing_conservation()
 	await _test_fauna_historic_plant_read()
 	await _test_history_event_cursor_order()
+	await _test_history_views_share_owner_journal()
 	await _test_fauna_historic_cross_chunk_grazing()
 	await _test_plant_history_archive_pages()
 	await _test_breeding_cycle()
@@ -1214,6 +1216,64 @@ func _test_history_event_cursor_order() -> void:
 	_check("fauna_history_releases_replayed_event_markers",
 		retained_applied == 0,
 		"retained=%d cursor=%d" % [retained_applied, cursor])
+
+
+## Multiple replay views over one owner must share the same sorted journal buffer.
+## A later append refreshes the buffer in place, so an idle sibling view sees the
+## event immediately without receiving another deep copy of the history.
+func _test_history_views_share_owner_journal() -> void:
+	var coord: Vector2i = _fixture_chunk
+	var owner: Object = GeneratorScript.generate(coord, CoordsScript.SEED)
+	var origin: Object = GeneratorScript.generate(coord, CoordsScript.SEED)
+	var cell: int = -1
+	for idx in PlantEcologyScript.CELL_COUNT:
+		if int(owner.plant_type[idx]) != PlantTypesScript.NONE \
+				and int(owner.corruption[idx]) == 0:
+			cell = idx
+			break
+	if cell < 0:
+		_check("history_views_shared_fixture_has_plant", false, str(coord))
+		return
+	for event_time in [5.0, 10.0]:
+		var recorded: Dictionary = owner.call("record_plant_history_event",
+			event_time, cell, PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
+		if not bool(recorded.get("ok", false)):
+			_check("history_views_shared_fixture_records", false, str(recorded))
+			return
+	origin.call("set_plant_history_event_source", owner)
+	var first: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	var second: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	first.call("add_chunk", origin)
+	second.call("add_chunk", origin)
+	var key: String = CoordsScript.chunk_key(coord)
+	var first_events: Array = (first.get("_events_by_chunk") as Dictionary).get(key, []) as Array
+	var second_events: Array = (second.get("_events_by_chunk") as Dictionary).get(key, []) as Array
+	_check("history_views_start_with_shared_sorted_journal",
+		first_events.size() == 2 and second_events.size() == 2,
+		"first=%d second=%d" % [first_events.size(), second_events.size()])
+	var added: Dictionary = owner.call("record_plant_history_event",
+		15.0, cell, PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
+	if not bool(added.get("ok", false)):
+		_check("history_views_shared_append_succeeds", false, str(added))
+		return
+	var accepted_first: bool = bool(first.call("record_event", coord,
+		added.get("event", {}) as Dictionary))
+	var first_after: Array = (first.get("_events_by_chunk") as Dictionary).get(key, []) as Array
+	var second_after: Array = (second.get("_events_by_chunk") as Dictionary).get(key, []) as Array
+	_check("history_views_share_event_array_after_owner_append",
+		accepted_first and first_after.size() == 3 and second_after.size() == 3
+			and int((second_after[2] as Dictionary).get("sequence", 0)) == 3,
+		"accepted=%s first=%d second=%d" % [
+			str(accepted_first), first_after.size(), second_after.size()])
+	var accepted_second: bool = bool(second.call("record_event", coord,
+		added.get("event", {}) as Dictionary))
+	var duplicate_second: bool = bool(second.call("record_event", coord,
+		added.get("event", {}) as Dictionary))
+	_check("history_views_shared_event_is_consumed_once_per_view",
+		accepted_second and duplicate_second
+			and int((second_after[2] as Dictionary).get("sequence", 0)) == 3,
+		"accepted=%s duplicate=%s events=%d" % [
+			str(accepted_second), str(duplicate_second), second_after.size()])
 
 
 ## Legacy-save compatibility: an older fauna cursor may replay a full ordered
