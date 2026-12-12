@@ -45,6 +45,23 @@ func _run() -> void:
 		and int(current_buildings.get("component_count", -1)) == 0,
 		str(current_buildings))
 
+	var default_conduit: Dictionary = PowerGridScript.evaluate_records([
+		{
+			"id": "building:default_wire",
+			"type": "power_conduit",
+			"x": 8,
+			"y": 0,
+			"footprint_width": 1,
+			"footprint_height": 1,
+		},
+	])
+	_check("reserved_conduit_metadata_is_used_without_overrides",
+		bool(default_conduit.get("ok", false))
+		and int(default_conduit.get("component_count", -1)) == 1
+		and int(default_conduit.get("total_supply", -1)) == 0
+		and int(default_conduit.get("total_demand", -1)) == 0,
+		str(default_conduit))
+
 	_check("non_dictionary_record_is_rejected",
 		not bool(PowerGridScript.evaluate_records(["not a building"]).get("ok", true)),
 		"invalid record type")
