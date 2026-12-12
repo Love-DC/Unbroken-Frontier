@@ -344,7 +344,7 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 	# Verify the archive one page at a time; load_world() is the only caller
 	# that materializes legacy event arrays.
 	var archive_check: Dictionary = _read_plant_history_archive_manifest_v3(
-		stored_manifest as Dictionary)
+		stored_manifest as Dictionary, float(d.get("world_time", -1.0)))
 	if not bool(archive_check.get("ok", false)):
 		return {"ok": false, "error": "saved plant history archive does not verify: " + str(archive_check.get("error", ""))}
 	var archive_chunk_count: int = int(archive_check.get("chunk_count", -1))
@@ -732,7 +732,8 @@ func _history_page_descriptor(file_name: String, page: Array) -> Dictionary:
 		"max_unapplied_time": max_unapplied_time,
 	}
 
-func _read_plant_history_archive_manifest_v3(manifest: Dictionary) -> Dictionary:
+func _read_plant_history_archive_manifest_v3(
+		manifest: Dictionary, saved_world_time: float = -1.0) -> Dictionary:
 	var version_v: Variant = manifest.get("version", null)
 	if not _is_version_number(version_v) or int(version_v) != PLANT_HISTORY_ARCHIVE_VERSION:
 		return {"ok": false, "error": "unsupported plant history archive v3 manifest version"}
@@ -797,16 +798,19 @@ func _read_plant_history_archive_manifest_v3(manifest: Dictionary) -> Dictionary
 				var cell_v: Variant = event.get("cell", null)
 				var kind_v: Variant = event.get("kind", null)
 				var amount_v: Variant = event.get("amount", null)
+				var projection_applied_v: Variant = event.get("projection_applied", null)
 				if not (event_time_v is int or event_time_v is float) \
-						or not (sequence_v is int or sequence_v is float) \
-						or not _is_version_number(cell_v) or not _is_version_number(kind_v) \
-						or not (amount_v is int or amount_v is float):
+						or not _is_version_number(sequence_v) or not _is_version_number(cell_v) \
+						or not _is_version_number(kind_v) or not (amount_v is int or amount_v is float) \
+						or not (projection_applied_v is bool):
 					return {"ok": false, "error": "history page contains an invalid event payload"}
 				var event_time: float = float(event_time_v)
 				var amount: float = float(amount_v)
 				if not is_finite(event_time) or event_time < 0.0 \
-						or int(sequence_v) <= 0 or int(cell_v) >= ChunkCoordsScript.CHUNK_SIZE * ChunkCoordsScript.CHUNK_SIZE \
-						or int(kind_v) < 1 or int(kind_v) > 4 or not is_finite(amount):
+						or int(sequence_v) <= 0 or int(cell_v) < 0 \
+						or int(cell_v) >= ChunkCoordsScript.CHUNK_SIZE * ChunkCoordsScript.CHUNK_SIZE \
+						or int(kind_v) < 1 or int(kind_v) > 4 or not is_finite(amount) \
+						or (saved_world_time >= 0.0 and event_time > saved_world_time + 0.0001):
 					return {"ok": false, "error": "history page contains an out-of-range event"}
 				if int(kind_v) <= 2 and amount <= 0.0:
 					return {"ok": false, "error": "plant removal history event has no positive amount"}
@@ -1132,7 +1136,7 @@ func load_world() -> Dictionary:
 			if not (manifest_v is Dictionary) or has_history_archive_file:
 				return _load_fail("plant history archive v3 manifest is missing or ambiguous")
 			page_backed_manifest = manifest_v as Dictionary
-			archive_result = _read_plant_history_archive_manifest_v3(page_backed_manifest)
+			archive_result = _read_plant_history_archive_manifest_v3(page_backed_manifest, saved_world_time)
 			page_backed_history = true
 		elif archive_version == PLANT_HISTORY_ARCHIVE_V2_VERSION:
 			var v2_manifest_v: Variant = data.get("plant_history_archive_manifest", null)
