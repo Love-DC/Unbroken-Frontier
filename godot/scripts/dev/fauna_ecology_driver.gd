@@ -625,6 +625,11 @@ func _test_fauna_historic_plant_read() -> void:
 	# private factory on ChunkStreamer.
 	var rebase_stats: Dictionary = {
 		"chunks": 0,
+		"grown": 0,
+		"spreads": 0,
+		"slices": 0,
+		"backlog": 0,
+		"initialized": 0,
 		"history_slices": 0,
 		"history_view_created": 0,
 		"history_budget_deferred": 0,
@@ -949,9 +954,9 @@ func _test_history_event_cursor_order() -> void:
 		"retained=%d cursor=%d" % [retained_applied, cursor])
 
 
-## A fauna owner may eat a plant owned by the neighbouring chunk while its
-## plant projection is ahead. The remote plant's one journal and history view
-## must record the bites at t=10/t=20, then replay them before the t=40 harvest.
+## Legacy-save compatibility: an older fauna cursor may replay a full ordered
+## t=0 plant journal when no checkpoint metadata exists. The remote plant's one
+## journal records bites at t=10/t=20 before a later t=40 harvest.
 func _test_fauna_historic_cross_chunk_grazing() -> void:
 	await _prepare_clear_chunk()
 	var source_chunk: Vector2i = _fixture_chunk
@@ -1074,9 +1079,9 @@ func _test_fauna_historic_cross_chunk_grazing() -> void:
 	var saved_target_dirty: bool = bool(target.get("ecology_dirty"))
 	var saved_target_modified: bool = bool(target.get("modified"))
 
-	# The source's live fixture was cleared by _prepare_clear_chunk(). Also write
-	# explicit t=0 clear events so its deterministic history origin is equally
-	# empty; otherwise the view would rediscover generated plants behind the test.
+	# The legacy origin is the generated t=0 baseline plus pending events.
+	# Keep these clears unapplied so the compatibility view includes even events
+	# at its start time; new checkpointed saves never use this t=0 path.
 	(source.get("plant_history_events") as Array).clear()
 	source.set("plant_history_next_sequence", 0)
 	var source_events_added: int = 0
