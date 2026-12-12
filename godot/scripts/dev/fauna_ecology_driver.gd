@@ -3087,6 +3087,15 @@ func _test_migrant_ahead_destination() -> void:
 	var saved_target_events: Array = (target.get("plant_history_events") as Array).duplicate(true)
 	var saved_source_sequence: int = int(source.get("plant_history_next_sequence"))
 	var saved_target_sequence: int = int(target.get("plant_history_next_sequence"))
+	# The test temporarily replaces both journals. Preserve the slot-level page
+	# manifests too: pending arrays may begin after archived sequence ranges.
+	var source_archive: Object = source.get("_plant_history_archive_source") as Object
+	var target_archive: Object = target.get("_plant_history_archive_source") as Object
+	var saved_source_manifest: Dictionary = {} if source_archive == null else \
+		source_archive.call("manifest_snapshot") as Dictionary
+	var saved_target_manifest: Dictionary = {} if target_archive == null \\
+		or target_archive == source_archive else \\
+		target_archive.call("manifest_snapshot") as Dictionary
 
 	_set_terrain(border_tile, PlantTypesScript.TERRAIN_GRASS)
 	_set_terrain(across_tile, PlantTypesScript.TERRAIN_GRASS)
@@ -3236,6 +3245,13 @@ func _test_migrant_ahead_destination() -> void:
 	target_events.clear()
 	for event_v in saved_target_events:
 		target_events.append((event_v as Dictionary).duplicate(true))
+	var archive_restore_ok: bool = true
+	if source_archive != null:
+		archive_restore_ok = bool(source_archive.call("replace_manifest", saved_source_manifest))
+	if target_archive != null and target_archive != source_archive:
+		archive_restore_ok = bool(target_archive.call("replace_manifest", saved_target_manifest)) and archive_restore_ok
+	_check("migrant_ahead_history_archive_state_restored", archive_restore_ok,
+		"source=%s target=%s" % [str(source_archive != null), str(target_archive != null)])
 	(streamer.get("_fauna_history_by_chunk") as Dictionary).clear()
 	(streamer.get("_ecology_history_by_chunk") as Dictionary).clear()
 	var plant_view: Object = streamer.get("_plant_view") as Object
