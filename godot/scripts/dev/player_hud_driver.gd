@@ -262,6 +262,11 @@ func _run_input_map_checks() -> void:
 		architect_hud_text.contains("K/Esc close") and architect_hud_text.contains("K: close"),
 		architect_hud_text)
 	if architect != null and bool(architect.call("active")):
+		architect.call("choose_selected")
+	var placing_hud_text: String = str(_hud.call("_architect_text"))
+	_check("inputmap_placing_hud_shows_remapped_close_key",
+		placing_hud_text.contains("K: close"), placing_hud_text)
+	if architect != null:
 		architect.call("close")
 	InputMap.action_erase_events("open_architect")
 	for event_v in original_build_events:
