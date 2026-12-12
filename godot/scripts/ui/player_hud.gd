@@ -687,7 +687,7 @@ func _input(event: InputEvent) -> void:
 			_cancel_rename()
 			get_viewport().set_input_as_handled()
 		return
-	if kb.keycode == KEY_P:
+	if kb.is_action_pressed("toggle_colonist_roster"):
 		toggle_roster()
 		get_viewport().set_input_as_handled()
 		return
@@ -697,7 +697,7 @@ func _input(event: InputEvent) -> void:
 		press_roster_key(kb.keycode, kb.shift_pressed)
 		get_viewport().set_input_as_handled()
 		return
-	if kb.keycode == KEY_F1:
+	if kb.is_action_pressed("toggle_controls_help"):
 		# Issue #32 review: the guide footer promises "F1: controls", so F1 must
 		# really show the controls instead of closing the guide and recording it
 		# as seen. The guide step survives the detour and comes back on Enter.
@@ -1601,7 +1601,7 @@ func _reset_roster_scroll() -> void:
 func press_roster_key(code: int, shift: bool) -> bool:
 	if not _roster_open:
 		return false
-	if code == KEY_ESCAPE or code == KEY_P:
+	if code == KEY_ESCAPE:
 		close_roster()
 		return true
 	match code:
