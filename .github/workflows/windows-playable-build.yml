@@ -1,0 +1,121 @@
+name: Windows Playable Build
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/windows-playable-build.yml"
+      - "godot/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/windows-playable-build.yml"
+      - "godot/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-windows:
+    name: Export Windows x64 playable build
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Godot 4.7.2 and Windows export templates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "4.7.2-stable"
+          $engineRoot = Join-Path $env:RUNNER_TEMP "godot-editor"
+          $templateRoot = Join-Path $env:RUNNER_TEMP "godot-export-templates"
+          New-Item -ItemType Directory -Force $engineRoot, $templateRoot | Out-Null
+
+          $editorZip = Join-Path $env:RUNNER_TEMP "godot-win64.zip"
+          $editorName = "Godot_v" + $version + "_win64.exe.zip"
+          $editorUrl = "https://github.com/godotengine/godot/releases/download/" + $version + "/" + $editorName
+          Invoke-WebRequest -Uri $editorUrl -OutFile $editorZip
+          Expand-Archive -LiteralPath $editorZip -DestinationPath $engineRoot -Force
+          $godotName = "Godot_v" + $version + "_win64.exe"
+          $godot = Join-Path $engineRoot $godotName
+          if (-not (Test-Path $godot)) {
+            throw "Godot editor executable was not found after extraction."
+          }
+
+          $templateTpz = Join-Path $env:RUNNER_TEMP "godot-export-templates.tpz"
+          $templateZip = Join-Path $env:RUNNER_TEMP "godot-export-templates.zip"
+          $templateName = "Godot_v" + $version + "_export_templates.tpz"
+          $templateUrl = "https://github.com/godotengine/godot/releases/download/" + $version + "/" + $templateName
+          Invoke-WebRequest -Uri $templateUrl -OutFile $templateTpz
+          Copy-Item $templateTpz $templateZip -Force
+          Expand-Archive -LiteralPath $templateZip -DestinationPath $templateRoot -Force
+
+          $installedTemplates = Join-Path $env:APPDATA "Godot/export_templates/4.7.2.stable"
+          New-Item -ItemType Directory -Force $installedTemplates | Out-Null
+          $templateFiles = Join-Path $templateRoot "templates"
+          if (-not (Test-Path (Join-Path $templateFiles "windows_release_x86_64.exe"))) {
+            throw "Godot 4.7.2 Windows x64 release template is missing."
+          }
+          Copy-Item (Join-Path $templateFiles "*") $installedTemplates -Recurse -Force
+
+          & $godot --headless --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "Godot editor did not start successfully."
+          }
+          "GODOT_EDITOR=$godot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Import project resources
+        shell: pwsh
+        run: |
+          & $env:GODOT_EDITOR --headless --editor --path "$env:GITHUB_WORKSPACE/godot" --import --quit
+          if ($LASTEXITCODE -ne 0) {
+            throw "Godot resource import failed."
+          }
+
+      - name: Export Windows x64 executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifacts"
+          New-Item -ItemType Directory -Force $artifactDir | Out-Null
+          $executable = Join-Path $artifactDir "Unbroken-Frontier.exe"
+
+          & $env:GODOT_EDITOR --headless --path "$env:GITHUB_WORKSPACE/godot" --export-release "Windows Desktop" $executable
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows x64 export failed."
+          }
+          if (-not (Test-Path $executable)) {
+            throw "Export command completed without producing the executable."
+          }
+          $length = (Get-Item $executable).Length
+          if ($length -lt 1MB) {
+            throw "Exported executable is unexpectedly small ($length bytes)."
+          }
+
+          $buildInfo = @{
+            product = "Unbroken Frontier"
+            target = "Windows x86_64"
+            godot = "4.7.2.stable"
+            commit = $env:GITHUB_SHA
+            built_at_utc = (Get-Date).ToUniversalTime().ToString("o")
+            executable_bytes = $length
+            code_signed = $false
+          } | ConvertTo-Json
+          $buildInfo | Set-Content -Path (Join-Path $artifactDir "BUILD_INFO.json") -Encoding utf8
+
+          $archive = Join-Path $artifactDir "Unbroken-Frontier-win64.zip"
+          Compress-Archive -Path $executable, (Join-Path $artifactDir "BUILD_INFO.json") -DestinationPath $archive -Force
+          Get-Item $executable, $archive | Format-Table Name, Length
+
+      - name: Upload Windows x64 playable build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Unbroken-Frontier-win64-${{ github.sha }}
+          path: artifacts/Unbroken-Frontier-win64.zip
+          if-no-files-found: error
+          compression-level: 0
