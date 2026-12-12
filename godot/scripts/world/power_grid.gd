@@ -36,7 +36,7 @@ static func evaluate_colony(colony: Object) -> Dictionary:
 static func evaluate_records(records: Array) -> Dictionary:
 	var tile_owner: Dictionary = {}
 	var metadata_by_id: Dictionary = {}
-	var cells_by_id: Dictionary = {}
+	var seen_building_ids: Dictionary = {}
 	var ids: Array[String] = []
 
 	for raw_record in records:
@@ -45,14 +45,18 @@ static func evaluate_records(records: Array) -> Dictionary:
 		var record: Dictionary = raw_record as Dictionary
 		var building_id: String = str(record.get("id", ""))
 		var type_id: String = str(record.get("type", ""))
-		if building_id == "" or metadata_by_id.has(building_id):
+		if building_id == "" or seen_building_ids.has(building_id):
 			return _empty_result("missing or duplicate building id '%s'" % building_id)
+		seen_building_ids[building_id] = true
 		if not BuildingTypesScript.is_known(type_id):
 			return _empty_result("unknown building type '%s'" % type_id)
 
-		var supply: int = int(record.get("power_supply", BuildingTypesScript.power_supply(type_id)))
-		var demand: int = int(record.get("power_demand", BuildingTypesScript.power_demand(type_id)))
-		var conduit: bool = bool(record.get("conduit", BuildingTypesScript.is_power_conduit(type_id)))
+		# Resolve overrides explicitly. Dictionary.get() evaluates its default
+		# argument eagerly in GDScript, so a metadata lookup inside get() runs
+		# even when a test record supplies an override.
+		var supply: int = int(record["power_supply"]) if record.has("power_supply") else BuildingTypesScript.power_supply(type_id)
+		var demand: int = int(record["power_demand"]) if record.has("power_demand") else BuildingTypesScript.power_demand(type_id)
+		var conduit: bool = bool(record["conduit"]) if record.has("conduit") else BuildingTypesScript.is_power_conduit(type_id)
 		if supply < 0 or demand < 0:
 			return _empty_result("negative power value on '%s'" % building_id)
 		if not conduit and supply == 0 and demand == 0:
@@ -65,7 +69,6 @@ static func evaluate_records(records: Array) -> Dictionary:
 		if footprint.x <= 0 or footprint.y <= 0:
 			return _empty_result("invalid power footprint for '%s'" % building_id)
 
-		var cells: Array[Vector2i] = []
 		for dy in footprint.y:
 			for dx in footprint.x:
 				var tile := Vector2i(origin.x + dx, origin.y + dy)
@@ -73,8 +76,6 @@ static func evaluate_records(records: Array) -> Dictionary:
 				if tile_owner.has(key):
 					return _empty_result("power footprints overlap at (%d,%d)" % [tile.x, tile.y])
 				tile_owner[key] = building_id
-				cells.append(tile)
-		cells_by_id[building_id] = cells
 		metadata_by_id[building_id] = {
 			"type": type_id,
 			"supply": supply,
