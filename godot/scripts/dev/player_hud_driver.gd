@@ -881,11 +881,15 @@ func _setup_probe(speed: float) -> void:
 	var started: bool = bool(_controller.call("start_new_world", PROBE_SLOT))
 	_check("speed_%d_fresh_world" % int(speed), started, PROBE_SLOT)
 	await _wait_frames(2)
-	# Fixture writes resolve an active/cached chunk through the real streamer.
-	# New worlds stream chunks in gradually, so wait for the chunk itself rather
-	# than assuming a fixed frame count.
-	await _wait_until(func() -> bool:
-		return bool(_controller.call("chunk_cached", PROBE_ORE)), 180)
+	# Fixture writes and ecology updates require the plant owner chunk to
+	# be active. These streamer queries take chunk coordinates, not world tiles.
+	var probe_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(PROBE_PLANT)
+	var probe_chunk_active: bool = await _wait_until(func() -> bool:
+		return bool(_controller.call("chunk_active", probe_chunk)), 180)
+	_check("speed_%d_plant_chunk_active" % int(speed), probe_chunk_active,
+		"chunk=%s" % str(probe_chunk))
+	if not probe_chunk_active:
+		return
 	_controller.call("set_simulation_paused", true)
 	_controller.set("simulation_scale", 1.0)
 	_controller.call("set_player_simulation_speed", speed)
@@ -923,8 +927,8 @@ func _setup_probe(speed: float) -> void:
 	_check("speed_%d_work_command" % int(speed), ore_ok and work_ok,
 		"ore_staged=%s mine=%s chunk_active=%s chunk_cached=%s" % [
 			str(ore_ok), str(work_ok),
-			str(_controller.call("chunk_active", PROBE_ORE)),
-			str(_controller.call("chunk_cached", PROBE_ORE))])
+			str(_controller.call("chunk_active", ChunkCoordsScript.world_to_chunk(PROBE_ORE))),
+			str(_controller.call("chunk_cached", ChunkCoordsScript.world_to_chunk(PROBE_ORE)))])
 	var plant_ok: bool = bool(_controller.call("debug_set_plant", PROBE_PLANT,
 		PlantTypesScript.WILD, 4.0, true))
 	_check("speed_%d_plant_fixture" % int(speed), plant_ok, str(PROBE_PLANT))
@@ -980,6 +984,15 @@ func _run_speed_sample(speed: float) -> Dictionary:
 	_controller.call("set_simulation_paused", false)
 	_advance_probe_frames(PROBE_FRAMES)
 	_controller.call("set_simulation_paused", true)
+	# Isolate simulation-rate correctness from round-robin chunk service
+	# latency. Run the same production ecology path over active chunks at the
+	# exact sampled world_time, without advancing the clock.
+	var probe_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(PROBE_PLANT)
+	var probe_chunk_active: bool = bool(_controller.call("chunk_active", probe_chunk))
+	_check("%s_plant_chunk_active_at_sample" % tag, probe_chunk_active,
+		"chunk=%s" % str(probe_chunk))
+	if probe_chunk_active:
+		_controller.call("debug_advance_ecology", 0.0, true)
 	var after: Dictionary = _probe_snapshot()
 	var delta: Dictionary = _probe_delta(base, after)
 	_check("%s_clock" % tag,
