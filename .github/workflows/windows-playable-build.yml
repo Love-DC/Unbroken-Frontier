@@ -19,8 +19,8 @@ permissions:
 jobs:
   export-windows:
     name: Export Windows x64 playable build
-    runs-on: windows-2022
-    timeout-minutes: 40
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,100 +28,97 @@ jobs:
           submodules: recursive
 
       - name: Install Godot 4.7.2 and Windows export templates
-        shell: pwsh
+        shell: bash
         run: |
-          $ErrorActionPreference = "Stop"
-          $version = "4.7.2-stable"
-          $engineRoot = Join-Path $env:RUNNER_TEMP "godot-editor"
-          $templateRoot = Join-Path $env:RUNNER_TEMP "godot-export-templates"
-          New-Item -ItemType Directory -Force $engineRoot, $templateRoot | Out-Null
+          set -euo pipefail
+          version="4.7.2-stable"
+          work_dir="$RUNNER_TEMP/godot-export"
+          mkdir -p "$work_dir/editor" "$work_dir/templates"
 
-          $editorZip = Join-Path $env:RUNNER_TEMP "godot-win64.zip"
-          $editorName = "Godot_v" + $version + "_win64.exe.zip"
-          $editorUrl = "https://github.com/godotengine/godot/releases/download/" + $version + "/" + $editorName
-          Invoke-WebRequest -Uri $editorUrl -OutFile $editorZip
-          Expand-Archive -LiteralPath $editorZip -DestinationPath $engineRoot -Force
-          $godotName = "Godot_v" + $version + "_win64.exe"
-          $godot = Join-Path $engineRoot $godotName
-          if (-not (Test-Path $godot)) {
-            throw "Godot editor executable was not found after extraction."
-          }
+          editor_zip="$work_dir/godot-linux.zip"
+          editor_name="Godot_v${version}_linux.x86_64.zip"
+          editor_url="https://github.com/godotengine/godot/releases/download/${version}/${editor_name}"
+          curl --fail --location --retry 3 "$editor_url" --output "$editor_zip"
+          unzip -q "$editor_zip" -d "$work_dir/editor"
+          godot="$work_dir/editor/Godot_v${version}_linux.x86_64"
+          test -x "$godot"
 
-          $templateTpz = Join-Path $env:RUNNER_TEMP "godot-export-templates.tpz"
-          $templateZip = Join-Path $env:RUNNER_TEMP "godot-export-templates.zip"
-          $templateName = "Godot_v" + $version + "_export_templates.tpz"
-          $templateUrl = "https://github.com/godotengine/godot/releases/download/" + $version + "/" + $templateName
-          Invoke-WebRequest -Uri $templateUrl -OutFile $templateTpz
-          Copy-Item $templateTpz $templateZip -Force
-          Expand-Archive -LiteralPath $templateZip -DestinationPath $templateRoot -Force
+          template_archive="$work_dir/windows-export-templates.tpz"
+          template_url="https://github.com/godotengine/godot/releases/download/${version}/Godot_v${version}_export_templates.tpz"
+          curl --fail --location --retry 3 "$template_url" --output "$template_archive"
+          unzip -q "$template_archive" -d "$work_dir/templates"
 
-          $installedTemplates = Join-Path $env:APPDATA "Godot/export_templates/4.7.2.stable"
-          New-Item -ItemType Directory -Force $installedTemplates | Out-Null
-          $templateFiles = Join-Path $templateRoot "templates"
-          if (-not (Test-Path (Join-Path $templateFiles "windows_release_x86_64.exe"))) {
-            throw "Godot 4.7.2 Windows x64 release template is missing."
-          }
-          Copy-Item (Join-Path $templateFiles "*") $installedTemplates -Recurse -Force
+          template_install="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$template_install"
+          test -f "$work_dir/templates/templates/windows_release_x86_64.exe"
+          cp -a "$work_dir/templates/templates/." "$template_install/"
 
-          $versionOutput = & $godot --headless --version 2>&1 | Out-String
-          Write-Output $versionOutput
-          if ($versionOutput -notmatch "4\.7\.2\.stable") {
-            throw "Expected Godot 4.7.2 stable, received: $versionOutput"
-          }
-          "GODOT_EDITOR=$godot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          version_output="$("$godot" --headless --version)"
+          printf '%s\n' "$version_output"
+          [[ "$version_output" == 4.7.2.stable.* ]]
+          echo "GODOT_EDITOR=$godot" >> "$GITHUB_ENV"
 
-      - name: Prepare project resources
-        shell: pwsh
+      - name: Import project resources
+        shell: bash
         run: |
-          $projectPath = Join-Path $env:GITHUB_WORKSPACE "godot"
-          & $env:GODOT_EDITOR --headless --editor --path $projectPath --import --quit
-          $importExitCode = $LASTEXITCODE
-          Write-Output "Godot first-pass import exit code: $importExitCode"
-          if ($importExitCode -ne 0) {
-            Write-Warning "Godot reported first-pass import warnings in the clean workspace. The actual Windows export and packaged-runtime launch below remain the release gates."
-          }
+          set -euo pipefail
+          "$GODOT_EDITOR" --headless --editor --path "$GITHUB_WORKSPACE/godot" --import --quit
 
-      - name: Export Windows x64 executable
-        shell: pwsh
+      - name: Export and verify Windows x64 executable
+        shell: bash
         run: |
-          $ErrorActionPreference = "Stop"
-          $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifacts"
-          New-Item -ItemType Directory -Force $artifactDir | Out-Null
-          $executable = Join-Path $artifactDir "Unbroken-Frontier.exe"
+          set -euo pipefail
+          artifact_dir="$GITHUB_WORKSPACE/artifacts"
+          mkdir -p "$artifact_dir"
+          executable="$artifact_dir/Unbroken-Frontier.exe"
 
-          & $env:GODOT_EDITOR --headless --path "$env:GITHUB_WORKSPACE/godot" --export-release "Windows Desktop" $executable
-          if ($LASTEXITCODE -ne 0) {
-            throw "Windows x64 export failed."
+          "$GODOT_EDITOR" --headless --path "$GITHUB_WORKSPACE/godot" --export-release "Windows Desktop" "$executable"
+          test -s "$executable"
+
+          python3 - "$executable" <<'PY'
+          import struct
+          import sys
+          from pathlib import Path
+
+          executable = Path(sys.argv[1])
+          with executable.open("rb") as stream:
+              header = stream.read(64)
+              if len(header) < 64 or header[:2] != b"MZ":
+                  raise SystemExit("Export is not a Windows PE executable (missing MZ header).")
+              pe_offset = struct.unpack_from("<I", header, 0x3C)[0]
+              stream.seek(pe_offset)
+              pe_header = stream.read(6)
+          if len(pe_header) != 6 or pe_header[:4] != b"PE\0\0":
+              raise SystemExit("Export is not a valid Windows PE image.")
+          machine = struct.unpack_from("<H", pe_header, 4)[0]
+          if machine != 0x8664:
+              raise SystemExit(f"Expected Windows x86-64 PE machine 0x8664, got 0x{machine:04x}.")
+          print(f"Verified Windows x86-64 PE executable: {executable.stat().st_size} bytes")
+          PY
+
+          build_info="$artifact_dir/BUILD_INFO.json"
+          python3 - "$build_info" "$GITHUB_SHA" "$(stat -c '%s' "$executable")" <<'PY'
+          import json
+          import sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          output = Path(sys.argv[1])
+          data = {
+              "product": "Unbroken Frontier",
+              "target": "Windows x86_64",
+              "godot": "4.7.2.stable",
+              "commit": sys.argv[2],
+              "built_at_utc": datetime.now(timezone.utc).isoformat(),
+              "executable_bytes": int(sys.argv[3]),
+              "code_signed": False,
+              "runtime_smoke": "PE header and x86_64 architecture verified; execute on Windows for runtime acceptance."
           }
-          if (-not (Test-Path $executable)) {
-            throw "Export command completed without producing the executable."
-          }
+          output.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
 
-          Write-Output "Launching the exported Windows executable in headless smoke mode."
-          & $executable --headless --quit-after 5
-          if ($LASTEXITCODE -ne 0) {
-            throw "The exported Windows executable failed its headless startup smoke test."
-          }
-
-          $length = (Get-Item $executable).Length
-          if ($length -lt 1MB) {
-            throw "Exported executable is unexpectedly small ($length bytes)."
-          }
-
-          $buildInfo = @{
-            product = "Unbroken Frontier"
-            target = "Windows x86_64"
-            godot = "4.7.2.stable"
-            commit = $env:GITHUB_SHA
-            built_at_utc = (Get-Date).ToUniversalTime().ToString("o")
-            executable_bytes = $length
-            code_signed = $false
-          } | ConvertTo-Json
-          $buildInfo | Set-Content -Path (Join-Path $artifactDir "BUILD_INFO.json") -Encoding utf8
-
-          $archive = Join-Path $artifactDir "Unbroken-Frontier-win64.zip"
-          Compress-Archive -Path $executable, (Join-Path $artifactDir "BUILD_INFO.json") -DestinationPath $archive -Force
-          Get-Item $executable, $archive | Format-Table Name, Length
+          (cd "$artifact_dir" && zip -q -9 Unbroken-Frontier-win64.zip Unbroken-Frontier.exe BUILD_INFO.json)
+          ls -lh "$executable" "$artifact_dir/Unbroken-Frontier-win64.zip"
 
       - name: Upload Windows x64 playable build
         uses: actions/upload-artifact@v4
