@@ -37,7 +37,6 @@ static func evaluate_records(records: Array) -> Dictionary:
 	var tile_owner: Dictionary = {}
 	var metadata_by_id: Dictionary = {}
 	var seen_building_ids: Dictionary = {}
-	var ids: Array[String] = []
 
 	for raw_record in records:
 		if not (raw_record is Dictionary):
@@ -82,9 +81,7 @@ static func evaluate_records(records: Array) -> Dictionary:
 			"demand": demand,
 			"conduit": conduit,
 		}
-		ids.append(building_id)
 
-	ids.sort()
 	var visited: Dictionary = {}
 	var building_component: Dictionary = {}
 	var powered: Dictionary = {}
