@@ -3091,12 +3091,12 @@ func _test_migrant_ahead_destination() -> void:
 	# manifests too: pending arrays may begin after archived sequence ranges.
 	var source_archive: Object = source.get("_plant_history_archive_source") as Object
 	var target_archive: Object = target.get("_plant_history_archive_source") as Object
-	var saved_source_manifest: Dictionary = {} if source_archive == null else \
-		source_archive.call("manifest_snapshot") as Dictionary
-	var saved_target_manifest: Dictionary = {} if target_archive == null \\
-		or target_archive == source_archive else \\
-		target_archive.call("manifest_snapshot") as Dictionary
-
+	var saved_source_manifest: Dictionary = {}
+	var saved_target_manifest: Dictionary = {}
+	if source_archive != null:
+		saved_source_manifest = source_archive.call("manifest_snapshot") as Dictionary
+	if target_archive != null and target_archive != source_archive:
+		saved_target_manifest = target_archive.call("manifest_snapshot") as Dictionary
 	_set_terrain(border_tile, PlantTypesScript.TERRAIN_GRASS)
 	_set_terrain(across_tile, PlantTypesScript.TERRAIN_GRASS)
 	_set_terrain(food_tile, PlantTypesScript.TERRAIN_GRASS)
