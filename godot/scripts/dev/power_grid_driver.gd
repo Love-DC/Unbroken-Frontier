@@ -91,6 +91,12 @@ func _run() -> void:
 		]).get("ok", true)),
 		"negative supply")
 
+	_check("negative_power_demand_is_rejected",
+		not bool(PowerGridScript.evaluate_records([
+			_record("building:negative_demand", "wood_door", 4, 0, 0, -1, false),
+		]).get("ok", true)),
+		"negative demand")
+
 	var connected: Dictionary = PowerGridScript.evaluate_records([
 		_record("building:generator", "basic_generator", 0, 0, 10, 0, false),
 		_record("building:wire", "power_conduit", 1, 0, 0, 0, true),
