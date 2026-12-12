@@ -40,6 +40,7 @@ The game help, first-entry guide, Architect hints, building hints, and research-
 
 - The HUD driver checks that player InputMap actions are registered, default B resolves, and changing the Architect binding from B to K changes both the real controller action and the help/guide text; the original binding is restored after the check.
 - The HUD driver checks that a remapped digit selects the corresponding Architect entry and that a remapped roster key opens and closes the roster.
+- The help check reports an action as “Unbound” when no keyboard binding remains, rather than displaying a stale default.
 - The camera driver temporarily remaps `move_right` from D to K and checks that K pans the camera; the original action map is restored afterwards.
 - The public CI HUD job must run the player HUD driver and the independent camera-control GUI driver against the same `source_ref` as the Windows build.
 
