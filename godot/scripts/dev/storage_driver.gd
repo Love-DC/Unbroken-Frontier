@@ -126,6 +126,12 @@ func _run_config_and_ledger_checks() -> void:
 	_check("storehouse_accepts_planks",
 		bool(storehouse_stocked.get("ok", false))
 		and int(storehouse_colony.call("storage_total", storehouse_id, ItemTypesScript.ID_WOOD_PLANK)) == 3)
+	var storehouse_filled: Dictionary = storehouse_colony.call("add_storage",
+		storehouse_id, ItemTypesScript.ID_WOOD_LOG, 999)
+	_check("storehouse_clamps_at_200_units",
+		bool(storehouse_filled.get("ok", false))
+		and int(storehouse_filled.get("accepted", 0)) == 197
+		and int(storehouse_colony.call("storage_total", storehouse_id)) == 200)
 	var storehouse_payload: Dictionary = storehouse_colony.call("serialize")
 	var storehouse_probe: Object = ColonyStateScript.new()
 	_check("storehouse_uses_existing_save_schema",
