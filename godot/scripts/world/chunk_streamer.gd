@@ -2317,6 +2317,9 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 	if raw_fauna_cursor < 0.0:
 		var initial: Dictionary = FaunaEcologyScript.advance(
 			data, world_time, CoordsScript.SEED, {}, FaunaEcologyScript.MAX_SLICES_PER_TICK)
+		var initial_anchor: float = _ecology_checkpoint_anchor(data.coord, world_time, world_time)
+		if initial_anchor >= 0.0:
+			_checkpoint_ecology_neighbourhood(data.coord, initial_anchor)
 		stats["chunks"] = int(stats.get("chunks", 0)) + 1
 		stats["initialized"] = int(stats.get("initialized", 0)) + int(initial.get("initialized", 0))
 		stats["animals"] = int(stats.get("animals", 0)) + FaunaEcologyScript.count(data)
@@ -2382,6 +2385,14 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 	_fauna_born_total += int(result.get("born", 0))
 	_fauna_died_total += int(result.get("died", 0))
 	_fauna_biomass_eaten_total += float(result.get("biomass_eaten", 0.0))
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var plant_key: String = CoordsScript.chunk_key(data.coord + Vector2i(dx, dy))
+			var plant_v: Variant = _active.get(plant_key, null)
+			if plant_v == null:
+				plant_v = _cached.get(plant_key, null)
+			if plant_v != null:
+				_compact_plant_history(plant_v as Object, world_time)
 
 
 ## Building/dynamic obstruction for fauna, delegated to the project's shared
