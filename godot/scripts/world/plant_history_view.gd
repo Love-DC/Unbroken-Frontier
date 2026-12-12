@@ -86,8 +86,9 @@ func add_chunk(data: Object, start_time: float = 0.0,
 		if event_v is Dictionary:
 			var event: Dictionary = (event_v as Dictionary).duplicate(true)
 			var is_applied: bool = bool(event.get("projection_applied", true))
-			if float(event.get("time", -1.0)) > start_time + 0.0001 \
-					or (not is_applied and float(event.get("time", -1.0)) >= 0.0):
+			var event_time: float = float(event.get("time", -1.0))
+			if event_time >= start_time - 0.0001 \
+					or (not is_applied and event_time >= 0.0):
 				if include_applied_events or not is_applied:
 					events.append(event)
 			maximum_sequence = maxi(maximum_sequence, int(event.get("sequence", 0)))

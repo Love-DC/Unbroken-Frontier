@@ -974,28 +974,6 @@ func mark_plant_history_projection_applied(up_to_time: float = INF) -> void:
 
 
 ## Remove only events already incorporated into the authoritative plant arrays.
-func compact_plant_history_events(up_to_time: float) -> int:
-	if not is_finite(up_to_time) or up_to_time < 0.0:
-		return 0
-	var kept: Array[Dictionary] = []
-	var removed: int = 0
-	for event in plant_history_events:
-		var event_time: float = float(event.get("time", INF))
-		if event_time <= up_to_time + 0.0001 and bool(event.get("projection_applied", true)):
-			removed += 1
-		else:
-			kept.append(event)
-	if removed > 0:
-		plant_history_events = kept
-		plant_history_checkpoint_time = maxf(plant_history_checkpoint_time, up_to_time)
-		ecology_dirty = true
-	return removed
-
-
-## Append one temporal plant mutation. The record describes an operation, not a
-## second biomass inventory: history views replay it over the deterministic
-## plant baseline. `kind` is PlantEcology's event constant and amount is
-## used only by grazing/harvest.
 func record_plant_history_event(
 		at_time: float, cell_index: int, kind: int, amount: float = 0.0,
 		projection_applied: bool = true) -> Dictionary:
