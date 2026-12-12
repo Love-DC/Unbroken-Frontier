@@ -86,7 +86,7 @@ static func _shortcut(action_name: StringName, fallback: String) -> String:
 		var label: String = InputEventHelperScript.get_text(event)
 		if not label.is_empty() and not labels.has(label):
 			labels.append(label)
-	return " / ".join(PackedStringArray(labels)) if not labels.is_empty() else fallback
+	return " / ".join(PackedStringArray(labels)) if not labels.is_empty() else _t("Unbound")
 
 
 static func _digit_range_hint(first: int, last: int) -> String:
