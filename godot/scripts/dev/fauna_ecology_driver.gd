@@ -1253,6 +1253,25 @@ func _test_history_views_share_owner_journal() -> void:
 			and int((first_events[0] as Dictionary).get("sequence", 0)) == 2
 			and int((first_events[1] as Dictionary).get("sequence", 0)) == 1,
 		"first=%s second=%s" % [str(first_events), str(second_events)])
+	var late_added: Dictionary = owner.call("record_plant_history_event",
+		7.0, cell, PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
+	if not bool(late_added.get("ok", false)):
+		_check("history_views_shared_late_append_succeeds", false, str(late_added))
+		return
+	# This is the same single refresh the live ChunkStreamer performs before
+	# publishing the batch to any view.
+	owner.call("plant_history_events_in_time_order")
+	var accepted_late: bool = bool(first.call("record_event", coord,
+		late_added.get("event", {}) as Dictionary))
+	var late_after: Array = (first.get("_events_by_chunk") as Dictionary).get(key, []) as Array
+	var late_sibling: Array = (second.get("_events_by_chunk") as Dictionary).get(key, []) as Array
+	_check("history_views_share_late_timestamp_reorder",
+		accepted_late and late_after.size() == 3 and late_sibling.size() == 3
+			and int((late_sibling[0] as Dictionary).get("sequence", 0)) == 2
+			and int((late_sibling[1] as Dictionary).get("sequence", 0)) == 3
+			and int((late_sibling[2] as Dictionary).get("sequence", 0)) == 1,
+		"accepted=%s first=%s sibling=%s" % [
+			str(accepted_late), str(late_after), str(late_sibling)])
 	var added: Dictionary = owner.call("record_plant_history_event",
 		15.0, cell, PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
 	if not bool(added.get("ok", false)):
@@ -1263,8 +1282,8 @@ func _test_history_views_share_owner_journal() -> void:
 	var first_after: Array = (first.get("_events_by_chunk") as Dictionary).get(key, []) as Array
 	var second_after: Array = (second.get("_events_by_chunk") as Dictionary).get(key, []) as Array
 	_check("history_views_share_event_array_after_owner_append",
-		accepted_first and first_after.size() == 3 and second_after.size() == 3
-			and int((second_after[2] as Dictionary).get("sequence", 0)) == 3,
+		accepted_first and first_after.size() == 4 and second_after.size() == 4
+			and int((second_after[3] as Dictionary).get("sequence", 0)) == 4,
 		"accepted=%s first=%d second=%d" % [
 			str(accepted_first), first_after.size(), second_after.size()])
 	var accepted_second: bool = bool(second.call("record_event", coord,
@@ -1273,7 +1292,7 @@ func _test_history_views_share_owner_journal() -> void:
 		added.get("event", {}) as Dictionary))
 	_check("history_views_shared_event_is_consumed_once_per_view",
 		accepted_second and duplicate_second
-			and int((second_after[2] as Dictionary).get("sequence", 0)) == 3,
+			and int((second_after[3] as Dictionary).get("sequence", 0)) == 4,
 		"accepted=%s duplicate=%s events=%d" % [
 			str(accepted_second), str(duplicate_second), second_after.size()])
 

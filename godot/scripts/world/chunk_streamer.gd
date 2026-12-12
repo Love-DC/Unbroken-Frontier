@@ -1770,6 +1770,10 @@ func _plant_source_provider() -> Callable:
 func _notify_new_plant_history_events(data: Object, start_index: int) -> void:
 	if data == null:
 		return
+	# Refresh a late-timestamp batch once, in place, before any shared view reads
+	# the owner buffer. Origins retain only this Array, not the full ChunkData.
+	if data.has_method("plant_history_events_in_time_order"):
+		data.call("plant_history_events_in_time_order")
 	var events: Array = data.get("plant_history_events") as Array
 	if start_index < 0 or start_index > events.size():
 		return

@@ -57,9 +57,9 @@ var _plant_history_events_by_time: Array[Dictionary] = []
 var _plant_history_events_by_time_dirty: bool = true
 var _plant_history_events_by_time_count: int = -1
 var _plant_history_events_by_time_sequence: int = -1
-## A t=0 replay origin can borrow the journal from its owning live/save chunk.
-## The origin keeps its own generated baseline arrays; only its history source is shared.
-var _plant_history_event_source: Object = null
+## A t=0 replay origin can share only this sorted array. It must not retain the
+## owning live ChunkData object (and its unrelated terrain/resource arrays).
+var _plant_history_events_are_shared: bool = false
 ## Time through which the saved plant arrays include the mutation journal.
 var plant_history_checkpoint_time: float = -1.0
 ## World time of the next dispersal slice. -1 means "this chunk has never been
@@ -917,10 +917,14 @@ func reset_ecology() -> void:
 	plant_flags.fill(0)
 	plant_updated.fill(0.0)
 	corruption.fill(0)
-	plant_history_events.clear()
+	if _plant_history_events_are_shared:
+		plant_history_events = []
+		_plant_history_events_by_time = []
+	else:
+		plant_history_events.clear()
+		_plant_history_events_by_time.clear()
+	_plant_history_events_are_shared = false
 	plant_history_next_sequence = 0
-	_plant_history_event_source = null
-	_plant_history_events_by_time.clear()
 	_plant_history_events_by_time_dirty = true
 	_plant_history_events_by_time_count = -1
 	_plant_history_events_by_time_sequence = -1
@@ -975,12 +979,8 @@ func fauna_count() -> int:
 ## comparator. Rebuild in place so every existing view observes an appended
 ## late event without allocating another journal-sized array.
 func plant_history_events_in_time_order() -> Array[Dictionary]:
-	if _plant_history_event_source != null and is_instance_valid(_plant_history_event_source) \
-			and _plant_history_event_source != self:
-		plant_history_next_sequence = int(_plant_history_event_source.get("plant_history_next_sequence"))
-		var delegated: Variant = _plant_history_event_source.call("plant_history_events_in_time_order")
-		if delegated is Array:
-			return delegated as Array[Dictionary]
+	if _plant_history_events_are_shared:
+		return plant_history_events
 	if not _plant_history_events_by_time_dirty \
 			and _plant_history_events_by_time_count == plant_history_events.size() \
 			and _plant_history_events_by_time.size() == plant_history_events.size() \
@@ -996,12 +996,23 @@ func plant_history_events_in_time_order() -> Array[Dictionary]:
 	return _plant_history_events_by_time
 
 
-## Set the authoritative history owner for a deterministic t=0 origin object.
-## This does not copy or mutate the owner's event journal.
+## Share the owner's stable sorted Array by reference, without holding the owner
+## ChunkData object alive. The owner refreshes this Array in place before it
+## publishes notifications to history views.
 func set_plant_history_event_source(source: Object) -> void:
-	_plant_history_event_source = source if source != self else null
-	if _plant_history_event_source != null:
-		plant_history_next_sequence = int(_plant_history_event_source.get("plant_history_next_sequence"))
+	_plant_history_events_are_shared = false
+	if source == null or source == self or not source.has_method("plant_history_events_in_time_order"):
+		return
+	var shared_v: Variant = source.call("plant_history_events_in_time_order")
+	if not (shared_v is Array):
+		return
+	plant_history_events = shared_v as Array[Dictionary]
+	_plant_history_events_by_time = plant_history_events
+	_plant_history_events_are_shared = true
+	plant_history_next_sequence = int(source.get("plant_history_next_sequence"))
+	_plant_history_events_by_time_dirty = false
+	_plant_history_events_by_time_count = plant_history_events.size()
+	_plant_history_events_by_time_sequence = plant_history_next_sequence
 
 
 func _plant_history_event_before(a: Dictionary, b: Dictionary) -> bool:
@@ -1047,6 +1058,8 @@ func mark_plant_history_projection_applied(up_to_time: float = INF) -> void:
 func record_plant_history_event(
 		at_time: float, cell_index: int, kind: int, amount: float = 0.0,
 		projection_applied: bool = true) -> Dictionary:
+	if _plant_history_events_are_shared:
+		return {"ok": false, "reason": "history origin is read-only"}
 	if not is_finite(at_time) or at_time < 0.0:
 		return {"ok": false, "reason": "invalid event time"}
 	if cell_index < 0 or cell_index >= CELL_COUNT:
@@ -1424,10 +1437,14 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	plant_updated = updated
 	corruption = corrupted
 	plant_next_slice = next_slice
+	var history_index_was_shared: bool = _plant_history_events_are_shared
 	plant_history_events = staged_plant_events
 	plant_history_next_sequence = staged_plant_event_sequence
-	_plant_history_event_source = null
-	_plant_history_events_by_time.clear()
+	_plant_history_events_are_shared = false
+	if history_index_was_shared:
+		_plant_history_events_by_time = []
+	else:
+		_plant_history_events_by_time.clear()
 	_plant_history_events_by_time_dirty = true
 	_plant_history_events_by_time_count = -1
 	_plant_history_events_by_time_sequence = -1
