@@ -723,11 +723,113 @@ func _history_page_descriptor(file_name: String, page: Array) -> Dictionary:
 		"max_unapplied_time": max_unapplied_time,
 	}
 
-func _read_plant_history_archive_manifest(
-		manifest: Dictionary, materialize_events: bool = true) -> Dictionary:
+func _read_plant_history_archive_manifest_v3(manifest: Dictionary) -> Dictionary:
 	var version_v: Variant = manifest.get("version", null)
 	if not _is_version_number(version_v) or int(version_v) != PLANT_HISTORY_ARCHIVE_VERSION:
-		return {"ok": false, "error": "unsupported plant history archive manifest version"}
+		return {"ok": false, "error": "unsupported plant history archive v3 manifest version"}
+	var raw_chunks: Variant = manifest.get("chunks", null)
+	if not (raw_chunks is Dictionary):
+		return {"ok": false, "error": "plant history v3 manifest chunks is not an object"}
+	var files_seen: Dictionary = {}
+	var chunk_count: int = 0
+	for key_v in (raw_chunks as Dictionary).keys():
+		if not (key_v is String) or str(key_v) == "":
+			return {"ok": false, "error": "manifest contains an invalid chunk key"}
+		chunk_count += 1
+		var entry_v: Variant = (raw_chunks as Dictionary).get(key_v, null)
+		if not (entry_v is Dictionary):
+			return {"ok": false, "error": "manifest chunk entry is not an object"}
+		var entry: Dictionary = entry_v as Dictionary
+		var count_v: Variant = entry.get("count", null)
+		var pages_v: Variant = entry.get("pages", null)
+		if not _is_version_number(count_v) or not (pages_v is Array):
+			return {"ok": false, "error": "manifest chunk page metadata is invalid"}
+		var expected_count: int = int(count_v)
+		var pages: Array = pages_v as Array
+		if expected_count == 0 and not pages.is_empty():
+			return {"ok": false, "error": "empty event journal has non-empty page list"}
+		if expected_count > 0 and pages.is_empty():
+			return {"ok": false, "error": "non-empty event journal has no pages"}
+		var decoded_count: int = 0
+		var previous_last: Dictionary = {}
+		for page_index in pages.size():
+			var descriptor_v: Variant = pages[page_index]
+			if not (descriptor_v is Dictionary):
+				return {"ok": false, "error": "history page descriptor is not an object"}
+			var descriptor: Dictionary = descriptor_v as Dictionary
+			var file_v: Variant = descriptor.get("file", null)
+			var page_count_v: Variant = descriptor.get("count", null)
+			if not (file_v is String) or not _valid_history_archive_filename(str(file_v)):
+				return {"ok": false, "error": "manifest contains an invalid page filename"}
+			if not _is_version_number(page_count_v):
+				return {"ok": false, "error": "history page count is invalid"}
+			var file_name: String = str(file_v)
+			var page_count: int = int(page_count_v)
+			if files_seen.has(file_name):
+				return {"ok": false, "error": "manifest references a page more than once"}
+			if page_count <= 0 or page_count > PLANT_HISTORY_PAGE_EVENTS:
+				return {"ok": false, "error": "history page exceeds its event bound"}
+			if page_index < pages.size() - 1 and page_count != PLANT_HISTORY_PAGE_EVENTS:
+				return {"ok": false, "error": "non-final history page is not full"}
+			files_seen[file_name] = true
+			var page_result: Dictionary = _read_plant_history_page(file_name)
+			if not bool(page_result.get("ok", false)):
+				return {"ok": false, "error": str(page_result.get("error", ""))}
+			var page_events: Array = page_result.get("events", []) as Array
+			if page_events.size() != page_count:
+				return {"ok": false, "error": "history page count does not match its descriptor"}
+			var previous_event: Dictionary = {}
+			for event_v in page_events:
+				if not (event_v is Dictionary):
+					return {"ok": false, "error": "history page contains a non-object event"}
+				var event: Dictionary = event_v as Dictionary
+				var event_time_v: Variant = event.get("time", null)
+				var sequence_v: Variant = event.get("sequence", null)
+				var cell_v: Variant = event.get("cell", null)
+				var kind_v: Variant = event.get("kind", null)
+				var amount_v: Variant = event.get("amount", null)
+				if not (event_time_v is int or event_time_v is float) \
+						or not (sequence_v is int or sequence_v is float) \
+						or not _is_version_number(cell_v) or not _is_version_number(kind_v) \
+						or not (amount_v is int or amount_v is float):
+					return {"ok": false, "error": "history page contains an invalid event payload"}
+				var event_time: float = float(event_time_v)
+				var amount: float = float(amount_v)
+				if not is_finite(event_time) or event_time < 0.0 \
+						or int(sequence_v) <= 0 or int(cell_v) >= ChunkCoordsScript.CHUNK_SIZE * ChunkCoordsScript.CHUNK_SIZE \
+						or int(kind_v) < 1 or int(kind_v) > 4 or not is_finite(amount):
+					return {"ok": false, "error": "history page contains an out-of-range event"}
+				if int(kind_v) <= 2 and amount <= 0.0:
+					return {"ok": false, "error": "plant removal history event has no positive amount"}
+				if int(kind_v) > 2 and not is_equal_approx(amount, 0.0):
+					return {"ok": false, "error": "non-removal history event has an amount"}
+				if not previous_event.is_empty() and not _history_event_before(previous_event, event):
+					return {"ok": false, "error": "history page events are not strictly chronological"}
+				previous_event = event
+			var page_summary: Dictionary = _history_page_descriptor(file_name, page_events)
+			var first_event: Dictionary = page_events[0] as Dictionary
+			var last_event: Dictionary = page_events[page_events.size() - 1] as Dictionary
+			if not previous_last.is_empty() and not _history_event_before(previous_last, first_event):
+				return {"ok": false, "error": "history pages are not globally chronological"}
+			for field in ["first_time", "last_time", "max_applied_time", "max_unapplied_time"]:
+				if not _history_archive_number_matches(
+						descriptor.get(field, null), page_summary.get(field, null)):
+					return {"ok": false, "error": "history page summary mismatch: " + field}
+			for field in ["first_sequence", "last_sequence"]:
+				if int(descriptor.get(field, -1)) != int(page_summary.get(field, -2)):
+					return {"ok": false, "error": "history page sequence summary mismatch"}
+			decoded_count += page_count
+			previous_last = last_event
+		if decoded_count != expected_count:
+			return {"ok": false, "error": "history page count does not match event total"}
+	return {"ok": true, "chunk_count": chunk_count, "files": files_seen.keys()}
+
+
+func _read_plant_history_archive_manifest_v2(
+		manifest: Dictionary, materialize_events: bool = true) -> Dictionary:
+	var version_v: Variant = manifest.get("version", null)
+	if not _is_version_number(version_v) or int(version_v) != PLANT_HISTORY_ARCHIVE_V2_VERSION:
+		return {"ok": false, "error": "unsupported plant history archive v2 manifest version"}
 	var raw_chunks: Variant = manifest.get("chunks", null)
 	if not (raw_chunks is Dictionary):
 		return {"ok": false, "error": "plant history manifest chunks is not an object"}
