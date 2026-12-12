@@ -60,6 +60,10 @@ var _plant_history_events_by_time_sequence: int = -1
 ## A t=0 replay origin can share only this sorted array. It must not retain the
 ## owning live ChunkData object (and its unrelated terrain/resource arrays).
 var _plant_history_events_are_shared: bool = false
+## The save-slot archive owns immutable chronological pages. Live edits remain in
+## the bounded pending journal above until the next successful atomic save.
+var _plant_history_archive_source: Object = null
+var _plant_history_archive_key: String = ""
 ## Time through which the saved plant arrays include the mutation journal.
 var plant_history_checkpoint_time: float = -1.0
 ## World time of the next dispersal slice. -1 means "this chunk has never been
@@ -924,6 +928,8 @@ func reset_ecology() -> void:
 		plant_history_events.clear()
 		_plant_history_events_by_time.clear()
 	_plant_history_events_are_shared = false
+	_plant_history_archive_source = null
+	_plant_history_archive_key = ""
 	plant_history_next_sequence = 0
 	_plant_history_events_by_time_dirty = true
 	_plant_history_events_by_time_count = -1
@@ -999,6 +1005,13 @@ func plant_history_events_in_time_order() -> Array[Dictionary]:
 ## Share the owner's stable sorted Array by reference, without holding the owner
 ## ChunkData object alive. The owner refreshes this Array in place before it
 ## publishes notifications to history views.
+func set_plant_history_archive_source(source: Object, chunk_key: String) -> void:
+	_plant_history_archive_source = source
+	_plant_history_archive_key = chunk_key
+
+
+## A history origin shares only the pending sorted array and the slot-level page
+## source. It never keeps a reference to the live owner ChunkData.
 func set_plant_history_event_source(source: Object) -> void:
 	_plant_history_events_are_shared = false
 	if source == null or source == self or not source.has_method("plant_history_events_in_time_order"):
@@ -1010,8 +1023,29 @@ func set_plant_history_event_source(source: Object) -> void:
 	_plant_history_events_by_time = plant_history_events
 	_plant_history_events_are_shared = true
 	plant_history_next_sequence = int(source.get("plant_history_next_sequence"))
+	plant_history_checkpoint_time = float(source.get("plant_history_checkpoint_time"))
+	_plant_history_archive_source = source.get("_plant_history_archive_source") as Object
+	_plant_history_archive_key = str(source.get("_plant_history_archive_key"))
 	_plant_history_events_by_time_dirty = false
 	_plant_history_events_by_time_count = plant_history_events.size()
+	_plant_history_events_by_time_sequence = plant_history_next_sequence
+
+
+## Called only after the new manifest and world.json have both committed. Views
+## sharing the pending sorted Array observe it being emptied; their archive
+## cursors remap through the source generation on the next replay step.
+func commit_plant_history_archive(source: Object, chunk_key: String) -> void:
+	_plant_history_archive_source = source
+	_plant_history_archive_key = chunk_key
+	if _plant_history_events_are_shared:
+		plant_history_events = []
+		_plant_history_events_by_time = []
+	else:
+		plant_history_events.clear()
+		_plant_history_events_by_time.clear()
+	_plant_history_events_are_shared = false
+	_plant_history_events_by_time_dirty = false
+	_plant_history_events_by_time_count = 0
 	_plant_history_events_by_time_sequence = plant_history_next_sequence
 
 
@@ -1024,6 +1058,9 @@ func _plant_history_event_before(a: Dictionary, b: Dictionary) -> bool:
 
 
 func has_unapplied_plant_history_events() -> bool:
+	if _plant_history_archive_source != null 			and _plant_history_archive_source.has_method("has_unapplied_events") 			and bool(_plant_history_archive_source.call("has_unapplied_events",
+				_plant_history_archive_key, plant_history_checkpoint_time)):
+		return true
 	for event in plant_history_events:
 		if not bool(event.get("projection_applied", true)):
 			return true
@@ -1035,9 +1072,11 @@ func has_unapplied_plant_history_events() -> bool:
 func has_applied_plant_history_event_after(at_time: float) -> bool:
 	if not is_finite(at_time) or at_time < 0.0:
 		return false
+	if _plant_history_archive_source != null 			and _plant_history_archive_source.has_method("has_applied_event_after") 			and bool(_plant_history_archive_source.call("has_applied_event_after",
+				_plant_history_archive_key, at_time, plant_history_checkpoint_time)):
+		return true
 	for event in plant_history_events:
-		if bool(event.get("projection_applied", true)) \
-				and float(event.get("time", 0.0)) > at_time + 0.0001:
+		if bool(event.get("projection_applied", true)) 				and float(event.get("time", 0.0)) > at_time + 0.0001:
 			return true
 	return false
 
@@ -1048,6 +1087,7 @@ func mark_plant_history_projection_applied(up_to_time: float = INF) -> void:
 	for event in plant_history_events:
 		if float(event.get("time", INF)) <= up_to_time + 0.0001:
 			event["projection_applied"] = true
+	plant_history_checkpoint_time = maxf(plant_history_checkpoint_time, up_to_time)
 	ecology_dirty = true
 
 
@@ -1441,6 +1481,8 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	plant_history_events = staged_plant_events
 	plant_history_next_sequence = staged_plant_event_sequence
 	_plant_history_events_are_shared = false
+	_plant_history_archive_source = null
+	_plant_history_archive_key = ""
 	if history_index_was_shared:
 		_plant_history_events_by_time = []
 	else:
