@@ -102,9 +102,10 @@ func add_chunk(data: Object, start_time: float = 0.0,
 		_archive_source_by_chunk[key] = archive_source
 		_chunk_archive_key_by_chunk[key] = str(data.get("_plant_history_archive_key"))
 		var minimum_index: int = 0
-		if start_time > 0.0001 and include_applied_events 				and archive_source.has_method("lower_bound_time"):
-			minimum_index = int(archive_source.call(
-				"lower_bound_time", str(data.get("_plant_history_archive_key")), start_time))
+		if start_time > 0.0001 and include_applied_events:
+			if archive_source.has_method("lower_bound_time"):
+				minimum_index = int(archive_source.call(
+					"lower_bound_time", str(data.get("_plant_history_archive_key")), start_time))
 		_archive_cursor_by_chunk[key] = minimum_index
 		_archive_min_index_by_chunk[key] = minimum_index
 		_archive_generation_by_chunk[key] = int(archive_source.call("generation"))
@@ -404,9 +405,13 @@ func _sync_archive_generation(key: String) -> void:
 	var last_key: Dictionary = _last_event_key_by_chunk.get(key, {}) as Dictionary
 	var next_index: int = minimum_index
 	if not last_key.is_empty() and source.has_method("upper_bound"):
-		next_index = maxi(minimum_index, int(source.call(
-			"upper_bound", str(_chunk_archive_key_by_chunk.get(key, "")),
-			float(last_key.get("time", 0.0)), int(last_key.get("sequence", 0)))) )
+		var consumed_sequence: int = int(last_key.get("sequence", 0))
+		var after_last: int = int(source.call(
+			"upper_bound",
+			str(_chunk_archive_key_by_chunk.get(key, "")),
+			float(last_key.get("time", 0.0)),
+			consumed_sequence))
+		next_index = maxi(minimum_index, after_last)
 	_archive_cursor_by_chunk[key] = next_index
 	_event_cursor_by_chunk[key] = 0
 	_archive_generation_by_chunk[key] = generation
