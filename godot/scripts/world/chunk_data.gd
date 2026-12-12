@@ -1058,9 +1058,11 @@ func _plant_history_event_before(a: Dictionary, b: Dictionary) -> bool:
 
 
 func has_unapplied_plant_history_events() -> bool:
-	if _plant_history_archive_source != null 			and _plant_history_archive_source.has_method("has_unapplied_events") 			and bool(_plant_history_archive_source.call("has_unapplied_events",
-				_plant_history_archive_key, plant_history_checkpoint_time)):
-		return true
+	if _plant_history_archive_source != null:
+		if _plant_history_archive_source.has_method("has_unapplied_events"):
+			if bool(_plant_history_archive_source.call("has_unapplied_events",
+					_plant_history_archive_key, plant_history_checkpoint_time)):
+				return true
 	for event in plant_history_events:
 		if not bool(event.get("projection_applied", true)):
 			return true
@@ -1072,11 +1074,13 @@ func has_unapplied_plant_history_events() -> bool:
 func has_applied_plant_history_event_after(at_time: float) -> bool:
 	if not is_finite(at_time) or at_time < 0.0:
 		return false
-	if _plant_history_archive_source != null 			and _plant_history_archive_source.has_method("has_applied_event_after") 			and bool(_plant_history_archive_source.call("has_applied_event_after",
-				_plant_history_archive_key, at_time, plant_history_checkpoint_time)):
-		return true
+	if _plant_history_archive_source != null:
+		if _plant_history_archive_source.has_method("has_applied_event_after"):
+			if bool(_plant_history_archive_source.call("has_applied_event_after",
+					_plant_history_archive_key, at_time, plant_history_checkpoint_time)):
+				return true
 	for event in plant_history_events:
-		if bool(event.get("projection_applied", true)) 				and float(event.get("time", 0.0)) > at_time + 0.0001:
+		if bool(event.get("projection_applied", true)) and float(event.get("time", 0.0)) > at_time + 0.0001:
 			return true
 	return false
 
