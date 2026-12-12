@@ -30,6 +30,7 @@ const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+const PlantHistoryArchiveSourceScript = preload("res://scripts/world/plant_history_archive_source.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 
 const REPORT_PATH: String = "user://fauna_ecology_report.json"
@@ -1636,8 +1637,9 @@ func _test_plant_history_archive_pages() -> void:
 			return
 	_check("history_archive_fixture_records_all_events",
 		(data.get("plant_history_events") as Array).size() == EVENT_COUNT,
-		"events=%d expected=%d" % [
+		"pending=%d expected=%d" % [
 			(data.get("plant_history_events") as Array).size(), EVENT_COUNT])
+
 	var saved: bool = bool(_controller.call("save_slot", SLOT_MAIN))
 	_check("history_archive_save_succeeds", saved, str(_controller.call("last_save_error")))
 	if not saved:
@@ -1653,55 +1655,155 @@ func _test_plant_history_archive_pages() -> void:
 			saved_ecology = row.get("ecology", {}) as Dictionary
 			break
 	var chunk_manifest: Dictionary = archive_chunks.get(str(data.key), {}) as Dictionary
-	var page_files: Array = chunk_manifest.get("pages", []) as Array
+	var page_descriptors: Array = chunk_manifest.get("pages", []) as Array
 	var saved_event_count: int = int(chunk_manifest.get("count", -1))
 	var save_probe: Object = WorldSaveScript.new(SLOT_MAIN)
-	var count_only: Dictionary = save_probe.call(
-		"_read_plant_history_archive_manifest", archive_manifest, false)
-	_check("history_archive_count_only_validation",
-		bool(count_only.get("ok", false))
-			and int(count_only.get("chunk_count", -1)) == archive_chunks.size()
-			and (count_only.get("records", {}) as Dictionary).is_empty(),
-		"ok=%s chunks=%s materialized_records=%d" % [
-			str(count_only.get("ok", false)), str(count_only.get("chunk_count", -1)),
-			(count_only.get("records", {}) as Dictionary).size()])
+	var validation: Dictionary = save_probe.call(
+		"_read_plant_history_archive_manifest_v3", archive_manifest)
+	_check("history_archive_pagewise_validation",
+		bool(validation.get("ok", false))
+			and int(validation.get("chunk_count", -1)) == archive_chunks.size()
+			and not validation.has("records"),
+		"ok=%s chunks=%s materialized=%s" % [
+			str(validation.get("ok", false)), str(validation.get("chunk_count", -1)),
+			str(validation.has("records"))])
 	_check("history_archive_root_marker",
-		int(root.get("plant_history_archive_version", -1)) == 2
-			and int(archive_manifest.get("version", -1)) == 2
+		int(root.get("plant_history_archive_version", -1)) == 3
+			and int(archive_manifest.get("version", -1)) == 3
 			and chunk_manifest.has("count") and saved_event_count >= EVENT_COUNT,
 		"version=%s manifest=%s chunk=%s" % [
 			str(root.get("plant_history_archive_version")), str(archive_manifest.keys()),
 			str(chunk_manifest.keys())])
 	_check("history_archive_pages_cross_bound",
-		page_files.size() == 2 and saved_event_count >= EVENT_COUNT,
-		"pages=%d events=%s" % [page_files.size(), str(saved_event_count)])
-	var page_files_exist: bool = page_files.size() == 2
-	for page_v in page_files:
+		page_descriptors.size() == 2 and saved_event_count >= EVENT_COUNT,
+		"pages=%d events=%s" % [page_descriptors.size(), str(saved_event_count)])
+	var page_files_exist: bool = page_descriptors.size() == 2
+	for page_v in page_descriptors:
+		if not (page_v is Dictionary):
+			page_files_exist = false
+			continue
 		page_files_exist = page_files_exist and FileAccess.file_exists(
-			"user://saves/%s/%s" % [SLOT_MAIN, str(page_v)])
-	_check("history_archive_sidecar_exists", page_files_exist, str(page_files))
+			"user://saves/%s/%s" % [SLOT_MAIN, str((page_v as Dictionary).get("file", ""))])
+	_check("history_archive_sidecar_exists", page_files_exist, str(page_descriptors))
 	_check("history_archive_json_uses_page_manifest",
 		not saved_ecology.has("plant_history_events")
 			and int(saved_ecology.get("plant_history_event_count", -1)) == saved_event_count
-			and saved_ecology.has("plant_history_next_sequence"),
-		"fields=%s count=%s" % [
-			str(saved_ecology.keys()), str(saved_ecology.get("plant_history_event_count", -1))])
+			and int(saved_ecology.get("plant_history_next_sequence", -1)) == saved_event_count,
+		"fields=%s count=%s sequence=%s" % [
+			str(saved_ecology.keys()), str(saved_ecology.get("plant_history_event_count", -1)),
+			str(saved_ecology.get("plant_history_next_sequence", -1))])
 
 	var loaded: Dictionary = _controller.call("load_slot", SLOT_MAIN)
 	await _wait_frames(3)
 	await _wait_active(_fixture_chunk)
 	var restored: Object = _controller.call("debug_ecology_chunk", tile)
+	_check("history_archive_load_succeeds",
+		bool(loaded.get("ok", false)), str(loaded.get("error", "")))
 	var restored_events: Array = [] if restored == null else restored.get("plant_history_events") as Array
-	_check("history_archive_load_succeeds", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
-	_check("history_archive_all_pages_restore_in_sequence",
-		restored != null and restored_events.size() == saved_event_count
-			and int(restored.get("plant_history_next_sequence")) == saved_event_count
-			and int((restored_events[0] as Dictionary).get("sequence", 0)) == 1
-			and int((restored_events[saved_event_count - 1] as Dictionary).get("sequence", 0)) == saved_event_count,
-		"events=%d expected=%d next=%s" % [
-			restored_events.size(), saved_event_count,
+	var restored_source: Object = null if restored == null else restored.get("_plant_history_archive_source") as Object
+	var restored_key: String = "" if restored == null else str(restored.get("_plant_history_archive_key"))
+	var first_event: Dictionary = {} if restored_source == null else restored_source.call(
+		"event_at", restored_key, 0, float(restored.get("plant_history_checkpoint_time"))) as Dictionary
+	var last_event: Dictionary = {} if restored_source == null else restored_source.call(
+		"event_at", restored_key, EVENT_COUNT - 1,
+		float(restored.get("plant_history_checkpoint_time"))) as Dictionary
+	_check("history_archive_load_is_page_backed",
+		restored != null and restored_events.is_empty()
+			and restored_source != null
+			and int(restored_source.call("event_count", restored_key)) == saved_event_count
+			and int(restored.get("plant_history_next_sequence")) == saved_event_count,
+		"resident_events=%d archive_count=%d next=%s" % [
+			restored_events.size(),
+			0 if restored_source == null else int(restored_source.call("event_count", restored_key)),
 			str(restored.get("plant_history_next_sequence")) if restored != null else "null"])
+	_check("history_archive_lazy_page_reads_preserve_sequence",
+		int(first_event.get("sequence", -1)) == 1
+			and int(last_event.get("sequence", -1)) == EVENT_COUNT
+			and int(restored_source.call("cached_page_count")) <= 8,
+		"first=%s last=%s cached=%s" % [
+			str(first_event.get("sequence", -1)), str(last_event.get("sequence", -1)),
+			str(restored_source.call("cached_page_count")) if restored_source != null else "null"])
 
+	# A subsequent live mutation is kept in the pending journal and merged with
+	# the archived stream on the next atomic save, without flattening old pages.
+	if restored != null:
+		var append_result: Dictionary = restored.call("record_plant_history_event",
+			now, cell, PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
+		_check("history_archive_new_event_stays_pending",
+			bool(append_result.get("ok", false))
+				and (restored.get("plant_history_events") as Array).size() == 1
+				and int(restored.get("plant_history_next_sequence")) == EVENT_COUNT + 1,
+			str(append_result))
+		var resaved: bool = bool(_controller.call("save_slot", SLOT_MAIN))
+		_check("history_archive_stream_merge_save_succeeds",
+			resaved, str(_controller.call("last_save_error")))
+		if resaved:
+			var merged_root: Dictionary = _read_slot_root(SLOT_MAIN)
+			var merged_manifest: Dictionary = merged_root.get(
+				"plant_history_archive_manifest", {}) as Dictionary
+			var merged_chunks: Dictionary = merged_manifest.get("chunks", {}) as Dictionary
+			var merged_entry: Dictionary = merged_chunks.get(restored_key, {}) as Dictionary
+			var merged_count: int = int(merged_entry.get("count", -1))
+			var merged_source: Object = restored.get("_plant_history_archive_source") as Object
+			var merged_last: Dictionary = merged_source.call(
+				"event_at", restored_key, merged_count - 1,
+				float(restored.get("plant_history_checkpoint_time"))) as Dictionary
+			_check("history_archive_stream_merge_is_chronological",
+				merged_count == EVENT_COUNT + 1
+					and int(merged_last.get("sequence", -1)) == EVENT_COUNT + 1
+					and (restored.get("plant_history_events") as Array).is_empty(),
+				"count=%s last_sequence=%s pending=%d" % [
+					str(merged_count), str(merged_last.get("sequence", -1)),
+					(restored.get("plant_history_events") as Array).size()])
+
+	await _test_history_archive_cache_bound()
+
+
+func _test_history_archive_cache_bound() -> void:
+	var cache_slot: String = "fauna_history_cache"
+	var cache_save: Object = WorldSaveScript.new(cache_slot)
+	DirAccess.make_dir_recursive_absolute(cache_save.call("slot_dir"))
+	var manifest: Dictionary = {"version": 3, "chunks": {}}
+	var chunks: Dictionary = manifest["chunks"] as Dictionary
+	var written: Array[String] = []
+	var generation: int = Time.get_ticks_usec()
+	for i in 9:
+		var key: String = "cache_%d" % i
+		var file_name: String = "plant_history_cache_%d_%d.bin" % [generation, i]
+		var event: Dictionary = {
+			"time": float(i), "sequence": 1, "cell": 0,
+			"kind": PlantEcologyScript.HISTORY_CLEAR, "amount": 0.0,
+			"projection_applied": true,
+		}
+		var page: Array = [event]
+		var write_result: Dictionary = cache_save.call(
+			"_write_plant_history_page", file_name, page)
+		if not bool(write_result.get("ok", false)):
+			_check("history_archive_cache_fixture_write", false, str(write_result))
+			return
+		written.append(file_name)
+		chunks[key] = {"count": 1, "pages": [{"file": file_name, "count": 1}]}
+	var cache_source: Object = PlantHistoryArchiveSourceScript.new(cache_save.call("slot_dir"))
+	var configured: bool = bool(cache_source.call("configure", cache_save.call("slot_dir"), manifest))
+	_check("history_archive_cache_fixture_configured", configured)
+	if configured:
+		for i in 9:
+			var event: Dictionary = cache_source.call("event_at", "cache_%d" % i, 0) as Dictionary
+			if int(event.get("sequence", -1)) != 1:
+				_check("history_archive_cache_fixture_read_%d" % i, false, str(event))
+		_check("history_archive_shared_page_cache_is_bounded",
+			int(cache_source.call("cached_page_count")) == 8
+				and not (cache_source.get("_page_cache") as Dictionary).has(written[0]),
+			"cached=%s first_page_retained=%s" % [
+				str(cache_source.call("cached_page_count")),
+				str((cache_source.get("_page_cache") as Dictionary).has(written[0]))])
+		var first_again: Dictionary = cache_source.call("event_at", "cache_0", 0) as Dictionary
+		_check("history_archive_evicted_page_reloads",
+			int(first_again.get("sequence", -1)) == 1
+				and int(cache_source.call("cached_page_count")) == 8,
+			str(first_again))
+	for file_name in written:
+		DirAccess.remove_absolute("%s/%s" % [str(cache_save.call("slot_dir")), file_name])
 
 # --------------------------------------------------------------------------
 # 4. paired breeding through a real cycle
