@@ -63,9 +63,10 @@ jobs:
           }
           Copy-Item (Join-Path $templateFiles "*") $installedTemplates -Recurse -Force
 
-          & $godot --headless --version
-          if ($LASTEXITCODE -ne 0) {
-            throw "Godot editor did not start successfully."
+          $versionOutput = & $godot --headless --version 2>&1 | Out-String
+          Write-Output $versionOutput
+          if ($versionOutput -notmatch "4\.7\.2\.stable") {
+            throw "Expected Godot 4.7.2 stable, received: $versionOutput"
           }
           "GODOT_EDITOR=$godot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
