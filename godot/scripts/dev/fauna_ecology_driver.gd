@@ -3087,6 +3087,8 @@ func _test_migrant_ahead_destination() -> void:
 	var saved_target_events: Array = (target.get("plant_history_events") as Array).duplicate(true)
 	var saved_source_sequence: int = int(source.get("plant_history_next_sequence"))
 	var saved_target_sequence: int = int(target.get("plant_history_next_sequence"))
+	var saved_source_history_checkpoint: float = float(source.get("plant_history_checkpoint_time"))
+	var saved_target_history_checkpoint: float = float(target.get("plant_history_checkpoint_time"))
 	# The test temporarily replaces both journals. Preserve the slot-level page
 	# manifests too: pending arrays may begin after archived sequence ranges.
 	var source_archive: Object = source.get("_plant_history_archive_source") as Object
@@ -3237,6 +3239,8 @@ func _test_migrant_ahead_destination() -> void:
 	target.set("ecology_dirty", saved_target_dirty)
 	source.set("plant_history_next_sequence", saved_source_sequence)
 	target.set("plant_history_next_sequence", saved_target_sequence)
+	source.set("plant_history_checkpoint_time", saved_source_history_checkpoint)
+	target.set("plant_history_checkpoint_time", saved_target_history_checkpoint)
 	var source_events: Array = source.get("plant_history_events") as Array
 	source_events.clear()
 	for event_v in saved_source_events:
