@@ -123,7 +123,16 @@ func has_modified_chunk(key: String) -> bool:
 	return _modified.has(key)
 
 func load_modified_chunk(key: String) -> Object:
-	return _modified.get(key, null)
+	var data: Object = _modified.get(key, null) as Object
+	if data != null:
+		attach_plant_history_source(data)
+	return data
+
+
+func attach_plant_history_source(data: Object) -> void:
+	if data != null and data.has_method("set_plant_history_archive_source"):
+		data.call("set_plant_history_archive_source",
+			_plant_history_archive_source, str(data.key))
 
 func modified_chunk_count() -> int:
 	return _modified.size()
