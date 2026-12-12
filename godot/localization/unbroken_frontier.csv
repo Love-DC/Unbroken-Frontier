@@ -254,7 +254,8 @@ LMB: inspect object / select a colonist,LMB: inspect object / select a colonist,
 RMB: open context actions on objects; right click open ground to move,RMB: open context actions on objects; right click open ground to move,右键：在对象上打开上下文操作；右键空地移动,右鍵：在物件上開啟上下文操作；右鍵空地移動,LMB : actions contextuelles sur les objets ; clic droit sur le sol pour se déplacer
 Right click visible ore and choose Mine from the menu. Trees are felled automatically by the chopping job.,Right click visible ore and choose Mine from the menu. Trees are felled automatically by the chopping job.,右键可见矿脉并从菜单选择采矿。树木由伐木工作自动处理。,右鍵可見礦脈並從選單選擇採礦。樹木由伐木工作自動處理。,Clic droit sur un minerai visible et choisissez Extraire dans le menu. Les arbres sont abattus automatiquement par le travail de bûcheronnage.
 Wood Storage,Wood Storage,木材仓库,木材倉庫,Entrepôt de bois
-Retrieve 1 log,Retrieve 1 log,取出 1 个木料,取出 1 個木料,Récupérer 1 bûche
+Wood Storehouse,Wood Storehouse,木材库房,木材庫房,Entrepôt à bois
+Retrieve 1 item,Retrieve 1 item,取出 1 件物品,取出 1 件物品,Récupérer 1 objet
 LOCAL STORAGE,LOCAL STORAGE,本地仓储,本地倉儲,STOCKAGE LOCAL
 %d/%d stored  %d free,%d/%d stored  %d free,%d/%d 已存  剩余 %d,%d/%d 已存  剩餘 %d,%d/%d stockés  %d libres
 Taking from %s,Taking from %s,正在从 %s 取货,正在從 %s 取貨,Prélèvement dans %s
