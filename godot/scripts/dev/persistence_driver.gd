@@ -30,6 +30,7 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
+const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 
 const REPORT_PATH: String = "user://mvp02a_persistence_report.json"
 const RESTART_REPORT_PATH: String = "user://mvp02a_restart_report.json"
@@ -299,12 +300,14 @@ func _write_raw_text(slot: String, text: String) -> bool:
 
 ## A valid save header, so a failure can only come from the chunk payload.
 func _raw_world(chunks: Array) -> Dictionary:
-	# A version 1 file predates Issue #34, so its chunk records cannot carry the
-	# tree channel. Strip it instead of hand-editing every call site: the fixture
-	# then looks exactly like something the old build could have written.
+	# A version 1 file predates Issue #34 and Issue #82, so its chunk records
+	# cannot carry the tree or fauna channels. Strip both instead of hand-editing
+	# every call site: the fixture then looks exactly like something the old
+	# build could have written.
 	var pre_tree: Array = []
 	for item in chunks:
-		pre_tree.append(TreeEcologyScript.strip_tree_channel(item as Dictionary))
+		pre_tree.append(FaunaEcologyScript.strip_fauna_channel(
+			TreeEcologyScript.strip_tree_channel(item as Dictionary)))
 	return {
 		"format": "uf_world",
 		"version": 1,
@@ -331,6 +334,13 @@ func _chunk_record(c: Vector2i, local: Vector2i, id: int) -> Dictionary:
 func _deserialize_with_coord(coord_pair: Array) -> bool:
 	var record: Dictionary = _chunk_record(Vector2i.ZERO, Vector2i(0, 0), 1)
 	record["coord"] = coord_pair
+	# The fauna block (Issue #82) repeats the owning chunk coordinate and is
+	# checked against `coord` on load. A probe that rewrites `coord` must rewrite
+	# that echo too, otherwise it would be measuring the fauna integrity rule
+	# instead of the coordinate parsing it exists to exercise.
+	var ecology: Variant = record.get("ecology")
+	if ecology is Dictionary and (ecology as Dictionary).get("fauna") is Dictionary:
+		((ecology as Dictionary)["fauna"] as Dictionary)["origin"] = coord_pair.duplicate()
 	var probe: Object = ChunkDataScript.new()
 	return bool(probe.call("deserialize", record))
 

@@ -1,0 +1,109 @@
+{
+  "checks": {
+    "migration_base_saved": {
+      "detail": "",
+      "ok": true
+    },
+    "migration_builds_deterministic_baseline": {
+      "detail": "count=24",
+      "ok": true
+    },
+    "migration_chunk_active": {
+      "detail": "chunk=(1, 3)",
+      "ok": true
+    },
+    "migration_clock_starts_at_save_time": {
+      "detail": "cursor=640.0 expected=640.0",
+      "ok": true
+    },
+    "migration_fixture_stripped": {
+      "detail": "chunks=35",
+      "ok": true
+    },
+    "migration_fixture_written": {
+      "detail": "fauna_pre_fauna",
+      "ok": true
+    },
+    "migration_keeps_plant_channel": {
+      "detail": "biomass=6264.48 vs 6264.48 cursor=-1.0",
+      "ok": true
+    },
+    "migration_load_ok": {
+      "detail": "",
+      "ok": true
+    },
+    "migration_reported_legacy_fauna": {
+      "detail": "true",
+      "ok": true
+    },
+    "migration_resave_has_fauna_block": {
+      "detail": "chunk=(1, 3)",
+      "ok": true
+    },
+    "migration_resave_has_marker": {
+      "detail": "fauna_version=1.0",
+      "ok": true
+    },
+    "migration_resave_ok": {
+      "detail": "",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "fauna": {
+    "aborted": 0,
+    "active_chunks": 35,
+    "all_chunks": true,
+    "animals": 545,
+    "backlog": 0,
+    "biomass_eaten": 2.0,
+    "biomass_eaten_total": 2.0,
+    "born": 0,
+    "born_total": 0,
+    "capped": 0,
+    "chunks": 35,
+    "coarse_slices": 12,
+    "controller_stats": {
+      "aborted": 0,
+      "active_chunks": 35,
+      "all_chunks": true,
+      "animals": 545,
+      "backlog": 0,
+      "biomass_eaten": 2.0,
+      "born": 0,
+      "capped": 0,
+      "chunks": 35,
+      "coarse_slices": 12,
+      "died": 0,
+      "fed": 2,
+      "initialized": 30,
+      "moved": 0,
+      "paired": 0,
+      "slices": 2,
+      "transfers": 0
+    },
+    "died": 0,
+    "died_total": 0,
+    "fed": 2,
+    "initialized": 30,
+    "land_failures": {},
+    "moved": 0,
+    "overlay_attached": true,
+    "paired": 0,
+    "paused": true,
+    "slices": 2,
+    "slices_total": 2,
+    "ticks": 4,
+    "transferred_total": 0,
+    "transfers": 0
+  },
+  "fauna_generator": 1,
+  "fauna_schema": 1,
+  "head": "d6b5366",
+  "mode": "migration",
+  "ok": true,
+  "seed": 20261130,
+  "total": 12,
+  "world_time": 640.0
+}

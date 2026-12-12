@@ -5,6 +5,7 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
+const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
@@ -45,6 +46,26 @@ var plant_type: PackedByteArray = PackedByteArray()
 var plant_biomass: PackedFloat32Array = PackedFloat32Array()
 var plant_flags: PackedByteArray = PackedByteArray()
 var plant_updated: PackedFloat32Array = PackedFloat32Array()
+## Ordered external plant mutations. The biomass arrays remain the live projection;
+## this journal lets historical ecology replay player/animal changes at their
+## original simulation times instead of reading a future live cell.
+var plant_history_events: Array[Dictionary] = []
+var plant_history_next_sequence: int = 0
+## Views share this time-sorted index instead of retaining per-view deep copies.
+## Its entries reference the authoritative event dictionaries above.
+var _plant_history_events_by_time: Array[Dictionary] = []
+var _plant_history_events_by_time_dirty: bool = true
+var _plant_history_events_by_time_count: int = -1
+var _plant_history_events_by_time_sequence: int = -1
+## A t=0 replay origin can share only this sorted array. It must not retain the
+## owning live ChunkData object (and its unrelated terrain/resource arrays).
+var _plant_history_events_are_shared: bool = false
+## The save-slot archive owns immutable chronological pages. Live edits remain in
+## the bounded pending journal above until the next successful atomic save.
+var _plant_history_archive_source: Object = null
+var _plant_history_archive_key: String = ""
+## Time through which the saved plant arrays include the mutation journal.
+var plant_history_checkpoint_time: float = -1.0
 ## World time of the next dispersal slice. -1 means "this chunk has never been
 ## simulated", which is what a freshly generated chunk starts as: the baseline
 ## distribution is the state at the moment the area is first simulated, and past
@@ -54,6 +75,18 @@ var plant_next_slice: float = -1.0
 ## layer only reads it, because "corrupted ground has no plants" is a rule that
 ## has to hold from the first day the plants exist.
 var corruption: PackedByteArray = PackedByteArray()
+## Issue #82 wild herbivore channel. Sparse individual records that live on the
+## chunk that currently owns them (the record's position is always inside this
+## chunk -- the strict decoder refuses anything else, so a split ownership bug
+## fails loudly instead of drifting). Like the plant layer, it is ambient world
+## state: persisted through the sparse ecology record, never through `modified`.
+var fauna_animals: Array[Dictionary] = []
+## World time of the next fauna slice. -1 means "this chunk has never been
+## simulated", which is what a freshly generated chunk starts as. A value >= 0
+## with an empty array is a persisted fact -- "the ecology ran here and there
+## are no animals" -- and is exactly what stops a reload from respawning a
+## population that died out.
+var fauna_next_update: float = -1.0
 ## Issue #34-A tree overlay. Four parallel channels, one entry per cell, same
 ## determinism/slot-isolation rules as the plant layer. `tree_id == 0` means no
 ## tree: a felled individual leaves no stump, no roots and no clock behind, so a
@@ -765,7 +798,7 @@ func serialize_v3_compat() -> Dictionary:
 	record.erase("item_next_ordinal")
 	record["ground_ore_ids_b64"] = Marshalls.raw_to_base64(ground_ore_ids)
 	record["ground_ore_counts_b64"] = Marshalls.raw_to_base64(ground_ore_counts)
-	return TreeEcologyScript.strip_tree_channel(record)
+	return FaunaEcologyScript.strip_fauna_channel(TreeEcologyScript.strip_tree_channel(record))
 
 
 ## Sparse record for a chunk that has no terrain edit: only the ecology payload
@@ -888,13 +921,240 @@ func reset_ecology() -> void:
 	plant_flags.fill(0)
 	plant_updated.fill(0.0)
 	corruption.fill(0)
+	if _plant_history_events_are_shared:
+		plant_history_events = []
+		_plant_history_events_by_time = []
+	else:
+		plant_history_events.clear()
+		_plant_history_events_by_time.clear()
+	_plant_history_events_are_shared = false
+	_plant_history_archive_source = null
+	_plant_history_archive_key = ""
+	plant_history_next_sequence = 0
+	_plant_history_events_by_time_dirty = true
+	_plant_history_events_by_time_count = -1
+	_plant_history_events_by_time_sequence = -1
 	tree_id.fill(0)
 	tree_growth.fill(0)
 	tree_roots.fill(0)
 	tree_updated.fill(0.0)
 	tree_next_slice = -1.0
 	plant_next_slice = -1.0
+	reset_fauna()
 	ecology_dirty = false
+
+
+## --- Issue #82 wild herbivore channel ---------------------------------------
+
+## Clear the fauna channel only. Used when a pre-fauna record is migrated: it
+## must end up with "never simulated here" rather than inheriting whatever this
+## instance happened to carry, and WorldSave then builds the deterministic
+## baseline exactly once.
+func reset_fauna() -> void:
+	fauna_animals.clear()
+	fauna_next_update = -1.0
+
+
+## Mutate the fauna record through the property, never through a local copy: a
+## `var animals: Array = data.get("fauna_animals")` conversion would append to a
+## detached array and silently lose the individual.
+func fauna_append(animal: Dictionary) -> void:
+	fauna_animals.append(animal)
+
+
+func fauna_clear() -> void:
+	fauna_animals.clear()
+
+
+func fauna_set(animals: Array[Dictionary]) -> void:
+	fauna_animals = animals
+
+
+func fauna_has_id(id: String) -> bool:
+	for animal in fauna_animals:
+		if str(animal.get("id", "")) == id:
+			return true
+	return false
+
+
+func fauna_count() -> int:
+	return fauna_animals.size()
+
+
+## Return one stable, shared array sorted by the history view's (time, sequence)
+## comparator. Rebuild in place so every existing view observes an appended
+## late event without allocating another journal-sized array.
+func plant_history_events_in_time_order() -> Array[Dictionary]:
+	if _plant_history_events_are_shared:
+		return plant_history_events
+	if not _plant_history_events_by_time_dirty \
+			and _plant_history_events_by_time_count == plant_history_events.size() \
+			and _plant_history_events_by_time.size() == plant_history_events.size() \
+			and _plant_history_events_by_time_sequence == plant_history_next_sequence:
+		return _plant_history_events_by_time
+	_plant_history_events_by_time.clear()
+	for event in plant_history_events:
+		_plant_history_events_by_time.append(event)
+	_plant_history_events_by_time.sort_custom(_plant_history_event_before)
+	_plant_history_events_by_time_dirty = false
+	_plant_history_events_by_time_count = plant_history_events.size()
+	_plant_history_events_by_time_sequence = plant_history_next_sequence
+	return _plant_history_events_by_time
+
+
+## Share the owner's stable sorted Array by reference, without holding the owner
+## ChunkData object alive. The owner refreshes this Array in place before it
+## publishes notifications to history views.
+func set_plant_history_archive_source(source: Object, chunk_key: String) -> void:
+	_plant_history_archive_source = source
+	_plant_history_archive_key = chunk_key
+
+
+## A history origin shares only the pending sorted array and the slot-level page
+## source. It never keeps a reference to the live owner ChunkData.
+func set_plant_history_event_source(source: Object) -> void:
+	_plant_history_events_are_shared = false
+	if source == null or source == self or not source.has_method("plant_history_events_in_time_order"):
+		return
+	var shared_v: Variant = source.call("plant_history_events_in_time_order")
+	if not (shared_v is Array):
+		return
+	plant_history_events = shared_v as Array[Dictionary]
+	_plant_history_events_by_time = plant_history_events
+	_plant_history_events_are_shared = true
+	plant_history_next_sequence = int(source.get("plant_history_next_sequence"))
+	plant_history_checkpoint_time = float(source.get("plant_history_checkpoint_time"))
+	_plant_history_archive_source = source.get("_plant_history_archive_source") as Object
+	_plant_history_archive_key = str(source.get("_plant_history_archive_key"))
+	_plant_history_events_by_time_dirty = false
+	_plant_history_events_by_time_count = plant_history_events.size()
+	_plant_history_events_by_time_sequence = plant_history_next_sequence
+
+
+## Called only after the new manifest and world.json have both committed. Views
+## sharing the pending sorted Array observe it being emptied; their archive
+## cursors remap through the source generation on the next replay step.
+func commit_plant_history_archive(source: Object, chunk_key: String) -> void:
+	_plant_history_archive_source = source
+	_plant_history_archive_key = chunk_key
+	if _plant_history_events_are_shared:
+		plant_history_events = []
+		_plant_history_events_by_time = []
+	else:
+		plant_history_events.clear()
+		_plant_history_events_by_time.clear()
+	_plant_history_events_are_shared = false
+	_plant_history_events_by_time_dirty = false
+	_plant_history_events_by_time_count = 0
+	_plant_history_events_by_time_sequence = plant_history_next_sequence
+
+
+func _plant_history_event_before(a: Dictionary, b: Dictionary) -> bool:
+	var at: float = float(a.get("time", 0.0))
+	var bt: float = float(b.get("time", 0.0))
+	if not is_equal_approx(at, bt):
+		return at < bt
+	return int(a.get("sequence", 0)) < int(b.get("sequence", 0))
+
+
+func has_unapplied_plant_history_events() -> bool:
+	if _plant_history_archive_source != null:
+		if _plant_history_archive_source.has_method("has_unapplied_events"):
+			if bool(_plant_history_archive_source.call("has_unapplied_events",
+					_plant_history_archive_key, plant_history_checkpoint_time)):
+				return true
+	for event in plant_history_events:
+		if not bool(event.get("projection_applied", true)):
+			return true
+	return false
+
+
+## True when the live plant arrays already include an event later than a
+## historical fauna query. Such a projection must not answer that earlier slice.
+func has_applied_plant_history_event_after(at_time: float) -> bool:
+	if not is_finite(at_time) or at_time < 0.0:
+		return false
+	if _plant_history_archive_source != null:
+		if _plant_history_archive_source.has_method("has_applied_event_after"):
+			if bool(_plant_history_archive_source.call("has_applied_event_after",
+					_plant_history_archive_key, at_time, plant_history_checkpoint_time)):
+				return true
+	for event in plant_history_events:
+		if bool(event.get("projection_applied", true)) and float(event.get("time", 0.0)) > at_time + 0.0001:
+			return true
+	return false
+
+
+func mark_plant_history_projection_applied(up_to_time: float = INF) -> void:
+	if not is_finite(up_to_time) and up_to_time != INF:
+		return
+	for event in plant_history_events:
+		if float(event.get("time", INF)) <= up_to_time + 0.0001:
+			event["projection_applied"] = true
+	# The default INF argument means "mark all pending events", not a world
+	# checkpoint at infinity. Only finite simulation time advances this marker.
+	if is_finite(up_to_time):
+		plant_history_checkpoint_time = maxf(plant_history_checkpoint_time, up_to_time)
+	ecology_dirty = true
+
+
+## Append one temporal plant mutation. The record describes an operation, not a
+## second biomass inventory: history views replay it over the deterministic
+## plant baseline. `kind` is PlantEcology's event constant and amount is
+## used only by grazing/harvest.
+func record_plant_history_event(
+		at_time: float, cell_index: int, kind: int, amount: float = 0.0,
+		projection_applied: bool = true) -> Dictionary:
+	if _plant_history_events_are_shared:
+		return {"ok": false, "reason": "history origin is read-only"}
+	if not is_finite(at_time) or at_time < 0.0:
+		return {"ok": false, "reason": "invalid event time"}
+	if cell_index < 0 or cell_index >= CELL_COUNT:
+		return {"ok": false, "reason": "cell index out of range"}
+	if kind < 1 or kind > 4:
+		return {"ok": false, "reason": "unknown plant history event"}
+	if kind <= 2 and (not is_finite(amount) or amount <= 0.0):
+		return {"ok": false, "reason": "plant removal amount must be positive"}
+	if kind > 2 and not is_equal_approx(amount, 0.0):
+		return {"ok": false, "reason": "non-removal event cannot carry an amount"}
+	var event_cache_current: bool = not _plant_history_events_by_time_dirty \
+		and _plant_history_events_by_time_count == plant_history_events.size() \
+		and _plant_history_events_by_time.size() == plant_history_events.size() \
+		and _plant_history_events_by_time_sequence == plant_history_next_sequence
+	plant_history_next_sequence += 1
+	var event: Dictionary = {
+		"time": at_time,
+		"sequence": plant_history_next_sequence,
+		"cell": cell_index,
+		"kind": kind,
+		"amount": amount,
+		# False means the event is chronologically valid but has not yet been
+		# folded into this chunk's future live projection.
+		"projection_applied": projection_applied,
+	}
+	plant_history_events.append(event)
+	if event_cache_current and (_plant_history_events_by_time.is_empty() \
+			or not _plant_history_event_before(event,
+				_plant_history_events_by_time[_plant_history_events_by_time.size() - 1])):
+		# Most live mutations arrive in simulation-time order. Keep the shared
+		# index hot with an O(1) append instead of sorting the entire journal.
+		_plant_history_events_by_time.append(event)
+		_plant_history_events_by_time_count = plant_history_events.size()
+		_plant_history_events_by_time_sequence = plant_history_next_sequence
+	else:
+		# A fauna backlog can produce an earlier timestamp. Re-sort once on the
+		# next view access so every cursor sees the same chronological order.
+		_plant_history_events_by_time_dirty = true
+	ecology_dirty = true
+	return {"ok": true, "event": event.duplicate(true)}
+
+
+## True when this chunk has already run the fauna ecology at least once. The
+## distinction matters: "simulated, zero animals" is a persisted fact that must
+## survive a reload, while "never simulated" is the only state allowed to grow a
+## baseline population.
+func fauna_simulated() -> bool:
+	return fauna_next_update >= 0.0
 
 
 ## Sparse payload: only cells that hold a plant or corruption are written, so a
@@ -917,9 +1177,17 @@ func serialize_ecology() -> Dictionary:
 		"plants": plants,
 		"corrupted": corrupted,
 		"next_slice": plant_next_slice,
+		"plant_history_events": plant_history_events.duplicate(true),
+		"plant_history_next_sequence": plant_history_next_sequence,
+		"plant_history_checkpoint_time": plant_history_checkpoint_time,
 		"tree_version": TreeTypesScript.SCHEMA_VERSION,
 		"tree_cursor": tree_next_slice,
 		"trees": TreeEcologyScript.serialize_trees(self),
+		# Issue #82 fauna sub-channel. It rides inside the ecology payload for the
+		# same reason trees do: the sparse ecology-only record and the dirty-flag
+		# bookkeeping already cover it, so animals are persisted without a second
+		# persistence path that could disagree with the plant one.
+		"fauna": FaunaEcologyScript.serialize(self),
 	}
 
 
@@ -948,7 +1216,8 @@ func serialize_ecology() -> Dictionary:
 ## exactly the format its root declares; a mixed file is refused instead of being
 ## silently reinterpreted.
 func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
-		saved_world_time: float = -1.0, root_tree_version: int = 0) -> bool:
+		saved_world_time: float = -1.0, root_tree_version: int = 0,
+		legacy_fauna: Variant = null, origin: Variant = null) -> bool:
 	if not (record is Dictionary):
 		return false
 	var payload: Dictionary = record as Dictionary
@@ -1030,11 +1299,47 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	elif has_tree_cursor:
 		return false
 
+	# Issue #82 fauna sub-channel: one key, all-or-nothing, coupled to the root
+	# `fauna_version` marker exactly like trees. Stage the decoded population
+	# first so a rejected block cannot leave this chunk carrying half a herd.
+	var chunk_origin: Vector2i
+	if origin is Vector2i:
+		chunk_origin = origin as Vector2i
+	else:
+		chunk_origin = coord
+	var has_fauna: bool = payload.has("fauna")
+	if legacy_fauna is bool and bool(legacy_fauna) and has_fauna:
+		# A pre-fauna root means the file predates the animal channel: its
+		# records cannot carry one. Accepting it here would let a file with a
+		# stripped root marker silently resurrect a population that died out.
+		return false
+	var staged_fauna: Variant = null
+	var carries_fauna: bool = false
+	if has_fauna:
+		staged_fauna = FaunaEcologyScript.decode(payload.get("fauna"), chunk_origin, saved_world_time)
+		if not (staged_fauna is Dictionary):
+			return false
+		carries_fauna = true
+	elif legacy_fauna is bool and not bool(legacy_fauna):
+		# A current root owes every chunk record the fauna block. A missing one
+		# is a broken save, never an excuse to re-seed a world that was saved
+		# with animals -- that is precisely how a wiped-out valley repopulates.
+		return false
+
 	var raw_next: Variant = payload.get("next_slice", -1.0)
 	if not (raw_next is int or raw_next is float):
 		return false
 	var next_slice: float = float(raw_next)
 	if not is_finite(next_slice) or next_slice < -1.0:
+		return false
+	# Older saves omit this field and retain their complete event journal.
+	var raw_checkpoint: Variant = payload.get("plant_history_checkpoint_time", -1.0)
+	if not (raw_checkpoint is int or raw_checkpoint is float):
+		return false
+	var checkpoint_time: float = float(raw_checkpoint)
+	if not is_finite(checkpoint_time) or checkpoint_time < -1.0:
+		return false
+	if saved_world_time >= 0.0 and checkpoint_time > saved_world_time + 0.0001:
 		return false
 
 	var raw_plants: Variant = payload.get("plants", [])
@@ -1043,6 +1348,60 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	var raw_corrupted: Variant = payload.get("corrupted", [])
 	if not (raw_corrupted is Array):
 		return false
+	# Optional on legacy saves written before temporal plant mutations existed.
+	# If present, the journal is all-or-nothing and sequence-stable.
+	var staged_plant_events: Array[Dictionary] = []
+	var staged_plant_event_sequence: int = 0
+	if payload.has("plant_history_events") or payload.has("plant_history_next_sequence"):
+		if not (payload.get("plant_history_events", null) is Array):
+			return false
+		var raw_events: Array = payload.get("plant_history_events", []) as Array
+		# New saves carry this journal in bounded compressed pages. Keep legacy
+		# inline arrays readable without an artificial event-count ceiling; the
+		# sequence/time/cell validation below remains strict.
+		var raw_event_sequence: Variant = _integral(payload.get("plant_history_next_sequence", null))
+		if raw_event_sequence == null or int(raw_event_sequence) < 0:
+			return false
+		var previous_sequence: int = 0
+		for event_v in raw_events:
+			if not (event_v is Dictionary):
+				return false
+			var event: Dictionary = event_v as Dictionary
+			var raw_time: Variant = event.get("time", null)
+			var raw_sequence: Variant = _integral(event.get("sequence", null))
+			var raw_cell: Variant = _integral(event.get("cell", null))
+			var raw_kind: Variant = _integral(event.get("kind", null))
+			var raw_amount: Variant = event.get("amount", null)
+			var raw_projection_applied: Variant = event.get("projection_applied", true)
+			if not (raw_time is int or raw_time is float) or raw_sequence == null \
+					or raw_cell == null or raw_kind == null or not (raw_amount is int or raw_amount is float) \
+					or not (raw_projection_applied is bool):
+				return false
+			var event_time: float = float(raw_time)
+			var sequence: int = int(raw_sequence)
+			var cell: int = int(raw_cell)
+			var kind: int = int(raw_kind)
+			var amount: float = float(raw_amount)
+			if not is_finite(event_time) or event_time < 0.0 or sequence <= previous_sequence \
+					or sequence > int(raw_event_sequence) or cell < 0 or cell >= CELL_COUNT \
+					or kind < 1 or kind > 4 or not is_finite(amount):
+				return false
+			if kind <= 2 and amount <= 0.0:
+				return false
+			if kind > 2 and not is_equal_approx(amount, 0.0):
+				return false
+			if is_finite(saved_world_time) and saved_world_time >= 0.0 \
+					and event_time > saved_world_time + 0.0001:
+				return false
+			previous_sequence = sequence
+			staged_plant_events.append({
+				"time": event_time, "sequence": sequence, "cell": cell,
+				"kind": kind, "amount": amount,
+				"projection_applied": bool(raw_projection_applied),
+			})
+		staged_plant_event_sequence = int(raw_event_sequence)
+		if previous_sequence > staged_plant_event_sequence:
+			return false
 
 	var types := PackedByteArray()
 	var biomass := PackedFloat32Array()
@@ -1125,6 +1484,29 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	plant_updated = updated
 	corruption = corrupted
 	plant_next_slice = next_slice
+	var history_index_was_shared: bool = _plant_history_events_are_shared
+	plant_history_events = staged_plant_events
+	plant_history_next_sequence = staged_plant_event_sequence
+	_plant_history_events_are_shared = false
+	_plant_history_archive_source = null
+	_plant_history_archive_key = ""
+	if history_index_was_shared:
+		_plant_history_events_by_time = []
+	else:
+		_plant_history_events_by_time.clear()
+	_plant_history_events_by_time_dirty = true
+	_plant_history_events_by_time_count = -1
+	_plant_history_events_by_time_sequence = -1
+	plant_history_checkpoint_time = checkpoint_time
+	if carries_fauna:
+		var staged: Dictionary = staged_fauna as Dictionary
+		var rows: Array[Dictionary] = []
+		for entry in (staged.get("animals", []) as Array):
+			rows.append(entry as Dictionary)
+		fauna_animals = rows
+		fauna_next_update = float(staged.get("next_update", -1.0))
+	else:
+		reset_fauna()
 	return true
 
 
@@ -1182,7 +1564,7 @@ static func coord_from_record(record: Variant) -> Variant:
 ## is migrated into `m:` stacks. Carrying both is refused.
 func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool = true,
 		legacy_trees: Variant = null, saved_world_time: float = -1.0,
-		root_tree_version: int = 0) -> bool:
+		root_tree_version: int = 0, legacy_fauna: Variant = null) -> bool:
 	if not (data is Dictionary):
 		return false
 	var record: Dictionary = data as Dictionary
@@ -1304,7 +1686,8 @@ func deserialize(data: Variant, with_resources: bool = true, with_ecology: bool 
 	# before the plant layer existed).
 	if record.has("ecology"):
 		if not deserialize_ecology(record.get("ecology"), legacy_trees,
-				saved_world_time, root_tree_version):
+				saved_world_time, root_tree_version, legacy_fauna,
+				Vector2i(int(pair[0]), int(pair[1]))):
 			return false
 	elif with_ecology:
 		return false

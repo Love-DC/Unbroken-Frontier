@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3 uid="uid://uffaunaworldshot"]
+
+[ext_resource type="PackedScene" path="res://scenes/game/colony_world.tscn" id="1_world"]
+[ext_resource type="Script" path="res://scripts/dev/fauna_world_shot.gd" id="2_shot"]
+
+[node name="FaunaWorldShot" type="Node"]
+
+[node name="World" parent="." instance=ExtResource("1_world")]
+
+[node name="ShotDriver" type="Node" parent="."]
+script = ExtResource("2_shot")

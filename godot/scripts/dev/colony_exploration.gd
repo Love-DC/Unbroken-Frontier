@@ -32,6 +32,9 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
 const RestConfigScript = preload("res://scripts/world/rest_config.gd")
+const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
+const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
+const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 
@@ -66,6 +69,8 @@ var _view: Object = null
 var _ore_view: Object = null
 var _plant_view: Object = null
 var _tree_view: Object = null
+## Issue #82 fauna overlay. Optional: the ecology runs and saves without it.
+var _fauna_view: Object = null
 ## Issue #31: ground item overlay. A wood pile used to be real data with no
 ## pixel, so "chop a tree, carry the log to the blueprint" pointed the player at
 ## an empty-looking tile. This layer draws one icon per VISIBLE ground stack.
@@ -249,6 +254,10 @@ var _dispatch_passes: int = 0
 ## the most recent one, kept for the HUD and for the evidence.
 var _ecology_timer: float = 0.0
 var _ecology_last_stats: Dictionary = {}
+## Issue #82 fauna tick. Same rate limit as the plant layer, but its own timer:
+## the two channels have independent backlogs and must not starve each other.
+var _fauna_timer: float = 0.0
+var _fauna_last_stats: Dictionary = {}
 ## Issue #18 diagnostics for the most recent pass: how many real find_path()
 ## calls and how many candidate costs were measured. Evidence asserts the caps.
 var _last_pass_path_calls: int = 0
@@ -309,6 +318,7 @@ func _ready() -> void:
 	_ore_view = get_node_or_null("OreLayer")
 	_plant_view = get_node_or_null("PlantLayer")
 	_tree_view = get_node_or_null("TreeLayer")
+	_fauna_view = get_node_or_null("FaunaLayer")
 	_item_view = get_node_or_null("ItemLayer")
 	_building_view = get_node_or_null("BuildingLayer") as Node2D
 	_streamer = get_node_or_null("ChunkStreamer")
@@ -344,6 +354,12 @@ func _ready() -> void:
 		fog.call("set_tree_view", _tree_view)
 	if _streamer != null and _streamer.has_method("set_tree_view"):
 		_streamer.call("set_tree_view", _tree_view)
+	if _fauna_view != null and _fauna_view.has_method("set_fog_state"):
+		_fauna_view.call("set_fog_state", fog.state)
+	if _fauna_view != null and fog.has_method("set_fauna_view"):
+		fog.call("set_fauna_view", _fauna_view)
+	if _streamer != null and _streamer.has_method("set_fauna_view"):
+		_streamer.call("set_fauna_view", _fauna_view)
 	if _item_view != null and _item_view.has_method("set_fog_state"):
 		_item_view.call("set_fog_state", fog.state)
 	if _streamer != null and _item_view != null and _item_view.has_method("set_streamer"):
@@ -354,9 +370,6 @@ func _ready() -> void:
 
 	if not _colonists.is_empty():
 		select_colonist(0)
-
-	if _hud != null and _hud.has_method("bind"):
-		_hud.call("bind", self)
 
 	simulation_clock = SimulationClockScript.new()
 	walkability = WalkabilityScript.new()
@@ -379,6 +392,12 @@ func _ready() -> void:
 	# this before the session is built would leave the first preview unchecked.
 	_sync_navigation_bindings()
 	_bind_architect()
+
+	# Bind the player HUD only after the save slot and restored colony are live.
+	# The HUD scopes its first-entry guide state to session_slot(); binding before
+	# _bind_initial_session() supplies an empty key and loses the dismissal flag.
+	if _hud != null and _hud.has_method("bind"):
+		_hud.call("bind", self)
 
 
 ## MVP-03-A: the build session and its preview node. Built in code rather than in
@@ -649,6 +668,7 @@ func _advance_simulation(delta: float) -> void:
 	if sim_delta > 0.0:
 		_tick_work(sim_delta)
 		_tick_ecology(sim_delta)
+		_tick_fauna(sim_delta)
 
 
 ## Issue #21: the plant layer advances on the same authoritative clock. A paused
@@ -669,6 +689,20 @@ func _tick_ecology(sim_delta: float) -> void:
 	_ecology_last_stats = _streamer.call("update_ecology", simulation_time())
 
 
+## Issue #82: animals advance on the same authoritative clock, and only there.
+## A paused frame never reaches this function, so a herd cannot graze, pair or
+## breed while the simulation is stopped, and a closed game simulates nothing at
+## all -- the chunk cursor resumes from the saved world time instead.
+func _tick_fauna(sim_delta: float) -> void:
+	if _streamer == null or not _streamer.has_method("update_fauna"):
+		return
+	_fauna_timer += sim_delta
+	if _fauna_timer < ECOLOGY_TICK_INTERVAL:
+		return
+	_fauna_timer = 0.0
+	_fauna_last_stats = _streamer.call("update_fauna", simulation_time())
+
+
 ## Keep the shared walkability service pointed at the live world objects.
 ## Session/colony identity can change on load, slot switch or new world; doing
 ## this once per frame avoids adding navigation updates to every such path.
@@ -678,6 +712,10 @@ func _sync_navigation_bindings() -> void:
 		navigation = NavigationServiceScript.new()
 		navigation.call("configure", walkability)
 	walkability.call("configure", _streamer, _session, colony, ChunkCoordsScript.SEED)
+	# Fauna movement asks the SAME service, not a private copy of the building
+	# rules: finished buildings block, blueprints stay passable.
+	if _streamer != null and _streamer.has_method("set_fauna_blocked_query"):
+		_streamer.call("set_fauna_blocked_query", Callable(self, "fauna_tile_blocked"))
 	# SDD-03 §4: preview and commit both ask ColonyState.can_place(); giving it
 	# the shared Walkability view is what makes terrain/access legality live.
 	if colony != null and colony.has_method("set_placement_provider"):
@@ -700,6 +738,15 @@ func is_tile_walkable(world_tile: Vector2i) -> bool:
 	if walkability == null:
 		_sync_navigation_bindings()
 	return bool(walkability.call("is_walkable", world_tile))
+
+
+## True when the shared Walkability service refuses this tile. Animals use the
+## same answer as colonists, so a finished wall blocks both and a blueprint
+## blocks neither.
+func fauna_tile_blocked(world_tile: Vector2i) -> bool:
+	if walkability == null:
+		_sync_navigation_bindings()
+	return not bool(walkability.call("is_walkable", world_tile))
 
 
 func tile_walkability(world_tile: Vector2i) -> Dictionary:
@@ -4722,6 +4769,8 @@ func apply_exploration(data: Dictionary) -> bool:
 			_plant_view.call("reset_view")
 		if _tree_view != null and _tree_view.has_method("reset_view"):
 			_tree_view.call("reset_view")
+		if _fauna_view != null and _fauna_view.has_method("reset_view"):
+			_fauna_view.call("reset_view")
 		if _item_view != null and _item_view.has_method("reset_view"):
 			_item_view.call("reset_view")
 		fog.call("refresh_after_exploration_restore")
@@ -6154,14 +6203,14 @@ func colonist_node(index: int) -> Node:
 func clear_plant(world_tile: Vector2i) -> Dictionary:
 	if _streamer == null or not _streamer.has_method("clear_plant"):
 		return {"ok": false, "reason": "no streamer"}
-	return _streamer.call("clear_plant", world_tile)
+	return _streamer.call("clear_plant", world_tile, simulation_time())
 
 
 ## Corrupt a square area and clear the plants in the same transaction.
 func corrupt_tile(world_tile: Vector2i, radius: int = 0) -> Dictionary:
 	if _streamer == null or not _streamer.has_method("corrupt_area"):
 		return {"ok": false, "reason": "no streamer"}
-	return _streamer.call("corrupt_area", world_tile, radius)
+	return _streamer.call("corrupt_area", world_tile, radius, simulation_time())
 
 
 func ecology_report() -> Dictionary:
@@ -6190,6 +6239,36 @@ func plant_view_stats() -> Dictionary:
 ## True when the plant overlay has received this chunk's live data (which happens
 ## one per-frame budget step after the chunk enters the active set). Tests wait on
 ## this before asserting what is painted.
+## True when the fauna overlay has received this chunk's live data. Tests wait on
+## this before asserting what is painted.
+func fauna_view_has_chunk(chunk: Vector2i) -> bool:
+	if _fauna_view == null or not _fauna_view.has_method("has_chunk"):
+		return true
+	return bool(_fauna_view.call("has_chunk", chunk))
+
+
+func rendered_fauna_kind(world_tile: Vector2i) -> String:
+	if _fauna_view == null or not _fauna_view.has_method("rendered_fauna_atlas"):
+		return "unknown"
+	var atlas: int = int(_fauna_view.call("rendered_fauna_atlas", world_tile))
+	return str(_fauna_view.call("fauna_kind", atlas))
+
+
+func fauna_view_stats() -> Dictionary:
+	if _fauna_view == null or not _fauna_view.has_method("ops_since_start"):
+		return {}
+	return _fauna_view.call("ops_since_start")
+
+
+## Test-only: the persisted fog memory the view is allowed to draw from.
+func remembered_fauna(world_tile: Vector2i) -> Dictionary:
+	return fog.state.call("get_remembered_fauna", world_tile)
+
+
+func fog_state_at(world_tile: Vector2i) -> int:
+	return int(fog.state.call("get_state", world_tile))
+
+
 func plant_view_has_chunk(chunk: Vector2i) -> bool:
 	if _plant_view == null or not _plant_view.has_method("has_chunk"):
 		return true
@@ -6268,9 +6347,375 @@ func debug_advance_ecology(seconds: float, all_chunks: bool = true) -> Dictionar
 	return {"ok": true, "world_time": simulation_time(), "stats": _ecology_last_stats.duplicate()}
 
 
+## --- Issue #82 wild fauna debug/query API --------------------------------
+
+## Live animal report for one world tile, read through the same path the view
+## uses. `available=false` means the chunk is not active, which is different from
+## "no animal here".
+func fauna_info(world_tile: Vector2i) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("fauna_tile"):
+		return {"available": false}
+	# `available` means "this world can answer for the cell right now". An
+	# unloaded chunk cannot -- reporting it as an empty cell would tell the fog
+	# layer that a hidden area is empty, which is exactly the leak the boundary
+	# rule forbids.
+	var probe: Dictionary = _streamer.call("fauna_tile", world_tile)
+	if not bool(probe.get("available", false)):
+		return {"available": false, "present": false, "tile": world_tile}
+	var animal: Dictionary = probe.get("animal", {}) as Dictionary
+	if animal.is_empty():
+		return {"available": true, "present": false, "tile": world_tile}
+	var out: Dictionary = animal.duplicate()
+	out["available"] = true
+	out["present"] = true
+	out["tile"] = world_tile
+	out["mature"] = FaunaEcologyScript.is_mature(animal)
+	out["name"] = FaunaTypesScript.name_for(int(animal.get("species", 0)))
+	return out
+
+
+## Every animal this world currently holds inside resident chunks, ordered by
+## stable id. Tests use it to check "a population exists / an id survived a
+## reload"; gameplay never enumerates the whole herd.
+func fauna_population() -> Array:
+	var out: Array = []
+	if _streamer == null or not _streamer.has_method("active_chunk_keys"):
+		# Fall back to the streamer's own query, which is bounded by radius.
+		return out
+	for key_v in (_streamer.call("active_chunk_keys") as Array):
+		var parts: PackedStringArray = str(key_v).split(",")
+		if parts.size() != 2:
+			continue
+		var data: Object = chunk_data(Vector2i(int(parts[0]), int(parts[1])))
+		if data == null:
+			continue
+		for animal_v in (data.get("fauna_animals") as Array):
+			out.append((animal_v as Dictionary).duplicate())
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("id", "")) < str(b.get("id", "")))
+	return out
+
+
+## One individual by stable id, across the resident chunks. Used by evidence to
+## follow a specific animal after it moved; gameplay never enumerates by id.
+func fauna_lookup(id: String) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("active_chunk_keys"):
+		return {}
+	for key_v in (_streamer.call("active_chunk_keys") as Array):
+		var parts: PackedStringArray = str(key_v).split(",")
+		if parts.size() != 2:
+			continue
+		var data: Object = chunk_data(Vector2i(int(parts[0]), int(parts[1])))
+		if data == null:
+			continue
+		for animal_v in (data.get("fauna_animals") as Array):
+			var animal: Dictionary = animal_v as Dictionary
+			if str(animal.get("id", "")) == id:
+				var out: Dictionary = animal.duplicate()
+				out["mature"] = FaunaEcologyScript.is_mature(animal)
+				return out
+	return {}
+
+
+func fauna_stats() -> Dictionary:
+	var out: Dictionary = _fauna_last_stats.duplicate()
+	if _streamer != null and _streamer.has_method("fauna_stats"):
+		out = (_streamer.call("fauna_stats") as Dictionary).duplicate()
+	out["controller_stats"] = _fauna_last_stats.duplicate()
+	out["overlay_attached"] = _fauna_view != null
+	out["paused"] = simulation_clock != null and bool(simulation_clock.call("is_paused"))
+	return out
+
+
+## Test-only: advance the clock one deterministic step and run one fauna pass.
+## `all_chunks` runs every active chunk instead of the round-robin budget, exactly
+## like debug_advance_ecology().
+func debug_advance_fauna(seconds: float, all_chunks: bool = true) -> Dictionary:
+	if simulation_clock == null or _streamer == null or not _streamer.has_method("update_fauna"):
+		return {"ok": false}
+	var remaining: float = maxf(0.0, seconds)
+	var combined: Dictionary = {}
+	var pass_count: int = 0
+	# Test-only chronological driver; the production scheduler retains its own
+	# frame/chunk budgets. Advance in the same ten-second ecological slices fauna
+	# consumes, with plant/tree ecology first and fauna second at each exact time.
+	# Never advance all plants to the final time before replaying earlier fauna.
+	# world time. Advancing all plants to the final time first would create an
+	# artificial future projection for earlier fauna slices and force history
+	# views to reconstruct debug-only plant fixtures that are not world events.
+	while pass_count == 0 or remaining > 0.0001:
+		var requested_step: float = minf(FaunaEcologyScript.SLICE_SECONDS, remaining)
+		if requested_step > 0.0:
+			var advanced: float = float(simulation_clock.call("advance", requested_step))
+			if advanced <= 0.0:
+				break
+			remaining = maxf(0.0, remaining - advanced)
+		# The shared clock is authoritative; plant/tree ecology must observe this
+		# exact time before fauna reads its food.
+		if _streamer.has_method("update_ecology_all"):
+			_ecology_timer = 0.0
+			_ecology_last_stats = _streamer.call("update_ecology_all", simulation_time())
+		_fauna_timer = 0.0
+		var pass_stats: Dictionary
+		if all_chunks and _streamer.has_method("update_fauna_all"):
+			pass_stats = _streamer.call("update_fauna_all", simulation_time())
+		else:
+			pass_stats = _streamer.call("update_fauna", simulation_time())
+		if combined.is_empty():
+			combined = pass_stats.duplicate(true)
+		else:
+			for field in ["slices", "fed", "biomass_eaten", "born", "died",
+					"moved", "paired", "aborted", "transfers", "capped"]:
+				if pass_stats.has(field):
+					combined[field] = combined.get(field, 0) + pass_stats[field]
+			for field in ["chunks", "backlog", "active_chunks", "animals", "all_chunks"]:
+				if pass_stats.has(field):
+					combined[field] = pass_stats[field]
+			combined["history_budget_deferred"] = int(pass_stats.get("history_budget_deferred", 0))
+		pass_count += 1
+		if requested_step <= 0.0:
+			break
+	combined["simulation_passes"] = pass_count
+	_fauna_last_stats = combined
+	return {"ok": true, "world_time": simulation_time(), "stats": _fauna_last_stats.duplicate()}
+
+
+## Test-only: advance exactly one fauna owner chunk while keeping the shared
+## plant/tree clock chronological. This uses the same production chunk tick but
+## prevents unrelated neighbouring herds from creating inbound wait edges that
+## hold an isolated breeding/starvation fixture.
+func _debug_clear_fauna_wait_edges_for_key(chunk_key: String) -> void:
+	var waiters: Dictionary = _streamer.get("_fauna_inbound_waiters") as Dictionary
+	waiters.erase(chunk_key)
+	for destination_key_v in waiters.keys().duplicate():
+		var destination_key: String = str(destination_key_v)
+		var links: Dictionary = waiters.get(destination_key, {}) as Dictionary
+		links.erase(chunk_key)
+		if links.is_empty():
+			waiters.erase(destination_key)
+
+
+func debug_advance_fauna_chunk(seconds: float, world_tile: Vector2i) -> Dictionary:
+	if simulation_clock == null or _streamer == null:
+		return {"ok": false}
+	var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
+	if data == null:
+		return {"ok": false}
+	var key: String = ChunkCoordsScript.chunk_key(data.coord)
+	_debug_clear_fauna_wait_edges_for_key(key)
+	var remaining: float = maxf(0.0, seconds)
+	var pass_count: int = 0
+	var stats: Dictionary = _streamer.call("_empty_fauna_stats", 1)
+	while pass_count == 0 or remaining > 0.0001:
+		var requested_step: float = minf(FaunaEcologyScript.SLICE_SECONDS, remaining)
+		if requested_step > 0.0:
+			var advanced: float = float(simulation_clock.call("advance", requested_step))
+			if advanced <= 0.0:
+				break
+			remaining = maxf(0.0, remaining - advanced)
+		if _streamer.has_method("update_ecology_all"):
+			_ecology_timer = 0.0
+			_ecology_last_stats = _streamer.call("update_ecology_all", simulation_time())
+		_fauna_timer = 0.0
+		_debug_clear_fauna_wait_edges_for_key(key)
+		var terrain_cache: Dictionary = _streamer.get("_fauna_terrain_cache") as Dictionary
+		terrain_cache.clear()
+		_streamer.call("_tick_fauna_chunk", data, simulation_time(), stats)
+		pass_count += 1
+		if requested_step <= 0.0:
+			break
+
+	# Historical plant views also catch up under a per-tick slice budget. The
+	# isolated driver may call the same production chunk tick repeatedly at the
+	# same world time to drain that bounded replay before asserting animal state.
+	var settle_passes: int = 0
+	var target_time: float = simulation_time()
+	while float(data.get("fauna_next_update")) + FaunaEcologyScript.SLICE_SECONDS \
+			<= target_time + 0.0001 and settle_passes < 64:
+		var cursor_before: float = float(data.get("fauna_next_update"))
+		var deferred_before: int = int(stats.get("history_budget_deferred", 0))
+		_debug_clear_fauna_wait_edges_for_key(key)
+		var terrain_cache: Dictionary = _streamer.get("_fauna_terrain_cache") as Dictionary
+		terrain_cache.clear()
+		_streamer.call("_tick_fauna_chunk", data, target_time, stats)
+		settle_passes += 1
+		var cursor_after: float = float(data.get("fauna_next_update"))
+		var deferred_after: int = int(stats.get("history_budget_deferred", 0))
+		if cursor_after <= cursor_before + 0.0001 and deferred_after <= deferred_before:
+			break
+	stats["simulation_passes"] = pass_count
+	stats["history_settle_passes"] = settle_passes
+	_fauna_last_stats = stats
+	return {"ok": true, "world_time": simulation_time(), "stats": stats.duplicate(true)}
+
+
+## Test-only: empty one chunk's fauna record without touching its plants, so a
+## check can build an exact population. Gameplay never calls this; the real
+## removal paths are starvation and predation (the latter is out of scope here).
+func debug_clear_fauna(world_tile: Vector2i) -> bool:
+	var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
+	if data == null:
+		return false
+	data.call("fauna_clear")
+	data.set("ecology_dirty", true)
+	if _streamer != null and _streamer.has_method("refresh_fauna_tile"):
+		_streamer.call("refresh_fauna_tile", world_tile)
+	return true
+
+
+## Test-only: force the fauna cursor of a chunk. `-1` means "never simulated", any
+## non-negative value means "this chunk has been simulated and this is where its
+## clock stands" -- which is exactly the fact that must survive a reload.
+func debug_set_fauna_cursor(world_tile: Vector2i, value: float) -> bool:
+	var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
+	if data == null:
+		return false
+	data.set("fauna_next_update", value)
+	data.set("ecology_dirty", true)
+	return true
+
+
+## Test-only: place an individual with a chosen identity in a live chunk. Gameplay
+## never calls this; a check uses it to build an exact cross-chunk or breeding
+## fixture without depending on the baseline distribution.
+func debug_set_animal(world_tile: Vector2i, id: String, species: int, sex: int,
+		age: float = 1000.0, hunger: float = 0.0, condition: float = 1.0) -> bool:
+	var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
+	if data == null:
+		return false
+	if not FaunaEcologyScript.is_valid_id(id):
+		return false
+	if bool(data.call("fauna_has_id", id)):
+		return false
+	if int(data.call("fauna_count")) >= FaunaTypesScript.MAX_ANIMALS_PER_CHUNK:
+		return false
+	data.call("fauna_append", {
+		"id": id, "species": species, "sex": sex, "age": age,
+		"pos": [world_tile.x, world_tile.y], "hunger": hunger,
+		"condition": condition, "phase": FaunaTypesScript.PHASE_IDLE,
+		"breed_started": 0.0, "partner": "", "cooldown_until": 0.0,
+		"updated": simulation_time(),
+	})
+	data.set("ecology_dirty", true)
+	if data.get("fauna_next_update") < 0.0:
+		data.set("fauna_next_update", simulation_time())
+	if _streamer != null and _streamer.has_method("refresh_fauna_tile"):
+		_streamer.call("refresh_fauna_tile", world_tile)
+	return true
+
+
+## Test-only: remove one individual by stable id, both from its record and from a
+## partner's record. Used to build "the population died out" fixtures; the real
+## removal path in gameplay is starvation inside the ecological slice.
+func debug_remove_animal(id: String) -> bool:
+	for animal in fauna_population():
+		if str(animal.get("id", "")) != id:
+			continue
+		var pos: Array = animal.get("pos", [])
+		if pos.size() != 2:
+			return false
+		var tile := Vector2i(int(pos[0]), int(pos[1]))
+		var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(tile))
+		if data == null:
+			return false
+		var kept: Array[Dictionary] = []
+		var partner_id: String = str(animal.get("partner", ""))
+		for animal_v in (data.get("fauna_animals") as Array):
+			var other: Dictionary = animal_v as Dictionary
+			if str(other.get("id", "")) == id:
+				continue
+			if partner_id != "" and str(other.get("id", "")) == partner_id:
+				other["phase"] = FaunaTypesScript.PHASE_IDLE
+				other["breed_started"] = 0.0
+				other["partner"] = ""
+			kept.append(other)
+		data.call("fauna_set", kept)
+		data.set("ecology_dirty", true)
+		if _streamer != null and _streamer.has_method("refresh_fauna_tile"):
+			_streamer.call("refresh_fauna_tile", tile)
+		return true
+	return false
+
+
+## Test-only: clear the biome's plant biomass inside a rectangle, so a check can
+## observe starvation without waiting for a real depletion. This goes through the
+## real plant channel -- there is no second food stock.
+func debug_strip_plants(min_tile: Vector2i, max_tile: Vector2i) -> int:
+	var cleared: int = 0
+	for y in range(min_tile.y, max_tile.y + 1):
+		for x in range(min_tile.x, max_tile.x + 1):
+			var tile := Vector2i(x, y)
+			var data: Object = chunk_data(ChunkCoordsScript.world_to_chunk(tile))
+			if data == null:
+				continue
+			var local: Vector2i = ChunkCoordsScript.world_to_local_tile(tile)
+			var idx: int = local.y * ChunkCoordsScript.CHUNK_SIZE + local.x
+			if int(data.plant_type[idx]) == PlantTypesScript.NONE:
+				continue
+			data.plant_type[idx] = PlantTypesScript.NONE
+			data.plant_biomass[idx] = 0.0
+			data.plant_flags[idx] = 0
+			data.plant_updated[idx] = simulation_time()
+			data.set("ecology_dirty", true)
+			cleared += 1
+			if _streamer != null and _streamer.has_method("refresh_plant_tile"):
+				_streamer.call("refresh_plant_tile", tile)
+	return cleared
+
+
+## Test-only: first cell inside the rectangle that holds an animal, optionally
+## filtered by species/sex. Mirrors debug_find_tree().
+func debug_find_animal(min_tile: Vector2i, max_tile: Vector2i, sex: int = -1) -> Dictionary:
+	for y in range(min_tile.y, max_tile.y + 1):
+		for x in range(min_tile.x, max_tile.x + 1):
+			var tile := Vector2i(x, y)
+			var info: Dictionary = fauna_info(tile)
+			if not bool(info.get("available", false)) or not bool(info.get("present", false)):
+				continue
+			if sex >= 0 and int(info.get("sex", -1)) != sex:
+				continue
+			var out: Dictionary = info.duplicate()
+			out["found"] = true
+			out["tile"] = tile
+			return out
+	return {"found": false, "tile": Vector2i.ZERO}
+
+
+## Test-only: first cell inside the rectangle whose plant is mature and not
+## corrupted. Animals need a real food source to breed.
+func debug_find_food(min_tile: Vector2i, max_tile: Vector2i) -> Dictionary:
+	for y in range(min_tile.y, max_tile.y + 1):
+		for x in range(min_tile.x, max_tile.x + 1):
+			var tile := Vector2i(x, y)
+			var info: Dictionary = plant_info(tile)
+			if not bool(info.get("available", false)):
+				continue
+			if int(info.get("species", 0)) == 0 or bool(info.get("corrupted", false)):
+				continue
+			if float(info.get("biomass", 0.0)) < 1.0:
+				continue
+			var out: Dictionary = info.duplicate()
+			out["found"] = true
+			out["tile"] = tile
+			return out
+	return {"found": false, "tile": Vector2i.ZERO}
+
+
+## --- Issue #82 wild fauna debug/query API end ----------------------------
+
+
 ## Test-only: the live ChunkData of a tile's chunk, or null when it is not active.
 func debug_ecology_chunk(world_tile: Vector2i) -> Object:
 	return chunk_data(ChunkCoordsScript.world_to_chunk(world_tile))
+
+
+## Test-only: what the fauna movement gate sees on one world tile (terrain,
+## residency, room, plant). Used to explain a refused border crossing.
+func debug_fauna_probe(world_tile: Vector2i) -> Dictionary:
+	if _streamer == null or not _streamer.has_method("fauna_probe"):
+		return {}
+	return _streamer.call("fauna_probe", world_tile)
+
 
 
 ## Test-only: run the bounded ecological catch-up until nothing is owed at the

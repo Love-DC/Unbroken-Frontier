@@ -1,0 +1,12 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] persist_chunk_resident  (chunk=(1, 3))
+[PASS] persist_population_survived  (count=2 expected=2)
+[PASS] persist_ids_survived  (ids=2)
+[PASS] persist_signature_survived  (ff012bae vs ff012bae)
+[PASS] persist_cursor_survived  (20.5 vs 20.5)
+[PASS] persist_plant_biomass_survived  (878.00 vs 878.00)
+[PASS] persist_slot_was_not_migrated  (legacy_fauna=false)
+[FAUNA_PERSIST] total=7 failed=0 ok=true head=d6b5366
+[UF_SUITE_RESULT] suite=fauna_persist total=7 passed=7 failed=0 ok=true

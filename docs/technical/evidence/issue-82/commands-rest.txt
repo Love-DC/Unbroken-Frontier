@@ -1,0 +1,9 @@
+REG_colony_exploration  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/colony_exploration_test.tscn -- --uf-mvp-auto
+REG_building_research  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/building_research_test.tscn 
+REG_player_hud  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/player_hud_test.tscn 
+REG_ux01  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/ux01_test.tscn 
+REG_work_identity  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/work_identity_test.tscn 
+REG_work_identity_roster  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/work_identity_roster_test.tscn 
+REG_storage  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/storage_test.tscn 
+REG_haul  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/haul_test.tscn 
+REG_cargo  /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/cargo_test.tscn 

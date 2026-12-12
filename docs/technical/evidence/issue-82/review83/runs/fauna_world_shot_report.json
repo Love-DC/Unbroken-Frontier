@@ -1,0 +1,58 @@
+{
+  "checks": {
+    "explored_herd_is_drawn_dimmed": {
+      "detail": "dim_female",
+      "ok": true
+    },
+    "herd_cell_became_explored": {
+      "detail": "state=1",
+      "ok": true
+    },
+    "herd_drawn_on_fauna_layer": {
+      "detail": "{ \"fauna_set\": 8, \"fauna_erased\": 0, \"fauna_drawn_cells\": 8 }",
+      "ok": true
+    },
+    "herd_found_in_resident_chunk": {
+      "detail": "{ \"tile\": (-8, 14), \"score\": 5 }",
+      "ok": true
+    },
+    "official_scene_binds_fauna_layer": {
+      "detail": "FaunaLayer",
+      "ok": true
+    },
+    "official_scene_binds_player_hud": {
+      "detail": "HUD",
+      "ok": true
+    },
+    "official_scene_instantiated": {
+      "detail": "res://scenes/game/colony_world.tscn",
+      "ok": true
+    },
+    "shot_world_fog_memory": {
+      "detail": "E:/UF-issue82/docs/technical/evidence/issue-82/review83/runs/fw_world_fog_memory.png",
+      "ok": true
+    },
+    "shot_world_herd": {
+      "detail": "E:/UF-issue82/docs/technical/evidence/issue-82/review83/runs/fw_world_herd.png",
+      "ok": true
+    },
+    "shot_world_herd_after_tick": {
+      "detail": "E:/UF-issue82/docs/technical/evidence/issue-82/review83/runs/fw_world_herd_after_tick.png",
+      "ok": true
+    },
+    "world_population_live": {
+      "detail": "358",
+      "ok": true
+    },
+    "world_tick_ran": {
+      "detail": "6",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "failed": 0,
+  "ok": true,
+  "scene": "res://scenes/game/colony_world.tscn",
+  "suite": "fauna_world_shot",
+  "total": 12
+}

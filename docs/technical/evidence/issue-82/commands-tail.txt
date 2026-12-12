@@ -1,0 +1,10 @@
+REG_cargo  timeout 420 /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/cargo_test.tscn 
+REG_autonomous_work  timeout 420 /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/autonomous_work_test.tscn 
+REG_navigation  timeout 420 /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/navigation_test.tscn 
+REG_camera_control  timeout 420 /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/camera_control_test.tscn 
+REG_rest_loop  timeout 420 /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/rest_loop_test.tscn 
+REG_food_loop  timeout 420 /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/food_loop_test.tscn 
+REG_readability  timeout 420 /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/readability_test.tscn 
+REG_tile_budget  timeout 420 /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/tile_budget_test.tscn 
+REG_art_assets  timeout 420 /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/art_assets_test.tscn 
+REG_placement_legality  timeout 420 /d/工具/Godot_v4.7.2-stable_win64_console.exe --headless --path E:/UF-issue82/godot res://scenes/dev/placement_legality_test.tscn 

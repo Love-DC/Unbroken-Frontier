@@ -1,0 +1,25 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[vortarisecs] world created
+[PASS] migration_chunk_active  (chunk=(1, 3))
+[PASS] migration_base_saved
+[PASS] migration_fixture_stripped  (chunks=35)
+[PASS] migration_fixture_written  (fauna_pre_fauna)
+[PASS] migration_fixture_pages_copied  (fauna_migration -> fauna_pre_fauna)
+[PASS] migration_load_ok
+[PASS] migration_reported_legacy_fauna  (true)
+[PASS] migration_builds_deterministic_baseline  (count=24)
+[PASS] migration_baseline_stays_adult  (mature=24 count=24)
+[PASS] migration_clock_starts_at_save_time  (cursor=640.0 expected=640.0)
+[PASS] migration_keeps_plant_channel  (biomass=7018.45 vs 7018.45 cursor=20.0)
+[PASS] migration_resave_ok
+[PASS] migration_resave_has_marker  (fauna_version=1.0)
+[PASS] migration_resave_has_fauna_block  (chunk=(1, 3))
+[FAUNA_MIGRATION] total=14 failed=0 ok=true head=7babb5522cba2551bec610ac93a07fbb5212f238
+[UF_SUITE_RESULT] suite=direct total=14 passed=14 failed=0 ok=true
+ERROR: Capture not registered: 'beehave'.
+   at: unregister_message_capture (core/debugger/engine_debugger.cpp:62)
+WARNING: 43 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

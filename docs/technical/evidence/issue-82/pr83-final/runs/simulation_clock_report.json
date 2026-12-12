@@ -1,0 +1,117 @@
+{
+  "checks": {
+    "bad_slot_written": {
+      "detail": "",
+      "ok": true
+    },
+    "bad_world_time_rejected": {
+      "detail": "world_time is not a number",
+      "ok": true
+    },
+    "clock_service_exists": {
+      "detail": "",
+      "ok": true
+    },
+    "delta_is_shared_value": {
+      "detail": "sum=0.631182 time=0.631182",
+      "ok": true
+    },
+    "legacy_slot_written": {
+      "detail": "",
+      "ok": true
+    },
+    "load_slot_a_restores_time": {
+      "detail": "t=1.777707",
+      "ok": true
+    },
+    "load_slot_b_restores_time": {
+      "detail": "t=0.511672",
+      "ok": true
+    },
+    "mine_command_accepted": {
+      "detail": "",
+      "ok": true
+    },
+    "missing_world_time_defaults_zero": {
+      "detail": "t=0.000000",
+      "ok": true
+    },
+    "movement_uses_clock_delta": {
+      "detail": "from=(24.0, 24.0) now=(61.3796, 24.0)",
+      "ok": true
+    },
+    "new_world_starts_at_zero": {
+      "detail": "t=0.000000",
+      "ok": true
+    },
+    "new_world_unpaused": {
+      "detail": "",
+      "ok": true
+    },
+    "pause_freezes_movement": {
+      "detail": "from=(48.9226, 24.0) to=(48.9226, 24.0)",
+      "ok": true
+    },
+    "pause_freezes_work": {
+      "detail": "progress=0.010950/1.000 -> 0.010950/1.000 ore=5 time=0.780917->0.780917 pos=(40.0, 24.0)->(40.0, 24.0)",
+      "ok": true
+    },
+    "pause_freezes_world_time": {
+      "detail": "before=0.678963 after=0.678963",
+      "ok": true
+    },
+    "pause_near_target_keeps_state": {
+      "detail": "pos (61.3796, 24.0) -> (61.3796, 24.0), move_target (61.8796, 24.0) -> (61.8796, 24.0), has_move=true, work_target=false, progress=0.000000 -> 0.000000",
+      "ok": true
+    },
+    "pause_zero_delta": {
+      "detail": "delta=0.000000",
+      "ok": true
+    },
+    "resume_continues": {
+      "detail": "paused=0.678963 resumed=0.693747",
+      "ok": true
+    },
+    "resume_finishes_near_move": {
+      "detail": "target=(61.8796, 24.0) now=(61.8796, 24.0) has_move=false",
+      "ok": true
+    },
+    "save_writes_real_world_time": {
+      "detail": "live=1.777707 file=1.777707",
+      "ok": true
+    },
+    "slot_b_independent_time": {
+      "detail": "A=1.777707 B=0.511672",
+      "ok": true
+    },
+    "slot_b_new_world_zero": {
+      "detail": "t=0.000000",
+      "ok": true
+    },
+    "switch_slot_does_not_bleed_time": {
+      "detail": "A=1.777707 B=0.511672 live=1.777707",
+      "ok": true
+    },
+    "time_accumulates": {
+      "detail": "before=0.000000 after=0.631182",
+      "ok": true
+    },
+    "work_cycle_reached_active_state": {
+      "detail": "progress=0.010950 period=1.000 kind=mine",
+      "ok": true
+    },
+    "work_cycle_uses_clock_delta": {
+      "detail": "ore=4 t=1.777707",
+      "ok": true
+    },
+    "work_fixture_ready": {
+      "detail": "ore=5",
+      "ok": true
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "mode": "full",
+  "notes": [],
+  "ok": true,
+  "os": "Windows"
+}

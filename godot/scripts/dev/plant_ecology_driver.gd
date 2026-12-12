@@ -20,6 +20,7 @@ const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
+const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 const PlantHistoryViewScript = preload("res://scripts/world/plant_history_view.gd")
 const StreamerScript = preload("res://scripts/world/chunk_streamer.gd")
 const TypesScript = preload("res://scripts/world/plant_types.gd")
@@ -1295,7 +1296,8 @@ func _test_fog() -> void:
 	var payload_a: Dictionary = {
 		"version": ExplorationScript.STATE_VERSION,
 		"cells": [[mem_tile.x, mem_tile.y, TypesScript.TERRAIN_GRASS, 0, 0, 0, 0,
-			ExplorationScript.encode_plant(TypesScript.WILD, true, false)]],
+			ExplorationScript.encode_plant(TypesScript.WILD, true, false),
+			0]],
 	}
 	_controller.call("apply_exploration", payload_a)
 	await _wait_frames(3)
@@ -1306,7 +1308,8 @@ func _test_fog() -> void:
 	var payload_b: Dictionary = {
 		"version": ExplorationScript.STATE_VERSION,
 		"cells": [[mem_tile.x, mem_tile.y, TypesScript.TERRAIN_GRASS, 0, 0, 0, 0,
-			ExplorationScript.encode_plant(TypesScript.NONE, false, true)]],
+			ExplorationScript.encode_plant(TypesScript.NONE, false, true),
+			0]],
 	}
 	_controller.call("apply_exploration", payload_b)
 	await _wait_frames(3)
@@ -1752,10 +1755,12 @@ func _write_legacy_fixtures() -> void:
 	sparse_chunk.plant_updated[5] = 0.0
 	sparse_chunk.plant_next_slice = 40.0
 	var sparse_record: Dictionary = sparse_chunk.serialize_ecology_only()
-	# This is a version 3 (pre-tree) fixture: a genuine pre-tree ecology record
-	# carries neither tree_version nor trees. WorldSave couples both fields to
-	# the root marker, so strip them from the current-build serializer output.
-	sparse_record = TreeEcologyScript.strip_tree_channel(sparse_record)
+	# This is a version 3 (pre-tree, pre-fauna) fixture: a genuine old ecology
+	# record carries neither the tree channel nor the animal block. WorldSave
+	# couples both to their root markers, so strip them from the current-build
+	# serializer output.
+	sparse_record = FaunaEcologyScript.strip_fauna_channel(
+		TreeEcologyScript.strip_tree_channel(sparse_record))
 	var sparse_payload: Dictionary = _with_chunks(_base_payload(3), [sparse_record])
 	written = _write_raw_slot(SLOT_SPARSE, sparse_payload) and written
 

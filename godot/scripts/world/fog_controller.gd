@@ -21,6 +21,10 @@ var _plant_view: Object = null
 ## whole chunk was re-applied, so walking into an already-resident forest showed
 ## bare ground.
 var _tree_view: Object = null
+## Issue #82 fauna overlay. Same rule again: an EXPLORED cell may only be drawn
+## from the last observation, so the fog controller is the single place allowed
+## to read the live herd -- and only inside the vision radius.
+var _fauna_view: Object = null
 var _colonists: Array = []
 var _terrain_provider: Object = null
 var _last_visible: Dictionary = {}
@@ -44,6 +48,10 @@ func set_plant_view(view: Object) -> void:
 
 func set_tree_view(view: Object) -> void:
 	_tree_view = view
+
+
+func set_fauna_view(view: Object) -> void:
+	_fauna_view = view
 
 
 func set_circle_radius(radius: int) -> void:
@@ -82,6 +90,15 @@ func _plant_code_at(tile: Vector2i) -> int:
 	return int(_terrain_provider.call("plant_memory_code", tile))
 
 
+## Live animal observation for the tile, encoded as one integer, or -1 when the
+## chunk is not active. Third instance of the same contract: read only while the
+## tile is inside the vision radius, and "not loaded" keeps the previous memory.
+func _fauna_code_at(tile: Vector2i) -> int:
+	if _terrain_provider == null or not _terrain_provider.has_method("fauna_memory_code"):
+		return -1
+	return int(_terrain_provider.call("fauna_memory_code", tile))
+
+
 ## Recompute current visible union from all colonist world tiles.
 func refresh_visible() -> Array:
 	state.clear_visible()
@@ -103,7 +120,8 @@ func refresh_visible() -> Array:
 				# The tile is inside the vision radius right now, so refreshing
 				# both the resource and the plant memory from the active chunk is
 				# allowed. Plant memory is persisted with the exploration state.
-				state.mark_visible(tile, terrain, _ore_at(tile), _plant_code_at(tile))
+				state.mark_visible(tile, terrain, _ore_at(tile), _plant_code_at(tile),
+					_fauna_code_at(tile))
 				if not was_explored:
 					_revealed_tiles += 1
 				now[k] = true
@@ -125,6 +143,11 @@ func refresh_visible() -> Array:
 		_plant_view.call("refresh_tiles", dirty)
 	if _tree_view != null and _tree_view.has_method("refresh_tiles"):
 		_tree_view.call("refresh_tiles", dirty)
+	if _fauna_view != null and _fauna_view.has_method("refresh_tiles"):
+		# A herd moves, so a cell that just went out of sight owes a repaint even
+		# though its remembered code did not change: the live animal is replaced
+		# by the standing memory.
+		_fauna_view.call("refresh_tiles", dirty)
 	return dirty
 
 
@@ -153,6 +176,8 @@ func refresh_after_exploration_restore() -> Array:
 		_plant_view.call("refresh_tiles", extra)
 	if not extra.is_empty() and _tree_view != null and _tree_view.has_method("refresh_tiles"):
 		_tree_view.call("refresh_tiles", extra)
+	if not extra.is_empty() and _fauna_view != null and _fauna_view.has_method("refresh_tiles"):
+		_fauna_view.call("refresh_tiles", extra)
 	return dirty + extra
 
 
@@ -165,6 +190,8 @@ func refresh_all_visible_cells() -> void:
 		_plant_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))
 	if _tree_view != null and _tree_view.has_method("refresh_tiles"):
 		_tree_view.call("refresh_tiles", state.explored_keys().map(func(k): return ExplorationScript.tile_from_key(str(k))))
+	if _fauna_view != null and _fauna_view.has_method("refresh_all"):
+		_fauna_view.call("refresh_all")
 
 
 func stats() -> Dictionary:
