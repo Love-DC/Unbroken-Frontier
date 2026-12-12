@@ -371,9 +371,6 @@ func _ready() -> void:
 	if not _colonists.is_empty():
 		select_colonist(0)
 
-	if _hud != null and _hud.has_method("bind"):
-		_hud.call("bind", self)
-
 	simulation_clock = SimulationClockScript.new()
 	walkability = WalkabilityScript.new()
 	navigation = NavigationServiceScript.new()
@@ -395,6 +392,12 @@ func _ready() -> void:
 	# this before the session is built would leave the first preview unchecked.
 	_sync_navigation_bindings()
 	_bind_architect()
+
+	# Bind the player HUD only after the save slot and restored colony are live.
+	# The HUD scopes its first-entry guide state to session_slot(); binding before
+	# _bind_initial_session() supplies an empty key and loses the dismissal flag.
+	if _hud != null and _hud.has_method("bind"):
+		_hud.call("bind", self)
 
 
 ## MVP-03-A: the build session and its preview node. Built in code rather than in
