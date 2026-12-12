@@ -26,7 +26,7 @@ This document records implementation scope and defaults; it does not change game
 
 Camera pan uses the existing `move_forward`, `move_backward`, `move_left`, and `move_right` InputMap actions (their existing WASD/joystick defaults). Arrow keys remain additional camera-navigation keys. Middle-mouse drag and wheel zoom remain mouse controls.
 
-The game help, first-entry guide, Architect hints, building hints, and research-bench hints read current keyboard bindings from InputMap rather than printing stale default letters. If an action has no keyboard binding, the help says “Unbound” instead of showing a stale default. New player-facing strings are translated in the existing en, zh_CN, zh_TW, and fr CSV.
+The game help, first-entry guide, Architect menu/placing HUD status, building hints, research-bench hints, and roster panel title read current keyboard bindings from InputMap rather than printing stale default letters. If an action has no keyboard binding, the help says “Unbound” instead of showing a stale default. New player-facing strings are translated in the existing en, zh_CN, zh_TW, and fr CSV.
 
 ## Input ownership and preserved behavior
 
@@ -39,7 +39,7 @@ The game help, first-entry guide, Architect hints, building hints, and research-
 ## Regression coverage added
 
 - The HUD driver checks that player InputMap actions are registered, default B resolves, and changing the Architect binding from B to K changes both the real controller action and the help/guide text; the original binding is restored after the check.
-- The HUD driver checks that a remapped digit selects the corresponding Architect entry and that a remapped roster key opens and closes the roster.
+- The HUD driver checks that a remapped digit selects the corresponding Architect entry, that the Architect menu and placing HUD hints show the remapped close key, and that a remapped roster key opens/closes the roster and updates the roster panel title.
 - The help check reports an action as “Unbound” when no keyboard binding remains, rather than displaying a stale default.
 - The camera driver temporarily remaps `move_right` from D to K and checks that K pans the camera; the original action map is restored afterwards.
 - The public CI HUD job must run the player HUD driver and the independent camera-control GUI driver against the same `source_ref` as the Windows build.
