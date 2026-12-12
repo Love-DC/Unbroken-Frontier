@@ -174,6 +174,10 @@ func cached_page_count() -> int:
 	return _page_cache.size()
 
 
+func is_page_cached(file_name: String) -> bool:
+	return _page_cache.has(file_name)
+
+
 func _chunk_descriptor(chunk_key: String) -> Dictionary:
 	var chunks: Dictionary = _manifest.get("chunks", {}) as Dictionary
 	var entry_v: Variant = chunks.get(chunk_key, null)
