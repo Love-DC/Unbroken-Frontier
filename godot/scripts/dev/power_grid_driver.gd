@@ -72,6 +72,29 @@ func _run() -> void:
 		]).get("ok", true)),
 		"empty stable id")
 
+	_check("missing_building_coordinates_are_rejected",
+		not bool(PowerGridScript.evaluate_records([
+			{"id": "building:no_position", "type": "wood_door"},
+		]).get("ok", true)),
+		"missing x and y must not silently become origin (0,0)")
+	_check("non_integer_building_coordinates_are_rejected",
+		not bool(PowerGridScript.evaluate_records([
+			{"id": "building:fractional_position", "type": "wood_door", "x": 0.5, "y": 0},
+		]).get("ok", true)),
+		"world tile coordinates must be integers")
+	_check("partial_footprint_override_is_rejected",
+		not bool(PowerGridScript.evaluate_records([
+			{"id": "building:partial_footprint", "type": "power_conduit",
+				"x": 0, "y": 0, "footprint_width": 1},
+		]).get("ok", true)),
+		"width without height is malformed")
+	_check("non_integer_power_override_is_rejected",
+		not bool(PowerGridScript.evaluate_records([
+			{"id": "building:string_supply", "type": "basic_generator",
+				"x": 0, "y": 0, "power_supply": "10"},
+		]).get("ok", true)),
+		"power values must be numeric integers, not coercible text")
+
 	_check("duplicate_ids_are_rejected_even_without_power",
 		not bool(PowerGridScript.evaluate_records([
 			{"id": "duplicate", "type": "wood_storage", "x": 0, "y": 0},
