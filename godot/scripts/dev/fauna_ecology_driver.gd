@@ -603,18 +603,25 @@ func _test_fauna_historic_corruption_view() -> void:
 	var mother_local: Vector2i = CoordsScript.world_to_local_tile(tile)
 	var radius: int = FaunaTypesScript.birth_radius(FaunaTypesScript.HERBIVORE)
 	var candidate_tiles: Array = []
+	var baseline_corrupted_tiles: Array = []
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var local := mother_local + Vector2i(dx, dy)
 			var candidate_idx: int = PlantEcologyScript.cell_index(local)
 			if candidate_idx < 0:
 				continue
-			if FaunaTypesScript.terrain_habitable(
+			if not FaunaTypesScript.terrain_habitable(
 					FaunaTypesScript.HERBIVORE, int(baseline.tiles[candidate_idx])):
-				candidate_tiles.append(origin + local)
+				continue
+			var candidate_tile: Vector2i = origin + local
+			if int(baseline.corruption[candidate_idx]) != 0:
+				baseline_corrupted_tiles.append(candidate_tile)
+			else:
+				candidate_tiles.append(candidate_tile)
 	var mother: Dictionary = {"id": "historic-corruption-mother", "pos": [tile.x, tile.y]}
 	var birth_ctx: Dictionary = {
-		"plant_at_at_time": Callable(self, "_ctx_birth_corruption").bind(candidate_tiles, 40.0),
+		"plant_at_at_time": Callable(self, "_ctx_birth_corruption").bind(
+			candidate_tiles, baseline_corrupted_tiles, 40.0),
 	}
 	var birth_before: Vector2i = FaunaEcologyScript._birth_cell(
 		data, tile, FaunaEcologyScript.slice_index_of(20.0),
@@ -663,11 +670,13 @@ func _test_fauna_historic_corruption_view() -> void:
 
 
 func _ctx_birth_corruption(world_tile: Vector2i, at_time: float,
-		candidate_tiles: Array, corruption_time: float) -> Dictionary:
+		future_corruption_tiles: Array, baseline_corrupted_tiles: Array,
+		corruption_time: float) -> Dictionary:
 	return {
 		"species": PlantTypesScript.NONE,
 		"biomass": 0.0,
-		"corrupted": at_time + 0.0001 >= corruption_time and candidate_tiles.has(world_tile),
+		"corrupted": baseline_corrupted_tiles.has(world_tile) \
+			or (at_time + 0.0001 >= corruption_time and future_corruption_tiles.has(world_tile)),
 }
 
 
