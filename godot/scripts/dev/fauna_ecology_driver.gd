@@ -2122,8 +2122,10 @@ func _seed_history_fixture_plants(data: Object, keep_tiles: Array,
 				or int(data.corruption[idx]) != 0:
 			return false
 		keep[idx] = true
+	_reset_fixture_history_archive(data)
 	(data.get("plant_history_events") as Array).clear()
 	data.set("plant_history_next_sequence", 0)
+	data.set("plant_history_checkpoint_time", -1.0)
 	for idx in PlantEcologyScript.CELL_COUNT:
 		data.plant_type[idx] = PlantTypesScript.NONE
 		data.plant_biomass[idx] = 0.0
@@ -4029,6 +4031,7 @@ func _prepare_clear_chunk() -> void:
 	var data: Object = _controller.call("debug_ecology_chunk", _fixture_center())
 	if data == null:
 		return
+	_reset_fixture_history_archive(data)
 	data.call("fauna_clear")
 	data.set("fauna_next_update", fixture_time)
 	# These are isolated rule fixtures. Remove prior event journals and every
@@ -4069,6 +4072,31 @@ func _prepare_clear_chunk() -> void:
 	data.plant_next_slice = fixture_time
 	data.set("ecology_dirty", true)
 	data.set("modified", true)
+
+
+## Test fixtures deliberately replace a chunk timeline. Remove only that chunk's
+## archived manifest entry before resetting its sequence to zero; otherwise the
+## production save validator correctly detects a gap between old pages and the
+## new fixture journal. Old page files remain untouched until the next atomic save
+## commits a replacement manifest and prunes the unreferenced generation.
+func _reset_fixture_history_archive(data: Object) -> void:
+	if data == null:
+		return
+	var source: Object = data.get("_plant_history_archive_source") as Object
+	if source == null or not source.has_method("manifest_snapshot") \
+			or not source.has_method("replace_manifest"):
+		return
+	var chunk_key: String = str(data.get("_plant_history_archive_key"))
+	if chunk_key == "":
+		chunk_key = str(data.get("key"))
+	var manifest: Dictionary = source.call("manifest_snapshot") as Dictionary
+	var chunks: Dictionary = manifest.get("chunks", {}) as Dictionary
+	if not chunks.has(chunk_key):
+		return
+	chunks.erase(chunk_key)
+	manifest["chunks"] = chunks
+	if not bool(source.call("replace_manifest", manifest)):
+		push_error("[FAUNA_FIXTURE] cannot reset archived plant history for " + chunk_key)
 
 
 ## Record a test fixture's empty food radius in the same chronological journal
