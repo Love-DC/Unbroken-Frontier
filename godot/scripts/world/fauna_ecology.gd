@@ -170,10 +170,18 @@ static func id_hash(animal: Dictionary) -> int:
 ##
 ## Bounded by MAX_ANIMALS_PER_CHUNK: the cell walk stops once the cap is reached,
 ## so a future tuning pass cannot turn one slice into an unbounded loop.
-static func baseline_animals(data: Object, seed: int, at_time: float = 0.0) -> int:
+static func baseline_animals(data: Object, seed: int, at_time: float = 0.0,
+		baseline_data: Object = null) -> int:
 	var spawned: int = 0
-	if data == null or not is_finite(at_time) or at_time < 0.0 \
+	var source: Object = data if baseline_data == null else baseline_data
+	if data == null or source == null or source.coord != data.coord \
+			or not is_finite(at_time) or at_time < 0.0 \
 			or not (data.get("fauna_animals") is Array):
+		return 0
+	var source_tiles: PackedByteArray = source.get("tiles") as PackedByteArray
+	var source_corruption: PackedByteArray = source.get("corruption") as PackedByteArray
+	if source_tiles.size() != CHUNK_SIZE * CHUNK_SIZE \
+			or source_corruption.size() != CHUNK_SIZE * CHUNK_SIZE:
 		return 0
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	for ly in CHUNK_SIZE:
@@ -181,9 +189,9 @@ static func baseline_animals(data: Object, seed: int, at_time: float = 0.0) -> i
 			if spawned >= TypesScript.MAX_ANIMALS_PER_CHUNK:
 				return spawned
 			var idx: int = ly * CHUNK_SIZE + lx
-			if int(data.corruption[idx]) != 0:
+			if int(source_corruption[idx]) != 0:
 				continue
-			var terrain: int = int(data.tiles[idx])
+			var terrain: int = int(source_tiles[idx])
 			if not TypesScript.terrain_habitable(TypesScript.HERBIVORE, terrain):
 				continue
 			# Patchy, not salt and pepper: the same low-frequency decision the
@@ -275,12 +283,13 @@ static func is_simulated(data: Object) -> bool:
 ## A record that already holds individuals but has no clock (only reachable from
 ## an older payload that was written that way) keeps them: they are the
 ## population, and adding a baseline on top would breach the per-chunk bound.
-static func ensure_initialized(data: Object, now: float, seed: int) -> int:
+static func ensure_initialized(data: Object, now: float, seed: int,
+		baseline_data: Object = null) -> int:
 	if data == null or is_simulated(data) or not is_finite(now) or now < 0.0:
 		return 0
 	var added: int = 0
 	if count(data) == 0:
-		added = baseline_animals(data, seed, 0.0)
+		added = baseline_animals(data, seed, 0.0, baseline_data)
 	data.set("fauna_next_update", 0.0)
 	data.set("ecology_dirty", true)
 	return added
@@ -608,7 +617,7 @@ static func advance(data: Object, now: float, seed: int, ctx: Dictionary, max_sl
 	if cursor < 0.0:
 		# First observation seeds the deterministic t=0 cohort. Every later
 		# action is replayed in bounded chronological slices, even after long unloads.
-		ensure_initialized(data, now, seed)
+		ensure_initialized(data, now, seed, ctx.get("baseline_data", null) as Object)
 		stats["initialized"] = 1
 		return stats
 

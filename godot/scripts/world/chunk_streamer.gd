@@ -1317,7 +1317,7 @@ func _rebase_plant_projection(data: Object, world_time: float,
 	var cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
 	var budget: int = mini(maxi(0, history_budget), MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK)
 	var created_before: int = _ecology_history_created_total
-	var view: Object = _prepare_ecology_history(data, cursor, world_time)
+	var view: Object = _prepare_ecology_history(data, cursor, world_time, true)
 	if view == null:
 		stats["history_budget_deferred"] = int(stats.get("history_budget_deferred", 0)) + 1
 		return 0
@@ -1829,7 +1829,7 @@ func _plant_history_source_for(coord: Vector2i) -> Object:
 
 
 func _prepare_ecology_history(data: Object, target_cursor: float,
-		_world_time: float = -1.0) -> Object:
+		_world_time: float = -1.0, allow_ahead: bool = false) -> Object:
 	if data == null:
 		return null
 	var key: String = CoordsScript.chunk_key(data.coord)
@@ -1838,7 +1838,7 @@ func _prepare_ecology_history(data: Object, target_cursor: float,
 		var entry: Dictionary = entry_v as Dictionary
 		var old_view: Object = entry.get("view", null) as Object
 		if entry.get("owner", null) == data and old_view != null \
-				and float(old_view.call("clock")) <= target_cursor + 0.0001:
+				and (allow_ahead or float(old_view.call("clock")) <= target_cursor + 0.0001):
 			_ecology_history = old_view
 			return old_view
 	_ecology_history_by_chunk.erase(key)
@@ -2158,8 +2158,12 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		return
 	var raw_fauna_cursor: float = float(data.get("fauna_next_update"))
 	if raw_fauna_cursor < 0.0:
+		var initial_context: Dictionary = {
+			"baseline_data": _ecology_origin_for(data.coord),
+		}
 		var initial: Dictionary = FaunaEcologyScript.advance(
-			data, world_time, CoordsScript.SEED, {}, FaunaEcologyScript.MAX_SLICES_PER_TICK)
+			data, world_time, CoordsScript.SEED, initial_context,
+			FaunaEcologyScript.MAX_SLICES_PER_TICK)
 		stats["chunks"] = int(stats.get("chunks", 0)) + 1
 		stats["initialized"] = int(stats.get("initialized", 0)) + int(initial.get("initialized", 0))
 		stats["animals"] = int(stats.get("animals", 0)) + FaunaEcologyScript.count(data)
@@ -2465,7 +2469,8 @@ func _land_fauna_transfer(animal: Dictionary, source: Object, world_time: float)
 	if not FaunaEcologyScript.is_simulated(target):
 		# Same first-observation rule `advance()` uses, so the destination ends up
 		# owning exactly the population it would have had if it had ticked first.
-		FaunaEcologyScript.ensure_initialized(target, world_time, CoordsScript.SEED)
+		FaunaEcologyScript.ensure_initialized(
+			target, world_time, CoordsScript.SEED, _ecology_origin_for(target.coord))
 	var arrival_time: float = float(animal.get("updated", world_time))
 	var destination_cursor: float = float(target.get("fauna_next_update"))
 	if is_finite(arrival_time) and destination_cursor > arrival_time + 0.0001:

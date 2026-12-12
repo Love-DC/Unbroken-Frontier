@@ -178,6 +178,7 @@ func _run_full() -> void:
 	await _test_initial_population()
 	await _test_first_observation_history()
 	await _test_mixed_checkpoint_history_liveness()
+	await _test_plant_history_rebase_cache_reuse()
 	await _test_grazing_conservation()
 	await _test_fauna_historic_plant_read()
 	await _test_history_event_cursor_order()
@@ -483,6 +484,44 @@ func _test_mixed_checkpoint_history_liveness() -> void:
 			float(view.call("clock")) if view != null else -1.0])
 	_check("mixed_checkpoint_view_does_not_jump_live_chunks",
 		cursors_unchanged, "chunks=%d unchanged=%s" % [saved.size(), str(cursors_unchanged)])
+
+
+
+func _test_plant_history_rebase_cache_reuse() -> void:
+	var owner: Object = _controller.call("debug_ecology_chunk", _fixture_center())
+	var streamer: Object = _controller.get("_streamer") as Object
+	var history_map: Dictionary = streamer.get("_ecology_history_by_chunk") as Dictionary
+	var old_history: Object = streamer.get("_ecology_history")
+	var owner_key: String = CoordsScript.chunk_key(owner.coord) if owner != null else ""
+	var had_old_entry: bool = history_map.has(owner_key) if owner != null else false
+	var old_entry: Variant = history_map.get(owner_key, null) if owner != null else null
+	var view: Object = streamer.call("_prepare_ecology_history", owner, 0.0, 100.0, true) if owner != null else null
+	var initial_clock: float = float(view.call("clock")) if view != null else -1.0
+	var advanced: int = 0
+	var resumed: Object = null
+	var resumed_clock: float = -1.0
+	if view != null:
+		view.call("begin_tick", 2)
+		advanced = int(view.call("advance_to", 100.0, 2))
+		var partial_clock: float = float(view.call("clock"))
+		resumed = streamer.call("_prepare_ecology_history", owner, 0.0, 100.0, true)
+		resumed_clock = float(resumed.call("clock")) if resumed != null else -1.0
+		_check("plant_history_rebase_view_makes_bounded_progress",
+			advanced == 2 and partial_clock == 40.0,
+			"advanced=%d clock=%.1f" % [advanced, partial_clock])
+		_check("plant_history_rebase_reuses_ahead_view",
+			resumed == view and absf(resumed_clock - partial_clock) < 0.001,
+			"same=%s clock=%.1f/%.1f" % [
+				str(resumed == view), resumed_clock, partial_clock])
+	else:
+		_check("plant_history_rebase_view_makes_bounded_progress", false, "view missing")
+		_check("plant_history_rebase_reuses_ahead_view", false, "view missing")
+	if owner != null:
+		if had_old_entry:
+			history_map[owner_key] = old_entry
+		else:
+			history_map.erase(owner_key)
+	streamer.set("_ecology_history", old_history)
 
 
 # --------------------------------------------------------------------------
