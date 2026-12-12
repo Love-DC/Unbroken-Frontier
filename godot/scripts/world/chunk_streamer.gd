@@ -2052,17 +2052,57 @@ func _fauna_neighbourhood_checkpointed(data: Object) -> bool:
 	return true
 
 
-func _prepare_fauna_history(data: Object, target_cursor: float) -> Object:
+func _prepare_fauna_history(data: Object, target_cursor: float,
+		world_time: float = -1.0) -> Object:
+	if data == null:
+		return null
 	var key: String = CoordsScript.chunk_key(data.coord)
 	var entry_v: Variant = _fauna_history_by_chunk.get(key, null)
 	if entry_v != null:
 		var entry: Dictionary = entry_v as Dictionary
 		var old_view: Object = entry.get("view", null) as Object
-		if entry.get("owner", null) == data and old_view != null \
-				and float(old_view.call("clock")) <= target_cursor + 0.0001:
-			return old_view
+		if entry.get("owner", null) == data and old_view != null:
+			if bool(entry.get("checkpointed", false)) \
+					or float(old_view.call("clock")) <= target_cursor + 0.0001:
+				return old_view
 		_fauna_history_by_chunk.erase(key)
+
+	# A checkpoint is the earliest state from which this neighbourhood may be
+	# replayed. If even one neighbour has been checkpointed, do not rebuild its
+	# history from the generated t=0 baseline: compacted mutations no longer exist
+	# in the journal. First align all nine plant chunks and resident fauna cursors
+	# to one shared, safe anchor, exactly as the plant-history path does.
+	var has_checkpoint: bool = false
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var source: Object = _plant_history_source_for(data.coord + Vector2i(dx, dy))
+			if source != null and float(source.get("plant_history_checkpoint_time")) >= 0.0:
+				has_checkpoint = true
+				break
+		if has_checkpoint:
+			break
+
 	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	if has_checkpoint:
+		var requested_time: float = maxf(0.0, target_cursor)
+		var checkpoint_limit: float = world_time if world_time >= 0.0 else requested_time
+		var anchor: float = _ecology_checkpoint_anchor(
+			data.coord, requested_time, checkpoint_limit)
+		if anchor < 0.0 or not _checkpoint_ecology_neighbourhood(data.coord, anchor):
+			return null
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var source: Object = _plant_history_source_for(data.coord + Vector2i(dx, dy))
+				if source == null:
+					return null
+				view.call("add_chunk", source, anchor, false)
+		_fauna_history_by_chunk[key] = {
+			"view": view, "owner": data, "checkpointed": true, "anchor": anchor,
+		}
+		return view
+
+	# Legacy saves have no checkpoint metadata and retain their full ordered
+	# journal. Only that compatibility path is allowed to replay from t=0.
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			view.call("add_chunk", _ecology_origin_for(data.coord + Vector2i(dx, dy)))
@@ -2087,17 +2127,7 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	if idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return {}
-	var has_unapplied_history: bool = live.has_method("has_unapplied_plant_history_events") \
-		and bool(live.call("has_unapplied_plant_history_events"))
-	var checkpoint: float = float(live.get("plant_history_checkpoint_time"))
-	if not has_unapplied_history and checkpoint >= 0.0 and at_time + 0.0001 >= checkpoint:
-		return _fauna_live_plant_cell_at(live, idx, at_time)
-	var expected_cursor: float = floor(
-		at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
-	var live_cursor: float = maxf(0.0, float(live.get("plant_next_slice")))
-	if not has_unapplied_history and live_cursor + 0.0001 >= expected_cursor \
-			and live_cursor <= at_time + 0.0001 \
-			and float(live.plant_updated[idx]) <= at_time + 0.0001:
+	if _fauna_live_plant_projection_is_current(live, idx, at_time):
 		return _fauna_live_plant_cell_at(live, idx, at_time)
 	var owner_key: String = CoordsScript.chunk_key(owner_data.coord)
 	var entry_v: Variant = _fauna_history_by_chunk.get(owner_key, null)
@@ -2106,6 +2136,28 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		if view != null:
 			return view.call("cell_at", world_tile, at_time) as Dictionary
 	return {}
+
+
+## A live plant cell may only answer a fauna query when the authoritative
+## projection covers the requested time. A checkpoint does not make later live
+## growth/spread valid for an earlier fauna slice.
+func _fauna_live_plant_projection_is_current(data: Object, idx: int,
+		at_time: float) -> bool:
+	if data == null or not is_finite(at_time) or at_time < 0.0 \
+			or idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
+		return false
+	if data.has_method("has_unapplied_plant_history_events") \
+			and bool(data.call("has_unapplied_plant_history_events")):
+		return false
+	var expected_cursor: float = floor(
+		at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
+	var live_cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
+	if live_cursor + 0.0001 < expected_cursor \
+			or live_cursor > at_time + 0.0001 \
+			or float(data.plant_updated[idx]) > at_time + 0.0001:
+		return false
+	var checkpoint: float = float(data.get("plant_history_checkpoint_time"))
+	return checkpoint < 0.0 or at_time + 0.0001 >= checkpoint
 
 
 func _fauna_live_plant_cell_at(data: Object, idx: int, at_time: float) -> Dictionary:
@@ -2295,7 +2347,7 @@ func _empty_fauna_stats(active_chunks: int) -> Dictionary:
 		"initialized": 0, "fed": 0, "biomass_eaten": 0.0, "born": 0,
 		"died": 0, "moved": 0, "paired": 0, "aborted": 0, "transfers": 0,
 		"capped": 0, "active_chunks": active_chunks,
-		"animals": 0,
+		"animals": 0, "history_budget_deferred": 0,
 	}
 
 
@@ -2342,7 +2394,16 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 			+ FaunaEcologyScript.SLICE_SECONDS * float(available_slices)
 		if not _fauna_neighbourhood_checkpointed(data) \
 				and _fauna_chunk_needs_history(data, first_fauna_slice, last_fauna_slice):
-			fauna_history = _prepare_fauna_history(data, history_cursor)
+			fauna_history = _prepare_fauna_history(data, history_cursor, world_time)
+			if fauna_history == null:
+				# A checkpoint cannot be built while any neighbour still has pending
+				# plant mutations or an in-flight fauna transfer. Let plant rebase /
+				# transfer completion run first; never fall back to a stale t=0 view.
+				stats["chunks"] = int(stats.get("chunks", 0)) + 1
+				stats["animals"] = int(stats.get("animals", 0)) + FaunaEcologyScript.count(data)
+				stats["history_budget_deferred"] = int(stats.get("history_budget_deferred", 0)) + 1
+				stats["backlog"] = int(stats.get("backlog", 0)) + 1
+				return
 			# Two fauna slices can cross at most one new 20s plant boundary.
 			# Reserve one extra replay slice after any bounded cursor warm-up.
 			fauna_history.call("begin_tick", MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK + 1)
@@ -2488,17 +2549,8 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 			or int(historical.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE \
 			or float(historical.get("biomass", 0.0)) + 0.0001 < bite:
 		return false
-	var required_plant_cursor: float = floor(
-		slice_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
-	var live_plant_cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
-	var has_unapplied_history: bool = data.has_method("has_unapplied_plant_history_events") \
-		and bool(data.call("has_unapplied_plant_history_events"))
-	var checkpoint: float = float(data.get("plant_history_checkpoint_time"))
-	var projection_is_current: bool = not has_unapplied_history \
-		and ((checkpoint >= 0.0 and slice_time + 0.0001 >= checkpoint) \
-			or (live_plant_cursor + 0.0001 >= required_plant_cursor \
-				and live_plant_cursor <= slice_time + 0.0001 \
-				and float(data.plant_updated[idx]) <= slice_time + 0.0001))
+	var projection_is_current: bool = _fauna_live_plant_projection_is_current(
+		data, idx, slice_time)
 	var event_result: Dictionary = data.call(
 		"record_plant_history_event", slice_time, idx,
 		PlantEcologyScript.HISTORY_GRAZE, bite, projection_is_current)
