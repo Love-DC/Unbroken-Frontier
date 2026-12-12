@@ -232,7 +232,7 @@ func _run_input_map_checks() -> void:
 		not _input_test_key(KEY_B).is_action_pressed("open_architect"),
 		"old default is no longer active after remapping")
 	_check("inputmap_help_shows_remapped_build_key",
-		" K: Architect menu" in "\n".join(PlayerTextScript.help_lines()),
+		"K: Architect menu" in "\n".join(PackedStringArray(PlayerTextScript.help_lines())),
 		"help text reads the current binding")
 	_check("inputmap_guide_shows_remapped_build_key",
 		PlayerTextScript.guide_detail(4).contains("K"),
