@@ -987,6 +987,25 @@ func _test_fauna_historic_cross_chunk_grazing() -> void:
 		_check("fauna_cross_chunk_fixture_records_resolved", false)
 		return
 
+	# This scenario intentionally exercises the pre-checkpoint save format.
+	# New saves anchor first observation at the current time and must not replay
+	# an invented t=0 history. Temporarily remove checkpoint metadata from the
+	# entire 3x3 neighbourhood so this test covers only legacy journal replay.
+	var saved_checkpoint_records: Dictionary = {}
+	for checkpoint_dy in range(-1, 2):
+		for checkpoint_dx in range(-1, 2):
+			var history_source: Object = streamer.call(
+				"_plant_history_source_for",
+				source_chunk + Vector2i(checkpoint_dx, checkpoint_dy))
+			if history_source == null:
+				continue
+			var history_key: String = CoordsScript.chunk_key(history_source.coord)
+			saved_checkpoint_records[history_key] = {
+				"data": history_source,
+				"checkpoint": float(history_source.get("plant_history_checkpoint_time")),
+			}
+			history_source.set("plant_history_checkpoint_time", -1.0)
+
 	var radius: int = FaunaTypesScript.activity_radius(FaunaTypesScript.HERBIVORE)
 	var bite: float = FaunaTypesScript.bite_biomass(FaunaTypesScript.HERBIVORE)
 	var best_idx: int = -1
@@ -1068,7 +1087,7 @@ func _test_fauna_historic_cross_chunk_grazing() -> void:
 		if maxi(absi(local.x - source_edge_x), absi(local.y - best_local.y)) > radius:
 			continue
 		var cleared: Dictionary = source.call("record_plant_history_event", 0.0, idx,
-			PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
+			PlantEcologyScript.HISTORY_CLEAR, 0.0, false)
 		if bool(cleared.get("ok", false)):
 			source_events_added += 1
 
@@ -1090,7 +1109,7 @@ func _test_fauna_historic_cross_chunk_grazing() -> void:
 		if maxi(dx, absi(local.y - best_local.y)) > radius:
 			continue
 		var cleared: Dictionary = target.call("record_plant_history_event", 0.0, idx,
-			PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
+			PlantEcologyScript.HISTORY_CLEAR, 0.0, false)
 		if bool(cleared.get("ok", false)):
 			target_events_added += 1
 		target.plant_type[idx] = PlantTypesScript.NONE
@@ -1169,6 +1188,11 @@ func _test_fauna_historic_cross_chunk_grazing() -> void:
 	})
 	var rebase_stats: Dictionary = {
 		"chunks": 0,
+		"grown": 0,
+		"spreads": 0,
+		"slices": 0,
+		"backlog": 0,
+		"initialized": 0,
 		"history_slices": 0,
 		"history_view_created": 0,
 		"history_budget_deferred": 0,
@@ -1224,6 +1248,13 @@ func _test_fauna_historic_cross_chunk_grazing() -> void:
 	target.set("plant_history_next_sequence", saved_target_sequence)
 	target.set("ecology_dirty", saved_target_dirty)
 	target.set("modified", saved_target_modified)
+	for checkpoint_record_v in saved_checkpoint_records.values():
+		var checkpoint_record: Dictionary = checkpoint_record_v as Dictionary
+		var checkpoint_data: Object = checkpoint_record.get("data", null) as Object
+		if checkpoint_data != null:
+			checkpoint_data.set(
+				"plant_history_checkpoint_time",
+				float(checkpoint_record.get("checkpoint", -1.0)))
 	(streamer.get("_fauna_history_by_chunk") as Dictionary).clear()
 	(streamer.get("_ecology_history_by_chunk") as Dictionary).clear()
 	if streamer.has_method("refresh_fauna_tile"):
