@@ -321,7 +321,10 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 	var stored_manifest: Variant = d.get("plant_history_archive_manifest", null)
 	if not _history_archive_manifests_match(stored_manifest, expected_history_manifest):
 		return {"ok": false, "error": "saved file has an invalid plant history archive manifest"}
-	var archive_check: Dictionary = _read_plant_history_archive_manifest(stored_manifest as Dictionary)
+	# Verify the archive one page at a time; load_world() is the only caller
+	# that materializes legacy event arrays.
+	var archive_check: Dictionary = _read_plant_history_archive_manifest(
+		stored_manifest as Dictionary, false)
 	if not bool(archive_check.get("ok", false)):
 		return {"ok": false, "error": "saved plant history archive does not verify: " + str(archive_check.get("error", ""))}
 	var archive_chunk_count: int = int(archive_check.get("chunk_count", -1))
@@ -652,7 +655,7 @@ func _read_plant_history_archive_manifest(
 			return {"ok": false, "error": "manifest chunk page metadata is invalid"}
 		var expected_count: int = int(count_v)
 		var pages: Array = pages_v as Array
-		var events: Array = [] if materialize_events else []
+		var events: Array = []
 		var decoded_event_count: int = 0
 		if expected_count == 0 and not pages.is_empty():
 			return {"ok": false, "error": "empty event journal has non-empty page list"}
