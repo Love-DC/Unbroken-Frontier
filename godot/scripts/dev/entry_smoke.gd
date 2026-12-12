@@ -46,16 +46,21 @@ var _report: Dictionary = {"checks": {}, "ok": false}
 
 func _ready() -> void:
 	var enabled: bool = false
+	var load_existing: bool = false
 	for arg in OS.get_cmdline_user_args():
 		var text: String = str(arg)
-		if text == "--uf-entry-smoke":
+		if text == "--uf-entry-smoke" or text == "--uf-entry-load-smoke":
 			enabled = true
+			load_existing = text == "--uf-entry-load-smoke"
 		elif text.begins_with("--uf-entry-shot-prefix="):
 			_shot_prefix = text.trim_prefix("--uf-entry-shot-prefix=")
 	if not enabled:
 		queue_free()
 		return
-	call_deferred("_run")
+	if load_existing:
+		call_deferred("_run_load")
+	else:
+		call_deferred("_run")
 
 
 func _run() -> void:
@@ -282,6 +287,71 @@ func _run() -> void:
 			expected_units])
 	_check("entry_exactly_one_plank", int(_plank_total()) == planks_before + 1,
 		"planks=%d before=%d" % [int(_plank_total()), planks_before])
+	var save_result: Dictionary = _controller.call("player_save") as Dictionary
+	_check("entry_save_commits_the_colony", bool(save_result.get("ok", false)),
+		JSON.stringify(save_result))
+	await _finish()
+
+
+## Second-process acceptance: the same default menu path must discover and
+## restore the save made by _run(), including the workshop and its stored plank.
+func _run_load() -> void:
+	await _wait_frames(5)
+	var menu: Node = get_tree().current_scene
+	_check("entry_load_boots_into_the_main_menu",
+		menu != null and menu.name == "MainMenu",
+		str(menu.name) if menu != null else "no scene")
+	if menu == null or menu.name != "MainMenu":
+		await _finish()
+		return
+	var button: Button = menu.get_node_or_null("%NewGameButton") as Button
+	_check("entry_load_menu_button_is_visible",
+		button != null and button.is_visible_in_tree(), str(button))
+	if button == null:
+		await _finish()
+		return
+	await _click_at(button.get_global_rect().get_center())
+	var arrived: bool = await _wait_until(func() -> bool:
+		var scene: Node = get_tree().current_scene
+		return scene != null and scene.name == "ColonyWorld", 900)
+	_check("entry_load_enters_the_colony_world", arrived,
+		str(get_tree().current_scene.name) if get_tree().current_scene != null else "no scene")
+	if not arrived:
+		await _finish()
+		return
+	_controller = get_tree().current_scene
+	await _wait_frames(60)
+	var loaded: Variant = _controller.get("session_autoload_result")
+	var autoload_ok: bool = loaded is Dictionary and bool((loaded as Dictionary).get("ok", false))
+	_check("entry_load_autoloads_the_saved_slot", autoload_ok,
+		JSON.stringify(loaded) if loaded is Dictionary else str(loaded))
+	if not autoload_ok:
+		await _finish()
+		return
+	var workshop_found: bool = false
+	var workshop_complete: bool = false
+	var storage_found: bool = false
+	for id_v in (_controller.call("building_ids") as Array):
+		var id: String = str(id_v)
+		var record: Dictionary = _controller.call("building_record", id) as Dictionary
+		var type_id: String = str(record.get("type", ""))
+		if type_id == BuildingTypesScript.TYPE_WOOD_WORKSHOP:
+			workshop_found = true
+			workshop_complete = bool(_controller.call("is_building_complete", id))
+		elif type_id == BuildingTypesScript.TYPE_WOOD_STORAGE:
+			storage_found = true
+	_check("entry_load_restores_completed_workshop",
+		workshop_found and workshop_complete,
+		"found=%s complete=%s" % [str(workshop_found), str(workshop_complete)])
+	_check("entry_load_restores_wood_storage", storage_found, str(_controller.call("building_ids")))
+	var colony: Object = _controller.call("colony_object")
+	var stored_planks: int = int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_PLANK))
+	_check("entry_load_restores_produced_plank_in_storage", stored_planks == 1,
+		"stored_planks=%d" % stored_planks)
+	var restored_time: float = float((loaded as Dictionary).get("world_time", 0.0))
+	_check("entry_load_restores_world_time", restored_time > 0.0,
+		"world_time=%.6f" % restored_time)
+	await _shot("09_saved_colony_after_new_process_load")
 	await _finish()
 
 
