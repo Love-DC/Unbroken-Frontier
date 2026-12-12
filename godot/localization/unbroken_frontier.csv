@@ -308,3 +308,4 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Finished bench: select a colonist, then %s starts research; %s demolishes","研究台已完工：先选择殖民者，再按 %s 开始研究；%s 拆除建筑","研究台已完工：先選擇殖民者，再按 %s 開始研究；%s 拆除建築","Établi terminé : sélectionnez un colon, puis appuyez sur %s pour rechercher ; %s démolit le bâtiment"
 "Finished bench: %s starts the next research; %s demolishes","研究台已完工：按 %s 开始下一项研究；%s 拆除建筑","研究台已完工：按 %s 開始下一項研究；%s 拆除建築","Établi terminé : %s lance la prochaine recherche ; %s démolit le bâtiment"
 "Unbound","未绑定","未綁定","Non attribué"
+"%s > %s   [1..%d]  Tab: category  %s: close","%s > %s   [1..%d]  Tab: category  %s: close","%s > %s   [1..%d]  Tab：切换类别  %s：关闭","%s > %s   [1..%d]  Tab：切換類別  %s：關閉","%s > %s   [1..%d]  Tab : catégorie  %s : fermer"
