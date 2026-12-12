@@ -239,6 +239,11 @@ func _run_input_map_checks() -> void:
 	_check("inputmap_guide_shows_remapped_build_key",
 		PlayerTextScript.guide_detail(4).contains("K"),
 		"first-entry guide reads the current binding")
+	InputMap.action_erase_events("open_architect")
+	_check("inputmap_help_marks_empty_binding_unbound",
+		"Unbound: Architect menu" in "\n".join(PackedStringArray(PlayerTextScript.help_lines())),
+		"help does not advertise a stale default after the keyboard binding is removed")
+	InputMap.action_add_event("open_architect", _input_test_key(KEY_K, false))
 	_controller.call("_unhandled_input", remapped_build)
 	var architect: Object = _controller.get("architect") as Object
 	_check("inputmap_remapped_build_key_opens_architect",
