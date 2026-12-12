@@ -1655,6 +1655,16 @@ func _test_plant_history_archive_pages() -> void:
 	var chunk_manifest: Dictionary = archive_chunks.get(str(data.key), {}) as Dictionary
 	var page_files: Array = chunk_manifest.get("pages", []) as Array
 	var saved_event_count: int = int(chunk_manifest.get("count", -1))
+	var save_probe: Object = WorldSaveScript.new(SLOT_MAIN)
+	var count_only: Dictionary = save_probe.call(
+		"_read_plant_history_archive_manifest", archive_manifest, false)
+	_check("history_archive_count_only_validation",
+		bool(count_only.get("ok", false))
+			and int(count_only.get("chunk_count", -1)) == archive_chunks.size()
+			and (count_only.get("records", {}) as Dictionary).is_empty(),
+		"ok=%s chunks=%s materialized_records=%d" % [
+			str(count_only.get("ok", false)), str(count_only.get("chunk_count", -1)),
+			(count_only.get("records", {}) as Dictionary).size()])
 	_check("history_archive_root_marker",
 		int(root.get("plant_history_archive_version", -1)) == 2
 			and int(archive_manifest.get("version", -1)) == 2
