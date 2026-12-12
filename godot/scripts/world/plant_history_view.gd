@@ -284,6 +284,13 @@ func record_event(coord: Vector2i, event: Dictionary) -> bool:
 		return true
 	if shared_event_index < 0 and sequence <= maximum_sequence:
 		return true
+	if shared_event_index < 0 and source_v != null:
+		# A direct test/legacy caller may notify a view without first appending
+		# to the authoritative ChunkData journal. Keep that event view-local;
+		# production owner notifications are present in the shared source already.
+		_event_source_by_chunk.erase(key)
+		events = events.duplicate(true)
+		_events_by_chunk[key] = events
 	var cursor: int = int(_event_cursor_by_chunk.get(key, 0))
 	var insert_at: int = events.size()
 	if shared_event_index >= 0:

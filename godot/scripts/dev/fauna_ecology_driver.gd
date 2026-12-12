@@ -1234,7 +1234,7 @@ func _test_history_views_share_owner_journal() -> void:
 	if cell < 0:
 		_check("history_views_shared_fixture_has_plant", false, str(coord))
 		return
-	for event_time in [5.0, 10.0]:
+	for event_time in [10.0, 5.0]:
 		var recorded: Dictionary = owner.call("record_plant_history_event",
 			event_time, cell, PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
 		if not bool(recorded.get("ok", false)):
@@ -1249,8 +1249,10 @@ func _test_history_views_share_owner_journal() -> void:
 	var first_events: Array = (first.get("_events_by_chunk") as Dictionary).get(key, []) as Array
 	var second_events: Array = (second.get("_events_by_chunk") as Dictionary).get(key, []) as Array
 	_check("history_views_start_with_shared_sorted_journal",
-		first_events.size() == 2 and second_events.size() == 2,
-		"first=%d second=%d" % [first_events.size(), second_events.size()])
+		first_events.size() == 2 and second_events.size() == 2
+			and int((first_events[0] as Dictionary).get("sequence", 0)) == 2
+			and int((first_events[1] as Dictionary).get("sequence", 0)) == 1,
+		"first=%s second=%s" % [str(first_events), str(second_events)])
 	var added: Dictionary = owner.call("record_plant_history_event",
 		15.0, cell, PlantEcologyScript.HISTORY_CLEAR, 0.0, true)
 	if not bool(added.get("ok", false)):

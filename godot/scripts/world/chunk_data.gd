@@ -983,6 +983,7 @@ func plant_history_events_in_time_order() -> Array[Dictionary]:
 			return delegated as Array[Dictionary]
 	if not _plant_history_events_by_time_dirty \
 			and _plant_history_events_by_time_count == plant_history_events.size() \
+			and _plant_history_events_by_time.size() == plant_history_events.size() \
 			and _plant_history_events_by_time_sequence == plant_history_next_sequence:
 		return _plant_history_events_by_time
 	_plant_history_events_by_time.clear()
@@ -1056,6 +1057,10 @@ func record_plant_history_event(
 		return {"ok": false, "reason": "plant removal amount must be positive"}
 	if kind > 2 and not is_equal_approx(amount, 0.0):
 		return {"ok": false, "reason": "non-removal event cannot carry an amount"}
+	var event_cache_current: bool = not _plant_history_events_by_time_dirty \
+		and _plant_history_events_by_time_count == plant_history_events.size() \
+		and _plant_history_events_by_time.size() == plant_history_events.size() \
+		and _plant_history_events_by_time_sequence == plant_history_next_sequence
 	plant_history_next_sequence += 1
 	var event: Dictionary = {
 		"time": at_time,
@@ -1068,7 +1073,18 @@ func record_plant_history_event(
 		"projection_applied": projection_applied,
 	}
 	plant_history_events.append(event)
-	_plant_history_events_by_time_dirty = true
+	if event_cache_current and (_plant_history_events_by_time.is_empty() \
+			or not _plant_history_event_before(event,
+				_plant_history_events_by_time[_plant_history_events_by_time.size() - 1])):
+		# Most live mutations arrive in simulation-time order. Keep the shared
+		# index hot with an O(1) append instead of sorting the entire journal.
+		_plant_history_events_by_time.append(event)
+		_plant_history_events_by_time_count = plant_history_events.size()
+		_plant_history_events_by_time_sequence = plant_history_next_sequence
+	else:
+		# A fauna backlog can produce an earlier timestamp. Re-sort once on the
+		# next view access so every cursor sees the same chronological order.
+		_plant_history_events_by_time_dirty = true
 	ecology_dirty = true
 	return {"ok": true, "event": event.duplicate(true)}
 
