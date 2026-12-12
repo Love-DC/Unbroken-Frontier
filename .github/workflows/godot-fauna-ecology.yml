@@ -234,7 +234,23 @@ jobs:
           for shot in 01_main_menu 02_colony_world_from_menu 03_workshop_blueprint_placed 04_workshop_completed 05_production_context_menu 06_worker_carrying_log 07_plank_on_the_ground 08_plank_in_storage; do
             test -s "artifacts/issue82/entry/issue82_entry_${shot}.png"
           done
-          exit "$TEST_EXIT"
+          test "$TEST_EXIT" -eq 0
+
+          # Save in the first process, then launch a second Godot process from
+          # the same default main scene and verify auto-load restores the result.
+          set +e
+          timeout --verbose --signal=TERM --kill-after=15s 12m xvfb-run -a -s "-screen 0 1600x900x24" \
+            godot --path godot --resolution 1280x720 --rendering-method gl_compatibility -- \
+            --uf-entry-load-smoke \
+            --uf-entry-shot-prefix="$GITHUB_WORKSPACE/artifacts/issue82/entry/issue82_entry_" \
+            2>&1 | tee artifacts/issue82/entry/entry_load_smoke.log
+          LOAD_EXIT=${PIPESTATUS[0]}
+          set -e
+          cat artifacts/issue82/entry/entry_load_smoke.log
+          grep -F "[UF_SUITE_RESULT] suite=direct" artifacts/issue82/entry/entry_load_smoke.log
+          grep -F "failed=0 ok=true" artifacts/issue82/entry/entry_load_smoke.log
+          test -s "artifacts/issue82/entry/issue82_entry_09_saved_colony_after_new_process_load.png"
+          exit "$LOAD_EXIT"
 
       - name: Upload exact-HEAD fauna verification evidence
         if: always()
