@@ -334,8 +334,8 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 		return {"ok": false, "error": "saved file has an invalid plant history archive manifest"}
 	# Verify the archive one page at a time; load_world() is the only caller
 	# that materializes legacy event arrays.
-	var archive_check: Dictionary = _read_plant_history_archive_manifest(
-		stored_manifest as Dictionary, false)
+	var archive_check: Dictionary = _read_plant_history_archive_manifest_v3(
+		stored_manifest as Dictionary)
 	if not bool(archive_check.get("ok", false)):
 		return {"ok": false, "error": "saved plant history archive does not verify: " + str(archive_check.get("error", ""))}
 	var archive_chunk_count: int = int(archive_check.get("chunk_count", -1))
@@ -563,6 +563,12 @@ func _read_plant_history_page(file_name: String) -> Dictionary:
 ## Compare a JSON round-trip manifest by meaning rather than Variant
 ## numeric type: JSON decodes integer counters as floats, while the in-memory
 ## writer created them as ints. File names and page order remain exact.
+func _history_archive_number_matches(a: Variant, b: Variant) -> bool:
+	if not (a is int or a is float) or not (b is int or b is float):
+		return false
+	return is_equal_approx(float(a), float(b))
+
+
 func _history_archive_manifests_match(stored_v: Variant, expected: Dictionary) -> bool:
 	if not (stored_v is Dictionary):
 		return false
@@ -588,10 +594,7 @@ func _history_archive_manifests_match(stored_v: Variant, expected: Dictionary) -
 			return false
 		var stored_entry: Dictionary = stored_entry_v as Dictionary
 		var expected_entry: Dictionary = expected_entry_v as Dictionary
-		var stored_count: Variant = stored_entry.get("count", null)
-		var expected_count: Variant = expected_entry.get("count", null)
-		if not _is_version_number(stored_count) or not _is_version_number(expected_count) \
-				or int(stored_count) != int(expected_count):
+		if int(stored_entry.get("count", -1)) != int(expected_entry.get("count", -2)):
 			return false
 		var stored_pages_v: Variant = stored_entry.get("pages", null)
 		var expected_pages_v: Variant = expected_entry.get("pages", null)
@@ -602,15 +605,24 @@ func _history_archive_manifests_match(stored_v: Variant, expected: Dictionary) -
 		if stored_pages.size() != expected_pages.size():
 			return false
 		for page_index in expected_pages.size():
-			if str(stored_pages[page_index]) != str(expected_pages[page_index]):
+			var stored_page_v: Variant = stored_pages[page_index]
+			var expected_page_v: Variant = expected_pages[page_index]
+			if not (stored_page_v is Dictionary) or not (expected_page_v is Dictionary):
 				return false
+			var stored_page: Dictionary = stored_page_v as Dictionary
+			var expected_page: Dictionary = expected_page_v as Dictionary
+			if str(stored_page.get("file", "")) != str(expected_page.get("file", "")):
+				return false
+			if int(stored_page.get("count", -1)) != int(expected_page.get("count", -2)):
+				return false
+			for field in ["first_time", "last_time", "max_applied_time", "max_unapplied_time"]:
+				if not _history_archive_number_matches(stored_page.get(field, null), expected_page.get(field, null)):
+					return false
+			for field in ["first_sequence", "last_sequence"]:
+				if int(stored_page.get(field, -1)) != int(expected_page.get(field, -2)):
+					return false
 	return true
 
-
-## Write page-sized sidecar files. The manifest contains one filename per page;
-## all pages are committed before world.json switches to the new generation.
-## Merge the previous sorted archive with this save's pending journal. Only one
-## output page and the shared source's bounded input-page cache are resident.
 func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 	var generation: int = Time.get_ticks_usec()
 	var manifest: Dictionary = {"version": PLANT_HISTORY_ARCHIVE_VERSION, "chunks": {}}
