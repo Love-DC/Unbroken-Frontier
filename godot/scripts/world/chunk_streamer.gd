@@ -1857,21 +1857,17 @@ func _prepare_ecology_history(data: Object, target_cursor: float,
 
 func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float,
 		last_fauna_slice: float) -> bool:
-	# The plant and fauna schedulers have independent round-robin cursors. Fauna
-	# can therefore be ahead of a plant chunk as well as behind it. A replay view
-	# is needed in either case: prevent future leakage and fill missing plant slices.
+	# Plant and fauna have independent round-robin cursors. Include disk-backed
+	# neighbours as well as resident chunks so an unloaded saved projection can
+	# never be mistaken for a fresh generated baseline.
 	var required_plant_cursor: float = floor(
 		last_fauna_slice / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			var coord: Vector2i = data.coord + Vector2i(dx, dy)
-			var key: String = CoordsScript.chunk_key(coord)
-			var candidate_v: Variant = _active.get(key, null)
-			if candidate_v == null:
-				candidate_v = _cached.get(key, null)
-			if candidate_v == null:
+			var candidate: Object = _plant_history_source_for(coord)
+			if candidate == null:
 				continue
-			var candidate: Object = candidate_v as Object
 			if candidate.has_method("has_unapplied_plant_history_events") \
 					and bool(candidate.call("has_unapplied_plant_history_events")):
 				return true
@@ -1879,11 +1875,10 @@ func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float,
 			if plant_cursor > first_fauna_slice + 0.0001 \
 					or plant_cursor + 0.0001 < required_plant_cursor:
 				return true
-			for updated_v in candidate.plant_updated:
+			for updated_v in (candidate.get("plant_updated") as PackedFloat32Array):
 				if float(updated_v) > first_fauna_slice + 0.0001:
 					return true
 	return false
-
 
 func _prepare_fauna_history(data: Object, target_cursor: float,
 		_world_time: float = -1.0) -> Object:

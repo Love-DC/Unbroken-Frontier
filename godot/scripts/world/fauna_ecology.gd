@@ -284,6 +284,8 @@ static func ensure_initialized(data: Object, now: float, seed: int) -> int:
 	data.set("fauna_next_update", 0.0)
 	data.set("ecology_dirty", true)
 	return added
+
+
 static func cell_index(local: Vector2i) -> int:
 	if local.x < 0 or local.y < 0 or local.x >= CHUNK_SIZE or local.y >= CHUNK_SIZE:
 		return -1

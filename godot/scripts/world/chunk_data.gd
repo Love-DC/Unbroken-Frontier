@@ -974,6 +974,10 @@ func mark_plant_history_projection_applied(up_to_time: float = INF) -> void:
 
 
 ## Remove only events already incorporated into the authoritative plant arrays.
+## Append one temporal plant mutation. The record describes an operation, not a
+## second biomass inventory: history views replay it over the deterministic
+## plant baseline. `kind` is PlantEcology's event constant and amount is
+## used only by grazing/harvest.
 func record_plant_history_event(
 		at_time: float, cell_index: int, kind: int, amount: float = 0.0,
 		projection_applied: bool = true) -> Dictionary:
