@@ -30,6 +30,7 @@ const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
+const PlantHistoryArchiveSourceScript = preload("res://scripts/world/plant_history_archive_source.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
@@ -47,10 +48,10 @@ const V3_VERSION: int = 3
 ## Schema of the `item_stacks` payload, independent of the root version so a
 ## future stack-format change does not need to change the terrain generator.
 const ITEM_VERSION: int = 1
-## Temporal plant mutations are stored outside world.json in lossless compressed
-## pages. The page size bounds one serialized block; the full archive remains
-## available because an unobserved neighbour may later need t=0 replay.
-const PLANT_HISTORY_ARCHIVE_VERSION: int = 2
+## Temporal plant mutations live in chronological compressed pages. The save
+## slot owns one bounded decoded-page cache shared by all replay views.
+const PLANT_HISTORY_ARCHIVE_VERSION: int = 3
+const PLANT_HISTORY_ARCHIVE_V2_VERSION: int = 2
 const PLANT_HISTORY_ARCHIVE_LEGACY_VERSION: int = 1
 const PLANT_HISTORY_PAGE_EVENTS: int = 8192
 const PLANT_HISTORY_ARCHIVE_PREFIX: String = "plant_history_"
@@ -80,9 +81,11 @@ var _last_save_ok: bool = false
 var _last_save_error: String = ""
 var _last_save_path: String = ""
 var _last_saved_chunks: int = 0
+var _plant_history_archive_source: Object = null
 
 func _init(slot_: String = "default") -> void:
 	slot = slot_
+	_plant_history_archive_source = PlantHistoryArchiveSourceScript.new(slot_dir())
 
 func slot_dir() -> String:
 	return "%s%s" % [SAVE_ROOT, slot]
@@ -104,6 +107,8 @@ func save_modified_chunk(data: Object) -> bool:
 	var key: String = str(data.key)
 	if key == "":
 		return false
+	if data.has_method("set_plant_history_archive_source"):
+		data.call("set_plant_history_archive_source", _plant_history_archive_source, key)
 	_modified[key] = data
 	return true
 
@@ -260,10 +265,16 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		_remove_plant_history_pages(history_archive_files)
 		return _fail("cannot replace %s (rename error %d)" % [final_path, rename_error])
 
-	# Disk state confirmed: only now is it safe to drop the dirty flags. The
-	# objects stay in _modified, so repeated saves still include them.
-	for key in _modified.keys():
-		(_modified[key] as Object).call("mark_persisted")
+	# Disk state confirmed. Swap the shared page source before clearing pending
+	# arrays so existing views can remap their cursors without losing events.
+	if not _plant_history_archive_source.call("replace_manifest", history_archive_manifest):
+		return _fail("committed plant history manifest could not replace the in-memory source")
+	for key_v in _modified.keys():
+		var chunk_key: String = str(key_v)
+		var chunk: Object = _modified[key_v] as Object
+		if chunk.has_method("commit_plant_history_archive"):
+			chunk.call("commit_plant_history_archive", _plant_history_archive_source, chunk_key)
+		chunk.call("mark_persisted")
 	if colony_state != null:
 		colony_state.set("modified", false)
 	_prune_plant_history_archives(history_archive_files)
