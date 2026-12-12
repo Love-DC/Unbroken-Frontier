@@ -37,6 +37,15 @@ var _events_by_chunk: Dictionary = {}
 ## Default production views point at the ChunkData-owned sorted event array.
 ## Non-default filtered views retain their private filtered suffix instead.
 var _event_source_by_chunk: Dictionary = {}
+## Archived history is fetched lazily from the slot-level source. Each view keeps
+## only one integer cursor per chunk; decoded pages live in the shared bounded LRU.
+var _archive_source_by_chunk: Dictionary = {}
+var _chunk_archive_key_by_chunk: Dictionary = {}
+var _archive_cursor_by_chunk: Dictionary = {}
+var _archive_generation_by_chunk: Dictionary = {}
+var _archive_min_index_by_chunk: Dictionary = {}
+var _last_event_key_by_chunk: Dictionary = {}
+var _include_applied_events_by_chunk: Dictionary = {}
 var _applied_event_sequences: Dictionary = {}
 ## Sequence membership and replay cursors keep history ingestion/replay linear in
 ## newly reached events instead of rescanning the full journal on every query.
@@ -88,9 +97,30 @@ func add_chunk(data: Object, start_time: float = 0.0,
 	var ordered_source_v: Variant = null
 	if data.has_method("plant_history_events_in_time_order"):
 		ordered_source_v = data.call("plant_history_events_in_time_order")
+	var archive_source: Object = data.get("_plant_history_archive_source") as Object
+	if archive_source != null and archive_source.has_method("event_count"):
+		_archive_source_by_chunk[key] = archive_source
+		_chunk_archive_key_by_chunk[key] = str(data.get("_plant_history_archive_key"))
+		var minimum_index: int = 0
+		if start_time > 0.0001 and include_applied_events 				and archive_source.has_method("lower_bound_time"):
+			minimum_index = int(archive_source.call(
+				"lower_bound_time", str(data.get("_plant_history_archive_key")), start_time))
+		_archive_cursor_by_chunk[key] = minimum_index
+		_archive_min_index_by_chunk[key] = minimum_index
+		_archive_generation_by_chunk[key] = int(archive_source.call("generation"))
+		_last_event_key_by_chunk[key] = {}
+		_include_applied_events_by_chunk[key] = include_applied_events
+	else:
+		_archive_source_by_chunk.erase(key)
+		_chunk_archive_key_by_chunk.erase(key)
+		_archive_cursor_by_chunk[key] = 0
+		_archive_min_index_by_chunk[key] = 0
+		_archive_generation_by_chunk[key] = -1
+		_last_event_key_by_chunk[key] = {}
+		_include_applied_events_by_chunk[key] = include_applied_events
 	if ordered_source_v is Array and start_time <= 0.0001 and include_applied_events:
-		# The normal t=0 history path can share the owner cache directly. The
-		# dictionaries and containing Array are not copied per replay view.
+		# Only post-save pending events are shared. Older history is in the
+		# source's paged archive and never becomes a per-view event Array.
 		events = ordered_source_v as Array[Dictionary]
 		_event_source_by_chunk[key] = data
 	else:
@@ -363,27 +393,74 @@ func _apply_one_event(data: Object, event: Dictionary) -> bool:
 	return true
 
 
+func _sync_archive_generation(key: String) -> void:
+	var source: Object = _archive_source_by_chunk.get(key, null) as Object
+	if source == null or not source.has_method("generation"):
+		return
+	var generation: int = int(source.call("generation"))
+	if generation == int(_archive_generation_by_chunk.get(key, generation)):
+		return
+	var minimum_index: int = int(_archive_min_index_by_chunk.get(key, 0))
+	var last_key: Dictionary = _last_event_key_by_chunk.get(key, {}) as Dictionary
+	var next_index: int = minimum_index
+	if not last_key.is_empty() and source.has_method("upper_bound"):
+		next_index = maxi(minimum_index, int(source.call(
+			"upper_bound", str(_chunk_archive_key_by_chunk.get(key, "")),
+			float(last_key.get("time", 0.0)), int(last_key.get("sequence", 0)))) )
+	_archive_cursor_by_chunk[key] = next_index
+	_event_cursor_by_chunk[key] = 0
+	_archive_generation_by_chunk[key] = generation
+	_applied_event_sequences[key] = {}
+
+
 func _apply_events_up_to(key: String, data: Object, time: float, include_equal: bool) -> void:
+	_sync_archive_generation(key)
 	var events: Array = _events_by_chunk.get(key, []) as Array
-	var cursor: int = int(_event_cursor_by_chunk.get(key, 0))
-	while cursor < events.size():
-		var event: Dictionary = events[cursor] as Dictionary
+	var pending_cursor: int = int(_event_cursor_by_chunk.get(key, 0))
+	var archive_source: Object = _archive_source_by_chunk.get(key, null) as Object
+	var archive_cursor: int = int(_archive_cursor_by_chunk.get(key, 0))
+	var archive_key: String = str(data.get("_plant_history_archive_key"))
+	while true:
+		var pending_event: Dictionary = {}
+		if pending_cursor < events.size():
+			pending_event = events[pending_cursor] as Dictionary
+		var archived_event: Dictionary = {}
+		if archive_source != null and archive_source.has_method("event_at") \
+				and archive_cursor < int(archive_source.call("event_count", archive_key)):
+			archived_event = archive_source.call("event_at", archive_key, archive_cursor,
+				float(data.get("plant_history_checkpoint_time"))) as Dictionary
+		var use_archive: bool = not archived_event.is_empty() and (
+			pending_event.is_empty() or _event_before(archived_event, pending_event))
+		var event: Dictionary = archived_event if use_archive else pending_event
+		if event.is_empty():
+			break
 		var event_time: float = float(event.get("time", 0.0))
 		if event_time > time + 0.0001:
 			break
 		if not include_equal and event_time >= time - 0.0001:
-			# Events at this exact spread boundary belong after the spread. Since
-			# the journal is ordered, every remaining event at this time is deferred.
+			# Events at this exact spread boundary belong after the spread.
 			break
+		if not bool(_include_applied_events_by_chunk.get(key, true)) \
+				and bool(event.get("projection_applied", true)):
+			if use_archive:
+				archive_cursor += 1
+			else:
+				pending_cursor += 1
+			_last_event_key_by_chunk[key] = {
+				"time": event_time, "sequence": int(event.get("sequence", 0))}
+			continue
 		if not _apply_one_event(data, event):
 			break
-		# Immediate events are marked before the replay cursor reaches them.
-		# Once the cursor has crossed an event, the cursor itself guarantees it
-		# cannot be applied twice, so release the temporary duplicate marker.
 		var applied: Dictionary = _applied_event_sequences.get(key, {}) as Dictionary
 		applied.erase(int(event.get("sequence", -1)))
-		cursor += 1
-	_event_cursor_by_chunk[key] = cursor
+		if use_archive:
+			archive_cursor += 1
+		else:
+			pending_cursor += 1
+		_last_event_key_by_chunk[key] = {
+			"time": event_time, "sequence": int(event.get("sequence", 0))}
+	_event_cursor_by_chunk[key] = pending_cursor
+	_archive_cursor_by_chunk[key] = archive_cursor
 
 
 func _baseline_cell_at(world_tile: Vector2i, _at_time: float) -> Dictionary:
