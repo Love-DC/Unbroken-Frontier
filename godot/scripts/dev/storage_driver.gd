@@ -100,6 +100,40 @@ func _run_config_and_ledger_checks() -> void:
 	_check("capacity_counts_units",
 		BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STORAGE) >= 60
 		and BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STORAGE) <= 255)
+	_check("storehouse_is_placeable_storage",
+		BuildingTypesScript.is_placeable(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+		and BuildingTypesScript.is_storage_type(BuildingTypesScript.TYPE_WOOD_STOREHOUSE))
+	_check("storehouse_capacity_is_better_per_tile",
+		BuildingTypesScript.footprint(BuildingTypesScript.TYPE_WOOD_STOREHOUSE) == Vector2i(2, 1)
+		and BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STOREHOUSE) == 200
+		and BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STOREHOUSE) / 2
+			> BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STORAGE))
+	_check("storehouse_bill_is_four_planks",
+		int(BuildingTypesScript.build_materials(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+			.get(ItemTypesScript.ID_WOOD_PLANK, 0)) == 4)
+	_check("storehouse_accepts_logs_and_planks",
+		BuildingTypesScript.storage_accepted_items(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+			== [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK])
+	var storehouse_colony: Object = ColonyStateScript.new()
+	var storehouse_placed: Dictionary = storehouse_colony.call("place_building",
+		BuildingTypesScript.TYPE_WOOD_STOREHOUSE, SITE + Vector2i(4, 0))
+	var storehouse_id: String = str(storehouse_placed.get("id", ""))
+	_check("storehouse_ledger_created",
+		bool(storehouse_placed.get("ok", false))
+		and bool(storehouse_colony.call("is_storage_building", storehouse_id)))
+	var storehouse_stocked: Dictionary = storehouse_colony.call("add_storage",
+		storehouse_id, ItemTypesScript.ID_WOOD_PLANK, 3)
+	_check("storehouse_accepts_planks",
+		bool(storehouse_stocked.get("ok", false))
+		and int(storehouse_colony.call("storage_total", storehouse_id, ItemTypesScript.ID_WOOD_PLANK)) == 3)
+	var storehouse_payload: Dictionary = storehouse_colony.call("serialize")
+	var storehouse_probe: Object = ColonyStateScript.new()
+	_check("storehouse_uses_existing_save_schema",
+		bool(storehouse_probe.call("deserialize", storehouse_payload)),
+		str(storehouse_probe.get("last_error")))
+	_check("storehouse_plank_inventory_roundtrips",
+		int(storehouse_probe.call("storage_total", storehouse_id, ItemTypesScript.ID_WOOD_PLANK)) == 3
+		and int(storehouse_probe.call("storage_capacity", storehouse_id)) == 200)
 
 	var colony: Object = ColonyStateScript.new()
 	var placed: Dictionary = colony.call("place_building",
