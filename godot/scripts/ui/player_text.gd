@@ -37,6 +37,8 @@ const TECH_NAMES: Dictionary = {
 	"deep_drilling": "Deep Drilling",
 	"ground_penetrating_scanner": "Ground-Penetrating Scanner",
 }
+const InputEventHelperScript = preload("res://addons/maaacks_game_template/base/nodes/utilities/input_helper.gd")
+
 
 ## Substrings that only ever belong to the developer panel. A player HUD is not
 ## allowed to contain any of them; the phase-3 test asserts exactly that instead
@@ -69,6 +71,38 @@ const GUIDE_STEPS: Array = [
 ## The single translation lookup. Keep all keys in unbroken_frontier.csv.
 static func _t(key: String) -> String:
 	return TranslationServer.translate(key)
+
+## Read the current keyboard bindings from InputMap. The same helper feeds both
+## the help panel and contextual hints, so a remapped key is never advertised as
+## its old default. Non-keyboard bindings remain visible in the Controls screen.
+static func _shortcut(action_name: StringName, fallback: String) -> String:
+	if not InputMap.has_action(action_name):
+		return fallback
+	var labels: Array[String] = []
+	for event_v in InputMap.action_get_events(action_name):
+		var event: InputEvent = event_v as InputEvent
+		if not (event is InputEventKey):
+			continue
+		var label: String = InputEventHelperScript.get_text(event)
+		if not label.is_empty() and not labels.has(label):
+			labels.append(label)
+	return " / ".join(labels) if not labels.is_empty() else fallback
+
+
+static func _digit_range_hint(first: int, last: int) -> String:
+	var labels: Array[String] = []
+	for digit in range(first, last + 1):
+		labels.append(_shortcut(StringName("digit_%d" % digit), str(digit)))
+	return " / ".join(labels)
+
+
+static func _camera_pan_hint() -> String:
+	return "%s / %s / %s / %s / arrow keys" % [
+		_shortcut("move_forward", "W"),
+		_shortcut("move_left", "A"),
+		_shortcut("move_backward", "S"),
+		_shortcut("move_right", "D"),
+	]
 
 
 static func building_name(type_id: String) -> String:
@@ -317,6 +351,19 @@ static func guide_title(index: int) -> String:
 static func guide_detail(index: int) -> String:
 	if index < 0 or index >= GUIDE_STEPS.size():
 		return ""
+	match index:
+		1:
+			return _t("Move the camera with %s to pan (arrow keys also work); the wheel zooms. Right click open ground to move the selected colonist.") % _camera_pan_hint()
+		3:
+			var digits: String = _digit_range_hint(0, 4)
+			return _t("%s sets mining priority; Shift+%s sets research priority. %s and %s toggle hauling and construction for the selected colonist.") % [
+				digits, digits, _shortcut("toggle_selected_hauling", "H"),
+				_shortcut("toggle_selected_construction", "C")]
+		4:
+			return _t("Press %s, pick a building with %s or Enter, then left click a legal tile. The panel explains a blocked spot.") % [
+				_shortcut("open_architect", "B"), _digit_range_hint(1, 9)]
+		6:
+			return _t("With a finished bench under the cursor, press %s to start the next available research.") % _shortcut("start_research", "R")
 	return _t(str((GUIDE_STEPS[index] as Dictionary).get("detail", "")))
 
 
@@ -330,27 +377,31 @@ static func guide_action(index: int) -> String:
 ## branch in ColonyExploration._unhandled_input(); in particular, right-clicking
 ## a tree is NOT a chop command.
 static func help_lines() -> Array:
-	var keys: Array = [
-		"LMB: inspect object / select a colonist",
-		"RMB: open context actions on objects; right click open ground to move",
-		"B: Architect menu - 1-9 pick, Tab category, Enter choose",
-		"X: demolish the building under the cursor",
-		"R: next research at the bench under the cursor",
-		"0-4: mining priority; Shift+0-4: research priority",
-		"H / C: toggle hauling / construction for the selected colonist",
-		"P: colonist roster and shared work identities",
-		"G: drop the carried stack at the colonist's tile",
-		"F: focus the selected colonist once",
-		"WASD / arrows: pan; middle drag: pan; wheel: zoom",
-		"F5 / F9: save / reload the current slot",
-		"Esc: open the pause menu",
-		"F1: show or hide this help",
-		"Enter in help: reopen the first-entry guide",
+	var digits: String = _digit_range_hint(1, 9)
+	var priorities: String = _digit_range_hint(0, 4)
+	return [
+		_t("LMB: inspect object / select a colonist"),
+		_t("RMB: open context actions on objects; right click open ground to move"),
+		_t("%s: Architect menu - %s pick, Tab category, Enter choose") % [
+			_shortcut("open_architect", "B"), digits],
+		_t("%s: demolish the building under the cursor") % _shortcut("demolish_building", "X"),
+		_t("%s: next research at the bench under the cursor") % _shortcut("start_research", "R"),
+		_t("%s: mining priority; Shift+%s: research priority") % [priorities, priorities],
+		_t("%s / %s: toggle hauling / construction for the selected colonist") % [
+			_shortcut("toggle_selected_hauling", "H"),
+			_shortcut("toggle_selected_construction", "C")],
+		_t("%s: colonist roster and shared work identities") % _shortcut("toggle_colonist_roster", "P"),
+		_t("%s: drop the carried stack at the colonist's tile") % _shortcut("drop_carried_stack", "G"),
+		_t("%s: focus the selected colonist once") % _shortcut("focus_selected_colonist", "F"),
+		_t("%s: pan up; %s: pan left; %s: pan down; %s: pan right; arrow keys also pan; middle drag pans; wheel zooms") % [
+			_shortcut("move_forward", "W"), _shortcut("move_left", "A"),
+			_shortcut("move_backward", "S"), _shortcut("move_right", "D")],
+		_t("%s: save / %s: reload the current slot") % [
+			_shortcut("save_world", "F5"), _shortcut("load_world", "F9")],
+		_t("Esc: open the pause menu"),
+		_t("%s: show or hide this help") % _shortcut("toggle_controls_help", "F1"),
+		_t("Enter in help: reopen the first-entry guide"),
 	]
-	var lines: Array = []
-	for key in keys:
-		lines.append(_t(str(key)))
-	return lines
 
 
 ## Contextual mouse hint, built from the controller's visibility gates. The
@@ -358,9 +409,9 @@ static func help_lines() -> Array:
 ## tile can never leak a resource, pile, tree or building into this line.
 static func context_hint(ctx: Dictionary) -> String:
 	if bool(ctx.get("placing", false)):
-		return _t("Placing: left click place, right click / Esc back, B close")
+		return _t("Placing: left click place, right click / Esc back, %s close") % _shortcut("open_architect", "B")
 	if bool(ctx.get("architect_menu", false)):
-		return _t("Architect menu: 1-9 pick, Tab category, Enter choose, B/Esc close")
+		return _t("Architect menu: %s pick, Tab category, Enter choose, %s/Esc close") % [_digit_range_hint(1, 9), _shortcut("open_architect", "B")]
 	var selected: bool = bool(ctx.get("selected", false))
 	if not selected:
 		# Building facts do not depend on a colonist: X demolishes with nothing
@@ -368,7 +419,7 @@ static func context_hint(ctx: Dictionary) -> String:
 		if bool(ctx.get("bench", false)):
 			return _bench_hint(ctx, false)
 		if bool(ctx.get("building", false)):
-			return _t("X demolishes the building under the cursor")
+			return _t("%s demolishes the building under the cursor") % _shortcut("demolish_building", "X")
 		return _t("No colonist selected - left click one first")
 	if bool(ctx.get("ore", false)):
 		return _t("Right click visible ore, then choose Mine")
@@ -377,13 +428,13 @@ static func context_hint(ctx: Dictionary) -> String:
 	if bool(ctx.get("bench", false)):
 		return _bench_hint(ctx, true)
 	if bool(ctx.get("building", false)):
-		return _t("X demolishes the building under the cursor")
+		return _t("%s demolishes the building under the cursor") % _shortcut("demolish_building", "X")
 	if bool(ctx.get("tree", false)):
 		# Chopping is automatic; never promise that RMB fells a tree.
 		return _t("Trees are felled automatically by the chopping work")
 	if bool(ctx.get("walkable", false)):
 		return _t("Right click open ground to move the selected colonist")
-	return _t("B build   F5 save   F1 help")
+	return _t("%s build   %s save   %s help") % [_shortcut("open_architect", "B"), _shortcut("save_world", "F5"), _shortcut("toggle_controls_help", "F1")]
 
 
 ## A bench hint describes what command_selected_research() will really accept:
@@ -392,12 +443,12 @@ static func context_hint(ctx: Dictionary) -> String:
 ## VISIBLE gate, never from a guess here.
 static func _bench_hint(ctx: Dictionary, selected: bool) -> String:
 	if not bool(ctx.get("bench_complete", false)):
-		return _t("Bench under construction: wait until it is finished before research; X demolishes")
+		return _t("Bench under construction: wait until it is finished before research; %s demolishes") % _shortcut("demolish_building", "X")
 	if not bool(ctx.get("research_available", false)):
-		return _t("Finished bench: all research is done; X demolishes")
+		return _t("Finished bench: all research is done; %s demolishes") % _shortcut("demolish_building", "X")
 	if not selected:
-		return _t("Finished bench: select a colonist, then R starts research; X demolishes")
-	return _t("Finished bench: R starts the next research; X demolishes")
+		return _t("Finished bench: select a colonist, then %s starts research; %s demolishes") % [_shortcut("start_research", "R"), _shortcut("demolish_building", "X")]
+	return _t("Finished bench: %s starts the next research; %s demolishes") % [_shortcut("start_research", "R"), _shortcut("demolish_building", "X")]
 
 
 ## UX-01 inspection panel. The controller supplies a read-only projection; this
