@@ -254,6 +254,9 @@ func _run_input_map_checks() -> void:
 	_check("inputmap_remapped_build_key_opens_architect",
 		architect != null and bool(architect.call("active")),
 		"the real controller handler accepts K")
+	var architect_status: String = str(architect.call("status_text")) if architect != null else ""
+	_check("inputmap_architect_status_shows_remapped_close_key",
+		architect_status.contains("K: close"), architect_status)
 	if architect != null and bool(architect.call("active")):
 		architect.call("close")
 	InputMap.action_erase_events("open_architect")
