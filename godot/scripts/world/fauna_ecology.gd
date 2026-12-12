@@ -743,7 +743,8 @@ static func _step_breeding(data: Object, animal: Dictionary, slice_time: float, 
 	if _local_food(data, pos, species, ctx, slice_time) < TypesScript.birth_food_min(species):
 		_end_cycle(data, animal, slice_time, stats, "food")
 		return
-	var birth_cell: Vector2i = _birth_cell(data, pos, slice_index_of(slice_time), slice_time, seed, animal)
+	var birth_cell: Vector2i = _birth_cell(
+		data, pos, slice_index_of(slice_time), slice_time, seed, animal, ctx)
 	if birth_cell == Vector2i(-1000000, -1000000):
 		_end_cycle(data, animal, slice_time, stats, "site")
 		return
@@ -1150,7 +1151,8 @@ static func _graze(data: Object, world_tile: Vector2i, species: int, slice_time:
 ## A legal birth site: inside the owner chunk, uncorrupted, habitable, free of
 ## another individual, and near the mother. The scan order is fixed, so the same
 ## state always yields the same cell.
-static func _birth_cell(data: Object, mother_pos: Vector2i, slice_index: int, slice_time: float, seed: int, mother: Dictionary) -> Vector2i:
+static func _birth_cell(data: Object, mother_pos: Vector2i, slice_index: int,
+		slice_time: float, seed: int, mother: Dictionary, ctx: Dictionary) -> Vector2i:
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var local: Vector2i = Vector2i(mother_pos.x - origin.x, mother_pos.y - origin.y)
 	var radius: int = TypesScript.birth_radius(TypesScript.HERBIVORE)
@@ -1169,11 +1171,13 @@ static func _birth_cell(data: Object, mother_pos: Vector2i, slice_index: int, sl
 		var idx: int = int(entry[3])
 		var cell := Vector2i(local.x + int(entry[2]), local.y + int(entry[1]))
 		var terrain: int = int(data.tiles[idx])
-		if int(data.corruption[idx]) != 0:
-			continue
 		if not TypesScript.terrain_habitable(TypesScript.HERBIVORE, terrain):
 			continue
-		if _occupied(data, Vector2i(origin.x + cell.x, origin.y + cell.y), str(mother.get("id", "")), slice_time):
+		var world_tile: Vector2i = Vector2i(origin.x + cell.x, origin.y + cell.y)
+		var plant_state: Dictionary = _plant_at(data, ctx, world_tile, slice_time)
+		if plant_state.is_empty() or bool(plant_state.get("corrupted", false)):
+			continue
+		if _occupied(data, world_tile, str(mother.get("id", "")), slice_time):
 			continue
 		return Vector2i(origin.x + cell.x, origin.y + cell.y)
 	return Vector2i(-1000000, -1000000)

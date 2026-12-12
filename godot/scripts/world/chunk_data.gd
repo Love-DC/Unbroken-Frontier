@@ -964,6 +964,18 @@ func has_unapplied_plant_history_events() -> bool:
 	return false
 
 
+## True when the live plant arrays already include an event later than a
+## historical fauna query. Such a projection must not answer that earlier slice.
+func has_applied_plant_history_event_after(at_time: float) -> bool:
+	if not is_finite(at_time) or at_time < 0.0:
+		return false
+	for event in plant_history_events:
+		if bool(event.get("projection_applied", true)) \
+				and float(event.get("time", 0.0)) > at_time + 0.0001:
+			return true
+	return false
+
+
 func mark_plant_history_projection_applied(up_to_time: float = INF) -> void:
 	if not is_finite(up_to_time) and up_to_time != INF:
 		return

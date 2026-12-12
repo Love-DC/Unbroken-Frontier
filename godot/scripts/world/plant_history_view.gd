@@ -353,8 +353,9 @@ func _baseline_cell_at(world_tile: Vector2i, _at_time: float) -> Dictionary:
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	var species: int = int(baseline.plant_type[idx])
-	if species == TypesScript.NONE or int(baseline.corruption[idx]) != 0:
-		return _empty_cell()
+	var corrupted: bool = int(baseline.corruption[idx]) != 0
+	if species == TypesScript.NONE or corrupted:
+		return {"species": TypesScript.NONE, "biomass": 0.0, "corrupted": corrupted}
 	# A chunk outside this view has not entered simulation; return its generated
 	# baseline without adding invisible growth from world time zero.
 	return {"species": species, "biomass": float(baseline.plant_biomass[idx]), "corrupted": false}
@@ -364,7 +365,7 @@ func _cell_of_at_time(chunk: Object, idx: int, at_time: float) -> Dictionary:
 	var species: int = int(chunk.plant_type[idx])
 	var corrupted: bool = int(chunk.corruption[idx]) != 0
 	if species == TypesScript.NONE or corrupted:
-		return _empty_cell()
+		return {"species": TypesScript.NONE, "biomass": 0.0, "corrupted": corrupted}
 	var biomass: float = float(chunk.plant_biomass[idx])
 	if (int(chunk.plant_flags[idx]) & TypesScript.FLAG_ROOTS) != 0:
 		var elapsed: float = at_time - float(chunk.plant_updated[idx])

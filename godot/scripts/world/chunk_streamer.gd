@@ -1871,6 +1871,9 @@ func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float,
 			if candidate.has_method("has_unapplied_plant_history_events") \
 					and bool(candidate.call("has_unapplied_plant_history_events")):
 				return true
+			if candidate.has_method("has_applied_plant_history_event_after") \
+					and bool(candidate.call("has_applied_plant_history_event_after", first_fauna_slice)):
+				return true
 			var plant_cursor: float = maxf(0.0, float(candidate.get("plant_next_slice")))
 			if plant_cursor > first_fauna_slice + 0.0001 \
 					or plant_cursor + 0.0001 < required_plant_cursor:
@@ -1939,6 +1942,9 @@ func _fauna_live_plant_projection_is_current(data: Object, idx: int,
 		return false
 	if data.has_method("has_unapplied_plant_history_events") \
 			and bool(data.call("has_unapplied_plant_history_events")):
+		return false
+	if data.has_method("has_applied_plant_history_event_after") \
+			and bool(data.call("has_applied_plant_history_event_after", at_time)):
 		return false
 	var expected_cursor: float = floor(
 		at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL

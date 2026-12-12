@@ -179,6 +179,7 @@ func _run_full() -> void:
 	await _test_first_observation_history()
 	await _test_mixed_checkpoint_history_liveness()
 	await _test_plant_history_rebase_cache_reuse()
+	await _test_fauna_historic_corruption_view()
 	await _test_grazing_conservation()
 	await _test_fauna_historic_plant_read()
 	await _test_history_event_cursor_order()
@@ -522,6 +523,152 @@ func _test_plant_history_rebase_cache_reuse() -> void:
 		else:
 			history_map.erase(owner_key)
 	streamer.set("_ecology_history", old_history)
+
+
+
+func _test_fauna_historic_corruption_view() -> void:
+	await _prepare_clear_chunk()
+	var owner_tile: Vector2i = _fixture_center()
+	var data: Object = _controller.call("debug_ecology_chunk", owner_tile)
+	var streamer: Object = _controller.get("_streamer") as Object
+	var owner_key: String = CoordsScript.chunk_key(data.coord)
+	var baseline: Object = (streamer.get("_ecology_baseline_cache") as Dictionary).get(owner_key, null)
+	if baseline == null:
+		baseline = streamer.call("_cache_ecology_baseline", owner_key, data.coord)
+
+	var best_idx: int = -1
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	for idx in PlantEcologyScript.CELL_COUNT:
+		if int(baseline.plant_type[idx]) == PlantTypesScript.NONE \
+				or int(baseline.corruption[idx]) != 0:
+			continue
+		if not FaunaTypesScript.terrain_habitable(
+				FaunaTypesScript.HERBIVORE, int(baseline.tiles[idx])):
+			continue
+		best_idx = idx
+		break
+	if best_idx < 0:
+		_check("fauna_historic_corruption_fixture_has_site", false, str(data.coord))
+		_check("fauna_future_applied_corruption_uses_history", false, "no fixture")
+		_check("fauna_history_reports_corruption_at_its_time", false, "no fixture")
+		_check("fauna_birth_site_uses_slice_time_corruption", false, "no fixture")
+		return
+
+	var tile: Vector2i = origin + Vector2i(
+		best_idx % CoordsScript.CHUNK_SIZE, int(best_idx / CoordsScript.CHUNK_SIZE))
+	var saved_type: PackedByteArray = (data.plant_type as PackedByteArray).duplicate()
+	var saved_biomass: PackedFloat32Array = (data.plant_biomass as PackedFloat32Array).duplicate()
+	var saved_flags: PackedByteArray = (data.plant_flags as PackedByteArray).duplicate()
+	var saved_updated: PackedFloat32Array = (data.plant_updated as PackedFloat32Array).duplicate()
+	var saved_corruption: PackedByteArray = (data.corruption as PackedByteArray).duplicate()
+	var saved_events: Array[Dictionary] = []
+	for event_v in (data.get("plant_history_events") as Array):
+		saved_events.append((event_v as Dictionary).duplicate(true))
+	var saved_sequence: int = int(data.get("plant_history_next_sequence"))
+	var saved_plant_cursor: float = float(data.get("plant_next_slice"))
+	var saved_checkpoint: float = float(data.get("plant_history_checkpoint_time"))
+	var saved_dirty: bool = bool(data.get("ecology_dirty"))
+	var saved_animals: Array[Dictionary] = []
+	for animal_v in (data.get("fauna_animals") as Array):
+		saved_animals.append((animal_v as Dictionary).duplicate(true))
+	var saved_fauna_cursor: float = float(data.get("fauna_next_update"))
+	var history_map: Dictionary = streamer.get("_fauna_history_by_chunk") as Dictionary
+	var had_history: bool = history_map.has(owner_key)
+	var old_history: Variant = history_map.get(owner_key, null)
+
+	# Simulate a future corruption already applied to live arrays while the
+	# temporal journal says it occurs at t=40.
+	data.call("fauna_clear")
+	data.plant_type[best_idx] = PlantTypesScript.NONE
+	data.plant_biomass[best_idx] = 0.0
+	data.plant_flags[best_idx] = 0
+	data.plant_updated[best_idx] = 0.0
+	data.corruption[best_idx] = 1
+	data.plant_next_slice = 20.0
+	data.plant_history_checkpoint_time = -1.0
+	(data.get("plant_history_events") as Array).clear()
+	data.set("plant_history_next_sequence", 0)
+	var recorded: Dictionary = data.call("record_plant_history_event",
+		40.0, best_idx, PlantEcologyScript.HISTORY_CORRUPTION, 0.0, true)
+	history_map.erase(owner_key)
+	var view: Object = streamer.call("_prepare_fauna_history", data, 0.0, 60.0)
+	var live_projection_valid_at_twenty: bool = bool(streamer.call(
+		"_fauna_live_plant_projection_is_current", data, best_idx, 20.0))
+	var history_required_at_twenty: bool = bool(streamer.call(
+		"_fauna_chunk_needs_history", data, 20.0, 20.0))
+	var before: Dictionary = streamer.call("_fauna_plant_at_at_time", tile, 20.0, data)
+	var after: Dictionary = streamer.call("_fauna_plant_at_at_time", tile, 40.0, data)
+
+	# Every legal birth candidate in this local region becomes corrupted at t=40.
+	var mother_local: Vector2i = CoordsScript.world_to_local_tile(tile)
+	var radius: int = FaunaTypesScript.birth_radius(FaunaTypesScript.HERBIVORE)
+	var candidate_tiles: Array = []
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var local := mother_local + Vector2i(dx, dy)
+			var candidate_idx: int = PlantEcologyScript.cell_index(local)
+			if candidate_idx < 0:
+				continue
+			if FaunaTypesScript.terrain_habitable(
+					FaunaTypesScript.HERBIVORE, int(baseline.tiles[candidate_idx])):
+				candidate_tiles.append(origin + local)
+	var mother: Dictionary = {"id": "historic-corruption-mother", "pos": [tile.x, tile.y]}
+	var birth_ctx: Dictionary = {
+		"plant_at_at_time": Callable(self, "_ctx_birth_corruption").bind(candidate_tiles, 40.0),
+	}
+	var birth_before: Vector2i = FaunaEcologyScript._birth_cell(
+		data, tile, FaunaEcologyScript.slice_index_of(20.0),
+		20.0, CoordsScript.SEED, mother, birth_ctx)
+	var birth_after: Vector2i = FaunaEcologyScript._birth_cell(
+		data, tile, FaunaEcologyScript.slice_index_of(40.0),
+		40.0, CoordsScript.SEED, mother, birth_ctx)
+
+	_check("fauna_historic_corruption_fixture_has_site", bool(recorded.get("ok", false))
+		and not candidate_tiles.is_empty(), "candidates=%d event=%s" % [
+		candidate_tiles.size(), str(recorded.get("ok", false))])
+	_check("fauna_future_applied_corruption_uses_history",
+		view != null and not live_projection_valid_at_twenty and history_required_at_twenty
+			and int(before.get("species", PlantTypesScript.NONE)) == int(baseline.plant_type[best_idx])
+			and not bool(before.get("corrupted", true)),
+		"view=%s live_valid=%s needs_history=%s before=%s" % [
+			str(view != null), str(live_projection_valid_at_twenty),
+			str(history_required_at_twenty), str(before)])
+	_check("fauna_history_reports_corruption_at_its_time",
+		view != null and int(after.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE
+			and bool(after.get("corrupted", false)),
+		"after=%s" % str(after))
+	_check("fauna_birth_site_uses_slice_time_corruption",
+		birth_before != Vector2i(-1000000, -1000000)
+			and birth_after == Vector2i(-1000000, -1000000),
+		"before=%s after=%s candidates=%d" % [
+			str(birth_before), str(birth_after), candidate_tiles.size()])
+
+	# Restore the live fixture and any previously cached history entry.
+	data.plant_type = saved_type
+	data.plant_biomass = saved_biomass
+	data.plant_flags = saved_flags
+	data.plant_updated = saved_updated
+	data.corruption = saved_corruption
+	data.set("plant_history_events", saved_events)
+	data.set("plant_history_next_sequence", saved_sequence)
+	data.plant_next_slice = saved_plant_cursor
+	data.plant_history_checkpoint_time = saved_checkpoint
+	data.call("fauna_set", saved_animals)
+	data.set("fauna_next_update", saved_fauna_cursor)
+	data.set("ecology_dirty", saved_dirty)
+	if had_history:
+		history_map[owner_key] = old_history
+	else:
+		history_map.erase(owner_key)
+
+
+func _ctx_birth_corruption(world_tile: Vector2i, at_time: float,
+		candidate_tiles: Array, corruption_time: float) -> Dictionary:
+	return {
+		"species": PlantTypesScript.NONE,
+		"biomass": 0.0,
+		"corrupted": at_time + 0.0001 >= corruption_time and candidate_tiles.has(world_tile),
+}
 
 
 # --------------------------------------------------------------------------
