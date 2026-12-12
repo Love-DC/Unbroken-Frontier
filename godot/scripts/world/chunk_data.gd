@@ -1091,7 +1091,10 @@ func mark_plant_history_projection_applied(up_to_time: float = INF) -> void:
 	for event in plant_history_events:
 		if float(event.get("time", INF)) <= up_to_time + 0.0001:
 			event["projection_applied"] = true
-	plant_history_checkpoint_time = maxf(plant_history_checkpoint_time, up_to_time)
+	# The default INF argument means "mark all pending events", not a world
+	# checkpoint at infinity. Only finite simulation time advances this marker.
+	if is_finite(up_to_time):
+		plant_history_checkpoint_time = maxf(plant_history_checkpoint_time, up_to_time)
 	ecology_dirty = true
 
 
