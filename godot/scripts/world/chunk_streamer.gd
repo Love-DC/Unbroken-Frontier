@@ -280,6 +280,18 @@ func pinned_chunk_keys() -> Array:
 ## session changes (save-slot switch) and stale data must be replaced.
 func set_disk_provider(provider: Object) -> void:
 	_disk_provider = provider
+	for key_v in _active.keys():
+		_attach_plant_history_source(_active[key_v] as Object)
+	for key_v in _cached.keys():
+		_attach_plant_history_source(_cached[key_v] as Object)
+	for op_v in _ops:
+		var op: Dictionary = op_v as Dictionary
+		_attach_plant_history_source(op.get("data", null) as Object)
+
+
+func _attach_plant_history_source(data: Object) -> void:
+	if data != null and _disk_provider != null 			and _disk_provider.has_method("attach_plant_history_source"):
+		_disk_provider.call("attach_plant_history_source", data)
 
 
 ## Replace the save session and rebuild live chunk state from it.
@@ -581,6 +593,7 @@ func _finish_erase(op: Dictionary) -> void:
 func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 	if data == null:
 		return
+	_attach_plant_history_source(data)
 	if _view != null and _view.has_method("apply_chunk"):
 		var ops: int = int(_view.call("apply_chunk", data))
 		var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
