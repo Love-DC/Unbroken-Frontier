@@ -283,7 +283,6 @@ func _run_input_map_checks() -> void:
 func _input_test_key(keycode: Key, pressed: bool = true) -> InputEventKey:
 	var event := InputEventKey.new()
 	event.keycode = keycode
-	event.physical_keycode = keycode
 	event.pressed = pressed
 	return event
 
