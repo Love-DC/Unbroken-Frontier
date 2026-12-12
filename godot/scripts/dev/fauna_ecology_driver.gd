@@ -2488,6 +2488,14 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 		var local := Vector2i(idx % CoordsScript.CHUNK_SIZE, idx / CoordsScript.CHUNK_SIZE)
 		if local.y >= 16:
 			target.corruption[idx] = 1
+	# This fixture's corruption mask describes the generated t=0 world, not a
+	# future in-game corruption event. Mirror it into the cached deterministic
+	# baseline used by _ecology_origin_for(), and restore the shared cache when
+	# this isolated transfer fixture is finished. Production history must keep
+	# using the immutable baseline plus timestamped corruption events.
+	var target_baseline: Object = _plant_baseline_for_chunk(target)
+	var original_baseline_corruption: PackedByteArray = target_baseline.corruption.duplicate()
+	target_baseline.corruption = target.corruption.duplicate()
 
 	# Choose the final entry + food tiles together, then compute the exact
 	# t=0 native population from the completed terrain/corruption snapshot. This
@@ -2547,6 +2555,7 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 		"border=%s across=%s food=%s" % [
 			str(border_tile), str(across_tile), str(food_tile)])
 	if border_tile == NO_TILE or across_tile == NO_TILE or food_tile == NO_TILE:
+		target_baseline.corruption = original_baseline_corruption
 		return
 	target.set("ecology_dirty", true)
 	target.set("modified", true)
@@ -2687,6 +2696,8 @@ func _test_transfer_into_uninitialized_chunk() -> void:
 	# Leave the session on the slot the rest of the suite expects.
 	_controller.call("load_slot", SLOT_MAIN)
 	await _wait_frames(3)
+	# Do not let the temporary t=0 fixture override escape this test.
+	target_baseline.corruption = original_baseline_corruption
 
 
 # --------------------------------------------------------------------------
