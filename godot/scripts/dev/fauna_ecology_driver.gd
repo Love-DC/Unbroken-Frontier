@@ -1659,7 +1659,7 @@ func _test_plant_history_archive_pages() -> void:
 	var saved_event_count: int = int(chunk_manifest.get("count", -1))
 	var save_probe: Object = WorldSaveScript.new(SLOT_MAIN)
 	var validation: Dictionary = save_probe.call(
-		"_read_plant_history_archive_manifest_v3", archive_manifest)
+		"_read_plant_history_archive_manifest_v3", archive_manifest, float(root.get("world_time", -1.0)))
 	_check("history_archive_pagewise_validation",
 		bool(validation.get("ok", false))
 			and int(validation.get("chunk_count", -1)) == archive_chunks.size()
@@ -1762,7 +1762,7 @@ func _test_plant_history_archive_pages() -> void:
 func _test_history_archive_cache_bound() -> void:
 	var cache_slot: String = "fauna_history_cache"
 	var cache_save: Object = WorldSaveScript.new(cache_slot)
-	DirAccess.make_dir_recursive_absolute(cache_save.call("slot_dir"))
+	DirAccess.make_dir_recursive_absolute(str(cache_save.call("slot_dir")))
 	var manifest: Dictionary = {"version": 3, "chunks": {}}
 	var chunks: Dictionary = manifest["chunks"] as Dictionary
 	var written: Array[String] = []
@@ -1783,8 +1783,8 @@ func _test_history_archive_cache_bound() -> void:
 			return
 		written.append(file_name)
 		chunks[key] = {"count": 1, "pages": [{"file": file_name, "count": 1}]}
-	var cache_source: Object = PlantHistoryArchiveSourceScript.new(cache_save.call("slot_dir"))
-	var configured: bool = bool(cache_source.call("configure", cache_save.call("slot_dir"), manifest))
+	var cache_source: Object = PlantHistoryArchiveSourceScript.new(str(cache_save.call("slot_dir")))
+	var configured: bool = bool(cache_source.call("configure", str(cache_save.call("slot_dir")), manifest))
 	_check("history_archive_cache_fixture_configured", configured)
 	if configured:
 		for i in 9:
@@ -1793,10 +1793,10 @@ func _test_history_archive_cache_bound() -> void:
 				_check("history_archive_cache_fixture_read_%d" % i, false, str(event))
 		_check("history_archive_shared_page_cache_is_bounded",
 			int(cache_source.call("cached_page_count")) == 8
-				and not (cache_source.get("_page_cache") as Dictionary).has(written[0]),
+				and not bool(cache_source.call("is_page_cached", written[0])),
 			"cached=%s first_page_retained=%s" % [
 				str(cache_source.call("cached_page_count")),
-				str((cache_source.get("_page_cache") as Dictionary).has(written[0]))])
+				str(bool(cache_source.call("is_page_cached", written[0])))])
 		var first_again: Dictionary = cache_source.call("event_at", "cache_0", 0) as Dictionary
 		_check("history_archive_evicted_page_reloads",
 			int(first_again.get("sequence", -1)) == 1
