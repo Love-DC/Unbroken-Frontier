@@ -592,6 +592,8 @@ func _test_fauna_historic_corruption_view() -> void:
 		40.0, best_idx, PlantEcologyScript.HISTORY_CORRUPTION, 0.0, true)
 	history_map.erase(owner_key)
 	var view: Object = streamer.call("_prepare_fauna_history", data, 0.0, 60.0)
+	if view != null:
+		view.call("begin_tick", 2)
 	var live_projection_valid_at_twenty: bool = bool(streamer.call(
 		"_fauna_live_plant_projection_is_current", data, best_idx, 20.0))
 	var history_required_at_twenty: bool = bool(streamer.call(
