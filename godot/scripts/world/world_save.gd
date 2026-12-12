@@ -460,6 +460,8 @@ func _settings_match_identities(probe: Object, expected: Dictionary) -> Dictiona
 ## Move each chunk's event journal into independently compressed pages. The
 ## records themselves retain an event count, while the sidecar retains the
 ## complete ordered-by-sequence journal for reconstruction and historical replay.
+## Extract only events created since the last committed archive. Older events stay
+## in the slot-level page source and are never rebuilt into a ChunkData array.
 func _split_plant_history_records(records: Array) -> Dictionary:
 	var archive: Dictionary = {}
 	for record_index in records.size():
@@ -474,21 +476,34 @@ func _split_plant_history_records(records: Array) -> Dictionary:
 		var events_v: Variant = ecology.get("plant_history_events", null)
 		if not (events_v is Array):
 			return {"ok": false, "error": "modified chunk has no plant history event array: " + key}
-		var events: Array = events_v as Array
-		var pages: Array = []
-		for page_start in range(0, events.size(), PLANT_HISTORY_PAGE_EVENTS):
-			var page: Array = []
-			var page_end: int = mini(events.size(), page_start + PLANT_HISTORY_PAGE_EVENTS)
-			for event_index in range(page_start, page_end):
-				page.append((events[event_index] as Dictionary).duplicate(true))
-			pages.append(page)
-		archive[key] = {"count": events.size(), "pages": pages}
+		var pending: Array = (events_v as Array).duplicate(true)
+		for event_v in pending:
+			if not (event_v is Dictionary):
+				return {"ok": false, "error": "pending plant history contains an invalid event: " + key}
+		pending.sort_custom(_history_event_before)
+		var archived_count: int = int(_plant_history_archive_source.call("event_count", key))
+		var total_count: int = archived_count + pending.size()
+		var next_sequence: int = int(ecology.get("plant_history_next_sequence", -1))
+		if next_sequence != total_count:
+			return {"ok": false, "error": "plant history sequence/count mismatch for " + key}
+		archive[key] = {
+			"count": total_count,
+			"pending": pending,
+			"checkpoint_time": float(ecology.get("plant_history_checkpoint_time", -1.0)),
+		}
 		ecology.erase("plant_history_events")
-		ecology["plant_history_event_count"] = events.size()
+		ecology["plant_history_event_count"] = total_count
 		record["ecology"] = ecology
 		records[record_index] = record
 	return {"ok": true, "records": archive}
 
+
+func _history_event_before(a: Dictionary, b: Dictionary) -> bool:
+	var at: float = float(a.get("time", 0.0))
+	var bt: float = float(b.get("time", 0.0))
+	if not is_equal_approx(at, bt):
+		return at < bt
+	return int(a.get("sequence", 0)) < int(b.get("sequence", 0))
 
 func _valid_history_archive_filename(file_name: String) -> bool:
 	return file_name.begins_with(PLANT_HISTORY_ARCHIVE_PREFIX) \
@@ -594,6 +609,8 @@ func _history_archive_manifests_match(stored_v: Variant, expected: Dictionary) -
 
 ## Write page-sized sidecar files. The manifest contains one filename per page;
 ## all pages are committed before world.json switches to the new generation.
+## Merge the previous sorted archive with this save's pending journal. Only one
+## output page and the shared source's bounded input-page cache are resident.
 func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 	var generation: int = Time.get_ticks_usec()
 	var manifest: Dictionary = {"version": PLANT_HISTORY_ARCHIVE_VERSION, "chunks": {}}
@@ -603,44 +620,97 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 	for key_v in archive.keys():
 		var key: String = str(key_v)
 		var entry: Dictionary = archive[key_v] as Dictionary
-		var pages: Array = entry.get("pages", []) as Array
-		var page_files: Array = []
-		for page_v in pages:
-			if not (page_v is Array):
-				_remove_plant_history_pages(written_files)
-				return {"ok": false, "error": "history page is not an array"}
-			var page: Array = page_v as Array
-			var file_name: String = "%s%d_%d.bin" % [
-				PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
-			while FileAccess.file_exists("%s/%s" % [slot_dir(), file_name]):
+		var expected_count: int = int(entry.get("count", -1))
+		var pending: Array = entry.get("pending", []) as Array
+		var checkpoint_time: float = float(entry.get("checkpoint_time", -1.0))
+		var archived_count: int = int(_plant_history_archive_source.call("event_count", key))
+		if expected_count < 0 or archived_count + pending.size() != expected_count:
+			_remove_plant_history_pages(written_files)
+			return {"ok": false, "error": "plant history source count changed while saving: " + key}
+		var pages: Array = []
+		var page: Array = []
+		var old_index: int = 0
+		var pending_index: int = 0
+		while old_index < archived_count or pending_index < pending.size():
+			var old_event: Dictionary = {}
+			if old_index < archived_count:
+				old_event = _plant_history_archive_source.call(
+					"event_at", key, old_index, checkpoint_time) as Dictionary
+				if old_event.is_empty():
+					_remove_plant_history_pages(written_files)
+					return {"ok": false, "error": "cannot read archived event %d for %s" % [old_index, key]}
+			var pending_event: Dictionary = {}
+			if pending_index < pending.size():
+				pending_event = pending[pending_index] as Dictionary
+			var take_old: bool = not old_event.is_empty() and (
+				pending_event.is_empty() or _history_event_before(old_event, pending_event))
+			if take_old:
+				page.append(old_event.duplicate(true))
+				old_index += 1
+			else:
+				page.append(pending_event.duplicate(true))
+				pending_index += 1
+			if page.size() >= PLANT_HISTORY_PAGE_EVENTS:
+				var file_name: String = "%s%d_%d.bin" % [
+					PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
+				while FileAccess.file_exists("%s/%s" % [slot_dir(), file_name]):
+					page_ordinal += 1
+					file_name = "%s%d_%d.bin" % [
+						PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 				page_ordinal += 1
-				file_name = "%s%d_%d.bin" % [
+				var written: Dictionary = _write_plant_history_page(file_name, page)
+				if not bool(written.get("ok", false)):
+					_remove_plant_history_pages(written_files)
+					return {"ok": false, "error": str(written.get("error", "page write failed"))}
+				pages.append(_history_page_descriptor(file_name, page))
+				written_files.append(file_name)
+				page = []
+		if not page.is_empty():
+			var final_name: String = "%s%d_%d.bin" % [
+				PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
+			while FileAccess.file_exists("%s/%s" % [slot_dir(), final_name]):
+				page_ordinal += 1
+				final_name = "%s%d_%d.bin" % [
 					PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 			page_ordinal += 1
-			var result: Dictionary = _write_plant_history_page(file_name, page)
-			if not bool(result.get("ok", false)):
+			var final_write: Dictionary = _write_plant_history_page(final_name, page)
+			if not bool(final_write.get("ok", false)):
 				_remove_plant_history_pages(written_files)
-				return {"ok": false, "error": str(result.get("error", "page write failed"))}
-			page_files.append(file_name)
-			written_files.append(file_name)
-		chunk_manifest[key] = {
-			"count": int(entry.get("count", -1)),
-			"pages": page_files,
-		}
+				return {"ok": false, "error": str(final_write.get("error", "page write failed"))}
+			pages.append(_history_page_descriptor(final_name, page))
+			written_files.append(final_name)
+		chunk_manifest[key] = {"count": expected_count, "pages": pages}
 	manifest["chunks"] = chunk_manifest
-	# The writer already owns the event pages it just wrote. Verification only
-	# needs to validate each decoded page and the total count; rebuilding a second
-	# full in-memory journal here needlessly doubles the save-time memory peak.
-	var check: Dictionary = _read_plant_history_archive_manifest(manifest, false)
+	var check: Dictionary = _read_plant_history_archive_manifest_v3(manifest)
 	if not bool(check.get("ok", false)):
 		_remove_plant_history_pages(written_files)
 		return {"ok": false, "error": "history archive manifest read-back failed: " + str(check.get("error", ""))}
 	return {"ok": true, "manifest": manifest, "files": written_files}
 
 
-## The loader validates each page independently, then reconstructs the ordered
-## event array expected by ChunkData. Memory retains the full semantic history
-## because future first-observation replay may query any past interval.
+func _history_page_descriptor(file_name: String, page: Array) -> Dictionary:
+	var first: Dictionary = page[0] as Dictionary
+	var last: Dictionary = page[page.size() - 1] as Dictionary
+	var max_applied_time: float = -1.0
+	var max_unapplied_time: float = -1.0
+	for event_v in page:
+		var event: Dictionary = event_v as Dictionary
+		var event_time: float = float(event.get("time", -1.0))
+		if bool(event.get("projection_applied", true)):
+			max_applied_time = maxf(max_applied_time, event_time)
+		else:
+			max_unapplied_time = maxf(max_unapplied_time, event_time)
+	return {
+		"file": file_name,
+		"count": page.size(),
+		"first_time": float(first.get("time", -1.0)),
+		"first_sequence": int(first.get("sequence", -1)),
+		"last_time": float(last.get("time", -1.0)),
+		"last_sequence": int(last.get("sequence", -1)),
+		"max_applied_time": max_applied_time,
+		"max_unapplied_time": max_unapplied_time,
+	}
+
 func _read_plant_history_archive_manifest(
 		manifest: Dictionary, materialize_events: bool = true) -> Dictionary:
 	var version_v: Variant = manifest.get("version", null)
