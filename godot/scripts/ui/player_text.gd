@@ -86,14 +86,14 @@ static func _shortcut(action_name: StringName, fallback: String) -> String:
 		var label: String = InputEventHelperScript.get_text(event)
 		if not label.is_empty() and not labels.has(label):
 			labels.append(label)
-	return " / ".join(labels) if not labels.is_empty() else fallback
+	return " / ".join(PackedStringArray(labels)) if not labels.is_empty() else fallback
 
 
 static func _digit_range_hint(first: int, last: int) -> String:
 	var labels: Array[String] = []
 	for digit in range(first, last + 1):
 		labels.append(_shortcut(StringName("digit_%d" % digit), str(digit)))
-	return " / ".join(labels)
+	return " / ".join(PackedStringArray(labels))
 
 
 static func _camera_pan_hint() -> String:
