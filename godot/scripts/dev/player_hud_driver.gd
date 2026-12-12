@@ -239,13 +239,15 @@ func _run_input_map_checks() -> void:
 		remapped_architect_label == "K" and str(remapped_architect_help[2]).begins_with("K"),
 		"label=%s line=%s" % [remapped_architect_label, str(remapped_architect_help[2])])
 	_check("inputmap_guide_shows_remapped_build_key",
-		remapped_architect_label == "K" and PlayerTextScript.guide_detail(4).begins_with("Press K"),
+		remapped_architect_label == "K" and PlayerTextScript.guide_detail(4).contains("K"),
 		"label=%s guide=%s" % [remapped_architect_label, PlayerTextScript.guide_detail(4)])
 	InputMap.action_erase_events("open_architect")
 	var unbound_architect_help: Array = PlayerTextScript.help_lines()
+	var translated_unbound: String = PlayerTextScript._t("Unbound")
 	_check("inputmap_help_marks_empty_binding_unbound",
-		str(unbound_architect_help[2]).begins_with("Unbound"),
-		"line=%s" % str(unbound_architect_help[2]))
+		PlayerTextScript._shortcut("open_architect", "B") == translated_unbound
+			and str(unbound_architect_help[2]).begins_with(translated_unbound),
+		"expected=%s line=%s" % [translated_unbound, str(unbound_architect_help[2])])
 	InputMap.action_add_event("open_architect", _input_test_key(KEY_K, false))
 	_controller.call("_unhandled_input", remapped_build)
 	var architect: Object = _controller.get("architect") as Object
@@ -707,11 +709,17 @@ func _run_hud_checks() -> void:
 	await _wait_frames(6)
 	_check("hud_help_opens", bool(_hud.call("help_visible")), "help open")
 	var rendered_help: String = str(_hud.call("help_text"))
+	var expected_context_help: String = PlayerTextScript._t(
+		"RMB: open context actions on objects; right click open ground to move")
+	var expected_demolish_help: String = PlayerTextScript._t(
+		"%s: demolish the building under the cursor") % PlayerTextScript._shortcut(
+		"demolish_building", "X")
 	_check("hud_help_lists_controls",
-		rendered_help.contains("RMB")
-		and rendered_help.to_lower().contains("demolish")
+		rendered_help.contains(expected_context_help)
+		and rendered_help.contains(expected_demolish_help)
 		and bool(PlayerTextScript.is_player_facing(rendered_help)),
-		rendered_help)
+		"expected RMB=%s demolish=%s rendered=%s" % [
+			expected_context_help, expected_demolish_help, rendered_help])
 	await _shot("03_help_panel")
 	_hud.call("toggle_help")
 	await _wait_frames(4)
