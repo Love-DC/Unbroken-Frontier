@@ -4,6 +4,27 @@ const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const PowerGridScript = preload("res://scripts/world/power_grid.gd")
 
+
+class PowerGridColonyStub:
+	extends RefCounted
+
+	var _buildings: Dictionary = {}
+
+	func set_records(records: Array) -> void:
+		_buildings.clear()
+		for record_v in records:
+			var record: Dictionary = record_v as Dictionary
+			_buildings[str(record.get("id", ""))] = record.duplicate()
+
+	func building_ids() -> Array:
+		var ids: Array = _buildings.keys()
+		ids.sort()
+		return ids
+
+	func get_building(building_id: String) -> Dictionary:
+		return (_buildings.get(building_id, {}) as Dictionary).duplicate()
+
+
 var _passed: int = 0
 var _failed: int = 0
 
@@ -61,6 +82,45 @@ func _run() -> void:
 		and int(default_conduit.get("total_supply", -1)) == 0
 		and int(default_conduit.get("total_demand", -1)) == 0,
 		str(default_conduit))
+
+	var colony_stub := PowerGridColonyStub.new()
+	colony_stub.set_records([
+		{
+			"id": "building:blueprint_wire",
+			"type": "power_conduit",
+			"x": 0,
+			"y": 0,
+			"state": "blueprint",
+			"footprint_width": 1,
+			"footprint_height": 1,
+		},
+		{
+			"id": "building:complete_wire",
+			"type": "power_conduit",
+			"x": 4,
+			"y": 0,
+			"state": "complete",
+			"footprint_width": 1,
+			"footprint_height": 1,
+		},
+		{
+			"id": "building:legacy_complete_wire",
+			"type": "power_conduit",
+			"x": 8,
+			"y": 0,
+			"footprint_width": 1,
+			"footprint_height": 1,
+		},
+	])
+	var colony_grid: Dictionary = PowerGridScript.evaluate_colony(colony_stub)
+	var colony_members: Dictionary = colony_grid.get("building_component", {})
+	_check("evaluate_colony_excludes_incomplete_blueprints",
+		bool(colony_grid.get("ok", false))
+		and int(colony_grid.get("component_count", -1)) == 2
+		and not colony_members.has("building:blueprint_wire")
+		and colony_members.has("building:complete_wire")
+		and colony_members.has("building:legacy_complete_wire"),
+		str(colony_grid))
 
 	_check("non_dictionary_record_is_rejected",
 		not bool(PowerGridScript.evaluate_records(["not a building"]).get("ok", true)),
