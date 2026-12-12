@@ -42,6 +42,8 @@ static func evaluate_records(records: Array) -> Dictionary:
 		if not (raw_record is Dictionary):
 			return _empty_result("building record is not an object")
 		var record: Dictionary = raw_record as Dictionary
+		if typeof(record.get("id")) != TYPE_STRING or typeof(record.get("type")) != TYPE_STRING:
+			return _empty_result("building id and type must be strings")
 		var building_id: String = str(record.get("id", ""))
 		var type_id: String = str(record.get("type", ""))
 		if building_id == "" or seen_building_ids.has(building_id):
@@ -49,10 +51,21 @@ static func evaluate_records(records: Array) -> Dictionary:
 		seen_building_ids[building_id] = true
 		if not BuildingTypesScript.is_known(type_id):
 			return _empty_result("unknown building type '%s'" % type_id)
+		if not record.has("x") or not record.has("y"):
+			return _empty_result("missing building coordinates for '%s'" % building_id)
+		if typeof(record["x"]) != TYPE_INT or typeof(record["y"]) != TYPE_INT:
+			return _empty_result("building coordinates must be integers for '%s'" % building_id)
 
 		# Resolve overrides explicitly. Dictionary.get() evaluates its default
 		# argument eagerly in GDScript, so a metadata lookup inside get() runs
-		# even when a test record supplies an override.
+		# even when a test record supplies an override. Also reject malformed
+		# values rather than silently coercing strings/floats into power data.
+		if record.has("power_supply") and typeof(record["power_supply"]) != TYPE_INT:
+			return _empty_result("power supply must be an integer for '%s'" % building_id)
+		if record.has("power_demand") and typeof(record["power_demand"]) != TYPE_INT:
+			return _empty_result("power demand must be an integer for '%s'" % building_id)
+		if record.has("conduit") and typeof(record["conduit"]) != TYPE_BOOL:
+			return _empty_result("conduit flag must be boolean for '%s'" % building_id)
 		var supply: int = int(record["power_supply"]) if record.has("power_supply") else BuildingTypesScript.power_supply(type_id)
 		var demand: int = int(record["power_demand"]) if record.has("power_demand") else BuildingTypesScript.power_demand(type_id)
 		var conduit: bool = bool(record["conduit"]) if record.has("conduit") else BuildingTypesScript.is_power_conduit(type_id)
@@ -61,10 +74,16 @@ static func evaluate_records(records: Array) -> Dictionary:
 		if not conduit and supply == 0 and demand == 0:
 			continue
 
-		var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
+		var origin := Vector2i(int(record["x"]), int(record["y"]))
+		var has_footprint_width: bool = record.has("footprint_width")
+		var has_footprint_height: bool = record.has("footprint_height")
+		if has_footprint_width != has_footprint_height:
+			return _empty_result("incomplete power footprint override for '%s'" % building_id)
 		var footprint := BuildingTypesScript.footprint(type_id)
-		if record.has("footprint_width") and record.has("footprint_height"):
-			footprint = Vector2i(int(record.get("footprint_width")), int(record.get("footprint_height")))
+		if has_footprint_width:
+			if typeof(record["footprint_width"]) != TYPE_INT or typeof(record["footprint_height"]) != TYPE_INT:
+				return _empty_result("power footprint dimensions must be integers for '%s'" % building_id)
+			footprint = Vector2i(int(record["footprint_width"]), int(record["footprint_height"]))
 		if footprint.x <= 0 or footprint.y <= 0:
 			return _empty_result("invalid power footprint for '%s'" % building_id)
 
