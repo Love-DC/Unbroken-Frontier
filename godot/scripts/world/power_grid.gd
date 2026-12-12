@@ -9,6 +9,7 @@ extends RefCounted
 ## powered only when that component's total generation covers its total demand.
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
+const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 
 const DIRECTIONS: Array[Vector2i] = [
 	Vector2i(1, 0),
@@ -25,8 +26,14 @@ static func evaluate_colony(colony: Object) -> Dictionary:
 	for raw_id in colony.call("building_ids"):
 		var building_id: String = str(raw_id)
 		var record: Dictionary = colony.call("get_building", building_id)
-		if not record.is_empty():
-			records.append(record)
+		if record.is_empty():
+			continue
+		# Blueprints have no physical electrical footprint yet. Treat legacy
+		# records without an explicit state as complete, matching ColonyState.
+		var state: String = str(record.get("state", ColonyStateScript.STATE_COMPLETE))
+		if state != ColonyStateScript.STATE_COMPLETE:
+			continue
+		records.append(record)
 	return evaluate_records(records)
 
 
