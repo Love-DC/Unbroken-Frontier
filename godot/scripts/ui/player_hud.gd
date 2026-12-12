@@ -1923,7 +1923,8 @@ func _roster_lines() -> Array:
 	for entry_v in (_controller.call("work_report") as Array):
 		var entry: Dictionary = entry_v as Dictionary
 		activity[str(entry.get("id", ""))] = Text.job_label(entry)
-	rows.append(_roster_line(tr("COLONISTS") + "   " + tr("P: colonist roster")))
+	rows.append(_roster_line(tr("COLONISTS") + "   " + (tr("%s: colonist roster") % Text._shortcut(
+		"toggle_colonist_roster", "P"))))
 	var cursor: int = clampi(_roster_colonist_cursor, 0, maxi(ids.size() - 1, 0))
 	for i in ids.size():
 		var id: String = str(ids[i])
