@@ -1,7 +1,7 @@
 # System Design Documents（SDD）索引
 
-**版本：v0.11**  
-**状态：建立中；整体产品基线 v1.0 已批准；本索引按 2026-12-08 的 main 实现刷新，仍有多个系统仅完成最小切片。**  
+**版本：v0.12**  
+**状态：建立中；整体产品基线 v1.0 已批准；本索引按 2026-12-13 的 main `5412859` 实现刷新。各系统仍以明确切片和验收证据为准。**  
 **上位设计：** [整体游戏设计基线](../game-design/overall-game-design.md)  
 **缺口审查：** [整体设计缺口审查与 SDD 推进路线](../game-design/design-gap-review-and-sdd-roadmap.md)  
 **生产流程：** [WORKFLOW.md](WORKFLOW.md)  
@@ -14,18 +14,18 @@
 **第三项实施交付：** [Issue #16](https://github.com/Love-DC/Unbroken-Frontier/issues/16) 的 SDD-01 最小自主工作版本已实现并合并：稳定殖民者 ID、普通工作优先级、中央调度与目标预留、直接命令抢占、离屏工作区块 pin、`work_settings` 持久化；同优先级真实 A* 路径成本排序由 [Issue #18 / PR #19](https://github.com/Love-DC/Unbroken-Frontier/pull/19) 补齐。说明见 `docs/technical/issue-16-autonomous-work.md` 与 `docs/technical/issue-18-path-cost-ranking.md`，测试证据见 `docs/technical/evidence/issue-16/`、`issue-18/`。
 **第四项实施交付：** [Issue #18](https://github.com/Love-DC/Unbroken-Frontier/issues/18) 为 SDD-01 调度补上同优先级真实路径成本排序并已合并：优先级仍为第一键，成本来自共享 `NavigationService.find_path()`，采矿与研究统一比较，A\* 调用按次数设上限。测试证据见 `docs/technical/evidence/issue-18/`。
 **自然资源设计基线：** [Issue #20](https://github.com/Love-DC/Unbroken-Frontier/issues/20) 已定义植物根系恢复、邻近种源扩散、腐化地形无植物与动物成对繁殖；设计文档见 [natural-resource-ecology-v1.md](../game-design/natural-resource-ecology-v1.md)。
-**SDD-02 Phase 1 实施规格：** [Issue #28](https://github.com/Love-DC/Unbroken-Frontier/issues/28) 已实现并通过 [PR #29](https://github.com/Love-DC/Unbroken-Frontier/pull/29) 合并：统一地面物品堆、采集产出、v4 存档迁移与回归验证；详细规格见 [sdd-02-phase1-ground-items.md](specs/sdd-02-phase1-ground-items.md)。当前主线已具备地面物品权威数据，并通过 PR #39 完成殖民者 cargo、拾取/放下和蓝图材料搬运；通用存储设施与生产仍待 SDD-04 / MVP-05。
+**SDD-02 Phase 1 实施规格：** [Issue #28](https://github.com/Love-DC/Unbroken-Frontier/issues/28) 已实现并通过 [PR #29](https://github.com/Love-DC/Unbroken-Frontier/pull/29) 合并：统一地面物品堆、采集产出、v4 存档迁移与回归验证；详细规格见 [sdd-02-phase1-ground-items.md](specs/sdd-02-phase1-ground-items.md)。当前主线已具备地面物品权威数据，并通过 PR #39 完成殖民者 cargo、拾取/放下和蓝图材料搬运；通用木材仓库、木工作坊与单配方木板生产已由 Issue #77 / PR #78 合并；其他容器类型、更多配方和更广泛物品物流仍待后续切片。
 **第五项实施交付（自然资源·植物切片）：** [Issue #21](https://github.com/Love-DC/Unbroken-Frontier/issues/21) 已实现植物数据与可玩循环：一种通用野生植被的确定性基线分布、根系驱动的再生、成熟种源有界扩散（种源可跨区块边界，新区块从世界时间基线按有界 backlog 追赶，历史切片按各自真实时刻建立与生长）、采集/连根清除、腐化地形跨区块原子清除植被、**自然生长与扩散游标以稀疏记录独立持久化**（不复制地形、也不把区块标为地形改动，因此槽位隔离仍然成立）、区块卸载/重载保持状态、无标记旧存档重建基线、**植物最后观察记忆进入探索记忆 v3 并完成版本迁移（含真实存档往返与槽隔离验证）**、战争迷雾下的植物渲染；说明见 [issue-21-plant-ecology.md](../technical/issue-21-plant-ecology.md)，测试证据见 `docs/technical/evidence/issue-21/`。动物与成对繁殖、采集产出与物品物流仍未被实现，分别归 SDD-06 之后的任务与 [SDD-02](specs/resource-and-item-system.md)。
 
-## 当前实施状态补充（2026-12-08 / main `05dea2d84c12a0e0fae948f6c7d31b323dd3e4c7`）
+## 当前实施状态补充（2026-12-13 / main `5412859d6d496a9f635f68b71393a85499674647`）
 
 - **SDD-00**：SimulationClock、真实 world_time 保存/读档、槽隔离已由 Issue #13 / PR #14 合并；旧的固定写入 0.0 问题已解决。
 - **SDD-09**：共享 Walkability 与有界 A* 已由 PR #15 合并；玩家移动、自动采矿/研究及建造交互路径已使用。怪物移动与更大规模代理预算未做。
 - **SDD-01**：自主采矿/研究与真实路径成本排序由 PR #17/#19 合并；共享工作身份、批量分配和名册由 PR #53/#54 合并。
-- **SDD-02**：统一地面 item stack / 采集产出由 PR #29 合并；cargo、拾取/放下和施工材料搬运由 PR #39 等切片合并。通用 storage 仍缺。
+- **SDD-02**：统一地面 item stack / 采集产出由 PR #29 合并；cargo、拾取/放下和施工材料搬运已有实现。木材仓库与木工作坊已由 PR #78 合并，`wood.log → wood.plank` 使用真实搬运、cargo、生产订单与入库流程。
 - **SDD-03**：MVP-03 已实现蓝图、材料送达、施工和少量完工建筑；不是完整建筑/损坏系统。
-- **SDD-04**：通用存储库存、目的地筛选和生产配方闭环仍缺；MVP-05 的工程规格在 Draft PR #57。
-- **SDD-05/06**：战争迷雾/探索、植物生态和腐化地块技术通道已有；前沿据点身份、怪物实体、攻击/防御和怪物死亡腐化事件未做。
+- **SDD-04**：最小纵向切片已实现：木材仓库库存、木工作坊订单、原木取料、殖民者 cargo、加工产出木板、地面物品与回库入仓。仍缺多类容器、更多生产配方、完整存储目的地筛选策略及扩展型生产内容；不得将一个配方误称为完整生产系统。
+- **SDD-05/06**：战争迷雾/探索、植物生态和腐化地块技术通道已有；前沿据点身份与玩家运营闭环、怪物实体、攻击/防御和怪物死亡腐化事件仍未交付。野生食草动物 PR #83 仍为 Draft，不属于当前 main。
 - **SDD-07**：MVP-04A 食物、MVP-04B 精力/原地休息已实现；健康/伤害/死亡状态门未做。
 - **SDD-08**：基础研究节点、研究台与进度已有；完整长期成长仍未设计/实现。
 
@@ -48,9 +48,9 @@
 | 0 | 无限世界地图与持久化基础 | **SDD v0.2 草案已提交**；统一模拟时钟与 world_time 已实现并合并 | 32×32 区块、绝对世界坐标确定性地形生成、区块流送、区块修改持久化、探索记忆、单文件存档、SimulationClock | 宏观地理、Seed 生命周期、实体生命周期和扩展地块层仍待后续任务 |
 | 1 | 导航与寻路 | **SDD-09 v0.1 草案已提交**；最小版本已实现并实测 | 共享 Walkability、八方向有界 A*、建筑/海洋阻挡、跨区块与负坐标寻路、直接移动路径跟随 | 玩家移动、自动工作与施工交互路径已复用共享导航；怪物接入、动态代理占位、多代理预算与完整可达性缓存仍待后续任务 |
 | 2 | 殖民者与工作执行 | **SDD-01 v0.3 已实现主要基础切片**：Issue #16/#18 与共享工作身份 Issue #52 已合并（PR #17/#19/#54） | 稳定 ID、共享工作身份/名册、0..4 优先级、中央调度与目标 claim、真实路径成本排序、直接命令抢占、离屏区块 pin、WorkSettings v5 迁移；施工/搬运及食物/休息已有特定提供者或活动接入 | 健康/重伤状态门、更多工作提供者与大规模多殖民者压力验证仍待完成；见 [实现说明](../technical/issue-16-autonomous-work.md)、[成本排序说明](../technical/issue-18-path-cost-ranking.md) 与 SDD-07 |
-| 3 | 资源与物品实体 | **SDD-02 v0.1 仍是系统草案；地面物品与携带基础已实现**：PR #29、#39 合并 | 稳定地面 item stack ID、多物品堆、采集产出、殖民者 cargo、拾取/放下及蓝图材料交付已有可用实现；植物自然存量独立于物品账本 | 通用存储容器、统一物品类型治理、动物采集产出与全量物品数量守恒/物流边界仍需继续审查；MVP-05 由 Issue #55 / Draft PR #57 推进 |
+| 3 | 资源与物品实体 | **SDD-02 v0.1 系统草案；地面物品、cargo 与基础物流已实现**：PR #29 / #39 等合并 | 稳定地面 item stack、多物品堆、采集产出、殖民者 cargo、拾取/放下、蓝图材料交付与木材生产物品账本已有实现 | 扩大物品种类、更多资源来源/去向、动物产出，以及跨系统数量守恒与物流边界验证 |
 | 4 | 建筑与施工 | **MVP-03 最小建造循环已实现**：PR #39 合并 | Architect 蓝图、木墙/木门/研究台、材料送达、施工进度与完工行为、建筑阻挡/通行和存档已有真实场景实现 | 更多建筑类别、完整地形/占地规则、损坏/维修/摧毁与更完整施工系统仍待 SDD-03 / SDD-06 定义 |
-| 5 | 存储、搬运与生产 | **SDD-04 v0.1 草案；施工材料搬运已实现，通用存储/生产未实现** | 地面堆 → 殖民者 cargo → 蓝图材料的搬运/施工流程已进入 main；无通用容器库存、存储目的地自动搬运与配方生产闭环 | [Issue #55 / Draft PR #57](https://github.com/Love-DC/Unbroken-Frontier/pull/57) 定义 MVP-05 最小存储/单配方生产切片；数值和建筑仍是 GPT 提案 |
+| 5 | 存储、搬运与生产 | **最小可玩切片已合并**：Issue #77 / PR #78 | 木材仓库 + 木工作坊；殖民者从仓库取原木、装入 cargo、加工成 `wood.plank`、地面产出并由 hauling 回库；存档、任务 claim、失败恢复和 HUD 状态均有专项证据 | 更多存储类型、容器过滤/优先级、更多配方与生产链；完整 SDD-04 仍待推进 |
 | 6 | 探索、区域与前沿经营 | **SDD v0.1 草案已提交**；核心范围已确认 | MVP-01 战争迷雾和探索记忆；无限世界区块基础 | 按 [SDD-05](specs/world-exploration-and-frontier-outposts.md) 审查据点标识、补给和远程经营边界 |
 | 7 | 腐化、怪物与防御 | **腐化地块技术原型已实现；怪物/防御未实现** | 植物生态使用独立腐化数据通道，可跨区块清除植物并持久化；真实腐化事件来源、怪物实体、攻击和建筑损毁尚未接入 | 以 SDD-06 定义的越线前沿建筑 + 单个怪物 + 攻击/摧毁 + 死亡局部腐化做最小纵向切片 |
 | 8 | 殖民者生存需求 | **食物与精力/休息最小切片已实现**：PR #44、#48 合并，#51 修复食物帧精度 | 真实浆果物品自动进食、食物账本、精力消耗与原地休息、模拟时间暂停语义和 HUD 已实现 | 健康、伤害、重伤/死亡、严重需求状态门以及复杂食物/休息行为仍待 SDD-07 |
