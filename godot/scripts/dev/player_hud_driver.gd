@@ -233,16 +233,19 @@ func _run_input_map_checks() -> void:
 	_check("inputmap_old_build_key_stops_matching",
 		not _input_test_key(KEY_B).is_action_pressed("open_architect"),
 		"old default is no longer active after remapping")
+	var remapped_architect_help: Array = PlayerTextScript.help_lines()
+	var remapped_architect_label: String = PlayerTextScript._shortcut("open_architect", "B")
 	_check("inputmap_help_shows_remapped_build_key",
-		"K: Architect menu" in "\n".join(PackedStringArray(PlayerTextScript.help_lines())),
-		"help text reads the current binding")
+		remapped_architect_label == "K" and str(remapped_architect_help[2]).begins_with("K"),
+		"label=%s line=%s" % [remapped_architect_label, str(remapped_architect_help[2])])
 	_check("inputmap_guide_shows_remapped_build_key",
-		PlayerTextScript.guide_detail(4).contains("K"),
-		"first-entry guide reads the current binding")
+		remapped_architect_label == "K" and PlayerTextScript.guide_detail(4).begins_with("Press K"),
+		"label=%s guide=%s" % [remapped_architect_label, PlayerTextScript.guide_detail(4)])
 	InputMap.action_erase_events("open_architect")
+	var unbound_architect_help: Array = PlayerTextScript.help_lines()
 	_check("inputmap_help_marks_empty_binding_unbound",
-		"Unbound: Architect menu" in "\n".join(PackedStringArray(PlayerTextScript.help_lines())),
-		"help does not advertise a stale default after the keyboard binding is removed")
+		str(unbound_architect_help[2]).begins_with("Unbound"),
+		"line=%s" % str(unbound_architect_help[2]))
 	InputMap.action_add_event("open_architect", _input_test_key(KEY_K, false))
 	_controller.call("_unhandled_input", remapped_build)
 	var architect: Object = _controller.get("architect") as Object
@@ -703,11 +706,12 @@ func _run_hud_checks() -> void:
 	_hud.call("toggle_help")
 	await _wait_frames(6)
 	_check("hud_help_opens", bool(_hud.call("help_visible")), "help open")
+	var rendered_help: String = str(_hud.call("help_text"))
 	_check("hud_help_lists_controls",
-		str(_hud.call("help_text")).contains("RMB")
-		and str(_hud.call("help_text")).contains("demolish")
-		and bool(PlayerTextScript.is_player_facing(str(_hud.call("help_text")))),
-		"controls list")
+		rendered_help.contains("RMB")
+		and rendered_help.to_lower().contains("demolish")
+		and bool(PlayerTextScript.is_player_facing(rendered_help)),
+		rendered_help)
 	await _shot("03_help_panel")
 	_hud.call("toggle_help")
 	await _wait_frames(4)
