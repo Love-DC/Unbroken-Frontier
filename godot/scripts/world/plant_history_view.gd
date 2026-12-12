@@ -347,10 +347,13 @@ func record_event(coord: Vector2i, event: Dictionary) -> bool:
 	# Events inside the current interval can be applied immediately, preventing
 	# two animals at the same slice time from consuming the same historical bite.
 	# An event exactly on the next boundary is deferred until after that spread.
-	if time <= _clock + 0.0001 or time < next_boundary - 0.0001:
+	if (time <= _clock + 0.0001 or time < next_boundary - 0.0001) and insert_at == cursor:
+		# Remember an event already projected into this view before a save swaps
+		# the page generation; otherwise the same event would replay a second time.
 		var data: Object = _chunks.get(key) as Object
 		if data == null or not _apply_one_event(data, event):
 			return false
+		_last_event_key_by_chunk[key] = {"time": time, "sequence": sequence}
 	return true
 
 
