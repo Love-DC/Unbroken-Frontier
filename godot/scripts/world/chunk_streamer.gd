@@ -1385,21 +1385,10 @@ func _tick_ecology_chunk(data: Object, world_time: float, stats: Dictionary, his
 	# visible in the past.
 	var cursor: float = float(data.plant_next_slice)
 	if cursor < 0.0:
-		var initial: Dictionary = PlantEcologyScript.advance_spread(
-			data, world_time, CoordsScript.SEED, Callable())
-		stats["initialized"] = int(stats.get("initialized", 0)) \
-			+ (1 if bool(initial.get("initialized", false)) else 0)
-		stats["chunks"] = int(stats.get("chunks", 0)) + 1
-		return 0
-	if world_time - cursor > 120.0:
-		var coarse: Dictionary = PlantEcologyScript.coarse_catch_up(data, world_time)
-		stats["grown"] = int(stats.get("grown", 0)) + int(coarse.get("grown", 0))
-		stats["coarse_caught_up"] = int(stats.get("coarse_caught_up", 0)) + 1
-		stats["chunks"] = int(stats.get("chunks", 0)) + 1
-		if _plant_view != null and _plant_view.has_method("apply_chunk"):
-			_plant_view.call("apply_chunk", data)
-
-		return 0
+		# An uninitialized chunk is still at t=0. Its first update must use the
+		# same bounded historical path as every later backlog, not skip ecology
+		# just because the area was first loaded long after world creation.
+		cursor = 0.0
 	var historical: bool = cursor + PlantEcologyScript.SPREAD_INTERVAL <= world_time + 0.0001
 	var source_provider: Callable
 	var history: Object = null
