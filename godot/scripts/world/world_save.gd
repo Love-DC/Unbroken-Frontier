@@ -1110,6 +1110,9 @@ func load_world() -> Dictionary:
 			or (has_history_archive_file and has_history_archive_manifest):
 		return _load_fail("plant history archive marker is incomplete or ambiguous")
 	var history_archive_records: Dictionary = {}
+	var page_backed_history: bool = false
+	var page_backed_manifest: Dictionary = {}
+	var staged_history_source: Object = PlantHistoryArchiveSourceScript.new(slot_dir())
 	if has_history_archive_version:
 		if version != VERSION or not _is_version_number(data.get("plant_history_archive_version")):
 			return _load_fail("plant history archive version marker is invalid")
@@ -1118,8 +1121,15 @@ func load_world() -> Dictionary:
 		if archive_version == PLANT_HISTORY_ARCHIVE_VERSION:
 			var manifest_v: Variant = data.get("plant_history_archive_manifest", null)
 			if not (manifest_v is Dictionary) or has_history_archive_file:
+				return _load_fail("plant history archive v3 manifest is missing or ambiguous")
+			page_backed_manifest = manifest_v as Dictionary
+			archive_result = _read_plant_history_archive_manifest_v3(page_backed_manifest)
+			page_backed_history = true
+		elif archive_version == PLANT_HISTORY_ARCHIVE_V2_VERSION:
+			var v2_manifest_v: Variant = data.get("plant_history_archive_manifest", null)
+			if not (v2_manifest_v is Dictionary) or has_history_archive_file:
 				return _load_fail("plant history archive v2 manifest is missing or ambiguous")
-			archive_result = _read_plant_history_archive_manifest(manifest_v as Dictionary)
+			archive_result = _read_plant_history_archive_manifest_v2(v2_manifest_v as Dictionary)
 		elif archive_version == PLANT_HISTORY_ARCHIVE_LEGACY_VERSION:
 			if not has_history_archive_file or has_history_archive_manifest:
 				return _load_fail("legacy plant history archive file is missing or ambiguous")
@@ -1128,8 +1138,11 @@ func load_world() -> Dictionary:
 			return _load_fail("plant history archive version mismatch")
 		if not bool(archive_result.get("ok", false)):
 			return _load_fail("plant history archive cannot be read: " + str(archive_result.get("error", "")))
-		history_archive_records = archive_result.get("records", {}) as Dictionary
-
+		if page_backed_history:
+			if not staged_history_source.call("configure", slot_dir(), page_backed_manifest):
+				return _load_fail("plant history v3 page source could not be configured")
+		else:
+			history_archive_records = archive_result.get("records", {}) as Dictionary
 	var colony_check: Dictionary = _validate_colony_state(data, version)
 	if not bool(colony_check.get("ok", false)):
 		return _load_fail(str(colony_check.get("error", "invalid colony state")))
@@ -1153,8 +1166,13 @@ func load_world() -> Dictionary:
 		return _load_fail("modified_chunks is not an array (type %d)" % typeof(raw_chunks))
 	var decoded: Dictionary = {}
 	var entries: Array = raw_chunks as Array
-	if has_history_archive_version and history_archive_records.size() != entries.size():
-		return _load_fail("plant history archive chunk count does not match modified_chunks")
+	if has_history_archive_version:
+		if page_backed_history:
+			var manifest_chunks: Dictionary = page_backed_manifest.get("chunks", {}) as Dictionary
+			if manifest_chunks.size() != entries.size():
+				return _load_fail("plant history archive chunk count does not match modified_chunks")
+		elif history_archive_records.size() != entries.size():
+			return _load_fail("plant history archive chunk count does not match modified_chunks")
 	var migrating: bool = version == LEGACY_VERSION
 	for i in entries.size():
 		var item: Variant = entries[i]
@@ -1163,17 +1181,34 @@ func load_world() -> Dictionary:
 		if has_history_archive_version:
 			var record_copy: Dictionary = (item as Dictionary).duplicate(true)
 			var record_key: String = str(record_copy.get("key", ""))
-			var archived_events_v: Variant = history_archive_records.get(record_key, null)
 			var ecology_v: Variant = record_copy.get("ecology", null)
-			if record_key == "" or not (archived_events_v is Array) or not (ecology_v is Dictionary):
+			if record_key == "" or not (ecology_v is Dictionary):
 				return _load_fail("modified_chunks[%d] has no matching plant history archive entry" % i)
 			var ecology_copy: Dictionary = (ecology_v as Dictionary).duplicate(true)
 			var archived_count_v: Variant = ecology_copy.get("plant_history_event_count", null)
-			var archived_events: Array = archived_events_v as Array
-			if not _is_version_number(archived_count_v) or int(archived_count_v) != archived_events.size():
-				return _load_fail("modified_chunks[%d] plant history archive event count mismatch" % i)
-			ecology_copy.erase("plant_history_event_count")
-			ecology_copy["plant_history_events"] = archived_events
+			if page_backed_history:
+				var manifest_chunks: Dictionary = page_backed_manifest.get("chunks", {}) as Dictionary
+				var manifest_entry_v: Variant = manifest_chunks.get(record_key, null)
+				if not (manifest_entry_v is Dictionary):
+					return _load_fail("modified_chunks[%d] has no matching page-backed history entry" % i)
+				var archived_count: int = int((manifest_entry_v as Dictionary).get("count", -1))
+				var saved_sequence: int = int(ecology_copy.get("plant_history_next_sequence", -1))
+				if not _is_version_number(archived_count_v) \
+						or int(archived_count_v) != archived_count or saved_sequence != archived_count:
+					return _load_fail("modified_chunks[%d] plant history page count/sequence mismatch" % i)
+				if ecology_copy.has("plant_history_events"):
+					return _load_fail("modified_chunks[%d] duplicates inline and page-backed history" % i)
+				ecology_copy.erase("plant_history_event_count")
+				ecology_copy["plant_history_events"] = []
+			else:
+				var archived_events_v: Variant = history_archive_records.get(record_key, null)
+				if not (archived_events_v is Array):
+					return _load_fail("modified_chunks[%d] has no matching legacy history archive entry" % i)
+				var archived_events: Array = archived_events_v as Array
+				if not _is_version_number(archived_count_v) or int(archived_count_v) != archived_events.size():
+					return _load_fail("modified_chunks[%d] plant history archive event count mismatch" % i)
+				ecology_copy.erase("plant_history_event_count")
+				ecology_copy["plant_history_events"] = archived_events
 			record_copy["ecology"] = ecology_copy
 			item = record_copy
 		# Sparse ecology record: "the terrain is exactly what the generator
@@ -1298,7 +1333,15 @@ func load_world() -> Dictionary:
 			fauna_chunk.fauna_next_update = saved_world_time
 			fauna_chunk.ecology_dirty = true
 
+	# Page source ownership is per save slot. Attach it only after every chunk
+	# has decoded successfully, preserving the previous live session on failure.
+	for key_v in decoded.keys():
+		var chunk_key: String = str(key_v)
+		var chunk: Object = decoded[key_v] as Object
+		chunk.call("set_plant_history_archive_source", staged_history_source, chunk_key)
+
 	# Validation finished: only now replace the session's in-memory state.
+	_plant_history_archive_source = staged_history_source
 	_modified = decoded
 	var restored_chunks: int = decoded.size()
 
