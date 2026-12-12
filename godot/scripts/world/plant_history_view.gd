@@ -14,9 +14,9 @@ extends RefCounted
 ## being replayed and advances all of them in lockstep to the requested time.
 ## It deliberately does NOT call catch_up() on the live neighbour: that would
 ## grow an already-future state forward and pretend it was a rollback. Terrain
-## and corruption from the live/saved chunk are carried over as persistent world
-## facts; plant channels come from the deterministic baseline so future natural
-## growth cannot leak backwards.
+## is taken from the stored chunk; corruption starts at the deterministic t=0
+## baseline and later changes are replayed from timestamped events. The current
+## live corruption array is never copied backward into an earlier slice.
 ##
 ## A view belongs to one target chunk's catch-up and is kept by ChunkStreamer
 ## until that chunk is unloaded. Its clock therefore advances incrementally with
