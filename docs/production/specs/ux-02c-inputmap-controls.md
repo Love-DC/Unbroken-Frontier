@@ -1,0 +1,48 @@
+# UX-02C: InputMap-backed player controls
+
+## Status
+
+Implementation proposal for Issue #62 / UX-02. The code branch is `feat/ux-02c-inputmap-controls`.
+This slice wires the existing PC keyboard controls into the project's existing InputMap so the existing Settings → Controls screen edits the bindings that gameplay actually reads.
+
+This document records implementation scope and defaults; it does not change game rules, save data, simulation timing, or the product's input direction.
+
+## Player actions and default bindings
+
+| InputMap action | Default key | Gameplay use |
+|---|---:|---|
+| `open_architect` | B | Open/close the Architect menu |
+| `demolish_building` | X | Demolish the building under the cursor |
+| `start_research` | R | Start the next available research at the hovered finished bench |
+| `focus_selected_colonist` | F | One-shot camera focus on the selected colonist |
+| `toggle_selected_hauling` | H | Toggle hauling for the selected colonist |
+| `toggle_selected_construction` | C | Toggle construction for the selected colonist |
+| `save_world` | F5 | Save the current world slot |
+| `load_world` | F9 | Reload the current world slot |
+| `drop_carried_stack` | G | Drop the selected colonist's carried stack |
+| `toggle_colonist_roster` | P | Open/close the colonist roster |
+| `toggle_controls_help` | F1 | Open/close controls help |
+| `digit_0` … `digit_9` | 0 … 9 | Work-priority values and Architect item selection; number-pad equivalents are also registered |
+
+Camera pan uses the existing `move_forward`, `move_backward`, `move_left`, and `move_right` InputMap actions (their existing WASD/joystick defaults). Arrow keys remain additional camera-navigation keys. Middle-mouse drag and wheel zoom remain mouse controls.
+
+The game help, first-entry guide, Architect hints, building hints, and research-bench hints read current keyboard bindings from InputMap rather than printing stale default letters. New player-facing strings are translated in the existing en, zh_CN, zh_TW, and fr CSV.
+
+## Input ownership and preserved behavior
+
+- Modal context menus, rename fields, Architect menu navigation, and roster-internal navigation retain their existing modal ownership rules.
+- Architect Esc/Tab/arrows/Enter and roster Tab/arrows/Enter/A/N/E/D/X/J remain fixed UI navigation/editing keys in this slice. This PR does not claim that every menu-navigation key is remappable.
+- Plain 0–4 continue to set mining priority; Shift+0–4 continue to set research priority. Digits 1–9 continue to select Architect entries while the Architect menu owns the keyboard.
+- Mouse selection, right-click context commands, movement orders, camera drag/zoom, save format, and gameplay simulation rules are unchanged.
+- Existing settings persistence remains responsible for saving InputMap changes. No new settings store or rebinding framework is introduced.
+
+## Regression coverage added
+
+- The HUD driver checks that player InputMap actions are registered, default B resolves, and changing the Architect binding from B to K changes both the real controller action and the help/guide text; the original binding is restored after the check.
+- The HUD driver checks that a remapped digit selects the corresponding Architect entry and that a remapped roster key opens and closes the roster.
+- The camera driver temporarily remaps `move_right` from D to K and checks that K pans the camera; the original action map is restored afterwards.
+- The public CI HUD job must run the player HUD driver and the independent camera-control GUI driver against the same `source_ref` as the Windows build.
+
+## Acceptance boundary
+
+Godot 4.7.2 execution and GUI evidence are still required on the exact feature-branch HEAD. Until that run passes, this work remains unverified and the pull request remains Draft.
