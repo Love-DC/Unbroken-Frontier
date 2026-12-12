@@ -900,7 +900,7 @@ func _read_plant_history_archive_manifest_v2(
 
 
 ## Compatibility reader for the one-file v1 sidecar created by the first archive
-## iteration. New saves use independent page files and the v2 manifest.
+## iteration. Version 2 manifests remain readable and migrate on the next save.
 func _read_plant_history_archive(file_name: String) -> Dictionary:
 	if not _valid_history_archive_filename(file_name):
 		return {"ok": false, "error": "invalid legacy archive filename"}
