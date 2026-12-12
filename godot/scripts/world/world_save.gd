@@ -494,7 +494,9 @@ func _split_plant_history_records(records: Array) -> Dictionary:
 		var total_count: int = archived_count + pending.size()
 		var next_sequence: int = int(ecology.get("plant_history_next_sequence", -1))
 		if next_sequence != total_count:
-			return {"ok": false, "error": "plant history sequence/count mismatch for " + key}
+			var first_pending_sequence: int = int((pending[0] as Dictionary).get("sequence", -1)) if not pending.is_empty() else -1
+			var last_pending_sequence: int = int((pending[pending.size() - 1] as Dictionary).get("sequence", -1)) if not pending.is_empty() else -1
+			return {"ok": false, "error": "plant history sequence/count mismatch for %s (archived=%d pending=%d next=%d first=%d last=%d)" % [key, archived_count, pending.size(), next_sequence, first_pending_sequence, last_pending_sequence]}
 		archive[key] = {
 			"count": total_count,
 			"pending": pending,
