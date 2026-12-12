@@ -22,7 +22,7 @@ This document records implementation scope and defaults; it does not change game
 | `drop_carried_stack` | G | Drop the selected colonist's carried stack |
 | `toggle_colonist_roster` | P | Open/close the colonist roster |
 | `toggle_controls_help` | F1 | Open/close controls help |
-| `digit_0` … `digit_9` | 0 … 9 | Work-priority values and Architect item selection; number-pad equivalents are also registered |
+| `digit_0` … `digit_9` | 0 … 9 | `0–4`: work priorities; `1–9`: Architect item selection while its menu is open. Number-pad equivalents are also registered |
 
 Camera pan uses the existing `move_forward`, `move_backward`, `move_left`, and `move_right` InputMap actions (their existing WASD/joystick defaults). Arrow keys remain additional camera-navigation keys. Middle-mouse drag and wheel zoom remain mouse controls.
 
