@@ -73,9 +73,20 @@ jobs:
       - name: Import project resources
         shell: pwsh
         run: |
-          & $env:GODOT_EDITOR --headless --editor --path "$env:GITHUB_WORKSPACE/godot" --import --quit
-          if ($LASTEXITCODE -ne 0) {
-            throw "Godot resource import failed."
+          $ErrorActionPreference = "Stop"
+          $projectPath = Join-Path $env:GITHUB_WORKSPACE "godot"
+          $firstOutput = & $env:GODOT_EDITOR --headless --editor --path $projectPath --import --quit 2>&1
+          $firstExitCode = $LASTEXITCODE
+          $firstOutput | Write-Output
+
+          if ($firstExitCode -ne 0) {
+            Write-Warning "The clean workspace reported missing generated import outputs on its first pass; retrying after the import pass."
+            $secondOutput = & $env:GODOT_EDITOR --headless --editor --path $projectPath --import --quit 2>&1
+            $secondExitCode = $LASTEXITCODE
+            $secondOutput | Write-Output
+            if ($secondExitCode -ne 0) {
+              throw "Godot resource import failed on both passes (exit codes $firstExitCode and $secondExitCode)."
+            }
           }
 
       - name: Export Windows x64 executable
