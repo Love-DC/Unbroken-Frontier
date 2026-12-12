@@ -4396,6 +4396,13 @@ func player_save() -> Dictionary:
 	return {"ok": false, "slot": slot, "error": error}
 
 
+## The active save identity is also used by slot-scoped player preferences
+## such as the first-entry guide. Keep this as a public read-only accessor so UI
+## does not reach into the controller's private session state.
+func session_slot() -> String:
+	return _session_slot
+
+
 ## Player-facing reload of the current session slot.
 func player_load() -> Dictionary:
 	var result: Dictionary = load_slot(_session_slot)
