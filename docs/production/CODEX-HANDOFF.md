@@ -64,7 +64,8 @@
 
 ## MVP-04C health slice update
 
-- Draft [PR #97](https://github.com/Love-DC/Unbroken-Frontier/pull/97), branch `codex/colonist-health-state`, commit `70959d81d807bac1208c78a8832977b633657b11` adds schema v8 health persistence, explicit damage, death work/movement gate, HUD health/death feedback, and save/load integration coverage.
+- Draft [PR #97](https://github.com/Love-DC/Unbroken-Frontier/pull/97), branch `codex/colonist-health-state`, latest commit `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9` adds schema v8 health persistence, explicit damage, death work/movement gate, HUD health/death feedback, save/load integration coverage, and stabilizes rest-test fixture setup.
 - Health defaults are a prototype (100 max/initial; 0 is death), not final balance. No in-game threat source calls the damage entry yet; no healing/rescue or GUI verification.
 - Godot 4.7.2 results: health data 15/15; controller health loop 10/10 including death save/load; cargo 49/49; food 88/88; storage 85/85; production 138/138; build 66/66; autonomous work 75/75; save roundtrip `ok=true`.
-- Rest regression is 81/83: the same two setup-time energy assertions fail because the test advances simulation while waiting for chunk activation. No rest test assertion was altered to hide the failure.
+- Rest regression is now 83/83 on two consecutive runs. The driver pauses simulation while waiting for initial chunk activation, then resumes before assertions; the exact 100-energy assertions remain unchanged. Before the fix, the two failures reproduced at 99.99878.
+- Health integration 10/10 was rerun after the rest fixture change. No GUI flow was run.
