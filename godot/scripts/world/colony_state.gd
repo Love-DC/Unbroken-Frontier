@@ -29,6 +29,7 @@ const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WalkabilityScript = preload("res://scripts/world/walkability.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
 const RestConfigScript = preload("res://scripts/world/rest_config.gd")
+const HealthConfigScript = preload("res://scripts/world/health_config.gd")
 
 ## Sub-schema of the colony payload. Root WorldSave stays at version 4; this
 ## counter only tracks the colony object itself.
@@ -43,13 +44,15 @@ const RestConfigScript = preload("res://scripts/world/rest_config.gd")
 ##        work seconds (MVP-05B). v6 saves migrate by adding one DISABLED record
 ##        per existing workshop; nothing else is rewritten, so an upgraded colony
 ##        never starts producing until the player turns an order on.
+##   8 -> adds each colonist's health value; older colonies initialize living
+##        roster members at full health when adopted.
 ## Anything older migrates forward instead of being refused: 1 and 2 both
 ## describe a colony whose buildings were all finished, so their records become
 ## complete and their bill is rebuilt from the type table. A pre-food save has
 ## no `food` field; the controller initialises every current colonist to the
 ## documented new-colonist default (100) when it adopts the colony. A pre-energy
 ## save works the same way and starts every colonist at 100 energy.
-const SCHEMA_VERSION: int = 7
+const SCHEMA_VERSION: int = 8
 const LEGACY_SCHEMA_VERSION: int = 1
 ## The cargo generation, named so "pre-cargo" and "cargo without lifecycle" stay
 ## distinguishable without counting up from the bottom.
@@ -63,11 +66,13 @@ const ENERGY_SCHEMA_VERSION: int = 5
 const STORAGE_SCHEMA_VERSION: int = 6
 ## The generation whose payload carries the per-building production record.
 const PRODUCTION_SCHEMA_VERSION: int = 7
+const HEALTH_SCHEMA_VERSION: int = 8
 ## Building lifecycle fields arrived in v3. Later child-schema bumps must not
 ## make a v3+ record look like a pre-lifecycle legacy record.
 const LIFECYCLE_SCHEMA_VERSION: int = 3
 const MAX_FOOD_HOLDERS: int = 64
 const MAX_ENERGY_HOLDERS: int = 64
+const MAX_HEALTH_HOLDERS: int = 64
 const ID_PREFIX: String = "building:"
 
 ## Blueprint lifecycle. A blueprint owns its cells (nothing may overlap it) but
@@ -115,6 +120,9 @@ var _food: Dictionary = {}
 ## stable colonist id -> energy value in [0, 100]. Same contract as _food: one
 ## authoritative ledger, persisted, written only through the mutators below.
 var _energy: Dictionary = {}
+## stable colonist id -> health in [0, 100]. A zero value means dead; damage is
+## event-driven, so only an explicit threat source may change this ledger.
+var _health: Dictionary = {}
 ## stable building id -> {"building": id, "items": {item type id -> count}}.
 ## One authoritative storage ownership bucket per finished storage building.
 ## It is NOT a global inventory: an item here is physically at that building's
@@ -145,6 +153,7 @@ func _clear() -> void:
 	_cargo = {}
 	_food = {}
 	_energy = {}
+	_health = {}
 	_storage = {}
 	_production = {}
 	modified = false
@@ -1168,12 +1177,18 @@ func ensure_food_values(ids: Array) -> int:
 
 ## The only time-driven mutation. Uses a delta the caller already sourced from
 ## SimulationClock; a paused/invalid frame passes 0 and is a true no-op.
-func advance_food(delta: float) -> int:
+func advance_food(delta: float, living_ids: Variant = null) -> int:
 	if not is_finite(delta) or delta <= 0.0:
 		return 0
+	var living: Dictionary = {}
+	if living_ids is Array:
+		for id_v in living_ids:
+			living[str(id_v)] = true
 	var changed: int = 0
 	var drain: float = FoodConfigScript.DRAIN_PER_SIMULATED_SECOND * delta
 	for id in _food.keys():
+		if living_ids is Array and not living.has(str(id)):
+			continue
 		var before: float = float(_food[id])
 		var after: float = clampf(before - drain, FoodConfigScript.MIN_FOOD, FoodConfigScript.MAX_FOOD)
 		# Exact comparison, deliberately (issue #49). One 60 fps frame moves food
@@ -1290,16 +1305,22 @@ func ensure_energy_values(ids: Array) -> int:
 ## paused or invalid frame passes 0 and is a true no-op, and both rates are
 ## applied to the same simulation delta, so one frame can never advance energy
 ## by more than one step.
-func advance_energy(delta: float, resting_ids: Array = []) -> int:
+func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant = null) -> int:
 	if not is_finite(delta) or delta <= 0.0:
 		return 0
 	var resting: Dictionary = {}
+	var living: Dictionary = {}
 	for id_v in resting_ids:
 		resting[str(id_v)] = true
+	if living_ids is Array:
+		for id_v in living_ids:
+			living[str(id_v)] = true
 	var changed: int = 0
 	var drain: float = RestConfigScript.DRAIN_PER_SIMULATED_SECOND * delta
 	var restore: float = RestConfigScript.RESTORE_PER_SIMULATED_SECOND * delta
 	for id in _energy.keys():
+		if living_ids is Array and not living.has(str(id)):
+			continue
 		var before: float = float(_energy[id])
 		var step: float = restore if resting.has(str(id)) else -drain
 		var after: float = clampf(before + step, RestConfigScript.MIN_ENERGY,
@@ -1346,6 +1367,74 @@ func validate_energy_holders(known_ids: Array) -> String:
 	for holder in energy_holder_ids():
 		if not known_ids.has(str(holder)):
 			return "energy is recorded for unknown colonist '%s'" % str(holder)
+	return ""
+
+
+## --- Colonist health (MVP survival) ---------------------------------------
+
+func health_value(colonist_id: String) -> float:
+	if not _health.has(colonist_id):
+		return HealthConfigScript.INITIAL_HEALTH
+	return clampf(float(_health[colonist_id]), HealthConfigScript.MIN_HEALTH,
+		HealthConfigScript.MAX_HEALTH)
+
+
+func ensure_health_values(ids: Array) -> int:
+	var added: int = 0
+	for id_v in ids:
+		var id: String = str(id_v)
+		if _valid_holder_id(id) and not _health.has(id):
+			_health[id] = HealthConfigScript.INITIAL_HEALTH
+			added += 1
+	if added > 0:
+		modified = true
+	return added
+
+
+func apply_damage(colonist_id: String, amount: float) -> float:
+	if not _valid_holder_id(colonist_id) or not _health.has(colonist_id):
+		last_error = "unknown health holder '%s'" % colonist_id
+		return 0.0
+	if not is_finite(amount) or amount <= 0.0:
+		last_error = "damage must be a finite positive number"
+		return 0.0
+	var before: float = health_value(colonist_id)
+	if before <= HealthConfigScript.MIN_HEALTH:
+		return 0.0
+	var after: float = maxf(HealthConfigScript.MIN_HEALTH, before - amount)
+	_health[colonist_id] = after
+	modified = true
+	return before - after
+
+
+func is_alive(colonist_id: String) -> bool:
+	return health_value(colonist_id) > HealthConfigScript.MIN_HEALTH
+
+
+func health_holder_ids() -> Array:
+	var ids: Array = _health.keys()
+	ids.sort()
+	return ids
+
+
+func health_report() -> Dictionary:
+	var out: Dictionary = {}
+	for id in health_holder_ids():
+		out[str(id)] = health_value(str(id))
+	return out
+
+
+func health_report_as_array() -> Array:
+	var rows: Array = []
+	for id in health_holder_ids():
+		rows.append([str(id), health_value(str(id))])
+	return rows
+
+
+func validate_health_holders(known_ids: Array) -> String:
+	for holder in health_holder_ids():
+		if not known_ids.has(str(holder)):
+			return "health is recorded for unknown colonist '%s'" % str(holder)
 	return ""
 
 
@@ -1409,6 +1498,9 @@ func serialize() -> Dictionary:
 		},
 		"energy": {
 			"values": energy_report_as_array(),
+		},
+		"health": {
+			"values": health_report_as_array(),
 		},
 		# Schema 6 (MVP-05A). Explicit rows in stable building-id order; an empty
 		# ledger is still written, so "no storage" and "lost storage" differ.
@@ -1823,6 +1915,41 @@ func deserialize(data: Variant) -> bool:
 				return _reject("energy.values[%d] is outside 0..100" % i)
 			decoded_energy[holder] = value
 
+	# Schema 8 adds the persistent health ledger. Older saves start each current
+	# colonist at full health when adopted; explicit v8 rows are strict.
+	var decoded_health: Dictionary = {}
+	if payload_version < HEALTH_SCHEMA_VERSION:
+		if payload.has("health"):
+			return _reject("schema_version %d must not carry health" % payload_version)
+	else:
+		if not (payload.get("health") is Dictionary):
+			return _reject("health is not an object")
+		var health_payload: Dictionary = payload.get("health") as Dictionary
+		if not (health_payload.get("values") is Array):
+			return _reject("health.values is not an array")
+		var raw_health: Array = health_payload.get("values") as Array
+		if raw_health.size() > MAX_HEALTH_HOLDERS:
+			return _reject("health.values count %d exceeds the limit" % raw_health.size())
+		var seen_health: Dictionary = {}
+		for i in raw_health.size():
+			var row: Variant = raw_health[i]
+			if not (row is Array):
+				return _reject("health.values[%d] is not an array" % i)
+			var entry: Array = row as Array
+			if entry.size() != 2 or not _valid_holder_id(entry[0]):
+				return _reject("health.values[%d] has an invalid holder row" % i)
+			var holder: String = str(entry[0])
+			if seen_health.has(holder):
+				return _reject("health.values repeats holder '%s'" % holder)
+			seen_health[holder] = true
+			if not _is_integral_number(entry[1]) and typeof(entry[1]) != TYPE_FLOAT:
+				return _reject("health.values[%d] has a non-numeric value" % i)
+			var value: float = float(entry[1])
+			if not is_finite(value) or value < HealthConfigScript.MIN_HEALTH \
+					or value > HealthConfigScript.MAX_HEALTH:
+				return _reject("health.values[%d] is outside 0..100" % i)
+			decoded_health[holder] = value
+
 	# MVP-05A: storage is the newest child schema. A pre-v6 save must not carry
 	# the field (anti-smuggling, same rule cargo/food/energy use), and migrates
 	# by attaching an empty ledger to every existing storage building without
@@ -1995,6 +2122,7 @@ func deserialize(data: Variant) -> bool:
 	_cargo = decoded_cargo
 	_food = decoded_food
 	_energy = decoded_energy
+	_health = decoded_health
 	_storage = decoded_storage
 	_production = decoded_production
 	modified = false
