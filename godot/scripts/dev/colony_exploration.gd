@@ -19,6 +19,7 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
+const IndustrialPowerScript = preload("res://scripts/world/power_grid.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const SimulationClockScript = preload("res://scripts/world/simulation_clock.gd")
@@ -673,7 +674,11 @@ func _advance_simulation(delta: float) -> void:
 					and not safe_forage_cell(colonist.work_tile, colonist.world_tile()):
 				colonist.stop()
 				_release_auto(colonist, "unsafe berry route")
-			colonist.call("simulate", sim_delta)
+			var actor_delta: float = sim_delta
+			if colonist.work_kind in ["scan", "drill"] and not bool(colonist.get("has_move_target")):
+				if not _industrial_powered(str(colonist.get("work_building_id"))):
+					actor_delta = 0.0
+			colonist.call("simulate", actor_delta)
 	# Work dispatch consumes the same clock value. A paused frame (0.0) neither
 	# assigns new work nor advances the interval, so pausing cannot "bank" passes.
 	if sim_delta > 0.0:
@@ -3955,6 +3960,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
+		if building_id != "" and str(building.get("type", "")) in ["underground_scanner", "deep_driller"]:
+			if actor_id != "" and is_building_complete(building_id):
+				actions.append({"id": "industrial_operate", "label": "Operate scanner" if str(building.get("type")) == "underground_scanner" else "Operate drill", "building_id": building_id})
+			elif actor_id == "":
+				notes.append("no colonist selected")
 		if building_id != "" and str(building.get("type", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH:
 			if _can_research_at(building_id):
 				actions.append({"id": "research", "label": "Start next research",
@@ -4055,6 +4065,10 @@ func execute_context_action(action_id: String) -> Dictionary:
 			var result: Dictionary = command_selected_research_next(str(chosen.get("building_id", "")))
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
+		"industrial_operate":
+			var result: Dictionary = command_selected_industrial(str(chosen.get("building_id", "")))
+			ok = bool(result.get("ok", false))
+			error = str(result.get("error", ""))
 		"production_toggle":
 			var workshop_id: String = str(chosen.get("building_id", ""))
 			var turning_on: bool = colony != null \
@@ -4077,6 +4091,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 ## can never be credited twice by frame backlog.
 func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if colonist == null or not is_instance_valid(colonist):
+		return
+	if str(colonist.get("work_kind")) in ["scan", "drill"]:
+		_apply_industrial_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "research":
 		_apply_research_cycle(colonist, tile)
@@ -4205,6 +4222,70 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 ## MVP-02C-A research cycle. The bench, the tech and the prerequisite chain are
 ## all re-read from the live colony state at commit time: another colonist may
 ## have finished the tech meanwhile, and a demolished bench must stop the work.
+func _industrial_powered(building_id: String) -> bool:
+	if colony == null or not bool(colony.call("is_complete", building_id)):
+		return false
+	return IndustrialPowerScript.building_is_powered(IndustrialPowerScript.evaluate_colony(colony), building_id)
+
+
+func command_selected_industrial(building_id: String) -> Dictionary:
+	if _selected == null or colony == null or not is_building_complete(building_id):
+		return {"ok": false, "error": "Select a colonist and a completed device"}
+	var record: Dictionary = colony.call("get_building", building_id)
+	var type_id: String = str(record.get("type", ""))
+	if type_id not in ["underground_scanner", "deep_driller"]:
+		return {"ok": false, "error": "Not an industrial device"}
+	var interact: Vector2i = colony.call("building_interact_tile", building_id)
+	var plan: Dictionary = _plan_direct((_selected as Object).call("world_tile"), interact, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		return {"ok": false, "error": "There is no route to that target"}
+	_detach_auto(_selected, "manual industrial work")
+	var actor_id: String = str((_selected as Object).get("stable_id"))
+	if not _claim_manual(actor_id, "industrial:" + building_id):
+		return {"ok": false, "error": "Device already has an operator"}
+	var kind: String = "scan" if type_id == "underground_scanner" else "drill"
+	if not bool((_selected as Object).call("command_work_path", plan.get("path", []),
+			ExplorationScript.tile_center_world(interact), interact, kind, interact, building_id, "", MOVE_PATH_BUDGET, "manual")):
+		_release_manual(actor_id)
+		return {"ok": false, "error": "Industrial work command rejected"}
+	return {"ok": true, "error": ""}
+
+
+func _apply_industrial_cycle(worker: Node, tile: Vector2i) -> void:
+	var id: String = str(worker.get("work_building_id"))
+	if colony == null or not is_building_complete(id):
+		_fail_work_target(worker, "Industrial device was removed")
+		return
+	if (colony.call("building_interact_tile", id) as Vector2i) != tile or (worker.call("world_tile") as Vector2i) != tile:
+		_fail_work_target(worker, "Operator is not at the device")
+		return
+	if not _industrial_powered(id):
+		return
+	if str(worker.get("work_kind")) == "scan":
+		var row: Dictionary = colony.call("discover_underground", id)
+		if not row.is_empty():
+			var cell: Dictionary = row["cells"][0]
+			show_toast(tr("Underground deposit discovered at (%d, %d)") % [int(cell["x"]), int(cell["y"])])
+		return
+	var result: Dictionary = colony.call("extract_underground", id, Callable(self, "_write_drill_output").bind(id))
+	if result.is_empty():
+		_note(str(worker.get("stable_id")), "No discovered ore in range or output blocked")
+
+
+func _write_drill_output(item: String, count: int, building_id: String) -> bool:
+	var origin: Vector2i = colony.call("building_origin", building_id)
+	var candidates: Array[Vector2i] = []
+	for offset in [Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(2, 0), Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2)]:
+		candidates.append(origin + offset)
+	for tile in candidates:
+		if not is_tile_walkable(tile) or not building_at(tile).is_empty() or _colonist_on_tile(tile) != null:
+			continue
+		var result: Dictionary = _add_ground_items(tile, item, count)
+		if bool(result.get("ok", false)):
+			return true
+	return false
+
+
 func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 	if colony == null:
 		_fail_work_target(colonist, "colony state unavailable")
