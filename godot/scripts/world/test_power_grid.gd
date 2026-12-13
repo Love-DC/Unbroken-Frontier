@@ -133,6 +133,14 @@ func _check_strict_record_validation() -> void:
 		{"id": "bad-blueprint", "type": "power_conduit", "x": "0", "y": 0,
 			"state": "blueprint", "footprint_width": 1, "footprint_height": 1},
 	]).get("ok", true)))
+	_check("non_string_building_state_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "boolean-state", "type": "basic_generator", "x": 0, "y": 0,
+			"state": true},
+	]).get("ok", true)))
+	_check("unknown_building_state_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "unknown-state", "type": "basic_generator", "x": 0, "y": 0,
+			"state": "finished"},
+	]).get("ok", true)))
 
 
 func _check_four_direction_network() -> void:

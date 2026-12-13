@@ -54,6 +54,12 @@ static func evaluate_records(records: Array) -> Dictionary:
 		seen_building_ids[building_id] = true
 		if not BuildingTypesScript.is_known(type_id):
 			return _empty_result("unknown building type '%s'" % type_id)
+		if record.has("state"):
+			if typeof(record["state"]) != TYPE_STRING:
+				return _empty_result("building state must be a string for '%s'" % building_id)
+			var state_id: String = record["state"]
+			if state_id != "complete" and state_id != "blueprint":
+				return _empty_result("unknown building state '%s' for '%s'" % [state_id, building_id])
 
 		# Building coordinates are world-tile integers. Missing or coercible values
 		# must fail closed rather than silently becoming tile (0, 0).
@@ -90,9 +96,9 @@ static func evaluate_records(records: Array) -> Dictionary:
 		if footprint.x <= 0 or footprint.y <= 0:
 			return _empty_result("invalid power footprint for '%s'" % building_id)
 
-		# Blueprints do not have a live electrical footprint. They are still fully
-		# validated above and their id remains reserved for duplicate detection.
-		if record.has("state") and str(record.get("state", "")) != "complete":
+		# Blueprints do not have a live electrical footprint. Their identity and
+		# all supplied metadata were validated above before filtering.
+		if record.get("state", "complete") == "blueprint":
 			continue
 
 		if not conduit and supply == 0 and demand == 0:
