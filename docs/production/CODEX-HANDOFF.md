@@ -45,3 +45,12 @@
 
 - 整体产品基线已经确认；本交接没有提出新的玩法决定请求。
 - 具体怪物行为、战斗参数与前沿据点运营细节若现有已确认文档未规定，应按项目流程标为提案并等待产品决定，不能把实现默认写成已确认规则。
+
+## 2026-12-13 追加状态（Godot 本机专项核查）
+
+- Godot 4.7.2 可执行文件位于 `D:\工具\Godot_v4.7.2-stable_win64_console.exe`。
+- 已创建草稿 [PR #96](https://github.com/Love-DC/Unbroken-Frontier/pull/96)，分支 `codex/fix-rest-hud-localization`，提交 `4107eba465eac6a2b987c3c43c89702692ded7c0`：为 `BuildingTypes` 补齐 `power_supply`、`power_demand`、`is_power_conduit` 元数据查询，修复隔离 `PowerGrid` 脚本在 Godot 编辑器扫描时报的解析错误。该修复不代表电网玩法已接入或完成。
+- 实测命令：`D:\工具\Godot_v4.7.2-stable_win64_console.exe --headless --editor --path godot --import`；退出码 0，导入扫描无脚本解析错误。`git diff --check` 通过。
+- 导入资源后运行 `--headless --path godot res://scenes/dev/rest_loop_test.tscn`：`total=83 failed=2`。本地化三项已通过；两项初始精力断言因测试在等待区块激活时模拟继续推进，读到约 99.9989 而非 100。没有改测试或宣称该专项全绿；是否需要修复测试时序应单独审查。
+- 未运行 GUI/实机闭环。
+- PR #96 是本次唯一新增的代码工作；没有合并。其他开放 PR 状态未全面审计。
