@@ -45,6 +45,9 @@ const TERRAIN_COLORS: Array[Color] = [
 	Color(0.92, 0.94, 0.98), # snow
 ]
 
+@export var painted_ground := false
+var _paint: Node2D
+
 var _applied_ops: int = 0
 var _erased_ops: int = 0
 var _refreshed_ops: int = 0
@@ -56,6 +59,9 @@ func _ready() -> void:
 	# 1:1 pixel art: sample the nearest texel, never smear neighbouring tiles.
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_build_tileset()
+	if painted_ground:
+		_paint = preload("res://scripts/world/painted_ground.gd").new()
+		add_child(_paint)
 
 
 func set_fog_state(state: Object) -> void:
@@ -136,6 +142,8 @@ func _atlas_for(world_tile: Vector2i, terrain: int) -> int:
 
 func _set_world_tile(world_tile: Vector2i, terrain: int) -> void:
 	var cell: Vector2i = _atlas_cell(world_tile, terrain)
+	if _paint != null:
+		_paint.write(world_tile, cell.y)
 	if cell.x < 0:
 		erase_cell(world_tile)
 	else:
@@ -183,7 +191,10 @@ func erase_chunk_partial(state: Dictionary, budget: int) -> int:
 	var size: int = CoordsScript.CHUNK_SIZE
 	for i in count:
 		var idx: int = next_index + i
-		erase_cell(Vector2i(origin.x + idx % size, origin.y + int(idx / size)))
+		var tile := Vector2i(origin.x + idx % size, origin.y + int(idx / size))
+		erase_cell(tile)
+		if _paint != null:
+			_paint.write(tile, -1)
 	state["next"] = next_index + count
 	_erased_ops += count
 	if int(state["next"]) >= total:

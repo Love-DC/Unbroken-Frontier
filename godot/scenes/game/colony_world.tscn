@@ -25,6 +25,7 @@ current = true
 
 [node name="TileMapLayer" type="TileMapLayer" parent="."]
 script = ExtResource("2_view")
+painted_ground = true
 
 [node name="OreLayer" type="TileMapLayer" parent="."]
 script = ExtResource("7_ore")
