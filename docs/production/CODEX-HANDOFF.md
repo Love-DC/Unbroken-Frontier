@@ -7,7 +7,7 @@
 - GitHub 仓库：Love-DC/Unbroken-Frontier
 - 当前 `main` SHA：`d6147292f062e64ee728dcc53a05799819e3bd6c`；已用 `git ls-remote origin refs/heads/main` 确认。
 - 本交接文档位于草稿 PR #95，分支 `codex/handoff-and-survival-gap`。
-- 最新游戏系统工作在草稿 PR #96，分支 `codex/fix-rest-hud-localization`，HEAD `f08fe3957910bc2b0b9f2436574d0ba8bee60327`。PR 已改名并更新为 MVP-02C-B 运行时供电实现，基于 `main`，尚未合并。
+- 最新游戏系统工作在草稿 PR #96，分支 `codex/fix-rest-hud-localization`，HEAD `1fa4290f0cfcae2c2778bd92b50eb7a49098e75d`。PR 已改名并更新为 MVP-02C-B 运行时供电实现，基于 `main`，尚未合并。
 - 殖民者健康/死亡切片在草稿 PR #97，分支 `codex/colonist-health-state`，HEAD `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`，尚未合并。
 
 ## 已确认的主线游戏能力
@@ -32,10 +32,12 @@
 
 本轮在 Godot 4.7.2 做了真实 GUI 冒烟检查：打开殖民地中的 Architect 功能分类，看到发电机/钻机/扫描器及临时免费/无燃料提示；进入发电机放置模式并观察占地冲突反馈。只验证了该短路径，不是完整新手流程、供电网络验收或长时间游玩。
 
+观察到成功放置后，放置模式仍留在原位置，因此预览会紧接着显示该格被新建筑占用。已为成功放置增加本地化确认 toast；没有在 GUI 中复验 toast，只通过真实 `_input` / `_unhandled_input` 控制器路径测试。
+
 ## 未合并 PR 与分支
 
 - [PR #95](https://github.com/Love-DC/Unbroken-Frontier/pull/95) — `codex/handoff-and-survival-gap`：本交接文档，Draft。
-- [PR #96](https://github.com/Love-DC/Unbroken-Frontier/pull/96) — `codex/fix-rest-hud-localization`：MVP-02C-B 运行时电网，Draft，HEAD `f08fe3957910bc2b0b9f2436574d0ba8bee60327`。
+- [PR #96](https://github.com/Love-DC/Unbroken-Frontier/pull/96) — `codex/fix-rest-hud-localization`：MVP-02C-B 运行时电网及放置成功反馈，Draft，HEAD `1fa4290f0cfcae2c2778bd92b50eb7a49098e75d`。
 - [PR #97](https://github.com/Love-DC/Unbroken-Frontier/pull/97) — `codex/colonist-health-state`：存档健康与死亡门控、休息场景时序修复，Draft，HEAD `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`。
 - [PR #92](https://github.com/Love-DC/Unbroken-Frontier/pull/92) — 电网纯评估器修复，Draft；其范围与 #96 的评估器基础重叠，当前未合并。
 - [PR #94](https://github.com/Love-DC/Unbroken-Frontier/pull/94) — 木板建材高容量仓库，开放且非 Draft；未合并。
@@ -47,9 +49,10 @@
 
 - `--headless --path godot --script res://scripts/world/test_power_grid.gd`：33/33 检查通过，进程退出码 0。
 - `--headless --path godot --script res://scripts/world/test_power_grid_integration.gd`：25/25 检查通过，进程退出码 0。
-- `--headless --path godot res://scenes/dev/building_research_test.tscn -- --uf-save-slot=mvp02c_a`：202/202 检查通过，进程退出码 0；覆盖建筑放置、研究、存档/读档和 Architect 蓝图行为。
+- `--headless --path godot res://scenes/dev/building_research_test.tscn -- --uf-save-slot=mvp02c_a`：207/207 检查通过，进程退出码 0；包含直接鼠标事件有效放置、成功 toast、重叠拒绝，以及建筑、研究、存档/读档和 Architect 蓝图行为。
 - `git diff --cached --check`：通过；代码已提交并推送到 PR #96。
-- 两个独立电网 headless 脚本退出时都会打印已有的 Godot 调试器信息 `Capture not registered: 'beehave'`，但退出码为 0。202 项套件还会执行刻意构造的存档写入失败场景，并在退出时报对象/资源清理提示；套件结果仍为 202/202、退出码 0。
+- 两个独立电网 headless 脚本退出时都会打印已有的 Godot 调试器信息 `Capture not registered: 'beehave'`，但退出码为 0。建筑套件还会执行刻意构造的存档写入失败场景，并在退出时报对象/资源清理提示；断言仍为 207/207、退出码 0。
+- 编辑器扫描命令退出码为 0，但日志显示另一个本地 Godot 进程占用/阻止复制 Vortaris GDExtension 调试库，导致插件库无法加载；因此该扫描结果不算干净通过。独立 headless 套件实际运行并通过。
 - Godot GUI 只完成上文所述的建筑菜单/放置反馈冒烟检查；没有验证完整游戏流程、发电到负载的 GUI 操作、长时间运行或独立进程读档。
 
 PR #97 另有其自身实测记录；详见 PR 描述。其 83/83 休息回归在时序修复后连续通过两次，健康控制器整合 10/10；仍没有威胁来源、治疗/救援闭环或 GUI 验收。
