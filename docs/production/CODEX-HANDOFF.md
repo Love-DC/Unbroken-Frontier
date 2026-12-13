@@ -5,20 +5,29 @@
 ## 当前主线与工作状态
 
 - GitHub 仓库：Love-DC/Unbroken-Frontier
-- 当前 `main` SHA：`65c2aed574a0f0aa1c0f5034e92adede04e6da2d`（2026-12-13 最新 GitHub 分支状态）。相较此前 `d614729`，新增内容仅为 PR #93 的 SDD 索引文档修正，不含游戏运行时代码。
-- 本交接文档位于草稿 PR #95，分支 `codex/handoff-and-survival-gap`。
-- 最新游戏系统工作在草稿 PR #96，分支 `codex/fix-rest-hud-localization`，HEAD `b7be5b2c783679f4df5f35b5ff06b541dbb2a941`。PR 实现 MVP-02C-B 运行时供电；该最新 HEAD 追加了严格数据校验与 14 个异常输入测试，但这 14 项尚未在 Godot 4.7.2 实跑，PR 未合并。
-- 殖民者健康/死亡切片在草稿 PR #97，分支 `codex/colonist-health-state`，HEAD `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`，尚未合并。
+- 当前 `main` SHA：`9d02b9c4f947aebce26248eb46a796d9d0f13f96`。在 `d614729` 之后合入的 PR #93 与 PR #95 都只修改文档，不含游戏运行时代码。
+- 本交接文档最初由 PR #95 提交，已于 `9d02b9c4f947aebce26248eb46a796d9d0f13f96` 合入 main。
+- 最新游戏系统工作在草稿 PR #96，分支 `codex/fix-rest-hud-localization`，HEAD `8483ff49b0cdd72f7cefc3c0a123f240e2053d93`。PR 实现 MVP-02C-B 运行时供电；最新静态修复要求建筑生命周期状态只能为字符串 `complete` 或 `blueprint`，并新增 2 个异常输入测试。该精确 HEAD 尚未在 Godot 4.7.2 实跑，PR 未合并。
+- 殖民者健康/死亡切片在草稿 PR #97，分支 `codex/colonist-health-state`，HEAD `3e319e1bc184bcbcdf1d18628c8efdd6df8032f3`，尚未合并；最新修复增加当前 schema v8 健康账本 roster 完整性检查，防止缺行被默认补成满血。
 - 主菜单边境山谷插画与新建/继续存档提示在草稿 PR #98，分支 `codex/menu-frontier-backdrop`，HEAD `e881d6297d416fa93583f63824837c642c185a1f`，尚未合并。
 
 ## 最近状态同步（2026-12-13）
 
-- PR #93「SDD 实现索引」已合并，提交 `65c2aed574a0f0aa1c0f5034e92adede04e6da2d`；只更新文档，无游戏代码变化。已修复木板消费者状态矛盾：方向 A 已获用户批准，PR #94 仍是实现/验收中，尚未进入 main。
-- PR #94 当前 HEAD `c19b50acbd0d6b2ef1244ea5ddb94fa8e95e6c3b`，分支 `feat/issue-55-wood-storehouse-consumer`。此前 WorkBuddy 报告的 Godot 4.7.2 headless suites：storage 94/94、production 159/159、storehouse integration 18/18、building/research/save 201/201、art suites 60/60；这些结果属于该精确 HEAD。没有 GUI walkthrough；三个 GitHub Actions job 因计费/额度未启动。当前独立静态审查未发现仓储账本/容量/存档结构直接阻断，但指出 `blueprint_needs` 按物品类型全局屏蔽存储候选的行为边界，需在 GUI 流程确认不会长期暂停其他同类资源入库。PR 尚不应视为最终验收通过。
-- PR #96 最新 HEAD `b7be5b2c783679f4df5f35b5ff06b541dbb2a941` 在旧版电网实现和测试基础上增加了 14 个严格输入校验负面用例（包括重复 ID 首条为蓝图、坐标/供需/导线/footprint 异常）。该 SHA 尚未由 Godot 本地运行。此前 PR 描述中的 33/33、25/25、207/207 及 GUI 冒烟记录不是对这次新增提交的验证。对应 GitHub Actions run `49111072515`、`49111072542`、`49111072653` 均没有开始 runner steps，job log 不可获取；不计为代码失败，也不计为 CI 通过。
+- PR #93「SDD 实现索引」已合并，提交 `65c2aed574a0f0aa1c0f5034e92adede04e6da2d`；PR #95「WorkBuddy 开发交接」已合并，主线当前为 `9d02b9c`。两者都只更新文档，无游戏代码变化。木板消费者方向 A 已获用户批准，PR #94 仍是实现/验收中，尚未进入 main。
+- PR #94 当前 HEAD `75f74576c47c09733296b25a777a8cb248d6b951`，分支 `feat/issue-55-wood-storehouse-consumer`。此前 WorkBuddy 报告的 storage 94/94、production 159/159、storehouse integration 18/18、building/research/save 201/201、art suites 60/60，均属于旧 HEAD `c19b50a`，不能覆盖最新代码。最新代码将蓝图优先权从全局按物品类型屏蔽，改为只保护蓝图实际选中的地面堆与被其占用的殖民者货物，并增加来源隔离测试。没有 GUI walkthrough；最新三个 Actions job 均为 failure，但 job steps 为 null、无日志，不能计为测试失败或通过。PR 尚不应视为最终验收通过。
+- PR #96 最新 HEAD `8483ff49b0cdd72f7cefc3c0a123f240e2053d93`：在此前 14 个异常输入用例外，又拒绝非字符串/未知建筑 lifecycle state，新增 2 个负面测试。精确 HEAD 尚未在 Godot 4.7.2 运行。此前 33/33、25/25、207/207 以及 GUI 冒烟均不验证该 HEAD。最新 Actions runs `49123849127`、`49123849065`、`49123849074` 的 job 均无 steps 与日志，不计为代码测试失败，也不计为通过。
 - PR #92 仍是 evaluator-only 草稿，与 #96 复用同一电网评估基础。#96 通过精确 HEAD 回归前，不合并/关闭 #92，也不同时合入两份评估器实现。
-- PR #97 HEAD `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`；已有健康状态 15/15、健康循环 10/10 及所列受影响 headless 回归通过的记录，但尚无游戏内伤害来源、治疗/救援及 GUI walkthrough。
+- PR #97 最新 HEAD `3e319e1bc184bcbcdf1d18628c8efdd6df8032f3`；旧 HEAD `a271f1d` 的历史健康状态 15/15、健康循环 10/10 等结果不覆盖新增的 schema v8 roster 完整性门与 2 个回归断言。最新 HEAD 尚未在 Godot 4.7.2 实跑；仍没有游戏内伤害来源、治疗/救援及 GUI walkthrough。
 - PR #98 HEAD `e881d6297d416fa93583f63824837c642c185a1f`；主菜单独立 GUI 检查及资产/场景 headless 测试已有记录，但不是完整新世界可玩验收。
+
+## 本次新增代码审查与状态（2026-12-13）
+
+- PR #94（HEAD `75f7457`）：最新改动只保护蓝图实际选中的堆 tile 和已被蓝图交付目标占用的 carrier；其他同类型 surplus 仍可被仓储候选使用。新增 integration checks 覆盖两堆相同物品和两个 carrier 的不同处理。未在最新 HEAD 实跑。
+- PR #96（HEAD `8483ff4`）：补充 evaluator 的严格生命周期状态校验；若 `state` 存在，必须是字符串 `complete` 或 `blueprint`，不再把未知值静默当作蓝图跳过。新增 2 个负面用例，累计 16 个新增严格异常输入用例。未在最新 HEAD 实跑。最新 Actions runs 有三个 check，全部失败且 steps 为 null、没有日志；不能据此判断代码断言失败。
+- PR #97（HEAD `3e319e1`）：schema v8 健康 ledger 在采用存档前必须与实际 colonist roster 完整匹配；缺行会拒绝载入，避免缺失的死亡记录被初始化成满血。旧 schema 仍保留迁移初始化。新增完整 roster 与缺行拒绝测试，未在最新 HEAD 实跑。Actions 两个 job 也无 steps/日志。
+- Issue #55 已更新：木板首个消费者方向 A 已批准；PR #94 原型值均明确为可调整参数。Issue 保持 Open，等待最新实现验证与正式 GUI 流程验收。
+
+以上均为 GitHub 上已提交的代码/文档变化和静态审查结论；不代表最新代码已通过 Godot 运行测试。PR #94/#96/#97 的 head branch 均基于 `d614729`，当前 main 为 `9d02b9c`，落后两项纯文档合并；更新基线时应核对最新 diff，不要用旧测试结果覆盖新提交。
 
 ## 已确认的主线游戏能力
 
@@ -60,12 +69,12 @@
 
 ## 未合并 PR 与分支
 
-- [PR #95](https://github.com/Love-DC/Unbroken-Frontier/pull/95) — `codex/handoff-and-survival-gap`：本交接文档，Draft。
-- [PR #96](https://github.com/Love-DC/Unbroken-Frontier/pull/96) — `codex/fix-rest-hud-localization`：MVP-02C-B 运行时电网及放置成功反馈，Draft，HEAD `b7be5b2c783679f4df5f35b5ff06b541dbb2a941`；该 HEAD 新增的 14 个严格输入校验用例尚未实跑。
-- [PR #97](https://github.com/Love-DC/Unbroken-Frontier/pull/97) — `codex/colonist-health-state`：存档健康与死亡门控、休息场景时序修复，Draft，HEAD `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`。
+
+- [PR #96](https://github.com/Love-DC/Unbroken-Frontier/pull/96) — `codex/fix-rest-hud-localization`：MVP-02C-B 运行时电网及放置成功反馈，Draft，HEAD `8483ff49b0cdd72f7cefc3c0a123f240e2053d93`；最新 16 个严格异常输入用例尚未实跑。
+- [PR #97](https://github.com/Love-DC/Unbroken-Frontier/pull/97) — `codex/colonist-health-state`：存档健康与死亡门控，Draft，HEAD `3e319e1bc184bcbcdf1d18628c8efdd6df8032f3`；schema v8 当前健康账本缺行拒绝逻辑尚未实跑。
 - [PR #98](https://github.com/Love-DC/Unbroken-Frontier/pull/98) — `codex/menu-frontier-backdrop`：主菜单边境山谷插画与左侧菜单布局，Draft，HEAD `e881d6297d416fa93583f63824837c642c185a1f`。
 - [PR #92](https://github.com/Love-DC/Unbroken-Frontier/pull/92) — 电网纯评估器修复，Draft；其范围与 #96 的评估器基础重叠，当前未合并。
-- [PR #94](https://github.com/Love-DC/Unbroken-Frontier/pull/94) — 木板建材高容量仓库及蓝图建材搬运优先修复，开放且非 Draft；分支 `feat/issue-55-wood-storehouse-consumer`，HEAD `c19b50acbd0d6b2ef1244ea5ddb94fa8e95e6c3b`；未合并。PR #94 的 base 仍是 `d614729`，main 后续只增加 PR #93 文档提交。
+- [PR #94](https://github.com/Love-DC/Unbroken-Frontier/pull/94) — 木板建材高容量仓库及蓝图建材来源隔离，OPEN、非 Draft；分支 `feat/issue-55-wood-storehouse-consumer`，HEAD `75f74576c47c09733296b25a777a8cb248d6b951`；未合并。与当前 main `9d02b9c` 相比仍落后 2 个纯文档提交，无运行时代码冲突。
 - 其他仍开放的设计/规格 PR 包括 #81、#80、#79、#68、#63、#61、#58；它们不是本轮代码成果，需查看各自 PR 当前审查状态。
 
 ## 本轮测试与结果
