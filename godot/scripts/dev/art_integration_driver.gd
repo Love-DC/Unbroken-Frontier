@@ -96,6 +96,37 @@ func _spawn_proxy() -> void:
 
 func _run_unit() -> void:
 	await get_tree().process_frame
+	var menu_scene: PackedScene = load(MAIN_MENU_PATH) as PackedScene
+	_check("menu_scene_loads", menu_scene != null, MAIN_MENU_PATH)
+	if menu_scene != null:
+		var menu_root: Node = menu_scene.instantiate()
+		var menu_art: TextureRect = menu_root.get_node_or_null("FrontierIllustration") as TextureRect
+		var menu_container: Control = menu_root.get_node_or_null("MenuContainer") as Control
+		var locale_helper: Node = menu_root.get_node_or_null("LocaleHelper")
+		if locale_helper != null:
+			locale_helper.call("_apply")
+		var entry_button: Button = menu_root.get_node_or_null("MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer/NewGameButton") as Button
+		var expected_entry_key: String = str(locale_helper.call("_entry_action_key")) if locale_helper != null else ""
+		_check("menu_entry_label_matches_save_state",
+			entry_button != null and expected_entry_key != "" and entry_button.text == tr(expected_entry_key),
+			"key=%s text=%s" % [expected_entry_key, entry_button.text if entry_button != null else "missing"])
+		_check("menu_entry_labels_have_localized_keys",
+			tr("Start Colony") != "Start Colony" or tr("Continue Colony") != "Continue Colony"
+			or TranslationServer.get_locale().begins_with("en"),
+			TranslationServer.get_locale())
+		_check("menu_frontier_backdrop_imported",
+			menu_art != null and menu_art.texture != null
+			and menu_art.texture.get_width() == 1600 and menu_art.texture.get_height() == 900,
+			"texture=%s" % str(menu_art.texture.resource_path) if menu_art != null and menu_art.texture != null else "missing")
+		_check("menu_art_sits_behind_controls",
+			menu_art != null and menu_container != null and menu_art.z_index < menu_container.z_index,
+			"art=%d menu=%d" % [menu_art.z_index, menu_container.z_index]
+			if menu_art != null and menu_container != null else "missing layer")
+		_check("menu_column_leaves_art_visible",
+			menu_container != null and menu_container.anchor_right <= 0.6,
+			"right anchor=%.2f" % menu_container.anchor_right if menu_container != null else "missing")
+		menu_root.free()
+
 	var tex: Texture2D = ChunkViewScript.TERRAIN_ATLAS
 	_check("atlas_path", tex != null and tex.resource_path == ATLAS_PATH, ATLAS_PATH)
 	var img: Image = tex.get_image()

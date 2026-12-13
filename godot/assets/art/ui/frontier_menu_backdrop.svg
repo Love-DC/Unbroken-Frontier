@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop offset="0" stop-color="#101b24"/>
+      <stop offset="0.55" stop-color="#23343a"/>
+      <stop offset="1" stop-color="#6a5945"/>
+    </linearGradient>
+    <linearGradient id="horizon" x2="0" y2="1">
+      <stop stop-color="#d6a96c" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#d6a96c" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="foreground" x2="0" y2="1">
+      <stop stop-color="#23352f"/>
+      <stop offset="1" stop-color="#101b1b"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#e8ae62" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#e8ae62" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shade" x2="1" y2="0">
+      <stop stop-color="#0c151a" stop-opacity=".9"/>
+      <stop offset=".42" stop-color="#0c151a" stop-opacity=".36"/>
+      <stop offset="1" stop-color="#0c151a" stop-opacity=".06"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <path d="M0 470 C250 430 430 472 650 446 C880 420 1110 449 1600 390 L1600 625 L0 625Z" fill="url(#horizon)"/>
+  <circle cx="1275" cy="293" r="118" fill="url(#glow)"/>
+  <circle cx="1275" cy="293" r="35" fill="#e9bd7b" opacity=".82"/>
+  <path d="M0 508 L160 427 264 470 397 360 522 466 675 399 792 482 949 365 1089 467 1241 391 1370 455 1492 350 1600 406 1600 652 0 652Z" fill="#35444a"/>
+  <path d="M0 553 L184 485 330 529 492 438 641 540 801 469 958 547 1121 448 1272 525 1422 443 1600 504 1600 704 0 704Z" fill="#2a3a38"/>
+  <path d="M0 612 C214 555 360 586 539 554 C722 521 877 593 1041 555 C1238 509 1387 550 1600 493 L1600 900 0 900Z" fill="url(#foreground)"/>
+  <path d="M0 708 C193 644 350 690 522 641 C706 589 883 661 1034 615 C1248 550 1426 605 1600 544" fill="none" stroke="#b99668" stroke-opacity=".2" stroke-width="3"/>
+  <!-- Distant homestead -->
+  <path d="M1050 617 L1104 566 1159 617 1159 682 1050 682Z" fill="#172522" stroke="#b18758" stroke-opacity=".66" stroke-width="3"/>
+  <path d="M1036 619 L1104 553 1174 619Z" fill="#141f20" stroke="#b18758" stroke-opacity=".76" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="1072" y="632" width="22" height="30" fill="#dca35e" opacity=".92"/>
+  <rect x="1110" y="632" width="24" height="20" fill="#e6bb78" opacity=".82"/>
+  <path d="M1116 553 C1107 523 1128 507 1119 481 C1146 500 1145 527 1132 552Z" fill="#293738"/>
+  <path d="M1130 540 C1148 520 1152 500 1144 482 C1170 503 1161 531 1146 548Z" fill="#344342"/>
+  <!-- Tree line -->
+  <g fill="#172622">
+    <path d="M785 702 818 618 851 702Z M797 670 818 582 839 670Z"/>
+    <path d="M894 680 936 572 978 680Z M907 638 936 536 965 638Z"/>
+    <path d="M1200 672 1243 560 1286 672Z M1214 628 1243 522 1272 628Z"/>
+    <path d="M1365 654 1414 528 1463 654Z M1380 600 1414 483 1448 600Z"/>
+    <path d="M1490 638 1535 519 1580 638Z M1504 584 1535 469 1566 584Z"/>
+  </g>
+  <g fill="#23362e">
+    <path d="M750 735 773 675 796 735Z M759 706 773 647 787 706Z"/>
+    <path d="M1300 706 1326 637 1352 706Z M1310 675 1326 615 1342 675Z"/>
+    <path d="M1450 716 1478 643 1506 716Z M1460 683 1478 617 1496 683Z"/>
+  </g>
+  <!-- Foreground grass and the last warm light -->
+  <path d="M0 842 C278 789 457 841 686 792 C934 739 1149 812 1350 754 C1450 726 1534 737 1600 717 L1600 900 0 900Z" fill="#101b1b"/>
+  <g fill="none" stroke="#8c805e" stroke-opacity=".35" stroke-width="3" stroke-linecap="round">
+    <path d="M686 900q-10-35-28-53m44 53q2-39 18-61m155 61q-2-30-22-46m50 46q10-42 32-58m267 58q-3-30-22-47"/>
+  </g>
+  <rect width="1600" height="900" fill="url(#shade)"/>
+  <rect x="26" y="26" width="1548" height="848" rx="10" fill="none" stroke="#d5b27b" stroke-opacity=".16" stroke-width="2"/>
+</svg>
