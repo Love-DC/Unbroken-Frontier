@@ -85,7 +85,7 @@ func _run_full() -> void:
 	await _run_invalidation_checks()
 	await _run_persistence_checks()
 	await _run_chunk_and_slot_checks()
-	_run_blueprint_separation_checks()
+	await _run_blueprint_separation_checks()
 
 
 ## Pure data: the central prototype configuration and the strict ledger rules.
@@ -520,19 +520,85 @@ func _run_chunk_and_slot_checks() -> void:
 
 
 func _run_blueprint_separation_checks() -> void:
+	_check("blueprint_separation_world_started", await _prepare_world(SLOT), "fresh world")
 	var colony: Object = _controller.call("colony_object")
+	var storage_placed: Dictionary = colony.call("place_building",
+		BuildingTypesScript.TYPE_WOOD_STORAGE, SITE)
+	var storage_id: String = str(storage_placed.get("id", ""))
+	var storage_bill: Dictionary = colony.call("deliver_material", storage_id,
+		ItemTypesScript.ID_WOOD_LOG, 4)
+	var storage_finished: Dictionary = colony.call("advance_construction", storage_id, 6.0)
+	_check("separation_storage_ready",
+		bool(storage_placed.get("ok", false)) and bool(storage_bill.get("ok", false))
+		and bool(storage_finished.get("completed", false)),
+		"storage=%s" % storage_id)
+
 	var placed: Dictionary = colony.call("place_blueprint",
 		BuildingTypesScript.TYPE_WOOD_WALL, Vector2i(14, 14))
-	var id: String = str(placed.get("id", ""))
-	var delivered: Dictionary = colony.call("deliver_material", id,
+	var blueprint_id: String = str(placed.get("id", ""))
+	var blueprint_tile: Vector2i = Vector2i(13, 14)
+	var surplus_tile: Vector2i = Vector2i(7, 7)
+	var blueprint_seeded: Dictionary = await _seed(blueprint_tile, 2)
+	var surplus_seeded: Dictionary = await _seed(surplus_tile, 3)
+	_check("blueprint_and_surplus_stacks_seeded",
+		bool(blueprint_seeded.get("ok", false)) and bool(surplus_seeded.get("ok", false)),
+		"blueprint=%s surplus=%s" % [str(blueprint_seeded), str(surplus_seeded)])
+
+	var ids: Array = _controller.call("colonist_ids")
+	var candidates: Array = _controller.call("_haul_candidates", ids)
+	var blueprint_pickup: Dictionary = {}
+	var storage_pickup: Dictionary = {}
+	for candidate_v in candidates:
+		var candidate: Dictionary = candidate_v as Dictionary
+		if str(candidate.get("building", "")) == blueprint_id \
+				and str(candidate.get("work_kind", "")) == "pickup":
+			blueprint_pickup = candidate
+		if str(candidate.get("building", "")) == storage_id \
+				and str(candidate.get("work_kind", "")) == "pickup":
+			storage_pickup = candidate
+	_check("blueprint_claims_its_nearest_build_stack",
+		blueprint_pickup.get("tile", Vector2i.ZERO) == blueprint_tile,
+		str(blueprint_pickup))
+	_check("storehouse_can_fetch_other_stack_of_same_item",
+		storage_pickup.get("tile", Vector2i.ZERO) == surplus_tile,
+		str(storage_pickup))
+
+	# A carrier actively assigned to a blueprint remains protected, but a
+	# different carrier whose blueprint target has exhausted its retry budget
+	# can still deliver its surplus cargo to the storehouse.
+	colony.call("add_cargo", CARRIER, ItemTypesScript.ID_WOOD_LOG, 1)
+	colony.call("add_cargo", SECOND, ItemTypesScript.ID_WOOD_LOG, 1)
+	var failed_targets: Dictionary = _controller.get("_failed_targets")
+	failed_targets["haul:%s:deliver:%s" % [blueprint_id, SECOND]] = 100
+	candidates = _controller.call("_haul_candidates", ids)
+	var blueprint_carrier_offered: bool = false
+	var reserved_carrier_sent_to_storage: bool = false
+	var surplus_carrier_sent_to_storage: bool = false
+	for candidate_v in candidates:
+		var candidate: Dictionary = candidate_v as Dictionary
+		if str(candidate.get("key", "")) == "haul:%s:deliver:%s" % [blueprint_id, CARRIER]:
+			blueprint_carrier_offered = true
+		if str(candidate.get("key", "")) == "haulstore:%s:deliver:%s" % [storage_id, CARRIER]:
+			reserved_carrier_sent_to_storage = true
+		if str(candidate.get("key", "")) == "haulstore:%s:deliver:%s" % [storage_id, SECOND]:
+			surplus_carrier_sent_to_storage = true
+	_check("blueprint_carrier_stays_reserved_for_material_delivery", blueprint_carrier_offered
+		and not reserved_carrier_sent_to_storage)
+	_check("unreserved_same_type_carrier_can_deliver_to_storage",
+		surplus_carrier_sent_to_storage)
+
+	var separate: Dictionary = colony.call("place_blueprint",
+		BuildingTypesScript.TYPE_WOOD_WALL, Vector2i(20, 14))
+	var separate_id: String = str(separate.get("id", ""))
+	var delivered: Dictionary = colony.call("deliver_material", separate_id,
 		ItemTypesScript.ID_WOOD_LOG, 2)
 	_check("blueprint_delivery_still_works",
 		bool(delivered.get("ok", false)) and int(delivered.get("accepted", 0)) == 2)
 	_check("blueprint_material_is_not_storage",
-		int(colony.call("storage_total", id)) == 0
-		and not bool(colony.call("is_storage_building", id)))
+		int(colony.call("storage_total", separate_id)) == 0
+		and not bool(colony.call("is_storage_building", separate_id)))
 	_check("blueprint_ledger_is_separate",
-		int((colony.call("delivered_of", id) as Dictionary).get(ItemTypesScript.ID_WOOD_LOG, 0)) == 2)
+		int((colony.call("delivered_of", separate_id) as Dictionary).get(ItemTypesScript.ID_WOOD_LOG, 0)) == 2)
 
 
 # ------------------------------------------------- cross-process save / load

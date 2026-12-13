@@ -1773,6 +1773,10 @@ func _haul_candidates(ids: Array) -> Array:
 	# are appended through the same provider boundary, so a build-material trip
 	# can never be displaced by a storage job the player did not ask for.
 	var sites: Array = blueprint_ids()
+	# Reserve only the physical sources selected by an available blueprint haul.
+	# Other stacks of the same item type remain eligible for ordinary storage.
+	var blueprint_reserved_tiles: Dictionary = {}
+	var blueprint_reserved_carriers: Dictionary = {}
 	for site_v in sites:
 		if out.size() >= MAX_HAUL_CANDIDATES:
 			return out
@@ -1795,7 +1799,9 @@ func _haul_candidates(ids: Array) -> Array:
 				if int(_failed_targets.get(deliver_key, 0)) >= MAX_TARGET_FAILURES:
 					continue
 				if str(scheduler.call("owner_of", deliver_key)) != "":
+					blueprint_reserved_carriers[carrier] = true
 					continue
+				blueprint_reserved_carriers[carrier] = true
 				out.append({
 					"key": deliver_key,
 					"job": WorkSettings.JOB_HAULING,
@@ -1809,15 +1815,23 @@ func _haul_candidates(ids: Array) -> Array:
 			var pickup_key: String = "haul:%s:pickup:%s" % [site, item]
 			if int(_failed_targets.get(pickup_key, 0)) >= MAX_TARGET_FAILURES:
 				continue
-			if str(scheduler.call("owner_of", pickup_key)) != "":
-				continue
 			if _carrier_exists_for(ids, item):
 				# Somebody can already deliver this site's item; buying a second
 				# trip would only overfill the blueprint and leave logs stranded.
 				continue
+			var reserved_for_item: Array = blueprint_reserved_tiles.get(item, []) as Array
 			var center: Vector2i = interact
-			var stack: Dictionary = _streamer.call("find_ground_stack", item, center, HAUL_SEARCH_CHUNK_RADIUS)
+			var stack: Dictionary = _streamer.call("find_ground_stack",
+				item, center, HAUL_SEARCH_CHUNK_RADIUS, reserved_for_item)
 			if stack.is_empty():
+				continue
+			var stack_tile: Vector2i = stack.get("tile", interact) as Vector2i
+			if not blueprint_reserved_tiles.has(item):
+				blueprint_reserved_tiles[item] = []
+			reserved_for_item = blueprint_reserved_tiles[item] as Array
+			if not reserved_for_item.has(stack_tile):
+				reserved_for_item.append(stack_tile)
+			if str(scheduler.call("owner_of", pickup_key)) != "":
 				continue
 			out.append({
 				"key": pickup_key,
@@ -1832,16 +1846,9 @@ func _haul_candidates(ids: Array) -> Array:
 	# candidate here is only "worth walking to", never a reservation of space.
 	if not colony.has_method("storage_ids"):
 		return out
-	# A ground stack which can satisfy an unfinished blueprint is a build
-	# resource first. Offering that same stack as a storage pickup creates two
-	# competing haul targets; the nearer completed crate could otherwise consume
-	# the materials forever while the blueprint waits.
-	var blueprint_needs: Dictionary = {}
-	for site_v in sites:
-		var missing: Dictionary = colony.call("missing_materials", str(site_v))
-		for item_v in missing:
-			if int(missing[item_v]) > 0:
-				blueprint_needs[str(item_v)] = true
+	# Storage receives all surplus resources. Only the exact ground stacks and
+	# carriers already selected by blueprint work above are protected from a
+	# competing deposit candidate; unrelated same-type items stay available.
 	for storage_v in colony.call("storage_ids"):
 		if out.size() >= MAX_HAUL_CANDIDATES:
 			return out
@@ -1852,14 +1859,14 @@ func _haul_candidates(ids: Array) -> Array:
 		var interact: Vector2i = colony.call("building_interact_tile", storage)
 		for item_v in (colony.call("storage_accepted_items", storage) as Array):
 			var item: String = str(item_v)
-			if blueprint_needs.has(item):
-				continue
 			if int(colony.call("storage_remaining", storage)) <= 0:
 				continue
 			for id_v in ids:
 				var carrier: String = str(id_v)
 				var cargo: Dictionary = colony.call("cargo_of", carrier)
 				if cargo.is_empty() or str(cargo.get("item_type_id", "")) != item:
+					continue
+				if blueprint_reserved_carriers.has(carrier):
 					continue
 				var key: String = "haulstore:%s:deliver:%s" % [storage, carrier]
 				if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES:
@@ -1882,8 +1889,9 @@ func _haul_candidates(ids: Array) -> Array:
 				continue
 			if _carrier_exists_for(ids, item):
 				continue
+			var excluded_tiles: Array = blueprint_reserved_tiles.get(item, []) as Array
 			var stack: Dictionary = _streamer.call("find_ground_stack", item,
-				interact, HAUL_SEARCH_CHUNK_RADIUS)
+				interact, HAUL_SEARCH_CHUNK_RADIUS, excluded_tiles)
 			if stack.is_empty():
 				continue
 			out.append({

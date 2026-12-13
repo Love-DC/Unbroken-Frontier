@@ -747,7 +747,7 @@ func get_surface_ore_at(world_tile: Vector2i) -> Dictionary:
 ## then fail with "chunk not active". Returning {} means "nothing reachable",
 ## never "nothing exists".
 func find_ground_stack(item_type_id: String, center: Vector2i,
-		max_chunk_radius: int = 3) -> Dictionary:
+		max_chunk_radius: int = 3, excluded_tiles: Array = []) -> Dictionary:
 	if not ItemTypesScript.is_valid_id(item_type_id):
 		return {}
 	var center_chunk: Vector2i = CoordsScript.world_to_chunk(center)
@@ -773,6 +773,8 @@ func find_ground_stack(item_type_id: String, center: Vector2i,
 				continue
 			var tile: Vector2i = origin + Vector2i(
 				cell % CoordsScript.CHUNK_SIZE, cell / CoordsScript.CHUNK_SIZE)
+			if excluded_tiles.has(tile):
+				continue
 			var distance: int = maxi(absi(tile.x - center.x), absi(tile.y - center.y))
 			# Ties break on the tile, so two identical piles always resolve the
 			# same way instead of following hash order.
