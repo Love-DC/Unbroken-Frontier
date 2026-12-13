@@ -577,12 +577,12 @@ func _run_blueprint_separation_checks() -> void:
 	var reserved_carrier_sent_to_storage: bool = false
 	var surplus_carrier_sent_to_storage: bool = false
 	for candidate_v in candidates:
-		var candidate: Dictionary = candidate_v as Dictionary
-		if str(candidate.get("key", "")) == "haul:%s:deliver:%s" % [blueprint_id, CARRIER]:
+		var delivery_candidate: Dictionary = candidate_v as Dictionary
+		if str(delivery_candidate.get("key", "")) == "haul:%s:deliver:%s" % [blueprint_id, CARRIER]:
 			blueprint_carrier_offered = true
-		if str(candidate.get("key", "")) == "haulstore:%s:deliver:%s" % [storage_id, CARRIER]:
+		if str(delivery_candidate.get("key", "")) == "haulstore:%s:deliver:%s" % [storage_id, CARRIER]:
 			reserved_carrier_sent_to_storage = true
-		if str(candidate.get("key", "")) == "haulstore:%s:deliver:%s" % [storage_id, SECOND]:
+		if str(delivery_candidate.get("key", "")) == "haulstore:%s:deliver:%s" % [storage_id, SECOND]:
 			surplus_carrier_sent_to_storage = true
 	_check("blueprint_carrier_stays_reserved_for_material_delivery", blueprint_carrier_offered
 		and not reserved_carrier_sent_to_storage)
