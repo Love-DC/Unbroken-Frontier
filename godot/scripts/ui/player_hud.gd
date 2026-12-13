@@ -687,6 +687,15 @@ func _input(event: InputEvent) -> void:
 			_cancel_rename()
 			get_viewport().set_input_as_handled()
 		return
+	# The Architect build session owns Esc while it is open (placing -> menu,
+	# menu -> closed). This runs in _input, ahead of the template
+	# PauseMenuController's _unhandled_input, so backing out of a blueprint
+	# never also opens the pause menu.
+	if kb.keycode == KEY_ESCAPE and _controller != null \
+			and _controller.has_method("consume_architect_escape"):
+		if bool(_controller.call("consume_architect_escape")):
+			get_viewport().set_input_as_handled()
+			return
 	if kb.is_action_pressed("toggle_colonist_roster"):
 		toggle_roster()
 		get_viewport().set_input_as_handled()
@@ -1082,6 +1091,8 @@ func _colonist_text() -> String:
 		job_parts.append(tr("mining %d") % int(row["mining"]))
 	if int(row.get("research", 0)) > 0:
 		job_parts.append(tr("research %d") % int(row["research"]))
+	if int(row.get("foraging", 0)) > 0:
+		job_parts.append(tr("foraging %d") % int(row["foraging"]))
 	if int(row.get("chopping", 0)) > 0:
 		job_parts.append(tr("chopping %d") % int(row["chopping"]))
 	if int(row.get("hauling", 0)) > 0:
@@ -1565,6 +1576,7 @@ func toggle_roster() -> void:
 	if _controller == null or not _controller.has_method("work_profile_report"):
 		return
 	_roster_open = true
+	_controller.cancel_berry_order()
 	_roster_panel.visible = true
 	_layout_responsive_panels()
 	_roster_selection.clear()
@@ -1645,6 +1657,14 @@ func press_roster_key(code: int, shift: bool) -> bool:
 			return true
 		KEY_X:
 			_delete_identity()
+			return true
+		KEY_G:
+			close_roster()
+			_controller.begin_berry_order(shift)
+			return true
+		KEY_Y:
+			_controller.set_emergency_foraging(not _controller.work_settings.emergency_foraging)
+			_fill_roster()
 			return true
 		KEY_J:
 			_roster_job_index = (_roster_job_index + 1) % Text.JOB_ORDER.size()
@@ -1941,6 +1961,9 @@ func _roster_lines() -> Array:
 	if _roster_focus == "colonists":
 		rows.append(_roster_line(tr("Up/Down: colonist   Enter: select")))
 	rows.append(_roster_line(""))
+	rows.append(_roster_line(tr("G: mark berry bushes   Shift+G: unmark")))
+	rows.append(_roster_line(tr("Y: emergency foraging ON") if _controller.work_settings.emergency_foraging
+		else tr("Y: emergency foraging OFF")))
 	rows.append(_roster_line(tr("WORK IDENTITIES")))
 	for i in profiles.size():
 		var row: Dictionary = profiles[i] as Dictionary

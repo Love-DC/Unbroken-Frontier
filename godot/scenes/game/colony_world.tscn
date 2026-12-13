@@ -17,7 +17,7 @@
 [node name="ColonyWorld" type="Node2D"]
 script = ExtResource("1_ctrl")
 autoload_save_if_exists = true
-new_game_jobs = Array[String](["construction", "hauling", "chopping", "mining"])
+new_game_jobs = Array[String](["construction", "hauling", "production", "foraging", "chopping", "mining"])
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(8, 8)

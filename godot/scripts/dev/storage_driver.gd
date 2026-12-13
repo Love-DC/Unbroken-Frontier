@@ -85,7 +85,7 @@ func _run_full() -> void:
 	await _run_invalidation_checks()
 	await _run_persistence_checks()
 	await _run_chunk_and_slot_checks()
-	_run_blueprint_separation_checks()
+	await _run_blueprint_separation_checks()
 
 
 ## Pure data: the central prototype configuration and the strict ledger rules.
@@ -100,6 +100,46 @@ func _run_config_and_ledger_checks() -> void:
 	_check("capacity_counts_units",
 		BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STORAGE) >= 60
 		and BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STORAGE) <= 255)
+	_check("storehouse_is_placeable_storage",
+		BuildingTypesScript.is_placeable(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+		and BuildingTypesScript.is_storage_type(BuildingTypesScript.TYPE_WOOD_STOREHOUSE))
+	_check("storehouse_capacity_is_better_per_tile",
+		BuildingTypesScript.footprint(BuildingTypesScript.TYPE_WOOD_STOREHOUSE) == Vector2i(2, 1)
+		and BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STOREHOUSE) == 200
+		and BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STOREHOUSE) / 2
+			> BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STORAGE))
+	_check("storehouse_bill_is_four_planks",
+		int(BuildingTypesScript.build_materials(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+			.get(ItemTypesScript.ID_WOOD_PLANK, 0)) == 4)
+	_check("storehouse_accepts_logs_and_planks",
+		BuildingTypesScript.storage_accepted_items(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+			== [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK])
+	var storehouse_colony: Object = ColonyStateScript.new()
+	var storehouse_placed: Dictionary = storehouse_colony.call("place_building",
+		BuildingTypesScript.TYPE_WOOD_STOREHOUSE, SITE + Vector2i(4, 0))
+	var storehouse_id: String = str(storehouse_placed.get("id", ""))
+	_check("storehouse_ledger_created",
+		bool(storehouse_placed.get("ok", false))
+		and bool(storehouse_colony.call("is_storage_building", storehouse_id)))
+	var storehouse_stocked: Dictionary = storehouse_colony.call("add_storage",
+		storehouse_id, ItemTypesScript.ID_WOOD_PLANK, 3)
+	_check("storehouse_accepts_planks",
+		bool(storehouse_stocked.get("ok", false))
+		and int(storehouse_colony.call("storage_total", storehouse_id, ItemTypesScript.ID_WOOD_PLANK)) == 3)
+	var storehouse_filled: Dictionary = storehouse_colony.call("add_storage",
+		storehouse_id, ItemTypesScript.ID_WOOD_LOG, 999)
+	_check("storehouse_clamps_at_200_units",
+		bool(storehouse_filled.get("ok", false))
+		and int(storehouse_filled.get("accepted", 0)) == 197
+		and int(storehouse_colony.call("storage_total", storehouse_id)) == 200)
+	var storehouse_payload: Dictionary = storehouse_colony.call("serialize")
+	var storehouse_probe: Object = ColonyStateScript.new()
+	_check("storehouse_uses_existing_save_schema",
+		bool(storehouse_probe.call("deserialize", storehouse_payload)),
+		str(storehouse_probe.get("last_error")))
+	_check("storehouse_plank_inventory_roundtrips",
+		int(storehouse_probe.call("storage_total", storehouse_id, ItemTypesScript.ID_WOOD_PLANK)) == 3
+		and int(storehouse_probe.call("storage_capacity", storehouse_id)) == 200)
 
 	var colony: Object = ColonyStateScript.new()
 	var placed: Dictionary = colony.call("place_building",
@@ -480,19 +520,89 @@ func _run_chunk_and_slot_checks() -> void:
 
 
 func _run_blueprint_separation_checks() -> void:
+	_check("blueprint_separation_world_started", await _prepare_world(SLOT), "fresh world")
 	var colony: Object = _controller.call("colony_object")
+	var ids: Array = _controller.call("colonist_ids")
+	for id_v in ids:
+		_controller.call("set_work_priority", str(id_v), WorkSettingsScript.JOB_HAULING, 0)
+	var storage_placed: Dictionary = colony.call("place_building",
+		BuildingTypesScript.TYPE_WOOD_STORAGE, SITE)
+	var storage_id: String = str(storage_placed.get("id", ""))
+	# place_building() is the legacy instant-finished path. The storage is
+	# only a working haul destination here; it does not need a material bill or
+	# a second construction transition.
+	_check("separation_storage_ready",
+		bool(storage_placed.get("ok", false))
+		and bool(colony.call("is_complete", storage_id))
+		and bool(colony.call("is_storage_building", storage_id)),
+		"storage=%s placement=%s complete=%s" % [
+			storage_id, str(storage_placed), str(colony.call("is_complete", storage_id))])
+
 	var placed: Dictionary = colony.call("place_blueprint",
 		BuildingTypesScript.TYPE_WOOD_WALL, Vector2i(14, 14))
-	var id: String = str(placed.get("id", ""))
-	var delivered: Dictionary = colony.call("deliver_material", id,
+	var blueprint_id: String = str(placed.get("id", ""))
+	var blueprint_tile: Vector2i = Vector2i(13, 14)
+	var surplus_tile: Vector2i = Vector2i(7, 7)
+	var blueprint_seeded: Dictionary = await _seed(blueprint_tile, 2)
+	var surplus_seeded: Dictionary = await _seed(surplus_tile, 3)
+	_check("blueprint_and_surplus_stacks_seeded",
+		bool(blueprint_seeded.get("ok", false)) and bool(surplus_seeded.get("ok", false)),
+		"blueprint=%s surplus=%s" % [str(blueprint_seeded), str(surplus_seeded)])
+
+	var candidates: Array = _controller.call("_haul_candidates", ids)
+	var blueprint_pickup: Dictionary = {}
+	var storage_pickup: Dictionary = {}
+	for candidate_v in candidates:
+		var candidate: Dictionary = candidate_v as Dictionary
+		if str(candidate.get("building", "")) == blueprint_id \
+				and str(candidate.get("work_kind", "")) == "pickup":
+			blueprint_pickup = candidate
+		if str(candidate.get("building", "")) == storage_id \
+				and str(candidate.get("work_kind", "")) == "pickup":
+			storage_pickup = candidate
+	_check("blueprint_claims_its_nearest_build_stack",
+		blueprint_pickup.get("tile", Vector2i.ZERO) == blueprint_tile,
+		str(blueprint_pickup))
+	_check("storehouse_can_fetch_other_stack_of_same_item",
+		storage_pickup.get("tile", Vector2i.ZERO) == surplus_tile,
+		str(storage_pickup))
+
+	# A carrier actively assigned to a blueprint remains protected, but a
+	# different carrier whose blueprint target has exhausted its retry budget
+	# can still deliver its surplus cargo to the storehouse.
+	colony.call("add_cargo", CARRIER, ItemTypesScript.ID_WOOD_LOG, 1)
+	colony.call("add_cargo", SECOND, ItemTypesScript.ID_WOOD_LOG, 1)
+	var failed_targets: Dictionary = _controller.get("_failed_targets")
+	failed_targets["haul:%s:deliver:%s" % [blueprint_id, SECOND]] = 100
+	candidates = _controller.call("_haul_candidates", ids)
+	var blueprint_carrier_offered: bool = false
+	var reserved_carrier_sent_to_storage: bool = false
+	var surplus_carrier_sent_to_storage: bool = false
+	for candidate_v in candidates:
+		var delivery_candidate: Dictionary = candidate_v as Dictionary
+		if str(delivery_candidate.get("key", "")) == "haul:%s:deliver:%s" % [blueprint_id, CARRIER]:
+			blueprint_carrier_offered = true
+		if str(delivery_candidate.get("key", "")) == "haulstore:%s:deliver:%s" % [storage_id, CARRIER]:
+			reserved_carrier_sent_to_storage = true
+		if str(delivery_candidate.get("key", "")) == "haulstore:%s:deliver:%s" % [storage_id, SECOND]:
+			surplus_carrier_sent_to_storage = true
+	_check("blueprint_carrier_stays_reserved_for_material_delivery", blueprint_carrier_offered
+		and not reserved_carrier_sent_to_storage)
+	_check("unreserved_same_type_carrier_can_deliver_to_storage",
+		surplus_carrier_sent_to_storage)
+
+	var separate: Dictionary = colony.call("place_blueprint",
+		BuildingTypesScript.TYPE_WOOD_WALL, Vector2i(20, 14))
+	var separate_id: String = str(separate.get("id", ""))
+	var delivered: Dictionary = colony.call("deliver_material", separate_id,
 		ItemTypesScript.ID_WOOD_LOG, 2)
 	_check("blueprint_delivery_still_works",
 		bool(delivered.get("ok", false)) and int(delivered.get("accepted", 0)) == 2)
 	_check("blueprint_material_is_not_storage",
-		int(colony.call("storage_total", id)) == 0
-		and not bool(colony.call("is_storage_building", id)))
+		int(colony.call("storage_total", separate_id)) == 0
+		and not bool(colony.call("is_storage_building", separate_id)))
 	_check("blueprint_ledger_is_separate",
-		int((colony.call("delivered_of", id) as Dictionary).get(ItemTypesScript.ID_WOOD_LOG, 0)) == 2)
+		int((colony.call("delivered_of", separate_id) as Dictionary).get(ItemTypesScript.ID_WOOD_LOG, 0)) == 2)
 
 
 # ------------------------------------------------- cross-process save / load

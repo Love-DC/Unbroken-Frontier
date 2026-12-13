@@ -5,6 +5,8 @@ extends Node
 ## Exercises the shipped controller, streamer, ecology rules, colony state and
 ## UI text rather than a parallel test implementation. Modes (after `--`):
 ##   (none)               full in-process suite and fixture writer
+##   --uf-food-mode=forage     planned and emergency berry orders, cancellation, save/load
+##   --uf-food-mode=forage_days 72 simulated hours without intervention
 ##   --uf-food-mode=legacy     read a pre-food colony fixture at real game start
 ##   --uf-food-mode=broken     read an invalid food fixture at real game start
 ##   --uf-food-mode=process    read a previous process' save in a new process
@@ -66,7 +68,9 @@ func _ready() -> void:
 		"schema": ColonyStateScript.SCHEMA_VERSION,
 		"item_id": FoodConfigScript.FOOD_ITEM_ID,
 	}
-	if _mode == "legacy":
+	if _mode in ["forage", "forage_days"]:
+		await _run_foraging()
+	elif _mode == "legacy":
 		await _run_legacy()
 	elif _mode == "broken":
 		await _run_broken()
@@ -128,6 +132,186 @@ func _run_full() -> void:
 
 	_write_fixtures()
 	_finish(REPORT_PATH, "FOOD_RESULT")
+
+
+## Fixed-seed integration fixture, entirely in one resident chunk. No food
+## stacks or commands are injected once the endurance run starts.
+func _run_foraging() -> void:
+	await _wait_frames(4)
+	_controller.set_process(false)
+	_check("new_world", _controller.start_new_world("foraging"))
+	_check("active", await _wait_active(Vector2i.ZERO))
+	var world := _controller
+	var data: Object = world.chunk_data(Vector2i.ZERO)
+	var home := Vector2i(10, 10)
+	var bush := home + Vector2i.RIGHT
+	var far := home + Vector2i(5, 0)
+	var ids: Array = world.colonist_ids()
+	var id: String = ids[0]
+	var worker: Node = world.get_node("Colonists/Colonist0")
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(home))
+	world.teleport_colonist(1, ExplorationScript.tile_center_world(home + Vector2i.DOWN))
+	for x in range(1, 21):
+		for y in range(1, 21):
+			var cell := Vector2i(x, y)
+			data.set_tile(cell, GeneratorScript.TERRAIN_GRASS)
+			_set_cell(data, cell, PlantTypesScript.NONE, 0.0, false)
+	world.fog.refresh_visible()
+	world.set_work_priority(id, "foraging", 1)
+	_check("shared_priority", world.get_work_priority(ids[1], "foraging") == 1)
+	_check("rescue_default_on", world.work_settings.emergency_foraging)
+	if _mode == "forage_days":
+		_run_forage_days(home)
+		return
+	_set_live_plant(bush, PlantTypesScript.BERRY_BUSH, 12.75, true)
+	_set_live_plant(far, PlantTypesScript.BERRY_BUSH, 3.0, true)
+	_set_live_plant(home + Vector2i.UP, PlantTypesScript.WILD, 15.0, true)
+	var hud: Node = world.get_node("HUD")
+	hud.toggle_roster()
+	hud.press_roster_key(KEY_Y, false)
+	_check("roster_can_block_rescue", not world.work_settings.emergency_foraging)
+	hud.press_roster_key(KEY_Y, false)
+	hud.press_roster_key(KEY_G, false)
+	for corner in [far, home + Vector2i.UP]:
+		var mouse := InputEventMouseButton.new()
+		mouse.position = world.get_canvas_transform() * ExplorationScript.tile_center_world(corner)
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.pressed = corner == far
+		world._unhandled_input(mouse)
+	_check("mark_visible_bushes_only", world.work_settings.berry_marks.size() == 2
+		and world.work_settings.berry_marks.has(bush) and world.work_settings.berry_marks.has(far))
+	world._dispatch_pass()
+	_check("one_worker_per_mature_bush", world.work_claims().size() == 1 and worker.work_kind == "forage")
+	world.mark_berry_rect(bush, bush, true)
+	_check("unmark_cancels", world.work_claims().is_empty() and not worker.has_work_target)
+	world.mark_berry_rect(bush, bush, false)
+	world._dispatch_pass()
+	world.select_colonist(0)
+	_check("manual_releases", world.command_selected_move(ExplorationScript.tile_center_world(home))
+		and world.work_claims().is_empty())
+	world.debug_reset_work_state()
+	world._dispatch_pass()
+	worker.simulate(1.1)
+	_check("real_yield_and_fraction", world.ground_item_count(bush, "food.berry") == 12
+		and world.plant_info(bush).biomass == 0.75 and world.plant_info(bush).roots)
+	world.debug_set_food(id, 20.0)
+	world._dispatch_food()
+	_check("existing_pile_first", worker.work_kind == "eat")
+	world.debug_reset_work_state()
+	_clear_pile(bush)
+	world.mark_berry_rect(home, far, true)
+	world.set_work_priority(id, "foraging", 0)
+	world.set_emergency_foraging(false)
+	world.debug_set_energy(id, 15.0)
+	world._tick_work(1.0)
+	_check("disabled_allows_rest", worker.is_resting and world.work_claims().is_empty()
+		and world.debug_work_note(id).contains("emergency foraging off"))
+	world.set_emergency_foraging(true)
+	world._dispatch_food()
+	_check("unmarked_emergency_pick", worker.work_kind == "emergency_forage" and worker.work_tile == far)
+	world._tick_work(0.1)
+	_check("fatigue_does_not_interrupt", worker.work_kind == "emergency_forage")
+	world.set_emergency_foraging(false)
+	_check("revoke_stops_walk", not worker.has_move_target and world.work_claims().is_empty())
+	world.set_emergency_foraging(true)
+	world._dispatch_food()
+	var step: Vector2i = worker.path_tiles[1] if worker.path_tiles.size() > 1 else home
+	world.corrupt_tile(step)
+	worker.simulate(0.25)
+	world._reconcile_assignments()
+	_check("new_corruption_stops_walk", worker.world_tile() == home and not worker.has_work_target
+		and world.work_claims().is_empty())
+	_check("other_workers_vision_is_not_personal", not world.safe_forage_cell(home + Vector2i(0, 9), home))
+	world._dispatch_food()
+	_check("route_around_corruption", worker.work_kind == "emergency_forage" and not worker.path_tiles.has(step))
+	for i in 40:
+		worker.simulate(0.25)
+		world.fog.refresh_visible()
+		world._tick_work(0.25)
+		if worker.work_kind == "eat":
+			break
+	_check("picked_before_eating", worker.work_kind == "eat" and world.ground_item_count(far, "food.berry") == 1)
+	worker.simulate(1.1)
+	_check("one_serving", world.ground_item_count(far, "food.berry") == 0
+		and world.colony.food_value(id) > 44.0 and world.plant_info(far).biomass == 2.0)
+	world.set_emergency_foraging(false)
+	world.set_work_priority(id, "foraging", 2)
+	_set_live_plant(far, PlantTypesScript.BERRY_BUSH, 15.0, true)
+	world.mark_berry_rect(far, far, false)
+	world.debug_reset_work_state()
+	world._dispatch_pass()
+	var owner: String = world.scheduler.owner_of(world._berry_key(far))
+	_set_live_plant(far, PlantTypesScript.WILD, 16.0, true)
+	if owner != "":
+		world._apply_forage_cycle(world._colonist_by_id(owner), far)
+	_check("changed_species_cannot_commit", owner != "" and world.work_claims().is_empty()
+		and world.ground_item_count(far, "food.berry") == 0
+		and world.ground_item_count(far, "plant.material") == 0)
+	_set_live_plant(far, PlantTypesScript.BERRY_BUSH, 15.0, true)
+	var settings := WorkSettingsScript.new()
+	var payload: Dictionary = world.work_settings.serialize()
+	var bad := payload.duplicate(true)
+	bad.berries.marks.append([far.x, far.y])
+	_check("duplicate_rejected", not settings.deserialize(bad))
+	payload.erase("berries")
+	payload.jobs.erase("foraging")
+	for profile in payload.profiles.values():
+		profile.priorities.erase("foraging")
+		profile.priorities["mining"] = 3
+	_check("old_save_preserves_policy", settings.deserialize(JSON.parse_string(JSON.stringify(payload)))
+		and settings.job_priority(id, "mining") == 3 and settings.job_priority(id, "foraging") == 0
+		and settings.berry_marks.is_empty(), settings.last_error)
+	world.debug_reset_work_state()
+	world._dispatch_pass()
+	_check("saving_during_work", not world.work_claims().is_empty() and world.save_slot("foraging"))
+	var loaded: Dictionary = world.load_slot("foraging")
+	_check("restore_orders_without_claims", loaded.ok and world.work_claims().is_empty()
+		and not worker.has_work_target and not worker.has_move_target
+		and not world.work_settings.emergency_foraging and world.work_settings.berry_marks.has(far)
+		and world.get_work_priority(id, "foraging") == 2, str(loaded.get("error", "")))
+	world.fog.refresh_visible()
+	world._dispatch_pass()
+	_check("reload_replans", not world.work_claims().is_empty())
+	_finish(REPORT_PATH, "FORAGE_RESULT")
+
+
+func _run_forage_days(home: Vector2i) -> void:
+	var world := _controller
+	for dx in [1, 2, 3, 4]:
+		_set_live_plant(home + Vector2i(dx, 0), PlantTypesScript.BERRY_BUSH, 20.0, true)
+	_check("four_marked", world.mark_berry_rect(home, home + Vector2i(4, 0), false) == 4)
+	var start: float = world.simulation_time()
+	var slept := {}
+	var meals := {}
+	var last := {}
+	var low := 100.0
+	var elapsed := 0.0
+	var days := 0
+	for i in 4000:
+		# Short steps around all real work cycles, larger idle steps for the
+		# needs clock. No manual dispatch, food refill or sleep intervention.
+		var dt := 0.5 if i == 0 or not world.work_claims().is_empty() else 900.0
+		dt = minf(dt, 259200.0 - elapsed)
+		world._advance_simulation(dt)
+		world.fog.refresh_visible()
+		elapsed = world.simulation_time() - start
+		for row in world.work_report():
+			if row.resting:
+				slept[row.id] = true
+			low = minf(low, row.food)
+			if row.food > last.get(row.id, 100.0):
+				meals[row.id] = meals.get(row.id, 0) + 1
+			last[row.id] = row.food
+		if elapsed >= (days + 1) * 86400.0:
+			days += 1
+			print("[FORAGE_DAY] day=%d meals=%s minimum=%.2f" % [days, str(meals), low])
+		if elapsed >= 259200.0:
+			break
+	_check("three_days", elapsed >= 259200.0, str(elapsed))
+	_check("both_rested", slept.size() == 2, str(slept))
+	_check("both_ate_repeatedly", meals.size() == 2 and meals.values().min() >= 30, str(meals))
+	_check("never_empty", low > 0.0, str(low))
+	_finish(REPORT_PATH, "FORAGE_DAYS_RESULT")
 
 
 func _test_types_and_config() -> void:
@@ -1254,6 +1438,8 @@ func _tile_state(tile: Vector2i) -> int:
 
 
 func _reset_work_and_food() -> void:
+	# These cases isolate ground stacks from alternative food sources.
+	_controller.set_emergency_foraging(false)
 	for i in _controller.call("get_colonist_count"):
 		var colonist: Object = _controller.get_node("Colonists/Colonist%d" % i)
 		if colonist != null:

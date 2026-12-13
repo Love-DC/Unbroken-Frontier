@@ -113,8 +113,13 @@ func _run_full() -> void:
 		str(_controller.call("load_failed_error")))
 	_check("new_world_started", bool(_controller.call("start_new_world", SLOT_MAIN)),
 		str(_controller.call("last_switch_error")))
+	# Chunk activation waits one or more real frames. Freeze the simulation during
+	# that fixture setup so the first behavior assertions observe the documented
+	# full-energy defaults, independent of device speed or filesystem latency.
+	_controller.call("set_simulation_paused", true)
 	var active: bool = await _wait_active(Vector2i(0, 0))
 	_check("fixture_chunk_active", active, "chunk=(0,0)")
+	_controller.call("set_simulation_paused", false)
 	# The controller's own per-frame tick is suspended so every simulation frame
 	# below is one explicit call from this driver. The streamer keeps running.
 	_controller.set_process(false)
@@ -404,6 +409,7 @@ func _test_food_outranks_rest() -> void:
 ## visible instead of the need being silently dropped.
 func _test_no_food_keeps_resting() -> void:
 	_reset_world()
+	_controller.set_emergency_foraging(false)
 	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
 	await _wait_frames(2)
 	_refresh_fog()
@@ -425,6 +431,7 @@ func _test_no_food_keeps_resting() -> void:
 ## Rest must never reach the ordinary work-cycle commit path: no signal, no
 ## ore, no progress.
 func _test_no_commit_while_resting() -> void:
+	_controller.set_emergency_foraging(true)
 	_reset_world()
 	_hold_food(100.0)
 	var planted: bool = await _plant_ore_observed(ORE, 3)

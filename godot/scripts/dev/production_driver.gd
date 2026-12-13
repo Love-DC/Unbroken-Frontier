@@ -141,6 +141,8 @@ func _dispatch() -> void:
 			await _run_workshop_tail_window()
 		"colonist_label":
 			await _run_colonist_label()
+		"storehouse":
+			await _run_storehouse_consumer_checks()
 		"gui":
 			await _run_gui()
 		_:
@@ -168,6 +170,7 @@ func _run_full() -> void:
 	await _run_fault_checks()
 	await _run_contention_checks()
 	await _run_haul_back_checks()
+	await _run_storehouse_consumer_checks()
 	await _run_persistence_checks()
 
 
@@ -209,6 +212,16 @@ func _run_config_checks() -> void:
 			== [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK])
 	_check("storage_capacity_unchanged",
 		BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STORAGE) == 80)
+	_check("storehouse_is_the_plank_consumer",
+		BuildingTypesScript.is_placeable(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+		and BuildingTypesScript.build_materials(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+			== {ItemTypesScript.ID_WOOD_PLANK: 4})
+	_check("storehouse_capacity_and_footprint",
+		BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STOREHOUSE) == 200
+		and BuildingTypesScript.footprint(BuildingTypesScript.TYPE_WOOD_STOREHOUSE) == Vector2i(2, 1))
+	_check("storehouse_accepts_both_wood_items",
+		BuildingTypesScript.storage_accepted_items(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+			== [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK])
 	_check("production_is_a_known_job",
 		WorkSettingsScript.is_known_job(WorkSettingsScript.JOB_PRODUCTION)
 		and WorkSettingsScript.KNOWN_JOBS.has(WorkSettingsScript.JOB_PRODUCTION))
@@ -733,6 +746,165 @@ func _run_haul_back_checks() -> void:
 	_check("haulback_retrieval_order_accepted", bool(order.get("ok", false)), str(order))
 	_check("haulback_retrieval_takes_the_plank",
 		str(order.get("item", "")) == ItemTypesScript.ID_WOOD_PLANK, str(order))
+
+
+
+## MVP-05-C: planks leave the workshop, are hauled into the crate, retrieved
+## physically, then become the construction bill for a larger storehouse. The
+## finished building reuses the same storage/deposit/retrieval paths.
+func _run_storehouse_consumer_checks() -> void:
+	_check("storehouse_world_started", await _prepare_world(SLOT), "fresh world")
+	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage: String = _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("storehouse_source_buildings_placed", workshop != "" and storage != "",
+		"%s / %s" % [workshop, storage])
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	var input: Dictionary = colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 4)
+	_check("storehouse_four_logs_seeded", bool(input.get("ok", false))
+		and int(input.get("accepted", 0)) == 4, str(input))
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("command_set_production", workshop, true)
+	var produced: bool = await _wait_until(func() -> bool:
+		return int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) >= 4, 9000)
+	_check("storehouse_four_planks_produced", produced,
+		"ground=%d" % int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)))
+	if not produced:
+		return
+	_controller.call("command_set_production", workshop, false)
+	for index in 2:
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_PRODUCTION, 0)
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 1)
+	var planks_stored: bool = await _wait_until(func() -> bool:
+		return (
+			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)) == 4
+			and int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) == 0
+		), 9000)
+	_check("storehouse_planks_haul_into_base_storage", planks_stored,
+		"stored=%d ground=%d" % [
+			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)),
+			int(_ground_total(ItemTypesScript.ID_WOOD_PLANK))])
+	if not planks_stored:
+		return
+	for index in 2:
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 0)
+	var origins: Array[Vector2i] = [
+		Vector2i(18, 6), Vector2i(18, 10), Vector2i(18, 14), Vector2i(16, 14),
+		Vector2i(20, 10), Vector2i(20, 14), Vector2i(4, 16), Vector2i(8, 16),
+		Vector2i(12, 16), Vector2i(16, 16), Vector2i(22, 10), Vector2i(22, 14),
+		Vector2i(24, 6), Vector2i(24, 12), Vector2i(6, 18), Vector2i(12, 20)]
+	var site: Dictionary = {}
+	for origin in origins:
+		var gate: Dictionary = colony.call("can_place", BuildingTypesScript.TYPE_WOOD_STOREHOUSE, origin)
+		if not bool(gate.get("ok", false)):
+			continue
+		site = colony.call("place_blueprint", BuildingTypesScript.TYPE_WOOD_STOREHOUSE, origin)
+		if bool(site.get("ok", false)):
+			break
+	var storehouse: String = str(site.get("id", ""))
+	_check("storehouse_blueprint_uses_plank_bill", storehouse != "", str(site))
+	if storehouse == "":
+		return
+	_check("storehouse_blueprint_owes_four_planks",
+		int((colony.call("missing_materials", storehouse) as Dictionary)
+			.get(ItemTypesScript.ID_WOOD_PLANK, 0)) == 4)
+	var retrieved_all: bool = true
+	for index in 4:
+		_controller.call("select_colonist", 0)
+		var take: Dictionary = _controller.call("command_retrieve_from_storage", storage, 1)
+		if not bool(take.get("ok", false)):
+			retrieved_all = false
+			break
+		var one_retrieved: bool = await _wait_until(func() -> bool:
+			return (
+				int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)) == 3 - index
+				and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK)) == 0
+				and int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) == index + 1
+			), 2400)
+		if not one_retrieved:
+			retrieved_all = false
+			break
+	_check("storehouse_build_materials_physically_retrieved", retrieved_all,
+		"stored=%d ground=%d" % [
+			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)),
+			int(_ground_total(ItemTypesScript.ID_WOOD_PLANK))])
+	if not retrieved_all:
+		return
+
+	for index in 2:
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 1)
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_CONSTRUCTION, 1)
+	var completed: bool = await _wait_until(func() -> bool:
+		return bool(_controller.call("is_building_complete", storehouse)), 12000)
+	var build_details: String = "state=%s" % str(_controller.call("building_state_of", storehouse))
+	if not completed:
+		build_details = "state=%s missing=%s delivered=%s work=%s notes=%s" % [
+			str(_controller.call("building_state_of", storehouse)),
+			str(colony.call("missing_materials", storehouse)),
+			str(colony.call("delivered_of", storehouse)),
+			str(_controller.call("work_report")),
+			str(_controller.call("work_note_history"))]
+	_check("storehouse_built_by_real_hauling_and_construction", completed, build_details)
+	if not completed:
+		return
+	var delivered: Dictionary = colony.call("delivered_of", storehouse)
+	_check("storehouse_consumed_four_plank_bill",
+		int(delivered.get(ItemTypesScript.ID_WOOD_PLANK, 0)) == 4
+			and int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) == 0,
+		JSON.stringify(delivered))
+	_check("storehouse_is_live_storage",
+		bool(colony.call("is_storage_building", storehouse))
+			and int(colony.call("storage_capacity", storehouse)) == 200
+			and (colony.call("storage_accepted_items", storehouse) as Array)
+				== [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK])
+
+	# Fill the small crate to capacity. Its deposit candidate must be skipped,
+	# allowing the nearby ground log to enter the new storehouse.
+	var full: Dictionary = colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 80)
+	_check("storehouse_small_crate_filled", bool(full.get("ok", false))
+		and int(colony.call("storage_total", storage)) == 80, str(full))
+	var pile: Dictionary = await _seed(_seed_tile_near(_origin_tile(storehouse)), 1)
+	_check("storehouse_test_log_seeded", bool(pile.get("ok", false)), str(pile))
+	for index in 2:
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 1)
+	var deposited: bool = await _wait_until(func() -> bool:
+		return (
+			int(colony.call("storage_total", storehouse, ItemTypesScript.ID_WOOD_LOG)) == 1
+			and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG)) == 0
+		), 3600)
+	_check("storehouse_accepts_real_haul_when_small_crate_is_full", deposited,
+		"small=%d large=%d ground=%d" % [
+			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)),
+			int(colony.call("storage_total", storehouse, ItemTypesScript.ID_WOOD_LOG)),
+			int(_ground_total(ItemTypesScript.ID_WOOD_LOG))])
+	for index in 2:
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 0)
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_CONSTRUCTION, 0)
+	var context: Dictionary = _context_for_building(storehouse)
+	_check("storehouse_context_offers_generic_retrieval", _has_action(context, "retrieve"),
+		JSON.stringify(context.get("actions", [])))
+	_controller.call("select_colonist", 0)
+	var ground_before: int = int(_ground_total(ItemTypesScript.ID_WOOD_LOG))
+	var total_before: int = (
+		int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_LOG))
+		+ int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG)) + ground_before)
+	var retrieve: Dictionary = _controller.call("command_retrieve_from_storage", storehouse, 1)
+	_check("storehouse_manual_retrieval_accepted", bool(retrieve.get("ok", false)), str(retrieve))
+	var retrieved: bool = await _wait_until(func() -> bool:
+		return (
+			int(colony.call("storage_total", storehouse, ItemTypesScript.ID_WOOD_LOG)) == 0
+			and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG)) == 0
+			and int(_ground_total(ItemTypesScript.ID_WOOD_LOG)) > ground_before
+		), 2400)
+	var total_after: int = (
+		int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_LOG))
+		+ int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG))
+		+ int(_ground_total(ItemTypesScript.ID_WOOD_LOG)))
+	_check("storehouse_manual_retrieval_keeps_item_physical", retrieved,
+		"ground=%d before=%d" % [int(_ground_total(ItemTypesScript.ID_WOOD_LOG)), ground_before])
+	_check("storehouse_manual_retrieval_conserves_item", total_after == total_before,
+		"before=%d after=%d" % [total_before, total_after])
 
 
 func _run_persistence_checks() -> void:
