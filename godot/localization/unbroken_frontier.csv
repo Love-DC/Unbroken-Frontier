@@ -316,6 +316,8 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Architect menu: %s pick   Tab category   Enter choose   %s/Esc close","Architect menu: %s pick   Tab category   Enter choose   %s/Esc close","建筑菜单：用 %s 选择，Tab 切换类别，Enter 确认，%s / Esc 关闭","建築選單：用 %s 選擇，Tab 切換類別，Enter 確認，%s / Esc 關閉","Menu Architecte : %s pour choisir, Tab pour changer de catégorie, Entrée pour valider, %s / Échap pour fermer"
 "LMB: place   RMB/Esc: back   %s: close","LMB: place   RMB/Esc: back   %s: close","左键放置   右键 / Esc 返回   %s 关闭","左鍵放置   右鍵 / Esc 返回   %s 關閉","Clic gauche : placer   Clic droit / Échap : retour   %s : fermer"
 "%s: colonist roster","%s: colonist roster","%s：殖民者名册","%s：殖民者名冊","%s : liste des colons"
+"Health %d%%","Health %d%%","健康 %d%%","健康 %d%%","Santé %d%%"
+"Dead","Dead","死亡","死亡","Mort"
 "foraging","foraging","采集浆果","採集漿果","Cueillette"
 "foraging %d","foraging %d","采集 %d","採集 %d","Cueillette %d"
 "Harvesting berries","Harvesting berries","采摘浆果","採摘漿果","Récolte de baies"
