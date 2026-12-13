@@ -56,3 +56,10 @@
 - PR #96 是本次唯一新增的代码工作；没有合并。其他开放 PR 状态未全面审计。
 
 - 追加行为探针：Godot `--headless --path godot --script res://tmp_power_probe.gd`（临时文件，验证后删除）检查供电/负载边界，结果 `passed=true`：8 供给连接导线与 6 负载设备通电；5 供给对 6 负载设备断电。该探针使用记录级 footprint 覆盖，因为这些地下工业建筑当前仍为保留类型，尚不能从 UI 放置。
+
+## MVP-04C health slice update
+
+- Draft [PR #97](https://github.com/Love-DC/Unbroken-Frontier/pull/97), branch `codex/colonist-health-state`, commit `70959d81d807bac1208c78a8832977b633657b11` adds schema v8 health persistence, explicit damage, death work/movement gate, HUD health/death feedback, and save/load integration coverage.
+- Health defaults are a prototype (100 max/initial; 0 is death), not final balance. No in-game threat source calls the damage entry yet; no healing/rescue or GUI verification.
+- Godot 4.7.2 results: health data 15/15; controller health loop 10/10 including death save/load; cargo 49/49; food 88/88; storage 85/85; production 138/138; build 66/66; autonomous work 75/75; save roundtrip `ok=true`.
+- Rest regression is 81/83: the same two setup-time energy assertions fail because the test advances simulation while waiting for chunk activation. No rest test assertion was altered to hide the failure.
