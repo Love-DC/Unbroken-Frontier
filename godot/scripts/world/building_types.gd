@@ -161,6 +161,27 @@ static func production_recipe(type_id: String) -> String:
 	return str((_DEFINITIONS[type_id] as Dictionary).get("production_recipe", ""))
 
 
+## Compatibility metadata for the already-present PowerGrid evaluator.
+## Actual devices remain reserved/non-placeable until MVP-02C-B is integrated.
+## These defaults must not silently grant power to existing buildings.
+static func power_supply(type_id: String) -> int:
+	if not _DEFINITIONS.has(type_id):
+		return 0
+	return maxi(0, int((_DEFINITIONS[type_id] as Dictionary).get("power_supply", 0)))
+
+
+static func power_demand(type_id: String) -> int:
+	if not _DEFINITIONS.has(type_id):
+		return 0
+	return maxi(0, int((_DEFINITIONS[type_id] as Dictionary).get("power_demand", 0)))
+
+
+static func is_power_conduit(type_id: String) -> bool:
+	if not _DEFINITIONS.has(type_id):
+		return false
+	return bool((_DEFINITIONS[type_id] as Dictionary).get("conduit", false))
+
+
 static func is_known(type_id: String) -> bool:
 	return _DEFINITIONS.has(type_id) or RESERVED_TYPES.has(type_id)
 
