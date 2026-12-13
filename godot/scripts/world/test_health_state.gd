@@ -31,6 +31,16 @@ func _initialize() -> void:
 	_check("dead colonist no longer consumes food or energy",
 		float(colony.call("food_value", "A")) == 40.0
 		and float(colony.call("energy_value", "A")) == 40.0)
+	var survivor: Object = ColonyScript.new()
+	survivor.call("ensure_health_values", ["C"])
+	survivor.call("ensure_food_values", ["C"])
+	survivor.call("set_food_value", "C", 0.0)
+	_check("starvation causes damage", is_equal_approx(float(survivor.call("advance_survival_health", "C", 3600.0, false)), -8.0))
+	_check("starvation never heals while resting", is_equal_approx(float(survivor.call("advance_survival_health", "C", 3600.0, true)), -8.0))
+	survivor.call("set_food_value", "C", 100.0)
+	_check("fed rest heals", is_equal_approx(float(survivor.call("advance_survival_health", "C", 3600.0, true)), 4.0))
+	_check("paused step never changes health", float(survivor.call("advance_survival_health", "C", 0.0, true)) == 0.0)
+	_check("dead cannot recover", float(colony.call("recover_health", "A", 100.0)) == 0.0)
 	var payload: Dictionary = colony.call("serialize")
 	_check("health is persisted in schema 9", int(payload.get("schema_version", 0)) == 9
 		and (payload.get("health", {}) as Dictionary).get("values", []) == [["A", 0.0], ["B", 100.0]])
