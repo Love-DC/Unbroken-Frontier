@@ -466,6 +466,7 @@ func _legacy_payload() -> Dictionary:
 	payload.erase("storage")
 	# MVP-05B production is schema 7.
 	payload.erase("production")
+	payload.erase("health")
 	var buildings: Array = []
 	for record_v in (payload["buildings"] as Array):
 		var record: Dictionary = (record_v as Dictionary).duplicate(true)
