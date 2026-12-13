@@ -60,8 +60,14 @@ const JOB_CONSTRUCTION: String = "construction"
 ## predates it has no priority for it, and a missing priority reads as 0, so an
 ## old colony never starts producing by itself after the upgrade.
 const JOB_PRODUCTION: String = "production"
+const JOB_FORAGING: String = "foraging"
 const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING,
-	JOB_CONSTRUCTION, JOB_PRODUCTION]
+	JOB_CONSTRUCTION, JOB_PRODUCTION, JOB_FORAGING]
+
+## Standing orders belong to the save slot, independent of shared identities.
+## Missing on pre-foraging saves. Never persist paths, reservations or workers.
+var berry_marks: Dictionary = {}
+var emergency_foraging: bool = true
 
 const MAX_COLONISTS: int = 64
 const MAX_PROFILES: int = 64
@@ -618,6 +624,37 @@ func _decode_policy(policy: Variant) -> Dictionary:
 
 ## Deterministic payload: sorted identity ids, sorted colonist ids, sorted job
 ## ids and no zero rows, so two saves of the same state are byte-identical.
+func _berry_rows() -> Array:
+	var tiles := berry_marks.keys()
+	tiles.sort()
+	var rows: Array = []
+	for tile in tiles:
+		rows.append([tile.x, tile.y])
+	return rows
+
+
+func _decode_berry_orders(value: Variant) -> Dictionary:
+	if not value is Dictionary or not value.get("emergency") is bool or not value.get("marks") is Array:
+		last_error = "work_settings.berries requires emergency and marks"
+		return {}
+	var marks: Dictionary = {}
+	for row in value.marks:
+		if not row is Array or row.size() != 2:
+			last_error = "invalid berry mark"
+			return {}
+		for axis in row:
+			if typeof(axis) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(axis)) \
+					or float(axis) != floorf(float(axis)) or axis < -2147483648 or axis > 2147483647:
+				last_error = "invalid berry coordinate"
+				return {}
+		var tile := Vector2i(int(row[0]), int(row[1]))
+		if marks.has(tile):
+			last_error = "duplicate berry mark"
+			return {}
+		marks[tile] = true
+	return marks
+
+
 func serialize() -> Dictionary:
 	var rows: Dictionary = {}
 	for profile_id in profile_ids():
@@ -641,6 +678,7 @@ func serialize() -> Dictionary:
 	return {
 		"version": SCHEMA_VERSION,
 		"jobs": job_list,
+		"berries": {"marks": _berry_rows(), "emergency": emergency_foraging},
 		"profiles": rows,
 		"assignments": links,
 	}
@@ -649,6 +687,8 @@ func serialize() -> Dictionary:
 ## Back to the "nothing recorded yet" state: the scene must seed identities
 ## before anything can be saved, which is what an absent payload means.
 func clear() -> void:
+	berry_marks = {}
+	emergency_foraging = true
 	profiles = {}
 	assignments = {}
 	legacy_indices = []
@@ -690,11 +730,21 @@ func deserialize(data: Variant) -> bool:
 			and version != LEGACY_VERSION:
 		last_error = "unsupported work_settings version %d" % version
 		return false
+	var orders: Variant = d.get("berries", {"marks": [], "emergency": true})
+	var marks := _decode_berry_orders(orders)
+	if last_error != "":
+		return false
+	var ok: bool
 	if version == LEGACY_VERSION:
-		return _deserialize_legacy(d)
-	if version == SCHEMA_VERSION:
-		return _deserialize_identities(d)
-	return _deserialize_per_colonist(d, version)
+		ok = _deserialize_legacy(d)
+	elif version == SCHEMA_VERSION:
+		ok = _deserialize_identities(d)
+	else:
+		ok = _deserialize_per_colonist(d, version)
+	if ok:
+		berry_marks = marks
+		emergency_foraging = orders.emergency
+	return ok
 
 
 ## v5. Strict on purpose: a payload that cannot describe every current colonist

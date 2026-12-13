@@ -97,6 +97,8 @@ const WORK_BUILD: String = "build"
 ## atomic item removal + food restore. Like pickup/haul, this kind only means
 ## "arrive, then let the controller try".
 const WORK_EAT: String = "eat"
+const WORK_FORAGE := "forage"
+const WORK_RESCUE := "emergency_forage"
 ## MVP-05-A player-issued retrieval: walk to a storage building, take the
 ## requested units into cargo, then walk to a legal ground tile and drop them.
 ## Both commits stay in the controller; these kinds only mark arrival.
@@ -326,6 +328,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 		return false
 	if kind != WORK_MINE and kind != WORK_RESEARCH and kind != WORK_CHOP \
 			and kind != WORK_PICKUP and kind != WORK_HAUL and kind != WORK_BUILD \
+			and kind != WORK_FORAGE and kind != WORK_RESCUE \
 			and kind != WORK_EAT and kind != WORK_RETRIEVE \
 			and kind != WORK_RETRIEVE_DROP and kind != WORK_PRODUCE \
 			and kind != WORK_PRODUCE_FETCH:
@@ -548,6 +551,11 @@ func _advance_path(delta: float) -> void:
 	if navigation_client != null and not _step_is_traversable(here, waypoint):
 		# The world changed after A* planned this edge (building, dynamic block or
 		# missing data). Re-plan from the current tile; on failure stop safely.
+		# Never let the ordinary (unrestricted) re-planner bypass the safety
+		# filter. Release the job and let food dispatch plan a fresh safe route.
+		if work_kind == WORK_RESCUE:
+			_abort_work("unsafe berry route")
+			return
 		if not _replan_path():
 			return
 
@@ -581,6 +589,9 @@ func _step_is_traversable(here: Vector2i, waypoint: Vector2i) -> bool:
 ## `available` is checked separately from `walkable`: unknown dynamic data must
 ## not be silently treated as passable.
 func _tile_allows_step(tile: Vector2i) -> bool:
+	if work_kind == WORK_RESCUE and (navigation_client == null \
+			or not navigation_client.call("safe_forage_cell", tile, world_tile())):
+		return false
 	if navigation_client == null:
 		return true
 	if navigation_client.has_method("tile_walkability"):
