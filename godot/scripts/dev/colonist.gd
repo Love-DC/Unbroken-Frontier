@@ -64,6 +64,9 @@ var path_budget: int = 4096
 
 ## Mining command state (transient, deliberately not persisted).
 var has_work_target: bool = false
+## Controller-owned health gate. Dead colonists remain in the roster for save
+## identity/history but cannot move or execute further work.
+var incapacitated: bool = false
 var work_tile: Vector2i = Vector2i.ZERO
 var work_progress: float = 0.0
 
@@ -238,6 +241,8 @@ func set_selected(value: bool) -> void:
 ## Low-level direct move. Kept for compatibility and for test teleports; the
 ## player's right-click command goes through command_path() instead.
 func command_move(world_pos: Vector2) -> void:
+	if incapacitated:
+		return
 	cancel_work()
 	_clear_path()
 	work_source = "manual"
@@ -249,6 +254,8 @@ func command_move(world_pos: Vector2) -> void:
 ## `final_pos` keeps the exact pixel the player clicked once the last tile is
 ## reached, so old move assertions on final position still hold.
 func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget: int = 4096) -> bool:
+	if incapacitated:
+		return false
 	if tiles.is_empty():
 		path_failure = "empty path"
 		has_move_target = false
@@ -283,6 +290,8 @@ func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget:
 ## Approaching (not entering) the ore tile is decided by the controller, which
 ## owns the eight-neighbour choice.
 func command_mine(tile: Vector2i, approach_pos: Vector2) -> void:
+	if incapacitated:
+		return
 	_clear_path()
 	work_tile = tile
 	work_kind = WORK_MINE
@@ -300,6 +309,8 @@ func command_mine(tile: Vector2i, approach_pos: Vector2) -> void:
 ## The bench id and tech travel with the command so a completed cycle can be
 ## re-validated against the current registry before it credits anything.
 func command_research(bench_tile: Vector2i, approach_pos: Vector2, building_id: String, tech_id: String) -> void:
+	if incapacitated:
+		return
 	_clear_path()
 	work_tile = bench_tile
 	work_kind = WORK_RESEARCH
@@ -323,6 +334,8 @@ func command_research(bench_tile: Vector2i, approach_pos: Vector2, building_id: 
 func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, kind: String,
 		work_tile_in: Vector2i, building_id: String, tech_id: String,
 		budget: int = 4096, source: String = "manual") -> bool:
+	if incapacitated:
+		return false
 	if tiles.is_empty():
 		path_failure = "empty work path"
 		return false
@@ -467,6 +480,8 @@ func set_move_speed(value: float) -> void:
 ## SimulationClock once per frame and passes its delta to every colonist, so
 ## movement and work cycles cannot use a different time source.
 func simulate(delta: float) -> void:
+	if incapacitated:
+		return
 	# A paused/invalid frame must be a true no-op. In particular the snap-to-target
 	# branch below must not run with delta == 0: a colonist less than one pixel
 	# from its approach cell would otherwise reach it and drop the command while
@@ -502,6 +517,12 @@ func simulate(delta: float) -> void:
 			if not has_work_target:
 				break
 	_update_animation(delta, global_position.x - start_x)
+
+
+func set_incapacitated(value: bool) -> void:
+	incapacitated = value
+	if value:
+		stop()
 
 
 ## Facing and pose are display only: they never feed back into movement, work or
