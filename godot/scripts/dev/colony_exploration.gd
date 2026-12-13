@@ -1832,6 +1832,16 @@ func _haul_candidates(ids: Array) -> Array:
 	# candidate here is only "worth walking to", never a reservation of space.
 	if not colony.has_method("storage_ids"):
 		return out
+	# A ground stack which can satisfy an unfinished blueprint is a build
+	# resource first. Offering that same stack as a storage pickup creates two
+	# competing haul targets; the nearer completed crate could otherwise consume
+	# the materials forever while the blueprint waits.
+	var blueprint_needs: Dictionary = {}
+	for site_v in sites:
+		var missing: Dictionary = colony.call("missing_materials", str(site_v))
+		for item_v in missing:
+			if int(missing[item_v]) > 0:
+				blueprint_needs[str(item_v)] = true
 	for storage_v in colony.call("storage_ids"):
 		if out.size() >= MAX_HAUL_CANDIDATES:
 			return out
@@ -1842,6 +1852,8 @@ func _haul_candidates(ids: Array) -> Array:
 		var interact: Vector2i = colony.call("building_interact_tile", storage)
 		for item_v in (colony.call("storage_accepted_items", storage) as Array):
 			var item: String = str(item_v)
+			if blueprint_needs.has(item):
+				continue
 			if int(colony.call("storage_remaining", storage)) <= 0:
 				continue
 			for id_v in ids:

@@ -141,6 +141,8 @@ func _dispatch() -> void:
 			await _run_workshop_tail_window()
 		"colonist_label":
 			await _run_colonist_label()
+		"storehouse":
+			await _run_storehouse_consumer_checks()
 		"gui":
 			await _run_gui()
 		_:
@@ -775,8 +777,10 @@ func _run_storehouse_consumer_checks() -> void:
 		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_PRODUCTION, 0)
 		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 1)
 	var planks_stored: bool = await _wait_until(func() -> bool:
-		return int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)) == 4
-			and int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) == 0, 9000)
+		return (
+			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)) == 4
+			and int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) == 0
+		), 9000)
 	_check("storehouse_planks_haul_into_base_storage", planks_stored,
 		"stored=%d ground=%d" % [
 			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)),
@@ -785,27 +789,6 @@ func _run_storehouse_consumer_checks() -> void:
 		return
 	for index in 2:
 		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 0)
-	var retrieved_all: bool = true
-	for index in 4:
-		_controller.call("select_colonist", 0)
-		var take: Dictionary = _controller.call("command_retrieve_from_storage", storage, 1)
-		if not bool(take.get("ok", false)):
-			retrieved_all = false
-			break
-		var one_retrieved: bool = await _wait_until(func() -> bool:
-			return int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)) == 3 - index
-				and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK)) == 0
-				and int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) == index + 1, 2400)
-		if not one_retrieved:
-			retrieved_all = false
-			break
-	_check("storehouse_build_materials_physically_retrieved", retrieved_all,
-		"stored=%d ground=%d" % [
-			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)),
-			int(_ground_total(ItemTypesScript.ID_WOOD_PLANK))])
-	if not retrieved_all:
-		return
-
 	var origins: Array[Vector2i] = [
 		Vector2i(18, 6), Vector2i(18, 10), Vector2i(18, 14), Vector2i(16, 14),
 		Vector2i(20, 10), Vector2i(20, 14), Vector2i(4, 16), Vector2i(8, 16),
@@ -826,13 +809,43 @@ func _run_storehouse_consumer_checks() -> void:
 	_check("storehouse_blueprint_owes_four_planks",
 		int((colony.call("missing_materials", storehouse) as Dictionary)
 			.get(ItemTypesScript.ID_WOOD_PLANK, 0)) == 4)
+	var retrieved_all: bool = true
+	for index in 4:
+		_controller.call("select_colonist", 0)
+		var take: Dictionary = _controller.call("command_retrieve_from_storage", storage, 1)
+		if not bool(take.get("ok", false)):
+			retrieved_all = false
+			break
+		var one_retrieved: bool = await _wait_until(func() -> bool:
+			return (
+				int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)) == 3 - index
+				and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK)) == 0
+				and int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) == index + 1
+			), 2400)
+		if not one_retrieved:
+			retrieved_all = false
+			break
+	_check("storehouse_build_materials_physically_retrieved", retrieved_all,
+		"stored=%d ground=%d" % [
+			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)),
+			int(_ground_total(ItemTypesScript.ID_WOOD_PLANK))])
+	if not retrieved_all:
+		return
+
 	for index in 2:
 		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 1)
 		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_CONSTRUCTION, 1)
 	var completed: bool = await _wait_until(func() -> bool:
 		return bool(_controller.call("is_building_complete", storehouse)), 12000)
-	_check("storehouse_built_by_real_hauling_and_construction", completed,
-		"state=%s" % str(_controller.call("building_state_of", storehouse)))
+	var build_details: String = "state=%s" % str(_controller.call("building_state_of", storehouse))
+	if not completed:
+		build_details = "state=%s missing=%s delivered=%s work=%s notes=%s" % [
+			str(_controller.call("building_state_of", storehouse)),
+			str(colony.call("missing_materials", storehouse)),
+			str(colony.call("delivered_of", storehouse)),
+			str(_controller.call("work_report")),
+			str(_controller.call("work_note_history"))]
+	_check("storehouse_built_by_real_hauling_and_construction", completed, build_details)
 	if not completed:
 		return
 	var delivered: Dictionary = colony.call("delivered_of", storehouse)
@@ -856,8 +869,10 @@ func _run_storehouse_consumer_checks() -> void:
 	for index in 2:
 		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 1)
 	var deposited: bool = await _wait_until(func() -> bool:
-		return int(colony.call("storage_total", storehouse, ItemTypesScript.ID_WOOD_LOG)) == 1
-			and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG)) == 0, 3600)
+		return (
+			int(colony.call("storage_total", storehouse, ItemTypesScript.ID_WOOD_LOG)) == 1
+			and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG)) == 0
+		), 3600)
 	_check("storehouse_accepts_real_haul_when_small_crate_is_full", deposited,
 		"small=%d large=%d ground=%d" % [
 			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)),
@@ -877,9 +892,11 @@ func _run_storehouse_consumer_checks() -> void:
 	var retrieve: Dictionary = _controller.call("command_retrieve_from_storage", storehouse, 1)
 	_check("storehouse_manual_retrieval_accepted", bool(retrieve.get("ok", false)), str(retrieve))
 	var retrieved: bool = await _wait_until(func() -> bool:
-		return int(colony.call("storage_total", storehouse, ItemTypesScript.ID_WOOD_LOG)) == 0
+		return (
+			int(colony.call("storage_total", storehouse, ItemTypesScript.ID_WOOD_LOG)) == 0
 			and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG)) == 0
-			and int(_ground_total(ItemTypesScript.ID_WOOD_LOG)) > ground_before, 2400)
+			and int(_ground_total(ItemTypesScript.ID_WOOD_LOG)) > ground_before
+		), 2400)
 	var total_after: int = (
 		int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_LOG))
 		+ int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_LOG))
