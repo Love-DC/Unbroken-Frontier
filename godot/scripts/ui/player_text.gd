@@ -146,6 +146,8 @@ static func tech_name(tech_id: String) -> String:
 
 ## One colonist, one sentence: what it is doing right now.
 static func job_label(row: Dictionary) -> String:
+	if str(row.get("state", "")) == "dead":
+		return _t("Dead")
 	# MVP-04B: resting outranks everything else. It is a personal activity, not a
 	# job, so it must not be described by the work target it does not have.
 	if bool(row.get("resting", false)):
