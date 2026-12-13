@@ -76,6 +76,7 @@ var _fauna_view: Object = null
 ## pixel, so "chop a tree, carry the log to the blueprint" pointed the player at
 ## an empty-looking tile. This layer draws one icon per VISIBLE ground stack.
 var _item_view: Object = null
+var _underground_view = preload("res://scripts/world/underground_view.gd").new()
 var _building_view: Node2D = null
 var _streamer: Object = null
 var _camera: Camera2D = null
@@ -304,6 +305,8 @@ var _load_failed_error: String = ""
 
 func _ready() -> void:
 	add_child(_berry_overlay)
+	_underground_view.z_index = 4
+	add_child(_underground_view)
 	# Issue #32: restore the saved language before any player-facing text is
 	# built by the HUD. Tests may override it afterwards via PlayerLocale.
 	LocaleScript.apply_startup()
@@ -625,6 +628,7 @@ func start_new_world(slot: String) -> bool:
 
 
 func _process(delta: float) -> void:
+	_underground_view.set_colony(colony)
 	_sync_navigation_bindings()
 	_advance_toast(delta)
 	_advance_simulation(delta)
@@ -4265,11 +4269,14 @@ func _apply_industrial_cycle(worker: Node, tile: Vector2i) -> void:
 		var row: Dictionary = colony.call("discover_underground", id)
 		if not row.is_empty():
 			var cell: Dictionary = row["cells"][0]
+			_underground_view.queue_redraw()
 			show_toast(tr("Underground deposit discovered at (%d, %d)") % [int(cell["x"]), int(cell["y"])])
 		return
 	var result: Dictionary = colony.call("extract_underground", id, Callable(self, "_write_drill_output").bind(id))
 	if result.is_empty():
 		_note(str(worker.get("stable_id")), "No discovered ore in range or output blocked")
+	else:
+		_underground_view.queue_redraw()
 
 
 func _write_drill_output(item: String, count: int, building_id: String) -> bool:
