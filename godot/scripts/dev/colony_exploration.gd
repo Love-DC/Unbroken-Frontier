@@ -801,6 +801,16 @@ func _stable_ids() -> Array:
 	return ids
 
 
+func _living_ids() -> Array:
+	var ids: Array = []
+	for id_value in _stable_ids():
+		var id: String = str(id_value)
+		if colony == null or not colony.has_method("is_alive") \
+				or bool(colony.call("is_alive", id)):
+			ids.append(id)
+	return ids
+
+
 ## Validate a colony's persisted food ledger against this scene and give every
 ## current colonist a value when the save predates the food channel. Returns ""
 ## on success, otherwise the reason a world must not be started.
@@ -838,7 +848,48 @@ func _prepare_colony_needs(target_colony: Object) -> String:
 	var food_error: String = _prepare_colony_food(target_colony)
 	if food_error != "":
 		return food_error
-	return _prepare_colony_energy(target_colony)
+	var energy_error: String = _prepare_colony_energy(target_colony)
+	if energy_error != "":
+		return energy_error
+	if not target_colony.has_method("ensure_health_values"):
+		return "colony state has no health ledger"
+	var ids: Array = _stable_ids()
+	if target_colony.has_method("validate_health_holders"):
+		var health_error: String = str(target_colony.call("validate_health_holders", ids))
+		if health_error != "":
+			return "colony health is invalid: " + health_error
+	target_colony.call("ensure_health_values", ids)
+	for id_value in ids:
+		var id: String = str(id_value)
+		var colonist: Object = _colonist_by_id(id)
+		if not bool(target_colony.call("is_alive", id)):
+			_set_colonist_dead(id)
+		elif colonist != null and is_instance_valid(colonist):
+			colonist.call("set_incapacitated", false)
+	return ""
+
+
+## Common damage entry for threat systems. ColonyState owns the value and death
+## transition; the controller releases every runtime reservation exactly once.
+func apply_colonist_damage(colonist_id: String, amount: float) -> float:
+	if colony == null or not colony.has_method("apply_damage"):
+		return 0.0
+	var applied: float = float(colony.call("apply_damage", colonist_id, amount))
+	if applied > 0.0 and not bool(colony.call("is_alive", colonist_id)):
+		_set_colonist_dead(colonist_id)
+	return applied
+
+
+func _set_colonist_dead(colonist_id: String) -> void:
+	var colonist: Object = _colonist_by_id(colonist_id)
+	if colonist == null or not is_instance_valid(colonist):
+		return
+	if colonist.has_method("stop_rest"):
+		colonist.call("stop_rest")
+	colonist.call("set_incapacitated", true)
+	_release_auto_by_id(colonist_id, "")
+	_release_manual(colonist_id)
+	_note(colonist_id, "dead")
 
 
 func _colonist_by_id(colonist_id: String) -> Object:
@@ -970,7 +1021,7 @@ func _tick_energy(sim_delta: float) -> void:
 	# that step produced. A colonist that crosses the threshold this frame starts
 	# (or ends) resting in that same frame, so the HUD never shows "25% and
 	# working" for a frame after the decision should have been made.
-	colony.call("advance_energy", sim_delta, _resting_ids())
+	colony.call("advance_energy", sim_delta, _resting_ids(), _living_ids())
 	_evaluate_rest()
 
 
@@ -992,6 +1043,10 @@ func _evaluate_rest() -> void:
 		if c == null or not is_instance_valid(c):
 			continue
 		var id: String = str(c.get("stable_id"))
+		if colony != null and colony.has_method("is_alive") \
+				and not bool(colony.call("is_alive", id)):
+			c.call("stop_rest")
+			continue
 		if bool(c.get("is_resting")):
 			if bool(colony.call("should_end_rest", id)):
 				_end_rest(c)
@@ -1053,12 +1108,14 @@ func _end_rest(colonist: Object) -> void:
 func _tick_food_state(sim_delta: float) -> void:
 	if colony == null or not colony.has_method("advance_food"):
 		return
-	colony.call("advance_food", sim_delta)
+	colony.call("advance_food", sim_delta, _living_ids())
 	for colonist in _colonists:
 		var c: Object = colonist as Object
 		if c == null or not is_instance_valid(c):
 			continue
 		var id: String = str(c.get("stable_id"))
+		if colony.has_method("is_alive") and not bool(colony.call("is_alive", id)):
+			continue
 		if not bool(colony.call("should_seek_food", id)):
 			continue
 		if str(c.get("work_kind")) in ["eat", "emergency_forage"]:
@@ -1318,6 +1375,9 @@ func _dispatch_food() -> void:
 	var pass_budget: Dictionary = {"calls": 0, "limit": WORK_DISPATCH_PATH_BUDGET}
 	for id in _dispatch_order(_stable_ids()):
 		var colonist_id: String = str(id)
+		if colony.has_method("is_alive") \
+				and not bool(colony.call("is_alive", colonist_id)):
+			continue
 		var colonist: Object = _colonist_by_id(colonist_id)
 		if colonist == null or not is_instance_valid(colonist):
 			continue
@@ -1560,6 +1620,9 @@ func _release_auto(colonist: Object, reason: String = "") -> bool:
 func _claim_manual(colonist_id: String, key: String) -> bool:
 	if scheduler == null or colonist_id == "" or key == "":
 		return false
+	if colony != null and colony.has_method("is_alive") \
+			and not bool(colony.call("is_alive", colonist_id)):
+		return false
 	var owner: String = str(scheduler.call("owner_of", key))
 	if owner != "" and owner != colonist_id:
 		if _manual_claims.has(owner):
@@ -1659,7 +1722,12 @@ func _dispatch_pass() -> void:
 		return
 	if colony == null or _colonists.is_empty():
 		return
-	var ids: Array = _stable_ids()
+	var ids: Array = []
+	for id_value in _stable_ids():
+		var id: String = str(id_value)
+		if colony.has_method("is_alive") and not bool(colony.call("is_alive", id)):
+			continue
+		ids.append(id)
 	var duplicates: Array = duplicate_stable_ids()
 	if not duplicates.is_empty():
 		if not _duplicate_ids_reported:
@@ -2999,11 +3067,15 @@ func work_report() -> Array:
 		var has_work: bool = bool(c.get("has_work_target"))
 		var has_move: bool = bool(c.get("has_move_target"))
 		var resting: bool = bool(c.get("is_resting"))
-		var state: String = "idle"
+		var dead: bool = colony != null and colony.has_method("is_alive") \
+			and not bool(colony.call("is_alive", id))
+		var state: String = "dead" if dead else "idle"
 		# MVP-04B: resting is its own activity. It must never fall through to
 		# "idle", which would read as "nothing to do" while the colonist is
 		# deliberately recovering.
-		if resting:
+		if dead:
+			state = "dead"
+		elif resting:
 			state = "resting"
 		elif has_work and has_move:
 			state = "moving to work"
@@ -3049,6 +3121,8 @@ func work_report() -> Array:
 			"resting": resting,
 			"energy": float(colony.call("energy_value", id)) if colony != null \
 				and colony.has_method("energy_value") else RestConfigScript.INITIAL_ENERGY,
+			"health": float(colony.call("health_value", id)) if colony != null \
+				and colony.has_method("health_value") else 100.0,
 			"needs_rest": bool(colony.call("should_rest", id)) if colony != null \
 				and colony.has_method("should_rest") else false,
 		})
@@ -7301,6 +7375,19 @@ func colonist_work_state(index: int) -> Dictionary:
 
 ## Read-only food state for the HUD/test drivers. No hidden fallback is created
 ## here: an unrecorded colonist reports the documented new-colonist default.
+func health_state(colonist_id: String) -> Dictionary:
+	var value: float = 100.0
+	if colony != null and colony.has_method("health_value"):
+		value = float(colony.call("health_value", colonist_id))
+	var node: Object = _colonist_by_id(colonist_id)
+	return {
+		"id": colonist_id,
+		"health": value,
+		"alive": value > 0.0,
+		"incapacitated": bool(node.get("incapacitated")) if node != null else value <= 0.0,
+	}
+
+
 func food_state(colonist_id: String) -> Dictionary:
 	var value: float = FoodConfigScript.INITIAL_FOOD
 	if colony != null and colony.has_method("food_value"):
