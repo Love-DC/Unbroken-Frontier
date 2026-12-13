@@ -223,6 +223,7 @@ func _v1_payload(extra_cargo: bool = false) -> Dictionary:
 	base.erase("energy")
 	base.erase("storage")
 	base.erase("production")
+	base.erase("health")
 	if extra_cargo:
 		base["cargo"] = {"next_cargo_id": 1, "held": []}
 	return base
@@ -235,7 +236,7 @@ func _run_unit() -> void:
 	# MVP-04A raised the colony schema to 4 for the persisted food ledger, and
 	# MVP-04B raised it to 5 for the persisted energy ledger. MVP-05A added the
 	# storage ledger (6) and MVP-05B the production record (7).
-	_check("schema_is_current", ColonyStateScript.SCHEMA_VERSION == 7, "schema=%d" % ColonyStateScript.SCHEMA_VERSION)
+	_check("schema_is_current", ColonyStateScript.SCHEMA_VERSION == 8, "schema=%d" % ColonyStateScript.SCHEMA_VERSION)
 	_check("cargo_schema_is_2", ColonyStateScript.CARGO_SCHEMA_VERSION == 2, "cargo generation")
 	_check("legacy_schema_is_1", ColonyStateScript.LEGACY_SCHEMA_VERSION == 1)
 	_check("capacity_within_stack_limit",
