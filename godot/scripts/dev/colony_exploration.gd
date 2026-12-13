@@ -20,6 +20,7 @@ const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const IndustrialPowerScript = preload("res://scripts/world/power_grid.gd")
+const PowerGridScript = IndustrialPowerScript
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const SimulationClockScript = preload("res://scripts/world/simulation_clock.gd")
@@ -108,6 +109,8 @@ var _blueprint_preview: Node2D = null
 ## input event. Play never sets this.
 var _architect_cursor: Vector2i = Vector2i.ZERO
 var _architect_cursor_pinned: bool = false
+var _power_cache_signature: String = ""
+var _power_cache: Dictionary = {}
 
 ## Last pointer position, in viewport pixels, from the input events this node
 ## received. `_pointer_seen` stays false until the first mouse event, which keeps
@@ -3418,7 +3421,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		# selection or a move order.
 		if architect != null and bool(architect.call("placing")):
 			if mb.button_index == MOUSE_BUTTON_LEFT:
-				place_blueprint_at_cursor()
+				var placement: Dictionary = place_blueprint_at_cursor()
+				if bool(placement.get("ok", false)):
+					var type_id: String = str(architect.call("type_id"))
+					show_toast(tr("Placed %s") % PlayerTextScript.building_name(type_id))
 				return
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
 				architect.call("back_to_menu")
@@ -3682,6 +3688,7 @@ func inspect_target() -> Dictionary:
 			target["bill"] = colony.call("build_materials", id)
 			target["delivered"] = colony.call("delivered_of", id)
 			target["construction"] = float(colony.call("construction_fraction", id))
+			target["power"] = _power_for_building(id)
 		"item":
 			if not visible_now:
 				return target
@@ -3730,6 +3737,26 @@ func inspect_target() -> Dictionary:
 					target["terrain_kind"] = str(_view.call("atlas_kind",
 						int(_view.call("rendered_atlas", tile))))
 	return target
+
+
+## Cached derived topology: the signature includes only fields that can alter a
+## component (identity, type, location, footprint lifecycle). Power is never
+## persisted separately from these authoritative building records.
+func _power_for_building(building_id: String) -> Dictionary:
+	if colony == null:
+		return {}
+	var parts: Array[String] = []
+	for raw_id in colony.call("building_ids"):
+		var id: String = str(raw_id)
+		var record: Dictionary = colony.call("get_building", id)
+		parts.append("%s:%s:%d,%d:%s" % [id, str(record.get("type", "")),
+			int(record.get("x", 0)), int(record.get("y", 0)), str(record.get("state", "complete"))])
+	var signature: String = "|".join(parts)
+	if signature != _power_cache_signature:
+		_power_cache = PowerGridScript.evaluate_colony(colony)
+		_power_cache_signature = signature
+	var power_map: Dictionary = _power_cache.get("power_by_building", {}) as Dictionary
+	return (power_map.get(building_id, {}) as Dictionary).duplicate()
 
 
 func context_target() -> Dictionary:
