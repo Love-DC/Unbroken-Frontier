@@ -49,7 +49,10 @@ const RestConfigScript = preload("res://scripts/world/rest_config.gd")
 ## no `food` field; the controller initialises every current colonist to the
 ## documented new-colonist default (100) when it adopts the colony. A pre-energy
 ## save works the same way and starts every colonist at 100 energy.
-const SCHEMA_VERSION: int = 7
+const SCHEMA_VERSION: int = 9
+const UNDERGROUND_SCHEMA_VERSION: int = 9
+const UndergroundLedgerScript = preload("res://scripts/world/underground_ledger.gd")
+const UndergroundCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const LEGACY_SCHEMA_VERSION: int = 1
 ## The cargo generation, named so "pre-cargo" and "cargo without lifecycle" stay
 ## distinguishable without counting up from the bottom.
@@ -126,6 +129,7 @@ var _storage: Dictionary = {}
 ## own swing, the scheduler claim and any untransferred input reservation stay
 ## runtime-only, exactly as SDD-04 (as aligned by PR #76) requires.
 var _production: Dictionary = {}
+var _underground = UndergroundLedgerScript.new()
 ## Optional read-only site provider (the shared Walkability service in play).
 ## When absent, can_place() keeps the data-only gate used by standalone fixtures.
 var _placement_provider: Object = null
@@ -136,6 +140,7 @@ func _init() -> void:
 
 
 func _clear() -> void:
+	_underground = UndergroundLedgerScript.new()
 	next_building_id = 1
 	next_cargo_id = 1
 	_buildings = {}
@@ -675,10 +680,38 @@ func add_research_seconds(tech_id: String, seconds: float) -> Dictionary:
 	return {"ok": true, "completed": true, "progress": required, "required": required, "error": ""}
 
 
-## --- Underground ledger (reserved for 02C-C) --------------------------------
+## --- Underground discovery and extraction ----------------------------------
 
 func deposit_count() -> int:
-	return 0
+	return _underground.count()
+
+
+func underground_deposits() -> Array:
+	return _underground.deposits()
+
+
+func underground_target(origin: Vector2i) -> Dictionary:
+	return _underground.nearest(origin)
+
+
+func discover_underground(scanner_id: String) -> Dictionary:
+	var record: Dictionary = get_building(scanner_id)
+	if str(record.get("type", "")) != "underground_scanner" or not is_complete(scanner_id):
+		return {}
+	var result: Dictionary = _underground.discover(UndergroundCoordsScript.SEED, scanner_id, building_origin(scanner_id))
+	if not result.is_empty():
+		modified = true
+	return result
+
+
+func extract_underground(drill_id: String, write_output: Callable) -> Dictionary:
+	var record: Dictionary = get_building(drill_id)
+	if str(record.get("type", "")) != "deep_driller" or not is_complete(drill_id):
+		return {}
+	var result: Dictionary = _underground.extract_one(building_origin(drill_id), write_output)
+	if not result.is_empty():
+		modified = true
+	return result
 
 
 ## --- Colonist cargo (Issue #30) --------------------------------------------
@@ -1393,9 +1426,8 @@ func serialize() -> Dictionary:
 			"unlocked": unlocked_ids(),
 			"progress": progress,
 		},
-		# Always present from 02C-A on: the field is part of the v3 contract even
-		# while this stage cannot produce any deposit.
-		"underground_deposits": [],
+		"underground_deposits": _underground.deposits(),
+		"scanner_states": _underground.serialize()["next"],
 		# Schema 2 (Issue #30). Written even when empty, so "nobody carries
 		# anything" is an explicit statement rather than a missing field.
 		"cargo": {
@@ -1674,8 +1706,25 @@ func deserialize(data: Variant) -> bool:
 
 	if not (payload.get("underground_deposits") is Array):
 		return _reject("underground_deposits is not an array")
-	if not (payload.get("underground_deposits") as Array).is_empty():
-		return _reject("underground_deposits must stay empty until MVP-02C-C")
+	var decoded_underground = UndergroundLedgerScript.new()
+	if payload_version < UNDERGROUND_SCHEMA_VERSION:
+		# v8 is reserved by the concurrent health implementation; do not silently
+		# drop its ledger in this independent branch.
+		if payload_version == 8:
+			return _reject("health schema requires the combined health/mining integration")
+		if not (payload.get("underground_deposits") as Array).is_empty() or payload.has("scanner_states"):
+			return _reject("legacy save contains underground state")
+	else:
+		if not decoded_underground.deserialize({"deposits": payload["underground_deposits"], "next": payload.get("scanner_states")}):
+			return _reject("invalid underground discovery ledger")
+		for row in decoded_underground.deposits():
+			if int(row["seed"]) != UndergroundCoordsScript.SEED:
+				return _reject("underground deposit has wrong world seed")
+			var scanner_id: String = str(row["scanner_id"])
+			if _id_number(scanner_id) >= next_id:
+				return _reject("underground deposit has unallocated scanner id")
+			if decoded.has(scanner_id) and str(decoded[scanner_id].get("type", "")) != "underground_scanner":
+				return _reject("underground discovery refers to a non-scanner")
 
 	# Version 1 predates cargo. Adding the field there would let a hand-edited old
 	# save smuggle in items that no version-1 build could have produced, so it is
@@ -1997,6 +2046,7 @@ func deserialize(data: Variant) -> bool:
 	_energy = decoded_energy
 	_storage = decoded_storage
 	_production = decoded_production
+	_underground = decoded_underground
 	modified = false
 	return true
 
