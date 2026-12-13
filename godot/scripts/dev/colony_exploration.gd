@@ -278,7 +278,8 @@ var _failed_targets: Dictionary = {}
 var _food_targets: Dictionary = {}
 var _berry_cursor: Dictionary = {}
 var _food_cursor: Dictionary = {}
-var _berry_overlay := preload("res://scripts/ui/berry_orders.gd").new()
+## Off-tree scene inspection must not allocate an unparented CanvasItem.
+@onready var _berry_overlay := preload("res://scripts/ui/berry_orders.gd").new()
 ## Append-only log of the reasons shown in the HUD. Evidence uses it to prove
 ## *why* a colonist stopped, after the row already moved on to the next job.
 var _note_history: Array = []

@@ -56,6 +56,7 @@ func _ready() -> void:
 
 
 func _run_suite() -> void:
+	_check_provider_lifetime()
 	_check_ocean_and_land()
 	_check_sealed_footprint()
 	_check_diagonal_construction_access()
@@ -147,6 +148,19 @@ func _print_summary() -> void:
 
 
 # --------------------------------------------------------------------- cases
+
+func _check_provider_lifetime() -> void:
+	var site := _site(FakeTerrain.new())
+	var colony: Object = site.colony
+	var service: WeakRef = weakref(site.walk)
+	site.erase("walk")
+	_check("provider_released", service.get_ref() == null)
+	var result: Dictionary = colony.call("can_place", BuildingTypesScript.TYPE_WOOD_WALL, Vector2i.ZERO)
+	_check("provider_expired_rejects_placement", not result.ok, str(result))
+	colony.call("set_placement_provider", null)
+	result = colony.call("can_place", BuildingTypesScript.TYPE_WOOD_WALL, Vector2i.ZERO)
+	_check("provider_explicit_detach_restores_data_gate", result.ok, str(result))
+
 
 func _check_ocean_and_land() -> void:
 	var terrain: FakeTerrain = FakeTerrain.new()

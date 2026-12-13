@@ -128,7 +128,9 @@ var _storage: Dictionary = {}
 var _production: Dictionary = {}
 ## Optional read-only site provider (the shared Walkability service in play).
 ## When absent, can_place() keeps the data-only gate used by standalone fixtures.
-var _placement_provider: Object = null
+## The controller owns Walkability. A strong back-reference here would
+## retain the colony, save session and modified chunks after leaving play.
+var _placement_provider: WeakRef = null
 
 
 func _init() -> void:
@@ -155,11 +157,14 @@ func _clear() -> void:
 ## Wires the live Walkability service into the placement gate. The provider is
 ## never serialized: it is a view of the current world, reconstructed on load.
 func set_placement_provider(provider: Object) -> void:
-	_placement_provider = provider
+	if provider == null:
+		_placement_provider = null
+	elif placement_provider() != provider:
+		_placement_provider = weakref(provider)
 
 
 func placement_provider() -> Object:
-	return _placement_provider
+	return _placement_provider.get_ref() if _placement_provider != null else null
 
 
 ## --- Buildings -------------------------------------------------------------
@@ -270,10 +275,13 @@ func _placement_tile_info(tile: Vector2i) -> Dictionary:
 	if not _is_coord(tile.x) or not _is_coord(tile.y):
 		return {"available": false, "walkable": false,
 			"reason": WalkabilityScript.REASON_INVALID, "terrain": -1}
-	if _placement_provider == null or not _placement_provider.has_method("check"):
+	# Expired is distinct from never configured. Live-world checks must
+	# refuse placement when the service disappears.
+	var provider := placement_provider()
+	if provider == null or not provider.has_method("check"):
 		return {"available": false, "walkable": false,
 			"reason": WalkabilityScript.REASON_UNAVAILABLE, "terrain": -1}
-	var raw: Variant = _placement_provider.call("check", tile)
+	var raw: Variant = provider.call("check", tile)
 	if not (raw is Dictionary):
 		return {"available": false, "walkable": false,
 			"reason": WalkabilityScript.REASON_UNAVAILABLE, "terrain": -1}
