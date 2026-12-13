@@ -495,14 +495,20 @@ func simulate(delta: float) -> void:
 				or work_kind == WORK_PRODUCE or work_kind in ["scan", "drill"]) \
 				and global_position.distance_to(work_anchor) > RESEARCH_STATION_RADIUS:
 			return
+		var cycle_seconds: float = work_period
+		# Prototype industrial pacing; ordinary work keeps its existing period.
+		if work_kind == "scan":
+			cycle_seconds = 12.0
+		elif work_kind == "drill":
+			cycle_seconds = 4.0
 		work_progress += delta
-		while work_progress >= work_period:
-			work_progress -= work_period
+		while work_progress >= cycle_seconds:
+			work_progress -= cycle_seconds
 			work_cycle_finished.emit(self, work_tile)
 			if not has_work_target:
 				break
 			if work_kind in ["scan", "drill"]:
-				work_progress = minf(work_progress, work_period * 0.99)
+				work_progress = 0.0
 				break
 	_update_animation(delta, global_position.x - start_x)
 
