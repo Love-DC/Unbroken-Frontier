@@ -283,3 +283,19 @@ static func stage_of(type_id: String) -> String:
 	if not _DEFINITIONS.has(type_id):
 		return ""
 	return str((_DEFINITIONS[type_id] as Dictionary).get("stage", ""))
+
+
+## Derived power metadata used by the isolated PowerGrid evaluator. Current
+## placeable buildings have no power behavior; later powered building records
+## can declare these values centrally in _DEFINITIONS.
+static func power_supply(type_id: String) -> int:
+	return maxi(0, int(_DEFINITIONS.get(type_id, {}).get("power_supply", 0)))
+
+
+static func power_demand(type_id: String) -> int:
+	return maxi(0, int(_DEFINITIONS.get(type_id, {}).get("power_demand", 0)))
+
+
+static func is_power_conduit(type_id: String) -> bool:
+	return type_id == "power_conduit" \
+		or bool(_DEFINITIONS.get(type_id, {}).get("conduit", false))
