@@ -486,7 +486,7 @@ func _test_migration() -> void:
 	var colony: Object = _controller.call("colony_object")
 	var ids: Array = _controller.call("colonist_ids")
 	var payload: Dictionary = (colony.call("serialize") as Dictionary).duplicate(true)
-	_check("current_payload_is_v5", int(payload.get("schema_version", 0)) == ColonyStateScript.SCHEMA_VERSION \
+	_check("current_payload_is_current", int(payload.get("schema_version", 0)) == ColonyStateScript.SCHEMA_VERSION \
 		and (payload.get("energy") is Dictionary),
 		"schema=%s" % str(payload.get("schema_version", "?")))
 
@@ -495,6 +495,7 @@ func _test_migration() -> void:
 	v4.erase("energy")
 	v4.erase("storage")
 	v4.erase("production")
+	v4.erase("health")
 	var migrated: Object = ColonyStateScript.new()
 	_check("v4_payload_decodes", bool(migrated.call("deserialize", v4)),
 		str(migrated.get("last_error")))
@@ -551,6 +552,7 @@ func _minimal_payload(version: int) -> Dictionary:
 	payload.erase("energy")
 	payload.erase("storage")
 	payload.erase("production")
+	payload.erase("health")
 	if version < ColonyStateScript.CARGO_SCHEMA_VERSION:
 		payload.erase("cargo")
 	return payload
@@ -808,6 +810,7 @@ func _write_fixtures() -> void:
 	legacy_colony.erase("energy")
 	legacy_colony.erase("storage")
 	legacy_colony.erase("production")
+	legacy_colony.erase("health")
 	legacy["colony_state"] = legacy_colony
 	written = _write_raw_slot(SLOT_LEGACY, legacy) and written
 	var broken: Dictionary = source.duplicate(true)
