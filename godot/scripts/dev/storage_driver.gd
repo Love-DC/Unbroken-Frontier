@@ -528,13 +528,15 @@ func _run_blueprint_separation_checks() -> void:
 	var storage_placed: Dictionary = colony.call("place_building",
 		BuildingTypesScript.TYPE_WOOD_STORAGE, SITE)
 	var storage_id: String = str(storage_placed.get("id", ""))
-	var storage_bill: Dictionary = colony.call("deliver_material", storage_id,
-		ItemTypesScript.ID_WOOD_LOG, 4)
-	var storage_finished: Dictionary = colony.call("advance_construction", storage_id, 6.0)
+	# place_building() is the legacy instant-finished path. The storage is
+	# only a working haul destination here; it does not need a material bill or
+	# a second construction transition.
 	_check("separation_storage_ready",
-		bool(storage_placed.get("ok", false)) and bool(storage_bill.get("ok", false))
-		and bool(storage_finished.get("completed", false)),
-		"storage=%s" % storage_id)
+		bool(storage_placed.get("ok", false))
+		and bool(colony.call("is_complete", storage_id))
+		and bool(colony.call("is_storage_building", storage_id)),
+		"storage=%s placement=%s complete=%s" % [
+			storage_id, str(storage_placed), str(colony.call("is_complete", storage_id))])
 
 	var placed: Dictionary = colony.call("place_blueprint",
 		BuildingTypesScript.TYPE_WOOD_WALL, Vector2i(14, 14))
