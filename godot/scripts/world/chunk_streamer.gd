@@ -745,7 +745,8 @@ func get_surface_ore_at(world_tile: Vector2i) -> Dictionary:
 ## not an optimisation: ordering a colonist to items in a chunk nobody has loaded
 ## would walk it towards terrain that does not exist yet, and the pickup would
 ## then fail with "chunk not active". Returning {} means "nothing reachable",
-## never "nothing exists".
+## never "nothing exists". `excluded_tiles` removes specific reserved piles
+## without excluding every other pile of the same item type.
 func find_ground_stack(item_type_id: String, center: Vector2i,
 		max_chunk_radius: int = 3, excluded_tiles: Array = []) -> Dictionary:
 	if not ItemTypesScript.is_valid_id(item_type_id):

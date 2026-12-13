@@ -1769,9 +1769,8 @@ func _haul_candidates(ids: Array) -> Array:
 		return out
 	if not _streamer.has_method("find_ground_stack"):
 		return out
-	# Blueprint candidates are emitted first and unchanged. Storage candidates
-	# are appended through the same provider boundary, so a build-material trip
-	# can never be displaced by a storage job the player did not ask for.
+	# Blueprint candidates are emitted first. Storage candidates are
+	# appended later, with only their selected physical sources protected.
 	var sites: Array = blueprint_ids()
 	# Reserve only the physical sources selected by an available blueprint haul.
 	# Other stacks of the same item type remain eligible for ordinary storage.

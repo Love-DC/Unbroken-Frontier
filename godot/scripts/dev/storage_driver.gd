@@ -522,6 +522,9 @@ func _run_chunk_and_slot_checks() -> void:
 func _run_blueprint_separation_checks() -> void:
 	_check("blueprint_separation_world_started", await _prepare_world(SLOT), "fresh world")
 	var colony: Object = _controller.call("colony_object")
+	var ids: Array = _controller.call("colonist_ids")
+	for id_v in ids:
+		_controller.call("set_work_priority", str(id_v), WorkSettingsScript.JOB_HAULING, 0)
 	var storage_placed: Dictionary = colony.call("place_building",
 		BuildingTypesScript.TYPE_WOOD_STORAGE, SITE)
 	var storage_id: String = str(storage_placed.get("id", ""))
