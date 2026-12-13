@@ -223,6 +223,19 @@ func _ready() -> void:
 	_rename_edit.text_submitted.connect(_on_rename_submitted)
 	add_child(_rename_edit)
 	_build_management_controls()
+	for readout in [_colony_label, _colonist_label]:
+		var backing := StyleBoxFlat.new()
+		backing.bg_color = Color(0.055, 0.09, 0.10, 0.89)
+		backing.border_color = ACCENT_COLOR
+		backing.border_width_left = 3
+		backing.set_corner_radius_all(3)
+		backing.set_content_margin_all(8)
+		backing.content_margin_left = 13
+		readout.add_theme_stylebox_override("normal", backing)
+		readout.add_theme_constant_override("outline_size", 0)
+	_colonist_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for panel in [_colony_label, _management_panel, _colonist_strip_panel, _time_controls_panel]:
+		panel.minimum_size_changed.connect(_layout_responsive_panels, CONNECT_DEFERRED)
 	if not get_viewport().size_changed.is_connected(_layout_responsive_panels):
 		get_viewport().size_changed.connect(_layout_responsive_panels)
 	_layout_responsive_panels()
@@ -298,6 +311,7 @@ func _build_management_controls() -> void:
 	_colonist_strip_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	_colonist_strip_panel.add_child(_colonist_strip_scroll)
 	_colonist_strip_rows = HBoxContainer.new()
+	_colonist_strip_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_colonist_strip_rows.name = "Rows"
 	_colonist_strip_rows.theme = UI_THEME
 	_colonist_strip_rows.add_theme_constant_override("separation", 6)
@@ -343,6 +357,9 @@ func _build_time_controls() -> void:
 		var speed_label: String = "%dx" % int(speed)
 		var speed_button: Button = _management_button(
 			"Speed%sButton" % int(speed), speed_label, Vector2(42, 32))
+		# Numeric multipliers must not pick up an unrelated template translation.
+		speed_button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		speed_button.text = speed_label
 		speed_button.toggle_mode = true
 		speed_button.button_group = _time_speed_group
 		speed_button.set_meta("simulation_speed", float(speed))
@@ -408,19 +425,27 @@ func _layout_responsive_panels() -> void:
 	_roster_panel.offset_left = -roster_width - 16.0
 	_roster_panel.offset_right = -16.0
 	_roster_panel.offset_bottom = maxf(216.0, minf(640.0, view_size.y - 16.0))
-	if is_instance_valid(_management_panel):
-		_management_panel.offset_right = minf(356.0, view_size.x - 16.0)
-		# Compact viewports make the management buttons taller (the wrapped
-		# label grows the PanelContainer). Keep the roster below the toolbar's
-		# real bottom edge instead of assuming the 96px default, otherwise the
-		# two panels overlap by a few pixels at 900x600.
-		var toolbar_bottom: float = _management_panel.get_global_rect().end.y \
-			if _management_panel.visible else 84.0
-		_roster_panel.offset_top = maxf(96.0, toolbar_bottom + 8.0)
-	if is_instance_valid(_colonist_strip_panel):
-		_colonist_strip_panel.offset_right = minf(430.0, view_size.x - 16.0)
+	# Use the theme's measured heights, including translated button labels,
+	# before positioning the next panel. Fixed offsets clipped the second
+	# summary line and covered the bottom of the management buttons.
+	var right := minf(430.0, view_size.x - 16.0)
+	_colony_label.offset_right = right
+	_colony_label.offset_bottom = _colony_label.offset_top + _colony_label.get_combined_minimum_size().y
+	_colonist_label.offset_right = right
+	var top := _colony_label.offset_bottom + 6.0
+	for panel: PanelContainer in [_management_panel, _colonist_strip_panel]:
+		if panel == null:
+			continue
+		panel.offset_right = right
+		panel.offset_top = top
+		var minimum_height := 72.0 if panel == _colonist_strip_panel else 42.0
+		panel.offset_bottom = top + maxf(minimum_height, panel.get_combined_minimum_size().y)
+		top = panel.offset_bottom + 6.0
+		if panel == _management_panel:
+			_roster_panel.offset_top = maxf(96.0, panel.offset_bottom + 8.0)
 	if is_instance_valid(_architect_panel):
-		_architect_panel.offset_right = minf(430.0, view_size.x - 16.0)
+		_architect_panel.offset_right = right
+		_architect_panel.offset_top = top
 		_architect_panel.offset_bottom = minf(518.0, view_size.y - 16.0)
 	if is_instance_valid(_time_controls_panel):
 		# Anchor from measured button width so every speed preset stays clickable.
@@ -431,7 +456,7 @@ func _layout_responsive_panels() -> void:
 		var status_top: float = view_size.y - 56.0
 		var bottom: float = minf(view_size.y - 16.0, status_top - 6.0)
 		_time_controls_panel.offset_right = -16.0
-		_time_controls_panel.offset_left = -minf(panel_width, maxf(120.0, view_size.x - 32.0))
+		_time_controls_panel.offset_left = -16.0 - minf(panel_width, maxf(120.0, view_size.x - 32.0))
 		_time_controls_panel.offset_bottom = bottom - view_size.y
 		_time_controls_panel.offset_top = bottom - panel_height - view_size.y
 
@@ -452,6 +477,8 @@ func _management_button(node_name: String, label: String, minimum: Vector2) -> B
 	button.name = node_name
 	button.text = tr(label)
 	button.custom_minimum_size = minimum
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 16)
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
 	return button
@@ -487,6 +514,7 @@ func _refresh_management_controls() -> void:
 			button.name = "ColonistButton%d" % button.get_instance_id()
 			button.toggle_mode = true
 			button.button_group = _colonist_button_group
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.custom_minimum_size = Vector2(136, 46)
 			button.add_theme_font_size_override("font_size", 12)
 			button.focus_mode = Control.FOCUS_NONE
