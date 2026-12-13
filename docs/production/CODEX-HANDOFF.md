@@ -72,7 +72,7 @@
 - PR #97 精确头 `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`：健康状态 15/15、健康循环 10/10、休息 83/83、食物 88/88、货物 49/49（带 `--quit-after 300`）、仓储 85/85、生产 138/138、建造 66/66、自主工作 75/75、存档往返成功、建筑/研究 201/201；命令均退出码 0。
 - PR #97 的 Actions 中 fresh-player/new-process save-load 与 HUD/readability 两项因 GitHub 账号付款失败/spending limit 未启动；没有测试日志，不能记为代码失败或 CI 通过。
 - PR #97 worktree 的首次 Godot 编辑器导入虽然退出码为 0，但日志显示当前 main 基线的 `power_grid.gd` 引用 `BuildingTypes.power_supply`、`power_demand`、`is_power_conduit`，而 `building_types.gd` 中没有这些成员，导致解析错误；这些文件未由 #97 修改。故该次导入不算干净通过，独立健康及回归 headless 套件仍按上列结果运行通过。
-- PR #98 精确头 `7fed1bfe34c9d3ed60a2529409abd97bb817a9ea`：`--headless --path godot res://scenes/dev/art_scene_test.tscn` 64/64、退出码 0；包含主菜单场景加载、1600×900 SVG 导入、背景在控件下方及菜单列留出右侧插画空间断言。真实 GUI 主菜单截图目视验证见本轮成果描述。
+- PR #98 精确头 `7fed1bfe34c9d3ed60a2529409abd97bb817a9ea`：`--headless --path godot res://scenes/dev/art_scene_test.tscn` 64/64、退出码 0；包含主菜单场景加载、1600×900 SVG 导入、背景在控件下方及菜单列留出右侧插画空间断言。隔离临时 `APPDATA` 的 `--headless --path godot res://scenes/dev/art_scene_test.tscn -- --uf-art-mode=shot` 6/6、退出码 0，覆盖菜单→Enter Colony→殖民地场景与研究台展示；这是 headless 冒烟而非 GUI。真实 GUI 主菜单 1280×720 截图已目视检查。
 - PR #98 首次 headless 导入退出码 0，但包含同一组未解决的 main 电网类型解析与缺失编译翻译资源错误；不计为干净导入。艺术回归进程退出仍有既有 `Capture not registered: 'beehave'` 与资源清理警告。
 - `git diff --cached --check`：通过；代码已提交并推送到 PR #96。
 - 两个独立电网 headless 脚本退出时都会打印已有的 Godot 调试器信息 `Capture not registered: 'beehave'`，但退出码为 0。建筑套件还会执行刻意构造的存档写入失败场景，并在退出时报对象/资源清理提示；断言仍为 207/207、退出码 0。
