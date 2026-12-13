@@ -20,6 +20,8 @@ const TYPE_WOOD_DOOR: String = "wood_door"
 ## MVP-05-A: the first real storage container. It uses the existing building
 ## lifecycle; its contents live in ColonyState under this stable building id.
 const TYPE_WOOD_STORAGE: String = "wood_storage"
+## MVP-05-C: the plank-built higher-capacity local storehouse.
+const TYPE_WOOD_STOREHOUSE: String = "wood_storehouse"
 ## MVP-05-B: the first production facility. It consumes a carried log and
 ## produces a real plank at this building's own work cycle; the recipe itself
 ## lives in RecipeTypes so the numbers are not split across files.
@@ -97,6 +99,18 @@ const _DEFINITIONS: Dictionary = {
 		"storage_capacity": 80,
 		"storage_items": ["wood.log", "wood.plank"],
 	},
+	"wood_storehouse": {
+		"footprint": [2, 1],
+		"interact_offset": [0, 1],
+		"unlock": "",
+		"stage": "MVP-05-C",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.plank": 4},
+		"build_seconds": 10.0,
+		"storage_capacity": 200,
+		"storage_items": ["wood.log", "wood.plank"],
+	},
 	"wood_workshop": {
 		# Two cells wide like the research bench, so it reads as a work surface
 		# rather than a crate. The worker stands south of the origin cell.
@@ -120,7 +134,7 @@ const _DEFINITIONS: Dictionary = {
 
 ## True when a finished building of this type owns a storage ledger.
 static func is_storage_type(type_id: String) -> bool:
-	return type_id == TYPE_WOOD_STORAGE
+	return storage_capacity(type_id) > 0
 
 
 ## Prototype capacity in individual item units. 0 for non-storage types.
@@ -159,6 +173,27 @@ static func production_recipe(type_id: String) -> String:
 	if not _DEFINITIONS.has(type_id):
 		return ""
 	return str((_DEFINITIONS[type_id] as Dictionary).get("production_recipe", ""))
+
+
+## Compatibility metadata for the already-present PowerGrid evaluator.
+## Actual devices remain reserved/non-placeable until MVP-02C-B is integrated.
+## These defaults must not silently grant power to existing buildings.
+static func power_supply(type_id: String) -> int:
+	if not _DEFINITIONS.has(type_id):
+		return 0
+	return maxi(0, int((_DEFINITIONS[type_id] as Dictionary).get("power_supply", 0)))
+
+
+static func power_demand(type_id: String) -> int:
+	if not _DEFINITIONS.has(type_id):
+		return 0
+	return maxi(0, int((_DEFINITIONS[type_id] as Dictionary).get("power_demand", 0)))
+
+
+static func is_power_conduit(type_id: String) -> bool:
+	if not _DEFINITIONS.has(type_id):
+		return false
+	return bool((_DEFINITIONS[type_id] as Dictionary).get("conduit", false))
 
 
 static func is_known(type_id: String) -> bool:
