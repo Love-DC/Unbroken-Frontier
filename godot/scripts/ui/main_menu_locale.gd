@@ -6,6 +6,8 @@ extends Node
 ## It changes text only; button names, signals and menu flow are untouched.
 
 const LocaleScript = preload("res://scripts/ui/player_locale.gd")
+const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+const SAVE_SLOT_ARG_PREFIX: String = "--uf-save-slot="
 
 const LABELS: Dictionary = {
 	"NewGameButton": "Enter Colony",
@@ -34,7 +36,17 @@ func _apply() -> void:
 	for node_name in LABELS.keys():
 		var button: Button = _find_named(root, str(node_name)) as Button
 		if button != null:
-			button.text = tr(str(LABELS[node_name]))
+			var key: String = _entry_action_key() if str(node_name) == "NewGameButton" else str(LABELS[node_name])
+			button.text = tr(key)
+
+
+func _entry_action_key() -> String:
+	var slot: String = "default"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with(SAVE_SLOT_ARG_PREFIX):
+			slot = str(arg.substr(SAVE_SLOT_ARG_PREFIX.length()))
+			break
+	return "Continue Colony" if bool(WorldSaveScript.new(slot).call("has_save_file")) else "Start Colony"
 
 
 func _find_named(node: Node, node_name: String) -> Node:

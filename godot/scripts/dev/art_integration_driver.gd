@@ -102,6 +102,18 @@ func _run_unit() -> void:
 		var menu_root: Node = menu_scene.instantiate()
 		var menu_art: TextureRect = menu_root.get_node_or_null("FrontierIllustration") as TextureRect
 		var menu_container: Control = menu_root.get_node_or_null("MenuContainer") as Control
+		var locale_helper: Node = menu_root.get_node_or_null("LocaleHelper")
+		if locale_helper != null:
+			locale_helper.call("_apply")
+		var entry_button: Button = menu_root.get_node_or_null("MenuContainer/MenuButtonsMargin/MenuButtonsContainer/MenuButtonsBoxContainer/NewGameButton") as Button
+		var expected_entry_key: String = str(locale_helper.call("_entry_action_key")) if locale_helper != null else ""
+		_check("menu_entry_label_matches_save_state",
+			entry_button != null and expected_entry_key != "" and entry_button.text == tr(expected_entry_key),
+			"key=%s text=%s" % [expected_entry_key, entry_button.text if entry_button != null else "missing"])
+		_check("menu_entry_labels_have_localized_keys",
+			tr("Start Colony") != "Start Colony" or tr("Continue Colony") != "Continue Colony"
+			or TranslationServer.get_locale().begins_with("en"),
+			TranslationServer.get_locale())
 		_check("menu_frontier_backdrop_imported",
 			menu_art != null and menu_art.texture != null
 			and menu_art.texture.get_width() == 1600 and menu_art.texture.get_height() == 900,
