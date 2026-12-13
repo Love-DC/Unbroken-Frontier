@@ -1,7 +1,7 @@
 class_name ArchitectMode
 extends RefCounted
 
-## MVP-03-A build session: menu -> placing -> blueprint.
+## Player-facing build session: menu -> placing -> blueprint or instant prototype.
 ##
 ## This is the player-facing half of building placement. It owns no nodes and
 ## paints nothing: it answers "which type is selected, where would it land, is
@@ -9,11 +9,9 @@ extends RefCounted
 ## forwards input, the preview node paints `preview()`, and ColonyState decides
 ## legality and stores the result.
 ##
-## Two deliberate rules:
-##   1. Placement always creates a BLUEPRINT, never a finished building. The
-##      blueprint keeps its id after completion, so a haul job or a HUD row does
-##      not have to be re-pointed.
-##   2. A refused click changes nothing: `commit()` calls ColonyState exactly
+## Industrial 02C prototypes tagged free are completed immediately; ordinary
+## types keep the blueprint/material/construction lifecycle. A refused click
+## changes nothing: `commit()` calls ColonyState exactly
 ##      once and only after `preview()` reported the spot as legal. An illegal
 ##      spot reports why, and the player can keep moving the cursor.
 
@@ -259,7 +257,9 @@ func preview() -> Dictionary:
 	return result
 
 
-## Places the blueprint at the current origin.
+## Places the selected building at the current origin. MVP-02C industrial
+## devices are temporary free prototypes and are completed immediately; all
+## other types keep the regular blueprint/material/construction lifecycle.
 ##
 ## Refuses when the preview is invalid, and returns the same reason, so the HUD
 ## and the click path never disagree. On success the session stays in placing
@@ -269,7 +269,9 @@ func commit() -> Dictionary:
 	if not bool(view.get("valid", false)):
 		last_error = str(view.get("error", "spot is not buildable"))
 		return {"ok": false, "id": "", "error": last_error}
-	var placed: Dictionary = _colony.call("place_blueprint", _type_id, _origin)
+	var placed: Dictionary = _colony.call(
+		"place_building" if BuildingTypesScript.is_prototype_free(_type_id) else "place_blueprint",
+		_type_id, _origin)
 	last_error = str(placed.get("error", ""))
 	if bool(placed.get("ok", false)):
 		last_placed_id = str(placed.get("id", ""))
