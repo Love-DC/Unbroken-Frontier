@@ -9,6 +9,7 @@
 - 本交接文档位于草稿 PR #95，分支 `codex/handoff-and-survival-gap`。
 - 最新游戏系统工作在草稿 PR #96，分支 `codex/fix-rest-hud-localization`，HEAD `1fa4290f0cfcae2c2778bd92b50eb7a49098e75d`。PR 已改名并更新为 MVP-02C-B 运行时供电实现，基于 `main`，尚未合并。
 - 殖民者健康/死亡切片在草稿 PR #97，分支 `codex/colonist-health-state`，HEAD `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`，尚未合并。
+- 主菜单边境山谷插画在草稿 PR #98，分支 `codex/menu-frontier-backdrop`，HEAD `7fed1bfe34c9d3ed60a2529409abd97bb817a9ea`，尚未合并。
 
 ## 已确认的主线游戏能力
 
@@ -41,11 +42,18 @@
 - 验证发现蓝图缺少某类建材时，同类型地面物品同时被列为仓储存入候选；近处仓库会不断把建材运走，导致蓝图永久等待。现已在 PR #94 的 `codex/mvp05c-blueprint-haul-priority` 提交中暂缓这些物品的仓储候选，直到相应蓝图材料需求满足。
 - PR #94 当前头 SHA 为 `c19b50acbd0d6b2ef1244ea5ddb94fa8e95e6c3b`，改动已推送。该头的 GitHub Actions 有三项 job 因账号付款失败或 spending limit 被阻止启动；这是 CI 计费阻断，不是代码测试失败。恢复 Actions 计费后需要重跑。此轮没有做 GUI 验收。
 
+### 主菜单边境山谷插画（PR #98）
+
+- 新增可缩放的原创 SVG 山谷/边境定居点主菜单背景，将现有菜单列放在左侧；入口、设置、致谢、退出确认与现有本地化流程未改。
+- 在本机 Godot 4.7.2 GUI 的 1280×720 窗口实际检查主菜单：插画可见，标题与菜单按钮保持清晰。仅检查主菜单，不代表新殖民地完整游玩验收。
+- PR #98 头 SHA `7fed1bfe34c9d3ed60a2529409abd97bb817a9ea`，以 `main` 为基线，独立 Draft PR；没有修改玩法规则。
+
 ## 未合并 PR 与分支
 
 - [PR #95](https://github.com/Love-DC/Unbroken-Frontier/pull/95) — `codex/handoff-and-survival-gap`：本交接文档，Draft。
 - [PR #96](https://github.com/Love-DC/Unbroken-Frontier/pull/96) — `codex/fix-rest-hud-localization`：MVP-02C-B 运行时电网及放置成功反馈，Draft，HEAD `1fa4290f0cfcae2c2778bd92b50eb7a49098e75d`。
 - [PR #97](https://github.com/Love-DC/Unbroken-Frontier/pull/97) — `codex/colonist-health-state`：存档健康与死亡门控、休息场景时序修复，Draft，HEAD `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`。
+- [PR #98](https://github.com/Love-DC/Unbroken-Frontier/pull/98) — `codex/menu-frontier-backdrop`：主菜单边境山谷插画与左侧菜单布局，Draft，HEAD `7fed1bfe34c9d3ed60a2529409abd97bb817a9ea`。
 - [PR #92](https://github.com/Love-DC/Unbroken-Frontier/pull/92) — 电网纯评估器修复，Draft；其范围与 #96 的评估器基础重叠，当前未合并。
 - [PR #94](https://github.com/Love-DC/Unbroken-Frontier/pull/94) — 木板建材高容量仓库及蓝图建材搬运优先修复，开放且非 Draft；分支 `feat/issue-55-wood-storehouse-consumer`，HEAD `c19b50acbd0d6b2ef1244ea5ddb94fa8e95e6c3b`；未合并。
 - 其他仍开放的设计/规格 PR 包括 #81、#80、#79、#68、#63、#61、#58；它们不是本轮代码成果，需查看各自 PR 当前审查状态。
@@ -64,6 +72,8 @@
 - PR #97 精确头 `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`：健康状态 15/15、健康循环 10/10、休息 83/83、食物 88/88、货物 49/49（带 `--quit-after 300`）、仓储 85/85、生产 138/138、建造 66/66、自主工作 75/75、存档往返成功、建筑/研究 201/201；命令均退出码 0。
 - PR #97 的 Actions 中 fresh-player/new-process save-load 与 HUD/readability 两项因 GitHub 账号付款失败/spending limit 未启动；没有测试日志，不能记为代码失败或 CI 通过。
 - PR #97 worktree 的首次 Godot 编辑器导入虽然退出码为 0，但日志显示当前 main 基线的 `power_grid.gd` 引用 `BuildingTypes.power_supply`、`power_demand`、`is_power_conduit`，而 `building_types.gd` 中没有这些成员，导致解析错误；这些文件未由 #97 修改。故该次导入不算干净通过，独立健康及回归 headless 套件仍按上列结果运行通过。
+- PR #98 精确头 `7fed1bfe34c9d3ed60a2529409abd97bb817a9ea`：`--headless --path godot res://scenes/dev/art_scene_test.tscn` 64/64、退出码 0；包含主菜单场景加载、1600×900 SVG 导入、背景在控件下方及菜单列留出右侧插画空间断言。真实 GUI 主菜单截图目视验证见本轮成果描述。
+- PR #98 首次 headless 导入退出码 0，但包含同一组未解决的 main 电网类型解析与缺失编译翻译资源错误；不计为干净导入。艺术回归进程退出仍有既有 `Capture not registered: 'beehave'` 与资源清理警告。
 - `git diff --cached --check`：通过；代码已提交并推送到 PR #96。
 - 两个独立电网 headless 脚本退出时都会打印已有的 Godot 调试器信息 `Capture not registered: 'beehave'`，但退出码为 0。建筑套件还会执行刻意构造的存档写入失败场景，并在退出时报对象/资源清理提示；断言仍为 207/207、退出码 0。
 - 编辑器扫描命令退出码为 0，但日志显示另一个本地 Godot 进程占用/阻止复制 Vortaris GDExtension 调试库，导致插件库无法加载；因此该扫描结果不算干净通过。独立 headless 套件实际运行并通过。
@@ -79,6 +89,7 @@ PR #97 精确头 `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9` 在独立 worktree �
 - #97 首次编辑器导入存在与其健康改动无关的主线电网类型解析错误；需在核对 #96/#92 集成后重跑干净导入。
 - Godot headless 退出诊断 `Capture not registered: 'beehave'` 尚未追根修复；需要分离确认它与本次脚本是否相关。
 - 画面中的地下工业建筑仍使用临时向量图形，不是最终美术。
+- #98 只补主菜单背景插画，游戏世界中的完整美术风格、殖民地界面、动画与最终资产质量仍需持续开发；本轮未做主菜单到新殖民地的 GUI 全流程。
 
 ## 下一阶段最值得推进
 
