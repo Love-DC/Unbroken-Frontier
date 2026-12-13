@@ -19,6 +19,8 @@ The tests use explicit one-cell footprints and power overrides for reserved type
 
 ## Verification
 
+Tested code HEAD: `e36442c39da78fbb63f1912b312235419b3d3017`.
+
 Command:
 
 ```powershell
@@ -26,6 +28,8 @@ Command:
 ```
 
 Result on the PR branch: 30 checks passed, 0 failed, process exit code 0. Godot printed the existing shutdown diagnostic `Capture not registered: 'beehave'`; it did not change the exit status. No GUI or interactive Godot run was performed for this evaluator-only change.
+
+The Godot 4.7.2 headless editor scan on the PR branch also exited 0 without script parse errors. It did report that the unrelated `plant_history_archive_source.gd` was missing its `.uid` file and recreated it from cache; that generated file was not included in the PR.
 
 ## Remaining boundary
 
