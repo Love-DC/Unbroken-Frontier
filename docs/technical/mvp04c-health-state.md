@@ -7,12 +7,16 @@
 ## 实际变更
 
 - `ColonyState` 增加稳定殖民者 ID 对应的健康账本与严格的 `apply_damage` 接口。无效、非正数、非有限或未知持有者的伤害会被拒绝；健康降至 0 后 `is_alive` 返回 false。
-- ColonyState 子 schema 从 7 升至 8。新字段为显式有序健康记录；v1–v7 迁移时由 controller 为当前殖民者创建满血记录，旧版本携带 health 字段会按防字段夹带规则拒绝。
+- ColonyState 子 schema 从 7 升至 8。新字段为显式有序健康记录；v1–v7 迁移时由 controller 为当前殖民者创建满血记录，旧版本携带 health 字段会按防字段夹带规则拒绝。当前 schema 读档后，必须先与殖民者名单核对并确认每人都有健康记录；缺少记录视为存档不完整，不得由初始化逻辑补成满血。
 - Controller 提供唯一 `apply_colonist_damage` 入口。死亡会停止殖民者、清除自动/手动工作预留；自动工作和进食分配跳过死者。死亡殖民者不可移动，食物与精力时钟也不再推进。
 - 殖民者详情显示健康百分比，死亡活动显示本地化 `Dead`。
 - 本切片不生成危险事件、不实现战斗/治疗/被动恢复；SDD-06 威胁和战斗后续接入 controller damage entry。
 
-## 验证
+## 最新修订（待运行验证）
+
+PR #97 最新提交 `35c132ed3e8c8742f59e0057db0b0b14c29a65c2` 增加当前 schema v8 健康账本完整性门：载入后按殖民者 roster 核对所有记录，缺行时拒绝采用存档；旧 schema 仍允许在迁移时初始化满血。测试新增“当前 schema 缺少一个殖民者健康行时阻止采用”和“完整 schema v8 roster 校验通过”两项覆盖。**该提交尚未在 Godot 4.7.2 运行。**
+
+## 历史验证记录（对应前一 HEAD `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`，不覆盖最新修订）
 
 Godot：`D:\工具\Godot_v4.7.2-stable_win64_console.exe`。
 
