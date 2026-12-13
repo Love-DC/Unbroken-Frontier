@@ -17,7 +17,7 @@ static func deposit_id(seed: int, scanner_id: String, index: int) -> String:
 static func ore_at(seed: int, tile: Vector2i) -> int:
 	var rx: int = floori(float(tile.x) / REGION_SIZE)
 	var ry: int = floori(float(tile.y) / REGION_SIZE)
-	var region_hash: int = ("%d:%d:%d:%d" % [VERSION, seed, rx, ry]).hash()
+	var region_hash: int = _sample("%d:%d:%d:%d" % [VERSION, seed, rx, ry])
 	return SurfaceOreScript.ORE_IRON if region_hash % 2 == 0 else SurfaceOreScript.ORE_COPPER
 
 ## A scan tries nearby, separated 2x2 patches. As discoveries accumulate,
@@ -28,8 +28,8 @@ static func candidate(seed: int, scanner_id: String, index: int, origin: Vector2
 		return {}
 	var id: String = deposit_id(seed, scanner_id, index)
 	var radius: int = 6 + floori(sqrt(float(index + 1))) * 3 + floori(float(attempt) / 16.0) * 4
-	var hx: int = (id + ":x:" + str(attempt)).hash()
-	var hy: int = (id + ":y:" + str(attempt)).hash()
+	var hx: int = _sample(id + ":x:" + str(attempt))
+	var hy: int = _sample(id + ":y:" + str(attempt))
 	var x: int = int(origin.x) + 2 * (posmod(hx, 2 * radius + 1) - radius)
 	var y: int = int(origin.y) + 2 * (posmod(hy, 2 * radius + 1) - radius)
 	if x < COORD_MIN or y < COORD_MIN or x >= COORD_MAX or y >= COORD_MAX:
@@ -43,3 +43,7 @@ static func candidate(seed: int, scanner_id: String, index: int, origin: Vector2
 			cells.append({"x": x + dx, "y": y + dy, "initial": CELL_RESERVE, "remaining": CELL_RESERVE})
 	return {"id": id, "version": VERSION, "seed": seed, "scanner_id": scanner_id,
 		"index": index, "ore_id": ore_at(seed, Vector2i(x, y)), "cells": cells}
+
+
+static func _sample(key: String) -> int:
+	return key.sha256_text().substr(0, 8).hex_to_int()
