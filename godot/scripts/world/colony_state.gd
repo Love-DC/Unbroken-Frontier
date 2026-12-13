@@ -1443,6 +1443,36 @@ func apply_damage(colonist_id: String, amount: float) -> float:
 	return before - after
 
 
+## Rest can heal a living colonist, never revive a dead one.
+func recover_health(colonist_id: String, amount: float) -> float:
+	if not _health.has(colonist_id) or not is_alive(colonist_id):
+		return 0.0
+	if not is_finite(amount) or amount <= 0.0:
+		return 0.0
+	var before: float = health_value(colonist_id)
+	var after: float = minf(HealthConfigScript.MAX_HEALTH, before + amount)
+	if after > before:
+		_health[colonist_id] = after
+		modified = true
+	return after - before
+
+
+## Food is drained by the caller immediately afterwards. Credit only the
+## fraction of the step actually spent at zero food or above the rest threshold.
+func advance_survival_health(colonist_id: String, delta: float, resting: bool) -> float:
+	if not is_finite(delta) or delta <= 0.0 or not _health.has(colonist_id) or not is_alive(colonist_id):
+		return 0.0
+	var food: float = food_value(colonist_id)
+	var drain: float = FoodConfigScript.DRAIN_PER_SIMULATED_SECOND
+	var starved: float = maxf(0.0, delta - food / drain)
+	if starved > 0.0:
+		return -apply_damage(colonist_id, starved * HealthConfigScript.STARVATION_DAMAGE_PER_HOUR / 3600.0)
+	if resting and food > HealthConfigScript.RECOVERY_MIN_FOOD:
+		var fed_seconds: float = minf(delta, (food - HealthConfigScript.RECOVERY_MIN_FOOD) / drain)
+		return recover_health(colonist_id, fed_seconds * HealthConfigScript.REST_RECOVERY_PER_HOUR / 3600.0)
+	return 0.0
+
+
 func is_alive(colonist_id: String) -> bool:
 	return health_value(colonist_id) > HealthConfigScript.MIN_HEALTH
 
