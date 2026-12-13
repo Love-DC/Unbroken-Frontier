@@ -6,6 +6,7 @@
 [ext_resource type="Theme" path="res://resources/themes/unbroken_frontier.tres" id="4_theme"]
 [ext_resource type="Texture2D" path="res://resources/themes/backdrop_gradient.tres" id="5_backdrop"]
 [ext_resource type="Script" path="res://scripts/ui/main_menu_locale.gd" id="6_locale"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/frontier_menu_backdrop.svg" id="7_frontier_art"]
 
 [node name="MainMenu" instance=ExtResource("1_base")]
 game_scene_path = "res://scenes/game/colony_world.tscn"
@@ -19,6 +20,25 @@ script = ExtResource("6_locale")
 
 [node name="BackgroundTextureRect" parent="." index="1"]
 texture = ExtResource("5_backdrop")
+
+[node name="FrontierIllustration" type="TextureRect" parent="." index="2"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+z_index = 1
+texture = ExtResource("7_frontier_art")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MenuContainer" parent="." index="3"]
+anchor_right = 0.53
+offset_left = 32.0
+offset_right = -12.0
+z_index = 2
 
 [node name="TitleMargin" parent="MenuContainer" index="0"]
 theme_override_constants/margin_top = 44
