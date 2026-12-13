@@ -51,7 +51,7 @@
 ## 2026-12-13 追加状态（Godot 本机专项核查）
 
 - Godot 4.7.2 可执行文件位于 `D:\工具\Godot_v4.7.2-stable_win64_console.exe`。
-- 已创建草稿 [PR #96](https://github.com/Love-DC/Unbroken-Frontier/pull/96)，分支 `codex/fix-rest-hud-localization`，最新提交 `3e0ec6e16e85a8f03f6b4822743fe5d3ee73cc87`：为 `BuildingTypes` 补齐 `power_supply`、`power_demand`、`is_power_conduit` 元数据查询，并补齐 Issue #10 对应的永久回归套件。该修复不代表电网玩法已接入或完成。
+- 已创建草稿 [PR #96](https://github.com/Love-DC/Unbroken-Frontier/pull/96)，分支 `codex/fix-rest-hud-localization`，最新分支提交 `96692ca366556e0197b776ce961c0d71e71afff3`；回归套件实测代码 HEAD 为 `e36442c39da78fbb63f1912b312235419b3d3017`。该 PR 为 `BuildingTypes` 补齐 `power_supply`、`power_demand`、`is_power_conduit` 元数据查询，并补齐 Issue #10 对应的永久回归套件；不代表电网玩法已接入或完成。
 - 实测命令：`D:\工具\Godot_v4.7.2-stable_win64_console.exe --headless --editor --path godot --import`；退出码 0，导入扫描无脚本解析错误。`git diff --check` 通过。
 - 导入资源后运行 `--headless --path godot res://scenes/dev/rest_loop_test.tscn`：`total=83 failed=2`。本地化三项已通过；两项初始精力断言因测试在等待区块激活时模拟继续推进，读到约 99.9989 而非 100。没有改测试或宣称该专项全绿；是否需要修复测试时序应单独审查。
 - 未运行 GUI/实机闭环。
@@ -59,6 +59,7 @@
 
 - 追加行为探针：Godot `--headless --path godot --script res://tmp_power_probe.gd`（临时文件，验证后删除）检查供电/负载边界，结果 `passed=true`：8 供给连接导线与 6 负载设备通电；5 供给对 6 负载设备断电。该探针使用记录级 footprint 覆盖，因为这些地下工业建筑当前仍为保留类型，尚不能从 UI 放置。
 - 本次新增正式命令：`D:\工具\Godot_v4.7.2-stable_win64_console.exe --headless --path godot --script res://scripts/world/test_power_grid.gd`；结果 30 checks、0 failures、进程退出码 0。Godot 退出时仍打印 `Capture not registered: 'beehave'` 调试器提示；未做 GUI/交互运行。具体范围见 `docs/technical/issue-10-power-grid-evaluator.md`。
+- 在 PR #96 分支执行 Godot 4.7.2 headless editor scan，进程退出码 0，未报脚本解析错误；扫描另警告 `plant_history_archive_source.gd` 缺少 UID 并从缓存重建，自动生成文件未纳入 PR。
 - PR #96 的 PR 描述已记录实测提交 SHA 与限制：不包含电网生产/采矿接入、电池、燃料、动态优先级、屋顶规则或最终平衡值；四类保留建筑仍不可放置。
 
 ## MVP-04C health slice update
