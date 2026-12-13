@@ -77,6 +77,7 @@
 - 同一精确头在临时 `APPDATA` 的 `--headless --path godot res://scenes/dev/art_scene_test.tscn -- --uf-art-mode=shot` 6/6、退出码 0，覆盖菜单→开始殖民地→世界场景与研究台展示；这是 headless 冒烟而非 GUI。真实 GUI 主菜单 1280×720 截图已目视检查，中文设置下显示“开始殖民地”。
 - 文案回归首次运行在 CSV 新译文导入前因陈旧 `.translation` 缓存有 1 项失败；按 Godot 工作流完成 CSV 重导入后，两种存档状态均 66/66。重导入命令仍报告 main 基线电网解析错误，但进程退出码 0。
 - PR #98 首次 headless 导入退出码 0，但包含同一组未解决的 main 电网类型解析与缺失编译翻译资源错误；不计为干净导入。艺术回归进程退出仍有既有 `Capture not registered: 'beehave'` 与资源清理警告。
+- PR #98 的 GitHub Actions Player Entry/Persistence 与 HUD/Readability 检查 runs `49082031628` / `49082031566` 显示 failure；两项均没有 job steps、日志或 artifacts，日志获取返回 404。重跑后新 job attempts 仍为 failure 且仍无步骤/日志/工件。原因无法从 GitHub 当前可用记录判定；不得记成断言失败，也不能记成 CI 通过，等待可读取日志或 CI 服务诊断后重跑。
 - `git diff --cached --check`：通过；代码已提交并推送到 PR #96。
 - 两个独立电网 headless 脚本退出时都会打印已有的 Godot 调试器信息 `Capture not registered: 'beehave'`，但退出码为 0。建筑套件还会执行刻意构造的存档写入失败场景，并在退出时报对象/资源清理提示；断言仍为 207/207、退出码 0。
 - 编辑器扫描命令退出码为 0，但日志显示另一个本地 Godot 进程占用/阻止复制 Vortaris GDExtension 调试库，导致插件库无法加载；因此该扫描结果不算干净通过。独立 headless 套件实际运行并通过。
