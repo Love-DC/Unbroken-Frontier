@@ -32,7 +32,7 @@ func _initialize() -> void:
 		float(colony.call("food_value", "A")) == 40.0
 		and float(colony.call("energy_value", "A")) == 40.0)
 	var payload: Dictionary = colony.call("serialize")
-	_check("health is persisted in schema 8", int(payload.get("schema_version", 0)) == 8
+	_check("health is persisted in schema 9", int(payload.get("schema_version", 0)) == 9
 		and (payload.get("health", {}) as Dictionary).get("values", []) == [["A", 0.0], ["B", 100.0]])
 	var restored: Object = ColonyScript.new()
 	_check("health save roundtrip succeeds", bool(restored.call("deserialize", payload))
@@ -50,12 +50,21 @@ func _initialize() -> void:
 	var legacy: Dictionary = payload.duplicate(true)
 	legacy["schema_version"] = 7
 	legacy.erase("health")
+	legacy.erase("scanner_states")
 	var migrated: Object = ColonyScript.new()
 	var legacy_decoded: bool = bool(migrated.call("deserialize", legacy))
 	_check("schema 7 migrates without health smuggling", legacy_decoded
 		and str(migrated.call("validate_health_holders", ["A", "B"])) == ""
 		and migrated.call("ensure_health_values", ["A", "B"]) == 2
 		and float(migrated.call("health_value", "A")) == 100.0)
+	var v8: Dictionary = payload.duplicate(true)
+	v8["schema_version"] = 8
+	v8.erase("scanner_states")
+	var migrated_v8: Object = ColonyScript.new()
+	_check("v8 health migrates into underground schema without reviving dead",
+		bool(migrated_v8.call("deserialize", v8))
+		and not bool(migrated_v8.call("is_alive", "A"))
+		and int(migrated_v8.call("deposit_count")) == 0)
 	var malformed: Dictionary = payload.duplicate(true)
 	malformed["health"] = {"values": [["A", -1.0], ["B", 100.0]]}
 	var rejected: Object = ColonyScript.new()
