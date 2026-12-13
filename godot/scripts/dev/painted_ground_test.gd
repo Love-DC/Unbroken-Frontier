@@ -98,7 +98,15 @@ func _run() -> void:
 	view.refresh_tiles([Vector2i.ZERO, Vector2i.LEFT])
 	var hidden := await _capture()
 	var mid := hidden.get_size() / 2
-	ok = ok and hidden.get_pixelv(mid + Vector2i(5, 5)).v < .04
+	# One full unknown tile stays black. Feathering is strictly on the
+	# known side, with the tile centre still at full brightness.
+	for x in 32:
+		for y in 32:
+			ok = ok and hidden.get_pixelv(mid + Vector2i(x, y)).v < .04
+	var rim := mid + Vector2i(34, 16)
+	var inside := mid + Vector2i(48, 16)
+	ok = ok and hidden.get_pixelv(rim).v < restored.get_pixelv(rim).v * .4
+	ok = ok and hidden.get_pixelv(inside) == restored.get_pixelv(inside)
 	var dim := mid + Vector2i(-5, 5)
 	ok = ok and hidden.get_pixelv(dim).v < restored.get_pixelv(dim).v
 	chunks[0].set_tile(Vector2i.ZERO, 0)

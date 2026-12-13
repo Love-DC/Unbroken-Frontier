@@ -18,9 +18,8 @@ float grain(vec2 p) {
 }
 
 // The mask contains only the public atlas rows. Zero means hidden or absent.
-int row_at(sampler2D mask, vec2 p) {
-	return int(round(texture(mask, (p + 1.5) / 34.).r * 255.));
-}
+// Read TEXTURE directly. The headless compiler cannot forward this built-in sampler.
+#define ROW_AT(P) int(round(texture(TEXTURE, ((P) + 1.5) / 34.).r * 255.))
 
 vec3 surface(int id, vec2 uv, vec2 dx, vec2 dy) {
 	// The rock and snow trial uses the sandy brushwork as a value map.
@@ -34,9 +33,14 @@ vec3 surface(int id, vec2 uv, vec2 dx, vec2 dy) {
 	return c;
 }
 
+// Fog coverage and remembered shading are independent of material blending.
+vec2 fog_state(int row) {
+	return vec2(float(row == 0), float(row >= 8));
+}
+
 void fragment() {
 	vec2 p = UV * 34. - 1.;
-	int center = row_at(TEXTURE, floor(p));
+	int center = ROW_AT(floor(p));
 	if (center == 0) {
 		COLOR = vec4(0.);
 	} else {
@@ -61,7 +65,7 @@ void fragment() {
 		vec3 albedo = vec3(0.);
 		float water = 0.;
 		for (int i=0; i<4; i++) {
-			int r = row_at(TEXTURE, base + vec2(float(i%2), float(i/2)));
+			int r = ROW_AT(base + vec2(float(i%2), float(i/2)));
 			if (r == 0) r = center;
 			int id = (r-1) % 7;
 			if (weights[i] > 0.) {
@@ -73,7 +77,21 @@ void fragment() {
 		float edge = 1.-smoothstep(.015,.13,abs(water-.59));
 		albedo = mix(albedo,vec3(.84,.94,.84),edge * (.3+.6*detail));
 		albedo *= .92 + .16*broad;
-		if (center >= 8) albedo *= vec3(.48,.51,.57);
-		COLOR = vec4(albedo,1.);
+
+		// Feather inward only. Never project live terrain into an unknown
+		// pixel, even where a curved contour meets a diagonal chunk border.
+		vec2 tile = floor(p);
+		vec2 rel = fract(p) - .5;
+		vec2 step_to = sign(rel);
+		vec2 fow = smoothstep(vec2(0.), vec2(1.), abs(rel));
+		vec2 x = fog_state(ROW_AT(tile + vec2(step_to.x, 0.)));
+		vec2 y = fog_state(ROW_AT(tile + vec2(0., step_to.y)));
+		vec2 xy = fog_state(ROW_AT(tile + step_to));
+		vec2 fog = mix(mix(fog_state(center), x, fow.x), mix(y, xy, fow.x), fow.y);
+		float unknown = fog.x;
+		float memory = fog.y / max(1. - unknown, .001);
+		albedo *= mix(vec3(1.), vec3(.48,.51,.57), smoothstep(.08, .92, memory));
+		float light = 1. - smoothstep(.015, .48, unknown * (.96 + detail*.21));
+		COLOR = vec4(albedo * light, 1.);
 	}
 }

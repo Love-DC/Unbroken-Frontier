@@ -30,6 +30,7 @@ painted_ground = true
 
 [node name="OreLayer" type="TileMapLayer" parent="."]
 script = ExtResource("7_ore")
+painted_ore = true
 
 [node name="PlantLayer" type="TileMapLayer" parent="."]
 script = ExtResource("8_plant")
