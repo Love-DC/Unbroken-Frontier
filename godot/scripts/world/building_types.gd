@@ -7,10 +7,9 @@ extends RefCounted
 ## the behaviour. No simulation lives here, so the table can grow in 02C-B/C/D
 ## without this file starting to run anything.
 ##
-## MVP-02C-A delivers the research bench only. The other four types from the
-## specification are reserved here on purpose: a reserved id is rejected with a
-## clear message instead of being silently placed as an inert building that
-## would then have to be migrated once its real behaviour lands.
+## The research bench shipped in 02C-A. 02C-B now registers the power and
+## underground equipment types with fixed footprints and configuration metadata;
+## their scanning and drilling behaviors belong to later stages.
 
 const TYPE_RESEARCH_BENCH: String = "research_bench"
 ## MVP-03-A structural pieces. They exist to close the first build loop: a wall
@@ -24,6 +23,11 @@ const TYPE_WOOD_STORAGE: String = "wood_storage"
 ## produces a real plank at this building's own work cycle; the recipe itself
 ## lives in RecipeTypes so the numbers are not split across files.
 const TYPE_WOOD_WORKSHOP: String = "wood_workshop"
+## MVP-02C-B power network and underground equipment.
+const TYPE_BASIC_GENERATOR: String = "basic_generator"
+const TYPE_POWER_CONDUIT: String = "power_conduit"
+const TYPE_UNDERGROUND_SCANNER: String = "underground_scanner"
+const TYPE_DEEP_DRILLER: String = "deep_driller"
 
 ## Menu grouping. The Architect menu is built from these, so adding a type never
 ## means touching the UI: it only has to declare a category.
@@ -31,12 +35,8 @@ const CATEGORY_STRUCTURE: String = "structure"
 const CATEGORY_FUNCTION: String = "function"
 const CATEGORIES: Array[String] = ["structure", "function"]
 
-## Declared by the specifications for later stages; not placeable in 02C-A.
+## Types deferred beyond the implemented prototype stages remain reserved here.
 const RESERVED_TYPES: Array[String] = [
-	"basic_generator",
-	"power_conduit",
-	"underground_scanner",
-	"deep_driller",
 ]
 
 ## Kept as plain arrays so the entries stay constant expressions.
@@ -114,6 +114,59 @@ const _DEFINITIONS: Dictionary = {
 		"build_seconds": 10.0,
 		# Recipe id resolved through RecipeTypes; "" would mean "not a producer".
 		"production_recipe": "plank",
+	},
+	"basic_generator": {
+		"footprint": [2, 2],
+		"interact_offset": [0, 2],
+		"unlock": "",
+		"stage": "MVP-02C-B",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {},
+		"build_seconds": 0.0,
+		"power_supply": 12,
+		"prototype_free": true,
+		"prototype_free_label": "Free prototype (no fuel; temporary)",
+		"interaction_marker": false,
+	},
+	"power_conduit": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "MVP-02C-B",
+		"category": "structure",
+		"blocks_movement": false,
+		"materials": {},
+		"build_seconds": 0.0,
+		"conduit": true,
+		"prototype_free": true,
+		"interaction_marker": false,
+	},
+	"underground_scanner": {
+		"footprint": [2, 2],
+		"interact_offset": [0, 2],
+		"unlock": "ground_penetrating_scanner",
+		"stage": "MVP-02C-B",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {},
+		"build_seconds": 0.0,
+		"power_demand": 6,
+		"prototype_free": true,
+		"interaction_marker": false,
+	},
+	"deep_driller": {
+		"footprint": [2, 2],
+		"interact_offset": [0, 2],
+		"unlock": "deep_drilling",
+		"stage": "MVP-02C-B",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {},
+		"build_seconds": 0.0,
+		"power_demand": 8,
+		"prototype_free": true,
+		"interaction_marker": false,
 	},
 }
 
@@ -224,6 +277,26 @@ static func build_seconds(type_id: String) -> float:
 	return float((_DEFINITIONS[type_id] as Dictionary).get("build_seconds", 0.0))
 
 
+## 02C buildings are temporary free prototypes until material costs are designed.
+static func is_prototype_free(type_id: String) -> bool:
+	return bool(_DEFINITIONS.get(type_id, {}).get("prototype_free", false))
+
+
+## FUNCTION buildings normally expose an interaction cell; prototypes can opt
+## out until their player-command behavior exists.
+static func has_interaction_marker(type_id: String) -> bool:
+	if not _DEFINITIONS.has(type_id):
+		return false
+	var definition: Dictionary = _DEFINITIONS[type_id] as Dictionary
+	if definition.has("interaction_marker"):
+		return bool(definition.get("interaction_marker", false))
+	return str(definition.get("category", "")) == CATEGORY_FUNCTION
+
+
+static func prototype_free_label(type_id: String) -> String:
+	return str(_DEFINITIONS.get(type_id, {}).get("prototype_free_label", "Free prototype (temporary)"))
+
+
 ## Stable, sorted list of ids this stage can place. Used by tests and the HUD so
 ## the "what is buildable" answer never comes from Dictionary order.
 static func placeable_types() -> Array:
@@ -285,9 +358,7 @@ static func stage_of(type_id: String) -> String:
 	return str((_DEFINITIONS[type_id] as Dictionary).get("stage", ""))
 
 
-## Derived power metadata used by the isolated PowerGrid evaluator. Current
-## placeable buildings have no power behavior; later powered building records
-## can declare these values centrally in _DEFINITIONS.
+## Power metadata is data only; PowerGrid derives live connectivity from records.
 static func power_supply(type_id: String) -> int:
 	return maxi(0, int(_DEFINITIONS.get(type_id, {}).get("power_supply", 0)))
 

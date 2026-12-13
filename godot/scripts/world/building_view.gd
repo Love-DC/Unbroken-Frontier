@@ -194,7 +194,7 @@ func _draw() -> void:
 		# outline for every completed record put a cyan box around walls.
 		if str(frame["state"]) != "complete":
 			continue
-		if BuildingTypesScript.category(str(frame["type"])) != BuildingTypesScript.CATEGORY_FUNCTION:
+		if not BuildingTypesScript.has_interaction_marker(str(frame["type"])):
 			continue
 		var station: Vector2i = _colony.call("building_interact_tile", str(frame["id"]))
 		draw_rect(
@@ -212,15 +212,52 @@ func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
 		drawn_sprite_buildings += 1
 		drawn_texture_paths.append(tex.resource_path)
 	else:
-		# A type without art still shows its footprint, so a data-driven placement
-		# mistake stays visible instead of silently invisible.
-		draw_rect(rect, MISSING_ART_COLOR, true)
+		if not _draw_power_prototype(type_id, rect):
+			# A type without art still shows its footprint, so a data-driven placement
+			# mistake stays visible instead of silently invisible.
+			draw_rect(rect, MISSING_ART_COLOR, true)
 		drawn_texture_paths.append("")
 	if is_blueprint:
 		drawn_blueprints += 1
 		_draw_dashed_rect(rect.grow(-1.0), BLUEPRINT_COLOR)
 	drawn_buildings += 1
 	drawn_origins.append(origin)
+
+
+## Small native vector glyphs keep the first industrial prototype readable while
+## its production art is still pending. They use the same 16px world grid and do
+## not pretend that placeholder PNGs are finished assets.
+func _draw_power_prototype(type_id: String, rect: Rect2) -> bool:
+	var center: Vector2 = rect.get_center()
+	match type_id:
+		"basic_generator":
+			draw_rect(Rect2(rect.position + Vector2(5, 9), Vector2(rect.size.x - 10, rect.size.y - 12)), Color("36444d"), true)
+			draw_rect(Rect2(rect.position + Vector2(8, 5), Vector2(rect.size.x - 16, 5)), Color("d89a43"), true)
+			draw_circle(center, 4.0, Color("8bd1c3"))
+			return true
+		"power_conduit":
+			draw_line(Vector2(rect.position.x + 2, center.y), Vector2(rect.end.x - 2, center.y), Color("344047"), 5.0)
+			draw_line(Vector2(center.x, rect.position.y + 2), Vector2(center.x, rect.end.y - 2), Color("344047"), 5.0)
+			draw_line(Vector2(rect.position.x + 2, center.y), Vector2(rect.end.x - 2, center.y), Color("e2c46b"), 2.0)
+			draw_line(Vector2(center.x, rect.position.y + 2), Vector2(center.x, rect.end.y - 2), Color("e2c46b"), 2.0)
+			draw_circle(center, 3.0, Color("f2df9a"))
+			return true
+		"underground_scanner":
+			draw_rect(Rect2(rect.position + Vector2(7, 18), Vector2(rect.size.x - 14, 8)), Color("4b5660"), true)
+			draw_line(Vector2(center.x, rect.position.y + 18), Vector2(center.x, rect.position.y + 9), Color("83b8cb"), 2.0)
+			draw_arc(Vector2(center.x, rect.position.y + 10), 7.0, PI, TAU, 16, Color("83b8cb"), 1.5)
+			draw_arc(Vector2(center.x, rect.position.y + 10), 12.0, PI, TAU, 16, Color("83b8cb"), 1.0)
+			return true
+		"deep_driller":
+			draw_rect(Rect2(rect.position + Vector2(7, 5), Vector2(rect.size.x - 14, rect.size.y - 14)), Color("59616b"), true)
+			draw_rect(Rect2(center + Vector2(-2, 3), Vector2(4, rect.size.y / 2.0)), Color("d4bd87"), true)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(center.x - 4, rect.end.y - 8),
+				Vector2(center.x + 4, rect.end.y - 8),
+				Vector2(center.x, rect.end.y - 2),
+			]), Color("d4bd87"))
+			return true
+	return false
 
 
 ## Dashes instead of a solid line: a blueprint and a finished building can share

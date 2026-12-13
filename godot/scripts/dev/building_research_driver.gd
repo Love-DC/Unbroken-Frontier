@@ -145,16 +145,20 @@ func _run_registry_checks() -> void:
 	# sorted list (not "contains") keeps a future type from slipping in unnoticed.
 	# MVP-05-A adds the first storage container, MVP-05-B the workshop.
 	_check("registry_placeable_list",
-		placeable == [BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_WOOD_DOOR,
+		placeable == [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_DEEP_DRILLER,
+			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_RESEARCH_BENCH,
+			BuildingTypesScript.TYPE_UNDERGROUND_SCANNER, BuildingTypesScript.TYPE_WOOD_DOOR,
 			BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_WALL,
 			BuildingTypesScript.TYPE_WOOD_WORKSHOP],
 		str(placeable))
 	_check("registry_categories",
 		BuildingTypesScript.CATEGORIES == ["structure", "function"]
-		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE) == [BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_WALL]
+		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE) == [
+			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_WALL]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_FUNCTION) \
-			== [BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_WOOD_STORAGE,
-				BuildingTypesScript.TYPE_WOOD_WORKSHOP]
+			== [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_DEEP_DRILLER,
+				BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_UNDERGROUND_SCANNER,
+				BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_WORKSHOP]
 		and BuildingTypesScript.types_in_category("nonsense").is_empty(),
 		"structure=%s function=%s" % [
 			str(BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE)),
@@ -171,7 +175,12 @@ func _run_registry_checks() -> void:
 		and BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_WOOD_WALL) > 0.0
 		and BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_RESEARCH_BENCH) > BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_WOOD_WALL),
 		"wall 2, door 3, bench 6")
-	_check("registry_reserved_known_not_placeable", BuildingTypesScript.is_known("basic_generator") and not BuildingTypesScript.is_placeable("basic_generator"), "reserved")
+	_check("registry_power_types_configured",
+		BuildingTypesScript.is_known(BuildingTypesScript.TYPE_BASIC_GENERATOR)
+		and BuildingTypesScript.is_placeable(BuildingTypesScript.TYPE_BASIC_GENERATOR)
+		and BuildingTypesScript.power_supply(BuildingTypesScript.TYPE_BASIC_GENERATOR) == 12
+		and BuildingTypesScript.power_demand(BuildingTypesScript.TYPE_UNDERGROUND_SCANNER) == 6,
+		"12 supply / 6 scanner load")
 	_check("registry_unknown_type", not BuildingTypesScript.is_known("castle"), "unknown")
 	_check("registry_bench_footprint", BuildingTypesScript.footprint(BuildingTypesScript.TYPE_RESEARCH_BENCH) == Vector2i(2, 1), str(BuildingTypesScript.footprint(BuildingTypesScript.TYPE_RESEARCH_BENCH)))
 	_check("registry_bench_interact", BuildingTypesScript.interact_tile(BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_A_ORIGIN) == BENCH_A_INTERACT, str(BuildingTypesScript.interact_tile(BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_A_ORIGIN)))
@@ -205,14 +214,18 @@ func _run_placement_checks() -> void:
 	_check("place_overlap_rejected", not bool(overlap.get("ok", false)) and str(overlap.get("error", "")).contains("overlaps"), str(overlap))
 	_check("place_overlap_keeps_counter", int(_controller.call("next_building_id")) == 2 and int(_controller.call("building_count")) == 1, "no id burned on rejection")
 
-	var reserved: Dictionary = _controller.call("place_building", "basic_generator", Vector2i(30, 30))
-	_check("place_reserved_rejected", not bool(reserved.get("ok", false)) and str(reserved.get("error", "")).contains("reserved"), str(reserved))
-	var unknown: Dictionary = _controller.call("place_building", "castle", Vector2i(30, 30))
+	var generator: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_BASIC_GENERATOR, Vector2i(18, 10))
+	var generator_id: String = str(generator.get("id", ""))
+	_check("place_generator_immediate", bool(generator.get("ok", false)) and generator_id == "building:2"
+		and str(_controller.call("building_state_of", generator_id)) == "complete", str(generator))
+	_check("remove_generator_keeps_id_monotonic", bool(_controller.call("demolish_building", generator_id))
+		and int(_controller.call("next_building_id")) == 3, str(_controller.call("next_building_id")))
+	var unknown: Dictionary = _controller.call("place_building", "castle", Vector2i(18, 10))
 	_check("place_unknown_rejected", not bool(unknown.get("ok", false)) and str(unknown.get("error", "")).contains("unknown"), str(unknown))
 
 	var second: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_B_ORIGIN)
 	_bench_b = str(second.get("id", ""))
-	_check("place_second_ok", bool(second.get("ok", false)) and _bench_b == "building:2", str(second))
+	_check("place_second_ok", bool(second.get("ok", false)) and _bench_b == "building:3", str(second))
 	_check("place_buildings_of_type", (_controller.call("building_ids") as Array).size() == 2, str(_controller.call("building_ids")))
 	await _wait_frames(3)
 	_check("place_view_draws_both", int(_controller.call("drawn_building_count")) == 2, "drawn=%d" % int(_controller.call("drawn_building_count")))
@@ -229,8 +242,8 @@ func _run_demolition_checks() -> void:
 	# Re-placing must not reuse the old id: ids are monotonic for the whole slot.
 	var replaced: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_B_ORIGIN)
 	_bench_b = str(replaced.get("id", ""))
-	_check("demolish_no_id_reuse", bool(replaced.get("ok", false)) and _bench_b == "building:3", str(replaced))
-	_check("demolish_next_id", int(_controller.call("next_building_id")) == 4, "next=%d" % int(_controller.call("next_building_id")))
+	_check("demolish_no_id_reuse", bool(replaced.get("ok", false)) and _bench_b == "building:4", str(replaced))
+	_check("demolish_next_id", int(_controller.call("next_building_id")) == 5, "next=%d" % int(_controller.call("next_building_id")))
 
 
 func _run_research_checks() -> void:
@@ -298,7 +311,7 @@ func _run_research_checks() -> void:
 	_check("research_survives_demolition", (_controller.call("research_unlocked") as Array).size() == 2, "unlocked kept")
 	_controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH_B_ORIGIN)
 	_bench_b = str((_controller.call("building_at", BENCH_B_ORIGIN) as Dictionary).get("id", ""))
-	_check("research_bench_replaced_new_id", _bench_b == "building:4", _bench_b)
+	_check("research_bench_replaced_new_id", _bench_b == "building:5", _bench_b)
 
 	# Evidence screenshot: bench, colonist and the HUD research readout together.
 	_move_camera(BENCH_A_INTERACT)
@@ -413,7 +426,7 @@ func _run_persistence_checks() -> void:
 	var colony: Dictionary = raw.get("colony_state", {})
 	_check("save_colony_schema", int(colony.get("schema_version", -1)) == ColonyStateScript.SCHEMA_VERSION, "schema=1")
 	_check("save_colony_buildings", (colony.get("buildings", []) as Array).size() == 2, "2 benches")
-	_check("save_colony_next_id", int(colony.get("next_building_id", -1)) == 5, "next=5")
+	_check("save_colony_next_id", int(colony.get("next_building_id", -1)) == 6, "next=6")
 	_check("save_colony_unlocked", (colony.get("research", {}).get("unlocked", []) as Array).size() == 2, str(colony.get("research", {}).get("unlocked", [])))
 	_check("save_colony_progress", absf(float(colony.get("research", {}).get("progress", {}).get(ResearchTreeScript.TECH_DEEP_DRILLING, -1.0)) - 3.0) < 0.0001, "deep drilling = 3.0")
 	_check("save_colony_deposits_empty", (colony.get("underground_deposits", [null]) as Array).is_empty(), "02C-A keeps the ledger empty")
@@ -429,7 +442,7 @@ func _run_persistence_checks() -> void:
 	if loaded_colony is Object:
 		var c: Object = loaded_colony
 		_check("reload_building_ids", c.call("building_ids") == _controller.call("building_ids"), str(c.call("building_ids")))
-		_check("reload_next_id", int(c.get("next_building_id")) == 5, "next=5")
+		_check("reload_next_id", int(c.get("next_building_id")) == 6, "next=6")
 		_check("reload_research", (c.call("unlocked_ids") as Array).size() == 2 and absf(float(c.call("progress_of", ResearchTreeScript.TECH_DEEP_DRILLING)) - 3.0) < 0.0001, "research restored")
 		_check("reload_interact_tile", (c.call("building_interact_tile", _bench_a) as Vector2i) == BENCH_A_INTERACT, str(c.call("building_interact_tile", _bench_a)))
 
@@ -606,28 +619,32 @@ func _run_architect_checks() -> void:
 		str(status.get("categories", [])))
 	var structure_rows: Array = status.get("rows", [])
 	_check("arch_menu_structure_rows",
-		structure_rows.size() == 2
-		and str((structure_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_DOOR
-		and str((structure_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WALL,
+		structure_rows.size() == 3
+		and str((structure_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_POWER_CONDUIT
+		and str((structure_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_DOOR
+		and str((structure_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WALL,
 		str(structure_rows))
 	# The row cost has to be the blueprint's real bill, otherwise the player plans
 	# against a number the build never asks for.
 	_check("arch_menu_row_shows_bill",
-		str((structure_rows[1] as Dictionary).get("cost", "")) == "2 wood  4s",
+		str((structure_rows[1] as Dictionary).get("cost", "")) == "3 wood  5s",
 		str((structure_rows[1] as Dictionary).get("cost", "")))
 	_check("arch_menu_marks_wall_and_door",
-		bool((structure_rows[1] as Dictionary).get("blocks_movement", false))
-		and not bool((structure_rows[0] as Dictionary).get("blocks_movement", true)),
+		bool((structure_rows[2] as Dictionary).get("blocks_movement", false))
+		and not bool((structure_rows[1] as Dictionary).get("blocks_movement", true)),
 		"wall blocks, door passes")
 
 	var switched: String = str(_controller.call("set_architect_category", "function"))
 	var function_rows: Array = (_controller.call("architect_status") as Dictionary).get("rows", [])
 	_check("arch_menu_switches_category",
 		switched == "function"
-		and function_rows.size() == 3
-		and str((function_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH
-		and str((function_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STORAGE
-		and str((function_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP,
+		and function_rows.size() == 6
+		and str((function_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_BASIC_GENERATOR
+		and str((function_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_DEEP_DRILLER
+		and str((function_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH
+		and str((function_rows[3] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_UNDERGROUND_SCANNER
+		and str((function_rows[4] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STORAGE
+		and str((function_rows[5] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP,
 		"%s rows=%s" % [switched, str(function_rows)])
 	# Back to Structure so the screenshot and the next choice match what a player
 	# sees when they open the menu for the first time.

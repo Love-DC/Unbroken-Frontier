@@ -31,8 +31,8 @@ static func evaluate_colony(colony: Object) -> Dictionary:
 
 
 ## Pure-data entry point. Production passes ColonyState building records. Optional
-## power/footprint overrides let the automated suite test consumer loads before
-## the scanner and drill behaviours become placeable in later stages.
+## power/footprint overrides let tests exercise exact component layouts without
+## coupling the evaluator to world nodes or rendering state.
 static func evaluate_records(records: Array) -> Dictionary:
 	var tile_owner: Dictionary = {}
 	var metadata_by_id: Dictionary = {}
@@ -49,6 +49,10 @@ static func evaluate_records(records: Array) -> Dictionary:
 			return _empty_result("missing or duplicate building id '%s'" % building_id)
 		if not BuildingTypesScript.is_known(type_id):
 			return _empty_result("unknown building type '%s'" % type_id)
+		# Blueprints occupy space, but their incomplete generator, conduit or load
+		# must not affect the live grid until the building is finished.
+		if record.has("state") and str(record.get("state", "")) != "complete":
+			continue
 
 		var supply: int = int(record.get("power_supply", BuildingTypesScript.power_supply(type_id)))
 		var demand: int = int(record.get("power_demand", BuildingTypesScript.power_demand(type_id)))
@@ -87,6 +91,7 @@ static func evaluate_records(records: Array) -> Dictionary:
 	var visited: Dictionary = {}
 	var building_component: Dictionary = {}
 	var powered: Dictionary = {}
+	var power_by_building: Dictionary = {}
 	var components: Array = []
 	var total_supply: int = 0
 	var total_demand: int = 0
@@ -136,6 +141,16 @@ static func evaluate_records(records: Array) -> Dictionary:
 			building_component[id] = component_index
 			var meta: Dictionary = metadata_by_id[id]
 			var load: int = int(meta.get("demand", 0))
+			var supply: int = int(meta.get("supply", 0))
+			power_by_building[id] = {
+				"supply": supply,
+				"demand": load,
+				"conduit": bool(meta.get("conduit", false)),
+				"connected": component_supply > 0,
+				"powered": load > 0 and enough,
+				"component_supply": component_supply,
+				"component_demand": component_demand,
+			}
 			if load > 0:
 				powered[id] = enough
 				if enough:
@@ -159,6 +174,7 @@ static func evaluate_records(records: Array) -> Dictionary:
 		"component_count": components.size(),
 		"building_component": building_component,
 		"powered": powered,
+		"power_by_building": power_by_building,
 		"total_supply": total_supply,
 		"total_demand": total_demand,
 		"powered_devices": powered_count,
@@ -181,6 +197,7 @@ static func _empty_result(error: String) -> Dictionary:
 		"component_count": 0,
 		"building_component": {},
 		"powered": {},
+		"power_by_building": {},
 		"total_supply": 0,
 		"total_demand": 0,
 		"powered_devices": 0,

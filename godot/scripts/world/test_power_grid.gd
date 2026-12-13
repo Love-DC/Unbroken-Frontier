@@ -49,13 +49,25 @@ func _check_empty_input() -> void:
 
 
 func _check_metadata_defaults() -> void:
-	_check("generator_metadata_defaults_to_zero", BuildingTypesScript.power_supply("basic_generator") == 0)
-	_check("scanner_metadata_defaults_to_zero", BuildingTypesScript.power_demand("underground_scanner") == 0)
+	_check("generator_capacity_comes_from_type_metadata", BuildingTypesScript.power_supply("basic_generator") == 12)
+	_check("scanner_load_comes_from_type_metadata", BuildingTypesScript.power_demand("underground_scanner") == 6)
 	_check("conduit_metadata_recognized", BuildingTypesScript.is_power_conduit("power_conduit"))
-	_check("reserved_generator_stays_non_placeable", not BuildingTypesScript.is_placeable("basic_generator"))
+	_check("generator_is_placeable", BuildingTypesScript.is_placeable("basic_generator"))
+	_check("non_operational_equipment_has_no_fake_workstation_marker",
+		not BuildingTypesScript.has_interaction_marker("basic_generator")
+		and not BuildingTypesScript.has_interaction_marker("underground_scanner")
+		and not BuildingTypesScript.has_interaction_marker("deep_driller"))
+	_check("power_buildings_labeled_temporary_free", BuildingTypesScript.is_prototype_free("basic_generator")
+		and BuildingTypesScript.is_prototype_free("power_conduit"))
 	var ordinary_record: Dictionary = PowerGridScript.evaluate_records([{"id": "wall", "type": "wood_wall", "x": 0, "y": 0}])
 	_check("ordinary_building_metadata_fallback_is_valid", bool(ordinary_record.get("ok", false)))
 	_check("ordinary_unpowered_building_does_not_join_grid", int(ordinary_record.get("component_count", -1)) == 0)
+	var blueprint_result: Dictionary = PowerGridScript.evaluate_records([{
+		"id": "unfinished-generator", "type": "basic_generator", "x": 0, "y": 0,
+		"state": "blueprint",
+	}])
+	_check("blueprint_generator_does_not_supply", int(blueprint_result.get("total_supply", -1)) == 0
+		and int(blueprint_result.get("component_count", -1)) == 0)
 
 
 func _check_invalid_records() -> void:
