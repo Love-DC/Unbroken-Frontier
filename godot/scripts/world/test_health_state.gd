@@ -38,11 +38,22 @@ func _initialize() -> void:
 	_check("health save roundtrip succeeds", bool(restored.call("deserialize", payload))
 		and float(restored.call("health_value", "A")) == 0.0
 		and not bool(restored.call("is_alive", "A")))
+	_check("complete schema 8 health roster validates",
+		str(restored.call("validate_health_holders", ["A", "B"])) == "")
+	var truncated_health: Dictionary = payload.duplicate(true)
+	truncated_health["health"]["values"] = [["A", 0.0]]
+	var truncated_restore: Object = ColonyScript.new()
+	var truncated_decoded: bool = bool(truncated_restore.call("deserialize", truncated_health))
+	_check("schema 8 missing colonist health row blocks adoption",
+		truncated_decoded
+		and str(truncated_restore.call("validate_health_holders", ["A", "B"])).contains("missing colonist"))
 	var legacy: Dictionary = payload.duplicate(true)
 	legacy["schema_version"] = 7
 	legacy.erase("health")
 	var migrated: Object = ColonyScript.new()
-	_check("schema 7 migrates without health smuggling", bool(migrated.call("deserialize", legacy))
+	var legacy_decoded: bool = bool(migrated.call("deserialize", legacy))
+	_check("schema 7 migrates without health smuggling", legacy_decoded
+		and str(migrated.call("validate_health_holders", ["A", "B"])) == ""
 		and migrated.call("ensure_health_values", ["A", "B"]) == 2
 		and float(migrated.call("health_value", "A")) == 100.0)
 	var malformed: Dictionary = payload.duplicate(true)

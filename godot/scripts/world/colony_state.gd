@@ -123,6 +123,9 @@ var _energy: Dictionary = {}
 ## stable colonist id -> health in [0, 100]. A zero value means dead; damage is
 ## event-driven, so only an explicit threat source may change this ledger.
 var _health: Dictionary = {}
+## True only between decoding a current health schema and validating it against
+## the live colonist roster. Prevents a missing save row from becoming full health.
+var _health_requires_complete_roster: bool = false
 ## stable building id -> {"building": id, "items": {item type id -> count}}.
 ## One authoritative storage ownership bucket per finished storage building.
 ## It is NOT a global inventory: an item here is physically at that building's
@@ -154,6 +157,7 @@ func _clear() -> void:
 	_food = {}
 	_energy = {}
 	_health = {}
+	_health_requires_complete_roster = false
 	_storage = {}
 	_production = {}
 	modified = false
@@ -1432,9 +1436,20 @@ func health_report_as_array() -> Array:
 
 
 func validate_health_holders(known_ids: Array) -> String:
+	var known: Dictionary = {}
+	for id_v in known_ids:
+		known[str(id_v)] = true
 	for holder in health_holder_ids():
-		if not known_ids.has(str(holder)):
+		if not known.has(str(holder)):
 			return "health is recorded for unknown colonist '%s'" % str(holder)
+	# A current-schema save promises an explicit row for every colonist. Do not
+	# let ensure_health_values() silently resurrect an omitted dead colonist.
+	if _health_requires_complete_roster:
+		for id_v in known_ids:
+			var id: String = str(id_v)
+			if not _health.has(id):
+				return "health is missing colonist '%s'" % id
+		_health_requires_complete_roster = false
 	return ""
 
 
@@ -2123,6 +2138,7 @@ func deserialize(data: Variant) -> bool:
 	_food = decoded_food
 	_energy = decoded_energy
 	_health = decoded_health
+	_health_requires_complete_roster = payload_version >= HEALTH_SCHEMA_VERSION
 	_storage = decoded_storage
 	_production = decoded_production
 	modified = false
