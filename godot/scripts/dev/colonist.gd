@@ -331,7 +331,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 			and kind != WORK_FORAGE and kind != WORK_RESCUE \
 			and kind != WORK_EAT and kind != WORK_RETRIEVE \
 			and kind != WORK_RETRIEVE_DROP and kind != WORK_PRODUCE \
-			and kind != WORK_PRODUCE_FETCH:
+			and kind != WORK_PRODUCE_FETCH and kind != "scan" and kind != "drill":
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()
@@ -492,7 +492,7 @@ func simulate(delta: float) -> void:
 		# an empty room. The progress stays, so coming back continues where it
 		# stopped.
 		if (work_kind == WORK_RESEARCH or work_kind == WORK_BUILD
-				or work_kind == WORK_PRODUCE) \
+				or work_kind == WORK_PRODUCE or work_kind in ["scan", "drill"]) \
 				and global_position.distance_to(work_anchor) > RESEARCH_STATION_RADIUS:
 			return
 		work_progress += delta
@@ -500,6 +500,9 @@ func simulate(delta: float) -> void:
 			work_progress -= work_period
 			work_cycle_finished.emit(self, work_tile)
 			if not has_work_target:
+				break
+			if work_kind in ["scan", "drill"]:
+				work_progress = minf(work_progress, work_period * 0.99)
 				break
 	_update_animation(delta, global_position.x - start_x)
 
