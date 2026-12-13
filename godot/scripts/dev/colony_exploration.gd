@@ -3156,7 +3156,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		# selection or a move order.
 		if architect != null and bool(architect.call("placing")):
 			if mb.button_index == MOUSE_BUTTON_LEFT:
-				place_blueprint_at_cursor()
+				var placement: Dictionary = place_blueprint_at_cursor()
+				if bool(placement.get("ok", false)):
+					var type_id: String = str(architect.call("type_id"))
+					show_toast(tr("Placed %s") % PlayerTextScript.building_name(type_id))
 				return
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
 				architect.call("back_to_menu")

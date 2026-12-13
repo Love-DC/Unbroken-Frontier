@@ -131,6 +131,7 @@ func _run_full() -> void:
 	_run_migration_checks()
 	_run_save_failure_checks()
 	await _run_architect_checks()
+	await _run_architect_mouse_event_checks()
 	await _run_view_switch_checks()
 
 	_report["ok"] = _all_checks_ok()
@@ -786,6 +787,50 @@ func _run_architect_checks() -> void:
 		"B toggles the session off from placing mode")
 	# Release the pinned cursor so the later view screenshots show a clean world
 	# instead of a ghost frame left over from the build loop.
+	_controller.call("clear_architect_cursor")
+
+
+## Exercise the same mouse event path that handles placement in the player scene.
+## This protects preview/click agreement for both successful and rejected
+## placements; helper-only Architect tests do not enter _unhandled_input.
+func _run_architect_mouse_event_checks() -> void:
+	const slot: String = "mvp02c_a_mouse"
+	const target_tile: Vector2i = Vector2i(6, 6)
+	_check("mouse_world_started", bool(_controller.call("start_new_world", slot)),
+		str(_controller.call("last_switch_error")))
+	await _wait_frames(20)
+	_move_camera(target_tile)
+	await _wait_frames(3)
+	var viewport: Viewport = _controller.get_viewport()
+	var click_position: Vector2 = viewport.get_visible_rect().size * 0.5
+	_controller.call("clear_architect_cursor")
+	var chosen: Dictionary = _controller.call("choose_building", BuildingTypesScript.TYPE_BASIC_GENERATOR)
+	var world_position: Vector2 = _controller.call("screen_to_world", click_position)
+	var world_tile: Vector2i = ExplorationScript.world_pos_to_tile(world_position)
+	_check("mouse_event_targets_camera_tile", world_tile == target_tile, str(world_tile))
+	var event: InputEventMouseButton = InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	event.position = click_position
+	_controller.call("_input", event)
+	_controller.call("_unhandled_input", event)
+	var status_after_place: Dictionary = _controller.call("architect_status")
+	var placed_id: String = str(status_after_place.get("last_placed_id", ""))
+	var placed_record: Dictionary = _controller.call("building_record", placed_id)
+	_check("mouse_event_places_valid_prototype", bool(chosen.get("ok", false))
+		and int(_controller.call("building_count")) == 1
+		and str(placed_record.get("type", "")) == BuildingTypesScript.TYPE_BASIC_GENERATOR,
+		str(status_after_place))
+	_check("mouse_event_confirms_placement_to_player",
+		str(_controller.call("toast_text")).contains("Placed Basic Generator"),
+		str(_controller.call("toast_text")))
+	_controller.call("_input", event)
+	_controller.call("_unhandled_input", event)
+	var status_after_rejection: Dictionary = _controller.call("architect_status")
+	_check("mouse_event_rejects_overlap_without_increment", int(_controller.call("building_count")) == 1
+		and str(status_after_rejection.get("last_error", "")).contains("overlaps"),
+		str(status_after_rejection))
+	_controller.call("toggle_architect")
 	_controller.call("clear_architect_cursor")
 
 
