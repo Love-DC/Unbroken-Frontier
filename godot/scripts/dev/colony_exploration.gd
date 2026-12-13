@@ -3345,7 +3345,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var tile: Vector2i = hover_tile()
 		# The build session owns the keyboard while it is open, so digits mean
-		# "pick a building" instead of "set a work priority".
+		# "pick a building" instead of "set a work priority". Esc is consumed by
+		# consume_architect_escape() in the HUD's earlier _input pass so the
+		# template pause menu never sees it.
 		if _handle_architect_key(kb):
 			return
 		# World actions are matched against InputMap, not raw keycodes. This makes
@@ -4269,6 +4271,23 @@ func toggle_architect() -> void:
 
 
 ## Everything the HUD and a test need to describe the current session without
+## Consumes one Esc on behalf of the build session. The HUD calls this from its
+## earlier _input pass so the template PauseMenuController (also listening for
+## ui_cancel in _unhandled_input) never opens the pause menu while the player
+## is placing a blueprint or choosing a building. Returns true only when the
+## build session actually handled the key.
+func consume_architect_escape() -> bool:
+	if architect == null:
+		return false
+	if bool(architect.call("placing")):
+		architect.call("back_to_menu")
+		return true
+	if bool(architect.call("menu_open")):
+		architect.call("close")
+		return true
+	return false
+
+
 ## reaching into the object.
 func architect_status() -> Dictionary:
 	if architect == null:
