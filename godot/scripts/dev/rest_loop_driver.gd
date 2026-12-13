@@ -113,8 +113,13 @@ func _run_full() -> void:
 		str(_controller.call("load_failed_error")))
 	_check("new_world_started", bool(_controller.call("start_new_world", SLOT_MAIN)),
 		str(_controller.call("last_switch_error")))
+	# Chunk activation waits one or more real frames. Freeze the simulation during
+	# that fixture setup so the first behavior assertions observe the documented
+	# full-energy defaults, independent of device speed or filesystem latency.
+	_controller.call("set_simulation_paused", true)
 	var active: bool = await _wait_active(Vector2i(0, 0))
 	_check("fixture_chunk_active", active, "chunk=(0,0)")
+	_controller.call("set_simulation_paused", false)
 	# The controller's own per-frame tick is suspended so every simulation frame
 	# below is one explicit call from this driver. The streamer keeps running.
 	_controller.set_process(false)
