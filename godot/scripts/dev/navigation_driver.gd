@@ -20,8 +20,10 @@ const OCEAN_TARGET: Vector2i = Vector2i(49, 1)
 class FakeTerrain extends RefCounted:
 	var walls: Dictionary = {}
 	var unavailable: Dictionary = {}
+	var reads: int = 0
 
 	func terrain_id_at(tile: Vector2i) -> int:
+		reads += 1
 		var key: String = "%d,%d" % [tile.x, tile.y]
 		if unavailable.has(key):
 			return -1
@@ -283,10 +285,50 @@ func _run_full() -> void:
 
 	# ---- PR #15 review regressions ---------------------------------------
 	_review_unit_checks()
+	_check_navigation_sampling()
 
 	# ---- real controller integration -------------------------------------
 	await _integration_checks()
 	_finish()
+
+
+func _check_navigation_sampling() -> void:
+	var walk := WalkabilityScript.new()
+	var nav := NavigationScript.new()
+	var provider := FakeTerrain.new()
+	walk.set_terrain_provider(provider)
+	nav.configure(walk)
+	# Expanding the origin probes its eight neighbours, including the goal.
+	# The four cardinal cells double as guards for the diagonal edges.
+	var goal := Vector2i(-1, -1)
+	var path := nav.find_path(Vector2i.ZERO, goal)
+	_check("one_probe_per_tile_in_search", path.ok and provider.reads == 9,
+		"reads=%d expanded=%d" % [provider.reads, path.expanded])
+	provider.walls[_key(Vector2i(-1, 0))] = true
+	var detour := nav.find_path(Vector2i.ZERO, goal)
+	_check("next_search_rechecks_diagonal_guard", detour.ok and detour.cost == 2.0,
+		"path=%s" % str(detour.path))
+
+	# Compare every terrain ID, including negative coordinates and seed changes,
+	# against the real streaming generator. No ore or ecology is needed to walk.
+	walk.set_terrain_provider(null)
+	var mismatches: int = 0
+	var samples: int = 0
+	for seed_value in [ChunkCoordsScript.SEED, 73]:
+		walk.configure(null, null, null, seed_value)
+		walk.begin_query()
+		for coord in [Vector2i(-2, -1), Vector2i.ZERO, Vector2i(1, 2)]:
+			var full: Object = GeneratorScript.generate(coord, seed_value)
+			var origin := ChunkCoordsScript.chunk_to_world_origin(coord)
+			for y in ChunkCoordsScript.CHUNK_SIZE:
+				for x in ChunkCoordsScript.CHUNK_SIZE:
+					var local := Vector2i(x, y)
+					if walk.check(origin + local).terrain != full.call("get_tile", local):
+						mismatches += 1
+					samples += 1
+		walk.end_query()
+	_check("unloaded_terrain_matches_generated_chunks", samples > 0 and mismatches == 0,
+		"mismatches=%d samples=%d" % [mismatches, samples])
 
 
 ## PR #15 review fixes: dynamic blocking must round-trip through one key format,

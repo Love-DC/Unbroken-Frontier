@@ -15,7 +15,7 @@ const TERRAIN_FOREST: int = 3
 const TERRAIN_STONE: int = 4
 const TERRAIN_SNOW: int = 5
 
-static func _new_noise(seed: int) -> FastNoiseLite:
+static func new_terrain_noise(seed: int) -> FastNoiseLite:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed
 	noise.frequency = 0.012
@@ -37,14 +37,14 @@ static func terrain_id_for_noise(n: float) -> int:
 ## Absolute-world-coordinate reference. Each call creates its own noise instance,
 ## so it is independent of load order, global RNG, and neighbouring chunks.
 static func tile_id_at_world(wx: int, wy: int, seed: int) -> int:
-	return terrain_id_for_noise(_new_noise(seed).get_noise_2d(float(wx), float(wy)))
+	return terrain_id_for_noise(new_terrain_noise(seed).get_noise_2d(float(wx), float(wy)))
 
 ## Guaranteed starter ore: first non-ocean anchor per species, in a fixed order.
 ## Pure function of the world seed; no RNG and no dependence on which chunk is
 ## generated first. Recomputed per call on purpose (a shared cache would be a
 ## cross-thread mutable dictionary, and generation runs on worker threads).
 static func guarantee_cells(seed: int, noise: FastNoiseLite = null) -> Dictionary:
-	var n: FastNoiseLite = noise if noise != null else _new_noise(seed)
+	var n: FastNoiseLite = noise if noise != null else new_terrain_noise(seed)
 	var result: Dictionary = {}
 	var species: Array[int] = [SurfaceOreScript.ORE_IRON, SurfaceOreScript.ORE_COPPER]
 	var anchor_lists: Array = [SurfaceOreScript.IRON_ANCHORS, SurfaceOreScript.COPPER_ANCHORS]
@@ -66,7 +66,7 @@ static func surface_ore_at_world(wx: int, wy: int, seed: int = ChunkCoordsScript
 
 static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED) -> Object:
 	var data: Object = ChunkDataScript.new(coord)
-	var noise := _new_noise(seed)
+	var noise := new_terrain_noise(seed)
 	var origin: Vector2i = ChunkCoordsScript.chunk_to_world_origin(coord)
 	var size: int = ChunkCoordsScript.CHUNK_SIZE
 	for ly in size:
