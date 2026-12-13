@@ -342,3 +342,5 @@ the workshop input is not being carried,the workshop input is not being carried,
 "No food reachable. Emergency foraging is off.","No food reachable. Emergency foraging is off.","无可达食物，已禁止紧急采果","無可達食物，已禁止緊急採果","Aucune nourriture accessible. Cueillette de secours interdite."
 "No safe route to berries","No safe route to berries","没有安全的采果路线","沒有安全的採果路線","Aucun chemin sûr vers les baies"
 "Cannot place harvested berries","Cannot place harvested berries","采收失败，无法放置浆果","採收失敗，無法放置漿果","Impossible de déposer les baies"
+"Health %d%%","Health %d%%","健康 %d%%","健康 %d%%","Santé %d%%"
+"Dead","Dead","死亡","死亡","Mort"
