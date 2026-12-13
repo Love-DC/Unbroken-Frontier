@@ -547,7 +547,6 @@ func _run_blueprint_separation_checks() -> void:
 		bool(blueprint_seeded.get("ok", false)) and bool(surplus_seeded.get("ok", false)),
 		"blueprint=%s surplus=%s" % [str(blueprint_seeded), str(surplus_seeded)])
 
-	var ids: Array = _controller.call("colonist_ids")
 	var candidates: Array = _controller.call("_haul_candidates", ids)
 	var blueprint_pickup: Dictionary = {}
 	var storage_pickup: Dictionary = {}
