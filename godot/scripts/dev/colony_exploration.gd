@@ -4343,7 +4343,8 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 func _industrial_powered(building_id: String) -> bool:
 	if colony == null or not bool(colony.call("is_complete", building_id)):
 		return false
-	return IndustrialPowerScript.building_is_powered(IndustrialPowerScript.evaluate_colony(colony), building_id)
+	_power_for_building(building_id)
+	return IndustrialPowerScript.building_is_powered(_power_cache, building_id)
 
 
 func command_selected_industrial(building_id: String) -> Dictionary:
@@ -4400,6 +4401,18 @@ func _write_drill_output(item: String, count: int, building_id: String) -> bool:
 		candidates.append(origin + offset)
 	for tile in candidates:
 		if not is_tile_walkable(tile) or not building_at(tile).is_empty() or _colonist_on_tile(tile) != null:
+			continue
+		var info: Dictionary = ground_items_at(tile)
+		if not bool(info.get("available", false)):
+			continue
+		var total: int = 0
+		var compatible: bool = true
+		for stack in info.get("items", []):
+			if str(stack.get("item_type_id", "")) != item:
+				compatible = false
+				break
+			total += int(stack.get("count", 0))
+		if not compatible or total + count > ItemTypesScript.MAX_STACK_COUNT:
 			continue
 		var result: Dictionary = _add_ground_items(tile, item, count)
 		if bool(result.get("ok", false)):
