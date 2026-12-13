@@ -683,7 +683,10 @@ func _advance_simulation(delta: float) -> void:
 				_release_auto(colonist, "unsafe berry route")
 			var actor_delta: float = sim_delta
 			if colonist.work_kind in ["scan", "drill"] and not bool(colonist.get("has_move_target")):
-				if not _industrial_powered(str(colonist.get("work_building_id"))):
+				var device_id: String = str(colonist.get("work_building_id"))
+				if colony == null or not bool(colony.call("has_building", device_id)):
+					_fail_work_target(colonist, "Industrial device was removed")
+				elif not _industrial_powered(device_id):
 					actor_delta = 0.0
 			colonist.call("simulate", actor_delta)
 	# Work dispatch consumes the same clock value. A paused frame (0.0) neither
@@ -1108,6 +1111,16 @@ func _end_rest(colonist: Object) -> void:
 func _tick_food_state(sim_delta: float) -> void:
 	if colony == null or not colony.has_method("advance_food"):
 		return
+	# Health uses the same simulation step and the pre-drain food value.
+	for actor_id_v in _living_ids():
+		var actor_id: String = str(actor_id_v)
+		var actor: Object = _colonist_by_id(actor_id)
+		if actor == null:
+			continue
+		var change: float = float(colony.call("advance_survival_health", actor_id, sim_delta, bool(actor.get("is_resting"))))
+		if change < 0.0 and not bool(colony.call("is_alive", actor_id)):
+			_set_colonist_dead(actor_id)
+			show_toast(tr("A colonist died of starvation"))
 	colony.call("advance_food", sim_delta, _living_ids())
 	for colonist in _colonists:
 		var c: Object = colonist as Object
