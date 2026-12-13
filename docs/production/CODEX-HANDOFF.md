@@ -9,7 +9,7 @@
 - 本交接文档位于草稿 PR #95，分支 `codex/handoff-and-survival-gap`。
 - 最新游戏系统工作在草稿 PR #96，分支 `codex/fix-rest-hud-localization`，HEAD `1fa4290f0cfcae2c2778bd92b50eb7a49098e75d`。PR 已改名并更新为 MVP-02C-B 运行时供电实现，基于 `main`，尚未合并。
 - 殖民者健康/死亡切片在草稿 PR #97，分支 `codex/colonist-health-state`，HEAD `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`，尚未合并。
-- 主菜单边境山谷插画在草稿 PR #98，分支 `codex/menu-frontier-backdrop`，HEAD `7fed1bfe34c9d3ed60a2529409abd97bb817a9ea`，尚未合并。
+- 主菜单边境山谷插画与新建/继续存档提示在草稿 PR #98，分支 `codex/menu-frontier-backdrop`，HEAD `e881d6297d416fa93583f63824837c642c185a1f`，尚未合并。
 
 ## 已确认的主线游戏能力
 
@@ -46,7 +46,8 @@
 
 - 新增可缩放的原创 SVG 山谷/边境定居点主菜单背景，将现有菜单列放在左侧；入口、设置、致谢、退出确认与现有本地化流程未改。
 - 在本机 Godot 4.7.2 GUI 的 1280×720 窗口实际检查主菜单：插画可见，标题与菜单按钮保持清晰。仅检查主菜单，不代表新殖民地完整游玩验收。
-- PR #98 头 SHA `7fed1bfe34c9d3ed60a2529409abd97bb817a9ea`，以 `main` 为基线，独立 Draft PR；没有修改玩法规则。
+- 新增的 Enter Colony 按钮根据活动 `--uf-save-slot`（默认槽 `default`）是否已有 world.json 显示 Start Colony / Continue Colony，提供四语文案；进入场景和既有自动读档行为没有改变。
+- PR #98 头 SHA `e881d6297d416fa93583f63824837c642c185a1f`，以 `main` 为基线，独立 Draft PR；没有修改玩法规则。
 
 ## 未合并 PR 与分支
 
@@ -72,7 +73,9 @@
 - PR #97 精确头 `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`：健康状态 15/15、健康循环 10/10、休息 83/83、食物 88/88、货物 49/49（带 `--quit-after 300`）、仓储 85/85、生产 138/138、建造 66/66、自主工作 75/75、存档往返成功、建筑/研究 201/201；命令均退出码 0。
 - PR #97 的 Actions 中 fresh-player/new-process save-load 与 HUD/readability 两项因 GitHub 账号付款失败/spending limit 未启动；没有测试日志，不能记为代码失败或 CI 通过。
 - PR #97 worktree 的首次 Godot 编辑器导入虽然退出码为 0，但日志显示当前 main 基线的 `power_grid.gd` 引用 `BuildingTypes.power_supply`、`power_demand`、`is_power_conduit`，而 `building_types.gd` 中没有这些成员，导致解析错误；这些文件未由 #97 修改。故该次导入不算干净通过，独立健康及回归 headless 套件仍按上列结果运行通过。
-- PR #98 精确头 `7fed1bfe34c9d3ed60a2529409abd97bb817a9ea`：`--headless --path godot res://scenes/dev/art_scene_test.tscn` 64/64、退出码 0；包含主菜单场景加载、1600×900 SVG 导入、背景在控件下方及菜单列留出右侧插画空间断言。隔离临时 `APPDATA` 的 `--headless --path godot res://scenes/dev/art_scene_test.tscn -- --uf-art-mode=shot` 6/6、退出码 0，覆盖菜单→Enter Colony→殖民地场景与研究台展示；这是 headless 冒烟而非 GUI。真实 GUI 主菜单 1280×720 截图已目视检查。
+- PR #98 精确头 `e881d6297d416fa93583f63824837c642c185a1f`：隔离无存档目录与含存档标记文件目录分别运行 `--headless --path godot res://scenes/dev/art_assets_test.tscn`，各 66/66、退出码 0；分别校验本地化 Start Colony 与 Continue Colony、菜单场景、1600×900 SVG 及 UI 层级。存档标记目录只用于检查按钮文案，未启动/读入该测试 world.json。
+- 同一精确头在临时 `APPDATA` 的 `--headless --path godot res://scenes/dev/art_scene_test.tscn -- --uf-art-mode=shot` 6/6、退出码 0，覆盖菜单→开始殖民地→世界场景与研究台展示；这是 headless 冒烟而非 GUI。真实 GUI 主菜单 1280×720 截图已目视检查，中文设置下显示“开始殖民地”。
+- 文案回归首次运行在 CSV 新译文导入前因陈旧 `.translation` 缓存有 1 项失败；按 Godot 工作流完成 CSV 重导入后，两种存档状态均 66/66。重导入命令仍报告 main 基线电网解析错误，但进程退出码 0。
 - PR #98 首次 headless 导入退出码 0，但包含同一组未解决的 main 电网类型解析与缺失编译翻译资源错误；不计为干净导入。艺术回归进程退出仍有既有 `Capture not registered: 'beehave'` 与资源清理警告。
 - `git diff --cached --check`：通过；代码已提交并推送到 PR #96。
 - 两个独立电网 headless 脚本退出时都会打印已有的 Godot 调试器信息 `Capture not registered: 'beehave'`，但退出码为 0。建筑套件还会执行刻意构造的存档写入失败场景，并在退出时报对象/资源清理提示；断言仍为 207/207、退出码 0。
