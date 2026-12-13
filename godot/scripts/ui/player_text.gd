@@ -20,6 +20,10 @@ const BUILDING_NAMES: Dictionary = {
 	"wood_storage": "Wood Storage",
 	"wood_storehouse": "Wood Storehouse",
 	"wood_workshop": "Wood Workshop",
+	"basic_generator": "Basic Generator",
+	"power_conduit": "Power Conduit",
+	"underground_scanner": "Underground Scanner",
+	"deep_driller": "Deep Driller",
 }
 const ITEM_NAMES: Dictionary = {
 	"wood.log": "wood",
@@ -508,6 +512,9 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Colonist: %s") % str(target.get("id", "")))
 		"building":
 			lines.append(_t("Building: %s") % building_name(str(target.get("type", ""))))
+			var power: Dictionary = target.get("power", {}) as Dictionary
+			if not power.is_empty():
+				lines.append(_power_line(power))
 			var row: Dictionary = {
 				"bill": target.get("bill", {}),
 				"delivered": target.get("delivered", {}),
@@ -534,6 +541,24 @@ static func inspection_lines(target: Dictionary) -> String:
 			if bool(target.get("walkable", false)):
 				lines.append(_t("Open ground"))
 	return "\n".join(lines)
+
+
+static func _power_line(power: Dictionary) -> String:
+	var supply: int = int(power.get("supply", 0))
+	var demand: int = int(power.get("demand", 0))
+	if supply > 0:
+		return _t("Generator output: %d (no fuel)   Network load: %d") % [
+			supply, int(power.get("component_demand", 0))]
+	if demand > 0:
+		if not bool(power.get("connected", false)):
+			return _t("Power: disconnected")
+		if bool(power.get("powered", false)):
+			return _t("Power: powered (%d/%d)") % [demand, int(power.get("component_supply", 0))]
+		return _t("Power: insufficient (%d/%d)") % [demand, int(power.get("component_supply", 0))]
+	if bool(power.get("conduit", false)):
+		return _t("Power conduit: %d supply / %d load") % [
+			int(power.get("component_supply", 0)), int(power.get("component_demand", 0))]
+	return ""
 
 
 static func inspect_kind(kind: String) -> String:
