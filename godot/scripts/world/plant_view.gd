@@ -51,6 +51,8 @@ const BERRY_COLOR := Color(0.72, 0.16, 0.24)
 ## as the ground it stands on is invisible at play zoom.
 const OUTLINE_COLOR := Color(0.09, 0.14, 0.08)
 
+@export var painted_plants := false
+
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
 ## world tile key -> atlas index currently painted (only non-empty entries).
@@ -120,6 +122,15 @@ func _build_tileset() -> void:
 	var tex := ImageTexture.create_from_image(img)
 	var source := TileSetAtlasSource.new()
 	source.texture = tex
+	if painted_plants:
+		# Unpadded UVs encode the public plant kind, including fog memory.
+		# Keep the original tile size and atlas indices for picking and inspection.
+		source.use_texture_padding = false
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://assets/art/plants/painted_plants.gdshader")
+		paint.set_shader_parameter("plants", preload("res://assets/art/plants/frontier_plants.png"))
+		paint.set_shader_parameter("dim_factor", DIM_FACTOR)
+		material = paint
 	for i in ATLAS_COLUMNS:
 		source.create_tile(Vector2i(i, 0))
 	var ts := TileSet.new()

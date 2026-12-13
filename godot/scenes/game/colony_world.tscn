@@ -32,6 +32,7 @@ script = ExtResource("7_ore")
 
 [node name="PlantLayer" type="TileMapLayer" parent="."]
 script = ExtResource("8_plant")
+painted_plants = true
 
 [node name="TreeLayer" type="TileMapLayer" parent="."]
 script = ExtResource("12_tree")
