@@ -5541,7 +5541,10 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 	if colony == null:
 		return {"ok": false, "error": "colony state unavailable"}
 	var record: Dictionary = colony.call("get_building", building_id)
-	if record.is_empty() or str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_STORAGE:
+	# MVP-05C added the plank storehouse as a second storage type. Use the
+	# colony's generic storage identity so manual retrieval works from every
+	# storage building, not only the original wood_storage crate.
+	if record.is_empty() or not bool(colony.call("is_storage_building", building_id)):
 		return {"ok": false, "error": "not a storage building"}
 	if not bool(colony.call("is_complete", building_id)):
 		return {"ok": false, "error": "storage is not finished"}
