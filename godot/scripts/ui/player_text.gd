@@ -18,6 +18,7 @@ const BUILDING_NAMES: Dictionary = {
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
+	"wood_storehouse": "Wood Storehouse",
 	"wood_workshop": "Wood Workshop",
 }
 const ITEM_NAMES: Dictionary = {
@@ -32,7 +33,7 @@ const ITEM_NAMES: Dictionary = {
 ## them with J. Only these take priorities: eating, resting and health are needs,
 ## not jobs (SDD-01 §3.5).
 const JOB_ORDER: Array = ["mining", "research", "chopping", "hauling", "construction",
-	"production"]
+	"production", "foraging"]
 const TECH_NAMES: Dictionary = {
 	"deep_drilling": "Deep Drilling",
 	"ground_penetrating_scanner": "Ground-Penetrating Scanner",
@@ -162,6 +163,10 @@ static func job_label(row: Dictionary) -> String:
 			return _t("Eating berries")
 		"mine":
 			return _t("Mining ore")
+		"forage":
+			return _t("Harvesting berries")
+		"emergency_forage":
+			return _t("Foraging for a meal")
 		"chop":
 			return _t("Felling a tree")
 		"pickup":
@@ -238,6 +243,12 @@ static func reason_label(reason: String) -> String:
 		return _t("Tree felled")
 	if text.contains("berry eaten") or text.contains("ate berries"):
 		return _t("ate berries")
+	if text.contains("emergency foraging off"):
+		return _t("No food reachable. Emergency foraging is off.")
+	if text.contains("unsafe berry route"):
+		return _t("No safe route to berries")
+	if text.contains("berry harvest failed"):
+		return _t("Cannot place harvested berries")
 	if text.contains("no reachable known food") or text.contains("looking for food"):
 		return _t("no reachable known food")
 	if text.contains("berry stack is empty") or text.contains("berry target is invalid") \

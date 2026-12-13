@@ -463,7 +463,7 @@ func _check_building_sprite(world: Node) -> void:
 	# they are refused.
 	_check("placeable_types_are_the_build_loop",
 		(BuildingTypesScript.placeable_types() as Array)
-		== ["research_bench", "wood_door", "wood_storage", "wood_wall", "wood_workshop"],
+		== ["research_bench", "wood_door", "wood_storage", "wood_storehouse", "wood_wall", "wood_workshop"],
 		str(BuildingTypesScript.placeable_types()))
 	_check("wood_wall_is_placeable", BuildingTypesScript.is_placeable("wood_wall"), "structure")
 	_check("wood_door_is_placeable", BuildingTypesScript.is_placeable("wood_door"), "structure")
@@ -474,6 +474,9 @@ func _check_building_sprite(world: Node) -> void:
 	_check("bench_texture_path", str(view.call("texture_path_for", "research_bench")) == "res://assets/art/buildings/research_bench.png",
 		str(view.call("texture_path_for", "research_bench")))
 	_check("bench_not_fallback_rect", bool(view.call("has_texture", "research_bench")), "no coloured rect")
+	_check("storehouse_keeps_placeholder_until_art_is_approved",
+		not bool(view.call("has_texture", "wood_storehouse")),
+		"no unapproved sprite is assigned to the new building")
 
 	_check("wall_and_door_have_textures",
 		bool(view.call("has_texture", "wood_wall")) and bool(view.call("has_texture", "wood_door")),

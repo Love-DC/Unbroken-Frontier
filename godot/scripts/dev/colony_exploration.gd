@@ -276,6 +276,9 @@ var _failed_targets: Dictionary = {}
 ## persisted: after load every colonist reevaluates food and targets, and no
 ## stale reservation can survive a new process.
 var _food_targets: Dictionary = {}
+var _berry_cursor: Dictionary = {}
+var _food_cursor: Dictionary = {}
+var _berry_overlay := preload("res://scripts/ui/berry_orders.gd").new()
 ## Append-only log of the reasons shown in the HUD. Evidence uses it to prove
 ## *why* a colonist stopped, after the row already moved on to the next job.
 var _note_history: Array = []
@@ -299,6 +302,7 @@ var _load_failed_error: String = ""
 
 
 func _ready() -> void:
+	add_child(_berry_overlay)
 	# Issue #32: restore the saved language before any player-facing text is
 	# built by the HUD. Tests may override it afterwards via PlayerLocale.
 	LocaleScript.apply_startup()
@@ -507,6 +511,9 @@ func _enter_load_failure(error: String) -> void:
 	_work_notes.clear()
 	_ranking_incomplete.clear()
 	_food_targets.clear()
+	_berry_cursor.clear()
+	_food_cursor.clear()
+	_berry_overlay.cancel()
 	_ecology_timer = 0.0
 	_ecology_last_stats = {}
 	if simulation_clock != null:
@@ -604,7 +611,7 @@ func start_new_world(slot: String) -> bool:
 	simulation_clock.call("reset")
 	_player_simulation_speed = 1.0
 	for colonist in _colonists:
-		(colonist as Object).call("cancel_work")
+		(colonist as Object).call("stop")
 	if _streamer != null:
 		if _streamer.has_method("set_simulation_chunks"):
 			_streamer.call("set_simulation_chunks", [])
@@ -662,6 +669,10 @@ func _advance_simulation(delta: float) -> void:
 		"advance", delta * simulation_scale * _player_simulation_speed))
 	for colonist in _colonists:
 		if colonist != null and colonist.has_method("simulate"):
+			if sim_delta > 0.0 and colonist.work_kind == "emergency_forage" \
+					and not safe_forage_cell(colonist.work_tile, colonist.world_tile()):
+				colonist.stop()
+				_release_auto(colonist, "unsafe berry route")
 			colonist.call("simulate", sim_delta)
 	# Work dispatch consumes the same clock value. A paused frame (0.0) neither
 	# assigns new work nor advances the interval, so pausing cannot "bank" passes.
@@ -873,6 +884,10 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	# A slot switch must not leave a walking picker on the previous route.
+	for worker in _colonists:
+		if worker.work_kind in ["forage", "emergency_forage"]:
+			worker.stop()
 	if scheduler != null:
 		scheduler.call("reset")
 	_auto_assignments.clear()
@@ -881,6 +896,9 @@ func _reset_runtime_work_state() -> void:
 	_work_notes.clear()
 	_ranking_incomplete.clear()
 	_food_targets.clear()
+	_berry_cursor.clear()
+	_food_cursor.clear()
+	_berry_overlay.cancel()
 	_ecology_timer = 0.0
 	_ecology_last_stats = {}
 	_failed_targets.clear()
@@ -972,7 +990,7 @@ func _evaluate_rest() -> void:
 		# is already running outranks it too. Neither is interrupted here.
 		if _manual_command_active(c):
 			continue
-		if bool(c.get("has_work_target")) and str(c.get("work_kind")) == "eat":
+		if bool(c.get("has_work_target")) and str(c.get("work_kind")) in ["eat", "emergency_forage"]:
 			continue
 		_start_rest(c)
 
@@ -1031,7 +1049,7 @@ func _tick_food_state(sim_delta: float) -> void:
 		var id: String = str(c.get("stable_id"))
 		if not bool(colony.call("should_seek_food", id)):
 			continue
-		if str(c.get("work_kind")) == "eat":
+		if str(c.get("work_kind")) in ["eat", "emergency_forage"]:
 			continue
 		# Automatic work yields to an urgent need. A player's direct command is
 		# left alone: the existing direct-command contract is unchanged here.
@@ -1072,10 +1090,14 @@ func _food_candidates(colonist: Object, colonist_id: String,
 		FoodConfigScript.MAX_FOOD_CANDIDATES, Callable(self, "_accept_food_stack")) as Array
 	var from_tile: Vector2i = colonist.call("world_tile")
 	var ctx: Dictionary = {"pass": pass_budget, "left": WORK_MAX_PATH_ATTEMPTS, "calls": 0}
-	for entry_v in raw:
-		if out.size() >= FoodConfigScript.MAX_FOOD_CANDIDATES:
-			break
-		var entry: Dictionary = entry_v as Dictionary
+	# A blocked prefix cannot monopolize every meal search. Resume an
+	# unfinished scan before spending any remaining probes on wild bushes.
+	var start: int = mini(int(_food_cursor.get(colonist_id, 0)), maxi(0, raw.size() - 1))
+	for i in range(start, raw.size()):
+		if ctx.left <= 0 or pass_budget.calls >= pass_budget.limit:
+			_food_cursor[colonist_id] = i
+			return scheduler.sort_by_path_cost(out)
+		var entry: Dictionary = raw[i]
 		var tile: Vector2i = entry.get("tile", Vector2i.ZERO)
 		if int(entry.get("count", 0)) < 1:
 			continue
@@ -1085,6 +1107,10 @@ func _food_candidates(colonist: Object, colonist_id: String,
 		var plan: Dictionary = _plan_adjacent(from_tile, tile,
 			FoodConfigScript.FOOD_APPROACH_PROBES, FoodConfigScript.FOOD_PATH_BUDGET, ctx)
 		if not bool(plan.get("ok", false)):
+			if plan.get("exhausted", false) and i > start:
+				# Retry this partially probed pile with a fresh per-worker budget.
+				_food_cursor[colonist_id] = i
+				return scheduler.sort_by_path_cost(out)
 			continue
 		out.append({
 			"key": key,
@@ -1093,11 +1119,189 @@ func _food_candidates(colonist: Object, colonist_id: String,
 			"cost": float(plan.get("cost", 0.0)),
 			"plan": plan,
 		})
+	_food_cursor.erase(colonist_id)
 	return scheduler.call("sort_by_path_cost", out) as Array
 
 
+## Standing harvest orders survive regrowth. A mark never authorizes a live
+## plant read behind fog, including during a drag or on a newly loaded save.
+func cancel_berry_order() -> void:
+	_berry_overlay.cancel()
+
+
+func begin_berry_order(erase: bool) -> void:
+	_berry_overlay.begin(erase)
+
+
+func mark_berry_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
+	if _load_failed or work_settings == null or fog == null:
+		return 0
+	var rect := Rect2i(a.min(b), (a - b).abs() + Vector2i.ONE)
+	var marks: Dictionary = work_settings.berry_marks
+	var changed := 0
+	if erase:
+		for tile in marks.keys():
+			if rect.has_point(tile):
+				marks.erase(tile)
+				changed += 1
+				var owner: String = scheduler.owner_of(_berry_key(tile))
+				if owner != "":
+					_stop_job_for(owner, WorkSettings.JOB_FORAGING)
+	else:
+		for visible_key in fog.state.visible_keys():
+			var tile := ExplorationScript.tile_from_key(visible_key)
+			if rect.has_point(tile) and not marks.has(tile) and not _berry_info(tile).is_empty():
+				marks[tile] = true
+				changed += 1
+	if changed > 0:
+		work_settings.modified = true
+		_berry_overlay.queue_redraw()
+	return changed
+
+
+func set_emergency_foraging(enabled: bool) -> void:
+	if work_settings == null or _load_failed or work_settings.emergency_foraging == enabled:
+		return
+	work_settings.emergency_foraging = enabled
+	work_settings.modified = true
+	if not enabled:
+		for id in _auto_assignments.keys():
+			_stop_job_for(id, "emergency_forage")
+
+
+func _berry_key(tile: Vector2i) -> String:
+	return "forage:%d,%d" % [tile.x, tile.y]
+
+
+func _berry_info(tile: Vector2i) -> Dictionary:
+	if fog == null or not fog.state.is_visible(tile):
+		return {}
+	var info := plant_info(tile)
+	if not info.get("available", false) or info.corrupted or info.species != PlantTypesScript.BERRY_BUSH:
+		return {}
+	return info
+
+
+func _berry_candidates() -> Array:
+	var out: Array = []
+	if fog == null or work_settings.berry_marks.is_empty():
+		return out
+	for visible_key in fog.state.visible_keys():
+		var tile := ExplorationScript.tile_from_key(visible_key)
+		if not work_settings.berry_marks.has(tile) or not _berry_info(tile).get("mature", false):
+			continue
+		var key := _berry_key(tile)
+		if scheduler.owner_of(key) == "":
+			out.append({"key": key, "job": WorkSettings.JOB_FORAGING, "tile": tile})
+	return out
+
+
+## Only an active, currently visible cell inside this worker's sight is safe.
+## Unknown terrain, suspended chunks and corrupt cells all fail closed.
+func safe_forage_cell(tile: Vector2i, origin: Vector2i) -> bool:
+	if fog == null or not work_settings.emergency_foraging \
+			or origin.distance_squared_to(tile) > fog.vision_radius * fog.vision_radius \
+			or not fog.state.is_visible(tile):
+		return false
+	var info := plant_info(tile)
+	return info.get("available", false) and not info.get("corrupted", true)
+
+
+## A restricted view of the shared walkability service, used only by rescue
+## searches. A* applies this predicate to both diagonal guards as well.
+class SafeForageWalk extends RefCounted:
+	var world: Node
+	var origin: Vector2i
+
+	func begin_query() -> void:
+		world.walkability.begin_query()
+
+	func end_query() -> void:
+		world.walkability.end_query()
+
+	func check(tile: Vector2i) -> Dictionary:
+		if not world.safe_forage_cell(tile, origin):
+			return {"available": true, "walkable": false, "reason": "unsafe berry route"}
+		return world.tile_walkability(tile)
+
+
+func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, remaining: int) -> bool:
+	if not work_settings.emergency_foraging or fog == null or remaining <= 0 \
+			or pass_budget.calls >= pass_budget.limit or _food_cursor.has(id):
+		return false
+	var origin: Vector2i = worker.world_tile()
+	var radius: int = fog.vision_radius
+	var targets: Array[Vector2i] = []
+	for y in range(-radius, radius + 1):
+		for x in range(-radius, radius + 1):
+			if x * x + y * y > radius * radius:
+				continue
+			var tile := origin + Vector2i(x, y)
+			if _berry_info(tile).get("biomass", 0.0) >= 1.0 and scheduler.owner_of(_berry_key(tile)) == "":
+				targets.append(tile)
+	if targets.is_empty():
+		return false
+	targets.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := origin.distance_squared_to(a)
+		var db := origin.distance_squared_to(b)
+		return da < db or (da == db and a < b))
+	var restricted := SafeForageWalk.new()
+	restricted.world = self
+	restricted.origin = origin
+	var nav := NavigationServiceScript.new()
+	nav.configure(restricted)
+	var ctx := {"pass": pass_budget, "left": remaining, "calls": 0, "nav": nav}
+	var best: Dictionary = {}
+	# Rotate past unreachable bushes instead of testing the same prefix forever.
+	var start: int = int(_berry_cursor.get(id, 0)) % targets.size()
+	for i in targets.size():
+		if ctx.left <= 0 or pass_budget.calls >= pass_budget.limit:
+			_berry_cursor[id] = start + i
+			break
+		var tile := targets[(start + i) % targets.size()]
+		var plan := _plan_adjacent(origin, tile, FoodConfigScript.FOOD_APPROACH_PROBES,
+			FoodConfigScript.FOOD_PATH_BUDGET, ctx)
+		if plan.ok and (best.is_empty() or plan.cost < best.cost):
+			best = {"key": _berry_key(tile), "job": "emergency_forage", "tile": tile,
+				"cost": plan.cost, "plan": plan}
+	if best.is_empty():
+		return false
+	_berry_cursor.erase(id)
+	return _assign_work(worker, id, best)
+
+
+func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
+	var id: String = worker.stable_id
+	var emergency: bool = worker.work_kind == "emergency_forage"
+	var here: Vector2i = worker.world_tile()
+	var key := _berry_key(tile)
+	fog.refresh_visible()
+	var info := _berry_info(tile)
+	var permitted: bool = (safe_forage_cell(here, here) and safe_forage_cell(tile, here)
+		and colony.should_seek_food(id)) if emergency else (work_settings.berry_marks.has(tile)
+		and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0 and info.get("mature", false))
+	if not permitted or not _is_adjacent_to(here, tile) or _auto_key_of(worker) != key \
+			or scheduler.owner_of(key) != id or info.get("biomass", 0.0) < 1.0:
+		_fail_work_target(worker, "berry target is invalid", false)
+		return
+	# Preserve fractional growth. Emergency pickers take one real serving.
+	var amount := 1.0 if emergency else floorf(info.biomass)
+	var result := harvest_plant(tile, amount)
+	if not result.get("items_committed", false):
+		_fail_work_target(worker, "berry harvest failed", false)
+		return
+	fog.refresh_visible()
+	worker.cancel_work()
+	_release_auto(worker)
+	if emergency:
+		# Still adjacent. Reserve the actual pile for the ordinary eating cycle,
+		# so interruption leaves the picked berry on the ground.
+		_assign_food(worker, id, {"key": _food_target_key(tile), "tile": tile,
+			"plan": {"ok": true, "goal": here, "path": [here]}})
+
+
 func _dispatch_food() -> void:
-	if _load_failed or scheduler == null or colony == null:
+	if _load_failed or scheduler == null or colony == null or not duplicate_stable_ids().is_empty():
 		return
 	var pass_budget: Dictionary = {"calls": 0, "limit": WORK_DISPATCH_PATH_BUDGET}
 	for id in _dispatch_order(_stable_ids()):
@@ -1109,6 +1313,7 @@ func _dispatch_food() -> void:
 			continue
 		if not bool(colony.call("should_seek_food", colonist_id)):
 			continue
+		var before: int = pass_budget.calls
 		var candidates: Array = _food_candidates(colonist, colonist_id, pass_budget)
 		var assigned: bool = false
 		# Food outranks rest (SDD-07 §7). Assigning the walk is what ends a rest:
@@ -1120,10 +1325,19 @@ func _dispatch_food() -> void:
 			if _assign_food(colonist, colonist_id, sample_v as Dictionary):
 				assigned = true
 				break
+		if assigned:
+			_food_cursor.erase(colonist_id)
+		else:
+			var remaining: int = WORK_MAX_PATH_ATTEMPTS - (pass_budget.calls - before)
+			assigned = _try_emergency_forage(colonist, colonist_id, pass_budget, remaining)
+		if not assigned and _food_cursor.has(colonist_id):
+			_note(colonist_id, "looking for food")
+			continue
 		if not assigned:
 			# No fallback item is generated, and no abstract stock is consulted.
 			# A resting colonist keeps resting and keeps showing this reason.
-			_note(colonist_id, "no reachable known food")
+			_note(colonist_id, "no reachable known food" if work_settings.emergency_foraging
+				else "no reachable known food: emergency foraging off")
 
 
 func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> bool:
@@ -1480,7 +1694,12 @@ func _dispatch_pass() -> void:
 			continue
 		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
 			continue
+		# A hungry worker without a safe meal would otherwise start and drop
+		# an ordinary job every dispatch, losing the no-food explanation.
+		if colony.should_seek_food(str(id)):
+			continue
 		var priorities: Dictionary = {
+			WorkSettings.JOB_FORAGING: work_settings.job_priority(str(id), WorkSettings.JOB_FORAGING),
 			WorkSettings.JOB_MINING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_MINING)),
 			WorkSettings.JOB_RESEARCH: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_RESEARCH)),
 			WorkSettings.JOB_CHOPPING: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CHOPPING)),
@@ -1488,7 +1707,8 @@ func _dispatch_pass() -> void:
 			WorkSettings.JOB_CONSTRUCTION: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CONSTRUCTION)),
 			WorkSettings.JOB_PRODUCTION: int(work_settings.call("job_priority", str(id), WorkSettings.JOB_PRODUCTION)),
 		}
-		if int(priorities[WorkSettings.JOB_MINING]) <= 0 \
+		if int(priorities[WorkSettings.JOB_FORAGING]) <= 0 \
+				and int(priorities[WorkSettings.JOB_MINING]) <= 0 \
 				and int(priorities[WorkSettings.JOB_RESEARCH]) <= 0 \
 				and int(priorities[WorkSettings.JOB_CHOPPING]) <= 0 \
 				and int(priorities[WorkSettings.JOB_HAULING]) <= 0 \
@@ -1632,7 +1852,7 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	var plan: Dictionary = {}
 	var job: String = str(candidate.get("job", ""))
 	var work_kind: String = str(candidate.get("work_kind", ""))
-	if job == WorkSettings.JOB_MINING or job == WorkSettings.JOB_CHOPPING \
+	if job in [WorkSettings.JOB_MINING, WorkSettings.JOB_CHOPPING, WorkSettings.JOB_FORAGING] \
 			or work_kind == "pickup" or work_kind == "build":
 		var blocked: Dictionary = {}
 		if work_kind == "build":
@@ -1686,6 +1906,7 @@ func _work_candidates(ids: Array) -> Array:
 	var any_mining: bool = false
 	var any_research: bool = false
 	var any_chopping: bool = false
+	var any_foraging: bool = false
 	var any_hauling: bool = false
 	var any_construction: bool = false
 	var any_production: bool = false
@@ -1696,6 +1917,8 @@ func _work_candidates(ids: Array) -> Array:
 			any_research = true
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CHOPPING)) > 0:
 			any_chopping = true
+		if work_settings.job_priority(str(id), WorkSettings.JOB_FORAGING) > 0:
+			any_foraging = true
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_HAULING)) > 0:
 			any_hauling = true
 		if int(work_settings.call("job_priority", str(id), WorkSettings.JOB_CONSTRUCTION)) > 0:
@@ -1707,6 +1930,8 @@ func _work_candidates(ids: Array) -> Array:
 		out.append_array(_mining_candidates())
 	if any_research:
 		out.append_array(_research_candidates())
+	if any_foraging:
+		out.append_array(_berry_candidates())
 	if any_chopping:
 		out.append_array(_tree_candidates())
 	if any_hauling:
@@ -1769,10 +1994,13 @@ func _haul_candidates(ids: Array) -> Array:
 		return out
 	if not _streamer.has_method("find_ground_stack"):
 		return out
-	# Blueprint candidates are emitted first and unchanged. Storage candidates
-	# are appended through the same provider boundary, so a build-material trip
-	# can never be displaced by a storage job the player did not ask for.
+	# Blueprint candidates are emitted first. Storage candidates are
+	# appended later, with only their selected physical sources protected.
 	var sites: Array = blueprint_ids()
+	# Reserve only the physical sources selected by an available blueprint haul.
+	# Other stacks of the same item type remain eligible for ordinary storage.
+	var blueprint_reserved_tiles: Dictionary = {}
+	var blueprint_reserved_carriers: Dictionary = {}
 	for site_v in sites:
 		if out.size() >= MAX_HAUL_CANDIDATES:
 			return out
@@ -1795,7 +2023,9 @@ func _haul_candidates(ids: Array) -> Array:
 				if int(_failed_targets.get(deliver_key, 0)) >= MAX_TARGET_FAILURES:
 					continue
 				if str(scheduler.call("owner_of", deliver_key)) != "":
+					blueprint_reserved_carriers[carrier] = true
 					continue
+				blueprint_reserved_carriers[carrier] = true
 				out.append({
 					"key": deliver_key,
 					"job": WorkSettings.JOB_HAULING,
@@ -1809,15 +2039,23 @@ func _haul_candidates(ids: Array) -> Array:
 			var pickup_key: String = "haul:%s:pickup:%s" % [site, item]
 			if int(_failed_targets.get(pickup_key, 0)) >= MAX_TARGET_FAILURES:
 				continue
-			if str(scheduler.call("owner_of", pickup_key)) != "":
-				continue
 			if _carrier_exists_for(ids, item):
 				# Somebody can already deliver this site's item; buying a second
 				# trip would only overfill the blueprint and leave logs stranded.
 				continue
+			var reserved_for_item: Array = blueprint_reserved_tiles.get(item, []) as Array
 			var center: Vector2i = interact
-			var stack: Dictionary = _streamer.call("find_ground_stack", item, center, HAUL_SEARCH_CHUNK_RADIUS)
+			var stack: Dictionary = _streamer.call("find_ground_stack",
+				item, center, HAUL_SEARCH_CHUNK_RADIUS, reserved_for_item)
 			if stack.is_empty():
+				continue
+			var stack_tile: Vector2i = stack.get("tile", interact) as Vector2i
+			if not blueprint_reserved_tiles.has(item):
+				blueprint_reserved_tiles[item] = []
+			reserved_for_item = blueprint_reserved_tiles[item] as Array
+			if not reserved_for_item.has(stack_tile):
+				reserved_for_item.append(stack_tile)
+			if str(scheduler.call("owner_of", pickup_key)) != "":
 				continue
 			out.append({
 				"key": pickup_key,
@@ -1832,6 +2070,9 @@ func _haul_candidates(ids: Array) -> Array:
 	# candidate here is only "worth walking to", never a reservation of space.
 	if not colony.has_method("storage_ids"):
 		return out
+	# Storage receives all surplus resources. Only the exact ground stacks and
+	# carriers already selected by blueprint work above are protected from a
+	# competing deposit candidate; unrelated same-type items stay available.
 	for storage_v in colony.call("storage_ids"):
 		if out.size() >= MAX_HAUL_CANDIDATES:
 			return out
@@ -1848,6 +2089,8 @@ func _haul_candidates(ids: Array) -> Array:
 				var carrier: String = str(id_v)
 				var cargo: Dictionary = colony.call("cargo_of", carrier)
 				if cargo.is_empty() or str(cargo.get("item_type_id", "")) != item:
+					continue
+				if blueprint_reserved_carriers.has(carrier):
 					continue
 				var key: String = "haulstore:%s:deliver:%s" % [storage, carrier]
 				if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES:
@@ -1870,8 +2113,9 @@ func _haul_candidates(ids: Array) -> Array:
 				continue
 			if _carrier_exists_for(ids, item):
 				continue
+			var excluded_tiles: Array = blueprint_reserved_tiles.get(item, []) as Array
 			var stack: Dictionary = _streamer.call("find_ground_stack", item,
-				interact, HAUL_SEARCH_CHUNK_RADIUS)
+				interact, HAUL_SEARCH_CHUNK_RADIUS, excluded_tiles)
 			if stack.is_empty():
 				continue
 			out.append({
@@ -2323,6 +2567,10 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 	if job == WorkSettings.JOB_MINING:
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
 			"mine", target_tile, "", "", WORK_PATH_BUDGET, "auto"))
+	elif job in [WorkSettings.JOB_FORAGING, "emergency_forage"]:
+		var kind := "forage" if job == WorkSettings.JOB_FORAGING else "emergency_forage"
+		ok = colonist.command_work_path(plan.path, final_pos, approach, kind, target_tile,
+			"", "", WORK_PATH_BUDGET, "auto")
 	elif job == WorkSettings.JOB_CHOPPING:
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
 			"chop", target_tile, "", "", WORK_PATH_BUDGET, "auto"))
@@ -2471,6 +2719,8 @@ func _budgeted_find_path(from_tile: Vector2i, goal_tile: Vector2i, budget: int,
 	ctx["calls"] = int(ctx["calls"]) + 1
 	pass_budget["calls"] = int(pass_budget["calls"]) + 1
 	_last_pass_path_calls += 1
+	if ctx.has("nav"):
+		return ctx.nav.find_path(from_tile, goal_tile, budget)
 	return find_path(from_tile, goal_tile, budget)
 
 
@@ -2545,7 +2795,7 @@ func _enforce_policy_of(colonist_id: String) -> void:
 	if assignment == null:
 		return
 	var job: String = str((assignment as Dictionary).get("job", ""))
-	if job == "":
+	if job in ["", "eat", "emergency_forage"]:
 		return
 	if int(work_settings.call("job_priority", colonist_id, job)) > 0:
 		return
@@ -2772,6 +3022,7 @@ func work_report() -> Array:
 			"progress": float(c.call("work_progress_fraction")),
 			"mining": int(work_settings.call("job_priority", id, WorkSettings.JOB_MINING)) if work_settings != null else 0,
 			"research": int(work_settings.call("job_priority", id, WorkSettings.JOB_RESEARCH)) if work_settings != null else 0,
+			"foraging": work_settings.job_priority(id, WorkSettings.JOB_FORAGING) if work_settings != null else 0,
 			"chopping": int(work_settings.call("job_priority", id, WorkSettings.JOB_CHOPPING)) if work_settings != null else 0,
 			"hauling": int(work_settings.call("job_priority", id, WorkSettings.JOB_HAULING)) if work_settings != null else 0,
 			"construction": int(work_settings.call("job_priority", id, WorkSettings.JOB_CONSTRUCTION)) if work_settings != null else 0,
@@ -3082,6 +3333,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _berry_overlay.handle_event(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey:
 		# Prototype build/research hotkeys (see docs): B opens the Architect menu
 		# (MVP-03-A), X demolish, R research the next available node at the hovered
@@ -3709,11 +3963,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				notes.append("That bench is not finished yet")
 			elif colony != null and (colony.call("available_research") as Array).is_empty():
 				notes.append("No research is available right now")
-		if building_id != "" and str(building.get("type", "")) \
-				== BuildingTypesScript.TYPE_WOOD_STORAGE:
-			if colony != null and bool(colony.call("is_complete", building_id)) \
+		if building_id != "" and colony != null \
+				and bool(colony.call("is_storage_building", building_id)):
+			if bool(colony.call("is_complete", building_id)) \
 					and int(colony.call("storage_total", building_id)) > 0:
-				actions.append({"id": "retrieve", "label": "Retrieve 1 log",
+				actions.append({"id": "retrieve", "label": "Retrieve 1 item",
 					"building_id": building_id})
 			elif actor_id == "":
 				notes.append("no colonist selected")
@@ -3824,6 +4078,9 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		return
 	if str(colonist.get("work_kind")) == "research":
 		_apply_research_cycle(colonist, tile)
+		return
+	if str(colonist.get("work_kind")) in ["forage", "emergency_forage"]:
+		_apply_forage_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "chop":
 		_apply_chopping_cycle(colonist, tile)
@@ -4005,6 +4262,7 @@ func clear_architect_cursor() -> void:
 
 ## Opens / closes the build menu. B is the player-facing way in.
 func toggle_architect() -> void:
+	_berry_overlay.cancel()
 	if architect == null:
 		return
 	architect.call("toggle_menu")
@@ -4641,7 +4899,7 @@ func load_slot(slot: String) -> Dictionary:
 		return result
 	_apply_saved_world_time(restored_time)
 	for colonist in _colonists:
-		(colonist as Object).call("cancel_work")
+		(colonist as Object).call("stop")
 	_reset_runtime_work_state()
 	_sync_cargo_visuals()
 	if _streamer != null:

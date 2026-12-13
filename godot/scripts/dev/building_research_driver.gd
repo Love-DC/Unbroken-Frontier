@@ -143,18 +143,19 @@ func _run_registry_checks() -> void:
 	var placeable: Array = BuildingTypesScript.placeable_types()
 	# MVP-03-A adds the two structural pieces next to the bench. Asserting the exact
 	# sorted list (not "contains") keeps a future type from slipping in unnoticed.
-	# MVP-05-A adds the first storage container, MVP-05-B the workshop.
+	# MVP-05-A adds the first storage container, MVP-05-B the workshop,
+	# and MVP-05-C the plank-built storehouse.
 	_check("registry_placeable_list",
 		placeable == [BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_WOOD_DOOR,
-			BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_WALL,
-			BuildingTypesScript.TYPE_WOOD_WORKSHOP],
+			BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE,
+			BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_WORKSHOP],
 		str(placeable))
 	_check("registry_categories",
 		BuildingTypesScript.CATEGORIES == ["structure", "function"]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE) == [BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_WALL]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_FUNCTION) \
 			== [BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_WOOD_STORAGE,
-				BuildingTypesScript.TYPE_WOOD_WORKSHOP]
+				BuildingTypesScript.TYPE_WOOD_STOREHOUSE, BuildingTypesScript.TYPE_WOOD_WORKSHOP]
 		and BuildingTypesScript.types_in_category("nonsense").is_empty(),
 		"structure=%s function=%s" % [
 			str(BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE)),
@@ -168,6 +169,9 @@ func _run_registry_checks() -> void:
 		and int(BuildingTypesScript.build_materials(BuildingTypesScript.TYPE_WOOD_DOOR).get("wood.log", 0)) == 3
 		and int(BuildingTypesScript.build_materials(BuildingTypesScript.TYPE_RESEARCH_BENCH).get("wood.log", 0)) == 6
 		and int(BuildingTypesScript.build_materials(BuildingTypesScript.TYPE_WOOD_STORAGE).get("wood.log", 0)) == 4
+		and int(BuildingTypesScript.build_materials(BuildingTypesScript.TYPE_WOOD_STOREHOUSE).get("wood.plank", 0)) == 4
+		and BuildingTypesScript.footprint(BuildingTypesScript.TYPE_WOOD_STOREHOUSE) == Vector2i(2, 1)
+		and BuildingTypesScript.storage_capacity(BuildingTypesScript.TYPE_WOOD_STOREHOUSE) == 200
 		and BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_WOOD_WALL) > 0.0
 		and BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_RESEARCH_BENCH) > BuildingTypesScript.build_seconds(BuildingTypesScript.TYPE_WOOD_WALL),
 		"wall 2, door 3, bench 6")
@@ -624,10 +628,12 @@ func _run_architect_checks() -> void:
 	var function_rows: Array = (_controller.call("architect_status") as Dictionary).get("rows", [])
 	_check("arch_menu_switches_category",
 		switched == "function"
-		and function_rows.size() == 3
+		and function_rows.size() == 4
 		and str((function_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH
 		and str((function_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STORAGE
-		and str((function_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP,
+		and str((function_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STOREHOUSE
+		and str((function_rows[2] as Dictionary).get("cost", "")).contains("4 plank")
+		and str((function_rows[3] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP,
 		"%s rows=%s" % [switched, str(function_rows)])
 	# Back to Structure so the screenshot and the next choice match what a player
 	# sees when they open the menu for the first time.

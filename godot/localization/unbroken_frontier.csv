@@ -1,4 +1,4 @@
-﻿keys,en,zh_CN,zh_TW,fr
+keys,en,zh_CN,zh_TW,fr
 %d %s,%d %s,%d %s,%d %s,%d %s
 %d %s   %d %s,%d %s   %d %s,%d %s   %d %s,%d %s   %d %s,%d %s   %d %s
 %d/%d %s,%d/%d %s,%d/%d %s,%d/%d %s,%d/%d %s
@@ -254,7 +254,8 @@ LMB: inspect object / select a colonist,LMB: inspect object / select a colonist,
 RMB: open context actions on objects; right click open ground to move,RMB: open context actions on objects; right click open ground to move,右键：在对象上打开上下文操作；右键空地移动,右鍵：在物件上開啟上下文操作；右鍵空地移動,LMB : actions contextuelles sur les objets ; clic droit sur le sol pour se déplacer
 Right click visible ore and choose Mine from the menu. Trees are felled automatically by the chopping job.,Right click visible ore and choose Mine from the menu. Trees are felled automatically by the chopping job.,右键可见矿脉并从菜单选择采矿。树木由伐木工作自动处理。,右鍵可見礦脈並從選單選擇採礦。樹木由伐木工作自動處理。,Clic droit sur un minerai visible et choisissez Extraire dans le menu. Les arbres sont abattus automatiquement par le travail de bûcheronnage.
 Wood Storage,Wood Storage,木材仓库,木材倉庫,Entrepôt de bois
-Retrieve 1 log,Retrieve 1 log,取出 1 个木料,取出 1 個木料,Récupérer 1 bûche
+Wood Storehouse,Wood Storehouse,木材库房,木材庫房,Entrepôt à bois
+Retrieve 1 item,Retrieve 1 item,取出 1 件物品,取出 1 件物品,Récupérer 1 objet
 LOCAL STORAGE,LOCAL STORAGE,本地仓储,本地倉儲,STOCKAGE LOCAL
 %d/%d stored  %d free,%d/%d stored  %d free,%d/%d 已存  剩余 %d,%d/%d 已存  剩餘 %d,%d/%d stockés  %d libres
 Taking from %s,Taking from %s,正在从 %s 取货,正在從 %s 取貨,Prélèvement dans %s
@@ -312,3 +313,17 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Architect menu: %s pick   Tab category   Enter choose   %s/Esc close","Architect menu: %s pick   Tab category   Enter choose   %s/Esc close","建筑菜单：用 %s 选择，Tab 切换类别，Enter 确认，%s / Esc 关闭","建築選單：用 %s 選擇，Tab 切換類別，Enter 確認，%s / Esc 關閉","Menu Architecte : %s pour choisir, Tab pour changer de catégorie, Entrée pour valider, %s / Échap pour fermer"
 "LMB: place   RMB/Esc: back   %s: close","LMB: place   RMB/Esc: back   %s: close","左键放置   右键 / Esc 返回   %s 关闭","左鍵放置   右鍵 / Esc 返回   %s 關閉","Clic gauche : placer   Clic droit / Échap : retour   %s : fermer"
 "%s: colonist roster","%s: colonist roster","%s：殖民者名册","%s：殖民者名冊","%s : liste des colons"
+"foraging","foraging","采集浆果","採集漿果","Cueillette"
+"foraging %d","foraging %d","采集 %d","採集 %d","Cueillette %d"
+"Harvesting berries","Harvesting berries","采摘浆果","採摘漿果","Récolte de baies"
+"Foraging for a meal","Foraging for a meal","紧急采果充饥","緊急採果充飢","Cueillette de secours"
+"Drag to unmark bushes. Right click to cancel.","Drag to unmark bushes. Right click to cancel.","拖框取消采收标记，右键退出","拖框取消採收標記，右鍵退出","Glisser pour retirer les marques. Clic droit pour annuler."
+"Drag to mark berry bushes. Right click to cancel.","Drag to mark berry bushes. Right click to cancel.","拖框标记浆果灌木，右键退出","拖框標記漿果灌木，右鍵退出","Glisser pour marquer les buissons. Clic droit pour annuler."
+"Bushes unmarked: %d","Bushes unmarked: %d","已取消标记 %d 丛","已取消標記 %d 叢","Marques retirées : %d"
+"Bushes marked: %d","Bushes marked: %d","已标记采收 %d 丛","已標記採收 %d 叢","Buissons marqués : %d"
+"G: mark berry bushes   Shift+G: unmark","G: mark berry bushes   Shift+G: unmark","G 框选采收浆果   Shift+G 取消标记","G 框選採收漿果   Shift+G 取消標記","G : marquer les baies   Maj+G : retirer"
+"Y: emergency foraging ON","Y: emergency foraging ON","Y 紧急采果自救：允许","Y 緊急採果自救：允許","Y : cueillette de secours autorisée"
+"Y: emergency foraging OFF","Y: emergency foraging OFF","Y 紧急采果自救：禁止","Y 緊急採果自救：禁止","Y : cueillette de secours interdite"
+"No food reachable. Emergency foraging is off.","No food reachable. Emergency foraging is off.","无可达食物，已禁止紧急采果","無可達食物，已禁止緊急採果","Aucune nourriture accessible. Cueillette de secours interdite."
+"No safe route to berries","No safe route to berries","没有安全的采果路线","沒有安全的採果路線","Aucun chemin sûr vers les baies"
+"Cannot place harvested berries","Cannot place harvested berries","采收失败，无法放置浆果","採收失敗，無法放置漿果","Impossible de déposer les baies"
