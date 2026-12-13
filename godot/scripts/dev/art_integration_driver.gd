@@ -96,6 +96,25 @@ func _spawn_proxy() -> void:
 
 func _run_unit() -> void:
 	await get_tree().process_frame
+	var menu_scene: PackedScene = load(MAIN_MENU_PATH) as PackedScene
+	_check("menu_scene_loads", menu_scene != null, MAIN_MENU_PATH)
+	if menu_scene != null:
+		var menu_root: Node = menu_scene.instantiate()
+		var menu_art: TextureRect = menu_root.get_node_or_null("FrontierIllustration") as TextureRect
+		var menu_container: Control = menu_root.get_node_or_null("MenuContainer") as Control
+		_check("menu_frontier_backdrop_imported",
+			menu_art != null and menu_art.texture != null
+			and menu_art.texture.get_width() == 1600 and menu_art.texture.get_height() == 900,
+			"texture=%s" % str(menu_art.texture.resource_path) if menu_art != null and menu_art.texture != null else "missing")
+		_check("menu_art_sits_behind_controls",
+			menu_art != null and menu_container != null and menu_art.z_index < menu_container.z_index,
+			"art=%d menu=%d" % [menu_art.z_index, menu_container.z_index]
+			if menu_art != null and menu_container != null else "missing layer")
+		_check("menu_column_leaves_art_visible",
+			menu_container != null and menu_container.anchor_right <= 0.6,
+			"right anchor=%.2f" % menu_container.anchor_right if menu_container != null else "missing")
+		menu_root.free()
+
 	var tex: Texture2D = ChunkViewScript.TERRAIN_ATLAS
 	_check("atlas_path", tex != null and tex.resource_path == ATLAS_PATH, ATLAS_PATH)
 	var img: Image = tex.get_image()
