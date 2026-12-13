@@ -11,6 +11,7 @@ func _initialize() -> void:
 	_check_empty_input()
 	_check_metadata_defaults()
 	_check_invalid_records()
+	_check_strict_record_validation()
 	_check_four_direction_network()
 	_check_isolated_network()
 	_check_capacity_boundary()
@@ -82,6 +83,56 @@ func _check_invalid_records() -> void:
 	var invalid_footprint: Dictionary = _record("invalid-footprint", "basic_generator", 0, 0, 2)
 	invalid_footprint["footprint_width"] = 0
 	_check("invalid_footprint_rejected", not bool(PowerGridScript.evaluate_records([invalid_footprint]).get("ok", true)))
+
+
+func _check_strict_record_validation() -> void:
+	_check("non_string_building_id_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": 123, "type": "wood_door", "x": 0, "y": 0},
+	]).get("ok", true)))
+	_check("non_string_building_type_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "bad-type", "type": 123, "x": 0, "y": 0},
+	]).get("ok", true)))
+	_check("missing_x_coordinate_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "missing-x", "type": "wood_door", "y": 0},
+	]).get("ok", true)))
+	_check("missing_y_coordinate_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "missing-y", "type": "wood_door", "x": 0},
+	]).get("ok", true)))
+	_check("fractional_coordinate_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "fractional", "type": "wood_door", "x": 0.5, "y": 0},
+	]).get("ok", true)))
+	_check("boolean_coordinate_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "boolean-coordinate", "type": "wood_door", "x": 0, "y": true},
+	]).get("ok", true)))
+	_check("string_power_supply_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "string-supply", "type": "basic_generator", "x": 0, "y": 0, "power_supply": "12"},
+	]).get("ok", true)))
+	_check("fractional_power_demand_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "fractional-demand", "type": "underground_scanner", "x": 0, "y": 0, "power_demand": 1.5},
+	]).get("ok", true)))
+	_check("string_conduit_flag_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "string-conduit", "type": "power_conduit", "x": 0, "y": 0, "conduit": "true"},
+	]).get("ok", true)))
+	_check("partial_footprint_width_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "partial-width", "type": "power_conduit", "x": 0, "y": 0, "footprint_width": 1},
+	]).get("ok", true)))
+	_check("partial_footprint_height_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "partial-height", "type": "power_conduit", "x": 0, "y": 0, "footprint_height": 1},
+	]).get("ok", true)))
+	_check("non_integer_footprint_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "fractional-footprint", "type": "power_conduit", "x": 0, "y": 0,
+			"footprint_width": 1.5, "footprint_height": 1},
+	]).get("ok", true)))
+	_check("blueprint_duplicate_id_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "duplicate-blueprint", "type": "power_conduit", "x": 0, "y": 0,
+			"state": "blueprint", "footprint_width": 1, "footprint_height": 1},
+		{"id": "duplicate-blueprint", "type": "basic_generator", "x": 5, "y": 0,
+			"footprint_width": 1, "footprint_height": 1},
+	]).get("ok", true)))
+	_check("blueprint_with_invalid_coordinates_rejected", not bool(PowerGridScript.evaluate_records([
+		{"id": "bad-blueprint", "type": "power_conduit", "x": "0", "y": 0,
+			"state": "blueprint", "footprint_width": 1, "footprint_height": 1},
+	]).get("ok", true)))
 
 
 func _check_four_direction_network() -> void:
