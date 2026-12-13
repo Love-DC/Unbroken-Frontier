@@ -1066,6 +1066,7 @@ func _test_persistence() -> void:
 	legacy.erase("storage")
 	legacy.erase("production")
 	legacy.erase("health")
+	legacy.erase("scanner_states")
 	var migrated: Object = ColonyStateScript.new()
 	_check("legacy_colony_deserializes", bool(migrated.call("deserialize", legacy)),
 		str(migrated.get("last_error")))
@@ -1390,6 +1391,7 @@ func _write_fixtures() -> void:
 	legacy_colony.erase("storage")
 	legacy_colony.erase("production")
 	legacy_colony.erase("health")
+	legacy_colony.erase("scanner_states")
 	legacy["colony_state"] = legacy_colony
 	written = _write_raw_slot(SLOT_LEGACY, legacy) and written
 	var broken: Dictionary = source.duplicate(true)
