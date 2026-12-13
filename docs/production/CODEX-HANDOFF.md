@@ -6,7 +6,7 @@
 
 - GitHub 仓库：Love-DC/Unbroken-Frontier
 - `main` SHA：`d6147292f062e64ee728dcc53a05799819e3bd6c`（本地 `origin/main` 与远端 `refs/heads/main` 一致）
-- 本次工作分支：`codex/handoff-and-survival-gap`，基于上述 main；截至本交接更新尚无本分支提交或 PR。
+- 交接文档分支：`codex/handoff-and-survival-gap`，开放草稿 PR #95；最近交接更新提交 `e6b8baf5fc28fd200bbd2aefe31d3440ba6995c9`。\n- 代码修复分支：`codex/fix-rest-hud-localization`，开放草稿 PR #96；详情见本文件追加状态。
 - 主线最新提交：`feat(input): make player controls remappable (UX-02C)`。
 
 ## 已完成的游戏成果（主线已有）
@@ -28,7 +28,7 @@
 ## 测试结果
 
 - 本次实际执行：`git fetch origin`、`git ls-remote origin refs/heads/main`；远端 main 与本地记录一致，SHA 为 `d6147292f062e64ee728dcc53a05799819e3bd6c`。
-- 本次未运行 Godot 自动化或 GUI 测试。当前 shell 未发现可用的 Godot 可执行文件（`where.exe godot` 无结果；常见安装路径也不存在）。
+- 本次已在 D 盘工具目录找到 Godot 4.7.2 并执行导入及 rest 专项场景；详细命令和结果见下方追加状态。
 - 项目已有 headless 专项场景，例如 `godot/scenes/dev/autonomous_work_test.tscn`、`food_loop_test.tscn`、`rest_loop_test.tscn`、`storage_test.tscn`、`production_test.tscn`、`fauna_ecology_test.tscn`；运行方法参考 `docs/technical/evidence/issue-16/RUN_HEAD.md` 和相关技术证据。
 - GUI 闭环与 Godot 实机运行未在本次环境验证，不得视作通过。
 
@@ -54,3 +54,4 @@
 - 导入资源后运行 `--headless --path godot res://scenes/dev/rest_loop_test.tscn`：`total=83 failed=2`。本地化三项已通过；两项初始精力断言因测试在等待区块激活时模拟继续推进，读到约 99.9989 而非 100。没有改测试或宣称该专项全绿；是否需要修复测试时序应单独审查。
 - 未运行 GUI/实机闭环。
 - PR #96 是本次唯一新增的代码工作；没有合并。其他开放 PR 状态未全面审计。
+
