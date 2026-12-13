@@ -224,6 +224,7 @@ func _v1_payload(extra_cargo: bool = false) -> Dictionary:
 	base.erase("storage")
 	base.erase("production")
 	base.erase("health")
+	base.erase("scanner_states")
 	if extra_cargo:
 		base["cargo"] = {"next_cargo_id": 1, "held": []}
 	return base
