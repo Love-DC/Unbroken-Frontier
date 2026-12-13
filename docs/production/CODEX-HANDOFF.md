@@ -61,18 +61,22 @@
 - 上述 Godot 进程还打印既有 `Capture not registered: 'beehave'` 调试器消息以及对象/资源退出清理提示；这些警告未影响套件断言或退出码，仍应单独调查。
 - PR #94 的 GitHub Actions 针对当前 HEAD `c19b50acbd0d6b2ef1244ea5ddb94fa8e95e6c3b` 返回：fauna ecology regression、fresh player entry/new-process save-load、HUD/readability 三个 job 均因账号近期付款失败或 spending limit 需要提高而未启动。注解没有测试日志；不能把它们记作代码回归，也不能记为 CI 通过。
 - PR #94 验证过程中，曾因给 `building_research_test` 传入错误的临时存档槽名而得到 200/201；按套件要求改用 `mvp02c_a` 后 201/201。全新 detached worktree 首次运行需先完成 Godot 导入；导入前的失败不代表代码测试结果。
+- PR #97 精确头 `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`：健康状态 15/15、健康循环 10/10、休息 83/83、食物 88/88、货物 49/49（带 `--quit-after 300`）、仓储 85/85、生产 138/138、建造 66/66、自主工作 75/75、存档往返成功、建筑/研究 201/201；命令均退出码 0。
+- PR #97 的 Actions 中 fresh-player/new-process save-load 与 HUD/readability 两项因 GitHub 账号付款失败/spending limit 未启动；没有测试日志，不能记为代码失败或 CI 通过。
+- PR #97 worktree 的首次 Godot 编辑器导入虽然退出码为 0，但日志显示当前 main 基线的 `power_grid.gd` 引用 `BuildingTypes.power_supply`、`power_demand`、`is_power_conduit`，而 `building_types.gd` 中没有这些成员，导致解析错误；这些文件未由 #97 修改。故该次导入不算干净通过，独立健康及回归 headless 套件仍按上列结果运行通过。
 - `git diff --cached --check`：通过；代码已提交并推送到 PR #96。
 - 两个独立电网 headless 脚本退出时都会打印已有的 Godot 调试器信息 `Capture not registered: 'beehave'`，但退出码为 0。建筑套件还会执行刻意构造的存档写入失败场景，并在退出时报对象/资源清理提示；断言仍为 207/207、退出码 0。
 - 编辑器扫描命令退出码为 0，但日志显示另一个本地 Godot 进程占用/阻止复制 Vortaris GDExtension 调试库，导致插件库无法加载；因此该扫描结果不算干净通过。独立 headless 套件实际运行并通过。
 - Godot GUI 只完成上文所述的建筑菜单/放置反馈冒烟检查；没有验证完整游戏流程、发电到负载的 GUI 操作、长时间运行或独立进程读档。
 
-PR #97 另有其自身实测记录；详见 PR 描述。其 83/83 休息回归在时序修复后连续通过两次，健康控制器整合 10/10；仍没有威胁来源、治疗/救援闭环或 GUI 验收。
+PR #97 精确头 `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9` 在独立 worktree 用 Godot 4.7.2 完成 headless 验证：健康状态脚本 15/15、健康循环 10/10、休息循环 83/83、食物循环 88/88、货物 49/49、仓储 85/85、生产 138/138、建造 66/66、自主工作 75/75、存档往返 `[SAVE_RESULT] ok=true`、建筑/研究 201/201；以上命令最终退出码均为 0。货物套件使用 `--quit-after 300` 收尾；不把先前未加时限、打印结果后卡住的运行记为通过。PR 仍没有威胁来源、治疗/救援闭环或 GUI 验收。
 
 ## 已知问题与验证边界
 
 - #96 只完成供电阶段 B。地下扫描发现行为仍是阶段 C，矿藏抽取/钻探仍是阶段 D；当前没有燃料、建筑资源成本、电池、优先级调度或最终供需平衡。
 - 本轮没有做完整新世界 GUI 测试、存档跨进程续玩测试或长时间性能测试。
 - #97 的死亡状态目前没有游戏内威胁来源触发，也没有治疗或救援流程。
+- #97 首次编辑器导入存在与其健康改动无关的主线电网类型解析错误；需在核对 #96/#92 集成后重跑干净导入。
 - Godot headless 退出诊断 `Capture not registered: 'beehave'` 尚未追根修复；需要分离确认它与本次脚本是否相关。
 - 画面中的地下工业建筑仍使用临时向量图形，不是最终美术。
 
