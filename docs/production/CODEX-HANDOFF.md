@@ -34,13 +34,20 @@
 
 观察到成功放置后，放置模式仍留在原位置，因此预览会紧接着显示该格被新建筑占用。已为成功放置增加本地化确认 toast；没有在 GUI 中复验 toast，只通过真实 `_input` / `_unhandled_input` 控制器路径测试。
 
+### MVP-05C 木材库房与施工物流修复（PR #94）
+
+- 在 PR #94 的独立 worktree 与 Godot 4.7.2 验证了木板建材高容量仓库：`wood_storehouse` 为 2×1、4 木板、10 秒、200 容量；既有 `wood_storage` 规则保持不变。
+- 完整循环实际通过：工作坊生产木板 → 自动搬入小仓库 → 玩家命令取出 → 殖民者送到库房蓝图 → 完成施工 → 完工库房接收地面物资并允许取回。
+- 验证发现蓝图缺少某类建材时，同类型地面物品同时被列为仓储存入候选；近处仓库会不断把建材运走，导致蓝图永久等待。现已在 PR #94 的 `codex/mvp05c-blueprint-haul-priority` 提交中暂缓这些物品的仓储候选，直到相应蓝图材料需求满足。
+- PR #94 当前头 SHA 为 `c19b50acbd0d6b2ef1244ea5ddb94fa8e95e6c3b`，改动已推送；CI 需要在该新头上重新运行。此轮没有做 GUI 验收。
+
 ## 未合并 PR 与分支
 
 - [PR #95](https://github.com/Love-DC/Unbroken-Frontier/pull/95) — `codex/handoff-and-survival-gap`：本交接文档，Draft。
 - [PR #96](https://github.com/Love-DC/Unbroken-Frontier/pull/96) — `codex/fix-rest-hud-localization`：MVP-02C-B 运行时电网及放置成功反馈，Draft，HEAD `1fa4290f0cfcae2c2778bd92b50eb7a49098e75d`。
 - [PR #97](https://github.com/Love-DC/Unbroken-Frontier/pull/97) — `codex/colonist-health-state`：存档健康与死亡门控、休息场景时序修复，Draft，HEAD `a271f1d17f9969e9cc798a8c95fccf2e0e6157d9`。
 - [PR #92](https://github.com/Love-DC/Unbroken-Frontier/pull/92) — 电网纯评估器修复，Draft；其范围与 #96 的评估器基础重叠，当前未合并。
-- [PR #94](https://github.com/Love-DC/Unbroken-Frontier/pull/94) — 木板建材高容量仓库，开放且非 Draft；未合并。
+- [PR #94](https://github.com/Love-DC/Unbroken-Frontier/pull/94) — 木板建材高容量仓库及蓝图建材搬运优先修复，开放且非 Draft；分支 `feat/issue-55-wood-storehouse-consumer`，HEAD `c19b50acbd0d6b2ef1244ea5ddb94fa8e95e6c3b`；未合并。
 - 其他仍开放的设计/规格 PR 包括 #81、#80、#79、#68、#63、#61、#58；它们不是本轮代码成果，需查看各自 PR 当前审查状态。
 
 ## 本轮测试与结果
@@ -50,6 +57,9 @@
 - `--headless --path godot --script res://scripts/world/test_power_grid.gd`：33/33 检查通过，进程退出码 0。
 - `--headless --path godot --script res://scripts/world/test_power_grid_integration.gd`：25/25 检查通过，进程退出码 0。
 - `--headless --path godot res://scenes/dev/building_research_test.tscn -- --uf-save-slot=mvp02c_a`：207/207 检查通过，进程退出码 0；包含直接鼠标事件有效放置、成功 toast、重叠拒绝，以及建筑、研究、存档/读档和 Architect 蓝图行为。
+- PR #94 的 Godot 4.7.2 独立 worktree headless 验证（HEAD `c19b50acbd0d6b2ef1244ea5ddb94fa8e95e6c3b`）：`storage_test.tscn` 94/94、`production_test.tscn` 159/159、`production_test.tscn -- --uf-production-mode=storehouse` 18/18、`building_research_test.tscn -- --uf-save-slot=mvp02c_a` 201/201、`art_assets_test.tscn` 60/60、`art_scene_test.tscn` 60/60；每项退出码均为 0。production 驱动 `--check-only` 解析检查通过。
+- 上述 Godot 进程还打印既有 `Capture not registered: 'beehave'` 调试器消息以及对象/资源退出清理提示；这些警告未影响套件断言或退出码，仍应单独调查。
+- PR #94 验证过程中，曾因给 `building_research_test` 传入错误的临时存档槽名而得到 200/201；按套件要求改用 `mvp02c_a` 后 201/201。全新 detached worktree 首次运行需先完成 Godot 导入；导入前的失败不代表代码测试结果。
 - `git diff --cached --check`：通过；代码已提交并推送到 PR #96。
 - 两个独立电网 headless 脚本退出时都会打印已有的 Godot 调试器信息 `Capture not registered: 'beehave'`，但退出码为 0。建筑套件还会执行刻意构造的存档写入失败场景，并在退出时报对象/资源清理提示；断言仍为 207/207、退出码 0。
 - 编辑器扫描命令退出码为 0，但日志显示另一个本地 Godot 进程占用/阻止复制 Vortaris GDExtension 调试库，导致插件库无法加载；因此该扫描结果不算干净通过。独立 headless 套件实际运行并通过。
