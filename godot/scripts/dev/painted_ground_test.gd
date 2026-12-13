@@ -22,6 +22,27 @@ func _capture() -> Image:
 	return root.get_texture().get_image()
 
 
+## Independent oracle for copied edges, including negative chunk coordinates.
+func _valid_masks(view: View) -> bool:
+	for coord in view._paint._pages:
+		var page: Dictionary = view._paint._pages[coord]
+		var mask: Image = page.image
+		var known := 0
+		for y in 34:
+			for x in 34:
+				var tile: Vector2i = coord * 32 + Vector2i(x - 1, y - 1)
+				var row := view.rendered_atlas(tile)
+				var expected := 0 if row < 0 or row == View.UNEXPLORED_ROW else row + 1
+				if roundi(mask.get_pixel(x, y).r * 255.) != expected:
+					push_error("Incorrect mask at %s in page %s" % [tile, coord])
+					return false
+				if expected > 0 and x > 0 and x < 33 and y > 0 and y < 33:
+					known += 1
+		if page.count != known:
+			return false
+	return true
+
+
 func _run() -> void:
 	var view := View.new()
 	view.painted_ground = true
@@ -58,7 +79,7 @@ func _run() -> void:
 	var cursor := view.begin_erase(chunks.back())
 	view.erase_chunk_partial(cursor, 128)
 	await _capture()
-	ok = ok and view._paint._pages[Vector2i.ZERO].count == 896
+	ok = ok and view._paint._pages[Vector2i.ZERO].count == 896 and _valid_masks(view)
 	for chunk in chunks:
 		view.erase_chunk(chunk)
 	await _capture()
@@ -85,5 +106,14 @@ func _run() -> void:
 	view.refresh_tiles([Vector2i.ZERO, Vector2i.LEFT])
 	var changed := await _capture()
 	ok = ok and changed.get_data() == hidden.get_data()
+	ok = ok and _valid_masks(view)
+	view.erase_chunk(chunks[0])
+	await _capture()
+	ok = ok and _valid_masks(view) and view._paint._pages.size() == 3
+	view.apply_chunk(chunks[0])
+	view.erase_chunk(chunks[1])
+	view.apply_chunk(chunks[1])
+	var rebound := await _capture()
+	ok = ok and _valid_masks(view) and rebound.get_data() == hidden.get_data()
 	print("GROUND RESULT ", ok)
 	quit(0 if ok else 1)

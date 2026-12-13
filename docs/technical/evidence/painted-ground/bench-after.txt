@@ -1,0 +1,17 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+atlas state=0 apply n=120 median_us=1618 p95_us=1700
+atlas state=0 erase n=120 median_us=203 p95_us=277
+atlas state=2 apply n=120 median_us=1665 p95_us=1738
+atlas state=2 erase n=96 median_us=187 p95_us=281
+atlas pan n=120 median_us=1995 p95_us=16213
+atlas edit+flush n=120 median_us=112 p95_us=170
+atlas pan+refresh n=120 median_us=4315 p95_us=4924
+paint state=0 apply n=120 median_us=1608 p95_us=1690
+paint state=0 erase n=120 median_us=187 p95_us=247
+paint state=2 apply n=120 median_us=1720 p95_us=1997
+paint state=2 erase n=96 median_us=189 p95_us=273
+paint pan n=120 median_us=1980 p95_us=2468
+paint edit+flush n=120 median_us=238 p95_us=340
+paint pan+refresh n=120 median_us=4340 p95_us=5012
+ERROR: Capture not registered: 'beehave'.

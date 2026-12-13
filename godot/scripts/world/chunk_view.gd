@@ -140,26 +140,35 @@ func _atlas_for(world_tile: Vector2i, terrain: int) -> int:
 	return cell.y if cell.x >= 0 else -1
 
 
-func _set_world_tile(world_tile: Vector2i, terrain: int) -> void:
+func _set_world_tile(world_tile: Vector2i, terrain: int) -> int:
 	var cell: Vector2i = _atlas_cell(world_tile, terrain)
-	if _paint != null:
-		_paint.write(world_tile, cell.y)
 	if cell.x < 0:
 		erase_cell(world_tile)
 	else:
 		set_cell(world_tile, 0, cell, 0)
+	return cell.y
 
 
 func apply_chunk(data: Object) -> int:
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var size: int = CoordsScript.CHUNK_SIZE
 	var ops: int = 0
+	var mask := PackedByteArray()
+	var known := 0
+	var stride := size + 2
+	if _paint != null:
+		mask.resize(stride * stride)
 	for ly in size:
 		for lx in size:
 			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
 			var terrain: int = data.get_tile(Vector2i(lx, ly))
-			_set_world_tile(world_tile, terrain)
+			var row := _set_world_tile(world_tile, terrain)
+			if _paint != null and row >= 0 and row != UNEXPLORED_ROW:
+				mask[(ly + 1) * stride + lx + 1] = row + 1
+				known += 1
 			ops += 1
+	if _paint != null:
+		_paint.replace_chunk(data.coord, mask, known)
 	_active_data[str(data.key)] = data
 	_applied_ops += ops
 	return ops
@@ -189,12 +198,15 @@ func erase_chunk_partial(state: Dictionary, budget: int) -> int:
 		return 0
 	var origin: Vector2i = state["origin"]
 	var size: int = CoordsScript.CHUNK_SIZE
+	var whole := count == total
 	for i in count:
 		var idx: int = next_index + i
 		var tile := Vector2i(origin.x + idx % size, origin.y + int(idx / size))
 		erase_cell(tile)
-		if _paint != null:
+		if _paint != null and not whole:
 			_paint.write(tile, -1)
+	if _paint != null and whole:
+		_paint.replace_chunk(state.coord, PackedByteArray(), 0)
 	state["next"] = next_index + count
 	_erased_ops += count
 	if int(state["next"]) >= total:
@@ -221,7 +233,9 @@ func refresh_tiles(tiles: Array) -> int:
 		if data_v == null:
 			continue
 		var local: Vector2i = CoordsScript.world_to_local_tile(tile)
-		_set_world_tile(tile, (data_v as Object).get_tile(local))
+		var row := _set_world_tile(tile, (data_v as Object).get_tile(local))
+		if _paint != null:
+			_paint.write(tile, row)
 		ops += 1
 	_refreshed_ops += ops
 	return ops

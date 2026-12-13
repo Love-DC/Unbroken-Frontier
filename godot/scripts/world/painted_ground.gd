@@ -15,10 +15,10 @@ func _ready() -> void:
 	assert(N == 32) # Shader UVs use a 34x34 page.
 
 
-func _invalidate(coord: Vector2i) -> void:
+func _invalidate(coord: Vector2i, border := true) -> void:
 	if _dirty.is_empty():
 		_flush.call_deferred()
-	_dirty[coord] = true
+	_dirty[coord] = border or _dirty.get(coord, false)
 
 
 func _touch_border(coord: Vector2i, local: Vector2i) -> void:
@@ -40,6 +40,7 @@ func write(tile: Vector2i, row: int) -> void:
 			return
 		_pages[coord] = {"image": Image.create_empty(PADDED, PADDED, false, Image.FORMAT_R8),
 			"sprite": null, "count": 0}
+		_invalidate(coord)
 	var page: Dictionary = _pages[coord]
 	var local := tile - Grid.chunk_to_world_origin(coord)
 	var pixel := local + Vector2i.ONE
@@ -49,14 +50,46 @@ func write(tile: Vector2i, row: int) -> void:
 		return
 	page.count += int(value != 0) - int(old != 0)
 	img.set_pixelv(pixel, Color8(value, 0, 0))
-	_invalidate(coord)
+	_invalidate(coord, false)
 	_touch_border(coord, local)
 
 
-func _copy_edge(img: Image, origin: Vector2i, pixel: Vector2i) -> void:
-	var tile := origin + pixel - Vector2i.ONE
-	var row: int = get_parent().rendered_atlas(tile)
-	img.set_pixelv(pixel, Color8(0 if row < 0 or row == 6 else row + 1, 0, 0))
+## A full stream operation replaces the core in one pass. A zero-count
+## page remains until flush so erase + reload can reuse its GPU resources.
+func replace_chunk(coord: Vector2i, pixels: PackedByteArray, count: int) -> void:
+	if count == 0 and not _pages.has(coord):
+		return
+	if not _pages.has(coord):
+		_pages[coord] = {"sprite": null}
+	var page: Dictionary = _pages[coord]
+	page.count = count
+	if count > 0:
+		page.image = Image.create_from_data(PADDED, PADDED, false, Image.FORMAT_R8, pixels)
+	else:
+		page.image.fill(Color.BLACK)
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			var other := coord + Vector2i(x, y)
+			if _pages.has(other):
+				_invalidate(other)
+
+
+## Neighbour cores already hold fog-filtered rows. Copy the eight strips
+## (including four corners) without querying the TileMap for each pixel.
+func _copy_border(coord: Vector2i, img: Image) -> void:
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			if x == 0 and y == 0:
+				continue
+			var direction := Vector2i(x, y)
+			var dest := Vector2i(0 if x < 0 else (1 if x == 0 else N + 1),
+				0 if y < 0 else (1 if y == 0 else N + 1))
+			var size := Vector2i(N if x == 0 else 1, N if y == 0 else 1)
+			var other: Dictionary = _pages.get(coord + direction, {})
+			if other.is_empty() or other.count == 0:
+				img.fill_rect(Rect2i(dest, size), Color.BLACK)
+			else:
+				img.blit_rect(other.image, Rect2i(dest - direction * N, size), dest)
 
 
 func _flush() -> void:
@@ -72,12 +105,8 @@ func _flush() -> void:
 			continue
 		var origin := Grid.chunk_to_world_origin(coord)
 		var img: Image = page.image
-		for i in PADDED:
-			_copy_edge(img, origin, Vector2i(i, 0))
-			_copy_edge(img, origin, Vector2i(i, PADDED - 1))
-			if i > 0 and i < PADDED - 1:
-				_copy_edge(img, origin, Vector2i(0, i))
-				_copy_edge(img, origin, Vector2i(PADDED - 1, i))
+		if _dirty[coord]:
+			_copy_border(coord, img)
 		if sprite == null:
 			sprite = Sprite2D.new()
 			sprite.texture = ImageTexture.create_from_image(img)
@@ -97,4 +126,3 @@ func _flush() -> void:
 		else:
 			sprite.texture.update(img)
 	_dirty.clear()
-	set_process(false)
