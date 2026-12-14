@@ -68,7 +68,9 @@ func _ready() -> void:
 		"schema": ColonyStateScript.SCHEMA_VERSION,
 		"item_id": FoodConfigScript.FOOD_ITEM_ID,
 	}
-	if _mode == "dining":
+	if _mode == "growing":
+		await _run_growing_zone()
+	elif _mode == "dining":
 		await _run_dining()
 	elif _mode == "cooking":
 		await _run_cooking()
@@ -259,6 +261,69 @@ func _run_cooking() -> void:
 
 ## Test the player order, real seed consumption and ecological persistence in
 ## a separate slot so the existing survival fixtures remain independent.
+func _run_growing_zone() -> void:
+	await _wait_frames(4)
+	_controller.set_process(false)
+	_check("growing_world", bool(_controller.start_new_world("growing_test")), "")
+	_check("growing_chunk_active", await _wait_active(Vector2i.ZERO), "")
+	var world := _controller
+	var data: Object = world.chunk_data(Vector2i.ZERO)
+	var home := Vector2i(10, 10)
+	var plot := Vector2i(12, 10)
+	var pantry_tile := Vector2i(10, 12)
+	for x in range(8, 15):
+		for y in range(8, 15):
+			var tile := Vector2i(x, y)
+			data.set_tile(tile, GeneratorScript.TERRAIN_GRASS)
+			world.debug_set_tree(tile, 0, 0)
+			world.debug_set_surface_ore(tile, 0, 0)
+			_set_cell(data, tile, PlantTypesScript.NONE, 0.0, false)
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(home))
+	world.teleport_colonist(1, ExplorationScript.tile_center_world(home + Vector2i.LEFT))
+	world.fog.refresh_visible()
+	world.debug_reset_work_state()
+	world.debug_split_profiles()
+	var ids: Array = world.colonist_ids()
+	var id: String = str(ids[0])
+	for actor_id in ids:
+		for job in WorkSettingsScript.KNOWN_JOBS:
+			world.set_work_priority(str(actor_id), str(job), 0)
+		world.debug_set_food(str(actor_id), 100.0)
+	world.set_work_priority(id, WorkSettingsScript.JOB_FORAGING, 1)
+	world.set_colonist_work_period(0, 0.25)
+	_check("mark_empty_growing_zone", world.mark_farm_rect(plot, plot, false) == 1, "")
+	_check("mark_is_idempotent", world.mark_farm_rect(plot, plot, false) == 0, "")
+	var saved_settings: Dictionary = world.work_settings.serialize()
+	var restored = WorkSettingsScript.new()
+	_check("growing_zone_settings_roundtrip", restored.deserialize(saved_settings) and restored.farm_marks.has(plot), "")
+	saved_settings["berries"].erase("farms")
+	_check("older_settings_load_empty_zone", restored.deserialize(saved_settings) and restored.farm_marks.is_empty(), "")
+	var pantry: Dictionary = world.place_building("wood_food_bin", pantry_tile)
+	_check("growing_pantry_placed", bool(pantry.get("ok", false)), str(pantry))
+	if not bool(pantry.get("ok", false)):
+		_finish("user://growing_report.json", "GROWING_RESULT")
+		return
+	var pantry_id: String = str(pantry["id"])
+	for step in 40:
+		world._advance_simulation(0.25)
+	_check("no_seed_no_plant", world.plant_info(plot).get("species", 0) == PlantTypesScript.NONE, str(world.plant_info(plot)))
+	world.colony.add_storage(pantry_id, "food.berry", 1)
+	var saw_fetch: bool = false
+	for step in 400:
+		world._advance_simulation(0.25)
+		if str(world.get_node("Colonists/Colonist0").get("work_kind")) == "sow_fetch":
+			saw_fetch = true
+		if world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH:
+			break
+	_check("autonomous_seed_collection", saw_fetch, "")
+	_check("real_plant_in_growing_zone", world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH, str(world.plant_info(plot)))
+	_check("seed_consumed_once", world.colony.storage_total(pantry_id, "food.berry") == 0 and world.colony.cargo_of(id).is_empty(), "")
+	_check("zone_not_duplicate_harvest_mark", not world.work_settings.berry_marks.has(plot), "")
+	_check("remove_growing_zone", world.mark_farm_rect(plot, plot, true) == 1 and not world.work_settings.farm_marks.has(plot), "")
+	_check("unmark_preserves_living_plant", world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH, "")
+	_finish("user://growing_report.json", "GROWING_RESULT")
+
+
 func _run_farming() -> void:
 	await _wait_frames(4)
 	_controller.set_process(false)
