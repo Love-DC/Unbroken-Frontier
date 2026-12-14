@@ -165,6 +165,12 @@ static func job_label(row: Dictionary) -> String:
 	var building: String = building_name(type_id) if type_id != "" \
 		else str(row.get("building", ""))
 	match job:
+		"attack":
+			return _t("Attacking monster")
+		"scan":
+			return _t("Scanning underground")
+		"drill":
+			return _t("Deep drilling")
 		"eat":
 			return _t("Eating berries")
 		"mine":
@@ -512,8 +518,14 @@ static func inspection_lines(target: Dictionary) -> String:
 	match kind:
 		"colonist":
 			lines.append(_t("Colonist: %s") % str(target.get("id", "")))
+		"monster":
+			lines.append(_t("Health: %d") % int(target.get("hp", 0)))
 		"building":
 			lines.append(_t("Building: %s") % building_name(str(target.get("type", ""))))
+			if target.has("hp"):
+				lines.append(_t("Durability: %d/%d") % [int(target["hp"]), int(target["max_hp"])])
+				if target.get("exposed", false):
+					lines.append(_t("Exposed frontier"))
 			var power: Dictionary = target.get("power", {}) as Dictionary
 			if not power.is_empty():
 				lines.append(_power_line(power))
@@ -565,6 +577,8 @@ static func _power_line(power: Dictionary) -> String:
 
 static func inspect_kind(kind: String) -> String:
 	match kind:
+		"monster":
+			return _t("Corruption monster")
 		"colonist":
 			return _t("Colonist")
 		"building":
