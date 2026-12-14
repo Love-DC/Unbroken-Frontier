@@ -962,8 +962,7 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
-	_combat_orders.clear()
-	_combat_pending = ""
+	release_combat_orders()
 	for actor in _colonists:
 		if str(actor.get("work_kind")) == "attack":
 			actor.call("stop")
@@ -3471,6 +3470,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		# template pause menu never sees it.
 		if _handle_architect_key(kb):
 			return
+		if kb.keycode == KEY_ESCAPE and _combat_pending != "":
+			cancel_combat_position()
+			get_viewport().set_input_as_handled()
+			return
 		# World actions are matched against InputMap, not raw keycodes. This makes
 		# the Controls screen's remapping apply to the actual colony commands.
 		if kb.is_action_pressed("open_architect"):
@@ -4414,6 +4417,10 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 ## have finished the tech meanwhile, and a demolished bench must stop the work.
 ## Monster damage uses the existing atomic terrain-corruption entry point.
 ## Temporary tactical orders, independent of work profiles and cargo.
+func monster_is_visible(tile: Vector2i) -> bool:
+	return tile_state(tile) == ExplorationScript.VISIBLE
+
+
 func combat_mode(id: String) -> String:
 	return str((_combat_orders.get(id, {}) as Dictionary).get("mode", ""))
 
@@ -4423,7 +4430,7 @@ func combat_pending() -> String:
 
 
 func prepare_combat_position(mode: String) -> bool:
-	if mode not in ["rally", "hold", "retreat"] or _selected == null or colony == null:
+	if mode not in ["rally", "hold", "retreat"] or colony == null or (mode != "rally" and _selected == null):
 		return false
 	_combat_pending = mode
 	show_toast(tr("Right-click visible ground for combat order"))
@@ -4489,6 +4496,9 @@ func _tick_combat_orders() -> void:
 			continue
 		var order: Dictionary = _combat_orders[id]
 		var mode: String = str(order["mode"])
+		if mode != "attack" and bool(worker.get("has_work_target")):
+			_combat_orders.erase(id)
+			continue
 		if mode == "attack":
 			if str(worker.get("work_kind")) != "attack":
 				_combat_orders.erase(id)
