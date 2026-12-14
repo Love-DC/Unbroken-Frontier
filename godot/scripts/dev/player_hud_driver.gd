@@ -94,6 +94,7 @@ func _run_full() -> void:
 	_run_food_inspection_checks()
 	await _run_hud_checks()
 	await _run_storage_food_world_check()
+	await _run_input_wait_world_check()
 
 	_report["ok"] = _all_checks_ok()
 	_print_summary("MVP03_HUD")
@@ -145,6 +146,47 @@ func _run_food_inspection_checks() -> void:
 	var stove: Dictionary = {"kind": "building", "type": "wood_cookstove", "state": "complete", "visible": true, "production": {"status": "waiting for input", "input_item": "food.berry", "input_count": 1, "output_item": "food.meal", "output_count": 1}}
 	var stove_text: String = PlayerTextScript.inspection_lines(stove)
 	_check("food_inspection_recipe_and_wait", stove_text.contains("Recipe: 1 berries -> 1 meal") and stove_text.contains("waiting for berries"), stove_text)
+	# Issue #114: only the waiting-for-input state names the material's stock
+	# and the units one batch needs. Other states keep their own wording.
+	stove["production"]["input_stored"] = 0
+	stove["production"]["input_count"] = 2
+	_check("input_wait_names_stock_and_batch",
+		PlayerTextScript.production_state_text(stove["production"])
+			== "waiting for berries: 0 in storage, 2 needed per batch",
+		PlayerTextScript.production_state_text(stove["production"]))
+	stove["production"]["input_stored"] = 3
+	_check("input_wait_uses_live_storage_count",
+		PlayerTextScript.production_state_text(stove["production"]).contains("3 in storage, 2 needed per batch"),
+		PlayerTextScript.production_state_text(stove["production"]))
+	# Paused, fetching and carrying keep their own meaning even with an empty
+	# crate: none of them may be relabelled as waiting for input.
+	for state_pair in [["order off", "order off"], ["fetching input", "fetching input"],
+			["carrying input", "carrying input"], ["waiting for worker", "waiting for worker"]]:
+		stove["production"]["status"] = str(state_pair[0])
+		var state_text: String = PlayerTextScript.production_state_text(stove["production"])
+		_check("input_detail_only_when_waiting_%s" % str(state_pair[0]).replace(" ", "_"),
+			state_text == str(state_pair[1]), state_text)
+	# Remaining count stays the suffix of whatever phase was derived.
+	stove["production"]["status"] = "waiting for input"
+	stove["production"]["remaining"] = 4
+	stove["production"]["enabled"] = true
+	_check("input_wait_keeps_remaining_count",
+		PlayerTextScript.production_state_text(stove["production"])
+			== "waiting for berries: 3 in storage, 2 needed per batch · 4 left",
+		PlayerTextScript.production_state_text(stove["production"]))
+	stove["production"]["enabled"] = false
+	_check("input_wait_pause_keeps_batch_paused",
+		PlayerTextScript.production_state_text(stove["production"])
+			== "Batch paused · 4 left",
+		PlayerTextScript.production_state_text(stove["production"]))
+	stove["production"]["enabled"] = true
+	stove["production"].erase("remaining")
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	_check("input_wait_localizes_chinese",
+		PlayerTextScript.production_state_text(stove["production"])
+			== "等待 浆果：库存 3，每批需 2",
+		PlayerTextScript.production_state_text(stove["production"]))
+	LocaleScript.set_locale(LocaleScript.EN, false)
 	stove["production"]["status"] = "order off"
 	_check("food_inspection_order_off", PlayerTextScript.inspection_lines(stove).contains("Production: order off"), str(stove))
 	stove["visible"] = false
@@ -944,6 +986,60 @@ func _run_storage_food_world_check() -> void:
 		str(_hud.call("visible_text")).contains("仓库内食物：2 份餐食   3 浆果"),
 		str(_hud.call("visible_text")).substr(0, 200))
 	LocaleScript.set_locale(LocaleScript.EN, false)
+
+
+## Issue #114 live path: a real cookstove with no input in storage must tell the
+## player which material is short and how much one batch needs, then keep the
+## batch-paused / remaining wording when the order is paused.
+func _run_input_wait_world_check() -> void:
+	if _hud == null:
+		return
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	var slot: String = "hud114_input_wait"
+	_check("input_wait_world_started", bool(_controller.call("start_new_world", slot)), slot)
+	await _wait_frames(8)
+	_hud.set("guide_key", slot)
+	_hud.call("bind", _controller)
+	_hud.call("dismiss_guide")
+	var colony: Object = _controller.call("colony_object")
+	var placed: Dictionary = colony.call("place_building",
+		BuildingTypesScript.TYPE_WOOD_COOKSTOVE, Vector2i(6, 6))
+	var stove_id: String = str(placed.get("id", ""))
+	_check("input_wait_stove_placed",
+		bool(placed.get("ok", false)) and stove_id != "", str(placed))
+	if stove_id == "":
+		return
+	# An enabled batch with no berries in any storage is genuinely waiting.
+	_controller.call("command_set_production", stove_id, true, 1)
+	_hud.call("refresh_now")
+	var report: Array = _controller.call("production_report") as Array
+	var row: Dictionary = {}
+	for entry_v in report:
+		var entry: Dictionary = entry_v as Dictionary
+		if str(entry.get("id", "")) == stove_id:
+			row = entry
+			break
+	_check("input_wait_report_status", str(row.get("status", "")) == "waiting for input",
+		JSON.stringify(row))
+	_hud.call("refresh_now")
+	var sites: String = str(_hud.call("visible_text"))
+	_check("input_wait_live_names_stock_and_batch",
+		sites.contains("waiting for berries: 0 in storage, 1 needed per batch"),
+		sites.substr(0, 260))
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	_hud.call("refresh_now")
+	_check("input_wait_live_localizes_chinese",
+		str(_hud.call("visible_text")).contains("等待 浆果：库存 0，每批需 1"),
+		str(_hud.call("visible_text")).substr(0, 260))
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	# Pausing the batch must switch to the pause wording, not the wait detail.
+	_controller.call("command_set_production", stove_id, false)
+	_hud.call("refresh_now")
+	sites = str(_hud.call("visible_text"))
+	_check("input_wait_live_pause_keeps_semantics",
+		sites.contains("Batch paused · 1 left")
+			and not sites.contains("in storage, 1 needed per batch"),
+		sites.substr(0, 260))
 
 
 ## Exercise the production mouse path in a real window. Headless runs retain the

@@ -566,7 +566,7 @@ static func _production_phase(row: Dictionary) -> String:
 			return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
 				float(row.get("seconds", 0.0))]
 		"waiting for input":
-			return _t("waiting for %s") % item_name(str(row.get("input_item", "")))
+			return waiting_input_text(row)
 	# Older callers may hand us a row without `status`; keep the derived answer
 	# conservative instead of inventing a new state ledger here.
 	if not bool(row.get("complete", false)):
@@ -578,9 +578,21 @@ static func _production_phase(row: Dictionary) -> String:
 	if str(row.get("carrier", "")) != "":
 		return _t("carrying input")
 	if int(row.get("input_stored", 0)) < maxi(1, int(row.get("input_count", 1))):
-		return _t("waiting for %s") % item_name(str(row.get("input_item", "")))
+		return waiting_input_text(row)
 	return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
 		float(row.get("seconds", 0.0))]
+
+
+## Issue #114: when a workshop really is waiting for input, name both the stock
+## on hand and the units one batch needs. The numbers belong to this state only:
+## a batch that is paused, fetching or carrying keeps its own wording and must
+## not be re-labelled as "waiting for X" just because its crate is empty.
+static func waiting_input_text(row: Dictionary) -> String:
+	var item: String = item_name(str(row.get("input_item", "")))
+	var stored: int = int(row.get("input_stored", 0))
+	var needed: int = maxi(1, int(row.get("input_count", 1)))
+	return _t("waiting for %s: %d in storage, %d needed per batch") % [
+		item, stored, needed]
 
 
 ## Issue #113: colony-wide food totals from the storage_report snapshot.
