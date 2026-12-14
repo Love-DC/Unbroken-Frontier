@@ -45,6 +45,10 @@ function Invoke-ColonyCheck([string]$Name, [string]$Profile, [string[]]$Flags, [
         $rows = @($log -split '\r?\n' | Where-Object { $_.StartsWith("[$Tag]") })
         $pattern = if ($Tag -eq 'UF_SUITE_RESULT') {
             "^\[UF_SUITE_RESULT\] suite=$Name total=([1-9]\d*) passed=\1 failed=0 ok=true$"
+        } elseif ($Tag -in 'UNDERGROUND_RESULT','INTEGRATION_RESULT','POWER_GRID_RESULT','POWER_GRID_INTEGRATION_RESULT') {
+            "^\[$Tag\] checks=([1-9]\d*) failures=0( ok=true)?$"
+        } elseif ($Tag -eq 'MVP03_HUD_RESULT') {
+            "^\[$Tag\] ok=true passed=([1-9]\d*)/\1 mode=hud$"
         } else { "^\[$Tag\] total=([1-9]\d*) failed=0 ok=true$" }
         if ($rows.Count -eq 1 -and $rows[0] -cmatch $pattern) { $total = [int]$Matches[1] }
         else { $passed = $false }
@@ -67,6 +71,18 @@ try {
     }
     Invoke-ColonyCheck 'import' 'editor' $import ''
     $common = @('--headless','--fixed-fps','30','--quit-after','16000')
+    foreach ($name in 'health_state','underground_ledger','power_grid','power_grid_integration','industrial_survival') {
+        $tag = switch ($name) {
+            'underground_ledger' { 'UNDERGROUND_RESULT' }
+            'industrial_survival' { 'INTEGRATION_RESULT' }
+            default { $name.ToUpperInvariant() + '_RESULT' }
+        }
+        Invoke-ColonyCheck $name $name ($common + @('--script',"res://scripts/world/test_$name.gd")) $tag
+    }
+    # This driver loads the menu asynchronously and needs real frame timing.
+    Invoke-ColonyCheck 'hud' 'hud' @('--headless','--language','en','--quit-after','8000',
+        'res://scenes/dev/acceptance_test.tscn','--','--uf-accept-mode=hud','--uf-save-slot=acceptance_hud',
+        "--uf-head=$head") 'MVP03_HUD_RESULT'
     foreach ($name in 'farming','growing','cooking','dining') {
         $flags = $common + @('res://scenes/dev/food_loop_test.tscn','--',"--uf-food-mode=$name")
         Invoke-ColonyCheck $name $name $flags ($name.ToUpperInvariant() + '_RESULT')
