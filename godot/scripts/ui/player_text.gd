@@ -175,6 +175,8 @@ static func job_label(row: Dictionary) -> String:
 	var building: String = building_name(type_id) if type_id != "" \
 		else str(row.get("building", ""))
 	match job:
+		"sow_fetch":
+			return _t("Collecting berries for planting")
 		"sow":
 			return _t("Planting berry bush")
 		"attack":

@@ -1341,6 +1341,91 @@ func begin_berry_order(erase: bool) -> void:
 	_berry_overlay.begin(erase)
 
 
+func begin_farm_order(erase: bool) -> void:
+	_berry_overlay.begin(erase, true)
+
+
+func _plantable_farm_tile(tile: Vector2i) -> bool:
+	return colony != null and _streamer != null and tile_state(tile) == ExplorationScript.VISIBLE \
+		and building_at(tile).is_empty() and colony.call("floor_at_tile", tile).is_empty() \
+		and colony.call("roof_at_tile", tile).is_empty() and is_tile_walkable(tile) \
+		and bool(_streamer.call("can_sow_berry", tile))
+
+
+func mark_farm_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
+	if _load_failed or work_settings == null or fog == null:
+		return 0
+	var rect := Rect2i(a.min(b), (a - b).abs() + Vector2i.ONE)
+	var changed := 0
+	if erase:
+		for tile in work_settings.farm_marks.keys():
+			if not rect.has_point(tile):
+				continue
+			work_settings.farm_marks.erase(tile)
+			changed += 1
+			var owner: String = scheduler.owner_of(_sow_key(tile))
+			if owner != "":
+				_stop_job_for(owner, WorkSettings.JOB_FORAGING)
+			owner = scheduler.owner_of(_berry_key(tile))
+			if owner != "" and not work_settings.berry_marks.has(tile):
+				_stop_job_for(owner, WorkSettings.JOB_FORAGING)
+	else:
+		for visible_key in fog.state.visible_keys():
+			var tile := ExplorationScript.tile_from_key(visible_key)
+			if not rect.has_point(tile) or work_settings.farm_marks.has(tile):
+				continue
+			if _plantable_farm_tile(tile) or not _berry_info(tile).is_empty():
+				work_settings.farm_marks[tile] = true
+				changed += 1
+	if changed > 0:
+		work_settings.modified = true
+		_berry_overlay.queue_redraw()
+	return changed
+
+
+func _sow_key(tile: Vector2i) -> String:
+	return "sow:%d,%d" % [tile.x, tile.y]
+
+
+func _farm_candidates(ids: Array) -> Array:
+	var out: Array = []
+	if work_settings.farm_marks.is_empty():
+		return out
+	var carriers: Array = []
+	for id_v in ids:
+		var id: String = str(id_v)
+		if work_settings.job_priority(id, WorkSettings.JOB_FORAGING) <= 0:
+			continue
+		var cargo: Dictionary = colony.call("cargo_of", id)
+		if str(cargo.get("item_type_id", "")) == FoodConfigScript.FOOD_ITEM_ID and int(cargo.get("count", 0)) > 0:
+			carriers.append(id)
+	var plots: Array = work_settings.farm_marks.keys()
+	plots.sort()
+	for tile in plots:
+		if not _plantable_farm_tile(tile) or scheduler.owner_of(_sow_key(tile)) != "":
+			continue
+		if not carriers.is_empty():
+			out.append({"key": _sow_key(tile), "job": WorkSettings.JOB_FORAGING, "work_kind": "sow", "tile": tile, "carrier": carriers[out.size() % carriers.size()]})
+			if out.size() >= 8:
+				break
+			continue
+		# One fetch offer per pass: use the actual food ledger or a visible pile.
+		for storage_v in _storages_holding(FoodConfigScript.FOOD_ITEM_ID):
+			var storage: String = str(storage_v)
+			if tile_state(colony.call("building_origin", storage)) != ExplorationScript.VISIBLE:
+				continue
+			return [{"key": _sow_key(tile), "job": WorkSettings.JOB_FORAGING, "work_kind": "sow_fetch", "tile": colony.call("building_interact_tile", storage), "building": storage, "needs_empty_cargo": true}]
+		var stacks: Array = _streamer.call("active_ground_stacks", 16, Callable(self, "_accept_seed_stack"))
+		if not stacks.is_empty():
+			return [{"key": _sow_key(tile), "job": WorkSettings.JOB_FORAGING, "work_kind": "sow_fetch", "tile": stacks[0]["tile"], "needs_empty_cargo": true}]
+		break
+	return out
+
+
+func _accept_seed_stack(tile: Vector2i, item: String) -> bool:
+	return item == FoodConfigScript.FOOD_ITEM_ID and tile_state(tile) == ExplorationScript.VISIBLE
+
+
 func mark_berry_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 	if _load_failed or work_settings == null or fog == null:
 		return 0
@@ -1392,11 +1477,11 @@ func _berry_info(tile: Vector2i) -> Dictionary:
 
 func _berry_candidates() -> Array:
 	var out: Array = []
-	if fog == null or work_settings.berry_marks.is_empty():
+	if fog == null or (work_settings.berry_marks.is_empty() and work_settings.farm_marks.is_empty()):
 		return out
 	for visible_key in fog.state.visible_keys():
 		var tile := ExplorationScript.tile_from_key(visible_key)
-		if not work_settings.berry_marks.has(tile) or not _berry_info(tile).get("mature", false):
+		if not (work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile)) or not _berry_info(tile).get("mature", false):
 			continue
 		var key := _berry_key(tile)
 		if scheduler.owner_of(key) == "":
@@ -1486,7 +1571,7 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	fog.refresh_visible()
 	var info := _berry_info(tile)
 	var permitted: bool = (safe_forage_cell(here, here) and safe_forage_cell(tile, here)
-		and colony.should_seek_food(id)) if emergency else (work_settings.berry_marks.has(tile)
+		and colony.should_seek_food(id)) if emergency else ((work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile))
 		and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0 and info.get("mature", false))
 	if not permitted or not _is_adjacent_to(here, tile) or _auto_key_of(worker) != key \
 			or scheduler.owner_of(key) != id or info.get("biomass", 0.0) < 1.0:
@@ -2191,7 +2276,9 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	var plan: Dictionary = {}
 	var job: String = str(candidate.get("job", ""))
 	var work_kind: String = str(candidate.get("work_kind", ""))
-	if job in [WorkSettings.JOB_MINING, WorkSettings.JOB_CHOPPING, WorkSettings.JOB_FORAGING] \
+	if work_kind == "sow_fetch" and str(candidate.get("building", "")) != "":
+		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
+	elif job in [WorkSettings.JOB_MINING, WorkSettings.JOB_CHOPPING, WorkSettings.JOB_FORAGING] \
 			or work_kind == "pickup" or work_kind == "build":
 		var blocked: Dictionary = {}
 		if work_kind == "build":
@@ -2271,6 +2358,7 @@ func _work_candidates(ids: Array) -> Array:
 		out.append_array(_research_candidates())
 	if any_foraging:
 		out.append_array(_berry_candidates())
+		out.append_array(_farm_candidates(ids))
 	if any_chopping:
 		out.append_array(_tree_candidates())
 	if any_hauling:
@@ -2907,9 +2995,9 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
 			"mine", target_tile, "", "", WORK_PATH_BUDGET, "auto"))
 	elif job in [WorkSettings.JOB_FORAGING, "emergency_forage"]:
-		var kind := "forage" if job == WorkSettings.JOB_FORAGING else "emergency_forage"
+		var kind: String = str(sample.get("work_kind", "forage")) if job == WorkSettings.JOB_FORAGING else "emergency_forage"
 		ok = colonist.command_work_path(plan.path, final_pos, approach, kind, target_tile,
-			"", "", WORK_PATH_BUDGET, "auto")
+			str(sample.get("building", "")), "", WORK_PATH_BUDGET, "auto")
 	elif job == WorkSettings.JOB_CHOPPING:
 		ok = bool(colonist.call("command_work_path", plan.get("path", []), final_pos, approach,
 			"chop", target_tile, "", "", WORK_PATH_BUDGET, "auto"))
@@ -4544,6 +4632,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 ## can never be credited twice by frame backlog.
 func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if colonist == null or not is_instance_valid(colonist):
+		return
+	if str(colonist.get("work_kind")) == "sow_fetch":
+		_apply_seed_fetch_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "sow":
 		_apply_sow_cycle(colonist, tile)
@@ -6294,7 +6385,7 @@ func _can_sow_berry(id: String, tile: Vector2i) -> bool:
 		return false
 	var cargo: Dictionary = colony.call("cargo_of", id)
 	return str(cargo.get("item_type_id", "")) == FoodConfigScript.FOOD_ITEM_ID \
-		and int(cargo.get("count", 0)) > 0 and bool(_streamer.call("can_sow_berry", tile))
+		and int(cargo.get("count", 0)) > 0 and _plantable_farm_tile(tile)
 
 
 func command_selected_sow(tile: Vector2i) -> Dictionary:
@@ -6318,11 +6409,56 @@ func command_selected_sow(tile: Vector2i) -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
+func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
+	var id: String = str(actor.get("stable_id"))
+	var key: String = _auto_key_of(actor)
+	if not key.begins_with("sow:") or scheduler.owner_of(key) != id or not colony.call("cargo_of", id).is_empty():
+		_fail_work_target(actor, "Seed order unavailable", false)
+		return
+	var here: Vector2i = actor.call("world_tile")
+	if here != tile and not _is_adjacent_to(here, tile):
+		_fail_work_target(actor, "Seed order unavailable", false)
+		return
+	fog.refresh_visible()
+	var item: String = FoodConfigScript.FOOD_ITEM_ID
+	var storage: String = str(actor.get("work_building_id"))
+	if storage != "":
+		if not bool(colony.call("is_complete", storage)) or colony.call("building_interact_tile", storage) != tile:
+			_fail_work_target(actor, "Seed order unavailable", false)
+			return
+		var removed: Dictionary = colony.call("remove_storage", storage, item, 1)
+		if not bool(removed.get("ok", false)):
+			_fail_work_target(actor, "No berries available for sowing", false)
+			return
+		if not bool(colony.call("add_cargo", id, item, 1).get("ok", false)):
+			colony.call("add_storage", storage, item, 1)
+			_fail_work_target(actor, "Seed order unavailable", false)
+			return
+	else:
+		if tile_state(tile) != ExplorationScript.VISIBLE:
+			_fail_work_target(actor, "Seed order unavailable", false)
+			return
+		var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, item)
+		var removed: Dictionary = _streamer.call("remove_ground_items_at", tile, item, 1)
+		if not bool(removed.get("ok", false)):
+			_fail_work_target(actor, "No berries available for sowing", false)
+			return
+		if not bool(colony.call("add_cargo", id, item, 1).get("ok", false)):
+			_streamer.call("restore_ground_items_at", tile, item, captured)
+			_fail_work_target(actor, "Seed order unavailable", false)
+			return
+	_sync_cargo_visuals()
+	actor.call("cancel_work")
+	_release_auto(actor, "Seed collected")
+
+
 func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 	var id: String = str(actor.get("stable_id"))
 	fog.refresh_visible()
-	if not _can_sow_berry(id, tile) or not _is_adjacent_to(actor.call("world_tile"), tile) \
-			or str(_manual_claims.get(id, "")) != "sow:%d,%d" % [tile.x, tile.y]:
+	var automatic: bool = str(actor.get("work_source")) == "auto"
+	var key: String = _sow_key(tile)
+	var permitted: bool = (work_settings.farm_marks.has(tile) and _auto_key_of(actor) == key and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0) if automatic else str(_manual_claims.get(id, "")) == key
+	if not permitted or scheduler.owner_of(key) != id or not _can_sow_berry(id, tile) or not _is_adjacent_to(actor.call("world_tile"), tile):
 		_fail_work_target(actor, "Unsuitable planting ground or no carried berries")
 		return
 	var removed: Dictionary = colony.call("remove_cargo", id, 1)
@@ -6334,14 +6470,18 @@ func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 		colony.call("add_cargo", id, FoodConfigScript.FOOD_ITEM_ID, 1)
 		_fail_work_target(actor, str(planted.get("reason", "Unsuitable planting ground")))
 		return
-	work_settings.berry_marks[tile] = true
+	if not automatic:
+		work_settings.berry_marks[tile] = true
 	work_settings.modified = true
 	_berry_overlay.queue_redraw()
 	_sync_cargo_visuals()
 	fog.refresh_visible()
 	actor.call("cancel_work")
-	_release_manual(id)
-	show_toast(tr("Berry bush planted"))
+	if automatic:
+		_release_auto(actor, "Berry bush planted")
+	else:
+		_release_manual(id)
+		show_toast(tr("Berry bush planted"))
 
 
 func command_selected_pickup(world_tile: Vector2i) -> Dictionary:

@@ -411,3 +411,8 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Going to eat at table","Going to eat at table","前往餐桌用餐","前往餐桌用餐","Va manger à table"
 "Eating at table","Eating at table","正在餐桌用餐","正在餐桌用餐","Mange à table"
 "ate at table","ate at table","已在餐桌用餐","已在餐桌用餐","A mangé à table"
+"H: growing zone   Shift+H: remove zone","H: growing zone   Shift+H: remove zone","H：种植区   Shift+H：取消种植区","H：種植區   Shift+H：取消種植區","H : zone de culture   Maj+H : supprimer"
+"Drag to remove growing zone","Drag to remove growing zone","拖拽取消种植区","拖曳取消種植區","Glisser pour retirer la zone"
+"Drag to mark growing zone","Drag to mark growing zone","拖拽标记种植区","拖曳標記種植區","Glisser pour créer la zone"
+"Growing zone tiles changed: %d","Growing zone tiles changed: %d","修改种植区格数：%d","修改種植區格數：%d","Cases de culture modifiées : %d"
+"Collecting berries for planting","Collecting berries for planting","正在收集播种用浆果","正在收集播種用漿果","Collecte de baies à planter"

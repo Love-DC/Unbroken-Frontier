@@ -1812,6 +1812,10 @@ func press_roster_key(code: int, shift: bool) -> bool:
 		KEY_X:
 			_delete_identity()
 			return true
+		KEY_H:
+			close_roster()
+			_controller.begin_farm_order(shift)
+			return true
 		KEY_G:
 			close_roster()
 			_controller.begin_berry_order(shift)
@@ -2116,6 +2120,7 @@ func _roster_lines() -> Array:
 		rows.append(_roster_line(tr("Up/Down: colonist   Enter: select")))
 	rows.append(_roster_line(""))
 	rows.append(_roster_line(tr("G: mark berry bushes   Shift+G: unmark")))
+	rows.append(_roster_line(tr("H: growing zone   Shift+H: remove zone")))
 	rows.append(_roster_line(tr("Y: emergency foraging ON") if _controller.work_settings.emergency_foraging
 		else tr("Y: emergency foraging OFF")))
 	rows.append(_roster_line(tr("WORK IDENTITIES")))

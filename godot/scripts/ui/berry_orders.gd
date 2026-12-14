@@ -5,6 +5,7 @@ const Grid = preload("res://scripts/world/chunk_coords.gd")
 const Tiles = preload("res://scripts/world/exploration_state.gd")
 var active := false
 var erase := false
+var farming := false
 var dragging := false
 var origin: Vector2i
 var cursor: Vector2i
@@ -15,10 +16,14 @@ func _ready() -> void:
 	set_process(false)
 
 
-func begin(removing: bool) -> void:
+func begin(removing: bool, farm: bool = false) -> void:
 	cancel()
 	active = true
 	erase = removing
+	farming = farm
+	if farming:
+		get_parent().show_toast(tr("Drag to remove growing zone") if erase else tr("Drag to mark growing zone"), 5.0)
+		return
 	get_parent().show_toast(tr("Drag to unmark bushes. Right click to cancel.") if erase
 		else tr("Drag to mark berry bushes. Right click to cancel."), 5.0)
 
@@ -61,8 +66,11 @@ func handle_event(event: InputEvent) -> bool:
 		set_process(true)
 		queue_redraw()
 	elif dragging:
-		var count: int = get_parent().mark_berry_rect(origin, cursor, erase)
-		get_parent().show_toast((tr("Bushes unmarked: %d") if erase else tr("Bushes marked: %d")) % count)
+		var count: int = get_parent().mark_farm_rect(origin, cursor, erase) if farming else get_parent().mark_berry_rect(origin, cursor, erase)
+		if farming:
+			get_parent().show_toast(tr("Growing zone tiles changed: %d") % count)
+		else:
+			get_parent().show_toast((tr("Bushes unmarked: %d") if erase else tr("Bushes marked: %d")) % count)
 		cancel()
 	return true
 
@@ -72,6 +80,10 @@ func _draw() -> void:
 	if settings == null:
 		return
 	var size := float(Grid.TILE_SIZE)
+	for tile in settings.farm_marks:
+		var rect := Rect2(Vector2(tile) * size, Vector2(size, size))
+		draw_rect(rect.grow(-1.0), Color(0.35, 0.80, 0.52, 0.13))
+		draw_rect(rect.grow(-1.0), Color(0.35, 0.80, 0.52, 0.60), false, 1.0)
 	for tile in settings.berry_marks:
 		var center := Tiles.tile_center_world(tile)
 		draw_circle(center + Vector2(0, -5), 3.5, Color("173b30"))
@@ -79,6 +91,6 @@ func _draw() -> void:
 	if dragging:
 		var rect := Rect2(Vector2(origin.min(cursor)) * size,
 			Vector2((cursor - origin).abs() + Vector2i.ONE) * size)
-		var tint := Color("ffb684") if erase else Color("b5f58b")
+		var tint := Color("ffb684") if erase else (Color("58d58a") if farming else Color("b5f58b"))
 		draw_rect(rect, Color(tint, 0.18))
 		draw_rect(rect, tint, false, 1.5)
