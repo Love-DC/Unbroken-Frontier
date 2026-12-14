@@ -970,7 +970,7 @@ func _run_storehouse_consumer_checks(save_in_transit: bool = false) -> void:
 			_controller.call("set_simulation_paused", true)
 			await _wait_frames(3)
 			await _click_at((hud.call("management_button_rect", "build") as Rect2).get_center())
-			var row := await _menu_index(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+			var row := await ArchitectInput.find_row(_controller, BuildingTypesScript.TYPE_WOOD_STOREHOUSE, _press_key)
 			_check("storehouse_architect_entry", row >= 0)
 			if row >= 0:
 				await ArchitectInput.choose(_controller, row, _press_key)
@@ -2870,7 +2870,7 @@ func _run_gui() -> void:
 		"tries=%d %s" % [build_tries, str(status)])
 	# The menu is data driven, so the row that picks the workshop is derived
 	# from the live row list instead of being hard-coded to "3".
-	var type_index: int = await _menu_index(BuildingTypesScript.TYPE_WOOD_WORKSHOP)
+	var type_index: int = await ArchitectInput.find_row(_controller, BuildingTypesScript.TYPE_WOOD_WORKSHOP, _press_key)
 	_check("gui_workshop_is_in_the_menu", type_index >= 0, str(status))
 	if type_index >= 0:
 		await ArchitectInput.choose(_controller, type_index, _press_key)
@@ -3090,17 +3090,6 @@ func _pick_origin(origins: Array[Vector2i]) -> Vector2i:
 
 
 ## Cycle the real Architect categories and return the requested row.
-func _menu_index(type_id: String) -> int:
-	for attempt in 4:
-		var status: Dictionary = _controller.call("architect_status")
-		var rows: Array = status.get("rows", []) as Array
-		for i in rows.size():
-			if str((rows[i] as Dictionary).get("type_id", "")) == type_id:
-				return i
-		await _press_key(KEY_TAB)
-	return -1
-
-
 func _interact_tile(building_id: String) -> Vector2i:
 	return _controller.call("colony_object").call("building_interact_tile", building_id)
 

@@ -154,7 +154,7 @@ func _run() -> void:
 	await _click_at(build_rect.get_center())
 	var status: Dictionary = _controller.call("architect_status")
 	_check("entry_architect_opened_by_click", bool(status.get("active", false)), str(status))
-	var type_index: int = await _select_workshop_in_menu()
+	var type_index: int = await ArchitectInput.find_row(_controller, BuildingTypesScript.TYPE_WOOD_WORKSHOP, _press_key)
 	_check("entry_workshop_row_is_in_the_menu", type_index >= 0, str(status))
 	if type_index < 0:
 		await _finish()
@@ -378,18 +378,6 @@ func _run_load() -> void:
 
 
 # --------------------------------------------------------------------- steps
-
-func _select_workshop_in_menu() -> int:
-	for attempt in 4:
-		var status: Dictionary = _controller.call("architect_status")
-		var rows: Array = status.get("rows", []) as Array
-		for i in rows.size():
-			if str((rows[i] as Dictionary).get("type_id", "")) \
-					== BuildingTypesScript.TYPE_WOOD_WORKSHOP:
-				return i
-		await _press_key(KEY_TAB)
-	return -1
-
 
 func _pick_workshop_origin() -> Vector2i:
 	var colony: Object = _controller.call("colony_object")

@@ -15,3 +15,15 @@ static func choose(controller: Node, index: int, press_key: Callable) -> void:
 	for step in mini(down, count - down):
 		await press_key.call(KEY_DOWN if down <= count - down else KEY_UP)
 	await press_key.call(KEY_ENTER)
+
+
+static func find_row(controller: Node, type_id: String, press_key: Callable) -> int:
+	var status: Dictionary = controller.call("architect_status")
+	for category in status.get("categories", []):
+		var rows: Array = status.get("rows", [])
+		for i in rows.size():
+			if rows[i].type_id == type_id:
+				return i
+		await press_key.call(KEY_TAB)
+		status = controller.call("architect_status")
+	return -1

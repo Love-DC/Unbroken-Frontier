@@ -24,6 +24,7 @@ extends Node
 const MAIN_MENU_PATH: String = "res://scenes/menus/main_menu/main_menu.tscn"
 const COLONY_SCENE: String = "res://scenes/game/colony_world.tscn"
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const ArchitectInput = preload("res://scripts/dev/architect_input.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const WorksSettingsScript = preload("res://scripts/world/work_settings.gd")
@@ -319,19 +320,22 @@ func _run_hud() -> void:
 		and menu_text.contains("ARCHITECT MENU"), menu_text)
 	_check("hud_menu_lists_categories", menu_text.contains("Structure")
 		and menu_text.contains("Function"), "category labels")
-	_check("hud_menu_lists_buildings_with_keys", menu_text.contains("[1] Wood Door")
-		and menu_text.contains("[2] Wood Wall"), "numbered rows")
-	_check("hud_menu_shows_material_costs", menu_text.contains("3 wood.log")
-		and menu_text.contains("2 wood.log"), "bill text")
+	var menu_status: Dictionary = _controller.call("architect_status")
+	for i in mini(9, menu_status.rows.size()):
+		var row: Dictionary = menu_status.rows[i]
+		_check("hud_numbered_row_%d" % i, menu_text.contains("[%d] %s" % [i + 1, row.label]), row.type_id)
+	_check("hud_menu_shows_material_costs", menu_text.contains("3 " + PlayerTextScript.item_name("wood.log"))
+		and menu_text.contains("2 " + PlayerTextScript.item_name("wood.log")), "bill text")
 	_check("hud_menu_shows_selected_row", menu_text.contains("< selected")
-		and menu_text.contains("Selected: Wood Door"), "selection")
+		and menu_text.contains("Selected: " + str(menu_status.selected.label)), "selection")
 	_check("hud_menu_shows_key_help", menu_text.contains("Tab: category")
-		and menu_text.contains("1-9"), "keys a player can press")
+		and menu_text.contains(_architect_digit_hint()), "keys a player can press")
 	_check("hud_menu_has_no_diagnostics",
 		PlayerTextScript.is_player_facing(menu_text), "player-facing text")
 	await _shot("hud_01_menu")
 
-	_press_key(KEY_2)
+	var wall_row := await ArchitectInput.find_row(_controller, BuildingTypesScript.TYPE_WOOD_WALL, _tap_menu_key)
+	await ArchitectInput.choose(_controller, wall_row, _tap_menu_key)
 	await _wait_frames(8)
 	var placing_text: String = _hud_text()
 	_check("hud_digit_enters_placing", placing_text.contains("PLACING Wood Wall (wood_wall)"),
@@ -580,9 +584,10 @@ func _run_issue32() -> void:
 	await _wait_frames(6)
 	var menu: String = _hud_text()
 	_check("i32_architect_menu_visible", menu.contains("ARCHITECT MENU")
-		and menu.contains("1-9") and menu.contains("Wood"), menu.substr(0, 160))
+		and menu.contains(_architect_digit_hint()) and menu.contains("Wood"), menu.substr(0, 160))
 	await _shot("32_03_architect_en")
-	_press_key(KEY_2)
+	var wall_row := await ArchitectInput.find_row(_controller, BuildingTypesScript.TYPE_WOOD_WALL, _tap_menu_key)
+	await ArchitectInput.choose(_controller, wall_row, _tap_menu_key)
 	await _wait_frames(5)
 	var site: Vector2i = _legal_site(Vector2i.ZERO)
 	var placing: String = _hud_text()
@@ -1056,14 +1061,6 @@ func _close_build_menu() -> bool:
 ## through to the work-policy keys instead of the building list.
 func _place_building_by_input(type_id: String, origin: Vector2i) -> String:
 	await _close_build_menu()
-	var wall_index: int = 1
-	match type_id:
-		BuildingTypesScript.TYPE_WOOD_DOOR:
-			wall_index = 1
-		BuildingTypesScript.TYPE_WOOD_WALL:
-			wall_index = 2
-		BuildingTypesScript.TYPE_RESEARCH_BENCH:
-			wall_index = 1
 	# Move first, then hover: the camera changes the world-to-screen transform, so
 	# a pointer placed before the camera stops moving is a pointer on another tile.
 	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(origin))
@@ -1072,11 +1069,10 @@ func _place_building_by_input(type_id: String, origin: Vector2i) -> String:
 	await _wait_frames(4)
 	_press_key(KEY_B)
 	await _wait_frames(8)
-	# Structure is the first category; the bench lives in Function, one Tab away.
-	if type_id == BuildingTypesScript.TYPE_RESEARCH_BENCH:
-		_press_key(KEY_TAB)
-		await _wait_frames(6)
-	_press_key(KEY_0 + wall_index)
+	var row := await ArchitectInput.find_row(_controller, type_id, _tap_menu_key)
+	if row < 0:
+		return ""
+	await ArchitectInput.choose(_controller, row, _tap_menu_key)
 	await _wait_frames(6)
 	_hover_tile(origin)
 	await _wait_frames(6)
@@ -1084,6 +1080,8 @@ func _place_building_by_input(type_id: String, origin: Vector2i) -> String:
 	print("[PLACE] %s want=%s state=%s selected=%s hover=%s" % [
 		type_id, str(origin), str(mid.get("state", "?")),
 		str(mid.get("type_id", "")), str(_controller.call("hover_tile"))])
+	if mid.get("type_id", "") != type_id:
+		return ""
 	_click_world(ExplorationScript.tile_center_world(origin), MOUSE_BUTTON_LEFT, true)
 	_click_world(ExplorationScript.tile_center_world(origin), MOUSE_BUTTON_LEFT, false)
 	await _wait_frames(10)
@@ -1147,6 +1145,18 @@ func _click_world(world_pos: Vector2, index: MouseButton, pressed: bool) -> void
 		ev.button_mask = MOUSE_BUTTON_MASK_LEFT if index == MOUSE_BUTTON_LEFT \
 			else MOUSE_BUTTON_MASK_RIGHT
 	get_viewport().push_input(ev, true)
+
+
+func _architect_digit_hint() -> String:
+	var status: Dictionary = _controller.call("architect_status")
+	return PlayerTextScript._digit_range_hint(1, mini(status.rows.size(), 9))
+
+
+func _tap_menu_key(keycode: int) -> void:
+	_press_key(keycode)
+	await get_tree().process_frame
+	_press_key(keycode, false)
+	await get_tree().process_frame
 
 
 func _press_key(keycode: int, pressed: bool = true) -> void:
