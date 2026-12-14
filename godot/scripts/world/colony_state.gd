@@ -51,7 +51,9 @@ const HealthConfigScript = preload("res://scripts/world/health_config.gd")
 ## documented new-colonist default (100) when it adopts the colony. A pre-energy
 ## save works the same way and starts every colonist at 100 energy.
 ## v8 adds health, v9 adds underground discovery state.
-const SCHEMA_VERSION: int = 9
+const SCHEMA_VERSION: int = 10
+const THREAT_SCHEMA_VERSION: int = 10
+const ThreatsScript = preload("res://scripts/world/frontier_threats.gd")
 const UNDERGROUND_SCHEMA_VERSION: int = 9
 const UndergroundLedgerScript = preload("res://scripts/world/underground_ledger.gd")
 const UndergroundCoordsScript = preload("res://scripts/world/chunk_coords.gd")
@@ -140,6 +142,7 @@ var _storage: Dictionary = {}
 ## runtime-only, exactly as SDD-04 (as aligned by PR #76) requires.
 var _production: Dictionary = {}
 var _underground = UndergroundLedgerScript.new()
+var _threats = ThreatsScript.new()
 ## Optional read-only site provider (the shared Walkability service in play).
 ## When absent, can_place() keeps the data-only gate used by standalone fixtures.
 var _placement_provider: Object = null
@@ -150,6 +153,7 @@ func _init() -> void:
 
 
 func _clear() -> void:
+	_threats = ThreatsScript.new()
 	_underground = UndergroundLedgerScript.new()
 	next_building_id = 1
 	next_cargo_id = 1
@@ -583,14 +587,14 @@ func blocks_movement_at(tile: Vector2i) -> bool:
 
 ## Demolition. Research progress and the deposit ledger are deliberately
 ## untouched: losing a bench must never roll back what was already discovered.
-func remove_building(building_id: String) -> bool:
+func remove_building(building_id: String, destroyed: bool = false) -> bool:
 	if not _buildings.has(building_id):
 		return false
 	# A stocked storage cannot be demolished: there is no existing "items spill
 	# to the ground" path, and deleting the record would destroy real items.
 	# Refusing here keeps the conservation invariant instead of inventing a new
 	# demolition economy in this slice.
-	if _storage.has(building_id) and storage_total(building_id) > 0:
+	if not destroyed and _storage.has(building_id) and storage_total(building_id) > 0:
 		return false
 	_storage.erase(building_id)
 	# A production record is order state, not an item, so losing it on demolition
@@ -598,6 +602,7 @@ func remove_building(building_id: String) -> bool:
 	# the remaining progress describes a building that no longer exists.
 	_production.erase(building_id)
 	_buildings.erase(building_id)
+	_threats.forget_structure(building_id)
 	_rebuild_occupancy()
 	modified = true
 	return true
@@ -693,6 +698,60 @@ func add_research_seconds(tech_id: String, seconds: float) -> Dictionary:
 
 
 ## --- Underground discovery and extraction ----------------------------------
+
+## --- Frontier threat state --------------------------------------------------
+
+func monster_region_known(region: Vector2i) -> bool:
+	return _threats.has_region(region)
+
+
+func introduce_monster(row: Dictionary) -> bool:
+	if not _threats.introduce(row):
+		return false
+	modified = true
+	return true
+
+
+func living_monsters() -> Array:
+	return _threats.living()
+
+
+func monster_record(id: String) -> Dictionary:
+	return _threats.get_monster(id)
+
+
+func move_monster(id: String, tile: Vector2i) -> bool:
+	if not _threats.move(id, tile):
+		return false
+	modified = true
+	return true
+
+
+func damage_monster(id: String, amount: int, corrupt: Callable) -> Dictionary:
+	var result: Dictionary = _threats.hit(id, amount, corrupt)
+	if not result.is_empty():
+		modified = true
+	return result
+
+
+func building_health(id: String) -> int:
+	var row: Dictionary = get_building(id)
+	if row.is_empty():
+		return 0
+	return _threats.structure_health(id, str(row.get("type", "")))
+
+
+func damage_building(id: String, amount: int) -> Dictionary:
+	var row: Dictionary = get_building(id)
+	if row.is_empty() or amount <= 0:
+		return {}
+	var hp: int = _threats.damage_structure(id, str(row.get("type", "")), amount)
+	modified = true
+	# Prototype destruction loses the destroyed building's contents as well.
+	# Normal voluntary demolition still refuses stocked storage.
+	var destroyed: bool = hp == 0 and remove_building(id, true)
+	return {"hp": hp, "destroyed": destroyed}
+
 
 func deposit_count() -> int:
 	return _underground.count()
@@ -1561,6 +1620,7 @@ func serialize() -> Dictionary:
 		},
 		"underground_deposits": _underground.deposits(),
 		"scanner_states": _underground.serialize()["next"],
+		"frontier_threats": _threats.serialize(),
 		# Schema 2 (Issue #30). Written even when empty, so "nobody carries
 		# anything" is an explicit statement rather than a missing field.
 		"cargo": {
@@ -2202,6 +2262,12 @@ func deserialize(data: Variant) -> bool:
 					and not seen_production.has(str(building_id)):
 				return _reject("production is missing building '%s'" % str(building_id))
 
+	var decoded_threats = ThreatsScript.new()
+	if payload_version >= THREAT_SCHEMA_VERSION:
+		if not decoded_threats.deserialize(payload.get("frontier_threats"), decoded):
+			return _reject("invalid frontier threat ledger")
+	elif payload.has("frontier_threats"):
+		return _reject("legacy save contains frontier threats")
 	next_building_id = next_id
 	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
@@ -2216,6 +2282,7 @@ func deserialize(data: Variant) -> bool:
 	_storage = decoded_storage
 	_production = decoded_production
 	_underground = decoded_underground
+	_threats = decoded_threats
 	modified = false
 	return true
 
