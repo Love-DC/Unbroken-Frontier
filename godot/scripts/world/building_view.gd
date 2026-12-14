@@ -70,6 +70,11 @@ class Batch extends Node2D:
 	var sprites := 0
 
 
+## Only ids and join information persist outside the viewport. The one-batch
+## margin includes sprites and station outlines extending past their origin.
+var _region_ids := {}
+var _window := Rect2i()
+var _stream := false
 var _batches := {}
 var _timber := {}
 var draw_calls := 0
@@ -112,6 +117,9 @@ var drawn_texture_paths: Array:
 
 
 func _ready() -> void:
+	process_priority = 100
+	if _stream:
+		_follow_camera()
 	# 4x art downscaled to the 16 px grid: keep mipmaps so a zoomed-out colony does
 	# not shimmer, but sample nearest so the pixels stay hard-edged.
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
@@ -126,14 +134,18 @@ func set_colony(colony: Object) -> void:
 	var live := colony != null and colony.has_signal("building_changed")
 	if live:
 		colony.connect("building_changed", _on_change)
-	set_process(colony != null and not live)
+	_stream = live
+	set_process(colony != null)
 	_signature = "" if live else _colony_signature()
 	_rebuild()
 
 
 func _process(_delta: float) -> void:
 	# Preview sources without events retain snapshot compatibility.
-	if _colony == null or _colony.has_signal("building_changed"):
+	if _stream:
+		_follow_camera()
+		return
+	if _colony == null:
 		return
 	var next := _colony_signature()
 	if next != _signature:
@@ -153,24 +165,93 @@ func _rebuild() -> void:
 	for batch in _batches.values():
 		_discard(batch)
 	_batches.clear()
+	_region_ids.clear()
 	_timber.clear()
+	_window = _camera_window() if _stream and is_inside_tree() else Rect2i()
 	if _colony == null:
 		return
 	for id in _colony.building_ids():
 		var record: Dictionary = _colony.get_building(id)
 		if not record.is_empty():
-			_update(id, Vector2i(record.x, record.y), record)
+			_index_change(id, Vector2i(record.x, record.y), record, true)
 
 
 func _on_change(id: String, origin: Vector2i) -> void:
 	if id.is_empty():
 		_rebuild()
 	else:
-		_update(id, origin, _colony.get_building(id))
+		_index_change(id, origin, _colony.get_building(id))
 
 
 func _key(tile: Vector2i) -> Vector2i:
 	return Vector2i(floori(float(tile.x) / SIDE), floori(float(tile.y) / SIDE))
+
+
+func _camera_window() -> Rect2i:
+	var bounds := get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+	var first := Vector2i((bounds.position / (TILE_SIZE * SIDE)).floor())
+	var end := Vector2i((bounds.end / (TILE_SIZE * SIDE)).ceil())
+	return Rect2i(first, end - first).grow(1)
+
+
+func _follow_camera() -> void:
+	var next := _camera_window()
+	if next == _window:
+		return
+	_window = next
+	for key in _batches.keys():
+		if not next.has_point(key):
+			_discard(_batches[key])
+			_batches.erase(key)
+	# Bound work by the smaller of occupied regions and viewport area.
+	if _region_ids.size() < next.get_area():
+		for key in _region_ids:
+			if next.has_point(key):
+				_enter_region(key)
+	else:
+		for y in range(next.position.y, next.end.y):
+			for x in range(next.position.x, next.end.x):
+				_enter_region(Vector2i(x, y))
+
+
+func _enter_region(key: Vector2i) -> void:
+	if _batches.has(key) or not _region_ids.has(key):
+		return
+	for id in _region_ids[key]:
+		var record: Dictionary = _colony.get_building(id)
+		_update(id, Vector2i(record.x, record.y), record)
+
+
+func _index_change(id: String, origin: Vector2i, record: Dictionary, rebuilding := false) -> void:
+	var key := _key(origin)
+	if _stream:
+		if record.is_empty():
+			if _region_ids.has(key):
+				_region_ids[key].erase(id)
+				if _region_ids[key].is_empty():
+					_region_ids.erase(key)
+		else:
+			if not _region_ids.has(key):
+				_region_ids[key] = []
+			if rebuilding or not _region_ids[key].has(id):
+				_region_ids[key].append(id)
+	var complete: bool = record.get("state", "") == "complete"
+	var type_id := str(record.get("type", ""))
+	var joins := complete and type_id in ["wood_wall", "wood_door"]
+	if joins != _timber.has(origin):
+		if joins:
+			_timber[origin] = true
+		else:
+			_timber.erase(origin)
+		# A fresh batch already has its first draw pending.
+		if not rebuilding:
+			for offset in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var neighbour: Vector2i = origin + offset
+				var other := _key(neighbour)
+				if other != key and _timber.has(neighbour) and _batches.has(other):
+					_batches[other].queue_redraw()
+	if not _stream or _window.has_point(key):
+		_update(id, origin, record)
 
 
 func _update(id: String, origin: Vector2i, record: Dictionary) -> void:
@@ -184,18 +265,6 @@ func _update(id: String, origin: Vector2i, record: Dictionary) -> void:
 		batch.draw.connect(_paint_batch.bind(batch))
 		add_child(batch)
 		_batches[key] = batch
-	var complete: bool = record.get("state", "") == "complete"
-	var type_id := str(record.get("type", ""))
-	var joins := complete and type_id in ["wood_wall", "wood_door"]
-	if joins != _timber.has(origin):
-		if joins:
-			_timber[origin] = true
-		else:
-			_timber.erase(origin)
-		for offset in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-			var neighbour: Vector2i = origin + offset
-			if _timber.has(neighbour) and _key(neighbour) != key:
-				_batches[_key(neighbour)].queue_redraw()
 	if record.is_empty():
 		batch.records.erase(id)
 		if batch.records.is_empty():
@@ -203,6 +272,8 @@ func _update(id: String, origin: Vector2i, record: Dictionary) -> void:
 			_discard(batch)
 			return
 	else:
+		var complete: bool = record.get("state", "") == "complete"
+		var type_id := str(record.get("type", ""))
 		batch.records[id] = {"type": type_id, "origin": origin, "complete": complete}
 		if complete and batch.markers == null and BuildingTypesScript.category(type_id) == BuildingTypesScript.CATEGORY_FUNCTION:
 			batch.markers = Node2D.new()

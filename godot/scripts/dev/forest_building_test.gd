@@ -112,6 +112,9 @@ func _run() -> void:
 	if not await _check_seams(buildings):
 		quit(1)
 		return
+	if not await _check_streaming(buildings, camera):
+		quit(1)
+		return
 	print("[FOREST_RESULT] ok=true")
 	quit()
 
@@ -158,4 +161,54 @@ func _check_seams(view: Node2D) -> bool:
 	site.place_building("wood_wall", Vector2i.ZERO)
 	await _capture("")
 	assert(view.get_child_count() == 0)
+	return true
+
+
+func _check_streaming(view: Node2D, camera: Camera2D) -> bool:
+	var site := Colony.new()
+	var far_tile := Vector2i(-4097, 4095)
+	for x in 12:
+		site.place_building("wood_wall", Vector2i(x - 6, 0))
+	var canonical := site.serialize()
+	var unordered := canonical.duplicate(true)
+	unordered.buildings.reverse()
+	var loaded := site.deserialize(unordered)
+	assert(loaded and site.serialize() == canonical)
+	var snapshot := site.occupied_tiles()
+	snapshot.clear()
+	assert(site.occupied_tiles().size() == 12)
+	view.set_colony(site)
+	var home := await _capture("")
+	var calls: int = view.draw_calls
+	var door := site.place_blueprint("wood_door", far_tile)
+	site.deliver_material(door.id, "wood.log", 3)
+	site.advance_construction(door.id, 5.)
+	site.place_building("wood_wall", far_tile + Vector2i.RIGHT)
+	var pending := site.place_blueprint("wood_wall", far_tile + Vector2i.DOWN)
+	site.remove_building(pending.id)
+	await _capture("")
+	assert(view.draw_calls == calls and view.drawn_buildings == 12)
+	camera.position = Vector2(far_tile) * 16.
+	var away := await _capture("")
+	assert(view.drawn_buildings == 2 and view.drawn_blueprints == 0)
+	assert(view.get_child_count() == 2)
+	view.set_colony(null)
+	view.set_colony(site)
+	var fresh := await _capture("")
+	assert(away.get_data() == fresh.get_data())
+	camera.position = Vector2.ZERO
+	var again := await _capture("")
+	assert(again.get_data() == home.get_data())
+	site.remove_building(door.id)
+	camera.zoom = Vector2.ONE * .5
+	camera.position = Vector2(far_tile) * 16.
+	await _capture("")
+	assert(view.drawn_buildings == 1 and view.get_child_count() == 1)
+	loaded = site.deserialize(unordered)
+	await _capture("")
+	assert(loaded and view.get_child_count() == 0)
+	camera.position = Vector2.ZERO
+	camera.zoom = Vector2.ONE * 4.
+	again = await _capture("")
+	assert(again.get_data() == home.get_data())
 	return true

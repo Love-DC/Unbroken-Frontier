@@ -102,7 +102,7 @@ var modified: bool = false
 var last_error: String = ""
 
 var _buildings: Dictionary = {}
-## cell key -> building id, rebuilt on every mutation; never serialized.
+## Vector2i tile -> building id. Runtime only, updated by footprint deltas.
 var _occupied: Dictionary = {}
 var _unlocked: Dictionary = {}
 var _progress: Dictionary = {}
@@ -181,9 +181,14 @@ func building_count() -> int:
 
 ## Numeric order, so HUD text and serialized arrays never follow hash order.
 func building_ids() -> Array:
-	var ids: Array = _buildings.keys()
-	ids.sort_custom(func(a, b): return _id_number(str(a)) < _id_number(str(b)))
-	return ids
+	# Dictionary preserves insertion order. Placement appends increasing ids,
+	# demolition preserves survivor order, and deserialize normalizes old saves.
+	return _buildings.keys()
+
+
+## Snapshot keys only. Views must not mutate the authoritative occupancy map.
+func occupied_tiles() -> Array:
+	return _occupied.keys()
 
 
 func has_building(building_id: String) -> bool:
@@ -198,7 +203,7 @@ func get_building(building_id: String) -> Dictionary:
 
 
 func building_at_tile(tile: Vector2i) -> Dictionary:
-	var id: String = str(_occupied.get(_cell_key(tile), ""))
+	var id: String = str(_occupied.get(tile, ""))
 	if id == "":
 		return {}
 	return get_building(id)
@@ -242,7 +247,7 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		var tile: Vector2i = cell
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
 			return {"ok": false, "error": tr("footprint leaves the int32 coordinate range")}
-		var occupied_by: String = str(_occupied.get(_cell_key(tile), ""))
+		var occupied_by: String = str(_occupied.get(tile, ""))
 		if occupied_by != "":
 			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
 	if _placement_provider == null:
@@ -267,9 +272,9 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 	# footprint (walls/doors) have no such external function to preserve.
 	var inside: Dictionary = {}
 	for cell in cells:
-		inside[_cell_key(cell)] = true
+		inside[cell] = true
 	var interact: Vector2i = BuildingTypesScript.interact_tile(type_id, origin)
-	if not inside.has(_cell_key(interact)) and not _site_tile_usable(interact):
+	if not inside.has(interact) and not _site_tile_usable(interact):
 		return {"ok": false, "error": tr("functional interaction tile (%d,%d) is blocked; the finished building would be unusable") % [interact.x, interact.y]}
 	return {"ok": true, "error": ""}
 
@@ -306,7 +311,7 @@ func _site_tile_usable(tile: Vector2i) -> bool:
 	var info: Dictionary = _placement_tile_info(tile)
 	if not bool(info.get("available", false)) or not bool(info.get("walkable", false)):
 		return false
-	var id: String = str(_occupied.get(_cell_key(tile), ""))
+	var id: String = str(_occupied.get(tile, ""))
 	if id != "" and _buildings.has(id):
 		var record: Dictionary = _buildings[id] as Dictionary
 		if str(record.get("state", STATE_COMPLETE)) == STATE_BLUEPRINT \
@@ -324,7 +329,7 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 	var cells: Array = BuildingTypesScript.footprint_cells(type_id, origin)
 	var inside: Dictionary = {}
 	for cell in cells:
-		inside[_cell_key(cell)] = true
+		inside[cell] = true
 	var dirs: Array[Vector2i] = [
 		Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
 		Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1),
@@ -339,7 +344,7 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 			if not _is_coord(nx) or not _is_coord(ny):
 				continue
 			var neighbour: Vector2i = Vector2i(nx, ny)
-			if inside.has(_cell_key(neighbour)) or candidates.has(neighbour):
+			if inside.has(neighbour) or candidates.has(neighbour):
 				continue
 			candidates.append(neighbour)
 	for tile in candidates:
@@ -1506,6 +1511,7 @@ func deserialize(data: Variant) -> bool:
 	var decoded: Dictionary = {}
 	var decoded_occupancy: Dictionary = {}
 	var max_seen_id: int = 0
+	var out_of_order := false
 	for i in raw_buildings.size():
 		var item: Variant = raw_buildings[i]
 		if not (item is Dictionary):
@@ -1533,10 +1539,9 @@ func deserialize(data: Variant) -> bool:
 			var tile: Vector2i = cell
 			if not _is_coord(tile.x) or not _is_coord(tile.y):
 				return _reject("building '%s' footprint leaves the int32 range" % building_id)
-			var key: String = _cell_key(tile)
-			if decoded_occupancy.has(key):
-				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(decoded_occupancy[key]), tile.x, tile.y])
-			decoded_occupancy[key] = building_id
+			if decoded_occupancy.has(tile):
+				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(decoded_occupancy[tile]), tile.x, tile.y])
+			decoded_occupancy[tile] = building_id
 		# --- lifecycle: blueprint vs finished --------------------------------
 		var record_state: String = STATE_COMPLETE
 		var record_delivered: Dictionary = {}
@@ -1616,6 +1621,8 @@ func deserialize(data: Variant) -> bool:
 			"delivered": record_delivered,
 			"progress": record_progress,
 		}
+		if number < max_seen_id:
+			out_of_order = true
 		max_seen_id = maxi(max_seen_id, number)
 
 	# A counter that is not ahead of the ids already in use would hand out a
@@ -2000,6 +2007,13 @@ func deserialize(data: Variant) -> bool:
 					and not seen_production.has(str(building_id)):
 				return _reject("production is missing building '%s'" % str(building_id))
 
+	if out_of_order:
+		var ids := decoded.keys()
+		ids.sort_custom(func(a, b): return _id_number(str(a)) < _id_number(str(b)))
+		var ordered := {}
+		for id in ids:
+			ordered[id] = decoded[id]
+		decoded = ordered
 	next_building_id = next_id
 	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
@@ -2043,17 +2057,13 @@ func _set_footprint(building_id: String, occupied: bool) -> void:
 	var cells := BuildingTypesScript.footprint_cells(record.type, origin)
 	for tile in cells:
 		if occupied:
-			_occupied[_cell_key(tile)] = building_id
+			_occupied[tile] = building_id
 		else:
-			_occupied.erase(_cell_key(tile))
+			_occupied.erase(tile)
 	if not occupied:
 		_buildings.erase(building_id)
 	building_changed.emit(building_id, origin)
 	footprint_changed.emit(cells, occupied)
-
-
-func _cell_key(tile: Vector2i) -> String:
-	return "%d,%d" % [tile.x, tile.y]
 
 
 ## Parses "building:12" -> 12. Returns -1 for anything else, including

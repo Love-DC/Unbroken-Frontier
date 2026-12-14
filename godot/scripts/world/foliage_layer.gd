@@ -25,7 +25,10 @@ func set_occupancy_source(source: Object) -> void:
 func _reload_footprints() -> void:
 	var next := {}
 	var source := _occupancy_source
-	if source != null and source.has_method("building_ids") and source.has_method("get_building"):
+	if source != null and source.has_method("occupied_tiles"):
+		for tile in source.occupied_tiles():
+			next[tile] = true
+	elif source != null and source.has_method("building_ids") and source.has_method("get_building"):
 		for id in source.building_ids():
 			var record: Dictionary = source.get_building(str(id))
 			var type_id := str(record.get("type", ""))
