@@ -468,6 +468,7 @@ func _legacy_payload() -> Dictionary:
 	payload.erase("production")
 	payload.erase("health")
 	payload.erase("scanner_states")
+	payload.erase("frontier_threats")
 	var buildings: Array = []
 	for record_v in (payload["buildings"] as Array):
 		var record: Dictionary = (record_v as Dictionary).duplicate(true)
