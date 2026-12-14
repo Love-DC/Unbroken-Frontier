@@ -166,6 +166,11 @@ static func job_label(row: Dictionary) -> String:
 		return _t("Resting in bed") if bool(row.get("in_bed", false)) else _t("Resting")
 	if bool(row.get("going_to_bed", false)):
 		return _t("Going to bed")
+	# A stationary tactical order is intentional, not idle. Use the same
+	# translated mode names as the combat toolbar, including in the roster.
+	var combat: String = str(row.get("combat", ""))
+	if combat in ["rally", "hold", "retreat"]:
+		return _t("Combat: %s") % _t(combat)
 	var job: String = str(row.get("job", ""))
 	var state: String = str(row.get("state", ""))
 	# `building` is the record id ("building:1"); the readable name comes from the
@@ -238,6 +243,9 @@ static func job_label(row: Dictionary) -> String:
 ## the same wall, so the card stays quiet for those two jobs.
 static func colonist_detail(row: Dictionary) -> String:
 	var state: String = str(row.get("state", ""))
+	# Tactical movement has no routine work progress or work failure reason.
+	if str(row.get("combat", "")) in ["rally", "hold", "retreat"] and state != "dead":
+		return _t("on the way") if state in ["moving", "manual moving"] else ""
 	var job: String = str(row.get("job", ""))
 	var parts: Array = []
 	# A resting colonist has no work cycle to report. Printing its 0% would
