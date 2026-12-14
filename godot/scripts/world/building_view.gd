@@ -7,7 +7,7 @@ extends Node2D
 ## never decides whether a building may be placed and has no idea what a building
 ## does. It only answers "what does this record look like on screen".
 ##
-## Sprites are authored at 4x tile resolution (64 px for a 1x1 asset) and drawn
+## Sprites are sampled from mipmapped sheets and drawn
 ## at exactly `footprint * TILE_SIZE`, so the world grid stays 16 px. Every
 ## sprite is painted first and the interaction-cell outline afterwards: the
 ## outline must stay readable on top of the texture, never underneath it.
@@ -19,20 +19,15 @@ const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 
 const TILE_SIZE: int = 16
 
-## Types with a live building implementation may paint. The texture is preloaded
-## so a missing or moved PNG fails loudly at parse time instead of rendering an
-## empty hole at runtime.
-const RESEARCH_BENCH_TEXTURE: Texture2D = preload("res://assets/art/buildings/research_bench.png")
-
-## MVP-03-A wired the two structural pieces into the table: they are placeable
-## now, so the view must paint them instead of reporting candidate art.
-const WOOD_WALL_TEXTURE: Texture2D = preload("res://assets/art/buildings/wood_wall.png")
-const WOOD_DOOR_TEXTURE: Texture2D = preload("res://assets/art/buildings/wood_door.png")
-
+const Timber = preload("res://scripts/world/timber_view.gd")
+const CONTACT = preload("res://assets/art/facilities/contact.tres")
 const TEXTURES: Dictionary = {
-	"research_bench": RESEARCH_BENCH_TEXTURE,
-	"wood_wall": WOOD_WALL_TEXTURE,
-	"wood_door": WOOD_DOOR_TEXTURE,
+	"research_bench": preload("res://assets/art/facilities/research_bench.tres"),
+	"wood_wall": preload("res://assets/art/facilities/wood_wall.tres"),
+	"wood_door": preload("res://assets/art/facilities/wood_door.tres"),
+	"wood_storehouse": preload("res://assets/art/facilities/wood_storehouse.tres"),
+	"wood_storage": preload("res://assets/art/facilities/wood_storage.tres"),
+	"wood_workshop": preload("res://assets/art/facilities/wood_workshop.tres"),
 }
 
 ## Imported and registered art that still has no building type, so painting it
@@ -46,7 +41,7 @@ const REGISTERED_NOT_PAINTED: Dictionary = {
 	"wood_floor": "res://assets/art/buildings/wood_floor.png",
 }
 
-const STATION_COLOR := Color(0.35, 0.85, 0.95)
+const STATION_COLOR := Color(0.65, 0.94, 0.98, 0.88)
 const MISSING_ART_COLOR := Color(0.55, 0.38, 0.22)
 ## A blueprint must read as "not built yet" from a single glance: the sprite is
 ## there but washed out, and the outline is dashed instead of solid.
@@ -77,6 +72,7 @@ var _window := Rect2i()
 var _stream := false
 var _batches := {}
 var _timber := {}
+var _skin := Timber.new()
 var draw_calls := 0
 
 ## Only test probes aggregate these. No census on the normal frame path.
@@ -167,6 +163,7 @@ func _rebuild() -> void:
 	_batches.clear()
 	_region_ids.clear()
 	_timber.clear()
+	_skin.clear()
 	_window = _camera_window() if _stream and is_inside_tree() else Rect2i()
 	if _colony == null:
 		return
@@ -238,6 +235,18 @@ func _index_change(id: String, origin: Vector2i, record: Dictionary, rebuilding 
 	var complete: bool = record.get("state", "") == "complete"
 	var type_id := str(record.get("type", ""))
 	var joins := complete and type_id in ["wood_wall", "wood_door"]
+	var door_change := _skin.doors.has(origin) or (complete and type_id == "wood_door")
+	if complete and type_id == "wood_door":
+		_skin.doors[origin] = true
+	elif door_change:
+		_skin.erase(origin)
+	if door_change and not rebuilding:
+		# A pair can form or split up to two cells away, including L junctions.
+		for x in range(-2, 3):
+			for y in range(-2 + absi(x), 3 - absi(x)):
+				var tile := origin + Vector2i(x, y)
+				if _skin.doors.has(tile):
+					_redraw_door(tile)
 	if joins != _timber.has(origin):
 		if joins:
 			_timber[origin] = true
@@ -359,27 +368,33 @@ func _paint_batch(batch: Batch) -> void:
 
 
 func _paint_markers(batch: Batch) -> void:
+	var corners := PackedVector2Array()
 	for id in batch.records:
 		var frame: Dictionary = batch.records[id]
 		if not frame.complete or BuildingTypesScript.category(frame.type) != BuildingTypesScript.CATEGORY_FUNCTION:
 			continue
 		var station: Vector2i = _colony.building_interact_tile(id)
-		batch.markers.draw_rect(
-			Rect2(station.x * TILE_SIZE + 2, station.y * TILE_SIZE + 2, TILE_SIZE - 4, TILE_SIZE - 4),
-			STATION_COLOR, false, 1.5
-		)
+		var p := Vector2(station * TILE_SIZE)
+		for dir in [Vector2(1,1), Vector2(-1,1), Vector2(1,-1), Vector2(-1,-1)]:
+			var start: Vector2 = p + Vector2(8,8) - dir * 5.5
+			corners.append(start)
+			corners.append(start + Vector2(dir.x * 3., 0.))
+			corners.append(start)
+			corners.append(start + Vector2(0., dir.y * 3.))
+	if not corners.is_empty():
+		batch.markers.draw_multiline(corners, Color(.04,.09,.10,.54), 1.6)
+		batch.markers.draw_multiline(corners, STATION_COLOR, 1.)
 
 
-## Trim only edges shared by completed timber segments. Keep end posts
-## on exposed sides, including openings and the boundary of an unfinished plan.
-func _timber_region(origin: Vector2i, timber: Dictionary, tex: Texture2D, door: bool) -> Rect2:
-	var inset := .18 if door else .25
-	var left := inset if timber.has(origin + Vector2i.LEFT) else 0.
-	var top := .21 if timber.has(origin + Vector2i.UP) else 0.
-	var right := 1. - inset if timber.has(origin + Vector2i.RIGHT) else 1.
-	var bottom := .79 if timber.has(origin + Vector2i.DOWN) else 1.
-	var size := tex.get_size()
-	return Rect2(Vector2(left, top) * size, Vector2(right - left, bottom - top) * size)
+func animate_doors(workers: Array, delta: float) -> void:
+	for tile in _skin.advance(workers, delta, _timber):
+		_redraw_door(tile)
+
+
+func _redraw_door(tile: Vector2i) -> void:
+	var batch: Batch = _batches.get(_key(tile))
+	if batch != null:
+		batch.queue_redraw()
 
 
 func _draw_building(batch: Batch, type_id: String, origin: Vector2i, is_blueprint: bool) -> void:
@@ -387,8 +402,13 @@ func _draw_building(batch: Batch, type_id: String, origin: Vector2i, is_blueprin
 	var tex: Texture2D = texture_for(type_id)
 	if tex != null:
 		if _timber.has(origin):
-			batch.draw_texture_rect_region(tex, rect, _timber_region(origin, _timber, tex, type_id == "wood_door"))
+			if type_id == "wood_door":
+				_skin.draw_door(batch, origin, _timber)
+			else:
+				_skin.draw_wall(batch, origin, _timber)
 		else:
+			if not is_blueprint:
+				batch.draw_texture_rect(CONTACT, Rect2(rect.position + Vector2(0, 9), Vector2(rect.size.x, 7)), false)
 			batch.draw_texture_rect(tex, rect, false, BLUEPRINT_TINT if is_blueprint else Color.WHITE)
 		batch.sprites += 1
 		batch.paths.append(tex.resource_path)

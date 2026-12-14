@@ -501,19 +501,22 @@ func _check_building_sprite(world: Node) -> void:
 
 	var view: Node = world.get_node_or_null("BuildingLayer")
 	_check("building_layer_is_sprite_view", view != null and view.has_method("has_texture"), "BuildingLayer")
-	_check("bench_has_texture", bool(view.call("has_texture", "research_bench")), "research_bench.png")
-	_check("bench_texture_path", str(view.call("texture_path_for", "research_bench")) == "res://assets/art/buildings/research_bench.png",
+	_check("bench_has_texture", bool(view.call("has_texture", "research_bench")), "research_bench.tres")
+	_check("bench_texture_path", str(view.call("texture_path_for", "research_bench")) == "res://assets/art/facilities/research_bench.tres",
 		str(view.call("texture_path_for", "research_bench")))
 	_check("bench_not_fallback_rect", bool(view.call("has_texture", "research_bench")), "no coloured rect")
-	_check("storehouse_keeps_placeholder_until_art_is_approved",
-		not bool(view.call("has_texture", "wood_storehouse")),
-		"no unapproved sprite is assigned to the new building")
+	for kind in BuildingTypesScript.placeable_types():
+		var part := view.call("texture_for", kind) as AtlasTexture
+		_check("facility_%s" % kind, part != null and part.atlas != null
+			and part.resource_path == "res://assets/art/facilities/%s.tres" % kind
+			and Rect2(Vector2.ZERO, part.atlas.get_size()).encloses(part.region)
+			and part.atlas.get_image().has_mipmaps(), str(kind))
 
 	_check("wall_and_door_have_textures",
 		bool(view.call("has_texture", "wood_wall")) and bool(view.call("has_texture", "wood_door")),
-		"wood_wall.png / wood_door.png")
+		"wood_wall.tres / wood_door.tres")
 	_check("wall_texture_path",
-		str(view.call("texture_path_for", "wood_wall")) == "res://assets/art/buildings/wood_wall.png",
+		str(view.call("texture_path_for", "wood_wall")) == "res://assets/art/facilities/wood_wall.tres",
 		str(view.call("texture_path_for", "wood_wall")))
 	var registered: Array = view.call("registered_not_painted")
 	# Unused art must still be listed, so a later slice enables a type by adding it
@@ -533,7 +536,7 @@ func _check_building_sprite(world: Node) -> void:
 	_check("bench_drawn_with_sprite", int(world.call("drawn_building_sprites")) == 1,
 		"sprites=%d" % int(world.call("drawn_building_sprites")))
 	var paths: Array = world.call("drawn_building_texture_paths")
-	_check("bench_sprite_path_used", paths.size() == 1 and str(paths[0]).ends_with("research_bench.png"), str(paths))
+	_check("bench_sprite_path_used", paths.size() == 1 and str(paths[0]).ends_with("research_bench.tres"), str(paths))
 	var origins: Array = world.call("drawn_building_origins")
 	_check("bench_drawn_at_origin", origins.size() == 1 and origins[0] == origin, str(origins))
 
@@ -542,7 +545,7 @@ func _check_building_sprite(world: Node) -> void:
 	_check("bench_rect_matches_footprint", rect == Rect2(origin.x * 16, origin.y * 16, 32, 16), str(rect))
 	var tex: Texture2D = view.call("texture_for", "research_bench")
 	var tex_size: String = "%dx%d" % [tex.get_width(), tex.get_height()] if tex != null else "null"
-	_check("bench_texture_is_4x", tex != null and tex.get_width() == 128 and tex.get_height() == 64, tex_size)
+	_check("bench_texture_region", tex != null and tex.get_width() == 576 and tex.get_height() == 252, tex_size)
 
 	# The interaction cell sits south of the bench and must not be covered by the
 	# sprite: readability of the marker is part of the contract.

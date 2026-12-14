@@ -639,6 +639,8 @@ func _process(delta: float) -> void:
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
 		_building_view.call("set_colony", colony)
+		if _building_view.has_method("animate_doors"):
+			_building_view.call("animate_doors", _colonists, simulation_delta())
 	if _plant_view != null and _plant_view.has_method("set_occupancy_source"):
 		_plant_view.call("set_occupancy_source", colony)
 	if _tree_view != null and _tree_view.has_method("set_occupancy_source"):

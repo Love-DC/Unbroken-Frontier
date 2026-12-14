@@ -86,6 +86,9 @@ func _run() -> void:
 	assert(removed)
 	var after := await _capture("restored")
 	assert(before.get_data() == after.get_data())
+	if not await _facilities(colony, buildings, camera):
+		quit(1)
+		return
 	var replacement := Colony.new()
 	replacement.place_building("wood_wall", BENCH)
 	var loaded := colony.deserialize(replacement.serialize())
@@ -149,7 +152,7 @@ func _check_seams(view: Node2D) -> bool:
 	assert(bench.ok)
 	site.place_building("wood_wall", Vector2i(7,0))
 	var station := await _capture("")
-	var marker := station.get_pixelv(station.get_size() / 2 + Vector2i(456, 8))
+	var marker := station.get_pixelv(station.get_size() / 2 + Vector2i(464, 10))
 	assert(marker.g > .7 and marker.b > .8)
 	site.remove_building(bench.id)
 	var erased := await _capture("")
@@ -212,3 +215,71 @@ func _check_streaming(view: Node2D, camera: Camera2D) -> bool:
 	again = await _capture("")
 	assert(again.get_data() == home.get_data())
 	return true
+
+
+func _facilities(colony: Colony, buildings: Node2D, camera: Camera2D) -> bool:
+	var saved := colony.serialize()
+	var live := colony.place_building("wood_storage", Vector2i(13, 15))
+	var workshop := colony.place_blueprint("wood_workshop", Vector2i(15, 15))
+	assert(live.ok and workshop.ok)
+	var planned := await _capture("timber_plan")
+	assert(buildings.drawn_blueprints == 1 and buildings.drawn_buildings == buildings.drawn_sprite_buildings)
+	colony.deliver_material(workshop.id, "wood.log", 8)
+	colony.advance_construction(workshop.id, 10.)
+	var completed := await _capture("timber_live")
+	assert(buildings.drawn_blueprints == 0 and planned.get_data() != completed.get_data())
+	var storehouse := colony.place_building("wood_storehouse", Vector2i(17, 15))
+	assert(storehouse.ok)
+	await _capture("timber_gallery")
+	assert(buildings.drawn_sprite_buildings == buildings.drawn_buildings)
+	camera.zoom = Vector2.ONE
+	await _capture("timber_normal")
+	camera.zoom = Vector2.ONE * 4
+	var pair := Colony.new()
+	for x in range(8,24):
+		pair.place_building("wood_door" if x in [15,16] else "wood_wall", Vector2i(x,16))
+	for y in range(12,21):
+		if y != 16:
+			pair.place_building("wood_door" if y == 15 else "wood_wall", Vector2i(12,y))
+	var reloaded := colony.deserialize(pair.serialize())
+	assert(reloaded)
+	camera.position = Vector2(256,264)
+	camera.zoom = Vector2.ONE * 8
+	var closed := await _capture("door_closed")
+	var first := Node2D.new()
+	var second := Node2D.new()
+	root.add_child(first)
+	root.add_child(second)
+	first.position = Vector2(248,248)
+	second.position = Vector2(0,0)
+	buildings.animate_doors([first,second], .055)
+	var half := await _capture("door_half")
+	buildings.animate_doors([first,second], .1)
+	var opened := await _capture("door_open")
+	assert(closed.get_data() != half.get_data() and half.get_data() != opened.get_data())
+	var centre := opened.get_size() / 2
+	for x in range(-92,93):
+		assert(opened.get_pixelv(centre + Vector2i(x,0)) != closed.get_pixelv(centre + Vector2i(x,0)))
+	for i in range(-175,176):
+		var horizontal := closed.get_pixelv(centre + Vector2i(320+i,0))
+		var vertical := closed.get_pixelv(centre + Vector2i(-448,i))
+		assert(horizontal.r > horizontal.g and vertical.r > vertical.g)
+	first.position = Vector2.ZERO
+	second.position = Vector2(264,264)
+	buildings.animate_doors([first,second], .6)
+	second.position = Vector2.ZERO
+	buildings.animate_doors([first,second], 0.)
+	var held := await _capture("")
+	assert(held.get_data() == opened.get_data())
+	buildings.animate_doors([first,second], .5)
+	var shut := await _capture("")
+	assert(shut.get_data() == closed.get_data())
+	first.position = Vector2(200,248)
+	buildings.animate_doors([first], .2)
+	var rotated := await _capture("")
+	assert(rotated.get_pixelv(centre + Vector2i(-448,-128)) != closed.get_pixelv(centre + Vector2i(-448,-128)))
+	first.queue_free()
+	second.queue_free()
+	camera.position = Vector2(256,256)
+	camera.zoom = Vector2.ONE * 4
+	return colony.deserialize(saved)
