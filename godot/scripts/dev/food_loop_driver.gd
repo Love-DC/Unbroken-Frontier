@@ -68,7 +68,9 @@ func _ready() -> void:
 		"schema": ColonyStateScript.SCHEMA_VERSION,
 		"item_id": FoodConfigScript.FOOD_ITEM_ID,
 	}
-	if _mode == "farming":
+	if _mode == "cooking":
+		await _run_cooking()
+	elif _mode == "farming":
 		await _run_farming()
 	elif _mode in ["forage", "forage_days"]:
 		await _run_foraging()
@@ -135,6 +137,84 @@ func _run_full() -> void:
 
 	_write_fixtures()
 	_finish(REPORT_PATH, "FOOD_RESULT")
+
+
+## Actual production scheduler, storage ledgers and hungry-colonist work cycle.
+func _run_cooking() -> void:
+	await _wait_frames(4)
+	_controller.set_process(false)
+	_check("cooking_world", _controller.start_new_world("cooking"))
+	_check("cooking_chunk_active", await _wait_active(Vector2i.ZERO))
+	var world := _controller
+	var data: Object = world.chunk_data(Vector2i.ZERO)
+	var origin := Vector2i(10, 10)
+	var pantry_tile := origin + Vector2i(4, 0)
+	var station := origin + Vector2i.DOWN
+	for x in range(8, 17):
+		for y in range(8, 15):
+			var tile := Vector2i(x, y)
+			data.set_tile(tile, GeneratorScript.TERRAIN_GRASS)
+			world.debug_set_tree(tile, 0, 0)
+			world.debug_set_surface_ore(tile, 0, 0)
+			_set_cell(data, tile, PlantTypesScript.NONE, 0.0, false)
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(station))
+	world.teleport_colonist(1, ExplorationScript.tile_center_world(station + Vector2i(5, 2)))
+	world.fog.refresh_visible()
+	world.debug_split_profiles()
+	var ids: Array = world.colonist_ids()
+	var id: String = str(ids[0])
+	for actor_id in ids:
+		for job in WorkSettingsScript.KNOWN_JOBS:
+			world.set_work_priority(str(actor_id), str(job), 0)
+		world.debug_set_food(str(actor_id), 100.0)
+	world.set_work_priority(id, "production", 1)
+	var placed: Dictionary = world.place_building("wood_cookstove", origin)
+	var pantry: Dictionary = world.place_building("wood_food_bin", pantry_tile)
+	_check("cooking_buildings", bool(placed.get("ok", false)) and bool(pantry.get("ok", false)), str([placed, pantry]))
+	if not bool(placed.get("ok", false)) or not bool(pantry.get("ok", false)):
+		_finish("user://cooking_report.json", "COOKING_RESULT")
+		return
+	var stove_id: String = str(placed["id"])
+	var pantry_id: String = str(pantry["id"])
+	_check("cooking_seed_stock", bool(world.colony.add_storage(pantry_id, "food.berry", 1).get("ok", false)))
+	_check("cooking_order", bool(world.command_set_production(stove_id, true).get("ok", false)))
+	world.set_colonist_work_period(0, 0.5)
+	var meal_tile := Vector2i(-1000000, -1000000)
+	for step in 600:
+		world._advance_simulation(0.5)
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var tile := station + Vector2i(dx, dy)
+				if world.ground_item_count(tile, "food.meal") > 0:
+					meal_tile = tile
+		if meal_tile.x != -1000000:
+			break
+	_check("cooked_real_meal", meal_tile.x != -1000000, str(meal_tile))
+	_check("cooking_consumed_input", world.colony.storage_total(pantry_id, "food.berry") == 0 and world.colony.cargo_of(id).is_empty())
+	world.command_set_production(stove_id, false)
+	world.debug_reset_work_state()
+	world.set_work_priority(id, "production", 0)
+	world.debug_set_food(id, 20.0)
+	for step in 100:
+		world._advance_simulation(0.5)
+		if float(world.food_state(id).get("food", 0.0)) > 59.0:
+			break
+	_check("meal_restores_food", float(world.food_state(id).get("food", 0.0)) > 59.0, str(world.food_state(id)))
+	_check("meal_consumed_from_ground", meal_tile.x != -1000000 and world.ground_item_count(meal_tile, "food.meal") == 0)
+	_check("store_prepared_meal", bool(world.colony.add_storage(pantry_id, "food.meal", 1).get("ok", false)))
+	world.debug_reset_work_state()
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(pantry_tile + Vector2i.DOWN))
+	world.fog.refresh_visible()
+	world.debug_set_food(id, 20.0)
+	for step in 100:
+		world._advance_simulation(0.5)
+		if float(world.food_state(id).get("food", 0.0)) > 59.0:
+			break
+	_check("meal_consumed_from_storage", world.colony.storage_total(pantry_id, "food.meal") == 0 and float(world.food_state(id).get("food", 0.0)) > 59.0)
+	_check("cooking_save", world.save_slot("cooking"))
+	_check("cooking_reload", bool(world.load_slot("cooking").get("ok", false)))
+	_check("stove_recipe_survives_reload", world.colony.production_recipe_of(stove_id) == "berry_meal")
+	_finish("user://cooking_report.json", "COOKING_RESULT")
 
 
 ## Test the player order, real seed consumption and ecological persistence in
