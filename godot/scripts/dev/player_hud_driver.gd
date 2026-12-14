@@ -419,6 +419,12 @@ func _run_hud_checks() -> void:
 			and str(_hud.call("visible_text")).contains("Colonist0")
 			and str(_hud.call("visible_text")).contains("Colonist1"),
 		"dynamic rows come from the current work report")
+	var summary := (_hud.get_node("ColonyLine") as Control).get_global_rect()
+	var tools := (_hud.get_node("ManagementToolbar") as Control).get_global_rect()
+	var people := (_hud.get_node("ColonistStripPanel") as Control).get_global_rect()
+	_check("hud_summary_toolbar_strip_order",
+		summary.end.y <= tools.position.y and tools.end.y <= people.position.y,
+		"summary=%s toolbar=%s strip=%s" % [summary, tools, people])
 	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
 	var speed_one_rect: Rect2 = _hud.call("time_control_button_rect", "1x")
 	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")

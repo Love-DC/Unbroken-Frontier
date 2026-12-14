@@ -1,13 +1,22 @@
 extends Node
 
 var _registered_trees: Dictionary
+var _owns_capture := false
 var _active_tree
 var _pending_activation_id: int = -1 # Store the ID if activation arrives before registration
 var _editor_visible: bool = false # Track editor visibility
 
 
 func _enter_tree() -> void:
-	EngineDebugger.register_message_capture("beehave", _on_debug_message)
+	if EngineDebugger.is_active() and not EngineDebugger.has_capture("beehave"):
+		EngineDebugger.register_message_capture("beehave", _on_debug_message)
+		_owns_capture = true
+
+
+func _exit_tree() -> void:
+	if _owns_capture and EngineDebugger.has_capture("beehave"):
+		EngineDebugger.unregister_message_capture("beehave")
+	_owns_capture = false
 
 
 func _on_debug_message(message: String, data: Array) -> bool:

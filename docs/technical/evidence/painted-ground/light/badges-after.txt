@@ -1,0 +1,8 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 Core Profile Context 26.11.2.261112 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon RX 6650 XT
+workers=512 hauling=false shadow=false n=150 median_us=718 p95_us=1238 draws=1
+workers=512 hauling=false shadow=true n=150 median_us=667 p95_us=1064 draws=1
+workers=512 hauling=false shadow=true n=150 median_us=686 p95_us=1216 draws=1
+workers=512 hauling=false shadow=false n=150 median_us=672 p95_us=1171 draws=1
+workers=512 hauling=true shadow=false n=150 median_us=732 p95_us=1173 draws=2
+workers=512 hauling=true shadow=true n=150 median_us=652 p95_us=1180 draws=2

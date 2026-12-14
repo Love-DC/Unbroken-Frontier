@@ -1,9 +1,8 @@
 class_name TreeView
-extends TileMapLayer
+extends "res://scripts/world/foliage_layer.gd"
 
 ## Issue #34-A tree overlay. ONE TileMapLayer draws all trees from ChunkData;
-## there is no Node per tree. The atlas is generated in memory, so no art asset
-## is added and the existing terrain/ore/plant atlas indices stay untouched.
+## the painted material shares the fallback atlas indices and needs no per-tree nodes.
 ##
 ## Only VISIBLE tiles are painted. Trees are not part of the persisted fog
 ## memory yet, so showing a remembered tree would invent information the save
@@ -17,6 +16,8 @@ const KIND_NONE: int = 0
 const KIND_MATURE: int = 1
 const KIND_STUMP: int = 2
 const ATLAS_COLUMNS: int = 3
+
+@export var painted_trees := false
 
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
@@ -41,6 +42,12 @@ func _build_tileset() -> void:
 	var tex := ImageTexture.create_from_image(img)
 	var source := TileSetAtlasSource.new()
 	source.texture = tex
+	if painted_trees:
+		source.use_texture_padding = false
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://assets/art/trees/woodland.gdshader")
+		paint.set_shader_parameter("woodland", preload("res://assets/art/trees/woodland.png"))
+		material = paint
 	for i in ATLAS_COLUMNS:
 		source.create_tile(Vector2i(i, 0))
 	var ts := TileSet.new()
@@ -76,6 +83,8 @@ func _paint_tree(img: Image, ox: int, mature: bool) -> void:
 
 
 func _desired_kind(world_tile: Vector2i) -> int:
+	if _occupied_cells.has(world_tile):
+		return -1
 	if _fog_state == null or int(_fog_state.call("get_state", world_tile)) != 2:
 		return -1
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)

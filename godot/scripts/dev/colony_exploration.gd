@@ -288,7 +288,8 @@ var _failed_targets: Dictionary = {}
 var _food_targets: Dictionary = {}
 var _berry_cursor: Dictionary = {}
 var _food_cursor: Dictionary = {}
-var _berry_overlay := preload("res://scripts/ui/berry_orders.gd").new()
+## Off-tree scene inspection must not allocate an unparented CanvasItem.
+@onready var _berry_overlay := preload("res://scripts/ui/berry_orders.gd").new()
 ## Append-only log of the reasons shown in the HUD. Evidence uses it to prove
 ## *why* a colonist stopped, after the row already moved on to the next job.
 var _note_history: Array = []
@@ -655,8 +656,12 @@ func _process(delta: float) -> void:
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
 		_building_view.call("set_colony", colony)
+		if _building_view.has_method("animate_doors"):
+			_building_view.call("animate_doors", _colonists, simulation_delta())
 	if _plant_view != null and _plant_view.has_method("set_occupancy_source"):
 		_plant_view.call("set_occupancy_source", colony)
+	if _tree_view != null and _tree_view.has_method("set_occupancy_source"):
+		_tree_view.call("set_occupancy_source", colony)
 	# The build session follows the colony instance, so a slot switch or a reload
 	# can never leave it placing into a discarded state.
 	if architect != null:
@@ -8447,7 +8452,7 @@ func drawn_building_count() -> int:
 ## prove the draw counters describe the current frame instead of its history.
 func queue_building_redraw() -> void:
 	if _building_view != null:
-		_building_view.call("queue_redraw")
+		_building_view.call("redraw_all")
 
 
 func building_draw_calls() -> int:

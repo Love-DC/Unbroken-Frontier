@@ -13,12 +13,17 @@ const TILE_SIZE: int = 16
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ColonistArtScript = preload("res://scripts/world/colonist_art.gd")
 
-## Issue #31: the figure is a 12x16 pixel colonist instead of an octagon. The
-## walk cycle is driven by the simulation delta handed to `simulate()`, so a
+## Optional 4x2 atlas. Top row matches the four legacy actions. Bottom
+## row has loaded idle, loaded strides A/B and seated rest. Painted figures
+## occupy 85% of each cell, with their boots anchored at the same baseline.
+@export var worker_atlas: Texture2D
+const FRAME_REST := 7
+const CARRY_OFFSET := 4
+
+## The walk cycle is driven by the simulation delta handed to `simulate()`, so a
 ## paused world freezes the animation exactly like it freezes movement.
 const WALK_FRAME_SECONDS: float = 0.16
-## Feet sit two pixels below the node centre: the node is the tile centre, and a
-## figure standing on the ground reads as "on this tile" only if its boots are.
+## Keep the body centred just above the tile centre, with boots inside the tile.
 const SPRITE_OFFSET := Vector2(0.0, -2.0)
 const SELECTED_MODULATE := Color(1.22, 1.14, 1.02)
 const IDLE_MODULATE := Color(1.0, 1.0, 1.0)
@@ -137,10 +142,11 @@ signal work_cycle_finished(colonist: Node, tile: Vector2i)
 var cargo_type_id: String = ""
 var cargo_count: int = 0
 
+var _worker_light: ShaderMaterial
 var _sprite: Sprite2D = null
 var _ring: Line2D = null
-var _cargo_dot: Polygon2D = null
-var _cargo_icon: Sprite2D
+var _cargo_dot: Sprite2D
+static var _badge_texture: ImageTexture
 var _walk_accum: float = 0.0
 var _step_toggle: int = 0
 
@@ -175,13 +181,26 @@ func resolve_stable_id() -> String:
 	return "colonist@%d" % get_instance_id()
 
 
+func set_worker_light(light: ShaderMaterial) -> void:
+	_worker_light = light
+	if _sprite != null and worker_atlas != null:
+		_sprite.material = light
+
+
 func _build_marker() -> void:
 	_sprite = Sprite2D.new()
-	_sprite.texture = ColonistArtScript.build_atlas()
+	if worker_atlas != null:
+		_sprite.texture = worker_atlas
+		_sprite.material = _worker_light
+		_sprite.vframes = 2
+		_sprite.position = SPRITE_OFFSET
+		_sprite.scale = Vector2.ONE * (16.0 / (worker_atlas.get_height() * 0.5 * 0.85))
+		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	else:
+		_sprite.texture = ColonistArtScript.build_atlas()
+		_sprite.offset = SPRITE_OFFSET
 	_sprite.hframes = ColonistArtScript.FRAMES
-	_sprite.vframes = 1
-	_sprite.frame = ColonistArtScript.FRAME_IDLE
-	_sprite.offset = SPRITE_OFFSET
+	_sync_pose()
 	add_child(_sprite)
 
 	_ring = Line2D.new()
@@ -200,18 +219,21 @@ func _build_marker() -> void:
 	# Carried-stack badge: a small square above the figure's head. A player must
 	# be able to tell at a glance whether a colonist is hauling something, without
 	# opening any panel. Hidden while the colonist carries nothing.
-	_cargo_dot = Polygon2D.new()
-	_cargo_dot.polygon = PackedVector2Array([
-		Vector2(-4, -20), Vector2(4, -20), Vector2(4, -13), Vector2(-4, -13),
-	])
-	_cargo_dot.color = CARGO_FALLBACK_COLOR
+	# One shared texture above all worker sprites keeps interleaved cargo and
+	# border primitives from splitting the character batch for every hauler.
+	if _badge_texture == null:
+		var badge := Image.create_empty(9, 8, false, Image.FORMAT_RGBA8)
+		badge.fill(Color(.14, .14, .14))
+		badge.fill_rect(Rect2i(1, 1, 7, 6), Color.WHITE)
+		_badge_texture = ImageTexture.create_from_image(badge)
+	_cargo_dot = Sprite2D.new()
+	_cargo_dot.texture = _badge_texture
+	_cargo_dot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_cargo_dot.position = Vector2(0, -16.5)
+	_cargo_dot.z_index = 2
 	_cargo_dot.visible = false
 	add_child(_cargo_dot)
-	_cargo_icon = Sprite2D.new()
-	_cargo_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_cargo_icon.position = Vector2(0, -17)
-	_cargo_icon.visible = false
-	add_child(_cargo_icon)
+	set_cargo_visual(cargo_type_id, cargo_count)
 
 
 ## Mirror the colony ledger onto this node. `count <= 0` clears the badge, so a
@@ -221,10 +243,11 @@ func set_cargo_visual(item_type_id: String, count: int, icon: Texture2D = null) 
 	cargo_count = maxi(0, count)
 	if _cargo_dot == null:
 		return
-	_cargo_icon.texture = icon
-	_cargo_icon.visible = cargo_count > 0 and icon != null
-	_cargo_dot.visible = cargo_count > 0 and icon == null
-	_cargo_dot.color = CARGO_COLORS.get(cargo_type_id, CARGO_FALLBACK_COLOR)
+	if _cargo_dot.visible != is_carrying():
+		_sync_pose()
+	_cargo_dot.visible = cargo_count > 0
+	_cargo_dot.texture = icon if icon != null else _badge_texture
+	_cargo_dot.self_modulate = Color.WHITE if icon != null else CARGO_COLORS.get(cargo_type_id, CARGO_FALLBACK_COLOR)
 
 
 func is_carrying() -> bool:
@@ -412,7 +435,7 @@ func cancel_work() -> void:
 	work_anchor = Vector2.ZERO
 	work_source = ""
 	work_abort_reason = ""
-	is_resting = false
+	stop_rest()
 
 
 ## Start resting in place. The colonist does not move, does not path and does not
@@ -422,12 +445,15 @@ func start_rest() -> void:
 	_clear_path()
 	cancel_work()
 	is_resting = true
+	_sync_pose()
 
 
 ## Leave rest without starting anything. The ordinary scheduler is what decides
 ## the next job, on its own cadence.
 func stop_rest() -> void:
-	is_resting = false
+	if is_resting:
+		is_resting = false
+		_sync_pose()
 
 
 ## Consume the reason recorded by the last `_abort_work`. Reading it clears it,
@@ -559,14 +585,25 @@ func _update_animation(delta: float, dx: float) -> void:
 		if _walk_accum >= WALK_FRAME_SECONDS:
 			_walk_accum -= WALK_FRAME_SECONDS
 			_step_toggle = 1 - _step_toggle
-		_sprite.frame = ColonistArtScript.FRAME_STEP_A if _step_toggle == 0 \
-			else ColonistArtScript.FRAME_STEP_B
-	elif has_work_target:
-		_walk_accum = 0.0
-		_sprite.frame = ColonistArtScript.FRAME_WORK
 	else:
 		_walk_accum = 0.0
-		_sprite.frame = ColonistArtScript.FRAME_IDLE
+	_sync_pose()
+
+
+func _sync_pose() -> void:
+	if _sprite == null:
+		return
+	var frame := ColonistArtScript.FRAME_IDLE
+	if has_move_target:
+		frame = ColonistArtScript.FRAME_STEP_A if _step_toggle == 0 else ColonistArtScript.FRAME_STEP_B
+	if worker_atlas != null and is_resting:
+		frame = FRAME_REST
+	elif worker_atlas != null and is_carrying():
+		# Resolve cargo before work: work + 4 would alias the seated pose.
+		frame += CARRY_OFFSET
+	elif has_work_target and not has_move_target:
+		frame = ColonistArtScript.FRAME_WORK
+	_sprite.frame = frame
 
 
 ## Read-only projection for the HUD/verification path.
@@ -574,7 +611,7 @@ func visual_state() -> Dictionary:
 	return {
 		"has_sprite": _sprite != null,
 		"frame": int(_sprite.frame) if _sprite != null else -1,
-		"frames": ColonistArtScript.FRAMES,
+		"frames": _sprite.hframes * _sprite.vframes if _sprite != null else 0,
 		"facing_left": bool(_sprite.flip_h) if _sprite != null else false,
 		"placeholder_polygon": false,
 		"figure_pixels": Vector2i(ColonistArtScript.FRAME_W, ColonistArtScript.FRAME_H),

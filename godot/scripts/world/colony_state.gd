@@ -111,7 +111,7 @@ var modified: bool = false
 var last_error: String = ""
 
 var _buildings: Dictionary = {}
-## cell key -> building id, rebuilt on every mutation; never serialized.
+## Vector2i tile -> building id. Runtime only, updated by footprint deltas.
 var _occupied: Dictionary = {}
 var _floors: Dictionary = {}
 var _roofs: Dictionary = {}
@@ -148,7 +148,15 @@ var _underground = UndergroundLedgerScript.new()
 var _threats = ThreatsScript.new()
 ## Optional read-only site provider (the shared Walkability service in play).
 ## When absent, can_place() keeps the data-only gate used by standalone fixtures.
-var _placement_provider: Object = null
+## The controller owns Walkability. A strong back-reference here would
+## retain the colony, save session and modified chunks after leaving play.
+var _placement_provider: WeakRef = null
+
+## Runtime-only. A completion changes the building art but not its footprint.
+## An empty delta means an atomic replacement of the entire colony on load.
+signal footprint_changed(cells: Array, occupied: bool)
+## Empty id invalidates all render batches after a successful load.
+signal building_changed(id: String, origin: Vector2i)
 
 
 func _init() -> void:
@@ -182,11 +190,14 @@ func _clear() -> void:
 ## Wires the live Walkability service into the placement gate. The provider is
 ## never serialized: it is a view of the current world, reconstructed on load.
 func set_placement_provider(provider: Object) -> void:
-	_placement_provider = provider
+	if provider == null:
+		_placement_provider = null
+	elif placement_provider() != provider:
+		_placement_provider = weakref(provider)
 
 
 func placement_provider() -> Object:
-	return _placement_provider
+	return _placement_provider.get_ref() if _placement_provider != null else null
 
 
 ## --- Buildings -------------------------------------------------------------
@@ -197,9 +208,19 @@ func building_count() -> int:
 
 ## Numeric order, so HUD text and serialized arrays never follow hash order.
 func building_ids() -> Array:
-	var ids: Array = _buildings.keys()
-	ids.sort_custom(func(a, b): return _id_number(str(a)) < _id_number(str(b)))
-	return ids
+	# Dictionary preserves insertion order. Placement appends increasing ids,
+	# demolition preserves survivor order, and deserialize normalizes old saves.
+	return _buildings.keys()
+
+
+## Snapshot keys only. Views must not mutate the authoritative occupancy map.
+func occupied_tiles() -> Array:
+	if _floors.is_empty() and _roofs.is_empty():
+		return _occupied.keys()
+	var covered := _occupied.duplicate()
+	covered.merge(_floors)
+	covered.merge(_roofs)
+	return covered.keys()
 
 
 func has_building(building_id: String) -> bool:
@@ -214,7 +235,7 @@ func get_building(building_id: String) -> Dictionary:
 
 
 func building_at_tile(tile: Vector2i) -> Dictionary:
-	var id: String = str(_occupied.get(_cell_key(tile), ""))
+	var id: String = str(_occupied.get(tile, ""))
 	if id == "":
 		return {}
 	return get_building(id)
@@ -222,11 +243,11 @@ func building_at_tile(tile: Vector2i) -> Dictionary:
 
 ## Floor finishes are a distinct layer, not furniture or a walkability blocker.
 func floor_at_tile(tile: Vector2i) -> Dictionary:
-	return get_building(str(_floors.get(_cell_key(tile), "")))
+	return get_building(str(_floors.get(tile, "")))
 
 
 func roof_at_tile(tile: Vector2i) -> Dictionary:
-	return get_building(str(_roofs.get(_cell_key(tile), "")))
+	return get_building(str(_roofs.get(tile, "")))
 
 
 ## A dining seat is usable only next to a real completed table.
@@ -367,13 +388,13 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
 			return {"ok": false, "error": tr("footprint leaves the int32 coordinate range")}
 		if type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
-			if _roofs.has(_cell_key(tile)):
+			if _roofs.has(tile):
 				return {"ok": false, "error": tr("Tile already has a roof")}
 			if not bool(room_at(tile).get("enclosed", false)):
 				return {"ok": false, "error": tr("Build a closed room before roofing")}
 			continue
-		var occupied_by: String = str(_occupied.get(_cell_key(tile), ""))
-		var floor_id: String = str(_floors.get(_cell_key(tile), ""))
+		var occupied_by: String = str(_occupied.get(tile, ""))
+		var floor_id: String = str(_floors.get(tile, ""))
 		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR or not is_complete(floor_id)):
 			return {"ok": false, "error": tr("Tile already has a floor or unfinished floor")}
 		if occupied_by != "":
@@ -400,9 +421,9 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 	# footprint (walls/doors) have no such external function to preserve.
 	var inside: Dictionary = {}
 	for cell in cells:
-		inside[_cell_key(cell)] = true
+		inside[cell] = true
 	var interact: Vector2i = BuildingTypesScript.interact_tile(type_id, origin)
-	if not inside.has(_cell_key(interact)) and not _site_tile_usable(interact):
+	if not inside.has(interact) and not _site_tile_usable(interact):
 		return {"ok": false, "error": tr("functional interaction tile (%d,%d) is blocked; the finished building would be unusable") % [interact.x, interact.y]}
 	return {"ok": true, "error": ""}
 
@@ -414,10 +435,13 @@ func _placement_tile_info(tile: Vector2i) -> Dictionary:
 	if not _is_coord(tile.x) or not _is_coord(tile.y):
 		return {"available": false, "walkable": false,
 			"reason": WalkabilityScript.REASON_INVALID, "terrain": -1}
-	if _placement_provider == null or not _placement_provider.has_method("check"):
+	# Expired is distinct from never configured. Live-world checks must
+	# refuse placement when the service disappears.
+	var provider := placement_provider()
+	if provider == null or not provider.has_method("check"):
 		return {"available": false, "walkable": false,
 			"reason": WalkabilityScript.REASON_UNAVAILABLE, "terrain": -1}
-	var raw: Variant = _placement_provider.call("check", tile)
+	var raw: Variant = provider.call("check", tile)
 	if not (raw is Dictionary):
 		return {"available": false, "walkable": false,
 			"reason": WalkabilityScript.REASON_UNAVAILABLE, "terrain": -1}
@@ -436,7 +460,7 @@ func _site_tile_usable(tile: Vector2i) -> bool:
 	var info: Dictionary = _placement_tile_info(tile)
 	if not bool(info.get("available", false)) or not bool(info.get("walkable", false)):
 		return false
-	var id: String = str(_occupied.get(_cell_key(tile), ""))
+	var id: String = str(_occupied.get(tile, ""))
 	if id != "" and _buildings.has(id):
 		var record: Dictionary = _buildings[id] as Dictionary
 		if str(record.get("state", STATE_COMPLETE)) == STATE_BLUEPRINT \
@@ -454,7 +478,7 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 	var cells: Array = BuildingTypesScript.footprint_cells(type_id, origin)
 	var inside: Dictionary = {}
 	for cell in cells:
-		inside[_cell_key(cell)] = true
+		inside[cell] = true
 	var dirs: Array[Vector2i] = [
 		Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
 		Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1),
@@ -469,7 +493,7 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 			if not _is_coord(nx) or not _is_coord(ny):
 				continue
 			var neighbour: Vector2i = Vector2i(nx, ny)
-			if inside.has(_cell_key(neighbour)) or candidates.has(neighbour):
+			if inside.has(neighbour) or candidates.has(neighbour):
 				continue
 			candidates.append(neighbour)
 	for tile in candidates:
@@ -495,8 +519,8 @@ func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	_init_storage(building_id, type_id)
 	_init_production(building_id, type_id)
 	next_building_id += 1
-	_rebuild_occupancy()
 	modified = true
+	_set_footprint(building_id, true)
 	return {"ok": true, "id": building_id, "error": ""}
 
 
@@ -527,8 +551,8 @@ func place_blueprint(type_id: String, origin: Vector2i) -> Dictionary:
 	_init_storage(building_id, type_id)
 	_init_production(building_id, type_id)
 	next_building_id += 1
-	_rebuild_occupancy()
 	modified = true
+	_set_footprint(building_id, true)
 	return {"ok": true, "id": building_id, "error": ""}
 
 
@@ -678,6 +702,7 @@ func advance_construction(building_id: String, seconds: float) -> Dictionary:
 	record["progress"] = required
 	record["state"] = STATE_COMPLETE
 	modified = true
+	building_changed.emit(building_id, Vector2i(record.x, record.y))
 	return {"ok": true, "completed": true, "progress": required, "error": ""}
 
 
@@ -724,10 +749,9 @@ func remove_building(building_id: String, destroyed: bool = false) -> bool:
 	# destroys nothing: any input is in a colonist's cargo (a durable ledger) and
 	# the remaining progress describes a building that no longer exists.
 	_production.erase(building_id)
-	_buildings.erase(building_id)
 	_threats.forget_structure(building_id)
-	_rebuild_occupancy()
 	modified = true
+	_set_footprint(building_id, false)
 	return true
 
 
@@ -1872,6 +1896,7 @@ func deserialize(data: Variant) -> bool:
 	var decoded_floors: Dictionary = {}
 	var decoded_roofs: Dictionary = {}
 	var max_seen_id: int = 0
+	var out_of_order := false
 	for i in raw_buildings.size():
 		var item: Variant = raw_buildings[i]
 		if not (item is Dictionary):
@@ -1899,7 +1924,7 @@ func deserialize(data: Variant) -> bool:
 			var tile: Vector2i = cell
 			if not _is_coord(tile.x) or not _is_coord(tile.y):
 				return _reject("building '%s' footprint leaves the int32 range" % building_id)
-			var key: String = _cell_key(tile)
+			var key: Vector2i = tile
 			var layer: Dictionary = decoded_occupancy
 			if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
 				layer = decoded_floors
@@ -1987,6 +2012,8 @@ func deserialize(data: Variant) -> bool:
 			"delivered": record_delivered,
 			"progress": record_progress,
 		}
+		if number < max_seen_id:
+			out_of_order = true
 		max_seen_id = maxi(max_seen_id, number)
 
 	for key in decoded_floors.keys():
@@ -2432,6 +2459,13 @@ func deserialize(data: Variant) -> bool:
 			return _reject("invalid frontier threat ledger")
 	elif payload.has("frontier_threats"):
 		return _reject("legacy save contains frontier threats")
+	if out_of_order:
+		var ids := decoded.keys()
+		ids.sort_custom(func(a, b): return _id_number(str(a)) < _id_number(str(b)))
+		var ordered := {}
+		for id in ids:
+			ordered[id] = decoded[id]
+		decoded = ordered
 	next_building_id = next_id
 	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
@@ -2451,6 +2485,8 @@ func deserialize(data: Variant) -> bool:
 	_underground = decoded_underground
 	_threats = decoded_threats
 	modified = false
+	building_changed.emit("", Vector2i.ZERO)
+	footprint_changed.emit([], false)
 	return true
 
 
@@ -2472,25 +2508,30 @@ func _unlocked_from_payload(payload: Dictionary, tech_id: String) -> bool:
 	return (unlocked as Array).has(tech_id)
 
 
-func _rebuild_occupancy() -> void:
-	_occupied = {}
-	_floors = {}
-	_roofs = {}
-	for building_id in building_ids():
-		var record: Dictionary = _buildings[building_id] as Dictionary
-		var type_id: String = str(record.get("type", ""))
-		var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
-		for cell in BuildingTypesScript.footprint_cells(type_id, origin):
-			if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
-				_floors[_cell_key(cell)] = str(building_id)
-			elif type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
-				_roofs[_cell_key(cell)] = str(building_id)
-			else:
-				_occupied[_cell_key(cell)] = str(building_id)
-
-
-func _cell_key(tile: Vector2i) -> String:
-	return "%d,%d" % [tile.x, tile.y]
+## Called only after a successful placement gate or accepted demolition.
+## Observers always see a complete record/index pair, never a partial edit.
+func _set_footprint(building_id: String, occupied: bool) -> void:
+	var record: Dictionary = _buildings[building_id]
+	var origin := Vector2i(record.x, record.y)
+	var cells := BuildingTypesScript.footprint_cells(record.type, origin)
+	var layer := _occupied
+	if record.type == BuildingTypesScript.TYPE_WOOD_FLOOR:
+		layer = _floors
+	elif record.type == BuildingTypesScript.TYPE_WOOD_ROOF:
+		layer = _roofs
+	var uncovered := []
+	for tile in cells:
+		if occupied:
+			layer[tile] = building_id
+		else:
+			layer.erase(tile)
+			if not _occupied.has(tile) and not _floors.has(tile) and not _roofs.has(tile):
+				uncovered.append(tile)
+	if not occupied:
+		_buildings.erase(building_id)
+	building_changed.emit(building_id, origin)
+	if occupied or not uncovered.is_empty():
+		footprint_changed.emit(cells if occupied else uncovered, occupied)
 
 
 ## Parses "building:12" -> 12. Returns -1 for anything else, including
