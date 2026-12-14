@@ -135,11 +135,8 @@ var _placement_provider: WeakRef = null
 ## Runtime-only. A completion changes the building art but not its footprint.
 ## An empty delta means an atomic replacement of the entire colony on load.
 signal footprint_changed(cells: Array, occupied: bool)
-var _building_revision := 0
-
-
-func building_revision() -> int:
-	return _building_revision
+## Empty id invalidates all render batches after a successful load.
+signal building_changed(id: String, origin: Vector2i)
 
 
 func _init() -> void:
@@ -550,8 +547,8 @@ func advance_construction(building_id: String, seconds: float) -> Dictionary:
 		return {"ok": true, "completed": false, "progress": progress, "error": ""}
 	record["progress"] = required
 	record["state"] = STATE_COMPLETE
-	_building_revision += 1
 	modified = true
+	building_changed.emit(building_id, Vector2i(record.x, record.y))
 	return {"ok": true, "completed": true, "progress": required, "error": ""}
 
 
@@ -2015,7 +2012,7 @@ func deserialize(data: Variant) -> bool:
 	_storage = decoded_storage
 	_production = decoded_production
 	modified = false
-	_building_revision += 1
+	building_changed.emit("", Vector2i.ZERO)
 	footprint_changed.emit([], false)
 	return true
 
@@ -2051,7 +2048,7 @@ func _set_footprint(building_id: String, occupied: bool) -> void:
 			_occupied.erase(_cell_key(tile))
 	if not occupied:
 		_buildings.erase(building_id)
-	_building_revision += 1
+	building_changed.emit(building_id, origin)
 	footprint_changed.emit(cells, occupied)
 
 

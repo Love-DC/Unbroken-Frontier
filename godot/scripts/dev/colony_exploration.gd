@@ -7287,7 +7287,7 @@ func drawn_building_count() -> int:
 ## prove the draw counters describe the current frame instead of its history.
 func queue_building_redraw() -> void:
 	if _building_view != null:
-		_building_view.call("queue_redraw")
+		_building_view.call("redraw_all")
 
 
 func building_draw_calls() -> int:

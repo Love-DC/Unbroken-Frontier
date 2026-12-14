@@ -21,7 +21,7 @@ func _capture(label: String) -> Image:
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
 	var folder := OS.get_environment("UF_ART_OUTPUT")
-	if not folder.is_empty():
+	if not folder.is_empty() and not label.is_empty():
 		var error := image.save_png(folder.path_join(label + ".png"))
 		assert(error == OK)
 	return image
@@ -90,9 +90,13 @@ func _run() -> void:
 	replacement.place_building("wood_wall", BENCH)
 	var loaded := colony.deserialize(replacement.serialize())
 	assert(loaded and trees.rendered_tree_kind(BENCH) == -1)
-	var revision := colony.building_revision()
+	await process_frame
+	await process_frame
+	var calls := buildings.draw_calls
 	loaded = colony.deserialize({})
-	assert(not loaded and colony.building_revision() == revision)
+	await process_frame
+	await process_frame
+	assert(not loaded and buildings.draw_calls == calls)
 	fog.hidden = true
 	trees.set_occupancy_source(null)
 	assert(trees.rendered_tree_kind(BENCH) == -1)
@@ -101,5 +105,57 @@ func _run() -> void:
 	colony.remove_building("building:1")
 	colony.place_building("wood_wall", BENCH)
 	assert(trees.rendered_tree_kind(BENCH) == 1)
+	ground.hide()
+	plants.hide()
+	trees.hide()
+	camera.position = Vector2.ZERO
+	if not await _check_seams(buildings):
+		quit(1)
+		return
 	print("[FOREST_RESULT] ok=true")
 	quit()
+
+
+## Compare retained batches to a full rebuild after every boundary edit.
+func _check_seams(view: Node2D) -> bool:
+	var site := Colony.new()
+	view.set_colony(site)
+	for tile in [Vector2i(-2,-1), Vector2i(0,-1), Vector2i(-1,-2), Vector2i(-1,0), Vector2i(8,0)]:
+		site.place_building("wood_wall", tile)
+	var initial := await _capture("")
+	var calls: int = view.draw_calls
+	var plan := site.place_blueprint("wood_door", Vector2i(-1,-1))
+	var planned := await _capture("")
+	assert(view.draw_calls - calls == 1)
+	assert(planned.get_data() != initial.get_data())
+	calls = view.draw_calls
+	site.deliver_material(plan.id, "wood.log", 3)
+	site.advance_construction(plan.id, 5.)
+	var joined := await _capture("")
+	assert(view.draw_calls - calls == 3)
+	assert(joined.get_data() != planned.get_data())
+	view.set_colony(null)
+	view.set_colony(site)
+	var fresh := await _capture("")
+	assert(fresh.get_data() == joined.get_data())
+	site.remove_building(plan.id)
+	var reopened := await _capture("")
+	assert(reopened.get_data() == initial.get_data())
+	# Both sprite and station cross a seam. The station covers an existing wall.
+	var bench := site.place_building("research_bench", Vector2i(7,-1))
+	assert(bench.ok)
+	site.place_building("wood_wall", Vector2i(7,0))
+	var station := await _capture("")
+	var marker := station.get_pixelv(station.get_size() / 2 + Vector2i(456, 8))
+	assert(marker.g > .7 and marker.b > .8)
+	site.remove_building(bench.id)
+	var erased := await _capture("")
+	view.set_colony(null)
+	view.set_colony(site)
+	fresh = await _capture("")
+	assert(fresh.get_data() == erased.get_data())
+	view.set_colony(null)
+	site.place_building("wood_wall", Vector2i.ZERO)
+	await _capture("")
+	assert(view.get_child_count() == 0)
+	return true
