@@ -441,3 +441,4 @@ Make 1 plank,Make 1 plank,制作 1 块木板,製作 1 塊木板,Fabriquer 1 plan
 Make 4 planks,Make 4 planks,制作 4 块木板,製作 4 塊木板,Fabriquer 4 planches
 Batch paused,Batch paused,本批暂停,本批暫停,Lot en pause
 %s · %d left,%s · %d left,%s · 还剩 %d,%s · 還剩 %d,%s · reste %d
+"Food in storage: %d meals   %d berries","Food in storage: %d meals   %d berries","仓库内食物：%d 份餐食   %d 浆果","倉庫內食物：%d 份餐食   %d 漿果","Nourriture en réserve : %d repas   %d baies"

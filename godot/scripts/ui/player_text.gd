@@ -583,6 +583,37 @@ static func _production_phase(row: Dictionary) -> String:
 		float(row.get("seconds", 0.0))]
 
 
+## Issue #113: colony-wide food totals from the storage_report snapshot.
+##
+## Only finished storages count. A blueprint is not a warehouse and ground
+## piles or carried loads are not in a warehouse ledger, so neither can inflate
+## the number. The caller passes the complete rows from storage_report(); an
+## empty but finished warehouse is a real zero, and no warehouse at all makes
+## this return "" so the HUD shows no food line in that case.
+##
+## The categories are kept separate (prepared meals vs berries) instead of a
+## single "food" number: a player deciding whether to cook must know which one
+## the colony actually has. Per-building detail in the HUD is not replaced by
+## this summary.
+static func stored_food_summary(storage_rows: Array) -> String:
+	var meals: int = 0
+	var berries: int = 0
+	var warehouse_count: int = 0
+	for row_v in storage_rows:
+		var row: Dictionary = row_v as Dictionary
+		if not bool(row.get("complete", false)):
+			continue
+		warehouse_count += 1
+		var items: Dictionary = row.get("items", {}) as Dictionary
+		meals += int(items.get("food.meal", 0))
+		berries += int(items.get("food.berry", 0))
+	# A finished but empty warehouse still reads zero; only the absence of any
+	# finished warehouse hides the line.
+	if warehouse_count <= 0:
+		return ""
+	return _t("Food in storage: %d meals   %d berries") % [meals, berries]
+
+
 ## Local storage is not a global stockpile: show only the selected building.
 static func storage_contents(row: Dictionary) -> String:
 	var items: Dictionary = row.get("items", {})
