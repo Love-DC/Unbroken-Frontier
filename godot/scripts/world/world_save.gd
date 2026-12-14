@@ -811,7 +811,7 @@ func _read_plant_history_archive_manifest_v3(
 				if not is_finite(event_time) or event_time < 0.0 \
 						or int(sequence_v) <= 0 or int(cell_v) < 0 \
 						or int(cell_v) >= ChunkCoordsScript.CHUNK_SIZE * ChunkCoordsScript.CHUNK_SIZE \
-						or int(kind_v) < 1 or int(kind_v) > 4 or not is_finite(amount) \
+						or not PlantEcologyScript.is_history_kind(int(kind_v)) or not is_finite(amount) \
 						or (saved_world_time >= 0.0 and event_time > saved_world_time + 0.0001):
 					return {"ok": false, "error": "history page contains an out-of-range event"}
 				if int(kind_v) <= 2 and amount <= 0.0:

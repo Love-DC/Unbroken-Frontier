@@ -732,3 +732,8 @@ static func signature(data: Object) -> String:
 	ctx.update(data.plant_flags)
 	ctx.update(data.corruption)
 	return ctx.finish().hex_encode()
+
+
+## Recording, snapshot decoding and archive read-back must accept the same events.
+static func is_history_kind(kind: int) -> bool:
+	return kind in [HISTORY_GRAZE, HISTORY_HARVEST, HISTORY_CLEAR, HISTORY_CORRUPTION, HISTORY_SOW_BERRY]

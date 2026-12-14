@@ -365,15 +365,27 @@ func _run_farming() -> void:
 	_check("harvest_designation_persists", world.work_settings.berry_marks.has(plot))
 	var logged: bool = false
 	for event in data.plant_history_events:
-		if int(event.get("kind", 0)) == 5:
+		if int(event.get("kind", 0)) == PlantEcologyScript.HISTORY_SOW_BERRY:
 			logged = true
 	_check("sowing_has_history_event", logged)
-	_check("save_farming", world.save_slot("farming"))
+	_check("unknown_event_rejected", not bool(data.record_plant_history_event(0.0, 0, 999).ok))
+	_check("sow_with_amount_rejected", not bool(data.record_plant_history_event(
+		0.0, 0, PlantEcologyScript.HISTORY_SOW_BERRY, 1.0).ok))
+	var saved: bool = world.save_slot("farming")
+	_check("save_farming", saved)
+	if not saved:
+		_finish("user://farming_report.json", "FARMING_RESULT")
+		return
 	var reload_result: Dictionary = world.load_slot("farming")
-	_check("reload_farming", bool(reload_result.get("ok", false)), str(reload_result))
+	_check("reload_farming", bool(reload_result.get("ok", false)), str(reload_result.get("error", "")))
+	if not reload_result.get("ok", false):
+		_finish("user://farming_report.json", "FARMING_RESULT")
+		return
 	_check("farming_chunk_reloaded", await _wait_active(Vector2i.ZERO))
+	_check("farming_chunk_replaced", world.chunk_data(Vector2i.ZERO) != data)
 	_check("seedling_survives_reload", world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH)
 	_check("harvest_order_survives_reload", world.work_settings.berry_marks.has(plot))
+	_check("resave_archived_seedling", world.save_slot("farming"))
 	_finish("user://farming_report.json", "FARMING_RESULT")
 
 
