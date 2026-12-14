@@ -36,6 +36,10 @@ var _type_id: String = ""
 var _origin: Vector2i = Vector2i.ZERO
 var _has_hover: bool = false
 var _colony: Object = null
+var _dragging: bool = false
+var _drag_start: Vector2i = Vector2i.ZERO
+const MAX_FLOOR_SIDE: int = 12
+const MAX_WALL_LINE: int = 64
 
 
 func _init() -> void:
@@ -46,6 +50,8 @@ func _init() -> void:
 ## The colony the session places into. A slot switch replaces the instance, and
 ## the session follows it rather than holding a stale one.
 func set_colony(colony: Object) -> void:
+	if colony != _colony:
+		cancel_drag()
 	_colony = colony
 
 
@@ -74,6 +80,7 @@ func state() -> String:
 ## Opens the menu and keeps the previous category when it still has rows, so
 ## reopening after building a wall does not throw the player back to the top.
 func open_menu() -> void:
+	cancel_drag()
 	var categories: Array = ArchitectMenuScript.categories()
 	if categories.is_empty():
 		_state = STATE_CLOSED
@@ -89,6 +96,7 @@ func open_menu() -> void:
 ## Fully closes the session. Clears the selected type so a later `placing()`
 ## cannot silently reuse it.
 func close() -> void:
+	cancel_drag()
 	_state = STATE_CLOSED
 	_type_id = ""
 	_has_hover = false
@@ -178,6 +186,7 @@ func choose_selected() -> Dictionary:
 
 ## Picks a type by id (hotkey or direct call) and enters placing mode.
 func choose_type(type_id: String) -> Dictionary:
+	cancel_drag()
 	if not BuildingTypesScript.is_placeable(type_id):
 		last_error = "building type '%s' cannot be placed" % type_id
 		return {"ok": false, "error": last_error}
@@ -194,6 +203,7 @@ func choose_type(type_id: String) -> Dictionary:
 ## Right-click during placement: back to the menu, type still known so the next
 ## click resumes where the player was.
 func back_to_menu() -> void:
+	cancel_drag()
 	if _state == STATE_PLACING:
 		_state = STATE_MENU
 		_has_hover = false
@@ -217,6 +227,67 @@ func origin() -> Vector2i:
 func set_origin(tile: Vector2i) -> void:
 	_origin = tile
 	_has_hover = true
+
+
+## Shift-drag builds rectangular floors or an axis-aligned line of walls.
+## Keeping the normal click path unchanged preserves precision placement.
+func supports_drag() -> bool:
+	return placing() and _type_id in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL]
+
+
+func dragging() -> bool:
+	return _dragging
+
+
+func begin_drag(tile: Vector2i) -> bool:
+	if not supports_drag():
+		return false
+	_dragging = true
+	_drag_start = tile
+	set_origin(tile)
+	return true
+
+
+func cancel_drag() -> void:
+	_dragging = false
+
+
+func drag_cells() -> Array:
+	if not _dragging:
+		return []
+	# Clamp components before enumerating: a large camera pan never allocates
+	# a huge rectangular preview or millions of blueprint records.
+	var delta: Vector2i = _origin - _drag_start
+	var out: Array = []
+	if _type_id == BuildingTypesScript.TYPE_WOOD_WALL:
+		var horizontal: bool = absi(delta.x) >= absi(delta.y)
+		var length: int = mini(absi(delta.x if horizontal else delta.y), MAX_WALL_LINE - 1)
+		var step := Vector2i(1 if delta.x >= 0 else -1, 0) if horizontal else Vector2i(0, 1 if delta.y >= 0 else -1)
+		for i in range(length + 1):
+			out.append(_drag_start + step * i)
+	else:
+		var end := _drag_start + Vector2i(clampi(delta.x, 1 - MAX_FLOOR_SIDE, MAX_FLOOR_SIDE - 1), clampi(delta.y, 1 - MAX_FLOOR_SIDE, MAX_FLOOR_SIDE - 1))
+		for y in range(mini(_drag_start.y, end.y), maxi(_drag_start.y, end.y) + 1):
+			for x in range(mini(_drag_start.x, end.x), maxi(_drag_start.x, end.x) + 1):
+				out.append(Vector2i(x, y))
+	return out
+
+
+func finish_drag(tile: Vector2i) -> Dictionary:
+	if not _dragging or not supports_drag() or _colony == null:
+		cancel_drag()
+		return {"placed": 0, "skipped": 0}
+	set_origin(tile)
+	var targets: Array = drag_cells()
+	cancel_drag()
+	var count := 0
+	for target in targets:
+		set_origin(target)
+		var result: Dictionary = commit()
+		if bool(result.get("ok", false)):
+			count += 1
+	set_origin(tile)
+	return {"placed": count, "skipped": targets.size() - count}
 
 
 ## Footprint cells of the current origin, in the fixed row-major order.
@@ -250,6 +321,18 @@ func preview() -> Dictionary:
 		return result
 	if _colony == null:
 		result["error"] = tr("no colony loaded")
+		return result
+	if _dragging:
+		var targets: Array = drag_cells()
+		var allowed: Array = []
+		for tile in targets:
+			if bool(_colony.call("can_place", _type_id, tile).get("ok", false)):
+				allowed.append(tile)
+		result["cells"] = targets
+		result["allowed_cells"] = allowed
+		result["dragging"] = true
+		result["valid"] = not allowed.is_empty()
+		result["error"] = tr("Buildable tiles: %d / %d") % [allowed.size(), targets.size()]
 		return result
 	var gate: Dictionary = _colony.call("can_place", _type_id, _origin)
 	result["valid"] = bool(gate.get("ok", false))
@@ -294,6 +377,10 @@ func status_text() -> String:
 	var view: Dictionary = preview()
 	var head: String = tr("Placing %s at (%d,%d)") % [
 		str(view.get("type_id", "")), _origin.x, _origin.y]
+	if _dragging:
+		return head + "   " + str(view.get("error", ""))
+	if supports_drag():
+		head += "   " + tr("Shift+drag: batch build")
 	if bool(view.get("valid", false)):
 		return head + "   " + tr("[LMB: place  RMB/Esc: back]")
 	return head + "   " + tr("blocked: %s") % str(view.get("error", ""))

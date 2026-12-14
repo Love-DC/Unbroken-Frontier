@@ -664,6 +664,8 @@ func _process(delta: float) -> void:
 		# Tracking the cursor here instead of in the mouse-motion handler keeps the
 		# preview correct when the camera pans under a still cursor.
 		if bool(architect.call("placing")):
+			if bool(architect.call("dragging")) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+				architect.call("cancel_drag")
 			architect.call("set_origin", _build_cursor_tile())
 	# Issue #25: keyboard pan runs on the real frame delta, before the (disabled
 	# by default) follow snap, so holding a pan key with follow explicitly turned
@@ -3674,6 +3676,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mb.pressed:
 				disable_camera_follow()
 			return
+		if architect != null and bool(architect.call("dragging")):
+			if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+				architect.call("cancel_drag")
+				return
+			if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+				var end_tile: Vector2i = ExplorationScript.world_pos_to_tile(screen_to_world(mb.position))
+				var batch: Dictionary = architect.call("finish_drag", end_tile)
+				show_toast(tr("Blueprints placed: %d; skipped: %d") % [int(batch.get("placed", 0)), int(batch.get("skipped", 0))])
+				return
 		if not mb.pressed:
 			return
 		# Placing owns both buttons: left places the blueprint the preview shows,
@@ -3681,6 +3692,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		# selection or a move order.
 		if architect != null and bool(architect.call("placing")):
 			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.shift_pressed and bool(architect.call("supports_drag")):
+					architect.call("begin_drag", ExplorationScript.world_pos_to_tile(screen_to_world(mb.position)))
+					return
 				var placement: Dictionary = place_blueprint_at_cursor()
 				if bool(placement.get("ok", false)):
 					var type_id: String = str(architect.call("type_id"))

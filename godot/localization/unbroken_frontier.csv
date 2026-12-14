@@ -388,3 +388,6 @@ the workshop input is not being carried,the workshop input is not being carried,
 "meal eaten","meal eaten","已用餐","已用餐","repas consommé"
 "Wood Floor","Wood Floor","木地板","木地板","Plancher en bois"
 "Tile already has a floor or unfinished floor","Tile already has a floor or unfinished floor","此格已有地板或未完成的地板","此格已有地板或未完成的地板","Cette case a déjà un plancher"
+"Shift+drag: batch build","Shift+drag: batch build","Shift+拖拽：批量建造","Shift+拖曳：批量建造","Maj+glisser : construction groupée"
+"Buildable tiles: %d / %d","Buildable tiles: %d / %d","可建造格数：%d / %d","可建造格數：%d / %d","Cases constructibles : %d / %d"
+"Blueprints placed: %d; skipped: %d","Blueprints placed: %d; skipped: %d","已放置蓝图：%d；跳过：%d","已放置藍圖：%d；跳過：%d","Plans placés : %d ; ignorés : %d"
