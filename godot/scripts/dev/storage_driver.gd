@@ -235,6 +235,7 @@ func _run_config_and_ledger_checks() -> void:
 	v5.erase("production")
 	v5.erase("health")
 	v5.erase("scanner_states")
+	v5.erase("frontier_threats")
 	var migrated: Object = ColonyStateScript.new()
 	_check("v5_migrates", bool(migrated.call("deserialize", v5)), str(migrated.get("last_error")))
 	_check("v5_migration_adds_empty_storage",
