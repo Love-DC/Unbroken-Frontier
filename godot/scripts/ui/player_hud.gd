@@ -35,6 +35,8 @@ var _ground_label: Label = null
 ## Issue #70: visible entry points to the existing Architect and Colonists/Work
 ## panels. These controls hold no game state; button presses delegate to the
 ## existing controller/HUD methods.
+var _combat_panel: PanelContainer = null
+var _combat_label: Label = null
 var _management_panel: PanelContainer = null
 var _management_build_button: Button = null
 var _management_work_button: Button = null
@@ -305,9 +307,69 @@ func _build_management_controls() -> void:
 	_colonist_strip_scroll.add_child(_colonist_strip_rows)
 	_colonist_button_group = ButtonGroup.new()
 	_build_time_controls()
+	_build_combat_controls()
 
 
 ## Compact player controls. These buttons stay active while the world clock is paused.
+func _build_combat_controls() -> void:
+	_combat_panel = _make_panel("CombatToolbar")
+	var body: Label = _combat_panel.get_node_or_null("Body") as Label
+	if body != null:
+		_combat_panel.remove_child(body)
+		body.queue_free()
+	_combat_panel.anchor_left = 0.0
+	_combat_panel.anchor_right = 0.0
+	_combat_panel.anchor_top = 0.0
+	_combat_panel.anchor_bottom = 0.0
+	_combat_panel.offset_left = 16
+	_combat_panel.offset_right = 430
+	_combat_panel.offset_top = 160
+	_combat_panel.offset_bottom = 220
+	_set_compact_panel_style(_combat_panel, 4)
+	_combat_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_combat_panel.mouse_force_pass_scroll_events = false
+	var column := VBoxContainer.new()
+	column.theme = UI_THEME
+	_combat_panel.add_child(column)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	column.add_child(row)
+	for pair in [["rally", "Rally all"], ["hold", "Hold position"], ["retreat", "Retreat"], ["release", "Resume work"]]:
+		var button: Button = _management_button("Combat_" + str(pair[0]), str(pair[1]), Vector2(76, 26))
+		button.pressed.connect(_on_combat_button.bind(str(pair[0])))
+		row.add_child(button)
+	_combat_label = Label.new()
+	_combat_label.add_theme_font_size_override("font_size", 12)
+	column.add_child(_combat_label)
+
+
+func _on_combat_button(mode: String) -> void:
+	if _controller == null:
+		return
+	if mode == "release":
+		_controller.call("release_combat_orders")
+	else:
+		_controller.call("prepare_combat_position", mode)
+	_refresh()
+
+
+func _refresh_combat_controls() -> void:
+	if _combat_panel == null or _controller == null:
+		return
+	_combat_panel.visible = not (_context_menu_open or _guide_open or _help_open or _renaming or _roster_open or _architect_panel.visible)
+	if not _combat_panel.visible:
+		return
+	var id: String = str(_controller.call("selected_colonist_id"))
+	var mode: String = str(_controller.call("combat_mode", id))
+	var pending: String = str(_controller.call("combat_pending"))
+	if pending != "":
+		_combat_label.text = tr("Right-click visible ground for combat order")
+	elif mode != "":
+		_combat_label.text = tr("Combat: %s") % tr(mode)
+	else:
+		_combat_label.text = tr("Right-click a monster to attack")
+
+
 func _build_time_controls() -> void:
 	_time_controls_panel = _make_panel("TimeControls")
 	var body: Label = _time_controls_panel.get_node_or_null("Body") as Label
@@ -798,6 +860,7 @@ func _refresh() -> void:
 	if _roster_open:
 		_fill_roster()
 	_refresh_management_controls()
+	_refresh_combat_controls()
 
 
 ## The hint line doubles as a toast: one line of feedback, no separate widget to
