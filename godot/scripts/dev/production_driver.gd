@@ -331,6 +331,7 @@ func _run_ledger_checks() -> void:
 	v6.erase("production")
 	v6.erase("health")
 	v6.erase("scanner_states")
+	v6.erase("frontier_threats")
 	var migrated: Object = ColonyStateScript.new()
 	_check("v6_migrates", bool(migrated.call("deserialize", v6)), str(migrated.get("last_error")))
 	_check("v6_migration_adds_off_orders",
