@@ -14,6 +14,7 @@ extends RefCounted
 ## the instance-only tr() from a static function.
 
 const BUILDING_NAMES: Dictionary = {
+	"wood_bed": "Wood Bed",
 	"wood_wall": "Wood Wall",
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",

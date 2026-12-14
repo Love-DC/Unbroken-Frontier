@@ -1400,7 +1400,7 @@ func ensure_energy_values(ids: Array) -> int:
 ## paused or invalid frame passes 0 and is a true no-op, and both rates are
 ## applied to the same simulation delta, so one frame can never advance energy
 ## by more than one step.
-func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant = null) -> int:
+func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant = null, bed_resting_ids: Array = []) -> int:
 	if not is_finite(delta) or delta <= 0.0:
 		return 0
 	var resting: Dictionary = {}
@@ -1418,6 +1418,8 @@ func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant =
 			continue
 		var before: float = float(_energy[id])
 		var step: float = restore if resting.has(str(id)) else -drain
+		if resting.has(str(id)) and bed_resting_ids.has(str(id)):
+			step *= RestConfigScript.BED_RESTORE_MULTIPLIER
 		var after: float = clampf(before + step, RestConfigScript.MIN_ENERGY,
 			RestConfigScript.MAX_ENERGY)
 		# Exact comparison, deliberately: a 60 fps frame moves energy by ~3e-5,

@@ -129,6 +129,7 @@ func _run_full() -> void:
 	await _test_energy_ledger_bounds()
 	await _test_awake_drain()
 	await _test_rest_restore()
+	_test_bed_rest()
 	await _test_interrupt_auto_work()
 	await _test_two_resters()
 	await _test_resume_work()
@@ -260,6 +261,26 @@ func _test_rest_restore() -> void:
 		_resting(_id0()) and after > RestConfigScript.REST_START_THRESHOLD \
 			and after < RestConfigScript.REST_END_THRESHOLD,
 		"energy=%.2f resting=%s" % [after, str(_resting(_id0()))])
+
+
+## Real controller + finished building; no test-only rest implementation.
+func _test_bed_rest() -> void:
+	_reset_world()
+	var placed: Dictionary = _controller.call("place_building", "wood_bed", HOME_A)
+	_check("bed_fixture_placed", bool(placed.get("ok", false)), str(placed))
+	if not bool(placed.get("ok", false)):
+		return
+	var id: String = str(placed.get("id", ""))
+	_controller.call("debug_set_energy", _id0(), 24.0)
+	_advance(1, 0.5)
+	_check("completed_bed_rest", _resting(_id0()) and bool((_controller.call("energy_state", _id0()) as Dictionary).get("in_bed", false)), _state_line(_id0()))
+	var before: float = _energy(_id0())
+	_advance(1, 3600.0)
+	_check("bed_rest_restores_45_per_hour", absf(_energy(_id0()) - before - 45.0) < 0.01, _state_line(_id0()))
+	_check("bed_can_be_demolished", bool(_controller.call("demolish_building", id)), id)
+	before = _energy(_id0())
+	_advance(1, 60.0)
+	_check("destroyed_bed_rest_returns_to_ground_rate", absf(_energy(_id0()) - before - 0.5) < 0.01, _state_line(_id0()))
 
 
 ## Low energy must stop ordinary automatic work, release the reservation and

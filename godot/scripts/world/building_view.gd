@@ -230,6 +230,12 @@ func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
 func _draw_power_prototype(type_id: String, rect: Rect2) -> bool:
 	var center: Vector2 = rect.get_center()
 	match type_id:
+		"wood_bed":
+			# Temporary vector furniture; replace when approved production art exists.
+			draw_rect(rect.grow(-1.0), Color("765239"), true)
+			draw_rect(Rect2(rect.position + Vector2(3, 3), Vector2(rect.size.x - 6, 8)), Color("e8dfca"), true)
+			draw_rect(Rect2(rect.position + Vector2(3, 12), Vector2(rect.size.x - 6, rect.size.y - 15)), Color("829b91"), true)
+			return true
 		"basic_generator":
 			draw_rect(Rect2(rect.position + Vector2(5, 9), Vector2(rect.size.x - 10, rect.size.y - 12)), Color("36444d"), true)
 			draw_rect(Rect2(rect.position + Vector2(8, 5), Vector2(rect.size.x - 16, 5)), Color("d89a43"), true)

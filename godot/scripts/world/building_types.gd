@@ -14,6 +14,7 @@ extends RefCounted
 const TYPE_RESEARCH_BENCH: String = "research_bench"
 ## MVP-03-A structural pieces. They exist to close the first build loop: a wall
 ## that blocks movement once finished and a door that stays passable.
+const TYPE_WOOD_BED: String = "wood_bed"
 const TYPE_WOOD_WALL: String = "wood_wall"
 const TYPE_WOOD_DOOR: String = "wood_door"
 ## MVP-05-A: the first real storage container. It uses the existing building
@@ -61,6 +62,17 @@ const _DEFINITIONS: Dictionary = {
 		"blocks_movement": true,
 		"materials": {"wood.log": 6},
 		"build_seconds": 8.0,
+	},
+	"wood_bed": {
+		"footprint": [1, 2],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-furniture",
+		"category": "function",
+		"blocks_movement": false,
+		"materials": {"wood.log": 6},
+		"build_seconds": 8.0,
+		"interaction_marker": false,
 	},
 	"wood_door": {
 		"footprint": [1, 1],

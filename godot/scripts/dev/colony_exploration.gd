@@ -1040,7 +1040,7 @@ func _tick_energy(sim_delta: float) -> void:
 	# that step produced. A colonist that crosses the threshold this frame starts
 	# (or ends) resting in that same frame, so the HUD never shows "25% and
 	# working" for a frame after the decision should have been made.
-	colony.call("advance_energy", sim_delta, _resting_ids(), _living_ids())
+	colony.call("advance_energy", sim_delta, _resting_ids(), _living_ids(), _bed_resting_ids())
 	_evaluate_rest()
 
 
@@ -1068,6 +1068,19 @@ func _evaluate_rest() -> void:
 			continue
 		if _combat_orders.has(id):
 			continue
+		if str(c.get("work_source")) == "rest_travel":
+			if bool(c.get("has_move_target")):
+				var goal: Vector2i = c.get("path_goal_tile")
+				if not _completed_bed_at(goal) or bool(colony.call("should_seek_food", id)):
+					c.call("stop")
+				else:
+					continue
+			else:
+				# A finished or failed trip always yields to ordinary rest, never retries forever.
+				c.call("stop")
+				c.call("start_rest")
+				_note(id, "")
+				continue
 		if bool(c.get("is_resting")):
 			if bool(colony.call("should_end_rest", id)):
 				_end_rest(c)
@@ -1104,10 +1117,71 @@ func _start_rest(colonist: Object) -> void:
 		_release_auto_by_id(id, key)
 	_release_manual(id)
 	colonist.call("stop")
+	if not bool(colony.call("should_seek_food", id)) and _try_walk_to_bed(colonist):
+		_note(id, "Going to bed")
+		return
 	colonist.call("start_rest")
 	# Resting is a state, not a failure: the HUD reads it from `resting`, and a
 	# stale "work target ended" line would read as if something went wrong.
 	_note(id, "")
+
+
+## A bed is ordinary persistent construction. Its sleeping tile is its origin.
+## Movement and occupancy are derived from live actors; no new save fields.
+func _completed_bed_at(tile: Vector2i) -> bool:
+	var record: Dictionary = colony.call("building_at_tile", tile)
+	return str(record.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED \
+		and str(record.get("state", "")) == "complete" \
+		and Vector2i(int(record.get("x", 0)), int(record.get("y", 0))) == tile
+
+
+func _bed_resting_ids() -> Array:
+	var ids: Array = []
+	var occupied: Dictionary = {}
+	for actor in _colonists:
+		if not bool(actor.get("is_resting")):
+			continue
+		var id: String = str(actor.get("stable_id"))
+		if not bool(colony.call("is_alive", id)):
+			continue
+		var tile: Vector2i = actor.call("world_tile")
+		if _completed_bed_at(tile) and not occupied.has(tile):
+			occupied[tile] = true
+			ids.append(id)
+	return ids
+
+
+func _try_walk_to_bed(actor: Object) -> bool:
+	var here: Vector2i = actor.call("world_tile")
+	var candidates: Array[Vector2i] = []
+	var occupied: Dictionary = {}
+	for other in _colonists:
+		if other == actor or not bool(colony.call("is_alive", str(other.get("stable_id")))):
+			continue
+		occupied[other.call("world_tile")] = true
+		if str(other.get("work_source")) == "rest_travel" and bool(other.get("has_move_target")):
+			occupied[other.get("path_goal_tile")] = true
+	for bed_id in colony.call("buildings_of_type", BuildingTypesScript.TYPE_WOOD_BED):
+		if not bool(colony.call("is_complete", str(bed_id))):
+			continue
+		var tile: Vector2i = colony.call("building_origin", str(bed_id))
+		if not occupied.has(tile) and here.distance_to(tile) <= RestConfigScript.BED_SEARCH_RADIUS:
+			candidates.append(tile)
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return here.distance_squared_to(a) < here.distance_squared_to(b))
+	var attempts: int = 0
+	for tile in candidates:
+		if tile == here:
+			return false
+		if attempts >= RestConfigScript.BED_PATH_ATTEMPTS:
+			break
+		attempts += 1
+		var plan: Dictionary = _plan_direct(here, tile, MOVE_PATH_BUDGET)
+		if bool(plan.get("ok", false)) and bool(actor.call("command_path", plan.get("path", []),
+				ExplorationScript.tile_center_world(tile), tile, MOVE_PATH_BUDGET)):
+			actor.set("work_source", "rest_travel")
+			return true
+	return false
 
 
 ## Leave rest. Nothing is released because nothing was reserved: the ordinary
@@ -7770,6 +7844,7 @@ func energy_state(colonist_id: String) -> Dictionary:
 		"id": colonist_id,
 		"energy": value,
 		"resting": bool(node.get("is_resting")) if node != null else false,
+		"in_bed": _bed_resting_ids().has(colonist_id) if colony != null else false,
 		"needs_rest": value <= RestConfigScript.REST_START_THRESHOLD,
 		"work_kind": str(node.get("work_kind")) if node != null else "",
 		"reason": str(_work_notes.get(colonist_id, "")),
