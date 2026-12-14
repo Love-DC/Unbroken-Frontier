@@ -4487,6 +4487,51 @@ func issue_combat_position(mode: String, tile: Vector2i) -> int:
 	return issued
 
 
+## Autonomous civilians avoid a nearby visible enemy when a safe route exists.
+## This never overrides an explicit combat or ordinary manual command.
+func try_civilian_evade(id: String, enemy_tile: Vector2i) -> bool:
+	if colony == null or _combat_orders.has(id) or not colony.call("is_alive", id):
+		return false
+	var actor: Object = _colonist_by_id(id)
+	if actor == null or _manual_command_active(actor):
+		return false
+	var here: Vector2i = actor.call("world_tile")
+	var distance: int = absi(here.x - enemy_tile.x) + absi(here.y - enemy_tile.y)
+	if distance <= 1 or distance > 4 or not monster_is_visible(enemy_tile):
+		return false
+	var best: Dictionary = {}
+	var best_safety: int = distance
+	for direction in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN]:
+		var goal: Vector2i = here + direction * 4
+		if tile_state(goal) != ExplorationScript.VISIBLE or not is_tile_walkable(goal):
+			continue
+		var safety: int = absi(goal.x - enemy_tile.x) + absi(goal.y - enemy_tile.y)
+		if safety <= best_safety:
+			continue
+		var plan: Dictionary = _plan_direct(here, goal, MOVE_PATH_BUDGET)
+		if not plan.get("ok", false):
+			continue
+		var safe_path: bool = true
+		for cell in plan["path"]:
+			var at: Vector2i = cell
+			if absi(at.x - enemy_tile.x) + absi(at.y - enemy_tile.y) < distance:
+				safe_path = false
+				break
+		if safe_path:
+			best = plan
+			best_safety = safety
+	if best.is_empty():
+		return false
+	var goal: Vector2i = best["goal"]
+	_detach_auto(actor, "avoiding monster")
+	_release_manual(id)
+	if not actor.call("command_path", best["path"], ExplorationScript.tile_center_world(goal), goal, MOVE_PATH_BUDGET):
+		return false
+	_combat_orders[id] = {"mode": "retreat", "anchor": goal}
+	_note(id, "avoiding monster")
+	return true
+
+
 func _tick_combat_orders() -> void:
 	for id_v in _combat_orders.keys():
 		var id: String = str(id_v)
