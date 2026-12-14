@@ -3,6 +3,11 @@ render_mode unshaded;
 
 uniform sampler2D paint : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec2 origin;
+varying vec4 light_tint;
+
+void vertex() {
+	light_tint = COLOR;
+}
 
 float hash2(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * vec3(.1031,.1030,.0973));
@@ -90,8 +95,14 @@ void fragment() {
 		vec2 fog = mix(mix(fog_state(center), x, fow.x), mix(y, xy, fow.x), fow.y);
 		float unknown = fog.x;
 		float memory = fog.y / max(1. - unknown, .001);
-		albedo *= mix(vec3(1.), vec3(.48,.51,.57), smoothstep(.08, .92, memory));
+
 		float light = 1. - smoothstep(.015, .48, unknown * (.96 + detail*.21));
-		COLOR = vec4(albedo * light, 1.);
+		// Preserve cool reflected light in the night shadows. Applying this
+		// before fog keeps memory dim and never illuminates unknown tiles.
+		float night = max(0., 1. - light_tint.r);
+		vec3 lit = albedo * light_tint.rgb;
+		lit += vec3(.012, .041, .105) * night * (1. - albedo.g);
+		lit *= mix(vec3(1.), vec3(.48,.51,.57), smoothstep(.08, .92, memory));
+		COLOR = vec4(lit * light, light_tint.a);
 	}
 }

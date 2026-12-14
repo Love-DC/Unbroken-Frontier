@@ -138,9 +138,11 @@ signal work_cycle_finished(colonist: Node, tile: Vector2i)
 var cargo_type_id: String = ""
 var cargo_count: int = 0
 
+var _worker_light: ShaderMaterial
 var _sprite: Sprite2D = null
 var _ring: Line2D = null
-var _cargo_dot: Polygon2D = null
+var _cargo_dot: Sprite2D
+static var _badge_texture: ImageTexture
 var _walk_accum: float = 0.0
 var _step_toggle: int = 0
 
@@ -175,10 +177,17 @@ func resolve_stable_id() -> String:
 	return "colonist@%d" % get_instance_id()
 
 
+func set_worker_light(light: ShaderMaterial) -> void:
+	_worker_light = light
+	if _sprite != null and worker_atlas != null:
+		_sprite.material = light
+
+
 func _build_marker() -> void:
 	_sprite = Sprite2D.new()
 	if worker_atlas != null:
 		_sprite.texture = worker_atlas
+		_sprite.material = _worker_light
 		_sprite.vframes = 2
 		_sprite.position = SPRITE_OFFSET
 		_sprite.scale = Vector2.ONE * (16.0 / (worker_atlas.get_height() * 0.5 * 0.85))
@@ -206,21 +215,21 @@ func _build_marker() -> void:
 	# Carried-stack badge: a small square above the figure's head. A player must
 	# be able to tell at a glance whether a colonist is hauling something, without
 	# opening any panel. Hidden while the colonist carries nothing.
-	_cargo_dot = Polygon2D.new()
-	_cargo_dot.polygon = PackedVector2Array([
-		Vector2(-4, -20), Vector2(4, -20), Vector2(4, -13), Vector2(-4, -13),
-	])
-	_cargo_dot.color = CARGO_FALLBACK_COLOR
+	# One shared texture above all worker sprites keeps interleaved cargo and
+	# border primitives from splitting the character batch for every hauler.
+	if _badge_texture == null:
+		var badge := Image.create_empty(9, 8, false, Image.FORMAT_RGBA8)
+		badge.fill(Color(.14, .14, .14))
+		badge.fill_rect(Rect2i(1, 1, 7, 6), Color.WHITE)
+		_badge_texture = ImageTexture.create_from_image(badge)
+	_cargo_dot = Sprite2D.new()
+	_cargo_dot.texture = _badge_texture
+	_cargo_dot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_cargo_dot.position = Vector2(0, -16.5)
+	_cargo_dot.z_index = 2
 	_cargo_dot.visible = false
-	if worker_atlas != null:
-		# Copper otherwise disappears against the painted beach at 1x zoom.
-		var border := Line2D.new()
-		border.points = _cargo_dot.polygon
-		border.closed = true
-		border.width = 1.0
-		border.default_color = Color(0.17, 0.11, 0.07)
-		_cargo_dot.add_child(border)
 	add_child(_cargo_dot)
+	set_cargo_visual(cargo_type_id, cargo_count)
 
 
 ## Mirror the colony ledger onto this node. `count <= 0` clears the badge, so a
@@ -233,7 +242,7 @@ func set_cargo_visual(item_type_id: String, count: int) -> void:
 	if _cargo_dot.visible != is_carrying():
 		_sync_pose()
 	_cargo_dot.visible = cargo_count > 0
-	_cargo_dot.color = CARGO_COLORS.get(cargo_type_id, CARGO_FALLBACK_COLOR)
+	_cargo_dot.self_modulate = CARGO_COLORS.get(cargo_type_id, CARGO_FALLBACK_COLOR)
 
 
 func is_carrying() -> bool:

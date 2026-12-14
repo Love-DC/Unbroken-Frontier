@@ -27,12 +27,16 @@ func _run() -> void:
 	_check(worker, 1)
 	worker.set_cargo_visual("ore.iron", 2)
 	_check(worker, 5)
+	if not worker._cargo_dot.visible or worker._cargo_dot.self_modulate != Worker.CARGO_COLORS["ore.iron"]:
+		failed = true
 	worker.simulate(0.)
 	_check(worker, 5)
 	worker.simulate(.16)
 	_check(worker, 6)
 	worker.set_cargo_visual("", 0)
 	_check(worker, 2)
+	if worker._cargo_dot.visible:
+		failed = true
 	worker.command_mine(Vector2i.ZERO, worker.position)
 	worker.simulate(.01)
 	_check(worker, 3)
@@ -48,5 +52,7 @@ func _run() -> void:
 	root.add_child(original)
 	original.set_cargo_visual("ore.iron", 1)
 	_check(original, 0)
+	if original._cargo_dot.texture != worker._cargo_dot.texture:
+		failed = true
 	print("WORKER RESULT ", not failed)
 	quit(1 if failed else 0)
