@@ -4026,6 +4026,8 @@ func inspect_target() -> Dictionary:
 				if _view != null and _view.has_method("rendered_atlas"):
 					target["terrain_kind"] = str(_view.call("atlas_kind",
 						int(_view.call("rendered_atlas", tile))))
+	if bool(target.get("visible", false)) and colony != null and kind != "monster":
+		target["room"] = colony.call("room_at", target.get("tile", tile))
 	return target
 
 

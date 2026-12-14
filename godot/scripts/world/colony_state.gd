@@ -221,6 +221,84 @@ func floor_at_tile(tile: Vector2i) -> Dictionary:
 	return get_building(str(_floors.get(_cell_key(tile), "")))
 
 
+## Rooms are derived from completed walls and doors, not a second saved map.
+## Doors partition rooms without blocking the existing movement system.
+const MAX_ROOM_CELLS: int = 256
+
+
+func _room_boundary(tile: Vector2i) -> bool:
+	var record: Dictionary = building_at_tile(tile)
+	return str(record.get("state", "")) == STATE_COMPLETE \
+		and str(record.get("type", "")) in [BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_DOOR]
+
+
+## Classify enclosed space on demand. Furniture does not partition a room.
+## A search exceeding the prototype limit is reported as open/too large;
+## a partially constructed wall never seals a room.
+func room_at(tile: Vector2i) -> Dictionary:
+	if _room_boundary(tile):
+		return {"enclosed": false, "reason": "boundary"}
+	var pending: Array[Vector2i] = [tile]
+	var seen: Dictionary = {tile: true}
+	var furniture: Dictionary = {}
+	var floor_count: int = 0
+	var beds: int = 0
+	var stoves: int = 0
+	var storage: int = 0
+	var doors: Dictionary = {}
+	var cursor: int = 0
+	while cursor < pending.size():
+		var current: Vector2i = pending[cursor]
+		cursor += 1
+		var floor: Dictionary = floor_at_tile(current)
+		if str(floor.get("state", "")) == STATE_COMPLETE:
+			floor_count += 1
+		var record: Dictionary = building_at_tile(current)
+		var id: String = str(record.get("id", ""))
+		if id != "" and not furniture.has(id) and str(record.get("state", "")) == STATE_COMPLETE:
+			furniture[id] = true
+			var type_id: String = str(record.get("type", ""))
+			if type_id == BuildingTypesScript.TYPE_WOOD_BED:
+				beds += 1
+			elif type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
+				stoves += 1
+			elif BuildingTypesScript.is_storage_type(type_id):
+				storage += 1
+		for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var nx: int = int(current.x) + int(direction.x)
+			var ny: int = int(current.y) + int(direction.y)
+			if not _is_coord(nx) or not _is_coord(ny):
+				return {"enclosed": false, "reason": "open_or_large"}
+			var neighbor := Vector2i(nx, ny)
+			if seen.has(neighbor):
+				continue
+			if _room_boundary(neighbor):
+				var boundary: Dictionary = building_at_tile(neighbor)
+				if str(boundary.get("type", "")) == BuildingTypesScript.TYPE_WOOD_DOOR:
+					doors[str(boundary.get("id", ""))] = true
+				continue
+			if pending.size() >= MAX_ROOM_CELLS:
+				return {"enclosed": false, "reason": "open_or_large"}
+			seen[neighbor] = true
+			pending.append(neighbor)
+	# Mixed-use rooms remain legal. The role is descriptive, never a build rule.
+	var role: String = "empty"
+	var uses: int = int(beds > 0) + int(stoves > 0) + int(storage > 0)
+	if uses > 1:
+		role = "mixed"
+	elif beds > 0:
+		role = "bedroom"
+	elif stoves > 0:
+		role = "kitchen"
+	elif storage > 0:
+		role = "storage"
+	elif not furniture.is_empty():
+		role = "general"
+	return {"enclosed": true, "role": role, "area": pending.size(),
+		"floor_count": floor_count, "beds": beds, "stoves": stoves,
+		"storage": storage, "doors": doors.size()}
+
+
 func building_origin(building_id: String) -> Vector2i:
 	var record: Dictionary = get_building(building_id)
 	if record.is_empty():

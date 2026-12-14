@@ -124,6 +124,7 @@ func _run_full() -> void:
 	_run_registry_checks()
 	_run_floor_layer_checks()
 	_run_batch_build_checks()
+	_run_room_checks()
 	await _run_placement_checks()
 	_run_demolition_checks()
 	await _run_research_checks()
@@ -203,6 +204,38 @@ func _run_batch_build_checks() -> void:
 	mode.begin_drag(Vector2i(20, 20))
 	mode.back_to_menu()
 	_check("menu_exit_cancels_drag", not mode.dragging() and ledger.building_count() == 10, "")
+
+
+func _run_room_checks() -> void:
+	var ledger: Object = ColonyStateScript.new()
+	var center := Vector2i(11, 11)
+	_check("open_space_is_not_room", not bool(ledger.call("room_at", center).get("enclosed", false)), "")
+	for y in range(10, 15):
+		for x in range(10, 15):
+			if x == 10 or x == 14 or y == 10 or y == 14:
+				if Vector2i(x, y) == Vector2i(12, 10):
+					continue
+				ledger.call("place_building", BuildingTypesScript.TYPE_WOOD_WALL, Vector2i(x, y))
+	var doorway := Vector2i(12, 10)
+	var door: Dictionary = ledger.call("place_blueprint", BuildingTypesScript.TYPE_WOOD_DOOR, doorway)
+	_check("blueprint_door_does_not_enclose", not bool(ledger.call("room_at", center).get("enclosed", false)), "")
+	var door_id: String = str(door.get("id", ""))
+	ledger.call("deliver_material", door_id, "wood.log", 3)
+	ledger.call("advance_construction", door_id, 5.0)
+	var room: Dictionary = ledger.call("room_at", center)
+	_check("finished_door_encloses_nine_tiles", room.get("enclosed") == true and room.get("area") == 9 and room.get("doors") == 1, str(room))
+	_check("door_still_walkable", not bool(ledger.call("blocks_movement_at", doorway)), "")
+	ledger.call("place_building", BuildingTypesScript.TYPE_WOOD_FLOOR, center)
+	ledger.call("place_building", BuildingTypesScript.TYPE_WOOD_BED, center)
+	room = ledger.call("room_at", center)
+	_check("bedroom_derived_once_per_bed", room.get("role") == "bedroom" and room.get("beds") == 1 and room.get("floor_count") == 1, str(room))
+	ledger.call("place_building", BuildingTypesScript.TYPE_WOOD_FOOD_BIN, Vector2i(13, 12))
+	room = ledger.call("room_at", Vector2i(12, 12))
+	_check("mixed_room_has_same_area", room.get("role") == "mixed" and room.get("area") == 9 and room.get("storage") == 1, str(room))
+	var restored: Object = ColonyStateScript.new()
+	_check("room_save_restores_from_buildings", bool(restored.call("deserialize", ledger.call("serialize"))) and restored.call("room_at", center) == room, str(restored.get("last_error")))
+	ledger.call("remove_building", door_id)
+	_check("demolished_door_opens_room", not bool(ledger.call("room_at", center).get("enclosed", false)), "")
 
 
 func _run_registry_checks() -> void:

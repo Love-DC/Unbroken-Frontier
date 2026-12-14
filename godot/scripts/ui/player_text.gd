@@ -565,6 +565,14 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Ground: %s") % str(target.get("terrain_kind", "normal")))
 			if bool(target.get("walkable", false)):
 				lines.append(_t("Open ground"))
+	var room: Dictionary = target.get("room", {})
+	if bool(room.get("enclosed", false)):
+		var roles: Dictionary = {"empty": "Empty room", "mixed": "Mixed-use room",
+			"bedroom": "Bedroom", "kitchen": "Kitchen", "storage": "Storeroom", "general": "General room"}
+		lines.append(_t("Enclosed: %s (%d tiles)") % [_t(str(roles.get(str(room.get("role", "")), "General room"))), int(room.get("area", 0))])
+		lines.append(_t("Floored: %d/%d; doors: %d") % [int(room.get("floor_count", 0)), int(room.get("area", 0)), int(room.get("doors", 0))])
+	elif room.get("reason", "") == "open_or_large":
+		lines.append(_t("Open space or room too large"))
 	return "\n".join(lines)
 
 
