@@ -42,7 +42,7 @@ func _initialize() -> void:
 	_check("paused step never changes health", float(survivor.call("advance_survival_health", "C", 0.0, true)) == 0.0)
 	_check("dead cannot recover", float(colony.call("recover_health", "A", 100.0)) == 0.0)
 	var payload: Dictionary = colony.call("serialize")
-	_check("health is persisted in schema 9", int(payload.get("schema_version", 0)) == 9
+	_check("health is persisted in schema 10", int(payload.get("schema_version", 0)) == 10
 		and (payload.get("health", {}) as Dictionary).get("values", []) == [["A", 0.0], ["B", 100.0]])
 	var restored: Object = ColonyScript.new()
 	_check("health save roundtrip succeeds", bool(restored.call("deserialize", payload))
@@ -61,6 +61,7 @@ func _initialize() -> void:
 	legacy["schema_version"] = 7
 	legacy.erase("health")
 	legacy.erase("scanner_states")
+	legacy.erase("frontier_threats")
 	var migrated: Object = ColonyScript.new()
 	var legacy_decoded: bool = bool(migrated.call("deserialize", legacy))
 	_check("schema 7 migrates without health smuggling", legacy_decoded
@@ -70,6 +71,7 @@ func _initialize() -> void:
 	var v8: Dictionary = payload.duplicate(true)
 	v8["schema_version"] = 8
 	v8.erase("scanner_states")
+	v8.erase("frontier_threats")
 	var migrated_v8: Object = ColonyScript.new()
 	_check("v8 health migrates into underground schema without reviving dead",
 		bool(migrated_v8.call("deserialize", v8))
