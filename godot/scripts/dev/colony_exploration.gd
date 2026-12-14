@@ -861,6 +861,19 @@ func _prepare_colony_energy(target_colony: Object) -> String:
 ## Both per-colonist survival ledgers are completed in one place, so a load path
 ## can never adopt a colony that has food but silently no energy.
 func _prepare_colony_needs(target_colony: Object) -> String:
+	# Until dynamic actor restoration lands, the registry records only the
+	# existing scene members. Never silently ignore an added resident.
+	var scene_ids: Array = _stable_ids()
+	for member_id in target_colony.call("population_ids"):
+		if not scene_ids.has(member_id):
+			return "population member has no runtime actor: " + str(member_id)
+	for actor_id in scene_ids:
+		var actor: Object = _colonist_by_id(str(actor_id))
+		var name: String = str(actor.get("display_name")) if actor != null else str(actor_id)
+		if name.strip_edges().is_empty() or name == "Colonist":
+			name = str(actor_id)
+		if not bool(target_colony.call("ensure_founder_identity", str(actor_id), name)):
+			return "could not register founder " + str(actor_id)
 	var food_error: String = _prepare_colony_food(target_colony)
 	if food_error != "":
 		return food_error

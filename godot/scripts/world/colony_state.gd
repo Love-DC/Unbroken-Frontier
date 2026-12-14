@@ -129,6 +129,7 @@ var _energy: Dictionary = {}
 ## stable colonist id -> health in [0, 100]. A zero value means dead; damage is
 ## event-driven, so only an explicit threat source may change this ledger.
 var _health: Dictionary = {}
+var _population = preload("res://scripts/world/population_roster.gd").new()
 ## True only between decoding a current health schema and validating it against
 ## the live colonist roster. Prevents a missing save row from becoming full health.
 var _health_requires_complete_roster: bool = false
@@ -169,6 +170,7 @@ func _clear() -> void:
 	_food = {}
 	_energy = {}
 	_health = {}
+	_population = preload("res://scripts/world/population_roster.gd").new()
 	_health_requires_complete_roster = false
 	_storage = {}
 	_production = {}
@@ -1702,6 +1704,25 @@ func validate_health_holders(known_ids: Array) -> String:
 	return ""
 
 
+## Migration/initialization of actual existing founders only. No new actor
+## is produced here, and dead identities remain historical members.
+func ensure_founder_identity(id: String, name: String) -> bool:
+	if _population.contains(id):
+		return true
+	if not _population.add_member(id, name, "founder", 0.0):
+		return false
+	modified = true
+	return true
+
+
+func population_ids() -> Array:
+	return _population.ids()
+
+
+func population_member(id: String) -> Dictionary:
+	return _population.member(id)
+
+
 func serialize() -> Dictionary:
 	var building_list: Array = []
 	for building_id in building_ids():
@@ -1740,6 +1761,7 @@ func serialize() -> Dictionary:
 		})
 	return {
 		"schema_version": SCHEMA_VERSION,
+		"population": _population.serialize(),
 		"next_building_id": next_building_id,
 		"buildings": building_list,
 		"research": {
@@ -2401,6 +2423,9 @@ func deserialize(data: Variant) -> bool:
 					and not seen_production.has(str(building_id)):
 				return _reject("production is missing building '%s'" % str(building_id))
 
+	var decoded_population = preload("res://scripts/world/population_roster.gd").new()
+	if not decoded_population.deserialize(payload.get("population", [])):
+		return _reject(decoded_population.last_error)
 	var decoded_threats = ThreatsScript.new()
 	if payload_version >= THREAT_SCHEMA_VERSION:
 		if not decoded_threats.deserialize(payload.get("frontier_threats"), decoded):
@@ -2419,6 +2444,7 @@ func deserialize(data: Variant) -> bool:
 	_food = decoded_food
 	_energy = decoded_energy
 	_health = decoded_health
+	_population = decoded_population
 	_health_requires_complete_roster = payload_version >= HEALTH_SCHEMA_VERSION
 	_storage = decoded_storage
 	_production = decoded_production

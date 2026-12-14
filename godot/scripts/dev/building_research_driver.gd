@@ -126,6 +126,7 @@ func _run_full() -> void:
 	_run_batch_build_checks()
 	_run_room_checks()
 	_run_dining_checks()
+	_run_population_identity_checks()
 	await _run_placement_checks()
 	_run_demolition_checks()
 	await _run_research_checks()
@@ -271,6 +272,22 @@ func _run_dining_checks() -> void:
 	var restored: Object = ColonyStateScript.new()
 	_check("dining_furniture_save_roundtrip", bool(restored.call("deserialize", ledger.call("serialize"))) and bool(restored.call("is_dining_seat", seat)), str(restored.get("last_error")))
 	_check("table_removal_disables_seat", bool(restored.call("remove_building", table_id)) and not bool(restored.call("is_dining_seat", seat)), "")
+
+
+func _run_population_identity_checks() -> void:
+	var ledger: Object = ColonyStateScript.new()
+	_check("population_starts_without_generated_members", ledger.call("population_ids").is_empty(), "")
+	_check("founder_identity_registered", bool(ledger.call("ensure_founder_identity", "founder_a", "Ada")), "")
+	_check("founder_registration_idempotent", bool(ledger.call("ensure_founder_identity", "founder_a", "Other")) and ledger.call("population_ids").size() == 1 and ledger.call("population_member", "founder_a").get("name") == "Ada", "")
+	var snapshot: Dictionary = ledger.call("serialize")
+	var restored: Object = ColonyStateScript.new()
+	_check("population_identity_roundtrip", bool(restored.call("deserialize", snapshot)) and restored.call("population_member", "founder_a") == ledger.call("population_member", "founder_a"), "")
+	var bad: Dictionary = snapshot.duplicate(true)
+	bad["population"].append(bad["population"][0].duplicate(true))
+	_check("duplicate_population_rejected_atomically", not bool(restored.call("deserialize", bad)) and restored.call("population_ids").size() == 1, str(restored.get("last_error")))
+	snapshot.erase("population")
+	_check("old_population_payload_loads", bool(restored.call("deserialize", snapshot)) and restored.call("population_ids").is_empty(), "")
+	_check("legacy_founder_migration", bool(restored.call("ensure_founder_identity", "founder_a", "Ada")) and restored.call("population_ids") == ["founder_a"], "")
 
 
 func _run_registry_checks() -> void:
