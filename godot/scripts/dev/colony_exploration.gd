@@ -4233,14 +4233,14 @@ func inspect_target() -> Dictionary:
 			target["hp"] = colony.call("building_health", id)
 			target["max_hp"] = FrontierRules.structure_max(str(record.get("type", "")))
 			target["exposed"] = FrontierRules.exposed(colony.call("building_origin", id))
-		# Inspection stays inside the existing visible-building gate. Use the
-		# same report rows as the colony panel, restricted to this building.
-		var stores: Array = storage_report(id)
-		if not stores.is_empty():
-			target["storage"] = stores[0]
-		var orders: Array = production_report(id)
-		if not orders.is_empty():
-			target["production"] = orders[0]
+			# Inspection stays inside the existing visible-building gate. Use the
+			# same report rows as the colony panel, restricted to this building.
+			var stores: Array = storage_report(id)
+			if not stores.is_empty():
+				target["storage"] = stores[0]
+			var orders: Array = production_report(id)
+			if not orders.is_empty():
+				target["production"] = orders[0]
 		"item":
 			if not visible_now:
 				return target
