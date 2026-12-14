@@ -65,6 +65,8 @@ var _context_menu_open: bool = false
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _architect_panel: PanelContainer = null
+var _architect_choices: VBoxContainer = null
+var _architect_choice_signature: String = ""
 ## Issue #52: colonist roster and shared work identities.
 var _roster_panel: PanelContainer = null
 var _roster_open: bool = false
@@ -199,6 +201,11 @@ func _ready() -> void:
 	_architect_panel.offset_right = 430
 	_architect_panel.offset_top = 162
 	_architect_panel.offset_bottom = 518
+	_architect_choices = VBoxContainer.new()
+	_architect_choices.name = "Choices"
+	_architect_choices.add_theme_constant_override("separation", 4)
+	_architect_choices.visible = false
+	_architect_panel.add_child(_architect_choices)
 	# The roster is the one panel big enough to need its own placement: it sits on
 	# the right so it does not cover the selected colonist card or the build menu.
 	_roster_panel = _make_panel("RosterPanel")
@@ -233,7 +240,7 @@ func _ready() -> void:
 	# not a modal surface. Only the context menu, roster and rename field own
 	# mouse input.
 	for passive in [_colony_label, _colonist_label, _sites_label, _hint_label,
-			_ground_label, _inspect_panel, _architect_panel]:
+			_ground_label, _inspect_panel]:
 		_set_mouse_through(passive as Control)
 	_fill_guide()
 	_fill_help()
@@ -842,6 +849,7 @@ func _refresh() -> void:
 	var arch_text: String = _architect_text()
 	(_architect_panel.get_node("Body") as Label).text = arch_text
 	_architect_panel.visible = arch_text != ""
+	_refresh_architect_choices()
 	# The expanded colonist details and Architect menu share the left column.
 	# While building, the persistent colonist strip still identifies the selected
 	# worker and activity; hide the larger card rather than let it overlap a
@@ -884,6 +892,76 @@ func _toast_or_hint() -> String:
 ## status_text() and the menu rows; the HUD keeps no second copy of that state.
 ## "blocked: ..." is printed verbatim, so a red footprint always comes with the
 ## reason the placement gate gave.
+## Menu rows are real controls, while placement feedback remains mouse-through.
+## The existing controller remains the single owner of build selection and rules.
+func _refresh_architect_choices() -> void:
+	var status: Dictionary = _controller.call("architect_status") as Dictionary \
+		if _controller.has_method("architect_status") else {}
+	var menu_open: bool = str(status.get("state", "")) == "menu"
+	var body: Label = _architect_panel.get_node("Body") as Label
+	body.visible = not menu_open
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_choices.visible = menu_open
+	_architect_panel.mouse_filter = Control.MOUSE_FILTER_STOP if menu_open else Control.MOUSE_FILTER_IGNORE
+	_architect_panel.mouse_force_pass_scroll_events = false
+	if not menu_open:
+		_architect_choice_signature = ""
+		return
+	var signature: String = str(status.get("category", "")) + "|" + str(status.get("rows", [])) + "|" + str(status.get("selected_index", 0)) + "|" + TranslationServer.get_locale()
+	if signature == _architect_choice_signature:
+		return
+	_architect_choice_signature = signature
+	for child in _architect_choices.get_children():
+		_architect_choices.remove_child(child)
+		child.queue_free()
+	var heading := Label.new()
+	heading.text = tr("ARCHITECT MENU")
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_choices.add_child(heading)
+	# Two current categories; a flow container also wraps when new groups arrive.
+	var categories := HFlowContainer.new()
+	categories.name = "Categories"
+	_architect_choices.add_child(categories)
+	for category_v in status.get("categories", []):
+		var category_id: String = str(category_v)
+		var button: Button = _management_button("Category_" + category_id, ArchitectMenuScript.category_label(category_id), Vector2(90, 30))
+		button.toggle_mode = true
+		button.set_pressed_no_signal(category_id == str(status.get("category", "")))
+		button.pressed.connect(_on_architect_category_pressed.bind(category_id))
+		categories.add_child(button)
+	var rows: Array = status.get("rows", []) as Array
+	for i in rows.size():
+		var row: Dictionary = rows[i] as Dictionary
+		var type_id: String = str(row.get("type_id", ""))
+		var button: Button = _management_button("Building_" + type_id, "[%d] %s   %s" % [i + 1, str(row.get("label", "")), str(row.get("cost", ""))], Vector2(0, 30))
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.toggle_mode = true
+		button.set_pressed_no_signal(i == int(status.get("selected_index", 0)))
+		button.pressed.connect(_on_architect_building_pressed.bind(type_id))
+		_architect_choices.add_child(button)
+	var hint := Label.new()
+	hint.text = tr("Architect menu: %s pick   Tab category   Enter choose   %s/Esc close") % [
+		Text._digit_range_hint(1, 9), Text._shortcut("open_architect", "B")]
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_choices.add_child(hint)
+
+
+func _on_architect_category_pressed(category_id: String) -> void:
+	if _controller == null or not _controller.has_method("set_architect_category"):
+		return
+	_controller.call("set_architect_category", category_id)
+	_architect_choice_signature = ""
+	_refresh()
+
+
+func _on_architect_building_pressed(type_id: String) -> void:
+	if _controller == null or not _controller.has_method("choose_building"):
+		return
+	_controller.call("choose_building", type_id)
+	_refresh()
+
+
 func _architect_text() -> String:
 	if _controller == null or not _controller.has_method("architect_status"):
 		return ""
