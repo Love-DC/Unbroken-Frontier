@@ -21,6 +21,8 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const IndustrialPowerScript = preload("res://scripts/world/power_grid.gd")
 const FrontierRules = preload("res://scripts/world/frontier_threats.gd")
+var _combat_orders: Dictionary = {}
+var _combat_pending: String = ""
 var _frontier_runtime = preload("res://scripts/world/frontier_threat_runtime.gd").new()
 var _frontier_view = preload("res://scripts/world/frontier_threat_view.gd").new()
 const PowerGridScript = IndustrialPowerScript
@@ -702,7 +704,8 @@ func _advance_simulation(delta: float) -> void:
 		_tick_work(sim_delta)
 		_tick_ecology(sim_delta)
 		_tick_fauna(sim_delta)
-		_frontier_runtime.tick(self, sim_delta)
+		if _frontier_runtime.tick(self, sim_delta):
+			_tick_combat_orders()
 
 
 ## Issue #21: the plant layer advances on the same authoritative clock. A paused
@@ -892,6 +895,7 @@ func apply_colonist_damage(colonist_id: String, amount: float) -> float:
 
 
 func _set_colonist_dead(colonist_id: String) -> void:
+	_combat_orders.erase(colonist_id)
 	var colonist: Object = _colonist_by_id(colonist_id)
 	if colonist == null or not is_instance_valid(colonist):
 		return
@@ -958,6 +962,11 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	_combat_orders.clear()
+	_combat_pending = ""
+	for actor in _colonists:
+		if str(actor.get("work_kind")) == "attack":
+			actor.call("stop")
 	# A slot switch must not leave a walking picker on the previous route.
 	for worker in _colonists:
 		if worker.work_kind in ["forage", "emergency_forage"]:
@@ -1057,6 +1066,8 @@ func _evaluate_rest() -> void:
 		if colony != null and colony.has_method("is_alive") \
 				and not bool(colony.call("is_alive", id)):
 			c.call("stop_rest")
+			continue
+		if _combat_orders.has(id):
 			continue
 		if bool(c.get("is_resting")):
 			if bool(colony.call("should_end_rest", id)):
@@ -1403,6 +1414,8 @@ func _dispatch_food() -> void:
 		if colonist == null or not is_instance_valid(colonist):
 			continue
 		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
+			continue
+		if _combat_orders.has(colonist_id):
 			continue
 		if not bool(colony.call("should_seek_food", colonist_id)):
 			continue
@@ -1996,7 +2009,7 @@ func _is_busy(colonist_id: String) -> bool:
 		return false
 	# Resting counts as busy: the colonist is doing something on purpose, so an
 	# empty candidate list is not a reason to tell it there is nothing to do.
-	return bool(colonist.get("is_resting")) \
+	return _combat_orders.has(colonist_id) or bool(colonist.get("is_resting")) \
 		or bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
 
 
@@ -3116,6 +3129,7 @@ func work_report() -> Array:
 			"profile_id": work_profile_of(id),
 			"profile_name": work_profile_name(id),
 			"state": state,
+			"combat": str((_combat_orders.get(id, {}) as Dictionary).get("mode", "")),
 			"job": str(c.get("work_kind")) if has_work else str(assignment.get("job", "")),
 			"target": c.get("work_tile") if has_work else assignment.get("tile", Vector2i.ZERO),
 			"tech": str(c.get("work_tech")),
@@ -3646,6 +3660,7 @@ func command_selected_move(world_pos: Vector2) -> bool:
 	var moved: bool = bool((_selected as Object).call("command_path", result.get("path", []),
 		world_pos, goal_tile, MOVE_PATH_BUDGET))
 	if moved:
+		_combat_orders.erase(str((_selected as Object).get("stable_id")))
 		_record_player_action("move")
 	return moved
 
@@ -4175,6 +4190,16 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 
 
 func _right_click_at_screen(screen_pos: Vector2) -> void:
+	if _combat_pending != "":
+		var target_tile: Vector2i = ExplorationScript.world_pos_to_tile(screen_to_world(screen_pos))
+		if tile_state(target_tile) == ExplorationScript.VISIBLE:
+			var order: String = _combat_pending
+			_combat_pending = ""
+			var count: int = issue_combat_position(order, target_tile)
+			show_toast(tr("Combat orders issued: %d") % count)
+		else:
+			show_toast(tr("Choose visible ground"))
+		return
 	var payload: Dictionary = context_actions_at_screen(screen_pos)
 	var target: Dictionary = payload.get("target", {}) as Dictionary
 	# Open ground keeps the old one-click move. A fogged cell never receives an
@@ -4388,6 +4413,105 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 ## all re-read from the live colony state at commit time: another colonist may
 ## have finished the tech meanwhile, and a demolished bench must stop the work.
 ## Monster damage uses the existing atomic terrain-corruption entry point.
+## Temporary tactical orders, independent of work profiles and cargo.
+func combat_mode(id: String) -> String:
+	return str((_combat_orders.get(id, {}) as Dictionary).get("mode", ""))
+
+
+func combat_pending() -> String:
+	return _combat_pending
+
+
+func prepare_combat_position(mode: String) -> bool:
+	if mode not in ["rally", "hold", "retreat"] or _selected == null or colony == null:
+		return false
+	_combat_pending = mode
+	show_toast(tr("Right-click visible ground for combat order"))
+	return true
+
+
+func cancel_combat_position() -> void:
+	_combat_pending = ""
+
+
+func release_combat_orders() -> void:
+	for id in _combat_orders.keys():
+		var actor: Object = _colonist_by_id(str(id))
+		if actor != null:
+			actor.call("stop")
+	_combat_orders.clear()
+	_combat_pending = ""
+
+
+func issue_combat_position(mode: String, tile: Vector2i) -> int:
+	if colony == null or mode not in ["rally", "hold", "retreat"]:
+		return 0
+	if tile_state(tile) != ExplorationScript.VISIBLE:
+		return 0
+	var actors: Array = _living_ids() if mode == "rally" else [selected_colonist_id()]
+	var reserved: Dictionary = {}
+	var issued: int = 0
+	for id_v in actors:
+		var id: String = str(id_v)
+		var worker: Object = _colonist_by_id(id)
+		if worker == null or not colony.call("is_alive", id):
+			continue
+		var here: Vector2i = worker.call("world_tile")
+		var plan: Dictionary = {}
+		var goal: Vector2i = tile
+		# Rally uses neighbouring distinct cells instead of stacking everyone.
+		for offset in [Vector2i.ZERO, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN, Vector2i(-1, -1), Vector2i(1, 1)]:
+			var candidate: Vector2i = tile + offset
+			if reserved.has(candidate) or not is_tile_walkable(candidate):
+				continue
+			var route: Dictionary = _plan_direct(here, candidate, MOVE_PATH_BUDGET)
+			if route.get("ok", false):
+				goal = candidate
+				plan = route
+				break
+		if plan.is_empty():
+			continue
+		_detach_auto(worker, "combat order")
+		_release_manual(id)
+		if worker.call("command_path", plan["path"], ExplorationScript.tile_center_world(goal), goal, MOVE_PATH_BUDGET):
+			_combat_orders[id] = {"mode": mode, "anchor": goal}
+			reserved[goal] = true
+			issued += 1
+	return issued
+
+
+func _tick_combat_orders() -> void:
+	for id_v in _combat_orders.keys():
+		var id: String = str(id_v)
+		var worker: Object = _colonist_by_id(id)
+		if worker == null or not colony.call("is_alive", id):
+			_combat_orders.erase(id)
+			continue
+		var order: Dictionary = _combat_orders[id]
+		var mode: String = str(order["mode"])
+		if mode == "attack":
+			if str(worker.get("work_kind")) != "attack":
+				_combat_orders.erase(id)
+			continue
+		if bool(worker.get("has_move_target")):
+			continue
+		var here: Vector2i = worker.call("world_tile")
+		if here != order["anchor"]:
+			_combat_orders.erase(id)
+			continue
+		if mode == "retreat":
+			# Arrival ends emergency control; ordinary needs and work resume.
+			_combat_orders.erase(id)
+			continue
+		if mode != "hold":
+			continue
+		for row in colony.call("living_monsters"):
+			var tile := Vector2i(int(row["x"]), int(row["y"]))
+			if absi(here.x - tile.x) + absi(here.y - tile.y) <= 1 and tile_state(tile) == ExplorationScript.VISIBLE:
+				strike_monster(str(row["id"]))
+				break
+
+
 func _corrupt_monster_death(tile: Vector2i, radius: int) -> bool:
 	return bool(corrupt_tile(tile, radius).get("ok", false))
 
@@ -4450,6 +4574,7 @@ func command_selected_attack(id: String) -> bool:
 		return false
 	_detach_auto(_selected, "attack command")
 	_release_manual(actor_id)
+	_combat_orders[actor_id] = {"mode": "attack", "anchor": _selected.call("world_tile"), "target": id}
 	return true
 
 
@@ -4464,7 +4589,9 @@ func _apply_attack_cycle(worker: Object) -> void:
 		return
 	var tile := Vector2i(int(monster["x"]), int(monster["y"]))
 	var here: Vector2i = worker.call("world_tile")
-	if tile_state(tile) != ExplorationScript.VISIBLE:
+	var order: Dictionary = _combat_orders.get(str(worker.get("stable_id")), {})
+	var anchor: Vector2i = order.get("anchor", here)
+	if tile_state(tile) != ExplorationScript.VISIBLE or absi(tile.x - anchor.x) + absi(tile.y - anchor.y) > 16:
 		worker.call("cancel_work")
 		return
 	if absi(tile.x - here.x) + absi(tile.y - here.y) <= 1:
