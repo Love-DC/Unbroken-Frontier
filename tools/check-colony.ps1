@@ -37,7 +37,12 @@ function Invoke-ColonyCheck([string]$Name, [string]$Profile, [string[]]$Flags, [
     $log = $stdout.Result + [Environment]::NewLine + $stderr.Result
     $log | Set-Content (Join-Path $run "$Name.log")
     $issues = @($log -split '\r?\n' | Where-Object { $_ -match '^(SCRIPT ERROR|ERROR|WARNING):' })
+    # The HUD deliberately loads one nonexistent slot to check that the active clock survives.
+    $missing = 'ERROR: [WorldSave:mvp03c_ux02b_missing_target] load failed: save file missing: user://saves/mvp03c_ux02b_missing_target/world.json'
+    $negativeCase = $Name -eq 'hud_full' -and $log.Contains('[PASS] failed_pre_adoption_load_preserves_player_clock ') -and
+        @($issues | Where-Object { $_ -ceq $missing }).Count -eq 1
     $fatal = @($issues | Where-Object {
+        !($negativeCase -and $_ -ceq $missing) -and
         $_ -notmatch "^ERROR: (Capture not registered: 'beehave'\.|[0-9]+ resources still in use at exit )" -and
         $_ -notmatch '^WARNING:'
     })
