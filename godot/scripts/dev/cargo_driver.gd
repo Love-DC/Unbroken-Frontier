@@ -233,12 +233,8 @@ func _v1_payload(extra_cargo: bool = false) -> Dictionary:
 
 func _run_unit() -> void:
 	var colony: Object = ColonyStateScript.new()
-	# MVP-03-A added the building lifecycle on top of the cargo generation, so the
-	# current schema is 3 and cargo is the generation that introduced version 2.
-	# MVP-04A raised the colony schema to 4 for the persisted food ledger, and
-	# MVP-04B raised it to 5 for the persisted energy ledger. MVP-05A added the
-	# storage ledger (6) and MVP-05B the production record (7).
-	_check("schema_is_current", ColonyStateScript.SCHEMA_VERSION == 8, "schema=%d" % ColonyStateScript.SCHEMA_VERSION)
+	# The current save also includes health (8), underground (9) and threats (10).
+	_check("schema_is_current", ColonyStateScript.SCHEMA_VERSION == 10, "schema=%d" % ColonyStateScript.SCHEMA_VERSION)
 	_check("cargo_schema_is_2", ColonyStateScript.CARGO_SCHEMA_VERSION == 2, "cargo generation")
 	_check("legacy_schema_is_1", ColonyStateScript.LEGACY_SCHEMA_VERSION == 1)
 	_check("capacity_within_stack_limit",
