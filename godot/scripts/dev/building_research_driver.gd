@@ -125,6 +125,7 @@ func _run_full() -> void:
 	_run_floor_layer_checks()
 	_run_batch_build_checks()
 	_run_room_checks()
+	_run_dining_checks()
 	await _run_placement_checks()
 	_run_demolition_checks()
 	await _run_research_checks()
@@ -253,6 +254,23 @@ func _run_room_checks() -> void:
 	_check("roof_demolition_removes_shelter", bool(restored.call("remove_building", roof_id)) and not bool(restored.call("room_at", center).get("sheltered", false)), "")
 	ledger.call("remove_building", door_id)
 	_check("demolished_door_opens_room", not bool(ledger.call("room_at", center).get("enclosed", false)), "")
+
+
+func _run_dining_checks() -> void:
+	var ledger: Object = ColonyStateScript.new()
+	var seat := Vector2i(5, 5)
+	var chair: Dictionary = ledger.call("place_building", BuildingTypesScript.TYPE_WOOD_CHAIR, seat)
+	_check("chair_without_table_not_dining_seat", bool(chair.get("ok", false)) and not bool(ledger.call("is_dining_seat", seat)), str(chair))
+	var table: Dictionary = ledger.call("place_blueprint", BuildingTypesScript.TYPE_WOOD_TABLE, seat + Vector2i.RIGHT)
+	var table_id: String = str(table.get("id", ""))
+	_check("unfinished_table_not_dining_seat", not bool(ledger.call("is_dining_seat", seat)), str(table))
+	ledger.call("deliver_material", table_id, "wood.log", 3)
+	ledger.call("advance_construction", table_id, 4.0)
+	_check("completed_table_enables_seat", bool(ledger.call("is_dining_seat", seat)), table_id)
+	_check("chair_walkable_table_blocks", not bool(ledger.call("blocks_movement_at", seat)) and bool(ledger.call("blocks_movement_at", seat + Vector2i.RIGHT)), "")
+	var restored: Object = ColonyStateScript.new()
+	_check("dining_furniture_save_roundtrip", bool(restored.call("deserialize", ledger.call("serialize"))) and bool(restored.call("is_dining_seat", seat)), str(restored.get("last_error")))
+	_check("table_removal_disables_seat", bool(restored.call("remove_building", table_id)) and not bool(restored.call("is_dining_seat", seat)), "")
 
 
 func _run_registry_checks() -> void:
