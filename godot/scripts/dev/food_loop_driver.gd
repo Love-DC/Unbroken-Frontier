@@ -68,7 +68,9 @@ func _ready() -> void:
 		"schema": ColonyStateScript.SCHEMA_VERSION,
 		"item_id": FoodConfigScript.FOOD_ITEM_ID,
 	}
-	if _mode == "cooking":
+	if _mode == "dining":
+		await _run_dining()
+	elif _mode == "cooking":
 		await _run_cooking()
 	elif _mode == "farming":
 		await _run_farming()
@@ -137,6 +139,44 @@ func _run_full() -> void:
 
 	_write_fixtures()
 	_finish(REPORT_PATH, "FOOD_RESULT")
+
+
+## Real movement, cargo and food conservation for a table meal.
+func _run_dining() -> void:
+	await _wait_frames(4)
+	_check("dining_world_started", bool(_controller.call("start_new_world", "dining_test")), "")
+	_check("dining_chunk_active", await _wait_active(Vector2i.ZERO), "")
+	_controller.set_process(false)
+	_reset_work_and_food()
+	var ledger: Object = _controller.call("colony_object")
+	var id: String = str(_controller.call("colonist_ids")[0])
+	var data: Object = _controller.call("chunk_data", Vector2i.ZERO)
+	var seat := Vector2i(6, 3)
+	var table := Vector2i(6, 4)
+	for x in range(2, 8):
+		for y in range(2, 6):
+			var tile := Vector2i(x, y)
+			data.call("set_tile", tile, GeneratorScript.TERRAIN_GRASS)
+			_set_cell(data, tile, PlantTypesScript.NONE, 0.0, false)
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(Vector2i(3, 3)))
+	var chair_record: Dictionary = _controller.call("place_building", "wood_chair", seat)
+	var table_record: Dictionary = _controller.call("place_building", "wood_table", table)
+	_check("dining_furniture_placed", bool(chair_record.get("ok", false)) and bool(table_record.get("ok", false)), str([chair_record, table_record]))
+	_prepare_visible_pile(TILE_PILE, 1)
+	_controller.call("set_colonist_work_period", 0, 0.5)
+	_controller.call("debug_set_food", id, 20.0)
+	var saw_trip: bool = false
+	for step in 160:
+		_advance(1, 0.25)
+		var target: Dictionary = (_controller.call("food_state", id) as Dictionary).get("target", {})
+		if bool(target.get("dining", false)):
+			saw_trip = true
+		if float(ledger.call("food_value", id)) > 44.0:
+			break
+	_check("dining_real_food_trip", saw_trip, str(_controller.call("food_state", id)))
+	_check("dining_consumed_exactly_one", float(ledger.call("food_value", id)) > 44.0 and int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)) == 0 and ledger.call("cargo_of", id).is_empty(), str(_controller.call("food_state", id)))
+	_check("dining_at_chair", _note_history_has(id, "ate at table"), str(_controller.call("work_note_history", id)))
+	_finish("user://dining_report.json", "DINING_RESULT")
 
 
 ## Actual production scheduler, storage ledgers and hungry-colonist work cycle.
