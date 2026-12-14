@@ -34,6 +34,7 @@ const HISTORY_GRAZE: int = 1
 const HISTORY_HARVEST: int = 2
 const HISTORY_CLEAR: int = 3
 const HISTORY_CORRUPTION: int = 4
+const HISTORY_SOW_BERRY: int = 5
 ## Version of the *distribution* algorithm. Kept apart from the schema so a
 ## tuning change cannot be mistaken for a format change -- but a mismatch is
 ## still refused instead of silently reshaping an existing world.
@@ -252,6 +253,13 @@ static func apply_history_event(data: Object, event: Dictionary) -> bool:
 			data.plant_biomass[idx] = maxf(0.0, float(data.plant_biomass[idx]) - amount)
 			data.plant_flags[idx] = int(data.plant_flags[idx]) | TypesScript.FLAG_ROOTS
 			data.plant_updated[idx] = maxf(float(data.plant_updated[idx]), time)
+		HISTORY_SOW_BERRY:
+			if int(data.corruption[idx]) != 0 or TypesScript.suitability(TypesScript.BERRY_BUSH, int(data.tiles[idx])) <= 0.0:
+				return false
+			data.plant_type[idx] = TypesScript.BERRY_BUSH
+			data.plant_biomass[idx] = TypesScript.seedling_biomass(TypesScript.BERRY_BUSH)
+			data.plant_flags[idx] = TypesScript.FLAG_ROOTS
+			data.plant_updated[idx] = time
 		HISTORY_CLEAR:
 			_wipe(data, idx)
 		HISTORY_CORRUPTION:
@@ -524,6 +532,28 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 ## Pure plan for one harvest. No member is touched: the caller can validate the
 ## output stack first and only then call commit_harvest(), which makes the
 ## biomass cut and the item output a single all-or-nothing work cycle.
+## A planted seed uses the same biological and historical channels as a wild seed.
+static func can_sow_berry(data: Object, local: Vector2i) -> bool:
+	var idx: int = cell_index(local)
+	return idx >= 0 and int(data.corruption[idx]) == 0 \
+		and int(data.plant_type[idx]) == TypesScript.NONE \
+		and TypesScript.suitability(TypesScript.BERRY_BUSH, int(data.tiles[idx])) > 0.0 \
+		and not bool(data.call("has_tree", local)) \
+		and int(data.call("get_surface_ore_remaining", local)) == 0
+
+
+static func sow_berry(data: Object, local: Vector2i, now: float) -> Dictionary:
+	if not is_finite(now) or now < 0.0 or not can_sow_berry(data, local):
+		return {"ok": false, "reason": "Unsuitable planting ground"}
+	var idx: int = cell_index(local)
+	var logged: Dictionary = data.call("record_plant_history_event", now, idx, HISTORY_SOW_BERRY)
+	if not bool(logged.get("ok", false)):
+		return logged
+	apply_history_event(data, logged["event"])
+	data.modified = true
+	return {"ok": true}
+
+
 static func prepare_harvest(data: Object, local: Vector2i, amount: float, now: float) -> Dictionary:
 	var idx: int = cell_index(local)
 	if idx < 0:

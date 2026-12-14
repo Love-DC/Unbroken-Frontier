@@ -4317,6 +4317,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if building_id != "":
 			actions.append({"id": "demolish", "label": "Demolish",
 				"building_id": building_id})
+	if kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
+		actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile})
 	if kind == "tree" or kind == "plant":
 		notes.append("Trees and plants follow the chopping work; there is no direct order")
 	if actions.is_empty() and notes.is_empty():
@@ -4372,6 +4374,10 @@ func execute_context_action(action_id: String) -> Dictionary:
 	var ok: bool = false
 	var error: String = ""
 	match action_id:
+		"sow_berry":
+			var result: Dictionary = command_selected_sow(chosen.get("tile", Vector2i.ZERO))
+			ok = bool(result.get("ok", false))
+			error = str(result.get("error", ""))
 		"attack":
 			ok = command_selected_attack(str(chosen.get("monster_id", "")))
 			if not ok:
@@ -4419,6 +4425,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 ## can never be credited twice by frame backlog.
 func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if colonist == null or not is_instance_valid(colonist):
+		return
+	if str(colonist.get("work_kind")) == "sow":
+		_apply_sow_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "attack":
 		_apply_attack_cycle(colonist)
@@ -6157,6 +6166,65 @@ func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, u
 
 ## "Walk to this stack and take it". The transfer itself still happens on the
 ## work-cycle commit, so a path that fails leaves the items where they were.
+## Plant a real carried berry. The normal foraging designation then harvests
+## the mature bush repeatedly; the roots and seedling persist in chunk ecology.
+func _can_sow_berry(id: String, tile: Vector2i) -> bool:
+	if colony == null or _streamer == null or not bool(colony.call("is_alive", id)) \
+			or tile_state(tile) != ExplorationScript.VISIBLE or not building_at(tile).is_empty() \
+			or not is_tile_walkable(tile):
+		return false
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	return str(cargo.get("item_type_id", "")) == FoodConfigScript.FOOD_ITEM_ID \
+		and int(cargo.get("count", 0)) > 0 and bool(_streamer.call("can_sow_berry", tile))
+
+
+func command_selected_sow(tile: Vector2i) -> Dictionary:
+	if _selected == null:
+		return {"ok": false, "error": "no colonist selected"}
+	var actor: Object = _selected
+	var id: String = str(actor.get("stable_id"))
+	if not _can_sow_berry(id, tile):
+		return {"ok": false, "error": "Unsuitable planting ground or no carried berries"}
+	var plan: Dictionary = _plan_adjacent(actor.call("world_tile"), tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		return {"ok": false, "error": "no path to planting ground"}
+	var goal: Vector2i = plan.get("goal", tile)
+	_detach_auto(actor, "manual planting")
+	if not _claim_manual(id, "sow:%d,%d" % [tile.x, tile.y]):
+		return {"ok": false, "error": "target already ordered by another colonist"}
+	if not bool(actor.call("command_work_path", plan.get("path", []), ExplorationScript.tile_center_world(goal),
+			goal, "sow", tile, "", "", MOVE_PATH_BUDGET, "manual")):
+		_release_manual(id)
+		return {"ok": false, "error": "planting path was refused"}
+	return {"ok": true, "error": ""}
+
+
+func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
+	var id: String = str(actor.get("stable_id"))
+	fog.refresh_visible()
+	if not _can_sow_berry(id, tile) or not _is_adjacent_to(actor.call("world_tile"), tile) \
+			or str(_manual_claims.get(id, "")) != "sow:%d,%d" % [tile.x, tile.y]:
+		_fail_work_target(actor, "Unsuitable planting ground or no carried berries")
+		return
+	var removed: Dictionary = colony.call("remove_cargo", id, 1)
+	if not bool(removed.get("ok", false)):
+		_fail_work_target(actor, "No carried berries")
+		return
+	var planted: Dictionary = _streamer.call("sow_berry", tile, simulation_time())
+	if not bool(planted.get("ok", false)):
+		colony.call("add_cargo", id, FoodConfigScript.FOOD_ITEM_ID, 1)
+		_fail_work_target(actor, str(planted.get("reason", "Unsuitable planting ground")))
+		return
+	work_settings.berry_marks[tile] = true
+	work_settings.modified = true
+	_berry_overlay.queue_redraw()
+	_sync_cargo_visuals()
+	fog.refresh_visible()
+	actor.call("cancel_work")
+	_release_manual(id)
+	show_toast(tr("Berry bush planted"))
+
+
 func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
 	if _selected == null:
 		return {"ok": false, "error": "no colonist selected"}

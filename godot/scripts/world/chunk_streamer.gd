@@ -997,6 +997,24 @@ func harvest_plant(world_tile: Vector2i, amount: float, now: float) -> Dictionar
 	return result
 
 
+func can_sow_berry(world_tile: Vector2i) -> bool:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	return not ctx.is_empty() and PlantEcologyScript.can_sow_berry(ctx["data"], ctx["local"])
+
+
+func sow_berry(world_tile: Vector2i, now: float) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false, "reason": "Unsuitable planting ground"}
+	var data: Object = ctx["data"]
+	var event_start: int = (data.get("plant_history_events") as Array).size()
+	var result: Dictionary = PlantEcologyScript.sow_berry(data, ctx["local"], now)
+	if bool(result.get("ok", false)):
+		_notify_new_plant_history_events(data, event_start)
+		_refresh_plant_tile(world_tile)
+	return result
+
+
 ## Uproot a patch: no roots, no local recovery, no automatic respawn later.
 func clear_plant(world_tile: Vector2i, now: float = -1.0) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)

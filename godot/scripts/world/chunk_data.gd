@@ -1111,7 +1111,7 @@ func record_plant_history_event(
 		return {"ok": false, "reason": "invalid event time"}
 	if cell_index < 0 or cell_index >= CELL_COUNT:
 		return {"ok": false, "reason": "cell index out of range"}
-	if kind < 1 or kind > 4:
+	if kind < 1 or kind > 5:
 		return {"ok": false, "reason": "unknown plant history event"}
 	if kind <= 2 and (not is_finite(amount) or amount <= 0.0):
 		return {"ok": false, "reason": "plant removal amount must be positive"}
@@ -1384,7 +1384,7 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 			var amount: float = float(raw_amount)
 			if not is_finite(event_time) or event_time < 0.0 or sequence <= previous_sequence \
 					or sequence > int(raw_event_sequence) or cell < 0 or cell >= CELL_COUNT \
-					or kind < 1 or kind > 4 or not is_finite(amount):
+					or kind < 1 or kind > 5 or not is_finite(amount):
 				return false
 			if kind <= 2 and amount <= 0.0:
 				return false
