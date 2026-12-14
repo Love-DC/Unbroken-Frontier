@@ -559,6 +559,22 @@ func _run_hud_checks() -> void:
 		_check("hud_colonist_strip_hides_behind_roster",
 			not bool((_hud.get_node("ColonistStripPanel") as Control).visible),
 			"no overlap with the right-side roster")
+		# Mouse orders must use the real roster buttons and enter the same drag
+		# mode as the existing G/H keyboard commands, without editing the map yet.
+		for spec in [["GrowZone", true, false], ["RemoveZone", true, true], ["Harvest", false, false], ["UnmarkHarvest", false, true]]:
+			var order_button: Button = _hud.find_child(str(spec[0]), true, false) as Button
+			_check("hud_order_button_exists_" + str(spec[0]), order_button != null and order_button.is_visible_in_tree(), "visible order button")
+			if order_button == null:
+				continue
+			var before_farm: Dictionary = _controller.work_settings.farm_marks.duplicate()
+			var before_berries: Dictionary = _controller.work_settings.berry_marks.duplicate()
+			await _click_at(order_button.get_global_rect().get_center())
+			var overlay: Object = _controller.get("_berry_overlay")
+			_check("hud_order_mode_" + str(spec[0]), not bool(_hud.call("roster_visible")) and bool(overlay.get("active")) and bool(overlay.get("farming")) == bool(spec[1]) and bool(overlay.get("erase")) == bool(spec[2]), "correct drag mode")
+			_check("hud_order_no_world_edit_" + str(spec[0]), _controller.work_settings.farm_marks == before_farm and _controller.work_settings.berry_marks == before_berries, "button is not a map edit")
+			_controller.call("cancel_berry_order")
+			work_rect = _hud.call("management_button_rect", "work")
+			await _click_at(work_rect.get_center())
 		work_rect = _hud.call("management_button_rect", "work")
 		await _click_at(work_rect.get_center())
 		_check("hud_work_button_closes_existing_roster",

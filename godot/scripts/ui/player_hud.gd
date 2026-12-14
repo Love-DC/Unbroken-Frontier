@@ -91,6 +91,7 @@ var _roster_feedback: String = ""
 var _roster_scroll: ScrollContainer = null
 var _roster_rows: VBoxContainer = null
 var _roster_row_labels: Array = []
+var _farm_order_buttons: Dictionary = {}
 ## Line the viewport must reveal, -1 when nothing is pending.
 var _roster_reveal_line: int = -1
 ## Frames left to re-apply that reveal. The container lays rows out after
@@ -2048,6 +2049,10 @@ func _member_count(profile_id: String) -> int:
 func _fill_roster() -> void:
 	if _roster_panel == null or _roster_rows == null:
 		return
+	for label in _farm_order_buttons:
+		var button: Button = _farm_order_buttons[label]
+		button.text = tr(str(label))
+		button.tooltip_text = button.text
 	var rows: Array = _roster_lines()
 	# The body shrinks when identities are deleted, so surplus row labels go away
 	# instead of lingering as empty lines that still take vertical space.
@@ -2177,6 +2182,33 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 	# Same rhythm the Label used to draw with `line_spacing`.
 	_roster_rows.add_theme_constant_override("separation", 6)
 	_roster_scroll.add_child(_roster_rows)
+	# The same standing orders exposed by G/H in the roster are also available
+	# to mouse players. Keep these separate from the cursor-controlled rows.
+	var orders := VBoxContainer.new()
+	orders.name = "FarmOrders"
+	_roster_rows.add_child(orders)
+	for group in [
+		[["GrowZone", "Create growing zone", KEY_H, false], ["RemoveZone", "Remove growing zone", KEY_H, true]],
+		[["Harvest", "Mark berry harvest", KEY_G, false], ["UnmarkHarvest", "Cancel berry harvest", KEY_G, true]],
+	]:
+		var row := HBoxContainer.new()
+		orders.add_child(row)
+		for spec in group:
+			var label: String = str(spec[1])
+			var button: Button = _management_button(str(spec[0]), label, Vector2(0, 30))
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.clip_text = true
+			button.tooltip_text = button.text
+			button.pressed.connect(_on_farm_order_pressed.bind(int(spec[2]), bool(spec[3])))
+			row.add_child(button)
+			_farm_order_buttons[label] = button
+
+
+func _on_farm_order_pressed(key: int, erase: bool) -> void:
+	if not _roster_open or _renaming:
+		return
+	press_roster_key(key, erase)
+	refresh_now()
 
 
 ## Remember which row must be visible. Recomputing the reveal only when focus, the
