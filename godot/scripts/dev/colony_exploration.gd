@@ -4597,17 +4597,27 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				notes.append("That storage is not finished yet")
 			else:
 				notes.append("That storage is empty")
-		# MVP-05-B: the order switch is the whole production UI. Both labels are
+		# A new batch replaces the old target, retaining work already done. Labels are
 		# translation keys, so a localized build reads them from the CSV.
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_production_building", building_id)):
 			if bool(colony.call("is_complete", building_id)):
+				var left: int = colony.call("production_remaining", building_id)
 				if production_order_enabled(building_id):
 					actions.append({"id": "production_toggle",
 						"label": "Pause production order", "building_id": building_id})
 				else:
 					actions.append({"id": "production_toggle",
-						"label": "Start production order", "building_id": building_id})
+						"label": "Resume batch" if left > 0 else "Produce continuously", "building_id": building_id})
+				if left > 0:
+					actions.append({"id": "production_continuous", "label": "Produce continuously", "building_id": building_id, "limit": 0})
+				var meals := str(building.type) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE
+				for quantity in [1, 4]:
+					var label := "Cook 1 meal" if quantity == 1 else "Cook 4 meals"
+					if not meals:
+						label = "Make 1 plank" if quantity == 1 else "Make 4 planks"
+					actions.append({"id": "production_%d" % quantity, "label": label,
+						"building_id": building_id, "limit": quantity})
 			else:
 				notes.append("That workshop is not finished yet")
 		if building_id != "":
@@ -4702,6 +4712,10 @@ func execute_context_action(action_id: String) -> Dictionary:
 			error = str(result.get("error", ""))
 		"industrial_operate":
 			var result: Dictionary = command_selected_industrial(str(chosen.get("building_id", "")))
+			ok = bool(result.get("ok", false))
+			error = str(result.get("error", ""))
+		"production_1", "production_4", "production_continuous":
+			var result := command_set_production(str(chosen.building_id), true, int(chosen.limit))
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
 		"production_toggle":
@@ -6690,12 +6704,12 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 ## the existing drop / store paths can still place it. Switching it back on
 ## forgives the failures charged to the old order, otherwise a bench that was
 ## paused after two unreachable attempts could never be revived by the player.
-func command_set_production(building_id: String, enabled: bool) -> Dictionary:
+func command_set_production(building_id: String, enabled: bool, limit: int = -1) -> Dictionary:
 	if colony == null:
 		return {"ok": false, "error": "colony state unavailable"}
 	if building_id == "" or not bool(colony.call("is_production_building", building_id)):
 		return {"ok": false, "error": "not a production building"}
-	var result: Dictionary = colony.call("set_production_enabled", building_id, enabled)
+	var result: Dictionary = colony.call("set_production_enabled", building_id, enabled, limit)
 	if not bool(result.get("ok", false)):
 		return result
 	if enabled:
@@ -6782,6 +6796,7 @@ func production_report(only_id: String = "") -> Array:
 			"id": workshop,
 			"type": type_id,
 			"recipe": recipe,
+			"remaining": colony.call("production_remaining", workshop),
 			"enabled": enabled,
 			"complete": complete,
 			"status": status,

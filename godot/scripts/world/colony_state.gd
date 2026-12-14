@@ -1246,10 +1246,17 @@ func production_enabled(building_id: String) -> bool:
 	return bool((_production[building_id] as Dictionary).get("enabled", false))
 
 
+## Zero means continuous. Pausing does not consume the unfinished batch.
+func production_remaining(building_id: String) -> int:
+	return int(_production.get(building_id, {}).get("remaining", 0))
+
+
 ## Turn the order on or off. A blueprint cannot run an order: the site has no
 ## interior yet, and letting one be "enabled" would mean the record disagrees
 ## with what the player sees. Nothing is produced or destroyed by this call.
-func set_production_enabled(building_id: String, enabled: bool) -> Dictionary:
+func set_production_enabled(building_id: String, enabled: bool, limit: int = -1) -> Dictionary:
+	if limit not in [-1, 0, 1, 4] or (not enabled and limit != -1):
+		return {"ok": false, "error": "invalid production limit"}
 	if not is_production_building(building_id):
 		return {"ok": false, "error": "building '%s' is not a production building" % building_id}
 	if production_recipe_of(building_id) == "":
@@ -1257,6 +1264,9 @@ func set_production_enabled(building_id: String, enabled: bool) -> Dictionary:
 	if not is_complete(building_id):
 		return {"ok": false, "error": "building '%s' is not finished yet" % building_id}
 	var record: Dictionary = _production[building_id] as Dictionary
+	if limit >= 0 and production_remaining(building_id) != limit:
+		record["remaining"] = limit
+		modified = true
 	if bool(record.get("enabled", false)) == enabled:
 		return {"ok": true, "error": ""}
 	record["enabled"] = enabled
@@ -1333,18 +1343,26 @@ func complete_production(building_id: String) -> bool:
 		return false
 	var record: Dictionary = _production[building_id] as Dictionary
 	record["progress"] = 0.0
+	var left := production_remaining(building_id)
+	if left > 0:
+		record["remaining"] = left - 1
+		if left == 1:
+			record["enabled"] = false
 	modified = true
 	return true
 
 
-## Stable [[building_id, [enabled, progress]], ...] rows. Sorted by building id
+## Stable [[building_id, [enabled, progress, optional remaining]], ...] rows. Sorted by building id
 ## so two saves of the same colony stay byte-identical.
 func production_report_as_array() -> Array:
 	var rows: Array = []
 	for building_id in production_ids():
 		var record: Dictionary = _production[building_id] as Dictionary
-		rows.append([str(building_id), [bool(record.get("enabled", false)),
-			float(record.get("progress", 0.0))]])
+		var values := [bool(record.get("enabled", false)), float(record.get("progress", 0.0))]
+		var left := production_remaining(building_id)
+		if left > 0:
+			values.append(left)
+		rows.append([str(building_id), values])
 	return rows
 
 
@@ -2422,8 +2440,14 @@ func deserialize(data: Variant) -> bool:
 			if not (entry[1] is Array):
 				return _reject("production['%s'] is not an array" % building_id)
 			var pair: Array = entry[1] as Array
-			if pair.size() != 2:
-				return _reject("production['%s'] must have two fields" % building_id)
+			if pair.size() not in [2, 3]:
+				return _reject("malformed production order for " + building_id)
+			var remaining := 0
+			if pair.size() == 3:
+				if not _is_integral_number(pair[2]) or pair[2] < 1 or pair[2] > 4 \
+						or building_record.get("state") != STATE_COMPLETE:
+					return _reject("invalid production quantity for " + building_id)
+				remaining = int(pair[2])
 			# The order flag is a real boolean in the payload. Accepting 0/1 here
 			# would let a hand-edited save switch production on with a value no
 			# writer in this file ever produces.
@@ -2442,7 +2466,7 @@ func deserialize(data: Variant) -> bool:
 			if bool(pair[0]) and str(building_record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
 				return _reject("blueprint '%s' cannot have a running order" % building_id)
 			decoded_production[building_id] = {"building": building_id,
-				"enabled": bool(pair[0]), "progress": minf(progress, required)}
+				"enabled": bool(pair[0]), "progress": minf(progress, required), "remaining": remaining}
 		# Same truncation rule as storage: every production building owns a row.
 		for building_id in decoded.keys():
 			var type_id: String = str((decoded[building_id] as Dictionary).get("type", ""))

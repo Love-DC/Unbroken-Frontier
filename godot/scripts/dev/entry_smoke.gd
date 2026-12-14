@@ -32,7 +32,7 @@ const SHOT_ZOOM: float = 5.0
 ## The pile is exactly the workshop bill, so the build cannot end with spare
 ## logs in a hauler's hands (a backlog would be deposited into the crate and pay
 ## for extra planks).
-const CRATE_LOGS: int = 1
+const CRATE_LOGS: int = 2
 const WORK_PERIOD: float = 0.12
 
 ## Same origin table the dev GUI suite uses: world generation decides which
@@ -218,7 +218,7 @@ func _run() -> void:
 	var actions: Array = hud.call("context_menu_actions")
 	var toggle_index: int = -1
 	for i in actions.size():
-		if str((actions[i] as Dictionary).get("id", "")) == "production_toggle":
+		if str((actions[i] as Dictionary).get("id", "")) == "production_1":
 			toggle_index = i
 			break
 	_check("entry_production_action_offered", toggle_index >= 0, JSON.stringify(actions))
@@ -238,8 +238,7 @@ func _run() -> void:
 		"carried=%d" % int(_controller.call("carried_count_of", CARRIER)))
 	await _focus(_interact_tile(workshop))
 	await _shot("06_worker_carrying_log")
-	# The order stays on through the craft leg: the crate holds exactly one log,
-	# so the recipe can run once and there is nothing left to fetch afterwards.
+	# There is enough for a second plank. The finite order must stop on its own.
 	var produced: bool = await _wait_until(func() -> bool:
 		return int(_ground_planks()) >= 1, 5400)
 	_check("entry_plank_produced_by_the_workshop", produced,
@@ -275,7 +274,9 @@ func _run() -> void:
 	await _shot("07_plank_on_the_ground")
 	# 6) The existing hauling job carries it into the crate.
 	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 0)
-	_controller.call("command_set_production", workshop, false)
+	_check("entry_batch_stopped_with_spare_log",
+		not bool(colony.call("production_enabled", workshop))
+		and int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_LOG)) == 1)
 	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
 	var stored: bool = await _wait_until(func() -> bool:
 		return int(colony.call("storage_total", storage,

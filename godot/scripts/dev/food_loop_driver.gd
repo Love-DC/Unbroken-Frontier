@@ -219,7 +219,7 @@ func _run_cooking() -> void:
 	var stove_id: String = str(placed["id"])
 	var pantry_id: String = str(pantry["id"])
 	_check("cooking_seed_stock", bool(world.colony.add_storage(pantry_id, "food.berry", 1).get("ok", false)))
-	_check("cooking_order", bool(world.command_set_production(stove_id, true).get("ok", false)))
+	_check("cooking_order", bool(world.command_set_production(stove_id, true, 1).get("ok", false)))
 	world.set_colonist_work_period(0, 0.5)
 	var meal_tile := Vector2i(-1000000, -1000000)
 	for step in 600:
@@ -233,7 +233,7 @@ func _run_cooking() -> void:
 			break
 	_check("cooked_real_meal", meal_tile.x != -1000000, str(meal_tile))
 	_check("cooking_consumed_input", world.colony.storage_total(pantry_id, "food.berry") == 0 and world.colony.cargo_of(id).is_empty())
-	world.command_set_production(stove_id, false)
+	_check("one_meal_order_stopped", not world.colony.production_enabled(stove_id))
 	world.debug_reset_work_state()
 	world.set_work_priority(id, "production", 0)
 	world.debug_set_food(id, 20.0)
@@ -253,8 +253,19 @@ func _run_cooking() -> void:
 		if float(world.food_state(id).get("food", 0.0)) > 59.0:
 			break
 	_check("meal_consumed_from_storage", world.colony.storage_total(pantry_id, "food.meal") == 0 and float(world.food_state(id).get("food", 0.0)) > 59.0)
+	world.command_set_production(stove_id, true, 4)
+	world.colony.advance_production(stove_id, 100.0)
+	_check("batch_counts_only_committed_output", world.colony.production_remaining(stove_id) == 4)
+	world.colony.complete_production(stove_id)
+	world.command_set_production(stove_id, false)
 	_check("cooking_save", world.save_slot("cooking"))
 	_check("cooking_reload", bool(world.load_slot("cooking").get("ok", false)))
+	_check("paused_batch_survives_reload", not world.colony.production_enabled(stove_id)
+		and world.colony.production_remaining(stove_id) == 3)
+	world.command_set_production(stove_id, true)
+	_check("batch_resumes", world.colony.production_remaining(stove_id) == 3 and world.colony.production_enabled(stove_id))
+	world.command_set_production(stove_id, true, 0)
+	_check("continuous_clears_limit", world.colony.production_remaining(stove_id) == 0 and world.colony.production_enabled(stove_id))
 	_check("stove_recipe_survives_reload", world.colony.production_recipe_of(stove_id) == "berry_meal")
 	_finish("user://cooking_report.json", "COOKING_RESULT")
 

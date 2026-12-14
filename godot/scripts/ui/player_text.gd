@@ -544,6 +544,16 @@ static func _bench_hint(ctx: Dictionary, selected: bool) -> String:
 ## function only names facts. A fogged target stops before any live detail is
 ## formatted, so an unexplored cell can never name its ore, pile or building.
 static func production_state_text(row: Dictionary) -> String:
+	var state := _production_phase(row)
+	var left := int(row.get("remaining", 0))
+	if left <= 0:
+		return state
+	if not bool(row.get("enabled", false)):
+		state = _t("Batch paused")
+	return _t("%s · %d left") % [state, left]
+
+
+static func _production_phase(row: Dictionary) -> String:
 	# The report's derived status is authoritative. Reading `input_stored`
 	# here would call a fetched log "waiting" after it left the crate but before
 	# the colonist reached the bench.
