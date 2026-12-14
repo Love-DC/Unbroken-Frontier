@@ -4168,6 +4168,14 @@ func inspect_target() -> Dictionary:
 			target["hp"] = colony.call("building_health", id)
 			target["max_hp"] = FrontierRules.structure_max(str(record.get("type", "")))
 			target["exposed"] = FrontierRules.exposed(colony.call("building_origin", id))
+		# Inspection stays inside the existing visible-building gate. Use the
+		# same report rows as the colony panel, restricted to this building.
+		var stores: Array = storage_report(id)
+		if not stores.is_empty():
+			target["storage"] = stores[0]
+		var orders: Array = production_report(id)
+		if not orders.is_empty():
+			target["production"] = orders[0]
 		"item":
 			if not visible_now:
 				return target
@@ -6649,11 +6657,11 @@ func _stop_production_work(workshop: String) -> void:
 
 ## Per-workshop summary for the HUD and the verification drivers. Status is
 ## derived, never stored: "paused" is simply an order that is switched off.
-func production_report() -> Array:
+func production_report(only_id: String = "") -> Array:
 	var out: Array = []
 	if colony == null or not colony.has_method("production_ids"):
 		return out
-	for workshop_v in (colony.call("production_ids") as Array):
+	for workshop_v in ([only_id] if only_id != "" else (colony.call("production_ids") as Array)):
 		var workshop: String = str(workshop_v)
 		if not bool(colony.call("is_production_building", workshop)):
 			continue
@@ -7431,12 +7439,14 @@ func haul_report() -> Dictionary:
 ## MVP-05-A: read-only storage rows for HUD and tests. Capacity is the central
 ## prototype value from BuildingTypes; free is derived from the authoritative
 ## ledger, never from a runtime claim.
-func storage_report() -> Array:
+func storage_report(only_id: String = "") -> Array:
 	var out: Array = []
 	if colony == null or not colony.has_method("storage_ids"):
 		return out
-	for id_v in colony.call("storage_ids"):
+	for id_v in ([only_id] if only_id != "" else (colony.call("storage_ids") as Array)):
 		var id: String = str(id_v)
+		if not bool(colony.call("is_storage_building", id)):
+			continue
 		var stored: Dictionary = colony.call("storage_of", id)
 		var total: int = 0
 		for item_id in stored.keys():

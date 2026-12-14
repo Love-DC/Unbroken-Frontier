@@ -529,6 +529,57 @@ static func _bench_hint(ctx: Dictionary, selected: bool) -> String:
 ## UX-01 inspection panel. The controller supplies a read-only projection; this
 ## function only names facts. A fogged target stops before any live detail is
 ## formatted, so an unexplored cell can never name its ore, pile or building.
+static func production_state_text(row: Dictionary) -> String:
+	# The report's derived status is authoritative. Reading `input_stored`
+	# here would call a fetched log "waiting" after it left the crate but before
+	# the colonist reached the bench.
+	var status: String = str(row.get("status", ""))
+	match status:
+		"not finished", "order off", "no recipe", "fetching input", \
+		"carrying input", "waiting for worker":
+			return _t(status)
+		"working":
+			return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
+				float(row.get("seconds", 0.0))]
+		"waiting for input":
+			return _t("waiting for %s") % item_name(str(row.get("input_item", "")))
+	# Older callers may hand us a row without `status`; keep the derived answer
+	# conservative instead of inventing a new state ledger here.
+	if not bool(row.get("complete", false)):
+		return _t("not finished")
+	if not bool(row.get("enabled", false)):
+		return _t("order off")
+	if str(row.get("fetching", "")) != "":
+		return _t("fetching input")
+	if str(row.get("carrier", "")) != "":
+		return _t("carrying input")
+	if int(row.get("input_stored", 0)) < maxi(1, int(row.get("input_count", 1))):
+		return _t("waiting for %s") % item_name(str(row.get("input_item", "")))
+	return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
+		float(row.get("seconds", 0.0))]
+
+
+## Local storage is not a global stockpile: show only the selected building.
+static func storage_contents(row: Dictionary) -> String:
+	var items: Dictionary = row.get("items", {})
+	var keys: Array = items.keys()
+	keys.sort()
+	var parts: Array = []
+	for key in keys:
+		var count: int = int(items[key])
+		if count > 0:
+			parts.append(_t("%d %s") % [count, item_name(str(key))])
+	return _t("Empty storage") if parts.is_empty() else _t("Stored: %s") % ", ".join(parts)
+
+
+static func production_recipe_line(row: Dictionary) -> String:
+	var input: String = str(row.get("input_item", ""))
+	var output: String = str(row.get("output_item", ""))
+	if input == "" or output == "":
+		return ""
+	return _t("Recipe: %d %s -> %d %s") % [int(row.get("input_count", 0)), item_name(input), int(row.get("output_count", 0)), item_name(output)]
+
+
 static func inspection_lines(target: Dictionary) -> String:
 	var kind: String = str(target.get("kind", "tile"))
 	var tile: Vector2i = target.get("tile", Vector2i.ZERO)
@@ -563,6 +614,17 @@ static func inspection_lines(target: Dictionary) -> String:
 			}
 			if str(target.get("state", "")) == "complete":
 				lines.append(_t("Finished"))
+				var storage: Dictionary = target.get("storage", {})
+				if not storage.is_empty():
+					lines.append(_t("%d/%d stored  %d free") % [int(storage.get("stored", 0)), int(storage.get("capacity", 0)), int(storage.get("free", 0))])
+					lines.append(storage_contents(storage))
+				var production: Dictionary = target.get("production", {})
+				if not production.is_empty():
+					var recipe: String = production_recipe_line(production)
+					if recipe != "":
+						lines.append(recipe)
+					lines.append(_t("Production: %s") % production_state_text(production))
+					lines.append(_t("Right click to change the production order"))
 			else:
 				lines.append(_t("Blueprint"))
 				lines.append(site_detail(row))

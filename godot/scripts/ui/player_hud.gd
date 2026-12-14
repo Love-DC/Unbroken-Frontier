@@ -1331,33 +1331,7 @@ func _sites_text() -> String:
 ## source of truth, so "fetching", "carrying", "working", "waiting" and the
 ## paused/unfinished cases cannot disagree with `production_report()`.
 func _production_state_text(row: Dictionary) -> String:
-	# The report's derived status is authoritative. Reading `input_stored`
-	# here would call a fetched log "waiting" after it left the crate but before
-	# the colonist reached the bench.
-	var status: String = str(row.get("status", ""))
-	match status:
-		"not finished", "order off", "no recipe", "fetching input", \
-		"carrying input", "waiting for worker":
-			return tr(status)
-		"working":
-			return tr("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
-				float(row.get("seconds", 0.0))]
-		"waiting for input":
-			return tr("waiting for %s") % Text.item_name(str(row.get("input_item", "")))
-	# Older callers may hand us a row without `status`; keep the derived answer
-	# conservative instead of inventing a new state ledger here.
-	if not bool(row.get("complete", false)):
-		return tr("not finished")
-	if not bool(row.get("enabled", false)):
-		return tr("order off")
-	if str(row.get("fetching", "")) != "":
-		return tr("fetching input")
-	if str(row.get("carrier", "")) != "":
-		return tr("carrying input")
-	if int(row.get("input_stored", 0)) < maxi(1, int(row.get("input_count", 1))):
-		return tr("waiting for %s") % Text.item_name(str(row.get("input_item", "")))
-	return tr("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
-		float(row.get("seconds", 0.0))]
+	return Text.production_state_text(row)
 
 
 # -------------------------------------------------------------- guide / help

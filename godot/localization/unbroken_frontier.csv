@@ -420,3 +420,8 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Remove growing zone","Remove growing zone","移除种植区","移除種植區","Retirer la zone de culture"
 "Mark berry harvest","Mark berry harvest","标记浆果采收","標記漿果採收","Marquer la récolte de baies"
 "Cancel berry harvest","Cancel berry harvest","取消浆果采收","取消漿果採收","Annuler la récolte de baies"
+"Empty storage","Empty storage","储存为空","儲存為空","Stockage vide"
+"Stored: %s","Stored: %s","库存：%s","庫存：%s","Stock : %s"
+"Recipe: %d %s -> %d %s","Recipe: %d %s -> %d %s","配方：%d %s → %d %s","配方：%d %s → %d %s","Recette : %d %s → %d %s"
+"Production: %s","Production: %s","生产：%s","生產：%s","Production : %s"
+"Right click to change the production order","Right click to change the production order","右键修改生产订单","右鍵修改生產訂單","Clic droit pour modifier l’ordre de production"

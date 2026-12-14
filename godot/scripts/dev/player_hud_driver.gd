@@ -91,6 +91,7 @@ func _run_full() -> void:
 				str(DisplayServer.screen_get_size()), str(DisplayServer.window_get_size())])
 	_run_scene_checks()
 	_run_wording_checks()
+	_run_food_inspection_checks()
 	await _run_hud_checks()
 
 	_report["ok"] = _all_checks_ok()
@@ -133,6 +134,22 @@ func _run_scene_checks() -> void:
 
 ## The wording table, checked as data. Every one of these strings is something
 ## the controller really produces somewhere in the tree.
+func _run_food_inspection_checks() -> void:
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	var bin: Dictionary = {"kind": "building", "type": "wood_food_bin", "state": "complete", "visible": true, "storage": {"stored": 5, "capacity": 20, "free": 15, "items": {"food.berry": 3, "food.meal": 2}}}
+	var bin_text: String = PlayerTextScript.inspection_lines(bin)
+	_check("food_inspection_local_contents", bin_text.contains("5/20 stored  15 free") and bin_text.contains("3 berries") and bin_text.contains("2 meal"), bin_text)
+	bin["storage"]["items"] = {}
+	_check("food_inspection_empty_bin", PlayerTextScript.inspection_lines(bin).contains("Empty storage"), str(bin))
+	var stove: Dictionary = {"kind": "building", "type": "wood_cookstove", "state": "complete", "visible": true, "production": {"status": "waiting for input", "input_item": "food.berry", "input_count": 1, "output_item": "food.meal", "output_count": 1}}
+	var stove_text: String = PlayerTextScript.inspection_lines(stove)
+	_check("food_inspection_recipe_and_wait", stove_text.contains("Recipe: 1 berries -> 1 meal") and stove_text.contains("waiting for berries"), stove_text)
+	stove["production"]["status"] = "order off"
+	_check("food_inspection_order_off", PlayerTextScript.inspection_lines(stove).contains("Production: order off"), str(stove))
+	stove["visible"] = false
+	_check("food_inspection_no_hidden_recipe", not PlayerTextScript.inspection_lines(stove).contains("Recipe:"), str(stove))
+
+
 func _run_wording_checks() -> void:
 	# The HUD applies the saved/system language when it becomes ready, so this
 	# English wording table has to be pinned right before it is read.
