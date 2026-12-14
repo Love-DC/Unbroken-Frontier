@@ -70,7 +70,9 @@ func tick(controller: Object, delta: float) -> bool:
 			_announced[id] = true
 			controller.call("show_toast", tr("Corruption monster spotted"))
 		var home_region := Vector2i(int(row["rx"]), int(row["ry"]))
-		var home: Dictionary = Rules.candidate(home_region)
+		if not _candidates.has(home_region):
+			_candidates[home_region] = Rules.candidate(home_region)
+		var home: Dictionary = _candidates[home_region]
 		var home_tile := Vector2i(int(home.get("x", at.x)), int(home.get("y", at.y)))
 		var targets: Array = []
 		for asset in assets:
@@ -86,7 +88,7 @@ func tick(controller: Object, delta: float) -> bool:
 			var distance: int = _distance(at, actor["tile"])
 			if distance <= Rules.SENSE_RADIUS and _distance(home_tile, actor["tile"]) <= Rules.SENSE_RADIUS * 2:
 				var attacker: bool = str(actor["node"].get("work_kind")) == "attack" and str(actor["node"].get("work_tech")) == id
-				var priority: int = 0 if attacker and distance <= 4 or distance <= 1 else 2
+				var priority: int = 0 if (attacker and distance <= 4) or distance <= 1 else 2
 				targets.append({"id": actor["id"], "tile": actor["tile"], "distance": distance, "building": false, "node": actor["node"], "priority": priority})
 		targets.sort_custom(_target_before)
 		var tried: int = 0
@@ -102,7 +104,7 @@ func tick(controller: Object, delta: float) -> bool:
 					controller.call("apply_colonist_damage", str(target["id"]), float(Rules.MONSTER_DAMAGE))
 					# Adjacent civilians defend themselves; explicit attack orders
 					# already have their own work cycle, so don't double strike.
-					if colony.call("is_alive", target["id"]) and controller.call("combat_mode", str(target["id"])) not in ["attack", "hold", "rally"] and str(target["node"].get("work_kind")) != "attack":
+					if colony.call("is_alive", target["id"]) and controller.call("combat_mode", str(target["id"])) not in ["attack", "hold"] and str(target["node"].get("work_kind")) != "attack":
 						controller.call("strike_monster", id)
 				break
 			var step: Dictionary = _next_step(controller, colony, actors, at, tile)
