@@ -158,6 +158,16 @@ func _run_food_inspection_checks() -> void:
 	_check("input_wait_uses_live_storage_count",
 		PlayerTextScript.production_state_text(stove["production"]).contains("3 in storage, 2 needed per batch"),
 		PlayerTextScript.production_state_text(stove["production"]))
+	# A workshop's raw log needs the same treatment: a partially filled crate
+	# names the exact material and both quantities from the real report fields.
+	var workshop_row: Dictionary = {
+		"status": "waiting for input", "input_item": "wood.log",
+		"input_stored": 2, "input_count": 4, "remaining": 3, "enabled": true,
+	}
+	_check("input_wait_covers_wood_and_partial_stock",
+		PlayerTextScript.production_state_text(workshop_row)
+			== "waiting for wood: 2 in storage, 4 needed per batch · 3 left",
+		PlayerTextScript.production_state_text(workshop_row))
 	# Paused, fetching and carrying keep their own meaning even with an empty
 	# crate: none of them may be relabelled as waiting for input.
 	for state_pair in [["order off", "order off"], ["fetching input", "fetching input"],
