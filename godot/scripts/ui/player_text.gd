@@ -15,6 +15,7 @@ extends RefCounted
 
 const BUILDING_NAMES: Dictionary = {
 	"wood_bed": "Wood Bed",
+	"wood_food_bin": "Food Bin",
 	"wood_wall": "Wood Wall",
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",

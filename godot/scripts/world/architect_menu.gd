@@ -21,6 +21,7 @@ const CATEGORY_LABELS: Dictionary = {
 
 const TYPE_LABELS: Dictionary = {
 	"wood_bed": "Wood Bed",
+	"wood_food_bin": "Food Bin",
 	"wood_wall": "Wood Wall",
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",

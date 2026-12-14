@@ -121,6 +121,7 @@ func _run_full() -> void:
 	await _test_food_state()
 	await _test_food_tick_precision()
 	await _test_auto_eat()
+	_test_stored_food()
 	await _test_contention()
 	await _test_failure_paths()
 	await _test_explored_but_hidden()
@@ -613,6 +614,31 @@ func _test_auto_eat() -> void:
 		"claims=%s" % JSON.stringify(_controller.call("work_claims")))
 	_check("work_report_exposes_food", _work_report_has_food(id0),
 		"selected=%s" % str(_controller.call("selected_colonist_id")))
+
+
+func _test_stored_food() -> void:
+	_reset_work_and_food()
+	var id: String = str(_controller.call("colonist_ids")[0])
+	var origin := Vector2i(3, 2)
+	var placed: Dictionary = _controller.call("place_building", "wood_food_bin", origin)
+	_check("food_bin_placed", bool(placed.get("ok", false)), str(placed))
+	if not bool(placed.get("ok", false)):
+		return
+	var storage: String = str(placed.get("id", ""))
+	var ledger: Object = _controller.get("colony")
+	var stored: Dictionary = ledger.call("add_storage", storage, FoodConfigScript.FOOD_ITEM_ID, 1)
+	_check("food_bin_accepts_berries", bool(stored.get("ok", false)), str(stored))
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(origin + Vector2i.DOWN))
+	_controller.call("debug_set_food", id, 20.0)
+	_controller.call("set_colonist_work_period", 0, 0.1)
+	_advance(1)
+	var target: Dictionary = (_controller.call("food_state", id) as Dictionary).get("target", {})
+	_check("hungry_colonist_claims_stored_food", str(target.get("storage", "")) == storage, str(target))
+	_advance(6)
+	var after: Dictionary = _controller.call("food_state", id)
+	_check("stored_food_restores_hunger_and_removes_one_berry",
+		float(after.get("food", 0.0)) > 44.0 and int(ledger.call("storage_total", storage, FoodConfigScript.FOOD_ITEM_ID)) == 0, str(after))
+	_check("empty_food_bin_can_be_demolished", bool(_controller.call("demolish_building", storage)), storage)
 
 
 func _test_contention() -> void:

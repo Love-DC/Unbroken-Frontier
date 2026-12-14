@@ -230,6 +230,12 @@ func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
 func _draw_power_prototype(type_id: String, rect: Rect2) -> bool:
 	var center: Vector2 = rect.get_center()
 	match type_id:
+		"wood_food_bin":
+			draw_rect(rect.grow(-1.0), Color("765239"), true)
+			draw_rect(rect.grow(-3.0), Color("b79a68"), true)
+			for offset in [Vector2(-3, -2), Vector2(3, -2), Vector2(0, 3)]:
+				draw_circle(rect.get_center() + offset, 2.2, Color("9a4560"))
+			return true
 		"wood_bed":
 			# Temporary vector furniture; replace when approved production art exists.
 			draw_rect(rect.grow(-1.0), Color("765239"), true)

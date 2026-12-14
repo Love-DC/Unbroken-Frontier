@@ -494,7 +494,7 @@ func _check_building_sprite(world: Node) -> void:
 	# they are refused.
 	_check("placeable_types_are_the_build_loop",
 		(BuildingTypesScript.placeable_types() as Array)
-		== ["basic_generator", "deep_driller", "power_conduit", "research_bench", "underground_scanner", "wood_bed", "wood_door", "wood_storage", "wood_storehouse", "wood_wall", "wood_workshop"],
+		== ["basic_generator", "deep_driller", "power_conduit", "research_bench", "underground_scanner", "wood_bed", "wood_door", "wood_food_bin", "wood_storage", "wood_storehouse", "wood_wall", "wood_workshop"],
 		str(BuildingTypesScript.placeable_types()))
 	_check("wood_wall_is_placeable", BuildingTypesScript.is_placeable("wood_wall"), "structure")
 	_check("wood_door_is_placeable", BuildingTypesScript.is_placeable("wood_door"), "structure")

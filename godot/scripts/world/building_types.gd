@@ -15,6 +15,7 @@ const TYPE_RESEARCH_BENCH: String = "research_bench"
 ## MVP-03-A structural pieces. They exist to close the first build loop: a wall
 ## that blocks movement once finished and a door that stays passable.
 const TYPE_WOOD_BED: String = "wood_bed"
+const TYPE_WOOD_FOOD_BIN: String = "wood_food_bin"
 const TYPE_WOOD_WALL: String = "wood_wall"
 const TYPE_WOOD_DOOR: String = "wood_door"
 ## MVP-05-A: the first real storage container. It uses the existing building
@@ -93,6 +94,18 @@ const _DEFINITIONS: Dictionary = {
 		"blocks_movement": true,
 		"materials": {"wood.log": 2},
 		"build_seconds": 4.0,
+	},
+	"wood_food_bin": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 1],
+		"unlock": "",
+		"stage": "colony-food",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.log": 4},
+		"build_seconds": 6.0,
+		"storage_capacity": 60,
+		"storage_items": ["food.berry"],
 	},
 	"wood_storage": {
 		"footprint": [1, 1],

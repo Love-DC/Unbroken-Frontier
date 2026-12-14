@@ -1264,6 +1264,34 @@ func _food_candidates(colonist: Object, colonist_id: String,
 		FoodConfigScript.MAX_FOOD_CANDIDATES, Callable(self, "_accept_food_stack")) as Array
 	var from_tile: Vector2i = colonist.call("world_tile")
 	var ctx: Dictionary = {"pass": pass_budget, "left": WORK_MAX_PATH_ATTEMPTS, "calls": 0}
+	# Stored meals use the same claim and work cycle as ground meals.
+	# Limit storage probes so a blocked pantry cannot starve ground searches.
+	var storages: Array = []
+	for storage_v in colony.call("storage_ids"):
+		var storage: String = str(storage_v)
+		if not bool(colony.call("is_complete", storage)):
+			continue
+		var origin: Vector2i = colony.call("building_origin", storage)
+		if fog == null or int(fog.state.call("get_state", origin)) != ExplorationScript.VISIBLE:
+			continue
+		if int(colony.call("storage_total", storage, FoodConfigScript.FOOD_ITEM_ID)) <= 0:
+			continue
+		var key: String = "eat:storage:" + storage
+		if bool(scheduler.call("is_claimed_by_other", key, colonist_id)):
+			continue
+		var tile: Vector2i = colony.call("building_interact_tile", storage)
+		storages.append({"id": storage, "tile": tile, "key": key})
+	storages.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return from_tile.distance_squared_to(a["tile"]) < from_tile.distance_squared_to(b["tile"]))
+	for i in mini(storages.size(), 4):
+		if ctx.left <= 0 or pass_budget.calls >= pass_budget.limit:
+			break
+		var entry: Dictionary = storages[i]
+		var tile: Vector2i = entry["tile"]
+		var plan: Dictionary = _plan_direct(from_tile, tile, FoodConfigScript.FOOD_PATH_BUDGET, ctx)
+		if bool(plan.get("ok", false)):
+			out.append({"key": entry["key"], "job": "eat", "tile": tile,
+				"storage": entry["id"], "cost": float(plan.get("cost", 0.0)), "plan": plan})
 	# A blocked prefix cannot monopolize every meal search. Resume an
 	# unfinished scan before spending any remaining probes on wild bushes.
 	var start: int = mini(int(_food_cursor.get(colonist_id, 0)), maxi(0, raw.size() - 1))
@@ -1536,7 +1564,7 @@ func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		return false
 	_auto_assignments[colonist_id] = {"key": key, "job": "eat", "tile": tile,
 		"cost": float(sample.get("cost", 0.0))}
-	_food_targets[colonist_id] = {"key": key, "tile": tile}
+	_food_targets[colonist_id] = {"key": key, "tile": tile, "storage": str(sample.get("storage", ""))}
 	_work_notes.erase(colonist_id)
 	colonist.set("auto_note", "")
 	return true
@@ -1554,11 +1582,15 @@ func _apply_eat_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "berry target was cancelled")
 		return
 	var target: Dictionary = target_v as Dictionary
-	var expected_key: String = _food_target_key(tile)
+	var storage: String = str(target.get("storage", ""))
+	var expected_key: String = _food_target_key(tile) if storage == "" else "eat:storage:" + storage
 	if str(target.get("key", "")) != expected_key \
 			or str(colonist.get("work_kind")) != "eat" \
 			or (colonist.get("work_tile") as Vector2i) != tile:
 		_fail_work_target(colonist, "berry target is invalid")
+		return
+	if storage != "":
+		_apply_stored_food_cycle(colonist, id, storage, tile)
 		return
 	var here: Vector2i = colonist.call("world_tile")
 	if here != tile and not _is_adjacent_to(here, tile):
@@ -1598,6 +1630,35 @@ func _apply_eat_cycle(colonist: Node, tile: Vector2i) -> void:
 	_food_targets.erase(id)
 	colonist.call("cancel_work")
 	_release_auto(colonist, "berry eaten")
+
+
+## Consume exactly one stored berry at the actual pantry interaction tile.
+## Removal and food restoration use the existing ledgers, with rollback on refusal.
+func _apply_stored_food_cycle(actor: Node, id: String, storage: String, tile: Vector2i) -> void:
+	if colony == null or fog == null or not bool(colony.call("is_alive", id)) \
+			or not bool(colony.call("is_complete", storage)) \
+			or not bool(colony.call("is_storage_building", storage)) \
+			or colony.call("building_interact_tile", storage) != tile \
+			or actor.call("world_tile") != tile:
+		_fail_work_target(actor, "Food storage unavailable")
+		return
+	fog.call("refresh_visible")
+	var origin: Vector2i = colony.call("building_origin", storage)
+	if int(fog.state.call("get_state", origin)) != ExplorationScript.VISIBLE:
+		_fail_work_target(actor, "Food storage unavailable")
+		return
+	var item: String = FoodConfigScript.FOOD_ITEM_ID
+	var removed: Dictionary = colony.call("remove_storage", storage, item, 1)
+	if not bool(removed.get("ok", false)) or int(removed.get("removed", 0)) != 1:
+		_fail_work_target(actor, "Food storage unavailable")
+		return
+	if not bool(colony.call("eat_one_berry", id)):
+		colony.call("add_storage", storage, item, 1)
+		_fail_work_target(actor, "food state invalid")
+		return
+	_food_targets.erase(id)
+	actor.call("cancel_work")
+	_release_auto(actor, "berry eaten")
 
 
 ## Release the reservation of every colonist that no longer holds its work
