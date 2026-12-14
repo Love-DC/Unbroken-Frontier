@@ -24,6 +24,7 @@ const PlayerLocaleScript = preload("res://scripts/ui/player_locale.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
+const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 
@@ -122,6 +123,7 @@ func _dispatch() -> void:
 func _run_full() -> void:
 	_run_registry_checks()
 	_run_floor_layer_checks()
+	_run_batch_build_checks()
 	await _run_placement_checks()
 	_run_demolition_checks()
 	await _run_research_checks()
@@ -171,6 +173,36 @@ func _run_floor_layer_checks() -> void:
 	_check("floor_does_not_mask_wall_collision", bool(wall.get("ok", false)) and bool(restored.call("blocks_movement_at", tile)), str(wall))
 	if bool(wall.get("ok", false)):
 		_check("remove_floor_preserves_wall", bool(restored.call("remove_building", id)) and restored.call("floor_at_tile", tile).is_empty() and bool(restored.call("blocks_movement_at", tile)), id)
+
+
+func _run_batch_build_checks() -> void:
+	var ledger: Object = ColonyStateScript.new()
+	var mode = ArchitectModeScript.new()
+	mode.set_colony(ledger)
+	mode.choose_type(BuildingTypesScript.TYPE_WOOD_FLOOR)
+	ledger.place_building(BuildingTypesScript.TYPE_WOOD_WALL, Vector2i(5, 5))
+	_check("floor_drag_starts", mode.begin_drag(Vector2i(4, 4)), "")
+	mode.set_origin(Vector2i(6, 5))
+	var preview: Dictionary = mode.preview()
+	_check("floor_drag_preview_marks_obstacle", preview.get("cells", []).size() == 6 and preview.get("allowed_cells", []).size() == 5, str(preview))
+	_check("drag_preview_is_read_only", ledger.building_count() == 1, "")
+	var result: Dictionary = mode.finish_drag(Vector2i(6, 5))
+	_check("floor_drag_commits_only_legal_cells", result.get("placed") == 5 and result.get("skipped") == 1 and ledger.building_count() == 6, str(result))
+	_check("batch_floor_is_blueprint", ledger.floor_at_tile(Vector2i(4, 4)).get("state") == "blueprint", "")
+	mode.begin_drag(Vector2i(20, 20))
+	mode.set_origin(Vector2i(100, 100))
+	_check("floor_drag_clamped", mode.drag_cells().size() == 144, "")
+	mode.cancel_drag()
+	_check("cancel_drag_does_not_build", ledger.building_count() == 6 and not mode.dragging(), "")
+	mode.choose_type(BuildingTypesScript.TYPE_WOOD_WALL)
+	mode.begin_drag(Vector2i(10, 10))
+	mode.set_origin(Vector2i(7, 11))
+	_check("wall_drag_snaps_axis", mode.drag_cells() == [Vector2i(10, 10), Vector2i(9, 10), Vector2i(8, 10), Vector2i(7, 10)], str(mode.drag_cells()))
+	result = mode.finish_drag(Vector2i(7, 11))
+	_check("wall_drag_places_four_blueprints", result.get("placed") == 4 and ledger.building_count() == 10, str(result))
+	mode.begin_drag(Vector2i(20, 20))
+	mode.back_to_menu()
+	_check("menu_exit_cancels_drag", not mode.dragging() and ledger.building_count() == 10, "")
 
 
 func _run_registry_checks() -> void:
