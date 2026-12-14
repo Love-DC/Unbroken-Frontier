@@ -114,6 +114,7 @@ var _buildings: Dictionary = {}
 ## cell key -> building id, rebuilt on every mutation; never serialized.
 var _occupied: Dictionary = {}
 var _floors: Dictionary = {}
+var _roofs: Dictionary = {}
 var _unlocked: Dictionary = {}
 var _progress: Dictionary = {}
 ## holder colonist stable id -> {cargo_id, item_type_id, count}. One active
@@ -161,6 +162,7 @@ func _clear() -> void:
 	_buildings = {}
 	_occupied = {}
 	_floors = {}
+	_roofs = {}
 	_unlocked = {}
 	_progress = {}
 	_cargo = {}
@@ -221,6 +223,10 @@ func floor_at_tile(tile: Vector2i) -> Dictionary:
 	return get_building(str(_floors.get(_cell_key(tile), "")))
 
 
+func roof_at_tile(tile: Vector2i) -> Dictionary:
+	return get_building(str(_roofs.get(_cell_key(tile), "")))
+
+
 ## Rooms are derived from completed walls and doors, not a second saved map.
 ## Doors partition rooms without blocking the existing movement system.
 const MAX_ROOM_CELLS: int = 256
@@ -242,6 +248,7 @@ func room_at(tile: Vector2i) -> Dictionary:
 	var seen: Dictionary = {tile: true}
 	var furniture: Dictionary = {}
 	var floor_count: int = 0
+	var roof_count: int = 0
 	var beds: int = 0
 	var stoves: int = 0
 	var storage: int = 0
@@ -253,6 +260,8 @@ func room_at(tile: Vector2i) -> Dictionary:
 		var floor: Dictionary = floor_at_tile(current)
 		if str(floor.get("state", "")) == STATE_COMPLETE:
 			floor_count += 1
+		if str(roof_at_tile(current).get("state", "")) == STATE_COMPLETE:
+			roof_count += 1
 		var record: Dictionary = building_at_tile(current)
 		var id: String = str(record.get("id", ""))
 		if id != "" and not furniture.has(id) and str(record.get("state", "")) == STATE_COMPLETE:
@@ -295,7 +304,8 @@ func room_at(tile: Vector2i) -> Dictionary:
 	elif not furniture.is_empty():
 		role = "general"
 	return {"enclosed": true, "role": role, "area": pending.size(),
-		"floor_count": floor_count, "beds": beds, "stoves": stoves,
+		"floor_count": floor_count, "roof_count": roof_count, "sheltered": roof_count == pending.size(),
+		"beds": beds, "stoves": stoves,
 		"storage": storage, "doors": doors.size()}
 
 
@@ -337,6 +347,12 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		var tile: Vector2i = cell
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
 			return {"ok": false, "error": tr("footprint leaves the int32 coordinate range")}
+		if type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
+			if _roofs.has(_cell_key(tile)):
+				return {"ok": false, "error": tr("Tile already has a roof")}
+			if not bool(room_at(tile).get("enclosed", false)):
+				return {"ok": false, "error": tr("Build a closed room before roofing")}
+			continue
 		var occupied_by: String = str(_occupied.get(_cell_key(tile), ""))
 		var floor_id: String = str(_floors.get(_cell_key(tile), ""))
 		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR or not is_complete(floor_id)):
@@ -714,7 +730,7 @@ func building_working_at(tile: Vector2i) -> String:
 		var id: String = str(building_id)
 		if not is_complete(id):
 			continue
-		if str(get_building(id).get("type", "")) == BuildingTypesScript.TYPE_WOOD_FLOOR:
+		if str(get_building(id).get("type", "")) in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_ROOF]:
 			continue
 		if building_interact_tile(id) == tile:
 			return id
@@ -1815,6 +1831,7 @@ func deserialize(data: Variant) -> bool:
 	var decoded: Dictionary = {}
 	var decoded_occupancy: Dictionary = {}
 	var decoded_floors: Dictionary = {}
+	var decoded_roofs: Dictionary = {}
 	var max_seen_id: int = 0
 	for i in raw_buildings.size():
 		var item: Variant = raw_buildings[i]
@@ -1844,7 +1861,11 @@ func deserialize(data: Variant) -> bool:
 			if not _is_coord(tile.x) or not _is_coord(tile.y):
 				return _reject("building '%s' footprint leaves the int32 range" % building_id)
 			var key: String = _cell_key(tile)
-			var layer: Dictionary = decoded_floors if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR else decoded_occupancy
+			var layer: Dictionary = decoded_occupancy
+			if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
+				layer = decoded_floors
+			elif type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
+				layer = decoded_roofs
 			if layer.has(key):
 				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(layer[key]), tile.x, tile.y])
 			layer[key] = building_id
@@ -2374,6 +2395,7 @@ func deserialize(data: Variant) -> bool:
 	_buildings = decoded
 	_occupied = decoded_occupancy
 	_floors = decoded_floors
+	_roofs = decoded_roofs
 	_unlocked = decoded_unlocked
 	_progress = decoded_progress
 	_cargo = decoded_cargo
@@ -2410,6 +2432,7 @@ func _unlocked_from_payload(payload: Dictionary, tech_id: String) -> bool:
 func _rebuild_occupancy() -> void:
 	_occupied = {}
 	_floors = {}
+	_roofs = {}
 	for building_id in building_ids():
 		var record: Dictionary = _buildings[building_id] as Dictionary
 		var type_id: String = str(record.get("type", ""))
@@ -2417,6 +2440,8 @@ func _rebuild_occupancy() -> void:
 		for cell in BuildingTypesScript.footprint_cells(type_id, origin):
 			if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
 				_floors[_cell_key(cell)] = str(building_id)
+			elif type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
+				_roofs[_cell_key(cell)] = str(building_id)
 			else:
 				_occupied[_cell_key(cell)] = str(building_id)
 

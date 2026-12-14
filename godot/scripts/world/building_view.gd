@@ -190,7 +190,10 @@ func _draw() -> void:
 		if str(frame["type"]) == BuildingTypesScript.TYPE_WOOD_FLOOR:
 			_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]))
 	for frame in frames:
-		if str(frame["type"]) != BuildingTypesScript.TYPE_WOOD_FLOOR:
+		if str(frame["type"]) != BuildingTypesScript.TYPE_WOOD_FLOOR and str(frame["type"]) != BuildingTypesScript.TYPE_WOOD_ROOF:
+			_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]))
+	for frame in frames:
+		if str(frame["type"]) == BuildingTypesScript.TYPE_WOOD_ROOF:
 			_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]))
 	for frame in frames:
 		# Only a FUNCTION building has a station: you cannot research at a
@@ -234,6 +237,11 @@ func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
 func _draw_power_prototype(type_id: String, rect: Rect2) -> bool:
 	var center: Vector2 = rect.get_center()
 	match type_id:
+		"wood_roof":
+			# Transparent roof markers keep occupants and furniture readable.
+			draw_rect(rect, Color(0.45, 0.70, 0.85, 0.12), true)
+			draw_rect(rect.grow(-2.0), Color(0.45, 0.70, 0.85, 0.48), false, 1.0)
+			return true
 		"wood_floor":
 			draw_rect(rect, Color("a98258"), true)
 			for y in [4.0, 8.0, 12.0]:

@@ -232,8 +232,25 @@ func _run_room_checks() -> void:
 	ledger.call("place_building", BuildingTypesScript.TYPE_WOOD_FOOD_BIN, Vector2i(13, 12))
 	room = ledger.call("room_at", Vector2i(12, 12))
 	_check("mixed_room_has_same_area", room.get("role") == "mixed" and room.get("area") == 9 and room.get("storage") == 1, str(room))
+	_check("unroofed_room_not_sheltered", not bool(room.get("sheltered", false)), str(room))
+	_check("open_ground_cannot_be_roofed", not bool(ledger.call("can_place", BuildingTypesScript.TYPE_WOOD_ROOF, Vector2i(20, 20)).get("ok", false)), "")
+	var roof: Dictionary = ledger.call("place_blueprint", BuildingTypesScript.TYPE_WOOD_ROOF, center)
+	_check("roof_blueprint_over_bed", bool(roof.get("ok", false)), str(roof))
+	_check("roof_blueprint_not_cover", ledger.call("room_at", center).get("roof_count") == 0, "")
+	var roof_id: String = str(roof.get("id", ""))
+	ledger.call("deliver_material", roof_id, "wood.log", 1)
+	ledger.call("advance_construction", roof_id, 3.0)
+	_check("roof_requires_construction", ledger.call("room_at", center).get("roof_count") == 1, "")
+	for y in range(11, 14):
+		for x in range(11, 14):
+			if Vector2i(x, y) != center:
+				ledger.call("place_building", BuildingTypesScript.TYPE_WOOD_ROOF, Vector2i(x, y))
+	room = ledger.call("room_at", center)
+	_check("complete_roof_shelters_room", room.get("roof_count") == 9 and room.get("sheltered") == true, str(room))
+	_check("roof_does_not_hide_bed", ledger.call("building_at_tile", center).get("type") == BuildingTypesScript.TYPE_WOOD_BED, "")
 	var restored: Object = ColonyStateScript.new()
 	_check("room_save_restores_from_buildings", bool(restored.call("deserialize", ledger.call("serialize"))) and restored.call("room_at", center) == room, str(restored.get("last_error")))
+	_check("roof_demolition_removes_shelter", bool(restored.call("remove_building", roof_id)) and not bool(restored.call("room_at", center).get("sheltered", false)), "")
 	ledger.call("remove_building", door_id)
 	_check("demolished_door_opens_room", not bool(ledger.call("room_at", center).get("enclosed", false)), "")
 
@@ -247,14 +264,14 @@ func _run_registry_checks() -> void:
 	_check("registry_placeable_list",
 		placeable == [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_DEEP_DRILLER,
 			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_RESEARCH_BENCH,
-			BuildingTypesScript.TYPE_UNDERGROUND_SCANNER, BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_COOKSTOVE, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_FOOD_BIN,
+			BuildingTypesScript.TYPE_UNDERGROUND_SCANNER, BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_COOKSTOVE, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_FOOD_BIN, BuildingTypesScript.TYPE_WOOD_ROOF,
 			BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE, BuildingTypesScript.TYPE_WOOD_WALL,
 			BuildingTypesScript.TYPE_WOOD_WORKSHOP],
 		str(placeable))
 	_check("registry_categories",
 		BuildingTypesScript.CATEGORIES == ["structure", "function"]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE) == [
-			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL]
+			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_WOOD_WALL]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_FUNCTION) \
 			== [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_DEEP_DRILLER,
 				BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_UNDERGROUND_SCANNER,
@@ -722,11 +739,12 @@ func _run_architect_checks() -> void:
 		str(status.get("categories", [])))
 	var structure_rows: Array = status.get("rows", [])
 	_check("arch_menu_structure_rows",
-		structure_rows.size() == 4
+		structure_rows.size() == 5
 		and str((structure_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_POWER_CONDUIT
 		and str((structure_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_DOOR
 		and str((structure_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_FLOOR
-		and str((structure_rows[3] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WALL,
+		and str((structure_rows[3] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_ROOF
+		and str((structure_rows[4] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WALL,
 		str(structure_rows))
 	# The row cost has to be the blueprint's real bill, otherwise the player plans
 	# against a number the build never asks for.
@@ -734,7 +752,7 @@ func _run_architect_checks() -> void:
 		str((structure_rows[1] as Dictionary).get("cost", "")) == "3 wood  5s",
 		str((structure_rows[1] as Dictionary).get("cost", "")))
 	_check("arch_menu_marks_wall_and_door",
-		bool((structure_rows[3] as Dictionary).get("blocks_movement", false))
+		bool((structure_rows[4] as Dictionary).get("blocks_movement", false))
 		and not bool((structure_rows[1] as Dictionary).get("blocks_movement", true)),
 		"wall blocks, door passes")
 

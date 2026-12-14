@@ -232,7 +232,7 @@ func set_origin(tile: Vector2i) -> void:
 ## Shift-drag builds rectangular floors or an axis-aligned line of walls.
 ## Keeping the normal click path unchanged preserves precision placement.
 func supports_drag() -> bool:
-	return placing() and _type_id in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL]
+	return placing() and _type_id in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_ROOF]
 
 
 func dragging() -> bool:

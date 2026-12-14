@@ -19,6 +19,7 @@ const BUILDING_NAMES: Dictionary = {
 	"wood_food_bin": "Food Bin",
 	"wood_wall": "Wood Wall",
 	"wood_floor": "Wood Floor",
+	"wood_roof": "Wood Roof",
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
@@ -571,6 +572,9 @@ static func inspection_lines(target: Dictionary) -> String:
 			"bedroom": "Bedroom", "kitchen": "Kitchen", "storage": "Storeroom", "general": "General room"}
 		lines.append(_t("Enclosed: %s (%d tiles)") % [_t(str(roles.get(str(room.get("role", "")), "General room"))), int(room.get("area", 0))])
 		lines.append(_t("Floored: %d/%d; doors: %d") % [int(room.get("floor_count", 0)), int(room.get("area", 0)), int(room.get("doors", 0))])
+		lines.append(_t("Roofed: %d/%d") % [int(room.get("roof_count", 0)), int(room.get("area", 0))])
+		if bool(room.get("sheltered", false)):
+			lines.append(_t("Sheltered room"))
 	elif room.get("reason", "") == "open_or_large":
 		lines.append(_t("Open space or room too large"))
 	return "\n".join(lines)
