@@ -187,7 +187,11 @@ func _draw() -> void:
 	# Pass 1: every sprite. Pass 2: every interaction outline. Splitting the passes
 	# keeps a sprite from covering a neighbouring building's marker.
 	for frame in frames:
-		_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]))
+		if str(frame["type"]) == BuildingTypesScript.TYPE_WOOD_FLOOR:
+			_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]))
+	for frame in frames:
+		if str(frame["type"]) != BuildingTypesScript.TYPE_WOOD_FLOOR:
+			_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]))
 	for frame in frames:
 		# Only a FUNCTION building has a station: you cannot research at a
 		# foundation, and a finished wall is not a workstation either. Drawing the
@@ -230,6 +234,13 @@ func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
 func _draw_power_prototype(type_id: String, rect: Rect2) -> bool:
 	var center: Vector2 = rect.get_center()
 	match type_id:
+		"wood_floor":
+			draw_rect(rect, Color("a98258"), true)
+			for y in [4.0, 8.0, 12.0]:
+				draw_line(rect.position + Vector2(0, y), rect.position + Vector2(rect.size.x, y), Color("76563c"), 1.0)
+			draw_line(rect.position + Vector2(8, 0), rect.position + Vector2(8, 4), Color("76563c"), 1.0)
+			draw_line(rect.position + Vector2(5, 8), rect.position + Vector2(5, 12), Color("76563c"), 1.0)
+			return true
 		"wood_cookstove":
 			draw_rect(rect.grow(-1.0), Color("5b6465"), true)
 			draw_rect(Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, 6)), Color("30383b"), true)

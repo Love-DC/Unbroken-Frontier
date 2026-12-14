@@ -24,6 +24,7 @@ const TYPE_LABELS: Dictionary = {
 	"wood_cookstove": "Cooking Stove",
 	"wood_food_bin": "Food Bin",
 	"wood_wall": "Wood Wall",
+	"wood_floor": "Wood Floor",
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",

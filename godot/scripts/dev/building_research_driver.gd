@@ -149,14 +149,14 @@ func _run_registry_checks() -> void:
 	_check("registry_placeable_list",
 		placeable == [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_DEEP_DRILLER,
 			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_RESEARCH_BENCH,
-			BuildingTypesScript.TYPE_UNDERGROUND_SCANNER, BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_COOKSTOVE, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FOOD_BIN,
+			BuildingTypesScript.TYPE_UNDERGROUND_SCANNER, BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_COOKSTOVE, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_FOOD_BIN,
 			BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE, BuildingTypesScript.TYPE_WOOD_WALL,
 			BuildingTypesScript.TYPE_WOOD_WORKSHOP],
 		str(placeable))
 	_check("registry_categories",
 		BuildingTypesScript.CATEGORIES == ["structure", "function"]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE) == [
-			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_WALL]
+			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_FUNCTION) \
 			== [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_DEEP_DRILLER,
 				BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_UNDERGROUND_SCANNER,
@@ -624,10 +624,11 @@ func _run_architect_checks() -> void:
 		str(status.get("categories", [])))
 	var structure_rows: Array = status.get("rows", [])
 	_check("arch_menu_structure_rows",
-		structure_rows.size() == 3
+		structure_rows.size() == 4
 		and str((structure_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_POWER_CONDUIT
 		and str((structure_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_DOOR
-		and str((structure_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WALL,
+		and str((structure_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_FLOOR
+		and str((structure_rows[3] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WALL,
 		str(structure_rows))
 	# The row cost has to be the blueprint's real bill, otherwise the player plans
 	# against a number the build never asks for.
@@ -635,7 +636,7 @@ func _run_architect_checks() -> void:
 		str((structure_rows[1] as Dictionary).get("cost", "")) == "3 wood  5s",
 		str((structure_rows[1] as Dictionary).get("cost", "")))
 	_check("arch_menu_marks_wall_and_door",
-		bool((structure_rows[2] as Dictionary).get("blocks_movement", false))
+		bool((structure_rows[3] as Dictionary).get("blocks_movement", false))
 		and not bool((structure_rows[1] as Dictionary).get("blocks_movement", true)),
 		"wall blocks, door passes")
 

@@ -18,6 +18,7 @@ const TYPE_WOOD_BED: String = "wood_bed"
 const TYPE_WOOD_COOKSTOVE: String = "wood_cookstove"
 const TYPE_WOOD_FOOD_BIN: String = "wood_food_bin"
 const TYPE_WOOD_WALL: String = "wood_wall"
+const TYPE_WOOD_FLOOR: String = "wood_floor"
 const TYPE_WOOD_DOOR: String = "wood_door"
 ## MVP-05-A: the first real storage container. It uses the existing building
 ## lifecycle; its contents live in ColonyState under this stable building id.
@@ -85,6 +86,17 @@ const _DEFINITIONS: Dictionary = {
 		"blocks_movement": false,
 		"materials": {"wood.log": 3},
 		"build_seconds": 5.0,
+	},
+	"wood_floor": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-floor",
+		"category": "structure",
+		"blocks_movement": false,
+		"materials": {"wood.log": 1},
+		"build_seconds": 2.0,
+		"interaction_marker": false,
 	},
 	"wood_wall": {
 		"footprint": [1, 1],

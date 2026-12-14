@@ -3626,6 +3626,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_architect()
 		elif kb.is_action_pressed("demolish_building"):
 			var hovered: Dictionary = building_at(tile)
+			if hovered.is_empty() and colony != null:
+				hovered = colony.call("floor_at_tile", tile)
 			if hovered.is_empty():
 				show_toast(PlayerTextScript.feedback("No building under the cursor"))
 			elif not demolish_building(str(hovered.get("id", ""))):
@@ -4127,7 +4129,7 @@ func world_hit_at_screen(screen_pos: Vector2) -> Dictionary:
 		for id_v in (colony.call("building_ids") as Array):
 			var building_id: String = str(id_v)
 			var record: Dictionary = colony.call("get_building", building_id)
-			if record.is_empty() or not _building_visible(record):
+			if record.is_empty() or not _building_visible(record) or str(record.get("type", "")) == BuildingTypesScript.TYPE_WOOD_FLOOR:
 				continue
 			var rect: Rect2 = _building_view.call("building_rect",
 				str(record.get("type", "")),

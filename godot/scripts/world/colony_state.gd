@@ -113,6 +113,7 @@ var last_error: String = ""
 var _buildings: Dictionary = {}
 ## cell key -> building id, rebuilt on every mutation; never serialized.
 var _occupied: Dictionary = {}
+var _floors: Dictionary = {}
 var _unlocked: Dictionary = {}
 var _progress: Dictionary = {}
 ## holder colonist stable id -> {cargo_id, item_type_id, count}. One active
@@ -159,6 +160,7 @@ func _clear() -> void:
 	next_cargo_id = 1
 	_buildings = {}
 	_occupied = {}
+	_floors = {}
 	_unlocked = {}
 	_progress = {}
 	_cargo = {}
@@ -214,6 +216,11 @@ func building_at_tile(tile: Vector2i) -> Dictionary:
 	return get_building(id)
 
 
+## Floor finishes are a distinct layer, not furniture or a walkability blocker.
+func floor_at_tile(tile: Vector2i) -> Dictionary:
+	return get_building(str(_floors.get(_cell_key(tile), "")))
+
+
 func building_origin(building_id: String) -> Vector2i:
 	var record: Dictionary = get_building(building_id)
 	if record.is_empty():
@@ -253,6 +260,9 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
 			return {"ok": false, "error": tr("footprint leaves the int32 coordinate range")}
 		var occupied_by: String = str(_occupied.get(_cell_key(tile), ""))
+		var floor_id: String = str(_floors.get(_cell_key(tile), ""))
+		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR or not is_complete(floor_id)):
+			return {"ok": false, "error": tr("Tile already has a floor or unfinished floor")}
 		if occupied_by != "":
 			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
 	if _placement_provider == null:
@@ -625,6 +635,8 @@ func building_working_at(tile: Vector2i) -> String:
 	for building_id in building_ids():
 		var id: String = str(building_id)
 		if not is_complete(id):
+			continue
+		if str(get_building(id).get("type", "")) == BuildingTypesScript.TYPE_WOOD_FLOOR:
 			continue
 		if building_interact_tile(id) == tile:
 			return id
@@ -1724,6 +1736,7 @@ func deserialize(data: Variant) -> bool:
 
 	var decoded: Dictionary = {}
 	var decoded_occupancy: Dictionary = {}
+	var decoded_floors: Dictionary = {}
 	var max_seen_id: int = 0
 	for i in raw_buildings.size():
 		var item: Variant = raw_buildings[i]
@@ -1753,9 +1766,10 @@ func deserialize(data: Variant) -> bool:
 			if not _is_coord(tile.x) or not _is_coord(tile.y):
 				return _reject("building '%s' footprint leaves the int32 range" % building_id)
 			var key: String = _cell_key(tile)
-			if decoded_occupancy.has(key):
-				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(decoded_occupancy[key]), tile.x, tile.y])
-			decoded_occupancy[key] = building_id
+			var layer: Dictionary = decoded_floors if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR else decoded_occupancy
+			if layer.has(key):
+				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(layer[key]), tile.x, tile.y])
+			layer[key] = building_id
 		# --- lifecycle: blueprint vs finished --------------------------------
 		var record_state: String = STATE_COMPLETE
 		var record_delivered: Dictionary = {}
@@ -1836,6 +1850,10 @@ func deserialize(data: Variant) -> bool:
 			"progress": record_progress,
 		}
 		max_seen_id = maxi(max_seen_id, number)
+
+	for key in decoded_floors.keys():
+		if decoded_occupancy.has(key) and str(decoded[decoded_floors[key]].get("state", "")) != STATE_COMPLETE:
+			return _reject("unfinished floor overlaps a building at " + str(key))
 
 	# A counter that is not ahead of the ids already in use would hand out a
 	# duplicate id on the next placement, so it is corruption, not a warning.
@@ -2277,6 +2295,7 @@ func deserialize(data: Variant) -> bool:
 	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
 	_occupied = decoded_occupancy
+	_floors = decoded_floors
 	_unlocked = decoded_unlocked
 	_progress = decoded_progress
 	_cargo = decoded_cargo
@@ -2312,12 +2331,16 @@ func _unlocked_from_payload(payload: Dictionary, tech_id: String) -> bool:
 
 func _rebuild_occupancy() -> void:
 	_occupied = {}
+	_floors = {}
 	for building_id in building_ids():
 		var record: Dictionary = _buildings[building_id] as Dictionary
 		var type_id: String = str(record.get("type", ""))
 		var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
 		for cell in BuildingTypesScript.footprint_cells(type_id, origin):
-			_occupied[_cell_key(cell)] = str(building_id)
+			if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
+				_floors[_cell_key(cell)] = str(building_id)
+			else:
+				_occupied[_cell_key(cell)] = str(building_id)
 
 
 func _cell_key(tile: Vector2i) -> String:
