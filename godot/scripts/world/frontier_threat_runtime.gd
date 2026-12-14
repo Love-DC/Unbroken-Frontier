@@ -86,6 +86,8 @@ func tick(controller: Object, delta: float) -> bool:
 			if not colony.call("is_alive", actor["id"]):
 				continue
 			var distance: int = _distance(at, actor["tile"])
+			if distance > 1 and distance <= 4:
+				controller.call("try_civilian_evade", str(actor["id"]), at)
 			if distance <= Rules.SENSE_RADIUS and _distance(home_tile, actor["tile"]) <= Rules.SENSE_RADIUS * 2:
 				var attacker: bool = str(actor["node"].get("work_kind")) == "attack" and str(actor["node"].get("work_tech")) == id
 				var priority: int = 0 if (attacker and distance <= 4) or distance <= 1 else 2
