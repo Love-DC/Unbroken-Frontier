@@ -5680,6 +5680,8 @@ func player_context() -> Dictionary:
 	}
 	if architect != null and bool(architect.call("active")):
 		ctx["architect_menu"] = bool(architect.call("menu_open"))
+		if ctx["architect_menu"]:
+			ctx["architect_rows"] = architect.call("rows").size()
 		ctx["placing"] = bool(architect.call("placing"))
 		return ctx
 	if not visible:

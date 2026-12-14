@@ -984,7 +984,7 @@ func _on_architect_building_pressed(type_id: String) -> void:
 func _architect_row_label(index: int, row: Dictionary) -> String:
 	var prefix := ""
 	if index < 9:
-		prefix = "[%s] " % Text._shortcut(StringName("digit_%d" % (index + 1)), str(index + 1))
+		prefix = "[%s] " % Text._digit_range_hint(index + 1, index + 1)
 	return "%s%s   %s" % [prefix, tr(str(row.get("label", ""))), str(row.get("cost", ""))]
 
 

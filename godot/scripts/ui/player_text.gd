@@ -128,7 +128,7 @@ static func _digit_range_hint(first: int, last: int) -> String:
 				break
 		defaults_match = defaults_match and has_default_number
 	if defaults_match:
-		return "%d-%d" % [first, last]
+		return str(first) if first == last else "%d-%d" % [first, last]
 	var labels: Array[String] = []
 	for digit in range(first, last + 1):
 		labels.append(_shortcut(StringName("digit_%d" % digit), str(digit)))
@@ -498,7 +498,9 @@ static func context_hint(ctx: Dictionary) -> String:
 	if bool(ctx.get("placing", false)):
 		return _t("Placing: left click place, right click / Esc back, %s close") % _shortcut("open_architect", "B")
 	if bool(ctx.get("architect_menu", false)):
-		return _t("Architect menu: %s pick, Tab category, Enter choose, %s/Esc close") % [_digit_range_hint(1, 9), _shortcut("open_architect", "B")]
+		var last := clampi(int(ctx.get("architect_rows", 9)), 1, 9)
+		return _t("Architect menu: %s pick, Tab category, Enter choose, %s/Esc close") % [
+			_digit_range_hint(1, last) + " / ↑↓", _shortcut("open_architect", "B")]
 	var selected: bool = bool(ctx.get("selected", false))
 	if not selected:
 		# Building facts do not depend on a colonist: X demolishes with nothing
