@@ -14,12 +14,23 @@ extends RefCounted
 ## the instance-only tr() from a static function.
 
 const BUILDING_NAMES: Dictionary = {
+	"wood_bed": "Wood Bed",
+	"wood_chair": "Wood Chair",
+	"wood_table": "Wood Table",
+	"wood_cookstove": "Cooking Stove",
+	"wood_food_bin": "Food Bin",
 	"wood_wall": "Wood Wall",
+	"wood_floor": "Wood Floor",
+	"wood_roof": "Wood Roof",
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
 	"wood_storehouse": "Wood Storehouse",
 	"wood_workshop": "Wood Workshop",
+	"basic_generator": "Basic Generator",
+	"power_conduit": "Power Conduit",
+	"underground_scanner": "Underground Scanner",
+	"deep_driller": "Deep Driller",
 }
 const ITEM_NAMES: Dictionary = {
 	"wood.log": "wood",
@@ -27,6 +38,7 @@ const ITEM_NAMES: Dictionary = {
 	"ore.copper": "copper ore",
 	"plant.material": "plant fibre",
 	"food.berry": "berries",
+	"food.meal": "meal",
 	"wood.plank": "plank",
 }
 ## The five ordinary work categories, in the order the identity editor cycles
@@ -116,7 +128,7 @@ static func _digit_range_hint(first: int, last: int) -> String:
 				break
 		defaults_match = defaults_match and has_default_number
 	if defaults_match:
-		return "%d-%d" % [first, last]
+		return str(first) if first == last else "%d-%d" % [first, last]
 	var labels: Array[String] = []
 	for digit in range(first, last + 1):
 		labels.append(_shortcut(StringName("digit_%d" % digit), str(digit)))
@@ -146,10 +158,19 @@ static func tech_name(tech_id: String) -> String:
 
 ## One colonist, one sentence: what it is doing right now.
 static func job_label(row: Dictionary) -> String:
+	if str(row.get("state", "")) == "dead":
+		return _t("Dead")
 	# MVP-04B: resting outranks everything else. It is a personal activity, not a
 	# job, so it must not be described by the work target it does not have.
 	if bool(row.get("resting", false)):
-		return _t("Resting")
+		return _t("Resting in bed") if bool(row.get("in_bed", false)) else _t("Resting")
+	if bool(row.get("going_to_bed", false)):
+		return _t("Going to bed")
+	# A stationary tactical order is intentional, not idle. Use the same
+	# translated mode names as the combat toolbar, including in the roster.
+	var combat: String = str(row.get("combat", ""))
+	if combat in ["rally", "hold", "retreat"]:
+		return _t("Combat: %s") % _t(combat)
 	var job: String = str(row.get("job", ""))
 	var state: String = str(row.get("state", ""))
 	# `building` is the record id ("building:1"); the readable name comes from the
@@ -159,8 +180,20 @@ static func job_label(row: Dictionary) -> String:
 	var building: String = building_name(type_id) if type_id != "" \
 		else str(row.get("building", ""))
 	match job:
+		"sow_fetch":
+			return _t("Collecting berries for planting")
+		"sow":
+			return _t("Planting berry bush")
+		"attack":
+			return _t("Attacking monster")
+		"scan":
+			return _t("Scanning underground")
+		"drill":
+			return _t("Deep drilling")
 		"eat":
-			return _t("Eating berries")
+			if bool(row.get("dining", false)):
+				return _t("Going to eat at table") if state == "moving" else _t("Eating at table")
+			return _t("Eating meal") if str(row.get("food_item", "")) == "food.meal" else _t("Eating berries")
 		"mine":
 			return _t("Mining ore")
 		"forage":
@@ -171,6 +204,8 @@ static func job_label(row: Dictionary) -> String:
 			return _t("Felling a tree")
 		"pickup":
 			return _t("Collecting wood")
+		"haul_fetch":
+			return _t("Fetching materials for %s") % building
 		"haul":
 			return _t("Delivering to %s") % building if building != "" else _t("Delivering materials")
 		"retrieve":
@@ -186,6 +221,8 @@ static func job_label(row: Dictionary) -> String:
 			return _t("Fetching input for %s") % building if building != "" \
 				else _t("Fetching production input")
 		"produce":
+			if type_id == "wood_cookstove":
+				return _t("Cooking meal")
 			return _t("Crafting at %s") % building if building != "" \
 				else _t("Crafting at the workshop")
 		"research":
@@ -208,6 +245,9 @@ static func job_label(row: Dictionary) -> String:
 ## the same wall, so the card stays quiet for those two jobs.
 static func colonist_detail(row: Dictionary) -> String:
 	var state: String = str(row.get("state", ""))
+	# Tactical movement has no routine work progress or work failure reason.
+	if str(row.get("combat", "")) in ["rally", "hold", "retreat"] and state != "dead":
+		return _t("on the way") if state in ["moving", "manual moving"] else ""
 	var job: String = str(row.get("job", ""))
 	var parts: Array = []
 	# A resting colonist has no work cycle to report. Printing its 0% would
@@ -239,6 +279,12 @@ static func reason_label(reason: String) -> String:
 	if reason.strip_edges() == "":
 		return ""
 	var text: String = reason.to_lower()
+	if text.begins_with("finished ") and text.contains(" building:"):
+		return _t("Completed %s") % building_name(reason.get_slice(" ", 1))
+	if text.begins_with("stored ") and text.contains(" in building:"):
+		return _t("Stocked %d %s") % [int(text.get_slice(" ", 1)), item_name(text.get_slice(" ", 2))]
+	if text.begins_with("delivered ") and text.contains(" to building:"):
+		return _t("Delivered %d %s") % [int(text.get_slice(" ", 1)), item_name(text.get_slice(" ", 2))]
 	if text.contains("tree felled"):
 		return _t("Tree felled")
 	if text.contains("berry eaten") or text.contains("ate berries"):
@@ -282,6 +328,10 @@ static func reason_label(reason: String) -> String:
 ## Build site status, as a player reads it.
 static func site_status(status: String) -> String:
 	match status:
+		"fetching materials":
+			return _t("Fetching from storage")
+		"materials in transit":
+			return _t("Materials in transit")
 		"waiting for materials":
 			return _t("Waiting for materials")
 		"ready to build":
@@ -448,7 +498,9 @@ static func context_hint(ctx: Dictionary) -> String:
 	if bool(ctx.get("placing", false)):
 		return _t("Placing: left click place, right click / Esc back, %s close") % _shortcut("open_architect", "B")
 	if bool(ctx.get("architect_menu", false)):
-		return _t("Architect menu: %s pick, Tab category, Enter choose, %s/Esc close") % [_digit_range_hint(1, 9), _shortcut("open_architect", "B")]
+		var last := clampi(int(ctx.get("architect_rows", 9)), 1, 9)
+		return _t("Architect menu: %s pick, Tab category, Enter choose, %s/Esc close") % [
+			_digit_range_hint(1, last) + " / ↑↓", _shortcut("open_architect", "B")]
 	var selected: bool = bool(ctx.get("selected", false))
 	if not selected:
 		# Building facts do not depend on a colonist: X demolishes with nothing
@@ -491,6 +543,67 @@ static func _bench_hint(ctx: Dictionary, selected: bool) -> String:
 ## UX-01 inspection panel. The controller supplies a read-only projection; this
 ## function only names facts. A fogged target stops before any live detail is
 ## formatted, so an unexplored cell can never name its ore, pile or building.
+static func production_state_text(row: Dictionary) -> String:
+	var state := _production_phase(row)
+	var left := int(row.get("remaining", 0))
+	if left <= 0:
+		return state
+	if not bool(row.get("enabled", false)):
+		state = _t("Batch paused")
+	return _t("%s · %d left") % [state, left]
+
+
+static func _production_phase(row: Dictionary) -> String:
+	# The report's derived status is authoritative. Reading `input_stored`
+	# here would call a fetched log "waiting" after it left the crate but before
+	# the colonist reached the bench.
+	var status: String = str(row.get("status", ""))
+	match status:
+		"not finished", "order off", "no recipe", "fetching input", \
+		"carrying input", "waiting for worker":
+			return _t(status)
+		"working":
+			return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
+				float(row.get("seconds", 0.0))]
+		"waiting for input":
+			return _t("waiting for %s") % item_name(str(row.get("input_item", "")))
+	# Older callers may hand us a row without `status`; keep the derived answer
+	# conservative instead of inventing a new state ledger here.
+	if not bool(row.get("complete", false)):
+		return _t("not finished")
+	if not bool(row.get("enabled", false)):
+		return _t("order off")
+	if str(row.get("fetching", "")) != "":
+		return _t("fetching input")
+	if str(row.get("carrier", "")) != "":
+		return _t("carrying input")
+	if int(row.get("input_stored", 0)) < maxi(1, int(row.get("input_count", 1))):
+		return _t("waiting for %s") % item_name(str(row.get("input_item", "")))
+	return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
+		float(row.get("seconds", 0.0))]
+
+
+## Local storage is not a global stockpile: show only the selected building.
+static func storage_contents(row: Dictionary) -> String:
+	var items: Dictionary = row.get("items", {})
+	var keys: Array = items.keys()
+	keys.sort()
+	var parts: Array = []
+	for key in keys:
+		var count: int = int(items[key])
+		if count > 0:
+			parts.append(_t("%d %s") % [count, item_name(str(key))])
+	return _t("Empty storage") if parts.is_empty() else _t("Stored: %s") % ", ".join(parts)
+
+
+static func production_recipe_line(row: Dictionary) -> String:
+	var input: String = str(row.get("input_item", ""))
+	var output: String = str(row.get("output_item", ""))
+	if input == "" or output == "":
+		return ""
+	return _t("Recipe: %d %s -> %d %s") % [int(row.get("input_count", 0)), item_name(input), int(row.get("output_count", 0)), item_name(output)]
+
+
 static func inspection_lines(target: Dictionary) -> String:
 	var kind: String = str(target.get("kind", "tile"))
 	var tile: Vector2i = target.get("tile", Vector2i.ZERO)
@@ -506,8 +619,17 @@ static func inspection_lines(target: Dictionary) -> String:
 	match kind:
 		"colonist":
 			lines.append(_t("Colonist: %s") % str(target.get("id", "")))
+		"monster":
+			lines.append(_t("Health: %d") % int(target.get("hp", 0)))
 		"building":
 			lines.append(_t("Building: %s") % building_name(str(target.get("type", ""))))
+			if target.has("hp"):
+				lines.append(_t("Durability: %d/%d") % [int(target["hp"]), int(target["max_hp"])])
+				if target.get("exposed", false):
+					lines.append(_t("Exposed frontier"))
+			var power: Dictionary = target.get("power", {}) as Dictionary
+			if not power.is_empty():
+				lines.append(_power_line(power))
 			var row: Dictionary = {
 				"bill": target.get("bill", {}),
 				"delivered": target.get("delivered", {}),
@@ -516,6 +638,17 @@ static func inspection_lines(target: Dictionary) -> String:
 			}
 			if str(target.get("state", "")) == "complete":
 				lines.append(_t("Finished"))
+				var storage: Dictionary = target.get("storage", {})
+				if not storage.is_empty():
+					lines.append(_t("%d/%d stored  %d free") % [int(storage.get("stored", 0)), int(storage.get("capacity", 0)), int(storage.get("free", 0))])
+					lines.append(storage_contents(storage))
+				var production: Dictionary = target.get("production", {})
+				if not production.is_empty():
+					var recipe: String = production_recipe_line(production)
+					if recipe != "":
+						lines.append(recipe)
+					lines.append(_t("Production: %s") % production_state_text(production))
+					lines.append(_t("Right click to change the production order"))
 			else:
 				lines.append(_t("Blueprint"))
 				lines.append(site_detail(row))
@@ -533,11 +666,42 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Ground: %s") % str(target.get("terrain_kind", "normal")))
 			if bool(target.get("walkable", false)):
 				lines.append(_t("Open ground"))
+	var room: Dictionary = target.get("room", {})
+	if bool(room.get("enclosed", false)):
+		var roles: Dictionary = {"empty": "Empty room", "mixed": "Mixed-use room",
+			"bedroom": "Bedroom", "kitchen": "Kitchen", "storage": "Storeroom", "dining": "Dining room", "general": "General room"}
+		lines.append(_t("Enclosed: %s (%d tiles)") % [_t(str(roles.get(str(room.get("role", "")), "General room"))), int(room.get("area", 0))])
+		lines.append(_t("Floored: %d/%d; doors: %d") % [int(room.get("floor_count", 0)), int(room.get("area", 0)), int(room.get("doors", 0))])
+		lines.append(_t("Roofed: %d/%d") % [int(room.get("roof_count", 0)), int(room.get("area", 0))])
+		if bool(room.get("sheltered", false)):
+			lines.append(_t("Sheltered room"))
+	elif room.get("reason", "") == "open_or_large":
+		lines.append(_t("Open space or room too large"))
 	return "\n".join(lines)
+
+
+static func _power_line(power: Dictionary) -> String:
+	var supply: int = int(power.get("supply", 0))
+	var demand: int = int(power.get("demand", 0))
+	if supply > 0:
+		return _t("Generator output: %d (no fuel)   Network load: %d") % [
+			supply, int(power.get("component_demand", 0))]
+	if demand > 0:
+		if not bool(power.get("connected", false)):
+			return _t("Power: disconnected")
+		if bool(power.get("powered", false)):
+			return _t("Power: powered (%d/%d)") % [demand, int(power.get("component_supply", 0))]
+		return _t("Power: insufficient (%d/%d)") % [demand, int(power.get("component_supply", 0))]
+	if bool(power.get("conduit", false)):
+		return _t("Power conduit: %d supply / %d load") % [
+			int(power.get("component_supply", 0)), int(power.get("component_demand", 0))]
+	return ""
 
 
 static func inspect_kind(kind: String) -> String:
 	match kind:
+		"monster":
+			return _t("Corruption monster")
 		"colonist":
 			return _t("Colonist")
 		"building":

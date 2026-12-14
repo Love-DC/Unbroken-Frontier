@@ -7,15 +7,21 @@ extends RefCounted
 ## the behaviour. No simulation lives here, so the table can grow in 02C-B/C/D
 ## without this file starting to run anything.
 ##
-## MVP-02C-A delivers the research bench only. The other four types from the
-## specification are reserved here on purpose: a reserved id is rejected with a
-## clear message instead of being silently placed as an inert building that
-## would then have to be migrated once its real behaviour lands.
+## The research bench shipped in 02C-A. 02C-B now registers the power and
+## underground equipment types with fixed footprints and configuration metadata;
+## their scanning and drilling behaviors belong to later stages.
 
 const TYPE_RESEARCH_BENCH: String = "research_bench"
 ## MVP-03-A structural pieces. They exist to close the first build loop: a wall
 ## that blocks movement once finished and a door that stays passable.
+const TYPE_WOOD_BED: String = "wood_bed"
+const TYPE_WOOD_CHAIR: String = "wood_chair"
+const TYPE_WOOD_TABLE: String = "wood_table"
+const TYPE_WOOD_COOKSTOVE: String = "wood_cookstove"
+const TYPE_WOOD_FOOD_BIN: String = "wood_food_bin"
 const TYPE_WOOD_WALL: String = "wood_wall"
+const TYPE_WOOD_FLOOR: String = "wood_floor"
+const TYPE_WOOD_ROOF: String = "wood_roof"
 const TYPE_WOOD_DOOR: String = "wood_door"
 ## MVP-05-A: the first real storage container. It uses the existing building
 ## lifecycle; its contents live in ColonyState under this stable building id.
@@ -26,6 +32,11 @@ const TYPE_WOOD_STOREHOUSE: String = "wood_storehouse"
 ## produces a real plank at this building's own work cycle; the recipe itself
 ## lives in RecipeTypes so the numbers are not split across files.
 const TYPE_WOOD_WORKSHOP: String = "wood_workshop"
+## MVP-02C-B power network and underground equipment.
+const TYPE_BASIC_GENERATOR: String = "basic_generator"
+const TYPE_POWER_CONDUIT: String = "power_conduit"
+const TYPE_UNDERGROUND_SCANNER: String = "underground_scanner"
+const TYPE_DEEP_DRILLER: String = "deep_driller"
 
 ## Menu grouping. The Architect menu is built from these, so adding a type never
 ## means touching the UI: it only has to declare a category.
@@ -33,12 +44,8 @@ const CATEGORY_STRUCTURE: String = "structure"
 const CATEGORY_FUNCTION: String = "function"
 const CATEGORIES: Array[String] = ["structure", "function"]
 
-## Declared by the specifications for later stages; not placeable in 02C-A.
+## Types deferred beyond the implemented prototype stages remain reserved here.
 const RESERVED_TYPES: Array[String] = [
-	"basic_generator",
-	"power_conduit",
-	"underground_scanner",
-	"deep_driller",
 ]
 
 ## Kept as plain arrays so the entries stay constant expressions.
@@ -62,6 +69,17 @@ const _DEFINITIONS: Dictionary = {
 		"materials": {"wood.log": 6},
 		"build_seconds": 8.0,
 	},
+	"wood_bed": {
+		"footprint": [1, 2],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-furniture",
+		"category": "function",
+		"blocks_movement": false,
+		"materials": {"wood.log": 6},
+		"build_seconds": 8.0,
+		"interaction_marker": false,
+	},
 	"wood_door": {
 		"footprint": [1, 1],
 		"interact_offset": [0, 0],
@@ -72,6 +90,28 @@ const _DEFINITIONS: Dictionary = {
 		"materials": {"wood.log": 3},
 		"build_seconds": 5.0,
 	},
+	"wood_roof": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-roof",
+		"category": "structure",
+		"blocks_movement": false,
+		"materials": {"wood.log": 1},
+		"build_seconds": 3.0,
+		"interaction_marker": false,
+	},
+	"wood_floor": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-floor",
+		"category": "structure",
+		"blocks_movement": false,
+		"materials": {"wood.log": 1},
+		"build_seconds": 2.0,
+		"interaction_marker": false,
+	},
 	"wood_wall": {
 		"footprint": [1, 1],
 		"interact_offset": [0, 0],
@@ -81,6 +121,51 @@ const _DEFINITIONS: Dictionary = {
 		"blocks_movement": true,
 		"materials": {"wood.log": 2},
 		"build_seconds": 4.0,
+	},
+	"wood_chair": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-dining",
+		"category": "function",
+		"blocks_movement": false,
+		"materials": {"wood.log": 2},
+		"build_seconds": 3.0,
+		"interaction_marker": false,
+	},
+	"wood_table": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-dining",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.log": 3},
+		"build_seconds": 4.0,
+		"interaction_marker": false,
+	},
+	"wood_cookstove": {
+		"footprint": [2, 1],
+		"interact_offset": [0, 1],
+		"unlock": "",
+		"stage": "colony-cooking",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.log": 6},
+		"build_seconds": 8.0,
+		"production_recipe": "berry_meal",
+	},
+	"wood_food_bin": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 1],
+		"unlock": "",
+		"stage": "colony-food",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.log": 4},
+		"build_seconds": 6.0,
+		"storage_capacity": 60,
+		"storage_items": ["food.berry", "food.meal"],
 	},
 	"wood_storage": {
 		"footprint": [1, 1],
@@ -129,6 +214,59 @@ const _DEFINITIONS: Dictionary = {
 		# Recipe id resolved through RecipeTypes; "" would mean "not a producer".
 		"production_recipe": "plank",
 	},
+	"basic_generator": {
+		"footprint": [2, 2],
+		"interact_offset": [0, 2],
+		"unlock": "",
+		"stage": "MVP-02C-B",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {},
+		"build_seconds": 0.0,
+		"power_supply": 12,
+		"prototype_free": true,
+		"prototype_free_label": "Free prototype (no fuel; temporary)",
+		"interaction_marker": false,
+	},
+	"power_conduit": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "MVP-02C-B",
+		"category": "structure",
+		"blocks_movement": false,
+		"materials": {},
+		"build_seconds": 0.0,
+		"conduit": true,
+		"prototype_free": true,
+		"interaction_marker": false,
+	},
+	"underground_scanner": {
+		"footprint": [2, 2],
+		"interact_offset": [0, 2],
+		"unlock": "ground_penetrating_scanner",
+		"stage": "MVP-02C-B",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {},
+		"build_seconds": 0.0,
+		"power_demand": 6,
+		"prototype_free": true,
+		"interaction_marker": false,
+	},
+	"deep_driller": {
+		"footprint": [2, 2],
+		"interact_offset": [0, 2],
+		"unlock": "deep_drilling",
+		"stage": "MVP-02C-B",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {},
+		"build_seconds": 0.0,
+		"power_demand": 8,
+		"prototype_free": true,
+		"interaction_marker": false,
+	},
 }
 
 
@@ -175,9 +313,7 @@ static func production_recipe(type_id: String) -> String:
 	return str((_DEFINITIONS[type_id] as Dictionary).get("production_recipe", ""))
 
 
-## Compatibility metadata for the already-present PowerGrid evaluator.
-## Actual devices remain reserved/non-placeable until MVP-02C-B is integrated.
-## These defaults must not silently grant power to existing buildings.
+## Power metadata for the derived PowerGrid evaluator; ordinary buildings default to zero.
 static func power_supply(type_id: String) -> int:
 	if not _DEFINITIONS.has(type_id):
 		return 0
@@ -257,6 +393,26 @@ static func build_seconds(type_id: String) -> float:
 	if not _DEFINITIONS.has(type_id):
 		return 0.0
 	return float((_DEFINITIONS[type_id] as Dictionary).get("build_seconds", 0.0))
+
+
+## 02C buildings are temporary free prototypes until material costs are designed.
+static func is_prototype_free(type_id: String) -> bool:
+	return bool(_DEFINITIONS.get(type_id, {}).get("prototype_free", false))
+
+
+## FUNCTION buildings normally expose an interaction cell; prototypes can opt
+## out until their player-command behavior exists.
+static func has_interaction_marker(type_id: String) -> bool:
+	if not _DEFINITIONS.has(type_id):
+		return false
+	var definition: Dictionary = _DEFINITIONS[type_id] as Dictionary
+	if definition.has("interaction_marker"):
+		return bool(definition.get("interaction_marker", false))
+	return str(definition.get("category", "")) == CATEGORY_FUNCTION
+
+
+static func prototype_free_label(type_id: String) -> String:
+	return str(_DEFINITIONS.get(type_id, {}).get("prototype_free_label", "Free prototype (temporary)"))
 
 
 ## Stable, sorted list of ids this stage can place. Used by tests and the HUD so

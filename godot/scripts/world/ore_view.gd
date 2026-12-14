@@ -37,6 +37,9 @@ const IRON_PILE_COLOR := Color(0.52, 0.55, 0.60)
 const COPPER_PILE_COLOR := Color(0.66, 0.36, 0.18)
 const DIM_FACTOR: float = 0.34
 
+@export var painted_ore := false
+const COLUMNS := KIND_COUNT * 2
+
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
 ## world tile key -> atlas index currently painted (only non-empty entries).
@@ -54,8 +57,8 @@ func set_fog_state(state: Object) -> void:
 
 
 func _build_tileset() -> void:
-	var columns: int = KIND_COUNT * 2
-	var img := Image.create(TILE * columns, TILE, false, Image.FORMAT_RGBA8)
+	var columns := COLUMNS
+	var img := Image.create(TILE * columns, TILE * (2 if painted_ore else 1), false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for kind in KIND_COUNT:
 		_draw_kind(img, kind, false, kind)
@@ -63,8 +66,19 @@ func _build_tileset() -> void:
 	var tex := ImageTexture.create_from_image(img)
 	var source := TileSetAtlasSource.new()
 	source.texture = tex
+	if painted_ore:
+		# Second row means the loose pile differs from the vein. Preserve
+		# existing atlas columns for inspection, dim memory and saved games.
+		source.use_texture_padding = false
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://assets/art/ore/painted_ore.gdshader")
+		paint.set_shader_parameter("ore", preload("res://assets/art/ore/frontier_ore.png"))
+		paint.set_shader_parameter("dim_factor", DIM_FACTOR)
+		material = paint
 	for i in columns:
 		source.create_tile(Vector2i(i, 0))
+		if painted_ore and i % KIND_COUNT >= KIND_IRON_BOTH:
+			source.create_tile(Vector2i(i, 1))
 	var ts := TileSet.new()
 	ts.add_source(source, 0)
 	tile_set = ts
@@ -130,7 +144,8 @@ func _atlas_for(ore_id: int, remaining: int, ground_id: int, ground_count: int, 
 		kind = KIND_IRON_PILE if ground_id == SurfaceOreScript.ORE_IRON else KIND_COPPER_PILE
 	if kind == KIND_NONE:
 		return -1
-	return kind + (DIM_OFFSET if dim else 0)
+	var mixed := painted_ore and has_vein and has_pile and ore_id != ground_id
+	return kind + (DIM_OFFSET if dim else 0) + (COLUMNS if mixed else 0)
 
 
 ## Desired atlas for one world tile, or -1 for "nothing".
@@ -172,7 +187,7 @@ func _paint(world_tile: Vector2i, atlas: int) -> void:
 		return
 	if int(_drawn.get(k, -1)) == atlas:
 		return
-	set_cell(world_tile, 0, Vector2i(atlas, 0), 0)
+	set_cell(world_tile, 0, Vector2i(atlas % COLUMNS, atlas / COLUMNS), 0)
 	_drawn[k] = atlas
 	_set_ops += 1
 

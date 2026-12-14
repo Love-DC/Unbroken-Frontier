@@ -1,5 +1,5 @@
 class_name PlantView
-extends TileMapLayer
+extends "res://scripts/world/foliage_layer.gd"
 
 ## Issue #21 plant overlay.
 ##
@@ -23,7 +23,7 @@ extends TileMapLayer
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const TypesScript = preload("res://scripts/world/plant_types.gd")
-const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
+
 
 const TILE: int = 16
 
@@ -51,17 +51,14 @@ const BERRY_COLOR := Color(0.72, 0.16, 0.24)
 ## as the ground it stands on is invisible at play zoom.
 const OUTLINE_COLOR := Color(0.09, 0.14, 0.08)
 
+@export var painted_plants := false
+
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
 ## world tile key -> atlas index currently painted (only non-empty entries).
 var _drawn: Dictionary = {}
 var _set_ops: int = 0
 var _erased_ops: int = 0
-## Current building footprints. Vegetation is visually covered by a blueprint or
-## building, but the underlying ecology is not mutated by this render layer.
-var _occupancy_source: Object = null
-var _occupancy_signature: String = ""
-var _occupied_cells: Dictionary = {}
 
 
 func _ready() -> void:
@@ -70,45 +67,6 @@ func _ready() -> void:
 
 func set_fog_state(state: Object) -> void:
 	_fog_state = state
-
-
-## Keep the vegetation overlay aligned with the colony's current building
-## footprints. Called by the controller alongside BuildingView's colony sync.
-## A blueprint masks foliage immediately; removing an unfinished blueprint
-## restores the vegetation that was underneath it.
-func set_occupancy_source(source: Object) -> void:
-	var next_cells: Dictionary = {}
-	var parts: Array[String] = []
-	if source != null and source.has_method("building_ids") and source.has_method("get_building"):
-		var ids: Array = source.call("building_ids")
-		for id_v in ids:
-			var building_id: String = str(id_v)
-			var record: Dictionary = source.call("get_building", building_id)
-			if record.is_empty():
-				continue
-			var type_id: String = str(record.get("type", ""))
-			if not BuildingTypesScript.is_placeable(type_id):
-				continue
-			var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
-			parts.append("%s:%s:%d,%d" % [building_id, type_id, origin.x, origin.y])
-			for tile_v in BuildingTypesScript.footprint_cells(type_id, origin):
-				next_cells[tile_v] = true
-	parts.sort()
-	var next_signature: String = "|".join(parts)
-	var changed: bool = next_signature != _occupancy_signature \
-		or next_cells.size() != _occupied_cells.size()
-	_occupancy_source = source
-	if not changed:
-		return
-	var dirty: Dictionary = {}
-	for tile_v in _occupied_cells.keys():
-		dirty[tile_v] = true
-	for tile_v in next_cells.keys():
-		dirty[tile_v] = true
-	_occupied_cells = next_cells
-	_occupancy_signature = next_signature
-	if not dirty.is_empty():
-		refresh_tiles(dirty.keys())
 
 
 func _build_tileset() -> void:
@@ -120,6 +78,15 @@ func _build_tileset() -> void:
 	var tex := ImageTexture.create_from_image(img)
 	var source := TileSetAtlasSource.new()
 	source.texture = tex
+	if painted_plants:
+		# Unpadded UVs encode the public plant kind, including fog memory.
+		# Keep the original tile size and atlas indices for picking and inspection.
+		source.use_texture_padding = false
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://assets/art/plants/painted_plants.gdshader")
+		paint.set_shader_parameter("plants", preload("res://assets/art/plants/frontier_plants.png"))
+		paint.set_shader_parameter("dim_factor", DIM_FACTOR)
+		material = paint
 	for i in ATLAS_COLUMNS:
 		source.create_tile(Vector2i(i, 0))
 	var ts := TileSet.new()

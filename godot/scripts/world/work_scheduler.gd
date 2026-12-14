@@ -143,7 +143,7 @@ func keys_for(colonist_id: String) -> Array:
 ## Ordering, applied in this sequence:
 ##   1. a job at priority 0 is dropped entirely (the player switched it off);
 ##   2. lower priority number first (1 is the most urgent, 4 the least);
-##   3. equal priority: lower stable target key first.
+##   3. equal priority: optional provider probe order, then stable target key.
 ##
 ## Since Issue #18 this order is the order the controller *measures* candidates
 ## in; the winner among equally ranked candidates is decided by
@@ -174,7 +174,9 @@ func rank_candidates(candidates: Array, priorities: Dictionary) -> Array:
 	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if int(a["priority"]) != int(b["priority"]):
 			return int(a["priority"]) < int(b["priority"])
-		return str(a["key"]) < str(b["key"]))
+		var first: String = a.get("probe_key", a.key)
+		var second: String = b.get("probe_key", b.key)
+		return first < second if first != second else str(a.key) < str(b.key))
 	last_ranked = ranked.size()
 	return ranked
 

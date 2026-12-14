@@ -68,7 +68,15 @@ func _ready() -> void:
 		"schema": ColonyStateScript.SCHEMA_VERSION,
 		"item_id": FoodConfigScript.FOOD_ITEM_ID,
 	}
-	if _mode in ["forage", "forage_days"]:
+	if _mode == "growing":
+		await _run_growing_zone()
+	elif _mode == "dining":
+		await _run_dining()
+	elif _mode == "cooking":
+		await _run_cooking()
+	elif _mode == "farming":
+		await _run_farming()
+	elif _mode in ["forage", "forage_days"]:
 		await _run_foraging()
 	elif _mode == "legacy":
 		await _run_legacy()
@@ -121,6 +129,7 @@ func _run_full() -> void:
 	await _test_food_state()
 	await _test_food_tick_precision()
 	await _test_auto_eat()
+	_test_stored_food()
 	await _test_contention()
 	await _test_failure_paths()
 	await _test_explored_but_hidden()
@@ -132,6 +141,263 @@ func _run_full() -> void:
 
 	_write_fixtures()
 	_finish(REPORT_PATH, "FOOD_RESULT")
+
+
+## Real movement, cargo and food conservation for a table meal.
+func _run_dining() -> void:
+	await _wait_frames(4)
+	_check("dining_world_started", bool(_controller.call("start_new_world", "dining_test")), "")
+	_check("dining_chunk_active", await _wait_active(Vector2i.ZERO), "")
+	_controller.set_process(false)
+	_reset_work_and_food()
+	var ledger: Object = _controller.call("colony_object")
+	var id: String = str(_controller.call("colonist_ids")[0])
+	var data: Object = _controller.call("chunk_data", Vector2i.ZERO)
+	var seat := Vector2i(6, 3)
+	var table := Vector2i(6, 4)
+	for x in range(2, 8):
+		for y in range(2, 6):
+			var tile := Vector2i(x, y)
+			data.call("set_tile", tile, GeneratorScript.TERRAIN_GRASS)
+			_set_cell(data, tile, PlantTypesScript.NONE, 0.0, false)
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(Vector2i(3, 3)))
+	var chair_record: Dictionary = _controller.call("place_building", "wood_chair", seat)
+	var table_record: Dictionary = _controller.call("place_building", "wood_table", table)
+	_check("dining_furniture_placed", bool(chair_record.get("ok", false)) and bool(table_record.get("ok", false)), str([chair_record, table_record]))
+	_prepare_visible_pile(TILE_PILE, 1)
+	_controller.call("set_colonist_work_period", 0, 0.5)
+	_controller.call("debug_set_food", id, 20.0)
+	var saw_trip: bool = false
+	for step in 160:
+		_advance(1, 0.25)
+		var target: Dictionary = (_controller.call("food_state", id) as Dictionary).get("target", {})
+		if bool(target.get("dining", false)):
+			saw_trip = true
+		if float(ledger.call("food_value", id)) > 44.0:
+			break
+	_check("dining_real_food_trip", saw_trip, str(_controller.call("food_state", id)))
+	_check("dining_consumed_exactly_one", float(ledger.call("food_value", id)) > 44.0 and int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)) == 0 and ledger.call("cargo_of", id).is_empty(), str(_controller.call("food_state", id)))
+	_check("dining_at_chair", _note_history_has(id, "ate at table"), str(_controller.call("work_note_history", id)))
+	_finish("user://dining_report.json", "DINING_RESULT")
+
+
+## Actual production scheduler, storage ledgers and hungry-colonist work cycle.
+func _run_cooking() -> void:
+	await _wait_frames(4)
+	_controller.set_process(false)
+	_check("cooking_world", _controller.start_new_world("cooking"))
+	_check("cooking_chunk_active", await _wait_active(Vector2i.ZERO))
+	var world := _controller
+	var data: Object = world.chunk_data(Vector2i.ZERO)
+	var origin := Vector2i(10, 10)
+	var pantry_tile := origin + Vector2i(4, 0)
+	var station := origin + Vector2i.DOWN
+	for x in range(8, 17):
+		for y in range(8, 15):
+			var tile := Vector2i(x, y)
+			data.set_tile(tile, GeneratorScript.TERRAIN_GRASS)
+			world.debug_set_tree(tile, 0, 0)
+			world.debug_set_surface_ore(tile, 0, 0)
+			_set_cell(data, tile, PlantTypesScript.NONE, 0.0, false)
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(station))
+	world.teleport_colonist(1, ExplorationScript.tile_center_world(station + Vector2i(5, 2)))
+	world.fog.refresh_visible()
+	world.debug_split_profiles()
+	var ids: Array = world.colonist_ids()
+	var id: String = str(ids[0])
+	for actor_id in ids:
+		for job in WorkSettingsScript.KNOWN_JOBS:
+			world.set_work_priority(str(actor_id), str(job), 0)
+		world.debug_set_food(str(actor_id), 100.0)
+	world.set_work_priority(id, "production", 1)
+	var placed: Dictionary = world.place_building("wood_cookstove", origin)
+	var pantry: Dictionary = world.place_building("wood_food_bin", pantry_tile)
+	_check("cooking_buildings", bool(placed.get("ok", false)) and bool(pantry.get("ok", false)), str([placed, pantry]))
+	if not bool(placed.get("ok", false)) or not bool(pantry.get("ok", false)):
+		_finish("user://cooking_report.json", "COOKING_RESULT")
+		return
+	var stove_id: String = str(placed["id"])
+	var pantry_id: String = str(pantry["id"])
+	_check("cooking_seed_stock", bool(world.colony.add_storage(pantry_id, "food.berry", 1).get("ok", false)))
+	_check("cooking_order", bool(world.command_set_production(stove_id, true, 1).get("ok", false)))
+	world.set_colonist_work_period(0, 0.5)
+	var meal_tile := Vector2i(-1000000, -1000000)
+	for step in 600:
+		world._advance_simulation(0.5)
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var tile := station + Vector2i(dx, dy)
+				if world.ground_item_count(tile, "food.meal") > 0:
+					meal_tile = tile
+		if meal_tile.x != -1000000:
+			break
+	_check("cooked_real_meal", meal_tile.x != -1000000, str(meal_tile))
+	_check("cooking_consumed_input", world.colony.storage_total(pantry_id, "food.berry") == 0 and world.colony.cargo_of(id).is_empty())
+	_check("one_meal_order_stopped", not world.colony.production_enabled(stove_id))
+	world.debug_reset_work_state()
+	world.set_work_priority(id, "production", 0)
+	world.debug_set_food(id, 20.0)
+	for step in 100:
+		world._advance_simulation(0.5)
+		if float(world.food_state(id).get("food", 0.0)) > 59.0:
+			break
+	_check("meal_restores_food", float(world.food_state(id).get("food", 0.0)) > 59.0, str(world.food_state(id)))
+	_check("meal_consumed_from_ground", meal_tile.x != -1000000 and world.ground_item_count(meal_tile, "food.meal") == 0)
+	_check("store_prepared_meal", bool(world.colony.add_storage(pantry_id, "food.meal", 1).get("ok", false)))
+	world.debug_reset_work_state()
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(pantry_tile + Vector2i.DOWN))
+	world.fog.refresh_visible()
+	world.debug_set_food(id, 20.0)
+	for step in 100:
+		world._advance_simulation(0.5)
+		if float(world.food_state(id).get("food", 0.0)) > 59.0:
+			break
+	_check("meal_consumed_from_storage", world.colony.storage_total(pantry_id, "food.meal") == 0 and float(world.food_state(id).get("food", 0.0)) > 59.0)
+	world.command_set_production(stove_id, true, 4)
+	world.colony.advance_production(stove_id, 100.0)
+	_check("batch_counts_only_committed_output", world.colony.production_remaining(stove_id) == 4)
+	world.colony.complete_production(stove_id)
+	world.command_set_production(stove_id, false)
+	_check("cooking_save", world.save_slot("cooking"))
+	_check("cooking_reload", bool(world.load_slot("cooking").get("ok", false)))
+	_check("paused_batch_survives_reload", not world.colony.production_enabled(stove_id)
+		and world.colony.production_remaining(stove_id) == 3)
+	world.command_set_production(stove_id, true)
+	_check("batch_resumes", world.colony.production_remaining(stove_id) == 3 and world.colony.production_enabled(stove_id))
+	world.command_set_production(stove_id, true, 0)
+	_check("continuous_clears_limit", world.colony.production_remaining(stove_id) == 0 and world.colony.production_enabled(stove_id))
+	_check("stove_recipe_survives_reload", world.colony.production_recipe_of(stove_id) == "berry_meal")
+	_finish("user://cooking_report.json", "COOKING_RESULT")
+
+
+## Test the player order, real seed consumption and ecological persistence in
+## a separate slot so the existing survival fixtures remain independent.
+func _run_growing_zone() -> void:
+	await _wait_frames(4)
+	_controller.set_process(false)
+	_check("growing_world", bool(_controller.start_new_world("growing_test")), "")
+	_check("growing_chunk_active", await _wait_active(Vector2i.ZERO), "")
+	var world := _controller
+	var data: Object = world.chunk_data(Vector2i.ZERO)
+	var home := Vector2i(10, 10)
+	var plot := Vector2i(12, 10)
+	var pantry_tile := Vector2i(10, 12)
+	for x in range(8, 15):
+		for y in range(8, 15):
+			var tile := Vector2i(x, y)
+			data.set_tile(tile, GeneratorScript.TERRAIN_GRASS)
+			world.debug_set_tree(tile, 0, 0)
+			world.debug_set_surface_ore(tile, 0, 0)
+			_set_cell(data, tile, PlantTypesScript.NONE, 0.0, false)
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(home))
+	world.teleport_colonist(1, ExplorationScript.tile_center_world(home + Vector2i.LEFT))
+	world.fog.refresh_visible()
+	world.debug_reset_work_state()
+	world.debug_split_profiles()
+	var ids: Array = world.colonist_ids()
+	var id: String = str(ids[0])
+	for actor_id in ids:
+		for job in WorkSettingsScript.KNOWN_JOBS:
+			world.set_work_priority(str(actor_id), str(job), 0)
+		world.debug_set_food(str(actor_id), 100.0)
+	world.set_work_priority(id, WorkSettingsScript.JOB_FORAGING, 1)
+	world.set_colonist_work_period(0, 0.25)
+	_check("mark_empty_growing_zone", world.mark_farm_rect(plot, plot, false) == 1, "")
+	_check("mark_is_idempotent", world.mark_farm_rect(plot, plot, false) == 0, "")
+	var saved_settings: Dictionary = world.work_settings.serialize()
+	var restored = WorkSettingsScript.new()
+	_check("growing_zone_settings_roundtrip", restored.deserialize(saved_settings) and restored.farm_marks.has(plot), "")
+	saved_settings["berries"].erase("farms")
+	_check("older_settings_load_empty_zone", restored.deserialize(saved_settings) and restored.farm_marks.is_empty(), "")
+	var pantry: Dictionary = world.place_building("wood_food_bin", pantry_tile)
+	_check("growing_pantry_placed", bool(pantry.get("ok", false)), str(pantry))
+	if not bool(pantry.get("ok", false)):
+		_finish("user://growing_report.json", "GROWING_RESULT")
+		return
+	var pantry_id: String = str(pantry["id"])
+	for step in 40:
+		world._advance_simulation(0.25)
+	_check("no_seed_no_plant", world.plant_info(plot).get("species", 0) == PlantTypesScript.NONE, str(world.plant_info(plot)))
+	world.colony.add_storage(pantry_id, "food.berry", 1)
+	var saw_fetch: bool = false
+	for step in 400:
+		world._advance_simulation(0.25)
+		if str(world.get_node("Colonists/Colonist0").get("work_kind")) == "sow_fetch":
+			saw_fetch = true
+		if world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH:
+			break
+	_check("autonomous_seed_collection", saw_fetch, "")
+	_check("real_plant_in_growing_zone", world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH, str(world.plant_info(plot)))
+	_check("seed_consumed_once", world.colony.storage_total(pantry_id, "food.berry") == 0 and world.colony.cargo_of(id).is_empty(), "")
+	_check("zone_not_duplicate_harvest_mark", not world.work_settings.berry_marks.has(plot), "")
+	_check("remove_growing_zone", world.mark_farm_rect(plot, plot, true) == 1 and not world.work_settings.farm_marks.has(plot), "")
+	_check("unmark_preserves_living_plant", world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH, "")
+	_finish("user://growing_report.json", "GROWING_RESULT")
+
+
+func _run_farming() -> void:
+	await _wait_frames(4)
+	_controller.set_process(false)
+	_check("farming_world", _controller.start_new_world("farming"))
+	_check("farming_chunk_active", await _wait_active(Vector2i.ZERO))
+	var world := _controller
+	var home := Vector2i(10, 10)
+	var plot := home + Vector2i.RIGHT
+	var data: Object = world.chunk_data(Vector2i.ZERO)
+	var id: String = world.colonist_ids()[0]
+	var worker: Node = world.get_node("Colonists/Colonist0")
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(home))
+	data.set_tile(home, GeneratorScript.TERRAIN_GRASS)
+	data.set_tile(plot, GeneratorScript.TERRAIN_GRASS)
+	world.debug_set_tree(home, 0, 0)
+	world.debug_set_tree(plot, 0, 0)
+	world.debug_set_surface_ore(home, 0, 0)
+	world.debug_set_surface_ore(plot, 0, 0)
+	world.clear_plant(plot)
+	world.fog.refresh_visible()
+	world.select_colonist(0)
+	world.set_colonist_work_period(0, 0.1)
+	_check("cannot_sow_without_seed", not bool(world.command_selected_sow(plot).get("ok", false)))
+	_check("seed_cargo", bool(world.colony.add_cargo(id, "food.berry", 1).get("ok", false)))
+	var payload: Dictionary = world.context_actions_for_target({"kind": "tile", "tile": plot, "visible": true})
+	var offered: bool = false
+	for action in payload.get("actions", []):
+		if action.get("id", "") == "sow_berry":
+			offered = true
+	_check("planting_context_action", offered, str(payload))
+	_check("sow_command", bool(world.command_selected_sow(plot).get("ok", false)))
+	for step in 40:
+		if not worker.has_work_target:
+			break
+		world._advance_simulation(0.25)
+	var plant: Dictionary = world.plant_info(plot)
+	_check("real_seedling", plant.get("species", 0) == PlantTypesScript.BERRY_BUSH and plant.get("roots", false), str(plant))
+	_check("one_seed_consumed", world.colony.cargo_of(id).is_empty())
+	_check("harvest_designation_persists", world.work_settings.berry_marks.has(plot))
+	var logged: bool = false
+	for event in data.plant_history_events:
+		if int(event.get("kind", 0)) == PlantEcologyScript.HISTORY_SOW_BERRY:
+			logged = true
+	_check("sowing_has_history_event", logged)
+	_check("unknown_event_rejected", not bool(data.record_plant_history_event(0.0, 0, 999).ok))
+	_check("sow_with_amount_rejected", not bool(data.record_plant_history_event(
+		0.0, 0, PlantEcologyScript.HISTORY_SOW_BERRY, 1.0).ok))
+	var saved: bool = world.save_slot("farming")
+	_check("save_farming", saved)
+	if not saved:
+		_finish("user://farming_report.json", "FARMING_RESULT")
+		return
+	var reload_result: Dictionary = world.load_slot("farming")
+	_check("reload_farming", bool(reload_result.get("ok", false)), str(reload_result.get("error", "")))
+	if not reload_result.get("ok", false):
+		_finish("user://farming_report.json", "FARMING_RESULT")
+		return
+	_check("farming_chunk_reloaded", await _wait_active(Vector2i.ZERO))
+	_check("farming_chunk_replaced", world.chunk_data(Vector2i.ZERO) != data)
+	_check("seedling_survives_reload", world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH)
+	_check("harvest_order_survives_reload", world.work_settings.berry_marks.has(plot))
+	_check("resave_archived_seedling", world.save_slot("farming"))
+	_finish("user://farming_report.json", "FARMING_RESULT")
 
 
 ## Fixed-seed integration fixture, entirely in one resident chunk. No food
@@ -615,6 +881,31 @@ func _test_auto_eat() -> void:
 		"selected=%s" % str(_controller.call("selected_colonist_id")))
 
 
+func _test_stored_food() -> void:
+	_reset_work_and_food()
+	var id: String = str(_controller.call("colonist_ids")[0])
+	var origin := Vector2i(3, 2)
+	var placed: Dictionary = _controller.call("place_building", "wood_food_bin", origin)
+	_check("food_bin_placed", bool(placed.get("ok", false)), str(placed))
+	if not bool(placed.get("ok", false)):
+		return
+	var storage: String = str(placed.get("id", ""))
+	var ledger: Object = _controller.get("colony")
+	var stored: Dictionary = ledger.call("add_storage", storage, FoodConfigScript.FOOD_ITEM_ID, 1)
+	_check("food_bin_accepts_berries", bool(stored.get("ok", false)), str(stored))
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(origin + Vector2i.DOWN))
+	_controller.call("debug_set_food", id, 20.0)
+	_controller.call("set_colonist_work_period", 0, 0.1)
+	_advance(1)
+	var target: Dictionary = (_controller.call("food_state", id) as Dictionary).get("target", {})
+	_check("hungry_colonist_claims_stored_food", str(target.get("storage", "")) == storage, str(target))
+	_advance(6)
+	var after: Dictionary = _controller.call("food_state", id)
+	_check("stored_food_restores_hunger_and_removes_one_berry",
+		float(after.get("food", 0.0)) > 44.0 and int(ledger.call("storage_total", storage, FoodConfigScript.FOOD_ITEM_ID)) == 0, str(after))
+	_check("empty_food_bin_can_be_demolished", bool(_controller.call("demolish_building", storage)), storage)
+
+
 func _test_contention() -> void:
 	_reset_work_and_food()
 	var ids: Array = _controller.call("colonist_ids")
@@ -1065,6 +1356,9 @@ func _test_persistence() -> void:
 	legacy.erase("energy")
 	legacy.erase("storage")
 	legacy.erase("production")
+	legacy.erase("health")
+	legacy.erase("scanner_states")
+	legacy.erase("frontier_threats")
 	var migrated: Object = ColonyStateScript.new()
 	_check("legacy_colony_deserializes", bool(migrated.call("deserialize", legacy)),
 		str(migrated.get("last_error")))
@@ -1388,6 +1682,9 @@ func _write_fixtures() -> void:
 	legacy_colony.erase("energy")
 	legacy_colony.erase("storage")
 	legacy_colony.erase("production")
+	legacy_colony.erase("health")
+	legacy_colony.erase("scanner_states")
+	legacy_colony.erase("frontier_threats")
 	legacy["colony_state"] = legacy_colony
 	written = _write_raw_slot(SLOT_LEGACY, legacy) and written
 	var broken: Dictionary = source.duplicate(true)

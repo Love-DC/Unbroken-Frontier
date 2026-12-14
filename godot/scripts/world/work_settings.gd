@@ -67,6 +67,7 @@ const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING,
 ## Standing orders belong to the save slot, independent of shared identities.
 ## Missing on pre-foraging saves. Never persist paths, reservations or workers.
 var berry_marks: Dictionary = {}
+var farm_marks: Dictionary = {}
 var emergency_foraging: bool = true
 
 const MAX_COLONISTS: int = 64
@@ -624,8 +625,8 @@ func _decode_policy(policy: Variant) -> Dictionary:
 
 ## Deterministic payload: sorted identity ids, sorted colonist ids, sorted job
 ## ids and no zero rows, so two saves of the same state are byte-identical.
-func _berry_rows() -> Array:
-	var tiles := berry_marks.keys()
+func _berry_rows(marks: Dictionary) -> Array:
+	var tiles := marks.keys()
 	tiles.sort()
 	var rows: Array = []
 	for tile in tiles:
@@ -678,7 +679,7 @@ func serialize() -> Dictionary:
 	return {
 		"version": SCHEMA_VERSION,
 		"jobs": job_list,
-		"berries": {"marks": _berry_rows(), "emergency": emergency_foraging},
+		"berries": {"marks": _berry_rows(berry_marks), "emergency": emergency_foraging, "farms": _berry_rows(farm_marks)},
 		"profiles": rows,
 		"assignments": links,
 	}
@@ -688,6 +689,7 @@ func serialize() -> Dictionary:
 ## before anything can be saved, which is what an absent payload means.
 func clear() -> void:
 	berry_marks = {}
+	farm_marks = {}
 	emergency_foraging = true
 	profiles = {}
 	assignments = {}
@@ -734,6 +736,9 @@ func deserialize(data: Variant) -> bool:
 	var marks := _decode_berry_orders(orders)
 	if last_error != "":
 		return false
+	var farms := _decode_berry_orders({"marks": orders.get("farms", []), "emergency": true})
+	if last_error != "":
+		return false
 	var ok: bool
 	if version == LEGACY_VERSION:
 		ok = _deserialize_legacy(d)
@@ -743,6 +748,7 @@ func deserialize(data: Variant) -> bool:
 		ok = _deserialize_per_colonist(d, version)
 	if ok:
 		berry_marks = marks
+		farm_marks = farms
 		emergency_foraging = orders.emergency
 	return ok
 

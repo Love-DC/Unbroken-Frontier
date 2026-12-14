@@ -13,12 +13,17 @@ const TILE_SIZE: int = 16
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ColonistArtScript = preload("res://scripts/world/colonist_art.gd")
 
-## Issue #31: the figure is a 12x16 pixel colonist instead of an octagon. The
-## walk cycle is driven by the simulation delta handed to `simulate()`, so a
+## Optional 4x2 atlas. Top row matches the four legacy actions. Bottom
+## row has loaded idle, loaded strides A/B and seated rest. Painted figures
+## occupy 85% of each cell, with their boots anchored at the same baseline.
+@export var worker_atlas: Texture2D
+const FRAME_REST := 7
+const CARRY_OFFSET := 4
+
+## The walk cycle is driven by the simulation delta handed to `simulate()`, so a
 ## paused world freezes the animation exactly like it freezes movement.
 const WALK_FRAME_SECONDS: float = 0.16
-## Feet sit two pixels below the node centre: the node is the tile centre, and a
-## figure standing on the ground reads as "on this tile" only if its boots are.
+## Keep the body centred just above the tile centre, with boots inside the tile.
 const SPRITE_OFFSET := Vector2(0.0, -2.0)
 const SELECTED_MODULATE := Color(1.22, 1.14, 1.02)
 const IDLE_MODULATE := Color(1.0, 1.0, 1.0)
@@ -64,6 +69,9 @@ var path_budget: int = 4096
 
 ## Mining command state (transient, deliberately not persisted).
 var has_work_target: bool = false
+## Controller-owned health gate. Dead colonists remain in the roster for save
+## identity/history but cannot move or execute further work.
+var incapacitated: bool = false
 var work_tile: Vector2i = Vector2i.ZERO
 var work_progress: float = 0.0
 
@@ -109,6 +117,7 @@ const WORK_RETRIEVE_DROP: String = "retrieve_drop"
 ## `produce` stands at the workshop and lets it credit the recipe clock. Both
 ## carry the workshop id, so one claim key covers the whole trip.
 const WORK_PRODUCE: String = "produce"
+const WORK_HAUL_FETCH: String = "haul_fetch"
 const WORK_PRODUCE_FETCH: String = "produce_fetch"
 var work_kind: String = WORK_NONE
 var work_building_id: String = ""
@@ -133,9 +142,11 @@ signal work_cycle_finished(colonist: Node, tile: Vector2i)
 var cargo_type_id: String = ""
 var cargo_count: int = 0
 
+var _worker_light: ShaderMaterial
 var _sprite: Sprite2D = null
 var _ring: Line2D = null
-var _cargo_dot: Polygon2D = null
+var _cargo_dot: Sprite2D
+static var _badge_texture: ImageTexture
 var _walk_accum: float = 0.0
 var _step_toggle: int = 0
 
@@ -170,13 +181,26 @@ func resolve_stable_id() -> String:
 	return "colonist@%d" % get_instance_id()
 
 
+func set_worker_light(light: ShaderMaterial) -> void:
+	_worker_light = light
+	if _sprite != null and worker_atlas != null:
+		_sprite.material = light
+
+
 func _build_marker() -> void:
 	_sprite = Sprite2D.new()
-	_sprite.texture = ColonistArtScript.build_atlas()
+	if worker_atlas != null:
+		_sprite.texture = worker_atlas
+		_sprite.material = _worker_light
+		_sprite.vframes = 2
+		_sprite.position = SPRITE_OFFSET
+		_sprite.scale = Vector2.ONE * (16.0 / (worker_atlas.get_height() * 0.5 * 0.85))
+		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	else:
+		_sprite.texture = ColonistArtScript.build_atlas()
+		_sprite.offset = SPRITE_OFFSET
 	_sprite.hframes = ColonistArtScript.FRAMES
-	_sprite.vframes = 1
-	_sprite.frame = ColonistArtScript.FRAME_IDLE
-	_sprite.offset = SPRITE_OFFSET
+	_sync_pose()
 	add_child(_sprite)
 
 	_ring = Line2D.new()
@@ -195,24 +219,35 @@ func _build_marker() -> void:
 	# Carried-stack badge: a small square above the figure's head. A player must
 	# be able to tell at a glance whether a colonist is hauling something, without
 	# opening any panel. Hidden while the colonist carries nothing.
-	_cargo_dot = Polygon2D.new()
-	_cargo_dot.polygon = PackedVector2Array([
-		Vector2(-4, -20), Vector2(4, -20), Vector2(4, -13), Vector2(-4, -13),
-	])
-	_cargo_dot.color = CARGO_FALLBACK_COLOR
+	# One shared texture above all worker sprites keeps interleaved cargo and
+	# border primitives from splitting the character batch for every hauler.
+	if _badge_texture == null:
+		var badge := Image.create_empty(9, 8, false, Image.FORMAT_RGBA8)
+		badge.fill(Color(.14, .14, .14))
+		badge.fill_rect(Rect2i(1, 1, 7, 6), Color.WHITE)
+		_badge_texture = ImageTexture.create_from_image(badge)
+	_cargo_dot = Sprite2D.new()
+	_cargo_dot.texture = _badge_texture
+	_cargo_dot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_cargo_dot.position = Vector2(0, -16.5)
+	_cargo_dot.z_index = 2
 	_cargo_dot.visible = false
 	add_child(_cargo_dot)
+	set_cargo_visual(cargo_type_id, cargo_count)
 
 
 ## Mirror the colony ledger onto this node. `count <= 0` clears the badge, so a
 ## finished drop never leaves a stale square floating above the colonist.
-func set_cargo_visual(item_type_id: String, count: int) -> void:
+func set_cargo_visual(item_type_id: String, count: int, icon: Texture2D = null) -> void:
 	cargo_type_id = item_type_id if count > 0 else ""
 	cargo_count = maxi(0, count)
 	if _cargo_dot == null:
 		return
+	if _cargo_dot.visible != is_carrying():
+		_sync_pose()
 	_cargo_dot.visible = cargo_count > 0
-	_cargo_dot.color = CARGO_COLORS.get(cargo_type_id, CARGO_FALLBACK_COLOR)
+	_cargo_dot.texture = icon if icon != null else _badge_texture
+	_cargo_dot.self_modulate = Color.WHITE if icon != null else CARGO_COLORS.get(cargo_type_id, CARGO_FALLBACK_COLOR)
 
 
 func is_carrying() -> bool:
@@ -238,6 +273,8 @@ func set_selected(value: bool) -> void:
 ## Low-level direct move. Kept for compatibility and for test teleports; the
 ## player's right-click command goes through command_path() instead.
 func command_move(world_pos: Vector2) -> void:
+	if incapacitated:
+		return
 	cancel_work()
 	_clear_path()
 	work_source = "manual"
@@ -249,6 +286,8 @@ func command_move(world_pos: Vector2) -> void:
 ## `final_pos` keeps the exact pixel the player clicked once the last tile is
 ## reached, so old move assertions on final position still hold.
 func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget: int = 4096) -> bool:
+	if incapacitated:
+		return false
 	if tiles.is_empty():
 		path_failure = "empty path"
 		has_move_target = false
@@ -283,6 +322,8 @@ func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget:
 ## Approaching (not entering) the ore tile is decided by the controller, which
 ## owns the eight-neighbour choice.
 func command_mine(tile: Vector2i, approach_pos: Vector2) -> void:
+	if incapacitated:
+		return
 	_clear_path()
 	work_tile = tile
 	work_kind = WORK_MINE
@@ -300,6 +341,8 @@ func command_mine(tile: Vector2i, approach_pos: Vector2) -> void:
 ## The bench id and tech travel with the command so a completed cycle can be
 ## re-validated against the current registry before it credits anything.
 func command_research(bench_tile: Vector2i, approach_pos: Vector2, building_id: String, tech_id: String) -> void:
+	if incapacitated:
+		return
 	_clear_path()
 	work_tile = bench_tile
 	work_kind = WORK_RESEARCH
@@ -323,6 +366,8 @@ func command_research(bench_tile: Vector2i, approach_pos: Vector2, building_id: 
 func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, kind: String,
 		work_tile_in: Vector2i, building_id: String, tech_id: String,
 		budget: int = 4096, source: String = "manual") -> bool:
+	if incapacitated:
+		return false
 	if tiles.is_empty():
 		path_failure = "empty work path"
 		return false
@@ -331,7 +376,8 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 			and kind != WORK_FORAGE and kind != WORK_RESCUE \
 			and kind != WORK_EAT and kind != WORK_RETRIEVE \
 			and kind != WORK_RETRIEVE_DROP and kind != WORK_PRODUCE \
-			and kind != WORK_PRODUCE_FETCH:
+			and kind != WORK_PRODUCE_FETCH and kind != WORK_HAUL_FETCH \
+			and kind != "scan" and kind != "drill" and kind != "attack" and kind != "sow" and kind != "sow_fetch":
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()
@@ -389,7 +435,7 @@ func cancel_work() -> void:
 	work_anchor = Vector2.ZERO
 	work_source = ""
 	work_abort_reason = ""
-	is_resting = false
+	stop_rest()
 
 
 ## Start resting in place. The colonist does not move, does not path and does not
@@ -399,12 +445,15 @@ func start_rest() -> void:
 	_clear_path()
 	cancel_work()
 	is_resting = true
+	_sync_pose()
 
 
 ## Leave rest without starting anything. The ordinary scheduler is what decides
 ## the next job, on its own cadence.
 func stop_rest() -> void:
-	is_resting = false
+	if is_resting:
+		is_resting = false
+		_sync_pose()
 
 
 ## Consume the reason recorded by the last `_abort_work`. Reading it clears it,
@@ -467,6 +516,8 @@ func set_move_speed(value: float) -> void:
 ## SimulationClock once per frame and passes its delta to every colonist, so
 ## movement and work cycles cannot use a different time source.
 func simulate(delta: float) -> void:
+	if incapacitated:
+		return
 	# A paused/invalid frame must be a true no-op. In particular the snap-to-target
 	# branch below must not run with delta == 0: a colonist less than one pixel
 	# from its approach cell would otherwise reach it and drop the command while
@@ -492,16 +543,33 @@ func simulate(delta: float) -> void:
 		# an empty room. The progress stays, so coming back continues where it
 		# stopped.
 		if (work_kind == WORK_RESEARCH or work_kind == WORK_BUILD
-				or work_kind == WORK_PRODUCE) \
+				or work_kind == WORK_PRODUCE or work_kind in ["scan", "drill"]) \
 				and global_position.distance_to(work_anchor) > RESEARCH_STATION_RADIUS:
 			return
+		var cycle_seconds: float = work_period
+		# Prototype industrial pacing; ordinary work keeps its existing period.
+		if work_kind == "scan":
+			cycle_seconds = 12.0
+		elif work_kind == "drill":
+			cycle_seconds = 4.0
+		elif work_kind == "attack":
+			cycle_seconds = 1.0
 		work_progress += delta
-		while work_progress >= work_period:
-			work_progress -= work_period
+		while work_progress >= cycle_seconds:
+			work_progress -= cycle_seconds
 			work_cycle_finished.emit(self, work_tile)
 			if not has_work_target:
 				break
+			if work_kind in ["scan", "drill", "attack"]:
+				work_progress = 0.0
+				break
 	_update_animation(delta, global_position.x - start_x)
+
+
+func set_incapacitated(value: bool) -> void:
+	incapacitated = value
+	if value:
+		stop()
 
 
 ## Facing and pose are display only: they never feed back into movement, work or
@@ -517,14 +585,25 @@ func _update_animation(delta: float, dx: float) -> void:
 		if _walk_accum >= WALK_FRAME_SECONDS:
 			_walk_accum -= WALK_FRAME_SECONDS
 			_step_toggle = 1 - _step_toggle
-		_sprite.frame = ColonistArtScript.FRAME_STEP_A if _step_toggle == 0 \
-			else ColonistArtScript.FRAME_STEP_B
-	elif has_work_target:
-		_walk_accum = 0.0
-		_sprite.frame = ColonistArtScript.FRAME_WORK
 	else:
 		_walk_accum = 0.0
-		_sprite.frame = ColonistArtScript.FRAME_IDLE
+	_sync_pose()
+
+
+func _sync_pose() -> void:
+	if _sprite == null:
+		return
+	var frame := ColonistArtScript.FRAME_IDLE
+	if has_move_target:
+		frame = ColonistArtScript.FRAME_STEP_A if _step_toggle == 0 else ColonistArtScript.FRAME_STEP_B
+	if worker_atlas != null and is_resting:
+		frame = FRAME_REST
+	elif worker_atlas != null and is_carrying():
+		# Resolve cargo before work: work + 4 would alias the seated pose.
+		frame += CARRY_OFFSET
+	elif has_work_target and not has_move_target:
+		frame = ColonistArtScript.FRAME_WORK
+	_sprite.frame = frame
 
 
 ## Read-only projection for the HUD/verification path.
@@ -532,7 +611,7 @@ func visual_state() -> Dictionary:
 	return {
 		"has_sprite": _sprite != null,
 		"frame": int(_sprite.frame) if _sprite != null else -1,
-		"frames": ColonistArtScript.FRAMES,
+		"frames": _sprite.hframes * _sprite.vframes if _sprite != null else 0,
 		"facing_left": bool(_sprite.flip_h) if _sprite != null else false,
 		"placeholder_polygon": false,
 		"figure_pixels": Vector2i(ColonistArtScript.FRAME_W, ColonistArtScript.FRAME_H),

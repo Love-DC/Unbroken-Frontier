@@ -48,7 +48,7 @@ const ORE_VIEW_TYPES: Array[String] = ["ore.iron", "ore.copper"]
 
 ## Append-only: existing icon columns must not move when a new item id appears.
 const ICON_ORDER: Array[String] = ["wood.log", "plant.material", "food.berry",
-	"wood.plank"]
+	"wood.plank", "food.meal"]
 const UNKNOWN_ICON_KEY: String = "__unknown__"
 
 const OUTLINE := Color(0.06, 0.05, 0.04)
@@ -231,6 +231,21 @@ func _draw_icon(tile: Vector2i, item_type_id: String, offset: Vector2i, size: in
 
 # --------------------------------------------------------------- icon atlas
 
+var _cargo_icons: Dictionary = {}
+
+
+## Share the same wood, plank and food symbols on the ground and in transit.
+func cargo_icon(item: String) -> Texture2D:
+	if not _column_of.has(item):
+		return null
+	if not _cargo_icons.has(item):
+		var icon := AtlasTexture.new()
+		icon.atlas = _atlas
+		icon.region = Rect2(16 * int(_column_of[item]), 0, 16, 16)
+		_cargo_icons[item] = icon
+	return _cargo_icons[item]
+
+
 func _build_atlas() -> void:
 	var img := Image.create((ICON_ORDER.size() + 1) * 16, 16, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
@@ -247,6 +262,10 @@ func _build_atlas() -> void:
 				_paint_berries(img, ox)
 			"wood.plank":
 				_paint_planks(img, ox)
+			"food.meal":
+				_fill_rect(img, ox + 2, 5, 12, 8, OUTLINE)
+				_fill_rect(img, ox + 3, 6, 10, 6, Color("e3d7b3"))
+				_fill_rect(img, ox + 5, 7, 6, 4, Color("a84e47"))
 			_:
 				_paint_unknown(img, ox)
 	_column_of[UNKNOWN_ICON_KEY] = ICON_ORDER.size()

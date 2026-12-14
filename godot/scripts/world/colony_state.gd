@@ -29,6 +29,7 @@ const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WalkabilityScript = preload("res://scripts/world/walkability.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
 const RestConfigScript = preload("res://scripts/world/rest_config.gd")
+const HealthConfigScript = preload("res://scripts/world/health_config.gd")
 
 ## Sub-schema of the colony payload. Root WorldSave stays at version 4; this
 ## counter only tracks the colony object itself.
@@ -49,7 +50,13 @@ const RestConfigScript = preload("res://scripts/world/rest_config.gd")
 ## no `food` field; the controller initialises every current colonist to the
 ## documented new-colonist default (100) when it adopts the colony. A pre-energy
 ## save works the same way and starts every colonist at 100 energy.
-const SCHEMA_VERSION: int = 7
+## v8 adds health, v9 adds underground discovery state.
+const SCHEMA_VERSION: int = 10
+const THREAT_SCHEMA_VERSION: int = 10
+const ThreatsScript = preload("res://scripts/world/frontier_threats.gd")
+const UNDERGROUND_SCHEMA_VERSION: int = 9
+const UndergroundLedgerScript = preload("res://scripts/world/underground_ledger.gd")
+const UndergroundCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const LEGACY_SCHEMA_VERSION: int = 1
 ## The cargo generation, named so "pre-cargo" and "cargo without lifecycle" stay
 ## distinguishable without counting up from the bottom.
@@ -63,11 +70,13 @@ const ENERGY_SCHEMA_VERSION: int = 5
 const STORAGE_SCHEMA_VERSION: int = 6
 ## The generation whose payload carries the per-building production record.
 const PRODUCTION_SCHEMA_VERSION: int = 7
+const HEALTH_SCHEMA_VERSION: int = 8
 ## Building lifecycle fields arrived in v3. Later child-schema bumps must not
 ## make a v3+ record look like a pre-lifecycle legacy record.
 const LIFECYCLE_SCHEMA_VERSION: int = 3
 const MAX_FOOD_HOLDERS: int = 64
 const MAX_ENERGY_HOLDERS: int = 64
+const MAX_HEALTH_HOLDERS: int = 64
 const ID_PREFIX: String = "building:"
 
 ## Blueprint lifecycle. A blueprint owns its cells (nothing may overlap it) but
@@ -102,8 +111,10 @@ var modified: bool = false
 var last_error: String = ""
 
 var _buildings: Dictionary = {}
-## cell key -> building id, rebuilt on every mutation; never serialized.
+## Vector2i tile -> building id. Runtime only, updated by footprint deltas.
 var _occupied: Dictionary = {}
+var _floors: Dictionary = {}
+var _roofs: Dictionary = {}
 var _unlocked: Dictionary = {}
 var _progress: Dictionary = {}
 ## holder colonist stable id -> {cargo_id, item_type_id, count}. One active
@@ -115,6 +126,13 @@ var _food: Dictionary = {}
 ## stable colonist id -> energy value in [0, 100]. Same contract as _food: one
 ## authoritative ledger, persisted, written only through the mutators below.
 var _energy: Dictionary = {}
+## stable colonist id -> health in [0, 100]. A zero value means dead; damage is
+## event-driven, so only an explicit threat source may change this ledger.
+var _health: Dictionary = {}
+var _population = preload("res://scripts/world/population_roster.gd").new()
+## True only between decoding a current health schema and validating it against
+## the live colonist roster. Prevents a missing save row from becoming full health.
+var _health_requires_complete_roster: bool = false
 ## stable building id -> {"building": id, "items": {item type id -> count}}.
 ## One authoritative storage ownership bucket per finished storage building.
 ## It is NOT a global inventory: an item here is physically at that building's
@@ -126,9 +144,19 @@ var _storage: Dictionary = {}
 ## own swing, the scheduler claim and any untransferred input reservation stay
 ## runtime-only, exactly as SDD-04 (as aligned by PR #76) requires.
 var _production: Dictionary = {}
+var _underground = UndergroundLedgerScript.new()
+var _threats = ThreatsScript.new()
 ## Optional read-only site provider (the shared Walkability service in play).
 ## When absent, can_place() keeps the data-only gate used by standalone fixtures.
-var _placement_provider: Object = null
+## The controller owns Walkability. A strong back-reference here would
+## retain the colony, save session and modified chunks after leaving play.
+var _placement_provider: WeakRef = null
+
+## Runtime-only. A completion changes the building art but not its footprint.
+## An empty delta means an atomic replacement of the entire colony on load.
+signal footprint_changed(cells: Array, occupied: bool)
+## Empty id invalidates all render batches after a successful load.
+signal building_changed(id: String, origin: Vector2i)
 
 
 func _init() -> void:
@@ -136,15 +164,22 @@ func _init() -> void:
 
 
 func _clear() -> void:
+	_threats = ThreatsScript.new()
+	_underground = UndergroundLedgerScript.new()
 	next_building_id = 1
 	next_cargo_id = 1
 	_buildings = {}
 	_occupied = {}
+	_floors = {}
+	_roofs = {}
 	_unlocked = {}
 	_progress = {}
 	_cargo = {}
 	_food = {}
 	_energy = {}
+	_health = {}
+	_population = preload("res://scripts/world/population_roster.gd").new()
+	_health_requires_complete_roster = false
 	_storage = {}
 	_production = {}
 	modified = false
@@ -155,11 +190,14 @@ func _clear() -> void:
 ## Wires the live Walkability service into the placement gate. The provider is
 ## never serialized: it is a view of the current world, reconstructed on load.
 func set_placement_provider(provider: Object) -> void:
-	_placement_provider = provider
+	if provider == null:
+		_placement_provider = null
+	elif placement_provider() != provider:
+		_placement_provider = weakref(provider)
 
 
 func placement_provider() -> Object:
-	return _placement_provider
+	return _placement_provider.get_ref() if _placement_provider != null else null
 
 
 ## --- Buildings -------------------------------------------------------------
@@ -170,9 +208,19 @@ func building_count() -> int:
 
 ## Numeric order, so HUD text and serialized arrays never follow hash order.
 func building_ids() -> Array:
-	var ids: Array = _buildings.keys()
-	ids.sort_custom(func(a, b): return _id_number(str(a)) < _id_number(str(b)))
-	return ids
+	# Dictionary preserves insertion order. Placement appends increasing ids,
+	# demolition preserves survivor order, and deserialize normalizes old saves.
+	return _buildings.keys()
+
+
+## Snapshot keys only. Views must not mutate the authoritative occupancy map.
+func occupied_tiles() -> Array:
+	if _floors.is_empty() and _roofs.is_empty():
+		return _occupied.keys()
+	var covered := _occupied.duplicate()
+	covered.merge(_floors)
+	covered.merge(_roofs)
+	return covered.keys()
 
 
 func has_building(building_id: String) -> bool:
@@ -187,10 +235,118 @@ func get_building(building_id: String) -> Dictionary:
 
 
 func building_at_tile(tile: Vector2i) -> Dictionary:
-	var id: String = str(_occupied.get(_cell_key(tile), ""))
+	var id: String = str(_occupied.get(tile, ""))
 	if id == "":
 		return {}
 	return get_building(id)
+
+
+## Floor finishes are a distinct layer, not furniture or a walkability blocker.
+func floor_at_tile(tile: Vector2i) -> Dictionary:
+	return get_building(str(_floors.get(tile, "")))
+
+
+func roof_at_tile(tile: Vector2i) -> Dictionary:
+	return get_building(str(_roofs.get(tile, "")))
+
+
+## A dining seat is usable only next to a real completed table.
+func is_dining_seat(tile: Vector2i) -> bool:
+	var chair: Dictionary = building_at_tile(tile)
+	if str(chair.get("type", "")) != BuildingTypesScript.TYPE_WOOD_CHAIR or str(chair.get("state", "")) != STATE_COMPLETE:
+		return false
+	for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var table: Dictionary = building_at_tile(tile + direction)
+		if str(table.get("type", "")) == BuildingTypesScript.TYPE_WOOD_TABLE and str(table.get("state", "")) == STATE_COMPLETE:
+			return true
+	return false
+
+
+## Rooms are derived from completed walls and doors, not a second saved map.
+## Doors partition rooms without blocking the existing movement system.
+const MAX_ROOM_CELLS: int = 256
+
+
+func _room_boundary(tile: Vector2i) -> bool:
+	var record: Dictionary = building_at_tile(tile)
+	return str(record.get("state", "")) == STATE_COMPLETE \
+		and str(record.get("type", "")) in [BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_DOOR]
+
+
+## Classify enclosed space on demand. Furniture does not partition a room.
+## A search exceeding the prototype limit is reported as open/too large;
+## a partially constructed wall never seals a room.
+func room_at(tile: Vector2i) -> Dictionary:
+	if _room_boundary(tile):
+		return {"enclosed": false, "reason": "boundary"}
+	var pending: Array[Vector2i] = [tile]
+	var seen: Dictionary = {tile: true}
+	var furniture: Dictionary = {}
+	var floor_count: int = 0
+	var roof_count: int = 0
+	var beds: int = 0
+	var dining_seats: int = 0
+	var stoves: int = 0
+	var storage: int = 0
+	var doors: Dictionary = {}
+	var cursor: int = 0
+	while cursor < pending.size():
+		var current: Vector2i = pending[cursor]
+		cursor += 1
+		var floor: Dictionary = floor_at_tile(current)
+		if str(floor.get("state", "")) == STATE_COMPLETE:
+			floor_count += 1
+		if str(roof_at_tile(current).get("state", "")) == STATE_COMPLETE:
+			roof_count += 1
+		var record: Dictionary = building_at_tile(current)
+		var id: String = str(record.get("id", ""))
+		if id != "" and not furniture.has(id) and str(record.get("state", "")) == STATE_COMPLETE:
+			furniture[id] = true
+			var type_id: String = str(record.get("type", ""))
+			if type_id == BuildingTypesScript.TYPE_WOOD_BED:
+				beds += 1
+			elif type_id == BuildingTypesScript.TYPE_WOOD_CHAIR and is_dining_seat(current):
+				dining_seats += 1
+			elif type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
+				stoves += 1
+			elif BuildingTypesScript.is_storage_type(type_id):
+				storage += 1
+		for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var nx: int = int(current.x) + int(direction.x)
+			var ny: int = int(current.y) + int(direction.y)
+			if not _is_coord(nx) or not _is_coord(ny):
+				return {"enclosed": false, "reason": "open_or_large"}
+			var neighbor := Vector2i(nx, ny)
+			if seen.has(neighbor):
+				continue
+			if _room_boundary(neighbor):
+				var boundary: Dictionary = building_at_tile(neighbor)
+				if str(boundary.get("type", "")) == BuildingTypesScript.TYPE_WOOD_DOOR:
+					doors[str(boundary.get("id", ""))] = true
+				continue
+			if pending.size() >= MAX_ROOM_CELLS:
+				return {"enclosed": false, "reason": "open_or_large"}
+			seen[neighbor] = true
+			pending.append(neighbor)
+	# Mixed-use rooms remain legal. The role is descriptive, never a build rule.
+	var role: String = "empty"
+	var uses: int = int(beds > 0) + int(stoves > 0) + int(storage > 0) + int(dining_seats > 0)
+	if uses > 1:
+		role = "mixed"
+	elif beds > 0:
+		role = "bedroom"
+	elif stoves > 0:
+		role = "kitchen"
+	elif storage > 0:
+		role = "storage"
+	elif dining_seats > 0:
+		role = "dining"
+	elif not furniture.is_empty():
+		role = "general"
+	return {"enclosed": true, "role": role, "area": pending.size(),
+		"floor_count": floor_count, "roof_count": roof_count, "sheltered": roof_count == pending.size(),
+		"beds": beds, "stoves": stoves,
+		"storage": storage, "dining_seats": dining_seats, "doors": doors.size()}
 
 
 func building_origin(building_id: String) -> Vector2i:
@@ -231,7 +387,16 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		var tile: Vector2i = cell
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
 			return {"ok": false, "error": tr("footprint leaves the int32 coordinate range")}
-		var occupied_by: String = str(_occupied.get(_cell_key(tile), ""))
+		if type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
+			if _roofs.has(tile):
+				return {"ok": false, "error": tr("Tile already has a roof")}
+			if not bool(room_at(tile).get("enclosed", false)):
+				return {"ok": false, "error": tr("Build a closed room before roofing")}
+			continue
+		var occupied_by: String = str(_occupied.get(tile, ""))
+		var floor_id: String = str(_floors.get(tile, ""))
+		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR or not is_complete(floor_id)):
+			return {"ok": false, "error": tr("Tile already has a floor or unfinished floor")}
 		if occupied_by != "":
 			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
 	if _placement_provider == null:
@@ -256,9 +421,9 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 	# footprint (walls/doors) have no such external function to preserve.
 	var inside: Dictionary = {}
 	for cell in cells:
-		inside[_cell_key(cell)] = true
+		inside[cell] = true
 	var interact: Vector2i = BuildingTypesScript.interact_tile(type_id, origin)
-	if not inside.has(_cell_key(interact)) and not _site_tile_usable(interact):
+	if not inside.has(interact) and not _site_tile_usable(interact):
 		return {"ok": false, "error": tr("functional interaction tile (%d,%d) is blocked; the finished building would be unusable") % [interact.x, interact.y]}
 	return {"ok": true, "error": ""}
 
@@ -270,10 +435,13 @@ func _placement_tile_info(tile: Vector2i) -> Dictionary:
 	if not _is_coord(tile.x) or not _is_coord(tile.y):
 		return {"available": false, "walkable": false,
 			"reason": WalkabilityScript.REASON_INVALID, "terrain": -1}
-	if _placement_provider == null or not _placement_provider.has_method("check"):
+	# Expired is distinct from never configured. Live-world checks must
+	# refuse placement when the service disappears.
+	var provider := placement_provider()
+	if provider == null or not provider.has_method("check"):
 		return {"available": false, "walkable": false,
 			"reason": WalkabilityScript.REASON_UNAVAILABLE, "terrain": -1}
-	var raw: Variant = _placement_provider.call("check", tile)
+	var raw: Variant = provider.call("check", tile)
 	if not (raw is Dictionary):
 		return {"available": false, "walkable": false,
 			"reason": WalkabilityScript.REASON_UNAVAILABLE, "terrain": -1}
@@ -292,7 +460,7 @@ func _site_tile_usable(tile: Vector2i) -> bool:
 	var info: Dictionary = _placement_tile_info(tile)
 	if not bool(info.get("available", false)) or not bool(info.get("walkable", false)):
 		return false
-	var id: String = str(_occupied.get(_cell_key(tile), ""))
+	var id: String = str(_occupied.get(tile, ""))
 	if id != "" and _buildings.has(id):
 		var record: Dictionary = _buildings[id] as Dictionary
 		if str(record.get("state", STATE_COMPLETE)) == STATE_BLUEPRINT \
@@ -310,7 +478,7 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 	var cells: Array = BuildingTypesScript.footprint_cells(type_id, origin)
 	var inside: Dictionary = {}
 	for cell in cells:
-		inside[_cell_key(cell)] = true
+		inside[cell] = true
 	var dirs: Array[Vector2i] = [
 		Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
 		Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1),
@@ -325,7 +493,7 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 			if not _is_coord(nx) or not _is_coord(ny):
 				continue
 			var neighbour: Vector2i = Vector2i(nx, ny)
-			if inside.has(_cell_key(neighbour)) or candidates.has(neighbour):
+			if inside.has(neighbour) or candidates.has(neighbour):
 				continue
 			candidates.append(neighbour)
 	for tile in candidates:
@@ -351,8 +519,8 @@ func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	_init_storage(building_id, type_id)
 	_init_production(building_id, type_id)
 	next_building_id += 1
-	_rebuild_occupancy()
 	modified = true
+	_set_footprint(building_id, true)
 	return {"ok": true, "id": building_id, "error": ""}
 
 
@@ -383,8 +551,8 @@ func place_blueprint(type_id: String, origin: Vector2i) -> Dictionary:
 	_init_storage(building_id, type_id)
 	_init_production(building_id, type_id)
 	next_building_id += 1
-	_rebuild_occupancy()
 	modified = true
+	_set_footprint(building_id, true)
 	return {"ok": true, "id": building_id, "error": ""}
 
 
@@ -534,6 +702,7 @@ func advance_construction(building_id: String, seconds: float) -> Dictionary:
 	record["progress"] = required
 	record["state"] = STATE_COMPLETE
 	modified = true
+	building_changed.emit(building_id, Vector2i(record.x, record.y))
 	return {"ok": true, "completed": true, "progress": required, "error": ""}
 
 
@@ -566,23 +735,23 @@ func blocks_movement_at(tile: Vector2i) -> bool:
 
 ## Demolition. Research progress and the deposit ledger are deliberately
 ## untouched: losing a bench must never roll back what was already discovered.
-func remove_building(building_id: String) -> bool:
+func remove_building(building_id: String, destroyed: bool = false) -> bool:
 	if not _buildings.has(building_id):
 		return false
 	# A stocked storage cannot be demolished: there is no existing "items spill
 	# to the ground" path, and deleting the record would destroy real items.
 	# Refusing here keeps the conservation invariant instead of inventing a new
 	# demolition economy in this slice.
-	if _storage.has(building_id) and storage_total(building_id) > 0:
+	if not destroyed and _storage.has(building_id) and storage_total(building_id) > 0:
 		return false
 	_storage.erase(building_id)
 	# A production record is order state, not an item, so losing it on demolition
 	# destroys nothing: any input is in a colonist's cargo (a durable ledger) and
 	# the remaining progress describes a building that no longer exists.
 	_production.erase(building_id)
-	_buildings.erase(building_id)
-	_rebuild_occupancy()
+	_threats.forget_structure(building_id)
 	modified = true
+	_set_footprint(building_id, false)
 	return true
 
 
@@ -603,6 +772,8 @@ func building_working_at(tile: Vector2i) -> String:
 	for building_id in building_ids():
 		var id: String = str(building_id)
 		if not is_complete(id):
+			continue
+		if str(get_building(id).get("type", "")) in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_ROOF]:
 			continue
 		if building_interact_tile(id) == tile:
 			return id
@@ -675,10 +846,92 @@ func add_research_seconds(tech_id: String, seconds: float) -> Dictionary:
 	return {"ok": true, "completed": true, "progress": required, "required": required, "error": ""}
 
 
-## --- Underground ledger (reserved for 02C-C) --------------------------------
+## --- Underground discovery and extraction ----------------------------------
+
+## --- Frontier threat state --------------------------------------------------
+
+func monster_region_known(region: Vector2i) -> bool:
+	return _threats.has_region(region)
+
+
+func introduce_monster(row: Dictionary) -> bool:
+	if not _threats.introduce(row):
+		return false
+	modified = true
+	return true
+
+
+func living_monsters() -> Array:
+	return _threats.living()
+
+
+func monster_record(id: String) -> Dictionary:
+	return _threats.get_monster(id)
+
+
+func move_monster(id: String, tile: Vector2i) -> bool:
+	if not _threats.move(id, tile):
+		return false
+	modified = true
+	return true
+
+
+func damage_monster(id: String, amount: int, corrupt: Callable) -> Dictionary:
+	var result: Dictionary = _threats.hit(id, amount, corrupt)
+	if not result.is_empty():
+		modified = true
+	return result
+
+
+func building_health(id: String) -> int:
+	var row: Dictionary = get_building(id)
+	if row.is_empty():
+		return 0
+	return _threats.structure_health(id, str(row.get("type", "")))
+
+
+func damage_building(id: String, amount: int) -> Dictionary:
+	var row: Dictionary = get_building(id)
+	if row.is_empty() or amount <= 0:
+		return {}
+	var hp: int = _threats.damage_structure(id, str(row.get("type", "")), amount)
+	modified = true
+	# Prototype destruction loses the destroyed building's contents as well.
+	# Normal voluntary demolition still refuses stocked storage.
+	var destroyed: bool = hp == 0 and remove_building(id, true)
+	return {"hp": hp, "destroyed": destroyed}
+
 
 func deposit_count() -> int:
-	return 0
+	return _underground.count()
+
+
+func underground_deposits() -> Array:
+	return _underground.deposits()
+
+
+func underground_target(origin: Vector2i) -> Dictionary:
+	return _underground.nearest(origin)
+
+
+func discover_underground(scanner_id: String) -> Dictionary:
+	var record: Dictionary = get_building(scanner_id)
+	if str(record.get("type", "")) != "underground_scanner" or not is_complete(scanner_id):
+		return {}
+	var result: Dictionary = _underground.discover(UndergroundCoordsScript.SEED, scanner_id, building_origin(scanner_id))
+	if not result.is_empty():
+		modified = true
+	return result
+
+
+func extract_underground(drill_id: String, write_output: Callable) -> Dictionary:
+	var record: Dictionary = get_building(drill_id)
+	if str(record.get("type", "")) != "deep_driller" or not is_complete(drill_id):
+		return {}
+	var result: Dictionary = _underground.extract_one(building_origin(drill_id), write_output)
+	if not result.is_empty():
+		modified = true
+	return result
 
 
 ## --- Colonist cargo (Issue #30) --------------------------------------------
@@ -993,10 +1246,17 @@ func production_enabled(building_id: String) -> bool:
 	return bool((_production[building_id] as Dictionary).get("enabled", false))
 
 
+## Zero means continuous. Pausing does not consume the unfinished batch.
+func production_remaining(building_id: String) -> int:
+	return int(_production.get(building_id, {}).get("remaining", 0))
+
+
 ## Turn the order on or off. A blueprint cannot run an order: the site has no
 ## interior yet, and letting one be "enabled" would mean the record disagrees
 ## with what the player sees. Nothing is produced or destroyed by this call.
-func set_production_enabled(building_id: String, enabled: bool) -> Dictionary:
+func set_production_enabled(building_id: String, enabled: bool, limit: int = -1) -> Dictionary:
+	if limit not in [-1, 0, 1, 4] or (not enabled and limit != -1):
+		return {"ok": false, "error": "invalid production limit"}
 	if not is_production_building(building_id):
 		return {"ok": false, "error": "building '%s' is not a production building" % building_id}
 	if production_recipe_of(building_id) == "":
@@ -1004,6 +1264,9 @@ func set_production_enabled(building_id: String, enabled: bool) -> Dictionary:
 	if not is_complete(building_id):
 		return {"ok": false, "error": "building '%s' is not finished yet" % building_id}
 	var record: Dictionary = _production[building_id] as Dictionary
+	if limit >= 0 and production_remaining(building_id) != limit:
+		record["remaining"] = limit
+		modified = true
 	if bool(record.get("enabled", false)) == enabled:
 		return {"ok": true, "error": ""}
 	record["enabled"] = enabled
@@ -1080,18 +1343,26 @@ func complete_production(building_id: String) -> bool:
 		return false
 	var record: Dictionary = _production[building_id] as Dictionary
 	record["progress"] = 0.0
+	var left := production_remaining(building_id)
+	if left > 0:
+		record["remaining"] = left - 1
+		if left == 1:
+			record["enabled"] = false
 	modified = true
 	return true
 
 
-## Stable [[building_id, [enabled, progress]], ...] rows. Sorted by building id
+## Stable [[building_id, [enabled, progress, optional remaining]], ...] rows. Sorted by building id
 ## so two saves of the same colony stay byte-identical.
 func production_report_as_array() -> Array:
 	var rows: Array = []
 	for building_id in production_ids():
 		var record: Dictionary = _production[building_id] as Dictionary
-		rows.append([str(building_id), [bool(record.get("enabled", false)),
-			float(record.get("progress", 0.0))]])
+		var values := [bool(record.get("enabled", false)), float(record.get("progress", 0.0))]
+		var left := production_remaining(building_id)
+		if left > 0:
+			values.append(left)
+		rows.append([str(building_id), values])
 	return rows
 
 
@@ -1168,12 +1439,18 @@ func ensure_food_values(ids: Array) -> int:
 
 ## The only time-driven mutation. Uses a delta the caller already sourced from
 ## SimulationClock; a paused/invalid frame passes 0 and is a true no-op.
-func advance_food(delta: float) -> int:
+func advance_food(delta: float, living_ids: Variant = null) -> int:
 	if not is_finite(delta) or delta <= 0.0:
 		return 0
+	var living: Dictionary = {}
+	if living_ids is Array:
+		for id_v in living_ids:
+			living[str(id_v)] = true
 	var changed: int = 0
 	var drain: float = FoodConfigScript.DRAIN_PER_SIMULATED_SECOND * delta
 	for id in _food.keys():
+		if living_ids is Array and not living.has(str(id)):
+			continue
 		var before: float = float(_food[id])
 		var after: float = clampf(before - drain, FoodConfigScript.MIN_FOOD, FoodConfigScript.MAX_FOOD)
 		# Exact comparison, deliberately (issue #49). One 60 fps frame moves food
@@ -1199,11 +1476,14 @@ func should_seek_food(colonist_id: String) -> bool:
 ## One atomic eat: the caller has already removed one real ground berry and this
 ## is the other half of the same logical transaction.
 func eat_one_berry(colonist_id: String) -> bool:
-	if not _food.has(colonist_id):
+	return eat_food(colonist_id, FoodConfigScript.FOOD_ITEM_ID)
+
+
+func eat_food(colonist_id: String, item: String) -> bool:
+	var amount: float = FoodConfigScript.restore_for(item)
+	if not _food.has(colonist_id) or amount <= 0.0:
 		return false
-	var restored: float = minf(food_value(colonist_id) + FoodConfigScript.EAT_RESTORE,
-		FoodConfigScript.MAX_FOOD)
-	return set_food_value(colonist_id, restored)
+	return set_food_value(colonist_id, minf(food_value(colonist_id) + amount, FoodConfigScript.MAX_FOOD))
 
 
 func food_holder_ids() -> Array:
@@ -1290,18 +1570,26 @@ func ensure_energy_values(ids: Array) -> int:
 ## paused or invalid frame passes 0 and is a true no-op, and both rates are
 ## applied to the same simulation delta, so one frame can never advance energy
 ## by more than one step.
-func advance_energy(delta: float, resting_ids: Array = []) -> int:
+func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant = null, bed_resting_ids: Array = []) -> int:
 	if not is_finite(delta) or delta <= 0.0:
 		return 0
 	var resting: Dictionary = {}
+	var living: Dictionary = {}
 	for id_v in resting_ids:
 		resting[str(id_v)] = true
+	if living_ids is Array:
+		for id_v in living_ids:
+			living[str(id_v)] = true
 	var changed: int = 0
 	var drain: float = RestConfigScript.DRAIN_PER_SIMULATED_SECOND * delta
 	var restore: float = RestConfigScript.RESTORE_PER_SIMULATED_SECOND * delta
 	for id in _energy.keys():
+		if living_ids is Array and not living.has(str(id)):
+			continue
 		var before: float = float(_energy[id])
 		var step: float = restore if resting.has(str(id)) else -drain
+		if resting.has(str(id)) and bed_resting_ids.has(str(id)):
+			step *= RestConfigScript.BED_RESTORE_MULTIPLIER
 		var after: float = clampf(before + step, RestConfigScript.MIN_ENERGY,
 			RestConfigScript.MAX_ENERGY)
 		# Exact comparison, deliberately: a 60 fps frame moves energy by ~3e-5,
@@ -1349,6 +1637,134 @@ func validate_energy_holders(known_ids: Array) -> String:
 	return ""
 
 
+## --- Colonist health (MVP survival) ---------------------------------------
+
+func health_value(colonist_id: String) -> float:
+	if not _health.has(colonist_id):
+		return HealthConfigScript.INITIAL_HEALTH
+	return clampf(float(_health[colonist_id]), HealthConfigScript.MIN_HEALTH,
+		HealthConfigScript.MAX_HEALTH)
+
+
+func ensure_health_values(ids: Array) -> int:
+	var added: int = 0
+	for id_v in ids:
+		var id: String = str(id_v)
+		if _valid_holder_id(id) and not _health.has(id):
+			_health[id] = HealthConfigScript.INITIAL_HEALTH
+			added += 1
+	if added > 0:
+		modified = true
+	return added
+
+
+func apply_damage(colonist_id: String, amount: float) -> float:
+	if not _valid_holder_id(colonist_id) or not _health.has(colonist_id):
+		last_error = "unknown health holder '%s'" % colonist_id
+		return 0.0
+	if not is_finite(amount) or amount <= 0.0:
+		last_error = "damage must be a finite positive number"
+		return 0.0
+	var before: float = health_value(colonist_id)
+	if before <= HealthConfigScript.MIN_HEALTH:
+		return 0.0
+	var after: float = maxf(HealthConfigScript.MIN_HEALTH, before - amount)
+	_health[colonist_id] = after
+	modified = true
+	return before - after
+
+
+## Rest can heal a living colonist, never revive a dead one.
+func recover_health(colonist_id: String, amount: float) -> float:
+	if not _health.has(colonist_id) or not is_alive(colonist_id):
+		return 0.0
+	if not is_finite(amount) or amount <= 0.0:
+		return 0.0
+	var before: float = health_value(colonist_id)
+	var after: float = minf(HealthConfigScript.MAX_HEALTH, before + amount)
+	if after > before:
+		_health[colonist_id] = after
+		modified = true
+	return after - before
+
+
+## Food is drained by the caller immediately afterwards. Credit only the
+## fraction of the step actually spent at zero food or above the rest threshold.
+func advance_survival_health(colonist_id: String, delta: float, resting: bool) -> float:
+	if not is_finite(delta) or delta <= 0.0 or not _health.has(colonist_id) or not is_alive(colonist_id):
+		return 0.0
+	var food: float = food_value(colonist_id)
+	var drain: float = FoodConfigScript.DRAIN_PER_SIMULATED_SECOND
+	var starved: float = maxf(0.0, delta - food / drain)
+	if starved > 0.0:
+		return -apply_damage(colonist_id, starved * HealthConfigScript.STARVATION_DAMAGE_PER_HOUR / 3600.0)
+	if resting and food > HealthConfigScript.RECOVERY_MIN_FOOD:
+		var fed_seconds: float = minf(delta, (food - HealthConfigScript.RECOVERY_MIN_FOOD) / drain)
+		return recover_health(colonist_id, fed_seconds * HealthConfigScript.REST_RECOVERY_PER_HOUR / 3600.0)
+	return 0.0
+
+
+func is_alive(colonist_id: String) -> bool:
+	return health_value(colonist_id) > HealthConfigScript.MIN_HEALTH
+
+
+func health_holder_ids() -> Array:
+	var ids: Array = _health.keys()
+	ids.sort()
+	return ids
+
+
+func health_report() -> Dictionary:
+	var out: Dictionary = {}
+	for id in health_holder_ids():
+		out[str(id)] = health_value(str(id))
+	return out
+
+
+func health_report_as_array() -> Array:
+	var rows: Array = []
+	for id in health_holder_ids():
+		rows.append([str(id), health_value(str(id))])
+	return rows
+
+
+func validate_health_holders(known_ids: Array) -> String:
+	var known: Dictionary = {}
+	for id_v in known_ids:
+		known[str(id_v)] = true
+	for holder in health_holder_ids():
+		if not known.has(str(holder)):
+			return "health is recorded for unknown colonist '%s'" % str(holder)
+	# A current-schema save promises an explicit row for every colonist. Do not
+	# let ensure_health_values() silently resurrect an omitted dead colonist.
+	if _health_requires_complete_roster:
+		for id_v in known_ids:
+			var id: String = str(id_v)
+			if not _health.has(id):
+				return "health is missing colonist '%s'" % id
+		_health_requires_complete_roster = false
+	return ""
+
+
+## Migration/initialization of actual existing founders only. No new actor
+## is produced here, and dead identities remain historical members.
+func ensure_founder_identity(id: String, name: String) -> bool:
+	if _population.contains(id):
+		return true
+	if not _population.add_member(id, name, "founder", 0.0):
+		return false
+	modified = true
+	return true
+
+
+func population_ids() -> Array:
+	return _population.ids()
+
+
+func population_member(id: String) -> Dictionary:
+	return _population.member(id)
+
+
 func serialize() -> Dictionary:
 	var building_list: Array = []
 	for building_id in building_ids():
@@ -1387,15 +1803,16 @@ func serialize() -> Dictionary:
 		})
 	return {
 		"schema_version": SCHEMA_VERSION,
+		"population": _population.serialize(),
 		"next_building_id": next_building_id,
 		"buildings": building_list,
 		"research": {
 			"unlocked": unlocked_ids(),
 			"progress": progress,
 		},
-		# Always present from 02C-A on: the field is part of the v3 contract even
-		# while this stage cannot produce any deposit.
-		"underground_deposits": [],
+		"underground_deposits": _underground.deposits(),
+		"scanner_states": _underground.serialize()["next"],
+		"frontier_threats": _threats.serialize(),
 		# Schema 2 (Issue #30). Written even when empty, so "nobody carries
 		# anything" is an explicit statement rather than a missing field.
 		"cargo": {
@@ -1409,6 +1826,9 @@ func serialize() -> Dictionary:
 		},
 		"energy": {
 			"values": energy_report_as_array(),
+		},
+		"health": {
+			"values": health_report_as_array(),
 		},
 		# Schema 6 (MVP-05A). Explicit rows in stable building-id order; an empty
 		# ledger is still written, so "no storage" and "lost storage" differ.
@@ -1491,7 +1911,10 @@ func deserialize(data: Variant) -> bool:
 
 	var decoded: Dictionary = {}
 	var decoded_occupancy: Dictionary = {}
+	var decoded_floors: Dictionary = {}
+	var decoded_roofs: Dictionary = {}
 	var max_seen_id: int = 0
+	var out_of_order := false
 	for i in raw_buildings.size():
 		var item: Variant = raw_buildings[i]
 		if not (item is Dictionary):
@@ -1519,10 +1942,15 @@ func deserialize(data: Variant) -> bool:
 			var tile: Vector2i = cell
 			if not _is_coord(tile.x) or not _is_coord(tile.y):
 				return _reject("building '%s' footprint leaves the int32 range" % building_id)
-			var key: String = _cell_key(tile)
-			if decoded_occupancy.has(key):
-				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(decoded_occupancy[key]), tile.x, tile.y])
-			decoded_occupancy[key] = building_id
+			var key: Vector2i = tile
+			var layer: Dictionary = decoded_occupancy
+			if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
+				layer = decoded_floors
+			elif type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
+				layer = decoded_roofs
+			if layer.has(key):
+				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(layer[key]), tile.x, tile.y])
+			layer[key] = building_id
 		# --- lifecycle: blueprint vs finished --------------------------------
 		var record_state: String = STATE_COMPLETE
 		var record_delivered: Dictionary = {}
@@ -1602,7 +2030,13 @@ func deserialize(data: Variant) -> bool:
 			"delivered": record_delivered,
 			"progress": record_progress,
 		}
+		if number < max_seen_id:
+			out_of_order = true
 		max_seen_id = maxi(max_seen_id, number)
+
+	for key in decoded_floors.keys():
+		if decoded_occupancy.has(key) and str(decoded[decoded_floors[key]].get("state", "")) != STATE_COMPLETE:
+			return _reject("unfinished floor overlaps a building at " + str(key))
 
 	# A counter that is not ahead of the ids already in use would hand out a
 	# duplicate id on the next placement, so it is corruption, not a warning.
@@ -1674,8 +2108,21 @@ func deserialize(data: Variant) -> bool:
 
 	if not (payload.get("underground_deposits") is Array):
 		return _reject("underground_deposits is not an array")
-	if not (payload.get("underground_deposits") as Array).is_empty():
-		return _reject("underground_deposits must stay empty until MVP-02C-C")
+	var decoded_underground = UndergroundLedgerScript.new()
+	if payload_version < UNDERGROUND_SCHEMA_VERSION:
+		if not (payload.get("underground_deposits") as Array).is_empty() or payload.has("scanner_states"):
+			return _reject("legacy save contains underground state")
+	else:
+		if not decoded_underground.deserialize({"deposits": payload["underground_deposits"], "next": payload.get("scanner_states")}):
+			return _reject("invalid underground discovery ledger")
+		for row in decoded_underground.deposits():
+			if int(row["seed"]) != UndergroundCoordsScript.SEED:
+				return _reject("underground deposit has wrong world seed")
+			var scanner_id: String = str(row["scanner_id"])
+			if _id_number(scanner_id) >= next_id:
+				return _reject("underground deposit has unallocated scanner id")
+			if decoded.has(scanner_id) and str(decoded[scanner_id].get("type", "")) != "underground_scanner":
+				return _reject("underground discovery refers to a non-scanner")
 
 	# Version 1 predates cargo. Adding the field there would let a hand-edited old
 	# save smuggle in items that no version-1 build could have produced, so it is
@@ -1823,6 +2270,41 @@ func deserialize(data: Variant) -> bool:
 				return _reject("energy.values[%d] is outside 0..100" % i)
 			decoded_energy[holder] = value
 
+	# Schema 8 adds the persistent health ledger. Older saves start each current
+	# colonist at full health when adopted; explicit v8 rows are strict.
+	var decoded_health: Dictionary = {}
+	if payload_version < HEALTH_SCHEMA_VERSION:
+		if payload.has("health"):
+			return _reject("schema_version %d must not carry health" % payload_version)
+	else:
+		if not (payload.get("health") is Dictionary):
+			return _reject("health is not an object")
+		var health_payload: Dictionary = payload.get("health") as Dictionary
+		if not (health_payload.get("values") is Array):
+			return _reject("health.values is not an array")
+		var raw_health: Array = health_payload.get("values") as Array
+		if raw_health.size() > MAX_HEALTH_HOLDERS:
+			return _reject("health.values count %d exceeds the limit" % raw_health.size())
+		var seen_health: Dictionary = {}
+		for i in raw_health.size():
+			var row: Variant = raw_health[i]
+			if not (row is Array):
+				return _reject("health.values[%d] is not an array" % i)
+			var entry: Array = row as Array
+			if entry.size() != 2 or not _valid_holder_id(entry[0]):
+				return _reject("health.values[%d] has an invalid holder row" % i)
+			var holder: String = str(entry[0])
+			if seen_health.has(holder):
+				return _reject("health.values repeats holder '%s'" % holder)
+			seen_health[holder] = true
+			if not _is_integral_number(entry[1]) and typeof(entry[1]) != TYPE_FLOAT:
+				return _reject("health.values[%d] has a non-numeric value" % i)
+			var value: float = float(entry[1])
+			if not is_finite(value) or value < HealthConfigScript.MIN_HEALTH \
+					or value > HealthConfigScript.MAX_HEALTH:
+				return _reject("health.values[%d] is outside 0..100" % i)
+			decoded_health[holder] = value
+
 	# MVP-05A: storage is the newest child schema. A pre-v6 save must not carry
 	# the field (anti-smuggling, same rule cargo/food/energy use), and migrates
 	# by attaching an empty ledger to every existing storage building without
@@ -1958,8 +2440,14 @@ func deserialize(data: Variant) -> bool:
 			if not (entry[1] is Array):
 				return _reject("production['%s'] is not an array" % building_id)
 			var pair: Array = entry[1] as Array
-			if pair.size() != 2:
-				return _reject("production['%s'] must have two fields" % building_id)
+			if pair.size() not in [2, 3]:
+				return _reject("malformed production order for " + building_id)
+			var remaining := 0
+			if pair.size() == 3:
+				if not _is_integral_number(pair[2]) or pair[2] < 1 or pair[2] > 4 \
+						or building_record.get("state") != STATE_COMPLETE:
+					return _reject("invalid production quantity for " + building_id)
+				remaining = int(pair[2])
 			# The order flag is a real boolean in the payload. Accepting 0/1 here
 			# would let a hand-edited save switch production on with a value no
 			# writer in this file ever produces.
@@ -1978,7 +2466,7 @@ func deserialize(data: Variant) -> bool:
 			if bool(pair[0]) and str(building_record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
 				return _reject("blueprint '%s' cannot have a running order" % building_id)
 			decoded_production[building_id] = {"building": building_id,
-				"enabled": bool(pair[0]), "progress": minf(progress, required)}
+				"enabled": bool(pair[0]), "progress": minf(progress, required), "remaining": remaining}
 		# Same truncation rule as storage: every production building owns a row.
 		for building_id in decoded.keys():
 			var type_id: String = str((decoded[building_id] as Dictionary).get("type", ""))
@@ -1986,18 +2474,43 @@ func deserialize(data: Variant) -> bool:
 					and not seen_production.has(str(building_id)):
 				return _reject("production is missing building '%s'" % str(building_id))
 
+	var decoded_population = preload("res://scripts/world/population_roster.gd").new()
+	if not decoded_population.deserialize(payload.get("population", [])):
+		return _reject(decoded_population.last_error)
+	var decoded_threats = ThreatsScript.new()
+	if payload_version >= THREAT_SCHEMA_VERSION:
+		if not decoded_threats.deserialize(payload.get("frontier_threats"), decoded):
+			return _reject("invalid frontier threat ledger")
+	elif payload.has("frontier_threats"):
+		return _reject("legacy save contains frontier threats")
+	if out_of_order:
+		var ids := decoded.keys()
+		ids.sort_custom(func(a, b): return _id_number(str(a)) < _id_number(str(b)))
+		var ordered := {}
+		for id in ids:
+			ordered[id] = decoded[id]
+		decoded = ordered
 	next_building_id = next_id
 	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
 	_occupied = decoded_occupancy
+	_floors = decoded_floors
+	_roofs = decoded_roofs
 	_unlocked = decoded_unlocked
 	_progress = decoded_progress
 	_cargo = decoded_cargo
 	_food = decoded_food
 	_energy = decoded_energy
+	_health = decoded_health
+	_population = decoded_population
+	_health_requires_complete_roster = payload_version >= HEALTH_SCHEMA_VERSION
 	_storage = decoded_storage
 	_production = decoded_production
+	_underground = decoded_underground
+	_threats = decoded_threats
 	modified = false
+	building_changed.emit("", Vector2i.ZERO)
+	footprint_changed.emit([], false)
 	return true
 
 
@@ -2019,18 +2532,30 @@ func _unlocked_from_payload(payload: Dictionary, tech_id: String) -> bool:
 	return (unlocked as Array).has(tech_id)
 
 
-func _rebuild_occupancy() -> void:
-	_occupied = {}
-	for building_id in building_ids():
-		var record: Dictionary = _buildings[building_id] as Dictionary
-		var type_id: String = str(record.get("type", ""))
-		var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
-		for cell in BuildingTypesScript.footprint_cells(type_id, origin):
-			_occupied[_cell_key(cell)] = str(building_id)
-
-
-func _cell_key(tile: Vector2i) -> String:
-	return "%d,%d" % [tile.x, tile.y]
+## Called only after a successful placement gate or accepted demolition.
+## Observers always see a complete record/index pair, never a partial edit.
+func _set_footprint(building_id: String, occupied: bool) -> void:
+	var record: Dictionary = _buildings[building_id]
+	var origin := Vector2i(record.x, record.y)
+	var cells := BuildingTypesScript.footprint_cells(record.type, origin)
+	var layer := _occupied
+	if record.type == BuildingTypesScript.TYPE_WOOD_FLOOR:
+		layer = _floors
+	elif record.type == BuildingTypesScript.TYPE_WOOD_ROOF:
+		layer = _roofs
+	var uncovered := []
+	for tile in cells:
+		if occupied:
+			layer[tile] = building_id
+		else:
+			layer.erase(tile)
+			if not _occupied.has(tile) and not _floors.has(tile) and not _roofs.has(tile):
+				uncovered.append(tile)
+	if not occupied:
+		_buildings.erase(building_id)
+	building_changed.emit(building_id, origin)
+	if occupied or not uncovered.is_empty():
+		footprint_changed.emit(cells if occupied else uncovered, occupied)
 
 
 ## Parses "building:12" -> 12. Returns -1 for anything else, including

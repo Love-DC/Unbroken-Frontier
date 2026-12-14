@@ -7,32 +7,38 @@ extends Node2D
 ## never decides whether a building may be placed and has no idea what a building
 ## does. It only answers "what does this record look like on screen".
 ##
-## Sprites are authored at 4x tile resolution (64 px for a 1x1 asset) and drawn
+## Sprites are sampled from mipmapped sheets and drawn
 ## at exactly `footprint * TILE_SIZE`, so the world grid stays 16 px. Every
 ## sprite is painted first and the interaction-cell outline afterwards: the
 ## outline must stay readable on top of the texture, never underneath it.
 ##
-## Redraws only when the colony's placement signature changes, so an idle scene
-## does not repaint every frame.
+## The live colony notifies only on structural changes. Each occupied 8x8
+## block retains its own draw commands until a relevant edit or slot switch.
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 
 const TILE_SIZE: int = 16
 
-## Types with a live building implementation may paint. The texture is preloaded
-## so a missing or moved PNG fails loudly at parse time instead of rendering an
-## empty hole at runtime.
-const RESEARCH_BENCH_TEXTURE: Texture2D = preload("res://assets/art/buildings/research_bench.png")
-
-## MVP-03-A wired the two structural pieces into the table: they are placeable
-## now, so the view must paint them instead of reporting candidate art.
-const WOOD_WALL_TEXTURE: Texture2D = preload("res://assets/art/buildings/wood_wall.png")
-const WOOD_DOOR_TEXTURE: Texture2D = preload("res://assets/art/buildings/wood_door.png")
-
+const Timber = preload("res://scripts/world/timber_view.gd")
+const CONTACT = preload("res://assets/art/facilities/contact.tres")
 const TEXTURES: Dictionary = {
-	"research_bench": RESEARCH_BENCH_TEXTURE,
-	"wood_wall": WOOD_WALL_TEXTURE,
-	"wood_door": WOOD_DOOR_TEXTURE,
+	"wood_bed": preload("res://assets/art/facilities/wood_bed.tres"),
+	"wood_chair": preload("res://assets/art/facilities/wood_chair.tres"),
+	"wood_table": preload("res://assets/art/facilities/wood_table.tres"),
+	"wood_cookstove": preload("res://assets/art/facilities/wood_cookstove.tres"),
+	"wood_food_bin": preload("res://assets/art/facilities/wood_food_bin.tres"),
+	"power_conduit": preload("res://assets/art/facilities/power_conduit.tres"),
+	"basic_generator": preload("res://assets/art/facilities/basic_generator.tres"),
+	"underground_scanner": preload("res://assets/art/facilities/underground_scanner.tres"),
+	"deep_driller": preload("res://assets/art/facilities/deep_driller.tres"),
+	"wood_floor": preload("res://assets/art/facilities/wood_floor.tres"),
+	"wood_roof": preload("res://assets/art/facilities/wood_roof.tres"),
+	"research_bench": preload("res://assets/art/facilities/research_bench.tres"),
+	"wood_wall": preload("res://assets/art/facilities/wood_wall.tres"),
+	"wood_door": preload("res://assets/art/facilities/wood_door.tres"),
+	"wood_storehouse": preload("res://assets/art/facilities/wood_storehouse.tres"),
+	"wood_storage": preload("res://assets/art/facilities/wood_storage.tres"),
+	"wood_workshop": preload("res://assets/art/facilities/wood_workshop.tres"),
 }
 
 ## Imported and registered art that still has no building type, so painting it
@@ -43,10 +49,9 @@ const REGISTERED_NOT_PAINTED: Dictionary = {
 	"small_cabin": "res://assets/art/buildings/small_cabin.png",
 	"stone_furnace": "res://assets/art/buildings/stone_furnace.png",
 	"workshop": "res://assets/art/buildings/workshop.png",
-	"wood_floor": "res://assets/art/buildings/wood_floor.png",
 }
 
-const STATION_COLOR := Color(0.35, 0.85, 0.95)
+const STATION_COLOR := Color(0.65, 0.94, 0.98, 0.88)
 const MISSING_ART_COLOR := Color(0.55, 0.38, 0.22)
 ## A blueprint must read as "not built yet" from a single glance: the sprite is
 ## there but washed out, and the outline is dashed instead of solid.
@@ -56,55 +61,284 @@ const BLUEPRINT_DASH: float = 4.0
 
 var _colony: Object = null
 var _signature: String = ""
+## An origin owns the entire sprite, including any overhang into the next batch.
+## Godot culls each retained canvas independently. Station overlays are siblings
+## in front of all sprite batches, even when the station crosses a seam.
+const SIDE := 8
 
-## How many buildings the last _draw() painted. Test-facing only.
-var drawn_buildings: int = 0
+class Batch extends Node2D:
+	var records := {}
+	var markers: Node2D
+	var underlay: Node2D
+	var overlay: Node2D
+	var origins: Array = []
+	var paths: Array = []
+	var blueprints := 0
+	var sprites := 0
 
-## How many of those used a real sprite texture; the rest fell back to a
-## rectangle. Test-facing only, so a test can prove the art is actually used.
-var drawn_sprite_buildings: int = 0
 
-## How many of the painted records are still blueprints. Test-facing only: it lets
-## a test prove a placed blueprint did not paint as a finished building.
-var drawn_blueprints: int = 0
+## Only ids and join information persist outside the viewport. The one-batch
+## margin includes sprites and station outlines extending past their origin.
+var _region_ids := {}
+var _window := Rect2i()
+var _stream := false
+var _batches := {}
+var _timber := {}
+var _skin := Timber.new()
+var draw_calls := 0
 
-## Origins painted by the last _draw(), in draw order. Test-facing only: it lets a
-## test prove the view followed a slot switch even when the building ids match.
-var drawn_origins: Array = []
+## Only test probes aggregate these. No census on the normal frame path.
+var drawn_buildings: int:
+	get:
+		var count := 0
+		for batch in _batches.values():
+			count += batch.origins.size()
+		return count
 
-## Texture paths used by the last _draw(), in draw order. Test-facing only.
-var drawn_texture_paths: Array = []
+var drawn_sprite_buildings: int:
+	get:
+		var count := 0
+		for batch in _batches.values():
+			count += batch.sprites
+		return count
 
-## Number of _draw() calls so far. Test-facing only.
-var draw_calls: int = 0
+var drawn_blueprints: int:
+	get:
+		var count := 0
+		for batch in _batches.values():
+			count += batch.blueprints
+		return count
+
+var drawn_origins: Array:
+	get:
+		var result := []
+		for batch in _batches.values():
+			result.append_array(batch.origins)
+		return result
+
+var drawn_texture_paths: Array:
+	get:
+		var result := []
+		for batch in _batches.values():
+			result.append_array(batch.paths)
+		return result
 
 
 func _ready() -> void:
+	process_priority = 100
+	if _stream:
+		_follow_camera()
 	# 4x art downscaled to the 16 px grid: keep mipmaps so a zoomed-out colony does
 	# not shimmer, but sample nearest so the pixels stay hard-edged.
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 
 
 func set_colony(colony: Object) -> void:
-	# A slot switch replaces the whole ColonyState instance. Two saves can share the
-	# same ids, counter and count while placing the buildings somewhere else, so the
-	# instance identity has to invalidate the signature on its own.
 	if colony == _colony:
 		return
+	if _colony != null and _colony.has_signal("building_changed"):
+		_colony.disconnect("building_changed", _on_change)
 	_colony = colony
-	_signature = ""
-	queue_redraw()
+	var live := colony != null and colony.has_signal("building_changed")
+	if live:
+		colony.connect("building_changed", _on_change)
+	_stream = live
+	set_process(colony != null)
+	_signature = "" if live else _colony_signature()
+	_rebuild()
 
 
 func _process(_delta: float) -> void:
-	var next: String = _colony_signature()
+	# Preview sources without events retain snapshot compatibility.
+	if _stream:
+		_follow_camera()
+		return
+	if _colony == null:
+		return
+	var next := _colony_signature()
 	if next != _signature:
 		_signature = next
-		queue_redraw()
+		_rebuild()
 
 
-## The identity the view compares frame to frame. Exposed so a test can assert what
-## it has to be able to tell apart, instead of inferring it from pixels.
+func _discard(batch: Batch) -> void:
+	for layer in [batch.underlay, batch.overlay]:
+		if layer != null:
+			layer.hide()
+			layer.queue_free()
+	batch.hide()
+	batch.queue_free()
+	if batch.markers != null:
+		batch.markers.hide()
+		batch.markers.queue_free()
+
+
+func _rebuild() -> void:
+	for batch in _batches.values():
+		_discard(batch)
+	_batches.clear()
+	_region_ids.clear()
+	_timber.clear()
+	_skin.clear()
+	_window = _camera_window() if _stream and is_inside_tree() else Rect2i()
+	if _colony == null:
+		return
+	for id in _colony.building_ids():
+		var record: Dictionary = _colony.get_building(id)
+		if not record.is_empty():
+			_index_change(id, Vector2i(record.x, record.y), record, true)
+
+
+func _on_change(id: String, origin: Vector2i) -> void:
+	if id.is_empty():
+		_rebuild()
+	else:
+		_index_change(id, origin, _colony.get_building(id))
+
+
+func _key(tile: Vector2i) -> Vector2i:
+	return Vector2i(floori(float(tile.x) / SIDE), floori(float(tile.y) / SIDE))
+
+
+func _camera_window() -> Rect2i:
+	var bounds := get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+	var first := Vector2i((bounds.position / (TILE_SIZE * SIDE)).floor())
+	var end := Vector2i((bounds.end / (TILE_SIZE * SIDE)).ceil())
+	return Rect2i(first, end - first).grow(1)
+
+
+func _follow_camera() -> void:
+	var next := _camera_window()
+	if next == _window:
+		return
+	_window = next
+	for key in _batches.keys():
+		if not next.has_point(key):
+			_discard(_batches[key])
+			_batches.erase(key)
+	# Bound work by the smaller of occupied regions and viewport area.
+	if _region_ids.size() < next.get_area():
+		for key in _region_ids:
+			if next.has_point(key):
+				_enter_region(key)
+	else:
+		for y in range(next.position.y, next.end.y):
+			for x in range(next.position.x, next.end.x):
+				_enter_region(Vector2i(x, y))
+
+
+func _enter_region(key: Vector2i) -> void:
+	if _batches.has(key) or not _region_ids.has(key):
+		return
+	for id in _region_ids[key]:
+		var record: Dictionary = _colony.get_building(id)
+		_update(id, Vector2i(record.x, record.y), record)
+
+
+func _index_change(id: String, origin: Vector2i, record: Dictionary, rebuilding := false) -> void:
+	var key := _key(origin)
+	if _stream:
+		if record.is_empty():
+			if _region_ids.has(key):
+				_region_ids[key].erase(id)
+				if _region_ids[key].is_empty():
+					_region_ids.erase(key)
+		else:
+			if not _region_ids.has(key):
+				_region_ids[key] = []
+			if rebuilding or not _region_ids[key].has(id):
+				_region_ids[key].append(id)
+	var complete: bool = record.get("state", "") == "complete"
+	var type_id := str(record.get("type", ""))
+	var joins := complete and type_id in ["wood_wall", "wood_door"]
+	# A floor or roof on the same cell must never replace an existing wall join.
+	if type_id in ["wood_floor", "wood_roof"] or (record.is_empty() and _timber.has(origin) and not _colony.building_at_tile(origin).is_empty()):
+		if not _stream or _window.has_point(key):
+			_update(id, origin, record)
+		return
+	var door_change := _skin.doors.has(origin) or (complete and type_id == "wood_door")
+	if complete and type_id == "wood_door":
+		_skin.doors[origin] = true
+	elif door_change:
+		_skin.erase(origin)
+	if door_change and not rebuilding:
+		# A pair can form or split up to two cells away, including L junctions.
+		for x in range(-2, 3):
+			for y in range(-2 + absi(x), 3 - absi(x)):
+				var tile := origin + Vector2i(x, y)
+				if _skin.doors.has(tile):
+					_redraw_door(tile)
+	if joins != _timber.has(origin):
+		if joins:
+			_timber[origin] = true
+		else:
+			_timber.erase(origin)
+		# A fresh batch already has its first draw pending.
+		if not rebuilding:
+			for offset in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var neighbour: Vector2i = origin + offset
+				var other := _key(neighbour)
+				if other != key and _timber.has(neighbour) and _batches.has(other):
+					_batches[other].queue_redraw()
+	if not _stream or _window.has_point(key):
+		_update(id, origin, record)
+
+
+func _update(id: String, origin: Vector2i, record: Dictionary) -> void:
+	var key := _key(origin)
+	var batch: Batch = _batches.get(key)
+	if batch == null:
+		if record.is_empty():
+			return
+		batch = Batch.new()
+		batch.show_behind_parent = true
+		batch.draw.connect(_paint_batch.bind(batch))
+		add_child(batch)
+		_batches[key] = batch
+	if record.is_empty():
+		batch.records.erase(id)
+		if batch.records.is_empty():
+			_batches.erase(key)
+			_discard(batch)
+			return
+	else:
+		var complete: bool = record.get("state", "") == "complete"
+		var type_id := str(record.get("type", ""))
+		batch.records[id] = {"type": type_id, "origin": origin, "complete": complete}
+		# Sibling canvases order layers even when a 2x1 bench straddles batches.
+		if type_id == "wood_floor" and batch.underlay == null:
+			batch.underlay = Node2D.new()
+			batch.underlay.show_behind_parent = true
+			batch.underlay.draw.connect(_paint_layer.bind(batch, batch.underlay, type_id))
+			add_child(batch.underlay)
+			move_child(batch.underlay, 0)
+		if type_id == "wood_roof" and batch.overlay == null:
+			batch.overlay = Node2D.new()
+			batch.overlay.draw.connect(_paint_layer.bind(batch, batch.overlay, type_id))
+			add_child(batch.overlay)
+		if complete and batch.markers == null and BuildingTypesScript.has_interaction_marker(type_id):
+			batch.markers = Node2D.new()
+			batch.markers.draw.connect(_paint_markers.bind(batch))
+			add_child(batch.markers)
+	batch.queue_redraw()
+	for layer in [batch.underlay, batch.overlay]:
+		if layer != null:
+			layer.queue_redraw()
+	if batch.markers != null:
+		batch.markers.queue_redraw()
+
+
+func redraw_all() -> void:
+	for batch in _batches.values():
+		batch.queue_redraw()
+		for layer in [batch.underlay, batch.overlay]:
+			if layer != null:
+				layer.queue_redraw()
+		if batch.markers != null:
+			batch.markers.queue_redraw()
+
+
+## Structural snapshot for tests and non-signalling preview sources.
 func signature() -> String:
 	return _colony_signature()
 
@@ -161,71 +395,98 @@ func building_rect(type_id: String, origin: Vector2i) -> Rect2:
 	return Rect2(origin.x * TILE_SIZE, origin.y * TILE_SIZE, size.x * TILE_SIZE, size.y * TILE_SIZE)
 
 
-func _draw() -> void:
-	# Reset before anything else: these describe this frame, not the node's history.
-	drawn_buildings = 0
-	drawn_sprite_buildings = 0
-	drawn_blueprints = 0
-	drawn_origins.clear()
-	drawn_texture_paths.clear()
+func _paint_batch(batch: Batch) -> void:
 	draw_calls += 1
-	if _colony == null:
-		return
+	batch.origins.clear()
+	batch.paths.clear()
+	batch.blueprints = 0
+	batch.sprites = 0
+	for frame in batch.records.values():
+		if frame.type in ["wood_floor", "wood_roof"]:
+			batch.origins.append(frame.origin)
+			batch.paths.append(texture_path_for(frame.type))
+			batch.sprites += 1
+			if not frame.complete:
+				batch.blueprints += 1
+		else:
+			_draw_building(batch, frame.type, frame.origin, not frame.complete)
 
-	var frames: Array = []
-	for building_id in _colony.call("building_ids"):
-		var record: Dictionary = _colony.call("get_building", str(building_id))
-		if record.is_empty():
+
+func _paint_layer(batch: Batch, canvas: Node2D, type_id: String) -> void:
+	for frame in batch.records.values():
+		if frame.type != type_id:
 			continue
-		frames.append({
-			"id": str(building_id),
-			"type": str(record.get("type", "")),
-			"origin": Vector2i(int(record.get("x", 0)), int(record.get("y", 0))),
-			"state": str(record.get("state", "")),
-		})
+		var rect := building_rect(type_id, frame.origin)
+		# Roof coverage stays translucent so furniture and workers remain legible.
+		var roof := type_id == "wood_roof"
+		var tint := Color(0.65, 0.83, 1.0, 0.20) if roof else Color(0.85, 0.81, 0.77)
+		canvas.draw_texture_rect(texture_for(type_id), rect, false, tint if frame.complete else BLUEPRINT_TINT)
+		if roof:
+			canvas.draw_rect(rect.grow(-1.0), Color("99d2eb72"), false, 0.65)
+		if not frame.complete:
+			canvas.draw_rect(rect, Color("18344b65"))
+			_draw_dashed_rect(canvas, rect.grow(-1.0), BLUEPRINT_COLOR)
 
-	# Pass 1: every sprite. Pass 2: every interaction outline. Splitting the passes
-	# keeps a sprite from covering a neighbouring building's marker.
-	for frame in frames:
-		_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]))
-	for frame in frames:
-		# Only a FUNCTION building has a station: you cannot research at a
-		# foundation, and a finished wall is not a workstation either. Drawing the
-		# outline for every completed record put a cyan box around walls.
-		if str(frame["state"]) != "complete":
+
+func _paint_markers(batch: Batch) -> void:
+	var corners := PackedVector2Array()
+	for id in batch.records:
+		var frame: Dictionary = batch.records[id]
+		if not frame.complete or not BuildingTypesScript.has_interaction_marker(frame.type):
 			continue
-		if BuildingTypesScript.category(str(frame["type"])) != BuildingTypesScript.CATEGORY_FUNCTION:
-			continue
-		var station: Vector2i = _colony.call("building_interact_tile", str(frame["id"]))
-		draw_rect(
-			Rect2(station.x * TILE_SIZE + 2, station.y * TILE_SIZE + 2, TILE_SIZE - 4, TILE_SIZE - 4),
-			STATION_COLOR, false, 1.5
-		)
+		var station: Vector2i = _colony.building_interact_tile(id)
+		var p := Vector2(station * TILE_SIZE)
+		for dir in [Vector2(1,1), Vector2(-1,1), Vector2(1,-1), Vector2(-1,-1)]:
+			var start: Vector2 = p + Vector2(8,8) - dir * 5.5
+			corners.append(start)
+			corners.append(start + Vector2(dir.x * 3., 0.))
+			corners.append(start)
+			corners.append(start + Vector2(0., dir.y * 3.))
+	if not corners.is_empty():
+		batch.markers.draw_multiline(corners, Color(.04,.09,.10,.54), 1.6)
+		batch.markers.draw_multiline(corners, STATION_COLOR, 1.)
 
 
-func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
+func animate_doors(workers: Array, delta: float) -> void:
+	for tile in _skin.advance(workers, delta, _timber):
+		_redraw_door(tile)
+
+
+func _redraw_door(tile: Vector2i) -> void:
+	var batch: Batch = _batches.get(_key(tile))
+	if batch != null:
+		batch.queue_redraw()
+
+
+func _draw_building(batch: Batch, type_id: String, origin: Vector2i, is_blueprint: bool) -> void:
 	var rect: Rect2 = building_rect(type_id, origin)
-	var is_blueprint: bool = state != "complete"
 	var tex: Texture2D = texture_for(type_id)
 	if tex != null:
-		draw_texture_rect(tex, rect, false, BLUEPRINT_TINT if is_blueprint else Color.WHITE)
-		drawn_sprite_buildings += 1
-		drawn_texture_paths.append(tex.resource_path)
+		if _timber.has(origin):
+			if type_id == "wood_door":
+				_skin.draw_door(batch, origin, _timber)
+			else:
+				_skin.draw_wall(batch, origin, _timber)
+		else:
+			if not is_blueprint:
+				batch.draw_texture_rect(CONTACT, Rect2(rect.position + Vector2(0, rect.size.y - 7), Vector2(rect.size.x, 7)), false)
+			batch.draw_texture_rect(tex, rect, false, BLUEPRINT_TINT if is_blueprint else Color.WHITE)
+		batch.sprites += 1
+		batch.paths.append(tex.resource_path)
 	else:
 		# A type without art still shows its footprint, so a data-driven placement
 		# mistake stays visible instead of silently invisible.
-		draw_rect(rect, MISSING_ART_COLOR, true)
-		drawn_texture_paths.append("")
+		batch.draw_rect(rect, MISSING_ART_COLOR, true)
+		batch.paths.append("")
 	if is_blueprint:
-		drawn_blueprints += 1
-		_draw_dashed_rect(rect.grow(-1.0), BLUEPRINT_COLOR)
-	drawn_buildings += 1
-	drawn_origins.append(origin)
+		batch.blueprints += 1
+		_draw_dashed_rect(batch, rect.grow(-1.0), BLUEPRINT_COLOR)
+	batch.origins.append(origin)
 
 
 ## Dashes instead of a solid line: a blueprint and a finished building can share
 ## a sprite, so the outline carries the difference at a glance.
-func _draw_dashed_rect(rect: Rect2, color: Color) -> void:
+func _draw_dashed_rect(batch: Node2D, rect: Rect2, color: Color) -> void:
 	var corners: Array[Vector2] = [
 		rect.position,
 		Vector2(rect.end.x, rect.position.y),
@@ -233,10 +494,10 @@ func _draw_dashed_rect(rect: Rect2, color: Color) -> void:
 		Vector2(rect.position.x, rect.end.y),
 	]
 	for i in 4:
-		_draw_dashed_line(corners[i], corners[(i + 1) % 4], color)
+		_draw_dashed_line(batch, corners[i], corners[(i + 1) % 4], color)
 
 
-func _draw_dashed_line(from: Vector2, to: Vector2, color: Color) -> void:
+func _draw_dashed_line(batch: Node2D, from: Vector2, to: Vector2, color: Color) -> void:
 	var total: float = from.distance_to(to)
 	if total <= 0.0:
 		return
@@ -244,5 +505,5 @@ func _draw_dashed_line(from: Vector2, to: Vector2, color: Color) -> void:
 	var travelled: float = 0.0
 	while travelled < total:
 		var seg: float = minf(BLUEPRINT_DASH, total - travelled)
-		draw_line(from + dir * travelled, from + dir * (travelled + seg), color, 1.0)
+		batch.draw_line(from + dir * travelled, from + dir * (travelled + seg), color, 1.0)
 		travelled += BLUEPRINT_DASH * 2.0

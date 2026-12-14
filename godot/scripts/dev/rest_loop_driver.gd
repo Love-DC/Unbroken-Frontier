@@ -129,6 +129,7 @@ func _run_full() -> void:
 	await _test_energy_ledger_bounds()
 	await _test_awake_drain()
 	await _test_rest_restore()
+	_test_bed_rest()
 	await _test_interrupt_auto_work()
 	await _test_two_resters()
 	await _test_resume_work()
@@ -260,6 +261,36 @@ func _test_rest_restore() -> void:
 		_resting(_id0()) and after > RestConfigScript.REST_START_THRESHOLD \
 			and after < RestConfigScript.REST_END_THRESHOLD,
 		"energy=%.2f resting=%s" % [after, str(_resting(_id0()))])
+
+
+## Real controller + finished building; no test-only rest implementation.
+func _test_bed_rest() -> void:
+	_reset_world()
+	var placed: Dictionary = _controller.call("place_building", "wood_bed", HOME_A)
+	_check("bed_fixture_placed", bool(placed.get("ok", false)), str(placed))
+	if not bool(placed.get("ok", false)):
+		return
+	var id: String = str(placed.get("id", ""))
+	_controller.call("debug_set_energy", _id0(), 24.0)
+	_advance(1, 0.5)
+	_check("completed_bed_rest", _resting(_id0()) and bool((_controller.call("energy_state", _id0()) as Dictionary).get("in_bed", false)), _state_line(_id0()))
+	var before: float = _energy(_id0())
+	_advance(1, 3600.0)
+	_check("bed_rest_restores_45_per_hour", absf(_energy(_id0()) - before - 45.0) < 0.01, _state_line(_id0()))
+	_reset_world()
+	_controller.call("teleport_colonist", 0, _tile_center(ORE))
+	_controller.call("debug_set_energy", _id0(), 24.0)
+	_controller.call("debug_set_energy", _id1(), 24.0)
+	_advance(1, 0.5)
+	_check("tired_colonist_walks_to_bed", str(_node(0).get("work_source")) == "rest_travel", _state_line(_id0()))
+	_check("second_colonist_falls_back_to_ground", _resting(_id1()) and not bool((_controller.call("energy_state", _id1()) as Dictionary).get("in_bed", false)), _state_line(_id1()))
+	var reached: bool = _advance_until(func() -> bool:
+		return _resting(_id0()) and bool((_controller.call("energy_state", _id0()) as Dictionary).get("in_bed", false)), 100, 0.5)
+	_check("bed_trip_reaches_sleeping_tile", reached, _state_line(_id0()))
+	_check("bed_can_be_demolished", bool(_controller.call("demolish_building", id)), id)
+	before = _energy(_id0())
+	_advance(1, 60.0)
+	_check("destroyed_bed_rest_returns_to_ground_rate", absf(_energy(_id0()) - before - 0.5) < 0.01, _state_line(_id0()))
 
 
 ## Low energy must stop ordinary automatic work, release the reservation and
@@ -486,7 +517,7 @@ func _test_migration() -> void:
 	var colony: Object = _controller.call("colony_object")
 	var ids: Array = _controller.call("colonist_ids")
 	var payload: Dictionary = (colony.call("serialize") as Dictionary).duplicate(true)
-	_check("current_payload_is_v5", int(payload.get("schema_version", 0)) == ColonyStateScript.SCHEMA_VERSION \
+	_check("current_payload_is_current", int(payload.get("schema_version", 0)) == ColonyStateScript.SCHEMA_VERSION \
 		and (payload.get("energy") is Dictionary),
 		"schema=%s" % str(payload.get("schema_version", "?")))
 
@@ -495,6 +526,9 @@ func _test_migration() -> void:
 	v4.erase("energy")
 	v4.erase("storage")
 	v4.erase("production")
+	v4.erase("health")
+	v4.erase("scanner_states")
+	v4.erase("frontier_threats")
 	var migrated: Object = ColonyStateScript.new()
 	_check("v4_payload_decodes", bool(migrated.call("deserialize", v4)),
 		str(migrated.get("last_error")))
@@ -551,6 +585,9 @@ func _minimal_payload(version: int) -> Dictionary:
 	payload.erase("energy")
 	payload.erase("storage")
 	payload.erase("production")
+	payload.erase("health")
+	payload.erase("scanner_states")
+	payload.erase("frontier_threats")
 	if version < ColonyStateScript.CARGO_SCHEMA_VERSION:
 		payload.erase("cargo")
 	return payload
@@ -808,6 +845,9 @@ func _write_fixtures() -> void:
 	legacy_colony.erase("energy")
 	legacy_colony.erase("storage")
 	legacy_colony.erase("production")
+	legacy_colony.erase("health")
+	legacy_colony.erase("scanner_states")
+	legacy_colony.erase("frontier_threats")
 	legacy["colony_state"] = legacy_colony
 	written = _write_raw_slot(SLOT_LEGACY, legacy) and written
 	var broken: Dictionary = source.duplicate(true)

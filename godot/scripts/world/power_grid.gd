@@ -31,41 +31,80 @@ static func evaluate_colony(colony: Object) -> Dictionary:
 
 
 ## Pure-data entry point. Production passes ColonyState building records. Optional
-## power/footprint overrides let the automated suite test consumer loads before
-## the scanner and drill behaviours become placeable in later stages.
+## power/footprint overrides let tests exercise exact component layouts without
+## coupling the evaluator to world nodes or rendering state.
 static func evaluate_records(records: Array) -> Dictionary:
 	var tile_owner: Dictionary = {}
 	var metadata_by_id: Dictionary = {}
-	var cells_by_id: Dictionary = {}
-	var ids: Array[String] = []
+	var seen_building_ids: Dictionary = {}
 
 	for raw_record in records:
 		if not (raw_record is Dictionary):
 			return _empty_result("building record is not an object")
 		var record: Dictionary = raw_record as Dictionary
+
+		# Validate identity before any lifecycle filtering. A blueprint still owns
+		# a stable building id and must not let a duplicate id pass unnoticed.
+		if typeof(record.get("id")) != TYPE_STRING or typeof(record.get("type")) != TYPE_STRING:
+			return _empty_result("building id and type must be strings")
 		var building_id: String = str(record.get("id", ""))
 		var type_id: String = str(record.get("type", ""))
-		if building_id == "" or metadata_by_id.has(building_id):
+		if building_id == "" or seen_building_ids.has(building_id):
 			return _empty_result("missing or duplicate building id '%s'" % building_id)
+		seen_building_ids[building_id] = true
 		if not BuildingTypesScript.is_known(type_id):
 			return _empty_result("unknown building type '%s'" % type_id)
+		if record.has("state"):
+			if typeof(record["state"]) != TYPE_STRING:
+				return _empty_result("building state must be a string for '%s'" % building_id)
+			var state_id: String = record["state"]
+			if state_id != "complete" and state_id != "blueprint":
+				return _empty_result("unknown building state '%s' for '%s'" % [state_id, building_id])
 
-		var supply: int = int(record.get("power_supply", BuildingTypesScript.power_supply(type_id)))
-		var demand: int = int(record.get("power_demand", BuildingTypesScript.power_demand(type_id)))
-		var conduit: bool = bool(record.get("conduit", BuildingTypesScript.is_power_conduit(type_id)))
+		# Building coordinates are world-tile integers. Missing or coercible values
+		# must fail closed rather than silently becoming tile (0, 0).
+		if not record.has("x") or not record.has("y"):
+			return _empty_result("missing building coordinates for '%s'" % building_id)
+		if typeof(record["x"]) != TYPE_INT or typeof(record["y"]) != TYPE_INT:
+			return _empty_result("building coordinates must be integers for '%s'" % building_id)
+
+		# Validate optional metadata before using defaults. GDScript evaluates
+		# Dictionary.get() defaults eagerly, so resolve each field explicitly.
+		if record.has("power_supply") and typeof(record["power_supply"]) != TYPE_INT:
+			return _empty_result("power supply must be an integer for '%s'" % building_id)
+		if record.has("power_demand") and typeof(record["power_demand"]) != TYPE_INT:
+			return _empty_result("power demand must be an integer for '%s'" % building_id)
+		if record.has("conduit") and typeof(record["conduit"]) != TYPE_BOOL:
+			return _empty_result("conduit flag must be boolean for '%s'" % building_id)
+		var supply: int = int(record["power_supply"]) if record.has("power_supply") else BuildingTypesScript.power_supply(type_id)
+		var demand: int = int(record["power_demand"]) if record.has("power_demand") else BuildingTypesScript.power_demand(type_id)
+		var conduit: bool = bool(record["conduit"]) if record.has("conduit") else BuildingTypesScript.is_power_conduit(type_id)
 		if supply < 0 or demand < 0:
 			return _empty_result("negative power value on '%s'" % building_id)
-		if not conduit and supply == 0 and demand == 0:
-			continue
 
-		var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
-		var footprint := BuildingTypesScript.footprint(type_id)
-		if record.has("footprint_width") and record.has("footprint_height"):
-			footprint = Vector2i(int(record.get("footprint_width")), int(record.get("footprint_height")))
+		# Footprint overrides are an atomic pair; reject partial or non-integer
+		# values before constructing a Vector2i.
+		var has_footprint_width: bool = record.has("footprint_width")
+		var has_footprint_height: bool = record.has("footprint_height")
+		if has_footprint_width != has_footprint_height:
+			return _empty_result("incomplete power footprint override for '%s'" % building_id)
+		var footprint: Vector2i = BuildingTypesScript.footprint(type_id)
+		if has_footprint_width:
+			if typeof(record["footprint_width"]) != TYPE_INT or typeof(record["footprint_height"]) != TYPE_INT:
+				return _empty_result("power footprint dimensions must be integers for '%s'" % building_id)
+			footprint = Vector2i(int(record["footprint_width"]), int(record["footprint_height"]))
 		if footprint.x <= 0 or footprint.y <= 0:
 			return _empty_result("invalid power footprint for '%s'" % building_id)
 
-		var cells: Array[Vector2i] = []
+		# Blueprints do not have a live electrical footprint. Their identity and
+		# all supplied metadata were validated above before filtering.
+		if record.get("state", "complete") == "blueprint":
+			continue
+
+		if not conduit and supply == 0 and demand == 0:
+			continue
+
+		var origin := Vector2i(int(record["x"]), int(record["y"]))
 		for dy in footprint.y:
 			for dx in footprint.x:
 				var tile := Vector2i(origin.x + dx, origin.y + dy)
@@ -73,20 +112,17 @@ static func evaluate_records(records: Array) -> Dictionary:
 				if tile_owner.has(key):
 					return _empty_result("power footprints overlap at (%d,%d)" % [tile.x, tile.y])
 				tile_owner[key] = building_id
-				cells.append(tile)
-		cells_by_id[building_id] = cells
 		metadata_by_id[building_id] = {
 			"type": type_id,
 			"supply": supply,
 			"demand": demand,
 			"conduit": conduit,
 		}
-		ids.append(building_id)
 
-	ids.sort()
 	var visited: Dictionary = {}
 	var building_component: Dictionary = {}
 	var powered: Dictionary = {}
+	var power_by_building: Dictionary = {}
 	var components: Array = []
 	var total_supply: int = 0
 	var total_demand: int = 0
@@ -136,6 +172,16 @@ static func evaluate_records(records: Array) -> Dictionary:
 			building_component[id] = component_index
 			var meta: Dictionary = metadata_by_id[id]
 			var load: int = int(meta.get("demand", 0))
+			var supply: int = int(meta.get("supply", 0))
+			power_by_building[id] = {
+				"supply": supply,
+				"demand": load,
+				"conduit": bool(meta.get("conduit", false)),
+				"connected": component_supply > 0,
+				"powered": load > 0 and enough,
+				"component_supply": component_supply,
+				"component_demand": component_demand,
+			}
 			if load > 0:
 				powered[id] = enough
 				if enough:
@@ -159,6 +205,7 @@ static func evaluate_records(records: Array) -> Dictionary:
 		"component_count": components.size(),
 		"building_component": building_component,
 		"powered": powered,
+		"power_by_building": power_by_building,
 		"total_supply": total_supply,
 		"total_demand": total_demand,
 		"powered_devices": powered_count,
@@ -181,6 +228,7 @@ static func _empty_result(error: String) -> Dictionary:
 		"component_count": 0,
 		"building_component": {},
 		"powered": {},
+		"power_by_building": {},
 		"total_supply": 0,
 		"total_demand": 0,
 		"powered_devices": 0,

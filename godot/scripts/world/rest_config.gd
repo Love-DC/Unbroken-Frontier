@@ -21,6 +21,10 @@ const DRAIN_PER_SIMULATED_SECOND: float = DRAIN_PER_SIMULATED_HOUR / 3600.0
 ## 30 points per simulated hour == 30 / 3600 per simulated second.
 const RESTORE_PER_SIMULATED_HOUR: float = 30.0
 const RESTORE_PER_SIMULATED_SECOND: float = RESTORE_PER_SIMULATED_HOUR / 3600.0
+## Prototype: a completed bed restores energy 50% faster than ground rest.
+const BED_RESTORE_MULTIPLIER: float = 1.5
+const BED_SEARCH_RADIUS: int = 18
+const BED_PATH_ATTEMPTS: int = 4
 
 ## At or below this value a colonist interrupts ordinary work and rests where
 ## it stands.

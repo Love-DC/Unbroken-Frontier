@@ -20,12 +20,23 @@ const CATEGORY_LABELS: Dictionary = {
 }
 
 const TYPE_LABELS: Dictionary = {
+	"wood_bed": "Wood Bed",
+	"wood_chair": "Wood Chair",
+	"wood_table": "Wood Table",
+	"wood_cookstove": "Cooking Stove",
+	"wood_food_bin": "Food Bin",
 	"wood_wall": "Wood Wall",
+	"wood_floor": "Wood Floor",
+	"wood_roof": "Wood Roof",
 	"wood_door": "Wood Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
 	"wood_storehouse": "Wood Storehouse",
 	"wood_workshop": "Wood Workshop",
+	"basic_generator": "Basic Generator",
+	"power_conduit": "Power Conduit",
+	"underground_scanner": "Underground Scanner",
+	"deep_driller": "Deep Driller",
 }
 
 ## Fallback for a type that has no label yet: the raw id, so a data-only addition
@@ -72,6 +83,8 @@ static func entries(category_id: String) -> Array:
 ## exact so a test can assert the number the player reads is the number the
 ## blueprint will demand.
 static func cost_text(type_id: String) -> String:
+	if BuildingTypesScript.is_prototype_free(type_id):
+		return PlayerTextScript._t(BuildingTypesScript.prototype_free_label(type_id))
 	var bill: Dictionary = BuildingTypesScript.build_materials(type_id)
 	var item_ids: Array = bill.keys()
 	item_ids.sort()

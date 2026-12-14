@@ -39,7 +39,7 @@ const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 
 ## A tile inside the initially resident chunk that no colonist can see: it is
 ## the "pile the player has not discovered yet" subject.
-const HIDDEN_TILE := Vector2i(20, 20)
+const HIDDEN_TILE := Vector2i(30, 30)
 ## Trees only grow on forest terrain, so the search radius has to leave the
 ## grass the colony starts on.
 const TREE_SEARCH_RADIUS: int = 72
@@ -478,7 +478,7 @@ func _check_colonist_figure(world: Node) -> void:
 		return
 	var visual: Dictionary = colonist.call("visual_state")
 	_check("colonist_uses_sprite", bool(visual.get("has_sprite", false)), str(visual))
-	_check("colonist_sprite_has_four_frames", int(visual.get("frames", 0)) == 4,
+	_check("colonist_sprite_has_two_pose_rows", int(visual.get("frames", 0)) == 2 * ColonistArtScript.FRAMES,
 		"%d frames" % int(visual.get("frames", 0)))
 	_check("colonist_not_placeholder_polygon",
 		not bool(visual.get("placeholder_polygon", true)), "octagon retired")

@@ -63,6 +63,8 @@ func _mode_signature() -> String:
 	var view: Dictionary = _mode.call("preview")
 	if not bool(view.get("active", false)):
 		return "closed"
+	if bool(view.get("dragging", false)):
+		return "%s|%s|%s" % [str(view.get("type_id", "")), str(view.get("cells", [])), str(view.get("allowed_cells", []))]
 	return "%s|%d,%d|%s|%s" % [
 		str(view.get("type_id", "")),
 		int((view.get("origin") as Vector2i).x),
@@ -103,6 +105,16 @@ func _draw() -> void:
 	drawn_cells = cells.size()
 	drawn_origin = origin
 	drawn_type_id = type_id
+
+	if bool(view.get("dragging", false)):
+		var allowed: Array = view.get("allowed_cells", [])
+		for cell in cells:
+			var tile: Vector2i = cell
+			var color: Color = VALID_COLOR if allowed.has(tile) else INVALID_COLOR
+			var cell_rect := Rect2(tile.x * TILE_SIZE, tile.y * TILE_SIZE, TILE_SIZE, TILE_SIZE)
+			draw_rect(cell_rect, Color(color, 0.20))
+			draw_rect(cell_rect, color, false, 1.5)
+		return
 
 	# Ghost sprite first, outline second: the frame has to stay readable on top
 	# of its own texture.

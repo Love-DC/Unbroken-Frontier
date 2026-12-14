@@ -91,6 +91,7 @@ func _run_full() -> void:
 				str(DisplayServer.screen_get_size()), str(DisplayServer.window_get_size())])
 	_run_scene_checks()
 	_run_wording_checks()
+	_run_food_inspection_checks()
 	await _run_hud_checks()
 
 	_report["ok"] = _all_checks_ok()
@@ -133,6 +134,22 @@ func _run_scene_checks() -> void:
 
 ## The wording table, checked as data. Every one of these strings is something
 ## the controller really produces somewhere in the tree.
+func _run_food_inspection_checks() -> void:
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	var bin: Dictionary = {"kind": "building", "type": "wood_food_bin", "state": "complete", "visible": true, "storage": {"stored": 5, "capacity": 20, "free": 15, "items": {"food.berry": 3, "food.meal": 2}}}
+	var bin_text: String = PlayerTextScript.inspection_lines(bin)
+	_check("food_inspection_local_contents", bin_text.contains("5/20 stored  15 free") and bin_text.contains("3 berries") and bin_text.contains("2 meal"), bin_text)
+	bin["storage"]["items"] = {}
+	_check("food_inspection_empty_bin", PlayerTextScript.inspection_lines(bin).contains("Empty storage"), str(bin))
+	var stove: Dictionary = {"kind": "building", "type": "wood_cookstove", "state": "complete", "visible": true, "production": {"status": "waiting for input", "input_item": "food.berry", "input_count": 1, "output_item": "food.meal", "output_count": 1}}
+	var stove_text: String = PlayerTextScript.inspection_lines(stove)
+	_check("food_inspection_recipe_and_wait", stove_text.contains("Recipe: 1 berries -> 1 meal") and stove_text.contains("waiting for berries"), stove_text)
+	stove["production"]["status"] = "order off"
+	_check("food_inspection_order_off", PlayerTextScript.inspection_lines(stove).contains("Production: order off"), str(stove))
+	stove["visible"] = false
+	_check("food_inspection_no_hidden_recipe", not PlayerTextScript.inspection_lines(stove).contains("Recipe:"), str(stove))
+
+
 func _run_wording_checks() -> void:
 	# The HUD applies the saved/system language when it becomes ready, so this
 	# English wording table has to be pinned right before it is read.
@@ -402,6 +419,12 @@ func _run_hud_checks() -> void:
 			and str(_hud.call("visible_text")).contains("Colonist0")
 			and str(_hud.call("visible_text")).contains("Colonist1"),
 		"dynamic rows come from the current work report")
+	var summary := (_hud.get_node("ColonyLine") as Control).get_global_rect()
+	var tools := (_hud.get_node("ManagementToolbar") as Control).get_global_rect()
+	var people := (_hud.get_node("ColonistStripPanel") as Control).get_global_rect()
+	_check("hud_summary_toolbar_strip_order",
+		summary.end.y <= tools.position.y and tools.end.y <= people.position.y,
+		"summary=%s toolbar=%s strip=%s" % [summary, tools, people])
 	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
 	var speed_one_rect: Rect2 = _hud.call("time_control_button_rect", "1x")
 	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")
@@ -493,6 +516,38 @@ func _run_hud_checks() -> void:
 				and bool((_hud.get_node("ColonistStripPanel") as Control).visible),
 			"the selected colonist remains visible in the strip without left-column overlap")
 		_hud.call("refresh_now")
+		await _wait_frames(3)
+		var category_button: Button = _hud.get_node_or_null("ArchitectPanel/Scroll/Choices/Categories/Category_function") as Button
+		_check("hud_architect_has_clickable_category", category_button != null and category_button.is_visible_in_tree(), "Function category")
+		if category_button != null:
+			var before_zoom: float = float(_controller.call("camera_zoom"))
+			await _wheel_at(category_button.get_global_rect().get_center(), MOUSE_BUTTON_WHEEL_UP)
+			_check("hud_architect_wheel_does_not_zoom_world",
+				is_equal_approx(float(_controller.call("camera_zoom")), before_zoom), "Architect owns mouse wheel")
+			await _click_at(category_button.get_global_rect().get_center())
+			var category_status: Dictionary = _controller.call("architect_status") as Dictionary
+			_check("hud_architect_mouse_changes_category",
+				str(category_status.get("category", "")) == "function" and str(category_status.get("state", "")) == "menu", str(category_status))
+			await _wait_frames(3)
+			var workshop_button: Button = _hud.get_node_or_null("ArchitectPanel/Scroll/Choices/Building_wood_workshop") as Button
+			_check("hud_architect_has_clickable_building", workshop_button != null and workshop_button.is_visible_in_tree(), "Wood Workshop")
+			if workshop_button != null:
+				var scroll: ScrollContainer = _hud.get_node("ArchitectPanel/Scroll") as ScrollContainer
+				scroll.ensure_control_visible(workshop_button)
+				await _wait_frames(3)
+				_check("hud_architect_bottom_row_is_inside_scroll_view",
+					scroll.get_global_rect().has_point(workshop_button.get_global_rect().get_center()),
+					"last building remains reachable in the bounded menu")
+				var before_blueprints: Array = _controller.call("blueprint_ids") as Array
+				await _click_at(workshop_button.get_global_rect().get_center())
+				var placing_status: Dictionary = _controller.call("architect_status") as Dictionary
+				_check("hud_architect_mouse_picks_building_without_placing",
+					str(placing_status.get("state", "")) == "placing" and str(placing_status.get("type_id", "")) == "wood_workshop"
+						and (_controller.call("blueprint_ids") as Array) == before_blueprints,
+					str(placing_status))
+				_check("hud_architect_mouse_click_preserves_selected_colonist",
+					str(_controller.call("selected_colonist_id")) == selected_before_toolbar, "no world click")
+		_hud.call("refresh_now")
 		build_rect = _hud.call("management_button_rect", "build")
 		await _click_at(build_rect.get_center())
 		var architect_closed: Dictionary = _controller.call("architect_status") as Dictionary
@@ -527,6 +582,22 @@ func _run_hud_checks() -> void:
 		_check("hud_colonist_strip_hides_behind_roster",
 			not bool((_hud.get_node("ColonistStripPanel") as Control).visible),
 			"no overlap with the right-side roster")
+		# Mouse orders must use the real roster buttons and enter the same drag
+		# mode as the existing G/H keyboard commands, without editing the map yet.
+		for spec in [["GrowZone", true, false], ["RemoveZone", true, true], ["Harvest", false, false], ["UnmarkHarvest", false, true]]:
+			var order_button: Button = _hud.find_child(str(spec[0]), true, false) as Button
+			_check("hud_order_button_exists_" + str(spec[0]), order_button != null and order_button.is_visible_in_tree(), "visible order button")
+			if order_button == null:
+				continue
+			var before_farm: Dictionary = _controller.work_settings.farm_marks.duplicate()
+			var before_berries: Dictionary = _controller.work_settings.berry_marks.duplicate()
+			await _click_at(order_button.get_global_rect().get_center())
+			var overlay: Object = _controller.get("_berry_overlay")
+			_check("hud_order_mode_" + str(spec[0]), not bool(_hud.call("roster_visible")) and bool(overlay.get("active")) and bool(overlay.get("farming")) == bool(spec[1]) and bool(overlay.get("erase")) == bool(spec[2]), "correct drag mode")
+			_check("hud_order_no_world_edit_" + str(spec[0]), _controller.work_settings.farm_marks == before_farm and _controller.work_settings.berry_marks == before_berries, "button is not a map edit")
+			_controller.call("cancel_berry_order")
+			work_rect = _hud.call("management_button_rect", "work")
+			await _click_at(work_rect.get_center())
 		work_rect = _hud.call("management_button_rect", "work")
 		await _click_at(work_rect.get_center())
 		_check("hud_work_button_closes_existing_roster",
