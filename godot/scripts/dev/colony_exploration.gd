@@ -2408,10 +2408,11 @@ func _construction_candidates() -> Array:
 	var out: Array = []
 	if colony == null:
 		return out
-	for site_v in blueprint_ids():
+	var sites := blueprint_ids()
+	for offset in sites.size():
 		if out.size() >= MAX_BUILD_CANDIDATES:
 			break
-		var site: String = str(site_v)
+		var site: String = sites[(_dispatch_passes + offset) % sites.size()]
 		if bool(colony.call("is_supplied", site)) == false:
 			continue
 		var key: String = "build:%s" % site
@@ -2420,7 +2421,7 @@ func _construction_candidates() -> Array:
 		if str(scheduler.call("owner_of", key)) != "":
 			continue
 		out.append({
-			"key": key,
+			"key": key, "probe_key": "build:%08d" % offset,
 			"job": WorkSettings.JOB_CONSTRUCTION,
 			"work_kind": "build",
 			"tile": colony.call("building_interact_tile", site),
@@ -2486,10 +2487,12 @@ func _haul_candidates(ids: Array) -> Array:
 	# Other stacks of the same item type remain eligible for ordinary storage.
 	var blueprint_reserved_tiles: Dictionary = {}
 	var blueprint_reserved_carriers: Dictionary = {}
-	for site_v in sites:
+	# Rotate before the candidate cap. Preserve that order through the
+	# smaller path budget without changing claim keys or measured cost ties.
+	for offset in sites.size():
 		if out.size() >= MAX_HAUL_CANDIDATES:
 			return out
-		var site: String = str(site_v)
+		var site: String = sites[(_dispatch_passes + offset) % sites.size()]
 		var missing: Dictionary = colony.call("missing_materials", site)
 		if missing.is_empty():
 			continue
@@ -2515,7 +2518,7 @@ func _haul_candidates(ids: Array) -> Array:
 					continue
 				blueprint_reserved_carriers[carrier] = true
 				out.append({
-					"key": deliver_key,
+					"key": deliver_key, "probe_key": "haul:%08d" % offset,
 					"job": WorkSettings.JOB_HAULING,
 					"work_kind": "haul",
 					"tile": interact,
@@ -2536,7 +2539,7 @@ func _haul_candidates(ids: Array) -> Array:
 				if out.size() >= MAX_HAUL_CANDIDATES:
 					break
 				out.append({
-					"key": pickup_key, "job": WorkSettings.JOB_HAULING,
+					"key": pickup_key, "probe_key": "haul:%08d" % offset, "job": WorkSettings.JOB_HAULING,
 					"work_kind": "haul_fetch", "building": site, "item": item,
 					"storage": source.storage, "tile": source.tile, "destination": interact,
 					"count": mini(int(missing[item]), ItemTypesScript.CARRY_CAPACITY),
@@ -2559,7 +2562,7 @@ func _haul_candidates(ids: Array) -> Array:
 			if out.size() >= MAX_HAUL_CANDIDATES:
 				return out
 			out.append({
-				"key": pickup_key,
+				"key": pickup_key, "probe_key": "haul:%08d" % offset,
 				"job": WorkSettings.JOB_HAULING,
 				"work_kind": "pickup",
 				"tile": stack.get("tile", interact),

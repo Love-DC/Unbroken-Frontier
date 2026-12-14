@@ -8,6 +8,7 @@ extends Node
 ##   verify   fresh process: --uf-autoload-save --uf-save-slot=<slot>
 ##   site_prepare / site_verify   restart mid-delivery with slot mvp05b_production
 ##   storehouse    produce, store and build (with a shot prefix, place through the UI)
+##   site_queue    blocked blueprints must not starve later work
 ##   site_edges    supply contention, cancellation, failure and blocked routes
 ##   carrier_prepare / carrier_verify
 ##            two-process regression where Colonist1 holds the input and the
@@ -147,6 +148,8 @@ func _dispatch() -> void:
 			await _run_colonist_label()
 		"storehouse":
 			await _run_storehouse_consumer_checks()
+		"site_queue":
+			await _run_site_queue()
 		"site_edges":
 			await _run_site_edges()
 		"site_prepare":
@@ -182,6 +185,7 @@ func _run_full() -> void:
 	await _run_haul_back_checks()
 	await _run_storehouse_consumer_checks()
 	await _run_site_edges()
+	await _run_site_queue()
 	await _run_persistence_checks()
 
 
@@ -765,6 +769,61 @@ func _run_haul_back_checks() -> void:
 
 ## Competing bills, a blocked source, a revoked order and a rejected transfer.
 ## All movement and ledger commits still run on the ordinary simulation clock.
+func _run_site_queue() -> void:
+	_check("queue_world", await _prepare_world(SLOT))
+	var colony: Object = _controller.call("colony_object")
+	var blocked: Array = []
+	var walls: Array = []
+	for y in [14, 18, 22]:
+		for x in range(3, 25, 3):
+			if walls.size() == 8:
+				break
+			var placed: Dictionary = colony.call("place_blueprint",
+				BuildingTypesScript.TYPE_WOOD_WALL, Vector2i(x, y))
+			if placed.get("ok", false):
+				walls.append(placed.id)
+				blocked.append_array(_site_tiles(_interact_tile(placed.id)))
+	var target: String = _place_blueprint(BuildingTypesScript.TYPE_WOOD_WALL).get("id", "")
+	var crate := _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("queue_ninth_wall", walls.size() == 8 and target != "" and crate != "", str(walls))
+	if walls.size() != 8 or target == "" or crate == "":
+		return
+	_block_site(blocked)
+	_seed_crate(colony, crate, 2)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
+	var bounded := true
+	for attempt in 10:
+		_controller.call("debug_dispatch_now")
+		var stats: Dictionary = _controller.call("work_dispatch_stats")
+		bounded = bounded and int(stats.path_calls) <= int(stats.path_budget)
+		if _site_job(target, "haul_fetch") != "":
+			break
+	var assigned := _site_job(target, "haul_fetch") != ""
+	_check("queue_reachable_fetch", assigned)
+	_check("queue_budget", bounded)
+	if assigned:
+		var arrived := await _wait_until(func() -> bool:
+			return bool(colony.call("is_supplied", target)), 600)
+		_check("queue_delivered_once", arrived and int(colony.call("storage_total", crate)) == 0
+			and int(colony.call("cargo_total")) == 0)
+	else:
+		colony.call("deliver_material", target, ItemTypesScript.ID_WOOD_LOG, 2)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 0)
+	for wall in walls:
+		colony.call("deliver_material", wall, ItemTypesScript.ID_WOOD_LOG, 2)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_CONSTRUCTION, 1)
+	for attempt in 10:
+		_controller.call("debug_dispatch_now")
+		if _site_job(target, "build") != "":
+			break
+	var building := _site_job(target, "build") != ""
+	_check("queue_reachable_build", building)
+	if building:
+		_check("queue_wall_completed", await _wait_until(func() -> bool:
+			return bool(colony.call("is_complete", target)), 600))
+	_unblock_site(blocked)
+
+
 func _run_site_edges() -> void:
 	_check("site_edges_started", await _prepare_world(SLOT))
 	var colony: Object = _controller.call("colony_object")
