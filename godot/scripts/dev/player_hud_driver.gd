@@ -493,6 +493,32 @@ func _run_hud_checks() -> void:
 				and bool((_hud.get_node("ColonistStripPanel") as Control).visible),
 			"the selected colonist remains visible in the strip without left-column overlap")
 		_hud.call("refresh_now")
+		await _wait_frames(3)
+		var category_button: Button = _hud.get_node_or_null("ArchitectPanel/Choices/Categories/Category_function") as Button
+		_check("hud_architect_has_clickable_category", category_button != null and category_button.is_visible_in_tree(), "Function category")
+		if category_button != null:
+			var before_zoom: float = float(_controller.call("camera_zoom"))
+			await _wheel_at(category_button.get_global_rect().get_center(), MOUSE_BUTTON_WHEEL_UP)
+			_check("hud_architect_wheel_does_not_zoom_world",
+				is_equal_approx(float(_controller.call("camera_zoom")), before_zoom), "Architect owns mouse wheel")
+			await _click_at(category_button.get_global_rect().get_center())
+			var category_status: Dictionary = _controller.call("architect_status") as Dictionary
+			_check("hud_architect_mouse_changes_category",
+				str(category_status.get("category", "")) == "function" and str(category_status.get("state", "")) == "menu", str(category_status))
+			await _wait_frames(3)
+			var workshop_button: Button = _hud.get_node_or_null("ArchitectPanel/Choices/Building_wood_workshop") as Button
+			_check("hud_architect_has_clickable_building", workshop_button != null and workshop_button.is_visible_in_tree(), "Wood Workshop")
+			if workshop_button != null:
+				var before_blueprints: Array = _controller.call("blueprint_ids") as Array
+				await _click_at(workshop_button.get_global_rect().get_center())
+				var placing_status: Dictionary = _controller.call("architect_status") as Dictionary
+				_check("hud_architect_mouse_picks_building_without_placing",
+					str(placing_status.get("state", "")) == "placing" and str(placing_status.get("type_id", "")) == "wood_workshop"
+						and (_controller.call("blueprint_ids") as Array) == before_blueprints,
+					str(placing_status))
+				_check("hud_architect_mouse_click_preserves_selected_colonist",
+					str(_controller.call("selected_colonist_id")) == selected_before_toolbar, "no world click")
+		_hud.call("refresh_now")
 		build_rect = _hud.call("management_button_rect", "build")
 		await _click_at(build_rect.get_center())
 		var architect_closed: Dictionary = _controller.call("architect_status") as Dictionary
