@@ -22,13 +22,21 @@ func _initialize() -> void:
 		return
 	for stone in [false,true]:
 		var atlas := Image.create(512,512,false,Image.FORMAT_RGBA8)
+		var tiles: Array[Image] = []
+		var run := _tile(3,stone)
+		var upright := _tile(12,stone)
 		for mask in 16:
 			var tile := _tile(mask, stone)
+			_match_edges(tile,mask,run,upright)
+			tiles.append(tile)
 			# Repeat border texels into the mip guard without stretching the art.
 			var offset := Vector2i(mask%4,mask/4)*128
 			for y in 128:
 				for x in 128:
 					atlas.set_pixelv(offset+Vector2i(x,y),tile.get_pixel(clampi(x-16,0,95),clampi(y-16,0,95)))
+		if not _ports_match(tiles):
+			quit(1)
+			return
 		if atlas.save_png(DEST+("stone_tiles.png" if stone else "wood_tiles.png")) != OK:
 			quit(1)
 			return
@@ -70,25 +78,76 @@ func _tile(mask: int, stone: bool) -> Image:
 			x = 63 if stone else 64
 		_patch(tile,Rect2i(x,row,96,height),Rect2i(0,3,96,90))
 	elif h == 3:
-		# Downward T is supplied directly. An upward branch joins the top beam.
+		_patch(tile,Rect2i(157,row,96,height),Rect2i(0,3,96,90))
 		if v & 8:
-			_patch(tile,Rect2i(1143 if stone else 1144,741 if stone else 439,96,93 if stone else 85),Rect2i(0,3,96,90))
-			_patch(tile,Rect2i(vertical,775 if stone else 472,58,13),Rect2i(19,83,58,13))
-		else:
-			_patch(tile,Rect2i(157,row,96,height),Rect2i(0,3,96,90))
+			# Let the vertical beam meet the underside of the cap.
+			_patch(tile,Rect2i(vertical,752 if stone else 464,58,67),Rect2i(19,35,58,61))
 		if v & 4:
-			_patch(tile,Rect2i(vertical,752 if stone else 439,58,32),Rect2i(19,0,58,35))
+			_patch(tile,Rect2i(vertical,752 if stone else 439,58,35),Rect2i(19,0,58,37))
+	elif v == 12:
+		_patch(tile,Rect2i(157,row,96,height),Rect2i(0 if h == 1 else 48,3,48,90))
+		_patch(tile,Rect2i(vertical,752 if stone else 439,58,103),Rect2i(19,0,58,96))
 	elif v == 8:
-		_patch(tile,Rect2i(589 if stone else 591,741 if stone else 441,78,89 if stone else 80),Rect2i(19,3,77,90))
-		_patch(tile,Rect2i(vertical,775 if stone else 472,58,13),Rect2i(19,83,58,13))
+		# Remap the mitre and its horizontal exit separately. Its upright
+		# must occupy x=19..76 all the way down, including below the fascia.
+		var cut := 643 if stone else 641
+		var x := 589 if stone else 590
+		var y := 741 if stone else 440
+		var depth := 89 if stone else 82
+		_patch(tile,Rect2i(x,y,cut-x,depth),Rect2i(19,3,58,90))
+		_patch(tile,Rect2i(cut,y,23,depth),Rect2i(77,3,19,90))
+		_patch(tile,Rect2i(x,y+depth,cut-x,3),Rect2i(19,93,58,3))
 		if h == 1:
 			tile.flip_x()
 	else:
-		_patch(tile,Rect2i(895,783 if stone else 474,75,92),Rect2i(0,3,77,90))
-		if v == 12:
-			_patch(tile,Rect2i(vertical,752 if stone else 439,58,103),Rect2i(19,0,58,96))
-		else:
-			_patch(tile,Rect2i(vertical,775 if stone else 472,58,8),Rect2i(19,0,58,8))
+		var cut := 918 if stone else 923
+		var y := 782 if stone else 474
+		var width := 53 if stone else 47
+		_patch(tile,Rect2i(cut-21,y,21,92),Rect2i(0,3,19,90))
+		_patch(tile,Rect2i(cut,y-3,width,95),Rect2i(19,0,58,93))
 		if h == 2:
 			tile.flip_x()
 	return tile
+
+
+## Use the same cross-section for every connected edge, including its
+## transparent margins. Sample opposite sides of a real grain line and
+## feather inward, so no join starts with a new plank or a cut-off cap.
+func _match_edges(tile: Image, mask: int, run: Image, upright: Image) -> void:
+	for side in 4:
+		if not (mask & (1 << side)):
+			continue
+		var horizontal := side < 2
+		var forward := side % 2 == 0
+		var depth := 17 if horizontal else 25
+		if not horizontal and mask & 3 and side == 2:
+			depth = 16
+		for i in depth:
+			var edge := i if forward else 95-i
+			var sample := 48 + (i if forward else -i)
+			var weight := 1.0 - smoothstep(2.,float(depth),float(i))
+			for j in 96:
+				if not horizontal and (j < 19 or j >= 77):
+					if i >= 3 and mask & 3:
+						continue
+				var at := Vector2i(edge,j) if horizontal else Vector2i(j,edge)
+				var ref := run.get_pixel(sample,j) if horizontal else upright.get_pixel(j,sample)
+				tile.set_pixelv(at,ref if i <= 2 else tile.get_pixelv(at).lerp(ref,weight))
+
+
+## All eight possible sources against all eight destinations on both axes.
+func _ports_match(tiles: Array[Image]) -> bool:
+	for side in [0,2]:
+		for a in 16:
+			if not (a & (2 << side)):
+				continue
+			for b in 16:
+				if not (b & (1 << side)):
+					continue
+				for j in 96:
+					var end := Vector2i(95,j) if side == 0 else Vector2i(j,95)
+					var start := Vector2i(0,j) if side == 0 else Vector2i(j,0)
+					if tiles[a].get_pixelv(end) != tiles[b].get_pixelv(start):
+						push_error("Broken join %s %s %s %s" % [side,a,b,j])
+						return false
+	return true

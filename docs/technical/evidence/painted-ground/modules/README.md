@@ -18,3 +18,7 @@ Use a disposable user directory. Set UF_ART_OUTPUT to an existing folder for scr
 Godot 4.7.2, RX 6650 XT, Compatibility. Art scene 58/58, art unit 66/66, building research 201/201 and readability 71/71. The [editing benchmark](../forest/edits.md) at 4096 slots measured 0.801 ms median and 1.140 ms p95 in one run, without AI.
 
 WorkBuddy should walk real workers through single and paired doors at each speed, pause mid-slide, remove one half and switch saves. Check both axes and negative chunk seams at minimum zoom. Record clips and any missing wall, visible seam or door that stays open after workers leave in PR #104.
+
+## Joint alignment
+
+Each connected edge shares a common grain sample and transparent margins. The slicer checks the outermost pixels of 64 horizontal and 64 vertical neighbour combinations on each of the two sheets before writing them. The door frame matches the horizontal wall height of 90/96 and vertical width of 58/96. GPU forest_building_test passed at 1280×720. WorkBuddy should check fractional zoom and slow pans across negative-coordinate corners, both jambs and T junctions.
