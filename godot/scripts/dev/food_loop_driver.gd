@@ -68,7 +68,9 @@ func _ready() -> void:
 		"schema": ColonyStateScript.SCHEMA_VERSION,
 		"item_id": FoodConfigScript.FOOD_ITEM_ID,
 	}
-	if _mode in ["forage", "forage_days"]:
+	if _mode == "farming":
+		await _run_farming()
+	elif _mode in ["forage", "forage_days"]:
 		await _run_foraging()
 	elif _mode == "legacy":
 		await _run_legacy()
@@ -133,6 +135,61 @@ func _run_full() -> void:
 
 	_write_fixtures()
 	_finish(REPORT_PATH, "FOOD_RESULT")
+
+
+## Test the player order, real seed consumption and ecological persistence in
+## a separate slot so the existing survival fixtures remain independent.
+func _run_farming() -> void:
+	await _wait_frames(4)
+	_controller.set_process(false)
+	_check("farming_world", _controller.start_new_world("farming"))
+	_check("farming_chunk_active", await _wait_active(Vector2i.ZERO))
+	var world := _controller
+	var home := Vector2i(10, 10)
+	var plot := home + Vector2i.RIGHT
+	var data: Object = world.chunk_data(Vector2i.ZERO)
+	var id: String = world.colonist_ids()[0]
+	var worker: Node = world.get_node("Colonists/Colonist0")
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(home))
+	data.set_tile(home, GeneratorScript.TERRAIN_GRASS)
+	data.set_tile(plot, GeneratorScript.TERRAIN_GRASS)
+	world.debug_set_tree(home, 0, 0)
+	world.debug_set_tree(plot, 0, 0)
+	world.debug_set_surface_ore(home, 0, 0)
+	world.debug_set_surface_ore(plot, 0, 0)
+	world.clear_plant(plot)
+	world.fog.refresh_visible()
+	world.select_colonist(0)
+	world.set_colonist_work_period(0, 0.1)
+	_check("cannot_sow_without_seed", not bool(world.command_selected_sow(plot).get("ok", false)))
+	_check("seed_cargo", bool(world.colony.add_cargo(id, "food.berry", 1).get("ok", false)))
+	var payload: Dictionary = world.context_actions_for_target({"kind": "tile", "tile": plot, "visible": true})
+	var offered: bool = false
+	for action in payload.get("actions", []):
+		if action.get("id", "") == "sow_berry":
+			offered = true
+	_check("planting_context_action", offered, str(payload))
+	_check("sow_command", bool(world.command_selected_sow(plot).get("ok", false)))
+	for step in 40:
+		if not worker.has_work_target:
+			break
+		world._advance_simulation(0.25)
+	var plant: Dictionary = world.plant_info(plot)
+	_check("real_seedling", plant.get("species", 0) == PlantTypesScript.BERRY_BUSH and plant.get("roots", false), str(plant))
+	_check("one_seed_consumed", world.colony.cargo_of(id).is_empty())
+	_check("harvest_designation_persists", world.work_settings.berry_marks.has(plot))
+	var logged: bool = false
+	for event in data.plant_history_events:
+		if int(event.get("kind", 0)) == 5:
+			logged = true
+	_check("sowing_has_history_event", logged)
+	_check("save_farming", world.save_slot("farming"))
+	var reload_result: Dictionary = world.load_slot("farming")
+	_check("reload_farming", bool(reload_result.get("ok", false)), str(reload_result))
+	_check("farming_chunk_reloaded", await _wait_active(Vector2i.ZERO))
+	_check("seedling_survives_reload", world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH)
+	_check("harvest_order_survives_reload", world.work_settings.berry_marks.has(plot))
+	_finish("user://farming_report.json", "FARMING_RESULT")
 
 
 ## Fixed-seed integration fixture, entirely in one resident chunk. No food

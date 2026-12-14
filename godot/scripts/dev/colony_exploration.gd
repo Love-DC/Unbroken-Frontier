@@ -4319,6 +4319,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				"building_id": building_id})
 	if kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
 		actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile})
+		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 	if kind == "tree" or kind == "plant":
 		notes.append("Trees and plants follow the chopping work; there is no direct order")
 	if actions.is_empty() and notes.is_empty():
@@ -4348,7 +4349,7 @@ func _right_click_at_screen(screen_pos: Vector2) -> void:
 	# Open ground keeps the old one-click move. A fogged cell never receives an
 	# order, because its content is not known to the colony.
 	if str(target.get("kind", "")) == "tile" and bool(target.get("visible", false)) \
-			and bool(target.get("walkable", false)):
+			and bool(target.get("walkable", false)) and (payload.get("actions", []) as Array).is_empty():
 		command_selected_move(screen_to_world(screen_pos))
 		return
 	if _hud != null and _hud.has_method("open_context_menu"):
@@ -4374,6 +4375,10 @@ func execute_context_action(action_id: String) -> Dictionary:
 	var ok: bool = false
 	var error: String = ""
 	match action_id:
+		"move_to_tile":
+			ok = command_selected_move(ExplorationScript.tile_center_world(chosen.get("tile", Vector2i.ZERO)))
+			if not ok:
+				error = "There is no route to that target"
 		"sow_berry":
 			var result: Dictionary = command_selected_sow(chosen.get("tile", Vector2i.ZERO))
 			ok = bool(result.get("ok", false))
