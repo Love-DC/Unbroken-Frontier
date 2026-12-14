@@ -91,7 +91,7 @@ try {
         }
     }
     if ($Suite -in 'All','Cargo') {
-        $flags = $common + @('res://scenes/dev/cargo_test.tscn','--','--uf-cargo-mode=unit',"--uf-head=$head")
+        $flags = $common + @('res://scenes/dev/cargo_unit_test.tscn','--','--uf-cargo-mode=unit',"--uf-head=$head")
         Invoke-ColonyCheck 'cargo' 'cargo' $flags 'CARGO_RESULT'
     }
     if ($Suite -in 'All','Hud') {
