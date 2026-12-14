@@ -237,6 +237,14 @@ func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
 func _draw_power_prototype(type_id: String, rect: Rect2) -> bool:
 	var center: Vector2 = rect.get_center()
 	match type_id:
+		"wood_chair":
+			draw_rect(rect.grow(-4.0), Color("9d744b"))
+			draw_rect(Rect2(rect.position + Vector2(4, 2), Vector2(8, 3)), Color("634329"))
+			return true
+		"wood_table":
+			draw_rect(rect.grow(-2.0), Color("65462d"))
+			draw_rect(rect.grow(-3.0), Color("b78f62"))
+			return true
 		"wood_roof":
 			# Transparent roof markers keep occupants and furniture readable.
 			draw_rect(rect, Color(0.45, 0.70, 0.85, 0.12), true)

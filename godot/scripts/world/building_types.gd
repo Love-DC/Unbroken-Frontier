@@ -15,6 +15,8 @@ const TYPE_RESEARCH_BENCH: String = "research_bench"
 ## MVP-03-A structural pieces. They exist to close the first build loop: a wall
 ## that blocks movement once finished and a door that stays passable.
 const TYPE_WOOD_BED: String = "wood_bed"
+const TYPE_WOOD_CHAIR: String = "wood_chair"
+const TYPE_WOOD_TABLE: String = "wood_table"
 const TYPE_WOOD_COOKSTOVE: String = "wood_cookstove"
 const TYPE_WOOD_FOOD_BIN: String = "wood_food_bin"
 const TYPE_WOOD_WALL: String = "wood_wall"
@@ -119,6 +121,28 @@ const _DEFINITIONS: Dictionary = {
 		"blocks_movement": true,
 		"materials": {"wood.log": 2},
 		"build_seconds": 4.0,
+	},
+	"wood_chair": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-dining",
+		"category": "function",
+		"blocks_movement": false,
+		"materials": {"wood.log": 2},
+		"build_seconds": 3.0,
+		"interaction_marker": false,
+	},
+	"wood_table": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-dining",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.log": 3},
+		"build_seconds": 4.0,
+		"interaction_marker": false,
 	},
 	"wood_cookstove": {
 		"footprint": [2, 1],

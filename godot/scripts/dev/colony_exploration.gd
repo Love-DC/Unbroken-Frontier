@@ -1526,6 +1526,14 @@ func _dispatch_food() -> void:
 			continue
 		if not bool(colony.call("should_seek_food", colonist_id)):
 			continue
+		# Food already in the durable cargo ledger survives interruption or reload.
+		var carried: Dictionary = colony.call("cargo_of", colonist_id)
+		var carried_item: String = str(carried.get("item_type_id", ""))
+		if FoodConfigScript.restore_for(carried_item) > 0.0 and int(carried.get("count", 0)) > 0:
+			var here: Vector2i = colonist.call("world_tile")
+			var meal_plan: Dictionary = _plan_direct(here, here, FoodConfigScript.FOOD_PATH_BUDGET)
+			if _assign_food(colonist, colonist_id, {"key": "eat:carried:" + colonist_id, "tile": here, "plan": meal_plan, "food_item": carried_item, "carried": true}):
+				continue
 		var before: int = pass_budget.calls
 		var candidates: Array = _food_candidates(colonist, colonist_id, pass_budget)
 		var assigned: bool = false
@@ -1571,10 +1579,77 @@ func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 	_auto_assignments[colonist_id] = {"key": key, "job": "eat", "tile": tile,
 		"cost": float(sample.get("cost", 0.0))}
 	_food_targets[colonist_id] = {"key": key, "tile": tile, "storage": str(sample.get("storage", "")),
-		"food_item": str(sample.get("food_item", FoodConfigScript.FOOD_ITEM_ID))}
+		"food_item": str(sample.get("food_item", FoodConfigScript.FOOD_ITEM_ID)), "carried": bool(sample.get("carried", false))}
 	_work_notes.erase(colonist_id)
 	colonist.set("auto_note", "")
 	return true
+
+
+## After taking one real food item, prefer a reachable unclaimed chair beside a
+## table. If no such seat exists or the worker already carries a different item,
+## the normal eat-at-source path remains available.
+func _begin_dining_trip(actor: Node, id: String, item: String) -> bool:
+	if not bool(colony.call("can_accept_cargo", id, item, 1).get("ok", false)):
+		return false
+	var here: Vector2i = actor.call("world_tile")
+	var candidates: Array = []
+	for chair_v in colony.call("buildings_of_type", BuildingTypesScript.TYPE_WOOD_CHAIR):
+		var chair_id: String = str(chair_v)
+		var seat: Vector2i = colony.call("building_origin", chair_id)
+		if here.distance_squared_to(seat) > 144 or not bool(colony.call("is_dining_seat", seat)):
+			continue
+		if tile_state(seat) != ExplorationScript.VISIBLE:
+			continue
+		var occupant: Object = _colonist_on_tile(seat)
+		if occupant != null and occupant != actor:
+			continue
+		var key: String = "eat:chair:" + chair_id
+		if bool(scheduler.call("is_claimed_by_other", key, id)):
+			continue
+		candidates.append({"key": key, "tile": seat, "distance": here.distance_squared_to(seat)})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a["distance"] < b["distance"])
+	for index in mini(candidates.size(), 4):
+		var seat_info: Dictionary = candidates[index]
+		var seat: Vector2i = seat_info["tile"]
+		var plan: Dictionary = _plan_direct(here, seat, FoodConfigScript.FOOD_PATH_BUDGET)
+		if not bool(plan.get("ok", false)):
+			continue
+		var key: String = str(seat_info["key"])
+		var old_key: String = _auto_key_of(actor)
+		var added: Dictionary = colony.call("add_cargo", id, item, 1)
+		if not bool(added.get("ok", false)):
+			return false
+		if not _assign_food(actor, id, {"key": key, "tile": seat, "plan": plan, "food_item": item, "carried": true}):
+			colony.call("remove_cargo", id, 1)
+			return false
+		scheduler.call("release", old_key, id)
+		_food_targets[id]["dining"] = true
+		_sync_cargo_visuals()
+		return true
+	return false
+
+
+## An interrupted trip leaves the meal in cargo. A demolished chair does not
+## destroy food or prevent the colonist from eating on the spot.
+func _apply_carried_food_cycle(actor: Node, id: String, tile: Vector2i, target: Dictionary) -> void:
+	var item: String = str(target.get("food_item", ""))
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	if actor.call("world_tile") != tile or str(cargo.get("item_type_id", "")) != item or FoodConfigScript.restore_for(item) <= 0.0:
+		_fail_work_target(actor, "food state invalid", false)
+		return
+	var removed: Dictionary = colony.call("remove_cargo", id, 1)
+	if not bool(removed.get("ok", false)):
+		_fail_work_target(actor, "food state invalid", false)
+		return
+	if not bool(colony.call("eat_food", id, item)):
+		colony.call("add_cargo", id, item, 1)
+		_fail_work_target(actor, "food state invalid", false)
+		return
+	var at_table: bool = bool(target.get("dining", false)) and bool(colony.call("is_dining_seat", tile))
+	_sync_cargo_visuals()
+	actor.call("cancel_work")
+	_release_auto(actor, "ate at table" if at_table else "meal eaten")
 
 
 ## One eat action, committed only when every precondition still holds. The
@@ -1589,6 +1664,9 @@ func _apply_eat_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "berry target was cancelled")
 		return
 	var target: Dictionary = target_v as Dictionary
+	if bool(target.get("carried", false)):
+		_apply_carried_food_cycle(colonist, id, tile, target)
+		return
 	var storage: String = str(target.get("storage", ""))
 	var expected_key: String = _food_target_key(tile) if storage == "" else "eat:storage:" + storage
 	if str(target.get("key", "")) != expected_key \
@@ -1632,6 +1710,8 @@ func _apply_eat_cycle(colonist: Node, tile: Vector2i) -> void:
 	if not bool(removed.get("ok", false)):
 		_fail_work_target(colonist, "berry stack is empty")
 		return
+	if _begin_dining_trip(colonist, id, food_id):
+		return
 	if not bool(colony.call("eat_food", id, food_id)):
 		# Undo the exact stack ids/counts, not an equivalent re-add.
 		_streamer.call("restore_ground_items_at", tile, food_id, captured)
@@ -1660,6 +1740,8 @@ func _apply_stored_food_cycle(actor: Node, id: String, storage: String, tile: Ve
 	var removed: Dictionary = colony.call("remove_storage", storage, item, 1)
 	if not bool(removed.get("ok", false)) or int(removed.get("removed", 0)) != 1:
 		_fail_work_target(actor, "Food storage unavailable")
+		return
+	if _begin_dining_trip(actor, id, item):
 		return
 	if not bool(colony.call("eat_food", id, item)):
 		colony.call("add_storage", storage, item, 1)
@@ -3298,6 +3380,7 @@ func work_report() -> Array:
 				and colony.has_method("should_seek_food") else false,
 			"food_reason": str(_work_notes.get(id, "")),
 			"food_item": str((_food_targets.get(id, {}) as Dictionary).get("food_item", "")),
+			"dining": bool((_food_targets.get(id, {}) as Dictionary).get("dining", false)),
 			"resting": resting,
 			"in_bed": bed_sleepers.has(id),
 			"going_to_bed": source == "rest_travel" and has_move,

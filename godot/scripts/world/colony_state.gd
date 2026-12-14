@@ -227,6 +227,18 @@ func roof_at_tile(tile: Vector2i) -> Dictionary:
 	return get_building(str(_roofs.get(_cell_key(tile), "")))
 
 
+## A dining seat is usable only next to a real completed table.
+func is_dining_seat(tile: Vector2i) -> bool:
+	var chair: Dictionary = building_at_tile(tile)
+	if str(chair.get("type", "")) != BuildingTypesScript.TYPE_WOOD_CHAIR or str(chair.get("state", "")) != STATE_COMPLETE:
+		return false
+	for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var table: Dictionary = building_at_tile(tile + direction)
+		if str(table.get("type", "")) == BuildingTypesScript.TYPE_WOOD_TABLE and str(table.get("state", "")) == STATE_COMPLETE:
+			return true
+	return false
+
+
 ## Rooms are derived from completed walls and doors, not a second saved map.
 ## Doors partition rooms without blocking the existing movement system.
 const MAX_ROOM_CELLS: int = 256
@@ -250,6 +262,7 @@ func room_at(tile: Vector2i) -> Dictionary:
 	var floor_count: int = 0
 	var roof_count: int = 0
 	var beds: int = 0
+	var dining_seats: int = 0
 	var stoves: int = 0
 	var storage: int = 0
 	var doors: Dictionary = {}
@@ -269,6 +282,8 @@ func room_at(tile: Vector2i) -> Dictionary:
 			var type_id: String = str(record.get("type", ""))
 			if type_id == BuildingTypesScript.TYPE_WOOD_BED:
 				beds += 1
+			elif type_id == BuildingTypesScript.TYPE_WOOD_CHAIR and is_dining_seat(current):
+				dining_seats += 1
 			elif type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
 				stoves += 1
 			elif BuildingTypesScript.is_storage_type(type_id):
@@ -292,7 +307,7 @@ func room_at(tile: Vector2i) -> Dictionary:
 			pending.append(neighbor)
 	# Mixed-use rooms remain legal. The role is descriptive, never a build rule.
 	var role: String = "empty"
-	var uses: int = int(beds > 0) + int(stoves > 0) + int(storage > 0)
+	var uses: int = int(beds > 0) + int(stoves > 0) + int(storage > 0) + int(dining_seats > 0)
 	if uses > 1:
 		role = "mixed"
 	elif beds > 0:
@@ -301,12 +316,14 @@ func room_at(tile: Vector2i) -> Dictionary:
 		role = "kitchen"
 	elif storage > 0:
 		role = "storage"
+	elif dining_seats > 0:
+		role = "dining"
 	elif not furniture.is_empty():
 		role = "general"
 	return {"enclosed": true, "role": role, "area": pending.size(),
 		"floor_count": floor_count, "roof_count": roof_count, "sheltered": roof_count == pending.size(),
 		"beds": beds, "stoves": stoves,
-		"storage": storage, "doors": doors.size()}
+		"storage": storage, "dining_seats": dining_seats, "doors": doors.size()}
 
 
 func building_origin(building_id: String) -> Vector2i:

@@ -15,6 +15,8 @@ extends RefCounted
 
 const BUILDING_NAMES: Dictionary = {
 	"wood_bed": "Wood Bed",
+	"wood_chair": "Wood Chair",
+	"wood_table": "Wood Table",
 	"wood_cookstove": "Cooking Stove",
 	"wood_food_bin": "Food Bin",
 	"wood_wall": "Wood Wall",
@@ -182,6 +184,8 @@ static func job_label(row: Dictionary) -> String:
 		"drill":
 			return _t("Deep drilling")
 		"eat":
+			if bool(row.get("dining", false)):
+				return _t("Going to eat at table") if state == "moving" else _t("Eating at table")
 			return _t("Eating meal") if str(row.get("food_item", "")) == "food.meal" else _t("Eating berries")
 		"mine":
 			return _t("Mining ore")
@@ -569,7 +573,7 @@ static func inspection_lines(target: Dictionary) -> String:
 	var room: Dictionary = target.get("room", {})
 	if bool(room.get("enclosed", false)):
 		var roles: Dictionary = {"empty": "Empty room", "mixed": "Mixed-use room",
-			"bedroom": "Bedroom", "kitchen": "Kitchen", "storage": "Storeroom", "general": "General room"}
+			"bedroom": "Bedroom", "kitchen": "Kitchen", "storage": "Storeroom", "dining": "Dining room", "general": "General room"}
 		lines.append(_t("Enclosed: %s (%d tiles)") % [_t(str(roles.get(str(room.get("role", "")), "General room"))), int(room.get("area", 0))])
 		lines.append(_t("Floored: %d/%d; doors: %d") % [int(room.get("floor_count", 0)), int(room.get("area", 0)), int(room.get("doors", 0))])
 		lines.append(_t("Roofed: %d/%d") % [int(room.get("roof_count", 0)), int(room.get("area", 0))])
