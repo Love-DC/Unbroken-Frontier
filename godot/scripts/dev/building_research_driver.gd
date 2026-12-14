@@ -643,15 +643,17 @@ func _run_architect_checks() -> void:
 	var function_rows: Array = (_controller.call("architect_status") as Dictionary).get("rows", [])
 	_check("arch_menu_switches_category",
 		switched == "function"
-		and function_rows.size() == 7
+		and function_rows.size() == 8
 		and str((function_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_BASIC_GENERATOR
 		and str((function_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_DEEP_DRILLER
 		and str((function_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH
 		and str((function_rows[3] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_UNDERGROUND_SCANNER
-		and str((function_rows[4] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STORAGE
-		and str((function_rows[5] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STOREHOUSE
-		and str((function_rows[5] as Dictionary).get("cost", "")).contains("4 plank")
-		and str((function_rows[6] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP,
+		and str((function_rows[4] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_BED
+		and str((function_rows[4] as Dictionary).get("cost", "")) == "6 wood  8s"
+		and str((function_rows[5] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STORAGE
+		and str((function_rows[6] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STOREHOUSE
+		and str((function_rows[6] as Dictionary).get("cost", "")).contains("4 plank")
+		and str((function_rows[7] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP,
 		"%s rows=%s" % [switched, str(function_rows)])
 	# Back to Structure so the screenshot and the next choice match what a player
 	# sees when they open the menu for the first time.

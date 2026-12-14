@@ -3168,6 +3168,7 @@ func get_work_priority(colonist_id: String, job: String) -> int:
 ## order, with the stable id first so no assertion depends on array position.
 func work_report() -> Array:
 	var rows: Array = []
+	var bed_sleepers: Array = _bed_resting_ids() if colony != null else []
 	for i in _colonists.size():
 		var c: Object = _colonists[i] as Object
 		var id: String = str(c.get("stable_id"))
@@ -3227,6 +3228,8 @@ func work_report() -> Array:
 				and colony.has_method("should_seek_food") else false,
 			"food_reason": str(_work_notes.get(id, "")),
 			"resting": resting,
+			"in_bed": bed_sleepers.has(id),
+			"going_to_bed": source == "rest_travel" and has_move,
 			"energy": float(colony.call("energy_value", id)) if colony != null \
 				and colony.has_method("energy_value") else RestConfigScript.INITIAL_ENERGY,
 			"health": float(colony.call("health_value", id)) if colony != null \

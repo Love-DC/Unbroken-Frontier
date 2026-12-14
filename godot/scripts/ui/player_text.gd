@@ -156,7 +156,9 @@ static func job_label(row: Dictionary) -> String:
 	# MVP-04B: resting outranks everything else. It is a personal activity, not a
 	# job, so it must not be described by the work target it does not have.
 	if bool(row.get("resting", false)):
-		return _t("Resting")
+		return _t("Resting in bed") if bool(row.get("in_bed", false)) else _t("Resting")
+	if bool(row.get("going_to_bed", false)):
+		return _t("Going to bed")
 	var job: String = str(row.get("job", ""))
 	var state: String = str(row.get("state", ""))
 	# `building` is the record id ("building:1"); the readable name comes from the
