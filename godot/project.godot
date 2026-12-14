@@ -11,6 +11,8 @@ config_version=5
 [application]
 
 config/name="Unbroken Frontier"
+config/use_custom_user_dir.release=true
+config/custom_user_dir_name.release="Unbroken Frontier Playtest"
 run/main_scene="res://scenes/menus/main_menu/main_menu.tscn"
 config/features=PackedStringArray("4.7")
 

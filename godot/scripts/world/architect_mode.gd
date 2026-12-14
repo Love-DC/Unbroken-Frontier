@@ -377,7 +377,7 @@ func status_text() -> String:
 		return ""
 	var view: Dictionary = preview()
 	var head: String = tr("Placing %s at (%d,%d)") % [
-		str(view.get("type_id", "")), _origin.x, _origin.y]
+		PlayerTextScript.building_name(str(view.get("type_id", ""))), _origin.x, _origin.y]
 	if _dragging:
 		return head + "   " + str(view.get("error", ""))
 	if supports_drag():

@@ -1043,7 +1043,7 @@ func _architect_text() -> String:
 			Text._digit_range_hint(1, mini(rows.size(), 9)) + " / ↑↓", Text._shortcut("open_architect", "B")])
 	elif state == "placing":
 		var type_id: String = str(status.get("type_id", ""))
-		lines.append(tr("PLACING %s (%s)") % [Text.building_name(type_id), type_id])
+		lines.append(tr("PLACING %s (%s)") % [Text.building_name(type_id), ArchitectMenuScript.cost_text(type_id)])
 		var status_line: String = str(status.get("status", ""))
 		lines.append(status_line)
 		if status_line.contains("blocked:") or status_line.contains(tr("blocked:")):

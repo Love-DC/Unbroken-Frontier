@@ -338,9 +338,9 @@ func _run_hud() -> void:
 	await ArchitectInput.choose(_controller, wall_row, _tap_menu_key)
 	await _wait_frames(8)
 	var placing_text: String = _hud_text()
-	_check("hud_digit_enters_placing", placing_text.contains("PLACING Wood Wall (wood_wall)"),
+	_check("hud_digit_enters_placing", placing_text.contains("PLACING Wood Wall (2 wood") and not placing_text.contains("wood_wall"),
 		"selected by number key")
-	_check("hud_placing_shows_coordinates", placing_text.contains("Placing wood_wall at ("),
+	_check("hud_placing_shows_coordinates", placing_text.contains("Placing Wood Wall at ("),
 		"origin")
 	_check("hud_placing_shows_controls", placing_text.contains("LMB: place")
 		and placing_text.contains("RMB/Esc: back"), "placement controls")
