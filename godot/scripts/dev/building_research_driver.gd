@@ -121,6 +121,7 @@ func _dispatch() -> void:
 
 func _run_full() -> void:
 	_run_registry_checks()
+	_run_floor_layer_checks()
 	await _run_placement_checks()
 	_run_demolition_checks()
 	await _run_research_checks()
@@ -138,6 +139,38 @@ func _run_full() -> void:
 	_write_report(REPORT_PATH)
 	_print_summary("MVP02C_A")
 	get_tree().quit(int(_report.get("_runner_exit_code", 1)))
+
+
+## A floor is built with the existing lifecycle, but it never occupies the
+## furniture layer. Exercise real serialized records, not a second floor model.
+func _run_floor_layer_checks() -> void:
+	var ledger: Object = ColonyStateScript.new()
+	var tile := Vector2i(4, 4)
+	var placed: Dictionary = ledger.call("place_blueprint", BuildingTypesScript.TYPE_WOOD_FLOOR, tile)
+	_check("floor_blueprint_placed", bool(placed.get("ok", false)), str(placed))
+	if not bool(placed.get("ok", false)):
+		return
+	var id: String = str(placed["id"])
+	_check("floor_blueprint_not_walkability_blocker", not bool(ledger.call("blocks_movement_at", tile)), id)
+	_check("unfinished_floor_reserves_site", not bool(ledger.call("can_place", BuildingTypesScript.TYPE_WOOD_BED, tile).get("ok", false)), id)
+	_check("floor_cannot_overlap_floor", not bool(ledger.call("can_place", BuildingTypesScript.TYPE_WOOD_FLOOR, tile).get("ok", false)), id)
+	var delivered: Dictionary = ledger.call("deliver_material", id, "wood.log", 1)
+	var advanced: Dictionary = ledger.call("advance_construction", id, 2.0)
+	_check("floor_requires_real_construction", bool(delivered.get("ok", false)) and bool(advanced.get("completed", false)), str(advanced))
+	_check("floor_is_separate_layer", ledger.call("building_at_tile", tile).is_empty() and str(ledger.call("floor_at_tile", tile).get("id", "")) == id, id)
+	var bed: Dictionary = ledger.call("place_building", BuildingTypesScript.TYPE_WOOD_BED, tile)
+	_check("bed_can_overlap_finished_floor", bool(bed.get("ok", false)), str(bed))
+	if not bool(bed.get("ok", false)):
+		return
+	var bed_id: String = str(bed["id"])
+	var restored: Object = ColonyStateScript.new()
+	_check("floor_and_bed_roundtrip", bool(restored.call("deserialize", ledger.call("serialize"))), str(restored.get("last_error")))
+	_check("restored_layers_independent", str(restored.call("floor_at_tile", tile).get("id", "")) == id and str(restored.call("building_at_tile", tile).get("id", "")) == bed_id, id)
+	_check("remove_bed_preserves_floor", bool(restored.call("remove_building", bed_id)) and str(restored.call("floor_at_tile", tile).get("id", "")) == id and restored.call("building_at_tile", tile).is_empty(), id)
+	var wall: Dictionary = restored.call("place_building", BuildingTypesScript.TYPE_WOOD_WALL, tile)
+	_check("floor_does_not_mask_wall_collision", bool(wall.get("ok", false)) and bool(restored.call("blocks_movement_at", tile)), str(wall))
+	if bool(wall.get("ok", false)):
+		_check("remove_floor_preserves_wall", bool(restored.call("remove_building", id)) and restored.call("floor_at_tile", tile).is_empty() and bool(restored.call("blocks_movement_at", tile)), id)
 
 
 func _run_registry_checks() -> void:
