@@ -65,6 +65,7 @@ var _context_menu_open: bool = false
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _architect_panel: PanelContainer = null
+var _architect_scroll: ScrollContainer = null
 var _architect_choices: VBoxContainer = null
 var _architect_choice_signature: String = ""
 ## Issue #52: colonist roster and shared work identities.
@@ -201,11 +202,19 @@ func _ready() -> void:
 	_architect_panel.offset_right = 430
 	_architect_panel.offset_top = 162
 	_architect_panel.offset_bottom = 518
+	_architect_scroll = ScrollContainer.new()
+	_architect_scroll.name = "Scroll"
+	_architect_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_architect_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_architect_scroll.mouse_force_pass_scroll_events = false
+	_architect_scroll.visible = false
+	_architect_panel.add_child(_architect_scroll)
 	_architect_choices = VBoxContainer.new()
+	_architect_choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_architect_choices.name = "Choices"
 	_architect_choices.add_theme_constant_override("separation", 4)
 	_architect_choices.visible = false
-	_architect_panel.add_child(_architect_choices)
+	_architect_scroll.add_child(_architect_choices)
 	# The roster is the one panel big enough to need its own placement: it sits on
 	# the right so it does not cover the selected colonist card or the build menu.
 	_roster_panel = _make_panel("RosterPanel")
@@ -901,6 +910,7 @@ func _refresh_architect_choices() -> void:
 	var body: Label = _architect_panel.get_node("Body") as Label
 	body.visible = not menu_open
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_scroll.visible = menu_open
 	_architect_choices.visible = menu_open
 	_architect_panel.mouse_filter = Control.MOUSE_FILTER_STOP if menu_open else Control.MOUSE_FILTER_IGNORE
 	_architect_panel.mouse_force_pass_scroll_events = false
@@ -924,7 +934,7 @@ func _refresh_architect_choices() -> void:
 	_architect_choices.add_child(categories)
 	for category_v in status.get("categories", []):
 		var category_id: String = str(category_v)
-		var button: Button = _management_button("Category_" + category_id, ArchitectMenuScript.category_label(category_id), Vector2(90, 30))
+		var button: Button = _management_button("Category_" + category_id, tr(ArchitectMenuScript.category_label(category_id)), Vector2(90, 30))
 		button.toggle_mode = true
 		button.set_pressed_no_signal(category_id == str(status.get("category", "")))
 		button.pressed.connect(_on_architect_category_pressed.bind(category_id))
@@ -933,12 +943,14 @@ func _refresh_architect_choices() -> void:
 	for i in rows.size():
 		var row: Dictionary = rows[i] as Dictionary
 		var type_id: String = str(row.get("type_id", ""))
-		var button: Button = _management_button("Building_" + type_id, "[%d] %s   %s" % [i + 1, str(row.get("label", "")), str(row.get("cost", ""))], Vector2(0, 30))
+		var button: Button = _management_button("Building_" + type_id, "[%d] %s   %s" % [i + 1, tr(str(row.get("label", ""))), str(row.get("cost", ""))], Vector2(0, 30))
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.toggle_mode = true
 		button.set_pressed_no_signal(i == int(status.get("selected_index", 0)))
 		button.pressed.connect(_on_architect_building_pressed.bind(type_id))
 		_architect_choices.add_child(button)
+		if i == int(status.get("selected_index", 0)):
+			_architect_scroll.call_deferred("ensure_control_visible", button)
 	var hint := Label.new()
 	hint.text = tr("Architect menu: %s pick   Tab category   Enter choose   %s/Esc close") % [
 		Text._digit_range_hint(1, 9), Text._shortcut("open_architect", "B")]

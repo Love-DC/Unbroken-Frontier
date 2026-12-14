@@ -494,7 +494,7 @@ func _run_hud_checks() -> void:
 			"the selected colonist remains visible in the strip without left-column overlap")
 		_hud.call("refresh_now")
 		await _wait_frames(3)
-		var category_button: Button = _hud.get_node_or_null("ArchitectPanel/Choices/Categories/Category_function") as Button
+		var category_button: Button = _hud.get_node_or_null("ArchitectPanel/Scroll/Choices/Categories/Category_function") as Button
 		_check("hud_architect_has_clickable_category", category_button != null and category_button.is_visible_in_tree(), "Function category")
 		if category_button != null:
 			var before_zoom: float = float(_controller.call("camera_zoom"))
@@ -506,9 +506,15 @@ func _run_hud_checks() -> void:
 			_check("hud_architect_mouse_changes_category",
 				str(category_status.get("category", "")) == "function" and str(category_status.get("state", "")) == "menu", str(category_status))
 			await _wait_frames(3)
-			var workshop_button: Button = _hud.get_node_or_null("ArchitectPanel/Choices/Building_wood_workshop") as Button
+			var workshop_button: Button = _hud.get_node_or_null("ArchitectPanel/Scroll/Choices/Building_wood_workshop") as Button
 			_check("hud_architect_has_clickable_building", workshop_button != null and workshop_button.is_visible_in_tree(), "Wood Workshop")
 			if workshop_button != null:
+				var scroll: ScrollContainer = _hud.get_node("ArchitectPanel/Scroll") as ScrollContainer
+				scroll.ensure_control_visible(workshop_button)
+				await _wait_frames(3)
+				_check("hud_architect_bottom_row_is_inside_scroll_view",
+					scroll.get_global_rect().has_point(workshop_button.get_global_rect().get_center()),
+					"last building remains reachable in the bounded menu")
 				var before_blueprints: Array = _controller.call("blueprint_ids") as Array
 				await _click_at(workshop_button.get_global_rect().get_center())
 				var placing_status: Dictionary = _controller.call("architect_status") as Dictionary
