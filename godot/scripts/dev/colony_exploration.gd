@@ -20,6 +20,9 @@ const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const IndustrialPowerScript = preload("res://scripts/world/power_grid.gd")
+const FrontierRules = preload("res://scripts/world/frontier_threats.gd")
+var _frontier_runtime = preload("res://scripts/world/frontier_threat_runtime.gd").new()
+var _frontier_view = preload("res://scripts/world/frontier_threat_view.gd").new()
 const PowerGridScript = IndustrialPowerScript
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
@@ -310,6 +313,9 @@ func _ready() -> void:
 	add_child(_berry_overlay)
 	_underground_view.z_index = 4
 	add_child(_underground_view)
+	_frontier_view.controller = self
+	_frontier_view.z_index = 5
+	add_child(_frontier_view)
 	# Issue #32: restore the saved language before any player-facing text is
 	# built by the HUD. Tests may override it afterwards via PlayerLocale.
 	LocaleScript.apply_startup()
@@ -642,6 +648,7 @@ func _process(delta: float) -> void:
 	_sync_simulation_pins()
 	if fog != null:
 		fog.call("refresh_visible")
+	_frontier_view.queue_redraw()
 	# Cheap identity hand-off: the view redraws only when its signature changes,
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
@@ -695,6 +702,7 @@ func _advance_simulation(delta: float) -> void:
 		_tick_work(sim_delta)
 		_tick_ecology(sim_delta)
 		_tick_fauna(sim_delta)
+		_frontier_runtime.tick(self, sim_delta)
 
 
 ## Issue #21: the plant layer advances on the same authoritative clock. A paused
@@ -3749,6 +3757,18 @@ func inspect_target() -> Dictionary:
 		"world_pos": spec.get("world_pos", ExplorationScript.tile_center_world(tile)),
 	}
 	match kind:
+		"monster":
+			if colony == null:
+				return {}
+			var monster: Dictionary = colony.call("monster_record", id)
+			if monster.is_empty() or int(monster.get("hp", 0)) <= 0:
+				return {}
+			var at := Vector2i(int(monster["x"]), int(monster["y"]))
+			if tile_state(at) != ExplorationScript.VISIBLE:
+				return {}
+			target["tile"] = at
+			target["visible"] = true
+			target["hp"] = int(monster["hp"])
 		"colonist":
 			var chosen: Object = null
 			for colonist_v in _colonists:
@@ -3776,6 +3796,9 @@ func inspect_target() -> Dictionary:
 			target["delivered"] = colony.call("delivered_of", id)
 			target["construction"] = float(colony.call("construction_fraction", id))
 			target["power"] = _power_for_building(id)
+			target["hp"] = colony.call("building_health", id)
+			target["max_hp"] = FrontierRules.structure_max(str(record.get("type", "")))
+			target["exposed"] = FrontierRules.exposed(colony.call("building_origin", id))
 		"item":
 			if not visible_now:
 				return target
@@ -3929,6 +3952,13 @@ func world_hit_at_screen(screen_pos: Vector2) -> Dictionary:
 		hit["visible"] = true
 		return hit
 
+	if visible and colony != null:
+		for monster in colony.call("living_monsters"):
+			var at := Vector2i(int(monster["x"]), int(monster["y"]))
+			if at == tile:
+				hit["kind"] = "monster"
+				hit["id"] = str(monster["id"])
+				return hit
 	if colony != null and _building_view != null and _building_view.has_method("building_rect"):
 		for id_v in (colony.call("building_ids") as Array):
 			var building_id: String = str(id_v)
@@ -4061,6 +4091,16 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			"notes": ["out of sight"]}
 
 	var actor_id: String = selected_colonist_id()
+	if kind == "monster":
+		var id: String = str(target.get("id", ""))
+		var monster: Dictionary = colony.call("monster_record", id) if colony != null else {}
+		if not monster.is_empty() and int(monster.get("hp", 0)) > 0:
+			var at := Vector2i(int(monster["x"]), int(monster["y"]))
+			if actor_id != "" and tile_state(at) == ExplorationScript.VISIBLE:
+				actions.append({"id": "attack", "label": "Attack monster", "monster_id": id})
+			else:
+				notes.append("no colonist selected" if actor_id == "" else "out of sight")
+		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 	if is_mineable_ore(tile):
 		if actor_id == "":
 			notes.append("no colonist selected")
@@ -4166,6 +4206,10 @@ func execute_context_action(action_id: String) -> Dictionary:
 	var ok: bool = false
 	var error: String = ""
 	match action_id:
+		"attack":
+			ok = command_selected_attack(str(chosen.get("monster_id", "")))
+			if not ok:
+				error = "There is no route to that target"
 		"mine":
 			ok = command_selected_mine(chosen.get("tile", Vector2i.ZERO))
 			if not ok:
@@ -4209,6 +4253,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 ## can never be credited twice by frame backlog.
 func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if colonist == null or not is_instance_valid(colonist):
+		return
+	if str(colonist.get("work_kind")) == "attack":
+		_apply_attack_cycle(colonist)
 		return
 	if str(colonist.get("work_kind")) in ["scan", "drill"]:
 		_apply_industrial_cycle(colonist, tile)
@@ -4340,6 +4387,92 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 ## MVP-02C-A research cycle. The bench, the tech and the prerequisite chain are
 ## all re-read from the live colony state at commit time: another colonist may
 ## have finished the tech meanwhile, and a demolished bench must stop the work.
+## Monster damage uses the existing atomic terrain-corruption entry point.
+func _corrupt_monster_death(tile: Vector2i, radius: int) -> bool:
+	return bool(corrupt_tile(tile, radius).get("ok", false))
+
+
+func strike_monster(id: String) -> bool:
+	if colony == null:
+		return false
+	var result: Dictionary = colony.call("damage_monster", id, FrontierRules.COLONIST_DAMAGE, Callable(self, "_corrupt_monster_death"))
+	if result.get("dead", false):
+		show_toast(tr("Monster defeated; ground corrupted"))
+	return not result.is_empty()
+
+
+func apply_structure_damage(id: String, amount: int) -> void:
+	if colony == null:
+		return
+	var result: Dictionary = colony.call("damage_building", id, amount)
+	if not result.get("destroyed", false):
+		return
+	for worker in _colonists:
+		if str(worker.get("work_building_id")) == id:
+			worker.call("stop")
+			_release_auto(worker, "building destroyed")
+			_release_manual(str(worker.get("stable_id")))
+	show_toast(tr("Frontier building destroyed"))
+	_sync_navigation_bindings()
+
+
+func _attack_route(worker: Object, id: String) -> bool:
+	if colony == null or worker == null:
+		return false
+	var monster: Dictionary = colony.call("monster_record", id)
+	if monster.is_empty() or int(monster.get("hp", 0)) <= 0:
+		return false
+	var tile := Vector2i(int(monster["x"]), int(monster["y"]))
+	if tile_state(tile) != ExplorationScript.VISIBLE:
+		return false
+	var here: Vector2i = worker.call("world_tile")
+	var best: Dictionary = {}
+	for offset in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN]:
+		var goal: Vector2i = tile + offset
+		var plan: Dictionary = _plan_direct(here, goal, MOVE_PATH_BUDGET)
+		if plan.get("ok", false) and (best.is_empty() or float(plan["cost"]) < float(best["cost"])):
+			best = plan
+	if best.is_empty():
+		return false
+	var goal: Vector2i = best["goal"]
+	return bool(worker.call("command_work_path", best["path"],
+		ExplorationScript.tile_center_world(goal), goal, "attack", tile, "", id,
+		MOVE_PATH_BUDGET, "manual"))
+
+
+func command_selected_attack(id: String) -> bool:
+	if _selected == null or colony == null:
+		return false
+	var actor_id: String = str(_selected.get("stable_id"))
+	if not colony.call("is_alive", actor_id):
+		return false
+	if not _attack_route(_selected, id):
+		return false
+	_detach_auto(_selected, "attack command")
+	_release_manual(actor_id)
+	return true
+
+
+func _apply_attack_cycle(worker: Object) -> void:
+	if colony == null:
+		worker.call("cancel_work")
+		return
+	var id: String = str(worker.get("work_tech"))
+	var monster: Dictionary = colony.call("monster_record", id)
+	if monster.is_empty() or int(monster.get("hp", 0)) <= 0:
+		worker.call("cancel_work")
+		return
+	var tile := Vector2i(int(monster["x"]), int(monster["y"]))
+	var here: Vector2i = worker.call("world_tile")
+	if tile_state(tile) != ExplorationScript.VISIBLE:
+		worker.call("cancel_work")
+		return
+	if absi(tile.x - here.x) + absi(tile.y - here.y) <= 1:
+		strike_monster(id)
+	elif not _attack_route(worker, id):
+		worker.call("cancel_work")
+
+
 func _industrial_powered(building_id: String) -> bool:
 	if colony == null or not bool(colony.call("is_complete", building_id)):
 		return false
