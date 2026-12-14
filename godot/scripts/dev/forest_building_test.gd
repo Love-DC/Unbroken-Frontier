@@ -86,6 +86,9 @@ func _run() -> void:
 	assert(removed)
 	var after := await _capture("restored")
 	assert(before.get_data() == after.get_data())
+	if not await _homestead(colony, buildings, trees, plants, before):
+		quit(1)
+		return
 	if not await _facilities(colony, buildings, camera):
 		quit(1)
 		return
@@ -283,3 +286,40 @@ func _facilities(colony: Colony, buildings: Node2D, camera: Camera2D) -> bool:
 	camera.position = Vector2(256,256)
 	camera.zoom = Vector2.ONE * 4
 	return colony.deserialize(saved)
+
+
+## A worktop crosses the region boundary at x=16. Removing furniture should
+## uncover the floor, and only removing the last layer should reveal foliage.
+func _homestead(colony: Object, view: Node2D, trees: Node, plants: Node, before: Image) -> bool:
+	colony.add_research_seconds("deep_drilling", 100.0)
+	colony.add_research_seconds("ground_penetrating_scanner", 100.0)
+	var fixtures := []
+	var floors := []
+	for y in range(14, 18):
+		for x in range(13, 19):
+			var floor_tile: Dictionary = colony.place_building("wood_floor", Vector2i(x,y))
+			assert(floor_tile.ok)
+			floors.append(floor_tile.id)
+	var bare := await _capture("")
+	for spec in [["wood_bed", 13, 14], ["wood_cookstove", 15, 15], ["wood_food_bin", 18, 14],
+			["wood_table", 15, 17], ["wood_chair", 14, 17], ["wood_chair", 16, 17],
+			["basic_generator", 8, 14], ["power_conduit", 10, 15], ["power_conduit", 11, 15],
+			["underground_scanner", 21, 14], ["deep_driller", 21, 17]]:
+		var placed: Dictionary = colony.place_building(spec[0], Vector2i(spec[1], spec[2]))
+		assert(placed.ok, str(spec))
+		fixtures.append(placed.id)
+	var room := await _capture("homestead")
+	assert(room.get_data() != bare.get_data())
+	view.set_colony(null)
+	view.set_colony(colony)
+	var rebuilt := await _capture("")
+	assert(room.get_data() == rebuilt.get_data())
+	for id in fixtures:
+		colony.remove_building(id)
+	var cleared := await _capture("")
+	assert(cleared.get_data() == bare.get_data())
+	assert(trees.rendered_tree_kind(BENCH) == -1 and plants.rendered_plant_atlas(SECOND) == -1)
+	for id in floors:
+		colony.remove_building(id)
+	var restored := await _capture("")
+	return restored.get_data() == before.get_data()

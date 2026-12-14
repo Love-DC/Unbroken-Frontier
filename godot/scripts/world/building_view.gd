@@ -22,6 +22,17 @@ const TILE_SIZE: int = 16
 const Timber = preload("res://scripts/world/timber_view.gd")
 const CONTACT = preload("res://assets/art/facilities/contact.tres")
 const TEXTURES: Dictionary = {
+	"wood_bed": preload("res://assets/art/facilities/wood_bed.tres"),
+	"wood_chair": preload("res://assets/art/facilities/wood_chair.tres"),
+	"wood_table": preload("res://assets/art/facilities/wood_table.tres"),
+	"wood_cookstove": preload("res://assets/art/facilities/wood_cookstove.tres"),
+	"wood_food_bin": preload("res://assets/art/facilities/wood_food_bin.tres"),
+	"power_conduit": preload("res://assets/art/facilities/power_conduit.tres"),
+	"basic_generator": preload("res://assets/art/facilities/basic_generator.tres"),
+	"underground_scanner": preload("res://assets/art/facilities/underground_scanner.tres"),
+	"deep_driller": preload("res://assets/art/facilities/deep_driller.tres"),
+	"wood_floor": preload("res://assets/art/facilities/wood_floor.tres"),
+	"wood_roof": preload("res://assets/art/facilities/wood_roof.tres"),
 	"research_bench": preload("res://assets/art/facilities/research_bench.tres"),
 	"wood_wall": preload("res://assets/art/facilities/wood_wall.tres"),
 	"wood_door": preload("res://assets/art/facilities/wood_door.tres"),
@@ -38,7 +49,6 @@ const REGISTERED_NOT_PAINTED: Dictionary = {
 	"small_cabin": "res://assets/art/buildings/small_cabin.png",
 	"stone_furnace": "res://assets/art/buildings/stone_furnace.png",
 	"workshop": "res://assets/art/buildings/workshop.png",
-	"wood_floor": "res://assets/art/buildings/wood_floor.png",
 }
 
 const STATION_COLOR := Color(0.65, 0.94, 0.98, 0.88)
@@ -321,6 +331,9 @@ func _update(id: String, origin: Vector2i, record: Dictionary) -> void:
 func redraw_all() -> void:
 	for batch in _batches.values():
 		batch.queue_redraw()
+		for layer in [batch.underlay, batch.overlay]:
+			if layer != null:
+				layer.queue_redraw()
 		if batch.markers != null:
 			batch.markers.queue_redraw()
 
@@ -391,7 +404,8 @@ func _paint_batch(batch: Batch) -> void:
 	for frame in batch.records.values():
 		if frame.type in ["wood_floor", "wood_roof"]:
 			batch.origins.append(frame.origin)
-			batch.paths.append("")
+			batch.paths.append(texture_path_for(frame.type))
+			batch.sprites += 1
 			if not frame.complete:
 				batch.blueprints += 1
 		else:
@@ -403,7 +417,12 @@ func _paint_layer(batch: Batch, canvas: Node2D, type_id: String) -> void:
 		if frame.type != type_id:
 			continue
 		var rect := building_rect(type_id, frame.origin)
-		_draw_prototype(canvas, type_id, rect)
+		# Roof coverage stays translucent so furniture and workers remain legible.
+		var roof := type_id == "wood_roof"
+		var tint := Color(0.65, 0.83, 1.0, 0.20) if roof else Color(0.85, 0.81, 0.77)
+		canvas.draw_texture_rect(texture_for(type_id), rect, false, tint if frame.complete else BLUEPRINT_TINT)
+		if roof:
+			canvas.draw_rect(rect.grow(-1.0), Color("99d2eb72"), false, 0.65)
 		if not frame.complete:
 			canvas.draw_rect(rect, Color("18344b65"))
 			_draw_dashed_rect(canvas, rect.grow(-1.0), BLUEPRINT_COLOR)
@@ -450,97 +469,19 @@ func _draw_building(batch: Batch, type_id: String, origin: Vector2i, is_blueprin
 				_skin.draw_wall(batch, origin, _timber)
 		else:
 			if not is_blueprint:
-				batch.draw_texture_rect(CONTACT, Rect2(rect.position + Vector2(0, 9), Vector2(rect.size.x, 7)), false)
+				batch.draw_texture_rect(CONTACT, Rect2(rect.position + Vector2(0, rect.size.y - 7), Vector2(rect.size.x, 7)), false)
 			batch.draw_texture_rect(tex, rect, false, BLUEPRINT_TINT if is_blueprint else Color.WHITE)
 		batch.sprites += 1
 		batch.paths.append(tex.resource_path)
 	else:
 		# A type without art still shows its footprint, so a data-driven placement
 		# mistake stays visible instead of silently invisible.
-		if not _draw_prototype(batch, type_id, rect):
-			batch.draw_rect(rect, MISSING_ART_COLOR, true)
-		elif is_blueprint:
-			batch.draw_rect(rect, Color("18344b65"))
+		batch.draw_rect(rect, MISSING_ART_COLOR, true)
 		batch.paths.append("")
 	if is_blueprint:
 		batch.blueprints += 1
 		_draw_dashed_rect(batch, rect.grow(-1.0), BLUEPRINT_COLOR)
 	batch.origins.append(origin)
-
-
-## Small native vector glyphs keep the first industrial prototype readable while
-## its production art is still pending. They use the same 16px world grid and do
-## not pretend that placeholder PNGs are finished assets.
-func _draw_prototype(batch: Node2D, type_id: String, rect: Rect2) -> bool:
-	var center: Vector2 = rect.get_center()
-	match type_id:
-		"wood_chair":
-			batch.draw_rect(rect.grow(-4.0), Color("9d744b"))
-			batch.draw_rect(Rect2(rect.position + Vector2(4, 2), Vector2(8, 3)), Color("634329"))
-			return true
-		"wood_table":
-			batch.draw_rect(rect.grow(-2.0), Color("65462d"))
-			batch.draw_rect(rect.grow(-3.0), Color("b78f62"))
-			return true
-		"wood_roof":
-			# Transparent roof markers keep occupants and furniture readable.
-			batch.draw_rect(rect, Color(0.45, 0.70, 0.85, 0.12), true)
-			batch.draw_rect(rect.grow(-2.0), Color(0.45, 0.70, 0.85, 0.48), false, 1.0)
-			return true
-		"wood_floor":
-			batch.draw_rect(rect, Color("a98258"), true)
-			for y in [4.0, 8.0, 12.0]:
-				batch.draw_line(rect.position + Vector2(0, y), rect.position + Vector2(rect.size.x, y), Color("76563c"), 1.0)
-			batch.draw_line(rect.position + Vector2(8, 0), rect.position + Vector2(8, 4), Color("76563c"), 1.0)
-			batch.draw_line(rect.position + Vector2(5, 8), rect.position + Vector2(5, 12), Color("76563c"), 1.0)
-			return true
-		"wood_cookstove":
-			batch.draw_rect(rect.grow(-1.0), Color("5b6465"), true)
-			batch.draw_rect(Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, 6)), Color("30383b"), true)
-			for x in [8.0, 23.0]:
-				batch.draw_circle(rect.position + Vector2(x, 8), 4.5, Color("a6a69c"))
-				batch.draw_circle(rect.position + Vector2(x, 8), 2.5, Color("bd7047"))
-			return true
-		"wood_food_bin":
-			batch.draw_rect(rect.grow(-1.0), Color("765239"), true)
-			batch.draw_rect(rect.grow(-3.0), Color("b79a68"), true)
-			for offset in [Vector2(-3, -2), Vector2(3, -2), Vector2(0, 3)]:
-				batch.draw_circle(rect.get_center() + offset, 2.2, Color("9a4560"))
-			return true
-		"wood_bed":
-			# Temporary vector furniture; replace when approved production art exists.
-			batch.draw_rect(rect.grow(-1.0), Color("765239"), true)
-			batch.draw_rect(Rect2(rect.position + Vector2(3, 3), Vector2(rect.size.x - 6, 8)), Color("e8dfca"), true)
-			batch.draw_rect(Rect2(rect.position + Vector2(3, 12), Vector2(rect.size.x - 6, rect.size.y - 15)), Color("829b91"), true)
-			return true
-		"basic_generator":
-			batch.draw_rect(Rect2(rect.position + Vector2(5, 9), Vector2(rect.size.x - 10, rect.size.y - 12)), Color("36444d"), true)
-			batch.draw_rect(Rect2(rect.position + Vector2(8, 5), Vector2(rect.size.x - 16, 5)), Color("d89a43"), true)
-			batch.draw_circle(center, 4.0, Color("8bd1c3"))
-			return true
-		"power_conduit":
-			batch.draw_line(Vector2(rect.position.x + 2, center.y), Vector2(rect.end.x - 2, center.y), Color("344047"), 5.0)
-			batch.draw_line(Vector2(center.x, rect.position.y + 2), Vector2(center.x, rect.end.y - 2), Color("344047"), 5.0)
-			batch.draw_line(Vector2(rect.position.x + 2, center.y), Vector2(rect.end.x - 2, center.y), Color("e2c46b"), 2.0)
-			batch.draw_line(Vector2(center.x, rect.position.y + 2), Vector2(center.x, rect.end.y - 2), Color("e2c46b"), 2.0)
-			batch.draw_circle(center, 3.0, Color("f2df9a"))
-			return true
-		"underground_scanner":
-			batch.draw_rect(Rect2(rect.position + Vector2(7, 18), Vector2(rect.size.x - 14, 8)), Color("4b5660"), true)
-			batch.draw_line(Vector2(center.x, rect.position.y + 18), Vector2(center.x, rect.position.y + 9), Color("83b8cb"), 2.0)
-			batch.draw_arc(Vector2(center.x, rect.position.y + 10), 7.0, PI, TAU, 16, Color("83b8cb"), 1.5)
-			batch.draw_arc(Vector2(center.x, rect.position.y + 10), 12.0, PI, TAU, 16, Color("83b8cb"), 1.0)
-			return true
-		"deep_driller":
-			batch.draw_rect(Rect2(rect.position + Vector2(7, 5), Vector2(rect.size.x - 14, rect.size.y - 14)), Color("59616b"), true)
-			batch.draw_rect(Rect2(center + Vector2(-2, 3), Vector2(4, rect.size.y / 2.0)), Color("d4bd87"), true)
-			batch.draw_colored_polygon(PackedVector2Array([
-				Vector2(center.x - 4, rect.end.y - 8),
-				Vector2(center.x + 4, rect.end.y - 8),
-				Vector2(center.x, rect.end.y - 2),
-			]), Color("d4bd87"))
-			return true
-	return false
 
 
 ## Dashes instead of a solid line: a blueprint and a finished building can share
