@@ -41,6 +41,10 @@ func _initialize() -> void:
 	var restored := Ledger.new()
 	var wire: Variant = JSON.parse_string(JSON.stringify(ledger.serialize()))
 	_check("json_roundtrip", restored.deserialize(wire) and restored.serialize() == ledger.serialize())
+	var fractional: Dictionary = wire.duplicate(true)
+	fractional.deposits[0].cells[0].remaining = 0.5
+	_check("fractional_reserve_rejected", not restored.deserialize(fractional)
+		and restored.serialize() == ledger.serialize())
 	var next_before: int = restored.next_index("building:1")
 	var next_row: Dictionary = restored.discover(SEED, "building:1", origin)
 	_check("restored_scanner_continues", not next_row.is_empty() and int(next_row.get("index", -1)) == next_before)

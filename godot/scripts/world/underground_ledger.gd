@@ -124,6 +124,10 @@ func deserialize(payload: Variant) -> bool:
 			return false
 		if not (row.get("cells") is Array) or row["cells"].size() != 4:
 			return false
+		# JSON numbers arrive as floats. Restore the integer representation
+		# only after validating integrality and range, never truncate bad saves.
+		for field in ["index", "seed", "version", "ore_id"]:
+			row[field] = int(row[field])
 		var cells_seen: Dictionary = {}
 		for cell in row["cells"]:
 			if not (cell is Dictionary):
@@ -132,6 +136,8 @@ func deserialize(payload: Variant) -> bool:
 				return false
 			if not _integer(cell.get("initial"), Geology.CELL_RESERVE, Geology.CELL_RESERVE) or not _integer(cell.get("remaining"), 0, Geology.CELL_RESERVE):
 				return false
+			for field in ["x", "y", "initial", "remaining"]:
+				cell[field] = int(cell[field])
 			var tile := Vector2i(int(cell["x"]), int(cell["y"]))
 			if cells_seen.has(tile) or decoded._occupied.has(tile):
 				return false
