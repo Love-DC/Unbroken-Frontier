@@ -344,7 +344,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 			and kind != WORK_FORAGE and kind != WORK_RESCUE \
 			and kind != WORK_EAT and kind != WORK_RETRIEVE \
 			and kind != WORK_RETRIEVE_DROP and kind != WORK_PRODUCE \
-			and kind != WORK_PRODUCE_FETCH and kind != "scan" and kind != "drill":
+			and kind != WORK_PRODUCE_FETCH and kind != "scan" and kind != "drill" and kind != "attack":
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()
@@ -516,13 +516,15 @@ func simulate(delta: float) -> void:
 			cycle_seconds = 12.0
 		elif work_kind == "drill":
 			cycle_seconds = 4.0
+		elif work_kind == "attack":
+			cycle_seconds = 1.0
 		work_progress += delta
 		while work_progress >= cycle_seconds:
 			work_progress -= cycle_seconds
 			work_cycle_finished.emit(self, work_tile)
 			if not has_work_target:
 				break
-			if work_kind in ["scan", "drill"]:
+			if work_kind in ["scan", "drill", "attack"]:
 				work_progress = 0.0
 				break
 	_update_animation(delta, global_position.x - start_x)
