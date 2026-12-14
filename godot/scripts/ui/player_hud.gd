@@ -131,9 +131,11 @@ func _ready() -> void:
 	_sites_label.name = "SitesPanel"
 	_sites_label.anchor_left = 1.0
 	_sites_label.anchor_right = 1.0
-	_sites_label.offset_left = -430
+	_sites_label.offset_left = -246
 	_sites_label.offset_right = -16
 	_sites_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_sites_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_sites_label.add_theme_stylebox_override("normal", _status_background())
 	_hint_label = _make_label(Vector2(0, 0), 13, DIM_COLOR)
 	_hint_label.name = "HintLine"
 	_hint_label.anchor_top = 1.0
@@ -498,6 +500,10 @@ func _layout_responsive_panels() -> void:
 		_roster_panel.offset_top = maxf(96.0, toolbar_bottom + 8.0)
 	if is_instance_valid(_colonist_strip_panel):
 		_colonist_strip_panel.offset_right = minf(430.0, view_size.x - 16.0)
+		var strip_top := maxf(84.0, _management_panel.get_global_rect().end.y + 4.0)
+		_colonist_strip_panel.offset_top = strip_top
+		_colonist_strip_panel.offset_bottom = strip_top + 72.0
+		_architect_panel.offset_top = strip_top + 78.0
 	if is_instance_valid(_architect_panel):
 		_architect_panel.offset_right = minf(430.0, view_size.x - 16.0)
 		_architect_panel.offset_bottom = minf(518.0, view_size.y - 16.0)
@@ -1001,7 +1007,7 @@ func _architect_text() -> String:
 				str(row.get("cost", "")), chosen])
 		var selected_row: Dictionary = status.get("selected", {}) as Dictionary
 		lines.append(tr("Selected: %s (%s)") % [tr(str(selected_row.get("label", ""))),
-			str(status.get("category", ""))])
+			tr(ArchitectMenuScript.category_label(str(status.get("category", ""))))])
 		lines.append(str(status.get("status", "")))
 		lines.append(tr("Architect menu: %s pick   Tab category   Enter choose   %s/Esc close") % [
 			Text._digit_range_hint(1, 9), Text._shortcut("open_architect", "B")])
@@ -1202,7 +1208,7 @@ func _colony_text() -> String:
 		"buildings": int(_controller.call("building_count")),
 	}
 	var summary: Dictionary = _controller.call("research_summary")
-	return "%s\n%s" % [Text.colony_line(counts), Text.research_line(summary)]
+	return "%s    %s" % [Text.colony_line(counts), Text.research_line(summary)]
 
 
 ## One card for the selected colonist: what it is doing, why it stopped, and what
@@ -1275,9 +1281,13 @@ func _sites_text() -> String:
 	if not _controller.has_method("haul_report"):
 		return ""
 	var statuses: Dictionary = {}
+	var unstaffed: Dictionary = {}
 	for entry_v in (_controller.call("construction_report") as Array):
 		var entry: Dictionary = entry_v as Dictionary
 		statuses[str(entry.get("id", ""))] = str(entry.get("status", ""))
+		var job: String = str(entry.get("unstaffed", ""))
+		if job != "":
+			unstaffed[job] = true
 	var rows: Array = []
 	for row_v in ((_controller.call("haul_report") as Dictionary).get("rows", []) as Array):
 		var row: Dictionary = (row_v as Dictionary).duplicate()
@@ -1285,7 +1295,8 @@ func _sites_text() -> String:
 		rows.append(row)
 	var storage_rows: Array = []
 	if _controller.has_method("storage_report"):
-		storage_rows = _controller.call("storage_report") as Array
+		storage_rows = (_controller.call("storage_report") as Array).filter(
+			func(row: Dictionary) -> bool: return bool(row.get("complete", false)))
 	var production_rows: Array = []
 	if _controller.has_method("production_report"):
 		production_rows = _controller.call("production_report") as Array
@@ -1294,10 +1305,14 @@ func _sites_text() -> String:
 	var lines: Array = []
 	if not rows.is_empty():
 		lines.append(tr("BUILD SITES"))
+		if unstaffed.has("hauling"):
+			lines.append(tr("Assign hauling"))
+		if unstaffed.has("construction"):
+			lines.append(tr("Assign construction"))
 	for row_v in rows:
 		var row: Dictionary = row_v as Dictionary
 		lines.append("%s  %s" % [Text.building_name(str(row.get("type", ""))),
-			str(row.get("id", ""))])
+			_site_number(row)])
 		lines.append("   " + Text.site_detail(row))
 	# MVP-05-A: the player must be able to read the stored count and remaining
 	# capacity without opening a developer panel. This reuses the existing site
@@ -1310,9 +1325,17 @@ func _sites_text() -> String:
 			var capacity: int = int(storage.get("capacity", 0))
 			lines.append("%s  %s  %s" % [
 				Text.building_name(str(storage.get("type", ""))),
-				str(storage.get("id", "")),
+				_site_number(storage),
 				tr("%d/%d stored  %d free") % [stored, capacity,
 					int(storage.get("free", 0))]])
+			var items: Dictionary = storage.get("items", {})
+			var keys: Array = items.keys()
+			keys.sort()
+			var contents: Array = []
+			for key in keys:
+				contents.append(tr("%d %s") % [int(items[key]), Text.item_name(str(key))])
+			if not contents.is_empty():
+				lines.append("   ".join(contents))
 	# MVP-05-B: the order state and the work clock are player-facing facts, so
 	# they live in the same site text area instead of a separate workshop window.
 	if not production_rows.is_empty():
@@ -1321,9 +1344,13 @@ func _sites_text() -> String:
 			var row: Dictionary = row_v as Dictionary
 			lines.append("%s  %s  %s" % [
 				Text.building_name(str(row.get("type", ""))),
-				str(row.get("id", "")),
+				_site_number(row),
 				_production_state_text(row)])
 	return "\n".join(lines)
+
+
+func _site_number(row: Dictionary) -> String:
+	return "#" + str(row.get("id", "")).trim_prefix("building:")
 
 
 ## One workshop's status in a few words: why it is not producing is more useful
@@ -2295,6 +2322,14 @@ func _set_mouse_through(control: Control) -> void:
 	for child in control.get_children():
 		if child is Control:
 			_set_mouse_through(child as Control)
+
+
+func _status_background() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = PANEL_BG
+	style.set_corner_radius_all(4)
+	style.set_content_margin_all(8)
+	return style
 
 
 func _make_label(pos: Vector2, size: int, color: Color) -> Label:

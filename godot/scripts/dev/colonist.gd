@@ -112,6 +112,7 @@ const WORK_RETRIEVE_DROP: String = "retrieve_drop"
 ## `produce` stands at the workshop and lets it credit the recipe clock. Both
 ## carry the workshop id, so one claim key covers the whole trip.
 const WORK_PRODUCE: String = "produce"
+const WORK_HAUL_FETCH: String = "haul_fetch"
 const WORK_PRODUCE_FETCH: String = "produce_fetch"
 var work_kind: String = WORK_NONE
 var work_building_id: String = ""
@@ -139,6 +140,7 @@ var cargo_count: int = 0
 var _sprite: Sprite2D = null
 var _ring: Line2D = null
 var _cargo_dot: Polygon2D = null
+var _cargo_icon: Sprite2D
 var _walk_accum: float = 0.0
 var _step_toggle: int = 0
 
@@ -205,16 +207,23 @@ func _build_marker() -> void:
 	_cargo_dot.color = CARGO_FALLBACK_COLOR
 	_cargo_dot.visible = false
 	add_child(_cargo_dot)
+	_cargo_icon = Sprite2D.new()
+	_cargo_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_cargo_icon.position = Vector2(0, -17)
+	_cargo_icon.visible = false
+	add_child(_cargo_icon)
 
 
 ## Mirror the colony ledger onto this node. `count <= 0` clears the badge, so a
 ## finished drop never leaves a stale square floating above the colonist.
-func set_cargo_visual(item_type_id: String, count: int) -> void:
+func set_cargo_visual(item_type_id: String, count: int, icon: Texture2D = null) -> void:
 	cargo_type_id = item_type_id if count > 0 else ""
 	cargo_count = maxi(0, count)
 	if _cargo_dot == null:
 		return
-	_cargo_dot.visible = cargo_count > 0
+	_cargo_icon.texture = icon
+	_cargo_icon.visible = cargo_count > 0 and icon != null
+	_cargo_dot.visible = cargo_count > 0 and icon == null
 	_cargo_dot.color = CARGO_COLORS.get(cargo_type_id, CARGO_FALLBACK_COLOR)
 
 
@@ -344,7 +353,8 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 			and kind != WORK_FORAGE and kind != WORK_RESCUE \
 			and kind != WORK_EAT and kind != WORK_RETRIEVE \
 			and kind != WORK_RETRIEVE_DROP and kind != WORK_PRODUCE \
-			and kind != WORK_PRODUCE_FETCH and kind != "scan" and kind != "drill" and kind != "attack" and kind != "sow" and kind != "sow_fetch":
+			and kind != WORK_PRODUCE_FETCH and kind != WORK_HAUL_FETCH \
+			and kind != "scan" and kind != "drill" and kind != "attack" and kind != "sow" and kind != "sow_fetch":
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()

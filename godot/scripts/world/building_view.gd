@@ -218,6 +218,15 @@ func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
 		draw_texture_rect(tex, rect, false, BLUEPRINT_TINT if is_blueprint else Color.WHITE)
 		drawn_sprite_buildings += 1
 		drawn_texture_paths.append(tex.resource_path)
+	elif type_id in ["wood_storage", "wood_workshop", "wood_storehouse"]:
+		# In-world functional markers, drawn at the actual 1x1 / 2x1 footprint.
+		# Keep the imported 2x2 concept art out of the placement grid.
+		draw_set_transform(rect.position)
+		_draw_timber_station(type_id)
+		draw_set_transform(Vector2.ZERO)
+		if is_blueprint:
+			draw_rect(rect, Color("18344ba8"))
+		drawn_texture_paths.append("")
 	else:
 		if not _draw_power_prototype(type_id, rect):
 			# A type without art still shows its footprint, so a data-driven placement
@@ -304,6 +313,62 @@ func _draw_power_prototype(type_id: String, rect: Rect2) -> bool:
 			]), Color("d4bd87"))
 			return true
 	return false
+
+
+## Pixel-scale station silhouettes. The crate has a diagonal brace, the
+## workbench holds a board and a saw, and the larger shed has a teal roof.
+func _draw_timber_station(type_id: String) -> void:
+	var ink := Color("382733")
+	var dark := Color("774339")
+	var oak := Color("bb7041")
+	var edge := Color("ffcd81")
+	var iron := Color("9bbabc")
+	var width := 16 if type_id == "wood_storage" else 32
+	draw_rect(Rect2(1, 11, width - 1, 5), Color("37232a66"))
+	draw_rect(Rect2(0, 1, width, 14), ink)
+	for x in range(1, width - 1, 4):
+		draw_rect(Rect2(x, 2, 3, 12), dark)
+		draw_rect(Rect2(x, 2, 2, 10), oak)
+	match type_id:
+		"wood_storage":
+			for y in [2, 11]:
+				draw_rect(Rect2(1, y, 14, 2), oak)
+				draw_rect(Rect2(1, y, 14, 1), edge)
+				for x in [1, 13]:
+					draw_rect(Rect2(x, y, 2, 2), iron)
+			for i in 9:
+				draw_rect(Rect2(3 + i, 10 - i, 3, 2), dark)
+				draw_rect(Rect2(3 + i, 10 - i, 2, 1), edge)
+		"wood_workshop":
+			draw_rect(Rect2(5, 12, 22, 3), ink)
+			draw_rect(Rect2(6, 13, 20, 2), dark)
+			for y in [2, 6, 10]:
+				draw_rect(Rect2(1, y, 30, 3), oak)
+				draw_rect(Rect2(1, y, 30, 1), edge)
+			draw_rect(Rect2(3, 3, 5, 10), ink)
+			draw_rect(Rect2(4, 3, 3, 8), iron)
+			draw_rect(Rect2(10, 4, 19, 6), ink)
+			draw_rect(Rect2(11, 5, 17, 4), edge)
+			draw_rect(Rect2(21, 2, 2, 11), ink)
+			draw_rect(Rect2(22, 3, 2, 9), iron)
+			for y in range(4, 12, 2):
+				draw_rect(Rect2(24, y, 1, 1), Color.WHITE)
+			draw_rect(Rect2(20, 10, 5, 3), ink)
+			draw_rect(Rect2(21, 11, 3, 1), Color("ed8043"))
+		"wood_storehouse":
+			draw_rect(Rect2(9, 7, 14, 8), ink)
+			for y in [9, 11, 13]:
+				draw_rect(Rect2(10, y, 11, 1), edge)
+				draw_rect(Rect2(11, y + 1, 11, 1), oak)
+			for x in [2, 26]:
+				draw_rect(Rect2(x, 9, 4, 3), ink)
+				draw_rect(Rect2(x + 1, 9, 2, 2), edge)
+			draw_rect(Rect2(0, 1, 32, 7), ink)
+			for y in [2, 5]:
+				draw_rect(Rect2(1, y, 30, 2), Color("387079"))
+				draw_rect(Rect2(1, y, 30, 1), Color("76b6ab"))
+				for x in range(4 + y, 31, 7):
+					draw_rect(Rect2(x, y, 1, 2), Color("27485b"))
 
 
 ## Dashes instead of a solid line: a blueprint and a finished building can share

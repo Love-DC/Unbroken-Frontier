@@ -204,6 +204,8 @@ static func job_label(row: Dictionary) -> String:
 			return _t("Felling a tree")
 		"pickup":
 			return _t("Collecting wood")
+		"haul_fetch":
+			return _t("Fetching materials for %s") % building
 		"haul":
 			return _t("Delivering to %s") % building if building != "" else _t("Delivering materials")
 		"retrieve":
@@ -277,6 +279,12 @@ static func reason_label(reason: String) -> String:
 	if reason.strip_edges() == "":
 		return ""
 	var text: String = reason.to_lower()
+	if text.begins_with("finished ") and text.contains(" building:"):
+		return _t("Completed %s") % building_name(reason.get_slice(" ", 1))
+	if text.begins_with("stored ") and text.contains(" in building:"):
+		return _t("Stocked %d %s") % [int(text.get_slice(" ", 1)), item_name(text.get_slice(" ", 2))]
+	if text.begins_with("delivered ") and text.contains(" to building:"):
+		return _t("Delivered %d %s") % [int(text.get_slice(" ", 1)), item_name(text.get_slice(" ", 2))]
 	if text.contains("tree felled"):
 		return _t("Tree felled")
 	if text.contains("berry eaten") or text.contains("ate berries"):
@@ -320,6 +328,10 @@ static func reason_label(reason: String) -> String:
 ## Build site status, as a player reads it.
 static func site_status(status: String) -> String:
 	match status:
+		"fetching materials":
+			return _t("Fetching from storage")
+		"materials in transit":
+			return _t("Materials in transit")
 		"waiting for materials":
 			return _t("Waiting for materials")
 		"ready to build":

@@ -51,6 +51,11 @@ F5 / F9: save / reload the current slot,F5 / F9: save / reload the current slot,
 F: focus the selected colonist once,F: focus the selected colonist once,F：一次聚焦选中的殖民者,F：一次聚焦選中的殖民者,F : centrer une fois sur le colon sélectionné
 Felling a tree,Felling a tree,正在砍树,正在砍樹,Abattage d’un arbre
 Finished,Finished,已完成,已完成,Terminé
+Completed %s,Completed %s,已建成%s,已建成%s,Construction terminée · %s
+Stocked %d %s,Stocked %d %s,已入库 %d %s,已入庫 %d %s,Stockage · %d %s
+Delivered %d %s,Delivered %d %s,已送达 %d %s,已送達 %d %s,Livraison · %d %s
+Assign hauling,Assign hauling,请在工作中指派搬运,請在工作中指派搬運,Assigner le transport
+Assign construction,Assign construction,请在工作中指派建造,請在工作中指派建造,Assigner la construction
 Finished bench: R starts the next research; X demolishes,Finished bench: R starts the next research; X demolishes,完工研究台：R 开始下一项研究，X 拆除,完工研究台：R 開始下一項研究，X 拆除,"Établi terminé : R lance la recherche suivante, X démolit"
 Finished bench: all research is done; X demolishes,Finished bench: all research is done; X demolishes,研究台已完工：所有研究已完成；X 拆除,研究台已完工：所有研究已完成；X 拆除,Établi terminé : toutes les recherches sont faites ; X démolit
 "Finished bench: select a colonist, then R starts research; X demolishes","Finished bench: select a colonist, then R starts research; X demolishes",研究台已完工：先选中殖民者，再按 R 开始研究；X 拆除,研究台已完工：先選中殖民者，再按 R 開始研究；X 拆除,Établi terminé : sélectionnez un colon avant que R lance la recherche ; X démolit
@@ -114,6 +119,9 @@ Under construction,Under construction,施工中,施工中,En construction
 "WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist.","WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist.",WASD / 方向键平移，滚轮缩放。右键点击空地移动选中的殖民者。,WASD / 方向鍵平移，滾輪縮放。右鍵點擊空地移動選中的殖民者。,"WASD / flèches pour déplacer la caméra, molette pour zoomer. Clic droit sur un sol libre pour déplacer le colon sélectionné."
 WASD / arrows: pan; middle drag: pan; wheel: zoom,WASD / arrows: pan; middle drag: pan; wheel: zoom,WASD / 方向键：平移；中键拖动：平移；滚轮：缩放,WASD / 方向鍵：平移；中鍵拖動：平移；滾輪：縮放,WASD / flèches : déplacer ; clic molette : déplacer ; molette : zoom
 WELCOME TO THE FRONTIER,WELCOME TO THE FRONTIER,欢迎来到边疆,歡迎來到邊疆,BIENVENUE SUR LA FRONTIÈRE
+Fetching materials for %s,Fetching materials for %s,正为%s取建材,正為%s取建材,Collecte des matériaux pour %s
+Fetching from storage,Fetching from storage,正在出库,正在出庫,Retrait en stock
+Materials in transit,Materials in transit,建材运送中,建材運送中,Matériaux en transit
 Waiting for materials,Waiting for materials,等待材料,等待材料,En attente de matériaux
 Walking,Walking,行走中,行走中,En marche
 Watch the materials arrive,Watch the materials arrive,观察材料送达,觀察材料送達,Observer l’arrivée des matériaux

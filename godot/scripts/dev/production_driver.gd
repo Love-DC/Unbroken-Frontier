@@ -5,7 +5,10 @@ extends Node
 ## Modes (pass after "--"):
 ##   full     deterministic headless suite (tables, ledger, real work, faults, saves)
 ##   prepare  build a stored world with a running order, save it, write expectations
-##   verify   fresh process: --uf-autoload-save=<slot> reads that slot back
+##   verify   fresh process: --uf-autoload-save --uf-save-slot=<slot>
+##   site_prepare / site_verify   restart mid-delivery with slot mvp05b_production
+##   storehouse    produce, store and build (with a shot prefix, place through the UI)
+##   site_edges    supply contention, cancellation, failure and blocked routes
 ##   carrier_prepare / carrier_verify
 ##            two-process regression where Colonist1 holds the input and the
 ##            higher-priority-ordered Colonist0 must not take the produce job
@@ -143,6 +146,12 @@ func _dispatch() -> void:
 			await _run_colonist_label()
 		"storehouse":
 			await _run_storehouse_consumer_checks()
+		"site_edges":
+			await _run_site_edges()
+		"site_prepare":
+			await _run_storehouse_consumer_checks(true)
+		"site_verify":
+			await _verify_site_delivery()
 		"gui":
 			await _run_gui()
 		_:
@@ -171,6 +180,7 @@ func _run_full() -> void:
 	await _run_contention_checks()
 	await _run_haul_back_checks()
 	await _run_storehouse_consumer_checks()
+	await _run_site_edges()
 	await _run_persistence_checks()
 
 
@@ -752,10 +762,100 @@ func _run_haul_back_checks() -> void:
 
 
 
+## Competing bills, a blocked source, a revoked order and a rejected transfer.
+## All movement and ledger commits still run on the ordinary simulation clock.
+func _run_site_edges() -> void:
+	_check("site_edges_started", await _prepare_world(SLOT))
+	var colony: Object = _controller.call("colony_object")
+	var crate := _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	var other := _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, [Vector2i(4, 12)])
+	var a: String = _place_blueprint(BuildingTypesScript.TYPE_WOOD_WALL).id
+	var b: String = _place_blueprint(BuildingTypesScript.TYPE_WOOD_WALL).id
+	_check("site_edges_placed", not [crate, other, a, b].has(""))
+	if [crate, other, a, b].has(""):
+		return
+	_seed_crate(colony, crate, 2)
+	_seed_crate(colony, other, 1)
+	var hud := _controller.get_node("HUD")
+	hud.call("refresh_now")
+	_check("site_unstaffed_haul_hint", str(hud.call("visible_text")).contains(tr("Assign hauling")))
+	var blocked := _site_tiles(_interact_tile(crate))
+	_block_site(blocked)
+	for id in [CARRIER, SECOND]:
+		_set_priority(id, WorkSettingsScript.JOB_HAULING, 1)
+	_controller.call("debug_dispatch_now")
+	var active: Array = []
+	for site in [a, b]:
+		if _site_job(site, "haul_fetch") != "":
+			active.append(site)
+	_check("site_one_unit_one_worker", active.size() == 1, str(active))
+	if active.size() != 1:
+		_unblock_site(blocked)
+		return
+	var canceled: String = active[0]
+	var kept: String = b if canceled == a else a
+	var key := "haul:%s:pickup:%s" % [canceled, ItemTypesScript.ID_WOOD_LOG]
+	_controller.call("set_simulation_paused", true)
+	await _wait_frames(15)
+	_check("site_pause_preserves_stock", int(colony.call("storage_total_all")) == 3
+		and _site_job(canceled, "haul_fetch") != "")
+	colony.call("remove_building", canceled)
+	_controller.call("debug_inject_transfer_fault", "haul_cargo")
+	_controller.call("set_simulation_paused", false)
+	var refused := await _wait_until(func() -> bool:
+		return (_controller.call("work_note_contains", CARRIER, "cargo refused")
+			or _controller.call("work_note_contains", SECOND, "cargo refused")), 600)
+	_check("site_cancel_and_refusal_restore_stock", refused
+		and _controller.call("debug_claim_owner", key) == ""
+		and int(colony.call("storage_total_all")) == 3
+		and int(colony.call("cargo_total")) == 0)
+	_controller.call("debug_clear_transfer_fault")
+	var partial := await _wait_until(func() -> bool:
+		return int(colony.call("missing_materials", kept).get(ItemTypesScript.ID_WOOD_LOG, 0)) == 1, 600)
+	_check("site_partial_from_far_crate", partial and int(colony.call("storage_total", crate)) == 2
+		and int(colony.call("storage_total", other)) == 0)
+	_unblock_site(blocked)
+	var done := await _wait_until(func() -> bool:
+		return bool(colony.call("is_supplied", kept)), 600)
+	hud.call("refresh_now")
+	_check("site_unstaffed_builder_hint", str(hud.call("visible_text")).contains(tr("Assign construction")))
+	_check("site_exact_remainder_from_reopened_crate", done
+		and int(colony.call("storage_total", crate)) == 1
+		and int(colony.call("cargo_total")) == 0
+		and int(colony.call("delivered_of", kept).get(ItemTypesScript.ID_WOOD_LOG, 0)) == 2)
+
+
+func _site_job(site: String, kind: String) -> String:
+	for row: Dictionary in _controller.call("work_report"):
+		if row["building"] == site and row["job"] == kind:
+			return str(row["id"])
+	return ""
+
+
+func _verify_site_delivery() -> void:
+	_controller.call("set_simulation_paused", true)
+	var colony: Object = _controller.call("colony_object")
+	var loaded: Dictionary = _controller.get("session_autoload_result")
+	_check("site_autoload_ok", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
+	var sites: Array = _controller.call("blueprint_ids")
+	_check("site_autoload_in_transit", sites.size() == 1
+		and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK)) == 4
+		and int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_PLANK)) == 0)
+	if sites.size() != 1:
+		return
+	_controller.call("set_simulation_paused", false)
+	var completed: bool = await _wait_until(func() -> bool:
+		return bool(colony.call("is_complete", sites[0])), 2400)
+	_check("site_finished_after_restart", completed
+		and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK)) == 0
+		and int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) == 0
+		and int(colony.call("storage_total_all", ItemTypesScript.ID_WOOD_PLANK)) == 0)
+
+
 ## MVP-05-C: planks leave the workshop, are hauled into the crate, retrieved
 ## physically, then become the construction bill for a larger storehouse. The
 ## finished building reuses the same storage/deposit/retrieval paths.
-func _run_storehouse_consumer_checks() -> void:
+func _run_storehouse_consumer_checks(save_in_transit: bool = false) -> void:
 	_check("storehouse_world_started", await _prepare_world(SLOT), "fresh world")
 	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
 	var storage: String = _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
@@ -791,7 +891,7 @@ func _run_storehouse_consumer_checks() -> void:
 	if not planks_stored:
 		return
 	for index in 2:
-		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 0)
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_CONSTRUCTION, 1)
 	var origins: Array[Vector2i] = [
 		Vector2i(18, 6), Vector2i(18, 10), Vector2i(18, 14), Vector2i(16, 14),
 		Vector2i(20, 10), Vector2i(20, 14), Vector2i(4, 16), Vector2i(8, 16),
@@ -802,6 +902,27 @@ func _run_storehouse_consumer_checks() -> void:
 		var gate: Dictionary = colony.call("can_place", BuildingTypesScript.TYPE_WOOD_STOREHOUSE, origin)
 		if not bool(gate.get("ok", false)):
 			continue
+		if _shot_prefix != "":
+			var hud := _controller.get_node("HUD")
+			hud.call("dismiss_guide")
+			_focus(Vector2i(13, 7))
+			_controller.call("debug_set_camera_zoom", 3.0)
+			_controller.call("set_simulation_paused", true)
+			await _wait_frames(3)
+			await _click_at((hud.call("management_button_rect", "build") as Rect2).get_center())
+			var row := await _menu_index(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+			_check("storehouse_architect_entry", row >= 0)
+			if row >= 0:
+				await _press_key(KEY_1 + row)
+				await _click_world_tile(origin)
+				await _press_key(KEY_B)
+				_check("site_menu_closed", not bool(_controller.call("architect_status").active))
+			_controller.call("set_simulation_paused", false)
+			var sites: Array = _controller.call("blueprint_ids")
+			if sites.size() == 1:
+				site = _controller.call("building_record", sites[0])
+				_check("storehouse_placed_from_menu", site.type == BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
+			break
 		site = colony.call("place_blueprint", BuildingTypesScript.TYPE_WOOD_STOREHOUSE, origin)
 		if bool(site.get("ok", false)):
 			break
@@ -812,32 +933,35 @@ func _run_storehouse_consumer_checks() -> void:
 	_check("storehouse_blueprint_owes_four_planks",
 		int((colony.call("missing_materials", storehouse) as Dictionary)
 			.get(ItemTypesScript.ID_WOOD_PLANK, 0)) == 4)
-	var retrieved_all: bool = true
-	for index in 4:
-		_controller.call("select_colonist", 0)
-		var take: Dictionary = _controller.call("command_retrieve_from_storage", storage, 1)
-		if not bool(take.get("ok", false)):
-			retrieved_all = false
-			break
-		var one_retrieved: bool = await _wait_until(func() -> bool:
-			return (
-				int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)) == 3 - index
-				and int(colony.call("cargo_total", ItemTypesScript.ID_WOOD_PLANK)) == 0
-				and int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) == index + 1
-			), 2400)
-		if not one_retrieved:
-			retrieved_all = false
-			break
-	_check("storehouse_build_materials_physically_retrieved", retrieved_all,
-		"stored=%d ground=%d" % [
-			int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)),
-			int(_ground_total(ItemTypesScript.ID_WOOD_PLANK))])
-	if not retrieved_all:
+	var fetching: bool = await _wait_until(func() -> bool:
+		return _site_job(storehouse, "haul_fetch") != "", 180)
+	_check("storehouse_automatic_fetch", fetching, "" if fetching else str(_controller.call("work_report")))
+	if not fetching:
 		return
-
-	for index in 2:
-		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 1)
-		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_CONSTRUCTION, 1)
+	_check("storehouse_no_remote_withdrawal",
+		int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)) == 4)
+	_check("site_fetch_visible", _controller.call("building_construction_status", storehouse) == "fetching materials")
+	var display := _controller.get_node("HUD")
+	display.call("refresh_now")
+	var labels: String = display.call("visible_text")
+	_check("site_stock_and_fetch_hud", labels.contains(tr("Fetching from storage"))
+		and labels.contains(tr("%d %s") % [4, Text.item_name(ItemTypesScript.ID_WOOD_PLANK)]), labels)
+	await _shot("fetch")
+	var carrying: bool = await _wait_until(func() -> bool:
+		return _site_job(storehouse, "haul") != "" and int(colony.call(
+			"cargo_total", ItemTypesScript.ID_WOOD_PLANK)) == 4, 1200)
+	_check("storehouse_one_physical_load", carrying
+		and int(colony.call("storage_total", storage, ItemTypesScript.ID_WOOD_PLANK)) == 0
+		and int(_ground_total(ItemTypesScript.ID_WOOD_PLANK)) == 0
+		and not bool(colony.call("is_supplied", storehouse)))
+	_check("site_haul_visible", _controller.call("building_construction_status", storehouse) == "materials in transit")
+	if _shot_prefix != "":
+		await _wait_frames(10)
+		display.call("refresh_now")
+	await _shot("carrying")
+	if save_in_transit:
+		_check("site_save_in_transit", carrying and bool(_controller.call("save_slot", SLOT)))
+		return
 	var completed: bool = await _wait_until(func() -> bool:
 		return bool(_controller.call("is_building_complete", storehouse)), 12000)
 	var build_details: String = "state=%s" % str(_controller.call("building_state_of", storehouse))
@@ -851,6 +975,8 @@ func _run_storehouse_consumer_checks() -> void:
 	_check("storehouse_built_by_real_hauling_and_construction", completed, build_details)
 	if not completed:
 		return
+	display.call("refresh_now")
+	await _shot("complete")
 	var delivered: Dictionary = colony.call("delivered_of", storehouse)
 	_check("storehouse_consumed_four_plank_bill",
 		int(delivered.get(ItemTypesScript.ID_WOOD_PLANK, 0)) == 4
@@ -2684,7 +2810,7 @@ func _run_gui() -> void:
 		"tries=%d %s" % [build_tries, str(status)])
 	# The menu is data driven, so the digit that picks the workshop is derived
 	# from the live row list instead of being hard-coded to "3".
-	var type_index: int = await _select_workshop_in_menu()
+	var type_index: int = await _menu_index(BuildingTypesScript.TYPE_WOOD_WORKSHOP)
 	_check("gui_workshop_is_in_the_menu", type_index >= 0, str(status))
 	if type_index >= 0:
 		await _press_key(KEY_1 + type_index)
@@ -2901,15 +3027,13 @@ func _pick_origin(origins: Array[Vector2i]) -> Vector2i:
 	return origins[0]
 
 
-## Cycle the real Architect categories with TAB until the workshop row is on
-## screen, then return its zero-based row index (the digit is index + 1).
-func _select_workshop_in_menu() -> int:
+## Cycle the real Architect categories and return the requested row.
+func _menu_index(type_id: String) -> int:
 	for attempt in 4:
 		var status: Dictionary = _controller.call("architect_status")
 		var rows: Array = status.get("rows", []) as Array
 		for i in rows.size():
-			if str((rows[i] as Dictionary).get("type_id", "")) \
-					== BuildingTypesScript.TYPE_WOOD_WORKSHOP:
+			if str((rows[i] as Dictionary).get("type_id", "")) == type_id:
 				return i
 		await _press_key(KEY_TAB)
 	return -1

@@ -231,6 +231,21 @@ func _draw_icon(tile: Vector2i, item_type_id: String, offset: Vector2i, size: in
 
 # --------------------------------------------------------------- icon atlas
 
+var _cargo_icons: Dictionary = {}
+
+
+## Share the same wood, plank and food symbols on the ground and in transit.
+func cargo_icon(item: String) -> Texture2D:
+	if not _column_of.has(item):
+		return null
+	if not _cargo_icons.has(item):
+		var icon := AtlasTexture.new()
+		icon.atlas = _atlas
+		icon.region = Rect2(16 * int(_column_of[item]), 0, 16, 16)
+		_cargo_icons[item] = icon
+	return _cargo_icons[item]
+
+
 func _build_atlas() -> void:
 	var img := Image.create((ICON_ORDER.size() + 1) * 16, 16, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
