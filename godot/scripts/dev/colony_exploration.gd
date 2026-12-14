@@ -641,6 +641,8 @@ func _process(delta: float) -> void:
 		_building_view.call("set_colony", colony)
 	if _plant_view != null and _plant_view.has_method("set_occupancy_source"):
 		_plant_view.call("set_occupancy_source", colony)
+	if _tree_view != null and _tree_view.has_method("set_occupancy_source"):
+		_tree_view.call("set_occupancy_source", colony)
 	# The build session follows the colony instance, so a slot switch or a reload
 	# can never leave it placing into a discarded state.
 	if architect != null:

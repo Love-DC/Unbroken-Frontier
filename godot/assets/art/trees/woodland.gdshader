@@ -1,0 +1,32 @@
+shader_type canvas_item;
+uniform sampler2D woodland : source_color, filter_linear_mipmap, repeat_disable;
+varying vec4 tint;
+varying vec2 world;
+
+void vertex() {
+	tint = COLOR;
+	world = (MODEL_MATRIX * vec4(VERTEX, 0., 1.)).xy;
+}
+
+void fragment() {
+	// Keep atlas coordinates and visibility entirely under TreeView control.
+	vec2 p = vec2(fract(UV.x * 3.), UV.y);
+	vec2 tile = mod(floor(world / 16.), 127.);
+	float seed = fract(dot(tile, vec2(.413,.719)) + .017 * tile.x * tile.y);
+	bool stump = UV.x >= 2. / 3.;
+	float cell = stump ? 3. : floor(seed * 3.);
+	vec2 quadrant = vec2(mod(cell, 2.), floor(cell * .5));
+	float scale = stump ? .56 : .89 + .11 * fract(seed * 13.);
+	vec2 local = (p - vec2(.5,.96)) / scale + vec2(.5,.96);
+	// Derivatives of continuous world coordinates stay valid at tile seams.
+	float lod = log2(float(textureSize(woodland, 0).x) * .5 / scale *
+		max(length(dFdx(world)), length(dFdy(world))) / 16.);
+	vec4 leaf = textureLod(woodland, (quadrant + clamp(local, 0., 1.)) * .5, clamp(lod, 0., 4.));
+	float margin = min(min(local.x, local.y), min(1.-local.x, 1.-local.y));
+	leaf.a *= smoothstep(0., .032, margin);
+	vec2 d = (p - vec2(.52,.855)) / vec2(stump ? .33 : .47,.14);
+	float shade = .69 * (1. - smoothstep(.10, 1., dot(d,d))) * (1. - leaf.a);
+	float alpha = leaf.a + shade;
+	vec3 rgb = (leaf.rgb * leaf.a + vec3(.045,.073,.044) * shade) / max(alpha,.001);
+	COLOR = tint * vec4(rgb, alpha);
+}

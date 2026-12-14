@@ -56,6 +56,7 @@ const BLUEPRINT_DASH: float = 4.0
 
 var _colony: Object = null
 var _signature: String = ""
+var _revision := -1
 
 ## How many buildings the last _draw() painted. Test-facing only.
 var drawn_buildings: int = 0
@@ -92,11 +93,18 @@ func set_colony(colony: Object) -> void:
 	if colony == _colony:
 		return
 	_colony = colony
+	_revision = -1
 	_signature = ""
 	queue_redraw()
 
 
 func _process(_delta: float) -> void:
+	if _colony != null and _colony.has_method("building_revision"):
+		var revision: int = _colony.building_revision()
+		if revision != _revision:
+			_revision = revision
+			queue_redraw()
+		return
 	var next: String = _colony_signature()
 	if next != _signature:
 		_signature = next
@@ -173,10 +181,13 @@ func _draw() -> void:
 		return
 
 	var frames: Array = []
+	var timber := {}
 	for building_id in _colony.call("building_ids"):
 		var record: Dictionary = _colony.call("get_building", str(building_id))
 		if record.is_empty():
 			continue
+		if record.get("state") == "complete" and record.get("type") in ["wood_wall", "wood_door"]:
+			timber[Vector2i(record.x, record.y)] = true
 		frames.append({
 			"id": str(building_id),
 			"type": str(record.get("type", "")),
@@ -187,7 +198,7 @@ func _draw() -> void:
 	# Pass 1: every sprite. Pass 2: every interaction outline. Splitting the passes
 	# keeps a sprite from covering a neighbouring building's marker.
 	for frame in frames:
-		_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]))
+		_draw_building(str(frame["type"]), frame["origin"], str(frame["state"]), timber)
 	for frame in frames:
 		# Only a FUNCTION building has a station: you cannot research at a
 		# foundation, and a finished wall is not a workstation either. Drawing the
@@ -203,12 +214,27 @@ func _draw() -> void:
 		)
 
 
-func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
+## Trim only edges shared by completed timber segments. Keep end posts
+## on exposed sides, including openings and the boundary of an unfinished plan.
+func _timber_region(origin: Vector2i, timber: Dictionary, tex: Texture2D, door: bool) -> Rect2:
+	var inset := .18 if door else .25
+	var left := inset if timber.has(origin + Vector2i.LEFT) else 0.
+	var top := .21 if timber.has(origin + Vector2i.UP) else 0.
+	var right := 1. - inset if timber.has(origin + Vector2i.RIGHT) else 1.
+	var bottom := .79 if timber.has(origin + Vector2i.DOWN) else 1.
+	var size := tex.get_size()
+	return Rect2(Vector2(left, top) * size, Vector2(right - left, bottom - top) * size)
+
+
+func _draw_building(type_id: String, origin: Vector2i, state: String, timber: Dictionary) -> void:
 	var rect: Rect2 = building_rect(type_id, origin)
 	var is_blueprint: bool = state != "complete"
 	var tex: Texture2D = texture_for(type_id)
 	if tex != null:
-		draw_texture_rect(tex, rect, false, BLUEPRINT_TINT if is_blueprint else Color.WHITE)
+		if timber.has(origin):
+			draw_texture_rect_region(tex, rect, _timber_region(origin, timber, tex, type_id == "wood_door"))
+		else:
+			draw_texture_rect(tex, rect, false, BLUEPRINT_TINT if is_blueprint else Color.WHITE)
 		drawn_sprite_buildings += 1
 		drawn_texture_paths.append(tex.resource_path)
 	else:

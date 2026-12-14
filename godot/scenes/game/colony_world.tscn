@@ -39,6 +39,7 @@ painted_plants = true
 
 [node name="TreeLayer" type="TileMapLayer" parent="."]
 script = ExtResource("12_tree")
+painted_trees = true
 
 [node name="FaunaLayer" type="TileMapLayer" parent="."]
 script = ExtResource("14_fauna")

@@ -132,6 +132,15 @@ var _production: Dictionary = {}
 ## retain the colony, save session and modified chunks after leaving play.
 var _placement_provider: WeakRef = null
 
+## Runtime-only. A completion changes the building art but not its footprint.
+## An empty delta means an atomic replacement of the entire colony on load.
+signal footprint_changed(cells: Array, occupied: bool)
+var _building_revision := 0
+
+
+func building_revision() -> int:
+	return _building_revision
+
 
 func _init() -> void:
 	_clear()
@@ -359,8 +368,8 @@ func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	_init_storage(building_id, type_id)
 	_init_production(building_id, type_id)
 	next_building_id += 1
-	_rebuild_occupancy()
 	modified = true
+	_set_footprint(building_id, true)
 	return {"ok": true, "id": building_id, "error": ""}
 
 
@@ -391,8 +400,8 @@ func place_blueprint(type_id: String, origin: Vector2i) -> Dictionary:
 	_init_storage(building_id, type_id)
 	_init_production(building_id, type_id)
 	next_building_id += 1
-	_rebuild_occupancy()
 	modified = true
+	_set_footprint(building_id, true)
 	return {"ok": true, "id": building_id, "error": ""}
 
 
@@ -541,6 +550,7 @@ func advance_construction(building_id: String, seconds: float) -> Dictionary:
 		return {"ok": true, "completed": false, "progress": progress, "error": ""}
 	record["progress"] = required
 	record["state"] = STATE_COMPLETE
+	_building_revision += 1
 	modified = true
 	return {"ok": true, "completed": true, "progress": required, "error": ""}
 
@@ -588,9 +598,8 @@ func remove_building(building_id: String) -> bool:
 	# destroys nothing: any input is in a colonist's cargo (a durable ledger) and
 	# the remaining progress describes a building that no longer exists.
 	_production.erase(building_id)
-	_buildings.erase(building_id)
-	_rebuild_occupancy()
 	modified = true
+	_set_footprint(building_id, false)
 	return true
 
 
@@ -2006,6 +2015,8 @@ func deserialize(data: Variant) -> bool:
 	_storage = decoded_storage
 	_production = decoded_production
 	modified = false
+	_building_revision += 1
+	footprint_changed.emit([], false)
 	return true
 
 
@@ -2027,14 +2038,21 @@ func _unlocked_from_payload(payload: Dictionary, tech_id: String) -> bool:
 	return (unlocked as Array).has(tech_id)
 
 
-func _rebuild_occupancy() -> void:
-	_occupied = {}
-	for building_id in building_ids():
-		var record: Dictionary = _buildings[building_id] as Dictionary
-		var type_id: String = str(record.get("type", ""))
-		var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
-		for cell in BuildingTypesScript.footprint_cells(type_id, origin):
-			_occupied[_cell_key(cell)] = str(building_id)
+## Called only after a successful placement gate or accepted demolition.
+## Observers always see a complete record/index pair, never a partial edit.
+func _set_footprint(building_id: String, occupied: bool) -> void:
+	var record: Dictionary = _buildings[building_id]
+	var origin := Vector2i(record.x, record.y)
+	var cells := BuildingTypesScript.footprint_cells(record.type, origin)
+	for tile in cells:
+		if occupied:
+			_occupied[_cell_key(tile)] = building_id
+		else:
+			_occupied.erase(_cell_key(tile))
+	if not occupied:
+		_buildings.erase(building_id)
+	_building_revision += 1
+	footprint_changed.emit(cells, occupied)
 
 
 func _cell_key(tile: Vector2i) -> String:
