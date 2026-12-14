@@ -22,3 +22,7 @@ WorkBuddy should walk real workers through single and paired doors at each speed
 ## Joint alignment
 
 Each connected edge shares a common grain sample and transparent margins. The slicer checks the outermost pixels of 64 horizontal and 64 vertical neighbour combinations on each of the two sheets before writing them. The door frame matches the horizontal wall height of 90/96 and vertical width of 58/96. GPU forest_building_test passed at 1280×720. WorkBuddy should check fractional zoom and slow pans across negative-coordinate corners, both jambs and T junctions.
+
+## Timber colour calibration
+
+The slicer balances local diffuse colour before joining edges. It preserves dark outlines, fascia shadows and the lower sliding panels. At x=30..65, y=10..19 in the 96px modules, mean horizontal/vertical cap colours changed from #AA7C53 / #866447 to #9D734F / #976F4C (rounded sRGB). The offline check compares representative beam, corner, crossing and jamb patches against the horizontal beam in addition to exact edge matching. No per-frame colour processing. The 1280×720 GPU fixture passed after reimport.

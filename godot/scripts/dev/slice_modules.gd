@@ -17,6 +17,7 @@ func _initialize() -> void:
 	door.blit_rect(sheet, Rect2i(265,149,32,104), Vector2i(0,1))
 	door.blit_rect(sheet, Rect2i(297,155,176,97), Vector2i(32,7))
 	door.blit_rect(sheet, Rect2i(473,149,32,104), Vector2i(208,1))
+	_balance_wood(door, 34)
 	if door.save_png(DEST+"door_closed.png") != OK:
 		quit(1)
 		return
@@ -34,7 +35,7 @@ func _initialize() -> void:
 			for y in 128:
 				for x in 128:
 					atlas.set_pixelv(offset+Vector2i(x,y),tile.get_pixel(clampi(x-16,0,95),clampi(y-16,0,95)))
-		if not _ports_match(tiles):
+		if not _ports_match(tiles) or (not stone and not _wood_tones_match(tiles,door)):
 			quit(1)
 			return
 		if atlas.save_png(DEST+("stone_tiles.png" if stone else "wood_tiles.png")) != OK:
@@ -107,6 +108,8 @@ func _tile(mask: int, stone: bool) -> Image:
 		_patch(tile,Rect2i(cut,y-3,width,95),Rect2i(19,0,58,93))
 		if h == 2:
 			tile.flip_x()
+	if not stone:
+		_balance_wood(tile)
 	return tile
 
 
@@ -150,4 +153,56 @@ func _ports_match(tiles: Array[Image]) -> bool:
 					if tiles[a].get_pixelv(end) != tiles[b].get_pixelv(start):
 						push_error("Broken join %s %s %s %s" % [side,a,b,j])
 						return false
+	return true
+
+
+## The concept board lights each module independently. Match diffuse timber
+## across orientations while retaining high-frequency grain and dark outlines.
+## Filter only wood samples so the fascia cannot darken the top at a mitre.
+func _balance_wood(img: Image, cap_height := 0) -> void:
+	var target := Vector3(156,115,79) / 255.
+	var base := img.duplicate() as Image
+	var size := img.get_size()
+	for y in size.y:
+		for x in size.x:
+			var c := base.get_pixel(x,y)
+			if c.a < .99 or c.r8 < 102 or c.r8 > 213:
+				continue
+			var sum := Vector3.ZERO
+			var count := 0
+			for sy in range(maxi(y-6,0),mini(y+7,size.y),2):
+				for sx in range(maxi(x-6,0),mini(x+7,size.x),2):
+					var p := base.get_pixel(sx,sy)
+					if p.a > .99 and p.r8 >= 116 and p.r8 <= 201 and p.r > p.b * 1.4:
+						sum += Vector3(p.r,p.g,p.b)
+						count += 1
+			if count < 5:
+				continue
+			var weight := smoothstep(102.,130.,c.r8) * (1. - smoothstep(186.,213.,c.r8))
+			if cap_height > 0:
+				weight *= 1. - smoothstep(cap_height-6.,cap_height+7.,float(y))
+			var delta := (target - sum / count) * weight
+			img.set_pixel(x,y,Color(c.r+delta.x,c.g+delta.y,c.b+delta.z,c.a))
+
+
+## Check broad wood surfaces as well as the outermost seam pixels.
+func _mean_rgb(img: Image, start: Vector2i, width: int) -> Vector3:
+	var total := Vector3.ZERO
+	for y in range(start.y, start.y + 10):
+		for x in range(start.x, start.x + width):
+			var c := img.get_pixel(x,y)
+			total += Vector3(c.r8,c.g8,c.b8)
+	return total / (10 * width)
+
+
+func _wood_tones_match(tiles: Array[Image], door: Image) -> bool:
+	var centre := Vector2i(30,10)
+	var beam := _mean_rgb(tiles[3],centre,36)
+	var samples := [_mean_rgb(door,Vector2i(6,10),16),_mean_rgb(door,Vector2i(215,10),16)]
+	for mask in [5,6,9,10,12,15]:
+		samples.append(_mean_rgb(tiles[mask],centre,36))
+	for sample: Vector3 in samples:
+		if beam.distance_to(sample) > 12.:
+			push_error("Wood surface colour mismatch %s vs %s" % [beam,sample])
+			return false
 	return true
