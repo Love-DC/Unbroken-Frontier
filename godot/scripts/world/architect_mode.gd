@@ -369,8 +369,9 @@ func status_text() -> String:
 		var row: Dictionary = selected_row()
 		if row.is_empty():
 			return tr("%s: (empty)") % category_label()
-		return tr("%s > %s   [1..%d]  Tab: category  %s: close") % [
-			category_label(), str(row.get("label", "")), rows().size(),
+		return tr("%s > %s   [%s / ↑↓]  Tab: category  %s: close") % [
+			category_label(), str(row.get("label", "")),
+			PlayerTextScript._digit_range_hint(1, mini(rows().size(), 9)),
 			PlayerTextScript._shortcut("open_architect", "B")]
 	if _state != STATE_PLACING:
 		return ""

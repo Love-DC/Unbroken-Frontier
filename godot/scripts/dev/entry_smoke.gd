@@ -17,6 +17,8 @@ extends Node
 ## the smoke stays short; everything it then asserts (build, order, fetch,
 ## recipe, haul) runs through the game's own jobs.
 
+const Text = preload("res://scripts/ui/player_text.gd")
+const ArchitectInput = preload("res://scripts/dev/architect_input.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
@@ -157,7 +159,7 @@ func _run() -> void:
 	if type_index < 0:
 		await _finish()
 		return
-	await _press_key(KEY_1 + type_index)
+	await ArchitectInput.choose(_controller, type_index, _press_key)
 	status = _controller.call("architect_status")
 	_check("entry_workshop_selected_by_key",
 		str(status.get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP, str(status))
@@ -260,7 +262,9 @@ func _run() -> void:
 		str(item_layer.call("drawn_count")) if item_layer != null else "no layer")
 	var hud_sites: String = str(hud.call("_sites_text"))
 	_check("entry_production_visible_in_the_hud",
-		hud_sites.contains(tr("PRODUCTION")) and hud_sites.contains(workshop),
+		hud_sites.contains(tr("PRODUCTION")) and hud_sites.contains(
+			"%s  #%s  " % [Text.building_name(BuildingTypesScript.TYPE_WOOD_WORKSHOP),
+				workshop.trim_prefix("building:")]),
 		hud_sites.replace("\n", " | "))
 	# The HUD repaints on its own timer; force one repaint so the screenshot and
 	# the numbers above describe the same frame.

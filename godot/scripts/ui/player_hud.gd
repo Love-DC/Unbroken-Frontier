@@ -950,7 +950,7 @@ func _refresh_architect_choices() -> void:
 	for i in rows.size():
 		var row: Dictionary = rows[i] as Dictionary
 		var type_id: String = str(row.get("type_id", ""))
-		var button: Button = _management_button("Building_" + type_id, "[%d] %s   %s" % [i + 1, tr(str(row.get("label", ""))), str(row.get("cost", ""))], Vector2(0, 30))
+		var button: Button = _management_button("Building_" + type_id, _architect_row_label(i, row), Vector2(0, 30))
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.toggle_mode = true
 		button.set_pressed_no_signal(i == int(status.get("selected_index", 0)))
@@ -960,7 +960,7 @@ func _refresh_architect_choices() -> void:
 			_architect_scroll.call_deferred("ensure_control_visible", button)
 	var hint := Label.new()
 	hint.text = tr("Architect menu: %s pick   Tab category   Enter choose   %s/Esc close") % [
-		Text._digit_range_hint(1, 9), Text._shortcut("open_architect", "B")]
+		Text._digit_range_hint(1, mini(rows.size(), 9)) + " / ↑↓", Text._shortcut("open_architect", "B")]
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_architect_choices.add_child(hint)
@@ -979,6 +979,13 @@ func _on_architect_building_pressed(type_id: String) -> void:
 		return
 	_controller.call("choose_building", type_id)
 	_refresh()
+
+
+func _architect_row_label(index: int, row: Dictionary) -> String:
+	var prefix := ""
+	if index < 9:
+		prefix = "[%s] " % Text._shortcut(StringName("digit_%d" % (index + 1)), str(index + 1))
+	return "%s%s   %s" % [prefix, tr(str(row.get("label", ""))), str(row.get("cost", ""))]
 
 
 func _architect_text() -> String:
@@ -1003,14 +1010,13 @@ func _architect_text() -> String:
 		for i in rows.size():
 			var row: Dictionary = rows[i] as Dictionary
 			var chosen: String = "   " + tr("< selected") if i == selected else ""
-			lines.append(tr("[%d] %s   %s%s") % [i + 1, tr(str(row.get("label", ""))),
-				str(row.get("cost", "")), chosen])
+			lines.append(_architect_row_label(i, row) + chosen)
 		var selected_row: Dictionary = status.get("selected", {}) as Dictionary
 		lines.append(tr("Selected: %s (%s)") % [tr(str(selected_row.get("label", ""))),
 			tr(ArchitectMenuScript.category_label(str(status.get("category", ""))))])
 		lines.append(str(status.get("status", "")))
 		lines.append(tr("Architect menu: %s pick   Tab category   Enter choose   %s/Esc close") % [
-			Text._digit_range_hint(1, 9), Text._shortcut("open_architect", "B")])
+			Text._digit_range_hint(1, mini(rows.size(), 9)) + " / ↑↓", Text._shortcut("open_architect", "B")])
 	elif state == "placing":
 		var type_id: String = str(status.get("type_id", ""))
 		lines.append(tr("PLACING %s (%s)") % [Text.building_name(type_id), type_id])

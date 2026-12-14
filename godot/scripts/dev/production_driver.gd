@@ -54,6 +54,7 @@ extends Node
 ## compares both item totals against a counted number of committed outputs
 ## instead of trusting one ledger to describe the others.
 
+const ArchitectInput = preload("res://scripts/dev/architect_input.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
@@ -913,7 +914,7 @@ func _run_storehouse_consumer_checks(save_in_transit: bool = false) -> void:
 			var row := await _menu_index(BuildingTypesScript.TYPE_WOOD_STOREHOUSE)
 			_check("storehouse_architect_entry", row >= 0)
 			if row >= 0:
-				await _press_key(KEY_1 + row)
+				await ArchitectInput.choose(_controller, row, _press_key)
 				await _click_world_tile(origin)
 				await _press_key(KEY_B)
 				_check("site_menu_closed", not bool(_controller.call("architect_status").active))
@@ -2808,12 +2809,12 @@ func _run_gui() -> void:
 			break
 	_check("gui_architect_opened_by_click", bool(status.get("active", false)),
 		"tries=%d %s" % [build_tries, str(status)])
-	# The menu is data driven, so the digit that picks the workshop is derived
+	# The menu is data driven, so the row that picks the workshop is derived
 	# from the live row list instead of being hard-coded to "3".
 	var type_index: int = await _menu_index(BuildingTypesScript.TYPE_WOOD_WORKSHOP)
 	_check("gui_workshop_is_in_the_menu", type_index >= 0, str(status))
 	if type_index >= 0:
-		await _press_key(KEY_1 + type_index)
+		await ArchitectInput.choose(_controller, type_index, _press_key)
 	status = _controller.call("architect_status")
 	_check("gui_workshop_selected_by_key",
 		str(status.get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP, str(status))
@@ -2945,7 +2946,9 @@ func _run_gui() -> void:
 	# The header is translated by the HUD itself, so the check follows the
 	# localization table instead of hard-coding an English word.
 	_check("gui_production_is_visible_in_the_hud",
-		sites_text.contains(tr("PRODUCTION")) and sites_text.contains(workshop),
+		sites_text.contains(tr("PRODUCTION")) and sites_text.contains(
+			"%s  #%s  " % [Text.building_name(BuildingTypesScript.TYPE_WOOD_WORKSHOP),
+				workshop.trim_prefix("building:")]),
 		sites_text.replace("\n", " | "))
 	await _focus(origin)
 	await _shot("05_plank_on_the_ground")
