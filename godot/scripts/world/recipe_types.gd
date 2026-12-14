@@ -20,7 +20,16 @@ extends RefCounted
 ## renamed display label can never move a save.
 const RECIPE_PLANK: String = "plank"
 
+const RECIPE_BERRY_MEAL: String = "berry_meal"
+
 const _DEFINITIONS: Dictionary = {
+	"berry_meal": {
+		"building": "wood_cookstove",
+		"input": {"food.berry": 1},
+		"output": {"food.meal": 1},
+		"seconds": 6.0,
+		"stage": "colony-cooking",
+	},
 	"plank": {
 		# Building type that owns this recipe. The reverse lookup below is the
 		# only place that mapping lives.

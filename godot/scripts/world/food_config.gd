@@ -22,6 +22,17 @@ const SEEK_THRESHOLD: float = 25.0
 const EAT_RESTORE: float = 25.0
 
 const FOOD_ITEM_ID: String = ItemTypesScript.ID_FOOD_BERRY
+const MEAL_ITEM_ID: String = ItemTypesScript.ID_FOOD_MEAL
+const MEAL_RESTORE: float = 40.0
+
+
+static func restore_for(item: String) -> float:
+	match item:
+		FOOD_ITEM_ID:
+			return EAT_RESTORE
+		MEAL_ITEM_ID:
+			return MEAL_RESTORE
+	return 0.0
 
 ## Bounded work-provider pass. Eating uses the same navigation and reservation
 ## contracts as mining, with the same kind of bounded candidate/probe budgets.

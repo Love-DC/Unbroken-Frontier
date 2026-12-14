@@ -1309,11 +1309,14 @@ func should_seek_food(colonist_id: String) -> bool:
 ## One atomic eat: the caller has already removed one real ground berry and this
 ## is the other half of the same logical transaction.
 func eat_one_berry(colonist_id: String) -> bool:
-	if not _food.has(colonist_id):
+	return eat_food(colonist_id, FoodConfigScript.FOOD_ITEM_ID)
+
+
+func eat_food(colonist_id: String, item: String) -> bool:
+	var amount: float = FoodConfigScript.restore_for(item)
+	if not _food.has(colonist_id) or amount <= 0.0:
 		return false
-	var restored: float = minf(food_value(colonist_id) + FoodConfigScript.EAT_RESTORE,
-		FoodConfigScript.MAX_FOOD)
-	return set_food_value(colonist_id, restored)
+	return set_food_value(colonist_id, minf(food_value(colonist_id) + amount, FoodConfigScript.MAX_FOOD))
 
 
 func food_holder_ids() -> Array:

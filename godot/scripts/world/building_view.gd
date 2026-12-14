@@ -230,6 +230,13 @@ func _draw_building(type_id: String, origin: Vector2i, state: String) -> void:
 func _draw_power_prototype(type_id: String, rect: Rect2) -> bool:
 	var center: Vector2 = rect.get_center()
 	match type_id:
+		"wood_cookstove":
+			draw_rect(rect.grow(-1.0), Color("5b6465"), true)
+			draw_rect(Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, 6)), Color("30383b"), true)
+			for x in [8.0, 23.0]:
+				draw_circle(rect.position + Vector2(x, 8), 4.5, Color("a6a69c"))
+				draw_circle(rect.position + Vector2(x, 8), 2.5, Color("bd7047"))
+			return true
 		"wood_food_bin":
 			draw_rect(rect.grow(-1.0), Color("765239"), true)
 			draw_rect(rect.grow(-3.0), Color("b79a68"), true)

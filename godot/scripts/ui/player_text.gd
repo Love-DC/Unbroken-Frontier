@@ -15,6 +15,7 @@ extends RefCounted
 
 const BUILDING_NAMES: Dictionary = {
 	"wood_bed": "Wood Bed",
+	"wood_cookstove": "Cooking Stove",
 	"wood_food_bin": "Food Bin",
 	"wood_wall": "Wood Wall",
 	"wood_door": "Wood Door",
@@ -33,6 +34,7 @@ const ITEM_NAMES: Dictionary = {
 	"ore.copper": "copper ore",
 	"plant.material": "plant fibre",
 	"food.berry": "berries",
+	"food.meal": "meal",
 	"wood.plank": "plank",
 }
 ## The five ordinary work categories, in the order the identity editor cycles
@@ -178,7 +180,7 @@ static func job_label(row: Dictionary) -> String:
 		"drill":
 			return _t("Deep drilling")
 		"eat":
-			return _t("Eating berries")
+			return _t("Eating meal") if str(row.get("food_item", "")) == "food.meal" else _t("Eating berries")
 		"mine":
 			return _t("Mining ore")
 		"forage":
@@ -204,6 +206,8 @@ static func job_label(row: Dictionary) -> String:
 			return _t("Fetching input for %s") % building if building != "" \
 				else _t("Fetching production input")
 		"produce":
+			if type_id == "wood_cookstove":
+				return _t("Cooking meal")
 			return _t("Crafting at %s") % building if building != "" \
 				else _t("Crafting at the workshop")
 		"research":
