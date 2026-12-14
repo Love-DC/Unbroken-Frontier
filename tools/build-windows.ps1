@@ -16,8 +16,8 @@ if ($LASTEXITCODE -ne 0 -or $dirty) {
     throw 'Build from a clean Git worktree; do not discard local work.'
 }
 $version = (& $engine --version | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $version) {
-    throw 'Cannot determine Godot version.'
+if ($LASTEXITCODE -ne 0 -or $version -notmatch '^4\.7\.2\.stable(?:\.|$)') {
+    throw "Expected Godot 4.7.2 stable; received: $version"
 }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $out = Join-Path $root ('.uf-tmp/windows-' + $sha.Substring(0,12) + '-' + $stamp)
@@ -44,6 +44,26 @@ foreach ($file in @($exe, $pck)) {
     }
 }
 
+# Reject outputs for another platform or architecture before packaging.
+$stream = [System.IO.File]::OpenRead($exe)
+try {
+    $reader = [System.IO.BinaryReader]::new($stream)
+    if ($stream.Length -lt 64 -or $reader.ReadUInt16() -ne 0x5A4D) {
+        throw 'Exported game is not a Windows PE executable.'
+    }
+    $stream.Position = 0x3C
+    $header = $reader.ReadInt32()
+    if ($header -lt 64 -or $header -gt ($stream.Length - 6)) {
+        throw 'Invalid Windows PE header offset.'
+    }
+    $stream.Position = $header
+    if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne 0x8664) {
+        throw 'Exported game is not a Windows x64 PE executable.'
+    }
+} finally {
+    $stream.Dispose()
+}
+
 @"
 Unbroken Frontier - Windows x64 internal playtest
 Source: $sha
@@ -53,10 +73,52 @@ Keep UnbrokenFrontier.pck next to the executable.
 This build is unsigned and is not a public release.
 "@ | Set-Content -LiteralPath (Join-Path $stage 'PLAYTEST.txt') -Encoding UTF8
 $zip = Join-Path $out ('UnbrokenFrontier-windows-x64-' + $sha.Substring(0,12) + '.zip')
-Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
+$pendingZip = Join-Path $out 'pending.zip'
+Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $pendingZip
+# Test the player delivery from a fresh extraction, with no access to the
+# player's regular Godot save directory. Retain the smoke log on failure.
+$smoke = Join-Path $out 'smoke-extracted'
+$smokeData = Join-Path $out 'smoke-appdata'
+$smokeLog = Join-Path $out 'smoke.log'
+Expand-Archive -LiteralPath $pendingZip -DestinationPath $smoke
+foreach ($name in @('UnbrokenFrontier.exe', 'UnbrokenFrontier.pck', 'PLAYTEST.txt')) {
+    $extracted = Join-Path $smoke $name
+    if (-not (Test-Path -LiteralPath $extracted -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $extracted).Hash -ne (Get-FileHash -LiteralPath (Join-Path $stage $name)).Hash) {
+        throw "Missing or changed file after extracting the playtest ZIP: $name"
+    }
+}
+New-Item -ItemType Directory -Path $smokeData | Out-Null
+$previousAppData = $env:APPDATA
+try {
+    $env:APPDATA = $smokeData
+    $process = Start-Process -FilePath (Join-Path $smoke 'UnbrokenFrontier.exe') -WorkingDirectory $smoke -ArgumentList @('--headless', '--quit-after', '120', '--log-file', ('"' + $smokeLog + '"')) -PassThru
+    try {
+        if (-not $process.WaitForExit(90000)) {
+            throw "Packaged game did not exit within 90 seconds. See $smokeLog"
+        }
+        if ($process.ExitCode -ne 0) {
+            throw "Packaged game exited with code $($process.ExitCode). See $smokeLog"
+        }
+    } finally {
+        if (-not $process.HasExited) {
+            $process.Kill()
+            $process.WaitForExit()
+        }
+        $process.Dispose()
+    }
+    if (-not (Test-Path -LiteralPath $smokeLog -PathType Leaf) -or
+        -not (Select-String -LiteralPath $smokeLog -Pattern 'Godot Engine v4\.7\.2\.stable' -Quiet) -or
+        (Select-String -LiteralPath $smokeLog -Pattern '^\s*(SCRIPT ERROR|ERROR|Parse Error):' -Quiet)) {
+        throw "Packaged game did not produce a clean Godot startup log. See $smokeLog"
+    }
+} finally {
+    $env:APPDATA = $previousAppData
+}
+Move-Item -LiteralPath $pendingZip -Destination $zip
 $hash = Get-FileHash -LiteralPath $zip -Algorithm SHA256
 ($hash.Hash + '  ' + (Split-Path -Leaf $zip)) | Set-Content -LiteralPath ($zip + '.sha256') -Encoding ASCII
 Write-Output "Package: $zip"
 Write-Output "SHA256: $($hash.Hash)"
-Write-Output "Logs: $importLog ; $exportLog"
-Write-Output 'Export complete; executable gameplay verification is still required.'
+Write-Output "Logs: $importLog ; $exportLog ; $smokeLog"
+Write-Output 'Windows x64 export and extracted executable startup passed; GUI playthrough and save/reload still require verification.'
