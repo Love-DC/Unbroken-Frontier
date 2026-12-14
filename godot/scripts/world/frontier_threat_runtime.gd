@@ -6,12 +6,14 @@ const CARDINAL: Array[Vector2i] = [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, V
 var _colony: Object = null
 var _candidates: Dictionary = {}
 var _elapsed: float = 0.0
+var _announced: Dictionary = {}
 
 func tick(controller: Object, delta: float) -> bool:
 	var colony: Object = controller.call("colony_object")
 	if colony != _colony:
 		_colony = colony
 		_candidates.clear()
+		_announced.clear()
 		_elapsed = 0.0
 	if colony == null or delta <= 0.0:
 		return false
@@ -64,20 +66,28 @@ func tick(controller: Object, delta: float) -> bool:
 	for row in colony.call("living_monsters"):
 		var at := Vector2i(int(row["x"]), int(row["y"]))
 		var id: String = str(row["id"])
+		if not _announced.has(id) and controller.call("monster_is_visible", at):
+			_announced[id] = true
+			controller.call("show_toast", tr("Corruption monster spotted"))
+		var home_region := Vector2i(int(row["rx"]), int(row["ry"]))
+		var home: Dictionary = Rules.candidate(home_region)
+		var home_tile := Vector2i(int(home.get("x", at.x)), int(home.get("y", at.y)))
 		var targets: Array = []
 		for asset in assets:
 			if not colony.call("has_building", asset["id"]):
 				continue
 			for cell in Types.footprint_cells(asset["type"], asset["tile"]):
 				var distance: int = _distance(at, cell)
-				if distance <= Rules.SENSE_RADIUS:
-					targets.append({"id": asset["id"], "tile": cell, "distance": distance, "building": true})
+				if distance <= Rules.SENSE_RADIUS and _distance(home_tile, cell) <= Rules.SENSE_RADIUS * 2:
+					targets.append({"id": asset["id"], "tile": cell, "distance": distance, "building": true, "priority": 1})
 		for actor in actors:
 			if not colony.call("is_alive", actor["id"]):
 				continue
 			var distance: int = _distance(at, actor["tile"])
-			if distance <= Rules.SENSE_RADIUS:
-				targets.append({"id": actor["id"], "tile": actor["tile"], "distance": distance, "building": false, "node": actor["node"]})
+			if distance <= Rules.SENSE_RADIUS and _distance(home_tile, actor["tile"]) <= Rules.SENSE_RADIUS * 2:
+				var attacker: bool = str(actor["node"].get("work_kind")) == "attack" and str(actor["node"].get("work_tech")) == id
+				var priority: int = 0 if attacker and distance <= 4 or distance <= 1 else 2
+				targets.append({"id": actor["id"], "tile": actor["tile"], "distance": distance, "building": false, "node": actor["node"], "priority": priority})
 		targets.sort_custom(_target_before)
 		var tried: int = 0
 		for target in targets:
@@ -92,13 +102,18 @@ func tick(controller: Object, delta: float) -> bool:
 					controller.call("apply_colonist_damage", str(target["id"]), float(Rules.MONSTER_DAMAGE))
 					# Adjacent civilians defend themselves; explicit attack orders
 					# already have their own work cycle, so don't double strike.
-					if colony.call("is_alive", target["id"]) and str(target["node"].get("work_kind")) != "attack":
+					if colony.call("is_alive", target["id"]) and controller.call("combat_mode", str(target["id"])) not in ["attack", "hold", "rally"] and str(target["node"].get("work_kind")) != "attack":
 						controller.call("strike_monster", id)
 				break
 			var step: Dictionary = _next_step(controller, colony, actors, at, tile)
 			if step.get("ok", false):
 				colony.call("move_monster", id, step["tile"])
 				break
+		# Return towards the original region once there are no local targets.
+		if targets.is_empty() and at != home_tile:
+			var step: Dictionary = _next_step(controller, colony, actors, at, home_tile)
+			if step.get("ok", false):
+				colony.call("move_monster", id, step["tile"])
 	return true
 
 func _next_step(controller: Object, colony: Object, actors: Array, from: Vector2i, target: Vector2i) -> Dictionary:
@@ -134,8 +149,8 @@ func _distance(a: Vector2i, b: Vector2i) -> int:
 	return absi(a.x - b.x) + absi(a.y - b.y)
 
 func _target_before(a: Dictionary, b: Dictionary) -> bool:
-	if bool(a["building"]) != bool(b["building"]):
-		return bool(a["building"])
+	if int(a["priority"]) != int(b["priority"]):
+		return int(a["priority"]) < int(b["priority"])
 	if int(a["distance"]) != int(b["distance"]):
 		return int(a["distance"]) < int(b["distance"])
 	if str(a["id"]) != str(b["id"]):
