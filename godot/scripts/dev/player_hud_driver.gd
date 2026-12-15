@@ -995,6 +995,7 @@ func _run_storage_food_world_check() -> void:
 	_check("food_summary_live_localizes_chinese",
 		str(_hud.call("visible_text")).contains("仓库内食物：2 份餐食   3 浆果"),
 		str(_hud.call("visible_text")).substr(0, 200))
+	await _shot("10_food_storage_summary_zh")
 	LocaleScript.set_locale(LocaleScript.EN, false)
 
 
