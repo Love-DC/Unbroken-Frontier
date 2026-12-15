@@ -239,6 +239,7 @@ func _run_wording_checks() -> void:
 	# The HUD applies the saved/system language when it becomes ready, so this
 	# English wording table has to be pinned right before it is read.
 	LocaleScript.set_locale(LocaleScript.EN, false)
+	_check_item_catalog()
 	_check("reason_blocked_is_plain",
 		PlayerTextScript.reason_label("path failed: target_blocked: building")
 			== "blocked - something is in the way",
@@ -302,6 +303,45 @@ func _run_wording_checks() -> void:
 		PlayerTextScript.ground_line([{"item_type_id": "wood.log", "count": 0}]) == ""
 		and PlayerTextScript.ground_line([]) == "",
 		"no pile, no line")
+
+
+## The original IDs and visible strings are compatibility fixtures, not a
+## second runtime registry. Every registered item must have a display key.
+func _check_item_catalog() -> void:
+	var expected_en: Dictionary = {
+		"food.berry": "berries", "food.meal": "meal",
+		"ore.copper": "copper ore", "ore.iron": "iron ore",
+		"plant.material": "plant fibre", "wood.log": "wood", "wood.plank": "plank",
+	}
+	var expected_zh: Dictionary = {
+		"food.berry": "浆果", "food.meal": "餐食",
+		"ore.copper": "铜矿", "ore.iron": "铁矿",
+		"plant.material": "植物纤维", "wood.log": "木材", "wood.plank": "木板",
+	}
+	var ids: Array = ItemTypesScript.all_ids()
+	var sorted_ids: Array = ids.duplicate()
+	sorted_ids.sort()
+	_check("item_catalog_ids_sorted_and_complete",
+		ids == sorted_ids and ids.size() == expected_en.size(), str(ids))
+	for id in ids:
+		_check("item_catalog_en_" + str(id),
+			ItemTypesScript.is_valid_id(id)
+			and ItemTypesScript.display_key(str(id)) == expected_en.get(id, "")
+			and PlayerTextScript.item_name(str(id)) == expected_en.get(id, ""), str(id))
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	for id in ids:
+		_check("item_catalog_zh_" + str(id),
+			PlayerTextScript.item_name(str(id)) == expected_zh.get(id, ""), str(id))
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	_check("item_catalog_unknown_and_non_string",
+		not ItemTypesScript.is_valid_id("unknown.item")
+		and not ItemTypesScript.is_valid_id(42)
+		and not ItemTypesScript.is_valid_id(&"wood.log")
+		and PlayerTextScript.item_name("unknown.item") == "unknown.item",
+		"unknown UI fallback and strict ID validation")
+	ids.clear()
+	_check("item_catalog_enumeration_is_independent",
+		ItemTypesScript.all_ids() == sorted_ids, "caller cannot remove definitions")
 
 
 ## Prove that real gameplay handlers follow the same InputMap bindings

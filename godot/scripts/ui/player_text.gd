@@ -32,15 +32,7 @@ const BUILDING_NAMES: Dictionary = {
 	"underground_scanner": "Underground Scanner",
 	"deep_driller": "Deep Driller",
 }
-const ITEM_NAMES: Dictionary = {
-	"wood.log": "wood",
-	"ore.iron": "iron ore",
-	"ore.copper": "copper ore",
-	"plant.material": "plant fibre",
-	"food.berry": "berries",
-	"food.meal": "meal",
-	"wood.plank": "plank",
-}
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 ## The five ordinary work categories, in the order the identity editor cycles
 ## them with J. Only these take priorities: eating, resting and health are needs,
 ## not jobs (SDD-01 §3.5).
@@ -149,7 +141,7 @@ static func building_name(type_id: String) -> String:
 
 
 static func item_name(item_type_id: String) -> String:
-	return _t(str(ITEM_NAMES.get(item_type_id, item_type_id)))
+	return _t(ItemTypesScript.display_key(item_type_id))
 
 
 static func tech_name(tech_id: String) -> String:
