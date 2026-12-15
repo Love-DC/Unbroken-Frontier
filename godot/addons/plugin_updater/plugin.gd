@@ -48,6 +48,9 @@ func get_check_plugin_version(plugin_directory:String, plugin_repo_url:String) -
 	return check_version_instance
 
 func _check_all_registered_plugins() -> void:
+	# Imports and exports must work offline without speculative update checks.
+	if DisplayServer.get_name() == "headless":
+		return
 	var plugin_repos = get_plugin_repos()
 	if plugin_repos.is_empty():
 		return
