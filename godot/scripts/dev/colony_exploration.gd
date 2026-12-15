@@ -288,6 +288,8 @@ var _failed_targets: Dictionary = {}
 var _food_targets: Dictionary = {}
 var _berry_cursor: Dictionary = {}
 var _food_cursor: Dictionary = {}
+## Next visible stocked pantry to try after an unsuccessful search window.
+var _food_storage_cursor: Dictionary = {}
 ## Off-tree scene inspection must not allocate an unparented CanvasItem.
 @onready var _berry_overlay := preload("res://scripts/ui/berry_orders.gd").new()
 ## Append-only log of the reasons shown in the HUD. Evidence uses it to prove
@@ -529,6 +531,7 @@ func _enter_load_failure(error: String) -> void:
 	_food_targets.clear()
 	_berry_cursor.clear()
 	_food_cursor.clear()
+	_food_storage_cursor.clear()
 	_berry_overlay.cancel()
 	_ecology_timer = 0.0
 	_ecology_last_stats = {}
@@ -1000,6 +1003,7 @@ func _reset_runtime_work_state() -> void:
 	_food_targets.clear()
 	_berry_cursor.clear()
 	_food_cursor.clear()
+	_food_storage_cursor.clear()
 	_berry_overlay.cancel()
 	_ecology_timer = 0.0
 	_ecology_last_stats = {}
@@ -1305,16 +1309,31 @@ func _food_candidates(colonist: Object, colonist_id: String,
 		var tile: Vector2i = colony.call("building_interact_tile", storage)
 		storages.append({"id": storage, "tile": tile, "key": key, "food_item": food_item})
 	storages.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return from_tile.distance_squared_to(a["tile"]) < from_tile.distance_squared_to(b["tile"]))
-	for i in mini(storages.size(), 4):
-		if ctx.left <= 0 or pass_budget.calls >= pass_budget.limit:
-			break
-		var entry: Dictionary = storages[i]
-		var tile: Vector2i = entry["tile"]
-		var plan: Dictionary = _plan_direct(from_tile, tile, FoodConfigScript.FOOD_PATH_BUDGET, ctx)
-		if bool(plan.get("ok", false)):
-			out.append({"key": entry["key"], "job": "eat", "tile": tile,
-				"storage": entry["id"], "food_item": entry["food_item"], "cost": float(plan.get("cost", 0.0)), "plan": plan})
+		var da: int = from_tile.distance_squared_to(a["tile"])
+		var db: int = from_tile.distance_squared_to(b["tile"])
+		return da < db or (da == db and str(a["id"]) < str(b["id"])))
+	# Keep the four-probe window, but continue from the next pantry when all
+	# attempted entrances were blocked. A hungry colonist must not starve
+	# beside reachable food merely because four closer bins are inaccessible.
+	if storages.is_empty():
+		_food_storage_cursor.erase(colonist_id)
+	else:
+		var storage_start: int = int(_food_storage_cursor.get(colonist_id, 0)) % storages.size()
+		var storage_probes: int = 0
+		for i in mini(storages.size(), 4):
+			if ctx.left <= 0 or pass_budget.calls >= pass_budget.limit:
+				break
+			var entry: Dictionary = storages[(storage_start + i) % storages.size()]
+			var tile: Vector2i = entry["tile"]
+			var plan: Dictionary = _plan_direct(from_tile, tile, FoodConfigScript.FOOD_PATH_BUDGET, ctx)
+			storage_probes += 1
+			if bool(plan.get("ok", false)):
+				out.append({"key": entry["key"], "job": "eat", "tile": tile,
+					"storage": entry["id"], "food_item": entry["food_item"], "cost": float(plan.get("cost", 0.0)), "plan": plan})
+		if out.is_empty():
+			_food_storage_cursor[colonist_id] = (storage_start + storage_probes) % storages.size()
+		else:
+			_food_storage_cursor.erase(colonist_id)
 	# A blocked prefix cannot monopolize every meal search. Resume an
 	# unfinished scan before spending any remaining probes on wild bushes.
 	var start: int = mini(int(_food_cursor.get(colonist_id, 0)), maxi(0, raw.size() - 1))
@@ -1651,6 +1670,7 @@ func _dispatch_food() -> void:
 				break
 		if assigned:
 			_food_cursor.erase(colonist_id)
+			_food_storage_cursor.erase(colonist_id)
 		else:
 			var remaining: int = WORK_MAX_PATH_ATTEMPTS - (pass_budget.calls - before)
 			assigned = _try_emergency_forage(colonist, colonist_id, pass_budget, remaining)
