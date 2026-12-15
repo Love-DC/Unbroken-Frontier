@@ -162,6 +162,9 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	_last_save_ok = false
 	_last_save_error = ""
 	_last_saved_chunks = 0
+	# Reject before staging chunks or replacing a good save with an unreadable one.
+	if not is_finite(world_time) or world_time < 0.0:
+		return _fail("world_time is not a finite non-negative number")
 	stage_chunks(merge_modified_chunks)
 
 	var exploration_payload: Dictionary = _normalize_exploration_for_save(exploration_data)
