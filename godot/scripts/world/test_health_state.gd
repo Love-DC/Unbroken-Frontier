@@ -41,6 +41,7 @@ func _initialize() -> void:
 	_check("fed rest heals", is_equal_approx(float(survivor.call("advance_survival_health", "C", 3600.0, true)), 4.0))
 	_check("paused step never changes health", float(survivor.call("advance_survival_health", "C", 0.0, true)) == 0.0)
 	_check("dead cannot recover", float(colony.call("recover_health", "A", 100.0)) == 0.0)
+	_test_batched_survival_health()
 	var payload: Dictionary = colony.call("serialize")
 	_check("health is persisted in schema 10", int(payload.get("schema_version", 0)) == 10
 		and (payload.get("health", {}) as Dictionary).get("values", []) == [["A", 0.0], ["B", 100.0]])
@@ -98,6 +99,48 @@ func _initialize() -> void:
 	TranslationServer.set_locale(old_locale)
 	print("[HEALTH_STATE_RESULT] total=%d failed=%d ok=%s" % [_checks, _failed, str(_failed == 0)])
 	quit(0 if _failed == 0 else 1)
+
+
+## At 75 food, the first two hours heal 8 HP, the next four do neither,
+## and another half-hour at zero food costs 4 HP. Match the controller's
+## order: advance SURVIVAL health, then drain food for living actors.
+func _test_batched_survival_health() -> void:
+	var batched: Object = _new_injured_survivor(3.0)
+	var split: Object = _new_injured_survivor(3.0)
+	var whole_change: float = _survival_step(batched, 6.5 * 3600.0)
+	var split_change: float = _survival_step(split, 2.0 * 3600.0)
+	split_change += _survival_step(split, 4.0 * 3600.0)
+	split_change += _survival_step(split, 0.5 * 3600.0)
+	_check("fed rest then starvation matches split steps without false death",
+		is_equal_approx(float(batched.call("health_value", "C")), 7.0)
+		and is_equal_approx(float(split.call("health_value", "C")), 7.0)
+		and is_equal_approx(whole_change, 4.0) and is_equal_approx(whole_change, split_change)
+		and bool(batched.call("is_alive", "C")))
+	var nearly_full: Object = _new_injured_survivor(99.0)
+	_check("rest recovery caps before later starvation",
+		is_equal_approx(_survival_step(nearly_full, 6.5 * 3600.0), -3.0)
+		and is_equal_approx(float(nearly_full.call("health_value", "C")), 96.0))
+	var doomed: Object = _new_injured_survivor(3.0)
+	_check("long enough starvation still reports actual death and net HP loss",
+		is_equal_approx(_survival_step(doomed, 8.0 * 3600.0), -3.0)
+		and not bool(doomed.call("is_alive", "C"))
+		and float(doomed.call("health_value", "C")) == 0.0)
+
+
+func _new_injured_survivor(health: float) -> Object:
+	var colony: Object = ColonyScript.new()
+	colony.call("ensure_health_values", ["C"])
+	colony.call("ensure_food_values", ["C"])
+	colony.call("set_food_value", "C", 75.0)
+	colony.call("apply_damage", "C", 100.0 - health)
+	return colony
+
+
+func _survival_step(colony: Object, seconds: float) -> float:
+	var change: float = float(colony.call("advance_survival_health", "C", seconds, true))
+	if bool(colony.call("is_alive", "C")):
+		colony.call("advance_food", seconds, ["C"])
+	return change
 
 
 func _check(name: String, passed: bool) -> void:

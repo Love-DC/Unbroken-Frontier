@@ -1695,13 +1695,16 @@ func advance_survival_health(colonist_id: String, delta: float, resting: bool) -
 		return 0.0
 	var food: float = food_value(colonist_id)
 	var drain: float = FoodConfigScript.DRAIN_PER_SIMULATED_SECOND
-	var starved: float = maxf(0.0, delta - food / drain)
-	if starved > 0.0:
-		return -apply_damage(colonist_id, starved * HealthConfigScript.STARVATION_DAMAGE_PER_HOUR / 3600.0)
+	var health_change: float = 0.0
+	# A long step can span fed rest, then hunger, then starvation. Apply
+	# the phases in time order so the health cap and death match split steps.
 	if resting and food > HealthConfigScript.RECOVERY_MIN_FOOD:
 		var fed_seconds: float = minf(delta, (food - HealthConfigScript.RECOVERY_MIN_FOOD) / drain)
-		return recover_health(colonist_id, fed_seconds * HealthConfigScript.REST_RECOVERY_PER_HOUR / 3600.0)
-	return 0.0
+		health_change += recover_health(colonist_id, fed_seconds * (HealthConfigScript.REST_RECOVERY_PER_HOUR / 3600.0))
+	var starved: float = maxf(0.0, delta - food / drain)
+	if starved > 0.0:
+		health_change -= apply_damage(colonist_id, starved * (HealthConfigScript.STARVATION_DAMAGE_PER_HOUR / 3600.0))
+	return health_change
 
 
 func is_alive(colonist_id: String) -> bool:
