@@ -148,6 +148,8 @@ func _dispatch() -> void:
 			await _run_colonist_label()
 		"storehouse":
 			await _run_storehouse_consumer_checks()
+		"industrial_materials":
+			await _run_industrial_materials()
 		"site_queue":
 			await _run_site_queue()
 		"site_edges":
@@ -184,6 +186,7 @@ func _run_full() -> void:
 	await _run_contention_checks()
 	await _run_haul_back_checks()
 	await _run_storehouse_consumer_checks()
+	await _run_industrial_materials()
 	await _run_site_edges()
 	await _run_site_queue()
 	await _run_persistence_checks()
@@ -1094,6 +1097,93 @@ func _run_storehouse_consumer_checks(save_in_transit: bool = false) -> void:
 		"ground=%d before=%d" % [int(_ground_total(ItemTypesScript.ID_WOOD_LOG)), ground_before])
 	_check("storehouse_manual_retrieval_conserves_item", total_after == total_before,
 		"before=%d after=%d" % [total_before, total_after])
+
+
+## Real work simulation from explicitly seeded raw material to a completed
+## consumer building and reloaded stock. Source facilities are fixtures.
+func _run_industrial_materials() -> void:
+	var slot := "uf_industrial_materials"
+	var started: bool = await _prepare_world(slot)
+	_check("industrial_materials_world", started)
+	if not started:
+		return
+	var smelter: String = _place_finished(BuildingTypesScript.TYPE_IRON_SMELTER, WORKSHOP_ORIGINS)
+	var depot: String = _place_finished(BuildingTypesScript.TYPE_MINERAL_DEPOT, STORAGE_ORIGINS)
+	_check("industrial_materials_facilities", smelter != "" and depot != "")
+	if smelter == "" or depot == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	var ore: String = ItemTypesScript.ID_IRON_ORE
+	var ingot: String = ItemTypesScript.ID_IRON_INGOT
+	var plank: String = ItemTypesScript.ID_WOOD_PLANK
+	var input: Dictionary = await _seed(_seed_tile_near(_origin_tile(depot)), 4, ore)
+	_check("industrial_ore_physical_input", bool(input.get("ok", false)))
+	for index in 2:
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 1)
+	var ore_stored: bool = await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", depot, ore)) == 4, 9000)
+	_check("industrial_ore_hauled", ore_stored)
+	if not ore_stored:
+		return
+	for index in 2:
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 0)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	var actions: Dictionary = _context_for_building(smelter)
+	_check("industrial_smelter_has_finite_order", _has_action(actions, "production_1"))
+	var order: Dictionary = _controller.call("command_set_production", smelter, true, 2)
+	_check("industrial_smelter_order", bool(order.get("ok", false)), str(order))
+	var made: bool = await _wait_until(func() -> bool:
+		return int(_ground_total(ingot)) == 2 \
+			and not bool(colony.call("production_enabled", smelter)), 9000)
+	_check("industrial_two_ingots_from_four_ore", made and int(_totals(ore)["total"]) == 0)
+	if not made:
+		return
+	for index in 2:
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_PRODUCTION, 0)
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_HAULING, 1)
+	var stocked: bool = await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", depot, ingot)) == 2, 9000)
+	_check("industrial_ingots_hauled", stocked)
+	if not stocked:
+		return
+	var site: Dictionary = {}
+	for origin in [Vector2i(18, 6), Vector2i(18, 10), Vector2i(18, 14),
+			Vector2i(16, 14), Vector2i(20, 10), Vector2i(4, 16),
+			Vector2i(8, 16), Vector2i(12, 16), Vector2i(16, 16)]:
+		site = colony.call("place_blueprint", BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE, origin)
+		if bool(site.get("ok", false)):
+			break
+	var warehouse: String = str(site.get("id", ""))
+	_check("industrial_reinforced_blueprint", warehouse != ""
+		and colony.call("missing_materials", warehouse) == {plank: 4, ingot: 2}, str(site))
+	if warehouse == "":
+		return
+	var wood: Dictionary = await _seed(_seed_tile_near(_origin_tile(warehouse)), 4, plank)
+	_check("industrial_wood_bill_physical_input", bool(wood.get("ok", false)))
+	for index in 2:
+		_set_priority(_colonist_id(index), WorkSettingsScript.JOB_CONSTRUCTION, 1)
+	var completed: bool = await _wait_until(func() -> bool:
+		return bool(_controller.call("is_building_complete", warehouse)), 12000)
+	_check("industrial_reinforced_built", completed and int(_totals(ingot)["total"]) == 0
+		and int(_totals(plank)["total"]) == 0)
+	if not completed:
+		return
+	_check("industrial_reinforced_capacity", int(colony.call("storage_capacity", warehouse)) == 360
+		and (colony.call("storage_accepted_items", warehouse) as Array).has(ore))
+	var extra: Dictionary = await _seed(_seed_tile_near(_origin_tile(warehouse)), 1, ore)
+	_check("industrial_reinforced_receives_minerals", bool(extra.get("ok", false)))
+	var extra_stored: bool = await _wait_until(func() -> bool:
+		return int(colony.call("storage_total_all", ore)) == 1, 9000)
+	_check("industrial_extra_ore_conserved", extra_stored)
+	var saved: bool = bool(_controller.call("save_slot", slot))
+	var loaded: Dictionary = _controller.call("load_slot", slot)
+	_check("industrial_save_reload", saved and bool(loaded.get("ok", false)))
+	if bool(loaded.get("ok", false)):
+		colony = _controller.call("colony_object")
+		_check("industrial_reloaded_buildings_and_stock", bool(colony.call("is_complete", warehouse))
+			and int(colony.call("storage_capacity", warehouse)) == 360
+			and int(colony.call("storage_total_all", ore)) == 1
+			and not bool(colony.call("production_enabled", smelter)))
 
 
 func _run_persistence_checks() -> void:

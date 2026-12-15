@@ -4611,11 +4611,14 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"label": "Resume batch" if left > 0 else "Produce continuously", "building_id": building_id})
 				if left > 0:
 					actions.append({"id": "production_continuous", "label": "Produce continuously", "building_id": building_id, "limit": 0})
-				var meals := str(building.type) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE
+				var recipe: String = str(colony.call("production_recipe_of", building_id))
 				for quantity in [1, 4]:
-					var label := "Cook 1 meal" if quantity == 1 else "Cook 4 meals"
-					if not meals:
-						label = "Make 1 plank" if quantity == 1 else "Make 4 planks"
+					var label: String = "Make 1 plank" if quantity == 1 else "Make 4 planks"
+					match recipe:
+						RecipeTypesScript.RECIPE_BERRY_MEAL:
+							label = "Cook 1 meal" if quantity == 1 else "Cook 4 meals"
+						RecipeTypesScript.RECIPE_IRON_INGOT:
+							label = "Smelt 1 iron ingot" if quantity == 1 else "Smelt 4 iron ingots"
 					actions.append({"id": "production_%d" % quantity, "label": label,
 						"building_id": building_id, "limit": quantity})
 			else:

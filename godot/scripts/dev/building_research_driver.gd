@@ -298,7 +298,8 @@ func _run_registry_checks() -> void:
 	# and MVP-05-C the plank-built storehouse.
 	_check("registry_placeable_list",
 		placeable == [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_DEEP_DRILLER,
-			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_RESEARCH_BENCH,
+			BuildingTypesScript.TYPE_IRON_SMELTER, BuildingTypesScript.TYPE_MINERAL_DEPOT,
+			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE, BuildingTypesScript.TYPE_RESEARCH_BENCH,
 			BuildingTypesScript.TYPE_UNDERGROUND_SCANNER, BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR, BuildingTypesScript.TYPE_WOOD_COOKSTOVE, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_FOOD_BIN, BuildingTypesScript.TYPE_WOOD_ROOF,
 			BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE, BuildingTypesScript.TYPE_WOOD_TABLE, BuildingTypesScript.TYPE_WOOD_WALL,
 			BuildingTypesScript.TYPE_WOOD_WORKSHOP],
@@ -309,6 +310,7 @@ func _run_registry_checks() -> void:
 			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_WOOD_WALL]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_FUNCTION) \
 			== [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_DEEP_DRILLER,
+				BuildingTypesScript.TYPE_IRON_SMELTER, BuildingTypesScript.TYPE_MINERAL_DEPOT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE,
 				BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_UNDERGROUND_SCANNER,
 				BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR, BuildingTypesScript.TYPE_WOOD_COOKSTOVE, BuildingTypesScript.TYPE_WOOD_FOOD_BIN, BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE, BuildingTypesScript.TYPE_WOOD_TABLE, BuildingTypesScript.TYPE_WOOD_WORKSHOP]
 		and BuildingTypesScript.types_in_category("nonsense").is_empty(),
@@ -795,21 +797,24 @@ func _run_architect_checks() -> void:
 	var function_rows: Array = (_controller.call("architect_status") as Dictionary).get("rows", [])
 	_check("arch_menu_switches_category",
 		switched == "function"
-		and function_rows.size() == 12
+		and function_rows.size() == 15
 		and str((function_rows[0] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_BASIC_GENERATOR
 		and str((function_rows[1] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_DEEP_DRILLER
-		and str((function_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH
-		and str((function_rows[3] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_UNDERGROUND_SCANNER
-		and str((function_rows[4] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_BED
-		and str((function_rows[4] as Dictionary).get("cost", "")) == "6 wood  8s"
-		and str((function_rows[5] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_CHAIR
-		and str((function_rows[6] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE
-		and str((function_rows[7] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN
-		and str((function_rows[8] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STORAGE
-		and str((function_rows[9] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STOREHOUSE
-		and str((function_rows[9] as Dictionary).get("cost", "")).contains("4 plank")
-		and str((function_rows[10] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_TABLE
-		and str((function_rows[11] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP,
+		and str((function_rows[2] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_IRON_SMELTER
+		and str((function_rows[3] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_MINERAL_DEPOT
+		and str((function_rows[4] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE
+		and str((function_rows[5] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH
+		and str((function_rows[6] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_UNDERGROUND_SCANNER
+		and str((function_rows[7] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_BED
+		and str((function_rows[8] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_CHAIR
+		and str((function_rows[9] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE
+		and str((function_rows[10] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN
+		and str((function_rows[11] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STORAGE
+		and str((function_rows[12] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_STOREHOUSE
+		and str((function_rows[13] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_TABLE
+		and str((function_rows[14] as Dictionary).get("type_id", "")) == BuildingTypesScript.TYPE_WOOD_WORKSHOP
+		and str((function_rows[7] as Dictionary).get("cost", "")) == "6 wood  8s"
+		and str((function_rows[12] as Dictionary).get("cost", "")).contains("4 plank"),
 		"%s rows=%s" % [switched, str(function_rows)])
 	# Back to Structure so the screenshot and the next choice match what a player
 	# sees when they open the menu for the first time.
