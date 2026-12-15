@@ -724,11 +724,17 @@ func construction_fraction(building_id: String) -> float:
 ## True when the FINISHED building at that tile blocks movement. A blueprint
 ## (and an unknown tile) never blocks: placing a wall must not wall anyone in
 ## before it exists.
+## Every tile currently blocked by a finished building. Walkability rebuilds
+## its per-generation blocked map from this once instead of asking
+## building_at_tile() for every A* neighbour.
+## Allocation-free "does a finished building block this tile" for the A* hot
+## path. Reads the occupancy map directly instead of duplicating the record.
 func blocks_movement_at(tile: Vector2i) -> bool:
-	var record: Dictionary = building_at_tile(tile)
-	if record.is_empty():
+	var id: String = str(_occupied.get(tile, ""))
+	if id == "":
 		return false
-	if str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
+	var record: Dictionary = _buildings.get(id, {}) as Dictionary
+	if record.is_empty() or str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
 		return false
 	return BuildingTypesScript.blocks_movement(str(record.get("type", "")))
 

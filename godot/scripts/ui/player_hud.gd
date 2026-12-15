@@ -142,12 +142,12 @@ func _ready() -> void:
 	_hint_label.anchor_bottom = 1.0
 	_hint_label.anchor_left = 1.0
 	_hint_label.anchor_right = 1.0
-	_hint_label.offset_left = -430
+	_hint_label.offset_left = -640
 	_hint_label.offset_right = -16
 	_hint_label.offset_top = -34
 	_hint_label.offset_bottom = -12
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hint_label.text = tr("B build   F5 save   F1 help")
+	_hint_label.text = tr("Drag select   Shift+click   Ctrl+1-9 group   F8 fog   F1 help")
 	# A ground stack has no sprite yet, so this line is the only thing that tells
 	# the player where the wood from a felled tree actually is. It sits directly
 	# above the hint line and only appears when the cursor is over a visible pile.
@@ -924,7 +924,7 @@ func _toast_or_hint() -> String:
 		var ctx: Dictionary = _controller.call("player_context") as Dictionary
 		if not ctx.is_empty():
 			return Text.context_hint(ctx)
-	return tr("B build   F5 save   F1 help")
+	return tr("Drag select   Shift+click   Ctrl+1-9 group   F8 fog   F1 help")
 
 
 ## The Architect panel the player actually reads. Everything comes from the
@@ -1294,6 +1294,35 @@ func _colonist_text() -> String:
 		job_parts.append(tr("crafting %d") % int(row["production"]))
 	lines.append(tr("Jobs: %s") % (", ".join(job_parts) \
 		if not job_parts.is_empty() else tr("all off")))
+	# Multi-selection and direct-order readability. Every line comes from the
+	# controller's read-only projections, never from HUD-side mirrors.
+	if _controller.has_method("selection_count"):
+		var count: int = int(_controller.call("selection_count"))
+		if count > 1:
+			lines.append(tr("Selected: %d colonists (drag box, Shift+click, Ctrl+1-9 groups)") % count)
+	if _controller.has_method("order_status_for"):
+		var status: Dictionary = _controller.call("order_status_for", selected) as Dictionary
+		var current: String = str(status.get("current", ""))
+		if current != "":
+			lines.append(tr("Order status: %s") % current)
+		var queued: Array = status.get("queued", []) as Array
+		if not queued.is_empty():
+			lines.append(tr("Queued orders (%d): %s") % [queued.size(), ", ".join(queued)])
+		var note: String = str(status.get("note", ""))
+		if note != "" and not lines.has(tr("Status: %s") % note):
+			# The detail line above may already carry the auto note; this keeps
+			# interruption reasons visible even when no job detail is shown.
+			lines.append(tr("Status: %s") % note)
+	if _controller.has_method("group_bindings_report"):
+		var selected_ids: Array = _controller.call("selected_colonist_ids") as Array
+		var groups: Dictionary = _controller.call("group_bindings_report") as Dictionary
+		var mine: Array = []
+		for slot_v in groups.keys():
+			for id_v in (groups[slot_v] as Array):
+				if selected_ids.has(str(id_v)) and not mine.has(str(slot_v)):
+					mine.append(str(slot_v))
+		if not mine.is_empty():
+			lines.append(tr("Groups: %s") % ", ".join(mine))
 	return "\n".join(lines)
 
 

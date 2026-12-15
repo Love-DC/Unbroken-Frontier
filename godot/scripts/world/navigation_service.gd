@@ -36,6 +36,7 @@ var last_result: Dictionary = {}
 func configure(walk_service: Object, max_expansions: int = 4096) -> void:
 	walkability = walk_service
 	default_max_expansions = maxi(1, max_expansions)
+	_fast_nav = walk_service != null and walk_service.has_method("nav_state")
 
 
 ## Octile distance: admissible for 8-way movement with 1 / sqrt(2) costs.
@@ -76,63 +77,117 @@ func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1) -> D
 		last_result["reason"] = "expansion budget must be positive"
 		return last_result
 
+	_fast_nav = walkability.has_method("nav_state")
 	# Exactly one begin/end pair per search. This bracket owns the lifecycle, so
 	# the start == goal fast path and every failure branch below cannot leak an
 	# open query the way an inline `return` after begin_query() would.
-	walkability.call("begin_query")
+	walkability.begin_query()
 	last_result = _search_path(start, goal, budget, started_ms)
-	walkability.call("end_query")
+	walkability.end_query()
 	return last_result
 
 
 ## Runs inside a Walkability query that the caller has already opened and will
 ## close. Never call begin_query()/end_query() from here.
 func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int) -> Dictionary:
-	var goal_check: Dictionary = walkability.call("check", goal)
-	if not bool(goal_check.get("available", false)):
-		return _finish_unavailable(goal_check, started_ms, start, goal, goal)
-	if not bool(goal_check.get("walkable", false)):
-		return _finish_instant(STATUS_TARGET_BLOCKED, str(goal_check.get("reason", "blocked_goal")),
-			started_ms, start, goal)
+	var fast: bool = walkability.has_method("nav_state")
+	var goal_state: int = _tile_state(goal)
+	if goal_state < 0:
+		return _finish_unavailable_tile(goal, started_ms, start, goal)
+	if goal_state == 0:
+		return _finish_instant(STATUS_TARGET_BLOCKED, _last_reason, started_ms, start, goal)
 
-	var start_check: Dictionary = walkability.call("check", start)
-	if not bool(start_check.get("available", false)):
-		return _finish_unavailable(start_check, started_ms, start, goal, start)
-	if not bool(start_check.get("walkable", false)):
-		return _finish_instant(STATUS_INVALID_START, str(start_check.get("reason", "blocked start")),
-			started_ms, start, goal)
+	var start_state: int = _tile_state(start)
+	if start_state < 0:
+		return _finish_unavailable_tile(start, started_ms, start, goal)
+	if start_state == 0:
+		return _finish_instant(STATUS_INVALID_START, _last_reason, started_ms, start, goal)
 
 	if start == goal:
 		return _finish_instant(STATUS_OK, "already at goal", started_ms, start, goal,
 			[start], 0.0)
 
-	var open: Array = []
+	# Parallel typed arrays form the binary heap. Keeping tile/g/f/h/seq out of
+	# per-node dictionaries is what makes the inner loop affordable in GDScript:
+	# a far path used to allocate one Dictionary per pushed neighbour.
+	var heap_key: Array[int] = []
+	var heap_tile: Array[Vector2i] = []
+	var heap_g: Array[float] = []
+	var heap_h: Array[float] = []
+	var heap_seq: Array[int] = []
 	var best_g: Dictionary = {}
 	var came_from: Dictionary = {}
 	var closed: Dictionary = {}
 	var seq: int = 0
-	var start_key: String = _tile_key(start)
+	var start_key: int = _pack(start)
 	var h0: float = heuristic(start, goal)
 	best_g[start_key] = 0.0
-	_heap_push(open, _entry(start, 0.0, h0, seq))
-	seq += 1
+	heap_key.append(start_key)
+	heap_tile.append(start)
+	heap_g.append(0.0)
+	heap_h.append(h0)
+	heap_seq.append(0)
+	seq = 1
 
 	var expanded: int = 0
-	while not open.is_empty():
+	var eps: float = EPSILON
+	while not heap_key.is_empty():
 		if expanded >= budget:
 			last_result = _result(STATUS_BUDGET_EXHAUSTED, [], 0.0, expanded, started_ms,
 				"expansion budget exhausted before a path was found", start, goal)
 			return last_result
 
-		var node: Dictionary = _heap_pop(open)
-		var tile: Vector2i = node["tile"]
-		var key: String = _tile_key(tile)
+		# Pop the best node: move the last entry to the root and sift down.
+		var node_tile: Vector2i = heap_tile[0]
+		var node_g: float = heap_g[0]
+		var last_index: int = heap_key.size() - 1
+		if last_index > 0:
+			var mk: int = heap_key[last_index]
+			var mt: Vector2i = heap_tile[last_index]
+			var mg: float = heap_g[last_index]
+			var mh: float = heap_h[last_index]
+			var ms: int = heap_seq[last_index]
+			var mf: float = mg + mh
+			var i: int = 0
+			while true:
+				var left: int = i * 2 + 1
+				if left > last_index - 1:
+					break
+				var best: int = left
+				var right: int = left + 1
+				if right <= last_index - 1 and _less(heap_g[right] + heap_h[right], heap_h[right],
+						heap_tile[right].x, heap_tile[right].y, heap_seq[right],
+						heap_g[left] + heap_h[left], heap_h[left],
+						heap_tile[left].x, heap_tile[left].y, heap_seq[left]):
+					best = right
+				if not _less(heap_g[best] + heap_h[best], heap_h[best],
+						heap_tile[best].x, heap_tile[best].y, heap_seq[best],
+						mf, mh, mt.x, mt.y, ms):
+					break
+				heap_key[i] = heap_key[best]
+				heap_tile[i] = heap_tile[best]
+				heap_g[i] = heap_g[best]
+				heap_h[i] = heap_h[best]
+				heap_seq[i] = heap_seq[best]
+				i = best
+			heap_key[i] = mk
+			heap_tile[i] = mt
+			heap_g[i] = mg
+			heap_h[i] = mh
+			heap_seq[i] = ms
+		heap_key.pop_back()
+		heap_tile.pop_back()
+		heap_g.pop_back()
+		heap_h.pop_back()
+		heap_seq.pop_back()
+
+		var key: int = _pack(node_tile)
 		if closed.has(key):
 			continue
 		closed[key] = true
 		expanded += 1
 
-		if tile == goal:
+		if node_tile == goal:
 			var path: Array[Vector2i] = _reconstruct(start, goal, came_from)
 			if path.size() > max_path_length:
 				last_result = _result(STATUS_BUDGET_EXHAUSTED, [], 0.0, expanded, started_ms,
@@ -142,44 +197,118 @@ func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int)
 					"path found", start, goal)
 			return last_result
 
-		var g: float = float(node["g"])
 		for direction in DIRECTIONS:
 			var delta: Vector2i = direction as Vector2i
-			var next_tile: Vector2i = tile + delta
-			var next_key: String = _tile_key(next_tile)
-			if closed.has(next_key) or not _valid_tile(next_tile):
+			var next_tile: Vector2i = node_tile + delta
+			if not _valid_tile(next_tile):
+				continue
+			var next_key: int = _pack(next_tile)
+			if closed.has(next_key):
 				continue
 
 			# No corner cutting: both orthogonal cells beside a diagonal step
 			# must be passable as well.
 			if delta.x != 0 and delta.y != 0:
-				var side_a: Dictionary = walkability.call("check", Vector2i(tile.x + delta.x, tile.y))
-				var side_b: Dictionary = walkability.call("check", Vector2i(tile.x, tile.y + delta.y))
-				if not bool(side_a.get("available", true)):
-					return _finish_unavailable(side_a, started_ms, start, goal, Vector2i(tile.x + delta.x, tile.y))
-				if not bool(side_b.get("available", true)):
-					return _finish_unavailable(side_b, started_ms, start, goal, Vector2i(tile.x, tile.y + delta.y))
-				if not bool(side_a.get("walkable", false)) or not bool(side_b.get("walkable", false)):
+				var side_a: int = _tile_state(Vector2i(node_tile.x + delta.x, node_tile.y))
+				if side_a < 0:
+					return _finish_unavailable_tile(Vector2i(node_tile.x + delta.x, node_tile.y), started_ms, start, goal)
+				if side_a == 0:
+					continue
+				var side_b: int = _tile_state(Vector2i(node_tile.x, node_tile.y + delta.y))
+				if side_b < 0:
+					return _finish_unavailable_tile(Vector2i(node_tile.x, node_tile.y + delta.y), started_ms, start, goal)
+				if side_b == 0:
 					continue
 
-			var next_check: Dictionary = walkability.call("check", next_tile)
-			if not bool(next_check.get("available", false)):
-				return _finish_unavailable(next_check, started_ms, start, goal, next_tile)
-			if not bool(next_check.get("walkable", false)):
+			var next_state: int = _tile_state(next_tile)
+			if next_state < 0:
+				return _finish_unavailable_tile(next_tile, started_ms, start, goal)
+			if next_state == 0:
 				continue
 
 			var step_cost: float = SQRT2 if (delta.x != 0 and delta.y != 0) else 1.0
-			var tentative: float = g + step_cost
-			if tentative >= float(best_g.get(next_key, INF)) - EPSILON:
+			var tentative: float = node_g + step_cost
+			if tentative >= float(best_g.get(next_key, INF)) - eps:
 				continue
 			best_g[next_key] = tentative
-			came_from[next_key] = tile
-			var h: float = heuristic(next_tile, goal)
-			_heap_push(open, _entry(next_tile, tentative, h, seq))
+			came_from[next_key] = node_tile
+			var hx: int = absi(goal.x - next_tile.x)
+			var hy: int = absi(goal.y - next_tile.y)
+			var lo: int = mini(hx, hy)
+			var next_h: float = float(maxi(hx, hy) - lo) + SQRT2 * float(lo)
+			var next_f: float = tentative + next_h
+			# Sift up.
+			var idx: int = heap_key.size()
+			heap_key.append(next_key)
+			heap_tile.append(next_tile)
+			heap_g.append(tentative)
+			heap_h.append(next_h)
+			heap_seq.append(seq)
+			while idx > 0:
+				var parent: int = (idx - 1) >> 1
+				if not _less(next_f, next_h, next_tile.x, next_tile.y, seq,
+						heap_g[parent] + heap_h[parent], heap_h[parent],
+						heap_tile[parent].x, heap_tile[parent].y, heap_seq[parent]):
+					break
+				heap_key[idx] = heap_key[parent]
+				heap_tile[idx] = heap_tile[parent]
+				heap_g[idx] = heap_g[parent]
+				heap_h[idx] = heap_h[parent]
+				heap_seq[idx] = heap_seq[parent]
+				idx = parent
+			heap_key[idx] = next_key
+			heap_tile[idx] = next_tile
+			heap_g[idx] = tentative
+			heap_h[idx] = next_h
+			heap_seq[idx] = seq
 			seq += 1
 
 	last_result = _result(STATUS_NO_PATH, [], 0.0, expanded, started_ms,
 		"no walkable path to goal", start, goal)
+	return last_result
+
+
+func _less(f1: float, h1: float, x1: int, y1: int, s1: int,
+		f2: float, h2: float, x2: int, y2: int, s2: int) -> bool:
+	if absf(f1 - f2) > EPSILON:
+		return f1 < f2
+	if absf(h1 - h2) > EPSILON:
+		return h1 < h2
+	if y1 != y2:
+		return y1 < y2
+	if x1 != x2:
+		return x1 < x2
+	return s1 < s2
+
+
+func _pack(tile: Vector2i) -> int:
+	return (tile.x << 32) | (tile.y & 0xffffffff)
+
+
+var _last_reason: String = ""
+var _fast_nav: bool = false
+
+
+## Scalar walkability used by the inner loop: -1 unavailable, 0 blocked,
+## 1 walkable. Falls back to the original Dictionary-based contract for test
+## doubles that only implement begin_query/check/end_query.
+func _tile_state(tile: Vector2i) -> int:
+	if _fast_nav:
+		return int(walkability.nav_state(tile))
+	var c: Dictionary = walkability.check(tile)
+	_last_reason = str(c.get("reason", "blocked_goal"))
+	if not bool(c.get("available", false)):
+		return -1
+	return 1 if bool(c.get("walkable", false)) else 0
+
+
+func _finish_unavailable_tile(tile: Vector2i, started_ms: int,
+		start: Vector2i, goal: Vector2i) -> Dictionary:
+	if not _fast_nav:
+		var c: Dictionary = walkability.call("check", tile)
+		return _finish_unavailable(c, started_ms, start, goal, tile)
+	last_result = _result(STATUS_DATA_UNAVAILABLE, [], 0.0, 0, started_ms,
+		"navigation data unavailable at %s: terrain" % str(tile), start, goal)
 	return last_result
 
 
@@ -291,7 +420,7 @@ func _reconstruct(start: Vector2i, goal: Vector2i, came_from: Dictionary) -> Arr
 		guard += 1
 		if cursor == start or guard > max_path_length:
 			break
-		var parent_v: Variant = came_from.get(_tile_key(cursor), null)
+		var parent_v: Variant = came_from.get(_pack(cursor), null)
 		if parent_v == null:
 			break
 		cursor = parent_v

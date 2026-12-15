@@ -2747,6 +2747,13 @@ func get_active_chunk(c: Vector2i) -> Object:
 	return _active.get(CoordsScript.chunk_key(c), null)
 
 
+## Snapshot of every resident chunk's data. Read-only; used by the optional
+## no-fog presentation mode to reveal currently loaded terrain without
+## generating any extra chunk.
+func active_chunks_snapshot() -> Array:
+	return _active.values()
+
+
 func cache_size() -> int:
 	return _cached.size()
 
