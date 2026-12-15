@@ -1,0 +1,79 @@
+{
+  "tile_size": 16,
+  "source_scale": 4,
+  "projection": "orthogonal_top_down",
+  "assets": [
+    {
+      "id": "wood_wall",
+      "label_zh": "木墙",
+      "footprint_tiles": "1x1",
+      "png": "wood_wall.png",
+      "render_size_px_at_4x": "64x64",
+      "base_tile_size": 16,
+      "status": "candidate_for_first_building_slice"
+    },
+    {
+      "id": "wood_door",
+      "label_zh": "木门",
+      "footprint_tiles": "1x1",
+      "png": "wood_door.png",
+      "render_size_px_at_4x": "64x64",
+      "base_tile_size": 16,
+      "status": "candidate_for_first_building_slice"
+    },
+    {
+      "id": "research_bench",
+      "label_zh": "研究台",
+      "footprint_tiles": "2x1",
+      "png": "research_bench.png",
+      "render_size_px_at_4x": "128x64",
+      "base_tile_size": 16,
+      "status": "candidate_for_first_building_slice"
+    },
+    {
+      "id": "small_cabin",
+      "label_zh": "小型木屋（后续建筑）",
+      "footprint_tiles": "2x2",
+      "png": "small_cabin.png",
+      "render_size_px_at_4x": "128x128",
+      "base_tile_size": 16,
+      "status": "visual_concept_asset_not_yet_integrated"
+    },
+    {
+      "id": "workshop",
+      "label_zh": "木工工坊（后续建筑）",
+      "footprint_tiles": "2x2",
+      "png": "workshop.png",
+      "render_size_px_at_4x": "128x128",
+      "base_tile_size": 16,
+      "status": "visual_concept_asset_not_yet_integrated"
+    },
+    {
+      "id": "stone_furnace",
+      "label_zh": "石炉（后续建筑）",
+      "footprint_tiles": "2x2",
+      "png": "stone_furnace.png",
+      "render_size_px_at_4x": "128x128",
+      "base_tile_size": 16,
+      "status": "visual_concept_asset_not_yet_integrated"
+    },
+    {
+      "id": "campfire",
+      "label_zh": "篝火（后续建筑）",
+      "footprint_tiles": "1x1",
+      "png": "campfire.png",
+      "render_size_px_at_4x": "64x64",
+      "base_tile_size": 16,
+      "status": "visual_concept_asset_not_yet_integrated"
+    },
+    {
+      "id": "wood_floor",
+      "label_zh": "木地板（后续地面）",
+      "footprint_tiles": "1x1",
+      "png": "wood_floor.png",
+      "render_size_px_at_4x": "64x64",
+      "base_tile_size": 16,
+      "status": "visual_concept_asset_not_yet_integrated"
+    }
+  ]
+}
