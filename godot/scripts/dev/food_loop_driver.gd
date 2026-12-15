@@ -10,6 +10,8 @@ extends Node
 ##   --uf-food-mode=legacy     read a pre-food colony fixture at real game start
 ##   --uf-food-mode=broken     read an invalid food fixture at real game start
 ##   --uf-food-mode=process    read a previous process' save in a new process
+##   --uf-food-mode=recovery   exercise starvation, real stored meals and rest
+##   --uf-food-mode=recovery_reload confirm the recovery save in a second process
 ##   --uf-food-mode=gui        leave a live berry/food scene running for screenshots
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
@@ -29,6 +31,9 @@ const REPORT_PATH: String = "user://food_loop_report.json"
 const LEGACY_REPORT_PATH: String = "user://food_loop_legacy_report.json"
 const BROKEN_REPORT_PATH: String = "user://food_loop_broken_report.json"
 const PROCESS_REPORT_PATH: String = "user://food_loop_process_report.json"
+const RECOVERY_REPORT_PATH: String = "user://recovery_report.json"
+const RECOVERY_RELOAD_REPORT_PATH: String = "user://recovery_reload_report.json"
+const SLOT_RECOVERY: String = "survival_recovery"
 
 const SLOT_MAIN: String = "food_main"
 const SLOT_LEGACY: String = "food_legacy"
@@ -76,6 +81,8 @@ func _ready() -> void:
 		await _run_cooking()
 	elif _mode == "recovery":
 		await _run_recovery()
+	elif _mode == "recovery_reload":
+		await _run_recovery_reload()
 	elif _mode == "farming":
 		await _run_farming()
 	elif _mode in ["forage", "forage_days"]:
@@ -298,12 +305,12 @@ func _run_recovery() -> void:
 	await _wait_frames(4)
 	_controller.set_process(false)
 	var world := _controller
-	var slot := "survival_recovery"
+	var slot := SLOT_RECOVERY
 	var started: bool = world.start_new_world(slot)
 	var active: bool = await _wait_active(Vector2i.ZERO)
 	_check("recovery_world", started and active)
 	if not started or not active:
-		_finish("user://recovery_report.json", "RECOVERY_RESULT")
+		_finish(RECOVERY_REPORT_PATH, "RECOVERY_RESULT")
 		return
 	var data: Object = world.chunk_data(Vector2i.ZERO)
 	var home := Vector2i(10, 10)
@@ -335,7 +342,7 @@ func _run_recovery() -> void:
 		var placed: Dictionary = world.place_building("wood_food_bin", origins[i])
 		if not bool(placed.get("ok", false)):
 			_check("recovery_pantry_fixture", false, str(placed))
-			_finish("user://recovery_report.json", "RECOVERY_RESULT")
+			_finish(RECOVERY_REPORT_PATH, "RECOVERY_RESULT")
 			return
 		var bin_id: String = str(placed["id"])
 		if i < 4:
@@ -398,7 +405,42 @@ func _run_recovery() -> void:
 		and absf(world.colony.health_value(id) - recovered) < 0.01
 		and absf(world.colony.food_value(id) - food_before_save) < 0.01
 		and world.colony.storage_total(reachable, "food.meal") == 0)
-	_finish("user://recovery_report.json", "RECOVERY_RESULT")
+	_report["recovery_snapshot"] = {
+		"colonist": id, "health": recovered, "food": food_before_save, "pantry": reachable,
+	}
+	_finish(RECOVERY_REPORT_PATH, "RECOVERY_RESULT")
+
+
+## Run separately in the same isolated user directory. The expected values
+## come from the first process before its save, not from the save under test.
+func _run_recovery_reload() -> void:
+	await _wait_frames(4)
+	_controller.set_process(false)
+	var first_run: Variant = null
+	if FileAccess.file_exists(RECOVERY_REPORT_PATH):
+		first_run = JSON.parse_string(FileAccess.get_file_as_string(RECOVERY_REPORT_PATH))
+	var snapshot: Variant = first_run.get("recovery_snapshot") if first_run is Dictionary else null
+	var valid: bool = first_run is Dictionary and first_run.get("mode") == "recovery" \
+		and first_run.get("ok") == true and snapshot is Dictionary \
+		and snapshot.get("colonist") is String and snapshot.get("pantry") is String \
+		and (snapshot.get("health") is float or snapshot.get("health") is int) \
+		and (snapshot.get("food") is float or snapshot.get("food") is int)
+	_check("recovery_previous_run_succeeded", valid)
+	if not valid:
+		_finish(RECOVERY_RELOAD_REPORT_PATH, "RECOVERY_RELOAD_RESULT")
+		return
+	var world := _controller
+	var result: Dictionary = world.load_slot(SLOT_RECOVERY)
+	_check("recovery_fresh_process_load", bool(result.get("ok", false)), str(result.get("error", "")))
+	if result.get("ok", false):
+		var id: String = str(snapshot.get("colonist"))
+		var pantry: String = str(snapshot.get("pantry"))
+		_check("recovery_fresh_process_survivor", world.colonist_ids().has(id) and world.colony.is_alive(id))
+		_check("recovery_fresh_process_health", absf(world.colony.health_value(id) - float(snapshot.get("health"))) < 0.01)
+		_check("recovery_fresh_process_food", absf(world.colony.food_value(id) - float(snapshot.get("food"))) < 0.01)
+		_check("recovery_fresh_process_pantry", world.colony.storage_ids().has(pantry)
+			and world.colony.storage_total(pantry, "food.meal") == 0)
+	_finish(RECOVERY_RELOAD_REPORT_PATH, "RECOVERY_RELOAD_RESULT")
 
 
 ## Test the player order, real seed consumption and ecological persistence in
