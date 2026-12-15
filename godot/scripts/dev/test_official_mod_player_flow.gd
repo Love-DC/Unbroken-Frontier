@@ -48,6 +48,68 @@ func _click(id: String) -> bool:
 	await _frames(3)
 	return true
 
+func _ore_access(stream: Object, enabled: bool) -> void:
+	# Probe actual generated deposits, not synthetic overlay data. Terrain and
+	# navigation are consulted without visibility so both MODs use a fair target.
+	await _frames(36)
+	var target := Vector2i(-99999, -99999)
+	for key in stream.call("active_chunk_keys"):
+		var coord: Vector2i = Exploration.tile_from_key(str(key))
+		var origin: Vector2i = Coords.chunk_to_world_origin(coord)
+		var chunk: Object = stream.call("get_active_chunk", coord)
+		var ids: PackedByteArray = chunk.get("surface_ore_ids")
+		for i in ids.size():
+			if ids[i] == 0:
+				continue
+			@warning_ignore("integer_division")
+			var tile := origin + Vector2i(i % Coords.CHUNK_SIZE, i / Coords.CHUNK_SIZE)
+			var far := true
+			for c in current_scene.get_node("Colonists").get_children():
+				var c_tile: Vector2i = c.call("world_tile")
+				far = far and c_tile.distance_to(tile) > float(current_scene.get("vision_radius")) + 3.0
+			if not far:
+				continue
+			var ore: Dictionary = stream.call("get_surface_ore_at", tile)
+			if int(ore.get("remaining", 0)) <= 0 or not current_scene.call("_can_reach_mine", tile):
+				continue
+			target = tile
+			break
+		if target.x != -99999:
+			break
+	if not _check(target.x != -99999, "real reachable deposit outside both colonists' sight"):
+		return
+	var center: Vector2 = Exploration.tile_center_world(target)
+	current_scene.call("debug_move_camera", center)
+	await _frames(5)
+	var screen: Vector2 = current_scene.get_viewport().get_canvas_transform() * center
+	if not _check(current_scene.get_viewport().get_visible_rect().has_point(screen) and stream.call("has_active_chunk_at", target),
+			"ore deposit is still resident and inside the actual viewport"):
+		return
+	var hud := current_scene.get_node("HUD")
+	if hud.call("guide_visible"):
+		hud.call("dismiss_guide")
+	var events: Array[String] = []
+	current_scene.connect("player_action", func(action: String) -> void: events.append(action))
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.position = screen
+	right.global_position = screen
+	right.pressed = true
+	Input.parse_input_event(right)
+	await _frames(1)
+	right = right.duplicate() as InputEventMouseButton
+	right.pressed = false
+	Input.parse_input_event(right)
+	await _frames(3)
+	print("ore-diag target=", target, " screen=", screen, " hit=", current_scene.call("world_hit_at_screen", screen), " mineable=", current_scene.call("is_mineable_ore", target), " hud-open=", hud.get("_context_menu_open"), " hud-actions=", hud.get("_context_actions"))
+	var mine := current_scene.find_child("Action_mine", true, false) as BaseButton
+	_check((is_instance_valid(mine) and mine.is_visible_in_tree()) == (not enabled), "real right-click Mine row honors slot MOD")
+	if not enabled and is_instance_valid(mine) and await _click("Action_mine"):
+		_check(events.has("mine"), "clicking actual Mine row submits mining order")
+	if enabled:
+		_check(not current_scene.call("command_selected_mine", target), "fog also blocks direct mining command")
+	
+
 func _enter(slot: String, stored: bool, enabled: bool) -> bool:
 	if not await _menu():
 		return false
@@ -90,6 +152,7 @@ func _enter(slot: String, stored: bool, enabled: bool) -> bool:
 	var screen: Vector2 = current_scene.get_viewport().get_canvas_transform() * world_center
 	var hit: Dictionary = current_scene.call("inspect_at_screen", screen)
 	_check(hit.get("tile") == ring and hit.get("visible") == not enabled, "live inspect honors slot MOD at far resident tile")
+	await _ore_access(stream, enabled)
 	if not stored:
 		_check(bool((current_scene.call("player_save") as Dictionary).get("ok", false)), "actual player save succeeded")
 	var loaded: Dictionary = Save.new(slot).load_world()

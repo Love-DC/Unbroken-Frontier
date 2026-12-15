@@ -117,8 +117,43 @@ func _run() -> void:
 	_check(request == {"ok": true, "intent": "new", "slot": "default", "enabled": {FOG: false}}, "first slot carries explicit off")
 	_check(Launch.take(root).is_empty(), "handoff consumed exactly once")
 	main.free()
-	_write("default/world.json", LEGACY)
 	var dir := DirAccess.open(SAVES)
+	# Simulate the first successful save via the picker, without a default world.
+	dir.rename("default", "previous-reservation")
+	dir.make_dir("colony_1")
+	_write("colony_1/world.json", LEGACY)
+	main = _menu()
+	await process_frame
+	_check(main.new_game_button.text == main._t("Continue Colony", "继续殖民地"), "numbered colony labels primary Continue")
+	main.new_game_button.grab_focus()
+	_press(KEY_ENTER)
+	_check(main._picker != null and main.transitions == 0 and not root.has_meta(Launch.KEY),
+		"primary shows existing numbered colony rather than starting a new default")
+	if main._picker != null:
+		_press(KEY_ESCAPE)
+		_check(main.new_game_button.has_focus(), "numbered colony picker restores primary focus")
+		_press(KEY_ENTER)
+		var existing := main._picker.find_child("Load_colony_1", true, false) as Button
+		_check(existing != null and existing.has_focus(), "numbered colony picker focuses existing slot")
+		_press(KEY_ENTER)
+	else:
+		_check(false, "numbered colony picker restores primary focus")
+		_check(false, "numbered colony picker focuses existing slot")
+	_check(Launch.take(root) == {"ok": true, "intent": "continue", "slot": "colony_1"},
+		"numbered colony primary route can continue saved slot")
+	main.free()
+	dir.rename("colony_1", "previous-numbered-fixture")
+	if dir.dir_exists("default"):
+		dir.rename("default", "unexpected-default")
+	dir.rename("previous-reservation", "default")
+	_write("default/world.json", "[]")
+	main = _menu()
+	main.new_game_button.pressed.emit()
+	_check(main.transitions == 0 and not root.has_meta(Launch.KEY)
+		and main._picker != null and main._picker.find_child("CreateColony", true, false) == null,
+		"corrupt default primary remains strict and does not offer implicit creation")
+	main.free()
+	_write("default/world.json", LEGACY)
 	dir.make_dir("colony_1")
 	_write("colony_1/world.json.tmp", "partial")
 	_write("colony_2", "occupied")
