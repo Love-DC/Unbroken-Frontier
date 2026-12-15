@@ -17,24 +17,58 @@ static func enabled(selection: Dictionary) -> bool:
 	return not (value is bool and not value)
 
 
+## The core receives only a provider instance; it never imports this optional module.
+static func create_visibility_provider(world: Object, selection: Dictionary) -> Object:
+	if enabled(selection):
+		return null
+	return FogRule.new(world)
+
+
 func _init(provider: Object) -> void:
 	world = provider
 
 
 func includes(tile: Vector2i) -> bool:
-	return is_instance_valid(world) and world.has_active_chunk_at(tile)
+	return is_instance_valid(world) and world.has_method("has_active_chunk_at") \
+		and bool(world.call("has_active_chunk_at", tile))
 
 
 func visible_count() -> int:
-	return world.active_chunk_keys().size() * SIZE * SIZE if is_instance_valid(world) else 0
+	if not is_instance_valid(world) or not world.has_method("active_chunk_keys"):
+		return 0
+	return (world.call("active_chunk_keys") as Array).size() * SIZE * SIZE
+
+
+func terrain_at(tile: Vector2i) -> int:
+	if not includes(tile) or not world.has_method("get_terrain_at"):
+		return -1
+	return int(world.call("get_terrain_at", tile))
+
+
+func ore_at(tile: Vector2i) -> Dictionary:
+	if not includes(tile) or not world.has_method("get_surface_ore_at"):
+		return {"available": false}
+	return world.call("get_surface_ore_at", tile)
+
+
+func plant_code_at(tile: Vector2i) -> int:
+	if not includes(tile) or not world.has_method("plant_memory_code"):
+		return -1
+	return int(world.call("plant_memory_code", tile))
+
+
+func fauna_code_at(tile: Vector2i) -> int:
+	if not includes(tile) or not world.has_method("fauna_memory_code"):
+		return -1
+	return int(world.call("fauna_memory_code", tile))
 
 
 ## Area orders enumerate keys. Build the finite projection only when requested
 ## and only rebuild it when the set of resident chunks changes.
 func visible_keys() -> Array:
-	if not is_instance_valid(world):
+	if not is_instance_valid(world) or not world.has_method("active_chunk_keys"):
 		return []
-	var current: Array = world.active_chunk_keys()
+	var current: Array = world.call("active_chunk_keys")
 	if current != _resident:
 		_resident = current
 		_keys.clear()
@@ -49,7 +83,8 @@ func visible_keys() -> Array:
 ## Keep off-screen observations but replace any stale resident ore (including
 ## exhausted seams) with current deposits, without indexing untouched chunks.
 func ore_keys(remembered: Dictionary) -> Array:
-	if not is_instance_valid(world):
+	if not is_instance_valid(world) or not world.has_method("active_chunk_keys") \
+			or not world.has_method("get_active_chunk"):
 		return remembered.keys()
 	var result: Array = []
 	for k in remembered:
@@ -58,7 +93,10 @@ func ore_keys(remembered: Dictionary) -> Array:
 	for k in world.active_chunk_keys():
 		var coord := _coord(k)
 		var origin := Coords.chunk_to_world_origin(coord)
-		var ids: PackedByteArray = world.get_active_chunk(coord).surface_ore_ids
+		var data_v: Variant = world.call("get_active_chunk", coord)
+		if data_v == null:
+			continue
+		var ids: PackedByteArray = (data_v as Object).get("surface_ore_ids")
 		for i in ids.size():
 			if ids[i] != 0:
 				@warning_ignore("integer_division")

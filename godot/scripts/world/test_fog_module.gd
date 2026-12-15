@@ -2,6 +2,7 @@ extends SceneTree
 
 ## godot --headless --path godot --script res://scripts/world/test_fog_module.gd
 const Fog = preload("res://scripts/world/fog_controller.gd")
+const FogRule = preload("res://scripts/mods/fog_of_war.gd")
 const Memory = preload("res://scripts/world/exploration_state.gd")
 const View = preload("res://scripts/world/chunk_view.gd")
 const World = preload("res://scripts/world/chunk_streamer.gd")
@@ -35,11 +36,11 @@ func _run() -> void:
 	layer._build_tileset()
 	world.set_view(layer)
 	var fog := Fog.new()
-	fog.configure(layer, world, OPEN)
+	fog.configure(layer, world, FogRule.create_visibility_provider(world, OPEN))
 	var state := fog.state
 	layer.set_fog_state(state)
 	var default_fog := Fog.new()
-	default_fog.configure(null, world)
+	default_fog.configure(null, world, FogRule.create_visibility_provider(world, {}))
 	var data := Data.new(Coords.world_to_chunk(TILE))
 	data.tiles.fill(2)
 	var local := Coords.world_to_local_tile(TILE)
@@ -60,7 +61,7 @@ func _run() -> void:
 	check(not default_fog.state.get_remembered_plant(TILE).known, "No default plant leak")
 	for selection in [{"uf.fog_of_war": true}, {"uf.fog_of_war": 0}, {"other": false}]:
 		var gated := Fog.new()
-		gated.configure(null, world, selection)
+		gated.configure(null, world, FogRule.create_visibility_provider(world, selection))
 		check(not gated.state.is_visible(TILE), "Only an explicit false opens resident cells")
 	check(state.get_state(TILE) == Memory.VISIBLE and state.is_explored(TILE), "Open negative tile")
 	check(state.has_visible_key("-2,-3") and state.visible_keys().has("-2,-3"), "Area order keys")

@@ -31,10 +31,10 @@ var _last_visible: Dictionary = {}
 var _revealed_tiles: int = 0
 
 
-func configure(view: Object, terrain_provider: Object, enabled_modules: Dictionary = {}) -> void:
+func configure(view: Object, terrain_provider: Object, visibility_provider: Object = null) -> void:
 	_view = view
 	_terrain_provider = terrain_provider
-	state.bind_visibility(terrain_provider, enabled_modules)
+	state.bind_visibility_provider(visibility_provider)
 
 
 ## MVP-02B overlay. Kept separate from the terrain view so the terrain atlas
