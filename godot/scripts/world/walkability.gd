@@ -52,12 +52,6 @@ var _nav_cache_generation: int = -1
 ## no data exists). Cleared with the other per-query caches so active/modified
 ## chunk changes between searches are always observed.
 var _query_chunk_data: Dictionary = {}
-## Per-generation finished-building blocked map. Only used when the colony
-## exposes blocked_movement_cells(); test doubles that only implement
-## building_at_tile() keep the per-tile query path.
-var _blocked_tiles: Dictionary = {}
-var _blocked_tiles_generation: int = -1
-var _blocked_tiles_supported: bool = false
 ## Base terrain chunks are pure functions of seed + coordinate. The A* loop
 ## visits thousands of tiles across the same handful of chunks; keeping a
 ## bounded cache across queries removes repeated generate() calls without
@@ -111,14 +105,6 @@ func begin_query() -> void:
 	_nav_cache.clear()
 	_nav_cache_generation = generation
 	_query_chunk_data.clear()
-	_blocked_tiles_supported = false
-	if _colony != null and _colony.has_method("blocked_movement_cells"):
-		_blocked_tiles_supported = true
-		if _blocked_tiles_generation != generation:
-			_blocked_tiles.clear()
-			for cell in _colony.blocked_movement_cells():
-				_blocked_tiles[_pack_tile(cell as Vector2i)] = true
-			_blocked_tiles_generation = generation
 
 
 func end_query() -> void:
@@ -242,10 +228,6 @@ func nav_state(tile: Vector2i) -> int:
 	return state
 
 
-func _pack_tile(tile: Vector2i) -> int:
-	return (tile.x << 32) | (tile.y & 0xffffffff)
-
-
 func _nav_state_uncached(tile: Vector2i) -> int:
 	if not _dynamic_blocked.is_empty() and bool(_dynamic_blocked.get(_dynamic_key(tile), false)):
 		return 0
@@ -255,10 +237,10 @@ func _nav_state_uncached(tile: Vector2i) -> int:
 	if terrain == GeneratorScript.TERRAIN_OCEAN:
 		return 0
 	if _colony != null:
-		if _blocked_tiles_supported:
-			if _blocked_tiles.has(_pack_tile(tile)):
-				return 0
-		elif _colony.has_method("blocks_movement_at"):
+		# Live query, cached per search by `_nav_cache`: a building can finish
+		# or be demolished without bumping Walkability's generation, so a
+		# snapshot here would let A* plan through a finished wall.
+		if _colony.has_method("blocks_movement_at"):
 			if bool(_colony.blocks_movement_at(tile)):
 				return 0
 		elif _colony.has_method("building_at_tile"):

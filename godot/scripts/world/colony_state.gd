@@ -727,26 +727,14 @@ func construction_fraction(building_id: String) -> float:
 ## Every tile currently blocked by a finished building. Walkability rebuilds
 ## its per-generation blocked map from this once instead of asking
 ## building_at_tile() for every A* neighbour.
-func blocked_movement_cells() -> Array:
-	var out: Array = []
-	for id_v in _buildings.keys():
-		var record: Dictionary = _buildings[id_v] as Dictionary
-		if str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
-			continue
-		var type_id: String = str(record.get("type", ""))
-		if not BuildingTypesScript.blocks_movement(type_id):
-			continue
-		var origin: Vector2i = Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
-		for cell_v in BuildingTypesScript.footprint_cells(type_id, origin):
-			out.append(cell_v)
-	return out
-
-
+## Allocation-free "does a finished building block this tile" for the A* hot
+## path. Reads the occupancy map directly instead of duplicating the record.
 func blocks_movement_at(tile: Vector2i) -> bool:
-	var record: Dictionary = building_at_tile(tile)
-	if record.is_empty():
+	var id: String = str(_occupied.get(tile, ""))
+	if id == "":
 		return false
-	if str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
+	var record: Dictionary = _buildings.get(id, {}) as Dictionary
+	if record.is_empty() or str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
 		return false
 	return BuildingTypesScript.blocks_movement(str(record.get("type", "")))
 
