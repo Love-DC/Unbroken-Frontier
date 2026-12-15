@@ -42,6 +42,23 @@ const TREE_FOREST: int = 1
 const GROWTH_MAX: int = 100
 const GROWTH_MATURE: int = 70
 const GROWTH_SEEDLING: int = 5
+# Display-only stages. The mature boundary is still the existing ecology rule.
+const VISUAL_YOUNG_START: int = 25
+const VISUAL_MATURE: int = 1
+const VISUAL_STUMP: int = 2
+const VISUAL_SEEDLING: int = 3
+const VISUAL_YOUNG: int = 4
+
+
+static func visual_stage(growth: int) -> int:
+	if growth <= 0:
+		return VISUAL_STUMP
+	if growth < VISUAL_YOUNG_START:
+		return VISUAL_SEEDLING
+	if growth < GROWTH_MATURE:
+		return VISUAL_YOUNG
+	return VISUAL_MATURE
+
 const FLAG_ROOTS: int = 1
 ## Growth of a *living* tree only. There is deliberately no stump regrow rate.
 const GROWTH_PER_SECOND: float = 0.6

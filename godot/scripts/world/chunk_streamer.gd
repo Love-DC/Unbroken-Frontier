@@ -1566,9 +1566,9 @@ func _tick_tree_chunk(data: Object, world_time: float, stats: Dictionary,
 	_tree_grown_total += grown
 	_tree_established_total += established
 	_tree_unresolved_total += int(step.get("unresolved", 0))
-	if established > 0 or int(step.get("cleared", 0)) > 0:
-		# A new or removed individual changes the overlay; growth alone does not
-		# (both atlas variants are already drawn per cell).
+	if established > 0 or int(step.get("cleared", 0)) > 0 or int(step.get("stage_changes", 0)) > 0:
+		# Only repoll the chunk when a visible growth stage can have changed.
+		# TreeView still writes just the cells whose atlas kind actually changed.
 		if _tree_view != null and _tree_view.has_method("apply_chunk"):
 			_tree_view.call("apply_chunk", data)
 	return int(step.get("slices", 0))
