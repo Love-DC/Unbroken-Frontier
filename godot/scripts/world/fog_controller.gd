@@ -29,11 +29,45 @@ var _colonists: Array = []
 var _terrain_provider: Object = null
 var _last_visible: Dictionary = {}
 var _revealed_tiles: int = 0
+## Colonist tile signature from the last recompute. `refresh_visible(false)`
+## is the per-frame call: while every colonist stays on the same tile the
+## visible union cannot change, so the expensive 200-tile-per-colonist sweep
+## is skipped. Explicit callers keep the default force=true behaviour.
+var _last_centers: Array[Vector2i] = []
+var _skipped_refreshes: int = 0
+## Optional presentation mode: when false every resident chunk is revealed and
+## kept visible, so the world behaves like a classic no-fog colony game. The
+## persisted exploration state still only records what was actually seen, so
+## toggling fog back on never invents remembered tiles.
+var enabled: bool = true
+var _nofog_seen_chunks: Dictionary = {}
 
 
 func configure(view: Object, terrain_provider: Object) -> void:
 	_view = view
 	_terrain_provider = terrain_provider
+
+
+func set_enabled(value: bool) -> void:
+	if enabled == value:
+		return
+	enabled = value
+	_last_centers.clear()
+	if not enabled:
+		_nofog_seen_chunks.clear()
+		refresh_visible(true)
+	else:
+		# Leaving no-fog: every tile that was only visible because fog was
+		# disabled must fall back to its true state. Repaint from the persisted
+		# exploration memory, then recompute the live vision union.
+		state.clear_visible()
+		_last_visible.clear()
+		refresh_all_visible_cells()
+		refresh_visible(true)
+
+
+func fog_enabled() -> bool:
+	return enabled
 
 
 ## MVP-02B overlay. Kept separate from the terrain view so the terrain atlas
@@ -100,13 +134,25 @@ func _fauna_code_at(tile: Vector2i) -> int:
 
 
 ## Recompute current visible union from all colonist world tiles.
-func refresh_visible() -> Array:
+## `force=false` returns immediately when no colonist changed tile since the
+## last sweep; the controller also forces a periodic sweep so live plants, ore
+## and herds inside the vision radius still refresh their remembered view.
+func refresh_visible(force: bool = true) -> Array:
+	if not enabled:
+		return _refresh_nofog()
+	var centers: Array[Vector2i] = []
+	centers.resize(_colonists.size())
+	for i in _colonists.size():
+		var p: Vector2 = (_colonists[i] as Node2D).global_position
+		centers[i] = Vector2i(int(floor(p.x / 16.0)), int(floor(p.y / 16.0)))
+	if not force and centers == _last_centers:
+		_skipped_refreshes += 1
+		return []
+	_last_centers = centers
 	state.clear_visible()
 	var now: Dictionary = {}
 	var r2: int = vision_radius * vision_radius
-	for colonist in _colonists:
-		var pos: Vector2 = colonist.global_position
-		var center: Vector2i = ExplorationScript.world_pos_to_tile(pos)
+	for center in centers:
 		for dx in range(-vision_radius, vision_radius + 1):
 			for dy in range(-vision_radius, vision_radius + 1):
 				if dx * dx + dy * dy > r2:
@@ -148,6 +194,40 @@ func refresh_visible() -> Array:
 		# though its remembered code did not change: the live animal is replaced
 		# by the standing memory.
 		_fauna_view.call("refresh_tiles", dirty)
+	return dirty
+
+
+## No-fog mode: reveal every tile of each resident chunk once. Newly streamed
+## chunks are picked up on the next call; already revealed chunks cost one
+## dictionary check each.
+func _refresh_nofog() -> Array:
+	if _terrain_provider == null or not _terrain_provider.has_method("active_chunks_snapshot"):
+		return []
+	var dirty: Array = []
+	for data_v in _terrain_provider.call("active_chunks_snapshot"):
+		var data: Object = data_v as Object
+		if data == null:
+			continue
+		var key: String = str(data.get("key"))
+		if _nofog_seen_chunks.has(key):
+			continue
+		_nofog_seen_chunks[key] = true
+		var coord: Vector2i = data.get("coord") as Vector2i
+		var origin: Vector2i = coord * ChunkCoordsScript.CHUNK_SIZE
+		for ly in ChunkCoordsScript.CHUNK_SIZE:
+			for lx in ChunkCoordsScript.CHUNK_SIZE:
+				var tile := Vector2i(origin.x + lx, origin.y + ly)
+				var was_explored: bool = state.is_explored(tile)
+				state.mark_visible(tile, _terrain_at(tile), _ore_at(tile), _plant_code_at(tile),
+					_fauna_code_at(tile))
+				if not was_explored:
+					_revealed_tiles += 1
+				dirty.append(tile)
+	if dirty.is_empty():
+		return dirty
+	for view_v in [_view, _resource_view, _plant_view, _tree_view, _fauna_view]:
+		if view_v != null and view_v.has_method("refresh_tiles"):
+			view_v.call("refresh_tiles", dirty)
 	return dirty
 
 
@@ -200,5 +280,7 @@ func stats() -> Dictionary:
 		"explored_tiles": state.cell_count(),
 		"visible_tiles": state.visible_count(),
 		"total_newly_revealed": _revealed_tiles,
+		"skipped_refreshes": _skipped_refreshes,
+		"enabled": enabled,
 		"colonists": _colonists.size(),
 	}

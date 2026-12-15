@@ -41,6 +41,28 @@ var _modified_cache: Dictionary = {}
 var _modified_cache_ready: bool = false
 var _base_cache: Dictionary = {}
 var _query_open: bool = false
+## Persistent per-tile walkability result cache for the hot path search loop.
+## Keyed by packed tile coordinate; cleared whenever `generation` advances
+## (configure/invalidate/dynamic block edits), so it can never outlive a world
+## change. Bounded so a very long path cannot grow it without limit.
+const NAV_CACHE_LIMIT: int = 16384
+var _nav_cache: Dictionary = {}
+var _nav_cache_generation: int = -1
+## Per-query chunk lookups: packed chunk coordinate -> ChunkData (or false when
+## no data exists). Cleared with the other per-query caches so active/modified
+## chunk changes between searches are always observed.
+var _query_chunk_data: Dictionary = {}
+## Per-generation finished-building blocked map. Only used when the colony
+## exposes blocked_movement_cells(); test doubles that only implement
+## building_at_tile() keep the per-tile query path.
+var _blocked_tiles: Dictionary = {}
+var _blocked_tiles_generation: int = -1
+var _blocked_tiles_supported: bool = false
+## Base terrain chunks are pure functions of seed + coordinate. The A* loop
+## visits thousands of tiles across the same handful of chunks; keeping a
+## bounded cache across queries removes repeated generate() calls without
+## exposing anything beyond what navigation already reads.
+const BASE_CACHE_CHUNK_LIMIT: int = 96
 
 
 func configure(streamer: Object, session: Object, colony_state: Object, seed: int = ChunkCoordsScript.SEED) -> void:
@@ -83,9 +105,20 @@ func begin_query() -> void:
 	_active_cache.clear()
 	_modified_cache.clear()
 	_modified_cache_ready = false
-	# Base chunks are pure functions of seed + coordinate. Clearing per query
-	# keeps the navigation cache bounded even after very long paths.
-	_base_cache.clear()
+	# Each search sees a fresh snapshot: a test or gameplay change between two
+	# searches (dynamic terrain provider, modified chunks) must never be hidden
+	# by the previous search's per-tile cache.
+	_nav_cache.clear()
+	_nav_cache_generation = generation
+	_query_chunk_data.clear()
+	_blocked_tiles_supported = false
+	if _colony != null and _colony.has_method("blocked_movement_cells"):
+		_blocked_tiles_supported = true
+		if _blocked_tiles_generation != generation:
+			_blocked_tiles.clear()
+			for cell in _colony.blocked_movement_cells():
+				_blocked_tiles[_pack_tile(cell as Vector2i)] = true
+			_blocked_tiles_generation = generation
 
 
 func end_query() -> void:
@@ -93,7 +126,7 @@ func end_query() -> void:
 	_active_cache.clear()
 	_modified_cache.clear()
 	_modified_cache_ready = false
-	_base_cache.clear()
+	_query_chunk_data.clear()
 
 
 ## Read-only observability for tests and diagnostics. `open` must be false
@@ -123,6 +156,8 @@ func invalidate() -> void:
 	_modified_cache.clear()
 	_modified_cache_ready = false
 	_base_cache.clear()
+	_nav_cache.clear()
+	_nav_cache_generation = -1
 
 
 ## Single query result. `available=false` means the caller must not treat the
@@ -187,6 +222,51 @@ func check(tile: Vector2i) -> Dictionary:
 	return base
 
 
+## Fast scalar form of check() for the A* inner loop.
+## Returns -1 when dynamic data is unavailable, 0 when the tile cannot be
+## entered (ocean / finished building / dynamic block), 1 when walkable.
+## The result is cached per generation; callers must treat it as read-only.
+func nav_state(tile: Vector2i) -> int:
+	if not _valid_tile(tile):
+		return -1
+	if _nav_cache_generation != generation:
+		_nav_cache.clear()
+		_nav_cache_generation = generation
+	var key: int = (tile.x << 32) | (tile.y & 0xffffffff)
+	if _nav_cache.has(key):
+		return int(_nav_cache[key])
+	var state: int = _nav_state_uncached(tile)
+	if _nav_cache.size() >= NAV_CACHE_LIMIT:
+		_nav_cache.clear()
+	_nav_cache[key] = state
+	return state
+
+
+func _pack_tile(tile: Vector2i) -> int:
+	return (tile.x << 32) | (tile.y & 0xffffffff)
+
+
+func _nav_state_uncached(tile: Vector2i) -> int:
+	if not _dynamic_blocked.is_empty() and bool(_dynamic_blocked.get(_dynamic_key(tile), false)):
+		return 0
+	var terrain: int = _terrain_id_at(tile)
+	if terrain < 0:
+		return -1
+	if terrain == GeneratorScript.TERRAIN_OCEAN:
+		return 0
+	if _colony != null:
+		if _blocked_tiles_supported:
+			if _blocked_tiles.has(_pack_tile(tile)):
+				return 0
+		elif _colony.has_method("blocks_movement_at"):
+			if bool(_colony.blocks_movement_at(tile)):
+				return 0
+		elif _colony.has_method("building_at_tile"):
+			if not (_colony.building_at_tile(tile) as Dictionary).is_empty():
+				return 0
+	return 1
+
+
 func terrain_is_available(result: Dictionary) -> bool:
 	return str(result.get("reason", "")) != REASON_UNAVAILABLE
 
@@ -205,37 +285,52 @@ func _dynamic_key(tile: Vector2i) -> String:
 
 func _terrain_id_at(tile: Vector2i) -> int:
 	if _terrain_provider != null and _terrain_provider.has_method("terrain_id_at"):
-		return int(_terrain_provider.call("terrain_id_at", tile))
+		return int(_terrain_provider.terrain_id_at(tile))
+	# Power-of-two chunk math, inlined: the A* loop touches this per new tile and
+	# the old string keys + float floor divisions were a large share of a search.
+	var cx: int = tile.x >> 5
+	var cy: int = tile.y >> 5
+	var chunk_id: int = (cx << 32) | (cy & 0xffffffff)
+	var data: Variant = _query_chunk_data.get(chunk_id)
+	if data == null:
+		data = _resolve_chunk_data(Vector2i(cx, cy))
+		_query_chunk_data[chunk_id] = data
+	if not (data is Object):
+		return -1
+	var tiles_v: Variant = (data as Object).get("tiles")
+	if tiles_v is PackedByteArray:
+		return int((tiles_v as PackedByteArray)[((tile.y & 31) << 5) | (tile.x & 31)])
+	return int((data as Object).call("get_tile", Vector2i(tile.x & 31, tile.y & 31)))
 
-	var chunk: Vector2i = ChunkCoordsScript.world_to_chunk(tile)
-	var key: String = ChunkCoordsScript.chunk_key(chunk)
-	var local: Vector2i = ChunkCoordsScript.world_to_local_tile(tile)
 
+## Resolve one chunk's live/modified/staged/base data. Returns a ChunkData-like
+## object or false when no source can answer for that chunk.
+func _resolve_chunk_data(chunk: Vector2i) -> Variant:
+	var key: String = "%d,%d" % [chunk.x, chunk.y]
 	# 1) Live active chunk (fast path and newest unsaved state).
 	if _streamer != null and _streamer.has_method("get_active_chunk"):
-		var active: Object = _streamer.call("get_active_chunk", chunk)
-		if active != null and active.has_method("get_tile"):
-			return int(active.call("get_tile", local))
-
+		var active: Object = _streamer.get_active_chunk(chunk)
+		if active != null:
+			return active
 	# 2) Modified runtime chunks, including cached and queued ones.
 	if not _modified_cache_ready:
 		_modified_cache_ready = true
 		if _streamer != null and _streamer.has_method("collect_modified_chunks"):
-			for item in _streamer.call("collect_modified_chunks"):
+			for item in _streamer.collect_modified_chunks():
 				var data: Object = item as Object
 				if data != null:
 					_modified_cache[str(data.get("key"))] = data
 	if _modified_cache.has(key):
-		return int((_modified_cache[key] as Object).call("get_tile", local))
-
+		return _modified_cache[key]
 	# 3) Modified chunks already staged into this save slot but not live.
-	if _session != null and _session.has_method("has_modified_chunk") and bool(_session.call("has_modified_chunk", key)):
-		var staged: Object = _session.call("load_modified_chunk", key)
-		if staged != null and staged.has_method("get_tile"):
-			return int(staged.call("get_tile", local))
-
+	if _session != null and _session.has_method("has_modified_chunk") and bool(_session.has_modified_chunk(key)):
+		var staged: Object = _session.load_modified_chunk(key)
+		if staged != null:
+			return staged
 	# 4) Deterministic base terrain. Generate one pure ChunkData per touched
 	# chunk, never through the streamer, so the view is unaffected.
 	if not _base_cache.has(key):
+		if _base_cache.size() >= BASE_CACHE_CHUNK_LIMIT:
+			_base_cache.clear()
 		_base_cache[key] = GeneratorScript.generate(chunk, world_seed)
-	return int((_base_cache[key] as Object).call("get_tile", local))
+	return _base_cache[key]

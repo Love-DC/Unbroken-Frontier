@@ -724,6 +724,24 @@ func construction_fraction(building_id: String) -> float:
 ## True when the FINISHED building at that tile blocks movement. A blueprint
 ## (and an unknown tile) never blocks: placing a wall must not wall anyone in
 ## before it exists.
+## Every tile currently blocked by a finished building. Walkability rebuilds
+## its per-generation blocked map from this once instead of asking
+## building_at_tile() for every A* neighbour.
+func blocked_movement_cells() -> Array:
+	var out: Array = []
+	for id_v in _buildings.keys():
+		var record: Dictionary = _buildings[id_v] as Dictionary
+		if str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
+			continue
+		var type_id: String = str(record.get("type", ""))
+		if not BuildingTypesScript.blocks_movement(type_id):
+			continue
+		var origin: Vector2i = Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
+		for cell_v in BuildingTypesScript.footprint_cells(type_id, origin):
+			out.append(cell_v)
+	return out
+
+
 func blocks_movement_at(tile: Vector2i) -> bool:
 	var record: Dictionary = building_at_tile(tile)
 	if record.is_empty():
