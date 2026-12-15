@@ -510,6 +510,27 @@ func _run_hud_checks() -> void:
 	_check("hud_summary_toolbar_strip_order",
 		summary.end.y <= tools.position.y and tools.end.y <= people.position.y,
 		"summary=%s toolbar=%s strip=%s" % [summary, tools, people])
+	# Combat shares the Architect slot beneath the dynamic colonist strip.
+	# Check actual settled rectangles in both supported player languages.
+	for locale: String in [LocaleScript.EN, LocaleScript.ZH]:
+		LocaleScript.set_locale(locale, false)
+		_hud.call("refresh_now")
+		await _wait_frames(4)
+		_hud.call("refresh_now")
+		await _wait_frames(2)
+		var combat: Control = _hud.get_node("CombatToolbar") as Control
+		var strip: Control = _hud.get_node("ColonistStripPanel") as Control
+		var management: Control = _hud.get_node("ManagementToolbar") as Control
+		var combat_rect: Rect2 = combat.get_global_rect()
+		var strip_rect: Rect2 = strip.get_global_rect()
+		_check("hud_combat_below_colonists_" + locale,
+			combat.visible and strip.visible and combat_rect.size.y > 0.0
+				and combat_rect.position.y >= strip_rect.end.y
+				and not combat_rect.intersects(management.get_global_rect()),
+			"combat=%s strip=%s" % [str(combat_rect), str(strip_rect)])
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	_hud.call("refresh_now")
+	await _wait_frames(4)
 	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
 	var speed_one_rect: Rect2 = _hud.call("time_control_button_rect", "1x")
 	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")
