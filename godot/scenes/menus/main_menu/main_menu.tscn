@@ -7,8 +7,10 @@
 [ext_resource type="Texture2D" path="res://resources/themes/backdrop_gradient.tres" id="5_backdrop"]
 [ext_resource type="Script" path="res://scripts/ui/main_menu_locale.gd" id="6_locale"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/frontier_menu_backdrop.svg" id="7_frontier_art"]
+[ext_resource type="Script" path="res://scripts/ui/mod_world_entry.gd" id="8_entry"]
 
 [node name="MainMenu" instance=ExtResource("1_base")]
+script = ExtResource("8_entry")
 game_scene_path = "res://scenes/game/colony_world.tscn"
 options_packed_scene = ExtResource("2_options")
 credits_packed_scene = ExtResource("3_credits")
