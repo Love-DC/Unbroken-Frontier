@@ -596,6 +596,8 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 	if data == null:
 		return
 	_attach_plant_history_source(data)
+	# Terrain and overlays must see the same resident chunk on their first paint.
+	_active[key] = data
 	if _view != null and _view.has_method("apply_chunk"):
 		var ops: int = int(_view.call("apply_chunk", data))
 		var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
@@ -604,7 +606,6 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 			push_warning("[ChunkStreamer] tile op budget exceeded: %d > %d" % [ops, remaining])
 		_tile_ops_last_frame += ops
 		_applied_this_frame += 1
-	_active[key] = data
 	_loaded_count += 1
 	# The resource overlay paints only cells that actually hold ore or a pile,
 	# so its ops are counted separately from the terrain budget above.

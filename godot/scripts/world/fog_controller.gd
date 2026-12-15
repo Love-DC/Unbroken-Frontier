@@ -31,9 +31,10 @@ var _last_visible: Dictionary = {}
 var _revealed_tiles: int = 0
 
 
-func configure(view: Object, terrain_provider: Object) -> void:
+func configure(view: Object, terrain_provider: Object, enabled_modules: Dictionary = {}) -> void:
 	_view = view
 	_terrain_provider = terrain_provider
+	state.bind_visibility(terrain_provider, enabled_modules)
 
 
 ## MVP-02B overlay. Kept separate from the terrain view so the terrain atlas
@@ -115,7 +116,10 @@ func refresh_visible() -> Array:
 				var k: String = ExplorationScript.key(tile)
 				if now.has(k):
 					continue
-				var was_explored: bool = state.is_explored(tile)
+				# A radius crossing unloaded space must not create empty open-world memories.
+				if not state.can_observe(tile):
+					continue
+				var was_explored: bool = state.has_observation(tile)
 				var terrain: int = _terrain_at(tile)
 				# The tile is inside the vision radius right now, so refreshing
 				# both the resource and the plant memory from the active chunk is

@@ -2,7 +2,7 @@ class_name ExplorationState
 extends RefCounted
 
 ## Persistent per-world-tile exploration memory.
-## Independent from chunk data, streaming, and rendering.
+## Persistent records are independent from the optional live visibility projection.
 ## Key is a world-tile coordinate string ("x,y"), so negative coordinates work.
 ##
 ## MVP-02B state version 2 added four resource-memory fields. They are refreshed
@@ -25,6 +25,7 @@ extends RefCounted
 ## leak the current position of a wandering animal. Versions 2 and 3 still load;
 ## their fauna field defaults to "nothing remembered".
 
+const FogRule = preload("res://scripts/mods/fog_of_war.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
@@ -77,6 +78,21 @@ var _visible: Dictionary = {}
 # explored cell, and it is memory-only on purpose: the authoritative memory is
 # still the persisted cell record.
 var _ore_tiles: Dictionary = {}
+var _open: FogRule
+
+
+## Bind once before views paint this world. Do not replace this state object:
+## every layer, map query and order must share the same visibility decision.
+func bind_visibility(provider: Object, enabled_modules: Dictionary) -> void:
+	_open = null if FogRule.enabled(enabled_modules) else FogRule.new(provider)
+
+
+func can_observe(tile: Vector2i) -> bool:
+	return _open == null or _open.includes(tile)
+
+
+func has_observation(tile: Vector2i) -> bool:
+	return _cells.has(key(tile))
 
 
 static func key(tile: Vector2i) -> String:
@@ -200,16 +216,16 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code:
 
 
 func is_visible(tile: Vector2i) -> bool:
-	return _visible.has(key(tile))
+	return _visible.has(key(tile)) if _open == null else _open.includes(tile)
 
 
 func is_explored(tile: Vector2i) -> bool:
-	return _cells.has(key(tile))
+	return has_observation(tile) or (_open != null and _open.includes(tile))
 
 
 func get_state(tile: Vector2i) -> int:
 	var k: String = key(tile)
-	if _visible.has(k):
+	if (_visible.has(k) if _open == null else _open.includes(tile)):
 		return VISIBLE
 	if _cells.has(k):
 		return EXPLORED
@@ -217,6 +233,8 @@ func get_state(tile: Vector2i) -> int:
 
 
 func get_remembered_terrain(tile: Vector2i) -> int:
+	if _open != null and _open.includes(tile):
+		return _open.world.get_terrain_at(tile)
 	var cell: Variant = _cells.get(key(tile), null)
 	if cell == null:
 		return -1
@@ -225,6 +243,10 @@ func get_remembered_terrain(tile: Vector2i) -> int:
 
 ## Last observed surface resources. All zeros when nothing was ever observed.
 func get_remembered_ore(tile: Vector2i) -> Dictionary:
+	if _open != null and _open.includes(tile):
+		var info: Dictionary = _open.world.get_surface_ore_at(tile)
+		return {"ore_id": info.ore_id, "ore_remaining": info.remaining,
+			"ground_id": info.ground_id, "ground_count": info.ground_count}
 	var cell: Variant = _cells.get(key(tile), null)
 	if cell == null:
 		return {"ore_id": 0, "ore_remaining": 0, "ground_id": 0, "ground_count": 0}
@@ -238,13 +260,15 @@ func get_remembered_ore(tile: Vector2i) -> Dictionary:
 
 
 func has_visible_key(k: String) -> bool:
-	return _visible.has(k)
+	return _visible.has(k) if _open == null else _open.includes(tile_from_key(k))
 
 
 ## Last observed plant on this tile. `known=false` means the tile was never
 ## explored (or was explored by a save that predates the plant channel), so the
 ## caller must draw nothing rather than guess.
 func get_remembered_plant(tile: Vector2i) -> Dictionary:
+	if _open != null and _open.includes(tile):
+		return decode_plant(_open.world.plant_memory_code(tile))
 	var cell: Variant = _cells.get(key(tile), null)
 	if cell == null:
 		return {"known": false, "code": 0, "species": 0, "mature": false, "corrupted": false}
@@ -259,9 +283,10 @@ func remembered_plant_cells() -> int:
 	return n
 
 
-## Last observed animal on this tile. This is a MEMORY query: it says what the
-## player saw, never what is standing there now.
+## Last observation under fog; a resident open tile is currently observable.
 func get_remembered_fauna(tile: Vector2i) -> Dictionary:
+	if _open != null and _open.includes(tile):
+		return decode_fauna(_open.world.fauna_memory_code(tile))
 	var cell: Variant = _cells.get(key(tile), null)
 	if cell == null:
 		return {"known": false, "code": 0, "species": 0, "mature": false, "male": false}
@@ -276,11 +301,10 @@ func remembered_fauna_cells() -> int:
 	return n
 
 
-## Remembered ore cells, ordered by (y, x). This is a *memory* index: it only
-## answers "what did this colony last observe here", never "what is there now".
+## Known ore cells, ordered by (y, x). Under fog these are memory only.
 ## Callers must re-validate against the live world before acting.
 func remembered_ore_tiles() -> Array:
-	var keys: Array = _ore_tiles.keys()
+	var keys: Array = _ore_tiles.keys() if _open == null else _open.ore_keys(_ore_tiles)
 	keys.sort_custom(func(a, b) -> bool:
 		var ta: Vector2i = tile_from_key(str(a))
 		var tb: Vector2i = tile_from_key(str(b))
@@ -294,23 +318,30 @@ func remembered_ore_tiles() -> Array:
 
 
 func remembered_ore_count() -> int:
-	return _ore_tiles.size()
+	return _ore_tiles.size() if _open == null else _open.ore_keys(_ore_tiles).size()
 
 
+## Number of persisted observations, excluding temporary open tiles.
 func cell_count() -> int:
 	return _cells.size()
 
 
 func visible_count() -> int:
-	return _visible.size()
+	return _visible.size() if _open == null else _open.visible_count()
 
 
 func visible_keys() -> Array:
-	return _visible.keys()
+	return _visible.keys() if _open == null else _open.visible_keys()
 
 
 func explored_keys() -> Array:
-	return _cells.keys()
+	if _open == null:
+		return _cells.keys()
+	var known := _cells.keys()
+	for k in _open.visible_keys():
+		if not _cells.has(k):
+			known.append(k)
+	return known
 
 
 func serialize() -> Dictionary:
