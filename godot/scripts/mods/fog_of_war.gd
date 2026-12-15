@@ -1,3 +1,4 @@
+class_name FogOfWarModule
 extends RefCounted
 
 ## Official fog rule. Only an explicit false in the world's resolved module
@@ -21,7 +22,7 @@ static func enabled(selection: Dictionary) -> bool:
 static func create_visibility_provider(world: Object, selection: Dictionary) -> Object:
 	if enabled(selection):
 		return null
-	return FogRule.new(world)
+	return FogOfWarModule.new(world)
 
 
 func _init(provider: Object) -> void:

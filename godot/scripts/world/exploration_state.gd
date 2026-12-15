@@ -241,8 +241,10 @@ func get_state(tile: Vector2i) -> int:
 
 
 func get_remembered_terrain(tile: Vector2i) -> int:
-	if _provider_includes(tile) and _visibility_provider.has_method("terrain_at"):
-		return int(_visibility_provider.call("terrain_at", tile))
+	if _provider_includes(tile):
+		if _visibility_provider.has_method("terrain_at"):
+			return int(_visibility_provider.call("terrain_at", tile))
+		return -1
 	var cell: Variant = _cells.get(key(tile), null)
 	if cell == null:
 		return -1
@@ -251,16 +253,17 @@ func get_remembered_terrain(tile: Vector2i) -> int:
 
 ## Last observed surface resources. All zeros when nothing was ever observed.
 func get_remembered_ore(tile: Vector2i) -> Dictionary:
-	if _provider_includes(tile) and _visibility_provider.has_method("ore_at"):
-		var info_v: Variant = _visibility_provider.call("ore_at", tile)
-		if info_v is Dictionary and bool((info_v as Dictionary).get("available", false)):
-			var info: Dictionary = info_v as Dictionary
-			return {
-				"ore_id": int(info.get("ore_id", 0)),
-				"ore_remaining": int(info.get("remaining", 0)),
-				"ground_id": int(info.get("ground_id", 0)),
-				"ground_count": int(info.get("ground_count", 0)),
-			}
+	if _provider_includes(tile):
+		if _visibility_provider.has_method("ore_at"):
+			var info_v: Variant = _visibility_provider.call("ore_at", tile)
+			if info_v is Dictionary and bool((info_v as Dictionary).get("available", false)):
+				var info: Dictionary = info_v as Dictionary
+				return {
+					"ore_id": int(info.get("ore_id", 0)),
+					"ore_remaining": int(info.get("remaining", 0)),
+					"ground_id": int(info.get("ground_id", 0)),
+					"ground_count": int(info.get("ground_count", 0)),
+				}
 		return {"ore_id": 0, "ore_remaining": 0, "ground_id": 0, "ground_count": 0}
 	var cell: Variant = _cells.get(key(tile), null)
 	if cell == null:
@@ -329,7 +332,9 @@ func remembered_fauna_cells() -> int:
 func remembered_ore_tiles() -> Array:
 	var keys: Array = _ore_tiles.keys()
 	if _has_visibility_provider() and _visibility_provider.has_method("ore_keys"):
-		keys = _visibility_provider.call("ore_keys", _ore_tiles)
+		var keys_v: Variant = _visibility_provider.call("ore_keys", _ore_tiles)
+		if keys_v is Array:
+			keys = keys_v
 	keys.sort_custom(func(a, b) -> bool:
 		var ta: Vector2i = tile_from_key(str(a))
 		var tb: Vector2i = tile_from_key(str(b))
@@ -363,7 +368,8 @@ func visible_keys() -> Array:
 	if _has_visibility_provider() and _visibility_provider.has_method("visible_keys"):
 		var keys_v: Variant = _visibility_provider.call("visible_keys")
 		if keys_v is Array:
-			return keys_v
+			var keys: Array = keys_v
+			return keys
 	return _visible.keys()
 
 
