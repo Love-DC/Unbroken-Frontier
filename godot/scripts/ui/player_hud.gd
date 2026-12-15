@@ -1349,6 +1349,14 @@ func _sites_text() -> String:
 	# text area; storage remains attached to its building id.
 	if not storage_rows.is_empty():
 		lines.append(tr("LOCAL STORAGE"))
+		# Issue #113: one itemized total for finished warehouses, derived from
+		# the same storage_report snapshot as the per-building detail below.
+		# An empty warehouse reads zero and a world without a warehouse never
+		# reaches this block. Blueprints are already filtered out above; carried
+		# loads and ground piles never enter a storage ledger.
+		var food_line: String = Text.stored_food_summary(storage_rows)
+		if food_line != "":
+			lines.append(food_line)
 		for storage_v in storage_rows:
 			var storage: Dictionary = storage_v as Dictionary
 			var stored: int = int(storage.get("stored", 0))

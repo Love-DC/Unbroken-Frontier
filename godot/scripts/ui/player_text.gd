@@ -566,7 +566,7 @@ static func _production_phase(row: Dictionary) -> String:
 			return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
 				float(row.get("seconds", 0.0))]
 		"waiting for input":
-			return _t("waiting for %s") % item_name(str(row.get("input_item", "")))
+			return waiting_input_text(row)
 	# Older callers may hand us a row without `status`; keep the derived answer
 	# conservative instead of inventing a new state ledger here.
 	if not bool(row.get("complete", false)):
@@ -578,9 +578,52 @@ static func _production_phase(row: Dictionary) -> String:
 	if str(row.get("carrier", "")) != "":
 		return _t("carrying input")
 	if int(row.get("input_stored", 0)) < maxi(1, int(row.get("input_count", 1))):
-		return _t("waiting for %s") % item_name(str(row.get("input_item", "")))
+		return waiting_input_text(row)
 	return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
 		float(row.get("seconds", 0.0))]
+
+
+## Issue #114: when a workshop really is waiting for input, name both the stock
+## on hand and the units one batch needs. The numbers belong to this state only:
+## a batch that is paused, fetching or carrying keeps its own wording and must
+## not be re-labelled as "waiting for X" just because its crate is empty.
+static func waiting_input_text(row: Dictionary) -> String:
+	var item: String = item_name(str(row.get("input_item", "")))
+	var stored: int = int(row.get("input_stored", 0))
+	var needed: int = maxi(1, int(row.get("input_count", 1)))
+	return _t("waiting for %s: %d in storage, %d needed per batch") % [
+		item, stored, needed]
+
+
+## Issue #113: colony-wide food totals from the storage_report snapshot.
+##
+## Only finished storages count. A blueprint is not a warehouse and ground
+## piles or carried loads are not in a warehouse ledger, so neither can inflate
+## the number. The caller passes the complete rows from storage_report(); an
+## empty but finished warehouse is a real zero, and no warehouse at all makes
+## this return "" so the HUD shows no food line in that case.
+##
+## The categories are kept separate (prepared meals vs berries) instead of a
+## single "food" number: a player deciding whether to cook must know which one
+## the colony actually has. Per-building detail in the HUD is not replaced by
+## this summary.
+static func stored_food_summary(storage_rows: Array) -> String:
+	var meals: int = 0
+	var berries: int = 0
+	var warehouse_count: int = 0
+	for row_v in storage_rows:
+		var row: Dictionary = row_v as Dictionary
+		if not bool(row.get("complete", false)):
+			continue
+		warehouse_count += 1
+		var items: Dictionary = row.get("items", {}) as Dictionary
+		meals += int(items.get("food.meal", 0))
+		berries += int(items.get("food.berry", 0))
+	# A finished but empty warehouse still reads zero; only the absence of any
+	# finished warehouse hides the line.
+	if warehouse_count <= 0:
+		return ""
+	return _t("Food in storage: %d meals   %d berries") % [meals, berries]
 
 
 ## Local storage is not a global stockpile: show only the selected building.
