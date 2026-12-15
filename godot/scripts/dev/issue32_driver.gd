@@ -208,6 +208,12 @@ func _check_zh_text() -> void:
 		and PlayerTextScript.item_name("wood.log") == "木材"
 		and PlayerTextScript.tech_name("deep_drilling") == "深层钻探",
 		"names from CSV")
+	# A depleted ore patch is a common, actionable stop reason; its label must
+	# be translated rather than leaking the raw English diagnostic token.
+	var depleted_label: String = PlayerTextScript.reason_label("ore depleted")
+	_check("zh_ore_depleted_reason_translated",
+		depleted_label == "矿脉已采尽" and not depleted_label.contains("ore depleted"),
+		depleted_label)
 
 	# Architect panel and a real refusal reason, both read from the HUD.
 	_controller.call("toggle_architect")

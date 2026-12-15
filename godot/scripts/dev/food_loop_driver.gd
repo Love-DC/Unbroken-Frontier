@@ -74,6 +74,8 @@ func _ready() -> void:
 		await _run_dining()
 	elif _mode == "cooking":
 		await _run_cooking()
+	elif _mode == "recovery":
+		await _run_recovery()
 	elif _mode == "farming":
 		await _run_farming()
 	elif _mode in ["forage", "forage_days"]:
@@ -218,9 +220,28 @@ func _run_cooking() -> void:
 		return
 	var stove_id: String = str(placed["id"])
 	var pantry_id: String = str(pantry["id"])
-	_check("cooking_seed_stock", bool(world.colony.add_storage(pantry_id, "food.berry", 1).get("ok", false)))
-	_check("cooking_order", bool(world.command_set_production(stove_id, true, 1).get("ok", false)))
+	# A real berry is harvested, hauled and deposited before cooking. No
+	# storage injection is used for the first meal.
+	var harvest_tile := station + Vector2i.LEFT
+	_set_live_plant(harvest_tile, PlantTypesScript.BERRY_BUSH, 12.0, true)
+	world.fog.refresh_visible()
+	var harvested: Dictionary = world.harvest_plant(harvest_tile, 1.0)
+	_check("cooking_harvest_real_input", bool(harvested.get("items_committed", false))
+		and world.ground_item_count(harvest_tile, "food.berry") == 1, str(harvested))
+	world.set_work_priority(id, "production", 0)
+	world.set_work_priority(id, "hauling", 1)
 	world.set_colonist_work_period(0, 0.5)
+	for step in 600:
+		world._advance_simulation(0.5)
+		if world.colony.storage_total(pantry_id, "food.berry") == 1:
+			break
+	_check("cooking_harvest_hauled_to_pantry",
+		world.colony.storage_total(pantry_id, "food.berry") == 1
+		and world.ground_item_count(harvest_tile, "food.berry") == 0
+		and world.colony.cargo_of(id).is_empty())
+	world.set_work_priority(id, "hauling", 0)
+	world.set_work_priority(id, "production", 1)
+	_check("cooking_order", bool(world.command_set_production(stove_id, true, 1).get("ok", false)))
 	var meal_tile := Vector2i(-1000000, -1000000)
 	for step in 600:
 		world._advance_simulation(0.5)
@@ -268,6 +289,116 @@ func _run_cooking() -> void:
 	_check("continuous_clears_limit", world.colony.production_remaining(stove_id) == 0 and world.colony.production_enabled(stove_id))
 	_check("stove_recipe_survives_reload", world.colony.production_recipe_of(stove_id) == "berry_meal")
 	_finish("user://cooking_report.json", "COOKING_RESULT")
+
+
+## Controlled food-crisis fixture: four nearby pantries have inaccessible
+## interaction tiles, but a fifth has two real stored meals. Exercise the
+## actual food scheduler, consumption, health tick, rest and save/load.
+func _run_recovery() -> void:
+	await _wait_frames(4)
+	_controller.set_process(false)
+	var world := _controller
+	var slot := "survival_recovery"
+	var started: bool = world.start_new_world(slot)
+	var active: bool = await _wait_active(Vector2i.ZERO)
+	_check("recovery_world", started and active)
+	if not started or not active:
+		_finish("user://recovery_report.json", "RECOVERY_RESULT")
+		return
+	var data: Object = world.chunk_data(Vector2i.ZERO)
+	var home := Vector2i(10, 10)
+	for x in range(6, 17):
+		for y in range(6, 15):
+			var cell := Vector2i(x, y)
+			data.set_tile(cell, GeneratorScript.TERRAIN_GRASS)
+			world.debug_set_tree(cell, 0, 0)
+			world.debug_set_surface_ore(cell, 0, 0)
+			_set_cell(data, cell, PlantTypesScript.NONE, 0.0, false)
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(home))
+	world.teleport_colonist(1, ExplorationScript.tile_center_world(home + Vector2i.DOWN))
+	world.fog.refresh_visible()
+	world.debug_reset_work_state()
+	world.debug_split_profiles()
+	world.set_emergency_foraging(false)
+	var ids: Array = world.colonist_ids()
+	var id: String = str(ids[0])
+	for actor_id in ids:
+		for job in WorkSettingsScript.KNOWN_JOBS:
+			world.set_work_priority(str(actor_id), str(job), 0)
+		world.debug_set_food(str(actor_id), 100.0)
+		world.debug_set_energy(str(actor_id), 100.0)
+	var blocked_bins: Array[String] = []
+	var reachable: String = ""
+	var origins: Array[Vector2i] = [Vector2i(8, 8), Vector2i(10, 8),
+		Vector2i(12, 8), Vector2i(8, 11), Vector2i(14, 10)]
+	for i in origins.size():
+		var placed: Dictionary = world.place_building("wood_food_bin", origins[i])
+		if not bool(placed.get("ok", false)):
+			_check("recovery_pantry_fixture", false, str(placed))
+			_finish("user://recovery_report.json", "RECOVERY_RESULT")
+			return
+		var bin_id: String = str(placed["id"])
+		if i < 4:
+			blocked_bins.append(bin_id)
+			_check("recovery_blocked_stock_%d" % i,
+				bool(world.colony.add_storage(bin_id, "food.berry", 1).get("ok", false)))
+			world.debug_block_tile(world.colony.building_interact_tile(bin_id))
+		else:
+			reachable = bin_id
+			_check("recovery_accessible_meals",
+				bool(world.colony.add_storage(bin_id, "food.meal", 2).get("ok", false)))
+	world.fog.refresh_visible()
+	var all_visible := true
+	for origin in origins:
+		all_visible = all_visible and world.tile_state(origin) == ExplorationScript.VISIBLE
+	_check("recovery_pantry_fixture", blocked_bins.size() == 4 and reachable != "" and all_visible)
+	# Advance the actual health/food tick at zero food; no health value is
+	# directly overwritten. This is a controlled simulation-time interval.
+	world.debug_set_food(id, 0.0)
+	world._tick_food_state(3600.0)
+	var injured: float = world.colony.health_value(id)
+	_check("recovery_starvation_injury", injured < 100.0 and injured > 0.0)
+	world.set_colonist_work_period(0, 0.25)
+	world._dispatch_food()
+	_check("recovery_first_window_cannot_reach_stock",
+		(world.food_state(id).get("target", {}) as Dictionary).is_empty())
+	world._dispatch_food()
+	var target: Dictionary = world.food_state(id).get("target", {})
+	_check("recovery_next_window_finds_meal", str(target.get("storage", "")) == reachable, str(target))
+	for step in 300:
+		world._advance_simulation(0.25)
+		if world.colony.storage_total(reachable, "food.meal") == 1:
+			break
+	_check("recovery_first_real_meal", world.colony.storage_total(reachable, "food.meal") == 1
+		and world.colony.food_value(id) > 39.0)
+	# Wait until the existing seek threshold is crossed, without supplying
+	# free food or changing the work priority. The next meal permits healing.
+	world._tick_food_state(20.0 / FoodConfigScript.DRAIN_PER_SIMULATED_SECOND)
+	for step in 300:
+		world._advance_simulation(0.25)
+		if world.colony.storage_total(reachable, "food.meal") == 0:
+			break
+	_check("recovery_second_real_meal", world.colony.storage_total(reachable, "food.meal") == 0
+		and world.colony.food_value(id) > 50.0)
+	var before_rest: float = world.colony.health_value(id)
+	world.debug_set_energy(id, 15.0)
+	for step in 60:
+		world._advance_simulation(1.0)
+	var recovered: float = world.colony.health_value(id)
+	_check("recovery_rest_heals_after_food", recovered > before_rest and world.colony.is_alive(id),
+		"health before=%s after=%s" % [before_rest, recovered])
+	var blocked_untouched := true
+	for bin_id in blocked_bins:
+		blocked_untouched = blocked_untouched and world.colony.storage_total(bin_id, "food.berry") == 1
+	_check("recovery_blocked_stock_untouched", blocked_untouched)
+	var food_before_save: float = world.colony.food_value(id)
+	var saved: bool = world.save_slot(slot)
+	var loaded: bool = saved and bool(world.load_slot(slot).get("ok", false))
+	_check("recovery_save_reload", loaded
+		and absf(world.colony.health_value(id) - recovered) < 0.01
+		and absf(world.colony.food_value(id) - food_before_save) < 0.01
+		and world.colony.storage_total(reachable, "food.meal") == 0)
+	_finish("user://recovery_report.json", "RECOVERY_RESULT")
 
 
 ## Test the player order, real seed consumption and ecological persistence in

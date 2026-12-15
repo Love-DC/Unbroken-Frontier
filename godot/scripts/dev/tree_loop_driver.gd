@@ -25,6 +25,8 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const TreeHistoryViewScript = preload("res://scripts/world/tree_history_view.gd")
+const TreeViewScript = preload("res://scripts/world/tree_view.gd")
+const ExplorationStateScript = preload("res://scripts/world/exploration_state.gd")
 
 const EXPECTED_PATH: String = "user://issue34a_expected.json"
 const REPORT_PATH: String = "user://issue34a_report.json"
@@ -75,6 +77,8 @@ func _dispatch() -> void:
 			await _schema_checks()
 		"shot":
 			await _shot_checks()
+		"growth_view":
+			await _growth_view_checks()
 		_:
 			_check("known_mode", false, _mode)
 	await _finish()
@@ -321,6 +325,13 @@ func _first_passing_slice(wx: int, wy: int, seed: int, limit: int = 64) -> int:
 ## --- unit ------------------------------------------------------------------
 
 func _unit_checks() -> void:
+	_check("visual_stage_boundaries", TreeTypesScript.visual_stage(0) == TreeViewScript.KIND_STUMP
+		and TreeTypesScript.visual_stage(5) == TreeViewScript.KIND_SEEDLING
+		and TreeTypesScript.visual_stage(24) == TreeViewScript.KIND_SEEDLING
+		and TreeTypesScript.visual_stage(25) == TreeViewScript.KIND_YOUNG
+		and TreeTypesScript.visual_stage(69) == TreeViewScript.KIND_YOUNG
+		and TreeTypesScript.visual_stage(70) == TreeViewScript.KIND_MATURE
+		and TreeTypesScript.visual_stage(100) == TreeViewScript.KIND_MATURE)
 	var seed: int = ChunkCoordsScript.SEED
 	_check("wood_log_is_distinct_type", ItemTypesScript.is_valid_id(ItemTypesScript.ID_WOOD_LOG)
 		and ItemTypesScript.ID_WOOD_LOG != ItemTypesScript.ID_PLANT_MATERIAL
@@ -1599,3 +1610,70 @@ func _shot_checks() -> void:
 	await _wait_frames(10)
 	await _shot("03_cross_chunk_tree")
 	_check("shot_cross_chunk_planted", planted, str(TARGET_TREE))
+
+
+## Render the actual tile layer and shader on a transparent, isolated viewport.
+## No screenshots of private game assets are uploaded by the public runner.
+func _growth_view_checks() -> void:
+	if DisplayServer.get_name() == "headless":
+		_check("growth_view_requires_renderer", false)
+		return
+	for painted in [false, true]:
+		var tag: String = "painted" if painted else "fallback"
+		var viewport := SubViewport.new()
+		viewport.size = Vector2i(112, 48)
+		viewport.transparent_bg = true
+		viewport.world_2d = World2D.new()
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(viewport)
+		var trees := TreeViewScript.new()
+		trees.painted_trees = painted
+		viewport.add_child(trees)
+		var fog := ExplorationStateScript.new()
+		trees.set_fog_state(fog)
+		var data: Object = _bare_chunk(Vector2i.ZERO)
+		var tiles: Array[Vector2i] = [Vector2i(1, 1), Vector2i(3, 1), Vector2i(5, 1)]
+		var growths: Array[int] = [5, 40, 100]
+		for i in tiles.size():
+			_forest_cell(data, tiles[i])
+			_place_tree(data, tiles[i], 1000 + i, growths[i])
+			fog.mark_visible(tiles[i], TreeTypesScript.TERRAIN_FOREST)
+		trees.apply_chunk(data)
+		_check(tag + "_three_atlas_stages", trees.rendered_tree_kind(tiles[0]) == TreeViewScript.KIND_SEEDLING
+			and trees.rendered_tree_kind(tiles[1]) == TreeViewScript.KIND_YOUNG
+			and trees.rendered_tree_kind(tiles[2]) == TreeViewScript.KIND_MATURE)
+		await _wait_frames(4)
+		await RenderingServer.frame_post_draw
+		var img: Image = viewport.get_texture().get_image()
+		var pixels: Array[int] = []
+		for tile in tiles:
+			pixels.append(_tree_alpha_pixels(img, tile))
+		_check(tag + "_three_distinct_silhouettes", pixels[0] > 0
+			and pixels[0] < pixels[1] and pixels[1] < pixels[2], str(pixels))
+		var before: int = trees.ops_since_start()["set"]
+		var step: Dictionary = TreeEcologyScript.grow_to(data, 120.0)
+		_check(tag + "_stage_crossings_reported", int(step.get("stage_changes", 0)) == 2, str(step))
+		trees.apply_chunk(data)
+		_check(tag + "_growth_repaints_only_changed_cells", trees.rendered_tree_kind(tiles[0]) == TreeViewScript.KIND_MATURE
+			and trees.rendered_tree_kind(tiles[1]) == TreeViewScript.KIND_MATURE
+			and int(trees.ops_since_start()["set"]) - before == 2)
+		await _wait_frames(4)
+		await RenderingServer.frame_post_draw
+		var grown_img: Image = viewport.get_texture().get_image()
+		_check(tag + "_seedling_becomes_larger", _tree_alpha_pixels(grown_img, tiles[0]) > pixels[0])
+		fog.clear_visible()
+		trees.refresh_tiles(tiles)
+		_check(tag + "_fog_hides_all_stages", trees.rendered_tree_kind(tiles[0]) == -1
+			and trees.rendered_tree_kind(tiles[1]) == -1 and trees.rendered_tree_kind(tiles[2]) == -1)
+		viewport.queue_free()
+		await _wait_frames(2)
+
+
+func _tree_alpha_pixels(img: Image, tile: Vector2i) -> int:
+	var count: int = 0
+	var origin := tile * 16
+	for y in range(origin.y, origin.y + 16):
+		for x in range(origin.x, origin.x + 16):
+			if img.get_pixel(x, y).a > 0.35:
+				count += 1
+	return count

@@ -168,6 +168,7 @@ nothing available,nothing available,暂无可选,暫無可選,aucune disponible
 nothing in hand to deliver,nothing in hand to deliver,手上没有可运送的东西,手上沒有可運送的東西,rien à livrer
 nothing to do right now,nothing to do right now,暂时没有事可做,暫時沒有事可做,rien à faire pour le moment
 on the way,on the way,在路上,在路上,en route
+ore depleted,ore depleted,矿脉已采尽,礦脈已採盡,minerai épuisé
 out of sight now,out of sight now,现在看不见了,現在看不見了,plus visible
 plant fibre,plant fibre,植物纤维,植物纖維,fibre végétale
 research %d,research %d,研究 %d,研究 %d,recherche %d
@@ -443,3 +444,9 @@ Batch paused,Batch paused,本批暂停,本批暫停,Lot en pause
 %s · %d left,%s · %d left,%s · 还剩 %d,%s · 還剩 %d,%s · reste %d
 "Food in storage: %d meals   %d berries","Food in storage: %d meals   %d berries","仓库内食物：%d 份餐食   %d 浆果","倉庫內食物：%d 份餐食   %d 漿果","Nourriture en réserve : %d repas   %d baies"
 "waiting for %s: %d in storage, %d needed per batch","waiting for %s: %d in storage, %d needed per batch","等待 %s：库存 %d，每批需 %d","等待 %s：庫存 %d，每批需 %d","en attente de %s : %d en stock, %d nécessaires par lot"
+Mineral Depot,Mineral Depot,矿物仓,礦物倉,Dépôt de minerais
+Iron Smelter,Iron Smelter,炼铁炉,煉鐵爐,Fonderie de fer
+Reinforced Storehouse,Reinforced Storehouse,强化材料库,強化材料庫,Entrepôt renforcé
+iron ingot,iron ingot,铁锭,鐵錠,lingot de fer
+Smelt 1 iron ingot,Smelt 1 iron ingot,冶炼1个铁锭,冶煉1個鐵錠,Fondre 1 lingot de fer
+Smelt 4 iron ingots,Smelt 4 iron ingots,冶炼4个铁锭,冶煉4個鐵錠,Fondre 4 lingots de fer

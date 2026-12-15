@@ -21,6 +21,7 @@ extends RefCounted
 const RECIPE_PLANK: String = "plank"
 
 const RECIPE_BERRY_MEAL: String = "berry_meal"
+const RECIPE_IRON_INGOT: String = "iron_ingot"
 
 const _DEFINITIONS: Dictionary = {
 	"berry_meal": {
@@ -29,6 +30,13 @@ const _DEFINITIONS: Dictionary = {
 		"output": {"food.meal": 1},
 		"seconds": 6.0,
 		"stage": "colony-cooking",
+	},
+	"iron_ingot": {
+		"building": "iron_smelter",
+		"input": {"ore.iron": 2},
+		"output": {"metal.iron": 1},
+		"seconds": 10.0,
+		"stage": "industrial-materials",
 	},
 	"plank": {
 		# Building type that owns this recipe. The reverse lookup below is the

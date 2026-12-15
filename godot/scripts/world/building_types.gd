@@ -32,6 +32,9 @@ const TYPE_WOOD_STOREHOUSE: String = "wood_storehouse"
 ## produces a real plank at this building's own work cycle; the recipe itself
 ## lives in RecipeTypes so the numbers are not split across files.
 const TYPE_WOOD_WORKSHOP: String = "wood_workshop"
+const TYPE_MINERAL_DEPOT: String = "mineral_depot"
+const TYPE_IRON_SMELTER: String = "iron_smelter"
+const TYPE_REINFORCED_STOREHOUSE: String = "reinforced_storehouse"
 ## MVP-02C-B power network and underground equipment.
 const TYPE_BASIC_GENERATOR: String = "basic_generator"
 const TYPE_POWER_CONDUIT: String = "power_conduit"
@@ -213,6 +216,42 @@ const _DEFINITIONS: Dictionary = {
 		"build_seconds": 10.0,
 		# Recipe id resolved through RecipeTypes; "" would mean "not a producer".
 		"production_recipe": "plank",
+	},
+	# Industrial material progression: prototype values, pending playtests.
+	"mineral_depot": {
+		"footprint": [2, 1],
+		"interact_offset": [0, 1],
+		"unlock": "",
+		"stage": "industrial-materials",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.log": 6},
+		"build_seconds": 8.0,
+		"storage_capacity": 160,
+		"storage_items": ["ore.iron", "ore.copper", "metal.iron"],
+	},
+	"iron_smelter": {
+		"footprint": [2, 1],
+		"interact_offset": [0, 1],
+		"unlock": "",
+		"stage": "industrial-materials",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.log": 8, "ore.iron": 4},
+		"build_seconds": 12.0,
+		"production_recipe": "iron_ingot",
+	},
+	"reinforced_storehouse": {
+		"footprint": [2, 1],
+		"interact_offset": [0, 1],
+		"unlock": "",
+		"stage": "industrial-materials",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.plank": 4, "metal.iron": 2},
+		"build_seconds": 14.0,
+		"storage_capacity": 360,
+		"storage_items": ["wood.log", "wood.plank", "ore.iron", "ore.copper", "metal.iron"],
 	},
 	"basic_generator": {
 		"footprint": [2, 2],

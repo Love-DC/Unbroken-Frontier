@@ -31,6 +31,9 @@ const BUILDING_NAMES: Dictionary = {
 	"power_conduit": "Power Conduit",
 	"underground_scanner": "Underground Scanner",
 	"deep_driller": "Deep Driller",
+	"mineral_depot": "Mineral Depot",
+	"iron_smelter": "Iron Smelter",
+	"reinforced_storehouse": "Reinforced Storehouse",
 }
 const ITEM_NAMES: Dictionary = {
 	"wood.log": "wood",
@@ -40,6 +43,7 @@ const ITEM_NAMES: Dictionary = {
 	"food.berry": "berries",
 	"food.meal": "meal",
 	"wood.plank": "plank",
+	"metal.iron": "iron ingot",
 }
 ## The five ordinary work categories, in the order the identity editor cycles
 ## them with J. Only these take priorities: eating, resting and health are needs,
@@ -310,6 +314,8 @@ static func reason_label(reason: String) -> String:
 		return _t("could not get close enough")
 	if text.contains("no longer visible"):
 		return _t("out of sight now")
+	if text.contains("ore depleted"):
+		return _t("ore depleted")
 	if text.contains("already complete") or text.contains("already finished"):
 		return _t("someone else finished it")
 	if text.contains("missing materials"):
