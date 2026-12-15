@@ -37,7 +37,9 @@ func _initialize() -> void:
 		_check(restored.ok and restored.payload == ON and not old.has(SaveMods.FIELD),
 			"legacy v%d stays on without rewriting input" % version)
 	_reject(SaveMods.from_world({}), "missing root version")
-	for version in [null, "4", 3.5, false, 0, 5, NAN, INF]:
+	_reject(SaveMods.from_world({"version": SaveMods.MOD_WORLD_VERSION}), "v5 needs a snapshot")
+	_reject(SaveMods.from_world({"version": 4, "official_mods": ON}), "v4 cannot declare a snapshot")
+	for version in [null, "4", 3.5, false, 0, 6, NAN, INF]:
 		_reject(SaveMods.from_world({"version": version}), "invalid root version %s" % [version])
 	for selection in [null, [], false, {FOG: "false"}, {"unknown": false}]:
 		_reject(SaveMods.for_new_world(selection), "bad new-world choice %s" % [selection])
@@ -63,11 +65,11 @@ func _initialize() -> void:
 
 
 func _restore(snapshot: Variant) -> Dictionary:
-	return SaveMods.from_world({"version": 4, "official_mods": snapshot})
+	return SaveMods.from_world({"version": SaveMods.MOD_WORLD_VERSION, "official_mods": snapshot})
 
 
 func _round_trip(snapshot: Dictionary) -> Dictionary:
-	var root_data := {"version": 4, "official_mods": snapshot}
+	var root_data := {"version": SaveMods.MOD_WORLD_VERSION, "official_mods": snapshot}
 	return SaveMods.from_world(JSON.parse_string(JSON.stringify(root_data, "  ")))
 
 

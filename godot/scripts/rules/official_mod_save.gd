@@ -5,6 +5,7 @@ extends RefCounted
 const Mods := preload("res://scripts/rules/official_mods.gd")
 const FIELD := "official_mods"
 const VERSION := 1
+const MOD_WORLD_VERSION := 5
 const LEGACY := {
 	"version": 1,
 	"enabled": {"uf.fog_of_war": true},
@@ -28,14 +29,19 @@ static func for_new_world(selection: Variant = {}) -> Dictionary:
 	}
 
 
-## WorldSave still validates the full root. Only historical root formats may
-## omit FIELD. Never turn a present but corrupt snapshot into a legacy world.
+## WorldSave still validates the full root. Legacy formats cannot carry
+## rules; v5 must carry them so an old binary cannot silently ignore choices.
 static func from_world(world: Dictionary) -> Dictionary:
 	var root_version: Variant = world.get("version")
 	if not (root_version is int or root_version is float) \
-			or root_version < 1 or root_version > 4 or root_version != floor(root_version):
+			or root_version < 1 or root_version > MOD_WORLD_VERSION or root_version != floor(root_version):
 		return _error("Unsupported world version for official mods")
-	var saved: Variant = world.get(FIELD, LEGACY)
+	var is_mod_world: bool = root_version == MOD_WORLD_VERSION
+	if is_mod_world and not world.has(FIELD):
+		return _error("MOD world is missing its official_mods snapshot")
+	if not is_mod_world and world.has(FIELD):
+		return _error("Legacy world must not carry an official_mods snapshot")
+	var saved: Variant = world.get(FIELD) if is_mod_world else LEGACY
 	if not saved is Dictionary or saved.size() != 3 or not _matches(saved.get("version"), VERSION):
 		return _error("Invalid or unsupported official mod snapshot")
 	var choices: Variant = saved.get("enabled")
