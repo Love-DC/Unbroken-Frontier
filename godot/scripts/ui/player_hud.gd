@@ -888,7 +888,7 @@ func _input(event: InputEvent) -> void:
 			close_world_map()
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.is_action_pressed("toggle_world_map") and not event.is_echo():
+	if not _renaming and event is InputEventKey and event.is_action_pressed("toggle_world_map") and not event.is_echo():
 		toggle_world_map()
 		get_viewport().set_input_as_handled()
 		return
