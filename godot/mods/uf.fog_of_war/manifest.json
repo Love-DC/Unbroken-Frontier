@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "id": "uf.fog_of_war",
+  "version": 1,
+  "provider": "visibility",
+  "default_enabled": true
+}
