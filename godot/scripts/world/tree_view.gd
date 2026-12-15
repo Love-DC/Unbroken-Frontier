@@ -13,9 +13,11 @@ const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 
 const TILE: int = 16
 const KIND_NONE: int = 0
-const KIND_MATURE: int = 1
-const KIND_STUMP: int = 2
-const ATLAS_COLUMNS: int = 3
+const KIND_MATURE: int = TreeTypesScript.VISUAL_MATURE
+const KIND_STUMP: int = TreeTypesScript.VISUAL_STUMP
+const KIND_SEEDLING: int = TreeTypesScript.VISUAL_SEEDLING
+const KIND_YOUNG: int = TreeTypesScript.VISUAL_YOUNG
+const ATLAS_COLUMNS: int = 5
 
 @export var painted_trees := false
 
@@ -38,7 +40,11 @@ func _build_tileset() -> void:
 	var img := Image.create(TILE * ATLAS_COLUMNS, TILE, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	_paint_tree(img, TILE, true)
-	_paint_tree(img, TILE * 2, false)
+	_paint_tree(img, TILE * KIND_STUMP, false)
+	# Both fallback silhouettes and the painted shader use the same stage
+	# indices. Scale around the root rather than moving the tree's cell.
+	_paint_scaled_tree(img, KIND_SEEDLING, 6)
+	_paint_scaled_tree(img, KIND_YOUNG, 11)
 	var tex := ImageTexture.create_from_image(img)
 	var source := TileSetAtlasSource.new()
 	source.texture = tex
@@ -82,6 +88,14 @@ func _paint_tree(img: Image, ox: int, mature: bool) -> void:
 				img.set_pixel(ox + x, y, trunk.lightened(0.14))
 
 
+func _paint_scaled_tree(img: Image, kind: int, size: int) -> void:
+	var scaled := img.get_region(Rect2i(TILE * KIND_MATURE, 0, TILE, TILE))
+	scaled.resize(size, size, Image.INTERPOLATE_NEAREST)
+	var offset := Vector2i(kind * TILE + roundi((TILE - size) * 0.5),
+		14 - roundi(14.0 * size / TILE))
+	img.blit_rect(scaled, Rect2i(0, 0, size, size), offset)
+
+
 func _desired_kind(world_tile: Vector2i) -> int:
 	if _occupied_cells.has(world_tile):
 		return -1
@@ -94,9 +108,7 @@ func _desired_kind(world_tile: Vector2i) -> int:
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
 	if int((data_v as Object).call("get_tree_id", local)) == TreeTypesScript.TREE_NONE:
 		return -1
-	if int((data_v as Object).call("get_tree_growth", local)) <= 0:
-		return KIND_STUMP
-	return KIND_MATURE
+	return TreeTypesScript.visual_stage(int((data_v as Object).call("get_tree_growth", local)))
 
 
 func _tile_key(world_tile: Vector2i) -> String:

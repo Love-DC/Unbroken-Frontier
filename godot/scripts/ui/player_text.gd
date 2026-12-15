@@ -314,6 +314,8 @@ static func reason_label(reason: String) -> String:
 		return _t("could not get close enough")
 	if text.contains("no longer visible"):
 		return _t("out of sight now")
+	if text.contains("ore depleted"):
+		return _t("ore depleted")
 	if text.contains("already complete") or text.contains("already finished"):
 		return _t("someone else finished it")
 	if text.contains("missing materials"):
