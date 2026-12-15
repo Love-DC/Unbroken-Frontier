@@ -112,7 +112,7 @@ try {
         Invoke-ColonyCheck 'readability' 'readability' $flags 'READ_RESULT'
     }
     if ($Suite -in 'All','Food') {
-        foreach ($name in 'farming','growing','cooking','dining') {
+        foreach ($name in 'farming','growing','cooking','dining','recovery') {
             $flags = $common + @('res://scenes/dev/food_loop_test.tscn','--',"--uf-food-mode=$name")
             Invoke-ColonyCheck $name $name $flags ($name.ToUpperInvariant() + '_RESULT')
         }
