@@ -132,8 +132,10 @@ func _check_help() -> void:
 	var help: String = str(_hud.call("help_text"))
 	_check("help_matches_real_controls",
 		help.contains("1-9") and help.contains("Shift+0-4") and help.contains("Architect")
-		and help.contains("F5 / F9") and help.contains("G:") and help.contains("H / C"),
-		"real key table")
+		and help.contains("F5: save / F9: reload the current slot")
+		and help.contains("G: drop the carried stack")
+		and help.contains("H / C: toggle hauling / construction"),
+		help)
 	_check("help_lists_escape_pause", help.contains("Esc: open the pause menu"),
 		"Esc entry")
 	_check("help_does_not_claim_right_click_chops",
@@ -314,7 +316,8 @@ func _check_context() -> void:
 	_check("unfinished_bench_context", bool(unfinished_ctx.get("bench", false))
 		and not bool(unfinished_ctx.get("bench_complete", true)), str(unfinished_ctx))
 	var unfinished_hint: String = _hint()
-	_check("unfinished_bench_hint_waits", unfinished_hint.contains("尚未完工")
+	_check("unfinished_bench_hint_waits", unfinished_hint.contains("研究台正在建造")
+		and unfinished_hint.contains("完工后才能研究")
 		and not unfinished_hint.contains("R") and unfinished_hint.contains("X 拆除"),
 		unfinished_hint)
 	await _shot("32_zh_context_bench_unfinished")
@@ -347,7 +350,7 @@ func _check_context() -> void:
 		not bool(no_selection_ctx.get("selected", true)), str(no_selection_ctx))
 	var no_selection_hint: String = _hint()
 	_check("bench_hint_names_selection_prerequisite",
-		no_selection_hint.contains("先选中殖民者") and no_selection_hint.contains("R 开始研究")
+		no_selection_hint.contains("先选择殖民者") and no_selection_hint.contains("R 开始研究")
 		and no_selection_hint.contains("X 拆除"), no_selection_hint)
 
 	var wall_site: Vector2i = _free_site_for(BuildingTypesScript.TYPE_WOOD_WALL,
@@ -383,7 +386,7 @@ func _check_context() -> void:
 		not bool(exhausted_ctx.get("research_available", true)), str(exhausted_ctx))
 	var exhausted_hint: String = _hint()
 	_check("exhausted_bench_hint_has_no_research",
-		exhausted_hint.contains("所有研究已完成") and not exhausted_hint.contains("R")
+		exhausted_hint.contains("所有研究均已完成") and not exhausted_hint.contains("R")
 		and exhausted_hint.contains("X 拆除"), exhausted_hint)
 	await _shot("32_zh_context_bench_exhausted")
 
