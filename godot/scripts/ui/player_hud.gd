@@ -15,6 +15,8 @@ extends CanvasLayer
 const Text = preload("res://scripts/ui/player_text.gd")
 const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
 const LocaleScript = preload("res://scripts/ui/player_locale.gd")
+const MapCanvas = preload("res://scripts/ui/world_map_canvas.gd")
+const MapMemory = preload("res://scripts/world/exploration_state.gd")
 const UI_THEME = preload("res://resources/themes/unbroken_frontier.tres")
 
 const REFRESH_INTERVAL: float = 0.25
@@ -40,6 +42,15 @@ var _combat_label: Label = null
 var _management_panel: PanelContainer = null
 var _management_build_button: Button = null
 var _management_work_button: Button = null
+var _map_button: Button = null
+var _map_panel: PanelContainer = null
+var _map_canvas: Control = null
+var _map_title: Label = null
+var _map_legend: Label = null
+var _map_home: Button = null
+var _map_focus: Button = null
+var _map_close: Button = null
+var _map_bound_memory: Object = null
 ## Player-selected time controls are runtime UI state, not save data.
 var _time_controls_panel: PanelContainer = null
 var _time_pause_button: Button = null
@@ -244,6 +255,7 @@ func _ready() -> void:
 	_rename_edit.text_submitted.connect(_on_rename_submitted)
 	add_child(_rename_edit)
 	_build_management_controls()
+	_build_world_map()
 	for readout in [_colony_label, _colonist_label]:
 		var backing := StyleBoxFlat.new()
 		backing.bg_color = Color(0.055, 0.09, 0.10, 0.89)
@@ -306,6 +318,9 @@ func _build_management_controls() -> void:
 		"ColonistsWorkButton", "Colonists / Work", Vector2(178, 32))
 	_management_work_button.pressed.connect(_on_management_work_pressed)
 	management_row.add_child(_management_work_button)
+	_map_button = _management_button("MapButton", "Map", Vector2(70, 32))
+	_map_button.pressed.connect(toggle_world_map)
+	management_row.add_child(_map_button)
 
 	_colonist_strip_panel = _make_panel("ColonistStripPanel")
 	var strip_body: Label = _colonist_strip_panel.get_node_or_null("Body") as Label
@@ -401,6 +416,121 @@ func _refresh_combat_controls() -> void:
 		_combat_label.text = tr("Combat: %s") % tr(mode)
 	else:
 		_combat_label.text = tr("Right-click a monster to attack")
+
+
+## A full viewport modal avoids stacking another permanently visible panel.
+func _build_world_map() -> void:
+	_map_panel = PanelContainer.new()
+	_map_panel.name = "WorldMap"
+	_map_panel.theme = UI_THEME
+	_map_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_map_panel.mouse_force_pass_scroll_events = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#172126")
+	style.set_content_margin_all(12)
+	_map_panel.add_theme_stylebox_override("panel", style)
+	add_child(_map_panel)
+	_map_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_STOP
+	_map_panel.add_child(column)
+	_map_title = Label.new()
+	_map_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_map_title)
+	_map_canvas = MapCanvas.new()
+	_map_canvas.name = "MapCanvas"
+	_map_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_canvas.connect("jump_requested", _jump_from_map)
+	column.add_child(_map_canvas)
+	_map_legend = Label.new()
+	_map_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_map_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_map_legend)
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	_map_home = _management_button("MapHome", "Starting land", Vector2(0, 36))
+	_map_home.pressed.connect(_jump_from_map.bind(Vector2i.ZERO))
+	row.add_child(_map_home)
+	_map_focus = _management_button("MapFocus", "Selected colonist", Vector2(0, 36))
+	_map_focus.pressed.connect(_focus_from_map)
+	row.add_child(_map_focus)
+	_map_close = _management_button("MapClose", "Close map", Vector2(0, 36))
+	_map_close.pressed.connect(close_world_map)
+	row.add_child(_map_close)
+	_map_panel.hide()
+
+
+func world_map_open() -> bool:
+	return is_instance_valid(_map_panel) and _map_panel.visible
+
+
+func toggle_world_map() -> void:
+	if world_map_open():
+		close_world_map()
+		return
+	if _controller == null or not _controller.has_method("map_memory"):
+		return
+	if _guide_open or _help_open or _roster_open or _renaming or _context_menu_open:
+		return
+	var status: Dictionary = _controller.call("architect_status")
+	if bool(status.get("active", false)) or str(_controller.call("combat_pending")) != "":
+		return
+	_map_bound_memory = _controller.call("map_memory")
+	if _map_bound_memory == null:
+		return
+	_map_canvas.call("bind_memory", _map_bound_memory, MapMemory.world_pos_to_tile(_controller.call("camera_position")))
+	_map_panel.show()
+	_refresh_world_map()
+
+
+func close_world_map() -> void:
+	if not is_instance_valid(_map_panel):
+		return
+	_map_panel.hide()
+	_map_bound_memory = null
+	_map_canvas.call("unbind_memory")
+
+
+func _refresh_world_map() -> void:
+	if not world_map_open():
+		return
+	if _controller == null or _controller.call("map_memory") != _map_bound_memory:
+		close_world_map()
+		return
+	_map_title.text = tr("Exploration map - time continues")
+	_map_legend.text = tr("Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera") + "\n" + tr("Wheel: zoom | Right drag: pan | Click known land: visit")
+	_map_home.text = tr("Starting land")
+	_map_focus.text = tr("Selected colonist")
+	_map_close.text = tr("Close map")
+	_map_focus.disabled = str(_controller.call("selected_colonist_id")) == ""
+	var positions: Array = _controller.call("colonist_positions")
+	var ids: Array = _controller.call("colonist_ids")
+	var markers: Array[Vector2i] = []
+	for i in mini(positions.size(), ids.size()):
+		var health: Dictionary = _controller.call("health_state", str(ids[i]))
+		if bool(health.get("alive", false)):
+			markers.append(MapMemory.world_pos_to_tile(positions[i]))
+	_map_canvas.call("set_markers", MapMemory.world_pos_to_tile(_controller.call("camera_position")), markers)
+
+
+func _jump_from_map(tile: Vector2i) -> void:
+	if not world_map_open() or _controller == null:
+		return
+	if _controller.call("map_memory") != _map_bound_memory:
+		close_world_map()
+		return
+	if not bool(_map_canvas.call("is_jump_allowed", tile)):
+		return
+	var target: Vector2 = MapMemory.tile_center_world(tile)
+	var previous: Vector2 = _controller.call("camera_position")
+	_controller.call("pan_camera", target - previous)
+	close_world_map()
+
+
+func _focus_from_map() -> void:
+	if world_map_open() and _controller != null and bool(_controller.call("focus_selected")):
+		close_world_map()
 
 
 func _build_time_controls() -> void:
@@ -524,6 +654,13 @@ func _layout_responsive_panels() -> void:
 		top = panel.offset_bottom + 6.0
 		if panel == _management_panel:
 			_roster_panel.offset_top = maxf(96.0, panel.offset_bottom + 8.0)
+	# Combat and Architect are mutually exclusive and share the next slot.
+	# Do not anchor combat to a fixed y: translated summary rows and the
+	# measured colonist strip can extend past its former 160px start.
+	if is_instance_valid(_combat_panel):
+		_combat_panel.offset_right = right
+		_combat_panel.offset_top = top
+		_combat_panel.offset_bottom = top + maxf(60.0, _combat_panel.get_combined_minimum_size().y)
 	if is_instance_valid(_architect_panel):
 		_architect_panel.offset_right = right
 		_architect_panel.offset_top = top
@@ -576,6 +713,8 @@ func _refresh_management_controls() -> void:
 		return
 	_management_build_button.text = tr("Build")
 	_management_work_button.text = tr("Colonists / Work")
+	_map_button.text = tr("Map")
+	_map_button.tooltip_text = Text._shortcut("toggle_world_map", "M")
 	var modal_open: bool = _context_menu_open or _guide_open or _help_open or _renaming
 	_management_panel.visible = not modal_open
 
@@ -683,6 +822,8 @@ func colonist_strip_count() -> int:
 ## Same contract as the dev panel, so the controller does not care which one it
 ## is talking to.
 func bind(controller: Object) -> void:
+	if world_map_open():
+		close_world_map()
 	_controller = controller
 	if guide_key == "" and controller.has_method("session_slot"):
 		guide_key = str(controller.call("session_slot"))
@@ -741,6 +882,16 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if world_map_open() and event is InputEventKey:
+		var map_key: InputEventKey = event as InputEventKey
+		if map_key.pressed and not map_key.echo and (map_key.keycode == KEY_ESCAPE or map_key.is_action_pressed("toggle_world_map")):
+			close_world_map()
+		get_viewport().set_input_as_handled()
+		return
+	if not _renaming and event is InputEventKey and event.is_action_pressed("toggle_world_map") and not event.is_echo():
+		toggle_world_map()
+		get_viewport().set_input_as_handled()
+		return
 	# UX-01 input isolation. A modal context menu owns Esc and every mouse press
 	# until it closes: outside clicks and Esc only dismiss it, and inside clicks
 	# are left to the real Buttons so the world never sees them as commands.
@@ -909,6 +1060,7 @@ func _refresh() -> void:
 		_fill_roster()
 	_refresh_management_controls()
 	_refresh_combat_controls()
+	_refresh_world_map()
 
 
 ## The hint line doubles as a toast: one line of feedback, no separate widget to

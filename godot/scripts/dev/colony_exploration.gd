@@ -18,6 +18,8 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+const WorldLaunchScript = preload("res://scripts/rules/world_launch.gd")
+const FogOfWarModScript = preload("res://scripts/mods/fog_of_war.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const IndustrialPowerScript = preload("res://scripts/world/power_grid.gd")
 const FrontierRules = preload("res://scripts/world/frontier_threats.gd")
@@ -440,6 +442,11 @@ func _bind_architect() -> void:
 ## Slot-scoped session bootstrap. `--uf-save-slot=<slot>` selects the slot (the
 ## dev/test scenes default to "default"); `--uf-autoload-save` additionally
 ## reads the slot from disk at startup, which is the real game-start path.
+func _bind_session_visibility(session: Object) -> void:
+	var rules: Dictionary = session.call("get_official_mod_rules")
+	fog.state.call("bind_visibility_provider", FogOfWarModScript.create_visibility_provider(_streamer, rules.get("enabled", {})))
+
+
 func _bind_initial_session() -> void:
 	var slot: String = "default"
 	var autoload_save: bool = false
@@ -448,12 +455,26 @@ func _bind_initial_session() -> void:
 			slot = str(arg.substr(15))
 		elif arg == "--uf-autoload-save":
 			autoload_save = true
-	if autoload_save_if_exists:
+	var launch: Dictionary = WorldLaunchScript.take(get_tree().root)
+	if not launch.is_empty():
+		if not bool(launch.get("ok", false)):
+			_enter_load_failure("invalid world launch: " + str(launch.get("error", "")))
+			return
+		slot = str(launch.slot)
+		autoload_save = launch.intent == "continue"
+	elif autoload_save_if_exists:
 		var probe: Object = WorldSaveScript.new(slot)
 		if bool(probe.call("has_save_file")):
 			autoload_save = true
 	_session = WorldSaveScript.new(slot)
 	_session_slot = slot
+	if launch.get("intent") == "new":
+		var configured: Dictionary = _session.call("configure_new_world_mods", launch.enabled)
+		if not bool(configured.get("ok", false)):
+			_enter_load_failure(str(configured.get("error", "could not configure new world MODs")))
+			return
+	if not autoload_save:
+		_bind_session_visibility(_session)
 	colony = ColonyStateScript.new()
 	_prepare_colony_needs(colony)
 	if not autoload_save:
@@ -468,6 +489,7 @@ func _bind_initial_session() -> void:
 		# does not restore the live FogController. Apply the persisted memory before
 		# the streamer starts loading chunks; otherwise a real process restart starts
 		# with only the newly visible area and silently loses the saved fog history.
+		_bind_session_visibility(_session)
 		var saved_exploration: Variant = session_autoload_result.get("exploration", {})
 		if not (saved_exploration is Dictionary) or not apply_exploration(saved_exploration as Dictionary):
 			_enter_load_failure("validated exploration payload could not be applied during autoload")
@@ -617,6 +639,7 @@ func start_new_world(slot: String) -> bool:
 	_load_failed = false
 	_load_failed_error = ""
 	_last_switch_error = ""
+	_bind_session_visibility(_session)
 	colony = ColonyStateScript.new()
 	_prepare_colony_needs(colony)
 	work_settings = WorkSettingsScript.new()
@@ -3886,6 +3909,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _world_map_open():
+		_camera_dragging = false
+		get_viewport().set_input_as_handled()
+		return
 	if _berry_overlay.handle_event(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -4060,6 +4087,9 @@ func _architect_digit_index(event: InputEventKey) -> int:
 ## a colonist position or a command, so camera control cannot control units.
 ## Diagonals are normalized: holding W+D covers the same distance as W alone.
 func _handle_camera_keys(delta: float) -> void:
+	if _world_map_open():
+		_camera_dragging = false
+		return
 	if _camera == null:
 		return
 	var pan: Vector2 = Vector2.ZERO
@@ -5853,6 +5883,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 	# 3) Switch the provider before touching the new session. Nothing from the
 	#    previous slot is staged here: rebind either restores the target slot's
 	#    own modified chunks or regenerates clean ones.
+	_bind_session_visibility(target)
 	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
 		_streamer.call("rebind_disk_provider", target)
 	_session = target
@@ -5866,6 +5897,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 		]
 		_session = previous_session
 		_session_slot = previous_slot
+		_bind_session_visibility(previous_session)
 		if _streamer != null and previous_session != null and _streamer.has_method("rebind_disk_provider"):
 			_streamer.call("rebind_disk_provider", previous_session)
 		return false
@@ -5905,6 +5937,7 @@ func load_slot(slot: String) -> Dictionary:
 	_session_slot = slot
 	_load_failed = false
 	_load_failed_error = ""
+	_bind_session_visibility(fresh)
 	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
 		_streamer.call("rebind_disk_provider", _session)
 	var loaded_exploration: Variant = result.get("exploration", {})
@@ -6057,6 +6090,8 @@ func apply_exploration(data: Dictionary) -> bool:
 		return false
 	var ok: bool = bool(fog.state.call("deserialize", data))
 	if ok:
+		if _hud != null and _hud.has_method("close_world_map"):
+			_hud.call("close_world_map")
 		# The plant overlay paints from the fog memory, which just changed world
 		# (load or save-slot switch). Cells painted for the previous world must
 		# not survive at the same coordinate, so drop them and repaint every
@@ -6181,6 +6216,15 @@ func get_tile_ops_stats() -> Dictionary:
 func reset_tile_ops_stats() -> void:
 	if _streamer != null and _streamer.has_method("reset_tile_ops_stats"):
 		_streamer.call("reset_tile_ops_stats")
+
+
+## Read-only observation source for the map. Never query hidden chunks here.
+func map_memory() -> Object:
+	return fog.state if fog != null else null
+
+
+func _world_map_open() -> bool:
+	return _hud != null and _hud.has_method("world_map_open") and bool(_hud.call("world_map_open"))
 
 
 func camera_position() -> Vector2:

@@ -1,0 +1,191 @@
+extends Control
+## Independent exploration-map canvas. The HUD owns opening, closing and world
+## input isolation. This canvas can only read ExplorationState memory.
+const Memory = preload("res://scripts/world/exploration_state.gd")
+const LEVELS: Array[int] = [64, 128, 256]
+const PIXELS_PER_FRAME: int = 4096
+const TERRAIN: Array[Color] = [
+	Color("#344e65"), Color("#b8a77a"), Color("#637d43"),
+	Color("#344d36"), Color("#8d8c85"), Color("#c6d2d3")]
+const CORRUPTION := Color("#a052aa")
+const IRON := Color("#e3b5a1")
+const COPPER := Color("#e5a345")
+signal jump_requested(tile: Vector2i)
+
+var _memory: Object = null
+var _center := Vector2i.ZERO
+var _level: int = 1
+var _origin := Vector2i.ZERO
+var _next_pixel: int = 0
+var _image: Image = null
+var _texture: ImageTexture = null
+var _elapsed: float = 0.0
+var _dragging: bool = false
+var _drag_fraction := Vector2.ZERO
+var _markers: Array[Vector2i] = []
+var _camera_tile := Vector2i.ZERO
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_force_pass_scroll_events = false
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	clip_contents = true
+
+func bind_memory(memory: Object, center: Vector2i) -> void:
+	_memory = memory
+	_center = center
+	_level = 1
+	_dragging = false
+	_drag_fraction = Vector2.ZERO
+	_elapsed = 0.0
+	_restart(true)
+
+func unbind_memory() -> void:
+	_memory = null
+	_image = null
+	_texture = null
+	_markers.clear()
+	_dragging = false
+	queue_redraw()
+
+
+func set_markers(camera_tile: Vector2i, colonists: Array[Vector2i]) -> void:
+	_camera_tile = camera_tile
+	_markers = colonists.duplicate()
+	queue_redraw()
+
+func span() -> int:
+	return LEVELS[_level]
+
+func bounds() -> Rect2i:
+	return Rect2i(_origin, Vector2i(span(), span()))
+
+func set_center(tile: Vector2i) -> void:
+	if _center == tile:
+		return
+	_center = tile
+	_restart(true)
+
+func change_zoom(direction: int) -> void:
+	var next: int = clampi(_level + direction, 0, LEVELS.size() - 1)
+	if next == _level:
+		return
+	_level = next
+	_restart(true)
+
+func _restart(clear_display: bool) -> void:
+	var side: int = span()
+	_origin = _center - Vector2i(side / 2, side / 2)
+	_image = Image.create_empty(side, side, false, Image.FORMAT_RGB8)
+	_image.fill(Color.BLACK)
+	_next_pixel = 0
+	if clear_display:
+		_texture = null
+	queue_redraw()
+
+## Uses only observations already stored in the colony's exploration memory.
+func remembered_color(tile: Vector2i) -> Color:
+	if _memory == null:
+		return Color.BLACK
+	var visibility: int = int(_memory.call("get_state", tile))
+	if visibility == Memory.UNEXPLORED:
+		return Color.BLACK
+	var terrain_id: int = int(_memory.call("get_remembered_terrain", tile))
+	var color: Color = TERRAIN[terrain_id] if terrain_id >= 0 and terrain_id < TERRAIN.size() else Color("#363c40")
+	var plant: Dictionary = _memory.call("get_remembered_plant", tile)
+	var ore: Dictionary = _memory.call("get_remembered_ore", tile)
+	if bool(plant.get("corrupted", false)):
+		color = CORRUPTION
+	elif int(ore.get("ore_remaining", 0)) > 0:
+		if int(ore.get("ore_id", 0)) == 1:
+			color = IRON
+		elif int(ore.get("ore_id", 0)) == 2:
+			color = COPPER
+	if visibility != Memory.VISIBLE:
+		color = color.darkened(0.42)
+	return color
+
+## Returns the number of sampled cells, useful for deterministic budget tests.
+func step_render(budget: int = PIXELS_PER_FRAME) -> int:
+	if _image == null:
+		return 0
+	var side: int = span()
+	var limit: int = mini(_next_pixel + clampi(budget, 0, PIXELS_PER_FRAME), side * side)
+	var count: int = limit - _next_pixel
+	while _next_pixel < limit:
+		var local := Vector2i(_next_pixel % side, _next_pixel / side)
+		_image.set_pixelv(local, remembered_color(_origin + local))
+		_next_pixel += 1
+	if count > 0 and _next_pixel == side * side:
+		_texture = ImageTexture.create_from_image(_image)
+		queue_redraw()
+	return count
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or _memory == null:
+		return
+	if step_render() > 0:
+		return
+	_elapsed += delta
+	if _elapsed >= 1.0:
+		_elapsed = 0.0
+		_restart(false)
+
+func map_rect() -> Rect2:
+	var length: float = minf(size.x, size.y)
+	return Rect2((size - Vector2(length, length)) * 0.5, Vector2(length, length))
+
+func tile_at(point: Vector2) -> Variant:
+	var rect: Rect2 = map_rect()
+	if rect.size.x <= 0.0 or not rect.has_point(point):
+		return null
+	var local: Vector2 = (point - rect.position) / rect.size * float(span())
+	return _origin + Vector2i(floori(local.x), floori(local.y))
+
+func is_jump_allowed(tile: Vector2i) -> bool:
+	return _memory != null and bool(_memory.call("is_explored", tile))
+
+func _draw() -> void:
+	var rect: Rect2 = map_rect()
+	draw_rect(rect, Color.BLACK)
+	if _texture == null:
+		return
+	draw_texture_rect(_texture, rect, false)
+	_draw_marker(Vector2i.ZERO, Color("#f2d891"), 4.0)
+	_draw_marker(_camera_tile, Color.WHITE, 3.0)
+	for tile in _markers:
+		_draw_marker(tile, Color("#77dcf4"), 3.0)
+
+func _draw_marker(tile: Vector2i, color: Color, radius: float) -> void:
+	if not bounds().has_point(tile):
+		return
+	var rect: Rect2 = map_rect()
+	var point: Vector2 = rect.position + (Vector2(tile - _origin) + Vector2(0.5, 0.5)) * rect.size / float(span())
+	draw_circle(point, radius + 1.0, Color.BLACK)
+	draw_circle(point, radius, color)
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			_dragging = mb.pressed
+			_drag_fraction = Vector2.ZERO
+		elif mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				change_zoom(-1)
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				change_zoom(1)
+			elif mb.button_index == MOUSE_BUTTON_LEFT:
+				var tile: Variant = tile_at(mb.position)
+				if _texture != null and tile != null and is_jump_allowed(tile):
+					jump_requested.emit(tile)
+		accept_event()
+	elif event is InputEventMouseMotion and _dragging:
+		var motion: InputEventMouseMotion = event as InputEventMouseMotion
+		if map_rect().size.x > 0.0:
+			_drag_fraction -= motion.relative * float(span()) / map_rect().size.x
+			var shift := Vector2i(_drag_fraction)
+			if shift != Vector2i.ZERO:
+				_drag_fraction -= Vector2(shift)
+				set_center(_center + shift)
+		accept_event()
