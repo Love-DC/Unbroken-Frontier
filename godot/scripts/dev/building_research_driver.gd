@@ -114,6 +114,12 @@ func _dispatch() -> void:
 			await _run_verify()
 		"broken-start":
 			await _run_broken_start()
+		"registry":
+			_run_registry_checks()
+			_report["ok"] = _all_checks_ok()
+			_write_report(REPORT_PATH)
+			_print_summary("MVP02C_A")
+			get_tree().quit(int(_report.get("_runner_exit_code", 1)))
 		_:
 			await _run_full()
 

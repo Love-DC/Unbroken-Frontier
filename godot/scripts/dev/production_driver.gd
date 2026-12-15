@@ -1113,9 +1113,19 @@ func _run_industrial_materials() -> void:
 	if smelter == "" or depot == "":
 		return
 	var colony: Object = _controller.call("colony_object")
+	# Validate the new quantity gate before a full production cycle.
 	var ore: String = ItemTypesScript.ID_IRON_ORE
 	var ingot: String = ItemTypesScript.ID_IRON_INGOT
 	var plank: String = ItemTypesScript.ID_WOOD_PLANK
+	# One ore is insufficient for a batch. No doomed fetch assignment
+	# should be emitted and the HUD must report waiting for input.
+	_check("industrial_partial_stock", bool((colony.call("add_storage", depot, ore, 1) as Dictionary).get("ok", false)))
+	_check("industrial_partial_order", bool((_controller.call("command_set_production", smelter, true, 2) as Dictionary).get("ok", false)))
+	_check("industrial_insufficient_stock_no_candidate", (_controller.call("_production_candidates", [CARRIER]) as Array).is_empty())
+	var report: Array = _controller.call("production_report")
+	_check("industrial_insufficient_stock_status", report.size() == 1 and str(report[0].get("status", "")) == "waiting for input")
+	_controller.call("command_set_production", smelter, false)
+	colony.call("remove_storage", depot, ore, 1)
 	var input: Dictionary = await _seed(_seed_tile_near(_origin_tile(depot)), 4, ore)
 	_check("industrial_ore_physical_input", bool(input.get("ok", false)))
 	for index in 2:
