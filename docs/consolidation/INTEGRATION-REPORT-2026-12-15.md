@@ -3,6 +3,9 @@
 - 仓库：`Love-DC/Unbroken-Frontier`（私有）
 - 对比基线：`origin/main = 6b5c12d55caac33b9eb658f7066f0f699d633042`（2026-12-15 02:07 +0800，Merge #116）
 - 整合备份分支：`codex/uf-consolidation-2026-12-15`（从上述 `origin/main` 拉出，**未改动 main**）
+- GitHub 报告 Issue：https://github.com/Love-DC/Unbroken-Frontier/issues/118
+- 备份 PR：https://github.com/Love-DC/Unbroken-Frontier/pull/117 （Draft）
+- 备份分支：https://github.com/Love-DC/Unbroken-Frontier/tree/codex/uf-consolidation-2026-12-15
 - 报告镜像：分支内 `docs/consolidation/INTEGRATION-REPORT-2026-12-15.md`；候选美术清单 `art-candidates/README.md`；补丁存档 `docs/consolidation/archive/README.md`；截图清单 `docs/consolidation/evidence/788f2b1-playtest/README.md`
 - 原则：只读盘点；不删除任何本地文件、工作树或分支；不提交密钥、个人文件、缓存、存档、整包日志或构建产物；候选美术与正式资产物理隔离。
 
