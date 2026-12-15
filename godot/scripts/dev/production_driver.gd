@@ -373,6 +373,48 @@ func _run_ledger_checks() -> void:
 		and not bool(colony.call("is_production_building", doomed))
 		and not (colony.call("production_ids") as Array).has(doomed))
 
+	_run_smelter_batch_reload()
+
+
+## A player cannot order two units, but a real four-unit order can have two
+## left. Do not validate persisted remainder values as if they were new orders.
+func _run_smelter_batch_reload() -> void:
+	var ledger := ColonyStateScript.new()
+	var placed := ledger.place_building(BuildingTypesScript.TYPE_IRON_SMELTER, Vector2i(4, 4))
+	var id: String = str(placed.get("id", ""))
+	_check("batch_smelter_placed", bool(placed.get("ok", false)) and id != "", str(placed))
+	if id == "":
+		return
+	var seconds: float = RecipeTypesScript.seconds_of(RecipeTypesScript.RECIPE_IRON_INGOT)
+	_check("batch_four_accepted", seconds > 0.0 and ledger.production_seconds(id) == seconds
+		and ledger.set_production_enabled(id, true, 4).ok and ledger.production_remaining(id) == 4)
+	for unit in [1, 2]:
+		_check("batch_commit_%d" % unit, ledger.advance_production(id, seconds).completed
+			and ledger.complete_production(id) and ledger.production_remaining(id) == 4 - unit)
+	var half: float = seconds * 0.5
+	var partial := ledger.advance_production(id, half)
+	_check("batch_partial_third", partial.ok and not partial.completed
+		and is_equal_approx(ledger.production_progress(id), half) and ledger.production_remaining(id) == 2)
+
+	var loaded := ColonyStateScript.new()
+	var restored := loaded.deserialize(JSON.parse_string(JSON.stringify(ledger.serialize())))
+	_check("batch_reload_two_left", restored and loaded.production_enabled(id)
+		and loaded.production_remaining(id) == 2 and is_equal_approx(loaded.production_progress(id), half),
+		loaded.last_error)
+	if not restored:
+		return
+	var before := loaded.production_report_as_array()
+	var rejected := loaded.set_production_enabled(id, true, 2)
+	_check("batch_two_not_an_order", not rejected.ok and loaded.production_report_as_array() == before)
+	_check("batch_commit_3", loaded.advance_production(id, half).completed
+		and loaded.complete_production(id) and loaded.production_remaining(id) == 1
+		and loaded.production_enabled(id) and is_zero_approx(loaded.production_progress(id)))
+	_check("batch_commit_4_stops", loaded.advance_production(id, seconds).completed
+		and loaded.complete_production(id) and loaded.production_remaining(id) == 0
+		and not loaded.production_enabled(id) and is_zero_approx(loaded.production_progress(id)))
+	_check("batch_no_fifth_unit", not loaded.advance_production(id, seconds).ok
+		and not loaded.complete_production(id) and is_zero_approx(loaded.production_progress(id)))
+
 
 ## The eight strict-decode probes, kept in one place so the checks above stay
 ## readable. Returns [[ok, reason], ...] pairs in a fixed order.
