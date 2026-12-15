@@ -622,9 +622,21 @@ func visual_state() -> Dictionary:
 
 
 func _advance_path(delta: float) -> void:
+	# Crossing a tile centre costs only the distance actually walked. Without
+	# this remainder, e.g. a 9.6 px step at 30 FPS / 3x loses 3.2 px per tile.
+	# Normal steps can enter one more edge; re-check it against live terrain.
+	# Oversized capture/test ticks keep the old one-waypoint bound, since
+	# visibility and simulation chunk pins refresh only once per world frame.
+	var budget: float = move_speed * delta
+	var remaining: float = _walk_path_edge(budget)
+	if budget <= TILE_SIZE and remaining > 0.0001:
+		_walk_path_edge(remaining)
+
+
+func _walk_path_edge(budget: float) -> float:
 	if path_tiles.is_empty() or path_index >= path_tiles.size():
 		_finish_path()
-		return
+		return 0.0
 	var here: Vector2i = world_tile()
 	var waypoint: Vector2i = path_tiles[path_index]
 	if navigation_client != null and not _step_is_traversable(here, waypoint):
@@ -634,13 +646,13 @@ func _advance_path(delta: float) -> void:
 		# filter. Release the job and let food dispatch plan a fresh safe route.
 		if work_kind == WORK_RESCUE:
 			_abort_work("unsafe berry route")
-			return
+			return 0.0
 		if not _replan_path():
-			return
+			return 0.0
 
 	var to_target: Vector2 = move_target - global_position
 	var dist: float = to_target.length()
-	var step: float = minf(move_speed * delta, dist)
+	var step: float = minf(budget, dist)
 	if dist > 0.0001:
 		global_position += to_target.normalized() * step
 	if dist <= step + 0.0001:
@@ -649,6 +661,8 @@ func _advance_path(delta: float) -> void:
 			_finish_path()
 		else:
 			move_target = ExplorationScript.tile_center_world(path_tiles[path_index])
+			return budget - step
+	return 0.0
 
 
 ## Re-validates the edge that is about to be walked. A diagonal edge needs both
