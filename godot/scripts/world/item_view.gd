@@ -48,7 +48,7 @@ const ORE_VIEW_TYPES: Array[String] = ["ore.iron", "ore.copper"]
 
 ## Append-only: existing icon columns must not move when a new item id appears.
 const ICON_ORDER: Array[String] = ["wood.log", "plant.material", "food.berry",
-	"wood.plank", "food.meal"]
+	"wood.plank", "food.meal", "metal.iron"]
 const UNKNOWN_ICON_KEY: String = "__unknown__"
 
 const OUTLINE := Color(0.06, 0.05, 0.04)
@@ -266,6 +266,11 @@ func _build_atlas() -> void:
 				_fill_rect(img, ox + 2, 5, 12, 8, OUTLINE)
 				_fill_rect(img, ox + 3, 6, 10, 6, Color("e3d7b3"))
 				_fill_rect(img, ox + 5, 7, 6, 4, Color("a84e47"))
+			"metal.iron":
+				# Readable interim ingot icon, not formal artwork.
+				_fill_rect(img, ox + 3, 5, 10, 7, OUTLINE)
+				_fill_rect(img, ox + 4, 6, 8, 4, Color("a8b0b6"))
+				_fill_rect(img, ox + 4, 10, 8, 1, Color("657582"))
 			_:
 				_paint_unknown(img, ox)
 	_column_of[UNKNOWN_ICON_KEY] = ICON_ORDER.size()

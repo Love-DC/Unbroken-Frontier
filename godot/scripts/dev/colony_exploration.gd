@@ -2754,7 +2754,7 @@ func _production_candidates(ids: Array) -> Array:
 			head = _produce_candidate(workshop, key, input_item,
 				colony.call("building_interact_tile", workshop), carrier)
 			break
-		if head.is_empty() and not _carrier_exists_for(ids, input_item):
+		if head.is_empty() and not _carrier_exists_for(ids, input_item, input_count):
 			# 2) Otherwise fetch it. A second trip for a bench somebody is
 			#    already servicing would only leave a log stranded in a spare
 			#    pair of hands. Each crate is offered to one workshop only -- the
@@ -2773,8 +2773,12 @@ func _production_candidates(ids: Array) -> Array:
 			#    with the lowest real cost.
 			if not ownership.has(input_item):
 				ownership[input_item] = _crate_ownership(input_item)
-			var storages: Array = _storages_in_pass_order(
-				_crates_of_workshop(ownership[input_item] as Dictionary, workshop))
+			var eligible: Array = _crates_of_workshop(ownership[input_item] as Dictionary, workshop)
+			var stocked: Array = []
+			for storage_id in eligible:
+				if int(colony.call("storage_total", storage_id, input_item)) >= input_count:
+					stocked.append(storage_id)
+			var storages: Array = _storages_in_pass_order(stocked)
 			if not storages.is_empty():
 				head = _fetch_candidate(workshop, key, input_item, input_count, str(storages[0]))
 		if head.is_empty():
@@ -2865,7 +2869,8 @@ func _crate_ownership(item_type_id: String) -> Dictionary:
 			str(colony.call("production_recipe_of", other)))
 		if other_item != item_type_id:
 			continue
-		benches.append([other, colony.call("building_interact_tile", other)])
+		var required: int = RecipeTypesScript.input_count(str(colony.call("production_recipe_of", other)))
+		benches.append([other, colony.call("building_interact_tile", other), required])
 	if benches.size() <= 1:
 		return {"crates": crates, "owner": owner}
 	for storage_v in crates:
@@ -2875,6 +2880,8 @@ func _crate_ownership(item_type_id: String) -> Dictionary:
 		var best: int = -1
 		for pair_v in benches:
 			var pair: Array = pair_v
+			if int(colony.call("storage_total", storage, item_type_id)) < int(pair[2]):
+				continue
 			var bench: Vector2i = pair[1]
 			var distance: int = absi(bench.x - tile.x) + absi(bench.y - tile.y)
 			# Ties go to the lower stable id, so the split never depends on the
@@ -2946,12 +2953,13 @@ func _storages_in_pass_order(storages: Array) -> Array:
 
 ## True when any of these colonists already carries `item_type_id`. Used to stop
 ## scheduling a second trip for a site that a carrier is already walking to.
-func _carrier_exists_for(ids: Array, item_type_id: String) -> bool:
+func _carrier_exists_for(ids: Array, item_type_id: String, minimum: int = 1) -> bool:
 	if colony == null:
 		return false
 	for id_v in ids:
 		var cargo: Dictionary = colony.call("cargo_of", str(id_v))
-		if not cargo.is_empty() and str(cargo.get("item_type_id", "")) == item_type_id:
+		if not cargo.is_empty() and str(cargo.get("item_type_id", "")) == item_type_id \
+				and int(cargo.get("count", 0)) >= minimum:
 			return true
 	return false
 
@@ -4631,11 +4639,14 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"label": "Resume batch" if left > 0 else "Produce continuously", "building_id": building_id})
 				if left > 0:
 					actions.append({"id": "production_continuous", "label": "Produce continuously", "building_id": building_id, "limit": 0})
-				var meals := str(building.type) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE
+				var recipe: String = str(colony.call("production_recipe_of", building_id))
 				for quantity in [1, 4]:
-					var label := "Cook 1 meal" if quantity == 1 else "Cook 4 meals"
-					if not meals:
-						label = "Make 1 plank" if quantity == 1 else "Make 4 planks"
+					var label: String = "Make 1 plank" if quantity == 1 else "Make 4 planks"
+					match recipe:
+						RecipeTypesScript.RECIPE_BERRY_MEAL:
+							label = "Cook 1 meal" if quantity == 1 else "Cook 4 meals"
+						RecipeTypesScript.RECIPE_IRON_INGOT:
+							label = "Smelt 1 iron ingot" if quantity == 1 else "Smelt 4 iron ingots"
 					actions.append({"id": "production_%d" % quantity, "label": label,
 						"building_id": building_id, "limit": quantity})
 			else:
@@ -6806,7 +6817,7 @@ func production_report(only_id: String = "") -> Array:
 			elif fetching != "":
 				status = "fetching input"
 			elif worker != "" or holder != "" \
-					or int(colony.call("storage_total_all", input_item)) >= input_count:
+					or _has_complete_recipe_stock(input_item, input_count):
 				# The log may already be on somebody's back, or in a crate with
 				# nobody assigned. Neither case is "waiting for wood".
 				status = "waiting for worker"
@@ -6867,6 +6878,15 @@ func _production_carrier_of(worker: String, input_item: String, input_count: int
 ## Any colonist holding the recipe input, even before the scheduler has handed
 ## out the produce leg. Used only to avoid claiming "waiting for input" while a
 ## real log is already on somebody's back.
+func _has_complete_recipe_stock(input_item: String, input_count: int) -> bool:
+	if input_count <= 0:
+		return false
+	for storage in _storages_holding(input_item):
+		if int(colony.call("storage_total", storage, input_item)) >= input_count:
+			return true
+	return false
+
+
 func _production_holder_of(input_item: String, input_count: int) -> String:
 	if colony == null or input_item == "" or input_count <= 0:
 		return ""

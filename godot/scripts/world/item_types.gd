@@ -28,6 +28,7 @@ const ID_FOOD_MEAL: String = "food.meal"
 ## other, which is what lets existing hauling carry them back into storage.
 ## Nothing consumes planks yet -- that is a later slice of Issue #55.
 const ID_WOOD_PLANK: String = "wood.plank"
+const ID_IRON_INGOT: String = "metal.iron"
 
 const MAX_STACK_COUNT: int = 255
 
@@ -50,7 +51,8 @@ static func is_valid_id(item_type_id: Variant) -> bool:
 		return false
 	return item_type_id == ID_IRON_ORE or item_type_id == ID_COPPER_ORE \
 		or item_type_id == ID_PLANT_MATERIAL or item_type_id == ID_WOOD_LOG \
-		or item_type_id == ID_FOOD_BERRY or item_type_id == ID_WOOD_PLANK or item_type_id == ID_FOOD_MEAL
+		or item_type_id == ID_FOOD_BERRY or item_type_id == ID_WOOD_PLANK or item_type_id == ID_FOOD_MEAL \
+		or item_type_id == ID_IRON_INGOT
 
 
 static func is_valid_count(count: Variant) -> bool:
