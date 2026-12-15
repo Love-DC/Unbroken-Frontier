@@ -162,8 +162,9 @@ static func signature(data: Object) -> String:
 static func grow_to(data: Object, now: float) -> Dictionary:
 	var grown: int = 0
 	var cleared: int = 0
+	var stage_changes: int = 0
 	if not is_finite(now) or now < 0.0:
-		return {"grown": 0, "cleared": 0}
+		return {"grown": 0, "cleared": 0, "stage_changes": 0}
 	for idx in CELL_COUNT:
 		var id: int = int(data.tree_id[idx])
 		if id == TypesScript.TREE_NONE:
@@ -183,12 +184,15 @@ static func grow_to(data: Object, now: float) -> Dictionary:
 		var increment: int = int(floor(elapsed * TypesScript.GROWTH_PER_SECOND))
 		if increment <= 0:
 			continue
-		data.tree_growth[idx] = mini(TypesScript.GROWTH_MAX, growth + increment)
+		var next_growth: int = mini(TypesScript.GROWTH_MAX, growth + increment)
+		if TypesScript.visual_stage(growth) != TypesScript.visual_stage(next_growth):
+			stage_changes += 1
+		data.tree_growth[idx] = next_growth
 		data.tree_updated[idx] = now
 		grown += 1
 	if grown > 0 or cleared > 0:
 		data.ecology_dirty = true
-	return {"grown": grown, "cleared": cleared}
+	return {"grown": grown, "cleared": cleared, "stage_changes": stage_changes}
 
 
 static func _has_immature(data: Object) -> bool:
@@ -407,6 +411,7 @@ static func advance_one_slice(data: Object, slice_index: int, slice_time: float,
 	var growth: Dictionary = grow_to(data, slice_time)
 	var step: Dictionary = run_establishment_slice(data, slice_index, slice_time, seed, provider)
 	step["grown"] = int(growth.get("grown", 0))
+	step["stage_changes"] = int(growth.get("stage_changes", 0))
 	step["cleared"] = int(growth.get("cleared", 0))
 	data.tree_next_slice = slice_time
 	data.ecology_dirty = true
@@ -433,6 +438,7 @@ static func catch_up(data: Object, now: float, seed: int = CoordsScript.SEED,
 		provider: Callable = Callable(), max_slices: int = 0) -> Dictionary:
 	var result: Dictionary = {
 		"grown": 0,
+		"stage_changes": 0,
 		"established": 0,
 		"cleared": 0,
 		"slices": 0,
@@ -456,9 +462,11 @@ static func catch_up(data: Object, now: float, seed: int = CoordsScript.SEED,
 		data.ecology_dirty = true
 		result["initialized"] = true
 
-	var grown_total: int = int(grow_to(data, cursor).get("grown", 0))
+	var initial_growth: Dictionary = grow_to(data, cursor)
+	var grown_total: int = int(initial_growth.get("grown", 0))
+	var stage_changes: int = int(initial_growth.get("stage_changes", 0))
 	var established_total: int = 0
-	var cleared_total: int = 0
+	var cleared_total: int = int(initial_growth.get("cleared", 0))
 	var unresolved_total: int = 0
 	var slices: int = 0
 	var changed: bool = bool(result["initialized"])
@@ -472,6 +480,7 @@ static func catch_up(data: Object, now: float, seed: int = CoordsScript.SEED,
 		# slice must already be mature when this slice looks for seed sources.
 		var growth: Dictionary = grow_to(data, slice_time)
 		grown_total += int(growth.get("grown", 0))
+		stage_changes += int(growth.get("stage_changes", 0))
 		cleared_total += int(growth.get("cleared", 0))
 		var step: Dictionary = run_establishment_slice(data, slice_index, slice_time, seed, provider)
 		established_total += int(step.get("established", 0))
@@ -501,7 +510,10 @@ static func catch_up(data: Object, now: float, seed: int = CoordsScript.SEED,
 			cursor = jump
 			data.tree_next_slice = cursor
 			data.ecology_dirty = true
-			grown_total += int(grow_to(data, cursor).get("grown", 0))
+			var jumped: Dictionary = grow_to(data, cursor)
+			grown_total += int(jumped.get("grown", 0))
+			stage_changes += int(jumped.get("stage_changes", 0))
+			cleared_total += int(jumped.get("cleared", 0))
 			changed = true
 			if max_slices > 0:
 				# A bounded caller advances its neighbour view one slice per
@@ -519,11 +531,13 @@ static func catch_up(data: Object, now: float, seed: int = CoordsScript.SEED,
 	else:
 		var settled: Dictionary = grow_to(data, now)
 		grown_total += int(settled.get("grown", 0))
+		stage_changes += int(settled.get("stage_changes", 0))
 		cleared_total += int(settled.get("cleared", 0))
 		if int(settled.get("grown", 0)) > 0 or int(settled.get("cleared", 0)) > 0:
 			changed = true
 
 	result["grown"] = grown_total
+	result["stage_changes"] = stage_changes
 	result["established"] = established_total
 	result["cleared"] = cleared_total
 	result["unresolved"] = unresolved_total
