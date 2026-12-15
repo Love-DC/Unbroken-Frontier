@@ -550,6 +550,25 @@ func _run_hud_checks() -> void:
 		and (_controller.call("camera_position") as Vector2).is_equal_approx(map_camera_before)
 		and is_equal_approx(float(_controller.call("player_simulation_speed")), map_speed_before),
 		"close does not change camera or speed")
+	# Exercise actual GUI dispatch: M is text in a focused identity name,
+	# not the map shortcut. Cancel without changing the saved profile.
+	if DisplayServer.get_name() != "headless":
+		_hud.call("toggle_roster")
+		_hud.call("_begin_rename")
+		await _wait_frames(2)
+		var rename_edit: LineEdit = _hud.get("_rename_edit") as LineEdit
+		var rename_ready: bool = bool(_hud.call("is_renaming")) and rename_edit.has_focus()
+		rename_edit.select_all()
+		var letter_m: InputEventKey = _input_test_key(KEY_M)
+		letter_m.unicode = 109
+		get_viewport().push_input(letter_m, true)
+		get_viewport().push_input(_input_test_key(KEY_M, false), true)
+		await _wait_frames(2)
+		_check("map_shortcut_preserves_identity_text_input", rename_ready
+			and rename_edit.text == "m" and not bool(_hud.call("world_map_open")),
+			"M remains text in the focused rename field")
+		_hud.call("_cancel_rename")
+		_hud.call("close_roster")
 	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
 	var speed_one_rect: Rect2 = _hud.call("time_control_button_rect", "1x")
 	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")
