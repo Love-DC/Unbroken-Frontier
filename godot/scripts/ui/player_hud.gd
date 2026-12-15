@@ -524,6 +524,13 @@ func _layout_responsive_panels() -> void:
 		top = panel.offset_bottom + 6.0
 		if panel == _management_panel:
 			_roster_panel.offset_top = maxf(96.0, panel.offset_bottom + 8.0)
+	# Combat and Architect are mutually exclusive and share the next slot.
+	# Do not anchor combat to a fixed y: translated summary rows and the
+	# measured colonist strip can extend past its former 160px start.
+	if is_instance_valid(_combat_panel):
+		_combat_panel.offset_right = right
+		_combat_panel.offset_top = top
+		_combat_panel.offset_bottom = top + maxf(60.0, _combat_panel.get_combined_minimum_size().y)
 	if is_instance_valid(_architect_panel):
 		_architect_panel.offset_right = right
 		_architect_panel.offset_top = top
