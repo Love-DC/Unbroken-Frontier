@@ -441,7 +441,7 @@ func _build_world_map() -> void:
 	_map_canvas.name = "MapCanvas"
 	_map_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_map_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_map_canvas.jump_requested.connect(_jump_from_map)
+	_map_canvas.connect("jump_requested", _jump_from_map)
 	column.add_child(_map_canvas)
 	_map_legend = Label.new()
 	_map_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
