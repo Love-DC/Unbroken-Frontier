@@ -9,6 +9,7 @@ const PanelScript := preload("res://scripts/ui/mod_manager_panel.gd")
 var _enabled := {}
 var _active := false
 var _continuing := false
+var _choose_existing := false
 var _launching := false
 var _mods: Button
 var _colonies: Button
@@ -29,6 +30,9 @@ func _ready() -> void:
 	# Match the existing locale helper's Start/Continue label. Continue is
 	# always strict, even when the save is linked, unreadable or corrupt.
 	_continuing = Launch.Save.new(Launch.DEFAULT).has_save_file()
+	if not _continuing:
+		var listing := Launch.list_existing()
+		_choose_existing = not listing.ok or not listing.slots.is_empty()
 	var box: BoxContainer = menu_buttons_box_container
 	box.add_theme_constant_override("separation", 8)
 	box.offset_top = -184
@@ -53,6 +57,13 @@ func _notification(what: int) -> void:
 func _labels() -> void:
 	_colonies.text = _t("New / Load Colony", "新建 / 载入殖民地")
 	_mods.text = _t("Manage Mods", "MOD 管理")
+	if _choose_existing:
+		# The legacy locale helper also sets the primary label on language changes.
+		_update_primary_label.call_deferred()
+
+
+func _update_primary_label() -> void:
+	new_game_button.text = _t("Continue Colony", "继续殖民地")
 
 
 func _t(key: String, zh: String) -> String:
@@ -78,8 +89,11 @@ func new_game() -> void:
 	if not _active:
 		super.new_game()
 	elif not _busy():
-		_return_to = new_game_button
-		_launch(Launch.DEFAULT if _continuing else "", true)
+		if _choose_existing:
+			_open_colonies(new_game_button)
+		else:
+			_return_to = new_game_button
+			_launch(Launch.DEFAULT if _continuing else "", true)
 
 
 func _input(event: InputEvent) -> void:
@@ -112,10 +126,10 @@ func _close_picker() -> void:
 	_restore_menu()
 
 
-func _open_colonies() -> void:
+func _open_colonies(source: Button = null) -> void:
 	if _busy():
 		return
-	_return_to = _colonies
+	_return_to = source if source != null else _colonies
 	var listing := Launch.list_existing()
 	if not listing.ok:
 		_error(listing.error)
@@ -133,12 +147,15 @@ func _open_colonies() -> void:
 	var rows := VBoxContainer.new()
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(rows)
+	var initial_focus := create
 	for slot in listing.slots:
 		var label := _t("Default colony", "默认殖民地") if slot == Launch.DEFAULT \
 			else _t("Colony %s", "殖民地 %s") % slot.trim_prefix(Launch.PREFIX)
-		_button(rows, "Load_" + slot, _t("Load: %s", "载入：%s") % label, _launch.bind(slot, false))
+		var load_button := _button(rows, "Load_" + slot, _t("Load: %s", "载入：%s") % label, _launch.bind(slot, false))
+		if source == new_game_button and initial_focus == create:
+			initial_focus = load_button
 	_button(content, "Back", _t("Back", "返回"), _close_picker)
-	create.grab_focus()
+	initial_focus.grab_focus()
 
 
 func _card(title: String) -> VBoxContainer:
