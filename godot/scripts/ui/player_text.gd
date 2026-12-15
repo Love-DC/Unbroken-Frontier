@@ -31,6 +31,9 @@ const BUILDING_NAMES: Dictionary = {
 	"power_conduit": "Power Conduit",
 	"underground_scanner": "Underground Scanner",
 	"deep_driller": "Deep Driller",
+	"mineral_depot": "Mineral Depot",
+	"iron_smelter": "Iron Smelter",
+	"reinforced_storehouse": "Reinforced Storehouse",
 }
 const ITEM_NAMES: Dictionary = {
 	"wood.log": "wood",
@@ -40,6 +43,7 @@ const ITEM_NAMES: Dictionary = {
 	"food.berry": "berries",
 	"food.meal": "meal",
 	"wood.plank": "plank",
+	"metal.iron": "iron ingot",
 }
 ## The five ordinary work categories, in the order the identity editor cycles
 ## them with J. Only these take priorities: eating, resting and health are needs,

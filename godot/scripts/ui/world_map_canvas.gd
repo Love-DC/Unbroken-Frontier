@@ -40,6 +40,15 @@ func bind_memory(memory: Object, center: Vector2i) -> void:
 	_elapsed = 0.0
 	_restart(true)
 
+func unbind_memory() -> void:
+	_memory = null
+	_image = null
+	_texture = null
+	_markers.clear()
+	_dragging = false
+	queue_redraw()
+
+
 func set_markers(camera_tile: Vector2i, colonists: Array[Vector2i]) -> void:
 	_camera_tile = camera_tile
 	_markers = colonists.duplicate()
@@ -168,7 +177,7 @@ func _gui_input(event: InputEvent) -> void:
 				change_zoom(1)
 			elif mb.button_index == MOUSE_BUTTON_LEFT:
 				var tile: Variant = tile_at(mb.position)
-				if tile != null and is_jump_allowed(tile):
+				if _texture != null and tile != null and is_jump_allowed(tile):
 					jump_requested.emit(tile)
 		accept_event()
 	elif event is InputEventMouseMotion and _dragging:

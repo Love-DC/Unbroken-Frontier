@@ -39,6 +39,10 @@ const TEXTURES: Dictionary = {
 	"wood_storehouse": preload("res://assets/art/facilities/wood_storehouse.tres"),
 	"wood_storage": preload("res://assets/art/facilities/wood_storage.tres"),
 	"wood_workshop": preload("res://assets/art/facilities/wood_workshop.tres"),
+	# Temporary aliases to already active assets; final art follows #56.
+	"mineral_depot": preload("res://assets/art/facilities/wood_storage.tres"),
+	"iron_smelter": preload("res://assets/art/facilities/wood_cookstove.tres"),
+	"reinforced_storehouse": preload("res://assets/art/facilities/wood_storehouse.tres"),
 }
 
 ## Imported and registered art that still has no building type, so painting it
@@ -470,7 +474,15 @@ func _draw_building(batch: Batch, type_id: String, origin: Vector2i, is_blueprin
 		else:
 			if not is_blueprint:
 				batch.draw_texture_rect(CONTACT, Rect2(rect.position + Vector2(0, rect.size.y - 7), Vector2(rect.size.x, 7)), false)
-			batch.draw_texture_rect(tex, rect, false, BLUEPRINT_TINT if is_blueprint else Color.WHITE)
+			var tint: Color = BLUEPRINT_TINT if is_blueprint else Color.WHITE
+			match type_id:
+				"mineral_depot":
+					tint *= Color(0.68, 0.79, 0.9)
+				"iron_smelter":
+					tint *= Color(0.72, 0.72, 0.77)
+				"reinforced_storehouse":
+					tint *= Color(0.78, 0.88, 0.94)
+			batch.draw_texture_rect(tex, rect, false, tint)
 		batch.sprites += 1
 		batch.paths.append(tex.resource_path)
 	else:
