@@ -3,8 +3,8 @@
 这些是本地验证 `788f2b1`（#112 的 head，之后被 main 的 #116 仅文档/工具提交继承）时生成的 GUI 截图。此前 main 的 `docs/production/first-playable-gui/` 是 #105 时期的旧截图（哈希不同）；本目录是 **788f2b1 版本**的补存，不包含日志、存档或构建产物。
 
 - 构建/提交：`788f2b15b6ab3ceae3af61e56ba31b76d738d208`
-- `01`–`09`：来自 `E:\UF-checks\colony-1215-012521-840\`（由 `tools/check-colony.ps1` 该轮运行产生）
-- `homestead_788f2b1.png`：来自 `E:\UF-Playtests\788f2b1\homestead.png`（同一构建的试玩目录）
+- `01`–`09`：来自 `../UF-checks/colony-1215-012521-840/`（由 `tools/check-colony.ps1` 该轮运行产生）
+- `homestead_788f2b1.png`：来自 `../UF-Playtests/788f2b1/homestead.png`（同一构建的试玩目录）
 - 这些截图展示的是当前 main 继承的手绘试玩贴图，**不是最终确认美术**；正式资产仍按 #56 管理。
 
 文件与原始 SHA-256 前 16 位：

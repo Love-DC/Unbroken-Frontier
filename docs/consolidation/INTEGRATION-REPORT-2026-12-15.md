@@ -8,6 +8,7 @@
 - 备份分支：https://github.com/Love-DC/Unbroken-Frontier/tree/codex/uf-consolidation-2026-12-15
 - 报告镜像：分支内 `docs/consolidation/INTEGRATION-REPORT-2026-12-15.md`；候选美术清单 `art-candidates/README.md`；补丁存档 `docs/consolidation/archive/README.md`；截图清单 `docs/consolidation/evidence/788f2b1-playtest/README.md`
 - 原则：只读盘点；不删除任何本地文件、工作树或分支；不提交密钥、个人文件、缓存、存档、整包日志或构建产物；候选美术与正式资产物理隔离。
+- 路径记法：`~` 表示用户主目录，`./` 表示仓库根目录，`../` 表示仓库父目录；已移除个人用户名与机器专属绝对路径，保留可复现的相对位置与提交 SHA。
 
 ## 1. 结论摘要
 
@@ -22,29 +23,29 @@
 
 | 位置 | 分支 / HEAD | 与 origin/main | 本地未提交/未跟踪 | 判定与建议 |
 | --- | --- | --- | --- | --- |
-| `E:\Unbroken-Frontier` | `codex/colony-logistics` @ `2bdba278` | 非祖先；+1 / -147 | 仅 1 个未跟踪临时 DLL | 该提交 `feat(logistics): supply blueprints...` 已由 #112 的 `c4164428` 收录（同变更、父提交不同），属**重复/已集成**。临时 DLL 是 Godot 调试库残留，不提交。空目录 `unbroken_frontier_art_update_2026-12-06\` 保留不动，内容以 zip 为准并已归档。 |
-| `C:\Users\25697\.codex\worktrees\berry-foraging\Unbroken-Frontier` | `codex/berry-foraging` @ `36f7fd36`（= origin） | +1 / -158 | 1 个未跟踪 `.gd.uid` | PR #101；内容已由 #105 的 `3a0ea4d3` 集成（`berry_orders.gd`、`emergency_forage`、`berry_marks` 均在 main）。**已集成/分支过时**；建议关闭 PR #101。`.uid` 为 Godot 导入生成，不提交。 |
-| `C:\Users\25697\.codex\worktrees\colony-playtest\Unbroken-Frontier` | `codex/colony-playtest` @ `788f2b15` | 已合入（#112 head） | 干净 | **已集成**，无待办。 |
-| `C:\Users\25697\.codex\worktrees\health-validation\Unbroken-Frontier` | detached @ `a271f1d1` | +2 / -161 | 3 个未跟踪 `.gd.uid` | 旧 PR #97 验证点；健康功能已由 #110 集成，main 的 `colony_state.gd` 含 `35c132ed` 的 roster 完整性校验。**已集成/过时**。 |
-| `C:\Users\25697\.codex\worktrees\menu-frontier-backdrop\Unbroken-Frontier` | `codex/menu-frontier-backdrop` @ `e881d629` | 已合入（#98） | 1 个未跟踪 `.gd.uid` | **已集成**。 |
-| `C:\Users\25697\.codex\worktrees\mvp02c-c-scan\Unbroken-Frontier` | `codex/mvp02c-c-scan-discovery` @ `1fa4290f` | +6 / -161 | 干净 | 本地跟踪配置指向旧分支，tip 实际是 #96 早期提交；扫描/钻探已在 #110/#112 集成。**重复/过时**，无独有成果。 |
-| `C:\Users\25697\.codex\worktrees\mvp05c-validation\Unbroken-Frontier` | `codex/mvp05c-blueprint-haul-priority` @ `c19b50ac` | +13 / -161 | 干净 | PR #94 系列本地分支；库房/蓝图供料已由 #105 的 `3a0ea4d3` 集成，main 有 `wood_storehouse` 与蓝图来源保护逻辑。**已集成/重复**。 |
-| `C:\Users\25697\.codex\worktrees\navigation-terrain-cost\Unbroken-Frontier` | `codex/navigation-terrain-cost` @ `2a37459a`（= origin） | +1 / -158 | 1 个未跟踪 `.gd.uid` | PR #100。**确认未集成**（main 的 `navigation_service.gd` / `walkability.gd` 与分支不同）。有效优化，已在 GitHub；需 rebase 到最新 main、重跑基准/导航测试后评审。 |
-| `C:\Users\25697\.codex\worktrees\painted-ground\Unbroken-Frontier` | `codex/painted-ground` @ `b3f5e69a` | 已合入（#112） | 干净 | **已集成**（墙体/门模块源码与图集均在 main）。 |
-| `C:\Users\25697\.codex\worktrees\uf-next\Unbroken-Frontier` | `codex/uf-113` @ `a048c0d3`（= origin） | +3 / -0 | 修改 `player_hud_driver.gd`（+1 行截图钩子） | **在途**：对应 #113/#114，3 个提交已推送但尚无 PR。1 行改动已归档为补丁（`docs/consolidation/archive/uf-next-player_hud_driver-uncommitted-vs-a048c0d3.patch`），未改原工作树。 |
-| `E:\UF-main-baseline` | detached @ `7fd8dacf` | 已合入；落后 158 | 1 个未跟踪 `.gd.uid` | 旧基线检出，**无新成果**，保留。 |
-| `E:\UF-playable-industrial-survival` | `feat/playable-industrial-survival` @ `af5dc751` | 已合入（#110）；落后 43 | 12 个已跟踪文件修改 + 未跟踪 `docs/technical/evidence/pr110-integration/`（1.8 MB） + `.gd.uid` | HEAD 已在 main。修改是**旧基线 af5dc75 上的过时测试适配**，与 main 新代码冲突（例如回退 `animate_doors`/占用源/`_free_stock`/`_site_sources`，并把地下账本严格校验改回旧写法）。**过时**；完整 diff 已存为补丁，不应用。未跟踪证据主要是原始日志，按仓库规则不上传；5 张旧界面截图已被 788f2b1 最终截图取代。原目录保留。 |
-| `E:\UF-playable-integration` | `uf/playable-integration` @ `922b4ffb` | 已合入（#105） | 干净 | **已集成**。 |
+| `.` | `codex/colony-logistics` @ `2bdba278` | 非祖先；+1 / -147 | 仅 1 个未跟踪临时 DLL | 该提交 `feat(logistics): supply blueprints...` 已由 #112 的 `c4164428` 收录（同变更、父提交不同），属**重复/已集成**。临时 DLL 是 Godot 调试库残留，不提交。空目录 `unbroken_frontier_art_update_2026-12-06/` 保留不动，内容以 zip 为准并已归档。 |
+| `~/.codex/worktrees/berry-foraging/Unbroken-Frontier` | `codex/berry-foraging` @ `36f7fd36`（= origin） | +1 / -158 | 1 个未跟踪 `.gd.uid` | PR #101；内容已由 #105 的 `3a0ea4d3` 集成（`berry_orders.gd`、`emergency_forage`、`berry_marks` 均在 main）。**已集成/分支过时**；建议关闭 PR #101。`.uid` 为 Godot 导入生成，不提交。 |
+| `~/.codex/worktrees/colony-playtest/Unbroken-Frontier` | `codex/colony-playtest` @ `788f2b15` | 已合入（#112 head） | 干净 | **已集成**，无待办。 |
+| `~/.codex/worktrees/health-validation/Unbroken-Frontier` | detached @ `a271f1d1` | +2 / -161 | 3 个未跟踪 `.gd.uid` | 旧 PR #97 验证点；健康功能已由 #110 集成，main 的 `colony_state.gd` 含 `35c132ed` 的 roster 完整性校验。**已集成/过时**。 |
+| `~/.codex/worktrees/menu-frontier-backdrop/Unbroken-Frontier` | `codex/menu-frontier-backdrop` @ `e881d629` | 已合入（#98） | 1 个未跟踪 `.gd.uid` | **已集成**。 |
+| `~/.codex/worktrees/mvp02c-c-scan/Unbroken-Frontier` | `codex/mvp02c-c-scan-discovery` @ `1fa4290f` | +6 / -161 | 干净 | 本地跟踪配置指向旧分支，tip 实际是 #96 早期提交；扫描/钻探已在 #110/#112 集成。**重复/过时**，无独有成果。 |
+| `~/.codex/worktrees/mvp05c-validation/Unbroken-Frontier` | `codex/mvp05c-blueprint-haul-priority` @ `c19b50ac` | +13 / -161 | 干净 | PR #94 系列本地分支；库房/蓝图供料已由 #105 的 `3a0ea4d3` 集成，main 有 `wood_storehouse` 与蓝图来源保护逻辑。**已集成/重复**。 |
+| `~/.codex/worktrees/navigation-terrain-cost/Unbroken-Frontier` | `codex/navigation-terrain-cost` @ `2a37459a`（= origin） | +1 / -158 | 1 个未跟踪 `.gd.uid` | PR #100。**确认未集成**（main 的 `navigation_service.gd` / `walkability.gd` 与分支不同）。有效优化，已在 GitHub；需 rebase 到最新 main、重跑基准/导航测试后评审。 |
+| `~/.codex/worktrees/painted-ground/Unbroken-Frontier` | `codex/painted-ground` @ `b3f5e69a` | 已合入（#112） | 干净 | **已集成**（墙体/门模块源码与图集均在 main）。 |
+| `~/.codex/worktrees/uf-next/Unbroken-Frontier` | `codex/uf-113` @ `a048c0d3`（= origin） | +3 / -0 | 修改 `player_hud_driver.gd`（+1 行截图钩子） | **在途**：对应 #113/#114，3 个提交已推送但尚无 PR。1 行改动已归档为补丁（`docs/consolidation/archive/uf-next-player_hud_driver-uncommitted-vs-a048c0d3.patch`），未改原工作树。 |
+| `../UF-main-baseline` | detached @ `7fd8dacf` | 已合入；落后 158 | 1 个未跟踪 `.gd.uid` | 旧基线检出，**无新成果**，保留。 |
+| `../UF-playable-industrial-survival` | `feat/playable-industrial-survival` @ `af5dc751` | 已合入（#110）；落后 43 | 12 个已跟踪文件修改 + 未跟踪 `docs/technical/evidence/pr110-integration/`（1.8 MB） + `.gd.uid` | HEAD 已在 main。修改是**旧基线 af5dc75 上的过时测试适配**，与 main 新代码冲突（例如回退 `animate_doors`/占用源/`_free_stock`/`_site_sources`，并把地下账本严格校验改回旧写法）。**过时**；完整 diff 已存为补丁，不应用。未跟踪证据主要是原始日志，按仓库规则不上传；5 张旧界面截图已被 788f2b1 最终截图取代。原目录保留。 |
+| `../UF-playable-integration` | `uf/playable-integration` @ `922b4ffb` | 已合入（#105） | 干净 | **已集成**。 |
 
 周边非 worktree 目录（不是独立项目副本）：
 
-- `E:\UF-git-cleanup-backup-2026-12-13\`：12-13 本地清理备份（`all-local-branches.bundle` 约 101 MB、`repair.git`、`uncommitted-files` 等；含 12-04 预制作包副本）。仅本地保全，不推送（大体积历史对象）。
-- `E:\UF-PR110-runtime\`：PR #110 本地测试脚本与日志（`run_regression.py` 等），非产品代码，已被 #112/#116 验证流程取代。
-- `E:\UF-checks\`：本地检查输出目录（`colony-1215-*`、`uf-next-cargo-*`、导出日志等）。最新 9 张 788f2b1 截图已选存；其余为可重生成的原始日志/重复运行产物，不提交。
-- `E:\UF-Playtests\`：Windows 试玩包（`788f2b1\UnbrokenFrontier-windows-x64-*.zip` 55 MB、`9588996\` 旧包）与 `Handoff\UF-113-115.md`。属构建产物/在途交接，不提交；`788f2b1\homestead.png` 已选存。
-- `E:\UF-test-appdata\`：测试存档/截图/日志（含旧 `gui-screenshots\`，部分与 main 的 `docs/production/first-playable-gui/` 重复），属测试数据，不提交。
-- `E:\UF-checkpoint-fix-report\`、`E:\UF-issue82-verification\`：12-12 针对 `fix/issue-82-checkpoint-chronology` 与分析分支的本地报告，相关生态功能已由 #83 主线实现取代；历史资料，保留不上传。
-- 用户目录中的项目相关材料：`C:\Users\25697\Downloads\` 的 2 个美术 zip 与 2 张图标板 PNG（已归档到分支）；`C:\Users\25697\.codex\generated_images\` 11 张生成图（10 张哈希等于 main 已跟踪文件，1 张草稿已归档）；`C:\Users\25697\.codex\visualizations\` 的殖民者选型对比/动作帧预览为派生图，无新增原始资产；`C:\Users\25697\WorkBuddy\spaces\2026_12_08_23-45-37\` 为空。
+- `../UF-git-cleanup-backup-2026-12-13/`：12-13 本地清理备份（`all-local-branches.bundle` 约 101 MB、`repair.git`、`uncommitted-files` 等；含 12-04 预制作包副本）。仅本地保全，不推送（大体积历史对象）。
+- `../UF-PR110-runtime/`：PR #110 本地测试脚本与日志（`run_regression.py` 等），非产品代码，已被 #112/#116 验证流程取代。
+- `../UF-checks/`：本地检查输出目录（`colony-1215-*`、`uf-next-cargo-*`、导出日志等）。最新 9 张 788f2b1 截图已选存；其余为可重生成的原始日志/重复运行产物，不提交。
+- `../UF-Playtests/`：Windows 试玩包（`788f2b1/UnbrokenFrontier-windows-x64-*.zip` 55 MB、`9588996/` 旧包）与 `Handoff/UF-113-115.md`。属构建产物/在途交接，不提交；`788f2b1/homestead.png` 已选存。
+- `../UF-test-appdata/`：测试存档/截图/日志（含旧 `gui-screenshots/`，部分与 main 的 `docs/production/first-playable-gui/` 重复），属测试数据，不提交。
+- `../UF-checkpoint-fix-report/`、`../UF-issue82-verification/`：12-12 针对 `fix/issue-82-checkpoint-chronology` 与分析分支的本地报告，相关生态功能已由 #83 主线实现取代；历史资料，保留不上传。
+- 用户目录中的项目相关材料：`~/Downloads/` 的 2 个美术 zip 与 2 张图标板 PNG（已归档到分支）；`~/.codex/generated_images/` 11 张生成图（10 张哈希等于 main 已跟踪文件，1 张草稿已归档）；`~/.codex/visualizations/` 的殖民者选型对比/动作帧预览为派生图，无新增原始资产；`~/WorkBuddy/spaces/2026_12_08_23-45-37/` 为空。
 
 ## 3. 分支与 PR 对照
 
@@ -94,7 +95,7 @@
 | `feat/issue-33-terrain-art` | `c7ccbfbb` | 12-04 旧分支（落后 353），地形/建筑美术早已由 #33/#35 合入 main。 |
 | `feat/mvp-02c-a-build-research` | `540f3ba6` | 11-30 旧分支（落后 439），建造/研究已由后续 PR 合入。 |
 | `feat/mvp-03-autonomous-mining` | `36ba9056` | 12-01 旧分支（落后 436），自治工作/采矿已由后续 PR 合入。 |
-| `fix/issue-82-checkpoint-chronology` | `ec067b61` | 12-12 本地生态修复调查分支（+169/-165，高度分叉），已被 #83 主线取代；含 E:\UF-checkpoint-fix-report、E:\UF-issue82-verification 本地报告，均保留不上传。 |
+| `fix/issue-82-checkpoint-chronology` | `ec067b61` | 12-12 本地生态修复调查分支（+169/-165，高度分叉），已被 #83 主线取代；含 ../UF-checkpoint-fix-report、../UF-issue82-verification 本地报告，均保留不上传。 |
 
 本地 `main` ref 仍指向 `d614729`（落后 origin/main 161 个提交）；本次以 fetch 后的 `origin/main` 为唯一基线，未改动 GitHub main。（整合完成后可安全快进本地 main ref。）
 
@@ -102,9 +103,9 @@
 
 | 位置 | 内容 | 分类 | 处理 |
 | --- | --- | --- | --- |
-| `E:\Unbroken-Frontier\godot\addons\vortarisecs\bin\~vortarisecs.windows.template_debug.x86_64.dll~RFbc6927.TMP` | Godot 调试插件临时文件 | 构建/缓存产物 | 不提交；保留原文件。 |
-| `E:\Unbroken-Frontier\unbroken_frontier_art_update_2026-12-06\` | 空目录 | 空壳（内容来自 Downloads zip） | 保留目录；zip 内容已归档到 `art-candidates/2026-12-06-art-update/`。 |
-| `E:\UF-playable-industrial-survival`（12 文件修改） | `unbroken_frontier.csv`、`acceptance_driver.gd`、`cargo_driver.gd`、`colony_exploration.gd`、`entry_smoke.gd`、`food_loop_driver.gd`、`ground_items_driver.gd`、`placement_legality_driver.gd`、`plant_ecology_driver.gd`、`rest_loop_driver.gd`、`tree_loop_driver.gd`、`underground_ledger.gd` | 旧基线测试适配，已过时且与 main 冲突 | 已导出为 `docs/consolidation/archive/uf-playable-industrial-survival-uncommitted-vs-af5dc75.patch`（64 KB，12 文件）；**仅存档，不应用**。 |
+| `./godot/addons/vortarisecs/bin/~vortarisecs.windows.template_debug.x86_64.dll~RFbc6927.TMP` | Godot 调试插件临时文件 | 构建/缓存产物 | 不提交；保留原文件。 |
+| `./unbroken_frontier_art_update_2026-12-06/` | 空目录 | 空壳（内容来自 Downloads zip） | 保留目录；zip 内容已归档到 `art-candidates/2026-12-06-art-update/`。 |
+| `../UF-playable-industrial-survival`（12 文件修改） | `unbroken_frontier.csv`、`acceptance_driver.gd`、`cargo_driver.gd`、`colony_exploration.gd`、`entry_smoke.gd`、`food_loop_driver.gd`、`ground_items_driver.gd`、`placement_legality_driver.gd`、`plant_ecology_driver.gd`、`rest_loop_driver.gd`、`tree_loop_driver.gd`、`underground_ledger.gd` | 旧基线测试适配，已过时且与 main 冲突 | 已导出为 `docs/consolidation/archive/uf-playable-industrial-survival-uncommitted-vs-af5dc75.patch`（64 KB，12 文件）；**仅存档，不应用**。 |
 | 同上未跟踪 `docs/technical/evidence/pr110-integration/` | 1.8 MB：145 个 `.log`、136 个 `.exit`、`regression_results.json`（113 次运行 87 过 26 失败，旧 af5dc75 基线）、5 张旧界面截图 | 过时原始运行证据 | 不提交（仓库要求不传整包日志）；原目录保留。5 张旧截图已被 788f2b1 最终效果截图取代。 |
 | `uf-next` worktree `player_hud_driver.gd` | +1 行 `await _shot("10_food_storage_summary_zh")` | 在途 #113 验证钩子 | 已导出为 `docs/consolidation/archive/uf-next-player_hud_driver-uncommitted-vs-a048c0d3.patch`；未改原工作树。 |
 | 各 Codex/本地 worktree 的 `.gd.uid` 未跟踪文件 | 约 20 个 Godot 自动生成导入 UID（如 `plant_history_archive_source.gd.uid`、`health_loop_driver.gd.uid` 等） | 导入缓存/生成文件 | 不提交；部分分支（#116）已统一跟踪自身 UID，其余保留本地。 |
@@ -133,9 +134,9 @@
 
 ### 5.3 效果截图与证据
 
-- **本次补存（此前不在 GitHub）**：`docs/consolidation/evidence/788f2b1-playtest/`，共 10 张：`01_main_menu` 至 `09_saved_colony_after_new_process_load`（来自 `E:\UF-checks\colony-1215-012521-840\`，2026-12-15 01:25，788f2b1 构建）及 `homestead_788f2b1.png`（来自 `E:\UF-Playtests\788f2b1\`）。主线的 `docs/production/first-playable-gui/` 为 #105 时期旧截图（哈希不同），未覆盖。
+- **本次补存（此前不在 GitHub）**：`docs/consolidation/evidence/788f2b1-playtest/`，共 10 张：`01_main_menu` 至 `09_saved_colony_after_new_process_load`（来自 `../UF-checks/colony-1215-012521-840/`，2026-12-15 01:25，788f2b1 构建）及 `homestead_788f2b1.png`（来自 `../UF-Playtests/788f2b1/`）。主线的 `docs/production/first-playable-gui/` 为 #105 时期旧截图（哈希不同），未覆盖。
 - **main 已有证据**：`docs/technical/evidence/painted-ground/`（18+ 张手绘场景、光照明暗、模块与森林对照图）、`docs/production/first-playable-gui/`（11 张）、各 issue 的验收截图；生成脚本与场景见 5.1。
-- **本地运行目录**：`E:\UF-checks\`、`E:\UF-Playtests\`、`E:\UF-test-appdata\gui-screenshots\` 中其余截图均为旧/重复运行产物（部分与 main `first-playable-gui` 哈希一致），不提交；`E:\UF-Playtests\788f2b1` 的 55 MB Windows ZIP 属构建产物，不提交。
+- **本地运行目录**：`../UF-checks/`、`../UF-Playtests/`、`../UF-test-appdata/gui-screenshots/` 中其余截图均为旧/重复运行产物（部分与 main `first-playable-gui` 哈希一致），不提交；`../UF-Playtests/788f2b1` 的 55 MB Windows ZIP 属构建产物，不提交。
 
 ## 6. 未解决的冲突与风险
 
@@ -143,7 +144,7 @@
 2. **PR #92 与 main 电网评估器重叠**（主要未决技术冲突）：两套 `power_grid.gd`/测试来源不同；main 已含 #96/#110 的更严格校验，不能同时合入。需决定关闭 #92 并移植其独有 driver/测试，或让 #92 仅保留独立测试且去掉旧版核心文件改动。
 3. **7 个已集成但仍 OPEN 的 PR**（#94/#96/#97/#101/#102/#107/#108）：分支 head 较旧、落后 main 147–161 个提交；误合会回退大量新功能/引入回归。建议维护者确认后关闭（本次未关闭任何 PR）。
 4. **PR #100 需 rebase**：基于旧寻路实现（+1/-158），与 main 新的字符串 key 寻路差异较大；直接合入会冲突或行为退化，须重跑 benchmark/导航测试。
-5. **旧 worktree 补丁与 main 冲突**：`E:\UF-playable-industrial-survival` 的 12 文件修改回退了 main 的新功能与安全校验，**禁止应用**；仅作补丁存档。
+5. **旧 worktree 补丁与 main 冲突**：`../UF-playable-industrial-survival` 的 12 文件修改回退了 main 的新功能与安全校验，**禁止应用**；仅作补丁存档。
 6. **美术方向冲突**：2026-12-06 角色/物品候选与 main 已采用的 #104 手绘风格不是同一套；16 格设施图标板与现行图集也未对齐。未确认前均不得进入 `godot/assets` 或常规包。
 7. **本地 main ref 滞后**：仅本地 `main` 停在 `d614729`（落后 161），`origin/main` 已是最新 `6b5c12d`；不影响 GitHub main。
 
