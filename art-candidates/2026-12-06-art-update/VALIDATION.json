@@ -1,0 +1,26 @@
+{
+  "colonist_sheet": {
+    "size": [
+      256,
+      64
+    ],
+    "alpha": [
+      0,
+      255
+    ],
+    "frames": 4
+  },
+  "item_icons": {
+    "size": [
+      192,
+      64
+    ],
+    "alpha": [
+      0,
+      255
+    ],
+    "cells": 3
+  },
+  "runtime_import_test": "not run (requires local Godot 4.7.2)",
+  "runtime_integration": "not performed; package only"
+}

@@ -1,0 +1,59 @@
+{
+  "pack": "Unbroken Frontier Art Update 2026-12-06",
+  "direction": "Hand-painted/detailed 2D; orthogonal top-down; existing 16px world grid; no isometric projection.",
+  "status": "art source update; not yet wired into runtime scripts or gameplay scenes",
+  "assets": [
+    {
+      "path": "characters/colonist_sheet_4x.png",
+      "format": "PNG RGBA",
+      "sheet_px": [
+        256,
+        64
+      ],
+      "frame_px": [
+        64,
+        64
+      ],
+      "frames": 4,
+      "frame_order": [
+        "idle",
+        "walk_a",
+        "walk_b",
+        "work"
+      ],
+      "world_display_px": [
+        16,
+        16
+      ],
+      "note": "Four frames share a common baseline; scale 0.25 for one 16px world tile. Sprite uses a warm orange tunic to preserve the selected-colonist identity colour."
+    },
+    {
+      "path": "items/item_icons_4x.png",
+      "format": "PNG RGBA",
+      "sheet_px": [
+        192,
+        64
+      ],
+      "cell_px": [
+        64,
+        64
+      ],
+      "cell_order": [
+        "wood.log",
+        "plant.material",
+        "food.berry"
+      ],
+      "world_display_px": [
+        16,
+        16
+      ],
+      "note": "Four-times source artwork. ItemView should draw each cell inside the existing 12x12 content area. food.berry is staged for the already confirmed MVP-04A food item and is not enabled until its item type exists in runtime."
+    }
+  ],
+  "constraints": [
+    "No gameplay IDs, costs, counts, building states or UI text are baked into pixels.",
+    "Do not alter terrain atlas, building sprite files, world coordinates, fog rules, save data or gameplay behaviour as part of art-only import.",
+    "Keep plant.material non-edible; food.berry is a distinct item identity.",
+    "wood_wall and wood_door remain the only registered structure art beyond research_bench; candidate buildings stay disabled."
+  ]
+}
