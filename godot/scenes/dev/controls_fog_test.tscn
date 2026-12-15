@@ -1,0 +1,80 @@
+[gd_scene load_steps=17 format=3 uid="uid://ufcontrolsfog01"]
+
+[ext_resource type="Script" path="res://scripts/dev/colony_exploration.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scripts/world/chunk_view.gd" id="2_view"]
+[ext_resource type="Script" path="res://scripts/world/chunk_streamer.gd" id="3_stream"]
+[ext_resource type="Script" path="res://scripts/dev/colonist.gd" id="4_colonist"]
+[ext_resource type="Script" path="res://scripts/ui/player_hud.gd" id="5_hud"]
+[ext_resource type="Script" path="res://scripts/world/ore_view.gd" id="7_ore"]
+[ext_resource type="Script" path="res://scripts/world/plant_view.gd" id="8_plant"]
+[ext_resource type="Script" path="res://scripts/world/tree_view.gd" id="12_tree"]
+[ext_resource type="Script" path="res://scripts/world/item_view.gd" id="13_item"]
+[ext_resource type="Script" path="res://scripts/world/building_view.gd" id="11_building"]
+[ext_resource type="Script" path="res://scripts/world/fauna_view.gd" id="14_fauna"]
+[ext_resource type="Script" path="res://addons/maaacks_game_template/base/nodes/utilities/pause_menu_controller.gd" id="9_pause_controller"]
+[ext_resource type="PackedScene" path="res://scenes/windows/pause_menu.tscn" id="10_pause_menu"]
+[ext_resource type="Texture2D" path="res://assets/art/colonists/frontier_worker.png" id="15_worker"]
+[ext_resource type="Script" path="res://scripts/world/colony_light.gd" id="16_light"]
+[ext_resource type="Script" path="res://scripts/dev/controls_fog_driver.gd" id="17_driver"]
+
+[node name="ColonyWorld" type="Node2D"]
+script = ExtResource("1_ctrl")
+autoload_save_if_exists = false
+new_game_jobs = Array[String](["construction", "hauling", "production", "foraging", "chopping", "mining"])
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(8, 8)
+current = true
+
+[node name="TileMapLayer" type="TileMapLayer" parent="."]
+script = ExtResource("2_view")
+painted_ground = true
+
+[node name="OreLayer" type="TileMapLayer" parent="."]
+script = ExtResource("7_ore")
+painted_ore = true
+
+[node name="PlantLayer" type="TileMapLayer" parent="."]
+script = ExtResource("8_plant")
+painted_plants = true
+
+[node name="TreeLayer" type="TileMapLayer" parent="."]
+script = ExtResource("12_tree")
+painted_trees = true
+
+[node name="FaunaLayer" type="TileMapLayer" parent="."]
+script = ExtResource("14_fauna")
+
+[node name="ItemLayer" type="Node2D" parent="."]
+script = ExtResource("13_item")
+
+[node name="BuildingLayer" type="Node2D" parent="."]
+script = ExtResource("11_building")
+
+[node name="ChunkStreamer" type="Node" parent="."]
+script = ExtResource("3_stream")
+
+[node name="Colonists" type="Node2D" parent="."]
+
+[node name="Colonist0" type="Node2D" parent="Colonists"]
+position = Vector2(24, 24)
+script = ExtResource("4_colonist")
+worker_atlas = ExtResource("15_worker")
+
+[node name="Colonist1" type="Node2D" parent="Colonists"]
+position = Vector2(136, 72)
+script = ExtResource("4_colonist")
+worker_atlas = ExtResource("15_worker")
+
+[node name="ColonyLight" type="Node" parent="."]
+script = ExtResource("16_light")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("5_hud")
+
+[node name="PauseMenuController" type="Node" parent="."]
+script = ExtResource("9_pause_controller")
+pause_menu_packed = ExtResource("10_pause_menu")
+
+[node name="ControlsFogDriver" type="Node" parent="."]
+script = ExtResource("17_driver")

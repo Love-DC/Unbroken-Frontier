@@ -72,6 +72,8 @@ const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 @export var new_game_jobs: Array[String] = []
 
 var fog: Object = null
+var _fog_sweep_timer: float = 0.0
+var _fog_disabled_requested: bool = false
 var _view: Object = null
 var _ore_view: Object = null
 var _plant_view: Object = null
@@ -97,6 +99,37 @@ var _colonists: Array = []
 ## the colonist that receives direct orders; `_inspect_target` is only what the
 ## player is looking at and never changes world state.
 var _selected: Object = null
+## Multi-selection: every currently selected colonist, in selection order.
+## `_selected` stays the primary actor for single-actor panels and is always
+## one of these (or null when nothing is selected).
+var _selection: Array = []
+## Ctrl+1..9 saved groups: slot -> Array[String] stable ids.
+var _group_bindings: Dictionary = {}
+## Shift+right-click order queues: colonist id -> Array[Dictionary].
+var _order_queues: Dictionary = {}
+## Runtime label for the current exploration order, cleared when it finishes.
+var _explore_targets: Dictionary = {}
+## Ordered destination per colonist id (not the next path tile): lets the
+## selection overlay keep an accurate marker while the colonist walks.
+var _order_destinations: Dictionary = {}
+## Previous busy state per colonist, used to report finished orders.
+var _order_was_busy: Dictionary = {}
+const ORDER_QUEUE_MAX: int = 12
+const SELECTION_DRAG_THRESHOLD: float = 6.0
+const FORMATION_OFFSETS: Array[Vector2i] = [
+	Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1),
+	Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2),
+	Vector2i(2, 1), Vector2i(-2, 1), Vector2i(2, -1), Vector2i(-2, -1),
+	Vector2i(1, 2), Vector2i(-1, 2), Vector2i(1, -2), Vector2i(-1, -2),
+]
+var _box_pressing: bool = false
+var _box_dragging: bool = false
+var _box_start: Vector2 = Vector2.ZERO
+var _box_current: Vector2 = Vector2.ZERO
+var _selection_layer: CanvasLayer = null
+var _selection_overlay: Control = null
+
 var _inspect_target: Dictionary = {}
 var _context_target: Dictionary = {}
 var _hud: Object = null
@@ -335,6 +368,8 @@ func _ready() -> void:
 			# name so a length change here can never shift the parsed number.
 			var raw_scale: String = arg.trim_prefix("--uf-sim-scale=")
 			simulation_scale = clampf(float(raw_scale), 0.01, 100000.0)
+		elif arg == "--uf-no-fog":
+			_fog_disabled_requested = true
 
 	_view = get_node_or_null("TileMapLayer")
 	_ore_view = get_node_or_null("OreLayer")
@@ -355,6 +390,8 @@ func _ready() -> void:
 				_colonists.append(child)
 
 	fog = FogControllerScript.new()
+	if _fog_disabled_requested:
+		fog.call("set_enabled", false)
 	fog.set_circle_radius(vision_radius)
 	fog.configure(_view, _streamer)
 	fog.set_colonists(_colonists)
@@ -389,6 +426,15 @@ func _ready() -> void:
 	for colonist in _colonists:
 		if colonist.has_signal("work_cycle_finished"):
 			colonist.work_cycle_finished.connect(_on_work_cycle_finished)
+
+	# Screen-space multi-select overlay on its own layer below the HUD.
+	_selection_layer = CanvasLayer.new()
+	_selection_layer.name = "SelectionLayer"
+	_selection_layer.layer = 9
+	add_child(_selection_layer)
+	_selection_overlay = (load("res://scripts/ui/selection_overlay.gd") as Script).new() as Control
+	_selection_layer.add_child(_selection_overlay)
+	_selection_overlay.set("controller", self)
 
 	if not _colonists.is_empty():
 		select_colonist(0)
@@ -653,7 +699,14 @@ func _process(delta: float) -> void:
 	# never unloads a chunk a colonist is still using.
 	_sync_simulation_pins()
 	if fog != null:
-		fog.call("refresh_visible")
+		# Vision only changes when a colonist crosses a tile boundary. Refresh
+		# on that event, and force a slower sweep (4 Hz) so ore, plants and
+		# herds inside the current vision keep updating their remembered view.
+		_fog_sweep_timer += delta
+		var force_sweep: bool = _fog_sweep_timer >= 0.25
+		if force_sweep:
+			_fog_sweep_timer = 0.0
+		fog.call("refresh_visible", force_sweep)
 	_frontier_view.queue_redraw()
 	# Cheap identity hand-off: the view redraws only when its signature changes,
 	# so slot switches and loads need no extra plumbing.
@@ -694,6 +747,9 @@ func _advance_simulation(delta: float) -> void:
 		return
 	var sim_delta: float = float(simulation_clock.call(
 		"advance", delta * simulation_scale * _player_simulation_speed))
+	if sim_delta > 0.0:
+		_interrupt_manual_orders_for_needs()
+		_advance_order_queues()
 	for colonist in _colonists:
 		if colonist != null and colonist.has_method("simulate"):
 			if sim_delta > 0.0 and colonist.work_kind == "emergency_forage" \
@@ -3903,6 +3959,26 @@ func _unhandled_input(event: InputEvent) -> void:
 		# template pause menu never sees it.
 		if _handle_architect_key(kb):
 			return
+		# F8 toggles the optional no-fog presentation mode at runtime; the same
+		# switch is available as --uf-no-fog for a whole session.
+		if kb.keycode == KEY_F8 and not kb.ctrl_pressed and not kb.alt_pressed:
+			set_fog_enabled(not fog_enabled())
+			get_viewport().set_input_as_handled()
+			return
+		# Ctrl+1..9 saves the current selection as a group; 1..9 recalls a saved
+		# group. A digit with no saved group keeps its legacy work-priority
+		# meaning below, so existing single-colonist muscle memory still works.
+		var group_slot: int = _group_digit_index(kb)
+		if group_slot >= 1 and group_slot <= 9:
+			if kb.ctrl_pressed and not kb.alt_pressed:
+				save_selection_group(group_slot)
+				get_viewport().set_input_as_handled()
+				return
+			if not kb.ctrl_pressed and not kb.shift_pressed and not kb.alt_pressed \
+					and _group_bindings.has(group_slot):
+				recall_selection_group(group_slot)
+				get_viewport().set_input_as_handled()
+				return
 		if kb.keycode == KEY_ESCAPE and _combat_pending != "":
 			cancel_combat_position()
 			get_viewport().set_input_as_handled()
@@ -3976,6 +4052,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				show_toast(tr("Blueprints placed: %d; skipped: %d") % [int(batch.get("placed", 0)), int(batch.get("skipped", 0))])
 				return
 		if not mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_LEFT and _box_pressing:
+				_end_left_press(mb.position, mb.shift_pressed)
+				return
 			return
 		# Placing owns both buttons: left places the blueprint the preview shows,
 		# right backs out to the menu. Neither may fall through to colonist
@@ -3997,15 +4076,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		# the pixel it was delivered at, which also keeps synthetic events in tests
 		# equivalent to real ones.
 		if mb.button_index == MOUSE_BUTTON_LEFT:
-			inspect_at_screen(mb.position)
+			_begin_left_press(mb.position, mb.shift_pressed)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			_right_click_at_screen(mb.position)
+			_box_pressing = false
+			_box_dragging = false
+			_right_click_at_screen(mb.position, mb.shift_pressed)
 		return
-	if event is InputEventMouseMotion and _camera_dragging and _camera != null:
-		# `relative` is in screen pixels; divide by the zoom scale to get world
-		# units. Dragging right moves the world right, so the camera goes left.
-		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		pan_camera(-(mm.relative / _camera.zoom))
+	if event is InputEventMouseMotion:
+		var motion: InputEventMouseMotion = event as InputEventMouseMotion
+		if _box_pressing:
+			_update_left_drag(motion.position)
+			return
+		if _camera_dragging and _camera != null:
+			# `relative` is in screen pixels; divide by the zoom scale to get world
+			# units. Dragging right moves the world right, so the camera goes left.
+			pan_camera(-(motion.relative / _camera.zoom))
 
 
 ## Keyboard ownership for the build session. Returns true when the key was
@@ -4056,6 +4141,17 @@ func _architect_digit_index(event: InputEventKey) -> int:
 	return digit - 1 if digit >= 1 and digit <= 9 else -1
 
 
+## 1..9 on the top row or numeric keypad, independent of the work-priority
+## mapping (which only uses 0..4 and is checked after group bindings).
+func _group_digit_index(event: InputEventKey) -> int:
+	var code: int = event.keycode
+	if code >= KEY_1 and code <= KEY_9:
+		return code - KEY_1 + 1
+	if code >= KEY_KP_1 and code <= KEY_KP_9:
+		return code - KEY_KP_1 + 1
+	return -1
+
+
 ## WASD / arrows move the camera only, on the real frame delta. This never writes
 ## a colonist position or a command, so camera control cannot control units.
 ## Diagonals are normalized: holding W+D covers the same distance as W alone.
@@ -4098,26 +4194,189 @@ func select_colonist_nearest(world_pos: Vector2) -> int:
 ## Shared by real right-click input and automated tests. Direct move now goes
 ## through the shared A* service; an unreachable or blocked goal is refused
 ## with a readable `last_navigation_result` instead of walking through it.
+## Multi-selection: every selected colonist receives the order, spread over
+## distinct formation cells around the clicked target.
 func command_selected_move(world_pos: Vector2) -> bool:
-	if _selected == null:
+	var list: Array = selected_colonists()
+	if list.is_empty():
 		return false
-	var start_tile: Vector2i = (_selected as Object).call("world_tile")
+	var any_moved: bool = false
+	var used_offsets: Dictionary = {}
+	for i in list.size():
+		var colonist: Object = list[i] as Object
+		var moved: bool = false
+		# Try the colonist's formation slot first, then any other free slot so a
+		# lake or wall under one slot never drops that colonist from the order.
+		var order: Array[int] = [i]
+		for k in FORMATION_OFFSETS.size():
+			if k != i:
+				order.append(k)
+		for off_index in order:
+			var off: Vector2i = FORMATION_OFFSETS[off_index % FORMATION_OFFSETS.size()]
+			if used_offsets.has(off):
+				continue
+			var target: Vector2 = world_pos + Vector2(off) * float(ChunkCoordsScript.TILE_SIZE)
+			var res: Dictionary = command_colonist_move(colonist, target, true)
+			if bool(res.get("ok", false)):
+				used_offsets[off] = true
+				moved = true
+				break
+		if moved:
+			any_moved = true
+	if any_moved and list.size() > 1:
+		show_toast(tr("Move order issued: %d colonists") % list.size())
+	if any_moved:
+		# Update the order/queue readout in the same frame the click lands, so
+		# the player never sees "Idle" for a whole HUD refresh interval.
+		_refresh_hud_now()
+	return any_moved
+
+
+## Move one specific colonist. Returns {"ok": bool, "error": String}.
+## With `fallback_near`, an unwalkable/unreachable goal falls back to a nearby
+## legal tile (used by explored-area and formation orders); exact visible
+## clicks keep the strict refusal tests expect.
+func command_colonist_move(colonist: Object, world_pos: Vector2, fallback_near: bool = false) -> Dictionary:
+	if colonist == null or not is_instance_valid(colonist):
+		return {"ok": false, "error": "no colonist selected"}
+	var id: String = str(colonist.get("stable_id"))
+	var start_tile: Vector2i = colonist.call("world_tile")
 	var goal_tile: Vector2i = ExplorationScript.world_pos_to_tile(world_pos)
 	var result: Dictionary = find_path(start_tile, goal_tile, MOVE_PATH_BUDGET)
-	if not bool(result.get("ok", false)):
-		return false
-	# The player's order wins: free the reservation before the walk starts so the
-	# scheduler cannot re-claim this target while the manual command runs.
-	_detach_auto(_selected, "manual move")
+	var final_pos: Vector2 = world_pos
+	var final_tile: Vector2i = goal_tile
+	if not bool(result.get("ok", false)) and fallback_near:
+		# Try the 8 neighbours, then a wider ring, keeping the closest to the
+		# requested point. Never reveals hidden contents, only legality.
+		var best: Dictionary = {}
+		for radius in [1, 2, 3]:
+			for oy in range(-radius, radius + 1):
+				for ox in range(-radius, radius + 1):
+					if maxi(absi(ox), absi(oy)) != radius:
+						continue
+					var cand: Vector2i = goal_tile + Vector2i(ox, oy)
+					var r2: Dictionary = find_path(start_tile, cand, MOVE_PATH_BUDGET)
+					if bool(r2.get("ok", false)):
+						best = {"tile": cand, "result": r2}
+						break
+				if not best.is_empty():
+					break
+			if not best.is_empty():
+				break
+		if best.is_empty():
+			return {"ok": false, "error": "There is no route to that target"}
+		final_tile = best["tile"] as Vector2i
+		result = best["result"] as Dictionary
+		final_pos = ExplorationScript.tile_center_world(final_tile)
+	elif not bool(result.get("ok", false)):
+		return {"ok": false, "error": "There is no route to that target"}
+	# The player's order wins: free the reservation before the walk starts so
+	# the scheduler cannot re-claim this target while the order runs.
+	_detach_auto(colonist, "manual move")
 	# A move also ends whatever manual work target this colonist was holding, so
 	# the ore tile or tech becomes available to the scheduler again.
-	_release_manual(str((_selected as Object).get("stable_id")))
-	var moved: bool = bool((_selected as Object).call("command_path", result.get("path", []),
-		world_pos, goal_tile, MOVE_PATH_BUDGET))
+	_release_manual(id)
+	_explore_targets.erase(id)
+	var moved: bool = bool(colonist.call("command_path", result.get("path", []),
+		final_pos, final_tile, MOVE_PATH_BUDGET))
 	if moved:
-		_combat_orders.erase(str((_selected as Object).get("stable_id")))
+		_combat_orders.erase(id)
+		_order_destinations[id] = {"pos": final_pos, "kind": "move"}
 		_record_player_action("move")
-	return moved
+	return {"ok": moved, "error": "" if moved else "path was refused"}
+
+
+## Explored-but-currently-hidden area: the player knows the terrain is there and
+## may order a move to that tile. Type information is never read from the live
+## world for a hidden tile; the pathfinder only answers whether a route exists.
+func command_selected_move_explored(tile: Vector2i) -> bool:
+	var list: Array = selected_colonists()
+	if list.is_empty():
+		show_toast(PlayerTextScript.feedback("no colonist selected"))
+		return false
+	var any: bool = false
+	for i in list.size():
+		var off: Vector2i = FORMATION_OFFSETS[i % FORMATION_OFFSETS.size()]
+		var target_tile: Vector2i = tile + off
+		var ok: bool = false
+		for attempt in 4:
+			var res: Dictionary = command_colonist_move(list[i] as Object,
+				ExplorationScript.tile_center_world(target_tile), true)
+			if bool(res.get("ok", false)):
+				ok = true
+				break
+			target_tile = tile + FORMATION_OFFSETS[(i + attempt + 1) % FORMATION_OFFSETS.size()]
+		if ok:
+			any = true
+	if any:
+		show_toast(tr("Move order to explored area issued"))
+		_refresh_hud_now()
+	return any
+
+
+## Unexplored area: issue a move/explore order toward the clicked tile without
+## exposing what is there. The colonist walks toward it and reveals terrain only
+## through its own vision as it arrives. If the exact tile is water or
+## unreachable, the nearest reachable tile along the direction is used; the
+## failure reason is never surfaced as terrain detail.
+func command_selected_explore(target_tile: Vector2i) -> bool:
+	var list: Array = selected_colonists()
+	if list.is_empty():
+		show_toast(PlayerTextScript.feedback("no colonist selected"))
+		return false
+	var any: bool = false
+	for i in list.size():
+		var c: Object = list[i] as Object
+		var off: Vector2i = FORMATION_OFFSETS[i % FORMATION_OFFSETS.size()]
+		if str(command_colonist_explore(c, target_tile + off).get("error", "")) == "":
+			any = true
+	if any:
+		show_toast(tr("Exploration order issued: %d colonists") % selected_colonists().size())
+		_record_player_action("explore")
+		_refresh_hud_now()
+	return any
+
+
+func command_colonist_explore(colonist: Object, target_tile: Vector2i) -> Dictionary:
+	if colonist == null or not is_instance_valid(colonist):
+		return {"ok": false, "error": "no colonist selected"}
+	var id: String = str(colonist.get("stable_id"))
+	var start_tile: Vector2i = colonist.call("world_tile")
+	var chosen: Dictionary = {}
+	# 1) Exact target if a route exists.
+	var direct: Dictionary = find_path(start_tile, target_tile, MOVE_PATH_BUDGET)
+	if bool(direct.get("ok", false)):
+		chosen = {"path": direct.get("path", []), "tile": target_tile, "final": ExplorationScript.tile_center_world(target_tile)}
+	else:
+		# 2) Walk toward the clicked direction and stop at the furthest reachable
+		# tile before the obstacle. Sampling tiles on the line back toward the
+		# colonist keeps the order pointing the right way.
+		for step in range(1, 33):
+			var t: float = float(step) / 32.0
+			var cand: Vector2i = Vector2i(
+				int(round(float(target_tile.x) + (float(start_tile.x) - float(target_tile.x)) * t)),
+				int(round(float(target_tile.y) + (float(start_tile.y) - float(target_tile.y)) * t)))
+			if cand == start_tile:
+				break
+			var r: Dictionary = find_path(start_tile, cand, MOVE_PATH_BUDGET)
+			if bool(r.get("ok", false)):
+				chosen = {"path": r.get("path", []), "tile": cand, "final": ExplorationScript.tile_center_world(cand)}
+				break
+	if chosen.is_empty():
+		_note(id, "cannot find a route toward the unexplored area")
+		return {"ok": false, "error": "no route toward target"}
+	_detach_auto(colonist, "explore order")
+	_release_manual(id)
+	_explore_targets[id] = target_tile
+	var ok: bool = bool(colonist.call("command_path", chosen["path"], chosen["final"], chosen["tile"], MOVE_PATH_BUDGET))
+	if ok:
+		_combat_orders.erase(id)
+		_record_player_action("explore")
+		_order_destinations[id] = {"pos": chosen["final"], "kind": "explore"}
+		_note(id, "Exploring toward %d,%d" % [target_tile.x, target_tile.y])
+	else:
+		_explore_targets.erase(id)
+	return {"ok": ok, "error": "" if ok else "path was refused"}
 
 
 ## --- MVP-02B: surface ore commands -----------------------------------------
@@ -4158,21 +4417,34 @@ func mine_approach_tile(ore_tile: Vector2i, from_pos: Vector2) -> Vector2i:
 
 
 func command_selected_mine(ore_tile: Vector2i) -> bool:
-	if _selected == null or not is_mineable_ore(ore_tile):
+	var list: Array = selected_colonists()
+	if list.is_empty():
 		return false
-	var from_tile: Vector2i = (_selected as Object).call("world_tile")
+	var any: bool = false
+	for c in list:
+		if command_colonist_mine(c as Object, ore_tile):
+			any = true
+	return any
+
+
+func command_colonist_mine(colonist: Object, ore_tile: Vector2i) -> bool:
+	if colonist == null or not is_instance_valid(colonist) or not is_mineable_ore(ore_tile):
+		return false
+	var from_tile: Vector2i = colonist.call("world_tile")
 	var plan: Dictionary = _plan_adjacent(from_tile, ore_tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
 		return false
 	var approach: Vector2i = plan.get("goal", ore_tile)
-	var colonist_id: String = str((_selected as Object).get("stable_id"))
-	_detach_auto(_selected, "manual mining")
-	# Manual work reserves the target exactly like automatic work does, so a
+	var colonist_id: String = str(colonist.get("stable_id"))
+	_detach_auto(colonist, "manual mining")
+	_explore_targets.erase(colonist_id)
+	_order_destinations.erase(colonist_id)
+	# Manual work reserves the target exactly like automatic work, so a
 	# second colonist cannot be dispatched onto the same ore tile.
 	if not _claim_manual(colonist_id, "mine:%d,%d" % [ore_tile.x, ore_tile.y]):
 		_note(colonist_id, "target already ordered by another colonist")
 		return false
-	if not bool((_selected as Object).call("command_work_path", plan.get("path", []),
+	if not bool(colonist.call("command_work_path", plan.get("path", []),
 			ExplorationScript.tile_center_world(approach), approach, "mine", ore_tile, "", "",
 			MOVE_PATH_BUDGET, "manual")):
 		_release_manual(colonist_id)
@@ -4181,9 +4453,6 @@ func command_selected_mine(ore_tile: Vector2i) -> bool:
 	return true
 
 
-## Returns "mine", "pickup", "move" or "none" so the test driver can assert the
-## branch. Ore wins over a pile on the same cell: mining is the action that
-## produced that pile, and it is the one the player is aiming at.
 func command_selected_at(world_pos: Vector2) -> String:
 	if _selected == null:
 		show_toast(PlayerTextScript.feedback("no colonist selected"))
@@ -4510,9 +4779,9 @@ func _ground_item_counts(tile: Vector2i, wanted: Array) -> Array:
 
 ## Left click: set the inspect target. Only clicking a colonist also changes the
 ## command actor; inspecting a building, pile or tile leaves that actor alone.
-func inspect_at_screen(screen_pos: Vector2) -> Dictionary:
+func inspect_at_screen(screen_pos: Vector2, select_actor: bool = true) -> Dictionary:
 	var hit: Dictionary = world_hit_at_screen(screen_pos)
-	if str(hit.get("kind", "")) == "colonist" and int(hit.get("index", -1)) >= 0:
+	if select_actor and str(hit.get("kind", "")) == "colonist" and int(hit.get("index", -1)) >= 0:
 		select_colonist(int(hit["index"]))
 	hit["actor_id"] = selected_colonist_id()
 	# Store identity only. inspect_target() rebuilds the live projection from
@@ -4566,11 +4835,28 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var notes: Array = []
 	var tile: Vector2i = target.get("tile", Vector2i.ZERO)
 	var kind: String = str(target.get("kind", "tile"))
-	if not bool(target.get("visible", false)):
-		return {"target": target.duplicate(true), "actions": actions,
-			"notes": ["out of sight"]}
-
 	var actor_id: String = selected_colonist_id()
+	if not bool(target.get("visible", false)):
+		# Three fog states, three contracts:
+		#   EXPLORED  -> remembered terrain only (no live objects/resources are
+		#                read here); position orders are allowed.
+		#   UNEXPLORED-> no local detail at all; only a directional exploration
+		#                order is offered.
+		var hidden_state: int = tile_state(tile) if fog != null else ExplorationScript.UNEXPLORED
+		if hidden_state == ExplorationScript.EXPLORED:
+			if actor_id != "":
+				actions.append({"id": "move_to_tile", "label": "Move here (explored)", "tile": tile})
+			else:
+				notes.append("no colonist selected")
+			notes.append("Explored area: current contents hidden")
+		else:
+			if actor_id != "":
+				actions.append({"id": "explore_to_tile", "label": "Explore toward here", "tile": tile})
+			else:
+				notes.append("no colonist selected")
+			notes.append("Unexplored area: no details")
+		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
+
 	if kind == "monster":
 		var id: String = str(target.get("id", ""))
 		var monster: Dictionary = colony.call("monster_record", id) if colony != null else {}
@@ -4670,7 +4956,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	return context_actions_for_target(hit)
 
 
-func _right_click_at_screen(screen_pos: Vector2) -> void:
+func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 	if _combat_pending != "":
 		var target_tile: Vector2i = ExplorationScript.world_pos_to_tile(screen_to_world(screen_pos))
 		if tile_state(target_tile) == ExplorationScript.VISIBLE:
@@ -4681,16 +4967,222 @@ func _right_click_at_screen(screen_pos: Vector2) -> void:
 		else:
 			show_toast(tr("Choose visible ground"))
 		return
+	var world: Vector2 = screen_to_world(screen_pos)
+	var tile: Vector2i = ExplorationScript.world_pos_to_tile(world)
+	var state: int = tile_state(tile) if fog != null else ExplorationScript.VISIBLE
+	# Shift+right-click queues a chained order for every selected colonist
+	# without interrupting what they are doing now.
+	if shift and not selected_colonists().is_empty():
+		_issue_shift_queued_order(screen_pos)
+		return
 	var payload: Dictionary = context_actions_at_screen(screen_pos)
 	var target: Dictionary = payload.get("target", {}) as Dictionary
-	# Open ground keeps the old one-click move. A fogged cell never receives an
-	# order, because its content is not known to the colony.
-	if str(target.get("kind", "")) == "tile" and bool(target.get("visible", false)) \
-			and bool(target.get("walkable", false)) and (payload.get("actions", []) as Array).is_empty():
-		command_selected_move(screen_to_world(screen_pos))
-		return
+	var kind: String = str(target.get("kind", "tile"))
+	var actions: Array = payload.get("actions", []) as Array
+	if kind == "tile":
+		# Visible open ground keeps the one-click move; explored ground accepts a
+		# position order (hidden contents stay hidden); unexplored ground gets a
+		# direction/exploration order without leaking terrain, resources or foes.
+		if state == ExplorationScript.VISIBLE and bool(target.get("walkable", false)) and actions.is_empty():
+			if not command_selected_move(world):
+				show_toast(PlayerTextScript.feedback("There is no route to that target"))
+			return
+		if state == ExplorationScript.EXPLORED:
+			command_selected_move_explored(tile)
+			return
+		if state == ExplorationScript.UNEXPLORED:
+			command_selected_explore(tile)
+			return
 	if _hud != null and _hud.has_method("open_context_menu"):
 		_hud.call("open_context_menu", payload, screen_pos)
+
+
+## Shift+right-click: append a basic contextual order to every selected
+## colonist's queue. Visible ore/items become work orders; hidden and open tiles
+## become movement/exploration orders that respect the fog rules.
+func _issue_shift_queued_order(screen_pos: Vector2) -> bool:
+	var world: Vector2 = screen_to_world(screen_pos)
+	var tile: Vector2i = ExplorationScript.world_pos_to_tile(world)
+	var state: int = tile_state(tile) if fog != null else ExplorationScript.VISIBLE
+	var order: Dictionary = {}
+	if state == ExplorationScript.VISIBLE:
+		if is_mineable_ore(tile):
+			order = {"kind": "mine", "tile": tile}
+		elif has_ground_items(tile):
+			order = {"kind": "pickup", "tile": tile}
+		else:
+			order = {"kind": "move", "tile": tile, "world_pos": ExplorationScript.tile_center_world(tile), "explore": false}
+	elif state == ExplorationScript.EXPLORED:
+		order = {"kind": "move", "tile": tile, "world_pos": ExplorationScript.tile_center_world(tile), "explore": false, "explored": true}
+	else:
+		order = {"kind": "explore", "tile": tile, "world_pos": ExplorationScript.tile_center_world(tile), "explore": true}
+	var count: int = _enqueue_selected_order(order)
+	if count > 0:
+		show_toast(tr("Queued %s for %d colonists") % [_order_label(order), count])
+		_refresh_hud_now()
+	else:
+		show_toast(tr("Order queue is full"))
+	return count > 0
+
+
+func _enqueue_selected_order(order: Dictionary) -> int:
+	var added: int = 0
+	for c in selected_colonists():
+		var id: String = str((c as Object).get("stable_id"))
+		var q: Array = _order_queues.get(id, []) as Array
+		if q.size() >= ORDER_QUEUE_MAX:
+			_note(id, "Order queue is full")
+			continue
+		q.append(order.duplicate(true))
+		_order_queues[id] = q
+		added += 1
+	if added > 0:
+		# Idle colonists start immediately; busy ones keep their current order.
+		_advance_order_queues()
+	return added
+
+
+func queued_order_count(colonist_id: String) -> int:
+	return (_order_queues.get(colonist_id, []) as Array).size()
+
+
+func _order_label(order: Dictionary) -> String:
+	var kind: String = str(order.get("kind", "move"))
+	var tile: Vector2i = order.get("tile", Vector2i.ZERO)
+	var verb: String = "Move"
+	match kind:
+		"explore":
+			verb = "Explore"
+		"mine":
+			verb = "Mine"
+		"pickup":
+			verb = "Pick up"
+	return "%s (%d,%d)" % [verb, tile.x, tile.y]
+
+
+## Execute or enqueue status projection for the HUD. Purely read-only.
+func order_status_for(colonist_id: String) -> Dictionary:
+	var c: Object = _valid_colonist(colonist_id)
+	var queued: Array = []
+	for order_v in (_order_queues.get(colonist_id, []) as Array):
+		queued.append(_order_label(order_v as Dictionary))
+	var current: String = ""
+	if c != null:
+		var has_work: bool = bool(c.get("has_work_target"))
+		var has_move: bool = bool(c.get("has_move_target"))
+		if has_work:
+			var prefix: String = "Order: " if str(c.get("work_source")) == "manual" else "Auto: "
+			current = prefix + str(c.get("work_kind"))
+		elif has_move:
+			current = "Exploring" if _explore_targets.has(colonist_id) else "Moving"
+		elif bool(c.get("is_resting")):
+			current = "Resting"
+		elif queued.is_empty():
+			var group_count: int = 0
+			for slot_v in _group_bindings.keys():
+				if (_group_bindings[slot_v] as Array).has(colonist_id):
+					group_count += 1
+			if group_count > 0:
+				current = "Idle"
+	return {"current": current, "queued": queued, "queued_count": queued.size(),
+		"note": str(c.get("auto_note")) if c != null else ""}
+
+
+func _advance_order_queues() -> void:
+	if _order_queues.is_empty() and _explore_targets.is_empty() and _order_destinations.is_empty():
+		return
+	# Drop destination markers as soon as the walk is over.
+	for dest_id_v in _order_destinations.keys().duplicate():
+		var dest_c: Object = _valid_colonist(str(dest_id_v))
+		if dest_c == null or not bool(dest_c.get("has_move_target")):
+			_order_destinations.erase(dest_id_v)
+	# Clear the exploration label once the walk is over.
+	for id_v in _explore_targets.keys().duplicate():
+		var c: Object = _valid_colonist(str(id_v))
+		if c == null or not bool(c.get("has_move_target")):
+			_explore_targets.erase(id_v)
+			if c != null and is_instance_valid(c) and str(c.get("work_kind")) == "":
+				_note(str(id_v), "Explore order reached")
+	for id_v in _order_queues.keys().duplicate():
+		var id: String = str(id_v)
+		var q: Array = (_order_queues[id] as Array)
+		if q.is_empty():
+			_order_queues.erase(id)
+			continue
+		var colonist: Object = _valid_colonist(id)
+		if colonist == null:
+			_order_queues.erase(id)
+			continue
+		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
+			continue
+		# Skip queue advancement while the colonist must satisfy a need first.
+		if colony != null and colony.has_method("should_seek_food") \
+				and bool(colony.call("should_seek_food", id)):
+			continue
+		var next_order: Dictionary = q.pop_front() as Dictionary
+		if q.is_empty():
+			_order_queues.erase(id)
+		_execute_queued_order(colonist, next_order)
+
+
+func _execute_queued_order(colonist: Object, order: Dictionary) -> void:
+	var id: String = str(colonist.get("stable_id"))
+	var kind: String = str(order.get("kind", "move"))
+	var tile: Vector2i = order.get("tile", Vector2i.ZERO)
+	var ok: bool = false
+	match kind:
+		"mine":
+			ok = command_colonist_mine(colonist, tile)
+		"pickup":
+			ok = bool(command_colonist_pickup(colonist, tile).get("ok", false))
+		"explore":
+			ok = bool(command_colonist_explore(colonist, tile).get("ok", false))
+		_:
+			var pos: Vector2 = order.get("world_pos", ExplorationScript.tile_center_world(tile)) as Vector2
+			ok = bool(command_colonist_move(colonist, pos, true).get("ok", false))
+	if not ok:
+		_note(id, "Queued order failed: " + _order_label(order))
+
+
+## Hunger interrupts a player-issued walk/explore order (never an automatic eat
+## or forage assignment). The reason is recorded on the colonist so the HUD
+## shows why the order stopped; remaining queued orders resume after eating.
+func _interrupt_manual_orders_for_needs() -> void:
+	if colony == null or not colony.has_method("should_seek_food"):
+		return
+	for colonist_v in _colonists:
+		var c: Object = colonist_v as Object
+		if c == null or not is_instance_valid(c):
+			continue
+		var id: String = str(c.get("stable_id"))
+		if colony.has_method("is_alive") and not bool(colony.call("is_alive", id)):
+			continue
+		if not bool(colony.call("should_seek_food", id)):
+			_hunger_interrupted.erase(id)
+			continue
+		if _hunger_interrupted.has(id):
+			continue
+		var has_work: bool = bool(c.get("has_work_target"))
+		var has_move: bool = bool(c.get("has_move_target"))
+		var source: String = str(c.get("work_source"))
+		var kind: String = str(c.get("work_kind"))
+		if kind in ["eat", "forage", "emergency_forage"]:
+			continue
+		var player_walk: bool = has_move and not has_work and source != "rest_travel"
+		var player_work: bool = has_work and source == "manual"
+		if not player_walk and not player_work:
+			continue
+		_detach_auto(c, "hungry")
+		_release_manual(id)
+		_explore_targets.erase(id)
+		_order_destinations.erase(id)
+		c.call("stop")
+		_hunger_interrupted[id] = true
+		_note(id, "Order interrupted: hungry, seeking food")
+		show_toast(tr("%s stopped to eat") % id)
+
+
+var _hunger_interrupted: Dictionary = {}
 
 
 ## Execute through the same controller methods the old hotkeys and right-click
@@ -4713,9 +5205,17 @@ func execute_context_action(action_id: String) -> Dictionary:
 	var error: String = ""
 	match action_id:
 		"move_to_tile":
-			ok = command_selected_move(ExplorationScript.tile_center_world(chosen.get("tile", Vector2i.ZERO)))
+			var move_tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
+			if fog != null and tile_state(move_tile) != ExplorationScript.VISIBLE:
+				ok = command_selected_move_explored(move_tile)
+			else:
+				ok = command_selected_move(ExplorationScript.tile_center_world(move_tile))
 			if not ok:
 				error = "There is no route to that target"
+		"explore_to_tile":
+			ok = command_selected_explore(chosen.get("tile", Vector2i.ZERO))
+			if not ok:
+				error = "There is no route toward that direction"
 		"sow_berry":
 			var result: Dictionary = command_selected_sow(chosen.get("tile", Vector2i.ZERO))
 			ok = bool(result.get("ok", false))
@@ -5624,11 +6124,266 @@ func colonist_ids() -> Array:
 func select_colonist(index: int) -> void:
 	if index < 0 or index >= _colonists.size():
 		return
-	if _selected != null:
-		(_selected as Object).call("set_selected", false)
-	_selected = _colonists[index]
-	(_selected as Object).call("set_selected", true)
+	_set_selection([_colonists[index]], _colonists[index] as Object)
 	_record_player_action("select")
+
+
+## Replace the whole selection, keeping `primary` as the command actor shown in
+## the single-colonist card.
+func _set_selection(objects: Array, primary: Object) -> void:
+	_selection.clear()
+	for item in objects:
+		var c: Object = item as Object
+		if c == null or not is_instance_valid(c) or _selection.has(c):
+			continue
+		if not _colonists.has(c):
+			continue
+		_selection.append(c)
+	if primary != null and is_instance_valid(primary) and _selection.has(primary):
+		_selected = primary
+	elif not _selection.is_empty():
+		_selected = _selection[_selection.size() - 1] as Object
+	else:
+		_selected = null
+	for colonist in _colonists:
+		var obj: Object = colonist as Object
+		if obj != null and is_instance_valid(obj):
+			obj.call("set_selected", _selection.has(obj))
+	if _hud != null and _hud.has_method("refresh_now"):
+		_hud.call("refresh_now")
+
+
+func selected_colonists() -> Array:
+	var out: Array = []
+	for c in _selection:
+		if c != null and is_instance_valid(c) and _colonists.has(c):
+			out.append(c)
+	if out.is_empty() and _selected != null and is_instance_valid(_selected) and _colonists.has(_selected):
+		out.append(_selected)
+	return out
+
+
+func selected_colonist_ids() -> Array:
+	var out: Array = []
+	for c in selected_colonists():
+		out.append(str((c as Object).get("stable_id")))
+	return out
+
+
+func selection_count() -> int:
+	return selected_colonists().size()
+
+
+## Shift+left click on a colonist: add it, or remove it when already selected.
+func toggle_colonist_selection(index: int) -> bool:
+	if index < 0 or index >= _colonists.size():
+		return false
+	var chosen: Object = _colonists[index] as Object
+	var next: Array = selected_colonists()
+	if next.has(chosen):
+		next.erase(chosen)
+		_set_selection(next, next[next.size() - 1] as Object if not next.is_empty() else null)
+		_record_player_action("deselect")
+		return false
+	next.append(chosen)
+	_set_selection(next, chosen)
+	_record_player_action("select")
+	return true
+
+
+# --- multi-select groups (Ctrl+1..9 save, 1..9 recall) ----------------------
+
+func _valid_colonist(id: String) -> Object:
+	for colonist in _colonists:
+		var c: Object = colonist as Object
+		if c != null and is_instance_valid(c) and str(c.get("stable_id")) == id:
+			return c
+	return null
+
+
+func save_selection_group(slot: int) -> bool:
+	if slot < 1 or slot > 9:
+		return false
+	var ids: Array = selected_colonist_ids()
+	if ids.is_empty():
+		show_toast(tr("Select colonists first to form a group"))
+		return false
+	_group_bindings[slot] = ids
+	show_toast(tr("Group %d saved: %d colonists") % [slot, ids.size()])
+	_refresh_hud_now()
+	return true
+
+
+func recall_selection_group(slot: int) -> bool:
+	if slot < 1 or slot > 9 or not _group_bindings.has(slot):
+		return false
+	var objects: Array = []
+	for id_v in (_group_bindings[slot] as Array):
+		var c: Object = _valid_colonist(str(id_v))
+		if c != null:
+			objects.append(c)
+	if objects.is_empty():
+		show_toast(tr("Group %d has no living colonists") % slot)
+		return false
+	_set_selection(objects, objects[objects.size() - 1] as Object)
+	show_toast(tr("Group %d selected: %d colonists") % [slot, objects.size()])
+	_record_player_action("select")
+	return true
+
+
+func group_bindings_report() -> Dictionary:
+	var out: Dictionary = {}
+	for k in _group_bindings.keys():
+		out[int(k)] = (_group_bindings[k] as Array).duplicate()
+	return out
+
+
+func _refresh_hud_now() -> void:
+	if _hud != null and _hud.has_method("refresh_now"):
+		_hud.call("refresh_now")
+
+
+## World -> viewport pixel for overlays and tests. Uses the live canvas
+## transform, which already includes the camera position and zoom.
+func world_to_screen(world_pos: Vector2) -> Vector2:
+	var viewport: Viewport = get_viewport()
+	if viewport == null:
+		return world_pos
+	return viewport.get_canvas_transform() * world_pos
+
+
+func colonist_screen_position(colonist_id: String) -> Variant:
+	var c: Object = _valid_colonist(colonist_id)
+	if c == null:
+		return null
+	return world_to_screen((c as Node2D).global_position)
+
+
+## ---- Drag box selection ----------------------------------------------------
+
+func _begin_left_press(screen_pos: Vector2, shift: bool) -> void:
+	var hit: Dictionary = world_hit_at_screen(screen_pos)
+	if str(hit.get("kind", "")) == "colonist" and int(hit.get("index", -1)) >= 0:
+		_box_pressing = false
+		if shift:
+			toggle_colonist_selection(int(hit["index"]))
+			inspect_at_screen(screen_pos, false)
+		else:
+			inspect_at_screen(screen_pos, true)
+		return
+	# Empty ground / object: a click inspects on release; a drag box-selects.
+	_box_pressing = true
+	_box_dragging = false
+	_box_start = screen_pos
+	_box_current = screen_pos
+
+
+func _update_left_drag(screen_pos: Vector2) -> void:
+	if not _box_pressing:
+		return
+	_box_current = screen_pos
+	if not _box_dragging and _box_start.distance_to(screen_pos) >= SELECTION_DRAG_THRESHOLD:
+		_box_dragging = true
+		# A drag is a selection gesture, never a tile inspection/command.
+		_record_player_action("box_select")
+
+
+func _end_left_press(screen_pos: Vector2, shift: bool) -> void:
+	if not _box_pressing:
+		return
+	_box_current = screen_pos
+	var was_drag: bool = _box_dragging
+	_box_pressing = false
+	_box_dragging = false
+	if was_drag:
+		var rect: Rect2 = Rect2(_box_start, _box_current - _box_start).abs()
+		select_colonists_in_screen_rect(rect, "add" if shift else "replace")
+		return
+	# Plain click on empty ground: inspect it. The current selection is kept so
+	# inspecting a building, pile or tile never silently disarms the next order;
+	# a drag box is the explicit way to replace the selection.
+	inspect_at_screen(screen_pos, false)
+
+
+## Select every colonist whose sprite anchor lies inside the screen rectangle
+## (edges inclusive). Mode: replace / add / toggle.
+func select_colonists_in_screen_rect(rect: Rect2, mode: String = "replace") -> int:
+	var hits: Array = []
+	for colonist in _colonists:
+		var c: Object = colonist as Object
+		if c == null or not is_instance_valid(c):
+			continue
+		var screen: Vector2 = world_to_screen((c as Node2D).global_position)
+		# Sprite is 16x18 px around the anchor; pad slightly so dragging a tight
+		# box around a standing colonist still catches it at any zoom.
+		if rect.grow(4.0).has_point(screen):
+			hits.append(c)
+	var next: Array = selected_colonists() if mode != "replace" else []
+	if mode == "toggle":
+		for c in hits:
+			if next.has(c):
+				next.erase(c)
+			else:
+				next.append(c)
+	else:
+		for c in hits:
+			if not next.has(c):
+				next.append(c)
+	var primary: Object = hits[hits.size() - 1] as Object if not hits.is_empty() else (next[next.size() - 1] as Object if not next.is_empty() else null)
+	_set_selection(next, primary)
+	if mode == "replace" or not hits.is_empty():
+		show_toast(tr("Selected %d colonists") % selected_colonists().size())
+	if not hits.is_empty():
+		_record_player_action("box_select")
+	return hits.size()
+
+
+## Destinations of the selected colonists' current and queued orders, for the
+## screen-space overlay markers. Read-only projection: only positions the
+## player already ordered are returned, never hidden world contents.
+func order_marker_points() -> Array:
+	var out: Array = []
+	for c_v in selected_colonists():
+		var c: Object = c_v as Object
+		var id: String = str(c.get("stable_id"))
+		if _order_destinations.has(id) and bool(c.get("has_move_target")):
+			var dest: Dictionary = _order_destinations[id] as Dictionary
+			out.append({"pos": dest.get("pos", Vector2.ZERO), "kind": str(dest.get("kind", "move")), "queued": false})
+		for order_v in (_order_queues.get(id, []) as Array):
+			var order: Dictionary = order_v as Dictionary
+			var t: Vector2i = order.get("tile", Vector2i.ZERO)
+			out.append({"pos": ExplorationScript.tile_center_world(t), "kind": str(order.get("kind", "move")), "queued": true})
+	return out
+
+
+func selection_overlay_signature(drag_active: bool, drag_start: Vector2, drag_current: Vector2) -> String:
+	var ids: Array = selected_colonist_ids()
+	var parts: Array[String] = []
+	for id_v in ids:
+		var screen: Variant = colonist_screen_position(str(id_v))
+		if screen is Vector2:
+			var v: Vector2 = screen as Vector2
+			parts.append("%s@%d,%d" % [str(id_v), int(v.x), int(v.y)])
+	return "%s|%d|%d,%d,%d,%d|%s" % [str(drag_active), ids.size(), int(drag_start.x), int(drag_start.y),
+		int(drag_current.x), int(drag_current.y), ",".join(parts)]
+
+
+func fog_enabled() -> bool:
+	return fog != null and bool(fog.call("fog_enabled"))
+
+
+func set_fog_enabled(enabled: bool) -> void:
+	if fog == null:
+		return
+	fog.call("set_enabled", enabled)
+	_last_fog_refresh_all()
+	show_toast(tr("Fog of war: On") if enabled else tr("Fog of war: Off"))
+	_refresh_hud_now()
+
+
+func _last_fog_refresh_all() -> void:
+	if _streamer != null and _streamer.has_method("get_debug_stats"):
+		pass
 
 
 func get_fog_stats() -> Dictionary:
@@ -6629,11 +7384,25 @@ func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 
 
 func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
-	if _selected == null:
+	var list: Array = selected_colonists()
+	if list.is_empty():
+		return {"ok": false, "error": "no colonist selected"}
+	var first: Dictionary = {"ok": false, "error": "no reachable colonist"}
+	for c in list:
+		var r: Dictionary = command_colonist_pickup(c as Object, world_tile)
+		if bool(r.get("ok", false)):
+			first = r
+			break
+		if str(first.get("error", "")) == "no reachable colonist":
+			first = r
+	return first
+
+
+func command_colonist_pickup(colonist: Object, world_tile: Vector2i) -> Dictionary:
+	if colonist == null or not is_instance_valid(colonist):
 		return {"ok": false, "error": "no colonist selected"}
 	if not has_ground_items(world_tile):
 		return {"ok": false, "error": "no visible ground items on this tile"}
-	var colonist: Object = _selected as Object
 	var colonist_id: String = str(colonist.get("stable_id"))
 	var from_tile: Vector2i = colonist.call("world_tile")
 	# Standing on the stack is the natural target; a stack on an unwalkable cell
@@ -6646,6 +7415,8 @@ func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
 		return {"ok": false, "error": "no path to the item stack"}
 	var goal: Vector2i = plan.get("goal", world_tile)
 	_detach_auto(colonist, "manual pickup")
+	_explore_targets.erase(colonist_id)
+	_order_destinations.erase(colonist_id)
 	if not _claim_manual(colonist_id, "pickup:%d,%d" % [world_tile.x, world_tile.y]):
 		_note(colonist_id, "target already ordered by another colonist")
 		return {"ok": false, "error": "another colonist already claimed this stack"}

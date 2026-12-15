@@ -450,3 +450,26 @@ Reinforced Storehouse,Reinforced Storehouse,强化材料库,強化材料庫,Entr
 iron ingot,iron ingot,铁锭,鐵錠,lingot de fer
 Smelt 1 iron ingot,Smelt 1 iron ingot,冶炼1个铁锭,冶煉1個鐵錠,Fondre 1 lingot de fer
 Smelt 4 iron ingots,Smelt 4 iron ingots,冶炼4个铁锭,冶煉4個鐵錠,Fondre 4 lingots de fer
+Drag select   Shift+click   Ctrl+1-9 group   F8 fog   F1 help,Drag select   Shift+click   Ctrl+1-9 group   F8 fog   F1 help,拖拽框选   Shift+点击   Ctrl+1-9 编组   F8 迷雾   F1 帮助,拖曳框選   Shift+點擊   Ctrl+1-9 編組   F8 迷霧   F1 說明,Drag select   Shift+click   Ctrl+1-9 group   F8 fog   F1 help
+Move here (explored),Move here (explored),移动到此（已探索）,移動到此（已探索）,Move here (explored)
+Explore toward here,Explore toward here,向此处探索,向此處探索,Explore toward here
+Explored area: current contents hidden,Explored area: current contents hidden,已探索区域：当前内容不可见,已探索區域：目前內容不可見,Explored area: current contents hidden
+Unexplored area: no details,Unexplored area: no details,未探索区域：不显示细节,未探索區域：不顯示細節,Unexplored area: no details
+Select colonists first to form a group,Select colonists first to form a group,请先选择殖民者再编组,請先選擇殖民者再編組,Select colonists first to form a group
+Group %d saved: %d colonists,Group %d saved: %d colonists,编组 %d 已保存：%d 名殖民者,編組 %d 已儲存：%d 名殖民者,Group %d saved: %d colonists
+Group %d has no living colonists,Group %d has no living colonists,编组 %d 中没有存活的殖民者,編組 %d 中沒有存活的殖民者,Group %d has no living colonists
+Group %d selected: %d colonists,Group %d selected: %d colonists,已调用编组 %d：%d 名殖民者,已呼叫編組 %d：%d 名殖民者,Group %d selected: %d colonists
+Selected %d colonists,Selected %d colonists,已选择 %d 名殖民者,已選擇 %d 名殖民者,Selected %d colonists
+Move order issued: %d colonists,Move order issued: %d colonists,已下达移动指令：%d 名殖民者,已下達移動指令：%d 名殖民者,Move order issued: %d colonists
+Move order to explored area issued,Move order to explored area issued,已下达前往已探索区域的移动指令,已下達前往已探索區域的移動指令,Move order to explored area issued
+Exploration order issued: %d colonists,Exploration order issued: %d colonists,已下达探索指令：%d 名殖民者,已下達探索指令：%d 名殖民者,Exploration order issued: %d colonists
+Queued %s for %d colonists,Queued %s for %d colonists,已为 %2$d 名殖民者排队：%1$s,已為 %2$d 名殖民者排隊：%1$s,Queued %s for %d colonists
+Order queue is full,Order queue is full,指令队列已满,指令佇列已滿,Order queue is full
+%s stopped to eat,%s stopped to eat,%s 因饥饿中断并前往进食,%s 因飢餓中斷並前往進食,%s stopped to eat
+Fog of war: On,Fog of war: On,战争迷雾：开启,戰爭迷霧：開啟,Fog of war: On
+Fog of war: Off,Fog of war: Off,战争迷雾：关闭,戰爭迷霧：關閉,Fog of war: Off
+"Selected: %d colonists (drag box, Shift+click, Ctrl+1-9 groups)","Selected: %d colonists (drag box, Shift+click, Ctrl+1-9 groups)",已选中 %d 名殖民者（拖拽框选、Shift+点击、Ctrl+1-9 编组）,已選取 %d 名殖民者（拖曳框選、Shift+點擊、Ctrl+1-9 編組）,"Selected: %d colonists (drag box, Shift+click, Ctrl+1-9 groups)"
+Order status: %s,Order status: %s,指令状态：%s,指令狀態：%s,Order status: %s
+Queued orders (%d): %s,Queued orders (%d): %s,排队指令（%d）：%s,排隊指令（%d）：%s,Queued orders (%d): %s
+Groups: %s,Groups: %s,所属编组：%s,所屬編組：%s,Groups: %s
+Status: %s,Status: %s,状态：%s,狀態：%s,Status: %s
