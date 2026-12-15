@@ -229,6 +229,14 @@ func erase_chunk(data: Object) -> int:
 	return (_set_ops + _erased_ops) - before
 
 
+## Drop remembered piles as well as live ore before a different slot paints.
+func reset_view() -> void:
+	_erased_ops += _drawn.size()
+	clear()
+	_drawn.clear()
+	_active_data.clear()
+
+
 ## Read-only inspection used by regression tests: what is actually painted.
 func rendered_ore_atlas(world_tile: Vector2i) -> int:
 	var coords: Vector2i = get_cell_atlas_coords(world_tile)

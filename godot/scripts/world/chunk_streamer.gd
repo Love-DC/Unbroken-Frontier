@@ -327,6 +327,13 @@ func rebind_disk_provider(provider: Object) -> Dictionary:
 				previous.call("save_modified_chunk", active_data)
 				preserved += 1
 
+	# An erase waiting in _ops is no longer in _active. Dropping it without
+	# resetting the renderers leaves the old slot visible indefinitely. Reset
+	# only on session replacement, after staging dirty chunks in the old slot.
+	for layer in [_view, _ore_view, _plant_view, _tree_view, _fauna_view]:
+		if layer != null and layer.has_method("reset_view"):
+			layer.call("reset_view")
+
 	var dropped_ops: int = _ops.size()
 	var dropped_cached: int = _cached.size()
 	_ops.clear()
