@@ -3,10 +3,9 @@ extends RefCounted
 
 ## SDD-02 Phase 1: the smallest stable item-type registry.
 ##
-## IDs are storage identifiers, never display names. Only the three types that
-## this phase actually produces are registered; `plant.material` is a generic
-## harvest product and does NOT declare the plant edible, fuel or a building
-## material. Adding a fourth type is a schema decision, not a display tweak.
+## IDs are storage identifiers, never display names. The definition table is
+## the authority for registered IDs and their existing localization keys.
+## `plant.material` remains a generic, inedible harvest product.
 ##
 ## The stack limit is centralised here so every producer uses the same number.
 
@@ -29,6 +28,17 @@ const ID_FOOD_MEAL: String = "food.meal"
 ## Nothing consumes planks yet -- that is a later slice of Issue #55.
 const ID_WOOD_PLANK: String = "wood.plank"
 
+## The values are translation keys, not translated text or save identifiers.
+const _DISPLAY_KEYS: Dictionary = {
+	ID_IRON_ORE: "iron ore",
+	ID_COPPER_ORE: "copper ore",
+	ID_PLANT_MATERIAL: "plant fibre",
+	ID_WOOD_LOG: "wood",
+	ID_FOOD_BERRY: "berries",
+	ID_FOOD_MEAL: "meal",
+	ID_WOOD_PLANK: "plank",
+}
+
 const MAX_STACK_COUNT: int = 255
 
 ## Prototype carry capacity per colonist (Issue #30). One active cargo stack per
@@ -48,9 +58,19 @@ const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 static func is_valid_id(item_type_id: Variant) -> bool:
 	if not (item_type_id is String):
 		return false
-	return item_type_id == ID_IRON_ORE or item_type_id == ID_COPPER_ORE \
-		or item_type_id == ID_PLANT_MATERIAL or item_type_id == ID_WOOD_LOG \
-		or item_type_id == ID_FOOD_BERRY or item_type_id == ID_WOOD_PLANK or item_type_id == ID_FOOD_MEAL
+	return _DISPLAY_KEYS.has(item_type_id)
+
+
+## Stable ordering; the returned array is independent of the definition table.
+static func all_ids() -> Array:
+	var ids: Array = _DISPLAY_KEYS.keys()
+	ids.sort()
+	return ids
+
+
+## Keep the old UI fallback for an unknown identifier.
+static func display_key(item_type_id: String) -> String:
+	return str(_DISPLAY_KEYS.get(item_type_id, item_type_id))
 
 
 static func is_valid_count(count: Variant) -> bool:
