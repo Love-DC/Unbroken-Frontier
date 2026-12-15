@@ -116,6 +116,7 @@ func _dispatch() -> void:
 			await _run_broken_start()
 		"registry":
 			_run_registry_checks()
+			await _wait_frames(60)
 			_report["ok"] = _all_checks_ok()
 			_write_report(REPORT_PATH)
 			_print_summary("MVP02C_A")

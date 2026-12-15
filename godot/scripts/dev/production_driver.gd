@@ -1120,7 +1120,7 @@ func _run_industrial_materials() -> void:
 	# One ore is insufficient for a batch. No doomed fetch assignment
 	# should be emitted and the HUD must report waiting for input.
 	_check("industrial_partial_stock", bool((colony.call("add_storage", depot, ore, 1) as Dictionary).get("ok", false)))
-	_check("industrial_partial_order", bool((_controller.call("command_set_production", smelter, true, 2) as Dictionary).get("ok", false)))
+	_check("industrial_partial_order", bool((_controller.call("command_set_production", smelter, true, 1) as Dictionary).get("ok", false)))
 	_check("industrial_insufficient_stock_no_candidate", (_controller.call("_production_candidates", [CARRIER]) as Array).is_empty())
 	var report: Array = _controller.call("production_report")
 	_check("industrial_insufficient_stock_status", report.size() == 1 and str(report[0].get("status", "")) == "waiting for input")
@@ -1140,8 +1140,22 @@ func _run_industrial_materials() -> void:
 	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
 	var actions: Dictionary = _context_for_building(smelter)
 	_check("industrial_smelter_has_finite_order", _has_action(actions, "production_1"))
-	var order: Dictionary = _controller.call("command_set_production", smelter, true, 2)
+	# The player can order one or four units (or continuous production).
+	# Exercise two independent one-unit orders rather than inventing a limit.
+	var order: Dictionary = _controller.call("command_set_production", smelter, true, 1)
 	_check("industrial_smelter_order", bool(order.get("ok", false)), str(order))
+	if not bool(order.get("ok", false)):
+		return
+	var first: bool = await _wait_until(func() -> bool:
+		return int(_ground_total(ingot)) == 1 \
+			and not bool(colony.call("production_enabled", smelter)), 9000)
+	_check("industrial_first_batch_stops", first and int(_totals(ore)["total"]) == 2)
+	if not first:
+		return
+	order = _controller.call("command_set_production", smelter, true, 1)
+	_check("industrial_second_order", bool(order.get("ok", false)), str(order))
+	if not bool(order.get("ok", false)):
+		return
 	var made: bool = await _wait_until(func() -> bool:
 		return int(_ground_total(ingot)) == 2 \
 			and not bool(colony.call("production_enabled", smelter)), 9000)
