@@ -443,6 +443,7 @@ func _bind_architect() -> void:
 ## dev/test scenes default to "default"); `--uf-autoload-save` additionally
 ## reads the slot from disk at startup, which is the real game-start path.
 func _bind_session_visibility(session: Object) -> void:
+	fog.call("set_world_bounds", _session_extent(session))
 	Modules.bind_world(session.call("get_bound_rules"), fog, _streamer, vision_radius)
 
 
@@ -453,13 +454,45 @@ func _session_corruption_enabled(session: Object) -> bool:
 	return bool(rules.get("enabled", {}).get("uf.corruption", true))
 
 
+func _session_extent(session: Object) -> Object:
+	return session.call("world_extent_policy") if session != null and session.has_method("world_extent_policy") else null
+
+
+## Preserve the current actors, rather than silently teleporting to this
+## target. Cold starts use the real scene founders; same-process switches
+## check their live positions before touching any current state.
+func _finite_adoption_error(session: Object) -> String:
+	var bounds: Object = _session_extent(session)
+	if bounds == null:
+		return ""
+	for actor in _colonists:
+		var tile: Vector2i = actor.call("world_tile")
+		if not bounds.call("contains_tile", tile):
+			return "finite world cannot adopt colonist '%s' at %s outside world bounds" % [
+				str(actor.get("stable_id")), str(tile)]
+	if not bounds.call("contains_chunk", _camera_chunk()):
+		return "current camera is outside finite world bounds"
+	return ""
+
+
 func _rebind_session_chunks(session: Object) -> void:
+	var bounds: Object = _session_extent(session)
+	if walkability != null:
+		walkability.call("set_world_bounds", bounds)
 	if _streamer == null:
 		return
 	if _streamer.has_method("rebind_disk_provider"):
-		_streamer.call("rebind_disk_provider", session, _session_corruption_enabled(session))
+		_streamer.call("rebind_disk_provider", session, _session_corruption_enabled(session), bounds)
 	elif _streamer.has_method("set_disk_provider"):
 		_streamer.call("set_disk_provider", session)
+
+
+func _sync_finite_transition(previous: Object, target: Object) -> void:
+	if _session_extent(previous) == null and _session_extent(target) == null:
+		return
+	_sync_navigation_bindings()
+	if architect != null:
+		architect.call("set_colony", colony)
 
 
 func _exit_tree() -> void:
@@ -493,6 +526,10 @@ func _bind_initial_session() -> void:
 			_enter_load_failure(str(configured.get("error", "could not configure new world MODs")))
 			return
 	if not autoload_save:
+		var extent_error := _finite_adoption_error(_session)
+		if not extent_error.is_empty():
+			_enter_load_failure(extent_error)
+			return
 		_bind_session_visibility(_session)
 	colony = ColonyStateScript.new()
 	_prepare_colony_needs(colony)
@@ -503,6 +540,10 @@ func _bind_initial_session() -> void:
 		session_autoload_result = _session.call("load_world")
 		if not bool(session_autoload_result.get("ok", false)):
 			_enter_load_failure(str(session_autoload_result.get("error", "unknown error")))
+			return
+		var extent_error := _finite_adoption_error(_session)
+		if not extent_error.is_empty():
+			_enter_load_failure(extent_error)
 			return
 		# load_world() validates exploration before returning, but validation alone
 		# does not restore the live FogController. Apply the persisted memory before
@@ -720,7 +761,7 @@ func _process(delta: float) -> void:
 	# on pans first and switches follow off for that same frame.
 	_handle_camera_keys(delta)
 	if _camera_follow and _camera != null and _selected != null:
-		_camera.global_position = (_selected as Node2D).global_position
+		_set_camera_center((_selected as Node2D).global_position)
 
 
 ## One authoritative tick per frame: the clock decides the delta, then every
@@ -3919,7 +3960,7 @@ func debug_failures_for(key: String) -> int:
 func debug_move_camera(world_pos: Vector2) -> void:
 	_camera_follow = false
 	if _camera != null:
-		_camera.global_position = world_pos
+		_set_camera_center(world_pos)
 
 
 ## Test hook: zoom the playback camera so a single tile is legible in an
@@ -5451,7 +5492,7 @@ func _apply_industrial_cycle(worker: Node, tile: Vector2i) -> void:
 	if not _industrial_powered(id):
 		return
 	if str(worker.get("work_kind")) == "scan":
-		var row: Dictionary = colony.call("discover_underground", id)
+		var row: Dictionary = colony.call("discover_underground", id, _session_extent(_session))
 		if not row.is_empty():
 			var cell: Dictionary = row["cells"][0]
 			_underground_view.queue_redraw()
@@ -5927,6 +5968,14 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 	var colony_to_write: Object = colony if colony_data == null else (colony_data as Object)
 	var work_to_write: Object = work_settings if work_data == null else (work_data as Object)
 	var time_to_write: float = simulation_time() if world_time_value < 0.0 else world_time_value
+	if _session_extent(session) != null:
+		# Let the finite writer validate the whole collection atomically,
+		# rather than ignoring individual declined staging records.
+		var finite_chunks: Array = []
+		if _streamer != null and _streamer.has_method("collect_modified_chunks"):
+			finite_chunks = _streamer.call("collect_modified_chunks")
+		return bool(session.call("save_world", _camera_chunk(), time_to_write, {},
+			finite_chunks, exploration, colony_to_write, work_to_write))
 	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
 		_streamer.call("stage_modified_chunks")
 	var collected: Array = []
@@ -6057,11 +6106,24 @@ func save_slot(slot: String) -> bool:
 
 
 ## Cross-slot save: persist the current slot, adopt the target slot's own world,
-## then commit it. Any failure before the provider switch leaves the original
-## session and world untouched; a failure after it rolls the provider back.
+## then commit it. Source and target commits are not one disk transaction:
+## a target I/O failure can follow a successful source save. For finite
+## transitions, the live provider is not rebound until the target commits.
 func _switch_slot_and_save(slot: String) -> bool:
 	var previous_session: Object = _session
 	var previous_slot: String = _session_slot
+
+	var target: Object = WorldSaveScript.new(slot)
+	var tested_target: Dictionary = {}
+	# Read and validate the target scene before flushing or mutating the live slot.
+	if target.call("has_save_file"):
+		tested_target = target.call("load_world")
+		if not tested_target.get("ok", false):
+			_last_switch_error = str(tested_target.get("error", "target save could not be loaded"))
+			return false
+		_last_switch_error = _preflight_loaded_scene(target, tested_target)
+		if not _last_switch_error.is_empty():
+			return false
 
 	# 1) The current slot keeps its own edits: flush them to its own file first.
 	if not _commit_session(previous_session, _serialize_fog()):
@@ -6072,37 +6134,15 @@ func _switch_slot_and_save(slot: String) -> bool:
 
 	# 2) Target session: read the target slot from disk when it exists, otherwise
 	#    it is a fresh world with no chunks and no exploration.
-	var target: Object = WorldSaveScript.new(slot)
 	var target_exploration: Dictionary = {}
 	var target_colony: Object = ColonyStateScript.new()
 	var target_work: Object = WorkSettingsScript.new()
 	var target_time: float = 0.0
-	if bool(target.call("has_save_file")):
-		var loaded: Dictionary = target.call("load_world")
-		if not bool(loaded.get("ok", false)):
-			_last_switch_error = "target slot '%s' could not be loaded: %s" % [
-				slot, str(loaded.get("error", ""))
-			]
-			return false
-		var loaded_exploration: Variant = loaded.get("exploration", {})
-		if loaded_exploration is Dictionary:
-			target_exploration = loaded_exploration
-		var loaded_colony: Variant = loaded.get("colony_state", null)
-		if loaded_colony != null and loaded_colony is Object:
-			target_colony = loaded_colony
-		var target_needs_error: String = _prepare_colony_needs(target_colony)
-		if target_needs_error != "":
-			_last_switch_error = "target slot '%s' has invalid survival state: %s" % [slot, target_needs_error]
-			return false
-		var loaded_work: Variant = loaded.get("work_settings", null)
-		if loaded_work == null or not (loaded_work is Object) or not _prepare_work_settings(loaded_work):
-			_last_switch_error = "target slot '%s' has unreadable work settings" % slot
-			return false
-		target_work = loaded_work
-		target_time = _decode_world_time(loaded.get("world_time", 0.0))
-		if target_time < 0.0:
-			_last_switch_error = "target slot '%s' has an invalid world_time" % slot
-			return false
+	if not tested_target.is_empty():
+		target_exploration = tested_target.exploration
+		target_colony = tested_target.colony_state
+		target_work = tested_target.work_settings
+		target_time = _decode_world_time(tested_target.get("world_time", 0.0))
 	else:
 		# A slot with no file is a new world and starts the way a new world does:
 		# one editable identity shared by every colonist. Seeding it here is also
@@ -6114,31 +6154,46 @@ func _switch_slot_and_save(slot: String) -> bool:
 			_last_switch_error = "target slot '%s' could not prepare work settings" % slot
 			return false
 
-	# 3) Switch the provider before touching the new session. Nothing from the
-	#    previous slot is staged here: rebind either restores the target slot's
-	#    own modified chunks or regenerates clean ones.
-	_bind_session_visibility(target)
-	_rebind_session_chunks(target)
-	_session = target
-	_session_slot = slot
-
-	# 4) Commit the target slot with the target slot's own exploration and colony
-	#    data: the previous slot's buildings must never follow the switch.
-	if not _commit_session(target, target_exploration, target_colony, target_time, target_work):
-		_last_switch_error = "target slot '%s' could not be saved: %s" % [
-			slot, str(target.call("last_save_error"))
-		]
-		_session = previous_session
-		_session_slot = previous_slot
-		_bind_session_visibility(previous_session)
-		_rebind_session_chunks(previous_session)
-		return false
+	# 3) A finite transition writes the detached target state first. The
+	# source was already saved, but its active chunks and pins must survive
+	# a target I/O failure. Only the target's own decoded chunks are needed.
+	if _session_extent(previous_session) != null or _session_extent(target) != null:
+		var target_rules: Dictionary = target.call("get_bound_rules")
+		var previous_content := Modules.Active.swap(target_rules.get("content", {}))
+		var committed: bool = target.call("save_world", _camera_chunk(), target_time, {}, [],
+			target_exploration, target_colony, target_work)
+		Modules.Active.swap(previous_content)
+		if not committed:
+			_last_switch_error = "target slot '%s' could not be saved: %s" % [
+				slot, str(target.call("last_save_error"))
+			]
+			return false
+		_bind_session_visibility(target)
+		_rebind_session_chunks(target)
+		_session = target
+		_session_slot = slot
+	else:
+		# Leave legacy unbounded-to-unbounded switch semantics unchanged.
+		_bind_session_visibility(target)
+		_rebind_session_chunks(target)
+		_session = target
+		_session_slot = slot
+		if not _commit_session(target, target_exploration, target_colony, target_time, target_work):
+			_last_switch_error = "target slot '%s' could not be saved: %s" % [
+				slot, str(target.call("last_save_error"))
+			]
+			_session = previous_session
+			_session_slot = previous_slot
+			_bind_session_visibility(previous_session)
+			_rebind_session_chunks(previous_session)
+			return false
 
 	# 5) The in-memory fog, colony AND clock now belong to the target slot.
 	#    Only after the target file was verified do we adopt its time.
 	apply_exploration(target_exploration)
 	colony = target_colony
 	work_settings = target_work
+	_sync_finite_transition(previous_session, target)
 	# The reservations of the previous slot must not follow the switch.
 	_reset_runtime_work_state()
 	_apply_colony_actor_needs()
@@ -6148,6 +6203,31 @@ func _switch_slot_and_save(slot: String) -> bool:
 
 func last_switch_error() -> String:
 	return _last_switch_error
+
+
+## Scene checks only inspect live state and prepare the detached target ledgers.
+func _preflight_loaded_scene(session: Object, result: Dictionary) -> String:
+	var loaded_exploration: Variant = result.get("exploration", {})
+	var loaded_colony: Variant = result.get("colony_state", null)
+	var loaded_work: Variant = result.get("work_settings", null)
+	var restored_time: float = _decode_world_time(result.get("world_time", 0.0))
+	var scene_error := _finite_adoption_error(session)
+	if scene_error.is_empty():
+		if fog == null or fog.state == null or not (loaded_exploration is Dictionary):
+			scene_error = "validated exploration payload could not be applied after load_slot"
+		elif loaded_colony == null or not (loaded_colony is Object):
+			scene_error = "validated colony state was not returned by load_world"
+		else:
+			var holder_error: String = str(loaded_colony.call("validate_cargo_holders", _stable_ids()))
+			if holder_error != "":
+				scene_error = "colony cargo is invalid: " + holder_error
+			else:
+				scene_error = _prepare_colony_needs(loaded_colony)
+	if scene_error == "" and (loaded_work == null or not (loaded_work is Object) or not _prepare_work_settings(loaded_work)):
+		scene_error = "validated work settings could not be applied after load_slot"
+	if scene_error == "" and restored_time < 0.0:
+		scene_error = "save slot has an invalid world_time"
+	return scene_error
 
 
 ## Load `slot` from disk into a fresh session and adopt it.
@@ -6172,27 +6252,14 @@ func load_slot(slot: String) -> Dictionary:
 	var loaded_colony: Variant = result.get("colony_state", null)
 	var loaded_work: Variant = result.get("work_settings", null)
 	var restored_time: float = _decode_world_time(result.get("world_time", 0.0))
-	var scene_error := ""
-	if fog == null or fog.state == null or not (loaded_exploration is Dictionary):
-		scene_error = "validated exploration payload could not be applied after load_slot"
-	elif loaded_colony == null or not (loaded_colony is Object):
-		scene_error = "validated colony state was not returned by load_world"
-	else:
-		var holder_error: String = str(loaded_colony.call("validate_cargo_holders", _stable_ids()))
-		if holder_error != "":
-			scene_error = "colony cargo is invalid: " + holder_error
-		else:
-			scene_error = _prepare_colony_needs(loaded_colony)
-	if scene_error == "" and (loaded_work == null or not (loaded_work is Object) or not _prepare_work_settings(loaded_work)):
-		scene_error = "validated work settings could not be applied after load_slot"
-	if scene_error == "" and restored_time < 0.0:
-		scene_error = "save slot has an invalid world_time"
+	var scene_error := _preflight_loaded_scene(fresh, result)
 	if scene_error != "":
 		if _session == null:
 			_enter_load_failure(scene_error)
 		result["ok"] = false
 		result["error"] = scene_error
 		return result
+	var previous_session: Object = _session
 	_session = fresh
 	_session_slot = slot
 	_load_failed = false
@@ -6208,6 +6275,7 @@ func load_slot(slot: String) -> Dictionary:
 		return result
 	colony = loaded_colony
 	work_settings = loaded_work
+	_sync_finite_transition(previous_session, fresh)
 	_apply_saved_world_time(restored_time)
 	for colonist in _colonists:
 		(colonist as Object).call("stop")
@@ -6349,7 +6417,7 @@ func teleport_colonist(index: int, world_pos: Vector2) -> void:
 	# Issue #25: the camera only follows when follow was explicitly enabled; a
 	# test teleport must not drag the viewport around otherwise.
 	if _camera_follow and _camera != null and _selected == colonist:
-		_camera.global_position = world_pos
+		_set_camera_center(world_pos)
 
 
 ## Test helper: move a colonist *without* touching its current command. This is
@@ -6456,6 +6524,15 @@ func _world_map_open() -> bool:
 	return _hud != null and _hud.has_method("world_map_open") and bool(_hud.call("world_map_open"))
 
 
+## Keep the center inside the world; the viewport may still show the void
+## beyond its boundary. All pan/follow/zoom/visit inputs share this rule.
+func _set_camera_center(value: Vector2) -> void:
+	if _camera == null:
+		return
+	var bounds: Object = _session_extent(_session)
+	_camera.global_position = bounds.call("clamp_camera_center", value) if bounds != null else value
+
+
 func camera_position() -> Vector2:
 	return _camera.global_position if _camera != null else Vector2.ZERO
 
@@ -6475,7 +6552,7 @@ func camera_follow_enabled() -> bool:
 func set_camera_follow(value: bool) -> void:
 	_camera_follow = value
 	if value and _camera != null and _selected != null:
-		_camera.global_position = (_selected as Node2D).global_position
+		_set_camera_center((_selected as Node2D).global_position)
 
 
 func disable_camera_follow() -> void:
@@ -6487,7 +6564,7 @@ func disable_camera_follow() -> void:
 func pan_camera(world_delta: Vector2) -> void:
 	if _camera == null:
 		return
-	_camera.global_position += world_delta
+	_set_camera_center(_camera.global_position + world_delta)
 	disable_camera_follow()
 	if world_delta.length_squared() > 0.0001:
 		_record_player_action("move")
@@ -6500,7 +6577,7 @@ func pan_camera(world_delta: Vector2) -> void:
 func focus_selected() -> bool:
 	if _camera == null or _selected == null:
 		return false
-	_camera.global_position = (_selected as Node2D).global_position
+	_set_camera_center((_selected as Node2D).global_position)
 	disable_camera_follow()
 	return true
 
@@ -6528,7 +6605,7 @@ func zoom_camera(factor: float, screen_pos: Vector2) -> void:
 	var offset: Vector2 = (screen_pos - centre) / old_zoom
 	var world_under_cursor: Vector2 = _camera.global_position + offset
 	_camera.zoom = Vector2(new_zoom, new_zoom)
-	_camera.global_position = world_under_cursor - (screen_pos - centre) / new_zoom
+	_set_camera_center(world_under_cursor - (screen_pos - centre) / new_zoom)
 	disable_camera_follow()
 	_record_player_action("move")
 

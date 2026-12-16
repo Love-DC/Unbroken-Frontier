@@ -86,6 +86,32 @@ var _visible: Dictionary = {}
 # still the persisted cell record.
 var _ore_tiles: Dictionary = {}
 var _visibility_provider: Object = null
+const BoundsScript := preload("res://scripts/world/world_chunk_bounds.gd")
+var _world_bounds: BoundsScript.Finite = null
+
+
+## Policy is transient and owned by the active slot. Never crop persisted
+## observations here: a malformed bounded save must be refused, not cleaned.
+func set_world_bounds(bounds: BoundsScript.Finite) -> void:
+	_world_bounds = bounds
+
+
+func _allows_observation(tile: Vector2i) -> bool:
+	return _world_bounds == null or _world_bounds.contains_tile(tile)
+
+
+func _bounded_projection(keys: Array) -> Array:
+	if _world_bounds == null:
+		return keys
+	var kept: Array = []
+	for k in keys:
+		if not k is String:
+			continue
+		var tile := tile_from_key(k)
+		if key(tile) == k and _allows_observation(tile):
+			kept.append(k)
+	return kept
+
 
 
 ## Optional rule providers are injected by world setup. Core exploration memory
@@ -99,16 +125,16 @@ func _has_visibility_provider() -> bool:
 
 
 func _provider_includes(tile: Vector2i) -> bool:
-	return _has_visibility_provider() and _visibility_provider.has_method("includes") \
+	return _allows_observation(tile) and _has_visibility_provider() and _visibility_provider.has_method("includes") \
 		and bool(_visibility_provider.call("includes", tile))
 
 
 func can_observe(tile: Vector2i) -> bool:
-	return not _has_visibility_provider() or _provider_includes(tile)
+	return _allows_observation(tile) and (not _has_visibility_provider() or _provider_includes(tile))
 
 
 func has_observation(tile: Vector2i) -> bool:
-	return _cells.has(key(tile))
+	return _allows_observation(tile) and _cells.has(key(tile))
 
 
 static func key(tile: Vector2i) -> String:
@@ -219,6 +245,8 @@ static func decode_fauna(code: int) -> Dictionary:
 ## live code for a tile outside the vision radius.
 func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code: int = -1,
 		fauna_code: int = -1) -> void:
+	if not _allows_observation(tile):
+		return
 	var k: String = key(tile)
 	_visible[k] = true
 	var cell: Dictionary = (_cells.get(k, _empty_cell()) as Dictionary).duplicate()
@@ -242,7 +270,7 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code:
 
 
 func is_visible(tile: Vector2i) -> bool:
-	return _provider_includes(tile) if _has_visibility_provider() else _visible.has(key(tile))
+	return _provider_includes(tile) if _has_visibility_provider() else (_allows_observation(tile) and _visible.has(key(tile)))
 
 
 func is_explored(tile: Vector2i) -> bool:
@@ -250,10 +278,9 @@ func is_explored(tile: Vector2i) -> bool:
 
 
 func get_state(tile: Vector2i) -> int:
-	var k: String = key(tile)
 	if is_visible(tile):
 		return VISIBLE
-	if _cells.has(k):
+	if has_observation(tile):
 		return EXPLORED
 	return UNEXPLORED
 
@@ -263,7 +290,7 @@ func get_remembered_terrain(tile: Vector2i) -> int:
 		if _visibility_provider.has_method("terrain_at"):
 			return int(_visibility_provider.call("terrain_at", tile))
 		return -1
-	var cell: Variant = _cells.get(key(tile), null)
+	var cell: Variant = _cells.get(key(tile), null) if _allows_observation(tile) else null
 	if cell == null:
 		return -1
 	return int((cell as Dictionary).get("terrain", -1))
@@ -283,7 +310,7 @@ func get_remembered_ore(tile: Vector2i) -> Dictionary:
 					"ground_count": int(info.get("ground_count", 0)),
 				}
 		return {"ore_id": 0, "ore_remaining": 0, "ground_id": 0, "ground_count": 0}
-	var cell: Variant = _cells.get(key(tile), null)
+	var cell: Variant = _cells.get(key(tile), null) if _allows_observation(tile) else null
 	if cell == null:
 		return {"ore_id": 0, "ore_remaining": 0, "ground_id": 0, "ground_count": 0}
 	var d: Dictionary = cell as Dictionary
@@ -309,7 +336,7 @@ func get_remembered_plant(tile: Vector2i) -> Dictionary:
 			if code >= 0:
 				return decode_plant(code)
 		return {"known": false, "code": 0, "species": 0, "mature": false, "corrupted": false}
-	var cell: Variant = _cells.get(key(tile), null)
+	var cell: Variant = _cells.get(key(tile), null) if _allows_observation(tile) else null
 	if cell == null:
 		return {"known": false, "code": 0, "species": 0, "mature": false, "corrupted": false}
 	return decode_plant(int((cell as Dictionary).get("plant", 0)))
@@ -331,7 +358,7 @@ func get_remembered_fauna(tile: Vector2i) -> Dictionary:
 			if code >= 0:
 				return decode_fauna(code)
 		return {"known": false, "code": 0, "species": 0, "mature": false, "male": false}
-	var cell: Variant = _cells.get(key(tile), null)
+	var cell: Variant = _cells.get(key(tile), null) if _allows_observation(tile) else null
 	if cell == null:
 		return {"known": false, "code": 0, "species": 0, "mature": false, "male": false}
 	return decode_fauna(int((cell as Dictionary).get("fauna", 0)))
@@ -350,9 +377,15 @@ func remembered_fauna_cells() -> int:
 func remembered_ore_tiles() -> Array:
 	var keys: Array = _ore_tiles.keys()
 	if _has_visibility_provider() and _visibility_provider.has_method("ore_keys"):
-		var keys_v: Variant = _visibility_provider.call("ore_keys", _ore_tiles)
+		var evidence := _ore_tiles
+		if _world_bounds != null:
+			evidence = {}
+			for k in _bounded_projection(keys):
+				evidence[k] = _ore_tiles[k]
+		var keys_v: Variant = _visibility_provider.call("ore_keys", evidence)
 		if keys_v is Array:
 			keys = keys_v
+	keys = _bounded_projection(keys)
 	keys.sort_custom(func(a, b) -> bool:
 		var ta: Vector2i = tile_from_key(str(a))
 		var tb: Vector2i = tile_from_key(str(b))
@@ -366,7 +399,7 @@ func remembered_ore_tiles() -> Array:
 
 
 func remembered_ore_count() -> int:
-	if _has_visibility_provider() and _visibility_provider.has_method("ore_keys"):
+	if _world_bounds != null or (_has_visibility_provider() and _visibility_provider.has_method("ore_keys")):
 		return remembered_ore_tiles().size()
 	return _ore_tiles.size()
 
@@ -377,6 +410,8 @@ func cell_count() -> int:
 
 
 func visible_count() -> int:
+	if _world_bounds != null:
+		return visible_keys().size()
 	if _has_visibility_provider() and _visibility_provider.has_method("visible_count"):
 		return int(_visibility_provider.call("visible_count"))
 	return _visible.size()
@@ -386,15 +421,14 @@ func visible_keys() -> Array:
 	if _has_visibility_provider() and _visibility_provider.has_method("visible_keys"):
 		var keys_v: Variant = _visibility_provider.call("visible_keys")
 		if keys_v is Array:
-			var keys: Array = keys_v
-			return keys
-	return _visible.keys()
+			return _bounded_projection(keys_v)
+	return _bounded_projection(_visible.keys())
 
 
 func explored_keys() -> Array:
+	var known := _bounded_projection(_cells.keys())
 	if not _has_visibility_provider():
-		return _cells.keys()
-	var known := _cells.keys()
+		return known
 	for k in visible_keys():
 		if not _cells.has(k):
 			known.append(k)

@@ -25,7 +25,7 @@ func deposits() -> Array:
 		rows.append((_deposits[id] as Dictionary).duplicate(true))
 	return rows
 
-func discover(seed: int, scanner_id: String, origin: Vector2i) -> Dictionary:
+func discover(seed: int, scanner_id: String, origin: Vector2i, bounds: Object = null) -> Dictionary:
 	var index: int = next_index(scanner_id)
 	if not _valid_scanner_id(scanner_id) or index >= MAX_INDEX:
 		return {}
@@ -35,7 +35,8 @@ func discover(seed: int, scanner_id: String, origin: Vector2i) -> Dictionary:
 			continue
 		var collision: bool = false
 		for cell in row["cells"]:
-			if _occupied.has(Vector2i(int(cell["x"]), int(cell["y"]))):
+			var tile := Vector2i(int(cell["x"]), int(cell["y"]))
+			if _occupied.has(tile) or (bounds != null and not bounds.call("contains_tile", tile)):
 				collision = true
 				break
 		if collision:
