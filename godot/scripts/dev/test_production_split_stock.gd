@@ -6,7 +6,7 @@ extends SceneTree
 ##   export UF_PROD_SPLIT_PROFILE="$XDG_DATA_HOME/godot/app_userdata/Unbroken Frontier"
 ##   godot --headless --fixed-fps 30 --path godot --script res://scripts/dev/test_production_split_stock.gd
 ## Optional modes: -- --split-contention, -- --split-three-depots,
-## -- --split-fallback, or two launches
+## -- --split-fallback, -- --split-whole-blocked, -- --split-whole-open, -- --split-whole-fair, or two launches
 ## with -- --split-save then -- --split-restore in the same disposable profile.
 const ProductionScene := preload("res://scenes/dev/production_test.tscn")
 
@@ -45,6 +45,12 @@ class SplitDriver extends "res://scripts/dev/production_driver.gd":
 		var args := OS.get_cmdline_user_args()
 		if "--split-contention" in args:
 			await _verify_contention()
+		elif "--split-whole-blocked" in args:
+			await _verify_whole_or_fragments(true)
+		elif "--split-whole-fair" in args:
+			await _verify_whole_fair_setup()
+		elif "--split-whole-open" in args:
+			await _verify_whole_or_fragments(false)
 		elif "--split-three-depots" in args:
 			await _verify_three_depots()
 		elif "--split-fallback" in args:
@@ -342,4 +348,172 @@ class SplitDriver extends "res://scripts/dev/production_driver.gd":
 			return _count_all(colony, INGOT) == 1 and not colony.call("production_enabled", workshop), 2400)
 		_check("split_fresh_process_completes_exactly_once", recovered
 			and _count_all(colony, ORE) == 0 and _count_all(colony, INGOT) == 1)
+
+
+
+	func _verify_whole_or_fragments(block_whole: bool) -> void:
+		var f := await _prepare_split("uf_split_whole_alternative")
+		if f.is_empty():
+			return
+		var colony: Object = f.colony
+		var whole := _place_finished(BuildingTypesScript.TYPE_MINERAL_DEPOT, STORAGE_ORIGINS)
+		var seeded: bool = not whole.is_empty() and colony.call("add_storage", whole, ORE, 2).ok
+		_check("split_whole_extra_depot_has_complete_input", seeded and colony.call("storage_total_all", ORE) == 4)
+		if not seeded:
+			return
+		var depot_tile := _interact_tile(whole)
+		var blocked: Array = []
+		if block_whole:
+			for tile: Vector2i in _site_tiles(depot_tile):
+				if tile != depot_tile:
+					blocked.append(tile)
+			_block_site(blocked)
+		var actor := _controller.get_node("Colonists").get_child(0)
+		var from: Vector2i = actor.call("world_tile")
+		var navigation: Object = _controller.call("navigation_service")
+		var whole_path: Dictionary = navigation.call("find_path", from, depot_tile, 1024)
+		var routes_ok: bool = _controller.call("is_tile_walkable", depot_tile) and whole_path.ok != block_whole
+		for depot: String in f.depots:
+			var tile := _interact_tile(depot)
+			var first: Dictionary = navigation.call("find_path", from, tile, 1024)
+			var second: Dictionary = navigation.call("find_path", tile, _interact_tile(f.smelter), 1024)
+			routes_ok = routes_ok and first.ok and second.ok
+		_check("split_whole_real_path_fixture", routes_ok, "whole=" + str(whole_path.get("status", "")))
+		if not routes_ok:
+			_unblock_site(blocked)
+			return
+		var offers: Array = _controller.call("_production_candidates", [CARRIER])
+		var whole_first: bool = offers.size() == 1 and offers[0].storage == whole and offers[0].count == 2
+		_check("split_whole_candidate_stays_first", whole_first, str(offers))
+		if not whole_first:
+			_unblock_site(blocked)
+			return
+		if block_whole:
+			var worker_budget: Dictionary = _controller.call("_probe_candidate", actor, offers[0], {"calls": 0, "limit": 12}, 2)
+			var pass_budget := {"calls": 11, "limit": 12}
+			var limited: Dictionary = _controller.call("_probe_candidate", actor, offers[0], pass_budget, 6)
+			_check("split_whole_alternate_respects_remaining_work_and_shared_budgets",
+				not worker_budget.ok and worker_budget.calls == 1 and not limited.ok and limited.calls == 1
+				and worker_budget.reason == "path call budget exhausted" and limited.reason == "path call budget exhausted"
+				and pass_budget.calls == 12)
+		_controller.call("debug_dispatch_now")
+		var assignments: Dictionary = _controller.get("_auto_assignments")
+		var assigned: Dictionary = assignments.get(CARRIER, {})
+		var source: String = assigned.get("storage", "")
+		var paid_path: Dictionary = _controller.call("work_dispatch_stats")
+		var expected_source: bool = (source in f.depots and assigned.get("reserved") == 1) if block_whole \
+			else (source == whole and assigned.get("reserved") == 2)
+		_check("split_whole_expected_route_claim", expected_source and _budget_within(6)
+			and paid_path.path_calls == (3 if block_whole else 2),
+			"source=%s probes=%d" % [source, paid_path.path_calls])
+		if not expected_source:
+			_unblock_site(blocked)
+			return
+		var done := await _wait_until(func() -> bool:
+			return _count_all(colony, INGOT) == 1 and not colony.call("production_enabled", f.smelter), 2400)
+		var fragment_total := 0
+		for depot: String in f.depots:
+			fragment_total += int(colony.call("storage_total", depot, ORE))
+		_check("split_whole_exactly_one_unit_and_correct_depots_paid", done and _count_all(colony, ORE) == 2
+			and _count_all(colony, INGOT) == 1 and colony.call("storage_total", whole, ORE) == (2 if block_whole else 0)
+			and fragment_total == (0 if block_whole else 2) and colony.call("cargo_total", ORE) == 0)
+		_unblock_site(blocked)
+
+
+
+	## Two material pools ensure each workshop has independent fallback stock.
+	## A uses four calls on two routes to its blocked bench. B's failed whole
+	## depot leaves only one call on round one, so its alternate moves first
+	## in the next round rather than repeating the same unaffordable ranking.
+	func _verify_whole_fair_setup() -> void:
+		var started := await _prepare_world("uf_split_whole_fair")
+		_check("split_whole_fair_world", started)
+		if not started:
+			return
+		var previous := ActiveContent.swap({"recipes": [{"id": "split.fair", "name": "Test Saw",
+			"input": {"wood.log": 2}, "output": {"wood.plank": 1}, "seconds": 3.0}]})
+		await _verify_whole_fair()
+		ActiveContent.swap(previous)
+
+
+	func _verify_whole_fair() -> void:
+		var colony: Object = _controller.call("colony_object")
+		var a := _place_finished(BuildingTypesScript.TYPE_IRON_SMELTER, WORKSHOP_ORIGINS)
+		var b := _place_finished("split.fair", [Vector2i(20, 14), Vector2i(20, 15),
+			Vector2i(21, 14), Vector2i(22, 16), Vector2i(19, 18)])
+		var ores: Array[String] = []
+		var logs: Array[String] = []
+		for i in 3:
+			var depot := _place_finished(BuildingTypesScript.TYPE_MINERAL_DEPOT, STORAGE_ORIGINS)
+			if not depot.is_empty():
+				ores.append(depot)
+			var crate := _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE,
+				[Vector2i(20, 8), Vector2i(16, 10), Vector2i(19, 11), Vector2i(23, 11),
+				Vector2i(16, 16), Vector2i(21, 21), Vector2i(18, 22)])
+			if not crate.is_empty():
+				logs.append(crate)
+		var setup_ok := not a.is_empty() and not b.is_empty() and ores.size() == 3 and logs.size() == 3
+		_check("split_whole_fair_two_material_pools", setup_ok, "%s %s %s %s" % [a, b, ores, logs])
+		if not setup_ok:
+			return
+
+		var funded := true
+		for i in 3:
+			var ore: Dictionary = colony.call("add_storage", ores[i], ORE, 2 if i == 0 else 1)
+			var log: Dictionary = colony.call("add_storage", logs[i], "wood.log", 2 if i == 0 else 1)
+			funded = funded and ore.ok and log.ok
+		_controller.call("debug_split_profiles")
+		_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+		funded = funded and bool(_controller.call("command_set_production", a, true, 1).ok) \
+			and bool(_controller.call("command_set_production", b, true, 1).ok)
+		_check("split_whole_fair_two_funded_orders", funded)
+		if not funded:
+			return
+
+		var b_whole := _interact_tile(logs[0])
+		var blocked: Array = [_interact_tile(a)]
+		for tile: Vector2i in _site_tiles(b_whole):
+			if tile != b_whole:
+				blocked.append(tile)
+		_block_site(blocked)
+		_controller.set("_dispatch_passes", 0)
+		var offers: Array = _controller.call("_production_candidates", [CARRIER])
+		var ready: bool = offers.size() == 2 and offers[0].building == a and offers[1].building == b \
+			and offers[0].has("alternate_fetch") and offers[1].has("alternate_fetch")
+		_check("split_whole_fair_both_orders_have_bounded_alternate", ready, str(offers))
+		if not ready:
+			_unblock_site(blocked)
+			return
+		var actor := _controller.get_node("Colonists").get_child(0)
+		var probe_a: Dictionary = _controller.call("_probe_candidate", actor, offers[0], {"calls": 0, "limit": 12}, 6)
+		var probe_b: Dictionary = _controller.call("_probe_candidate", actor, offers[1], {"calls": 0, "limit": 12}, 6)
+		var proved: bool = not probe_a.ok and probe_a.calls == 4 and probe_b.ok and probe_b.calls == 3
+		_check("split_whole_fair_a_costs_four_b_can_finish_with_three", proved,
+			"first=%s/%d second=%s/%d" % [probe_a.ok, probe_a.calls, probe_b.ok, probe_b.calls])
+		if not proved:
+			_unblock_site(blocked)
+			return
+
+		_controller.set("_dispatch_passes", -1)
+		_controller.call("debug_dispatch_now")
+		var first: Dictionary = _controller.call("work_dispatch_stats")
+		_check("split_whole_fair_round_one_cannot_afford_b_alternate",
+			first.path_calls == 5 and first.unmeasured > 0 and first.claims == 0 and _budget_within(6),
+			"probes=%d unmeasured=%d claims=%d" % [first.path_calls, first.unmeasured, first.claims])
+		_controller.call("debug_dispatch_now")
+		var selected: Dictionary = (_controller.get("_auto_assignments") as Dictionary).get(CARRIER, {})
+		var takes_fragment: bool = selected.get("key") == "produce:%s" % b \
+			and selected.get("storage") in logs.slice(1) and selected.get("reserved") == 1
+		_check("split_whole_fair_round_two_rotates_b_first",
+			takes_fragment and _budget_within(6), str(selected))
+		if not takes_fragment:
+			_unblock_site(blocked)
+			return
+		var done := await _wait_until(func() -> bool:
+			return _count_all(colony, "wood.plank") == 1 and not colony.call("production_enabled", b), 3000)
+		_check("split_whole_fair_reachable_order_only_pays_fragments",
+			done and colony.call("storage_total", logs[0], "wood.log") == 2
+			and _count_all(colony, "wood.log") == 2 and _count_all(colony, ORE) == 4
+			and _count_all(colony, INGOT) == 0 and _controller.call("debug_failures_for", "produce:%s" % a) == 0)
+		_unblock_site(blocked)
 
