@@ -4776,15 +4776,17 @@ func _can_reach_pickup(tile: Vector2i) -> bool:
 	return bool(plan.get("ok", false))
 
 
-func _can_research_at(building_id: String) -> bool:
+func _offered_context_research(building_id: String) -> String:
 	if _selected == null or colony == null or not is_building_complete(building_id):
-		return false
+		return ""
 	var available: Array = colony.call("available_research") as Array
 	if available.is_empty():
-		return false
+		return ""
 	var from: Vector2i = (_selected as Object).call("world_tile")
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
-	return bool((_plan_direct(from, interact, MOVE_PATH_BUDGET) as Dictionary).get("ok", false))
+	if not bool((_plan_direct(from, interact, MOVE_PATH_BUDGET) as Dictionary).get("ok", false)):
+		return ""
+	return str(available[0])
 
 
 ## Pure query: builds action descriptors without claiming a target, moving a
@@ -4832,9 +4834,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			elif actor_id == "":
 				notes.append("no colonist selected")
 		if building_id != "" and str(building.get("type", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH:
-			if _can_research_at(building_id):
-				actions.append({"id": "research", "label": "Start next research",
-					"building_id": building_id})
+			var tech := _offered_context_research(building_id)
+			if tech != "":
+				actions.append({"id": "research", "label": tr("Start research: %s") % PlayerTextScript.tech_name(tech),
+					"building_id": building_id, "tech_id": tech})
 			elif actor_id == "":
 				notes.append("no colonist selected")
 			elif not is_building_complete(building_id):
@@ -4900,7 +4903,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	var hit: Dictionary = world_hit_at_screen(screen_pos)
 	_context_target = hit
-	return context_actions_for_target(hit)
+	var payload := context_actions_for_target(hit)
+	for action: Dictionary in (payload.get("actions", []) as Array):
+		if str(action.get("id", "")) == "research":
+			_context_target["offered_research"] = str(action.get("tech_id", ""))
+			break
+	return payload
 
 
 func _right_click_at_screen(screen_pos: Vector2) -> void:
@@ -4971,9 +4979,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
 		"research":
-			var result: Dictionary = command_selected_research_next(str(chosen.get("building_id", "")))
-			ok = bool(result.get("ok", false))
-			error = str(result.get("error", ""))
+			var tech := str(chosen.get("tech_id", ""))
+			if tech == "" or tech != str(_context_target.get("offered_research", "")):
+				error = tr("Research options changed. Open the menu again.")
+			else:
+				var result: Dictionary = command_selected_research(str(chosen.get("building_id", "")), tech)
+				ok = bool(result.get("ok", false))
+				error = str(result.get("error", ""))
 		"industrial_operate":
 			var result: Dictionary = command_selected_industrial(str(chosen.get("building_id", "")))
 			ok = bool(result.get("ok", false))
