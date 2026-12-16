@@ -43,8 +43,11 @@ const DIM_FACTOR: float = 0.34
 ## snow without pretending this is final art.
 const OUTLINE_COLOR := Color(0.10, 0.10, 0.10)
 
+var _species_columns: Dictionary = {}
+var _bound_species_source: Array = []
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
+var _pending_fauna_projection: Dictionary = {}
 ## world tile key -> atlas index currently painted (only non-empty entries).
 var _drawn: Dictionary = {}
 var _set_ops: int = 0
@@ -60,29 +63,50 @@ func set_fog_state(state: Object) -> void:
 
 
 func _build_tileset() -> void:
-	var img := Image.create(TILE * ATLAS_COLUMNS, TILE, false, Image.FORMAT_RGBA8)
+	_bound_species_source = FaunaTypesScript.bound_species_source()
+	_species_columns = {FaunaTypesScript.HERBIVORE: 0}
+	var ordered := FaunaTypesScript.table().keys()
+	ordered.sort()
+	for species in ordered:
+		if species != FaunaTypesScript.HERBIVORE:
+			_species_columns[species] = _species_columns.size() * ATLAS_COLUMNS
+	var columns := _species_columns.size() * ATLAS_COLUMNS
+	var img := Image.create(TILE * columns, TILE, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	for kind in range(1, KIND_COUNT):
-		_draw_kind(img, kind, false, kind)
-		_draw_kind(img, kind, true, kind + DIM_OFFSET)
+	for species: int in _species_columns:
+		var offset: int = _species_columns[species]
+		for kind in range(1, KIND_COUNT):
+			_draw_kind(img, kind, false, offset + kind, species)
+			_draw_kind(img, kind, true, offset + kind + DIM_OFFSET, species)
 	var tex := ImageTexture.create_from_image(img)
 	var source := TileSetAtlasSource.new()
 	source.texture = tex
-	for i in ATLAS_COLUMNS:
+	for i in columns:
 		source.create_tile(Vector2i(i, 0))
 	var ts := TileSet.new()
 	ts.add_source(source, 0)
 	tile_set = ts
 
 
-func _draw_kind(img: Image, kind: int, dim: bool, column: int) -> void:
+func _ensure_species_atlas() -> void:
+	if is_same(_bound_species_source, FaunaTypesScript.bound_species_source()):
+		return
+	reset_view()
+	_build_tileset()
+
+
+func _draw_kind(img: Image, kind: int, dim: bool, column: int, species: int) -> void:
 	var ox: int = column * TILE
-	var body: Color = FaunaTypesScript.color_for(FaunaTypesScript.HERBIVORE)
-	if kind == KIND_MALE:
-		body = FaunaTypesScript.color_for(FaunaTypesScript.HERBIVORE, FaunaTypesScript.SEX_MALE)
+	var body: Color = FaunaTypesScript.color_for(species)
+	if species == FaunaTypesScript.HERBIVORE:
+		if kind == KIND_MALE:
+			body = FaunaTypesScript.color_for(species, FaunaTypesScript.SEX_MALE)
+		elif kind == KIND_YOUNG:
+			body = FaunaTypesScript.color_for(species, FaunaTypesScript.SEX_FEMALE, true)
+	elif kind == KIND_MALE:
+		body = body.darkened(0.22)
 	elif kind == KIND_YOUNG:
-		body = FaunaTypesScript.color_for(FaunaTypesScript.HERBIVORE,
-			FaunaTypesScript.SEX_FEMALE, true)
+		body = body.lightened(0.17)
 	_paint_animal(img, ox, body, dim, kind != KIND_YOUNG)
 
 
@@ -147,12 +171,12 @@ func _put(img: Image, ox: int, x: int, y: int, color: Color) -> void:
 
 
 func _atlas_for(species: int, mature: bool, male: bool, dim: bool) -> int:
-	if species == FaunaTypesScript.NONE:
+	if not _species_columns.has(species):
 		return -1
 	var kind: int = KIND_MALE if male else KIND_FEMALE
 	if not mature:
 		kind = KIND_YOUNG
-	return kind + (DIM_OFFSET if dim else 0)
+	return int(_species_columns[species]) + kind + (DIM_OFFSET if dim else 0)
 
 
 ## Desired atlas for one world tile, or -1 for "nothing".
@@ -201,9 +225,15 @@ func _paint(world_tile: Vector2i, atlas: int) -> void:
 
 
 func apply_chunk(data: Object) -> int:
+	_ensure_species_atlas()
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var size: int = CoordsScript.CHUNK_SIZE
-	_active_data[str(data.key)] = data
+	var key := str(data.key)
+	_active_data[key] = data
+	if _species_columns.size() > 1 and not data.fauna_simulated():
+		_pending_fauna_projection[key] = true
+	else:
+		_pending_fauna_projection.erase(key)
 	var before: int = _set_ops + _erased_ops
 	for ly in size:
 		for lx in size:
@@ -214,7 +244,29 @@ func apply_chunk(data: Object) -> int:
 
 ## Repaint only the cells whose fog state changed (called by FogController).
 func refresh_tiles(tiles: Array) -> int:
+	_ensure_species_atlas()
 	var before: int = _set_ops + _erased_ops
+	# Woodland can become simulated after terrain was painted. An already
+	# visible tile isn't in the dirty list, so pay this projection once.
+	for key in _pending_fauna_projection.keys():
+		var data: Object = _active_data.get(key)
+		if data == null:
+			_pending_fauna_projection.erase(key)
+		elif data.fauna_simulated():
+			_pending_fauna_projection.erase(key)
+			if _fog_state == null:
+				continue
+			# An initialized chunk has at most the population cap of live
+			# records. Do not enumerate the entire resident visibility mask.
+			var painted := {}
+			for individual: Dictionary in data.fauna_animals:
+				var pos: Array = individual.get("pos", [])
+				if pos.size() != 2:
+					continue
+				var tile := Vector2i(int(pos[0]), int(pos[1]))
+				if not painted.has(tile) and int(_fog_state.get_state(tile)) == 2:
+					painted[tile] = true
+					_paint(tile, _desired_atlas(tile))
 	for tile_v in tiles:
 		_paint(tile_v, _desired_atlas(tile_v))
 	return (_set_ops + _erased_ops) - before
@@ -248,6 +300,7 @@ func erase_chunk(data: Object) -> int:
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var size: int = CoordsScript.CHUNK_SIZE
 	_active_data.erase(str(data.key))
+	_pending_fauna_projection.erase(str(data.key))
 	var before: int = _set_ops + _erased_ops
 	for ly in size:
 		for lx in size:
@@ -264,6 +317,7 @@ func reset_view() -> int:
 	_erased_ops += _drawn.size()
 	_drawn.clear()
 	_active_data.clear()
+	_pending_fauna_projection.clear()
 	return (_set_ops + _erased_ops) - before
 
 
@@ -282,9 +336,16 @@ func rendered_fauna_atlas(world_tile: Vector2i) -> int:
 func fauna_kind(atlas: int) -> String:
 	if atlas < 0:
 		return "none"
-	var dim: bool = atlas >= DIM_OFFSET
-	var kind: int = atlas - DIM_OFFSET if dim else atlas
-	var prefix: String = "dim_" if dim else ""
+	var base := atlas % ATLAS_COLUMNS
+	var offset := atlas - base
+	var dim := base >= DIM_OFFSET
+	var kind := base - DIM_OFFSET if dim else base
+	var prefix := "dim_" if dim else ""
+	if offset != 0:
+		var species: Variant = _species_columns.find_key(offset)
+		if species == null:
+			return "none"
+		prefix += "species_%d_" % species
 	match kind:
 		KIND_YOUNG:
 			return prefix + "young"
