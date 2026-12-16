@@ -22,6 +22,7 @@ var _texture: ImageTexture = null
 var _elapsed: float = 0.0
 var _dragging: bool = false
 var _drag_fraction := Vector2.ZERO
+var _hover_point: Variant = null
 var _markers: Array[Vector2i] = []
 var _camera_tile := Vector2i.ZERO
 
@@ -30,8 +31,10 @@ func _ready() -> void:
 	mouse_force_pass_scroll_events = false
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	clip_contents = true
+	mouse_exited.connect(func() -> void: _hover_point = null)
 
 func bind_memory(memory: Object, center: Vector2i) -> void:
+	_hover_point = null
 	_memory = memory
 	_center = center
 	_level = 1
@@ -41,6 +44,7 @@ func bind_memory(memory: Object, center: Vector2i) -> void:
 	_restart(true)
 
 func unbind_memory() -> void:
+	_hover_point = null
 	_memory = null
 	_image = null
 	_texture = null
@@ -149,6 +153,58 @@ func tile_at(point: Vector2) -> Variant:
 	var local: Vector2 = (point - rect.position) / rect.size * float(span())
 	return _origin + Vector2i(floori(local.x), floori(local.y))
 
+## Native hover text uses the same observation record as map pixels.
+## Unknown cells return before any resource or hazard accessor.
+func _get_tooltip(at_position: Vector2) -> String:
+	if _memory == null:
+		return ""
+	var tile: Variant = tile_at(at_position)
+	if tile == null:
+		return ""
+	var state: int = int(_memory.call("get_state", tile))
+	if state == Memory.UNEXPLORED:
+		return tr("Map: unexplored")
+	var lines := PackedStringArray()
+	lines.append(tr("Map: currently visible") if state == Memory.VISIBLE else tr("Map: last seen (not current)"))
+	var plant: Dictionary = _memory.call("get_remembered_plant", tile)
+	if bool(plant.get("corrupted", false)):
+		lines.append(tr("Corrupted land"))
+	var ore: Dictionary = _memory.call("get_remembered_ore", tile)
+	if int(ore.get("ore_remaining", 0)) > 0:
+		match int(ore.get("ore_id", 0)):
+			1: lines.append(tr("Iron vein"))
+			2: lines.append(tr("Copper vein"))
+	return "\n".join(lines)
+
+
+## Godot caches a visible popup's initial text until the pointer moves.
+## While the native popup is open, refresh only its label instead of querying
+## the world canvas every frame or reopening the popup.
+class ObservationTooltip extends Label:
+	var refresh_text: Callable
+	var _remaining := 0.0
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
+		_remaining -= delta
+		if _remaining > 0.0:
+			return
+		_remaining = 0.1
+		var next_text: String = refresh_text.call() if refresh_text.is_valid() else ""
+		if next_text != text:
+			text = next_text
+
+
+func _make_custom_tooltip(for_text: String) -> Object:
+	var label := ObservationTooltip.new()
+	label.theme_type_variation = &"TooltipLabel"
+	label.text = for_text
+	label.refresh_text = func() -> String:
+		return _get_tooltip(_hover_point) if _hover_point is Vector2 else ""
+	return label
+
+
 func is_jump_allowed(tile: Vector2i) -> bool:
 	return _memory != null and bool(_memory.call("is_explored", tile))
 
@@ -172,6 +228,8 @@ func _draw_marker(tile: Vector2i, color: Color, radius: float) -> void:
 	draw_circle(point, radius, color)
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_hover_point = event.position
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
