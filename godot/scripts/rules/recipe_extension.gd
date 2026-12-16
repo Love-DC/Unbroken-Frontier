@@ -7,18 +7,17 @@ const Items := preload("res://scripts/world/item_types.gd")
 const FIELDS := ["id", "name", "input", "output", "seconds"]
 
 
-static func validate(entries: Array, crops: Dictionary = {}) -> String:
+static func validate(entries: Array, crops: Dictionary = {}, seen: Dictionary = {}, source: String = "") -> String:
 	# Serialized input is bounded at the catalog boundary, not by a slot count.
-	var seen := {}
 	for index in entries.size():
 		var row: Variant = entries[index]
 		if not row is Dictionary or row.size() != FIELDS.size() or not row.has_all(FIELDS):
 			return "recipes[%d] expects exactly id, name, input, output, seconds" % index
 		if not row.id is String or not Catalog.valid_id(row.id):
-			return "recipes[%d].id must be a namespaced identifier like reed.press" % index
+			return "recipes[%d].id must be a namespaced identifier like reed.press (lowercase, digits, underscore)" % index
 		if seen.has(row.id):
-			return "Duplicate recipe and workshop id: %s" % row.id
-		seen[row.id] = true
+			return "recipes[%d] duplicate workshop %s, first declared at %s" % [index, row.id, seen[row.id]]
+		seen[row.id] = "%srecipes[%d]" % [source, index]
 		if not row.name is String or row.name.strip_edges().is_empty() or row.name.length() > 12:
 			return "%s.name must be 1..12 characters" % row.id
 		for ch in row.name:

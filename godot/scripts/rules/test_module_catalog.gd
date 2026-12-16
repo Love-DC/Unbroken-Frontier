@@ -45,6 +45,15 @@ func _initialize() -> void:
 		quit(1)
 		return
 	_check(plan.order == [REED, MILL, SIGHT], "dependency order independent of file order")
+	var broken := _definitions()
+	broken[REED].recipes = broken[MILL].recipes.duplicate(true)
+	var conflict := Mods._resolve(broken, CHOICES)
+	_check(not conflict.ok and "demo.mill.json: recipes[0]" in conflict.error
+		and "demo.reed.json: recipes[0]" in conflict.error, "identify both conflicting manifests")
+	broken[MILL].recipes[0].id = "demo.bad-id"
+	var malformed := Mods._resolve(broken, CHOICES)
+	_check(not malformed.ok and malformed.error.begins_with("demo.mill.json: recipes[0].id")
+		and not SIGHT in malformed.error, "file-local recipe error")
 	_check(plan.content.work_time_factor == 0.75, "compose work rates")
 	_check(plan.visibility.id == SIGHT, "replace official sight")
 	_check(not Items.is_valid_id("crop.reed"), "resolution alone does not activate")
