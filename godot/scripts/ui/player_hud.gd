@@ -204,6 +204,10 @@ func _ready() -> void:
 		old_body.queue_free()
 	_context_panel.add_child(_context_rows)
 	_guide_panel = _make_panel("FirstEntryGuide")
+	# The guide asks for world clicks even when the founder stands behind it.
+	# Ignore only the passive backdrop and label; leave any actual controls alone.
+	_guide_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(_guide_panel.get_node("Body") as Label).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_help_panel = _make_panel("HelpPanel")
 	# The build panel sits on the left, clear of the centred guide/help overlay,
 	# so the player can read the reason while the red footprint is under the cursor.
