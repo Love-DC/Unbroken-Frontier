@@ -168,7 +168,7 @@ func _run() -> void:
 	_check((current_scene.call("building_ids") as Array).size() == initial + 1,
 		"real left click places selected building")
 	_check(hud.call("guide_visible") and hud.call("guide_step_index") == 5,
-		"actual placement advances build guide, not dismisses it")	
+		"actual placement advances build guide, not dismisses it")
 	_check(events.count("blueprint") == 1, "actual successful placement emits exactly one blueprint event")
 	var before_repeat := events.count("blueprint")
 	await _mouse(placement)
