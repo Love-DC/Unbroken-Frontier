@@ -4513,6 +4513,11 @@ func inspect_target() -> Dictionary:
 		"actor_id": selected_colonist_id(),
 		"world_pos": spec.get("world_pos", ExplorationScript.tile_center_world(tile)),
 	}
+	# The order is player-authored; keep it inspectable through fog without
+	# querying live plants, maturity, biomass, or a resource at this tile.
+	if (not visible_now and kind in ["tile", "plant"] and work_settings != null
+			and work_settings.berry_marks.has(tile)):
+		target["hidden_harvest_mark"] = true
 	match kind:
 		"monster":
 			if colony == null:
