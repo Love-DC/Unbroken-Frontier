@@ -13,6 +13,8 @@ extends RefCounted
 ## Static helpers use TranslationServer directly because Godot forbids calling
 ## the instance-only tr() from a static function.
 
+const HealthConfigScript := preload("res://scripts/world/health_config.gd")
+
 const BUILDING_NAMES: Dictionary = {
 	"wood_bed": "Wood Bed",
 	"wood_chair": "Wood Chair",
@@ -650,6 +652,22 @@ static func production_recipe_line(row: Dictionary) -> String:
 	return _t("Recipe: %d %s -> %d %s") % [int(row.get("input_count", 0)), item_name(input), int(row.get("output_count", 0)), item_name(output)]
 
 
+static func _recovery_hint(target: Dictionary) -> String:
+	var health := float(target.get("health", HealthConfigScript.MAX_HEALTH))
+	if health <= HealthConfigScript.MIN_HEALTH or health >= HealthConfigScript.MAX_HEALTH:
+		return ""
+	var fed := float(target["food"]) > HealthConfigScript.RECOVERY_MIN_FOOD
+	var resting := bool(target["resting"])
+	var threshold := int(HealthConfigScript.RECOVERY_MIN_FOOD)
+	if not fed and not resting:
+		return _t("Recovery needs rest and food above %d%%.") % threshold
+	if not fed:
+		return _t("Recovery needs food above %d%%.") % threshold
+	if not resting:
+		return _t("Recovery needs rest.")
+	return _t("Rest and food needs for recovery are met.")
+
+
 static func inspection_lines(target: Dictionary) -> String:
 	var kind: String = str(target.get("kind", "tile"))
 	var tile: Vector2i = target.get("tile", Vector2i.ZERO)
@@ -665,6 +683,9 @@ static func inspection_lines(target: Dictionary) -> String:
 	match kind:
 		"colonist":
 			lines.append(_t("Colonist: %s") % str(target.get("id", "")))
+			var recovery := _recovery_hint(target)
+			if recovery != "":
+				lines.append(recovery)
 		"monster":
 			lines.append(_t("Health: %d") % int(target.get("hp", 0)))
 		"building":
