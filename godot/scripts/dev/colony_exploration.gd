@@ -4872,10 +4872,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var left: int = colony.call("production_remaining", building_id)
 				if production_order_enabled(building_id):
 					actions.append({"id": "production_toggle",
-						"label": "Pause production order", "building_id": building_id})
+						"label": "Pause production order", "intent": "pause", "building_id": building_id})
 				else:
 					actions.append({"id": "production_toggle",
-						"label": "Resume batch" if left > 0 else "Produce continuously", "building_id": building_id})
+						"label": "Resume batch" if left > 0 else "Produce continuously",
+						"intent": "resume_batch" if left > 0 else "continuous", "building_id": building_id})
 				if left > 0:
 					actions.append({"id": "production_continuous", "label": "Produce continuously", "building_id": building_id, "limit": 0})
 				var recipe: String = str(colony.call("production_recipe_of", building_id))
@@ -4915,7 +4916,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	for action: Dictionary in (payload.get("actions", []) as Array):
 		if str(action.get("id", "")) == "research":
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
-			break
+		elif str(action.get("id", "")) == "production_toggle":
+			_context_target["offered_production_toggle"] = str(action.get("intent", ""))
 	return payload
 
 
@@ -5003,12 +5005,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
 		"production_toggle":
-			var workshop_id: String = str(chosen.get("building_id", ""))
-			var turning_on: bool = colony != null \
-				and not bool(colony.call("production_enabled", workshop_id))
-			var result: Dictionary = command_set_production(workshop_id, turning_on)
-			ok = bool(result.get("ok", false))
-			error = str(result.get("error", ""))
+			var intent := str(chosen.get("intent", ""))
+			if intent == "" or intent != str(_context_target.get("offered_production_toggle", "")):
+				error = tr("Production order changed. Open the menu again.")
+			else:
+				var result: Dictionary = command_set_production(str(chosen.get("building_id", "")), intent != "pause")
+				ok = bool(result.get("ok", false))
+				error = str(result.get("error", ""))
 		"demolish":
 			var building_id: String = str(chosen.get("building_id", ""))
 			ok = demolish_building(building_id)
