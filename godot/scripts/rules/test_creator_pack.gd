@@ -48,10 +48,13 @@ func _button(id: String) -> bool:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	window_production = "--creator-player-flow" in args
-	if window_production and DisplayServer.get_name() == "headless":
-		printerr("[MOD_FAILED] Player flow requires a rendered game window")
-		quit(2)
-		return
+	if window_production:
+		var profile_root := OS.get_environment("UF_CREATOR_FLOW_PROFILE").replace("\\", "/").simplify_path().trim_suffix("/")
+		var actual_root := ProjectSettings.globalize_path("user://").replace("\\", "/").simplify_path().trim_suffix("/")
+		if DisplayServer.get_name() == "headless" or profile_root.is_empty() or profile_root != actual_root:
+			printerr("[MOD_FAILED] Player flow requires a rendered window and an isolated runner profile")
+			quit(2)
+			return
 	var reload := "--creator-reload" in args
 	var phase := "reload" if reload else "create"
 	if (not reload and not "--creator-create" in OS.get_cmdline_user_args()) \
