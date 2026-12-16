@@ -1100,7 +1100,7 @@ func _refresh_architect_choices() -> void:
 	if not menu_open:
 		_architect_choice_signature = ""
 		return
-	var signature: String = str(status.get("category", "")) + "|" + str(status.get("rows", [])) + "|" + str(status.get("selected_index", 0)) + "|" + TranslationServer.get_locale()
+	var signature: String = str(status.get("category", "")) + "|" + str(ArchitectMenuScript.revision) + "|" + str(status.get("selected_index", 0)) + "|" + TranslationServer.get_locale()
 	if signature == _architect_choice_signature:
 		return
 	_architect_choice_signature = signature
@@ -1123,23 +1123,61 @@ func _refresh_architect_choices() -> void:
 		button.pressed.connect(_on_architect_category_pressed.bind(category_id))
 		categories.add_child(button)
 	var rows: Array = status.get("rows", []) as Array
-	for i in rows.size():
+	var first := _page_start(int(status.get("selected_index", 0)))
+	var end := mini(first + PAGE_SIZE, rows.size())
+	if rows.size() > PAGE_SIZE:
+		var pages := HBoxContainer.new()
+		pages.name = "Pages"
+		_architect_choices.add_child(pages)
+		for step in [-1, 1]:
+			var target: int = first + step * PAGE_SIZE
+			var caption := "‹" if step < 0 else "›"
+			var nav := _management_button("Previous" if step < 0 else "Next", caption, Vector2(60, 36))
+			nav.disabled = target < 0 or target >= rows.size()
+			nav.pressed.connect(_on_architect_page.bind(target))
+			pages.add_child(nav)
+			if step < 0:
+				var count := Label.new()
+				count.text = "%d–%d / %d" % [first + 1, end, rows.size()]
+				pages.add_child(count)
+	for i in range(first, end):
 		var row: Dictionary = rows[i] as Dictionary
 		var type_id: String = str(row.get("type_id", ""))
 		var button: Button = _management_button("Building_" + type_id, _architect_row_label(i, row), Vector2(0, 30))
+		button.set_meta("building_id", type_id)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.toggle_mode = true
 		button.set_pressed_no_signal(i == int(status.get("selected_index", 0)))
 		button.pressed.connect(_on_architect_building_pressed.bind(type_id))
 		_architect_choices.add_child(button)
 		if i == int(status.get("selected_index", 0)):
-			_architect_scroll.call_deferred("ensure_control_visible", button)
+			_reveal_architect_button.call_deferred(button)
 	var hint := Label.new()
 	hint.text = tr("Architect menu: %s pick   Tab category   Enter choose   %s/Esc close") % [
 		Text._digit_range_hint(1, mini(rows.size(), 9)) + " / ↑↓", Text._shortcut("open_architect", "B")]
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_architect_choices.add_child(hint)
+
+
+const PAGE_SIZE := 24
+
+
+func _reveal_architect_button(button: Button) -> void:
+	# A second navigation event may have replaced the page in this frame.
+	if is_instance_valid(button) and button.get_parent() == _architect_choices:
+		_architect_scroll.ensure_control_visible(button)
+
+
+func _page_start(index: int) -> int:
+	return index - index % PAGE_SIZE
+
+
+func _on_architect_page(index: int) -> void:
+	var mode: Object = _controller.get("architect")
+	if mode != null and mode.call("select_index", index):
+		_architect_scroll.scroll_vertical = 0
+		_refresh()
 
 
 func _on_architect_category_pressed(category_id: String) -> void:
@@ -1183,7 +1221,8 @@ func _architect_text() -> String:
 			if not category_names.is_empty() else tr("none")))
 		var rows: Array = status.get("rows", []) as Array
 		var selected: int = int(status.get("selected_index", 0))
-		for i in rows.size():
+		var first := _page_start(selected)
+		for i in range(first, mini(first + PAGE_SIZE, rows.size())):
 			var row: Dictionary = rows[i] as Dictionary
 			var chosen: String = "   " + tr("< selected") if i == selected else ""
 			lines.append(_architect_row_label(i, row) + chosen)

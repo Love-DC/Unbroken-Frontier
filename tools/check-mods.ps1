@@ -80,7 +80,9 @@ foreach ($phase in $phases) {
     }
     $log = $out.Result + [Environment]::NewLine + $err.Result
     $log | Set-Content -LiteralPath (Join-Path $run "$phase.log")
-    $log -split '\r?\n' | Where-Object { $_ -match '^\[MOD|ERROR|FAILED|^ +at:' } | Select-Object -First 30
+    $lines = $log -split '\r?\n'
+    $lines | Where-Object { $_ -match '^\[MOD' -and $_ -notmatch '^\[MOD_(PASS|FAILED)' } | Select-Object -First 28
+    $lines | Where-Object { $_ -match '^\[MOD_(PASS|FAILED)|ERROR|^ +at:' } | Select-Object -Last 16
     if ($process.ExitCode -ne 0 -or $log -match '(?m)^(SCRIPT ERROR|ERROR):' -or
         $log -notmatch "(?m)^\[MOD_PASS\] $phase checks=[1-9]\d*\s*$") {
         throw "Pack failed. See $run/$phase.log"

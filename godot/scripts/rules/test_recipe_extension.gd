@@ -23,9 +23,15 @@ func _initialize() -> void:
 	var overflow := []
 	for i in 33:
 		overflow.append(MILL.merged({"id": "reed.mill%d" % i}, true))
-	_check(not Validate.validate(overflow).is_empty(), "world limit")
-	overflow.pop_back()
-	_check(Validate.validate(overflow).is_empty(), "maximum world size")
+	_check(Validate.validate(overflow).is_empty(), "past the old fixed table")
+	var original := Menu.entries("function")
+	Active.swap({"recipes": overflow})
+	var large := Menu.entries("function")
+	_check(large.size() == original.size() + 33 and large.is_read_only() and large[0].is_read_only()
+		and is_same(large, Menu.entries("function")) and Recipes.recipe_for_building("reed.mill32") == "reed.mill32",
+		"immutable world index")
+	Active.swap({})
+	_check(Menu.entries("function") == original and Recipes.recipe_for_building("reed.mill32") == "", "release world")
 	for patch in [
 		{"id": "plank"}, {"id": "wood_workshop"}, {"id": "uf.forge"}, {"id": "../forge"},
 		{"id": null}, {"name": ""}, {"name": "a\nb"}, {"name": "1234567890123"},
