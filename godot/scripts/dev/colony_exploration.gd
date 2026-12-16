@@ -4298,6 +4298,10 @@ func inspect_target() -> Dictionary:
 			target["tile"] = chosen.call("world_tile")
 			target["world_pos"] = (chosen as Node2D).global_position
 			target["visible"] = true
+			if colony != null:
+				target["health"] = colony.call("health_value", id)
+				target["food"] = colony.call("food_value", id)
+				target["resting"] = bool(chosen.get("is_resting"))
 		"building":
 			if colony == null:
 				return {}
