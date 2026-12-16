@@ -1237,17 +1237,21 @@ func _architect_text() -> String:
 		lines.append(tr("PLACING %s (%s)") % [Text.building_name(type_id), ArchitectMenuScript.cost_text(type_id)])
 		var status_line: String = str(status.get("status", ""))
 		lines.append(status_line)
-		if status_line.contains("blocked:") or status_line.contains(tr("blocked:")):
-			lines.append(tr("Cannot place here"))
-		else:
-			lines.append(tr("Can place here - left click to place"))
-		var preview_error: String = ""
+		var valid := not (status_line.contains("blocked:") or status_line.contains(tr("blocked:")))
+		var preview_error := ""
 		if _controller.has_method("preview_report"):
-			preview_error = str((_controller.call("preview_report") as Dictionary).get("error", ""))
+			var report := _controller.call("preview_report") as Dictionary
+			if bool(report.get("drawn", false)):
+				valid = valid and bool(report.get("valid", false))
+			preview_error = str(report.get("error", ""))
+		lines.append(tr("Can place here - left click to place") if valid else tr("Cannot place here"))
 		if preview_error != "" and not status_line.contains(preview_error):
 			lines.append(tr("Reason: %s") % Text.feedback(preview_error))
-		lines.append(tr("LMB: place   RMB/Esc: back   %s: close") % Text._shortcut(
-			"open_architect", "B"))
+		if valid:
+			lines.append(tr("LMB: place   RMB/Esc: back   %s: close") % Text._shortcut(
+				"open_architect", "B"))
+		else:
+			lines.append(tr("RMB/Esc: back   %s: close") % Text._shortcut("open_architect", "B"))
 	else:
 		return ""
 	return "\n".join(lines)
