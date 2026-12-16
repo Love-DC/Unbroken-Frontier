@@ -2363,9 +2363,11 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 			WORK_PATH_BUDGET, ctx, blocked)
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
-		if work_kind == "haul_fetch" and plan.get("ok", false):
-			# Check both legs before assigning a worker. Re-plan on arrival in
-			# case a wall was built while the worker walked to storage.
+		if work_kind in ["haul_fetch", "produce_fetch"] and plan.get("ok", false):
+			# A reachable crate is not sufficient: before assigning (or
+			# reserving stock), check that the funded job can leave it for the
+			# destination. This second probe uses the same dispatch budget.
+			# The fetch cycle still replans when the worker actually arrives.
 			var onward := _plan_direct(target_tile, candidate.destination, WORK_PATH_BUDGET, ctx)
 			if onward.get("ok", false):
 				plan.cost += onward.cost
@@ -2752,15 +2754,11 @@ func _production_candidates(ids: Array) -> Array:
 		recipes[workshop] = {"item": input_item, "count": input_count}
 	if runnable.is_empty():
 		return out
-	# A colonist measures at most WORK_MAX_PATH_ATTEMPTS production candidates
-	# per pass, and rank_candidates() orders them by (priority, stable key)
-	# again -- so a fixed prefix of benches is not only unfair, it is
-	# unmeasurable: the tail of the window never gets a path search at all, no
-	# matter how the benches are ordered when they are emitted. Once there are
-	# more runnable benches than that, the window itself rotates and stays no
-	# wider than the measurement capacity, so every bench in it really is
-	# measured and one turn of the list visits every bench.
-	var windowed: bool = runnable.size() > WORK_MAX_PATH_ATTEMPTS
+	# A fetch can cost two path queries. Rotate once the worst-case total
+	# would exceed a worker's path budget, even below the old six-bench
+	# threshold. Keep up to six offers: carried inputs and a refused first
+	# leg still only need one query, so a worker may measure additional offers.
+	var windowed: bool = runnable.size() * 2 > WORK_MAX_PATH_ATTEMPTS
 	var window: Array = runnable
 	if windowed:
 		window = _workshops_in_pass_order(runnable, WORK_MAX_PATH_ATTEMPTS)
@@ -2768,8 +2766,8 @@ func _production_candidates(ids: Array) -> Array:
 	# it once per recipe input replaces the old per-bench rescan of all benches
 	# against all crates.
 	var ownership: Dictionary = {}
-	for workshop_v in window:
-		var workshop: String = str(workshop_v)
+	for offset in window.size():
+		var workshop: String = str(window[offset])
 		var inputs: Dictionary = recipes[workshop] as Dictionary
 		var input_item: String = str(inputs["item"])
 		var input_count: int = int(inputs["count"])
@@ -2817,6 +2815,10 @@ func _production_candidates(ids: Array) -> Array:
 			continue
 		if out.size() >= MAX_PRODUCTION_CANDIDATES:
 			break
+		if windowed:
+			# Only the probe order rotates. Claims and measured-cost tie breaks
+			# keep the stable produce:<workshop> target.
+			head["probe_key"] = "produce:%08d" % offset
 		out.append(head)
 	return out
 
@@ -2842,6 +2844,7 @@ func _fetch_candidate(workshop: String, key: String, input_item: String,
 		"work_kind": "produce_fetch",
 		"count": input_count,
 		"tile": colony.call("building_interact_tile", storage),
+		"destination": colony.call("building_interact_tile", workshop),
 		"building": workshop,
 		"item": input_item,
 		"storage": storage,
@@ -2943,19 +2946,15 @@ func _crates_of_workshop(ownership: Dictionary, workshop: String) -> Array:
 ## The runnable benches this pass should offer, at most `width` of them, turning
 ## by one bench per dispatch pass.
 ##
-## Rotating the emitted list alone is not enough: rank_candidates() orders the
-## candidates by (priority, stable key) before the controller measures them, and
-## only the first WORK_MAX_PATH_ATTEMPTS candidates of a tier get a path search.
-## A bench whose key sorts last inside a full window is therefore never measured,
-## however the window was built. Keeping the window no wider than what a
-## colonist can measure means every bench it contains really is probed, and one
-## full turn of the list gives every bench its turn.
+## _production_candidates carries this order through the scheduler in probe_key,
+## so every bench eventually goes first even if two-leg probes exhaust the
+## budget inside the offered window. This also rotates a full four-bench list.
 func _workshops_in_pass_order(workshops: Array, width: int) -> Array:
-	if workshops.size() <= width:
-		return workshops.duplicate()
+	if workshops.is_empty():
+		return []
 	var start: int = _dispatch_passes % workshops.size()
 	var out: Array = []
-	for index in width:
+	for index in mini(width, workshops.size()):
 		out.append(workshops[(start + index) % workshops.size()])
 	return out
 
