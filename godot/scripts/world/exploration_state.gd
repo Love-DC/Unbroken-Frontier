@@ -36,8 +36,10 @@ const VISIBLE: int = 2
 
 ## 1 = MVP-01/02A triples [x, y, terrain]; 2 = seven-field records with surface
 ## resources; 3 = eight-field records that add the plant snapshot; 4 = nine-field
-## records that add the fauna snapshot.
-const STATE_VERSION: int = 4
+## records that add the fauna snapshot; 5 = same record shape with unambiguous
+## extended plant species codes. Codes for species 0..15 stay byte-identical.
+const STATE_VERSION: int = 5
+const V4_STATE_VERSION: int = 4
 const V3_STATE_VERSION: int = 3
 const V2_STATE_VERSION: int = 2
 const LEGACY_STATE_VERSION: int = 1
@@ -55,7 +57,13 @@ const TERRAIN_COUNT: int = 6
 const PLANT_SPECIES_MASK: int = 0x0F
 const PLANT_MATURE_BIT: int = 0x10
 const PLANT_CORRUPT_BIT: int = 0x20
-const PLANT_CODE_MAX: int = PLANT_SPECIES_MASK | PLANT_MATURE_BIT | PLANT_CORRUPT_BIT
+const LEGACY_PLANT_CODE_MAX: int = PLANT_SPECIES_MASK | PLANT_MATURE_BIT | PLANT_CORRUPT_BIT
+## v5 extended codes set bit 6 and store the live uint8 species in bits 8..15.
+## Bit 7, bits 0..3, and the corruption bit are reserved in an extended code.
+const PLANT_EXTENDED_BIT: int = 0x40
+const PLANT_EXTENDED_SHIFT: int = 8
+const PLANT_MAX_SPECIES: int = 255
+const PLANT_CODE_MAX: int = (PLANT_MAX_SPECIES << PLANT_EXTENDED_SHIFT) | PLANT_EXTENDED_BIT | PLANT_MATURE_BIT
 
 ## Fauna memory follows the same "one narrow integer" rule:
 ##   bits 0..3  species id (0 = no animal remembered)
@@ -137,7 +145,11 @@ func _empty_cell() -> Dictionary:
 static func encode_plant(species: int, mature: bool, corrupted: bool) -> int:
 	if corrupted:
 		return PLANT_CORRUPT_BIT
-	var code: int = species & PLANT_SPECIES_MASK
+	if species < PlantTypesScript.NONE or species > PLANT_MAX_SPECIES:
+		return -1 # Unknown live value: preserve any existing observation.
+	var code: int = species
+	if species > PLANT_SPECIES_MASK:
+		code = (species << PLANT_EXTENDED_SHIFT) | PLANT_EXTENDED_BIT
 	if mature and species != PlantTypesScript.NONE:
 		code |= PLANT_MATURE_BIT
 	return code
@@ -146,7 +158,7 @@ static func encode_plant(species: int, mature: bool, corrupted: bool) -> int:
 ## Decode a stored plant observation. Keeps the raw `code` so callers can copy it
 ## without re-encoding.
 static func decode_plant(code: int) -> Dictionary:
-	var species: int = code & PLANT_SPECIES_MASK
+	var species: int = _plant_species(code)
 	return {
 		"known": true,
 		"code": code,
@@ -154,6 +166,12 @@ static func decode_plant(code: int) -> Dictionary:
 		"mature": (code & PLANT_MATURE_BIT) != 0,
 		"corrupted": (code & PLANT_CORRUPT_BIT) != 0,
 	}
+
+
+static func _plant_species(code: int) -> int:
+	if (code & PLANT_EXTENDED_BIT) != 0:
+		return code >> PLANT_EXTENDED_SHIFT
+	return code & PLANT_SPECIES_MASK
 
 
 func clear_visible() -> void:
@@ -206,8 +224,8 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code:
 	var cell: Dictionary = (_cells.get(k, _empty_cell()) as Dictionary).duplicate()
 	if terrain >= 0:
 		cell["terrain"] = terrain
-	if plant_code >= 0:
-		cell["plant"] = plant_code & PLANT_CODE_MAX
+	if plant_code >= 0 and plant_code <= PLANT_CODE_MAX:
+		cell["plant"] = plant_code
 	if fauna_code >= 0:
 		cell["fauna"] = fauna_code & FAUNA_CODE_MAX
 	if ore is Dictionary and not (ore as Dictionary).is_empty():
@@ -387,16 +405,20 @@ func serialize() -> Dictionary:
 	var keys: Array = _cells.keys()
 	keys.sort()
 	var arr: Array = []
+	var version: int = V4_STATE_VERSION
 	for k in keys:
 		var t: Vector2i = tile_from_key(str(k))
 		var cell: Dictionary = _cells[k]
+		var plant_code: int = int(cell.get("plant", 0))
+		if (plant_code & PLANT_EXTENDED_BIT) != 0:
+			version = STATE_VERSION
 		arr.append([
 			t.x, t.y, int(cell.get("terrain", -1)),
 			int(cell.get("ore_id", 0)), int(cell.get("ore_remaining", 0)),
 			int(cell.get("ground_id", 0)), int(cell.get("ground_count", 0)),
-			int(cell.get("plant", 0)), int(cell.get("fauna", 0)),
+			plant_code, int(cell.get("fauna", 0)),
 		])
-	return {"version": STATE_VERSION, "cells": arr}
+	return {"version": version, "cells": arr}
 
 
 static func _is_exact_int32(v: Variant) -> bool:
@@ -437,22 +459,19 @@ static func _valid_terrain(v: Variant) -> bool:
 ## A plant snapshot is legal when the species id exists, and when the bits agree
 ## with the world rule "corrupted ground has no vegetation". A record that claims
 ## both is rejected instead of being drawn as a contradictory tile.
-static func _valid_plant_code(v: Variant) -> bool:
+static func _valid_plant_code(v: Variant, version: int) -> bool:
 	if not _is_int(v):
 		return false
 	var code: int = int(v)
 	if code < 0 or code > PLANT_CODE_MAX:
 		return false
-	var species: int = code & PLANT_SPECIES_MASK
-	if not (species == PlantTypesScript.NONE or PlantTypesScript.is_valid(species)):
+	if version < STATE_VERSION and code > LEGACY_PLANT_CODE_MAX:
 		return false
+	var species: int = _plant_species(code)
 	var mature: bool = (code & PLANT_MATURE_BIT) != 0
 	var corrupted: bool = (code & PLANT_CORRUPT_BIT) != 0
-	if mature and species == PlantTypesScript.NONE:
-		return false
-	if corrupted and species != PlantTypesScript.NONE:
-		return false
-	return true
+	return (species == PlantTypesScript.NONE or PlantTypesScript.is_valid(species)) \
+		and code == encode_plant(species, mature, corrupted)
 
 
 ## A fauna snapshot is legal when the species id exists and the mature/male bits
@@ -499,7 +518,7 @@ func deserialize(data: Dictionary) -> bool:
 		expected_fields = 7
 	elif version == V3_STATE_VERSION:
 		expected_fields = 8
-	elif version == STATE_VERSION:
+	elif version >= V4_STATE_VERSION:
 		expected_fields = 9
 	var decoded: Dictionary = {}
 	for item in (cells_v as Array):
@@ -534,10 +553,10 @@ func deserialize(data: Dictionary) -> bool:
 			cell["ground_id"] = int(rec[5])
 			cell["ground_count"] = int(rec[6])
 		if version >= V3_STATE_VERSION:
-			if not _valid_plant_code(rec[7]):
+			if not _valid_plant_code(rec[7], version):
 				return false
 			cell["plant"] = int(rec[7])
-		if version >= STATE_VERSION:
+		if version >= V4_STATE_VERSION:
 			if not _valid_fauna_code(rec[8]):
 				return false
 			cell["fauna"] = int(rec[8])

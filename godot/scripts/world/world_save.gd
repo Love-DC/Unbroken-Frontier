@@ -1652,7 +1652,7 @@ func _validate_work_settings(data: Dictionary, version: int) -> Dictionary:
 ## through ExplorationState so the file never mixes versions.
 func _normalize_exploration_for_save(exploration_data: Dictionary) -> Dictionary:
 	if exploration_data.is_empty():
-		return {"version": ExplorationScript.STATE_VERSION, "cells": []}
+		return ExplorationScript.new().serialize()
 	var probe: Object = ExplorationScript.new()
 	if not bool(probe.call("deserialize", exploration_data)):
 		return {}
