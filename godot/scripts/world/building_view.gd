@@ -372,9 +372,7 @@ func _colony_signature() -> String:
 
 ## Texture used for a type, or null when the type has no art wired yet.
 func texture_for(type_id: String) -> Texture2D:
-	if BuildingTypesScript.workshop_name(type_id) != "":
-		return TEXTURES[BuildingTypesScript.TYPE_WOOD_WORKSHOP]
-	return TEXTURES.get(type_id, null) as Texture2D
+	return TEXTURES.get(BuildingTypesScript.visual_template(type_id), null) as Texture2D
 
 
 func has_texture(type_id: String) -> bool:
