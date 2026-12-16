@@ -87,9 +87,28 @@ class SplitDriver extends "res://scripts/dev/production_driver.gd":
 		var seed_ok: bool = colony.call("add_storage", left, ore, 1).ok \
 			and colony.call("add_storage", right, ore, 1).ok
 		_check("split_stock_two_depots_one_each", seed_ok and colony.call("storage_total_all", ore) == 2)
-		_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
 		var order_ok: bool = _controller.call("command_set_production", smelter, true, 1).ok
 		_check("split_stock_one_unit_order_accepted", order_ok)
+		colony.call("remove_storage", right, ore, 1)
+		var short: Dictionary = (_controller.call("production_report", smelter) as Array)[0]
+		_check("split_stock_true_shortage", short.status == "waiting for input" and short.input_stored == 1, str(short))
+		colony.call("add_storage", right, ore, 1)
+		var before_report: Dictionary = _controller.call("work_dispatch_stats")
+		var idle: Dictionary = (_controller.call("production_report", smelter) as Array)[0]
+		_check("split_stock_reports_waiting_worker_without_probes", idle.status == "waiting for worker"
+			and idle.input_stored == 2 and before_report == _controller.call("work_dispatch_stats"), str(idle))
+		_controller.call("command_set_production", smelter, false)
+		var paused: Dictionary = (_controller.call("production_report", smelter) as Array)[0]
+		_check("split_stock_paused_stays_order_off", paused.status == "order off", str(paused))
+		_controller.call("command_set_production", smelter, true)
+		_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+		var tile: Vector2i = colony.call("building_interact_tile", smelter)
+		_controller.call("debug_block_tile", tile)
+		_controller.call("debug_dispatch_now")
+		var blocked: Dictionary = (_controller.call("production_report", smelter) as Array)[0]
+		_check("split_stock_blocked_does_not_claim_work_in_progress", blocked.status == "waiting for worker"
+			and blocked.fetching == "" and (_controller.call("work_claims") as Dictionary).is_empty(), str(blocked))
+		_controller.call("debug_unblock_tile", tile)
 		var produced := await _wait_until(func() -> bool:
 			return _ground_total(ingot) == 1 and not colony.call("production_enabled", smelter), 900)
 		var report: Array = _controller.call("production_report", smelter)
@@ -162,6 +181,21 @@ class SplitDriver extends "res://scripts/dev/production_driver.gd":
 		var first_claims: Dictionary = _controller.call("work_claims")
 		_check("split_two_workers_only_one_initial_claim", first_claims.size() == 1 and _budget_within(12),
 			str(first_claims))
+		var fetching_id := ""
+		var waiting_id := ""
+		for id: String in [f.smelter, f.rival]:
+			if first_claims.has("produce:%s" % id):
+				fetching_id = id
+			else:
+				waiting_id = id
+		if not fetching_id.is_empty() and not waiting_id.is_empty():
+			var fetching: Dictionary = (_controller.call("production_report", fetching_id) as Array)[0]
+			var waiting: Dictionary = (_controller.call("production_report", waiting_id) as Array)[0]
+			_check("split_stock_rival_cannot_count_other_workshops_fetch_claim",
+				fetching.status == "fetching input" and waiting.status == "waiting for input"
+				and waiting.input_stored == 2, str([fetching, waiting]))
+		else:
+			_check("split_stock_rival_cannot_count_other_workshops_fetch_claim", false, str(first_claims))
 		var observed := {"safe": true, "max_calls": 0}
 		var first_batch := func() -> bool:
 			_observe_production_reservations(observed)
