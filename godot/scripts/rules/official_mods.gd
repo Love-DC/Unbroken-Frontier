@@ -9,9 +9,11 @@ const Buildings := preload("res://scripts/rules/building_extension.gd")
 const Fauna := preload("res://scripts/rules/fauna_extension.gd")
 const Active := preload("res://scripts/rules/active_content.gd")
 const ResidentView := preload("res://scripts/mods/fog_of_war.gd")
+const FINITE_WORLD := "uf.finite_world"
 const INSTALLED := {
 	"uf.fog_of_war": {"provider": "visibility", "version": 1},
 	"uf.corruption": {"provider": "content", "version": 1},
+	FINITE_WORLD: {"provider": "content", "version": 1},
 }
 const FIELDS := ["schema", "id", "version", "provider", "default_enabled",
 	"requires", "plants", "recipes", "visibility", "work_time_factor", "animals", "buildings"]
@@ -162,7 +164,8 @@ static func _validate(id: String, data: Variant) -> String:
 	if not data.get("default_enabled") is bool or not data.get("provider") is String:
 		return "Missing boolean default_enabled or provider"
 	if INSTALLED.has(id):
-		if data.version != INSTALLED[id].version or data.provider != INSTALLED[id].provider:
+		if data.version != INSTALLED[id].version or data.provider != INSTALLED[id].provider \
+				or (id == FINITE_WORLD and data.default_enabled):
 			return "Unexpected official version or provider"
 	elif data.default_enabled or not Catalog.valid_id(id):
 		return "Community modules must be opt-in"

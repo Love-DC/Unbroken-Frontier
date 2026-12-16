@@ -10,6 +10,7 @@ const CORRUPTION_VERSION := 3
 const CORRUPTION_CONTENT_VERSION := 4
 const CORRUPTION := "uf.corruption"
 const MOD_WORLD_VERSION := 5
+const FINITE_WORLD_VERSION := 6
 const LEGACY := {
 	"version": 1,
 	"enabled": {"uf.fog_of_war": true},
@@ -27,7 +28,12 @@ static func for_new_world(selection: Variant = {}) -> Dictionary:
 	for id in resolved.enabled:
 		if resolved.enabled[id]:
 			pins[id] = resolved.versions[id]
-	var payload := {"version": CORRUPTION_VERSION if Mods.INSTALLED.has(CORRUPTION) else VERSION, "enabled": resolved.enabled.duplicate(), "versions": pins}
+	var choices: Dictionary = resolved.enabled.duplicate()
+	# Keep the default unbounded v5 bytes and backward compatibility unchanged.
+	if not choices.get(Mods.FINITE_WORLD, false):
+		choices.erase(Mods.FINITE_WORLD)
+		resolved.enabled.erase(Mods.FINITE_WORLD)
+	var payload := {"version": CORRUPTION_VERSION if Mods.INSTALLED.has(CORRUPTION) else VERSION, "enabled": choices, "versions": pins}
 	if not resolved.digests.is_empty():
 		payload.version = CORRUPTION_CONTENT_VERSION if Mods.INSTALLED.has(CORRUPTION) else CONTENT_VERSION
 		payload.digests = resolved.digests.duplicate()
@@ -40,9 +46,10 @@ static func for_new_world(selection: Variant = {}) -> Dictionary:
 static func from_world(world: Dictionary) -> Dictionary:
 	var root_version: Variant = world.get("version")
 	if not (root_version is int or root_version is float) \
-			or root_version < 1 or root_version > MOD_WORLD_VERSION or root_version != floor(root_version):
+			or root_version < 1 or root_version > FINITE_WORLD_VERSION or root_version != floor(root_version):
 		return _error("Unsupported world version for official mods")
-	var is_mod_world: bool = root_version == MOD_WORLD_VERSION
+	var finite: bool = root_version == FINITE_WORLD_VERSION
+	var is_mod_world: bool = root_version >= MOD_WORLD_VERSION
 	if is_mod_world and not world.has(FIELD):
 		return _error("MOD world is missing its official_mods snapshot")
 	if not is_mod_world and world.has(FIELD):
@@ -50,6 +57,8 @@ static func from_world(world: Dictionary) -> Dictionary:
 	var saved: Variant = world.get(FIELD) if is_mod_world else LEGACY
 	if not saved is Dictionary:
 		return _error("Invalid official mod snapshot")
+	if finite and not (_matches(saved.get("version"), CORRUPTION_VERSION) or _matches(saved.get("version"), CORRUPTION_CONTENT_VERSION)):
+		return _error("finite world requires the current official MOD snapshot")
 	var installed := Mods.INSTALLED.has(CORRUPTION)
 	var has_explicit := _matches(saved.get("version"), CORRUPTION_VERSION) or _matches(saved.get("version"), CORRUPTION_CONTENT_VERSION)
 	if installed and not has_explicit:
@@ -68,6 +77,8 @@ static func from_world(world: Dictionary) -> Dictionary:
 	var pins: Variant = saved.get("versions")
 	if not choices is Dictionary or not pins is Dictionary:
 		return _error("Missing or invalid official mod choices or versions")
+	if (finite and choices.get(Mods.FINITE_WORLD) != true) or (not finite and choices.has(Mods.FINITE_WORLD)):
+		return _error("finite world MOD choice does not match the save version")
 	if installed and not choices.get(CORRUPTION) is bool:
 		return _error("Missing explicit corruption choice")
 	if not choices.has("uf.fog_of_war"):
@@ -84,7 +95,7 @@ static func from_world(world: Dictionary) -> Dictionary:
 		if Mods._version(pin):
 			result.error += " (save requires v%d)" % pin
 		return result
-	if result.payload.version != saved.version or result.enabled != choices:
+	if result.payload.version != saved.version or result.payload.enabled != choices:
 		return _error("Module choices do not match the snapshot format")
 	var expected: Dictionary = result.payload.versions
 	for id in pins:

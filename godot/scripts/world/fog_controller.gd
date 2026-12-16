@@ -67,6 +67,11 @@ func bind_rule(rule: Dictionary, default_radius: int, provider: Object) -> void:
 	state.bind_visibility_provider(provider)
 
 
+## Session setup binds the same bounds that navigation and streaming own.
+func set_world_bounds(bounds: Object) -> void:
+	state.set_world_bounds(bounds)
+
+
 func _in_range(dx: int, dy: int, radius_squared: int) -> bool:
 	match _shape:
 		"diamond":

@@ -123,6 +123,8 @@ func _open(selection: Dictionary, read_only: bool, valid: bool) -> void:
 		toggle.clip_text = true
 		toggle.tooltip_text = id
 		toggle.text = _t("Fog of war", "战争迷雾") if id == FOG else id
+		if id == Mods.FINITE_WORLD:
+			toggle.text = tr("Finite world (288 × 288)")
 		if id == CORRUPTION:
 			toggle.text = _t("Corruption", "腐化")
 		toggle.custom_minimum_size.y = 48
@@ -189,6 +191,8 @@ func _input(event: InputEvent) -> void:
 
 func _description(id: String, enabled: bool) -> String:
 	var state := _t("Official · Enabled", "官方 MOD · 已启用") if enabled else _t("Official · Disabled", "官方 MOD · 已停用")
+	if id == Mods.FINITE_WORLD:
+		return state + "\n" + tr("Fixed boundary. Off: the world remains infinite. This choice cannot change after creation.")
 	if id == CORRUPTION:
 		return state + "\n" + _t(
 			"Natural and death-spread corruption. Frontier creatures still appear when disabled.",

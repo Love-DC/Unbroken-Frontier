@@ -472,3 +472,6 @@ Wheel: zoom | Right drag: pan | Click known land: visit,Wheel: zoom | Right drag
 Animal: %s,Animal: %s,动物：%s,動物：%s,Animal : %s
 wild herbivore,Wild herbivore,野生食草动物,野生食草動物,Herbivore sauvage
 Inspect building kind,Building,建筑,建築,Bâtiment
+
+Finite world (288 × 288),Finite world (288 × 288),有限世界（288 × 288 格）,有限世界（288 × 288 格）,Monde fini (288 × 288)
+Fixed boundary. Off: the world remains infinite. This choice cannot change after creation.,Fixed boundary. Off: the world remains infinite. This choice cannot change after creation.,固定地图边界。关闭时世界仍为无限。创建后不可更改。,固定地圖邊界。關閉時世界仍為無限。建立後不可更改。,Limites fixes. Désactivé : le monde reste infini. Ce choix est définitif après la création.

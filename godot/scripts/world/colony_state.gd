@@ -419,6 +419,8 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		var info: Dictionary = _placement_tile_info(tile)
 		if not bool(info.get("available", false)):
 			return {"ok": false, "error": tr("terrain data is unavailable at (%d,%d)") % [tile.x, tile.y]}
+		if str(info.get("reason", "")) == WalkabilityScript.REASON_WORLD_BOUNDARY:
+			return {"ok": false, "error": tr("cannot build outside world bounds at (%d,%d)") % [tile.x, tile.y]}
 		if int(info.get("terrain", -1)) == GeneratorScript.TERRAIN_OCEAN \
 			or str(info.get("reason", "")) == WalkabilityScript.REASON_OCEAN:
 			return {"ok": false, "error": tr("cannot build on ocean or deep water at (%d,%d)") % [tile.x, tile.y]}
@@ -924,11 +926,11 @@ func underground_target(origin: Vector2i) -> Dictionary:
 	return _underground.nearest(origin)
 
 
-func discover_underground(scanner_id: String) -> Dictionary:
+func discover_underground(scanner_id: String, bounds: Object = null) -> Dictionary:
 	var record: Dictionary = get_building(scanner_id)
 	if str(record.get("type", "")) != "underground_scanner" or not is_complete(scanner_id):
 		return {}
-	var result: Dictionary = _underground.discover(UndergroundCoordsScript.SEED, scanner_id, building_origin(scanner_id))
+	var result: Dictionary = _underground.discover(UndergroundCoordsScript.SEED, scanner_id, building_origin(scanner_id), bounds)
 	if not result.is_empty():
 		modified = true
 	return result
