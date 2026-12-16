@@ -452,6 +452,9 @@ static func guide_detail(index: int) -> String:
 		4:
 			return _t("Press %s, pick a building with %s or Enter, then left click a legal tile. The panel explains a blocked spot.") % [
 				_shortcut("open_architect", "B"), _digit_range_hint(1, 9)]
+		5:
+			return _t(str((GUIDE_STEPS[index] as Dictionary).get("detail", ""))) + "\n" + _t(
+				"Fog on, no trees in sight? Scout with a colonist; the camera alone reveals nothing.")
 		6:
 			return _t("With a finished bench under the cursor, press %s to start the next available research.") % _shortcut("start_research", "R")
 	return _t(str((GUIDE_STEPS[index] as Dictionary).get("detail", "")))
