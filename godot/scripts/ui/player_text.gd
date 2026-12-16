@@ -743,6 +743,8 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Ground: %s") % str(target.get("terrain_kind", "normal")))
 			if bool(target.get("walkable", false)):
 				lines.append(_t("Open ground"))
+	if target.has("animal_name"):
+		lines.append(_t("Animal: %s") % str(target["animal_name"]))
 	var room: Dictionary = target.get("room", {})
 	if bool(room.get("enclosed", false)):
 		var roles: Dictionary = {"empty": "Empty room", "mixed": "Mixed-use room",
