@@ -1,9 +1,10 @@
 extends RefCounted
 
-## ExplorationState stores the species in bits 0..3. Keep that encoding
-## unchanged and reject collisions rather than remapping on load.
+## Preserve the existing IDs and reject collisions rather than remapping on load.
+## The first extended ID uses the wide ExplorationState codec; larger IDs
+## are not part of this validated registration slice.
 const FIRST_ID := 3
-const LAST_ID := 15
+const LAST_ID := 16
 const Catalog := preload("res://scripts/rules/module_catalog.gd")
 const FIELDS := ["id", "name", "color", "weight", "max_biomass", "regrow_rate", "harvest"]
 
@@ -20,7 +21,7 @@ static func validate(entries: Array) -> String:
 				return "%s unknown field: %s" % [label, key]
 		var id: Variant = entry.get("id")
 		if not _between(id, FIRST_ID, LAST_ID) or id != floor(id):
-			return label + ".id must be an integer 3..15"
+			return label + ".id must be an integer 3..16"
 		if seen.has(int(id)):
 			return "%s duplicates species id %d" % [label, id]
 		seen[int(id)] = true

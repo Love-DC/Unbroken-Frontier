@@ -74,10 +74,15 @@ func open_for_new_world(selection: Dictionary = {}) -> void:
 	for id in Mods.Catalog.available():
 		choices[id] = false
 	for id in selection:
-		if not choices.has(id) or not selection[id] is bool:
+		if not id is String or not selection[id] is bool \
+				or (not choices.has(id) and not Mods.Catalog.valid_id(id)):
 			_open({}, false, false)
 			return
-		choices[id] = selection[id]
+		# A previously enabled file can be removed while the menu is open.
+		# Keep the missing row editable so the player can remove it from
+		# the new-colony draft. Apply still validates every enabled module.
+		if choices.has(id) or selection[id]:
+			choices[id] = selection[id]
 	_open(choices, false, result.ok)
 
 
