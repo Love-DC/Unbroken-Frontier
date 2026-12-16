@@ -19,6 +19,8 @@ const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 
+const RESEARCH_REQUIRED_MESSAGE := "building type '%s' requires research '%s'"
+
 const STATE_CLOSED: String = "closed"
 const STATE_MENU: String = "menu"
 const STATE_PLACING: String = "placing"
@@ -297,6 +299,21 @@ func cells() -> Array:
 	return BuildingTypesScript.footprint_cells(_type_id, _origin)
 
 
+## The registry and colony still own research gating. This only replaces their
+## internal ids in player feedback and can name a locked prerequisite before
+## the pointer reaches a tile. Do not replace an unrelated placement error.
+func _research_prerequisite_hint(placement_error: String = "") -> String:
+	if _colony == null or not _colony.has_method("is_unlocked"):
+		return placement_error
+	var tech_id := BuildingTypesScript.required_tech(_type_id)
+	if tech_id.is_empty() or bool(_colony.call("is_unlocked", tech_id)):
+		return placement_error
+	var format := tr(RESEARCH_REQUIRED_MESSAGE)
+	if not placement_error.is_empty() and placement_error != format % [_type_id, tech_id]:
+		return placement_error
+	return format % [PlayerTextScript.building_name(_type_id), PlayerTextScript.tech_name(tech_id)]
+
+
 ## What the preview needs, and what `commit()` will obey.
 ##
 ## `valid` is false whenever anything would refuse the click -- no session, no
@@ -317,7 +334,8 @@ func preview() -> Dictionary:
 		result["error"] = tr("no building selected")
 		return result
 	if not _has_hover:
-		result["error"] = tr("move the cursor to choose a spot")
+		var prerequisite := _research_prerequisite_hint()
+		result["error"] = prerequisite if not prerequisite.is_empty() else tr("move the cursor to choose a spot")
 		return result
 	if _colony == null:
 		result["error"] = tr("no colony loaded")
@@ -337,6 +355,8 @@ func preview() -> Dictionary:
 	var gate: Dictionary = _colony.call("can_place", _type_id, _origin)
 	result["valid"] = bool(gate.get("ok", false))
 	result["error"] = str(gate.get("error", ""))
+	if not bool(result["valid"]):
+		result["error"] = _research_prerequisite_hint(result["error"])
 	return result
 
 
