@@ -35,7 +35,7 @@ func _run() -> void:
 	var entries: Array = JSON.parse_string(JSON.stringify([FLAX, REED]))
 	_check(Plants.validate(entries).is_empty(), "JSON numbers and optional tuning")
 	_check(not Plants.validate([FLAX, entries[0]]).is_empty(), "conflicting integer and float ids")
-	for patch in [{"id": 2}, {"id": 16}, {"id": 3.5}, {"id": "3"}, {"name": " "},
+	for patch in [{"id": 2}, {"id": 17}, {"id": 3.5}, {"id": "3"}, {"name": " "},
 			{"color": "#f0f"}, {"color": "#xxxxxx"}, {"weight": 0}, {"weight": NAN},
 			{"max_biomass": 101}, {"regrow_rate": INF}, {"script": "extra.gd"}]:
 		_check(not Plants.validate([REED.merged(patch, true)]).is_empty(), str(patch))
