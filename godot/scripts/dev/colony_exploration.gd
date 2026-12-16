@@ -4082,8 +4082,10 @@ func _unhandled_input(event: InputEvent) -> void:
 						hovered = colony.call("roof_at_tile", tile)
 			if hovered.is_empty():
 				show_toast(PlayerTextScript.feedback("No building under the cursor"))
-			elif not demolish_building(str(hovered.get("id", ""))):
-				show_toast(PlayerTextScript.feedback("That building cannot be demolished"))
+			else:
+				var building_id: String = str(hovered.get("id", ""))
+				if not demolish_building(building_id):
+					show_toast(PlayerTextScript.feedback(_demolition_refusal_reason(building_id)))
 		elif kb.is_action_pressed("start_research"):
 			var bench: Dictionary = building_at(tile)
 			if bench.is_empty():
@@ -4929,9 +4931,10 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
 		"demolish":
-			ok = demolish_building(str(chosen.get("building_id", "")))
+			var building_id: String = str(chosen.get("building_id", ""))
+			ok = demolish_building(building_id)
 			if not ok:
-				error = "That building cannot be demolished"
+				error = _demolition_refusal_reason(building_id)
 	if not ok and error != "":
 		show_toast(PlayerTextScript.feedback(error))
 	_context_target = {}
@@ -5661,6 +5664,14 @@ func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	if bool(placed.get("ok", false)):
 		_record_player_action("blueprint")
 	return placed
+
+
+## Called only after a failed voluntary demolition; report physical stock,
+## not a reservation or currently selected item.
+func _demolition_refusal_reason(building_id: String) -> String:
+	if colony != null and int(colony.call("storage_total", building_id)) > 0:
+		return "Empty this storage before demolishing it"
+	return "That building cannot be demolished"
 
 
 ## Demolition also clears any colonist working at that bench. Research progress
