@@ -154,6 +154,8 @@ func _dispatch() -> void:
 			await _run_industrial_restock()
 		"site_ground_bill":
 			await _run_construction_checks()
+		"industrial_haul_role":
+			await _run_haul_role()
 		"industrial_role_stock":
 			await _run_role_stock()
 		"industrial_materials":
@@ -1174,6 +1176,42 @@ func _run_role_stock() -> void:
 	_check("role_stock_original_order_uses_one_berry_for_one_meal", finished and int(_totals(berries).total) == cap
 		and int(colony.call("production_remaining", stove)) == 0 and str(_controller.call("debug_claim_owner", key)).is_empty(),
 		"berries=%d meal=%d" % [int(_totals(berries).total), int(_totals(meal).total)])
+
+
+func _run_haul_role() -> void:
+	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+	if guard.exact_home("uf-haul-role-").is_empty():
+		_check("haul_role_isolation", false)
+		return
+	if not await _prepare_world("uf_haul_role"):
+		_check("haul_role_world", false)
+		return
+	_controller.call("debug_split_profiles")
+	var depot := _place_finished(BuildingTypesScript.TYPE_MINERAL_DEPOT, STORAGE_ORIGINS)
+	_check("haul_role_finished_depot", not depot.is_empty())
+	if depot.is_empty():
+		return
+	var colony: Object = _controller.call("colony_object")
+	var ore := ItemTypesScript.ID_IRON_ORE
+	var held: Dictionary = colony.call("add_cargo", CARRIER, ore, 1)
+	var pile: Dictionary = await _seed(_seed_tile_near(_origin_tile(depot)), 1, ore)
+	_check("haul_role_physical_ore", held.get("ok", false) and pile.get("ok", false)
+		and int(_totals(ore).total) == 2)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
+	var key := "haulstore:%s:pickup:%s" % [depot, ore]
+	var offers: Array = _controller.call("_haul_candidates", [CARRIER, SECOND])
+	_check("haul_role_active_carrier_prevents_duplicate_trip",
+		not offers.any(func(row: Dictionary) -> bool: return row.key == key))
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 0)
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 1)
+	offers = _controller.call("_haul_candidates", [CARRIER, SECOND])
+	_check("haul_role_off_duty_cargo_does_not_hide_ground_pickup",
+		offers.any(func(row: Dictionary) -> bool: return row.key == key))
+	var delivered: bool = await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", depot, ore)) == 1, 600)
+	_check("haul_role_enabled_worker_stores_ground_ore_without_spending_other_cargo",
+		delivered and int(_controller.call("carried_count_of", CARRIER)) == 1
+		and int(_totals(ore).total) == 2)
 
 
 func _run_industrial_materials() -> void:
