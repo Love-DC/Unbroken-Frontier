@@ -2395,6 +2395,7 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 		# An alternate keeps this candidate's stable key and priority, but its
 		# measured route must reserve and walk to the actual alternate source.
 		sample.merge(probe.get("selected_fetch", {}), true)
+		sample.merge(probe.get("selected_research", {}), true)
 		sample["cost"] = float(probe.get("cost", 0.0))
 		sample["plan"] = probe.get("plan", {})
 		measured.append(sample)
@@ -2479,9 +2480,22 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	var target_tile: Vector2i = candidate.get("tile", Vector2i.ZERO)
 	var plan: Dictionary = {}
 	var selected_fetch: Dictionary = {}
+	var selected_research: Dictionary = {}
 	var job: String = str(candidate.get("job", ""))
 	var work_kind: String = str(candidate.get("work_kind", ""))
-	if work_kind == "sow_fetch" and str(candidate.get("building", "")) != "":
+	if job == WorkSettings.JOB_RESEARCH:
+		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
+		var alternate_research: Dictionary = candidate.get("alternate_research", {})
+		if (not alternate_research.is_empty() and not plan.get("ok", false)
+				and plan.get("reason") != BUDGET_EXHAUSTED_REASON):
+			var alternate_plan: Dictionary = _plan_direct(from_tile, alternate_research.tile,
+				WORK_PATH_BUDGET, ctx)
+			if alternate_plan.get("ok", false):
+				plan = alternate_plan
+				selected_research = alternate_research
+			elif alternate_plan.get("reason") == BUDGET_EXHAUSTED_REASON:
+				plan = alternate_plan
+	elif work_kind == "sow_fetch" and str(candidate.get("building", "")) != "":
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
 	elif job in [WorkSettings.JOB_MINING, WorkSettings.JOB_CHOPPING, WorkSettings.JOB_FORAGING] \
 			or work_kind == "pickup" or work_kind == "build":
@@ -2510,6 +2524,7 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 		"ok": bool(plan.get("ok", false)),
 		"plan": plan,
 		"selected_fetch": selected_fetch,
+		"selected_research": selected_research,
 		"cost": float(plan.get("cost", 0.0)),
 		"calls": int(ctx["calls"]),
 		"reason": str(plan.get("reason", "")),
@@ -3305,11 +3320,15 @@ func _research_candidates() -> Array:
 			usable.append(candidate_id)
 	if usable.is_empty():
 		return out
-	# Lowest stable building id, so two benches produce the same target twice
-	# only if the first one disappears. No nearest-bench search: that would be a
-	# second unbounded path campaign per dispatch pass.
+	# Prefer the primary when it is reachable. Probe one rotating fallback
+	# without claiming the same technology twice.
 	var bench_id: String = str(usable[0])
 	var interact: Vector2i = colony.call("building_interact_tile", bench_id)
+	var alternate_research: Dictionary = {}
+	if usable.size() > 1:
+		var alternate_id: String = str(usable[1 + (_dispatch_passes % (usable.size() - 1))])
+		alternate_research = {"building": alternate_id,
+			"tile": colony.call("building_interact_tile", alternate_id)}
 	var count: int = 0
 	for tech_v in available:
 		if count >= MAX_RESEARCH_CANDIDATES:
@@ -3326,6 +3345,7 @@ func _research_candidates() -> Array:
 			"tile": interact,
 			"tech": tech,
 			"building": bench_id,
+			"alternate_research": alternate_research,
 		})
 		count += 1
 	return out
