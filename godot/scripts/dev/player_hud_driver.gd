@@ -510,6 +510,65 @@ func _run_hud_checks() -> void:
 	_check("hud_summary_toolbar_strip_order",
 		summary.end.y <= tools.position.y and tools.end.y <= people.position.y,
 		"summary=%s toolbar=%s strip=%s" % [summary, tools, people])
+	# Combat shares the Architect slot beneath the dynamic colonist strip.
+	# Check actual settled rectangles in both supported player languages.
+	for locale: String in [LocaleScript.EN, LocaleScript.ZH]:
+		LocaleScript.set_locale(locale, false)
+		_hud.call("refresh_now")
+		await _wait_frames(4)
+		_hud.call("refresh_now")
+		await _wait_frames(2)
+		var combat: Control = _hud.get_node("CombatToolbar") as Control
+		var strip: Control = _hud.get_node("ColonistStripPanel") as Control
+		var management: Control = _hud.get_node("ManagementToolbar") as Control
+		var combat_rect: Rect2 = combat.get_global_rect()
+		var strip_rect: Rect2 = strip.get_global_rect()
+		_check("hud_combat_below_colonists_" + locale,
+			combat.visible and strip.visible and combat_rect.size.y > 0.0
+				and combat_rect.position.y >= strip_rect.end.y
+				and not combat_rect.intersects(management.get_global_rect()),
+			"combat=%s strip=%s" % [str(combat_rect), str(strip_rect)])
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	_hud.call("refresh_now")
+	await _wait_frames(4)
+	# Real HUD entry and the controller's input boundary.
+	var map_camera_before: Vector2 = _controller.call("camera_position")
+	var map_zoom_before: float = _controller.call("camera_zoom")
+	var map_speed_before: float = _controller.call("player_simulation_speed")
+	_hud.call("_input", _input_test_key(KEY_M))
+	_check("map_opens_from_player_hud", bool(_hud.call("world_map_open")), "M opens map")
+	var map_wheel := InputEventMouseButton.new()
+	map_wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	map_wheel.pressed = true
+	_controller.call("_unhandled_input", map_wheel)
+	_controller.call("_unhandled_input", _input_test_key(KEY_B))
+	_check("map_blocks_world_zoom_and_build", is_equal_approx(float(_controller.call("camera_zoom")), map_zoom_before)
+		and not bool((_controller.call("architect_status") as Dictionary).get("active", false)),
+		"world input remains isolated")
+	_hud.call("_input", _input_test_key(KEY_ESCAPE))
+	_check("map_escape_restores_world_without_movement", not bool(_hud.call("world_map_open"))
+		and (_controller.call("camera_position") as Vector2).is_equal_approx(map_camera_before)
+		and is_equal_approx(float(_controller.call("player_simulation_speed")), map_speed_before),
+		"close does not change camera or speed")
+	# Exercise actual GUI dispatch: M is text in a focused identity name,
+	# not the map shortcut. Cancel without changing the saved profile.
+	if DisplayServer.get_name() != "headless":
+		_hud.call("toggle_roster")
+		_hud.call("_begin_rename")
+		await _wait_frames(2)
+		var rename_edit: LineEdit = _hud.get("_rename_edit") as LineEdit
+		var rename_ready: bool = bool(_hud.call("is_renaming")) and rename_edit.has_focus()
+		rename_edit.select_all()
+		var letter_m: InputEventKey = _input_test_key(KEY_M)
+		letter_m.unicode = 109
+		get_viewport().push_input(letter_m, true)
+		get_viewport().push_input(_input_test_key(KEY_M, false), true)
+		await _wait_frames(2)
+		_check("map_shortcut_preserves_identity_text_input", rename_ready
+			and rename_edit.text == "m" and not bool(_hud.call("world_map_open")),
+			"M remains text in the focused rename field")
+		_hud.call("_cancel_rename")
+		_hud.call("close_roster")
 	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
 	var speed_one_rect: Rect2 = _hud.call("time_control_button_rect", "1x")
 	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")

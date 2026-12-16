@@ -10,6 +10,7 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const DEFAULT_VISION_RADIUS: int = 8
 
 var vision_radius: int = DEFAULT_VISION_RADIUS
+var _shape := "circle"
 var state: ExplorationState = ExplorationState.new()
 var _view: Object = null
 var _resource_view: Object = null
@@ -31,9 +32,10 @@ var _last_visible: Dictionary = {}
 var _revealed_tiles: int = 0
 
 
-func configure(view: Object, terrain_provider: Object) -> void:
+func configure(view: Object, terrain_provider: Object, visibility_provider: Object = null) -> void:
 	_view = view
 	_terrain_provider = terrain_provider
+	state.bind_visibility_provider(visibility_provider)
 
 
 ## MVP-02B overlay. Kept separate from the terrain view so the terrain atlas
@@ -56,6 +58,22 @@ func set_fauna_view(view: Object) -> void:
 
 func set_circle_radius(radius: int) -> void:
 	vision_radius = maxi(1, radius)
+	_shape = "circle"
+
+
+func bind_rule(rule: Dictionary, default_radius: int, provider: Object) -> void:
+	set_circle_radius(int(rule.get("radius", default_radius)))
+	_shape = rule.get("shape", "circle")
+	state.bind_visibility_provider(provider)
+
+
+func _in_range(dx: int, dy: int, radius_squared: int) -> bool:
+	match _shape:
+		"diamond":
+			return absi(dx) + absi(dy) <= vision_radius
+		"square":
+			return true # The caller already iterates the bounding box.
+	return dx * dx + dy * dy <= radius_squared
 
 
 func set_colonists(list: Array) -> void:
@@ -109,13 +127,16 @@ func refresh_visible() -> Array:
 		var center: Vector2i = ExplorationScript.world_pos_to_tile(pos)
 		for dx in range(-vision_radius, vision_radius + 1):
 			for dy in range(-vision_radius, vision_radius + 1):
-				if dx * dx + dy * dy > r2:
+				if not _in_range(dx, dy, r2):
 					continue
 				var tile := Vector2i(center.x + dx, center.y + dy)
 				var k: String = ExplorationScript.key(tile)
 				if now.has(k):
 					continue
-				var was_explored: bool = state.is_explored(tile)
+				# A radius crossing unloaded space must not create empty open-world memories.
+				if not state.can_observe(tile):
+					continue
+				var was_explored: bool = state.has_observation(tile)
 				var terrain: int = _terrain_at(tile)
 				# The tile is inside the vision radius right now, so refreshing
 				# both the resource and the plant memory from the active chunk is

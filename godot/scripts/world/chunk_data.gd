@@ -1444,7 +1444,7 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 		var cell_flags: int = int(flags_v)
 		if idx < 0 or idx >= CELL_COUNT or seen_plants.has(idx):
 			return false
-		if species < PlantTypesScript.WILD or species > PlantTypesScript.MAX_SPECIES:
+		if not PlantTypesScript.is_valid(species):
 			return false
 		if cell_flags < 0 or cell_flags > 255:
 			return false

@@ -18,6 +18,8 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+const WorldLaunchScript = preload("res://scripts/rules/world_launch.gd")
+const Modules := preload("res://scripts/rules/official_mods.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const IndustrialPowerScript = preload("res://scripts/world/power_grid.gd")
 const FrontierRules = preload("res://scripts/world/frontier_threats.gd")
@@ -440,6 +442,14 @@ func _bind_architect() -> void:
 ## Slot-scoped session bootstrap. `--uf-save-slot=<slot>` selects the slot (the
 ## dev/test scenes default to "default"); `--uf-autoload-save` additionally
 ## reads the slot from disk at startup, which is the real game-start path.
+func _bind_session_visibility(session: Object) -> void:
+	Modules.bind_world(session.call("get_bound_rules"), fog, _streamer, vision_radius)
+
+
+func _exit_tree() -> void:
+	Modules.release_world()
+
+
 func _bind_initial_session() -> void:
 	var slot: String = "default"
 	var autoload_save: bool = false
@@ -448,12 +458,26 @@ func _bind_initial_session() -> void:
 			slot = str(arg.substr(15))
 		elif arg == "--uf-autoload-save":
 			autoload_save = true
-	if autoload_save_if_exists:
+	var launch: Dictionary = WorldLaunchScript.take(get_tree().root)
+	if not launch.is_empty():
+		if not bool(launch.get("ok", false)):
+			_enter_load_failure("invalid world launch: " + str(launch.get("error", "")))
+			return
+		slot = str(launch.slot)
+		autoload_save = launch.intent == "continue"
+	elif autoload_save_if_exists:
 		var probe: Object = WorldSaveScript.new(slot)
 		if bool(probe.call("has_save_file")):
 			autoload_save = true
 	_session = WorldSaveScript.new(slot)
 	_session_slot = slot
+	if launch.get("intent") == "new":
+		var configured: Dictionary = _session.call("configure_new_world_mods", launch.enabled)
+		if not bool(configured.get("ok", false)):
+			_enter_load_failure(str(configured.get("error", "could not configure new world MODs")))
+			return
+	if not autoload_save:
+		_bind_session_visibility(_session)
 	colony = ColonyStateScript.new()
 	_prepare_colony_needs(colony)
 	if not autoload_save:
@@ -468,6 +492,7 @@ func _bind_initial_session() -> void:
 		# does not restore the live FogController. Apply the persisted memory before
 		# the streamer starts loading chunks; otherwise a real process restart starts
 		# with only the newly visible area and silently loses the saved fog history.
+		_bind_session_visibility(_session)
 		var saved_exploration: Variant = session_autoload_result.get("exploration", {})
 		if not (saved_exploration is Dictionary) or not apply_exploration(saved_exploration as Dictionary):
 			_enter_load_failure("validated exploration payload could not be applied during autoload")
@@ -617,6 +642,7 @@ func start_new_world(slot: String) -> bool:
 	_load_failed = false
 	_load_failed_error = ""
 	_last_switch_error = ""
+	_bind_session_visibility(_session)
 	colony = ColonyStateScript.new()
 	_prepare_colony_needs(colony)
 	work_settings = WorkSettingsScript.new()
@@ -1411,7 +1437,7 @@ func mark_farm_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 			var tile := ExplorationScript.tile_from_key(visible_key)
 			if not rect.has_point(tile) or work_settings.farm_marks.has(tile):
 				continue
-			if _plantable_farm_tile(tile) or not _berry_info(tile).is_empty():
+			if _plantable_farm_tile(tile) or not _forage_info(tile).is_empty():
 				work_settings.farm_marks[tile] = true
 				changed += 1
 	if changed > 0:
@@ -1480,7 +1506,7 @@ func mark_berry_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 	else:
 		for visible_key in fog.state.visible_keys():
 			var tile := ExplorationScript.tile_from_key(visible_key)
-			if rect.has_point(tile) and not marks.has(tile) and not _berry_info(tile).is_empty():
+			if rect.has_point(tile) and not marks.has(tile) and not _forage_info(tile, true).is_empty():
 				marks[tile] = true
 				changed += 1
 	if changed > 0:
@@ -1503,13 +1529,18 @@ func _berry_key(tile: Vector2i) -> String:
 	return "forage:%d,%d" % [tile.x, tile.y]
 
 
-func _berry_info(tile: Vector2i) -> Dictionary:
+## Only explicit harvest orders can include creator crops. Never feed a hungry
+## colonist a nonfood crop or count it as a berry farm.
+func _forage_info(tile: Vector2i, include_crops: bool = false) -> Dictionary:
 	if fog == null or not fog.state.is_visible(tile):
 		return {}
 	var info := plant_info(tile)
-	if not info.get("available", false) or info.corrupted or info.species != PlantTypesScript.BERRY_BUSH:
+	if not info.get("available", false) or info.corrupted:
 		return {}
-	return info
+	if info.species == PlantTypesScript.BERRY_BUSH or (include_crops
+			and info.species > PlantTypesScript.MAX_SPECIES and PlantTypesScript.is_harvestable(info.species)):
+		return info
+	return {}
 
 
 func _berry_candidates() -> Array:
@@ -1518,7 +1549,8 @@ func _berry_candidates() -> Array:
 		return out
 	for visible_key in fog.state.visible_keys():
 		var tile := ExplorationScript.tile_from_key(visible_key)
-		if not (work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile)) or not _berry_info(tile).get("mature", false):
+		var marked: bool = work_settings.berry_marks.has(tile)
+		if not (marked or work_settings.farm_marks.has(tile)) or not _forage_info(tile, marked).get("mature", false):
 			continue
 		var key := _berry_key(tile)
 		if scheduler.owner_of(key) == "":
@@ -1567,7 +1599,7 @@ func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, 
 			if x * x + y * y > radius * radius:
 				continue
 			var tile := origin + Vector2i(x, y)
-			if _berry_info(tile).get("biomass", 0.0) >= 1.0 and scheduler.owner_of(_berry_key(tile)) == "":
+			if _forage_info(tile).get("biomass", 0.0) >= 1.0 and scheduler.owner_of(_berry_key(tile)) == "":
 				targets.append(tile)
 	if targets.is_empty():
 		return false
@@ -1606,7 +1638,7 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var here: Vector2i = worker.world_tile()
 	var key := _berry_key(tile)
 	fog.refresh_visible()
-	var info := _berry_info(tile)
+	var info := _forage_info(tile, not emergency and work_settings.berry_marks.has(tile))
 	var permitted: bool = (safe_forage_cell(here, here) and safe_forage_cell(tile, here)
 		and colony.should_seek_food(id)) if emergency else ((work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile))
 		and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0 and info.get("mature", false))
@@ -3549,6 +3581,11 @@ func work_report() -> Array:
 		if source == "manual" and (has_work or has_move):
 			state = "manual " + state
 		var assignment: Dictionary = _auto_assignments.get(id, {})
+		var harvest_name := ""
+		if has_work and c.get("work_kind") == "forage":
+			var crop := _forage_info(c.get("work_tile"), true)
+			if crop.get("species", 0) > PlantTypesScript.MAX_SPECIES:
+				harvest_name = crop.name
 		rows.append({
 			"index": i,
 			"id": id,
@@ -3559,6 +3596,7 @@ func work_report() -> Array:
 			"state": state,
 			"combat": str((_combat_orders.get(id, {}) as Dictionary).get("mode", "")),
 			"job": str(c.get("work_kind")) if has_work else str(assignment.get("job", "")),
+			"harvest_name": harvest_name,
 			"target": c.get("work_tile") if has_work else assignment.get("tile", Vector2i.ZERO),
 			"tech": str(c.get("work_tech")),
 			"building": str(c.get("work_building_id")),
@@ -3886,6 +3924,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _world_map_open():
+		_camera_dragging = false
+		get_viewport().set_input_as_handled()
+		return
 	if _berry_overlay.handle_event(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -4060,6 +4102,9 @@ func _architect_digit_index(event: InputEventKey) -> int:
 ## a colonist position or a command, so camera control cannot control units.
 ## Diagonals are normalized: holding W+D covers the same distance as W alone.
 func _handle_camera_keys(delta: float) -> void:
+	if _world_map_open():
+		_camera_dragging = false
+		return
 	if _camera == null:
 		return
 	var pan: Vector2 = Vector2.ZERO
@@ -4312,6 +4357,10 @@ func inspect_target() -> Dictionary:
 				int(_plant_view.call("rendered_plant_atlas", tile))))
 			if plant_kind == "none" or plant_kind.begins_with("dim_"):
 				return {}
+			var crop := _forage_info(tile, true)
+			if crop.get("species", 0) > PlantTypesScript.MAX_SPECIES:
+				target["plant_name"] = crop.name
+				target["harvest_item"] = ItemTypesScript.harvest_item_id(crop.species)
 		_:
 			# Tile: re-read the terrain every refresh so an unloaded/reloaded
 			# chunk cannot leave a stale atlas name in the panel.
@@ -4643,10 +4692,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				for quantity in [1, 4]:
 					var label: String = "Make 1 plank" if quantity == 1 else "Make 4 planks"
 					match recipe:
+						RecipeTypesScript.RECIPE_PLANK:
+							pass
 						RecipeTypesScript.RECIPE_BERRY_MEAL:
 							label = "Cook 1 meal" if quantity == 1 else "Cook 4 meals"
 						RecipeTypesScript.RECIPE_IRON_INGOT:
 							label = "Smelt 1 iron ingot" if quantity == 1 else "Smelt 4 iron ingots"
+						_:
+							label = "%d × %s" % [quantity * RecipeTypesScript.output_count(recipe),
+								PlayerTextScript.item_name(RecipeTypesScript.output_item(recipe))]
 					actions.append({"id": "production_%d" % quantity, "label": label,
 						"building_id": building_id, "limit": quantity})
 			else:
@@ -5853,6 +5907,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 	# 3) Switch the provider before touching the new session. Nothing from the
 	#    previous slot is staged here: rebind either restores the target slot's
 	#    own modified chunks or regenerates clean ones.
+	_bind_session_visibility(target)
 	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
 		_streamer.call("rebind_disk_provider", target)
 	_session = target
@@ -5866,6 +5921,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 		]
 		_session = previous_session
 		_session_slot = previous_slot
+		_bind_session_visibility(previous_session)
 		if _streamer != null and previous_session != null and _streamer.has_method("rebind_disk_provider"):
 			_streamer.call("rebind_disk_provider", previous_session)
 		return false
@@ -5905,6 +5961,7 @@ func load_slot(slot: String) -> Dictionary:
 	_session_slot = slot
 	_load_failed = false
 	_load_failed_error = ""
+	_bind_session_visibility(fresh)
 	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
 		_streamer.call("rebind_disk_provider", _session)
 	var loaded_exploration: Variant = result.get("exploration", {})
@@ -6057,6 +6114,8 @@ func apply_exploration(data: Dictionary) -> bool:
 		return false
 	var ok: bool = bool(fog.state.call("deserialize", data))
 	if ok:
+		if _hud != null and _hud.has_method("close_world_map"):
+			_hud.call("close_world_map")
 		# The plant overlay paints from the fog memory, which just changed world
 		# (load or save-slot switch). Cells painted for the previous world must
 		# not survive at the same coordinate, so drop them and repaint every
@@ -6181,6 +6240,15 @@ func get_tile_ops_stats() -> Dictionary:
 func reset_tile_ops_stats() -> void:
 	if _streamer != null and _streamer.has_method("reset_tile_ops_stats"):
 		_streamer.call("reset_tile_ops_stats")
+
+
+## Read-only observation source for the map. Never query hidden chunks here.
+func map_memory() -> Object:
+	return fog.state if fog != null else null
+
+
+func _world_map_open() -> bool:
+	return _hud != null and _hud.has_method("world_map_open") and bool(_hud.call("world_map_open"))
 
 
 func camera_position() -> Vector2:

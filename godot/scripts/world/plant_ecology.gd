@@ -127,7 +127,9 @@ static func corruption_at(wx: int, wy: int, seed: int, noise: FastNoiseLite = nu
 ## Called from ChunkGenerator.generate(), which runs on worker threads, so it
 ## must stay pure: it allocates its own noise instances and writes only into the
 ## chunk it was handed.
-static func fill_chunk(data: Object, seed: int) -> void:
+static func fill_chunk(data: Object, seed: int, definitions: Dictionary = {}) -> void:
+	if definitions.is_empty():
+		definitions = TypesScript.table()
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var plant_noise: FastNoiseLite = _new_noise(seed + SEED_PLANT_DISTRIBUTION, PLANT_FREQUENCY)
 	var corrupt_noise: FastNoiseLite = _new_noise(seed + SEED_CORRUPTION, CORRUPTION_FREQUENCY)
@@ -141,10 +143,10 @@ static func fill_chunk(data: Object, seed: int) -> void:
 				data.corruption[idx] = 1
 				continue
 			var terrain: int = int(data.tiles[idx])
-			var species: int = baseline_species_at(wx, wy, terrain, seed, plant_noise)
+			var species: int = baseline_species_at(wx, wy, terrain, seed, plant_noise, definitions)
 			if species == TypesScript.NONE:
 				continue
-			var maximum: float = TypesScript.max_biomass(species)
+			var maximum: float = definitions[species].max_biomass
 			# Natural variation, but never below the maturity threshold: the
 			# baseline world is established vegetation, not a field of seedlings.
 			var spread: float = roll(seed, wx, wy, 3)
@@ -159,7 +161,8 @@ static func fill_chunk(data: Object, seed: int) -> void:
 ## Which species the baseline distribution puts on this cell (NONE for bare
 ## ground). Patchy, not salt-and-pepper: a low-frequency noise field decides
 ## where vegetation exists at all, and a per-cell hash decides what grows there.
-static func baseline_species_at(wx: int, wy: int, terrain: int, seed: int, noise: FastNoiseLite = null) -> int:
+static func baseline_species_at(wx: int, wy: int, terrain: int, seed: int,
+		noise: FastNoiseLite = null, definitions: Dictionary = {}) -> int:
 	var density: float = TypesScript.density_for(terrain)
 	if density <= 0.0:
 		return TypesScript.NONE
@@ -171,7 +174,7 @@ static func baseline_species_at(wx: int, wy: int, terrain: int, seed: int, noise
 	var local_density: float = density * (0.6 + 0.4 * (patch * 0.5 + 0.5))
 	if roll(seed, wx, wy, 1) >= local_density:
 		return TypesScript.NONE
-	return TypesScript.pick_species(terrain, roll(seed, wx, wy, 2))
+	return TypesScript.pick_species(terrain, roll(seed, wx, wy, 2), definitions)
 
 
 ## --- queries --------------------------------------------------------------

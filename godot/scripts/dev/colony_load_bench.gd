@@ -10,6 +10,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if "--creator-scale" in OS.get_cmdline_user_args():
+		_creator_scale()
+		quit()
+		return
 	var camera := Camera2D.new()
 	root.add_child(camera)
 	var view := preload("res://scripts/world/building_view.gd").new()
@@ -58,3 +62,35 @@ func _run() -> void:
 		await process_frame
 		assert(view.get_child_count() == 0)
 	quit()
+
+
+## Same engine clock and allocation counter as the colony load benchmark.
+## Feed the lookup layer directly so pre-extension revisions can run it too.
+func _creator_scale() -> void:
+	var active := preload("res://scripts/rules/active_content.gd")
+	var menu := preload("res://scripts/world/architect_menu.gd")
+	var recipes := preload("res://scripts/world/recipe_types.gd")
+	for count in [0, 32, 256, 512]:
+		var rows := []
+		for i in count:
+			rows.append({"id": "bench.work%d" % i, "name": "Mill %d" % i, "input": {"wood.log": 1},
+				"output": {"wood.plank": 1}, "seconds": 5.0})
+		active.swap({"recipes": rows})
+		var target := "bench.work9" if count else "wood_workshop"
+		var expected := "bench.work9" if count else "plank"
+		var memory := OS.get_static_memory_usage()
+		var size: int = menu.entries("function").size()
+		assert(recipes.recipe_for_building(target) == expected)
+		var retained := OS.get_static_memory_usage() - memory
+		var start := Time.get_ticks_usec()
+		for i in 200:
+			var found: String = recipes.recipe_for_building(target)
+			assert(found == expected)
+		var lookup := Time.get_ticks_usec() - start
+		start = Time.get_ticks_usec()
+		for i in 100:
+			var list: Array = menu.entries("function")
+			assert(list.size() == size)
+		print("[REGISTRY] count=%d lookup200_us=%d menu100_us=%d retained_delta=%d" %
+			[count, lookup, Time.get_ticks_usec() - start, retained])
+	active.swap({})

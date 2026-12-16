@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "mistvale.lookout",
+  "version": 1,
+  "default_enabled": false,
+  "provider": "visibility",
+  "visibility": {
+    "shape": "square",
+    "radius": 4
+  }
+}

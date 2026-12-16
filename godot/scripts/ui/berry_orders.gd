@@ -3,6 +3,7 @@ extends Node2D
 ## One drag, one standing order. Only the controller can inspect or edit plants.
 const Grid = preload("res://scripts/world/chunk_coords.gd")
 const Tiles = preload("res://scripts/world/exploration_state.gd")
+const Content = preload("res://scripts/rules/active_content.gd")
 var active := false
 var erase := false
 var farming := false
@@ -24,8 +25,13 @@ func begin(removing: bool, farm: bool = false) -> void:
 	if farming:
 		get_parent().show_toast(tr("Drag to remove growing zone") if erase else tr("Drag to mark growing zone"), 5.0)
 		return
-	get_parent().show_toast(tr("Drag to unmark bushes. Right click to cancel.") if erase
-		else tr("Drag to mark berry bushes. Right click to cancel."), 5.0)
+	var hint := tr("Drag to unmark bushes. Right click to cancel.") if erase \
+		else tr("Drag to mark berry bushes. Right click to cancel.")
+	if not Content.plants.is_empty():
+		hint += "  + " + str(Content.plants[0].name).left(16)
+		if Content.plants.size() > 1:
+			hint += "…"
+	get_parent().show_toast(hint, 5.0)
 
 
 func cancel() -> void:

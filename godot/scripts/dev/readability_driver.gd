@@ -72,6 +72,7 @@ func _run() -> void:
 		return terrain != null and int(terrain.call("rendered_atlas", Vector2i(1, 1))) >= 0, 900)
 	_check("scene_chunks_settled", settled, "tile (1,1) painted")
 
+	_check_exploration_map()
 	_check_layer_wiring(world)
 	_check_player_reason_localization()
 	await _check_trees(world, streamer)
@@ -81,6 +82,51 @@ func _run() -> void:
 	await _check_item_reload(world)
 	_check_visible_stack_budget(world, streamer)
 	await _check_colonist_figure(world)
+
+
+# Exploration map is a projection, never a generator or live resource query.
+func _check_exploration_map() -> void:
+	var memory = preload("res://scripts/world/exploration_state.gd").new()
+	var map = preload("res://scripts/ui/world_map_canvas.gd").new()
+	map.size = Vector2(320, 240)
+	var center := Vector2i(-100, -200)
+	var ore_tile: Vector2i = center + Vector2i(1, 0)
+	var corrupt_tile: Vector2i = center + Vector2i(0, 1)
+	var unknown_tile: Vector2i = center + Vector2i(2, 0)
+	memory.mark_visible(center, 2)
+	memory.mark_visible(ore_tile, 4, {"ore_id": 1, "remaining": 3})
+	memory.mark_visible(corrupt_tile, 3, null, memory.PLANT_CORRUPT_BIT)
+	map.bind_memory(memory, center)
+	_check("map_negative_coordinates", map.tile_at(map.map_rect().get_center()) == center,
+		"center remains an absolute negative tile")
+	_check("map_outside_letterbox_not_selectable", map.tile_at(Vector2(1, 120)) == null,
+		"blank margins do not map to world coordinates")
+	_check("map_unknown_black_and_no_jump", map.remembered_color(unknown_tile) == Color.BLACK
+		and not map.is_jump_allowed(unknown_tile), "unknown stays unknown")
+	_check("map_known_jump", map.is_jump_allowed(center), "explored tile can be visited")
+	var iron_color: Color = map.remembered_color(ore_tile)
+	var purple: Color = map.remembered_color(corrupt_tile)
+	_check("map_ore_and_corruption_distinct", iron_color == map.IRON and purple == map.CORRUPTION,
+		"remembered iron and corrupted land use distinct colors")
+	memory.clear_visible()
+	_check("map_fog_retains_dimmed_memory", map.remembered_color(ore_tile) == iron_color.darkened(0.42)
+		and map.remembered_color(corrupt_tile) == purple.darkened(0.42),
+		"only visibility changes while observations persist")
+	memory.mark_visible(ore_tile, 4, {"ore_id": 1, "remaining": 0})
+	_check("map_depleted_ore_loses_marker", map.remembered_color(ore_tile) == map.TERRAIN[4],
+		"new observation replaces old ore memory")
+	map.change_zoom(1)
+	var before: Dictionary = memory.serialize()
+	_check("map_zoom_bounded", map.span() == 256 and map.bounds().size == Vector2i(256, 256),
+		"largest view has fixed cell budget")
+	_check("map_render_budget", map.step_render(100000) == 4096,
+		"requested work cannot exceed per-frame cap")
+	map.set_center(center + Vector2i(64, 0))
+	_check("map_pan_restarts_at_new_coordinates", map.tile_at(map.map_rect().get_center()) == center + Vector2i(64, 0)
+		and map.step_render(4096) == 4096, "pan invalidates pending pixels")
+	_check("map_render_does_not_mutate_memory", before == memory.serialize(),
+		"zoom, pan and painting do not reveal new cells")
+	map.free()
 
 
 # ----------------------------------------------------------------- structure

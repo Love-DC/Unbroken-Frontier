@@ -13,6 +13,27 @@ extends RefCounted
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
+const Active := preload("res://scripts/rules/active_content.gd")
+static var _source: Array = []
+static var _locale := ""
+static var _rows := {}
+static var _categories := []
+static var revision := 0
+
+
+static func _sync() -> void:
+	var locale := TranslationServer.get_locale()
+	if _locale == locale and is_same(_source, Active.recipes):
+		return
+	_locale = locale
+	_source = Active.recipes
+	_rows.clear()
+	_categories = []
+	for id in BuildingTypesScript.CATEGORIES:
+		if not BuildingTypesScript.types_in_category(id).is_empty():
+			_categories.append(id)
+	_categories.make_read_only()
+	revision += 1
 
 const CATEGORY_LABELS: Dictionary = {
 	"structure": "Structure",
@@ -44,6 +65,9 @@ const TYPE_LABELS: Dictionary = {
 static func label_for(type_id: String) -> String:
 	if TYPE_LABELS.has(type_id):
 		return TranslationServer.translate(str(TYPE_LABELS[type_id]))
+	var name := BuildingTypesScript.workshop_name(type_id)
+	if name != "":
+		return name
 	return type_id
 
 
@@ -56,16 +80,18 @@ static func category_label(category_id: String) -> String:
 ## Stable display order: the declared category order from BuildingTypes, then the
 ## sorted type ids inside each category.
 static func categories() -> Array:
-	var result: Array = []
-	for category_id in BuildingTypesScript.CATEGORIES:
-		if not BuildingTypesScript.types_in_category(str(category_id)).is_empty():
-			result.append(str(category_id))
-	return result
+	_sync()
+	return _categories
 
 
 ## Menu rows for one category. Every row carries everything the HUD and the
 ## preview need, so neither has to re-derive it from the registry.
 static func entries(category_id: String) -> Array:
+	_sync()
+	if not category_id in _categories:
+		return []
+	if _rows.has(category_id):
+		return _rows[category_id]
 	var rows: Array = []
 	for type_id in BuildingTypesScript.types_in_category(category_id):
 		var id: String = str(type_id)
@@ -76,6 +102,9 @@ static func entries(category_id: String) -> Array:
 			"seconds": BuildingTypesScript.build_seconds(id),
 			"blocks_movement": BuildingTypesScript.blocks_movement(id),
 		})
+		rows.back().make_read_only()
+	rows.make_read_only()
+	_rows[category_id] = rows
 	return rows
 
 

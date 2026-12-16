@@ -372,11 +372,13 @@ func _colony_signature() -> String:
 
 ## Texture used for a type, or null when the type has no art wired yet.
 func texture_for(type_id: String) -> Texture2D:
+	if BuildingTypesScript.workshop_name(type_id) != "":
+		return TEXTURES[BuildingTypesScript.TYPE_WOOD_WORKSHOP]
 	return TEXTURES.get(type_id, null) as Texture2D
 
 
 func has_texture(type_id: String) -> bool:
-	return TEXTURES.has(type_id) and TEXTURES[type_id] != null
+	return texture_for(type_id) != null
 
 
 ## Path of the sprite a type paints, "" when it paints none.

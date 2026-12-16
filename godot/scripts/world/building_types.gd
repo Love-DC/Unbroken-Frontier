@@ -60,7 +60,8 @@ const RESERVED_TYPES: Array[String] = [
 ## `blocks_movement` describes the FINISHED building only. A blueprint never
 ## blocks anything -- otherwise placing a wall blueprint would trap colonists
 ## behind a wall that does not exist yet.
-const _DEFINITIONS: Dictionary = {
+const ActiveContent := preload("res://scripts/rules/active_content.gd")
+const _BASE: Dictionary = {
 	"research_bench": {
 		"footprint": [2, 1],
 		# The colonist stands directly south of the bench centre-left cell.
@@ -307,6 +308,37 @@ const _DEFINITIONS: Dictionary = {
 		"interaction_marker": false,
 	},
 }
+
+
+## Keep the original workshop as a template, including its construction bill,
+## footprint and interaction offset. Rebuild only on a world-content swap.
+static var _source: Array = []
+static var _plant_source: Array = []
+static var _DEFINITIONS: Dictionary = _BASE:
+	get:
+		if not is_same(_source, ActiveContent.recipes) or not is_same(_plant_source, ActiveContent.plants):
+			_source = ActiveContent.recipes
+			_plant_source = ActiveContent.plants
+			_DEFINITIONS = _BASE.duplicate()
+			var needs_fibre := false
+			for row in _source:
+				_DEFINITIONS[row.id] = _BASE[TYPE_WOOD_WORKSHOP].merged({
+					"production_recipe": row.id, "name": row.name, "stage": "mod",
+				}, true)
+				if row.input.has("plant.material") or row.output.has("plant.material"):
+					needs_fibre = true
+			var extra: Array = ActiveContent.crops.keys()
+			if needs_fibre:
+				extra.append("plant.material")
+			if not extra.is_empty():
+				for type_id in [TYPE_WOOD_STORAGE, TYPE_WOOD_STOREHOUSE]:
+					var items: Array = _BASE[type_id].storage_items + extra
+					_DEFINITIONS[type_id] = _BASE[type_id].merged({"storage_items": items}, true)
+		return _DEFINITIONS
+
+
+static func workshop_name(type_id: String) -> String:
+	return str(_DEFINITIONS.get(type_id, {}).get("name", ""))
 
 
 ## True when a finished building of this type owns a storage ledger.

@@ -327,12 +327,26 @@ func rebind_disk_provider(provider: Object) -> Dictionary:
 				previous.call("save_modified_chunk", active_data)
 				preserved += 1
 
+	# Reset old-slot visuals even when their pending erases no longer have active chunks.
+	for layer in [_view, _ore_view, _plant_view, _tree_view, _fauna_view]:
+		if layer != null and layer.has_method("reset_view"):
+			layer.call("reset_view")
+
 	var dropped_ops: int = _ops.size()
 	var dropped_cached: int = _cached.size()
 	_ops.clear()
 	_queued_keys.clear()
 	_cached.clear()
 	_cache_order.clear()
+	# The same seed and coordinates can have different species in the next
+	# slot. Drop derived baselines and replay views along with their owners.
+	_ecology_baseline_cache.clear()
+	_ecology_baseline_order.clear()
+	_ecology_history_by_chunk.clear()
+	_ecology_history = null
+	_tree_history_by_chunk.clear()
+	_tree_history = null
+	_fauna_history_by_chunk.clear()
 	_generation_epoch += 1
 	_disk_provider = provider
 
@@ -596,6 +610,8 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 	if data == null:
 		return
 	_attach_plant_history_source(data)
+	# Terrain and overlays must see the same resident chunk on their first paint.
+	_active[key] = data
 	if _view != null and _view.has_method("apply_chunk"):
 		var ops: int = int(_view.call("apply_chunk", data))
 		var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
@@ -604,7 +620,6 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 			push_warning("[ChunkStreamer] tile op budget exceeded: %d > %d" % [ops, remaining])
 		_tile_ops_last_frame += ops
 		_applied_this_frame += 1
-	_active[key] = data
 	_loaded_count += 1
 	# The resource overlay paints only cells that actually hold ore or a pile,
 	# so its ops are counted separately from the terrain budget above.

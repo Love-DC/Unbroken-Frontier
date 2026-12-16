@@ -221,6 +221,16 @@ func erase_chunk(data: Object) -> int:
 	return erase_chunk_partial(state, int(state["total"]))
 
 
+## A session change discards pending erases as well as pending paints. Clear
+## the rendered layer itself, not just the streamer's current resident set.
+func reset_view() -> void:
+	_erased_ops += get_used_cells().size()
+	clear()
+	_active_data.clear()
+	if _paint != null:
+		_paint.reset_view()
+
+
 ## Incrementally re-render the given world tiles from cached chunk data.
 func refresh_tiles(tiles: Array) -> int:
 	if _fog_state == null:
