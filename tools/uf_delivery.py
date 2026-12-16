@@ -89,7 +89,7 @@ def expand_pack(payload, directory):
 
 def game_env(data, pack):
     env = dict(os.environ, APPDATA=str(data))
-    for key in ("UF_PROBE_NONCE", "UF_DATA_PACK"):
+    for key in ("UF_PROBE_NONCE", "UF_DATA_PACK", "UF_PACK_OFFERS", "UF_PACK_SESSION"):
         env.pop(key, None)
     if pack:
         env["UF_DATA_PACK"] = pack
@@ -133,12 +133,14 @@ class Delivery:
         cache.mkdir(exist_ok=True)
         anchor = cache / "anchor.json"
         if not anchor.exists():
+            require(root is not None, "首次检查需指定独立的内测公钥文件")
             require(not self.pointer.exists() and not any(cache.iterdir()), "可信根丢失，请恢复原信任目录")
             with anchor.open("xb") as file:
                 file.write(root.read_bytes())
         elif root:
             require(anchor.read_bytes() == root.read_bytes(), "禁止替换已固定的根")
         self.local = None
+        require(source, "请选择更新源")
         if source.startswith("https://"):
             url = urlsplit(source)
             require(url.hostname and not url.username and not url.query and not url.fragment, "更新源地址无效")
@@ -155,13 +157,17 @@ class Delivery:
         require(game is not None, "缺少 Windows 预览版本")
         signed_sequence(game, "preview", "windows-x86_64", 0)
         self.offers = {"game": game}
+        require(isinstance(game.custom["packs"], list) and len(game.custom["packs"]) <= 32, "目录过大")
         for name in game.custom["packs"]:
             require(PACK_ID.fullmatch(name) and name != "game", "组合名无效")
             info = self.client.get_targetinfo(f"preview/mods/{name}.json")
             require(info is not None, "缺少组合 " + name)
             signed_sequence(info, "preview", "data", 0)
             self.offers[name] = info
-        return {k: dict(t.custom, bytes=t.length) for k, t in self.offers.items()}
+        offers = {k: dict(t.custom, bytes=t.length, sha256=t.hashes["sha256"])
+                  for k, t in self.offers.items()}
+        atomic(self.home / "catalog.json", offers)
+        return offers
 
     def _download(self, target, dest):
         if self.local:
@@ -235,12 +241,38 @@ class Delivery:
         require(state["previous"], "没有上一个可用版本")
         return self._activate(state, state["previous"])
 
-    def play(self):
-        active = self.state()["current"]
+    def play(self, source, root, smoke=False):
+        # An offline launch never waits for the network. Cached offers are
+        # display-only. Reauthenticate the exact selection after game exit.
+        state = self.state()
+        active = state["current"]
         require(active, "请先安装游戏")
         exe = self._check(active)
         self.data.mkdir(exist_ok=True)
-        return subprocess.run([exe], cwd=exe.parent, env=game_env(self.data, active.get("pack"))).returncode
+        catalog = self.home / "catalog.json"
+        offers = json.loads(catalog.read_bytes()) if source and catalog.exists() else {}
+        labels = {k: f"{k} v{v['release_sequence']} ({v['bytes']} B)" for k, v in offers.items()
+                  if k != "game" and v["release_sequence"] > state["highest"].get(k, 0)}
+        env = game_env(self.data, active.get("pack"))
+        nonce = secrets.token_hex(16)
+        if labels:
+            env.update(UF_PACK_OFFERS=json.dumps(labels), UF_PACK_SESSION=nonce)
+        args = [exe]
+        if smoke:
+            args.extend(["--windowed", "--resolution", "1280x720", "--quit-after", "180"])
+        result = subprocess.run(args, cwd=exe.parent, env=env)
+        request = self.data / USER / "uf-request.json"
+        if result.returncode or not labels or not request.exists():
+            return result.returncode
+        choice = json.loads(request.read_bytes())
+        if choice.get("nonce") != nonce:
+            return 0
+        name = choice["name"]
+        require(name in labels, "没有此下载选项")
+        fresh = self.connect(source, root)
+        require(fresh.get(name) == offers[name], "组合版本已变化，请重新选择")
+        self.install(name)
+        return self.play(source, root, smoke)
 
 
 def pack_digest(folder):

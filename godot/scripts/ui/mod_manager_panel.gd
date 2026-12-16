@@ -131,6 +131,8 @@ func _open(selection: Dictionary, read_only: bool, valid: bool) -> void:
 		if not read_only:
 			order.append(toggle)
 			toggle.toggled.connect(_toggle.bind(id, detail))
+	if not read_only:
+		_append_downloads(order)
 	order.append(_back)
 	if not _apply.disabled:
 		order.append(_apply)
@@ -144,6 +146,37 @@ func _open(selection: Dictionary, read_only: bool, valid: bool) -> void:
 		item.focus_neighbor_bottom = item.focus_next
 		item.focus_neighbor_right = item.focus_next
 	order[0].grab_focus()
+
+
+## Only the waiting desktop launcher can supply a catalog. No URLs, paths
+## or executable commands cross this interface. Saved-world lists stay inert.
+func _append_downloads(order: Array[Control]) -> void:
+	if not OS.has_environment("UF_PACK_OFFERS"):
+		return
+	var offers: Variant = JSON.parse_string(OS.get_environment("UF_PACK_OFFERS"))
+	if not offers is Dictionary:
+		return
+	for key in offers:
+		var button := Button.new()
+		button.name = "GetPack_" + str(key)
+		button.text = _t("Install / update and restart", "安装或更新并重启") + "   " + str(offers[key])
+		button.custom_minimum_size.y = 48
+		button.pressed.connect(_request_pack.bind(key))
+		_rows.add_child(button)
+		order.append(button)
+
+
+func _request_pack(key: String) -> void:
+	if _read_only or not visible:
+		return
+	var file := FileAccess.open("user://uf-request.json", FileAccess.WRITE)
+	if file == null:
+		_error.text = _t("Could not request download", "无法提交下载请求")
+		_error.show()
+		return
+	file.store_string(JSON.stringify({"nonce": OS.get_environment("UF_PACK_SESSION"), "name": key}))
+	file.close()
+	get_tree().quit()
 
 
 func _toggle(enabled: bool, id: String, detail: Label) -> void:
