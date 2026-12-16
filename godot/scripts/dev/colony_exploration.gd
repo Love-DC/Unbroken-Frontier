@@ -4552,6 +4552,14 @@ func inspect_target() -> Dictionary:
 				if _view != null and _view.has_method("rendered_atlas"):
 					target["terrain_kind"] = str(_view.call("atlas_kind",
 						int(_view.call("rendered_atlas", tile))))
+	# Animal detail supplements a selected cell; it never changes the hit kind
+	# used by commands or follows an animal as it leaves the observed tile.
+	if visible_now and kind != "colonist" and kind != "monster":
+		var painted := rendered_fauna_kind(tile)
+		if painted != "unknown" and painted != "none" and not painted.begins_with("dim_"):
+			var animal := fauna_info(tile)
+			if animal.get("present", false):
+				target["animal_name"] = tr("wild herbivore") if int(animal.species) == FaunaTypesScript.HERBIVORE else animal.name
 	if bool(target.get("visible", false)) and colony != null and kind != "monster":
 		target["room"] = colony.call("room_at", target.get("tile", tile))
 	return target
