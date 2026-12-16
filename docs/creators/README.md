@@ -1,5 +1,7 @@
 # 用 JSON 制作 Unbroken Frontier 模块
 
+[独立创作、窗口截图与存档验收记录](verification.md) · [运行边界与测试入口](architecture.md)
+
 从 [三份可运行模块和一个组合](example/) 开始。[雾谷灯莓](community/) 展示如何用专属作物串起两道生产、改变工时和替换视野。使用 Godot 4.7.2 打开本项目即可测试。下列文件均为 UTF-8 JSON，加载器只读取数据。
 
 ## 先跑一次
