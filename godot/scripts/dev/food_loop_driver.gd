@@ -70,7 +70,7 @@ func _ready() -> void:
 	}
 	if _mode == "growing":
 		await _run_growing_zone()
-	elif _mode == "dining":
+	elif _mode in ["dining", "dining_resume", "dining_still_hungry"]:
 		await _run_dining()
 	elif _mode == "cooking":
 		await _run_cooking()
@@ -168,18 +168,30 @@ func _run_dining() -> void:
 	_check("dining_furniture_placed", bool(chair_record.get("ok", false)) and bool(table_record.get("ok", false)), str([chair_record, table_record]))
 	_prepare_visible_pile(TILE_PILE, 1)
 	_controller.call("set_colonist_work_period", 0, 0.5)
-	_controller.call("debug_set_food", id, 20.0)
+	var resumes := _mode == "dining_resume"
+	var still_hungry := _mode == "dining_still_hungry"
+	var actor: Node = _controller.get_node("Colonists").get_child(0)
+	var before_food := 0.0 if still_hungry else 20.0
+	_controller.call("debug_set_energy", id, 40.0)
+	_controller.call("debug_set_food", id, before_food)
+	if resumes or still_hungry:
+		actor.call("start_rest")
+	var saw_resume_marker := false
 	var saw_trip: bool = false
 	for step in 160:
 		_advance(1, 0.25)
 		var target: Dictionary = (_controller.call("food_state", id) as Dictionary).get("target", {})
 		if bool(target.get("dining", false)):
 			saw_trip = true
-		if float(ledger.call("food_value", id)) > 44.0:
+			saw_resume_marker = bool(target.get("resume_rest", false))
+		if float(ledger.call("food_value", id)) > before_food + 24.0:
 			break
 	_check("dining_real_food_trip", saw_trip, str(_controller.call("food_state", id)))
-	_check("dining_consumed_exactly_one", float(ledger.call("food_value", id)) > 44.0 and int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)) == 0 and ledger.call("cargo_of", id).is_empty(), str(_controller.call("food_state", id)))
+	_check("dining_consumed_exactly_one", float(ledger.call("food_value", id)) > before_food + 24.0 and int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)) == 0 and ledger.call("cargo_of", id).is_empty(), str(_controller.call("food_state", id)))
 	_check("dining_at_chair", _note_history_has(id, "ate at table"), str(_controller.call("work_note_history", id)))
+	_check("marker_survives_table_handoff_only_when_previously_resting", saw_resume_marker == (resumes or still_hungry), str(saw_resume_marker))
+	_check("only_resumes_if_not_still_hungry", bool(actor.get("is_resting")) == resumes, str(_controller.call("energy_state", id)))
+	_check("finished_meal_does_not_leave_target", (_controller.call("food_state", id) as Dictionary).get("target", {}).is_empty(), str(_controller.call("food_state", id)))
 	_finish("user://dining_report.json", "DINING_RESULT")
 
 

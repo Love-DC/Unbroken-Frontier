@@ -1726,6 +1726,7 @@ func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		return false
 	var approach: Vector2i = plan.get("goal", tile)
 	var final_pos: Vector2 = ExplorationScript.tile_center_world(approach)
+	var interrupted_rest := bool(colonist.get("is_resting"))
 	var ok: bool = bool(colonist.call("command_work_path", plan.get("path", []), final_pos,
 		approach, "eat", tile, "", "", WORK_PATH_BUDGET, "auto"))
 	if not ok:
@@ -1734,7 +1735,8 @@ func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 	_auto_assignments[colonist_id] = {"key": key, "job": "eat", "tile": tile,
 		"cost": float(sample.get("cost", 0.0))}
 	_food_targets[colonist_id] = {"key": key, "tile": tile, "storage": str(sample.get("storage", "")),
-		"food_item": str(sample.get("food_item", FoodConfigScript.FOOD_ITEM_ID)), "carried": bool(sample.get("carried", false))}
+		"food_item": str(sample.get("food_item", FoodConfigScript.FOOD_ITEM_ID)), "carried": bool(sample.get("carried", false)),
+		"resume_rest": interrupted_rest}
 	_work_notes.erase(colonist_id)
 	colonist.set("auto_note", "")
 	return true
@@ -1772,6 +1774,7 @@ func _begin_dining_trip(actor: Node, id: String, item: String) -> bool:
 			continue
 		var key: String = str(seat_info["key"])
 		var old_key: String = _auto_key_of(actor)
+		var resume_rest := bool(_food_targets.get(id, {}).get("resume_rest", false))
 		var added: Dictionary = colony.call("add_cargo", id, item, 1)
 		if not bool(added.get("ok", false)):
 			return false
@@ -1780,6 +1783,7 @@ func _begin_dining_trip(actor: Node, id: String, item: String) -> bool:
 			return false
 		scheduler.call("release", old_key, id)
 		_food_targets[id]["dining"] = true
+		_food_targets[id]["resume_rest"] = resume_rest
 		_sync_cargo_visuals()
 		return true
 	return false
@@ -1803,8 +1807,7 @@ func _apply_carried_food_cycle(actor: Node, id: String, tile: Vector2i, target: 
 		return
 	var at_table: bool = bool(target.get("dining", false)) and bool(colony.call("is_dining_seat", tile))
 	_sync_cargo_visuals()
-	actor.call("cancel_work")
-	_release_auto(actor, "ate at table" if at_table else "meal eaten")
+	_finish_eat_cycle(actor, id, "ate at table" if at_table else "meal eaten")
 
 
 ## One eat action, committed only when every precondition still holds. The
@@ -1872,9 +1875,7 @@ func _apply_eat_cycle(colonist: Node, tile: Vector2i) -> void:
 		_streamer.call("restore_ground_items_at", tile, food_id, captured)
 		_fail_work_target(colonist, "food state invalid")
 		return
-	_food_targets.erase(id)
-	colonist.call("cancel_work")
-	_release_auto(colonist, "berry eaten" if food_id == FoodConfigScript.FOOD_ITEM_ID else "meal eaten")
+	_finish_eat_cycle(colonist, id, "berry eaten" if food_id == FoodConfigScript.FOOD_ITEM_ID else "meal eaten")
 
 
 ## Consume exactly one stored berry at the actual pantry interaction tile.
@@ -1902,9 +1903,24 @@ func _apply_stored_food_cycle(actor: Node, id: String, storage: String, tile: Ve
 		colony.call("add_storage", storage, item, 1)
 		_fail_work_target(actor, "food state invalid")
 		return
+	_finish_eat_cycle(actor, id, "berry eaten" if item == FoodConfigScript.FOOD_ITEM_ID else "meal eaten")
+
+
+## Eating can interrupt an existing rest. Finish the food transaction before
+## trying to resume it; the marker belongs only to that one food assignment.
+func _finish_eat_cycle(actor: Node, id: String, reason: String) -> void:
+	var resume_rest := bool(_food_targets.get(id, {}).get("resume_rest", false))
+	var manual_active := _manual_command_active(actor)
 	_food_targets.erase(id)
 	actor.call("cancel_work")
-	_release_auto(actor, "berry eaten" if item == FoodConfigScript.FOOD_ITEM_ID else "meal eaten")
+	_release_auto(actor, reason)
+	if not resume_rest or manual_active or _combat_orders.has(id):
+		return
+	if bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")):
+		return
+	if not bool(colony.call("is_alive", id)) or bool(colony.call("should_seek_food", id)) or bool(colony.call("should_end_rest", id)):
+		return
+	_start_rest(actor)
 
 
 ## Release the reservation of every colonist that no longer holds its work
