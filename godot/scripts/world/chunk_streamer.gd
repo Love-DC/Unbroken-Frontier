@@ -39,6 +39,7 @@ const TreeHistoryViewScript = preload("res://scripts/world/tree_history_view.gd"
 const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 
 const LOAD_RADIUS: int = 3
 const UNLOAD_RADIUS: int = 5
@@ -2079,7 +2080,7 @@ func debug_ecology_origin(coord: Vector2i) -> Object:
 
 
 ## Live plant observation for one world tile, encoded as the single integer
-## ExplorationState stores (species | mature<<4 | corrupted<<5). Returns -1 when
+## ExplorationState stores. Returns -1 when
 ## the chunk is not active: "not loaded" must not be recorded as "nothing there",
 ## otherwise a chunk streaming out would erase what the player just saw.
 func plant_memory_code(world_tile: Vector2i) -> int:
@@ -2091,12 +2092,7 @@ func plant_memory_code(world_tile: Vector2i) -> int:
 	var species: int = int(data.call("get_plant_type", local))
 	var corrupted: bool = bool(data.call("is_corrupted", local))
 	var mature: bool = bool(data.call("is_plant_mature", local))
-	var code: int = species & 0x0F
-	if mature and species != PlantTypesScript.NONE:
-		code |= 0x10
-	if corrupted:
-		code |= 0x20
-	return code
+	return ExplorationScript.encode_plant(species, mature, corrupted)
 
 
 ## Drain the ecological catch-up for every active chunk at `world_time`.
