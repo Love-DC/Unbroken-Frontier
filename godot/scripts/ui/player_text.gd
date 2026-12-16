@@ -298,8 +298,10 @@ static func reason_label(reason: String) -> String:
 		return _t("No safe route to berries")
 	if text.contains("berry harvest failed"):
 		return _t("Cannot place harvested berries")
-	if text.contains("no reachable known food") or text.contains("looking for food"):
+	if text.contains("no reachable known food"):
 		return _t("no reachable known food")
+	if text == "looking for food":
+		return _t("Looking for food")
 	if text.contains("berry stack is empty") or text.contains("berry target is invalid") \
 			or text.contains("berry stack out of sight") or text.contains("not close enough to berries"):
 		return _t("berry target was lost")

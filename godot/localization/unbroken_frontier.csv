@@ -190,7 +190,8 @@ Manual move,Manual move,手动移动,手動移動,Déplacement manuel
 berries,berries,浆果,漿果,baies
 Eating berries,Eating berries,正在吃浆果,正在吃漿果,Mange des baies
 Food %d%%,Food %d%%,饱食 %d%%,飽食 %d%%,Nourriture %d%%
-no reachable known food,no reachable known food,附近没有已知食物,附近沒有已知食物,aucune nourriture connue à portée
+no reachable known food,no reachable known food,附近没有可达的已知食物,附近沒有可達的已知食物,aucune nourriture connue à portée
+Looking for food,Looking for food,正在寻找食物,正在尋找食物,Recherche de nourriture
 berry target was lost,berry target was lost,浆果目标已失效,漿果目標已失效,cible de baies perdue
 ate berries,ate berries,吃了浆果,吃了漿果,a mangé des baies
 Energy %d%%,Energy %d%%,精力 %d%%,精力 %d%%,Énergie %d%%
