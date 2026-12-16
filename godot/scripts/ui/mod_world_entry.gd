@@ -301,19 +301,25 @@ func _card(title: String) -> VBoxContainer:
 	return content
 
 
-func _error(reason: String, module_detail: String = "") -> void:
+func _error(reason: String, module_detail: String = "", slot: String = "") -> void:
 	if _picker != null:
 		_close_picker()
 	var content := _card(_t("Cannot open colony", "无法进入殖民地"))
 	var detail := Label.new()
+	detail.name = "ColonyErrorDetail"
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var retry_save := reason == "modules" and not slot.is_empty()
 	match reason:
 		"missing", "invalid":
 			detail.text = _t("The save is missing or invalid. Nothing was overwritten.", "存档缺失或损坏，未覆盖任何存档。")
 		"full":
 			detail.text = _t("No free colony slot. Existing saves were preserved.", "没有可用的殖民地槽位，已有存档均已保留。")
 		"modules":
-			detail.text = _t("Check installed MODs before starting.", "请检查已安装的 MOD 后重试。")
+			if retry_save:
+				detail.text = _t("This save uses its own MODs. Restore the original MOD files and retry. No need to enable them in Manage Mods.",
+					"此存档使用自己的 MOD。请恢复原来的 MOD 文件后重试，无需在 MOD 管理中重新勾选。")
+			else:
+				detail.text = _t("Check installed MODs before starting.", "请检查已安装的 MOD 后重试。")
 			if not module_detail.is_empty():
 				detail.text += "\n" + module_detail.left(160)
 		"scene":
@@ -321,6 +327,8 @@ func _error(reason: String, module_detail: String = "") -> void:
 		_:
 			detail.text = _t("Check access to the save folder and try again.", "请检查存档目录的读写权限后重试。")
 	content.add_child(detail)
+	if retry_save:
+		_button(content, "RetrySave", _t("Retry This Save", "重试此存档"), _launch.bind(slot, false))
 	_button(content, "Back", _t("Back", "返回"), _close_picker).grab_focus()
 
 
@@ -331,7 +339,7 @@ func _launch(slot: String, prefer_default: bool) -> void:
 	var result := Launch.stage_new(tree.root, _enabled, prefer_default) if slot.is_empty() \
 		else Launch.stage_continue(tree.root, slot)
 	if not result.ok:
-		_error(result.error, result.get("detail", ""))
+		_error(result.error, result.get("detail", ""), slot)
 		return
 	_launching = true
 	# The template's async loader has no failure callback. Use a checked
