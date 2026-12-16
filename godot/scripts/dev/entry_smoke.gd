@@ -44,6 +44,7 @@ const WORKSHOP_ORIGINS: Array[Vector2i] = [
 var _controller: Node = null
 var _shot_prefix: String = ""
 var _first_meal: bool = false
+var _first_meal_keep_open: bool = false
 var _report: Dictionary = {"checks": {}, "ok": false}
 
 
@@ -58,6 +59,8 @@ func _ready() -> void:
 		elif text == "--uf-real-first-meal":
 			enabled = true
 			_first_meal = true
+		elif text == "--uf-first-meal-keep-open":
+			_first_meal_keep_open = true
 		elif text.begins_with("--uf-entry-shot-prefix="):
 			_shot_prefix = text.trim_prefix("--uf-entry-shot-prefix=")
 	if not enabled:
@@ -321,7 +324,8 @@ func _accept_first_meal_profile() -> bool:
 	if DisplayServer.get_name() == "headless":
 		return false
 	for arg in OS.get_cmdline_user_args():
-		if arg != "--uf-real-first-meal" and not arg.begins_with("--uf-entry-shot-prefix="):
+		if arg not in ["--uf-real-first-meal", "--uf-first-meal-keep-open"] \
+				and not arg.begins_with("--uf-entry-shot-prefix="):
 			return false
 	var root := OS.get_environment("UF_REAL_FIRST_MEAL_ROOT").replace("\\", "/").simplify_path()
 	if not root.is_absolute_path() or not root.get_file().begins_with("uf-real-first-meal-"):
@@ -396,6 +400,20 @@ func _observe_first_meal() -> void:
 	_check("first_meal_both_colonists_eat_without_orders", meals.size() == 2 and alive,
 		JSON.stringify({"meals": meals, "emergency_foraging_observed": saw_forage, "last": latest}))
 	await _shot("first_meal_result")
+	if _first_meal_keep_open and _all_checks_ok():
+		# Stop the clock using the same player-facing control without reloading
+		# or tampering with inventory. The operator keeps this exact colony.
+		var pause_button := hud.find_child("PauseButton", true, false) as Button
+		var paused := bool(_controller.call("is_simulation_paused"))
+		if not paused and pause_button != null and pause_button.is_visible_in_tree():
+			await _click_at(pause_button.get_global_rect().get_center())
+		_check("first_meal_continuation_is_paused", bool(_controller.call("is_simulation_paused")))
+		if _all_checks_ok():
+			var count := _passed_count()
+			RegressionResultScript.finish(count, count, 0, true)
+			print("[FIRST_MEAL_CONTINUE] paused=true same_colony=true")
+			queue_free()
+			return
 	await _finish()
 
 
