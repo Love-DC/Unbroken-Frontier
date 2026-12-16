@@ -27,7 +27,7 @@ const cases = [
 ];
 
 for (const [name, r, jobs, state] of cases) {
-  test(name, () => assert.equal(assess(r, jobs, gate, checkout).state, state));
+  test(name, () => assert.equal(assess(r, jobs, gate, checkout, 2).state, state));
 }
 test('short SHA is not an exact target', () =>
   assert.throws(() => assess(run, [job], {...gate, sha: 'aaaaaaa'})));
@@ -37,3 +37,12 @@ test('PR merge SHA is not proof the PR head ran', () =>
   assert.equal(assess(run, [job], gate, {...checkout, sha: 'b'.repeat(40)}).state, 'unverified'));
 test('checkout from another attempt is not green', () =>
   assert.equal(assess(run, [job], gate, {...checkout, run_attempt: 1}).state, 'unverified'));
+test('attempt-scoped REST jobs may omit run_attempt', () => {
+  const { run_attempt, ...restJob } = job;
+  assert.equal(assess(run, [restJob], gate, checkout, 2).state, 'passed');
+});
+test('unscoped or previous attempt response cannot pass', () => {
+  const { run_attempt, ...restJob } = job;
+  assert.equal(assess(run, [restJob], gate, checkout, 1).state, 'unverified');
+  assert.equal(assess(run, [restJob], gate, checkout).state, 'unverified');
+});
