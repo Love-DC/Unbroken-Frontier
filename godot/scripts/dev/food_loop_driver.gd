@@ -651,6 +651,8 @@ func _run_foraging() -> void:
 	_check("new_corruption_stops_walk", worker.world_tile() == home and not worker.has_work_target
 		and world.work_claims().is_empty())
 	_check("other_workers_vision_is_not_personal", not world.safe_forage_cell(home + Vector2i(0, 9), home))
+	world.debug_set_energy(id, 40.0) # In the rest hysteresis band.
+	worker.start_rest()
 	world._dispatch_food()
 	_check("route_around_corruption", worker.work_kind == "emergency_forage" and not worker.path_tiles.has(step))
 	for i in 40:
@@ -663,6 +665,7 @@ func _run_foraging() -> void:
 	worker.simulate(1.1)
 	_check("one_serving", world.ground_item_count(far, "food.berry") == 0
 		and world.colony.food_value(id) > 44.0 and world.plant_info(far).biomass == 2.0)
+	_check("emergency_berry_resumes_interrupted_rest", worker.is_resting)
 	world.set_emergency_foraging(false)
 	world.set_work_priority(id, "foraging", 2)
 	_set_live_plant(far, PlantTypesScript.BERRY_BUSH, 15.0, true)
