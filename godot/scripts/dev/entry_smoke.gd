@@ -21,6 +21,7 @@ const Text = preload("res://scripts/ui/player_text.gd")
 const ArchitectInput = preload("res://scripts/dev/architect_input.gd")
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const FoodConfigScript = preload("res://scripts/world/food_config.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
@@ -34,6 +35,10 @@ const SHOT_ZOOM: float = 5.0
 ## for extra planks).
 const CRATE_LOGS: int = 2
 const WORK_PERIOD: float = 0.12
+const FIRST_MEAL_JOB_ALLOWANCE_SECONDS: float = 3.0 * 3600.0
+const FIRST_MEAL_WALL_HEADROOM: float = 1.25
+const FIRST_MEAL_FIRST_SAMPLE_MS: int = 10000
+const FIRST_MEAL_HEARTBEAT_MS: int = 60000
 
 ## Same origin table the dev GUI suite uses: world generation decides which
 ## tiles are buildable, so a fixed coordinate would depend on the seed.
@@ -341,11 +346,15 @@ func _accept_first_meal_profile() -> bool:
 ## Use the live speed button and read the existing food report without dispatching jobs.
 func _observe_first_meal() -> void:
 	var hud := _controller.get_node_or_null("HUD")
-	var speed_button: Button = null
+	if hud != null and bool(hud.call("guide_visible")):
+		hud.call("dismiss_guide")
+	# Revealing the time panel queues a container layout. A visible control can
+	# still have its old hit rectangle until the layout has rendered.
+	await _wait_frames(3)
+	await RenderingServer.frame_post_draw
+	var speed_rect := Rect2()
 	if hud != null:
-		if bool(hud.call("guide_visible")):
-			hud.call("dismiss_guide")
-		speed_button = hud.find_child("Speed3Button", true, false) as Button
+		speed_rect = hud.call("time_control_button_rect", "3x")
 	var initial: Array = _controller.call("food_report")
 	var normal := initial.size() == 2
 	var food_last := {}
@@ -355,27 +364,42 @@ func _observe_first_meal() -> void:
 		normal = normal and not id.is_empty() and amount > 99.0 and amount <= 100.0
 		food_last[id] = amount
 	_check("first_meal_normal_new_colony", normal and food_last.size() == 2, JSON.stringify(initial))
-	var visible := speed_button != null and speed_button.is_visible_in_tree()
-	_check("first_meal_player_speed_control", visible)
+	var visible := speed_rect.has_area() and get_viewport().get_visible_rect().has_point(speed_rect.get_center())
+	_check("first_meal_player_speed_control", visible, str(speed_rect))
 	if not normal or not visible or food_last.size() != 2:
 		await _finish()
 		return
-	await _click_at(speed_button.get_global_rect().get_center())
-	var preset_ok := is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
-	_check("first_meal_player_speed_applied", preset_ok)
+	await _shot("first_meal_before_speed")
+	await _click_at(speed_rect.get_center())
+	var speed: float = float(_controller.call("player_simulation_speed"))
+	var preset_ok := is_equal_approx(speed, 3.0)
+	_check("first_meal_player_speed_applied", preset_ok, str(speed))
+	await _shot("first_meal_after_speed")
 	if not preset_ok:
 		await _finish()
 		return
 
 	var start: float = float(_controller.call("simulation_time"))
-	var until_real: int = Time.get_ticks_msec() + 18 * 60 * 1000
+	var started_ms := Time.get_ticks_msec()
+	# Normal hunger drains in simulation seconds, and the real player preset
+	# advances three simulation seconds per wall second at healthy frame rates.
+	# Budget enough time to reach the actual seek threshold, then finish a job.
+	var seek_seconds := ((FoodConfigScript.INITIAL_FOOD - FoodConfigScript.SEEK_THRESHOLD)
+		/ FoodConfigScript.DRAIN_PER_SIMULATED_SECOND)
+	var sim_limit := seek_seconds + FIRST_MEAL_JOB_ALLOWANCE_SECONDS
+	var budget_ms := ceili(sim_limit / speed * FIRST_MEAL_WALL_HEADROOM * 1000.0)
+	var until_real := started_ms + budget_ms
+	var next_sample := started_ms + FIRST_MEAL_FIRST_SAMPLE_MS
+	var elapsed := 0.0
+	print("[FIRST_MEAL_BUDGET] seek_sim_seconds=%.1f sim_limit_seconds=%.1f wall_limit_seconds=%.1f speed=%.1f" % [
+		seek_seconds, sim_limit, float(budget_ms) / 1000.0, speed])
 	var sought := {}
 	var meals := {}
 	var saw_forage := false
 	var latest := initial
 	while Time.get_ticks_msec() < until_real and meals.size() < food_last.size():
 		await get_tree().create_timer(0.25).timeout
-		var elapsed: float = float(_controller.call("simulation_time")) - start
+		elapsed = float(_controller.call("simulation_time")) - start
 		latest = _controller.call("food_report")
 		for row in latest:
 			var id := str(row.get("id", ""))
@@ -389,7 +413,12 @@ func _observe_first_meal() -> void:
 			if sought.has(id) and amount > float(food_last[id]) + 10.0 and not meals.has(id):
 				meals[id] = {"elapsed_sim_seconds": elapsed, "food_after": amount}
 			food_last[id] = amount
-		if elapsed >= 9.0 * 3600.0:
+		var now := Time.get_ticks_msec()
+		if now >= next_sample:
+			print("[FIRST_MEAL_PROGRESS] wall_seconds=%.1f sim_seconds=%.1f colonists=%s" % [
+				float(now - started_ms) / 1000.0, elapsed, JSON.stringify(latest)])
+			next_sample = now + FIRST_MEAL_HEARTBEAT_MS
+		if elapsed >= sim_limit:
 			break
 	var colony: Object = _controller.call("colony_object")
 	var alive := colony != null
@@ -398,7 +427,9 @@ func _observe_first_meal() -> void:
 			alive = alive and bool(colony.call("is_alive", id))
 	_check("first_meal_both_colonists_seek", sought.size() == 2, JSON.stringify(sought))
 	_check("first_meal_both_colonists_eat_without_orders", meals.size() == 2 and alive,
-		JSON.stringify({"meals": meals, "emergency_foraging_observed": saw_forage, "last": latest}))
+		JSON.stringify({"meals": meals, "emergency_foraging_observed": saw_forage, "last": latest,
+			"elapsed_sim_seconds": elapsed, "elapsed_wall_seconds": float(Time.get_ticks_msec() - started_ms) / 1000.0,
+			"seek_sim_seconds": seek_seconds}))
 	await _shot("first_meal_result")
 	if _first_meal_keep_open and _all_checks_ok():
 		# Stop the clock using the same player-facing control without reloading
@@ -710,3 +741,4 @@ func _shot(tag: String) -> void:
 	var path: String = "%s%s.png" % [_shot_prefix, tag]
 	var err: int = img.save_png(path)
 	_check("entry_shot_%s" % tag, err == OK, path)
+
