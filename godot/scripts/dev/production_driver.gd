@@ -142,6 +142,8 @@ func _dispatch() -> void:
 			await _run_workshop_single_crate()
 		"workshop_overflow":
 			await _run_workshop_overflow()
+		"workshop_onward_fair":
+			await _run_workshop_onward_fair()
 		"workshop_tail_window":
 			await _run_workshop_tail_window()
 		"colonist_label":
@@ -3459,3 +3461,138 @@ func _clear_slot(slot: String) -> void:
 	var path: String = "%s/world.json" % dir
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
+
+
+## Four finite orders share the same worker budget. Storage routes remain open,
+## but only the fourth workshop can be reached from its own crate.
+func _run_workshop_onward_fair() -> void:
+	var started := await _prepare_world("mvp05b_workshop_onward_fair")
+	_check("onward_world_started", started)
+	if not started:
+		return
+	var used: Array = []
+	var benches: Array[String] = []
+	var origins: Array[Vector2i] = []
+	var crates: Array[String] = []
+	var regions := [Rect2i(4, 4, 10, 7), Rect2i(14, 4, 10, 7),
+		Rect2i(4, 17, 10, 7), Rect2i(16, 21, 12, 7)]
+	for region: Rect2i in regions:
+		var bench := _place_bench(region, used)
+		if bench.is_empty():
+			break
+		benches.append(str(bench.id))
+		origins.append(bench.origin)
+		used.append(bench.origin)
+	_check("onward_four_workshops_placed", benches.size() == 4, str(benches))
+	if benches.size() != 4:
+		return
+	for origin in origins:
+		var crate := _place_crate_near(origin, used)
+		if crate.is_empty():
+			break
+		crates.append(str(crate.id))
+		used.append(crate.origin)
+	_check("onward_four_nearby_crates_placed", crates.size() == 4, str(crates))
+	if crates.size() != 4:
+		return
+
+	var colony: Object = _controller.call("colony_object")
+	var paths: Object = _controller.call("navigation_service")
+	var item := ItemTypesScript.ID_WOOD_LOG
+	var blocked: Array = []
+	var ownership_ok := true
+	var orders_ok := true
+	for i in benches.size():
+		ownership_ok = ownership_ok and _nearest_bench(crates[i], benches) == benches[i]
+		var stock: Dictionary = colony.call("add_storage", crates[i], item, 1)
+		var order: Dictionary = _controller.call("command_set_production", benches[i], true, 1)
+		orders_ok = orders_ok and stock.ok and order.ok and colony.call("production_remaining", benches[i]) == 1
+		if i < 3:
+			var tile := _interact_tile(benches[i])
+			blocked.append(tile)
+			_controller.call("debug_block_tile", tile)
+	_check("onward_ownership_and_one_log_each", ownership_ok and orders_ok)
+	var reachability_ok := true
+	var workers := _controller.get_node("Colonists")
+	for i in benches.size():
+		var start := _interact_tile(crates[i])
+		for worker_index in 2:
+			var worker_tile: Vector2i = workers.get_child(worker_index).call("world_tile")
+			var leg: Dictionary = paths.call("find_path", worker_tile, start, 1024)
+			reachability_ok = reachability_ok and leg.ok
+		var onward: Dictionary = paths.call("find_path", start, _interact_tile(benches[i]), 1024)
+		reachability_ok = reachability_ok and onward.ok == (i == 3)
+	_check("onward_only_fourth_second_leg_is_open", reachability_ok)
+	if not ownership_ok or not orders_ok or not reachability_ok:
+		_unblock_site(blocked)
+		return
+
+	# The normal start shares a work identity; isolate the first worker's budget.
+	_controller.call("debug_split_profiles")
+	var separate_profiles: bool = _controller.call("work_profile_of", CARRIER) != _controller.call("work_profile_of", SECOND)
+	_check("onward_worker_budgets_can_be_isolated", separate_profiles)
+	if not separate_profiles:
+		_unblock_site(blocked)
+		return
+	var first_three: Array[String] = []
+	for i in 3:
+		first_three.append("produce:%s" % benches[i])
+	var fourth := "produce:%s" % benches[3]
+	# debug_dispatch_now increments the counter; pass zero starts at the head.
+	_controller.set("_dispatch_passes", -1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("debug_dispatch_now")
+	var stats: Dictionary = _controller.call("work_dispatch_stats")
+	var first_calls: int = stats.path_calls
+	var first_claims: Dictionary = _controller.call("work_claims")
+	_check("onward_one_worker_first_pass_six_probes_no_claim", first_calls == 6 and first_claims.is_empty(),
+		"calls=%d claims=%s" % [first_calls, first_claims])
+	var first_blocked_claim := first_three.any(func(key): return first_claims.has(key))
+	var first_cargo: int = colony.call("cargo_total", item)
+	var chosen_in_pass := -1
+	var max_calls := first_calls
+	var blocked_claimed: bool = first_blocked_claim
+	_set_priority(SECOND, WorkSettingsScript.JOB_PRODUCTION, 1)
+	for pass_number in range(2, 5):
+		_controller.call("debug_dispatch_now")
+		stats = _controller.call("work_dispatch_stats")
+		max_calls = maxi(max_calls, stats.path_calls)
+		var claims: Dictionary = _controller.call("work_claims")
+		blocked_claimed = blocked_claimed or first_three.any(func(key): return claims.has(key))
+		if claims.has(fourth):
+			chosen_in_pass = pass_number
+			break
+	_check("onward_fourth_claimed_within_four_passes", chosen_in_pass > 0 and not blocked_claimed,
+		"pass=%d blocked_claim=%s" % [chosen_in_pass, blocked_claimed])
+	_check("onward_path_budgets_unchanged", stats.max_path_attempts == 6 and stats.path_budget == 12
+		and max_calls <= 12, "first=%d max_global=%d" % [first_calls, max_calls])
+	_check("onward_no_input_before_worker_moves", first_cargo == 0 and colony.call("storage_total_all", item) == 4)
+	if chosen_in_pass < 0 or blocked_claimed:
+		_unblock_site(blocked)
+		return
+
+	var produced_condition := func() -> bool:
+		return _ground_total(ItemTypesScript.ID_WOOD_PLANK) == 1 \
+			and not colony.call("production_enabled", benches[3])
+	var produced := await _wait_until(produced_condition, 5400)
+	_check("onward_fourth_produced_exactly_one", produced and colony.call("storage_total", crates[3], item) == 0
+		and colony.call("cargo_total", item) == 0)
+	var untouched := true
+	for i in 3:
+		untouched = untouched and colony.call("storage_total", crates[i], item) == 1 \
+			and _controller.call("debug_failures_for", first_three[i]) == 0 \
+			and _controller.call("debug_claim_owner", first_three[i]) == "" \
+			and colony.call("production_progress", benches[i]) == 0.0
+	_check("onward_three_blocked_orders_never_take_stock_or_fail", untouched)
+	_controller.call("debug_unblock_tile", blocked[0])
+	var reopened_condition := func() -> bool:
+		return _ground_total(ItemTypesScript.ID_WOOD_PLANK) == 2 \
+			and not colony.call("production_enabled", benches[0])
+	var reopened := await _wait_until(reopened_condition, 5400)
+	_check("onward_reopened_workshop_consumes_one_and_resumes", reopened
+		and colony.call("storage_total", crates[0], item) == 0
+		and colony.call("storage_total", crates[1], item) == 1
+		and colony.call("storage_total", crates[2], item) == 1)
+	_unblock_site(blocked)
+
+
