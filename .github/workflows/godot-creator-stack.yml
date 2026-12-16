@@ -23,7 +23,7 @@ concurrency:
 jobs:
   creator-windows:
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 55
     defaults:
       run:
         shell: pwsh
@@ -40,7 +40,7 @@ jobs:
           New-Item -Path creator-ci-evidence -ItemType Directory | Out-Null
           $revision = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $revision -ne $env:GITHUB_SHA) { throw "Unexpected Git revision: $revision" }
-          @("commit=$revision", "event=$env:GITHUB_EVENT_NAME", "runner=$env:RUNNER_OS", "run=$env:GITHUB_RUN_ID") |
+          @("commit=$revision", "event=$env:GITHUB_EVENT_NAME", "runner=$env:RUNNER_OS", "run=$env:GITHUB_RUN_ID", "attempt=$env:GITHUB_RUN_ATTEMPT") |
             Set-Content -LiteralPath creator-ci-evidence/source.txt
           $archive = Join-Path $env:RUNNER_TEMP 'godot-win64.zip'
           $destination = Join-Path $env:RUNNER_TEMP 'godot-4.7.2'
@@ -81,6 +81,9 @@ jobs:
           path: |
             creator-ci-evidence/*
             .uf-tmp/mods-*/*.log
+            .uf-tmp/mods-*/Godot/app_userdata/Unbroken Frontier/manager.png
+            .uf-tmp/mods-*/Godot/app_userdata/Unbroken Frontier/creator-*.png
+            .uf-tmp/mods-*/Godot/app_userdata/Unbroken Frontier/creator-window-evidence.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14

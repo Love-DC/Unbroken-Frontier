@@ -74,12 +74,26 @@ foreach ($phase in $phases) {
     $out = $process.StandardOutput.ReadToEndAsync()
     $err = $process.StandardError.ReadToEndAsync()
     $timeout = if ($PlayerFlow -and $phase -eq 'create') { 1500000 } elseif ($phase -eq 'production') { 300000 } else { 150000 }
-    if (!$process.WaitForExit($timeout)) {
-        $process.Kill($true)
-        throw "Timeout in $phase"
+    $expired = !$process.WaitForExit($timeout)
+    if ($expired) {
+        # A process can finish between the deadline and Kill. Keep the evidence either way.
+        try { $process.Kill($true) }
+        catch [InvalidOperationException] { if (!$process.HasExited) { throw } }
+        [void]$process.WaitForExit(5000)
     }
-    $log = $out.Result + [Environment]::NewLine + $err.Result
-    $log | Set-Content -LiteralPath (Join-Path $run "$phase.log")
+    $logPath = Join-Path $run "$phase.log"
+    $readers = [Threading.Tasks.Task[]]@($out, $err)
+    $drained = [Threading.Tasks.Task]::WaitAll($readers, 5000)
+    $stdout = if ($out.IsCompletedSuccessfully) { $out.Result } else { '[MOD_LOG] stdout did not close' }
+    $stderr = if ($err.IsCompletedSuccessfully) { $err.Result } else { '[MOD_LOG] stderr did not close' }
+    $log = $stdout + [Environment]::NewLine + $stderr
+    if ($expired) { $log += [Environment]::NewLine + "[MOD_TIMEOUT] $phase after ${timeout}ms" }
+    $log | Set-Content -LiteralPath $logPath
+    if ($expired -or !$drained) {
+        $process.Dispose()
+        if ($expired) { throw "Timeout in $phase. See $logPath" }
+        throw "Log capture did not finish in $phase. See $logPath"
+    }
     $lines = $log -split '\r?\n'
     $lines | Where-Object { $_ -match '^\[MOD' -and $_ -notmatch '^\[MOD_(PASS|FAILED)' } | Select-Object -First 28
     $lines | Where-Object { $_ -match '^\[MOD_(PASS|FAILED)|ERROR|^ +at:' } | Select-Object -Last 16
