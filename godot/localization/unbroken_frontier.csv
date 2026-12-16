@@ -469,3 +469,4 @@ Wheel: zoom | Right drag: pan | Click known land: visit,Wheel: zoom | Right drag
 "RMB/Esc: back   %s: close","RMB/Esc: back   %s: close","右键 / Esc 返回   %s 关闭","右鍵 / Esc 返回   %s 關閉","Clic droit / Échap : retour   %s : fermer"
 Animal: %s,Animal: %s,动物：%s,動物：%s,Animal : %s
 wild herbivore,Wild herbivore,野生食草动物,野生食草動物,Herbivore sauvage
+Inspect building kind,Building,建筑,建築,Bâtiment

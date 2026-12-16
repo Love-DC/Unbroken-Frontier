@@ -784,7 +784,7 @@ static func inspect_kind(kind: String) -> String:
 		"colonist":
 			return _t("Colonist")
 		"building":
-			return _t("Building")
+			return _t("Inspect building kind")
 		"item":
 			return _t("Ground items")
 		"ore":
