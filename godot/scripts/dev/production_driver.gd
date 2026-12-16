@@ -152,6 +152,10 @@ func _dispatch() -> void:
 			await _run_storehouse_consumer_checks()
 		"industrial_restock":
 			await _run_industrial_restock()
+		"industrial_restock_prepare":
+			await _run_industrial_restock(true)
+		"industrial_restock_verify":
+			await _verify_industrial_restock_cut()
 		"industrial_materials":
 			await _run_industrial_materials()
 		"site_queue":
@@ -3599,14 +3603,20 @@ func _run_workshop_onward_fair() -> void:
 
 
 
-func _run_industrial_restock() -> void:
+func _run_industrial_restock(cut: bool = false) -> void:
 	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
-	var home: String = guard.exact_home("uf-restock-")
+	var home: String = guard.exact_home("uf-restock-cut-" if cut else "uf-restock-")
 	var saves := ProjectSettings.globalize_path("user://saves")
 	if home.is_empty() or not guard.no_links(saves) or DirAccess.dir_exists_absolute(saves) or FileAccess.file_exists(saves):
 		_check("restock_requires_isolated_fresh_profile", false)
 		return
-	var started := await _prepare_world("uf_industrial_restock")
+	if cut:
+		var witness_path := ProjectSettings.globalize_path(RESTOCK_CUT_WITNESS)
+		if (not guard.no_links(witness_path) or FileAccess.file_exists(witness_path)
+				or DirAccess.dir_exists_absolute(witness_path)):
+			_check("restock_cut_requires_no_existing_witness", false)
+			return
+	var started := await _prepare_world(RESTOCK_CUT_SLOT)
 	_check("restock_world", started)
 	if not started:
 		return
@@ -3618,7 +3628,6 @@ func _run_industrial_restock() -> void:
 		return
 	var colony: Object = _controller.call("colony_object")
 	var ore := ItemTypesScript.ID_IRON_ORE
-	var ingot := ItemTypesScript.ID_IRON_INGOT
 	var first: Dictionary = colony.call("add_storage", depot, ore, 1)
 	var accepted: Dictionary = _controller.call("command_set_production", smelter, true, 1)
 	_check("restock_single_order_and_one_initial_ore", bool(first.get("ok", false))
@@ -3627,7 +3636,6 @@ func _run_industrial_restock() -> void:
 		return
 	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
 	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 1)
-	var depot_tile: Vector2i = colony.call("building_interact_tile", depot)
 	var shop_tile: Vector2i = colony.call("building_interact_tile", smelter)
 	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(shop_tile))
 	var key := "produce:%s" % smelter
@@ -3637,10 +3645,23 @@ func _run_industrial_restock() -> void:
 		short.status == "waiting for input" and int(short.input_stored) == 1
 		and bool(short.enabled) and int(short.remaining) == 1 and float(short.progress) == 0.0
 		and str(_controller.call("debug_claim_owner", key)).is_empty() and int(_totals(ore).total) == 1, str(short))
-	var raw: Dictionary = await _seed(_seed_tile_near(_origin_tile(depot)), 1, ore)
+	var supply := _seed_tile_near(_origin_tile(depot))
+	var raw: Dictionary = await _seed(supply, 1, ore)
 	_check("restock_second_ore_is_ground_supply", bool(raw.get("ok", false)))
 	if not raw.get("ok", false):
 		return
+	if cut:
+		await _write_industrial_restock_cut(smelter, depot, supply)
+		return
+	await _complete_industrial_restock(smelter, depot)
+
+
+func _complete_industrial_restock(smelter: String, depot: String) -> void:
+	var colony: Object = _controller.call("colony_object")
+	var ore := ItemTypesScript.ID_IRON_ORE
+	var ingot := ItemTypesScript.ID_IRON_INGOT
+	var key := "produce:%s" % smelter
+	var depot_tile: Vector2i = colony.call("building_interact_tile", depot)
 	var brought := false
 	var reserved := false
 	var carried := false
@@ -3673,3 +3694,121 @@ func _run_industrial_restock() -> void:
 		and int(colony.call("production_remaining", smelter)) == 0
 		and str(_controller.call("debug_claim_owner", key)).is_empty(),
 		"ore=%d ingots=%d" % [total_ore, total_ingots])
+
+const RESTOCK_CUT_WITNESS := "user://industrial_restock_cut.json"
+const RESTOCK_CUT_SLOT := "uf_industrial_restock"
+
+
+func _restock_snapshot_tree(path: String, name: String, out: Dictionary) -> bool:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return false
+	dir.include_hidden = true
+	out[name + "/"] = "dir"
+	for leaf in dir.get_files():
+		if dir.is_link(leaf):
+			return false
+		var digest := FileAccess.get_sha256(path.path_join(leaf))
+		if digest.is_empty():
+			return false
+		out[name.path_join(leaf)] = digest
+	for leaf in dir.get_directories():
+		if dir.is_link(leaf) or not _restock_snapshot_tree(path.path_join(leaf), name.path_join(leaf), out):
+			return false
+	return true
+
+
+func _restock_archive() -> Dictionary:
+	var path := ProjectSettings.globalize_path("user://saves")
+	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+	var out: Dictionary = {}
+	if not guard.safe_tree(path) or not _restock_snapshot_tree(path, "saves", out):
+		return {}
+	if not out.has("saves/" + RESTOCK_CUT_SLOT + "/world.json"):
+		return {}
+	return out
+
+
+func _restock_cut_state(smelter: String, depot: String, supply: Vector2i) -> bool:
+	var colony: Object = _controller.call("colony_object")
+	var ore := ItemTypesScript.ID_IRON_ORE
+	var cargo: Dictionary = colony.call("cargo_of", SECOND)
+	var rows: Array = _controller.call("production_report", smelter)
+	if rows.size() != 1:
+		return false
+	var row: Dictionary = rows[0]
+	return (str(row.status) == "waiting for input" and bool(row.enabled) and int(row.remaining) == 1
+		and float(row.progress) == 0.0 and int(colony.call("storage_total", depot, ore)) == 1
+		and int(colony.call("storage_total_all", ore)) == 1
+		and cargo.get("item_type_id") == ore and int(cargo.get("count", 0)) == 1
+		and int(colony.call("cargo_total", ore)) == 1 and _ground_total(ore) == 0
+		and int(_controller.call("ground_item_count", supply, ore)) == 0
+		and int(_totals(ore).total) == 2 and int(_totals(ItemTypesScript.ID_IRON_INGOT).total) == 0
+		and str(_controller.call("debug_claim_owner", "produce:%s" % smelter)).is_empty())
+
+
+func _write_industrial_restock_cut(smelter: String, depot: String, supply: Vector2i) -> void:
+	var carry_key := "haulstore:%s:deliver:%s" % [depot, SECOND]
+	var cut := await _wait_until(func() -> bool:
+		return (str(_controller.call("debug_claim_owner", carry_key)) == SECOND
+			and _restock_cut_state(smelter, depot, supply)), 3600)
+	_check("restock_cut_one_in_depot_one_in_hauler_with_live_delivery_claim", cut)
+	if not cut:
+		return
+	_controller.call("set_simulation_paused", true)
+	await _press_key(KEY_F5)
+	var archive := _restock_archive()
+	var clean: bool = (bool(_controller.call("last_save_ok")) and not archive.is_empty()
+		and _restock_cut_state(smelter, depot, supply)
+		and str(_controller.call("debug_claim_owner", carry_key)) == SECOND)
+	_check("restock_cut_real_f5_saved_physical_checkpoint", clean, str(archive.keys()))
+	if not clean:
+		return
+	var marker := FileAccess.open(RESTOCK_CUT_WITNESS, FileAccess.WRITE)
+	if marker == null:
+		_check("restock_cut_written_witness", false)
+		return
+	marker.store_string(JSON.stringify({"kind": "restock-cut-v1", "pid": OS.get_process_id(),
+		"smelter": smelter, "depot": depot, "supply": [supply.x, supply.y], "archive": archive}))
+	marker.close()
+	_check("restock_cut_written_witness", _read_report(RESTOCK_CUT_WITNESS).get("archive", {}) == archive)
+
+
+func _verify_industrial_restock_cut() -> void:
+	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+	var witness_path := ProjectSettings.globalize_path(RESTOCK_CUT_WITNESS)
+	if guard.exact_home("uf-restock-cut-").is_empty() or not guard.no_links(witness_path) or not FileAccess.file_exists(witness_path):
+		_check("restock_cut_requires_isolated_prior_witness", false)
+		return
+	var witness := _read_report(RESTOCK_CUT_WITNESS)
+	var archive := _restock_archive()
+	var supply_data: Variant = witness.get("supply", [])
+	var verified: bool = (witness.get("kind") == "restock-cut-v1" and int(witness.get("pid", 0)) > 0
+		and int(witness.get("pid", 0)) != OS.get_process_id() and not archive.is_empty()
+		and witness.get("archive", {}) == archive and supply_data is Array and supply_data.size() == 2)
+	_check("restock_cut_guard_matches_cold_process_and_archive", verified)
+	if not verified:
+		return
+	_controller.call("set_simulation_paused", true)
+	var load_result: Dictionary = _controller.call("load_slot", RESTOCK_CUT_SLOT)
+	_controller.call("set_simulation_paused", true)
+	var loaded: bool = bool(load_result.get("ok", false)) and str(_controller.call("session_slot")) == RESTOCK_CUT_SLOT
+	_check("restock_cut_loaded_production_save", loaded, str(load_result.get("error", "")))
+	if not loaded:
+		return
+	var smelter := str(witness.get("smelter", ""))
+	var depot := str(witness.get("depot", ""))
+	var supply := Vector2i(int(supply_data[0]), int(supply_data[1]))
+	var streamer: Object = _controller.get_node("ChunkStreamer")
+	var resident := await _wait_until(func() -> bool: return bool(streamer.call("has_active_chunk_at", supply)), 600)
+	var restored: bool = (resident and _restock_cut_state(smelter, depot, supply)
+		and (_controller.call("work_claims") as Dictionary).is_empty()
+		and (_controller.get("_auto_assignments") as Dictionary).is_empty()
+		and int(_controller.call("get_work_priority", SECOND, WorkSettingsScript.JOB_HAULING)) == 1
+		and int(_controller.call("get_work_priority", CARRIER, WorkSettingsScript.JOB_PRODUCTION)) == 1)
+	_check("restock_cut_stock_cargo_order_and_jobs_restored_but_claims_not", restored)
+	if not restored:
+		return
+	_controller.call("set_simulation_paused", false)
+	await _complete_industrial_restock(smelter, depot)
+	_check("restock_cut_verify_leaves_f5_archive_untouched", _restock_archive() == archive)
