@@ -5219,8 +5219,13 @@ func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	fog.call("refresh_visible")
 	if bool(result.get("depleted", false)):
+		var manually_ordered := str(colonist.get("work_source")) == "manual"
 		colonist.call("cancel_work")
 		_release_auto(colonist, "ore depleted")
+		if manually_ordered:
+			_note(str(colonist.get("stable_id")), "ore depleted")
+			if colonist == _selected:
+				show_toast(PlayerTextScript.feedback("ore depleted"))
 
 
 ## Issue #34-A: one chop cycle, committed only when the colonist is next to the
