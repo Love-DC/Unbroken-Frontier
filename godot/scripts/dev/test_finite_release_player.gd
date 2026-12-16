@@ -150,9 +150,12 @@ func seed_real_archive(world: Node) -> bool:
 
 func capture(name: String) -> void:
 	var folder := OS.get_environment("XDG_DATA_HOME")
-	if folder == OS.get_environment("UF_QA_CAPTURE") and Guard.no_links(folder.path_join(name)):
-		await RenderingServer.frame_post_draw
-		get_root().get_texture().get_image().save_png(folder.path_join(name))
+	if folder != OS.get_environment("UF_QA_CAPTURE"):
+		return
+	await RenderingServer.frame_post_draw
+	var path := folder.path_join(name)
+	if Guard.no_links(path) and not FileAccess.file_exists(path) and not DirAccess.dir_exists_absolute(path):
+		get_root().get_texture().get_image().save_png(path)
 
 
 func check_refusals(world: Node, finite: Dictionary) -> void:
