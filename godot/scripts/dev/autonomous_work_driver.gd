@@ -1605,8 +1605,13 @@ func _run_duplicate() -> void:
 
 func _run_research_alternate() -> void:
 	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+	const REPORT := "user://autonomous_work_research_alternate_report.json"
 	var home: String = guard.exact_home("uf-research-alternate-")
-	if home.is_empty() or DirAccess.dir_exists_absolute("user://saves"):
+	var report_path := ProjectSettings.globalize_path(REPORT)
+	var saves := ProjectSettings.globalize_path("user://saves")
+	if (home.is_empty() or not guard.no_links(report_path) or not guard.no_links(saves)
+			or FileAccess.file_exists(report_path) or DirAccess.dir_exists_absolute(report_path)
+			or FileAccess.file_exists(saves) or DirAccess.dir_exists_absolute(saves)):
 		printerr("Research alternate QA requires a fresh isolated XDG profile.")
 		get_tree().quit(2)
 		return
@@ -1663,4 +1668,4 @@ func _run_research_alternate() -> void:
 			return _research_seconds(TECH) > seconds and str(_row(WORKER_A).get("building", "")) == expect_bench and worker.call("world_tile") == expect_tile, 600)
 		_check("research_" + tag + "_real_progress_at_expected_bench", progressed, "seconds %.3f -> %.3f; %s" % [seconds, _research_seconds(TECH), _row(WORKER_A)])
 		_set_priority(WORKER_A, "research", 0)
-	_finish("user://autonomous_work_research_alternate_report.json", "WORK_RESEARCH_ALTERNATE")
+	_finish(REPORT, "WORK_RESEARCH_ALTERNATE")
