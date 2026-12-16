@@ -182,6 +182,10 @@ func _request_fog_summary(summary: Label, slot: String, label: String) -> void:
 
 
 func _run_fog_requests() -> void:
+	# Focus can queue this call in the same frame that Continue removes the menu.
+	if not is_inside_tree():
+		_fog_request.clear()
+		return
 	if _fog_reading or _fog_request.is_empty():
 		return
 	_fog_reading = true
@@ -205,6 +209,9 @@ static func _poll_fog_task(tree: SceneTree, task: int, done: Callable) -> void:
 
 func _finish_fog_request(request: Dictionary, reply: Dictionary) -> void:
 	_fog_reading = false
+	if not is_inside_tree():
+		_fog_request.clear()
+		return
 	var label: Label = request.summary.get_ref()
 	if request.serial == _fog_serial and is_instance_valid(label) and is_instance_valid(_picker) and _picker.is_ancestor_of(label):
 		var fog: int = reply.get("fog", -1)
