@@ -49,7 +49,7 @@ class Preview:
         meta.sign(self.keys[obj.type])
         return meta.to_bytes()
 
-    def publish(self, version, game, packs):
+    def publish(self, version, game, packs, android=None):
         repo = self.base / str(version)
         metadata = repo / "metadata"
         metadata.mkdir(parents=True)
@@ -68,6 +68,11 @@ class Preview:
             dest.with_name(info.hashes["sha256"] + "." + dest.name).hardlink_to(dest)
 
         add(GAME, "windows-x86_64", game, packs=sorted(packs), title=f"Windows Preview {version}")
+        if android is not None:
+            apk, code = android
+            require(type(code) is int and 0 < code <= 2_100_000_000, "Android versionCode 无效")
+            add("preview/android-arm64/game.apk", "android-arm64", apk,
+                packageName="org.unbrokenfrontier.debug", versionCode=code)
         for name, src in packs.items():
             require(PACK_ID.fullmatch(name) and name != "game", "非法组合名")
             add(f"preview/mods/{name}.json", "data", src, title=name)
@@ -92,10 +97,17 @@ if __name__ == "__main__":
     publish.add_argument("directory", type=Path)
     publish.add_argument("games", type=Path, nargs="+")
     publish.add_argument("--pack", type=Path, action="append", default=[])
+    publish.add_argument("--android", nargs=2, metavar=("APK", "VERSION_CODE"),
+                         action="append", default=[], help="one #191 debug APK per Windows build")
     args = parser.parse_args()
     if args.action == "pack":
         pack(args.folder, args.exe, args.output)
     else:
+        android = [(Path(apk), int(code)) for apk, code in args.android]
+        codes = [code for _, code in android]
+        if android and (len(android) != len(args.games) or codes != sorted(set(codes))):
+            parser.error("supply one --android APK VERSION_CODE per build with increasing codes")
         publisher = Preview(args.directory)
         for i, game in enumerate(args.games, 1):
-            print(publisher.publish(i, game, {p.stem: p for p in args.pack}))
+            print(publisher.publish(i, game, {p.stem: p for p in args.pack},
+                                    android[i - 1] if android else None))

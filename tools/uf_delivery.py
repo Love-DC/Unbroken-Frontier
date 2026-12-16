@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 from hashlib import file_digest, sha256
 import json
-import msvcrt
+import ntpath
 import os
 from pathlib import Path
 import re
@@ -49,6 +49,7 @@ def atomic(path, value):
 
 @contextmanager
 def exclusive(home):
+    import msvcrt  # Windows launcher only. Publishers can also run on Linux.
     home.mkdir(parents=True, exist_ok=True)
     with (home / "launcher.lock").open("a+b") as lock:
         lock.seek(0)
@@ -79,7 +80,7 @@ def expand_pack(payload, directory):
             and all(profile[k] is True for k in modules), "请仅打包组合中启用的 MOD")
     for key, row in modules.items():
         require(MOD_ID.fullmatch(key) and len(key) <= 48 and not key.startswith("uf.")
-                and not os.path.isreserved(key) and isinstance(row, dict) and row.get("id") == key,
+                and not ntpath.isreserved(key) and isinstance(row, dict) and row.get("id") == key,
                 f"非法模块名 {key}")
         target = directory / (key + ".json")
         atomic(target, row)
