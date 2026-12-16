@@ -2502,7 +2502,7 @@ func _apply_roster_reveal() -> void:
 	# keys for the list the player is standing in. When the row still fits with the
 	# list pulled to its end, go there instead.
 	var max_scroll: float = maxf(0.0, _roster_rows.size.y - view)
-	if max_scroll > current and top >= max_scroll - 0.5 \
+	if bottom >= current + view - 0.5 and max_scroll > current and top >= max_scroll - 0.5 \
 			and bottom <= max_scroll + view + 0.5:
 		current = max_scroll
 	_roster_scroll.scroll_vertical = int(current)
