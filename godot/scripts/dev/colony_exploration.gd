@@ -4692,16 +4692,29 @@ func _painted_tree_at(tile: Vector2i) -> bool:
 		and int(_tree_view.call("rendered_tree_kind", tile)) > 0
 
 
+const WORLD_EDGE_HINT := "Map edge. Choose a tile inside the map."
+
+
+func _outside_world(tile: Vector2i) -> bool:
+	var bounds: Object = _session_extent(_session)
+	return bounds != null and not bounds.call("contains_tile", tile)
+
+
 ## Hit test in draw order: colonists are children of the topmost node, then
 ## buildings, item icons, ore/tree overlays and finally the terrain cell.
 func world_hit_at_screen(screen_pos: Vector2) -> Dictionary:
 	var world: Vector2 = screen_to_world(screen_pos)
 	var tile: Vector2i = ExplorationScript.world_pos_to_tile(world)
-	var visible: bool = tile_state(tile) == ExplorationScript.VISIBLE
 	var hit: Dictionary = {
-		"kind": "tile", "id": "", "tile": tile, "visible": visible,
+		"kind": "tile", "id": "", "tile": tile, "visible": false,
 		"actor_id": selected_colonist_id(), "world_pos": world,
 	}
+
+	# Outside the fixed atlas there is no terrain, actor or object to probe.
+	if _outside_world(tile):
+		return hit
+	var visible: bool = tile_state(tile) == ExplorationScript.VISIBLE
+	hit.visible = visible
 
 	var nearest: int = -1
 	var nearest_dist: float = INF
@@ -4865,6 +4878,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var notes: Array = []
 	var tile: Vector2i = target.get("tile", Vector2i.ZERO)
 	var kind: String = str(target.get("kind", "tile"))
+	if _outside_world(tile):
+		return {"target": target.duplicate(true), "actions": actions,
+			"notes": [WORLD_EDGE_HINT]}
 	if not bool(target.get("visible", false)):
 		return {"target": target.duplicate(true), "actions": actions,
 			"notes": ["out of sight"]}
@@ -4985,6 +5001,9 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 func _right_click_at_screen(screen_pos: Vector2) -> void:
 	if _combat_pending != "":
 		var target_tile: Vector2i = ExplorationScript.world_pos_to_tile(screen_to_world(screen_pos))
+		if _outside_world(target_tile):
+			show_toast(tr(WORLD_EDGE_HINT))
+			return
 		if tile_state(target_tile) == ExplorationScript.VISIBLE:
 			var order: String = _combat_pending
 			_combat_pending = ""

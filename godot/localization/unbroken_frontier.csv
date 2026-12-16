@@ -475,3 +475,4 @@ Inspect building kind,Building,建筑,建築,Bâtiment
 
 Finite world (288 × 288),Finite world (288 × 288),有限世界（288 × 288 格）,有限世界（288 × 288 格）,Monde fini (288 × 288)
 Fixed boundary. Off: the world remains infinite. This choice cannot change after creation.,Fixed boundary. Off: the world remains infinite. This choice cannot change after creation.,固定地图边界。关闭时世界仍为无限。创建后不可更改。,固定地圖邊界。關閉時世界仍為無限。建立後不可更改。,Limites fixes. Désactivé : le monde reste infini. Ce choix est définitif après la création.
+Map edge. Choose a tile inside the map.,Map edge. Choose a tile inside the map.,已到地图边界。请选择地图内的地块。,已到地圖邊界。請選擇地圖內的地塊。,Bord de la carte. Choisissez une case à l’intérieur.
