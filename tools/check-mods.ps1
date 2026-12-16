@@ -9,8 +9,8 @@ param(
     [switch]$PlayerFlow
 )
 $ErrorActionPreference = 'Stop'
-if ($PlayerFlow -and (!$Window -or $Production -or $Identity)) {
-    throw '-PlayerFlow requires -Window and cannot be combined with fixture phases.'
+if ($PlayerFlow -and (!$IsWindows -or !$Window -or $Production -or $Identity)) {
+    throw '-PlayerFlow requires Windows and -Window, and cannot be combined with fixture phases.'
 }
 if (!$Godot) { $Godot = 'godot' }
 $engine = (Get-Command $Godot -CommandType Application -ErrorAction Stop).Source
@@ -40,6 +40,7 @@ foreach ($phase in $phases) {
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.Environment['APPDATA'] = $run
+    if ($PlayerFlow) { $info.Environment['UF_CREATOR_FLOW_PROFILE'] = $user }
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
     $flags = @('--path', $project, '--resolution', '1280x720')
