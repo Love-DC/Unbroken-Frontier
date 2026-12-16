@@ -155,6 +155,7 @@ every job is turned off,every job is turned off,所有工作都已关闭,所有�
 footprint leaves the int32 coordinate range,footprint leaves the int32 coordinate range,占地超出坐标范围,占地超出座標範圍,L’emprise dépasse la plage de coordonnées
 "footprint overlaps building '%s' at (%d,%d)","footprint overlaps building '%s' at (%d,%d)","占地与建筑“%s”在 (%d,%d) 重叠","占地與建築「%s」在 (%d,%d) 重疊","L’emprise chevauche le bâtiment « %s » en (%d,%d)"
 "functional interaction tile (%d,%d) is blocked; the finished building would be unusable","functional interaction tile (%d,%d) is blocked; the finished building would be unusable","功能交互格 (%d,%d) 被阻挡；完工后无法使用","功能交互格 (%d,%d) 被阻擋；完工後無法使用","La case d’interaction (%d,%d) est bloquée ; le bâtiment fini serait inutilisable"
+"Would block another building's interaction tile (%d,%d)","Would block another building's interaction tile (%d,%d)","会挡住其他建筑的交互格 (%d,%d)","會擋住其他建築的互動格 (%d,%d)","Bloquerait la case d’interaction d’un autre bâtiment (%d,%d)"
 hauling %d,hauling %d,搬运 %d,搬運 %d,livraison %d
 iron ore,iron ore,铁矿,鐵礦,minerai de fer
 known: %s,known: %s,已知：%s,已知：%s,connues : %s

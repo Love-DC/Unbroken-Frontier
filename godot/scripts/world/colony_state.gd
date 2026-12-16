@@ -399,6 +399,16 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 			return {"ok": false, "error": tr("Tile already has a floor or unfinished floor")}
 		if occupied_by != "":
 			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
+	# Blocking construction must not cover the outside tile another building
+	# uses to work, even if that building is still a blueprint.
+	if BuildingTypesScript.blocks_movement(type_id):
+		for value in _buildings.values():
+			var previous: Dictionary = value
+			var previous_type := str(previous.get("type", ""))
+			var previous_origin := Vector2i(int(previous.get("x", 0)), int(previous.get("y", 0)))
+			var previous_entry: Vector2i = BuildingTypesScript.interact_tile(previous_type, previous_origin)
+			if cells.has(previous_entry) and not BuildingTypesScript.footprint_cells(previous_type, previous_origin).has(previous_entry):
+				return {"ok": false, "error": tr("Would block another building's interaction tile (%d,%d)") % [previous_entry.x, previous_entry.y]}
 	if _placement_provider == null:
 		return {"ok": true, "error": ""}
 	# SDD-03 §4.2: terrain rules apply to every footprint cell, not just the
