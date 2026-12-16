@@ -94,6 +94,10 @@ def check(args, tmp):
         f.write(b"NO")
     invoke(second, "install", error="LengthOrHashMismatchError")
     shutil.copyfile(args.b, target)
+    # A real Windows non-delete-sharing handle refuses pointer replacement.
+    with client.pointer.open("rb"):
+        invoke(second, "install", error="PermissionError")
+    require(client.state()["current"] == game_a, "locked commit selected B")
     with https(second, tmp) as (url, cert):
         invoke(url, "install", cert=cert)
         game_b = client.state()["current"]
@@ -110,6 +114,16 @@ def check(args, tmp):
     invoke("", "rollback")
     require(client.state()["current"]["pack"] == client.state()["library"]["community@2"], "wrong pack")
     invoke(first, "install", error="BadVersionNumberError")
+    revised = json.loads(sets["delta"].read_bytes())
+    revised["modules"]["delta.waterwheel"].update(version=2, work_time_factor=0.7)
+    sets["delta"].write_text(json.dumps(revised), encoding="utf-8")
+    renewed = publisher.publish(3, args.b, sets)
+    invoke(renewed, "install", "delta")
+    library = client.state()["library"]
+    require(library["delta@2"] != library["delta@3"], "old and new packs share an identity")
+    invoke("", "select", "delta@2")
+    require(client.state()["current"]["pack"] == library["delta@2"], "old MOD unavailable")
+    invoke("", "select", "delta@3")
     bad = json.loads(sets["delta"].read_bytes())
     bad["modules"]["delta.press"]["requires"]["delta.bindery"] = 999
     sets["delta"].write_text(json.dumps(bad), encoding="utf-8")
@@ -117,9 +131,9 @@ def check(args, tmp):
     with ZipFile(args.b) as src, ZipFile(broken, "w", ZIP_DEFLATED) as dst:
         for name in src.namelist():
             dst.writestr(name, b"no game" if name.endswith(".pck") else src.read(name))
-    third = publisher.publish(3, broken, sets)
-    invoke(third, "install", "delta", error="delta.bindery")
-    invoke(third, "install", error="未收到游戏主菜单确认")
+    rejected = publisher.publish(4, broken, sets)
+    invoke(rejected, "install", "delta", error="delta.bindery")
+    invoke(rejected, "install", error="未收到游戏主菜单确认")
     client._check(client.state()["current"])
     require(digest(exe) == game_a["files"][EXE], "original executable changed")
     print("Verified save files:", len(original))

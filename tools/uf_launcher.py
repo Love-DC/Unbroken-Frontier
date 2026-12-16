@@ -140,6 +140,9 @@ def main():
     if getattr(sys, "frozen", False):
         require(args.root is None, "封装版只使用内置内测根")
         args.root = Path(__file__).with_name("preview-root.json")
+        bundled = Path(sys.executable).parent / "feed"
+        if not args.source and bundled.is_dir():
+            args.source = str(bundled)
     client = Delivery(args.home)
     if args.action == "gui":
         window(client, args.root, args.source)
