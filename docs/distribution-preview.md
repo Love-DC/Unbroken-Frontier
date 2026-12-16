@@ -45,7 +45,22 @@ $exe = Join-Path (Split-Path $b) 'game/UnbrokenFrontier.exe'
 - 参考 [Velopack](https://docs.velopack.io/) 的独立桌面更新流程。目前项目已有 ZIP、TUF 和完整版本目录，采用相同更新入口，避免再维护另一份发行清单。数据组合参考 [Factorio 模块结构](https://wiki.factorio.com/Tutorial:Mod_structure) 中的版本和依赖声明，沿用本仓库 JSON 契约。
 - 只展开四个白名单文件，限制源包和展开大小。按哈希存放完整版本，启动前重新核对文件。全程用 Windows 文件锁串行化启动器。临时 APPDATA 内的真实菜单必须返回本次随机标识和成功的组合解析。落盘后通过 os.replace 替换唯一指针。失败候选和旧版本目前需要保留空间，尚无自动清理。检测范围截至主菜单，不能保证游戏中途崩溃或新格式存档可降级。
 - 开发者测试根只证明本轮目录源与目标一致。没有 Windows Authenticode 允许发布者校验、生产根保管、外部分发、补丁差分、断点续传和正式发布。内测工具及依赖的第三方许可和随包声明须在正式分发前复核。
-- Android 仍沿用 #191 的 ARM64 调试导出和 #194 的签名配对验收。当前启动器和预览签发器仅适用于 Windows。不得把 Windows 指针回滚套用到 APK。Android 需将校验通过的同包名、同签名且版本递增的 APK 交给 [PackageInstaller](https://developer.android.com/reference/android/content/pm/PackageInstaller)，遵守系统确认和安装限制。未接入设备安装和移动端下载。
+- Android 仍沿用 #191 的 ARM64 调试导出和 #194 的签名配对验收。独立启动器仅适用于 Windows。不得把 Windows 指针回滚套用到 APK。Android 需将校验通过的同包名、同签名且版本递增的 APK 交给 [PackageInstaller](https://developer.android.com/reference/android/content/pm/PackageInstaller)，遵守系统确认和安装限制。未接入设备安装和移动端下载。
+
+## Android 调试包与 Windows 共用内测清单
+
+使用 Python 3.13。以下命令沿用 #194 的 Linux Google Build Tools。每个 Windows ZIP 对应同次发布的一个 #191 APK。填写 APK 自身的 versionCode，不能用 TUF 发行号替代。输入的调试包必须由同一独立测试证书签名。
+
+```sh
+python tools/uf_preview.py publish trial a.zip b.zip --android a.apk 101 --android b.apk 102
+python tools/check_android_tuf.py --repo trial/2 --cache client-cache \
+  --root trial/preview-root.json --current a.apk --installed-sequence 1 \
+  --build-tools "$ANDROID_BUILD_TOOLS" --signer "$TEST_CERT_SHA256"
+```
+
+示例的根来自本机签发步骤，实际接收时只信任独立获取的根及证书指纹。每个客户端保留自己的缓存。签发器只封装输入，交付前必须另跑第二条命令。它先核对签名链、平台、发行号、调试包名、版本字段和 APK 字节，再将已验证的预期值交给 #194。Google 工具缺失时会拒绝。7 项 Android 清单专项使用合成字节，不能替代真实 APK 配对结果。
+
+Windows 连接单台已授权手机后，可用 `pwsh -NoProfile -File tools/check-android-usb.ps1 -Adb 路径/adb.exe` 检查系统 API、架构和项目调试包是否已安装。仅选择 USB 设备，不安装、不卸载、不清除数据，输出不包含序列号。文件传输模式和 USB 调试授权须分别确认。
 
 ## 验收记录
 
