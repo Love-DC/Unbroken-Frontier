@@ -67,15 +67,45 @@ func _initialize() -> void:
 	_check(not tree.get("corrupted", true) and tree.get("tree_id", -1) == expected_off.tree_id[index],
 			"registered tree rewind reads the captured clean worker baseline")
 	if "--require-unregistered-replay-parity" in OS.get_cmdline_user_args():
-		# Enable this gate when wiring the MOD, after both views can receive the
-		# pinned policy. The current default-only fallback deliberately fails it.
-		var fallback_plant := PlantView.new()
-		var fallback_tree := TreeView.new()
-		_check(fallback_plant.cell_at(tile, YEAR_ZERO) == plant,
-				"unregistered plant projection uses the same world policy")
-		_check(fallback_tree.cell_at(tile, YEAR_ZERO) == tree,
-				"unregistered tree projection uses the same world policy")
+		_check_history_fallback(tile, plant, tree, on)
 	_finish()
+
+
+func _check_history_fallback(tile: Vector2i, plant: Dictionary, tree: Dictionary, old: Object) -> void:
+	# Reflect the constructor in this opt-in harness so the same assertions
+	# also reproduce the missing policy on the older exact engine source.
+	var plant_script: Variant = PlantView
+	var tree_script: Variant = TreeView
+	var ready := _has_world_policy(plant_script) and _has_world_policy(tree_script)
+	_check(ready, "both history views accept an explicit fallback policy")
+	var fallback_plant: Object = plant_script.new(Coords.SEED, false) if ready else PlantView.new()
+	var fallback_tree: Object = tree_script.new(Coords.SEED, false) if ready else TreeView.new()
+	var legacy_plant := PlantView.new()
+	var legacy_tree := TreeView.new()
+	var elsewhere: Object = Generator.generate(Vector2i.ZERO)
+	fallback_plant.add_chunk(elsewhere)
+	fallback_tree.add_chunk(elsewhere)
+	_check(fallback_plant.cell_at(tile, YEAR_ZERO) == plant,
+			"unregistered plant projection uses the same world policy")
+	_check(fallback_tree.cell_at(tile, YEAR_ZERO) == tree,
+			"unregistered tree projection uses the same world policy")
+	_check(legacy_plant.cell_at(tile, YEAR_ZERO).get("corrupted", false)
+			and legacy_tree.cell_at(tile, YEAR_ZERO).get("corrupted", false),
+			"default projections still mark the previously corrupted tile")
+	_check(fallback_plant.cell_at(tile, YEAR_ZERO) == plant and fallback_tree.cell_at(tile, YEAR_ZERO) == tree,
+			"interleaved default and clean fallback caches stay isolated")
+	var before := Ecology.signature(old)
+	fallback_plant.add_chunk(old)
+	fallback_tree.add_chunk(old)
+	_check(fallback_plant.cell_at(tile, YEAR_ZERO).get("corrupted", false)
+			and fallback_tree.cell_at(tile, YEAR_ZERO).get("corrupted", false)
+			and Ecology.signature(old) == before,
+			"registered original corruption is retained and existing data untouched")
+
+
+func _has_world_policy(script: Variant) -> bool:
+	return script.get_script_method_list().any(func(method):
+		return method.name == "_init" and method.args.size() == 2)
 
 func _same(left: Object, right: Object) -> bool:
 	return Ecology.signature(left) == Ecology.signature(right) and left.tree_id == right.tree_id
