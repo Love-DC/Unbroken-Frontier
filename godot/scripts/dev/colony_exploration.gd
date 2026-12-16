@@ -5425,7 +5425,10 @@ func place_blueprint_at(tile: Vector2i) -> Dictionary:
 	if not bool(architect.call("placing")):
 		return {"ok": false, "id": "", "error": "no building selected"}
 	architect.call("set_origin", tile)
-	return architect.call("commit")
+	var placed: Dictionary = architect.call("commit")
+	if bool(placed.get("ok", false)):
+		_record_player_action("blueprint")
+	return placed
 
 
 func place_blueprint_at_cursor() -> Dictionary:
