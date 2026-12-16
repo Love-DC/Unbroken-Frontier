@@ -3,7 +3,7 @@
 // Judge one named test gate at one exact SHA in the source repository.
 // Inputs: GitHub REST run object (or null) and latest-attempt {jobs:[...]}.
 // Do not use a separate CI repository's workflow SHA as the game source SHA.
-function assess(run, jobs, gate, checkout) {
+function assess(run, jobs, gate, checkout, queriedAttempt) {
   const out = (state, reason) => ({ state, reason });
   if (!gate || !/^[0-9a-f]{40}$/.test(gate.sha) ||
       ![gate.job, gate.step].every(x => typeof x === 'string' && x.trim())) {
@@ -21,9 +21,10 @@ function assess(run, jobs, gate, checkout) {
       checkout.run_attempt !== run.run_attempt) {
     return out('unverified', 'checkout_not_proven_for_exact_attempt');
   }
+  if (queriedAttempt !== run.run_attempt) return out('unverified', 'jobs_query_attempt_mismatch');
   if (!Array.isArray(jobs)) return out('unverified', 'no_jobs');
   const matching = jobs.filter(x => x && x.name === gate.job && x.run_id === run.id &&
-    x.run_attempt === run.run_attempt);
+    (x.run_attempt === undefined || x.run_attempt === queriedAttempt));
   if (matching.length !== 1) return out('unverified', 'job_missing_or_ambiguous');
   const job = matching[0];
   if (job.status !== 'completed') return out('pending', 'job_not_completed');
@@ -55,7 +56,8 @@ if (require.main === module) {
       throw new Error('Usage: node tools/ci-evidence.cjs FULL_SHA JOB STEP RUN.json JOBS.json CHECKOUT.json');
     }
     const read = path => JSON.parse(fs.readFileSync(path, 'utf8'));
-    const result = assess(read(runPath), read(jobsPath)?.jobs, { sha, job, step }, read(checkoutPath));
+    const jobsInput = read(jobsPath);
+    const result = assess(read(runPath), jobsInput?.jobs, { sha, job, step }, read(checkoutPath), jobsInput?.queried_attempt);
     console.log(JSON.stringify(result));
     process.exitCode = { passed: 0, failed: 1, unverified: 2, pending: 3 }[result.state];
   } catch (e) {
