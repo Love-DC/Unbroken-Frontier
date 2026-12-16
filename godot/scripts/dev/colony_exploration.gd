@@ -2944,6 +2944,9 @@ func _production_candidates(ids: Array) -> Array:
 		var partial_count: int = 0
 		for id_v in ids:
 			var carrier: String = str(id_v)
+			# Holding the ingredient does not enable a job the player turned off.
+			if not work_settings.is_enabled(carrier, WorkSettings.JOB_PRODUCTION):
+				continue
 			var cargo: Dictionary = colony.call("cargo_of", carrier)
 			if cargo.is_empty() or str(cargo.get("item_type_id", "")) != input_item:
 				continue
@@ -2952,8 +2955,7 @@ func _production_candidates(ids: Array) -> Array:
 				head = _produce_candidate(workshop, key, input_item,
 					colony.call("building_interact_tile", workshop), carrier)
 				break
-			if held > partial_count and not continuation_offered.has(carrier) \
-					and work_settings.is_enabled(carrier, WorkSettings.JOB_PRODUCTION):
+			if held > partial_count and not continuation_offered.has(carrier):
 				partial_carrier = carrier
 				partial_count = held
 		if head.is_empty():

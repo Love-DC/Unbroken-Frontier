@@ -152,6 +152,8 @@ func _dispatch() -> void:
 			await _run_storehouse_consumer_checks()
 		"industrial_restock":
 			await _run_industrial_restock()
+		"industrial_role_stock":
+			await _run_role_stock()
 		"industrial_materials":
 			await _run_industrial_materials()
 		"site_queue":
@@ -1105,6 +1107,65 @@ func _run_storehouse_consumer_checks(save_in_transit: bool = false) -> void:
 
 ## Real work simulation from explicitly seeded raw material to a completed
 ## consumer building and reloaded stock. Source facilities are fixtures.
+## A cook must not wait for a hauler to empty their cargo into an already full
+## pantry. The cook can get the same ingredient from stock. A carrier who is
+## actually assigned production keeps priority over a fresh ingredient trip.
+func _run_role_stock() -> void:
+	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+	var saves := ProjectSettings.globalize_path("user://saves")
+	if guard.exact_home("uf-role-stock-").is_empty() or not guard.no_links(saves) \
+			or DirAccess.dir_exists_absolute(saves) or FileAccess.file_exists(saves):
+		_check("role_stock_isolation", false)
+		return
+	if not await _prepare_world("uf_role_stock"):
+		_check("role_stock_world", false)
+		return
+	_controller.call("debug_split_profiles")
+	var stove := _place_finished(BuildingTypesScript.TYPE_WOOD_COOKSTOVE, WORKSHOP_ORIGINS)
+	var bin := _place_finished(BuildingTypesScript.TYPE_WOOD_FOOD_BIN, STORAGE_ORIGINS)
+	_check("role_stock_two_real_finished_buildings", not stove.is_empty() and not bin.is_empty())
+	if stove.is_empty() or bin.is_empty():
+		return
+	var colony: Object = _controller.call("colony_object")
+	var berries := ItemTypesScript.ID_FOOD_BERRY
+	var meal := ItemTypesScript.ID_FOOD_MEAL
+	var cap := int(colony.call("storage_capacity", bin))
+	var stock: Dictionary = colony.call("add_storage", bin, berries, cap)
+	var carried: Dictionary = colony.call("add_cargo", CARRIER, berries, 1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
+	var ordered: Dictionary = _controller.call("command_set_production", stove, true, 1)
+	var key := "produce:%s" % stove
+	_controller.call("debug_dispatch_now")
+	_check("role_stock_does_not_assign_order_when_production_disabled_for_both",
+		str(_controller.call("debug_claim_owner", key)).is_empty() and int(_totals(meal).total) == 0
+		and int(colony.call("production_remaining", stove)) == 1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	var good: Array = _controller.call("_production_candidates", [CARRIER, SECOND])
+	_check("role_stock_enabled_carrier_keeps_priority",
+		good.size() == 1 and good[0].get("work_kind") == "produce" and good[0].get("carrier") == CARRIER)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 0)
+	_set_priority(SECOND, WorkSettingsScript.JOB_PRODUCTION, 1)
+	var seeded := cap > 1 and bool(stock.get("ok", false)) and bool(carried.get("ok", false)) \
+		and bool(ordered.get("ok", false)) and int(_totals(berries).total) == cap + 1 \
+		and int(_controller.call("get_work_priority", CARRIER, WorkSettingsScript.JOB_PRODUCTION)) == 0 \
+		and int(_controller.call("get_work_priority", SECOND, WorkSettingsScript.JOB_PRODUCTION)) == 1
+	_check("role_stock_hauler_has_berry_but_only_second_can_cook", seeded)
+	if not seeded:
+		return
+	var offers: Array = _controller.call("_production_candidates", [CARRIER, SECOND])
+	var offer: Dictionary = offers[0] if offers.size() == 1 else {}
+	_check("role_stock_cook_fetches_stored_input_instead_of_pinning_disabled_hauler",
+		offer.get("work_kind") == "produce_fetch" and offer.get("storage") == bin
+		and offer.get("carrier") == "", str(offer))
+	_controller.call("debug_dispatch_now")
+	_check("role_stock_enabled_cook_claims_original_order", str(_controller.call("debug_claim_owner", key)) == SECOND)
+	var finished := await _wait_until(func() -> bool:
+		return int(_totals(meal).total) == 1 and not bool(colony.call("production_enabled", stove)), 900)
+	_check("role_stock_original_order_uses_one_berry_for_one_meal", finished and int(_totals(berries).total) == cap
+		and int(colony.call("production_remaining", stove)) == 0 and str(_controller.call("debug_claim_owner", key)).is_empty(),
+		"berries=%d meal=%d" % [int(_totals(berries).total), int(_totals(meal).total)])
+
+
 func _run_industrial_materials() -> void:
 	var slot := "uf_industrial_materials"
 	var started: bool = await _prepare_world(slot)
