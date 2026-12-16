@@ -9,8 +9,11 @@ param(
     [switch]$PlayerFlow
 )
 $ErrorActionPreference = 'Stop'
-if ($PlayerFlow -and (!$IsWindows -or !$Window -or $Production -or $Identity)) {
-    throw '-PlayerFlow requires Windows and -Window, and cannot be combined with fixture phases.'
+if (!$IsWindows -and !$IsLinux) {
+    throw 'Creator checks currently support Windows and Linux; refusing to use an unverified profile layout.'
+}
+if ($PlayerFlow -and (!$Window -or $Production -or $Identity)) {
+    throw '-PlayerFlow requires -Window and cannot be combined with fixture phases.'
 }
 if (!$Godot) { $Godot = 'godot' }
 $engine = (Get-Command $Godot -CommandType Application -ErrorAction Stop).Source
@@ -23,7 +26,8 @@ if (!(Test-Path -LiteralPath (Join-Path $Pack 'profile.json') -PathType Leaf)) {
     throw 'Choose a pack directory containing profile.json.'
 }
 $run = (New-Item -ItemType Directory -Path (Join-Path $root ".uf-tmp/mods-$([guid]::NewGuid())")).FullName
-$user = Join-Path $run 'Godot/app_userdata/Unbroken Frontier'
+$userData = if ($IsWindows) { 'Godot/app_userdata/Unbroken Frontier' } else { 'godot/app_userdata/Unbroken Frontier' }
+$user = Join-Path $run $userData
 $mods = (New-Item -ItemType Directory -Path (Join-Path $user 'mods') -Force).FullName
 foreach ($file in Get-ChildItem -LiteralPath $Pack -File -Filter '*.json') {
     if ($file.LinkType -or $file.Length -gt 65536) { throw "Refusing link or large file $($file.Name)" }
@@ -39,7 +43,8 @@ foreach ($phase in $phases) {
     $info = [Diagnostics.ProcessStartInfo]::new($engine)
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
-    $info.Environment['APPDATA'] = $run
+    if ($IsWindows) { $info.Environment['APPDATA'] = $run }
+    else { $info.Environment['XDG_DATA_HOME'] = $run }
     if ($PlayerFlow) { $info.Environment['UF_CREATOR_FLOW_PROFILE'] = $user }
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
@@ -74,12 +79,26 @@ foreach ($phase in $phases) {
     $out = $process.StandardOutput.ReadToEndAsync()
     $err = $process.StandardError.ReadToEndAsync()
     $timeout = if ($PlayerFlow -and $phase -eq 'create') { 1500000 } elseif ($phase -eq 'production') { 300000 } else { 150000 }
-    if (!$process.WaitForExit($timeout)) {
-        $process.Kill($true)
-        throw "Timeout in $phase"
+    $expired = !$process.WaitForExit($timeout)
+    if ($expired) {
+        # A process can finish between the deadline and Kill. Keep the evidence either way.
+        try { $process.Kill($true) }
+        catch [InvalidOperationException] { if (!$process.HasExited) { throw } }
+        [void]$process.WaitForExit(5000)
     }
-    $log = $out.Result + [Environment]::NewLine + $err.Result
-    $log | Set-Content -LiteralPath (Join-Path $run "$phase.log")
+    $logPath = Join-Path $run "$phase.log"
+    $readers = [Threading.Tasks.Task[]]@($out, $err)
+    $drained = [Threading.Tasks.Task]::WaitAll($readers, 5000)
+    $stdout = if ($out.IsCompletedSuccessfully) { $out.Result } else { '[MOD_LOG] stdout did not close' }
+    $stderr = if ($err.IsCompletedSuccessfully) { $err.Result } else { '[MOD_LOG] stderr did not close' }
+    $log = $stdout + [Environment]::NewLine + $stderr
+    if ($expired) { $log += [Environment]::NewLine + "[MOD_TIMEOUT] $phase after ${timeout}ms" }
+    $log | Set-Content -LiteralPath $logPath
+    if ($expired -or !$drained) {
+        $process.Dispose()
+        if ($expired) { throw "Timeout in $phase. See $logPath" }
+        throw "Log capture did not finish in $phase. See $logPath"
+    }
     $lines = $log -split '\r?\n'
     $lines | Where-Object { $_ -match '^\[MOD' -and $_ -notmatch '^\[MOD_(PASS|FAILED)' } | Select-Object -First 28
     $lines | Where-Object { $_ -match '^\[MOD_(PASS|FAILED)|ERROR|^ +at:' } | Select-Object -Last 16
