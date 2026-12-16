@@ -557,7 +557,9 @@ static func production_state_text(row: Dictionary) -> String:
 		return state
 	if not bool(row.get("enabled", false)):
 		state = _t("Batch paused")
-	return _t("%s · %d left") % [state, left]
+	# A finite order counts recipe cycles; the player orders output items.
+	var output_per_cycle := maxi(1, int(row.get("output_count", 1)))
+	return _t("%s · %d left") % [state, left * output_per_cycle]
 
 
 static func _production_phase(row: Dictionary) -> String:
