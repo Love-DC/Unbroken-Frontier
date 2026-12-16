@@ -9,8 +9,11 @@ param(
     [switch]$PlayerFlow
 )
 $ErrorActionPreference = 'Stop'
-if ($PlayerFlow -and (!$IsWindows -or !$Window -or $Production -or $Identity)) {
-    throw '-PlayerFlow requires Windows and -Window, and cannot be combined with fixture phases.'
+if (!$IsWindows -and !$IsLinux) {
+    throw 'Creator checks currently support Windows and Linux; refusing to use an unverified profile layout.'
+}
+if ($PlayerFlow -and (!$Window -or $Production -or $Identity)) {
+    throw '-PlayerFlow requires -Window and cannot be combined with fixture phases.'
 }
 if (!$Godot) { $Godot = 'godot' }
 $engine = (Get-Command $Godot -CommandType Application -ErrorAction Stop).Source
@@ -23,7 +26,8 @@ if (!(Test-Path -LiteralPath (Join-Path $Pack 'profile.json') -PathType Leaf)) {
     throw 'Choose a pack directory containing profile.json.'
 }
 $run = (New-Item -ItemType Directory -Path (Join-Path $root ".uf-tmp/mods-$([guid]::NewGuid())")).FullName
-$user = Join-Path $run 'Godot/app_userdata/Unbroken Frontier'
+$userData = if ($IsWindows) { 'Godot/app_userdata/Unbroken Frontier' } else { 'godot/app_userdata/Unbroken Frontier' }
+$user = Join-Path $run $userData
 $mods = (New-Item -ItemType Directory -Path (Join-Path $user 'mods') -Force).FullName
 foreach ($file in Get-ChildItem -LiteralPath $Pack -File -Filter '*.json') {
     if ($file.LinkType -or $file.Length -gt 65536) { throw "Refusing link or large file $($file.Name)" }
@@ -39,7 +43,8 @@ foreach ($phase in $phases) {
     $info = [Diagnostics.ProcessStartInfo]::new($engine)
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
-    $info.Environment['APPDATA'] = $run
+    if ($IsWindows) { $info.Environment['APPDATA'] = $run }
+    else { $info.Environment['XDG_DATA_HOME'] = $run }
     if ($PlayerFlow) { $info.Environment['UF_CREATOR_FLOW_PROFILE'] = $user }
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
