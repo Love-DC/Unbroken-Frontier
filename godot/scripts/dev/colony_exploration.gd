@@ -3408,6 +3408,10 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		return false
 	_auto_assignments[colonist_id] = {"key": key, "job": job, "tile": target_tile,
 		"cost": float(sample.get("cost", 0.0))}
+	# Ground haul candidates already choose a resource for their destination.
+	# Keep that choice even when another resource shares the source tile.
+	if str(sample.get("work_kind", "")) == "pickup":
+		_auto_assignments[colonist_id]["item"] = str(sample.get("item", ""))
 	if sample.has("storage"):
 		_auto_assignments[colonist_id].merge({
 			"storage": sample.storage, "item": sample.item, "reserved": sample.count})
@@ -6805,7 +6809,8 @@ func pickup_item_type_at(world_tile: Vector2i) -> String:
 ## group is captured. If the ledger write after it fails, the snapshot is put
 ## back -- stack ids, counts and allocator included -- so a failed pickup leaves
 ## the ground byte-identical instead of merely having the right total.
-func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int = -1) -> Dictionary:
+func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int = -1,
+		requested_type: String = "") -> Dictionary:
 	if colony == null:
 		return {"ok": false, "taken": 0, "type_id": "", "remaining": 0, "cargo_id": "", "error": "colony state unavailable"}
 	if _streamer == null:
@@ -6814,13 +6819,16 @@ func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int 
 		return {"ok": false, "taken": 0, "type_id": "", "remaining": 0, "cargo_id": "", "error": "unknown colonist '%s'" % colonist_id}
 	if fog != null and int(fog.state.call("get_state", world_tile)) != ExplorationScript.VISIBLE:
 		return {"ok": false, "taken": 0, "type_id": "", "remaining": 0, "cargo_id": "", "error": "source tile is not visible"}
-	var type_id: String = pickup_item_type_at(world_tile)
+	var type_id: String = requested_type if requested_type != "" else pickup_item_type_at(world_tile)
 	if type_id == "":
 		return {"ok": false, "taken": 0, "type_id": "", "remaining": 0, "cargo_id": "", "error": "no ground items on this tile"}
 	var available: int = 0
 	for stack in (ground_items_at(world_tile).get("items", []) as Array):
 		if str((stack as Dictionary).get("item_type_id", "")) == type_id:
 			available += int((stack as Dictionary).get("count", 0))
+	if available <= 0:
+		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": 0, "cargo_id": "",
+			"error": "requested ground stack is gone", "source_missing": true}
 	var wanted: int = available if max_count <= 0 else mini(max_count, available)
 	var gate: Dictionary = colony.call("can_accept_cargo", colonist_id, type_id, wanted)
 	if not bool(gate.get("ok", false)):
@@ -7413,9 +7421,18 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 	if here != tile and not _is_adjacent_to(here, tile):
 		_fail_work_target(colonist, "not standing at the item stack")
 		return
-	var result: Dictionary = pickup_from_tile(colonist_id, tile, ItemTypesScript.CARRY_CAPACITY)
+	var item: String = ""
+	if str(colonist.get("work_source")) == "auto":
+		var assignment: Dictionary = _auto_assignments.get(colonist_id, {})
+		item = str(assignment.get("item", ""))
+		if not ItemTypesScript.is_valid_id(item):
+			_fail_work_target(colonist, "pickup reservation has no item type", false)
+			return
+	var result: Dictionary = pickup_from_tile(colonist_id, tile, ItemTypesScript.CARRY_CAPACITY, item)
 	if not bool(result.get("ok", false)):
-		_fail_work_target(colonist, "pickup failed: " + str(result.get("error", "")))
+		# A picked-over tile is transient. Let the same order try another source.
+		_fail_work_target(colonist, "pickup failed: " + str(result.get("error", "")),
+			not bool(result.get("source_missing", false)))
 		return
 	if int(result.get("remaining", 0)) <= 0:
 		colonist.call("cancel_work")
