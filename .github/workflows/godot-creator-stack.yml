@@ -1,0 +1,86 @@
+name: Godot creator stack Windows
+
+on:
+  push:
+    branches: [dot/creator-stack-windows-ci]
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/godot-creator-stack.yml"
+      - "godot/**"
+      - "tools/check-mods.ps1"
+      - "docs/creators/community/**"
+      - "docs/creators/identity/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  creator-windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Record source and install pinned Godot
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -Path creator-ci-evidence -ItemType Directory | Out-Null
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $revision -ne $env:GITHUB_SHA) { throw "Unexpected Git revision: $revision" }
+          @("commit=$revision", "event=$env:GITHUB_EVENT_NAME", "runner=$env:RUNNER_OS", "run=$env:GITHUB_RUN_ID") |
+            Set-Content -LiteralPath creator-ci-evidence/source.txt
+          $archive = Join-Path $env:RUNNER_TEMP 'godot-win64.zip'
+          $destination = Join-Path $env:RUNNER_TEMP 'godot-4.7.2'
+          $url = 'https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne
+              '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') { throw 'Godot download checksum mismatch' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          $engine = Join-Path $destination 'Godot_v4.7.2-stable_win64_console.exe'
+          if (!(Test-Path -LiteralPath $engine -PathType Leaf)) { throw 'Godot console executable missing' }
+          $version = & $engine --version
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^4\.7\.2\.stable\.official\.ed1daf0bf$') { throw "Unexpected Godot version: $version" }
+          "godot=$version" | Add-Content -LiteralPath creator-ci-evidence/source.txt
+          "GODOT4=$engine" | Add-Content -LiteralPath $env:GITHUB_ENV
+
+      - name: Import complete project
+        run: |
+          & $env:GODOT4 --headless --editor --path godot --import --quit 2>&1 |
+            Tee-Object -FilePath creator-ci-evidence/import.log
+          if ($LASTEXITCODE -ne 0) { throw "Godot import exit $LASTEXITCODE" }
+          if (Select-String -Path creator-ci-evidence/import.log -Pattern '^(SCRIPT ERROR:|Parse Error:)' -Quiet) { throw 'Godot import produced script errors' }
+
+      - name: Check pinned species, missing MOD rejection, and recovery
+        run: |
+          & ./tools/check-mods.ps1 -Pack docs/creators/identity -Identity 2>&1 |
+            Tee-Object -FilePath creator-ci-evidence/identity.log
+
+      - name: Build and produce from formal menu, then reload in a new process
+        run: |
+          & ./tools/check-mods.ps1 -Pack docs/creators/community -Window -PlayerFlow 2>&1 |
+            Tee-Object -FilePath creator-ci-evidence/player-flow.log
+
+      - name: Upload exact revision and stage logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: creator-windows-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            creator-ci-evidence/*
+            .uf-tmp/mods-*/*.log
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
