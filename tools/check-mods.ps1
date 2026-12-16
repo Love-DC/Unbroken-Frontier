@@ -5,9 +5,13 @@ param(
     [string]$Godot = $env:GODOT4,
     [switch]$Window,
     [switch]$Production,
-    [switch]$Identity
+    [switch]$Identity,
+    [switch]$PlayerFlow
 )
 $ErrorActionPreference = 'Stop'
+if ($PlayerFlow -and (!$IsWindows -or !$Window -or $Production -or $Identity)) {
+    throw '-PlayerFlow requires Windows and -Window, and cannot be combined with fixture phases.'
+}
 if (!$Godot) { $Godot = 'godot' }
 $engine = (Get-Command $Godot -CommandType Application -ErrorAction Stop).Source
 $root = Split-Path $PSScriptRoot
@@ -36,6 +40,7 @@ foreach ($phase in $phases) {
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.Environment['APPDATA'] = $run
+    if ($PlayerFlow) { $info.Environment['UF_CREATOR_FLOW_PROFILE'] = $user }
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
     $flags = @('--path', $project, '--resolution', '1280x720')
@@ -60,13 +65,15 @@ foreach ($phase in $phases) {
         $driver = 'res://scripts/dev/test_recipe_production.gd'
         $flags += @('--fixed-fps','30')
     }
-    foreach ($arg in ($flags + @('--script',$driver,'--',"--creator-$phase"))) {
+    $mode = @('--script', $driver, '--', "--creator-$phase")
+    if ($PlayerFlow) { $mode += '--creator-player-flow' }
+    foreach ($arg in ($flags + $mode)) {
         $info.ArgumentList.Add($arg)
     }
     $process = [Diagnostics.Process]::Start($info)
     $out = $process.StandardOutput.ReadToEndAsync()
     $err = $process.StandardError.ReadToEndAsync()
-    $timeout = if ($phase -eq 'production') { 300000 } else { 150000 }
+    $timeout = if ($PlayerFlow -and $phase -eq 'create') { 1500000 } elseif ($phase -eq 'production') { 300000 } else { 150000 }
     if (!$process.WaitForExit($timeout)) {
         $process.Kill($true)
         throw "Timeout in $phase"
