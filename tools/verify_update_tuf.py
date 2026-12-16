@@ -62,21 +62,26 @@ def verify_candidate(trusted_root: Path, repository: Path, artifact: Path,
         if target is None:
             raise ValueError("no signed target for the requested channel and platform")
 
-        custom = target.custom
-        if not isinstance(custom, dict) or type(custom.get("schema")) is not int or custom["schema"] != 1:
-            raise ValueError("missing or unsupported signed release schema")
-        if custom.get("channel") != channel or custom.get("platform") != platform:
-            raise ValueError("signed channel or platform does not match the request")
-        sequence = custom.get("release_sequence")
-        if type(sequence) is not int or not installed_sequence < sequence <= _MAX_SEQUENCE:
-            raise ValueError("signed release sequence must be greater than the installed sequence")
-        if not isinstance(target.hashes.get("sha256"), str) or target.length <= 0:
-            raise ValueError("signed artifact must include SHA-256 and nonzero length")
+        sequence = signed_sequence(target, channel, platform, installed_sequence)
         with artifact.open("rb") as data:
             if os.fstat(data.fileno()).st_size != target.length:
                 raise ValueError("artifact byte count does not match the signed target")
             target.verify_length_and_hashes(data)
         return sequence
+
+
+def signed_sequence(target, channel, platform, installed_sequence):
+    custom = target.custom
+    if not isinstance(custom, dict) or type(custom.get("schema")) is not int or custom["schema"] != 1:
+        raise ValueError("missing or unsupported signed release schema")
+    if custom.get("channel") != channel or custom.get("platform") != platform:
+        raise ValueError("signed channel or platform does not match the request")
+    sequence = custom.get("release_sequence")
+    if type(sequence) is not int or not installed_sequence < sequence <= _MAX_SEQUENCE:
+        raise ValueError("signed release sequence must be greater than the installed sequence")
+    if not isinstance(target.hashes.get("sha256"), str) or target.length <= 0:
+        raise ValueError("signed artifact must include SHA-256 and nonzero length")
+    return sequence
 
 
 def main() -> int:

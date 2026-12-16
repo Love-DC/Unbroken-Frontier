@@ -64,6 +64,9 @@ func _check_distribution() -> void:
 	var plan := rules.resolve(selection) if selection is Dictionary else {"ok": false, "error": "Invalid MOD profile"}
 	if plan.ok:
 		_enabled = plan.enabled
+		if OS.has_environment("UF_DATA_PACK"):
+			_mods.text += " (%d)" % plan.order.size()
+			_mods.tooltip_text = "\n".join(plan.order)
 	if not probe:
 		if not plan.ok:
 			push_error(plan.error)
