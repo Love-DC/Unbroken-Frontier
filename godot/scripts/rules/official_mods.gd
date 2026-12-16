@@ -9,6 +9,7 @@ const Active := preload("res://scripts/rules/active_content.gd")
 const ResidentView := preload("res://scripts/mods/fog_of_war.gd")
 const INSTALLED := {
 	"uf.fog_of_war": {"provider": "visibility", "version": 1},
+	"uf.corruption": {"provider": "content", "version": 1},
 }
 const FIELDS := ["schema", "id", "version", "provider", "default_enabled",
 	"requires", "plants", "recipes", "visibility", "work_time_factor"]

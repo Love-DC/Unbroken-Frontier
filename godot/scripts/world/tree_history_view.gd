@@ -38,6 +38,8 @@ const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 const MAX_SLICES_PER_TICK: int = 2
 
 var _seed: int = 0
+## Pinned at construction for absent chunks. Registered data stays authoritative.
+var _generate_corruption: bool = true
 var _chunks: Dictionary = {}
 ## Generated baselines are immutable. Caching them keeps an outside-view
 ## neighbour query from generating all 1024 cells on every provider call.
@@ -50,8 +52,9 @@ var _tick_slices: int = 0
 var _tick_budget_exhausted: bool = false
 
 
-func _init(seed: int = CoordsScript.SEED) -> void:
+func _init(seed: int = CoordsScript.SEED, generate_corruption: bool = true) -> void:
 	_seed = seed
+	_generate_corruption = generate_corruption
 
 
 ## Register the deterministic origin state of one chunk. `data` may be a
@@ -204,7 +207,7 @@ func _baseline_cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 	var key: String = CoordsScript.chunk_key(coord)
 	var baseline_v: Variant = _baseline_cache.get(key, null)
 	if baseline_v == null:
-		baseline_v = ChunkGeneratorScript.generate(coord, _seed)
+		baseline_v = ChunkGeneratorScript.generate(coord, _seed, {}, _generate_corruption)
 		_baseline_cache[key] = baseline_v
 	var baseline: Object = baseline_v as Object
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)

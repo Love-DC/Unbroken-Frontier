@@ -1107,6 +1107,11 @@ func load_world() -> Dictionary:
 	return result
 
 
+## Reconstruct against the target save's rules, not the current scene.
+func _generate_target_chunk(coord: Vector2i, mods: Dictionary) -> Object:
+	return ChunkGeneratorScript.generate(coord, ChunkCoordsScript.SEED, {}, bool(mods.get("enabled", {}).get("uf.corruption", true)))
+
+
 func _decode_world(data: Dictionary, version: int, mods: Dictionary) -> Dictionary:
 
 	# The item marker separates v4 stack records from the v1-v3 dedicated
@@ -1327,7 +1332,7 @@ func _decode_world(data: Dictionary, version: int, mods: Dictionary) -> Dictiona
 			var record_coord: Variant = ChunkDataScript.coord_from_record(item)
 			if record_coord == null:
 				return _load_fail("modified_chunks[%d] is an ecology-only record with an invalid coord" % i)
-			var rebuilt: Object = ChunkGeneratorScript.generate(record_coord)
+			var rebuilt: Object = _generate_target_chunk(record_coord, mods)
 			if not bool(rebuilt.call("deserialize_ecology", (item as Dictionary).get("ecology"),
 					legacy_trees, saved_world_time, root_tree_version, legacy_fauna,
 					record_coord)):
@@ -1365,7 +1370,7 @@ func _decode_world(data: Dictionary, version: int, mods: Dictionary) -> Dictiona
 			# the saved terrain tiles and the saved `modified` flag are kept
 			# exactly as they were.
 			if not (item as Dictionary).has("surface_ore_ids_b64"):
-				var generated: Object = ChunkGeneratorScript.generate(chunk.coord)
+				var generated: Object = _generate_target_chunk(chunk.coord, mods)
 				chunk.surface_ore_ids = generated.surface_ore_ids
 				chunk.surface_ore_remaining = generated.surface_ore_remaining
 				# The generated ground channels are empty by construction, and
@@ -1395,7 +1400,7 @@ func _decode_world(data: Dictionary, version: int, mods: Dictionary) -> Dictiona
 	if legacy_ecology:
 		for key in decoded.keys():
 			var legacy_chunk: Object = decoded[key]
-			var generated: Object = ChunkGeneratorScript.generate(legacy_chunk.coord)
+			var generated: Object = _generate_target_chunk(legacy_chunk.coord, mods)
 			legacy_chunk.plant_type = generated.plant_type
 			legacy_chunk.plant_biomass = generated.plant_biomass
 			legacy_chunk.plant_flags = generated.plant_flags
@@ -1413,7 +1418,7 @@ func _decode_world(data: Dictionary, version: int, mods: Dictionary) -> Dictiona
 	if legacy_trees:
 		for key in decoded.keys():
 			var tree_chunk: Object = decoded[key]
-			var tree_generated: Object = ChunkGeneratorScript.generate(tree_chunk.coord)
+			var tree_generated: Object = _generate_target_chunk(tree_chunk.coord, mods)
 			TreeEcologyScript.adopt_baseline(tree_chunk, tree_generated)
 
 	# Pre-fauna save (Issue #82): the baseline population is a pure function of

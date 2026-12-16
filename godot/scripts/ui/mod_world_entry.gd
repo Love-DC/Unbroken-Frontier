@@ -261,10 +261,12 @@ static func _saved_fog_choice(slot: String) -> int:
 		if not snapshot is Dictionary:
 			return UNKNOWN
 		var snapshot_version: Variant = snapshot.get("version")
-		if not (snapshot_version is int or snapshot_version is float) or not float(snapshot_version) in [1.0, 2.0]:
+		if not (snapshot_version is int or snapshot_version is float) or not float(snapshot_version) in [1.0, 2.0, 3.0, 4.0]:
 			return UNKNOWN
 		var enabled: Variant = snapshot.get("enabled")
 		if not enabled is Dictionary:
+			return UNKNOWN
+		if float(snapshot_version) in [3.0, 4.0] and not enabled.get("uf.corruption") is bool:
 			return UNKNOWN
 		fog = enabled.get(FOG)
 	if not fog is bool:

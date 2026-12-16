@@ -6,6 +6,9 @@ const Mods := preload("res://scripts/rules/official_mods.gd")
 const FIELD := "official_mods"
 const VERSION := 1
 const CONTENT_VERSION := 2
+const CORRUPTION_VERSION := 3
+const CORRUPTION_CONTENT_VERSION := 4
+const CORRUPTION := "uf.corruption"
 const MOD_WORLD_VERSION := 5
 const LEGACY := {
 	"version": 1,
@@ -24,9 +27,9 @@ static func for_new_world(selection: Variant = {}) -> Dictionary:
 	for id in resolved.enabled:
 		if resolved.enabled[id]:
 			pins[id] = resolved.versions[id]
-	var payload := {"version": VERSION, "enabled": resolved.enabled.duplicate(), "versions": pins}
+	var payload := {"version": CORRUPTION_VERSION if Mods.INSTALLED.has(CORRUPTION) else VERSION, "enabled": resolved.enabled.duplicate(), "versions": pins}
 	if not resolved.digests.is_empty():
-		payload.version = CONTENT_VERSION
+		payload.version = CORRUPTION_CONTENT_VERSION if Mods.INSTALLED.has(CORRUPTION) else CONTENT_VERSION
 		payload.digests = resolved.digests.duplicate()
 	resolved.payload = payload
 	return resolved
@@ -47,16 +50,26 @@ static func from_world(world: Dictionary) -> Dictionary:
 	var saved: Variant = world.get(FIELD) if is_mod_world else LEGACY
 	if not saved is Dictionary:
 		return _error("Invalid official mod snapshot")
-	var has_content := _matches(saved.get("version"), CONTENT_VERSION)
+	var installed := Mods.INSTALLED.has(CORRUPTION)
+	var has_explicit := _matches(saved.get("version"), CORRUPTION_VERSION) or _matches(saved.get("version"), CORRUPTION_CONTENT_VERSION)
+	if installed and not has_explicit:
+		var migration := _legacy_corruption_snapshot(saved)
+		if not migration.ok:
+			return migration
+		saved = migration.snapshot
+		saved.version = CORRUPTION_CONTENT_VERSION if _matches(saved.version, CONTENT_VERSION) else CORRUPTION_VERSION
+	var has_content := _matches(saved.get("version"), CORRUPTION_CONTENT_VERSION if installed else CONTENT_VERSION)
 	if has_content:
 		if saved.size() != 4 or not saved.get("digests") is Dictionary:
 			return _error("Missing module content digests")
-	elif saved.size() != 3 or not _matches(saved.get("version"), VERSION):
+	elif saved.size() != 3 or not _matches(saved.get("version"), CORRUPTION_VERSION if installed else VERSION):
 		return _error("Invalid or unsupported official mod snapshot")
 	var choices: Variant = saved.get("enabled")
 	var pins: Variant = saved.get("versions")
 	if not choices is Dictionary or not pins is Dictionary:
 		return _error("Missing or invalid official mod choices or versions")
+	if installed and not choices.get(CORRUPTION) is bool:
+		return _error("Missing explicit corruption choice")
 	if not choices.has("uf.fog_of_war"):
 		return _error("Missing uf.fog_of_war choice in v1 snapshot")
 
@@ -94,3 +107,27 @@ static func _matches(value: Variant, expected: int) -> bool:
 
 static func _error(message: String) -> Dictionary:
 	return {"ok": false, "error": message}
+
+
+## Prepare an old snapshot for a build that actually installs uf.corruption.
+## Keep the original version and let the caller apply its canonical format
+## and validate the existing module pins and content digests via the resolver.
+static func _legacy_corruption_snapshot(saved: Dictionary) -> Dictionary:
+	const ID := "uf.corruption"
+	var version: Variant = saved.get("version")
+	var has_content := _matches(version, CONTENT_VERSION)
+	if not has_content and not _matches(version, VERSION):
+		return _error("Unsupported legacy corruption snapshot version")
+	var choices: Variant = saved.get("enabled")
+	var pins: Variant = saved.get("versions")
+	if saved.size() != (4 if has_content else 3) or saved.has("digests") != has_content \
+			or (has_content and not saved.get("digests") is Dictionary) \
+			or not choices is Dictionary or not pins is Dictionary \
+			or not choices.get("uf.fog_of_war") is bool:
+		return _error("Invalid legacy corruption snapshot shape")
+	if choices.has(ID) or pins.has(ID) or (has_content and saved.digests.has(ID)):
+		return _error("Legacy snapshot unexpectedly contains corruption")
+	var updated := saved.duplicate(true)
+	updated.enabled[ID] = true
+	updated.versions[ID] = 1
+	return {"ok": true, "snapshot": updated}
