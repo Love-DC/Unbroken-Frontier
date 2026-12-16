@@ -75,6 +75,8 @@ func handle_event(event: InputEvent) -> bool:
 		var count: int = get_parent().mark_farm_rect(origin, cursor, erase) if farming else get_parent().mark_berry_rect(origin, cursor, erase)
 		if farming:
 			get_parent().show_toast(tr("Growing zone tiles changed: %d") % count)
+		elif not erase and count == 0:
+			get_parent().show_toast(tr("No new harvest marks. Choose a visible unmarked crop."))
 		else:
 			get_parent().show_toast((tr("Bushes unmarked: %d") if erase else tr("Bushes marked: %d")) % count)
 		cancel()
