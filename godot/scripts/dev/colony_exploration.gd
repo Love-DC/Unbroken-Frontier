@@ -7080,11 +7080,15 @@ func _production_carrier_of(worker: String, input_item: String, input_count: int
 ## Any colonist holding the recipe input, even before the scheduler has handed
 ## out the produce leg. Used only to avoid claiming "waiting for input" while a
 ## real log is already on somebody's back.
+## This is stock availability, not a route verdict. Dispatch alone measures
+## whether the workshop can reach these depots; the report never plans paths.
 func _has_complete_recipe_stock(input_item: String, input_count: int) -> bool:
 	if input_count <= 0:
 		return false
-	for storage in _storages_holding(input_item):
-		if int(colony.call("storage_total", storage, input_item)) >= input_count:
+	var remaining := input_count
+	for storage: String in _storages_holding(input_item):
+		remaining -= _free_stock(storage, input_item)
+		if remaining <= 0:
 			return true
 	return false
 
