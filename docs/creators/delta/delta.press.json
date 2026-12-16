@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "delta.press",
+  "version": 1,
+  "default_enabled": false,
+  "provider": "content",
+  "requires": {
+    "delta.bindery": 1
+  },
+  "recipes": [
+    {
+      "id": "delta.laminate",
+      "name": "竹板压坊",
+      "input": {
+        "wood.log": 3
+      },
+      "output": {
+        "wood.plank": 2
+      },
+      "seconds": 15
+    }
+  ]
+}

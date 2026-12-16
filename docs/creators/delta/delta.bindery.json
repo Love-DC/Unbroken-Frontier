@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "delta.bindery",
+  "version": 1,
+  "default_enabled": false,
+  "provider": "content",
+  "requires": {
+    "delta.bamboo": 1
+  },
+  "recipes": [
+    {
+      "id": "delta.bundle",
+      "name": "扎竹场",
+      "input": {
+        "crop.tidebamboo": 6
+      },
+      "output": {
+        "wood.log": 3
+      },
+      "seconds": 10
+    }
+  ]
+}

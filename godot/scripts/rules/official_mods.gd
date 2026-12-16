@@ -104,15 +104,22 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 			visibility = data.get("visibility", {"shape": "circle"}).duplicate()
 			visibility.id = id
 		content.plants.append_array(data.get("plants", []))
-		content.recipes.append_array(data.get("recipes", []))
 		content.work_time_factor *= data.get("work_time_factor", 1.0)
 	if content.work_time_factor < 0.25 or content.work_time_factor > 4.0:
 		return _error("Combined work_time_factor must be 0.25..4")
 	var problem := Plants.validate(content.plants)
-	if problem.is_empty():
-		problem = Recipes.validate(content.recipes, Active.crop_names(content.plants))
 	if not problem.is_empty():
 		return _error("%s: %s" % [", ".join(order), problem])
+	# Resolve crop references across the entire selection but report file-local indices.
+	var crops := Active.crop_names(content.plants)
+	var seen := {}
+	for id in order:
+		var rows: Array = manifests[id].get("recipes", [])
+		var source := "%s.json: " % id
+		problem = Recipes.validate(rows, crops, seen, source)
+		if not problem.is_empty():
+			return _error(source + problem)
+		content.recipes.append_array(rows)
 	return {"ok": true, "error": "", "enabled": enabled, "versions": versions,
 		"order": order, "content": content, "visibility": visibility, "digests": digests}
 
