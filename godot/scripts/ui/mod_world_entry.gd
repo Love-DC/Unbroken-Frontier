@@ -16,6 +16,10 @@ var _colonies: Button
 var _panel: PanelScript
 var _picker: ColorRect
 var _return_to: Button
+var _fog_request: Dictionary = {}
+var _fog_reading := false
+var _fog_serial := 0
+
 
 
 func _ready() -> void:
@@ -140,6 +144,11 @@ func _open_colonies(source: Button = null) -> void:
 	hint.text = _t("New colonies use your MOD selection. Saves keep their own.", "新建使用本次 MOD 选择，旧档保留各自的组合。")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(hint)
+	var summary := Label.new()
+	summary.name = "SaveRuleSummary"
+	summary.text = _t("Point to or focus a save to see its rules.", "指向或选中存档可查看其规则。")
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(summary)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.follow_focus = true
@@ -152,10 +161,108 @@ func _open_colonies(source: Button = null) -> void:
 		var label := _t("Default colony", "默认殖民地") if slot == Launch.DEFAULT \
 			else _t("Colony %s", "殖民地 %s") % slot.trim_prefix(Launch.PREFIX)
 		var load_button := _button(rows, "Load_" + slot, _t("Load: %s", "载入：%s") % label, _launch.bind(slot, false))
+		var show_summary := func() -> void:
+			_request_fog_summary(summary, slot, label)
+		load_button.focus_entered.connect(show_summary)
+		load_button.mouse_entered.connect(show_summary)
 		if source == new_game_button and initial_focus == create:
 			initial_focus = load_button
 	_button(content, "Back", _t("Back", "返回"), _close_picker)
 	initial_focus.grab_focus()
+
+
+## Informational only. Inspect one bounded save on demand, not every save
+## while opening the list. Continue still performs full validation itself.
+func _request_fog_summary(summary: Label, slot: String, label: String) -> void:
+	_fog_serial += 1
+	_fog_request = {"summary": weakref(summary), "slot": slot, "label": label, "serial": _fog_serial}
+	summary.text = label + " — " + _t("Reading save rules…", "正在读取存档规则…")
+	if not _fog_reading:
+		_run_fog_requests.call_deferred()
+
+
+func _run_fog_requests() -> void:
+	if _fog_reading or _fog_request.is_empty():
+		return
+	_fog_reading = true
+	var request := _fog_request
+	_fog_request = {}
+	var reply := {}
+	var task := WorkerThreadPool.add_task(_read_fog_summary.bind(request.slot, reply))
+	_poll_fog_task(get_tree(), task, _finish_fog_request.bind(request, reply))
+
+
+## This poll belongs to SceneTree, not the menu node. Always reap the task,
+## even if Leave/Continue has destroyed the menu and invalidated its callback.
+static func _poll_fog_task(tree: SceneTree, task: int, done: Callable) -> void:
+	if not WorkerThreadPool.is_task_completed(task):
+		tree.create_timer(0.01).timeout.connect(_poll_fog_task.bind(tree, task, done))
+		return
+	WorkerThreadPool.wait_for_task_completion(task)
+	if done.is_valid():
+		done.call()
+
+
+func _finish_fog_request(request: Dictionary, reply: Dictionary) -> void:
+	_fog_reading = false
+	var label: Label = request.summary.get_ref()
+	if request.serial == _fog_serial and is_instance_valid(label) and is_instance_valid(_picker) and _picker.is_ancestor_of(label):
+		var fog: int = reply.get("fog", -1)
+		var value := _t("Fog of war: unknown", "战争迷雾：无法读取")
+		if fog == 1:
+			value = _t("Fog of war: on", "战争迷雾：开启")
+		elif fog == 0:
+			value = _t("Fog of war: off", "战争迷雾：关闭")
+		label.text = "%s — %s" % [request.label, value]
+	_run_fog_requests()
+
+
+static func _read_fog_summary(slot: String, reply: Dictionary) -> void:
+	reply["fog"] = _saved_fog_choice(slot)
+
+
+static func _saved_fog_choice(slot: String) -> int:
+	const UNKNOWN := -1
+	const MAX_SUMMARY_BYTES := 8 * 1024 * 1024
+	const FOG := "uf.fog_of_war"
+	if not Launch._has_world(Launch._root(false), slot):
+		return UNKNOWN
+	var file := FileAccess.open(Launch.Save.new(slot).save_path(), FileAccess.READ)
+	if file == null:
+		return UNKNOWN
+	var length := file.get_length()
+	if length <= 0 or length > MAX_SUMMARY_BYTES:
+		return UNKNOWN
+	var raw := file.get_buffer(length)
+	if raw.size() != length:
+		return UNKNOWN
+	var json := JSON.new()
+	if json.parse(raw.get_string_from_utf8()) != OK:
+		return UNKNOWN
+	var data: Variant = json.data
+	if not data is Dictionary or data.get("format") != Launch.Save.FORMAT:
+		return UNKNOWN
+	var raw_version: Variant = data.get("version")
+	if not (raw_version is int or raw_version is float):
+		return UNKNOWN
+	var version := float(raw_version)
+	var fog: Variant
+	if version in [1.0, 2.0, 3.0, 4.0] and not data.has("official_mods"):
+		fog = true
+	elif version == 5:
+		var snapshot: Variant = data.get("official_mods")
+		if not snapshot is Dictionary:
+			return UNKNOWN
+		var snapshot_version: Variant = snapshot.get("version")
+		if not (snapshot_version is int or snapshot_version is float) or not float(snapshot_version) in [1.0, 2.0]:
+			return UNKNOWN
+		var enabled: Variant = snapshot.get("enabled")
+		if not enabled is Dictionary:
+			return UNKNOWN
+		fog = enabled.get(FOG)
+	if not fog is bool:
+		return UNKNOWN
+	return int(fog)
 
 
 func _card(title: String) -> VBoxContainer:
