@@ -150,6 +150,8 @@ func _dispatch() -> void:
 			await _run_colonist_label()
 		"storehouse":
 			await _run_storehouse_consumer_checks()
+		"industrial_restock":
+			await _run_industrial_restock()
 		"industrial_materials":
 			await _run_industrial_materials()
 		"site_queue":
@@ -3596,3 +3598,78 @@ func _run_workshop_onward_fair() -> void:
 	_unblock_site(blocked)
 
 
+
+func _run_industrial_restock() -> void:
+	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+	var home: String = guard.exact_home("uf-restock-")
+	var saves := ProjectSettings.globalize_path("user://saves")
+	if home.is_empty() or not guard.no_links(saves) or DirAccess.dir_exists_absolute(saves) or FileAccess.file_exists(saves):
+		_check("restock_requires_isolated_fresh_profile", false)
+		return
+	var started := await _prepare_world("uf_industrial_restock")
+	_check("restock_world", started)
+	if not started:
+		return
+	_controller.call("debug_split_profiles")
+	var smelter := _place_finished(BuildingTypesScript.TYPE_IRON_SMELTER, WORKSHOP_ORIGINS)
+	var depot := _place_finished(BuildingTypesScript.TYPE_MINERAL_DEPOT, STORAGE_ORIGINS)
+	_check("restock_finished_facilities", not smelter.is_empty() and not depot.is_empty())
+	if smelter.is_empty() or depot.is_empty():
+		return
+	var colony: Object = _controller.call("colony_object")
+	var ore := ItemTypesScript.ID_IRON_ORE
+	var ingot := ItemTypesScript.ID_IRON_INGOT
+	var first: Dictionary = colony.call("add_storage", depot, ore, 1)
+	var accepted: Dictionary = _controller.call("command_set_production", smelter, true, 1)
+	_check("restock_single_order_and_one_initial_ore", bool(first.get("ok", false))
+		and bool(accepted.get("ok", false)) and int(_totals(ore).total) == 1)
+	if not first.get("ok", false) or not accepted.get("ok", false):
+		return
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 1)
+	var depot_tile: Vector2i = colony.call("building_interact_tile", depot)
+	var shop_tile: Vector2i = colony.call("building_interact_tile", smelter)
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(shop_tile))
+	var key := "produce:%s" % smelter
+	await _wait_frames(90)
+	var short: Dictionary = (_controller.call("production_report", smelter) as Array)[0]
+	_check("restock_shortage_keeps_order_without_a_doomed_claim",
+		short.status == "waiting for input" and int(short.input_stored) == 1
+		and bool(short.enabled) and int(short.remaining) == 1 and float(short.progress) == 0.0
+		and str(_controller.call("debug_claim_owner", key)).is_empty() and int(_totals(ore).total) == 1, str(short))
+	var raw: Dictionary = await _seed(_seed_tile_near(_origin_tile(depot)), 1, ore)
+	_check("restock_second_ore_is_ground_supply", bool(raw.get("ok", false)))
+	if not raw.get("ok", false):
+		return
+	var brought := false
+	var reserved := false
+	var carried := false
+	var stored_ingot := false
+	var held_single_order := true
+	for frame in 3600:
+		await get_tree().process_frame
+		if int(colony.call("storage_total", depot, ore)) == 2:
+			brought = true
+		var owner := str(_controller.call("debug_claim_owner", key))
+		var assignments: Dictionary = _controller.get("_auto_assignments")
+		var work: Dictionary = assignments.get(CARRIER, {})
+		if (owner == CARRIER and work.get("key") == key and work.get("storage") == depot
+				and work.get("item") == ore and work.get("tile") == depot_tile and int(work.get("reserved", 0)) == 2):
+			reserved = true
+		var cargo: Dictionary = colony.call("cargo_of", CARRIER)
+		if owner == CARRIER and cargo.get("item_type_id") == ore and int(cargo.get("count", 0)) == 2:
+			carried = true
+		if int(colony.call("production_remaining", smelter)) > 0 and not bool(colony.call("production_enabled", smelter)):
+			held_single_order = false
+		if int(colony.call("storage_total", depot, ingot)) == 1 and not bool(colony.call("production_enabled", smelter)):
+			stored_ingot = true
+			break
+	_check("restock_hauler_delivered_two_ore_in_depot", brought)
+	_check("restock_producer_claimed_same_enabled_order_and_reserved_two", held_single_order and reserved)
+	_check("restock_worker_carried_both_reserved_ore", carried)
+	var total_ore := int(_totals(ore).total)
+	var total_ingots := int(_totals(ingot).total)
+	_check("restock_one_ingot_stored_no_duplicate_or_claim", stored_ingot and total_ore == 0 and total_ingots == 1
+		and int(colony.call("production_remaining", smelter)) == 0
+		and str(_controller.call("debug_claim_owner", key)).is_empty(),
+		"ore=%d ingots=%d" % [total_ore, total_ingots])
