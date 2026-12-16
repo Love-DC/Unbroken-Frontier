@@ -70,7 +70,7 @@ func _ready() -> void:
 	}
 	if _mode == "growing":
 		await _run_growing_zone()
-	elif _mode in ["dining", "dining_resume", "dining_still_hungry"]:
+	elif _mode in ["dining", "dining_resume", "dining_still_hungry", "dining_cancel"]:
 		await _run_dining()
 	elif _mode == "cooking":
 		await _run_cooking()
@@ -174,22 +174,42 @@ func _run_dining() -> void:
 	var before_food := 0.0 if still_hungry else 20.0
 	_controller.call("debug_set_energy", id, 40.0)
 	_controller.call("debug_set_food", id, before_food)
-	if resumes or still_hungry:
+	var cancel_trip := _mode == "dining_cancel"
+	if resumes or still_hungry or cancel_trip:
 		actor.call("start_rest")
 	var saw_resume_marker := false
 	var saw_trip: bool = false
+	var canceled := false
+	var fresh_carry := false
+	var stale_after_cancel := false
 	for step in 160:
 		_advance(1, 0.25)
 		var target: Dictionary = (_controller.call("food_state", id) as Dictionary).get("target", {})
 		if bool(target.get("dining", false)):
 			saw_trip = true
 			saw_resume_marker = bool(target.get("resume_rest", false))
+		if cancel_trip and not canceled and bool(target.get("dining", false)) and bool(target.get("resume_rest", false)) and bool(actor.get("has_move_target")):
+			var old_key := str(target.get("key", ""))
+			var food_before := float(ledger.call("food_value", id))
+			_controller.call("select_colonist", 0)
+			var moved := bool(_controller.call("command_selected_move", ExplorationScript.tile_center_world(Vector2i(3, 4))))
+			canceled = true
+			_check("real_player_move_interrupts_marked_table_path", moved, old_key)
+			_check("cancellation_releases_food_target_and_claim", (_controller.call("food_state", id) as Dictionary).get("target", {}).is_empty() and str(_controller.get("scheduler").call("owner_of", old_key)) == "", old_key)
+			_check("canceled_trip_keeps_one_meal_in_cargo_only", int(ledger.call("cargo_of", id).get("count", 0)) == 1 and int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)) == 0 and is_equal_approx(float(ledger.call("food_value", id)), food_before), str(ledger.call("cargo_of", id)))
+			_check("player_move_does_not_start_rest", not bool(actor.get("is_resting")), "")
+		elif canceled and bool(target.get("carried", false)):
+			fresh_carry = true
+			stale_after_cancel = stale_after_cancel or bool(target.get("resume_rest", false))
 		if float(ledger.call("food_value", id)) > before_food + 24.0:
 			break
 	_check("dining_real_food_trip", saw_trip, str(_controller.call("food_state", id)))
 	_check("dining_consumed_exactly_one", float(ledger.call("food_value", id)) > before_food + 24.0 and int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)) == 0 and ledger.call("cargo_of", id).is_empty(), str(_controller.call("food_state", id)))
-	_check("dining_at_chair", _note_history_has(id, "ate at table"), str(_controller.call("work_note_history", id)))
-	_check("marker_survives_table_handoff_only_when_previously_resting", saw_resume_marker == (resumes or still_hungry), str(saw_resume_marker))
+	if cancel_trip:
+		_check("fresh_carry_after_move_has_no_stale_rest_marker", canceled and fresh_carry and not stale_after_cancel, "")
+	else:
+		_check("dining_at_chair", _note_history_has(id, "ate at table"), str(_controller.call("work_note_history", id)))
+	_check("marker_survives_table_handoff_only_when_previously_resting", saw_resume_marker == (resumes or still_hungry or cancel_trip), str(saw_resume_marker))
 	_check("only_resumes_if_not_still_hungry", bool(actor.get("is_resting")) == resumes, str(_controller.call("energy_state", id)))
 	_check("finished_meal_does_not_leave_target", (_controller.call("food_state", id) as Dictionary).get("target", {}).is_empty(), str(_controller.call("food_state", id)))
 	_finish("user://dining_report.json", "DINING_RESULT")
