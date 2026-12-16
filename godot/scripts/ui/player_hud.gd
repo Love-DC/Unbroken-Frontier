@@ -2314,7 +2314,19 @@ func _fill_roster() -> void:
 		# player is reading four times a second.
 		if label.text != text:
 			label.text = text
-		label.set_meta("tag", str(record.get("tag", "")))
+		var tag: String = str(record.get("tag", ""))
+		var identity: bool = tag.begins_with("identity:")
+		# An identity row can list every job. Wrap instead of hiding the last
+		# priorities; the existing vertical scroll reveals the entire row.
+		var wrap := TextServer.AUTOWRAP_WORD_SMART if identity else TextServer.AUTOWRAP_OFF
+		var overrun := TextServer.OVERRUN_NO_TRIMMING if identity else TextServer.OVERRUN_TRIM_ELLIPSIS
+		if label.autowrap_mode != wrap:
+			label.autowrap_mode = wrap
+		if label.clip_text == identity:
+			label.clip_text = not identity
+		if label.text_overrun_behavior != overrun:
+			label.text_overrun_behavior = overrun
+		label.set_meta("tag", tag)
 	_reveal_roster_row(rows)
 
 

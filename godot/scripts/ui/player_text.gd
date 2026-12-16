@@ -944,4 +944,4 @@ static func identity_row(index: int, display_name: String, members: int,
 	var mark: String = ">" if chosen else " "
 	var count: String = _t("%d members") % members if members > 0 else _t("no members")
 	return _t("[%d]%s %s   %s   %s") % [index + 1, mark, display_name, count,
-		policy_line(policy)]
+		"\n  " + policy_line(policy)]
