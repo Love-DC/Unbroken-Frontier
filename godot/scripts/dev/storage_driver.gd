@@ -61,6 +61,9 @@ func _dispatch() -> void:
 			await _run_verify()
 		"gui":
 			await _run_gui()
+		"mixed-pickup":
+			await _run_mixed_pickup()
+			await _run_retargeted_pickup()
 		_:
 			await _run_full()
 	# A chunk generation still queued on the WorkerThreadPool blocks engine
@@ -79,6 +82,8 @@ func _dispatch() -> void:
 func _run_full() -> void:
 	_run_config_and_ledger_checks()
 	await _run_inbound_checks()
+	await _run_mixed_pickup()
+	await _run_retargeted_pickup()
 	await _run_capacity_checks()
 	await _run_fault_checks()
 	await _run_retrieval_checks()
@@ -338,6 +343,72 @@ func _run_inbound_checks() -> void:
 	_check("inbound_capacity_visible",
 		int(report["stored"]) == SEED and int(report["capacity"]) > SEED
 		and int(report["free"]) == int(report["capacity"]) - SEED, JSON.stringify(report))
+
+
+## The ground source can contain both a meal and a larger pile of timber. A
+## food-only store should get its own selected type; manual pickup still uses
+## the largest group. Exercise real hauling rather than writing to the ledger.
+func _run_mixed_pickup() -> void:
+	if not await _prepare_world(SLOT):
+		_check("mixed_pickup_world_started", false)
+		return
+	var meal := ItemTypesScript.ID_FOOD_MEAL
+	var wood := ItemTypesScript.ID_WOOD_LOG
+	var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_WOOD_FOOD_BIN, SITE)
+	var bin: String = str(placed.get("id", ""))
+	var wood_seed: Dictionary = await _seed(PILE, 5, wood)
+	var meal_seed: Dictionary = await _seed(PILE, 1, meal)
+	var setup := not bin.is_empty() and bool(wood_seed.get("ok", false)) and bool(meal_seed.get("ok", false))
+	_check("mixed_pickup_setup", setup)
+	if not setup:
+		return
+	_check("mixed_manual_choice_still_prefers_larger_group",
+		_controller.call("pickup_item_type_at", PILE) == wood)
+	var colony: Object = _controller.call("colony_object")
+	var arrived := await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", bin, meal)) == 1, 900)
+	_check("mixed_food_haul_deposits_its_selected_type", arrived,
+		str({"meal": _totals(meal), "wood": _totals(wood)}))
+	_check("mixed_food_haul_never_takes_unselected_timber",
+		_ground_total(wood) == 5 and int(colony.call("cargo_total", wood)) == 0)
+	_check("mixed_food_haul_conserves_both_items",
+		int(_totals(wood).total) == 5 and int(_totals(meal).total) == 1)
+
+
+## If the planned meal is gone by arrival, another type on that tile is not
+## a fallback. A new source should still be eligible for the same food bin.
+func _run_retargeted_pickup() -> void:
+	if not await _prepare_world(ALT_SLOT):
+		_check("retargeted_pickup_world_started", false)
+		return
+	var meal := ItemTypesScript.ID_FOOD_MEAL
+	var wood := ItemTypesScript.ID_WOOD_LOG
+	var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_WOOD_FOOD_BIN, SITE)
+	var bin: String = str(placed.get("id", ""))
+	var key := "haulstore:%s:pickup:%s" % [bin, meal]
+	var wood_seed: Dictionary = await _seed(PILE, 5, wood)
+	var meal_seed: Dictionary = await _seed(PILE, 1, meal)
+	var setup := not bin.is_empty() and bool(wood_seed.get("ok", false)) and bool(meal_seed.get("ok", false))
+	_check("retargeted_pickup_setup", setup)
+	if not setup:
+		return
+	var claim := func() -> String: return str(_controller.call("debug_claim_owner", key))
+	var claimed := await _wait_until(func() -> bool: return not claim.call().is_empty(), 180)
+	_check("retargeted_pickup_real_reservation", claimed)
+	if not claimed:
+		return
+	var removed: Dictionary = _controller.call("debug_remove_ground_items", PILE, meal, 1)
+	_check("retargeted_pickup_original_source_removed", bool(removed.get("ok", false)))
+	var released := await _wait_until(func() -> bool: return claim.call().is_empty(), 260)
+	var colony: Object = _controller.call("colony_object")
+	_check("retargeted_pickup_does_not_take_other_type_or_blacklist_order",
+		released and _ground_total(wood) == 5 and int(colony.call("cargo_total", wood)) == 0
+		and int(_controller.call("debug_failures_for", key)) == 0)
+	var new_source: Dictionary = await _seed(PILE + Vector2i(-1, 0), 1, meal)
+	var stored := await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", bin, meal)) == 1, 420)
+	_check("retargeted_pickup_can_use_new_source_without_reset",
+		bool(new_source.get("ok", false)) and stored and int(_totals(meal).total) == 1)
 
 
 ## Commit-time revalidation: capacity is shared, never reserved. The second
