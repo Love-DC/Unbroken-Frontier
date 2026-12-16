@@ -2842,7 +2842,7 @@ func _haul_candidates(ids: Array) -> Array:
 				continue
 			if str(scheduler.call("owner_of", pickup_key)) != "":
 				continue
-			if _carrier_exists_for(ids, item):
+			if _hauling_carrier_exists_for(ids, item):
 				continue
 			var excluded_tiles: Array = blueprint_reserved_tiles.get(item, []) as Array
 			var stack: Dictionary = _streamer.call("find_ground_stack", item,
@@ -3219,13 +3219,15 @@ func _storages_in_pass_order(storages: Array) -> Array:
 	return out
 
 
-## True when any of these colonists already carries `item_type_id`. Used to stop
-## scheduling a second trip for a site that a carrier is already walking to.
-func _carrier_exists_for(ids: Array, item_type_id: String, minimum: int = 1) -> bool:
+## Do not schedule a duplicate storage trip while an enabled hauler has the item.
+func _hauling_carrier_exists_for(ids: Array, item_type_id: String, minimum: int = 1) -> bool:
 	if colony == null:
 		return false
 	for id_v in ids:
-		var cargo: Dictionary = colony.call("cargo_of", str(id_v))
+		var id := str(id_v)
+		if not work_settings.is_enabled(id, WorkSettings.JOB_HAULING):
+			continue
+		var cargo: Dictionary = colony.call("cargo_of", id)
 		if not cargo.is_empty() and str(cargo.get("item_type_id", "")) == item_type_id \
 				and int(cargo.get("count", 0)) >= minimum:
 			return true
