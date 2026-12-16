@@ -1,4 +1,8 @@
 keys,en,zh_CN,zh_TW,fr
+Recovery needs rest and food above %d%%.,Recovery needs rest and food above %d%%.,恢复健康需要休息且饱食度高于 %d%%。,恢復健康需要休息且飽食度高於 %d%%。,Pour récupérer : se reposer et avoir une satiété supérieure à %d%%.
+Recovery needs food above %d%%.,Recovery needs food above %d%%.,恢复健康需要饱食度高于 %d%%。,恢復健康需要飽食度高於 %d%%。,Pour récupérer : avoir une satiété supérieure à %d%%.
+Recovery needs rest.,Recovery needs rest.,恢复健康需要休息。,恢復健康需要休息。,Pour récupérer : se reposer.
+Rest and food needs for recovery are met.,Rest and food needs for recovery are met.,已满足恢复健康所需的休息与饱食条件。,已符合恢復健康所需的休息與飽食條件。,Les conditions de repos et de satiété sont réunies.
 %d %s,%d %s,%d %s,%d %s,%d %s
 %d %s   %d %s,%d %s   %d %s,%d %s   %d %s,%d %s   %d %s,%d %s   %d %s
 %d/%d %s,%d/%d %s,%d/%d %s,%d/%d %s,%d/%d %s
