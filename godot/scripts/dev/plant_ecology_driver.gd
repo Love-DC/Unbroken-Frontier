@@ -1360,9 +1360,10 @@ func _test_fog_memory_file_roundtrip() -> void:
 	var payload_a: Dictionary = (_read_raw_slot(SLOT_FOG_A).get("exploration", {}) as Dictionary)
 	var code_a: int = _cell_plant_code(payload_a, tile)
 	var seen_a: Dictionary = ExplorationScript.decode_plant(code_a)
+	# Legacy-only plant observations intentionally keep the v4 payload.
 	_check("fog_file_a_written",
-		saved_a and int(payload_a.get("version", -1)) == ExplorationScript.STATE_VERSION
-		and code_a >= 0 and int(seen_a.get("species", 0)) == TypesScript.WILD
+		saved_a and int(payload_a.get("version", -1)) == ExplorationScript.V4_STATE_VERSION
+		and code_a == 17 and int(seen_a.get("species", 0)) == TypesScript.WILD
 		and bool(seen_a.get("mature", false)),
 		"saved=%s version=%d code=%d tile=%s" % [str(saved_a), int(payload_a.get("version", -1)), code_a, str(tile)])
 
@@ -1391,8 +1392,8 @@ func _test_fog_memory_file_roundtrip() -> void:
 	var seen_b: Dictionary = ExplorationScript.decode_plant(code_b)
 	_check("fog_file_b_written",
 		saved_b and bool(corrupt.get("ok", false))
-		and int(payload_b.get("version", -1)) == ExplorationScript.STATE_VERSION
-		and code_b >= 0 and bool(seen_b.get("corrupted", false)),
+		and int(payload_b.get("version", -1)) == ExplorationScript.V4_STATE_VERSION
+		and code_b == 32 and bool(seen_b.get("corrupted", false)),
 		"saved=%s version=%d code=%d tile=%s" % [str(saved_b), int(payload_b.get("version", -1)), code_b, str(tile)])
 	_check("fog_file_slots_have_different_memory", code_a >= 0 and code_b >= 0 and code_a != code_b,
 		"a=%d b=%d" % [code_a, code_b])
