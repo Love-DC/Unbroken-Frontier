@@ -35,6 +35,7 @@ const OfficialModSaveScript = preload("res://scripts/rules/official_mod_save.gd"
 const ActiveContent = preload("res://scripts/rules/active_content.gd")
 
 const SAVE_ROOT: String = "user://saves/"
+const INCOMPLETE_BUNDLE := "incomplete_bundle"
 const FORMAT: String = "uf_world"
 ## Root save version 4 replaces the dedicated ground-ore channels with the
 ## unified item stacks of SDD-02 Phase 1. Versions 1/2/3 stay readable and are
@@ -622,7 +623,8 @@ func _read_plant_history_page(file_name: String) -> Dictionary:
 		return {"ok": false, "error": "invalid history page filename"}
 	var path: String = "%s/%s" % [slot_dir(), file_name]
 	if not FileAccess.file_exists(path):
-		return {"ok": false, "error": "history page file is missing: " + file_name}
+		return {"ok": false, "error": "history page file is missing: " + file_name,
+			"category": INCOMPLETE_BUNDLE}
 	var file: FileAccess = FileAccess.open_compressed(
 		path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	if file == null:
@@ -856,7 +858,7 @@ func _read_plant_history_archive_manifest_v3(
 			files_seen[file_name] = true
 			var page_result: Dictionary = _read_plant_history_page(file_name)
 			if not bool(page_result.get("ok", false)):
-				return {"ok": false, "error": str(page_result.get("error", ""))}
+				return page_result
 			var page_events: Array = page_result.get("events", []) as Array
 			if page_events.size() != page_count:
 				return {"ok": false, "error": "history page count does not match its descriptor"}
@@ -951,7 +953,7 @@ func _read_plant_history_archive_manifest_v2(
 			files_seen[file_name] = true
 			var page_result: Dictionary = _read_plant_history_page(file_name)
 			if not bool(page_result.get("ok", false)):
-				return {"ok": false, "error": str(page_result.get("error", ""))}
+				return page_result
 			var page_events: Array = page_result.get("events", []) as Array
 			if page_index < pages.size() - 1 and page_events.size() != PLANT_HISTORY_PAGE_EVENTS:
 				return {"ok": false, "error": "non-final history page is not full"}
@@ -1239,7 +1241,10 @@ func _decode_world(data: Dictionary, version: int, mods: Dictionary) -> Dictiona
 		else:
 			return _load_fail("plant history archive version mismatch")
 		if not bool(archive_result.get("ok", false)):
-			return _load_fail("plant history archive cannot be read: " + str(archive_result.get("error", "")))
+			var failure := _load_fail("plant history archive cannot be read: " + str(archive_result.get("error", "")))
+			if archive_result.get("category") == INCOMPLETE_BUNDLE:
+				failure.category = INCOMPLETE_BUNDLE
+			return failure
 		if page_backed_history:
 			if not staged_history_source.call("configure", slot_dir(), page_backed_manifest):
 				return _load_fail("plant history v3 page source could not be configured")

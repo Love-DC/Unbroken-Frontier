@@ -192,6 +192,9 @@ func _error(reason: String, module_detail: String = "") -> void:
 	var detail := Label.new()
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	match reason:
+		Launch.Save.INCOMPLETE_BUNDLE:
+			detail.text = _t("Part of this save is missing. Restore the entire colony folder from a complete backup, or load another colony.",
+				"此存档缺少部分文件。请从完整备份恢复整个殖民地存档文件夹，或载入其他殖民地。")
 		"missing", "invalid":
 			detail.text = _t("The save is missing or invalid. Nothing was overwritten.", "存档缺失或损坏，未覆盖任何存档。")
 		"full":
