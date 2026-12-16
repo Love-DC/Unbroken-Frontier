@@ -327,6 +327,21 @@ func _window_production(stream: Node) -> bool:
 		var item := Recipes.output_item(recipe)
 		var goal: int = colony.call("storage_total_all", item) + Recipes.output_count(recipe)
 		await _center(world, origin)
+		# Camera movement does not grant sight. Workers may have left the
+		# workshop while gathering. Return to its door before right-clicking.
+		var can_target := func() -> bool:
+			return world.call("world_hit_at_screen", _tile_point(origin)).get("id") == id
+		if scout_first or not can_target.call():
+			var door := Buildings.interact_tile(recipe, origin)
+			world.call("select_colonist", 0)
+			print("[MOD_RETURN] ", recipe, " ", door)
+			if not _check(actor.call("world_tile") == door or world.call("command_selected_move", Memory.tile_center_world(door)),
+					"walk back to " + recipe):
+				return false
+			var arrived := func() -> bool:
+				return actor.call("world_tile") == door and can_target.call()
+			if not _check(await _wait_for(arrived, 45), "visible workshop " + recipe):
+				return false
 		await _click(_tile_point(origin), MOUSE_BUTTON_RIGHT)
 		var rows: Array = hud.call("context_menu_actions")
 		var row := -1

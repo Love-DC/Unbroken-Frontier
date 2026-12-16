@@ -15,9 +15,15 @@ pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/example
 pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/community -Production
 pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/delta -Production
 pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/identity -Identity
+pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/community -Window -PlayerFlow
+pwsh -NoProfile -File docs/creators/scale.ps1
 ```
 
 复制 example 到自己的目录，改完把 -Pack 换成新目录。检查器使用独立 Windows 用户数据目录，两次启动游戏，输出 create 和 reload 两行 [MOD_PASS] 才算成功。-Window 使用窗口模式。日志在打印的 .uf-tmp 子目录。通过测试不会安装到你的常用存档。
+
+`-Window -PlayerFlow` 专用于雾谷灯莓。它会打开真实游戏窗口，自动探路、建造、采收、生产并重启读取，请让窗口独立运行几分钟。手动试玩时，短视野下先向出生点西南探路，在成熟树林附近建造木材仓库、食品储箱、暖棚催果房和灯莓蒸糕坊。采收金灯莓，等仓库收到至少 8 个后，依次右键两座工坊，各下单一次，检查食品储箱中的 2 份餐食。
+
+`scale.ps1` 会在临时目录生成 32 个模块、512 道配方，检查载入、菜单和存档。遇到 `demo.mill.json: recipes[0].id` 时，打开该文件，检查第一条配方的 id。重复 id 时还会给出首次声明位置。修复后重跑同一命令。
 
 ## 文件契约
 
