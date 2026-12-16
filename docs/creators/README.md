@@ -11,6 +11,7 @@ $env:GODOT4 = 'D:/工具/Godot_v4.7.2-stable_win64_console.exe' # 换成自己�
 & $env:GODOT4 --headless --editor --path godot --import
 pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/example
 pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/community -Production
+pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/identity -Identity
 ```
 
 复制 example 到自己的目录，改完把 -Pack 换成新目录。检查器使用独立 Windows 用户数据目录，两次启动游戏，输出 create 和 reload 两行 [MOD_PASS] 才算成功。-Window 使用窗口模式。日志在打印的 .uf-tmp 子目录。通过测试不会安装到你的常用存档。
@@ -60,3 +61,5 @@ pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/community -Produc
 ## 兼容性
 
 世界创建后锁定选择。安装或移除未选中的模块不会改变旧档。启用的社区模块按版本和内容摘要固定，缺包、同版本改内容或换了版本均需恢复原文件才能继续。修改作品前留存原文件，用新档试验。此版本只支持一个运行中的殖民地和声明式规则，没有通用脚本接口、局内热切换或自动存档迁移。
+
+全组合最多 13 个自定义植物编号，不能把同一编号重用于另一种植物。`-Identity` 专用于 [双档测试包](identity/)，包含编号 15 和 3 的两种植物。测试在临时目录模拟缺少其中一包、恢复文件、倒序读取两个世界，核对存档哈希、已探索的植物记忆、仓库原料和再次采收结果。

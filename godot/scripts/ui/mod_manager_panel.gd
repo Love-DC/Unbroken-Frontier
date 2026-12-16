@@ -32,12 +32,12 @@ func _ready() -> void:
 	var card := PanelContainer.new()
 	center.add_child(card)
 	var resize := func() -> void:
-		card.custom_minimum_size = Vector2(minf(660, size.x - 32), minf(410, size.y - 32))
+		card.custom_minimum_size = Vector2(minf(720, size.x - 32), minf(680, size.y - 32))
 	resized.connect(resize)
 	resize.call()
 	var content := VBoxContainer.new()
 	card.add_child(content)
-	content.add_theme_constant_override("separation", 12)
+	content.add_theme_constant_override("separation", 10)
 	_title.name = "Title"
 	_title.add_theme_font_size_override("font_size", 30)
 	content.add_child(_title)
@@ -51,6 +51,7 @@ func _ready() -> void:
 	scroll.follow_focus = true
 	content.add_child(scroll)
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rows.add_theme_constant_override("separation", 2)
 	scroll.add_child(_rows)
 	_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_error.add_theme_color_override("font_color", Color("f6bd83"))
@@ -112,7 +113,9 @@ func _open(selection: Dictionary, read_only: bool, valid: bool) -> void:
 	var order: Array[Control] = []
 	for id: String in _draft:
 		var toggle := CheckBox.new()
-		toggle.name = "Mod_" + id.replace(".", "_")
+		toggle.name = "Mod_" + id.replace(".", "_" if id == FOG else "--")
+		toggle.clip_text = true
+		toggle.tooltip_text = id
 		toggle.text = _t("Fog of war", "战争迷雾") if id == FOG else id
 		toggle.custom_minimum_size.y = 48
 		toggle.button_pressed = _draft[id]
@@ -120,6 +123,8 @@ func _open(selection: Dictionary, read_only: bool, valid: bool) -> void:
 		_rows.add_child(toggle)
 		var detail := Label.new()
 		detail.name = str(toggle.name) + "_Detail"
+		detail.add_theme_font_size_override("font_size", 16)
+		detail.add_theme_color_override("font_color", Color("b8cfc8"))
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_rows.add_child(detail)
 		detail.text = _description(id, _draft[id])
@@ -181,15 +186,26 @@ func _description(id: String, enabled: bool) -> String:
 		var data: Variant = info.get("data")
 		if not data is Dictionary:
 			return str(info.get("error", "Invalid JSON")).left(120)
-		var label := _t("Community", "社区 MOD")
+		var version: Variant = data.get("version")
+		var label := _t("Community", "社区 MOD") + (" v%d" % version if Mods._version(version) else "")
+		for field in ["plants", "recipes"]:
+			var entries: Variant = data.get(field, [])
+			if entries is Array and not entries.is_empty() and entries[0] is Dictionary:
+				label += " · " + str(entries[0].get("name", "")).strip_escapes().left(20)
+				if entries.size() > 1:
+					label += " +%d" % (entries.size() - 1)
+		if data.has("work_time_factor"):
+			label += _t(" · production time ×", " · 生产耗时 ×") + str(data.work_time_factor).left(8)
 		if data.get("provider") == "visibility":
 			label += _t(" · replaces fog of war", " · 替换战争迷雾")
+			if data.get("visibility") is Dictionary and Mods._version(data.visibility.get("radius")):
+				label += _t(" · radius %d", " · 视野半径 %d 格") % data.visibility.radius
 		if data.get("requires") is Dictionary and not data.requires.is_empty():
 			label += _t(" · requires ", " · 需要 ") + ", ".join(data.requires.keys())
 		return label.left(120)
 	if enabled:
 		return state + "\n" + _t("Explore with colonists to reveal terrain and resources.", "跟随殖民者探索，逐步发现地形与资源。")
-	return state + "\n" + _t("See terrain and resources in loaded areas, not the entire world.", "可查看已加载区域的地形与资源，不会揭示整个世界。")
+	return state + _t(" · Without a replacement all loaded areas are visible.", " · 未启用替代视野时，可查看全部已加载区域。")
 
 
 ## Use project translations where provided. Bilingual fallback keeps this

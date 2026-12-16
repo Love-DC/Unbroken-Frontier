@@ -67,6 +67,9 @@ static func from_world(world: Dictionary) -> Dictionary:
 			selection[id] = false
 	var result := for_new_world(selection)
 	if not result.ok:
+		var pin: Variant = pins.get(result.get("module_id", ""))
+		if Mods._version(pin):
+			result.error += " (save requires v%d)" % pin
 		return result
 	if result.payload.version != saved.version or result.enabled != choices:
 		return _error("Module choices do not match the snapshot format")

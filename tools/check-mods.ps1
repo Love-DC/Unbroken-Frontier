@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$Pack,
     [string]$Godot = $env:GODOT4,
     [switch]$Window,
-    [switch]$Production
+    [switch]$Production,
+    [switch]$Identity
 )
 $ErrorActionPreference = 'Stop'
 if (!$Godot) { $Godot = 'godot' }
@@ -28,6 +29,7 @@ foreach ($file in Get-ChildItem -LiteralPath $Pack -File -Filter '*.json') {
 Write-Host "Test profile $run"
 $phases = @('create','reload')
 if ($Production) { $phases += 'production' }
+if ($Identity) { $phases += 'identity-write','identity-missing','identity-read' }
 foreach ($phase in $phases) {
     Write-Host "[MOD_START] $phase"
     $info = [Diagnostics.ProcessStartInfo]::new($engine)
@@ -39,6 +41,20 @@ foreach ($phase in $phases) {
     $flags = @('--path', $project, '--resolution', '1280x720')
     if (!$Window) { $flags += '--headless' }
     $driver = 'res://scripts/rules/test_creator_pack.gd'
+    if ($phase.StartsWith('identity-')) {
+        $driver = 'res://scripts/rules/test_crop_identity.gd'
+        # Only rename our disposable test copy. Verify byte-for-byte that the
+        # missing pack never caused a rewrite of either saved colony.
+        if ($phase -eq 'identity-missing') {
+            $worlds = @('identity_a','identity_b') | ForEach-Object { Join-Path $user "saves/$_/world.json" }
+            $original = (Get-FileHash -LiteralPath $worlds).Hash
+            Rename-Item -LiteralPath (Join-Path $mods 'marsh.green.json') -NewName 'green.absent'
+        }
+        if ($phase -eq 'identity-read') {
+            Rename-Item -LiteralPath (Join-Path $mods 'green.absent') -NewName 'marsh.green.json'
+            if (Compare-Object $original (Get-FileHash -LiteralPath $worlds).Hash) { throw 'Original save changed' }
+        }
+    }
     if ($phase -eq 'production') {
         Write-Host 'Running the colony simulation. Harvest, hauling and orders can take several minutes.'
         $driver = 'res://scripts/dev/test_recipe_production.gd'

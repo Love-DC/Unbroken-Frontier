@@ -43,7 +43,7 @@ static func resolve(selection: Dictionary = {}) -> Dictionary:
 	for id in ids:
 		var result := Catalog.read(id, INSTALLED.has(id))
 		if result.has("error"):
-			return _error(result.error)
+			return {"ok": false, "module_id": id, "error": result.error}
 		manifests[id] = result.data
 	return _resolve(manifests, selection)
 

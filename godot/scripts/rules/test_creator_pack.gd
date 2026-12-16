@@ -71,10 +71,16 @@ func _play(plan: Dictionary, reload: bool) -> void:
 		if not _button("ModsButton"):
 			return
 		for id: String in plan.enabled:
-			var row := current_scene.find_child("Mod_" + id.replace(".", "_"), true, false) as CheckBox
+			var key := id.replace(".", "_" if id == "uf.fog_of_war" else "--")
+			var row := current_scene.find_child("Mod_" + key, true, false) as CheckBox
 			if not _check(is_instance_valid(row) and not row.disabled, "manager row " + id):
 				return
 			row.button_pressed = plan.enabled[id]
+		if DisplayServer.get_name() != "headless":
+			for frame in 4:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			_check(root.get_texture().get_image().save_png("user://manager.png") == OK, "capture manager")
 		if not _button("Apply"):
 			return
 		await process_frame
