@@ -298,6 +298,7 @@ Crafting at %s,Crafting at %s,正在 %s 加工,正在 %s 加工,Fabrication au %
 Crafting at the workshop,Crafting at the workshop,正在工坊加工,正在工坊加工,Fabrication à l'atelier
 carrying input,carrying input,携带原料前往工作坊,攜帶原料前往工作坊,transport de l'entrée
 waiting for worker,waiting for worker,等待工人,等待工人,en attente d'un ouvrier
+In storage: %d × %s,In storage: %d × %s,仓内已有 %d × %s,倉內已有 %d × %s,En stock : %d × %s
 no recipe,no recipe,没有可用配方,沒有可用配方,aucune recette
 That workshop is not finished yet,That workshop is not finished yet,该工作坊尚未完工,該工作坊尚未完工,Cet atelier n'est pas encore terminé
 not a production building,not a production building,这不是生产设施,這不是生產設施,Ce n'est pas un bâtiment de production

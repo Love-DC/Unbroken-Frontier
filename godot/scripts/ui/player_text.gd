@@ -715,6 +715,13 @@ static func inspection_lines(target: Dictionary) -> String:
 					if recipe != "":
 						lines.append(recipe)
 					lines.append(_t("Production: %s") % production_state_text(production))
+					var stocked: int = int(production.get("input_stored", 0))
+					var required: int = int(production.get("input_count", 0))
+					var material: String = str(production.get("input_item", ""))
+					if (str(production.get("status", "")) == "waiting for worker"
+						and bool(production.get("enabled", false)) and material != ""
+						and required > 0 and stocked >= required):
+						lines.append(_t("In storage: %d × %s") % [stocked, item_name(material)])
 					lines.append(_t("Right click to change the production order"))
 			else:
 				lines.append(_t("Blueprint"))
