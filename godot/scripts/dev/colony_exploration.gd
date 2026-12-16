@@ -1220,14 +1220,35 @@ func _try_walk_to_bed(actor: Object) -> bool:
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return here.distance_squared_to(a) < here.distance_squared_to(b))
 	var attempts: int = 0
+	var first: Dictionary = {}
+	var sheltered: Dictionary = {}
 	for tile in candidates:
 		if tile == here:
 			return false
 		if attempts >= RestConfigScript.BED_PATH_ATTEMPTS:
 			break
+		if not first.is_empty():
+			var first_tile: Vector2i = first.tile
+			if here.distance_squared_to(tile) != here.distance_squared_to(first_tile):
+				break
+			if not bool(colony.call("room_at", tile).get("sheltered", false)):
+				continue
 		attempts += 1
 		var plan: Dictionary = _plan_direct(here, tile, MOVE_PATH_BUDGET)
-		if bool(plan.get("ok", false)) and bool(actor.call("command_path", plan.get("path", []),
+		if not bool(plan.get("ok", false)) or (plan.get("path", []) as Array).is_empty():
+			continue
+		if first.is_empty():
+			first = {"tile": tile, "plan": plan}
+			if bool(colony.call("room_at", tile).get("sheltered", false)):
+				break
+		elif is_equal_approx(float(plan.cost), float(first.plan.cost)):
+			sheltered = {"tile": tile, "plan": plan}
+			break
+	for candidate: Dictionary in [sheltered, first]:
+		if candidate.is_empty():
+			continue
+		var tile: Vector2i = candidate.tile
+		if bool(actor.call("command_path", candidate.plan.path,
 				ExplorationScript.tile_center_world(tile), tile, MOVE_PATH_BUDGET)):
 			actor.set("work_source", "rest_travel")
 			return true
