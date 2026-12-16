@@ -7429,19 +7429,36 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "not standing at the item stack")
 		return
 	var item: String = ""
+	var max_pickup: int = ItemTypesScript.CARRY_CAPACITY
+	var site_request := false
 	if str(colonist.get("work_source")) == "auto":
 		var assignment: Dictionary = _auto_assignments.get(colonist_id, {})
 		item = str(assignment.get("item", ""))
 		if not ItemTypesScript.is_valid_id(item):
 			_fail_work_target(colonist, "pickup reservation has no item type", false)
 			return
-	var result: Dictionary = pickup_from_tile(colonist_id, tile, ItemTypesScript.CARRY_CAPACITY, item)
+		# A blueprint needs only the remainder of its bill. The surplus can
+		# block subsequent work if there is no compatible stockpile.
+		var key: String = str(assignment.get("key", ""))
+		site_request = key.begins_with("haul:")
+		if site_request:
+			var site: String = str(colonist.get("work_building_id"))
+			if (colony == null or key != "haul:%s:pickup:%s" % [site, item]
+					or str(colony.call("building_state", site)) != ColonyStateScript.STATE_BLUEPRINT):
+				_fail_work_target(colonist, "construction pickup no longer matches a blueprint", false)
+				return
+			var missing: Dictionary = colony.call("missing_materials", site)
+			max_pickup = mini(max_pickup, int(missing.get(item, 0)))
+			if max_pickup <= 0:
+				_fail_work_target(colonist, "construction no longer needs this item", false)
+				return
+	var result: Dictionary = pickup_from_tile(colonist_id, tile, max_pickup, item)
 	if not bool(result.get("ok", false)):
 		# A picked-over tile is transient. Let the same order try another source.
 		_fail_work_target(colonist, "pickup failed: " + str(result.get("error", "")),
 			not bool(result.get("source_missing", false)))
 		return
-	if int(result.get("remaining", 0)) <= 0:
+	if site_request or int(result.get("remaining", 0)) <= 0:
 		colonist.call("cancel_work")
 		_release_manual(colonist_id)
 		return
