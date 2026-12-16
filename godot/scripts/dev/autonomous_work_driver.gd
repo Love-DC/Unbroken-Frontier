@@ -1613,6 +1613,9 @@ func _run_research_alternate() -> void:
 			or FileAccess.file_exists(report_path) or DirAccess.dir_exists_absolute(report_path)
 			or FileAccess.file_exists(saves) or DirAccess.dir_exists_absolute(saves)):
 		printerr("Research alternate QA requires a fresh isolated XDG profile.")
+		# The fixture scene already booted a streamer; let workers drain before quitting.
+		await _wait_until(func() -> bool: return int(_controller.call("queue_size")) == 0, 600)
+		await _wait_frames(25)
 		get_tree().quit(2)
 		return
 	await _wait_frames(25)
