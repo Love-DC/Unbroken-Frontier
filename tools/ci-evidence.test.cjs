@@ -1,0 +1,31 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { assess } = require('./ci-evidence.cjs');
+
+const sha = 'a'.repeat(40);
+const gate = { sha, job: 'Verify', step: 'Run Godot regression' };
+const run = { id: 7, head_sha: sha, status: 'completed', conclusion: 'success' };
+const step = { name: gate.step, status: 'completed', conclusion: 'success' };
+const job = { name: gate.job, run_id: run.id, status: 'completed', conclusion: 'success', steps: [step] };
+const cases = [
+  ['green exact head', run, [job], 'passed'],
+  ['no exact run', null, [], 'unverified'],
+  ['green different head', {...run, head_sha: 'b'.repeat(40)}, [job], 'unverified'],
+  ['queued', {...run, status: 'queued'}, [], 'pending'],
+  ['failed without runner steps', {...run, conclusion: 'failure'}, [{...job, conclusion: 'failure', steps: null}], 'unverified'],
+  ['job belongs to another run', run, [{...job, run_id: 8}], 'unverified'],
+  ['duplicate job', run, [job, job], 'unverified'],
+  ['setup failed and test skipped', {...run, conclusion: 'failure'}, [{...job, conclusion: 'failure', steps: [{...step, conclusion: 'skipped'}]}], 'unverified'],
+  ['required step itself failed', {...run, conclusion: 'failure'}, [{...job, conclusion: 'failure', steps: [{...step, conclusion: 'failure'}]}], 'failed'],
+  ['other gate failed', {...run, conclusion: 'failure'}, [job], 'unverified'],
+  ['step not visible', run, [{...job, steps: [{...step, name: 'Set up job'}]}], 'unverified'],
+  ['job explicitly in progress', run, [{...job, status: 'in_progress'}], 'pending'],
+];
+
+for (const [name, r, jobs, state] of cases) {
+  test(name, () => assert.equal(assess(r, jobs, gate).state, state));
+}
+test('short SHA is not an exact target', () =>
+  assert.throws(() => assess(run, [job], {...gate, sha: 'aaaaaaa'})));
