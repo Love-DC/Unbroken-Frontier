@@ -1709,12 +1709,17 @@ func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, 
 	if best.is_empty():
 		return false
 	_berry_cursor.erase(id)
-	return _assign_work(worker, id, best)
+	var interrupted_rest := bool(worker.get("is_resting"))
+	if not _assign_work(worker, id, best):
+		return false
+	_auto_assignments[id]["resume_rest"] = interrupted_rest
+	return true
 
 
 func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var id: String = worker.stable_id
 	var emergency: bool = worker.work_kind == "emergency_forage"
+	var interrupted_rest := emergency and bool(_auto_assignments.get(id, {}).get("resume_rest", false))
 	var here: Vector2i = worker.world_tile()
 	var key := _berry_key(tile)
 	fog.refresh_visible()
@@ -1739,7 +1744,7 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 		# Still adjacent. Reserve the actual pile for the ordinary eating cycle,
 		# so interruption leaves the picked berry on the ground.
 		_assign_food(worker, id, {"key": _food_target_key(tile), "tile": tile,
-			"plan": {"ok": true, "goal": here, "path": [here]}})
+			"plan": {"ok": true, "goal": here, "path": [here]}, "resume_rest": interrupted_rest})
 
 
 func _dispatch_food() -> void:
@@ -1806,7 +1811,7 @@ func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		return false
 	var approach: Vector2i = plan.get("goal", tile)
 	var final_pos: Vector2 = ExplorationScript.tile_center_world(approach)
-	var interrupted_rest := bool(colonist.get("is_resting"))
+	var interrupted_rest := bool(colonist.get("is_resting")) or bool(sample.get("resume_rest", false))
 	var ok: bool = bool(colonist.call("command_work_path", plan.get("path", []), final_pos,
 		approach, "eat", tile, "", "", WORK_PATH_BUDGET, "auto"))
 	if not ok:
