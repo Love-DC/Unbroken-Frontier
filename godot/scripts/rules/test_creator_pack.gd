@@ -206,7 +206,10 @@ func _window_production(stream: Node) -> bool:
 	# acquire material, walk and work at normal stock work periods.
 	for id in world.call("colonist_ids"):
 		for job in ["chopping", "hauling", "construction", "foraging", "production"]:
-			world.call("set_work_priority", id, job, 1)
+			world.call("set_work_priority", id, job, 3 if job == "chopping" else 1)
+	var scout_first := int(world.get("fog").vision_radius) <= 4
+	if scout_first and not await _scout(world):
+		return false
 	var benches := {}
 	var origins := {}
 	for type_id in ["wood_storage", "wood_food_bin", "mistvale.ripen", "mistvale.steam"]:
@@ -246,6 +249,10 @@ func _window_production(stream: Node) -> bool:
 		origins[type_id] = origin
 		benches[type_id] = building_id
 		await _key(KEY_B)
+		print("[MOD_BLUEPRINT] ", type_id, " ", origin)
+	await _capture("sites")
+	if not scout_first and not await _scout(world):
+		return false
 	for type_id in benches:
 		var id: String = benches[type_id]
 		if not _check(await _wait_for(func(): return world.call("is_building_complete", id), 180),
@@ -288,6 +295,21 @@ func _window_production(stream: Node) -> bool:
 		var item := Recipes.output_item(recipe)
 		var goal: int = colony.call("storage_total_all", item) + Recipes.output_count(recipe)
 		await _center(world, origin)
+		# Camera movement does not grant sight. Workers may have left the
+		# workshop while gathering. Return to its door before right-clicking.
+		var can_target := func() -> bool:
+			return world.call("world_hit_at_screen", _tile_point(origin)).get("id") == id
+		if scout_first or not can_target.call():
+			var door := Buildings.interact_tile(recipe, origin)
+			world.call("select_colonist", 0)
+			print("[MOD_RETURN] ", recipe, " ", door)
+			if not _check(actor.call("world_tile") == door or world.call("command_selected_move", Memory.tile_center_world(door)),
+					"walk back to " + recipe):
+				return false
+			var arrived := func() -> bool:
+				return actor.call("world_tile") == door and can_target.call()
+			if not _check(await _wait_for(arrived, 45), "visible workshop " + recipe):
+				return false
 		await _click(_tile_point(origin), MOUSE_BUTTON_RIGHT)
 		var rows: Array = hud.call("context_menu_actions")
 		var row := -1
@@ -298,8 +320,9 @@ func _window_production(stream: Node) -> bool:
 		if not _check(row >= 0, "real recipe menu action " + recipe):
 			return false
 		await _click((hud.call("context_menu_row_rect", row) as Rect2).get_center())
-		if not _check(await _wait_for(func(): return colony.call("storage_total_all", item) >= goal
-				and not colony.call("production_enabled", id), 180), "produced and stored " + item):
+		var finished := func() -> bool:
+			return colony.call("storage_total_all", item) >= goal and not colony.call("production_enabled", id)
+		if not _check(await _wait_for(finished, 180), "produced and stored " + item):
 			return false
 		await _capture("stock-" + recipe)
 	var stock := {
@@ -311,6 +334,21 @@ func _window_production(stream: Node) -> bool:
 		return false
 	witness.store_string(JSON.stringify(stock))
 	witness.close()
+	return true
+
+
+func _scout(world: Node) -> bool:
+	# The default spawn has no mature trees inside a four-cell square.
+	# Walk to the south-west grove via player movement orders.
+	world.call("select_colonist", 0)
+	for point in [Vector2i(-3, 3), Vector2i(-6, 7), Vector2i(-7, 10)]:
+		var scout := world.get_node("Colonists").get_child(0)
+		if not _check(world.call("command_selected_move", Memory.tile_center_world(point)),
+				"walk to " + str(point)):
+			return false
+		if not _check(await _wait_for(func(): return scout.call("world_tile") == point, 25), "reach " + str(point)):
+			return false
+	await _capture("scout")
 	return true
 
 
@@ -368,9 +406,14 @@ func _key(code: int) -> void:
 
 func _wait_for(predicate: Callable, seconds: int) -> bool:
 	var deadline := Time.get_ticks_msec() + seconds * 1000
+	var report := 0
 	while Time.get_ticks_msec() < deadline:
 		if predicate.call():
 			return true
+		if Time.get_ticks_msec() > report:
+			for row in current_scene.call("work_report"):
+				print("[MOD_WAIT] ", row.id, " ", row.state, " ", row.job, " ", row.target, " ", row.reason)
+			report = Time.get_ticks_msec() + 15000
 		await process_frame
 	return false
 
