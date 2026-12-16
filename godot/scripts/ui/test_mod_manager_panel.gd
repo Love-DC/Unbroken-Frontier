@@ -106,6 +106,39 @@ func _run() -> void:
 		_key(KEY_TAB)
 		_key(KEY_ENTER)
 		_check(not panel.visible and selections.size() == before + 2 and selections.back() == {FOG: true}, "keyboard restores fog")
+		var missing_id := "test.uninstalled_mod"
+		_check(not missing_id in Manager.Mods.Catalog.available(), "removed package fixture is absent")
+		var prior := {FOG: false, missing_id: true}
+		before = selections.size()
+		panel.open_for_new_world(prior)
+		await _settle()
+		var missing_toggle := _find("Mod_test--uninstalled_mod") as CheckBox
+		var missing_detail := _find("Mod_test--uninstalled_mod_Detail") as Label
+		_check(missing_toggle != null and missing_toggle.button_pressed and not missing_toggle.disabled,
+			"previously enabled missing module remains editable")
+		_check(missing_detail != null and missing_detail.text.contains(missing_id),
+			"missing file diagnosis identifies module")
+		_click(apply)
+		_check(panel.visible and selections.size() == before, "still-enabled missing module blocks Apply")
+		_key(KEY_ESCAPE)
+		_check(prior[missing_id] and selections.size() == before, "Cancel preserves prior selection")
+		panel.open_for_new_world(prior)
+		await _settle()
+		missing_toggle = _find("Mod_test--uninstalled_mod") as CheckBox
+		if missing_toggle != null:
+			missing_toggle.grab_focus()
+			_key(KEY_SPACE)
+		_check(missing_toggle != null and not missing_toggle.button_pressed and prior[missing_id],
+			"can deselect without editing prior selection")
+		_click(apply)
+		_check(not panel.visible and selections.size() == before + 1
+			and selections.back() == {FOG: false}, "can apply after disabling missing module, retains fog choice")
+		panel.open_for_save(prior)
+		await _settle()
+		missing_toggle = _find("Mod_test--uninstalled_mod") as CheckBox
+		_check(missing_toggle != null and missing_toggle.disabled and missing_toggle.button_pressed
+			and not apply.visible, "saved choice is not made editable")
+		_key(KEY_ESCAPE)
 	print("MOD_PANEL ", DisplayServer.get_name(), " ", root.size, " ", checks - failures, "/", checks)
 	quit(1 if failures else 0)
 
