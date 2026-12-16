@@ -152,6 +152,8 @@ func _dispatch() -> void:
 			await _run_storehouse_consumer_checks()
 		"industrial_restock":
 			await _run_industrial_restock()
+		"site_ground_bill":
+			await _run_construction_checks()
 		"industrial_role_stock":
 			await _run_role_stock()
 		"industrial_materials":
@@ -482,6 +484,14 @@ func _run_construction_checks() -> void:
 		return bool(_controller.call("is_building_complete", id)), 3600)
 	_check("build_completed_by_real_work", built,
 		"state=%s" % str(_controller.call("building_state_of", id)))
+	var logs := ItemTypesScript.ID_WOOD_LOG
+	var delivered: Dictionary = (_controller.call("colony_object") as Object).call("delivered_of", id)
+	var total := _totals(logs)
+	var used := int(delivered.get(logs, 0))
+	_check("build_haul_leaves_surplus_on_ground_and_preserves_empty_hands",
+		built and used > 0 and used < 12 and int(total.ground) == 12 - used
+		and int(total.carried) == 0 and int(total.stored) == 0,
+		"bill=%d ledger=%s" % [used, str(total)])
 	var target2: Dictionary = _context_for_building(id)
 	_check("build_context_menu_offers_the_switch",
 		_has_action(target2, "production_toggle"), JSON.stringify(target2.get("actions", [])))
