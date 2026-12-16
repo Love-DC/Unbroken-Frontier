@@ -66,11 +66,18 @@ func set_center(tile: Vector2i) -> void:
 	_center = tile
 	_restart(true)
 
-func change_zoom(direction: int) -> void:
+func change_zoom(direction: int, pointer: Variant = null) -> void:
 	var next: int = clampi(_level + direction, 0, LEVELS.size() - 1)
 	if next == _level:
 		return
+	var anchor: Variant = tile_at(pointer) if pointer is Vector2 else null
 	_level = next
+	if anchor is Vector2i:
+		# Apply the same flooring as tile_at() after the scale changes.
+		var rect := map_rect()
+		var offset := Vector2i(((pointer - rect.position) / rect.size * float(span())).floor())
+		@warning_ignore("integer_division")
+		_center = anchor - offset + Vector2i(span() / 2, span() / 2)
 	_restart(true)
 
 func _restart(clear_display: bool) -> void:
@@ -172,9 +179,9 @@ func _gui_input(event: InputEvent) -> void:
 			_drag_fraction = Vector2.ZERO
 		elif mb.pressed:
 			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-				change_zoom(-1)
+				change_zoom(-1, mb.position)
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				change_zoom(1)
+				change_zoom(1, mb.position)
 			elif mb.button_index == MOUSE_BUTTON_LEFT:
 				var tile: Variant = tile_at(mb.position)
 				if _texture != null and tile != null and is_jump_allowed(tile):
