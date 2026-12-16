@@ -3,7 +3,7 @@
 // Judge one named test gate at one exact SHA in the source repository.
 // Inputs: GitHub REST run object (or null) and latest-attempt {jobs:[...]}.
 // Do not use a separate CI repository's workflow SHA as the game source SHA.
-function assess(run, jobs, gate) {
+function assess(run, jobs, gate, checkout) {
   const out = (state, reason) => ({ state, reason });
   if (!gate || !/^[0-9a-f]{40}$/.test(gate.sha) ||
       ![gate.job, gate.step].every(x => typeof x === 'string' && x.trim())) {
@@ -14,8 +14,16 @@ function assess(run, jobs, gate) {
     return out('unverified', 'wrong_run_or_source_sha');
   }
   if (run.status !== 'completed') return out('pending', 'run_not_completed');
+  if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) {
+    return out('unverified', 'missing_run_attempt');
+  }
+  if (!checkout || checkout.sha !== gate.sha || checkout.run_id !== run.id ||
+      checkout.run_attempt !== run.run_attempt) {
+    return out('unverified', 'checkout_not_proven_for_exact_attempt');
+  }
   if (!Array.isArray(jobs)) return out('unverified', 'no_jobs');
-  const matching = jobs.filter(x => x && x.name === gate.job && x.run_id === run.id);
+  const matching = jobs.filter(x => x && x.name === gate.job && x.run_id === run.id &&
+    x.run_attempt === run.run_attempt);
   if (matching.length !== 1) return out('unverified', 'job_missing_or_ambiguous');
   const job = matching[0];
   if (job.status !== 'completed') return out('pending', 'job_not_completed');
@@ -42,12 +50,12 @@ module.exports = { assess };
 if (require.main === module) {
   const fs = require('node:fs');
   try {
-    const [sha, job, step, runPath, jobsPath] = process.argv.slice(2);
-    if (!jobsPath || process.argv.length !== 7) {
-      throw new Error('Usage: node tools/ci-evidence.cjs FULL_SHA JOB STEP RUN.json JOBS.json');
+    const [sha, job, step, runPath, jobsPath, checkoutPath] = process.argv.slice(2);
+    if (!checkoutPath || process.argv.length !== 8) {
+      throw new Error('Usage: node tools/ci-evidence.cjs FULL_SHA JOB STEP RUN.json JOBS.json CHECKOUT.json');
     }
     const read = path => JSON.parse(fs.readFileSync(path, 'utf8'));
-    const result = assess(read(runPath), read(jobsPath)?.jobs, { sha, job, step });
+    const result = assess(read(runPath), read(jobsPath)?.jobs, { sha, job, step }, read(checkoutPath));
     console.log(JSON.stringify(result));
     process.exitCode = { passed: 0, failed: 1, unverified: 2, pending: 3 }[result.state];
   } catch (e) {
