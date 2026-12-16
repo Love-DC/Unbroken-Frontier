@@ -2296,6 +2296,9 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 			last_failure = str(probe.get("reason", ""))
 			continue
 		var sample: Dictionary = entry.duplicate()
+		# An alternate keeps this candidate's stable key and priority, but its
+		# measured route must reserve and walk to the actual alternate source.
+		sample.merge(probe.get("selected_fetch", {}), true)
 		sample["cost"] = float(probe.get("cost", 0.0))
 		sample["plan"] = probe.get("plan", {})
 		measured.append(sample)
@@ -2379,6 +2382,7 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	var from_tile: Vector2i = colonist.call("world_tile")
 	var target_tile: Vector2i = candidate.get("tile", Vector2i.ZERO)
 	var plan: Dictionary = {}
+	var selected_fetch: Dictionary = {}
 	var job: String = str(candidate.get("job", ""))
 	var work_kind: String = str(candidate.get("work_kind", ""))
 	if work_kind == "sow_fetch" and str(candidate.get("building", "")) != "":
@@ -2390,26 +2394,45 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 			blocked = _site_footprint(str(candidate.get("building", "")))
 		plan = _plan_adjacent(from_tile, target_tile, WORK_APPROACH_PROBES,
 			WORK_PATH_BUDGET, ctx, blocked)
+	elif work_kind in ["haul_fetch", "produce_fetch"]:
+		plan = _plan_dispatch_fetch(from_tile, target_tile, candidate.destination, ctx)
+		var alternate: Dictionary = candidate.get("alternate_fetch", {})
+		if work_kind == "produce_fetch" and not alternate.is_empty() and not plan.get("ok", false) \
+				and plan.get("reason") != BUDGET_EXHAUSTED_REASON \
+				and _free_stock(alternate.storage, alternate.item) >= int(alternate.count):
+			# Only a completed, refused whole-crate probe opens the fallback.
+			# Do not start it unless the same pass can afford both its legs.
+			if int(ctx.left) < 2 or int(pass_budget.limit) - int(pass_budget.calls) < 2:
+				plan = {"ok": false, "reason": BUDGET_EXHAUSTED_REASON}
+			else:
+				plan = _plan_dispatch_fetch(from_tile, alternate.tile, alternate.destination, ctx)
+				if plan.get("ok", false):
+					selected_fetch = alternate
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
-		if work_kind in ["haul_fetch", "produce_fetch"] and plan.get("ok", false):
-			# A reachable crate is not sufficient: before assigning (or
-			# reserving stock), check that the funded job can leave it for the
-			# destination. This second probe uses the same dispatch budget.
-			# The fetch cycle still replans when the worker actually arrives.
-			var onward := _plan_direct(target_tile, candidate.destination, WORK_PATH_BUDGET, ctx)
-			if onward.get("ok", false):
-				plan.cost += onward.cost
-			else:
-				plan = onward
 	return {
 		"ok": bool(plan.get("ok", false)),
 		"plan": plan,
+		"selected_fetch": selected_fetch,
 		"cost": float(plan.get("cost", 0.0)),
 		"calls": int(ctx["calls"]),
 		"reason": str(plan.get("reason", "")),
 		"exhausted": bool(plan.get("exhausted", false)),
 	}
+
+
+## Preflight both fetch legs in the same context, then keep only the path to
+## the crate. The fetch cycle still reacquires a path after the actual pickup.
+func _plan_dispatch_fetch(from_tile: Vector2i, storage: Vector2i, destination: Vector2i,
+		ctx: Dictionary) -> Dictionary:
+	var first := _plan_direct(from_tile, storage, WORK_PATH_BUDGET, ctx)
+	if not first.get("ok", false):
+		return first
+	var onward := _plan_direct(storage, destination, WORK_PATH_BUDGET, ctx)
+	if not onward.get("ok", false):
+		return onward
+	first.cost += onward.cost
+	return first
 
 
 ## Cells a builder must not stand in: the site's own footprint, in stable order.
@@ -2763,6 +2786,7 @@ func _production_candidates(ids: Array) -> Array:
 	# needs the whole runnable set before a single candidate is emitted.
 	var runnable: Array = []
 	var recipes: Dictionary = {}
+	var potential_probes: int = 0
 	for workshop_v in (colony.call("production_ids") as Array):
 		var workshop: String = str(workshop_v)
 		if not bool(colony.call("is_production_building", workshop)) \
@@ -2782,13 +2806,13 @@ func _production_candidates(ids: Array) -> Array:
 			continue
 		runnable.append(workshop)
 		recipes[workshop] = {"item": input_item, "count": input_count}
+		potential_probes += 4 if input_count > 1 else 2
 	if runnable.is_empty():
 		return out
-	# A fetch can cost two path queries. Rotate once the worst-case total
-	# would exceed a worker's path budget, even below the old six-bench
-	# threshold. Keep up to six offers: carried inputs and a refused first
-	# leg still only need one query, so a worker may measure additional offers.
-	var windowed: bool = runnable.size() * 2 > WORK_MAX_PATH_ATTEMPTS
+	# Two probes normally, or up to four when a complete crate fails and a
+	# multi-unit input has a fragment fallback. Rotate the logical workshops
+	# before a fixed prefix can consume the full budget every pass.
+	var windowed: bool = potential_probes > WORK_MAX_PATH_ATTEMPTS
 	var window: Array = runnable
 	if windowed:
 		window = _workshops_in_pass_order(runnable, WORK_MAX_PATH_ATTEMPTS)
@@ -2828,17 +2852,32 @@ func _production_candidates(ids: Array) -> Array:
 			var eligible: Array = _crates_of_workshop(crates, workshop)
 			var missing: int = input_count - partial_count
 			var offer := _production_stock_offer(eligible, input_item, missing)
-			if offer.is_empty() and not shared_pool_offered.has(input_item):
-				# Do not take a crate already assigned to another workshop.
-				# When none could use a small crate on its own, offer that pool
-				# to just one eligible workshop in the rotating window.
+			if not shared_pool_offered.has(input_item) and (offer.is_empty()
+					or (int(offer.count) == missing and not offer.has("fallback"))):
+				# Do not take a crate assigned to another workshop. Hold the
+				# shared fragment pool for at most one offer this pass, even
+				# if the whole-depot route eventually makes fallback unneeded.
 				var extra := _unassigned_production_stock(crates, input_item)
 				if not extra.is_empty():
-					offer = _production_stock_offer(eligible + extra, input_item, missing)
-					if not offer.is_empty():
+					var combined := _production_stock_offer(eligible + extra, input_item, missing)
+					if offer.is_empty() and not combined.is_empty():
+						offer = combined
 						shared_pool_offered[input_item] = true
+					elif not offer.is_empty() and combined.has("fallback"):
+						offer["fallback"] = combined.fallback
+						shared_pool_offered[input_item] = true
+					elif not offer.is_empty() and not partial_carrier.is_empty():
+						# A formerly small crate may now finish a partial
+						# stack in one visit, without changing crate ownership.
+						var top_up := _production_stock_offer(extra, input_item, missing)
+						if not top_up.is_empty() and int(top_up.count) == missing:
+							offer["fallback"] = top_up
+							shared_pool_offered[input_item] = true
 			if not offer.is_empty():
 				head = _fetch_candidate(workshop, key, input_item, offer.count, offer.storage, partial_carrier)
+				if offer.has("fallback"):
+					head["alternate_fetch"] = _fetch_candidate(workshop, key, input_item,
+						offer.fallback.count, offer.fallback.storage, partial_carrier)
 				if not partial_carrier.is_empty():
 					continuation_offered[partial_carrier] = true
 		if head.is_empty():
@@ -2875,8 +2914,10 @@ func _produce_candidate(workshop: String, key: String, input_item: String,
 func _production_stock_offer(crates: Array, item: String, missing: int) -> Dictionary:
 	var stocked: Array = []
 	var full: Array = []
+	var fragments: Array = []
 	var available: Dictionary = {}
 	var total: int = 0
+	var fragment_total: int = 0
 	for storage: String in crates:
 		var free: int = _free_stock(storage, item)
 		if free <= 0:
@@ -2886,10 +2927,17 @@ func _production_stock_offer(crates: Array, item: String, missing: int) -> Dicti
 		stocked.append(storage)
 		if free >= missing:
 			full.append(storage)
+		else:
+			fragments.append(storage)
+			fragment_total += free
 	if total < missing:
 		return {}
 	var storage: String = _storages_in_pass_order(full if not full.is_empty() else stocked)[0]
-	return {"storage": storage, "count": mini(missing, available[storage])}
+	var offer := {"storage": storage, "count": mini(missing, available[storage])}
+	if not full.is_empty() and fragment_total >= missing:
+		var alternate: String = _storages_in_pass_order(fragments)[0]
+		offer["fallback"] = {"storage": alternate, "count": available[alternate]}
+	return offer
 
 
 ## Full-quantity crate ownership is unchanged. Share only genuinely unowned
