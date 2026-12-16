@@ -7,6 +7,7 @@ signal closed
 
 const Mods := preload("res://scripts/rules/official_mods.gd")
 const FOG := "uf.fog_of_war"
+const CORRUPTION := "uf.corruption"
 
 var _draft := {}
 var _read_only := false
@@ -122,6 +123,8 @@ func _open(selection: Dictionary, read_only: bool, valid: bool) -> void:
 		toggle.clip_text = true
 		toggle.tooltip_text = id
 		toggle.text = _t("Fog of war", "战争迷雾") if id == FOG else id
+		if id == CORRUPTION:
+			toggle.text = _t("Corruption", "腐化")
 		toggle.custom_minimum_size.y = 48
 		toggle.button_pressed = _draft[id]
 		toggle.disabled = read_only
@@ -186,6 +189,10 @@ func _input(event: InputEvent) -> void:
 
 func _description(id: String, enabled: bool) -> String:
 	var state := _t("Official · Enabled", "官方 MOD · 已启用") if enabled else _t("Official · Disabled", "官方 MOD · 已停用")
+	if id == CORRUPTION:
+		return state + "\n" + _t(
+			"Natural and death-spread corruption. Frontier creatures still appear when disabled.",
+			"控制自然腐化和怪物死亡扩散的腐化。关闭后，边境怪物仍会出现。")
 	if id != FOG:
 		var info := Mods.Catalog.read(id, false)
 		var data: Variant = info.get("data")

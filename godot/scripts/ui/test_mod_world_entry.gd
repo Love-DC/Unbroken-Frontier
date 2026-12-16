@@ -118,7 +118,7 @@ func _run() -> void:
 	main.new_game_button.pressed.emit()
 	_check(main.transitions == 1, "double dispatch ignored")
 	var request := Launch.take(root)
-	_check(request == {"ok": true, "intent": "new", "slot": "default", "enabled": {FOG: false}}, "first slot carries explicit off")
+	_check(request == {"ok": true, "intent": "new", "slot": "default", "enabled": {FOG: false, "uf.corruption": true}}, "first slot carries explicit off")
 	_check(Launch.take(root).is_empty(), "handoff consumed exactly once")
 	main.free()
 	var dir := DirAccess.open(SAVES)

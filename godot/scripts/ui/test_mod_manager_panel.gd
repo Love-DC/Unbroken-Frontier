@@ -55,6 +55,8 @@ func _run() -> void:
 		_check(not toggle.button_pressed and initial[FOG], "space changes draft only")
 		_check(detail.text != on_text, "effect copy follows draft")
 		_key(KEY_TAB)
+		_check((_find("Mod_uf--corruption") as CheckBox).has_focus(), "tab moves to next official MOD")
+		_key(KEY_TAB)
 		_check(back.has_focus(), "tab moves to cancel")
 		_key(KEY_TAB)
 		_check(apply.has_focus(), "tab moves to apply")
@@ -69,7 +71,7 @@ func _run() -> void:
 		_click(toggle)
 		_check(not toggle.button_pressed, "pointer toggles fog")
 		_click(apply)
-		_check(not panel.visible and selections.size() == before + 1 and selections.back() == {FOG: false}, "explicit false applied")
+		_check(not panel.visible and selections.size() == before + 1 and selections.back() == {FOG: false, "uf.corruption": true}, "explicit false applied")
 		_check(closes == closed_before + 2 and entry.has_focus(), "closed once per visit")
 		panel.open_for_save({FOG: false})
 		await _settle()
@@ -104,8 +106,9 @@ func _run() -> void:
 		_key(KEY_SPACE)
 		_key(KEY_TAB)
 		_key(KEY_TAB)
+		_key(KEY_TAB)
 		_key(KEY_ENTER)
-		_check(not panel.visible and selections.size() == before + 2 and selections.back() == {FOG: true}, "keyboard restores fog")
+		_check(not panel.visible and selections.size() == before + 2 and selections.back() == {FOG: true, "uf.corruption": true}, "keyboard restores fog")
 		var missing_id := "test.uninstalled_mod"
 		_check(not missing_id in Manager.Mods.Catalog.available(), "removed package fixture is absent")
 		var prior := {FOG: false, missing_id: true}
@@ -132,7 +135,7 @@ func _run() -> void:
 			"can deselect without editing prior selection")
 		_click(apply)
 		_check(not panel.visible and selections.size() == before + 1
-			and selections.back() == {FOG: false}, "can apply after disabling missing module, retains fog choice")
+			and selections.back() == {FOG: false, "uf.corruption": true}, "can apply after disabling missing module, retains fog choice")
 		panel.open_for_save(prior)
 		await _settle()
 		missing_toggle = _find("Mod_test--uninstalled_mod") as CheckBox

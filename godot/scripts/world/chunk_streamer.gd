@@ -222,6 +222,11 @@ var _drain_enabled: bool = true
 ## rebind belong to the previous world and are discarded instead of applied.
 var _generation_epoch: int = 0
 var _stale_results_dropped: int = 0
+## Fixed for this stream. Rebinding a provider refreshes world data, not policy.
+var _generate_corruption: bool = true
+
+func _init(generate_corruption: bool = true) -> void:
+	_generate_corruption = generate_corruption
 
 func _ready() -> void:
 	if _view == null:
@@ -308,7 +313,9 @@ func _attach_plant_history_source(data: Object) -> void:
 ##      one, otherwise with a freshly generated chunk. The replacement happens
 ##      in place, so get_terrain_at() never returns -1 mid-transition;
 ##   4. re-queue those chunks for repaint through the normal per-frame budget.
-func rebind_disk_provider(provider: Object) -> Dictionary:
+## The optional policy is installed only after staging the previous world's
+## modifications and invalidating its queued workers, before any target generation.
+func rebind_disk_provider(provider: Object, generate_corruption: Variant = null) -> Dictionary:
 	var previous: Object = _disk_provider
 	var preserved: int = 0
 	if previous != null and previous.has_method("save_modified_chunk"):
@@ -349,6 +356,8 @@ func rebind_disk_provider(provider: Object) -> Dictionary:
 	_tree_history = null
 	_fauna_history_by_chunk.clear()
 	_generation_epoch += 1
+	if generate_corruption is bool:
+		_generate_corruption = generate_corruption
 	_disk_provider = provider
 
 	var restored: int = 0
@@ -364,7 +373,7 @@ func rebind_disk_provider(provider: Object) -> Dictionary:
 			if next_data != null:
 				restored += 1
 		if next_data == null:
-			next_data = GeneratorScript.generate(coord)
+			next_data = GeneratorScript.generate(coord, CoordsScript.SEED, {}, _generate_corruption)
 			regenerated += 1
 		_active[key] = next_data
 		_queue_apply(key, coord, next_data)
@@ -478,7 +487,7 @@ func _enqueue(c: Vector2i, key: String) -> void:
 	_requested_load_this_frame += 1
 	var job_id: int = _next_job_id
 	_next_job_id += 1
-	var job: Object = ChunkJobScript.new()
+	var job: Object = ChunkJobScript.new(_generate_corruption)
 	job.mutex = _result_mutex
 	job.results = _results
 	var callable := Callable(job, "run").bind(c, CoordsScript.SEED, job_id)
@@ -1220,7 +1229,7 @@ func _resolve_chunk_data(coord: Vector2i) -> Object:
 		var saved: Object = _disk_provider.call("load_modified_chunk", key)
 		if saved != null:
 			return saved
-	return GeneratorScript.generate(coord)
+	return GeneratorScript.generate(coord, CoordsScript.SEED, {}, _generate_corruption)
 
 
 ## Hand a chunk that is not resident (not active, not cached) to the save
@@ -1641,7 +1650,7 @@ func _tree_cell_of(chunk: Object, idx: int) -> Dictionary:
 ## clearing, same density roll.
 func _baseline_tree_cell(world_tile: Vector2i) -> Dictionary:
 	var world_seed: int = CoordsScript.SEED
-	if PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
+	if _generate_corruption and PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
 		return {"available": true, "tree_id": TreeTypesScript.TREE_NONE,
 			"growth": 0, "mature": false, "corrupted": true}
 	var terrain: int = GeneratorScript.tile_id_at_world(world_tile.x, world_tile.y, world_seed)
@@ -1687,7 +1696,7 @@ func _prepare_tree_history(data: Object) -> Object:
 			_tree_history = entry.get("view", null) as Object
 			return _tree_history
 		_tree_history_by_chunk.erase(key)
-	var view: Object = TreeHistoryViewScript.new(CoordsScript.SEED)
+	var view: Object = TreeHistoryViewScript.new(CoordsScript.SEED, _generate_corruption)
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			view.call("add_chunk", _tree_origin_for(data.coord + Vector2i(dx, dy)))
@@ -1784,7 +1793,7 @@ func _plant_cell_of(chunk: Object, idx: int) -> Dictionary:
 ## species pick, same biomass roll.
 func _baseline_plant_cell(world_tile: Vector2i) -> Dictionary:
 	var world_seed: int = CoordsScript.SEED
-	if PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
+	if _generate_corruption and PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
 		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": true}
 	var terrain: int = GeneratorScript.tile_id_at_world(world_tile.x, world_tile.y, world_seed)
 	var species: int = PlantEcologyScript.baseline_species_at(world_tile.x, world_tile.y, terrain, world_seed)
@@ -1891,7 +1900,7 @@ func _prepare_ecology_history(data: Object, target_cursor: float,
 	# Full temporal journals remain available for late wildlife observations.
 	# Replay deterministic origins with the existing bounded history budget;
 	# do not force neighbouring live cursors to a synthetic common checkpoint.
-	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED, _generate_corruption)
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			view.call("add_chunk", _ecology_origin_for(data.coord + Vector2i(dx, dy)))
@@ -1945,7 +1954,7 @@ func _prepare_fauna_history(data: Object, target_cursor: float,
 	# A mixed neighbourhood (checkpointed, behind, or never observed) remains
 	# replayable from deterministic origins and complete event journals. Building
 	# the view does not alter any live plant or fauna cursor.
-	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED, _generate_corruption)
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			view.call("add_chunk", _ecology_origin_for(data.coord + Vector2i(dx, dy)))
@@ -2054,7 +2063,7 @@ func _ecology_origin_for(coord: Vector2i) -> Object:
 ## cache is full. The stored object is read-only: callers duplicate every array
 ## out of it, so regeneration is always identical to the generated original.
 func _cache_ecology_baseline(key: String, coord: Vector2i) -> Object:
-	var baseline: Object = GeneratorScript.generate(coord, CoordsScript.SEED)
+	var baseline: Object = GeneratorScript.generate(coord, CoordsScript.SEED, {}, _generate_corruption)
 	_ecology_baseline_cache[key] = baseline
 	_ecology_baseline_order.append(key)
 	while _ecology_baseline_order.size() > ECOLOGY_BASELINE_CACHE_LIMIT:

@@ -446,6 +446,22 @@ func _bind_session_visibility(session: Object) -> void:
 	Modules.bind_world(session.call("get_bound_rules"), fog, _streamer, vision_radius)
 
 
+func _session_corruption_enabled(session: Object) -> bool:
+	if session == null:
+		return true
+	var rules: Dictionary = session.call("get_bound_rules")
+	return bool(rules.get("enabled", {}).get("uf.corruption", true))
+
+
+func _rebind_session_chunks(session: Object) -> void:
+	if _streamer == null:
+		return
+	if _streamer.has_method("rebind_disk_provider"):
+		_streamer.call("rebind_disk_provider", session, _session_corruption_enabled(session))
+	elif _streamer.has_method("set_disk_provider"):
+		_streamer.call("set_disk_provider", session)
+
+
 func _exit_tree() -> void:
 	Modules.release_world()
 
@@ -526,8 +542,8 @@ func _bind_initial_session() -> void:
 		if saved_settings == null or not (saved_settings is Object) or not _adopt_work_settings(saved_settings):
 			_enter_load_failure("validated work settings could not be applied during autoload")
 			return
-	if _streamer != null and _streamer.has_method("set_disk_provider"):
-		_streamer.call("set_disk_provider", _session)
+	_apply_colony_actor_needs()
+	_rebind_session_chunks(_session)
 	# A restored save must show its carried stacks on the colonists right away,
 	# not only after the next transfer.
 	_sync_cargo_visuals()
@@ -657,13 +673,11 @@ func start_new_world(slot: String) -> bool:
 	_player_simulation_speed = 1.0
 	for colonist in _colonists:
 		(colonist as Object).call("stop")
+	_apply_colony_actor_needs()
 	if _streamer != null:
 		if _streamer.has_method("set_simulation_chunks"):
 			_streamer.call("set_simulation_chunks", [])
-		if _streamer.has_method("rebind_disk_provider"):
-			_streamer.call("rebind_disk_provider", _session)
-		elif _streamer.has_method("set_disk_provider"):
-			_streamer.call("set_disk_provider", _session)
+		_rebind_session_chunks(_session)
 		_streamer.set_process(true)
 	return true
 
@@ -892,8 +906,8 @@ func _prepare_colony_energy(target_colony: Object) -> String:
 	return ""
 
 
-## Both per-colonist survival ledgers are completed in one place, so a load path
-## can never adopt a colony that has food but silently no energy.
+## Validate and complete the detached target ledger only. In particular, do
+## not move, incapacitate, or release claims on any live actor during preflight.
 func _prepare_colony_needs(target_colony: Object) -> String:
 	# Until dynamic actor restoration lands, the registry records only the
 	# existing scene members. Never silently ignore an added resident.
@@ -922,14 +936,18 @@ func _prepare_colony_needs(target_colony: Object) -> String:
 		if health_error != "":
 			return "colony health is invalid: " + health_error
 	target_colony.call("ensure_health_values", ids)
-	for id_value in ids:
-		var id: String = str(id_value)
-		var colonist: Object = _colonist_by_id(id)
-		if not bool(target_colony.call("is_alive", id)):
-			_set_colonist_dead(id)
-		elif colonist != null and is_instance_valid(colonist):
-			colonist.call("set_incapacitated", false)
 	return ""
+
+
+## Synchronize actors only once the target colony has been adopted.
+func _apply_colony_actor_needs() -> void:
+	for id_value in _stable_ids():
+		var id: String = str(id_value)
+		var actor: Object = _colonist_by_id(id)
+		if not bool(colony.call("is_alive", id)):
+			_set_colonist_dead(id)
+		elif actor != null and is_instance_valid(actor):
+			actor.call("set_incapacitated", false)
 
 
 ## Common damage entry for threat systems. ColonyState owns the value and death
@@ -5283,6 +5301,8 @@ func _tick_combat_orders() -> void:
 
 
 func _corrupt_monster_death(tile: Vector2i, radius: int) -> bool:
+	if not _session_corruption_enabled(_session):
+		return true
 	return bool(corrupt_tile(tile, radius).get("ok", false))
 
 
@@ -6078,8 +6098,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 	#    previous slot is staged here: rebind either restores the target slot's
 	#    own modified chunks or regenerates clean ones.
 	_bind_session_visibility(target)
-	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
-		_streamer.call("rebind_disk_provider", target)
+	_rebind_session_chunks(target)
 	_session = target
 	_session_slot = slot
 
@@ -6092,8 +6111,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 		_session = previous_session
 		_session_slot = previous_slot
 		_bind_session_visibility(previous_session)
-		if _streamer != null and previous_session != null and _streamer.has_method("rebind_disk_provider"):
-			_streamer.call("rebind_disk_provider", previous_session)
+		_rebind_session_chunks(previous_session)
 		return false
 
 	# 5) The in-memory fog, colony AND clock now belong to the target slot.
@@ -6103,6 +6121,7 @@ func _switch_slot_and_save(slot: String) -> bool:
 	work_settings = target_work
 	# The reservations of the previous slot must not follow the switch.
 	_reset_runtime_work_state()
+	_apply_colony_actor_needs()
 	_apply_saved_world_time(target_time)
 	return true
 
@@ -6127,57 +6146,53 @@ func load_slot(slot: String) -> Dictionary:
 			_load_failed = true
 			_load_failed_error = str(result.get("error", "unknown error"))
 		return result
+	# Validate scene-specific invariants before changing the held slot, policy,
+	# live chunks, or fog. WorldSave has already validated the exploration codec.
+	var loaded_exploration: Variant = result.get("exploration", {})
+	var loaded_colony: Variant = result.get("colony_state", null)
+	var loaded_work: Variant = result.get("work_settings", null)
+	var restored_time: float = _decode_world_time(result.get("world_time", 0.0))
+	var scene_error := ""
+	if fog == null or fog.state == null or not (loaded_exploration is Dictionary):
+		scene_error = "validated exploration payload could not be applied after load_slot"
+	elif loaded_colony == null or not (loaded_colony is Object):
+		scene_error = "validated colony state was not returned by load_world"
+	else:
+		var holder_error: String = str(loaded_colony.call("validate_cargo_holders", _stable_ids()))
+		if holder_error != "":
+			scene_error = "colony cargo is invalid: " + holder_error
+		else:
+			scene_error = _prepare_colony_needs(loaded_colony)
+	if scene_error == "" and (loaded_work == null or not (loaded_work is Object) or not _prepare_work_settings(loaded_work)):
+		scene_error = "validated work settings could not be applied after load_slot"
+	if scene_error == "" and restored_time < 0.0:
+		scene_error = "save slot has an invalid world_time"
+	if scene_error != "":
+		if _session == null:
+			_enter_load_failure(scene_error)
+		result["ok"] = false
+		result["error"] = scene_error
+		return result
 	_session = fresh
 	_session_slot = slot
 	_load_failed = false
 	_load_failed_error = ""
 	_bind_session_visibility(fresh)
-	if _streamer != null and _streamer.has_method("rebind_disk_provider"):
-		_streamer.call("rebind_disk_provider", _session)
-	var loaded_exploration: Variant = result.get("exploration", {})
-	if not (loaded_exploration is Dictionary) or not apply_exploration(loaded_exploration as Dictionary):
+	_rebind_session_chunks(fresh)
+	# WorldSave already decoded the same payload into a detached ExplorationState.
+	# Do not report success if the live application ever breaks that contract.
+	if not apply_exploration(loaded_exploration as Dictionary):
 		_enter_load_failure("validated exploration payload could not be applied after load_slot")
 		result["ok"] = false
 		result["error"] = _load_failed_error
 		return result
-	var loaded_colony: Variant = result.get("colony_state", null)
-	if loaded_colony == null or not (loaded_colony is Object):
-		_enter_load_failure("validated colony state was not returned by load_world")
-		result["ok"] = false
-		result["error"] = _load_failed_error
-		return result
 	colony = loaded_colony
-	# Same rule as the startup bind: a cargo record for a colonist that does not
-	# exist here fails the switch instead of silently discarding the item.
-	var loaded_holder_error: String = str(colony.call("validate_cargo_holders", _stable_ids()))
-	if loaded_holder_error != "":
-		_enter_load_failure("colony cargo is invalid: " + loaded_holder_error)
-		result["ok"] = false
-		result["error"] = _load_failed_error
-		return result
-	var loaded_needs_error: String = _prepare_colony_needs(colony)
-	if loaded_needs_error != "":
-		_enter_load_failure(loaded_needs_error)
-		result["ok"] = false
-		result["error"] = _load_failed_error
-		return result
-
-	var loaded_work: Variant = result.get("work_settings", null)
-	if loaded_work == null or not (loaded_work is Object) or not _adopt_work_settings(loaded_work):
-		_enter_load_failure("validated work settings could not be applied after load_slot")
-		result["ok"] = false
-		result["error"] = _load_failed_error
-		return result
-	var restored_time: float = _decode_world_time(result.get("world_time", 0.0))
-	if restored_time < 0.0:
-		_enter_load_failure("save slot has an invalid world_time")
-		result["ok"] = false
-		result["error"] = _load_failed_error
-		return result
+	work_settings = loaded_work
 	_apply_saved_world_time(restored_time)
 	for colonist in _colonists:
 		(colonist as Object).call("stop")
 	_reset_runtime_work_state()
+	_apply_colony_actor_needs()
 	_sync_cargo_visuals()
 	if _streamer != null:
 		_streamer.set_process(true)
@@ -8892,7 +8907,10 @@ func debug_adopt_colony(payload: Dictionary) -> bool:
 		return false
 	if not bool(colony.call("deserialize", payload)):
 		return false
-	return _prepare_colony_needs(colony) == ""
+	if _prepare_colony_needs(colony) != "":
+		return false
+	_apply_colony_actor_needs()
+	return true
 
 
 ## Test helper: credit research without waiting for colonist cycles. The real
