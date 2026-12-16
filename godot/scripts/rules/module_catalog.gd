@@ -33,6 +33,12 @@ static func available() -> Array[String]:
 
 static func _folder() -> DirAccess:
 	var user := DirAccess.open("user://")
+	var pack := OS.get_environment("UF_DATA_PACK")
+	if not pack.is_empty():
+		if user == null or pack.length() != 64 or not pack.is_valid_hex_number(false) \
+				or user.is_link("uf_packs") or user.is_link("uf_packs/" + pack):
+			return null
+		return DirAccess.open("user://uf_packs/" + pack)
 	if user == null or user.is_link("mods") or not user.dir_exists("mods"):
 		return null
 	return DirAccess.open(ROOT)
@@ -44,7 +50,7 @@ static func read(id: String, builtin: bool) -> Dictionary:
 		var dir := _folder()
 		if not valid_id(id) or dir == null or dir.is_link(id + ".json"):
 			return {"error": "Unavailable data module: " + id}
-		path = ROOT.path_join(id + ".json")
+		path = dir.get_current_dir().path_join(id + ".json")
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null or file.get_length() > LIMIT:
 		return {"error": "Missing or oversized manifest: " + id}
