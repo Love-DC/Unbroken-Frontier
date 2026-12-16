@@ -314,11 +314,14 @@ const _BASE: Dictionary = {
 ## footprint and interaction offset. Rebuild only on a world-content swap.
 static var _source: Array = []
 static var _plant_source: Array = []
+static var _building_source: Array = []
 static var _DEFINITIONS: Dictionary = _BASE:
 	get:
-		if not is_same(_source, ActiveContent.recipes) or not is_same(_plant_source, ActiveContent.plants):
+		if not is_same(_source, ActiveContent.recipes) or not is_same(_plant_source, ActiveContent.plants) \
+				or not is_same(_building_source, ActiveContent.buildings):
 			_source = ActiveContent.recipes
 			_plant_source = ActiveContent.plants
+			_building_source = ActiveContent.buildings
 			_DEFINITIONS = _BASE.duplicate()
 			var needs_fibre := false
 			for row in _source:
@@ -334,11 +337,22 @@ static var _DEFINITIONS: Dictionary = _BASE:
 				for type_id in [TYPE_WOOD_STORAGE, TYPE_WOOD_STOREHOUSE]:
 					var items: Array = _BASE[type_id].storage_items + extra
 					_DEFINITIONS[type_id] = _BASE[type_id].merged({"storage_items": items}, true)
+			for row in _building_source:
+				_DEFINITIONS[row.id] = _BASE[TYPE_WOOD_STORAGE].merged({
+					"name": row.name, "stage": "mod", "storage_items": row.accepts.duplicate(),
+					"visual_template": TYPE_WOOD_STORAGE,
+				}, true)
 		return _DEFINITIONS
 
 
 static func workshop_name(type_id: String) -> String:
 	return str(_DEFINITIONS.get(type_id, {}).get("name", ""))
+
+
+static func visual_template(type_id: String) -> String:
+	if is_production_type(type_id) and workshop_name(type_id) != "":
+		return TYPE_WOOD_WORKSHOP
+	return str(_DEFINITIONS.get(type_id, {}).get("visual_template", type_id))
 
 
 ## True when a finished building of this type owns a storage ledger.
