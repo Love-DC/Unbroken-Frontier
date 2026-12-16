@@ -105,8 +105,11 @@ def probe(exe, pack_dir=None):
             shutil.copytree(pack_dir, profile / "uf_packs" / pack_dir.name)
         env = game_env(data, pack_dir.name if pack_dir else "")
         env["UF_PROBE_NONCE"] = nonce
-        child = subprocess.run([exe, "--headless", "--quit-after", "300", "--", "--uf-menu-probe"],
-                               cwd=exe.parent, env=env, timeout=45, creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            child = subprocess.run([exe, "--headless", "--quit-after", "300", "--", "--uf-menu-probe"],
+                                   cwd=exe.parent, env=env, timeout=45, creationflags=subprocess.CREATE_NO_WINDOW)
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError("未收到游戏主菜单确认，启动超时，原版本未变") from exc
         marker = profile / "uf-menu-check.json"
         require(marker.is_file(), f"未收到游戏主菜单确认，退出码 {child.returncode}")
         result = json.loads(marker.read_bytes())

@@ -135,6 +135,7 @@ def check(args, tmp):
     invoke(rejected, "install", "delta", error="delta.bindery")
     invoke(rejected, "install", error="未收到游戏主菜单确认")
     client._check(client.state()["current"])
+    invoke("", "smoke")
     require(digest(exe) == game_a["files"][EXE], "original executable changed")
     print("Verified save files:", len(original))
 
