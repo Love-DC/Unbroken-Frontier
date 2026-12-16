@@ -1400,6 +1400,14 @@ func cancel_berry_order() -> void:
 	_berry_overlay.cancel()
 
 
+## The HUD calls this before the general pause action sees Escape.
+func consume_berry_escape() -> bool:
+	if _berry_overlay == null or not _berry_overlay.active:
+		return false
+	cancel_berry_order()
+	return true
+
+
 func begin_berry_order(erase: bool) -> void:
 	_berry_overlay.begin(erase)
 
