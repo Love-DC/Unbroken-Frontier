@@ -1,7 +1,10 @@
 extends SceneTree
 
 ## Controlled dining fixture with real F5 and a fresh process for Continue.
-## Run rendered Linux with the project's Godot version. Use one fresh profile:
+## Run rendered Linux or Windows with the project's Godot version.
+## On Windows, set process APPDATA to a new temporary directory named
+## uf-dining-restart-<unique>; use that same directory for both invocations.
+## On Linux use one fresh profile:
 ##   export XDG_DATA_HOME="$(mktemp -d /tmp/uf-dining-restart-XXXXXX)"
 ##   godot --path godot --script res://scripts/dev/test_dining_save_restart.gd -- --uf-dining-create
 ##   godot --path godot --script res://scripts/dev/test_dining_save_restart.gd -- --uf-dining-reload
@@ -23,9 +26,14 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var reload := args == PackedStringArray(["--uf-dining-reload"])
 	var create := args == PackedStringArray(["--uf-dining-create"])
-	var profile := OS.get_environment("XDG_DATA_HOME").simplify_path()
-	var actual := ProjectSettings.globalize_path("user://").simplify_path()
-	if OS.get_name() != "Linux" or DisplayServer.get_name() == "headless" or not (reload or create) \
+	var host := OS.get_name()
+	var profile_var := "APPDATA" if host == "Windows" else "XDG_DATA_HOME"
+	var profile := OS.get_environment(profile_var).replace("\\", "/").simplify_path()
+	var actual := ProjectSettings.globalize_path("user://").replace("\\", "/").simplify_path()
+	if host == "Windows":
+		profile = profile.to_lower()
+		actual = actual.to_lower()
+	if host not in ["Linux", "Windows"] or DisplayServer.get_name() == "headless" or not (reload or create) \
 			or not profile.is_absolute_path() or not profile.get_file().begins_with("uf-dining-restart-") \
 			or not actual.begins_with(profile + "/") or FileAccess.file_exists(SAVE) != reload \
 			or FileAccess.file_exists(WITNESS) != reload \
