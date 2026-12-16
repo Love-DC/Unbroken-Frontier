@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "delta.beacon",
+  "version": 1,
+  "default_enabled": false,
+  "provider": "visibility",
+  "visibility": {
+    "shape": "diamond",
+    "radius": 8
+  }
+}

@@ -5,12 +5,10 @@ extends RefCounted
 const Catalog := preload("res://scripts/rules/module_catalog.gd")
 const Items := preload("res://scripts/world/item_types.gd")
 const FIELDS := ["id", "name", "input", "output", "seconds"]
-const MAX_WORKSHOPS := 32
 
 
 static func validate(entries: Array, crops: Dictionary = {}) -> String:
-	if entries.size() > MAX_WORKSHOPS:
-		return "A world supports at most %d additional workshops" % MAX_WORKSHOPS
+	# Serialized input is bounded at the catalog boundary, not by a slot count.
 	var seen := {}
 	for index in entries.size():
 		var row: Variant = entries[index]

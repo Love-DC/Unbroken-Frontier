@@ -79,12 +79,8 @@ static func all_ids() -> Array:
 ## Matches on the declared building type, so adding a second workshop variant
 ## later is a data change rather than a controller change.
 static func recipe_for_building(type_id: String) -> String:
-	if type_id == "":
-		return ""
-	for recipe_id in all_ids():
-		if building_of(str(recipe_id)) == type_id:
-			return str(recipe_id)
-	return ""
+	# BuildingTypes already indexes the one production record per building.
+	return BuildingTypes.production_recipe(type_id)
 
 
 ## Building type that owns the recipe, or "" for an unknown id.

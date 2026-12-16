@@ -13,6 +13,7 @@ $env:GODOT4 = 'D:/工具/Godot_v4.7.2-stable_win64_console.exe' # 换成自己�
 & $env:GODOT4 --headless --editor --path godot --import
 pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/example
 pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/community -Production
+pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/delta -Production
 pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/identity -Identity
 ```
 
@@ -48,7 +49,9 @@ pwsh -NoProfile -File tools/check-mods.ps1 -Pack docs/creators/identity -Identit
 
 `plant.material`、`wood.log`、`wood.plank`、`food.berry`、`food.meal`、`ore.iron`、`ore.copper`、`metal.iron`。
 
-全组合最多 32 种新增工坊。单道或两道工序的组合可以在检查命令后追加 `-Production` 运行受控物流验证，配方按依赖顺序排列，第一道产出需要足够第二道单次投入。
+工坊以配方 id 注册，数量受清单文件大小和启用模块数约束。建造菜单每页显示 24 项，用左右翻页按钮或上下方向键浏览。数字键始终对应分类开头的前九项。超过 32 条配方时，检查工具还会在开局和重载时核对每一页。
+
+[潮汐竹](delta/) 用五个模块展示专属作物、扎竹场、竹板压坊、工时系数和菱形视野。单道或两道工序的组合可以在检查命令后追加 `-Production` 运行受控物流验证，配方按依赖顺序排列，第一道产出需要足够第二道单次投入。
 
 生产验证使用预置建筑和受控工时。若首道原料来自所选植物，出生点附近需要一株可见、可达、成熟且足量的植株。工人会采收并搬运。其余首道原料由测试放在地面。若场景不满足此条件，请先查看 [MOD_PLANT] 和 [MOD_FAILED]，检查视野半径、种群权重、单株产量和工序用量。
 
