@@ -1,0 +1,66 @@
+#requires -Version 7.0
+# Each invocation gets a unique profile, including the second-process reload.
+param(
+    [Parameter(Mandatory)][string]$Pack,
+    [string]$Godot = $env:GODOT4,
+    [switch]$Window,
+    [switch]$Production
+)
+$ErrorActionPreference = 'Stop'
+if (!$Godot) { $Godot = 'godot' }
+$engine = (Get-Command $Godot -CommandType Application -ErrorAction Stop).Source
+$root = Split-Path $PSScriptRoot
+$project = Join-Path $root 'godot'
+if (!(Test-Path -LiteralPath (Join-Path $project '.godot/global_script_class_cache.cfg'))) {
+    throw 'Import the project first: godot --headless --editor --path godot --import'
+}
+if (!(Test-Path -LiteralPath (Join-Path $Pack 'profile.json') -PathType Leaf)) {
+    throw 'Choose a pack directory containing profile.json.'
+}
+$run = (New-Item -ItemType Directory -Path (Join-Path $root ".uf-tmp/mods-$([guid]::NewGuid())")).FullName
+$user = Join-Path $run 'Godot/app_userdata/Unbroken Frontier'
+$mods = (New-Item -ItemType Directory -Path (Join-Path $user 'mods') -Force).FullName
+foreach ($file in Get-ChildItem -LiteralPath $Pack -File -Filter '*.json') {
+    if ($file.LinkType -or $file.Length -gt 65536) { throw "Refusing link or large file $($file.Name)" }
+    $target = if ($file.Name -ceq 'profile.json') { $user } else { $mods }
+    Copy-Item -LiteralPath $file.FullName -Destination $target
+}
+Write-Host "Test profile $run"
+$phases = @('create','reload')
+if ($Production) { $phases += 'production' }
+foreach ($phase in $phases) {
+    Write-Host "[MOD_START] $phase"
+    $info = [Diagnostics.ProcessStartInfo]::new($engine)
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.Environment['APPDATA'] = $run
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $flags = @('--path', $project, '--resolution', '1280x720')
+    if (!$Window) { $flags += '--headless' }
+    $driver = 'res://scripts/rules/test_creator_pack.gd'
+    if ($phase -eq 'production') {
+        Write-Host 'Running the colony simulation. Harvest, hauling and orders can take several minutes.'
+        $driver = 'res://scripts/dev/test_recipe_production.gd'
+        $flags += @('--fixed-fps','30')
+    }
+    foreach ($arg in ($flags + @('--script',$driver,'--',"--creator-$phase"))) {
+        $info.ArgumentList.Add($arg)
+    }
+    $process = [Diagnostics.Process]::Start($info)
+    $out = $process.StandardOutput.ReadToEndAsync()
+    $err = $process.StandardError.ReadToEndAsync()
+    $timeout = if ($phase -eq 'production') { 300000 } else { 150000 }
+    if (!$process.WaitForExit($timeout)) {
+        $process.Kill($true)
+        throw "Timeout in $phase"
+    }
+    $log = $out.Result + [Environment]::NewLine + $err.Result
+    $log | Set-Content -LiteralPath (Join-Path $run "$phase.log")
+    $log -split '\r?\n' | Where-Object { $_ -match '^\[MOD|ERROR|FAILED|^ +at:' } | Select-Object -First 30
+    if ($process.ExitCode -ne 0 -or $log -match '(?m)^(SCRIPT ERROR|ERROR):' -or
+        $log -notmatch "(?m)^\[MOD_PASS\] $phase checks=[1-9]\d*\s*$") {
+        throw "Pack failed. See $run/$phase.log"
+    }
+    $process.Dispose()
+}

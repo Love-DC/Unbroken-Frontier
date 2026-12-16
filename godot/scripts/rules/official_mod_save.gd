@@ -5,6 +5,7 @@ extends RefCounted
 const Mods := preload("res://scripts/rules/official_mods.gd")
 const FIELD := "official_mods"
 const VERSION := 1
+const CONTENT_VERSION := 2
 const MOD_WORLD_VERSION := 5
 const LEGACY := {
 	"version": 1,
@@ -23,10 +24,12 @@ static func for_new_world(selection: Variant = {}) -> Dictionary:
 	for id in resolved.enabled:
 		if resolved.enabled[id]:
 			pins[id] = resolved.versions[id]
-	return {
-		"ok": true, "error": "", "enabled": resolved.enabled,
-		"payload": {"version": VERSION, "enabled": resolved.enabled.duplicate(), "versions": pins},
-	}
+	var payload := {"version": VERSION, "enabled": resolved.enabled.duplicate(), "versions": pins}
+	if not resolved.digests.is_empty():
+		payload.version = CONTENT_VERSION
+		payload.digests = resolved.digests.duplicate()
+	resolved.payload = payload
+	return resolved
 
 
 ## WorldSave still validates the full root. Legacy formats cannot carry
@@ -42,7 +45,13 @@ static func from_world(world: Dictionary) -> Dictionary:
 	if not is_mod_world and world.has(FIELD):
 		return _error("Legacy world must not carry an official_mods snapshot")
 	var saved: Variant = world.get(FIELD) if is_mod_world else LEGACY
-	if not saved is Dictionary or saved.size() != 3 or not _matches(saved.get("version"), VERSION):
+	if not saved is Dictionary:
+		return _error("Invalid official mod snapshot")
+	var has_content := _matches(saved.get("version"), CONTENT_VERSION)
+	if has_content:
+		if saved.size() != 4 or not saved.get("digests") is Dictionary:
+			return _error("Missing module content digests")
+	elif saved.size() != 3 or not _matches(saved.get("version"), VERSION):
 		return _error("Invalid or unsupported official mod snapshot")
 	var choices: Variant = saved.get("enabled")
 	var pins: Variant = saved.get("versions")
@@ -59,13 +68,20 @@ static func from_world(world: Dictionary) -> Dictionary:
 	var result := for_new_world(selection)
 	if not result.ok:
 		return result
+	if result.payload.version != saved.version or result.enabled != choices:
+		return _error("Module choices do not match the snapshot format")
 	var expected: Dictionary = result.payload.versions
 	for id in pins:
 		if not id is String or not expected.has(id):
 			return _error("Unexpected version pin for official mod: %s" % [id])
 	for id in expected:
 		if not _matches(pins.get(id), expected[id]):
-			return _error("Missing or incompatible version for %s (expected %d)" % [id, expected[id]])
+			return _error("Version mismatch for %s (save %s, installed %d)" % [id, pins.get(id), expected[id]])
+	if has_content and result.digests != saved.digests:
+		for id in result.digests:
+			if result.digests[id] != saved.digests.get(id):
+				return _error("Content changed. Restore the original %s.json" % id)
+		return _error("Unexpected module digest")
 	return result
 
 

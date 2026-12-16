@@ -68,15 +68,23 @@ func _ready() -> void:
 
 
 func open_for_new_world(selection: Dictionary = {}) -> void:
-	var result := Mods.resolve(selection)
-	_open(result.get("enabled", {}), false, result.ok)
+	var result := Mods.resolve()
+	var choices: Dictionary = result.get("enabled", {})
+	for id in Mods.Catalog.available():
+		choices[id] = false
+	for id in selection:
+		if not choices.has(id) or not selection[id] is bool:
+			_open({}, false, false)
+			return
+		choices[id] = selection[id]
+	_open(choices, false, result.ok)
 
 
 ## The loader has already checked versions and resolved legacy behavior.
 ## Do not fill missing entries from today's installation or global settings.
 func open_for_save(selection: Dictionary) -> void:
 	for id in selection:
-		if not id is String or not Mods.INSTALLED.has(id) or not selection[id] is bool:
+		if not id is String or not selection[id] is bool or (not Mods.INSTALLED.has(id) and not Mods.Catalog.valid_id(id)):
 			_open({}, true, false)
 			return
 	_open(selection, true, not selection.is_empty())
@@ -144,6 +152,7 @@ func _commit() -> void:
 		return
 	var result := Mods.resolve(_draft)
 	if not result.ok:
+		_error.text = str(result.error).left(180)
 		_error.show()
 		return
 	applied.emit(result.enabled)
@@ -168,7 +177,16 @@ func _input(event: InputEvent) -> void:
 func _description(id: String, enabled: bool) -> String:
 	var state := _t("Official · Enabled", "官方 MOD · 已启用") if enabled else _t("Official · Disabled", "官方 MOD · 已停用")
 	if id != FOG:
-		return state
+		var info := Mods.Catalog.read(id, false)
+		var data: Variant = info.get("data")
+		if not data is Dictionary:
+			return str(info.get("error", "Invalid JSON")).left(120)
+		var label := _t("Community", "社区 MOD")
+		if data.get("provider") == "visibility":
+			label += _t(" · replaces fog of war", " · 替换战争迷雾")
+		if data.get("requires") is Dictionary and not data.requires.is_empty():
+			label += _t(" · requires ", " · 需要 ") + ", ".join(data.requires.keys())
+		return label.left(120)
 	if enabled:
 		return state + "\n" + _t("Explore with colonists to reveal terrain and resources.", "跟随殖民者探索，逐步发现地形与资源。")
 	return state + "\n" + _t("See terrain and resources in loaded areas, not the entire world.", "可查看已加载区域的地形与资源，不会揭示整个世界。")

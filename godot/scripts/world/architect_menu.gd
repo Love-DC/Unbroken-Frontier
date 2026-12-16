@@ -44,6 +44,9 @@ const TYPE_LABELS: Dictionary = {
 static func label_for(type_id: String) -> String:
 	if TYPE_LABELS.has(type_id):
 		return TranslationServer.translate(str(TYPE_LABELS[type_id]))
+	var name := BuildingTypesScript.workshop_name(type_id)
+	if name != "":
+		return name
 	return type_id
 
 

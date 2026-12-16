@@ -2,6 +2,8 @@
 
 Godot 4.7.2 的 2D 殖民地经营游戏。玩家安排目标，殖民者自主劳动。优先让玩家理解物资流向、生活压力和行动后果。
 
+[创作者与 AI 快速入门](docs/creators/README.md) · [雾谷灯莓组合范例](docs/creators/community/) · [模块边界与测试](docs/creators/architecture.md)
+
 **[当前队列 #103](https://github.com/Love-DC/Unbroken-Frontier/issues/103)** · [开放任务](https://github.com/Love-DC/Unbroken-Frontier/issues?q=is%3Aissue+is%3Aopen+UF+in%3Atitle) · [进行中的 PR](https://github.com/Love-DC/Unbroken-Frontier/pulls) · [独立美术线 #56](https://github.com/Love-DC/Unbroken-Frontier/issues/56)
 
 ## 内测玩家与开发团队（2026-12-15）

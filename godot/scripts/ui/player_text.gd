@@ -35,16 +35,7 @@ const BUILDING_NAMES: Dictionary = {
 	"iron_smelter": "Iron Smelter",
 	"reinforced_storehouse": "Reinforced Storehouse",
 }
-const ITEM_NAMES: Dictionary = {
-	"wood.log": "wood",
-	"ore.iron": "iron ore",
-	"ore.copper": "copper ore",
-	"plant.material": "plant fibre",
-	"food.berry": "berries",
-	"food.meal": "meal",
-	"wood.plank": "plank",
-	"metal.iron": "iron ingot",
-}
+const Items := preload("res://scripts/world/item_types.gd")
 ## The five ordinary work categories, in the order the identity editor cycles
 ## them with J. Only these take priorities: eating, resting and health are needs,
 ## not jobs (SDD-01 §3.5).
@@ -149,11 +140,15 @@ static func _camera_pan_hint() -> String:
 
 
 static func building_name(type_id: String) -> String:
+	var name := BuildingTypes.workshop_name(type_id)
+	if name != "":
+		return name
 	return _t(str(BUILDING_NAMES.get(type_id, type_id)))
 
 
 static func item_name(item_type_id: String) -> String:
-	return _t(str(ITEM_NAMES.get(item_type_id, item_type_id)))
+	var name := Items.display_key(item_type_id)
+	return _t(name) if Items.is_builtin(item_type_id) else name
 
 
 static func tech_name(tech_id: String) -> String:
@@ -201,6 +196,8 @@ static func job_label(row: Dictionary) -> String:
 		"mine":
 			return _t("Mining ore")
 		"forage":
+			if not str(row.get("harvest_name", "")).is_empty():
+				return "%s · %s" % [_t("Plant"), row.harvest_name]
 			return _t("Harvesting berries")
 		"emergency_forage":
 			return _t("Foraging for a meal")
@@ -710,7 +707,10 @@ static func inspection_lines(target: Dictionary) -> String:
 		"tree":
 			lines.append(_t("Tree   growth %d") % int(target.get("growth", 0)))
 		"plant":
-			lines.append(_t("Plant life"))
+			if target.has("plant_name"):
+				lines.append("%s   G → %s" % [target.plant_name, item_name(target.harvest_item)])
+			else:
+				lines.append(_t("Plant life"))
 		_:
 			lines.append(_t("Ground: %s") % str(target.get("terrain_kind", "normal")))
 			if bool(target.get("walkable", false)):

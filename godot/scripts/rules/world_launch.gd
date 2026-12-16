@@ -96,7 +96,10 @@ static func stage_continue(root: Window, slot: String) -> Dictionary:
 		return _error("missing")
 	# Only preflight the clicked file, using a separate session. A broken
 	# save must leave the menu available and cannot fall through to 'new'.
-	if not Save.new(slot).load_world().ok:
+	var loaded := Save.new(slot).load_world()
+	if not loaded.ok:
+		if loaded.has("module_error"):
+			return {"ok": false, "error": "modules", "detail": loaded.module_error}
 		return _error("invalid")
 	root.set_meta(KEY, {"intent": "continue", "slot": slot})
 	return {"ok": true}

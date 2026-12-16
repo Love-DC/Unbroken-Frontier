@@ -185,7 +185,7 @@ func _card(title: String) -> VBoxContainer:
 	return content
 
 
-func _error(reason: String) -> void:
+func _error(reason: String, module_detail: String = "") -> void:
 	if _picker != null:
 		_close_picker()
 	var content := _card(_t("Cannot open colony", "无法进入殖民地"))
@@ -198,6 +198,8 @@ func _error(reason: String) -> void:
 			detail.text = _t("No free colony slot. Existing saves were preserved.", "没有可用的殖民地槽位，已有存档均已保留。")
 		"modules":
 			detail.text = _t("Check installed MODs before starting.", "请检查已安装的 MOD 后重试。")
+			if not module_detail.is_empty():
+				detail.text += "\n" + module_detail.left(160)
 		"scene":
 			detail.text = _t("Could not open the game scene.", "无法加载游戏场景。")
 		_:
@@ -213,7 +215,7 @@ func _launch(slot: String, prefer_default: bool) -> void:
 	var result := Launch.stage_new(tree.root, _enabled, prefer_default) if slot.is_empty() \
 		else Launch.stage_continue(tree.root, slot)
 	if not result.ok:
-		_error(result.error)
+		_error(result.error, result.get("detail", ""))
 		return
 	_launching = true
 	# The template's async loader has no failure callback. Use a checked

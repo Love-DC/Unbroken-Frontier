@@ -21,6 +21,7 @@ extends RefCounted
 ## a patch that is harvested below the maturity threshold stops being a seed
 ## source without any extra bookkeeping.
 
+const Content := preload("res://scripts/rules/active_content.gd")
 const NONE: int = 0
 ## The original generic wild vegetation type. Still inedible; still produces
 ## `plant.material`. Its numeric id and meaning are unchanged.
@@ -28,6 +29,7 @@ const WILD: int = 1
 ## MVP-04A: a distinct edible species. It shares every ecological rule and data
 ## channel with WILD, but its harvest output is `food.berry`.
 const BERRY_BUSH: int = 2
+## Last built-in id. Additional species are sparse and validated by lookup.
 const MAX_SPECIES: int = BERRY_BUSH
 
 ## Bit 0 of the per-cell plant flags. A patch with roots keeps regrowing after a
@@ -49,13 +51,17 @@ const TERRAIN_SNOW: int = 5
 const BIOMASS_LIMIT: float = 100.0
 
 static var _table: Dictionary = {}
+static var _source: Array = []
 
 
 ## Species table. `suitability` maps a terrain id to a 0..1 growth factor; a
 ## terrain that is absent cannot host that species at all (ocean, beach, stone,
 ## snow stay bare -- Issue #21 acceptance 3).
 static func table() -> Dictionary:
-	if _table.is_empty():
+	# Never mutate a published table. Pending generation jobs hold the one
+	# captured at dispatch even during a temporary save validation scope.
+	if _table.is_empty() or not is_same(_source, Content.plants):
+		_source = Content.plants
 		_table = {
 			WILD: {
 				"name": "wild vegetation",
@@ -90,6 +96,16 @@ static func table() -> Dictionary:
 				},
 			},
 		}
+		for entry: Dictionary in _source:
+			var definition: Dictionary = _table[WILD].duplicate(true)
+			definition.name = entry.name.strip_edges()
+			definition.color = Color.html(entry.color)
+			definition.harvest = entry.get("harvest", "plant.material")
+			definition.weight = float(entry.weight)
+			definition.max_biomass = float(entry.get("max_biomass", definition.max_biomass))
+			definition.mature_biomass = definition.max_biomass * 0.6
+			definition.regrow_rate = float(entry.get("regrow_rate", definition.regrow_rate))
+			_table[int(entry.id)] = definition
 	return _table
 
 
@@ -98,7 +114,7 @@ static func config(species: int) -> Dictionary:
 
 
 static func is_valid(species: int) -> bool:
-	return species >= WILD and species <= MAX_SPECIES
+	return table().has(species)
 
 
 static func name_for(species: int) -> String:
@@ -170,16 +186,22 @@ const BERRY_SHRUB_SHARE: float = 0.20
 ## Usability weights for one terrain, used with a 0..1 roll. A terrain that
 ## cannot host anything gets no weights, so this table alone decides where the
 ## baseline distribution may put vegetation.
-static func weights_for(terrain: int) -> Dictionary:
+static func weights_for(terrain: int, definitions: Dictionary = {}) -> Dictionary:
 	if density_for(terrain) <= 0.0:
 		return {}
-	return {WILD: 1.0 - BERRY_SHRUB_SHARE, BERRY_BUSH: BERRY_SHRUB_SHARE}
+	if definitions.is_empty():
+		definitions = table()
+	var weights := {WILD: 1.0 - BERRY_SHRUB_SHARE, BERRY_BUSH: BERRY_SHRUB_SHARE}
+	for id in definitions:
+		if id > MAX_SPECIES:
+			weights[id] = definitions[id].weight
+	return weights
 
 
 ## Deterministic weighted pick. `roll` is the caller's 0..1 hash value, so this
 ## function itself has no randomness and no state.
-static func pick_species(terrain: int, roll: float) -> int:
-	var weights: Dictionary = weights_for(terrain)
+static func pick_species(terrain: int, roll: float, definitions: Dictionary = {}) -> int:
+	var weights: Dictionary = weights_for(terrain, definitions)
 	if weights.is_empty():
 		return NONE
 	var ids: Array = weights.keys()

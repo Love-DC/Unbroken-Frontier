@@ -338,6 +338,15 @@ func rebind_disk_provider(provider: Object) -> Dictionary:
 	_queued_keys.clear()
 	_cached.clear()
 	_cache_order.clear()
+	# The same seed and coordinates can have different species in the next
+	# slot. Drop derived baselines and replay views along with their owners.
+	_ecology_baseline_cache.clear()
+	_ecology_baseline_order.clear()
+	_ecology_history_by_chunk.clear()
+	_ecology_history = null
+	_tree_history_by_chunk.clear()
+	_tree_history = null
+	_fauna_history_by_chunk.clear()
 	_generation_epoch += 1
 	_disk_provider = provider
 

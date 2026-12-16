@@ -32,6 +32,7 @@ const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
 const PlantHistoryArchiveSourceScript = preload("res://scripts/world/plant_history_archive_source.gd")
 const OfficialModSaveScript = preload("res://scripts/rules/official_mod_save.gd")
+const ActiveContent = preload("res://scripts/rules/active_content.gd")
 
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
@@ -88,6 +89,7 @@ var _plant_history_archive_source: Object = null
 var _format_bound: bool = false
 var _disk_authorized: bool = false
 var _official_mod_payload: Dictionary = {}
+var _bound_rules: Dictionary = {}
 var _last_load_error: String = ""
 
 func _init(slot_: String = "default") -> void:
@@ -113,12 +115,17 @@ func configure_new_world_mods(selection: Variant) -> Dictionary:
 	var resolved: Dictionary = OfficialModSaveScript.for_new_world(selection)
 	if bool(resolved.get("ok", false)):
 		_official_mod_payload = (resolved.get("payload") as Dictionary).duplicate(true)
+		_bound_rules = resolved.duplicate(true)
 		_format_bound = true
 	return resolved
 
 
 ## Detached result: prepare the target in a fresh WorldSave, check load_world,
 ## and bind its rule before attaching the streamer or painting that world.
+func get_bound_rules() -> Dictionary:
+	return _bound_rules.duplicate(true) if not _bound_rules.is_empty() else get_official_mod_rules()
+
+
 func get_official_mod_rules() -> Dictionary:
 	if _official_mod_payload.is_empty():
 		return OfficialModSaveScript.from_world({"version": VERSION})
@@ -1088,7 +1095,19 @@ func load_world() -> Dictionary:
 			version, LEGACY_VERSION, MOD_WORLD_VERSION])
 	var mods: Dictionary = OfficialModSaveScript.from_world(data)
 	if not bool(mods.get("ok", false)):
-		return _load_fail(str(mods.get("error", "invalid official mod rules")))
+		var failure := _load_fail(str(mods.get("error", "invalid official mod rules")))
+		failure.module_error = failure.error
+		return failure
+	# Probing the menu or a second slot must not alter the running colony.
+	# Validate dynamic species/buildings under the target's rules, including
+	# every early-return error, before the controller adopts the session.
+	var previous := ActiveContent.swap(mods.content)
+	var result := _decode_world(data, version, mods)
+	ActiveContent.swap(previous)
+	return result
+
+
+func _decode_world(data: Dictionary, version: int, mods: Dictionary) -> Dictionary:
 
 	# The item marker separates v4 stack records from the v1-v3 dedicated
 	# ground-ore channels. It must not be smuggled into an old file, and a v4
@@ -1427,6 +1446,7 @@ func load_world() -> Dictionary:
 	_plant_history_archive_source = staged_history_source
 	_modified = decoded
 	_official_mod_payload = mods.get("payload", {}) if version == MOD_WORLD_VERSION else {}
+	_bound_rules = mods.duplicate(true)
 	_format_bound = true
 	_disk_authorized = true
 	_last_load_error = ""

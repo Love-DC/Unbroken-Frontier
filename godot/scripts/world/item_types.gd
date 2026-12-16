@@ -3,10 +3,8 @@ extends RefCounted
 
 ## SDD-02 Phase 1: the smallest stable item-type registry.
 ##
-## IDs are storage identifiers, never display names. Only the three types that
-## this phase actually produces are registered; `plant.material` is a generic
-## harvest product and does NOT declare the plant edible, fuel or a building
-## material. Adding a fourth type is a schema decision, not a display tweak.
+## Stable storage identifiers map to display keys. Only the active world's
+## validated crops extend the built-in set. A crop is not automatically food.
 ##
 ## The stack limit is centralised here so every producer uses the same number.
 
@@ -29,6 +27,17 @@ const ID_FOOD_MEAL: String = "food.meal"
 ## Nothing consumes planks yet -- that is a later slice of Issue #55.
 const ID_WOOD_PLANK: String = "wood.plank"
 const ID_IRON_INGOT: String = "metal.iron"
+const Active := preload("res://scripts/rules/active_content.gd")
+const _DISPLAY_KEYS: Dictionary = {
+	ID_IRON_ORE: "iron ore",
+	ID_COPPER_ORE: "copper ore",
+	ID_PLANT_MATERIAL: "plant fibre",
+	ID_WOOD_LOG: "wood",
+	ID_FOOD_BERRY: "berries",
+	ID_FOOD_MEAL: "meal",
+	ID_WOOD_PLANK: "plank",
+	ID_IRON_INGOT: "iron ingot",
+}
 
 const MAX_STACK_COUNT: int = 255
 
@@ -47,12 +56,21 @@ const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 
 
 static func is_valid_id(item_type_id: Variant) -> bool:
-	if not (item_type_id is String):
-		return false
-	return item_type_id == ID_IRON_ORE or item_type_id == ID_COPPER_ORE \
-		or item_type_id == ID_PLANT_MATERIAL or item_type_id == ID_WOOD_LOG \
-		or item_type_id == ID_FOOD_BERRY or item_type_id == ID_WOOD_PLANK or item_type_id == ID_FOOD_MEAL \
-		or item_type_id == ID_IRON_INGOT
+	return item_type_id is String and (is_builtin(item_type_id) or Active.crops.has(item_type_id))
+
+
+static func is_builtin(id: String) -> bool:
+	return _DISPLAY_KEYS.has(id)
+
+
+static func all_ids() -> Array:
+	var ids := _DISPLAY_KEYS.keys() + Active.crops.keys()
+	ids.sort()
+	return ids
+
+
+static func display_key(id: String) -> String:
+	return _DISPLAY_KEYS.get(id, Active.crops.get(id, id))
 
 
 static func is_valid_count(count: Variant) -> bool:
@@ -90,6 +108,8 @@ static func plant_output(taken: float, per_biomass: float = PLANT_MATERIAL_PER_B
 static func harvest_item_id(species: int) -> String:
 	if species == PlantTypesScript.BERRY_BUSH:
 		return ID_FOOD_BERRY
+	if species > PlantTypesScript.MAX_SPECIES:
+		return PlantTypesScript.config(species).get("harvest", ID_PLANT_MATERIAL)
 	return ID_PLANT_MATERIAL
 
 

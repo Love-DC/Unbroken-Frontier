@@ -1,61 +1,164 @@
 extends RefCounted
 
-## Resolve once at world setup. Only a built-in ID can select a file or provider.
-## The caller must check ok before passing enabled to the runtime.
+## One resolver for bundled and user modules. A plan is pure data. Only the
+## controller adopting a world may publish it to the live definition tables.
+const Catalog := preload("res://scripts/rules/module_catalog.gd")
+const Plants := preload("res://scripts/rules/plant_extension.gd")
+const Recipes := preload("res://scripts/rules/recipe_extension.gd")
+const Active := preload("res://scripts/rules/active_content.gd")
+const ResidentView := preload("res://scripts/mods/fog_of_war.gd")
 const INSTALLED := {
 	"uf.fog_of_war": {"provider": "visibility", "version": 1},
 }
+const FIELDS := ["schema", "id", "version", "provider", "default_enabled",
+	"requires", "plants", "recipes", "visibility", "work_time_factor"]
+
+
+static func bind_world(rules: Dictionary, fog: Object, streamer: Object, radius: int) -> void:
+	Active.swap(rules.get("content", {}))
+	var sight: Dictionary = rules.get("visibility", {})
+	# Without a sight rule show only resident chunks. Never expand the map
+	# or record the entire transient projection as an observation.
+	var projection: Object = ResidentView.new(streamer) if rules.ok and sight.is_empty() else null
+	fog.bind_rule(sight, radius, projection)
+
+
+static func release_world() -> void:
+	Active.swap({})
 
 
 static func resolve(selection: Dictionary = {}) -> Dictionary:
 	var manifests := {}
-	for id in INSTALLED:
-		var path := "res://mods/%s/manifest.json" % id
-		var file := FileAccess.open(path, FileAccess.READ)
-		if file == null:
-			return _error("Missing official mod manifest: %s" % id)
-		var json := JSON.new()
-		if json.parse(file.get_as_text()) != OK:
-			return _error("Invalid official mod JSON: %s" % id)
-		manifests[id] = json.data
+	var ids := INSTALLED.keys()
+	for id in selection:
+		if not id is String or not selection[id] is bool:
+			return _error("Expected module ID and boolean choice")
+		if not INSTALLED.has(id):
+			if not Catalog.valid_id(id):
+				return _error("Invalid module ID: " + id)
+			if selection[id]:
+				ids.append(id)
+	if ids.size() > Catalog.MAX_ENABLED + INSTALLED.size():
+		return _error("Too many data modules")
+	for id in ids:
+		var result := Catalog.read(id, INSTALLED.has(id))
+		if result.has("error"):
+			return _error(result.error)
+		manifests[id] = result.data
 	return _resolve(manifests, selection)
 
 
 static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary:
-	for id in selection:
-		if not id is String or not INSTALLED.has(id):
-			return _error("Unknown official mod: %s" % [id])
-		if not selection[id] is bool:
-			return _error("Expected boolean choice for %s" % id)
-
+	for id in INSTALLED:
+		if not manifests.has(id):
+			return _error("Missing official mod manifest: %s" % id)
 	var enabled := {}
 	var versions := {}
-	var providers := {}
-	for id in INSTALLED:
-		var data: Variant = manifests.get(id)
-		if not data is Dictionary or data.size() != 5 or not _matches(data.get("schema"), 1):
-			return _error("Unsupported manifest schema for %s" % id)
-		var spec: Dictionary = INSTALLED[id]
-		if not data.get("id") is String or data.id != id:
-			return _error("Manifest ID mismatch for %s" % id)
-		if not _matches(data.get("version"), spec.version):
-			return _error("Unsupported version for %s" % id)
-		if not data.get("provider") is String or data.provider != spec.provider:
-			return _error("Unexpected provider for %s" % id)
-		if not data.get("default_enabled") is bool:
-			return _error("Invalid default for %s" % id)
-		enabled[id] = selection.get(id, data.default_enabled)
-		versions[id] = spec.version
-		if enabled[id]:
-			if providers.has(data.provider):
-				return _error("Conflicting provider: %s" % data.provider)
-			providers[data.provider] = id
-	return {"ok": true, "error": "", "enabled": enabled, "versions": versions}
+	var digests := {}
+	var pending := []
+	for id: String in manifests:
+		var data: Variant = manifests[id]
+		var error := _validate(id, data)
+		if not error.is_empty():
+			return _error("%s: %s" % [id, error])
+		var choice: Variant = selection.get(id, data.default_enabled)
+		if not choice is bool:
+			return _error("Expected boolean choice for %s" % id)
+		if not choice and not INSTALLED.has(id):
+			continue # Disabled add-ons are not dependencies of a world.
+		enabled[id] = choice
+		versions[id] = int(data.version)
+		if choice:
+			pending.append(id)
+			if not INSTALLED.has(id):
+				digests[id] = JSON.stringify(data, "", true, true).sha256_text()
+
+	# Deterministic topological order. Never silently enable a dependency.
+	pending.sort()
+	var order := []
+	while not pending.is_empty():
+		var ready := ""
+		for id in pending:
+			var dependencies: Dictionary = manifests[id].get("requires", {})
+			var waiting := false
+			for dep in dependencies:
+				if not enabled.get(dep, false) or versions[dep] != dependencies[dep]:
+					return _error("%s requires %s v%d" % [id, dep, dependencies[dep]])
+				if not dep in order:
+					waiting = true
+			if not waiting:
+				ready = id
+				break
+		if ready.is_empty():
+			return _error("Dependency cycle: " + ", ".join(pending))
+		order.append(ready)
+		pending.erase(ready)
+
+	var content := {"plants": [], "recipes": [], "work_time_factor": 1.0}
+	var visibility := {}
+	for id in order:
+		var data: Dictionary = manifests[id]
+		if data.provider == "visibility":
+			if not visibility.is_empty():
+				return _error("Choose one visibility provider: %s / %s" % [visibility.id, id])
+			visibility = data.get("visibility", {"shape": "circle"}).duplicate()
+			visibility.id = id
+		content.plants.append_array(data.get("plants", []))
+		content.recipes.append_array(data.get("recipes", []))
+		content.work_time_factor *= data.get("work_time_factor", 1.0)
+	if content.work_time_factor < 0.25 or content.work_time_factor > 4.0:
+		return _error("Combined work_time_factor must be 0.25..4")
+	var problem := Plants.validate(content.plants)
+	if problem.is_empty():
+		problem = Recipes.validate(content.recipes, Active.crop_names(content.plants))
+	if not problem.is_empty():
+		return _error("%s: %s" % [", ".join(order), problem])
+	return {"ok": true, "error": "", "enabled": enabled, "versions": versions,
+		"order": order, "content": content, "visibility": visibility, "digests": digests}
 
 
-static func _matches(value: Variant, expected: int) -> bool:
-	# JSON numbers arrive as floats. Don't coerce strings or truncate fractions.
-	return (value is int or value is float) and value == expected
+static func _version(value: Variant) -> bool:
+	return (value is int or value is float) and value >= 1 and value <= 2147483647 and value == floor(value)
+
+
+static func _validate(id: String, data: Variant) -> String:
+	if not data is Dictionary or not _version(data.get("schema")) or data.schema != 1:
+		return "Expected manifest schema 1"
+	for key in data:
+		if not key in FIELDS:
+			return "Unexpected field: %s" % key
+	if not data.get("id") is String or data.id != id or not _version(data.get("version")):
+		return "Check filename, id and positive integer version"
+	if not data.get("default_enabled") is bool or not data.get("provider") is String:
+		return "Missing boolean default_enabled or provider"
+	if INSTALLED.has(id):
+		if data.version != INSTALLED[id].version or data.provider != INSTALLED[id].provider:
+			return "Unexpected official version or provider"
+	elif data.default_enabled or not Catalog.valid_id(id):
+		return "Community modules must be opt-in"
+	if not data.get("requires", {}) is Dictionary:
+		return "requires must map module IDs to versions"
+	for dep in data.get("requires", {}):
+		if not _version(data.requires[dep]):
+			return "Invalid dependency version"
+	for field in ["plants", "recipes"]:
+		if not data.get(field, []) is Array:
+			return "%s must be an array" % field
+	var factor: Variant = data.get("work_time_factor", 1.0)
+	if not (factor is float or factor is int) or not is_finite(factor) or factor < 0.25 or factor > 4:
+		return "work_time_factor must be 0.25..4"
+	if data.provider == "visibility":
+		var rule: Variant = data.get("visibility", {"shape": "circle"} if INSTALLED.has(id) else null)
+		if not rule is Dictionary or not rule.get("shape") in ["circle", "diamond", "square"]:
+			return "Expected visibility.shape circle, diamond or square"
+		for field in rule:
+			if not field in ["radius", "shape"]:
+				return "Unknown visibility field: %s" % field
+		if rule.has("radius") and (not _version(rule.radius) or rule.radius > 32):
+			return "visibility.radius must be an integer 1..32"
+	elif data.provider != "content" or data.has("visibility"):
+		return "Expected content or visibility provider"
+	return ""
 
 
 static func _error(message: String) -> Dictionary:

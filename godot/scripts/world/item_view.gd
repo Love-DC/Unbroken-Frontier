@@ -217,6 +217,8 @@ func _draw() -> void:
 
 
 func _draw_icon(tile: Vector2i, item_type_id: String, offset: Vector2i, size: int) -> void:
+	if item_type_id.begins_with("crop."):
+		item_type_id = "plant.material"
 	var column: int = int(_column_of.get(item_type_id, _column_of.get(UNKNOWN_ICON_KEY, -1)))
 	if column < 0:
 		return
@@ -236,6 +238,8 @@ var _cargo_icons: Dictionary = {}
 
 ## Share the same wood, plank and food symbols on the ground and in transit.
 func cargo_icon(item: String) -> Texture2D:
+	if item.begins_with("crop."):
+		item = "plant.material"
 	if not _column_of.has(item):
 		return null
 	if not _cargo_icons.has(item):

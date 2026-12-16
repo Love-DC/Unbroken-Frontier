@@ -19,7 +19,7 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const WorldLaunchScript = preload("res://scripts/rules/world_launch.gd")
-const FogOfWarModScript = preload("res://scripts/mods/fog_of_war.gd")
+const Modules := preload("res://scripts/rules/official_mods.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const IndustrialPowerScript = preload("res://scripts/world/power_grid.gd")
 const FrontierRules = preload("res://scripts/world/frontier_threats.gd")
@@ -443,8 +443,11 @@ func _bind_architect() -> void:
 ## dev/test scenes default to "default"); `--uf-autoload-save` additionally
 ## reads the slot from disk at startup, which is the real game-start path.
 func _bind_session_visibility(session: Object) -> void:
-	var rules: Dictionary = session.call("get_official_mod_rules")
-	fog.state.call("bind_visibility_provider", FogOfWarModScript.create_visibility_provider(_streamer, rules.get("enabled", {})))
+	Modules.bind_world(session.call("get_bound_rules"), fog, _streamer, vision_radius)
+
+
+func _exit_tree() -> void:
+	Modules.release_world()
 
 
 func _bind_initial_session() -> void:
@@ -1434,7 +1437,7 @@ func mark_farm_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 			var tile := ExplorationScript.tile_from_key(visible_key)
 			if not rect.has_point(tile) or work_settings.farm_marks.has(tile):
 				continue
-			if _plantable_farm_tile(tile) or not _berry_info(tile).is_empty():
+			if _plantable_farm_tile(tile) or not _forage_info(tile).is_empty():
 				work_settings.farm_marks[tile] = true
 				changed += 1
 	if changed > 0:
@@ -1503,7 +1506,7 @@ func mark_berry_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 	else:
 		for visible_key in fog.state.visible_keys():
 			var tile := ExplorationScript.tile_from_key(visible_key)
-			if rect.has_point(tile) and not marks.has(tile) and not _berry_info(tile).is_empty():
+			if rect.has_point(tile) and not marks.has(tile) and not _forage_info(tile, true).is_empty():
 				marks[tile] = true
 				changed += 1
 	if changed > 0:
@@ -1526,13 +1529,18 @@ func _berry_key(tile: Vector2i) -> String:
 	return "forage:%d,%d" % [tile.x, tile.y]
 
 
-func _berry_info(tile: Vector2i) -> Dictionary:
+## Only explicit harvest orders can include creator crops. Never feed a hungry
+## colonist a nonfood crop or count it as a berry farm.
+func _forage_info(tile: Vector2i, include_crops: bool = false) -> Dictionary:
 	if fog == null or not fog.state.is_visible(tile):
 		return {}
 	var info := plant_info(tile)
-	if not info.get("available", false) or info.corrupted or info.species != PlantTypesScript.BERRY_BUSH:
+	if not info.get("available", false) or info.corrupted:
 		return {}
-	return info
+	if info.species == PlantTypesScript.BERRY_BUSH or (include_crops
+			and info.species > PlantTypesScript.MAX_SPECIES and PlantTypesScript.is_harvestable(info.species)):
+		return info
+	return {}
 
 
 func _berry_candidates() -> Array:
@@ -1541,7 +1549,8 @@ func _berry_candidates() -> Array:
 		return out
 	for visible_key in fog.state.visible_keys():
 		var tile := ExplorationScript.tile_from_key(visible_key)
-		if not (work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile)) or not _berry_info(tile).get("mature", false):
+		var marked: bool = work_settings.berry_marks.has(tile)
+		if not (marked or work_settings.farm_marks.has(tile)) or not _forage_info(tile, marked).get("mature", false):
 			continue
 		var key := _berry_key(tile)
 		if scheduler.owner_of(key) == "":
@@ -1590,7 +1599,7 @@ func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, 
 			if x * x + y * y > radius * radius:
 				continue
 			var tile := origin + Vector2i(x, y)
-			if _berry_info(tile).get("biomass", 0.0) >= 1.0 and scheduler.owner_of(_berry_key(tile)) == "":
+			if _forage_info(tile).get("biomass", 0.0) >= 1.0 and scheduler.owner_of(_berry_key(tile)) == "":
 				targets.append(tile)
 	if targets.is_empty():
 		return false
@@ -1629,7 +1638,7 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var here: Vector2i = worker.world_tile()
 	var key := _berry_key(tile)
 	fog.refresh_visible()
-	var info := _berry_info(tile)
+	var info := _forage_info(tile, not emergency and work_settings.berry_marks.has(tile))
 	var permitted: bool = (safe_forage_cell(here, here) and safe_forage_cell(tile, here)
 		and colony.should_seek_food(id)) if emergency else ((work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile))
 		and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0 and info.get("mature", false))
@@ -3572,6 +3581,11 @@ func work_report() -> Array:
 		if source == "manual" and (has_work or has_move):
 			state = "manual " + state
 		var assignment: Dictionary = _auto_assignments.get(id, {})
+		var harvest_name := ""
+		if has_work and c.get("work_kind") == "forage":
+			var crop := _forage_info(c.get("work_tile"), true)
+			if crop.get("species", 0) > PlantTypesScript.MAX_SPECIES:
+				harvest_name = crop.name
 		rows.append({
 			"index": i,
 			"id": id,
@@ -3582,6 +3596,7 @@ func work_report() -> Array:
 			"state": state,
 			"combat": str((_combat_orders.get(id, {}) as Dictionary).get("mode", "")),
 			"job": str(c.get("work_kind")) if has_work else str(assignment.get("job", "")),
+			"harvest_name": harvest_name,
 			"target": c.get("work_tile") if has_work else assignment.get("tile", Vector2i.ZERO),
 			"tech": str(c.get("work_tech")),
 			"building": str(c.get("work_building_id")),
@@ -4342,6 +4357,10 @@ func inspect_target() -> Dictionary:
 				int(_plant_view.call("rendered_plant_atlas", tile))))
 			if plant_kind == "none" or plant_kind.begins_with("dim_"):
 				return {}
+			var crop := _forage_info(tile, true)
+			if crop.get("species", 0) > PlantTypesScript.MAX_SPECIES:
+				target["plant_name"] = crop.name
+				target["harvest_item"] = ItemTypesScript.harvest_item_id(crop.species)
 		_:
 			# Tile: re-read the terrain every refresh so an unloaded/reloaded
 			# chunk cannot leave a stale atlas name in the panel.
@@ -4673,10 +4692,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				for quantity in [1, 4]:
 					var label: String = "Make 1 plank" if quantity == 1 else "Make 4 planks"
 					match recipe:
+						RecipeTypesScript.RECIPE_PLANK:
+							pass
 						RecipeTypesScript.RECIPE_BERRY_MEAL:
 							label = "Cook 1 meal" if quantity == 1 else "Cook 4 meals"
 						RecipeTypesScript.RECIPE_IRON_INGOT:
 							label = "Smelt 1 iron ingot" if quantity == 1 else "Smelt 4 iron ingots"
+						_:
+							label = "%d × %s" % [quantity * RecipeTypesScript.output_count(recipe),
+								PlayerTextScript.item_name(RecipeTypesScript.output_item(recipe))]
 					actions.append({"id": "production_%d" % quantity, "label": label,
 						"building_id": building_id, "limit": quantity})
 			else:

@@ -65,6 +65,10 @@ func _run() -> void:
 		return
 	root.size = Vector2i(900, 600)
 	var original := Menu.instantiate()
+	# The integrated scene now ships the consumer. Exercise the supported
+	# no-consumer fallback explicitly as well as the live shipped gate.
+	_check(original.world_launch_version == Launch.VERSION, "shipped menu enables world launch")
+	original.world_launch_version = 0
 	root.add_child(original)
 	_check(original.find_child("ModsButton", true, false) == null, "legacy menu remains unchanged without consumer")
 	_check(original.new_game_button.visible, "legacy primary available")
