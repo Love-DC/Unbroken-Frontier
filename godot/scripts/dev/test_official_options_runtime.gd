@@ -104,6 +104,19 @@ func run() -> void:
 		check(world.session_slot() == "colony_2", "opened separate default slot")
 		await exercise(world, false, "default options")
 		check(world.save_slot("colony_2"), "save default options")
+	if not cold:
+		var source_path := preload("res://scripts/world/world_save.gd").new("colony_2").save_path()
+		var target_path := preload("res://scripts/world/world_save.gd").new(slot).save_path()
+		var before_source := FileAccess.get_sha256(source_path)
+		var before_target := FileAccess.get_sha256(target_path)
+		var before_camera: Vector2 = world.camera_position()
+		var refused: Dictionary = world.load_slot(slot)
+		check(not refused.ok and refused.get("error") == "current camera is outside finite world bounds",
+			"out-of-bounds finite target refused before adoption")
+		check(world.session_slot() == "colony_2" and world.camera_position() == before_camera,
+			"refusal preserves live world and camera")
+		check(FileAccess.get_sha256(source_path) == before_source and FileAccess.get_sha256(target_path) == before_target,
+			"refusal cannot rewrite either save")
 	# Live switching deliberately refuses an out-of-bounds camera on a finite target.
 	world.get_node("Camera2D").position = Vector2.ZERO
 	await process_frame
