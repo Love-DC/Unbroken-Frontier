@@ -223,6 +223,9 @@ func run() -> void:
 		return
 	var row: Rect2 = hud.call("roster_row_rect", 0)
 	var view: Rect2 = hud.call("roster_view_rect")
+	if "--uf-work-source-guard" in OS.get_cmdline_user_args():
+		await probe_copy_source(settings, ids, original_a)
+		return
 	var old_goal: Vector2i = a.get("path_goal_tile")
 	await click(row.get_center())
 	check(view.has_point(row.get_center()) and hud.call("roster_selection") == [str(ids[0])]
@@ -288,3 +291,49 @@ func run() -> void:
 		and str(reloaded.call("profile_of", str(ids[1]))) == original_b,
 		"existing save and reload keep the independent priorities and identity IDs")
 	finish()
+
+func pick_identity_row(index: int) -> bool:
+	for i in 18:
+		var rect: Rect2 = hud.call("roster_identity_row_rect", index)
+		var view: Rect2 = hud.call("roster_view_rect")
+		if view.has_point(rect.get_center()):
+			await click(rect.get_center())
+			return hud.call("roster_cursor") == index and hud.call("roster_focus") == "identities"
+		await click(view.get_center(), MOUSE_BUTTON_WHEEL_DOWN if rect.get_center().y >= view.end.y else MOUSE_BUTTON_WHEEL_UP)
+	return false
+
+func probe_copy_source(settings: Object, ids: Array, source: String) -> void:
+	var a_id := str(ids[0])
+	var b_id := str(ids[1])
+	await click((hud.call("roster_row_rect", 0) as Rect2).get_center())
+	check(hud.call("roster_selection") == [a_id] and visible_button("WorkPersonalCopy") != null,
+		"selected resident can copy their currently shared identity")
+	var role: Dictionary = game.call("duplicate_work_profile", source)
+	await frames(22)
+	var roles: Array = game.call("work_profile_report")
+	var source_index := -1
+	var other_index := -1
+	for i in roles.size():
+		if str(roles[i].id) == source:
+			source_index = i
+		if str(roles[i].id) == str(role.get("id", "")):
+			other_index = i
+	if not check(source_index >= 0 and other_index >= 0 and await pick_identity_row(other_index),
+			"actual mouse can highlight a different identity while A stays selected"):
+		print("UF_WORK_COPY_SOURCE passed=%d total=%d" % [passed, total])
+		quit(1)
+		return
+	var button := hud.find_child("WorkPersonalCopy", true, false) as Button
+	var disabled := button != null and button.disabled
+	if button != null:
+		await click(button.get_global_rect().get_center())
+	check(disabled and str(settings.call("profile_of", a_id)) == source
+		and str(settings.call("profile_of", b_id)) == source
+		and (game.call("work_profile_report") as Array).size() == roles.size(),
+		"wrong highlighted source disables real click without copying or reassigning either resident")
+	check(await pick_identity_row(source_index) and await click_named("WorkPersonalCopy")
+		and str(settings.call("profile_of", a_id)) not in [source, str(role.get("id", ""))]
+		and str(settings.call("profile_of", b_id)) == source,
+		"returning to actual current source permits explicit copy for A only")
+	print("UF_WORK_COPY_SOURCE passed=%d total=%d" % [passed, total])
+	quit(0 if total == 6 and passed == total else 1)

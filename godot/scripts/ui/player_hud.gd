@@ -2683,7 +2683,9 @@ func _personal_work_source() -> String:
 	if settings == null or not bool((_controller.call("health_state", id) as Dictionary).get("alive", false)):
 		return ""
 	var profile := str(settings.call("profile_of", id))
-	return profile if int(settings.call("member_count", profile)) > 1 else ""
+	# The highlighted identity can differ from this resident's assignment.
+	# Never make the explicit personal-copy action appear to use the wrong one.
+	return profile if profile == _cursor_profile_id() and int(settings.call("member_count", profile)) > 1 else ""
 
 
 func _copy_selected_work_identity() -> void:
