@@ -52,6 +52,7 @@ Start Colony,Start Colony,开始殖民地,開始殖民地,Commencer une colonie
 Continue Colony,Continue Colony,继续殖民地,繼續殖民地,Continuer la colonie
 Enter in help: reopen the first-entry guide,Enter in help: reopen the first-entry guide,帮助界面按 Enter：重新打开首次引导,說明介面按 Enter：重新開啟首次引導,Entrée dans l’aide : rouvrir le guide de départ
 Enter: close   F1: controls   N: skip ore step,Enter: close   F1: controls   N: skip ore step,Enter：关闭   F1：操作说明   N：跳过采矿,Enter：關閉   F1：操作說明   N：跳過採礦,Entrée : fermer   F1 : commandes   N : ignorer l’étape minerai
+"Bottom right: Pause / Resume; 1x, 2x, 3x speed","Bottom right: Pause / Resume; 1x, 2x, 3x speed","右下角：暂停／继续；1x、2x、3x 倍速","右下角：暫停／繼續；1x、2x、3x 倍速","En bas à droite : pause / reprise ; vitesses 1x, 2x, 3x"
 Esc: open the pause menu,Esc: open the pause menu,Esc：打开暂停菜单,Esc：開啟暫停選單,Échap : ouvrir le menu pause
 Exit,Exit,退出,結束,Quitter
 Exit Game?,Exit Game?,退出游戏？,結束遊戲？,Quitter le jeu ?
@@ -547,6 +548,9 @@ Berry bush,Berry bush,浆果灌木,漿果灌木,Arbuste à baies
 "Storage options changed. Open the menu again.","Storage options changed. Open the menu again.","仓库设置已变化，请重新打开菜单。","倉庫設定已變化，請重新開啟選單。","Les options de stockage ont changé. Rouvrez le menu."
 "Rest in this bed","Rest in this bed","到这张床休息","到這張床休息","Se reposer dans ce lit"
 "Bed options changed. Open the menu again.","Bed options changed. Open the menu again.","床铺状态已变化，请重新打开菜单。","床鋪狀態已變化，請重新開啟選單。","Le lit n’est plus disponible. Rouvrez le menu."
+"Ctrl+%s: save control group; Ctrl+Shift+%s: recall","Ctrl+%s: save control group; Ctrl+Shift+%s: recall","Ctrl+%s：记组；Ctrl+Shift+%s：召回编组","Ctrl+%s：記組；Ctrl+Shift+%s：召回編組","Ctrl+%s : mémoriser un groupe ; Ctrl+Maj+%s : le rappeler"
+"Saved control group %d","Saved control group %d","已记录编组 %d","已記錄編組 %d","Groupe de contrôle %d mémorisé"
+"Recalled control group %d","Recalled control group %d","已召回编组 %d","已召回編組 %d","Groupe de contrôle %d sélectionné"
 "Move orders: %d of %d colonists","Move orders: %d of %d colonists","已向 %d/%d 名殖民者下达移动命令","已向 %d/%d 名殖民者下達移動命令","Ordres de déplacement : %d colons sur %d"
 "Deliver %d × %s","Deliver %d × %s","交付 %d × %s","交付 %d × %s","Livrer %d × %s"
 "Materials or blueprint changed. Open the menu again.","Materials or blueprint changed. Open the menu again.","物资或蓝图已变化，请重新打开菜单。","物資或藍圖已變化，請重新開啟選單。","Les matériaux ou le plan ont changé. Rouvrez le menu."

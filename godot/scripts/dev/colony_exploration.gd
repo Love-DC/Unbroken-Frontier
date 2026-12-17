@@ -102,6 +102,8 @@ var _colonists: Array = []
 ## player is looking at and never changes world state.
 var _selected: Object = null
 var _world_selected_ids: Array[String] = []
+# Only runtime selection identities. Never serialized or shared across worlds.
+var _session_control_groups: Dictionary = {}
 const MAX_PENDING_WALK_WAYPOINTS := 4
 const WALK_WAYPOINT_PATH_BUDGET := 1024
 var _walk_waypoints: Dictionary = {}
@@ -1175,6 +1177,7 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	_session_control_groups.clear()
 	_walk_waypoints.clear()
 	_active_walk_waypoints.clear()
 	_walk_waypoint_turn = 0
@@ -4557,6 +4560,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var kb: InputEventKey = event as InputEventKey
 		if not kb.pressed or kb.echo:
 			return
+		if _handle_session_control_group(kb):
+			get_viewport().set_input_as_handled()
+			return
 		var tile: Vector2i = hover_tile()
 		# The build session owns the keyboard while it is open, so digits mean
 		# "pick a building" instead of "set a work priority". Esc is consumed by
@@ -5040,19 +5046,35 @@ func mine_approach_tile(ore_tile: Vector2i, from_pos: Vector2) -> Vector2i:
 	return best
 
 
+func _mine_claim_key(ore_tile: Vector2i) -> String:
+	return "mine:%d,%d" % [ore_tile.x, ore_tile.y]
+
+
+func _mine_ordered_by_other(ore_tile: Vector2i, actor_id: String) -> bool:
+	if scheduler == null:
+		return false
+	var key := _mine_claim_key(ore_tile)
+	var owner: String = str(scheduler.call("owner_of", key))
+	# Automatic reservations remain eligible for a deliberate player order.
+	return not owner.is_empty() and owner != actor_id and _manual_claims.has(owner)
+
+
 func command_selected_mine(ore_tile: Vector2i) -> bool:
 	if _selected == null or not is_mineable_ore(ore_tile):
+		return false
+	var colonist_id := selected_colonist_id()
+	if _mine_ordered_by_other(ore_tile, colonist_id):
+		_note(colonist_id, "target already ordered by another colonist")
 		return false
 	var from_tile: Vector2i = (_selected as Object).call("world_tile")
 	var plan: Dictionary = _plan_adjacent(from_tile, ore_tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
 		return false
 	var approach: Vector2i = plan.get("goal", ore_tile)
-	var colonist_id: String = str((_selected as Object).get("stable_id"))
 	_detach_auto(_selected, "manual mining")
 	# Manual work reserves the target exactly like automatic work does, so a
 	# second colonist cannot be dispatched onto the same ore tile.
-	if not _claim_manual(colonist_id, "mine:%d,%d" % [ore_tile.x, ore_tile.y]):
+	if not _claim_manual(colonist_id, _mine_claim_key(ore_tile)):
 		_note(colonist_id, "target already ordered by another colonist")
 		return false
 	if not bool((_selected as Object).call("command_work_path", plan.get("path", []),
@@ -5557,6 +5579,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if is_mineable_ore(tile):
 		if actor_id == "":
 			notes.append("no colonist selected")
+		elif _mine_ordered_by_other(tile, actor_id):
+			notes.append("target already ordered by another colonist")
 		elif not _can_reach_mine(tile):
 			notes.append("no route to the target")
 		else:
@@ -5714,6 +5738,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		if str(action.get("id", "")) == "rest_at_bed":
 			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) == "mine":
+			_context_target["offered_mine_actor"] = selected_colonist_id()
 		elif str(action.get("id", "")) == "research":
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
 		elif str(action.get("id", "")) == "deliver_blueprint":
@@ -5783,6 +5809,17 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "mine":
+		var offered_actor := str(_context_target.get("offered_mine_actor", ""))
+		var ore_tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+		if offered_actor.is_empty() or offered_actor != selected_colonist_id():
+			_context_target = {}
+			return {"ok": false, "error": "action not available"}
+		# Recheck only live, visible ore: a stale menu must not disclose claims in fog.
+		if tile_state(ore_tile) == ExplorationScript.VISIBLE and is_mineable_ore(ore_tile) \
+				and _mine_ordered_by_other(ore_tile, offered_actor):
+			_context_target = {}
+			return {"ok": false, "error": "target already ordered by another colonist"}
 	if action_id == "retrieve_plank":
 		return _execute_wood_plank_retrieval()
 	if action_id == "retrieve":
@@ -6923,6 +6960,48 @@ func _set_world_selection(ids: Array[String], primary_id: String) -> void:
 				primary = actor
 	_world_selected_ids = accepted
 	_selected = primary if primary != null else first
+
+
+## Control groups save and recall only a selection. They cannot move units,
+## move the camera, change a work priority, or act inside an Architect session.
+func _handle_session_control_group(event: InputEventKey) -> bool:
+	if not event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
+		return false
+	var slot := _digit_action_index(event)
+	if slot < 1 or slot > 9:
+		return false
+	var focus := get_viewport().gui_get_focus_owner()
+	if get_tree().paused or focus is LineEdit or focus is TextEdit \
+			or (architect != null and bool(architect.call("active"))) or _combat_pending != "":
+		return true
+	if _hud != null:
+		for overlay in ["help_visible", "guide_visible"]:
+			if _hud.has_method(overlay) and _hud.call(overlay):
+				return true
+	if event.shift_pressed:
+		_recall_session_control_group(slot)
+	else:
+		var ids := selected_colonist_ids()
+		if not ids.is_empty():
+			_session_control_groups[slot] = {"ids": ids, "primary": selected_colonist_id()}
+			show_toast(tr("Saved control group %d") % slot)
+	return true
+
+
+func _recall_session_control_group(slot: int) -> void:
+	var group: Dictionary = _session_control_groups.get(slot, {})
+	var existing: Array = group.get("ids", [])
+	var live_ids: Array[String] = []
+	# This is ownership/liveness, not a visibility test: temporarily fogged
+	# living colonists do not vanish from the remembered selection.
+	for id: String in existing:
+		if _can_world_select(_colonist_by_id(id)):
+			live_ids.append(id)
+	if live_ids.is_empty():
+		_session_control_groups.erase(slot)
+		return
+	_set_world_selection(live_ids, str(group.get("primary", "")))
+	show_toast(tr("Recalled control group %d") % slot)
 
 
 func _make_world_selection_box() -> void:

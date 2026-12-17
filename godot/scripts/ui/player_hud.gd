@@ -228,6 +228,12 @@ func _ready() -> void:
 	_context_panel.add_child(_context_rows)
 	_guide_panel = _make_panel("FirstEntryGuide")
 	_help_panel = _make_panel("HelpPanel")
+	# Long camera bindings should wrap instead of growing beyond the window.
+	var help_body := _help_panel.get_node("Body") as Label
+	help_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help_body.add_theme_constant_override("line_spacing", 3)
+	_layout_help_panel()
+	get_viewport().size_changed.connect(_layout_help_panel)
 	# The build panel sits on the left, clear of the centred guide/help overlay,
 	# so the player can read the reason while the red footprint is under the cursor.
 	_architect_panel = _make_panel("ArchitectPanel")
@@ -2636,6 +2642,18 @@ func _apply_roster_reveal() -> void:
 func _fill_guide() -> void:
 	var body: Label = _guide_panel.get_node("Body") as Label
 	body.text = _guide_body_text()
+
+
+func _layout_help_panel() -> void:
+	if _help_panel == null:
+		return
+	var bounds := get_viewport().get_visible_rect().size
+	var half_width := minf(380.0, maxf(1.0, (bounds.x - 32.0) * 0.5))
+	var half_height := minf(250.0, maxf(1.0, (bounds.y - 24.0) * 0.5))
+	_help_panel.offset_left = -half_width
+	_help_panel.offset_right = half_width
+	_help_panel.offset_top = -half_height
+	_help_panel.offset_bottom = half_height
 
 
 func _fill_help() -> void:

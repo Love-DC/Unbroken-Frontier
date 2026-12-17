@@ -498,6 +498,7 @@ static func help_lines() -> Array:
 	return [
 		_t("LMB: inspect object / select a colonist"),
 		_t("RMB: open context actions on objects; right click open ground to move"),
+		_t("Ctrl+%s: save control group; Ctrl+Shift+%s: recall") % [digits, digits],
 		_t("%s: Architect menu - %s pick, Tab category, Enter choose") % [
 			_shortcut("open_architect", "B"), digits],
 		_t("%s: demolish the building under the cursor") % _shortcut("demolish_building", "X"),
@@ -514,6 +515,7 @@ static func help_lines() -> Array:
 			_shortcut("move_backward", "S"), _shortcut("move_right", "D")],
 		_t("%s: save / %s: reload the current slot") % [
 			_shortcut("save_world", "F5"), _shortcut("load_world", "F9")],
+		_t("Bottom right: Pause / Resume; 1x, 2x, 3x speed"),
 		_t("Esc: open the pause menu"),
 		_t("%s: show or hide this help") % _shortcut("toggle_controls_help", "F1"),
 		_t("Enter in help: reopen the first-entry guide"),
