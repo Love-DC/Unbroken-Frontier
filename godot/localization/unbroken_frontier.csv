@@ -201,6 +201,7 @@ Manual move,Manual move,手动移动,手動移動,Déplacement manuel
 berries,berries,浆果,漿果,baies
 Eating berries,Eating berries,正在吃浆果,正在吃漿果,Mange des baies
 Food %d%%,Food %d%%,饱食 %d%%,飽食 %d%%,Nourriture %d%%
+Food %d%% · seeks food at %d%%,Food %d%% · seeks food at %d%%,饱食 %d%% · 降至 %d%% 开始找食,飽食 %d%% · 降至 %d%% 開始找食,Satiété %d%% · cherche à manger à %d%%
 no reachable known food,no reachable known food,附近没有可达的已知食物,附近沒有可達的已知食物,aucune nourriture connue à portée
 Stored food is out of sight. Scout toward a pantry.,Stored food is out of sight. Scout toward a pantry.,储食仓不在视野内。派殖民者往储食仓方向侦察。,儲食倉不在視野內。派殖民者往儲食倉方向偵察。,Les réserves sont hors de vue. Explorez en direction du garde-manger.
 Looking for food,Looking for food,正在寻找食物,正在尋找食物,Recherche de nourriture
