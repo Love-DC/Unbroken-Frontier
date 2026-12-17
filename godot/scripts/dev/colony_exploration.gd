@@ -4848,7 +4848,9 @@ func inspect_target() -> Dictionary:
 			if plant_kind == "none" or plant_kind.begins_with("dim_"):
 				return {}
 			var crop := _forage_info(tile, true)
-			if crop.get("species", 0) > PlantTypesScript.MAX_SPECIES:
+			if crop.get("species", 0) == PlantTypesScript.BERRY_BUSH:
+				target["berry_mature"] = bool(crop.get("mature", false))
+			elif crop.get("species", 0) > PlantTypesScript.MAX_SPECIES:
 				target["plant_name"] = crop.name
 				target["harvest_item"] = ItemTypesScript.harvest_item_id(crop.species)
 		_:
