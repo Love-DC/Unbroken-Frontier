@@ -771,14 +771,30 @@ func get_surface_ore_at(world_tile: Vector2i) -> Dictionary:
 	var data_v: Variant = _active.get(CoordsScript.chunk_key(chunk), null)
 	if data_v == null:
 		return {"available": false}
-	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	return _surface_ore_from_chunk(data_v as Object, CoordsScript.world_to_local_tile(world_tile))
+
+
+func _surface_ore_from_chunk(data: Object, local: Vector2i) -> Dictionary:
 	return {
 		"available": true,
-		"ore_id": int((data_v as Object).call("get_surface_ore_id", local)),
-		"remaining": int((data_v as Object).call("get_surface_ore_remaining", local)),
-		"ground_id": int((data_v as Object).call("get_ground_ore_id", local)),
-		"ground_count": int((data_v as Object).call("get_ground_ore_count", local)),
+		"ore_id": int(data.call("get_surface_ore_id", local)),
+		"remaining": int(data.call("get_surface_ore_remaining", local)),
+		"ground_id": int(data.call("get_ground_ore_id", local)),
+		"ground_count": int(data.call("get_ground_ore_count", local)),
 	}
+
+
+## Fog has already checked bounds and live visibility. Sample the same
+## current active chunk once for all observed fields, without reusing this
+## snapshot across tiles or frames. Empty means unavailable, not empty terrain.
+func read_visible_fog_cell(world_tile: Vector2i) -> Array:
+	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var data: Object = _active.get(CoordsScript.chunk_key(chunk), null) as Object
+	if data == null:
+		return []
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	return [data.get_tile(local), _surface_ore_from_chunk(data, local),
+		_plant_memory_from_chunk(data, local), _fauna_memory_from_chunk(data, world_tile)]
 
 
 ## Read-only ground item stacks for the HUD/verification path. `available=false`
@@ -2133,8 +2149,10 @@ func plant_memory_code(world_tile: Vector2i) -> int:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return -1
-	var data: Object = ctx["data"]
-	var local: Vector2i = ctx["local"]
+	return _plant_memory_from_chunk(ctx["data"], ctx["local"])
+
+
+func _plant_memory_from_chunk(data: Object, local: Vector2i) -> int:
 	var species: int = int(data.call("get_plant_type", local))
 	var corrupted: bool = bool(data.call("is_corrupted", local))
 	var mature: bool = bool(data.call("is_plant_mature", local))
@@ -2623,7 +2641,10 @@ func fauna_memory_code(world_tile: Vector2i) -> int:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return -1
-	var data: Object = ctx["data"]
+	return _fauna_memory_from_chunk(ctx["data"], world_tile)
+
+
+func _fauna_memory_from_chunk(data: Object, world_tile: Vector2i) -> int:
 	var animal: Dictionary = FaunaEcologyScript.animal_at(data, world_tile)
 	if animal.is_empty():
 		return 0
