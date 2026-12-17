@@ -5279,12 +5279,21 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
 		actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile})
 		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
-	if kind == "plant" and actor_id != "" and colony != null \
-			and bool(colony.call("is_alive", actor_id)) and is_tile_walkable(tile):
-		# A ground plant is a legitimate scouting waypoint. Keep the context
-		# menu and its gathering explanation; don't turn this into one-click move.
-		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
-	if kind == "tree" or kind == "plant":
+	if kind == "plant":
+		# A ground plant is a legitimate scouting waypoint even when harvestable.
+		if actor_id != "" and colony != null and bool(colony.call("is_alive", actor_id)) and is_tile_walkable(tile):
+			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
+		var berry := _forage_info(tile)
+		if not berry.is_empty():
+			if work_settings.berry_marks.has(tile):
+				notes.append(tr("Already marked for harvest"))
+			elif bool(berry.get("mature", false)):
+				actions.append({"id": "mark_berry_harvest", "label": tr("Mark for harvest"), "tile": tile})
+			else:
+				notes.append(tr("Berries are not ripe yet"))
+		else:
+			notes.append("Trees and plants follow the chopping work; there is no direct order")
+	if kind == "tree":
 		notes.append("Trees and plants follow the chopping work; there is no direct order")
 	if actions.is_empty() and notes.is_empty():
 		notes.append("No direct action here")
@@ -5377,6 +5386,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = command_selected_move(ExplorationScript.tile_center_world(chosen.get("tile", Vector2i.ZERO)))
 			if not ok:
 				error = "There is no route to that target"
+		"mark_berry_harvest":
+			var tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
+			# _forage_info reads only visible live wild berries. A stale menu
+			# may not designate a hidden, changed, depleted, or marked tile.
+			if bool(_forage_info(tile).get("mature", false)) and not work_settings.berry_marks.has(tile):
+				ok = mark_berry_rect(tile, tile, false) == 1
+			if not ok:
+				error = tr("Berry harvest is no longer available")
 		"sow_berry":
 			var result: Dictionary = command_selected_sow(chosen.get("tile", Vector2i.ZERO))
 			ok = bool(result.get("ok", false))
