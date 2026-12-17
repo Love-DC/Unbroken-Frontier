@@ -711,7 +711,10 @@ static func inspection_lines(target: Dictionary) -> String:
 				"status": str(target.get("status", "")),
 			}
 			if str(target.get("state", "")) == "complete":
-				lines.append(_t("Finished"))
+				var complete_label := "Finished"
+				if str(target.get("type", "")) == "wood_bed":
+					complete_label = "Bed built: auto rest, roof optional"
+				lines.append(_t(complete_label))
 				var storage: Dictionary = target.get("storage", {})
 				if not storage.is_empty():
 					lines.append(_t("%d/%d stored  %d free") % [int(storage.get("stored", 0)), int(storage.get("capacity", 0)), int(storage.get("free", 0))])
