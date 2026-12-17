@@ -28,10 +28,37 @@ $exportLog = Join-Path $out 'export.log'
 $exe = Join-Path $stage 'UnbrokenFrontier.exe'
 $pck = Join-Path $stage 'UnbrokenFrontier.pck'
 
-& $engine --headless --path $project --editor --import --log-file $importLog
-if ($LASTEXITCODE -ne 0) { throw "Godot import failed. See $importLog" }
-if (Select-String -LiteralPath $importLog -Pattern '^\s*(SCRIPT ERROR|ERROR|Parse Error):' -Quiet) {
-    throw "Godot import logged errors. See $importLog"
+# Cold editor import can read translation references before CSV emits the
+# .translation files. Retry once only if *every* error is an exact known case.
+function Invoke-UfColdImport {
+    param(
+        [Parameter(Mandatory)][scriptblock]$ImportOnce,
+        [Parameter(Mandatory)][string]$BootstrapLog,
+        [Parameter(Mandatory)][string]$FinalLog
+    )
+    $errorPattern = '^\s*(SCRIPT ERROR|ERROR|Parse Error):'
+    $translationPath = 'res://(?:localization/unbroken_frontier|addons/maaacks_game_template/base/translations/menus_translations)\.(?:en|fr|zh_CN|zh_TW)\.translation'
+    $coldTranslationError = "^\s*ERROR: (?:Cannot open file '$translationPath'|Failed loading resource: $translationPath)\.$"
+    if ((& $ImportOnce $BootstrapLog) -ne 0) { throw "Godot import failed. See $BootstrapLog" }
+    $bootstrapErrors = @(Select-String -LiteralPath $BootstrapLog -Pattern $errorPattern)
+    if ($bootstrapErrors.Count -eq 0) {
+        Move-Item -LiteralPath $BootstrapLog -Destination $FinalLog
+        return
+    }
+    if ($bootstrapErrors | Where-Object { $_.Line -cnotmatch $coldTranslationError }) {
+        throw "Godot import logged unexpected errors. See $BootstrapLog"
+    }
+    Write-Output 'UF_WINDOWS_COLD_RETRY known_translation_only=true'
+    if ((& $ImportOnce $FinalLog) -ne 0) { throw "Godot import retry failed. See $FinalLog and $BootstrapLog" }
+    if (Select-String -LiteralPath $FinalLog -Pattern $errorPattern -Quiet) {
+        throw "Godot import retry logged errors. See $FinalLog and $BootstrapLog"
+    }
+}
+$bootstrapLog = Join-Path $out 'import-bootstrap.log'
+Invoke-UfColdImport -BootstrapLog $bootstrapLog -FinalLog $importLog -ImportOnce {
+    param([string]$LogPath)
+    & $engine --headless --path $project --editor --import --log-file $LogPath | Out-Host
+    return $LASTEXITCODE
 }
 & $engine --headless --path $project --export-release 'Windows Desktop' $exe --log-file $exportLog
 if ($LASTEXITCODE -ne 0) { throw "Godot export failed. See $exportLog" }
