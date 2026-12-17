@@ -16,6 +16,7 @@ func _initialize() -> void:
 	PlayerLocaleScript.set_locale(PlayerLocaleScript.EN, false)
 	_test_prototype_registry_and_research()
 	_test_player_placement_and_power_status()
+	_test_drill_placement_range_feedback()
 	_test_capacity_and_topology_changes()
 	_test_blueprints_and_reload()
 	print("[POWER_GRID_INTEGRATION_RESULT] checks=%d failures=%d ok=%s" % [
@@ -78,13 +79,60 @@ func _test_player_placement_and_power_status() -> void:
 		and int(summary.get("total_demand", 0)) == 6)
 	_check("scanner_receives_power", PowerGridScript.building_is_powered(summary, scanner_id)
 		and bool(scanner_power.get("connected", false)))
-	_check("inspection_reports_live_power_state", PlayerTextScript._power_line(scanner_power) != "")
+	_check("inspection_reports_live_power_state", PlayerTextScript.power_line(scanner_power) != "")
 	_check("generator_inspection_reports_network_load",
-		PlayerTextScript._power_line((summary.get("power_by_building", {}) as Dictionary)
+		PlayerTextScript.power_line((summary.get("power_by_building", {}) as Dictionary)
 			.get(str(generator_placed.get("id", "")), {})).contains("6"))
 	_check("generator_inspection_discloses_no_fuel_prototype",
-		PlayerTextScript._power_line((summary.get("power_by_building", {}) as Dictionary)
+		PlayerTextScript.power_line((summary.get("power_by_building", {}) as Dictionary)
 			.get(str(generator_placed.get("id", "")), {})).contains("no fuel"))
+
+
+func _test_drill_placement_range_feedback() -> void:
+	const UNDISCOVERED := "No deposits discovered. Operate a scanner first."
+	const OUT_OF_RANGE := "No discovered ore in range. Try a deposit with ore left."
+	const IN_RANGE := "Discovered ore in range. Power and operate the drill."
+	var colony: Object = _unlocked_colony()
+	var architect = ArchitectModeScript.new()
+	architect.set_colony(colony)
+	architect.choose_type("deep_driller")
+	architect.set_origin(Vector2i(64, 64))
+	var before: Dictionary = colony.call("serialize")
+	_check("drill_preview_before_scanning_explains_next_step",
+		bool(architect.preview().get("valid")) and architect.status_text().contains(UNDISCOVERED))
+	_check("undiscovered_drill_preview_is_read_only", colony.call("serialize") == before)
+	var scanner: Dictionary = colony.call("place_building", "underground_scanner", Vector2i(2, 0))
+	var found: Dictionary = colony.call("discover_underground", str(scanner.get("id", "")))
+	_check("drill_preview_fixture_records_discovery", not found.is_empty())
+	if found.is_empty():
+		return
+	var cell: Dictionary = found["cells"][0]
+	var marked := Vector2i(int(cell["x"]), int(cell["y"]))
+	var legal_near := marked
+	for offset in [Vector2i.ZERO, Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
+		legal_near = marked + offset
+		if bool(colony.call("can_place", "deep_driller", legal_near).get("ok", false)):
+			break
+	architect.set_origin(legal_near)
+	before = colony.call("serialize")
+	_check("legal_near_drill_preview_confirms_discovered_ore",
+		bool(architect.preview().get("valid")) and architect.status_text().contains(IN_RANGE))
+	_check("near_ore_preview_does_not_build_or_extract", colony.call("serialize") == before)
+	architect.set_origin(Vector2i(64, 64))
+	_check("legal_far_drill_preview_warns_without_blocking",
+		bool(architect.preview().get("valid")) and architect.status_text().contains(OUT_OF_RANGE))
+	_check("far_ore_preview_does_not_build_or_extract", colony.call("serialize") == before)
+	_check("can_build_drill_before_ore_is_in_range", bool(architect.commit().get("ok", false)))
+	architect.set_origin(Vector2i(2, 0))
+	var blocked: String = architect.status_text()
+	_check("blocked_drill_shows_only_existing_placement_feedback",
+		not bool(architect.preview().get("valid")) and blocked.contains("blocked:")
+		and not (blocked.contains(UNDISCOVERED) or blocked.contains(OUT_OF_RANGE) or blocked.contains(IN_RANGE)))
+	architect.choose_type("power_conduit")
+	architect.set_origin(Vector2i(10, 10))
+	var other: String = architect.status_text()
+	_check("other_buildings_do_not_show_drill_range",
+		not (other.contains(UNDISCOVERED) or other.contains(OUT_OF_RANGE) or other.contains(IN_RANGE)))
 
 
 func _test_capacity_and_topology_changes() -> void:

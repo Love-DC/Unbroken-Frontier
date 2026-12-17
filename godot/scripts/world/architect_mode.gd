@@ -362,8 +362,8 @@ func commit() -> Dictionary:
 	return {"ok": false, "id": "", "error": last_error}
 
 
-## A one-line status for the HUD: what is selected, where, and why it cannot be
-## built here. Empty when the session is closed.
+## A status for the HUD: what is selected, where, and why it cannot be built
+## here. Only buildable drill previews include the optional ore-range hint.
 func status_text() -> String:
 	if _state == STATE_MENU:
 		var row: Dictionary = selected_row()
@@ -383,5 +383,20 @@ func status_text() -> String:
 	if supports_drag():
 		head += "   " + tr("Shift+drag: batch build")
 	if bool(view.get("valid", false)):
-		return head + "   " + tr("[LMB: place  RMB/Esc: back]")
+		head += "   " + tr("[LMB: place  RMB/Esc: back]")
+		if _type_id == BuildingTypesScript.TYPE_DEEP_DRILLER:
+			head += "\n" + _drill_range_hint()
+		return head
 	return head + "   " + tr("blocked: %s") % str(view.get("error", ""))
+
+
+## The placement origin is also the drill's extraction origin. This bounded
+## ledger query only considers deposits already revealed by a scanner.
+## It is advice, not a placement condition.
+func _drill_range_hint() -> String:
+	if int(_colony.call("deposit_count")) == 0:
+		return tr("No deposits discovered. Operate a scanner first.")
+	var target: Dictionary = _colony.call("underground_target", _origin)
+	if target.is_empty():
+		return tr("No discovered ore in range. Try a deposit with ore left.")
+	return tr("Discovered ore in range. Power and operate the drill.")
