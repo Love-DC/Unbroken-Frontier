@@ -312,6 +312,8 @@ var _food_targets: Dictionary = {}
 var _bed_resume_after_more_food: Dictionary = {}
 var _berry_cursor: Dictionary = {}
 var _food_cursor: Dictionary = {}
+# Per-resident lower bound for the next bounded ground-food window.
+var _food_ground_after: Dictionary = {}
 ## Next visible stocked pantry to try after an unsuccessful search window.
 var _food_storage_cursor: Dictionary = {}
 ## Off-tree scene inspection must not allocate an unparented CanvasItem.
@@ -651,6 +653,7 @@ func _enter_load_failure(error: String) -> void:
 	_bed_resume_after_more_food.clear()
 	_berry_cursor.clear()
 	_food_cursor.clear()
+	_food_ground_after.clear()
 	_food_storage_cursor.clear()
 	_berry_overlay.cancel()
 	_ecology_timer = 0.0
@@ -1114,6 +1117,7 @@ func apply_colonist_damage(colonist_id: String, amount: float) -> float:
 
 func _set_colonist_dead(colonist_id: String) -> void:
 	_bed_resume_after_more_food.erase(colonist_id)
+	_food_ground_after.erase(colonist_id)
 	_combat_orders.erase(colonist_id)
 	var colonist: Object = _colonist_by_id(colonist_id)
 	if colonist == null or not is_instance_valid(colonist):
@@ -1214,6 +1218,7 @@ func _reset_runtime_work_state() -> void:
 	_bed_resume_after_more_food.clear()
 	_berry_cursor.clear()
 	_food_cursor.clear()
+	_food_ground_after.clear()
 	_food_storage_cursor.clear()
 	_berry_overlay.cancel()
 	_ecology_timer = 0.0
@@ -1588,6 +1593,16 @@ func _accept_food_stack(tile: Vector2i, item_type_id: String) -> bool:
 	return int(fog.state.call("get_state", tile)) == ExplorationScript.VISIBLE
 
 
+func _accept_ground_food_after(tile: Vector2i, item: String, lower_bound: Dictionary) -> bool:
+	if not lower_bound.is_empty():
+		# Same row/column/item order as ChunkStreamer.active_ground_stacks.
+		var previous: Vector2i = lower_bound.tile
+		if tile.y < previous.y or (tile.y == previous.y and (tile.x < previous.x \
+				or (tile.x == previous.x and item <= str(lower_bound.item_type_id)))):
+			return false
+	return _accept_food_stack(tile, item)
+
+
 func _food_target_key(tile: Vector2i) -> String:
 	return "%s%d,%d" % [FOOD_TARGET_KEY_PREFIX, tile.x, tile.y]
 
@@ -1597,8 +1612,9 @@ func _food_candidates(colonist: Object, colonist_id: String,
 	var out: Array = []
 	if _streamer == null or not _streamer.has_method("active_ground_stacks"):
 		return out
-	var raw: Array = _streamer.call("active_ground_stacks",
-		FoodConfigScript.MAX_FOOD_CANDIDATES, Callable(self, "_accept_food_stack")) as Array
+	var lower_bound: Dictionary = _food_ground_after.get(colonist_id, {})
+	var raw: Array = _streamer.call("active_ground_stacks", FoodConfigScript.MAX_FOOD_CANDIDATES,
+		Callable(self, "_accept_ground_food_after").bind(lower_bound)) as Array
 	var from_tile: Vector2i = colonist.call("world_tile")
 	var ctx: Dictionary = {"pass": pass_budget, "left": WORK_MAX_PATH_ATTEMPTS, "calls": 0}
 	# Stored meals use the same claim and work cycle as ground meals.
@@ -1683,6 +1699,15 @@ func _food_candidates(colonist: Object, colonist_id: String,
 			"plan": plan,
 		})
 	_food_cursor.erase(colonist_id)
+	if out.is_empty() and raw.size() == FoodConfigScript.MAX_FOOD_CANDIDATES:
+		# The whole current window was considered. Search after it on the next
+		# dispatch tick, without visiting a second window or spending more A* now.
+		var last: Dictionary = raw.back()
+		_food_ground_after[colonist_id] = {"tile": last.tile, "item_type_id": last.item_type_id}
+	else:
+		# A short or empty tail (including stacks disappearing) wraps to the
+		# current first window. Always reapply live fog and resource checks.
+		_food_ground_after.erase(colonist_id)
 	return scheduler.call("sort_by_path_cost", out) as Array
 
 
@@ -2018,6 +2043,7 @@ func _dispatch_food() -> void:
 			var here: Vector2i = colonist.call("world_tile")
 			var meal_plan: Dictionary = _plan_direct(here, here, FoodConfigScript.FOOD_PATH_BUDGET)
 			if _assign_food(colonist, colonist_id, {"key": "eat:carried:" + colonist_id, "tile": here, "plan": meal_plan, "food_item": carried_item, "carried": true}):
+				_food_ground_after.erase(colonist_id)
 				continue
 		var before: int = pass_budget.calls
 		var stock_sight := {"visible": false, "hidden": false}
@@ -2034,11 +2060,14 @@ func _dispatch_food() -> void:
 				break
 		if assigned:
 			_food_cursor.erase(colonist_id)
+			_food_ground_after.erase(colonist_id)
 			_food_storage_cursor.erase(colonist_id)
 		else:
 			var remaining: int = WORK_MAX_PATH_ATTEMPTS - (pass_budget.calls - before)
 			assigned = _try_emergency_forage(colonist, colonist_id, pass_budget, remaining)
-		if not assigned and _food_cursor.has(colonist_id):
+			if assigned:
+				_food_ground_after.erase(colonist_id)
+		if not assigned and (_food_cursor.has(colonist_id) or _food_ground_after.has(colonist_id)):
 			_note(colonist_id, "looking for food")
 			continue
 		if not assigned and stock_sight["hidden"] and not stock_sight["visible"]:
