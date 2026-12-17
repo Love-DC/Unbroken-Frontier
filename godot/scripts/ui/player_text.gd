@@ -14,6 +14,7 @@ extends RefCounted
 ## the instance-only tr() from a static function.
 
 const HealthConfigScript := preload("res://scripts/world/health_config.gd")
+const TreeTypesScript := preload("res://scripts/world/tree_types.gd")
 
 const BUILDING_NAMES: Dictionary = {
 	"wood_bed": "Wood Bed",
@@ -804,7 +805,9 @@ static func inspection_lines(target: Dictionary) -> String:
 			if copper and remaining > 0 and not _copper_ore_has_use():
 				lines.append(_t("No recipe or building uses copper ore in this world."))
 		"tree":
-			lines.append(_t("Tree   growth %d") % int(target.get("growth", 0)))
+			var growth := int(target.get("growth", 0))
+			lines.append(_t("Tree   growth %d") % growth)
+			lines.append(_t("Not mature enough to fell for logs.") if growth < TreeTypesScript.GROWTH_MATURE else _t("Mature tree"))
 		"plant":
 			if target.has("plant_name"):
 				lines.append("%s   G → %s" % [target.plant_name, item_name(target.harvest_item)])
