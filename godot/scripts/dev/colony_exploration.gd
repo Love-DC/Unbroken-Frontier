@@ -5120,8 +5120,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			elif not (colony.call("cargo_of", actor_id) as Dictionary).is_empty():
 				notes.append("Drop carried items before retrieving more")
 			else:
-				actions.append({"id": "retrieve", "label": "Retrieve 1 item",
-					"building_id": building_id})
+				var item := _first_retrievable_item(building_id)
+				if not item.is_empty():
+					actions.append({"id": "retrieve",
+						"label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(item),
+						"building_id": building_id, "retrieve_item": item})
 		# A new batch replaces the old target, retaining work already done. Labels are
 		# translation keys, so a localized build reads them from the CSV.
 		if building_id != "" and colony != null \
@@ -5179,6 +5182,9 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	for action: Dictionary in (payload.get("actions", []) as Array):
 		if str(action.get("id", "")) == "research":
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
+		elif str(action.get("id", "")) == "retrieve":
+			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
+			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "production_toggle":
 			_context_target["offered_production_toggle"] = str(action.get("intent", ""))
 		if str(action.get("id", "")).begins_with("production_"):
@@ -5268,10 +5274,15 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
 		"retrieve":
-			var result: Dictionary = command_retrieve_from_storage(
-				str(chosen.get("building_id", "")), RETRIEVE_UNITS)
-			ok = bool(result.get("ok", false))
-			error = str(result.get("error", ""))
+			var building_id := str(chosen.get("building_id", ""))
+			var item := str(chosen.get("retrieve_item", ""))
+			if item.is_empty() or item != str(_context_target.get("offered_retrieve_item", "")) \
+					or building_id != str(_context_target.get("offered_retrieve_building", "")):
+				error = tr("Storage contents changed. Open the menu again.")
+			else:
+				var result: Dictionary = command_retrieve_from_storage(building_id, RETRIEVE_UNITS)
+				ok = bool(result.get("ok", false))
+				error = str(result.get("error", ""))
 		"research":
 			var tech := str(chosen.get("tech_id", ""))
 			if tech == "" or tech != str(_context_target.get("offered_research", "")):
@@ -7302,6 +7313,15 @@ func command_selected_drop() -> Dictionary:
 	return result
 
 
+## The named menu option and the command use the same existing stock order.
+func _first_retrievable_item(building_id: String) -> String:
+	for candidate_v in (colony.call("storage_accepted_items", building_id) as Array):
+		var candidate := str(candidate_v)
+		if int(colony.call("storage_total", building_id, candidate)) > 0:
+			return candidate
+	return ""
+
+
 ## MVP-05-A: one minimal player retrieval order. The colonist walks to the
 ## storage building, takes one accepted unit into its existing cargo ledger,
 ## then walks to a legal ground tile and drops it. No stock is moved by this
@@ -7323,13 +7343,8 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 	var colonist_id: String = str(colonist.get("stable_id"))
 	if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
 		return {"ok": false, "error": "colonist is already carrying items"}
-	var item: String = ""
-	for candidate_v in (colony.call("storage_accepted_items", building_id) as Array):
-		var candidate: String = str(candidate_v)
-		if int(colony.call("storage_total", building_id, candidate)) > 0:
-			item = candidate
-			break
-	if item == "":
+	var item := _first_retrievable_item(building_id)
+	if item.is_empty():
 		return {"ok": false, "error": "storage has no accepted items"}
 	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, count)
 	if not bool(gate.get("ok", false)):
