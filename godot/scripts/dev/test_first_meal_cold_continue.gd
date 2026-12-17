@@ -10,6 +10,9 @@ const CAPTURE_WAIT_MS: int = 240000
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const WITNESS := "user://first-meal-witness.json"
 const M := "food.meal"
+const EXPECTED_NORMAL_CHECKS: int = 10
+const EXPECTED_CAPTURE_CHECKS: int = 11
+var expected_checks := EXPECTED_NORMAL_CHECKS
 var checks := 0
 var failures := 0
 
@@ -38,6 +41,7 @@ func isolated_rendered_profile() -> bool:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var capture_wait := args == PackedStringArray(["--uf-first-meal-cold", "--uf-test-clock-wait"])
+	expected_checks = EXPECTED_CAPTURE_CHECKS if capture_wait else EXPECTED_NORMAL_CHECKS
 	if (not capture_wait and args != PackedStringArray(["--uf-first-meal-cold"])) \
 			or not isolated_rendered_profile() or not FileAccess.file_exists(WITNESS):
 		print("UF_FIRST_MEAL_COLD_REFUSED")
@@ -260,4 +264,4 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_FIRST_MEAL_COLD_RESULT passed=%d total=%d failed=%d" % [checks - failures, checks, failures])
-	quit(0 if failures == 0 and checks == 10 else 1)
+	quit(0 if failures == 0 and checks == expected_checks else 1)
