@@ -26,11 +26,22 @@ func has_action(d: Dictionary, id: String) -> bool:
 	for a: Dictionary in d.get("actions",[]):
 		if a.id==id: return true
 	return false
+func isolated_profile() -> bool:
+	if OS.get_name() == "Windows":
+		var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+		var temp := OS.get_environment("RUNNER_TEMP").replace("\\", "/").trim_suffix("/")
+		var actual := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+		return home.is_absolute_path() and temp.is_absolute_path() and home == home.simplify_path() \
+			and home.get_base_dir().to_lower() == temp.to_lower() and home.get_file().begins_with("uf-power-switch-") \
+			and actual.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
+	return OS.get_name() == "Linux" and not Guard.exact_home("uf-power-switch-").is_empty()
+
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var reload := args == PackedStringArray(["--verify"])
 	var save := "user://saves/" + SLOT + "/world.json"
-	if Guard.exact_home("uf-power-switch-").is_empty() or FileAccess.file_exists(save)!=reload:
+	if not isolated_profile() or FileAccess.file_exists(save)!=reload:
 		quit(2)
 		return
 	change_scene_to_file("res://scenes/game/colony_world.tscn")
