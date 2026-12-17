@@ -18,6 +18,7 @@ extends RefCounted
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 
 const STATE_CLOSED: String = "closed"
 const STATE_MENU: String = "menu"
@@ -36,6 +37,7 @@ var _type_id: String = ""
 var _origin: Vector2i = Vector2i.ZERO
 var _has_hover: bool = false
 var _colony: Object = null
+var _tile_is_visible: Callable
 var _dragging: bool = false
 var _drag_start: Vector2i = Vector2i.ZERO
 const MAX_FLOOR_SIDE: int = 12
@@ -53,6 +55,10 @@ func set_colony(colony: Object) -> void:
 	if colony != _colony:
 		cancel_drag()
 	_colony = colony
+
+
+func set_tile_visibility(query: Callable) -> void:
+	_tile_is_visible = query
 
 
 func colony() -> Object:
@@ -399,4 +405,10 @@ func _drill_range_hint() -> String:
 	var target: Dictionary = _colony.call("underground_target", _origin)
 	if target.is_empty():
 		return tr("No discovered ore in range. Try a deposit with ore left.")
+	# Keep previously revealed range feedback, but only name the actual
+	# selected tile while it and the preview origin are currently visible.
+	if _tile_is_visible.is_valid() and bool(_tile_is_visible.call(_origin)) and bool(_tile_is_visible.call(target["tile"])):
+		var item := ItemTypesScript.ore_item_id(int(target["ore_id"]))
+		if not item.is_empty():
+			return tr("Next ore: %s. Power and operate the drill.") % PlayerTextScript.item_name(item)
 	return tr("Discovered ore in range. Power and operate the drill.")
