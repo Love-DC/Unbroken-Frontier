@@ -4758,6 +4758,9 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 		occupants[other_tile] = id
 		if not requested.has(id) and bool(other.get("has_move_target")):
 			unavailable[other.get("path_goal_tile")] = true
+	# This action runs in the mouse event. A bounded budget shared across all
+	# actors keeps a blocked group from running six searches for each actor.
+	var remaining_probes := 16
 	var offsets: Array[Vector2i] = [
 		Vector2i.ZERO, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT,
 		Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1),
@@ -4769,7 +4772,7 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 				and tile_state(cell) == ExplorationScript.VISIBLE and is_tile_walkable(cell):
 			slots.append(cell)
 	for actor in _colonists:
-		if slots.is_empty():
+		if slots.is_empty() or remaining_probes == 0:
 			break
 		if not is_instance_valid(actor) or bool(actor.get("incapacitated")):
 			continue
@@ -4777,11 +4780,17 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 		if not requested.has(id) or not bool(colony.call("is_alive", id)):
 			continue
 		var from: Vector2i = actor.call("world_tile")
+		# A colonist already in the formation keeps that place and its current
+		# task. Do not treat a same-cell path as an issued movement order.
+		if slots.has(from):
+			slots.erase(from)
+			continue
 		var probes := 0
 		for cell in slots:
 			if occupants.has(cell) and occupants[cell] != id:
 				continue
 			probes += 1
+			remaining_probes -= 1
 			var route: Dictionary = find_path(from, cell, MOVE_PATH_BUDGET)
 			var path: Array = route.get("path", [])
 			if bool(route.get("ok", false)) and not path.is_empty() \
@@ -4793,7 +4802,7 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 				assigned[id] = cell
 				slots.erase(cell)
 				break
-			if probes >= 6:
+			if probes >= 6 or remaining_probes == 0:
 				break
 	if not assigned.is_empty():
 		_record_player_action("move")

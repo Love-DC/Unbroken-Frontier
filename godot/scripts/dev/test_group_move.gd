@@ -19,6 +19,12 @@ func run() -> void:
 		return
 	var fixture := Fixture.instantiate()
 	fixture.set_script(ControlledSelection)
+	if "--measure-blocked-group" in OS.get_cmdline_user_args():
+		var group_root := fixture.get_node("Colonists")
+		for index in range(2, 24):
+			var actor := group_root.get_child(0).duplicate()
+			actor.name = "Colonist%d" % index
+			group_root.add_child(actor)
 	var old := fixture.get_node("ProductionDriver")
 	fixture.remove_child(old)
 	old.free()
@@ -28,12 +34,26 @@ func run() -> void:
 ## Selection UI is tested by its own suite, not simulated as box selection here.
 class ControlledSelection extends "res://scripts/dev/colony_exploration.gd":
 	var fixture_ids: Array[String] = []
+	var track_group_probes := false
+	var path_probes := 0
+	var path_time_us := 0
+	func find_path(start: Vector2i, goal: Vector2i, budget: int = -1) -> Dictionary:
+		if not track_group_probes:
+			return super.find_path(start, goal, budget)
+		var tick := Time.get_ticks_usec()
+		var result := super.find_path(start, goal, budget)
+		path_probes += 1
+		path_time_us += Time.get_ticks_usec() - tick
+		return result
 	func selected_colonist_ids() -> Array[String]:
 		return fixture_ids.duplicate()
 
 class Probe extends "res://scripts/dev/production_driver.gd":
 	func _dispatch() -> void:
-		await check_group()
+		if "--measure-blocked-group" in OS.get_cmdline_user_args():
+			await check_closed_group()
+		else:
+			await check_group()
 		print("GROUP_MOVE result %d/%d" % [_passed_count(), (_report["checks"] as Dictionary).size()])
 		get_tree().quit(0 if _all_checks_ok() else 1)
 
@@ -104,6 +124,11 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("both arrive on distinct real cells", a.call("world_tile") == a_goal
 			and b.call("world_tile") == b_goal and a_goal != start_a and b_goal != start_b,
 			str([a.call("world_tile"), b.call("world_tile")]))
+		var already_here: Dictionary = _controller.call("command_formation_move", group, center)
+		_check("actors already occupying formation cells are not moved or counted",
+			(already_here["destinations"] as Dictionary).is_empty() and int(already_here["requested"]) == 2
+			and not a.get("has_move_target") and not b.get("has_move_target"),
+			str(already_here))
 		var storage := _place_finished("wood_storage", [Vector2i(3, 4), Vector2i(5, 4), Vector2i(3, 5)])
 		var pile := Vector2i(4, 4)
 		var seed: Dictionary = _controller.call("debug_add_ground_items", pile, "wood.log", 1)
@@ -128,3 +153,92 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("multi-selection still opens original cooking order menu",
 			hud.call("context_menu_open") and rows.any(func(row): return row.get("id") == "production_1"),
 			str(rows))
+		hud.call("close_context_menu")
+		var one: Array[String] = [str(ids[0])]
+		_controller.set("fixture_ids", one)
+		_controller.call("select_colonist", 0)
+		var ordinary := Vector2i(4, 2)
+		if not _controller.call("is_tile_walkable", ordinary):
+			ordinary = Vector2i(4, 5)
+		_focus(ordinary)
+		await _wait_frames(8)
+		var one_payload: Dictionary = _controller.call("context_actions_at_screen", screen_at(ordinary))
+		await click_at(screen_at(ordinary))
+		_check("single selection still uses exact ordinary mouse movement",
+			one_payload["target"].get("kind") == "tile" and a.get("has_move_target")
+			and a.get("path_goal_tile") == ordinary and not b.get("has_move_target"),
+			str(one_payload))
+
+	## Instrument the actual navigation facade, not a simulated route rejection.
+	## Twenty-four actors start at one controlled point, behind real barriers.
+	func check_closed_group() -> void:
+		if not await _prepare_world("group_budget_fixture"):
+			_check("fresh budget fixture", false)
+			return
+		_controller.call("set_simulation_paused", true)
+		var hud: Node = _controller.get_node("HUD")
+		hud.call("dismiss_guide")
+		var ids: Array = _controller.call("colonist_ids")
+		_check("real actor IDs registered", ids.size() == 24, str(ids))
+		var origin := Vector2i(1, 1)
+		for index in ids.size():
+			_controller.call("debug_move_colonist_keep_work", index, ExplorationScript.tile_center_world(origin))
+		_controller.get("fog").call("refresh_visible")
+		_controller.call("select_colonist", 23)
+		var preexisting := Vector2i(4, 4)
+		_check("last actor holds a preexisting manual order",
+			bool(_controller.call("command_selected_move", ExplorationScript.tile_center_world(preexisting))))
+		_controller.call("select_colonist", 0)
+		var blocked := 0
+		var built := 0
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				if dx == 0 and dy == 0:
+					continue
+				var cell := origin + Vector2i(dx, dy)
+				if _controller.call("is_tile_walkable", cell):
+					var placed: Dictionary = _controller.call("place_building", "wood_wall", cell)
+					if placed.get("ok", false):
+						built += 1
+				if not _controller.call("is_tile_walkable", cell):
+					blocked += 1
+		_check("real walls enclose the group", blocked == 8 and built > 0, str([blocked, built]))
+		var center := Vector2i(4, 3)
+		_focus(center)
+		await _wait_frames(8)
+		var payload: Dictionary = _controller.call("context_actions_at_screen", screen_at(center))
+		_check("unreachable click is visible open ground", payload["target"].get("kind") == "tile"
+			and payload["target"].get("visible") and payload["target"].get("walkable")
+			and (payload["actions"] as Array).is_empty(), str(payload))
+		var observed: Array[int] = []
+		for size in [2, 8, 24]:
+			var selected: Array[String] = []
+			selected.assign(ids.slice(0, size))
+			_controller.set("fixture_ids", selected)
+			_controller.set("path_probes", 0)
+			_controller.set("path_time_us", 0)
+			_controller.set("track_group_probes", true)
+			# Time press/release without artificial frame waits in the measurement.
+			var click_start := Time.get_ticks_usec()
+			for down in [true, false]:
+				var ev := InputEventMouseButton.new()
+				ev.button_index = MOUSE_BUTTON_RIGHT
+				ev.position = screen_at(center)
+				ev.global_position = ev.position
+				ev.pressed = down
+				get_viewport().push_input(ev, true)
+			var click_us := Time.get_ticks_usec() - click_start
+			_controller.set("track_group_probes", false)
+			var probes: int = _controller.get("path_probes")
+			observed.append(probes)
+			print("GROUP_BUDGET requested=%d probes=%d path_us=%d click_us=%d" % [
+				size, probes, _controller.get("path_time_us"), click_us])
+		var moves: Array[String] = []
+		for actor in _controller.get_node("Colonists").get_children():
+			if bool(actor.get("has_move_target")):
+				moves.append(str(actor.get("stable_id")))
+		_check("blocked actors keep their prior orders without false assignments",
+			moves == [str(ids[23])]
+			and _controller.get_node("Colonists").get_child(23).get("path_goal_tile") == preexisting,
+			str(moves))
+		_check("every click uses the group-wide cap", observed == [12, 16, 16], str(observed))
