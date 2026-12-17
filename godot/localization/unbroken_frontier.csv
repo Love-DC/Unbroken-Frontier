@@ -520,3 +520,7 @@ Exploration map - time paused,Exploration map - time paused,探索地图 — 时
 Berry bush,Berry bush,浆果灌木,漿果灌木,Arbuste à baies
 "Research complete: %s. Next: %s at the research bench.","Research complete: %s. Next: %s at the research bench.","研究完成：%s。接下来可在研究台研究%s。","研究完成：%s。接下來可在研究台研究%s。","Recherche terminée : %s. Ensuite : %s au banc de recherche."
 "Research complete: %s. Build %s from the Architect menu.","Research complete: %s. Build %s from the Architect menu.","研究完成：%s。可在建造菜单中建造%s。","研究完成：%s。可在建造選單中建造%s。","Recherche terminée : %s. Construisez %s depuis le menu Construction."
+"Only haul cooked meals here","Only haul cooked meals here","只自动运入熟食","只自動運入熟食","N’apporter automatiquement que des repas cuisinés ici"
+"Allow automatic berries and meals","Allow automatic berries and meals","自动运入浆果和熟食","自動運入漿果和熟食","Autoriser l’approvisionnement automatique en baies et repas"
+"Mixed pantry needed to auto-store berries. Existing food can still be used.","Mixed pantry needed to auto-store berries. Existing food can still be used.","浆果只能自动存入混合食物仓。已有食物仍可食用或取出。","漿果只能自動存入混合食物倉。已有食物仍可食用或取出。","Il faut un garde-manger mixte pour stocker automatiquement les baies. Les aliments présents restent utilisables."
+"Storage options changed. Open the menu again.","Storage options changed. Open the menu again.","仓库设置已变化，请重新打开菜单。","倉庫設定已變化，請重新開啟選單。","Les options de stockage ont changé. Rouvrez le menu."
