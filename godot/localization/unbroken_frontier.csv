@@ -384,6 +384,7 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Retreat","Retreat","撤退","撤退","Retraite"
 "Resume work","Resume work","恢复工作","恢復工作","Reprendre le travail"
 "Right-click visible ground for combat order","Right-click visible ground for combat order","右键指定可见地面执行战斗命令","右鍵指定可見地面執行戰鬥命令","Clic droit sur le sol visible"
+"%s: right-click visible ground · Esc cancels","%s: right-click visible ground · Esc cancels","%s：右键指定可见地面 · Esc 取消","%s：右鍵指定可見地面 · Esc 取消","%s : clic droit sur le sol visible · Échap annule"
 "Combat: %s","Combat: %s","战斗：%s","戰鬥：%s","Combat : %s"
 "Right-click a monster to attack","Right-click a monster to attack","右键怪物进行攻击","右鍵怪物進行攻擊","Clic droit sur un monstre pour attaquer"
 "Combat orders issued: %d","Combat orders issued: %d","已下达战斗命令：%d","已下達戰鬥命令：%d","Ordres de combat : %d"

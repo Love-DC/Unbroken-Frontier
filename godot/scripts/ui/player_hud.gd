@@ -19,6 +19,13 @@ const MapCanvas = preload("res://scripts/ui/world_map_canvas.gd")
 const MapMemory = preload("res://scripts/world/exploration_state.gd")
 const UI_THEME = preload("res://resources/themes/unbroken_frontier.tres")
 
+const COMBAT_BUTTON_LABELS: Dictionary = {
+	"rally": "Rally all",
+	"hold": "Hold position",
+	"retreat": "Retreat",
+	"release": "Resume work",
+}
+
 const REFRESH_INTERVAL: float = 0.25
 const GUIDE_SEEN_PATH: String = "user://player_guide_seen.json"
 const GUIDE_PROGRESS_PATH: String = "user://player_guide_progress.json"
@@ -382,9 +389,9 @@ func _build_combat_controls() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	column.add_child(row)
-	for pair in [["rally", "Rally all"], ["hold", "Hold position"], ["retreat", "Retreat"], ["release", "Resume work"]]:
-		var button: Button = _management_button("Combat_" + str(pair[0]), str(pair[1]), Vector2(76, 26))
-		button.pressed.connect(_on_combat_button.bind(str(pair[0])))
+	for mode: String in COMBAT_BUTTON_LABELS:
+		var button: Button = _management_button("Combat_" + mode, COMBAT_BUTTON_LABELS[mode], Vector2(76, 26))
+		button.pressed.connect(_on_combat_button.bind(mode))
 		row.add_child(button)
 	_combat_label = Label.new()
 	_combat_label.add_theme_font_size_override("font_size", 12)
@@ -411,7 +418,7 @@ func _refresh_combat_controls() -> void:
 	var mode: String = str(_controller.call("combat_mode", id))
 	var pending: String = str(_controller.call("combat_pending"))
 	if pending != "":
-		_combat_label.text = tr("Right-click visible ground for combat order")
+		_combat_label.text = tr("%s: right-click visible ground · Esc cancels") % tr(COMBAT_BUTTON_LABELS.get(pending, pending))
 	elif mode != "":
 		_combat_label.text = tr("Combat: %s") % tr(mode)
 	else:
@@ -965,6 +972,15 @@ func _input(event: InputEvent) -> void:
 	# editing an identity cannot also issue work orders.
 	if _roster_open:
 		press_roster_key(kb.keycode, kb.shift_pressed)
+		get_viewport().set_input_as_handled()
+		return
+	# The visible placement prompt owns Esc before the template opens its
+	# pause menu in _unhandled_input. Cancelling does not change clock state.
+	if kb.keycode == KEY_ESCAPE and not (_guide_open or _help_open) \
+			and _controller != null and _controller.has_method("cancel_combat_position") \
+			and str(_controller.call("combat_pending")) != "":
+		_controller.call("cancel_combat_position")
+		_refresh_combat_controls()
 		get_viewport().set_input_as_handled()
 		return
 	if kb.is_action_pressed("toggle_controls_help"):
