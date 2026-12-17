@@ -80,7 +80,12 @@ func handle_event(event: InputEvent) -> bool:
 	elif dragging:
 		if stockpiling:
 			var changed: int = get_parent().mark_stockpile_rect(origin, cursor, erase)
-			get_parent().show_toast(tr("Stockpile tiles changed: %d") % changed)
+			if changed > 0:
+				get_parent().show_toast(tr("Stockpile tiles changed: %d") % changed)
+			elif erase:
+				get_parent().show_toast(tr("No stockpile tiles cleared. Drag over an existing stockpile."))
+			else:
+				get_parent().show_toast(tr("No new stockpile tiles. Drag over visible open ground that is not already marked."))
 			cancel()
 			return true
 		var count: int = get_parent().mark_farm_rect(origin, cursor, erase) if farming else get_parent().mark_berry_rect(origin, cursor, erase)

@@ -42,6 +42,9 @@ try {
     Run-Window 'batch-off-cold' 'uf-batch-native-off' $Batch @('--off','--cold') 'ok=true checks=2'
     Run-Window 'berry-zone' 'uf-stockpile-zone-berry' $Berry @() 'UF_BERRY_ZONE passed=8 total=8'
     Run-Window 'berry-zone-cold' 'uf-stockpile-zone-berry' $Berry @('--read') 'UF_BERRY_ZONE passed=3 total=3'
+    $Zone = 'test_stockpile_zone.gd'
+    Run-Window 'zone-drag-feedback' 'uf-stockpile-zone-drag' $Zone @() 'UF_STOCKPILE_ZONE passed=14 total=14'
+    Run-Window 'zone-drag-cold' 'uf-stockpile-zone-drag' $Zone @('--read') 'UF_STOCKPILE_ZONE passed=4 total=4'
     if ($Edges) {
         foreach ($edge in @('full','cancel','compete')) {
             Run-Window ('batch-' + $edge) ('uf-batch-native-' + $edge) $Batch @('--' + $edge) 'ok=true checks=20'

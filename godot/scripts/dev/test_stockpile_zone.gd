@@ -73,7 +73,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (15 if priority_probe or priority_edges_probe else 11)))) else 1)
+	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (15 if priority_probe or priority_edges_probe else 14)))) else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -107,7 +107,7 @@ func run() -> void:
 	priority_probe = "--priority" in OS.get_cmdline_user_args()
 	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
+	if not Guard.exact_native_window("uf-stockpile-zone") \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
 		quit(2)
 		return
@@ -289,11 +289,24 @@ func run() -> void:
 	if not check(settings.stockpile_tiles.has(zone), "visible, reachable ground marked by mouse"):
 		finish()
 		return
+	check(game.call("toast_text") == tr("Stockpile tiles changed: %d") % 1, "successful marking keeps exact change count")
+	if not await choose_tool("MarkStockpile"):
+		finish()
+		return
+	await drag_tile(zone)
+	check(settings.stockpile_tiles.size() == 1 and game.call("toast_text") == tr("No new stockpile tiles. Drag over visible open ground that is not already marked."),
+		"duplicate drag preserves markings and explains where to add new cells")
 	if not await choose_tool("ClearStockpile"):
 		finish()
 		return
 	await drag_tile(zone)
 	check(settings.stockpile_tiles.is_empty() and ground_wood(tree) == amount, "clear acts only on designation")
+	if not await choose_tool("ClearStockpile"):
+		finish()
+		return
+	await drag_tile(zone)
+	check(settings.stockpile_tiles.is_empty() and game.call("toast_text") == tr("No stockpile tiles cleared. Drag over an existing stockpile."),
+		"empty erase explains to drag over already marked cells")
 	if not await choose_tool("MarkStockpile"):
 		finish()
 		return
