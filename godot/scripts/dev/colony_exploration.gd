@@ -4573,6 +4573,13 @@ func inspect_target() -> Dictionary:
 			target["hp"] = colony.call("building_health", id)
 			target["max_hp"] = FrontierRules.structure_max(str(record.get("type", "")))
 			target["exposed"] = FrontierRules.exposed(colony.call("building_origin", id))
+			if target["type"] == BuildingTypesScript.TYPE_WOOD_BED and target["state"] == "complete":
+				var bed_tile: Vector2i = colony.call("building_origin", id)
+				for sleeper_id: String in _bed_resting_ids():
+					var sleeper: Object = _colonist_by_id(sleeper_id)
+					if sleeper != null and sleeper.call("world_tile") == bed_tile:
+						target["bed_sleeper"] = sleeper_id
+						break
 			# Inspection stays inside the existing visible-building gate. Use the
 			# same report rows as the colony panel, restricted to this building.
 			var stores: Array = storage_report(id)
