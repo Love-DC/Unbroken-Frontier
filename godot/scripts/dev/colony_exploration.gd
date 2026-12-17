@@ -5120,6 +5120,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
 		elif str(action.get("id", "")) == "production_toggle":
 			_context_target["offered_production_toggle"] = str(action.get("intent", ""))
+		if str(action.get("id", "")).begins_with("production_"):
+			_context_target["offered_production_building"] = str(action.get("building_id", ""))
 	return payload
 
 
@@ -5155,6 +5157,14 @@ func _right_click_at_screen(screen_pos: Vector2) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	var production_click := action_id.begins_with("production_")
+	var offered_building := str(_context_target.get("offered_production_building", ""))
+	# The open menu stores a snapshot. Recheck the original workshop before
+	# querying live actions: colonists can leave its sight while the menu is open.
+	if production_click and not offered_building.is_empty() and (colony == null \
+			or not _building_visible(colony.call("get_building", offered_building) as Dictionary)):
+		_context_target = {}
+		return {"ok": false, "error": "Not currently visible"}
 	var payload: Dictionary = context_actions_for_target(_context_target)
 	var chosen: Dictionary = {}
 	for action_v in (payload.get("actions", []) as Array):
@@ -5165,6 +5175,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 	if chosen.is_empty():
 		var notes: Array = payload.get("notes", []) as Array
 		return {"ok": false, "error": str(notes[0]) if not notes.is_empty() else "action not available"}
+	if production_click and str(chosen.get("building_id", "")) != offered_building:
+		_context_target = {}
+		return {"ok": false, "error": "action not available"}
 	var ok: bool = false
 	var error: String = ""
 	match action_id:

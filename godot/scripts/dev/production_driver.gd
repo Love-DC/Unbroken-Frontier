@@ -130,6 +130,8 @@ func _dispatch() -> void:
 			await _run_carrier_verify()
 		"status_one_log":
 			await _run_status_one_log()
+		"workshop_menu_fog":
+			await _run_pause_checks()
 		"logistics_negative":
 			await _run_logistics_negative()
 		"multi_storage":
@@ -636,6 +638,34 @@ func _run_pause_checks() -> void:
 	_check("context_menu_pauses_the_order",
 		bool(result.get("ok", false)) and not bool(colony.call("production_enabled", workshop)),
 		str(result))
+
+	var origin := _origin_tile(workshop)
+	var menu_point := _world_to_screen(origin)
+	payload = _controller.call("context_actions_at_screen", menu_point) as Dictionary
+	_check("visible_workshop_offers_finite_order", _has_action(payload, "production_1"))
+	var before_remaining := int(colony.call("production_remaining", workshop))
+	var before_ledger := _totals()
+	# Synchronously clear live LOS while keeping the actual opened menu snapshot.
+	# No game frame elapses between this and clicking the stale action.
+	var memory: Object = _controller.call("map_memory")
+	memory.call("clear_visible")
+	_check("open_workshop_menu_target_is_now_fogged", not bool(memory.call("is_visible", origin)))
+	result = _controller.call("execute_context_action", "production_1")
+	_check("stale_workshop_menu_refuses_without_details",
+		result == {"ok": false, "error": "Not currently visible"}, str(result))
+	_check("stale_order_does_not_alter_workshop_or_stock",
+		not bool(colony.call("production_enabled", workshop))
+		and int(colony.call("production_remaining", workshop)) == before_remaining
+		and _totals() == before_ledger)
+	var fog: Object = _controller.get("fog")
+	fog.call("refresh_visible")
+	payload = _controller.call("context_actions_at_screen", menu_point) as Dictionary
+	result = _controller.call("execute_context_action", "production_1")
+	_check("reopened_visible_menu_accepts_finite_order",
+		_has_action(payload, "production_1") and bool(result.get("ok", false))
+		and bool(colony.call("production_enabled", workshop))
+		and int(colony.call("production_remaining", workshop)) == 1, str(result))
+	_controller.call("command_set_production", workshop, false)
 
 
 ## Both commit halves, with the same fault-injection contract the storage slice
