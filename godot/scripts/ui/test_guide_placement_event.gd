@@ -2,13 +2,17 @@ extends SceneTree
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const Exploration := preload("res://scripts/world/exploration_state.gd")
 var _failures: Array[String] = []
+var _passed := 0
+var _attempted := 0
 func _initialize() -> void: _run.call_deferred()
 
 func _check(ok: bool, label: String) -> bool:
+	_attempted += 1
 	if not ok:
 		_failures.append(label)
 		push_error(label)
 	else:
+		_passed += 1
 		print("PASS: ", label)
 	return ok
 
@@ -26,25 +30,14 @@ func _click(id: String) -> bool:
 	var item := current_scene.find_child(id, true, false) as BaseButton
 	if not _check(is_instance_valid(item) and item.is_visible_in_tree(), "visible button: " + id):
 		return false
-	var pos := item.get_global_rect().get_center()
-	var ev := InputEventMouseButton.new()
-	ev.button_index = MOUSE_BUTTON_LEFT
-	ev.position = pos
-	ev.global_position = pos
-	ev.pressed = true
-	Input.parse_input_event(ev)
-	await _frames(1)
-	ev = ev.duplicate() as InputEventMouseButton
-	ev.pressed = false
-	Input.parse_input_event(ev)
-	await _frames(3)
+	await _mouse(item.get_global_rect().get_center())
 	return true
 
 func _mouse(point: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = point
 	motion.global_position = point
-	Input.parse_input_event(motion)
+	root.push_input(motion, true)
 	await _frames(2)
 	for pressed in [true, false]:
 		var e := InputEventMouseButton.new()
@@ -52,7 +45,9 @@ func _mouse(point: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
 		e.global_position = point
 		e.button_index = button
 		e.pressed = pressed
-		Input.parse_input_event(e)
+		if pressed:
+			e.button_mask = MOUSE_BUTTON_MASK_LEFT if button == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT
+		root.push_input(e, true)
 		await _frames(2)
 
 func _key(code: Key, shift := false) -> void:
@@ -66,10 +61,15 @@ func _key(code: Key, shift := false) -> void:
 		await _frames(3)
 
 func _run() -> void:
-	var profile := OS.get_environment("XDG_DATA_HOME").simplify_path()
-	var user_root := ProjectSettings.globalize_path("user://").simplify_path()
-	if DisplayServer.get_name() == "headless" or not profile.is_absolute_path() or not profile.get_file().begins_with("uf-guide-enter-") or not user_root.begins_with(profile + "/") or DirAccess.dir_exists_absolute(user_root.path_join("saves")):
-		push_error("Use a real window with blank XDG_DATA_HOME=.../uf-guide-enter-*")
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var user_root := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	if OS.get_name() != "Windows" or DisplayServer.get_name() != "Windows" \
+			or DisplayServer.window_get_size() != Vector2i(900, 600) \
+			or not home.is_absolute_path() or home != home.simplify_path() \
+			or home.to_lower() != requested.to_lower() or not home.get_file().begins_with("uf-guide-enter-") \
+			or user_root.to_lower() != home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower() \
+			or DirAccess.dir_exists_absolute(user_root.path_join("saves")):
 		quit(2)
 		return
 	TranslationServer.set_locale("en")
@@ -196,8 +196,8 @@ func _run() -> void:
 		_check(bool(direct_result.get("ok", false)) and events.count("blueprint") == before_direct + 1,
 			"legacy direct placement still emits exactly one single event")
 
-	print("GUIDE_PLACEMENT_EVENT failures=", _failures)
-	quit(0 if _failures.is_empty() else 1)
+	print("UF_GUIDE_PLACEMENT passed=%d total=%d" % [_passed, _attempted])
+	quit(0 if _failures.is_empty() and _passed == 23 and _attempted == 23 else 1)
 
 func _settle_footer() -> void:
 	var started := Time.get_ticks_msec()
