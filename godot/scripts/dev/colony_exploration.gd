@@ -439,6 +439,7 @@ func _ready() -> void:
 ## scene cannot accidentally ship a session wired to nothing.
 func _bind_architect() -> void:
 	architect = ArchitectModeScript.new()
+	architect.call("set_tile_visibility", _tile_is_visible_for_drill_hint)
 	architect.call("set_colony", colony)
 	_blueprint_preview = BlueprintPreviewScript.new()
 	_blueprint_preview.name = "BlueprintPreview"
@@ -4696,6 +4697,8 @@ func inspect_target() -> Dictionary:
 				var drill_origin: Vector2i = colony.call("building_origin", id)
 				var drill_ore: Dictionary = colony.call("underground_target", drill_origin)
 				target["drill_out_of_ore"] = drill_ore.is_empty()
+				if not drill_ore.is_empty() and _tile_is_visible_for_drill_hint(drill_ore["tile"]):
+					target["drill_target_item"] = ItemTypesScript.ore_item_id(int(drill_ore["ore_id"]))
 			# Inspection stays inside the existing visible-building gate. Use the
 			# same report rows as the colony panel, restricted to this building.
 			var stores: Array = storage_report(id)
@@ -4811,6 +4814,10 @@ func _production_disabled_for_living_colonists() -> bool:
 		if work_settings.is_enabled(id, WorkSettings.JOB_PRODUCTION):
 			return false
 	return has_living_colonist
+
+
+func _tile_is_visible_for_drill_hint(tile: Vector2i) -> bool:
+	return tile_state(tile) == ExplorationScript.VISIBLE
 
 
 func _building_visible(record: Dictionary) -> bool:
