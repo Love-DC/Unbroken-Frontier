@@ -95,7 +95,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await click(button.get_global_rect().get_center())
 		_check("real button chooses requested bed and not first bed",
 			a.get("path_goal_tile") == dest and a.get("path_goal_tile") != first
-			and a.get("work_source") == "rest_travel")
+			and a.get("work_source") == "chosen_bed_travel")
 		var b_here: Vector2i = b.call("world_tile")
 		await click(point(b_here))
 		await click(point(dest), MOUSE_BUTTON_RIGHT)
@@ -133,3 +133,43 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		var on_arrival: float = colony.call("energy_value", ids[0])
 		await _wait_frames(40)
 		_check("rest genuinely raises energy using real rates", float(colony.call("energy_value", ids[0])) > on_arrival, str([on_arrival, colony.call("energy_value", ids[0])]))
+		_controller.call("set_simulation_paused", true)
+		_controller.call("select_colonist", 1)
+		_check("blocked test actor starts outside target bed", b.call("world_tile") != first)
+		_focus(first)
+		await _wait_frames(8)
+		await click(point(first), MOUSE_BUTTON_RIGHT)
+		var blocked_button := item(hud)
+		_check("real menu can start still-reachable route", blocked_button != null and blocked_button.is_visible_in_tree(), str(hud.call("context_menu_actions")))
+		if blocked_button == null:
+			return
+		await click(blocked_button.get_global_rect().get_center())
+		_check("second actor has started travel", b.get("work_source") == "chosen_bed_travel" and b.get("has_move_target"))
+		var walls := 0
+		for dy in range(-1, 3):
+			for dx in range(-1, 2):
+				if dx == 0 and dy in [0, 1]:
+					continue
+				var block: Vector2i = first + Vector2i(dx,dy)
+				if not bool(_controller.call("is_tile_walkable", block)):
+					walls += 1
+					continue
+				var result: Dictionary = _controller.call("place_building", "wood_wall", block)
+				if result.get("ok", false) and not bool(_controller.call("is_tile_walkable", block)):
+					walls += 1
+				else:
+					print("BED_BLOCK cannot build ", block, " ", result)
+		_check("completed walls enclose the requested bed", walls == 10, str(walls))
+		if walls != 10:
+			return
+		_controller.call("set_simulation_paused", false)
+		for i in 600:
+			await _wait_frames(1)
+			if not b.get("has_move_target"):
+				break
+		_check("real recalculation aborts before target", not b.get("has_move_target") and b.call("world_tile") != first, str([b.call("world_tile"), first, b.get("path_failure")]))
+		await _wait_frames(15)
+		_check("explicit bed failure clears the order without forcing floor rest",
+			not b.get("is_resting") and not colony.call("should_rest", ids[1])
+			and b.get("work_source") != "chosen_bed_travel",
+			str([b.get("is_resting"), colony.call("energy_value", ids[1])]))
