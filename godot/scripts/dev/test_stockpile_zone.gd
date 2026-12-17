@@ -12,6 +12,8 @@ var read_only := false
 var blocked_route_probe := false
 var dispatch_rules_probe := false
 var capacity_race_probe := false
+var priority_probe := false
+var priority_edges_probe := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -71,7 +73,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else 11))) else 1)
+	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (15 if priority_probe or priority_edges_probe else 11)))) else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -102,6 +104,8 @@ func run() -> void:
 	blocked_route_probe = "--blocked-route" in OS.get_cmdline_user_args()
 	dispatch_rules_probe = "--dispatch-rules" in OS.get_cmdline_user_args()
 	capacity_race_probe = "--capacity-race" in OS.get_cmdline_user_args()
+	priority_probe = "--priority" in OS.get_cmdline_user_args()
+	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
 	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
@@ -297,21 +301,52 @@ func run() -> void:
 	var hidden := here + Vector2i(80, 80)
 	check(game.call("mark_stockpile_rect", hidden, hidden, false) == 0
 		and not settings.stockpile_tiles.has(hidden), "unseen ground refuses designation")
-	for id in [a_id, b_id]:
-		game.call("set_work_priority", id, "hauling", 1)
+	if priority_edges_probe:
+		await test_priority_edges(a, a_id, colony, settings, tree, zone, amount)
+		finish()
+		return
+	var priority_cargo := ""
+	if priority_probe:
+		await reselect(a)
+		await chop_menu(tree)
+		var order := menu_action("priority_wood_haul")
+		if not check(order != null and order.text == "Prioritize hauling to stockpile zone",
+				"the real ground menu offers priority hauling to the marked zone without a warehouse"):
+			finish()
+			return
+		var row := order.get_global_rect().get_center()
+		await click(row)
+		var key_name := "pickup:%d,%d" % [tree.x, tree.y]
+		if not check(str((game.call("work_claims") as Dictionary).get(key_name, "")) == a_id,
+				"one ordinary mouse click reserves the original natural pile for the selected resident"):
+			finish()
+			return
+	else:
+		for id in [a_id, b_id]:
+			game.call("set_work_priority", id, "hauling", 1)
 	game.call("set_simulation_paused", false)
 	for _i in 570:
+		if priority_probe:
+			var cargo: Dictionary = colony.call("cargo_of", a_id)
+			if not cargo.is_empty() and int(cargo.get("count", 0)) == amount and ground_wood(tree) == 0:
+				priority_cargo = str(cargo.get("cargo_id", ""))
 		if ground_wood(zone) == amount:
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
 	if not check(ground_wood(zone) == amount and ground_wood(tree) == 0
 			and int(colony.call("cargo_total", "wood.log")) == 0
-			and (colony.call("storage_ids") as Array).is_empty(), "automatic walk conserved logs into zone with no warehouse"):
+			and (colony.call("storage_ids") as Array).is_empty(), "walk conserved logs into the zone with no warehouse"):
 		print("STOCKPILE_DIAG SOURCE=", ground_wood(tree), " ZONE=", ground_wood(zone), " CARGO=", colony.call("cargo_total", "wood.log"),
 			" NOTES=", game.call("work_note_history"))
 		finish()
 		return
+	if priority_probe:
+		var same_actor: bool = not priority_cargo.is_empty() and (colony.call("cargo_of", b_id) as Dictionary).is_empty()
+		check(same_actor, "the selected resident held the exact natural load between legs")
+		check((game.get("_manual_priority_wood_hauls") as Dictionary).is_empty()
+			and not (game.call("work_claims") as Dictionary).has("pickup:%d,%d" % [tree.x, tree.y]),
+			"priority job ended and released the source without automatic hauling enabled")
 	await key(KEY_F5)
 	await frames(12)
 	var witness := FileAccess.open("user://stockpile-test-witness.json", FileAccess.WRITE)
@@ -320,6 +355,70 @@ func run() -> void:
 		witness.close()
 	check(witness != null and DirAccess.dir_exists_absolute("user://saves"), "normal F5 wrote a slot for cold Continue")
 	finish()
+
+## Deliberate negative fixtures; the ordinary --priority run never injects resources.
+func test_priority_edges(actor: Node2D, id: String, colony: Object, settings: Object,
+		source: Vector2i, zone: Vector2i, count: int) -> void:
+	await reselect(actor)
+	await chop_menu(source)
+	var order := menu_action("priority_wood_haul")
+	if not check(order != null, "visible non-full marked zone offers the real order before changing the target"):
+		return
+	var row := order.get_global_rect().get_center()
+	var key_name := "pickup:%d,%d" % [source.x, source.y]
+	game.call("mark_stockpile_rect", zone, zone, true)
+	await click(row)
+	if not check(ground_wood(source) == count and (colony.call("cargo_of", id) as Dictionary).is_empty()
+			and not (game.call("work_claims") as Dictionary).has(key_name),
+			"clicking a stale menu after erasing the mark leaves the source and claim untouched"):
+		return
+	game.call("mark_stockpile_rect", zone, zone, false)
+	var max_stack := preload("res://scripts/world/item_types.gd").MAX_STACK_COUNT
+	var filled: Dictionary = game.call("debug_add_ground_items", zone, "wood.log", max_stack)
+	await chop_menu(source)
+	if not check(filled.get("ok", false) and game.call("_stockpile_room", zone) == 0
+			and menu_action("priority_wood_haul") == null and menu_action("pickup") != null,
+			"full zone does not offer a priority move and ordinary Pickup remains"):
+		return
+	game.call("debug_remove_ground_items", zone, "wood.log", max_stack)
+	game.call("mark_stockpile_rect", zone, zone, true)
+	var hidden := source + Vector2i(12, 12)
+	settings.stockpile_tiles[hidden] = true
+	settings.refresh_stockpile_tile_order()
+	await chop_menu(source)
+	if not check(game.call("tile_state", hidden) != World.VISIBLE and menu_action("priority_wood_haul") == null,
+			"a nearby remembered zone in fog is not offered"):
+		return
+	settings.stockpile_tiles.erase(hidden)
+	settings.refresh_stockpile_tile_order()
+	game.call("mark_stockpile_rect", zone, zone, false)
+	await chop_menu(source)
+	order = menu_action("priority_wood_haul")
+	if order == null:
+		return
+	await click(order.get_global_rect().get_center())
+	game.call("set_simulation_paused", false)
+	var cargo: Dictionary = {}
+	for i in 320:
+		cargo = colony.call("cargo_of", id)
+		if not cargo.is_empty():
+			break
+		await process_frame
+	if not check(cargo.get("count") == count and ground_wood(source) == 0,
+			"the selected colonist takes the exact original pile before the destination changes"):
+		return
+	game.call("mark_stockpile_rect", zone, zone, true)
+	for i in 470:
+		if not (game.get("_manual_priority_wood_hauls") as Dictionary).has(id):
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	var after: Dictionary = colony.call("cargo_of", id)
+	check(ground_wood(zone) == 0 and after.get("count") == count
+		and after.get("cargo_id") == cargo.get("cargo_id")
+		and not (game.call("work_claims") as Dictionary).has(key_name),
+		"erasing the zone in transit preserves the same carried wood and releases its claim")
+
 
 func choose_tool(name: String) -> bool:
 	await key(KEY_B)

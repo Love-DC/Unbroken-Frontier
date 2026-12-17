@@ -6054,8 +6054,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "item" and not actor_id.is_empty():
 		var wood_haul := _priority_wood_haul_offer(tile, actor_id)
 		if not wood_haul.is_empty():
-			actions.append({"id": "priority_wood_haul", "label": "Prioritize hauling to wood storage",
-				"tile": tile, "actor_id": actor_id, "storage": wood_haul.storage, "count": wood_haul.count})
+			var action := {"id": "priority_wood_haul", "label": "Prioritize hauling to wood storage",
+				"tile": tile, "actor_id": actor_id, "storage": wood_haul.storage, "count": wood_haul.count}
+			if wood_haul.has("stockpile_destination"):
+				action["label"] = "Prioritize hauling to stockpile zone"
+				action["stockpile_destination"] = wood_haul.stockpile_destination
+			actions.append(action)
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
@@ -8933,7 +8937,7 @@ func _priority_wood_haul_offer(source: Vector2i, id: String) -> Dictionary:
 			or _combat_orders.has(id):
 		return {}
 	var count := _priority_wood_source_count(source)
-	if count <= 0:
+	if count <= 0 or _stockpile_holds_source(source):
 		return {}
 	# An already active ordinary pickup by someone else keeps its work. New
 	# ordinary candidates exclude the exact source after our claim is made.
@@ -8964,6 +8968,35 @@ func _priority_wood_haul_offer(source: Vector2i, id: String) -> Dictionary:
 		var store := stores[i]
 		if bool(_plan_direct(approach, store.goal, MOVE_PATH_BUDGET).get("ok", false)):
 			return {"storage": store.storage, "count": store.count, "pickup": pickup}
+	var zone := _priority_wood_zone_offer(source, approach, count)
+	if zone.is_empty():
+		return {}
+	zone["storage"] = ""
+	zone["pickup"] = pickup
+	return zone
+
+
+## Explicit orders inspect a small area around the source. Do not walk the
+## historical zone list or depend on the automatic dispatcher's rotating cursor.
+func _priority_wood_zone_offer(source: Vector2i, approach: Vector2i, count: int) -> Dictionary:
+	if work_settings.stockpile_tiles.is_empty():
+		return {}
+	const SEARCH_RADIUS := 12
+	var candidates: Array[Vector2i] = []
+	for y in range(-SEARCH_RADIUS, SEARCH_RADIUS + 1):
+		for x in range(-SEARCH_RADIUS, SEARCH_RADIUS + 1):
+			var tile := source + Vector2i(x, y)
+			if work_settings.stockpile_tiles.has(tile) and _stockpile_room(tile) > 0:
+				candidates.append(tile)
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := approach.distance_squared_to(a)
+		var db := approach.distance_squared_to(b)
+		return a < b if da == db else da < db)
+	for i in mini(candidates.size(), MANUAL_APPROACH_PROBES):
+		var tile := candidates[i]
+		if _plan_direct(approach, tile, MOVE_PATH_BUDGET).get("ok", false):
+			return {"stockpile_destination": tile,
+				"count": mini(ItemTypesScript.CARRY_CAPACITY, mini(count, _stockpile_room(tile)))}
 	return {}
 
 
@@ -8973,7 +9006,8 @@ func _command_priority_wood_haul(order: Dictionary) -> Dictionary:
 	var tile: Vector2i = order.get("tile", Vector2i.ZERO)
 	var live := _priority_wood_haul_offer(tile, id)
 	if order.is_empty() or live.is_empty() or live.storage != order.get("storage") \
-			or live.count != order.get("count"):
+			or live.count != order.get("count") \
+			or live.get("stockpile_destination") != order.get("stockpile_destination"):
 		return refused
 	var path: Dictionary = live.pickup
 	var goal: Vector2i = path.goal
@@ -8985,6 +9019,8 @@ func _command_priority_wood_haul(order: Dictionary) -> Dictionary:
 		_selected.call("stop")
 		return refused
 	_manual_priority_wood_hauls[id] = {"source": tile, "storage": live.storage, "count": live.count}
+	if live.has("stockpile_destination"):
+		_manual_priority_wood_hauls[id]["stockpile_destination"] = live.stockpile_destination
 	_clear_walk_waypoints(id, false)
 	_record_player_action("haul")
 	return {"ok": true}
@@ -9007,13 +9043,14 @@ func _advance_priority_wood_haul(actor: Node, tile: Vector2i) -> void:
 	var storage := str(order.get("storage", ""))
 	var count := int(order.get("count", 0))
 	var here: Vector2i = actor.call("world_tile")
+	var to_zone := order.has("stockpile_destination")
+	var space := _stockpile_room(order.stockpile_destination) if to_zone else _priority_wood_storage_space(storage)
 	if order.get("source") != tile or (here != tile and not _is_adjacent_to(here, tile)) \
-			or count <= 0 or _priority_wood_source_count(tile) < count \
-			or _priority_wood_storage_space(storage) < count \
-			or not (colony.call("cargo_of", id) as Dictionary).is_empty():
+			or count <= 0 or _priority_wood_source_count(tile) < count or _stockpile_holds_source(tile) \
+			or space < count or not (colony.call("cargo_of", id) as Dictionary).is_empty():
 		_stop_priority_wood_haul(actor)
 		return
-	var goal: Vector2i = colony.call("building_interact_tile", storage)
+	var goal: Vector2i = order.stockpile_destination if to_zone else colony.call("building_interact_tile", storage)
 	var path := _plan_direct(here, goal, MOVE_PATH_BUDGET)
 	if not bool(path.get("ok", false)):
 		_stop_priority_wood_haul(actor)
@@ -9038,7 +9075,18 @@ func _finish_priority_wood_haul(actor: Node) -> void:
 	if str(actor.get("work_building_id")) != storage or count <= 0 \
 			or str(cargo.get("cargo_id", "")) != str(order.get("cargo_id", "")) \
 			or str(cargo.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG \
-			or int(cargo.get("count", 0)) != count or _priority_wood_storage_space(storage) < count:
+			or int(cargo.get("count", 0)) != count:
+		_stop_priority_wood_haul(actor)
+		return
+	if order.has("stockpile_destination"):
+		var tile: Vector2i = order.stockpile_destination
+		if actor.call("world_tile") != tile or _stockpile_room(tile) < count or not drop_cargo_for(id).get("ok", false):
+			_stop_priority_wood_haul(actor)
+			return
+		actor.call("cancel_work")
+		_release_manual(id)
+		return
+	if _priority_wood_storage_space(storage) < count:
 		_stop_priority_wood_haul(actor)
 		return
 	_apply_storage_deposit_cycle(actor, storage, ItemTypesScript.ID_WOOD_LOG, count, id)
