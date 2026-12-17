@@ -89,7 +89,7 @@ func run() -> void:
 	prior_cargo = "--prior-cargo" in OS.get_cmdline_user_args()
 	both_blocked = "--both-blocked" in OS.get_cmdline_user_args()
 	blocked_source_probe = both_blocked or "--blocked-source" in OS.get_cmdline_user_args()
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
+	if not Guard.exact_native_window("uf-stockpile-zone") \
 			or not DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return

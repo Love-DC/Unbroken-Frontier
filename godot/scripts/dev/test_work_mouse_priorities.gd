@@ -181,7 +181,7 @@ func observe_chop(actor: Node, limit: int) -> bool:
 	return false
 
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-work-first-mouse.") == "" \
+	if not Guard.exact_native_window("uf-work-first-mouse") \
 			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return

@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Run with an isolated uf-real-cooking-* profile and `-- --uf-cooking-reserve-feedback`.
 ## Normal mouse/UI entry, physical deliveries, and real stove construction.
+const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const ArchitectInput = preload("res://scripts/dev/architect_input.gd")
 const Memory = preload("res://scripts/world/exploration_state.gd")
 const BuildingTypes = preload("res://scripts/world/building_types.gd")
@@ -23,6 +24,9 @@ func _run() -> void:
 	var actual := ProjectSettings.globalize_path("user://").replace("\\", "/").simplify_path()
 	if DisplayServer.get_name() == "headless" or OS.get_cmdline_user_args() != PackedStringArray(["--uf-cooking-reserve-feedback"]) 			or not profile.is_absolute_path() or not profile.get_file().begins_with("uf-real-cooking-") 			or OS.get_environment(env).replace("\\", "/").simplify_path() != profile 			or not actual.begins_with(profile + "/") or FileAccess.file_exists(SAVE):
 		printerr("UF_RESERVE_FEEDBACK requires a fresh isolated rendered profile")
+		quit(2)
+		return
+	if OS.get_name() == "Windows" and not Guard.exact_native_window("uf-real-cooking"):
 		quit(2)
 		return
 	if not _check(change_scene_to_file(MENU) == OK, "official menu entry"):
@@ -99,6 +103,14 @@ func _cook(world: Node) -> void:
 		if not _check(origin != Vector2i(32767, 32767), "natural legal site " + type_id):
 			return
 		await _center(world, origin)
+		# Move only the camera so the original legal site projects clear of the Architect panel.
+		var view := root.get_visible_rect()
+		var desired := view.get_center() + Vector2(view.size.x * 0.18, 0.0)
+		var zoom: float = world.call("camera_zoom")
+		var camera: Vector2 = world.call("camera_position")
+		world.call("debug_move_camera", camera + (_point(origin) - desired) / zoom)
+		await process_frame
+		await process_frame
 		await _click(_point(origin))
 		var status: Dictionary = world.call("architect_status")
 		var id := str(status.get("last_placed_id", ""))
