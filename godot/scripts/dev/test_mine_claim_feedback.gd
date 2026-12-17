@@ -4,7 +4,9 @@ const Fixture := preload("res://scenes/dev/production_test.tscn")
 func _initialize() -> void:
 	run.call_deferred()
 func run() -> void:
-	if not Guard.exact_native_window("uf-mine-claim") or DirAccess.dir_exists_absolute("user://saves"):
+	var guard_ok := Guard.exact_native_window("uf-mine-claim") and not DirAccess.dir_exists_absolute("user://saves")
+	print("UF_MINE_DIAG guard=%d" % int(guard_ok))
+	if not guard_ok:
 		quit(2)
 		return
 	TranslationServer.set_locale("en")
@@ -18,7 +20,9 @@ func run() -> void:
 class Probe extends "res://scripts/dev/production_driver.gd":
 	func _dispatch() -> void:
 		await exercise()
-		print("UF_MINE_CLAIM_FEEDBACK passes=%d total=%d" % [_passed_count(), (_report["checks"] as Dictionary).size()])
+		var total: int = (_report["checks"] as Dictionary).size()
+		print("UF_MINE_DIAG assertions=%d" % int(total == 12 and _all_checks_ok()))
+		print("UF_MINE_CLAIM_FEEDBACK passes=%d total=%d" % [_passed_count(), total])
 		get_tree().quit(0 if _all_checks_ok() else 1)
 	func point(at: Vector2) -> Vector2:
 		return get_viewport().get_canvas_transform() * at
@@ -41,6 +45,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		return null
 	func exercise() -> void:
 		if not await _prepare_world("mine_claim_fixture"):
+			print("UF_MINE_DIAG fixture=0")
 			_check("new world", false)
 			return
 		_controller.call("set_simulation_paused", true)
@@ -54,6 +59,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		for candidate in [Vector2i(4, 4), Vector2i(4, 3), Vector2i(5, 4), Vector2i(3, 4), Vector2i(5, 2), Vector2i(4, 2), Vector2i(3, 3)]:
 			if _controller.call("debug_set_surface_ore", candidate, 1, 12):
 				ores.append(candidate)
+		print("UF_MINE_DIAG fixture=%d" % int(ores.size() >= 3))
 		_check("three controlled ore targets", ores.size() >= 3, str(ores))
 		if ores.size() < 3:
 			return
@@ -66,8 +72,12 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		var menu: Node = hud.get_node("ContextMenu")
 		var a_id := str(a.get("stable_id"))
 		await click(point(a.global_position))
+		var clicked := await mine_at(menu, ore)
+		var claimed := clicked and holds(a, ore)
+		print("UF_MINE_DIAG click=%d" % int(clicked))
+		print("UF_MINE_DIAG claim=%d" % int(claimed))
 		_check("first real Mine click establishes a manual claim",
-			await mine_at(menu, ore) and holds(a, ore), str(_controller.call("work_claims")))
+			claimed, str(_controller.call("work_claims")))
 		await click(point(b.global_position))
 		await open_ore(ore)
 		var note := read_notes(menu)
