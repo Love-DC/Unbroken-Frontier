@@ -494,6 +494,7 @@ Mature crops and manual planting continue.,Mature crops and manual planting cont
 Produce continuously,Produce continuously,持续生产,持續生產,Produire en continu
 Continuous order · %s,Continuous order · %s,持续单 · %s,持續單 · %s,Ordre continu · %s
 Resume batch,Resume batch,继续本批,繼續本批,Reprendre le lot
+"%s: order complete. Last batch placed %d × %s on the ground.","%s: order complete. Last batch placed %d × %s on the ground.","%s：订单完成。最后一批已在地面放置 %d × %s。","%s：訂單完成。最後一批已在地面放置 %d × %s。","%s : commande terminée. Dernière production déposée au sol : %d × %s."
 Cook 1 meal,Cook 1 meal,做 1 份餐食,做 1 份餐食,Préparer 1 repas
 Cook 4 meals,Cook 4 meals,做 4 份餐食,做 4 份餐食,Préparer 4 repas
 Maintain two cooked meals,Maintain two cooked meals,维持两份熟食,維持兩份熟食,Maintenir deux repas cuisinés
