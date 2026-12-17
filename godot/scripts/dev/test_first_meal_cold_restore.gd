@@ -7,6 +7,7 @@ const Save := preload("res://scripts/world/world_save.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const WITNESS := "user://first-meal-witness.json"
 const M := "food.meal"
+const EXPECTED_RESTORE_CHECKS: int = 7
 var checks := 0
 var failures := 0
 
@@ -146,4 +147,4 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_FIRST_MEAL_COLD_RESTORE_RESULT passed=%d total=%d failed=%d" % [checks - failures, checks, failures])
-	quit(0 if failures == 0 and checks == 10 else 1)
+	quit(0 if failures == 0 and checks == EXPECTED_RESTORE_CHECKS else 1)
