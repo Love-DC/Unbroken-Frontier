@@ -94,8 +94,8 @@ func _run() -> void:
 	pan.physical_keycode = KEY_W
 	pan.pressed = true
 	Input.parse_input_event(pan)
-	var home := Time.get_ticks_msec()
-	while Time.get_ticks_msec()-home < 3500:
+	var pan_started := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - pan_started < 3500:
 		var now := root.get_canvas_transform() * founder.global_position
 		if now.y > panel.get_global_rect().end.y + 45.0:
 			break
