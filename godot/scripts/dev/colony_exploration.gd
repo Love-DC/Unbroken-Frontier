@@ -2833,7 +2833,8 @@ func _automatic_storage_space(storage: String, item: String) -> int:
 			or int(colony.call("storage_total", storage, FoodConfigScript.MEAL_ITEM_ID)) > 0:
 		return free
 	# A compatible alternative with physical free space is enough to leave
-	# berries alone. This is not an extra navigation probe or reservation.
+	# berries alone. It may still be fogged or unreachable: do not turn this
+	# storage policy into a second navigation probe.
 	var center: Vector2i = colony.call("building_interact_tile", storage)
 	for other_v in colony.call("storage_ids"):
 		var other: String = str(other_v)
@@ -2997,10 +2998,14 @@ func _haul_candidates(ids: Array) -> Array:
 		if not bool(colony.call("is_complete", storage)) \
 				or not bool(colony.call("is_storage_building", storage)):
 			continue
+		var storage_free: int = colony.call("storage_remaining", storage)
+		if storage_free <= 0:
+			continue
 		var interact: Vector2i = colony.call("building_interact_tile", storage)
 		for item_v in (colony.call("storage_accepted_items", storage) as Array):
 			var item: String = str(item_v)
-			if _automatic_storage_space(storage, item) <= 0:
+			if storage_free == 1 and item == FoodConfigScript.FOOD_ITEM_ID \
+					and _automatic_storage_space(storage, item) <= 0:
 				continue
 			for id_v in ids:
 				var carrier: String = str(id_v)
@@ -8050,7 +8055,8 @@ func _apply_storage_deposit_cycle(colonist: Node, building_id: String,
 		_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")))
 		return
 	var take: int = int(gate.get("accepted", 0))
-	if str(colonist.get("work_source")) == "auto" and item == FoodConfigScript.FOOD_ITEM_ID:
+	if str(colonist.get("work_source")) == "auto" and item == FoodConfigScript.FOOD_ITEM_ID \
+			and take == int(colony.call("storage_remaining", building_id)):
 		take = mini(take, _automatic_storage_space(building_id, item))
 		if take <= 0:
 			_fail_work_target(colonist, "pantry space kept for a cooked meal", false)

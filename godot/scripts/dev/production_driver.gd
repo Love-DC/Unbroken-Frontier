@@ -1230,6 +1230,21 @@ func _run_role_stock() -> void:
 		bool(ground.get("ok", false))
 		and int(_controller.call("_automatic_storage_space", bin, berries)) == 0
 		and int((colony.call("can_accept_storage", bin, berries, 1) as Dictionary).get("accepted", 0)) == 1)
+	# Give the existing hauler a two-berry load while two real spaces are free.
+	# The cook's hauling is off only for this probe so the seeded meal waits.
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 0)
+	var removed_extra: Dictionary = colony.call("remove_storage", bin, berries, 1)
+	var held_extra: Dictionary = colony.call("add_cargo", CARRIER, berries, 1)
+	var two_space := bool(removed_extra.get("ok", false)) and bool(held_extra.get("ok", false)) \
+		and int(colony.call("storage_remaining", bin)) == 2 \
+		and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 2
+	var delivered_part := await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", bin, berries)) == cap - 1 \
+			and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 1, 300)
+	_check("role_stock_automatic_bulk_deposit_uses_extra_space_but_leaves_one",
+		two_space and delivered_part and int(colony.call("storage_remaining", bin)) == 1
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 0
+		and int(_totals(berries).total) == cap and int(_totals(meal).total) == 1)
 	var alternative := _place_finished(BuildingTypesScript.TYPE_WOOD_FOOD_BIN, STORAGE_ORIGINS)
 	_check("role_stock_another_food_bin_releases_the_automatic_slot", not alternative.is_empty()
 		and int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
