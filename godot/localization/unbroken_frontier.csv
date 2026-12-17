@@ -588,3 +588,7 @@ Click to change job,Click to change job,点击切换工种,點擊切換工種,Cl
 Only this colonist: copy and assign,Only this colonist: copy and assign,仅此居民：复制并分配身份,僅此居民：複製並分配身分,Ce colon seulement : copier et attribuer
 Batch timber hauling,Batch timber hauling,顺路捎原木,順路捎原木,Transport groupé de bois
 An automatic wood-store trip can pick up one more nearby log pile.,An automatic wood-store trip can pick up one more nearby log pile.,自动搬运原木到木材仓时可顺路多捎一堆。,自動搬運原木到木材倉時可順路多捎一堆。,Le transport automatique vers un dépôt peut prendre un tas de bois supplémentaire à proximité.
+Two-meal reserve,Two-meal reserve,维持两份熟食,維持兩份熟食,Réserve de deux repas
+Reserve paused,Reserve paused,熟食储备已暂停,熟食儲備已暫停,Réserve suspendue
+Reserve target met: %d meals,Reserve target met: %d meals,已达到 %d 份熟食目标,已達到 %d 份熟食目標,Objectif atteint : %d repas
+Counted meals: %d/%d,Counted meals: %d/%d,已计入熟食：%d/%d,已計入熟食：%d/%d,Repas comptés : %d/%d
