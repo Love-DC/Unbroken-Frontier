@@ -282,6 +282,7 @@ No recipe or building uses copper ore in this world.,No recipe or building uses 
 %s   %d left,%s   %d left,%s   剩余 %d,%s   剩餘 %d,%s   %d restants
 Mine,Mine,采矿,採礦,Extraire
 Pick up,Pick up,拾取,拾取,Ramasser
+Pickup order changed. Open the menu again.,Pickup order changed. Open the menu again.,拾取指令已变化。请重新打开菜单。,拾取指令已變化。請重新開啟選單。,L’ordre de ramassage a changé. Rouvrez le menu.
 Start next research,Start next research,开始下一项研究,開始下一項研究,Lancer la recherche suivante
 Start research: %s,Start research: %s,开始研究：%s,開始研究：%s,Lancer la recherche : %s
 Research options changed. Open the menu again.,Research options changed. Open the menu again.,可选研究已变化。请重新打开菜单。,可選研究已變化。請重新開啟選單。,Les recherches disponibles ont changé. Rouvrez le menu.
