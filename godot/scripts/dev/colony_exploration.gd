@@ -101,6 +101,14 @@ var _colonists: Array = []
 ## the colonist that receives direct orders; `_inspect_target` is only what the
 ## player is looking at and never changes world state.
 var _selected: Object = null
+var _world_selected_ids: Array[String] = []
+const WORLD_SELECTION_DRAG_PX: float = 8.0
+var _world_selection_pending := false
+var _world_selection_generation := 0
+var _world_selection_start := Vector2.ZERO
+var _world_selection_additive := false
+var _world_selection_crossed_threshold := false
+var _world_selection_box: Panel = null
 var _inspect_target: Dictionary = {}
 var _context_target: Dictionary = {}
 var _hud: Object = null
@@ -404,6 +412,7 @@ func _ready() -> void:
 		if colonist.has_signal("work_cycle_finished"):
 			colonist.work_cycle_finished.connect(_on_work_cycle_finished)
 
+	_make_world_selection_box()
 	if not _colonists.is_empty():
 		select_colonist(0)
 
@@ -743,6 +752,8 @@ func start_new_world(slot: String) -> bool:
 
 
 func _process(delta: float) -> void:
+	if _world_selection_pending and (_world_map_open() or (architect != null and bool(architect.call("active")))):
+		_cancel_world_selection_gesture()
 	_underground_view.set_colony(colony)
 	_sync_navigation_bindings()
 	_advance_toast(delta)
@@ -1100,6 +1111,8 @@ func _set_colonist_dead(colonist_id: String) -> void:
 	_release_auto_by_id(colonist_id, "")
 	_release_manual(colonist_id)
 	_note(colonist_id, "dead")
+	if _world_selected_ids.has(colonist_id):
+		_set_world_selection(_world_selected_ids, selected_colonist_id())
 
 
 func _colonist_by_id(colonist_id: String) -> Object:
@@ -1157,6 +1170,12 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	_cancel_world_selection_gesture()
+	var previous_primary := selected_colonist_id()
+	var initial: Array[String] = []
+	if not previous_primary.is_empty():
+		initial.append(previous_primary)
+	_set_world_selection(initial, previous_primary)
 	release_combat_orders()
 	for actor in _colonists:
 		if str(actor.get("work_kind")) == "attack":
@@ -4479,22 +4498,40 @@ func _input(event: InputEvent) -> void:
 	var blocked_after_restore_failure := _actor_location_restore_failed and not get_tree().paused \
 		and not (event.is_action("load_world") or event.is_action("ui_cancel"))
 	if _actor_location_plan != null or blocked_after_restore_failure:
+		_cancel_world_selection_gesture()
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion:
 		_pointer_screen = (event as InputEventMouseMotion).position
 		_pointer_seen = true
 	elif event is InputEventMouseButton:
-		_pointer_screen = (event as InputEventMouseButton).position
+		var pointer := event as InputEventMouseButton
+		_pointer_screen = pointer.position
 		_pointer_seen = true
+		if _world_selection_pending:
+			if not pointer.pressed and pointer.button_index == MOUSE_BUTTON_LEFT:
+				# GUI runs before _unhandled_input. If it takes this release,
+				# cancel instead of finishing against the world under a widget.
+				_cancel_world_selection_release.call_deferred(_world_selection_generation)
+			elif pointer.pressed and pointer.button_index != MOUSE_BUTTON_LEFT:
+				_cancel_world_selection_gesture()
+	elif event is InputEventKey and _world_selection_pending:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo and key.keycode not in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
+			var cancel_only := key.keycode == KEY_ESCAPE and _world_selection_crossed_threshold
+			_cancel_world_selection_gesture()
+			if cancel_only:
+				get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _world_map_open():
+		_cancel_world_selection_gesture()
 		_camera_dragging = false
 		get_viewport().set_input_as_handled()
 		return
 	if _berry_overlay.handle_event(event):
+		_cancel_world_selection_gesture()
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
@@ -4586,6 +4623,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				show_toast(tr("Blueprints placed: %d; skipped: %d") % [int(batch.get("placed", 0)), int(batch.get("skipped", 0))])
 				return
 		if not mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_LEFT and _world_selection_pending:
+				if (architect != null and bool(architect.call("active"))) or _world_pointer_blocks_selection(mb.position):
+					_cancel_world_selection_gesture()
+				else:
+					_finish_world_selection_gesture(mb.position)
+				get_viewport().set_input_as_handled()
 			return
 		# Placing owns both buttons: left places the blueprint the preview shows,
 		# right backs out to the menu. Neither may fall through to colonist
@@ -4607,9 +4650,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		# the pixel it was delivered at, which also keeps synthetic events in tests
 		# equivalent to real ones.
 		if mb.button_index == MOUSE_BUTTON_LEFT:
-			inspect_at_screen(mb.position)
+			if not _camera_dragging and (architect == null or not bool(architect.call("active"))):
+				_begin_world_selection_gesture(mb.position, mb.shift_pressed)
+			else:
+				inspect_at_screen(mb.position)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			_right_click_at_screen(mb.position)
+		return
+	if event is InputEventMouseMotion and _world_selection_pending:
+		var drag := event as InputEventMouseMotion
+		if (drag.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			_cancel_world_selection_gesture()
+		else:
+			_draw_world_selection_gesture(drag.position)
 		return
 	if event is InputEventMouseMotion and _camera_dragging and _camera != null:
 		# `relative` is in screen pixels; divide by the zoom scale to get world
@@ -4731,6 +4784,86 @@ func command_selected_move(world_pos: Vector2) -> bool:
 		_combat_orders.erase(str((_selected as Object).get("stable_id")))
 		_record_player_action("move")
 	return moved
+
+
+## MVP group movement: choose bounded, visible formation cells near the click.
+## Use stable scene order and only consume a slot after a real path succeeds.
+## An actor that has no eligible destination keeps its existing order.
+func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
+	var requested: Dictionary = {}
+	for value in ids:
+		var id := str(value)
+		if not id.is_empty():
+			requested[id] = true
+	var assigned: Dictionary = {}
+	var result := {"requested": requested.size(), "destinations": assigned}
+	if colony == null or requested.size() < 2 or _outside_world(ground_tile) \
+			or tile_state(ground_tile) != ExplorationScript.VISIBLE \
+			or not is_tile_walkable(ground_tile):
+		return result
+	var occupants: Dictionary = {}
+	var unavailable: Dictionary = {}
+	for other in _colonists:
+		if not is_instance_valid(other):
+			continue
+		var id := str(other.get("stable_id"))
+		if not bool(colony.call("is_alive", id)):
+			continue
+		var other_tile: Vector2i = other.call("world_tile")
+		if occupants.has(other_tile):
+			unavailable[other_tile] = true
+		occupants[other_tile] = id
+		if not requested.has(id) and bool(other.get("has_move_target")):
+			unavailable[other.get("path_goal_tile")] = true
+	# This action runs in the mouse event. A bounded budget shared across all
+	# actors keeps a blocked group from running six searches for each actor.
+	var remaining_probes := 16
+	var offsets: Array[Vector2i] = [
+		Vector2i.ZERO, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT,
+		Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1),
+		Vector2i(0, -2), Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0)]
+	var slots: Array[Vector2i] = []
+	for offset in offsets:
+		var cell := ground_tile + offset
+		if not _outside_world(cell) and not unavailable.has(cell) \
+				and tile_state(cell) == ExplorationScript.VISIBLE and is_tile_walkable(cell):
+			slots.append(cell)
+	for actor in _colonists:
+		if slots.is_empty() or remaining_probes == 0:
+			break
+		if not is_instance_valid(actor) or bool(actor.get("incapacitated")):
+			continue
+		var id := str(actor.get("stable_id"))
+		if not requested.has(id) or not bool(colony.call("is_alive", id)):
+			continue
+		var from: Vector2i = actor.call("world_tile")
+		# A colonist already in the formation keeps that place and its current
+		# task. Do not treat a same-cell path as an issued movement order.
+		if slots.has(from):
+			slots.erase(from)
+			continue
+		var probes := 0
+		for cell in slots:
+			if occupants.has(cell) and occupants[cell] != id:
+				continue
+			probes += 1
+			remaining_probes -= 1
+			var route: Dictionary = find_path(from, cell, MOVE_PATH_BUDGET)
+			var path: Array = route.get("path", [])
+			if bool(route.get("ok", false)) and not path.is_empty() \
+					and bool(actor.call("command_path", path,
+						ExplorationScript.tile_center_world(cell), cell, MOVE_PATH_BUDGET)):
+				_detach_auto(actor, "manual move")
+				_release_manual(id)
+				_combat_orders.erase(id)
+				assigned[id] = cell
+				slots.erase(cell)
+				break
+			if probes >= 6 or remaining_probes == 0:
+				break
+	if not assigned.is_empty():
+		_record_player_action("move")
+	return result
 
 
 ## --- MVP-02B: surface ore commands -----------------------------------------
@@ -5203,8 +5336,11 @@ func _ground_item_counts(tile: Vector2i, wanted: Array) -> Array:
 ## Left click: set the inspect target. Only clicking a colonist also changes the
 ## command actor; inspecting a building, pile or tile leaves that actor alone.
 func inspect_at_screen(screen_pos: Vector2) -> Dictionary:
-	var hit: Dictionary = world_hit_at_screen(screen_pos)
-	if str(hit.get("kind", "")) == "colonist" and int(hit.get("index", -1)) >= 0:
+	return _apply_world_inspection(world_hit_at_screen(screen_pos), true)
+
+
+func _apply_world_inspection(hit: Dictionary, choose_actor: bool) -> Dictionary:
+	if choose_actor and str(hit.get("kind", "")) == "colonist" and int(hit.get("index", -1)) >= 0:
 		select_colonist(int(hit["index"]))
 	hit["actor_id"] = selected_colonist_id()
 	# Store identity only. inspect_target() rebuilds the live projection from
@@ -5353,6 +5489,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					actions.append({"id": "retrieve",
 						"label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(item),
 						"building_id": building_id, "retrieve_item": item})
+					var plank := ItemTypesScript.ID_WOOD_PLANK
+					if item == ItemTypesScript.ID_WOOD_LOG and _is_builtin_wood_storage(building) \
+							and int(colony.call("storage_total", building_id, plank)) > 0:
+						actions.append({"id": "retrieve_plank",
+							"label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(plank),
+							"building_id": building_id, "retrieve_item": plank})
 		# A new batch replaces the old target, retaining work already done. Labels are
 		# translation keys, so a localized build reads them from the CSV.
 		if building_id != "" and colony != null \
@@ -5396,7 +5538,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			else:
 				notes.append("That workshop is not finished yet")
 		if building_id != "":
-			var delivery := _blueprint_hand_delivery(building_id, actor_id)
+			var delivery := _blueprint_hand_delivery(building_id, actor_id) if selected_colonist_ids().size() == 1 else {}
 			if not delivery.is_empty():
 				delivery["id"] = "deliver_blueprint"
 				delivery["label"] = tr("Deliver %d × %s") % [delivery.count, PlayerTextScript.item_name(delivery.item)]
@@ -5442,6 +5584,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) == "retrieve_plank":
+			_context_target["offered_retrieve_plank_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("pantry_"):
 			_context_target["offered_pantry"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
@@ -5473,7 +5617,19 @@ func _right_click_at_screen(screen_pos: Vector2) -> void:
 	# order, because its content is not known to the colony.
 	if str(target.get("kind", "")) == "tile" and bool(target.get("visible", false)) \
 			and bool(target.get("walkable", false)) and (payload.get("actions", []) as Array).is_empty():
-		command_selected_move(screen_to_world(screen_pos))
+		var group: Array = []
+		# Selection is supplied by the independent, additive selection UI.
+		if has_method("selected_colonist_ids"):
+			group = call("selected_colonist_ids")
+		if group.size() > 1:
+			var moves := command_formation_move(group, target.get("tile", Vector2i.ZERO))
+			var count: int = (moves["destinations"] as Dictionary).size()
+			if count == 0:
+				show_toast(tr("There is no route to that target"))
+			else:
+				show_toast(tr("Move orders: %d of %d colonists") % [count, int(moves["requested"])])
+		else:
+			command_selected_move(screen_to_world(screen_pos))
 		return
 	if _hud != null and _hud.has_method("open_context_menu"):
 		_hud.call("open_context_menu", payload, screen_pos)
@@ -5485,6 +5641,14 @@ func _right_click_at_screen(screen_pos: Vector2) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "retrieve_plank":
+		return _execute_wood_plank_retrieval()
+	if action_id == "retrieve":
+		var storage := str(_context_target.get("offered_retrieve_building", ""))
+		if not storage.is_empty() and (colony == null \
+				or not _building_visible(colony.call("get_building", storage) as Dictionary)):
+			_context_target = {}
+			return {"ok": false, "error": "Not currently visible"}
 	var production_click := action_id.begins_with("production_")
 	var offered_building := str(_context_target.get("offered_production_building", ""))
 	# The open menu stores a snapshot. Recheck the original workshop before
@@ -5556,7 +5720,7 @@ func execute_context_action(action_id: String) -> Dictionary:
 					or building_id != str(_context_target.get("offered_retrieve_building", "")):
 				error = tr("Storage contents changed. Open the menu again.")
 			else:
-				var result: Dictionary = command_retrieve_from_storage(building_id, RETRIEVE_UNITS)
+				var result: Dictionary = command_retrieve_from_storage(building_id, RETRIEVE_UNITS, item)
 				ok = bool(result.get("ok", false))
 				error = str(result.get("error", ""))
 		"research":
@@ -6574,14 +6738,153 @@ func colonist_ids() -> Array:
 	return out
 
 
+## Read-only group selection. Runtime-only and ordered by the scene, not
+## the order in which the mouse crossed the actors.
+func selected_colonist_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for actor: Object in _colonists:
+		if _can_world_select(actor):
+			var id := str(actor.get("stable_id"))
+			if _world_selected_ids.has(id):
+				ids.append(id)
+	return ids
+
+
+func _can_world_select(actor: Object) -> bool:
+	return is_instance_valid(actor) and (colony == null
+		or bool(colony.call("is_alive", str(actor.get("stable_id")))))
+
+
 func select_colonist(index: int) -> void:
-	if index < 0 or index >= _colonists.size():
+	if index < 0 or index >= _colonists.size() or not _can_world_select(_colonists[index]):
 		return
-	if _selected != null:
-		(_selected as Object).call("set_selected", false)
-	_selected = _colonists[index]
-	(_selected as Object).call("set_selected", true)
+	var id := str(_colonists[index].get("stable_id"))
+	_set_world_selection([id], id)
 	_record_player_action("select")
+
+
+func _set_world_selection(ids: Array[String], primary_id: String) -> void:
+	var accepted: Array[String] = []
+	var first: Object = null
+	var primary: Object = null
+	for actor: Object in _colonists:
+		if not is_instance_valid(actor):
+			continue
+		var id := str(actor.get("stable_id"))
+		var selected := _can_world_select(actor) and ids.has(id)
+		actor.call("set_selected", selected)
+		if selected:
+			accepted.append(id)
+			if first == null:
+				first = actor
+			if id == primary_id:
+				primary = actor
+	_world_selected_ids = accepted
+	_selected = primary if primary != null else first
+
+
+func _make_world_selection_box() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "WorldSelectionLayer"
+	layer.layer = 9 # Below management controls; never intercept the pointer.
+	add_child(layer)
+	_world_selection_box = Panel.new()
+	_world_selection_box.name = "WorldSelectionBox"
+	_world_selection_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.30, 0.85, 0.66, 0.13)
+	style.border_color = Color(0.48, 1.0, 0.78, 0.94)
+	style.set_border_width_all(1)
+	_world_selection_box.add_theme_stylebox_override("panel", style)
+	layer.add_child(_world_selection_box)
+	_world_selection_box.hide()
+	get_window().focus_exited.connect(_cancel_world_selection_gesture)
+	get_window().mouse_exited.connect(_cancel_world_selection_gesture)
+
+
+func _begin_world_selection_gesture(pos: Vector2, additive: bool) -> void:
+	_world_selection_generation += 1
+	_world_selection_pending = true
+	_world_selection_start = pos
+	_world_selection_additive = additive
+	_world_selection_crossed_threshold = false
+	_world_selection_box.hide()
+
+
+func _draw_world_selection_gesture(pos: Vector2) -> void:
+	if _world_selection_start.distance_squared_to(pos) < WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
+		_world_selection_box.hide()
+		return
+	_world_selection_crossed_threshold = true
+	var rect := Rect2(_world_selection_start, pos - _world_selection_start).abs()
+	_world_selection_box.position = rect.position
+	_world_selection_box.size = rect.size
+	_world_selection_box.show()
+
+
+func _cancel_world_selection_gesture() -> void:
+	_world_selection_pending = false
+	_world_selection_crossed_threshold = false
+	if is_instance_valid(_world_selection_box):
+		_world_selection_box.hide()
+
+
+func _cancel_world_selection_release(generation: int) -> void:
+	if _world_selection_generation == generation and _world_selection_pending:
+		_cancel_world_selection_gesture()
+
+
+func _world_pointer_blocks_selection(pos: Vector2) -> bool:
+	# An interactive control may let through a release when it didn't
+	# receive the original press. Check the real hovered mouse owner too.
+	var control := get_viewport().gui_get_hovered_control()
+	while is_instance_valid(control):
+		if control.mouse_filter == Control.MOUSE_FILTER_STOP and control.get_global_rect().has_point(pos):
+			return true
+		control = control.get_parent_control()
+	return false
+
+
+func _finish_world_selection_gesture(pos: Vector2) -> void:
+	var was_dragging := _world_selection_crossed_threshold
+	_cancel_world_selection_gesture()
+	if _world_selection_start.distance_squared_to(pos) < WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
+		if was_dragging: # A drag back to its starting point is not a click.
+			return
+		if not _world_selection_additive:
+			inspect_at_screen(pos)
+			return
+		var hit := world_hit_at_screen(pos)
+		var index := int(hit.get("index", -1))
+		if hit.get("kind", "") == "colonist" and index >= 0 and _can_world_select(_colonists[index]):
+			var id := str(_colonists[index].get("stable_id"))
+			var next := selected_colonist_ids()
+			if next.has(id):
+				next.erase(id)
+				_set_world_selection(next, selected_colonist_id())
+			else:
+				next.append(id)
+				_set_world_selection(next, id)
+			if not next.is_empty():
+				_record_player_action("select")
+			show_toast(tr("%d selected") % next.size())
+		_apply_world_inspection(hit, false)
+		return
+	var rect := Rect2(_world_selection_start, pos - _world_selection_start).abs()
+	var next: Array[String] = []
+	if _world_selection_additive:
+		next = selected_colonist_ids()
+	var canvas := get_viewport().get_canvas_transform()
+	for actor: Node2D in _colonists:
+		if _can_world_select(actor) and tile_state(actor.call("world_tile")) == ExplorationScript.VISIBLE \
+				and rect.has_point(canvas * actor.global_position):
+			var id := str(actor.get("stable_id"))
+			if not next.has(id):
+				next.append(id)
+	_set_world_selection(next, selected_colonist_id())
+	if not next.is_empty():
+		_record_player_action("select")
+	show_toast(tr("%d selected") % next.size())
 
 
 func get_fog_stats() -> Dictionary:
@@ -7692,6 +7995,7 @@ func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
 	var actor_id := selected_colonist_id()
 	var site := str(order.get("building_id", ""))
 	if actor == null or bool(actor.get("incapacitated")) or scheduler == null \
+			or selected_colonist_ids().size() != 1 \
 			or str(order.get("actor_id", "")) != actor_id \
 			or _blueprint_hand_delivery(site, actor_id).is_empty():
 		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
@@ -7767,6 +8071,28 @@ func command_selected_drop() -> Dictionary:
 
 
 ## The named menu option and the command use the same existing stock order.
+func _is_builtin_wood_storage(record: Dictionary) -> bool:
+	return record.get("type", "") in [BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE]
+
+
+## A menu may outlive its original stock or the selected colonist. Its
+## alternate is always the same item even if wood has since run out.
+func _execute_wood_plank_retrieval() -> Dictionary:
+	var building_id := str(_context_target.get("offered_retrieve_plank_building", ""))
+	var actor_id := str(_context_target.get("actor_id", ""))
+	_context_target = {}
+	if colony == null or building_id.is_empty() or actor_id.is_empty() or actor_id != selected_colonist_id():
+		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if not _is_builtin_wood_storage(record) or not _building_visible(record):
+		return {"ok": false, "error": "Not currently visible"}
+	var plank := ItemTypesScript.ID_WOOD_PLANK
+	if int(colony.call("storage_total", building_id, plank)) < RETRIEVE_UNITS:
+		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
+	var result := command_retrieve_from_storage(building_id, RETRIEVE_UNITS, plank)
+	return {"ok": bool(result.get("ok", false)), "error": str(result.get("error", ""))}
+
+
 func _first_retrievable_item(building_id: String) -> String:
 	for candidate_v in (colony.call("storage_accepted_items", building_id) as Array):
 		var candidate := str(candidate_v)
@@ -7779,7 +8105,7 @@ func _first_retrievable_item(building_id: String) -> String:
 ## storage building, takes one accepted unit into its existing cargo ledger,
 ## then walks to a legal ground tile and drops it. No stock is moved by this
 ## command itself: only the two work-cycle commits below change ownership.
-func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UNITS) -> Dictionary:
+func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UNITS, exact_item: String = "") -> Dictionary:
 	if _selected == null:
 		return {"ok": false, "error": "no colonist selected"}
 	if colony == null:
@@ -7796,7 +8122,7 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 	var colonist_id: String = str(colonist.get("stable_id"))
 	if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
 		return {"ok": false, "error": "colonist is already carrying items"}
-	var item := _first_retrievable_item(building_id)
+	var item := _first_retrievable_item(building_id) if exact_item.is_empty() else exact_item
 	if item.is_empty():
 		return {"ok": false, "error": "storage has no accepted items"}
 	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, count)

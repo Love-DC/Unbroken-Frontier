@@ -43,7 +43,7 @@ class DeliveryDriver extends "res://scripts/dev/production_driver.gd":
 			if not checks[key].get("ok", false):
 				print("FAIL ", key)
 		print("UF_BUILD_DELIVERY phase=%s passed=%d total=%d" % ["cold" if cold else "play", _passed_count(), checks.size()])
-		get_tree().quit(0 if _all_checks_ok() and checks.size() == (2 if cold else 10) else 1)
+		get_tree().quit(0 if _all_checks_ok() and checks.size() == (2 if cold else 11) else 1)
 
 	func log_near(origin: Vector2i) -> Vector2i:
 		for y in range(-9, 10):
@@ -135,6 +135,27 @@ class DeliveryDriver extends "res://scripts/dev/production_driver.gd":
 		_check("visible blueprint menu offers direct hand delivery", offered and required > 0 and before > required)
 		if not offered:
 			return
+		# Change through the real world-selection gesture while the old delivery
+		# action is offered. Primary remains the original, loaded carrier.
+		_controller.call("debug_move_colonist_keep_work", 1, ExplorationScript.tile_center_world(near + Vector2i(2, 2)))
+		(_controller.get("fog") as Object).call("refresh_visible")
+		var peer: Node2D = _controller.get_node("Colonists").get_child(1)
+		var canvas: Transform2D = _controller.get_viewport().get_canvas_transform()
+		var a: Vector2 = canvas * (actor as Node2D).global_position
+		var b: Vector2 = canvas * peer.global_position
+		var top := a.min(b) - Vector2(12, 12)
+		var end := a.max(b) + Vector2(12, 12)
+		_controller.call("_begin_world_selection_gesture", top, false)
+		_controller.call("_draw_world_selection_gesture", end)
+		_controller.call("_finish_world_selection_gesture", end)
+		var refused_group: Dictionary = _controller.call("execute_context_action", ACTION)
+		var group_menu := await at_menu(door)
+		_check("a two-person marquee keeps primary but hides and refuses hand delivery without disturbing normal blueprint menu", \
+			(_controller.call("selected_colonist_ids") as Array).size() == 2 and _controller.call("selected_colonist_id") == CARRIER \
+			and not refused_group.get("ok", false) and not _has_action(group_menu, ACTION) and _has_action(group_menu, "demolish") \
+			and delivered(door) == 0 and int(colony.call("carried_count", CARRIER)) == before and str(peer.get("work_kind")) != "haul")
+		_controller.call("select_colonist", 0)
+		await at_menu(door)
 		_controller.call("select_colonist", 1)
 		var stale: Dictionary = _controller.call("execute_context_action", ACTION)
 		_check("stale choice after actor switch delivers nothing", not stale.get("ok", false) and delivered(door) == 0 and int(colony.call("carried_count", CARRIER)) == before)
