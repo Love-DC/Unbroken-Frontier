@@ -7535,13 +7535,15 @@ func command_set_production(building_id: String, enabled: bool, limit: int = -1)
 	return {"ok": true, "enabled": enabled, "error": ""}
 
 
-## Quick ordering is only for an idle kitchen. Existing timed or continuous
-## orders (including a paused batch) keep their existing controls.
+## Offer an explicit one-meal order only when no work was already credited.
+## An untouched stove and a zero-progress stopped continuous order share the
+## same ledger state; either can start a new order after an explicit click.
 func _can_start_inspected_meal(building_id: String) -> bool:
 	return colony != null and bool(colony.call("is_complete", building_id)) \
 			and str(colony.call("production_recipe_of", building_id)) == RecipeTypesScript.RECIPE_BERRY_MEAL \
 			and not production_order_enabled(building_id) \
-			and int(colony.call("production_remaining", building_id)) == 0
+			and int(colony.call("production_remaining", building_id)) == 0 \
+			and float(colony.call("production_progress", building_id)) == 0.0
 
 
 ## The HUD draws a snapshot. Re-check both identity and visibility before
