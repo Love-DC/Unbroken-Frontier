@@ -38,6 +38,15 @@ const BUILDING_NAMES: Dictionary = {
 	"reinforced_storehouse": "Reinforced Storehouse",
 }
 const Items := preload("res://scripts/world/item_types.gd")
+const OreKinds := preload("res://scripts/world/surface_ore.gd")
+const Recipes := preload("res://scripts/world/recipe_types.gd")
+const Buildings := preload("res://scripts/world/building_types.gd")
+const WorldContent := preload("res://scripts/rules/active_content.gd")
+
+static var _copper_recipes: Array
+static var _copper_buildings: Array
+static var _copper_has_use := false
+static var _copper_catalog_checked := false
 ## The five ordinary work categories, in the order the identity editor cycles
 ## them with J. Only these take priorities: eating, resting and health are needs,
 ## not jobs (SDD-01 §3.5).
@@ -672,6 +681,27 @@ static func _recovery_hint(target: Dictionary) -> String:
 	return _t("Rest and food needs for recovery are met.")
 
 
+## Inspect refreshes repeatedly. Recompute only when the active world swaps its
+## content catalog. Locked but registered buildings/recipes do count as uses.
+static func _copper_ore_has_use() -> bool:
+	if (_copper_catalog_checked and is_same(_copper_recipes, WorldContent.recipes)
+			and is_same(_copper_buildings, WorldContent.buildings)):
+		return _copper_has_use
+	_copper_catalog_checked = true
+	_copper_recipes = WorldContent.recipes
+	_copper_buildings = WorldContent.buildings
+	_copper_has_use = false
+	for recipe_id: String in Recipes.all_ids():
+		if Recipes.input_of(recipe_id).has(Items.ID_COPPER_ORE):
+			_copper_has_use = true
+			return true
+	for building_id: String in Buildings.placeable_types():
+		if Buildings.build_materials(building_id).has(Items.ID_COPPER_ORE):
+			_copper_has_use = true
+			return true
+	return false
+
+
 static func inspection_lines(target: Dictionary) -> String:
 	var kind: String = str(target.get("kind", "tile"))
 	var tile: Vector2i = target.get("tile", Vector2i.ZERO)
@@ -743,11 +773,20 @@ static func inspection_lines(target: Dictionary) -> String:
 				lines.append(_t("Blueprint"))
 				lines.append(site_detail(row))
 		"item":
-			lines.append(ground_line(target.get("items", []) as Array))
+			var items: Array = target.get("items", [])
+			lines.append(ground_line(items))
+			for item: Dictionary in items:
+				if item.get("item_type_id") == Items.ID_COPPER_ORE and int(item.get("count", 0)) > 0:
+					if not _copper_ore_has_use():
+						lines.append(_t("No recipe or building uses copper ore in this world."))
+					break
 		"ore":
-			var ore_name: String = _t("Copper vein") if int(target.get("ore_id", 0)) == 2 \
-				else _t("Iron vein")
-			lines.append(_t("%s   %d left") % [ore_name, int(target.get("remaining", 0))])
+			var copper := int(target.get("ore_id", 0)) == OreKinds.ORE_COPPER
+			var remaining := int(target.get("remaining", 0))
+			var ore_name := _t("Copper vein") if copper else _t("Iron vein")
+			lines.append(_t("%s   %d left") % [ore_name, remaining])
+			if copper and remaining > 0 and not _copper_ore_has_use():
+				lines.append(_t("No recipe or building uses copper ore in this world."))
 		"tree":
 			lines.append(_t("Tree   growth %d") % int(target.get("growth", 0)))
 		"plant":

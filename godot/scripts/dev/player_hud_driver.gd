@@ -22,6 +22,7 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+const ActiveContentScript = preload("res://scripts/rules/active_content.gd")
 const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
 
 const SLOT: String = "mvp03c_hud"
@@ -91,6 +92,7 @@ func _run_full() -> void:
 				str(DisplayServer.screen_get_size()), str(DisplayServer.window_get_size())])
 	_run_scene_checks()
 	_run_wording_checks()
+	_run_copper_inspection_checks()
 	_run_food_inspection_checks()
 	await _run_hud_checks()
 	await _run_storage_food_world_check()
@@ -302,6 +304,41 @@ func _run_wording_checks() -> void:
 		PlayerTextScript.ground_line([{"item_type_id": "wood.log", "count": 0}]) == ""
 		and PlayerTextScript.ground_line([]) == "",
 		"no pile, no line")
+
+
+## Exercise the inspector card across the same content swaps used by new worlds.
+func _run_copper_inspection_checks() -> void:
+	const NOTE := "No recipe or building uses copper ore in this world."
+	var copper := {"kind": "ore", "visible": true, "ore_id": SurfaceOreScript.ORE_COPPER, "remaining": 3}
+	var iron := copper.merged({"ore_id": SurfaceOreScript.ORE_IRON}, true)
+	var fogged := copper.merged({"visible": false}, true)
+	var pile := {"kind": "item", "visible": true, "items": [{"item_type_id": ItemTypesScript.ID_COPPER_ORE, "count": 2}]}
+	var original_content := ActiveContentScript.swap({})
+	_check("copper_inspection_explains_no_use_in_base_world",
+		PlayerTextScript.inspection_lines(copper).contains(NOTE)
+		and PlayerTextScript.inspection_lines(pile).contains(NOTE), "visible copper vein and ground ore")
+	_check("copper_inspection_neither_leaks_fog_nor_changes_iron",
+		not PlayerTextScript.inspection_lines(fogged).contains(NOTE)
+		and not PlayerTextScript.inspection_lines(fogged).contains("Copper vein")
+		and not PlayerTextScript.inspection_lines(iron).contains(NOTE)
+		and not PlayerTextScript.inspection_lines(copper.merged({"remaining": 0}, true)).contains(NOTE),
+		"fogged or exhausted copper and visible iron")
+	# Only recipe inputs count; producing copper must not imply the player can use it.
+	ActiveContentScript.swap({"recipes": [{"id": "fixture.copper_output", "name": "Ore press",
+		"input": {"wood.log": 1}, "output": {"ore.copper": 1}, "seconds": 4.0}]})
+	_check("copper_output_does_not_count_as_a_use",
+		PlayerTextScript.inspection_lines(copper).contains(NOTE))
+	ActiveContentScript.swap({"recipes": [{"id": "fixture.copper_input", "name": "Copper press",
+		"input": {"ore.copper": 1}, "output": {"metal.iron": 1}, "seconds": 4.0}]})
+	_check("copper_consumer_in_active_mod_suppresses_no_use_note",
+		not PlayerTextScript.inspection_lines(copper).contains(NOTE)
+		and not PlayerTextScript.inspection_lines(pile).contains(NOTE))
+	ActiveContentScript.swap({})
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	_check("copper_note_refreshes_after_world_change_and_localizes",
+		PlayerTextScript.inspection_lines(copper).contains("当前世界没有使用铜矿石的配方或建筑。"))
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	ActiveContentScript.swap(original_content)
 
 
 ## Prove that real gameplay handlers follow the same InputMap bindings
