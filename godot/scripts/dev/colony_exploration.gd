@@ -1969,8 +1969,18 @@ func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, 
 			_berry_cursor[id] = start + i
 			break
 		var tile := targets[(start + i) % targets.size()]
+		# Known illegal standing cells should not consume the limited path
+		# probes. Keep the same restricted navigator for the remaining route.
+		var blocked: Dictionary = {}
+		for offset: Vector2i in APPROACH_ORDER:
+			var approach := tile + offset
+			var stand := restricted.check(approach)
+			if not bool(stand.get("available", false)) or not bool(stand.get("walkable", false)):
+				blocked[approach] = true
+		if blocked.size() == APPROACH_ORDER.size():
+			continue
 		var plan := _plan_adjacent(origin, tile, FoodConfigScript.FOOD_APPROACH_PROBES,
-			FoodConfigScript.FOOD_PATH_BUDGET, ctx)
+			FoodConfigScript.FOOD_PATH_BUDGET, ctx, blocked)
 		if plan.ok and (best.is_empty() or plan.cost < best.cost):
 			best = {"key": _berry_key(tile), "job": "emergency_forage", "tile": tile,
 				"cost": plan.cost, "plan": plan}
