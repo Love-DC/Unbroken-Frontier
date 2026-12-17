@@ -4,6 +4,9 @@ extends SceneTree
 ## Read-only disk witness/observations; no item, hunger, or actor state writes.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const Save := preload("res://scripts/world/world_save.gd")
+const Food := preload("res://scripts/world/food_config.gd")
+const CAPTURE_STOP_MARGIN: float = 0.7
+const CAPTURE_WAIT_MS: int = 240000
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const WITNESS := "user://first-meal-witness.json"
 const M := "food.meal"
@@ -33,7 +36,9 @@ func isolated_rendered_profile() -> bool:
 
 
 func run() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-first-meal-cold"]) \
+	var args := OS.get_cmdline_user_args()
+	var capture_wait := args == PackedStringArray(["--uf-first-meal-cold", "--uf-test-clock-wait"])
+	if (not capture_wait and args != PackedStringArray(["--uf-first-meal-cold"])) \
 			or not isolated_rendered_profile() or not FileAccess.file_exists(WITNESS):
 		print("UF_FIRST_MEAL_COLD_REFUSED")
 		quit(2)
@@ -86,23 +91,77 @@ func run() -> void:
 		hud.call("dismiss_guide")
 	var speed: Rect2 = hud.call("time_control_button_rect", "3x")
 	if not check(speed.has_area(), "visible normal 3x control"):
+		print("UF_FIRST_MEAL_COLD_DETAIL phase=speed_control_missing")
 		finish()
 		return
 	await _click(speed.get_center())
 	if not check(is_equal_approx(float(world.call("player_simulation_speed")), 3.0)
 			and not bool(world.call("is_simulation_paused")), "only normal 3x for observation"):
+		print("UF_FIRST_MEAL_COLD_DETAIL phase=speed_not_running")
 		finish()
 		return
-	if not check(await observe_meal(world, colony, bin, path, original), "a colonist eats a meal from the original pantry"):
+	if capture_wait and not check(await await_natural_hunger_window(world, colony, bin, path, original),
+			"test-only clock wait restores normal speed before hunger"):
+		print("UF_FIRST_MEAL_COLD_DETAIL phase=capture_guard_refused")
+		finish()
+		return
+	if not check(await observe_meal(world, colony, bin, path, original, 150000 if capture_wait else 120000),
+			"a colonist eats a meal from the original pantry"):
 		finish()
 		return
 	print("UF_FIRST_MEAL_COLD_EATEN")
 	finish()
 
-func observe_meal(world: Node, colony: Object, bin: String, path: String, original: String) -> bool:
+## Only the existing capture multiplier is changed. The live world still runs
+## the same clock/needs, hauling and work. No value in the save is replaced.
+func await_natural_hunger_window(world: Node, colony: Object, bin: String, path: String, original: String) -> bool:
+	if not is_equal_approx(float(world.get("simulation_scale")), 1.0) \
+			or not is_equal_approx(float(world.call("player_simulation_speed")), 3.0) \
+			or bool(world.call("is_simulation_paused")) or FileAccess.get_sha256(path) != original:
+		return false
 	var ids: Array = world.call("colonist_ids")
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := Time.get_ticks_msec() + CAPTURE_WAIT_MS
+	var minimum := _minimum_living_food(colony, ids)
+	if not is_finite(minimum) or int(colony.call("storage_total", bin, M)) <= 0:
+		return false
+	var stop := Food.SEEK_THRESHOLD + CAPTURE_STOP_MARGIN
+	# An already near-threshold real checkpoint needs no test acceleration.
+	if minimum <= stop:
+		print("UF_FIRST_MEAL_COLD_WAIT diagnostic=already_near_threshold")
+		return true
+	while minimum > stop and Time.get_ticks_msec() < deadline:
+		if int(colony.call("storage_total", bin, M)) <= 0 or not is_finite(minimum):
+			break
+		var gap := minimum - Food.SEEK_THRESHOLD
+		world.set("simulation_scale", 60.0 if gap > 7.0 else (12.0 if gap > 2.0 else 3.0))
+		await process_frame
+		minimum = _minimum_living_food(colony, ids)
+	world.set("simulation_scale", 1.0)
+	# Refuse an overshoot rather than let accelerated eating count.
+	var safe := is_finite(minimum) and minimum > Food.SEEK_THRESHOLD and minimum <= stop \
+			and is_equal_approx(float(world.get("simulation_scale")), 1.0) \
+			and is_equal_approx(float(world.call("player_simulation_speed")), 3.0) \
+			and not bool(world.call("is_simulation_paused")) \
+			and int(colony.call("storage_total", bin, M)) > 0 and FileAccess.get_sha256(path) == original
+	if safe:
+		print("UF_FIRST_MEAL_COLD_WAIT diagnostic=accelerated_to_threshold")
+	return safe
+
+
+func _minimum_living_food(colony: Object, ids: Array) -> float:
+	var minimum := INF
+	for id: String in ids:
+		if bool(colony.call("is_alive", id)):
+			minimum = minf(minimum, float(colony.call("food_value", id)))
+	return minimum
+
+
+func observe_meal(world: Node, colony: Object, bin: String, path: String, original: String, max_ms: int) -> bool:
+	var ids: Array = world.call("colonist_ids")
+	var deadline := Time.get_ticks_msec() + max_ms
 	var pending: Dictionary = {}
+	var saw_hunger := false
+	var saw_pantry_target := false
 	var pantry_tile: Vector2i = colony.call("building_interact_tile", bin)
 	while Time.get_ticks_msec() < deadline:
 		var at := float(world.call("simulation_time"))
@@ -111,8 +170,11 @@ func observe_meal(world: Node, colony: Object, bin: String, path: String, origin
 		for id: String in ids:
 			var food: Dictionary = world.call("food_state", id)
 			var target: Dictionary = food.get("target", {})
+			if bool(colony.call("is_alive", id)) and bool(food.get("seeking", false)):
+				saw_hunger = true
 			if food.get("work_kind", "") == "eat" and target.get("storage", "") == bin \
 					and target.get("food_item", "") == M and not target.get("carried", false) and stock > 0:
+				saw_pantry_target = true
 				pending[id] = float(food.food)
 		await process_frame
 		if pending.is_empty() or int(colony.call("storage_total", bin, M)) != stock - 1:
@@ -132,6 +194,12 @@ func observe_meal(world: Node, colony: Object, bin: String, path: String, origin
 			if notes.any(func(note: Dictionary) -> bool:
 					return note.get("text", "") == "meal eaten" and float(note.get("t", -1.0)) >= at):
 				return FileAccess.get_sha256(path) == original
+	var phase := "no_hunger_within_window"
+	if saw_pantry_target:
+		phase = "pantry_target_without_confirmed_consumption"
+	elif saw_hunger:
+		phase = "hungry_without_original_pantry_target"
+	print("UF_FIRST_MEAL_COLD_DETAIL phase=", phase)
 	return false
 
 func click_button(id: String) -> bool:
