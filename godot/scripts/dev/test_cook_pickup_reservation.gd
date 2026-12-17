@@ -33,7 +33,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await exercise()
 		var total := (_report["checks"] as Dictionary).size()
 		print("UF_COOK_RESERVED passed=%d total=%d" % [_passed_count(), total])
-		get_tree().quit(0 if _all_checks_ok() and total == 10 else 1)
+		get_tree().quit(0 if _all_checks_ok() and total == 11 else 1)
 
 	func row(stove: String) -> Dictionary:
 		var rows: Array = _controller.call("production_report", stove)
@@ -64,6 +64,9 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("empty pantry keeps ordinary lack-of-stock line", count > 0 and row(a).get("status") == "waiting for input"
 			and Text.waiting_input_text(row(a)).contains("库存 0"))
 		_check("single physical batch entered the pantry", colony.call("add_storage", bin, BERRY, count).get("accepted") == count)
+		_check("zero and negative ingredient requests have no allocatable stock",
+			_controller.call("_available_recipe_stock", BERRY, 0) == 0
+			and _controller.call("_available_recipe_stock", BERRY, -1) == 0)
 		_check("supplied without reservations still waits for worker", row(a).get("status") == "waiting for worker"
 			and row(b).get("status") == "waiting for worker")
 		var tile_bin: Vector2i = colony.call("building_origin", bin)

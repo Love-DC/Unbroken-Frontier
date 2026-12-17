@@ -7795,7 +7795,7 @@ func production_report(only_id: String = "") -> Array:
 				status = "waiting for worker"
 			else:
 				available = _available_recipe_stock(input_item, input_count)
-				status = "waiting for worker" if available >= input_count else "waiting for input"
+				status = "waiting for worker" if input_count > 0 and available >= input_count else "waiting for input"
 		out.append({
 			"id": workshop,
 			"type": type_id,
