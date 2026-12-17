@@ -1344,16 +1344,22 @@ func _bed_resting_ids() -> Array:
 	return ids
 
 
-func _try_walk_to_bed(actor: Object) -> bool:
-	var here: Vector2i = actor.call("world_tile")
-	var candidates: Array[Vector2i] = []
+func _occupied_bed_tiles(actor: Object) -> Dictionary:
 	var occupied: Dictionary = {}
 	for other in _colonists:
-		if other == actor or not bool(colony.call("is_alive", str(other.get("stable_id")))):
+		if other == actor or not is_instance_valid(other) \
+				or not bool(colony.call("is_alive", str(other.get("stable_id")))):
 			continue
 		occupied[other.call("world_tile")] = true
 		if str(other.get("work_source")) == "rest_travel" and bool(other.get("has_move_target")):
 			occupied[other.get("path_goal_tile")] = true
+	return occupied
+
+
+func _try_walk_to_bed(actor: Object) -> bool:
+	var here: Vector2i = actor.call("world_tile")
+	var candidates: Array[Vector2i] = []
+	var occupied := _occupied_bed_tiles(actor)
 	for bed_id in colony.call("buildings_of_type", BuildingTypesScript.TYPE_WOOD_BED):
 		if not bool(colony.call("is_complete", str(bed_id))):
 			continue
@@ -1408,6 +1414,56 @@ func _try_walk_to_bed(actor: Object) -> bool:
 			actor.set("work_source", "rest_travel")
 			return true
 	return false
+
+
+## Query before dropping any existing order; deliberate rest uses the same
+## destination reservation and arrival/recovery as automatic bed trips.
+func _selected_bed_plan(building_id: String) -> Dictionary:
+	if colony == null or not is_instance_valid(_selected) or building_id.is_empty():
+		return {}
+	var id := selected_colonist_id()
+	if not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
+			or bool(colony.call("should_end_rest", id)) or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
+			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
+		return {}
+	var bed: Dictionary = colony.call("get_building", building_id)
+	if bed.is_empty() or str(bed.get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED \
+			or not is_building_complete(building_id) or not _building_visible(bed):
+		return {}
+	var goal: Vector2i = colony.call("building_origin", building_id)
+	if tile_state(goal) != ExplorationScript.VISIBLE or _occupied_bed_tiles(_selected).has(goal):
+		return {}
+	var here: Vector2i = _selected.call("world_tile")
+	if here == goal:
+		return {"tile": goal, "path": []}
+	var path: Dictionary = _plan_direct(here, goal, MOVE_PATH_BUDGET)
+	if not bool(path.get("ok", false)) or (path.get("path", []) as Array).is_empty():
+		return {}
+	return {"tile": goal, "path": path["path"]}
+
+
+func _command_selected_rest_at_bed(building_id: String) -> bool:
+	var plan := _selected_bed_plan(building_id)
+	if plan.is_empty():
+		return false
+	var actor: Object = _selected
+	var id := selected_colonist_id()
+	var key := _auto_key_of(actor)
+	var goal: Vector2i = plan["tile"]
+	var path: Array = plan["path"]
+	if not path.is_empty():
+		if not bool(actor.call("command_path", path, ExplorationScript.tile_center_world(goal),
+				goal, MOVE_PATH_BUDGET)):
+			return false
+		actor.call("stop_rest")
+		actor.set("work_source", "rest_travel")
+	else:
+		actor.call("start_rest")
+	if key != "":
+		_release_auto_by_id(id, key)
+	_release_manual(id)
+	_note(id, "Going to bed" if not path.is_empty() else "")
+	return true
 
 
 ## Leave rest. Nothing is released because nothing was reserved: the ordinary
@@ -5193,6 +5249,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
+		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED \
+				and not _selected_bed_plan(building_id).is_empty():
+			actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
+				"building_id": building_id, "actor_id": actor_id})
 		if building_id != "" and BuildingTypesScript.can_switch_industrial_power(str(building.get("type", ""))) \
 				and is_building_complete(building_id):
 			var off := bool(building.get("power_disabled", false))
@@ -5308,7 +5368,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	_context_target = hit
 	var payload := context_actions_for_target(hit)
 	for action: Dictionary in (payload.get("actions", []) as Array):
-		if str(action.get("id", "")) == "research":
+		if str(action.get("id", "")) == "rest_at_bed":
+			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
+			_context_target["offered_bed"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) == "research":
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
@@ -5438,6 +5501,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 				ok = bool(colony.call("set_pantry_meals_only", id, action_id == "pantry_meals_only"))
 			if not ok:
 				error = "Storage options changed. Open the menu again."
+		"rest_at_bed":
+			var bed := str(chosen.get("building_id", ""))
+			ok = not bed.is_empty() and bed == str(_context_target.get("offered_bed", "")) \
+				and selected_colonist_id() == str(_context_target.get("offered_bed_actor", "")) \
+				and _command_selected_rest_at_bed(bed)
+			if not ok:
+				error = "Bed options changed. Open the menu again."
 		"industrial_power_on", "industrial_power_off":
 			var id := str(chosen.get("building_id", ""))
 			if id == str(_context_target.get("offered_industrial_power_building", "")) and colony != null:
