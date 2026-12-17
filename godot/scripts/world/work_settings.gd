@@ -68,6 +68,7 @@ const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING,
 ## Missing on pre-foraging saves. Never persist paths, reservations or workers.
 var berry_marks: Dictionary = {}
 var farm_marks: Dictionary = {}
+var stockpile_tiles: Dictionary = {}
 var emergency_foraging: bool = true
 var sowing_paused: bool = false
 
@@ -680,13 +681,16 @@ func serialize() -> Dictionary:
 	var berry_orders := {"marks": _berry_rows(berry_marks), "emergency": emergency_foraging, "farms": _berry_rows(farm_marks)}
 	if sowing_paused:
 		berry_orders["sowing_paused"] = true
-	return {
+	var result := {
 		"version": SCHEMA_VERSION,
 		"jobs": job_list,
 		"berries": berry_orders,
 		"profiles": rows,
 		"assignments": links,
 	}
+	if not stockpile_tiles.is_empty():
+		result["stockpile_tiles"] = _berry_rows(stockpile_tiles)
+	return result
 
 
 ## Back to the "nothing recorded yet" state: the scene must seed identities
@@ -694,6 +698,7 @@ func serialize() -> Dictionary:
 func clear() -> void:
 	berry_marks = {}
 	farm_marks = {}
+	stockpile_tiles = {}
 	emergency_foraging = true
 	sowing_paused = false
 	profiles = {}
@@ -744,6 +749,10 @@ func deserialize(data: Variant) -> bool:
 	var farms := _decode_berry_orders({"marks": orders.get("farms", []), "emergency": true})
 	if last_error != "":
 		return false
+	var stockpile := _decode_berry_orders({"marks": d.get("stockpile_tiles", []), "emergency": true})
+	if last_error != "":
+		last_error = "invalid work_settings.stockpile_tiles: " + last_error
+		return false
 	var paused: Variant = orders.get("sowing_paused", false)
 	if typeof(paused) != TYPE_BOOL:
 		last_error = "work_settings.berries.sowing_paused must be a boolean"
@@ -758,6 +767,7 @@ func deserialize(data: Variant) -> bool:
 	if ok:
 		berry_marks = marks
 		farm_marks = farms
+		stockpile_tiles = stockpile
 		emergency_foraging = orders.emergency
 		sowing_paused = bool(paused)
 	return ok

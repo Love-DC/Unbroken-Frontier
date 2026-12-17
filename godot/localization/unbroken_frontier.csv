@@ -564,3 +564,11 @@ Select one colonist to chop,Select one colonist to chop,请选择一名殖民者
 That tree is not ready to chop,That tree is not ready to chop,这棵树现在不能砍伐,這棵樹現在不能砍伐,Cet arbre ne peut pas être abattu pour le moment
 This colonist cannot chop right now,This colonist cannot chop right now,这名殖民者现在不能砍树,這名殖民者現在不能砍樹,Ce colon ne peut pas abattre l’arbre maintenant
 Already chopping this tree,Already chopping this tree,正在砍这棵树,正在砍這棵樹,Cet arbre est déjà en cours d’abattage
+
+Zones,Zones,区域,區域,Zones
+Stockpile zone,Stockpile zone,储存区,儲存區,Zone de stockage
+Clear stockpile zone,Clear stockpile zone,清除储存区,清除儲存區,Effacer la zone de stockage
+Colonists with Hauling enabled bring logs to marked ground.,Colonists with Hauling enabled bring logs to marked ground.,启用搬运的殖民者会把原木送到标记的地面。,啟用搬運的殖民者會把原木送到標記的地面。,Les colons affectés au transport apportent les bûches dans la zone.
+Drag to clear stockpile. Right click to cancel.,Drag to clear stockpile. Right click to cancel.,拖动清除储存区。右键取消。,拖動清除儲存區。右鍵取消。,Glissez pour effacer la zone. Clic droit pour annuler.
+Drag to mark stockpile. Right click to cancel.,Drag to mark stockpile. Right click to cancel.,拖动划定储存区。右键取消。,拖動劃定儲存區。右鍵取消。,Glissez pour délimiter la zone. Clic droit pour annuler.
+Stockpile tiles changed: %d,Stockpile tiles changed: %d,已调整 %d 格储存区,已調整 %d 格儲存區,Cases de stockage modifiées : %d

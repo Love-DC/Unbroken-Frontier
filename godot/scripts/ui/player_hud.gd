@@ -1234,6 +1234,17 @@ func _refresh_architect_choices() -> void:
 		button.set_pressed_no_signal(category_id == str(status.get("category", "")))
 		button.pressed.connect(_on_architect_category_pressed.bind(category_id))
 		categories.add_child(button)
+	if status.get("category") == "zones":
+		for erase in [false, true]:
+			var button := _management_button("ClearStockpile" if erase else "MarkStockpile",
+				tr("Clear stockpile zone") if erase else tr("Stockpile zone"), Vector2(0, 30))
+			button.pressed.connect(func(): _controller.call("begin_stockpile_order", erase))
+			_architect_choices.add_child(button)
+		var instructions := Label.new()
+		instructions.text = tr("Colonists with Hauling enabled bring logs to marked ground.")
+		instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_architect_choices.add_child(instructions)
+		return
 	var rows: Array = status.get("rows", []) as Array
 	var first := _page_start(int(status.get("selected_index", 0)))
 	var end := mini(first + PAGE_SIZE, rows.size())
