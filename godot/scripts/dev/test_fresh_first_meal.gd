@@ -6,7 +6,7 @@ const Guard = preload("res://scripts/dev/finite_test_profile_guard.gd")
 const ArchitectInput = preload("res://scripts/dev/architect_input.gd")
 const Memory = preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
-const SAVE := "user://saves/default/world.json"
+const WorldSave = preload("res://scripts/world/world_save.gd")
 const WITNESS := "user://first-meal-witness.json"
 const FoodConfig = preload("res://scripts/world/food_config.gd")
 const STOVE := "wood_cookstove"
@@ -60,7 +60,11 @@ func _run() -> void:
 			and not bool(world.call("load_failed")), "live fresh two-founder map"):
 		_finish()
 		return
-	await _cook(world)
+	var slot := str(world.call("session_slot"))
+	if not _check(slot.begins_with("colony_") and slot.get_file() == slot, "normal new colony slot"):
+		_finish()
+		return
+	await _cook(world, slot)
 	_finish()
 
 func _click_new_colony_button(name: String) -> bool:
@@ -70,7 +74,8 @@ func _click_new_colony_button(name: String) -> bool:
 	await _click(button.get_global_rect().get_center())
 	return true
 
-func _cook(world: Node) -> void:
+func _cook(world: Node, slot: String) -> void:
+	var save_path := WorldSave.new(slot).save_path()
 	var colony: Object = world.call("colony_object")
 	var hud := world.get_node("HUD")
 	var actor: Node = world.get_node("Colonists").get_child(0)
@@ -171,9 +176,9 @@ func _cook(world: Node) -> void:
 			return
 		if not _check(await _wait(func(): return actor.call("world_tile") == door, 45), "cookstove back in sight"):
 			return
-	var baseline := FileAccess.get_sha256(SAVE) if FileAccess.file_exists(SAVE) else ""
+	var baseline := FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
 	await _key(KEY_F5)
-	if not _check(await _wait(func(): return FileAccess.get_sha256(SAVE) != baseline, 20),
+	if not _check(await _wait(func(): return _same_slot_saved(world, slot, save_path, baseline), 20),
 			"F5 checkpoints actual pantry and stove before order"):
 		return
 	var menu_row := -1
@@ -210,23 +215,65 @@ func _cook(world: Node) -> void:
 		return int(colony.call("storage_total", bin, FOOD)) > 0
 	if not _check(await _wait(stocked, 180), "autonomous cooking puts a meal in the pantry"):
 		return
-	print("UF_FIRST_MEAL_STOCKED")
+	var pause: Rect2 = hud.call("time_control_button_rect", "pause")
+	if not _check(pause.has_area(), "visible pause control"):
+		return
+	if not bool(world.call("is_simulation_paused")):
+		await _click(pause.get_center())
+	if not _check(bool(world.call("is_simulation_paused")) and stocked.call(), "pause preserves the first stocked meal"):
+		return
 	print("[UF_FIRST_MEAL_MEAL] stock=", colony.call("storage_total", bin, FOOD),
 		" work=", world.call("work_report"), " state=", world.call("food_state", world.call("colonist_ids")[0]),
 		" energy=", colony.call("energy_value", world.call("colonist_ids")[0]),
 		" hp=", colony.call("health_value", world.call("colonist_ids")[0]))
 
-	var before_save := FileAccess.get_sha256(SAVE) if FileAccess.file_exists(SAVE) else ""
+	var before_save := FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
 	await _key(KEY_F5)
 	var changed := func() -> bool:
-		return FileAccess.file_exists(SAVE) and FileAccess.get_sha256(SAVE) != before_save
+		return _same_slot_saved(world, slot, save_path, before_save)
 	if not _check(await _wait(changed, 20), "real F5 writes world"):
 		return
+	var saved_count := _saved_item_count(save_path, bin, FOOD)
+	if not _check(saved_count > 0 and saved_count == int(colony.call("storage_total", bin, FOOD)), "same pantry contains a meal on disk"):
+		return
+	print("UF_FIRST_MEAL_STOCKED")
 	var witness := FileAccess.open(WITNESS, FileAccess.WRITE)
 	if not _check(witness != null, "write test witness"):
 		return
-	witness.store_string(JSON.stringify({"buildings": buildings, "meals": int(colony.call("storage_total", bin, FOOD))}))
+	witness.store_string(JSON.stringify({"slot": slot, "buildings": buildings, "meals": saved_count}))
 	witness.close()
+
+func _same_slot_saved(world: Node, slot: String, path: String, previous_sha: String) -> bool:
+	if str(world.call("session_slot")) != slot or not bool(world.call("last_save_ok")) or not FileAccess.file_exists(path):
+		return false
+	var actual_sha := FileAccess.get_sha256(path)
+	return not actual_sha.is_empty() and actual_sha != previous_sha
+
+
+# Read only the active checkpoint's exact pantry ledger, never another storage or cargo.
+func _saved_item_count(path: String, building_id: String, item_id: String) -> int:
+	var root_save: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not root_save is Dictionary:
+		return -1
+	var payload: Variant = root_save.get("colony_state")
+	if not payload is Dictionary:
+		return -1
+	var storage: Variant = payload.get("storage")
+	if not storage is Dictionary:
+		return -1
+	var entries: Variant = storage.get("entries")
+	if not entries is Array:
+		return -1
+	for row: Variant in entries:
+		if not row is Array or row.size() != 2 or row[0] != building_id or not row[1] is Array:
+			continue
+		for stack: Variant in row[1]:
+			if stack is Array and stack.size() == 2 and stack[0] == item_id \
+					and (stack[1] is int or stack[1] is float):
+				return int(stack[1])
+		return 0
+	return -1
+
 
 func _pick_origin(colony: Object, type_id: String, center: Vector2i) -> Vector2i:
 	for radius in range(2, 11):
