@@ -42,7 +42,7 @@ class ReserveDriver extends "res://scripts/dev/production_driver.gd":
 			await exercise()
 		var total := (_report["checks"] as Dictionary).size()
 		print("UF_MEAL_RESERVE phase=%s passed=%d total=%d" % ["cold" if cold else "play", _passed_count(), total])
-		get_tree().quit(0 if _all_checks_ok() and total == (4 if cold else 22) else 1)
+		get_tree().quit(0 if _all_checks_ok() and total == (4 if cold else 24) else 1)
 
 	func shrub_near(origin: Vector2i) -> Vector2i:
 		for r in range(1, 28):
@@ -83,6 +83,16 @@ class ReserveDriver extends "res://scripts/dev/production_driver.gd":
 		var screen: Vector2 = _controller.get_viewport().get_canvas_transform() * ExplorationScript.tile_center_world(tile)
 		return _controller.call("context_actions_at_screen", screen)
 
+	func inspect_stove(id: String) -> Dictionary:
+		var tile := _origin_tile(id)
+		_controller.call("debug_move_colonist_keep_work", 1, ExplorationScript.tile_center_world(tile + Vector2i(0, 3)))
+		(_controller.get("fog") as Object).call("refresh_visible")
+		_focus(tile)
+		await _wait_frames(4)
+		var screen: Vector2 = _controller.get_viewport().get_canvas_transform() * ExplorationScript.tile_center_world(tile)
+		_controller.call("inspect_at_screen", screen)
+		return _controller.call("inspect_target")
+	
 	func exercise() -> void:
 		if not await _prepare_world(RS_SLOT):
 			return
@@ -111,6 +121,17 @@ class ReserveDriver extends "res://scripts/dev/production_driver.gd":
 		_check("real menu either enables reserve or legacy continuous baseline", started.get("ok", false))
 		if not started.get("ok", false):
 			return
+		if offered:
+			_controller.call("command_set_production", stove, false)
+			var pre := await inspect_stove(stove)
+			var denied: bool = not bool(_controller.call("command_cook_one_inspected", stove))
+			_check("paused zero-progress reserve is not shown as idle or replaced by stale cook-one",
+				str(pre.get("id", "")) == stove and not bool(pre.get("can_cook_one", false)) and denied
+				and colony.call("meal_reserve", stove) and not colony.call("production_enabled", stove)
+				and colony.call("production_remaining", stove) == 0 and colony.call("production_progress", stove) == 0.0)
+			if not denied:
+				return
+			_controller.call("command_set_production", stove, true)
 		_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 3)
 		_controller.call("set_simulation_paused", false)
 		await _wait_frames(45)
@@ -227,10 +248,13 @@ class ReserveDriver extends "res://scripts/dev/production_driver.gd":
 		if extra.is_empty():
 			return
 		var second_center: Vector2i = colony.call("building_interact_tile", extra)
-		var batch: Dictionary = _controller.call("command_set_production", extra, true, 1)
+		var normal := await inspect_stove(extra)
+		var batch := bool(_controller.call("command_cook_one_inspected", extra))
+		_check("ordinary idle stove keeps its real inspection shortcut", normal.get("can_cook_one", false)
+			and batch and colony.call("production_remaining", extra) == 1)
 		_controller.call("set_simulation_paused", false)
 		var extra_done := await _wait_until(func() -> bool: return local_stock(second_center) == 1 and not bool(colony.call("production_enabled", extra)), 1500)
-		_check("second stove still completes its ordinary one-meal order", batch.get("ok", false) and extra_done)
+		_check("second stove still completes its ordinary one-meal order", batch and extra_done)
 
 	func verify() -> void:
 		var loaded: Dictionary = _controller.call("load_slot", RS_SLOT)
