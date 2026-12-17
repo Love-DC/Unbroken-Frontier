@@ -5,8 +5,8 @@ const Colony := preload("res://scripts/world/colony_state.gd")
 const Text := preload("res://scripts/ui/player_text.gd")
 const BED := Vector2i.ZERO
 const WALLS := [Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(1, 1), Vector2i(0, 2)]
-const EN := "No door: colonists outside cannot enter. Build a door."
-const ZH := "没有门：房外殖民者进不来，请建门。"
+const EN := "Floor: 0/2; no door. Build one."
+const ZH := "地板：0/2；没有门，房外进不来，请建门。"
 var _checks := 0
 var _failures := 0
 
@@ -28,7 +28,9 @@ func _run() -> void:
 	_check(unfinished.get("enclosed") == false and not _describe(unfinished).contains(EN), "unfinished wall cannot close room")
 	var with_door: Dictionary = _fixture("wood_door").room_at(BED)
 	_check(with_door.get("enclosed") == true and with_door.get("doors") == 1
-		and not _describe(with_door).contains(EN), "completed door removes hint")
+		and _describe(with_door).contains("Floored: 0/2; doors: 1")
+		and not _describe(with_door).contains(EN), "completed door restores the ordinary floor and door line")
+	_check(_describe(room).count("\n") == _describe(with_door).count("\n"), "action replaces an existing line")
 	var no_bed: Dictionary = _fixture("wood_wall", false, true).room_at(BED)
 	_check(no_bed.get("enclosed") == true and no_bed.get("beds") == 0
 		and not _describe(no_bed).contains(EN), "unfinished bed does not count")

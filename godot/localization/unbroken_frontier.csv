@@ -446,7 +446,7 @@ Last drill output was blocked. Clear a tile beside the drill.,Last drill output 
 "General room","General room","普通房间","普通房間","Pièce générale"
 "Enclosed: %s (%d tiles)","Enclosed: %s (%d tiles)","围合空间：%s（%d格）","圍合空間：%s（%d格）","Espace clos : %s (%d cases)"
 "Floored: %d/%d; doors: %d","Floored: %d/%d; doors: %d","地板：%d/%d；门：%d","地板：%d/%d；門：%d","Plancher : %d/%d ; portes : %d"
-"No door: colonists outside cannot enter. Build a door.","No door: colonists outside cannot enter. Build a door.","没有门：房外殖民者进不来，请建门。","沒有門：房外殖民者進不來，請建門。","Pas de porte : les colons à l’extérieur ne peuvent pas entrer. Construisez une porte."
+"Floor: %d/%d; no door. Build one.","Floor: %d/%d; no door. Build one.","地板：%d/%d；没有门，房外进不来，请建门。","地板：%d/%d；沒有門，房外進不來，請建門。","Sol : %d/%d ; pas de porte. Posez-en une."
 "Open space or room too large","Open space or room too large","露天空地或房间过大","露天空地或房間過大","Espace ouvert ou pièce trop grande"
 "Wood Roof","Wood Roof","木屋顶","木屋頂","Toit en bois"
 "Tile already has a roof","Tile already has a roof","此格已有屋顶","此格已有屋頂","Cette case a déjà un toit"
