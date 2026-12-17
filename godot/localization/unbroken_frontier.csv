@@ -1,4 +1,5 @@
 keys,en,zh_CN,zh_TW,fr
+"Bed built: auto rest, roof optional","Bed built: auto rest, roof optional","床已建成：可自动休息，无需屋顶","床已建成：可自動休息，無需屋頂","Lit prêt : repos automatique possible sans toit"
 Rest + food >%d%%. Forage: Work → Y.,Rest + food >%d%%. Forage: Work → Y.,恢复：休息＋饱食 >%d%%。采果：工作 → Y。,恢復：休息＋飽食 >%d%%。採果：工作 → Y。,Repos + satiété >%d%%. Cueillette : Travail → Y.
 Recovery needs rest and food above %d%%.,Recovery needs rest and food above %d%%.,恢复健康需要休息且饱食度高于 %d%%。,恢復健康需要休息且飽食度高於 %d%%。,Pour récupérer : se reposer et avoir une satiété supérieure à %d%%.
 Recovery needs food above %d%%.,Recovery needs food above %d%%.,恢复健康需要饱食度高于 %d%%。,恢復健康需要飽食度高於 %d%%。,Pour récupérer : avoir une satiété supérieure à %d%%.
