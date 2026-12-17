@@ -574,7 +574,7 @@ Already chopping this tree,Already chopping this tree,正在砍这棵树,正在�
 Zones,Zones,区域,區域,Zones
 Stockpile zone,Stockpile zone,储存区,儲存區,Zone de stockage
 Clear stockpile zone,Clear stockpile zone,清除储存区,清除儲存區,Effacer la zone de stockage
-Colonists with Hauling enabled bring logs to marked ground.,Colonists with Hauling enabled bring logs to marked ground.,启用搬运的殖民者会把原木送到标记的地面。,啟用搬運的殖民者會把原木送到標記的地面。,Les colons affectés au transport apportent les bûches dans la zone.
+Colonists with Hauling enabled bring logs and berries to marked ground.,Colonists with Hauling enabled bring logs and berries to marked ground.,启用搬运的殖民者会把原木和浆果送到标记的地面。,啟用搬運的殖民者會把原木和漿果送到標記的地面。,Les colons affectés au transport apportent les bûches et les baies dans la zone.
 Drag to clear stockpile. Right click to cancel.,Drag to clear stockpile. Right click to cancel.,拖动清除储存区。右键取消。,拖動清除儲存區。右鍵取消。,Glissez pour effacer la zone. Clic droit pour annuler.
 Drag to mark stockpile. Right click to cancel.,Drag to mark stockpile. Right click to cancel.,拖动划定储存区。右键取消。,拖動劃定儲存區。右鍵取消。,Glissez pour délimiter la zone. Clic droit pour annuler.
 Stockpile tiles changed: %d,Stockpile tiles changed: %d,已调整 %d 格储存区,已調整 %d 格儲存區,Cases de stockage modifiées : %d
@@ -583,4 +583,11 @@ Select one colonist to build,Select one colonist to build,请选择一名建造�
 Deliver all materials before prioritizing construction,Deliver all materials before prioritizing construction,材料送齐后才能优先建造,材料送齊後才能優先建造,Livrez tous les matériaux avant de prioriser la construction
 This colonist cannot build right now,This colonist cannot build right now,这名殖民者现在无法建造,這名殖民者現在無法建造,Ce colon ne peut pas construire pour le moment
 Construction is already prioritized here,Construction is already prioritized here,此处已有优先建造指令,此處已有優先建造指令,La construction est déjà prioritaire ici
+"Editing %s affects %d: %s","Editing %s affects %d: %s","编辑%s，影响%d人：%s","編輯%s，影響%d人：%s","Modifier %s affecte %d : %s"
+Click to change job,Click to change job,点击切换工种,點擊切換工種,Cliquer pour changer de tâche
+Only this colonist: copy and assign,Only this colonist: copy and assign,仅此居民：复制并分配身份,僅此居民：複製並分配身分,Ce colon seulement : copier et attribuer
+Two-meal reserve,Two-meal reserve,维持两份熟食,維持兩份熟食,Réserve de deux repas
+Reserve paused,Reserve paused,熟食储备已暂停,熟食儲備已暫停,Réserve suspendue
+Reserve target met: %d meals,Reserve target met: %d meals,已达到 %d 份熟食目标,已達到 %d 份熟食目標,Objectif atteint : %d repas
+Counted meals: %d/%d,Counted meals: %d/%d,已计入熟食：%d/%d,已計入熟食：%d/%d,Repas comptés : %d/%d
 Prioritize hauling to stockpile zone,Prioritize hauling to stockpile zone,优先搬运到储存区,優先搬運到儲存區,Priorité : transporter vers la zone de stockage
