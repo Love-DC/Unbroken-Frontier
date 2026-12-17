@@ -58,6 +58,7 @@ var _map_home: Button = null
 var _map_focus: Button = null
 var _map_close: Button = null
 var _map_bound_memory: Object = null
+var _map_bound_slot := ""
 ## Player-selected time controls are runtime UI state, not save data.
 var _time_controls_panel: PanelContainer = null
 var _time_pause_button: Button = null
@@ -510,7 +511,9 @@ func toggle_world_map() -> void:
 	_map_bound_memory = _controller.call("map_memory")
 	if _map_bound_memory == null:
 		return
-	_map_canvas.call("bind_memory", _map_bound_memory, MapMemory.world_pos_to_tile(_controller.call("camera_position")))
+	_map_bound_slot = _world_map_session_slot()
+	_map_canvas.call("bind_memory", _map_bound_memory, MapMemory.world_pos_to_tile(_controller.call("camera_position")),
+		_world_map_live_threats)
 	_map_panel.show()
 	_refresh_world_map()
 
@@ -520,18 +523,38 @@ func close_world_map() -> void:
 		return
 	_map_panel.hide()
 	_map_bound_memory = null
+	_map_bound_slot = ""
 	_map_canvas.call("unbind_memory")
+
+
+func _world_map_session_slot() -> String:
+	return str(_controller.call("session_slot")) if _controller != null and _controller.has_method("session_slot") else ""
+
+
+func _world_map_binding_current() -> bool:
+	return _controller != null and _controller.call("map_memory") == _map_bound_memory \
+		and _world_map_session_slot() == _map_bound_slot
+
+
+func _world_map_live_threats() -> Array[Vector2i]:
+	if not world_map_open() or not _world_map_binding_current():
+		return []
+	if not _controller.has_method("visible_threat_map_tiles"):
+		return []
+	return _controller.call("visible_threat_map_tiles")
 
 
 func _refresh_world_map() -> void:
 	if not world_map_open():
 		return
-	if _controller == null or _controller.call("map_memory") != _map_bound_memory:
+	if not _world_map_binding_current():
 		close_world_map()
 		return
 	_map_title.text = tr("Exploration map - time paused") if bool(_controller.call("is_simulation_paused")) \
 		else tr("Exploration map - time continues")
-	_map_legend.text = tr("Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera") + "\n" + tr("Wheel: zoom | Right drag: pan | Click known land: visit")
+	_map_legend.text = tr("Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera") \
+		+ " | " + tr("Red diamond: visible threat") \
+		+ "\n" + tr("Wheel: zoom | Right drag: pan | Click known land: visit")
 	_map_home.text = tr("Starting land")
 	_map_focus.text = tr("Selected colonist")
 	_map_close.text = tr("Close map")
@@ -549,7 +572,7 @@ func _refresh_world_map() -> void:
 func _jump_from_map(tile: Vector2i) -> void:
 	if not world_map_open() or _controller == null:
 		return
-	if _controller.call("map_memory") != _map_bound_memory:
+	if not _world_map_binding_current():
 		close_world_map()
 		return
 	if not bool(_map_canvas.call("is_jump_allowed", tile)):

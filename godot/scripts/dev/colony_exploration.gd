@@ -6266,6 +6266,19 @@ func monster_is_visible(tile: Vector2i) -> bool:
 	return tile_state(tile) == ExplorationScript.VISIBLE
 
 
+## World-map overlay only. No monster identity, hidden position or history
+## is exported, and dead monsters are excluded by the authoritative ledger.
+func visible_threat_map_tiles() -> Array[Vector2i]:
+	var tiles: Array[Vector2i] = []
+	if colony == null:
+		return tiles
+	for row: Dictionary in colony.call("living_monsters"):
+		var at := Vector2i(int(row["x"]), int(row["y"]))
+		if monster_is_visible(at):
+			tiles.append(at)
+	return tiles
+
+
 func combat_mode(id: String) -> String:
 	return str((_combat_orders.get(id, {}) as Dictionary).get("mode", ""))
 
