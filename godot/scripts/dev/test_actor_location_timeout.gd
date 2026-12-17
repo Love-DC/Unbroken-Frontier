@@ -101,7 +101,15 @@ func run() -> void:
 	if not ck(world.load_slot("target").ok and world.actor_location_restore_pending(), "adopt target session, awaiting resident terrain"):
 		finish()
 		return
+	TranslationServer.set_locale("en")
+	var restored: Dictionary = world.player_load()
 	stream.set_process(false)
+	await frames(18)
+	hud.refresh_now()
+	ck(restored.ok and world.actor_location_restore_pending()
+		and world.toast_text() == "Restoring colonist positions..."
+		and hud.visible_text().contains("Restoring colonist positions..."),
+		"F9 entry and HUD show pending, not Loaded, while positions are unresolved")
 	ck(a.world_tile() == source and not stream.is_chunk_active(target_chunk), "old actor nodes have not yet moved into cold target")
 	# Synthetic monotonic expiry keeps the test tightly bounded; stream remains off.
 	world.set("_actor_location_started_ms", Time.get_ticks_msec() - 10000)
@@ -121,7 +129,7 @@ func run() -> void:
 	await frames(12)
 	ck(world.save_blocked() and is_equal_approx(world.simulation_time(), time),
 		"unresolved world remains inert even if simulation unpause is requested")
-	ck(world.toast_text().contains("Locations unavailable") and world.toast_text().contains("F9"),
+	ck(world.toast_text() != "Loaded" and world.toast_text().contains("Locations unavailable") and world.toast_text().contains("F9"),
 		"failure tells the player how to reload or leave")
 	var menu: Node = world.get_node("PauseMenuController").pause_menu
 	await press(KEY_ESCAPE)
@@ -132,6 +140,9 @@ func run() -> void:
 	world.set_simulation_paused(true)
 	ck(await settle(world) and a.world_tile() == target and b.world_tile() == target and stream.is_chunk_active(target_chunk),
 		"actual F9 retries and restores both vetted positions once chunks are ready")
+	hud.refresh_now()
+	ck(world.toast_text() == "Loaded" and hud.visible_text().contains("Loaded"),
+		"successful retry announces Loaded only after safe placement")
 	ck(not world.save_blocked() and FileAccess.get_sha256(slot.save_path()) == digest,
 		"successful retry unlocks saving and did not rewrite the existing target")
 	finish()
