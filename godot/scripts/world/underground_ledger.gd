@@ -53,6 +53,18 @@ func _insert(row: Dictionary) -> void:
 	var scanner: String = str(row["scanner_id"])
 	_next[scanner] = maxi(next_index(scanner), int(row["index"]) + 1)
 
+## Exact per-cell observation of already discovered ore, including spent cells.
+## This uses the recorded spatial index and never generates undiscovered geology.
+func discovered_cell_at(tile: Vector2i) -> Dictionary:
+	if not _occupied.has(tile):
+		return {}
+	var row: Dictionary = _deposits[_occupied[tile]]
+	for cell: Dictionary in row["cells"]:
+		if int(cell["x"]) == tile.x and int(cell["y"]) == tile.y:
+			return {"ore_id": int(row["ore_id"]), "remaining": int(cell["remaining"])}
+	return {}
+
+
 ## Only discovered cells can be selected. Stable y/x tie-breaking.
 func nearest(origin: Vector2i, radius: int = DRILL_RADIUS) -> Dictionary:
 	var best: Dictionary = {}

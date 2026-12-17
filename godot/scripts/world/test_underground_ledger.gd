@@ -2,6 +2,7 @@ extends SceneTree
 
 const Ledger = preload("res://scripts/world/underground_ledger.gd")
 const Geology = preload("res://scripts/world/underground_geology.gd")
+const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 const SEED: int = 20261130
 var checks: int = 0
 var failures: int = 0
@@ -12,6 +13,7 @@ func _initialize() -> void:
 	var same := Ledger.new()
 	var origin := Vector2i(-2, 3)
 	_check("unknown_deposits_are_invisible", ledger.nearest(origin).is_empty())
+	_check("unknown_ground_has_no_discovered_cell", ledger.discovered_cell_at(origin).is_empty())
 	var a: Dictionary = ledger.discover(SEED, "building:1", origin)
 	_check("first_discovery", not a.is_empty() and ledger.count() == 1)
 	if a.is_empty():
@@ -34,10 +36,19 @@ func _initialize() -> void:
 	var cell: Dictionary = a["cells"][0]
 	var drill := Vector2i(int(cell["x"]), int(cell["y"]))
 	var before: Dictionary = ledger.serialize()
+	var known := ledger.discovered_cell_at(drill)
+	_check("discovered_cell_reports_type_and_exact_tile_reserve",
+		known == {"ore_id": int(a["ore_id"]), "remaining": int(cell["remaining"])}
+		and ledger.serialize() == before)
+	known["remaining"] = -25
+	_check("editing_discovered_cell_observation_cannot_change_ledger",
+		ledger.discovered_cell_at(drill).remaining == int(cell["remaining"]))
 	_check("failed_output_does_not_debit", ledger.extract_one(drill, func(_item: String, _count: int) -> bool: return false).is_empty() and ledger.serialize() == before)
 	var remaining_before: int = _remaining(ledger)
 	var result: Dictionary = ledger.extract_one(drill, _write)
 	_check("successful_output_debits_once", not result.is_empty() and produced == 1 and _remaining(ledger) == remaining_before - 1)
+	_check("discovered_cell_observes_current_reserve",
+		ledger.discovered_cell_at(drill).remaining == int(cell["remaining"]) - 1)
 	var restored := Ledger.new()
 	var wire: Variant = JSON.parse_string(JSON.stringify(ledger.serialize()))
 	_check("json_roundtrip", restored.deserialize(wire) and restored.serialize() == ledger.serialize())
@@ -57,6 +68,8 @@ func _initialize() -> void:
 		for i in range(n):
 			isolated.extract_one(at, _write)
 		_check("finite_reserve_exhausted", _remaining(isolated) == 0 and isolated.nearest(at).is_empty())
+		_check("depleted_discovered_cell_reports_zero_without_becoming_mineable",
+			isolated.discovered_cell_at(at).remaining == 0 and isolated.nearest(at).is_empty())
 		var exhausted := Ledger.new()
 		_check("exhausted_save_remains_empty", exhausted.deserialize(JSON.parse_string(JSON.stringify(isolated.serialize()))) and exhausted.nearest(at).is_empty() and exhausted.count() == 1)
 		var old_tiles: Dictionary = {}
@@ -73,7 +86,23 @@ func _initialize() -> void:
 	corrupt["deposits"][0]["cells"][0]["remaining"] = -1
 	var snapshot: Dictionary = restored.serialize()
 	_check("invalid_save_keeps_live_ledger", not restored.deserialize(corrupt) and restored.serialize() == snapshot)
+	_test_observation_inspector()
 	_finish()
+
+func _test_observation_inspector() -> void:
+	var previous_locale := TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	var ore := {"kind": "ore", "visible": true, "ore_id": 2, "remaining": 3,
+		"underground": {"ore_id": 1, "remaining": 6}}
+	var both: String = PlayerTextScript.inspection_lines(ore)
+	_check("underlying_ore_does_not_replace_surface_ore_inspection",
+		both.contains("Copper vein   3 left") and both.contains("Underground deposit: iron ore (6 left in this tile)"))
+	_check("hidden_inspection_does_not_show_discovered_ore_type_or_remaining",
+		not PlayerTextScript.inspection_lines(ore.merged({"visible": false}, true)).contains("Underground deposit:"))
+	_check("no_underground_payload_leaves_surface_only",
+		not PlayerTextScript.inspection_lines(ore.merged({"underground": {}}, true)).contains("Underground deposit:"))
+	TranslationServer.set_locale(previous_locale)
+
 
 func _remaining(ledger: Object) -> int:
 	var total: int = 0

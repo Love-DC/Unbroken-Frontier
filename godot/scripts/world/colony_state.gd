@@ -926,6 +926,10 @@ func underground_target(origin: Vector2i) -> Dictionary:
 	return _underground.nearest(origin)
 
 
+func discovered_underground_at(tile: Vector2i) -> Dictionary:
+	return _underground.discovered_cell_at(tile)
+
+
 func discover_underground(scanner_id: String, bounds: Object = null) -> Dictionary:
 	var record: Dictionary = get_building(scanner_id)
 	if str(record.get("type", "")) != "underground_scanner" or not is_complete(scanner_id):

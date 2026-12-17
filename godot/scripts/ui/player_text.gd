@@ -802,6 +802,12 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Ground: %s") % str(target.get("terrain_kind", "normal")))
 			if bool(target.get("walkable", false)):
 				lines.append(_t("Open ground"))
+	var underground: Dictionary = target.get("underground", {})
+	if not underground.is_empty():
+		var item := Items.ore_item_id(int(underground.get("ore_id", 0)))
+		if not item.is_empty():
+			lines.append(_t("Underground deposit: %s (%d left in this tile)") % [
+				item_name(item), int(underground.get("remaining", 0))])
 	if target.has("animal_name"):
 		lines.append(_t("Animal: %s") % str(target["animal_name"]))
 	var room: Dictionary = target.get("room", {})
