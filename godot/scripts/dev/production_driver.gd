@@ -1189,6 +1189,7 @@ func _run_role_stock() -> void:
 		good.size() == 1 and good[0].get("work_kind") == "produce" and good[0].get("carrier") == CARRIER)
 	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 0)
 	_set_priority(SECOND, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 1)
 	var seeded := cap > 1 and bool(stock.get("ok", false)) and bool(carried.get("ok", false)) \
 		and bool(ordered.get("ok", false)) and int(_totals(berries).total) == cap + 1 \
 		and int(_controller.call("get_work_priority", CARRIER, WorkSettingsScript.JOB_PRODUCTION)) == 0 \
@@ -1208,6 +1209,46 @@ func _run_role_stock() -> void:
 	_check("role_stock_original_order_uses_one_berry_for_one_meal", finished and int(_totals(berries).total) == cap
 		and int(colony.call("production_remaining", stove)) == 0 and str(_controller.call("debug_claim_owner", key)).is_empty(),
 		"berries=%d meal=%d" % [int(_totals(berries).total), int(_totals(meal).total)])
+	var in_bin := await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", bin, meal)) == 1, 900)
+	_check("role_stock_meal_reaches_pantry_without_losing_raw_food", in_bin
+		and int(colony.call("storage_total", bin, berries)) == cap - 1
+		and int(_totals(berries).total) == cap and int(_totals(meal).total) == 1,
+		"berries=%d meal_in_bin=%d meal_total=%d" % [int(colony.call("storage_total", bin, berries)),
+			int(colony.call("storage_total", bin, meal)), int(_totals(meal).total)])
+	if not in_bin:
+		return
+
+	# End-to-end ownership is established above. Now probe each release
+	# condition in the same live world without advancing between mutations.
+	colony.call("remove_storage", bin, meal, 1)
+	_check("role_stock_without_order_or_meal_uses_full_capacity",
+		int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
+	var out: Vector2i = colony.call("building_interact_tile", stove)
+	var ground: Dictionary = _controller.call("debug_add_ground_items", out, meal, 1)
+	_check("role_stock_waiting_meal_holds_a_slot_without_changing_manual_capacity",
+		bool(ground.get("ok", false))
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 0
+		and int((colony.call("can_accept_storage", bin, berries, 1) as Dictionary).get("accepted", 0)) == 1)
+	var alternative := _place_finished(BuildingTypesScript.TYPE_WOOD_FOOD_BIN, STORAGE_ORIGINS)
+	_check("role_stock_another_food_bin_releases_the_automatic_slot", not alternative.is_empty()
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
+	if not alternative.is_empty():
+		_controller.call("demolish_building", alternative)
+	_controller.call("debug_remove_ground_items", out, meal, 1)
+	_check("role_stock_lost_meal_releases_the_slot",
+		int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
+
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 0)
+	_controller.call("command_set_production", stove, true, 1)
+	var fetched := await _wait_until(func() -> bool:
+		return int(colony.call("storage_remaining", bin)) == 2 \
+			and str(_controller.call("debug_claim_owner", key)) == SECOND, 300)
+	var reserved: bool = fetched and int(_controller.call("_automatic_storage_space", bin, berries)) == 1
+	var paused: Dictionary = _controller.call("command_set_production", stove, false)
+	_check("role_stock_cancelled_order_releases_slot_and_keeps_input", reserved and bool(paused.get("ok", false))
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 2
+		and int((colony.call("cargo_of", SECOND) as Dictionary).get("count", 0)) == 1)
 
 
 func _run_haul_role() -> void:

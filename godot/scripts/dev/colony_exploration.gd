@@ -2822,6 +2822,57 @@ func _site_sources(site_tile: Vector2i, item: String) -> Array:
 	return [sources[0], sources[1 + _dispatch_passes % (sources.size() - 1)]]
 
 
+## Reserve one real free pantry unit only when this pantry already supplied
+## an in-flight cook, or its meal can actually be picked up nearby. Never
+## change the storage ledger, other recipes, manual transfers, or saved data.
+func _automatic_storage_space(storage: String, item: String) -> int:
+	var free: int = colony.call("storage_remaining", storage)
+	if free <= 0 or item != FoodConfigScript.FOOD_ITEM_ID \
+			or int(colony.call("storage_capacity", storage)) <= 1 \
+			or FoodConfigScript.MEAL_ITEM_ID not in (colony.call("storage_accepted_items", storage) as Array) \
+			or int(colony.call("storage_total", storage, FoodConfigScript.MEAL_ITEM_ID)) > 0:
+		return free
+	# A compatible alternative with physical free space is enough to leave
+	# berries alone. This is not an extra navigation probe or reservation.
+	var center: Vector2i = colony.call("building_interact_tile", storage)
+	for other_v in colony.call("storage_ids"):
+		var other: String = str(other_v)
+		if other != storage and bool(colony.call("is_complete", other)) \
+				and FoodConfigScript.MEAL_ITEM_ID in (colony.call("storage_accepted_items", other) as Array) \
+				and int(colony.call("storage_remaining", other)) > 0:
+			return free
+	for actor in _colonists:
+		if actor == null or not is_instance_valid(actor):
+			continue
+		var id: String = str(actor.get("stable_id"))
+		if not bool(colony.call("is_alive", id)):
+			continue
+		var cargo: Dictionary = colony.call("cargo_of", id)
+		var trip: Dictionary = _auto_assignments.get(id, {})
+		if trip.get("storage", "") == storage and trip.get("item", "") == item \
+				and int(trip.get("reserved", -1)) == 0 and str(actor.get("work_kind")) == "produce" \
+				and bool(actor.get("has_work_target")) and cargo.get("item_type_id", "") == item:
+			var workshop: String = str(actor.get("work_building_id"))
+			var recipe: String = str(colony.call("production_recipe_of", workshop))
+			if bool(colony.call("production_enabled", workshop)) \
+					and RecipeTypesScript.output_item(recipe) == FoodConfigScript.MEAL_ITEM_ID \
+					and int(cargo.get("count", 0)) >= RecipeTypesScript.input_count(recipe):
+				return free - 1
+		if cargo.get("item_type_id", "") == FoodConfigScript.MEAL_ITEM_ID \
+				and str(actor.get("work_kind")) != "eat" \
+				and work_settings.is_enabled(id, WorkSettings.JOB_HAULING):
+			var chunk_delta := (ChunkCoordsScript.world_to_chunk(actor.call("world_tile")) \
+				- ChunkCoordsScript.world_to_chunk(center)).abs()
+			if maxi(chunk_delta.x, chunk_delta.y) <= HAUL_SEARCH_CHUNK_RADIUS:
+				return free - 1
+	if _streamer != null and _streamer.has_method("find_ground_stack"):
+		var meal: Dictionary = _streamer.call("find_ground_stack",
+			FoodConfigScript.MEAL_ITEM_ID, center, HAUL_SEARCH_CHUNK_RADIUS, [])
+		if not meal.is_empty():
+			return free - 1
+	return free
+
+
 ## Build-material hauling.
 ##   haul_fetch - walk to local stock, then carry only the outstanding bill.
 ##
@@ -2949,7 +3000,7 @@ func _haul_candidates(ids: Array) -> Array:
 		var interact: Vector2i = colony.call("building_interact_tile", storage)
 		for item_v in (colony.call("storage_accepted_items", storage) as Array):
 			var item: String = str(item_v)
-			if int(colony.call("storage_remaining", storage)) <= 0:
+			if _automatic_storage_space(storage, item) <= 0:
 				continue
 			for id_v in ids:
 				var carrier: String = str(id_v)
@@ -7999,6 +8050,11 @@ func _apply_storage_deposit_cycle(colonist: Node, building_id: String,
 		_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")))
 		return
 	var take: int = int(gate.get("accepted", 0))
+	if str(colonist.get("work_source")) == "auto" and item == FoodConfigScript.FOOD_ITEM_ID:
+		take = mini(take, _automatic_storage_space(building_id, item))
+		if take <= 0:
+			_fail_work_target(colonist, "pantry space kept for a cooked meal", false)
+			return
 	if take <= 0:
 		_fail_work_target(colonist, "no storage capacity left")
 		return
