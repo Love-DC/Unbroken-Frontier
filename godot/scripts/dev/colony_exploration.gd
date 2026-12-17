@@ -3103,6 +3103,41 @@ func _haul_candidates(ids: Array) -> Array:
 ## Two bounds sit on top of that: a crate belongs to exactly one bench, and the
 ## set of benches on offer rotates once there are more of them than a colonist
 ## can measure in one pass.
+## A deliberately single-stove mode. Ordinary orders never call the stock
+## count, and a second finished stove suspends only the reserve order.
+func _meal_reserve_block(workshop: String) -> String:
+	if not bool(colony.call("meal_reserve", workshop)):
+		return ""
+	if colony.call("production_recipe_of", workshop) != RecipeTypesScript.RECIPE_BERRY_MEAL:
+		return "Reserve cooking needs the standard berry meal recipe"
+	var stoves: int = 0
+	for id: String in colony.call("buildings_of_type", BuildingTypesScript.TYPE_WOOD_COOKSTOVE):
+		if bool(colony.call("is_complete", id)):
+			stoves += 1
+			if stoves > 1:
+				return "Reserve cooking waits until there is one finished stove"
+	var meals: int = colony.call("storage_total_all", FoodConfigScript.MEAL_ITEM_ID)
+	if meals >= 2:
+		return "Two meals already counted"
+	for id: String in _living_ids():
+		var held: Dictionary = colony.call("cargo_of", id)
+		if held.get("item_type_id", "") == FoodConfigScript.MEAL_ITEM_ID:
+			meals += int(held.get("count", 0))
+			if meals >= 2:
+				return "Two meals already counted"
+	var interact: Vector2i = colony.call("building_interact_tile", workshop)
+	for tile: Vector2i in _production_output_cells(interact):
+		if _outside_world(tile):
+			continue
+		var count := ground_item_count(tile, FoodConfigScript.MEAL_ITEM_ID)
+		if count < 0:
+			return "Reserve cooking waits for the stove area to load"
+		meals += count
+		if meals >= 2:
+			return "Two meals already counted"
+	return ""
+
+
 func _production_candidates(ids: Array) -> Array:
 	var out: Array = []
 	if colony == null or scheduler == null or not colony.has_method("production_ids"):
@@ -3117,7 +3152,7 @@ func _production_candidates(ids: Array) -> Array:
 		if not bool(colony.call("is_production_building", workshop)) \
 				or not bool(colony.call("is_complete", workshop)):
 			continue
-		if not bool(colony.call("production_enabled", workshop)):
+		if not bool(colony.call("production_enabled", workshop)) or _meal_reserve_block(workshop) != "":
 			continue
 		var recipe: String = str(colony.call("production_recipe_of", workshop))
 		var input_item: String = RecipeTypesScript.input_item(recipe)
@@ -5247,12 +5282,22 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				and bool(colony.call("is_production_building", building_id)):
 			if bool(colony.call("is_complete", building_id)):
 				var left: int = colony.call("production_remaining", building_id)
+				var reserve := bool(colony.call("meal_reserve", building_id))
+				if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
+						and colony.call("production_recipe_of", building_id) == RecipeTypesScript.RECIPE_BERRY_MEAL:
+					if not reserve:
+						actions.append({"id": "production_reserve_two", "label": tr("Maintain two cooked meals"), "building_id": building_id})
+					else:
+						notes.append(tr("Counts meals in storage, carried by living colonists, and next to this stove"))
+						var stop := _meal_reserve_block(building_id)
+						if production_order_enabled(building_id) and stop != "":
+							notes.append(tr(stop))
 				if production_order_enabled(building_id):
 					actions.append({"id": "production_toggle",
 						"label": "Pause production order", "intent": "pause", "building_id": building_id})
 				else:
 					actions.append({"id": "production_toggle",
-						"label": "Resume batch" if left > 0 else "Produce continuously",
+						"label": tr("Resume meal reserve") if reserve else ("Resume batch" if left > 0 else "Produce continuously"),
 						"intent": "resume_batch" if left > 0 else "continuous", "building_id": building_id})
 				if left > 0:
 					actions.append({"id": "production_continuous", "label": "Produce continuously", "building_id": building_id, "limit": 0})
@@ -5445,6 +5490,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 			var result: Dictionary = command_selected_industrial(str(chosen.get("building_id", "")))
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
+		"production_reserve_two":
+			var id := str(chosen.get("building_id", ""))
+			ok = bool(colony.call("set_meal_reserve", id))
+			if ok:
+				_failed_targets.erase("produce:%s" % id)
+			else:
+				error = "The stove cannot use reserve cooking"
 		"production_1", "production_4", "production_continuous":
 			var result := command_set_production(str(chosen.building_id), true, int(chosen.limit))
 			ok = bool(result.get("ok", false))
@@ -8223,6 +8275,10 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	if not bool(colony.call("production_enabled", workshop)):
 		_fail_work_target(colonist, "the workshop order is paused")
 		return
+	var block := _meal_reserve_block(workshop)
+	if block != "":
+		_fail_work_target(colonist, block, false)
+		return
 	var recipe: String = str(colony.call("production_recipe_of", workshop))
 	var item: String = RecipeTypesScript.input_item(recipe)
 	var need: int = RecipeTypesScript.input_count(recipe)
@@ -8307,10 +8363,7 @@ func _production_output_tile(workshop: String, fallback: Vector2i) -> Vector2i:
 	var interact: Vector2i = fallback
 	if colony != null and workshop != "":
 		interact = colony.call("building_interact_tile", workshop)
-	var candidates: Array[Vector2i] = [interact]
-	for offset in APPROACH_ORDER:
-		candidates.append(interact + offset)
-	for tile in candidates:
+	for tile: Vector2i in _production_output_cells(interact):
 		if not is_tile_walkable(tile):
 			continue
 		if not building_at(tile).is_empty():
@@ -8319,6 +8372,13 @@ func _production_output_tile(workshop: String, fallback: Vector2i) -> Vector2i:
 			continue
 		return tile
 	return interact
+
+
+func _production_output_cells(interact: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = [interact]
+	for offset: Vector2i in APPROACH_ORDER:
+		result.append(interact + offset)
+	return result
 
 
 ## True when a live colonist stands on `tile`. Used to keep a fresh ground stack
@@ -8360,6 +8420,10 @@ func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	if not bool(colony.call("production_enabled", workshop)):
 		_fail_work_target(colonist, "the workshop order is paused")
+		return
+	var block := _meal_reserve_block(workshop)
+	if block != "":
+		_fail_work_target(colonist, block, false)
 		return
 	var recipe: String = str(colony.call("production_recipe_of", workshop))
 	var item: String = RecipeTypesScript.input_item(recipe)

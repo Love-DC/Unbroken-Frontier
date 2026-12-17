@@ -488,6 +488,14 @@ Continuous order · %s,Continuous order · %s,持续单 · %s,持續單 · %s,Or
 Resume batch,Resume batch,继续本批,繼續本批,Reprendre le lot
 Cook 1 meal,Cook 1 meal,做 1 份餐食,做 1 份餐食,Préparer 1 repas
 Cook 4 meals,Cook 4 meals,做 4 份餐食,做 4 份餐食,Préparer 4 repas
+Maintain two cooked meals,Maintain two cooked meals,维持两份熟食,維持兩份熟食,Maintenir deux repas cuisinés
+Resume meal reserve,Resume meal reserve,恢复熟食储备,恢復熟食儲備,Reprendre la réserve de repas
+"Counts meals in storage, carried by living colonists, and next to this stove","Counts meals in storage, carried by living colonists, and next to this stove",计算仓内、活人随身和本炉旁的熟食,計算倉內、活人隨身和本爐旁的熟食,"Compte les repas stockés, portés par des colons vivants et près de ce fourneau"
+Reserve cooking needs the standard berry meal recipe,Reserve cooking needs the standard berry meal recipe,熟食储备需要标准浆果餐配方,熟食儲備需要標準漿果餐配方,La réserve exige la recette de repas aux baies d’origine
+Reserve cooking waits until there is one finished stove,Reserve cooking waits until there is one finished stove,熟食储备仅在一座完工木灶时运行,熟食儲備僅在一座完工木灶時運行,La réserve attend que seul un fourneau soit terminé
+Reserve cooking waits for the stove area to load,Reserve cooking waits for the stove area to load,正在等待炉灶附近加载,正在等待爐灶附近載入,La réserve attend le chargement près du fourneau
+Two meals already counted,Two meals already counted,已计入两份熟食,已計入兩份熟食,Deux repas sont déjà comptés
+The stove cannot use reserve cooking,The stove cannot use reserve cooking,该炉灶无法使用熟食储备模式,該爐灶無法使用熟食儲備模式,Ce fourneau ne peut pas tenir une réserve
 Make 1 plank,Make 1 plank,制作 1 块木板,製作 1 塊木板,Fabriquer 1 planche
 Make 4 planks,Make 4 planks,制作 4 块木板,製作 4 塊木板,Fabriquer 4 planches
 Batch paused,Batch paused,本批暂停,本批暫停,Lot en pause
