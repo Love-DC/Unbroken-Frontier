@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_prototype_registry_and_research()
 	_test_player_placement_and_power_status()
 	_test_drill_placement_range_feedback()
+	_test_drill_inspection_exhaustion_feedback()
 	_test_capacity_and_topology_changes()
 	_test_blueprints_and_reload()
 	print("[POWER_GRID_INTEGRATION_RESULT] checks=%d failures=%d ok=%s" % [
@@ -133,6 +134,28 @@ func _test_drill_placement_range_feedback() -> void:
 	var other: String = architect.status_text()
 	_check("other_buildings_do_not_show_drill_range",
 		not (other.contains(UNDISCOVERED) or other.contains(OUT_OF_RANGE) or other.contains(IN_RANGE)))
+
+
+func _test_drill_inspection_exhaustion_feedback() -> void:
+	const NOTE := "No discovered ore remains in range. Scan or relocate the drill."
+	var drill := {"kind": "building", "visible": true, "type": BuildingTypesScript.TYPE_DEEP_DRILLER,
+		"state": "complete", "power": {"demand": 8, "component_supply": 12, "powered": true, "connected": true}}
+	var ready: String = PlayerTextScript.inspection_lines(drill)
+	_check("drill_inspection_does_not_mislabel_ore_still_in_range",
+		not ready.contains(NOTE) and ready.contains("Power: powered"))
+	drill["drill_out_of_ore"] = true
+	var exhausted: String = PlayerTextScript.inspection_lines(drill)
+	_check("drill_inspection_reports_exhaustion_independently_of_power",
+		exhausted.contains(NOTE) and exhausted.contains("Power: powered"))
+	_check("unseen_or_unfinished_drill_has_no_exhaustion_feedback",
+		not PlayerTextScript.inspection_lines(drill.merged({"visible": false}, true)).contains(NOTE)
+		and not PlayerTextScript.inspection_lines(drill.merged({"state": "blueprint"}, true)).contains(NOTE))
+	_check("scanner_does_not_show_drill_exhaustion_feedback",
+		not PlayerTextScript.inspection_lines(drill.merged({"type": BuildingTypesScript.TYPE_UNDERGROUND_SCANNER}, true)).contains(NOTE))
+	PlayerLocaleScript.set_locale(PlayerLocaleScript.ZH, false)
+	_check("exhausted_drill_feedback_localizes",
+		PlayerTextScript.inspection_lines(drill).contains("范围内已无可开采的已知矿石。请扫描新矿床，或把深钻机搬到其他矿床附近。"))
+	PlayerLocaleScript.set_locale(PlayerLocaleScript.EN, false)
 
 
 func _test_capacity_and_topology_changes() -> void:
