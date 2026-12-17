@@ -1255,7 +1255,7 @@ func _refresh_architect_choices() -> void:
 			button.pressed.connect(func(): _controller.call("begin_stockpile_order", erase))
 			_architect_choices.add_child(button)
 		var instructions := Label.new()
-		instructions.text = tr("Colonists with Hauling enabled bring logs to marked ground.")
+		instructions.text = tr("Colonists with Hauling enabled bring logs and berries to marked ground.")
 		instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_architect_choices.add_child(instructions)
 		return
