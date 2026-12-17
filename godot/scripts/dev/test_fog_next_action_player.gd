@@ -1,8 +1,10 @@
 extends SceneTree
-## Player path only: the fixture does not reveal tiles, spawn ore, or move
-## colonists directly. Use a disposable XDG profile and a rendered X11 window.
+## Normal-menu scouting followed by a controlled plant-waypoint regression.
+## The fixture does not reveal tiles, spawn ore or move colonists directly.
+## Use a disposable XDG profile and a rendered X11 window.
 const Guard = preload("res://scripts/dev/finite_test_profile_guard.gd")
 const Memory = preload("res://scripts/world/exploration_state.gd")
+const Plants = preload("res://scripts/world/plant_types.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const TARGET := Vector2i(13, -11)
 var checks := 0
@@ -141,7 +143,61 @@ func run() -> void:
 	await click(point, MOUSE_BUTTON_RIGHT)
 	ck(hud.context_menu_actions().any(func(action): return action.get("id") == "mine"),
 		"same point now offers a real mine command only after discovery")
+	await esc()
+	await check_plant_waypoint(world, hud, actor, mem)
 	finish()
+
+func check_plant_waypoint(world: Node, hud: Node, actor: Node2D, mem: Object) -> void:
+	TranslationServer.set_locale("en")
+	# Use the earlier naturally walked-to tile; only its terrain decoration is
+	# controlled. This proves a real nav waypoint, not a debug teleport.
+	var tile := Vector2i(6, -4)
+	var point := await focus_tile(world, tile)
+	if not ck(mem.is_visible(tile) and world.is_tile_walkable(tile), "visited waypoint can be used again"):
+		return
+	if not ck(world.debug_set_tree(tile, 1, 85), "place controlled tree on waypoint"):
+		return
+	await frames(8)
+	await click(point, MOUSE_BUTTON_RIGHT)
+	ck(world.world_hit_at_screen(point).kind == "tree"
+		and not hud.context_menu_actions().any(func(action): return action.get("id") == "move_to_tile"),
+		"tree context does not gain plant walking")
+	await esc()
+	world.debug_set_tree(tile, 0, 0)
+	if not ck(world.debug_set_plant(tile, Plants.BERRY_BUSH, Plants.mature_biomass(Plants.BERRY_BUSH)), "seed controlled wild berries"):
+		return
+	await frames(8)
+	var visible_hit: Dictionary = world.world_hit_at_screen(point)
+	ck(visible_hit.kind == "plant" and visible_hit.visible and world.is_tile_walkable(tile),
+		"the rendered passable plant is the actual click target")
+	var prior_nav: Dictionary = world.colonist_navigation_state(0)
+	await click(point, MOUSE_BUTTON_RIGHT)
+	var offered: Array = hud.context_menu_actions()
+	var move_index := offered.find_custom(func(action): return action.get("id") == "move_to_tile")
+	if not ck(hud.context_menu_open() and move_index >= 0 and rows(hud).contains("felled automatically"),
+			"plant offers Move while keeping its existing work explanation"):
+		return
+	mem.clear_visible()
+	var hidden: Dictionary = world.execute_context_action("move_to_tile")
+	ck(hidden == {"ok": false, "error": "Not currently visible"} and world.colonist_navigation_state(0) == prior_nav,
+		"an outdated plant menu cannot issue a move under fog")
+	await esc()
+	var fog: Object = world.get("fog")
+	fog.call("refresh_visible")
+	await click(point, MOUSE_BUTTON_RIGHT)
+	offered = hud.context_menu_actions()
+	move_index = offered.find_custom(func(action): return action.get("id") == "move_to_tile")
+	if not ck(move_index >= 0, "Move returns after the plant is visible again"):
+		return
+	hud.choose_context_action(move_index)
+	ck(not hud.context_menu_open() and world.colonist_navigation_state(0).get("path_goal_tile") == tile,
+		"choosing Move closes the menu and plans to the plant tile")
+	world.set_simulation_paused(false)
+	for _i in 360:
+		if actor.world_tile() == tile:
+			break
+		await process_frame
+	ck(actor.world_tile() == tile, "colonist physically walks back to the plant")
 
 func finish() -> void:
 	print("FOG-NEXT-ACTION %d/%d" % [checks - failures, checks])
