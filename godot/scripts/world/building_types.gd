@@ -405,6 +405,10 @@ static func power_supply(type_id: String) -> int:
 	return maxi(0, int((_DEFINITIONS[type_id] as Dictionary).get("power_supply", 0)))
 
 
+static func can_switch_industrial_power(type_id: String) -> bool:
+	return type_id in [TYPE_UNDERGROUND_SCANNER, TYPE_DEEP_DRILLER]
+
+
 static func power_demand(type_id: String) -> int:
 	if not _DEFINITIONS.has(type_id):
 		return 0
