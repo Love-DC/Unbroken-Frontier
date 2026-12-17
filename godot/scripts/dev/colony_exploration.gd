@@ -268,6 +268,7 @@ var _auto_assignments: Dictionary = {}
 ## cannot hand the same ore tile or tech to somebody else while the player is
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
+var _manual_blueprint_deliveries: Dictionary = {}
 ## colonist stable id -> readable reason for the HUD ("no reachable candidate",
 ## "mining disabled", "manual command"...).
 var _work_notes: Dictionary = {}
@@ -631,6 +632,7 @@ func _enter_load_failure(error: String) -> void:
 		scheduler.call("reset")
 	_auto_assignments.clear()
 	_manual_claims.clear()
+	_manual_blueprint_deliveries.clear()
 	_retrieve_drops.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
@@ -1186,6 +1188,7 @@ func _reset_runtime_work_state() -> void:
 		scheduler.call("reset")
 	_auto_assignments.clear()
 	_manual_claims.clear()
+	_manual_blueprint_deliveries.clear()
 	_retrieve_drops.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
@@ -2385,6 +2388,7 @@ func _release_manual(colonist_id: String) -> bool:
 		return false
 	var key: String = str(_manual_claims.get(colonist_id, ""))
 	_manual_claims.erase(colonist_id)
+	_manual_blueprint_deliveries.erase(colonist_id)
 	if key == "" or scheduler == null:
 		return false
 	return bool(scheduler.call("release", key, colonist_id))
@@ -5534,6 +5538,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			else:
 				notes.append("That workshop is not finished yet")
 		if building_id != "":
+			var delivery := _blueprint_hand_delivery(building_id, actor_id) if selected_colonist_ids().size() == 1 else {}
+			if not delivery.is_empty():
+				delivery["id"] = "deliver_blueprint"
+				delivery["label"] = tr("Deliver %d × %s") % [delivery.count, PlayerTextScript.item_name(delivery.item)]
+				actions.append(delivery)
 			actions.append({"id": "demolish", "label": "Demolish",
 				"building_id": building_id})
 	if kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
@@ -5570,6 +5579,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "research":
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
+		elif str(action.get("id", "")) == "deliver_blueprint":
+			_context_target["offered_blueprint_delivery"] = action
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
@@ -5693,6 +5704,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 				error = "There is no route to that target"
 		"pickup":
 			var result: Dictionary = command_selected_pickup(chosen.get("tile", Vector2i.ZERO))
+			ok = bool(result.get("ok", false))
+			error = str(result.get("error", ""))
+		"deliver_blueprint":
+			var offered: Dictionary = _context_target.get("offered_blueprint_delivery", {})
+			var result := {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
+			if chosen == offered:
+				result = _command_blueprint_hand_delivery(chosen)
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
 		"retrieve":
@@ -7953,6 +7971,63 @@ func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 		show_toast(tr("Berry bush planted"))
 
 
+## Manual delivery only offers an existing physical stack against the live bill.
+## This is a one-off, never a job priority or a saved order.
+func _blueprint_hand_delivery(building_id: String, actor_id: String) -> Dictionary:
+	if colony == null or actor_id.is_empty() or not bool(colony.call("is_alive", actor_id)):
+		return {}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if str(record.get("state", "")) != "blueprint" or not _building_visible(record):
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", actor_id)
+	var item := str(cargo.get("item_type_id", ""))
+	var cargo_id := str(cargo.get("cargo_id", ""))
+	var missing: Dictionary = colony.call("missing_materials", building_id)
+	var count := mini(int(cargo.get("count", 0)), int(missing.get(item, 0)))
+	if count <= 0 or cargo_id.is_empty():
+		return {}
+	return {"building_id": building_id, "actor_id": actor_id, "item": item,
+		"cargo_id": cargo_id, "count": count}
+
+
+func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
+	var actor: Object = _selected
+	var actor_id := selected_colonist_id()
+	var site := str(order.get("building_id", ""))
+	if actor == null or bool(actor.get("incapacitated")) or scheduler == null \
+			or selected_colonist_ids().size() != 1 \
+			or str(order.get("actor_id", "")) != actor_id \
+			or _blueprint_hand_delivery(site, actor_id).is_empty():
+		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
+	var tile: Vector2i = colony.call("building_interact_tile", site)
+	var from: Vector2i = actor.call("world_tile")
+	var plan := _plan_direct(from, tile, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		var record: Dictionary = colony.call("get_building", site)
+		var blocked := {}
+		for cell: Vector2i in BuildingTypesScript.footprint_cells(str(record.type), colony.call("building_origin", site)):
+			blocked[cell] = true
+		plan = _plan_adjacent(from, tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET, {}, blocked)
+	if not bool(plan.get("ok", false)):
+		return {"ok": false, "error": "There is no route to that target"}
+	var goal: Vector2i = plan.get("goal", tile)
+	# The per-carrier key also used by automatic delivery cannot preempt an
+	# unrelated carrier. Do not release the player's previous task on refusal.
+	var key := "haul:%s:deliver:%s" % [site, actor_id]
+	var owner := str(scheduler.call("owner_of", key))
+	if owner != "" and owner != actor_id:
+		return {"ok": false, "error": "action not available"}
+	if not bool(actor.call("command_work_path", plan.get("path", []), ExplorationScript.tile_center_world(goal),
+			goal, "haul", tile, site, "", MOVE_PATH_BUDGET, "manual")):
+		return {"ok": false, "error": "There is no route to that target"}
+	_detach_auto(actor, "manual blueprint delivery")
+	if not _claim_manual(actor_id, key):
+		actor.call("stop")
+		return {"ok": false, "error": "action not available"}
+	_manual_blueprint_deliveries[actor_id] = order.duplicate()
+	return {"ok": true, "error": ""}
+
+
 func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
 	if _selected == null:
 		return {"ok": false, "error": "no colonist selected"}
@@ -8533,6 +8608,17 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	var item: String = str(cargo.get("item_type_id", ""))
 	var carried: int = int(cargo.get("count", 0))
+	var manual := str(colonist.get("work_source")) == "manual"
+	if manual:
+		var order: Dictionary = _manual_blueprint_deliveries.get(colonist_id, {})
+		if fog != null:
+			fog.refresh_visible()
+		var live := _blueprint_hand_delivery(building_id, colonist_id)
+		if str(order.get("building_id", "")) != building_id or live.is_empty() \
+				or str(order.get("cargo_id", "")) != str(live.get("cargo_id", "")):
+			_fail_work_target(colonist, tr("Materials or blueprint changed. Open the menu again."), false)
+			return
+		carried = mini(carried, int(order.get("count", 0)))
 	# MVP-05-A: same hauling work kind, a different destination ledger. The
 	# blueprint branch below stays byte-for-byte in control of construction.
 	# Only a finished storage accepts goods. While the site is still a blueprint
@@ -8574,7 +8660,10 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	_sync_cargo_visuals()
 	colonist.call("cancel_work")
-	_release_auto(colonist, "materials delivered")
+	if manual:
+		_release_manual(colonist_id)
+	else:
+		_release_auto(colonist, "materials delivered")
 	_note(colonist_id, "delivered %d %s to %s" % [take, item, building_id])
 
 
