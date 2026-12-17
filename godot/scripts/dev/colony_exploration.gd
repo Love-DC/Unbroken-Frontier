@@ -1684,8 +1684,18 @@ func set_emergency_foraging(enabled: bool) -> void:
 	work_settings.emergency_foraging = enabled
 	work_settings.modified = true
 	if not enabled:
-		for id in _auto_assignments.keys():
+		for id: String in _auto_assignments.keys():
+			var assignment: Dictionary = _auto_assignments[id]
+			if str(assignment.get("job", "")) != "emergency_forage":
+				continue
+			var actor: Object = _colonist_by_id(id)
+			var resume_rest := actor != null and str(actor.get("work_kind")) == "emergency_forage" \
+				and bool(assignment.get("resume_rest", false))
 			_stop_job_for(id, "emergency_forage")
+			# Canceling the rescue should not end a rest that it only suspended.
+			if resume_rest and colony != null and bool(colony.call("is_alive", id)) \
+					and not bool(colony.call("should_end_rest", id)) and not _combat_orders.has(id):
+				_start_rest(actor)
 
 
 func _berry_key(tile: Vector2i) -> String:
