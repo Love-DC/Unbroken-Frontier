@@ -45,3 +45,20 @@ static func safe_tree(path: String) -> bool:
 		leaf = dir.get_next()
 	dir.list_dir_end()
 	return true
+
+
+## Windows evidence is opt-in to a new CI-created APPDATA, never the user profile.
+static func windows_exact_home(prefix: String, profile_variable: String) -> String:
+	if OS.get_name() != "Windows":
+		return ""
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment(profile_variable).replace("\\", "/").trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	var leaf := home.get_file()
+	var suffix := leaf.trim_prefix(prefix)
+	if not home.is_absolute_path() or home != home.simplify_path() \
+			or home.to_lower() != requested.to_lower() or not leaf.begins_with(prefix) \
+			or suffix.length() != 32 or not suffix.is_valid_hex_number(false) \
+			or app.to_lower() != home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower():
+		return ""
+	return home
