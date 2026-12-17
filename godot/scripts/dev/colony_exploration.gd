@@ -4797,8 +4797,9 @@ func _power_for_building(building_id: String) -> Dictionary:
 	for raw_id in colony.call("building_ids"):
 		var id: String = str(raw_id)
 		var record: Dictionary = colony.call("get_building", id)
-		parts.append("%s:%s:%d,%d:%s" % [id, str(record.get("type", "")),
-			int(record.get("x", 0)), int(record.get("y", 0)), str(record.get("state", "complete"))])
+		parts.append("%s:%s:%d,%d:%s:%s" % [id, str(record.get("type", "")),
+			int(record.get("x", 0)), int(record.get("y", 0)), str(record.get("state", "complete")),
+			str(record.get("power_disabled", false))])
 	var signature: String = "|".join(parts)
 	if signature != _power_cache_signature:
 		_power_cache = PowerGridScript.evaluate_colony(colony)
@@ -5094,15 +5095,20 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
-		if building_id != "" and str(building.get("type", "")) in ["underground_scanner", "deep_driller"]:
-			if actor_id != "" and is_building_complete(building_id):
+		if building_id != "" and BuildingTypesScript.can_switch_industrial_power(str(building.get("type", ""))) \
+				and is_building_complete(building_id):
+			var off := bool(building.get("power_disabled", false))
+			if _building_visible(building):
+				actions.append({"id": "industrial_power_on" if off else "industrial_power_off",
+					"label": "Restore device power" if off else "Switch device power off", "building_id": building_id})
+			var power := _power_for_building(building_id)
+			if not bool(power.get("powered", false)):
+				var power_note := PlayerTextScript.power_line(power)
+				if not power_note.is_empty():
+					notes.append(power_note)
+			if not off and actor_id != "":
 				actions.append({"id": "industrial_operate", "label": "Operate scanner" if str(building.get("type")) == "underground_scanner" else "Operate drill", "building_id": building_id})
-				var power := _power_for_building(building_id)
-				if not bool(power.get("powered", false)):
-					var power_note := PlayerTextScript.power_line(power)
-					if not power_note.is_empty():
-						notes.append(power_note)
-			elif actor_id == "":
+			elif not off:
 				notes.append("no colonist selected")
 		if building_id != "" and str(building.get("type", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH:
 			var tech := _offered_context_research(building_id)
@@ -5193,6 +5199,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")).begins_with("industrial_power_"):
+			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "production_toggle":
 			_context_target["offered_production_toggle"] = str(action.get("intent", ""))
 		if str(action.get("id", "")).begins_with("production_"):
@@ -5299,6 +5307,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 				var result: Dictionary = command_selected_research(str(chosen.get("building_id", "")), tech)
 				ok = bool(result.get("ok", false))
 				error = str(result.get("error", ""))
+		"industrial_power_on", "industrial_power_off":
+			var id := str(chosen.get("building_id", ""))
+			if id == str(_context_target.get("offered_industrial_power_building", "")) and colony != null:
+				ok = bool(colony.call("set_industrial_power_disabled", id, action_id == "industrial_power_off"))
+			if not ok:
+				error = "Device power options changed. Open the menu again."
 		"industrial_operate":
 			var result: Dictionary = command_selected_industrial(str(chosen.get("building_id", "")))
 			ok = bool(result.get("ok", false))
@@ -5733,8 +5747,10 @@ func command_selected_industrial(building_id: String) -> Dictionary:
 		return {"ok": false, "error": "Select a colonist and a completed device"}
 	var record: Dictionary = colony.call("get_building", building_id)
 	var type_id: String = str(record.get("type", ""))
-	if type_id not in ["underground_scanner", "deep_driller"]:
+	if not BuildingTypesScript.can_switch_industrial_power(type_id):
 		return {"ok": false, "error": "Not an industrial device"}
+	if bool(record.get("power_disabled", false)):
+		return {"ok": false, "error": "Device power switched off"}
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
 	var plan: Dictionary = _plan_direct((_selected as Object).call("world_tile"), interact, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
