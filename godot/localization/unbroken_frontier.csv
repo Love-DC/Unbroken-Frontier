@@ -296,6 +296,8 @@ Wood Storehouse,Wood Storehouse,木材库房,木材庫房,Entrepôt à bois
 Retrieve 1 item,Retrieve 1 item,取出 1 件物品,取出 1 件物品,Récupérer 1 objet
 Retrieve 1 × %s,Retrieve 1 × %s,取出 1 × %s,取出 1 × %s,Récupérer 1 × %s
 Storage contents changed. Open the menu again.,Storage contents changed. Open the menu again.,库存已变化。请重新打开菜单。,庫存已變化。請重新開啟選單。,Le stock a changé. Rouvrez le menu.
+Store %d × %s here (manual),Store %d × %s here (manual),手动存入 %d × %s,手動存入 %d × %s,Déposer %d × %s ici (manuel)
+Carried food or pantry changed. Open the menu again.,Carried food or pantry changed. Open the menu again.,随身食物或食物仓已变化。请重新打开菜单。,隨身食物或食物倉已變化。請重新開啟選單。,Le chargement ou le garde-manger a changé. Rouvrez le menu.
 LOCAL STORAGE,LOCAL STORAGE,本地仓储,本地倉儲,STOCKAGE LOCAL
 %d/%d stored  %d free,%d/%d stored  %d free,%d/%d 已存  剩余 %d,%d/%d 已存  剩餘 %d,%d/%d stockés  %d libres
 Taking from %s,Taking from %s,正在从 %s 取货,正在從 %s 取貨,Prélèvement dans %s
