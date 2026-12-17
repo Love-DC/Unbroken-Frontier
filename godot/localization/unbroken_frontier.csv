@@ -447,6 +447,7 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Production: %s","Production: %s","生产：%s","生產：%s","Production : %s"
 "Right click to change the production order","Right click to change the production order","右键修改生产订单","右鍵修改生產訂單","Clic droit pour modifier l’ordre de production"
 Produce continuously,Produce continuously,持续生产,持續生產,Produire en continu
+Continuous order · %s,Continuous order · %s,持续单 · %s,持續單 · %s,Ordre continu · %s
 Resume batch,Resume batch,继续本批,繼續本批,Reprendre le lot
 Cook 1 meal,Cook 1 meal,做 1 份餐食,做 1 份餐食,Préparer 1 repas
 Cook 4 meals,Cook 4 meals,做 4 份餐食,做 4 份餐食,Préparer 4 repas
