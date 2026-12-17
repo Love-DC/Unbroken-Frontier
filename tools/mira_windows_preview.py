@@ -70,9 +70,13 @@ def verify_identity(archive, source):
         for name in (exe_name, pck_name, note_name):
             occurrences = [entry for entry in package.infolist()
                            if entry.filename.casefold() == name.casefold()]
-            if (len(occurrences) != 1 or occurrences[0].filename != name
-                    or occurrences[0].file_size <= 0):
-                raise ValueError(f"Missing, empty or ambiguous UF package member: {name}")
+            if len(occurrences) != 1:
+                raise ValueError(f"Missing or ambiguous UF package member: {name}")
+            entry = occurrences[0]
+            if (entry.orig_filename != name or entry.file_size <= 0 or entry.is_dir()
+                    or (entry.create_system == 3
+                        and stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG))):
+                raise ValueError(f"Invalid UF package member: {name}")
         if package.getinfo(note_name).file_size > 4096:
             raise ValueError("Unexpectedly large UF playtest note")
         with package.open(note_name) as note:
@@ -100,7 +104,7 @@ def write_json(path, value):
 def stage(path: Path, destination: Path, revision: str, sequence: int, expected: str):
     """Copy into a new private staging tree, then validate the actual staged bytes."""
     name, expected_size = build_info(path, revision, sequence, expected)
-    destination.mkdir()  # Do not replace an earlier candidate.
+    destination.mkdir(mode=0o700)  # Windows still relies on the parent directory ACL.
     try:
         copied = destination / name
         with path.open("rb") as upstream, copied.open("xb") as output:

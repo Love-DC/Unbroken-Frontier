@@ -1,11 +1,12 @@
 import json
+import stat
 import struct
 
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 from mira_windows_preview import release, stage
 
@@ -101,6 +102,16 @@ class PreviewTest(TestCase):
     def test_reject_ambiguous_target_on_windows(self):
         self.fields["unbrokenfrontier.exe"] = self.fields["UnbrokenFrontier.exe"]
         with self.assertRaisesRegex(ValueError, "ambiguous"):
+            self.prepare()
+        self.assertFalse(self.output.exists())
+
+    def test_reject_nonregular_identity_member(self):
+        target = ZipInfo("UnbrokenFrontier.exe")
+        target.create_system = 3
+        target.external_attr = (stat.S_IFLNK | 0o777) << 16
+        data = self.fields.pop(target.filename)
+        self.fields[target] = data
+        with self.assertRaisesRegex(ValueError, "Invalid UF package member"):
             self.prepare()
         self.assertFalse(self.output.exists())
 
