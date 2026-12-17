@@ -49,6 +49,7 @@ Delivering to %s,Delivering to %s,正在运送到 %s,正在運送至 %s,Livraiso
 English,English,英语,英語,Anglais
 Enter Colony,Enter Colony,进入殖民地,進入殖民地,Entrer dans la colonie
 Start Colony,Start Colony,开始殖民地,開始殖民地,Commencer une colonie
+Start playing,Start playing,开始游戏,開始遊戲,Commencer à jouer
 Continue Colony,Continue Colony,继续殖民地,繼續殖民地,Continuer la colonie
 Enter in help: reopen the first-entry guide,Enter in help: reopen the first-entry guide,帮助界面按 Enter：重新打开首次引导,說明介面按 Enter：重新開啟首次引導,Entrée dans l’aide : rouvrir le guide de départ
 Enter: close   F1: controls   N: skip ore step,Enter: close   F1: controls   N: skip ore step,Enter：关闭   F1：操作说明   N：跳过采矿,Enter：關閉   F1：操作說明   N：跳過採礦,Entrée : fermer   F1 : commandes   N : ignorer l’étape minerai
@@ -282,6 +283,7 @@ No recipe or building uses copper ore in this world.,No recipe or building uses 
 %s   %d left,%s   %d left,%s   剩余 %d,%s   剩餘 %d,%s   %d restants
 Mine,Mine,采矿,採礦,Extraire
 Pick up,Pick up,拾取,拾取,Ramasser
+Pickup order changed. Open the menu again.,Pickup order changed. Open the menu again.,拾取指令已变化。请重新打开菜单。,拾取指令已變化。請重新開啟選單。,L’ordre de ramassage a changé. Rouvrez le menu.
 Start next research,Start next research,开始下一项研究,開始下一項研究,Lancer la recherche suivante
 Start research: %s,Start research: %s,开始研究：%s,開始研究：%s,Lancer la recherche : %s
 Research options changed. Open the menu again.,Research options changed. Open the menu again.,可选研究已变化。请重新打开菜单。,可選研究已變化。請重新開啟選單。,Les recherches disponibles ont changé. Rouvrez le menu.
@@ -564,6 +566,11 @@ Select one colonist to chop,Select one colonist to chop,请选择一名殖民者
 That tree is not ready to chop,That tree is not ready to chop,这棵树现在不能砍伐,這棵樹現在不能砍伐,Cet arbre ne peut pas être abattu pour le moment
 This colonist cannot chop right now,This colonist cannot chop right now,这名殖民者现在不能砍树,這名殖民者現在不能砍樹,Ce colon ne peut pas abattre l’arbre maintenant
 Already chopping this tree,Already chopping this tree,正在砍这棵树,正在砍這棵樹,Cet arbre est déjà en cours d’abattage
+Prioritize construction,Prioritize construction,优先建造,優先建造,Prioriser la construction
+Select one colonist to build,Select one colonist to build,请选择一名建造者,請選擇一名建造者,Sélectionnez un colon pour construire
+Deliver all materials before prioritizing construction,Deliver all materials before prioritizing construction,材料送齐后才能优先建造,材料送齊後才能優先建造,Livrez tous les matériaux avant de prioriser la construction
+This colonist cannot build right now,This colonist cannot build right now,这名殖民者现在无法建造,這名殖民者現在無法建造,Ce colon ne peut pas construire pour le moment
+Construction is already prioritized here,Construction is already prioritized here,此处已有优先建造指令,此處已有優先建造指令,La construction est déjà prioritaire ici
 "Editing %s affects %d: %s","Editing %s affects %d: %s","编辑%s，影响%d人：%s","編輯%s，影響%d人：%s","Modifier %s affecte %d : %s"
 Click to change job,Click to change job,点击切换工种,點擊切換工種,Cliquer pour changer de tâche
 Only this colonist: copy and assign,Only this colonist: copy and assign,仅此居民：复制并分配身份,僅此居民：複製並分配身分,Ce colon seulement : copier et attribuer

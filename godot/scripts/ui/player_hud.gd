@@ -132,6 +132,7 @@ var _rename_edit: LineEdit = null
 var _renaming: bool = false
 var _elapsed: float = 0.0
 var _guide_open: bool = false
+var _guide_start_button: Button = null
 var _help_open: bool = false
 var _guide_step: int = 0
 ## F1 from the first-entry guide opens help without consuming the guide: the
@@ -231,6 +232,15 @@ func _ready() -> void:
 		old_body.queue_free()
 	_context_panel.add_child(_context_rows)
 	_guide_panel = _make_panel("FirstEntryGuide")
+	var guide_body := _guide_panel.get_node("Body") as Label
+	guide_body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_guide_start_button = _management_button("GuideStartButton", "Start playing", Vector2(140, 36))
+	_guide_start_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_guide_start_button.size_flags_vertical = Control.SIZE_SHRINK_END
+	_guide_start_button.focus_mode = Control.FOCUS_ALL
+	_guide_start_button.pressed.connect(dismiss_guide)
+	_guide_panel.add_child(_guide_start_button)
+	_guide_panel.visibility_changed.connect(_focus_guide_start.call_deferred)
 	_help_panel = _make_panel("HelpPanel")
 	# Long camera bindings should wrap instead of growing beyond the window.
 	var help_body := _help_panel.get_node("Body") as Label
@@ -2796,9 +2806,16 @@ func _apply_roster_reveal() -> void:
 
 # -------------------------------------------------------------------- layout
 
+func _focus_guide_start() -> void:
+	if is_instance_valid(_guide_start_button) and _guide_start_button.is_visible_in_tree():
+		_guide_start_button.grab_focus()
+
+
 func _fill_guide() -> void:
 	var body: Label = _guide_panel.get_node("Body") as Label
 	body.text = _guide_body_text()
+	if _guide_start_button != null:
+		_guide_start_button.text = tr("Start playing")
 
 
 func _layout_help_panel() -> void:

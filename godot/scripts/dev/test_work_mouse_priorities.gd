@@ -218,6 +218,8 @@ func run() -> void:
 	var original_b := str(settings.call("profile_of", str(ids[1])))
 	const JOB := "chopping"
 	var before := priority_pair(JOB, ids)
+	if "--uf-work-source-guard" in OS.get_cmdline_user_args() and not bool(game.call("is_simulation_paused")):
+		await click_named("PauseButton")
 	if not check(await click_named("ColonistsWorkButton") and hud.call("roster_visible"), "real mouse finds Colonists / Work"):
 		finish()
 		return
@@ -325,8 +327,27 @@ func probe_copy_source(settings: Object, ids: Array, source: String) -> void:
 		return
 	var button := hud.find_child("WorkPersonalCopy", true, false) as Button
 	var disabled := button != null and button.disabled
-	if button != null:
-		await click(button.get_global_rect().get_center())
+	var world_selection: Array = game.call("selected_colonist_ids")
+	var inspection: Dictionary = (game.call("inspect_target") as Dictionary).duplicate(true)
+	var work_before: Array = []
+	for actor in game.get_node("Colonists").get_children():
+		work_before.append([actor.get("path_goal_tile"), actor.get("work_kind"), actor.get("work_source")])
+	var blocked_press := false
+	if button != null and button.is_visible_in_tree():
+		var point := button.get_global_rect().get_center()
+		await motion(point, point)
+		await self.button(point, MOUSE_BUTTON_LEFT, true)
+		blocked_press = not bool(game.get("_world_selection_pending"))
+		await self.button(point, MOUSE_BUTTON_LEFT, false)
+	var work_after: Array = []
+	for actor in game.get_node("Colonists").get_children():
+		work_after.append([actor.get("path_goal_tile"), actor.get("work_kind"), actor.get("work_source")])
+	check(bool(game.call("is_simulation_paused")) and blocked_press
+		and not bool(game.get("_world_selection_pending"))
+		and hud.call("roster_selection") == [a_id]
+		and game.call("selected_colonist_ids") == world_selection
+		and game.call("inspect_target") == inspection and work_before == work_after,
+		"disabled button press and release do not reach world selection or change inspection or either order")
 	check(disabled and str(settings.call("profile_of", a_id)) == source
 		and str(settings.call("profile_of", b_id)) == source
 		and (game.call("work_profile_report") as Array).size() == roles.size(),
@@ -336,4 +357,4 @@ func probe_copy_source(settings: Object, ids: Array, source: String) -> void:
 		and str(settings.call("profile_of", b_id)) == source,
 		"returning to actual current source permits explicit copy for A only")
 	print("UF_WORK_COPY_SOURCE passed=%d total=%d" % [passed, total])
-	quit(0 if total == 6 and passed == total else 1)
+	quit(0 if total == 7 and passed == total else 1)
