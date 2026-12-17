@@ -578,6 +578,8 @@ Colonists with Hauling enabled bring logs and berries to marked ground.,Colonist
 Drag to clear stockpile. Right click to cancel.,Drag to clear stockpile. Right click to cancel.,拖动清除储存区。右键取消。,拖動清除儲存區。右鍵取消。,Glissez pour effacer la zone. Clic droit pour annuler.
 Drag to mark stockpile. Right click to cancel.,Drag to mark stockpile. Right click to cancel.,拖动划定储存区。右键取消。,拖動劃定儲存區。右鍵取消。,Glissez pour délimiter la zone. Clic droit pour annuler.
 Stockpile tiles changed: %d,Stockpile tiles changed: %d,已调整 %d 格储存区,已調整 %d 格儲存區,Cases de stockage modifiées : %d
+No new stockpile tiles. Drag over visible open ground that is not already marked.,No new stockpile tiles. Drag over visible open ground that is not already marked.,未新增储存格。请拖选可见且尚未标记的空地。,未新增儲存格。請拖選可見且尚未標記的空地。,Aucune nouvelle case de stockage. Glissez sur un sol libre visible et non marqué.
+No stockpile tiles cleared. Drag over an existing stockpile.,No stockpile tiles cleared. Drag over an existing stockpile.,未清除储存格。请拖选已有的储存区。,未清除儲存格。請拖選已有的儲存區。,Aucune case de stockage effacée. Glissez sur une zone de stockage existante.
 Prioritize construction,Prioritize construction,优先建造,優先建造,Prioriser la construction
 Select one colonist to build,Select one colonist to build,请选择一名建造者,請選擇一名建造者,Sélectionnez un colon pour construire
 Deliver all materials before prioritizing construction,Deliver all materials before prioritizing construction,材料送齐后才能优先建造,材料送齊後才能優先建造,Livrez tous les matériaux avant de prioriser la construction
