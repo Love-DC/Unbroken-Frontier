@@ -289,11 +289,24 @@ func run() -> void:
 	if not check(settings.stockpile_tiles.has(zone), "visible, reachable ground marked by mouse"):
 		finish()
 		return
+	check(game.call("toast_text") == tr("Stockpile tiles changed: %d") % 1, "successful marking keeps exact change count")
+	if not await choose_tool("MarkStockpile"):
+		finish()
+		return
+	await drag_tile(zone)
+	check(settings.stockpile_tiles.size() == 1 and game.call("toast_text") == tr("No new stockpile tiles. Drag over visible open ground that is not already marked."),
+		"duplicate drag preserves markings and explains where to add new cells")
 	if not await choose_tool("ClearStockpile"):
 		finish()
 		return
 	await drag_tile(zone)
 	check(settings.stockpile_tiles.is_empty() and ground_wood(tree) == amount, "clear acts only on designation")
+	if not await choose_tool("ClearStockpile"):
+		finish()
+		return
+	await drag_tile(zone)
+	check(settings.stockpile_tiles.is_empty() and game.call("toast_text") == tr("No stockpile tiles cleared. Drag over an existing stockpile."),
+		"empty erase explains to drag over already marked cells")
 	if not await choose_tool("MarkStockpile"):
 		finish()
 		return
