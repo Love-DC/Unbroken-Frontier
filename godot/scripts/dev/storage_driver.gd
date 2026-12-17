@@ -19,6 +19,7 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
 
 const SLOT: String = "mvp05a_storage"
@@ -604,17 +605,34 @@ func _run_persistence_checks() -> void:
 
 func _run_chunk_and_slot_checks() -> void:
 	_check("chunk_world_started", await _prepare_world(SLOT), "fresh world")
-	# This check is about chunk persistence, not hauling: park the carriers so the
-	# ground pile cannot be collected while the chunk is being unloaded/reloaded.
+	# This check is about chunk persistence, not hauling: keep the fixture
+	# pile intact while testing actor pins and the subsequent chunk eviction.
 	for index in 2:
 		_controller.call("set_work_priority", _colonist_id(index),
 			WorkSettingsScript.JOB_HAULING, 0)
+	var source_key := ChunkCoordsScript.chunk_key(Vector2i.ZERO)
 	var id: String = _place_storage()
 	var colony: Object = _controller.call("colony_object")
 	colony.call("add_storage", id, ItemTypesScript.ID_WOOD_LOG, 5)
 	var seeded: Dictionary = await _seed(PILE, 4)
 	_check("chunk_pile_seeded", bool(seeded.get("ok", false)), str(seeded))
 	_controller.call("debug_move_camera", Vector2(30000.0, 30000.0))
+	await _wait_frames(12)
+	# The live colonists still stand in the origin chunk. A distant camera
+	# cannot evict a chunk pinned by a standing actor, even if hauling is off.
+	_check("chunk_stays_active_while_actor_pinned",
+		(_controller.call("pinned_chunk_keys") as Array).has(source_key)
+		and bool(_controller.call("chunk_active", Vector2i.ZERO)))
+	# Move only fixture actors into the adjoining chunk and clear old work or
+	# movement targets. This releases the source pin without disabling pins.
+	for index in 2:
+		var actor: Node2D = _controller.call("colonist_node", index) as Node2D
+		actor.call("stop")
+		var parked := Vector2i(ChunkCoordsScript.CHUNK_SIZE + 10 + index, SITE.y)
+		actor.global_position = ExplorationScript.tile_center_world(parked)
+	var unpinned: bool = await _wait_until(func() -> bool:
+		return not (_controller.call("pinned_chunk_keys") as Array).has(source_key), 60)
+	_check("chunk_source_pin_released_by_actor_relocation", unpinned)
 	var left: bool = await _wait_until(func() -> bool:
 		return not bool(_controller.call("chunk_active", Vector2i.ZERO)), 600)
 	_check("chunk_unloaded", left, "ground=%d" % int(_ground_total(ItemTypesScript.ID_WOOD_LOG)))
