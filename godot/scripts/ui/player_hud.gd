@@ -972,6 +972,18 @@ func _input(event: InputEvent) -> void:
 		# Joypad, actions and any other event type are not menu commands.
 		get_viewport().set_input_as_handled()
 		return
+	# The building-placement controller owns the first right click. Once
+	# it has returned to the Architect menu, right click backs out like Esc
+	# before the GUI or world can interpret this same press as another action.
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
+			and not (_guide_open or _help_open or _roster_open or _renaming or world_map_open()) \
+			and _controller != null and _controller.has_method("architect_status") \
+			and _controller.has_method("consume_architect_escape"):
+		var architect_status: Dictionary = _controller.call("architect_status")
+		if architect_status.get("state") == "menu" and bool(_controller.call("consume_architect_escape")):
+			refresh_now()
+			get_viewport().set_input_as_handled()
+			return
 	if not (event is InputEventKey):
 		return
 	var kb: InputEventKey = event as InputEventKey
