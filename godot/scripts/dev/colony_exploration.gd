@@ -6797,8 +6797,14 @@ func _handle_session_control_group(event: InputEventKey) -> bool:
 	var slot := _digit_action_index(event)
 	if slot < 1 or slot > 9:
 		return false
-	if architect != null and bool(architect.call("active")) or _combat_pending != "":
+	var focus := get_viewport().gui_get_focus_owner()
+	if get_tree().paused or focus is LineEdit or focus is TextEdit \
+			or (architect != null and bool(architect.call("active"))) or _combat_pending != "":
 		return true
+	if _hud != null:
+		for overlay in ["help_visible", "guide_visible"]:
+			if _hud.has_method(overlay) and _hud.call(overlay):
+				return true
 	if event.shift_pressed:
 		_recall_session_control_group(slot)
 	else:
@@ -6813,6 +6819,8 @@ func _recall_session_control_group(slot: int) -> void:
 	var group: Dictionary = _session_control_groups.get(slot, {})
 	var existing: Array = group.get("ids", [])
 	var live_ids: Array[String] = []
+	# This is ownership/liveness, not a visibility test: temporarily fogged
+	# living colonists do not vanish from the remembered selection.
 	for id: String in existing:
 		if _can_world_select(_colonist_by_id(id)):
 			live_ids.append(id)

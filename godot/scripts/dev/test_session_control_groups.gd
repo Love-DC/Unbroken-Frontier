@@ -56,7 +56,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await exercise()
 		var count := (_report["checks"] as Dictionary).size()
 		print("UF_SESSION_CONTROL_GROUP pass=%d total=%d" % [_passed_count(), count])
-		get_tree().quit(0 if count == 12 and _all_checks_ok() else 1)
+		get_tree().quit(0 if count == 16 and _all_checks_ok() else 1)
 
 	func exercise() -> void:
 		_check("native test viewport", get_viewport().get_visible_rect().size == Vector2(900, 600))
@@ -101,6 +101,36 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await mouse(screen(a.global_position), MOUSE_BUTTON_LEFT)
 		await key(KEY_2, true, true)
 		_check("an empty group leaves the selection alone", selected() == [ids[0]])
+		TranslationServer.set_locale("en")
+		await key(KEY_F1)
+		var help: String = hud.call("help_text")
+		_check("existing F1 help exposes save and recall shortcuts",
+			hud.call("help_visible") and help.contains("Ctrl+") and help.contains("Ctrl+Shift+") and help.contains("save control group"))
+		await key(KEY_1, true, true)
+		await key(KEY_F1)
+		var after_help := selected()
+		var input := LineEdit.new()
+		get_viewport().add_child(input)
+		input.grab_focus()
+		await _wait_frames(1)
+		await key(KEY_1, true, true)
+		_check("focused text and help do not recall a group",
+			not hud.call("help_visible") and after_help == [ids[0]] and selected() == [ids[0]]
+			and get_viewport().gui_get_focus_owner() == input)
+		input.queue_free()
+		await _wait_frames(1)
+		get_tree().paused = true
+		await key(KEY_1, true, true)
+		_check("paused menu state does not change selection", selected() == [ids[0]])
+		get_tree().paused = false
+		TranslationServer.set_locale("zh_CN")
+		await key(KEY_F1)
+		var chinese: String = hud.call("help_text")
+		_check("Simplified Chinese help shows the same keys",
+			chinese.contains("Ctrl+") and chinese.contains("Ctrl+Shift+") and chinese.contains("召回编组"),
+			str(chinese.contains("召回编组")))
+		await key(KEY_F1)
+		TranslationServer.set_locale("en")
 		await key(KEY_1, true, true)
 		await mouse(screen(ExplorationScript.tile_center_world(Vector2i(4, 3))), MOUSE_BUTTON_RIGHT)
 		_check("ordinary right click uses the recalled group after selection",
