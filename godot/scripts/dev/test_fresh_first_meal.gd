@@ -182,13 +182,26 @@ func _cook(world: Node, slot: String) -> void:
 		if not _check(await _wait(func(): return actor.call("world_tile") == door, 45), "scout reaches the cooking door"):
 			print("UF_FIRST_MEAL_COOK_DETAIL phase=return_not_arrived")
 			return
-	if not _check(_footprint_visible(world, footprint), "full recorded stove footprint is visible"):
-		print("UF_FIRST_MEAL_COOK_DETAIL phase=stove_footprint_not_visible")
+	if not _check(_footprint_visible(world, footprint), "real standing view covers the full recorded stove footprint"):
+		print("UF_FIRST_MEAL_COOK_DETAIL phase=stove_not_visible_at_standing_view")
+		return
+	var pre_order_pause: Rect2 = hud.call("time_control_button_rect", "pause")
+	if not _check(pre_order_pause.has_area(), "visible pause control before stove order"):
+		return
+	if not bool(world.call("is_simulation_paused")):
+		await _click(pre_order_pause.get_center())
+	if not _check(bool(world.call("is_simulation_paused")) and _footprint_visible(world, footprint),
+			"normal HUD pause retains already visible stove footprint"):
+		print("UF_FIRST_MEAL_COOK_DETAIL phase=stove_view_lost_before_checkpoint")
 		return
 	var baseline := FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
 	await _key(KEY_F5)
 	if not _check(await _wait(func(): return _same_slot_saved(world, slot, save_path, baseline), 20),
 			"F5 checkpoints actual pantry and stove before order"):
+		return
+	if not _check(bool(world.call("is_simulation_paused")) and _footprint_visible(world, footprint),
+			"after F5 the paused stove footprint is still visible"):
+		print("UF_FIRST_MEAL_COOK_DETAIL phase=stove_view_lost_after_checkpoint")
 		return
 	var menu_row := -1
 	var saw_stove := false
@@ -235,7 +248,7 @@ func _cook(world: Node, slot: String) -> void:
 	if not _check(saw_stove, "screen hit matches the visible recorded stove"):
 		var state := "stove_not_hit"
 		if not _footprint_visible(world, footprint):
-			state = "stove_footprint_not_visible"
+			state = "stove_view_lost_during_menu"
 		elif saw_occlusion:
 			state = "stove_occluded"
 		print("UF_FIRST_MEAL_COOK_DETAIL phase=", state)
@@ -247,6 +260,14 @@ func _cook(world: Node, slot: String) -> void:
 	await _click((hud.call("context_menu_row_rect", menu_row) as Rect2).get_center())
 	if not _check(bool(colony.call("production_enabled", stove)), "real order enqueued"):
 		print("UF_FIRST_MEAL_COOK_DETAIL phase=order_not_enabled")
+		return
+	var resume: Rect2 = hud.call("time_control_button_rect", "pause")
+	if not _check(resume.has_area(), "visible resume control after stove order"):
+		return
+	await _click(resume.get_center())
+	if not _check(not bool(world.call("is_simulation_paused"))
+			and is_equal_approx(float(world.call("player_simulation_speed")), 3.0),
+			"normal HUD resumes at original 3x before cooking"):
 		return
 	var observed := {"worker": false, "carried_input": false, "worked": false}
 	var initial_remaining: int = int(colony.call("production_remaining", stove))
