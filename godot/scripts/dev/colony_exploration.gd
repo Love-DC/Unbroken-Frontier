@@ -5675,6 +5675,57 @@ func _execute_tree_chop() -> Dictionary:
 	return {"ok": true}
 
 
+## Use the same material, route and per-site claim as automatic construction.
+## Querying the menu never reserves or changes a job.
+func _prioritize_build_offer(site: String) -> Dictionary:
+	var actor_id := selected_colonist_id()
+	if actor_id.is_empty() or selected_colonist_ids().size() != 1 or _selected == null:
+		return {"error": tr("Select one colonist to build")}
+	if colony == null or scheduler == null:
+		return {"error": tr("action not available")}
+	var record: Dictionary = colony.call("get_building", site)
+	if record.is_empty() or not _building_visible(record) or is_building_complete(site):
+		return {"error": tr("action not available")}
+	if not is_building_supplied(site):
+		return {"error": tr("Deliver all materials before prioritizing construction")}
+	if bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", actor_id)) 			or bool(colony.call("should_seek_food", actor_id)) 			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] 			or _combat_orders.has(actor_id) or work_priority_of(actor_id, WorkSettings.JOB_CONSTRUCTION) <= 0:
+		return {"error": tr("This colonist cannot build right now")}
+	var key := "build:" + site
+	var owner := str(scheduler.call("owner_of", key))
+	if not owner.is_empty() and str(_manual_claims.get(owner, "")) == key:
+		return {"error": tr("Construction is already prioritized here")}
+	var tile: Vector2i = colony.call("building_interact_tile", site)
+	var from: Vector2i = _selected.call("world_tile")
+	var plan := _plan_adjacent(from, tile, WORK_APPROACH_PROBES,
+		WORK_PATH_BUDGET, {}, _site_footprint(site))
+	if not bool(plan.get("ok", false)):
+		return {"error": tr("There is no route to that target")}
+	return {"actor_id": actor_id, "key": key, "tile": tile, "plan": plan}
+
+
+func _execute_prioritize_build() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_prioritize_build", {})
+	_context_target = {}
+	var site := str(offer.get("building_id", ""))
+	if site.is_empty() or str(offer.get("actor_id", "")) != selected_colonist_id():
+		return {"ok": false, "error": tr("action not available")}
+	var live := _prioritize_build_offer(site)
+	if live.has("error"):
+		return {"ok": false, "error": live.error}
+	var plan: Dictionary = live.plan
+	var goal: Vector2i = plan.goal
+	var actor: Object = _selected
+	if not bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
+			goal, "build", live.tile, site, "", WORK_PATH_BUDGET, "manual")):
+		return {"ok": false, "error": tr("There is no route to that target")}
+	_detach_auto(actor, "manual construction")
+	if not _claim_manual(live.actor_id, live.key):
+		actor.call("stop")
+		return {"ok": false, "error": tr("action not available")}
+	_clear_walk_waypoints(live.actor_id, false)
+	return {"ok": true, "error": ""}
+
+
 ## Pure query: builds action descriptors without claiming a target, moving a
 ## colonist, changing a reservation or touching ChunkData/ColonyState.
 func context_actions_for_target(target: Dictionary) -> Dictionary:
@@ -5833,6 +5884,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			else:
 				notes.append("That workshop is not finished yet")
 		if building_id != "":
+			if not is_building_complete(building_id) and not actor_id.is_empty():
+				var build_offer := _prioritize_build_offer(building_id)
+				if build_offer.has("error"):
+					notes.append(str(build_offer.error))
+				else:
+					actions.append({"id": "prioritize_build", "label": tr("Prioritize construction"),
+						"building_id": building_id, "actor_id": build_offer.actor_id})
 			var delivery := _blueprint_hand_delivery(building_id, actor_id) if selected_colonist_ids().size() == 1 else {}
 			if not delivery.is_empty():
 				delivery["id"] = "deliver_blueprint"
@@ -5884,6 +5942,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_pickup_actor"] = str(hit.get("actor_id", ""))
 		elif str(action.get("id", "")) == "store_carried_food":
 			_context_target["offered_pantry_deposit"] = action.duplicate()
+		elif str(action.get("id", "")) == "prioritize_build":
+			_context_target["offered_prioritize_build"] = action
 		elif str(action.get("id", "")) == "deliver_blueprint":
 			_context_target["offered_blueprint_delivery"] = action
 		elif str(action.get("id", "")) == "retrieve":
@@ -5962,6 +6022,11 @@ func execute_context_action(action_id: String) -> Dictionary:
 			result = command_selected_pickup(tile)
 		if not bool(result.get("ok", false)):
 			show_toast(PlayerTextScript.feedback(str(result.get("error", ""))))
+		return result
+	if action_id == "prioritize_build":
+		var result := _execute_prioritize_build()
+		if not bool(result.get("ok")):
+			show_toast(str(result.get("error", "")))
 		return result
 	if action_id == "store_carried_food":
 		var order: Dictionary = _context_target.get("offered_pantry_deposit", {})
@@ -9044,6 +9109,7 @@ func _apply_construction_cycle(colonist: Node, tile: Vector2i) -> void:
 			walkability.call("invalidate")
 		colonist.call("cancel_work")
 		_release_auto(colonist, "construction finished")
+		_release_manual(str(colonist.get("stable_id")))
 		_note(str(colonist.get("stable_id")),
 			"finished %s %s" % [str(record.get("type", "")), site])
 		return
