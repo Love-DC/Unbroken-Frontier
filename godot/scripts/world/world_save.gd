@@ -36,6 +36,9 @@ const ActiveContent = preload("res://scripts/rules/active_content.gd")
 const BoundsSave = preload("res://scripts/world/world_bounds_save.gd")
 const BuildingTypes = preload("res://scripts/world/building_types.gd")
 
+const ActorLocations = preload("res://scripts/world/actor_location_adoption.gd")
+const ACTOR_LOCATION_FIELD := "actor_locations"
+
 const SAVE_ROOT: String = "user://saves/"
 const FORMAT: String = "uf_world"
 ## Root save version 4 replaces the dedicated ground-ore channels with the
@@ -98,6 +101,7 @@ var _bound_rules: Dictionary = {}
 var _finite_payload: Dictionary = {}
 var _finite_policy: Object = null
 var _last_load_error: String = ""
+var _actor_locations: Variant = null
 
 func _init(slot_: String = "default") -> void:
 	slot = slot_
@@ -111,6 +115,16 @@ func save_path() -> String:
 
 func has_save_file() -> bool:
 	return FileAccess.file_exists(save_path())
+
+## Location snapshots are optional, slot-local hints, independent of the root
+## terrain format and of work/cargo/needs ledgers. Capture only the live slot.
+func set_actor_locations(locations: Dictionary) -> void:
+	_actor_locations = ActorLocations.encode(slot, locations) if not locations.is_empty() else null
+
+
+func actor_location_section() -> Variant:
+	return _actor_locations.duplicate(true) if _actor_locations is Dictionary else null
+
 
 ## Only a fresh session with an empty slot may choose its rules. No disk
 ## write occurs here, and a failed load is never an implicit new world.
@@ -397,6 +411,8 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		data[OfficialModSaveScript.FIELD] = mods.get("payload")
 	if write_version == FINITE_WORLD_VERSION:
 		data[BoundsSave.FIELD] = _finite_payload
+	if _actor_locations != null:
+		data[ACTOR_LOCATION_FIELD] = _actor_locations
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
 	var expected_buildings: int = int(colony.call("building_count"))
 	var expected_settings: Dictionary = settings_payload
@@ -503,6 +519,8 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 		return {"ok": false, "error": "saved file lost its format marker"}
 	if not _is_version_number(d.get("version")) or int(d.get("version")) != write_version:
 		return {"ok": false, "error": "saved file has an unexpected version"}
+	if ActorLocations.normalize(slot, d.get(ACTOR_LOCATION_FIELD)) != _actor_locations:
+		return {"ok": false, "error": "actor location snapshot changed on disk"}
 	var mods := OfficialModSaveScript.from_world(d)
 	if not bool(mods.get("ok", false)):
 		return mods
@@ -1590,6 +1608,7 @@ func _decode_world(data: Dictionary, version: int, mods: Dictionary, extent: Dic
 	_format_bound = true
 	_disk_authorized = true
 	_last_load_error = ""
+	_actor_locations = ActorLocations.normalize(slot, data.get(ACTOR_LOCATION_FIELD))
 	var restored_chunks: int = decoded.size()
 
 	data["official_mod_rules"] = mods.duplicate(true)

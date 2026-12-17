@@ -17,6 +17,9 @@ const FogControllerScript = preload("res://scripts/world/fog_controller.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
+const ActorLocationPlan = preload("res://scripts/world/actor_location_adoption.gd")
+const ACTOR_RESTORE_FALLBACK_MS := 4000
+const ACTOR_RESTORE_GIVE_UP_MS := 8000
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const WorldLaunchScript = preload("res://scripts/rules/world_launch.gd")
 const Modules := preload("res://scripts/rules/official_mods.gd")
@@ -316,6 +319,12 @@ var _load_failed: bool = false
 var _load_failed_error: String = ""
 
 
+var _founder_spawn_tiles: Dictionary = {}
+var _actor_location_plan: RefCounted = null
+var _actor_location_epoch: int = 0
+var _actor_location_started_ms: int = 0
+
+
 func _ready() -> void:
 	add_child(_berry_overlay)
 	_underground_view.z_index = 4
@@ -355,6 +364,7 @@ func _ready() -> void:
 		for child in colonist_root.get_children():
 			if child is Node2D and child.has_method("command_move"):
 				_colonists.append(child)
+				_founder_spawn_tiles[str(child.get("stable_id"))] = child.call("world_tile")
 
 	fog = FogControllerScript.new()
 	fog.set_circle_radius(vision_radius)
@@ -585,6 +595,8 @@ func _bind_initial_session() -> void:
 			return
 	_apply_colony_actor_needs()
 	_rebind_session_chunks(_session)
+	if autoload_save:
+		_begin_actor_location_restore()
 	# A restored save must show its carried stacks on the colonists right away,
 	# not only after the next transfer.
 	_sync_cargo_visuals()
@@ -594,6 +606,7 @@ func _bind_initial_session() -> void:
 ## procedurally generated terrain can stand in for the real save, and the session
 ## is dropped so nothing can stage or commit into that slot by accident.
 func _enter_load_failure(error: String) -> void:
+	_cancel_actor_location_restore()
 	_load_failed = true
 	_load_failed_error = error
 	_session = null
@@ -694,6 +707,7 @@ func start_new_world(slot: String) -> bool:
 	if slot == "":
 		_last_switch_error = "start_new_world: empty slot"
 		return false
+	_cancel_actor_location_restore()
 	_session = WorldSaveScript.new(slot)
 	_session_slot = slot
 	_load_failed = false
@@ -727,6 +741,10 @@ func _process(delta: float) -> void:
 	_underground_view.set_colony(colony)
 	_sync_navigation_bindings()
 	_advance_toast(delta)
+	if _actor_location_plan != null:
+		_step_actor_location_restore()
+		# Do not expose simulation, fog or transient work from template positions.
+		return
 	_advance_simulation(delta)
 	# Pins are recomputed from the colonists' *current* targets, so a finished or
 	# cancelled job releases its chunks on the same frame it stopped. This runs
@@ -762,6 +780,62 @@ func _process(delta: float) -> void:
 	_handle_camera_keys(delta)
 	if _camera_follow and _camera != null and _selected != null:
 		_set_camera_center((_selected as Node2D).global_position)
+
+
+func actor_location_restore_pending() -> bool:
+	return _actor_location_plan != null
+
+
+func _cancel_actor_location_restore() -> void:
+	_actor_location_epoch += 1
+	_actor_location_plan = null
+
+
+func _allow_actor_location_tile(tile: Vector2i) -> bool:
+	# An extreme integer tile may not have a representable engine world center.
+	return not _outside_world(tile) and ExplorationScript.world_pos_to_tile(
+		ExplorationScript.tile_center_world(tile)) == tile
+
+
+func _begin_actor_location_restore() -> void:
+	_cancel_actor_location_restore()
+	if _session == null or _streamer == null or not _streamer.has_method("is_chunk_active"):
+		return
+	var saved: Variant = _session.call("actor_location_section")
+	if saved == null:
+		return # No new placement rule for legacy worlds.
+	var defaults: Dictionary = {}
+	for actor in _colonists:
+		if not is_instance_valid(actor):
+			continue
+		var id: String = str(actor.get("stable_id"))
+		if _founder_spawn_tiles.has(id) and bool(colony.call("is_alive", id)):
+			defaults[id] = _founder_spawn_tiles[id]
+	if defaults.is_empty():
+		return
+	_actor_location_started_ms = Time.get_ticks_msec()
+	_actor_location_plan = ActorLocationPlan.new()
+	_actor_location_plan.call("begin", _session_slot, _actor_location_epoch, saved,
+		defaults, Callable(self, "_allow_actor_location_tile"))
+
+
+func _step_actor_location_restore() -> void:
+	var elapsed := Time.get_ticks_msec() - _actor_location_started_ms
+	var state: Dictionary = _actor_location_plan.call("poll", _session_slot, _actor_location_epoch,
+		Callable(_streamer, "is_chunk_active"), Callable(self, "is_tile_walkable"),
+		elapsed >= ACTOR_RESTORE_FALLBACK_MS)
+	if state.status == "waiting" and elapsed < ACTOR_RESTORE_GIVE_UP_MS:
+		_streamer.call("set_simulation_chunks", _actor_location_plan.call("requested_chunks"))
+		return
+	if state.status == "ready" and bool(_actor_location_plan.call("acknowledge", _session_slot, _actor_location_epoch)):
+		for id: String in state.tiles:
+			var actor := _colonist_by_id(id) as Node2D
+			if is_instance_valid(actor):
+				actor.global_position = ExplorationScript.tile_center_world(state.tiles[id])
+	elif state.status in ["waiting", "failed"]:
+		push_warning("Could not safely restore actor locations; leaving existing placement unchanged.")
+	_cancel_actor_location_restore()
+	_sync_simulation_pins()
 
 
 ## One authoritative tick per frame: the clock decides the delta, then every
@@ -3544,18 +3618,18 @@ func _budgeted_find_path(from_tile: Vector2i, goal_tile: Vector2i, budget: int,
 	return find_path(from_tile, goal_tile, budget)
 
 
-## Keep the worker chunk and the target chunk simulated while a colonist moves
-## or works there. Recomputed every frame from live targets, so a finished job
-## releases its pins on the same frame.
+## A living colonist must stand on resident terrain even after work ends and
+## the camera has moved away. Pin their standing chunk and any active targets;
+## finishing work immediately releases target-only pins.
 func _sync_simulation_pins() -> void:
 	if _streamer == null or not _streamer.has_method("set_simulation_chunks"):
 		return
 	var pins: Array = []
 	for colonist in _colonists:
-		var c: Object = colonist as Object
-		if c == null or not is_instance_valid(c):
+		if not is_instance_valid(colonist):
 			continue
-		if not bool(c.get("has_move_target")) and not bool(c.get("has_work_target")):
+		var c: Object = colonist as Object
+		if colony == null or not bool(colony.call("is_alive", str(c.get("stable_id")))):
 			continue
 		var here_tile: Vector2i = c.call("world_tile")
 		pins.append(ChunkCoordsScript.world_to_chunk(here_tile))
@@ -4162,6 +4236,9 @@ func _apply_priority_hotkey(level: int, research: bool) -> void:
 ## source of truth removes that class of disagreement, and for a player the two
 ## values are the same pixel anyway.
 func _input(event: InputEvent) -> void:
+	if _actor_location_plan != null:
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion:
 		_pointer_screen = (event as InputEventMouseMotion).position
 		_pointer_seen = true
@@ -6048,6 +6125,14 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 		return false
 	var colony_to_write: Object = colony if colony_data == null else (colony_data as Object)
 	var work_to_write: Object = work_settings if work_data == null else (work_data as Object)
+	if colony_data == null and session == _session:
+		var locations: Dictionary = {}
+		for actor in _colonists:
+			if is_instance_valid(actor):
+				var id: String = str(actor.get("stable_id"))
+				if colony != null and bool(colony.call("is_alive", id)):
+					locations[id] = actor.call("world_tile")
+		session.call("set_actor_locations", locations)
 	var time_to_write: float = simulation_time() if world_time_value < 0.0 else world_time_value
 	if _session_extent(session) != null:
 		# Let the finite writer validate the whole collection atomically,
@@ -6170,6 +6255,9 @@ func _advance_toast(delta: float) -> void:
 
 func save_slot(slot: String) -> bool:
 	_last_switch_error = ""
+	if _actor_location_plan != null:
+		_last_switch_error = "save waiting for actor locations"
+		return false
 	if _load_failed:
 		# Never write while the world we are holding is not the world on disk:
 		# committing now would replace an unreadable save with a generated one.
@@ -6276,9 +6364,15 @@ func _switch_slot_and_save(slot: String) -> bool:
 	work_settings = target_work
 	_sync_finite_transition(previous_session, target)
 	# The reservations of the previous slot must not follow the switch.
+	# A previous movement target must not run during or after a new placement.
+	if target.call("actor_location_section") != null:
+		for actor in _colonists:
+			if is_instance_valid(actor):
+				actor.call("stop")
 	_reset_runtime_work_state()
 	_apply_colony_actor_needs()
 	_apply_saved_world_time(target_time)
+	_begin_actor_location_restore()
 	return true
 
 
@@ -6365,6 +6459,7 @@ func load_slot(slot: String) -> Dictionary:
 	_sync_cargo_visuals()
 	if _streamer != null:
 		_streamer.set_process(true)
+	_begin_actor_location_restore()
 	return result
 
 
