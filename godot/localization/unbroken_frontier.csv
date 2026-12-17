@@ -388,6 +388,10 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Frontier building destroyed","Frontier building destroyed","前沿建筑已被摧毁","前沿建築已被摧毀","Bâtiment frontalier détruit"
 "Operate scanner","Operate scanner","操作扫描器","操作掃描器","Utiliser le scanner"
 "Operate drill","Operate drill","操作深钻机","操作深鑽機","Utiliser la foreuse"
+Switch device power off,Switch device power off,关闭设备供电,關閉設備供電,Couper l’alimentation de l’appareil
+Restore device power,Restore device power,恢复设备供电,恢復設備供電,Rétablir l’alimentation de l’appareil
+Device power switched off,Device power switched off,设备供电已手动关闭,設備供電已手動關閉,Alimentation de l’appareil coupée manuellement
+Device power options changed. Open the menu again.,Device power options changed. Open the menu again.,供电选项已变化。请重新打开菜单。,供電選項已變化。請重新開啟選單。,L’option d’alimentation a changé. Rouvrez le menu.
 "Scanning underground","Scanning underground","地下扫描中","地下掃描中","Scan souterrain"
 "Deep drilling","Deep drilling","深钻开采中","深鑽開採中","Forage profond"
 "Underground deposit discovered at (%d, %d)","Underground deposit discovered at (%d, %d)","发现地下矿床（%d, %d）","發現地下礦床（%d, %d）","Gisement découvert à (%d, %d)"
