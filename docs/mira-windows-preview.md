@@ -1,0 +1,20 @@
+# MIRA Windows 接入：仅限私有完整性预检
+
+输入是本仓 `tools/build-windows.ps1` 的未签名原生 ZIP、该次构建记录的完整
+UF 提交和独立取得的 SHA-256。不要用待验证 ZIP 自己算出的摘要替代构建证据。
+请始终在私有目录操作；不要把游戏包、输出目录或原始日志提交到公开仓库。
+
+先完成私有 Windows 构建及其启动烟测。然后在 UF 和 MIRA 的独立源码目录运行：
+
+```powershell
+# UF：private-preview 不得已存在。
+python tools/mira_windows_preview.py $zip --stage private-preview --revision $sourceSha --sha256 $digest --sequence 1
+# MIRA：把 $privatePreview 改为刚才结果的绝对路径。
+python -m platform_core.catalog $privatePreview
+```
+
+工具复制原 ZIP 而不解包或启动，校验摘要、构建说明中的源提交、约定的
+Godot 文件与 Windows x64 PE 头，并按现有 MIRA 目录 v1 生成单应用的清单树。
+这些字段描述本地完整性，不证明发布者身份，不证明 ZIP 在 Windows 上真实运行，
+不建立 TUF 信任根，也不能让 MIRA 启用正式安装。正式接入仍需独立批准的私有信任源、
+发布者签名、Windows 安装/健康检查以及原生启动验证；原 UF 独立启动方式不变。
