@@ -6,7 +6,7 @@ full source revision and expected package SHA-256 from trusted build evidence.
 from __future__ import annotations
 
 import argparse
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import re
@@ -17,6 +17,7 @@ import sys
 from zipfile import BadZipFile, ZipFile
 
 APP = "unbroken-frontier"
+ENTRY = "UnbrokenFrontier.exe"
 MAX_BYTES = 8 * 1024**3
 
 
@@ -34,7 +35,7 @@ def build_info(path: Path, revision: str, sequence: int, expected: str):
     return name, attrs.st_size
 
 
-def release(path: Path, revision: str, sequence: int, expected: str) -> dict:
+def release(path: Path, revision: str, sequence: int, expected: str, *, inventory: bool = False) -> dict:
     name, expected_size = build_info(path, revision, sequence, expected)
     with path.open("rb") as stream:
         digest, size = sha256(), 0
@@ -50,6 +51,16 @@ def release(path: Path, revision: str, sequence: int, expected: str) -> dict:
             for member in ("UnbrokenFrontier.exe", "UnbrokenFrontier.pck"):
                 if names.count(member) != 1 or archive.getinfo(member).file_size <= 0:
                     raise ValueError(f"missing, empty or duplicate ZIP member: {member}")
+            if inventory:
+                _verify_identity(archive, revision)
+                members = _member_inventory(archive)
+                return {
+                    "kind": "uf-windows-inventory-only", "approved": False,
+                    "app_id": APP, "channel": "preview", "platform": "windows", "arch": "x86_64",
+                    "source_revision": revision, "sequence": sequence, "sha256": digest.hexdigest(),
+                    "entrypoint": ENTRY, "entrypoint_sha256": members.pop(ENTRY),
+                    "sidecars": members,
+                }
     return {
         "schema": 1, "app_id": APP, "channel": "preview", "sequence": sequence,
         "version": revision,
@@ -63,37 +74,71 @@ def release(path: Path, revision: str, sequence: int, expected: str) -> dict:
 
 def verify_identity(archive, source):
     """Inspect the native UF delivery layout, without extracting or executing anything."""
-    exe_name = "UnbrokenFrontier.exe"
+    with ZipFile(archive) as package:
+        _verify_identity(package, source)
+
+
+def _verify_identity(package, source):
     pck_name = "UnbrokenFrontier.pck"
     note_name = "PLAYTEST.txt"
-    with ZipFile(archive) as package:
-        for name in (exe_name, pck_name, note_name):
-            occurrences = [entry for entry in package.infolist()
-                           if entry.filename.casefold() == name.casefold()]
-            if len(occurrences) != 1:
-                raise ValueError(f"Missing or ambiguous UF package member: {name}")
-            entry = occurrences[0]
-            if (entry.orig_filename != name or entry.file_size <= 0 or entry.is_dir()
-                    or (entry.create_system == 3
-                        and stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG))):
-                raise ValueError(f"Invalid UF package member: {name}")
-        if package.getinfo(note_name).file_size > 4096:
-            raise ValueError("Unexpectedly large UF playtest note")
-        with package.open(note_name) as note:
-            fields = note.read(4097).decode("utf-8-sig").splitlines()
-        if (not fields or fields[0] != "Unbroken Frontier - Windows x64 internal playtest"
-                or [line for line in fields if line.startswith("Source: ")] != [f"Source: {source}"]):
-            raise ValueError("UF playtest note does not match the expected source commit")
-        with package.open(exe_name) as exe:
-            header = exe.read(64)
-            if len(header) != 64 or header[:2] != b"MZ":
-                raise ValueError("Missing Windows executable header")
-            pe_offset = struct.unpack_from("<I", header, 60)[0]
-            if not 64 <= pe_offset <= 1024 * 1024:
-                raise ValueError("Invalid Windows PE header offset")
-            exe.seek(pe_offset)
-            if exe.read(6) != b"PE\x00\x00\x64\x86":
-                raise ValueError("UF Windows executable must be x86_64")
+    for name in (ENTRY, pck_name, note_name):
+        occurrences = [entry for entry in package.infolist()
+                       if entry.filename.casefold() == name.casefold()]
+        if len(occurrences) != 1:
+            raise ValueError(f"Missing or ambiguous UF package member: {name}")
+        entry = occurrences[0]
+        if (entry.orig_filename != name or entry.file_size <= 0 or entry.is_dir()
+                or (entry.create_system == 3
+                    and stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG))):
+            raise ValueError(f"Invalid UF package member: {name}")
+    if package.getinfo(note_name).file_size > 4096:
+        raise ValueError("Unexpectedly large UF playtest note")
+    with package.open(note_name) as note:
+        fields = note.read(4097).decode("utf-8-sig").splitlines()
+    if (not fields or fields[0] != "Unbroken Frontier - Windows x64 internal playtest"
+            or [line for line in fields if line.startswith("Source: ")] != [f"Source: {source}"]):
+        raise ValueError("UF playtest note does not match the expected source commit")
+    with package.open(ENTRY) as exe:
+        header = exe.read(64)
+        if len(header) != 64 or header[:2] != b"MZ":
+            raise ValueError("Missing Windows executable header")
+        pe_offset = struct.unpack_from("<I", header, 60)[0]
+        if not 64 <= pe_offset <= 1024 * 1024:
+            raise ValueError("Invalid Windows PE header offset")
+        exe.seek(pe_offset)
+        if exe.read(6) != b"PE\x00\x00\x64\x86":
+            raise ValueError("UF Windows executable must be x86_64")
+
+
+def _member_inventory(package):
+    """Hash ordinary delivery files in-place, not an install policy."""
+    result, names = {}, set()
+    expanded = 0
+    entries = package.infolist()
+    if not 1 <= len(entries) <= 8192:
+        raise ValueError("unexpected Windows ZIP entry count")
+    for entry in entries:
+        directory = entry.is_dir()
+        name = entry.filename.removesuffix("/") if directory else entry.filename
+        if (entry.orig_filename != entry.filename or "\\" in name or ":" in name
+                or any(part in ("", ".", "..") for part in name.split("/"))
+                or name.casefold() in names):
+            raise ValueError("unsafe or case-ambiguous Windows ZIP entry")
+        names.add(name.casefold())
+        unix_type = stat.S_IFMT(entry.external_attr >> 16)
+        if (unix_type not in (0, stat.S_IFDIR if directory else stat.S_IFREG)
+                or entry.external_attr & 0x408  # DOS volume labels or reparse points
+                or (not directory and entry.external_attr & 0x10)
+                or entry.flag_bits & 0x1):
+            raise ValueError("Windows ZIP inventory requires ordinary unencrypted files and directories")
+        if directory:
+            continue
+        expanded += entry.file_size
+        if expanded > MAX_BYTES:
+            raise ValueError("expanded Windows ZIP exceeds inventory size limit")
+        with package.open(entry) as stream:
+            result[name] = file_digest(stream, "sha256").hexdigest()
+    return result
 
 
 def write_json(path, value):
@@ -138,11 +183,15 @@ def main() -> int:
     parser.add_argument("--revision", required=True)
     parser.add_argument("--sequence", type=int, required=True)
     parser.add_argument("--sha256", required=True)
-    parser.add_argument("--stage", type=Path, help="Stage in a new directory in private storage")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stage", type=Path, help="Stage in a new directory in private storage")
+    mode.add_argument("--inventory", action="store_true",
+                      help="Read private candidate file hashes only; never an approval")
     args = parser.parse_args()
     try:
         if args.stage is None:
-            print(json.dumps(release(args.zip, args.revision, args.sequence, args.sha256), indent=2))
+            print(json.dumps(release(args.zip, args.revision, args.sequence, args.sha256,
+                                     inventory=args.inventory), indent=2))
         else:
             stage(args.zip, args.stage, args.revision, args.sequence, args.sha256)
             print("Private unsigned preflight staged; no install, launch, signing or publication.")

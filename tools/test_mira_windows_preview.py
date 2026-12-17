@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import stat
 import struct
@@ -6,9 +8,10 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
-from mira_windows_preview import release, stage
+from mira_windows_preview import main, release, stage
 
 
 class WindowsPreviewTest(TestCase):
@@ -60,11 +63,14 @@ class PreviewTest(TestCase):
             ).encode(),
         }
 
-    def prepare(self, digest=None):
+    def write_fixture(self):
         with ZipFile(self.archive, mode="w") as archive:
             for filename, data in self.fields.items():
                 archive.writestr(filename, data)
-        actual = sha256(self.archive.read_bytes()).hexdigest()
+        return sha256(self.archive.read_bytes()).hexdigest()
+
+    def prepare(self, digest=None):
+        actual = self.write_fixture()
         stage(self.archive, self.output, SOURCE, 42, digest or actual)
 
     def test_stage_native_layout_without_repacking(self):
@@ -122,3 +128,52 @@ class PreviewTest(TestCase):
         with self.assertRaises(FileExistsError):
             self.prepare()
         self.assertEqual(sentinel.read_text(), "keep")
+
+
+    def test_inventory_cli_lists_every_actual_sidecar_but_is_not_approval(self):
+        self.fields["native/module.dll"] = b"mock native sidecar bytes"
+        self.fields["native/"] = b""
+        expected = self.write_fixture()
+        original = self.archive.read_bytes()
+        with patch("sys.argv", ["mira_windows_preview", str(self.archive), "--inventory",
+                               "--revision", SOURCE, "--sequence", "42", "--sha256", expected]), \
+                redirect_stdout(StringIO()) as output:
+            self.assertEqual(main(), 0)
+        result = json.loads(output.getvalue())
+        self.assertEqual({k: result[k] for k in (
+            "kind", "approved", "app_id", "channel", "platform", "arch", "source_revision",
+            "sequence", "sha256", "entrypoint",
+        )}, dict(kind="uf-windows-inventory-only", approved=False, app_id="unbroken-frontier",
+                channel="preview", platform="windows", arch="x86_64", source_revision=SOURCE,
+                sequence=42, sha256=expected, entrypoint="UnbrokenFrontier.exe"))
+        self.assertEqual(result["entrypoint_sha256"], sha256(self.fields["UnbrokenFrontier.exe"]).hexdigest())
+        self.assertEqual(result["sidecars"], {
+            name: sha256(data).hexdigest() for name, data in self.fields.items()
+            if name != "UnbrokenFrontier.exe" and not name.endswith("/")
+        })
+        self.assertNotIn("publisher_sha256", result)
+        self.assertNotIn("scope", result)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(self.archive.read_bytes(), original)
+
+    def test_inventory_does_not_hash_sidecar_links_or_ambiguous_paths(self):
+        link = ZipInfo("extra.dll")
+        link.create_system = 3
+        link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        self.fields[link] = b"not a file"
+        with self.assertRaisesRegex(ValueError, "ordinary unencrypted"):
+            release(self.archive, SOURCE, 42, self.write_fixture(), inventory=True)
+        del self.fields[link]
+        self.fields["extra.dll"] = b"one"
+        self.fields["Extra.dll"] = b"two"
+        with self.assertRaisesRegex(ValueError, "case-ambiguous"):
+            release(self.archive, SOURCE, 42, self.write_fixture(), inventory=True)
+        self.assertFalse(self.output.exists())
+
+    def test_inventory_does_not_accept_hash_or_source_claim_from_the_archive(self):
+        with self.assertRaisesRegex(ValueError, "trusted build record"):
+            self.write_fixture()
+            release(self.archive, SOURCE, 42, "0" * 64, inventory=True)
+        self.fields["PLAYTEST.txt"] = self.fields["PLAYTEST.txt"].replace(SOURCE.encode(), b"b" * 40)
+        with self.assertRaisesRegex(ValueError, "source commit"):
+            release(self.archive, SOURCE, 42, self.write_fixture(), inventory=True)

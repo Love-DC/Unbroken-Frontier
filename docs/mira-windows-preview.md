@@ -23,3 +23,7 @@ Godot 文件与 Windows x64 PE 头，拒绝三项身份成员的重复、Unix �
 这些字段描述本地完整性，不证明发布者身份，不证明 ZIP 在 Windows 上真实运行，
 不建立 TUF 信任根，也不能让 MIRA 启用正式安装。正式接入仍需独立批准的私有信任源、
 发布者签名、Windows 安装/健康检查以及原生启动验证；原 UF 独立启动方式不变。
+
+### 给接入审核者的文件摘要候选
+
+在同一私有目录调用 `python tools/mira_windows_preview.py $zip --inventory --revision $sourceSha --sha256 $digest --sequence 1`。它只从匹配原构建记录的 ZIP 流列出固定 app/channel、操作方指定的发行序号、整个 ZIP／入口与所有普通随附文件（包括 PCK、说明和实际 DLL）的 SHA-256，不解包、签名、启动或写库。打印的是 `uf-windows-inventory-only` / `approved=false`，不是 MIRA 本地批准，不能从同一包取得正式发布者身份或批准摘要。不要公开原始文件名清单。正式发布仍需独立批准的 Windows 发布者证书、私有 TUF 根/发布渠道、最终制品摘要和可分发内容；如果最终签名改过 ZIP 或文件，必须重新取得真实新制品记录并核对。
