@@ -110,6 +110,8 @@ var _roster_scroll: ScrollContainer = null
 var _roster_rows: VBoxContainer = null
 var _roster_row_labels: Array = []
 var _farm_order_buttons: Dictionary = {}
+var _sowing_pause_button: Button
+var _sowing_pause_hint: Label
 ## Line the viewport must reveal, -1 when nothing is pending.
 var _roster_reveal_line: int = -1
 ## Frames left to re-apply that reveal. The container lays rows out after
@@ -2341,6 +2343,11 @@ func _fill_roster() -> void:
 		var button: Button = _farm_order_buttons[label]
 		button.text = tr(str(label))
 		button.tooltip_text = button.text
+	if _sowing_pause_button != null and _controller.work_settings != null:
+		_sowing_pause_button.text = tr("Colony: resume automatic sowing") if _controller.work_settings.sowing_paused \
+			else tr("Colony: pause automatic sowing")
+		_sowing_pause_hint.text = tr("Mature crops and manual planting continue.")
+		_sowing_pause_button.tooltip_text = _sowing_pause_hint.text
 	var rows: Array = _roster_lines()
 	# The body shrinks when identities are deleted, so surplus row labels go away
 	# instead of lingering as empty lines that still take vertical space.
@@ -2502,6 +2509,20 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 			button.pressed.connect(_on_farm_order_pressed.bind(int(spec[2]), bool(spec[3])))
 			row.add_child(button)
 			_farm_order_buttons[label] = button
+	_sowing_pause_button = _management_button("ToggleAutomaticSowing", "Colony: pause automatic sowing", Vector2(0, 30))
+	_sowing_pause_button.clip_text = true
+	_sowing_pause_button.pressed.connect(_on_sowing_pause_pressed)
+	orders.add_child(_sowing_pause_button)
+	_sowing_pause_hint = Label.new()
+	_sowing_pause_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	orders.add_child(_sowing_pause_hint)
+
+
+func _on_sowing_pause_pressed() -> void:
+	if not _roster_open or _renaming or _controller.work_settings == null:
+		return
+	_controller.set_sowing_paused(not _controller.work_settings.sowing_paused)
+	_fill_roster()
 
 
 func _on_farm_order_pressed(key: int, erase: bool) -> void:
