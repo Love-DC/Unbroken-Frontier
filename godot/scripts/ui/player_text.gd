@@ -719,7 +719,12 @@ static func inspection_lines(target: Dictionary) -> String:
 					var recipe: String = production_recipe_line(production)
 					if recipe != "":
 						lines.append(recipe)
-					lines.append(_t("Production: %s") % production_state_text(production))
+					var production_state := production_state_text(production)
+					# Unlimited orders carry no remaining count; name the mode
+					# in the inspector without changing the compact colony summary.
+					if bool(production.get("complete", false)) and bool(production.get("enabled", false)) and int(production.get("remaining", -1)) == 0:
+						production_state = _t("Continuous order · %s") % production_state
+					lines.append(_t("Production: %s") % production_state)
 					var stocked: int = int(production.get("input_stored", 0))
 					var required: int = int(production.get("input_count", 0))
 					var material: String = str(production.get("input_item", ""))
