@@ -768,6 +768,8 @@ static func inspection_lines(target: Dictionary) -> String:
 						and bool(production.get("enabled", false)) and material != ""
 						and required > 0 and stocked >= required):
 						lines.append(_t("In storage: %d × %s") % [stocked, item_name(material)])
+					if bool(target.get("production_staffing_needed", false)):
+						lines.append(_t("Enable production in Colonists / Work"))
 					lines.append(_t("Right click to change the production order"))
 			else:
 				lines.append(_t("Blueprint"))
