@@ -234,6 +234,24 @@ func get_building(building_id: String) -> Dictionary:
 	return (_buildings[building_id] as Dictionary).duplicate()
 
 
+## Only completed scanner/drill loads can be disconnected by the player.
+## Omit the on-state so legacy saves need no migration.
+func set_industrial_power_disabled(id: String, disabled: bool) -> bool:
+	if not _buildings.has(id) or not is_complete(id):
+		return false
+	var record: Dictionary = _buildings[id]
+	if not BuildingTypesScript.can_switch_industrial_power(str(record["type"])):
+		return false
+	if bool(record.get("power_disabled", false)) == disabled:
+		return true
+	if disabled:
+		record["power_disabled"] = true
+	else:
+		record.erase("power_disabled")
+	modified = true
+	return true
+
+
 func building_at_tile(tile: Vector2i) -> Dictionary:
 	var id: String = str(_occupied.get(tile, ""))
 	if id == "":
@@ -1798,7 +1816,7 @@ func serialize() -> Dictionary:
 		item_ids.sort()
 		for item_id in item_ids:
 			delivered[str(item_id)] = int(raw_delivered[item_id])
-		building_list.append({
+		var saved_record := {
 			"id": str(record.get("id", building_id)),
 			"type": type_id,
 			"x": int(record.get("x", 0)),
@@ -1806,7 +1824,10 @@ func serialize() -> Dictionary:
 			"state": str(record.get("state", STATE_COMPLETE)),
 			"delivered": delivered,
 			"progress": float(record.get("progress", 0.0)),
-		})
+		}
+		if bool(record.get("power_disabled", false)):
+			saved_record["power_disabled"] = true
+		building_list.append(saved_record)
 	var progress: Dictionary = {}
 	var tech_ids: Array = ResearchTreeScript.all_ids()
 	for tech_id in tech_ids:
@@ -2049,6 +2070,12 @@ func deserialize(data: Variant) -> bool:
 			"delivered": record_delivered,
 			"progress": record_progress,
 		}
+		if record.has("power_disabled"):
+			if typeof(record["power_disabled"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or not BuildingTypesScript.can_switch_industrial_power(type_id):
+				return _reject("building '%s' has an invalid power switch state" % building_id)
+			if record["power_disabled"]:
+				decoded[building_id]["power_disabled"] = true
 		if number < max_seen_id:
 			out_of_order = true
 		max_seen_id = maxi(max_seen_id, number)

@@ -844,6 +844,8 @@ static func inspection_lines(target: Dictionary) -> String:
 
 
 static func power_line(power: Dictionary) -> String:
+	if bool(power.get("switched_off", false)):
+		return _t("Device power switched off")
 	var supply: int = int(power.get("supply", 0))
 	var demand: int = int(power.get("demand", 0))
 	if supply > 0:
