@@ -1482,7 +1482,7 @@ func _food_target_key(tile: Vector2i) -> String:
 
 
 func _food_candidates(colonist: Object, colonist_id: String,
-		pass_budget: Dictionary) -> Array:
+		pass_budget: Dictionary, stock_sight: Dictionary) -> Array:
 	var out: Array = []
 	if _streamer == null or not _streamer.has_method("active_ground_stacks"):
 		return out
@@ -1497,14 +1497,16 @@ func _food_candidates(colonist: Object, colonist_id: String,
 		var storage: String = str(storage_v)
 		if not bool(colony.call("is_complete", storage)):
 			continue
-		var origin: Vector2i = colony.call("building_origin", storage)
-		if fog == null or int(fog.state.call("get_state", origin)) != ExplorationScript.VISIBLE:
-			continue
 		var food_item: String = FoodConfigScript.MEAL_ITEM_ID
 		if int(colony.call("storage_total", storage, food_item)) <= 0:
 			food_item = FoodConfigScript.FOOD_ITEM_ID
 		if int(colony.call("storage_total", storage, food_item)) <= 0:
 			continue
+		var origin: Vector2i = colony.call("building_origin", storage)
+		if fog == null or int(fog.state.call("get_state", origin)) != ExplorationScript.VISIBLE:
+			stock_sight["hidden"] = true
+			continue
+		stock_sight["visible"] = true
 		var key: String = "eat:storage:" + storage
 		if bool(scheduler.call("is_claimed_by_other", key, colonist_id)):
 			continue
@@ -1880,7 +1882,8 @@ func _dispatch_food() -> void:
 			if _assign_food(colonist, colonist_id, {"key": "eat:carried:" + colonist_id, "tile": here, "plan": meal_plan, "food_item": carried_item, "carried": true}):
 				continue
 		var before: int = pass_budget.calls
-		var candidates: Array = _food_candidates(colonist, colonist_id, pass_budget)
+		var stock_sight := {"visible": false, "hidden": false}
+		var candidates: Array = _food_candidates(colonist, colonist_id, pass_budget, stock_sight)
 		var assigned: bool = false
 		# Food outranks rest (SDD-07 §7). Assigning the walk is what ends a rest:
 		# _assign_food() issues an ordinary work command, and command_work_path()
@@ -1899,6 +1902,11 @@ func _dispatch_food() -> void:
 			assigned = _try_emergency_forage(colonist, colonist_id, pass_budget, remaining)
 		if not assigned and _food_cursor.has(colonist_id):
 			_note(colonist_id, "looking for food")
+			continue
+		if not assigned and stock_sight["hidden"] and not stock_sight["visible"]:
+			# Colony-wide stock totals are already player-visible. Describe the
+			# restriction without exposing a pantry position or bypassing fog.
+			_note(colonist_id, "stored food out of sight")
 			continue
 		if not assigned:
 			# No fallback item is generated, and no abstract stock is consulted.
