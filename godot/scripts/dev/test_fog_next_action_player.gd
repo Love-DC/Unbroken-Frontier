@@ -1,7 +1,7 @@
 extends SceneTree
 ## Normal-menu scouting followed by a controlled plant-waypoint regression.
 ## The fixture does not reveal tiles, spawn ore or move colonists directly.
-## Use a disposable XDG profile and a rendered X11 window.
+## Require a disposable profile and a rendered desktop (never headless).
 const Guard = preload("res://scripts/dev/finite_test_profile_guard.gd")
 const Memory = preload("res://scripts/world/exploration_state.gd")
 const Plants = preload("res://scripts/world/plant_types.gd")
@@ -80,9 +80,27 @@ func walk(world: Node, actor: Node2D, hud: Node, tile: Vector2i) -> bool:
 		await process_frame
 	return false
 
+func isolated_rendered_profile() -> bool:
+	if OS.get_name() != "Windows":
+		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-fog-next-action.") != ""
+	if DisplayServer.get_name() != "Windows":
+		return false
+	# The Windows CI runner creates and supplies a fresh directory explicitly.
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment("UF_CI_FOG_PROFILE").replace("\\", "/").trim_suffix("/")
+	var name := home.get_file()
+	var suffix := name.trim_prefix("uf-ci-fog-")
+	if home.is_empty() or home != requested or not home.is_absolute_path() \
+			or home != home.simplify_path() or not name.begins_with("uf-ci-fog-") \
+			or suffix.length() != 32 or not suffix.is_valid_hex_number(false):
+		return false
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	return app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
+
+
 func run() -> void:
-	if Guard.exact_home("uf-fog-next-action.") == "" or DisplayServer.get_name() != "X11" \
-			or DirAccess.dir_exists_absolute("user://saves"):
+	if not isolated_rendered_profile() or DirAccess.dir_exists_absolute("user://saves"):
+		printerr("FOG-NEXT-ACTION REJECTED profile_or_display")
 		quit(2)
 		return
 	TranslationServer.set_locale("zh_CN")
@@ -200,5 +218,7 @@ func check_plant_waypoint(world: Node, hud: Node, actor: Node2D, mem: Object) ->
 	ck(actor.world_tile() == tile, "colonist physically walks back to the plant")
 
 func finish() -> void:
+	# Let pending chunk workers finish before quitting, especially on Windows.
+	await frames(60)
 	print("FOG-NEXT-ACTION %d/%d" % [checks - failures, checks])
 	quit(1 if failures else 0)
