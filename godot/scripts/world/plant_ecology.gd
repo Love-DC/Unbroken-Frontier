@@ -126,19 +126,23 @@ static func corruption_at(wx: int, wy: int, seed: int, noise: FastNoiseLite = nu
 ##
 ## Called from ChunkGenerator.generate(), which runs on worker threads, so it
 ## must stay pure: it allocates its own noise instances and writes only into the
-## chunk it was handed.
-static func fill_chunk(data: Object, seed: int, definitions: Dictionary = {}) -> void:
+## chunk it was handed. Disabling natural corruption affects only generation;
+## the coordinate field stays available to independent frontier spawn rules.
+static func fill_chunk(data: Object, seed: int, definitions: Dictionary = {},
+		generate_corruption: bool = true) -> void:
 	if definitions.is_empty():
 		definitions = TypesScript.table()
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var plant_noise: FastNoiseLite = _new_noise(seed + SEED_PLANT_DISTRIBUTION, PLANT_FREQUENCY)
-	var corrupt_noise: FastNoiseLite = _new_noise(seed + SEED_CORRUPTION, CORRUPTION_FREQUENCY)
+	var corrupt_noise: FastNoiseLite = null
+	if generate_corruption:
+		corrupt_noise = _new_noise(seed + SEED_CORRUPTION, CORRUPTION_FREQUENCY)
 	for ly in CHUNK_SIZE:
 		for lx in CHUNK_SIZE:
 			var wx: int = origin.x + lx
 			var wy: int = origin.y + ly
 			var idx: int = ly * CHUNK_SIZE + lx
-			if corruption_at(wx, wy, seed, corrupt_noise):
+			if generate_corruption and corruption_at(wx, wy, seed, corrupt_noise):
 				# Corrupted ground is vegetation-free by rule, not by density.
 				data.corruption[idx] = 1
 				continue

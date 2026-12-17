@@ -65,7 +65,7 @@ static func surface_ore_at_world(wx: int, wy: int, seed: int = ChunkCoordsScript
 
 
 static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED,
-		plant_definitions: Dictionary = {}) -> Object:
+		plant_definitions: Dictionary = {}, generate_corruption: bool = true) -> Object:
 	var data: Object = ChunkDataScript.new(coord)
 	var noise := _new_noise(seed)
 	var origin: Vector2i = ChunkCoordsScript.chunk_to_world_origin(coord)
@@ -83,7 +83,7 @@ static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED,
 	# and writes only its own channels. Pure per-cell functions of the absolute
 	# coordinate and the world seed, so generating the same chunk twice -- or on
 	# a worker thread while the player walks -- yields the same vegetation.
-	PlantEcologyScript.fill_chunk(data, seed, plant_definitions)
+	PlantEcologyScript.fill_chunk(data, seed, plant_definitions, generate_corruption)
 	# Issue #34-A tree layer: separate channels, same pure per-cell rules. The
 	# plant call above has already written the corruption markers that trees
 	# must never occupy, so order here is fixed and load-order independent.

@@ -76,7 +76,7 @@ const BUDGET_ORES: Array[Vector2i] = [
 ## 5j: the octile-nearest interaction cell of DETOUR_ORE is reachable only after
 ## walking around DETOUR_WALL, while a cell that octile ranks *later* is two steps
 ## closer. A first-success search picks the detour; comparing real costs picks the
-## cheaper cell. A research bench is 2x1, so the wall is placed at x = 1 and blocks
+## cheaper cell. The wood wall is placed at x = 1 and blocks
 ## x = 1..2 for y = 3..5 — the cells at x = 3 stay open, which is what keeps the
 ## nearest (unreachable-cheap) cell reachable but expensive.
 const DETOUR_ORE: Vector2i = Vector2i(4, 5)
@@ -117,6 +117,8 @@ func _ready() -> void:
 
 func _run_mode() -> void:
 	match _mode:
+		"research_alternate":
+			await _run_research_alternate()
 		"verify":
 			await _run_verify()
 		"broken":
@@ -394,10 +396,24 @@ func _path_all_walkable(index: int) -> bool:
 	return true
 
 
+# Restore the intended 2×3 geometry with actual non-interactable walls.
+func _build_cost_test_wall(rows: Array[Vector2i]) -> bool:
+	var ready := true
+	for origin in rows:
+		for x in range(2):
+			var tile := origin + Vector2i(x, 0)
+			var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_WOOD_WALL, tile)
+			var nav: Dictionary = _controller.call("tile_walkability", tile)
+			if not (bool(placed.get("ok", false)) and bool(nav.get("available", false)) and not bool(nav.get("walkable", true))):
+				ready = false
+				_note("wall fixture failed at %s: placement=%s navigation=%s" % [str(tile), str(placed), str(nav)])
+	return ready
+
+
 func _path_hits_blocked(index: int) -> bool:
 	var tiles: Array = _path_tiles(index)
-	for tile_v in tiles:
-		if WALL_CELLS.has(tile_v as Vector2i):
+	for origin in WALL_CELLS:
+		if tiles.has(origin) or tiles.has(origin + Vector2i(1, 0)):
 			return true
 	return false
 
@@ -702,11 +718,7 @@ func _check_path_cost_ranking() -> void:
 	# search stops at (3,5) because it is the first cell it probes.
 	await _fresh(SLOT_MAIN)
 	await _plant_ore_observed(DETOUR_ORE, 3, 0, DETOUR_FROM)
-	for cell in DETOUR_WALL:
-		var wall: Dictionary = _controller.call("place_building",
-			BuildingTypesScript.TYPE_RESEARCH_BENCH, cell)
-		if not bool(wall.get("ok", false)):
-			_note("detour wall placement failed at %s: %s" % [str(cell), str(wall)])
+	var detour_wall_ready := _build_cost_test_wall(DETOUR_WALL)
 	_controller.call("teleport_colonist", 0, _tile_center(DETOUR_FROM))
 	await _wait_frames(2)
 	_set_priority(WORKER_A, "mining", 1)
@@ -716,7 +728,7 @@ func _check_path_cost_ranking() -> void:
 	var detour_cost: float = float(detour_row.get("cost", -1.0))
 	var detour_calls: int = int(_stats().get("path_calls", -1))
 	_check("approach_cell_prefers_cheaper_path",
-		detour_goal == DETOUR_CHEAP_CELL and _claim(_mine_key(DETOUR_ORE)) == WORKER_A
+		detour_wall_ready and detour_goal == DETOUR_CHEAP_CELL and _claim(_mine_key(DETOUR_ORE)) == WORKER_A
 		and detour_cost > 2.0 and detour_cost < 4.5,
 		"goal=%s want=%s owner=%s cost=%.2f (the first octile cell costs 5.00)" % [
 			str(detour_goal), str(DETOUR_CHEAP_CELL), _claim(_mine_key(DETOUR_ORE)), detour_cost])
@@ -1011,10 +1023,7 @@ func _check_pathfinding() -> void:
 	await _fresh(SLOT_PATH)
 	# Target bench first so it owns the lowest stable id and becomes the provider.
 	var bench: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH)
-	for cell in WALL_CELLS:
-		var placed: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, cell)
-		if not bool(placed.get("ok", false)):
-			_note("wall placement failed at %s: %s" % [str(cell), str(placed)])
+	var wall_ready := _build_cost_test_wall(WALL_CELLS)
 	# Observe the ore from the far side of the wall, then walk back around.
 	_controller.call("teleport_colonist", 0, _tile_center(Vector2i(7, 3)))
 	await _wait_frames(2)
@@ -1023,7 +1032,7 @@ func _check_pathfinding() -> void:
 	var memory: Dictionary = _observed_ore(ORE_BEHIND_WALL)
 	_controller.call("teleport_colonist", 0, _tile_center(HOME_A))
 	await _wait_frames(2)
-	_check("wall_fixture_ready", bool(bench.get("ok", false)) and int(memory.get("ore_id", 0)) > 0,
+	_check("wall_fixture_ready", wall_ready and bool(bench.get("ok", false)) and int(memory.get("ore_id", 0)) > 0,
 		"bench=%s memory_ore=%d" % [str(bench), int(memory.get("ore_id", 0))])
 
 	_set_priority(WORKER_A, "mining", 1)
@@ -1593,3 +1602,73 @@ func _run_duplicate() -> void:
 		claimed == 0 and _claims_count() == 0 and notes.contains("duplicate"),
 		"claims=%d notes=%s" % [claimed, notes])
 	_finish(DUP_REPORT_PATH, "WORK_DUP")
+
+func _run_research_alternate() -> void:
+	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+	const REPORT := "user://autonomous_work_research_alternate_report.json"
+	var home: String = guard.exact_home("uf-research-alternate-")
+	var report_path := ProjectSettings.globalize_path(REPORT)
+	var saves := ProjectSettings.globalize_path("user://saves")
+	if (home.is_empty() or not guard.no_links(report_path) or not guard.no_links(saves)
+			or FileAccess.file_exists(report_path) or DirAccess.dir_exists_absolute(report_path)
+			or FileAccess.file_exists(saves) or DirAccess.dir_exists_absolute(saves)):
+		printerr("Research alternate QA requires a fresh isolated XDG profile.")
+		# The fixture scene already booted a streamer; let workers drain before quitting.
+		await _wait_until(func() -> bool: return int(_controller.call("queue_size")) == 0, 600)
+		await _wait_frames(25)
+		get_tree().quit(2)
+		return
+	await _wait_frames(25)
+	for blocked: bool in [false, true]:
+		var tag := "blocked" if blocked else "clear"
+		if not await _fresh("work_research_" + tag):
+			_check("research_" + tag + "_world", false)
+			continue
+		var first: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, BENCH)
+		var second: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_RESEARCH_BENCH, Vector2i(4, 1))
+		var first_id := str(first.get("id", ""))
+		var second_id := str(second.get("id", ""))
+		var colony: Object = _controller.get("colony")
+		var prepared := bool(first.get("ok", false)) and bool(second.get("ok", false)) and bool(colony.call("is_complete", first_id)) and bool(colony.call("is_complete", second_id))
+		_check("research_" + tag + "_two_finished_benches", prepared, "%s %s" % [first, second])
+		if not prepared:
+			continue
+		var first_tile: Vector2i = colony.call("building_interact_tile", first_id)
+		var second_tile: Vector2i = colony.call("building_interact_tile", second_id)
+		var start := Vector2i(4, 3)
+		_controller.call("teleport_colonist", 0, _tile_center(start))
+		var block_applied := not blocked or bool(_controller.call("debug_block_tile", first_tile))
+		await _wait_frames(2)
+		var first_path: Dictionary = _controller.call("find_path", start, first_tile, 1024)
+		var second_path: Dictionary = _controller.call("find_path", start, second_tile, 1024)
+		var paths_ready := block_applied and bool(first_path.get("ok", false)) != blocked and bool(second_path.get("ok", false))
+		_check("research_" + tag + "_actual_routes", paths_ready, "%s / %s" % [first_path, second_path])
+		if not paths_ready:
+			continue
+		var worker: Object = _controller.call("_colonist_by_id", WORKER_A)
+		if blocked:
+			var candidates: Array = _controller.call("_research_candidates")
+			var limited := {"limit": 1, "calls": 0}
+			var refused: Dictionary = _controller.call("_probe_candidate", worker, candidates[0], limited, 1) if not candidates.is_empty() else {}
+			_check("research_blocked_respects_one_remaining_path_call", not bool(refused.get("ok", false)) and int(refused.get("calls", -1)) == 1 and int(limited.calls) == 1 and str(refused.get("reason", "")) == "path call budget exhausted", str(refused))
+		var tech_key := "research:%s" % TECH
+		var expect_bench := second_id if blocked else first_id
+		var expect_tile := second_tile if blocked else first_tile
+		_set_priority(WORKER_A, "research", 1)
+		_controller.call("set_colonist_work_period", 0, 0.1)
+		var seconds := _research_seconds(TECH)
+		var claims := _dispatch()
+		var row := _row(WORKER_A)
+		var stats := _stats()
+		_check("research_" + tag + "_correct_bench", claims == 1 and _claim(tech_key) == WORKER_A and str(row.get("building", "")) == expect_bench and row.get("target") == expect_tile and str(row.get("tech", "")) == TECH, str(row))
+		var calls := int(stats.get("path_calls", -1))
+		_check("research_" + tag + "_charged_calls", calls == (2 if blocked else 1) and calls <= int(stats.get("max_path_attempts", 0)) and calls <= int(stats.get("path_budget", 0)), str(stats))
+		_set_priority(WORKER_B, "research", 1)
+		_dispatch()
+		_check("research_" + tag + "_shared_tech_claim", _single_claim_key() == tech_key and _claim(tech_key) == WORKER_A and not bool(_row(WORKER_B).get("auto", false)), str(_claims()))
+		_set_priority(WORKER_B, "research", 0)
+		var progressed := await _wait_until(func() -> bool:
+			return _research_seconds(TECH) > seconds and str(_row(WORKER_A).get("building", "")) == expect_bench and worker.call("world_tile") == expect_tile, 600)
+		_check("research_" + tag + "_real_progress_at_expected_bench", progressed, "seconds %.3f -> %.3f; %s" % [seconds, _research_seconds(TECH), _row(WORKER_A)])
+		_set_priority(WORKER_A, "research", 0)
+	_finish(REPORT, "WORK_RESEARCH_ALTERNATE")

@@ -4,7 +4,9 @@ extends RefCounted
 ## track identity. A synchronous save probe temporarily enters another scope
 ## and restores these exact references even if the decoder rejects the file.
 static var plants: Array = []
+static var fauna: Array = []
 static var recipes: Array = []
+static var buildings: Array = []
 static var work_time_factor: float = 1.0
 static var crops: Dictionary = {}
 
@@ -18,9 +20,11 @@ static func crop_names(entries: Array) -> Dictionary:
 
 
 static func swap(content: Dictionary) -> Dictionary:
-	var previous := {"plants": plants, "recipes": recipes, "work_time_factor": work_time_factor}
+	var previous := {"plants": plants, "fauna": fauna, "recipes": recipes, "buildings": buildings, "work_time_factor": work_time_factor}
+	fauna = content.get("fauna", [])
 	plants = content.get("plants", [])
 	crops = crop_names(plants)
 	recipes = content.get("recipes", [])
+	buildings = content.get("buildings", [])
 	work_time_factor = content.get("work_time_factor", 1.0)
 	return previous

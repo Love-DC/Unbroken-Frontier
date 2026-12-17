@@ -234,6 +234,43 @@ func get_building(building_id: String) -> Dictionary:
 	return (_buildings[building_id] as Dictionary).duplicate()
 
 
+## Only completed scanner/drill loads can be disconnected by the player.
+## Omit the on-state so legacy saves need no migration.
+func set_industrial_power_disabled(id: String, disabled: bool) -> bool:
+	if not _buildings.has(id) or not is_complete(id):
+		return false
+	var record: Dictionary = _buildings[id]
+	if not BuildingTypesScript.can_switch_industrial_power(str(record["type"])):
+		return false
+	if bool(record.get("power_disabled", false)) == disabled:
+		return true
+	if disabled:
+		record["power_disabled"] = true
+	else:
+		record.erase("power_disabled")
+	modified = true
+	return true
+
+
+## Player intake policy only; static storage eligibility and existing contents stay intact.
+func pantry_meals_only(id: String) -> bool:
+	return bool((_buildings.get(id, {}) as Dictionary).get("pantry_meals_only", false))
+
+
+func set_pantry_meals_only(id: String, enabled: bool) -> bool:
+	if not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+		return false
+	var record: Dictionary = _buildings[id]
+	if bool(record.get("pantry_meals_only", false)) == enabled:
+		return true
+	if enabled:
+		record["pantry_meals_only"] = true
+	else:
+		record.erase("pantry_meals_only")
+	modified = true
+	return true
+
+
 func building_at_tile(tile: Vector2i) -> Dictionary:
 	var id: String = str(_occupied.get(tile, ""))
 	if id == "":
@@ -276,7 +313,7 @@ func _room_boundary(tile: Vector2i) -> bool:
 ## Classify enclosed space on demand. Furniture does not partition a room.
 ## A search exceeding the prototype limit is reported as open/too large;
 ## a partially constructed wall never seals a room.
-func room_at(tile: Vector2i) -> Dictionary:
+func room_at(tile: Vector2i, include_doorless_cells: bool = false) -> Dictionary:
 	if _room_boundary(tile):
 		return {"enclosed": false, "reason": "boundary"}
 	var pending: Array[Vector2i] = [tile]
@@ -343,10 +380,13 @@ func room_at(tile: Vector2i) -> Dictionary:
 		role = "dining"
 	elif not furniture.is_empty():
 		role = "general"
-	return {"enclosed": true, "role": role, "area": pending.size(),
+	var room := {"enclosed": true, "role": role, "area": pending.size(),
 		"floor_count": floor_count, "roof_count": roof_count, "sheltered": roof_count == pending.size(),
 		"beds": beds, "stoves": stoves,
 		"storage": storage, "dining_seats": dining_seats, "doors": doors.size()}
+	if include_doorless_cells and doors.is_empty():
+		room["closed_cells"] = pending
+	return room
 
 
 func building_origin(building_id: String) -> Vector2i:
@@ -399,6 +439,16 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 			return {"ok": false, "error": tr("Tile already has a floor or unfinished floor")}
 		if occupied_by != "":
 			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
+	# Blocking construction must not cover the outside tile another building
+	# uses to work, even if that building is still a blueprint.
+	if BuildingTypesScript.blocks_movement(type_id):
+		for value in _buildings.values():
+			var previous: Dictionary = value
+			var previous_type := str(previous.get("type", ""))
+			var previous_origin := Vector2i(int(previous.get("x", 0)), int(previous.get("y", 0)))
+			var previous_entry: Vector2i = BuildingTypesScript.interact_tile(previous_type, previous_origin)
+			if cells.has(previous_entry) and not BuildingTypesScript.footprint_cells(previous_type, previous_origin).has(previous_entry):
+				return {"ok": false, "error": tr("Would block another building's interaction tile (%d,%d)") % [previous_entry.x, previous_entry.y]}
 	if _placement_provider == null:
 		return {"ok": true, "error": ""}
 	# SDD-03 §4.2: terrain rules apply to every footprint cell, not just the
@@ -409,6 +459,8 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		var info: Dictionary = _placement_tile_info(tile)
 		if not bool(info.get("available", false)):
 			return {"ok": false, "error": tr("terrain data is unavailable at (%d,%d)") % [tile.x, tile.y]}
+		if str(info.get("reason", "")) == WalkabilityScript.REASON_WORLD_BOUNDARY:
+			return {"ok": false, "error": tr("cannot build outside world bounds at (%d,%d)") % [tile.x, tile.y]}
 		if int(info.get("terrain", -1)) == GeneratorScript.TERRAIN_OCEAN \
 			or str(info.get("reason", "")) == WalkabilityScript.REASON_OCEAN:
 			return {"ok": false, "error": tr("cannot build on ocean or deep water at (%d,%d)") % [tile.x, tile.y]}
@@ -914,11 +966,15 @@ func underground_target(origin: Vector2i) -> Dictionary:
 	return _underground.nearest(origin)
 
 
-func discover_underground(scanner_id: String) -> Dictionary:
+func discovered_underground_at(tile: Vector2i) -> Dictionary:
+	return _underground.discovered_cell_at(tile)
+
+
+func discover_underground(scanner_id: String, bounds: Object = null) -> Dictionary:
 	var record: Dictionary = get_building(scanner_id)
 	if str(record.get("type", "")) != "underground_scanner" or not is_complete(scanner_id):
 		return {}
-	var result: Dictionary = _underground.discover(UndergroundCoordsScript.SEED, scanner_id, building_origin(scanner_id))
+	var result: Dictionary = _underground.discover(UndergroundCoordsScript.SEED, scanner_id, building_origin(scanner_id), bounds)
 	if not result.is_empty():
 		modified = true
 	return result
@@ -1246,6 +1302,23 @@ func production_enabled(building_id: String) -> bool:
 	return bool((_production[building_id] as Dictionary).get("enabled", false))
 
 
+## Optional mode for the base berry-meal stove. Pause/resume keeps it; an
+## explicit batch or continuous order replaces it.
+func meal_reserve(id: String) -> bool:
+	return bool((_buildings.get(id, {}) as Dictionary).get("meal_reserve", false))
+
+
+func set_meal_reserve(id: String) -> bool:
+	if not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
+			or production_recipe_of(id) != RecipeTypesScript.RECIPE_BERRY_MEAL:
+		return false
+	if not bool(set_production_enabled(id, true, 0).get("ok", false)):
+		return false
+	(_buildings[id] as Dictionary)["meal_reserve"] = true
+	modified = true
+	return true
+
+
 ## Zero means continuous. Pausing does not consume the unfinished batch.
 func production_remaining(building_id: String) -> int:
 	return int(_production.get(building_id, {}).get("remaining", 0))
@@ -1264,6 +1337,9 @@ func set_production_enabled(building_id: String, enabled: bool, limit: int = -1)
 	if not is_complete(building_id):
 		return {"ok": false, "error": "building '%s' is not finished yet" % building_id}
 	var record: Dictionary = _production[building_id] as Dictionary
+	if limit >= 0 and meal_reserve(building_id):
+		(_buildings[building_id] as Dictionary).erase("meal_reserve")
+		modified = true
 	if limit >= 0 and production_remaining(building_id) != limit:
 		record["remaining"] = limit
 		modified = true
@@ -1779,7 +1855,7 @@ func serialize() -> Dictionary:
 		item_ids.sort()
 		for item_id in item_ids:
 			delivered[str(item_id)] = int(raw_delivered[item_id])
-		building_list.append({
+		var saved_record := {
 			"id": str(record.get("id", building_id)),
 			"type": type_id,
 			"x": int(record.get("x", 0)),
@@ -1787,7 +1863,14 @@ func serialize() -> Dictionary:
 			"state": str(record.get("state", STATE_COMPLETE)),
 			"delivered": delivered,
 			"progress": float(record.get("progress", 0.0)),
-		})
+		}
+		if bool(record.get("power_disabled", false)):
+			saved_record["power_disabled"] = true
+		if bool(record.get("pantry_meals_only", false)):
+			saved_record["pantry_meals_only"] = true
+		if bool(record.get("meal_reserve", false)):
+			saved_record["meal_reserve"] = true
+		building_list.append(saved_record)
 	var progress: Dictionary = {}
 	var tech_ids: Array = ResearchTreeScript.all_ids()
 	for tech_id in tech_ids:
@@ -2030,6 +2113,24 @@ func deserialize(data: Variant) -> bool:
 			"delivered": record_delivered,
 			"progress": record_progress,
 		}
+		if record.has("power_disabled"):
+			if typeof(record["power_disabled"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or not BuildingTypesScript.can_switch_industrial_power(type_id):
+				return _reject("building '%s' has an invalid power switch state" % building_id)
+			if record["power_disabled"]:
+				decoded[building_id]["power_disabled"] = true
+		if record.has("pantry_meals_only"):
+			if typeof(record["pantry_meals_only"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or type_id != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+				return _reject("building '%s' has an invalid pantry intake mode" % building_id)
+			if record["pantry_meals_only"]:
+				decoded[building_id]["pantry_meals_only"] = true
+		if record.has("meal_reserve"):
+			if typeof(record["meal_reserve"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or type_id != BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
+				return _reject("building '%s' has an invalid meal reserve mode" % building_id)
+			if record["meal_reserve"]:
+				decoded[building_id]["meal_reserve"] = true
 		if number < max_seen_id:
 			out_of_order = true
 		max_seen_id = maxi(max_seen_id, number)

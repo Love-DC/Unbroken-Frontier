@@ -5,13 +5,18 @@ extends RefCounted
 const Catalog := preload("res://scripts/rules/module_catalog.gd")
 const Plants := preload("res://scripts/rules/plant_extension.gd")
 const Recipes := preload("res://scripts/rules/recipe_extension.gd")
+const Buildings := preload("res://scripts/rules/building_extension.gd")
+const Fauna := preload("res://scripts/rules/fauna_extension.gd")
 const Active := preload("res://scripts/rules/active_content.gd")
 const ResidentView := preload("res://scripts/mods/fog_of_war.gd")
+const FINITE_WORLD := "uf.finite_world"
 const INSTALLED := {
 	"uf.fog_of_war": {"provider": "visibility", "version": 1},
+	"uf.corruption": {"provider": "content", "version": 1},
+	FINITE_WORLD: {"provider": "content", "version": 1},
 }
 const FIELDS := ["schema", "id", "version", "provider", "default_enabled",
-	"requires", "plants", "recipes", "visibility", "work_time_factor"]
+	"requires", "plants", "recipes", "visibility", "work_time_factor", "animals", "buildings"]
 
 
 static func bind_world(rules: Dictionary, fog: Object, streamer: Object, radius: int) -> void:
@@ -120,6 +125,26 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 		if not problem.is_empty():
 			return _error(source + problem)
 		content.recipes.append_array(rows)
+	var variants := []
+	var building_claimed := seen.duplicate()
+	for id in order:
+		var rows: Array = manifests[id].get("buildings", [])
+		problem = Buildings.validate(rows, building_claimed, id + ".json")
+		if not problem.is_empty():
+			return _error(problem)
+		variants.append_array(rows)
+	if not variants.is_empty():
+		content.buildings = variants
+	var selected_animals: Array = order.filter(func(id): return manifests[id].has("animals"))
+	if not selected_animals.is_empty():
+		var plan := Fauna.propose(selected_animals, manifests,
+				{"ok": true, "enabled": enabled, "versions": versions, "digests": digests})
+		if not plan.ok:
+			var source: String = plan.get("source", "")
+			var origin: String = plan.get("previous", "")
+			return _error(("%s: " % source if not source.is_empty() else "")
+					+ plan.error + (" (first: %s)" % origin if not origin.is_empty() else ""))
+		content.fauna = plan.rows
 	return {"ok": true, "error": "", "enabled": enabled, "versions": versions,
 		"order": order, "content": content, "visibility": visibility, "digests": digests}
 
@@ -139,7 +164,8 @@ static func _validate(id: String, data: Variant) -> String:
 	if not data.get("default_enabled") is bool or not data.get("provider") is String:
 		return "Missing boolean default_enabled or provider"
 	if INSTALLED.has(id):
-		if data.version != INSTALLED[id].version or data.provider != INSTALLED[id].provider:
+		if data.version != INSTALLED[id].version or data.provider != INSTALLED[id].provider \
+				or (id == FINITE_WORLD and data.default_enabled):
 			return "Unexpected official version or provider"
 	elif data.default_enabled or not Catalog.valid_id(id):
 		return "Community modules must be opt-in"
@@ -148,7 +174,7 @@ static func _validate(id: String, data: Variant) -> String:
 	for dep in data.get("requires", {}):
 		if not _version(data.requires[dep]):
 			return "Invalid dependency version"
-	for field in ["plants", "recipes"]:
+	for field in ["plants", "recipes", "buildings"]:
 		if not data.get(field, []) is Array:
 			return "%s must be an array" % field
 	var factor: Variant = data.get("work_time_factor", 1.0)

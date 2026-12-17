@@ -13,6 +13,10 @@ extends RefCounted
 ## Static helpers use TranslationServer directly because Godot forbids calling
 ## the instance-only tr() from a static function.
 
+const FoodConfigScript := preload("res://scripts/world/food_config.gd")
+const HealthConfigScript := preload("res://scripts/world/health_config.gd")
+const TreeTypesScript := preload("res://scripts/world/tree_types.gd")
+
 const BUILDING_NAMES: Dictionary = {
 	"wood_bed": "Wood Bed",
 	"wood_chair": "Wood Chair",
@@ -36,6 +40,15 @@ const BUILDING_NAMES: Dictionary = {
 	"reinforced_storehouse": "Reinforced Storehouse",
 }
 const Items := preload("res://scripts/world/item_types.gd")
+const OreKinds := preload("res://scripts/world/surface_ore.gd")
+const Recipes := preload("res://scripts/world/recipe_types.gd")
+const Buildings := preload("res://scripts/world/building_types.gd")
+const WorldContent := preload("res://scripts/rules/active_content.gd")
+
+static var _copper_recipes: Array
+static var _copper_buildings: Array
+static var _copper_has_use := false
+static var _copper_catalog_checked := false
 ## The five ordinary work categories, in the order the identity editor cycles
 ## them with J. Only these take priorities: eating, resting and health are needs,
 ## not jobs (SDD-01 §3.5).
@@ -190,9 +203,15 @@ static func job_label(row: Dictionary) -> String:
 		"drill":
 			return _t("Deep drilling")
 		"eat":
+			# A meal assignment starts while the colonist is still walking.
+			# The live work report combines the movement and work states.
+			var en_route := state in ["moving to work", "manual moving to work", "moving", "manual moving"]
 			if bool(row.get("dining", false)):
-				return _t("Going to eat at table") if state == "moving" else _t("Eating at table")
-			return _t("Eating meal") if str(row.get("food_item", "")) == "food.meal" else _t("Eating berries")
+				return _t("Going to eat at table") if en_route else _t("Eating at table")
+			var meal := str(row.get("food_item", "")) == "food.meal"
+			if en_route:
+				return _t("Going to get a meal") if meal else _t("Going to get berries")
+			return _t("Eating meal") if meal else _t("Eating berries")
 		"mine":
 			return _t("Mining ore")
 		"forage":
@@ -236,6 +255,22 @@ static func job_label(row: Dictionary) -> String:
 	if state == "idle" or job == "":
 		return _t("Idle")
 	return _t("Working")
+
+
+static func colonist_food_status(row: Dictionary) -> String:
+	var food := float(row.get("food", FoodConfigScript.INITIAL_FOOD))
+	var shown := int(round(food))
+	var threshold := FoodConfigScript.SEEK_THRESHOLD
+	var state := str(row.get("state", ""))
+	if food > threshold and float(row.get("health", 0.0)) > 0.0 and not state.is_empty() \
+			and state not in ["dead", "incapacitated"] and str(row.get("combat", "")) == "" \
+			and not bool(row.get("seeking_food", false)) \
+			and str(row.get("job", "")) not in ["eat", "emergency_forage"]:
+		# Keep the displayed integer from falling on the threshold before the
+		# real value crosses it. This is a trigger, not a route or timing promise.
+		shown = maxi(shown, int(floor(threshold)) + 1)
+		return _t("Food %d%% · seeks food at %d%%") % [shown, int(threshold)]
+	return _t("Food %d%%") % shown
 
 
 ## The second half of a colonist line: progress, or why nothing is happening.
@@ -290,14 +325,22 @@ static func reason_label(reason: String) -> String:
 		return _t("Tree felled")
 	if text.contains("berry eaten") or text.contains("ate berries"):
 		return _t("ate berries")
+	if text == "drill output blocked":
+		return _t("Last drill output was blocked. Clear a tile beside the drill.")
+	if text == "drill no discovered ore":
+		return _t("No discovered ore remains in range. Scan or relocate the drill.")
+	if text == "stored food out of sight":
+		return _t("Stored food is out of sight. Scout toward a pantry.")
 	if text.contains("emergency foraging off"):
 		return _t("No food reachable. Emergency foraging is off.")
 	if text.contains("unsafe berry route"):
 		return _t("No safe route to berries")
 	if text.contains("berry harvest failed"):
 		return _t("Cannot place harvested berries")
-	if text.contains("no reachable known food") or text.contains("looking for food"):
+	if text.contains("no reachable known food"):
 		return _t("no reachable known food")
+	if text == "looking for food":
+		return _t("Looking for food")
 	if text.contains("berry stack is empty") or text.contains("berry target is invalid") \
 			or text.contains("berry stack out of sight") or text.contains("not close enough to berries"):
 		return _t("berry target was lost")
@@ -472,6 +515,7 @@ static func help_lines() -> Array:
 	return [
 		_t("LMB: inspect object / select a colonist"),
 		_t("RMB: open context actions on objects; right click open ground to move"),
+		_t("Ctrl+%s: save control group; Ctrl+Shift+%s: recall") % [digits, digits],
 		_t("%s: Architect menu - %s pick, Tab category, Enter choose") % [
 			_shortcut("open_architect", "B"), digits],
 		_t("%s: demolish the building under the cursor") % _shortcut("demolish_building", "X"),
@@ -488,6 +532,7 @@ static func help_lines() -> Array:
 			_shortcut("move_backward", "S"), _shortcut("move_right", "D")],
 		_t("%s: save / %s: reload the current slot") % [
 			_shortcut("save_world", "F5"), _shortcut("load_world", "F9")],
+		_t("Bottom right: Pause / Resume; 1x, 2x, 3x speed"),
 		_t("Esc: open the pause menu"),
 		_t("%s: show or hide this help") % _shortcut("toggle_controls_help", "F1"),
 		_t("Enter in help: reopen the first-entry guide"),
@@ -546,6 +591,20 @@ static func _bench_hint(ctx: Dictionary, selected: bool) -> String:
 ## UX-01 inspection panel. The controller supplies a read-only projection; this
 ## function only names facts. A fogged target stops before any live detail is
 ## formatted, so an unexplored cell can never name its ore, pile or building.
+static func reserve_order_title(row: Dictionary) -> String:
+	return _t("Two-meal reserve") if bool(row.get("enabled", false)) else _t("Reserve paused")
+
+
+static func reserve_order_count(info: Dictionary) -> String:
+	var goal: int = int(info.get("target", 0))
+	if bool(info.get("met", false)):
+		return _t("Reserve target met: %d meals") % goal
+	var counted: int = int(info.get("count", -1))
+	if counted >= 0:
+		return _t("Counted meals: %d/%d") % [counted, goal]
+	return _t(str(info.get("block", "")))
+
+
 static func production_state_text(row: Dictionary) -> String:
 	var state := _production_phase(row)
 	var left := int(row.get("remaining", 0))
@@ -553,7 +612,9 @@ static func production_state_text(row: Dictionary) -> String:
 		return state
 	if not bool(row.get("enabled", false)):
 		state = _t("Batch paused")
-	return _t("%s · %d left") % [state, left]
+	# A finite order counts recipe cycles; the player orders output items.
+	var output_per_cycle := maxi(1, int(row.get("output_count", 1)))
+	return _t("%s · %d left") % [state, left * output_per_cycle]
 
 
 static func _production_phase(row: Dictionary) -> String:
@@ -594,6 +655,9 @@ static func waiting_input_text(row: Dictionary) -> String:
 	var item: String = item_name(str(row.get("input_item", "")))
 	var stored: int = int(row.get("input_stored", 0))
 	var needed: int = maxi(1, int(row.get("input_count", 1)))
+	var free: int = int(row.get("input_free", -1))
+	if stored >= needed and free >= 0 and free < needed:
+		return _t("waiting for %s: %d in storage, %d unreserved") % [item, stored, free]
 	return _t("waiting for %s: %d in storage, %d needed per batch") % [
 		item, stored, needed]
 
@@ -650,6 +714,43 @@ static func production_recipe_line(row: Dictionary) -> String:
 	return _t("Recipe: %d %s -> %d %s") % [int(row.get("input_count", 0)), item_name(input), int(row.get("output_count", 0)), item_name(output)]
 
 
+static func _recovery_hint(target: Dictionary) -> String:
+	var health := float(target.get("health", HealthConfigScript.MAX_HEALTH))
+	if health <= HealthConfigScript.MIN_HEALTH or health >= HealthConfigScript.MAX_HEALTH:
+		return ""
+	var fed := float(target["food"]) > HealthConfigScript.RECOVERY_MIN_FOOD
+	var resting := bool(target["resting"])
+	var threshold := int(HealthConfigScript.RECOVERY_MIN_FOOD)
+	if not fed and not resting:
+		return _t("Recovery needs rest and food above %d%%.") % threshold
+	if not fed:
+		return _t("Recovery needs food above %d%%.") % threshold
+	if not resting:
+		return _t("Recovery needs rest.")
+	return _t("Rest and food needs for recovery are met.")
+
+
+## Inspect refreshes repeatedly. Recompute only when the active world swaps its
+## content catalog. Locked but registered buildings/recipes do count as uses.
+static func _copper_ore_has_use() -> bool:
+	if (_copper_catalog_checked and is_same(_copper_recipes, WorldContent.recipes)
+			and is_same(_copper_buildings, WorldContent.buildings)):
+		return _copper_has_use
+	_copper_catalog_checked = true
+	_copper_recipes = WorldContent.recipes
+	_copper_buildings = WorldContent.buildings
+	_copper_has_use = false
+	for recipe_id: String in Recipes.all_ids():
+		if Recipes.input_of(recipe_id).has(Items.ID_COPPER_ORE):
+			_copper_has_use = true
+			return true
+	for building_id: String in Buildings.placeable_types():
+		if Buildings.build_materials(building_id).has(Items.ID_COPPER_ORE):
+			_copper_has_use = true
+			return true
+	return false
+
+
 static func inspection_lines(target: Dictionary) -> String:
 	var kind: String = str(target.get("kind", "tile"))
 	var tile: Vector2i = target.get("tile", Vector2i.ZERO)
@@ -660,11 +761,17 @@ static func inspection_lines(target: Dictionary) -> String:
 		_t("Tile: %d,%d") % [tile.x, tile.y],
 	]
 	if not bool(target.get("visible", false)):
-		lines.append(_t("Not currently visible - no live details"))
+		lines.append(_t("Harvest mark kept. Bring a colonist back to see this tile.") \
+			if bool(target.get("hidden_harvest_mark", false)) else _t("Not currently visible - no live details"))
 		return "\n".join(lines)
 	match kind:
 		"colonist":
 			lines.append(_t("Colonist: %s") % str(target.get("id", "")))
+			var recovery := _recovery_hint(target)
+			if recovery != "":
+				if bool(target.get("can_reenable_emergency_forage", false)):
+					recovery = _t("Rest + food >%d%%. Forage: Work → Y.") % int(HealthConfigScript.RECOVERY_MIN_FOOD)
+				lines.append(recovery)
 		"monster":
 			lines.append(_t("Health: %d") % int(target.get("hp", 0)))
 		"building":
@@ -675,7 +782,7 @@ static func inspection_lines(target: Dictionary) -> String:
 					lines.append(_t("Exposed frontier"))
 			var power: Dictionary = target.get("power", {}) as Dictionary
 			if not power.is_empty():
-				lines.append(_power_line(power))
+				lines.append(power_line(power))
 			var row: Dictionary = {
 				"bill": target.get("bill", {}),
 				"delivered": target.get("delivered", {}),
@@ -683,7 +790,17 @@ static func inspection_lines(target: Dictionary) -> String:
 				"status": str(target.get("status", "")),
 			}
 			if str(target.get("state", "")) == "complete":
-				lines.append(_t("Finished"))
+				var complete_label := "Finished"
+				if str(target.get("type", "")) == "wood_bed":
+					complete_label = "Bed built: auto rest, roof optional"
+				var sleeper := str(target.get("bed_sleeper", ""))
+				lines.append(_t(complete_label) if sleeper.is_empty() else _t("Resting here: %s") % sleeper)
+				if str(target.get("type", "")) == Buildings.TYPE_DEEP_DRILLER:
+					var next_ore := str(target.get("drill_target_item", ""))
+					if bool(target.get("drill_out_of_ore", false)):
+						lines.append(_t("No discovered ore remains in range. Scan or relocate the drill."))
+					elif not next_ore.is_empty():
+						lines.append(_t("Next ore: %s") % item_name(next_ore))
 				var storage: Dictionary = target.get("storage", {})
 				if not storage.is_empty():
 					lines.append(_t("%d/%d stored  %d free") % [int(storage.get("stored", 0)), int(storage.get("capacity", 0)), int(storage.get("free", 0))])
@@ -693,21 +810,57 @@ static func inspection_lines(target: Dictionary) -> String:
 					var recipe: String = production_recipe_line(production)
 					if recipe != "":
 						lines.append(recipe)
-					lines.append(_t("Production: %s") % production_state_text(production))
+					var production_state := production_state_text(production)
+					# Unlimited orders carry no remaining count; name the mode
+					# in the inspector without changing the compact colony summary.
+					var reserve: Dictionary = production.get("reserve", {})
+					if not reserve.is_empty():
+						var reserve_title := reserve_order_title(production)
+						if bool(production.get("enabled", false)) and int(reserve.get("count", -1)) >= 0:
+							reserve_title += " · " + production_state
+						lines.append(_t("Production: %s") % reserve_title)
+						lines.append(reserve_order_count(reserve))
+						lines.append(_t("Counts meals in storage, carried by living colonists, and next to this stove"))
+					else:
+						if bool(production.get("complete", false)) and bool(production.get("enabled", false)) and int(production.get("remaining", -1)) == 0:
+							production_state = _t("Continuous order · %s") % production_state
+						lines.append(_t("Production: %s") % production_state)
+					var stocked: int = int(production.get("input_stored", 0))
+					var required: int = int(production.get("input_count", 0))
+					var material: String = str(production.get("input_item", ""))
+					if (str(production.get("status", "")) == "waiting for worker"
+						and bool(production.get("enabled", false)) and material != ""
+						and required > 0 and stocked >= required):
+						lines.append(_t("In storage: %d × %s") % [stocked, item_name(material)])
+					if bool(target.get("production_staffing_needed", false)):
+						lines.append(_t("Enable production in Colonists / Work"))
 					lines.append(_t("Right click to change the production order"))
 			else:
 				lines.append(_t("Blueprint"))
 				lines.append(site_detail(row))
 		"item":
-			lines.append(ground_line(target.get("items", []) as Array))
+			var items: Array = target.get("items", [])
+			lines.append(ground_line(items))
+			for item: Dictionary in items:
+				if item.get("item_type_id") == Items.ID_COPPER_ORE and int(item.get("count", 0)) > 0:
+					if not _copper_ore_has_use():
+						lines.append(_t("No recipe or building uses copper ore in this world."))
+					break
 		"ore":
-			var ore_name: String = _t("Copper vein") if int(target.get("ore_id", 0)) == 2 \
-				else _t("Iron vein")
-			lines.append(_t("%s   %d left") % [ore_name, int(target.get("remaining", 0))])
+			var copper := int(target.get("ore_id", 0)) == OreKinds.ORE_COPPER
+			var remaining := int(target.get("remaining", 0))
+			var ore_name := _t("Copper vein") if copper else _t("Iron vein")
+			lines.append(_t("%s   %d left") % [ore_name, remaining])
+			if copper and remaining > 0 and not _copper_ore_has_use():
+				lines.append(_t("No recipe or building uses copper ore in this world."))
 		"tree":
-			lines.append(_t("Tree   growth %d") % int(target.get("growth", 0)))
+			var growth := int(target.get("growth", 0))
+			lines.append(_t("Tree   growth %d") % growth)
+			lines.append(_t("Not mature enough to fell for logs.") if growth < TreeTypesScript.GROWTH_MATURE else _t("Mature tree"))
 		"plant":
-			if target.has("plant_name"):
+			if target.has("berry_mature"):
+				lines.append(_t("Berries: ready to harvest" if bool(target["berry_mature"]) else "Berries: still growing"))
+			elif target.has("plant_name"):
 				lines.append("%s   G → %s" % [target.plant_name, item_name(target.harvest_item)])
 			else:
 				lines.append(_t("Plant life"))
@@ -715,12 +868,26 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Ground: %s") % str(target.get("terrain_kind", "normal")))
 			if bool(target.get("walkable", false)):
 				lines.append(_t("Open ground"))
+	var underground: Dictionary = target.get("underground", {})
+	if not underground.is_empty():
+		var item := Items.ore_item_id(int(underground.get("ore_id", 0)))
+		if not item.is_empty():
+			lines.append(_t("Underground deposit: %s (%d left in this tile)") % [
+				item_name(item), int(underground.get("remaining", 0))])
+	if target.has("animal_name"):
+		lines.append(_t("Animal: %s") % str(target["animal_name"]))
 	var room: Dictionary = target.get("room", {})
 	if bool(room.get("enclosed", false)):
 		var roles: Dictionary = {"empty": "Empty room", "mixed": "Mixed-use room",
 			"bedroom": "Bedroom", "kitchen": "Kitchen", "storage": "Storeroom", "dining": "Dining room", "general": "General room"}
 		lines.append(_t("Enclosed: %s (%d tiles)") % [_t(str(roles.get(str(room.get("role", "")), "General room"))), int(room.get("area", 0))])
-		lines.append(_t("Floored: %d/%d; doors: %d") % [int(room.get("floor_count", 0)), int(room.get("area", 0)), int(room.get("doors", 0))])
+		var floor_count := int(room.get("floor_count", 0))
+		var area := int(room.get("area", 0))
+		var doors := int(room.get("doors", -1))
+		if int(room.get("beds", 0)) > 0 and doors == 0:
+			lines.append(_t("Floor: %d/%d; no door. Build one.") % [floor_count, area])
+		else:
+			lines.append(_t("Floored: %d/%d; doors: %d") % [floor_count, area, maxi(doors, 0)])
 		lines.append(_t("Roofed: %d/%d") % [int(room.get("roof_count", 0)), int(room.get("area", 0))])
 		if bool(room.get("sheltered", false)):
 			lines.append(_t("Sheltered room"))
@@ -729,7 +896,9 @@ static func inspection_lines(target: Dictionary) -> String:
 	return "\n".join(lines)
 
 
-static func _power_line(power: Dictionary) -> String:
+static func power_line(power: Dictionary) -> String:
+	if bool(power.get("switched_off", false)):
+		return _t("Device power switched off")
 	var supply: int = int(power.get("supply", 0))
 	var demand: int = int(power.get("demand", 0))
 	if supply > 0:
@@ -740,7 +909,7 @@ static func _power_line(power: Dictionary) -> String:
 			return _t("Power: disconnected")
 		if bool(power.get("powered", false)):
 			return _t("Power: powered (%d/%d)") % [demand, int(power.get("component_supply", 0))]
-		return _t("Power: insufficient (%d/%d)") % [demand, int(power.get("component_supply", 0))]
+		return _t("Power: insufficient (%d/%d)") % [int(power.get("component_demand", demand)), int(power.get("component_supply", 0))]
 	if bool(power.get("conduit", false)):
 		return _t("Power conduit: %d supply / %d load") % [
 			int(power.get("component_supply", 0)), int(power.get("component_demand", 0))]
@@ -754,7 +923,7 @@ static func inspect_kind(kind: String) -> String:
 		"colonist":
 			return _t("Colonist")
 		"building":
-			return _t("Building")
+			return _t("Inspect building kind")
 		"item":
 			return _t("Ground items")
 		"ore":
@@ -912,4 +1081,4 @@ static func identity_row(index: int, display_name: String, members: int,
 	var mark: String = ">" if chosen else " "
 	var count: String = _t("%d members") % members if members > 0 else _t("no members")
 	return _t("[%d]%s %s   %s   %s") % [index + 1, mark, display_name, count,
-		policy_line(policy)]
+		"\n  " + policy_line(policy)]

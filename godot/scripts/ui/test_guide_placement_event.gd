@@ -140,15 +140,24 @@ func _run() -> void:
 	await _key(KEY_B)
 	var status: Dictionary = current_scene.call("architect_status")
 	_check(status.get("state") == "menu", "B opens actual Architect inside guide")
-	await _key(KEY_1) # Numeric pick bypasses the independent #141 confirmation bug.
+	var initial_rows: Array = status.get("rows", [])
+	if not _check(not initial_rows.is_empty(), "Architect offers an initial build row"):
+		quit(1)
+		return
+	var row_name := "Building_" + str(initial_rows[0].get("type_id", ""))
+	if not await _click(row_name):
+		quit(1)
+		return
 	status = current_scene.call("architect_status")
-	_check(status.get("state") == "placing" and hud.call("guide_visible"), "actual digit selects first Architect row")
+	_check(status.get("state") == "placing" and hud.call("guide_visible"), "actual left click selects first Architect row")
 	var events: Array[String] = []
 	current_scene.player_action.connect(func(event: String): events.append(event))
 	await _key(KEY_ESCAPE)
 	_check(current_scene.call("architect_status").get("state") == "menu" and not events.has("blueprint"),
 		"cancelled preview emits no placement event")
-	await _key(KEY_1)
+	if not await _click(row_name):
+		quit(1)
+		return
 	status = current_scene.call("architect_status")
 	var colony: Object = current_scene.call("colony_object")
 	var type_id: String = str(status.get("type_id", ""))
