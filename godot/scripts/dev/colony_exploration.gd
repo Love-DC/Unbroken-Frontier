@@ -3416,37 +3416,57 @@ func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictio
 ## can measure in one pass.
 ## A deliberately single-stove mode. Ordinary orders never call the stock
 ## count, and a second finished stove suspends only the reserve order.
+const MEAL_RESERVE_TARGET := 2
+
+
 func _meal_reserve_block(workshop: String) -> String:
 	if not bool(colony.call("meal_reserve", workshop)):
 		return ""
+	return str(_meal_reserve_feedback(workshop).get("block", ""))
+
+
+func _meal_reserve_feedback(workshop: String) -> Dictionary:
+	var info := {"target": MEAL_RESERVE_TARGET, "count": -1, "met": false, "block": ""}
 	if colony.call("production_recipe_of", workshop) != RecipeTypesScript.RECIPE_BERRY_MEAL:
-		return "Reserve cooking needs the standard berry meal recipe"
+		info.block = "Reserve cooking needs the standard berry meal recipe"
+		return info
 	var stoves: int = 0
 	for id: String in colony.call("buildings_of_type", BuildingTypesScript.TYPE_WOOD_COOKSTOVE):
 		if bool(colony.call("is_complete", id)):
 			stoves += 1
 			if stoves > 1:
-				return "Reserve cooking waits until there is one finished stove"
+				info.block = "Reserve cooking waits until there is one finished stove"
+				return info
 	var meals: int = colony.call("storage_total_all", FoodConfigScript.MEAL_ITEM_ID)
-	if meals >= 2:
-		return "Two meals already counted"
+	if meals >= MEAL_RESERVE_TARGET:
+		return _meal_reserve_met(info)
 	for id: String in _living_ids():
 		var held: Dictionary = colony.call("cargo_of", id)
 		if held.get("item_type_id", "") == FoodConfigScript.MEAL_ITEM_ID:
 			meals += int(held.get("count", 0))
-			if meals >= 2:
-				return "Two meals already counted"
+			if meals >= MEAL_RESERVE_TARGET:
+				return _meal_reserve_met(info)
 	var interact: Vector2i = colony.call("building_interact_tile", workshop)
 	for tile: Vector2i in _production_output_cells(interact):
 		if _outside_world(tile):
 			continue
 		var count := ground_item_count(tile, FoodConfigScript.MEAL_ITEM_ID)
 		if count < 0:
-			return "Reserve cooking waits for the stove area to load"
+			info.block = "Reserve cooking waits for the stove area to load"
+			return info
 		meals += count
-		if meals >= 2:
-			return "Two meals already counted"
-	return ""
+		if meals >= MEAL_RESERVE_TARGET:
+			return _meal_reserve_met(info)
+	info.count = meals
+	return info
+
+
+func _meal_reserve_met(info: Dictionary) -> Dictionary:
+	# The production guard deliberately stops counting at the target; this
+	# guarantees the target is met, not that the total is exactly two.
+	info.met = true
+	info.block = "Two meals already counted"
+	return info
 
 
 func _production_candidates(ids: Array) -> Array:
@@ -5403,6 +5423,8 @@ func inspect_target() -> Dictionary:
 			var orders: Array = production_report(id)
 			if not orders.is_empty():
 				target["production"] = orders[0]
+				if bool(colony.call("meal_reserve", id)):
+					target["production"]["reserve"] = _meal_reserve_feedback(id)
 				if str(orders[0].get("status", "")) == "waiting for worker":
 					target["production_staffing_needed"] = _production_disabled_for_living_colonists()
 		"item":
@@ -5980,10 +6002,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					if not reserve:
 						actions.append({"id": "production_reserve_two", "label": tr("Maintain two cooked meals"), "building_id": building_id})
 					else:
+						var info := _meal_reserve_feedback(building_id)
+						var order := {"enabled": production_order_enabled(building_id), "reserve": info}
+						notes.append(PlayerTextScript.reserve_order_title(order))
+						notes.append(PlayerTextScript.reserve_order_count(info))
 						notes.append(tr("Counts meals in storage, carried by living colonists, and next to this stove"))
-						var stop := _meal_reserve_block(building_id)
-						if production_order_enabled(building_id) and stop != "":
-							notes.append(tr(stop))
 				if production_order_enabled(building_id):
 					actions.append({"id": "production_toggle",
 						"label": "Pause production order", "intent": "pause", "building_id": building_id})
