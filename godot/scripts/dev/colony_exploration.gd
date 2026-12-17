@@ -5842,6 +5842,15 @@ func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 		# Nothing left to do on this node; the scheduler picks the next one.
 		colonist.call("cancel_work")
 		_release_auto(colonist, "research complete")
+		match tech_id:
+			ResearchTreeScript.TECH_DEEP_DRILLING:
+				show_toast(tr("Research complete: %s. Next: %s at the research bench.") % [
+					PlayerTextScript.tech_name(tech_id),
+					PlayerTextScript.tech_name(ResearchTreeScript.TECH_SCANNER)])
+			ResearchTreeScript.TECH_SCANNER:
+				show_toast(tr("Research complete: %s. Build %s from the Architect menu.") % [
+					PlayerTextScript.tech_name(tech_id),
+					PlayerTextScript.building_name(BuildingTypesScript.TYPE_UNDERGROUND_SCANNER)])
 
 
 ## --- MVP-03-A: Architect menu and blueprint placement -----------------------
