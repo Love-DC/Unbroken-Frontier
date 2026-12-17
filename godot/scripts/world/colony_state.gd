@@ -252,6 +252,25 @@ func set_industrial_power_disabled(id: String, disabled: bool) -> bool:
 	return true
 
 
+## Player intake policy only; static storage eligibility and existing contents stay intact.
+func pantry_meals_only(id: String) -> bool:
+	return bool((_buildings.get(id, {}) as Dictionary).get("pantry_meals_only", false))
+
+
+func set_pantry_meals_only(id: String, enabled: bool) -> bool:
+	if not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+		return false
+	var record: Dictionary = _buildings[id]
+	if bool(record.get("pantry_meals_only", false)) == enabled:
+		return true
+	if enabled:
+		record["pantry_meals_only"] = true
+	else:
+		record.erase("pantry_meals_only")
+	modified = true
+	return true
+
+
 func building_at_tile(tile: Vector2i) -> Dictionary:
 	var id: String = str(_occupied.get(tile, ""))
 	if id == "":
@@ -1827,6 +1846,8 @@ func serialize() -> Dictionary:
 		}
 		if bool(record.get("power_disabled", false)):
 			saved_record["power_disabled"] = true
+		if bool(record.get("pantry_meals_only", false)):
+			saved_record["pantry_meals_only"] = true
 		building_list.append(saved_record)
 	var progress: Dictionary = {}
 	var tech_ids: Array = ResearchTreeScript.all_ids()
@@ -2076,6 +2097,12 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid power switch state" % building_id)
 			if record["power_disabled"]:
 				decoded[building_id]["power_disabled"] = true
+		if record.has("pantry_meals_only"):
+			if typeof(record["pantry_meals_only"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or type_id != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+				return _reject("building '%s' has an invalid pantry intake mode" % building_id)
+			if record["pantry_meals_only"]:
+				decoded[building_id]["pantry_meals_only"] = true
 		if number < max_seen_id:
 			out_of_order = true
 		max_seen_id = maxi(max_seen_id, number)

@@ -2825,6 +2825,12 @@ func _site_sources(site_tile: Vector2i, item: String) -> Array:
 ## Reserve one real free pantry unit only when this pantry already supplied
 ## an in-flight cook, or its meal can actually be picked up nearby. Never
 ## change the storage ledger, other recipes, manual transfers, or saved data.
+## Intake modes restrict automation, not the container's existing items or
+## the storage ledger's physical acceptance and retrieval capabilities.
+func _automatic_storage_allows(storage: String, item: String) -> bool:
+	return item == FoodConfigScript.MEAL_ITEM_ID or not bool(colony.call("pantry_meals_only", storage))
+
+
 func _automatic_storage_space(storage: String, item: String) -> int:
 	var free: int = colony.call("storage_remaining", storage)
 	if free <= 0 or item != FoodConfigScript.FOOD_ITEM_ID \
@@ -3014,6 +3020,8 @@ func _haul_candidates(ids: Array) -> Array:
 		var interact: Vector2i = colony.call("building_interact_tile", storage)
 		for item_v in (colony.call("storage_accepted_items", storage) as Array):
 			var item: String = str(item_v)
+			if not _automatic_storage_allows(storage, item):
+				continue
 			if storage_free == 1 and item == FoodConfigScript.FOOD_ITEM_ID \
 					and _automatic_storage_space(storage, item) <= 0:
 				continue
@@ -5212,6 +5220,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				notes.append("no route to the target")
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_storage_building", building_id)):
+			if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN and is_building_complete(building_id):
+				var meals_only := bool(colony.call("pantry_meals_only", building_id))
+				actions.append({"id": "pantry_mixed" if meals_only else "pantry_meals_only",
+					"label": tr("Allow automatic berries and meals") if meals_only else tr("Only haul cooked meals here"),
+					"building_id": building_id})
+				if meals_only:
+					notes.append(tr("Mixed pantry needed to auto-store berries. Existing food can still be used."))
 			if actor_id == "":
 				notes.append("no colonist selected")
 			elif not is_building_complete(building_id):
@@ -5286,6 +5301,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")).begins_with("pantry_"):
+			_context_target["offered_pantry"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "production_toggle":
@@ -5394,6 +5411,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 				var result: Dictionary = command_selected_research(str(chosen.get("building_id", "")), tech)
 				ok = bool(result.get("ok", false))
 				error = str(result.get("error", ""))
+		"pantry_mixed", "pantry_meals_only":
+			var id := str(chosen.get("building_id", ""))
+			if id == str(_context_target.get("offered_pantry", "")) and colony != null \
+					and _building_visible(colony.call("get_building", id) as Dictionary):
+				ok = bool(colony.call("set_pantry_meals_only", id, action_id == "pantry_meals_only"))
+			if not ok:
+				error = "Storage options changed. Open the menu again."
 		"industrial_power_on", "industrial_power_off":
 			var id := str(chosen.get("building_id", ""))
 			if id == str(_context_target.get("offered_industrial_power_building", "")) and colony != null:
@@ -7880,6 +7904,9 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		# block subsequent work if there is no compatible stockpile.
 		var key: String = str(assignment.get("key", ""))
 		site_request = key.begins_with("haul:")
+		if key.begins_with("haulstore:") and not _automatic_storage_allows(str(colonist.get("work_building_id")), item):
+			_fail_work_target(colonist, "pantry intake changed", false)
+			return
 		if site_request:
 			var site: String = str(colonist.get("work_building_id"))
 			if (colony == null or key != "haul:%s:pickup:%s" % [site, item]
@@ -8059,6 +8086,9 @@ func _apply_storage_deposit_cycle(colonist: Node, building_id: String,
 	if not bool(colony.call("is_complete", building_id)) \
 			or not bool(colony.call("is_storage_building", building_id)):
 		_fail_work_target(colonist, "storage is no longer usable")
+		return
+	if str(colonist.get("work_source")) == "auto" and not _automatic_storage_allows(building_id, item):
+		_fail_work_target(colonist, "pantry intake changed", false)
 		return
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, carried)
 	if not bool(gate.get("ok", false)):
