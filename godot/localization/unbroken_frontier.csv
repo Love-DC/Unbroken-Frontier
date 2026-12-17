@@ -466,6 +466,9 @@ Going to get berries,Going to get berries,前往取浆果,前往取漿果,Va che
 "Growing zone tiles changed: %d","Growing zone tiles changed: %d","修改种植区格数：%d","修改種植區格數：%d","Cases de culture modifiées : %d"
 "Collecting berries for planting","Collecting berries for planting","正在收集播种用浆果","正在收集播種用漿果","Collecte de baies à planter"
 "Create growing zone","Create growing zone","划定种植区","劃定種植區","Créer une zone de culture"
+Colony: pause automatic sowing,Colony: pause automatic sowing,全殖民地：暂停自动补种,全殖民地：暫停自動補種,Colonie : suspendre le semis automatique
+Colony: resume automatic sowing,Colony: resume automatic sowing,全殖民地：恢复自动补种,全殖民地：恢復自動補種,Colonie : reprendre le semis automatique
+Mature crops and manual planting continue.,Mature crops and manual planting continue.,成熟作物仍可采收，也可手动播种。,成熟作物仍可採收，也可手動播種。,La récolte des plants mûrs et le semis manuel continuent.
 "Remove growing zone","Remove growing zone","移除种植区","移除種植區","Retirer la zone de culture"
 "Mark berry harvest","Mark berry harvest","标记浆果采收","標記漿果採收","Marquer la récolte de baies"
 "Cancel berry harvest","Cancel berry harvest","取消浆果采收","取消漿果採收","Annuler la récolte de baies"
