@@ -690,6 +690,8 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Colonist: %s") % str(target.get("id", "")))
 			var recovery := _recovery_hint(target)
 			if recovery != "":
+				if bool(target.get("can_reenable_emergency_forage", false)):
+					recovery = _t("Rest + food >%d%%. Forage: Work → Y.") % int(HealthConfigScript.RECOVERY_MIN_FOOD)
 				lines.append(recovery)
 		"monster":
 			lines.append(_t("Health: %d") % int(target.get("hp", 0)))
