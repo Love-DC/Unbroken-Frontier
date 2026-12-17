@@ -4782,6 +4782,86 @@ func command_selected_move(world_pos: Vector2) -> bool:
 	return moved
 
 
+## MVP group movement: choose bounded, visible formation cells near the click.
+## Use stable scene order and only consume a slot after a real path succeeds.
+## An actor that has no eligible destination keeps its existing order.
+func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
+	var requested: Dictionary = {}
+	for value in ids:
+		var id := str(value)
+		if not id.is_empty():
+			requested[id] = true
+	var assigned: Dictionary = {}
+	var result := {"requested": requested.size(), "destinations": assigned}
+	if colony == null or requested.size() < 2 or _outside_world(ground_tile) \
+			or tile_state(ground_tile) != ExplorationScript.VISIBLE \
+			or not is_tile_walkable(ground_tile):
+		return result
+	var occupants: Dictionary = {}
+	var unavailable: Dictionary = {}
+	for other in _colonists:
+		if not is_instance_valid(other):
+			continue
+		var id := str(other.get("stable_id"))
+		if not bool(colony.call("is_alive", id)):
+			continue
+		var other_tile: Vector2i = other.call("world_tile")
+		if occupants.has(other_tile):
+			unavailable[other_tile] = true
+		occupants[other_tile] = id
+		if not requested.has(id) and bool(other.get("has_move_target")):
+			unavailable[other.get("path_goal_tile")] = true
+	# This action runs in the mouse event. A bounded budget shared across all
+	# actors keeps a blocked group from running six searches for each actor.
+	var remaining_probes := 16
+	var offsets: Array[Vector2i] = [
+		Vector2i.ZERO, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT,
+		Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1),
+		Vector2i(0, -2), Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0)]
+	var slots: Array[Vector2i] = []
+	for offset in offsets:
+		var cell := ground_tile + offset
+		if not _outside_world(cell) and not unavailable.has(cell) \
+				and tile_state(cell) == ExplorationScript.VISIBLE and is_tile_walkable(cell):
+			slots.append(cell)
+	for actor in _colonists:
+		if slots.is_empty() or remaining_probes == 0:
+			break
+		if not is_instance_valid(actor) or bool(actor.get("incapacitated")):
+			continue
+		var id := str(actor.get("stable_id"))
+		if not requested.has(id) or not bool(colony.call("is_alive", id)):
+			continue
+		var from: Vector2i = actor.call("world_tile")
+		# A colonist already in the formation keeps that place and its current
+		# task. Do not treat a same-cell path as an issued movement order.
+		if slots.has(from):
+			slots.erase(from)
+			continue
+		var probes := 0
+		for cell in slots:
+			if occupants.has(cell) and occupants[cell] != id:
+				continue
+			probes += 1
+			remaining_probes -= 1
+			var route: Dictionary = find_path(from, cell, MOVE_PATH_BUDGET)
+			var path: Array = route.get("path", [])
+			if bool(route.get("ok", false)) and not path.is_empty() \
+					and bool(actor.call("command_path", path,
+						ExplorationScript.tile_center_world(cell), cell, MOVE_PATH_BUDGET)):
+				_detach_auto(actor, "manual move")
+				_release_manual(id)
+				_combat_orders.erase(id)
+				assigned[id] = cell
+				slots.erase(cell)
+				break
+			if probes >= 6 or remaining_probes == 0:
+				break
+	if not assigned.is_empty():
+		_record_player_action("move")
+	return result
+
+
 ## --- MVP-02B: surface ore commands -----------------------------------------
 ##
 ## Right-click is a context action: a currently visible ore cell with remaining
@@ -5526,7 +5606,19 @@ func _right_click_at_screen(screen_pos: Vector2) -> void:
 	# order, because its content is not known to the colony.
 	if str(target.get("kind", "")) == "tile" and bool(target.get("visible", false)) \
 			and bool(target.get("walkable", false)) and (payload.get("actions", []) as Array).is_empty():
-		command_selected_move(screen_to_world(screen_pos))
+		var group: Array = []
+		# Selection is supplied by the independent, additive selection UI.
+		if has_method("selected_colonist_ids"):
+			group = call("selected_colonist_ids")
+		if group.size() > 1:
+			var moves := command_formation_move(group, target.get("tile", Vector2i.ZERO))
+			var count: int = (moves["destinations"] as Dictionary).size()
+			if count == 0:
+				show_toast(tr("There is no route to that target"))
+			else:
+				show_toast(tr("Move orders: %d of %d colonists") % [count, int(moves["requested"])])
+		else:
+			command_selected_move(screen_to_world(screen_pos))
 		return
 	if _hud != null and _hud.has_method("open_context_menu"):
 		_hud.call("open_context_menu", payload, screen_pos)
