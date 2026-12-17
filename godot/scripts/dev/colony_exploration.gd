@@ -7776,6 +7776,7 @@ func production_report(only_id: String = "") -> Array:
 		var holder: String = ""
 		if carrier == "" and input_item != "":
 			holder = _production_holder_of(input_item, input_count)
+		var available: int = -1
 		var status: String = "not finished"
 		if complete:
 			if not enabled:
@@ -7788,13 +7789,13 @@ func production_report(only_id: String = "") -> Array:
 				status = "working" if working else "carrying input"
 			elif fetching != "":
 				status = "fetching input"
-			elif worker != "" or holder != "" \
-					or _has_complete_recipe_stock(input_item, input_count):
+			elif worker != "" or holder != "":
 				# The log may already be on somebody's back, or in a crate with
 				# nobody assigned. Neither case is "waiting for wood".
 				status = "waiting for worker"
 			else:
-				status = "waiting for input"
+				available = _available_recipe_stock(input_item, input_count)
+				status = "waiting for worker" if input_count > 0 and available >= input_count else "waiting for input"
 		out.append({
 			"id": workshop,
 			"type": type_id,
@@ -7809,6 +7810,7 @@ func production_report(only_id: String = "") -> Array:
 			"carrier": carrier,
 			"input_item": input_item,
 			"input_count": input_count,
+			"input_free": available,
 			"input_stored": int(colony.call("storage_total_all", input_item)) if input_item != "" else 0,
 			"output_item": RecipeTypesScript.output_item(recipe),
 			"output_count": RecipeTypesScript.output_count(recipe),
@@ -7849,15 +7851,16 @@ func _production_carrier_of(worker: String, input_item: String, input_count: int
 
 ## This is stock availability, not a route verdict. Dispatch alone measures
 ## whether the workshop can reach these depots; the report never plans paths.
-func _has_complete_recipe_stock(input_item: String, input_count: int) -> bool:
+## Count free recipe stock up to one batch; shortages keep their exact count.
+func _available_recipe_stock(input_item: String, input_count: int) -> int:
 	if input_count <= 0:
-		return false
-	var remaining := input_count
+		return 0
+	var free := 0
 	for storage: String in _storages_holding(input_item):
-		remaining -= _free_stock(storage, input_item)
-		if remaining <= 0:
-			return true
-	return false
+		free += _free_stock(storage, input_item)
+		if free >= input_count:
+			return input_count
+	return free
 
 
 ## Mirror dispatch eligibility: cargo held by someone with production off

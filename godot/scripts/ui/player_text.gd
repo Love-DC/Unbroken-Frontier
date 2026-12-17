@@ -622,6 +622,9 @@ static func waiting_input_text(row: Dictionary) -> String:
 	var item: String = item_name(str(row.get("input_item", "")))
 	var stored: int = int(row.get("input_stored", 0))
 	var needed: int = maxi(1, int(row.get("input_count", 1)))
+	var free: int = int(row.get("input_free", -1))
+	if stored >= needed and free >= 0 and free < needed:
+		return _t("waiting for %s: %d in storage, %d unreserved") % [item, stored, free]
 	return _t("waiting for %s: %d in storage, %d needed per batch") % [
 		item, stored, needed]
 
