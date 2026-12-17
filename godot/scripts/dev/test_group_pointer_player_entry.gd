@@ -114,8 +114,22 @@ func open_target(origin: Vector2i) -> Vector2i:
 			return target
 	return Vector2i(30000, 30000)
 
+## Keep the proved X11 path. The Windows runner must name the same fresh,
+## disposable APPDATA explicitly; neither the default profile nor headless
+## is allowed to launch a real save-writing scene.
+func isolated_window() -> bool:
+	if OS.get_name() != "Windows":
+		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-group-input.") != ""
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment("UF_CI_GROUP_INPUT_PROFILE").replace("\\", "/").trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	return DisplayServer.get_name() == "Windows" and home.is_absolute_path() and home == home.simplify_path() \
+		and home.to_lower() == requested.to_lower() and home.get_file().begins_with("uf-group-input-") \
+		and app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
+
+
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-group-input.") == "" or DirAccess.dir_exists_absolute("user://saves"):
+	if not isolated_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
 	if change_scene_to_file(MENU) != OK:
