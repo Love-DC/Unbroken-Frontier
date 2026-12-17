@@ -31,7 +31,7 @@ func run() -> void:
 		await process_frame
 	await exercise(current_scene)
 	print("UF_MANUAL_PANTRY passed=", checks - failures, " total=", checks)
-	quit(0 if failures == 0 and checks == 19 else 1)
+	quit(0 if failures == 0 and checks == 25 else 1)
 
 func exercise(world: Node) -> void:
 	var c: Object = world.call("colony_object")
@@ -135,7 +135,49 @@ func check_interruptions(world: Node, actor: Node, c: Object, id: String, site: 
 			break
 	if not check(new_bin != "", "second empty completed pantry"):
 		return
-	var menu := await open_context(world, new_site)
+	await open_context(world, new_site) # frame the pantry before enabling the job
+	world.call("set_work_priority", CARRIER, "hauling", 1)
+	if not check(await wait_for(func(): return (actor.get("work_source") == "auto"
+			and actor.get("work_kind") == "haul" and actor.get("work_building_id") == new_bin
+			and bool(actor.get("has_work_target"))), 420), "a genuine queued automatic deposit is walking"):
+		return
+	var menu: Dictionary = world.call("context_actions_at_screen",
+		root.get_canvas_transform() * Memory.tile_center_world(new_site))
+	if not check(has_action(menu, COMMAND) and bool(world.call("execute_context_action", COMMAND).get("ok"))
+			and actor.get("work_source") == "manual" and actor.get("work_kind") == COMMAND
+			and bool(actor.get("has_work_target")) and bool(actor.get("path_active"))
+			and int(c.call("cargo_of", CARRIER).get("count", 0)) == 1,
+			"manual order detaches automatic reservation without clearing the new path or load"):
+		return
+	world.call("set_work_priority", CARRIER, "hauling", 0)
+	if not check(world.call("debug_claim_owner", "pantry:store:" + CARRIER) == CARRIER
+			and bool(actor.get("has_work_target")), "disabling automatic haul does not stop the manual leg"):
+		return
+	var move := Vector2i(999, 999)
+	var here: Vector2i = actor.call("world_tile")
+	for offset in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var point: Vector2i = here + offset
+		if point != c.call("building_interact_tile", new_bin) and bool(world.call("is_tile_walkable", point)):
+			if bool(world.call("command_selected_move", Memory.tile_center_world(point))):
+				move = point
+				break
+	if not check(move.x != 999 and world.call("debug_claim_owner", "pantry:store:" + CARRIER) == ""
+			and await wait_for(func(): return actor.call("world_tile") == move)
+			and int(c.call("cargo_of", CARRIER).get("count", 0)) == 1
+			and int(c.call("storage_total", new_bin, BERRY)) == 0,
+			"valid replacement move cancels the order, retains cargo, and walks"):
+		return
+	menu = await open_context(world, new_site)
+	if not check(has_action(menu, COMMAND) and bool(world.call("execute_context_action", COMMAND).get("ok")),
+			"can re-order after redirect"):
+		return
+	actor.call("stop")
+	if not check(await wait_for(func(): return world.call("debug_claim_owner", "pantry:store:" + CARRIER) == "")
+			and int(c.call("cargo_of", CARRIER).get("count", 0)) == 1
+			and int(c.call("storage_total", new_bin, BERRY)) == 0,
+			"actor stop cancels its unfinished claim and does not move food"):
+		return
+	menu = await open_context(world, new_site)
 	if not check(has_action(menu, COMMAND) and bool(world.call("execute_context_action", COMMAND).get("ok")),
 			"fresh manual order still works"):
 		return
