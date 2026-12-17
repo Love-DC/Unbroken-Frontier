@@ -1204,6 +1204,23 @@ func _run_role_stock() -> void:
 		and offer.get("carrier") == "", str(offer))
 	_controller.call("debug_dispatch_now")
 	_check("role_stock_enabled_cook_claims_original_order", str(_controller.call("debug_claim_owner", key)) == SECOND)
+	# Observe the normal fetch, then put one extra berry in the hauler's hands
+	# so a real two-unit delivery competes with the already active cook.
+	var took_input := await _wait_until(func() -> bool:
+		return int(colony.call("storage_remaining", bin)) == 1 \
+			and int((colony.call("cargo_of", SECOND) as Dictionary).get("count", 0)) == 1, 300)
+	var removed_extra: Dictionary = colony.call("remove_storage", bin, berries, 1)
+	var held_extra: Dictionary = colony.call("add_cargo", CARRIER, berries, 1)
+	var two_space := took_input and bool(removed_extra.get("ok", false)) and bool(held_extra.get("ok", false)) \
+		and int(colony.call("storage_remaining", bin)) == 2 \
+		and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 2
+	var delivered_part := await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", bin, berries)) == cap - 1 \
+			and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 1, 300)
+	_check("role_stock_automatic_bulk_deposit_uses_extra_space_but_leaves_one",
+		two_space and delivered_part and int(colony.call("storage_remaining", bin)) == 1
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 0
+		and int(_totals(berries).total) + int(_totals(meal).total) == cap + 1)
 	var finished := await _wait_until(func() -> bool:
 		return int(_totals(meal).total) == 1 and not bool(colony.call("production_enabled", stove)), 900)
 	_check("role_stock_original_order_uses_one_berry_for_one_meal", finished and int(_totals(berries).total) == cap
@@ -1230,21 +1247,6 @@ func _run_role_stock() -> void:
 		bool(ground.get("ok", false))
 		and int(_controller.call("_automatic_storage_space", bin, berries)) == 0
 		and int((colony.call("can_accept_storage", bin, berries, 1) as Dictionary).get("accepted", 0)) == 1)
-	# Give the existing hauler a two-berry load while two real spaces are free.
-	# The cook's hauling is off only for this probe so the seeded meal waits.
-	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 0)
-	var removed_extra: Dictionary = colony.call("remove_storage", bin, berries, 1)
-	var held_extra: Dictionary = colony.call("add_cargo", CARRIER, berries, 1)
-	var two_space := bool(removed_extra.get("ok", false)) and bool(held_extra.get("ok", false)) \
-		and int(colony.call("storage_remaining", bin)) == 2 \
-		and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 2
-	var delivered_part := await _wait_until(func() -> bool:
-		return int(colony.call("storage_total", bin, berries)) == cap - 1 \
-			and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 1, 300)
-	_check("role_stock_automatic_bulk_deposit_uses_extra_space_but_leaves_one",
-		two_space and delivered_part and int(colony.call("storage_remaining", bin)) == 1
-		and int(_controller.call("_automatic_storage_space", bin, berries)) == 0
-		and int(_totals(berries).total) == cap and int(_totals(meal).total) == 1)
 	var alternative := _place_finished(BuildingTypesScript.TYPE_WOOD_FOOD_BIN, STORAGE_ORIGINS)
 	_check("role_stock_another_food_bin_releases_the_automatic_slot", not alternative.is_empty()
 		and int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
@@ -1264,6 +1266,22 @@ func _run_role_stock() -> void:
 	_check("role_stock_cancelled_order_releases_slot_and_keeps_input", reserved and bool(paused.get("ok", false))
 		and int(_controller.call("_automatic_storage_space", bin, berries)) == 2
 		and int((colony.call("cargo_of", SECOND) as Dictionary).get("count", 0)) == 1)
+
+	# Ground food must not deadlock the only hauler: nobody can pick up
+	# a different item while holding berries, and cooking is now stopped.
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 0)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
+	var top_up: Dictionary = colony.call("add_storage", bin, berries, 1)
+	var pending: Dictionary = _controller.call("debug_add_ground_items", out, meal, 1)
+	var before_last: int = int(_totals(berries).total)
+	var sole_loaded := bool(top_up.get("ok", false)) and bool(pending.get("ok", false)) \
+		and int(colony.call("storage_remaining", bin)) == 1 \
+		and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 1
+	var drained_cargo := await _wait_until(func() -> bool:
+		return int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 0, 240)
+	_check("role_stock_ground_meal_does_not_lock_the_only_loaded_hauler",
+		sole_loaded and drained_cargo and int(colony.call("storage_total", bin, berries)) == cap
+		and int(_totals(berries).total) == before_last and int(_totals(meal).ground) == 1)
 
 
 func _run_haul_role() -> void:

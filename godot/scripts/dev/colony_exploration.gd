@@ -2842,6 +2842,7 @@ func _automatic_storage_space(storage: String, item: String) -> int:
 				and FoodConfigScript.MEAL_ITEM_ID in (colony.call("storage_accepted_items", other) as Array) \
 				and int(colony.call("storage_remaining", other)) > 0:
 			return free
+	var has_meal_picker := false
 	for actor in _colonists:
 		if actor == null or not is_instance_valid(actor):
 			continue
@@ -2859,14 +2860,23 @@ func _automatic_storage_space(storage: String, item: String) -> int:
 					and RecipeTypesScript.output_item(recipe) == FoodConfigScript.MEAL_ITEM_ID \
 					and int(cargo.get("count", 0)) >= RecipeTypesScript.input_count(recipe):
 				return free - 1
+		if not work_settings.is_enabled(id, WorkSettings.JOB_HAULING):
+			continue
+		if cargo.is_empty() and not bool(actor.get("is_resting")) and not colony.should_seek_food(id):
+			var already_fetching: bool = str(actor.get("work_kind")) == "pickup" \
+				and str(actor.get("work_source")) == "auto" and str(actor.get("work_building_id")) == storage \
+				and trip.get("item", "") == FoodConfigScript.MEAL_ITEM_ID
+			if already_fetching or (not bool(actor.get("has_move_target")) and not bool(actor.get("has_work_target"))):
+				has_meal_picker = true
 		if cargo.get("item_type_id", "") == FoodConfigScript.MEAL_ITEM_ID \
-				and str(actor.get("work_kind")) != "eat" \
-				and work_settings.is_enabled(id, WorkSettings.JOB_HAULING):
+				and str(actor.get("work_kind")) != "eat":
 			var chunk_delta := (ChunkCoordsScript.world_to_chunk(actor.call("world_tile")) \
 				- ChunkCoordsScript.world_to_chunk(center)).abs()
 			if maxi(chunk_delta.x, chunk_delta.y) <= HAUL_SEARCH_CHUNK_RADIUS:
 				return free - 1
-	if _streamer != null and _streamer.has_method("find_ground_stack"):
+	# No one can pick up a different stack with full hands. Without a free
+	# hauler or a pending pickup, let raw cargo unload rather than deadlock.
+	if has_meal_picker and _streamer != null and _streamer.has_method("find_ground_stack"):
 		var meal: Dictionary = _streamer.call("find_ground_stack",
 			FoodConfigScript.MEAL_ITEM_ID, center, HAUL_SEARCH_CHUNK_RADIUS, [])
 		if not meal.is_empty():
