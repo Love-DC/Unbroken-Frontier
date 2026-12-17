@@ -6097,10 +6097,8 @@ func _cancel_supplied_blueprint(building_id: String, origin: Vector2i, materials
 			written = false
 			break
 		undo.append({"id": id, "capture": capture})
-		var placed: Dictionary = {}
-		if _inject_transfer_fault != "cancel_blueprint_ground":
-			placed = _streamer.call("add_ground_items_at", drop, id, materials[id])
-		if not bool(placed.get("ok", false)):
+		var placed: Dictionary = _streamer.call("add_ground_items_at", drop, id, materials[id])
+		if not bool(placed.get("ok", false)) or _inject_transfer_fault == "cancel_blueprint_ground":
 			written = false
 			break
 	if written and bool(colony.call("remove_building", building_id)):
