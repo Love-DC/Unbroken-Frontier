@@ -5104,6 +5104,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
 		actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile})
 		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
+	if kind == "plant" and actor_id != "" and colony != null \
+			and bool(colony.call("is_alive", actor_id)) and is_tile_walkable(tile):
+		# A ground plant is a legitimate scouting waypoint. Keep the context
+		# menu and its gathering explanation; don't turn this into one-click move.
+		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 	if kind == "tree" or kind == "plant":
 		notes.append("Trees and plants follow the chopping work; there is no direct order")
 	if actions.is_empty() and notes.is_empty():
@@ -5165,6 +5170,11 @@ func execute_context_action(action_id: String) -> Dictionary:
 			or not _building_visible(colony.call("get_building", offered_building) as Dictionary)):
 		_context_target = {}
 		return {"ok": false, "error": "Not currently visible"}
+	if action_id == "move_to_tile":
+		var open_tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+		if _outside_world(open_tile) or tile_state(open_tile) != ExplorationScript.VISIBLE:
+			_context_target = {}
+			return {"ok": false, "error": "Not currently visible"}
 	var payload: Dictionary = context_actions_for_target(_context_target)
 	var chosen: Dictionary = {}
 	for action_v in (payload.get("actions", []) as Array):
