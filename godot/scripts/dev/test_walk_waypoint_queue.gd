@@ -28,6 +28,8 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 	var actor: Node
 	var hud: Node
 	var points: Array[Vector2i] = []
+	var trace_mouse := false
+	var trace_before_toast := ""
 
 	func _dispatch() -> void:
 		await exercise()
@@ -39,6 +41,28 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_focus(tile)
 		await _wait_frames(3)
 		var pos: Vector2 = get_viewport().get_canvas_transform() * ExplorationScript.tile_center_world(tile)
+		if trace_mouse:
+			var hit: Dictionary = _controller.call("world_hit_at_screen", pos)
+			var ctx: Dictionary = _controller.call("context_actions_for_target", hit)
+			var hover: Control = get_viewport().gui_get_hovered_control()
+			trace_before_toast = _controller.call("toast_text")
+			var work_off := true
+			for job in WorkSettingsScript.KNOWN_JOBS:
+				work_off = work_off and _controller.call("get_work_priority", _colonist_id(0), str(job)) == 0
+			var work_settings_present := is_instance_valid(_controller.get("work_settings"))
+			print("Q10_INPUT ", {
+				"exact_hit": hit.get("tile") == tile, "tile": hit.get("kind") == "tile",
+				"visible": hit.get("visible"), "walkable": hit.get("walkable"),
+				"plain": (ctx.get("actions", []) as Array).is_empty(), "in_window": get_viewport().get_visible_rect().has_point(pos),
+				"actor_eligible": _controller.call("_walk_waypoint_actor_ok", actor, _colonist_id(0)),
+				"actor_stopped": not actor.get("has_move_target") and not actor.get("has_work_target"),
+				"work_settings_present": work_settings_present, "work_off": work_off,
+				"paused": _controller.call("is_simulation_paused"),
+				"selection_exact": _controller.call("selected_colonist_ids") == [_colonist_id(0)],
+				"architect_closed": _controller.call("architect_status").get("state") == "closed",
+				"world_map_closed": not _controller.call("_world_map_open"),
+				"mouse_filter_stop": _controller.call("_world_pointer_blocks_selection", pos),
+				"hover_is_control": is_instance_valid(hover)})
 		for down in [true, false]:
 			var event := InputEventMouseButton.new()
 			event.button_index = MOUSE_BUTTON_RIGHT
@@ -213,7 +237,15 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 				break
 		if hidden_node.x == 32767:
 			return
+		trace_mouse = true
 		await mouse(hidden_node, true)
+		trace_mouse = false
+		var toast: String = _controller.call("toast_text")
+		print("Q10_RESULT ", {"queued_exact": pending() == [hidden_node], "stopped": not actor.get("has_move_target"),
+			"toast_changed": toast != trace_before_toast, "actor_or_gate_refused": toast == _controller.tr("Cannot queue this move now"),
+			"ground_refused": toast == _controller.tr("Choose visible ground"),
+			"selection_refused": toast == _controller.tr("Select one colonist to queue movement"),
+			"scout_alone": distant.distance_to(hidden_node) < 8.0 and origin.distance_to(hidden_node) > 8.0})
 		_check("currently visible scout waypoint is admitted without starting any path", pending() == [hidden_node]
 			and not actor.get("has_move_target"))
 		_controller.call("debug_move_colonist_keep_work", 1, ExplorationScript.tile_center_world(origin + Vector2i(1,0)))
