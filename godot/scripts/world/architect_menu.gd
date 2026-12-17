@@ -34,12 +34,14 @@ static func _sync() -> void:
 	for id in BuildingTypesScript.CATEGORIES:
 		if not BuildingTypesScript.types_in_category(id).is_empty():
 			_categories.append(id)
+	_categories.append("zones")
 	_categories.make_read_only()
 	revision += 1
 
 const CATEGORY_LABELS: Dictionary = {
 	"structure": "Structure",
 	"function": "Function",
+	"zones": "Zones",
 }
 
 const TYPE_LABELS: Dictionary = {

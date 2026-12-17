@@ -277,11 +277,13 @@ var _auto_assignments: Dictionary = {}
 var _manual_claims: Dictionary = {}
 var _manual_blueprint_deliveries: Dictionary = {}
 var _manual_pantry_deposits: Dictionary = {}
+var _manual_priority_wood_hauls: Dictionary = {}
 ## colonist stable id -> readable reason for the HUD ("no reachable candidate",
 ## "mining disabled", "manual command"...).
 var _work_notes: Dictionary = {}
 var _dispatch_timer: float = 0.0
 var _dispatch_passes: int = 0
+var _stockpile_window_offset := 0
 ## Issue #21 ecology state: the rate limiter for the plant tick and the stats of
 ## the most recent one, kept for the HUD and for the evidence.
 var _ecology_timer: float = 0.0
@@ -314,6 +316,7 @@ var _berry_cursor: Dictionary = {}
 var _food_cursor: Dictionary = {}
 # Per-resident lower bound for the next bounded ground-food window.
 var _food_ground_after: Dictionary = {}
+var _zoned_berry_after: Dictionary = {}
 ## Next visible stocked pantry to try after an unsuccessful search window.
 var _food_storage_cursor: Dictionary = {}
 ## Off-tree scene inspection must not allocate an unparented CanvasItem.
@@ -646,6 +649,7 @@ func _enter_load_failure(error: String) -> void:
 	_manual_claims.clear()
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
+	_manual_priority_wood_hauls.clear()
 	_retrieve_drops.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
@@ -785,7 +789,12 @@ func _process(delta: float) -> void:
 	# never unloads a chunk a colonist is still using.
 	_sync_simulation_pins()
 	if fog != null:
-		fog.call("refresh_visible")
+		var changed_visibility: Array = fog.call("refresh_visible")
+		if work_settings != null and not work_settings.stockpile_tiles.is_empty():
+			for changed_tile in changed_visibility:
+				if work_settings.stockpile_tiles.has(changed_tile):
+					_berry_overlay.queue_redraw()
+					break
 	_frontier_view.queue_redraw()
 	# Cheap identity hand-off: the view redraws only when its signature changes,
 	# so slot switches and loads need no extra plumbing.
@@ -1187,6 +1196,8 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	_stockpile_window_offset = 0
+	_zoned_berry_after.clear()
 	_session_control_groups.clear()
 	_walk_waypoints.clear()
 	_active_walk_waypoints.clear()
@@ -1211,6 +1222,7 @@ func _reset_runtime_work_state() -> void:
 	_manual_claims.clear()
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
+	_manual_priority_wood_hauls.clear()
 	_retrieve_drops.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
@@ -1723,6 +1735,43 @@ func begin_berry_order(erase: bool) -> void:
 
 func begin_farm_order(erase: bool) -> void:
 	_berry_overlay.begin(erase, true)
+
+
+func begin_stockpile_order(erase: bool) -> void:
+	if architect != null:
+		architect.call("close")
+	_berry_overlay.begin(erase, false, true)
+
+
+func _stockpile_ground(tile: Vector2i) -> bool:
+	return colony != null and _streamer != null and not _outside_world(tile) \
+		and tile_state(tile) == ExplorationScript.VISIBLE and building_at(tile).is_empty() \
+		and is_tile_walkable(tile) and not work_settings.farm_marks.has(tile)
+
+
+func mark_stockpile_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
+	if _load_failed or work_settings == null or fog == null:
+		return 0
+	var rect := Rect2i(a.min(b), (a - b).abs() + Vector2i.ONE)
+	var marks: Dictionary = work_settings.stockpile_tiles
+	var changed := 0
+	if erase:
+		for tile in marks.keys():
+			if rect.has_point(tile):
+				marks.erase(tile)
+				changed += 1
+	else:
+		# Iterate visible cells instead of the unbounded drag rectangle.
+		for key in fog.state.visible_keys():
+			var tile := ExplorationScript.tile_from_key(key)
+			if rect.has_point(tile) and not marks.has(tile) and _stockpile_ground(tile):
+				marks[tile] = true
+				changed += 1
+	if changed > 0:
+		work_settings.refresh_stockpile_tile_order()
+		work_settings.modified = true
+		_berry_overlay.queue_redraw()
+	return changed
 
 
 func _plantable_farm_tile(tile: Vector2i) -> bool:
@@ -2490,6 +2539,7 @@ func _release_manual(colonist_id: String) -> bool:
 	_manual_claims.erase(colonist_id)
 	_manual_blueprint_deliveries.erase(colonist_id)
 	_manual_pantry_deposits.erase(colonist_id)
+	_manual_priority_wood_hauls.erase(colonist_id)
 	if key == "" or scheduler == null:
 		return false
 	return bool(scheduler.call("release", key, colonist_id))
@@ -2828,6 +2878,22 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 				plan = alternate_plan
 	elif work_kind == "sow_fetch" and str(candidate.get("building", "")) != "":
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
+	elif candidate.has("ground_pickup"):
+		# This walkability graph has symmetric edges and costs. Searching
+		# out of the pickup cell detects an actual sealed source without
+		# exhausting the worker's outside region; reverse the same valid
+		# route for movement. The separate onward leg still spends one probe.
+		plan = _plan_direct(target_tile, from_tile, WORK_PATH_BUDGET, ctx)
+		if plan.get("ok", false):
+			var onward := _plan_direct(target_tile, candidate.destination, WORK_PATH_BUDGET, ctx)
+			if onward.get("ok", false):
+				plan.path.reverse()
+				plan.goal = target_tile
+				plan.cost += onward.cost
+			else:
+				plan = onward
+	elif candidate.has("stockpile_destination") and work_kind == "pickup":
+		plan = _plan_dispatch_fetch(from_tile, target_tile, candidate.stockpile_destination, ctx)
 	elif job in [WorkSettings.JOB_MINING, WorkSettings.JOB_CHOPPING, WorkSettings.JOB_FORAGING] \
 			or work_kind == "pickup" or work_kind == "build":
 		var blocked: Dictionary = {}
@@ -2851,6 +2917,10 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 					selected_fetch = alternate
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
+	if candidate.has("ground_pickup") and not plan.get("ok", false):
+		var status := str(plan.get("reason", "")).get_slice(":", 0)
+		if status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]:
+			_zoned_berry_after[str(candidate.building)] = target_tile
 	return {
 		"ok": bool(plan.get("ok", false)),
 		"plan": plan,
@@ -3107,6 +3177,12 @@ func _haul_candidates(ids: Array) -> Array:
 	# Reserve only the physical sources selected by an available blueprint haul.
 	# Other stacks of the same item type remain eligible for ordinary storage.
 	var blueprint_reserved_tiles: Dictionary = {}
+	# Protect only the physical wood pile this explicit two-leg order owns.
+	# Other ground stacks and ordinary storage/blueprint sources stay eligible.
+	for order: Dictionary in _manual_priority_wood_hauls.values():
+		var reserved: Array = blueprint_reserved_tiles.get(ItemTypesScript.ID_WOOD_LOG, [])
+		reserved.append(order.source)
+		blueprint_reserved_tiles[ItemTypesScript.ID_WOOD_LOG] = reserved
 	var blueprint_reserved_carriers: Dictionary = {}
 	# Rotate before the candidate cap. Preserve that order through the
 	# smaller path budget without changing claim keys or measured cost ties.
@@ -3245,8 +3321,11 @@ func _haul_candidates(ids: Array) -> Array:
 			if _hauling_carrier_exists_for(ids, item):
 				continue
 			var excluded_tiles: Array = blueprint_reserved_tiles.get(item, []) as Array
+			var source_gate := Callable()
+			if item == ItemTypesScript.ID_WOOD_LOG and not work_settings.stockpile_tiles.is_empty():
+				source_gate = func(source: Vector2i) -> bool: return not _stockpile_holds_source(source)
 			var stack: Dictionary = _streamer.call("find_ground_stack", item,
-				interact, HAUL_SEARCH_CHUNK_RADIUS, excluded_tiles)
+				interact, HAUL_SEARCH_CHUNK_RADIUS, excluded_tiles, source_gate)
 			if stack.is_empty():
 				continue
 			out.append({
@@ -3258,7 +3337,68 @@ func _haul_candidates(ids: Array) -> Array:
 				"item": item,
 				"needs_empty_cargo": true,
 			})
+	_append_stockpile_candidates(out, ids, blueprint_reserved_tiles, blueprint_reserved_carriers)
 	return out
+
+
+## A designation on unseen ground is preserved without re-reading it.
+## Visible conflicts (such as a newer growing zone or building) mean this
+## is no longer stocked ground for the existing source selection.
+func _stockpile_holds_source(tile: Vector2i) -> bool:
+	return work_settings.stockpile_tiles.has(tile) and (
+		tile_state(tile) != ExplorationScript.VISIBLE or _stockpile_ground(tile))
+
+
+func _stockpile_room(tile: Vector2i) -> int:
+	if not work_settings.stockpile_tiles.has(tile) or not _stockpile_ground(tile):
+		return 0
+	var count := ground_item_count(tile, ItemTypesScript.ID_WOOD_LOG)
+	return 0 if count < 0 else maxi(0, ItemTypesScript.MAX_STACK_COUNT - count)
+
+
+func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictionary,
+		reserved_carriers: Dictionary) -> void:
+	var marks: Dictionary = work_settings.stockpile_tiles
+	if marks.is_empty() or out.size() >= MAX_HAUL_CANDIDATES:
+		return
+	var item := ItemTypesScript.ID_WOOD_LOG
+	var tiles: Array = work_settings.stockpile_tile_order()
+	var excluded: Array = reserved_tiles.get(item, [])
+	# The fixed window advances by its full span each pass and wraps. Filled,
+	# blocked or unseen marks consume inspection slots too; no failed mark can
+	# turn a dispatch into a historical map scan, or starve later marks.
+	const WINDOW := 4
+	for offset in mini(WINDOW, tiles.size()):
+		if out.size() >= MAX_HAUL_CANDIDATES:
+			break
+		var index := _stockpile_window_offset % tiles.size()
+		_stockpile_window_offset = (index + 1) % tiles.size()
+		var tile: Vector2i = tiles[index]
+		var room := _stockpile_room(tile)
+		if room <= 0:
+			continue
+		for id_v in ids:
+			if out.size() >= MAX_HAUL_CANDIDATES:
+				return
+			var id := str(id_v)
+			var cargo: Dictionary = colony.call("cargo_of", id)
+			if cargo.get("item_type_id", "") != item or int(cargo.get("count", 0)) > room \
+					or reserved_carriers.has(id):
+				continue
+			out.append({"key": "stockpile:deliver:%d,%d:%s" % [tile.x, tile.y, id],
+				"job": WorkSettings.JOB_HAULING, "work_kind": "haul", "tile": tile,
+				"item": item, "carrier": id, "stockpile_destination": tile})
+		if _hauling_carrier_exists_for(ids, item):
+			continue
+		var stack: Dictionary = _streamer.call("find_ground_stack", item, tile, HAUL_SEARCH_CHUNK_RADIUS, excluded,
+			func(source: Vector2i) -> bool:
+				return tile_state(source) == ExplorationScript.VISIBLE and not _stockpile_holds_source(source))
+		if stack.is_empty():
+			continue
+		var source: Vector2i = stack.tile
+		out.append({"key": "stockpile:pickup:%d,%d" % [source.x, source.y],
+			"job": WorkSettings.JOB_HAULING, "work_kind": "pickup", "tile": source,
+			"item": item, "needs_empty_cargo": true, "stockpile_destination": tile})
 
 
 ## MVP-05-B production targets.
@@ -3453,6 +3593,8 @@ func _production_candidates(ids: Array) -> Array:
 						offer.fallback.count, offer.fallback.storage, partial_carrier)
 				if not partial_carrier.is_empty():
 					continuation_offered[partial_carrier] = true
+			elif partial_carrier.is_empty() and _is_zoned_berry_recipe(workshop, input_item, input_count):
+				head = _zoned_berry_fetch_candidate(workshop, key, input_count)
 		if head.is_empty():
 			continue
 		if out.size() >= MAX_PRODUCTION_CANDIDATES:
@@ -3467,6 +3609,70 @@ func _production_candidates(ids: Array) -> Array:
 			head["probe_key"] = "produce:%08d" % offset
 		out.append(head)
 	return out
+
+
+## Deliberately only the existing one-batch berry stove. A player's cargo or
+## the usual warehouse offer has already had its chance before this fallback.
+func _is_zoned_berry_recipe(workshop: String, item: String, count: int) -> bool:
+	return item == FoodConfigScript.FOOD_ITEM_ID and count == 1 \
+		and colony.call("production_recipe_of", workshop) == RecipeTypesScript.RECIPE_BERRY_MEAL \
+		and colony.call("get_building", workshop).get("type") == BuildingTypesScript.TYPE_WOOD_COOKSTOVE
+
+
+## Both ground scanners already disregard empty stacks. The standard stove
+## needs one berry, so the picker never rereads a cell's entire item ledger.
+## The live reserving/picking path still verifies actual count at arrival.
+func _zoned_berry_source_allowed(tile: Vector2i) -> bool:
+	return work_settings.stockpile_tiles.has(tile) and _stockpile_ground(tile) \
+		and scheduler.owner_of(_food_target_key(tile)) == ""
+
+
+func _zoned_berry_unclaimed(tile: Vector2i) -> bool:
+	return _zoned_berry_source_allowed(tile) and scheduler.owner_of(_ground_pickup_key(tile)) == ""
+
+
+func _zoned_berry_page_entry(tile: Vector2i, item: String, center_chunk: Vector2i, after: Variant) -> bool:
+	if item != FoodConfigScript.FOOD_ITEM_ID:
+		return false
+	if after is Vector2i and (tile.y < after.y or (tile.y == after.y and tile.x <= after.x)):
+		return false
+	var chunk: Vector2i = ChunkCoordsScript.world_to_chunk(tile)
+	if maxi(absi(chunk.x - center_chunk.x), absi(chunk.y - center_chunk.y)) > HAUL_SEARCH_CHUNK_RADIUS:
+		return false
+	return _zoned_berry_unclaimed(tile)
+
+
+func _ground_pickup_key(tile: Vector2i) -> String:
+	return "pickup:%d,%d" % [tile.x, tile.y]
+
+
+func _zoned_berry_fetch_candidate(workshop: String, key: String, count: int) -> Dictionary:
+	if work_settings.stockpile_tiles.is_empty():
+		return {}
+	var destination: Vector2i = colony.call("building_interact_tile", workshop)
+	var item := FoodConfigScript.FOOD_ITEM_ID
+	var stack: Dictionary = {}
+	if not _zoned_berry_after.has(workshop):
+		stack = _streamer.call("find_ground_stack", item, destination, HAUL_SEARCH_CHUNK_RADIUS, [],
+			Callable(self, "_zoned_berry_unclaimed"))
+	else:
+		# One offer, two ordinary route legs, unchanged A* budget. Only a
+		# measured refusal advances the cursor to the next row/column on the
+		# next dispatch. If that page ended, wrap to the first eligible tile.
+		var center_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(destination)
+		var accept := Callable(self, "_zoned_berry_page_entry")
+		var page: Array = _streamer.call("active_ground_stacks", 1,
+			accept.bind(center_chunk, _zoned_berry_after[workshop]))
+		if page.is_empty():
+			page = _streamer.call("active_ground_stacks", 1, accept.bind(center_chunk, null))
+		if not page.is_empty():
+			stack = page[0]
+	if stack.is_empty():
+		return {}
+	var source: Vector2i = stack.tile
+	return {"key": key, "job": WorkSettings.JOB_PRODUCTION, "work_kind": "produce_fetch",
+		"count": count, "tile": source, "destination": destination, "building": workshop,
+		"item": item, "carrier": "", "ground_pickup": _ground_pickup_key(source), "needs_empty_cargo": true}
 
 
 func _produce_candidate(workshop: String, key: String, input_item: String,
@@ -3829,6 +4035,10 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		return false
 	if not bool(scheduler.call("claim", key, colonist_id)):
 		return false
+	var ground_pickup := str(sample.get("ground_pickup", ""))
+	if ground_pickup != "" and not bool(scheduler.call("claim", ground_pickup, colonist_id)):
+		scheduler.call("release", key, colonist_id)
+		return false
 	var approach: Vector2i = plan.get("goal", target_tile)
 	var final_pos: Vector2 = ExplorationScript.tile_center_world(approach)
 	var ok: bool = false
@@ -3868,6 +4078,8 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 			WORK_PATH_BUDGET, "auto"))
 	if not ok:
 		scheduler.call("release", key, colonist_id)
+		if ground_pickup != "":
+			scheduler.call("release", ground_pickup, colonist_id)
 		_note(colonist_id, "command rejected: %s" % str(colonist.get("path_failure")))
 		return false
 	_auto_assignments[colonist_id] = {"key": key, "job": job, "tile": target_tile,
@@ -3876,6 +4088,10 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 	# Keep that choice even when another resource shares the source tile.
 	if str(sample.get("work_kind", "")) == "pickup":
 		_auto_assignments[colonist_id]["item"] = str(sample.get("item", ""))
+	if sample.has("stockpile_destination"):
+		_auto_assignments[colonist_id]["stockpile_destination"] = sample.stockpile_destination
+	if ground_pickup != "":
+		_auto_assignments[colonist_id].merge({"ground_pickup": ground_pickup, "reserved": sample.count})
 	if sample.has("storage"):
 		_auto_assignments[colonist_id].merge({
 			"storage": sample.storage, "item": sample.item, "reserved": sample.count})
@@ -5792,6 +6008,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			notes.append("no route to the target")
 		else:
 			actions.append({"id": "pickup", "label": "Pick up", "tile": tile})
+	if kind == "item" and not actor_id.is_empty():
+		var wood_haul := _priority_wood_haul_offer(tile, actor_id)
+		if not wood_haul.is_empty():
+			actions.append({"id": "priority_wood_haul", "label": "Prioritize hauling to wood storage",
+				"tile": tile, "actor_id": actor_id, "storage": wood_haul.storage, "count": wood_haul.count})
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
@@ -5963,6 +6184,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
 		elif str(action.get("id", "")) == "pickup":
 			_context_target["offered_pickup_actor"] = str(hit.get("actor_id", ""))
+		elif str(action.get("id", "")) == "priority_wood_haul":
+			_context_target["offered_priority_wood_haul"] = action.duplicate()
 		elif str(action.get("id", "")) == "store_carried_food":
 			_context_target["offered_pantry_deposit"] = action.duplicate()
 		elif str(action.get("id", "")) == "prioritize_build":
@@ -6036,6 +6259,10 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "priority_wood_haul":
+		var order: Dictionary = _context_target.get("offered_priority_wood_haul", {})
+		_context_target = {}
+		return _command_priority_wood_haul(order)
 	if action_id == "pickup":
 		var offered_actor := str(_context_target.get("offered_pickup_actor", ""))
 		var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
@@ -6226,7 +6453,10 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		_apply_chopping_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "pickup":
-		_apply_pickup_cycle(colonist, tile)
+		if _manual_priority_wood_hauls.has(str(colonist.get("stable_id"))):
+			_advance_priority_wood_haul(colonist, tile)
+		else:
+			_apply_pickup_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "haul_fetch":
 		_apply_site_fetch_cycle(colonist, tile)
@@ -6235,7 +6465,10 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		_apply_manual_pantry_deposit(colonist)
 		return
 	if str(colonist.get("work_kind")) == "haul":
-		_apply_haul_cycle(colonist, tile)
+		if _manual_priority_wood_hauls.has(str(colonist.get("stable_id"))):
+			_finish_priority_wood_haul(colonist)
+		else:
+			_apply_haul_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "retrieve":
 		_apply_retrieve_cycle(colonist, tile)
@@ -7035,8 +7268,14 @@ func demolish_building(building_id: String) -> bool:
 		else _cancel_supplied_blueprint(building_id, colony.call("building_origin", building_id), refund)
 	if not removed:
 		return false
+	_zoned_berry_after.erase(building_id)
 	for colonist in _colonists:
 		var c: Object = colonist
+		var id := str(c.get("stable_id"))
+		var wood_order: Dictionary = _manual_priority_wood_hauls.get(id, {})
+		if str(wood_order.get("storage", "")) == building_id:
+			_stop_priority_wood_haul(c)
+			continue
 		if str(c.get("work_building_id")) == building_id:
 			if str(record.get("state", "")) == "blueprint":
 				c.call("stop")
@@ -8620,6 +8859,149 @@ func command_selected_drop() -> Dictionary:
 
 
 ## The named menu option and the command use the same existing stock order.
+## A direct player order for one visible source of raw wood. The two legs
+## keep the same physical pickup reservation and never rewrite work policy.
+func _priority_wood_source_count(tile: Vector2i) -> int:
+	if tile_state(tile) != ExplorationScript.VISIBLE:
+		return 0
+	var total := 0
+	for stack: Dictionary in ground_items_at(tile).get("items", []):
+		if str(stack.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG:
+			return 0
+		total += int(stack.get("count", 0))
+	return total
+
+
+func _priority_wood_storage_space(storage: String) -> int:
+	if colony == null or not _is_builtin_wood_storage(colony.call("get_building", storage)) \
+			or not bool(colony.call("is_complete", storage)):
+		return 0
+	var gate: Dictionary = colony.call("can_accept_storage", storage, ItemTypesScript.ID_WOOD_LOG,
+		ItemTypesScript.CARRY_CAPACITY)
+	return int(gate.get("accepted", 0)) if bool(gate.get("ok", false)) else 0
+
+
+func _priority_wood_haul_offer(source: Vector2i, id: String) -> Dictionary:
+	if colony == null or scheduler == null or id.is_empty() or id != selected_colonist_id() \
+			or selected_colonist_ids().size() != 1 or _pickup_claimed_by_other(source, id) \
+			or not (colony.call("cargo_of", id) as Dictionary).is_empty() \
+			or bool(_selected.get("incapacitated")) or bool(_selected.get("is_resting")) \
+			or bool(colony.call("should_seek_food", id)) or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] \
+			or _combat_orders.has(id):
+		return {}
+	var count := _priority_wood_source_count(source)
+	if count <= 0:
+		return {}
+	# An already active ordinary pickup by someone else keeps its work. New
+	# ordinary candidates exclude the exact source after our claim is made.
+	for worker: String in _auto_assignments:
+		if worker == id:
+			continue
+		var other := _colonist_by_id(worker)
+		if other != null and str(other.get("work_kind")) == "pickup" and other.get("work_tile") == source:
+			return {}
+	var start: Vector2i = _selected.call("world_tile")
+	var pickup := _plan_direct(start, source, MOVE_PATH_BUDGET)
+	if not bool(pickup.get("ok", false)):
+		pickup = _plan_adjacent(start, source, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not bool(pickup.get("ok", false)):
+		return {}
+	var approach: Vector2i = pickup.goal
+	var stores: Array[Dictionary] = []
+	for storage: String in colony.call("storage_ids"):
+		var capacity := _priority_wood_storage_space(storage)
+		var record: Dictionary = colony.call("get_building", storage)
+		if capacity > 0 and _building_visible(record):
+			var goal: Vector2i = colony.call("building_interact_tile", storage)
+			stores.append({"storage": storage, "goal": goal, "count": mini(count, capacity),
+				"distance": approach.distance_squared_to(goal)})
+	stores.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.storage) < str(b.storage) if a.distance == b.distance else a.distance < b.distance)
+	for i in mini(stores.size(), MANUAL_APPROACH_PROBES):
+		var store := stores[i]
+		if bool(_plan_direct(approach, store.goal, MOVE_PATH_BUDGET).get("ok", false)):
+			return {"storage": store.storage, "count": store.count, "pickup": pickup}
+	return {}
+
+
+func _command_priority_wood_haul(order: Dictionary) -> Dictionary:
+	var refused := {"ok": false, "error": "Priority wood haul changed. Open the menu again."}
+	var id := str(order.get("actor_id", ""))
+	var tile: Vector2i = order.get("tile", Vector2i.ZERO)
+	var live := _priority_wood_haul_offer(tile, id)
+	if order.is_empty() or live.is_empty() or live.storage != order.get("storage") \
+			or live.count != order.get("count"):
+		return refused
+	var path: Dictionary = live.pickup
+	var goal: Vector2i = path.goal
+	if not bool(_selected.call("command_work_path", path.path, ExplorationScript.tile_center_world(goal),
+			goal, "pickup", tile, str(live.storage), "", MOVE_PATH_BUDGET, "manual")):
+		return refused
+	_detach_auto(_selected, "priority wood hauling")
+	if not _claim_manual(id, "pickup:%d,%d" % [tile.x, tile.y]):
+		_selected.call("stop")
+		return refused
+	_manual_priority_wood_hauls[id] = {"source": tile, "storage": live.storage, "count": live.count}
+	_clear_walk_waypoints(id, false)
+	_record_player_action("haul")
+	return {"ok": true}
+
+
+func _stop_priority_wood_haul(actor: Object) -> void:
+	actor.call("stop")
+	var id := str(actor.get("stable_id"))
+	_release_manual(id)
+	var carrying := colony != null and not (colony.call("cargo_of", id) as Dictionary).is_empty()
+	var message := tr("Priority wood haul stopped. The load was kept.") if carrying \
+		else tr("Priority wood haul stopped before pickup.")
+	_note(id, message)
+	show_toast(message)
+
+
+func _advance_priority_wood_haul(actor: Node, tile: Vector2i) -> void:
+	var id := str(actor.get("stable_id"))
+	var order: Dictionary = _manual_priority_wood_hauls.get(id, {})
+	var storage := str(order.get("storage", ""))
+	var count := int(order.get("count", 0))
+	var here: Vector2i = actor.call("world_tile")
+	if order.get("source") != tile or (here != tile and not _is_adjacent_to(here, tile)) \
+			or count <= 0 or _priority_wood_source_count(tile) < count \
+			or _priority_wood_storage_space(storage) < count \
+			or not (colony.call("cargo_of", id) as Dictionary).is_empty():
+		_stop_priority_wood_haul(actor)
+		return
+	var goal: Vector2i = colony.call("building_interact_tile", storage)
+	var path := _plan_direct(here, goal, MOVE_PATH_BUDGET)
+	if not bool(path.get("ok", false)):
+		_stop_priority_wood_haul(actor)
+		return
+	var taken := pickup_from_tile(id, tile, count, ItemTypesScript.ID_WOOD_LOG)
+	if not bool(taken.get("ok", false)):
+		_stop_priority_wood_haul(actor)
+		return
+	order["cargo_id"] = str(taken.get("cargo_id", ""))
+	order["count"] = int(taken.get("taken", 0))
+	if not bool(actor.call("command_work_path", path.path, ExplorationScript.tile_center_world(goal),
+			goal, "haul", goal, storage, "", MOVE_PATH_BUDGET, "manual")):
+		_stop_priority_wood_haul(actor)
+
+
+func _finish_priority_wood_haul(actor: Node) -> void:
+	var id := str(actor.get("stable_id"))
+	var order: Dictionary = _manual_priority_wood_hauls.get(id, {})
+	var storage := str(order.get("storage", ""))
+	var count := int(order.get("count", 0))
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	if str(actor.get("work_building_id")) != storage or count <= 0 \
+			or str(cargo.get("cargo_id", "")) != str(order.get("cargo_id", "")) \
+			or str(cargo.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG \
+			or int(cargo.get("count", 0)) != count or _priority_wood_storage_space(storage) < count:
+		_stop_priority_wood_haul(actor)
+		return
+	_apply_storage_deposit_cycle(actor, storage, ItemTypesScript.ID_WOOD_LOG, count, id)
+	_release_manual(id)
+
+
 func _is_builtin_wood_storage(record: Dictionary) -> bool:
 	return record.get("type", "") in [BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE]
 
@@ -8762,6 +9144,7 @@ func production_order_enabled(building_id: String) -> bool:
 ## workshop's own workers are stopped: the fetch leg is included, because its
 ## whole purpose is feeding this order, and the load it already carries is kept.
 func _stop_production_work(workshop: String) -> void:
+	_zoned_berry_after.erase(workshop)
 	for colonist in _colonists:
 		if colonist == null or not is_instance_valid(colonist):
 			continue
@@ -9033,6 +9416,15 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		# A blueprint needs only the remainder of its bill. The surplus can
 		# block subsequent work if there is no compatible stockpile.
 		var key: String = str(assignment.get("key", ""))
+		if assignment.has("stockpile_destination"):
+			max_pickup = mini(max_pickup, _stockpile_room(assignment.stockpile_destination))
+			if max_pickup <= 0 or _stockpile_holds_source(tile):
+				_fail_work_target(colonist, "stockpile no longer accepts this pickup", false)
+				return
+		if key.begins_with("haulstore:") and item == ItemTypesScript.ID_WOOD_LOG \
+				and _stockpile_holds_source(tile):
+			_fail_work_target(colonist, "wood is already stocked", false)
+			return
 		site_request = key.begins_with("haul:")
 		if key.begins_with("haulstore:") and not _automatic_storage_allows(str(colonist.get("work_building_id")), item):
 			_fail_work_target(colonist, "pantry intake changed", false)
@@ -9148,6 +9540,22 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "colony state unavailable")
 		return
 	var colonist_id: String = str(colonist.get("stable_id"))
+	var assignment: Dictionary = _auto_assignments.get(colonist_id, {})
+	if str(colonist.get("work_source")) == "auto" and assignment.has("stockpile_destination"):
+		var cargo: Dictionary = colony.call("cargo_of", colonist_id)
+		var count := int(cargo.get("count", 0))
+		if colonist.call("world_tile") != tile or tile != assignment.stockpile_destination \
+				or cargo.get("item_type_id", "") != ItemTypesScript.ID_WOOD_LOG \
+				or count <= 0 or _stockpile_room(tile) < count:
+			_fail_work_target(colonist, "stockpile no longer accepts the carried wood", false)
+			return
+		var dropped := drop_cargo_for(colonist_id)
+		if not dropped.get("ok", false):
+			_fail_work_target(colonist, "stockpile drop refused", false)
+			return
+		colonist.call("cancel_work")
+		_release_auto(colonist, "wood delivered to stockpile")
+		return
 	var building_id: String = str(colonist.get("work_building_id"))
 	if building_id == "":
 		_fail_work_target(colonist, "haul target lost its site")
@@ -9337,6 +9745,10 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	var colonist_id: String = str(colonist.get("stable_id"))
 	var workshop: String = str(colonist.get("work_building_id"))
 	var here: Vector2i = colonist.call("world_tile")
+	var trip: Dictionary = _auto_assignments.get(colonist_id, {})
+	if trip.has("ground_pickup"):
+		_apply_zoned_berry_fetch(colonist, workshop, tile, here, trip)
+		return
 	if here != tile and not _is_adjacent_to(here, tile):
 		_fail_work_target(colonist, "not standing at the storage building")
 		return
@@ -9361,7 +9773,6 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	if item == "" or need <= 0:
 		_fail_work_target(colonist, "the workshop has no usable recipe")
 		return
-	var trip: Dictionary = _auto_assignments.get(colonist_id, {})
 	var pickup: int = int(trip.get("reserved", 0))
 	var held: Dictionary = colony.call("cargo_of", colonist_id)
 	var held_count: int = int(held.get("count", 0))
@@ -9376,6 +9787,36 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 		colonist.call("cancel_work")
 		_release_auto(colonist)
 		return
+	_continue_production_trip(colonist, workshop, here, need, item)
+
+
+func _apply_zoned_berry_fetch(colonist: Node, workshop: String, tile: Vector2i,
+		here: Vector2i, trip: Dictionary) -> void:
+	var id := str(colonist.get("stable_id"))
+	var key := _ground_pickup_key(tile)
+	var count := int(trip.get("reserved", 0))
+	var item := FoodConfigScript.FOOD_ITEM_ID
+	if here != tile or trip.get("tile") != tile or trip.get("ground_pickup") != key \
+			or trip.get("key") != "produce:%s" % workshop or scheduler.owner_of(key) != id \
+			or not colony.call("is_complete", workshop) or not colony.call("production_enabled", workshop) \
+			or not _is_zoned_berry_recipe(workshop, item, count) or _meal_reserve_block(workshop) != "" \
+			or not (colony.call("cargo_of", id) as Dictionary).is_empty() \
+			or not _zoned_berry_source_allowed(tile) or ground_item_count(tile, item) < count:
+		_fail_work_target(colonist, "stockpile berry pickup is no longer available", false)
+		return
+	var result := pickup_from_tile(id, tile, count, item)
+	if not result.get("ok", false):
+		_fail_work_target(colonist, "stockpile berry pickup was refused", false)
+		return
+	scheduler.call("release", key, id)
+	_zoned_berry_after.erase(workshop)
+	trip.erase("ground_pickup")
+	trip.erase("reserved")
+	_continue_production_trip(colonist, workshop, here, count, item)
+
+
+func _continue_production_trip(colonist: Node, workshop: String, here: Vector2i, need: int, item: String) -> void:
+	var colonist_id := str(colonist.get("stable_id"))
 	var interact: Vector2i = colony.call("building_interact_tile", workshop)
 	var plan: Dictionary = _plan_direct(here, interact, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)) \

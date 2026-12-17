@@ -113,6 +113,10 @@ var _roster_feedback: String = ""
 var _roster_scroll: ScrollContainer = null
 var _roster_rows: VBoxContainer = null
 var _roster_row_labels: Array = []
+var _work_mouse_scope: Label
+var _work_mouse_job: Button
+var _work_mouse_personal: Button
+var _work_mouse_levels: Array[Button] = []
 var _farm_order_buttons: Dictionary = {}
 var _sowing_pause_button: Button
 var _sowing_pause_hint: Label
@@ -1244,6 +1248,17 @@ func _refresh_architect_choices() -> void:
 		button.set_pressed_no_signal(category_id == str(status.get("category", "")))
 		button.pressed.connect(_on_architect_category_pressed.bind(category_id))
 		categories.add_child(button)
+	if status.get("category") == "zones":
+		for erase in [false, true]:
+			var button := _management_button("ClearStockpile" if erase else "MarkStockpile",
+				tr("Clear stockpile zone") if erase else tr("Stockpile zone"), Vector2(0, 30))
+			button.pressed.connect(func(): _controller.call("begin_stockpile_order", erase))
+			_architect_choices.add_child(button)
+		var instructions := Label.new()
+		instructions.text = tr("Colonists with Hauling enabled bring logs to marked ground.")
+		instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_architect_choices.add_child(instructions)
+		return
 	var rows: Array = status.get("rows", []) as Array
 	var first := _page_start(int(status.get("selected_index", 0)))
 	var end := mini(first + PAGE_SIZE, rows.size())
@@ -2455,6 +2470,8 @@ func _fill_roster() -> void:
 		if label.text_overrun_behavior != overrun:
 			label.text_overrun_behavior = overrun
 		label.set_meta("tag", tag)
+		label.mouse_filter = Control.MOUSE_FILTER_STOP if identity or tag.begins_with("colonist:") else Control.MOUSE_FILTER_IGNORE
+	_refresh_work_mouse_controls()
 	_reveal_roster_row(rows)
 
 
@@ -2472,6 +2489,7 @@ func _roster_row_label(index: int) -> Label:
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.gui_input.connect(_on_work_roster_row_input.bind(label))
 		_roster_rows.add_child(label)
 		_roster_row_labels.append(label)
 	return _roster_row_labels[index] as Label
@@ -2557,7 +2575,11 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 	_roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_roster_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_roster_scroll.follow_focus = false
-	panel.add_child(_roster_scroll)
+	_roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var contents := VBoxContainer.new()
+	panel.add_child(contents)
+	_build_work_mouse_controls(contents)
+	contents.add_child(_roster_scroll)
 	_roster_rows = VBoxContainer.new()
 	_roster_rows.theme = UI_THEME
 	_roster_rows.name = "Rows"
@@ -2592,6 +2614,120 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 	_sowing_pause_hint = Label.new()
 	_sowing_pause_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	orders.add_child(_sowing_pause_hint)
+
+
+func _build_work_mouse_controls(parent: VBoxContainer) -> void:
+	_work_mouse_scope = Label.new()
+	_work_mouse_scope.name = "WorkPriorityScope"
+	_work_mouse_scope.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(_work_mouse_scope)
+	var row := HFlowContainer.new()
+	row.name = "WorkPriorityMouse"
+	parent.add_child(row)
+	_work_mouse_job = _management_button("WorkPriorityJob", "Job", Vector2(118, 29))
+	_work_mouse_job.pressed.connect(func() -> void: press_roster_key(KEY_J, false))
+	row.add_child(_work_mouse_job)
+	for level in range(5):
+		var button := _management_button("WorkPriority%d" % level, str(level), Vector2(37, 29))
+		button.toggle_mode = true
+		button.pressed.connect(_set_level.bind(level))
+		_work_mouse_levels.append(button)
+		row.add_child(button)
+	_work_mouse_personal = _management_button("WorkPersonalCopy", "Only this colonist: copy and assign", Vector2(170, 29))
+	_work_mouse_personal.pressed.connect(_copy_selected_work_identity)
+	row.add_child(_work_mouse_personal)
+
+
+func _refresh_work_mouse_controls() -> void:
+	if _work_mouse_scope == null or _controller == null:
+		return
+	var profile := _cursor_profile_id()
+	var settings: Object = _controller.call("work_settings_object")
+	var members: Array = settings.call("member_ids", profile) if settings != null else []
+	var names := PackedStringArray()
+	for i in mini(members.size(), 2):
+		names.append(str(members[i]))
+	_work_mouse_scope.text = tr("Editing %s affects %d: %s") % [
+		_staring_name(profile), members.size(), ", ".join(names)]
+	var job := marked_job()
+	_work_mouse_job.text = "%s: %s" % [tr("Job"), Text.job_name(job)]
+	_work_mouse_job.tooltip_text = tr("Click to change job")
+	var current: int = int(settings.call("profile_priority", profile, job)) if settings != null and not profile.is_empty() else -1
+	for level in _work_mouse_levels.size():
+		var button := _work_mouse_levels[level]
+		button.text = "0" if level == 0 else str(level)
+		button.tooltip_text = Text.priority_level(level)
+		button.disabled = profile.is_empty() or _renaming
+		button.set_pressed_no_signal(level == current)
+	_work_mouse_job.disabled = profile.is_empty() or _renaming
+	_work_mouse_personal.text = tr("Only this colonist: copy and assign")
+	_work_mouse_personal.disabled = _personal_work_source().is_empty()
+
+
+func _move_work_profile_cursor(profile: String) -> void:
+	var profiles: Array = _controller.call("work_profile_report")
+	for i in profiles.size():
+		if str((profiles[i] as Dictionary).get("id", "")) == profile:
+			_roster_cursor = i
+			return
+
+
+func _on_work_roster_row_input(event: InputEvent, row: Label) -> void:
+	if not _roster_open or _renaming or not event is InputEventMouseButton \
+			or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+		return
+	var tag := str(row.get_meta("tag", ""))
+	if tag.begins_with("colonist:"):
+		var index := int(tag.trim_prefix("colonist:"))
+		var ids: Array = _controller.call("colonist_ids")
+		if index < 0 or index >= ids.size():
+			return
+		var settings: Object = _controller.call("work_settings_object")
+		if settings != null:
+			_move_work_profile_cursor(str(settings.call("profile_of", str(ids[index]))))
+		_roster_focus = "colonists"
+		_toggle_colonist(index)
+	elif tag.begins_with("identity:"):
+		_roster_cursor = int(tag.trim_prefix("identity:"))
+		_roster_focus = "identities"
+		_fill_roster()
+	else:
+		return
+	row.accept_event()
+
+
+func _personal_work_source() -> String:
+	if not _roster_open or _renaming or _roster_selection.size() != 1:
+		return ""
+	var id := str(_roster_selection[0])
+	var settings: Object = _controller.call("work_settings_object")
+	if settings == null or not bool((_controller.call("health_state", id) as Dictionary).get("alive", false)):
+		return ""
+	var profile := str(settings.call("profile_of", id))
+	# The highlighted identity can differ from this resident's assignment.
+	# Never make the explicit personal-copy action appear to use the wrong one.
+	return profile if profile == _cursor_profile_id() and int(settings.call("member_count", profile)) > 1 else ""
+
+
+func _copy_selected_work_identity() -> void:
+	var source := _personal_work_source()
+	if source.is_empty():
+		return
+	var id := str(_roster_selection[0])
+	var copied: Dictionary = _controller.call("duplicate_work_profile", source)
+	if not bool(copied.get("ok", false)):
+		_roster_feedback = Text.identity_error(str(copied.get("error", "")))
+		_fill_roster()
+		return
+	var copied_id := str(copied.get("id", ""))
+	var result: Dictionary = _controller.call("assign_work_profile", [id], copied_id)
+	if not bool(result.get("ok", false)):
+		_controller.call("delete_work_profile", copied_id)
+		_roster_feedback = Text.identity_error(str(result.get("error", "")))
+	else:
+		_move_work_profile_cursor(copied_id)
+		_roster_feedback = tr("Assigned %d colonists to %s") % [1, str(result.get("name", ""))]
+	_fill_roster()
 
 
 func _on_sowing_pause_pressed() -> void:
