@@ -2,6 +2,7 @@ extends Control
 ## Independent exploration-map canvas. The HUD owns opening, closing and world
 ## input isolation. This canvas can only read ExplorationState memory.
 const Memory = preload("res://scripts/world/exploration_state.gd")
+const PlantTypes = preload("res://scripts/world/plant_types.gd")
 const LEVELS: Array[int] = [64, 128, 256]
 const PIXELS_PER_FRAME: int = 4096
 const TERRAIN: Array[Color] = [
@@ -169,6 +170,8 @@ func _get_tooltip(at_position: Vector2) -> String:
 	var plant: Dictionary = _memory.call("get_remembered_plant", tile)
 	if bool(plant.get("corrupted", false)):
 		lines.append(tr("Corrupted land"))
+	elif int(plant.get("species", 0)) == PlantTypes.BERRY_BUSH:
+		lines.append(tr("Berry bush"))
 	var ore: Dictionary = _memory.call("get_remembered_ore", tile)
 	if int(ore.get("ore_remaining", 0)) > 0:
 		match int(ore.get("ore_id", 0)):
