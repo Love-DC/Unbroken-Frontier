@@ -102,6 +102,11 @@ var _colonists: Array = []
 ## player is looking at and never changes world state.
 var _selected: Object = null
 var _world_selected_ids: Array[String] = []
+const MAX_PENDING_WALK_WAYPOINTS := 4
+const WALK_WAYPOINT_PATH_BUDGET := 1024
+var _walk_waypoints: Dictionary = {}
+var _active_walk_waypoints: Dictionary = {}
+var _walk_waypoint_turn := 0
 const WORLD_SELECTION_DRAG_PX: float = 8.0
 var _world_selection_pending := false
 var _world_selection_generation := 0
@@ -1170,6 +1175,9 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	_walk_waypoints.clear()
+	_active_walk_waypoints.clear()
+	_walk_waypoint_turn = 0
 	_cancel_world_selection_gesture()
 	var previous_primary := selected_colonist_id()
 	var initial: Array[String] = []
@@ -1234,7 +1242,9 @@ func _tick_work(sim_delta: float) -> void:
 	_dispatch_timer = WORK_DISPATCH_INTERVAL
 	# Eating is dispatched first: a hungry colonist is then genuinely busy and
 	# the ordinary scheduler skips it. No second work system is introduced.
+	_prune_walk_waypoints()
 	_dispatch_food()
+	_advance_walk_waypoints()
 	_dispatch_pass()
 
 
@@ -4522,6 +4532,12 @@ func _input(event: InputEvent) -> void:
 			_cancel_world_selection_gesture()
 			if cancel_only:
 				get_viewport().set_input_as_handled()
+	elif event is InputEventKey:
+		var key := event as InputEventKey
+		if key.keycode == KEY_ESCAPE and key.pressed and not key.echo and _waypoint_escape_allowed():
+			if _cancel_selected_walk_waypoints(true):
+				show_toast(tr("Movement queue cleared"))
+				get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -4655,7 +4671,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				inspect_at_screen(mb.position)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			_right_click_at_screen(mb.position)
+			_right_click_at_screen(mb.position, mb.shift_pressed)
 		return
 	if event is InputEventMouseMotion and _world_selection_pending:
 		var drag := event as InputEventMouseMotion
@@ -4781,9 +4797,129 @@ func command_selected_move(world_pos: Vector2) -> bool:
 	var moved: bool = bool((_selected as Object).call("command_path", result.get("path", []),
 		world_pos, goal_tile, MOVE_PATH_BUDGET))
 	if moved:
-		_combat_orders.erase(str((_selected as Object).get("stable_id")))
+		var id := str((_selected as Object).get("stable_id"))
+		_clear_walk_waypoints(id, false)
+		_combat_orders.erase(id)
 		_record_player_action("move")
 	return moved
+
+
+func _walk_waypoint_ground_ok(tile: Vector2i) -> bool:
+	return not _outside_world(tile) and tile_state(tile) == ExplorationScript.VISIBLE \
+		and is_tile_walkable(tile)
+
+
+func _walk_waypoint_actor_ok(actor: Object, id: String) -> bool:
+	return is_instance_valid(actor) and colony != null and bool(colony.call("is_alive", id)) \
+		and not bool(actor.get("incapacitated")) and not bool(actor.get("is_resting")) \
+		and not bool(actor.get("has_work_target")) and not _combat_orders.has(id) \
+		and not bool(colony.call("should_seek_food", id)) and not bool(colony.call("should_rest", id)) \
+		and (not bool(actor.get("has_move_target")) or str(actor.get("work_source")) == "manual")
+
+
+func _enqueue_walk_waypoint(tile: Vector2i) -> void:
+	var ids := selected_colonist_ids()
+	if ids.size() != 1:
+		show_toast(tr("Select one colonist to queue movement"))
+		return
+	var id := ids[0]
+	var actor := _colonist_by_id(id)
+	if not _walk_waypoint_actor_ok(actor, id) or not _walk_waypoint_ground_ok(tile):
+		show_toast(tr("Cannot queue this move now"))
+		return
+	var pending: Array = _walk_waypoints.get(id, [])
+	if not pending.is_empty() and pending.back() == tile:
+		return
+	if pending.is_empty() and (actor.get("path_goal_tile") == tile if bool(actor.get("has_move_target"))
+			else actor.call("world_tile") == tile):
+		return
+	if pending.size() >= MAX_PENDING_WALK_WAYPOINTS:
+		show_toast(tr("Movement queue is full"))
+		return
+	pending.append(tile)
+	_walk_waypoints[id] = pending
+	show_toast(tr("%d moves queued") % pending.size())
+
+
+func _owns_queued_walk(actor: Object, id: String) -> bool:
+	return is_instance_valid(actor) and _active_walk_waypoints.has(id) \
+		and bool(actor.get("has_move_target")) and not bool(actor.get("has_work_target")) \
+		and str(actor.get("work_source")) == "manual" \
+		and actor.get("path_goal_tile") == _active_walk_waypoints[id]
+
+
+func _clear_walk_waypoints(id: String, stop_owned_leg: bool) -> bool:
+	var changed := _walk_waypoints.erase(id)
+	if _active_walk_waypoints.has(id):
+		var actor := _colonist_by_id(id)
+		if stop_owned_leg and _owns_queued_walk(actor, id):
+			actor.call("stop")
+		_active_walk_waypoints.erase(id)
+		changed = true
+	return changed
+
+
+func _cancel_selected_walk_waypoints(stop_owned_leg: bool) -> bool:
+	var changed := false
+	for id in selected_colonist_ids():
+		changed = _clear_walk_waypoints(id, stop_owned_leg) or changed
+	return changed
+
+
+func _waypoint_escape_allowed() -> bool:
+	if get_tree().paused or _world_map_open() or not _combat_pending.is_empty() \
+			or (architect != null and bool(architect.call("active"))):
+		return false
+	if is_instance_valid(_hud):
+		for check in ["context_menu_open", "guide_visible", "help_visible", "roster_visible"]:
+			if _hud.has_method(check) and bool(_hud.call(check)):
+				return false
+	return true
+
+
+## This runs on the existing dispatch cadence, before automatic work and
+## before food dispatch so an owned waypoint leg can yield to eating.
+func _prune_walk_waypoints() -> void:
+	for id: String in _active_walk_waypoints.keys():
+		var actor := _colonist_by_id(id)
+		var goal: Vector2i = _active_walk_waypoints[id]
+		if not _walk_waypoint_actor_ok(actor, id) or not _walk_waypoint_ground_ok(goal):
+			_clear_walk_waypoints(id, true)
+		elif not _owns_queued_walk(actor, id):
+			_active_walk_waypoints.erase(id)
+	for id: String in _walk_waypoints.keys():
+		var actor := _colonist_by_id(id)
+		if not _walk_waypoint_actor_ok(actor, id) or not str(actor.get("path_failure")).is_empty():
+			_clear_walk_waypoints(id, true)
+
+
+## Spend at most one additional bounded navigation query for the whole world
+## per existing dispatch pass. No planning happens during mouse input.
+func _advance_walk_waypoints() -> void:
+	var ids := _walk_waypoints.keys()
+	for offset in range(ids.size()):
+		var index := (_walk_waypoint_turn + offset) % ids.size()
+		var id := str(ids[index])
+		var actor := _colonist_by_id(id)
+		if not _walk_waypoint_actor_ok(actor, id):
+			_clear_walk_waypoints(id, false)
+			continue
+		if bool(actor.get("has_move_target")):
+			continue
+		_walk_waypoint_turn = index + 1
+		var pending: Array = _walk_waypoints[id]
+		var target: Vector2i = pending.pop_front()
+		if pending.is_empty():
+			_walk_waypoints.erase(id)
+		var here: Vector2i = actor.call("world_tile")
+		if not _walk_waypoint_ground_ok(target) or here == target:
+			return
+		var result := find_path(here, target, WALK_WAYPOINT_PATH_BUDGET)
+		if bool(result.get("ok", false)) and bool(actor.call("command_path", result.get("path", []),
+				ExplorationScript.tile_center_world(target), target, WALK_WAYPOINT_PATH_BUDGET)):
+			_active_walk_waypoints[id] = target
+			_record_player_action("move")
+		return
 
 
 ## MVP group movement: choose bounded, visible formation cells near the click.
@@ -4856,6 +4992,7 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 				_detach_auto(actor, "manual move")
 				_release_manual(id)
 				_combat_orders.erase(id)
+				_clear_walk_waypoints(id, false)
 				assigned[id] = cell
 				slots.erase(cell)
 				break
@@ -5597,7 +5734,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	return payload
 
 
-func _right_click_at_screen(screen_pos: Vector2) -> void:
+func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 	if _combat_pending != "":
 		var target_tile: Vector2i = ExplorationScript.world_pos_to_tile(screen_to_world(screen_pos))
 		if _outside_world(target_tile):
@@ -5613,14 +5750,19 @@ func _right_click_at_screen(screen_pos: Vector2) -> void:
 		return
 	var payload: Dictionary = context_actions_at_screen(screen_pos)
 	var target: Dictionary = payload.get("target", {}) as Dictionary
-	# Open ground keeps the old one-click move. A fogged cell never receives an
-	# order, because its content is not known to the colony.
-	if str(target.get("kind", "")) == "tile" and bool(target.get("visible", false)) \
-			and bool(target.get("walkable", false)) and (payload.get("actions", []) as Array).is_empty():
-		var group: Array = []
-		# Selection is supplied by the independent, additive selection UI.
-		if has_method("selected_colonist_ids"):
-			group = call("selected_colonist_ids")
+	# Only the original one-click move target can be queued. Shift does not
+	# turn resource, building, or fog clicks into another kind of order.
+	var open_ground := str(target.get("kind", "")) == "tile" and bool(target.get("visible", false)) \
+		and bool(target.get("walkable", false)) and (payload.get("actions", []) as Array).is_empty()
+	if shift:
+		if open_ground:
+			_enqueue_walk_waypoint(target.get("tile", Vector2i.ZERO))
+		else:
+			show_toast(tr("Choose visible ground"))
+		_context_target = {}
+		return
+	if open_ground:
+		var group: Array[String] = selected_colonist_ids()
 		if group.size() > 1:
 			var moves := command_formation_move(group, target.get("tile", Vector2i.ZERO))
 			var count: int = (moves["destinations"] as Dictionary).size()
