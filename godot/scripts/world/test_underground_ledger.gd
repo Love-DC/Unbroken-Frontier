@@ -2,6 +2,19 @@ extends SceneTree
 
 const Ledger = preload("res://scripts/world/underground_ledger.gd")
 const Geology = preload("res://scripts/world/underground_geology.gd")
+const Architect = preload("res://scripts/world/architect_mode.gd")
+
+class DrillPreviewColony extends RefCounted:
+	var ledger := Ledger.new()
+
+	func can_place(_type: String, _origin: Vector2i) -> Dictionary:
+		return {"ok": true}
+
+	func deposit_count() -> int:
+		return ledger.count()
+
+	func underground_target(origin: Vector2i) -> Dictionary:
+		return ledger.nearest(origin)
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 const SEED: int = 20261130
 var checks: int = 0
@@ -87,6 +100,7 @@ func _initialize() -> void:
 	var snapshot: Dictionary = restored.serialize()
 	_check("invalid_save_keeps_live_ledger", not restored.deserialize(corrupt) and restored.serialize() == snapshot)
 	_test_observation_inspector()
+	_test_drill_target()
 	_finish()
 
 func _test_observation_inspector() -> void:
@@ -101,6 +115,65 @@ func _test_observation_inspector() -> void:
 		not PlayerTextScript.inspection_lines(ore.merged({"visible": false}, true)).contains("Underground deposit:"))
 	_check("no_underground_payload_leaves_surface_only",
 		not PlayerTextScript.inspection_lines(ore.merged({"underground": {}}, true)).contains("Underground deposit:"))
+	TranslationServer.set_locale(previous_locale)
+
+
+func _test_drill_target() -> void:
+	var previous_locale := TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	var colony := DrillPreviewColony.new()
+	var architect := Architect.new()
+	architect.set_colony(colony)
+	var visible := {"target": true, "origin": true}
+	if architect.has_method("set_tile_visibility"):
+		architect.call("set_tile_visibility", func(tile: Vector2i) -> bool:
+			return bool(visible["target"]) if tile.y < 0 else bool(visible["origin"]))
+	architect.open_menu()
+	architect.choose_type("deep_driller")
+	architect.set_origin(Vector2i(-1, 0))
+	var empty := architect.status_text()
+	_check("unscanned_ground_only_prompts_scanner",
+		empty.contains("No deposits discovered") and not empty.contains("Next ore:"))
+
+	# Valid recorded discoveries, two non-overlapping four-cell deposits
+	# straddling both candidate positions, with no unscanned geology.
+	var rows: Array = []
+	for index: int in range(2):
+		var cells: Array = []
+		var x := -4 if index == 0 else 3
+		for i: int in range(4):
+			cells.append({"x": x + (i % 2), "y": -2 - int(i / 2.0),
+				"initial": Geology.CELL_RESERVE, "remaining": Geology.CELL_RESERVE})
+		rows.append({"id": Geology.deposit_id(SEED, "building:1", index),
+			"scanner_id": "building:1", "index": index, "seed": SEED,
+			"version": Geology.VERSION, "ore_id": 2 - index, "cells": cells})
+	_check("two_discovered_ores_load", colony.ledger.deserialize({"deposits": rows, "next": {"building:1": 2}}))
+	var before := colony.ledger.serialize()
+	_check("left_spot_names_actual_copper_target", architect.status_text().contains("Next ore: copper ore")
+		and colony.ledger.nearest(Vector2i(-1, 0)).get("ore_id") == 2)
+	architect.set_origin(Vector2i(1, 0))
+	_check("right_spot_names_actual_iron_target", architect.status_text().contains("Next ore: iron ore")
+		and colony.ledger.nearest(Vector2i(1, 0)).get("ore_id") == 1)
+	visible["target"] = false
+	_check("fogged_target_keeps_generic_preview", architect.status_text().contains("Discovered ore in range")
+		and not architect.status_text().contains("Next ore:"))
+	visible["target"] = true
+	visible["origin"] = false
+	_check("fogged_origin_keeps_generic_preview", not architect.status_text().contains("Next ore:"))
+	_check("preview_does_not_debit_or_discover_ore", colony.ledger.serialize() == before)
+
+	var drill := {"kind": "building", "type": "deep_driller", "state": "complete", "visible": true,
+		"drill_target_item": "ore.iron", "drill_out_of_ore": false}
+	_check("finished_drill_names_current_target", PlayerTextScript.inspection_lines(drill).contains("Next ore: iron ore"))
+	_check("hidden_drill_hides_target", not PlayerTextScript.inspection_lines(
+		drill.merged({"visible": false}, true)).contains("Next ore:"))
+	drill.erase("drill_target_item")
+	_check("hidden_target_is_not_reported_as_exhausted", not PlayerTextScript.inspection_lines(drill).contains("No discovered ore"))
+	drill["drill_out_of_ore"] = true
+	_check("exhausted_still_explains_scan_or_relocate", PlayerTextScript.inspection_lines(drill).contains("Scan or relocate"))
+
+	var extracted := colony.ledger.extract_one(Vector2i(1, 0), _write)
+	_check("selected_iron_is_the_real_output", extracted.get("item_id") == "ore.iron")
 	TranslationServer.set_locale(previous_locale)
 
 
