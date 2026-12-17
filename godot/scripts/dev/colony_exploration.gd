@@ -1650,8 +1650,11 @@ func _food_candidates(colonist: Object, colonist_id: String,
 		var key: String = _food_target_key(tile)
 		if bool(scheduler.call("is_claimed_by_other", key, colonist_id)):
 			continue
-		var plan: Dictionary = _plan_adjacent(from_tile, tile,
-			FoodConfigScript.FOOD_APPROACH_PROBES, FoodConfigScript.FOOD_PATH_BUDGET, ctx)
+		# The ground-food commit already permits eating on the food tile.
+		# A resident standing on it does not need a neighboring route.
+		var plan: Dictionary = _plan_direct(from_tile, tile, FoodConfigScript.FOOD_PATH_BUDGET, ctx) \
+			if from_tile == tile else _plan_adjacent(from_tile, tile,
+				FoodConfigScript.FOOD_APPROACH_PROBES, FoodConfigScript.FOOD_PATH_BUDGET, ctx)
 		if not bool(plan.get("ok", false)):
 			if plan.get("exhausted", false) and i > start:
 				# Retry this partially probed pile with a fresh per-worker budget.
