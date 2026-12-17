@@ -127,7 +127,7 @@ func run() -> void:
 	food_claim = "--food-claim" in OS.get_cmdline_user_args()
 	mixed_race = "--mixed-race" in OS.get_cmdline_user_args()
 	cold = food_claim or mixed_race or "--read" in OS.get_cmdline_user_args()
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
+	if not Guard.exact_native_window("uf-stockpile-zone") \
 			or DirAccess.dir_exists_absolute("user://saves") != cold:
 		quit(2)
 		return

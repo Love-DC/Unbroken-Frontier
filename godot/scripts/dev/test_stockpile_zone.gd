@@ -107,7 +107,7 @@ func run() -> void:
 	priority_probe = "--priority" in OS.get_cmdline_user_args()
 	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
+	if not Guard.exact_native_window("uf-stockpile-zone") \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
 		quit(2)
 		return
