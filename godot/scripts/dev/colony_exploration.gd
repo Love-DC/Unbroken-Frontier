@@ -4676,6 +4676,8 @@ func inspect_target() -> Dictionary:
 			var orders: Array = production_report(id)
 			if not orders.is_empty():
 				target["production"] = orders[0]
+				if str(orders[0].get("status", "")) == "waiting for worker":
+					target["production_staffing_needed"] = _production_disabled_for_living_colonists()
 		"item":
 			if not visible_now:
 				return target
@@ -4762,6 +4764,19 @@ func _power_for_building(building_id: String) -> Dictionary:
 
 func context_target() -> Dictionary:
 	return _context_target.duplicate(true)
+
+
+func _production_disabled_for_living_colonists() -> bool:
+	if colony == null or work_settings == null:
+		return false
+	var has_living_colonist := false
+	for id: String in colonist_ids():
+		if not bool(colony.call("is_alive", id)):
+			continue
+		has_living_colonist = true
+		if work_settings.is_enabled(id, WorkSettings.JOB_PRODUCTION):
+			return false
+	return has_living_colonist
 
 
 func _building_visible(record: Dictionary) -> bool:

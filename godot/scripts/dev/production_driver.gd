@@ -132,6 +132,8 @@ func _dispatch() -> void:
 			await _run_status_one_log()
 		"workshop_menu_fog":
 			await _run_pause_checks()
+		"workshop_staffing_hint":
+			await _run_workshop_staffing_hint()
 		"logistics_negative":
 			await _run_logistics_negative()
 		"multi_storage":
@@ -1638,6 +1640,61 @@ func _run_carrier_verify() -> void:
 # -------------------------------------------------------- status / logistics
 
 ## One crate log only: the HUD must follow the carrier, not the empty crate.
+func _run_workshop_staffing_hint() -> void:
+	_check("staffing_fresh_world", await _prepare_world(STATUS_SLOT), "fresh world")
+	_controller.call("set_simulation_paused", true)
+	var workshop := _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage := _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("staffing_workshop_and_storage", workshop != "" and storage != "")
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	var interact: Vector2i = colony.call("building_interact_tile", workshop)
+	_controller.call("debug_move_colonist_keep_work", 0, ExplorationScript.tile_center_world(interact))
+	var fog: Object = _controller.get("fog")
+	fog.call("refresh_visible")
+	var origin := _origin_tile(workshop)
+	_focus(origin)
+	await _wait_frames(2)
+	var hit: Dictionary = _controller.call("inspect_at_screen", _world_to_screen(origin))
+	_check("staffing_real_inspection_target", hit.get("id") == workshop and hit.get("visible", false))
+	_controller.call("command_set_production", workshop, true, 1)
+	var target: Dictionary = _controller.call("inspect_target")
+	var row: Dictionary = target.get("production", {})
+	_check("staffing_missing_input_keeps_its_own_hint", row.get("status") == "waiting for input"
+		and not target.get("production_staffing_needed", false))
+	var seeded: Dictionary = colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 1)
+	_check("staffing_input_present_for_finite_order", seeded.get("ok", false)
+		and int(colony.call("production_remaining", workshop)) == 1)
+	target = _controller.call("inspect_target")
+	row = target.get("production", {})
+	_check("staffing_status_without_workers", row.get("status") == "waiting for worker"
+		and target.get("production_staffing_needed", false))
+	var before_locale := TranslationServer.get_locale()
+	for expectation in [["en", "Enable production in Colonists / Work"], ["zh_CN", "在「殖民者 / 工作」开启生产"],
+			["zh_TW", "在「殖民者 / 工作」開啟生產"], ["fr", "Activez la production dans Colons / Travail"]]:
+		TranslationServer.set_locale(expectation[0])
+		_check("staffing_inspector_" + expectation[0], Text.inspection_lines(target).contains(expectation[1]))
+	TranslationServer.set_locale(before_locale)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	target = _controller.call("inspect_target")
+	row = target.get("production", {})
+	_check("staffing_enabled_immediately_retracts_hint", row.get("status") == "waiting for worker"
+		and not target.get("production_staffing_needed", false)
+		and not Text.inspection_lines(target).contains(tr("Enable production in Colonists / Work")))
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 0)
+	_controller.call("command_set_production", workshop, false)
+	target = _controller.call("inspect_target")
+	row = target.get("production", {})
+	_check("staffing_paused_order_keeps_its_own_status", row.get("status") == "order off"
+		and not target.get("production_staffing_needed", false))
+	_controller.call("command_set_production", workshop, true, 1)
+	var memory: Object = _controller.call("map_memory")
+	memory.call("clear_visible")
+	_check("staffing_fogged_workshop_does_not_expose_order", (_controller.call("inspect_target") as Dictionary).is_empty())
+	fog.call("refresh_visible")
+
+
 func _run_status_one_log() -> void:
 	_check("status_world_started", await _prepare_world(STATUS_SLOT), "fresh world")
 	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
