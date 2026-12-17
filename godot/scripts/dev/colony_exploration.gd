@@ -8992,7 +8992,15 @@ func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
 			"the workshop output could not be placed: " + str(produced.get("reason", "")), false)
 		return
 	_sync_cargo_visuals()
-	colony.call("complete_production", workshop)
+	# A finite order is explicitly placed by the player. Report only its final
+	# successful ground write, not each cycle or an unattended continuous run.
+	var final_batch := int(colony.call("production_remaining", workshop)) == 1
+	var completed := bool(colony.call("complete_production", workshop))
+	if completed and final_batch:
+		var record: Dictionary = colony.call("get_building", workshop)
+		show_toast(tr("%s: order complete. Last batch placed %d × %s on the ground.") % [
+			PlayerTextScript.building_name(str(record.get("type", ""))), output_count,
+			PlayerTextScript.item_name(output_item)])
 	colonist.call("cancel_work")
 	_release_auto(colonist, "")
 	_note(colonist_id, "produced %d %s at %s" % [output_count, output_item, workshop])
