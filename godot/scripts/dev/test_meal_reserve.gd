@@ -42,7 +42,7 @@ class ReserveDriver extends "res://scripts/dev/production_driver.gd":
 			await exercise()
 		var total := (_report["checks"] as Dictionary).size()
 		print("UF_MEAL_RESERVE phase=%s passed=%d total=%d" % ["cold" if cold else "play", _passed_count(), total])
-		get_tree().quit(0 if _all_checks_ok() and total == (4 if cold else 18) else 1)
+		get_tree().quit(0 if _all_checks_ok() and total == (4 if cold else 22) else 1)
 
 	func shrub_near(origin: Vector2i) -> Vector2i:
 		for r in range(1, 28):
@@ -174,6 +174,41 @@ class ReserveDriver extends "res://scripts/dev/production_driver.gd":
 		await _wait_frames(90)
 		_check("paused reserve does not replenish", local_stock(center) == remaining)
 		_controller.call("command_set_production", stove, true)
+		var prefetched := await _wait_until(func() -> bool:
+			return worker.get("work_kind") == "produce" and colony.call("cargo_of", CARRIER).get("item_type_id", "") == BERRY, 1100)
+		_check("cook has already acquired real raw input before the race", prefetched)
+		if not prefetched:
+			return
+		var raw_in_hand: int = colony.call("cargo_of", CARRIER).get("count", 0)
+		var raw_in_bin: int = colony.call("storage_total", bin, BERRY)
+		var helper := _colonist_id(1)
+		# Control only the helper's location to make timing deterministic. This
+		# uses the genuine pickup order for the meal(s) the player just moved.
+		_controller.call("debug_move_colonist_keep_work", 1, ExplorationScript.tile_center_world(away))
+		(_controller.get("fog") as Object).call("refresh_visible")
+		_controller.call("select_colonist", 1)
+		var recovered: Dictionary = _controller.call("command_selected_pickup", away)
+		var full := await _wait_until(func() -> bool:
+			return colony.call("cargo_of", helper).get("item_type_id", "") == MEAL, 600)
+		_check("player re-pickup tops up reserve while cook still carries berries", recovered.get("ok", false) and full
+			and int(colony.call("cargo_of", helper).get("count", 0)) == withdrawn
+			and local_stock(center) == remaining and raw_in_hand > 0
+			and int(colony.call("cargo_of", CARRIER).get("count", 0)) == raw_in_hand)
+		if not full:
+			return
+		var released := await _wait_until(func() -> bool: return _controller.call("debug_claim_owner", "produce:" + stove) == "", 650)
+		await _wait_frames(100)
+		var reasons: Array = _controller.call("work_note_history", CARRIER)
+		var waits := reasons.filter(func(note: Dictionary) -> bool: return note.get("text", "") == "Two meals already counted")
+		_check("commit stops once without consuming or refetching input or creating an extra meal", released and waits.size() == 1
+			and _controller.call("debug_claim_owner", "produce:" + stove) == ""
+			and colony.call("cargo_of", CARRIER).get("item_type_id", "") == BERRY
+			and int(colony.call("cargo_of", CARRIER).get("count", 0)) == raw_in_hand
+			and int(colony.call("storage_total", bin, BERRY)) == raw_in_bin
+			and local_stock(center) == remaining)
+		var outside_drop: Dictionary = _controller.call("command_selected_drop")
+		_check("uncover the deficit again using only the real drop command", outside_drop.get("ok", false)
+			and int(_controller.call("ground_item_count", away, MEAL)) == withdrawn)
 		var again := await _wait_until(func() -> bool: return local_stock(center) == 2, 1600)
 		_check("resumed reserve replenishes exactly the deficit", again and int(colony.call("storage_total", bin, BERRY)) == stocked_before - 2 - withdrawn)
 		await _wait_frames(170)
