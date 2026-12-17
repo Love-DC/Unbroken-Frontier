@@ -79,7 +79,7 @@ func layout_ok(guide: Control, start: Button) -> bool:
 		and not body.get_global_rect().intersects(button_rect)
 
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-guide-start.") == "" \
+	if not Guard.exact_native_window("uf-guide-start") \
 			or FileAccess.file_exists("user://player_guide_seen.json"):
 		quit(2)
 		return
