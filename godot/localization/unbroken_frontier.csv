@@ -200,6 +200,7 @@ Manual move,Manual move,手动移动,手動移動,Déplacement manuel
 berries,berries,浆果,漿果,baies
 Eating berries,Eating berries,正在吃浆果,正在吃漿果,Mange des baies
 Food %d%%,Food %d%%,饱食 %d%%,飽食 %d%%,Nourriture %d%%
+Food %d%% · seeks food at %d%%,Food %d%% · seeks food at %d%%,饱食 %d%% · 降至 %d%% 开始找食,飽食 %d%% · 降至 %d%% 開始找食,Satiété %d%% · cherche à manger à %d%%
 no reachable known food,no reachable known food,附近没有可达的已知食物,附近沒有可達的已知食物,aucune nourriture connue à portée
 Stored food is out of sight. Scout toward a pantry.,Stored food is out of sight. Scout toward a pantry.,储食仓不在视野内。派殖民者往储食仓方向侦察。,儲食倉不在視野內。派殖民者往儲食倉方向偵察。,Les réserves sont hors de vue. Explorez en direction du garde-manger.
 Looking for food,Looking for food,正在寻找食物,正在尋找食物,Recherche de nourriture
@@ -296,6 +297,8 @@ Wood Storehouse,Wood Storehouse,木材库房,木材庫房,Entrepôt à bois
 Retrieve 1 item,Retrieve 1 item,取出 1 件物品,取出 1 件物品,Récupérer 1 objet
 Retrieve 1 × %s,Retrieve 1 × %s,取出 1 × %s,取出 1 × %s,Récupérer 1 × %s
 Storage contents changed. Open the menu again.,Storage contents changed. Open the menu again.,库存已变化。请重新打开菜单。,庫存已變化。請重新開啟選單。,Le stock a changé. Rouvrez le menu.
+Store %d × %s here (manual),Store %d × %s here (manual),手动存入 %d × %s,手動存入 %d × %s,Déposer %d × %s ici (manuel)
+Carried food or pantry changed. Open the menu again.,Carried food or pantry changed. Open the menu again.,随身食物或食物仓已变化。请重新打开菜单。,隨身食物或食物倉已變化。請重新開啟選單。,Le chargement ou le garde-manger a changé. Rouvrez le menu.
 LOCAL STORAGE,LOCAL STORAGE,本地仓储,本地倉儲,STOCKAGE LOCAL
 %d/%d stored  %d free,%d/%d stored  %d free,%d/%d 已存  剩余 %d,%d/%d 已存  剩餘 %d,%d/%d stockés  %d libres
 Taking from %s,Taking from %s,正在从 %s 取货,正在從 %s 取貨,Prélèvement dans %s
@@ -493,6 +496,7 @@ Mature crops and manual planting continue.,Mature crops and manual planting cont
 Produce continuously,Produce continuously,持续生产,持續生產,Produire en continu
 Continuous order · %s,Continuous order · %s,持续单 · %s,持續單 · %s,Ordre continu · %s
 Resume batch,Resume batch,继续本批,繼續本批,Reprendre le lot
+"%s: order complete. Last batch placed %d × %s on the ground.","%s: order complete. Last batch placed %d × %s on the ground.","%s：订单完成。最后一批已在地面放置 %d × %s。","%s：訂單完成。最後一批已在地面放置 %d × %s。","%s : commande terminée. Dernière production déposée au sol : %d × %s."
 Cook 1 meal,Cook 1 meal,做 1 份餐食,做 1 份餐食,Préparer 1 repas
 Cook 4 meals,Cook 4 meals,做 4 份餐食,做 4 份餐食,Préparer 4 repas
 Maintain two cooked meals,Maintain two cooked meals,维持两份熟食,維持兩份熟食,Maintenir deux repas cuisinés

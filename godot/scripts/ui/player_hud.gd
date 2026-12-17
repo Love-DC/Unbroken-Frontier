@@ -1544,7 +1544,7 @@ func _colonist_text() -> String:
 		lines.append(tr("Identity: %s") % identity)
 	# MVP-04A: the selected colonist's satiety is a first-class player-facing
 	# value, read from the same authoritative row as the work state.
-	lines.append(tr("Food %d%%") % int(round(float(row.get("food", 100.0)))))
+	lines.append(Text.colonist_food_status(row))
 	# MVP-04B: energy sits next to food, same authority (ColonyState), same row.
 	lines.append(tr("Energy %d%%") % int(round(float(row.get("energy", 100.0)))))
 	lines.append(tr("Health %d%%") % int(round(float(row.get("health", 100.0)))))
