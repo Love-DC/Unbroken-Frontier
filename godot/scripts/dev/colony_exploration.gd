@@ -8278,8 +8278,15 @@ func construction_report() -> Array:
 	var sites := blueprint_ids()
 	if sites.is_empty():
 		return out
-	var no_haulers: bool = work_settings.ids_with_job(WorkSettings.JOB_HAULING).is_empty()
-	var no_builders: bool = work_settings.ids_with_job(WorkSettings.JOB_CONSTRUCTION).is_empty()
+	# Identity assignments persist after death. They are not available staff.
+	var living := _living_ids()
+	var no_haulers := not living.is_empty()
+	var no_builders := not living.is_empty()
+	for id: String in living:
+		no_haulers = no_haulers and not work_settings.is_enabled(id, WorkSettings.JOB_HAULING)
+		no_builders = no_builders and not work_settings.is_enabled(id, WorkSettings.JOB_CONSTRUCTION)
+		if not no_haulers and not no_builders:
+			break
 	for site_v in sites:
 		var site: String = str(site_v)
 		var type_id: String = str((colony.call("get_building", site) as Dictionary).get("type", ""))
