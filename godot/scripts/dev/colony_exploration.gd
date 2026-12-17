@@ -5713,6 +5713,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if _painted_item_types(tile).size() > 0 and has_ground_items(tile):
 		if actor_id == "":
 			notes.append("no colonist selected")
+		elif _pickup_claimed_by_other(tile, actor_id):
+			notes.append("target already ordered by another colonist")
 		elif not _can_reach_pickup(tile):
 			notes.append("no route to the target")
 		else:
@@ -5878,6 +5880,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "research":
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
+		elif str(action.get("id", "")) == "pickup":
+			_context_target["offered_pickup_actor"] = str(hit.get("actor_id", ""))
 		elif str(action.get("id", "")) == "store_carried_food":
 			_context_target["offered_pantry_deposit"] = action.duplicate()
 		elif str(action.get("id", "")) == "deliver_blueprint":
@@ -5949,6 +5953,16 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "pickup":
+		var offered_actor := str(_context_target.get("offered_pickup_actor", ""))
+		var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+		_context_target = {}
+		var result := {"ok": false, "error": "Pickup order changed. Open the menu again."}
+		if not offered_actor.is_empty() and offered_actor == selected_colonist_id():
+			result = command_selected_pickup(tile)
+		if not bool(result.get("ok", false)):
+			show_toast(PlayerTextScript.feedback(str(result.get("error", ""))))
+		return result
 	if action_id == "store_carried_food":
 		var order: Dictionary = _context_target.get("offered_pantry_deposit", {})
 		_context_target = {}
@@ -6017,10 +6031,6 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = command_selected_mine(chosen.get("tile", Vector2i.ZERO))
 			if not ok:
 				error = "There is no route to that target"
-		"pickup":
-			var result: Dictionary = command_selected_pickup(chosen.get("tile", Vector2i.ZERO))
-			ok = bool(result.get("ok", false))
-			error = str(result.get("error", ""))
 		"deliver_blueprint":
 			var offered: Dictionary = _context_target.get("offered_blueprint_delivery", {})
 			var result := {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
@@ -8469,6 +8479,14 @@ func _apply_manual_pantry_deposit(actor: Node) -> void:
 	_release_manual(id)
 
 
+func _pickup_claimed_by_other(tile: Vector2i, id: String) -> bool:
+	if scheduler == null:
+		return false
+	var key := "pickup:%d,%d" % [tile.x, tile.y]
+	var owner := str(scheduler.call("owner_of", key))
+	return not owner.is_empty() and owner != id and _manual_claims.has(owner)
+
+
 func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
 	if _selected == null:
 		return {"ok": false, "error": "no colonist selected"}
@@ -8476,6 +8494,8 @@ func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
 		return {"ok": false, "error": "no visible ground items on this tile"}
 	var colonist: Object = _selected as Object
 	var colonist_id: String = str(colonist.get("stable_id"))
+	if _pickup_claimed_by_other(world_tile, colonist_id):
+		return {"ok": false, "error": "target already ordered by another colonist"}
 	var from_tile: Vector2i = colonist.call("world_tile")
 	# Standing on the stack is the natural target; a stack on an unwalkable cell
 	# (mined ore leaves its output on the ore tile) is reached from next to it.
