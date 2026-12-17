@@ -777,6 +777,7 @@ func _refresh_management_controls() -> void:
 			button.focus_mode = Control.FOCUS_NONE
 			button.mouse_filter = Control.MOUSE_FILTER_STOP
 			button.pressed.connect(_on_colonist_strip_button_pressed.bind(button))
+			button.gui_input.connect(_on_colonist_strip_button_input.bind(button))
 			_colonist_strip_buttons[colonist_id] = button
 			_colonist_strip_rows.add_child(button)
 		var display_row: Dictionary = row.duplicate(true)
@@ -789,6 +790,8 @@ func _refresh_management_controls() -> void:
 		if button.text != button_text:
 			button.text = button_text
 		button.tooltip_text = "%s — %s" % [colonist_id, activity]
+		if str(row.get("state", "")) != "dead":
+			button.tooltip_text += "\n" + tr("Double-click: focus colonist")
 		button.set_meta("colonist_id", colonist_id)
 		button.set_meta("colonist_index", int(row.get("index", -1)))
 		var should_be_pressed: bool = colonist_id == selected_id
@@ -837,9 +840,26 @@ func _on_colonist_strip_button_pressed(button: Button) -> void:
 	if colonist_index < 0:
 		refresh_now()
 		return
-	# This is selection only. Camera focus remains the separate one-shot F action.
+	# A second button release on the same sole selection must not issue
+	# another select action; a regular click on a selected member still reduces a group.
+	var selected: Array = _controller.call("selected_colonist_ids")
+	if selected == [colonist_id] and str(_controller.call("selected_colonist_id")) == colonist_id:
+		return
 	_controller.call("select_colonist", colonist_index)
 	refresh_now()
+
+
+func _on_colonist_strip_button_input(event: InputEvent, button: Button) -> void:
+	if _controller == null or not is_instance_valid(button) or button.disabled or not button.is_visible_in_tree():
+		return
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT \
+			or not event.pressed or not event.double_click:
+		return
+	var id: String = str(button.get_meta("colonist_id", ""))
+	# Only focus the same living, sole selection made by the first click.
+	# A stale second click cannot focus somebody selected in the meantime.
+	if str(_controller.call("selected_colonist_id")) == id and _controller.call("selected_colonist_ids") == [id]:
+		_controller.call("focus_selected")
 
 
 func management_button_rect(which: String) -> Rect2:
@@ -972,6 +992,18 @@ func _input(event: InputEvent) -> void:
 		# Joypad, actions and any other event type are not menu commands.
 		get_viewport().set_input_as_handled()
 		return
+	# The building-placement controller owns the first right click. Once
+	# it has returned to the Architect menu, right click backs out like Esc
+	# before the GUI or world can interpret this same press as another action.
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
+			and not (_guide_open or _help_open or _roster_open or _renaming or world_map_open()) \
+			and _controller != null and _controller.has_method("architect_status") \
+			and _controller.has_method("consume_architect_escape"):
+		var architect_status: Dictionary = _controller.call("architect_status")
+		if architect_status.get("state") == "menu" and bool(_controller.call("consume_architect_escape")):
+			refresh_now()
+			get_viewport().set_input_as_handled()
+			return
 	if not (event is InputEventKey):
 		return
 	var kb: InputEventKey = event as InputEventKey
