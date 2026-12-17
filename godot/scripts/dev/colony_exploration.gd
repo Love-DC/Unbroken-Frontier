@@ -4949,16 +4949,17 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				notes.append("No research is available right now")
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_storage_building", building_id)):
-			if bool(colony.call("is_complete", building_id)) \
-					and int(colony.call("storage_total", building_id)) > 0:
-				actions.append({"id": "retrieve", "label": "Retrieve 1 item",
-					"building_id": building_id})
-			elif actor_id == "":
+			if actor_id == "":
 				notes.append("no colonist selected")
 			elif not is_building_complete(building_id):
 				notes.append("That storage is not finished yet")
-			else:
+			elif int(colony.call("storage_total", building_id)) <= 0:
 				notes.append("That storage is empty")
+			elif not (colony.call("cargo_of", actor_id) as Dictionary).is_empty():
+				notes.append("Drop carried items before retrieving more")
+			else:
+				actions.append({"id": "retrieve", "label": "Retrieve 1 item",
+					"building_id": building_id})
 		# A new batch replaces the old target, retaining work already done. Labels are
 		# translation keys, so a localized build reads them from the CSV.
 		if building_id != "" and colony != null \
