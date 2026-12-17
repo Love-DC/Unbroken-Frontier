@@ -4565,7 +4565,7 @@ func inspect_target() -> Dictionary:
 				return {}
 			target["type"] = str(record.get("type", ""))
 			target["state"] = str(record.get("state", ""))
-			target["status"] = "complete" if str(record.get("state", "")) == "complete" else "building"
+			target["status"] = building_construction_status(id)
 			target["bill"] = colony.call("build_materials", id)
 			target["delivered"] = colony.call("delivered_of", id)
 			target["construction"] = float(colony.call("construction_fraction", id))
