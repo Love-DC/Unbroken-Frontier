@@ -1,13 +1,14 @@
 from contextlib import redirect_stdout
 from io import StringIO
 import json
+import os
 import stat
 import struct
 
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase
+from unittest import TestCase, skipUnless
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
@@ -177,3 +178,95 @@ class PreviewTest(TestCase):
         self.fields["PLAYTEST.txt"] = self.fields["PLAYTEST.txt"].replace(SOURCE.encode(), b"b" * 40)
         with self.assertRaisesRegex(ValueError, "source commit"):
             release(self.archive, SOURCE, 42, self.write_fixture(), inventory=True)
+
+
+    @skipUnless(os.environ.get("UF_TEST_MIRA_CONTRACT") == "1",
+                "requires the explicitly selected local MIRA checkout")
+    def test_private_inventory_to_independent_mira_test_approval(self):
+        # No checkout/download is performed here. On a machine with MIRA's
+        # existing Python dependencies, use the reviewed public commit:
+        # c64a49045c665530590c926f8b5bc699b62ac2ae
+        # UF_TEST_MIRA_CONTRACT=1 PYTHONPATH="<that MIRA checkout>" python \
+        #   -m unittest discover -s tools -p test_mira_windows_preview.py -v
+        from platform_core.local_windows_approval import read_local_windows_approval
+        from platform_core.version_store import CachedRelease, VersionStore, _verify
+        from platform_core.windows_game_install import _cached_entry_digest
+
+        sidecar = "native/module.dll"
+        self.fields[sidecar] = b"mock native sidecar bytes"
+        self.fields["native/"] = b""
+        self.prepare()
+        manifest = json.loads((self.output / MANIFEST).read_text())
+        staged = self.output / manifest["artifacts"][0]["target"]
+        inventory = release(staged, SOURCE, 42, sha256(self.archive.read_bytes()).hexdigest(),
+                            inventory=True)
+        approval_file = (self.root / "fixture-approval.json").resolve()
+
+        def read_record(document):
+            raw = json.dumps(document).encode()
+            approval_file.write_bytes(raw)
+            # Fixture only: model the caller's separately supplied document
+            # pin; never use catalogue or inventory bytes to approve a package.
+            return read_local_windows_approval(approval_file, expected_sha256=sha256(raw).hexdigest())
+
+        self.assertIs(inventory["approved"], False)
+        with self.assertRaises(ValueError):
+            read_record(inventory)
+
+        # The synthetic author already knows the package bytes and contents.
+        # Deliberately do not fill this document by projecting the inventory.
+        record = {
+            "schema": 1, "scope": "mira-local-windows-test",
+            "app_id": "unbroken-frontier", "channel": "preview",
+            "platform": "windows", "arch": "x86_64",
+            "publisher_sha256": "2" * 64,  # inert, never passed to Authenticode
+            "entrypoint": "UnbrokenFrontier.exe",
+            "versions": [{
+                "sequence": 42, "sha256": sha256(self.archive.read_bytes()).hexdigest(),
+                "sidecars": {name: sha256(self.fields[name]).hexdigest() for name in
+                             ("UnbrokenFrontier.pck", "PLAYTEST.txt", sidecar)},
+            }],
+        }
+        store = VersionStore(self.root / "fixture-version-store", "unbroken-frontier", "preview")
+        approval = read_record(record)
+        with self.assertRaisesRegex(ValueError, "does not belong"):
+            approval.version_options(
+                VersionStore(self.root / "other-store", "unbroken-frontier", "stable"), sequence=42)
+        options = approval.version_options(store, sequence=42)
+        self.assertEqual((inventory["app_id"], inventory["channel"]),
+                         (approval.app_id, approval.channel))
+        for left, right in (("sequence", "approved_sequence"), ("sha256", "approved_sha256"),
+                            ("entrypoint", "entrypoint"), ("sidecars", "sidecars"),
+                            ("platform", "platform"), ("arch", "arch")):
+            self.assertEqual(inventory[left], options[right], left)
+
+        cache_record = CachedRelease(SOURCE, 42, "zip", options["approved_sha256"],
+                                     staged.stat().st_size)
+        _verify(staged, cache_record)
+        self.assertEqual(_cached_entry_digest(staged, options["entrypoint"], options["sidecars"]),
+                         inventory["entrypoint_sha256"])
+
+        for missing in options["sidecars"]:
+            with self.subTest(missing=missing):
+                omitted = dict(options["sidecars"])
+                omitted.pop(missing)
+                with self.assertRaisesRegex(ValueError, "cached files differ"):
+                    _cached_entry_digest(staged, options["entrypoint"], omitted)
+                with self.assertRaisesRegex(ValueError, "cached Windows sidecar"):
+                    _cached_entry_digest(staged, options["entrypoint"], dict(
+                        options["sidecars"], **{missing: "0" * 64}))
+
+        # Re-seal the same sized fixture, changing only one byte beyond the
+        # inspected PE identity header. No EXE is signed or ever extracted/run.
+        entry = options["entrypoint"]
+        self.fields[entry] = self.fields[entry][:2] + b"\x01" + self.fields[entry][3:]
+        new_digest = self.write_fixture()
+        self.assertEqual(self.archive.stat().st_size, cache_record.size)
+        with self.assertRaisesRegex(ValueError, "trusted build record"):
+            release(self.archive, SOURCE, 42, options["approved_sha256"], inventory=True)
+        changed = release(self.archive, SOURCE, 42, new_digest, inventory=True)
+        self.assertEqual(changed["sidecars"], inventory["sidecars"])
+        self.assertNotEqual(changed["entrypoint_sha256"], inventory["entrypoint_sha256"])
+        with self.assertRaises(ValueError):
+            _verify(self.archive, cache_record)
+        self.assertFalse(store.pointer.exists())
