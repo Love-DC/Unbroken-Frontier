@@ -5349,6 +5349,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					actions.append({"id": "retrieve",
 						"label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(item),
 						"building_id": building_id, "retrieve_item": item})
+					var plank := ItemTypesScript.ID_WOOD_PLANK
+					if item == ItemTypesScript.ID_WOOD_LOG and _is_builtin_wood_storage(building) \
+							and int(colony.call("storage_total", building_id, plank)) > 0:
+						actions.append({"id": "retrieve_plank",
+							"label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(plank),
+							"building_id": building_id, "retrieve_item": plank})
 		# A new batch replaces the old target, retaining work already done. Labels are
 		# translation keys, so a localized build reads them from the CSV.
 		if building_id != "" and colony != null \
@@ -5431,6 +5437,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) == "retrieve_plank":
+			_context_target["offered_retrieve_plank_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("pantry_"):
 			_context_target["offered_pantry"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
@@ -5474,6 +5482,14 @@ func _right_click_at_screen(screen_pos: Vector2) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "retrieve_plank":
+		return _execute_wood_plank_retrieval()
+	if action_id == "retrieve":
+		var storage := str(_context_target.get("offered_retrieve_building", ""))
+		if not storage.is_empty() and (colony == null \
+				or not _building_visible(colony.call("get_building", storage) as Dictionary)):
+			_context_target = {}
+			return {"ok": false, "error": "Not currently visible"}
 	var production_click := action_id.begins_with("production_")
 	var offered_building := str(_context_target.get("offered_production_building", ""))
 	# The open menu stores a snapshot. Recheck the original workshop before
@@ -5538,7 +5554,7 @@ func execute_context_action(action_id: String) -> Dictionary:
 					or building_id != str(_context_target.get("offered_retrieve_building", "")):
 				error = tr("Storage contents changed. Open the menu again.")
 			else:
-				var result: Dictionary = command_retrieve_from_storage(building_id, RETRIEVE_UNITS)
+				var result: Dictionary = command_retrieve_from_storage(building_id, RETRIEVE_UNITS, item)
 				ok = bool(result.get("ok", false))
 				error = str(result.get("error", ""))
 		"research":
@@ -7693,6 +7709,28 @@ func command_selected_drop() -> Dictionary:
 
 
 ## The named menu option and the command use the same existing stock order.
+func _is_builtin_wood_storage(record: Dictionary) -> bool:
+	return record.get("type", "") in [BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE]
+
+
+## A menu may outlive its original stock or the selected colonist. Its
+## alternate is always the same item even if wood has since run out.
+func _execute_wood_plank_retrieval() -> Dictionary:
+	var building_id := str(_context_target.get("offered_retrieve_plank_building", ""))
+	var actor_id := str(_context_target.get("actor_id", ""))
+	_context_target = {}
+	if colony == null or building_id.is_empty() or actor_id.is_empty() or actor_id != selected_colonist_id():
+		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if not _is_builtin_wood_storage(record) or not _building_visible(record):
+		return {"ok": false, "error": "Not currently visible"}
+	var plank := ItemTypesScript.ID_WOOD_PLANK
+	if int(colony.call("storage_total", building_id, plank)) < RETRIEVE_UNITS:
+		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
+	var result := command_retrieve_from_storage(building_id, RETRIEVE_UNITS, plank)
+	return {"ok": bool(result.get("ok", false)), "error": str(result.get("error", ""))}
+
+
 func _first_retrievable_item(building_id: String) -> String:
 	for candidate_v in (colony.call("storage_accepted_items", building_id) as Array):
 		var candidate := str(candidate_v)
@@ -7705,7 +7743,7 @@ func _first_retrievable_item(building_id: String) -> String:
 ## storage building, takes one accepted unit into its existing cargo ledger,
 ## then walks to a legal ground tile and drops it. No stock is moved by this
 ## command itself: only the two work-cycle commits below change ownership.
-func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UNITS) -> Dictionary:
+func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UNITS, exact_item: String = "") -> Dictionary:
 	if _selected == null:
 		return {"ok": false, "error": "no colonist selected"}
 	if colony == null:
@@ -7722,7 +7760,7 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 	var colonist_id: String = str(colonist.get("stable_id"))
 	if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
 		return {"ok": false, "error": "colonist is already carrying items"}
-	var item := _first_retrievable_item(building_id)
+	var item := _first_retrievable_item(building_id) if exact_item.is_empty() else exact_item
 	if item.is_empty():
 		return {"ok": false, "error": "storage has no accepted items"}
 	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, count)
