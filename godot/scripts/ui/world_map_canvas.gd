@@ -1,6 +1,7 @@
 extends Control
 ## Independent exploration-map canvas. The HUD owns opening, closing and world
-## input isolation. This canvas can only read ExplorationState memory.
+## input isolation. Terrain reads exploration memory only. The optional live
+## overlay receives positions already filtered by the current world.
 const Memory = preload("res://scripts/world/exploration_state.gd")
 const PlantTypes = preload("res://scripts/world/plant_types.gd")
 const LEVELS: Array[int] = [64, 128, 256]
@@ -11,6 +12,7 @@ const TERRAIN: Array[Color] = [
 const CORRUPTION := Color("#a052aa")
 const IRON := Color("#e3b5a1")
 const COPPER := Color("#e5a345")
+const THREAT := Color("#ff5361")
 signal jump_requested(tile: Vector2i)
 
 var _memory: Object = null
@@ -26,6 +28,8 @@ var _drag_fraction := Vector2.ZERO
 var _hover_point: Variant = null
 var _markers: Array[Vector2i] = []
 var _camera_tile := Vector2i.ZERO
+var _live_threat_provider: Callable
+var _previous_visible_threats: Array[Vector2i] = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -34,7 +38,9 @@ func _ready() -> void:
 	clip_contents = true
 	mouse_exited.connect(func() -> void: _hover_point = null)
 
-func bind_memory(memory: Object, center: Vector2i) -> void:
+func bind_memory(memory: Object, center: Vector2i, live_threat_provider: Callable = Callable()) -> void:
+	_live_threat_provider = live_threat_provider
+	_previous_visible_threats.clear()
 	_hover_point = null
 	_memory = memory
 	_center = center
@@ -50,6 +56,8 @@ func unbind_memory() -> void:
 	_image = null
 	_texture = null
 	_markers.clear()
+	_previous_visible_threats.clear()
+	_live_threat_provider = Callable()
 	_dragging = false
 	queue_redraw()
 
@@ -136,6 +144,10 @@ func step_render(budget: int = PIXELS_PER_FRAME) -> int:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _memory == null:
 		return
+	var visible := _live_threat_tiles()
+	if visible != _previous_visible_threats:
+		_previous_visible_threats = visible
+		queue_redraw()
 	if step_render() > 0:
 		return
 	_elapsed += delta
@@ -217,16 +229,43 @@ func _draw() -> void:
 	if _texture == null:
 		return
 	draw_texture_rect(_texture, rect, false)
+	# Never draw the comparison cache: re-read the live view, including
+	# visibility changes or a world switch since the last process tick.
+	for tile in _live_threat_tiles():
+		_draw_threat_diamond(tile)
+	# The existing location markers stay on top when overlays overlap.
 	_draw_marker(Vector2i.ZERO, Color("#f2d891"), 4.0)
 	_draw_marker(_camera_tile, Color.WHITE, 3.0)
 	for tile in _markers:
 		_draw_marker(tile, Color("#77dcf4"), 3.0)
 
+
+func _live_threat_tiles() -> Array[Vector2i]:
+	if _memory == null or not _live_threat_provider.is_valid():
+		return []
+	return _live_threat_provider.call()
+
+
+func _draw_threat_diamond(tile: Vector2i) -> void:
+	if not bounds().has_point(tile):
+		return
+	var point := _marker_center(tile)
+	var diamond := PackedVector2Array([
+		point + Vector2(0.0, -6.0), point + Vector2(6.0, 0.0),
+		point + Vector2(0.0, 6.0), point + Vector2(-6.0, 0.0), point + Vector2(0.0, -6.0)])
+	draw_polyline(diamond, Color.BLACK, 3.5, true)
+	draw_polyline(diamond, THREAT, 1.8, true)
+
+
+func _marker_center(tile: Vector2i) -> Vector2:
+	var rect := map_rect()
+	return rect.position + (Vector2(tile - _origin) + Vector2(0.5, 0.5)) * rect.size / float(span())
+
+
 func _draw_marker(tile: Vector2i, color: Color, radius: float) -> void:
 	if not bounds().has_point(tile):
 		return
-	var rect: Rect2 = map_rect()
-	var point: Vector2 = rect.position + (Vector2(tile - _origin) + Vector2(0.5, 0.5)) * rect.size / float(span())
+	var point := _marker_center(tile)
 	draw_circle(point, radius + 1.0, Color.BLACK)
 	draw_circle(point, radius, color)
 
