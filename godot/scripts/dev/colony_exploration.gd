@@ -837,6 +837,7 @@ func _step_actor_location_restore() -> void:
 				actor.global_position = ExplorationScript.tile_center_world(state.tiles[id])
 		_cancel_actor_location_restore()
 		_sync_simulation_pins()
+		show_toast(tr("Loaded"))
 		return
 	# The target still owns its saved locations. Unavailable terrain is not an
 	# invalid coordinate and must not turn another slot's live actors into a
@@ -6190,7 +6191,8 @@ func player_save() -> Dictionary:
 func player_load() -> Dictionary:
 	var result: Dictionary = load_slot(_session_slot)
 	if bool(result.get("ok", false)):
-		show_toast(tr("Loaded"))
+		if _actor_location_plan == null:
+			show_toast(tr("Loaded"))
 	else:
 		show_toast(tr("Could not load: %s") % str(result.get("error", "")))
 	return result
@@ -6202,6 +6204,8 @@ func show_toast(text: String, seconds: float = 2.5) -> void:
 
 
 func toast_text() -> String:
+	if _actor_location_plan != null:
+		return tr("Restoring colonist positions...")
 	if _actor_location_restore_failed:
 		return tr("Locations unavailable. Reload (%s) or return to the menu.") \
 			% PlayerTextScript._shortcut(&"load_world", "F9")
