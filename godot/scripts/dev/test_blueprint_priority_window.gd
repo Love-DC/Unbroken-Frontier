@@ -4,6 +4,7 @@ extends SceneTree
 ## Normal mouse/UI entry, physical deliveries, and real stove construction.
 const ArchitectInput = preload("res://scripts/dev/architect_input.gd")
 const Memory = preload("res://scripts/world/exploration_state.gd")
+const BuildingTypes = preload("res://scripts/world/building_types.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const SAVE := "user://saves/default/world.json"
 const STOVE := "wood_cookstove"
@@ -107,6 +108,9 @@ func _cook(world: Node) -> void:
 		buildings[type_id] = id
 		origins[type_id] = origin
 		await _key(KEY_B)
+	# Hold the freshly placed stove in sight while inspecting the unsupplied
+	# order. Resume only when ready to watch workers deliver real materials.
+	world.call("set_simulation_paused", true)
 	await _capture("blueprints")
 	if not await _prioritize_stove(world, actor, origins[STOVE], buildings[STOVE]):
 		return
@@ -200,25 +204,34 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 	var rows: Array = hud.call("context_menu_actions")
 	var before := FileAccess.get_sha256(SAVE) if FileAccess.file_exists(SAVE) else ""
 	var right_click := world.call("world_hit_at_screen", _point(origin)) as Dictionary
-	var context := world.call("context_actions_for_target", right_click) as Dictionary
-	if not _check(rows.any(func(row): return row.get("id") == "demolish")
+	var notes: Array = hud.call("context_menu_notes")
+	if not _check(str(right_click.get("id", "")) == stove and rows.any(func(row): return row.get("id") == "demolish")
 			and not rows.any(func(row): return row.get("id") == "prioritize_build")
-			and (context.notes as Array).has(tr("Deliver all materials before prioritizing construction")),
-			"unsupplied blueprint refuses order and explains delivery"):
+			and notes.has(tr("Deliver all materials before prioritizing construction")),
+			"unsupplied blueprint refuses order and explains delivery",
+			str({"hit": right_click, "rows": rows, "notes": notes})):
 		return false
 	await _key(KEY_ESCAPE)
+	world.call("set_simulation_paused", false)
 	if not _check(await _wait(func(): return world.call("is_building_supplied", stove), 135),
 			"natural material deliveries satisfy the build order"):
 		return false
+	world.call("set_simulation_paused", true)
 	await _center(world, origin)
-	await _click(_point(origin), MOUSE_BUTTON_RIGHT)
+	var target := _stove_point(world, origin, stove)
+	if not _check(target != Vector2.INF, "visible stove footprint hit from the current camera",
+			str(world.call("world_hit_at_screen", _point(origin)))):
+		return false
+	await _click(target, MOUSE_BUTTON_RIGHT)
 	rows = hud.call("context_menu_actions")
 	var action := -1
 	for i in rows.size():
 		if rows[i].get("id") == "prioritize_build":
 			action = i
 			break
-	if not _check(action >= 0, "mouse menu offers prioritize on actual supplied stove", str(rows)):
+	if not _check(action >= 0, "mouse menu offers prioritize on actual supplied stove",
+			str({"rows": rows, "notes": hud.call("context_menu_notes"),
+				"hit": world.call("world_hit_at_screen", target)})):
 		return false
 	await _click((hud.call("context_menu_row_rect", action) as Rect2).get_center())
 	if not _check(str(actor.get("work_source")) == "manual"
@@ -226,6 +239,7 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 			and world.call("work_claims").get("build:" + stove) == actor_id,
 			"manual builder holds the existing site claim", str(world.call("work_claims"))):
 		return false
+	world.call("set_simulation_paused", false)
 	if not _check(await _wait(func(): return world.call("is_building_complete", stove), 35),
 			"selected builder completes the actual stove"):
 		return false
@@ -233,6 +247,18 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 			and int(world.call("work_priority_of", actor_id, "construction")) == priority
 			and (FileAccess.get_sha256(SAVE) if FileAccess.file_exists(SAVE) else "") == before,
 			"completion releases exactly the site claim; priorities/save untouched")
+
+
+## A worker can stand over one edge of a building; click an actually visible
+## portion of the two-tile stove rather than treating the origin as its button.
+func _stove_point(world: Node, origin: Vector2i, stove: String) -> Vector2:
+	for tile: Vector2i in BuildingTypes.footprint_cells(STOVE, origin):
+		for delta: Vector2 in [Vector2.ZERO, Vector2(-4, 0), Vector2(4, 0)]:
+			var screen := root.get_canvas_transform() * (Memory.tile_center_world(tile) + delta)
+			var hit: Dictionary = world.call("world_hit_at_screen", screen)
+			if str(hit.get("id", "")) == stove and bool(hit.get("visible", false)):
+				return screen
+	return Vector2.INF
 
 
 func _pick_origin(colony: Object, type_id: String, center: Vector2i) -> Vector2i:
