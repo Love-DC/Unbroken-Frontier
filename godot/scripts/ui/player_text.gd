@@ -308,6 +308,10 @@ static func reason_label(reason: String) -> String:
 		return _t("Tree felled")
 	if text.contains("berry eaten") or text.contains("ate berries"):
 		return _t("ate berries")
+	if text == "drill output blocked":
+		return _t("Last drill output was blocked. Clear a tile beside the drill.")
+	if text == "drill no discovered ore":
+		return _t("No discovered ore remains in range. Scan or relocate the drill.")
 	if text == "stored food out of sight":
 		return _t("Stored food is out of sight. Scout toward a pantry.")
 	if text.contains("emergency foraging off"):

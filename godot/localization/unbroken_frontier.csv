@@ -398,6 +398,7 @@ Discovered ore in range. Power and operate the drill.,Discovered ore in range. P
 Next ore: %s,Next ore: %s,下一种开采矿石：%s,下一種開採礦石：%s,Prochain minerai : %s
 Next ore: %s. Power and operate the drill.,Next ore: %s. Power and operate the drill.,下一种开采矿石：%s。请接通电源并操作深钻机。,下一種開採礦石：%s。請接通電源並操作深鑽機。,Prochain minerai : %s. Alimentez et utilisez la foreuse.
 No discovered ore remains in range. Scan or relocate the drill.,No discovered ore remains in range. Scan or relocate the drill.,范围内已无可开采的已知矿石。请扫描新矿床，或把深钻机搬到其他矿床附近。,範圍內已無可開採的已知礦石。請掃描新礦床，或把深鑽機搬到其他礦床附近。,Aucun minerai découvert ne reste à portée. Relancez la prospection ou déplacez la foreuse.
+Last drill output was blocked. Clear a tile beside the drill.,Last drill output was blocked. Clear a tile beside the drill.,上次出料受阻。请清空深钻机旁的一格。,上次出料受阻。請清空深鑽機旁的一格。,Dernière sortie bloquée. Libérez une case près de la foreuse.
 "A colonist died of starvation","A colonist died of starvation","一名殖民者因饥饿死亡","一名殖民者因飢餓死亡","Un colon est mort de faim"
 "Rally all","Rally all","全员集结","全員集結","Rassembler tous"
 "Hold position","Hold position","守点","守點","Tenir la position"

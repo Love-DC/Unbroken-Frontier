@@ -5768,10 +5768,20 @@ func _apply_industrial_cycle(worker: Node, tile: Vector2i) -> void:
 			_underground_view.queue_redraw()
 			show_toast(tr("Underground deposit discovered at (%d, %d)") % [int(cell["x"]), int(cell["y"])])
 		return
-	var result: Dictionary = colony.call("extract_underground", id, Callable(self, "_write_drill_output").bind(id))
+	# The ledger calls the writer only for a discovered, nonempty target.
+	# Capture that boundary rather than searching again or guessing why a tile failed.
+	var output_attempt := {"started": false}
+	var write_output := func(item: String, count: int) -> bool:
+		output_attempt["started"] = true
+		return _write_drill_output(item, count, id)
+	var result: Dictionary = colony.call("extract_underground", id, write_output)
+	var worker_id: String = str(worker.get("stable_id"))
 	if result.is_empty():
-		_note(str(worker.get("stable_id")), "No discovered ore in range or output blocked")
+		_note(worker_id, "drill output blocked" if output_attempt["started"] else "drill no discovered ore")
 	else:
+		if str(_work_notes.get(worker_id, "")) in ["drill output blocked", "drill no discovered ore"]:
+			_note(worker_id, "")
+			worker.set("auto_note", "")
 		_underground_view.queue_redraw()
 
 
