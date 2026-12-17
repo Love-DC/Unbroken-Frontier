@@ -4745,6 +4745,12 @@ func inspect_target() -> Dictionary:
 				if _view != null and _view.has_method("rendered_atlas"):
 					target["terrain_kind"] = str(_view.call("atlas_kind",
 						int(_view.call("rendered_atlas", tile))))
+	# Only supplement the live surface inspection. A marked but fogged deposit
+	# has no live reserves exposed through this path.
+	if visible_now and colony != null and kind not in ["colonist", "monster"]:
+		var underground: Dictionary = colony.call("discovered_underground_at", tile)
+		if not underground.is_empty():
+			target["underground"] = underground
 	# Animal detail supplements a selected cell; it never changes the hit kind
 	# used by commands or follows an animal as it leaves the observed tile.
 	if visible_now and kind != "colonist" and kind != "monster":

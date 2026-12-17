@@ -385,6 +385,7 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Scanning underground","Scanning underground","地下扫描中","地下掃描中","Scan souterrain"
 "Deep drilling","Deep drilling","深钻开采中","深鑽開採中","Forage profond"
 "Underground deposit discovered at (%d, %d)","Underground deposit discovered at (%d, %d)","发现地下矿床（%d, %d）","發現地下礦床（%d, %d）","Gisement découvert à (%d, %d)"
+Underground deposit: %s (%d left in this tile),Underground deposit: %s (%d left in this tile),地下矿床：%s（本格剩余 %d）,地下礦床：%s（本格剩餘 %d）,Gisement souterrain : %s (%d restants sur cette case)
 No deposits discovered. Operate a scanner first.,No deposits discovered. Operate a scanner first.,尚未发现矿床。请先操作扫描器。,尚未發現礦床。請先操作掃描器。,Aucun gisement découvert. Utilisez d’abord un scanner.
 No discovered ore in range. Try a deposit with ore left.,No discovered ore in range. Try a deposit with ore left.,范围内没有已发现的可开采矿石。请选择还有储量的矿床。,範圍內沒有已發現的可開採礦石。請選擇仍有儲量的礦床。,Aucun minerai découvert à portée. Essayez un gisement non épuisé.
 Discovered ore in range. Power and operate the drill.,Discovered ore in range. Power and operate the drill.,范围内有已发现的可开采矿石。请接通电源并操作深钻机。,範圍內有已發現的可開採礦石。請接通電源並操作深鑽機。,Minerai découvert à portée. Alimentez et utilisez la foreuse.
