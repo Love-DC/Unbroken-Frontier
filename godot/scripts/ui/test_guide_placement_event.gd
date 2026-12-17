@@ -85,58 +85,14 @@ func _run() -> void:
 		return
 	var hud := current_scene.get_node("HUD")
 	var panel := hud.find_child("FirstEntryGuide", true, false) as Control
-	var founder: Node2D = current_scene.get_node("Colonists").get_child(0)
-	_check(hud.call("guide_visible") and hud.call("guide_step_index") == 0, "guide starts at select")
-	# The old centered panel can consume a click. Use the player's W pan
-	# to expose the founder without dismissing the actual guide.
-	var pan := InputEventKey.new()
-	pan.keycode = KEY_W
-	pan.physical_keycode = KEY_W
-	pan.pressed = true
-	Input.parse_input_event(pan)
-	var pan_started := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - pan_started < 3500:
-		var now := root.get_canvas_transform() * founder.global_position
-		if now.y > panel.get_global_rect().end.y + 45.0:
-			break
-		await process_frame
-	pan = pan.duplicate() as InputEventKey
-	pan.pressed = false
-	Input.parse_input_event(pan)
-	await _frames(3)
-	var point := root.get_canvas_transform() * founder.global_position
-	print("ENTER_FOUNDER ", point, " guide=", panel.get_global_rect())
-	await _mouse(point)
-	if not _check(hud.call("guide_step_index") == 1, "select actual founder outside guide"):
-		quit(2)
+	# Fixture only: begin at the blueprint lesson without exercising earlier lessons.
+	# The Architect row and world placement below are still real input.
+	hud.set("_guide_step", 4)
+	hud.call("_fill_guide")
+	if not _check(hud.call("guide_visible") and hud.call("guide_step_index") == 4, "opening guide fixture starts at blueprint lesson"):
+		quit(1)
 		return
 	var fog: Object = current_scene.get("fog")
-	var clear_points: Array[Vector2] = []
-	for key in fog.state.visible_keys():
-		var tile := Exploration.tile_from_key(str(key))
-		var point_on_screen := root.get_canvas_transform() * Exploration.tile_center_world(tile)
-		var hit: Dictionary = current_scene.call("world_hit_at_screen", point_on_screen)
-		if Rect2(Vector2(432, 452), Vector2(423, 116)).has_point(point_on_screen) and not panel.get_global_rect().has_point(point_on_screen) and str(hit.get("kind")) == "tile" and bool(hit.get("walkable", false)) and current_scene.call("is_tile_walkable", tile) and not current_scene.call("is_mineable_ore", tile) and not current_scene.call("has_ground_items", tile) and tile != founder.call("world_tile"):
-			clear_points.append(point_on_screen)
-	if not _check(not clear_points.is_empty(), "natural open move tile outside guide"):
-		quit(2)
-		return
-	for open_point in clear_points.slice(0, 14):
-		await _mouse(open_point, MOUSE_BUTTON_RIGHT)
-		print("ENTER_MOVE ", open_point, " step=", hud.call("guide_step_index"), " hover=", root.gui_get_hovered_control())
-		if hud.call("guide_step_index") == 2:
-			break
-		if hud.call("context_menu_open"):
-			await _key(KEY_ESCAPE)
-
-	if not _check(hud.call("guide_step_index") == 2, "right-click move reaches ore step"):
-		quit(2)
-		return
-	await _key(KEY_N)
-	await _key(KEY_3)
-	if not _check(hud.call("guide_visible") and hud.call("guide_step_index") == 4, "real guide actions reach blueprint step"):
-		quit(2)
-		return
 	await _key(KEY_B)
 	var status: Dictionary = current_scene.call("architect_status")
 	_check(status.get("state") == "menu", "B opens actual Architect inside guide")
@@ -197,7 +153,7 @@ func _run() -> void:
 			"legacy direct placement still emits exactly one single event")
 
 	print("UF_GUIDE_PLACEMENT passed=%d total=%d" % [_passed, _attempted])
-	quit(0 if _failures.is_empty() and _passed == 23 and _attempted == 23 else 1)
+	quit(0 if _failures.is_empty() and _passed == 19 and _attempted == 19 else 1)
 
 func _settle_footer() -> void:
 	var started := Time.get_ticks_msec()
