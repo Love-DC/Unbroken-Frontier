@@ -1630,7 +1630,7 @@ func _sow_key(tile: Vector2i) -> String:
 
 func _farm_candidates(ids: Array) -> Array:
 	var out: Array = []
-	if work_settings.farm_marks.is_empty():
+	if work_settings.sowing_paused or work_settings.farm_marks.is_empty():
 		return out
 	var carriers: Array = []
 	for id_v in ids:
@@ -1691,6 +1691,27 @@ func mark_berry_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 		work_settings.modified = true
 		_berry_overlay.queue_redraw()
 	return changed
+
+
+## A colony-wide policy, not a crop or harvest order. Stop only automatic
+## sowing claims; a seed already in cargo stays with its owner as edible food.
+func set_sowing_paused(paused: bool) -> void:
+	if work_settings == null or _load_failed or work_settings.sowing_paused == paused:
+		return
+	work_settings.sowing_paused = paused
+	work_settings.modified = true
+	if not paused:
+		return
+	for id: String in _auto_assignments.keys():
+		var assignment: Dictionary = _auto_assignments[id]
+		var key := str(assignment.get("key", ""))
+		if not key.begins_with("sow:"):
+			continue
+		var actor: Object = _colonist_by_id(id)
+		if actor != null and str(actor.get("work_source")) == "auto" \
+				and str(actor.get("work_kind")) in ["sow", "sow_fetch"]:
+			actor.call("stop")
+		_release_auto_by_id(id, key)
 
 
 func set_emergency_foraging(enabled: bool) -> void:
@@ -7304,6 +7325,11 @@ func command_selected_sow(tile: Vector2i) -> Dictionary:
 func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 	var id: String = str(actor.get("stable_id"))
 	var key: String = _auto_key_of(actor)
+	if work_settings.sowing_paused:
+		actor.call("stop")
+		if key.begins_with("sow:"):
+			_release_auto_by_id(id, key)
+		return
 	if not key.begins_with("sow:") or scheduler.owner_of(key) != id or not colony.call("cargo_of", id).is_empty():
 		_fail_work_target(actor, "Seed order unavailable", false)
 		return
@@ -7346,8 +7372,14 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 
 func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 	var id: String = str(actor.get("stable_id"))
-	fog.refresh_visible()
 	var automatic: bool = str(actor.get("work_source")) == "auto"
+	if automatic and work_settings.sowing_paused:
+		var claim: String = _auto_key_of(actor)
+		actor.call("stop")
+		if claim.begins_with("sow:"):
+			_release_auto_by_id(id, claim)
+		return
+	fog.refresh_visible()
 	var key: String = _sow_key(tile)
 	var permitted: bool = (work_settings.farm_marks.has(tile) and _auto_key_of(actor) == key and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0) if automatic else str(_manual_claims.get(id, "")) == key
 	if not permitted or scheduler.owner_of(key) != id or not _can_sow_berry(id, tile) or not _is_adjacent_to(actor.call("world_tile"), tile):

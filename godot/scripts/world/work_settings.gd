@@ -69,6 +69,7 @@ const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING,
 var berry_marks: Dictionary = {}
 var farm_marks: Dictionary = {}
 var emergency_foraging: bool = true
+var sowing_paused: bool = false
 
 const MAX_COLONISTS: int = 64
 const MAX_PROFILES: int = 64
@@ -676,10 +677,13 @@ func serialize() -> Dictionary:
 		links[str(id)] = str(assignments[id])
 	var job_list: Array = KNOWN_JOBS.duplicate()
 	job_list.sort()
+	var berry_orders := {"marks": _berry_rows(berry_marks), "emergency": emergency_foraging, "farms": _berry_rows(farm_marks)}
+	if sowing_paused:
+		berry_orders["sowing_paused"] = true
 	return {
 		"version": SCHEMA_VERSION,
 		"jobs": job_list,
-		"berries": {"marks": _berry_rows(berry_marks), "emergency": emergency_foraging, "farms": _berry_rows(farm_marks)},
+		"berries": berry_orders,
 		"profiles": rows,
 		"assignments": links,
 	}
@@ -691,6 +695,7 @@ func clear() -> void:
 	berry_marks = {}
 	farm_marks = {}
 	emergency_foraging = true
+	sowing_paused = false
 	profiles = {}
 	assignments = {}
 	legacy_indices = []
@@ -739,6 +744,10 @@ func deserialize(data: Variant) -> bool:
 	var farms := _decode_berry_orders({"marks": orders.get("farms", []), "emergency": true})
 	if last_error != "":
 		return false
+	var paused: Variant = orders.get("sowing_paused", false)
+	if typeof(paused) != TYPE_BOOL:
+		last_error = "work_settings.berries.sowing_paused must be a boolean"
+		return false
 	var ok: bool
 	if version == LEGACY_VERSION:
 		ok = _deserialize_legacy(d)
@@ -750,6 +759,7 @@ func deserialize(data: Variant) -> bool:
 		berry_marks = marks
 		farm_marks = farms
 		emergency_foraging = orders.emergency
+		sowing_paused = bool(paused)
 	return ok
 
 
