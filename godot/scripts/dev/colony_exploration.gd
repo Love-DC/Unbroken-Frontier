@@ -4705,6 +4705,7 @@ func inspect_target() -> Dictionary:
 				return {}
 			target["type"] = str(record.get("type", ""))
 			target["state"] = str(record.get("state", ""))
+			target["can_cook_one"] = visible_now and _can_start_inspected_meal(id)
 			target["status"] = building_construction_status(id)
 			target["bill"] = colony.call("build_materials", id)
 			target["delivered"] = colony.call("delivered_of", id)
@@ -7532,6 +7533,29 @@ func command_set_production(building_id: String, enabled: bool, limit: int = -1)
 	else:
 		_stop_production_work(building_id)
 	return {"ok": true, "enabled": enabled, "error": ""}
+
+
+## Quick ordering is only for an idle kitchen. Existing timed or continuous
+## orders (including a paused batch) keep their existing controls.
+func _can_start_inspected_meal(building_id: String) -> bool:
+	return colony != null and bool(colony.call("is_complete", building_id)) \
+			and str(colony.call("production_recipe_of", building_id)) == RecipeTypesScript.RECIPE_BERRY_MEAL \
+			and not production_order_enabled(building_id) \
+			and int(colony.call("production_remaining", building_id)) == 0
+
+
+## The HUD draws a snapshot. Re-check both identity and visibility before
+## reaching the same production command used by the context menu.
+func command_cook_one_inspected(building_id: String) -> bool:
+	if building_id.is_empty() or str(_inspect_target.get("kind", "")) != "building" \
+			or str(_inspect_target.get("id", "")) != building_id \
+			or tile_state(_inspect_target.get("tile", Vector2i.ZERO)) != ExplorationScript.VISIBLE \
+			or not _can_start_inspected_meal(building_id):
+		return false
+	var record: Dictionary = colony.call("get_building", building_id)
+	if record.is_empty() or not _building_visible(record):
+		return false
+	return bool(command_set_production(building_id, true, 1).get("ok", false))
 
 
 ## Copy `enabled` for the HUD/context-menu code, without a second source of truth.
