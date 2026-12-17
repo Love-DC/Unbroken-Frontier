@@ -130,6 +130,8 @@ func _dispatch() -> void:
 			await _run_carrier_verify()
 		"status_one_log":
 			await _run_status_one_log()
+		"workshop_menu_fog":
+			await _run_pause_checks()
 		"logistics_negative":
 			await _run_logistics_negative()
 		"multi_storage":
