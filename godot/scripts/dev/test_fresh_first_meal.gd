@@ -7,6 +7,7 @@ const ArchitectInput = preload("res://scripts/dev/architect_input.gd")
 const Memory = preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const WorldSave = preload("res://scripts/world/world_save.gd")
+const BuildingTypes = preload("res://scripts/world/building_types.gd")
 const WITNESS := "user://first-meal-witness.json"
 const FoodConfig = preload("res://scripts/world/food_config.gd")
 const STOVE := "wood_cookstove"
@@ -115,7 +116,6 @@ func _cook(world: Node, slot: String) -> void:
 		print("[COOK_PLAYER_TIMBER] after_scout=", _visible_timber(world),
 			" sim=", world.call("simulation_time"), " frame=", Engine.get_process_frames())
 	var buildings := {}
-	var origins := {}
 	for type_id in [BIN, STOVE]:
 		await _key(KEY_B)
 		var index := await ArchitectInput.find_row(world, type_id, _key)
@@ -133,7 +133,6 @@ func _cook(world: Node, slot: String) -> void:
 				and world.call("building_state_of", id) == "blueprint", "real mouse blueprint " + type_id):
 			return
 		buildings[type_id] = id
-		origins[type_id] = origin
 		await _key(KEY_B)
 
 	for type_id in [BIN, STOVE]:
@@ -165,19 +164,27 @@ func _cook(world: Node, slot: String) -> void:
 	if not _check(await _wait(func(): return int(colony.call("storage_total", bin, BERRY)) >= 4, 150),
 			"autonomous harvested berries reach bin"):
 		return
-	var origin: Vector2i = origins[STOVE]
 	var stove: String = buildings[STOVE]
-	await _center(world, origin)
-	var hit: Dictionary = world.call("world_hit_at_screen", _point(origin))
-	if str(hit.get("id", "")) != stove:
+	var record: Dictionary = world.call("building_record", stove)
+	if not _check(record.get("id", "") == stove and record.get("type", "") == STOVE \
+			and record.get("state", "") == "complete" and record.has("x") and record.has("y"),
+			"cookstove record matches completed order target"):
+		print("UF_FIRST_MEAL_COOK_DETAIL phase=stove_record_invalid")
+		return
+	var origin := Vector2i(int(record["x"]), int(record["y"]))
+	var footprint: Array = BuildingTypes.footprint_cells(STOVE, origin)
+	if not _footprint_visible(world, footprint):
 		var door: Vector2i = colony.call("building_interact_tile", stove)
 		world.call("select_colonist", 0)
 		if not _check(world.call("command_selected_move", Memory.tile_center_world(door)), "scout returns to cooking door"):
 			print("UF_FIRST_MEAL_COOK_DETAIL phase=return_rejected")
 			return
-		if not _check(await _wait(func(): return actor.call("world_tile") == door, 45), "cookstove back in sight"):
+		if not _check(await _wait(func(): return actor.call("world_tile") == door, 45), "scout reaches the cooking door"):
 			print("UF_FIRST_MEAL_COOK_DETAIL phase=return_not_arrived")
 			return
+	if not _check(_footprint_visible(world, footprint), "full recorded stove footprint is visible"):
+		print("UF_FIRST_MEAL_COOK_DETAIL phase=stove_footprint_not_visible")
+		return
 	var baseline := FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
 	await _key(KEY_F5)
 	if not _check(await _wait(func(): return _same_slot_saved(world, slot, save_path, baseline), 20),
@@ -187,41 +194,54 @@ func _cook(world: Node, slot: String) -> void:
 	var saw_stove := false
 	var saw_occlusion := false
 	var saw_offer := false
+	var world_points: Array[Vector2] = []
+	for cell: Vector2i in footprint:
+		world_points.append(Memory.tile_center_world(cell))
 	for shift in [Vector2.ZERO, Vector2(-104, 64), Vector2(104, 64), Vector2(0, -96)]:
 		if bool(hud.call("context_menu_open")):
 			await _key(KEY_ESCAPE)
+		# View only. The real colony, not the camera, determines visibility.
 		world.call("debug_move_camera", Memory.tile_center_world(origin) + shift)
 		for frame in 4:
 			await process_frame
-		var p := _point(origin)
-		var target: Dictionary = world.call("world_hit_at_screen", p)
-		var offered: Dictionary = world.call("context_actions_for_target", target)
-		print("[UF_FIRST_MEAL_COOK_CLICK] ", p, " target=", target, " available=", offered.get("actions", []),
-			" architect=", (world.call("architect_status") as Dictionary).get("state", ""))
-		if str(target.get("id", "")) != stove:
-			saw_occlusion = saw_occlusion or target.get("kind") == "colonist" or target.get("kind") == "monster"
-			continue
-		saw_stove = true
-		for action: Dictionary in offered.get("actions", []):
-			saw_offer = saw_offer or (action.get("id") == "production_4" and action.get("building_id") == stove)
-		await _click(p, MOUSE_BUTTON_RIGHT)
-		var rows: Array = hud.call("context_menu_actions")
-		print("[UF_FIRST_MEAL_MENU] open=", hud.call("context_menu_open"), " rows=", rows)
-		for i in rows.size():
-			if rows[i].get("id") == "production_4":
-				menu_row = i
+		if not _footprint_visible(world, footprint):
+			break
+		for sample: Vector2 in world_points:
+			var point: Vector2 = root.get_canvas_transform() * sample
+			if not root.get_visible_rect().has_point(point):
+				continue
+			var hit: Dictionary = world.call("world_hit_at_screen", point)
+			if hit.get("kind") != "building" or hit.get("id") != stove or not bool(hit.get("visible", false)):
+				saw_occlusion = saw_occlusion or hit.get("kind") == "colonist" or hit.get("kind") == "monster"
+				continue
+			saw_stove = true
+			var offered: Dictionary = world.call("context_actions_for_target", hit)
+			for action: Dictionary in offered.get("actions", []):
+				saw_offer = saw_offer or (action.get("id") == "production_4" and action.get("building_id") == stove)
+			await _click(point, MOUSE_BUTTON_RIGHT)
+			var menu_target: Dictionary = world.call("context_target")
+			if bool(hud.call("context_menu_open")) and menu_target.get("kind") == "building" and menu_target.get("id") == stove:
+				var rows: Array = hud.call("context_menu_actions")
+				for i in rows.size():
+					if rows[i].get("id") == "production_4":
+						menu_row = i
+						break
+			if menu_row >= 0:
 				break
+			if bool(hud.call("context_menu_open")):
+				await _key(KEY_ESCAPE)
 		if menu_row >= 0:
 			break
-	if not _check(menu_row >= 0, "real cook four context action"):
+	if not _check(saw_stove, "screen hit matches the visible recorded stove"):
 		var state := "stove_not_hit"
-		if saw_offer:
-			state = "menu_not_delivered"
-		elif saw_stove:
-			state = "menu_not_offered"
+		if not _footprint_visible(world, footprint):
+			state = "stove_footprint_not_visible"
 		elif saw_occlusion:
 			state = "stove_occluded"
 		print("UF_FIRST_MEAL_COOK_DETAIL phase=", state)
+		return
+	if not _check(menu_row >= 0, "real cook four context action"):
+		print("UF_FIRST_MEAL_COOK_DETAIL phase=", "menu_not_delivered" if saw_offer else "menu_not_offered")
 		return
 
 	await _click((hud.call("context_menu_row_rect", menu_row) as Rect2).get_center())
@@ -270,6 +290,15 @@ func _cook(world: Node, slot: String) -> void:
 		return
 	witness.store_string(JSON.stringify({"slot": slot, "buildings": buildings, "meals": saved_count}))
 	witness.close()
+
+func _footprint_visible(world: Node, footprint: Array) -> bool:
+	if footprint.is_empty():
+		return false
+	for cell: Vector2i in footprint:
+		if int(world.call("tile_state", cell)) != Memory.VISIBLE:
+			return false
+	return true
+
 
 func _observe_cooking(world: Node, colony: Object, stove: String, initial_remaining: int, observed: Dictionary) -> void:
 	if initial_remaining > 0 and int(colony.call("production_remaining", stove)) < initial_remaining:
