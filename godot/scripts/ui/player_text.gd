@@ -13,6 +13,7 @@ extends RefCounted
 ## Static helpers use TranslationServer directly because Godot forbids calling
 ## the instance-only tr() from a static function.
 
+const FoodConfigScript := preload("res://scripts/world/food_config.gd")
 const HealthConfigScript := preload("res://scripts/world/health_config.gd")
 const TreeTypesScript := preload("res://scripts/world/tree_types.gd")
 
@@ -254,6 +255,22 @@ static func job_label(row: Dictionary) -> String:
 	if state == "idle" or job == "":
 		return _t("Idle")
 	return _t("Working")
+
+
+static func colonist_food_status(row: Dictionary) -> String:
+	var food := float(row.get("food", FoodConfigScript.INITIAL_FOOD))
+	var shown := int(round(food))
+	var threshold := FoodConfigScript.SEEK_THRESHOLD
+	var state := str(row.get("state", ""))
+	if food > threshold and float(row.get("health", 0.0)) > 0.0 and not state.is_empty() \
+			and state not in ["dead", "incapacitated"] and str(row.get("combat", "")) == "" \
+			and not bool(row.get("seeking_food", false)) \
+			and str(row.get("job", "")) not in ["eat", "emergency_forage"]:
+		# Keep the displayed integer from falling on the threshold before the
+		# real value crosses it. This is a trigger, not a route or timing promise.
+		shown = maxi(shown, int(floor(threshold)) + 1)
+		return _t("Food %d%% · seeks food at %d%%") % [shown, int(threshold)]
+	return _t("Food %d%%") % shown
 
 
 ## The second half of a colonist line: progress, or why nothing is happening.
