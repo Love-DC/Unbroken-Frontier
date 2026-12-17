@@ -448,6 +448,8 @@ No discovered ore remains in range. Scan or relocate the drill.,No discovered or
 "Wood Table","Wood Table","木桌","木桌","Table en bois"
 "Dining room","Dining room","餐厅","餐廳","Salle à manger"
 "Going to eat at table","Going to eat at table","前往餐桌用餐","前往餐桌用餐","Va manger à table"
+Going to get a meal,Going to get a meal,前往取餐,前往取餐,Va chercher un repas
+Going to get berries,Going to get berries,前往取浆果,前往取漿果,Va chercher des baies
 "Eating at table","Eating at table","正在餐桌用餐","正在餐桌用餐","Mange à table"
 "ate at table","ate at table","已在餐桌用餐","已在餐桌用餐","A mangé à table"
 "H: growing zone   Shift+H: remove zone","H: growing zone   Shift+H: remove zone","H：种植区   Shift+H：取消种植区","H：種植區   Shift+H：取消種植區","H : zone de culture   Maj+H : supprimer"
