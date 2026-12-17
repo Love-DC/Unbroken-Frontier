@@ -69,6 +69,20 @@ const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING,
 var berry_marks: Dictionary = {}
 var farm_marks: Dictionary = {}
 var stockpile_tiles: Dictionary = {}
+var _stockpile_tile_order: Array = []
+
+
+## Rebuild only at the designation/load boundary. Dispatch gets the same
+## immutable tile order without copying every historical cell each pass.
+func refresh_stockpile_tile_order() -> void:
+	_stockpile_tile_order = stockpile_tiles.keys()
+	_stockpile_tile_order.sort()
+	_stockpile_tile_order.make_read_only()
+
+
+func stockpile_tile_order() -> Array:
+	return _stockpile_tile_order
+
 var emergency_foraging: bool = true
 var sowing_paused: bool = false
 
@@ -699,6 +713,7 @@ func clear() -> void:
 	berry_marks = {}
 	farm_marks = {}
 	stockpile_tiles = {}
+	refresh_stockpile_tile_order()
 	emergency_foraging = true
 	sowing_paused = false
 	profiles = {}
@@ -768,6 +783,7 @@ func deserialize(data: Variant) -> bool:
 		berry_marks = marks
 		farm_marks = farms
 		stockpile_tiles = stockpile
+		refresh_stockpile_tile_order()
 		emergency_foraging = orders.emergency
 		sowing_paused = bool(paused)
 	return ok

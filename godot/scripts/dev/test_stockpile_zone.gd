@@ -9,6 +9,8 @@ var hud: Node
 var total := 0
 var passed := 0
 var read_only := false
+var blocked_route_probe := false
+var dispatch_rules_probe := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -68,7 +70,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (4 if read_only else 11) else 1)
+	quit(0 if passed == total and total == (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else 11)) else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -96,7 +98,9 @@ func ground_wood(tile: Vector2i) -> int:
 	return qty
 
 func run() -> void:
-	read_only = "--read" in OS.get_cmdline_user_args()
+	blocked_route_probe = "--blocked-route" in OS.get_cmdline_user_args()
+	dispatch_rules_probe = "--dispatch-rules" in OS.get_cmdline_user_args()
+	read_only = blocked_route_probe or dispatch_rules_probe or "--read" in OS.get_cmdline_user_args()
 	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
 		quit(2)
@@ -145,6 +149,10 @@ func run() -> void:
 		check(count > 0 and ground_wood(tile) == count, "original natural logs restored at that same ground tile")
 		check((colony.call("storage_ids") as Array).is_empty()
 			and int(colony.call("cargo_total", "wood.log")) == 0, "logs not duplicated in structures or hands")
+		if blocked_route_probe:
+			await test_blocked_route(colony, settings, tile, count)
+		if dispatch_rules_probe:
+			await test_dispatch_rules(colony, settings, tile, count)
 		finish()
 		return
 	check(settings.stockpile_tiles.is_empty(), "new colony starts without zones")
@@ -338,7 +346,7 @@ func choose_tool(name: String) -> bool:
 		await process_frame
 	return false
 
-func drag_tile(tile: Vector2i) -> void:
+func drag_tile(tile: Vector2i, other: Vector2i = Vector2i(32767, 32767)) -> void:
 	var at := point(World.tile_center_world(tile))
 	await motion(at, at)
 	var down := InputEventMouseButton.new()
@@ -352,9 +360,174 @@ func drag_tile(tile: Vector2i) -> void:
 	root.push_input(down, true)
 	await frames(3)
 	var up := down.duplicate() as InputEventMouseButton
+	if other != Vector2i(32767, 32767):
+		var finish_at := point(World.tile_center_world(other))
+		await motion(finish_at, at, true)
+		up.position = finish_at
+		up.global_position = finish_at
 	up.pressed = false
 	up.button_mask = 0
 	root.push_input(up, true)
 	Input.parse_input_event(up)
 	Input.flush_buffered_events()
 	await frames(3)
+
+## Optional controlled obstruction on a copy of the exact earlier cold save.
+## The logs are natural. Only the enclosing test walls are fixture placements.
+func test_blocked_route(colony: Object, settings: Object, source: Vector2i, amount: int) -> void:
+	game.call("debug_move_camera", World.tile_center_world(source) - Vector2(130, 40))
+	await frames(8)
+	if not await choose_tool("ClearStockpile"):
+		return
+	await drag_tile(source)
+	if not check(settings.stockpile_tiles.is_empty() and ground_wood(source) == amount,
+			"clearing a stocked zone with the mouse leaves the original ground stack intact"):
+		return
+	var second := Vector2i(32767, 32767)
+	for delta in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+		if bool(game.call("_stockpile_ground", source + delta)):
+			second = source + delta
+			break
+	if second == Vector2i(32767, 32767) or not await choose_tool("MarkStockpile"):
+		return
+	await drag_tile(source, second)
+	if not check(settings.stockpile_tiles.size() == 2 and settings.stockpile_tiles.has(source)
+			and settings.stockpile_tiles.has(second), "one rectangle drag marks two adjacent cells"):
+		return
+	if not await choose_tool("ClearStockpile"):
+		return
+	await drag_tile(second, source)
+	if not check(settings.stockpile_tiles.is_empty() and ground_wood(source) == amount,
+			"reversed cancel rectangle clears both marks without changing goods"):
+		return
+	var goal := Vector2i(32767, 32767)
+	var ring: Array[Vector2i] = []
+	for dx in range(-5, 6):
+		for dy in range(-5, 6):
+			var cell := source + Vector2i(dx, dy)
+			if cell.distance_squared_to(source) < 9 or not bool(game.call("_stockpile_ground", cell)):
+				continue
+			if not bool((game.call("_plan_direct", source, cell, 2000) as Dictionary).get("ok", false)):
+				continue
+			ring.clear()
+			for wx in [-1, 0, 1]:
+				for wy in [-1, 0, 1]:
+					var wall := cell + Vector2i(wx, wy)
+					if wall != cell and bool((colony.call("can_place", "wood_wall", wall) as Dictionary).get("ok", false)):
+						ring.append(wall)
+			if ring.size() == 8:
+				goal = cell
+				break
+		if goal != Vector2i(32767, 32767):
+			break
+	if goal == Vector2i(32767, 32767):
+		return
+	var added := true
+	for wall in ring:
+		added = bool((game.call("place_building", "wood_wall", wall) as Dictionary).get("ok", false)) and added
+	game.get("walkability").call("invalidate")
+	if not check(added and not bool((game.call("_plan_direct", source, goal, 2000) as Dictionary).get("ok", false))
+			and game.call("mark_stockpile_rect", goal, goal, false) == 1,
+			"marked walkable ground is completely enclosed by actual fixture walls"):
+		return
+	game.call("set_simulation_paused", false)
+	await frames(155)
+	game.call("set_simulation_paused", true)
+	check(ground_wood(source) == amount and ground_wood(goal) == 0
+		and int(colony.call("cargo_total", "wood.log")) == 0,
+		"without a route, automatic hauling never picks up the natural source")
+	check((colony.call("storage_ids") as Array).is_empty() and settings.stockpile_tiles.has(goal),
+		"the obstruction did not replace the mark with a storage building")
+
+func test_dispatch_rules(colony: Object, settings: Object, source: Vector2i, amount: int) -> void:
+	var allowed: Array[Vector2i] = []
+	for x in range(-6, 7):
+		for y in range(-5, 6):
+			var tile := source + Vector2i(x, y)
+			if tile.distance_squared_to(source) < 9 or not bool(game.call("_stockpile_ground", tile)):
+				continue
+			if bool((game.call("_plan_direct", source, tile, 2000) as Dictionary).get("ok", false)):
+				allowed.append(tile)
+	if allowed.size() < 4:
+		return
+	# Simulate a long-lived save's historical marks without revealing any of
+	# their private fixture terrain or placing fictitious ground stacks there.
+	game.call("mark_stockpile_rect", source, source, true)
+	var target := allowed.back() as Vector2i
+	var full := allowed.front() as Vector2i
+	var legal := bool(game.call("mark_stockpile_rect", target, target, false)) \
+		and bool(game.call("mark_stockpile_rect", full, full, false))
+	var max_stack := preload("res://scripts/world/item_types.gd").MAX_STACK_COUNT
+	legal = legal and bool((game.call("debug_add_ground_items", full, "wood.log", max_stack) as Dictionary).get("ok", false))
+	var old: Dictionary = settings.stockpile_tiles
+	for index in 20:
+		old[Vector2i(-1000 + index, source.y)] = true
+	settings.refresh_stockpile_tile_order()
+	game.set("_stockpile_window_offset", 0)
+	var ids: Array = game.call("_living_ids")
+	var all_old := true
+	for index in 5:
+		var work: Array = game.call("_haul_candidates", ids)
+		all_old = all_old and work.is_empty() and int(game.get("_stockpile_window_offset")) == 4 * (index + 1)
+	if not check(legal and all_old and game.call("_stockpile_room", full) == 0,
+			"five successive queries inspect only four unseen marks each; a full marked tile has no room"):
+		return
+	var later: Array = game.call("_haul_candidates", ids)
+	if not check(later.any(func(row): return row.get("stockpile_destination") == target and row.get("tile") == source)
+			and int(game.get("_stockpile_window_offset")) == 2,
+			"the later eligible route appears after the historical/full page and wraps"):
+		return
+	var collected := false
+	game.call("set_simulation_paused", false)
+	for tick in 450:
+		if int(colony.call("cargo_total", "wood.log")) == amount:
+			var assignments: Dictionary = game.get("_auto_assignments")
+			for id_v in ids:
+				var trip: Dictionary = assignments.get(id_v, {})
+				var actor: Object = game.call("_colonist_by_id", id_v)
+				if trip.get("stockpile_destination") == target and bool(actor.get("has_move_target")):
+					collected = true
+					break
+			if collected:
+				break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not check(collected and ground_wood(source) == 0,
+			"normal live dispatch actually collects the natural source from a later zone page"):
+		return
+	# Invalidate the destination while a real worker holds the load. No zone
+	# may accept it until a newly chosen destination is enabled below.
+	game.call("mark_stockpile_rect", target, target, true)
+	game.call("set_simulation_paused", false)
+	await frames(60)
+	game.call("set_simulation_paused", true)
+	if not check(ground_wood(target) == 0 and int(colony.call("cargo_total", "wood.log")) == amount,
+			"removing the live destination preserves the entire carried load"):
+		return
+	var resume: Vector2i = allowed[allowed.size() - 2]
+	if game.call("mark_stockpile_rect", resume, resume, false) != 1:
+		return
+	game.call("set_simulation_paused", false)
+	for tick in 420:
+		if ground_wood(resume) == amount:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not check(ground_wood(resume) == amount and int(colony.call("cargo_total", "wood.log")) == 0,
+			"ordinary auto work recovers the carried load to a new marked destination"):
+		return
+	# Distinguish a live conflict from an unseen designation. This normal
+	# warehouse's pickup path must be able to clear wood from an invalid zone.
+	var store: Dictionary = {}
+	for tile in allowed:
+		if tile not in [source, target, full, resume]:
+			store = game.call("place_building", "wood_storage", tile)
+			if store.get("ok", false):
+				break
+	settings.farm_marks[resume] = true  # fixture for a newly overlapping grow designation
+	var warehouse_work: Array = game.call("_haul_candidates", ids)
+	check(store.get("ok", false) and not game.call("_stockpile_holds_source", resume)
+		and game.call("_stockpile_holds_source", Vector2i(-1000, source.y))
+		and warehouse_work.any(func(row): return row.get("building") == store.get("id") \
+			and row.get("work_kind") == "pickup" and row.get("tile") == resume),
+		"an invalidated visible mark no longer blocks a real warehouse candidate; hidden marks remain protected")

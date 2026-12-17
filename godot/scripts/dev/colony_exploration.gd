@@ -282,6 +282,7 @@ var _manual_pantry_deposits: Dictionary = {}
 var _work_notes: Dictionary = {}
 var _dispatch_timer: float = 0.0
 var _dispatch_passes: int = 0
+var _stockpile_window_offset := 0
 ## Issue #21 ecology state: the rate limiter for the plant tick and the stats of
 ## the most recent one, kept for the HUD and for the evidence.
 var _ecology_timer: float = 0.0
@@ -1192,6 +1193,7 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	_stockpile_window_offset = 0
 	_session_control_groups.clear()
 	_walk_waypoints.clear()
 	_active_walk_waypoints.clear()
@@ -1761,6 +1763,7 @@ func mark_stockpile_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 				marks[tile] = true
 				changed += 1
 	if changed > 0:
+		work_settings.refresh_stockpile_tile_order()
 		work_settings.modified = true
 		_berry_overlay.queue_redraw()
 	return changed
@@ -3288,10 +3291,11 @@ func _haul_candidates(ids: Array) -> Array:
 			if _hauling_carrier_exists_for(ids, item):
 				continue
 			var excluded_tiles: Array = blueprint_reserved_tiles.get(item, []) as Array
+			var source_gate := Callable()
 			if item == ItemTypesScript.ID_WOOD_LOG and not work_settings.stockpile_tiles.is_empty():
-				excluded_tiles = excluded_tiles + work_settings.stockpile_tiles.keys()
+				source_gate = func(source: Vector2i) -> bool: return not _stockpile_holds_source(source)
 			var stack: Dictionary = _streamer.call("find_ground_stack", item,
-				interact, HAUL_SEARCH_CHUNK_RADIUS, excluded_tiles)
+				interact, HAUL_SEARCH_CHUNK_RADIUS, excluded_tiles, source_gate)
 			if stack.is_empty():
 				continue
 			out.append({
@@ -3307,6 +3311,14 @@ func _haul_candidates(ids: Array) -> Array:
 	return out
 
 
+## A designation on unseen ground is preserved without re-reading it.
+## Visible conflicts (such as a newer growing zone or building) mean this
+## is no longer stocked ground for the existing source selection.
+func _stockpile_holds_source(tile: Vector2i) -> bool:
+	return work_settings.stockpile_tiles.has(tile) and (
+		tile_state(tile) != ExplorationScript.VISIBLE or _stockpile_ground(tile))
+
+
 func _stockpile_room(tile: Vector2i) -> int:
 	if not work_settings.stockpile_tiles.has(tile) or not _stockpile_ground(tile):
 		return 0
@@ -3320,19 +3332,21 @@ func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictio
 	if marks.is_empty() or out.size() >= MAX_HAUL_CANDIDATES:
 		return
 	var item := ItemTypesScript.ID_WOOD_LOG
-	var tiles := marks.keys()
-	var excluded: Array = tiles + (reserved_tiles.get(item, []) as Array)
-	# Rotating, small destination window. Dispatch still owns its existing
-	# route budget; a filled, blocked or distant zone cannot expand it.
-	var offered := 0
-	for offset in tiles.size():
-		if offered >= 4 or out.size() >= MAX_HAUL_CANDIDATES:
+	var tiles: Array = work_settings.stockpile_tile_order()
+	var excluded: Array = reserved_tiles.get(item, [])
+	# The fixed window advances by its full span each pass and wraps. Filled,
+	# blocked or unseen marks consume inspection slots too; no failed mark can
+	# turn a dispatch into a historical map scan, or starve later marks.
+	const WINDOW := 4
+	for offset in mini(WINDOW, tiles.size()):
+		if out.size() >= MAX_HAUL_CANDIDATES:
 			break
-		var tile: Vector2i = tiles[(_dispatch_passes + offset) % tiles.size()]
+		var index := _stockpile_window_offset % tiles.size()
+		_stockpile_window_offset = (index + 1) % tiles.size()
+		var tile: Vector2i = tiles[index]
 		var room := _stockpile_room(tile)
 		if room <= 0:
 			continue
-		offered += 1
 		for id_v in ids:
 			if out.size() >= MAX_HAUL_CANDIDATES:
 				return
@@ -3347,7 +3361,8 @@ func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictio
 		if _hauling_carrier_exists_for(ids, item):
 			continue
 		var stack: Dictionary = _streamer.call("find_ground_stack", item, tile, HAUL_SEARCH_CHUNK_RADIUS, excluded,
-			func(source: Vector2i) -> bool: return tile_state(source) == ExplorationScript.VISIBLE)
+			func(source: Vector2i) -> bool:
+				return tile_state(source) == ExplorationScript.VISIBLE and not _stockpile_holds_source(source))
 		if stack.is_empty():
 			continue
 		var source: Vector2i = stack.tile
@@ -9024,11 +9039,11 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		var key: String = str(assignment.get("key", ""))
 		if assignment.has("stockpile_destination"):
 			max_pickup = mini(max_pickup, _stockpile_room(assignment.stockpile_destination))
-			if max_pickup <= 0 or work_settings.stockpile_tiles.has(tile):
+			if max_pickup <= 0 or _stockpile_holds_source(tile):
 				_fail_work_target(colonist, "stockpile no longer accepts this pickup", false)
 				return
 		if key.begins_with("haulstore:") and item == ItemTypesScript.ID_WOOD_LOG \
-				and work_settings.stockpile_tiles.has(tile):
+				and _stockpile_holds_source(tile):
 			_fail_work_target(colonist, "wood is already stocked", false)
 			return
 		site_request = key.begins_with("haul:")

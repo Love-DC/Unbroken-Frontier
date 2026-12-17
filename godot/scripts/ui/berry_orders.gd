@@ -99,12 +99,15 @@ func _draw() -> void:
 	if settings == null:
 		return
 	var size := float(Grid.TILE_SIZE)
-	for tile in settings.stockpile_tiles:
-		if get_parent().tile_state(tile) != Tiles.VISIBLE:
-			continue
-		var rect := Rect2(Vector2(tile) * size, Vector2(size, size))
-		draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.19))
-		draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.70), false, 1.0)
+	var fog: Object = get_parent().get("fog")
+	if fog != null and not settings.stockpile_tiles.is_empty():
+		for key in fog.state.visible_keys():
+			var tile := Tiles.tile_from_key(key)
+			if not settings.stockpile_tiles.has(tile):
+				continue
+			var rect := Rect2(Vector2(tile) * size, Vector2(size, size))
+			draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.19))
+			draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.70), false, 1.0)
 	for tile in settings.farm_marks:
 		var rect := Rect2(Vector2(tile) * size, Vector2(size, size))
 		draw_rect(rect.grow(-1.0), Color(0.35, 0.80, 0.52, 0.13))
