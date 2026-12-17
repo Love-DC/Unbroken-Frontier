@@ -11,6 +11,7 @@ var passed := 0
 var read_only := false
 var blocked_route_probe := false
 var dispatch_rules_probe := false
+var capacity_race_probe := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -70,7 +71,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else 11)) else 1)
+	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else 11))) else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -100,7 +101,8 @@ func ground_wood(tile: Vector2i) -> int:
 func run() -> void:
 	blocked_route_probe = "--blocked-route" in OS.get_cmdline_user_args()
 	dispatch_rules_probe = "--dispatch-rules" in OS.get_cmdline_user_args()
-	read_only = blocked_route_probe or dispatch_rules_probe or "--read" in OS.get_cmdline_user_args()
+	capacity_race_probe = "--capacity-race" in OS.get_cmdline_user_args()
+	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
 	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
 		quit(2)
@@ -153,6 +155,8 @@ func run() -> void:
 			await test_blocked_route(colony, settings, tile, count)
 		if dispatch_rules_probe:
 			await test_dispatch_rules(colony, settings, tile, count)
+		if capacity_race_probe:
+			await test_capacity_race(colony, tile, count)
 		finish()
 		return
 	check(settings.stockpile_tiles.is_empty(), "new colony starts without zones")
@@ -531,3 +535,75 @@ func test_dispatch_rules(colony: Object, settings: Object, source: Vector2i, amo
 		and warehouse_work.any(func(row): return row.get("building") == store.get("id") \
 			and row.get("work_kind") == "pickup" and row.get("tile") == resume),
 		"an invalidated visible mark no longer blocks a real warehouse candidate; hidden marks remain protected")
+
+## The positive opening is unseeded; this short control adds explicit loads
+## and uses the actual delayed dispatcher commits to expose a last-cell race.
+func test_capacity_race(colony: Object, target: Vector2i, amount: int) -> void:
+	var extras: Array[Vector2i] = []
+	for x in range(-5, 6):
+		for y in range(-4, 5):
+			var spot := target + Vector2i(x, y)
+			if spot.distance_squared_to(target) < 4 or not bool(game.call("_stockpile_ground", spot)):
+				continue
+			if bool((game.call("_plan_direct", target, spot, 2000) as Dictionary).get("ok", false)):
+				extras.append(spot)
+	if extras.is_empty():
+		return
+	var ids: Array = game.call("_living_ids")
+	var blueprint: Dictionary = {}
+	for spot in extras:
+		blueprint = colony.call("place_blueprint", "wood_wall", spot)
+		if blueprint.get("ok", false):
+			break
+	var construction: Array = game.call("_haul_candidates", ids)
+	var site := str(blueprint.get("id", ""))
+	if not check(site != "" and construction.any(func(row): return row.get("building") == site \
+			and row.get("work_kind") == "pickup" and row.get("tile") == target),
+			"existing blueprints still source real logs from valid stocked ground"):
+		return
+	game.call("demolish_building", site)
+	var max_stack := preload("res://scripts/world/item_types.gd").MAX_STACK_COUNT
+	var seeded: Dictionary = game.call("debug_add_ground_items", target, "wood.log", max_stack - amount - 1)
+	var carried := true
+	for id in ids:
+		carried = bool((colony.call("add_cargo", id, "wood.log", 1) as Dictionary).get("ok", false)) and carried
+	if not check(ids.size() == 2 and seeded.get("ok", false) and carried
+			and game.call("_stockpile_room", target) == 1, "two actors hold goods and one real ground slot is left"):
+		return
+	var trips: Array = game.call("_haul_candidates", ids)
+	var assigned := 0
+	for row: Dictionary in trips:
+		if row.get("stockpile_destination") != target or row.get("work_kind") != "haul":
+			continue
+		var id: String = row.carrier
+		var actor: Object = game.call("_colonist_by_id", id)
+		row.plan = game.call("_plan_direct", actor.call("world_tile"), target, 2000)
+		if bool(game.call("_assign_work", actor, id, row)):
+			assigned += 1
+	if not check(assigned == 2, "both real route assignments claim the same last-space destination"):
+		return
+	game.call("set_player_simulation_speed", 3.0)
+	game.call("set_simulation_paused", false)
+	for tick in 240:
+		var settled := true
+		for id_v in ids:
+			settled = settled and not bool(game.call("_colonist_by_id", id_v).get("has_work_target"))
+		if settled:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not check(ground_wood(target) == max_stack and int(colony.call("cargo_total", "wood.log")) == 1,
+			"only one unit enters the final slot and the second stays carried"):
+		return
+	var reroute: Vector2i = extras.back()
+	if game.call("mark_stockpile_rect", reroute, reroute, false) != 1:
+		return
+	game.call("set_simulation_paused", false)
+	for tick in 240:
+		if ground_wood(reroute) == 1:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	check(ground_wood(target) == max_stack and ground_wood(reroute) == 1
+			and int(colony.call("cargo_total", "wood.log")) == 0,
+		"the remaining load reaches another valid cell without loss or duplication")
