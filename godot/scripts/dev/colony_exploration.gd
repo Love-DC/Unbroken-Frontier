@@ -7294,9 +7294,6 @@ func _production_carrier_of(worker: String, input_item: String, input_count: int
 	return worker
 
 
-## Any colonist holding the recipe input, even before the scheduler has handed
-## out the produce leg. Used only to avoid claiming "waiting for input" while a
-## real log is already on somebody's back.
 ## This is stock availability, not a route verdict. Dispatch alone measures
 ## whether the workshop can reach these depots; the report never plans paths.
 func _has_complete_recipe_stock(input_item: String, input_count: int) -> bool:
@@ -7310,6 +7307,8 @@ func _has_complete_recipe_stock(input_item: String, input_count: int) -> bool:
 	return false
 
 
+## Mirror dispatch eligibility: cargo held by someone with production off
+## is not usable input for this order.
 func _production_holder_of(input_item: String, input_count: int) -> String:
 	if colony == null or input_item == "" or input_count <= 0:
 		return ""
@@ -7317,6 +7316,8 @@ func _production_holder_of(input_item: String, input_count: int) -> String:
 		if colonist == null or not is_instance_valid(colonist):
 			continue
 		var id: String = str((colonist as Object).get("stable_id"))
+		if not work_settings.is_enabled(id, WorkSettings.JOB_PRODUCTION):
+			continue
 		var cargo: Dictionary = colony.call("cargo_of", id)
 		if str(cargo.get("item_type_id", "")) == input_item \
 				and int(cargo.get("count", 0)) >= input_count:
