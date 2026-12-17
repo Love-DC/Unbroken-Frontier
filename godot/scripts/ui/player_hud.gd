@@ -74,6 +74,10 @@ var _colonist_button_group: ButtonGroup = null
 ## never writes world state; every fact comes from the controller's read-only
 ## inspect_target() projection.
 var _inspect_panel: PanelContainer = null
+var _inspect_body: Label = null
+var _inspect_contents: VBoxContainer = null
+var _inspect_cook_button: Button = null
+var _inspect_cook_building: String = ""
 var _context_panel: PanelContainer = null
 var _context_rows: VBoxContainer = null
 var _context_actions: Array = []
@@ -195,7 +199,17 @@ func _ready() -> void:
 	_inspect_panel.offset_right = 400
 	_inspect_panel.offset_top = -330
 	_inspect_panel.offset_bottom = -58
-	(_inspect_panel.get_node("Body") as Label).add_theme_color_override("font_color", TEXT_COLOR)
+	_inspect_body = _inspect_panel.get_node("Body") as Label
+	_inspect_contents = VBoxContainer.new()
+	_inspect_panel.add_child(_inspect_contents)
+	_inspect_body.reparent(_inspect_contents, false)
+	_inspect_cook_button = Button.new()
+	_inspect_cook_button.name = "CookOneMeal"
+	_inspect_cook_button.text = tr("Cook 1 meal")
+	_inspect_cook_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_inspect_cook_button.hide()
+	_inspect_cook_button.pressed.connect(_cook_one_from_inspect)
+	_inspect_contents.add_child(_inspect_cook_button)
 	# Context menu is a small stack of real Buttons. Its input ownership is
 	# handled in _input(), so a click that opens, chooses or cancels it can never
 	# fall through to the world underneath.
@@ -288,6 +302,8 @@ func _ready() -> void:
 	for passive in [_colony_label, _colonist_label, _sites_label, _hint_label,
 			_ground_label, _inspect_panel]:
 		_set_mouse_through(passive as Control)
+	# The readout stays click-through; only its explicit action takes input.
+	_inspect_cook_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_fill_guide()
 	_fill_help()
 	_help_panel.visible = false
@@ -1021,7 +1037,7 @@ func _input(event: InputEvent) -> void:
 func _layout_inspect_panel() -> void:
 	if _inspect_panel == null:
 		return
-	var body: Label = _inspect_panel.get_node("Body") as Label
+	var body: Label = _inspect_body
 	if body == null:
 		return
 	var view: Rect2 = get_viewport().get_visible_rect()
@@ -1036,7 +1052,7 @@ func _layout_inspect_panel() -> void:
 		# work/activity change; its actual minimum can arrive a frame later.
 		card_height = maxf(card_height, float(lines) * 24.0 + 32.0)
 	var bottom_abs: float = view.size.y - 52.0 - card_height - 8.0
-	var panel_height: float = maxf(body.get_combined_minimum_size().y + 32.0, 64.0)
+	var panel_height: float = maxf(_inspect_contents.get_combined_minimum_size().y + 32.0, 64.0)
 	var min_top_abs: float = 56.0
 	var left_top := min_top_abs
 	var left_right := _colonist_label.get_rect().end.x
@@ -1097,10 +1113,12 @@ func _refresh() -> void:
 	_ground_label.visible = _ground_label.text != ""
 	# The architect menu owns the left-hand column while it is open; showing the
 	# inspection card on top of it was the overlap the UX-01 review caught.
-	var inspect_body: Label = _inspect_panel.get_node("Body") as Label
-	var inspect_message: String = _inspect_text()
-	inspect_body.text = inspect_message
+	var target: Dictionary = _inspection_target()
+	var inspect_message: String = Text.inspection_lines(target) if not target.is_empty() else ""
+	_inspect_body.text = inspect_message
 	_inspect_panel.visible = not inspect_message.is_empty() and not _architect_panel.visible
+	_inspect_cook_building = str(target.get("id", "")) if bool(target.get("can_cook_one", false)) else ""
+	_inspect_cook_button.visible = _inspect_panel.visible and not _inspect_cook_building.is_empty()
 	if _inspect_panel.visible:
 		_layout_inspect_panel()
 	if _roster_open:
@@ -1330,18 +1348,23 @@ func _ground_text() -> String:
 
 # ---------------------------------------------------------------- UX-01 inspect
 
-func _inspect_text() -> String:
+func _inspection_target() -> Dictionary:
 	if _controller == null or not _controller.has_method("inspect_target"):
-		return ""
-	var target: Dictionary = _controller.call("inspect_target") as Dictionary
-	if target.is_empty():
-		return ""
-	return Text.inspection_lines(target)
+		return {}
+	return _controller.call("inspect_target") as Dictionary
+
+
+func _cook_one_from_inspect() -> void:
+	if not _inspect_cook_button.is_visible_in_tree() or _context_menu_open \
+			or _controller == null or not _controller.has_method("command_cook_one_inspected"):
+		return
+	_controller.call("command_cook_one_inspected", _inspect_cook_building)
+	_refresh()
 
 
 ## Test-facing exact wording of the inspection panel.
 func inspect_text() -> String:
-	return (_inspect_panel.get_node("Body") as Label).text if _inspect_panel != null else ""
+	return _inspect_body.text if _inspect_body != null else ""
 
 
 func context_menu_open() -> bool:
@@ -1774,7 +1797,7 @@ func visible_text() -> String:
 		if label != null and label.visible:
 			parts.append(label.text)
 	if _inspect_panel != null and _inspect_panel.visible:
-		parts.append((_inspect_panel.get_node("Body") as Label).text)
+		parts.append(_inspect_body.text)
 	if _management_panel != null and _management_panel.visible:
 		parts.append(_management_build_button.text)
 		parts.append(_management_work_button.text)
