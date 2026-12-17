@@ -104,11 +104,21 @@ func _cook(world: Node) -> void:
 		if not _check(origin != Vector2i(32767, 32767), "natural legal site " + type_id):
 			return
 		await _center(world, origin)
+		# Keep the actual site clear of the left Architect panel at narrow sizes.
+		# The clicked pixel is still projected from the chosen legal world tile.
+		var view := root.get_visible_rect()
+		var desired := view.get_center() + Vector2(view.size.x * 0.18, 0.0)
+		var zoom: float = world.call("camera_zoom")
+		var camera: Vector2 = world.call("camera_position")
+		world.call("debug_move_camera", camera + (_point(origin) - desired) / zoom)
+		await process_frame
+		await process_frame
 		await _click(_point(origin))
 		var status: Dictionary = world.call("architect_status")
 		var id := str(status.get("last_placed_id", ""))
 		if not _check(not id.is_empty() and world.call("building_record", id).get("type") == type_id
-				and world.call("building_state_of", id) == "blueprint", "real mouse blueprint " + type_id):
+				and world.call("building_state_of", id) == "blueprint", "real mouse blueprint " + type_id,
+				"origin=%s pixel=%s state=%s error=%s visibility=%s" % [origin, _point(origin), status.get("state"), status.get("last_error"), world.call("tile_state", origin)]):
 			return
 		buildings[type_id] = id
 		origins[type_id] = origin
