@@ -4995,8 +4995,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		return {"target": target.duplicate(true), "actions": actions,
 			"notes": [WORLD_EDGE_HINT]}
 	if not bool(target.get("visible", false)):
-		return {"target": target.duplicate(true), "actions": actions,
-			"notes": ["out of sight"]}
+		notes.append("out of sight")
+		var scout_id := selected_colonist_id()
+		if not scout_id.is_empty() and colony != null and bool(colony.call("is_alive", scout_id)):
+			notes.append("Esc, then right-click visible open ground to scout closer")
+		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
 	if kind == "monster":
