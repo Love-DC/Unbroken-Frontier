@@ -591,6 +591,20 @@ static func _bench_hint(ctx: Dictionary, selected: bool) -> String:
 ## UX-01 inspection panel. The controller supplies a read-only projection; this
 ## function only names facts. A fogged target stops before any live detail is
 ## formatted, so an unexplored cell can never name its ore, pile or building.
+static func reserve_order_title(row: Dictionary) -> String:
+	return _t("Two-meal reserve") if bool(row.get("enabled", false)) else _t("Reserve paused")
+
+
+static func reserve_order_count(info: Dictionary) -> String:
+	var goal: int = int(info.get("target", 0))
+	if bool(info.get("met", false)):
+		return _t("Reserve target met: %d meals") % goal
+	var counted: int = int(info.get("count", -1))
+	if counted >= 0:
+		return _t("Counted meals: %d/%d") % [counted, goal]
+	return _t(str(info.get("block", "")))
+
+
 static func production_state_text(row: Dictionary) -> String:
 	var state := _production_phase(row)
 	var left := int(row.get("remaining", 0))
@@ -799,9 +813,18 @@ static func inspection_lines(target: Dictionary) -> String:
 					var production_state := production_state_text(production)
 					# Unlimited orders carry no remaining count; name the mode
 					# in the inspector without changing the compact colony summary.
-					if bool(production.get("complete", false)) and bool(production.get("enabled", false)) and int(production.get("remaining", -1)) == 0:
-						production_state = _t("Continuous order · %s") % production_state
-					lines.append(_t("Production: %s") % production_state)
+					var reserve: Dictionary = production.get("reserve", {})
+					if not reserve.is_empty():
+						var reserve_title := reserve_order_title(production)
+						if bool(production.get("enabled", false)) and int(reserve.get("count", -1)) >= 0:
+							reserve_title += " · " + production_state
+						lines.append(_t("Production: %s") % reserve_title)
+						lines.append(reserve_order_count(reserve))
+						lines.append(_t("Counts meals in storage, carried by living colonists, and next to this stove"))
+					else:
+						if bool(production.get("complete", false)) and bool(production.get("enabled", false)) and int(production.get("remaining", -1)) == 0:
+							production_state = _t("Continuous order · %s") % production_state
+						lines.append(_t("Production: %s") % production_state)
 					var stocked: int = int(production.get("input_stored", 0))
 					var required: int = int(production.get("input_count", 0))
 					var material: String = str(production.get("input_item", ""))

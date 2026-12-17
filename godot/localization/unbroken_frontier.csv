@@ -564,3 +564,7 @@ Select one colonist to chop,Select one colonist to chop,请选择一名殖民者
 That tree is not ready to chop,That tree is not ready to chop,这棵树现在不能砍伐,這棵樹現在不能砍伐,Cet arbre ne peut pas être abattu pour le moment
 This colonist cannot chop right now,This colonist cannot chop right now,这名殖民者现在不能砍树,這名殖民者現在不能砍樹,Ce colon ne peut pas abattre l’arbre maintenant
 Already chopping this tree,Already chopping this tree,正在砍这棵树,正在砍這棵樹,Cet arbre est déjà en cours d’abattage
+Two-meal reserve,Two-meal reserve,维持两份熟食,維持兩份熟食,Réserve de deux repas
+Reserve paused,Reserve paused,熟食储备已暂停,熟食儲備已暫停,Réserve suspendue
+Reserve target met: %d meals,Reserve target met: %d meals,已达到 %d 份熟食目标,已達到 %d 份熟食目標,Objectif atteint : %d repas
+Counted meals: %d/%d,Counted meals: %d/%d,已计入熟食：%d/%d,已計入熟食：%d/%d,Repas comptés : %d/%d
