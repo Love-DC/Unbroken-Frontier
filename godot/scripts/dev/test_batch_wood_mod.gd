@@ -18,13 +18,12 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	var profile := Guard.exact_home("uf-priority-wood.")
 	for scenario in ["--cancel", "--compete", "--full"]:
 		if scenario in OS.get_cmdline_user_args():
 			edge = scenario
 	enabled = "--on" in OS.get_cmdline_user_args() or edge != ""
 	cold = "--cold" in OS.get_cmdline_user_args()
-	if profile.is_empty() or DisplayServer.get_name() != "X11" or root.size != Vector2i(900, 600) \
+	if not Guard.exact_native_window("uf-batch-native") or root.size != Vector2i(900, 600) \
 			or DirAccess.dir_exists_absolute("user://saves") != cold:
 		quit(2)
 		return
