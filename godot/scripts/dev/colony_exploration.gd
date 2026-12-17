@@ -18,7 +18,6 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ActorLocationPlan = preload("res://scripts/world/actor_location_adoption.gd")
-const ACTOR_RESTORE_FALLBACK_MS := 4000
 const ACTOR_RESTORE_GIVE_UP_MS := 8000
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const WorldLaunchScript = preload("res://scripts/rules/world_launch.gd")
@@ -323,6 +322,7 @@ var _founder_spawn_tiles: Dictionary = {}
 var _actor_location_plan: RefCounted = null
 var _actor_location_epoch: int = 0
 var _actor_location_started_ms: int = 0
+var _actor_location_restore_failed: bool = false
 
 
 func _ready() -> void:
@@ -651,7 +651,7 @@ func load_failed_error() -> String:
 
 ## True while the controller refuses to write. Checked by save_slot().
 func save_blocked() -> bool:
-	return _load_failed
+	return _load_failed or _actor_location_plan != null or _actor_location_restore_failed
 
 
 ## Explicit recovery: the caller has looked at load_failed_error() and decided to
@@ -708,6 +708,7 @@ func start_new_world(slot: String) -> bool:
 		_last_switch_error = "start_new_world: empty slot"
 		return false
 	_cancel_actor_location_restore()
+	_actor_location_restore_failed = false
 	_session = WorldSaveScript.new(slot)
 	_session_slot = slot
 	_load_failed = false
@@ -744,6 +745,8 @@ func _process(delta: float) -> void:
 	if _actor_location_plan != null:
 		_step_actor_location_restore()
 		# Do not expose simulation, fog or transient work from template positions.
+		return
+	if _actor_location_restore_failed:
 		return
 	_advance_simulation(delta)
 	# Pins are recomputed from the colonists' *current* targets, so a finished or
@@ -799,6 +802,7 @@ func _allow_actor_location_tile(tile: Vector2i) -> bool:
 
 func _begin_actor_location_restore() -> void:
 	_cancel_actor_location_restore()
+	_actor_location_restore_failed = false
 	if _session == null or _streamer == null or not _streamer.has_method("is_chunk_active"):
 		return
 	var saved: Variant = _session.call("actor_location_section")
@@ -822,8 +826,7 @@ func _begin_actor_location_restore() -> void:
 func _step_actor_location_restore() -> void:
 	var elapsed := Time.get_ticks_msec() - _actor_location_started_ms
 	var state: Dictionary = _actor_location_plan.call("poll", _session_slot, _actor_location_epoch,
-		Callable(_streamer, "is_chunk_active"), Callable(self, "is_tile_walkable"),
-		elapsed >= ACTOR_RESTORE_FALLBACK_MS)
+		Callable(_streamer, "is_chunk_active"), Callable(self, "is_tile_walkable"))
 	if state.status == "waiting" and elapsed < ACTOR_RESTORE_GIVE_UP_MS:
 		_streamer.call("set_simulation_chunks", _actor_location_plan.call("requested_chunks"))
 		return
@@ -832,10 +835,15 @@ func _step_actor_location_restore() -> void:
 			var actor := _colonist_by_id(id) as Node2D
 			if is_instance_valid(actor):
 				actor.global_position = ExplorationScript.tile_center_world(state.tiles[id])
-	elif state.status in ["waiting", "failed"]:
-		push_warning("Could not safely restore actor locations; leaving existing placement unchanged.")
+		_cancel_actor_location_restore()
+		_sync_simulation_pins()
+		return
+	# The target still owns its saved locations. Unavailable terrain is not an
+	# invalid coordinate and must not turn another slot's live actors into a
+	# replacement snapshot. Leave this world inert until a reload/exit.
+	_actor_location_restore_failed = true
 	_cancel_actor_location_restore()
-	_sync_simulation_pins()
+	_streamer.call("set_simulation_chunks", [])
 
 
 ## One authoritative tick per frame: the clock decides the delta, then every
@@ -4236,7 +4244,9 @@ func _apply_priority_hotkey(level: int, research: bool) -> void:
 ## source of truth removes that class of disagreement, and for a player the two
 ## values are the same pixel anyway.
 func _input(event: InputEvent) -> void:
-	if _actor_location_plan != null:
+	var blocked_after_restore_failure := _actor_location_restore_failed and not get_tree().paused \
+		and not (event.is_action("load_world") or event.is_action("ui_cancel"))
+	if _actor_location_plan != null or blocked_after_restore_failure:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion:
@@ -6189,6 +6199,9 @@ func show_toast(text: String, seconds: float = 2.5) -> void:
 
 
 func toast_text() -> String:
+	if _actor_location_restore_failed:
+		return tr("Locations unavailable. Reload (%s) or return to the menu.") \
+			% PlayerTextScript._shortcut(&"load_world", "F9")
 	return _toast_text
 
 
@@ -6255,6 +6268,9 @@ func _advance_toast(delta: float) -> void:
 
 func save_slot(slot: String) -> bool:
 	_last_switch_error = ""
+	if _actor_location_restore_failed:
+		_last_switch_error = "save blocked: actor locations could not be restored"
+		return false
 	if _actor_location_plan != null:
 		_last_switch_error = "save waiting for actor locations"
 		return false

@@ -93,10 +93,9 @@ func requested_chunks() -> Array:
 
 
 ## A token must be unique per *adoption*, even when reloading the same slot.
-## Forced fallback only abandons unready saved positions, never checks a
-## location against nonresident terrain. Ready results still need acknowledge.
-func poll(slot: String, generation: int, chunk_ready: Callable,
-		is_walkable: Callable, force_fallback: bool = false) -> Dictionary:
+## Nonresident terrain is unknown, never an invalid target. The session may
+## stop waiting, but it cannot turn unknown terrain into a founder fallback.
+func poll(slot: String, generation: int, chunk_ready: Callable, is_walkable: Callable) -> Dictionary:
 	if slot != _slot or generation != _generation:
 		return {"status": "stale"}
 	if _status not in ["waiting", "ready"]:
@@ -113,8 +112,7 @@ func poll(slot: String, generation: int, chunk_ready: Callable,
 			continue
 		var tile: Vector2i = _destinations[id]
 		if not chunk_ready.call(Coords.world_to_chunk(tile)):
-			if not force_fallback:
-				return {"status": "waiting"}
+			return {"status": "waiting"}
 		elif _allows_tile.call(tile) and is_walkable.call(tile):
 			# Several colonists can legally stand on the same tile (e.g. rally).
 			_record(id, tile)

@@ -34,8 +34,8 @@ func walkable(tile: Vector2i) -> bool:
 		walked_unloaded = true
 	return not blocked.get(tile, false)
 
-func poll(p: RefCounted, slot: String = "A-slot", epoch: int = 7, fallback: bool = false) -> Dictionary:
-	return p.poll(slot, epoch, is_active, walkable, fallback)
+func poll(p: RefCounted, slot: String = "A-slot", epoch: int = 7) -> Dictionary:
+	return p.poll(slot, epoch, is_active, walkable)
 
 func run() -> void:
 	var p := Adoption.new()
@@ -95,14 +95,15 @@ func run() -> void:
 	active.erase(a_chunk)
 	active.erase(b_chunk)
 	p.begin("A-slot", 7, json, DEFAULTS, allowed)
-	ck(poll(p, "A-slot", 7, true).get("tiles") == DEFAULTS, "on planner timeout all cold preferences fall back to active home")
+	ck(poll(p).status == "waiting", "cold valid preferences never turn into fallback even when homes are resident")
 	for offset: Vector2i in Adoption.ADJACENT:
 		active[Coords.world_to_chunk(HOME_A + offset)] = true
 		blocked[HOME_A + offset] = true
 	blocked[FRONT_A] = true
 	active[a_chunk] = true
 	p.begin("A-slot", 7, json, DEFAULTS, allowed)
-	var failed := poll(p, "A-slot", 7, true)
+	active[b_chunk] = true
+	var failed := poll(p)
 	ck(failed.status == "failed" and not failed.has("tiles"), "all landing cells blocked never returns partial or unsafe placement")
 	print("ACTOR-LOCATION-ADOPTION %d/%d" % [checks - failures, checks])
 	quit(1 if failures else 0)
