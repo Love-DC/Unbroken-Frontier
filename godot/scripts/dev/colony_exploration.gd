@@ -277,6 +277,7 @@ var _auto_assignments: Dictionary = {}
 var _manual_claims: Dictionary = {}
 var _manual_blueprint_deliveries: Dictionary = {}
 var _manual_pantry_deposits: Dictionary = {}
+var _manual_priority_wood_hauls: Dictionary = {}
 ## colonist stable id -> readable reason for the HUD ("no reachable candidate",
 ## "mining disabled", "manual command"...).
 var _work_notes: Dictionary = {}
@@ -647,6 +648,7 @@ func _enter_load_failure(error: String) -> void:
 	_manual_claims.clear()
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
+	_manual_priority_wood_hauls.clear()
 	_retrieve_drops.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
@@ -1218,6 +1220,7 @@ func _reset_runtime_work_state() -> void:
 	_manual_claims.clear()
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
+	_manual_priority_wood_hauls.clear()
 	_retrieve_drops.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
@@ -2534,6 +2537,7 @@ func _release_manual(colonist_id: String) -> bool:
 	_manual_claims.erase(colonist_id)
 	_manual_blueprint_deliveries.erase(colonist_id)
 	_manual_pantry_deposits.erase(colonist_id)
+	_manual_priority_wood_hauls.erase(colonist_id)
 	if key == "" or scheduler == null:
 		return false
 	return bool(scheduler.call("release", key, colonist_id))
@@ -3153,6 +3157,12 @@ func _haul_candidates(ids: Array) -> Array:
 	# Reserve only the physical sources selected by an available blueprint haul.
 	# Other stacks of the same item type remain eligible for ordinary storage.
 	var blueprint_reserved_tiles: Dictionary = {}
+	# Protect only the physical wood pile this explicit two-leg order owns.
+	# Other ground stacks and ordinary storage/blueprint sources stay eligible.
+	for order: Dictionary in _manual_priority_wood_hauls.values():
+		var reserved: Array = blueprint_reserved_tiles.get(ItemTypesScript.ID_WOOD_LOG, [])
+		reserved.append(order.source)
+		blueprint_reserved_tiles[ItemTypesScript.ID_WOOD_LOG] = reserved
 	var blueprint_reserved_carriers: Dictionary = {}
 	# Rotate before the candidate cap. Preserve that order through the
 	# smaller path budget without changing claim keys or measured cost ties.
@@ -5787,6 +5797,57 @@ func _execute_tree_chop() -> Dictionary:
 	return {"ok": true}
 
 
+## Use the same material, route and per-site claim as automatic construction.
+## Querying the menu never reserves or changes a job.
+func _prioritize_build_offer(site: String) -> Dictionary:
+	var actor_id := selected_colonist_id()
+	if actor_id.is_empty() or selected_colonist_ids().size() != 1 or _selected == null:
+		return {"error": tr("Select one colonist to build")}
+	if colony == null or scheduler == null:
+		return {"error": tr("action not available")}
+	var record: Dictionary = colony.call("get_building", site)
+	if record.is_empty() or not _building_visible(record) or is_building_complete(site):
+		return {"error": tr("action not available")}
+	if not is_building_supplied(site):
+		return {"error": tr("Deliver all materials before prioritizing construction")}
+	if bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", actor_id)) 			or bool(colony.call("should_seek_food", actor_id)) 			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] 			or _combat_orders.has(actor_id) or work_priority_of(actor_id, WorkSettings.JOB_CONSTRUCTION) <= 0:
+		return {"error": tr("This colonist cannot build right now")}
+	var key := "build:" + site
+	var owner := str(scheduler.call("owner_of", key))
+	if not owner.is_empty() and str(_manual_claims.get(owner, "")) == key:
+		return {"error": tr("Construction is already prioritized here")}
+	var tile: Vector2i = colony.call("building_interact_tile", site)
+	var from: Vector2i = _selected.call("world_tile")
+	var plan := _plan_adjacent(from, tile, WORK_APPROACH_PROBES,
+		WORK_PATH_BUDGET, {}, _site_footprint(site))
+	if not bool(plan.get("ok", false)):
+		return {"error": tr("There is no route to that target")}
+	return {"actor_id": actor_id, "key": key, "tile": tile, "plan": plan}
+
+
+func _execute_prioritize_build() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_prioritize_build", {})
+	_context_target = {}
+	var site := str(offer.get("building_id", ""))
+	if site.is_empty() or str(offer.get("actor_id", "")) != selected_colonist_id():
+		return {"ok": false, "error": tr("action not available")}
+	var live := _prioritize_build_offer(site)
+	if live.has("error"):
+		return {"ok": false, "error": live.error}
+	var plan: Dictionary = live.plan
+	var goal: Vector2i = plan.goal
+	var actor: Object = _selected
+	if not bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
+			goal, "build", live.tile, site, "", WORK_PATH_BUDGET, "manual")):
+		return {"ok": false, "error": tr("There is no route to that target")}
+	_detach_auto(actor, "manual construction")
+	if not _claim_manual(live.actor_id, live.key):
+		actor.call("stop")
+		return {"ok": false, "error": tr("action not available")}
+	_clear_walk_waypoints(live.actor_id, false)
+	return {"ok": true, "error": ""}
+
+
 ## Pure query: builds action descriptors without claiming a target, moving a
 ## colonist, changing a reservation or touching ChunkData/ColonyState.
 func context_actions_for_target(target: Dictionary) -> Dictionary:
@@ -5825,10 +5886,17 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if _painted_item_types(tile).size() > 0 and has_ground_items(tile):
 		if actor_id == "":
 			notes.append("no colonist selected")
+		elif _pickup_claimed_by_other(tile, actor_id):
+			notes.append("target already ordered by another colonist")
 		elif not _can_reach_pickup(tile):
 			notes.append("no route to the target")
 		else:
 			actions.append({"id": "pickup", "label": "Pick up", "tile": tile})
+	if kind == "item" and not actor_id.is_empty():
+		var wood_haul := _priority_wood_haul_offer(tile, actor_id)
+		if not wood_haul.is_empty():
+			actions.append({"id": "priority_wood_haul", "label": "Prioritize hauling to wood storage",
+				"tile": tile, "actor_id": actor_id, "storage": wood_haul.storage, "count": wood_haul.count})
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
@@ -5943,6 +6011,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			else:
 				notes.append("That workshop is not finished yet")
 		if building_id != "":
+			if not is_building_complete(building_id) and not actor_id.is_empty():
+				var build_offer := _prioritize_build_offer(building_id)
+				if build_offer.has("error"):
+					notes.append(str(build_offer.error))
+				else:
+					actions.append({"id": "prioritize_build", "label": tr("Prioritize construction"),
+						"building_id": building_id, "actor_id": build_offer.actor_id})
 			var delivery := _blueprint_hand_delivery(building_id, actor_id) if selected_colonist_ids().size() == 1 else {}
 			if not delivery.is_empty():
 				delivery["id"] = "deliver_blueprint"
@@ -5990,8 +6065,14 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "research":
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
+		elif str(action.get("id", "")) == "pickup":
+			_context_target["offered_pickup_actor"] = str(hit.get("actor_id", ""))
+		elif str(action.get("id", "")) == "priority_wood_haul":
+			_context_target["offered_priority_wood_haul"] = action.duplicate()
 		elif str(action.get("id", "")) == "store_carried_food":
 			_context_target["offered_pantry_deposit"] = action.duplicate()
+		elif str(action.get("id", "")) == "prioritize_build":
+			_context_target["offered_prioritize_build"] = action
 		elif str(action.get("id", "")) == "deliver_blueprint":
 			_context_target["offered_blueprint_delivery"] = action
 		elif str(action.get("id", "")) == "retrieve":
@@ -6061,6 +6142,25 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "priority_wood_haul":
+		var order: Dictionary = _context_target.get("offered_priority_wood_haul", {})
+		_context_target = {}
+		return _command_priority_wood_haul(order)
+	if action_id == "pickup":
+		var offered_actor := str(_context_target.get("offered_pickup_actor", ""))
+		var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+		_context_target = {}
+		var result := {"ok": false, "error": "Pickup order changed. Open the menu again."}
+		if not offered_actor.is_empty() and offered_actor == selected_colonist_id():
+			result = command_selected_pickup(tile)
+		if not bool(result.get("ok", false)):
+			show_toast(PlayerTextScript.feedback(str(result.get("error", ""))))
+		return result
+	if action_id == "prioritize_build":
+		var result := _execute_prioritize_build()
+		if not bool(result.get("ok")):
+			show_toast(str(result.get("error", "")))
+		return result
 	if action_id == "store_carried_food":
 		var order: Dictionary = _context_target.get("offered_pantry_deposit", {})
 		_context_target = {}
@@ -6129,10 +6229,6 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = command_selected_mine(chosen.get("tile", Vector2i.ZERO))
 			if not ok:
 				error = "There is no route to that target"
-		"pickup":
-			var result: Dictionary = command_selected_pickup(chosen.get("tile", Vector2i.ZERO))
-			ok = bool(result.get("ok", false))
-			error = str(result.get("error", ""))
 		"deliver_blueprint":
 			var offered: Dictionary = _context_target.get("offered_blueprint_delivery", {})
 			var result := {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
@@ -6240,7 +6336,10 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		_apply_chopping_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "pickup":
-		_apply_pickup_cycle(colonist, tile)
+		if _manual_priority_wood_hauls.has(str(colonist.get("stable_id"))):
+			_advance_priority_wood_haul(colonist, tile)
+		else:
+			_apply_pickup_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "haul_fetch":
 		_apply_site_fetch_cycle(colonist, tile)
@@ -6249,7 +6348,10 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		_apply_manual_pantry_deposit(colonist)
 		return
 	if str(colonist.get("work_kind")) == "haul":
-		_apply_haul_cycle(colonist, tile)
+		if _manual_priority_wood_hauls.has(str(colonist.get("stable_id"))):
+			_finish_priority_wood_haul(colonist)
+		else:
+			_apply_haul_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "retrieve":
 		_apply_retrieve_cycle(colonist, tile)
@@ -7051,6 +7153,11 @@ func demolish_building(building_id: String) -> bool:
 		return false
 	for colonist in _colonists:
 		var c: Object = colonist
+		var id := str(c.get("stable_id"))
+		var wood_order: Dictionary = _manual_priority_wood_hauls.get(id, {})
+		if str(wood_order.get("storage", "")) == building_id:
+			_stop_priority_wood_haul(c)
+			continue
 		if str(c.get("work_building_id")) == building_id:
 			if str(record.get("state", "")) == "blueprint":
 				c.call("stop")
@@ -8581,6 +8688,14 @@ func _apply_manual_pantry_deposit(actor: Node) -> void:
 	_release_manual(id)
 
 
+func _pickup_claimed_by_other(tile: Vector2i, id: String) -> bool:
+	if scheduler == null:
+		return false
+	var key := "pickup:%d,%d" % [tile.x, tile.y]
+	var owner := str(scheduler.call("owner_of", key))
+	return not owner.is_empty() and owner != id and _manual_claims.has(owner)
+
+
 func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
 	if _selected == null:
 		return {"ok": false, "error": "no colonist selected"}
@@ -8588,6 +8703,8 @@ func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
 		return {"ok": false, "error": "no visible ground items on this tile"}
 	var colonist: Object = _selected as Object
 	var colonist_id: String = str(colonist.get("stable_id"))
+	if _pickup_claimed_by_other(world_tile, colonist_id):
+		return {"ok": false, "error": "target already ordered by another colonist"}
 	var from_tile: Vector2i = colonist.call("world_tile")
 	# Standing on the stack is the natural target; a stack on an unwalkable cell
 	# (mined ore leaves its output on the ore tile) is reached from next to it.
@@ -8624,6 +8741,149 @@ func command_selected_drop() -> Dictionary:
 
 
 ## The named menu option and the command use the same existing stock order.
+## A direct player order for one visible source of raw wood. The two legs
+## keep the same physical pickup reservation and never rewrite work policy.
+func _priority_wood_source_count(tile: Vector2i) -> int:
+	if tile_state(tile) != ExplorationScript.VISIBLE:
+		return 0
+	var total := 0
+	for stack: Dictionary in ground_items_at(tile).get("items", []):
+		if str(stack.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG:
+			return 0
+		total += int(stack.get("count", 0))
+	return total
+
+
+func _priority_wood_storage_space(storage: String) -> int:
+	if colony == null or not _is_builtin_wood_storage(colony.call("get_building", storage)) \
+			or not bool(colony.call("is_complete", storage)):
+		return 0
+	var gate: Dictionary = colony.call("can_accept_storage", storage, ItemTypesScript.ID_WOOD_LOG,
+		ItemTypesScript.CARRY_CAPACITY)
+	return int(gate.get("accepted", 0)) if bool(gate.get("ok", false)) else 0
+
+
+func _priority_wood_haul_offer(source: Vector2i, id: String) -> Dictionary:
+	if colony == null or scheduler == null or id.is_empty() or id != selected_colonist_id() \
+			or selected_colonist_ids().size() != 1 or _pickup_claimed_by_other(source, id) \
+			or not (colony.call("cargo_of", id) as Dictionary).is_empty() \
+			or bool(_selected.get("incapacitated")) or bool(_selected.get("is_resting")) \
+			or bool(colony.call("should_seek_food", id)) or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] \
+			or _combat_orders.has(id):
+		return {}
+	var count := _priority_wood_source_count(source)
+	if count <= 0:
+		return {}
+	# An already active ordinary pickup by someone else keeps its work. New
+	# ordinary candidates exclude the exact source after our claim is made.
+	for worker: String in _auto_assignments:
+		if worker == id:
+			continue
+		var other := _colonist_by_id(worker)
+		if other != null and str(other.get("work_kind")) == "pickup" and other.get("work_tile") == source:
+			return {}
+	var start: Vector2i = _selected.call("world_tile")
+	var pickup := _plan_direct(start, source, MOVE_PATH_BUDGET)
+	if not bool(pickup.get("ok", false)):
+		pickup = _plan_adjacent(start, source, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not bool(pickup.get("ok", false)):
+		return {}
+	var approach: Vector2i = pickup.goal
+	var stores: Array[Dictionary] = []
+	for storage: String in colony.call("storage_ids"):
+		var capacity := _priority_wood_storage_space(storage)
+		var record: Dictionary = colony.call("get_building", storage)
+		if capacity > 0 and _building_visible(record):
+			var goal: Vector2i = colony.call("building_interact_tile", storage)
+			stores.append({"storage": storage, "goal": goal, "count": mini(count, capacity),
+				"distance": approach.distance_squared_to(goal)})
+	stores.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.storage) < str(b.storage) if a.distance == b.distance else a.distance < b.distance)
+	for i in mini(stores.size(), MANUAL_APPROACH_PROBES):
+		var store := stores[i]
+		if bool(_plan_direct(approach, store.goal, MOVE_PATH_BUDGET).get("ok", false)):
+			return {"storage": store.storage, "count": store.count, "pickup": pickup}
+	return {}
+
+
+func _command_priority_wood_haul(order: Dictionary) -> Dictionary:
+	var refused := {"ok": false, "error": "Priority wood haul changed. Open the menu again."}
+	var id := str(order.get("actor_id", ""))
+	var tile: Vector2i = order.get("tile", Vector2i.ZERO)
+	var live := _priority_wood_haul_offer(tile, id)
+	if order.is_empty() or live.is_empty() or live.storage != order.get("storage") \
+			or live.count != order.get("count"):
+		return refused
+	var path: Dictionary = live.pickup
+	var goal: Vector2i = path.goal
+	if not bool(_selected.call("command_work_path", path.path, ExplorationScript.tile_center_world(goal),
+			goal, "pickup", tile, str(live.storage), "", MOVE_PATH_BUDGET, "manual")):
+		return refused
+	_detach_auto(_selected, "priority wood hauling")
+	if not _claim_manual(id, "pickup:%d,%d" % [tile.x, tile.y]):
+		_selected.call("stop")
+		return refused
+	_manual_priority_wood_hauls[id] = {"source": tile, "storage": live.storage, "count": live.count}
+	_clear_walk_waypoints(id, false)
+	_record_player_action("haul")
+	return {"ok": true}
+
+
+func _stop_priority_wood_haul(actor: Object) -> void:
+	actor.call("stop")
+	var id := str(actor.get("stable_id"))
+	_release_manual(id)
+	var carrying := colony != null and not (colony.call("cargo_of", id) as Dictionary).is_empty()
+	var message := tr("Priority wood haul stopped. The load was kept.") if carrying \
+		else tr("Priority wood haul stopped before pickup.")
+	_note(id, message)
+	show_toast(message)
+
+
+func _advance_priority_wood_haul(actor: Node, tile: Vector2i) -> void:
+	var id := str(actor.get("stable_id"))
+	var order: Dictionary = _manual_priority_wood_hauls.get(id, {})
+	var storage := str(order.get("storage", ""))
+	var count := int(order.get("count", 0))
+	var here: Vector2i = actor.call("world_tile")
+	if order.get("source") != tile or (here != tile and not _is_adjacent_to(here, tile)) \
+			or count <= 0 or _priority_wood_source_count(tile) < count \
+			or _priority_wood_storage_space(storage) < count \
+			or not (colony.call("cargo_of", id) as Dictionary).is_empty():
+		_stop_priority_wood_haul(actor)
+		return
+	var goal: Vector2i = colony.call("building_interact_tile", storage)
+	var path := _plan_direct(here, goal, MOVE_PATH_BUDGET)
+	if not bool(path.get("ok", false)):
+		_stop_priority_wood_haul(actor)
+		return
+	var taken := pickup_from_tile(id, tile, count, ItemTypesScript.ID_WOOD_LOG)
+	if not bool(taken.get("ok", false)):
+		_stop_priority_wood_haul(actor)
+		return
+	order["cargo_id"] = str(taken.get("cargo_id", ""))
+	order["count"] = int(taken.get("taken", 0))
+	if not bool(actor.call("command_work_path", path.path, ExplorationScript.tile_center_world(goal),
+			goal, "haul", goal, storage, "", MOVE_PATH_BUDGET, "manual")):
+		_stop_priority_wood_haul(actor)
+
+
+func _finish_priority_wood_haul(actor: Node) -> void:
+	var id := str(actor.get("stable_id"))
+	var order: Dictionary = _manual_priority_wood_hauls.get(id, {})
+	var storage := str(order.get("storage", ""))
+	var count := int(order.get("count", 0))
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	if str(actor.get("work_building_id")) != storage or count <= 0 \
+			or str(cargo.get("cargo_id", "")) != str(order.get("cargo_id", "")) \
+			or str(cargo.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG \
+			or int(cargo.get("count", 0)) != count or _priority_wood_storage_space(storage) < count:
+		_stop_priority_wood_haul(actor)
+		return
+	_apply_storage_deposit_cycle(actor, storage, ItemTypesScript.ID_WOOD_LOG, count, id)
+	_release_manual(id)
+
+
 func _is_builtin_wood_storage(record: Dictionary) -> bool:
 	return record.get("type", "") in [BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE]
 
@@ -9145,6 +9405,7 @@ func _apply_construction_cycle(colonist: Node, tile: Vector2i) -> void:
 			walkability.call("invalidate")
 		colonist.call("cancel_work")
 		_release_auto(colonist, "construction finished")
+		_release_manual(str(colonist.get("stable_id")))
 		_note(str(colonist.get("stable_id")),
 			"finished %s %s" % [str(record.get("type", "")), site])
 		return
