@@ -564,3 +564,6 @@ Select one colonist to chop,Select one colonist to chop,请选择一名殖民者
 That tree is not ready to chop,That tree is not ready to chop,这棵树现在不能砍伐,這棵樹現在不能砍伐,Cet arbre ne peut pas être abattu pour le moment
 This colonist cannot chop right now,This colonist cannot chop right now,这名殖民者现在不能砍树,這名殖民者現在不能砍樹,Ce colon ne peut pas abattre l’arbre maintenant
 Already chopping this tree,Already chopping this tree,正在砍这棵树,正在砍這棵樹,Cet arbre est déjà en cours d’abattage
+"Editing %s affects %d: %s","Editing %s affects %d: %s","编辑%s，影响%d人：%s","編輯%s，影響%d人：%s","Modifier %s affecte %d : %s"
+Click to change job,Click to change job,点击切换工种,點擊切換工種,Cliquer pour changer de tâche
+Only this colonist: copy and assign,Only this colonist: copy and assign,仅此居民：复制并分配身份,僅此居民：複製並分配身分,Ce colon seulement : copier et attribuer
