@@ -1,9 +1,11 @@
 from contextlib import redirect_stdout
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 import os
 import stat
 import struct
+from subprocess import PIPE, run
+import sys
 
 from hashlib import sha256
 from pathlib import Path
@@ -46,6 +48,29 @@ class WindowsPreviewTest(TestCase):
 
 MANIFEST = "releases/unbroken-frontier/preview.json"
 SOURCE = "a" * 40
+# Audited public Love-DC/MIRA commit (local object only; no network in tests).
+MIRA_CONTRACT_COMMIT = "c64a49045c665530590c926f8b5bc699b62ac2ae"
+
+
+def _export_mira_contract(source: Path, destination: Path) -> None:
+    if any(name == "platform_core" or name.startswith("platform_core.") for name in sys.modules):
+        raise ValueError("platform_core was already imported; use a clean test process")
+    if not source.is_absolute() or not source.is_dir():
+        raise ValueError("UF_MIRA_SOURCE must be the absolute MIRA checkout root")
+    command = ("git", "--no-replace-objects", "-C", str(source))
+
+    def git(*args):
+        result = run((*command, *args), stdout=PIPE, stderr=PIPE)
+        if result.returncode != 0:
+            raise ValueError("UF_MIRA_SOURCE must contain the audited MIRA Git commit")
+        return result.stdout
+
+    checkout = Path(os.fsdecode(git("rev-parse", "--show-toplevel").strip()))
+    if checkout.resolve() != source.resolve():
+        raise ValueError("UF_MIRA_SOURCE must point to the MIRA checkout root, not a subdirectory")
+    export = git("archive", "--format=zip", MIRA_CONTRACT_COMMIT, "platform_core")
+    with ZipFile(BytesIO(export)) as archive:
+        archive.extractall(destination)
 
 
 class PreviewTest(TestCase):
@@ -180,14 +205,25 @@ class PreviewTest(TestCase):
             release(self.archive, SOURCE, 42, self.write_fixture(), inventory=True)
 
 
-    @skipUnless(os.environ.get("UF_TEST_MIRA_CONTRACT") == "1",
-                "requires the explicitly selected local MIRA checkout")
+    @skipUnless(os.environ.get("UF_MIRA_SOURCE"), "requires the audited public MIRA checkout")
     def test_private_inventory_to_independent_mira_test_approval(self):
-        # No checkout/download is performed here. On a machine with MIRA's
-        # existing Python dependencies, use the reviewed public commit:
-        # c64a49045c665530590c926f8b5bc699b62ac2ae
-        # UF_TEST_MIRA_CONTRACT=1 PYTHONPATH="<that MIRA checkout>" python \
+        # Use MIRA's already installed requirements-release.txt dependencies.
+        # UF_MIRA_SOURCE="<absolute MIRA checkout root>" python \
         #   -m unittest discover -s tools -p test_mira_windows_preview.py -v
+        # The checkout may be elsewhere in its own history: only the reviewed
+        # commit's stored bytes are imported, never its working tree.
+        source = Path(os.environ["UF_MIRA_SOURCE"])
+        package = self.root / "audited-mira-source"
+        with self.assertRaisesRegex(ValueError, "absolute MIRA checkout root"):
+            _export_mira_contract(Path("not-a-checkout"), package)
+        with patch.dict(sys.modules, {"platform_core": object()}):
+            with self.assertRaisesRegex(ValueError, "already imported"):
+                _export_mira_contract(source, package)
+        _export_mira_contract(source, package)
+        # Restore both import state and path at cleanup. The staged package
+        # exists only inside this test's TemporaryDirectory.
+        self.enterContext(patch.dict(sys.modules))
+        self.enterContext(patch.object(sys, "path", [str(package), *sys.path]))
         from platform_core.local_windows_approval import read_local_windows_approval
         from platform_core.version_store import CachedRelease, VersionStore, _verify
         from platform_core.windows_game_install import _cached_entry_digest

@@ -278,6 +278,15 @@ func is_explored(tile: Vector2i) -> bool:
 
 
 func get_state(tile: Vector2i) -> int:
+	# Chunk terrain and overlays request this for each tile. The ordinary fog
+	# path shares one bounds check and key between visibility and memory.
+	if not _has_visibility_provider():
+		if not _allows_observation(tile):
+			return UNEXPLORED
+		var k := key(tile)
+		if _visible.has(k):
+			return VISIBLE
+		return EXPLORED if _cells.has(k) else UNEXPLORED
 	if is_visible(tile):
 		return VISIBLE
 	if has_observation(tile):

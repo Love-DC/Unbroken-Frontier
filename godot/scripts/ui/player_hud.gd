@@ -632,12 +632,17 @@ func _refresh_time_controls() -> void:
 	_time_controls_panel.visible = not modal_open
 	if _time_controls_panel.visible:
 		_layout_responsive_panels()
+	# During cold restoration the controller intentionally refuses world input.
+	var restore_pending: bool = _controller.has_method("actor_location_restore_pending") \
+		and bool(_controller.call("actor_location_restore_pending"))
+	_time_pause_button.disabled = restore_pending
 	var paused: bool = bool(_controller.call("is_simulation_paused"))
 	_time_pause_button.text = tr("Resume") if paused else tr("Pause")
 	var speed: float = float(_controller.call("player_simulation_speed"))
 	for speed_label in _time_speed_buttons.keys():
 		var button: Button = _time_speed_buttons[speed_label] as Button
 		var button_speed: float = float(button.get_meta("simulation_speed", 1.0))
+		button.disabled = restore_pending
 		button.button_pressed = is_equal_approx(speed, button_speed)
 		button.tooltip_text = tr("Simulation speed")
 
