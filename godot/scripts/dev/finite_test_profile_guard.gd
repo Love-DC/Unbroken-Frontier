@@ -45,3 +45,21 @@ static func safe_tree(path: String) -> bool:
 		leaf = dir.get_next()
 	dir.list_dir_end()
 	return true
+
+
+## Native Windows evidence is opt-in and may only use the fresh runner-owned profile.
+static func exact_native_window_home(prefix: String) -> String:
+	if OS.get_name() != "Windows":
+		return exact_home(prefix) if DisplayServer.get_name() == "X11" else ""
+	if DisplayServer.get_name() != "Windows":
+		return ""
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment("UF_CI_INPUT_PROFILE").replace("\\", "/").trim_suffix("/")
+	var runner := OS.get_environment("RUNNER_TEMP").replace("\\", "/").trim_suffix("/")
+	var suffix := home.get_file().trim_prefix(prefix)
+	if not home.is_absolute_path() or home != home.simplify_path() or home.to_lower() != requested.to_lower() \
+			or not runner.is_absolute_path() or not home.to_lower().begins_with(runner.to_lower() + "/") \
+			or not home.get_file().begins_with(prefix) or suffix.length() != 32 or not suffix.is_valid_hex_number():
+		return ""
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	return home if app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower() else ""

@@ -81,7 +81,7 @@ func second_click(at: Vector2) -> void:
 	await frames(2)
 
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-portrait-focus.") == "" \
+	if Guard.exact_native_window_home("uf-portrait-focus.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return

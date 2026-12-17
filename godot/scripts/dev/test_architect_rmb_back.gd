@@ -90,7 +90,7 @@ func queued_for(id: String) -> Array:
 	return (game.get("_walk_waypoints") as Dictionary).get(id, [])
 
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-architect-rmb.") == "" \
+	if Guard.exact_native_window_home("uf-architect-rmb.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return

@@ -95,7 +95,7 @@ func ground_wood(tile: Vector2i) -> int:
 	return qty
 
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-direct-chop.") == "" \
+	if Guard.exact_native_window_home("uf-direct-chop.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
