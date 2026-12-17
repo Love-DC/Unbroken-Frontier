@@ -835,6 +835,8 @@ static func inspection_lines(target: Dictionary) -> String:
 			"bedroom": "Bedroom", "kitchen": "Kitchen", "storage": "Storeroom", "dining": "Dining room", "general": "General room"}
 		lines.append(_t("Enclosed: %s (%d tiles)") % [_t(str(roles.get(str(room.get("role", "")), "General room"))), int(room.get("area", 0))])
 		lines.append(_t("Floored: %d/%d; doors: %d") % [int(room.get("floor_count", 0)), int(room.get("area", 0)), int(room.get("doors", 0))])
+		if int(room.get("beds", 0)) > 0 and int(room.get("doors", -1)) == 0:
+			lines.append(_t("No door: colonists outside cannot enter. Build a door."))
 		lines.append(_t("Roofed: %d/%d") % [int(room.get("roof_count", 0)), int(room.get("area", 0))])
 		if bool(room.get("sheltered", false)):
 			lines.append(_t("Sheltered room"))
