@@ -23,7 +23,7 @@ const ATLAS_COLUMNS: int = 5
 
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
-var _drawn: Dictionary[Vector2i, int] = {}
+var _drawn: Dictionary = {}
 var _set_ops: int = 0
 var _erased_ops: int = 0
 
@@ -111,17 +111,22 @@ func _desired_kind(world_tile: Vector2i) -> int:
 	return TreeTypesScript.visual_stage(int((data_v as Object).call("get_tree_growth", local)))
 
 
+func _tile_key(world_tile: Vector2i) -> String:
+	return "%d,%d" % [world_tile.x, world_tile.y]
+
+
 func _paint(world_tile: Vector2i, kind: int) -> void:
-	# Use the TileMap cell itself as the key; hidden cells are the hot path.
+	var k: String = _tile_key(world_tile)
 	if kind < 0:
-		if _drawn.erase(world_tile):
+		if _drawn.has(k):
 			erase_cell(world_tile)
+			_drawn.erase(k)
 			_erased_ops += 1
 		return
-	if int(_drawn.get(world_tile, -1)) == kind:
+	if int(_drawn.get(k, -1)) == kind:
 		return
 	set_cell(world_tile, 0, Vector2i(kind, 0), 0)
-	_drawn[world_tile] = kind
+	_drawn[k] = kind
 	_set_ops += 1
 
 
@@ -162,15 +167,17 @@ func refresh_tiles(tiles: Array) -> int:
 
 
 func reset_view() -> void:
-	for tile: Vector2i in _drawn:
-		erase_cell(tile)
-		_erased_ops += 1
+	for k in _drawn.keys():
+		var parts: PackedStringArray = str(k).split(",")
+		if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+			erase_cell(Vector2i(int(parts[0]), int(parts[1])))
+			_erased_ops += 1
 	_drawn.clear()
 	_active_data.clear()
 
 
 func rendered_tree_kind(world_tile: Vector2i) -> int:
-	return int(_drawn.get(world_tile, -1))
+	return int(_drawn.get(_tile_key(world_tile), -1))
 
 
 func ops_since_start() -> Dictionary:
