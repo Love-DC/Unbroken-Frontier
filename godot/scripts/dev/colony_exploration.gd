@@ -4556,6 +4556,7 @@ func inspect_target() -> Dictionary:
 				target["health"] = colony.call("health_value", id)
 				target["food"] = colony.call("food_value", id)
 				target["resting"] = bool(chosen.get("is_resting"))
+				target["can_reenable_emergency_forage"] = not work_settings.emergency_foraging and bool(colony.call("should_seek_food", id))
 		"building":
 			if colony == null:
 				return {}
