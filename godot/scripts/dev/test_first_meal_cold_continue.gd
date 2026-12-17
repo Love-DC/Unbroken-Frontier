@@ -90,6 +90,10 @@ func run() -> void:
 		finish()
 		return
 	print("UF_FIRST_MEAL_COLD_RESTORED")
+	if not await await_world_input_ready(world):
+		print("UF_FIRST_MEAL_COLD_DETAIL phase=restore_input_not_ready")
+		finish()
+		return
 	var hud := world.get_node("HUD")
 	if hud.call("guide_visible"):
 		hud.call("dismiss_guide")
@@ -115,6 +119,21 @@ func run() -> void:
 		return
 	print("UF_FIRST_MEAL_COLD_EATEN")
 	finish()
+
+## A loaded scene and ledger are visible before actor-location adoption ends.
+## The controller correctly refuses world input during that interval.
+func await_world_input_ready(world: Node) -> bool:
+	var until := Time.get_ticks_msec() + 10000
+	var loaded_time := float(world.call("simulation_time"))
+	while Time.get_ticks_msec() < until:
+		if bool(world.call("load_failed")):
+			return false
+		if not bool(world.call("actor_location_restore_pending")) and float(world.call("simulation_time")) > loaded_time:
+			await RenderingServer.frame_post_draw
+			return true
+		await process_frame
+	return false
+
 
 ## Only the existing capture multiplier is changed. The live world still runs
 ## the same clock/needs, hauling and work. No value in the save is replaced.
