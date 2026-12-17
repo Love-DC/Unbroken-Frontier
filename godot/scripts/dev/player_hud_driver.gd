@@ -268,6 +268,22 @@ func _run_wording_checks() -> void:
 		and PlayerTextScript.job_label({"job": "mine", "state": "working"}) == "Mining ore",
 		str(PlayerTextScript.job_label({"job": "build", "state": "working",
 			"building": "building:1", "building_type": "wood_wall"})))
+	_check("meal_travel_not_reported_as_eating",
+		PlayerTextScript.job_label({"job": "eat", "state": "moving to work",
+			"food_item": "food.meal"}) == "Going to get a meal", "live eat travel state")
+	_check("berry_travel_not_reported_as_eating",
+		PlayerTextScript.job_label({"job": "eat", "state": "moving to work",
+			"food_item": "food.berry"}) == "Going to get berries", "ground or pantry berries")
+	_check("dining_travel_and_eating_are_distinct",
+		PlayerTextScript.job_label({"job": "eat", "state": "moving to work",
+			"dining": true}) == "Going to eat at table"
+		and PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"dining": true}) == "Eating at table", "same dining target, two stages")
+	_check("stationary_meal_and_berries_keep_eating_label",
+		PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"food_item": "food.meal"}) == "Eating meal"
+		and PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"food_item": "food.berry"}) == "Eating berries", "working eat state")
 	_check("manual_move_job_label_is_walking",
 		PlayerTextScript.job_label({"job": "", "state": "manual moving"}) == "Walking",
 		PlayerTextScript.job_label({"job": "", "state": "manual moving"}))
