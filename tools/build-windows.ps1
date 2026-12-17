@@ -28,10 +28,27 @@ $exportLog = Join-Path $out 'export.log'
 $exe = Join-Path $stage 'UnbrokenFrontier.exe'
 $pck = Join-Path $stage 'UnbrokenFrontier.pck'
 
-& $engine --headless --path $project --editor --import --log-file $importLog
-if ($LASTEXITCODE -ne 0) { throw "Godot import failed. See $importLog" }
-if (Select-String -LiteralPath $importLog -Pattern '^\s*(SCRIPT ERROR|ERROR|Parse Error):' -Quiet) {
-    throw "Godot import logged errors. See $importLog"
+# The first editor startup loads the project's translation table before its
+# CSV importer has generated the .translation files. Only those exact bootstrap
+# messages may trigger a retry; the second import, export and EXE stay strict.
+$errorPattern = '^\s*(SCRIPT ERROR|ERROR|Parse Error):'
+$translationPath = 'res://(?:localization/unbroken_frontier|addons/maaacks_game_template/base/translations/menus_translations)\.(?:en|fr|zh_CN|zh_TW)\.translation'
+$coldTranslationError = "^\s*ERROR: (?:Cannot open file '$translationPath'|Failed loading resource: $translationPath)\.$"
+$bootstrapLog = Join-Path $out 'import-bootstrap.log'
+& $engine --headless --path $project --editor --import --log-file $bootstrapLog
+if ($LASTEXITCODE -ne 0) { throw "Godot import failed. See $bootstrapLog" }
+$importErrors = @(Select-String -LiteralPath $bootstrapLog -Pattern $errorPattern)
+if ($importErrors.Count -gt 0) {
+    if ($importErrors | Where-Object { $_.Line -cnotmatch $coldTranslationError }) {
+        throw "Godot import logged unexpected errors. See $bootstrapLog"
+    }
+    & $engine --headless --path $project --editor --import --log-file $importLog
+    if ($LASTEXITCODE -ne 0) { throw "Godot import retry failed. See $importLog and $bootstrapLog" }
+    if (Select-String -LiteralPath $importLog -Pattern $errorPattern -Quiet) {
+        throw "Godot import retry logged errors. See $importLog and $bootstrapLog"
+    }
+} else {
+    Move-Item -LiteralPath $bootstrapLog -Destination $importLog
 }
 & $engine --headless --path $project --export-release 'Windows Desktop' $exe --log-file $exportLog
 if ($LASTEXITCODE -ne 0) { throw "Godot export failed. See $exportLog" }
@@ -121,4 +138,5 @@ $hash = Get-FileHash -LiteralPath $zip -Algorithm SHA256
 Write-Output "Package: $zip"
 Write-Output "SHA256: $($hash.Hash)"
 Write-Output "Logs: $importLog ; $exportLog ; $smokeLog"
+if (Test-Path -LiteralPath $bootstrapLog -PathType Leaf) { Write-Output "Cold import: $bootstrapLog" }
 Write-Output 'Windows x64 export and extracted executable startup passed; GUI playthrough and save/reload still require verification.'
