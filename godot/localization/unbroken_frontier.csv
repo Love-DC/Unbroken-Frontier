@@ -388,6 +388,7 @@ the workshop input is not being carried,the workshop input is not being carried,
 No deposits discovered. Operate a scanner first.,No deposits discovered. Operate a scanner first.,尚未发现矿床。请先操作扫描器。,尚未發現礦床。請先操作掃描器。,Aucun gisement découvert. Utilisez d’abord un scanner.
 No discovered ore in range. Try a deposit with ore left.,No discovered ore in range. Try a deposit with ore left.,范围内没有已发现的可开采矿石。请选择还有储量的矿床。,範圍內沒有已發現的可開採礦石。請選擇仍有儲量的礦床。,Aucun minerai découvert à portée. Essayez un gisement non épuisé.
 Discovered ore in range. Power and operate the drill.,Discovered ore in range. Power and operate the drill.,范围内有已发现的可开采矿石。请接通电源并操作深钻机。,範圍內有已發現的可開採礦石。請接通電源並操作深鑽機。,Minerai découvert à portée. Alimentez et utilisez la foreuse.
+No discovered ore remains in range. Scan or relocate the drill.,No discovered ore remains in range. Scan or relocate the drill.,范围内已无可开采的已知矿石。请扫描新矿床，或把深钻机搬到其他矿床附近。,範圍內已無可開採的已知礦石。請掃描新礦床，或把深鑽機搬到其他礦床附近。,Aucun minerai découvert ne reste à portée. Relancez la prospection ou déplacez la foreuse.
 "A colonist died of starvation","A colonist died of starvation","一名殖民者因饥饿死亡","一名殖民者因飢餓死亡","Un colon est mort de faim"
 "Rally all","Rally all","全员集结","全員集結","Rassembler tous"
 "Hold position","Hold position","守点","守點","Tenir la position"

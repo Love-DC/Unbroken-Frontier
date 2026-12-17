@@ -4668,6 +4668,12 @@ func inspect_target() -> Dictionary:
 					if sleeper != null and sleeper.call("world_tile") == bed_tile:
 						target["bed_sleeper"] = sleeper_id
 						break
+			if target["type"] == BuildingTypesScript.TYPE_DEEP_DRILLER and target["state"] == "complete":
+				# Same bounded, discovered-only target as extraction. This is not an
+				# output-space or power diagnosis.
+				var drill_origin: Vector2i = colony.call("building_origin", id)
+				var drill_ore: Dictionary = colony.call("underground_target", drill_origin)
+				target["drill_out_of_ore"] = drill_ore.is_empty()
 			# Inspection stays inside the existing visible-building gate. Use the
 			# same report rows as the colony panel, restricted to this building.
 			var stores: Array = storage_report(id)
