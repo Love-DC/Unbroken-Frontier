@@ -1,0 +1,79 @@
+  batch-wood-diagnostic:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Love-DC/Unbroken-Frontier
+          ref: fe6b6aef88f1b0fd51d83465c401b094c54bb0cc
+          path: source
+          token: ${{ secrets.UF_SOURCE_TOKEN }}
+          persist-credentials: false
+      - name: Verify isolated batch wood controls
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $source = Join-Path $env:GITHUB_WORKSPACE 'source'
+          $project = Join-Path $source 'godot'
+          $stage = 'source_identity'
+          try {
+            $actual = (& git -C $source rev-parse HEAD 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne 'fe6b6aef88f1b0fd51d83465c401b094c54bb0cc') { throw 'source mismatch' }
+            $file = 'godot/dev_tools/run_batch_windows_native.ps1'
+            $blob = (& git -C $source rev-parse "HEAD:$file" 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $blob -cne '1f979b1f40edc7ca8f7979aaa374454f2a3faf8a') { throw 'wrapper mismatch' }
+            $stage = 'engine_identity'
+            $work = Join-Path $env:RUNNER_TEMP ('uf-native-evidence-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work | Out-Null
+            $zip = Join-Path $work 'godot-editor.zip'
+            Invoke-WebRequest -Uri 'https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip' -OutFile $zip
+            if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') {
+              throw 'editor digest mismatch'
+            }
+            $editor = Join-Path $work 'editor'
+            Expand-Archive -LiteralPath $zip -DestinationPath $editor
+            $engine = Join-Path $editor 'Godot_v4.7.2-stable_win64_console.exe'
+            $version = (& $engine --version 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $version -cnotmatch '^4\.7\.2\.stable(?:\.|$)') { throw 'editor version mismatch' }
+          
+            $stage = 'wrapper'
+            $env:LOCALAPPDATA = Join-Path $work 'local-appdata'
+            New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
+            $stdout = Join-Path $work 'wrapper.stdout'
+            $stderr = Join-Path $work 'wrapper.stderr'
+            $options = @('-NoProfile', '-NonInteractive', '-File', ('"' + (Join-Path $source $file) + '"'), '-GodotConsole', ('"' + $engine + '"'))
+            $p = Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -ArgumentList $options -WorkingDirectory $source -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            if (!$p.WaitForExit(1200000)) {
+              try { $p.Kill($true) } catch {}
+              throw 'wrapper timeout'
+            }
+            $p.Refresh()
+            $limits = [ordered]@{'batch-on'=20; 'batch-on-cold'=2; 'batch-off'=18; 'batch-off-cold'=2}
+            $lines = @(Get-Content -LiteralPath $stdout)
+            $pattern = '^UF_BATCH_NATIVE phase=(batch-on|batch-on-cold|batch-off|batch-off-cold) engine=(timeout|guard_exit2|exit1|zero|other_nonzero) passed=([0-9]{1,2})/([0-9]{1,2})$'
+            $seen = @{}
+            foreach ($line in $lines) {
+              if ($line -cmatch $pattern) {
+                $phase = $Matches[1]
+                $kind = $Matches[2]
+                $count = [int]$Matches[3]
+                $cap = [int]$Matches[4]
+                if (!$seen.ContainsKey($phase) -and $cap -eq $limits[$phase] -and $count -le $cap) {
+                  $seen[$phase] = $true
+                  Write-Output ('UF_BATCH_DIAGNOSTIC phase={0} engine={1} passed={2}/{3}' -f $phase, $kind, $count, $cap)
+                }
+              }
+            }
+            $expected = @('UF Windows passed: import', 'UF Windows passed: rules')
+            foreach ($phase in $limits.Keys) {
+              $cap = $limits[$phase]
+              $expected += ('UF_BATCH_NATIVE phase={0} engine=zero passed={1}/{1}' -f $phase, $cap)
+              $expected += ('UF Windows passed: ' + $phase)
+            }
+            if ($p.ExitCode -ne 0 -or ($lines -join '|') -cne ($expected -join '|')) { throw 'wrapper did not complete exactly' }
+            Write-Output 'UF_BATCH_DIAGNOSTIC rules=5/5 on=20/20 on_cold=2/2 off=18/18 off_cold=2/2'
+          } catch {
+            Write-Output ('UF_BATCH_DIAGNOSTIC failed_stage=' + $stage)
+            exit 1
+          }
