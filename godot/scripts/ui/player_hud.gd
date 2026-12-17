@@ -498,7 +498,8 @@ func _refresh_world_map() -> void:
 	if _controller == null or _controller.call("map_memory") != _map_bound_memory:
 		close_world_map()
 		return
-	_map_title.text = tr("Exploration map - time continues")
+	_map_title.text = tr("Exploration map - time paused") if bool(_controller.call("is_simulation_paused")) \
+		else tr("Exploration map - time continues")
 	_map_legend.text = tr("Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera") + "\n" + tr("Wheel: zoom | Right drag: pan | Click known land: visit")
 	_map_home.text = tr("Starting land")
 	_map_focus.text = tr("Selected colonist")
@@ -1012,10 +1013,38 @@ func _layout_inspect_panel() -> void:
 		# `size.y` is one layout pass behind a text change; the line count is
 		# authoritative. 24px overestimates the 15px theme line, so the card can
 		# never grow into the inspection panel between two refreshes.
-		card_height = maxf(_colonist_label.size.y, float(lines) * 24.0)
+		card_height = maxf(_colonist_label.size.y, _colonist_label.get_combined_minimum_size().y)
+		# Reserve one extra wrapped line while the card is settling after a
+		# work/activity change; its actual minimum can arrive a frame later.
+		card_height = maxf(card_height, float(lines) * 24.0 + 32.0)
 	var bottom_abs: float = view.size.y - 52.0 - card_height - 8.0
 	var panel_height: float = maxf(body.get_combined_minimum_size().y + 32.0, 64.0)
 	var min_top_abs: float = 56.0
+	var left_top := min_top_abs
+	var left_right := _colonist_label.get_rect().end.x
+	for control: Control in [_colonist_strip_panel, _combat_panel]:
+		if is_instance_valid(control) and control.visible:
+			left_top = maxf(left_top, maxf(control.offset_bottom, control.get_rect().end.y) + 8.0)
+			left_right = maxf(left_right, control.get_rect().end.x)
+	# On compact windows the left toolbars and colonist card can leave less
+	# vertical space than this readout needs. Keep the whole readout in the
+	# right column when it fits between local storage and the clock controls.
+	var right_left := maxf(view.size.x - 400.0, left_right + 8.0)
+	var right_width := view.size.x - 16.0 - right_left
+	if bottom_abs - panel_height < left_top and not _roster_open and right_width >= maxf(300.0, body.get_combined_minimum_size().x + 32.0):
+		var right_top := 16.0
+		if _sites_label.visible:
+			right_top = maxf(right_top, _sites_label.position.y + maxf(
+				_sites_label.size.y, _sites_label.get_combined_minimum_size().y) + 8.0)
+		var right_bottom := view.size.y - 56.0
+		if _time_controls_panel.visible:
+			right_bottom = minf(right_bottom, _time_controls_panel.get_rect().position.y - 8.0)
+		if right_top + panel_height <= right_bottom:
+			_inspect_panel.offset_left = right_left
+			_inspect_panel.offset_right = view.size.x - 16.0
+			_inspect_panel.offset_top = right_top - view.size.y
+			_inspect_panel.offset_bottom = right_top + panel_height - view.size.y
+			return
 	# Only clamp when a real viewport can fit both cards. A 64x64 headless
 	# window has negative bottom offsets; shrinking the panel there would push
 	# it back into the colonist card.
