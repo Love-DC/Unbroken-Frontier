@@ -18,11 +18,35 @@ func run() -> void:
 		quit(2)
 		return
 	var f := Fixture.instantiate()
+	f.set_script(ObservedController)
 	var old := f.get_node("ProductionDriver")
 	f.remove_child(old)
 	old.free()
 	f.add_child(Probe.new())
 	root.add_child(f)
+
+class ObservedController extends "res://scripts/dev/colony_exploration.gd":
+	var watch := false
+	var input_motion := false
+	var input_buttons: Array[bool] = []
+	var world_buttons: Array[bool] = []
+
+	func _input(event: InputEvent) -> void:
+		if watch and event is InputEventMouseMotion:
+			input_motion = input_motion or event.shift_pressed
+		if watch and _queue_mouse_event(event):
+			input_buttons.append(event.pressed)
+		super._input(event)
+
+	func _unhandled_input(event: InputEvent) -> void:
+		if watch and _queue_mouse_event(event):
+			world_buttons.append(event.pressed)
+		super._unhandled_input(event)
+
+	func _queue_mouse_event(event: InputEvent) -> bool:
+		return event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT \
+			and event.shift_pressed and event.button_mask == (MOUSE_BUTTON_MASK_RIGHT if event.pressed else 0)
+
 
 class Probe extends "res://scripts/dev/production_driver.gd":
 	var actor: Node
@@ -39,12 +63,20 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_focus(tile)
 		await _wait_frames(3)
 		var pos: Vector2 = get_viewport().get_canvas_transform() * ExplorationScript.tile_center_world(tile)
+		var motion := InputEventMouseMotion.new()
+		motion.position = pos
+		motion.global_position = pos
+		motion.relative = pos - get_viewport().get_mouse_position()
+		motion.shift_pressed = shift
+		get_viewport().push_input(motion, true)
+		await _wait_frames(1)
 		for down in [true, false]:
 			var event := InputEventMouseButton.new()
 			event.button_index = MOUSE_BUTTON_RIGHT
 			event.position = pos
 			event.global_position = pos
 			event.pressed = down
+			event.button_mask = MOUSE_BUTTON_MASK_RIGHT if down else 0
 			event.shift_pressed = shift
 			get_viewport().push_input(event, true)
 			await _wait_frames(1)
@@ -213,16 +245,26 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 				break
 		if hidden_node.x == 32767:
 			return
+		var observed := _controller as ObservedController
+		var scout_visible: bool = _controller.call("tile_state", hidden_node) == ExplorationScript.VISIBLE
+		observed.watch = true
 		await mouse(hidden_node, true)
-		_check("currently visible scout waypoint is admitted without starting any path", pending() == [hidden_node]
-			and not actor.get("has_move_target"))
+		observed.watch = false
+		var motion_delivered := observed.input_motion
+		var button_delivered := observed.input_buttons == [true, false]
+		var world_delivered := observed.world_buttons == [true, false]
+		var admitted: bool = scout_visible and pending() == [hidden_node] and not actor.get("has_move_target")
+		_check("currently visible scout waypoint is admitted without starting any path",
+			motion_delivered and button_delivered and world_delivered and admitted,
+			"motion=%s button_pair=%s world_pair=%s queued_while_stopped=%s" % [
+				motion_delivered, button_delivered, world_delivered, admitted])
 		_controller.call("debug_move_colonist_keep_work", 1, ExplorationScript.tile_center_world(origin + Vector2i(1,0)))
 		_controller.get("fog").call("refresh_visible")
 		_controller.call("set_simulation_paused", false)
 		await _wait_frames(45)
 		_controller.call("set_simulation_paused", true)
 		_check("losing the waypoint's visibility discards it without retargeting",
-			_controller.call("tile_state", hidden_node) != ExplorationScript.VISIBLE and pending().is_empty()
+			admitted and _controller.call("tile_state", hidden_node) != ExplorationScript.VISIBLE and pending().is_empty()
 			and not actor.get("has_move_target") and actor.call("world_tile") == origin)
 		await failed_replacement(origin, scout)
 		await mouse(points[0], true)
