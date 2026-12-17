@@ -72,7 +72,9 @@ class CancelDriver extends "res://scripts/dev/production_driver.gd":
 		before = int(_controller.call("ground_item_count", tile, WOOD))
 		var cargo: Dictionary = colony.call("add_cargo", CARRIER, WOOD, 1)
 		_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
+		_controller.call("set_simulation_paused", false)
 		_controller.call("debug_dispatch_now")
+		_controller.call("set_simulation_paused", true)
 		var key := "haul:%s:deliver:%s" % [id, CARRIER]
 		_check("real_in_flight_delivery_and_reservation", cargo.get("ok", false)
 			and str(_controller.call("debug_claim_owner", key)) == CARRIER and _site_job(id, "haul") == CARRIER)
