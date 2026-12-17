@@ -4783,7 +4783,6 @@ func select_colonist_nearest(world_pos: Vector2) -> int:
 func command_selected_move(world_pos: Vector2) -> bool:
 	if _selected == null:
 		return false
-	_clear_walk_waypoints(selected_colonist_id(), false)
 	var start_tile: Vector2i = (_selected as Object).call("world_tile")
 	var goal_tile: Vector2i = ExplorationScript.world_pos_to_tile(world_pos)
 	var result: Dictionary = find_path(start_tile, goal_tile, MOVE_PATH_BUDGET)
@@ -4798,7 +4797,9 @@ func command_selected_move(world_pos: Vector2) -> bool:
 	var moved: bool = bool((_selected as Object).call("command_path", result.get("path", []),
 		world_pos, goal_tile, MOVE_PATH_BUDGET))
 	if moved:
-		_combat_orders.erase(str((_selected as Object).get("stable_id")))
+		var id := str((_selected as Object).get("stable_id"))
+		_clear_walk_waypoints(id, false)
+		_combat_orders.erase(id)
 		_record_player_action("move")
 	return moved
 
@@ -4991,6 +4992,7 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 				_detach_auto(actor, "manual move")
 				_release_manual(id)
 				_combat_orders.erase(id)
+				_clear_walk_waypoints(id, false)
 				assigned[id] = cell
 				slots.erase(cell)
 				break
@@ -5761,7 +5763,6 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 		return
 	if open_ground:
 		var group: Array[String] = selected_colonist_ids()
-		_cancel_selected_walk_waypoints(false)
 		if group.size() > 1:
 			var moves := command_formation_move(group, target.get("tile", Vector2i.ZERO))
 			var count: int = (moves["destinations"] as Dictionary).size()

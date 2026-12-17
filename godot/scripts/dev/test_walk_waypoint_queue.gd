@@ -33,7 +33,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await exercise()
 		var total := (_report["checks"] as Dictionary).size()
 		print("UF_WALK_QUEUE passed=%d total=%d" % [_passed_count(), total])
-		get_tree().quit(0 if _all_checks_ok() and total == 13 else 1)
+		get_tree().quit(0 if _all_checks_ok() and total == 17 else 1)
 
 	func mouse(tile: Vector2i, shift: bool = false) -> void:
 		_focus(tile)
@@ -61,6 +61,67 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		var ctx: Dictionary = _controller.call("context_actions_for_target", hit)
 		return hit.get("kind") == "tile" and hit.get("visible", false) and hit.get("walkable", false) \
 			and (ctx.get("actions", []) as Array).is_empty()
+
+
+	func failed_replacement(here: Vector2i, scout: Node) -> void:
+		var sealed := Vector2i(32767, 32767)
+		for dx in range(-5, 6):
+			for dy in range(-5, 6):
+				var center := here + Vector2i(dx, dy)
+				if not await bare(center):
+					continue
+				var clear := true
+				for point in points:
+					if absi(point.x - center.x) <= 2 and absi(point.y - center.y) <= 2:
+						clear = false
+				if not clear or here.distance_to(center) < 3.0:
+					continue
+				sealed = center
+				break
+			if sealed.x != 32767:
+				break
+		if sealed.x == 32767:
+			_check("wall fixture finds isolated bare ground", false)
+			return
+		var walls := 0
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				if dx == 0 and dy == 0:
+					continue
+				var cell := sealed + Vector2i(dx, dy)
+				if _controller.call("is_tile_walkable", cell):
+					if not _place_finished("wood_wall", [cell]).is_empty():
+						walls += 1
+		var route: Dictionary = _controller.call("find_path", here, sealed, 4096)
+		_check("actual walls sever route to still-visible walkable empty ground",
+			walls > 0 and not route.get("ok", true) and await bare(sealed), str([sealed, walls, route]))
+		await mouse(points[0])
+		await mouse(points[4], true)
+		await mouse(points[5], true)
+		var prior: Array = pending().duplicate()
+		var prior_goal: Vector2i = actor.get("path_goal_tile")
+		await mouse(sealed)
+		_check("a rejected plain single click leaves the active leg and both pending waypoints intact",
+			actor.get("path_goal_tile") == prior_goal and pending() == prior and prior == [points[4], points[5]],
+			str([prior_goal, actor.get("path_goal_tile"), prior, pending(), points]))
+		var second_pos: Vector2i = scout.call("world_tile")
+		_controller.call("debug_move_colonist_keep_work", 1, ExplorationScript.tile_center_world(sealed))
+		_controller.call("select_colonist", 1)
+		await mouse(points[3], true)
+		var ids: Array[String] = [_colonist_id(0), _colonist_id(1)]
+		var staged: Dictionary = _controller.get("_walk_waypoints")
+		_check("trapped second colonist has a staged plan before partial group order", staged.get(ids[1], []) == [points[3]])
+		_controller.call("_set_world_selection", ids, ids[0])
+		await mouse(points[7])
+		var after: Dictionary = _controller.get("_walk_waypoints")
+		_check("partial group replacement only clears the actor with a genuine destination",
+			bool(actor.get("has_move_target")) and not after.has(ids[0]) and after.get(ids[1], []) == [points[3]]
+			and not scout.get("has_move_target"), str(after))
+		_controller.call("select_colonist", 1)
+		_controller.call("_cancel_selected_walk_waypoints", true)
+		_controller.call("debug_move_colonist_keep_work", 1, ExplorationScript.tile_center_world(second_pos))
+		_controller.call("select_colonist", 0)
+		actor.call("stop")
 
 	func exercise() -> void:
 		if not await _prepare_world("controlled_walk_queue"):
@@ -163,6 +224,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("losing the waypoint's visibility discards it without retargeting",
 			_controller.call("tile_state", hidden_node) != ExplorationScript.VISIBLE and pending().is_empty()
 			and not actor.get("has_move_target") and actor.call("world_tile") == origin)
+		await failed_replacement(origin, scout)
 		await mouse(points[0], true)
 		await mouse(points[2], true)
 		_controller.call("set_simulation_paused", false)
