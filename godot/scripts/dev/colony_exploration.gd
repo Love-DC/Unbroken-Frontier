@@ -5621,6 +5621,60 @@ func _offered_context_research(building_id: String) -> String:
 	return str(available[0])
 
 
+func _tree_chop_offer(tile: Vector2i) -> Dictionary:
+	var id := selected_colonist_id()
+	if id.is_empty() or selected_colonist_ids().size() != 1:
+		return {"error": "Select one colonist to chop"}
+	if tile_state(tile) != ExplorationScript.VISIBLE:
+		return {"error": "Not currently visible"}
+	var tree := tree_info(tile)
+	var species := int(tree.get("tree_id", 0))
+	if species == 0 or not bool(tree.get("mature", false)) or bool(tree.get("corrupted", false)):
+		return {"error": "That tree is not ready to chop"}
+	if colony == null or scheduler == null or bool(_selected.get("incapacitated")) \
+			or not bool(colony.call("is_alive", id)) or bool(colony.call("should_seek_food", id)) \
+			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] or _combat_orders.has(id):
+		return {"error": "This colonist cannot chop right now"}
+	var key := "chop:%d,%d" % [tile.x, tile.y]
+	var owner := str(scheduler.call("owner_of", key))
+	if not owner.is_empty():
+		return {"error": "Already chopping this tree" if owner == id else "target already ordered by another colonist"}
+	var here: Vector2i = _selected.call("world_tile")
+	var plan := _plan_adjacent(here, tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		return {"error": "There is no route to that target"}
+	return {"actor_id": id, "tile": tile, "tree_id": species, "key": key, "plan": plan}
+
+
+func _execute_tree_chop() -> Dictionary:
+	var snapshot := _context_target
+	_context_target = {}
+	var id := str(snapshot.get("offered_chop_actor", ""))
+	if id.is_empty() or id != selected_colonist_id():
+		return {"ok": false, "error": "action not available"}
+	var tile: Vector2i = snapshot.get("tile", Vector2i.ZERO)
+	var offer := _tree_chop_offer(tile)
+	if offer.has("error"):
+		return {"ok": false, "error": offer.error}
+	if int(offer.tree_id) != int(snapshot.get("tree_id", 0)):
+		return {"ok": false, "error": "That tree is not ready to chop"}
+	var plan: Dictionary = offer.plan
+	var goal: Vector2i = plan.goal
+	var actor: Object = _selected
+	if not bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
+			goal, "chop", tile, "", "", MOVE_PATH_BUDGET, "manual")):
+		return {"ok": false, "error": "There is no route to that target"}
+	# A valid path and unclaimed tree were checked above. Work and reservation
+	# are synchronous, so we never take a target from an existing worker.
+	_detach_auto(actor, "manual chopping")
+	if not _claim_manual(id, str(offer.key)):
+		actor.call("stop")
+		return {"ok": false, "error": "target already ordered by another colonist"}
+	_clear_walk_waypoints(id, false)
+	_record_player_action("chop")
+	return {"ok": true}
+
+
 ## Pure query: builds action descriptors without claiming a target, moving a
 ## colonist, changing a reservation or touching ChunkData/ColonyState.
 func context_actions_for_target(target: Dictionary) -> Dictionary:
@@ -5802,7 +5856,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			notes.append("Trees and plants follow the chopping work; there is no direct order")
 	if kind == "tree":
-		notes.append("Trees and plants follow the chopping work; there is no direct order")
+		var offer := _tree_chop_offer(tile)
+		if offer.has("error"):
+			notes.append(str(offer.error))
+		else:
+			actions.append({"id": "chop_tree", "label": "Chop this tree", "actor_id": offer.actor_id})
 	if actions.is_empty() and notes.is_empty():
 		notes.append("No direct action here")
 	return {"target": target.duplicate(true), "actions": actions, "notes": notes}
@@ -5816,6 +5874,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		if str(action.get("id", "")) == "rest_at_bed":
 			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) == "chop_tree":
+			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "research":
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
 		elif str(action.get("id", "")) == "store_carried_food":
@@ -5887,6 +5947,8 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "chop_tree":
+		return _execute_tree_chop()
 	if action_id == "store_carried_food":
 		var order: Dictionary = _context_target.get("offered_pantry_deposit", {})
 		_context_target = {}
@@ -6187,8 +6249,12 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 	fog.call("refresh_visible")
 	# A felled tree is now a stump and no longer a candidate; release the claim
 	# so the colonist can be dispatched to the next tree on the following pass.
+	var manually_ordered := str(colonist.get("work_source")) == "manual"
 	colonist.call("cancel_work")
-	_release_auto(colonist, "tree felled")
+	if manually_ordered:
+		_release_manual(str(colonist.get("stable_id")))
+	else:
+		_release_auto(colonist, "tree felled")
 
 
 ## MVP-02C-A research cycle. The bench, the tech and the prerequisite chain are

@@ -559,3 +559,8 @@ Berry bush,Berry bush,浆果灌木,漿果灌木,Arbuste à baies
 "Move orders: %d of %d colonists","Move orders: %d of %d colonists","已向 %d/%d 名殖民者下达移动命令","已向 %d/%d 名殖民者下達移動命令","Ordres de déplacement : %d colons sur %d"
 "Deliver %d × %s","Deliver %d × %s","交付 %d × %s","交付 %d × %s","Livrer %d × %s"
 "Materials or blueprint changed. Open the menu again.","Materials or blueprint changed. Open the menu again.","物资或蓝图已变化，请重新打开菜单。","物資或藍圖已變化，請重新開啟選單。","Les matériaux ou le plan ont changé. Rouvrez le menu."
+Chop this tree,Chop this tree,砍这棵树,砍這棵樹,Abattre cet arbre
+Select one colonist to chop,Select one colonist to chop,请选择一名殖民者砍树,請選擇一名殖民者砍樹,Sélectionnez un colon pour abattre l’arbre
+That tree is not ready to chop,That tree is not ready to chop,这棵树现在不能砍伐,這棵樹現在不能砍伐,Cet arbre ne peut pas être abattu pour le moment
+This colonist cannot chop right now,This colonist cannot chop right now,这名殖民者现在不能砍树,這名殖民者現在不能砍樹,Ce colon ne peut pas abattre l’arbre maintenant
+Already chopping this tree,Already chopping this tree,正在砍这棵树,正在砍這棵樹,Cet arbre est déjà en cours d’abattage
