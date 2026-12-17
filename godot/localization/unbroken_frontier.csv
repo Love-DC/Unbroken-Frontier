@@ -269,6 +269,8 @@ Ground: %s,Ground: %s,地面：%s,地面：%s,Sol : %s
 Open ground,Open ground,空地,空地,Terrain dégagé
 Colonist,Colonist,殖民者,殖民者,Colon
 Plant life,Plant life,植被,植被,Végétation
+Berries: ready to harvest,Berries: ready to harvest,浆果灌木：可采收,漿果灌木：可採收,Baies mûres : à récolter
+Berries: still growing,Berries: still growing,浆果灌木：未成熟,漿果灌木：未成熟,Baies : en croissance
 Tree   growth %d,Tree   growth %d,树木   生长 %d,樹木   生長 %d,Arbre   croissance %d
 Mature tree,Mature tree,成熟树木,成熟樹木,Arbre mature
 Not mature enough to fell for logs.,Not mature enough to fell for logs.,这棵树尚未成熟，不能砍取原木。,這棵樹尚未成熟，不能砍取原木。,Cet arbre est trop jeune pour produire des bûches.

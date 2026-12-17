@@ -813,7 +813,9 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Tree   growth %d") % growth)
 			lines.append(_t("Not mature enough to fell for logs.") if growth < TreeTypesScript.GROWTH_MATURE else _t("Mature tree"))
 		"plant":
-			if target.has("plant_name"):
+			if target.has("berry_mature"):
+				lines.append(_t("Berries: ready to harvest" if bool(target["berry_mature"]) else "Berries: still growing"))
+			elif target.has("plant_name"):
 				lines.append("%s   G → %s" % [target.plant_name, item_name(target.harvest_item)])
 			else:
 				lines.append(_t("Plant life"))
