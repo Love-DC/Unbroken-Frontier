@@ -794,7 +794,8 @@ func get_surface_ore_at(world_tile: Vector2i) -> Dictionary:
 ## never "nothing exists". `excluded_tiles` removes specific reserved piles
 ## without excluding every other pile of the same item type.
 func find_ground_stack(item_type_id: String, center: Vector2i,
-		max_chunk_radius: int = 3, excluded_tiles: Array = []) -> Dictionary:
+		max_chunk_radius: int = 3, excluded_tiles: Array = [],
+		accept: Callable = Callable()) -> Dictionary:
 	if not ItemTypesScript.is_valid_id(item_type_id):
 		return {}
 	var center_chunk: Vector2i = CoordsScript.world_to_chunk(center)
@@ -820,7 +821,7 @@ func find_ground_stack(item_type_id: String, center: Vector2i,
 				continue
 			var tile: Vector2i = origin + Vector2i(
 				cell % CoordsScript.CHUNK_SIZE, cell / CoordsScript.CHUNK_SIZE)
-			if excluded_tiles.has(tile):
+			if excluded_tiles.has(tile) or (accept.is_valid() and not bool(accept.call(tile))):
 				continue
 			var distance: int = maxi(absi(tile.x - center.x), absi(tile.y - center.y))
 			# Ties break on the tile, so two identical piles always resolve the

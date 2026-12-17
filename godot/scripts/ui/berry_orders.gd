@@ -7,6 +7,7 @@ const Content = preload("res://scripts/rules/active_content.gd")
 var active := false
 var erase := false
 var farming := false
+var stockpiling := false
 var dragging := false
 var origin: Vector2i
 var cursor: Vector2i
@@ -17,11 +18,16 @@ func _ready() -> void:
 	set_process(false)
 
 
-func begin(removing: bool, farm: bool = false) -> void:
+func begin(removing: bool, farm: bool = false, stockpile: bool = false) -> void:
 	cancel()
 	active = true
 	erase = removing
 	farming = farm
+	stockpiling = stockpile
+	if stockpiling:
+		get_parent().show_toast(tr("Drag to clear stockpile. Right click to cancel.") if erase
+			else tr("Drag to mark stockpile. Right click to cancel."), 5.0)
+		return
 	if farming:
 		get_parent().show_toast(tr("Drag to remove growing zone") if erase else tr("Drag to mark growing zone"), 5.0)
 		return
@@ -72,6 +78,11 @@ func handle_event(event: InputEvent) -> bool:
 		set_process(true)
 		queue_redraw()
 	elif dragging:
+		if stockpiling:
+			var changed: int = get_parent().mark_stockpile_rect(origin, cursor, erase)
+			get_parent().show_toast(tr("Stockpile tiles changed: %d") % changed)
+			cancel()
+			return true
 		var count: int = get_parent().mark_farm_rect(origin, cursor, erase) if farming else get_parent().mark_berry_rect(origin, cursor, erase)
 		if farming:
 			get_parent().show_toast(tr("Growing zone tiles changed: %d") % count)
@@ -88,6 +99,15 @@ func _draw() -> void:
 	if settings == null:
 		return
 	var size := float(Grid.TILE_SIZE)
+	var fog: Object = get_parent().get("fog")
+	if fog != null and not settings.stockpile_tiles.is_empty():
+		for key in fog.state.visible_keys():
+			var tile := Tiles.tile_from_key(key)
+			if not settings.stockpile_tiles.has(tile):
+				continue
+			var rect := Rect2(Vector2(tile) * size, Vector2(size, size))
+			draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.19))
+			draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.70), false, 1.0)
 	for tile in settings.farm_marks:
 		var rect := Rect2(Vector2(tile) * size, Vector2(size, size))
 		draw_rect(rect.grow(-1.0), Color(0.35, 0.80, 0.52, 0.13))
@@ -99,6 +119,6 @@ func _draw() -> void:
 	if dragging:
 		var rect := Rect2(Vector2(origin.min(cursor)) * size,
 			Vector2((cursor - origin).abs() + Vector2i.ONE) * size)
-		var tint := Color("ffb684") if erase else (Color("58d58a") if farming else Color("b5f58b"))
+		var tint := Color("ffb684") if erase else (Color("63b4ff") if stockpiling else (Color("58d58a") if farming else Color("b5f58b")))
 		draw_rect(rect, Color(tint, 0.18))
 		draw_rect(rect, tint, false, 1.5)
