@@ -312,6 +312,9 @@ var _failed_targets: Dictionary = {}
 var _food_targets: Dictionary = {}
 # Bed intent carried only across successful food that did not satisfy hunger.
 var _bed_resume_after_more_food: Dictionary = {}
+# Actual beneficiary from the previous energy tick, keyed by completed bed ID.
+# This is transient recovery state, not a resident assignment or save field.
+var _bed_recovery_by_id: Dictionary = {}
 var _berry_cursor: Dictionary = {}
 var _food_cursor: Dictionary = {}
 # Per-resident lower bound for the next bounded ground-food window.
@@ -655,6 +658,7 @@ func _enter_load_failure(error: String) -> void:
 	_ranking_incomplete.clear()
 	_food_targets.clear()
 	_bed_resume_after_more_food.clear()
+	_bed_recovery_by_id.clear()
 	_berry_cursor.clear()
 	_food_cursor.clear()
 	_food_ground_after.clear()
@@ -1228,6 +1232,7 @@ func _reset_runtime_work_state() -> void:
 	_ranking_incomplete.clear()
 	_food_targets.clear()
 	_bed_resume_after_more_food.clear()
+	_bed_recovery_by_id.clear()
 	_berry_cursor.clear()
 	_food_cursor.clear()
 	_food_ground_after.clear()
@@ -1294,7 +1299,8 @@ func _tick_energy(sim_delta: float) -> void:
 	# that step produced. A colonist that crosses the threshold this frame starts
 	# (or ends) resting in that same frame, so the HUD never shows "25% and
 	# working" for a frame after the decision should have been made.
-	colony.call("advance_energy", sim_delta, _resting_ids(), _living_ids(), _bed_resting_ids())
+	_bed_recovery_by_id = _live_bed_recovery()
+	colony.call("advance_energy", sim_delta, _resting_ids(), _living_ids(), _bed_recovery_by_id.values())
 	_evaluate_rest()
 
 
@@ -1393,26 +1399,38 @@ func _start_rest(colonist: Object) -> void:
 ## A bed is ordinary persistent construction. Its sleeping tile is its origin.
 ## Movement and occupancy are derived from live actors; no new save fields.
 func _completed_bed_at(tile: Vector2i) -> bool:
+	return not _completed_bed_id_at(tile).is_empty()
+
+
+func _completed_bed_id_at(tile: Vector2i) -> String:
 	var record: Dictionary = colony.call("building_at_tile", tile)
-	return str(record.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED \
-		and str(record.get("state", "")) == "complete" \
-		and Vector2i(int(record.get("x", 0)), int(record.get("y", 0))) == tile
+	if str(record.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED \
+			and str(record.get("state", "")) == "complete" \
+			and Vector2i(int(record.get("x", 0)), int(record.get("y", 0))) == tile:
+		return str(record.get("id", ""))
+	return ""
 
 
 func _bed_resting_ids() -> Array:
-	var ids: Array = []
+	return _live_bed_recovery().values()
+
+
+func _live_bed_recovery() -> Dictionary:
 	var occupied: Dictionary = {}
+	if colony == null:
+		return occupied
 	for actor in _colonists:
 		if not bool(actor.get("is_resting")):
 			continue
 		var id: String = str(actor.get("stable_id"))
 		if not bool(colony.call("is_alive", id)):
 			continue
-		var tile: Vector2i = actor.call("world_tile")
-		if _completed_bed_at(tile) and not occupied.has(tile):
-			occupied[tile] = true
-			ids.append(id)
-	return ids
+		var bed := _completed_bed_id_at(actor.call("world_tile"))
+		# Same-tick arrivals retain the old deterministic tie-break. Someone
+		# already recovering in this bed keeps it while live and still resting.
+		if not bed.is_empty() and (not occupied.has(bed) or _bed_recovery_by_id.get(bed) == id):
+			occupied[bed] = id
+	return occupied
 
 
 func _occupied_bed_tiles(actor: Object) -> Dictionary:
@@ -2018,8 +2036,18 @@ func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, 
 			_berry_cursor[id] = start + i
 			break
 		var tile := targets[(start + i) % targets.size()]
+		# Known illegal standing cells should not consume the limited path
+		# probes. Keep the same restricted navigator for the remaining route.
+		var blocked: Dictionary = {}
+		for offset: Vector2i in APPROACH_ORDER:
+			var approach := tile + offset
+			var stand := restricted.check(approach)
+			if not bool(stand.get("available", false)) or not bool(stand.get("walkable", false)):
+				blocked[approach] = true
+		if blocked.size() == APPROACH_ORDER.size():
+			continue
 		var plan := _plan_adjacent(origin, tile, FoodConfigScript.FOOD_APPROACH_PROBES,
-			FoodConfigScript.FOOD_PATH_BUDGET, ctx)
+			FoodConfigScript.FOOD_PATH_BUDGET, ctx, blocked)
 		if plan.ok and (best.is_empty() or plan.cost < best.cost):
 			best = {"key": _berry_key(tile), "job": "emergency_forage", "tile": tile,
 				"cost": plan.cost, "plan": plan}

@@ -1,5 +1,6 @@
 extends SceneTree
 ## Requires a fresh XDG_DATA_HOME named uf-load-rollback-test.*.
+const Guard = preload("res://scripts/dev/finite_test_profile_guard.gd")
 const Launch := preload("res://scripts/rules/world_launch.gd")
 const Saves := preload("res://scripts/world/world_save.gd")
 const Scene := "res://scenes/game/colony_world.tscn"
@@ -30,10 +31,7 @@ func write_slot(slot: String, payload: Dictionary) -> bool:
 	return true
 
 func run() -> void:
-	var home := OS.get_environment("XDG_DATA_HOME").simplify_path()
-	if not home.get_file().begins_with("uf-load-rollback-test.") \
-			or not ProjectSettings.globalize_path("user://").begins_with(home + "/") \
-			or DirAccess.dir_exists_absolute("user://saves"):
+	if Guard.exact_home("uf-load-rollback-test.") == "" or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
 	if not Launch.stage_new(root, {ID: false}).ok or change_scene_to_file(Scene) != OK:

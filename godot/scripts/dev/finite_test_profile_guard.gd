@@ -3,6 +3,17 @@ extends RefCounted
 ## For filesystem-writing tests only. No default-profile fallback. Require a
 ## canonical /tmp profile plus Godot's exact XDG-derived (not overridden) path.
 static func exact_home(prefix: String) -> String:
+	if OS.get_name() == "Windows":
+		var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+		var expected := OS.get_environment("UF_CI_SEMANTIC_PROFILE").replace("\\", "/").trim_suffix("/")
+		var suffix := home.get_file().trim_prefix(prefix)
+		var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+		if home != expected or not home.is_absolute_path() or home != home.simplify_path() \
+				or not home.get_file().begins_with(prefix) or suffix.length() != 32 \
+				or not suffix.is_valid_hex_number(false) or not DirAccess.dir_exists_absolute(home) \
+				or app.to_lower() != home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower():
+			return ""
+		return home
 	var home := OS.get_environment("XDG_DATA_HOME")
 	if not home.is_absolute_path() or home != home.simplify_path() or home.get_base_dir() != "/tmp":
 		return ""
