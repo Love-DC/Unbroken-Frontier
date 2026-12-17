@@ -4935,6 +4935,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if building_id != "" and str(building.get("type", "")) in ["underground_scanner", "deep_driller"]:
 			if actor_id != "" and is_building_complete(building_id):
 				actions.append({"id": "industrial_operate", "label": "Operate scanner" if str(building.get("type")) == "underground_scanner" else "Operate drill", "building_id": building_id})
+				var power := _power_for_building(building_id)
+				if not bool(power.get("powered", false)):
+					var power_note := PlayerTextScript.power_line(power)
+					if not power_note.is_empty():
+						notes.append(power_note)
 			elif actor_id == "":
 				notes.append("no colonist selected")
 		if building_id != "" and str(building.get("type", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH:

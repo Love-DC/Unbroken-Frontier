@@ -703,7 +703,7 @@ static func inspection_lines(target: Dictionary) -> String:
 					lines.append(_t("Exposed frontier"))
 			var power: Dictionary = target.get("power", {}) as Dictionary
 			if not power.is_empty():
-				lines.append(_power_line(power))
+				lines.append(power_line(power))
 			var row: Dictionary = {
 				"bill": target.get("bill", {}),
 				"delivered": target.get("delivered", {}),
@@ -771,7 +771,7 @@ static func inspection_lines(target: Dictionary) -> String:
 	return "\n".join(lines)
 
 
-static func _power_line(power: Dictionary) -> String:
+static func power_line(power: Dictionary) -> String:
 	var supply: int = int(power.get("supply", 0))
 	var demand: int = int(power.get("demand", 0))
 	if supply > 0:
@@ -782,7 +782,7 @@ static func _power_line(power: Dictionary) -> String:
 			return _t("Power: disconnected")
 		if bool(power.get("powered", false)):
 			return _t("Power: powered (%d/%d)") % [demand, int(power.get("component_supply", 0))]
-		return _t("Power: insufficient (%d/%d)") % [demand, int(power.get("component_supply", 0))]
+		return _t("Power: insufficient (%d/%d)") % [int(power.get("component_demand", demand)), int(power.get("component_supply", 0))]
 	if bool(power.get("conduit", false)):
 		return _t("Power conduit: %d supply / %d load") % [
 			int(power.get("component_supply", 0)), int(power.get("component_demand", 0))]
