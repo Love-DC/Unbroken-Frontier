@@ -6055,7 +6055,62 @@ func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 func _demolition_refusal_reason(building_id: String) -> String:
 	if colony != null and int(colony.call("storage_total", building_id)) > 0:
 		return "Empty this storage before demolishing it"
+	if not _blueprint_refund(building_id).is_empty():
+		return "Cannot return delivered materials onto nearby ground"
 	return "That building cannot be demolished"
+
+
+func _blueprint_refund(building_id: String) -> Dictionary:
+	var materials: Dictionary = {}
+	if colony == null or str(colony.call("building_state", building_id)) != "blueprint":
+		return materials
+	var delivered: Dictionary = colony.call("delivered_of", building_id)
+	for id: String in delivered:
+		if int(delivered[id]) > 0:
+			materials[id] = int(delivered[id])
+	return materials
+
+
+## Keep the blueprint, its physical deliveries and its workers until every
+## ground write can commit. Snapshots restore original stacks and IDs in reverse
+## order. Finished buildings and non-player destruction never use this path.
+func _cancel_supplied_blueprint(building_id: String, origin: Vector2i, materials: Dictionary) -> bool:
+	if _streamer == null:
+		return false
+	var drop := origin
+	var have_ground := false
+	for offset: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var candidate := origin + offset
+		if is_tile_walkable(candidate):
+			drop = candidate
+			have_ground = true
+			break
+	if not have_ground:
+		return false
+	var undo: Array[Dictionary] = []
+	var written := true
+	var ids := materials.keys()
+	ids.sort()
+	for id: String in ids:
+		var capture: Dictionary = _streamer.call("capture_ground_items_at", drop, id)
+		if not bool(capture.get("ok", false)):
+			written = false
+			break
+		undo.append({"id": id, "capture": capture})
+		var placed: Dictionary = _streamer.call("add_ground_items_at", drop, id, materials[id])
+		if not bool(placed.get("ok", false)) or _inject_transfer_fault == "cancel_blueprint_ground":
+			written = false
+			break
+	if written and bool(colony.call("remove_building", building_id)):
+		if fog != null:
+			fog.call("refresh_visible")
+		return true
+	for i in range(undo.size() - 1, -1, -1):
+		var item: Dictionary = undo[i]
+		var restored: Dictionary = _streamer.call("restore_ground_items_at", drop, item.id, item.capture)
+		if not bool(restored.get("ok", false)):
+			push_error("Canceled blueprint ground rollback failed")
+	return false
 
 
 ## Demolition also clears any colonist working at that bench. Research progress
@@ -6067,13 +6122,20 @@ func demolish_building(building_id: String) -> bool:
 	if record.is_empty():
 		return false
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
-	if not bool(colony.call("remove_building", building_id)):
+	var refund := _blueprint_refund(building_id)
+	var removed := bool(colony.call("remove_building", building_id)) if refund.is_empty() \
+		else _cancel_supplied_blueprint(building_id, colony.call("building_origin", building_id), refund)
+	if not removed:
 		return false
 	for colonist in _colonists:
 		var c: Object = colonist
 		if str(c.get("work_building_id")) == building_id:
-			c.call("cancel_work")
-			_release_auto(c, "research bench demolished")
+			if str(record.get("state", "")) == "blueprint":
+				c.call("stop")
+				_release_auto(c)
+			else:
+				c.call("cancel_work")
+				_release_auto(c, "research bench demolished")
 		elif str(c.get("work_kind")) == "research" and (c.get("work_tile") as Vector2i) == interact:
 			c.call("cancel_work")
 			_release_auto(c, "research bench demolished")
