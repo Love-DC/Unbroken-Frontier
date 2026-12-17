@@ -5,6 +5,7 @@ extends "res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu
 @export var world_launch_version := 0
 
 const Launch := preload("res://scripts/rules/world_launch.gd")
+const Catalog := preload("res://scripts/rules/module_catalog.gd")
 const PanelScript := preload("res://scripts/ui/mod_manager_panel.gd")
 var _enabled := {}
 var _active := false
@@ -328,6 +329,18 @@ func _error(reason: String, module_detail: String = "", slot: String = "") -> vo
 			detail.text = _t("Check access to the save folder and try again.", "请检查存档目录的读写权限后重试。")
 	content.add_child(detail)
 	if retry_save:
+		var location := Label.new()
+		location.text = _t("Local MOD folder (select and copy the path):", "本地 MOD 目录（可选中并复制路径）：")
+		content.add_child(location)
+		var path := LineEdit.new()
+		path.name = "ModRecoveryFolder"
+		path.text = ProjectSettings.globalize_path(Catalog.ROOT)
+		path.editable = false
+		path.select_all_on_focus = true
+		path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		content.add_child(path)
+		_button(content, "CopyModRecoveryFolder", _t("Copy MOD folder path", "复制 MOD 目录路径"),
+			func() -> void: DisplayServer.clipboard_set(path.text))
 		_button(content, "RetrySave", _t("Retry This Save", "重试此存档"), _launch.bind(slot, false))
 	_button(content, "Back", _t("Back", "返回"), _close_picker).grab_focus()
 
