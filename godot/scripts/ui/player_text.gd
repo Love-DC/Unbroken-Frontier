@@ -746,8 +746,12 @@ static func inspection_lines(target: Dictionary) -> String:
 					complete_label = "Bed built: auto rest, roof optional"
 				var sleeper := str(target.get("bed_sleeper", ""))
 				lines.append(_t(complete_label) if sleeper.is_empty() else _t("Resting here: %s") % sleeper)
-				if str(target.get("type", "")) == Buildings.TYPE_DEEP_DRILLER and bool(target.get("drill_out_of_ore", false)):
-					lines.append(_t("No discovered ore remains in range. Scan or relocate the drill."))
+				if str(target.get("type", "")) == Buildings.TYPE_DEEP_DRILLER:
+					var next_ore := str(target.get("drill_target_item", ""))
+					if bool(target.get("drill_out_of_ore", false)):
+						lines.append(_t("No discovered ore remains in range. Scan or relocate the drill."))
+					elif not next_ore.is_empty():
+						lines.append(_t("Next ore: %s") % item_name(next_ore))
 				var storage: Dictionary = target.get("storage", {})
 				if not storage.is_empty():
 					lines.append(_t("%d/%d stored  %d free") % [int(storage.get("stored", 0)), int(storage.get("capacity", 0)), int(storage.get("free", 0))])
