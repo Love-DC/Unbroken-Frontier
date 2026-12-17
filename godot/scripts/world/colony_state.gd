@@ -1302,6 +1302,23 @@ func production_enabled(building_id: String) -> bool:
 	return bool((_production[building_id] as Dictionary).get("enabled", false))
 
 
+## Optional mode for the base berry-meal stove. Pause/resume keeps it; an
+## explicit batch or continuous order replaces it.
+func meal_reserve(id: String) -> bool:
+	return bool((_buildings.get(id, {}) as Dictionary).get("meal_reserve", false))
+
+
+func set_meal_reserve(id: String) -> bool:
+	if not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
+			or production_recipe_of(id) != RecipeTypesScript.RECIPE_BERRY_MEAL:
+		return false
+	if not bool(set_production_enabled(id, true, 0).get("ok", false)):
+		return false
+	(_buildings[id] as Dictionary)["meal_reserve"] = true
+	modified = true
+	return true
+
+
 ## Zero means continuous. Pausing does not consume the unfinished batch.
 func production_remaining(building_id: String) -> int:
 	return int(_production.get(building_id, {}).get("remaining", 0))
@@ -1320,6 +1337,9 @@ func set_production_enabled(building_id: String, enabled: bool, limit: int = -1)
 	if not is_complete(building_id):
 		return {"ok": false, "error": "building '%s' is not finished yet" % building_id}
 	var record: Dictionary = _production[building_id] as Dictionary
+	if limit >= 0 and meal_reserve(building_id):
+		(_buildings[building_id] as Dictionary).erase("meal_reserve")
+		modified = true
 	if limit >= 0 and production_remaining(building_id) != limit:
 		record["remaining"] = limit
 		modified = true
@@ -1848,6 +1868,8 @@ func serialize() -> Dictionary:
 			saved_record["power_disabled"] = true
 		if bool(record.get("pantry_meals_only", false)):
 			saved_record["pantry_meals_only"] = true
+		if bool(record.get("meal_reserve", false)):
+			saved_record["meal_reserve"] = true
 		building_list.append(saved_record)
 	var progress: Dictionary = {}
 	var tech_ids: Array = ResearchTreeScript.all_ids()
@@ -2103,6 +2125,12 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid pantry intake mode" % building_id)
 			if record["pantry_meals_only"]:
 				decoded[building_id]["pantry_meals_only"] = true
+		if record.has("meal_reserve"):
+			if typeof(record["meal_reserve"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or type_id != BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
+				return _reject("building '%s' has an invalid meal reserve mode" % building_id)
+			if record["meal_reserve"]:
+				decoded[building_id]["meal_reserve"] = true
 		if number < max_seen_id:
 			out_of_order = true
 		max_seen_id = maxi(max_seen_id, number)
