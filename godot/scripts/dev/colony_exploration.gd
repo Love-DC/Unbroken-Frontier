@@ -1364,7 +1364,10 @@ func _try_walk_to_bed(actor: Object) -> bool:
 	var attempts: int = 0
 	var first: Dictionary = {}
 	var sheltered: Dictionary = {}
+	var inaccessible_room_cells: Dictionary = {}
 	for tile in candidates:
+		if inaccessible_room_cells.has(tile):
+			continue
 		if tile == here:
 			return false
 		if attempts >= RestConfigScript.BED_PATH_ATTEMPTS:
@@ -1378,6 +1381,15 @@ func _try_walk_to_bed(actor: Object) -> bool:
 		attempts += 1
 		var plan: Dictionary = _plan_direct(here, tile, MOVE_PATH_BUDGET)
 		if not bool(plan.get("ok", false)) or (plan.get("path", []) as Array).is_empty():
+			# A real failure alone says nothing about other beds. Only reuse it
+			# within this search when completed walls enclose a room with no door
+			# and this actor is outside. Distinct rooms still get their own probe.
+			if first.is_empty() and attempts < RestConfigScript.BED_PATH_ATTEMPTS:
+				var room: Dictionary = colony.call("room_at", tile, true)
+				var members: Array = room.get("closed_cells", [])
+				if not members.has(here):
+					for cell: Vector2i in members:
+						inaccessible_room_cells[cell] = true
 			continue
 		if first.is_empty():
 			first = {"tile": tile, "plan": plan}
