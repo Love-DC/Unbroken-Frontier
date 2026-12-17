@@ -15,6 +15,7 @@ var blocked_route_probe := false
 var dispatch_rules_probe := false
 var capacity_race_probe := false
 var priority_probe := false
+var delivery_only := false
 var priority_edges_probe := false
 
 func _initialize() -> void:
@@ -75,7 +76,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_ONE_COLONY passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (5 if read_only else 26) else 1)
+	quit(0 if passed == total and total == (17 if delivery_only else (5 if read_only else 26)) else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -109,6 +110,10 @@ func run() -> void:
 	priority_probe = "--priority" in OS.get_cmdline_user_args()
 	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
+	delivery_only = "--delivery-only" in OS.get_cmdline_user_args()
+	if delivery_only and (not priority_probe or read_only or priority_edges_probe):
+		quit(2)
+		return
 	if not exact_native_window("uf-stockpile-zone") \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
 		quit(2)
@@ -358,7 +363,7 @@ func run() -> void:
 			and not (game.call("work_claims") as Dictionary).has("pickup:%d,%d" % [tree.x, tree.y]),
 			"priority job ended and released the source without automatic hauling enabled")
 	var result := await natural_stove(colony, settings, a, [a_id, b_id], zone)
-	if result.is_empty():
+	if delivery_only or result.is_empty():
 		finish()
 		return
 	await key(KEY_F5)
@@ -787,7 +792,7 @@ func wait_for(test: Callable, budget: int) -> bool:
 # unbounded automatic chopping competing with the blueprint assignment.
 func order_second_natural_tree(actor: Node2D, wood: Vector2i, door: Vector2i, remainder: int) -> bool:
 	var here: Vector2i = actor.call("world_tile")
-	var coords: Array = game.call("debug_active_tree_tiles")
+	var coords: Array = game.call("tree_candidates_for_test")
 	var candidates: Array[Vector2i] = []
 	for cell: Vector2i in coords:
 		if cell == wood or here.distance_squared_to(cell) > 81 or ground_wood(cell) != 0 \
@@ -800,8 +805,9 @@ func order_second_natural_tree(actor: Node2D, wood: Vector2i, door: Vector2i, re
 		return da < db or (da == db and (a.y < b.y or (a.y == b.y and a.x < b.x))))
 	for idx in mini(candidates.size(), 24):
 		var cell := candidates[idx]
-		if not bool((game.call("_plan_adjacent", here, cell, 6, 2000) as Dictionary).get("ok", false)) \
-				or not bool((game.call("_plan_direct", cell, door, 2000) as Dictionary).get("ok", false)):
+		var approach: Dictionary = game.call("_plan_adjacent", here, cell, 6, 2000)
+		if not bool(approach.get("ok", false)) \
+				or not bool((game.call("_plan_direct", approach.get("goal", here), door, 2000) as Dictionary).get("ok", false)):
 			continue
 		await reselect(actor)
 		await chop_menu(cell)
@@ -873,6 +879,8 @@ func natural_stove(colony: Object, settings: Object, actor: Node2D, ids: Array, 
 	print("UF_ONE_COLONY_DELIVERY supplied=%d premature=%d used_zone=%d" % [int(supplied), int(premature), int(zoned_timber_used)])
 	if not check(supplied and not premature and zoned_timber_used, "real natural timber supplies the stove without an entity warehouse"):
 		return {}
+	if delivery_only:
+		return {"delivery": true}
 	await hold_sim(true)
 	for id in ids:
 		game.call("set_work_priority", id, "construction", 1)
