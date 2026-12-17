@@ -4947,6 +4947,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				notes.append("That bench is not finished yet")
 			elif colony != null and (colony.call("available_research") as Array).is_empty():
 				notes.append("No research is available right now")
+			elif colony != null:
+				notes.append("no route to the target")
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_storage_building", building_id)):
 			if actor_id == "":
