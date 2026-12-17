@@ -7,6 +7,7 @@ extends Node
 ##   (none)               full in-process suite and fixture writer
 ##   --uf-food-mode=forage     planned and emergency berry orders, cancellation, save/load
 ##   --uf-food-mode=forage_days 72 simulated hours without intervention
+##   --uf-food-mode=pantry_visibility   explain stored meals outside current sight
 ##   --uf-food-mode=legacy     read a pre-food colony fixture at real game start
 ##   --uf-food-mode=broken     read an invalid food fixture at real game start
 ##   --uf-food-mode=process    read a previous process' save in a new process
@@ -76,6 +77,8 @@ func _ready() -> void:
 		await _run_cooking()
 	elif _mode == "recovery":
 		await _run_recovery()
+	elif _mode == "pantry_visibility":
+		await _run_pantry_visibility()
 	elif _mode == "farming":
 		await _run_farming()
 	elif _mode in ["forage", "forage_days"]:
@@ -213,6 +216,86 @@ func _run_dining() -> void:
 	_check("only_resumes_if_not_still_hungry", bool(actor.get("is_resting")) == resumes, str(_controller.call("energy_state", id)))
 	_check("finished_meal_does_not_leave_target", (_controller.call("food_state", id) as Dictionary).get("target", {}).is_empty(), str(_controller.call("food_state", id)))
 	_finish("user://dining_report.json", "DINING_RESULT")
+
+
+func _run_pantry_visibility() -> void:
+	const REPORT := "user://pantry_visibility_report.json"
+	const TAG := "PANTRY_VISIBILITY_RESULT"
+	await _wait_frames(4)
+	_controller.set_process(false)
+	_check("pantry_visibility_world", _controller.start_new_world("pantry_visibility"))
+	if not await _wait_active(Vector2i.ZERO):
+		_check("pantry_visibility_loaded", false)
+		_finish(REPORT, TAG)
+		return
+	var world := _controller
+	var data: Object = world.chunk_data(Vector2i.ZERO)
+	var pantry_tile := Vector2i(16, 12)
+	var near := pantry_tile + Vector2i(2, 1)
+	var far := Vector2i(3, 3)
+	for x in range(2, 20):
+		for y in range(2, 16):
+			var tile := Vector2i(x, y)
+			data.set_tile(tile, GeneratorScript.TERRAIN_GRASS)
+			world.debug_set_tree(tile, 0, 0)
+			world.debug_set_surface_ore(tile, 0, 0)
+			_set_cell(data, tile, PlantTypesScript.NONE, 0.0, false)
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(near))
+	world.fog.refresh_visible()
+	var pantry: Dictionary = world.place_building("wood_food_bin", pantry_tile)
+	_check("pantry_visibility_complete", bool(pantry.get("ok", false)), str(pantry))
+	if not bool(pantry.get("ok", false)):
+		_finish(REPORT, TAG)
+		return
+	var storage := str(pantry["id"])
+	var id := str(world.colonist_ids()[0])
+	world.set_emergency_foraging(false)
+	for actor_id in world.colonist_ids():
+		for job in WorkSettingsScript.KNOWN_JOBS:
+			world.set_work_priority(str(actor_id), str(job), 0)
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(far))
+	world.teleport_colonist(1, ExplorationScript.tile_center_world(far + Vector2i.RIGHT))
+	world.fog.refresh_visible()
+	var empty: Dictionary = world.place_building("wood_food_bin", far + Vector2i(3, 2))
+	_check("pantry_visibility_initial_state",
+		_tile_state(pantry_tile) != ExplorationScript.VISIBLE and bool(empty.get("ok", false)))
+	world.debug_set_food(id, 10.0)
+	world._dispatch_food()
+	var note := str(world.work_report()[0].get("food_reason", ""))
+	_check("empty_stores_do_not_claim_hidden_food", note == "no reachable known food: emergency foraging off", note)
+
+	var stock: Dictionary = world.colony.add_storage(storage, FoodConfigScript.MEAL_ITEM_ID, 1)
+	_check("pantry_visibility_meal_stocked", bool(stock.get("ok", false)), str(stock))
+	world._dispatch_food()
+	note = str(world.work_report()[0].get("food_reason", ""))
+	_check("stocked_but_all_fogged_gets_scout_hint", note == "stored food out of sight", note)
+	var before := TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	var label := PlayerTextScript.reason_label(note)
+	_check("pantry_visibility_scout_hint_is_actionable", label.contains("Scout toward a pantry"), label)
+	TranslationServer.set_locale(before)
+	_check("fogged_pantry_still_untouched",
+		str(world.colonist_node(0).get("work_kind")) != "eat"
+		and int(world.colony.storage_total(storage, FoodConfigScript.MEAL_ITEM_ID)) == 1)
+	world.teleport_colonist(0, ExplorationScript.tile_center_world(near))
+	world.fog.refresh_visible()
+	world.debug_block_tile(world.colony.building_interact_tile(storage))
+	world._dispatch_food()
+	note = str(world.work_report()[0].get("food_reason", ""))
+	_check("visible_blocked_pantry_keeps_reachability_reason",
+		_tile_state(pantry_tile) == ExplorationScript.VISIBLE
+		and note == "no reachable known food: emergency foraging off", note)
+	world.debug_reset_dynamic_blocks()
+	world._dispatch_food()
+	_check("revealed_pantry_starts_eat", str(world.colonist_node(0).get("work_kind")) == "eat")
+	for _step in 320:
+		world._advance_simulation(0.5)
+		if float(world.colony.food_value(id)) > 30.0:
+			break
+	_check("revealed_pantry_food_reaches_colonist",
+		float(world.colony.food_value(id)) > 30.0
+		and int(world.colony.storage_total(storage, FoodConfigScript.MEAL_ITEM_ID)) == 0)
+	_finish(REPORT, TAG)
 
 
 ## Actual production scheduler, storage ledgers and hungry-colonist work cycle.
