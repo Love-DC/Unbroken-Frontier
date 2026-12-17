@@ -276,7 +276,7 @@ func _room_boundary(tile: Vector2i) -> bool:
 ## Classify enclosed space on demand. Furniture does not partition a room.
 ## A search exceeding the prototype limit is reported as open/too large;
 ## a partially constructed wall never seals a room.
-func room_at(tile: Vector2i) -> Dictionary:
+func room_at(tile: Vector2i, include_doorless_cells: bool = false) -> Dictionary:
 	if _room_boundary(tile):
 		return {"enclosed": false, "reason": "boundary"}
 	var pending: Array[Vector2i] = [tile]
@@ -343,10 +343,13 @@ func room_at(tile: Vector2i) -> Dictionary:
 		role = "dining"
 	elif not furniture.is_empty():
 		role = "general"
-	return {"enclosed": true, "role": role, "area": pending.size(),
+	var room := {"enclosed": true, "role": role, "area": pending.size(),
 		"floor_count": floor_count, "roof_count": roof_count, "sheltered": roof_count == pending.size(),
 		"beds": beds, "stoves": stoves,
 		"storage": storage, "dining_seats": dining_seats, "doors": doors.size()}
+	if include_doorless_cells and doors.is_empty():
+		room["closed_cells"] = pending
+	return room
 
 
 func building_origin(building_id: String) -> Vector2i:
