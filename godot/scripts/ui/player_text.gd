@@ -201,9 +201,15 @@ static func job_label(row: Dictionary) -> String:
 		"drill":
 			return _t("Deep drilling")
 		"eat":
+			# A meal assignment starts while the colonist is still walking.
+			# The live work report combines the movement and work states.
+			var en_route := state in ["moving to work", "manual moving to work", "moving", "manual moving"]
 			if bool(row.get("dining", false)):
-				return _t("Going to eat at table") if state == "moving" else _t("Eating at table")
-			return _t("Eating meal") if str(row.get("food_item", "")) == "food.meal" else _t("Eating berries")
+				return _t("Going to eat at table") if en_route else _t("Eating at table")
+			var meal := str(row.get("food_item", "")) == "food.meal"
+			if en_route:
+				return _t("Going to get a meal") if meal else _t("Going to get berries")
+			return _t("Eating meal") if meal else _t("Eating berries")
 		"mine":
 			return _t("Mining ore")
 		"forage":
