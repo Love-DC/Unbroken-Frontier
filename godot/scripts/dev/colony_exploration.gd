@@ -102,6 +102,8 @@ var _colonists: Array = []
 ## player is looking at and never changes world state.
 var _selected: Object = null
 var _world_selected_ids: Array[String] = []
+# Only runtime selection identities. Never serialized or shared across worlds.
+var _session_control_groups: Dictionary = {}
 const MAX_PENDING_WALK_WAYPOINTS := 4
 const WALK_WAYPOINT_PATH_BUDGET := 1024
 var _walk_waypoints: Dictionary = {}
@@ -1175,6 +1177,7 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	_session_control_groups.clear()
 	_walk_waypoints.clear()
 	_active_walk_waypoints.clear()
 	_walk_waypoint_turn = 0
@@ -4557,6 +4560,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var kb: InputEventKey = event as InputEventKey
 		if not kb.pressed or kb.echo:
 			return
+		if _handle_session_control_group(kb):
+			get_viewport().set_input_as_handled()
+			return
 		var tile: Vector2i = hover_tile()
 		# The build session owns the keyboard while it is open, so digits mean
 		# "pick a building" instead of "set a work priority". Esc is consumed by
@@ -6923,6 +6929,48 @@ func _set_world_selection(ids: Array[String], primary_id: String) -> void:
 				primary = actor
 	_world_selected_ids = accepted
 	_selected = primary if primary != null else first
+
+
+## Control groups save and recall only a selection. They cannot move units,
+## move the camera, change a work priority, or act inside an Architect session.
+func _handle_session_control_group(event: InputEventKey) -> bool:
+	if not event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
+		return false
+	var slot := _digit_action_index(event)
+	if slot < 1 or slot > 9:
+		return false
+	var focus := get_viewport().gui_get_focus_owner()
+	if get_tree().paused or focus is LineEdit or focus is TextEdit \
+			or (architect != null and bool(architect.call("active"))) or _combat_pending != "":
+		return true
+	if _hud != null:
+		for overlay in ["help_visible", "guide_visible"]:
+			if _hud.has_method(overlay) and _hud.call(overlay):
+				return true
+	if event.shift_pressed:
+		_recall_session_control_group(slot)
+	else:
+		var ids := selected_colonist_ids()
+		if not ids.is_empty():
+			_session_control_groups[slot] = {"ids": ids, "primary": selected_colonist_id()}
+			show_toast(tr("Saved control group %d") % slot)
+	return true
+
+
+func _recall_session_control_group(slot: int) -> void:
+	var group: Dictionary = _session_control_groups.get(slot, {})
+	var existing: Array = group.get("ids", [])
+	var live_ids: Array[String] = []
+	# This is ownership/liveness, not a visibility test: temporarily fogged
+	# living colonists do not vanish from the remembered selection.
+	for id: String in existing:
+		if _can_world_select(_colonist_by_id(id)):
+			live_ids.append(id)
+	if live_ids.is_empty():
+		_session_control_groups.erase(slot)
+		return
+	_set_world_selection(live_ids, str(group.get("primary", "")))
+	show_toast(tr("Recalled control group %d") % slot)
 
 
 func _make_world_selection_box() -> void:
