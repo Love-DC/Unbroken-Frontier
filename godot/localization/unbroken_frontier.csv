@@ -297,6 +297,8 @@ Start research: %s,Start research: %s,开始研究：%s,開始研究：%s,Lancer
 Research options changed. Open the menu again.,Research options changed. Open the menu again.,可选研究已变化。请重新打开菜单。,可選研究已變化。請重新開啟選單。,Les recherches disponibles ont changé. Rouvrez le menu.
 Production order changed. Open the menu again.,Production order changed. Open the menu again.,生产订单已变化。请重新打开菜单。,生產訂單已變化。請重新開啟選單。,L'ordre de production a changé. Rouvrez le menu.
 Demolish,Demolish,拆除,拆除,Démolir
+Cancel floor blueprint,Cancel floor blueprint,取消地板蓝图,取消地板藍圖,Annuler le plancher
+Floor blueprint: %s %d/%d delivered,Floor blueprint: %s %d/%d delivered,地板蓝图：%s 已送达 %d/%d,地板藍圖：%s 已送達 %d/%d,Plancher : %s livré %d/%d
 Not currently visible,Not currently visible,当前不可见,目前不可見,Pas visible actuellement
 "Esc, then right-click visible open ground to scout closer","Esc, then right-click visible open ground to scout closer","按 Esc 关闭提示，再右键点击可见且可通行的空地，走近后再试","按 Esc 關閉提示，再右鍵點擊可見且可通行的空地，走近後再試","Échap, puis clic droit sur une case libre et visible"
 No direct action here,No direct action here,此处没有直接操作,此處沒有直接操作,Aucune action directe ici
