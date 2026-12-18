@@ -6695,10 +6695,19 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_production_building", building_id)):
 			if bool(colony.call("is_complete", building_id)):
+				var recipe: String = str(colony.call("production_recipe_of", building_id))
+				var recipe_note := PlayerTextScript.production_recipe_line({
+					"input_item": RecipeTypesScript.input_item(recipe),
+					"input_count": RecipeTypesScript.input_count(recipe),
+					"output_item": RecipeTypesScript.output_item(recipe),
+					"output_count": RecipeTypesScript.output_count(recipe),
+				})
+				if not recipe_note.is_empty():
+					notes.append(recipe_note)
 				var left: int = colony.call("production_remaining", building_id)
 				var reserve := bool(colony.call("meal_reserve", building_id))
 				if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
-						and colony.call("production_recipe_of", building_id) == RecipeTypesScript.RECIPE_BERRY_MEAL:
+						and recipe == RecipeTypesScript.RECIPE_BERRY_MEAL:
 					var assigned_cook := _selected_meal_at(building_id)
 					if not assigned_cook.is_empty():
 						notes.append(tr("%s has a personal cooking order here") % assigned_cook)
@@ -6733,7 +6742,6 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"intent": "resume_batch" if left > 0 else "continuous", "building_id": building_id})
 				if left > 0:
 					actions.append({"id": "production_continuous", "label": "Produce continuously", "building_id": building_id, "limit": 0})
-				var recipe: String = str(colony.call("production_recipe_of", building_id))
 				for quantity in [1, 4]:
 					var label: String = "Make 1 plank" if quantity == 1 else "Make 4 planks"
 					match recipe:
