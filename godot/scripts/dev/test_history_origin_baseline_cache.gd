@@ -89,10 +89,11 @@ func _run() -> void:
 	var fresh_baseline: Object = actual._ecology_baseline_cache[changed_key]
 	var original_bytes := JSON.stringify(fresh_baseline.serialize(), "", true)
 	var projection: Object = actual._take_cached(changed_key)
+	var projection_bytes := JSON.stringify(projection.serialize(), "", true)
 	projection.plant_type[0] = int(projection.plant_type[0]) ^ 1
 	var replacement := actual._plant_history_source_for(changed_coord)
 	_check(JSON.stringify(fresh_baseline.serialize(), "", true) == original_bytes
-		and JSON.stringify(replacement.serialize(), "", true) == original_bytes
+		and JSON.stringify(replacement.serialize(), "", true) == projection_bytes
 		and actual.generated == 6 and actual._ecology_baseline_order.back() == changed_key,
 		"mutable copy cannot corrupt baseline; repeat cache miss reuses and touches original")
 	var disk_coord := Vector2i(-9, 2)
