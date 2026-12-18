@@ -569,9 +569,10 @@ func _refresh_world_map() -> void:
 		and bool(_controller.call("actor_location_restore_pending"))
 	_map_legend.text = tr("Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera") + "\n" + tr("Wheel: zoom | Right drag: pan | Click known land: visit")
 	_map_home.text = tr("Starting land")
-	_map_focus.text = tr("Selected colonist")
+	var selection: Array = _controller.call("selected_colonist_ids")
+	_map_focus.text = tr("Center selected group") if selection.size() > 1 else tr("Selected colonist")
 	_map_close.text = tr("Close map")
-	_map_focus.disabled = str(_controller.call("selected_colonist_id")) == ""
+	_map_focus.disabled = selection.is_empty()
 	var positions: Array = _controller.call("colonist_positions")
 	var ids: Array = _controller.call("colonist_ids")
 	var markers: Array[Vector2i] = []
