@@ -1,0 +1,246 @@
+extends SceneTree
+
+## Controlled hungry resident and mature bush; real safe walking, picked berry and normal eating.
+const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const World := preload("res://scripts/world/exploration_state.gd")
+const Settings := preload("res://scripts/world/work_settings.gd")
+const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
+var game: Node
+var hud: Node
+var total := 0
+var passed := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func frames(n: int) -> void:
+	for _i in n:
+		await process_frame
+
+
+func ck(value: bool, label: String) -> bool:
+	total += 1
+	if value:
+		passed += 1
+	print("NAMED_BERRY_RESCUE %s %s" % ["PASS" if value else "FAIL", label])
+	return value
+
+
+func finish() -> void:
+	print("UF_NAMED_BERRY_RESCUE passed=%d total=%d" % [passed, total])
+	quit(0 if passed == total and total == 5 else 1)
+
+
+func click_node(name: String, tree: Node) -> bool:
+	var target := tree.find_child(name, true, false) as Button
+	if target == null or not target.is_visible_in_tree() or target.disabled:
+		return false
+	var pos := target.get_global_rect().get_center()
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = pos
+		event.global_position = pos
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		event.pressed = down
+		root.push_input(event, true)
+		await process_frame
+	return true
+
+
+func key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
+		root.push_input(event, true)
+		await process_frame
+
+
+func point(tile: Vector2i) -> Vector2:
+	return root.get_canvas_transform() * World.tile_center_world(tile)
+
+
+func mouse(pos: Vector2, which: MouseButton = MOUSE_BUTTON_LEFT, additive: bool = false) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = pos
+	motion.global_position = pos
+	root.push_input(motion, true)
+	await process_frame
+	for held in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = pos
+		event.global_position = pos
+		event.button_index = which
+		event.shift_pressed = additive
+		event.button_mask = (MOUSE_BUTTON_MASK_LEFT if which == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT) if held else 0
+		event.pressed = held
+		root.push_input(event, true)
+		await process_frame
+
+
+func choose_actor(actor: Node2D, id: String) -> bool:
+	game.call("debug_move_camera", actor.global_position)
+	await frames(8)
+	await mouse(root.get_canvas_transform() * actor.global_position)
+	return str(game.call("selected_colonist_id")) == id
+
+
+func open_site(tile: Vector2i) -> Array:
+	game.call("debug_move_camera", World.tile_center_world(tile))
+	await frames(8)
+	await mouse(point(tile), MOUSE_BUTTON_RIGHT)
+	return hud.call("context_menu_actions")
+
+
+func row_index(rows: Array, action: String) -> int:
+	for i in rows.size():
+		if str(rows[i].get("id", "")) == action:
+			return i
+	return -1
+
+
+func click_row(i: int) -> void:
+	await mouse((hud.call("context_menu_row_rect", i) as Rect2).get_center())
+
+
+func exact_window() -> bool:
+	if OS.get_name() != "Windows":
+		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-named-berry-rescue.") != ""
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	return DisplayServer.get_name() == "Windows" and DisplayServer.window_get_size() == Vector2i(900, 600) \
+		and home.is_absolute_path() and home == home.simplify_path() \
+		and home.to_lower() == requested.to_lower() and home.get_file().begins_with("uf-named-berry-rescue-") \
+		and app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
+
+
+const Plant := preload("res://scripts/world/plant_types.gd")
+const BERRY := "food.berry"
+const ACTION := "pick_one_berry_meal"
+
+
+func run() -> void:
+	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
+		quit(2)
+		return
+	if change_scene_to_file(MENU) != OK:
+		finish()
+		return
+	await frames(30)
+	if not await click_node("ColoniesButton", current_scene):
+		finish()
+		return
+	await frames(8)
+	if not await click_node("CreateColony", current_scene):
+		finish()
+		return
+	for frame in 250:
+		if current_scene != null and current_scene.has_method("session_slot"):
+			break
+		await process_frame
+	game = current_scene
+	if game == null or not game.has_method("session_slot"):
+		finish()
+		return
+	hud = game.get_node("HUD")
+	await frames(100)
+	game.call("set_simulation_paused", true)
+	hud.call("dismiss_guide")
+	TranslationServer.set_locale("en")
+	var ids: Array = game.call("_living_ids")
+	if ids.size() != 2:
+		finish()
+		return
+	var id := str(ids[0])
+	var actor: Node2D = game.call("_colonist_by_id", id)
+	var here: Vector2i = actor.call("world_tile")
+	var colony: Object = game.call("colony_object")
+	var other_id := str(ids[1])
+	for resident in ids:
+		for job in Settings.KNOWN_JOBS:
+			game.call("set_work_priority", str(resident), job, 0)
+		var worker: Node2D = game.call("_colonist_by_id", str(resident))
+		game.call("_release_auto", worker)
+		worker.call("stop")
+		game.call("debug_set_food", str(resident), 90.0)
+	game.call("set_emergency_foraging", false)
+	game.call("debug_set_food", id, 10.0)
+	if not await choose_actor(actor, id):
+		finish()
+		return
+	var chosen := here
+	for offset in [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(0, 4), Vector2i(0, -4),
+			Vector2i(3, 3), Vector2i(-3, -3), Vector2i(3, -3), Vector2i(-3, 3)]:
+		var tile: Vector2i = here + offset
+		if int(game.call("tile_state", tile)) != World.VISIBLE or bool(game.call("has_ground_items", tile)):
+			continue
+		var seen: Dictionary = game.call("_forage_info", tile)
+		if not bool(seen.get("mature", false)) \
+				and (not bool(game.call("_plantable_farm_tile", tile))
+					or not bool(game.call("debug_set_plant", tile, Plant.BERRY_BUSH, Plant.max_biomass(Plant.BERRY_BUSH), true))):
+			continue
+		if not (game.call("_named_berry_meal_offer", tile, true) as Dictionary).is_empty():
+			chosen = tile
+			break
+	if chosen == here:
+		finish()
+		return
+	var settings: Object = game.get("work_settings")
+	var scheduler: Object = game.get("scheduler")
+	var forage_key: String = game.call("_berry_key", chosen)
+	var food_key: String = game.call("_food_target_key", chosen)
+	var rows: Array = await open_site(chosen)
+	var row := row_index(rows, ACTION)
+	var hidden: Dictionary = game.call("context_actions_for_target", {"kind": "plant", "tile": chosen, "visible": false})
+	if not ck(row >= 0 and not bool(settings.get("emergency_foraging"))
+		and bool(game.call("safe_forage_cell", chosen, here, true)) and not bool(game.call("safe_forage_cell", chosen, here))
+		and (hidden.get("actions", []) as Array).is_empty(),
+		"only the live safe bush offers the named order with automatic first-day rescue disabled"):
+		finish()
+		return
+	await click_row(row)
+	if not ck(str(actor.get("work_kind")) == "emergency_forage" and str(actor.get("work_source")) == "manual"
+		and str(scheduler.call("owner_of", forage_key)) == id
+		and int(game.call("ground_item_count", chosen, BERRY)) == 0
+		and is_equal_approx(float(colony.call("food_value", id)), 10.0),
+		"native click assigns the hungry named resident without creating a berry or filling hunger instantly"):
+		finish()
+		return
+	game.call("set_simulation_paused", false)
+	var walked := false
+	for frame in 600:
+		if actor.call("world_tile") != here and bool(actor.get("has_move_target")):
+			walked = true
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	game.call("set_emergency_foraging", true)
+	game.call("set_emergency_foraging", false)
+	if not ck(walked and str(actor.get("work_kind")) == "emergency_forage" and bool(actor.get("has_move_target"))
+		and str(actor.get("work_source")) == "manual" and str(scheduler.call("owner_of", forage_key)) == id
+		and not bool(settings.get("emergency_foraging")),
+		"after real walking, disabling automatic rescue again does not cancel the manual claim"):
+		finish()
+		return
+	game.call("set_simulation_paused", false)
+	var saw_physical_berry := false
+	for frame in 1400:
+		if str(actor.get("work_kind")) == "eat" and str(scheduler.call("owner_of", food_key)) == id \
+				and int(game.call("ground_item_count", chosen, BERRY)) == 1:
+			saw_physical_berry = true
+		if float(colony.call("food_value", id)) > 30.0:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	ck(saw_physical_berry, "one actual harvested berry briefly exists on the ground under the same resident's normal eating claim")
+	ck(float(colony.call("food_value", id)) > 34.0 and float(colony.call("food_value", other_id)) < 91.0
+		and int(game.call("ground_item_count", chosen, BERRY)) == 0
+		and str(scheduler.call("owner_of", forage_key)).is_empty() and str(scheduler.call("owner_of", food_key)).is_empty()
+		and (colony.call("cargo_of", id) as Dictionary).is_empty() and not bool(settings.get("emergency_foraging")),
+		"ordinary eating actually consumes just that berry, restores nutrition and leaves the global policy off")
+	finish()
