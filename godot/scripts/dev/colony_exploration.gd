@@ -5562,7 +5562,22 @@ func _apply_priority_hotkey(level: int, research: bool) -> void:
 ## synthetic event in a test, a camera that moved between the two reads). One
 ## source of truth removes that class of disagreement, and for a player the two
 ## values are the same pixel anyway.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		# A release while another window owns the pointer may never arrive.
+		_camera_dragging = false
+
+
 func _input(event: InputEvent) -> void:
+	if _camera_dragging:
+		# GUI receives releases before _unhandled_input. End the old camera
+		# gesture here without consuming the GUI's event or starting a drag.
+		if event is InputEventMouseButton:
+			var button := event as InputEventMouseButton
+			if button.button_index == MOUSE_BUTTON_MIDDLE and not button.pressed:
+				_camera_dragging = false
+		elif event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_MIDDLE) == 0:
+			_camera_dragging = false
 	var blocked_after_restore_failure := _actor_location_restore_failed and not get_tree().paused \
 		and not (event.is_action("load_world") or event.is_action("ui_cancel"))
 	if _actor_location_plan != null or blocked_after_restore_failure:
