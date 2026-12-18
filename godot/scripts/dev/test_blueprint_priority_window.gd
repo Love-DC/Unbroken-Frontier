@@ -15,6 +15,7 @@ var checks := 0
 var failures := 0
 var build_only := false
 var built_once := false
+var focused_stage := "startup"
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -48,6 +49,7 @@ func _run() -> void:
 		return
 	for frame in 16:
 		await process_frame
+	focused_stage = "blueprint"
 	await _cook(world)
 	_finish()
 
@@ -116,6 +118,7 @@ func _cook(world: Node) -> void:
 	# order. Resume only when ready to watch workers deliver real materials.
 	world.call("set_simulation_paused", true)
 	await _capture("blueprints")
+	focused_stage = "select_actor"
 	if not await _prioritize_stove(world, actor, origins[STOVE], buildings[STOVE]):
 		return
 	if build_only:
@@ -210,6 +213,7 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 	var rows: Array = hud.call("context_menu_actions")
 	var before := FileAccess.get_sha256(SAVE) if FileAccess.file_exists(SAVE) else ""
 	var right_click := world.call("world_hit_at_screen", _point(origin)) as Dictionary
+	focused_stage = "unsupplied_gate"
 	var notes: Array = hud.call("context_menu_notes")
 	if not _check(str(right_click.get("id", "")) == stove and rows.any(func(row): return row.get("id") == "demolish")
 			and not rows.any(func(row): return row.get("id") == "prioritize_build")
@@ -218,9 +222,11 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 			str({"hit": right_click, "rows": rows, "notes": notes})):
 		return false
 	await _key(KEY_ESCAPE)
+	focused_stage = "work_roster"
 	if build_only and not await _turn_off_auto_construction(world, hud, actor_id):
 		return _check(false, "actual Work panel turns off auto construction before material delivery")
 	world.call("set_simulation_paused", false)
+	focused_stage = "material_delivery"
 	if not _check(await _wait(func(): return world.call("is_building_supplied", stove), 135),
 			"natural material deliveries satisfy the build order"):
 		return false
@@ -230,6 +236,7 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 	await _center(world, actor.call("world_tile"))
 	await _click(_point(actor.call("world_tile")))
 	await _center(world, origin)
+	focused_stage = "find_site"
 	var target := _stove_point(world, origin, stove)
 	if not _check(target != Vector2.INF, "visible stove footprint hit from the current camera",
 			str(world.call("world_hit_at_screen", _point(origin)))):
@@ -241,20 +248,24 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 		if rows[i].get("id") == "prioritize_build":
 			action = i
 			break
+	focused_stage = "order_offer"
 	if not _check(action >= 0, "mouse menu offers prioritize on actual supplied stove",
 			str({"rows": rows, "notes": hud.call("context_menu_notes"),
 				"hit": world.call("world_hit_at_screen", target)})):
 		return false
 	await _click((hud.call("context_menu_row_rect", action) as Rect2).get_center())
+	focused_stage = "named_claim"
 	if not _check(str(actor.get("work_source")) == "manual"
 			and str(actor.get("work_building_id")) == stove
 			and world.call("work_claims").get("build:" + stove) == actor_id,
 			"manual builder holds the existing site claim", str(world.call("work_claims"))):
 		return false
 	world.call("set_simulation_paused", false)
+	focused_stage = "site_completion"
 	if not _check(await _wait(func(): return world.call("is_building_complete", stove), 35),
 			"selected builder completes the actual stove"):
 		return false
+	focused_stage = "release_and_policy"
 	return _check(not world.call("work_claims").has("build:" + stove)
 			and int(world.call("work_priority_of", actor_id, "construction")) == 0
 			and (FileAccess.get_sha256(SAVE) if FileAccess.file_exists(SAVE) else "") == before,
@@ -393,5 +404,6 @@ func _check(ok: bool, label: String, detail: String = "") -> bool:
 func _finish() -> void:
 	print("UF_BUILD_PRIORITY passed=%d total=%d failed=%d" % [checks - failures, checks, failures])
 	if build_only:
+		print("UF_ONE_TIME_BUILD_STAGE stage=%s" % focused_stage)
 		print("UF_ONE_TIME_BUILD result=%s" % ("passed" if built_once and failures == 0 else "failed"))
 	quit(0 if failures == 0 and (not build_only or built_once) else 1)
