@@ -278,6 +278,7 @@ var _manual_claims: Dictionary = {}
 var _manual_blueprint_deliveries: Dictionary = {}
 var _manual_pantry_deposits: Dictionary = {}
 var _manual_priority_wood_hauls: Dictionary = {}
+var _wood_batch_enabled := false
 ## colonist stable id -> readable reason for the HUD ("no reachable candidate",
 ## "mining disabled", "manual command"...).
 var _work_notes: Dictionary = {}
@@ -484,7 +485,9 @@ func _bind_architect() -> void:
 ## reads the slot from disk at startup, which is the real game-start path.
 func _bind_session_visibility(session: Object) -> void:
 	fog.call("set_world_bounds", _session_extent(session))
-	Modules.bind_world(session.call("get_bound_rules"), fog, _streamer, vision_radius)
+	var rules: Dictionary = session.call("get_bound_rules")
+	_wood_batch_enabled = bool(rules.get("enabled", {}).get(Modules.WOOD_BATCH, false))
+	Modules.bind_world(rules, fog, _streamer, vision_radius)
 
 
 func _session_corruption_enabled(session: Object) -> bool:
@@ -3211,6 +3214,12 @@ func _haul_candidates(ids: Array) -> Array:
 		var reserved: Array = blueprint_reserved_tiles.get(ItemTypesScript.ID_WOOD_LOG, [])
 		reserved.append(order.source)
 		blueprint_reserved_tiles[ItemTypesScript.ID_WOOD_LOG] = reserved
+	if _wood_batch_enabled:
+		for assignment: Dictionary in _auto_assignments.values():
+			if assignment.has("wood_batch_source"):
+				var reserved: Array = blueprint_reserved_tiles.get(ItemTypesScript.ID_WOOD_LOG, [])
+				reserved.append(assignment.wood_batch_source)
+				blueprint_reserved_tiles[ItemTypesScript.ID_WOOD_LOG] = reserved
 	var blueprint_reserved_carriers: Dictionary = {}
 	# Rotate before the candidate cap. Preserve that order through the
 	# smaller path budget without changing claim keys or measured cost ties.
@@ -4101,6 +4110,9 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 	var job: String = str(sample.get("job", ""))
 	var plan: Dictionary = sample.get("plan", {})
 	var target_tile: Vector2i = sample.get("tile", Vector2i.ZERO)
+	if _wood_batch_enabled and sample.get("work_kind") == "pickup" \
+			and sample.get("item") == ItemTypesScript.ID_WOOD_LOG and _wood_batch_taken_by_other(target_tile, colonist_id):
+		return false
 	if not bool(plan.get("ok", false)):
 		return false
 	if not bool(scheduler.call("claim", key, colonist_id)):
@@ -9536,6 +9548,13 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		if not ItemTypesScript.is_valid_id(item):
 			_fail_work_target(colonist, "pickup reservation has no item type", false)
 			return
+		if _wood_batch_enabled and item == ItemTypesScript.ID_WOOD_LOG:
+			if assignment.has("wood_batch_source"):
+				_finish_wood_batch_pickup(colonist, tile, assignment)
+				return
+			if _wood_batch_taken_by_other(tile, colonist_id):
+				_fail_work_target(colonist, "timber pile reserved for another worker", false)
+				return
 		# A blueprint needs only the remainder of its bill. The surplus can
 		# block subsequent work if there is no compatible stockpile.
 		var key: String = str(assignment.get("key", ""))
@@ -9576,6 +9595,9 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		colonist.call("cancel_work")
 		_release_auto(colonist)
 		return
+	if _wood_batch_enabled and item == ItemTypesScript.ID_WOOD_LOG and int(result.get("remaining", 0)) == 0 \
+			and str(colonist.get("work_source")) == "auto" and _start_wood_batch_pickup(colonist, tile):
+		return
 	if site_request or int(result.get("remaining", 0)) <= 0:
 		colonist.call("cancel_work")
 		_release_manual(colonist_id)
@@ -9585,6 +9607,102 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		colonist.call("cancel_work")
 		_release_manual(colonist_id)
 		_note(colonist_id, "carrying capacity full")
+
+
+func _wood_batch_taken_by_other(tile: Vector2i, id: String) -> bool:
+	var owner := str(scheduler.call("owner_of", _ground_pickup_key(tile)))
+	return owner != "" and owner != id and _auto_assignments.get(owner, {}).get("wood_batch_source") == tile
+
+
+func _start_wood_batch_pickup(actor: Node, first: Vector2i) -> bool:
+	var item := ItemTypesScript.ID_WOOD_LOG
+	var id := str(actor.get("stable_id"))
+	var storage := str(actor.get("work_building_id"))
+	var trip: Dictionary = _auto_assignments.get(id, {})
+	if trip.get("key") != "haulstore:%s:pickup:%s" % [storage, item] or trip.has("wood_batch_source"):
+		return false
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	var held := int(cargo.get("count", 0))
+	var room := mini(ItemTypesScript.CARRY_CAPACITY, _priority_wood_storage_space(storage)) - held
+	if cargo.get("item_type_id") != item or held <= 0 or room <= 0:
+		return false
+	var goal: Vector2i = colony.call("building_interact_tile", storage)
+	var here: Vector2i = actor.call("world_tile")
+	# A single nearby candidate, deterministically ordered by walking estimate,
+	# then by ground tile. An unusable candidate does not trigger another search.
+	var excluded: Dictionary = {}
+	for other_id: String in _auto_assignments:
+		if other_id == id:
+			continue
+		var other := _colonist_by_id(other_id)
+		if is_instance_valid(other) and str(other.get("work_kind")) == "pickup":
+			excluded[other.get("work_tile")] = true
+	var options: Array[Vector2i] = []
+	const RADIUS := 3
+	for y in range(-RADIUS, RADIUS + 1):
+		for x in range(-RADIUS, RADIUS + 1):
+			var next := here + Vector2i(x, y)
+			if next == first or next == here or excluded.has(next) or _stockpile_holds_source(next) \
+					or scheduler.call("owner_of", _ground_pickup_key(next)) != "":
+				continue
+			var count := _priority_wood_source_count(next)
+			if count > 0 and count <= room:
+				options.append(next)
+	if options.is_empty():
+		return false
+	options.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := here.distance_squared_to(a)
+		var db := here.distance_squared_to(b)
+		return a < b if da == db else da < db)
+	var source := options[0]
+	var direct := _plan_direct(here, goal, WORK_PATH_BUDGET)
+	var pickup := _plan_direct(here, source, WORK_PATH_BUDGET)
+	var onward := _plan_direct(source, goal, WORK_PATH_BUDGET) if pickup.get("ok", false) else {}
+	if not direct.get("ok", false) or not pickup.get("ok", false) or not onward.get("ok", false) \
+			or float(pickup.cost) + float(onward.cost) > float(direct.cost) + 4.0:
+		return false
+	var key := _ground_pickup_key(source)
+	if not bool(scheduler.call("claim", key, id)):
+		return false
+	if not bool(actor.call("command_work_path", pickup.path, ExplorationScript.tile_center_world(source),
+			source, "pickup", source, storage, "", WORK_PATH_BUDGET, "auto")):
+		scheduler.call("release", key, id)
+		return false
+	trip["wood_batch_source"] = source
+	trip["wood_batch_count"] = _priority_wood_source_count(source)
+	trip["wood_batch_cargo"] = cargo.get("cargo_id", "")
+	return true
+
+
+func _finish_wood_batch_pickup(actor: Node, tile: Vector2i, trip: Dictionary) -> void:
+	var id := str(actor.get("stable_id"))
+	var source: Vector2i = trip.wood_batch_source
+	var storage := str(actor.get("work_building_id"))
+	var key := _ground_pickup_key(source)
+	var item := ItemTypesScript.ID_WOOD_LOG
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	var held := int(cargo.get("count", 0))
+	var count := int(trip.wood_batch_count)
+	var here: Vector2i = actor.call("world_tile")
+	var cargo_ok: bool = held > 0 and cargo.get("item_type_id") == item \
+		and cargo.get("cargo_id") == trip.wood_batch_cargo
+	var space := _priority_wood_storage_space(storage)
+	var goal: Vector2i = colony.call("building_interact_tile", storage)
+	var route := _plan_direct(here, goal, MOVE_PATH_BUDGET) if cargo_ok and space >= held else {}
+	if tile == source and here == source and count > 0 and cargo_ok and space >= held + count \
+			and held + count <= ItemTypesScript.CARRY_CAPACITY and scheduler.call("owner_of", key) == id \
+			and not _stockpile_holds_source(tile) and _priority_wood_source_count(tile) == count \
+			and route.get("ok", false):
+		pickup_from_tile(id, tile, count, item)
+	scheduler.call("release", key, id)
+	trip.erase("wood_batch_source")
+	trip.erase("wood_batch_count")
+	trip.erase("wood_batch_cargo")
+	if route.get("ok", false) and bool(actor.call("command_work_path", route.path,
+			ExplorationScript.tile_center_world(goal), goal, "haul", goal, storage, "", MOVE_PATH_BUDGET, "auto")):
+		return
+	actor.call("cancel_work")
+	_release_auto(actor)
 
 
 ## Carried amount for a build candidate filter. Kept tiny and explicit so the

@@ -30,9 +30,10 @@ static func for_new_world(selection: Variant = {}) -> Dictionary:
 			pins[id] = resolved.versions[id]
 	var choices: Dictionary = resolved.enabled.duplicate()
 	# Keep the default unbounded v5 bytes and backward compatibility unchanged.
-	if not choices.get(Mods.FINITE_WORLD, false):
-		choices.erase(Mods.FINITE_WORLD)
-		resolved.enabled.erase(Mods.FINITE_WORLD)
+	for optional in [Mods.FINITE_WORLD, Mods.WOOD_BATCH]:
+		if not choices.get(optional, false):
+			choices.erase(optional)
+			resolved.enabled.erase(optional)
 	var payload := {"version": CORRUPTION_VERSION if Mods.INSTALLED.has(CORRUPTION) else VERSION, "enabled": choices, "versions": pins}
 	if not resolved.digests.is_empty():
 		payload.version = CORRUPTION_CONTENT_VERSION if Mods.INSTALLED.has(CORRUPTION) else CONTENT_VERSION
