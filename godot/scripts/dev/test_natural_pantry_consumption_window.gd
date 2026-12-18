@@ -71,6 +71,10 @@ func check(ok: bool, label: String) -> bool:
 	print("NATURAL_PANTRY_EAT %s %s" % ["PASS" if ok else "FAIL", label])
 	return ok
 
+func mark_stage(stage: String) -> void:
+	evidence_stage = stage
+	print("UF_NATURAL_PANTRY_EAT_STAGE %s" % stage)
+
 func finish() -> void:
 	print("UF_NATURAL_PANTRY_EAT_STAGE %s" % evidence_stage)
 	print("UF_NATURAL_PANTRY_EAT passed=%d total=%d" % [passed, total])
@@ -152,7 +156,7 @@ func run() -> void:
 	var settings: Object = game.get("work_settings")
 	var colony: Object = game.call("colony_object")
 	if read_only:
-		evidence_stage = "cold_continue"
+		mark_stage("cold_continue")
 		var file := FileAccess.open("user://natural-pantry-eat-witness.json", FileAccess.READ)
 		var parsed: Variant = JSON.parse_string(file.get_as_text()) if file != null else {}
 		var witness: Dictionary = parsed if parsed is Dictionary else {}
@@ -173,10 +177,10 @@ func run() -> void:
 		check(ground_amount(dish, "food.meal") == 0 and int(colony.call("cargo_total", "food.meal")) == 0,
 			"the meal did not reappear at its original output or in anyone's hands")
 		if passed == total and total == 5:
-			evidence_stage = "cold_verified"
+			mark_stage("cold_verified")
 		finish()
 		return
-	evidence_stage = "new_world"
+	mark_stage("new_world")
 	check(settings.stockpile_tiles.is_empty(), "new colony starts without zones")
 	var actors: Node = game.get_node("Colonists")
 	var a: Node2D = actors.get_child(0)
@@ -355,7 +359,7 @@ func run() -> void:
 	if result.is_empty():
 		finish()
 		return
-	evidence_stage = "meal_produced"
+	mark_stage("meal_produced")
 	var consumed := await natural_pantry_and_eat(colony, a, [a, b], zone, result)
 	if consumed.is_empty():
 		finish()
@@ -369,7 +373,7 @@ func run() -> void:
 		witness.store_string(JSON.stringify(result))
 		witness.close()
 	if check(witness != null and FileAccess.file_exists("user://saves/colony_1/world.json"), "normal F5 saves this same colony after consumption"):
-		evidence_stage = "saved"
+		mark_stage("saved")
 	finish()
 
 func choose_tool(name: String, mouse_entry := false) -> bool:
@@ -775,7 +779,7 @@ func natural_pantry_and_eat(colony: Object, builder: Node2D, actors: Array, wood
 			or game.call("building_state_of", pantry) != "blueprint":
 		return {}
 	await key(KEY_B)
-	evidence_stage = "pantry_blueprint"
+	mark_stage("pantry_blueprint")
 	var missing: Dictionary = colony.call("missing_materials", pantry)
 	var needed := int(missing.get("wood.log", 0))
 	if needed <= 0:
@@ -802,7 +806,7 @@ func natural_pantry_and_eat(colony: Object, builder: Node2D, actors: Array, wood
 	if not check(done and int(colony.call("storage_total", pantry, "food.meal")) == 0
 		and ground_amount(dish, "food.meal") == 1, "ordinary workers build an empty pantry from natural wood; same cooked meal remains on the floor"):
 		return {}
-	evidence_stage = "pantry_complete"
+	mark_stage("pantry_complete")
 	var actor: Node2D = null
 	var eater := ""
 	var best_food := -1.0
@@ -831,7 +835,7 @@ func natural_pantry_and_eat(colony: Object, builder: Node2D, actors: Array, wood
 	if not check(picked and ground_amount(dish, "food.meal") == 0,
 		"the chosen resident actually picks up the only serving from the stove output"):
 		return {}
-	evidence_stage = "meal_held"
+	mark_stage("meal_held")
 	await move_camera(spot, true)
 	if not await stove_menu(spot, pantry, "store_carried_food"):
 		return {}
@@ -842,7 +846,7 @@ func natural_pantry_and_eat(colony: Object, builder: Node2D, actors: Array, wood
 	if not check(stocked and (colony.call("cargo_of", eater) as Dictionary).is_empty(),
 		"a real named deposit puts this exact serving into the chosen naturally built pantry"):
 		return {}
-	evidence_stage = "pantry_stocked"
+	mark_stage("pantry_stocked")
 	var before := float(colony.call("food_value", eater))
 	if before >= Food.MAX_FOOD or bool(colony.call("should_seek_food", eater)):
 		return {}
@@ -852,7 +856,7 @@ func natural_pantry_and_eat(colony: Object, builder: Node2D, actors: Array, wood
 		and int(colony.call("storage_total", pantry, "food.meal")) == 1,
 		"this resident explicitly accepts the same pantry's real cooked serving before automatic seeking"):
 		return {}
-	evidence_stage = "personal_order"
+	mark_stage("personal_order")
 	await hold_sim(false)
 	var ate := await wait_for(func() -> bool:
 		return float(colony.call("food_value", eater)) > before \
@@ -863,7 +867,7 @@ func natural_pantry_and_eat(colony: Object, builder: Node2D, actors: Array, wood
 		and int(colony.call("cargo_total", "food.meal")) == 0 and ground_amount(dish, "food.meal") == 0,
 		"the resident actually ate the only cooked serving: satiety rose and original pantry counts went from one to zero"):
 		return {}
-	evidence_stage = "eaten"
+	mark_stage("eaten")
 	var berry := Vector2i(int(opening.bx), int(opening.by))
 	return {"pantry": pantry, "eater": eater, "food_before": before,
 		"remaining": ground_amount(berry, "food.berry")}
