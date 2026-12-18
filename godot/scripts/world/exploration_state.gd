@@ -77,6 +77,9 @@ const FAUNA_CODE_MAX: int = FAUNA_SPECIES_MASK | FAUNA_MATURE_BIT | FAUNA_MALE_B
 # key "x,y" -> {"terrain", "ore_id", "ore_remaining", "ground_id", "ground_count",
 #               "plant", "fauna"}
 var _cells: Dictionary = {}
+# Coarse transient index of saved observations. An ordinary fog-visible tile
+# always creates a record; an alternate live provider may bypass this table.
+var _observed_chunks: Dictionary[Vector2i, bool] = {}
 # key "x,y" -> true -- current visible set, recomputed every frame, not persisted
 var _visible: Dictionary = {}
 # key "x,y" -> true -- remembered cells whose last observation still holds ore.
@@ -249,7 +252,13 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code:
 		return
 	var k: String = key(tile)
 	_visible[k] = true
-	var cell: Dictionary = (_cells.get(k, _empty_cell()) as Dictionary).duplicate()
+	var previous: Variant = _cells.get(k)
+	var cell: Dictionary
+	if previous == null:
+		_observed_chunks[ChunkCoordsScript.world_to_chunk(tile)] = true
+		cell = _empty_cell()
+	else:
+		cell = (previous as Dictionary).duplicate()
 	if terrain >= 0:
 		cell["terrain"] = terrain
 	if plant_code >= 0 and plant_code <= PLANT_CODE_MAX:
@@ -275,6 +284,12 @@ func is_visible(tile: Vector2i) -> bool:
 
 func is_explored(tile: Vector2i) -> bool:
 	return has_observation(tile) or is_visible(tile)
+
+
+## A false result is conservative, not a claim that the whole chunk is seen.
+## Alternate visibility providers preserve the per-tile drawing path.
+func can_skip_unobserved_chunk(coord: Vector2i) -> bool:
+	return not _has_visibility_provider() and not _observed_chunks.has(coord)
 
 
 func get_state(tile: Vector2i) -> int:
@@ -545,6 +560,7 @@ static func _valid_fauna_code(v: Variant) -> bool:
 func deserialize(data: Dictionary) -> bool:
 	if data.is_empty():
 		_cells = {}
+		_observed_chunks.clear()
 		_visible.clear()
 		_ore_tiles.clear()
 		return true
@@ -564,6 +580,7 @@ func deserialize(data: Dictionary) -> bool:
 	elif version >= V4_STATE_VERSION:
 		expected_fields = 9
 	var decoded: Dictionary = {}
+	var decoded_chunks: Dictionary[Vector2i, bool] = {}
 	for item in (cells_v as Array):
 		if not (item is Array):
 			return false
@@ -604,7 +621,9 @@ func deserialize(data: Dictionary) -> bool:
 				return false
 			cell["fauna"] = int(rec[8])
 		decoded[k] = cell
+		decoded_chunks[ChunkCoordsScript.world_to_chunk(tile)] = true
 	_cells = decoded
+	_observed_chunks = decoded_chunks
 	_visible.clear()
 	_ore_tiles.clear()
 	for k in _cells.keys():
