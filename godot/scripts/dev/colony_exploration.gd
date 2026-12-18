@@ -9773,7 +9773,9 @@ func _select_visible_residents_from_double_click(pos: Vector2, additive: bool) -
 	var canvas := get_viewport().get_canvas_transform()
 	# Add to the command group, including previously selected off-screen
 	# members, but only recruit new members via the existing visible gate.
-	var next: Array[String] = selected_colonist_ids() if additive else []
+	var next: Array[String] = []
+	if additive:
+		next = selected_colonist_ids()
 	var primary_visible := false
 	for actor: Node2D in _colonists:
 		if _can_world_select(actor) and viewport_rect.has_point(canvas * actor.global_position) \
