@@ -80,6 +80,7 @@ func screen(world: Vector2) -> Vector2:
 
 
 func open_tile(origin: Vector2i) -> void:
+	hud.call("close_context_menu")
 	var world := World.tile_center_world(origin)
 	game.call("debug_move_camera", world)
 	await frames(4)
