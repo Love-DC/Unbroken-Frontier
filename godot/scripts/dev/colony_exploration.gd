@@ -6416,6 +6416,39 @@ func _bench_next_research_note() -> String:
 	return tr("Next research: %s (%d%%). Unlocks: %s") % [PlayerTextScript.tech_name(tech), percent, ", ".join(names)]
 
 
+## A completed technology may lead directly to ordinary placement; this
+## resolves a building choice only, never commits a blueprint or spends stock.
+func _research_bench_build_options(bench: String, tile: Vector2i) -> Array[String]:
+	var options: Array[String] = []
+	if _load_failed or colony == null or architect == null or _world_map_open() \
+			or bool(architect.call("active")) or _berry_overlay.active \
+			or bench.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
+		return options
+	var record := building_at(tile)
+	if str(record.get("id", "")) != bench \
+			or str(record.get("type", "")) != BuildingTypesScript.TYPE_RESEARCH_BENCH \
+			or not is_building_complete(bench) or not _building_visible(record):
+		return options
+	for tech: String in colony.call("unlocked_ids"):
+		for type_id: String in BuildingTypesScript.types_unlocked_by(tech):
+			if BuildingTypesScript.is_placeable(type_id):
+				options.append(type_id)
+	return options
+
+
+func _execute_plan_research_building(action_id: String) -> Dictionary:
+	var snapshot := _context_target
+	_context_target = {}
+	var options: Array = snapshot.get("offered_research_buildings", [])
+	var type_id := action_id.trim_prefix("plan_research_building:")
+	var bench := str(snapshot.get("id", ""))
+	if options.has(type_id) and _research_bench_build_options(bench, snapshot.get("tile", Vector2i.ZERO)).has(type_id):
+		return choose_building(type_id)
+	var error := tr("Research building options changed. Open the menu again.")
+	show_toast(error)
+	return {"ok": false, "error": error}
+
+
 func _offered_context_research(building_id: String) -> Dictionary:
 	var id := selected_colonist_id()
 	if _selected == null or id.is_empty() or selected_colonist_ids().size() != 1:
@@ -6857,6 +6890,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var next_research := _bench_next_research_note()
 				if not next_research.is_empty():
 					notes.append(next_research)
+			for type_id: String in _research_bench_build_options(building_id, tile):
+				actions.append({"id": "plan_research_building:" + type_id,
+					"label": tr("Plan %s in Architect") % PlayerTextScript.building_name(type_id)})
 			var cancel := _cancel_named_research_offer(building_id)
 			if not cancel.is_empty():
 				actions.append({"id": "cancel_named_research", "label": tr("Cancel this research order"), "order": cancel})
@@ -7220,6 +7256,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_research"] = action.duplicate()
 		elif str(action.get("id", "")) == "cancel_named_research":
 			_context_target["offered_cancel_named_research"] = action.get("order", {})
+		elif str(action.get("id", "")).begins_with("plan_research_building:"):
+			var options: Array = _context_target.get("offered_research_buildings", [])
+			options.append(str(action.id).trim_prefix("plan_research_building:"))
+			_context_target["offered_research_buildings"] = options
 		elif str(action.get("id", "")) == "pickup":
 			_context_target["offered_pickup_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "pickup_cooked_meal":
@@ -7424,6 +7464,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return result
 	if action_id == "cancel_named_research":
 		return _execute_cancel_named_research()
+	if action_id.begins_with("plan_research_building:"):
+		return _execute_plan_research_building(action_id)
 	if action_id == "cancel_named_build":
 		return _execute_cancel_named_build()
 	if action_id == "automatic_construction_priority":
