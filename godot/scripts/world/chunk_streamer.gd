@@ -403,6 +403,19 @@ func rebind_disk_provider(provider: Object, generate_corruption: Variant = null,
 		"regenerated": regenerated,
 	}
 
+# Evidence-only timing, enabled exclusively by the fresh-menu camera probe.
+var _trace_camera_stream := false
+var _trace_terrain_us := 0
+var _camera_stream_last: Dictionary = {}
+
+func enable_camera_stream_trace() -> void:
+	_trace_camera_stream = true
+	_camera_stream_last.clear()
+
+func camera_stream_trace_last() -> Dictionary:
+	return _camera_stream_last
+
+
 func _process(_delta: float) -> void:
 	_tile_ops_last_frame = 0
 	_applied_this_frame = 0
@@ -416,10 +429,19 @@ func _process(_delta: float) -> void:
 	# refresh_visible(). Sample before queue work so those writes are included.
 	_record_ore_view_ops()
 	_record_plant_view_ops()
+	var trace_start: int = Time.get_ticks_usec() if _trace_camera_stream else 0
+	_trace_terrain_us = 0
 	var center: Vector2i = _camera_chunk()
 	_update_ranges(center)
 	_poll_one_completed()
+	var trace_drain: int = Time.get_ticks_usec() if _trace_camera_stream else 0
 	_drain_one_op()
+	if _trace_camera_stream:
+		_camera_stream_last = {
+			"range_poll_us": trace_drain - trace_start,
+			"terrain_us": _trace_terrain_us,
+			"other_drain_us": maxi(0, Time.get_ticks_usec() - trace_drain - _trace_terrain_us),
+		}
 	# Apply/erase and mining can also write the overlay during this call.
 	_record_ore_view_ops()
 	_record_plant_view_ops()
@@ -612,7 +634,10 @@ func _drain_one_op() -> void:
 		var state: Dictionary = op.get("state", {})
 		var used: int = 0
 		if _view != null and _view.has_method("erase_chunk_partial"):
+			var trace_erase: int = Time.get_ticks_usec() if _trace_camera_stream else 0
 			used = int(_view.call("erase_chunk_partial", state, remaining))
+			if _trace_camera_stream:
+				_trace_terrain_us += Time.get_ticks_usec() - trace_erase
 		_tile_ops_last_frame += used
 		if _view == null or int(state.get("next", 0)) >= int(state.get("total", 0)):
 			_finish_erase(op)
@@ -650,7 +675,10 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 	# Terrain and overlays must see the same resident chunk on their first paint.
 	_active[key] = data
 	if _view != null and _view.has_method("apply_chunk"):
+		var trace_apply: int = Time.get_ticks_usec() if _trace_camera_stream else 0
 		var ops: int = int(_view.call("apply_chunk", data))
+		if _trace_camera_stream:
+			_trace_terrain_us += Time.get_ticks_usec() - trace_apply
 		var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
 		if ops > remaining:
 			_budget_exceeded_count += 1
