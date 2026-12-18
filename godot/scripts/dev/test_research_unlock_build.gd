@@ -126,10 +126,12 @@ func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
+	print("UF_RESEARCH_UNLOCK_STAGE scene")
 	if change_scene_to_file(MENU) != OK:
 		finish()
 		return
 	await frames(30)
+	print("UF_RESEARCH_UNLOCK_STAGE menu")
 	if not await click_node("ColoniesButton", current_scene):
 		finish()
 		return
@@ -145,6 +147,7 @@ func run() -> void:
 	if game == null or not game.has_method("session_slot"):
 		finish()
 		return
+	print("UF_RESEARCH_UNLOCK_STAGE ordinary_world")
 	hud = game.get_node("HUD")
 	await frames(125)
 	game.call("set_simulation_paused", true)
@@ -173,6 +176,7 @@ func run() -> void:
 				break
 	if bool((game.call("architect_status") as Dictionary).get("active", false)):
 		game.call("toggle_architect")
+	print("UF_RESEARCH_UNLOCK_STAGE bench")
 	var site := str(place.get("id", ""))
 	var ledger: Dictionary = game.call("building_bill", site)
 	if site.is_empty() or ledger.is_empty():
@@ -188,11 +192,13 @@ func run() -> void:
 		var resident: Node = game.call("_colonist_by_id", id)
 		game.call("_release_auto", resident)
 		resident.call("stop")
+	print("UF_RESEARCH_UNLOCK_STAGE selection")
 	if not await choose_actor(first, first_id):
 		finish()
 		return
 	var drill := "plan_research_building:" + Buildings.TYPE_DEEP_DRILLER
 	var scanner := "plan_research_building:" + Buildings.TYPE_UNDERGROUND_SCANNER
+	print("UF_RESEARCH_UNLOCK_STAGE research_menu")
 	var rows: Array = await open_site(tile)
 	var research_row := row_index(rows, "research")
 	if not ck(research_row >= 0 and row_index(rows, drill) < 0 and row_index(rows, scanner) < 0
@@ -206,6 +212,7 @@ func run() -> void:
 		"real menu assigns deep drilling to the selected resident"):
 		finish()
 		return
+	print("UF_RESEARCH_UNLOCK_STAGE research_work")
 	game.call("set_simulation_paused", false)
 	for frame in range(1300):
 		if bool(colony.call("is_unlocked", Research.TECH_DEEP_DRILLING)):
@@ -232,14 +239,15 @@ func run() -> void:
 		"shortcut enters regular Architect preview without creating a building or changing the selected resident"):
 		finish()
 		return
-	var chosen := Vector2i.ZERO
+	print("UF_RESEARCH_UNLOCK_STAGE placement_target")
+	var placement_tile := Vector2i.ZERO
 	var found := false
 	for x in range(-5, 6):
 		for y in range(-5, 6):
 			var candidate := from + Vector2i(x, y)
 			if game.call("tile_state", candidate) == World.VISIBLE \
 					and bool((game.call("blueprint_preview_at", candidate) as Dictionary).get("valid", false)):
-				chosen = candidate
+				placement_tile = candidate
 				found = true
 				break
 		if found:
@@ -247,10 +255,10 @@ func run() -> void:
 	if not found:
 		finish()
 		return
-	game.call("debug_move_camera", World.tile_center_world(chosen))
+	game.call("debug_move_camera", World.tile_center_world(placement_tile))
 	await frames(8)
-	await mouse(point(chosen))
-	var built: Dictionary = game.call("building_at", chosen)
+	await mouse(point(placement_tile))
+	var built: Dictionary = game.call("building_at", placement_tile)
 	ck(str(built.get("type", "")) == Buildings.TYPE_DEEP_DRILLER
 		and int(colony.call("building_count")) == before + 1
 		and not bool(colony.call("is_unlocked", Research.TECH_SCANNER)),
