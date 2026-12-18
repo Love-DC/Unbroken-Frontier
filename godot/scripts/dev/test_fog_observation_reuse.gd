@@ -226,17 +226,18 @@ func _history_inputs() -> bool:
 	var at := Vector2i(-2, 3)
 	var next := Vector2i(-1, 3)
 	for state in [old, now]:
-		state.mark_visible(at, 1, null, 3, 1)
+		state.mark_visible(at, 1, null, Tiles.encode_plant(1, false, false), Tiles.encode_fauna(1, false, false))
 		state.mark_visible(next, 1, null, 0, 0)
 	var snapshot: Dictionary = now.serialize()
 	var held_ore: Dictionary = now.get_remembered_ore(at)
 	var held_plant: Dictionary = now.get_remembered_plant(at)
 	var held_fauna: Dictionary = now.get_remembered_fauna(at)
 	for state in [old, now]:
-		state.mark_visible(at, 1, {"ore_id": 2, "remaining": 4}, 4, 3)
+		state.mark_visible(at, 1, {"ore_id": 2, "remaining": 4}, Tiles.encode_plant(2, true, false), Tiles.encode_fauna(1, true, true))
 		state.clear_visible()
 		state.mark_visible(next, -1)
 	var decoded := Tiles.new()
+	var decoded_latest := Tiles.new()
 	var broken: Dictionary = snapshot.duplicate(true)
 	broken["cells"][0][8] = -1
 	var candidate_before := now.serialize()
@@ -245,4 +246,5 @@ func _history_inputs() -> bool:
 		and old.serialize() == now.serialize() and old.remembered_ore_tiles() == now.remembered_ore_tiles() \
 		and held_ore["ore_id"] == 0 and held_plant != now.get_remembered_plant(at) \
 		and held_fauna != now.get_remembered_fauna(at) and decoded.deserialize(snapshot) \
-		and decoded.serialize() == snapshot and snapshot != now.serialize()
+		and decoded.serialize() == snapshot and snapshot != now.serialize() \
+		and decoded_latest.deserialize(candidate_before) and decoded_latest.serialize() == candidate_before
