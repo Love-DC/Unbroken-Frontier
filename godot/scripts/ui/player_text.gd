@@ -818,7 +818,10 @@ static func inspection_lines(target: Dictionary) -> String:
 					# Unlimited orders carry no remaining count; name the mode
 					# in the inspector without changing the compact colony summary.
 					var reserve: Dictionary = production.get("reserve", {})
-					if not reserve.is_empty():
+					var personal_cook := str(target.get("personal_cook", ""))
+					if not personal_cook.is_empty():
+						lines.append(_t("%s has a personal cooking order here") % personal_cook)
+					elif not reserve.is_empty():
 						var reserve_title := reserve_order_title(production)
 						if bool(production.get("enabled", false)) and int(reserve.get("count", -1)) >= 0:
 							reserve_title += " · " + production_state
@@ -838,7 +841,8 @@ static func inspection_lines(target: Dictionary) -> String:
 						lines.append(_t("In storage: %d × %s") % [stocked, item_name(material)])
 					if bool(target.get("production_staffing_needed", false)):
 						lines.append(_t("Enable production in Colonists / Work"))
-					lines.append(_t("Right click to change the production order"))
+					if personal_cook.is_empty():
+						lines.append(_t("Right click to change the production order"))
 			else:
 				lines.append(_t("Blueprint"))
 				lines.append(site_detail(row))

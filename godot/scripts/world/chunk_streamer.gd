@@ -58,6 +58,8 @@ var _active: Dictionary = {}
 var _cached: Dictionary = {}
 var _cache_order: Array[String] = []
 var _pending: Dictionary = {}
+# Main-thread index; count all outstanding tasks, including previous epochs.
+var _pending_by_key: Dictionary = {}
 var _results: Dictionary = {}
 var _result_mutex: Mutex = Mutex.new()
 var _next_job_id: int = 1
@@ -497,10 +499,7 @@ func _ensure_chunk(c: Vector2i) -> void:
 	_enqueue(c, key)
 
 func _is_pending_key(key: String) -> bool:
-	for info in _pending.values():
-		if str((info as Dictionary).get("key", "")) == key:
-			return true
-	return false
+	return _pending_by_key.has(key)
 
 func _enqueue(c: Vector2i, key: String) -> void:
 	if _pending.size() >= MAX_CHUNK_GENERATIONS_PER_FRAME * 16:
@@ -514,6 +513,7 @@ func _enqueue(c: Vector2i, key: String) -> void:
 	var callable := Callable(job, "run").bind(c, CoordsScript.SEED, job_id)
 	var task_id: int = WorkerThreadPool.add_task(callable)
 	_pending[task_id] = {"coord": c, "key": key, "job": job, "job_id": job_id, "started_ms": Time.get_ticks_msec(), "epoch": _generation_epoch}
+	_pending_by_key[key] = int(_pending_by_key.get(key, 0)) + 1
 
 func _poll_one_completed() -> void:
 	if _polled_this_frame >= MAX_CHUNK_GENERATIONS_PER_FRAME:
@@ -529,6 +529,12 @@ func _poll_one_completed() -> void:
 		_results.erase(job_id)
 		_result_mutex.unlock()
 		_pending.erase(int(task_id))
+		var key := str(info.get("key", ""))
+		var outstanding := int(_pending_by_key.get(key, 0)) - 1
+		if outstanding > 0:
+			_pending_by_key[key] = outstanding
+		else:
+			_pending_by_key.erase(key)
 		_polled_this_frame += 1
 		_last_gen_ms = float(Time.get_ticks_msec() - int(info.get("started_ms", Time.get_ticks_msec())))
 		_generated_count += 1
