@@ -934,10 +934,16 @@ func _advance_simulation(delta: float) -> void:
 		"advance", delta * simulation_scale * _player_simulation_speed))
 	for colonist in _colonists:
 		if colonist != null and colonist.has_method("simulate"):
-			if sim_delta > 0.0 and colonist.work_kind == "emergency_forage" \
-					and not safe_forage_cell(colonist.work_tile, colonist.world_tile()):
-				colonist.stop()
-				_release_auto(colonist, "unsafe berry route")
+			if sim_delta > 0.0 and colonist.work_kind == "emergency_forage":
+				var named: bool = colonist.work_source == "manual"
+				if not safe_forage_cell(colonist.work_tile, colonist.world_tile(), named):
+					colonist.stop()
+					if named:
+						var id: String = colonist.stable_id
+						_release_manual(id)
+						_note(id, "unsafe berry route")
+					else:
+						_release_auto(colonist, "unsafe berry route")
 			var actor_delta: float = sim_delta
 			if colonist.work_kind in ["scan", "drill"] and not bool(colonist.get("has_move_target")):
 				var device_id: String = str(colonist.get("work_building_id"))
@@ -2265,8 +2271,8 @@ func _berry_candidates() -> Array:
 
 ## Only an active, currently visible cell inside this worker's sight is safe.
 ## Unknown terrain, suspended chunks and corrupt cells all fail closed.
-func safe_forage_cell(tile: Vector2i, origin: Vector2i) -> bool:
-	if fog == null or not work_settings.emergency_foraging \
+func safe_forage_cell(tile: Vector2i, origin: Vector2i, named := false) -> bool:
+	if fog == null or (not named and not work_settings.emergency_foraging) \
 			or origin.distance_squared_to(tile) > fog.vision_radius * fog.vision_radius \
 			or not fog.state.is_visible(tile):
 		return false
@@ -2279,6 +2285,7 @@ func safe_forage_cell(tile: Vector2i, origin: Vector2i) -> bool:
 class SafeForageWalk extends RefCounted:
 	var world: Node
 	var origin: Vector2i
+	var named: bool = false
 
 	func begin_query() -> void:
 		world.walkability.begin_query()
@@ -2287,7 +2294,7 @@ class SafeForageWalk extends RefCounted:
 		world.walkability.end_query()
 
 	func check(tile: Vector2i) -> Dictionary:
-		if not world.safe_forage_cell(tile, origin):
+		if not world.safe_forage_cell(tile, origin, named):
 			return {"available": true, "walkable": false, "reason": "unsafe berry route"}
 		return world.tile_walkability(tile)
 
@@ -2351,6 +2358,64 @@ func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, 
 	_auto_assignments[id]["resume_rest"] = interrupted_rest
 	_auto_assignments[id]["rest_bed"] = rest_bed
 	return true
+
+
+## Use the same local survival navigator for one explicit choice, independent
+## of whether the colony is allowed to make this choice automatically.
+func _named_berry_meal_offer(tile: Vector2i, include_plan := false) -> Dictionary:
+	var id := selected_colonist_id()
+	if _load_failed or id.is_empty() or selected_colonist_ids() != [id] or not is_instance_valid(_selected) \
+			or scheduler == null or colony == null or work_settings == null or _is_busy(id) \
+			or _manual_claims.has(id) or _auto_assignments.has(id) or bool(_selected.get("incapacitated")) \
+			or not bool(colony.call("is_alive", id)) or not bool(colony.call("should_seek_food", id)):
+		return {}
+	var here: Vector2i = _selected.call("world_tile")
+	if not safe_forage_cell(here, here, true) or not safe_forage_cell(tile, here, true):
+		return {}
+	var info := _forage_info(tile)
+	if not bool(info.get("mature", false)) or float(info.get("biomass", 0.0)) < 1.0 \
+			or scheduler.owner_of(_berry_key(tile)) != "" or not _ground_seed_is_available(tile):
+		return {}
+	var restricted := SafeForageWalk.new()
+	restricted.world = self
+	restricted.origin = here
+	restricted.named = true
+	var nav := NavigationServiceScript.new()
+	nav.configure(restricted)
+	var blocked: Dictionary = {}
+	for offset: Vector2i in APPROACH_ORDER:
+		var approach := tile + offset
+		var stand: Dictionary = restricted.check(approach)
+		if not bool(stand.get("available", false)) or not bool(stand.get("walkable", false)):
+			blocked[approach] = true
+	var limit: int = FoodConfigScript.FOOD_APPROACH_PROBES
+	var ctx := {"pass": {"calls": 0, "limit": limit}, "left": limit, "calls": 0, "nav": nav}
+	var plan := _plan_adjacent(here, tile, limit, FoodConfigScript.FOOD_PATH_BUDGET, ctx, blocked)
+	if not bool(plan.get("ok", false)):
+		return {}
+	var offer := {"actor": id, "tile": tile}
+	if include_plan:
+		offer["plan"] = plan
+	return offer
+
+
+func _execute_named_berry_meal() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_named_berry_meal", {})
+	_context_target = {}
+	if not offered.is_empty():
+		var live := _named_berry_meal_offer(offered.tile, true)
+		var plan: Dictionary = live.get("plan", {})
+		live.erase("plan")
+		var id := str(offered.actor)
+		var tile: Vector2i = offered.tile
+		if offered == live and _claim_manual(id, _berry_key(tile)):
+			var goal: Vector2i = plan.goal
+			if bool(_selected.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
+					goal, "emergency_forage", tile, "", "", FoodConfigScript.FOOD_PATH_BUDGET, "manual")):
+				_clear_walk_waypoints(id, false)
+				return {"ok": true, "error": ""}
+			_release_manual(id)
+	return {"ok": false, "error": tr("Berry harvest is no longer available")}
 
 
 ## The Work roster controls automatic jobs. One explicit order on a farm
@@ -2441,15 +2506,18 @@ func _commit_carried_berry_harvest(tile: Vector2i, id: String, item: String, cou
 func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var id: String = worker.stable_id
 	var emergency: bool = worker.work_kind == "emergency_forage"
-	var manual: bool = not emergency and str(worker.work_source) == "manual"
+	var manual: bool = str(worker.work_source) == "manual"
+	var named_emergency: bool = emergency and manual
 	var interrupted_rest := emergency and bool(_auto_assignments.get(id, {}).get("resume_rest", false))
 	var rest_bed := str(_auto_assignments.get(id, {}).get("rest_bed", ""))
 	var here: Vector2i = worker.world_tile()
 	var key := _berry_key(tile)
 	fog.refresh_visible()
 	var info := _forage_info(tile, not emergency and not manual and work_settings.berry_marks.has(tile))
-	var permitted: bool = (safe_forage_cell(here, here) and safe_forage_cell(tile, here)
-		and colony.should_seek_food(id)) if emergency else ((manual or work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile))
+	var permitted: bool = (safe_forage_cell(here, here, named_emergency)
+		and safe_forage_cell(tile, here, named_emergency) and colony.should_seek_food(id)
+		and (not named_emergency or (info.get("mature", false) and _ground_seed_is_available(tile)))) \
+		if emergency else ((manual or work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile))
 		and _can_work_berry_harvest(id, tile, manual) and info.get("mature", false))
 	var reservation := str(_manual_claims.get(id, "")) if manual else _auto_key_of(worker)
 	if not permitted or not _is_adjacent_to(here, tile) or reservation != key \
@@ -2460,7 +2528,7 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 		return
 	# Preserve fractional growth. Emergency pickers take one real serving.
 	var amount := 1.0 if emergency else floorf(info.biomass)
-	var carry: bool = manual and _manual_carry_harvest.get(id) == tile
+	var carry: bool = manual and not emergency and _manual_carry_harvest.get(id) == tile
 	var result: Dictionary = {}
 	if carry:
 		if _streamer == null or not work_settings.farm_marks.has(tile):
@@ -2483,8 +2551,8 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 		if carry:
 			_sync_cargo_visuals()
 		_release_manual(id)
-		return
-	_release_auto(worker)
+	else:
+		_release_auto(worker)
 	if emergency:
 		# Still adjacent. Reserve the actual pile for the ordinary eating cycle,
 		# so interruption leaves the picked berry on the ground.
@@ -7628,6 +7696,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 		var berry := _forage_info(tile)
 		if not berry.is_empty():
+			var named_meal := _named_berry_meal_offer(tile)
+			if not named_meal.is_empty():
+				actions.append({"id": "pick_one_berry_meal", "offer": named_meal,
+					"label": tr("Pick one berry and eat it")})
 			if _can_mark_existing_berry_farm(tile):
 				actions.append({"id": "mark_existing_berry_farm", "label": tr("Create growing zone"), "tile": tile})
 			elif _can_unmark_existing_berry_farm(tile):
@@ -7744,6 +7816,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_personal_meal"] = action.get("order", {})
 		elif str(action.get("id", "")) == "mark_nearby_ripe_berries":
 			_context_target["offered_nearby_ripe_berries"] = (action.get("tiles", []) as Array).duplicate()
+		elif str(action.get("id", "")) == "pick_one_berry_meal":
+			_context_target["offered_named_berry_meal"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["priority_berry_harvest", "carry_berry_harvest"]:
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 			if str(action.get("id", "")) == "carry_berry_harvest":
@@ -7929,6 +8003,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 			if not timber.is_empty() and _single_timber_priority_offer(timber.tile) == timber else 0
 		show_toast(tr("Timber marks changed: %d") % changed)
 		return {"ok": changed == 1, "error": ""}
+	if action_id == "pick_one_berry_meal":
+		return _execute_named_berry_meal()
 	if action_id == "eat_ground_meal":
 		return _execute_ground_meal_order()
 	if action_id == "eat_own_food":

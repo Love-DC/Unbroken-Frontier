@@ -673,9 +673,16 @@ func _step_is_traversable(here: Vector2i, waypoint: Vector2i) -> bool:
 ## `available` is checked separately from `walkable`: unknown dynamic data must
 ## not be silently treated as passable.
 func _tile_allows_step(tile: Vector2i) -> bool:
-	if work_kind == WORK_RESCUE and (navigation_client == null \
-			or not navigation_client.call("safe_forage_cell", tile, world_tile())):
-		return false
+	if work_kind == WORK_RESCUE:
+		if navigation_client == null:
+			return false
+		var safe: bool
+		if work_source == "manual":
+			safe = bool(navigation_client.call("safe_forage_cell", tile, world_tile(), true))
+		else:
+			safe = bool(navigation_client.call("safe_forage_cell", tile, world_tile()))
+		if not safe:
+			return false
 	if navigation_client == null:
 		return true
 	if navigation_client.has_method("tile_walkability"):
