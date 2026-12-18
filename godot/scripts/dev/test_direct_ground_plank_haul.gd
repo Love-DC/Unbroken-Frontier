@@ -182,8 +182,9 @@ func run() -> void:
 	var hit: Dictionary = game.call("context_target")
 	var reached: bool = hit.get("kind") == "item" and hit.get("tile") == source
 	var row := row_index(rows, "priority_wood_haul")
-	var item_ok: bool = row >= 0 and rows[row].get("item_type_id") == "wood.plank"
-	var dest_ok: bool = row >= 0 and rows[row].get("storage") == storage
+	var offered: Dictionary = hit.get("offered_priority_wood_haul", {})
+	var item_ok: bool = row >= 0 and offered.get("item_type_id") == "wood.plank"
+	var dest_ok: bool = row >= 0 and offered.get("storage") == storage
 	var label_ok: bool = row >= 0 and str(rows[row].get("label", "")) == "把这些木板搬进木料仓"
 	print("UF_PLANK_GROUND_ENTRY bits=%d%d%d%d%d" % [
 		int(fixture_ready), int(reached), int(item_ok), int(dest_ok), int(label_ok)])
