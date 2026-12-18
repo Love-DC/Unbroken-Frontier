@@ -548,7 +548,7 @@ func simulate(delta: float) -> void:
 		# an empty room. The progress stays, so coming back continues where it
 		# stopped.
 		if (work_kind == WORK_RESEARCH or work_kind == WORK_BUILD
-				or work_kind == WORK_PRODUCE or work_kind in ["scan", "drill"]) \
+				or work_kind == WORK_PRODUCE or work_kind in ["scan", "drill", "repair_wall"]) \
 				and global_position.distance_to(work_anchor) > RESEARCH_STATION_RADIUS:
 			return
 		var cycle_seconds: float = work_period
