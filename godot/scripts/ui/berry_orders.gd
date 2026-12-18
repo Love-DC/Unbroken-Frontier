@@ -9,6 +9,8 @@ var erase := false
 var farming := false
 var stockpiling := false
 var timber := false
+# Only set when an Architect Zones button launched this temporary tool.
+var returns_to_architect := false
 var dragging := false
 var origin: Vector2i
 var cursor: Vector2i
@@ -47,6 +49,7 @@ func begin(removing: bool, farm: bool = false, stockpile: bool = false, trees: b
 
 func cancel() -> void:
 	active = false
+	returns_to_architect = false
 	dragging = false
 	set_process(false)
 	queue_redraw()
