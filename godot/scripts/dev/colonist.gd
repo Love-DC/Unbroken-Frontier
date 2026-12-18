@@ -52,6 +52,8 @@ var auto_note: String = ""
 var display_name: String = "Colonist"
 var move_target: Vector2 = Vector2.ZERO
 var has_move_target: bool = false
+# Transient identity for player-facing commands that refer to a live walk.
+var move_order_serial: int = 0
 var selected: bool = false
 
 ## SDD-09 path following for direct move commands. Only `command_path()` sets
@@ -280,6 +282,7 @@ func command_move(world_pos: Vector2) -> void:
 	work_source = "manual"
 	move_target = world_pos
 	has_move_target = true
+	move_order_serial += 1
 
 
 ## Follow a finite world-tile path produced by the shared navigation service.
@@ -315,6 +318,7 @@ func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget:
 		move_target = ExplorationScript.tile_center_world(path_tiles[1])
 	else:
 		move_target = final_pos
+	move_order_serial += 1
 	return true
 
 

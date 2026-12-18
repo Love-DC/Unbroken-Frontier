@@ -5603,6 +5603,47 @@ func _waypoint_escape_allowed() -> bool:
 	return true
 
 
+## Unlike tactical Stop/Hold, this clears only ordinary manual movement.
+## A queued later walk may be removed without affecting an ongoing work order.
+func _selected_walk_stop_offer(clicked_id: String) -> Dictionary:
+	var selection := selected_colonist_ids()
+	var clicked := _colonist_by_id(clicked_id)
+	if colony == null or not selection.has(clicked_id) or not _can_world_select(clicked) \
+			or tile_state(clicked.call("world_tile")) != ExplorationScript.VISIBLE:
+		return {}
+	var orders: Dictionary = {}
+	for id in selection:
+		var actor := _colonist_by_id(id)
+		if not _can_world_select(actor) or bool(actor.get("incapacitated")) or _combat_orders.has(id):
+			continue
+		var moving := bool(actor.get("has_move_target")) and not bool(actor.get("has_work_target")) \
+			and str(actor.get("work_source")) == "manual" \
+			and not _manual_claims.has(id) and not _auto_assignments.has(id)
+		var queued: Array = _walk_waypoints.get(id, [])
+		if moving or not queued.is_empty():
+			orders[id] = {"moving": moving, "serial": int(actor.get("move_order_serial")),
+				"goal": actor.get("path_goal_tile") if moving else Vector2i.ZERO, "queued": queued.duplicate()}
+	if orders.is_empty():
+		return {}
+	return {"selection": selection, "orders": orders}
+
+
+func _execute_selected_walk_stop() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_selected_walk_stop", {})
+	var clicked_id := str(_context_target.get("id", ""))
+	_context_target = {}
+	var current := _selected_walk_stop_offer(clicked_id)
+	if offered.is_empty() or current != offered:
+		var error := tr("Movement or selection changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	for id: String in current.orders:
+		if bool(current.orders[id].moving):
+			_colonist_by_id(id).call("stop")
+		_clear_walk_waypoints(id, false)
+	return {"ok": true, "error": ""}
+
+
 ## This runs on the existing dispatch cadence, before automatic work and
 ## before food dispatch so an owned waypoint leg can yield to eating.
 func _prune_walk_waypoints() -> void:
@@ -6569,6 +6610,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if not group_rest.is_empty():
 			actions.append({"id": "group_rest_here", "label": tr("Rest here with selected residents (%d)") % group_rest.ready.size(),
 				"order": group_rest})
+		var walking := _selected_walk_stop_offer(resident)
+		if not walking.is_empty():
+			actions.append({"id": "stop_selected_walk", "label": tr("Stop selected walks (%d)") % (walking.orders as Dictionary).size(),
+				"order": walking})
 		var stop_order := _selected_tactical_stop_offer(str(target.get("id", "")))
 		if not stop_order.is_empty():
 			actions.append({"id": "stop_selected_tactical_move", "label": "Stop selected tactical movement and hold here", "orders": stop_order})
@@ -6947,6 +6992,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_rest_here"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "group_rest_here":
 			_context_target["offered_group_rest"] = action.get("order", {})
+		elif str(action.get("id", "")) == "stop_selected_walk":
+			_context_target["offered_selected_walk_stop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_chosen_bed":
 			_context_target["offered_cancel_chosen_bed"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_chop":
@@ -7082,6 +7129,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": true, "error": ""}
 	if action_id == "group_rest_here":
 		return _execute_group_rest()
+	if action_id == "stop_selected_walk":
+		return _execute_selected_walk_stop()
 	if action_id == "cancel_chosen_bed":
 		return _execute_cancel_chosen_bed()
 	if action_id == "cancel_chop":
