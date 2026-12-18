@@ -98,6 +98,38 @@ func wait_button(name: String) -> Button:
 	return null
 
 
+func reveal_wall_row() -> bool:
+	var scroll := hud.find_child("Scroll", true, false) as ScrollContainer
+	if scroll == null or not scroll.is_visible_in_tree():
+		return false
+	for step in range(14):
+		await frames(3)
+		var item := hud.find_child("Building_wood_wall", true, false) as Button
+		var clip := scroll.get_global_rect().intersection(root.get_visible_rect())
+		if item == null or not item.is_visible_in_tree() or item.disabled or not clip.has_area():
+			return false
+		var center := item.get_global_rect().get_center()
+		if clip.grow(-4.0).has_point(center):
+			return true
+		var at := clip.get_center()
+		var direction := MOUSE_BUTTON_WHEEL_DOWN if center.y >= clip.get_end().y - 4.0 else MOUSE_BUTTON_WHEEL_UP
+		var previous := scroll.scroll_vertical
+		await motion(at, at)
+		for pressed: bool in [true, false]:
+			var event := InputEventMouseButton.new()
+			event.position = at
+			event.global_position = at
+			event.button_index = direction
+			event.factor = 1.0
+			event.pressed = pressed
+			root.push_input(event, true)
+			await process_frame
+		await frames(3)
+		if scroll.scroll_vertical == previous:
+			return false
+	return false
+
+
 func click_tool(name: String) -> bool:
 	var item := await wait_button(name)
 	if item == null:
@@ -209,10 +241,23 @@ func run() -> void:
 			"right-click returns the eraser to Zones without opening world context or erasing a mark"):
 		finish()
 		return
-	var structure := await click_tool("Category_structure")
-	var wall := await click_tool("Building_wood_wall")
+	var category_hit := await click_tool("Category_structure")
+	await frames(4)
+	var category_status: Dictionary = game.call("architect_status")
+	var category_ready: bool = category_hit and category_status.get("state") == "menu" \
+		and category_status.get("category") == "structure"
+	var revealed := false
+	var wall_hit := false
+	if category_ready:
+		revealed = await reveal_wall_row()
+		if revealed:
+			wall_hit = await click_tool("Building_wood_wall")
 	var status: Dictionary = game.call("architect_status")
-	check(structure and wall and status.get("state") == "placing" and status.get("type_id") == "wood_wall"
-		and blocking_menu_hidden() and original_ledger_ok(stock, stock_tile, draft),
+	var preview_ready: bool = status.get("state") == "placing" and status.get("type_id") == "wood_wall"
+	var clear := blocking_menu_hidden()
+	var ledger := original_ledger_ok(stock, stock_tile, draft)
+	print("UF_ARCHITECT_SCROLL_STEPS bits=%d%d%d%d%d%d" % [
+		int(category_ready), int(revealed), int(wall_hit), int(preview_ready), int(clear), int(ledger)])
+	check(category_ready and revealed and wall_hit and preview_ready and clear and ledger,
 		"the restored Architect can open a normal wall preview without placing an extra blueprint")
 	finish()
