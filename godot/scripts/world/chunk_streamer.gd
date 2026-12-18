@@ -1956,7 +1956,7 @@ func _plant_history_source_for(coord: Vector2i) -> Object:
 			_cache_chunk(key, data_v as Object)
 	if data_v != null:
 		return data_v as Object
-	var generated: Object = _cache_ecology_baseline(key, coord)
+	var generated := _get_ecology_baseline(key, coord)
 	var baseline: Object = ChunkDataScript.new(coord)
 	baseline.tiles = (generated.tiles as PackedByteArray).duplicate()
 	baseline.plant_type = (generated.plant_type as PackedByteArray).duplicate()
@@ -2115,12 +2115,7 @@ func _ecology_origin_for(coord: Vector2i) -> Object:
 	if not _allows_chunk(coord):
 		return null
 	var key: String = CoordsScript.chunk_key(coord)
-	var baseline_v: Variant = _ecology_baseline_cache.get(key, null)
-	if baseline_v == null:
-		baseline_v = _cache_ecology_baseline(key, coord)
-	elif _ecology_baseline_cache.size() > 1:
-		_touch_ecology_baseline(key)
-	var baseline: Object = baseline_v as Object
+	var baseline := _get_ecology_baseline(key, coord)
 	# Build a t=0 origin from the deterministic generator. Later corruption
 	# and plant edits are replayed from the chunk's timestamped mutation journal;
 	# copying the current corruption array here would leak future events backward.
@@ -2145,6 +2140,18 @@ func _ecology_origin_for(coord: Vector2i) -> Object:
 		origin.call("set_plant_history_event_source", live)
 		origin.plant_history_next_sequence = int(live.get("plant_history_next_sequence"))
 	return origin
+
+
+## A deterministic origin and a projected history source use the same
+## read-only baseline. Do not generate it again if only the mutable projection
+## is missing; a hit also keeps the LRU order canonical.
+func _get_ecology_baseline(key: String, coord: Vector2i) -> Object:
+	var baseline: Object = _ecology_baseline_cache.get(key, null)
+	if baseline == null:
+		return _cache_ecology_baseline(key, coord)
+	if _ecology_baseline_cache.size() > 1:
+		_touch_ecology_baseline(key)
+	return baseline
 
 
 ## Store a freshly generated baseline and evict oldest-first once the bounded
