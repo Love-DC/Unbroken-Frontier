@@ -456,8 +456,15 @@ func test_selected_meal_preflight(colony: Object, stoves: Array[String], source:
 		and scheduler.call("owner_of", "pickup:%d,%d" % [source.x, source.y]) == ""
 		and ground(source, Food.FOOD_ITEM_ID) == natural,
 		"zone preview neither enables target nor moves or claims a berry")
-	game.call("set_work_priority", selected, "production", 0)
-	ck((game.call("preview_selected_meal_trip", target, selected) as Dictionary).is_empty()
+	# New settlers deliberately share a work profile. Split only the chosen actor
+	# before toggling its priority, so the other resident is a real eligible control.
+	var selected_profile: String = str(game.call("work_profile_of", selected))
+	var copy: Dictionary = game.call("duplicate_work_profile", selected_profile, "Test selected meal")
+	var split: Dictionary = game.call("assign_work_profile", [selected], str(copy.get("id", ""))) if bool(copy.get("ok", false)) else {}
+	var disabled: bool = bool(split.get("ok", false)) and bool(game.call("set_work_priority", selected, "production", 0))
+	ck(disabled and int(game.call("work_priority_of", selected, "production")) == 0
+		and int(game.call("work_priority_of", other, "production")) > 0
+		and (game.call("preview_selected_meal_trip", target, selected) as Dictionary).is_empty()
 		and not (game.call("preview_selected_meal_trip", target, other) as Dictionary).is_empty(),
 		"an ineligible chosen worker is not replaced by an eligible colleague")
 	game.call("set_work_priority", selected, "production", 1)
