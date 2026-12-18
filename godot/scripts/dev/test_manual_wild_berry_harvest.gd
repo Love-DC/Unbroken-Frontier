@@ -30,7 +30,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_MANUAL_BERRY passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 11 else 1)
+	quit(0 if passed == total and total == 12 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -109,7 +109,13 @@ func choose_actor(actor: Node2D, id: String) -> bool:
 
 func open_bush(tile: Vector2i) -> Array:
 	game.call("debug_move_camera", World.tile_center_world(tile))
-	await frames(8)
+	await frames(5)
+	var view := root.get_visible_rect()
+	var preferred := view.get_center() + Vector2(view.size.x * 0.18, 0)
+	var zoom: float = game.call("camera_zoom")
+	var camera: Vector2 = game.call("camera_position")
+	game.call("debug_move_camera", camera + (point(tile) - preferred) / zoom)
+	await frames(5)
 	await mouse(point(tile), MOUSE_BUTTON_RIGHT)
 	return hud.call("context_menu_actions")
 
@@ -175,6 +181,10 @@ func run() -> void:
 	var colony: Object = game.call("colony_object")
 	var settings: Object = game.get("work_settings")
 	var scheduler: Object = game.get("scheduler")
+	if not ck(int(settings.job_priority(id, "foraging")) > 0 and int(settings.job_priority(other_id, "foraging")) > 0,
+			"formal fresh colony makes both residents eligible without changing their work settings"):
+		finish()
+		return
 	var target := find_source(actor, other)
 	if not ck(target.x != 32767 and await choose_actor(other, other_id), "visible reachable natural ripe bush and visible second resident"):
 		finish()
