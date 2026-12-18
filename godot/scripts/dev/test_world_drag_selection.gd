@@ -30,7 +30,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await exercise()
 		var total := (_report["checks"] as Dictionary).size()
 		print("UF_WORLD_DRAG_SELECTION passed=%d total=%d" % [_passed_count(), total])
-		get_tree().quit(0 if _all_checks_ok() and total == 17 else 1)
+		get_tree().quit(0 if _all_checks_ok() and total == 18 else 1)
 
 	func ids() -> Array:
 		if _controller.has_method("selected_colonist_ids"):
@@ -102,6 +102,19 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("Shift click adds with stable group order", ids() == [first, second])
 		await click(a, true)
 		_check("Shift click removes only the named actor", ids() == [second])
+		var camera_before: Vector2 = _controller.call("camera_position")
+		var cycle := InputEventKey.new()
+		cycle.keycode = KEY_F2
+		cycle.pressed = true
+		get_viewport().push_input(cycle, true)
+		await _wait_frames(3)
+		var switched := ids() == [first] and _controller.call("camera_position") == camera_before
+		hud.call("toggle_help")
+		get_viewport().push_input(cycle, true)
+		await _wait_frames(3)
+		_check("F2 selects the next visible resident and cannot select behind Help",
+			switched and ids() == [first] and _controller.call("camera_position") == camera_before)
+		hud.call("toggle_help")
 		await click(a)
 		button(end, true)
 		motion(begin)
