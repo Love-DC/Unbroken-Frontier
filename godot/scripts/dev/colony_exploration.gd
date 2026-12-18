@@ -9639,16 +9639,10 @@ func _handle_session_control_group(event: InputEventKey) -> bool:
 	var slot := _digit_action_index(event)
 	if slot < 1 or slot > 9:
 		return false
-	var focus := get_viewport().gui_get_focus_owner()
-	if get_tree().paused or focus is LineEdit or focus is TextEdit \
-			or (architect != null and bool(architect.call("active"))) or _combat_pending != "":
+	if not _control_group_input_available():
 		return true
-	if _hud != null:
-		for overlay in ["help_visible", "guide_visible"]:
-			if _hud.has_method(overlay) and _hud.call(overlay):
-				return true
 	if event.shift_pressed:
-		_recall_session_control_group(slot)
+		recall_session_control_group(slot)
 	else:
 		var ids := selected_colonist_ids()
 		if not ids.is_empty():
@@ -9657,21 +9651,54 @@ func _handle_session_control_group(event: InputEventKey) -> bool:
 	return true
 
 
-func _recall_session_control_group(slot: int) -> void:
+func _control_group_input_available() -> bool:
+	var focus := get_viewport().gui_get_focus_owner()
+	if _load_failed or _actor_location_plan != null or _actor_location_restore_failed \
+			or _world_map_open() or get_tree().paused or focus is LineEdit or focus is TextEdit \
+			or (architect != null and bool(architect.call("active"))) or _combat_pending != "":
+		return false
+	if _hud != null:
+		for overlay in ["help_visible", "guide_visible"]:
+			if _hud.has_method(overlay) and _hud.call(overlay):
+				return false
+	return true
+
+
+func _living_control_group_members(slot: int) -> Array[String]:
 	var group: Dictionary = _session_control_groups.get(slot, {})
 	var existing: Array = group.get("ids", [])
 	var live_ids: Array[String] = []
-	# This is ownership/liveness, not a visibility test: temporarily fogged
-	# living colonists do not vanish from the remembered selection.
+	# Recall is about ownership/liveness, not visibility.
 	for id: String in existing:
 		if _can_world_select(_colonist_by_id(id)):
 			live_ids.append(id)
+	return live_ids
+
+
+## Read-only projection for the HUD. The current world is the sole group owner.
+func session_control_group_options() -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	if _session_control_groups.is_empty() or not _control_group_input_available():
+		return options
+	for slot in range(1, 10):
+		if not _session_control_groups.has(slot):
+			continue
+		var count := _living_control_group_members(slot).size()
+		if count > 0:
+			options.append({"slot": slot, "living": count})
+	return options
+
+
+func recall_session_control_group(slot: int) -> void:
+	if not _control_group_input_available() or slot < 1 or slot > 9:
+		return
+	var group: Dictionary = _session_control_groups.get(slot, {})
+	var live_ids := _living_control_group_members(slot)
 	if live_ids.is_empty():
 		_session_control_groups.erase(slot)
 		return
 	_set_world_selection(live_ids, str(group.get("primary", "")))
 	show_toast(tr("Recalled control group %d") % slot)
-
 
 func _make_world_selection_box() -> void:
 	var layer := CanvasLayer.new()
