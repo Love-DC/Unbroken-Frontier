@@ -45,3 +45,15 @@ static func safe_tree(path: String) -> bool:
 		leaf = dir.get_next()
 	dir.list_dir_end()
 	return true
+
+
+static func exact_native_window(prefix: String) -> bool:
+	if OS.get_name() != "Windows":
+		return DisplayServer.get_name() == "X11" and exact_home(prefix + ".") != ""
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	return DisplayServer.get_name() == "Windows" and DisplayServer.window_get_size() == Vector2i(900, 600) \
+		and home.is_absolute_path() and home == home.simplify_path() \
+		and home.to_lower() == requested.to_lower() and home.get_file().begins_with(prefix + "-") \
+		and app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
