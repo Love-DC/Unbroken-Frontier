@@ -233,7 +233,7 @@ func _edge_projection(lane: Dictionary) -> Dictionary:
 		"remaining": state.history.call("remaining_tick_budget"),
 		"owner_cursor": cursors.get(Coords.chunk_key(owner.coord)),
 		"east_cursor": cursors.get(Coords.chunk_key(east)),
-		"east_biomass": b.plant_biomass[int(lane.east_index)],
+		"east_updated": b.plant_updated[int(lane.east_index)],
 		"owner_live": owner.serialize(), "east_live": neighbour.serialize()}
 
 
@@ -249,7 +249,7 @@ func _test_edge(reference: Object, candidate: Object, require_difference := fals
 	var after_a := _edge_projection(a)
 	var after_b := _edge_projection(b)
 	var setup := bool(a.recorded) and bool(b.recorded) and int(after_a.owner_cursor) == 2 \
-		and int(after_a.east_cursor) == 2 and is_equal_approx(float(after_a.east_biomass), 3.5)
+		and int(after_a.east_cursor) == 2 and is_equal_approx(float(after_a.east_updated), 10.0)
 	var same_first: bool = first_a == first_b and first_a.get("world") == a.origin
 	var same_pending := after_a == after_b
 	# Advance real fauna through its first and second chronological slices;
@@ -260,7 +260,7 @@ func _test_edge(reference: Object, candidate: Object, require_difference := fals
 		and _edge_projection(a) == _edge_projection(b)
 	var old_cell := old_state.at(Coords.chunk_to_world_origin(a.east) + Vector2i(0, 16), 20.0)
 	var new_cell := new_state.at(Coords.chunk_to_world_origin(b.east) + Vector2i(0, 16), 20.0)
-	var visible_same: bool = old_cell == new_cell and float(old_cell.get("biomass", 4.0)) < 4.0
+	var visible_same: bool = old_cell == new_cell and int(old_cell.get("species", Plants.NONE)) == Plants.BERRY_BUSH
 	print("UF_FAUNA_FOOD_EDGE lane=%s setup=%d choice=%d pending=%d next=%d visible=%d" %
 		["unsafe" if require_difference else "guarded", int(setup), int(same_first), int(same_pending), int(same_next), int(visible_same)])
 	if require_difference:
