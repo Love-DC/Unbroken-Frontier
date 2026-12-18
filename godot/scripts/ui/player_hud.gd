@@ -119,6 +119,7 @@ var _roster_row_labels: Array = []
 var _work_mouse_scope: Label
 var _work_mouse_job: Button
 var _work_mouse_personal: Button
+var _work_mouse_assign: Button
 var _work_mouse_levels: Array[Button] = []
 var _farm_order_buttons: Dictionary = {}
 var _sowing_pause_button: Button
@@ -2652,6 +2653,9 @@ func _build_work_mouse_controls(parent: VBoxContainer) -> void:
 	_work_mouse_personal = _management_button("WorkPersonalCopy", "Only this colonist: copy and assign", Vector2(170, 29))
 	_work_mouse_personal.pressed.connect(_copy_selected_work_identity)
 	row.add_child(_work_mouse_personal)
+	_work_mouse_assign = _management_button("WorkAssignSelected", "Assign selected (%d)", Vector2(132, 29))
+	_work_mouse_assign.pressed.connect(_assign_selected)
+	row.add_child(_work_mouse_assign)
 
 
 func _refresh_work_mouse_controls() -> void:
@@ -2678,6 +2682,9 @@ func _refresh_work_mouse_controls() -> void:
 	_work_mouse_job.disabled = profile.is_empty() or _renaming
 	_work_mouse_personal.text = tr("Only this colonist: copy and assign")
 	_work_mouse_personal.disabled = _personal_work_source().is_empty()
+	_work_mouse_assign.text = tr("Assign selected (%d)") % _roster_selection.size()
+	_work_mouse_assign.tooltip_text = tr("Assign selected residents to %s") % _staring_name(profile)
+	_work_mouse_assign.disabled = _roster_selection.is_empty() or profile.is_empty() or _renaming
 
 
 func _move_work_profile_cursor(profile: String) -> void:
