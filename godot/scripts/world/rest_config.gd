@@ -23,6 +23,9 @@ const RESTORE_PER_SIMULATED_HOUR: float = 30.0
 const RESTORE_PER_SIMULATED_SECOND: float = RESTORE_PER_SIMULATED_HOUR / 3600.0
 ## Prototype: a completed bed restores energy 50% faster than ground rest.
 const BED_RESTORE_MULTIPLIER: float = 1.5
+## Completed beds in fully enclosed, completely roofed rooms recover a
+## modest additional 10% over the normal completed bed.
+const SHELTERED_BED_RESTORE_MULTIPLIER: float = 1.10
 const BED_SEARCH_RADIUS: int = 18
 const BED_PATH_ATTEMPTS: int = 4
 
