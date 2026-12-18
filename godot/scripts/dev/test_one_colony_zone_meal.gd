@@ -990,10 +990,27 @@ func natural_stove(colony: Object, settings: Object, actor: Node2D, ids: Array, 
 	for id in ids:
 		game.call("set_work_priority", id, "production", 3)
 	await hold_sim(false)
-	var complete := func() -> bool:
-		return ground_amount(dish, "food.meal") == 1 and not bool(colony.call("production_enabled", stove))
-	if not check(await wait_for(complete, 1100) and ground_amount(berry, "food.berry") == natural - 1
-			and (colony.call("storage_ids") as Array).is_empty(), "exactly one meal reaches the output using one zoned berry and no warehouse"):
+	var claimed := false
+	var touched_berry := false
+	var appeared := false
+	var complete := false
+	var still_enabled := true
+	for tick in 1101:
+		claimed = claimed or (game.call("work_claims") as Dictionary).has("produce:" + stove)
+		touched_berry = touched_berry or ground_amount(berry, "food.berry") < natural
+		appeared = appeared or ground_amount(dish, "food.meal") > 0
+		still_enabled = bool(colony.call("production_enabled", stove))
+		if ground_amount(dish, "food.meal") == 1 and not still_enabled:
+			complete = true
+			break
+		if tick < 1100:
+			await process_frame
+	var exact_decrement := ground_amount(berry, "food.berry") == natural - 1
+	var warehouse_free := (colony.call("storage_ids") as Array).is_empty()
+	print("UF_FIRST_MEAL_PROGRESS claimed=%d touched_berry=%d output_seen=%d order_ended=%d exact_berry=%d warehouse_free=%d" % [
+		int(claimed), int(touched_berry), int(appeared), int(not still_enabled), int(exact_decrement), int(warehouse_free)
+	])
+	if not check(complete and exact_decrement and warehouse_free, "exactly one meal reaches the output using one zoned berry and no warehouse"):
 		return {}
 	await hold_sim(true)
 	return {"bx": berry.x, "by": berry.y, "dx": dish.x, "dy": dish.y,
