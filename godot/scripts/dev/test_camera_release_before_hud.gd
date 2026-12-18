@@ -138,10 +138,13 @@ func run() -> void:
 	catcher.mouse_filter = Control.MOUSE_FILTER_STOP
 	catcher.z_index = 80
 	catcher.gui_input.connect(_consume_middle.bind(catcher))
-	hud.add_child(catcher)
+	var fixture_hud := CanvasLayer.new()
+	fixture_hud.layer = 200
+	game.add_child(fixture_hud)
+	fixture_hud.add_child(catcher)
 	await frames(4)
 
-	var start := Vector2(490, 210)
+	var start := root.get_visible_rect().get_center()
 	var move := start + Vector2(24, 12)
 	var before := _camera()
 	await button(start, MOUSE_BUTTON_MIDDLE, true)
@@ -150,7 +153,10 @@ func run() -> void:
 	_gate(_dragging() and moved.distance_to(before) > 8.0)
 	# Deliberately release inside a *real* GUI hit target that accepts the
 	# release, so the later unhandled world callback does not receive it.
-	await button(catcher.get_global_rect().get_center(), MOUSE_BUTTON_MIDDLE, false)
+	var release := catcher.get_global_rect().get_center()
+	await motion(release, move, false, true)
+	moved = _camera()
+	await button(release, MOUSE_BUTTON_MIDDLE, false)
 	_gate(hud_middle_release == 1 and not _dragging() and moved.is_equal_approx(_camera()))
 	await motion(start + Vector2(35, 1), start)
 	_gate(moved.is_equal_approx(_camera()) and not _dragging())
