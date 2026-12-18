@@ -440,6 +440,41 @@ func test_priority_edges(actor: Node2D, id: String, colony: Object, settings: Ob
 		"erasing the zone in transit preserves the same carried wood and releases its claim")
 
 
+func architect_scroll_target(name: String, label: String) -> Button:
+	var scroll := hud.get_node_or_null("ArchitectPanel/Scroll") as ScrollContainer
+	if scroll == null:
+		var panel := hud.find_child("ArchitectPanel", true, false) as Control
+		if panel != null:
+			scroll = panel.get_node_or_null("Scroll") as ScrollContainer
+	if scroll == null or not scroll.is_visible_in_tree():
+		return null
+	await frames(4)
+	for attempt in 13:
+		var candidate := hud.find_child(name, true, false) as Button
+		if candidate == null or not candidate.is_visible_in_tree() or candidate.disabled:
+			await frames(3)
+			continue
+		var clip := scroll.get_global_rect().intersection(root.get_visible_rect()).grow(-3.0)
+		var point := candidate.get_global_rect().get_center()
+		var usable := clip.has_area() and clip.has_point(point)
+		if attempt == 0:
+			print("UF_BERRY_TOOL_SCROLL control=%s initial_hit=%d" % [label, int(usable)])
+		if usable:
+			return candidate
+		if not clip.has_area() or point.x < clip.position.x or point.x >= clip.end.x:
+			return null
+		var at := clip.get_center()
+		await motion(at, at)
+		var wheel := InputEventMouseButton.new()
+		wheel.position = at
+		wheel.global_position = at
+		wheel.button_index = MOUSE_BUTTON_WHEEL_UP if point.y < clip.position.y else MOUSE_BUTTON_WHEEL_DOWN
+		wheel.pressed = true
+		wheel.factor = 1.0
+		root.push_input(wheel, true)
+		await frames(4)
+	return null
+
 func choose_tool(name: String, mouse_entry := false) -> bool:
 	if mouse_entry:
 		if bool(hud.call("context_menu_open")):
@@ -456,30 +491,48 @@ func choose_tool(name: String, mouse_entry := false) -> bool:
 			await click(entry.get_center())
 	else:
 		await key(KEY_B)
-	var category: Button
-	for i in 45:
-		category = hud.find_child("Category_zones", true, false) as Button
-		if category != null and category.is_visible_in_tree():
-			break
-		await process_frame
-	if category == null or not category.is_visible_in_tree():
-		if mouse_entry:
+	if mouse_entry:
+		var target_category := await architect_scroll_target("Category_zones", "category")
+		if target_category == null:
 			print("UF_BERRY_TOOL_STAGE stage=category")
-		print("STOCKPILE_ZONE tool category unavailable: ", game.call("architect_status"))
-		return false
-	await click(category.get_global_rect().get_center())
-	var tool: Button
-	for i in 45:
-		tool = hud.find_child(name, true, false) as Button
-		if tool != null and tool.is_visible_in_tree():
-			break
-		await process_frame
-	if tool == null or not tool.is_visible_in_tree():
-		if mouse_entry:
+			return false
+		await click(target_category.get_global_rect().get_center())
+		await frames(4)
+		var opened_zones := str((game.call("architect_status") as Dictionary).get("category", "")) == "zones"
+		print("UF_BERRY_TOOL_CATEGORY zones=%d" % int(opened_zones))
+		if not opened_zones:
+			print("UF_BERRY_TOOL_STAGE stage=category")
+			return false
+		var target_tool := await architect_scroll_target(name, "tool")
+		if target_tool == null:
 			print("UF_BERRY_TOOL_STAGE stage=tool")
-		print("STOCKPILE_ZONE tool unavailable: ", game.call("architect_status").get("category"), " rect=", category.get_global_rect())
-		return false
-	await click(tool.get_global_rect().get_center())
+			return false
+		await click(target_tool.get_global_rect().get_center())
+	else:
+		var category: Button
+		for i in 45:
+			category = hud.find_child("Category_zones", true, false) as Button
+			if category != null and category.is_visible_in_tree():
+				break
+			await process_frame
+		if category == null or not category.is_visible_in_tree():
+			if mouse_entry:
+				print("UF_BERRY_TOOL_STAGE stage=category")
+			print("STOCKPILE_ZONE tool category unavailable: ", game.call("architect_status"))
+			return false
+		await click(category.get_global_rect().get_center())
+		var tool: Button
+		for i in 45:
+			tool = hud.find_child(name, true, false) as Button
+			if tool != null and tool.is_visible_in_tree():
+				break
+			await process_frame
+		if tool == null or not tool.is_visible_in_tree():
+			if mouse_entry:
+				print("UF_BERRY_TOOL_STAGE stage=tool")
+			print("STOCKPILE_ZONE tool unavailable: ", game.call("architect_status").get("category"), " rect=", category.get_global_rect())
+			return false
+		await click(tool.get_global_rect().get_center())
 	var panel := hud.find_child("ArchitectPanel", true, false) as Control
 	for i in 45:
 		if panel != null and not panel.is_visible_in_tree():
