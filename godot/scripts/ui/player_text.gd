@@ -545,6 +545,7 @@ static func help_lines() -> Array:
 		_t("%s: colonist roster and shared work identities") % _shortcut("toggle_colonist_roster", "P"),
 		_t("%s: drop the carried stack at the colonist's tile") % _shortcut("drop_carried_stack", "G"),
 		_t("%s: focus the selected colonist once") % _shortcut("focus_selected_colonist", "F"),
+		_t("%s: stop selected walking orders") % _shortcut("stop_selected_walks", "Backspace"),
 		_t("%s: select the next visible colonist on screen") % _shortcut("select_next_visible_colonist", "F2"),
 		_t("%s: pan up; %s: pan left; %s: pan down; %s: pan right; arrow keys also pan; middle drag pans; wheel zooms") % [
 			_shortcut("move_forward", "W"), _shortcut("move_left", "A"),
