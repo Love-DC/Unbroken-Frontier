@@ -1587,6 +1587,29 @@ func _mark_chosen_bed_trip(actor: Object) -> void:
 	actor.set("work_source", CHOSEN_BED_TRAVEL)
 
 
+## Rest now before exhaustion, without requiring a bed or overwriting any
+## current order. Energy recovery and emergency hunger stay authoritative.
+func _can_rest_here(id: String) -> bool:
+	return colony != null and not id.is_empty() and selected_colonist_ids() == [id] \
+		and is_instance_valid(_selected) and selected_colonist_id() == id \
+		and bool(colony.call("is_alive", id)) and not bool(_selected.get("incapacitated")) \
+		and not _is_busy(id) and not _manual_claims.has(id) and not _auto_assignments.has(id) \
+		and not _walk_waypoints.has(id) and not _active_walk_waypoints.has(id) \
+		and not bool(colony.call("should_seek_food", id)) \
+		and not bool(colony.call("should_end_rest", id)) \
+		and not _visible_threat_near_rest(_selected.call("world_tile"))
+
+
+func _visible_threat_near_rest(here: Vector2i) -> bool:
+	# Use the established four-tile civilian warning distance, including
+	# adjacent threats where a retreat path might already be unavailable.
+	for row: Dictionary in colony.call("living_monsters"):
+		var tile := Vector2i(int(row.get("x", 0)), int(row.get("y", 0)))
+		if absi(tile.x - here.x) + absi(tile.y - here.y) <= 4 and monster_is_visible(tile):
+			return true
+	return false
+
+
 func _cancel_chosen_bed_offer(id: String) -> Dictionary:
 	if id.is_empty() or colony == null or not is_instance_valid(_selected) \
 			or selected_colonist_ids() != [id] or selected_colonist_id() != id \
@@ -6347,6 +6370,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 
 	var actor_id: String = selected_colonist_id()
 	if kind == "colonist":
+		var resident := str(target.get("id", ""))
+		if _can_rest_here(resident):
+			actions.append({"id": "rest_here", "label": tr("Rest here"), "actor_id": resident})
 		var stop_order := _selected_tactical_stop_offer(str(target.get("id", "")))
 		if not stop_order.is_empty():
 			actions.append({"id": "stop_selected_tactical_move", "label": "Stop selected tactical movement and hold here", "orders": stop_order})
@@ -6630,6 +6656,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_sow_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
 			_context_target["offered_selected_tactical_stop"] = action.get("orders", {})
+		elif str(action.get("id", "")) == "rest_here":
+			_context_target["offered_rest_here"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "cancel_chosen_bed":
 			_context_target["offered_cancel_chosen_bed"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_chop":
@@ -6729,6 +6757,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "rest_here":
+		var actor_id := str(_context_target.get("offered_rest_here", ""))
+		_context_target = {}
+		if not _can_rest_here(actor_id):
+			return {"ok": false, "error": tr("action not available")}
+		_selected.call("start_rest")
+		_note(actor_id, "")
+		return {"ok": true, "error": ""}
 	if action_id == "cancel_chosen_bed":
 		return _execute_cancel_chosen_bed()
 	if action_id == "cancel_chop":
