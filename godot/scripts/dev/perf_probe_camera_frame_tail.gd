@@ -118,11 +118,11 @@ func _observe_work(s: Dictionary) -> void:
 		_remember_key(key, true)
 
 
-func _p(values: Array[float], percentile: float) -> int:
+func _p(values: Array[float], percentile: float, bucket_ms := 5.0) -> int:
 	if values.is_empty():
 		return 0
 	values.sort()
-	return clampi(int(floor(values[clampi(ceili(values.size() * percentile) - 1, 0, values.size() - 1)] / 5.0)), 0, 400)
+	return clampi(int(floor(values[clampi(ceili(values.size() * percentile) - 1, 0, values.size() - 1)] / bucket_ms)), 0, 400)
 
 
 func _measure(phase: String, limit: int, distance: float, zoom: float, observe: bool, settle: bool = false) -> Dictionary:
@@ -176,9 +176,9 @@ func _measure(phase: String, limit: int, distance: float, zoom: float, observe: 
 		_mouse_button(MOUSE_BUTTON_MIDDLE, false, root.get_visible_rect().get_center())
 	return {"phase": phase, "samples": intervals.size(), "wall_p95_5ms": _p(intervals, 0.95),
 		"wall_p99_5ms": _p(intervals, 0.99), "wall_max_5ms": _p(intervals, 1.0),
-		"cpu_p95_5ms": _p(cpu, 0.95), "sample_cost_p95_5ms": _p(collection, 0.95),
-		"apply_p95_5ms": _p(apply_wall, 0.95), "without_apply_p95_5ms": _p(no_apply_wall, 0.95),
-		"apply_frames": apply_wall.size(), "slow": slow, "slow_apply": slow_apply,
+		"cpu_p95_5ms": _p(cpu, 0.95), "sample_cost_p95_qms": _p(collection, 0.95, 0.25),
+		"stream_ops_p95_5ms": _p(apply_wall, 0.95), "without_stream_ops_p95_5ms": _p(no_apply_wall, 0.95),
+		"stream_ops_frames": apply_wall.size(), "slow": slow, "slow_stream_ops": slow_apply,
 		"slow_generate": slow_generate, "slow_hud": slow_hud}
 
 
