@@ -6301,6 +6301,19 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var reserve := bool(colony.call("meal_reserve", building_id))
 				if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
 						and colony.call("production_recipe_of", building_id) == RecipeTypesScript.RECIPE_BERRY_MEAL:
+					var assigned_cook := _selected_meal_at(building_id)
+					if not assigned_cook.is_empty():
+						notes.append(tr("%s has a personal cooking order here") % assigned_cook)
+					else:
+						var meal_refusal := _selected_meal_entry_error(building_id, actor_id, tile)
+						if meal_refusal.is_empty():
+							if preview_selected_meal_trip(building_id, actor_id).is_empty():
+								notes.append(tr("No reachable berries for personal cooking"))
+							else:
+								actions.append({"id": "selected_meal", "label": tr("Cook 1 meal with %s") % actor_id,
+									"actor_id": actor_id, "building_id": building_id})
+						else:
+							notes.append(meal_refusal)
 					if not reserve:
 						actions.append({"id": "production_reserve_two", "label": tr("Maintain two cooked meals"), "building_id": building_id})
 					else:
@@ -6390,6 +6403,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		if str(action.get("id", "")) == "rest_at_bed":
 			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) == "selected_meal":
+			_context_target["offered_selected_meal"] = action.duplicate()
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "cancel_chop":
@@ -6483,6 +6498,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_chop()
 	if action_id == "priority_berry_harvest":
 		return _execute_priority_berry_harvest()
+	if action_id == "selected_meal":
+		return _execute_selected_meal_context()
 	if action_id == "priority_wood_haul":
 		var order: Dictionary = _context_target.get("offered_priority_wood_haul", {})
 		_context_target = {}
@@ -9425,7 +9442,50 @@ func command_set_production(building_id: String, enabled: bool, limit: int = -1)
 	return {"ok": true, "enabled": enabled, "error": ""}
 
 
-## Read-only planning seam; not exposed in the player UI.
+## Input affordance only. No claim or shared-bill write happens while the
+## menu is being drawn. The selected id is the same label as the resident card.
+func _selected_meal_entry_error(workshop: String, id: String, tile: Vector2i) -> String:
+	if id.is_empty() or selected_colonist_ids() != [id]:
+		return tr("Select one colonist for personal cooking")
+	if _load_failed or colony == null or scheduler == null or work_settings == null \
+			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE \
+			or str(building_at(tile).get("id", "")) != workshop \
+			or not _building_visible(colony.call("get_building", workshop)):
+		return tr("Personal cooking target changed. Open the menu again.")
+	if not _can_start_inspected_meal(workshop) or not _selected_meal_at(workshop).is_empty():
+		return tr("Personal cooking needs a stove without an existing order")
+	var actor := _colonist_by_id(id)
+	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
+			or not bool(colony.call("is_alive", id)) or _combat_orders.has(id) \
+			or bool(colony.call("should_seek_food", id)) or _auto_assignments.has(id) \
+			or _manual_claims.has(id) or bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")) \
+			or work_priority_of(id, WorkSettings.JOB_PRODUCTION) <= 0:
+		return tr("%s cannot take a personal cooking order right now") % id
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID:
+		return tr("%s must put away the other carried item first") % id
+	return ""
+
+
+func _execute_selected_meal_context() -> Dictionary:
+	var snapshot := _context_target
+	_context_target = {}
+	var offered: Dictionary = snapshot.get("offered_selected_meal", {})
+	var id := str(offered.get("actor_id", ""))
+	var workshop := str(offered.get("building_id", ""))
+	var tile: Vector2i = snapshot.get("tile", Vector2i.ZERO)
+	if offered.is_empty() or id != selected_colonist_id():
+		return {"ok": false, "error": tr("Personal cooking target changed. Open the menu again.")}
+	var failure := _selected_meal_entry_error(workshop, id, tile)
+	if not failure.is_empty():
+		return {"ok": false, "error": failure}
+	if not _begin_selected_meal_trip(workshop, id):
+		return {"ok": false, "error": tr("No reachable berries for personal cooking")}
+	show_toast(tr("%s will cook 1 meal") % id)
+	return {"ok": true}
+
+
+## Read-only selected cooking plan. No reservation or global order mutation.
 func preview_selected_meal_trip(building_id: String, actor_id: String) -> Dictionary:
 	# Preflight only. This is not a production order and never reserves anything.
 	if building_id.is_empty() or actor_id.is_empty() or not _can_start_inspected_meal(building_id) \
@@ -9457,7 +9517,7 @@ func preview_selected_meal_trip(building_id: String, actor_id: String) -> Dictio
 		"tile": actual.tile, "plan": probe.plan}
 
 
-# Internal testable seam. No input route calls this yet.
+# Starts only a selected-resident trip; it never enables the shared bill.
 func _begin_selected_meal_trip(workshop: String, id: String) -> bool:
 	var preview := preview_selected_meal_trip(workshop, id)
 	if preview.is_empty():
