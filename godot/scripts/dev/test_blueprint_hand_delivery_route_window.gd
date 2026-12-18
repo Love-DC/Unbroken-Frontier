@@ -9,6 +9,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var setup_stage := 0
 
 
 func _initialize() -> void:
@@ -29,6 +30,7 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
+	print("BLUEPRINT_HAND_SETUP step=%d" % setup_stage)
 	print("UF_BLUEPRINT_HAND_ROUTE passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == (1 if baseline() else 5) else 1)
 
@@ -199,12 +201,22 @@ func run() -> void:
 	if not await choose_actor(actor, id):
 		finish()
 		return
+	setup_stage = 1
 	var target := find_site(colony, here)
 	if target.is_empty():
 		finish()
 		return
+	setup_stage = 2
 	var center: Vector2i = target.tile
 	var gate: Vector2i = target.gate
+	# The ordinary placement gate requires an approach while the site is
+	# initially designated. The later enclosure is what makes it unreachable.
+	var placed: Dictionary = colony.call("place_blueprint", Buildings.TYPE_WOOD_WALL, center)
+	var site := str(placed.get("id", ""))
+	if site.is_empty():
+		finish()
+		return
+	setup_stage = 3
 	var walls: Dictionary = {}
 	for cell: Vector2i in adjacent_ring(center):
 		var wall: Dictionary = colony.call("place_building", Buildings.TYPE_WOOD_WALL, cell)
@@ -212,13 +224,13 @@ func run() -> void:
 			finish()
 			return
 		walls[cell] = wall.get("id", "")
-	var placed: Dictionary = colony.call("place_blueprint", Buildings.TYPE_WOOD_WALL, center)
-	var site := str(placed.get("id", ""))
+	setup_stage = 4
 	var cargo: Dictionary = colony.call("add_cargo", id, LOG, 2)
 	var start_cargo: Dictionary = colony.call("cargo_of", id)
 	if site.is_empty() or not bool(cargo.get("ok", false)) or int(start_cargo.get("count", 0)) != 2:
 		finish()
 		return
+	setup_stage = 5
 	var existing_goal := here
 	game.call("debug_move_camera", actor.global_position)
 	await frames(8)
@@ -235,6 +247,7 @@ func run() -> void:
 	if existing_goal == here:
 		finish()
 		return
+	setup_stage = 6
 	var rows: Array = await open_site(center)
 	var row := row_index(rows, "deliver_blueprint")
 	var delivery_key := "haul:%s:deliver:%s" % [site, id]
