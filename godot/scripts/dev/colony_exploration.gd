@@ -2886,7 +2886,7 @@ func _count_unmeasured(ranked: Array, start: int, colonist_id: String,
 ## to WORK_APPROACH_PROBES interaction cells and keeps the cheapest reachable
 ## one; research walks straight to the bench's interaction cell.
 func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dictionary,
-		calls_left: int) -> Dictionary:
+		calls_left: int, record_ground_refusal: bool = true) -> Dictionary:
 	var ctx: Dictionary = {"pass": pass_budget, "left": calls_left, "calls": 0}
 	var from_tile: Vector2i = colonist.call("world_tile")
 	var target_tile: Vector2i = candidate.get("tile", Vector2i.ZERO)
@@ -2948,7 +2948,7 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 					selected_fetch = alternate
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
-	if candidate.has("ground_pickup") and not plan.get("ok", false):
+	if record_ground_refusal and candidate.has("ground_pickup") and not plan.get("ok", false):
 		var status := str(plan.get("reason", "")).get_slice(":", 0)
 		if status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]:
 			_zoned_berry_after[str(candidate.building)] = target_tile
@@ -3568,7 +3568,7 @@ func _meal_reserve_met(info: Dictionary) -> Dictionary:
 	return info
 
 
-func _production_candidates(ids: Array) -> Array:
+func _production_candidates(ids: Array, only_dormant: String = "") -> Array:
 	var out: Array = []
 	if colony == null or scheduler == null or not colony.has_method("production_ids"):
 		return out
@@ -3579,10 +3579,12 @@ func _production_candidates(ids: Array) -> Array:
 	var potential_probes: int = 0
 	for workshop_v in (colony.call("production_ids") as Array):
 		var workshop: String = str(workshop_v)
+		if not only_dormant.is_empty() and workshop != only_dormant:
+			continue
 		if not bool(colony.call("is_production_building", workshop)) \
 				or not bool(colony.call("is_complete", workshop)):
 			continue
-		if not bool(colony.call("production_enabled", workshop)) or _meal_reserve_block(workshop) != "":
+		if workshop != only_dormant and (not bool(colony.call("production_enabled", workshop)) or _meal_reserve_block(workshop) != ""):
 			continue
 		var recipe: String = str(colony.call("production_recipe_of", workshop))
 		var input_item: String = RecipeTypesScript.input_item(recipe)
@@ -3639,7 +3641,7 @@ func _production_candidates(ids: Array) -> Array:
 				partial_count = held
 		if head.is_empty():
 			if not ownership.has(input_item):
-				ownership[input_item] = _crate_ownership(input_item)
+				ownership[input_item] = _crate_ownership(input_item, only_dormant)
 			var crates: Dictionary = ownership[input_item]
 			var eligible: Array = _crates_of_workshop(crates, workshop)
 			var missing: int = input_count - partial_count
@@ -3864,7 +3866,7 @@ func _storages_holding(item_type_id: String) -> Array:
 ## that bench's worker can actually reach the crate is still measured by the
 ## existing path search; a crate is never dropped for being far from this bench,
 ## and a workshop whose order is off does not claim any crate.
-func _crate_ownership(item_type_id: String) -> Dictionary:
+func _crate_ownership(item_type_id: String, include_dormant: String = "") -> Dictionary:
 	var crates: Array = _storages_holding(item_type_id)
 	var owner: Dictionary = {}
 	if colony == null or crates.is_empty():
@@ -3875,7 +3877,7 @@ func _crate_ownership(item_type_id: String) -> Dictionary:
 		if not bool(colony.call("is_production_building", other)) \
 				or not bool(colony.call("is_complete", other)):
 			continue
-		if not bool(colony.call("production_enabled", other)):
+		if other != include_dormant and not bool(colony.call("production_enabled", other)):
 			continue
 		var other_item: String = RecipeTypesScript.input_item(
 			str(colony.call("production_recipe_of", other)))
@@ -9236,6 +9238,37 @@ func command_set_production(building_id: String, enabled: bool, limit: int = -1)
 	else:
 		_stop_production_work(building_id)
 	return {"ok": true, "enabled": enabled, "error": ""}
+
+
+## Read-only planning seam; not exposed in the player UI.
+func preview_selected_meal_trip(building_id: String, actor_id: String) -> Dictionary:
+	# Preflight only. This is not a production order and never reserves anything.
+	if building_id.is_empty() or actor_id.is_empty() or not _can_start_inspected_meal(building_id) \
+			or scheduler == null or work_settings == null:
+		return {}
+	var actor := _colonist_by_id(actor_id)
+	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
+			or not bool(colony.call("is_alive", actor_id)) or _combat_orders.has(actor_id) \
+			or work_priority_of(actor_id, WorkSettings.JOB_PRODUCTION) <= 0 \
+			or not _building_visible(colony.call("get_building", building_id)):
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", actor_id)
+	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID:
+		return {}
+	var candidates := _production_candidates([actor_id], building_id)
+	if candidates.size() != 1:
+		return {}
+	var candidate: Dictionary = candidates[0]
+	var probe := _probe_candidate(actor, candidate, {"calls": 0, "limit": WORK_MAX_PATH_ATTEMPTS},
+		WORK_MAX_PATH_ATTEMPTS, false)
+	if not probe.get("ok", false):
+		return {}
+	var actual: Dictionary = probe.get("selected_fetch", {})
+	if actual.is_empty():
+		actual = candidate
+	return {"actor_id": actor_id, "building_id": building_id, "work_kind": actual.work_kind,
+		"ground_pickup": str(actual.get("ground_pickup", "")), "storage": str(actual.get("storage", "")),
+		"tile": actual.tile, "plan": probe.plan}
 
 
 ## Offer an explicit one-meal order only when no work was already credited.
