@@ -3689,6 +3689,12 @@ func _haul_candidates(ids: Array) -> Array:
 				reserved.append(assignment.wood_batch_source)
 				blueprint_reserved_tiles[ItemTypesScript.ID_WOOD_LOG] = reserved
 	var blueprint_reserved_carriers: Dictionary = {}
+	# A carrier already following an explicit command cannot automatically
+	# deliver their backpack. Snapshot once, independent of the site/recipe loop.
+	var player_busy: Dictionary = {}
+	for actor in _colonists:
+		if is_instance_valid(actor) and _manual_command_active(actor):
+			player_busy[str(actor.get("stable_id"))] = true
 	# Rotate before the candidate cap. Preserve that order through the
 	# smaller path budget without changing claim keys or measured cost ties.
 	for offset in sites.size():
@@ -3713,9 +3719,12 @@ func _haul_candidates(ids: Array) -> Array:
 				var deliver_key: String = "haul:%s:deliver:%s" % [site, carrier]
 				if int(_failed_targets.get(deliver_key, 0)) >= MAX_TARGET_FAILURES:
 					continue
+				var delivery_owner := str(scheduler.call("owner_of", deliver_key))
+				if player_busy.has(carrier) and delivery_owner != carrier:
+					continue
 				if work_settings.is_enabled(carrier, WorkSettings.JOB_HAULING):
 					has_hauler = true
-				if str(scheduler.call("owner_of", deliver_key)) != "":
+				if delivery_owner != "":
 					blueprint_reserved_carriers[carrier] = true
 					continue
 				blueprint_reserved_carriers[carrier] = true
