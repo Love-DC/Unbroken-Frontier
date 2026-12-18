@@ -67,7 +67,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_DIRECT_CHOP passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 9 else 1)
+	quit(0 if passed == total and total == 10 else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -95,7 +95,7 @@ func ground_wood(tile: Vector2i) -> int:
 	return qty
 
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-direct-chop.") == "" \
+	if not exact_native_window("uf-direct-chop") \
 			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -232,7 +232,7 @@ func run() -> void:
 				break
 		if moved:
 			break
-	check(moved and ground_wood(tree) == before,
+	check(moved and ground_wood(tree) == before and str(game.call("toast_text")) != tr("Tree felled"),
 		"ordinary move cancels claim without cutting or generating wood")
 	await reselect(b)
 	await chop_menu(tree)
@@ -251,7 +251,20 @@ func run() -> void:
 	check(not bool((game.call("tree_info", tree) as Dictionary).get("mature", true))
 		and after > before and not (game.call("work_claims") as Dictionary).has(key_name),
 		"normal work cycle cuts the tree, deposits wood, and releases its manual claim")
+	check(str(game.call("toast_text")) == tr("Tree felled"),
+		"only completed direct player work confirms the actual felled tree")
 	await frames(60)
 	check(ground_wood(tree) == after,
 		"spent order cannot generate additional wood")
 	finish()
+
+static func exact_native_window(prefix: String) -> bool:
+	if OS.get_name() != "Windows":
+		return DisplayServer.get_name() == "X11" and Guard.exact_home(prefix + ".") != ""
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	return DisplayServer.get_name() == "Windows" and DisplayServer.window_get_size() == Vector2i(900, 600) \
+		and home.is_absolute_path() and home == home.simplify_path() \
+		and home.to_lower() == requested.to_lower() and home.get_file().begins_with(prefix + "-") \
+		and app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
