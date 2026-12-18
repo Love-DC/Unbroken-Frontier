@@ -147,10 +147,12 @@ func run() -> void:
 	var actions: Array = hud.call("context_menu_actions")
 	var row := -1
 	for k in actions.size():
-		if actions[k].get("id") == "locate_blueprint_logs" and actions[k].get("log_tile") == pile:
+		if actions[k].get("id") == "locate_blueprint_logs" and actions[k].get("label") == tr("Locate nearby logs"):
 			row = k
 			break
-	if row < 0:
+	var context: Dictionary = game.call("context_target")
+	var offer: Dictionary = context.get("offered_blueprint_logs", {})
+	if row < 0 or offer.get("id") != original_id or offer.get("tile") != pile:
 		finish()
 		return
 	var claims: Dictionary = game.call("work_claims")
