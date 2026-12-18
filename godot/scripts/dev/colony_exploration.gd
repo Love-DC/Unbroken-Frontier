@@ -10639,7 +10639,7 @@ func _apply_manual_farm_seed_fetch(actor: Node, tile: Vector2i) -> void:
 	# existing plot claim and ticket. If that command fails the berry stays held.
 	var goal: Vector2i = plan.goal
 	if not bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
-			goal, "sow", trip.plot, "", MOVE_PATH_BUDGET, "manual")):
+			goal, "sow", trip.plot, "", "", MOVE_PATH_BUDGET, "manual")):
 		_stop_manual_farm_seed_fetch(actor, id)
 
 func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
