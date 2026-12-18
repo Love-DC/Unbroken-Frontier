@@ -193,7 +193,8 @@ func run() -> void:
 			break
 	var almost_full := Items.CARRY_CAPACITY - 1
 	if plots.size() != 2 or not bool(colony.call("add_cargo", id, BERRY, almost_full).get("ok", false)) \
-			or not bool(game.call("_add_ground_items", plots[0], BERRY, 3).get("ok", false)):
+			or not bool(game.call("_add_ground_items", plots[0], BERRY, 3).get("ok", false)) \
+			or not bool(game.call("_add_ground_items", plots[0], Items.ID_WOOD_LOG, 1).get("ok", false)):
 		finish()
 		return
 	var other_id := str(ids[1])
@@ -214,7 +215,8 @@ func run() -> void:
 	var original: Array = captured.get("stacks", [])
 	var rows := await open_site(first)
 	var carry := row_index(rows, CARRY_ACTION)
-	if not ck(carry >= 0 and row_index(rows, ORDINARY_ACTION) >= 0 and not original.is_empty() and int(original[0].count) == 3,
+	if not ck(carry >= 0 and row_index(rows, ORDINARY_ACTION) >= 0 and not original.is_empty() and int(original[0].count) == 3
+		and int(game.call("ground_item_count", first, Items.ID_WOOD_LOG)) == 1,
 		"marked ripe crop offers both named variants and retains its existing separate ground stack"):
 		finish()
 		return
@@ -233,6 +235,7 @@ func run() -> void:
 	var stacks: Array = after.get("stacks", [])
 	if not ck(done and final_cargo.get("item_type_id") == BERRY and int(final_cargo.get("count", 0)) == Items.CARRY_CAPACITY
 		and int(game.call("ground_item_count", first, BERRY)) == 3 + yield_units - 1
+		and int(game.call("ground_item_count", first, Items.ID_WOOD_LOG)) == 1
 		and not stacks.is_empty() and stacks[0].stack_id == original[0].stack_id
 		and float(game.call("plant_cell_anywhere", first).get("biomass", -1.0)) < 1.0
 		and str(scheduler.call("owner_of", key)).is_empty(),
