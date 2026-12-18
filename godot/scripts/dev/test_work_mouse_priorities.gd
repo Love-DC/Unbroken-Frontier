@@ -220,7 +220,7 @@ func run() -> void:
 		finish()
 		return
 	hud = game.get_node("HUD")
-	TranslationServer.set_locale("en")
+	TranslationServer.set_locale("zh_CN" if assign_probe else "en")
 	await frames(55)
 	if bool(hud.call("guide_visible")):
 		await key(KEY_ENTER) # the actual printed first-screen footer; no F1/input knowledge
@@ -403,7 +403,7 @@ func probe_assign(settings: Object, ids: Array, original_a: String, original_b: 
 		and str(settings.call("profile_of", a_id)) == original_a
 		and int(settings.call("profile_priority", target_id, job)) == wanted,
 		"editing the highlighted profile before assigning does not silently reassign anyone")
-	check(assign != null and not assign.disabled and assign.text.contains("1")
+	check(assign != null and not assign.disabled and assign.text.contains("分配给所选居民") and assign.text.contains("1")
 		and assign.tooltip_text.contains(str(target.get("name", "")))
 		and await click_named("WorkAssignSelected"),
 		"real mouse applies the named highlighted identity to one selected resident")
