@@ -9479,6 +9479,16 @@ func select_colonist(index: int) -> void:
 	_record_player_action("select")
 
 
+## The HUD has the same selection-only operation as an empty, non-additive
+## world box. Ongoing routes, work, inspection and camera state are untouched.
+func clear_resident_selection() -> void:
+	if _load_failed or _actor_location_restore_failed or _actor_location_plan != null or get_tree().paused:
+		return
+	_cancel_world_selection_gesture()
+	var empty: Array[String] = []
+	_set_world_selection(empty, "")
+
+
 ## World Shift-click and the portrait strip share the same membership rule.
 func toggle_selected_colonist(id: String) -> void:
 	if not _can_world_select(_colonist_by_id(id)):

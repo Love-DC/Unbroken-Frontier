@@ -70,6 +70,7 @@ var _time_speed_group: ButtonGroup = null
 ## work_report() remains the only source of colonist activity and order.
 var _colonist_strip_panel: PanelContainer = null
 var _colonist_strip_scroll: ScrollContainer = null
+var _deselect_residents: Button = null
 var _colonist_strip_rows: HBoxContainer = null
 var _colonist_strip_buttons: Dictionary = {}
 ## UX-01: the inspect target is independent of the command actor. This panel
@@ -407,7 +408,18 @@ func _build_management_controls() -> void:
 	_colonist_strip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_colonist_strip_scroll.mouse_force_pass_scroll_events = false
 	_colonist_strip_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
-	_colonist_strip_panel.add_child(_colonist_strip_scroll)
+	var strip_line := HBoxContainer.new()
+	strip_line.name = "ResidentActions"
+	strip_line.add_theme_constant_override("separation", 6)
+	_colonist_strip_panel.add_child(strip_line)
+	_colonist_strip_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip_line.add_child(_colonist_strip_scroll)
+	_deselect_residents = _management_button("DeselectResidentsButton", "Deselect", Vector2(80, 32))
+	_deselect_residents.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_deselect_residents.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_deselect_residents.add_theme_font_size_override("font_size", 14)
+	_deselect_residents.pressed.connect(_on_deselect_residents_pressed)
+	strip_line.add_child(_deselect_residents)
 	_colonist_strip_rows = HBoxContainer.new()
 	_colonist_strip_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_colonist_strip_rows.name = "Rows"
@@ -842,6 +854,11 @@ func _refresh_management_controls() -> void:
 		return
 
 	var selection: Array = _controller.call("selected_colonist_ids")
+	_deselect_residents.text = tr("Deselect")
+	_deselect_residents.tooltip_text = tr("Clear resident selection without stopping orders")
+	_deselect_residents.disabled = selection.is_empty() or not _controller.has_method("clear_resident_selection") \
+		or (_controller.has_method("actor_location_restore_pending") \
+			and bool(_controller.call("actor_location_restore_pending")))
 	var rows: Array = _controller.call("work_report") as Array
 	var present: Dictionary = {}
 	for row_v in rows:
@@ -914,6 +931,13 @@ func _on_management_work_pressed() -> void:
 		if bool(status.get("active", false)) and _controller.has_method("toggle_architect"):
 			_controller.call("toggle_architect")
 	toggle_roster()
+	refresh_now()
+
+
+func _on_deselect_residents_pressed() -> void:
+	if _controller == null or _deselect_residents.disabled or not _controller.has_method("clear_resident_selection"):
+		return
+	_controller.call("clear_resident_selection")
 	refresh_now()
 
 
