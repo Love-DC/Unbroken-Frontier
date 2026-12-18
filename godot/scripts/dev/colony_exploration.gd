@@ -7840,8 +7840,16 @@ func demolish_building(building_id: String) -> bool:
 			continue
 		if str(c.get("work_building_id")) == building_id:
 			if str(record.get("state", "")) == "blueprint":
+				var manual_key := str(_manual_claims.get(id, ""))
+				var manual_site_job := str(c.get("work_source")) == "manual" and manual_key in [
+					"build:" + building_id, "haul:%s:deliver:%s" % [building_id, id]]
 				c.call("stop")
-				_release_auto(c)
+				# Reconciliation does not run while paused. Release this canceled
+				# site's explicit claim now; neither path touches carried cargo.
+				if manual_site_job:
+					_release_manual(id)
+				else:
+					_release_auto(c)
 			else:
 				c.call("cancel_work")
 				_release_auto(c, "research bench demolished")
