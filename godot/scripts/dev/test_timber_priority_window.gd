@@ -142,12 +142,25 @@ func drag_cells(first: Vector2i, last: Vector2i) -> void:
 	await frames(2)
 
 
+func wait_visible_button(name: String) -> bool:
+	# Architect's HUD builds mouse controls on its 0.25-second refresh, not
+	# synchronously during the B key event.
+	for frame in range(45):
+		var button := hud.find_child(name, true, false) as Button
+		if is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled:
+			return true
+		await process_frame
+	return false
+
+
 func use_zone_button(name: String) -> bool:
 	await key(KEY_B)
-	if not await click_node("Category_zones", hud):
+	if not await wait_visible_button("Category_zones") or not await click_node("Category_zones", hud):
 		return false
-	await frames(4)
-	return await click_node(name, hud)
+	if not await wait_visible_button(name) or not await click_node(name, hud):
+		return false
+	var overlay: Object = game.get("_berry_overlay")
+	return is_instance_valid(overlay) and bool(overlay.get("active")) and bool(overlay.get("timber"))
 
 
 func run() -> void:
