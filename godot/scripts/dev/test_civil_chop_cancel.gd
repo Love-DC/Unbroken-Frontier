@@ -130,13 +130,13 @@ func resident_menu(actor: Node2D) -> bool:
 	return bool(hud.call("context_menu_open"))
 
 
-func order_tree(actor: Node2D, excluded: Vector2i) -> Vector2i:
+func reachable_tree(actor: Node2D, excluded: Vector2i) -> Vector2i:
 	var bad := Vector2i(32767, 32767)
 	if not await select_card(str(actor.get("stable_id"))):
 		return bad
 	var here: Vector2i = actor.call("world_tile")
 	var candidates: Array[Vector2i] = []
-	for tile: Vector2i in game.call("tree_candidates_for_test"):
+	for tile: Vector2i in game.call("debug_active_tree_tiles"):
 		if tile != excluded and here.distance_squared_to(tile) <= 81 and game.call("tile_state", tile) == World.VISIBLE:
 			candidates.append(tile)
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
@@ -148,29 +148,98 @@ func order_tree(actor: Node2D, excluded: Vector2i) -> Vector2i:
 		if (game.call("_tree_chop_offer", tile) as Dictionary).has("error"):
 			continue
 		await bring_into_view(tile)
-		await click(screen(World.tile_center_world(tile)), MOUSE_BUTTON_RIGHT)
-		var row := menu_row("chop_tree")
-		if row >= 0:
-			await click((hud.call("context_menu_row_rect", row) as Rect2).get_center())
-			if actor.get("work_tile") == tile and str(actor.get("work_kind")) == "chop" \
-					and str(actor.get("work_source")) == "manual":
-				return tile
-		if bool(hud.call("context_menu_open")):
-			await key(KEY_ESCAPE)
+		var hit: Dictionary = game.call("world_hit_at_screen", screen(World.tile_center_world(tile)))
+		if hit.get("kind", "") == "tree" and hit.get("tile") == tile:
+			return tile
 	return bad
 
 
+func hold_sim(value: bool) -> bool:
+	if bool(game.call("is_simulation_paused")) != value:
+		var rect: Rect2 = hud.call("time_control_button_rect", "pause")
+		await click(rect.get_center())
+	return bool(game.call("is_simulation_paused")) == value
+
+
+func scout_toward_tree(actor: Node2D, excluded: Vector2i) -> bool:
+	if not await select_card(str(actor.get("stable_id"))):
+		return false
+	var here: Vector2i = actor.call("world_tile")
+	var nearest := Vector2i(32767, 32767)
+	var best := INF
+	for tile: Vector2i in game.call("debug_active_tree_tiles"):
+		if tile == excluded:
+			continue
+		var distance := Vector2(here).distance_to(Vector2(tile))
+		if distance < best:
+			nearest = tile
+			best = distance
+	if nearest.x == 32767:
+		return false
+	game.call("debug_move_camera", actor.global_position)
+	await frames(5)
+	var scout := here
+	for dx in range(-5, 6):
+		for dy in range(-5, 6):
+			var tile := here + Vector2i(dx, dy)
+			var p := screen(World.tile_center_world(tile))
+			var distance := Vector2(tile).distance_to(Vector2(nearest))
+			if distance >= best or not Rect2(130, 90, 640, 405).has_point(p):
+				continue
+			var hit: Dictionary = game.call("world_hit_at_screen", p)
+			if str(hit.get("kind", "")) != "tile" or not bool(hit.get("visible", false)) or not bool(hit.get("walkable", false)):
+				continue
+			var path: Dictionary = game.call("_plan_direct", here, tile, 2000)
+			if bool(path.get("ok", false)):
+				best = distance
+				scout = tile
+	if scout == here:
+		return false
+	await click(screen(World.tile_center_world(scout)), MOUSE_BUTTON_RIGHT)
+	if actor.get("path_goal_tile") != scout or not await hold_sim(false):
+		return false
+	for i in 260:
+		if actor.call("world_tile") == scout and not bool(actor.get("has_move_target")):
+			break
+		await process_frame
+	if not await hold_sim(true):
+		return false
+	await frames(8)
+	return actor.call("world_tile") != here
+
+
+func issue_tree(actor: Node2D, tile: Vector2i) -> bool:
+	if tile.x == 32767 or not await select_card(str(actor.get("stable_id"))):
+		return false
+	await bring_into_view(tile)
+	await click(screen(World.tile_center_world(tile)), MOUSE_BUTTON_RIGHT)
+	var row := menu_row("chop_tree")
+	if row < 0:
+		if bool(hud.call("context_menu_open")):
+			await key(KEY_ESCAPE)
+		return false
+	await click((hud.call("context_menu_row_rect", row) as Rect2).get_center())
+	return actor.get("work_tile") == tile and str(actor.get("work_kind")) == "chop" \
+		and str(actor.get("work_source")) == "manual"
+
+
 func run() -> void:
+	print("UF_CIVIL_STAGE started")
 	if not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
+	print("UF_CIVIL_STAGE profile_ok")
 	if change_scene_to_file(MENU) != OK:
 		finish()
 		return
+	print("UF_CIVIL_STAGE scene_requested")
 	await frames(20)
+	if current_scene != null:
+		print("UF_CIVIL_STAGE menu_loaded")
 	if not await menu_button("ColoniesButton"):
 		finish()
 		return
+	print("UF_CIVIL_STAGE colonies_clicked")
 	await frames(8)
 	if not check(await menu_button("CreateColony"), "normal menu opens the two-resident colony"):
 		finish()
@@ -184,30 +253,59 @@ func run() -> void:
 		finish()
 		return
 	hud = game.get_node("HUD")
-	game.call("set_simulation_paused", true)
+	TranslationServer.set_locale("zh_CN")
 	hud.call("dismiss_guide")
 	await frames(55)
+	if not await hold_sim(true):
+		finish()
+		return
 	var actors := game.get_node("Colonists")
 	var a: Node2D = actors.get_child(0)
 	var b: Node2D = actors.get_child(1)
 	var a_id := str(a.get("stable_id"))
 	var b_id := str(b.get("stable_id"))
 	var bad := Vector2i(32767, 32767)
-	var ta := await order_tree(a, bad)
-	var tb := await order_tree(b, ta)
+	# Scout both residents before issuing either job. Once the pair is ready,
+	# remain paused so scouting B cannot let A's chop finish.
+	var ta := bad
+	var tb := bad
+	for scout_pass in 7:
+		ta = await reachable_tree(a, bad)
+		tb = await reachable_tree(b, ta)
+		if ta != bad and tb != bad:
+			break
+		if not bool(game.call("is_simulation_paused")) or scout_pass == 6:
+			break
+		if ta == bad:
+			if not await scout_toward_tree(a, tb):
+				break
+		elif not await scout_toward_tree(b, ta):
+			break
+	var a_ordered := false
+	var b_ordered := false
+	if ta != bad and tb != bad and bool(game.call("is_simulation_paused")):
+		a_ordered = await issue_tree(a, ta)
+		b_ordered = await issue_tree(b, tb)
 	var scheduler: Object = game.get("scheduler")
 	var key_a := "chop:%d,%d" % [ta.x, ta.y]
 	var key_b := "chop:%d,%d" % [tb.x, tb.y]
-	if not check(ta != bad and tb != bad and ta != tb and scheduler.call("owner_of", key_a) == a_id
-			and scheduler.call("owner_of", key_b) == b_id, "real mouse queues two different natural tree chops"):
+	var a_claimed: bool = scheduler.call("owner_of", key_a) == a_id
+	var b_claimed: bool = scheduler.call("owner_of", key_b) == b_id
+	print("UF_CIVIL_TREE_SETUP a_candidate=%d b_candidate=%d a_order=%d b_order=%d a_claim=%d b_claim=%d" % [
+		int(ta != bad), int(tb != bad), int(a_ordered), int(b_ordered), int(a_claimed), int(b_claimed)])
+	if not check(ta != bad and tb != bad and ta != tb and a_ordered and b_ordered
+			and a_claimed and b_claimed, "real mouse scouts, then queues two different natural tree chops"):
 		finish()
 		return
 	check(await resident_menu(a) and menu_row("cancel_chop") == -1,
 		"clicking A while only B is selected cannot cancel A")
 	if bool(hud.call("context_menu_open")):
 		await key(KEY_ESCAPE)
-	if not check(await select_card(a_id) and await resident_menu(a) and menu_row("cancel_chop") >= 0,
-			"selected A's own resident menu offers the explicit chop cancellation"):
+	var have_a_menu := await select_card(a_id) and await resident_menu(a)
+	var action := hud.find_child("Action_cancel_chop", true, false) as Button
+	if not check(have_a_menu and menu_row("cancel_chop") >= 0 and action != null
+			and action.is_visible_in_tree() and action.text == "取消这条砍树命令",
+			"selected A's own resident menu offers the translated explicit chop cancellation"):
 		finish()
 		return
 	var tree: Dictionary = game.call("tree_info", ta)
