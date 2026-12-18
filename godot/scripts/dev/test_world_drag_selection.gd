@@ -38,13 +38,14 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		var primary: String = _controller.call("selected_colonist_id")
 		return [primary] if not primary.is_empty() else []
 
-	func button(point: Vector2, pressed: bool, shift: bool = false, mouse := MOUSE_BUTTON_LEFT) -> void:
+	func button(point: Vector2, pressed: bool, shift: bool = false, mouse := MOUSE_BUTTON_LEFT, twice := false) -> void:
 		var e := InputEventMouseButton.new()
 		e.position = point
 		e.global_position = point
 		e.button_index = mouse
 		e.pressed = pressed
 		e.shift_pressed = shift
+		e.double_click = twice
 		if pressed:
 			e.button_mask = MOUSE_BUTTON_MASK_LEFT if mouse == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT
 		get_viewport().push_input(e, true)
@@ -102,19 +103,15 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("Shift click adds with stable group order", ids() == [first, second])
 		await click(a, true)
 		_check("Shift click removes only the named actor", ids() == [second])
-		var camera_before: Vector2 = _controller.call("camera_position")
-		var cycle := InputEventKey.new()
-		cycle.keycode = KEY_F2
-		cycle.pressed = true
-		get_viewport().push_input(cycle, true)
+		var before_double: Vector2 = _controller.call("camera_position")
+		button(b, true, false, MOUSE_BUTTON_LEFT, true)
+		button(b, false)
 		await _wait_frames(3)
-		var switched := ids() == [first] and _controller.call("camera_position") == camera_before
-		hud.call("toggle_help")
-		get_viewport().push_input(cycle, true)
-		await _wait_frames(3)
-		_check("F2 selects the next visible resident and cannot select behind Help",
-			switched and ids() == [first] and _controller.call("camera_position") == camera_before)
-		hud.call("toggle_help")
+		_check("world double-click selects both living visible actors without moving the camera",
+			ids() == [first, second] and _controller.call("selected_colonist_id") == second
+			and _controller.call("camera_position") == before_double
+			and not _controller.get_node("Colonists").get_child(0).get("has_move_target")
+			and not _controller.get_node("Colonists").get_child(1).get("has_move_target"))
 		await click(a)
 		button(end, true)
 		motion(begin)
