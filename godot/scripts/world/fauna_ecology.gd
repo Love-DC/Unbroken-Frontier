@@ -172,7 +172,6 @@ static func id_hash(animal: Dictionary) -> int:
 ## so a future tuning pass cannot turn one slice into an unbounded loop.
 static func baseline_animals(data: Object, seed: int, at_time: float = 0.0,
 		baseline_data: Object = null) -> int:
-	var spawned: int = 0
 	var source: Object = data if baseline_data == null else baseline_data
 	if data == null or source == null or source.coord != data.coord \
 			or not is_finite(at_time) or at_time < 0.0 \
@@ -184,30 +183,47 @@ static func baseline_animals(data: Object, seed: int, at_time: float = 0.0,
 			or source_corruption.size() != CHUNK_SIZE * CHUNK_SIZE:
 		return 0
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	var spawned := _baseline_species(data, source_tiles, source_corruption, origin, seed, at_time,
+			TypesScript.HERBIVORE, 0, TypesScript.MAX_ANIMALS_PER_CHUNK)
+	for species in TypesScript.extension_species_ids():
+		# The same bounded spawn path is used for a community species, and
+		# built-in placement and cap are never re-prioritised by the fixture.
+		if spawned < TypesScript.MAX_ANIMALS_PER_CHUNK:
+			spawned += _baseline_species(data, source_tiles, source_corruption, origin, seed, at_time,
+					species, species * 16, 1)
+	return spawned
+
+
+static func _baseline_species(data: Object, source_tiles: PackedByteArray,
+		source_corruption: PackedByteArray, origin: Vector2i, seed: int, at_time: float,
+		species: int, salt_offset: int, budget: int) -> int:
+	var spawned := 0
 	for ly in CHUNK_SIZE:
 		for lx in CHUNK_SIZE:
-			if spawned >= TypesScript.MAX_ANIMALS_PER_CHUNK:
+			if spawned >= budget:
 				return spawned
 			var idx: int = ly * CHUNK_SIZE + lx
 			if int(source_corruption[idx]) != 0:
 				continue
 			var terrain: int = int(source_tiles[idx])
-			if not TypesScript.terrain_habitable(TypesScript.HERBIVORE, terrain):
+			if not TypesScript.terrain_habitable(species, terrain):
 				continue
 			# Patchy, not salt and pepper: the same low-frequency decision the
 			# plant layer uses, with its own salt, so wildlife sits in the
 			# vegetation rather than on every suitable cell.
-			var density: float = TypesScript.density(TypesScript.HERBIVORE) \
-				* TypesScript.suitability(TypesScript.HERBIVORE, terrain)
-			if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 1) >= density:
+			var density: float = TypesScript.density(species) \
+				* TypesScript.suitability(species, terrain)
+			if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + salt_offset + 1) >= density:
 				continue
-			var sex: int = TypesScript.SEX_MALE if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 2) >= 0.5 else TypesScript.SEX_FEMALE
+			if species != TypesScript.HERBIVORE and not animal_at(data, origin + Vector2i(lx, ly)).is_empty():
+				continue
+			var sex: int = TypesScript.SEX_MALE if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + salt_offset + 2) >= 0.5 else TypesScript.SEX_FEMALE
 			# Seed-derived juvenile age; maturity is earned through simulated slices.
-			var age: float = TypesScript.mature_age(TypesScript.HERBIVORE) \
-				* roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 3)
+			var age: float = TypesScript.mature_age(species) \
+				* roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + salt_offset + 3)
 			data.call("fauna_append", {
-				"id": animal_id(TypesScript.HERBIVORE, origin.x + lx, origin.y + ly, 0, 1),
-				"species": TypesScript.HERBIVORE,
+				"id": animal_id(species, origin.x + lx, origin.y + ly, 0, 1),
+				"species": species,
 				"sex": sex,
 				"age": age,
 				"pos": [origin.x + lx, origin.y + ly],

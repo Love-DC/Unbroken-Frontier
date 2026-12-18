@@ -10,6 +10,7 @@ const Data = preload("res://scripts/world/chunk_data.gd")
 const Walk = preload("res://scripts/world/walkability.gd")
 const Routes = preload("res://scripts/world/navigation_service.gd")
 const Coords = preload("res://scripts/world/chunk_coords.gd")
+const Bounds = preload("res://scripts/world/world_chunk_bounds.gd")
 const OPEN := {"uf.fog_of_war": false}
 const TILE := Vector2i(-2, -3)
 const OTHER := Vector2i(-8, -9)
@@ -27,10 +28,23 @@ func check(ok: bool, label: String) -> void:
 func _init() -> void:
 	_run()
 	print("Fog module: %d/%d" % [checks - failures, checks])
-	quit(0 if failures == 0 and checks == 39 else 1)
+	quit(0 if failures == 0 and checks == 45 else 1)
 
 
 func _run() -> void:
+	var ordinary := Memory.new()
+	ordinary.mark_visible(TILE, 2)
+	ordinary.mark_visible(Vector2i.ZERO, 2)
+	check(ordinary.get_state(TILE) == Memory.VISIBLE, "Ordinary fog prioritizes live over remembered")
+	ordinary.set_world_bounds(Bounds.finite(Vector2i(-1, -1), Vector2i.ZERO).bounds)
+	check(ordinary.get_state(Vector2i.ZERO) == Memory.UNEXPLORED,
+			"Previously visible cell on the exclusive edge stays outside")
+	ordinary.clear_visible()
+	check(ordinary.get_state(TILE) == Memory.EXPLORED, "Ordinary fog preserves negative-cell memory")
+	check(ordinary.get_state(Vector2i.ZERO) == Memory.UNEXPLORED, "Exterior memory does not leak")
+	check(ordinary.get_state(OTHER) == Memory.UNEXPLORED, "Unseen interior stays unknown")
+	ordinary.set_world_bounds(null)
+	check(ordinary.get_state(Vector2i.ZERO) == Memory.EXPLORED, "Bounds do not discard stored memory")
 	var world := World.new()
 	var layer := View.new()
 	layer._build_tileset()

@@ -28,6 +28,7 @@ var _tree_view: Object = null
 var _fauna_view: Object = null
 var _colonists: Array = []
 var _terrain_provider: Object = null
+var _reads_fog_cell: bool = false
 var _last_visible: Dictionary = {}
 var _revealed_tiles: int = 0
 
@@ -35,6 +36,7 @@ var _revealed_tiles: int = 0
 func configure(view: Object, terrain_provider: Object, visibility_provider: Object = null) -> void:
 	_view = view
 	_terrain_provider = terrain_provider
+	_reads_fog_cell = terrain_provider != null and terrain_provider.has_method("read_visible_fog_cell")
 	state.bind_visibility_provider(visibility_provider)
 
 
@@ -65,6 +67,11 @@ func bind_rule(rule: Dictionary, default_radius: int, provider: Object) -> void:
 	set_circle_radius(int(rule.get("radius", default_radius)))
 	_shape = rule.get("shape", "circle")
 	state.bind_visibility_provider(provider)
+
+
+## Session setup binds the same bounds that navigation and streaming own.
+func set_world_bounds(bounds: Object) -> void:
+	state.set_world_bounds(bounds)
 
 
 func _in_range(dx: int, dy: int, radius_squared: int) -> bool:
@@ -137,12 +144,17 @@ func refresh_visible() -> Array:
 				if not state.can_observe(tile):
 					continue
 				var was_explored: bool = state.has_observation(tile)
-				var terrain: int = _terrain_at(tile)
-				# The tile is inside the vision radius right now, so refreshing
-				# both the resource and the plant memory from the active chunk is
-				# allowed. Plant memory is persisted with the exploration state.
-				state.mark_visible(tile, terrain, _ore_at(tile), _plant_code_at(tile),
-					_fauna_code_at(tile))
+				# Read live data only after the observation/visibility gate, and
+				# leave prior memories intact where the active chunk is absent.
+				if _reads_fog_cell:
+					var sample: Array = _terrain_provider.call("read_visible_fog_cell", tile)
+					if sample.is_empty():
+						state.mark_visible(tile, -1)
+					else:
+						state.mark_visible(tile, sample[0], sample[1], sample[2], sample[3])
+				else:
+					state.mark_visible(tile, _terrain_at(tile), _ore_at(tile), _plant_code_at(tile),
+						_fauna_code_at(tile))
 				if not was_explored:
 					_revealed_tiles += 1
 				now[k] = true

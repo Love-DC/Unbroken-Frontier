@@ -1,4 +1,13 @@
 keys,en,zh_CN,zh_TW,fr
+Restoring colonist positions...,Restoring colonist positions...,正在恢复殖民者位置……,正在恢復殖民者位置……,Restauration de la position des colons…
+"Locations unavailable. Reload (%s) or return to the menu.","Locations unavailable. Reload (%s) or return to the menu.","暂时无法恢复殖民者位置。按 %s 重读或返回菜单。","暫時無法恢復殖民者位置。按 %s 重讀或返回選單。","Positions indisponibles. Rechargez (%s) ou revenez au menu."
+Resting here: %s,Resting here: %s,正在此床休息：%s,正在此床休息：%s,Se repose ici : %s
+"Bed built: auto rest, roof optional","Bed built: auto rest, roof optional","床已建成：可自动休息，无需屋顶","床已建成：可自動休息，無需屋頂","Lit prêt : repos automatique possible sans toit"
+Rest + food >%d%%. Forage: Work → Y.,Rest + food >%d%%. Forage: Work → Y.,恢复：休息＋饱食 >%d%%。采果：工作 → Y。,恢復：休息＋飽食 >%d%%。採果：工作 → Y。,Repos + satiété >%d%%. Cueillette : Travail → Y.
+Recovery needs rest and food above %d%%.,Recovery needs rest and food above %d%%.,恢复健康需要休息且饱食度高于 %d%%。,恢復健康需要休息且飽食度高於 %d%%。,Pour récupérer : se reposer et avoir une satiété supérieure à %d%%.
+Recovery needs food above %d%%.,Recovery needs food above %d%%.,恢复健康需要饱食度高于 %d%%。,恢復健康需要飽食度高於 %d%%。,Pour récupérer : avoir une satiété supérieure à %d%%.
+Recovery needs rest.,Recovery needs rest.,恢复健康需要休息。,恢復健康需要休息。,Pour récupérer : se reposer.
+Rest and food needs for recovery are met.,Rest and food needs for recovery are met.,已满足恢复健康所需的休息与饱食条件。,已符合恢復健康所需的休息與飽食條件。,Les conditions de repos et de satiété sont réunies.
 %d %s,%d %s,%d %s,%d %s,%d %s
 %d %s   %d %s,%d %s   %d %s,%d %s   %d %s,%d %s   %d %s,%d %s   %d %s
 %d/%d %s,%d/%d %s,%d/%d %s,%d/%d %s,%d/%d %s
@@ -40,9 +49,11 @@ Delivering to %s,Delivering to %s,正在运送到 %s,正在運送至 %s,Livraiso
 English,English,英语,英語,Anglais
 Enter Colony,Enter Colony,进入殖民地,進入殖民地,Entrer dans la colonie
 Start Colony,Start Colony,开始殖民地,開始殖民地,Commencer une colonie
+Start playing,Start playing,开始游戏,開始遊戲,Commencer à jouer
 Continue Colony,Continue Colony,继续殖民地,繼續殖民地,Continuer la colonie
 Enter in help: reopen the first-entry guide,Enter in help: reopen the first-entry guide,帮助界面按 Enter：重新打开首次引导,說明介面按 Enter：重新開啟首次引導,Entrée dans l’aide : rouvrir le guide de départ
 Enter: close   F1: controls   N: skip ore step,Enter: close   F1: controls   N: skip ore step,Enter：关闭   F1：操作说明   N：跳过采矿,Enter：關閉   F1：操作說明   N：跳過採礦,Entrée : fermer   F1 : commandes   N : ignorer l’étape minerai
+"Bottom right: Pause / Resume; 1x, 2x, 3x speed","Bottom right: Pause / Resume; 1x, 2x, 3x speed","右下角：暂停／继续；1x、2x、3x 倍速","右下角：暫停／繼續；1x、2x、3x 倍速","En bas à droite : pause / reprise ; vitesses 1x, 2x, 3x"
 Esc: open the pause menu,Esc: open the pause menu,Esc：打开暂停菜单,Esc：開啟暫停選單,Échap : ouvrir le menu pause
 Exit,Exit,退出,結束,Quitter
 Exit Game?,Exit Game?,退出游戏？,結束遊戲？,Quitter le jeu ?
@@ -111,9 +122,15 @@ Step %d of %d: %s,Step %d of %d: %s,第 %d 步 / 共 %d 步：%s,第 %d 步 / �
 Structure,Structure,结构,結構,Structure
 That bench is not finished yet,That bench is not finished yet,研究台尚未完工,研究台尚未完工,L’établi n’est pas encore terminé
 That building cannot be demolished,That building cannot be demolished,该建筑无法拆除,該建築無法拆除,Ce bâtiment ne peut pas être démoli
+Empty this storage before demolishing it,Empty this storage before demolishing it,请先取空该仓库，再拆除。,請先取空該倉儲，再拆除。,Videz ce stockage avant de le démolir
+"Cannot return delivered materials onto nearby ground","Cannot return delivered materials onto nearby ground","附近没有能退回已送达材料的地面","附近沒有能退回已送達材料的地面","Impossible de rendre les matériaux livrés au sol à proximité"
 That is not a research bench,That is not a research bench,这不是研究台,這不是研究台,Ce n’est pas un établi de recherche
 There is no route to that target,There is no route to that target,没有通往该目标的路线,沒有通往該目標的路線,Aucun chemin vers cette cible
 Trees are felled automatically by the chopping work,Trees are felled automatically by the chopping work,树木由伐木工作自动砍伐,樹木由伐木工作自動砍伐,Les arbres sont abattus automatiquement par le bûcheronnage
+Already marked for harvest,Already marked for harvest,已标记采收,已標記採收,Déjà marqué pour la récolte
+Mark for harvest,Mark for harvest,标记采收,標記採收,Marquer pour la récolte
+Berries are not ripe yet,Berries are not ripe yet,浆果尚未成熟,漿果尚未成熟,Les baies ne sont pas encore mûres
+Berry harvest is no longer available,Berry harvest is no longer available,当前不能标记这处浆果采收,目前不能標記這處漿果採收,La récolte de ces baies n’est plus disponible
 Unbroken Frontier,Unbroken Frontier,Unbroken Frontier,Unbroken Frontier,Unbroken Frontier
 Under construction,Under construction,施工中,施工中,En construction
 "WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist.","WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist.",WASD / 方向键平移，滚轮缩放。右键点击空地移动选中的殖民者。,WASD / 方向鍵平移，滾輪縮放。右鍵點擊空地移動選中的殖民者。,"WASD / flèches pour déplacer la caméra, molette pour zoomer. Clic droit sur un sol libre pour déplacer le colon sélectionné."
@@ -154,6 +171,7 @@ every job is turned off,every job is turned off,所有工作都已关闭,所有�
 footprint leaves the int32 coordinate range,footprint leaves the int32 coordinate range,占地超出坐标范围,占地超出座標範圍,L’emprise dépasse la plage de coordonnées
 "footprint overlaps building '%s' at (%d,%d)","footprint overlaps building '%s' at (%d,%d)","占地与建筑“%s”在 (%d,%d) 重叠","占地與建築「%s」在 (%d,%d) 重疊","L’emprise chevauche le bâtiment « %s » en (%d,%d)"
 "functional interaction tile (%d,%d) is blocked; the finished building would be unusable","functional interaction tile (%d,%d) is blocked; the finished building would be unusable","功能交互格 (%d,%d) 被阻挡；完工后无法使用","功能交互格 (%d,%d) 被阻擋；完工後無法使用","La case d’interaction (%d,%d) est bloquée ; le bâtiment fini serait inutilisable"
+"Would block another building's interaction tile (%d,%d)","Would block another building's interaction tile (%d,%d)","会挡住其他建筑的交互格 (%d,%d)","會擋住其他建築的互動格 (%d,%d)","Bloquerait la case d’interaction d’un autre bâtiment (%d,%d)"
 hauling %d,hauling %d,搬运 %d,搬運 %d,livraison %d
 iron ore,iron ore,铁矿,鐵礦,minerai de fer
 known: %s,known: %s,已知：%s,已知：%s,connues : %s
@@ -184,7 +202,10 @@ Manual move,Manual move,手动移动,手動移動,Déplacement manuel
 berries,berries,浆果,漿果,baies
 Eating berries,Eating berries,正在吃浆果,正在吃漿果,Mange des baies
 Food %d%%,Food %d%%,饱食 %d%%,飽食 %d%%,Nourriture %d%%
-no reachable known food,no reachable known food,附近没有已知食物,附近沒有已知食物,aucune nourriture connue à portée
+Food %d%% · seeks food at %d%%,Food %d%% · seeks food at %d%%,饱食 %d%% · 降至 %d%% 开始找食,飽食 %d%% · 降至 %d%% 開始找食,Satiété %d%% · cherche à manger à %d%%
+no reachable known food,no reachable known food,附近没有可达的已知食物,附近沒有可達的已知食物,aucune nourriture connue à portée
+Stored food is out of sight. Scout toward a pantry.,Stored food is out of sight. Scout toward a pantry.,储食仓不在视野内。派殖民者往储食仓方向侦察。,儲食倉不在視野內。派殖民者往儲食倉方向偵察。,Les réserves sont hors de vue. Explorez en direction du garde-manger.
+Looking for food,Looking for food,正在寻找食物,正在尋找食物,Recherche de nourriture
 berry target was lost,berry target was lost,浆果目标已失效,漿果目標已失效,cible de baies perdue
 ate berries,ate berries,吃了浆果,吃了漿果,a mangé des baies
 Energy %d%%,Energy %d%%,精力 %d%%,精力 %d%%,Énergie %d%%
@@ -251,15 +272,29 @@ Ground: %s,Ground: %s,地面：%s,地面：%s,Sol : %s
 Open ground,Open ground,空地,空地,Terrain dégagé
 Colonist,Colonist,殖民者,殖民者,Colon
 Plant life,Plant life,植被,植被,Végétation
+Berries: ready to harvest,Berries: ready to harvest,浆果灌木：可采收,漿果灌木：可採收,Baies mûres : à récolter
+Berries: still growing,Berries: still growing,浆果灌木：未成熟,漿果灌木：未成熟,Baies : en croissance
 Tree   growth %d,Tree   growth %d,树木   生长 %d,樹木   生長 %d,Arbre   croissance %d
+Mature tree,Mature tree,成熟树木,成熟樹木,Arbre mature
+Not mature enough to fell for logs.,Not mature enough to fell for logs.,这棵树尚未成熟，不能砍取原木。,這棵樹尚未成熟，不能砍取原木。,Cet arbre est trop jeune pour produire des bûches.
 Iron vein,Iron vein,铁矿脉,鐵礦脈,Veine de fer
 Copper vein,Copper vein,铜矿脉,銅礦脈,Veine de cuivre
+No recipe or building uses copper ore in this world.,No recipe or building uses copper ore in this world.,当前世界没有使用铜矿石的配方或建筑。,目前世界沒有使用銅礦石的配方或建築。,Aucune recette ni aucun bâtiment n’utilise le minerai de cuivre dans ce monde.
 %s   %d left,%s   %d left,%s   剩余 %d,%s   剩餘 %d,%s   %d restants
 Mine,Mine,采矿,採礦,Extraire
 Pick up,Pick up,拾取,拾取,Ramasser
+Prioritize hauling to wood storage,Prioritize hauling to wood storage,优先搬运到木材仓,優先搬運到木材倉,Priorité : transporter vers le dépôt de bois
+Priority wood haul changed. Open the menu again.,Priority wood haul changed. Open the menu again.,木材搬运条件已变化。请重新打开菜单。,木材搬運條件已變化。請重新開啟選單。,Le transport du bois a changé. Rouvrez le menu.
+Priority wood haul stopped before pickup.,Priority wood haul stopped before pickup.,已停止优先搬运，尚未拾取原木。,已停止優先搬運，尚未拾取原木。,Transport prioritaire arrêté avant le ramassage.
+Priority wood haul stopped. The load was kept.,Priority wood haul stopped. The load was kept.,已停止优先搬运。原木仍保留。,已停止優先搬運。原木仍保留。,Transport prioritaire arrêté. Le bois est conservé.
+Pickup order changed. Open the menu again.,Pickup order changed. Open the menu again.,拾取指令已变化。请重新打开菜单。,拾取指令已變化。請重新開啟選單。,L’ordre de ramassage a changé. Rouvrez le menu.
 Start next research,Start next research,开始下一项研究,開始下一項研究,Lancer la recherche suivante
+Start research: %s,Start research: %s,开始研究：%s,開始研究：%s,Lancer la recherche : %s
+Research options changed. Open the menu again.,Research options changed. Open the menu again.,可选研究已变化。请重新打开菜单。,可選研究已變化。請重新開啟選單。,Les recherches disponibles ont changé. Rouvrez le menu.
+Production order changed. Open the menu again.,Production order changed. Open the menu again.,生产订单已变化。请重新打开菜单。,生產訂單已變化。請重新開啟選單。,L'ordre de production a changé. Rouvrez le menu.
 Demolish,Demolish,拆除,拆除,Démolir
 Not currently visible,Not currently visible,当前不可见,目前不可見,Pas visible actuellement
+"Esc, then right-click visible open ground to scout closer","Esc, then right-click visible open ground to scout closer","按 Esc 关闭提示，再右键点击可见且可通行的空地，走近后再试","按 Esc 關閉提示，再右鍵點擊可見且可通行的空地，走近後再試","Échap, puis clic droit sur une case libre et visible"
 No direct action here,No direct action here,此处没有直接操作,此處沒有直接操作,Aucune action directe ici
 LMB: inspect object / select a colonist,LMB: inspect object / select a colonist,左键：检查对象 / 选择殖民者,左鍵：檢查物件 / 選擇殖民者,LMB : inspecter un objet / sélectionner un colon
 RMB: open context actions on objects; right click open ground to move,RMB: open context actions on objects; right click open ground to move,右键：在对象上打开上下文操作；右键空地移动,右鍵：在物件上開啟上下文操作；右鍵空地移動,LMB : actions contextuelles sur les objets ; clic droit sur le sol pour se déplacer
@@ -267,6 +302,10 @@ Right click visible ore and choose Mine from the menu. Trees are felled automati
 Wood Storage,Wood Storage,木材仓库,木材倉庫,Entrepôt de bois
 Wood Storehouse,Wood Storehouse,木材库房,木材庫房,Entrepôt à bois
 Retrieve 1 item,Retrieve 1 item,取出 1 件物品,取出 1 件物品,Récupérer 1 objet
+Retrieve 1 × %s,Retrieve 1 × %s,取出 1 × %s,取出 1 × %s,Récupérer 1 × %s
+Storage contents changed. Open the menu again.,Storage contents changed. Open the menu again.,库存已变化。请重新打开菜单。,庫存已變化。請重新開啟選單。,Le stock a changé. Rouvrez le menu.
+Store %d × %s here (manual),Store %d × %s here (manual),手动存入 %d × %s,手動存入 %d × %s,Déposer %d × %s ici (manuel)
+Carried food or pantry changed. Open the menu again.,Carried food or pantry changed. Open the menu again.,随身食物或食物仓已变化。请重新打开菜单。,隨身食物或食物倉已變化。請重新開啟選單。,Le chargement ou le garde-manger a changé. Rouvrez le menu.
 LOCAL STORAGE,LOCAL STORAGE,本地仓储,本地倉儲,STOCKAGE LOCAL
 %d/%d stored  %d free,%d/%d stored  %d free,%d/%d 已存  剩余 %d,%d/%d 已存  剩餘 %d,%d/%d stockés  %d libres
 Taking from %s,Taking from %s,正在从 %s 取货,正在從 %s 取貨,Prélèvement dans %s
@@ -274,6 +313,7 @@ Taking from storage,Taking from storage,正在从仓储取货,正在從倉儲取
 Placing retrieved items,Placing retrieved items,正在放置取出的物品,正在放置取出的物品,Dépôt des objets récupérés
 That storage is not finished yet,That storage is not finished yet,该仓储尚未完工,該倉儲尚未完工,Cet entrepôt n'est pas encore terminé
 That storage is empty,That storage is empty,该仓储为空,該倉儲為空,Cet entrepôt est vide
+Drop carried items before retrieving more,Drop carried items before retrieving more,请先放下携带的物品再取货,請先放下攜帶的物品再取貨,Déposez les objets portés avant de retirer un objet
 Wood Workshop,Wood Workshop,木工作坊,木工作坊,Atelier à bois
 plank,plank,木板,木板,planche
 production,production,生产,生產,production
@@ -292,6 +332,7 @@ Crafting at %s,Crafting at %s,正在 %s 加工,正在 %s 加工,Fabrication au %
 Crafting at the workshop,Crafting at the workshop,正在工坊加工,正在工坊加工,Fabrication à l'atelier
 carrying input,carrying input,携带原料前往工作坊,攜帶原料前往工作坊,transport de l'entrée
 waiting for worker,waiting for worker,等待工人,等待工人,en attente d'un ouvrier
+In storage: %d × %s,In storage: %d × %s,仓内已有 %d × %s,倉內已有 %d × %s,En stock : %d × %s
 no recipe,no recipe,没有可用配方,沒有可用配方,aucune recette
 That workshop is not finished yet,That workshop is not finished yet,该工作坊尚未完工,該工作坊尚未完工,Cet atelier n'est pas encore terminé
 not a production building,not a production building,这不是生产设施,這不是生產設施,Ce n'est pas un bâtiment de production
@@ -363,19 +404,37 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Frontier building destroyed","Frontier building destroyed","前沿建筑已被摧毁","前沿建築已被摧毀","Bâtiment frontalier détruit"
 "Operate scanner","Operate scanner","操作扫描器","操作掃描器","Utiliser le scanner"
 "Operate drill","Operate drill","操作深钻机","操作深鑽機","Utiliser la foreuse"
+Switch device power off,Switch device power off,关闭设备供电,關閉設備供電,Couper l’alimentation de l’appareil
+Restore device power,Restore device power,恢复设备供电,恢復設備供電,Rétablir l’alimentation de l’appareil
+Device power switched off,Device power switched off,设备供电已手动关闭,設備供電已手動關閉,Alimentation de l’appareil coupée manuellement
+Device power options changed. Open the menu again.,Device power options changed. Open the menu again.,供电选项已变化。请重新打开菜单。,供電選項已變化。請重新開啟選單。,L’option d’alimentation a changé. Rouvrez le menu.
 "Scanning underground","Scanning underground","地下扫描中","地下掃描中","Scan souterrain"
 "Deep drilling","Deep drilling","深钻开采中","深鑽開採中","Forage profond"
 "Underground deposit discovered at (%d, %d)","Underground deposit discovered at (%d, %d)","发现地下矿床（%d, %d）","發現地下礦床（%d, %d）","Gisement découvert à (%d, %d)"
+Underground deposit: %s (%d left in this tile),Underground deposit: %s (%d left in this tile),地下矿床：%s（本格剩余 %d）,地下礦床：%s（本格剩餘 %d）,Gisement souterrain : %s (%d restants sur cette case)
+No deposits discovered. Operate a scanner first.,No deposits discovered. Operate a scanner first.,尚未发现矿床。请先操作扫描器。,尚未發現礦床。請先操作掃描器。,Aucun gisement découvert. Utilisez d’abord un scanner.
+No discovered ore in range. Try a deposit with ore left.,No discovered ore in range. Try a deposit with ore left.,范围内没有已发现的可开采矿石。请选择还有储量的矿床。,範圍內沒有已發現的可開採礦石。請選擇仍有儲量的礦床。,Aucun minerai découvert à portée. Essayez un gisement non épuisé.
+Discovered ore in range. Power and operate the drill.,Discovered ore in range. Power and operate the drill.,范围内有已发现的可开采矿石。请接通电源并操作深钻机。,範圍內有已發現的可開採礦石。請接通電源並操作深鑽機。,Minerai découvert à portée. Alimentez et utilisez la foreuse.
+Next ore: %s,Next ore: %s,下一种开采矿石：%s,下一種開採礦石：%s,Prochain minerai : %s
+Next ore: %s. Power and operate the drill.,Next ore: %s. Power and operate the drill.,下一种开采矿石：%s。请接通电源并操作深钻机。,下一種開採礦石：%s。請接通電源並操作深鑽機。,Prochain minerai : %s. Alimentez et utilisez la foreuse.
+No discovered ore remains in range. Scan or relocate the drill.,No discovered ore remains in range. Scan or relocate the drill.,范围内已无可开采的已知矿石。请扫描新矿床，或把深钻机搬到其他矿床附近。,範圍內已無可開採的已知礦石。請掃描新礦床，或把深鑽機搬到其他礦床附近。,Aucun minerai découvert ne reste à portée. Relancez la prospection ou déplacez la foreuse.
+Last drill output was blocked. Clear a tile beside the drill.,Last drill output was blocked. Clear a tile beside the drill.,上次出料受阻。请清空深钻机旁的一格。,上次出料受阻。請清空深鑽機旁的一格。,Dernière sortie bloquée. Libérez une case près de la foreuse.
 "A colonist died of starvation","A colonist died of starvation","一名殖民者因饥饿死亡","一名殖民者因飢餓死亡","Un colon est mort de faim"
 "Rally all","Rally all","全员集结","全員集結","Rassembler tous"
 "Hold position","Hold position","守点","守點","Tenir la position"
 "Retreat","Retreat","撤退","撤退","Retraite"
 "Resume work","Resume work","恢复工作","恢復工作","Reprendre le travail"
 "Right-click visible ground for combat order","Right-click visible ground for combat order","右键指定可见地面执行战斗命令","右鍵指定可見地面執行戰鬥命令","Clic droit sur le sol visible"
+"%s: right-click visible ground · Esc cancels","%s: right-click visible ground · Esc cancels","%s：右键指定可见地面 · Esc 取消","%s：右鍵指定可見地面 · Esc 取消","%s : clic droit sur le sol visible · Échap annule"
 "Combat: %s","Combat: %s","战斗：%s","戰鬥：%s","Combat : %s"
 "Right-click a monster to attack","Right-click a monster to attack","右键怪物进行攻击","右鍵怪物進行攻擊","Clic droit sur un monstre pour attaquer"
 "Combat orders issued: %d","Combat orders issued: %d","已下达战斗命令：%d","已下達戰鬥命令：%d","Ordres de combat : %d"
 "Choose visible ground","Choose visible ground","请选择可见地面","請選擇可見地面","Choisissez un sol visible"
+"Movement queue cleared","Movement queue cleared","已清除移动队列","已清除移動佇列","File de déplacements effacée"
+"Select one colonist to queue movement","Select one colonist to queue movement","排队移动前请选择一名殖民者","排隊移動前請選擇一名殖民者","Sélectionnez un colon pour planifier ses déplacements"
+"Cannot queue this move now","Cannot queue this move now","现在不能排入这段移动","現在不能排入這段移動","Ce déplacement ne peut pas être mis en file"
+"Movement queue is full","Movement queue is full","移动队列已满","移動佇列已滿","La file de déplacements est pleine"
+"%d moves queued","%d moves queued","已排队 %d 段移动","已排隊 %d 段移動","%d déplacements en attente"
 "Corruption monster spotted","Corruption monster spotted","发现腐化怪物","發現腐化怪物","Monstre corrompu repéré"
 "rally","rally","集结","集結","Rassemblement"
 "hold","hold","守点","守點","Défense"
@@ -408,6 +467,7 @@ the workshop input is not being carried,the workshop input is not being carried,
 "General room","General room","普通房间","普通房間","Pièce générale"
 "Enclosed: %s (%d tiles)","Enclosed: %s (%d tiles)","围合空间：%s（%d格）","圍合空間：%s（%d格）","Espace clos : %s (%d cases)"
 "Floored: %d/%d; doors: %d","Floored: %d/%d; doors: %d","地板：%d/%d；门：%d","地板：%d/%d；門：%d","Plancher : %d/%d ; portes : %d"
+"Floor: %d/%d; no door. Build one.","Floor: %d/%d; no door. Build one.","地板：%d/%d；没有门，房外进不来，请建门。","地板：%d/%d；沒有門，房外進不來，請建門。","Sol : %d/%d ; pas de porte. Posez-en une."
 "Open space or room too large","Open space or room too large","露天空地或房间过大","露天空地或房間過大","Espace ouvert ou pièce trop grande"
 "Wood Roof","Wood Roof","木屋顶","木屋頂","Toit en bois"
 "Tile already has a roof","Tile already has a roof","此格已有屋顶","此格已有屋頂","Cette case a déjà un toit"
@@ -418,6 +478,8 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Wood Table","Wood Table","木桌","木桌","Table en bois"
 "Dining room","Dining room","餐厅","餐廳","Salle à manger"
 "Going to eat at table","Going to eat at table","前往餐桌用餐","前往餐桌用餐","Va manger à table"
+Going to get a meal,Going to get a meal,前往取餐,前往取餐,Va chercher un repas
+Going to get berries,Going to get berries,前往取浆果,前往取漿果,Va chercher des baies
 "Eating at table","Eating at table","正在餐桌用餐","正在餐桌用餐","Mange à table"
 "ate at table","ate at table","已在餐桌用餐","已在餐桌用餐","A mangé à table"
 "H: growing zone   Shift+H: remove zone","H: growing zone   Shift+H: remove zone","H：种植区   Shift+H：取消种植区","H：種植區   Shift+H：取消種植區","H : zone de culture   Maj+H : supprimer"
@@ -426,6 +488,9 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Growing zone tiles changed: %d","Growing zone tiles changed: %d","修改种植区格数：%d","修改種植區格數：%d","Cases de culture modifiées : %d"
 "Collecting berries for planting","Collecting berries for planting","正在收集播种用浆果","正在收集播種用漿果","Collecte de baies à planter"
 "Create growing zone","Create growing zone","划定种植区","劃定種植區","Créer une zone de culture"
+Colony: pause automatic sowing,Colony: pause automatic sowing,全殖民地：暂停自动补种,全殖民地：暫停自動補種,Colonie : suspendre le semis automatique
+Colony: resume automatic sowing,Colony: resume automatic sowing,全殖民地：恢复自动补种,全殖民地：恢復自動補種,Colonie : reprendre le semis automatique
+Mature crops and manual planting continue.,Mature crops and manual planting continue.,成熟作物仍可采收，也可手动播种。,成熟作物仍可採收，也可手動播種。,La récolte des plants mûrs et le semis manuel continuent.
 "Remove growing zone","Remove growing zone","移除种植区","移除種植區","Retirer la zone de culture"
 "Mark berry harvest","Mark berry harvest","标记浆果采收","標記漿果採收","Marquer la récolte de baies"
 "Cancel berry harvest","Cancel berry harvest","取消浆果采收","取消漿果採收","Annuler la récolte de baies"
@@ -434,16 +499,28 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Recipe: %d %s -> %d %s","Recipe: %d %s -> %d %s","配方：%d %s → %d %s","配方：%d %s → %d %s","Recette : %d %s → %d %s"
 "Production: %s","Production: %s","生产：%s","生產：%s","Production : %s"
 "Right click to change the production order","Right click to change the production order","右键修改生产订单","右鍵修改生產訂單","Clic droit pour modifier l’ordre de production"
+"Enable production in Colonists / Work","Enable production in Colonists / Work","在「殖民者 / 工作」开启生产","在「殖民者 / 工作」開啟生產","Activez la production dans Colons / Travail"
 Produce continuously,Produce continuously,持续生产,持續生產,Produire en continu
+Continuous order · %s,Continuous order · %s,持续单 · %s,持續單 · %s,Ordre continu · %s
 Resume batch,Resume batch,继续本批,繼續本批,Reprendre le lot
+"%s: order complete. Last batch placed %d × %s on the ground.","%s: order complete. Last batch placed %d × %s on the ground.","%s：订单完成。最后一批已在地面放置 %d × %s。","%s：訂單完成。最後一批已在地面放置 %d × %s。","%s : commande terminée. Dernière production déposée au sol : %d × %s."
 Cook 1 meal,Cook 1 meal,做 1 份餐食,做 1 份餐食,Préparer 1 repas
 Cook 4 meals,Cook 4 meals,做 4 份餐食,做 4 份餐食,Préparer 4 repas
+Maintain two cooked meals,Maintain two cooked meals,维持两份熟食,維持兩份熟食,Maintenir deux repas cuisinés
+Resume meal reserve,Resume meal reserve,恢复熟食储备,恢復熟食儲備,Reprendre la réserve de repas
+"Counts meals in storage, carried by living colonists, and next to this stove","Counts meals in storage, carried by living colonists, and next to this stove",计算仓内、活人随身和本炉旁的熟食,計算倉內、活人隨身和本爐旁的熟食,"Compte les repas stockés, portés par des colons vivants et près de ce fourneau"
+Reserve cooking needs the standard berry meal recipe,Reserve cooking needs the standard berry meal recipe,熟食储备需要标准浆果餐配方,熟食儲備需要標準漿果餐配方,La réserve exige la recette de repas aux baies d’origine
+Reserve cooking waits until there is one finished stove,Reserve cooking waits until there is one finished stove,熟食储备仅在一座完工木灶时运行,熟食儲備僅在一座完工木灶時運行,La réserve attend que seul un fourneau soit terminé
+Reserve cooking waits for the stove area to load,Reserve cooking waits for the stove area to load,正在等待炉灶附近加载,正在等待爐灶附近載入,La réserve attend le chargement près du fourneau
+Two meals already counted,Two meals already counted,已计入两份熟食,已計入兩份熟食,Deux repas sont déjà comptés
+The stove cannot use reserve cooking,The stove cannot use reserve cooking,该炉灶无法使用熟食储备模式,該爐灶無法使用熟食儲備模式,Ce fourneau ne peut pas tenir une réserve
 Make 1 plank,Make 1 plank,制作 1 块木板,製作 1 塊木板,Fabriquer 1 planche
 Make 4 planks,Make 4 planks,制作 4 块木板,製作 4 塊木板,Fabriquer 4 planches
 Batch paused,Batch paused,本批暂停,本批暫停,Lot en pause
 %s · %d left,%s · %d left,%s · 还剩 %d,%s · 還剩 %d,%s · reste %d
 "Food in storage: %d meals   %d berries","Food in storage: %d meals   %d berries","仓库内食物：%d 份餐食   %d 浆果","倉庫內食物：%d 份餐食   %d 漿果","Nourriture en réserve : %d repas   %d baies"
 "waiting for %s: %d in storage, %d needed per batch","waiting for %s: %d in storage, %d needed per batch","等待 %s：库存 %d，每批需 %d","等待 %s：庫存 %d，每批需 %d","en attente de %s : %d en stock, %d nécessaires par lot"
+"waiting for %s: %d in storage, %d unreserved","waiting for %s: %d in storage, %d unreserved","等待 %s：仓有 %d，可用 %d","等待 %s：倉有 %d，可用 %d","en attente de %s : %d en stock, %d disponibles"
 Mineral Depot,Mineral Depot,矿物仓,礦物倉,Dépôt de minerais
 Iron Smelter,Iron Smelter,炼铁炉,煉鐵爐,Fonderie de fer
 Reinforced Storehouse,Reinforced Storehouse,强化材料库,強化材料庫,Entrepôt renforcé
@@ -453,7 +530,68 @@ Smelt 4 iron ingots,Smelt 4 iron ingots,冶炼4个铁锭,冶煉4個鐵錠,Fondre
 Map,Map,地图,地圖,Carte
 Starting land,Starting land,初始之地,初始之地,Terre de départ
 Selected colonist,Selected colonist,选中殖民者,選中殖民者,Colon sélectionné
+Double-click: focus colonist,Double-click: focus colonist,双击：定位殖民者,雙擊：定位殖民者,Double-clic : centrer sur le colon
 Close map,Close map,关闭地图,關閉地圖,Fermer la carte
 Exploration map - time continues,Exploration map - time continues,探索地图 — 时间继续流逝,探索地圖 — 時間繼續流逝,Carte d’exploration — le temps continue
 Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera,Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera,暗色：历史记忆｜紫：腐化｜粉：铁矿｜橙：铜矿｜金：初始之地｜青：殖民者｜白：镜头,暗色：歷史記憶｜紫：腐化｜粉：鐵礦｜橙：銅礦｜金：初始之地｜青：殖民者｜白：鏡頭,Sombre : dernier aperçu | Violet : corruption | Rose : fer | Orange : cuivre | Or : départ | Cyan : colons | Blanc : caméra
 Wheel: zoom | Right drag: pan | Click known land: visit,Wheel: zoom | Right drag: pan | Click known land: visit,滚轮：缩放｜右键拖动：平移｜点击已探索地块：查看,滾輪：縮放｜右鍵拖動：平移｜點擊已探索地塊：查看,Molette : zoom | Glisser droit : déplacer | Clic sur terrain connu : visiter
+"RMB/Esc: back   %s: close","RMB/Esc: back   %s: close","右键 / Esc 返回   %s 关闭","右鍵 / Esc 返回   %s 關閉","Clic droit / Échap : retour   %s : fermer"
+Animal: %s,Animal: %s,动物：%s,動物：%s,Animal : %s
+wild herbivore,Wild herbivore,野生食草动物,野生食草動物,Herbivore sauvage
+Inspect building kind,Building,建筑,建築,Bâtiment
+
+Finite world (288 × 288),Finite world (288 × 288),有限世界（288 × 288 格）,有限世界（288 × 288 格）,Monde fini (288 × 288)
+Fixed boundary. Off: the world remains infinite. This choice cannot change after creation.,Fixed boundary. Off: the world remains infinite. This choice cannot change after creation.,固定地图边界。关闭时世界仍为无限。创建后不可更改。,固定地圖邊界。關閉時世界仍為無限。建立後不可更改。,Limites fixes. Désactivé : le monde reste infini. Ce choix est définitif après la création.
+Map edge. Choose a tile inside the map.,Map edge. Choose a tile inside the map.,已到地图边界。请选择地图内的地块。,已到地圖邊界。請選擇地圖內的地塊。,Bord de la carte. Choisissez une case à l’intérieur.
+Map: currently visible,Map: currently visible,地图：当前可见,地圖：目前可見,Carte : visible actuellement
+Map: last seen (not current),Map: last seen (not current),地图：最后所见（可能已变）,地圖：最後所見（可能已變）,Carte : dernière observation (peut avoir changé)
+Map: unexplored,Map: unexplored,地图：未探索,地圖：未探索,Carte : inexploré
+Corrupted land,Corrupted land,腐化地块,腐化地塊,Terre corrompue
+No new harvest marks. Choose a visible unmarked crop.,No new harvest marks. Choose a visible unmarked crop.,未新增采收标记：请选择可见且未标记的可采收植株。,未新增採收標記：請選擇可見且未標記的可採收植株。,Aucun marquage. Choisissez une plante visible non marquée.
+Harvest mark kept. Bring a colonist back to see this tile.,Harvest mark kept. Bring a colonist back to see this tile.,采集标记仍在：让殖民者返回，以重新看见此格。,採集標記仍在：讓殖民者返回，以重新看見此格。,Marque gardée. Revenez avec un colon pour voir la case.
+Exploration map - time paused,Exploration map - time paused,探索地图 — 时间已暂停,探索地圖 — 時間已暫停,Carte d’exploration — le temps est en pause
+Berry bush,Berry bush,浆果灌木,漿果灌木,Arbuste à baies
+"Research complete: %s. Next: %s at the research bench.","Research complete: %s. Next: %s at the research bench.","研究完成：%s。接下来可在研究台研究%s。","研究完成：%s。接下來可在研究台研究%s。","Recherche terminée : %s. Ensuite : %s au banc de recherche."
+"Research complete: %s. Build %s from the Architect menu.","Research complete: %s. Build %s from the Architect menu.","研究完成：%s。可在建造菜单中建造%s。","研究完成：%s。可在建造選單中建造%s。","Recherche terminée : %s. Construisez %s depuis le menu Construction."
+"Only haul cooked meals here","Only haul cooked meals here","只自动运入熟食","只自動運入熟食","N’apporter automatiquement que des repas cuisinés ici"
+"Allow automatic berries and meals","Allow automatic berries and meals","自动运入浆果和熟食","自動運入漿果和熟食","Autoriser l’approvisionnement automatique en baies et repas"
+"Mixed pantry needed to auto-store berries. Existing food can still be used.","Mixed pantry needed to auto-store berries. Existing food can still be used.","浆果只能自动存入混合食物仓。已有食物仍可食用或取出。","漿果只能自動存入混合食物倉。已有食物仍可食用或取出。","Il faut un garde-manger mixte pour stocker automatiquement les baies. Les aliments présents restent utilisables."
+"Storage options changed. Open the menu again.","Storage options changed. Open the menu again.","仓库设置已变化，请重新打开菜单。","倉庫設定已變化，請重新開啟選單。","Les options de stockage ont changé. Rouvrez le menu."
+"Rest in this bed","Rest in this bed","到这张床休息","到這張床休息","Se reposer dans ce lit"
+"Bed options changed. Open the menu again.","Bed options changed. Open the menu again.","床铺状态已变化，请重新打开菜单。","床鋪狀態已變化，請重新開啟選單。","Le lit n’est plus disponible. Rouvrez le menu."
+"Ctrl+%s: save control group; Ctrl+Shift+%s: recall","Ctrl+%s: save control group; Ctrl+Shift+%s: recall","Ctrl+%s：记组；Ctrl+Shift+%s：召回编组","Ctrl+%s：記組；Ctrl+Shift+%s：召回編組","Ctrl+%s : mémoriser un groupe ; Ctrl+Maj+%s : le rappeler"
+"Saved control group %d","Saved control group %d","已记录编组 %d","已記錄編組 %d","Groupe de contrôle %d mémorisé"
+"Recalled control group %d","Recalled control group %d","已召回编组 %d","已召回編組 %d","Groupe de contrôle %d sélectionné"
+"Move orders: %d of %d colonists","Move orders: %d of %d colonists","已向 %d/%d 名殖民者下达移动命令","已向 %d/%d 名殖民者下達移動命令","Ordres de déplacement : %d colons sur %d"
+"Deliver %d × %s","Deliver %d × %s","交付 %d × %s","交付 %d × %s","Livrer %d × %s"
+"Materials or blueprint changed. Open the menu again.","Materials or blueprint changed. Open the menu again.","物资或蓝图已变化，请重新打开菜单。","物資或藍圖已變化，請重新開啟選單。","Les matériaux ou le plan ont changé. Rouvrez le menu."
+Chop this tree,Chop this tree,砍这棵树,砍這棵樹,Abattre cet arbre
+Select one colonist to chop,Select one colonist to chop,请选择一名殖民者砍树,請選擇一名殖民者砍樹,Sélectionnez un colon pour abattre l’arbre
+That tree is not ready to chop,That tree is not ready to chop,这棵树现在不能砍伐,這棵樹現在不能砍伐,Cet arbre ne peut pas être abattu pour le moment
+This colonist cannot chop right now,This colonist cannot chop right now,这名殖民者现在不能砍树,這名殖民者現在不能砍樹,Ce colon ne peut pas abattre l’arbre maintenant
+Already chopping this tree,Already chopping this tree,正在砍这棵树,正在砍這棵樹,Cet arbre est déjà en cours d’abattage
+
+Zones,Zones,区域,區域,Zones
+Stockpile zone,Stockpile zone,储存区,儲存區,Zone de stockage
+Clear stockpile zone,Clear stockpile zone,清除储存区,清除儲存區,Effacer la zone de stockage
+Colonists with Hauling enabled bring logs and berries to marked ground.,Colonists with Hauling enabled bring logs and berries to marked ground.,启用搬运的殖民者会把原木和浆果送到标记的地面。,啟用搬運的殖民者會把原木和漿果送到標記的地面。,Les colons affectés au transport apportent les bûches et les baies dans la zone.
+Drag to clear stockpile. Right click to cancel.,Drag to clear stockpile. Right click to cancel.,拖动清除储存区。右键取消。,拖動清除儲存區。右鍵取消。,Glissez pour effacer la zone. Clic droit pour annuler.
+Drag to mark stockpile. Right click to cancel.,Drag to mark stockpile. Right click to cancel.,拖动划定储存区。右键取消。,拖動劃定儲存區。右鍵取消。,Glissez pour délimiter la zone. Clic droit pour annuler.
+Stockpile tiles changed: %d,Stockpile tiles changed: %d,已调整 %d 格储存区,已調整 %d 格儲存區,Cases de stockage modifiées : %d
+No new stockpile tiles. Drag over visible open ground that is not already marked.,No new stockpile tiles. Drag over visible open ground that is not already marked.,未新增储存格。请拖选可见且尚未标记的空地。,未新增儲存格。請拖選可見且尚未標記的空地。,Aucune nouvelle case de stockage. Glissez sur un sol libre visible et non marqué.
+No stockpile tiles cleared. Drag over an existing stockpile.,No stockpile tiles cleared. Drag over an existing stockpile.,未清除储存格。请拖选已有的储存区。,未清除儲存格。請拖選已有的儲存區。,Aucune case de stockage effacée. Glissez sur une zone de stockage existante.
+Prioritize construction,Prioritize construction,优先建造,優先建造,Prioriser la construction
+Select one colonist to build,Select one colonist to build,请选择一名建造者,請選擇一名建造者,Sélectionnez un colon pour construire
+Deliver all materials before prioritizing construction,Deliver all materials before prioritizing construction,材料送齐后才能优先建造,材料送齊後才能優先建造,Livrez tous les matériaux avant de prioriser la construction
+This colonist cannot build right now,This colonist cannot build right now,这名殖民者现在无法建造,這名殖民者現在無法建造,Ce colon ne peut pas construire pour le moment
+Construction is already prioritized here,Construction is already prioritized here,此处已有优先建造指令,此處已有優先建造指令,La construction est déjà prioritaire ici
+"Editing %s affects %d: %s","Editing %s affects %d: %s","编辑%s，影响%d人：%s","編輯%s，影響%d人：%s","Modifier %s affecte %d : %s"
+Click to change job,Click to change job,点击切换工种,點擊切換工種,Cliquer pour changer de tâche
+Only this colonist: copy and assign,Only this colonist: copy and assign,仅此居民：复制并分配身份,僅此居民：複製並分配身分,Ce colon seulement : copier et attribuer
+Batch timber hauling,Batch timber hauling,顺路捎原木,順路捎原木,Transport groupé de bois
+An automatic wood-store trip can pick up one more nearby log pile.,An automatic wood-store trip can pick up one more nearby log pile.,自动搬运原木到木材仓时可顺路多捎一堆。,自動搬運原木到木材倉時可順路多捎一堆。,Le transport automatique vers un dépôt peut prendre un tas de bois supplémentaire à proximité.
+Two-meal reserve,Two-meal reserve,维持两份熟食,維持兩份熟食,Réserve de deux repas
+Reserve paused,Reserve paused,熟食储备已暂停,熟食儲備已暫停,Réserve suspendue
+Reserve target met: %d meals,Reserve target met: %d meals,已达到 %d 份熟食目标,已達到 %d 份熟食目標,Objectif atteint : %d repas
+Counted meals: %d/%d,Counted meals: %d/%d,已计入熟食：%d/%d,已計入熟食：%d/%d,Repas comptés : %d/%d
+Prioritize hauling to stockpile zone,Prioritize hauling to stockpile zone,优先搬运到储存区,優先搬運到儲存區,Priorité : transporter vers la zone de stockage

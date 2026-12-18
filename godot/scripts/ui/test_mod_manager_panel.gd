@@ -55,6 +55,11 @@ func _run() -> void:
 		_check(not toggle.button_pressed and initial[FOG], "space changes draft only")
 		_check(detail.text != on_text, "effect copy follows draft")
 		_key(KEY_TAB)
+		_check((_find("Mod_uf--corruption") as CheckBox).has_focus(), "tab moves to next official MOD")
+		_key(KEY_TAB)
+		var finite := _find("Mod_uf--finite_world") as CheckBox
+		_check(finite.has_focus() and not finite.button_pressed, "finite is third official row and defaults off")
+		_key(KEY_TAB)
 		_check(back.has_focus(), "tab moves to cancel")
 		_key(KEY_TAB)
 		_check(apply.has_focus(), "tab moves to apply")
@@ -69,7 +74,7 @@ func _run() -> void:
 		_click(toggle)
 		_check(not toggle.button_pressed, "pointer toggles fog")
 		_click(apply)
-		_check(not panel.visible and selections.size() == before + 1 and selections.back() == {FOG: false}, "explicit false applied")
+		_check(not panel.visible and selections.size() == before + 1 and selections.back() == {FOG: false, "uf.corruption": true, "uf.finite_world": false}, "explicit false applied")
 		_check(closes == closed_before + 2 and entry.has_focus(), "closed once per visit")
 		panel.open_for_save({FOG: false})
 		await _settle()
@@ -104,8 +109,43 @@ func _run() -> void:
 		_key(KEY_SPACE)
 		_key(KEY_TAB)
 		_key(KEY_TAB)
+		_key(KEY_TAB)
+		_key(KEY_TAB)
 		_key(KEY_ENTER)
-		_check(not panel.visible and selections.size() == before + 2 and selections.back() == {FOG: true}, "keyboard restores fog")
+		_check(not panel.visible and selections.size() == before + 2 and selections.back() == {FOG: true, "uf.corruption": true, "uf.finite_world": false}, "keyboard restores fog")
+		var missing_id := "test.uninstalled_mod"
+		_check(not missing_id in Manager.Mods.Catalog.available(), "removed package fixture is absent")
+		var prior := {FOG: false, missing_id: true}
+		before = selections.size()
+		panel.open_for_new_world(prior)
+		await _settle()
+		var missing_toggle := _find("Mod_test--uninstalled_mod") as CheckBox
+		var missing_detail := _find("Mod_test--uninstalled_mod_Detail") as Label
+		_check(missing_toggle != null and missing_toggle.button_pressed and not missing_toggle.disabled,
+			"previously enabled missing module remains editable")
+		_check(missing_detail != null and missing_detail.text.contains(missing_id),
+			"missing file diagnosis identifies module")
+		_click(apply)
+		_check(panel.visible and selections.size() == before, "still-enabled missing module blocks Apply")
+		_key(KEY_ESCAPE)
+		_check(prior[missing_id] and selections.size() == before, "Cancel preserves prior selection")
+		panel.open_for_new_world(prior)
+		await _settle()
+		missing_toggle = _find("Mod_test--uninstalled_mod") as CheckBox
+		if missing_toggle != null:
+			missing_toggle.grab_focus()
+			_key(KEY_SPACE)
+		_check(missing_toggle != null and not missing_toggle.button_pressed and prior[missing_id],
+			"can deselect without editing prior selection")
+		_click(apply)
+		_check(not panel.visible and selections.size() == before + 1
+			and selections.back() == {FOG: false, "uf.corruption": true, "uf.finite_world": false}, "can apply after disabling missing module, retains fog choice")
+		panel.open_for_save(prior)
+		await _settle()
+		missing_toggle = _find("Mod_test--uninstalled_mod") as CheckBox
+		_check(missing_toggle != null and missing_toggle.disabled and missing_toggle.button_pressed
+			and not apply.visible, "saved choice is not made editable")
+		_key(KEY_ESCAPE)
 	print("MOD_PANEL ", DisplayServer.get_name(), " ", root.size, " ", checks - failures, "/", checks)
 	quit(1 if failures else 0)
 

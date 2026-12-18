@@ -58,7 +58,7 @@ var _fog_state: Object = null
 var _active_data: Dictionary = {}
 var _atlas_plants: Array = []
 ## world tile key -> atlas index currently painted (only non-empty entries).
-var _drawn: Dictionary = {}
+var _drawn: Dictionary[Vector2i, int] = {}
 var _set_ops: int = 0
 var _erased_ops: int = 0
 
@@ -240,17 +240,16 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 
 
 func _paint(world_tile: Vector2i, atlas: int) -> void:
-	var k: String = CoordsScript.chunk_key(world_tile)
+	# Use the TileMap cell itself as the key; hidden cells are the hot path.
 	if atlas < 0:
-		if _drawn.has(k):
+		if _drawn.erase(world_tile):
 			erase_cell(world_tile)
-			_drawn.erase(k)
 			_erased_ops += 1
 		return
-	if int(_drawn.get(k, -1)) == atlas:
+	if int(_drawn.get(world_tile, -1)) == atlas:
 		return
 	set_cell(world_tile, 0, Vector2i(atlas, 0), 0)
-	_drawn[k] = atlas
+	_drawn[world_tile] = atlas
 	_set_ops += 1
 
 
@@ -303,10 +302,8 @@ func erase_chunk(data: Object) -> int:
 ## until apply_chunk() registers the chunk again.
 func reset_view() -> int:
 	var before: int = _set_ops + _erased_ops
-	for k in _drawn.keys():
-		var parts: PackedStringArray = str(k).split(",")
-		if parts.size() == 2:
-			erase_cell(Vector2i(int(parts[0]), int(parts[1])))
+	for tile: Vector2i in _drawn:
+		erase_cell(tile)
 	_erased_ops += _drawn.size()
 	_drawn.clear()
 	_active_data.clear()

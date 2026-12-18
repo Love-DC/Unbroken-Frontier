@@ -7,6 +7,7 @@ signal closed
 
 const Mods := preload("res://scripts/rules/official_mods.gd")
 const FOG := "uf.fog_of_war"
+const CORRUPTION := "uf.corruption"
 
 var _draft := {}
 var _read_only := false
@@ -74,10 +75,15 @@ func open_for_new_world(selection: Dictionary = {}) -> void:
 	for id in Mods.Catalog.available():
 		choices[id] = false
 	for id in selection:
-		if not choices.has(id) or not selection[id] is bool:
+		if not id is String or not selection[id] is bool \
+				or (not choices.has(id) and not Mods.Catalog.valid_id(id)):
 			_open({}, false, false)
 			return
-		choices[id] = selection[id]
+		# A previously enabled file can be removed while the menu is open.
+		# Keep the missing row editable so the player can remove it from
+		# the new-colony draft. Apply still validates every enabled module.
+		if choices.has(id) or selection[id]:
+			choices[id] = selection[id]
 	_open(choices, false, result.ok)
 
 
@@ -117,6 +123,12 @@ func _open(selection: Dictionary, read_only: bool, valid: bool) -> void:
 		toggle.clip_text = true
 		toggle.tooltip_text = id
 		toggle.text = _t("Fog of war", "战争迷雾") if id == FOG else id
+		if id == Mods.FINITE_WORLD:
+			toggle.text = tr("Finite world (288 × 288)")
+		if id == Mods.WOOD_BATCH:
+			toggle.text = tr("Batch timber hauling")
+		if id == CORRUPTION:
+			toggle.text = _t("Corruption", "腐化")
 		toggle.custom_minimum_size.y = 48
 		toggle.button_pressed = _draft[id]
 		toggle.disabled = read_only
@@ -181,6 +193,14 @@ func _input(event: InputEvent) -> void:
 
 func _description(id: String, enabled: bool) -> String:
 	var state := _t("Official · Enabled", "官方 MOD · 已启用") if enabled else _t("Official · Disabled", "官方 MOD · 已停用")
+	if id == Mods.FINITE_WORLD:
+		return state + "\n" + tr("Fixed boundary. Off: the world remains infinite. This choice cannot change after creation.")
+	if id == Mods.WOOD_BATCH:
+		return state + "\n" + tr("An automatic wood-store trip can pick up one more nearby log pile.")
+	if id == CORRUPTION:
+		return state + "\n" + _t(
+			"Natural and death-spread corruption. Frontier creatures still appear when disabled.",
+			"控制自然腐化和怪物死亡扩散的腐化。关闭后，边境怪物仍会出现。")
 	if id != FOG:
 		var info := Mods.Catalog.read(id, false)
 		var data: Variant = info.get("data")

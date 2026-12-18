@@ -56,7 +56,11 @@ const TERRAIN_FOREST: int = 3
 const TERRAIN_STONE: int = 4
 const TERRAIN_SNOW: int = 5
 
+const Content := preload("res://scripts/rules/active_content.gd")
+
 static var _table: Dictionary = {}
+static var _bound_source: Array = []
+static var _bound_table: Dictionary = {}
 
 
 static func table() -> Dictionary:
@@ -108,7 +112,28 @@ static func table() -> Dictionary:
 				"condition_gain_hunger_max": 40.0,
 			},
 		}
-	return _table
+	if Content.fauna.is_empty():
+		return _table
+	if not is_same(_bound_source, Content.fauna):
+		_bound_source = Content.fauna
+		_bound_table = _table.duplicate(true)
+		for entry in _bound_source:
+			var definition: Dictionary = _table[HERBIVORE].duplicate(true)
+			definition.name = entry.name
+			definition.color = Color(0.20, 0.72, 0.69) if entry.appearance == "coat.teal" else Color(0.74, 0.53, 0.25)
+			_bound_table[int(entry.species_id)] = definition
+	return _bound_table
+
+
+static func extension_species_ids() -> Array[int]:
+	var ids: Array[int] = []
+	for entry in Content.fauna:
+		ids.append(int(entry.species_id))
+	return ids
+
+
+static func bound_species_source() -> Array:
+	return Content.fauna
 
 
 static func config(species: int) -> Dictionary:
@@ -116,7 +141,7 @@ static func config(species: int) -> Dictionary:
 
 
 static func is_valid(species: int) -> bool:
-	return species >= HERBIVORE and species <= MAX_SPECIES
+	return table().has(species)
 
 
 static func name_for(species: int) -> String:

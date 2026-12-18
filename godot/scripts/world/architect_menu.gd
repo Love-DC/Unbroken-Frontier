@@ -15,6 +15,7 @@ const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 const Active := preload("res://scripts/rules/active_content.gd")
 static var _source: Array = []
+static var _building_source: Array = []
 static var _locale := ""
 static var _rows := {}
 static var _categories := []
@@ -23,21 +24,24 @@ static var revision := 0
 
 static func _sync() -> void:
 	var locale := TranslationServer.get_locale()
-	if _locale == locale and is_same(_source, Active.recipes):
+	if _locale == locale and is_same(_source, Active.recipes) and is_same(_building_source, Active.buildings):
 		return
 	_locale = locale
 	_source = Active.recipes
+	_building_source = Active.buildings
 	_rows.clear()
 	_categories = []
 	for id in BuildingTypesScript.CATEGORIES:
 		if not BuildingTypesScript.types_in_category(id).is_empty():
 			_categories.append(id)
+	_categories.append("zones")
 	_categories.make_read_only()
 	revision += 1
 
 const CATEGORY_LABELS: Dictionary = {
 	"structure": "Structure",
 	"function": "Function",
+	"zones": "Zones",
 }
 
 const TYPE_LABELS: Dictionary = {
