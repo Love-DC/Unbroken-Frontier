@@ -8,6 +8,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var selection_only := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -57,6 +58,10 @@ func check(ok: bool, label: String) -> bool:
 	return ok
 
 func finish() -> void:
+	if selection_only:
+		print("UF_SINGLE_BED_SELECTION passed=%d total=%d" % [passed, total])
+		quit(0 if total == 4 and passed == total else 1)
+		return
 	print("UF_CANCEL_CHOSEN_BED passed=%d total=%d" % [passed, total])
 	quit(0 if total == 5 and passed == total else 1)
 
@@ -72,6 +77,7 @@ func click_named(name: String) -> bool:
 	return true
 
 func run() -> void:
+	selection_only = OS.get_cmdline_user_args().has("--single-bed-selection-only")
 	if not exact_native_window("uf-cancel-chosen-bed") \
 			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -119,6 +125,10 @@ func run() -> void:
 			and game.call("debug_set_energy", id, 55.0), "completed empty bed and mid-rest energy fixture"):
 		finish()
 		return
+	if selection_only:
+		await check_single_bed_selection(actor, other, site)
+		finish()
+		return
 	await click(await copy_point(origin))
 	if not check(game.call("selected_colonist_ids") == [id], "real pointer selects just the tired resident"):
 		finish()
@@ -143,6 +153,42 @@ func run() -> void:
 		and is_equal_approx(float(colony.call("energy_value", id)), before_energy),
 		"one real cancel releases the chosen bed without changing the other resident, energy, or work claims")
 	finish()
+
+func check_single_bed_selection(actor: Node2D, other: Node2D, site: Vector2i) -> void:
+	var id := str(actor.get("stable_id"))
+	var both: Array[String] = [id, str(other.get("stable_id"))]
+	var before_actor: Vector2i = actor.get("path_goal_tile")
+	var before_moving := bool(actor.get("has_move_target"))
+	var before_other: Vector2i = other.get("path_goal_tile")
+	game.call("_set_world_selection", both, id)
+	var point := await copy_point(site)
+	await click(point, MOUSE_BUTTON_RIGHT)
+	var offered := false
+	for action: Dictionary in hud.call("context_menu_actions"):
+		offered = offered or action.get("id") == "rest_at_bed"
+	if not check(not offered and (hud.call("context_menu_notes") as Array).has("Select one colonist to choose a bed")
+			and game.call("selected_colonist_ids") == both
+			and bool(actor.get("has_move_target")) == before_moving and actor.get("path_goal_tile") == before_actor
+			and other.get("path_goal_tile") == before_other, "group sees guidance and neither resident is moved"):
+		return
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.physical_keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape, true)
+	await process_frame
+	escape = InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.physical_keycode = KEY_ESCAPE
+	root.push_input(escape, true)
+	await process_frame
+	var single: Array[String] = [id]
+	game.call("_set_world_selection", single, id)
+	await click(point, MOUSE_BUTTON_RIGHT)
+	var ordered := await click_action("rest_at_bed")
+	check(ordered and str(actor.get("work_source")) == "chosen_bed_travel"
+		and other.get("path_goal_tile") == before_other, "same bed uses real menu for the sole selected resident")
+
 
 func click_action(id: String) -> bool:
 	var actions: Array = hud.call("context_menu_actions")
