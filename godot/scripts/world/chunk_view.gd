@@ -118,20 +118,18 @@ func _build_placeholder_tileset() -> void:
 func _atlas_cell(world_tile: Vector2i, terrain: int) -> Vector2i:
 	if terrain < 0 or terrain >= TERRAIN_COUNT:
 		return Vector2i(-1, -1)
+	var st: int = int(_fog_state.call("get_state", world_tile)) if _fog_state != null else 2
+	# An unexplored tile always uses the same black atlas cell. Skip the
+	# coordinate hash entirely, including all 1024 tiles of an unseen chunk.
+	if st == 0:
+		return Vector2i(0, UNEXPLORED_ROW)
 	var variant: int = variant_for(world_tile)
-	if _fog_state == null:
-		return Vector2i(variant, terrain)
-	var st: int = int(_fog_state.call("get_state", world_tile))
-	match st:
-		0: # UNEXPLORED -- never reveal real terrain, not even a variant
-			return Vector2i(0, UNEXPLORED_ROW)
-		1: # EXPLORED, currently hidden -- dimmed remembered terrain
-			var remembered: int = int(_fog_state.call("get_remembered_terrain", world_tile))
-			if remembered < 0 or remembered >= TERRAIN_COUNT:
-				remembered = terrain
-			return Vector2i(variant, DIM_ROW_OFFSET + remembered)
-		_: # VISIBLE
-			return Vector2i(variant, terrain)
+	if st == 1: # EXPLORED, currently hidden -- dimmed remembered terrain
+		var remembered: int = int(_fog_state.call("get_remembered_terrain", world_tile))
+		if remembered < 0 or remembered >= TERRAIN_COUNT:
+			remembered = terrain
+		return Vector2i(variant, DIM_ROW_OFFSET + remembered)
+	return Vector2i(variant, terrain)
 
 
 ## Legacy shape of the old single-row atlas: the flat id equals the row index.
