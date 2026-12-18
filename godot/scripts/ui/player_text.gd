@@ -191,11 +191,12 @@ static func job_label(row: Dictionary) -> String:
 	var type_id: String = str(row.get("building_type", ""))
 	var building: String = building_name(type_id) if type_id != "" \
 		else str(row.get("building", ""))
+	var en_route := state in ["moving to work", "manual moving to work", "moving", "manual moving"]
 	match job:
 		"sow_fetch":
-			return _t("Collecting berries for planting")
+			return _t("Going to collect berries for planting") if en_route else _t("Collecting berries for planting")
 		"sow":
-			return _t("Planting berry bush")
+			return _t("Going to plant berry bush") if en_route else _t("Planting berry bush")
 		"attack":
 			return _t("Attacking monster")
 		"scan":
@@ -205,7 +206,6 @@ static func job_label(row: Dictionary) -> String:
 		"eat":
 			# A meal assignment starts while the colonist is still walking.
 			# The live work report combines the movement and work states.
-			var en_route := state in ["moving to work", "manual moving to work", "moving", "manual moving"]
 			if bool(row.get("dining", false)):
 				return _t("Going to eat at table") if en_route else _t("Eating at table")
 			var meal := str(row.get("food_item", "")) == "food.meal"
