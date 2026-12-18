@@ -281,7 +281,7 @@ func run() -> void:
 		return
 	rows = await open_site(center)
 	row = row_index(rows, "deliver_blueprint")
-	if not ck(row >= 0 and int(rows[row].get("count", 0)) == 2
+	if not ck(row >= 0 and str(rows[row].get("label", "")).begins_with("Deliver 2 × ")
 		and (colony.call("cargo_of", id) as Dictionary) == start_cargo,
 		"opening the approach restores the actual two-log action with the same resident and load"):
 		finish()
