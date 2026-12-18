@@ -75,7 +75,7 @@ func _check(ok: bool, label: String) -> void:
 	print("UF_FAUNA_FOOD_PARITY %s %s" % ["PASS" if ok else "FAIL", label])
 
 
-func _reference() -> Object:
+func _reference(force_unsafe := false) -> Object:
 	var source := FileAccess.get_file_as_string(SOURCE)
 	var start := source.find("static func _find_food(")
 	var end := source.find("## Total biomass available", start)
@@ -84,6 +84,11 @@ func _reference() -> Object:
 	# Compile the same pinned source with only the search exchanged. No network
 	# input, configuration override or externally supplied code is evaluated.
 	var code := (source.substr(0, start) + OLD_SCAN + source.substr(end)).trim_prefix("class_name FaunaEcology\n")
+	if force_unsafe:
+		const PURE_GUARD := 'var can_prune := not ctx.has("plant_at_at_time") and not ctx.has("plant_at")'
+		if not source.contains(PURE_GUARD):
+			return null
+		code = source.trim_prefix("class_name FaunaEcology\n").replace(PURE_GUARD, "var can_prune := true")
 	var script := GDScript.new()
 	script.source_code = code
 	if script.reload() != OK:
@@ -232,7 +237,7 @@ func _edge_projection(lane: Dictionary) -> Dictionary:
 		"owner_live": owner.serialize(), "east_live": neighbour.serialize()}
 
 
-func _test_edge(reference: Object) -> void:
+func _test_edge(reference: Object, candidate: Object, require_difference := false) -> void:
 	var a := _edge_inputs()
 	var b := _edge_inputs()
 	var old_state: FoodState = a.state
@@ -240,24 +245,28 @@ func _test_edge(reference: Object) -> void:
 	var old_ctx := {"plant_at_at_time": old_state.at}
 	var new_ctx := {"plant_at_at_time": new_state.at}
 	var first_a: Dictionary = reference.call("_find_food", a.owner, a.origin, Animals.HERBIVORE, old_ctx, 10.0)
-	var first_b: Dictionary = Fauna._find_food(b.owner, b.origin, Animals.HERBIVORE, new_ctx, 10.0)
+	var first_b: Dictionary = candidate.call("_find_food", b.owner, b.origin, Animals.HERBIVORE, new_ctx, 10.0)
 	var after_a := _edge_projection(a)
 	var after_b := _edge_projection(b)
 	var setup := bool(a.recorded) and bool(b.recorded) and int(after_a.owner_cursor) == 2 \
 		and int(after_a.east_cursor) == 2 and is_equal_approx(float(after_a.east_biomass), 3.5)
-	var same_first := first_a == first_b and first_a.get("world") == a.origin
+	var same_first: bool = first_a == first_b and first_a.get("world") == a.origin
 	var same_pending := after_a == after_b
 	# Advance real fauna through its first and second chronological slices;
 	# then check both shadow projections, all journals, clock and real result.
 	var old_result: Dictionary = reference.call("advance", a.owner, 20.0, Coords.SEED, old_ctx, 2)
-	var new_result: Dictionary = Fauna.advance(b.owner, 20.0, Coords.SEED, new_ctx, 2)
-	var same_next := old_result == new_result and int(old_result.slices) == 2 \
+	var new_result: Dictionary = candidate.call("advance", b.owner, 20.0, Coords.SEED, new_ctx, 2)
+	var same_next: bool = old_result == new_result and int(old_result.slices) == 2 \
 		and _edge_projection(a) == _edge_projection(b)
 	var old_cell := old_state.at(Coords.chunk_to_world_origin(a.east) + Vector2i(0, 16), 20.0)
 	var new_cell := new_state.at(Coords.chunk_to_world_origin(b.east) + Vector2i(0, 16), 20.0)
-	var visible_same := old_cell == new_cell and float(old_cell.get("biomass", 4.0)) < 4.0
-	print("UF_FAUNA_FOOD_EDGE setup=%d choice=%d pending=%d next=%d visible=%d" %
-		[int(setup), int(same_first), int(same_pending), int(same_next), int(visible_same)])
+	var visible_same: bool = old_cell == new_cell and float(old_cell.get("biomass", 4.0)) < 4.0
+	print("UF_FAUNA_FOOD_EDGE lane=%s setup=%d choice=%d pending=%d next=%d visible=%d" %
+		["unsafe" if require_difference else "guarded", int(setup), int(same_first), int(same_pending), int(same_next), int(visible_same)])
+	if require_difference:
+		_check(setup and same_first and not same_pending and int(after_b.east_cursor) == 0,
+			"blind pruning selects the same food but misses both pending east-chunk events")
+		return
 	_check(setup and same_first and same_pending and same_next and visible_same,
 		"two replay chunks apply both pending journals during the first scan and agree in the next real slice")
 
@@ -274,15 +283,17 @@ func _test_direct(reference: Object) -> void:
 
 func _run() -> void:
 	var reference := _reference()
-	if reference == null:
+	var unsafe := _reference(true)
+	if reference == null or unsafe == null:
 		quit(2)
 		return
 	_test_targets(reference)
-	_test_edge(reference)
+	_test_edge(reference, Fauna.new())
+	_test_edge(reference, unsafe, true)
 	_test_direct(reference)
 	var depleted := _historical(reference, 1.0, "near_empty", false)
 	var plentiful := _historical(reference, 4.0, "plentiful", true)
 	var reads := depleted + plentiful
 	print("UF_FAUNA_FOOD_READS reference=%d candidate=%d" % [reads.x, reads.y])
 	print("UF_FAUNA_FOOD_PARITY passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 8 else 1)
+	quit(0 if passed == total and total == 9 else 1)
