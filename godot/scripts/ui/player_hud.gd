@@ -678,7 +678,7 @@ func _refresh_time_controls() -> void:
 		var button_speed: float = float(button.get_meta("simulation_speed", 1.0))
 		button.disabled = restore_pending
 		button.button_pressed = is_equal_approx(speed, button_speed)
-		button.tooltip_text = tr("Simulation speed")
+		button.tooltip_text = tr("Speed takes effect when time resumes") if paused else tr("Simulation speed")
 
 
 func time_control_button_rect(which: String) -> Rect2:
