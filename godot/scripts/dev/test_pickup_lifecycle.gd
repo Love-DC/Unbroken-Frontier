@@ -214,8 +214,11 @@ func run() -> void:
 	await reselect(a)
 	await context_at(tree)
 	var actionable := menu_action("chop_tree")
-	if not check(actionable != null and actionable.text == "Chop this tree",
-			"right click actually offers Chop this tree; notes=" + str(hud.call("context_menu_notes"))):
+	var colony: Object = game.call("colony_object")
+	var member: Dictionary = colony.call("population_member", a_id)
+	var expected_chop := tr("Assign %s to chop this tree") % str(member.get("name", a_id))
+	if not check(actionable != null and actionable.text == expected_chop,
+			"right click names the selected resident in the chop action; notes=" + str(hud.call("context_menu_notes"))):
 		finish()
 		return
 	await click(actionable.get_global_rect().get_center())
