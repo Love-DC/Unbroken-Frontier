@@ -337,9 +337,13 @@ func preview() -> Dictionary:
 	if _dragging:
 		var targets: Array = drag_cells()
 		var allowed: Array = []
-		for tile in targets:
-			if bool(_colony.call("can_place", _type_id, tile).get("ok", false)):
-				allowed.append(tile)
+		if _type_id == BuildingTypesScript.TYPE_WOOD_WALL and targets.size() > 1 \
+				and _colony.has_method("preview_buildable_wall_tiles"):
+			allowed = _colony.call("preview_buildable_wall_tiles", targets)
+		else:
+			for tile in targets:
+				if bool(_colony.call("can_place", _type_id, tile).get("ok", false)):
+					allowed.append(tile)
 		result["cells"] = targets
 		result["allowed_cells"] = allowed
 		result["dragging"] = true

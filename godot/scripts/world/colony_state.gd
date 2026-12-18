@@ -501,6 +501,34 @@ func _completed_furniture_allows_floor(record: Dictionary) -> bool:
 ## validity without touching state. With a site provider attached this is also
 ## the single rule used by the click path: preview and commit both land here.
 func can_place(type_id: String, origin: Vector2i) -> Dictionary:
+	return _can_place_with_entries(type_id, origin, null)
+
+
+## Read-only, one synchronous wall preview. Each cell still passes every
+## placement rule. The real commit always calls the ordinary fresh can_place.
+func preview_buildable_wall_tiles(tiles: Array) -> Array:
+	var accepted: Array = []
+	if tiles.is_empty():
+		return accepted
+	var external_entries: Dictionary = {}
+	for previous in _buildings.values():
+		var entry: Variant = _external_placement_entry(previous as Dictionary)
+		if entry != null:
+			external_entries[entry] = true
+	for tile: Vector2i in tiles:
+		if bool(_can_place_with_entries(BuildingTypesScript.TYPE_WOOD_WALL, tile, external_entries).get("ok", false)):
+			accepted.append(tile)
+	return accepted
+
+
+func _external_placement_entry(previous: Dictionary) -> Variant:
+	var type_id := str(previous.get("type", ""))
+	var origin := Vector2i(int(previous.get("x", 0)), int(previous.get("y", 0)))
+	var entry: Vector2i = BuildingTypesScript.interact_tile(type_id, origin)
+	return null if BuildingTypesScript.footprint_cells(type_id, origin).has(entry) else entry
+
+
+func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries: Variant) -> Dictionary:
 	if BuildingTypesScript.is_reserved(type_id):
 		return {"ok": false, "error": tr("building type '%s' is reserved for a later MVP-02C stage") % type_id}
 	if not BuildingTypesScript.is_placeable(type_id):
@@ -537,13 +565,25 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 	# Blocking construction must not cover the outside tile another building
 	# uses to work, even if that building is still a blueprint.
 	if BuildingTypesScript.blocks_movement(type_id):
-		for value in _buildings.values():
-			var previous: Dictionary = value
-			var previous_type := str(previous.get("type", ""))
-			var previous_origin := Vector2i(int(previous.get("x", 0)), int(previous.get("y", 0)))
-			var previous_entry: Vector2i = BuildingTypesScript.interact_tile(previous_type, previous_origin)
-			if cells.has(previous_entry) and not BuildingTypesScript.footprint_cells(previous_type, previous_origin).has(previous_entry):
-				return {"ok": false, "error": tr("Would block another building's interaction tile (%d,%d)") % [previous_entry.x, previous_entry.y]}
+		var blocked_entry: Variant = null
+		if external_entries is Dictionary:
+			# Only the 1×1 wall batch supplies this local index.
+			for tile: Vector2i in cells:
+				if (external_entries as Dictionary).has(tile):
+					blocked_entry = tile
+					break
+		else:
+			for value in _buildings.values():
+				var previous: Dictionary = value
+				var previous_type := str(previous.get("type", ""))
+				var previous_origin := Vector2i(int(previous.get("x", 0)), int(previous.get("y", 0)))
+				var previous_entry: Vector2i = BuildingTypesScript.interact_tile(previous_type, previous_origin)
+				if cells.has(previous_entry) and not BuildingTypesScript.footprint_cells(previous_type, previous_origin).has(previous_entry):
+					blocked_entry = previous_entry
+					break
+		if blocked_entry != null:
+			var tile: Vector2i = blocked_entry
+			return {"ok": false, "error": tr("Would block another building's interaction tile (%d,%d)") % [tile.x, tile.y]}
 	if _placement_provider == null:
 		return {"ok": true, "error": ""}
 	# SDD-03 §4.2: terrain rules apply to every footprint cell, not just the
