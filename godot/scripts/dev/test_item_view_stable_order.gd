@@ -47,8 +47,9 @@ func run() -> void:
 	source.rows = [ore, first, extra, middle, last, hidden]
 	var regular: Array = view.call("_visible_stacks")
 	var exact := [row(a, "wood.log", 5), middle, last]
-	source.rows = [last, first, hidden, middle, ore, extra]
+	source.rows = [last, middle, hidden, first, ore, extra]
+	var original := source.rows.duplicate(true)
 	var injected: Array = view.call("_visible_stacks")
-	var valid := regular == exact and injected == exact and source.seen_limit == 2048
+	var valid := regular == exact and injected == exact and source.rows == original and first.count == 2 and source.seen_limit == 2048
 	print("UF_ITEM_VIEW_ORDER stable=%d injected=%d groups=%d cap=%d" % [int(regular == exact), int(injected == exact), regular.size(), source.seen_limit])
 	quit(0 if valid else 1)
