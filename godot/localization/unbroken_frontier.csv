@@ -746,3 +746,4 @@ Demolish completed building (no materials returned),Demolish completed building 
 Cancel blueprint (no delivered materials),Cancel blueprint (no delivered materials),取消蓝图（未交料）,取消藍圖（未交料）,Annuler le plan (aucun matériau livré)
 Cancel blueprint (return delivered materials),Cancel blueprint (return delivered materials),取消蓝图（退回已交料）,取消藍圖（退回已交料）,Annuler le plan (restituer les matériaux livrés)
 Cancel blueprint (return %d × %s),Cancel blueprint (return %d × %s),取消蓝图（退回 %d × %s）,取消藍圖（退回 %d × %s）,Annuler le plan (restituer %d × %s)
+Stop this resident and hold here,Stop this resident and hold here,让此居民就地坚守,讓此居民就地堅守,Arrêter ce colon et tenir ici
