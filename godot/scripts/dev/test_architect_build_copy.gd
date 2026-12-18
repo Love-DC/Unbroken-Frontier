@@ -106,6 +106,7 @@ func run() -> void:
 		await click_named("PauseButton")
 	await click_named("BuildButton")
 	await frames(12)
+	print("UF_BUILD_COPY_STEP stage=opening")
 	var wall := visible_button("Building_wood_wall")
 	if wall == null:
 		finish()
@@ -114,6 +115,7 @@ func run() -> void:
 	var colony: Object = game.call("colony_object")
 	var actor: Node = game.get_node("Colonists").get_child(0)
 	var origin: Vector2i = actor.call("world_tile")
+	print("UF_BUILD_COPY_STEP stage=source_site")
 	var source := await choose_copy_site(colony, origin)
 	if source.x == 32767:
 		finish()
@@ -125,6 +127,7 @@ func run() -> void:
 			"actual Architect pointer places one original wall"):
 		finish()
 		return
+	print("UF_BUILD_COPY_STEP stage=original_placed")
 	await key_escape()
 	if (game.call("architect_status") as Dictionary).get("active", false):
 		await key_escape()
@@ -138,23 +141,27 @@ func run() -> void:
 	if not check(row >= 0, "right-click visible existing wall offers build a copy"):
 		finish()
 		return
+	print("UF_BUILD_COPY_STEP stage=copy_offered")
 	await click((hud.call("context_menu_row_rect", row) as Rect2).get_center())
 	var status: Dictionary = game.call("architect_status")
 	if not check(status.get("state") == "placing" and status.get("type_id") == "wood_wall"
 			and game.call("building_ids") == [original_id], "copy creates only ordinary placement preview"):
 		finish()
 		return
+	print("UF_BUILD_COPY_STEP stage=ghost_open")
 	await click(await copy_point(source))
 	if not check(game.call("building_ids") == [original_id]
 			and (game.call("architect_status") as Dictionary).get("state") == "placing",
 			"invalid occupied destination leaves original and preview unchanged"):
 		finish()
 		return
+	print("UF_BUILD_COPY_STEP stage=invalid_refused")
 	var dest := await choose_copy_site(colony, origin)
 	if dest.x == 32767:
 		finish()
 		return
 	await click(await copy_point(dest))
+	print("UF_BUILD_COPY_STEP stage=destination_clicked")
 	var next: Dictionary = game.call("building_at", dest)
 	check(next.get("type") == "wood_wall" and str(next.get("id", "")) != original_id
 		and game.call("building_ids").size() == 2 and (game.call("building_at", source) as Dictionary).get("id") == original_id,
