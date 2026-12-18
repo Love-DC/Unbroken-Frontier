@@ -271,6 +271,33 @@ func set_pantry_meals_only(id: String, enabled: bool) -> bool:
 	return true
 
 
+## Changes incoming wood orders only. Historical stock and ledger rollback remain valid.
+func wood_intake_mode(id: String) -> String:
+	return str((_buildings.get(id, {}) as Dictionary).get("wood_intake_mode", "both"))
+
+
+func set_wood_intake_mode(id: String, mode: String) -> bool:
+	if not is_complete(id) or mode not in ["both", "logs", "planks"]:
+		return false
+	var record: Dictionary = _buildings[id]
+	if str(record.get("type", "")) not in [BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE]:
+		return false
+	if wood_intake_mode(id) == mode:
+		return true
+	if mode == "both":
+		record.erase("wood_intake_mode")
+	else:
+		record["wood_intake_mode"] = mode
+	modified = true
+	return true
+
+
+func wood_intake_allows(id: String, item: String) -> bool:
+	var mode := wood_intake_mode(id)
+	return mode == "both" or (mode == "logs" and item == ItemTypesScript.ID_WOOD_LOG) \
+		or (mode == "planks" and item == ItemTypesScript.ID_WOOD_PLANK)
+
+
 func building_at_tile(tile: Vector2i) -> Dictionary:
 	var id: String = str(_occupied.get(tile, ""))
 	if id == "":
@@ -1868,6 +1895,8 @@ func serialize() -> Dictionary:
 			saved_record["power_disabled"] = true
 		if bool(record.get("pantry_meals_only", false)):
 			saved_record["pantry_meals_only"] = true
+		if record.has("wood_intake_mode"):
+			saved_record["wood_intake_mode"] = record["wood_intake_mode"]
 		if bool(record.get("meal_reserve", false)):
 			saved_record["meal_reserve"] = true
 		building_list.append(saved_record)
@@ -2125,6 +2154,13 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid pantry intake mode" % building_id)
 			if record["pantry_meals_only"]:
 				decoded[building_id]["pantry_meals_only"] = true
+		if record.has("wood_intake_mode"):
+			var intake: Variant = record["wood_intake_mode"]
+			if typeof(intake) != TYPE_STRING or intake not in ["both", "logs", "planks"] or record_state != STATE_COMPLETE \
+					or type_id not in [BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE]:
+				return _reject("building '%s' has an invalid wood intake mode" % building_id)
+			if intake != "both":
+				decoded[building_id]["wood_intake_mode"] = intake
 		if record.has("meal_reserve"):
 			if typeof(record["meal_reserve"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
 					or type_id != BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
