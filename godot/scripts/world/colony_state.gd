@@ -111,6 +111,7 @@ var modified: bool = false
 var last_error: String = ""
 
 var _buildings: Dictionary = {}
+var _preferred_construction_site: String = ""
 ## Vector2i tile -> building id. Runtime only, updated by footprint deltas.
 var _occupied: Dictionary = {}
 var _floors: Dictionary = {}
@@ -169,6 +170,7 @@ func _clear() -> void:
 	next_building_id = 1
 	next_cargo_id = 1
 	_buildings = {}
+	_preferred_construction_site = ""
 	_occupied = {}
 	_floors = {}
 	_roofs = {}
@@ -296,6 +298,20 @@ func wood_intake_allows(id: String, item: String) -> bool:
 	var mode := wood_intake_mode(id)
 	return mode == "both" or (mode == "logs" and item == ItemTypesScript.ID_WOOD_LOG) \
 		or (mode == "planks" and item == ItemTypesScript.ID_WOOD_PLANK)
+
+
+## One saved preference for future automatic construction, not a work claim.
+func preferred_construction_site() -> String:
+	return _preferred_construction_site
+
+
+func set_preferred_construction_site(id: String) -> bool:
+	if not id.is_empty() and (building_state(id) != STATE_BLUEPRINT or not is_supplied(id)):
+		return false
+	if id != _preferred_construction_site:
+		_preferred_construction_site = id
+		modified = true
+	return true
 
 
 func building_at_tile(tile: Vector2i) -> Dictionary:
@@ -787,6 +803,8 @@ func advance_construction(building_id: String, seconds: float) -> Dictionary:
 		return {"ok": true, "completed": false, "progress": progress, "error": ""}
 	record["progress"] = required
 	record["state"] = STATE_COMPLETE
+	if _preferred_construction_site == building_id:
+		_preferred_construction_site = ""
 	modified = true
 	building_changed.emit(building_id, Vector2i(record.x, record.y))
 	return {"ok": true, "completed": true, "progress": required, "error": ""}
@@ -836,6 +854,8 @@ func remove_building(building_id: String, destroyed: bool = false) -> bool:
 	# the remaining progress describes a building that no longer exists.
 	_production.erase(building_id)
 	_threats.forget_structure(building_id)
+	if _preferred_construction_site == building_id:
+		_preferred_construction_site = ""
 	modified = true
 	_set_footprint(building_id, false)
 	return true
@@ -1924,7 +1944,7 @@ func serialize() -> Dictionary:
 			"item_type_id": str(record.get("item_type_id", "")),
 			"count": int(record.get("count", 0)),
 		})
-	return {
+	var payload := {
 		"schema_version": SCHEMA_VERSION,
 		"population": _population.serialize(),
 		"next_building_id": next_building_id,
@@ -1965,6 +1985,9 @@ func serialize() -> Dictionary:
 			"entries": production_report_as_array(),
 		},
 	}
+	if not _preferred_construction_site.is_empty():
+		payload["preferred_construction_site"] = _preferred_construction_site
+	return payload
 
 
 ## Stable [[holder, value], ...] form: JSON objects do not guarantee key order,
@@ -2642,6 +2665,11 @@ func deserialize(data: Variant) -> bool:
 	next_building_id = next_id
 	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
+	_preferred_construction_site = ""
+	var preferred: Variant = payload.get("preferred_construction_site", "")
+	# A stale or malformed optional preference never invalidates the colony.
+	if preferred is String:
+		set_preferred_construction_site(preferred)
 	_occupied = decoded_occupancy
 	_floors = decoded_floors
 	_roofs = decoded_roofs
