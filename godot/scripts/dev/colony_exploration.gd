@@ -6360,6 +6360,24 @@ func _can_reach_pickup(tile: Vector2i) -> bool:
 	return bool(plan.get("ok", false))
 
 
+## Read-only preview of the colony's next technology. Building rewards come
+## from the same registry that gates Architect placement.
+func _bench_next_research_note() -> String:
+	if colony == null:
+		return ""
+	var available: Array = colony.call("available_research")
+	if available.is_empty():
+		return ""
+	var tech := str(available[0])
+	var percent := clampi(floori(float(colony.call("research_fraction", tech)) * 100.0), 0, 99)
+	var names := PackedStringArray()
+	for type_id in BuildingTypesScript.types_unlocked_by(tech):
+		names.append(PlayerTextScript.building_name(str(type_id)))
+	if names.is_empty():
+		return tr("Next research: %s (%d%%)") % [PlayerTextScript.tech_name(tech), percent]
+	return tr("Next research: %s (%d%%). Unlocks: %s") % [PlayerTextScript.tech_name(tech), percent, ", ".join(names)]
+
+
 func _offered_context_research(building_id: String) -> Dictionary:
 	var id := selected_colonist_id()
 	if _selected == null or id.is_empty() or selected_colonist_ids().size() != 1:
@@ -6759,6 +6777,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			elif not off:
 				notes.append("no colonist selected")
 		if building_id != "" and str(building.get("type", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH:
+			if is_building_complete(building_id):
+				var next_research := _bench_next_research_note()
+				if not next_research.is_empty():
+					notes.append(next_research)
 			var cancel := _cancel_named_research_offer(building_id)
 			if not cancel.is_empty():
 				actions.append({"id": "cancel_named_research", "label": tr("Cancel this research order"), "order": cancel})
