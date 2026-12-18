@@ -843,6 +843,11 @@ static func inspection_lines(target: Dictionary) -> String:
 						if bool(production.get("complete", false)) and bool(production.get("enabled", false)) and int(production.get("remaining", -1)) == 0:
 							production_state = _t("Continuous order · %s") % production_state
 						lines.append(_t("Production: %s") % production_state)
+					var progress := float(production.get("progress", 0.0))
+					var seconds := float(production.get("seconds", 0.0))
+					if personal_cook.is_empty() and bool(production.get("complete", false)) \
+							and not bool(production.get("enabled", false)) and progress > 0.0 and seconds > 0.0:
+						lines.append(_t("Work kept for next output: %.1f / %.1f s") % [progress, seconds])
 					var stocked: int = int(production.get("input_stored", 0))
 					var required: int = int(production.get("input_count", 0))
 					var material: String = str(production.get("input_item", ""))
