@@ -51,6 +51,45 @@ func _ready() -> void:
 	add_child(_panel)
 	_panel.applied.connect(func(enabled: Dictionary) -> void: _enabled = enabled.duplicate())
 	_panel.closed.connect(_restore_menu)
+	if OS.has_environment("UF_DATA_PACK") or "--uf-menu-probe" in OS.get_cmdline_user_args():
+		_check_distribution.call_deferred()
+
+
+func _check_distribution() -> void:
+	var rules := preload("res://scripts/rules/official_mods.gd")
+	var probe := "--uf-menu-probe" in OS.get_cmdline_user_args()
+	var selection: Variant = {}
+	if OS.has_environment("UF_DATA_PACK"):
+		var folder := rules.Catalog._folder()
+		selection = null
+		if folder != null and not folder.is_link("profile.json"):
+			var path := folder.get_current_dir().path_join("profile.json")
+			selection = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var plan := rules.resolve(selection) if selection is Dictionary else {"ok": false, "error": "Invalid MOD profile"}
+	if plan.ok:
+		_enabled = plan.enabled
+		if OS.has_environment("UF_DATA_PACK"):
+			_mods.text += " (%d)" % plan.order.size()
+			_mods.tooltip_text = "\n".join(plan.order)
+	if not probe:
+		if not plan.ok:
+			push_error(plan.error)
+		return
+	# The launcher starts this process with disposable APPDATA. Never accept
+	# an output path or code from a manifest.
+	var nonce := OS.get_environment("UF_PROBE_NONCE")
+	if nonce.length() != 32 or not nonce.is_valid_hex_number(false) \
+			or not _mods.is_visible_in_tree() or not _colonies.is_visible_in_tree():
+		get_tree().quit(2)
+		return
+	var report := FileAccess.open("user://uf-menu-check.json", FileAccess.WRITE)
+	if report == null:
+		get_tree().quit(2)
+		return
+	report.store_string(JSON.stringify({"nonce": nonce, "ok": plan.ok,
+			"order": plan.get("order", []), "error": plan.get("error", "")}))
+	report.close()
+	get_tree().quit(0 if plan.ok else 1)
 
 
 func _notification(what: int) -> void:
