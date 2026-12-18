@@ -5360,11 +5360,17 @@ func _walk_waypoint_ground_ok(tile: Vector2i) -> bool:
 
 
 func _walk_waypoint_actor_ok(actor: Object, id: String) -> bool:
-	return is_instance_valid(actor) and colony != null and bool(colony.call("is_alive", id)) \
-		and not bool(actor.get("incapacitated")) and not bool(actor.get("is_resting")) \
-		and not bool(actor.get("has_work_target")) and not _combat_orders.has(id) \
-		and not bool(colony.call("should_seek_food", id)) and not bool(colony.call("should_rest", id)) \
-		and (not bool(actor.get("has_move_target")) or str(actor.get("work_source")) == "manual")
+	if not is_instance_valid(actor) or colony == null or not bool(colony.call("is_alive", id)) \
+			or bool(actor.get("incapacitated")) or bool(actor.get("is_resting")) or _combat_orders.has(id) \
+			or bool(colony.call("should_seek_food", id)) or bool(colony.call("should_rest", id)):
+		return false
+	# Shift may queue behind an actual personal order, but it never owns that
+	# work or grants permission to interrupt it. Automatic work is unchanged.
+	if bool(actor.get("has_work_target")):
+		var claim := str(_manual_claims.get(id, ""))
+		return scheduler != null and str(actor.get("work_source")) == "manual" \
+			and not claim.is_empty() and str(scheduler.call("owner_of", claim)) == id
+	return not bool(actor.get("has_move_target")) or str(actor.get("work_source")) == "manual"
 
 
 func _enqueue_walk_waypoint(tile: Vector2i) -> void:
@@ -5380,8 +5386,8 @@ func _enqueue_walk_waypoint(tile: Vector2i) -> void:
 	var pending: Array = _walk_waypoints.get(id, [])
 	if not pending.is_empty() and pending.back() == tile:
 		return
-	if pending.is_empty() and (actor.get("path_goal_tile") == tile if bool(actor.get("has_move_target"))
-			else actor.call("world_tile") == tile):
+	if pending.is_empty() and not bool(actor.get("has_work_target")) \
+			and (actor.get("path_goal_tile") == tile if bool(actor.get("has_move_target")) else actor.call("world_tile") == tile):
 		return
 	if pending.size() >= MAX_PENDING_WALK_WAYPOINTS:
 		show_toast(tr("Movement queue is full"))
@@ -5454,7 +5460,7 @@ func _advance_walk_waypoints() -> void:
 		if not _walk_waypoint_actor_ok(actor, id):
 			_clear_walk_waypoints(id, false)
 			continue
-		if bool(actor.get("has_move_target")):
+		if bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")):
 			continue
 		_walk_waypoint_turn = index + 1
 		var pending: Array = _walk_waypoints[id]
@@ -7031,6 +7037,8 @@ func _fail_work_target(colonist: Object, reason: String, charge: bool = true) ->
 	# with the world instead of repeating the same doomed assignment.
 	if fog != null:
 		fog.call("refresh_visible")
+	if str(colonist.get("work_source")) == "manual" and bool(colonist.get("has_work_target")):
+		_clear_walk_waypoints(str(colonist.get("stable_id")), false)
 	colonist.call("cancel_work")
 	if key != "":
 		_release_auto(colonist, reason)
