@@ -5084,6 +5084,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					show_toast(PlayerTextScript.feedback(str(ordered.get("error", ""))))
 		elif kb.is_action_pressed("focus_selected_colonist"):
 			focus_selected()
+		elif kb.is_action_pressed("select_next_visible_colonist", false, true):
+			_select_next_visible_colonist()
+			get_viewport().set_input_as_handled()
 		elif kb.is_action_pressed("toggle_selected_hauling"):
 			_toggle_selected_hauling()
 		elif kb.is_action_pressed("toggle_selected_construction"):
@@ -7676,6 +7679,23 @@ func select_colonist(index: int) -> void:
 	var id := str(_colonists[index].get("stable_id"))
 	_set_world_selection([id], id)
 	_record_player_action("select")
+
+
+func _select_next_visible_colonist() -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	if not _waypoint_escape_allowed() or focus is LineEdit or focus is TextEdit \
+			or (is_instance_valid(_berry_overlay) and _berry_overlay.active):
+		return
+	var view := get_viewport().get_visible_rect()
+	var canvas := get_viewport().get_canvas_transform()
+	var start := _colonists.find(_selected)
+	for offset in range(1, _colonists.size() + 1):
+		var index := (start + offset) % _colonists.size()
+		var actor: Node2D = _colonists[index]
+		if _can_world_select(actor) and view.has_point(canvas * actor.global_position) \
+				and tile_state(actor.call("world_tile")) == ExplorationScript.VISIBLE:
+			select_colonist(index)
+			return
 
 
 func _set_world_selection(ids: Array[String], primary_id: String) -> void:
