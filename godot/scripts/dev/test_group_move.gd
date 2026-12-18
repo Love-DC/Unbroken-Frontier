@@ -127,8 +127,30 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		var already_here: Dictionary = _controller.call("command_formation_move", group, center)
 		_check("actors already occupying formation cells are not moved or counted",
 			(already_here["destinations"] as Dictionary).is_empty() and int(already_here["requested"]) == 2
+			and int(already_here.get("already_in_position", 0)) == 2
 			and not a.get("has_move_target") and not b.get("has_move_target"),
 			str(already_here))
+		var feedback_tile := Vector2i(32767, 32767)
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				var candidate := center + Vector2i(dx, dy)
+				var distance_a := (candidate - a_goal).abs()
+				var distance_b := (candidate - b_goal).abs()
+				if candidate in [a_goal, b_goal] or distance_a.x + distance_a.y > 2 or distance_b.x + distance_b.y > 2:
+					continue
+				var option: Dictionary = _controller.call("context_actions_at_screen", screen_at(candidate))
+				var target: Dictionary = option.get("target", {})
+				if target.get("kind") == "tile" and target.get("visible") and target.get("walkable") \
+						and (option.get("actions", []) as Array).is_empty():
+					feedback_tile = candidate
+					break
+			if feedback_tile.x != 32767:
+				break
+		if feedback_tile.x != 32767:
+			await click_at(screen_at(feedback_tile))
+		_check("real repeat right-click confirms the group is already in position",
+			feedback_tile.x != 32767 and _controller.call("toast_text") == tr("Selected colonists are already in position")
+			and not a.get("has_move_target") and not b.get("has_move_target"))
 		var storage := _place_finished("wood_storage", [Vector2i(3, 4), Vector2i(5, 4), Vector2i(3, 5)])
 		var pile := Vector2i(4, 4)
 		var seed: Dictionary = _controller.call("debug_add_ground_items", pile, "wood.log", 1)
