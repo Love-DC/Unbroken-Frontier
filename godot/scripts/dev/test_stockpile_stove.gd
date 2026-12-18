@@ -29,7 +29,7 @@ func ck(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_STOVE passed=%d total=%d" % [passed, total])
-	quit(0 if total == (16 if "--selected-meal-lifecycle" in OS.get_cmdline_user_args() else (9 if "--selected-meal-preflight" in OS.get_cmdline_user_args() else (7 if blocked_source_probe else (13 if prior_cargo else 11)))) and passed == total else 1)
+	quit(0 if total == (17 if "--selected-meal-lifecycle" in OS.get_cmdline_user_args() else (9 if "--selected-meal-preflight" in OS.get_cmdline_user_args() else (7 if blocked_source_probe else (13 if prior_cargo else 11)))) and passed == total else 1)
 
 
 func wait_frames(n: int) -> void:
@@ -517,9 +517,11 @@ func _test_selected_meal_lifecycle(colony: Object, target: String, pantry: Strin
 	var start: bool = game.call("_begin_selected_meal_trip", target, selected)
 	ck(start and not bool(game.call("_begin_selected_meal_trip", target, other))
 		and not bool((game.call("command_set_production", target, true, 1) as Dictionary).get("ok", false))
+		and not bool((game.call("_command_set_meal_reserve", target) as Dictionary).get("ok", false))
+		and not bool(colony.call("meal_reserve", target))
 		and scheduler.call("owner_of", "produce:" + target) == selected
 		and colony.call("production_report_as_array") == ledger,
-		"only chosen worker holds the stove; overlapping manual and shared work are refused")
+		"only chosen worker holds the stove; both shared bill and reserve are refused")
 	if not start:
 		return
 	var fetched := await _wait_selected_meal_condition(func() -> bool:
@@ -564,3 +566,6 @@ func _test_selected_meal_lifecycle(colony: Object, target: String, pantry: Strin
 			or int(restored.call("storage_total", pantry, Food.FOOD_ITEM_ID)) != 1, 95)
 	ck(not transferred and (restored.call("cargo_of", other) as Dictionary).is_empty(),
 		"even with eligible workers, reload cannot transfer the order or consume another ingredient")
+	var reserve: Dictionary = game.call("_command_set_meal_reserve", target)
+	ck(bool(reserve.get("ok", false)) and bool(restored.call("meal_reserve", target)),
+		"ordinary reserve remains available when no named worker owns the stove")

@@ -6545,12 +6545,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
 		"production_reserve_two":
-			var id := str(chosen.get("building_id", ""))
-			ok = bool(colony.call("set_meal_reserve", id))
-			if ok:
-				_failed_targets.erase("produce:%s" % id)
-			else:
-				error = "The stove cannot use reserve cooking"
+			var result := _command_set_meal_reserve(str(chosen.get("building_id", "")))
+			ok = bool(result.get("ok", false))
+			error = str(result.get("error", ""))
 		"production_1", "production_4", "production_continuous":
 			var result := command_set_production(str(chosen.building_id), true, int(chosen.limit))
 			ok = bool(result.get("ok", false))
@@ -9289,6 +9286,15 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 ## the existing drop / store paths can still place it. Switching it back on
 ## forgives the failures charged to the old order, otherwise a bench that was
 ## paused after two unreachable attempts could never be revived by the player.
+func _command_set_meal_reserve(building_id: String) -> Dictionary:
+	if not _selected_meal_at(building_id).is_empty():
+		return {"ok": false, "error": "selected resident is already cooking here"}
+	if colony == null or not bool(colony.call("set_meal_reserve", building_id)):
+		return {"ok": false, "error": "The stove cannot use reserve cooking"}
+	_failed_targets.erase("produce:%s" % building_id)
+	return {"ok": true, "error": ""}
+
+
 func command_set_production(building_id: String, enabled: bool, limit: int = -1) -> Dictionary:
 	if colony == null:
 		return {"ok": false, "error": "colony state unavailable"}
