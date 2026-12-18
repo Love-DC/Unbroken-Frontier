@@ -430,6 +430,12 @@ func building_interact_tile(building_id: String) -> Vector2i:
 	return BuildingTypesScript.interact_tile(str(record.get("type", "")), building_origin(building_id))
 
 
+## Existing completed furniture may stay in place while its tile is floored.
+func _completed_furniture_allows_floor(record: Dictionary) -> bool:
+	return str(record.get("state", "")) == STATE_COMPLETE and str(record.get("type", "")) in [
+		BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]
+
+
 ## Placement gate. Kept separate from place_building() so a UI can preview
 ## validity without touching state. With a site provider attached this is also
 ## the single rule used by the click path: preview and commit both land here.
@@ -464,7 +470,8 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		var floor_id: String = str(_floors.get(tile, ""))
 		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR or not is_complete(floor_id)):
 			return {"ok": false, "error": tr("Tile already has a floor or unfinished floor")}
-		if occupied_by != "":
+		if occupied_by != "" and not (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR \
+				and _completed_furniture_allows_floor(get_building(occupied_by))):
 			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
 	# Blocking construction must not cover the outside tile another building
 	# uses to work, even if that building is still a blueprint.
@@ -2176,7 +2183,8 @@ func deserialize(data: Variant) -> bool:
 		max_seen_id = maxi(max_seen_id, number)
 
 	for key in decoded_floors.keys():
-		if decoded_occupancy.has(key) and str(decoded[decoded_floors[key]].get("state", "")) != STATE_COMPLETE:
+		if decoded_occupancy.has(key) and str(decoded[decoded_floors[key]].get("state", "")) != STATE_COMPLETE \
+				and not _completed_furniture_allows_floor(decoded[decoded_occupancy[key]]):
 			return _reject("unfinished floor overlaps a building at " + str(key))
 
 	# A counter that is not ahead of the ids already in use would hand out a
