@@ -68,7 +68,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		var panel: PanelContainer = hud.get_node("InspectPanel")
 		var button: Button = panel.find_child("CookOneMeal", true, false) as Button
 		var idle_target: Dictionary = _controller.call("inspect_target")
-		var visible_idle := idle_target.get("id") == stove and button != null and button.is_visible_in_tree() \
+		var visible_idle: bool = str(idle_target.get("id", "")) == stove and button != null and button.is_visible_in_tree() \
 			and get_viewport().get_visible_rect().size == Vector2(900, 600)
 		if not visible_idle:
 			return
@@ -82,7 +82,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 			transient[named] = {"key": reservation, "selected_meal": true}
 		hud.call("refresh_now")
 		var active_text := str(hud.call("inspect_text"))
-		var active := claimed and not button.is_visible_in_tree() \
+		var active: bool = claimed and not button.is_visible_in_tree() \
 			and active_text.contains(tr("%s has a personal cooking order here") % named) \
 			and not active_text.contains(tr("Right click to change the production order"))
 		if claimed:
