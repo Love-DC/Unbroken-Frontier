@@ -2080,12 +2080,9 @@ func _fauna_live_plant_projection_is_current(data: Object, idx: int,
 	if data == null or not is_finite(at_time) or at_time < 0.0 \
 			or idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return false
-	if data.has_method("has_unapplied_plant_history_events") \
-			and bool(data.call("has_unapplied_plant_history_events")):
-		return false
-	if data.has_method("has_applied_plant_history_event_after") \
-			and bool(data.call("has_applied_plant_history_event_after", at_time)):
-		return false
+	# Scalar rejection cannot certify a live cell, but can make the read-only
+	# pending/archive queries unnecessary. Historical cell_at still runs in
+	# the caller for every rejected live projection, in the same scan order.
 	var expected_cursor: float = floor(
 		at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 	var live_cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
@@ -2094,7 +2091,15 @@ func _fauna_live_plant_projection_is_current(data: Object, idx: int,
 			or float(data.plant_updated[idx]) > at_time + 0.0001:
 		return false
 	var checkpoint: float = float(data.get("plant_history_checkpoint_time"))
-	return checkpoint < 0.0 or at_time + 0.0001 >= checkpoint
+	if not (checkpoint < 0.0 or at_time + 0.0001 >= checkpoint):
+		return false
+	if data.has_method("has_unapplied_plant_history_events") \
+			and bool(data.call("has_unapplied_plant_history_events")):
+		return false
+	if data.has_method("has_applied_plant_history_event_after") \
+			and bool(data.call("has_applied_plant_history_event_after", at_time)):
+		return false
+	return true
 
 
 func _fauna_live_plant_cell_at(data: Object, idx: int, at_time: float) -> Dictionary:
