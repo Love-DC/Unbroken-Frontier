@@ -180,12 +180,12 @@ func run() -> void:
 		and actors[0].global_position == actor_position)
 	var drained := await _settled(streamer)
 	var active: Dictionary = streamer.get("_active")
-	var expected: Dictionary = {}
+	var admitted: Dictionary = {}
 	for y in range(-3, 4):
 		var coord := start_chunk + Vector2i(4, y)
 		var chunk_key := Grid.chunk_key(coord)
 		if active.has(chunk_key) and not active_before.has(chunk_key):
-			expected[chunk_key] = active[chunk_key]
+			admitted[chunk_key] = active[chunk_key]
 	var additions := 0
 	for k in active:
 		if not active_before.has(k):
@@ -198,14 +198,14 @@ func run() -> void:
 	old.fog = fog
 	reference.set_fog_state(old)
 	var output_identical := true
-	for data in expected.values():
+	for data in admitted.values():
 		reference.apply_chunk(data)
 		output_identical = output_identical and _matches_tiles(live, reference, data.coord) \
 			and fog.can_skip_unobserved_chunk(data.coord)
-	check(drained and expected.size() == 7 and additions == 7 and output_identical)
+	check(drained and admitted.size() == 7 and additions == 7 and output_identical)
 	check(current.calls == 0 and current.skipped_chunks == 7 and old.calls == 7 * Grid.CHUNK_SIZE * Grid.CHUNK_SIZE)
 	check(_edge_witness())
-	print("UF_UNKNOWN_TERRAIN_BATCH_WORK chunks=%d old=%d new=%d" % [expected.size(), old.calls, current.calls])
+	print("UF_UNKNOWN_TERRAIN_BATCH_WORK chunks=%d old=%d new=%d" % [admitted.size(), old.calls, current.calls])
 	finish()
 
 func _settled(streamer: Node) -> bool:
