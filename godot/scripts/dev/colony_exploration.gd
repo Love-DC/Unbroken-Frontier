@@ -6335,6 +6335,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						actions.append({"id": "retrieve_plank",
 							"label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(plank),
 							"building_id": building_id, "retrieve_item": plank})
+				if item == FoodConfigScript.FOOD_ITEM_ID:
+					var meal_pick := _pantry_meal_retrieval_offer(building_id, actor_id)
+					if not meal_pick.is_empty():
+						actions.append(meal_pick)
 				if _is_builtin_wood_storage(building):
 					for batch_item: String in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK]:
 						var batch := _wood_retrieve_batch_offer(building_id, actor_id, batch_item)
@@ -6493,6 +6497,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			var offers: Dictionary = _context_target.get("offered_retrieve_batches", {})
 			offers[str(action.id)] = action.duplicate()
 			_context_target["offered_retrieve_batches"] = offers
+		elif str(action.get("id", "")) == "retrieve_pantry_meal":
+			_context_target["offered_retrieve_pantry_meal"] = action.duplicate()
 		elif str(action.get("id", "")) == "retrieve_plank":
 			_context_target["offered_retrieve_plank_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("wood_intake_"):
@@ -6606,6 +6612,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return result
 	if action_id == "retrieve_plank":
 		return _execute_wood_plank_retrieval()
+	if action_id == "retrieve_pantry_meal":
+		return _execute_pantry_meal_retrieval()
 	if action_id.begins_with("retrieve_batch_"):
 		return _execute_wood_retrieve_batch(action_id)
 	if action_id == "retrieve":
@@ -9501,6 +9509,32 @@ func _execute_wood_plank_retrieval() -> Dictionary:
 		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
 	var result := command_retrieve_from_storage(building_id, RETRIEVE_UNITS, plank)
 	return {"ok": bool(result.get("ok", false)), "error": str(result.get("error", ""))}
+
+
+## The primary meal-only action remains the existing single-item retrieval.
+## For mixed pantries this additional choice never substitutes berries.
+func _pantry_meal_retrieval_offer(building_id: String, actor_id: String) -> Dictionary:
+	if colony == null or actor_id.is_empty() or actor_id != selected_colonist_id() or selected_colonist_ids().size() != 1 \
+			or not (colony.call("cargo_of", actor_id) as Dictionary).is_empty():
+		return {}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_FOOD_BIN \
+			or not _building_visible(record) or not is_building_complete(building_id):
+		return {}
+	var meal := FoodConfigScript.MEAL_ITEM_ID
+	if not bool((colony.call("can_remove_storage", building_id, meal, RETRIEVE_UNITS) as Dictionary).get("ok", false)):
+		return {}
+	return {"id": "retrieve_pantry_meal", "label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(meal),
+		"building_id": building_id, "actor": actor_id, "retrieve_item": meal}
+
+
+func _execute_pantry_meal_retrieval() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_retrieve_pantry_meal", {})
+	_context_target = {}
+	var live := _pantry_meal_retrieval_offer(str(offered.get("building_id", "")), str(offered.get("actor", "")))
+	if offered.is_empty() or live != offered:
+		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
+	return command_retrieve_from_storage(str(live.building_id), RETRIEVE_UNITS, FoodConfigScript.MEAL_ITEM_ID)
 
 
 func _wood_retrieve_batch_offer(building_id: String, id: String, item: String) -> Dictionary:
