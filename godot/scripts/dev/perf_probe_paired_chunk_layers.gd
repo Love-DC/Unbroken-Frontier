@@ -43,6 +43,9 @@ class ReplayStreamer:
 		applied.append(key)
 		payloads.append(JSON.stringify(data.call("serialize"), "", true).sha256_text())
 
+	func includes(tile: Vector2i) -> bool:
+		return has_active_chunk_at(tile)
+
 	func drain() -> bool:
 		while not _ops.is_empty():
 			if str(_ops[0].get("kind", "")) != "apply":
@@ -162,6 +165,8 @@ func _run() -> void:
 	var vision := int(vivo_fog.get("vision_radius"))
 	var shape := str(vivo_fog.get("_shape"))
 	var corruption := bool(production_streamer.get("_generate_corruption"))
+	var painted_ground := bool(production_streamer.get("_view").get("painted_ground"))
+	var painted_trees := bool(production_streamer.get("_tree_view").get("painted_trees"))
 	var slot := str(world.call("session_slot"))
 	if slot.is_empty() or not bool(world.call("save_slot", slot)):
 		_stop("save")
@@ -180,8 +185,8 @@ func _run() -> void:
 				if bounds != null and not bool(bounds.call("contains_chunk", origin + delta + Vector2i(x, y))):
 					_stop("route_outside_world")
 					return
-	var first := _replay(slot, origin, vision, shape, corruption, bounds, true)
-	var second := _replay(slot, origin, vision, shape, corruption, bounds, false)
+	var first := _replay(slot, origin, vision, shape, corruption, bounds, painted_ground, painted_trees, true)
+	var second := _replay(slot, origin, vision, shape, corruption, bounds, painted_ground, painted_trees, false)
 	if first.is_empty() or second.is_empty() or FileAccess.get_sha256(path) != same_save:
 		_stop("lane_or_save")
 		return
@@ -191,7 +196,8 @@ func _run() -> void:
 	var hidden := second.metrics as Dictionary
 	if not work_match or int(full.applies) != 63 or int(full.generated) <= 0 \
 			or int(full.plant_calls) != int(full.applies) or int(full.tree_calls) != int(full.applies) \
-			or int(hidden.plant_calls) != 0 or int(hidden.tree_calls) != 0:
+			or int(hidden.plant_calls) != 0 or int(hidden.tree_calls) != 0 \
+			or int(full.fog_dirty_cells) <= 0 or int(full.plant_cells) + int(full.tree_cells) <= 0:
 		_stop("work_mismatch")
 		return
 	print("UF_PAIRED_CHUNK_LAYERS matched=1 applies=63 fog_steps=3")
@@ -211,7 +217,7 @@ func _terrain_signature(view: TileMapLayer) -> String:
 
 
 func _replay(slot: String, origin: Vector2i, vision: int, shape: String, corruption: bool,
-		bounds: Object, vegetation: bool) -> Dictionary:
+		bounds: Object, painted_ground: bool, painted_trees: bool, vegetation: bool) -> Dictionary:
 	var reader := Save.new(slot)
 	var snapshot: Dictionary = reader.load_world()
 	if not bool(snapshot.get("ok", false)):
@@ -226,6 +232,10 @@ func _replay(slot: String, origin: Vector2i, vision: int, shape: String, corrupt
 	var trees := Tree.new()
 	var ore := Ore.new()
 	var fauna := Fauna.new()
+	ground.painted_ground = painted_ground
+	trees.painted_trees = painted_trees
+	plants.set_occupancy_source(snapshot.colony_state)
+	trees.set_occupancy_source(snapshot.colony_state)
 	for node: Node in [camera, observer, ground, plants, trees, ore, fauna]:
 		scenario.add_child(node)
 	stream.set_process(false)
@@ -284,6 +294,7 @@ func _replay(slot: String, origin: Vector2i, vision: int, shape: String, corrupt
 		"other_apply_us": ore_timer.apply_us + fauna_timer.apply_us,
 		"other_fog_repaint_us": ore_timer.refresh_us + fauna_timer.refresh_us,
 		"fog_elapsed_us": fog_us, "fog_dirty_cells": dirty_n,
+		"plant_cells": plants.get_used_cells().size(), "tree_cells": trees.get_used_cells().size(),
 		"fog_non_paint_us": maxi(0, fog_us - ground_timer.refresh_us - plant_timer.refresh_us - tree_timer.refresh_us
 			- ore_timer.refresh_us - fauna_timer.refresh_us),
 	}
