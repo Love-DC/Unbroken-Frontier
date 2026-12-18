@@ -184,12 +184,12 @@ func run() -> void:
 				await click(card.get_global_rect().get_center())
 				break
 	await open_pantry(origin)
-	var menu: Array = hud.call("context_menu_actions")
-	var berry_choice := false
-	var meal_choice := false
-	for row: Dictionary in menu:
-		berry_choice = berry_choice or (row.get("id") == "retrieve" and row.get("retrieve_item") == BERRY)
-		meal_choice = meal_choice or (row.get("id") == "retrieve_pantry_meal" and row.get("retrieve_item") == MEAL)
+	# This public HUD projection intentionally exposes action IDs and labels,
+	# not the internal controller item snapshot. Check the actual UI buttons.
+	var berry := hud.find_child("Action_retrieve", true, false) as Button
+	var meal := hud.find_child("Action_retrieve_pantry_meal", true, false) as Button
+	var berry_choice: bool = berry != null and berry.is_visible_in_tree() and berry.text.contains(Labels.item_name(BERRY))
+	var meal_choice: bool = meal != null and meal.is_visible_in_tree() and meal.text.contains(Labels.item_name(MEAL))
 	check(game.call("selected_colonist_ids") == [id] and (colony.call("cargo_of", id) as Dictionary).is_empty()
 		and berry_choice and meal_choice, "real right-click offers two exact named items for the selected empty carrier")
 	if not check(await click_option("retrieve_pantry_meal", Labels.item_name(MEAL))
