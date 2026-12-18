@@ -7483,7 +7483,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				if not floor.is_empty():
 					actions.append({"id": "demolish_floor_beneath_furniture",
 						"label": tr("Remove this floor tile (keep furniture)"), "offer": floor})
-	if kind == "tile" and work_settings != null and work_settings.farm_marks.has(tile) \
+	# A loose item can own the pointer hit without changing the soil. Only a
+	# marked farm square inherits planting from an item hit.
+	var farm_item_hit: bool = kind == "item" and work_settings != null and bool(work_settings.farm_marks.has(tile))
+	if (kind == "tile" or farm_item_hit) and work_settings != null and work_settings.farm_marks.has(tile) \
 			and _plantable_farm_tile(tile):
 		var seed_trip := _farm_seed_trip_offer(actor_id, tile)
 		if not seed_trip.is_empty():
@@ -7499,12 +7502,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if not cancel_sow.is_empty():
 		actions.append({"id": "cancel_named_sow", "label": tr("Cancel this planting order (keep seed)"),
 			"offer": cancel_sow})
-	elif kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
+	elif (kind == "tile" or farm_item_hit) and actor_id != "" and _can_sow_berry(actor_id, tile):
 		if selected_colonist_ids().size() == 1:
 			actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile, "actor_id": actor_id})
 		else:
 			notes.append(tr("Select one colonist to plant"))
-		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
+		if kind == "tile":
+			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 	if kind == "plant":
 		var nearby := _nearby_ripe_berry_marks(tile)
 		if nearby.size() >= 2:
