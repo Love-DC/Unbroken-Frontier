@@ -269,12 +269,18 @@ func run() -> void:
 		var tile := here + dir
 		if tile == actor.call("world_tile"):
 			continue
-		var menu := await open_site(tile)
-		var row := row_index(menu, "move_to_tile")
-		if row >= 0:
-			await click_row(row)
+		var before_serial := int(actor.get("move_order_serial"))
+		var menu: Array = await open_site(tile)
+		# Blank ground issues a one-click move with no menu. Named move rows
+		# still work on interactable cells; both must issue a real new order.
+		if int(actor.get("move_order_serial")) == before_serial:
+			var row := row_index(menu, "move_to_tile")
+			if row >= 0:
+				await click_row(row)
+		if int(actor.get("move_order_serial")) > before_serial and actor.get("path_goal_tile") == tile:
 			revised_goal = tile
 			break
+		hud.call("close_context_menu")
 	if not paused or revised_goal == here or actor.get("path_goal_tile") != revised_goal:
 		finish()
 		return
