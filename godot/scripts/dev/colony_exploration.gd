@@ -8171,6 +8171,14 @@ func demolish_building(building_id: String) -> bool:
 	for colonist in _colonists:
 		var c: Object = colonist
 		var id := str(c.get("stable_id"))
+		var trip: Dictionary = _auto_assignments.get(id, {})
+		if str(c.get("work_kind")) == "produce_fetch" and trip.get("storage") == building_id \
+				and not bool(trip.get("selected_meal", false)):
+			# This worker has lost a source, not the shared order or its progress.
+			# Stop the obsolete approach even if the player demolished while paused.
+			c.call("stop")
+			_release_auto(c, "the storage building is no longer usable")
+			continue
 		var wood_order: Dictionary = _manual_priority_wood_hauls.get(id, {})
 		if str(wood_order.get("storage", "")) == building_id:
 			_stop_priority_wood_haul(c)
@@ -11250,7 +11258,7 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	var storage: String = _storage_at(tile)
 	if storage == "":
-		_fail_work_target(colonist, "the storage building is no longer usable")
+		_fail_work_target(colonist, "the storage building is no longer usable", false)
 		return
 	if not bool(colony.call("is_production_building", workshop)) \
 			or not bool(colony.call("is_complete", workshop)):
