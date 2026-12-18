@@ -71,6 +71,7 @@ var _time_speed_group: ButtonGroup = null
 var _colonist_strip_panel: PanelContainer = null
 var _colonist_strip_scroll: ScrollContainer = null
 var _deselect_residents: Button = null
+var _control_groups_menu: MenuButton = null
 var _colonist_strip_rows: HBoxContainer = null
 var _colonist_strip_buttons: Dictionary = {}
 ## UX-01: the inspect target is independent of the command actor. This panel
@@ -410,8 +411,15 @@ func _build_management_controls() -> void:
 	_colonist_strip_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	var strip_line := HBoxContainer.new()
 	strip_line.name = "ResidentActions"
+	# ScrollContainer does not contribute its children's 46px portrait height
+	# to VBox minimum size. Keep the original resident row fully clickable.
+	strip_line.custom_minimum_size.y = 46
+	strip_line.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	strip_line.add_theme_constant_override("separation", 6)
-	_colonist_strip_panel.add_child(strip_line)
+	var strip_column := VBoxContainer.new()
+	strip_column.add_theme_constant_override("separation", 3)
+	_colonist_strip_panel.add_child(strip_column)
+	strip_column.add_child(strip_line)
 	_colonist_strip_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	strip_line.add_child(_colonist_strip_scroll)
 	_deselect_residents = _management_button("DeselectResidentsButton", "Deselect", Vector2(80, 32))
@@ -427,6 +435,26 @@ func _build_management_controls() -> void:
 	_colonist_strip_rows.add_theme_constant_override("separation", 6)
 	_colonist_strip_rows.mouse_filter = Control.MOUSE_FILTER_PASS
 	_colonist_strip_scroll.add_child(_colonist_strip_rows)
+	_control_groups_menu = MenuButton.new()
+	_control_groups_menu.name = "ControlGroupsMenu"
+	_control_groups_menu.theme = UI_THEME
+	# The full-size theme adds 12px padding on each side of a button.
+	# This auxiliary row uses compact vertical padding without changing it globally.
+	for style_name: StringName in [&"normal", &"hover", &"pressed", &"disabled", &"focus"]:
+		var compact := _control_groups_menu.get_theme_stylebox(style_name).duplicate() as StyleBox
+		compact.set_content_margin(SIDE_TOP, 3.0)
+		compact.set_content_margin(SIDE_BOTTOM, 3.0)
+		_control_groups_menu.add_theme_stylebox_override(style_name, compact)
+	_control_groups_menu.get_popup().theme = UI_THEME
+	_control_groups_menu.add_theme_font_size_override("font_size", 14)
+	_control_groups_menu.custom_minimum_size.y = 22
+	_control_groups_menu.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_control_groups_menu.focus_mode = Control.FOCUS_NONE
+	_control_groups_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	_control_groups_menu.about_to_popup.connect(_fill_control_groups_menu)
+	_control_groups_menu.get_popup().id_pressed.connect(_on_control_group_chosen)
+	_control_groups_menu.hide()
+	strip_column.add_child(_control_groups_menu)
 	_build_time_controls()
 	_build_combat_controls()
 
@@ -853,6 +881,9 @@ func _refresh_management_controls() -> void:
 		_refresh_time_controls()
 		return
 
+	_control_groups_menu.text = tr("Control groups")
+	_control_groups_menu.visible = _controller.has_method("session_control_group_options") \
+		and not (_controller.call("session_control_group_options") as Array).is_empty()
 	var selection: Array = _controller.call("selected_colonist_ids")
 	_deselect_residents.text = tr("Deselect")
 	_deselect_residents.tooltip_text = tr("Clear resident selection without stopping orders")
@@ -931,6 +962,25 @@ func _on_management_work_pressed() -> void:
 		if bool(status.get("active", false)) and _controller.has_method("toggle_architect"):
 			_controller.call("toggle_architect")
 	toggle_roster()
+	refresh_now()
+
+
+func _fill_control_groups_menu() -> void:
+	var popup := _control_groups_menu.get_popup()
+	popup.clear()
+	if _controller == null or not _controller.has_method("session_control_group_options"):
+		return
+	var groups: Array = _controller.call("session_control_group_options")
+	for row: Dictionary in groups:
+		var slot := int(row["slot"])
+		popup.add_item(tr("Group %d (%d living)") % [slot, int(row["living"])], slot)
+
+
+func _on_control_group_chosen(slot: int) -> void:
+	if _controller == null or not _control_groups_menu.is_visible_in_tree() \
+			or _roster_open or _renaming or _context_menu_open or not _controller.has_method("recall_session_control_group"):
+		return
+	_controller.call("recall_session_control_group", slot)
 	refresh_now()
 
 
