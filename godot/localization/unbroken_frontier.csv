@@ -621,3 +621,4 @@ Accept only planks,Accept only planks,只收木板,只收木板,Accepter uniquem
 Wood intake: %s. Existing stock stays.,Wood intake: %s. Existing stock stays.,木材收货：%s。保留仓内原有物品。,木材收貨：%s。保留倉內原有物品。,Entrée du bois : %s. Le stock existant est conservé.
 Wood intake changed. The load was kept.,Wood intake changed. The load was kept.,收货设置已改变，携带的木材已保留。,收貨設定已變更，攜帶的木材已保留。,Le réglage d'entrée a changé. La charge est conservée.
 Carried wood or warehouse changed. Open the menu again.,Carried wood or warehouse changed. Open the menu again.,携带的木材或木材仓已变更，请重新打开菜单。,攜帶的木材或木材倉已變更，請重新打開選單。,Le bois porté ou le dépôt a changé. Rouvrez le menu.
+Retrieve up to %d × %s,Retrieve up to %d × %s,最多取出 %d × %s,最多取出 %d × %s,Retirer jusqu'à %d × %s
