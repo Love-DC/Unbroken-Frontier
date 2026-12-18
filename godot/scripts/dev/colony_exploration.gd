@@ -6162,6 +6162,39 @@ func _execute_prioritize_build() -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
+## Radius-three ripe designation is a bounded convenience, not a new job type.
+## _forage_info defaults to wild berries and rejects unseen or corrupted cells.
+func _nearby_ripe_berry_marks(anchor: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	if _load_failed or work_settings == null or not bool(_forage_info(anchor).get("mature", false)):
+		return cells
+	const RADIUS := 3
+	for y in range(-RADIUS, RADIUS + 1):
+		for x in range(-RADIUS, RADIUS + 1):
+			var offset := Vector2i(x, y)
+			if offset.length_squared() > RADIUS * RADIUS:
+				continue
+			var tile := anchor + offset
+			if not work_settings.berry_marks.has(tile) and bool(_forage_info(tile).get("mature", false)):
+				cells.append(tile)
+	return cells
+
+
+func _execute_mark_nearby_ripe_berries() -> Dictionary:
+	var offered: Array = _context_target.get("offered_nearby_ripe_berries", [])
+	var anchor: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+	_context_target = {}
+	var live := _nearby_ripe_berry_marks(anchor)
+	if live.size() < 2 or live != offered:
+		return {"ok": false, "error": tr("Nearby harvest changed. Open the menu again.")}
+	for tile: Vector2i in live:
+		work_settings.berry_marks[tile] = true
+	work_settings.modified = true
+	_berry_overlay.queue_redraw()
+	show_toast(tr("Marked %d nearby ripe berry bushes") % live.size())
+	return {"ok": true, "error": ""}
+
+
 ## Pure query: builds action descriptors without claiming a target, moving a
 ## colonist, changing a reservation or touching ChunkData/ColonyState.
 func context_actions_for_target(target: Dictionary) -> Dictionary:
@@ -6386,6 +6419,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile})
 		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 	if kind == "plant":
+		var nearby := _nearby_ripe_berry_marks(tile)
+		if nearby.size() >= 2:
+			actions.append({"id": "mark_nearby_ripe_berries",
+				"label": tr("Mark %d nearby ripe berry bushes") % nearby.size(), "tiles": nearby})
+	if kind == "plant":
 		# A ground plant is a legitimate scouting waypoint even when harvestable.
 		if actor_id != "" and colony != null and bool(colony.call("is_alive", actor_id)) and is_tile_walkable(tile):
 			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
@@ -6426,6 +6464,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_selected_meal"] = action.duplicate()
 		elif str(action.get("id", "")) == "cancel_personal_meal":
 			_context_target["offered_cancel_personal_meal"] = action.get("order", {})
+		elif str(action.get("id", "")) == "mark_nearby_ripe_berries":
+			_context_target["offered_nearby_ripe_berries"] = (action.get("tiles", []) as Array).duplicate()
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
@@ -6523,6 +6563,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_tree_chop()
 	if action_id == "cancel_chop":
 		return _execute_cancel_chop()
+	if action_id == "mark_nearby_ripe_berries":
+		return _execute_mark_nearby_ripe_berries()
 	if action_id == "stop_selected_tactical_move":
 		var clicked := str(_context_target.get("id", ""))
 		var offered: Dictionary = _context_target.get("offered_selected_tactical_stop", {})
