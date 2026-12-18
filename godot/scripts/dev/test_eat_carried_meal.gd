@@ -116,6 +116,11 @@ func exact_window() -> bool:
 		and app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
 
 
+func held_meal_count(colony: Object, id: String) -> int:
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	return int(cargo.get("count", 0)) if str(cargo.get("item_type_id", "")) == Food.MEAL_ITEM_ID else 0
+
+
 func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -159,7 +164,7 @@ func run() -> void:
 		return
 	var choices: Array = await open_resident(actor)
 	if not ck(row_index(choices, "eat_carried_meal") < 0
-		and int(colony.call("carried_count", id, Food.MEAL_ITEM_ID)) == 1,
+		and held_meal_count(colony, id) == 1,
 		"full resident cannot eat the held meal"):
 		finish()
 		return
@@ -175,18 +180,18 @@ func run() -> void:
 	var target: Dictionary = (game.call("food_state", id) as Dictionary).get("target", {})
 	if not ck(not str(target.get("offered_cargo_id", "")).is_empty()
 		and (game.call("food_state", other) as Dictionary).get("target", {}).is_empty()
-		and int(colony.call("carried_count", id, Food.MEAL_ITEM_ID)) == 1
+		and held_meal_count(colony, id) == 1
 		and is_equal_approx(float(colony.call("food_value", id)), 75.0),
 		"click commits the chosen resident's eating job, not instant consumption"):
 		finish()
 		return
 	game.call("set_simulation_paused", false)
 	for frame in range(300):
-		if int(colony.call("carried_count", id, Food.MEAL_ITEM_ID)) == 0:
+		if held_meal_count(colony, id) == 0:
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
-	ck(int(colony.call("carried_count", id, Food.MEAL_ITEM_ID)) == 0
+	ck(held_meal_count(colony, id) == 0
 		and is_equal_approx(float(colony.call("food_value", id)), Food.MAX_FOOD)
 		and (game.call("food_state", id) as Dictionary).get("target", {}).is_empty()
 		and (game.call("food_state", other) as Dictionary).get("target", {}).is_empty(),
