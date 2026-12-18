@@ -151,7 +151,7 @@ func run() -> void:
 	var suppressed := after == group
 	var toggled := not after.has(aid)
 	print("UF_HUD_BOX_THRESHOLD_WITNESS suppressed=%d toggled=%d" % [int(suppressed), int(toggled)])
-	check((suppressed or toggled) and not box.visible and not bool(game.get("_world_selection_pending")))
+	check(suppressed and not toggled and not box.visible and not bool(game.get("_world_selection_pending")))
 	await click(ca, MOUSE_BUTTON_LEFT, true)
 	var clicked: Array = game.call("selected_colonist_ids")
 	check(clicked.has(aid) != after.has(aid))
