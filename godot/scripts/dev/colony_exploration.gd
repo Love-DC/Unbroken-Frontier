@@ -1951,7 +1951,37 @@ func mark_stockpile_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 	return changed
 
 
+func _can_convert_stockpile_to_farm(tile: Vector2i) -> bool:
+	if _load_failed or work_settings == null or not work_settings.stockpile_tiles.has(tile) \
+			or work_settings.farm_marks.has(tile) or not _farm_soil_ready(tile):
+		return false
+	var ground := ground_items_at(tile)
+	return bool(ground.get("available", false)) and (ground.get("items", []) as Array).is_empty()
+
+
+func _execute_convert_stockpile_to_farm() -> Dictionary:
+	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+	var offered := bool(_context_target.get("offered_stockpile_to_farm", false))
+	_context_target = {}
+	if not offered or not _can_convert_stockpile_to_farm(tile):
+		var error := tr("The storage square is no longer empty or suitable for growing.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	# Both changes are synchronous and leave physical ground/cargo untouched.
+	# In-flight deliveries already recheck _stockpile_room before any drop.
+	work_settings.stockpile_tiles.erase(tile)
+	work_settings.refresh_stockpile_tile_order()
+	work_settings.farm_marks[tile] = true
+	work_settings.modified = true
+	_berry_overlay.queue_redraw()
+	return {"ok": true, "error": ""}
+
+
 func _plantable_farm_tile(tile: Vector2i) -> bool:
+	return work_settings != null and not work_settings.stockpile_tiles.has(tile) and _farm_soil_ready(tile)
+
+
+func _farm_soil_ready(tile: Vector2i) -> bool:
 	return colony != null and _streamer != null and tile_state(tile) == ExplorationScript.VISIBLE \
 		and building_at(tile).is_empty() and colony.call("floor_at_tile", tile).is_empty() \
 		and colony.call("roof_at_tile", tile).is_empty() and is_tile_walkable(tile) \
@@ -1978,7 +2008,7 @@ func mark_farm_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 	else:
 		for visible_key in fog.state.visible_keys():
 			var tile := ExplorationScript.tile_from_key(visible_key)
-			if not rect.has_point(tile) or work_settings.farm_marks.has(tile):
+			if not rect.has_point(tile) or work_settings.farm_marks.has(tile) or work_settings.stockpile_tiles.has(tile):
 				continue
 			if _plantable_farm_tile(tile) or not _forage_info(tile).is_empty():
 				work_settings.farm_marks[tile] = true
@@ -6561,6 +6591,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
+	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
+		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
 		var resident := str(target.get("id", ""))
 		if _can_rest_here(resident):
@@ -6939,6 +6971,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "sow_berry":
 			_context_target["offered_sow_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "stockpile_to_farm":
+			_context_target["offered_stockpile_to_farm"] = true
 		elif str(action.get("id", "")) == "cancel_named_sow":
 			_context_target["offered_cancel_named_sow"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
@@ -7056,6 +7090,8 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "stockpile_to_farm":
+		return _execute_convert_stockpile_to_farm()
 	if action_id == "demolish_floor_beneath_furniture":
 		var offer: Dictionary = _context_target.get("offered_floor_beneath_furniture", {})
 		_context_target = {}
