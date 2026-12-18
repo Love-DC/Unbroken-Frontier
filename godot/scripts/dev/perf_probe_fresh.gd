@@ -8,12 +8,16 @@ const Memory = preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const WORKLOAD := "fresh-colony-two-founders-v1"
 var world: Node
+var _regular_work_us: Array[float] = []
+var _dispatch_work_us: Array[float] = []
 
 func _initialize() -> void:
 	start.call_deferred()
 
 func start() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-fresh-perf"]) or not isolated():
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	var work_buckets: bool = args == PackedStringArray(["--uf-fresh-work-buckets"])
+	if (not work_buckets and args != PackedStringArray(["--uf-fresh-perf"])) or not isolated():
 		print("UF_FRESH_PERF_REFUSED")
 		quit(2)
 		return
@@ -39,6 +43,10 @@ func start() -> void:
 	if bool(hud.call("guide_visible")):
 		hud.call("dismiss_guide")
 	await until_ms(Time.get_ticks_msec() + 6000)
+	if work_buckets:
+		var captured: bool = await measure_work_buckets()
+		quit(0 if captured else 1)
+		return
 	var origin: Vector2 = world.call("camera_position")
 	var scene_seed := int((world.call("get_streamer_stats") as Dictionary).get("seed", -1))
 	if scene_seed != Coords.SEED:
@@ -52,6 +60,30 @@ func start() -> void:
 	await measure("drag_1x", 6500, origin)
 	await measure("six_chunk_boundaries_1x", 11000, origin)
 	quit(0)
+
+## Measure the same _tick_work() call stack rather than an elapsed render frame.
+## The event's dispatched bit is set by the authoritative, unmodified gate.
+func measure_work_buckets() -> bool:
+	if not world.has_signal("probe_work_tick"):
+		return false
+	var collect := Callable(self, "record_work_tick")
+	world.connect("probe_work_tick", collect)
+	world.set("_probe_work_ticks", true)
+	await until_ms(Time.get_ticks_msec() + 6000)
+	world.set("_probe_work_ticks", false)
+	world.disconnect("probe_work_tick", collect)
+	print("UF_FRESH_WORK_BUCKETS normal_samples=%d normal_p95_us=%d normal_max_us=%d dispatch_samples=%d dispatch_p95_us=%d dispatch_max_us=%d" % [
+		_regular_work_us.size(), roundi(percentile(_regular_work_us, 0.95)), roundi(percentile(_regular_work_us, 1.0)),
+		_dispatch_work_us.size(), roundi(percentile(_dispatch_work_us, 0.95)), roundi(percentile(_dispatch_work_us, 1.0)),
+	])
+	return not _regular_work_us.is_empty() and not _dispatch_work_us.is_empty()
+
+
+func record_work_tick(duration_us: int, dispatched: bool) -> void:
+	var series: Array[float] = _dispatch_work_us if dispatched else _regular_work_us
+	if duration_us >= 0 and series.size() < 4096:
+		series.append(float(duration_us))
+
 
 func isolated() -> bool:
 	if DirAccess.dir_exists_absolute("user://saves") or DisplayServer.get_name() == "headless":

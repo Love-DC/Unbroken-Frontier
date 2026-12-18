@@ -4,6 +4,7 @@ extends Node2D
 ## this; it is emitted only from real operation paths, never from a timer or a
 ## test-only advance function.
 signal player_action(action: String)
+signal probe_work_tick(duration_us: int, dispatched: bool)
 
 ## MVP-01 development scene controller.
 ## Wires ChunkView + ChunkStreamer + FogController + colonists + free camera.
@@ -301,6 +302,8 @@ var _wood_batch_enabled := false
 ## "mining disabled", "manual command"...).
 var _work_notes: Dictionary = {}
 var _dispatch_timer: float = 0.0
+var _probe_work_ticks: bool = false
+var _probe_dispatched_work: bool = false
 var _dispatch_passes: int = 0
 var _stockpile_window_offset := 0
 ## Issue #21 ecology state: the rate limiter for the plant tick and the stats of
@@ -940,7 +943,13 @@ func _advance_simulation(delta: float) -> void:
 	# Work dispatch consumes the same clock value. A paused frame (0.0) neither
 	# assigns new work nor advances the interval, so pausing cannot "bank" passes.
 	if sim_delta > 0.0:
-		_tick_work(sim_delta)
+		if _probe_work_ticks:
+			_probe_dispatched_work = false
+			var work_started: int = Time.get_ticks_usec()
+			_tick_work(sim_delta)
+			probe_work_tick.emit(Time.get_ticks_usec() - work_started, _probe_dispatched_work)
+		else:
+			_tick_work(sim_delta)
 		_tick_ecology(sim_delta)
 		_tick_fauna(sim_delta)
 		if _frontier_runtime.tick(self, sim_delta):
@@ -1296,6 +1305,8 @@ func _tick_work(sim_delta: float) -> void:
 	if _dispatch_timer > 0.0:
 		return
 	_dispatch_timer = WORK_DISPATCH_INTERVAL
+	if _probe_work_ticks:
+		_probe_dispatched_work = true
 	# Eating is dispatched first: a hungry colonist is then genuinely busy and
 	# the ordinary scheduler skips it. No second work system is introduced.
 	_prune_walk_waypoints()
