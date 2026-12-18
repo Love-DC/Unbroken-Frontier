@@ -185,8 +185,13 @@ func run() -> void:
 	_gate(drew and not box.visible and not bool(game.get("_world_selection_pending")) and _selection() == expected_group and _paused())
 	game.call("pan_camera", Vector2(190, 75))
 	await frames(5)
-	# Normal bare-map click clears the selection after a successful cancellation.
-	await click(Vector2(580, 290))
+	# Single click inspects independently and intentionally does not clear a
+	# group. A normal non-additive rectangle with no residents clears it.
+	await motion(a0, a0)
+	await button(a0, MOUSE_BUTTON_LEFT, true)
+	await motion(a1, a0, true)
+	await button(a1, MOUSE_BUTTON_LEFT, false)
+	await frames(3)
 	_gate(_selection().is_empty() and _paused())
 	var mem: Object = game.call("map_memory")
 	var start := Memory.tile_center_world(Vector2i.ZERO)
