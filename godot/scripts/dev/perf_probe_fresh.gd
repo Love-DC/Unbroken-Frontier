@@ -90,6 +90,7 @@ func measure(phase: String, duration_ms: int, origin: Vector2) -> void:
 	var range_samples: Array[float] = []
 	var terrain_samples: Array[float] = []
 	var other_samples: Array[float] = []
+	var overlay_samples: Array[float] = []
 	var slow_terrain_leads := 0
 	var slow_range_leads := 0
 	var slow_other_leads := 0
@@ -127,6 +128,7 @@ func measure(phase: String, duration_ms: int, origin: Vector2) -> void:
 				range_samples.append(float(range_us))
 				terrain_samples.append(float(terrain_us))
 				other_samples.append(float(other_us))
+				overlay_samples.append(float(sample.overlay_us))
 				if frame > 50.0:
 					# This classifies only measured streaming work. Other engine or
 					# world subsystems may still dominate that whole slow frame.
@@ -180,10 +182,10 @@ func measure(phase: String, duration_ms: int, origin: Vector2) -> void:
 	if phase != "idle_1x":
 		mouse_button(MOUSE_BUTTON_MIDDLE, false)
 	if trace_streamer != null:
-		print("UF_CAMERA_STREAM_TRACE samples=%d boundaries=%d frame_p95_us=%d range_poll_p95_us=%d terrain_p95_us=%d other_drain_p95_us=%d slow_terrain_leads=%d slow_range_leads=%d slow_other_leads=%d slow_no_stream=%d" % [
+		print("UF_CAMERA_STREAM_TRACE samples=%d boundaries=%d frame_p95_us=%d range_poll_p95_us=%d terrain_p95_us=%d other_drain_p95_us=%d overlay_p95_us=%d slow_terrain_leads=%d slow_range_leads=%d slow_other_leads=%d slow_no_stream=%d" % [
 			range_samples.size(), cross, int(percentile(stats, 0.95) * 1000.0),
 			int(percentile(range_samples, 0.95)), int(percentile(terrain_samples, 0.95)),
-			int(percentile(other_samples, 0.95)), slow_terrain_leads, slow_range_leads,
+			int(percentile(other_samples, 0.95)), int(percentile(overlay_samples, 0.95)), slow_terrain_leads, slow_range_leads,
 			slow_other_leads, slow_no_stream_work])
 	print("UF_FRESH_PERF_PHASE ", JSON.stringify({"phase": phase, "frames":stats.size(),
 		"p95": percentile(stats, 0.95), "p99":percentile(stats, 0.99), "max":percentile(stats, 1.0),
