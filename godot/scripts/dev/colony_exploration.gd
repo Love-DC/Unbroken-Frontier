@@ -9688,7 +9688,7 @@ func _begin_world_selection_gesture(pos: Vector2, additive: bool, double_click: 
 	_world_selection_pending = true
 	_world_selection_start = pos
 	_world_selection_additive = additive
-	_world_selection_double_click = double_click and not additive
+	_world_selection_double_click = double_click
 	_world_selection_crossed_threshold = false
 	_world_selection_box.hide()
 
@@ -9734,9 +9734,9 @@ func _finish_world_selection_gesture(pos: Vector2) -> void:
 	if _world_selection_start.distance_squared_to(pos) < WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
 		if was_dragging: # A drag back to its starting point is not a click.
 			return
+		if was_double_click and _select_visible_residents_from_double_click(pos, _world_selection_additive):
+			return
 		if not _world_selection_additive:
-			if was_double_click and _select_visible_residents_from_double_click(pos):
-				return
 			inspect_at_screen(pos)
 			return
 		var hit := world_hit_at_screen(pos)
@@ -9762,7 +9762,7 @@ func _finish_world_selection_gesture(pos: Vector2) -> void:
 	show_toast(tr("%d selected") % next.size())
 
 
-func _select_visible_residents_from_double_click(pos: Vector2) -> bool:
+func _select_visible_residents_from_double_click(pos: Vector2, additive: bool) -> bool:
 	var hit := world_hit_at_screen(pos)
 	var index := int(hit.get("index", -1))
 	if hit.get("kind") != "colonist" or index < 0 or index >= _colonists.size() \
@@ -9771,12 +9771,18 @@ func _select_visible_residents_from_double_click(pos: Vector2) -> bool:
 	var primary := str(_colonists[index].get("stable_id"))
 	var viewport_rect := get_viewport().get_visible_rect()
 	var canvas := get_viewport().get_canvas_transform()
-	var next: Array[String] = []
+	# Add to the command group, including previously selected off-screen
+	# members, but only recruit new members via the existing visible gate.
+	var next: Array[String] = selected_colonist_ids() if additive else []
+	var primary_visible := false
 	for actor: Node2D in _colonists:
 		if _can_world_select(actor) and viewport_rect.has_point(canvas * actor.global_position) \
 				and tile_state(actor.call("world_tile")) == ExplorationScript.VISIBLE:
-			next.append(str(actor.get("stable_id")))
-	if not next.has(primary):
+			var id := str(actor.get("stable_id"))
+			primary_visible = primary_visible or id == primary
+			if not next.has(id):
+				next.append(id)
+	if not primary_visible:
 		return false
 	_set_world_selection(next, primary)
 	_apply_world_inspection(hit, false)
