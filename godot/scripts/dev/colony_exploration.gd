@@ -3189,7 +3189,8 @@ func _site_sources(site_tile: Vector2i, item: String) -> Array:
 ## Intake modes restrict automation, not the container's existing items or
 ## the storage ledger's physical acceptance and retrieval capabilities.
 func _automatic_storage_allows(storage: String, item: String) -> bool:
-	return item == FoodConfigScript.MEAL_ITEM_ID or not bool(colony.call("pantry_meals_only", storage))
+	return bool(colony.call("wood_intake_allows", storage, item)) \
+		and (item == FoodConfigScript.MEAL_ITEM_ID or not bool(colony.call("pantry_meals_only", storage)))
 
 
 func _automatic_storage_space(storage: String, item: String) -> int:
@@ -6255,6 +6256,14 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					"building_id": building_id})
 				if meals_only:
 					notes.append(tr("Mixed pantry needed to auto-store berries. Existing food can still be used."))
+			if _is_builtin_wood_storage(building) and is_building_complete(building_id) and _building_visible(building):
+				var intake := str(colony.call("wood_intake_mode", building_id))
+				var labels := {"both": "Accept logs and planks", "logs": "Accept only logs", "planks": "Accept only planks"}
+				notes.append(tr("Wood intake: %s. Existing stock stays.") % tr(str(labels[intake])))
+				for mode: String in ["both", "logs", "planks"]:
+					if mode != intake:
+						actions.append({"id": "wood_intake_" + mode, "label": str(labels[mode]),
+							"building_id": building_id, "previous_intake": intake, "intake": mode})
 			var pantry_deposit := _pantry_deposit_offer(building_id, actor_id)
 			if selected_colonist_ids().size() == 1 and not pantry_deposit.is_empty():
 				if not _pantry_deposit_path(pantry_deposit).is_empty():
@@ -6403,6 +6412,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "retrieve_plank":
 			_context_target["offered_retrieve_plank_building"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")).begins_with("wood_intake_"):
+			var offers: Dictionary = _context_target.get("offered_wood_intake", {})
+			offers[str(action.get("id", ""))] = action.duplicate()
+			_context_target["offered_wood_intake"] = offers
 		elif str(action.get("id", "")).begins_with("pantry_"):
 			_context_target["offered_pantry"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
@@ -6581,6 +6594,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 				var result: Dictionary = command_selected_research(str(chosen.get("building_id", "")), tech)
 				ok = bool(result.get("ok", false))
 				error = str(result.get("error", ""))
+		"wood_intake_both", "wood_intake_logs", "wood_intake_planks":
+			var id := str(chosen.get("building_id", ""))
+			var offered: Dictionary = (_context_target.get("offered_wood_intake", {}) as Dictionary).get(action_id, {})
+			if chosen == offered and colony != null and _building_visible(colony.call("get_building", id) as Dictionary):
+				ok = bool(colony.call("set_wood_intake_mode", id, str(chosen.get("intake", ""))))
+			if not ok:
+				error = "Storage options changed. Open the menu again."
 		"pantry_mixed", "pantry_meals_only":
 			var id := str(chosen.get("building_id", ""))
 			if id == str(_context_target.get("offered_pantry", "")) and colony != null \
@@ -9088,7 +9108,8 @@ func _priority_wood_source_count(tile: Vector2i) -> int:
 
 func _priority_wood_storage_space(storage: String) -> int:
 	if colony == null or not _is_builtin_wood_storage(colony.call("get_building", storage)) \
-			or not bool(colony.call("is_complete", storage)):
+			or not bool(colony.call("is_complete", storage)) \
+			or not bool(colony.call("wood_intake_allows", storage, ItemTypesScript.ID_WOOD_LOG)):
 		return 0
 	var gate: Dictionary = colony.call("can_accept_storage", storage, ItemTypesScript.ID_WOOD_LOG,
 		ItemTypesScript.CARRY_CAPACITY)
@@ -10103,6 +10124,9 @@ func _apply_storage_deposit_cycle(colonist: Node, building_id: String,
 	if not bool(colony.call("is_complete", building_id)) \
 			or not bool(colony.call("is_storage_building", building_id)):
 		_fail_work_target(colonist, "storage is no longer usable")
+		return
+	if not bool(colony.call("wood_intake_allows", building_id, item)):
+		_fail_work_target(colonist, tr("Wood intake changed. The load was kept."), false)
 		return
 	if str(colonist.get("work_source")) == "auto" and not _automatic_storage_allows(building_id, item):
 		_fail_work_target(colonist, "pantry intake changed", false)
