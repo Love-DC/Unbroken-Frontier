@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Native direct plank hauling in a controlled warehouse and ground-pile fixture.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const World := preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -95,7 +96,7 @@ func click_row(i: int) -> void:
 
 
 func open_pile(tile: Vector2i) -> Array:
-	var world := Vector2(tile) * 16.0 + Vector2(8.0, 8.0)
+	var world := World.tile_center_world(tile)
 	game.call("debug_move_camera", world)
 	await frames(4)
 	var view := root.get_visible_rect()
@@ -161,21 +162,32 @@ func run() -> void:
 		finish()
 		return
 	var source := here
-	for delta: Vector2i in [Vector2i(-2, -1), Vector2i(-2, 1), Vector2i(2, -1), Vector2i(0, -2)]:
+	for delta: Vector2i in [Vector2i(-2, -1), Vector2i(-2, 1), Vector2i(2, -1), Vector2i(0, -2),
+			Vector2i(2, 1), Vector2i(1, 2), Vector2i(-1, 2), Vector2i(0, 2)]:
 		var tile := here + delta
 		if not bool(game.call("is_tile_walkable", tile)):
 			continue
 		var added: Dictionary = game.call("debug_add_ground_items", tile, "wood.plank", 3)
-		if bool(added.get("ok", false)):
+		if not bool(added.get("ok", false)):
+			continue
+		var candidate: Dictionary = game.call("_priority_wood_haul_offer", tile, id, null, "wood.plank")
+		if str(candidate.get("storage", "")) == storage and int(candidate.get("count", 0)) == 3:
 			source = tile
 			break
-	if source == here:
-		finish()
-		return
-	var rows: Array = await open_pile(source)
+		game.call("debug_remove_ground_items", tile, "wood.plank", 3)
+	var fixture_ready := source != here
+	var rows: Array = []
+	if fixture_ready:
+		rows = await open_pile(source)
+	var hit: Dictionary = game.call("context_target")
+	var reached: bool = hit.get("kind") == "item" and hit.get("tile") == source
 	var row := row_index(rows, "priority_wood_haul")
-	if not ck(row >= 0 and str(rows[row].get("label", "")) == "把这些木板搬进木料仓"
-			and rows[row].get("item_type_id") == "wood.plank" and rows[row].get("storage") == storage,
+	var item_ok: bool = row >= 0 and rows[row].get("item_type_id") == "wood.plank"
+	var dest_ok: bool = row >= 0 and rows[row].get("storage") == storage
+	var label_ok: bool = row >= 0 and str(rows[row].get("label", "")) == "把这些木板搬进木料仓"
+	print("UF_PLANK_GROUND_ENTRY bits=%d%d%d%d%d" % [
+		int(fixture_ready), int(reached), int(item_ok), int(dest_ok), int(label_ok)])
+	if not ck(fixture_ready and reached and item_ok and dest_ok and label_ok,
 			"real Chinese ground-pile menu offers the precise compatible destination"):
 		finish()
 		return
