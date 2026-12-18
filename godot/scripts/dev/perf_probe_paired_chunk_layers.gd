@@ -242,7 +242,7 @@ func _replay(slot: String, origin: Vector2i, vision: int, shape: String, corrupt
 	scenario.add_child(stream)
 	stream.set_process(false)
 	stream.set_camera(camera)
-	stream.rebind_disk_provider(reader, corruption, bounds)
+	stream.call("rebind_disk_provider", reader, corruption, bounds)
 	var ground_timer := TimedView.new(ground)
 	var plant_timer := TimedView.new(plants, vegetation)
 	var tree_timer := TimedView.new(trees, vegetation)
