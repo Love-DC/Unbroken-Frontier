@@ -87,7 +87,10 @@ var _context_menu_open: bool = false
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _architect_panel: PanelContainer = null
+var _architect_menu: VBoxContainer = null
+var _architect_categories: HFlowContainer = null
 var _architect_scroll: ScrollContainer = null
+var _architect_category: String = ""
 var _architect_choices: VBoxContainer = null
 var _architect_choice_signature: String = ""
 ## Issue #52: colonist roster and shared work identities.
@@ -259,13 +262,21 @@ func _ready() -> void:
 	_architect_panel.offset_right = 430
 	_architect_panel.offset_top = 162
 	_architect_panel.offset_bottom = 518
+	_architect_menu = VBoxContainer.new()
+	_architect_menu.name = "Menu"
+	_architect_menu.visible = false
+	_architect_panel.add_child(_architect_menu)
+	_architect_categories = HFlowContainer.new()
+	_architect_categories.name = "Categories"
+	_architect_menu.add_child(_architect_categories)
 	_architect_scroll = ScrollContainer.new()
+	_architect_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_architect_scroll.name = "Scroll"
 	_architect_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_architect_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_architect_scroll.mouse_force_pass_scroll_events = false
 	_architect_scroll.visible = false
-	_architect_panel.add_child(_architect_scroll)
+	_architect_menu.add_child(_architect_scroll)
 	_architect_choices = VBoxContainer.new()
 	_architect_choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_architect_choices.name = "Choices"
@@ -1219,6 +1230,7 @@ func _refresh_architect_choices() -> void:
 	var body: Label = _architect_panel.get_node("Body") as Label
 	body.visible = not menu_open
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_menu.visible = menu_open
 	_architect_scroll.visible = menu_open
 	_architect_choices.visible = menu_open
 	_architect_panel.mouse_filter = Control.MOUSE_FILTER_STOP if menu_open else Control.MOUSE_FILTER_IGNORE
@@ -1230,6 +1242,13 @@ func _refresh_architect_choices() -> void:
 	if signature == _architect_choice_signature:
 		return
 	_architect_choice_signature = signature
+	var category: String = str(status.get("category", ""))
+	if category != _architect_category:
+		_architect_category = category
+		_architect_scroll.scroll_vertical = 0
+	for child in _architect_categories.get_children():
+		_architect_categories.remove_child(child)
+		child.queue_free()
 	for child in _architect_choices.get_children():
 		_architect_choices.remove_child(child)
 		child.queue_free()
@@ -1237,17 +1256,14 @@ func _refresh_architect_choices() -> void:
 	heading.text = tr("ARCHITECT MENU")
 	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_architect_choices.add_child(heading)
-	# Two current categories; a flow container also wraps when new groups arrive.
-	var categories := HFlowContainer.new()
-	categories.name = "Categories"
-	_architect_choices.add_child(categories)
+	# Categories stay available while the player scrolls the building list.
 	for category_v in status.get("categories", []):
 		var category_id: String = str(category_v)
 		var button: Button = _management_button("Category_" + category_id, tr(ArchitectMenuScript.category_label(category_id)), Vector2(90, 30))
 		button.toggle_mode = true
 		button.set_pressed_no_signal(category_id == str(status.get("category", "")))
 		button.pressed.connect(_on_architect_category_pressed.bind(category_id))
-		categories.add_child(button)
+		_architect_categories.add_child(button)
 	if status.get("category") == "zones":
 		for erase in [false, true]:
 			var button := _management_button("ClearStockpile" if erase else "MarkStockpile",
