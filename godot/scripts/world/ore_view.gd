@@ -168,12 +168,13 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 	if data_v == null:
 		return -1
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
-	return _atlas_for(
-		int((data_v as Object).call("get_surface_ore_id", local)),
-		int((data_v as Object).call("get_surface_ore_remaining", local)),
-		int((data_v as Object).call("get_ground_ore_id", local)),
-		int((data_v as Object).call("get_ground_ore_count", local)), false
-	)
+	var data: Object = data_v as Object
+	var ore_id: int = int(data.call("get_surface_ore_id", local))
+	var ground_id: int = int(data.call("get_ground_ore_id", local))
+	# An absent resource ID cannot affect the atlas regardless of its count.
+	var remaining: int = int(data.call("get_surface_ore_remaining", local)) if ore_id != SurfaceOreScript.ORE_NONE else 0
+	var ground_count: int = int(data.call("get_ground_ore_count", local)) if ground_id != SurfaceOreScript.ORE_NONE else 0
+	return _atlas_for(ore_id, remaining, ground_id, ground_count, false)
 
 
 func _paint(world_tile: Vector2i, atlas: int) -> void:
