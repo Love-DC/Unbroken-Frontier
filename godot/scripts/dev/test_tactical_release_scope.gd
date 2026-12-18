@@ -146,7 +146,7 @@ func run() -> void:
 		finish()
 		return
 	await click(hold.get_global_rect().get_center())
-	var had_pending := game.call("combat_pending") == "hold"
+	var had_pending: bool = str(game.call("combat_pending")) == "hold"
 	await click(release.get_global_rect().get_center())
 	check(had_pending and game.call("combat_pending") == "" and game.call("selected_colonist_ids") == [a_id]
 		and game.call("combat_mode", a_id) == "" and game.call("combat_mode", b_id) == "",
