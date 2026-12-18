@@ -380,7 +380,20 @@ func _room_boundary(tile: Vector2i) -> bool:
 ## A search exceeding the prototype limit is reported as open/too large;
 ## a partially constructed wall never seals a room.
 func room_at(tile: Vector2i, include_doorless_cells: bool = false) -> Dictionary:
+	return _room_at_with_roof_preview_memo(tile, include_doorless_cells, null)
+
+
+func _memo_roof_component(memo: Variant, connected_cells: Array[Vector2i], enclosed: bool) -> void:
+	if memo is Dictionary:
+		for member: Vector2i in connected_cells:
+			(memo as Dictionary)[member] = enclosed
+
+
+func _room_at_with_roof_preview_memo(tile: Vector2i, include_doorless_cells: bool,
+		roof_preview_memo: Variant) -> Dictionary:
 	if _room_boundary(tile):
+		if roof_preview_memo is Dictionary:
+			(roof_preview_memo as Dictionary)[tile] = false
 		return {"enclosed": false, "reason": "boundary"}
 	var pending: Array[Vector2i] = [tile]
 	var seen: Dictionary = {tile: true}
@@ -418,6 +431,7 @@ func room_at(tile: Vector2i, include_doorless_cells: bool = false) -> Dictionary
 			var nx: int = int(current.x) + int(direction.x)
 			var ny: int = int(current.y) + int(direction.y)
 			if not _is_coord(nx) or not _is_coord(ny):
+				_memo_roof_component(roof_preview_memo, pending, false)
 				return {"enclosed": false, "reason": "open_or_large"}
 			var neighbor := Vector2i(nx, ny)
 			if seen.has(neighbor):
@@ -428,9 +442,11 @@ func room_at(tile: Vector2i, include_doorless_cells: bool = false) -> Dictionary
 					doors[str(boundary.get("id", ""))] = true
 				continue
 			if pending.size() >= MAX_ROOM_CELLS:
+				_memo_roof_component(roof_preview_memo, pending, false)
 				return {"enclosed": false, "reason": "open_or_large"}
 			seen[neighbor] = true
 			pending.append(neighbor)
+	_memo_roof_component(roof_preview_memo, pending, true)
 	# Mixed-use rooms remain legal. The role is descriptive, never a build rule.
 	var role: String = "empty"
 	var uses: int = int(beds > 0) + int(stoves > 0) + int(storage > 0) + int(dining_seats > 0)
@@ -528,7 +544,21 @@ func _external_placement_entry(previous: Dictionary) -> Variant:
 	return null if BuildingTypesScript.footprint_cells(type_id, origin).has(entry) else entry
 
 
-func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries: Variant) -> Dictionary:
+## One synchronous rectangle only. All discovered cells are connected to the
+## same origin: a real room result colors that component, and a coordinate
+## escape or the room-size limit proves the reachable component is open for
+## every member. No marks survive this preview; wall changes affect the next.
+func preview_buildable_roof_tiles(tiles: Array) -> Array:
+	var accepted: Array = []
+	var enclosures: Dictionary = {}
+	for tile: Vector2i in tiles:
+		if bool(_can_place_with_entries(BuildingTypesScript.TYPE_WOOD_ROOF, tile, null, enclosures).get("ok", false)):
+			accepted.append(tile)
+	return accepted
+
+
+func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries: Variant,
+		roof_preview_memo: Variant = null) -> Dictionary:
 	if BuildingTypesScript.is_reserved(type_id):
 		return {"ok": false, "error": tr("building type '%s' is reserved for a later MVP-02C stage") % type_id}
 	if not BuildingTypesScript.is_placeable(type_id):
@@ -552,7 +582,16 @@ func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries
 		if type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
 			if _roofs.has(tile):
 				return {"ok": false, "error": tr("Tile already has a roof")}
-			if not bool(room_at(tile).get("enclosed", false)):
+			var enclosed: bool
+			if roof_preview_memo is Dictionary:
+				var memo: Dictionary = roof_preview_memo
+				if memo.has(tile):
+					enclosed = bool(memo[tile])
+				else:
+					enclosed = bool(_room_at_with_roof_preview_memo(tile, false, memo).get("enclosed", false))
+			else:
+				enclosed = bool(room_at(tile).get("enclosed", false))
+			if not enclosed:
 				return {"ok": false, "error": tr("Build a closed room before roofing")}
 			continue
 		var occupied_by: String = str(_occupied.get(tile, ""))
