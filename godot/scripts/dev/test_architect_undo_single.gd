@@ -58,7 +58,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_ARCHITECT_UNDO_SINGLE passed=%d total=%d" % [passed, total])
-	quit(0 if total == 4 and passed == total else 1)
+	quit(0 if total == 5 and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -132,6 +132,23 @@ func run() -> void:
 			"two single placements advertise the exact available undo"):
 		finish()
 		return
+	var original: Array = game.call("blueprint_ids")
+	var field := LineEdit.new()
+	field.set_deferred("position", Vector2(4, 4))
+	hud.add_child(field)
+	field.grab_focus()
+	await process_frame
+	await undo_key()
+	var kept_focus := root.gui_get_focus_owner() == field
+	field.release_focus()
+	field.queue_free()
+	await process_frame
+	await undo_key(true)
+	if not check(kept_focus and (game.call("blueprint_ids") as Array) == original
+			and bool((game.call("architect_status") as Dictionary).get("can_undo_single", false)),
+			"focused text input and held-key echo leave the latest blueprint untouched"):
+		finish()
+		return
 	await undo_key()
 	var left: Array = game.call("blueprint_ids")
 	if not check(left.has(ids[0]) and not left.has(ids[1]),
@@ -146,12 +163,13 @@ func run() -> void:
 	finish()
 
 
-func undo_key() -> void:
-	for down in [true, false]:
+func undo_key(echo_only := false) -> void:
+	for down in ([true] if echo_only else [true, false]):
 		var event := InputEventKey.new()
 		event.keycode = KEY_Z
 		event.physical_keycode = KEY_Z
 		event.ctrl_pressed = true
+		event.echo = echo_only
 		event.pressed = down
 		root.push_input(event, true)
 		await process_frame
@@ -161,4 +179,10 @@ func build_point(tile: Vector2i) -> Vector2:
 	var world := World.tile_center_world(tile)
 	game.call("debug_move_camera", world)
 	await frames(5)
+	var view := root.get_visible_rect()
+	var aim := view.get_center() + Vector2(view.size.x * 0.10, -35.0)
+	var center: Vector2 = game.call("camera_position")
+	var zoom: float = game.call("camera_zoom")
+	game.call("debug_move_camera", center + (root.get_canvas_transform() * world - aim) / zoom)
+	await frames(4)
 	return root.get_canvas_transform() * world
