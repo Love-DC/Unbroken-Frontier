@@ -2063,6 +2063,11 @@ func _can_mark_existing_berry_farm(tile: Vector2i) -> bool:
 		and not _forage_info(tile).is_empty()
 
 
+func _can_unmark_existing_berry_farm(tile: Vector2i) -> bool:
+	return not _load_failed and work_settings != null and tile_state(tile) == ExplorationScript.VISIBLE \
+		and work_settings.farm_marks.has(tile) and not _forage_info(tile).is_empty()
+
+
 func _can_remove_empty_farm_square(tile: Vector2i) -> bool:
 	return not _load_failed and work_settings != null and work_settings.farm_marks.has(tile) \
 		and tile_state(tile) == ExplorationScript.VISIBLE \
@@ -7154,6 +7159,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if not berry.is_empty():
 			if _can_mark_existing_berry_farm(tile):
 				actions.append({"id": "mark_existing_berry_farm", "label": tr("Create growing zone"), "tile": tile})
+			elif _can_unmark_existing_berry_farm(tile):
+				actions.append({"id": "unmark_existing_berry_farm", "label": tr("Remove growing zone"), "tile": tile})
 			var harvest := _berry_harvest_offer(tile)
 			if not harvest.is_empty():
 				actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
@@ -7278,6 +7285,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_selected_walk_stop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_chosen_bed":
 			_context_target["offered_cancel_chosen_bed"] = action.get("order", {})
+		elif str(action.get("id", "")) == "unmark_existing_berry_farm":
+			_context_target["offered_unmark_existing_berry_farm"] = true
 		elif str(action.get("id", "")) == "mark_existing_berry_farm":
 			_context_target["offered_mark_existing_berry_farm"] = true
 		elif str(action.get("id", "")) == "remove_empty_farm_square":
@@ -7406,6 +7415,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var changed := tr("Production order changed. Open the menu again.")
 		show_toast(changed)
 		return {"ok": false, "error": changed}
+	if action_id == "unmark_existing_berry_farm":
+		var farm_tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+		var was_offered := bool(_context_target.get("offered_unmark_existing_berry_farm", false))
+		_context_target = {}
+		var changed := mark_farm_rect(farm_tile, farm_tile, true) \
+			if was_offered and _can_unmark_existing_berry_farm(farm_tile) else 0
+		show_toast(tr("Growing zone tiles changed: %d") % changed)
+		return {"ok": changed == 1, "error": ""}
 	if action_id == "mark_existing_berry_farm":
 		var farm_tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
 		var was_offered := bool(_context_target.get("offered_mark_existing_berry_farm", false))
