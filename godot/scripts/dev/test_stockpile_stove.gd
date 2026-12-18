@@ -561,9 +561,9 @@ func _test_selected_meal_lifecycle(colony: Object, target: String, pantry: Strin
 		and restored.call("production_report_as_array") == ledger,
 		"load clears the transient request and never turns it into an active general bill")
 	var transferred := await _wait_selected_meal_condition(func() -> bool:
-		return ground(output, "food.meal") != before + 1
+		return (ground(output, "food.meal") != before + 1
 			or not str(game.call("_selected_meal_at", target)).is_empty()
-			or int(restored.call("storage_total", pantry, Food.FOOD_ITEM_ID)) != 1, 95)
+			or int(restored.call("storage_total", pantry, Food.FOOD_ITEM_ID)) != 1), 95)
 	ck(not transferred and (restored.call("cargo_of", other) as Dictionary).is_empty(),
 		"even with eligible workers, reload cannot transfer the order or consume another ingredient")
 	var reserve: Dictionary = game.call("_command_set_meal_reserve", target)
