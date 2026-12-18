@@ -3,6 +3,7 @@ extends SceneTree
 ## Independent native-window input probe, from the official new-colony menu.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
+const ArchitectInput := preload("res://scripts/dev/architect_input.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -15,6 +16,7 @@ var capacity_race_probe := false
 var priority_probe := false
 var priority_edges_probe := false
 var farm_overlap_probe := false
+var building_overlap_probe := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -74,7 +76,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (15 if priority_probe or priority_edges_probe else (17 if farm_overlap_probe else 14))))) else 1)
+	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (15 if priority_probe or priority_edges_probe else (17 if farm_overlap_probe or building_overlap_probe else 14))))) else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -108,6 +110,7 @@ func run() -> void:
 	priority_probe = "--priority" in OS.get_cmdline_user_args()
 	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
 	farm_overlap_probe = "--farm-overlap" in OS.get_cmdline_user_args()
+	building_overlap_probe = "--building-overlap" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
 	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
@@ -332,6 +335,31 @@ func run() -> void:
 		check(settings.stockpile_tiles.has(zone) and not settings.farm_marks.has(zone)
 			and not bool(overlay.call("stockpile_paused_by_farm", zone)) and int(game.call("_stockpile_room", zone)) > 0,
 			"clearing farming restores the active visual and intake without remarking storage")
+	if building_overlap_probe:
+		var overlay: Object = game.get("_berry_overlay")
+		check(not bool(overlay.call("stockpile_paused_by_placement", zone))
+			and int(game.call("_stockpile_room", zone)) > 0, "unoccupied mark draws as active and accepts logs")
+		await key(KEY_B)
+		var row := await ArchitectInput.find_row(game, "wood_wall", key)
+		if row < 0:
+			finish()
+			return
+		await ArchitectInput.choose(game, row, key)
+		await click(point(World.tile_center_world(zone)))
+		var placed: Dictionary = game.call("building_at", zone)
+		check(not placed.is_empty() and settings.stockpile_tiles.has(zone)
+			and bool(overlay.call("stockpile_paused_by_placement", zone)) and int(game.call("_stockpile_room", zone)) == 0,
+			"a mouse-placed wall footprint retains a visibly paused mark and prevents intake")
+		await key(KEY_B)
+		await chop_menu(zone)
+		var cancel_action := menu_action("demolish")
+		if cancel_action == null:
+			finish()
+			return
+		await click(cancel_action.get_global_rect().get_center())
+		check((game.call("building_at", zone) as Dictionary).is_empty() and settings.stockpile_tiles.has(zone)
+			and not bool(overlay.call("stockpile_paused_by_placement", zone)) and int(game.call("_stockpile_room", zone)) > 0,
+			"ordinary removal restores active draw state and intake without remarking")
 	if priority_edges_probe:
 		await test_priority_edges(a, a_id, colony, settings, tree, zone, amount)
 		finish()

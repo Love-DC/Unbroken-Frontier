@@ -104,6 +104,10 @@ func stockpile_paused_by_farm(tile: Vector2i) -> bool:
 	return settings != null and settings.stockpile_tiles.has(tile) and settings.farm_marks.has(tile)
 
 
+func stockpile_paused_by_placement(tile: Vector2i) -> bool:
+	return stockpile_paused_by_farm(tile) or not (get_parent().building_at(tile) as Dictionary).is_empty()
+
+
 func _draw() -> void:
 	var settings: Object = get_parent().work_settings
 	if settings == null:
@@ -116,8 +120,8 @@ func _draw() -> void:
 			if not settings.stockpile_tiles.has(tile):
 				continue
 			var rect := Rect2(Vector2(tile) * size, Vector2(size, size))
-			if stockpile_paused_by_farm(tile):
-				# A saved designation remains, but farming takes precedence for intake.
+			if stockpile_paused_by_placement(tile):
+				# Keep the designation visible when farming or a footprint stops intake.
 				draw_rect(rect.grow(-1.0), Color("ffb684"), false, 1.0)
 				continue
 			draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.19))
