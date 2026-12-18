@@ -89,6 +89,8 @@ No building under the cursor,No building under the cursor,光标下没有建筑,
 No colonist selected - left click one first,No colonist selected - left click one first,未选中殖民者 - 先左键点击一位,未選中殖民者 - 先左鍵點擊一位,Aucun colon sélectionné - cliquez d’abord dessus
 No ore in sight? N: skip and explore,No ore in sight? N: skip and explore,看不到矿？按 N 跳过并继续探索,看不到礦？按 N 跳過並繼續探索,Aucun minerai visible ? N : ignorer et explorer
 No research bench under the cursor,No research bench under the cursor,光标下没有研究台,游標下沒有研究台,Aucun établi sous le curseur
+Next research: %s (%d%%),Next research: %s (%d%%),下一项研究：%s（%d%%）,下一項研究：%s（%d%%）,Prochaine recherche : %s (%d %%)
+Next research: %s (%d%%). Unlocks: %s,Next research: %s (%d%%). Unlocks: %s,下一项研究：%s（%d%%）。解锁：%s,下一項研究：%s（%d%%）。解鎖：%s,Prochaine recherche : %s (%d %%). Débloque : %s
 No research is available right now,No research is available right now,目前没有可研究的项目,目前沒有可研究的項目,Aucune recherche disponible pour le moment
 On the ground here: %s,On the ground here: %s,地上物品：%s,地上物品：%s,Au sol ici : %s
 PLACING %s (%s),PLACING %s (%s),正在放置 %s（%s）,正在放置 %s（%s）,PLACEMENT %s (%s)
