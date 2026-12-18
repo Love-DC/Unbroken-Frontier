@@ -96,18 +96,24 @@ func select_card(id: String) -> bool:
 
 
 func run() -> void:
+	print("UF_TACTICAL_STAGE started")
 	if not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
-	TranslationServer.set_locale("zh_CN")
+	print("UF_TACTICAL_STAGE profile_ok")
 	if change_scene_to_file(MENU) != OK:
 		finish()
 		return
+	print("UF_TACTICAL_STAGE scene_requested")
 	await frames(20)
+	if current_scene != null:
+		print("UF_TACTICAL_STAGE menu_loaded")
 	if not await menu_button("ColoniesButton"):
 		finish()
 		return
+	print("UF_TACTICAL_STAGE colonies_clicked")
 	await frames(8)
+	TranslationServer.set_locale("zh_CN")
 	if not check(await menu_button("CreateColony"), "normal menu opens the two-resident colony"):
 		finish()
 		return
