@@ -218,12 +218,14 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 			str({"hit": right_click, "rows": rows, "notes": notes})):
 		return false
 	await _key(KEY_ESCAPE)
+	if build_only and not await _turn_off_auto_construction(world, hud, actor_id):
+		return _check(false, "actual Work panel turns off auto construction before material delivery")
 	world.call("set_simulation_paused", false)
 	if not _check(await _wait(func(): return world.call("is_building_supplied", stove), 135),
 			"natural material deliveries satisfy the build order"):
 		return false
 	world.call("set_simulation_paused", true)
-	if not await _turn_off_auto_construction(world, hud, actor_id):
+	if not build_only and not await _turn_off_auto_construction(world, hud, actor_id):
 		return _check(false, "actual Work panel can turn off automatic construction")
 	await _center(world, actor.call("world_tile"))
 	await _click(_point(actor.call("world_tile")))
