@@ -297,6 +297,35 @@ func set_pantry_intake_paused(id: String, paused: bool) -> bool:
 
 
 ## Changes incoming wood orders only. Historical stock and ledger rollback remain valid.
+## A live resident preference, not an occupancy lock or a work target.
+func bed_preference_owner(id: String) -> String:
+	var record: Dictionary = _buildings.get(id, {})
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED or not is_complete(id):
+		return ""
+	var owner := str(record.get("preferred_bed_owner", ""))
+	return owner if _population.contains(owner) and is_alive(owner) else ""
+
+
+func set_bed_preference(id: String, resident: String, assigned: bool) -> bool:
+	if resident.is_empty() or not _population.contains(resident) or not is_alive(resident) \
+			or not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED:
+		return false
+	var owner := bed_preference_owner(id)
+	if assigned:
+		if not owner.is_empty():
+			return false
+		for bed: String in buildings_of_type(BuildingTypesScript.TYPE_WOOD_BED):
+			if bed_preference_owner(bed) == resident:
+				(_buildings[bed] as Dictionary).erase("preferred_bed_owner")
+		_buildings[id]["preferred_bed_owner"] = resident
+	else:
+		if owner != resident:
+			return false
+		(_buildings[id] as Dictionary).erase("preferred_bed_owner")
+	modified = true
+	return true
+
+
 func wood_intake_mode(id: String) -> String:
 	return str((_buildings.get(id, {}) as Dictionary).get("wood_intake_mode", "both"))
 
@@ -2120,6 +2149,9 @@ func serialize() -> Dictionary:
 			saved_record["wood_intake_mode"] = record["wood_intake_mode"]
 		if bool(record.get("meal_reserve", false)):
 			saved_record["meal_reserve"] = true
+		var bed_owner := bed_preference_owner(str(building_id))
+		if not bed_owner.is_empty():
+			saved_record["preferred_bed_owner"] = bed_owner
 		building_list.append(saved_record)
 	var progress: Dictionary = {}
 	var tech_ids: Array = ResearchTreeScript.all_ids()
@@ -2391,6 +2423,10 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid wood intake mode" % building_id)
 			if intake != "both":
 				decoded[building_id]["wood_intake_mode"] = intake
+		var raw_bed_owner: Variant = record.get("preferred_bed_owner")
+		if raw_bed_owner is String and not str(raw_bed_owner).is_empty() and record_state == STATE_COMPLETE \
+				and type_id == BuildingTypesScript.TYPE_WOOD_BED:
+			decoded[building_id]["preferred_bed_owner"] = raw_bed_owner
 		if record.has("meal_reserve"):
 			if typeof(record["meal_reserve"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
 					or type_id != BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
@@ -2876,6 +2912,16 @@ func deserialize(data: Variant) -> bool:
 	_energy = decoded_energy
 	_health = decoded_health
 	_population = decoded_population
+	var seen_bed_owners: Dictionary = {}
+	for bed in building_ids():
+		var bed_record: Dictionary = _buildings[bed]
+		if not bed_record.has("preferred_bed_owner"):
+			continue
+		var bed_owner := bed_preference_owner(str(bed))
+		if bed_owner.is_empty() or seen_bed_owners.has(bed_owner):
+			bed_record.erase("preferred_bed_owner")
+		else:
+			seen_bed_owners[bed_owner] = true
 	_health_requires_complete_roster = payload_version >= HEALTH_SCHEMA_VERSION
 	_storage = decoded_storage
 	_production = decoded_production
