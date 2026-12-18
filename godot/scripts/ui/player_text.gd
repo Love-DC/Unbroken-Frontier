@@ -812,6 +812,16 @@ static func inspection_lines(target: Dictionary) -> String:
 				lines.append(_t(complete_label) if sleeper.is_empty() else _t("Resting here: %s") % sleeper)
 				if target.has("bed_shelter_bonus"):
 					lines.append(_t("Sheltered bed: %d percent faster energy recovery") % int(target["bed_shelter_bonus"]))
+				elif str(target.get("type", "")) == Buildings.TYPE_WOOD_BED and bool(target.get("visible", false)):
+					# Inspection already gets the live room snapshot. No extra room scan.
+					var bed_room: Dictionary = target.get("room", {})
+					if not bed_room.is_empty():
+						if not bool(bed_room.get("enclosed", false)):
+							lines.append(_t("No bed shelter bonus: finish the walls or doors around a small room"))
+						else:
+							var missing := int(bed_room.get("area", 0)) - int(bed_room.get("roof_count", 0))
+							if missing > 0:
+								lines.append(_t("No bed shelter bonus: uncovered room squares: %d") % missing)
 				if str(target.get("type", "")) == Buildings.TYPE_DEEP_DRILLER:
 					var next_ore := str(target.get("drill_target_item", ""))
 					if bool(target.get("drill_out_of_ore", false)):

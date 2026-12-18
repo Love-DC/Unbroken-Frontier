@@ -708,3 +708,5 @@ Mining order canceled. Mined ore kept.,Mining order canceled. Mined ore kept.,�
 "Plan roof on this square","Plan roof on this square","在此格规划屋顶","在此格規劃屋頂","Prévoir un toit sur cette case"
 "Roof site changed. Open the menu again.","Roof site changed. Open the menu again.","屋顶位置已变化。请重新打开菜单。","屋頂位置已變化。請重新打開選單。","L’emplacement du toit a changé. Ouvrez à nouveau le menu."
 Discard paused batch and partial work,Discard paused batch and partial work,取消暂停批次并清除未完成进度,取消暫停批次並清除未完成進度,Annuler le lot suspendu et son travail partiel
+No bed shelter bonus: finish the walls or doors around a small room,No bed shelter bonus: finish the walls or doors around a small room,没有床位遮蔽加成：用完工的墙或门围成小房间,沒有床位遮蔽加成：用完工的牆或門圍成小房間,Pas de bonus de lit : fermez une petite pièce avec des murs ou des portes
+No bed shelter bonus: uncovered room squares: %d,No bed shelter bonus: uncovered room squares: %d,没有床位遮蔽加成：还有 %d 个房间格未盖好屋顶,沒有床位遮蔽加成：還有 %d 個房間格未蓋好屋頂,Pas de bonus de lit : cases sans toit : %d
