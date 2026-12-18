@@ -8641,7 +8641,11 @@ func _selected_tactical_stop_offer(clicked_id: String, portrait_only := false) -
 			or tile_state(clicked.call("world_tile")) != ExplorationScript.VISIBLE:
 		return {}
 	var moving: Dictionary = {}
-	var targets: Array[String] = [clicked_id] if portrait_only else selected
+	var targets: Array[String] = []
+	if portrait_only:
+		targets.append(clicked_id)
+	else:
+		targets.assign(selected)
 	for id in targets:
 		var worker := _colonist_by_id(id)
 		var order: Dictionary = _combat_orders.get(id, {})
