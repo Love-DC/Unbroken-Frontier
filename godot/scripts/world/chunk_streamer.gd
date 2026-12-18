@@ -2075,7 +2075,68 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 ## A live plant cell may only answer a fauna query when the authoritative
 ## projection covers the requested time. A checkpoint does not make later live
 ## growth/spread valid for an earlier fauna slice.
-func _fauna_live_plant_projection_is_current(data: Object, idx: int,
+var _private_projection_pair: Object = null
+
+
+func _fauna_live_plant_projection_is_current(data: Object, idx: int, at_time: float) -> bool:
+	var probe := _private_projection_pair
+	if probe == null:
+		return _fauna_projection_order_old(data, idx, at_time)
+	var order: int = probe.call("next_sample")
+	if order < 0:
+		return _fauna_projection_order_old(data, idx, at_time)
+	# Measure both exact orders on the same real cell and timestamp. For the
+	# paged archive, restore the same bounded LRU before each predicate and
+	# preserve the old result's post-state for subsequent real provider reads.
+	var archive: Object = data.get("_plant_history_archive_source") as Object if data != null else null
+	var same_start := true
+	var snapshot := _projection_pair_cache(archive)
+	var a := false
+	var b := false
+	var old_us := 0
+	var new_us := 0
+	if order == 0:
+		var tick := Time.get_ticks_usec()
+		a = _fauna_projection_order_old(data, idx, at_time)
+		old_us = Time.get_ticks_usec() - tick
+		var old_cache := _projection_pair_cache(archive)
+		same_start = _projection_pair_restore(archive, snapshot)
+		tick = Time.get_ticks_usec()
+		b = _fauna_projection_order_new(data, idx, at_time)
+		new_us = Time.get_ticks_usec() - tick
+		same_start = _projection_pair_restore(archive, old_cache) and same_start
+	else:
+		var tick := Time.get_ticks_usec()
+		b = _fauna_projection_order_new(data, idx, at_time)
+		new_us = Time.get_ticks_usec() - tick
+		same_start = _projection_pair_restore(archive, snapshot)
+		tick = Time.get_ticks_usec()
+		a = _fauna_projection_order_old(data, idx, at_time)
+		old_us = Time.get_ticks_usec() - tick
+	probe.call("record_pair", order, a == b, same_start, archive != null, a, old_us, new_us)
+	return a
+
+
+func _projection_pair_cache(archive: Object) -> Dictionary:
+	if archive == null:
+		return {}
+	return {"pages": (archive.get("_page_cache") as Dictionary).duplicate(),
+		"order": (archive.get("_cache_order") as Array).duplicate(),
+		"generation": archive.call("generation")}
+
+
+func _projection_pair_restore(archive: Object, snapshot: Dictionary) -> bool:
+	if archive == null:
+		return snapshot.is_empty()
+	if int(archive.call("generation")) != int(snapshot.generation):
+		return false
+	archive.set("_page_cache", (snapshot.pages as Dictionary).duplicate())
+	archive.set("_cache_order", (snapshot.order as Array).duplicate())
+	return archive.get("_page_cache") == snapshot.pages and archive.get("_cache_order") == snapshot.order \
+		and (snapshot.order as Array).size() <= 8
+
+
+func _fauna_projection_order_old(data: Object, idx: int,
 		at_time: float) -> bool:
 	if data == null or not is_finite(at_time) or at_time < 0.0 \
 			or idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
@@ -2095,6 +2156,33 @@ func _fauna_live_plant_projection_is_current(data: Object, idx: int,
 		return false
 	var checkpoint: float = float(data.get("plant_history_checkpoint_time"))
 	return checkpoint < 0.0 or at_time + 0.0001 >= checkpoint
+
+
+func _fauna_projection_order_new(data: Object, idx: int,
+		at_time: float) -> bool:
+	if data == null or not is_finite(at_time) or at_time < 0.0 \
+			or idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
+		return false
+	# Scalar rejection cannot certify a live cell, but can make the read-only
+	# pending/archive queries unnecessary. Historical cell_at still runs in
+	# the caller for every rejected live projection, in the same scan order.
+	var expected_cursor: float = floor(
+		at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
+	var live_cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
+	if live_cursor + 0.0001 < expected_cursor \
+			or live_cursor > at_time + 0.0001 \
+			or float(data.plant_updated[idx]) > at_time + 0.0001:
+		return false
+	var checkpoint: float = float(data.get("plant_history_checkpoint_time"))
+	if not (checkpoint < 0.0 or at_time + 0.0001 >= checkpoint):
+		return false
+	if data.has_method("has_unapplied_plant_history_events") \
+			and bool(data.call("has_unapplied_plant_history_events")):
+		return false
+	if data.has_method("has_applied_plant_history_event_after") \
+			and bool(data.call("has_applied_plant_history_event_after", at_time)):
+		return false
+	return true
 
 
 func _fauna_live_plant_cell_at(data: Object, idx: int, at_time: float) -> Dictionary:
