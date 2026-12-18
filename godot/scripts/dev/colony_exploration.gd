@@ -288,6 +288,7 @@ var _auto_assignments: Dictionary = {}
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
+var _chosen_bed_ticket := 0
 var _personal_meal_ticket := 0
 var _manual_blueprint_deliveries: Dictionary = {}
 var _manual_pantry_deposits: Dictionary = {}
@@ -1565,7 +1566,7 @@ func _command_selected_rest_at_bed(building_id: String) -> bool:
 				goal, MOVE_PATH_BUDGET)):
 			return false
 		actor.call("stop_rest")
-		actor.set("work_source", CHOSEN_BED_TRAVEL)
+		_mark_chosen_bed_trip(actor)
 	else:
 		actor.call("start_rest")
 	if key != "":
@@ -1574,6 +1575,41 @@ func _command_selected_rest_at_bed(building_id: String) -> bool:
 	_bed_resume_after_more_food.erase(id)
 	_note(id, "Going to bed" if not path.is_empty() else "")
 	return true
+
+
+# Both a direct choice and a resumed choice after eating are fresh trips.
+func _mark_chosen_bed_trip(actor: Object) -> void:
+	_chosen_bed_ticket += 1
+	actor.set_meta("chosen_bed_ticket", _chosen_bed_ticket)
+	actor.set("work_source", CHOSEN_BED_TRAVEL)
+
+
+func _cancel_chosen_bed_offer(id: String) -> Dictionary:
+	if id.is_empty() or colony == null or not is_instance_valid(_selected) \
+			or selected_colonist_ids() != [id] or selected_colonist_id() != id \
+			or not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
+			or bool(_selected.get("is_resting")) or not bool(_selected.get("has_move_target")) \
+			or str(_selected.get("work_source")) != CHOSEN_BED_TRAVEL \
+			or _combat_orders.has(id) or _manual_claims.has(id) or _auto_assignments.has(id):
+		return {}
+	var ticket := int(_selected.get_meta("chosen_bed_ticket", 0))
+	if ticket <= 0:
+		return {}
+	return {"actor": id, "ticket": ticket, "goal": _selected.get("path_goal_tile")}
+
+
+func _execute_cancel_chosen_bed() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_cancel_chosen_bed", {})
+	var id := str(_context_target.get("id", ""))
+	_context_target = {}
+	if offered.is_empty() or offered != _cancel_chosen_bed_offer(id):
+		return {"ok": false, "error": tr("Bed options changed. Open the menu again.")}
+	_selected.call("stop")
+	_selected.remove_meta("chosen_bed_ticket")
+	_note(id, "")
+	# The bed's travel intent was represented by the live path. Clearing it
+	# frees this bed without blocking the ordinary automatic rest policy.
+	return {"ok": true, "error": ""}
 
 
 ## Leave rest. Nothing is released because nothing was reserved: the ordinary
@@ -2456,7 +2492,7 @@ func _resume_interrupted_bed(actor: Node, id: String, bed: String) -> void:
 	var plan := _plan_direct(here, tile, MOVE_PATH_BUDGET)
 	if bool(plan.get("ok", false)) and bool(actor.call("command_path", plan.get("path", []),
 			ExplorationScript.tile_center_world(tile), tile, MOVE_PATH_BUDGET)):
-		actor.set("work_source", CHOSEN_BED_TRAVEL)
+		_mark_chosen_bed_trip(actor)
 		_note(id, "Going to bed")
 
 
@@ -6238,6 +6274,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var stop_order := _selected_tactical_stop_offer(str(target.get("id", "")))
 		if not stop_order.is_empty():
 			actions.append({"id": "stop_selected_tactical_move", "label": "Stop selected tactical movement and hold here", "orders": stop_order})
+		var cancel_bed := _cancel_chosen_bed_offer(str(target.get("id", "")))
+		if not cancel_bed.is_empty():
+			actions.append({"id": "cancel_chosen_bed", "label": "Cancel trip to this bed", "order": cancel_bed})
 		var cancel_chop := _cancel_chop_offer(str(target.get("id", "")))
 		if not cancel_chop.is_empty():
 			actions.append({"id": "cancel_chop", "label": "Cancel this chop order", "order": cancel_chop})
@@ -6514,6 +6553,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_sow_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
 			_context_target["offered_selected_tactical_stop"] = action.get("orders", {})
+		elif str(action.get("id", "")) == "cancel_chosen_bed":
+			_context_target["offered_cancel_chosen_bed"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_chop":
 			_context_target["offered_cancel_chop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
@@ -6609,6 +6650,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "cancel_chosen_bed":
+		return _execute_cancel_chosen_bed()
 	if action_id == "cancel_chop":
 		return _execute_cancel_chop()
 	if action_id == "mark_nearby_ripe_berries":
