@@ -292,6 +292,7 @@ var _manual_mine_ticket := 0
 var _manual_build_ticket := 0
 var _manual_sow_ticket := 0
 var _manual_farm_seed_fetches: Dictionary = {}
+var _manual_carry_harvest: Dictionary = {}
 var _manual_research_ticket := 0
 var _chosen_bed_ticket := 0
 var _personal_meal_ticket := 0
@@ -678,6 +679,7 @@ func _enter_load_failure(error: String) -> void:
 	_auto_assignments.clear()
 	_manual_claims.clear()
 	_manual_farm_seed_fetches.clear()
+	_manual_carry_harvest.clear()
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
 	_manual_priority_wood_hauls.clear()
@@ -1254,6 +1256,7 @@ func _reset_runtime_work_state() -> void:
 	_auto_assignments.clear()
 	_manual_claims.clear()
 	_manual_farm_seed_fetches.clear()
+	_manual_carry_harvest.clear()
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
 	_manual_priority_wood_hauls.clear()
@@ -2376,13 +2379,22 @@ func _berry_harvest_offer(tile: Vector2i) -> Dictionary:
 	return {"actor_id": id, "key": key, "plan": plan} if bool(plan.get("ok", false)) else {}
 
 
-func _execute_priority_berry_harvest() -> Dictionary:
+func _can_carry_farm_harvest(id: String, tile: Vector2i) -> bool:
+	if work_settings == null or not work_settings.farm_marks.has(tile) or _is_busy(id):
+		return false
+	var capacity: Dictionary = colony.call("can_accept_cargo", id, FoodConfigScript.FOOD_ITEM_ID, 1)
+	return bool(capacity.get("ok", false)) and int(capacity.get("accepted", 0)) > 0
+
+
+func _execute_priority_berry_harvest(carry := false) -> Dictionary:
 	var snapshot := _context_target
 	_context_target = {}
 	var id := str(snapshot.get("offered_berry_harvest_actor", ""))
 	var tile: Vector2i = snapshot.get("tile", Vector2i.ZERO)
 	var offer := _berry_harvest_offer(tile)
-	if id.is_empty() or id != selected_colonist_id() or id != str(offer.get("actor_id", "")):
+	if id.is_empty() or id != selected_colonist_id() or id != str(offer.get("actor_id", "")) \
+			or (carry and (not bool(snapshot.get("offered_berry_harvest_carry", false))
+				or not _can_carry_farm_harvest(id, tile))):
 		return {"ok": false, "error": tr("Berry harvest is no longer available")}
 	var actor: Object = _selected
 	var plan: Dictionary = offer.plan
@@ -2397,7 +2409,33 @@ func _execute_priority_berry_harvest() -> Dictionary:
 		actor.call("stop")
 		return {"ok": false, "error": tr("Berry harvest is no longer available")}
 	_clear_walk_waypoints(id, false)
+	if carry:
+		_manual_carry_harvest[id] = tile
 	return {"ok": true}
+
+
+## Ecology owns the crop commit. Write only this harvest's overflow to the
+## ground; never pick up the pre-existing stack to fill the worker's cargo.
+func _commit_carried_berry_harvest(tile: Vector2i, id: String, item: String, count: int) -> Dictionary:
+	if item != FoodConfigScript.FOOD_ITEM_ID or count <= 0:
+		return {"ok": false, "reason": "not a berry harvest"}
+	var capacity: Dictionary = colony.call("can_accept_cargo", id, item, count)
+	var carried := int(capacity.get("accepted", 0)) if bool(capacity.get("ok", false)) else 0
+	var overflow := count - carried
+	var ground: Dictionary = {"ok": true}
+	var old: Dictionary = {}
+	if overflow > 0:
+		old = _streamer.call("capture_ground_items_at", tile, item)
+		if not old.get("ok", false):
+			return {"ok": false, "reason": "ground stack unavailable"}
+		ground = _add_ground_items(tile, item, overflow)
+		if not ground.get("ok", false):
+			return ground
+	if carried > 0 and not bool(colony.call("add_cargo", id, item, carried).get("ok", false)):
+		if overflow > 0:
+			_streamer.call("restore_ground_items_at", tile, item, old)
+		return {"ok": false, "reason": "berry cargo refused"}
+	return ground
 
 
 func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
@@ -2422,7 +2460,18 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 		return
 	# Preserve fractional growth. Emergency pickers take one real serving.
 	var amount := 1.0 if emergency else floorf(info.biomass)
-	var result := harvest_plant(tile, amount)
+	var carry: bool = manual and _manual_carry_harvest.get(id) == tile
+	var result: Dictionary = {}
+	if carry:
+		if _streamer == null or not work_settings.farm_marks.has(tile):
+			_fail_work_target(worker, "berry target is invalid", false)
+			_release_manual(id)
+			return
+		var commit := func(_local: Vector2i, count: int, item: String) -> Dictionary:
+			return _commit_carried_berry_harvest(tile, id, item, count)
+		result = _streamer.call("harvest_plant", tile, amount, simulation_time(), commit)
+	else:
+		result = harvest_plant(tile, amount)
 	if not result.get("items_committed", false):
 		_fail_work_target(worker, "berry harvest failed", false)
 		if manual:
@@ -2431,6 +2480,8 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	fog.refresh_visible()
 	worker.cancel_work()
 	if manual:
+		if carry:
+			_sync_cargo_visuals()
 		_release_manual(id)
 		return
 	_release_auto(worker)
@@ -3046,6 +3097,7 @@ func _release_manual(colonist_id: String) -> bool:
 	if not seed.is_empty() and scheduler != null:
 		scheduler.call("release", seed, colonist_id)
 	_manual_farm_seed_fetches.erase(colonist_id)
+	_manual_carry_harvest.erase(colonist_id)
 	_manual_blueprint_deliveries.erase(colonist_id)
 	_manual_pantry_deposits.erase(colonist_id)
 	_manual_priority_wood_hauls.erase(colonist_id)
@@ -7505,6 +7557,18 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			notes.append(tr("Select one colonist to plant"))
 		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
+	# A loose pile can cover a marked ripe crop in pointer hit-testing.
+	var marked_berry_item_hit: bool = kind == "item" and work_settings != null \
+		and bool(work_settings.farm_marks.has(tile))
+	if kind == "plant" or marked_berry_item_hit:
+		var harvest := _berry_harvest_offer(tile)
+		if not harvest.is_empty():
+			actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
+				"actor_id": harvest.actor_id})
+			if _can_carry_farm_harvest(str(harvest.actor_id), tile):
+				actions.append({"id": "carry_berry_harvest",
+					"label": tr("Harvest and carry berries (leave any excess here)"),
+					"actor_id": harvest.actor_id})
 	if kind == "plant":
 		var nearby := _nearby_ripe_berry_marks(tile)
 		if nearby.size() >= 2:
@@ -7520,10 +7584,6 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				actions.append({"id": "mark_existing_berry_farm", "label": tr("Create growing zone"), "tile": tile})
 			elif _can_unmark_existing_berry_farm(tile):
 				actions.append({"id": "unmark_existing_berry_farm", "label": tr("Remove growing zone"), "tile": tile})
-			var harvest := _berry_harvest_offer(tile)
-			if not harvest.is_empty():
-				actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
-					"actor_id": harvest.actor_id})
 			if work_settings.berry_marks.has(tile):
 				actions.append({"id": "cancel_berry_designation", "label": tr("Cancel berry harvest designation"), "tile": tile})
 			else:
@@ -7636,8 +7696,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_personal_meal"] = action.get("order", {})
 		elif str(action.get("id", "")) == "mark_nearby_ripe_berries":
 			_context_target["offered_nearby_ripe_berries"] = (action.get("tiles", []) as Array).duplicate()
-		elif str(action.get("id", "")) == "priority_berry_harvest":
+		elif str(action.get("id", "")) in ["priority_berry_harvest", "carry_berry_harvest"]:
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
+			if str(action.get("id", "")) == "carry_berry_harvest":
+				_context_target["offered_berry_harvest_carry"] = true
 		elif str(action.get("id", "")) == "fetch_seed_and_sow":
 			_context_target["offered_fetch_seed_and_sow"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "sow_berry":
@@ -7884,8 +7946,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var offered: Dictionary = _context_target.get("offered_selected_tactical_stop", {})
 		_context_target = {}
 		return _stop_selected_tactical_move(clicked, offered)
-	if action_id == "priority_berry_harvest":
-		return _execute_priority_berry_harvest()
+	if action_id in ["priority_berry_harvest", "carry_berry_harvest"]:
+		return _execute_priority_berry_harvest(action_id == "carry_berry_harvest")
 	if action_id == "fetch_seed_and_sow":
 		return _execute_fetch_seed_and_sow()
 	if action_id == "cancel_named_sow":
