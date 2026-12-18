@@ -7396,8 +7396,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		elif not _can_reach_pickup(tile):
 			notes.append("no route to the target")
 		else:
-			actions.append({"id": "pickup", "label": "Pick up", "tile": tile, "actor_id": actor_id})
-			if painted_types.size() > 1 and painted_types.has(FoodConfigScript.MEAL_ITEM_ID):
+			var meal_reserved: bool = painted_types.has(FoodConfigScript.MEAL_ITEM_ID) \
+				and _ground_meal_reserved_for_order(tile)
+			if not meal_reserved or pickup_item_type_at(tile) != FoodConfigScript.MEAL_ITEM_ID:
+				actions.append({"id": "pickup", "label": "Pick up", "tile": tile, "actor_id": actor_id})
+			if meal_reserved:
+				notes.append(tr("This cooked meal is reserved for an eating order"))
+			elif painted_types.size() > 1 and painted_types.has(FoodConfigScript.MEAL_ITEM_ID):
 				actions.append({"id": "pickup_cooked_meal", "label": tr("Pick up 1 cooked meal"),
 					"tile": tile, "actor_id": actor_id})
 	if kind == "item" and _can_mark_ground_berries_as_stockpile(tile):
@@ -11272,6 +11277,9 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 		return {"ok": false, "error": "no visible ground items on this tile"}
 	var colonist: Object = _selected as Object
 	var colonist_id: String = str(colonist.get("stable_id"))
+	if (exact_cooked_meal or pickup_item_type_at(world_tile) == FoodConfigScript.MEAL_ITEM_ID) \
+				and _ground_meal_reserved_for_order(world_tile):
+		return {"ok": false, "error": tr("This cooked meal is reserved for an eating order")}
 	if exact_cooked_meal:
 		if colony == null or selected_colonist_ids() != [colonist_id] \
 				or ground_item_count(world_tile, FoodConfigScript.MEAL_ITEM_ID) <= 0:
