@@ -177,7 +177,7 @@ func run() -> void:
 	var initial_b: Vector2i = b.get("path_goal_tile")
 	var box := await _start_box()
 	await key(KEY_BACKSPACE)
-	var stable_box := box and bool(game.get("_world_selection_pending")) and a.get("path_goal_tile") == initial_a \
+	var stable_box: bool = box and bool(game.get("_world_selection_pending")) and a.get("path_goal_tile") == initial_a \
 		and b.get("path_goal_tile") == initial_b and bool(a.get("has_move_target")) and bool(b.get("has_move_target"))
 	await key(KEY_ESCAPE)
 	await button(Vector2(620, 318), MOUSE_BUTTON_LEFT, false)
