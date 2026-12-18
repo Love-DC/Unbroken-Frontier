@@ -24,12 +24,12 @@ func ck(value: bool, label: String) -> bool:
 	total += 1
 	if value:
 		passed += 1
-	print("GROUND_SEED_AND_SOW %s %s" % ["PASS" if value else "FAIL", label])
+	print("LOOSE_BERRY_MEAL %s %s" % ["PASS" if value else "FAIL", label])
 	return value
 
 
 func finish() -> void:
-	print("UF_GROUND_SEED_AND_SOW passed=%d total=%d" % [passed, total])
+	print("UF_LOOSE_BERRY_MEAL passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 5 else 1)
 
 
@@ -120,7 +120,6 @@ func exact_window() -> bool:
 
 
 const BERRY := "food.berry"
-const Plant := preload("res://scripts/world/plant_types.gd")
 
 func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
