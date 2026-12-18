@@ -202,10 +202,16 @@ func run() -> void:
 	var dr := deselect.get_global_rect()
 	var rr := recall.get_global_rect()
 	var scroll := hud.get("_colonist_strip_scroll") as Control
-	var old_buttons_unchanged := (strip.size.x == initial_width and strip.size.y <= initial_height + 24.0) \
-		and scroll.get_global_rect().encloses(ar) and scroll.get_global_rect().encloses(br) \
-		and not rr.intersects(dr) and not rr.intersects(ar) and not rr.intersects(br) \
-		and view.encloses(dr) and view.encloses(build.get_global_rect()) and view.encloses(map.get_global_rect())
+	var stable_bounds := strip.size.x == initial_width and strip.size.y <= initial_height + 24.0
+	var portraits_fit := scroll.get_global_rect().encloses(ar) and scroll.get_global_rect().encloses(br)
+	var disjoint := not rr.intersects(dr) and not rr.intersects(ar) and not rr.intersects(br)
+	var time_panel := hud.get("_time_controls_panel") as Control
+	var entries_fit := view.encloses(dr) and view.encloses(rr) \
+		and view.encloses(build.get_global_rect()) and view.encloses(map.get_global_rect()) \
+		and view.encloses(time_panel.get_global_rect()) and not strip.get_global_rect().intersects(time_panel.get_global_rect())
+	var old_buttons_unchanged := stable_bounds and portraits_fit and disjoint and entries_fit
+	print("UF_MOUSE_GROUP_RECALL_LAYOUT bounds=%d portraits=%d disjoint=%d entries=%d" % [
+		int(stable_bounds), int(portraits_fit), int(disjoint), int(entries_fit)])
 	await click(dr.get_center())
 	var can_clear := (game.call("selected_colonist_ids") as Array).is_empty()
 	await key(KEY_2, true, true)
