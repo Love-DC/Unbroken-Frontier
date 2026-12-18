@@ -6214,6 +6214,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
+		var copy_type := str(building.get("type", ""))
+		if kind == "building" and building_id != "" and _building_visible(building) \
+				and BuildingTypesScript.is_placeable(copy_type):
+			actions.append({"id": "build_copy", "label": "Build a copy", "building_id": building_id, "type_id": copy_type})
 		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED \
 				and not _selected_bed_plan(building_id).is_empty():
 			actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
@@ -6380,6 +6384,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		if str(action.get("id", "")) == "rest_at_bed":
 			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) == "build_copy":
+			_context_target["offered_build_copy"] = {"id": str(action.get("building_id", "")), "type": str(action.get("type_id", ""))}
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "cancel_chop":
@@ -6460,9 +6466,27 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 ## Execute through the same controller methods the old hotkeys and right-click
 ## dispatcher use. Re-query first so a stale menu can never act on a target that
 ## became invisible, unreachable or empty while the menu was open.
+## Copy only the building type from the still-visible original. The normal
+## Architect placement path handles the new ghost and every eventual write.
+func _execute_build_copy() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_build_copy", {})
+	_context_target = {}
+	var id := str(offer.get("id", ""))
+	if colony == null or id.is_empty() or architect == null:
+		return {"ok": false, "error": tr("action not available")}
+	var building: Dictionary = colony.call("get_building", id)
+	var type_id := str(offer.get("type", ""))
+	if building.is_empty() or not _building_visible(building) or str(building.get("type", "")) != type_id \
+			or not BuildingTypesScript.is_placeable(type_id):
+		return {"ok": false, "error": tr("action not available")}
+	return choose_building(type_id)
+
+
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "build_copy":
+		return _execute_build_copy()
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
 	if action_id == "cancel_chop":
