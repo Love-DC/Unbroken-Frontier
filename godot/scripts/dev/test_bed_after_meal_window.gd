@@ -232,7 +232,7 @@ func run() -> void:
 		if str(actor.get("work_source")) == "chosen_bed_travel":
 			break
 		await process_frame
-	var restored := float(colony.call("food_value", id)) > 30.0 \
+	var restored: bool = float(colony.call("food_value", id)) > 30.0 \
 		and (colony.call("cargo_of", id) as Dictionary).is_empty() \
 		and str(actor.get("work_source")) == "chosen_bed_travel" and actor.get("path_goal_tile") == far_tile
 	if not ck(restored, "the same resident really consumes exactly one berry and resumes that particular bed"):
