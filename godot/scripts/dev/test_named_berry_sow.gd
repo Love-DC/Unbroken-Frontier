@@ -199,7 +199,12 @@ func run() -> void:
 		return
 	var rows: Array = await open_bush(target)
 	var row: int = row_index(rows, "sow_berry")
-	if not ck(row >= 0 and rows[row].get("actor_id") == first_id, "actual ground menu names the single actor in its planting offer"):
+	# HUD inspection exposes visible id/label, not the controller payload.
+	var offer: Dictionary = game.call("context_actions_for_target", {"kind": "tile", "tile": target, "visible": true})
+	var offer_actions: Array = offer.get("actions", [])
+	var offer_row: int = row_index(offer_actions, "sow_berry")
+	if not ck(row >= 0 and offer_row >= 0 and str(offer_actions[offer_row].get("actor_id", "")) == first_id,
+		"actual ground menu has a planting row and the controller offers it to the single actor"):
 		finish()
 		return
 	# Change live selection out of band to test a stale already-open menu.
