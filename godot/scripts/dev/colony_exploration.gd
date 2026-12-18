@@ -3366,6 +3366,18 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 				plan.cost += onward.cost
 			else:
 				plan = onward
+	elif candidate.has("food_pantry_destination") and work_kind == "pickup":
+		# Reserve one search for the onward leg under the same shared budget.
+		# An incomplete measure must retry on a later pass, never cost a failure.
+		var available := mini(int(ctx.left), int(pass_budget.limit) - int(pass_budget.calls))
+		if available < 2:
+			plan = {"ok": false, "reason": BUDGET_EXHAUSTED_REASON}
+		else:
+			plan = _plan_adjacent(from_tile, target_tile, mini(WORK_APPROACH_PROBES, available - 1), WORK_PATH_BUDGET, ctx)
+			if plan.get("ok", false):
+				var onward := _plan_direct(plan.goal, candidate.food_pantry_destination, WORK_PATH_BUDGET, ctx)
+				if not onward.get("ok", false):
+					plan = onward
 	elif candidate.has("stockpile_destination") and work_kind == "pickup":
 		plan = _plan_dispatch_fetch(from_tile, target_tile, candidate.stockpile_destination, ctx)
 	elif job in [WorkSettings.JOB_MINING, WorkSettings.JOB_CHOPPING, WorkSettings.JOB_FORAGING] \
@@ -3817,7 +3829,7 @@ func _haul_candidates(ids: Array) -> Array:
 				interact, HAUL_SEARCH_CHUNK_RADIUS, excluded_tiles, source_gate)
 			if stack.is_empty():
 				continue
-			out.append({
+			var offer := {
 				"key": pickup_key,
 				"job": WorkSettings.JOB_HAULING,
 				"work_kind": "pickup",
@@ -3825,7 +3837,10 @@ func _haul_candidates(ids: Array) -> Array:
 				"building": storage,
 				"item": item,
 				"needs_empty_cargo": true,
-			})
+			}
+			if FoodConfigScript.restore_for(item) > 0.0:
+				offer["food_pantry_destination"] = interact
+			out.append(offer)
 	_append_stockpile_candidates(out, ids, blueprint_reserved_tiles, blueprint_reserved_carriers)
 	return out
 
@@ -11604,9 +11619,18 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 			_fail_work_target(colonist, "item is already stocked", false)
 			return
 		site_request = key.begins_with("haul:")
-		if key.begins_with("haulstore:") and not _automatic_storage_allows(str(colonist.get("work_building_id")), item):
-			_fail_work_target(colonist, "pantry intake changed", false)
-			return
+		if key.begins_with("haulstore:"):
+			var storage := str(colonist.get("work_building_id"))
+			if not _automatic_storage_allows(storage, item):
+				_fail_work_target(colonist, "pantry intake changed", false)
+				return
+			# The entrance can change after dispatch. Recheck once, immediately
+			# before removing a physical food item, without blacklisting the crate.
+			if FoodConfigScript.restore_for(item) > 0.0:
+				var destination: Vector2i = colony.call("building_interact_tile", storage)
+				if not _plan_direct(here, destination, WORK_PATH_BUDGET).get("ok", false):
+					_fail_work_target(colonist, "pantry entrance cannot be reached", false)
+					return
 		if site_request:
 			var site: String = str(colonist.get("work_building_id"))
 			if (colony == null or key != "haul:%s:pickup:%s" % [site, item]
