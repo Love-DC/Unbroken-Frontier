@@ -7636,6 +7636,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					pantry_deposit["label"] = tr("Store %d × %s here (manual)") % [
 						pantry_deposit.count, PlayerTextScript.item_name(pantry_deposit.item)]
 					actions.append(pantry_deposit)
+			var iron_withdraw := _iron_withdraw_offer(building_id, actor_id) if selected_colonist_ids() == [actor_id] else {}
+			if not iron_withdraw.is_empty():
+				actions.append({"id": "withdraw_carried_iron", "offer": iron_withdraw,
+					"label": tr("Take %d × %s into cargo") % [int(iron_withdraw.count),
+						PlayerTextScript.item_name(ItemTypesScript.ID_IRON_INGOT)]})
 			if actor_id == "":
 				notes.append("no colonist selected")
 			elif not is_building_complete(building_id):
@@ -7643,7 +7648,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			elif int(colony.call("storage_total", building_id)) <= 0:
 				notes.append("That storage is empty")
 			elif not (colony.call("cargo_of", actor_id) as Dictionary).is_empty():
-				notes.append("Drop carried items before retrieving more")
+				if iron_withdraw.is_empty():
+					notes.append("Drop carried items before retrieving more")
 			else:
 				var item := _first_retrievable_item(building_id)
 				if not item.is_empty():
@@ -8089,6 +8095,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			var offers: Dictionary = _context_target.get("offered_retrieve_batches", {})
 			offers[str(action.id)] = action.duplicate()
 			_context_target["offered_retrieve_batches"] = offers
+		elif str(action.get("id", "")) == "withdraw_carried_iron":
+			_context_target["offered_iron_withdraw"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "retrieve_pantry_meal":
 			_context_target["offered_retrieve_pantry_meal"] = action.duplicate()
 		elif str(action.get("id", "")) == "retrieve_plank":
@@ -8367,6 +8375,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not bool(result.get("ok")):
 			show_toast(PlayerTextScript.feedback(str(result.get("error", ""))))
 		return result
+	if action_id == "withdraw_carried_iron":
+		var offered: Dictionary = _context_target.get("offered_iron_withdraw", {})
+		_context_target = {}
+		var id := selected_colonist_id()
+		var store := str(offered.get("building", ""))
+		if offered.is_empty() or selected_colonist_ids() != [id] or _iron_withdraw_offer(store, id) != offered:
+			return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
+		return command_retrieve_from_storage(store, int(offered.count), ItemTypesScript.ID_IRON_INGOT, offered)
 	if action_id == "retrieve_plank":
 		return _execute_wood_plank_retrieval()
 	if action_id == "retrieve_pantry_meal":
@@ -12056,7 +12072,33 @@ func _first_retrievable_item(building_id: String) -> String:
 ## storage building, takes one accepted unit into its existing cargo ledger,
 ## then walks to a legal ground tile and drops it. No stock is moved by this
 ## command itself: only the two work-cycle commits below change ownership.
-func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UNITS, exact_item: String = "") -> Dictionary:
+## A named iron withdrawal is a carry order, not a command to drop other
+## contents. It only uses the normal matching-item cargo space and store ledger.
+func _iron_withdraw_offer(building_id: String, actor_id: String) -> Dictionary:
+	if actor_id.is_empty() or colony == null or not bool(colony.call("is_alive", actor_id)):
+		return {}
+	var actor := _colonist_by_id(actor_id)
+	if not is_instance_valid(actor) or bool(actor.get("incapacitated")):
+		return {}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if str(record.get("type", "")) not in [BuildingTypesScript.TYPE_MINERAL_DEPOT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE] \
+			or not _building_visible(record) or not is_building_complete(building_id):
+		return {}
+	const ITEM := ItemTypesScript.ID_IRON_INGOT
+	var cargo: Dictionary = colony.call("cargo_of", actor_id)
+	var capacity: Dictionary = colony.call("can_accept_cargo", actor_id, ITEM, 2)
+	if not bool(capacity.get("ok", false)):
+		return {}
+	var stock: Dictionary = colony.call("can_remove_storage", building_id, ITEM, int(capacity.get("accepted", 0)))
+	var count := int(stock.get("available", 0))
+	if not bool(stock.get("ok", false)) or count <= 0:
+		return {}
+	return {"actor": actor_id, "building": building_id, "count": count,
+		"cargo_id": str(cargo.get("cargo_id", "")), "held": int(cargo.get("count", 0))}
+
+
+func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UNITS, exact_item: String = "",
+		iron_withdraw: Dictionary = {}) -> Dictionary:
 	if _selected == null:
 		return {"ok": false, "error": "no colonist selected"}
 	if colony == null:
@@ -12071,8 +12113,12 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 		return {"ok": false, "error": "storage is not finished"}
 	var colonist: Object = _selected as Object
 	var colonist_id: String = str(colonist.get("stable_id"))
-	if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
-		return {"ok": false, "error": "colonist is already carrying items"}
+	if iron_withdraw.is_empty():
+		if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
+			return {"ok": false, "error": "colonist is already carrying items"}
+	elif selected_colonist_ids() != [colonist_id] or exact_item != ItemTypesScript.ID_IRON_INGOT \
+			or count != int(iron_withdraw.get("count", 0)) or _iron_withdraw_offer(building_id, colonist_id) != iron_withdraw:
+		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
 	var item := _first_retrievable_item(building_id) if exact_item.is_empty() else exact_item
 	if item.is_empty():
 		return {"ok": false, "error": "storage has no accepted items"}
@@ -12092,8 +12138,10 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 	if not _claim_manual(colonist_id, key):
 		return {"ok": false, "error": "another colonist already claimed this storage"}
 	var goal: Vector2i = plan.get("goal", interact)
-	var drop_tile: Vector2i = _retrieve_drop_tile(goal, interact)
+	var drop_tile: Vector2i = goal if not iron_withdraw.is_empty() else _retrieve_drop_tile(goal, interact)
 	_retrieve_orders[colonist_id] = {"tile": drop_tile, "count": int(gate.get("available", RETRIEVE_UNITS))}
+	if not iron_withdraw.is_empty():
+		_retrieve_orders[colonist_id]["iron_withdraw"] = iron_withdraw.duplicate()
 	if not bool(colonist.call("command_work_path", plan.get("path", []),
 			ExplorationScript.tile_center_world(goal), goal, "retrieve",
 			interact, building_id, item, MOVE_PATH_BUDGET, "manual")):
@@ -12766,10 +12814,24 @@ func _apply_retrieve_cycle(colonist: Node, tile: Vector2i) -> void:
 			or not bool(colony.call("is_storage_building", building_id)):
 		_fail_work_target(colonist, "storage is no longer usable")
 		return
-	if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
-		_fail_work_target(colonist, "colonist is already carrying items")
-		return
 	var order: Dictionary = _retrieve_orders.get(colonist_id, {})
+	var iron_withdraw: Dictionary = order.get("iron_withdraw", {})
+	if iron_withdraw.is_empty():
+		if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
+			_fail_work_target(colonist, "colonist is already carrying items")
+			return
+	else:
+		if fog != null:
+			fog.call("refresh_visible")
+		var live := _iron_withdraw_offer(building_id, colonist_id)
+		if live.is_empty() or item != ItemTypesScript.ID_IRON_INGOT \
+				or live.building != iron_withdraw.building or live.actor != iron_withdraw.actor \
+				or live.cargo_id != iron_withdraw.cargo_id or live.held != iron_withdraw.held \
+				or int(live.count) < int(iron_withdraw.count) \
+				or scheduler == null \
+				or str(scheduler.call("owner_of", "retrieve:%s:%s" % [building_id, colonist_id])) != colonist_id:
+			_fail_work_target(colonist, tr("Storage contents changed. Open the menu again."), false)
+			return
 	var requested := clampi(int(order.get("count", RETRIEVE_UNITS)), RETRIEVE_UNITS, ItemTypesScript.CARRY_CAPACITY)
 	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, requested)
 	if not bool(gate.get("ok", false)):
@@ -12790,6 +12852,11 @@ func _apply_retrieve_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "cargo refused: " + str(added.get("error", "")))
 		return
 	_sync_cargo_visuals()
+	if not iron_withdraw.is_empty():
+		colonist.call("cancel_work")
+		_release_manual(colonist_id)
+		_note(colonist_id, "")
+		return
 	var drop_tile: Vector2i = order.get("tile", here)
 	var drop_plan: Dictionary = _plan_direct(here, drop_tile, MOVE_PATH_BUDGET)
 	if not bool(drop_plan.get("ok", false)):
