@@ -29,7 +29,7 @@ func ck(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_STOVE passed=%d total=%d" % [passed, total])
-	quit(0 if total == (7 if blocked_source_probe else (13 if prior_cargo else 11)) and passed == total else 1)
+	quit(0 if total == (9 if "--selected-meal-preflight" in OS.get_cmdline_user_args() else (7 if blocked_source_probe else (13 if prior_cargo else 11))) and passed == total else 1)
 
 
 func wait_frames(n: int) -> void:
@@ -190,6 +190,10 @@ func run() -> void:
 		return
 	for id in ids:
 		game.call("set_work_priority", id, "production", 1)
+	if "--selected-meal-preflight" in OS.get_cmdline_user_args():
+		test_selected_meal_preflight(colony, stoves, source, natural)
+		finish()
+		return
 	for stove in stoves:
 		game.call("command_set_production", stove, true, 1)
 	if not ck((game.call("_production_candidates", ids) as Array).is_empty(),
@@ -433,3 +437,60 @@ func test_blocked_source(colony: Object) -> void:
 	ck(output == 1 and ground(blocked, Food.FOOD_ITEM_ID) == stock[blocked]
 		and ground(reachable, Food.FOOD_ITEM_ID) == int(stock[reachable]) - 1,
 		"real stove falls through to the reachable natural pile; sealed pile untouched")
+
+
+func test_selected_meal_preflight(colony: Object, stoves: Array[String], source: Vector2i, natural: int) -> void:
+	var selected: String = str(ids[0])
+	var other: String = str(ids[1])
+	var target: String = stoves[0]
+	var rival: String = stoves[1]
+	game.call("command_set_production", rival, true, 1)
+	game.call("mark_stockpile_rect", source, source, false)
+	var zone: Dictionary = game.call("preview_selected_meal_trip", target, selected)
+	ck(zone.get("actor_id") == selected and zone.get("building_id") == target
+		and not str(zone.get("ground_pickup", "")).is_empty() and zone.get("tile") == source,
+		"targeted preview keeps exact actor and dormant stove even with another enabled stove")
+	var scheduler: Object = game.get("scheduler")
+	ck(not bool(colony.call("production_enabled", target)) and bool(colony.call("production_enabled", rival))
+		and scheduler.call("owner_of", "produce:" + target) == ""
+		and scheduler.call("owner_of", "pickup:%d,%d" % [source.x, source.y]) == ""
+		and ground(source, Food.FOOD_ITEM_ID) == natural,
+		"zone preview neither enables target nor moves or claims a berry")
+	game.call("set_work_priority", selected, "production", 0)
+	ck((game.call("preview_selected_meal_trip", target, selected) as Dictionary).is_empty()
+		and not (game.call("preview_selected_meal_trip", target, other) as Dictionary).is_empty(),
+		"an ineligible chosen worker is not replaced by an eligible colleague")
+	game.call("set_work_priority", selected, "production", 1)
+	game.call("command_set_production", rival, false)
+	game.call("mark_stockpile_rect", source, source, true)
+	var pantry := ""
+	for dx in range(-5, 6):
+		for dy in range(-5, 6):
+			var candidate := source + Vector2i(dx, dy)
+			if not bool(game.call("_stockpile_ground", candidate)):
+				continue
+			var made: Dictionary = game.call("place_building", "wood_food_bin", candidate)
+			if not made.get("ok", false):
+				continue
+			var id := str(made.id)
+			var tile: Vector2i = colony.call("building_interact_tile", id)
+			var worker: Object = game.call("_colonist_by_id", selected)
+			if not bool((game.call("_plan_direct", worker.call("world_tile"), tile, 2000) as Dictionary).get("ok", false)) \
+					or not bool((game.call("_plan_direct", tile, colony.call("building_interact_tile", target), 2000) as Dictionary).get("ok", false)):
+				game.call("demolish_building", id)
+				continue
+			pantry = id
+			break
+		if not pantry.is_empty():
+			break
+	if pantry.is_empty() or not bool((colony.call("add_storage", pantry, Food.FOOD_ITEM_ID, 1) as Dictionary).get("ok", false)):
+		ck(false, "controlled pantry fixture has a reachable stocked source")
+		return
+	var crate: Dictionary = game.call("preview_selected_meal_trip", target, selected)
+	ck(crate.get("actor_id") == selected and crate.get("building_id") == target
+		and crate.get("storage") == pantry and str(crate.get("ground_pickup", "")).is_empty(),
+		"the same exact actor can preflight a real pantry fetch")
+	ck(int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == 1
+		and int(colony.call("cargo_total", Food.FOOD_ITEM_ID)) == 0
+		and not bool(colony.call("production_enabled", target)),
+		"pantry preflight leaves stock, cargo and the shared order untouched")
