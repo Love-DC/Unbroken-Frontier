@@ -138,6 +138,16 @@ func apply_chunk(data: Object) -> int:
 
 func erase_chunk(data: Object) -> void:
 	_active_data.erase(str(data.key))
+	# A fully hidden chunk often has nothing drawn. Consult the painted cells
+	# rather than probing every cell in the chunk when the layer is sparse.
+	# Keep the local scan for a busy view, where it is cheaper to stay bounded
+	# to this chunk. Compare real chunk coordinates, including negative edges.
+	if _drawn.size() < (CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE) / 4:
+		var coord: Vector2i = data.coord
+		for tile: Vector2i in _drawn.keys():
+			if CoordsScript.world_to_chunk(tile) == coord:
+				_paint(tile, -1)
+		return
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	for ly in CoordsScript.CHUNK_SIZE:
 		for lx in CoordsScript.CHUNK_SIZE:
