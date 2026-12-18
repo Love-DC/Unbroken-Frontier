@@ -6276,6 +6276,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			and _stockpile_ground(tile) and has_ground_items(tile):
 		actions.append({"id": "remove_stockpile_cell",
 			"label": tr("Remove this stockpile tile (keep items)"), "tile": tile})
+	if kind == "item" and actor_id != "" and selected_colonist_ids() == [actor_id] \
+			and colony != null and bool(colony.call("is_alive", actor_id)) and is_tile_walkable(tile):
+		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 	if kind == "item" and not actor_id.is_empty():
 		var wood_haul := _priority_wood_haul_offer(tile, actor_id, notes)
 		if not wood_haul.is_empty():
@@ -6676,6 +6679,11 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if _outside_world(open_tile) or tile_state(open_tile) != ExplorationScript.VISIBLE:
 			_context_target = {}
 			return {"ok": false, "error": "Not currently visible"}
+		if str(_context_target.get("kind", "")) == "item":
+			var offered_actor := str(_context_target.get("actor_id", ""))
+			if offered_actor.is_empty() or selected_colonist_ids() != [offered_actor] or not is_tile_walkable(open_tile):
+				_context_target = {}
+				return {"ok": false, "error": tr("action not available")}
 	var payload: Dictionary = context_actions_for_target(_context_target)
 	var chosen: Dictionary = {}
 	for action_v in (payload.get("actions", []) as Array):
