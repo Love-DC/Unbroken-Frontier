@@ -104,8 +104,10 @@ func change_zoom(direction: int, pointer: Variant = null) -> void:
 func _restart(clear_display: bool) -> void:
 	var side: int = span()
 	_origin = _center - Vector2i(side / 2, side / 2)
-	_image = Image.create_empty(side, side, false, Image.FORMAT_RGB8)
-	_image.fill(Color.BLACK)
+	# Drag and wheel events can move the map several times before the next
+	# render step. Update interaction coordinates now, but only allocate the
+	# raster for the final origin that actually gets sampled.
+	_image = null
 	_next_pixel = 0
 	if clear_display:
 		_texture = null
@@ -137,11 +139,16 @@ func remembered_color(tile: Vector2i) -> Color:
 
 ## Returns the number of sampled cells, useful for deterministic budget tests.
 func step_render(budget: int = PIXELS_PER_FRAME) -> int:
-	if _image == null:
+	if _memory == null:
 		return 0
 	var side: int = span()
 	var limit: int = mini(_next_pixel + clampi(budget, 0, PIXELS_PER_FRAME), side * side)
 	var count: int = limit - _next_pixel
+	if count <= 0:
+		return 0
+	if _image == null:
+		# Every pixel is sampled before publishing the texture.
+		_image = Image.create_empty(side, side, false, Image.FORMAT_RGB8)
 	while _next_pixel < limit:
 		var local := Vector2i(_next_pixel % side, _next_pixel / side)
 		_image.set_pixelv(local, remembered_color(_origin + local))
