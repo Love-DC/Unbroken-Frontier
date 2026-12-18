@@ -57,6 +57,7 @@ var _map_title: Label = null
 var _map_legend: Label = null
 var _map_home: Button = null
 var _map_focus: Button = null
+var _map_pause: Button = null
 var _map_close: Button = null
 var _map_bound_memory: Object = null
 ## Player-selected time controls are runtime UI state, not save data.
@@ -515,6 +516,9 @@ func _build_world_map() -> void:
 	_map_focus = _management_button("MapFocus", "Selected colonist", Vector2(0, 36))
 	_map_focus.pressed.connect(_focus_from_map)
 	row.add_child(_map_focus)
+	_map_pause = _management_button("MapPause", "Pause", Vector2(0, 36))
+	_map_pause.pressed.connect(_on_time_pause_pressed)
+	row.add_child(_map_pause)
 	_map_close = _management_button("MapClose", "Close map", Vector2(0, 36))
 	_map_close.pressed.connect(close_world_map)
 	row.add_child(_map_close)
@@ -558,8 +562,11 @@ func _refresh_world_map() -> void:
 	if _controller == null or _controller.call("map_memory") != _map_bound_memory:
 		close_world_map()
 		return
-	_map_title.text = tr("Exploration map - time paused") if bool(_controller.call("is_simulation_paused")) \
-		else tr("Exploration map - time continues")
+	var paused: bool = bool(_controller.call("is_simulation_paused"))
+	_map_title.text = tr("Exploration map - time paused") if paused else tr("Exploration map - time continues")
+	_map_pause.text = tr("Resume") if paused else tr("Pause")
+	_map_pause.disabled = _controller.has_method("actor_location_restore_pending") \
+		and bool(_controller.call("actor_location_restore_pending"))
 	_map_legend.text = tr("Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera") + "\n" + tr("Wheel: zoom | Right drag: pan | Click known land: visit")
 	_map_home.text = tr("Starting land")
 	_map_focus.text = tr("Selected colonist")
