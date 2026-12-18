@@ -23,7 +23,7 @@ const COMBAT_BUTTON_LABELS: Dictionary = {
 	"rally": "Rally all",
 	"hold": "Hold position",
 	"retreat": "Retreat",
-	"release": "Resume work",
+	"release": "Release all tactical orders",
 }
 
 const REFRESH_INTERVAL: float = 0.25
@@ -87,7 +87,10 @@ var _context_menu_open: bool = false
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _architect_panel: PanelContainer = null
+var _architect_menu: VBoxContainer = null
+var _architect_categories: HFlowContainer = null
 var _architect_scroll: ScrollContainer = null
+var _architect_category: String = ""
 var _architect_choices: VBoxContainer = null
 var _architect_choice_signature: String = ""
 ## Issue #52: colonist roster and shared work identities.
@@ -116,6 +119,7 @@ var _roster_row_labels: Array = []
 var _work_mouse_scope: Label
 var _work_mouse_job: Button
 var _work_mouse_personal: Button
+var _work_mouse_assign: Button
 var _work_mouse_levels: Array[Button] = []
 var _farm_order_buttons: Dictionary = {}
 var _sowing_pause_button: Button
@@ -259,13 +263,21 @@ func _ready() -> void:
 	_architect_panel.offset_right = 430
 	_architect_panel.offset_top = 162
 	_architect_panel.offset_bottom = 518
+	_architect_menu = VBoxContainer.new()
+	_architect_menu.name = "Menu"
+	_architect_menu.visible = false
+	_architect_panel.add_child(_architect_menu)
+	_architect_categories = HFlowContainer.new()
+	_architect_categories.name = "Categories"
+	_architect_menu.add_child(_architect_categories)
 	_architect_scroll = ScrollContainer.new()
+	_architect_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_architect_scroll.name = "Scroll"
 	_architect_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_architect_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_architect_scroll.mouse_force_pass_scroll_events = false
 	_architect_scroll.visible = false
-	_architect_panel.add_child(_architect_scroll)
+	_architect_menu.add_child(_architect_scroll)
 	_architect_choices = VBoxContainer.new()
 	_architect_choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_architect_choices.name = "Choices"
@@ -429,6 +441,8 @@ func _build_combat_controls() -> void:
 	column.add_child(row)
 	for mode: String in COMBAT_BUTTON_LABELS:
 		var button: Button = _management_button("Combat_" + mode, COMBAT_BUTTON_LABELS[mode], Vector2(76, 26))
+		if mode == "release":
+			button.tooltip_text = tr("Ends tactical orders for the whole colony. Does not cancel priority work.")
 		button.pressed.connect(_on_combat_button.bind(mode))
 		row.add_child(button)
 	_combat_label = Label.new()
@@ -1219,6 +1233,7 @@ func _refresh_architect_choices() -> void:
 	var body: Label = _architect_panel.get_node("Body") as Label
 	body.visible = not menu_open
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_menu.visible = menu_open
 	_architect_scroll.visible = menu_open
 	_architect_choices.visible = menu_open
 	_architect_panel.mouse_filter = Control.MOUSE_FILTER_STOP if menu_open else Control.MOUSE_FILTER_IGNORE
@@ -1230,6 +1245,13 @@ func _refresh_architect_choices() -> void:
 	if signature == _architect_choice_signature:
 		return
 	_architect_choice_signature = signature
+	var category: String = str(status.get("category", ""))
+	if category != _architect_category:
+		_architect_category = category
+		_architect_scroll.scroll_vertical = 0
+	for child in _architect_categories.get_children():
+		_architect_categories.remove_child(child)
+		child.queue_free()
 	for child in _architect_choices.get_children():
 		_architect_choices.remove_child(child)
 		child.queue_free()
@@ -1237,17 +1259,14 @@ func _refresh_architect_choices() -> void:
 	heading.text = tr("ARCHITECT MENU")
 	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_architect_choices.add_child(heading)
-	# Two current categories; a flow container also wraps when new groups arrive.
-	var categories := HFlowContainer.new()
-	categories.name = "Categories"
-	_architect_choices.add_child(categories)
+	# Categories stay available while the player scrolls the building list.
 	for category_v in status.get("categories", []):
 		var category_id: String = str(category_v)
 		var button: Button = _management_button("Category_" + category_id, tr(ArchitectMenuScript.category_label(category_id)), Vector2(90, 30))
 		button.toggle_mode = true
 		button.set_pressed_no_signal(category_id == str(status.get("category", "")))
 		button.pressed.connect(_on_architect_category_pressed.bind(category_id))
-		categories.add_child(button)
+		_architect_categories.add_child(button)
 	if status.get("category") == "zones":
 		for erase in [false, true]:
 			var button := _management_button("ClearStockpile" if erase else "MarkStockpile",
@@ -2636,6 +2655,9 @@ func _build_work_mouse_controls(parent: VBoxContainer) -> void:
 	_work_mouse_personal = _management_button("WorkPersonalCopy", "Only this colonist: copy and assign", Vector2(170, 29))
 	_work_mouse_personal.pressed.connect(_copy_selected_work_identity)
 	row.add_child(_work_mouse_personal)
+	_work_mouse_assign = _management_button("WorkAssignSelected", "Assign selected (%d)", Vector2(132, 29))
+	_work_mouse_assign.pressed.connect(_assign_selected)
+	row.add_child(_work_mouse_assign)
 
 
 func _refresh_work_mouse_controls() -> void:
@@ -2662,6 +2684,9 @@ func _refresh_work_mouse_controls() -> void:
 	_work_mouse_job.disabled = profile.is_empty() or _renaming
 	_work_mouse_personal.text = tr("Only this colonist: copy and assign")
 	_work_mouse_personal.disabled = _personal_work_source().is_empty()
+	_work_mouse_assign.text = tr("Assign selected (%d)") % _roster_selection.size()
+	_work_mouse_assign.tooltip_text = tr("Assign selected residents to %s") % _staring_name(profile)
+	_work_mouse_assign.disabled = _roster_selection.is_empty() or profile.is_empty() or _renaming
 
 
 func _move_work_profile_cursor(profile: String) -> void:

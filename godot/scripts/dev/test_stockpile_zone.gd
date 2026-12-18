@@ -3,6 +3,7 @@ extends SceneTree
 ## Independent native-window input probe, from the official new-colony menu.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
+const ArchitectInput := preload("res://scripts/dev/architect_input.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -14,6 +15,8 @@ var dispatch_rules_probe := false
 var capacity_race_probe := false
 var priority_probe := false
 var priority_edges_probe := false
+var farm_overlap_probe := false
+var building_overlap_probe := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -73,7 +76,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (15 if priority_probe or priority_edges_probe else 14)))) else 1)
+	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (18 if priority_edges_probe else (15 if priority_probe else (17 if farm_overlap_probe or building_overlap_probe else 14)))))) else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -106,6 +109,8 @@ func run() -> void:
 	capacity_race_probe = "--capacity-race" in OS.get_cmdline_user_args()
 	priority_probe = "--priority" in OS.get_cmdline_user_args()
 	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
+	farm_overlap_probe = "--farm-overlap" in OS.get_cmdline_user_args()
+	building_overlap_probe = "--building-overlap" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
 	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
@@ -265,6 +270,8 @@ func run() -> void:
 			var wp := point(World.tile_center_world(cell))
 			if cell.distance_squared_to(tree) < 9 or not Rect2(520, 260, 205, 190).has_point(wp):
 				continue
+			if farm_overlap_probe and not bool(game.call("_plantable_farm_tile", cell)):
+				continue
 			if bool(game.call("_stockpile_ground", cell)) and ground_wood(cell) == 0 \
 					and bool((game.call("_plan_direct", tree, cell, 2000) as Dictionary).get("ok", false)):
 				await motion(wp, wp)
@@ -314,6 +321,45 @@ func run() -> void:
 	var hidden := here + Vector2i(80, 80)
 	check(game.call("mark_stockpile_rect", hidden, hidden, false) == 0
 		and not settings.stockpile_tiles.has(hidden), "unseen ground refuses designation")
+	if farm_overlap_probe:
+		var overlay: Object = game.get("_berry_overlay")
+		check(overlay != null and not bool(overlay.call("stockpile_paused_by_farm", zone))
+			and int(game.call("_stockpile_room", zone)) > 0, "unobstructed designation uses the active visual and accepts logs")
+		game.call("begin_farm_order", false)
+		await drag_tile(zone)
+		check(settings.stockpile_tiles.has(zone) and settings.farm_marks.has(zone)
+			and bool(overlay.call("stockpile_paused_by_farm", zone)) and int(game.call("_stockpile_room", zone)) == 0,
+			"farming via mouse drag retains the designation with an inactive visual and rejects intake")
+		game.call("begin_farm_order", true)
+		await drag_tile(zone)
+		check(settings.stockpile_tiles.has(zone) and not settings.farm_marks.has(zone)
+			and not bool(overlay.call("stockpile_paused_by_farm", zone)) and int(game.call("_stockpile_room", zone)) > 0,
+			"clearing farming restores the active visual and intake without remarking storage")
+	if building_overlap_probe:
+		var overlay: Object = game.get("_berry_overlay")
+		check(not bool(overlay.call("stockpile_paused_by_placement", zone))
+			and int(game.call("_stockpile_room", zone)) > 0, "unoccupied mark draws as active and accepts logs")
+		await key(KEY_B)
+		var row := await ArchitectInput.find_row(game, "wood_wall", key)
+		if row < 0:
+			finish()
+			return
+		await ArchitectInput.choose(game, row, key)
+		await click(point(World.tile_center_world(zone)))
+		var placed: Dictionary = game.call("building_at", zone)
+		check(not placed.is_empty() and settings.stockpile_tiles.has(zone)
+			and bool(overlay.call("stockpile_paused_by_placement", zone)) and int(game.call("_stockpile_room", zone)) == 0,
+			"a mouse-placed wall footprint retains a visibly paused mark and prevents intake")
+		await key(KEY_B)
+		await chop_menu(zone)
+		var cancel_action := menu_action("demolish")
+		if cancel_action == null:
+			finish()
+			return
+		await click(cancel_action.get_global_rect().get_center())
+		check((game.call("building_at", zone) as Dictionary).is_empty() and settings.stockpile_tiles.has(zone)
+			and not bool(overlay.call("stockpile_paused_by_placement", zone)) and int(game.call("_stockpile_room", zone)) > 0,
+			"ordinary removal restores active draw state and intake without remarking")
 	if priority_edges_probe:
 		await test_priority_edges(a, a_id, colony, settings, tree, zone, amount)
 		finish()
@@ -389,8 +435,10 @@ func test_priority_edges(actor: Node2D, id: String, colony: Object, settings: Ob
 	var max_stack := preload("res://scripts/world/item_types.gd").MAX_STACK_COUNT
 	var filled: Dictionary = game.call("debug_add_ground_items", zone, "wood.log", max_stack)
 	await chop_menu(source)
+	var full_log_note := "A nearby stockpile cell is full of logs. Make room or mark more open ground."
 	if not check(filled.get("ok", false) and game.call("_stockpile_room", zone) == 0
-			and menu_action("priority_wood_haul") == null and menu_action("pickup") != null,
+			and menu_action("priority_wood_haul") == null and menu_action("pickup") != null
+			and (hud.call("context_menu_notes") as Array).has(full_log_note),
 			"full zone does not offer a priority move and ordinary Pickup remains"):
 		return
 	game.call("debug_remove_ground_items", zone, "wood.log", max_stack)
@@ -399,7 +447,8 @@ func test_priority_edges(actor: Node2D, id: String, colony: Object, settings: Ob
 	settings.stockpile_tiles[hidden] = true
 	settings.refresh_stockpile_tile_order()
 	await chop_menu(source)
-	if not check(game.call("tile_state", hidden) != World.VISIBLE and menu_action("priority_wood_haul") == null,
+	if not check(game.call("tile_state", hidden) != World.VISIBLE and menu_action("priority_wood_haul") == null
+			and not (hud.call("context_menu_notes") as Array).has(full_log_note),
 			"a nearby remembered zone in fog is not offered"):
 		return
 	settings.stockpile_tiles.erase(hidden)

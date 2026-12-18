@@ -260,7 +260,18 @@ var session_autoload_result: Dictionary = {}
 ## MVP-02C-A: colony state (buildings + research). It is not a child of the save
 ## session because the session is swapped on slot changes and hard-dropped on a
 ## failed load; the controller owns the live copy and hands it to save_world().
-var colony: Object = null
+var colony: Object = null:
+	set(value):
+		if colony == value:
+			return
+		if is_instance_valid(colony) and colony.is_connected("building_changed", _on_stockpile_building_changed):
+			colony.disconnect("building_changed", _on_stockpile_building_changed)
+		colony = value
+		if is_instance_valid(colony):
+			colony.connect("building_changed", _on_stockpile_building_changed)
+		# The previous world may have drawn designations, even if the new one has none.
+		if is_instance_valid(_berry_overlay):
+			_berry_overlay.queue_redraw()
 
 ## SDD-01: per-slot work settings and the central reservation table. Both live
 ## beside `colony` for the same reason: they belong to the loaded slot, not to
@@ -275,6 +286,7 @@ var _auto_assignments: Dictionary = {}
 ## cannot hand the same ore tile or tech to somebody else while the player is
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
+var _manual_chop_ticket := 0
 var _manual_blueprint_deliveries: Dictionary = {}
 var _manual_pantry_deposits: Dictionary = {}
 var _manual_priority_wood_hauls: Dictionary = {}
@@ -1762,6 +1774,11 @@ func begin_stockpile_order(erase: bool) -> void:
 	if architect != null:
 		architect.call("close")
 	_berry_overlay.begin(erase, false, true)
+
+
+func _on_stockpile_building_changed(_id: String, _origin: Vector2i) -> void:
+	if is_instance_valid(_berry_overlay) and work_settings != null and not work_settings.stockpile_tiles.is_empty():
+		_berry_overlay.queue_redraw()
 
 
 func _stockpile_ground(tile: Vector2i) -> bool:
@@ -6046,8 +6063,44 @@ func _execute_tree_chop() -> Dictionary:
 		actor.call("stop")
 		return {"ok": false, "error": "target already ordered by another colonist"}
 	_clear_walk_waypoints(id, false)
+	_manual_chop_ticket += 1
+	actor.set_meta("manual_chop_ticket", _manual_chop_ticket)
 	_record_player_action("chop")
 	return {"ok": true}
+
+
+## Only an explicit current chop for exactly the resident being inspected.
+func _cancel_chop_offer(target_id: String) -> Dictionary:
+	if target_id.is_empty() or target_id != selected_colonist_id() or selected_colonist_ids().size() != 1 \
+			or _selected == null or scheduler == null:
+		return {}
+	var actor: Object = _selected
+	if str(actor.get("work_source")) != "manual" or str(actor.get("work_kind")) != "chop" \
+			or not bool(actor.get("has_work_target")):
+		return {}
+	var tile: Vector2i = actor.get("work_tile")
+	var key := "chop:%d,%d" % [tile.x, tile.y]
+	var ticket := int(actor.get_meta("manual_chop_ticket", 0))
+	if ticket <= 0 or str(_manual_claims.get(target_id, "")) != key \
+			or str(scheduler.call("owner_of", key)) != target_id:
+		return {}
+	return {"actor": target_id, "tile": tile, "key": key, "ticket": ticket}
+
+
+func _execute_cancel_chop() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_cancel_chop", {})
+	var target_id := str(_context_target.get("id", ""))
+	_context_target = {}
+	var live := _cancel_chop_offer(target_id)
+	if expected.is_empty() or expected != live:
+		var error := tr("Chop order changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	_release_manual(target_id)
+	_selected.call("stop")
+	_note(target_id, "")
+	show_toast(tr("Priority chop canceled."))
+	return {"ok": true, "error": ""}
 
 
 ## Use the same material, route and per-site claim as automatic construction.
@@ -6119,6 +6172,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
+	if kind == "colonist":
+		var cancel_chop := _cancel_chop_offer(str(target.get("id", "")))
+		if not cancel_chop.is_empty():
+			actions.append({"id": "cancel_chop", "label": "Cancel this chop order", "order": cancel_chop})
 	if kind == "monster":
 		var id: String = str(target.get("id", ""))
 		var monster: Dictionary = colony.call("monster_record", id) if colony != null else {}
@@ -6146,7 +6203,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			actions.append({"id": "pickup", "label": "Pick up", "tile": tile})
 	if kind == "item" and not actor_id.is_empty():
-		var wood_haul := _priority_wood_haul_offer(tile, actor_id)
+		var wood_haul := _priority_wood_haul_offer(tile, actor_id, notes)
 		if not wood_haul.is_empty():
 			var action := {"id": "priority_wood_haul", "label": "Prioritize hauling to wood storage",
 				"tile": tile, "actor_id": actor_id, "storage": wood_haul.storage, "count": wood_haul.count}
@@ -6325,6 +6382,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "cancel_chop":
+			_context_target["offered_cancel_chop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "research":
@@ -6406,6 +6465,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "cancel_chop":
+		return _execute_cancel_chop()
 	if action_id == "priority_berry_harvest":
 		return _execute_priority_berry_harvest()
 	if action_id == "priority_wood_haul":
@@ -6730,7 +6791,10 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 	var manually_ordered := str(colonist.get("work_source")) == "manual"
 	colonist.call("cancel_work")
 	if manually_ordered:
-		_release_manual(str(colonist.get("stable_id")))
+		var id := str(colonist.get("stable_id"))
+		_release_manual(id)
+		if selected_colonist_ids().has(id):
+			show_toast(tr("Tree felled"))
 	else:
 		_release_auto(colonist, "tree felled")
 
@@ -9031,7 +9095,7 @@ func _priority_wood_storage_space(storage: String) -> int:
 	return int(gate.get("accepted", 0)) if bool(gate.get("ok", false)) else 0
 
 
-func _priority_wood_haul_offer(source: Vector2i, id: String) -> Dictionary:
+func _priority_wood_haul_offer(source: Vector2i, id: String, notes: Variant = null) -> Dictionary:
 	if colony == null or scheduler == null or id.is_empty() or id != selected_colonist_id() \
 			or selected_colonist_ids().size() != 1 or _pickup_claimed_by_other(source, id) \
 			or not (colony.call("cargo_of", id) as Dictionary).is_empty() \
@@ -9071,7 +9135,7 @@ func _priority_wood_haul_offer(source: Vector2i, id: String) -> Dictionary:
 		var store := stores[i]
 		if bool(_plan_direct(approach, store.goal, MOVE_PATH_BUDGET).get("ok", false)):
 			return {"storage": store.storage, "count": store.count, "pickup": pickup}
-	var zone := _priority_wood_zone_offer(source, approach, count)
+	var zone := _priority_wood_zone_offer(source, approach, count, notes)
 	if zone.is_empty():
 		return {}
 	zone["storage"] = ""
@@ -9081,16 +9145,24 @@ func _priority_wood_haul_offer(source: Vector2i, id: String) -> Dictionary:
 
 ## Explicit orders inspect a small area around the source. Do not walk the
 ## historical zone list or depend on the automatic dispatcher's rotating cursor.
-func _priority_wood_zone_offer(source: Vector2i, approach: Vector2i, count: int) -> Dictionary:
+func _priority_wood_zone_offer(source: Vector2i, approach: Vector2i, count: int, notes: Variant = null) -> Dictionary:
 	if work_settings.stockpile_tiles.is_empty():
 		return {}
 	const SEARCH_RADIUS := 12
 	var candidates: Array[Vector2i] = []
+	var nearby_full_log_cell := false
 	for y in range(-SEARCH_RADIUS, SEARCH_RADIUS + 1):
 		for x in range(-SEARCH_RADIUS, SEARCH_RADIUS + 1):
 			var tile := source + Vector2i(x, y)
-			if work_settings.stockpile_tiles.has(tile) and _stockpile_room(tile) > 0:
+			if not work_settings.stockpile_tiles.has(tile):
+				continue
+			var intake := _stockpile_intake(tile)
+			if intake.is_empty() or intake.item not in ["", ItemTypesScript.ID_WOOD_LOG]:
+				continue
+			if int(intake.room) > 0:
 				candidates.append(tile)
+			elif intake.item == ItemTypesScript.ID_WOOD_LOG:
+				nearby_full_log_cell = true
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var da := approach.distance_squared_to(a)
 		var db := approach.distance_squared_to(b)
@@ -9100,6 +9172,8 @@ func _priority_wood_zone_offer(source: Vector2i, approach: Vector2i, count: int)
 		if _plan_direct(approach, tile, MOVE_PATH_BUDGET).get("ok", false):
 			return {"stockpile_destination": tile,
 				"count": mini(ItemTypesScript.CARRY_CAPACITY, mini(count, _stockpile_room(tile)))}
+	if nearby_full_log_cell and notes is Array:
+		notes.append("A nearby stockpile cell is full of logs. Make room or mark more open ground.")
 	return {}
 
 

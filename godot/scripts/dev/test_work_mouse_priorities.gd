@@ -180,8 +180,23 @@ func observe_chop(actor: Node, limit: int) -> bool:
 		await process_frame
 	return false
 
+func exact_assign_home() -> bool:
+	if OS.get_name() != "Windows":
+		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-work-first-mouse.") != ""
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var expected := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var actual := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	return DisplayServer.get_name() == "Windows" and DisplayServer.window_get_size() == Vector2i(900, 600) \
+		and home.is_absolute_path() and home == home.simplify_path() \
+		and home.get_file().begins_with("uf-work-mouse-assign-") and home.to_lower() == expected.to_lower() \
+		and actual.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
+
+
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-work-first-mouse.") == "" \
+	var assign_probe := "--uf-work-mouse-assign" in OS.get_cmdline_user_args()
+	var safe_home := exact_assign_home() if assign_probe else (DisplayServer.get_name() == "X11"
+		and Guard.exact_home("uf-work-first-mouse.") != "")
+	if not safe_home \
 			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -218,10 +233,13 @@ func run() -> void:
 	var original_b := str(settings.call("profile_of", str(ids[1])))
 	const JOB := "chopping"
 	var before := priority_pair(JOB, ids)
-	if "--uf-work-source-guard" in OS.get_cmdline_user_args() and not bool(game.call("is_simulation_paused")):
+	if (assign_probe or "--uf-work-source-guard" in OS.get_cmdline_user_args()) and not bool(game.call("is_simulation_paused")):
 		await click_named("PauseButton")
 	if not check(await click_named("ColonistsWorkButton") and hud.call("roster_visible"), "real mouse finds Colonists / Work"):
 		finish()
+		return
+	if assign_probe:
+		await probe_assign(settings, ids, original_a, original_b)
 		return
 	var row: Rect2 = hud.call("roster_row_rect", 0)
 	var view: Rect2 = hud.call("roster_view_rect")
@@ -358,3 +376,42 @@ func probe_copy_source(settings: Object, ids: Array, source: String) -> void:
 		"returning to actual current source permits explicit copy for A only")
 	print("UF_WORK_COPY_SOURCE passed=%d total=%d" % [passed, total])
 	quit(0 if total == 7 and passed == total else 1)
+
+func probe_assign(settings: Object, ids: Array, original_a: String, original_b: String) -> void:
+	var a_id := str(ids[0])
+	var b_id := str(ids[1])
+	var job := str(hud.call("marked_job"))
+	var b_before := int(game.call("work_priority_of", b_id, job))
+	var target: Dictionary = game.call("duplicate_work_profile", original_a)
+	var target_id := str(target.get("id", ""))
+	var target_index := -1
+	await frames(22)
+	var profiles: Array = game.call("work_profile_report")
+	for i in profiles.size():
+		if str(profiles[i].id) == target_id:
+			target_index = i
+	var assign := hud.find_child("WorkAssignSelected", true, false) as Button
+	check(assign != null and assign.disabled and root.get_visible_rect().encloses(assign.get_global_rect()),
+		"the real mouse assign button is visible but blocked with no selected residents")
+	var resident_row: Rect2 = hud.call("roster_row_rect", 0)
+	await click(resident_row.get_center())
+	check(hud.call("roster_selection") == [a_id], "real pointer selects only the intended resident")
+	check(target_index >= 0 and await pick_identity_row(target_index),
+		"real pointer highlights a different existing identity")
+	var wanted := 2 if b_before != 2 else 3
+	check(await click_named("WorkPriority%d" % wanted)
+		and str(settings.call("profile_of", a_id)) == original_a
+		and int(settings.call("profile_priority", target_id, job)) == wanted,
+		"editing the highlighted profile before assigning does not silently reassign anyone")
+	check(assign != null and not assign.disabled and assign.text.contains("1")
+		and assign.tooltip_text.contains(str(target.get("name", "")))
+		and await click_named("WorkAssignSelected"),
+		"real mouse applies the named highlighted identity to one selected resident")
+	check(str(settings.call("profile_of", a_id)) == target_id and str(settings.call("profile_of", b_id)) == original_b
+		and int(game.call("work_priority_of", a_id, job)) == wanted
+		and int(game.call("work_priority_of", b_id, job)) == b_before
+		and hud.call("roster_selection").is_empty() and assign.disabled
+		and str(hud.call("roster_feedback")).contains(str(target.get("name", ""))),
+		"only that resident moves and takes the new priority; the other resident stays unchanged")
+	print("UF_WORK_MOUSE_ASSIGN passed=%d total=%d" % [passed, total])
+	quit(0 if total == 8 and passed == total else 1)
