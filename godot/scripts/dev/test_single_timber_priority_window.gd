@@ -230,7 +230,7 @@ func run() -> void:
 	var pending: Dictionary = game.call("context_actions_at_screen", screen(World.tile_center_world(tile)))
 	game.call("mark_timber_rect", tile, tile, false)
 	var stale: Dictionary = game.call("execute_context_action", ACTION)
-	var stale_preserved := not action(pending).is_empty() and not stale.get("ok", false) \
+	var stale_preserved: bool = not action(pending).is_empty() and not stale.get("ok", false) \
 		and settings.get("timber_marks") == expected and game.call("work_claims") == claims
 	var names_clear := await check_named_chop(tile, actor)
 	check(stale_preserved and names_clear,
@@ -279,7 +279,7 @@ func check_named_chop(tile: Vector2i, actor: Node2D) -> bool:
 	var position := screen(world)
 	var actor_offscreen := not viewport.has_point(screen(actor.global_position))
 	await click(position, MOUSE_BUTTON_RIGHT)
-	var multiple := bool(hud.call("context_menu_open")) and (game.call("selected_colonist_ids") as Array).size() == 2 \
+	var multiple: bool = bool(hud.call("context_menu_open")) and (game.call("selected_colonist_ids") as Array).size() == 2 \
 		and _label_for("chop_tree").is_empty()
 	await key(KEY_ESCAPE)
 	await click(roster_a.get_center())
@@ -290,7 +290,7 @@ func check_named_chop(tile: Vector2i, actor: Node2D) -> bool:
 	var advert := _label_for("chop_tree") == ("指派 %s 砍这棵树" % actor_name)
 	var old_other := str(other.get("work_kind"))
 	var clicked := await click_option("chop_tree", "指派 " + actor_name)
-	var applied := clicked and str(actor.get("work_source")) == "manual" \
+	var applied: bool = clicked and str(actor.get("work_source")) == "manual" \
 		and str(actor.get("work_kind")) == "chop" and actor.get("work_tile") == tile \
 		and str(other.get("work_kind")) == old_other
 	print("UF_TREE_COMMAND_OWNER offscreen=%d multi=%d named=%d applied=%d" % [
