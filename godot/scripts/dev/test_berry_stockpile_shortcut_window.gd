@@ -219,10 +219,17 @@ func run() -> void:
 		game.call("_release_auto", node)
 		node.call("stop")
 		game.call("debug_set_food", str(resident), 90.0)
-	# Default is a shared identity: enable production after clearing both workers.
-	# The stove is still dormant; only the later player click picks the cook.
-	if not bool(game.call("set_work_priority", id, Settings.JOB_PRODUCTION, 1)) \
-			or int(game.call("work_priority_of", id, Settings.JOB_PRODUCTION)) <= 0:
+	# Default is shared: put the second resident on an independent disabled
+	# copy before enabling A. The dormant stove is never given an auto order.
+	var other_id := str(ids[1])
+	var other: Node2D = game.call("_colonist_by_id", other_id)
+	var original_profile: String = game.call("work_profile_of", id)
+	var copy: Dictionary = game.call("duplicate_work_profile", original_profile, "Stocks fixture non-cook")
+	if not bool(copy.get("ok", false)) \
+			or not bool(game.call("assign_work_profile", [other_id], str(copy.get("id", ""))).get("ok", false)) \
+			or not bool(game.call("set_work_priority", id, Settings.JOB_PRODUCTION, 1)) \
+			or int(game.call("work_priority_of", id, Settings.JOB_PRODUCTION)) <= 0 \
+			or int(game.call("work_priority_of", other_id, Settings.JOB_PRODUCTION)) != 0:
 		finish()
 		return
 	if not await choose_actor(actor, id):
@@ -276,6 +283,9 @@ func run() -> void:
 	game.call("set_simulation_paused", true)
 	ck(cooked == 1 and int(game.call("ground_item_count", source, BERRY)) == 1
 		and (colony.call("cargo_of", id) as Dictionary).is_empty()
+		and (colony.call("cargo_of", other_id) as Dictionary).is_empty()
+		and not bool(other.get("has_work_target"))
+		and not bool(colony.call("production_enabled", stove_id))
 		and str(scheduler.call("owner_of", source_key)).is_empty() and marks.has(source)
 		and (colony.call("storage_ids") as Array).is_empty(),
 		"the same resident uses one real berry and produces one physical meal without pantry storage")
