@@ -2513,7 +2513,7 @@ func _apply_stored_food_cycle(actor: Node, id: String, storage: String, tile: Ve
 		_fail_work_target(actor, "Food storage unavailable")
 		return
 	var target: Dictionary = _food_targets.get(id, {})
-	if target.has("personal_pantry_amount") and (item != FoodConfigScript.MEAL_ITEM_ID \
+	if target.has("personal_pantry_amount") and (item != str(target.get("personal_pantry_item", "")) \
 			or storage != str(target.get("storage", "")) or scheduler == null \
 			or str(scheduler.call("owner_of", "eat:storage:" + storage)) != id \
 			or int(colony.call("storage_total", storage, item)) != int(target.personal_pantry_amount) \
@@ -6603,6 +6603,19 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			var eat_here := _personal_pantry_meal_offer(building_id, actor_id)
 			if not eat_here.is_empty():
 				actions.append({"id": "eat_from_pantry", "label": tr("Eat one cooked meal from here"), "order": eat_here})
+			var eat_berry: Dictionary = {}
+			var berries: int = colony.call("storage_total", building_id, FoodConfigScript.FOOD_ITEM_ID)
+			if berries > 0:
+				if not eat_here.is_empty():
+					# Same already-validated actor, pantry and approach; don't re-plan
+					# the same route just to show both foods in a mixed pantry.
+					eat_berry = eat_here.duplicate()
+					eat_berry["item"] = FoodConfigScript.FOOD_ITEM_ID
+					eat_berry["amount"] = berries
+				elif int(colony.call("storage_total", building_id, FoodConfigScript.MEAL_ITEM_ID)) <= 0:
+					eat_berry = _personal_pantry_meal_offer(building_id, actor_id, false, FoodConfigScript.FOOD_ITEM_ID)
+			if not eat_berry.is_empty():
+				actions.append({"id": "eat_berry_from_pantry", "label": tr("Eat one raw berry from here"), "order": eat_berry})
 			var wood_deposit := _is_builtin_wood_storage(building)
 			var pantry_deposit := _pantry_deposit_offer(building_id, actor_id, wood_deposit)
 			if selected_colonist_ids().size() == 1 and not pantry_deposit.is_empty():
@@ -6823,8 +6836,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_pickup_cooked_meal"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "priority_wood_haul":
 			_context_target["offered_priority_wood_haul"] = action.duplicate()
-		elif str(action.get("id", "")) == "eat_from_pantry":
-			_context_target["offered_eat_from_pantry"] = action.get("order", {}).duplicate()
+		elif str(action.get("id", "")) in ["eat_from_pantry", "eat_berry_from_pantry"]:
+			var choices: Dictionary = _context_target.get("offered_eat_from_pantry", {})
+			choices[str(action.get("id", ""))] = action.get("order", {}).duplicate()
+			_context_target["offered_eat_from_pantry"] = choices
 		elif str(action.get("id", "")) in ["store_carried_food", "store_carried_wood"]:
 			_context_target["offered_pantry_deposit"] = action.duplicate()
 		elif str(action.get("id", "")) == "prioritize_build":
@@ -6979,8 +6994,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not bool(result.get("ok")):
 			show_toast(str(result.get("error", "")))
 		return result
-	if action_id == "eat_from_pantry":
-		return _execute_personal_pantry_meal()
+	if action_id in ["eat_from_pantry", "eat_berry_from_pantry"]:
+		return _execute_personal_pantry_meal(action_id)
 	if action_id in ["store_carried_food", "store_carried_wood"]:
 		var order: Dictionary = _context_target.get("offered_pantry_deposit", {})
 		_context_target = {}
@@ -9962,8 +9977,10 @@ func _execute_wood_plank_retrieval() -> Dictionary:
 ## For mixed pantries this additional choice never substitutes berries.
 ## The named meal is an existing eat trip, not a retrieve/drop order.
 ## A snapshot is accepted only for one available resident and this exact pantry.
-func _personal_pantry_meal_offer(pantry: String, id: String, include_plan: bool = false) -> Dictionary:
-	if colony == null or scheduler == null or id.is_empty() or selected_colonist_ids() != [id] \
+func _personal_pantry_meal_offer(pantry: String, id: String, include_plan: bool = false,
+		item: String = FoodConfigScript.MEAL_ITEM_ID) -> Dictionary:
+	if item not in [FoodConfigScript.MEAL_ITEM_ID, FoodConfigScript.FOOD_ITEM_ID] \
+			or colony == null or scheduler == null or id.is_empty() or selected_colonist_ids() != [id] \
 			or _selected == null or not bool(colony.call("is_alive", id)) or _combat_orders.has(id) \
 			or bool(_selected.get("incapacitated")) or bool(_selected.get("is_resting")) \
 			or bool(_selected.get("has_move_target")) or bool(_selected.get("has_work_target")) \
@@ -9974,7 +9991,7 @@ func _personal_pantry_meal_offer(pantry: String, id: String, include_plan: bool 
 	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_FOOD_BIN \
 			or not _building_visible(record) or not is_building_complete(pantry):
 		return {}
-	var amount: int = colony.call("storage_total", pantry, FoodConfigScript.MEAL_ITEM_ID)
+	var amount: int = colony.call("storage_total", pantry, item)
 	var key := "eat:storage:" + pantry
 	if amount <= 0 or not str(scheduler.call("owner_of", key)).is_empty():
 		return {}
@@ -9983,25 +10000,28 @@ func _personal_pantry_meal_offer(pantry: String, id: String, include_plan: bool 
 	var plan := _plan_direct(here, tile, FoodConfigScript.FOOD_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
 		return {}
-	var offer := {"actor": id, "pantry": pantry, "tile": tile, "amount": amount}
+	var offer := {"actor": id, "pantry": pantry, "tile": tile, "amount": amount, "item": item}
 	if include_plan:
 		offer["plan"] = plan
 	return offer
 
 
-func _execute_personal_pantry_meal() -> Dictionary:
-	var expected: Dictionary = _context_target.get("offered_eat_from_pantry", {})
+func _execute_personal_pantry_meal(action_id: String) -> Dictionary:
+	var choices: Dictionary = _context_target.get("offered_eat_from_pantry", {})
+	var expected: Dictionary = choices.get(action_id, {})
 	_context_target = {}
 	var id := str(expected.get("actor", ""))
 	var pantry := str(expected.get("pantry", ""))
-	var live := _personal_pantry_meal_offer(pantry, id, true)
+	var item := FoodConfigScript.FOOD_ITEM_ID if action_id == "eat_berry_from_pantry" else FoodConfigScript.MEAL_ITEM_ID
+	var live := _personal_pantry_meal_offer(pantry, id, true, item)
 	var plan: Dictionary = live.get("plan", {})
 	live.erase("plan")
 	if not expected.is_empty() and expected == live:
 		var tile: Vector2i = live.tile
 		if _assign_food(_selected, id, {"key": "eat:storage:" + pantry, "tile": tile, "storage": pantry,
-				"plan": plan, "food_item": FoodConfigScript.MEAL_ITEM_ID}):
+				"plan": plan, "food_item": item}):
 			_food_targets[id]["personal_pantry_amount"] = int(live.amount)
+			_food_targets[id]["personal_pantry_item"] = item
 			return {"ok": true, "error": ""}
 	var error := tr("This meal order changed. Open the pantry menu again.")
 	show_toast(error)
