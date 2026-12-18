@@ -113,13 +113,13 @@ func run() -> void:
 		finish()
 		return
 	# Material and source blueprint are controlled fixtures; actual menu click is the case under test.
-	var fixture: Dictionary = game.call("place_building", "wood_floor", source)
+	var fixture: Dictionary = colony.call("place_blueprint", "wood_floor", source)
 	if not bool(fixture.get("ok", false)):
 		finish()
 		return
 	var original: Dictionary = colony.call("floor_at_tile", source)
 	var original_id := str(original.get("id", ""))
-	if not check(original_id != "" and original.get("type") == "wood_floor" and game.call("building_ids").size() == 1,
+	if not check(original_id != "" and original.get("type") == "wood_floor" and original.get("state") == "blueprint" and game.call("building_ids").size() == 1,
 			"controlled fixture uses a real unfinished floor"):
 		finish()
 		return
