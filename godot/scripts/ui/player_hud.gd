@@ -1024,9 +1024,9 @@ func _on_colonist_strip_button_input(event: InputEvent, button: Button) -> void:
 		return
 	if event.button_index == MOUSE_BUTTON_RIGHT:
 		if not (_context_menu_open or _guide_open or _help_open or _roster_open or _renaming or world_map_open()) \
-				and _controller.has_method("tactical_portrait_context"):
+				and _controller.has_method("movement_portrait_context"):
 			var resident := str(button.get_meta("colonist_id", ""))
-			var payload: Dictionary = _controller.call("tactical_portrait_context", resident)
+			var payload: Dictionary = _controller.call("movement_portrait_context", resident)
 			if not payload.is_empty():
 				button.accept_event()
 				open_context_menu(payload, button.get_global_rect().get_center())
