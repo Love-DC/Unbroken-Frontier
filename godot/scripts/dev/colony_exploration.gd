@@ -1325,7 +1325,12 @@ func _tick_energy(sim_delta: float) -> void:
 	# (or ends) resting in that same frame, so the HUD never shows "25% and
 	# working" for a frame after the decision should have been made.
 	_bed_recovery_by_id = _live_bed_recovery()
-	colony.call("advance_energy", sim_delta, _resting_ids(), _living_ids(), _bed_recovery_by_id.values())
+	var sheltered_sleepers: Array = []
+	for bed: String in _bed_recovery_by_id:
+		if bool(colony.call("bed_is_sheltered", bed)):
+			sheltered_sleepers.append(_bed_recovery_by_id[bed])
+	colony.call("advance_energy", sim_delta, _resting_ids(), _living_ids(),
+		_bed_recovery_by_id.values(), sheltered_sleepers)
 	_evaluate_rest()
 
 
@@ -5987,6 +5992,8 @@ func inspect_target() -> Dictionary:
 			target["max_hp"] = FrontierRules.structure_max(str(record.get("type", "")))
 			target["exposed"] = FrontierRules.exposed(colony.call("building_origin", id))
 			if target["type"] == BuildingTypesScript.TYPE_WOOD_BED and target["state"] == "complete":
+				if bool(colony.call("bed_is_sheltered", id)):
+					target["bed_shelter_bonus"] = roundi((RestConfigScript.SHELTERED_BED_RESTORE_MULTIPLIER - 1.0) * 100.0)
 				var bed_tile: Vector2i = colony.call("building_origin", id)
 				for sleeper_id: String in _bed_resting_ids():
 					var sleeper: Object = _colonist_by_id(sleeper_id)

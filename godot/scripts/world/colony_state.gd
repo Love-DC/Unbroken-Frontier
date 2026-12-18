@@ -152,6 +152,8 @@ var _threats = ThreatsScript.new()
 ## The controller owns Walkability. A strong back-reference here would
 ## retain the colony, save session and modified chunks after leaving play.
 var _placement_provider: WeakRef = null
+## Derived room classification. Only completed sleeping beds are cached; no saved fields.
+var _bed_shelter: Dictionary = {}
 
 ## Runtime-only. A completion changes the building art but not its footprint.
 ## An empty delta means an atomic replacement of the entire colony on load.
@@ -165,6 +167,7 @@ func _init() -> void:
 
 
 func _clear() -> void:
+	_bed_shelter.clear()
 	_threats = ThreatsScript.new()
 	_underground = UndergroundLedgerScript.new()
 	next_building_id = 1
@@ -430,6 +433,28 @@ func room_at(tile: Vector2i, include_doorless_cells: bool = false) -> Dictionary
 	if include_doorless_cells and doors.is_empty():
 		room["closed_cells"] = pending
 	return room
+
+
+## Reuse room_at's authoritative completed walls/doors/roof definition,
+## but do not flood-fill the same bedroom on every energy tick.
+func bed_is_sheltered(id: String) -> bool:
+	if _bed_shelter.has(id):
+		return bool(_bed_shelter[id])
+	var record: Dictionary = _buildings.get(id, {})
+	if record.get("type", "") != BuildingTypesScript.TYPE_WOOD_BED or record.get("state", "") != STATE_COMPLETE:
+		return false
+	var tile := Vector2i(int(record.x), int(record.y))
+	var sheltered := bool(room_at(tile).get("sheltered", false))
+	_bed_shelter[id] = sheltered
+	return sheltered
+
+
+func _invalidate_bed_shelter(type_id: String, id: String) -> void:
+	match type_id:
+		BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_ROOF:
+			_bed_shelter.clear()
+		BuildingTypesScript.TYPE_WOOD_BED:
+			_bed_shelter.erase(id)
 
 
 func building_origin(building_id: String) -> Vector2i:
@@ -806,6 +831,7 @@ func advance_construction(building_id: String, seconds: float) -> Dictionary:
 	if _preferred_construction_site == building_id:
 		_preferred_construction_site = ""
 	modified = true
+	_invalidate_bed_shelter(type_id, building_id)
 	building_changed.emit(building_id, Vector2i(record.x, record.y))
 	return {"ok": true, "completed": true, "progress": required, "error": ""}
 
@@ -1704,7 +1730,8 @@ func ensure_energy_values(ids: Array) -> int:
 ## paused or invalid frame passes 0 and is a true no-op, and both rates are
 ## applied to the same simulation delta, so one frame can never advance energy
 ## by more than one step.
-func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant = null, bed_resting_ids: Array = []) -> int:
+func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant = null, bed_resting_ids: Array = [],
+		sheltered_bed_resting_ids: Array = []) -> int:
 	if not is_finite(delta) or delta <= 0.0:
 		return 0
 	var resting: Dictionary = {}
@@ -1724,6 +1751,8 @@ func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant =
 		var step: float = restore if resting.has(str(id)) else -drain
 		if resting.has(str(id)) and bed_resting_ids.has(str(id)):
 			step *= RestConfigScript.BED_RESTORE_MULTIPLIER
+			if sheltered_bed_resting_ids.has(str(id)):
+				step *= RestConfigScript.SHELTERED_BED_RESTORE_MULTIPLIER
 		var after: float = clampf(before + step, RestConfigScript.MIN_ENERGY,
 			RestConfigScript.MAX_ENERGY)
 		# Exact comparison, deliberately: a 60 fps frame moves energy by ~3e-5,
@@ -2686,6 +2715,7 @@ func deserialize(data: Variant) -> bool:
 	_underground = decoded_underground
 	_threats = decoded_threats
 	modified = false
+	_bed_shelter.clear()
 	building_changed.emit("", Vector2i.ZERO)
 	footprint_changed.emit([], false)
 	return true
@@ -2730,6 +2760,8 @@ func _set_footprint(building_id: String, occupied: bool) -> void:
 				uncovered.append(tile)
 	if not occupied:
 		_buildings.erase(building_id)
+	if record.get("state", "") == STATE_COMPLETE:
+		_invalidate_bed_shelter(str(record.type), building_id)
 	building_changed.emit(building_id, origin)
 	if occupied or not uncovered.is_empty():
 		footprint_changed.emit(cells if occupied else uncovered, occupied)
