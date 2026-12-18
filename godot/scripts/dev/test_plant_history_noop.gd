@@ -79,30 +79,36 @@ func _projection(old: GDScript, root: String) -> bool:
 		var view: Object = lane.view
 		var pre: Dictionary = view.call("cell_at", x, 2.0)
 		if float(pre.get("biomass", -1.0)) != 4.0:
+			print("UF_HISTORY_NOOP projection_stage=1")
 			return false
 		var left: Object = lane.left
 		var right: Object = lane.right
 		var l: Dictionary = left.call("record_plant_history_event", 5.0, INDEX_A, Rules.HISTORY_GRAZE, 0.25, false)
 		var r: Dictionary = right.call("record_plant_history_event", 10.0, INDEX_B, Rules.HISTORY_GRAZE, 0.5, false)
 		if not bool(l.get("ok")) or not bool(r.get("ok")):
+			print("UF_HISTORY_NOOP projection_stage=2")
 			return false
 		var left_cell: Dictionary = view.call("cell_at", x, 10.0)
 		var right_cell: Dictionary = view.call("cell_at", y, 10.0)
 		if not is_equal_approx(float(left_cell.get("biomass", -1.0)), _regrow(3.75, 5.0)) \
 				or not is_equal_approx(float(right_cell.get("biomass", -1.0)), 3.5):
+			print("UF_HISTORY_NOOP projection_stage=3")
 			return false
 		left_new = l.event
 	if _state(a) != _state(b):
+		print("UF_HISTORY_NOOP projection_stage=4")
 		return false
 	var next_event := {"time": 12.0, "sequence": 2, "cell": INDEX_A,
 		"kind": Rules.HISTORY_GRAZE, "amount": 0.25, "projection_applied": false}
 	if not _page(root, "page.zstd", [left_new, next_event]):
+		print("UF_HISTORY_NOOP projection_stage=5")
 		return false
 	var key := Coords.chunk_key(LEFT)
 	var entries := {}
 	entries[key] = {"count": 2, "pages": [{"file": "page.zstd", "count": 2}]}
 	var manifest := {"version": 3, "chunks": entries}
 	if not archive_a.replace_manifest(manifest) or not archive_b.replace_manifest(manifest):
+		print("UF_HISTORY_NOOP projection_stage=6")
 		return false
 	for lane in [a, b]:
 		var view: Object = lane.view
@@ -113,11 +119,15 @@ func _projection(old: GDScript, root: String) -> bool:
 		shared.clear()
 		var next: Dictionary = view.call("cell_at", x, 12.0)
 		if not is_equal_approx(float(next.get("biomass", -1.0)), _regrow(3.75, 7.0) - 0.25):
+			print("UF_HISTORY_NOOP projection_stage=7")
 			return false
 		var next_y: Dictionary = view.call("cell_at", y, 20.0)
 		if not is_equal_approx(float(next_y.get("biomass", -1.0)), _regrow(3.5, 10.0)) or float(view.call("clock")) != 20.0:
+			print("UF_HISTORY_NOOP projection_stage=8")
 			return false
-	return _state(a) == _state(b)
+	var same := _state(a) == _state(b)
+	print("UF_HISTORY_NOOP projection_stage=%d" % (0 if same else 8))
+	return same
 
 func _timed(view: Object) -> Vector2i:
 	var x := _world(LEFT, INDEX_A)
