@@ -150,6 +150,7 @@ func run() -> void:
 	var primary_entry: Vector2i = colony.call("building_interact_tile", primary)
 	var second_entry: Vector2i = colony.call("building_interact_tile", secondary)
 	var plot := Vector2i(999, 999)
+	game.call("debug_block_tile", primary_entry)
 	for y in range(-3, 4):
 		for x in range(-3, 4):
 			var tile := from + Vector2i(x, y)
@@ -163,6 +164,7 @@ func run() -> void:
 				break
 		if plot != Vector2i(999, 999):
 			break
+	game.call("debug_unblock_tile", primary_entry)
 	var marked := int(game.call("mark_farm_rect", plot, plot, false)) == 1
 	var candidates: Array = game.call("_farm_candidates", [first_id])
 	if not ck(marked and candidates.size() == 1 and str(candidates[0].get("building")) == primary
