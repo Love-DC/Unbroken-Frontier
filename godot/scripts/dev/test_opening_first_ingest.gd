@@ -231,6 +231,9 @@ func run() -> void:
 	var sim_start := float(game.call("simulation_time"))
 	var wall_start := Time.get_ticks_msec()
 	var wait_reason := "near_threshold"
+	var watch_wall := wall_start
+	var watch_sim := sim_start
+	var watch_food := before_wait
 	game.set("simulation_scale", 360.0)
 	game.call("set_simulation_paused", false)
 	while live_food(colony, id) > Food.SEEK_THRESHOLD + 0.7:
@@ -240,13 +243,27 @@ func run() -> void:
 		if meal_in_cargo(colony, id) != 1:
 			wait_reason = "meal_not_held"
 			break
-		if float(game.call("simulation_time")) - sim_start > 22000.0:
+		var now := Time.get_ticks_msec()
+		var sim := float(game.call("simulation_time"))
+		if sim - sim_start > 22000.0:
 			wait_reason = "sim_limit"
 			break
-		if Time.get_ticks_msec() - wall_start > 600000:
+		if now - wall_start > 600000:
 			wait_reason = "wall_limit"
 			break
+		if now - watch_wall >= 30000:
+			if sim - watch_sim < 6.0 or live_food(colony, id) >= watch_food:
+				wait_reason = "no_clock_progress"
+				break
+			watch_wall = now
+			watch_sim = sim
+			watch_food = live_food(colony, id)
 		await process_frame
+		# Do not credit a large irregular native tick as a harmless wait.
+		if float(game.call("simulation_delta")) > 12.0:
+			wait_reason = "step_too_large"
+			break
+
 	game.call("set_simulation_paused", true)
 	game.set("simulation_scale", 1.0)
 	var near := live_food(colony, id)
