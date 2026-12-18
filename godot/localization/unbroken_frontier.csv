@@ -510,6 +510,8 @@ Resume batch,Resume batch,继续本批,繼續本批,Reprendre le lot
 "%s: order complete. Last batch placed %d × %s on the ground.","%s: order complete. Last batch placed %d × %s on the ground.","%s：订单完成。最后一批已在地面放置 %d × %s。","%s：訂單完成。最後一批已在地面放置 %d × %s。","%s : commande terminée. Dernière production déposée au sol : %d × %s."
 Cook 1 meal,Cook 1 meal,做 1 份餐食,做 1 份餐食,Préparer 1 repas
 Cook 1 meal with %s,Cook 1 meal with %s,让 %s 做 1 份饭,讓 %s 做 1 份餐食,Préparer 1 repas avec %s
+Assign next existing meal to %s,Assign next existing meal to %s,让 %s 做现有订单的下一份饭,讓 %s 做現有訂單的下一份餐食,Attribuer le prochain repas de la commande à %s
+%s will cook the next meal in the existing order,%s will cook the next meal in the existing order,%s 将做现有订单的下一份饭,%s 將做現有訂單的下一份餐食,%s va préparer le prochain repas de la commande
 Cancel personal cooking for %s,Cancel personal cooking for %s,取消 %s 的指定做饭,取消 %s 的指定烹飪,Annuler la cuisine personnelle de %s
 Canceled personal cooking for %s,Canceled personal cooking for %s,已取消 %s 的指定做饭,已取消 %s 的指定烹飪,Cuisine personnelle de %s annulée
 %s will cook 1 meal,%s will cook 1 meal,%s 将做 1 份饭,%s 將做 1 份餐食,%s préparera 1 repas
