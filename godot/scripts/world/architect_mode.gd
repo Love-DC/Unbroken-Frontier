@@ -385,7 +385,12 @@ func status_text() -> String:
 	var head: String = tr("Placing %s at (%d,%d)") % [
 		PlayerTextScript.building_name(str(view.get("type_id", ""))), _origin.x, _origin.y]
 	if _dragging:
-		return head + "   " + str(view.get("error", ""))
+		var count := (view.get("allowed_cells", []) as Array).size()
+		var bill := ArchitectMenuScript.batch_material_cost_text(_type_id, count)
+		var batch_status := head + "   " + str(view.get("error", ""))
+		if not bill.is_empty():
+			batch_status += "\n%d × %s → %s" % [count, PlayerTextScript.building_name(_type_id), bill]
+		return batch_status
 	if supports_drag():
 		head += "   " + tr("Shift+drag: batch build")
 	if bool(view.get("valid", false)):
