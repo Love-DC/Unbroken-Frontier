@@ -6082,18 +6082,40 @@ func _can_reach_pickup(tile: Vector2i) -> bool:
 	return bool(plan.get("ok", false))
 
 
-func _offered_context_research(building_id: String) -> String:
-	if _selected == null or colony == null or not is_building_complete(building_id):
-		return ""
-	var available: Array = colony.call("available_research") as Array
+func _offered_context_research(building_id: String) -> Dictionary:
+	var id := selected_colonist_id()
+	if _selected == null or id.is_empty() or selected_colonist_ids().size() != 1:
+		return {"error": tr("Select one colonist to research")}
+	if colony == null or scheduler == null:
+		return {}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if record.is_empty() or not _building_visible(record) or str(record.get("type", "")) != BuildingTypesScript.TYPE_RESEARCH_BENCH:
+		return {}
+	if not is_building_complete(building_id):
+		return {"error": tr("That bench is not finished yet")}
+	if bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", id)) \
+			or _combat_orders.has(id) or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
+		return {"error": tr("This colonist cannot research right now")}
+	for actor: Object in _colonists:
+		if actor != _selected and is_instance_valid(actor) and bool(actor.get("has_work_target")) \
+				and str(actor.get("work_kind")) == "research" and str(actor.get("work_building_id")) == building_id:
+			return {"error": tr("This research bench is in use")}
+	var available: Array = colony.call("available_research")
 	if available.is_empty():
-		return ""
-	var from: Vector2i = (_selected as Object).call("world_tile")
+		return {"error": tr("No research is available right now")}
+	var tech := ""
+	for tech_v in available:
+		var owner := str(scheduler.call("owner_of", "research:%s" % str(tech_v)))
+		if owner.is_empty() or owner == id:
+			tech = str(tech_v)
+			break
+	if tech.is_empty():
+		return {"error": tr("Available research is already assigned")}
+	var from: Vector2i = _selected.call("world_tile")
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
-	if not bool((_plan_direct(from, interact, MOVE_PATH_BUDGET) as Dictionary).get("ok", false)):
-		return ""
-	return str(available[0])
-
+	if not bool(_plan_direct(from, interact, MOVE_PATH_BUDGET).get("ok", false)):
+		return {"error": tr("There is no route to that target")}
+	return {"building_id": building_id, "actor_id": id, "tech_id": tech}
 
 func _tree_chop_offer(tile: Vector2i) -> Dictionary:
 	var id := selected_colonist_id()
@@ -6406,18 +6428,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			elif not off:
 				notes.append("no colonist selected")
 		if building_id != "" and str(building.get("type", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH:
-			var tech := _offered_context_research(building_id)
-			if tech != "":
-				actions.append({"id": "research", "label": tr("Start research: %s") % PlayerTextScript.tech_name(tech),
-					"building_id": building_id, "tech_id": tech})
-			elif actor_id == "":
-				notes.append("no colonist selected")
-			elif not is_building_complete(building_id):
-				notes.append("That bench is not finished yet")
-			elif colony != null and (colony.call("available_research") as Array).is_empty():
-				notes.append("No research is available right now")
-			elif colony != null:
-				notes.append("no route to the target")
+			var offer := _offered_context_research(building_id)
+			if offer.has("tech_id"):
+				actions.append({"id": "research", "label": tr("Start research: %s") % PlayerTextScript.tech_name(offer.tech_id),
+					"building_id": building_id, "actor_id": offer.actor_id, "tech_id": offer.tech_id})
+			elif offer.has("error"):
+				notes.append(str(offer.error))
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_storage_building", building_id)):
 			if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN and is_building_complete(building_id):
@@ -6621,7 +6637,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		elif str(action.get("id", "")) == "chop_tree":
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "research":
-			_context_target["offered_research"] = str(action.get("tech_id", ""))
+			_context_target["offered_research"] = action.duplicate()
 		elif str(action.get("id", "")) == "pickup":
 			_context_target["offered_pickup_actor"] = str(hit.get("actor_id", ""))
 		elif str(action.get("id", "")) == "pickup_cooked_meal":
@@ -6874,11 +6890,19 @@ func execute_context_action(action_id: String) -> Dictionary:
 				ok = bool(result.get("ok", false))
 				error = str(result.get("error", ""))
 		"research":
-			var tech := str(chosen.get("tech_id", ""))
-			if tech == "" or tech != str(_context_target.get("offered_research", "")):
+			var offered: Dictionary = _context_target.get("offered_research", {})
+			var live := _offered_context_research(str(offered.get("building_id", "")))
+			if live.is_empty() or not live.has("tech_id") or live.get("actor_id") != offered.get("actor_id") \
+					or live.get("building_id") != offered.get("building_id") or live.get("tech_id") != offered.get("tech_id"):
 				error = tr("Research options changed. Open the menu again.")
+			elif bool(_selected.get("has_work_target")) and str(_selected.get("work_source")) == "manual" \
+					and str(_selected.get("work_kind")) == "research" and str(_selected.get("work_building_id")) == str(live.building_id) \
+					and str(_selected.get("work_tech")) == str(live.tech_id) \
+					and str(scheduler.call("owner_of", "research:%s" % str(live.tech_id))) == str(live.actor_id):
+				# Already executing this exact personal order. Do not detach/restart it.
+				ok = true
 			else:
-				var result: Dictionary = command_selected_research(str(chosen.get("building_id", "")), tech)
+				var result: Dictionary = command_selected_research(str(live.building_id), str(live.tech_id))
 				ok = bool(result.get("ok", false))
 				error = str(result.get("error", ""))
 		"wood_intake_both", "wood_intake_logs", "wood_intake_planks":
