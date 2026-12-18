@@ -3013,7 +3013,7 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 			_note(colonist_id, "unreachable: " + last_failure)
 		return []
 	var ordered: Array = scheduler.call("sort_by_path_cost", measured)
-	return _production_continuation_order(_prefer_marked_timber(ordered), colonist_id)
+	return _production_continuation_order(_prefer_construction_site(_prefer_marked_timber(ordered)), colonist_id)
 
 
 ## Keep every other job in its original slot. Only rearrange chopping entries
@@ -3040,6 +3040,33 @@ func _prefer_marked_timber(rows: Array) -> Array:
 	var result := rows.duplicate()
 	for i in slots.size():
 		result[slots[i]] = preferred[i]
+	return result
+
+
+## Move only the marked construction candidate into the first existing
+## construction slot; leave non-construction jobs and measured tiers alone.
+func _prefer_construction_site(rows: Array) -> Array:
+	if colony == null:
+		return rows
+	var preferred := str(colony.call("preferred_construction_site"))
+	if preferred.is_empty():
+		return rows
+	var slots: Array[int] = []
+	var chosen := -1
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		if str(row.get("job", "")) != WorkSettings.JOB_CONSTRUCTION:
+			continue
+		slots.append(i)
+		if str(row.get("building", "")) == preferred:
+			chosen = slots.size() - 1
+			break
+	if chosen <= 0:
+		return rows
+	var result := rows.duplicate()
+	for i in range(chosen, 0, -1):
+		result[slots[i]] = rows[slots[i - 1]]
+	result[slots[0]] = rows[slots[chosen]]
 	return result
 
 
@@ -3270,26 +3297,31 @@ func _construction_candidates() -> Array:
 	var out: Array = []
 	if colony == null:
 		return out
+	var preferred := str(colony.call("preferred_construction_site"))
+	var first := _construction_candidate(preferred, 0)
+	if not first.is_empty():
+		out.append(first)
 	var sites := blueprint_ids()
 	for offset in sites.size():
 		if out.size() >= MAX_BUILD_CANDIDATES:
 			break
 		var site: String = sites[(_dispatch_passes + offset) % sites.size()]
-		if bool(colony.call("is_supplied", site)) == false:
+		if not first.is_empty() and site == preferred:
 			continue
-		var key: String = "build:%s" % site
-		if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES:
-			continue
-		if str(scheduler.call("owner_of", key)) != "":
-			continue
-		out.append({
-			"key": key, "probe_key": "build:%08d" % offset,
-			"job": WorkSettings.JOB_CONSTRUCTION,
-			"work_kind": "build",
-			"tile": colony.call("building_interact_tile", site),
-			"building": site,
-		})
+		var row := _construction_candidate(site, offset + int(not first.is_empty()))
+		if not row.is_empty():
+			out.append(row)
 	return out
+
+
+func _construction_candidate(site: String, order: int) -> Dictionary:
+	if site.is_empty() or not bool(colony.call("is_supplied", site)):
+		return {}
+	var key := "build:" + site
+	if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES or str(scheduler.call("owner_of", key)) != "":
+		return {}
+	return {"key": key, "probe_key": "build:%08d" % order, "job": WorkSettings.JOB_CONSTRUCTION,
+		"work_kind": "build", "tile": colony.call("building_interact_tile", site), "building": site}
 
 
 ## Stock on the way to being collected is still physically in storage. Only
@@ -6714,6 +6746,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			else:
 				notes.append("That workshop is not finished yet")
 		if building_id != "":
+			var preference := _construction_preference_offer(target)
+			if not preference.is_empty():
+				var active := str(preference.current) == str(preference.site)
+				actions.append({"id": "automatic_construction_priority", "offer": preference, "label":
+					tr("Clear automatic construction priority") if active else tr("Auto-build this site first")})
 			if not is_building_complete(building_id) and not actor_id.is_empty():
 				var cancel_build := _cancel_named_build_offer(building_id)
 				if not cancel_build.is_empty():
@@ -6794,6 +6831,18 @@ func _floor_beneath_furniture(tile: Vector2i, furniture_id: String) -> Dictionar
 	return {"tile": tile, "furniture": furniture_id, "floor": str(floor.get("id", ""))}
 
 
+func _construction_preference_offer(target: Dictionary) -> Dictionary:
+	if colony == null or str(target.get("kind", "")) != "building" \
+			or not (target.get("world_pos") is Vector2):
+		return {}
+	var tile := ExplorationScript.world_pos_to_tile(target.world_pos)
+	var site := str(target.get("id", ""))
+	if tile_state(tile) != ExplorationScript.VISIBLE or str(building_at(tile).get("id", "")) != site \
+			or str(colony.call("building_state", site)) != "blueprint" or not is_building_supplied(site):
+		return {}
+	return {"site": site, "current": str(colony.call("preferred_construction_site"))}
+
+
 func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	var hit: Dictionary = world_hit_at_screen(screen_pos)
 	_context_target = hit
@@ -6842,6 +6891,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_eat_from_pantry"] = choices
 		elif str(action.get("id", "")) in ["store_carried_food", "store_carried_wood"]:
 			_context_target["offered_pantry_deposit"] = action.duplicate()
+		elif str(action.get("id", "")) == "automatic_construction_priority":
+			_context_target["offered_construction_preference"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "prioritize_build":
 			_context_target["offered_prioritize_build"] = action
 		elif str(action.get("id", "")) == "cancel_named_build":
@@ -6989,6 +7040,17 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_named_research()
 	if action_id == "cancel_named_build":
 		return _execute_cancel_named_build()
+	if action_id == "automatic_construction_priority":
+		var offer: Dictionary = _context_target.get("offered_construction_preference", {})
+		var current := _construction_preference_offer(_context_target)
+		_context_target = {}
+		if not offer.is_empty() and offer == current:
+			var next := "" if str(offer.site) == str(offer.current) else str(offer.site)
+			if bool(colony.call("set_preferred_construction_site", next)):
+				return {"ok": true, "error": ""}
+		var error := tr("Materials or blueprint changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
 	if action_id == "prioritize_build":
 		var result := _execute_prioritize_build()
 		if not bool(result.get("ok")):
