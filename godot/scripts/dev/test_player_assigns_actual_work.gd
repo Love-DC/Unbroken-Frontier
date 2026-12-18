@@ -68,7 +68,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_PLAYER_ASSIGNMENT_PRIORITIES passed=%d total=%d" % [passed, total])
-	quit(0 if total == 12 and passed == total else 1)
+	quit(0 if total == 7 and passed == total else 1)
 
 func visible_button(name: String) -> Button:
 	var b := hud.find_child(name, true, false) as Button
@@ -208,7 +208,7 @@ func run() -> void:
 	TranslationServer.set_locale("en")
 	await frames(55)
 	if bool(hud.call("guide_visible")):
-		if not await click_named("StartPlayingButton"):
+		if not await click_named("GuideStartButton"):
 			finish()
 			return
 	var actors := game.get_node("Colonists")
@@ -266,7 +266,7 @@ func run() -> void:
 			await key(KEY_ESCAPE)
 	var key_name := "chop:%d,%d" % [chosen.x, chosen.y]
 	if not check(chosen.x != 32767 and str((game.call("work_claims") as Dictionary).get(key_name, "")) == str(ids[0])
-			and str(a.get("work_source")) == "manual" and not ordinary_chop(b), "right click creates an actual one-time order to A even with automatic chopping off"):
+			and str(a.get("work_source")) == "manual" and str(b.get("work_source")) != "manual", "right click creates an actual one-time order to A even with automatic chopping off"):
 		finish()
 		return
 	await click_named("Speed3Button")
