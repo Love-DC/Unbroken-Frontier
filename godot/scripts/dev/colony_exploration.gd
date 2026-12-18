@@ -3356,6 +3356,21 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 				selected_fetch = alternate_seed
 			elif alternate_plan.get("reason") == BUDGET_EXHAUSTED_REASON:
 				plan = alternate_plan
+	elif candidate.has("blueprint_ground_exclusions") and work_kind == "pickup":
+		if str(scheduler.call("owner_of", _ground_pickup_key(target_tile))) != "":
+			plan = {"ok": false, "reason": "pile already claimed"}
+		else:
+			plan = _plan_blueprint_ground_approach(from_tile, target_tile, ctx)
+			if not plan.get("ok", false) and plan.get("confirmed_refused", false):
+				if int(ctx.left) <= 0 or int(pass_budget.calls) >= int(pass_budget.limit):
+					plan = {"ok": false, "reason": BUDGET_EXHAUSTED_REASON}
+				else:
+					var alternate := _backup_blueprint_ground_stack(candidate, target_tile)
+					if not alternate.is_empty():
+						target_tile = alternate.tile
+						plan = _plan_blueprint_ground_approach(from_tile, target_tile, ctx)
+			if plan.get("ok", false):
+				selected_fetch = {"tile": target_tile, "ground_pickup": _ground_pickup_key(target_tile)}
 	elif candidate.has("ground_pickup"):
 		# This walkability graph has symmetric edges and costs. Searching
 		# out of the pickup cell detects an actual sealed source without
@@ -3421,6 +3436,31 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 		"reason": str(plan.get("reason", "")),
 		"exhausted": bool(plan.get("exhausted", false)),
 	}
+
+
+## For a physical blueprint pile, reject an alternative only after all the
+## known legal approach cells disagree. Static blocked cells need no A* call.
+func _plan_blueprint_ground_approach(from_tile: Vector2i, pile: Vector2i, ctx: Dictionary) -> Dictionary:
+	var blocked: Dictionary = {}
+	for offset in APPROACH_ORDER:
+		var approach := pile + offset
+		if not is_tile_walkable(approach):
+			blocked[approach] = true
+	if blocked.size() == APPROACH_ORDER.size():
+		return {"ok": false, "confirmed_refused": true, "reason": NavigationServiceScript.STATUS_TARGET_BLOCKED}
+	return _plan_adjacent(from_tile, pile, APPROACH_ORDER.size(), WORK_PATH_BUDGET, ctx, blocked, true)
+
+
+func _backup_blueprint_ground_stack(candidate: Dictionary, primary: Vector2i) -> Dictionary:
+	var item := str(candidate.item)
+	var excluded: Array = (candidate.blueprint_ground_exclusions.get(item, []) as Array).duplicate()
+	if not excluded.has(primary):
+		excluded.append(primary)
+	var gate := func(tile: Vector2i) -> bool:
+		return tile_state(tile) == ExplorationScript.VISIBLE \
+			and str(scheduler.call("owner_of", _ground_pickup_key(tile))) == ""
+	return _streamer.call("find_ground_stack", item, candidate.blueprint_destination,
+		HAUL_SEARCH_CHUNK_RADIUS, excluded, gate)
 
 
 ## Preflight both fetch legs in the same context, then keep only the path to
@@ -3770,6 +3810,9 @@ func _haul_candidates(ids: Array) -> Array:
 				"tile": stack.get("tile", interact),
 				"building": site,
 				"item": item,
+				"count": mini(int(missing[item]), ItemTypesScript.CARRY_CAPACITY),
+				"blueprint_destination": interact,
+				"blueprint_ground_exclusions": blueprint_reserved_tiles,
 				"needs_empty_cargo": true,
 			})
 	# MVP-05-A storage deposits. Capacity is checked again at the commit, so a
@@ -4697,7 +4740,7 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 ## standing on the bench's other cell would walk the colonist into a wall it just
 ## built.
 func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: int,
-		ctx: Dictionary = {}, blocked: Dictionary = {}) -> Dictionary:
+		ctx: Dictionary = {}, blocked: Dictionary = {}, confirm_all_refusals := false) -> Dictionary:
 	var ordered: Array = []
 	for offset in APPROACH_ORDER:
 		var tile: Vector2i = target + offset
@@ -4720,6 +4763,7 @@ func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: 
 	var last_reason: String = "no candidate approach cell"
 	var probed: int = 0
 	var exhausted: bool = false
+	var exact_refusals := true
 	for i in limit:
 		# Nothing unprobed can be cheaper than its own lower bound.
 		if not best.is_empty() \
@@ -4737,9 +4781,15 @@ func _plan_adjacent(from_tile: Vector2i, target: Vector2i, probes: int, budget: 
 			if best.is_empty() or cost < float(best["cost"]):
 				best = {"tile": candidate["tile"], "path": result.get("path", []), "cost": cost}
 			continue
-		last_reason = str(result.get("status", "no_path")) + ": " + str(result.get("reason", ""))
+		var status := str(result.get("status", "no_path"))
+		if confirm_all_refusals and status not in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]:
+			exact_refusals = false
+		last_reason = status + ": " + str(result.get("reason", ""))
 	if best.is_empty():
-		return {"ok": false, "reason": last_reason, "exhausted": exhausted, "probed": probed}
+		var refusal := {"ok": false, "reason": last_reason, "exhausted": exhausted, "probed": probed}
+		if confirm_all_refusals:
+			refusal["confirmed_refused"] = not exhausted and exact_refusals and probed == ordered.size()
+		return refusal
 	return {
 		"ok": true,
 		"path": best["path"],
@@ -11776,6 +11826,9 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 					_fail_work_target(colonist, "pantry entrance cannot be reached", false)
 					return
 		if site_request:
+			if assignment.has("ground_pickup") and str(scheduler.call("owner_of", _ground_pickup_key(tile))) != colonist_id:
+				_fail_work_target(colonist, "blueprint pickup reservation changed", false)
+				return
 			var site: String = str(colonist.get("work_building_id"))
 			if (colony == null or key != "haul:%s:pickup:%s" % [site, item]
 					or str(colony.call("building_state", site)) != ColonyStateScript.STATE_BLUEPRINT):
