@@ -6160,7 +6160,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			actions.append({"id": "pickup", "label": "Pick up", "tile": tile})
 	if kind == "item" and not actor_id.is_empty():
-		var wood_haul := _priority_wood_haul_offer(tile, actor_id)
+		var wood_haul := _priority_wood_haul_offer(tile, actor_id, notes)
 		if not wood_haul.is_empty():
 			var action := {"id": "priority_wood_haul", "label": "Prioritize hauling to wood storage",
 				"tile": tile, "actor_id": actor_id, "storage": wood_haul.storage, "count": wood_haul.count}
@@ -9047,7 +9047,7 @@ func _priority_wood_storage_space(storage: String) -> int:
 	return int(gate.get("accepted", 0)) if bool(gate.get("ok", false)) else 0
 
 
-func _priority_wood_haul_offer(source: Vector2i, id: String) -> Dictionary:
+func _priority_wood_haul_offer(source: Vector2i, id: String, notes: Variant = null) -> Dictionary:
 	if colony == null or scheduler == null or id.is_empty() or id != selected_colonist_id() \
 			or selected_colonist_ids().size() != 1 or _pickup_claimed_by_other(source, id) \
 			or not (colony.call("cargo_of", id) as Dictionary).is_empty() \
@@ -9087,7 +9087,7 @@ func _priority_wood_haul_offer(source: Vector2i, id: String) -> Dictionary:
 		var store := stores[i]
 		if bool(_plan_direct(approach, store.goal, MOVE_PATH_BUDGET).get("ok", false)):
 			return {"storage": store.storage, "count": store.count, "pickup": pickup}
-	var zone := _priority_wood_zone_offer(source, approach, count)
+	var zone := _priority_wood_zone_offer(source, approach, count, notes)
 	if zone.is_empty():
 		return {}
 	zone["storage"] = ""
@@ -9097,16 +9097,24 @@ func _priority_wood_haul_offer(source: Vector2i, id: String) -> Dictionary:
 
 ## Explicit orders inspect a small area around the source. Do not walk the
 ## historical zone list or depend on the automatic dispatcher's rotating cursor.
-func _priority_wood_zone_offer(source: Vector2i, approach: Vector2i, count: int) -> Dictionary:
+func _priority_wood_zone_offer(source: Vector2i, approach: Vector2i, count: int, notes: Variant = null) -> Dictionary:
 	if work_settings.stockpile_tiles.is_empty():
 		return {}
 	const SEARCH_RADIUS := 12
 	var candidates: Array[Vector2i] = []
+	var nearby_full_log_cell := false
 	for y in range(-SEARCH_RADIUS, SEARCH_RADIUS + 1):
 		for x in range(-SEARCH_RADIUS, SEARCH_RADIUS + 1):
 			var tile := source + Vector2i(x, y)
-			if work_settings.stockpile_tiles.has(tile) and _stockpile_room(tile) > 0:
+			if not work_settings.stockpile_tiles.has(tile):
+				continue
+			var intake := _stockpile_intake(tile)
+			if intake.is_empty() or intake.item not in ["", ItemTypesScript.ID_WOOD_LOG]:
+				continue
+			if int(intake.room) > 0:
 				candidates.append(tile)
+			elif intake.item == ItemTypesScript.ID_WOOD_LOG:
+				nearby_full_log_cell = true
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var da := approach.distance_squared_to(a)
 		var db := approach.distance_squared_to(b)
@@ -9116,6 +9124,8 @@ func _priority_wood_zone_offer(source: Vector2i, approach: Vector2i, count: int)
 		if _plan_direct(approach, tile, MOVE_PATH_BUDGET).get("ok", false):
 			return {"stockpile_destination": tile,
 				"count": mini(ItemTypesScript.CARRY_CAPACITY, mini(count, _stockpile_room(tile)))}
+	if nearby_full_log_cell and notes is Array:
+		notes.append("A nearby stockpile cell is full of logs. Make room or mark more open ground.")
 	return {}
 
 

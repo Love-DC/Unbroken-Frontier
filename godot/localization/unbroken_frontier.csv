@@ -599,3 +599,4 @@ Reserve paused,Reserve paused,熟食储备已暂停,熟食儲備已暫停,Réser
 Reserve target met: %d meals,Reserve target met: %d meals,已达到 %d 份熟食目标,已達到 %d 份熟食目標,Objectif atteint : %d repas
 Counted meals: %d/%d,Counted meals: %d/%d,已计入熟食：%d/%d,已計入熟食：%d/%d,Repas comptés : %d/%d
 Prioritize hauling to stockpile zone,Prioritize hauling to stockpile zone,优先搬运到储存区,優先搬運到儲存區,Priorité : transporter vers la zone de stockage
+A nearby stockpile cell is full of logs. Make room or mark more open ground.,A nearby stockpile cell is full of logs. Make room or mark more open ground.,附近有一格储存区已堆满原木。请腾出空间，或在空地划更多储存格。,附近有一格儲存區已堆滿原木。請騰出空間，或在空地劃更多儲存格。,Une case de stockage proche est pleine de bûches. Libérez de la place ou marquez du terrain libre.
