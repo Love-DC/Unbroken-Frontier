@@ -1981,6 +1981,11 @@ func _stockpile_ground(tile: Vector2i) -> bool:
 		and is_tile_walkable(tile) and not work_settings.farm_marks.has(tile)
 
 
+func _can_mark_ground_berries_as_stockpile(tile: Vector2i) -> bool:
+	return not _load_failed and work_settings != null and not work_settings.stockpile_tiles.has(tile) \
+		and _stockpile_ground(tile) and ground_item_count(tile, FoodConfigScript.FOOD_ITEM_ID) > 0
+
+
 func mark_stockpile_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 	if _load_failed or work_settings == null or fog == null:
 		return 0
@@ -7185,6 +7190,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if painted_types.size() > 1 and painted_types.has(FoodConfigScript.MEAL_ITEM_ID):
 				actions.append({"id": "pickup_cooked_meal", "label": tr("Pick up 1 cooked meal"),
 					"tile": tile, "actor_id": actor_id})
+	if kind == "item" and _can_mark_ground_berries_as_stockpile(tile):
+		actions.append({"id": "mark_ground_berry_stockpile",
+			"label": tr("Mark this berry pile as a stockpile tile"), "tile": tile})
 	if kind == "item" and work_settings != null and work_settings.stockpile_tiles.has(tile) \
 			and _stockpile_ground(tile) and has_ground_items(tile):
 		actions.append({"id": "remove_stockpile_cell",
@@ -7588,7 +7596,9 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	_context_target = hit
 	var payload := context_actions_for_target(hit)
 	for action: Dictionary in (payload.get("actions", []) as Array):
-		if str(action.get("id", "")) == "remove_stockpile_cell":
+		if str(action.get("id", "")) == "mark_ground_berry_stockpile":
+			_context_target["offered_mark_ground_berry_stockpile"] = true
+		elif str(action.get("id", "")) == "remove_stockpile_cell":
 			_context_target["offered_remove_stockpile_cell"] = true
 		elif str(action.get("id", "")) == "demolish_floor_beneath_furniture":
 			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
@@ -8010,6 +8020,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = command_selected_move(ExplorationScript.tile_center_world(chosen.get("tile", Vector2i.ZERO)))
 			if not ok:
 				error = "There is no route to that target"
+		"mark_ground_berry_stockpile":
+			var tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
+			ok = bool(_context_target.get("offered_mark_ground_berry_stockpile", false)) \
+				and _can_mark_ground_berries_as_stockpile(tile) and mark_stockpile_rect(tile, tile, false) == 1
+			if not ok:
+				error = tr("action not available")
 		"remove_stockpile_cell":
 			var tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
 			# This removes only a visible designation; ground goods remain loose.
