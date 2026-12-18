@@ -7660,8 +7660,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"label": tr("Make one plank with %s") % actor_id})
 				var iron := _named_iron_order(building_id, actor_id, tile)
 				if not iron.is_empty() and not _named_iron_trip(iron).is_empty():
+					var worker: Dictionary = colony.call("population_member", actor_id)
+					var worker_name := str(worker.get("name", actor_id))
+					if worker_name.strip_edges().is_empty():
+						worker_name = actor_id
 					actions.append({"id": "selected_shared_iron", "offer": iron,
-						"label": tr("Assign next existing iron ingot to %s") % actor_id})
+						"label": tr("Assign next existing iron ingot to %s") % worker_name})
 				if production_order_enabled(building_id):
 					actions.append({"id": "production_toggle",
 						"label": "Pause production order", "intent": "pause", "building_id": building_id})
