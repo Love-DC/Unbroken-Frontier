@@ -508,6 +508,8 @@ Resume batch,Resume batch,继续本批,繼續本批,Reprendre le lot
 "%s: order complete. Last batch placed %d × %s on the ground.","%s: order complete. Last batch placed %d × %s on the ground.","%s：订单完成。最后一批已在地面放置 %d × %s。","%s：訂單完成。最後一批已在地面放置 %d × %s。","%s : commande terminée. Dernière production déposée au sol : %d × %s."
 Cook 1 meal,Cook 1 meal,做 1 份餐食,做 1 份餐食,Préparer 1 repas
 Cook 1 meal with %s,Cook 1 meal with %s,让 %s 做 1 份饭,讓 %s 做 1 份餐食,Préparer 1 repas avec %s
+Cancel personal cooking for %s,Cancel personal cooking for %s,取消 %s 的指定做饭,取消 %s 的指定烹飪,Annuler la cuisine personnelle de %s
+Canceled personal cooking for %s,Canceled personal cooking for %s,已取消 %s 的指定做饭,已取消 %s 的指定烹飪,Cuisine personnelle de %s annulée
 %s will cook 1 meal,%s will cook 1 meal,%s 将做 1 份饭,%s 將做 1 份餐食,%s préparera 1 repas
 %s has a personal cooking order here,%s has a personal cooking order here,%s 已在此接到做饭指令,%s 已在此接到烹飪指令,%s a reçu ici un ordre de cuisine personnel
 Select one colonist for personal cooking,Select one colonist for personal cooking,请只选择一名殖民者来做饭,請只選擇一名殖民者來烹飪,Sélectionnez un seul colon pour la cuisine personnelle
@@ -621,6 +623,7 @@ Accept only planks,Accept only planks,只收木板,只收木板,Accepter uniquem
 Wood intake: %s. Existing stock stays.,Wood intake: %s. Existing stock stays.,木材收货：%s。保留仓内原有物品。,木材收貨：%s。保留倉內原有物品。,Entrée du bois : %s. Le stock existant est conservé.
 Wood intake changed. The load was kept.,Wood intake changed. The load was kept.,收货设置已改变，携带的木材已保留。,收貨設定已變更，攜帶的木材已保留。,Le réglage d'entrée a changé. La charge est conservée.
 Carried wood or warehouse changed. Open the menu again.,Carried wood or warehouse changed. Open the menu again.,携带的木材或木材仓已变更，请重新打开菜单。,攜帶的木材或木材倉已變更，請重新打開選單。,Le bois porté ou le dépôt a changé. Rouvrez le menu.
+Retrieve up to %d × %s,Retrieve up to %d × %s,最多取出 %d × %s,最多取出 %d × %s,Retirer jusqu'à %d × %s
 %s: select the next visible colonist on screen,%s: select the next visible colonist on screen,%s：选择屏幕内下一个可见殖民者,%s：選擇螢幕內下一名可見殖民者,%s : sélectionner le prochain colon visible à l’écran
 Stop selected tactical movement and hold here,Stop selected tactical movement and hold here,已选居民停止战术移动并原地坚守,已選居民停止戰術移動並原地堅守,Arrêter le déplacement tactique des colons sélectionnés
 Tactical movement changed. Open the menu again.,Tactical movement changed. Open the menu again.,战术移动已变化。请重新打开菜单。,戰術移動已變化。請重新打開選單。,Le déplacement tactique a changé. Rouvrez le menu.

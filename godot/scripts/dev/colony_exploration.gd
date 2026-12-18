@@ -288,6 +288,7 @@ var _auto_assignments: Dictionary = {}
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
+var _personal_meal_ticket := 0
 var _manual_blueprint_deliveries: Dictionary = {}
 var _manual_pantry_deposits: Dictionary = {}
 var _manual_priority_wood_hauls: Dictionary = {}
@@ -350,7 +351,7 @@ var _inject_transfer_fault: String = ""
 ## MVP-05-A: the second leg of a player retrieval order is transient work state,
 ## just like a path or a claim. Cargo/storage are the authoritative ledgers, so
 ## a save or a load never persists this tile guess.
-var _retrieve_drops: Dictionary = {}
+var _retrieve_orders: Dictionary = {}
 
 ## Fail-closed guard. When the requested save slot cannot be loaded, the world is
 ## NOT started: no chunks are generated, no session is bound and saving is
@@ -669,7 +670,7 @@ func _enter_load_failure(error: String) -> void:
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
 	_manual_priority_wood_hauls.clear()
-	_retrieve_drops.clear()
+	_retrieve_orders.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
 	_food_targets.clear()
@@ -1243,7 +1244,7 @@ func _reset_runtime_work_state() -> void:
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
 	_manual_priority_wood_hauls.clear()
-	_retrieve_drops.clear()
+	_retrieve_orders.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
 	_food_targets.clear()
@@ -2641,6 +2642,7 @@ func _release_manual(colonist_id: String) -> bool:
 	_manual_blueprint_deliveries.erase(colonist_id)
 	_manual_pantry_deposits.erase(colonist_id)
 	_manual_priority_wood_hauls.erase(colonist_id)
+	_retrieve_orders.erase(colonist_id)
 	if key == "" or scheduler == null:
 		return false
 	return bool(scheduler.call("release", key, colonist_id))
@@ -6300,6 +6302,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						actions.append({"id": "retrieve_plank",
 							"label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(plank),
 							"building_id": building_id, "retrieve_item": plank})
+				if _is_builtin_wood_storage(building):
+					for batch_item: String in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK]:
+						var batch := _wood_retrieve_batch_offer(building_id, actor_id, batch_item)
+						if not batch.is_empty():
+							actions.append(batch)
 		# A new batch replaces the old target, retaining work already done. Labels are
 		# translation keys, so a localized build reads them from the CSV.
 		if building_id != "" and colony != null \
@@ -6312,6 +6319,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					var assigned_cook := _selected_meal_at(building_id)
 					if not assigned_cook.is_empty():
 						notes.append(tr("%s has a personal cooking order here") % assigned_cook)
+						var cancel_meal := _personal_meal_cancel_offer(building_id, tile)
+						if not cancel_meal.is_empty():
+							actions.append({"id": "cancel_personal_meal", "label": tr("Cancel personal cooking for %s") % assigned_cook,
+								"order": cancel_meal})
 					else:
 						var meal_refusal := _selected_meal_entry_error(building_id, actor_id, tile)
 						if meal_refusal.is_empty():
@@ -6413,6 +6424,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "selected_meal":
 			_context_target["offered_selected_meal"] = action.duplicate()
+		elif str(action.get("id", "")) == "cancel_personal_meal":
+			_context_target["offered_cancel_personal_meal"] = action.get("order", {})
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
@@ -6436,6 +6449,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")).begins_with("retrieve_batch_"):
+			var offers: Dictionary = _context_target.get("offered_retrieve_batches", {})
+			offers[str(action.id)] = action.duplicate()
+			_context_target["offered_retrieve_batches"] = offers
 		elif str(action.get("id", "")) == "retrieve_plank":
 			_context_target["offered_retrieve_plank_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("wood_intake_"):
@@ -6515,6 +6532,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_priority_berry_harvest()
 	if action_id == "selected_meal":
 		return _execute_selected_meal_context()
+	if action_id == "cancel_personal_meal":
+		return _execute_cancel_personal_meal()
 	if action_id == "priority_wood_haul":
 		var order: Dictionary = _context_target.get("offered_priority_wood_haul", {})
 		_context_target = {}
@@ -6545,6 +6564,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return result
 	if action_id == "retrieve_plank":
 		return _execute_wood_plank_retrieval()
+	if action_id.begins_with("retrieve_batch_"):
+		return _execute_wood_retrieve_batch(action_id)
 	if action_id == "retrieve":
 		var storage := str(_context_target.get("offered_retrieve_building", ""))
 		if not storage.is_empty() and (colony == null \
@@ -9440,6 +9461,33 @@ func _execute_wood_plank_retrieval() -> Dictionary:
 	return {"ok": bool(result.get("ok", false)), "error": str(result.get("error", ""))}
 
 
+func _wood_retrieve_batch_offer(building_id: String, id: String, item: String) -> Dictionary:
+	if colony == null or id.is_empty() or id != selected_colonist_id() or selected_colonist_ids().size() != 1 \
+			or item not in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] \
+			or not (colony.call("cargo_of", id) as Dictionary).is_empty():
+		return {}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if not _is_builtin_wood_storage(record) or not _building_visible(record) or not is_building_complete(building_id):
+		return {}
+	var stock: Dictionary = colony.call("can_remove_storage", building_id, item, ItemTypesScript.CARRY_CAPACITY)
+	var count := int(stock.get("available", 0))
+	if count <= RETRIEVE_UNITS:
+		return {}
+	return {"id": "retrieve_batch_logs" if item == ItemTypesScript.ID_WOOD_LOG else "retrieve_batch_planks",
+		"label": tr("Retrieve up to %d × %s") % [count, PlayerTextScript.item_name(item)],
+		"building_id": building_id, "actor": id, "retrieve_item": item, "count": count}
+
+
+func _execute_wood_retrieve_batch(action_id: String) -> Dictionary:
+	var offered: Dictionary = (_context_target.get("offered_retrieve_batches", {}) as Dictionary).get(action_id, {})
+	_context_target = {}
+	var live := _wood_retrieve_batch_offer(str(offered.get("building_id", "")), str(offered.get("actor", "")),
+		str(offered.get("retrieve_item", "")))
+	if offered.is_empty() or live != offered:
+		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
+	return command_retrieve_from_storage(str(live.building_id), int(live.count), str(live.retrieve_item))
+
+
 func _first_retrievable_item(building_id: String) -> String:
 	for candidate_v in (colony.call("storage_accepted_items", building_id) as Array):
 		var candidate := str(candidate_v)
@@ -9472,29 +9520,28 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 	var item := _first_retrievable_item(building_id) if exact_item.is_empty() else exact_item
 	if item.is_empty():
 		return {"ok": false, "error": "storage has no accepted items"}
-	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, count)
+	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, mini(count, ItemTypesScript.CARRY_CAPACITY))
 	if not bool(gate.get("ok", false)):
 		return {"ok": false, "error": str(gate.get("error", "storage refused"))}
-	var key: String = "retrieve:%s:%s" % [building_id, colonist_id]
-	_detach_auto(colonist, "manual retrieval")
-	if not _claim_manual(colonist_id, key):
-		return {"ok": false, "error": "another colonist already claimed this storage"}
 	var from_tile: Vector2i = colonist.call("world_tile")
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
 	var plan: Dictionary = _plan_direct(from_tile, interact, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
 		plan = _plan_adjacent(from_tile, interact, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
-		_release_manual(colonist_id)
 		_note(colonist_id, "cannot reach the storage building")
 		return {"ok": false, "error": "no path to the storage building"}
+	var key: String = "retrieve:%s:%s" % [building_id, colonist_id]
+	_detach_auto(colonist, "manual retrieval")
+	if not _claim_manual(colonist_id, key):
+		return {"ok": false, "error": "another colonist already claimed this storage"}
 	var goal: Vector2i = plan.get("goal", interact)
 	var drop_tile: Vector2i = _retrieve_drop_tile(goal, interact)
-	_retrieve_drops[colonist_id] = drop_tile
+	_retrieve_orders[colonist_id] = {"tile": drop_tile, "count": int(gate.get("available", RETRIEVE_UNITS))}
 	if not bool(colonist.call("command_work_path", plan.get("path", []),
 			ExplorationScript.tile_center_world(goal), goal, "retrieve",
 			interact, building_id, item, MOVE_PATH_BUDGET, "manual")):
-		_retrieve_drops.erase(colonist_id)
+		_retrieve_orders.erase(colonist_id)
 		_release_manual(colonist_id)
 		return {"ok": false, "error": "retrieval path was refused"}
 	return {"ok": true, "item": item, "drop_tile": drop_tile, "error": ""}
@@ -9623,7 +9670,9 @@ func _begin_selected_meal_trip(workshop: String, id: String) -> bool:
 	sample["plan"] = preview.plan
 	if not _assign_work(actor, id, sample):
 		return false
+	_personal_meal_ticket += 1
 	_auto_assignments[id]["selected_meal"] = true
+	_auto_assignments[id]["selected_meal_ticket"] = _personal_meal_ticket
 	_auto_assignments[id]["selected_meal_progress"] = 0.0
 	return true
 
@@ -9636,6 +9685,41 @@ func _selected_meal_at(workshop: String) -> String:
 	if bool(trip.get("selected_meal", false)) and trip.get("key") == "produce:%s" % workshop:
 		return id
 	return ""
+
+
+func _personal_meal_cancel_offer(workshop: String, tile: Vector2i) -> Dictionary:
+	var id := selected_colonist_id()
+	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed or colony == null \
+			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE \
+			or str(building_at(tile).get("id", "")) != workshop \
+			or not _building_visible(colony.call("get_building", workshop)) \
+			or _selected_meal_at(workshop) != id:
+		return {}
+	var worker := _colonist_by_id(id)
+	var trip: Dictionary = _auto_assignments.get(id, {})
+	var ticket := int(trip.get("selected_meal_ticket", 0))
+	if ticket <= 0 or not is_instance_valid(worker) or not bool(worker.get("has_work_target")) \
+			or str(worker.get("work_building_id")) != workshop \
+			or str(worker.get("work_kind")) not in ["produce", "produce_fetch"]:
+		return {}
+	return {"actor_id": id, "building_id": workshop, "ticket": ticket}
+
+
+func _execute_cancel_personal_meal() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_cancel_personal_meal", {})
+	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+	_context_target = {}
+	var workshop := str(expected.get("building_id", ""))
+	var live := _personal_meal_cancel_offer(workshop, tile)
+	if expected.is_empty() or live != expected:
+		return {"ok": false, "error": tr("Personal cooking target changed. Open the menu again.")}
+	var actor := _colonist_by_id(str(live.actor_id))
+	# No stock, cargo, production bill or retry counter writes. Stopping clears
+	# walking; releasing drops this actor's exact transient cooking claim.
+	actor.call("stop")
+	_release_auto(actor)
+	show_toast(tr("Canceled personal cooking for %s") % str(live.actor_id))
+	return {"ok": true}
 
 
 func _meal_or_shared_order_active(workshop: String, id: String) -> bool:
@@ -9869,7 +9953,9 @@ func _apply_retrieve_cycle(colonist: Node, tile: Vector2i) -> void:
 	if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
 		_fail_work_target(colonist, "colonist is already carrying items")
 		return
-	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, RETRIEVE_UNITS)
+	var order: Dictionary = _retrieve_orders.get(colonist_id, {})
+	var requested := clampi(int(order.get("count", RETRIEVE_UNITS)), RETRIEVE_UNITS, ItemTypesScript.CARRY_CAPACITY)
+	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, requested)
 	if not bool(gate.get("ok", false)):
 		_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")))
 		return
@@ -9888,7 +9974,7 @@ func _apply_retrieve_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "cargo refused: " + str(added.get("error", "")))
 		return
 	_sync_cargo_visuals()
-	var drop_tile: Vector2i = _retrieve_drops.get(colonist_id, here)
+	var drop_tile: Vector2i = order.get("tile", here)
 	var drop_plan: Dictionary = _plan_direct(here, drop_tile, MOVE_PATH_BUDGET)
 	if not bool(drop_plan.get("ok", false)):
 		drop_tile = here
@@ -9902,7 +9988,7 @@ func _apply_retrieve_cycle(colonist: Node, tile: Vector2i) -> void:
 		# existing G drop path remains the safe fallback instead of a loss.
 		var dropped: Dictionary = drop_cargo_for(colonist_id)
 		_release_manual(colonist_id)
-		_retrieve_drops.erase(colonist_id)
+		_retrieve_orders.erase(colonist_id)
 		if bool(dropped.get("ok", false)):
 			colonist.call("cancel_work")
 			_note(colonist_id, "retrieved %d %s (dropped at current tile)" % [amount, item])
@@ -9930,7 +10016,7 @@ func _apply_retrieve_drop_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	colonist.call("cancel_work")
 	_release_manual(colonist_id)
-	_retrieve_drops.erase(colonist_id)
+	_retrieve_orders.erase(colonist_id)
 	_note(colonist_id, "placed %d %s on the ground" % [
 		int(result.get("dropped", 0)), str(result.get("type_id", ""))])
 
