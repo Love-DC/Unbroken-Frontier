@@ -129,7 +129,7 @@ func nearest_building(colony: Object, type_id: String, here: Vector2i, aside: Ve
 	for radius in range(2, 6):
 		for y in range(-radius, radius + 1):
 			for x in range(-radius, radius + 1):
-				if maxi(absi(x), absi(y)) != radius or Vector2i(x, y).dot(aside) <= 0:
+				if maxi(absi(x), absi(y)) != radius or (x * aside.x + y * aside.y) <= 0:
 					continue
 				var at := here + Vector2i(x, y)
 				if int(game.call("tile_state", at)) != World.VISIBLE \
