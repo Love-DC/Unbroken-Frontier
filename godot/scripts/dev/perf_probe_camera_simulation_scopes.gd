@@ -20,6 +20,7 @@ const SUBSCOPES: Array[String] = PRIMARY + NESTED
 class Collector extends RefCounted:
 	var times: Dictionary[String, int] = {}
 	var events: Dictionary[String, int] = {}
+	var event_us: Dictionary = {}
 	var units: Dictionary[String, int] = {}
 	var slices: Dictionary[String, int] = {}
 	var history: Dictionary[String, int] = {}
@@ -28,6 +29,7 @@ class Collector extends RefCounted:
 	func reset() -> void:
 		times.clear()
 		events.clear()
+		event_us.clear()
 		units.clear()
 		slices.clear()
 		history.clear()
@@ -37,6 +39,9 @@ class Collector extends RefCounted:
 			return
 		times[scope] = int(times.get(scope, 0)) + us
 		events[scope] = int(events.get(scope, 0)) + 1
+		if not event_us.has(scope):
+			event_us[scope] = []
+		event_us[scope].append(us)
 		units[scope] = int(units.get(scope, 0)) + work
 		slices[scope] = int(slices.get(scope, 0)) + slices_done
 		history[scope] = int(history.get(scope, 0)) + history_done
@@ -188,12 +193,9 @@ func _lane(label: String, pause: bool, direction: float) -> Dictionary:
 	var sim: Array[float] = []
 	var fog: Array[float] = []
 	var sampler: Array[float] = []
-	var stage_times: Dictionary = {}
 	var stage_dominant: Dictionary = {}
 	var stage_summed: Dictionary = {}
 	for scope: String in SUBSCOPES:
-		var bucket: Array[float] = []
-		stage_times[scope] = bucket
 		stage_dominant[scope] = 0
 		stage_summed[scope] = 0.0
 	var slow := 0
@@ -218,7 +220,6 @@ func _lane(label: String, pause: bool, direction: float) -> Dictionary:
 		for scope: String in SUBSCOPES:
 			if collector.times.has(scope):
 				var duration := float(collector.times[scope]) / 1000.0
-				stage_times[scope].append(duration)
 				stage_summed[scope] += duration
 				if ms >= 50.0 and duration >= ms * 0.5:
 					stage_dominant[scope] += 1
@@ -242,8 +243,10 @@ func _lane(label: String, pause: bool, direction: float) -> Dictionary:
 	if not stable or not _same_state() or not is_equal_approx(float(world.call("camera_zoom")), zoom) \
 			or not is_equal_approx(float(world.call("player_simulation_speed")), 1.0) \
 			or bool(world.call("is_simulation_paused")) != pause \
-			or (not is_equal_approx(clock_end, clock_start) if pause else clock_end <= clock_start) \
-			or int(end.dispatch) - int(baseline.dispatch) != int(collector.units.get("work", 0)) \
+			or (not is_equal_approx(clock_end, clock_start) if pause else clock_end <= clock_start):
+		print("UF_CAMERA_FAUNA_DETAIL invalid=state")
+		return {}
+	if int(end.dispatch) - int(baseline.dispatch) != int(collector.units.get("work", 0)) \
 			or int(end.plants) - int(baseline.plants) != int(collector.events.get("plants", 0)) \
 			or int(end.animals) - int(baseline.animals) != int(collector.events.get("animals", 0)) \
 			or int(end.animal_slices) - int(baseline.animal_slices) != int(collector.units.get("advance_slices", 0)) \
@@ -252,12 +255,16 @@ func _lane(label: String, pause: bool, direction: float) -> Dictionary:
 			or int(collector.events.get("init_baseline", 0)) != int(collector.events.get("init_herd", 0)) \
 			or int(collector.units.get("init_herd", 0)) != int(collector.events.get("init_herd", 0)) \
 			or int(collector.units.get("history_check", 0)) != int(collector.events.get("history_prepare", 0)):
+		print("UF_CAMERA_FAUNA_DETAIL invalid=counter")
 		return {}
 	var scopes: Array[Dictionary] = []
 	for scope: String in SUBSCOPES:
-		var durations: Array[float] = stage_times[scope]
+		var durations: Array[float] = []
+		for value: int in (collector.event_us.get(scope, []) as Array):
+			durations.append(float(value) / 1000.0)
 		var calls := int(collector.events.get(scope, 0))
 		if durations.size() != calls or (pause and calls != 0) or (not pause and PRIMARY.has(scope) and calls <= 0):
+			print("UF_CAMERA_FAUNA_DETAIL invalid=events")
 			return {}
 		scopes.append({"lane": label, "scope": scope, "events": calls,
 			"units": int(collector.units.get(scope, 0)), "slices": int(collector.slices.get(scope, 0)),
