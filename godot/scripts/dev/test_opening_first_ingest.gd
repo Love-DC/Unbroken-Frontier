@@ -224,27 +224,45 @@ func run() -> void:
 			"actual meal entered this resident's cargo without feeding early"):
 		finish()
 		return
-	# The existing capture multiplier is a test-only clock control, not a food
-	# setter. At 60 fixed fps and scale 120, each step is about two simulated seconds.
+	# Faster passive capture only. At fixed 60, 360 means around six simulated
+	# seconds and 0.021 food points per step, far below the threshold margin.
+	# This is not evidence of ordinary opening pacing or movement at 360x.
 	var before_wait := live_food(colony, id)
 	var sim_start := float(game.call("simulation_time"))
 	var wall_start := Time.get_ticks_msec()
-	game.set("simulation_scale", 120.0)
+	var wait_reason := "near_threshold"
+	game.set("simulation_scale", 360.0)
 	game.call("set_simulation_paused", false)
 	while live_food(colony, id) > Food.SEEK_THRESHOLD + 0.7:
-		if Time.get_ticks_msec() - wall_start > 600000 \
-				or float(game.call("simulation_time")) - sim_start > 22000.0 \
-				or not bool(colony.call("is_alive", id)) or meal_in_cargo(colony, id) != 1:
+		if not bool(colony.call("is_alive", id)):
+			wait_reason = "resident_dead"
+			break
+		if meal_in_cargo(colony, id) != 1:
+			wait_reason = "meal_not_held"
+			break
+		if float(game.call("simulation_time")) - sim_start > 22000.0:
+			wait_reason = "sim_limit"
+			break
+		if Time.get_ticks_msec() - wall_start > 600000:
+			wait_reason = "wall_limit"
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
 	game.set("simulation_scale", 1.0)
 	var near := live_food(colony, id)
-	if not check(near > Food.SEEK_THRESHOLD and near <= Food.SEEK_THRESHOLD + 0.7
-			and before_wait > near and meal_in_cargo(colony, id) == 1,
+	if near <= Food.SEEK_THRESHOLD:
+		wait_reason = "threshold_overshoot"
+	var expected_sim := maxf(1.0, (before_wait - Food.SEEK_THRESHOLD - 0.7) / Food.DRAIN_PER_SIMULATED_SECOND)
+	var travelled_sim := maxf(0.0, float(game.call("simulation_time")) - sim_start)
+	var sim_bucket := clampi(int(travelled_sim * 10.0 / expected_sim), 0, 10)
+	var restored := is_equal_approx(float(game.get("simulation_scale")), 1.0)
+	print("UF_FIRST_INGEST_WAIT reason=%s sim_bucket=%d/10 restored=%d" % [wait_reason, sim_bucket, int(restored)])
+	if not check(wait_reason == "near_threshold" and restored and near > Food.SEEK_THRESHOLD
+			and near <= Food.SEEK_THRESHOLD + 0.7 and before_wait > near and meal_in_cargo(colony, id) == 1,
 			"natural needs advance to above threshold without stat injection; ordinary clock restored"):
 		finish()
 		return
+
 	# Speed 3x is a normal player setting, at scale 1, to cross the final
 	# threshold and complete navigation/execution at ordinary per-frame deltas.
 	game.call("set_player_simulation_speed", 3.0)
