@@ -6264,10 +6264,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					if mode != intake:
 						actions.append({"id": "wood_intake_" + mode, "label": str(labels[mode]),
 							"building_id": building_id, "previous_intake": intake, "intake": mode})
-			var pantry_deposit := _pantry_deposit_offer(building_id, actor_id)
+			var wood_deposit := _is_builtin_wood_storage(building)
+			var pantry_deposit := _pantry_deposit_offer(building_id, actor_id, wood_deposit)
 			if selected_colonist_ids().size() == 1 and not pantry_deposit.is_empty():
 				if not _pantry_deposit_path(pantry_deposit).is_empty():
-					pantry_deposit["id"] = "store_carried_food"
+					pantry_deposit["id"] = "store_carried_wood" if wood_deposit else "store_carried_food"
 					pantry_deposit["label"] = tr("Store %d × %s here (manual)") % [
 						pantry_deposit.count, PlayerTextScript.item_name(pantry_deposit.item)]
 					actions.append(pantry_deposit)
@@ -6416,7 +6417,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_pickup_actor"] = str(hit.get("actor_id", ""))
 		elif str(action.get("id", "")) == "priority_wood_haul":
 			_context_target["offered_priority_wood_haul"] = action.duplicate()
-		elif str(action.get("id", "")) == "store_carried_food":
+		elif str(action.get("id", "")) in ["store_carried_food", "store_carried_wood"]:
 			_context_target["offered_pantry_deposit"] = action.duplicate()
 		elif str(action.get("id", "")) == "prioritize_build":
 			_context_target["offered_prioritize_build"] = action
@@ -6518,9 +6519,11 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not bool(result.get("ok")):
 			show_toast(str(result.get("error", "")))
 		return result
-	if action_id == "store_carried_food":
+	if action_id in ["store_carried_food", "store_carried_wood"]:
 		var order: Dictionary = _context_target.get("offered_pantry_deposit", {})
 		_context_target = {}
+		if bool(order.get("wood", false)) != (action_id == "store_carried_wood"):
+			return {"ok": false, "error": tr("action not available")}
 		var result := _command_pantry_deposit(order)
 		if not bool(result.get("ok")):
 			show_toast(PlayerTextScript.feedback(str(result.get("error", ""))))
@@ -8981,25 +8984,33 @@ func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
 
 
 # Manual pantry intake uses the physical ledger gate, not the automatic filter.
-func _pantry_deposit_offer(building_id: String, actor_id: String) -> Dictionary:
+# Shares the named resident deposit path and ledger commit for food or lumber.
+func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = false) -> Dictionary:
 	if colony == null or actor_id.is_empty() or not bool(colony.call("is_alive", actor_id)):
 		return {}
 	var record: Dictionary = colony.call("get_building", building_id)
-	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_FOOD_BIN \
-			or not is_building_complete(building_id) or not _building_visible(record):
+	var correct_store := _is_builtin_wood_storage(record) if wood \
+		else str(record.get("type", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN
+	if not correct_store or not is_building_complete(building_id) or not _building_visible(record):
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", actor_id)
 	var item := str(cargo.get("item_type_id", ""))
 	var cargo_id := str(cargo.get("cargo_id", ""))
 	var carried := int(cargo.get("count", 0))
-	if cargo_id.is_empty() or item not in [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID]:
+	var allowed_items := [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] if wood \
+		else [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID]
+	if cargo_id.is_empty() or item not in allowed_items \
+			or (wood and not bool(colony.call("wood_intake_allows", building_id, item))):
 		return {}
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, carried)
 	var count := int(gate.get("accepted", 0))
 	if not bool(gate.get("ok", false)) or count <= 0:
 		return {}
-	return {"building_id": building_id, "actor_id": actor_id, "item": item,
+	var offer := {"building_id": building_id, "actor_id": actor_id, "item": item,
 		"cargo_id": cargo_id, "carried": carried, "count": count}
+	if wood:
+		offer["wood"] = true
+	return offer
 
 
 func _pantry_deposit_path(offer: Dictionary) -> Dictionary:
@@ -9013,12 +9024,15 @@ func _pantry_deposit_path(offer: Dictionary) -> Dictionary:
 
 
 func _command_pantry_deposit(order: Dictionary) -> Dictionary:
-	var refused := {"ok": false, "error": tr("Carried food or pantry changed. Open the menu again.")}
+	var wood := bool(order.get("wood", false))
+	var error := tr("Carried wood or warehouse changed. Open the menu again.") if wood \
+		else tr("Carried food or pantry changed. Open the menu again.")
+	var refused := {"ok": false, "error": error}
 	var id := selected_colonist_id()
 	var building_id := str(order.get("building_id", ""))
 	if scheduler == null or selected_colonist_ids().size() != 1 or id != str(order.get("actor_id", "")):
 		return refused
-	var live := _pantry_deposit_offer(building_id, id)
+	var live := _pantry_deposit_offer(building_id, id, wood)
 	if live.is_empty() or live.cargo_id != order.get("cargo_id") or live.item != order.get("item") \
 			or live.carried != order.get("carried") or live.count != order.get("count"):
 		return refused
@@ -9034,7 +9048,7 @@ func _command_pantry_deposit(order: Dictionary) -> Dictionary:
 	if not bool(actor.call("command_work_path", plan.get("path", []), ExplorationScript.tile_center_world(tile),
 			tile, "store_carried_food", tile, building_id, "", MOVE_PATH_BUDGET, "manual")):
 		return {"ok": false, "error": "There is no route to that target"}
-	_detach_auto(actor, "manual pantry deposit")
+	_detach_auto(actor, "manual wood deposit" if wood else "manual pantry deposit")
 	if not _claim_manual(id, key):
 		actor.call("stop")
 		return refused
@@ -9046,11 +9060,15 @@ func _apply_manual_pantry_deposit(actor: Node) -> void:
 	var id := str(actor.get("stable_id"))
 	var order: Dictionary = _manual_pantry_deposits.get(id, {})
 	var building_id := str(actor.get("work_building_id"))
-	var live := _pantry_deposit_offer(building_id, id)
+	var wood := bool(order.get("wood", false))
+	var live := _pantry_deposit_offer(building_id, id, wood)
 	if order.is_empty() or live.is_empty() or str(order.building_id) != building_id \
 			or live.cargo_id != order.cargo_id or live.item != order.item \
+			or (wood and live.carried != order.carried) \
 			or actor.call("world_tile") != colony.call("building_interact_tile", building_id):
-		_fail_work_target(actor, tr("Carried food or pantry changed. Open the menu again."), false)
+		var error := tr("Carried wood or warehouse changed. Open the menu again.") if wood \
+			else tr("Carried food or pantry changed. Open the menu again.")
+		_fail_work_target(actor, error, false)
 	else:
 		_apply_storage_deposit_cycle(actor, building_id, str(order.item),
 			mini(int(order.count), int(live.count)), id)
