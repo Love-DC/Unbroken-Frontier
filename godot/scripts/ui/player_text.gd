@@ -516,11 +516,12 @@ static func help_lines() -> Array:
 	var digits: String = _digit_range_hint(1, 9)
 	var priorities: String = _digit_range_hint(0, 4)
 	return [
-		_t("LMB: inspect object / select a colonist"),
+		_t("Left click: select one or inspect; drag: select a group. Click a colonist without Shift to return to single selection."),
 		_t("RMB: open context actions on objects; right click open ground to move"),
 		_t("Ctrl+%s: save control group; Ctrl+Shift+%s: recall") % [digits, digits],
 		_t("%s: Architect menu - %s pick, Tab category, Enter choose") % [
 			_shortcut("open_architect", "B"), digits],
+		_t("Shift + right click visible open ground: queue a move for one selected colonist."),
 		_t("%s: demolish the building under the cursor") % _shortcut("demolish_building", "X"),
 		_t("%s: next research at the bench under the cursor") % _shortcut("start_research", "R"),
 		_t("%s: mining priority; Shift+%s: research priority") % [priorities, priorities],
@@ -876,6 +877,19 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Ground: %s") % str(target.get("terrain_kind", "normal")))
 			if bool(target.get("walkable", false)):
 				lines.append(_t("Open ground"))
+	var intake: Dictionary = target.get("stockpile_intake", {})
+	match str(intake.get("state", "")):
+		"blocked":
+			lines.append(_t("Stockpile: tile blocked"))
+		"incompatible":
+			lines.append(_t("Stockpile: incompatible items on this tile"))
+		"full":
+			lines.append(_t("Stockpile: full (%s)") % item_name(str(intake.item)))
+		"open":
+			var room_left := int(intake.room)
+			var item := str(intake.item)
+			lines.append(_t("Stockpile: room for %d logs or berries") % room_left if item.is_empty()
+				else _t("Stockpile: room for %d × %s only") % [room_left, item_name(item)])
 	var underground: Dictionary = target.get("underground", {})
 	if not underground.is_empty():
 		var item := Items.ore_item_id(int(underground.get("ore_id", 0)))
