@@ -7470,7 +7470,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"label": tr("Remove this floor tile (keep furniture)"), "offer": floor})
 	# A loose item can own the pointer hit without changing the soil. Only a
 	# marked farm square inherits planting from an item hit.
-	var farm_item_hit := kind == "item" and work_settings != null and work_settings.farm_marks.has(tile)
+	var farm_item_hit: bool = kind == "item" and work_settings != null and bool(work_settings.farm_marks.has(tile))
 	if (kind == "tile" or farm_item_hit) and work_settings != null and work_settings.farm_marks.has(tile) \
 			and _plantable_farm_tile(tile):
 		var seed_trip := _farm_seed_trip_offer(actor_id, tile)
