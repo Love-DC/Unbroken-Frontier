@@ -51,6 +51,7 @@ var _management_panel: PanelContainer = null
 var _management_build_button: Button = null
 var _management_work_button: Button = null
 var _map_button: Button = null
+var _center_view_button: Button = null
 var _map_panel: PanelContainer = null
 var _map_canvas: Control = null
 var _map_title: Label = null
@@ -369,16 +370,19 @@ func _build_management_controls() -> void:
 	management_row.mouse_filter = Control.MOUSE_FILTER_STOP
 	_management_panel.add_child(management_row)
 
-	_management_build_button = _management_button("BuildButton", "Build", Vector2(126, 32))
+	_management_build_button = _management_button("BuildButton", "Build", Vector2(88, 32))
 	_management_build_button.pressed.connect(_on_management_build_pressed)
 	management_row.add_child(_management_build_button)
 	_management_work_button = _management_button(
-		"ColonistsWorkButton", "Colonists / Work", Vector2(178, 32))
+		"ColonistsWorkButton", "Colonists / Work", Vector2(146, 32))
 	_management_work_button.pressed.connect(_on_management_work_pressed)
 	management_row.add_child(_management_work_button)
-	_map_button = _management_button("MapButton", "Map", Vector2(70, 32))
+	_map_button = _management_button("MapButton", "Map", Vector2(58, 32))
 	_map_button.pressed.connect(toggle_world_map)
 	management_row.add_child(_map_button)
+	_center_view_button = _management_button("CenterViewButton", "Center view", Vector2(82, 32))
+	_center_view_button.pressed.connect(_on_center_view_pressed)
+	management_row.add_child(_center_view_button)
 
 	_colonist_strip_panel = _make_panel("ColonistStripPanel")
 	var strip_body: Label = _colonist_strip_panel.get_node_or_null("Body") as Label
@@ -589,10 +593,42 @@ func _jump_from_map(tile: Vector2i) -> void:
 		return
 	if not bool(_map_canvas.call("is_jump_allowed", tile)):
 		return
+	_pan_to_map_tile(tile)
+	close_world_map()
+
+
+func _pan_to_map_tile(tile: Vector2i) -> void:
 	var target: Vector2 = MapMemory.tile_center_world(tile)
 	var previous: Vector2 = _controller.call("camera_position")
 	_controller.call("pan_camera", target - previous)
-	close_world_map()
+
+
+func _can_center_on_starting_land() -> bool:
+	if _controller == null or not _controller.has_method("map_memory"):
+		return false
+	var memory: Object = _controller.call("map_memory")
+	return memory != null and bool(memory.call("is_explored", Vector2i.ZERO))
+
+
+func _refresh_center_view_button(blocked: bool) -> void:
+	var selection: Array = _controller.call("selected_colonist_ids")
+	var can_focus := not selection.is_empty()
+	var restoring: bool = _controller.has_method("actor_location_restore_pending") \
+		and bool(_controller.call("actor_location_restore_pending"))
+	_center_view_button.disabled = blocked or restoring or (not can_focus and not _can_center_on_starting_land())
+	var focus_label := tr("Center selected group") if selection.size() > 1 else tr("Selected colonist")
+	_center_view_button.tooltip_text = "%s (%s)" % [focus_label, Text._shortcut("focus_selected_colonist", "F")] \
+		if can_focus else tr("Starting land")
+
+
+func _on_center_view_pressed() -> void:
+	if _controller == null or _center_view_button.disabled or world_map_open():
+		return
+	var selection: Array = _controller.call("selected_colonist_ids")
+	if not selection.is_empty():
+		_controller.call("focus_selected")
+	elif _can_center_on_starting_land():
+		_pan_to_map_tile(Vector2i.ZERO)
 
 
 func _focus_from_map() -> void:
@@ -787,8 +823,10 @@ func _refresh_management_controls() -> void:
 	_management_work_button.text = tr("Colonists / Work")
 	_map_button.text = tr("Map")
 	_map_button.tooltip_text = Text._shortcut("toggle_world_map", "M")
+	_center_view_button.text = tr("Center view")
 	var modal_open: bool = _context_menu_open or _guide_open or _help_open or _renaming
 	_management_panel.visible = not modal_open
+	_refresh_center_view_button(modal_open or _roster_open or world_map_open())
 	if modal_open or _roster_open:
 		# The modal (including the full Work roster) owns the interface.
 		# Keep time controls current, but rebuild strip rows only when shown.
