@@ -59,9 +59,23 @@ func run() -> void:
 	for key: String in streamer._pending_by_key:
 		completion_ok = completion_ok and streamer._is_pending_key(key)
 	completion_ok = completion_ok and streamer.equal and streamer._pending_by_key.size() == streamer._pending.size()
+	# Rebinding leaves outstanding workers queued under the old epoch. Their
+	# keys must stay in the index until the worker is actually drained.
+	var pending_before_rebind: int = streamer._pending.size()
+	var dropped_before: int = streamer._stale_results_dropped
+	streamer.rebind_disk_provider(null)
+	var stale_ok: bool = pending_before_rebind > 0 and streamer._pending_by_key.size() == pending_before_rebind
+	streamer._polled_this_frame = 0
+	for _i in 120:
+		streamer._poll_one_completed()
+		if streamer._pending.size() < pending_before_rebind:
+			break
+		await create_timer(0.025).timeout
+	stale_ok = stale_ok and streamer._stale_results_dropped == dropped_before + 1 \
+		and streamer._pending_by_key.size() == pending_before_rebind - 1
 	# Join remaining bounded, read-only generator tasks before exit.
 	for task in streamer._pending.keys():
 		WorkerThreadPool.wait_for_task_completion(int(task))
-	print("UF_CHUNK_PENDING_INDEX legacy_entries=%d index_probes=%d crossing=%d completion=%d" % [
-		scan_count, index_count, int(queue_ok), int(completion_ok)])
-	quit(0 if queue_ok and completion_ok and scan_count > index_count else 1)
+	print("UF_CHUNK_PENDING_INDEX legacy_entries=%d index_probes=%d crossing=%d completion=%d stale=%d" % [
+		scan_count, index_count, int(queue_ok), int(completion_ok), int(stale_ok)])
+	quit(0 if queue_ok and completion_ok and stale_ok and scan_count > index_count else 1)
