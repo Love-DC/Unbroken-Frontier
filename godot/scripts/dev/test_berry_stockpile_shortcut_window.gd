@@ -214,11 +214,17 @@ func run() -> void:
 		return
 	for resident in ids:
 		for job in Settings.KNOWN_JOBS:
-			game.call("set_work_priority", str(resident), job, 1 if str(resident) == id and job == Settings.JOB_PRODUCTION else 0)
+			game.call("set_work_priority", str(resident), job, 0)
 		var node: Node2D = game.call("_colonist_by_id", str(resident))
 		game.call("_release_auto", node)
 		node.call("stop")
 		game.call("debug_set_food", str(resident), 90.0)
+	# Default is a shared identity: enable production after clearing both workers.
+	# The stove is still dormant; only the later player click picks the cook.
+	if not bool(game.call("set_work_priority", id, Settings.JOB_PRODUCTION, 1)) \
+			or int(game.call("work_priority_of", id, Settings.JOB_PRODUCTION)) <= 0:
+		finish()
+		return
 	if not await choose_actor(actor, id):
 		finish()
 		return
