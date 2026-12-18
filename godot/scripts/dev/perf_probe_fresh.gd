@@ -8,12 +8,15 @@ const Memory = preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const WORKLOAD := "fresh-colony-two-founders-v1"
 var world: Node
+var trace_streamer: Object
 
 func _initialize() -> void:
 	start.call_deferred()
 
 func start() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-fresh-perf"]) or not isolated():
+	var mode := OS.get_cmdline_user_args()
+	var breakdown := mode == PackedStringArray(["--uf-camera-stream-breakdown"])
+	if (mode != PackedStringArray(["--uf-fresh-perf"]) and not breakdown) or not isolated():
 		print("UF_FRESH_PERF_REFUSED")
 		quit(2)
 		return
@@ -48,8 +51,15 @@ func start() -> void:
 		"display": DisplayServer.get_name(), "gpu": RenderingServer.get_video_adapter_name(),
 		"resolution": DisplayServer.window_get_size(), "speed": 1, "max_fps": Engine.max_fps,
 		"vsync": DisplayServer.window_get_vsync_mode()}))
-	await measure("idle_1x", 6500, origin)
-	await measure("drag_1x", 6500, origin)
+	if breakdown:
+		trace_streamer = world.get("_streamer")
+		if trace_streamer == null or not trace_streamer.has_method("enable_camera_stream_trace"):
+			quit(1)
+			return
+		trace_streamer.call("enable_camera_stream_trace")
+	else:
+		await measure("idle_1x", 6500, origin)
+		await measure("drag_1x", 6500, origin)
 	await measure("six_chunk_boundaries_1x", 11000, origin)
 	quit(0)
 
@@ -77,6 +87,14 @@ func measure(phase: String, duration_ms: int, origin: Vector2) -> void:
 	var stats: Array[float] = []
 	var cpu: Array[float] = []
 	var read_cost: Array[float] = []
+	var range_samples: Array[float] = []
+	var terrain_samples: Array[float] = []
+	var other_samples: Array[float] = []
+	var overlay_samples: Array[float] = []
+	var slow_terrain_leads := 0
+	var slow_range_leads := 0
+	var slow_other_leads := 0
+	var slow_no_stream_work := 0
 	var worst: Array[Dictionary] = []
 	var cross := 0
 	var apply_hitches := 0
@@ -101,6 +119,27 @@ func measure(phase: String, duration_ms: int, origin: Vector2) -> void:
 		var frame := float(now - last) / 1000.0
 		last = now
 		stats.append(frame)
+		if trace_streamer != null:
+			var sample: Dictionary = trace_streamer.call("camera_stream_trace_last")
+			if not sample.is_empty():
+				var range_us := int(sample.range_poll_us)
+				var terrain_us := int(sample.terrain_us)
+				var other_us := int(sample.other_drain_us)
+				range_samples.append(float(range_us))
+				terrain_samples.append(float(terrain_us))
+				other_samples.append(float(other_us))
+				overlay_samples.append(float(sample.overlay_us))
+				if frame > 50.0:
+					# This classifies only measured streaming work. Other engine or
+					# world subsystems may still dominate that whole slow frame.
+					if range_us + terrain_us + other_us == 0:
+						slow_no_stream_work += 1
+					elif terrain_us >= maxi(range_us, other_us):
+						slow_terrain_leads += 1
+					elif range_us >= other_us:
+						slow_range_leads += 1
+					else:
+						slow_other_leads += 1
 		var process_cpu := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 		cpu.append(process_cpu)
 		var sg: Dictionary = world.call("get_streamer_stats")
@@ -142,6 +181,12 @@ func measure(phase: String, duration_ms: int, origin: Vector2) -> void:
 		read_cost.append(float(Time.get_ticks_usec() - now) / 1000.0)
 	if phase != "idle_1x":
 		mouse_button(MOUSE_BUTTON_MIDDLE, false)
+	if trace_streamer != null:
+		print("UF_CAMERA_STREAM_TRACE samples=%d boundaries=%d frame_p95_us=%d range_poll_p95_us=%d terrain_p95_us=%d other_drain_p95_us=%d overlay_p95_us=%d slow_terrain_leads=%d slow_range_leads=%d slow_other_leads=%d slow_no_stream=%d" % [
+			range_samples.size(), cross, int(percentile(stats, 0.95) * 1000.0),
+			int(percentile(range_samples, 0.95)), int(percentile(terrain_samples, 0.95)),
+			int(percentile(other_samples, 0.95)), int(percentile(overlay_samples, 0.95)), slow_terrain_leads, slow_range_leads,
+			slow_other_leads, slow_no_stream_work])
 	print("UF_FRESH_PERF_PHASE ", JSON.stringify({"phase": phase, "frames":stats.size(),
 		"p95": percentile(stats, 0.95), "p99":percentile(stats, 0.99), "max":percentile(stats, 1.0),
 		"wall_over_50":over_50, "wall_over_100":over_100, "process_p95":percentile(cpu, 0.95),

@@ -403,6 +403,20 @@ func rebind_disk_provider(provider: Object, generate_corruption: Variant = null,
 		"regenerated": regenerated,
 	}
 
+# Evidence-only timing, enabled exclusively by the fresh-menu camera probe.
+var _trace_camera_stream := false
+var _trace_terrain_us := 0
+var _trace_overlay_us := 0
+var _camera_stream_last: Dictionary = {}
+
+func enable_camera_stream_trace() -> void:
+	_trace_camera_stream = true
+	_camera_stream_last.clear()
+
+func camera_stream_trace_last() -> Dictionary:
+	return _camera_stream_last
+
+
 func _process(_delta: float) -> void:
 	_tile_ops_last_frame = 0
 	_applied_this_frame = 0
@@ -416,10 +430,21 @@ func _process(_delta: float) -> void:
 	# refresh_visible(). Sample before queue work so those writes are included.
 	_record_ore_view_ops()
 	_record_plant_view_ops()
+	var trace_start: int = Time.get_ticks_usec() if _trace_camera_stream else 0
+	_trace_terrain_us = 0
+	_trace_overlay_us = 0
 	var center: Vector2i = _camera_chunk()
 	_update_ranges(center)
 	_poll_one_completed()
+	var trace_drain: int = Time.get_ticks_usec() if _trace_camera_stream else 0
 	_drain_one_op()
+	if _trace_camera_stream:
+		_camera_stream_last = {
+			"range_poll_us": trace_drain - trace_start,
+			"terrain_us": _trace_terrain_us,
+			"overlay_us": _trace_overlay_us,
+			"other_drain_us": maxi(0, Time.get_ticks_usec() - trace_drain - _trace_terrain_us),
+		}
 	# Apply/erase and mining can also write the overlay during this call.
 	_record_ore_view_ops()
 	_record_plant_view_ops()
@@ -612,7 +637,10 @@ func _drain_one_op() -> void:
 		var state: Dictionary = op.get("state", {})
 		var used: int = 0
 		if _view != null and _view.has_method("erase_chunk_partial"):
+			var trace_erase: int = Time.get_ticks_usec() if _trace_camera_stream else 0
 			used = int(_view.call("erase_chunk_partial", state, remaining))
+			if _trace_camera_stream:
+				_trace_terrain_us += Time.get_ticks_usec() - trace_erase
 		_tile_ops_last_frame += used
 		if _view == null or int(state.get("next", 0)) >= int(state.get("total", 0)):
 			_finish_erase(op)
@@ -631,6 +659,7 @@ func _finish_erase(op: Dictionary) -> void:
 		return
 	if _disk_provider != null and _is_dirty(data) and _disk_provider.has_method("save_modified_chunk"):
 		_disk_provider.call("save_modified_chunk", data)
+	var trace_overlay: int = Time.get_ticks_usec() if _trace_camera_stream else 0
 	if _ore_view != null and _ore_view.has_method("erase_chunk"):
 		_ore_view.call("erase_chunk", data)
 	if _plant_view != null and _plant_view.has_method("erase_chunk"):
@@ -639,6 +668,8 @@ func _finish_erase(op: Dictionary) -> void:
 		_tree_view.call("erase_chunk", data)
 	if _fauna_view != null and _fauna_view.has_method("erase_chunk"):
 		_fauna_view.call("erase_chunk", data)
+	if _trace_camera_stream:
+		_trace_overlay_us += Time.get_ticks_usec() - trace_overlay
 	_cache_chunk(key, data)
 	_unloaded_count += 1
 
@@ -650,7 +681,10 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 	# Terrain and overlays must see the same resident chunk on their first paint.
 	_active[key] = data
 	if _view != null and _view.has_method("apply_chunk"):
+		var trace_apply: int = Time.get_ticks_usec() if _trace_camera_stream else 0
 		var ops: int = int(_view.call("apply_chunk", data))
+		if _trace_camera_stream:
+			_trace_terrain_us += Time.get_ticks_usec() - trace_apply
 		var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
 		if ops > remaining:
 			_budget_exceeded_count += 1
@@ -660,6 +694,7 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 	_loaded_count += 1
 	# The resource overlay paints only cells that actually hold ore or a pile,
 	# so its ops are counted separately from the terrain budget above.
+	var trace_overlay: int = Time.get_ticks_usec() if _trace_camera_stream else 0
 	if _ore_view != null and _ore_view.has_method("apply_chunk"):
 		_ore_view.call("apply_chunk", data)
 	if _plant_view != null and _plant_view.has_method("apply_chunk"):
@@ -668,6 +703,8 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 		_tree_view.call("apply_chunk", data)
 	if _fauna_view != null and _fauna_view.has_method("apply_chunk"):
 		_fauna_view.call("apply_chunk", data)
+	if _trace_camera_stream:
+		_trace_overlay_us += Time.get_ticks_usec() - trace_overlay
 
 
 func _cache_chunk(key: String, data: Object) -> void:
