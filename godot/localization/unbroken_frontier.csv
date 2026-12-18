@@ -647,6 +647,8 @@ Stockpile: full (%s),Stockpile: full (%s),储存区：已满（%s）,儲存區�
 Stockpile: room for %d logs or berries,Stockpile: room for %d logs or berries,储存区：可容纳 %d 份原木或浆果,儲存區：可容納 %d 份原木或漿果,Stockage : place pour %d bûches ou baies
 Stockpile: room for %d × %s only,Stockpile: room for %d × %s only,储存区：仅能再放 %d × %s,儲存區：僅能再放 %d × %s,Stockage : place pour %d × %s uniquement
 Select one colonist to plant,Select one colonist to plant,请选择一名居民播种,請選擇一名居民播種,Sélectionnez un colon pour semer
+Convert empty storage square to berry field,Convert empty storage square to berry field,把空堆放格改为浆果田,把空堆放格改為漿果田,Convertir la case de stockage vide en champ de baies
+The storage square is no longer empty or suitable for growing.,The storage square is no longer empty or suitable for growing.,该堆放格已不为空或不适合种植。,該堆放格已不為空或不適合種植。,La case de stockage n’est plus vide ou cultivable.
 Select one colonist to pick up items,Select one colonist to pick up items,请选择一名居民拾取物品,請選擇一名居民拾取物品,Sélectionnez un colon pour ramasser des objets
 Planting selection changed. Open the menu again.,Planting selection changed. Open the menu again.,播种人选已变化，请重新打开菜单。,播種人選已變更，請重新開啟選單。,Le colon sélectionné a changé. Rouvrez le menu.
 Cancel this planting order (keep seed),Cancel this planting order (keep seed),取消这次播种（保留种子）,取消這次播種（保留種子）,Annuler ce semis (garder la graine)
