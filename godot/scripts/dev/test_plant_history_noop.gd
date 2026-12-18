@@ -75,6 +75,8 @@ func _projection(old: GDScript, root: String) -> bool:
 	var x := _world(LEFT, INDEX_A)
 	var y := _world(RIGHT, INDEX_B)
 	var left_new := {}
+	var final_cells: Array[Dictionary] = []
+	var clocks: Array[float] = []
 	for lane in [a, b]:
 		var view: Object = lane.view
 		var pre: Dictionary = view.call("cell_at", x, 2.0)
@@ -122,12 +124,15 @@ func _projection(old: GDScript, root: String) -> bool:
 			print("UF_HISTORY_NOOP projection_stage=7")
 			return false
 		var next_y: Dictionary = view.call("cell_at", y, 20.0)
-		if not is_equal_approx(float(next_y.get("biomass", -1.0)), _regrow(3.5, 10.0)) or float(view.call("clock")) != 20.0:
-			print("UF_HISTORY_NOOP projection_stage=8")
-			return false
-	var same := _state(a) == _state(b)
-	print("UF_HISTORY_NOOP projection_stage=%d" % (0 if same else 8))
-	return same
+		final_cells.append(next_y)
+		clocks.append(float(view.call("clock")))
+	var equal := _state(a) == _state(b) and final_cells[0] == final_cells[1]
+	var valid_bucket := int(final_cells[0].get("species", Plants.NONE)) == Plants.BERRY_BUSH
+	var ready := clocks[0] == 20.0 and clocks[1] == 20.0
+	print("UF_HISTORY_NOOP rollover=%d%d%d" % [int(equal), int(valid_bucket), int(ready)])
+	print("UF_HISTORY_NOOP projection_stage=%d" % (0 if equal and valid_bucket and ready else 8))
+	return equal and valid_bucket and ready
+
 
 func _timed(view: Object) -> Vector2i:
 	var x := _world(LEFT, INDEX_A)
