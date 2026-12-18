@@ -555,6 +555,8 @@ iron ingot,iron ingot,铁锭,鐵錠,lingot de fer
 Smelt 1 iron ingot,Smelt 1 iron ingot,冶炼1个铁锭,冶煉1個鐵錠,Fondre 1 lingot de fer
 Smelt 4 iron ingots,Smelt 4 iron ingots,冶炼4个铁锭,冶煉4個鐵錠,Fondre 4 lingots de fer
 Map,Map,地图,地圖,Carte
+Deselect,Deselect,取消选择,取消選擇,Désélectionner
+Clear resident selection without stopping orders,Clear resident selection without stopping orders,取消选择居民但不中断指令,取消選擇居民但不中斷指令,Désélectionner les colons sans interrompre les ordres
 Center view,Center view,聚焦镜头,聚焦鏡頭,Centrer la vue
 Starting land,Starting land,初始之地,初始之地,Terre de départ
 Selected colonist,Selected colonist,选中殖民者,選中殖民者,Colon sélectionné
