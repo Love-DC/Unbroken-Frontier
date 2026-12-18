@@ -414,4 +414,4 @@ func probe_assign(settings: Object, ids: Array, original_a: String, original_b: 
 		and str(hud.call("roster_feedback")).contains(str(target.get("name", ""))),
 		"only that resident moves and takes the new priority; the other resident stays unchanged")
 	print("UF_WORK_MOUSE_ASSIGN passed=%d total=%d" % [passed, total])
-	quit(0 if total == 7 and passed == total else 1)
+	quit(0 if total == 8 and passed == total else 1)
