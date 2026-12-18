@@ -2184,6 +2184,82 @@ func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, 
 	return true
 
 
+
+## Visible edible stock means the planned shortfall can still be solved at a
+## pantry. Do not read or expose hidden stores when offering manual rescue.
+func _visible_rescue_food_stocked() -> bool:
+	for storage: String in colony.call("storage_ids"):
+		var record: Dictionary = colony.call("get_building", storage)
+		if not is_building_complete(storage) or not _building_visible(record):
+			continue
+		if int(colony.call("storage_total", storage, FoodConfigScript.MEAL_ITEM_ID)) > 0 \
+				or int(colony.call("storage_total", storage, FoodConfigScript.FOOD_ITEM_ID)) > 0:
+			return true
+	return false
+
+
+## A new explicit rescue uses only the exact visible ripe wild crop and the
+## existing safe navigation policy. No other worker, mark, or stack is moved.
+func _named_wild_berry_rescue_offer(tile: Vector2i, include_plan: bool = false) -> Dictionary:
+	var id := selected_colonist_id()
+	if _load_failed or id.is_empty() or selected_colonist_ids() != [id] or _selected == null \
+			or scheduler == null or colony == null or fog == null or work_settings == null \
+			or not work_settings.emergency_foraging or not bool(colony.call("is_alive", id)) \
+			or not bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
+			or bool(_selected.get("incapacitated")) or bool(_selected.get("is_resting")) \
+			or bool(_selected.get("has_move_target")) or bool(_selected.get("has_work_target")) \
+			or _auto_assignments.has(id) or _manual_claims.has(id):
+		return {}
+	var here: Vector2i = _selected.call("world_tile")
+	if not safe_forage_cell(tile, here) or not safe_forage_cell(here, here):
+		return {}
+	var info := _forage_info(tile)
+	var species := int(info.get("species", 0))
+	if species != PlantTypesScript.BERRY_BUSH or not bool(info.get("mature", false)) \
+			or float(info.get("biomass", 0.0)) < 1.0 or ground_item_count(tile, FoodConfigScript.FOOD_ITEM_ID) != 0:
+		return {}
+	var key := _berry_key(tile)
+	if not str(scheduler.call("owner_of", key)).is_empty() \
+			or not str(scheduler.call("owner_of", _food_target_key(tile))).is_empty() \
+			or not str(scheduler.call("owner_of", _ground_pickup_key(tile))).is_empty():
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	if (int(cargo.get("count", 0)) > 0 and FoodConfigScript.restore_for(str(cargo.get("item_type_id", ""))) > 0.0) \
+			or _visible_rescue_food_stocked():
+		return {}
+	var restricted := SafeForageWalk.new()
+	restricted.world = self
+	restricted.origin = here
+	var nav := NavigationServiceScript.new()
+	nav.configure(restricted)
+	var budget := FoodConfigScript.FOOD_APPROACH_PROBES
+	var context := {"pass": {"calls": 0, "limit": budget}, "left": budget, "calls": 0, "nav": nav}
+	var plan := _plan_adjacent(here, tile, budget, FoodConfigScript.FOOD_PATH_BUDGET, context)
+	if not bool(plan.get("ok", false)):
+		return {}
+	var offer := {"actor_id": id, "tile": tile, "species": species}
+	if include_plan:
+		offer["plan"] = plan
+	return offer
+
+
+func _execute_named_wild_berry_rescue() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_named_wild_berry_rescue", {})
+	_context_target = {}
+	var live := _named_wild_berry_rescue_offer(expected.get("tile", Vector2i.ZERO), true)
+	var plan: Dictionary = live.get("plan", {})
+	live.erase("plan")
+	if not expected.is_empty() and expected == live:
+		var id := str(live.actor_id)
+		var tile: Vector2i = live.tile
+		if _assign_work(_selected, id, {"key": _berry_key(tile), "job": "emergency_forage", "tile": tile, "plan": plan}):
+			_auto_assignments[id]["named_wild_berry_rescue"] = int(live.species)
+			return {"ok": true, "error": ""}
+	var error := tr("This wild berry rescue changed. Open the bush menu again.")
+	show_toast(error)
+	return {"ok": false, "error": error}
+
+
 func _berry_harvest_offer(tile: Vector2i) -> Dictionary:
 	var id := selected_colonist_id()
 	if _load_failed or id.is_empty() or selected_colonist_ids().size() != 1 or _selected == null \
@@ -2241,6 +2317,13 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 		and colony.should_seek_food(id)) if emergency else ((manual or work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile))
 		and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0 and info.get("mature", false))
 	var reservation := str(_manual_claims.get(id, "")) if manual else _auto_key_of(worker)
+	var named_species := int(_auto_assignments.get(id, {}).get("named_wild_berry_rescue", 0)) if emergency else 0
+	if named_species != 0 and (int(info.get("species", 0)) != named_species or not bool(info.get("mature", false)) \
+			or ground_item_count(tile, FoodConfigScript.FOOD_ITEM_ID) != 0 \
+			or not str(scheduler.call("owner_of", _food_target_key(tile))).is_empty() \
+			or not str(scheduler.call("owner_of", _ground_pickup_key(tile))).is_empty()):
+		_fail_work_target(worker, tr("This wild berry rescue changed. Open the bush menu again."), false)
+		return
 	if not permitted or not _is_adjacent_to(here, tile) or reservation != key \
 			or scheduler.owner_of(key) != id or info.get("biomass", 0.0) < 1.0:
 		_fail_work_target(worker, "berry target is invalid", false)
@@ -6745,6 +6828,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 		var berry := _forage_info(tile)
 		if not berry.is_empty():
+			var rescue := _named_wild_berry_rescue_offer(tile)
+			if not rescue.is_empty():
+				actions.append({"id": "named_wild_berry_rescue", "label": tr("Pick and eat one berry"), "order": rescue})
 			var harvest := _berry_harvest_offer(tile)
 			if not harvest.is_empty():
 				actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
@@ -6801,6 +6887,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_nearby_ripe_berries"] = (action.get("tiles", []) as Array).duplicate()
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "named_wild_berry_rescue":
+			_context_target["offered_named_wild_berry_rescue"] = action.get("order", {}).duplicate()
 		elif str(action.get("id", "")) == "sow_berry":
 			_context_target["offered_sow_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
@@ -6945,6 +7033,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _stop_selected_tactical_move(clicked, offered)
 	if action_id == "priority_berry_harvest":
 		return _execute_priority_berry_harvest()
+	if action_id == "named_wild_berry_rescue":
+		return _execute_named_wild_berry_rescue()
 	if action_id == "selected_meal":
 		return _execute_selected_meal_context()
 	if action_id == "cancel_personal_meal":
