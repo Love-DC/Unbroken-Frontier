@@ -247,26 +247,17 @@ func run() -> void:
 	if not check(not hud.call("roster_visible") and game.call("selected_colonist_ids") == [str(ids[0])], "mouse explicitly world-selects only A"):
 		finish()
 		return
-	var chosen := Vector2i(32767, 32767)
-	var here: Vector2i = a.call("world_tile")
-	var inspected := 0
-	for tile: Vector2i in game.call("debug_active_tree_tiles"):
-		if game.call("tile_state", tile) != World.VISIBLE or here.distance_squared_to(tile) > 81:
-			continue
-		inspected += 1
-		if inspected > 32:
-			break
-		await chop_menu(tile)
-		var action := menu_action("chop_tree")
-		if action != null and ground_wood(tile) == 0:
-			chosen = tile
-			await click(action.get_global_rect().get_center())
-			break
-		if bool(hud.call("context_menu_open")):
-			await key(KEY_ESCAPE)
+	var chosen := await order_reachable_visible_tree(a)
+	var order_found := chosen.x != 32767
 	var key_name := "chop:%d,%d" % [chosen.x, chosen.y]
-	if not check(chosen.x != 32767 and str((game.call("work_claims") as Dictionary).get(key_name, "")) == str(ids[0])
-			and str(a.get("work_source")) == "manual" and str(b.get("work_source")) != "manual", "right click creates an actual one-time order to A even with automatic chopping off"):
+	var owned_by_a := str((game.call("work_claims") as Dictionary).get(key_name, "")) == str(ids[0])
+	var a_manual := str(a.get("work_source")) == "manual" and str(a.get("work_kind")) == "chop"
+	var b_manual := str(b.get("work_source")) == "manual"
+	print("UF_ASSIGNMENT_CHOP action=%d owner_a=%d manual_a=%d manual_b=%d" % [
+		int(order_found), int(owned_by_a), int(a_manual), int(b_manual)
+	])
+	if not check(order_found and owned_by_a and a_manual and not b_manual,
+			"right click creates an actual one-time order to A even with automatic chopping off"):
 		finish()
 		return
 	await click_named("Speed3Button")
@@ -304,6 +295,80 @@ func ground_wood(tile: Vector2i) -> int:
 			qty += int(stack.get("count", 0))
 	return qty
 
+
+func order_reachable_visible_tree(actor: Node2D) -> Vector2i:
+	var bad := Vector2i(32767, 32767)
+	var eligible_seen := false
+	for round_index in 5:
+		var here: Vector2i = actor.call("world_tile")
+		var nearest := bad
+		var nearest_distance := INF
+		for tile: Vector2i in game.call("debug_active_tree_tiles"):
+			var distance := Vector2(here).distance_to(Vector2(tile))
+			if distance < nearest_distance:
+				nearest = tile
+				nearest_distance = distance
+			if distance > 9.0 or game.call("tile_state", tile) != World.VISIBLE or ground_wood(tile) != 0:
+				continue
+			var info: Dictionary = game.call("tree_info", tile)
+			if not bool(info.get("mature", false)) or bool(info.get("corrupted", false)):
+				continue
+			var key_name := "chop:%d,%d" % [tile.x, tile.y]
+			if (game.call("work_claims") as Dictionary).has(key_name):
+				continue
+			if not bool((game.call("_plan_adjacent", here, tile, 6, 2000) as Dictionary).get("ok", false)):
+				continue
+			game.call("debug_move_camera", World.tile_center_world(tile))
+			await frames(5)
+			var at := point(World.tile_center_world(tile))
+			var hit: Dictionary = game.call("world_hit_at_screen", at)
+			if hit.get("kind") != "tree" or bool(game.call("_world_pointer_blocks_selection", at)):
+				continue
+			eligible_seen = true
+			await click(at, MOUSE_BUTTON_RIGHT)
+			var action := menu_action("chop_tree")
+			if action != null and not action.disabled:
+				await click(action.get_global_rect().get_center())
+				print("UF_ASSIGNMENT_TARGET eligible=1")
+				return tile
+			if bool(hud.call("context_menu_open")):
+				await key(KEY_ESCAPE)
+		if round_index == 4 or nearest == bad:
+			break
+		game.call("debug_move_camera", actor.global_position)
+		await frames(5)
+		var scout := here
+		for dx in range(-5, 6):
+			for dy in range(-5, 6):
+				var cell := here + Vector2i(dx, dy)
+				var distance := Vector2(cell).distance_to(Vector2(nearest))
+				var at := point(World.tile_center_world(cell))
+				if distance >= nearest_distance or not Rect2(130, 90, 640, 405).has_point(at) \
+						or bool(game.call("_world_pointer_blocks_selection", at)):
+					continue
+				var hit: Dictionary = game.call("world_hit_at_screen", at)
+				if hit.get("kind") != "tile" or not bool(hit.get("visible", false)) or not bool(hit.get("walkable", false)):
+					continue
+				if bool((game.call("_plan_direct", here, cell, 2000) as Dictionary).get("ok", false)):
+					scout = cell
+					nearest_distance = distance
+		if scout == here:
+			break
+		await click(point(World.tile_center_world(scout)), MOUSE_BUTTON_RIGHT)
+		if bool(hud.call("context_menu_open")):
+			await key(KEY_ESCAPE)
+			break
+		if bool(game.call("is_simulation_paused")):
+			await click_named("PauseButton")
+		for tick in 260:
+			if actor.call("world_tile") == scout and not bool(actor.get("has_move_target")):
+				break
+			await process_frame
+		if not bool(game.call("is_simulation_paused")):
+			await click_named("PauseButton")
+		await frames(8)
+	print("UF_ASSIGNMENT_TARGET eligible=%d" % int(eligible_seen))
+	return bad
 
 static func exact_native_window(prefix: String) -> bool:
 	if OS.get_name() != "Windows":
