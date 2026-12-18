@@ -1086,33 +1086,27 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 		slice_time: float = -1.0) -> Dictionary:
 	var radius: int = TypesScript.activity_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
-	var best: Dictionary = {}
-	var best_distance: int = 0
+	var best_tile := Vector2i.ZERO
+	var best_distance := radius + 1
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
+			var distance := maxi(absi(dx), absi(dy))
+			# Visits stay in the documented (y,x) stable order. Once a
+			# shorter candidate is known, later equal-distance tiles lose
+			# the tie and farther tiles cannot affect the answer either.
+			if distance >= best_distance:
+				continue
 			var tile := Vector2i(pos.x + dx, pos.y + dy)
 			var info: Dictionary = _plant_at(data, ctx, tile, slice_time)
-			if info.is_empty():
+			if info.is_empty() or bool(info.get("corrupted", false)) \
+					or int(info.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE \
+					or float(info.get("biomass", 0.0)) < bite:
 				continue
-			if bool(info.get("corrupted", false)):
-				continue
-			if int(info.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE:
-				continue
-			if float(info.get("biomass", 0.0)) < bite:
-				continue
-			var distance: int = maxi(absi(dx), absi(dy))
-			if best.is_empty() or distance < best_distance or (distance == best_distance and _world_before(tile, best["world"] as Vector2i)):
-				best = {"world": tile, "distance": distance}
-				best_distance = distance
-	return best
-
-
-## (y, x) world order: the tie-break the design document names ("stable world
-## coordinate"), and the reason a scan order cannot leak into the result.
-static func _world_before(a: Vector2i, b: Vector2i) -> bool:
-	if a.y != b.y:
-		return a.y < b.y
-	return a.x < b.x
+			best_tile = tile
+			best_distance = distance
+			if best_distance == 0:
+				return {"world": best_tile, "distance": 0}
+	return {} if best_distance > radius else {"world": best_tile, "distance": best_distance}
 
 
 ## Total biomass available around a cell, used as the "local food is sufficient"
