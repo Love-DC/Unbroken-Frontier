@@ -5764,6 +5764,10 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 	elif event is InputEventKey and _world_selection_pending:
 		var key := event as InputEventKey
+		# A world Stop shortcut must not turn an in-progress box into a
+		# command to the old selection. Leave the gesture and key untouched.
+		if key.is_action_pressed("stop_selected_walks", false, true):
+			return
 		if key.pressed and not key.echo and key.keycode not in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
 			var cancel_only := key.keycode == KEY_ESCAPE and _world_selection_crossed_threshold
 			_cancel_world_selection_gesture()
@@ -5793,6 +5797,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		# bench. F is the Issue #25 camera focus (one shot, never continuous follow).
 		var kb: InputEventKey = event as InputEventKey
 		if not kb.pressed or kb.echo:
+			return
+		if kb.is_action_pressed("stop_selected_walks", false, true):
+			if _try_stop_selected_walks_shortcut():
+				get_viewport().set_input_as_handled()
 			return
 		if _handle_session_control_group(kb):
 			get_viewport().set_input_as_handled()
@@ -6143,6 +6151,10 @@ func _selected_walk_stop_offer(clicked_id: String) -> Dictionary:
 	if colony == null or not selection.has(clicked_id) or not _can_world_select(clicked) \
 			or tile_state(clicked.call("world_tile")) != ExplorationScript.VISIBLE:
 		return {}
+	return _selected_walk_stop_snapshot(selection)
+
+
+func _selected_walk_stop_snapshot(selection: Array[String]) -> Dictionary:
 	var orders: Dictionary = {}
 	for id in selection:
 		var actor := _colonist_by_id(id)
@@ -6169,11 +6181,30 @@ func _execute_selected_walk_stop() -> Dictionary:
 		var error := tr("Movement or selection changed. Open the menu again.")
 		show_toast(error)
 		return {"ok": false, "error": error}
-	for id: String in current.orders:
-		if bool(current.orders[id].moving):
+	_apply_selected_walk_stops(current)
+	return {"ok": true, "error": ""}
+
+
+func _apply_selected_walk_stops(snapshot: Dictionary) -> void:
+	for id: String in snapshot.orders:
+		if bool(snapshot.orders[id].moving):
 			_colonist_by_id(id).call("stop")
 		_clear_walk_waypoints(id, false)
-	return {"ok": true, "error": ""}
+
+
+func _try_stop_selected_walks_shortcut() -> bool:
+	if colony == null or _load_failed or _world_selection_pending or not _waypoint_escape_allowed() \
+			or (is_instance_valid(_berry_overlay) and _berry_overlay.active):
+		return false
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit or focus is BaseButton:
+		return false
+	var snapshot := _selected_walk_stop_snapshot(selected_colonist_ids())
+	if snapshot.is_empty():
+		return false
+	_apply_selected_walk_stops(snapshot)
+	show_toast(tr("Stopped selected walks: %d") % (snapshot.orders as Dictionary).size())
+	return true
 
 
 ## This runs on the existing dispatch cadence, before automatic work and

@@ -647,6 +647,8 @@ Marked %d nearby ripe berry bushes,Marked %d nearby ripe berry bushes,已标记�
 Nearby harvest changed. Open the menu again.,Nearby harvest changed. Open the menu again.,附近可采收目标已改变，请重新打开菜单。,附近可採收目標已改變，請重新打開選單。,La récolte à proximité a changé. Rouvrez le menu.
 Stop selected tactical movement and hold here,Stop selected tactical movement and hold here,已选居民停止战术移动并原地坚守,已選居民停止戰術移動並原地堅守,Arrêter le déplacement tactique des colons sélectionnés
 Stop selected walks (%d),Stop selected walks (%d),停止所选居民移动（%d 人）,停止所選居民移動（%d 人）,Arrêter les déplacements sélectionnés (%d)
+%s: stop selected walking orders,%s: stop selected walking orders,%s：停止所选居民的步行指令,%s：停止所選居民的步行指令,%s : arrêter les déplacements sélectionnés
+Stopped selected walks: %d,Stopped selected walks: %d,已停止 %d 名居民的步行,已停止 %d 名居民的步行,Déplacements sélectionnés arrêtés : %d
 Movement or selection changed. Open the menu again.,Movement or selection changed. Open the menu again.,移动命令或选择已变更。请重新打开菜单。,移動命令或選擇已變更。請重新開啟選單。,Le déplacement ou la sélection a changé. Rouvrez le menu.
 Tactical movement changed. Open the menu again.,Tactical movement changed. Open the menu again.,战术移动已变化。请重新打开菜单。,戰術移動已變化。請重新打開選單。,Le déplacement tactique a changé. Rouvrez le menu.
 Selected residents now hold position: %d,Selected residents now hold position: %d,原地坚守的已选居民：%d,原地堅守的已選居民：%d,Colons sélectionnés qui tiennent la position : %d
