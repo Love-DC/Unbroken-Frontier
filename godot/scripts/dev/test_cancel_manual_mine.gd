@@ -160,7 +160,7 @@ func run() -> void:
 	var replaced: bool = game.call("command_selected_mine", tile)
 	var new_ticket := int(first.get_meta("manual_mine_ticket", 0))
 	await click_row(old_row)
-	var stale_safe := replaced and new_ticket != old_ticket and first.get("has_work_target") == true \
+	var stale_safe: bool = replaced and new_ticket != old_ticket and bool(first.get("has_work_target")) \
 		and str(scheduler.call("owner_of", key_id)) == id
 	game.call("_set_world_selection", both, id)
 	var group_rows: Array = await open_actor(first)
