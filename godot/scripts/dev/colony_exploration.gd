@@ -5414,7 +5414,7 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 		if not id.is_empty():
 			requested[id] = true
 	var assigned: Dictionary = {}
-	var result := {"requested": requested.size(), "destinations": assigned}
+	var result := {"requested": requested.size(), "destinations": assigned, "already_in_position": 0}
 	if colony == null or requested.size() < 2 or _outside_world(ground_tile) \
 			or tile_state(ground_tile) != ExplorationScript.VISIBLE \
 			or not is_tile_walkable(ground_tile):
@@ -5459,6 +5459,7 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 		# task. Do not treat a same-cell path as an issued movement order.
 		if slots.has(from):
 			slots.erase(from)
+			result["already_in_position"] += 1
 			continue
 		var probes := 0
 		for cell in slots:
@@ -6402,7 +6403,10 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 			var moves := command_formation_move(group, target.get("tile", Vector2i.ZERO))
 			var count: int = (moves["destinations"] as Dictionary).size()
 			if count == 0:
-				show_toast(tr("There is no route to that target"))
+				if int(moves["already_in_position"]) == int(moves["requested"]):
+					show_toast(tr("Selected colonists are already in position"))
+				else:
+					show_toast(tr("There is no route to that target"))
 			else:
 				show_toast(tr("Move orders: %d of %d colonists") % [count, int(moves["requested"])])
 		else:
