@@ -696,3 +696,5 @@ Fetch %d logs for this blueprint,Fetch %d logs for this blueprint,为此蓝图�
 Fetching logs for this blueprint,Fetching logs for this blueprint,正在为此蓝图取原木,正在為此藍圖取原木,Récupère des rondins pour ce plan
 Cancel this log delivery,Cancel this log delivery,取消这次原木送料,取消這次原木送料,Annuler cette livraison de rondins
 Log delivery canceled. Blueprint and cargo unchanged.,Log delivery canceled. Blueprint and cargo unchanged.,已取消送料。蓝图和手中货物不变。,已取消送料。藍圖和手中貨物不變。,Livraison annulée. Plan et chargement inchangés.
+"Plan roof on this square","Plan roof on this square","在此格规划屋顶","在此格規劃屋頂","Prévoir un toit sur cette case"
+"Roof site changed. Open the menu again.","Roof site changed. Open the menu again.","屋顶位置已变化。请重新打开菜单。","屋頂位置已變化。請重新打開選單。","L’emplacement du toit a changé. Ouvrez à nouveau le menu."
