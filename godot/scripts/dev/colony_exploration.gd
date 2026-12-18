@@ -6952,6 +6952,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					actions.append({"id": "production_toggle",
 						"label": tr("Resume meal reserve") if reserve else ("Resume batch" if left > 0 else "Produce continuously"),
 						"intent": "resume_batch" if left > 0 else "continuous", "building_id": building_id})
+				var discard := _paused_batch_discard_offer(building_id, tile)
+				if not discard.is_empty():
+					actions.append({"id": "discard_paused_batch", "offer": discard,
+						"label": tr("Discard paused batch and partial work")})
 				if left > 0:
 					actions.append({"id": "production_continuous", "label": "Produce continuously", "building_id": building_id, "limit": 0})
 				for quantity in [1, 4]:
@@ -7207,6 +7211,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_pantry"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) == "discard_paused_batch":
+			_context_target["offered_discard_paused_batch"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "production_toggle":
 			_context_target["offered_production_toggle"] = str(action.get("intent", ""))
 		if str(action.get("id", "")).begins_with("production_"):
@@ -7263,6 +7269,15 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "discard_paused_batch":
+		var batch: Dictionary = _context_target.get("offered_discard_paused_batch", {})
+		_context_target = {}
+		if not batch.is_empty() and _paused_batch_discard_offer(batch.id, batch.tile) == batch \
+				and bool(colony.call("discard_paused_batch", batch.id)):
+			return {"ok": true, "error": ""}
+		var changed := tr("Production order changed. Open the menu again.")
+		show_toast(changed)
+		return {"ok": false, "error": changed}
 	if action_id == "stockpile_to_farm":
 		return _execute_convert_stockpile_to_farm()
 	if action_id == "plan_roof_tile":
@@ -10687,6 +10702,20 @@ func _command_set_meal_reserve(building_id: String) -> Dictionary:
 		return {"ok": false, "error": "The stove cannot use reserve cooking"}
 	_failed_targets.erase("produce:%s" % building_id)
 	return {"ok": true, "error": ""}
+
+
+func _paused_batch_discard_offer(id: String, tile: Vector2i) -> Dictionary:
+	if colony == null or not bool(colony.call("is_complete", id)) \
+			or not bool(colony.call("is_production_building", id)) or production_order_enabled(id) \
+			or bool(colony.call("meal_reserve", id)) or not _selected_meal_at(id).is_empty() \
+			or tile_state(tile) != ExplorationScript.VISIBLE or str(building_at(tile).get("id", "")) != id:
+		return {}
+	var remaining := int(colony.call("production_remaining", id))
+	if remaining <= 0:
+		return {}
+	return {"id": id, "tile": tile, "remaining": remaining,
+		"progress": float(colony.call("production_progress", id)),
+		"recipe": str(colony.call("production_recipe_of", id))}
 
 
 func command_set_production(building_id: String, enabled: bool, limit: int = -1) -> Dictionary:
