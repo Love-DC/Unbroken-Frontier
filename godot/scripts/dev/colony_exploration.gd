@@ -7534,6 +7534,18 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			notes.append(tr("Select one colonist to plant"))
 		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
+	# A loose pile can cover a marked ripe crop in pointer hit-testing.
+	var marked_berry_item_hit: bool = kind == "item" and work_settings != null \
+		and bool(work_settings.farm_marks.has(tile))
+	if kind == "plant" or marked_berry_item_hit:
+		var harvest := _berry_harvest_offer(tile)
+		if not harvest.is_empty():
+			actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
+				"actor_id": harvest.actor_id})
+			if _can_carry_farm_harvest(str(harvest.actor_id), tile):
+				actions.append({"id": "carry_berry_harvest",
+					"label": tr("Harvest and carry berries (leave any excess here)"),
+					"actor_id": harvest.actor_id})
 	if kind == "plant":
 		var nearby := _nearby_ripe_berry_marks(tile)
 		if nearby.size() >= 2:
@@ -7549,14 +7561,6 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				actions.append({"id": "mark_existing_berry_farm", "label": tr("Create growing zone"), "tile": tile})
 			elif _can_unmark_existing_berry_farm(tile):
 				actions.append({"id": "unmark_existing_berry_farm", "label": tr("Remove growing zone"), "tile": tile})
-			var harvest := _berry_harvest_offer(tile)
-			if not harvest.is_empty():
-				actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
-					"actor_id": harvest.actor_id})
-				if _can_carry_farm_harvest(str(harvest.actor_id), tile):
-					actions.append({"id": "carry_berry_harvest",
-						"label": tr("Harvest and carry berries (leave any excess here)"),
-						"actor_id": harvest.actor_id})
 			if work_settings.berry_marks.has(tile):
 				actions.append({"id": "cancel_berry_designation", "label": tr("Cancel berry harvest designation"), "tile": tile})
 			else:
