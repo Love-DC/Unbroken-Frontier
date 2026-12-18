@@ -285,6 +285,8 @@ No recipe or building uses copper ore in this world.,No recipe or building uses 
 %s   %d left,%s   %d left,%s   剩余 %d,%s   剩餘 %d,%s   %d restants
 Mine,Mine,采矿,採礦,Extraire
 Pick up,Pick up,拾取,拾取,Ramasser
+Pick up 1 cooked meal,Pick up 1 cooked meal,拾取 1 份熟食,拾取 1 份熟食,Ramasser 1 repas cuisiné
+Cooked meal is no longer available,Cooked meal is no longer available,这里已没有可拾取的熟食,這裡已沒有可拾取的熟食,Le repas cuisiné n’est plus disponible
 Prioritize hauling to wood storage,Prioritize hauling to wood storage,优先搬运到木材仓,優先搬運到木材倉,Priorité : transporter vers le dépôt de bois
 Priority wood haul changed. Open the menu again.,Priority wood haul changed. Open the menu again.,木材搬运条件已变化。请重新打开菜单。,木材搬運條件已變化。請重新開啟選單。,Le transport du bois a changé. Rouvrez le menu.
 Priority wood haul stopped before pickup.,Priority wood haul stopped before pickup.,已停止优先搬运，尚未拾取原木。,已停止優先搬運，尚未拾取原木。,Transport prioritaire arrêté avant le ramassage.
