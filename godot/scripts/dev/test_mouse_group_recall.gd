@@ -6,6 +6,7 @@ const Tiles := preload("res://scripts/world/exploration_state.gd")
 var game: Node
 var total := 0
 var passed := 0
+var menu_activated := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -182,14 +183,18 @@ func run() -> void:
 	await click(recall.get_global_rect().get_center())
 	await frames(12)
 	var popup := recall.get_popup()
+	popup.id_pressed.connect(func(id: int) -> void: menu_activated = id == 2)
 	var popup_size := popup.size
 	var menu_open := popup.visible and popup.item_count == 1 \
 		and popup.get_item_id(0) == 2 and popup.get_item_text(0) == "编组 2（2 人存活）"
 	if menu_open:
-		await _click_popup(popup, Vector2(popup_size) * 0.5)
+		if root.gui_embed_subwindows:
+			await click(Vector2(popup.position) + Vector2(popup_size) * 0.5)
+		else:
+			await _click_popup(popup, Vector2(popup_size) * 0.5)
 	await frames(6)
-	check(menu_open and not popup.visible and (game.call("selected_colonist_ids") as Array) == group \
-		and _orders(a, b) == orders)
+	var restored_group := (game.call("selected_colonist_ids") as Array) == group
+	check(menu_open and menu_activated and not popup.visible and restored_group and _orders(a, b) == orders)
 	var view := root.get_visible_rect()
 	var buttons: Dictionary = hud.get("_colonist_strip_buttons")
 	var ar: Rect2 = (buttons[aid] as Button).get_global_rect()
@@ -204,8 +209,11 @@ func run() -> void:
 	await click(dr.get_center())
 	var can_clear := (game.call("selected_colonist_ids") as Array).is_empty()
 	await key(KEY_2, true, true)
-	check(old_buttons_unchanged and can_clear and (game.call("selected_colonist_ids") as Array) == group \
-		and _orders(a, b) == orders)
+	var keyboard_recall := (game.call("selected_colonist_ids") as Array) == group
+	print("UF_MOUSE_GROUP_RECALL_DETAIL embed=%d menu=%d activate=%d selected=%d layout=%d clear=%d keys=%d" % [
+		int(root.gui_embed_subwindows), int(menu_open), int(menu_activated), int(restored_group),
+		int(old_buttons_unchanged), int(can_clear), int(keyboard_recall)])
+	check(old_buttons_unchanged and can_clear and keyboard_recall and _orders(a, b) == orders)
 	await click(build.get_global_rect().get_center())
 	var status: Dictionary = game.call("architect_status")
 	var entered_build := bool(status.get("active", false))
