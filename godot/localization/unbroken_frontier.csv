@@ -28,6 +28,7 @@ Build,Build,建造,建造,Construire
 Pause,Pause,暂停,暫停,Pause
 Resume,Resume,继续,繼續,Reprendre
 Simulation speed,Simulation speed,模拟速度,模擬速度,Vitesse de simulation
+Speed takes effect when time resumes,Speed takes effect when time resumes,继续时间后按此速度运行,繼續時間後按此速度運行,La vitesse prend effet à la reprise
 "Colonists / Work","Colonists / Work","殖民者 / 工作","殖民者 / 工作","Colons / Travail"
 Bench under construction: wait until it is finished before research; X demolishes,Bench under construction: wait until it is finished before research; X demolishes,研究台尚未完工：等它完工后才能研究；X 拆除,研究台尚未完工：等它完工後才能研究；X 拆除,Établi en construction : attendez la fin des travaux avant de chercher ; X démolit
 Building,Building,建造中,建造中,Construction
