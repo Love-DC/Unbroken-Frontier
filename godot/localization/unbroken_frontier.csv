@@ -657,4 +657,7 @@ Select one colonist to research,Select one colonist to research,请单独选择�
 This colonist cannot research right now,This colonist cannot research right now,这位居民现在无法研究,這位居民現在無法研究,Ce colon ne peut pas faire de recherche maintenant
 This research bench is in use,This research bench is in use,这张研究台正在使用,這張研究台正在使用,Cet établi de recherche est occupé
 Available research is already assigned,Available research is already assigned,可用研究已有人负责,可用研究已有人負責,Les recherches disponibles sont déjà attribuées
+Cancel this research order,Cancel this research order,取消此研究命令,取消此研究命令,Annuler cet ordre de recherche
+Research order changed. Open the menu again.,Research order changed. Open the menu again.,研究命令已变更，请重新打开菜单。,研究命令已變更，請重新打開選單。,L’ordre de recherche a changé. Rouvrez le menu.
+Research order canceled. Progress kept.,Research order canceled. Progress kept.,已取消研究命令，保留已有进度。,已取消研究命令，保留已有進度。,Ordre de recherche annulé. La progression est conservée.
 Rest here,Rest here,就地休息,就地休息,Se reposer ici

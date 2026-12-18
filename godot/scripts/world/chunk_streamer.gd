@@ -210,7 +210,9 @@ var _applied_this_frame: int = 0
 var _polled_this_frame: int = 0
 var _max_frame_ops: int = 0
 var _budget_exceeded_count: int = 0
+const FRAME_OPS_HISTORY_LIMIT: int = 8192
 var _frame_ops_log: Array[int] = []
+var _frame_ops_head: int = 0
 var _queued_apply_this_frame: int = 0
 var _queued_erase_this_frame: int = 0
 var _requested_load_this_frame: int = 0
@@ -424,9 +426,7 @@ func _process(_delta: float) -> void:
 	_record_ore_view_ops()
 	_record_plant_view_ops()
 	_max_frame_ops = maxi(_max_frame_ops, _tile_ops_last_frame)
-	_frame_ops_log.append(_tile_ops_last_frame)
-	if _frame_ops_log.size() > 8192:
-		_frame_ops_log.pop_front()
+	_record_frame_ops(_tile_ops_last_frame)
 
 func _camera_chunk() -> Vector2i:
 	if _camera == null:
@@ -1293,6 +1293,18 @@ func _persist_ecology_chunk(data: Object) -> void:
 		_disk_provider.call("save_modified_chunk", data)
 
 
+var _simulation_key_order: Array = []
+
+## Membership rather than count alone: unload/apply can swap a key without
+## changing the active count. A new array also leaves in-flight readers alone.
+func _stable_simulation_keys() -> Array:
+	if _simulation_key_order.size() != _active.size() or not _active.has_all(_simulation_key_order):
+		var next: Array = _active.keys()
+		next.sort()
+		_simulation_key_order = next
+	return _simulation_key_order
+
+
 ## Advance the ecology of at most ECOLOGY_CHUNKS_PER_TICK active chunks to
 ## `world_time`. Only active chunks are simulated: growth is closed-form, so a
 ## chunk that was unloaded and comes back catches up from its own stored
@@ -1325,8 +1337,7 @@ func update_ecology(world_time: float) -> Dictionary:
 	if _active.is_empty() or not is_finite(world_time):
 		_ecology_last_stats = stats
 		return stats
-	var keys: Array = _active.keys()
-	keys.sort()
+	var keys: Array = _stable_simulation_keys()
 	var processed: int = 0
 	var scanned: int = 0
 	var history_budget: int = MAX_HISTORY_VIEW_SLICES_PER_TICK
@@ -2211,8 +2222,7 @@ func update_fauna(world_time: float) -> Dictionary:
 	if _active.is_empty() or not is_finite(world_time):
 		_fauna_last_stats = stats
 		return stats
-	var keys: Array = _active.keys()
-	keys.sort()
+	var keys: Array = _stable_simulation_keys()
 	var processed: int = 0
 	var scanned: int = 0
 	while processed < FAUNA_CHUNKS_PER_TICK and scanned < keys.size():
@@ -2906,10 +2916,30 @@ func _record_plant_view_ops() -> void:
 	_plant_last_erased_snapshot = erased_now
 
 
+## Keep append/update bounded even after a long idle camera session.
+func _record_frame_ops(tile_ops: int) -> void:
+	if _frame_ops_log.size() < FRAME_OPS_HISTORY_LIMIT:
+		_frame_ops_log.append(tile_ops)
+		return
+	_frame_ops_log[_frame_ops_head] = tile_ops
+	_frame_ops_head = (_frame_ops_head + 1) % FRAME_OPS_HISTORY_LIMIT
+
+
+func _frame_ops_in_order() -> Array[int]:
+	if _frame_ops_head == 0:
+		return _frame_ops_log.duplicate()
+	var ordered: Array[int] = []
+	ordered.resize(_frame_ops_log.size())
+	for i in ordered.size():
+		ordered[i] = _frame_ops_log[(_frame_ops_head + i) % FRAME_OPS_HISTORY_LIMIT]
+	return ordered
+
+
 func reset_tile_ops_stats() -> void:
 	_max_frame_ops = 0
 	_budget_exceeded_count = 0
 	_frame_ops_log.clear()
+	_frame_ops_head = 0
 
 
 func _count_kind(kind: String) -> int:
@@ -2945,7 +2975,7 @@ func get_tile_ops_stats() -> Dictionary:
 		"ore_erased_this_frame": _ore_erased_ops_this_frame,
 		"ore_set_total": _ore_set_ops,
 		"ore_erased_total": _ore_erased_ops,
-		"per_frame": _frame_ops_log.duplicate(),
+		"per_frame": _frame_ops_in_order(),
 	}
 
 
