@@ -661,5 +661,10 @@ Cancel this research order,Cancel this research order,取消此研究命令,取�
 Research order changed. Open the menu again.,Research order changed. Open the menu again.,研究命令已变更，请重新打开菜单。,研究命令已變更，請重新打開選單。,L’ordre de recherche a changé. Rouvrez le menu.
 Research order canceled. Progress kept.,Research order canceled. Progress kept.,已取消研究命令，保留已有进度。,已取消研究命令，保留已有進度。,Ordre de recherche annulé. La progression est conservée.
 Rest here,Rest here,就地休息,就地休息,Se reposer ici
+Prioritize timber,Prioritize timber,优先砍树,優先砍樹,Coupe prioritaire
+Clear timber priority,Clear timber priority,清除砍树优先标记,清除砍樹優先標記,Effacer la priorité de coupe
+Drag to clear timber priorities,Drag to clear timber priorities,拖框清除砍树优先标记,拖框清除砍樹優先標記,Glissez pour effacer les priorités de coupe
+Drag over mature trees to prioritize timber,Drag over mature trees to prioritize timber,拖框指定优先砍伐的成熟树,拖框指定優先砍伐的成熟樹,Encadrez les arbres mûrs à couper en priorité
+Timber marks changed: %d,Timber marks changed: %d,砍树优先标记变更：%d,砍樹優先標記變更：%d,Priorités de coupe modifiées : %d
 Eat one cooked meal from here,Eat one cooked meal from here,吃这里的一份熟食,吃這裡的一份熟食,Manger un repas de ce garde-manger
 This meal order changed. Open the pantry menu again.,This meal order changed. Open the pantry menu again.,进食命令已变更，请重新打开食品仓菜单。,進食命令已變更，請重新打開食品倉選單。,L’ordre de repas a changé. Rouvrez le menu du garde-manger.

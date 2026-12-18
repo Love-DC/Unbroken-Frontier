@@ -816,12 +816,12 @@ func _process(delta: float) -> void:
 	_sync_simulation_pins()
 	if fog != null:
 		var changed_visibility: Array = fog.call("refresh_visible")
-		if work_settings != null and not work_settings.stockpile_tiles.is_empty():
+		if work_settings != null and (not work_settings.stockpile_tiles.is_empty() or not work_settings.timber_marks.is_empty()):
 			for changed_tile in changed_visibility:
-				if work_settings.stockpile_tiles.has(changed_tile):
+				if work_settings.stockpile_tiles.has(changed_tile) or work_settings.timber_marks.has(changed_tile):
 					_berry_overlay.queue_redraw()
 					break
-	_frontier_view.queue_redraw()
+	_frontier_view.refresh_threats(colony != null and bool(colony.call("has_living_monsters")))
 	# Cheap identity hand-off: the view redraws only when its signature changes,
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
@@ -1842,6 +1842,39 @@ func begin_stockpile_order(erase: bool) -> void:
 	if architect != null:
 		architect.call("close")
 	_berry_overlay.begin(erase, false, true)
+
+
+func begin_timber_order(erase: bool) -> void:
+	if architect != null:
+		architect.call("close")
+	_berry_overlay.begin(erase, false, false, true)
+
+
+## A timber mark changes only ordinary candidate preference, not reservations.
+func mark_timber_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
+	if _load_failed or work_settings == null or fog == null:
+		return 0
+	var rect := Rect2i(a.min(b), (a - b).abs() + Vector2i.ONE)
+	var marks: Dictionary = work_settings.timber_marks
+	var changed := 0
+	if erase:
+		for tile: Vector2i in marks.keys():
+			if rect.has_point(tile):
+				marks.erase(tile)
+				changed += 1
+	else:
+		for key in fog.state.visible_keys():
+			var tile := ExplorationScript.tile_from_key(key)
+			if not rect.has_point(tile) or marks.has(tile) or _outside_world(tile):
+				continue
+			var tree := tree_info(tile)
+			if int(tree.get("tree_id", 0)) > 0 and bool(tree.get("mature", false)) and not bool(tree.get("corrupted", false)):
+				marks[tile] = true
+				changed += 1
+	if changed > 0:
+		work_settings.modified = true
+		_berry_overlay.queue_redraw()
+	return changed
 
 
 func _on_stockpile_building_changed(_id: String, _origin: Vector2i) -> void:
@@ -2866,6 +2899,7 @@ func _dispatch_pass() -> void:
 			_note(str(id), "all jobs off")
 			continue
 		var ranked: Array = scheduler.call("rank_candidates", candidates, priorities)
+		ranked = _prefer_marked_timber(ranked)
 		if ranked.is_empty():
 			_note(str(id), str(scheduler.REASON_NO_TARGET))
 			continue
@@ -2979,7 +3013,34 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 			_note(colonist_id, "unreachable: " + last_failure)
 		return []
 	var ordered: Array = scheduler.call("sort_by_path_cost", measured)
-	return _production_continuation_order(ordered, colonist_id)
+	return _production_continuation_order(_prefer_marked_timber(ordered), colonist_id)
+
+
+## Keep every other job in its original slot. Only rearrange chopping entries
+## for an actor, both before spending the existing probe budget and when picking
+## among measured (reachable) paths. With no marks the original order is exact.
+func _prefer_marked_timber(rows: Array) -> Array:
+	if work_settings == null or work_settings.timber_marks.is_empty():
+		return rows
+	var slots: Array[int] = []
+	var preferred: Array = []
+	var ordinary: Array = []
+	for index in rows.size():
+		var row: Dictionary = rows[index]
+		if not str(row.get("key", "")).begins_with("chop:"):
+			continue
+		slots.append(index)
+		if bool(row.get("timber_priority", false)):
+			preferred.append(row)
+		else:
+			ordinary.append(row)
+	if preferred.is_empty() or ordinary.is_empty():
+		return rows
+	preferred.append_array(ordinary)
+	var result := rows.duplicate()
+	for i in slots.size():
+		result[slots[i]] = preferred[i]
+	return result
 
 
 ## A real, reachable continuation of this worker's partial input should not
@@ -4136,6 +4197,8 @@ func _tree_candidates() -> Array:
 	# the nearest ones to a colonist before applying the dispatch cap.
 	var tiles: Array = _streamer.call("active_tree_tiles", 4096)
 	var near: Array = []
+	var marks: Dictionary = work_settings.timber_marks if work_settings != null else {}
+	var marked := not marks.is_empty()
 	for tile_v in tiles:
 		var tile: Vector2i = tile_v as Vector2i
 		# Only a tree the colony can actually see may be ordered: the work
@@ -4147,18 +4210,26 @@ func _tree_candidates() -> Array:
 			continue
 		if str(scheduler.call("owner_of", key)) != "":
 			continue
-		near.append({"tile": tile, "key": key, "distance": _nearest_colonist_distance(tile)})
+		var entry := {"tile": tile, "key": key, "distance": _nearest_colonist_distance(tile)}
+		if marked and marks.has(tile):
+			entry["timber_priority"] = true
+		near.append(entry)
 	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if marked and a.has("timber_priority") != b.has("timber_priority"):
+			return a.has("timber_priority")
 		if int(a["distance"]) != int(b["distance"]):
 			return int(a["distance"]) < int(b["distance"])
 		return str(a["key"]) < str(b["key"]))
 	for i in mini(near.size(), MAX_ORE_CANDIDATES):
 		var entry: Dictionary = near[i]
-		out.append({
+		var candidate := {
 			"key": str(entry["key"]),
 			"job": WorkSettings.JOB_CHOPPING,
 			"tile": entry["tile"],
-		})
+		}
+		if marked and entry.has("timber_priority"):
+			candidate["timber_priority"] = true
+		out.append(candidate)
 	return out
 
 
@@ -7216,6 +7287,9 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "tree target is not choppable: " + str(result.get("reason", "")))
 		return
 	fog.call("refresh_visible")
+	if work_settings != null and work_settings.timber_marks.erase(tile):
+		work_settings.modified = true
+		_berry_overlay.queue_redraw()
 	# A felled tree is now a stump and no longer a candidate; release the claim
 	# so the colonist can be dispatched to the next tree on the following pass.
 	var manually_ordered := str(colonist.get("work_source")) == "manual"
