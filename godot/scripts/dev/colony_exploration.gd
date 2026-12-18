@@ -1764,6 +1764,8 @@ func _tick_food_state(sim_delta: float) -> void:
 ## tracking a remembered pile outside the vision radius is out of scope until
 ## such a memory exists.
 func _accept_food_stack(tile: Vector2i, item_type_id: String) -> bool:
+	if item_type_id == FoodConfigScript.FOOD_ITEM_ID and not _named_ground_seed_owner(tile).is_empty():
+		return false
 	if FoodConfigScript.restore_for(item_type_id) <= 0.0:
 		return false
 	if fog == null or fog.state == null:
@@ -2149,7 +2151,8 @@ func _farm_candidates(ids: Array) -> Array:
 
 
 func _accept_seed_stack(tile: Vector2i, item: String) -> bool:
-	return item == FoodConfigScript.FOOD_ITEM_ID and tile_state(tile) == ExplorationScript.VISIBLE
+	return item == FoodConfigScript.FOOD_ITEM_ID and tile_state(tile) == ExplorationScript.VISIBLE \
+		and _named_ground_seed_owner(tile).is_empty()
 
 
 func mark_berry_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
@@ -2744,6 +2747,9 @@ func _apply_eat_cycle(colonist: Node, tile: Vector2i) -> void:
 	if colony == null or _streamer == null:
 		_fail_work_target(colonist, "world unavailable")
 		return
+	if food_id == FoodConfigScript.FOOD_ITEM_ID and not _named_ground_seed_owner(tile).is_empty():
+		_fail_work_target(colonist, "berry stack reserved for sowing", false)
+		return
 	var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, food_id)
 	if target.has("ordered_ground_meal") and (scheduler == null or scheduler.owner_of(expected_key) != id \
 			or not bool(colony.call("is_alive", id)) \
@@ -3017,6 +3023,9 @@ func _release_manual(colonist_id: String) -> bool:
 		return false
 	var key: String = str(_manual_claims.get(colonist_id, ""))
 	_manual_claims.erase(colonist_id)
+	var seed := str(_manual_farm_seed_fetches.get(colonist_id, {}).get("ground_key", ""))
+	if not seed.is_empty() and scheduler != null:
+		scheduler.call("release", seed, colonist_id)
 	_manual_farm_seed_fetches.erase(colonist_id)
 	_manual_blueprint_deliveries.erase(colonist_id)
 	_manual_pantry_deposits.erase(colonist_id)
@@ -10308,6 +10317,11 @@ func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int 
 	if available <= 0:
 		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": 0, "cargo_id": "",
 			"error": "requested ground stack is gone", "source_missing": true}
+	if type_id == FoodConfigScript.FOOD_ITEM_ID:
+		var seed_owner := _named_ground_seed_owner(world_tile)
+		if not seed_owner.is_empty() and seed_owner != colonist_id:
+			return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
+				"error": "berry stack reserved for sowing", "source_missing": true}
 	var wanted: int = available if max_count <= 0 else mini(max_count, available)
 	var gate: Dictionary = colony.call("can_accept_cargo", colonist_id, type_id, wanted)
 	if not bool(gate.get("ok", false)):
@@ -10469,7 +10483,53 @@ func _execute_cancel_named_sow() -> Dictionary:
 
 
 func _farm_seed_identity(trip: Dictionary) -> Dictionary:
-	return {"actor": trip.actor, "plot": trip.plot, "storage": trip.storage, "entry": trip.entry}
+	var identity := {"actor": trip.actor, "plot": trip.plot, "storage": trip.storage, "entry": trip.entry}
+	if trip.has("ground_key"):
+		identity["ground_key"] = trip.ground_key
+		identity["ground_stacks"] = trip.ground_stacks
+	return identity
+
+
+func _named_ground_seed_owner(tile: Vector2i) -> String:
+	if scheduler == null:
+		return ""
+	var key := _ground_pickup_key(tile)
+	var owner: String = scheduler.owner_of(key)
+	return owner if _manual_farm_seed_fetches.get(owner, {}).get("ground_key", "") == key else ""
+
+
+func _ground_seed_is_available(tile: Vector2i) -> bool:
+	if tile_state(tile) != ExplorationScript.VISIBLE or scheduler.owner_of(_ground_pickup_key(tile)) != "" \
+			or scheduler.owner_of(_food_target_key(tile)) != "":
+		return false
+	for trip: Dictionary in _auto_assignments.values():
+		if trip.get("tile") == tile and (str(trip.get("key", "")).begins_with("sow:") \
+				or trip.get("item") == FoodConfigScript.FOOD_ITEM_ID):
+			return false
+	return true
+
+
+func _ground_seed_fallback(id: String, here: Vector2i, plot: Vector2i) -> Dictionary:
+	if _streamer == null:
+		return {}
+	# One nearby available source; keep the same finite pair of pantry probes
+	# and use the normal manual path budgets for this extra pickup and sow leg.
+	var found: Dictionary = _streamer.call("find_ground_stack", FoodConfigScript.FOOD_ITEM_ID, here,
+		HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_ground_seed_is_available"))
+	if found.is_empty():
+		return {}
+	var entry: Vector2i = found.tile
+	var pickup := _plan_direct(here, entry, MOVE_PATH_BUDGET) if here == entry \
+		else _plan_adjacent(here, entry, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not pickup.get("ok", false) or not bool(_plan_adjacent(pickup.goal, plot,
+			WORK_APPROACH_PROBES, MOVE_PATH_BUDGET).get("ok", false)):
+		return {}
+	var capture: Dictionary = _streamer.call("capture_ground_items_at", entry, FoodConfigScript.FOOD_ITEM_ID)
+	var stacks: Array = capture.get("stacks", [])
+	if stacks.is_empty():
+		return {}
+	return {"actor": id, "plot": plot, "storage": "", "entry": entry, "pickup": pickup,
+		"ground_key": _ground_pickup_key(entry), "ground_stacks": stacks}
 
 
 func _farm_seed_trip_offer(id: String, plot: Vector2i) -> Dictionary:
@@ -10496,7 +10556,7 @@ func _farm_seed_trip_offer(id: String, plot: Vector2i) -> Dictionary:
 			return {"actor": id, "plot": plot, "storage": source, "entry": entry, "pickup": pickup}
 		if seen >= 2:
 			break
-	return {}
+	return _ground_seed_fallback(id, here, plot)
 
 
 func _execute_fetch_seed_and_sow() -> Dictionary:
@@ -10509,11 +10569,17 @@ func _execute_fetch_seed_and_sow() -> Dictionary:
 			var actor := _colonist_by_id(id)
 			var entry: Vector2i = trip.entry
 			if _claim_manual(id, _sow_key(trip.plot)):
-				if bool(actor.call("command_work_path", trip.pickup.path, ExplorationScript.tile_center_world(entry),
-						entry, "sow_fetch", entry, trip.storage, "", MOVE_PATH_BUDGET, "manual")):
+				var identity := _farm_seed_identity(trip)
+				var source_key := str(identity.get("ground_key", ""))
+				if not source_key.is_empty() and not bool(scheduler.call("claim", source_key, id)):
+					_release_manual(id)
+					return {"ok": false, "error": tr("Planting order changed. Open the menu again.")}
+				_manual_farm_seed_fetches[id] = identity
+				var approach: Vector2i = trip.pickup.goal
+				if bool(actor.call("command_work_path", trip.pickup.path, ExplorationScript.tile_center_world(approach),
+						approach, "sow_fetch", entry, trip.storage, "", MOVE_PATH_BUDGET, "manual")):
 					_manual_sow_ticket += 1
 					actor.set_meta("manual_sow_ticket", _manual_sow_ticket)
-					_manual_farm_seed_fetches[id] = _farm_seed_identity(trip)
 					return {"ok": true, "error": ""}
 				_release_manual(id)
 	return {"ok": false, "error": tr("Planting order changed. Open the menu again.")}
@@ -10527,7 +10593,10 @@ func _stop_manual_farm_seed_fetch(actor: Node, id: String) -> void:
 func _apply_manual_farm_seed_fetch(actor: Node, tile: Vector2i) -> void:
 	var id := str(actor.get("stable_id"))
 	var trip: Dictionary = _manual_farm_seed_fetches.get(id, {})
-	if trip.is_empty() or tile != trip.entry or actor.call("world_tile") != tile \
+	var source_key := str(trip.get("ground_key", ""))
+	var here: Vector2i = actor.call("world_tile")
+	var close_enough := here == tile or (not source_key.is_empty() and _is_adjacent_to(here, tile))
+	if trip.is_empty() or tile != trip.entry or not close_enough \
 			or str(actor.get("work_building_id")) != trip.storage \
 			or str(_manual_claims.get(id, "")) != _sow_key(trip.plot) \
 			or str(scheduler.call("owner_of", _sow_key(trip.plot))) != id:
@@ -10536,20 +10605,35 @@ func _apply_manual_farm_seed_fetch(actor: Node, tile: Vector2i) -> void:
 	fog.refresh_visible()
 	var item := FoodConfigScript.FOOD_ITEM_ID
 	if not work_settings.farm_marks.has(trip.plot) or not _plantable_farm_tile(trip.plot) \
-			or not bool(colony.call("is_complete", trip.storage)) \
-			or colony.call("building_interact_tile", trip.storage) != tile \
-			or not _building_visible(colony.call("get_building", trip.storage)) \
-			or _free_stock(trip.storage, item) <= 0 or not (colony.call("cargo_of", id) as Dictionary).is_empty():
+			or not (colony.call("cargo_of", id) as Dictionary).is_empty():
 		_stop_manual_farm_seed_fetch(actor, id)
 		return
-	var plan := _plan_adjacent(tile, trip.plot, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
-	if not plan.get("ok", false) or not bool(colony.call("remove_storage", trip.storage, item, 1).get("ok", false)):
+	var plan := _plan_adjacent(here, trip.plot, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not plan.get("ok", false):
 		_stop_manual_farm_seed_fetch(actor, id)
 		return
-	if not bool(colony.call("add_cargo", id, item, 1).get("ok", false)):
-		colony.call("add_storage", trip.storage, item, 1)
-		_stop_manual_farm_seed_fetch(actor, id)
-		return
+	if source_key.is_empty():
+		if not bool(colony.call("is_complete", trip.storage)) \
+				or colony.call("building_interact_tile", trip.storage) != tile \
+				or not _building_visible(colony.call("get_building", trip.storage)) \
+				or _free_stock(trip.storage, item) <= 0 \
+				or not bool(colony.call("remove_storage", trip.storage, item, 1).get("ok", false)):
+			_stop_manual_farm_seed_fetch(actor, id)
+			return
+		if not bool(colony.call("add_cargo", id, item, 1).get("ok", false)):
+			colony.call("add_storage", trip.storage, item, 1)
+			_stop_manual_farm_seed_fetch(actor, id)
+			return
+	else:
+		var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, item)
+		if tile_state(tile) != ExplorationScript.VISIBLE or _named_ground_seed_owner(tile) != id \
+				or captured.get("stacks", []) != trip.ground_stacks \
+				or not bool(pickup_from_tile(id, tile, 1, item).get("ok", false)):
+			_stop_manual_farm_seed_fetch(actor, id)
+			return
+		scheduler.call("release", source_key, id)
+		trip.erase("ground_key")
+		trip.erase("ground_stacks")
 	_sync_cargo_visuals()
 	# Only after the physical transfer: queue sow on the same actor under the
 	# existing plot claim and ticket. If that command fails the berry stays held.
@@ -10557,7 +10641,6 @@ func _apply_manual_farm_seed_fetch(actor: Node, tile: Vector2i) -> void:
 	if not bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
 			goal, "sow", trip.plot, "", "", MOVE_PATH_BUDGET, "manual")):
 		_stop_manual_farm_seed_fetch(actor, id)
-
 
 func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 	var id: String = str(actor.get("stable_id"))
@@ -10590,7 +10673,7 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
 	else:
-		if tile_state(tile) != ExplorationScript.VISIBLE:
+		if tile_state(tile) != ExplorationScript.VISIBLE or not _named_ground_seed_owner(tile).is_empty():
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
 		var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, item)
