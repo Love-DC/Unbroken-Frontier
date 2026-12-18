@@ -7170,10 +7170,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			and colony != null and bool(colony.call("is_alive", actor_id)) and is_tile_walkable(tile):
 		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 	if kind == "item" and not actor_id.is_empty():
-		var wood_haul := _priority_wood_haul_offer(tile, actor_id, notes)
+		var is_plank_pile := painted_types.size() == 1 and painted_types.has(ItemTypesScript.ID_WOOD_PLANK)
+		var haul_item := ItemTypesScript.ID_WOOD_PLANK if is_plank_pile else ItemTypesScript.ID_WOOD_LOG
+		var wood_haul := _priority_wood_haul_offer(tile, actor_id, notes, haul_item)
 		if not wood_haul.is_empty():
-			var action := {"id": "priority_wood_haul", "label": "Prioritize hauling to wood storage",
-				"tile": tile, "actor_id": actor_id, "storage": wood_haul.storage, "count": wood_haul.count}
+			var label := tr("Haul these planks to wood storage") if is_plank_pile else "Prioritize hauling to wood storage"
+			var action := {"id": "priority_wood_haul", "label": label, "tile": tile,
+				"actor_id": actor_id, "storage": wood_haul.storage, "count": wood_haul.count}
+			if is_plank_pile:
+				action["item_type_id"] = haul_item
 			if wood_haul.has("stockpile_destination"):
 				action["label"] = "Prioritize hauling to stockpile zone"
 				action["stockpile_destination"] = wood_haul.stockpile_destination
@@ -10930,30 +10935,33 @@ func command_selected_drop() -> Dictionary:
 
 
 ## The named menu option and the command use the same existing stock order.
-## A direct player order for one visible source of raw wood. The two legs
-## keep the same physical pickup reservation and never rewrite work policy.
-func _priority_wood_source_count(tile: Vector2i) -> int:
+## A direct player order for one visible homogeneous loose wood pile. The two
+## legs keep the same physical pickup reservation and never rewrite work policy.
+func _priority_wood_source_count(tile: Vector2i, item: String = ItemTypesScript.ID_WOOD_LOG) -> int:
 	if tile_state(tile) != ExplorationScript.VISIBLE:
 		return 0
 	var total := 0
 	for stack: Dictionary in ground_items_at(tile).get("items", []):
-		if str(stack.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG:
+		if str(stack.get("item_type_id", "")) != item:
 			return 0
 		total += int(stack.get("count", 0))
 	return total
 
 
-func _priority_wood_storage_space(storage: String) -> int:
+func _priority_wood_storage_space(storage: String, item: String = ItemTypesScript.ID_WOOD_LOG) -> int:
 	if colony == null or not _is_builtin_wood_storage(colony.call("get_building", storage)) \
 			or not bool(colony.call("is_complete", storage)) \
-			or not bool(colony.call("wood_intake_allows", storage, ItemTypesScript.ID_WOOD_LOG)):
+			or not bool(colony.call("wood_intake_allows", storage, item)):
 		return 0
-	var gate: Dictionary = colony.call("can_accept_storage", storage, ItemTypesScript.ID_WOOD_LOG,
+	var gate: Dictionary = colony.call("can_accept_storage", storage, item,
 		ItemTypesScript.CARRY_CAPACITY)
 	return int(gate.get("accepted", 0)) if bool(gate.get("ok", false)) else 0
 
 
-func _priority_wood_haul_offer(source: Vector2i, id: String, notes: Variant = null) -> Dictionary:
+func _priority_wood_haul_offer(source: Vector2i, id: String, notes: Variant = null,
+		item: String = ItemTypesScript.ID_WOOD_LOG) -> Dictionary:
+	if item not in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK]:
+		return {}
 	if colony == null or scheduler == null or id.is_empty() or id != selected_colonist_id() \
 			or selected_colonist_ids().size() != 1 or _pickup_claimed_by_other(source, id) \
 			or not (colony.call("cargo_of", id) as Dictionary).is_empty() \
@@ -10961,7 +10969,9 @@ func _priority_wood_haul_offer(source: Vector2i, id: String, notes: Variant = nu
 			or bool(colony.call("should_seek_food", id)) or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] \
 			or _combat_orders.has(id):
 		return {}
-	var count := _priority_wood_source_count(source)
+	if item == ItemTypesScript.ID_WOOD_PLANK and (bool(_selected.get("has_work_target")) or bool(_selected.get("has_move_target"))):
+		return {}
+	var count := _priority_wood_source_count(source, item)
 	if count <= 0 or _stockpile_holds_source(source):
 		return {}
 	# An already active ordinary pickup by someone else keeps its work. New
@@ -10981,7 +10991,7 @@ func _priority_wood_haul_offer(source: Vector2i, id: String, notes: Variant = nu
 	var approach: Vector2i = pickup.goal
 	var stores: Array[Dictionary] = []
 	for storage: String in colony.call("storage_ids"):
-		var capacity := _priority_wood_storage_space(storage)
+		var capacity := _priority_wood_storage_space(storage, item)
 		var record: Dictionary = colony.call("get_building", storage)
 		if capacity > 0 and _building_visible(record):
 			var goal: Vector2i = colony.call("building_interact_tile", storage)
@@ -10993,6 +11003,8 @@ func _priority_wood_haul_offer(source: Vector2i, id: String, notes: Variant = nu
 		var store := stores[i]
 		if bool(_plan_direct(approach, store.goal, MOVE_PATH_BUDGET).get("ok", false)):
 			return {"storage": store.storage, "count": store.count, "pickup": pickup}
+	if item != ItemTypesScript.ID_WOOD_LOG:
+		return {}
 	var zone := _priority_wood_zone_offer(source, approach, count, notes)
 	if zone.is_empty():
 		return {}
@@ -11039,7 +11051,8 @@ func _command_priority_wood_haul(order: Dictionary) -> Dictionary:
 	var refused := {"ok": false, "error": "Priority wood haul changed. Open the menu again."}
 	var id := str(order.get("actor_id", ""))
 	var tile: Vector2i = order.get("tile", Vector2i.ZERO)
-	var live := _priority_wood_haul_offer(tile, id)
+	var item := str(order.get("item_type_id", ItemTypesScript.ID_WOOD_LOG))
+	var live := _priority_wood_haul_offer(tile, id, null, item)
 	if order.is_empty() or live.is_empty() or live.storage != order.get("storage") \
 			or live.count != order.get("count") \
 			or live.get("stockpile_destination") != order.get("stockpile_destination"):
@@ -11055,7 +11068,7 @@ func _command_priority_wood_haul(order: Dictionary) -> Dictionary:
 		return refused
 	_priority_wood_haul_ticket += 1
 	_manual_priority_wood_hauls[id] = {"source": tile, "storage": live.storage, "count": live.count,
-		"ticket": _priority_wood_haul_ticket}
+		"ticket": _priority_wood_haul_ticket, "item_type_id": item}
 	if live.has("stockpile_destination"):
 		_manual_priority_wood_hauls[id]["stockpile_destination"] = live.stockpile_destination
 	_clear_walk_waypoints(id, false)
@@ -11115,9 +11128,10 @@ func _advance_priority_wood_haul(actor: Node, tile: Vector2i) -> void:
 	var count := int(order.get("count", 0))
 	var here: Vector2i = actor.call("world_tile")
 	var to_zone := order.has("stockpile_destination")
-	var space := _stockpile_room(order.stockpile_destination) if to_zone else _priority_wood_storage_space(storage)
+	var item := str(order.get("item_type_id", ItemTypesScript.ID_WOOD_LOG))
+	var space := _stockpile_room(order.stockpile_destination) if to_zone else _priority_wood_storage_space(storage, item)
 	if order.get("source") != tile or (here != tile and not _is_adjacent_to(here, tile)) \
-			or count <= 0 or _priority_wood_source_count(tile) < count or _stockpile_holds_source(tile) \
+			or count <= 0 or _priority_wood_source_count(tile, item) < count or _stockpile_holds_source(tile) \
 			or space < count or not (colony.call("cargo_of", id) as Dictionary).is_empty():
 		_stop_priority_wood_haul(actor)
 		return
@@ -11126,7 +11140,7 @@ func _advance_priority_wood_haul(actor: Node, tile: Vector2i) -> void:
 	if not bool(path.get("ok", false)):
 		_stop_priority_wood_haul(actor)
 		return
-	var taken := pickup_from_tile(id, tile, count, ItemTypesScript.ID_WOOD_LOG)
+	var taken := pickup_from_tile(id, tile, count, item)
 	if not bool(taken.get("ok", false)):
 		_stop_priority_wood_haul(actor)
 		return
@@ -11143,9 +11157,10 @@ func _finish_priority_wood_haul(actor: Node) -> void:
 	var storage := str(order.get("storage", ""))
 	var count := int(order.get("count", 0))
 	var cargo: Dictionary = colony.call("cargo_of", id)
+	var item := str(order.get("item_type_id", ItemTypesScript.ID_WOOD_LOG))
 	if str(actor.get("work_building_id")) != storage or count <= 0 \
 			or str(cargo.get("cargo_id", "")) != str(order.get("cargo_id", "")) \
-			or str(cargo.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG \
+			or str(cargo.get("item_type_id", "")) != item \
 			or int(cargo.get("count", 0)) != count:
 		_stop_priority_wood_haul(actor)
 		return
@@ -11157,10 +11172,10 @@ func _finish_priority_wood_haul(actor: Node) -> void:
 		actor.call("cancel_work")
 		_release_manual(id)
 		return
-	if _priority_wood_storage_space(storage) < count:
+	if _priority_wood_storage_space(storage, item) < count:
 		_stop_priority_wood_haul(actor)
 		return
-	_apply_storage_deposit_cycle(actor, storage, ItemTypesScript.ID_WOOD_LOG, count, id)
+	_apply_storage_deposit_cycle(actor, storage, item, count, id)
 	_release_manual(id)
 
 
