@@ -751,3 +751,10 @@ Eat one raw berry from the ground,Eat one raw berry from the ground,直接吃一
 This cooked meal is reserved for an eating order,This cooked meal is reserved for an eating order,这份熟食已被用餐指令预约,這份熟食已被用餐指令保留,Ce repas est réservé pour être consommé
 Fetch %d logs from the ground for this blueprint,Fetch %d logs from the ground for this blueprint,从地面取 %d 根原木送到此蓝图,從地面取 %d 根原木送到此藍圖,Prendre %d bûches au sol pour ce plan
 These logs already have a named construction delivery,These logs already have a named construction delivery,这堆原木已有指定的施工配送,這堆原木已有指定的施工配送,Ces bûches sont réservées à une livraison désignée
+Bed or selection changed. Open the menu again.,Bed or selection changed. Open the menu again.,床位或所选居民已变更，请重新打开菜单。,床位或所選居民已變更，請重新打開選單。,Le lit ou la sélection a changé. Rouvrez le menu.
+Preferred bed assigned to %s,Preferred bed assigned to %s,已将此床设为 %s 的常用床,已將此床設為 %s 的常用床,Lit préféré attribué à %s
+Preferred bed cleared.,Preferred bed cleared.,已解除常用床位。,已解除常用床位。,Préférence de lit effacée.
+Assign as preferred bed for %s,Assign as preferred bed for %s,指定为 %s 的常用床,指定為 %s 的常用床,Choisir comme lit préféré de %s
+Clear this preferred bed,Clear this preferred bed,解除常用床位,解除常用床位,Effacer la préférence de ce lit
+Preferred bed: %s,Preferred bed: %s,常用床位：%s,常用床位：%s,Lit préféré de %s
+Preferred bed: unassigned,Preferred bed: unassigned,常用床位：未指定,常用床位：未指定,Aucune préférence de lit
