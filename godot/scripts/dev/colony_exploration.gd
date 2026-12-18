@@ -6558,14 +6558,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if not painted_types.is_empty() and has_ground_items(tile):
 		if actor_id == "":
 			notes.append("no colonist selected")
+		elif selected_colonist_ids() != [actor_id]:
+			notes.append(tr("Select one colonist to pick up items"))
 		elif _pickup_claimed_by_other(tile, actor_id):
 			notes.append("target already ordered by another colonist")
 		elif not _can_reach_pickup(tile):
 			notes.append("no route to the target")
 		else:
-			actions.append({"id": "pickup", "label": "Pick up", "tile": tile})
-			if painted_types.size() > 1 and painted_types.has(FoodConfigScript.MEAL_ITEM_ID) \
-					and selected_colonist_ids() == [actor_id]:
+			actions.append({"id": "pickup", "label": "Pick up", "tile": tile, "actor_id": actor_id})
+			if painted_types.size() > 1 and painted_types.has(FoodConfigScript.MEAL_ITEM_ID):
 				actions.append({"id": "pickup_cooked_meal", "label": tr("Pick up 1 cooked meal"),
 					"tile": tile, "actor_id": actor_id})
 	if kind == "item" and work_settings != null and work_settings.stockpile_tiles.has(tile) \
@@ -6892,7 +6893,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		elif str(action.get("id", "")) == "cancel_named_research":
 			_context_target["offered_cancel_named_research"] = action.get("order", {})
 		elif str(action.get("id", "")) == "pickup":
-			_context_target["offered_pickup_actor"] = str(hit.get("actor_id", ""))
+			_context_target["offered_pickup_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "pickup_cooked_meal":
 			_context_target["offered_pickup_cooked_meal"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "priority_wood_haul":
@@ -7047,7 +7048,7 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
 		_context_target = {}
 		var result := {"ok": false, "error": "Pickup order changed. Open the menu again."}
-		if not offered_actor.is_empty() and offered_actor == selected_colonist_id():
+		if not offered_actor.is_empty() and selected_colonist_ids() == [offered_actor]:
 			result = command_selected_pickup(tile)
 		if not bool(result.get("ok", false)):
 			show_toast(PlayerTextScript.feedback(str(result.get("error", ""))))
