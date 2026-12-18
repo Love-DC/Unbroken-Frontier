@@ -4,6 +4,7 @@ extends SceneTree
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Food := preload("res://scripts/world/food_config.gd")
+const Plant := preload("res://scripts/world/plant_types.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -125,6 +126,11 @@ func candidates(here: Vector2i) -> Array[Vector2i]:
 	return plots
 
 
+func species_at(tile: Vector2i) -> int:
+	var data: Dictionary = game.call("plant_cell_anywhere", tile)
+	return int(data.get("species", -1))
+
+
 func run() -> void:
 	if not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -185,7 +191,7 @@ func run() -> void:
 	if not check(await click_option("cancel_named_sow", "取消这次播种")
 		and not bool(actor.get("has_work_target")) and colony.call("carried_count", id) == 1
 		and (settings.get("farm_marks") as Dictionary).has(a)
-		and (game.call("plant_cell_anywhere", a) as Dictionary).is_empty(),
+		and species_at(a) == Plant.NONE,
 		"native cancellation stops just this order and keeps the same seed and shared mark"):
 		finish()
 		return
@@ -195,11 +201,11 @@ func run() -> void:
 		return
 	game.call("set_simulation_paused", false)
 	for i in range(900):
-		if not (game.call("plant_cell_anywhere", b) as Dictionary).is_empty() and colony.call("carried_count", id) == 0:
+		if species_at(b) == Plant.BERRY_BUSH and colony.call("carried_count", id) == 0:
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
-	check(not (game.call("plant_cell_anywhere", b) as Dictionary).is_empty()
-		and (game.call("plant_cell_anywhere", a) as Dictionary).is_empty() and colony.call("carried_count", id) == 0,
+	check(species_at(b) == Plant.BERRY_BUSH
+		and species_at(a) == Plant.NONE and colony.call("carried_count", id) == 0,
 		"same worker plants in second plot and consumes its retained seed exactly once")
 	finish()
