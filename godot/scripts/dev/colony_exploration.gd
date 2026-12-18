@@ -2234,7 +2234,17 @@ func _named_wild_berry_rescue_offer(tile: Vector2i, include_plan: bool = false) 
 	nav.configure(restricted)
 	var budget := FoodConfigScript.FOOD_APPROACH_PROBES
 	var context := {"pass": {"calls": 0, "limit": budget}, "left": budget, "calls": 0, "nav": nav}
-	var plan := _plan_adjacent(here, tile, budget, FoodConfigScript.FOOD_PATH_BUDGET, context)
+	# Same as automatic rescue: known unsafe/nonwalkable standing cells do
+	# not consume the existing limited path probes.
+	var blocked: Dictionary = {}
+	for offset: Vector2i in APPROACH_ORDER:
+		var approach := tile + offset
+		var stand := restricted.check(approach)
+		if not bool(stand.get("available", false)) or not bool(stand.get("walkable", false)):
+			blocked[approach] = true
+	if blocked.size() == APPROACH_ORDER.size():
+		return {}
+	var plan := _plan_adjacent(here, tile, budget, FoodConfigScript.FOOD_PATH_BUDGET, context, blocked)
 	if not bool(plan.get("ok", false)):
 		return {}
 	var offer := {"actor_id": id, "tile": tile, "species": species}
