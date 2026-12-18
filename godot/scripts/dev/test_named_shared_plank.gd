@@ -215,7 +215,7 @@ func run() -> void:
 		and int(colony.call("production_remaining", workshop)) == 4
 		and int(colony.call("storage_total", storage, Items.ID_WOOD_LOG)) == 0
 		and str(scheduler.call("owner_of", claim)).is_empty(),
-		"real menu starts an unclaimed shared four-meal bill while paused"):
+		"real menu starts an unclaimed shared four-plank bill while paused"):
 		finish()
 		return
 	rows = await open_site(workshop_tile)
@@ -269,7 +269,7 @@ func run() -> void:
 	var assignments: Dictionary = game.get("_auto_assignments")
 	var trip: Dictionary = assignments.get(chosen_id, {})
 	if not ck(str(scheduler.call("owner_of", claim)) == chosen_id and chosen.get("work_kind") == "produce_fetch"
-		and trip.get("storage") == storage and not bool(trip.get("selected_meal", false))
+		and trip.get("storage") == storage and trip.get("key") == claim
 		and not bool(other.get("has_work_target"))
 		and int(colony.call("production_remaining", workshop)) == 4
 		and int(colony.call("storage_total", storage, Items.ID_WOOD_LOG)) == 4,
