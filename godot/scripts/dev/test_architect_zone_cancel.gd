@@ -99,7 +99,8 @@ func wait_button(name: String) -> Button:
 
 
 func reveal_wall_row() -> bool:
-	var scroll := hud.find_child("Scroll", true, false) as ScrollContainer
+	var panel := hud.find_child("ArchitectPanel", true, false)
+	var scroll := panel.get_node_or_null("Menu/Scroll") as ScrollContainer if panel != null else null
 	if scroll == null or not scroll.is_visible_in_tree():
 		return false
 	for step in range(14):
@@ -112,7 +113,7 @@ func reveal_wall_row() -> bool:
 		if clip.grow(-4.0).has_point(center):
 			return true
 		var at := clip.get_center()
-		var direction := MOUSE_BUTTON_WHEEL_DOWN if center.y >= clip.get_end().y - 4.0 else MOUSE_BUTTON_WHEEL_UP
+		var direction := MOUSE_BUTTON_WHEEL_DOWN if center.y >= clip.end.y - 4.0 else MOUSE_BUTTON_WHEEL_UP
 		var previous := scroll.scroll_vertical
 		await motion(at, at)
 		for pressed: bool in [true, false]:
