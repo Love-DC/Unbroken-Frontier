@@ -2066,30 +2066,82 @@ func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, 
 	return true
 
 
+func _berry_harvest_offer(tile: Vector2i) -> Dictionary:
+	var id := selected_colonist_id()
+	if _load_failed or id.is_empty() or selected_colonist_ids().size() != 1 or _selected == null \
+			or scheduler == null or colony == null or work_settings == null:
+		return {}
+	var info := _forage_info(tile)
+	if not bool(info.get("mature", false)) or float(info.get("biomass", 0.0)) < 1.0 \
+			or bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", id)) \
+			or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
+			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] \
+			or work_settings.job_priority(id, WorkSettings.JOB_FORAGING) <= 0:
+		return {}
+	var key := _berry_key(tile)
+	if not str(scheduler.call("owner_of", key)).is_empty():
+		return {}
+	var plan := _plan_adjacent(_selected.call("world_tile"), tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	return {"actor_id": id, "key": key, "plan": plan} if bool(plan.get("ok", false)) else {}
+
+
+func _execute_priority_berry_harvest() -> Dictionary:
+	var snapshot := _context_target
+	_context_target = {}
+	var id := str(snapshot.get("offered_berry_harvest_actor", ""))
+	var tile: Vector2i = snapshot.get("tile", Vector2i.ZERO)
+	var offer := _berry_harvest_offer(tile)
+	if id.is_empty() or id != selected_colonist_id() or id != str(offer.get("actor_id", "")):
+		return {"ok": false, "error": tr("Berry harvest is no longer available")}
+	var actor: Object = _selected
+	var plan: Dictionary = offer.plan
+	var goal: Vector2i = plan.goal
+	if not bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
+			goal, "forage", tile, "", "", MOVE_PATH_BUDGET, "manual")):
+		return {"ok": false, "error": tr("There is no route to that target")}
+	_detach_auto(actor, "manual berry harvest")
+	# The synchronous offer above rejected all existing owners, so this may not
+	# use _claim_manual's ordinary preemption of another worker.
+	if not _claim_manual(id, str(offer.key)):
+		actor.call("stop")
+		return {"ok": false, "error": tr("Berry harvest is no longer available")}
+	_clear_walk_waypoints(id, false)
+	return {"ok": true}
+
+
 func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var id: String = worker.stable_id
 	var emergency: bool = worker.work_kind == "emergency_forage"
+	var manual: bool = not emergency and str(worker.work_source) == "manual"
 	var interrupted_rest := emergency and bool(_auto_assignments.get(id, {}).get("resume_rest", false))
 	var rest_bed := str(_auto_assignments.get(id, {}).get("rest_bed", ""))
 	var here: Vector2i = worker.world_tile()
 	var key := _berry_key(tile)
 	fog.refresh_visible()
-	var info := _forage_info(tile, not emergency and work_settings.berry_marks.has(tile))
+	var info := _forage_info(tile, not emergency and not manual and work_settings.berry_marks.has(tile))
 	var permitted: bool = (safe_forage_cell(here, here) and safe_forage_cell(tile, here)
-		and colony.should_seek_food(id)) if emergency else ((work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile))
+		and colony.should_seek_food(id)) if emergency else ((manual or work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile))
 		and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0 and info.get("mature", false))
-	if not permitted or not _is_adjacent_to(here, tile) or _auto_key_of(worker) != key \
+	var reservation := str(_manual_claims.get(id, "")) if manual else _auto_key_of(worker)
+	if not permitted or not _is_adjacent_to(here, tile) or reservation != key \
 			or scheduler.owner_of(key) != id or info.get("biomass", 0.0) < 1.0:
 		_fail_work_target(worker, "berry target is invalid", false)
+		if manual:
+			_release_manual(id)
 		return
 	# Preserve fractional growth. Emergency pickers take one real serving.
 	var amount := 1.0 if emergency else floorf(info.biomass)
 	var result := harvest_plant(tile, amount)
 	if not result.get("items_committed", false):
 		_fail_work_target(worker, "berry harvest failed", false)
+		if manual:
+			_release_manual(id)
 		return
 	fog.refresh_visible()
 	worker.cancel_work()
+	if manual:
+		_release_manual(id)
+		return
 	_release_auto(worker)
 	if emergency:
 		# Still adjacent. Reserve the actual pile for the ordinary eating cycle,
@@ -6238,6 +6290,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 		var berry := _forage_info(tile)
 		if not berry.is_empty():
+			var harvest := _berry_harvest_offer(tile)
+			if not harvest.is_empty():
+				actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
+					"actor_id": harvest.actor_id})
 			if work_settings.berry_marks.has(tile):
 				notes.append(tr("Already marked for harvest"))
 			elif bool(berry.get("mature", false)):
@@ -6265,6 +6321,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		if str(action.get("id", "")) == "rest_at_bed":
 			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) == "priority_berry_harvest":
+			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "chop_tree":
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "research":
@@ -6346,6 +6404,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "priority_berry_harvest":
+		return _execute_priority_berry_harvest()
 	if action_id == "priority_wood_haul":
 		var order: Dictionary = _context_target.get("offered_priority_wood_haul", {})
 		_context_target = {}
@@ -7158,7 +7218,10 @@ func place_blueprint_at(tile: Vector2i) -> Dictionary:
 	if not bool(architect.call("placing")):
 		return {"ok": false, "id": "", "error": "no building selected"}
 	architect.call("set_origin", tile)
-	return architect.call("commit")
+	var placed: Dictionary = architect.call("commit")
+	if bool(placed.get("ok", false)):
+		_record_player_action("blueprint")
+	return placed
 
 
 func place_blueprint_at_cursor() -> Dictionary:
