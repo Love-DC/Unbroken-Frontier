@@ -300,6 +300,7 @@ var _manual_blueprint_deliveries: Dictionary = {}
 var _named_blueprint_log_ticket: int = 0
 var _manual_pantry_deposits: Dictionary = {}
 var _manual_priority_wood_hauls: Dictionary = {}
+var _priority_wood_haul_ticket := 0
 var _manual_meal_pickups: Dictionary = {}
 var _wood_batch_enabled := false
 ## colonist stable id -> readable reason for the HUD ("no reachable candidate",
@@ -6922,6 +6923,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var cancel_chop := _cancel_chop_offer(str(target.get("id", "")))
 		if not cancel_chop.is_empty():
 			actions.append({"id": "cancel_chop", "label": "Cancel this chop order", "order": cancel_chop})
+		var cancel_priority_haul := _cancel_priority_wood_haul_offer(resident)
+		if not cancel_priority_haul.is_empty():
+			actions.append({"id": "cancel_priority_wood_haul", "label": tr("Cancel this priority wood haul"),
+				"order": cancel_priority_haul})
 		var cancel_mine := _cancel_mine_offer(resident)
 		if not cancel_mine.is_empty():
 			actions.append({"id": "cancel_mine", "label": tr("Cancel this mining order"), "order": cancel_mine})
@@ -7407,6 +7412,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_mark_existing_berry_farm"] = true
 		elif str(action.get("id", "")) == "remove_empty_farm_square":
 			_context_target["offered_remove_empty_farm_square"] = true
+		elif str(action.get("id", "")) == "cancel_priority_wood_haul":
+			_context_target["offered_cancel_priority_wood_haul"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_mine":
 			_context_target["offered_cancel_mine"] = action.get("order", {})
 		elif str(action.get("id", "")) == "single_timber_priority":
@@ -7604,6 +7611,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_selected_walk_stop()
 	if action_id == "cancel_chosen_bed":
 		return _execute_cancel_chosen_bed()
+	if action_id == "cancel_priority_wood_haul":
+		return _execute_cancel_priority_wood_haul()
 	if action_id == "cancel_mine":
 		return _execute_cancel_mine()
 	if action_id == "cancel_chop":
@@ -10826,12 +10835,48 @@ func _command_priority_wood_haul(order: Dictionary) -> Dictionary:
 	if not _claim_manual(id, "pickup:%d,%d" % [tile.x, tile.y]):
 		_selected.call("stop")
 		return refused
-	_manual_priority_wood_hauls[id] = {"source": tile, "storage": live.storage, "count": live.count}
+	_priority_wood_haul_ticket += 1
+	_manual_priority_wood_hauls[id] = {"source": tile, "storage": live.storage, "count": live.count,
+		"ticket": _priority_wood_haul_ticket}
 	if live.has("stockpile_destination"):
 		_manual_priority_wood_hauls[id]["stockpile_destination"] = live.stockpile_destination
 	_clear_walk_waypoints(id, false)
 	_record_player_action("haul")
 	return {"ok": true}
+
+
+## This option belongs to one selected resident and their exact priority trip.
+## Cargo already picked up stays with the resident, as in other stop paths.
+func _cancel_priority_wood_haul_offer(resident: String) -> Dictionary:
+	if resident.is_empty() or selected_colonist_ids() != [resident] or _selected == null \
+			or colony == null or scheduler == null or _combat_orders.has(resident) \
+			or not bool(colony.call("is_alive", resident)) or bool(_selected.get("incapacitated")):
+		return {}
+	var actor: Object = _selected
+	if not bool(actor.get("has_work_target")) or str(actor.get("work_source")) != "manual" \
+			or str(actor.get("work_kind")) not in ["pickup", "haul"]:
+		return {}
+	var order: Dictionary = _manual_priority_wood_hauls.get(resident, {})
+	var source: Variant = order.get("source")
+	var ticket := int(order.get("ticket", 0))
+	if ticket <= 0 or not (source is Vector2i):
+		return {}
+	var key := "pickup:%d,%d" % [source.x, source.y]
+	if str(_manual_claims.get(resident, "")) != key or str(scheduler.call("owner_of", key)) != resident:
+		return {}
+	return {"actor": resident, "key": key, "ticket": ticket}
+
+
+func _execute_cancel_priority_wood_haul() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_cancel_priority_wood_haul", {})
+	var resident := str(_context_target.get("id", ""))
+	_context_target = {}
+	if expected.is_empty() or expected != _cancel_priority_wood_haul_offer(resident):
+		var error := tr("Priority haul changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	_stop_priority_wood_haul(_selected)
+	return {"ok": true, "error": ""}
 
 
 func _stop_priority_wood_haul(actor: Object) -> void:
