@@ -8,6 +8,7 @@ var active := false
 var erase := false
 var farming := false
 var stockpiling := false
+var timber := false
 var dragging := false
 var origin: Vector2i
 var cursor: Vector2i
@@ -18,12 +19,16 @@ func _ready() -> void:
 	set_process(false)
 
 
-func begin(removing: bool, farm: bool = false, stockpile: bool = false) -> void:
+func begin(removing: bool, farm: bool = false, stockpile: bool = false, trees: bool = false) -> void:
 	cancel()
 	active = true
 	erase = removing
 	farming = farm
 	stockpiling = stockpile
+	timber = trees
+	if timber:
+		get_parent().show_toast(tr("Drag to clear timber priorities") if erase else tr("Drag over mature trees to prioritize timber"), 5.0)
+		return
 	if stockpiling:
 		get_parent().show_toast(tr("Drag to clear stockpile. Right click to cancel.") if erase
 			else tr("Drag to mark stockpile. Right click to cancel."), 5.0)
@@ -78,6 +83,11 @@ func handle_event(event: InputEvent) -> bool:
 		set_process(true)
 		queue_redraw()
 	elif dragging:
+		if timber:
+			var changed: int = get_parent().mark_timber_rect(origin, cursor, erase)
+			get_parent().show_toast(tr("Timber marks changed: %d") % changed)
+			cancel()
+			return true
 		if stockpiling:
 			var changed: int = get_parent().mark_stockpile_rect(origin, cursor, erase)
 			if changed > 0:
@@ -126,6 +136,11 @@ func _draw() -> void:
 				continue
 			draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.19))
 			draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.70), false, 1.0)
+	if fog != null and not settings.timber_marks.is_empty():
+		for key in fog.state.visible_keys():
+			var tile := Tiles.tile_from_key(key)
+			if settings.timber_marks.has(tile):
+				draw_rect(Rect2(Vector2(tile) * size, Vector2(size, size)).grow(-1.0), Color("f6b35d"), false, 1.5)
 	for tile in settings.farm_marks:
 		var rect := Rect2(Vector2(tile) * size, Vector2(size, size))
 		draw_rect(rect.grow(-1.0), Color(0.35, 0.80, 0.52, 0.13))
@@ -137,6 +152,6 @@ func _draw() -> void:
 	if dragging:
 		var rect := Rect2(Vector2(origin.min(cursor)) * size,
 			Vector2((cursor - origin).abs() + Vector2i.ONE) * size)
-		var tint := Color("ffb684") if erase else (Color("63b4ff") if stockpiling else (Color("58d58a") if farming else Color("b5f58b")))
+		var tint := Color("ffb684") if erase else (Color("63b4ff") if stockpiling else (Color("58d58a") if farming else (Color("f6b35d") if timber else Color("b5f58b"))))
 		draw_rect(rect, Color(tint, 0.18))
 		draw_rect(rect, tint, false, 1.5)

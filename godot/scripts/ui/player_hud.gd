@@ -1283,6 +1283,11 @@ func _refresh_architect_choices() -> void:
 				tr("Clear stockpile zone") if erase else tr("Stockpile zone"), Vector2(0, 30))
 			button.pressed.connect(func(): _controller.call("begin_stockpile_order", erase))
 			_architect_choices.add_child(button)
+		for erase in [false, true]:
+			var button := _management_button("ClearTimberPriority" if erase else "MarkTimberPriority",
+				tr("Clear timber priority") if erase else tr("Prioritize timber"), Vector2(0, 30))
+			button.pressed.connect(func(): _controller.call("begin_timber_order", erase))
+			_architect_choices.add_child(button)
 		var instructions := Label.new()
 		instructions.text = tr("Colonists with Hauling enabled bring logs and berries to marked ground.")
 		instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

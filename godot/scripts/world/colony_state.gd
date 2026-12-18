@@ -947,6 +947,10 @@ func introduce_monster(row: Dictionary) -> bool:
 	return true
 
 
+func has_living_monsters() -> bool:
+	return _threats.has_living()
+
+
 func living_monsters() -> Array:
 	return _threats.living()
 

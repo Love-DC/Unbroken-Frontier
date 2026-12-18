@@ -18,6 +18,7 @@ const DEATH_RADIUS: int = 2
 const TICK_SECONDS: float = 1.0
 
 var _monsters: Dictionary = {}
+var _living_count: int = 0
 var _damage: Dictionary = {}
 
 static func region_of(tile: Vector2i) -> Vector2i:
@@ -56,7 +57,12 @@ func introduce(row: Dictionary) -> bool:
 	if id.is_empty() or _monsters.has(id):
 		return false
 	_monsters[id] = row.duplicate(true)
+	if int(row.get("hp", 0)) > 0:
+		_living_count += 1
 	return true
+
+func has_living() -> bool:
+	return _living_count > 0
 
 func living() -> Array:
 	var ids: Array = _monsters.keys()
@@ -90,6 +96,8 @@ func hit(id: String, amount: int, corrupt: Callable) -> Dictionary:
 		if not corrupt.is_valid() or not bool(corrupt.call(Vector2i(int(row["x"]), int(row["y"])), DEATH_RADIUS)):
 			return {}
 	row["hp"] = after
+	if after == 0:
+		_living_count -= 1
 	return {"damage": before - after, "dead": after == 0}
 
 static func structure_max(type_id: String) -> int:
@@ -118,6 +126,7 @@ func deserialize(payload: Variant, buildings: Dictionary) -> bool:
 	if not (payload is Dictionary) or not (payload.get("monsters") is Array) or not (payload.get("damage") is Dictionary):
 		return false
 	var decoded: Dictionary = {}
+	var decoded_living: int = 0
 	for raw in payload["monsters"]:
 		if not (raw is Dictionary):
 			return false
@@ -130,6 +139,8 @@ func deserialize(payload: Variant, buildings: Dictionary) -> bool:
 		if row.get("id") != id or decoded.has(id) or not _whole(row.get("hp"), 0, MONSTER_HP):
 			return false
 		decoded[id] = row.duplicate(true)
+		if int(row["hp"]) > 0:
+			decoded_living += 1
 	var damage: Dictionary = {}
 	for id in payload["damage"]:
 		if not buildings.has(id):
@@ -140,6 +151,7 @@ func deserialize(payload: Variant, buildings: Dictionary) -> bool:
 			return false
 		damage[id] = int(hp)
 	_monsters = decoded
+	_living_count = decoded_living
 	_damage = damage
 	return true
 
