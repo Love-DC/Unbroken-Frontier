@@ -1045,6 +1045,18 @@ func _input(event: InputEvent) -> void:
 		# Joypad, actions and any other event type are not menu commands.
 		get_viewport().set_input_as_handled()
 		return
+	# Architect-launched zone tools temporarily hide the build panel. An
+	# explicit cancel goes one level back, before the template pause menu or
+	# the world can interpret the same gesture.
+	if not (_guide_open or _help_open or _roster_open or _renaming or world_map_open() or get_tree().paused) \
+			and _controller != null and _controller.has_method("consume_architect_zone_cancel"):
+		var zone_cancel: bool = (event is InputEventKey and event.pressed and not event.echo \
+				and event.keycode == KEY_ESCAPE) or (event is InputEventMouseButton and event.pressed \
+				and event.button_index == MOUSE_BUTTON_RIGHT)
+		if zone_cancel and bool(_controller.call("consume_architect_zone_cancel")):
+			refresh_now()
+			get_viewport().set_input_as_handled()
+			return
 	# The building-placement controller owns the first right click. Once
 	# it has returned to the Architect menu, right click backs out like Esc
 	# before the GUI or world can interpret this same press as another action.

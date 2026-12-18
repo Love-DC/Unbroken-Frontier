@@ -1882,15 +1882,31 @@ func begin_farm_order(erase: bool) -> void:
 
 
 func begin_stockpile_order(erase: bool) -> void:
-	if architect != null:
-		architect.call("close")
-	_berry_overlay.begin(erase, false, true)
+	_begin_architect_zone_tool(erase, false)
 
 
 func begin_timber_order(erase: bool) -> void:
+	_begin_architect_zone_tool(erase, true)
+
+
+func _begin_architect_zone_tool(erase: bool, timber: bool) -> void:
+	var return_to_menu: bool = architect != null and bool(architect.call("menu_open")) \
+		and str(architect.call("category")) == "zones"
 	if architect != null:
 		architect.call("close")
-	_berry_overlay.begin(erase, false, false, true)
+	_berry_overlay.begin(erase, false, not timber, timber)
+	_berry_overlay.returns_to_architect = return_to_menu
+
+
+## User cancel, not a successful designation or a tool launched from the world.
+## The HUD consumes the original gesture before the pause controller or map.
+func consume_architect_zone_cancel() -> bool:
+	if architect == null or not _berry_overlay.active or not _berry_overlay.returns_to_architect:
+		return false
+	_berry_overlay.cancel()
+	architect.call("open_menu")
+	show_toast("", 0.0)
+	return true
 
 
 ## A timber mark changes only ordinary candidate preference, not reservations.
