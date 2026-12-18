@@ -3588,6 +3588,7 @@ func _site_sources(site_tile: Vector2i, item: String) -> Array:
 ## the storage ledger's physical acceptance and retrieval capabilities.
 func _automatic_storage_allows(storage: String, item: String) -> bool:
 	return bool(colony.call("wood_intake_allows", storage, item)) \
+		and not (FoodConfigScript.restore_for(item) > 0.0 and bool(colony.call("pantry_intake_paused", storage))) \
 		and (item == FoodConfigScript.MEAL_ITEM_ID or not bool(colony.call("pantry_meals_only", storage)))
 
 
@@ -7010,12 +7011,19 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_storage_building", building_id)):
 			if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN and is_building_complete(building_id):
-				var meals_only := bool(colony.call("pantry_meals_only", building_id))
-				actions.append({"id": "pantry_mixed" if meals_only else "pantry_meals_only",
-					"label": tr("Allow automatic berries and meals") if meals_only else tr("Only haul cooked meals here"),
+				var paused := bool(colony.call("pantry_intake_paused", building_id))
+				actions.append({"id": "pantry_resume_intake" if paused else "pantry_pause_intake",
+					"label": tr("Resume food intake here") if paused else tr("Pause food intake here"),
 					"building_id": building_id})
-				if meals_only:
-					notes.append(tr("Mixed pantry needed to auto-store berries. Existing food can still be used."))
+				if paused:
+					notes.append(tr("Food intake paused. Existing food can still be taken."))
+				else:
+					var meals_only := bool(colony.call("pantry_meals_only", building_id))
+					actions.append({"id": "pantry_mixed" if meals_only else "pantry_meals_only",
+						"label": tr("Allow automatic berries and meals") if meals_only else tr("Only haul cooked meals here"),
+						"building_id": building_id})
+					if meals_only:
+						notes.append(tr("Mixed pantry needed to auto-store berries. Existing food can still be used."))
 			if _is_builtin_wood_storage(building) and is_building_complete(building_id) and _building_visible(building):
 				var intake := str(colony.call("wood_intake_mode", building_id))
 				var labels := {"both": "Accept logs and planks", "logs": "Accept only logs", "planks": "Accept only planks"}
@@ -7828,6 +7836,15 @@ func execute_context_action(action_id: String) -> Dictionary:
 				ok = bool(colony.call("set_wood_intake_mode", id, str(chosen.get("intake", ""))))
 			if not ok:
 				error = "Storage options changed. Open the menu again."
+		"pantry_resume_intake", "pantry_pause_intake":
+			var id := str(chosen.get("building_id", ""))
+			var pause := action_id == "pantry_pause_intake"
+			if id == str(_context_target.get("offered_pantry", "")) and colony != null \
+					and _building_visible(colony.call("get_building", id) as Dictionary) \
+					and bool(colony.call("pantry_intake_paused", id)) != pause:
+				ok = bool(colony.call("set_pantry_intake_paused", id, pause))
+			if not ok:
+				error = tr("Storage options changed. Open the menu again.")
 		"pantry_mixed", "pantry_meals_only":
 			var id := str(chosen.get("building_id", ""))
 			if id == str(_context_target.get("offered_pantry", "")) and colony != null \
@@ -10530,7 +10547,8 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = f
 	var record: Dictionary = colony.call("get_building", building_id)
 	var correct_store := _is_builtin_wood_storage(record) if wood \
 		else str(record.get("type", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN
-	if not correct_store or not is_building_complete(building_id) or not _building_visible(record):
+	if not correct_store or not is_building_complete(building_id) or not _building_visible(record) \
+			or (not wood and bool(colony.call("pantry_intake_paused", building_id))):
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", actor_id)
 	var item := str(cargo.get("item_type_id", ""))
