@@ -2067,12 +2067,21 @@ func _farm_candidates(ids: Array) -> Array:
 			if out.size() >= 8:
 				break
 			continue
-		# One fetch offer per pass: use the actual food ledger or a visible pile.
+		# One plot claim, with a second visible pantry only after path refusal.
+		var stock_offer: Dictionary = {}
 		for storage_v in _storages_holding(FoodConfigScript.FOOD_ITEM_ID):
 			var storage: String = str(storage_v)
 			if tile_state(colony.call("building_origin", storage)) != ExplorationScript.VISIBLE:
 				continue
-			return [{"key": _sow_key(tile), "job": WorkSettings.JOB_FORAGING, "work_kind": "sow_fetch", "tile": colony.call("building_interact_tile", storage), "building": storage, "needs_empty_cargo": true}]
+			var source := {"tile": colony.call("building_interact_tile", storage), "building": storage}
+			if stock_offer.is_empty():
+				stock_offer = {"key": _sow_key(tile), "job": WorkSettings.JOB_FORAGING, "work_kind": "sow_fetch", "needs_empty_cargo": true}
+				stock_offer.merge(source)
+			else:
+				stock_offer["alternate_seed_source"] = source
+				break
+		if not stock_offer.is_empty():
+			return [stock_offer]
 		var stacks: Array = _streamer.call("active_ground_stacks", 16, Callable(self, "_accept_seed_stack"))
 		if not stacks.is_empty():
 			return [{"key": _sow_key(tile), "job": WorkSettings.JOB_FORAGING, "work_kind": "sow_fetch", "tile": stacks[0]["tile"], "needs_empty_cargo": true}]
@@ -3241,6 +3250,16 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 				plan = alternate_plan
 	elif work_kind == "sow_fetch" and str(candidate.get("building", "")) != "":
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
+		var alternate_seed: Dictionary = candidate.get("alternate_seed_source", {})
+		var status := str(plan.get("reason", "")).get_slice(":", 0)
+		if not plan.get("ok", false) and not alternate_seed.is_empty() \
+				and status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]:
+			var alternate_plan := _plan_direct(from_tile, alternate_seed.tile, WORK_PATH_BUDGET, ctx)
+			if alternate_plan.get("ok", false):
+				plan = alternate_plan
+				selected_fetch = alternate_seed
+			elif alternate_plan.get("reason") == BUDGET_EXHAUSTED_REASON:
+				plan = alternate_plan
 	elif candidate.has("ground_pickup"):
 		# This walkability graph has symmetric edges and costs. Searching
 		# out of the pickup cell detects an actual sealed source without
