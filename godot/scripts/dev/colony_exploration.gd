@@ -10727,8 +10727,8 @@ func _execute_fetch_seed_and_sow() -> Dictionary:
 	return {"ok": false, "error": tr("Planting order changed. Open the menu again.")}
 
 
-func _stop_manual_farm_seed_fetch(actor: Node, id: String) -> void:
-	_fail_work_target(actor, "Seed order unavailable", false)
+func _stop_manual_farm_seed_fetch(actor: Node, id: String, reason := "Seed order unavailable") -> void:
+	_fail_work_target(actor, reason, false)
 	_release_manual(id)
 
 
@@ -10767,10 +10767,14 @@ func _apply_manual_farm_seed_fetch(actor: Node, tile: Vector2i) -> void:
 			_stop_manual_farm_seed_fetch(actor, id)
 			return
 	else:
+		if tile_state(tile) != ExplorationScript.VISIBLE or _named_ground_seed_owner(tile) != id:
+			_stop_manual_farm_seed_fetch(actor, id)
+			return
 		var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, item)
-		if tile_state(tile) != ExplorationScript.VISIBLE or _named_ground_seed_owner(tile) != id \
-				or captured.get("stacks", []) != trip.ground_stacks \
-				or not bool(pickup_from_tile(id, tile, 1, item).get("ok", false)):
+		if captured.get("stacks", []) != trip.ground_stacks:
+			_stop_manual_farm_seed_fetch(actor, id, "named_seed_source_changed")
+			return
+		if not bool(pickup_from_tile(id, tile, 1, item).get("ok", false)):
 			_stop_manual_farm_seed_fetch(actor, id)
 			return
 		scheduler.call("release", source_key, id)

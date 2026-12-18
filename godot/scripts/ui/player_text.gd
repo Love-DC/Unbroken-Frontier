@@ -356,6 +356,8 @@ static func reason_label(reason: String) -> String:
 		return _t("no reachable known food")
 	if text == "looking for food":
 		return _t("Looking for food")
+	if text == "named_seed_source_changed":
+		return _t("The seed pile changed. Reopen the farm menu to try again.")
 	if text.contains("berry stack is empty") or text.contains("berry target is invalid") \
 			or text.contains("berry stack out of sight") or text.contains("not close enough to berries"):
 		return _t("berry target was lost")
