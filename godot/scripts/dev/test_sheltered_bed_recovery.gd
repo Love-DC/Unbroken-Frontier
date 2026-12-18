@@ -141,8 +141,10 @@ func verify() -> bool:
 		"a sleeper not on the actual bed origin receives only ordinary ground recovery")
 
 func run() -> void:
+	var isolated := Guard.exact_native_window("uf-bedroom-recovery") if OS.get_name() == "Windows" \
+		else Guard.exact_home("uf-bedroom-recovery.") != ""
 	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-bedroom-recovery"]) \
-			or Guard.exact_home("uf-bedroom-recovery.") == "" \
+			or not isolated \
 			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
