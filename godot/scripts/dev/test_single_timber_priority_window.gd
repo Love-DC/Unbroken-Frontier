@@ -8,6 +8,9 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var menu_ok := false
+var world_ok := false
+var eligible := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -57,6 +60,7 @@ func check(ok: bool, label: String) -> bool:
 	return ok
 
 func finish() -> void:
+	print("UF_SINGLE_TIMBER_SETUP menu=%d world=%d eligible=%d" % [int(menu_ok), int(world_ok), int(eligible)])
 	print("UF_SINGLE_TIMBER_MARK passed=%d total=%d" % [passed, total])
 	quit(0 if total == 4 and passed == total else 1)
 
@@ -106,6 +110,62 @@ func action(payload: Dictionary) -> Dictionary:
 			return row
 	return {}
 
+func natural_visible_timber(actor: Node2D) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	for scout_turn in 5:
+		var nearest := Vector2i(32767, 32767)
+		var nearest_dist := INF
+		var here: Vector2i = actor.call("world_tile")
+		for tile: Vector2i in game.call("debug_active_tree_tiles"):
+			var distance := Vector2(here).distance_to(Vector2(tile))
+			if distance < nearest_dist:
+				nearest = tile
+				nearest_dist = distance
+			if distance > 9.0 or (game.call("_single_timber_priority_offer", tile) as Dictionary).is_empty():
+				continue
+			var path: Dictionary = game.call("_plan_adjacent", here, tile, 6, 2000)
+			if not bool(path.get("ok", false)):
+				continue
+			game.call("debug_move_camera", World.tile_center_world(tile))
+			await frames(5)
+			var hit: Dictionary = game.call("world_hit_at_screen", screen(World.tile_center_world(tile)))
+			if hit.get("kind") == "tree" and hit.get("tile") == tile:
+				found.append(tile)
+				if found.size() == 2:
+					return found
+		if not found.is_empty() or nearest.x == 32767:
+			return found
+		game.call("debug_move_camera", actor.global_position)
+		await frames(3)
+		var scout := here
+		var best := nearest_dist
+		for dx in range(-5, 6):
+			for dy in range(-5, 6):
+				var cell := here + Vector2i(dx, dy)
+				var distance := Vector2(cell).distance_to(Vector2(nearest))
+				var point := screen(World.tile_center_world(cell))
+				if distance >= best or not Rect2(130, 90, 640, 405).has_point(point):
+					continue
+				var hit: Dictionary = game.call("world_hit_at_screen", point)
+				if hit.get("kind") != "tile" or not bool(hit.get("visible", false)) or not bool(hit.get("walkable", false)):
+					continue
+				if bool(game.call("_plan_direct", here, cell, 2000).get("ok", false)):
+					best = distance
+					scout = cell
+		if scout == here:
+			return found
+		game.call("select_colonist", 0)
+		await click(screen(World.tile_center_world(scout)), MOUSE_BUTTON_RIGHT)
+		game.call("set_simulation_paused", false)
+		for tick in 260:
+			if actor.call("world_tile") == scout and not bool(actor.get("has_move_target")):
+				break
+			await process_frame
+		game.call("set_simulation_paused", true)
+		await frames(8)
+	return found
+
+
 func run() -> void:
 	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-single-timber-mark"]) \
 			or not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
@@ -122,6 +182,7 @@ func run() -> void:
 	if not await menu_button("CreateColony"):
 		finish()
 		return
+	menu_ok = true
 	for frame in 250:
 		if current_scene != null and current_scene.has_method("session_slot"):
 			break
@@ -130,21 +191,19 @@ func run() -> void:
 	if game == null or not game.has_method("session_slot"):
 		finish()
 		return
+	world_ok = true
 	hud = game.get_node("HUD")
 	hud.call("dismiss_guide")
 	TranslationServer.set_locale("en")
 	game.call("set_simulation_paused", true)
 	await frames(45)
 	var actor := game.get_node("Colonists").get_child(0) as Node2D
-	var origin: Vector2i = actor.call("world_tile")
 	var settings: Object = game.call("work_settings_object")
-	var tiles: Array[Vector2i] = []
-	for y in range(-7, 8):
-		for x in range(-7, 8):
-			var p := origin + Vector2i(x, y)
-			if not (game.call("_single_timber_priority_offer", p) as Dictionary).is_empty():
-				tiles.append(p)
-	if tiles.is_empty():
+	for worker in game.call("_living_ids"):
+		game.call("set_work_priority", str(worker), "chopping", 0)
+	var tiles: Array[Vector2i] = await natural_visible_timber(actor)
+	eligible = not tiles.is_empty()
+	if not eligible:
 		finish()
 		return
 	var tile := tiles[0]
