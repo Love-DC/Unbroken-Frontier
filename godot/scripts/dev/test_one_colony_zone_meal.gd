@@ -929,14 +929,18 @@ func natural_stove(colony: Object, settings: Object, actor: Node2D, ids: Array, 
 		if berry != bad:
 			break
 	if berry == bad:
+		print("UF_BERRY_ZONE_STEP site=0 tool=0 marked=0")
 		check(false, "reachable separate berry stockpile")
 		return {}
 	await move_camera(berry, true)
 	if not await choose_tool("MarkStockpile"):
+		print("UF_BERRY_ZONE_STEP site=1 tool=0 marked=0")
 		check(false, "berry stockpile is accessible by mouse")
 		return {}
 	await drag_tile(berry)
-	if not check(settings.stockpile_tiles.has(berry), "normal drag marks accessible berry ground"):
+	var berry_marked: bool = settings.stockpile_tiles.has(berry)
+	print("UF_BERRY_ZONE_STEP site=1 tool=1 marked=%d" % int(berry_marked))
+	if not check(berry_marked, "normal drag marks accessible berry ground"):
 		return {}
 	for id in ids:
 		game.call("set_work_priority", id, "hauling", 2)
