@@ -4,6 +4,7 @@ extends SceneTree
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Work := preload("res://scripts/world/work_settings.gd")
+const ArchitectInput := preload("res://scripts/dev/architect_input.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const LOG := "wood.log"
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
@@ -256,30 +257,29 @@ func run() -> void:
 		finish()
 		return
 	witness_step = 2
-	if not await menu_button("BuildButton"):
+	# Use the same normal Architect keyboard navigation already exercised
+	# by the first-day Windows sequence; the building itself is still placed
+	# by a real mouse click on the projected world tile.
+	await press_key(KEY_B)
+	var pick := await ArchitectInput.find_row(game, Buildings.TYPE_WOOD_WALL, press_key)
+	if pick < 0:
 		finish()
 		return
-	witness_step = 3
-	if not await menu_button("Category_structure"):
-		finish()
-		return
-	witness_step = 4
-	if not await choose_wall():
+	await ArchitectInput.choose(game, pick, press_key)
+	var choosing: Dictionary = game.call("architect_status")
+	if str(choosing.get("type_id", "")) != Buildings.TYPE_WOOD_WALL or str(choosing.get("state", "")) != "placing":
 		finish()
 		return
 	witness_step = 5
 	await aim_world(World.tile_center_world(site_tile))
 	await click(screen(World.tile_center_world(site_tile)))
+	var site := str((game.call("architect_status") as Dictionary).get("last_placed_id", ""))
 	var found: Dictionary = game.call("building_at", site_tile)
-	var site := str(found.get("id", ""))
-	if site.is_empty():
+	if site.is_empty() or str(found.get("id", "")) != site or str(found.get("state", "")) != "blueprint":
 		finish()
 		return
 	witness_step = 6
-	for attempt in 3:
-		if not bool((game.call("architect_status") as Dictionary).get("active", false)):
-			break
-		await click(screen(World.tile_center_world(site_tile)), MOUSE_BUTTON_RIGHT)
+	await press_key(KEY_B)
 	game.call("set_work_priority", id, "hauling", 4)
 	# Both can haul under the normal shared profile; only A is explicitly picked.
 	game.call("debug_move_camera", actor.global_position)
@@ -340,22 +340,11 @@ func legal_site(colony: Object, source: Vector2i) -> Vector2i:
 					return tile
 	return Vector2i(32767, 32767)
 
-func choose_wall() -> bool:
-	var row := hud.find_child("Building_wood_wall", true, false) as Button
-	var scroll := hud.get("_architect_scroll") as ScrollContainer
-	if row == null or scroll == null:
-		return false
-	for i in 16:
-		var rect := scroll.get_global_rect()
-		var center := row.get_global_rect().get_center()
-		if rect.has_point(center):
-			await click(center)
-			return str((game.call("architect_status") as Dictionary).get("type_id", "")) == Buildings.TYPE_WOOD_WALL
-		var event := InputEventMouseButton.new()
-		event.position = rect.get_center()
-		event.global_position = event.position
-		event.button_index = MOUSE_BUTTON_WHEEL_DOWN if center.y >= rect.end.y else MOUSE_BUTTON_WHEEL_UP
-		event.pressed = true
+func press_key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
 		root.push_input(event, true)
 		await process_frame
-	return false
