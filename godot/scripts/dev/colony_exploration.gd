@@ -7099,6 +7099,14 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				if not floor.is_empty():
 					actions.append({"id": "demolish_floor_beneath_furniture",
 						"label": tr("Remove this floor tile (keep furniture)"), "offer": floor})
+	if kind == "tile" and work_settings != null and work_settings.farm_marks.has(tile) \
+			and _plantable_farm_tile(tile):
+		if work_settings.sowing_paused:
+			notes.append(tr("Automatic planting is paused; manual planting still works"))
+		if selected_colonist_ids() == [actor_id] and colony != null and bool(colony.call("is_alive", actor_id)):
+			var seed: Dictionary = colony.call("cargo_of", actor_id)
+			if str(seed.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID or int(seed.get("count", 0)) <= 0:
+				notes.append(tr("For manual planting this resident must carry a berry"))
 	var cancel_sow := _cancel_named_sow_offer(tile) if kind in ["tile", "item", "plant"] else {}
 	if not cancel_sow.is_empty():
 		actions.append({"id": "cancel_named_sow", "label": tr("Cancel this planting order (keep seed)"),
