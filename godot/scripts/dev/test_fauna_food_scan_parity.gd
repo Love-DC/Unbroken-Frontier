@@ -146,7 +146,7 @@ func _staged(coord: Vector2i) -> Object:
 	for i in range(Coords.CHUNK_SIZE * Coords.CHUNK_SIZE):
 		data.tiles[i] = Animals.TERRAIN_GRASS
 		data.plant_type[i] = Plants.BERRY_BUSH
-		data.plant_biomass[i] = 1.0
+		data.plant_biomass[i] = 4.0
 	data.fauna_next_update = 0.0
 	data.fauna_animals.append({"id": "test:a", "species": Animals.HERBIVORE,
 		"pos": [tile.x, tile.y], "age": 0.0, "updated": 0.0, "sex": Animals.SEX_FEMALE,
@@ -176,11 +176,17 @@ func _run() -> void:
 	var new_result := Fauna.advance(b, time, Coords.SEED, {"plant_at_at_time": new_state.at}, 2)
 	var old_shadow: Object = old_state.history.call("snapshot", coord)
 	var new_shadow: Object = new_state.history.call("snapshot", coord)
-	_check(old_result == new_result and int(new_result.slices) == 2 and int(new_result.fed) == 2
-		and JSON.stringify(a.serialize(), "", true) == JSON.stringify(b.serialize(), "", true)
-		and JSON.stringify(old_shadow.serialize(), "", true) == JSON.stringify(new_shadow.serialize(), "", true)
-		and float(old_state.history.call("clock")) == float(new_state.history.call("clock"))
-		and old_state.times == new_state.times and new_state.reads < old_state.reads,
+	var same_result: bool = old_result == new_result
+	var completed := int(new_result.slices) == 2
+	var fed_twice := int(new_result.fed) == 2
+	var same_fields := JSON.stringify(a.serialize(), "", true) == JSON.stringify(b.serialize(), "", true)
+	var same_shadow := JSON.stringify(old_shadow.serialize(), "", true) == JSON.stringify(new_shadow.serialize(), "", true)
+	var same_clock := float(old_state.history.call("clock")) == float(new_state.history.call("clock"))
+	var same_times := old_state.times == new_state.times
+	var fewer := new_state.reads < old_state.reads
+	print("UF_FAUNA_FOOD_HISTORY gates=%d%d%d%d%d%d%d%d" % [int(same_result), int(completed), int(fed_twice),
+		int(same_fields), int(same_shadow), int(same_clock), int(same_times), int(fewer)])
+	_check(same_result and completed and fed_twice and same_fields and same_shadow and same_clock and same_times and fewer,
 		"two real historical fauna slices keep outputs, state, food journal and shadow clock equivalent with fewer reads")
 	print("UF_FAUNA_FOOD_READS reference=%d candidate=%d" % [old_state.reads, new_state.reads])
 	print("UF_FAUNA_FOOD_PARITY passed=%d total=%d" % [passed, total])
