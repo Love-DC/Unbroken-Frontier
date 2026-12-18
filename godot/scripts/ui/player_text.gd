@@ -815,6 +815,9 @@ static func inspection_lines(target: Dictionary) -> String:
 					complete_label = "Bed built: auto rest, roof optional"
 				var sleeper := str(target.get("bed_sleeper", ""))
 				lines.append(_t(complete_label) if sleeper.is_empty() else _t("Resting here: %s") % sleeper)
+				if target.has("bed_preference_name"):
+					var preferred := str(target.get("bed_preference_name", ""))
+					lines.append(_t("Preferred bed: %s") % preferred if not preferred.is_empty() else _t("Preferred bed: unassigned"))
 				if target.has("bed_shelter_bonus"):
 					lines.append(_t("Sheltered bed: %d percent faster energy recovery") % int(target["bed_shelter_bonus"]))
 				elif str(target.get("type", "")) == Buildings.TYPE_WOOD_BED and bool(target.get("visible", false)):
