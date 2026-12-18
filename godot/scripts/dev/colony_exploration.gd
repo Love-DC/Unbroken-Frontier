@@ -286,6 +286,7 @@ var _auto_assignments: Dictionary = {}
 ## cannot hand the same ore tile or tech to somebody else while the player is
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
+var _manual_chop_ticket := 0
 var _manual_blueprint_deliveries: Dictionary = {}
 var _manual_pantry_deposits: Dictionary = {}
 var _manual_priority_wood_hauls: Dictionary = {}
@@ -6060,8 +6061,44 @@ func _execute_tree_chop() -> Dictionary:
 		actor.call("stop")
 		return {"ok": false, "error": "target already ordered by another colonist"}
 	_clear_walk_waypoints(id, false)
+	_manual_chop_ticket += 1
+	actor.set_meta("manual_chop_ticket", _manual_chop_ticket)
 	_record_player_action("chop")
 	return {"ok": true}
+
+
+## Only an explicit current chop for exactly the resident being inspected.
+func _cancel_chop_offer(target_id: String) -> Dictionary:
+	if target_id.is_empty() or target_id != selected_colonist_id() or selected_colonist_ids().size() != 1 \
+			or _selected == null or scheduler == null:
+		return {}
+	var actor: Object = _selected
+	if str(actor.get("work_source")) != "manual" or str(actor.get("work_kind")) != "chop" \
+			or not bool(actor.get("has_work_target")):
+		return {}
+	var tile: Vector2i = actor.get("work_tile")
+	var key := "chop:%d,%d" % [tile.x, tile.y]
+	var ticket := int(actor.get_meta("manual_chop_ticket", 0))
+	if ticket <= 0 or str(_manual_claims.get(target_id, "")) != key \
+			or str(scheduler.call("owner_of", key)) != target_id:
+		return {}
+	return {"actor": target_id, "tile": tile, "key": key, "ticket": ticket}
+
+
+func _execute_cancel_chop() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_cancel_chop", {})
+	var target_id := str(_context_target.get("id", ""))
+	_context_target = {}
+	var live := _cancel_chop_offer(target_id)
+	if expected.is_empty() or expected != live:
+		var error := tr("Chop order changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	_release_manual(target_id)
+	_selected.call("stop")
+	_note(target_id, "")
+	show_toast(tr("Priority chop canceled."))
+	return {"ok": true, "error": ""}
 
 
 ## Use the same material, route and per-site claim as automatic construction.
@@ -6133,6 +6170,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
+	if kind == "colonist":
+		var cancel_chop := _cancel_chop_offer(str(target.get("id", "")))
+		if not cancel_chop.is_empty():
+			actions.append({"id": "cancel_chop", "label": "Cancel this chop order", "order": cancel_chop})
 	if kind == "monster":
 		var id: String = str(target.get("id", ""))
 		var monster: Dictionary = colony.call("monster_record", id) if colony != null else {}
@@ -6339,6 +6380,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "cancel_chop":
+			_context_target["offered_cancel_chop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "research":
@@ -6420,6 +6463,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "cancel_chop":
+		return _execute_cancel_chop()
 	if action_id == "priority_berry_harvest":
 		return _execute_priority_berry_harvest()
 	if action_id == "priority_wood_haul":

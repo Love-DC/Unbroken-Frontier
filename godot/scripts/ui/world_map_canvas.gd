@@ -26,6 +26,7 @@ var _drag_fraction := Vector2.ZERO
 var _hover_point: Variant = null
 var _markers: Array[Vector2i] = []
 var _camera_tile := Vector2i.ZERO
+var _updating_label: Label
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -33,6 +34,15 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	clip_contents = true
 	mouse_exited.connect(func() -> void: _hover_point = null)
+	_updating_label = Label.new()
+	_updating_label.name = "MapUpdatingStatus"
+	_updating_label.text = "Updating map..."
+	_updating_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_updating_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_updating_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_updating_label)
+	_updating_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_updating_label.visible = _memory != null and _texture == null
 
 func bind_memory(memory: Object, center: Vector2i) -> void:
 	_hover_point = null
@@ -51,6 +61,8 @@ func unbind_memory() -> void:
 	_texture = null
 	_markers.clear()
 	_dragging = false
+	if is_instance_valid(_updating_label):
+		_updating_label.hide()
 	queue_redraw()
 
 
@@ -93,6 +105,8 @@ func _restart(clear_display: bool) -> void:
 	_next_pixel = 0
 	if clear_display:
 		_texture = null
+	if is_instance_valid(_updating_label):
+		_updating_label.visible = _memory != null and _texture == null
 	queue_redraw()
 
 ## Uses only observations already stored in the colony's exploration memory.
@@ -130,6 +144,8 @@ func step_render(budget: int = PIXELS_PER_FRAME) -> int:
 		_next_pixel += 1
 	if count > 0 and _next_pixel == side * side:
 		_texture = ImageTexture.create_from_image(_image)
+		if is_instance_valid(_updating_label):
+			_updating_label.hide()
 		queue_redraw()
 	return count
 
