@@ -810,6 +810,8 @@ static func inspection_lines(target: Dictionary) -> String:
 					complete_label = "Bed built: auto rest, roof optional"
 				var sleeper := str(target.get("bed_sleeper", ""))
 				lines.append(_t(complete_label) if sleeper.is_empty() else _t("Resting here: %s") % sleeper)
+				if target.has("bed_shelter_bonus"):
+					lines.append(_t("Sheltered bed: %d percent faster energy recovery") % int(target["bed_shelter_bonus"]))
 				if str(target.get("type", "")) == Buildings.TYPE_DEEP_DRILLER:
 					var next_ore := str(target.get("drill_target_item", ""))
 					if bool(target.get("drill_out_of_ore", false)):
