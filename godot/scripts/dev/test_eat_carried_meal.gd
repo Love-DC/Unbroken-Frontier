@@ -162,16 +162,27 @@ func run() -> void:
 	if not ck(bool(added.get("ok", false)) and await choose_actor(actor, id), "controlled cargo on the pointer-selected resident only"):
 		finish()
 		return
-	var choices: Array = await open_resident(actor)
-	if not ck(row_index(choices, "eat_carried_meal") < 0
+	var at: Vector2 = root.get_canvas_transform() * actor.global_position
+	var full_hit: Dictionary = game.call("world_hit_at_screen", at)
+	var full_payload: Dictionary = game.call("context_actions_for_target", full_hit)
+	if not ck(full_hit.get("kind") == "colonist" and full_hit.get("id") == id
+		and row_index(full_payload.get("actions", []), "eat_carried_meal") < 0
 		and held_meal_count(colony, id) == 1,
-		"full resident cannot eat the held meal"):
+		"exact full resident has no carried meal offer"):
 		finish()
 		return
-	await key(KEY_ESCAPE)
 	game.call("debug_set_food", id, 75.0)
-	choices = await open_resident(actor)
+	var offer: Dictionary = game.call("_carried_meal_offer", id)
+	var selection: Array = game.call("selected_colonist_ids")
+	var idle: bool = not bool(actor.get("has_move_target")) and not bool(actor.get("has_work_target")) \
+		and not (game.get("_auto_assignments") as Dictionary).has(id) \
+		and not (game.get("_manual_claims") as Dictionary).has(id)
+	var clear_path: bool = game.call("tile_state", actor.call("world_tile")) == World.VISIBLE
+	var choices: Array = await open_resident(actor)
 	var row: int = row_index(choices, "eat_carried_meal")
+	print("UF_CARRIED_MEAL_OFFER selected=%d idle=%d visible=%d eligible=%d menu=%d" %
+		[int(selection.size() == 1 and str(selection[0]) == id), int(idle), int(clear_path),
+			int(not offer.is_empty()), int(row >= 0)])
 	if not ck(row >= 0 and not bool(colony.call("should_seek_food", id)),
 		"pointer menu offers eating before automatic hunger"):
 		finish()
