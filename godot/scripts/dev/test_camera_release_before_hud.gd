@@ -6,6 +6,7 @@ var game: Node
 var total := 0
 var passed := 0
 var hud_middle_release := 0
+var hud_middle_capture := 0
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -82,8 +83,11 @@ func _dragging() -> bool:
 
 
 func _consume_middle(event: InputEvent, control: Control) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE and not event.pressed:
-		hud_middle_release += 1
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
+		if event.pressed:
+			hud_middle_capture += 1
+		else:
+			hud_middle_release += 1
 		control.accept_event()
 
 
@@ -156,8 +160,13 @@ func run() -> void:
 	var release := catcher.get_global_rect().get_center()
 	await motion(release, move, false, true)
 	moved = _camera()
+	# Godot dispatches a GUI mouse-up to an owner of the mouse-down. Transfer
+	# capture within the fixture while the already-armed world latch persists;
+	# the GUI must consume both events and not itself end the world gesture.
+	await button(release, MOUSE_BUTTON_MIDDLE, true)
+	var captured := hud_middle_capture == 1 and _dragging()
 	await button(release, MOUSE_BUTTON_MIDDLE, false)
-	_gate(hud_middle_release == 1 and not _dragging() and moved.is_equal_approx(_camera()))
+	_gate(captured and hud_middle_release == 1 and not _dragging() and moved.is_equal_approx(_camera()))
 	await motion(start + Vector2(35, 1), start)
 	_gate(moved.is_equal_approx(_camera()) and not _dragging())
 
