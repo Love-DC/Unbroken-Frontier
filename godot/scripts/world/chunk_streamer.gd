@@ -1293,6 +1293,18 @@ func _persist_ecology_chunk(data: Object) -> void:
 		_disk_provider.call("save_modified_chunk", data)
 
 
+var _simulation_key_order: Array = []
+
+## Membership rather than count alone: unload/apply can swap a key without
+## changing the active count. A new array also leaves in-flight readers alone.
+func _stable_simulation_keys() -> Array:
+	if _simulation_key_order.size() != _active.size() or not _active.has_all(_simulation_key_order):
+		var next: Array = _active.keys()
+		next.sort()
+		_simulation_key_order = next
+	return _simulation_key_order
+
+
 ## Advance the ecology of at most ECOLOGY_CHUNKS_PER_TICK active chunks to
 ## `world_time`. Only active chunks are simulated: growth is closed-form, so a
 ## chunk that was unloaded and comes back catches up from its own stored
@@ -1325,8 +1337,7 @@ func update_ecology(world_time: float) -> Dictionary:
 	if _active.is_empty() or not is_finite(world_time):
 		_ecology_last_stats = stats
 		return stats
-	var keys: Array = _active.keys()
-	keys.sort()
+	var keys: Array = _stable_simulation_keys()
 	var processed: int = 0
 	var scanned: int = 0
 	var history_budget: int = MAX_HISTORY_VIEW_SLICES_PER_TICK
@@ -2211,8 +2222,7 @@ func update_fauna(world_time: float) -> Dictionary:
 	if _active.is_empty() or not is_finite(world_time):
 		_fauna_last_stats = stats
 		return stats
-	var keys: Array = _active.keys()
-	keys.sort()
+	var keys: Array = _stable_simulation_keys()
 	var processed: int = 0
 	var scanned: int = 0
 	while processed < FAUNA_CHUNKS_PER_TICK and scanned < keys.size():
