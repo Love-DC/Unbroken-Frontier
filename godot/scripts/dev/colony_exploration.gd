@@ -6746,7 +6746,10 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 	var manually_ordered := str(colonist.get("work_source")) == "manual"
 	colonist.call("cancel_work")
 	if manually_ordered:
-		_release_manual(str(colonist.get("stable_id")))
+		var id := str(colonist.get("stable_id"))
+		_release_manual(id)
+		if selected_colonist_ids().has(id):
+			show_toast(tr("Tree felled"))
 	else:
 		_release_auto(colonist, "tree felled")
 
