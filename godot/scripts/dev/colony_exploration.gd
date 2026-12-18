@@ -4244,7 +4244,7 @@ func _meal_reserve_met(info: Dictionary) -> Dictionary:
 	return info
 
 
-func _production_candidates(ids: Array, only_dormant: String = "") -> Array:
+func _production_candidates(ids: Array, only_dormant: String = "", visible_sources_only := false) -> Array:
 	var out: Array = []
 	if colony == null or scheduler == null or not colony.has_method("production_ids"):
 		return out
@@ -4317,7 +4317,7 @@ func _production_candidates(ids: Array, only_dormant: String = "") -> Array:
 				partial_count = held
 		if head.is_empty():
 			if not ownership.has(input_item):
-				ownership[input_item] = _crate_ownership(input_item, only_dormant)
+				ownership[input_item] = _crate_ownership(input_item, only_dormant, visible_sources_only)
 			var crates: Dictionary = ownership[input_item]
 			var eligible: Array = _crates_of_workshop(crates, workshop)
 			var missing: int = input_count - partial_count
@@ -4507,12 +4507,19 @@ func _fetch_candidate(workshop: String, key: String, input_item: String,
 	}
 
 
+## Named cooking may only reveal supply from a visible pantry and entrance.
+## Existing automatic production keeps its own source policy.
+func _named_ingredient_storage_visible(storage: String) -> bool:
+	return colony != null and fog != null and _building_visible(colony.call("get_building", storage)) \
+		and tile_state(colony.call("building_interact_tile", storage)) == ExplorationScript.VISIBLE
+
+
 ## All finished storage buildings that really hold `item_type_id`, in stable id
 ## order. This is a description of stock, not a routing decision: distance and
 ## reachability belong to the existing navigation measurement in
 ## `_measure_candidates()`, so a blocked nearer crate can no longer suppress a
 ## farther crate the worker can actually reach.
-func _storages_holding(item_type_id: String) -> Array:
+func _storages_holding(item_type_id: String, visible_sources_only := false) -> Array:
 	var out: Array = []
 	if colony == null or item_type_id == "" or not colony.has_method("storage_ids"):
 		return out
@@ -4520,6 +4527,8 @@ func _storages_holding(item_type_id: String) -> Array:
 		var storage: String = str(storage_v)
 		if not bool(colony.call("is_storage_building", storage)) \
 				or not bool(colony.call("is_complete", storage)):
+			continue
+		if visible_sources_only and not _named_ingredient_storage_visible(storage):
 			continue
 		if int(colony.call("storage_total", storage, item_type_id)) < 1:
 			continue
@@ -4542,8 +4551,8 @@ func _storages_holding(item_type_id: String) -> Array:
 ## that bench's worker can actually reach the crate is still measured by the
 ## existing path search; a crate is never dropped for being far from this bench,
 ## and a workshop whose order is off does not claim any crate.
-func _crate_ownership(item_type_id: String, include_dormant: String = "") -> Dictionary:
-	var crates: Array = _storages_holding(item_type_id)
+func _crate_ownership(item_type_id: String, include_dormant: String = "", visible_sources_only := false) -> Dictionary:
+	var crates: Array = _storages_holding(item_type_id, visible_sources_only)
 	var owner: Dictionary = {}
 	if colony == null or crates.is_empty():
 		return {"crates": crates, "owner": owner}
@@ -11809,7 +11818,7 @@ func preview_selected_meal_trip(building_id: String, actor_id: String, shared_bi
 	var cargo: Dictionary = colony.call("cargo_of", actor_id)
 	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID:
 		return {}
-	var candidates := _production_candidates([actor_id], building_id)
+	var candidates := _production_candidates([actor_id], building_id, true)
 	if candidates.size() != 1:
 		return {}
 	var candidate: Dictionary = candidates[0]
@@ -11841,6 +11850,9 @@ func _begin_selected_meal_trip(workshop: String, id: String, shared_bill := fals
 	sample["plan"] = preview.plan
 	if not _assign_work(actor, id, sample):
 		return false
+	var visible_source := str(preview.get("storage", ""))
+	if not visible_source.is_empty():
+		_auto_assignments[id]["named_ingredient_source"] = visible_source
 	if shared_bill:
 		# The ordinary path finishes one existing batch, then releases this
 		# resident; a continuous order remains enabled as before.
@@ -12748,6 +12760,13 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	if storage == "":
 		_fail_work_target(colonist, "the storage building is no longer usable", false)
 		return
+	var named_source := str(trip.get("named_ingredient_source", ""))
+	if not named_source.is_empty():
+		if fog != null:
+			fog.call("refresh_visible")
+		if storage != named_source or not _named_ingredient_storage_visible(named_source):
+			_fail_work_target(colonist, tr("No reachable berries for personal cooking"), false)
+			return
 	if not bool(colony.call("is_production_building", workshop)) \
 			or not bool(colony.call("is_complete", workshop)):
 		_fail_work_target(colonist, "the workshop is no longer usable")
