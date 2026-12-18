@@ -7708,9 +7708,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					"offer": _blueprint_log_fetch_identity(fetch)})
 			var delivery := _blueprint_hand_delivery(building_id, actor_id) if selected_colonist_ids().size() == 1 else {}
 			if not delivery.is_empty():
-				delivery["id"] = "deliver_blueprint"
-				delivery["label"] = tr("Deliver %d × %s") % [delivery.count, PlayerTextScript.item_name(delivery.item)]
-				actions.append(delivery)
+				if _blueprint_hand_delivery_visibly_sealed(building_id, _selected):
+					notes.append(tr("There is no route to that target"))
+				else:
+					delivery["id"] = "deliver_blueprint"
+					delivery["label"] = tr("Deliver %d × %s") % [delivery.count, PlayerTextScript.item_name(delivery.item)]
+					actions.append(delivery)
 			var demolition_label := tr("Demolish completed building (no materials returned)")
 			if str(target.get("state", "")) == "blueprint":
 				var refund := _blueprint_refund(building_id)
@@ -11201,6 +11204,25 @@ func _blueprint_hand_delivery(building_id: String, actor_id: String) -> Dictiona
 		return {}
 	return {"building_id": building_id, "actor_id": actor_id, "item": item,
 		"cargo_id": cargo_id, "count": count}
+
+
+## A preview cannot prove every possible route without inspecting unseen
+## terrain. Decline only a closed ring of currently visible, static blockers.
+## Opening incomplete or uncertain terrain still uses the original click plan.
+func _blueprint_hand_delivery_visibly_sealed(site: String, actor: Object) -> bool:
+	if not is_instance_valid(actor) or colony == null or walkability == null:
+		return false
+	var target: Vector2i = colony.call("building_interact_tile", site)
+	if tile_state(target) != ExplorationScript.VISIBLE or actor.call("world_tile") == target:
+		return false
+	for offset: Vector2i in APPROACH_ORDER:
+		var cell := target + offset
+		if tile_state(cell) != ExplorationScript.VISIBLE:
+			return false
+		var info: Dictionary = walkability.call("check", cell)
+		if str(info.get("reason", "")) not in [WalkabilityScript.REASON_BUILDING, WalkabilityScript.REASON_OCEAN]:
+			return false
+	return true
 
 
 func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
