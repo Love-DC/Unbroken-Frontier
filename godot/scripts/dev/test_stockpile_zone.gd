@@ -76,7 +76,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (15 if priority_probe or priority_edges_probe else (17 if farm_overlap_probe or building_overlap_probe else 14))))) else 1)
+	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (18 if priority_edges_probe else (15 if priority_probe else (17 if farm_overlap_probe or building_overlap_probe else 14)))))) else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -435,8 +435,10 @@ func test_priority_edges(actor: Node2D, id: String, colony: Object, settings: Ob
 	var max_stack := preload("res://scripts/world/item_types.gd").MAX_STACK_COUNT
 	var filled: Dictionary = game.call("debug_add_ground_items", zone, "wood.log", max_stack)
 	await chop_menu(source)
+	var full_log_note := "A nearby stockpile cell is full of logs. Make room or mark more open ground."
 	if not check(filled.get("ok", false) and game.call("_stockpile_room", zone) == 0
-			and menu_action("priority_wood_haul") == null and menu_action("pickup") != null,
+			and menu_action("priority_wood_haul") == null and menu_action("pickup") != null
+			and (hud.call("context_menu_notes") as Array).has(full_log_note),
 			"full zone does not offer a priority move and ordinary Pickup remains"):
 		return
 	game.call("debug_remove_ground_items", zone, "wood.log", max_stack)
@@ -445,7 +447,8 @@ func test_priority_edges(actor: Node2D, id: String, colony: Object, settings: Ob
 	settings.stockpile_tiles[hidden] = true
 	settings.refresh_stockpile_tile_order()
 	await chop_menu(source)
-	if not check(game.call("tile_state", hidden) != World.VISIBLE and menu_action("priority_wood_haul") == null,
+	if not check(game.call("tile_state", hidden) != World.VISIBLE and menu_action("priority_wood_haul") == null
+			and not (hud.call("context_menu_notes") as Array).has(full_log_note),
 			"a nearby remembered zone in fog is not offered"):
 		return
 	settings.stockpile_tiles.erase(hidden)
