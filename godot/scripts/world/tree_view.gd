@@ -9,6 +9,7 @@ extends "res://scripts/world/foliage_layer.gd"
 ## does not actually hold.
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 
 const TILE: int = 16
@@ -129,8 +130,26 @@ func apply_chunk(data: Object) -> int:
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var before: int = _set_ops + _erased_ops
 	_active_data[str(data.key)] = data
-	for ly in CoordsScript.CHUNK_SIZE:
-		for lx in CoordsScript.CHUNK_SIZE:
+	var size: int = CoordsScript.CHUNK_SIZE
+	if data is ChunkDataScript:
+		var ids: PackedInt64Array = data.tree_id
+		var growth: PackedByteArray = data.tree_growth
+		if ids.size() == size * size and growth.size() == ids.size():
+			for y in size:
+				for x in size:
+					var i: int = y * size + x
+					var tile := origin + Vector2i(x, y)
+					# Empty tree slots have no visual under any fog rule. The
+					# paint helper still removes a previously drawn tree here.
+					var kind := -1
+					if ids[i] != TreeTypesScript.TREE_NONE and not _occupied_cells.has(tile) \
+							and _fog_state != null and int(_fog_state.call("get_state", tile)) == 2:
+						kind = TreeTypesScript.visual_stage(growth[i])
+					_paint(tile, kind)
+			return (_set_ops + _erased_ops) - before
+	# Keep the accessor path for lightweight preview/test chunk providers.
+	for ly in size:
+		for lx in size:
 			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
 			_paint(world_tile, _desired_kind(world_tile))
 	return (_set_ops + _erased_ops) - before
