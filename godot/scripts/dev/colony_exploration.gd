@@ -2911,6 +2911,12 @@ func _dispatch_order(ids: Array) -> Array:
 	return ordered
 
 
+## Return false for an unresolved actor: keep the old diagnostic/fallback path.
+func _ordinary_dispatch_blocked(colonist: Object) -> bool:
+	return colonist != null and (bool(colonist.get("is_resting")) \
+		or bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")))
+
+
 func _dispatch_pass() -> void:
 	if _load_failed or work_settings == null or scheduler == null:
 		return
@@ -2942,9 +2948,18 @@ func _dispatch_pass() -> void:
 	# A flag describes one ranking attempt. Idle colonists are about to be
 	# re-measured, so their old flag is dropped; a busy colonist keeps it, which
 	# is what makes "assigned but ranked on a partial comparison" visible.
+	var has_candidate_consumer := false
 	for id in ids:
-		if not _is_busy(str(id)):
+		var actor: Object = _colonist_by_id(str(id))
+		if _ordinary_dispatch_blocked(actor):
+			continue
+		has_candidate_consumer = true
+		if actor == null or not _combat_orders.has(str(id)):
 			_ranking_incomplete.erase(str(id))
+	# Candidate enumeration is read-only and no resident could use its results.
+	# Keep the pass rotation, counters and food dispatch on their old schedule.
+	if not has_candidate_consumer:
+		return
 
 	var candidates: Array = _work_candidates(ids)
 	if candidates.is_empty():
@@ -2964,9 +2979,7 @@ func _dispatch_pass() -> void:
 			continue
 		# A resting colonist is not available for ordinary work: handing it an
 		# ore tile would wake it up on the same pass that put it to rest.
-		if bool(colonist.get("is_resting")):
-			continue
-		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
+		if _ordinary_dispatch_blocked(colonist):
 			continue
 		# A hungry worker without a safe meal would otherwise start and drop
 		# an ordinary job every dispatch, losing the no-food explanation.
