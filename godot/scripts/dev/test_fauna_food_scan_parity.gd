@@ -110,7 +110,7 @@ func _test_targets(reference: Object) -> void:
 	var eager: Dictionary = reference.call("_find_food", chunk, origin, Animals.HERBIVORE, old_ctx, 10.0)
 	var pruned: Dictionary = Fauna._find_food(chunk, origin, Animals.HERBIVORE, new_ctx, 10.0)
 	_check(eager == pruned and pruned == {"world": origin, "distance": 0}
-		and old_state.reads == count and new_state.reads < count, "dense present-cell food matches with fewer chronological reads")
+		and old_state.reads == count and new_state.reads == count, "dense present-cell food preserves every chronological lookup")
 	old_state.default_full = false
 	new_state.default_full = false
 	var earliest := Vector2i(-1, 8)
@@ -128,7 +128,7 @@ func _test_targets(reference: Object) -> void:
 	new_state.reads = 0
 	var a: Dictionary = reference.call("_find_food", chunk, origin, Animals.HERBIVORE, old_ctx, 10.0)
 	var b: Dictionary = Fauna._find_food(chunk, origin, Animals.HERBIVORE, new_ctx, 10.0)
-	_check(a == b and b == {"world": earliest, "distance": 1} and new_state.reads < old_state.reads,
+	_check(a == b and b == {"world": earliest, "distance": 1} and new_state.reads == old_state.reads,
 		"same historical distance and y-x tie after rejecting corrupted or insufficient food across a signed boundary")
 	old_state.rows = {}
 	new_state.rows = {}
@@ -181,11 +181,11 @@ func _historical(reference: Object, biomass: float, label: String, require_two: 
 	var same_shadow := JSON.stringify(old_shadow.serialize(), "", true) == JSON.stringify(new_shadow.serialize(), "", true)
 	var same_clock := float(old_state.history.call("clock")) == float(new_state.history.call("clock"))
 	var same_times := old_state.times == new_state.times
-	var fewer := new_state.reads < old_state.reads
+	var same_reads := new_state.reads == old_state.reads
 	print("UF_FAUNA_FOOD_HISTORY case=%s ref_fed=%d candidate_fed=%d gates=%d%d%d%d%d%d%d%d" %
 		[label, old_fed, new_fed, int(same_result), int(completed), int(valid_feeds), int(same_fields),
-			int(same_shadow), int(same_clock), int(same_times), int(fewer)])
-	_check(same_result and completed and valid_feeds and same_fields and same_shadow and same_clock and same_times and fewer,
+			int(same_shadow), int(same_clock), int(same_times), int(same_reads)])
+	_check(same_result and completed and valid_feeds and same_fields and same_shadow and same_clock and same_times and same_reads,
 		"same historical fauna slices, feed results, payloads, journal and clock under " + label)
 	return Vector2i(old_state.reads, new_state.reads)
 
@@ -262,6 +262,16 @@ func _test_edge(reference: Object) -> void:
 		"two replay chunks apply both pending journals during the first scan and agree in the next real slice")
 
 
+func _test_direct(reference: Object) -> void:
+	var coord := Vector2i(-2, 1)
+	var chunk := _staged(coord, 4.0)
+	var pos := Coords.chunk_to_world_origin(coord) + Vector2i(27, 16)
+	var old_target: Dictionary = reference.call("_find_food", chunk, pos, Animals.HERBIVORE, {}, 10.0)
+	var new_target := Fauna._find_food(chunk, pos, Animals.HERBIVORE, {}, 10.0)
+	_check(old_target == new_target and new_target == {"world": pos, "distance": 0},
+		"the pure direct-array path still selects the same food")
+
+
 func _run() -> void:
 	var reference := _reference()
 	if reference == null:
@@ -269,9 +279,10 @@ func _run() -> void:
 		return
 	_test_targets(reference)
 	_test_edge(reference)
+	_test_direct(reference)
 	var depleted := _historical(reference, 1.0, "near_empty", false)
 	var plentiful := _historical(reference, 4.0, "plentiful", true)
 	var reads := depleted + plentiful
 	print("UF_FAUNA_FOOD_READS reference=%d candidate=%d" % [reads.x, reads.y])
 	print("UF_FAUNA_FOOD_PARITY passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 7 else 1)
+	quit(0 if passed == total and total == 8 else 1)
