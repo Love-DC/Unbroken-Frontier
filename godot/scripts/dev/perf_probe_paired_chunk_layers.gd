@@ -8,7 +8,7 @@ const Fog := preload("res://scripts/world/fog_controller.gd")
 const Save := preload("res://scripts/world/world_save.gd")
 const Terrain := preload("res://scripts/world/chunk_view.gd")
 const Plant := preload("res://scripts/world/plant_view.gd")
-const Tree := preload("res://scripts/world/tree_view.gd")
+const TreeLayer := preload("res://scripts/world/tree_view.gd")
 const Ore := preload("res://scripts/world/ore_view.gd")
 const Fauna := preload("res://scripts/world/fauna_view.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
@@ -191,7 +191,7 @@ func _run() -> void:
 		_stop("lane_or_save")
 		return
 	# Fail closed on exact order/keys, generation/memory/payload and terrain.
-	var work_match := first.parity == second.parity
+	var work_match: bool = first.parity == second.parity
 	var full := first.metrics as Dictionary
 	var hidden := second.metrics as Dictionary
 	if not work_match or int(full.applies) != 63 or int(full.generated) <= 0 \
@@ -229,7 +229,7 @@ func _replay(slot: String, origin: Vector2i, vision: int, shape: String, corrupt
 	var stream := ReplayStreamer.new()
 	var ground := Terrain.new()
 	var plants := Plant.new()
-	var trees := Tree.new()
+	var trees := TreeLayer.new()
 	var ore := Ore.new()
 	var fauna := Fauna.new()
 	ground.painted_ground = painted_ground
