@@ -6215,6 +6215,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
+		if kind == "building" and _blueprint_still_needs_logs(building):
+			var source := _visible_blueprint_log_source(colony.call("building_origin", building_id))
+			if source != Vector2i(32767, 32767):
+				actions.append({"id": "locate_blueprint_logs", "label": "Locate nearby logs", "building_id": building_id, "log_tile": source})
 		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED \
 				and not _selected_bed_plan(building_id).is_empty():
 			actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
@@ -6405,6 +6409,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "selected_meal":
 			_context_target["offered_selected_meal"] = action.duplicate()
+		elif str(action.get("id", "")) == "locate_blueprint_logs":
+			_context_target["offered_blueprint_logs"] = {"id": str(action.get("building_id", "")), "tile": action.get("log_tile")}
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "cancel_chop":
@@ -6489,9 +6495,53 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 ## Execute through the same controller methods the old hotkeys and right-click
 ## dispatcher use. Re-query first so a stale menu can never act on a target that
 ## became invisible, unreachable or empty while the menu was open.
+const BLUEPRINT_LOG_LOOK_RADIUS := 6
+
+
+func _blueprint_still_needs_logs(record: Dictionary) -> bool:
+	if colony == null or str(record.get("state", "")) != "blueprint" or not _building_visible(record):
+		return false
+	var missing: Dictionary = colony.call("missing_materials", str(record.get("id", "")))
+	return int(missing.get(ItemTypesScript.ID_WOOD_LOG, 0)) > 0
+
+
+func _is_visible_blueprint_log_pile(tile: Vector2i) -> bool:
+	return not _outside_world(tile) and tile_state(tile) == ExplorationScript.VISIBLE \
+		and ground_item_count(tile, ItemTypesScript.ID_WOOD_LOG) > 0
+
+
+func _visible_blueprint_log_source(origin: Vector2i) -> Vector2i:
+	for radius in range(BLUEPRINT_LOG_LOOK_RADIUS + 1):
+		for dy in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var tile := origin + Vector2i(dx, dy)
+				if _is_visible_blueprint_log_pile(tile):
+					return tile
+	return Vector2i(32767, 32767)
+
+
+func _execute_locate_blueprint_logs() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_blueprint_logs", {})
+	_context_target = {}
+	var id := str(offer.get("id", ""))
+	if _camera == null or colony == null or id.is_empty():
+		return {"ok": false, "error": tr("action not available")}
+	var building: Dictionary = colony.call("get_building", id)
+	var source: Vector2i = offer.get("tile", Vector2i(32767, 32767))
+	if not _blueprint_still_needs_logs(building) or not _is_visible_blueprint_log_pile(source):
+		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
+	_set_camera_center(ExplorationScript.tile_center_world(source))
+	disable_camera_follow()
+	return {"ok": true, "error": ""}
+
+
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "locate_blueprint_logs":
+		return _execute_locate_blueprint_logs()
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
 	if action_id == "cancel_chop":
