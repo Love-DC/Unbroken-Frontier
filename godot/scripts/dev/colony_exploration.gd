@@ -1464,6 +1464,20 @@ func _live_bed_recovery() -> Dictionary:
 	return occupied
 
 
+# Read the same live destination and intent that reserve a bed. No new
+# reservation state is recorded: cancellation, rerouting and death clear it.
+func _bed_traveler_at(tile: Vector2i) -> String:
+	for actor in _colonists:
+		if not is_instance_valid(actor):
+			continue
+		var id := str(actor.get("stable_id"))
+		if bool(colony.call("is_alive", id)) and bool(actor.get("has_move_target")) \
+				and str(actor.get("work_source")) in ["rest_travel", CHOSEN_BED_TRAVEL] \
+				and actor.get("path_goal_tile") == tile:
+			return id
+	return ""
+
+
 func _occupied_bed_tiles(actor: Object) -> Dictionary:
 	var occupied: Dictionary = {}
 	for other in _colonists:
@@ -6038,6 +6052,8 @@ func inspect_target() -> Dictionary:
 					if sleeper != null and sleeper.call("world_tile") == bed_tile:
 						target["bed_sleeper"] = sleeper_id
 						break
+				if not target.has("bed_sleeper") and tile_state(bed_tile) == ExplorationScript.VISIBLE:
+					target["bed_traveler"] = _bed_traveler_at(bed_tile)
 			if target["type"] == BuildingTypesScript.TYPE_DEEP_DRILLER and target["state"] == "complete":
 				# Same bounded, discovered-only target as extraction. This is not an
 				# output-space or power diagnosis.
@@ -6832,6 +6848,14 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
 		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED:
+			var bed_tile: Vector2i = colony.call("building_origin", building_id)
+			if is_building_complete(building_id) and tile_state(bed_tile) == ExplorationScript.VISIBLE:
+				var sleeper := str(_live_bed_recovery().get(building_id, ""))
+				var traveler := _bed_traveler_at(bed_tile) if sleeper.is_empty() else ""
+				if not sleeper.is_empty():
+					notes.append(tr("Resting here: %s") % sleeper)
+				elif not traveler.is_empty():
+					notes.append(tr("On the way to this bed: %s") % traveler)
 			if selected_colonist_ids().size() > 1 and is_building_complete(building_id) and _building_visible(building):
 				notes.append(tr("Select one colonist to choose a bed"))
 			elif not _selected_bed_plan(building_id).is_empty():
