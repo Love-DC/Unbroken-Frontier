@@ -287,6 +287,7 @@ var _auto_assignments: Dictionary = {}
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
+var _personal_meal_ticket := 0
 var _manual_blueprint_deliveries: Dictionary = {}
 var _manual_pantry_deposits: Dictionary = {}
 var _manual_priority_wood_hauls: Dictionary = {}
@@ -6304,6 +6305,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					var assigned_cook := _selected_meal_at(building_id)
 					if not assigned_cook.is_empty():
 						notes.append(tr("%s has a personal cooking order here") % assigned_cook)
+						var cancel_meal := _personal_meal_cancel_offer(building_id, tile)
+						if not cancel_meal.is_empty():
+							actions.append({"id": "cancel_personal_meal", "label": tr("Cancel personal cooking for %s") % assigned_cook,
+								"order": cancel_meal})
 					else:
 						var meal_refusal := _selected_meal_entry_error(building_id, actor_id, tile)
 						if meal_refusal.is_empty():
@@ -6405,6 +6410,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "selected_meal":
 			_context_target["offered_selected_meal"] = action.duplicate()
+		elif str(action.get("id", "")) == "cancel_personal_meal":
+			_context_target["offered_cancel_personal_meal"] = action.get("order", {})
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "cancel_chop":
@@ -6500,6 +6507,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_priority_berry_harvest()
 	if action_id == "selected_meal":
 		return _execute_selected_meal_context()
+	if action_id == "cancel_personal_meal":
+		return _execute_cancel_personal_meal()
 	if action_id == "priority_wood_haul":
 		var order: Dictionary = _context_target.get("offered_priority_wood_haul", {})
 		_context_target = {}
@@ -9531,7 +9540,9 @@ func _begin_selected_meal_trip(workshop: String, id: String) -> bool:
 	sample["plan"] = preview.plan
 	if not _assign_work(actor, id, sample):
 		return false
+	_personal_meal_ticket += 1
 	_auto_assignments[id]["selected_meal"] = true
+	_auto_assignments[id]["selected_meal_ticket"] = _personal_meal_ticket
 	_auto_assignments[id]["selected_meal_progress"] = 0.0
 	return true
 
@@ -9544,6 +9555,41 @@ func _selected_meal_at(workshop: String) -> String:
 	if bool(trip.get("selected_meal", false)) and trip.get("key") == "produce:%s" % workshop:
 		return id
 	return ""
+
+
+func _personal_meal_cancel_offer(workshop: String, tile: Vector2i) -> Dictionary:
+	var id := selected_colonist_id()
+	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed or colony == null \
+			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE \
+			or str(building_at(tile).get("id", "")) != workshop \
+			or not _building_visible(colony.call("get_building", workshop)) \
+			or _selected_meal_at(workshop) != id:
+		return {}
+	var worker := _colonist_by_id(id)
+	var trip: Dictionary = _auto_assignments.get(id, {})
+	var ticket := int(trip.get("selected_meal_ticket", 0))
+	if ticket <= 0 or not is_instance_valid(worker) or not bool(worker.get("has_work_target")) \
+			or str(worker.get("work_building_id")) != workshop \
+			or str(worker.get("work_kind")) not in ["produce", "produce_fetch"]:
+		return {}
+	return {"actor_id": id, "building_id": workshop, "ticket": ticket}
+
+
+func _execute_cancel_personal_meal() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_cancel_personal_meal", {})
+	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+	_context_target = {}
+	var workshop := str(expected.get("building_id", ""))
+	var live := _personal_meal_cancel_offer(workshop, tile)
+	if expected.is_empty() or live != expected:
+		return {"ok": false, "error": tr("Personal cooking target changed. Open the menu again.")}
+	var actor := _colonist_by_id(str(live.actor_id))
+	# No stock, cargo, production bill or retry counter writes. Stopping clears
+	# walking; releasing drops this actor's exact transient cooking claim.
+	actor.call("stop")
+	_release_auto(actor)
+	show_toast(tr("Canceled personal cooking for %s") % str(live.actor_id))
+	return {"ok": true}
 
 
 func _meal_or_shared_order_active(workshop: String, id: String) -> bool:
