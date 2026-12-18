@@ -2075,11 +2075,42 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 ## A live plant cell may only answer a fauna query when the authoritative
 ## projection covers the requested time. A checkpoint does not make later live
 ## growth/spread valid for an earlier fauna slice.
+var _private_projection_measure: Object = null
+
+
+func _measure_fauna_projection(data: Object, idx: int, at_time: float) -> bool:
+	# Timed production readers below retain old order and exactly one call per
+	# applicable predicate. Only this detached diagnostic evaluates both
+	# immutable cheap predicates, even when old order would short-circuit.
+	var tick := Time.get_ticks_usec()
+	var check_count := 1
+	var h := not (data.has_method("has_unapplied_plant_history_events") \
+		and bool(data.call("has_unapplied_plant_history_events")))
+	if h:
+		check_count += 1
+		h = not (data.has_method("has_applied_plant_history_event_after") \
+			and bool(data.call("has_applied_plant_history_event_after", at_time)))
+	var history_us := Time.get_ticks_usec() - tick
+	tick = Time.get_ticks_usec()
+	var expected := floorf(at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
+	var live := maxf(0.0, float(data.get("plant_next_slice")))
+	var checkpoint := float(data.get("plant_history_checkpoint_time"))
+	var cheap := live + 0.0001 >= expected and live <= at_time + 0.0001 \
+		and float(data.plant_updated[idx]) <= at_time + 0.0001 \
+		and (checkpoint < 0.0 or at_time + 0.0001 >= checkpoint)
+	var cheap_us := Time.get_ticks_usec() - tick
+	var old_result := h and cheap
+	_private_projection_measure.call("capture", check_count, not cheap, h, old_result, cheap and h, history_us, cheap_us)
+	return old_result
+
+
 func _fauna_live_plant_projection_is_current(data: Object, idx: int,
 		at_time: float) -> bool:
 	if data == null or not is_finite(at_time) or at_time < 0.0 \
 			or idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return false
+	if _private_projection_measure != null:
+		return _measure_fauna_projection(data, idx, at_time)
 	if data.has_method("has_unapplied_plant_history_events") \
 			and bool(data.call("has_unapplied_plant_history_events")):
 		return false
