@@ -287,6 +287,7 @@ var _auto_assignments: Dictionary = {}
 ## cannot hand the same ore tile or tech to somebody else while the player is
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
+var _manual_crop_harvests: Dictionary = {}
 var _manual_chop_ticket := 0
 var _chosen_bed_ticket := 0
 var _personal_meal_ticket := 0
@@ -669,6 +670,7 @@ func _enter_load_failure(error: String) -> void:
 		scheduler.call("reset")
 	_auto_assignments.clear()
 	_manual_claims.clear()
+	_manual_crop_harvests.clear()
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
 	_manual_priority_wood_hauls.clear()
@@ -1244,6 +1246,7 @@ func _reset_runtime_work_state() -> void:
 		scheduler.call("reset")
 	_auto_assignments.clear()
 	_manual_claims.clear()
+	_manual_crop_harvests.clear()
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
 	_manual_priority_wood_hauls.clear()
@@ -2124,13 +2127,14 @@ func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, 
 	return true
 
 
-func _berry_harvest_offer(tile: Vector2i) -> Dictionary:
+func _berry_harvest_offer(tile: Vector2i, crop_species: int = 0) -> Dictionary:
 	var id := selected_colonist_id()
 	if _load_failed or id.is_empty() or selected_colonist_ids().size() != 1 or _selected == null \
 			or scheduler == null or colony == null or work_settings == null:
 		return {}
-	var info := _forage_info(tile)
-	if not bool(info.get("mature", false)) or float(info.get("biomass", 0.0)) < 1.0 \
+	var info := _forage_info(tile, crop_species > PlantTypesScript.MAX_SPECIES)
+	if (crop_species != 0 and int(info.get("species", 0)) != crop_species) \
+			or not bool(info.get("mature", false)) or float(info.get("biomass", 0.0)) < 1.0 \
 			or bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", id)) \
 			or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
 			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] \
@@ -2143,14 +2147,19 @@ func _berry_harvest_offer(tile: Vector2i) -> Dictionary:
 	return {"actor_id": id, "key": key, "plan": plan} if bool(plan.get("ok", false)) else {}
 
 
-func _execute_priority_berry_harvest() -> Dictionary:
+func _execute_priority_berry_harvest(crop: bool = false) -> Dictionary:
 	var snapshot := _context_target
 	_context_target = {}
-	var id := str(snapshot.get("offered_berry_harvest_actor", ""))
+	var crop_intent: Dictionary = snapshot.get("offered_crop_harvest", {}) if crop else {}
+	var id := str(crop_intent.get("actor_id", "")) if crop else str(snapshot.get("offered_berry_harvest_actor", ""))
 	var tile: Vector2i = snapshot.get("tile", Vector2i.ZERO)
-	var offer := _berry_harvest_offer(tile)
+	var species := int(crop_intent.get("species", 0))
+	var unavailable := tr("Crop harvest is no longer available") if crop else tr("Berry harvest is no longer available")
+	if crop and species <= PlantTypesScript.MAX_SPECIES:
+		return {"ok": false, "error": unavailable}
+	var offer := _berry_harvest_offer(tile, species)
 	if id.is_empty() or id != selected_colonist_id() or id != str(offer.get("actor_id", "")):
-		return {"ok": false, "error": tr("Berry harvest is no longer available")}
+		return {"ok": false, "error": unavailable}
 	var actor: Object = _selected
 	var plan: Dictionary = offer.plan
 	var goal: Vector2i = plan.goal
@@ -2162,7 +2171,9 @@ func _execute_priority_berry_harvest() -> Dictionary:
 	# use _claim_manual's ordinary preemption of another worker.
 	if not _claim_manual(id, str(offer.key)):
 		actor.call("stop")
-		return {"ok": false, "error": tr("Berry harvest is no longer available")}
+		return {"ok": false, "error": unavailable}
+	if crop:
+		_manual_crop_harvests[id] = {"tile": tile, "species": species}
 	_clear_walk_waypoints(id, false)
 	return {"ok": true}
 
@@ -2176,7 +2187,13 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var here: Vector2i = worker.world_tile()
 	var key := _berry_key(tile)
 	fog.refresh_visible()
-	var info := _forage_info(tile, not emergency and not manual and work_settings.berry_marks.has(tile))
+	var crop: Dictionary = _manual_crop_harvests.get(id, {}) if manual else {}
+	var info := _forage_info(tile, not crop.is_empty() or (
+		not emergency and not manual and work_settings.berry_marks.has(tile)))
+	if not crop.is_empty() and (crop.get("tile") != tile or crop.get("species") != info.get("species")):
+		_fail_work_target(worker, tr("Crop harvest is no longer available"), false)
+		_release_manual(id)
+		return
 	var permitted: bool = (safe_forage_cell(here, here) and safe_forage_cell(tile, here)
 		and colony.should_seek_food(id)) if emergency else ((manual or work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile))
 		and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0 and info.get("mature", false))
@@ -2678,6 +2695,7 @@ func _release_manual(colonist_id: String) -> bool:
 		return false
 	var key: String = str(_manual_claims.get(colonist_id, ""))
 	_manual_claims.erase(colonist_id)
+	_manual_crop_harvests.erase(colonist_id)
 	_manual_blueprint_deliveries.erase(colonist_id)
 	_manual_pantry_deposits.erase(colonist_id)
 	_manual_priority_wood_hauls.erase(colonist_id)
@@ -6519,7 +6537,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			else:
 				notes.append(tr("Berries are not ripe yet"))
 		else:
-			notes.append("Trees and plants follow the chopping work; there is no direct order")
+			var crop_info := _forage_info(tile, true)
+			var species := int(crop_info.get("species", 0))
+			if species > PlantTypesScript.MAX_SPECIES:
+				var crop_harvest := _berry_harvest_offer(tile, species)
+				if not crop_harvest.is_empty():
+					actions.append({"id": "priority_crop_harvest", "label": tr("Prioritize harvest: %s") % str(crop_info.get("name", "")),
+						"actor_id": crop_harvest.actor_id, "species": species})
+			else:
+				notes.append("Trees and plants follow the chopping work; there is no direct order")
 	if kind == "tree":
 		var offer := _tree_chop_offer(tile)
 		if offer.has("error"):
@@ -6549,6 +6575,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_nearby_ripe_berries"] = (action.get("tiles", []) as Array).duplicate()
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "priority_crop_harvest":
+			_context_target["offered_crop_harvest"] = action.duplicate()
 		elif str(action.get("id", "")) == "sow_berry":
 			_context_target["offered_sow_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
@@ -6663,6 +6691,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _stop_selected_tactical_move(clicked, offered)
 	if action_id == "priority_berry_harvest":
 		return _execute_priority_berry_harvest()
+	if action_id == "priority_crop_harvest":
+		return _execute_priority_berry_harvest(true)
 	if action_id == "selected_meal":
 		return _execute_selected_meal_context()
 	if action_id == "cancel_personal_meal":

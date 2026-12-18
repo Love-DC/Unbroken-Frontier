@@ -647,3 +647,5 @@ Planting selection changed. Open the menu again.,Planting selection changed. Ope
 "Shift + right click visible open ground: queue a move for one selected colonist.","Shift + right click visible open ground: queue a move for one selected colonist.","只选中一名殖民者时，按住 Shift 右键点击可见空地，将移动加入队列。","只選中一名殖民者時，按住 Shift 右鍵點擊可見空地，將移動加入佇列。","Maj + clic droit sur un sol libre visible : mettre un déplacement en file pour un seul colon sélectionné."
 Planting: right-click suitable ground (1 berry),Planting: right-click suitable ground (1 berry),播种：右键合适地块（消耗 1 个浆果）,播種：右鍵合適地塊（消耗 1 個漿果）,Semis : clic droit sur une case adaptée (1 baie)
 Release LMB: place batch   RMB: cancel drag   Esc: back,Release LMB: place batch   RMB: cancel drag   Esc: back,松开左键：放置蓝图   右键：取消拖拽   Esc：返回,放開左鍵：放置藍圖   右鍵：取消拖曳   Esc：返回,Relâcher clic gauche : placer le lot   Clic droit : annuler le tracé   Échap : retour
+Prioritize harvest: %s,Prioritize harvest: %s,优先收割：%s,優先收割：%s,Récolte prioritaire : %s
+Crop harvest is no longer available,Crop harvest is no longer available,该作物已无法收割，请重新打开菜单。,該作物已無法收割，請重新打開選單。,Cette récolte n’est plus disponible.
