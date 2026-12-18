@@ -67,7 +67,7 @@ func _refuse(code: String) -> void:
 
 func finish() -> void:
 	print("UF_SPACE_PAUSE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == 8 and total == 8 else 1)
+	quit(0 if passed == 9 and total == 9 else 1)
 
 func check(ok: bool) -> void:
 	total += 1
@@ -199,12 +199,38 @@ func run() -> void:
 	var arch_kept: bool = (game.call("architect_status") as Dictionary).get("state") == "menu"
 	await key(KEY_ESCAPE)
 	check(map_open and map_kept and arch_open and arch_kept and _paused())
+	# Create a real save through the player's shortcut before inducing only
+	# the input-visible restore refusal. Never clear it manually in the test.
+	var slot: String = game.call("session_slot")
+	await key(KEY_F5)
+	await frames(8)
+	var session: Object = game.get("_session")
+	var saved := session != null and bool(session.call("has_save_file"))
 	game.set("_actor_location_restore_failed", true)
+	var before_error := _time()
 	await _space(true)
 	await _space(false)
-	var error_kept := _paused()
-	game.set("_actor_location_restore_failed", false)
-	await click(pause_rect.get_center())
-	await frames(4)
-	check(error_kept and not _paused() and _speed() == 2.0)
+	check(saved and _paused() and _speed() == 2.0 and is_equal_approx(_time(), before_error)
+		and bool(game.get("_actor_location_restore_failed")))
+	# F9 is the real recovery path. It resets pause and speed by contract.
+	await key(KEY_F9)
+	var allowed := false
+	for _i in 420:
+		var actual_button := hud.find_child("PauseButton", true, false) as Button
+		allowed = not bool(game.get("_actor_location_restore_failed")) \
+			and not bool(game.call("actor_location_restore_pending")) and actual_button != null \
+			and actual_button.is_visible_in_tree() and not actual_button.disabled
+		if allowed:
+			break
+		await process_frame
+	var clean_restore := allowed and str(game.call("session_slot")) == slot \
+		and not _paused() and _speed() == 1.0
+	var restored_pause_rect: Rect2 = hud.call("time_control_button_rect", "pause")
+	if clean_restore and restored_pause_rect.has_area():
+		await click(restored_pause_rect.get_center())
+		var mouse_paused := _paused()
+		await click(restored_pause_rect.get_center())
+		check(mouse_paused and not _paused() and _speed() == 1.0)
+	else:
+		check(false)
 	finish()
