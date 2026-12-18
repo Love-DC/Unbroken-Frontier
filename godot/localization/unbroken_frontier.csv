@@ -625,3 +625,6 @@ Wood intake changed. The load was kept.,Wood intake changed. The load was kept.,
 Carried wood or warehouse changed. Open the menu again.,Carried wood or warehouse changed. Open the menu again.,携带的木材或木材仓已变更，请重新打开菜单。,攜帶的木材或木材倉已變更，請重新打開選單。,Le bois porté ou le dépôt a changé. Rouvrez le menu.
 Retrieve up to %d × %s,Retrieve up to %d × %s,最多取出 %d × %s,最多取出 %d × %s,Retirer jusqu'à %d × %s
 %s: select the next visible colonist on screen,%s: select the next visible colonist on screen,%s：选择屏幕内下一个可见殖民者,%s：選擇螢幕內下一名可見殖民者,%s : sélectionner le prochain colon visible à l’écran
+Stop selected tactical movement and hold here,Stop selected tactical movement and hold here,已选居民停止战术移动并原地坚守,已選居民停止戰術移動並原地堅守,Arrêter le déplacement tactique des colons sélectionnés
+Tactical movement changed. Open the menu again.,Tactical movement changed. Open the menu again.,战术移动已变化。请重新打开菜单。,戰術移動已變化。請重新打開選單。,Le déplacement tactique a changé. Rouvrez le menu.
+Selected residents now hold position: %d,Selected residents now hold position: %d,原地坚守的已选居民：%d,原地堅守的已選居民：%d,Colons sélectionnés qui tiennent la position : %d
