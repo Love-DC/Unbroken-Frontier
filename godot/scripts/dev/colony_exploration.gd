@@ -6354,7 +6354,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
 					"actor_id": harvest.actor_id})
 			if work_settings.berry_marks.has(tile):
-				notes.append(tr("Already marked for harvest"))
+				actions.append({"id": "cancel_berry_designation", "label": tr("Cancel berry harvest designation"), "tile": tile})
 			elif bool(berry.get("mature", false)):
 				actions.append({"id": "mark_berry_harvest", "label": tr("Mark for harvest"), "tile": tile})
 			else:
@@ -6542,6 +6542,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 			# may not designate a hidden, changed, depleted, or marked tile.
 			if bool(_forage_info(tile).get("mature", false)) and not work_settings.berry_marks.has(tile):
 				ok = mark_berry_rect(tile, tile, false) == 1
+			if not ok:
+				error = tr("Berry harvest is no longer available")
+		"cancel_berry_designation":
+			var tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
+			if not _forage_info(tile).is_empty() and work_settings.berry_marks.has(tile):
+				# The shared mark can cancel its automatic picker, not a named order.
+				ok = mark_berry_rect(tile, tile, true) == 1
 			if not ok:
 				error = tr("Berry harvest is no longer available")
 		"sow_berry":
