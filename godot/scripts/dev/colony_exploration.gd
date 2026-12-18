@@ -291,6 +291,7 @@ var _manual_chop_ticket := 0
 var _manual_mine_ticket := 0
 var _manual_build_ticket := 0
 var _manual_sow_ticket := 0
+var _manual_farm_seed_fetches: Dictionary = {}
 var _manual_research_ticket := 0
 var _chosen_bed_ticket := 0
 var _personal_meal_ticket := 0
@@ -675,6 +676,7 @@ func _enter_load_failure(error: String) -> void:
 		scheduler.call("reset")
 	_auto_assignments.clear()
 	_manual_claims.clear()
+	_manual_farm_seed_fetches.clear()
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
 	_manual_priority_wood_hauls.clear()
@@ -1250,6 +1252,7 @@ func _reset_runtime_work_state() -> void:
 		scheduler.call("reset")
 	_auto_assignments.clear()
 	_manual_claims.clear()
+	_manual_farm_seed_fetches.clear()
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
 	_manual_priority_wood_hauls.clear()
@@ -2944,6 +2947,7 @@ func _release_manual(colonist_id: String) -> bool:
 		return false
 	var key: String = str(_manual_claims.get(colonist_id, ""))
 	_manual_claims.erase(colonist_id)
+	_manual_farm_seed_fetches.erase(colonist_id)
 	_manual_blueprint_deliveries.erase(colonist_id)
 	_manual_pantry_deposits.erase(colonist_id)
 	_manual_priority_wood_hauls.erase(colonist_id)
@@ -7205,9 +7209,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"label": tr("Remove this floor tile (keep furniture)"), "offer": floor})
 	if kind == "tile" and work_settings != null and work_settings.farm_marks.has(tile) \
 			and _plantable_farm_tile(tile):
+		var seed_trip := _farm_seed_trip_offer(actor_id, tile)
+		if not seed_trip.is_empty():
+			actions.append({"id": "fetch_seed_and_sow", "offer": _farm_seed_identity(seed_trip),
+				"label": tr("Fetch one berry and plant this square")})
 		if work_settings.sowing_paused:
 			notes.append(tr("Automatic planting is paused; manual planting still works"))
-		if selected_colonist_ids() == [actor_id] and colony != null and bool(colony.call("is_alive", actor_id)):
+		if seed_trip.is_empty() and selected_colonist_ids() == [actor_id] and colony != null and bool(colony.call("is_alive", actor_id)):
 			var seed: Dictionary = colony.call("cargo_of", actor_id)
 			if str(seed.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID or int(seed.get("count", 0)) <= 0:
 				notes.append(tr("For manual planting this resident must carry a berry"))
@@ -7350,6 +7358,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_nearby_ripe_berries"] = (action.get("tiles", []) as Array).duplicate()
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "fetch_seed_and_sow":
+			_context_target["offered_fetch_seed_and_sow"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "sow_berry":
 			_context_target["offered_sow_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "stockpile_to_farm":
@@ -7586,6 +7596,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _stop_selected_tactical_move(clicked, offered)
 	if action_id == "priority_berry_harvest":
 		return _execute_priority_berry_harvest()
+	if action_id == "fetch_seed_and_sow":
+		return _execute_fetch_seed_and_sow()
 	if action_id == "cancel_named_sow":
 		return _execute_cancel_named_sow()
 	if action_id == "selected_meal":
@@ -7866,7 +7878,10 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if colonist == null or not is_instance_valid(colonist):
 		return
 	if str(colonist.get("work_kind")) == "sow_fetch":
-		_apply_seed_fetch_cycle(colonist, tile)
+		if str(colonist.get("work_source")) == "manual":
+			_apply_manual_farm_seed_fetch(colonist, tile)
+		else:
+			_apply_seed_fetch_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "sow":
 		_apply_sow_cycle(colonist, tile)
@@ -10169,7 +10184,8 @@ func _cancel_named_sow_offer(tile: Vector2i) -> Dictionary:
 	if id.is_empty() or selected_colonist_ids() != [id] or _selected == null \
 			or scheduler == null or tile_state(tile) != ExplorationScript.VISIBLE \
 			or not bool(_selected.get("has_work_target")) or str(_selected.get("work_source")) != "manual" \
-			or str(_selected.get("work_kind")) != "sow" or _selected.get("work_tile") != tile:
+			or (str(_selected.get("work_kind")) != "sow" or _selected.get("work_tile") != tile) \
+			and (str(_selected.get("work_kind")) != "sow_fetch" or _manual_farm_seed_fetches.get(id, {}).get("plot") != tile):
 		return {}
 	var key := _sow_key(tile)
 	var ticket := int(_selected.get_meta("manual_sow_ticket", 0))
@@ -10189,6 +10205,97 @@ func _execute_cancel_named_sow() -> Dictionary:
 	_selected.call("stop")
 	_note(offer.actor, "")
 	return {"ok": true, "error": ""}
+
+
+func _farm_seed_identity(trip: Dictionary) -> Dictionary:
+	return {"actor": trip.actor, "plot": trip.plot, "storage": trip.storage, "entry": trip.entry}
+
+
+func _farm_seed_trip_offer(id: String, plot: Vector2i) -> Dictionary:
+	if _load_failed or colony == null or scheduler == null or work_settings == null \
+			or id.is_empty() or selected_colonist_ids() != [id] or not work_settings.farm_marks.has(plot) \
+			or not _plantable_farm_tile(plot) or str(scheduler.call("owner_of", _sow_key(plot))) != "":
+		return {}
+	var actor := _colonist_by_id(id)
+	if not is_instance_valid(actor) or not bool(colony.call("is_alive", id)) \
+			or bool(actor.get("incapacitated")) or _is_busy(id) or _auto_assignments.has(id) \
+			or _manual_claims.has(id) or not (colony.call("cargo_of", id) as Dictionary).is_empty():
+		return {}
+	var here: Vector2i = actor.call("world_tile")
+	var seen := 0
+	for source_v in _storages_holding(FoodConfigScript.FOOD_ITEM_ID):
+		var source := str(source_v)
+		if _free_stock(source, FoodConfigScript.FOOD_ITEM_ID) <= 0 \
+				or not _building_visible(colony.call("get_building", source)):
+			continue
+		seen += 1
+		var entry: Vector2i = colony.call("building_interact_tile", source)
+		var pickup := _plan_direct(here, entry, MOVE_PATH_BUDGET)
+		if pickup.get("ok", false) and bool(_plan_adjacent(entry, plot, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET).get("ok", false)):
+			return {"actor": id, "plot": plot, "storage": source, "entry": entry, "pickup": pickup}
+		if seen >= 2:
+			break
+	return {}
+
+
+func _execute_fetch_seed_and_sow() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_fetch_seed_and_sow", {})
+	_context_target = {}
+	if not offer.is_empty():
+		var trip := _farm_seed_trip_offer(offer.actor, offer.plot)
+		if not trip.is_empty() and _farm_seed_identity(trip) == offer:
+			var id := str(trip.actor)
+			var actor := _colonist_by_id(id)
+			var entry: Vector2i = trip.entry
+			if _claim_manual(id, _sow_key(trip.plot)):
+				if bool(actor.call("command_work_path", trip.pickup.path, ExplorationScript.tile_center_world(entry),
+						entry, "sow_fetch", entry, trip.storage, "", MOVE_PATH_BUDGET, "manual")):
+					_manual_sow_ticket += 1
+					actor.set_meta("manual_sow_ticket", _manual_sow_ticket)
+					_manual_farm_seed_fetches[id] = _farm_seed_identity(trip)
+					return {"ok": true, "error": ""}
+				_release_manual(id)
+	return {"ok": false, "error": tr("Planting order changed. Open the menu again.")}
+
+
+func _stop_manual_farm_seed_fetch(actor: Node, id: String) -> void:
+	_fail_work_target(actor, "Seed order unavailable", false)
+	_release_manual(id)
+
+
+func _apply_manual_farm_seed_fetch(actor: Node, tile: Vector2i) -> void:
+	var id := str(actor.get("stable_id"))
+	var trip: Dictionary = _manual_farm_seed_fetches.get(id, {})
+	if trip.is_empty() or tile != trip.entry or actor.call("world_tile") != tile \
+			or str(actor.get("work_building_id")) != trip.storage \
+			or str(_manual_claims.get(id, "")) != _sow_key(trip.plot) \
+			or str(scheduler.call("owner_of", _sow_key(trip.plot))) != id:
+		_stop_manual_farm_seed_fetch(actor, id)
+		return
+	fog.refresh_visible()
+	var item := FoodConfigScript.FOOD_ITEM_ID
+	if not work_settings.farm_marks.has(trip.plot) or not _plantable_farm_tile(trip.plot) \
+			or not bool(colony.call("is_complete", trip.storage)) \
+			or colony.call("building_interact_tile", trip.storage) != tile \
+			or not _building_visible(colony.call("get_building", trip.storage)) \
+			or _free_stock(trip.storage, item) <= 0 or not (colony.call("cargo_of", id) as Dictionary).is_empty():
+		_stop_manual_farm_seed_fetch(actor, id)
+		return
+	var plan := _plan_adjacent(tile, trip.plot, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not plan.get("ok", false) or not bool(colony.call("remove_storage", trip.storage, item, 1).get("ok", false)):
+		_stop_manual_farm_seed_fetch(actor, id)
+		return
+	if not bool(colony.call("add_cargo", id, item, 1).get("ok", false)):
+		colony.call("add_storage", trip.storage, item, 1)
+		_stop_manual_farm_seed_fetch(actor, id)
+		return
+	_sync_cargo_visuals()
+	# Only after the physical transfer: queue sow on the same actor under the
+	# existing plot claim and ticket. If that command fails the berry stays held.
+	var goal: Vector2i = plan.goal
+	if not bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
+			goal, "sow", trip.plot, "", "", MOVE_PATH_BUDGET, "manual")):
+		_stop_manual_farm_seed_fetch(actor, id)
 
 
 func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
@@ -10250,6 +10357,10 @@ func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 		return
 	fog.refresh_visible()
 	var key: String = _sow_key(tile)
+	if not automatic and _manual_farm_seed_fetches.has(id) and not work_settings.farm_marks.has(tile):
+		_fail_work_target(actor, "Planting ground changed", false)
+		_release_manual(id)
+		return
 	var permitted: bool = (work_settings.farm_marks.has(tile) and _auto_key_of(actor) == key and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0) if automatic else str(_manual_claims.get(id, "")) == key
 	if not permitted or scheduler.owner_of(key) != id or not _can_sow_berry(id, tile) or not _is_adjacent_to(actor.call("world_tile"), tile):
 		_fail_work_target(actor, "Unsuitable planting ground or no carried berries")
