@@ -821,7 +821,7 @@ func _process(delta: float) -> void:
 				if work_settings.stockpile_tiles.has(changed_tile):
 					_berry_overlay.queue_redraw()
 					break
-	_frontier_view.refresh_threats(colony != null and colony.has_living_monsters())
+	_frontier_view.refresh_threats(colony != null and bool(colony.call("has_living_monsters")))
 	# Cheap identity hand-off: the view redraws only when its signature changes,
 	# so slot switches and loads need no extra plumbing.
 	if _building_view != null and _building_view.has_method("set_colony"):
