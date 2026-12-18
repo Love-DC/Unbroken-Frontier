@@ -2019,6 +2019,23 @@ func mark_farm_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 	return changed
 
 
+func _can_remove_empty_farm_square(tile: Vector2i) -> bool:
+	return not _load_failed and work_settings != null and work_settings.farm_marks.has(tile) \
+		and tile_state(tile) == ExplorationScript.VISIBLE \
+		and int(plant_cell_anywhere(tile).get("species", -1)) == PlantTypesScript.NONE
+
+
+func _execute_remove_empty_farm_square() -> Dictionary:
+	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+	var offered := bool(_context_target.get("offered_remove_empty_farm_square", false))
+	_context_target = {}
+	if not offered or not _can_remove_empty_farm_square(tile) or mark_farm_rect(tile, tile, true) != 1:
+		var error := tr("The farm square is no longer empty or available.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	return {"ok": true, "error": ""}
+
+
 func _sow_key(tile: Vector2i) -> String:
 	return "sow:%d,%d" % [tile.x, tile.y]
 
@@ -6962,6 +6979,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			notes.append(str(offer.error))
 		else:
 			actions.append({"id": "chop_tree", "label": "Chop this tree", "actor_id": offer.actor_id})
+	if kind in ["tile", "item"] and _can_remove_empty_farm_square(tile):
+		actions.append({"id": "remove_empty_farm_square", "label": tr("Remove this empty farm square")})
 	if actions.is_empty() and notes.is_empty():
 		notes.append("No direct action here")
 	return {"target": target.duplicate(true), "actions": actions, "notes": notes}
@@ -7030,6 +7049,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_selected_walk_stop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_chosen_bed":
 			_context_target["offered_cancel_chosen_bed"] = action.get("order", {})
+		elif str(action.get("id", "")) == "remove_empty_farm_square":
+			_context_target["offered_remove_empty_farm_square"] = true
 		elif str(action.get("id", "")) == "cancel_chop":
 			_context_target["offered_cancel_chop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
@@ -7171,6 +7192,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_chosen_bed()
 	if action_id == "cancel_chop":
 		return _execute_cancel_chop()
+	if action_id == "remove_empty_farm_square":
+		return _execute_remove_empty_farm_square()
 	if action_id == "mark_nearby_ripe_berries":
 		return _execute_mark_nearby_ripe_berries()
 	if action_id == "stop_selected_tactical_move":
