@@ -1,0 +1,161 @@
+# Review ONLY. Before use, replace the single placeholder with the existing read-only secret expression from the approved template. Do not introduce a new secret or run this version.
+name: UF Windows opening cooked meal consumption evidence
+on:
+  push:
+    branches:
+      - evidence/uf-opening-first-ingest-67c7b83e
+permissions:
+  contents: read
+jobs:
+  opening-first-ingest:
+    runs-on: windows-latest
+    timeout-minutes: 29
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Love-DC/Unbroken-Frontier
+          ref: 67c7b83e5ba74a208e49eb9c6abde3ad43be465d
+          path: source
+          token: REUSE_EXISTING_APPROVED_READ_ONLY_SECRET_EXPRESSION
+          persist-credentials: false
+      - name: Verify isolated native opening and cooked meal consumption
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $source = Join-Path $env:GITHUB_WORKSPACE 'source'
+          $project = Join-Path $source 'godot'
+          $stage = 'source_identity'
+          try {
+            $actual = (& git -C $source rev-parse HEAD 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne '67c7b83e5ba74a208e49eb9c6abde3ad43be465d') { throw 'source mismatch' }
+            $probes = @(
+              @{ Name = 'first_day'; Prefix = 'uf-stockpile-zone'; File = 'test_one_colony_zone_meal.gd'; Hash = 'b73f27fe31888e29cc46d4e6c1ec623841f83d81'; Summary = 'UF_ONE_COLONY passed=26 total=26'; Pass = '^STOCKPILE_ENTRY PASS '; Total = 26; Args = @('--', '--priority') }
+            )
+            foreach ($probe in $probes) {
+              $actual = (& git -C $source rev-parse "HEAD:godot/scripts/dev/$($probe.File)" 2>$null | Out-String).Trim()
+              if ($LASTEXITCODE -ne 0 -or $actual -cne $probe.Hash) { throw 'probe mismatch' }
+            }
+            $actual = (& git -C $source rev-parse 'HEAD:godot/scripts/dev/finite_test_profile_guard.gd' 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne '8151d192d0256191b377a8d3571e6aa538fcfb66') { throw 'profile guard mismatch' }
+            $ingestFile = 'scripts/dev/test_opening_first_ingest.gd'
+            $actual = (& git -C $source rev-parse "HEAD:godot/$ingestFile" 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne 'bd27b7680e5d11754858c11b0c4bfc8a399c567b') { throw 'ingestion probe mismatch' }
+            $stage = 'engine_identity'
+            $work = Join-Path $env:RUNNER_TEMP ('uf-native-evidence-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work | Out-Null
+            $zip = Join-Path $work 'godot-editor.zip'
+            Invoke-WebRequest -Uri 'https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip' -OutFile $zip
+            if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') {
+              throw 'editor digest mismatch'
+            }
+            $editor = Join-Path $work 'editor'
+            Expand-Archive -LiteralPath $zip -DestinationPath $editor
+            $engine = Join-Path $editor 'Godot_v4.7.2-stable_win64_console.exe'
+            $version = (& $engine --version 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $version -cnotmatch '^4\.7\.2\.stable(?:\.|$)') { throw 'editor version mismatch' }
+          
+            function Invoke-WindowProcess([string]$Label, [string[]]$Options, [int]$LimitMs) {
+              $stdout = Join-Path $work "$Label.stdout"
+              $stderr = Join-Path $work "$Label.stderr"
+              $child = Start-Process -FilePath $engine -ArgumentList $Options -WorkingDirectory $source -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+              if (!$child.WaitForExit($LimitMs)) {
+                try { $child.Kill($true) } catch {}
+                return @{ Code = -1; TimedOut = $true; Lines = @(Get-Content -LiteralPath $stdout -ErrorAction SilentlyContinue) + @(Get-Content -LiteralPath $stderr -ErrorAction SilentlyContinue) }
+              }
+              $child.Refresh()
+              return @{ Code = $child.ExitCode; Lines = @(Get-Content -LiteralPath $stdout) + @(Get-Content -LiteralPath $stderr) }
+            }
+          
+            $stage = 'clean_import'
+            $profile = Join-Path $work ('uf-import-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $profile | Out-Null
+            $env:APPDATA = $profile
+            $env:LOCALAPPDATA = $profile
+            $projectArg = '"' + $project + '"'
+            $errorPattern = '^\s*(?:SCRIPT ERROR|ERROR|Parse Error):'
+            $importArgs = @('--headless', '--audio-driver', 'Dummy', '--path', $projectArg, '--editor', '--import')
+            $import = Invoke-WindowProcess 'import-first' $importArgs 180000
+            if ($import.Code -ne 0) { throw 'editor import exit failed' }
+            $errors = @($import.Lines | Where-Object { $_ -match $errorPattern })
+            if ($errors.Count -gt 0) {
+              $translation = 'res://(?:localization/unbroken_frontier|addons/maaacks_game_template/base/translations/menus_translations)\.(?:en|fr|zh_CN|zh_TW)\.translation'
+              $known = "^\s*ERROR: (?:Cannot open file '$translation'|Failed loading resource: $translation)\.$"
+              if (@($errors | Where-Object { $_ -cnotmatch $known }).Count -ne 0) { throw 'unexpected editor import errors' }
+              $import = Invoke-WindowProcess 'import-translation-bootstrap' $importArgs 180000
+              if ($import.Code -ne 0 -or @($import.Lines | Where-Object { $_ -match $errorPattern }).Count -ne 0) { throw 'failed translation bootstrap import' }
+            }
+            $stage = 'opening_delivery'
+            $probe = $probes[0]
+            $profile = Join-Path $work ($probe.Prefix + '-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $profile | Out-Null
+            $env:APPDATA = $profile
+            $env:LOCALAPPDATA = $profile
+            $env:UF_CI_ISOLATED_PROFILE = $profile
+            $env:UF_REAL_COOK_ROOT = $profile
+            if (@(Get-ChildItem -Force -LiteralPath $profile).Count -ne 0) { throw 'profile is not empty' }
+            $windowArgs = @('--audio-driver', 'Dummy', '--fixed-fps', '60', '--rendering-method', 'gl_compatibility', '--resolution', '900x600', '--path', $projectArg, '--script')
+            $result = Invoke-WindowProcess 'opening-delivery' ($windowArgs + @('res://scripts/dev/' + $probe.File) + $probe.Args) 360000
+            $markers = @($result.Lines | Where-Object { $_ -cmatch $probe.Pass }).Count
+            $state = if ($result.TimedOut) { 'timeout' } elseif ($result.Code -eq 2) { 'guard_exit2' } elseif ($result.Code -ne 0) { 'exit_nonzero' } else { 'exit_zero' }
+            Write-Output ('UF_DELIVERY_PROGRESS checks={0}/26 engine={1}' -f [Math]::Min(26, $markers), $state)
+            foreach ($signal in @($result.Lines | Where-Object { $_ -cmatch '^UF_ONE_COLONY_DELIVERY (?:extra_ready=[01]|supplied=[01] premature=[01] used_zone=[01])$' } | Sort-Object -Unique)) {
+              Write-Output $signal
+            }
+            if ($result.Code -ne 0 -or $markers -ne $probe.Total -or
+                @($result.Lines | Where-Object { $_ -match $errorPattern -or $_ -match '^STOCKPILE_ENTRY (?:FAIL|SKIP)' }).Count -ne 0 -or
+                @($result.Lines | Where-Object { $_ -ceq $probe.Summary }).Count -ne 1) { throw 'window outcome not exact' }
+            Write-Output 'UF_OPENING_WINDOWS new=26/26'
+            $stage = 'cold_continue'
+            $cold = Invoke-WindowProcess 'cold-continue' ($windowArgs + @('res://scripts/dev/' + $probe.File, '--', '--read')) 120000
+            $count = @($cold.Lines | Where-Object { $_ -cmatch $probe.Pass }).Count
+            $coldState = if ($cold.TimedOut) { 'timeout' } elseif ($cold.Code -eq 2) { 'guard_exit2' } elseif ($cold.Code -ne 0) { 'exit_nonzero' } else { 'exit_zero' }
+            Write-Output ('UF_OPENING_PROGRESS phase=cold checks={0}/5 engine={1}' -f [Math]::Min(5, $count), $coldState)
+            if ($cold.Code -ne 0 -or $count -ne 5 -or
+                @($cold.Lines | Where-Object { $_ -match $errorPattern -or $_ -match '^STOCKPILE_ENTRY (?:FAIL|SKIP)' }).Count -ne 0 -or
+                @($cold.Lines | Where-Object { $_ -ceq 'UF_ONE_COLONY passed=5 total=5' }).Count -ne 1) { throw 'cold outcome not exact' }
+            Write-Output 'UF_OPENING_WINDOWS new=26/26 cold=5/5 viewport=900x600 exit=0'
+            $stage = 'immutable_input'
+            $appRoot = Join-Path $profile 'Godot/app_userdata/Unbroken Frontier'
+            $witness = Join-Path $appRoot 'stockpile-test-witness.json'
+            $receipt = Join-Path $appRoot 'selected-first-meal-witness.json'
+            $world = Join-Path $appRoot 'saves/colony_1/world.json'
+            if (!(Test-Path -LiteralPath $witness -PathType Leaf) -or !(Test-Path -LiteralPath $world -PathType Leaf) -or (Test-Path -LiteralPath $receipt)) {
+              throw 'opening marker state invalid'
+            }
+            $oldWitnessHash = (Get-FileHash -LiteralPath $witness -Algorithm SHA256).Hash
+            $oldWorldHash = (Get-FileHash -LiteralPath $world -Algorithm SHA256).Hash
+            
+            function Confirm-Ingestion($Run, [string]$Phase, [int]$Expected) {
+              $hits = @($Run.Lines | Where-Object { $_ -cmatch '^FIRST_INGEST PASS ' }).Count
+              $state = if ($Run.TimedOut) { 'timeout' } elseif ($Run.Code -eq 2) { 'guard_exit2' } elseif ($Run.Code -ne 0) { 'exit_nonzero' } else { 'exit_zero' }
+              Write-Output ('UF_FIRST_INGEST_PROGRESS phase={0} checks={1}/{2} engine={3}' -f $Phase, [Math]::Min($Expected, $hits), $Expected, $state)
+              $summary = ('UF_FIRST_INGEST passed={0} total={0}' -f $Expected)
+              if ($Run.Code -ne 0 -or $hits -ne $Expected -or
+                  @($Run.Lines | Where-Object { $_ -match $errorPattern -or $_ -match '^FIRST_INGEST (?:FAIL|SKIP)' }).Count -ne 0 -or
+                  @($Run.Lines | Where-Object { $_ -ceq $summary }).Count -ne 1) { throw 'ingestion outcome not exact' }
+            }
+
+            $stage = 'ingestion'
+            $ingestArgs = $windowArgs + @('res://' + $ingestFile)
+            $ingest = Invoke-WindowProcess 'eat-and-save' $ingestArgs 700000
+            Confirm-Ingestion $ingest 'eat' 9
+            $stage = 'saved_consumption'
+            if (!(Test-Path -LiteralPath $receipt -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $witness -Algorithm SHA256).Hash -cne $oldWitnessHash -or
+                (Get-FileHash -LiteralPath $world -Algorithm SHA256).Hash -ceq $oldWorldHash) {
+              throw 'post-ingestion marker state invalid'
+            }
+            $receiptHash = (Get-FileHash -LiteralPath $receipt -Algorithm SHA256).Hash
+            $stage = 'eaten_cold'
+            $verify = Invoke-WindowProcess 'verify-eaten' ($ingestArgs + @('--', '--verify-eaten')) 120000
+            Confirm-Ingestion $verify 'cold' 4
+            if ((Get-FileHash -LiteralPath $receipt -Algorithm SHA256).Hash -cne $receiptHash -or
+                (Get-FileHash -LiteralPath $witness -Algorithm SHA256).Hash -cne $oldWitnessHash) {
+              throw 'cold receipt changed'
+            }
+            Write-Output 'UF_FIRST_INGEST_WINDOWS opening=26/26 opening_cold=5/5 eat=9/9 eaten_cold=4/4 accelerated_wait=1 normal_eat_tick=1'
+          } catch {
+            Write-Output "UF_FIRST_INGEST_WINDOWS failed_stage=$stage"
+            exit 1
+          }
