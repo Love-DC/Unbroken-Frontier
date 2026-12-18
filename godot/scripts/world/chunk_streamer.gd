@@ -1066,7 +1066,8 @@ func get_plant_at(world_tile: Vector2i) -> Dictionary:
 ## its item id supplied by the harvest plan, so a rejected stack write leaves
 ## the plant (and the world time) untouched. WILD still creates plant.material;
 ## BERRY_BUSH creates real food.berry stacks.
-func harvest_plant(world_tile: Vector2i, amount: float, now: float) -> Dictionary:
+func harvest_plant(world_tile: Vector2i, amount: float, now: float,
+		output_commit: Callable = Callable()) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return {"ok": false, "reason": "chunk not active"}
@@ -1075,7 +1076,7 @@ func harvest_plant(world_tile: Vector2i, amount: float, now: float) -> Dictionar
 	var commit: Callable = func(local: Vector2i, count: int, item_id: String) -> Dictionary:
 		return data.call("add_ground_items", local, item_id, count)
 	var result: Dictionary = PlantEcologyScript.harvest(
-		data, ctx["local"], amount, now, commit
+		data, ctx["local"], amount, now, output_commit if output_commit.is_valid() else commit
 	)
 	if bool(result.get("ok", false)):
 		_notify_new_plant_history_events(data, event_start)
