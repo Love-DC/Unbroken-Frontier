@@ -158,6 +158,19 @@ func _lane(label: String, pause: bool, direction: float) -> Dictionary:
 	if not await _set_paused(pause):
 		return {}
 	await _frames(14)
+	if not pause:
+		# Quiet fast rigs can finish the camera path before fauna's 10-second
+		# slice is due. Warm naturally and start near a boundary, not at a
+		# fake clock/set-speed; comparative checks still share one real call.
+		var clock := float(world.call("simulation_time"))
+		var target := maxf(18.0, floorf(clock / 10.0) * 10.0 + 8.5)
+		if clock > target:
+			target += 10.0
+		var deadline := Time.get_ticks_usec() + 90000000
+		while float(world.call("simulation_time")) < target and Time.get_ticks_usec() < deadline:
+			await process_frame
+		if float(world.call("simulation_time")) < target:
+			return {}
 	if not _same_state():
 		return {}
 	collector = Collector.new()
