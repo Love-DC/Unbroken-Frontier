@@ -140,13 +140,13 @@ func _test_targets(reference: Object) -> void:
 		"every actual provider lookup retains the supplied slice time")
 
 
-func _staged(coord: Vector2i) -> Object:
+func _staged(coord: Vector2i, biomass: float) -> Object:
 	var data := ChunkModel.new(coord)
 	var tile := Coords.chunk_to_world_origin(coord) + Vector2i(16, 16)
 	for i in range(Coords.CHUNK_SIZE * Coords.CHUNK_SIZE):
 		data.tiles[i] = Animals.TERRAIN_GRASS
 		data.plant_type[i] = Plants.BERRY_BUSH
-		data.plant_biomass[i] = 4.0
+		data.plant_biomass[i] = biomass
 	data.fauna_next_update = 0.0
 	data.fauna_animals.append({"id": "test:a", "species": Animals.HERBIVORE,
 		"pos": [tile.x, tile.y], "age": 0.0, "updated": 0.0, "sex": Animals.SEX_FEMALE,
@@ -154,15 +154,10 @@ func _staged(coord: Vector2i) -> Object:
 	return data
 
 
-func _run() -> void:
-	var reference := _reference()
-	if reference == null:
-		quit(2)
-		return
-	_test_targets(reference)
+func _historical(reference: Object, biomass: float, label: String, require_two: bool) -> Vector2i:
 	var coord := Vector2i(-2, 1)
-	var a := _staged(coord)
-	var b := _staged(coord)
+	var a := _staged(coord, biomass)
+	var b := _staged(coord, biomass)
 	var old_state := FoodState.new()
 	var new_state := FoodState.new()
 	old_state.history = History.new(Coords.SEED, false)
@@ -177,17 +172,32 @@ func _run() -> void:
 	var old_shadow: Object = old_state.history.call("snapshot", coord)
 	var new_shadow: Object = new_state.history.call("snapshot", coord)
 	var same_result: bool = old_result == new_result
-	var completed := int(new_result.slices) == 2
-	var fed_twice := int(new_result.fed) == 2
+	var completed := int(old_result.slices) == 2 and int(new_result.slices) == 2
+	var old_fed := int(old_result.fed)
+	var new_fed := int(new_result.fed)
+	var valid_feeds := old_fed == new_fed and (old_fed == 2 if require_two else old_fed >= 1)
 	var same_fields := JSON.stringify(a.serialize(), "", true) == JSON.stringify(b.serialize(), "", true)
 	var same_shadow := JSON.stringify(old_shadow.serialize(), "", true) == JSON.stringify(new_shadow.serialize(), "", true)
 	var same_clock := float(old_state.history.call("clock")) == float(new_state.history.call("clock"))
 	var same_times := old_state.times == new_state.times
 	var fewer := new_state.reads < old_state.reads
-	print("UF_FAUNA_FOOD_HISTORY gates=%d%d%d%d%d%d%d%d" % [int(same_result), int(completed), int(fed_twice),
-		int(same_fields), int(same_shadow), int(same_clock), int(same_times), int(fewer)])
-	_check(same_result and completed and fed_twice and same_fields and same_shadow and same_clock and same_times and fewer,
-		"two real historical fauna slices keep outputs, state, food journal and shadow clock equivalent with fewer reads")
-	print("UF_FAUNA_FOOD_READS reference=%d candidate=%d" % [old_state.reads, new_state.reads])
+	print("UF_FAUNA_FOOD_HISTORY case=%s ref_fed=%d candidate_fed=%d gates=%d%d%d%d%d%d%d%d" %
+		[label, old_fed, new_fed, int(same_result), int(completed), int(valid_feeds), int(same_fields),
+			int(same_shadow), int(same_clock), int(same_times), int(fewer)])
+	_check(same_result and completed and valid_feeds and same_fields and same_shadow and same_clock and same_times and fewer,
+		"same historical fauna slices, feed results, payloads, journal and clock under " + label)
+	return Vector2i(old_state.reads, new_state.reads)
+
+
+func _run() -> void:
+	var reference := _reference()
+	if reference == null:
+		quit(2)
+		return
+	_test_targets(reference)
+	var depleted := _historical(reference, 1.0, "near_empty", false)
+	var plentiful := _historical(reference, 4.0, "plentiful", true)
+	var reads := depleted + plentiful
+	print("UF_FAUNA_FOOD_READS reference=%d candidate=%d" % [reads.x, reads.y])
 	print("UF_FAUNA_FOOD_PARITY passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	quit(0 if passed == total and total == 6 else 1)
