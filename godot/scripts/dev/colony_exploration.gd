@@ -7052,9 +7052,41 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "chop_tree", "label": "Chop this tree", "actor_id": offer.actor_id})
 	if kind in ["tile", "item"] and _can_remove_empty_farm_square(tile):
 		actions.append({"id": "remove_empty_farm_square", "label": tr("Remove this empty farm square")})
+	var roof_plan := _roof_repair_offer(target)
+	if not roof_plan.is_empty():
+		actions.append({"id": "plan_roof_tile", "label": tr("Plan roof on this square"), "offer": roof_plan})
 	if actions.is_empty() and notes.is_empty():
 		notes.append("No direct action here")
 	return {"target": target.duplicate(true), "actions": actions, "notes": notes}
+
+
+func _roof_repair_offer(target: Dictionary) -> Dictionary:
+	if _load_failed or colony == null or not (target.get("world_pos") is Vector2) \
+			or str(target.get("kind", "")) not in ["tile", "building", "item"]:
+		return {}
+	# Building hits may have a different anchor from the actual clicked square.
+	var tile := ExplorationScript.world_pos_to_tile(target.world_pos)
+	if _outside_world(tile) or tile_state(tile) != ExplorationScript.VISIBLE \
+			or not (colony.call("roof_at_tile", tile) as Dictionary).is_empty():
+		return {}
+	# The first-week shortcut is limited to an existing room/building context.
+	# General outdoor move clicks keep their old path without a room flood fill.
+	if str(target.get("kind", "")) != "building":
+		var near_room := false
+		for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var adjacent: Vector2i = tile + direction
+			if _outside_world(adjacent) or tile_state(adjacent) != ExplorationScript.VISIBLE:
+				continue
+			var nearby: Dictionary = building_at(adjacent)
+			if not (colony.call("roof_at_tile", adjacent) as Dictionary).is_empty() \
+					or str(nearby.get("state", "")) == "complete" and str(nearby.get("type", "")) in [
+						BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_DOOR]:
+				near_room = true
+				break
+		if not near_room:
+			return {}
+	var placement: Dictionary = colony.call("can_place", BuildingTypesScript.TYPE_WOOD_ROOF, tile)
+	return {"tile": tile} if placement.get("ok", false) else {}
 
 
 func _floor_beneath_furniture(tile: Vector2i, furniture_id: String) -> Dictionary:
@@ -7091,6 +7123,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_remove_stockpile_cell"] = true
 		elif str(action.get("id", "")) == "demolish_floor_beneath_furniture":
 			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "plan_roof_tile":
+			_context_target["offered_roof_tile"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "rest_at_bed":
 			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
@@ -7231,6 +7265,20 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "stockpile_to_farm":
 		return _execute_convert_stockpile_to_farm()
+	if action_id == "plan_roof_tile":
+		var old_target := _context_target
+		_context_target = {}
+		var roof_offer: Dictionary = old_target.get("offered_roof_tile", {})
+		if roof_offer.is_empty() or _roof_repair_offer(old_target) != roof_offer:
+			var refused := tr("Roof site changed. Open the menu again.")
+			show_toast(refused)
+			return {"ok": false, "error": refused}
+		var placed: Dictionary = colony.call("place_blueprint", BuildingTypesScript.TYPE_WOOD_ROOF, roof_offer.tile)
+		if bool(placed.get("ok", false)):
+			_record_player_action("blueprint")
+		else:
+			show_toast(PlayerTextScript.feedback(str(placed.get("error", ""))))
+		return placed
 	if action_id == "demolish_floor_beneath_furniture":
 		var offer: Dictionary = _context_target.get("offered_floor_beneath_furniture", {})
 		_context_target = {}
