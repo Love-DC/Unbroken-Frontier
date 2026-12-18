@@ -11581,6 +11581,7 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 	var max_pickup: int = ItemTypesScript.CARRY_CAPACITY
 	var site_request := false
 	var stockpile_request := false
+	var food_store_request := false
 	if str(colonist.get("work_source")) == "manual" and _manual_meal_pickups.has(colonist_id):
 		var key := "pickup:%d,%d" % [tile.x, tile.y]
 		if _manual_meal_pickups.get(colonist_id) != tile or str(_manual_claims.get(colonist_id, "")) != key \
@@ -11631,6 +11632,13 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 			# The entrance can change after dispatch. Recheck once, immediately
 			# before removing a physical food item, without blacklisting the crate.
 			if FoodConfigScript.restore_for(item) > 0.0:
+				food_store_request = true
+				# Read actual accepted units now, after any intervening deposit.
+				# This also retains the existing policy for a reserved meal slot.
+				max_pickup = mini(max_pickup, _automatic_storage_space(storage, item))
+				if max_pickup <= 0:
+					_fail_work_target(colonist, "pantry no longer has room for this food", false)
+					return
 				var destination: Vector2i = colony.call("building_interact_tile", storage)
 				if not _plan_direct(here, destination, WORK_PATH_BUDGET).get("ok", false):
 					_fail_work_target(colonist, "pantry entrance cannot be reached", false)
@@ -11654,7 +11662,7 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	# One pickup for the room we checked. Repeating this same work cycle
 	# against the original free capacity could overfill our carried load.
-	if stockpile_request:
+	if stockpile_request or food_store_request:
 		colonist.call("cancel_work")
 		_release_auto(colonist)
 		return
