@@ -7423,7 +7423,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 							actions.append({"id": "cancel_personal_meal", "label": tr("Cancel personal cooking for %s") % assigned_cook,
 								"order": cancel_meal})
 					else:
-						var shared_bill := _can_name_shared_meal_batch(building_id)
+						var shared_bill := _can_name_shared_meal_batch(building_id, actor_id)
 						var meal_refusal := _selected_meal_entry_error(building_id, actor_id, tile, shared_bill)
 						if meal_refusal.is_empty():
 							if preview_selected_meal_trip(building_id, actor_id, shared_bill).is_empty():
@@ -11753,7 +11753,7 @@ func _selected_meal_entry_error(workshop: String, id: String, tile: Vector2i, sh
 			or not _building_visible(colony.call("get_building", workshop)):
 		return tr("Personal cooking target changed. Open the menu again.")
 	if shared_bill:
-		if not _can_name_shared_meal_batch(workshop):
+		if not _can_name_shared_meal_batch(workshop, id):
 			return tr("Personal cooking target changed. Open the menu again.")
 	elif not _can_start_inspected_meal(workshop) or not _selected_meal_at(workshop).is_empty():
 		return tr("Personal cooking needs a stove without an existing order")
@@ -11796,7 +11796,7 @@ func _execute_selected_meal_context(shared_bill := false) -> Dictionary:
 ## Read-only selected cooking plan. No reservation or global order mutation.
 func preview_selected_meal_trip(building_id: String, actor_id: String, shared_bill := false) -> Dictionary:
 	# Preflight only. This is not a production order and never reserves anything.
-	var eligible := _can_name_shared_meal_batch(building_id) if shared_bill else _can_start_inspected_meal(building_id)
+	var eligible := _can_name_shared_meal_batch(building_id, actor_id) if shared_bill else _can_start_inspected_meal(building_id)
 	if building_id.is_empty() or actor_id.is_empty() or not eligible \
 			or scheduler == null or work_settings == null:
 		return {}
@@ -11842,8 +11842,8 @@ func _begin_selected_meal_trip(workshop: String, id: String, shared_bill := fals
 	if not _assign_work(actor, id, sample):
 		return false
 	if shared_bill:
-		# The ordinary production path credits one existing batch, then releases
-		# this resident so the colony can schedule the remaining batches normally.
+		# The ordinary path finishes one existing batch, then releases this
+		# resident; a continuous order remains enabled as before.
 		return true
 	_personal_meal_ticket += 1
 	_auto_assignments[id]["selected_meal"] = true
@@ -11905,16 +11905,26 @@ func _meal_or_shared_order_active(workshop: String, id: String) -> bool:
 	return bool(colony.call("production_enabled", workshop))
 
 
-## A resident can take the next existing batch, not steal an in-flight claim
-## or convert a reserve/continuous order into a one-off.
-func _can_name_shared_meal_batch(building_id: String) -> bool:
-	return colony != null and scheduler != null and not building_id.is_empty() \
-			and bool(colony.call("is_complete", building_id)) \
-			and str(colony.call("production_recipe_of", building_id)) == RecipeTypesScript.RECIPE_BERRY_MEAL \
-			and production_order_enabled(building_id) and not bool(colony.call("meal_reserve", building_id)) \
-			and int(colony.call("production_remaining", building_id)) > 0 \
-			and str(scheduler.call("owner_of", "produce:%s" % building_id)).is_empty()
-
+## The next job still belongs to the same live shared order. Continuous
+## cooking is offered only when this resident already holds enough of this
+## recipe, so this button never commissions a replacement stock-fetch plan.
+func _can_name_shared_meal_batch(building_id: String, actor_id: String = "") -> bool:
+	if colony == null or scheduler == null or building_id.is_empty() \
+			or not bool(colony.call("is_complete", building_id)) \
+			or str(colony.call("production_recipe_of", building_id)) != RecipeTypesScript.RECIPE_BERRY_MEAL \
+			or not production_order_enabled(building_id) or bool(colony.call("meal_reserve", building_id)) \
+			or not str(scheduler.call("owner_of", "produce:%s" % building_id)).is_empty():
+		return false
+	var remaining := int(colony.call("production_remaining", building_id))
+	if remaining > 0:
+		return true
+	if remaining != 0 or actor_id.is_empty() or _is_busy(actor_id):
+		return false
+	var cargo: Dictionary = colony.call("cargo_of", actor_id)
+	var recipe: String = str(colony.call("production_recipe_of", building_id))
+	var item := RecipeTypesScript.input_item(recipe)
+	var needed := RecipeTypesScript.input_count(recipe)
+	return needed > 0 and cargo.get("item_type_id", "") == item and int(cargo.get("count", 0)) >= needed
 
 ## Offer an explicit one-meal order only when no work was already credited.
 ## An untouched stove and a zero-progress stopped continuous order share the
