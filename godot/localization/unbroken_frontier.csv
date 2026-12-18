@@ -479,6 +479,8 @@ Last drill output was blocked. Clear a tile beside the drill.,Last drill output 
 "Roofed: %d/%d","Roofed: %d/%d","屋顶：%d/%d","屋頂：%d/%d","Toiture : %d/%d"
 "Sheltered room","Sheltered room","受遮蔽房间","受遮蔽房間","Pièce abritée"
 "Sheltered bed: %d percent faster energy recovery","Sheltered bed: %d percent faster energy recovery","受遮蔽的床：精力恢复加快 %d%%","有遮蔽的床：精力恢復加快 %d%%","Lit abrité : récupération d’énergie accélérée de %d %%"
+"Plan roof on this square","Plan roof on this square","在此格规划屋顶","在此格規劃屋頂","Prévoir un toit sur cette case"
+"Roof site changed. Open the menu again.","Roof site changed. Open the menu again.","屋顶位置已变化。请重新打开菜单。","屋頂位置已變化。請重新打開選單。","L’emplacement du toit a changé. Ouvrez à nouveau le menu."
 "Wood Chair","Wood Chair","木椅","木椅","Chaise en bois"
 "Wood Table","Wood Table","木桌","木桌","Table en bois"
 "Dining room","Dining room","餐厅","餐廳","Salle à manger"
