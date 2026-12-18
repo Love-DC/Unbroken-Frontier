@@ -2571,7 +2571,7 @@ func _begin_dining_trip(actor: Node, id: String, item: String) -> bool:
 			continue
 		if tile_state(seat) != ExplorationScript.VISIBLE:
 			continue
-		var occupant: Object = _colonist_on_tile(seat)
+		var occupant: Object = _colonist_on_tile(seat, true)
 		if occupant != null and occupant != actor:
 			continue
 		var key: String = "eat:chair:" + chair_id
@@ -12374,11 +12374,15 @@ func _production_output_cells(interact: Vector2i) -> Array[Vector2i]:
 
 ## True when a live colonist stands on `tile`. Used to keep a fresh ground stack
 ## out from under a colonist's sprite.
-func _colonist_on_tile(tile: Vector2i) -> Object:
+func _colonist_on_tile(tile: Vector2i, living_only: bool = false) -> Object:
 	for colonist in _colonists:
 		if colonist == null or not is_instance_valid(colonist):
 			continue
 		var node: Object = colonist as Object
+		# Dining reservations belong only to living residents. Other callers
+		# still avoid all actor sprites when selecting an item landing position.
+		if living_only and (colony == null or not bool(colony.call("is_alive", str(node.get("stable_id"))))):
+			continue
 		if Vector2i(node.call("world_tile")) == tile:
 			return node
 	return null
