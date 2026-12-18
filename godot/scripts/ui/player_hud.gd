@@ -1111,9 +1111,10 @@ func _input(event: InputEvent) -> void:
 	# the ordinary, live colony view claims the exact unmodified binding.
 	if kb.is_action_pressed("toggle_simulation_pause", false, true) \
 			and not (_guide_open or _help_open or get_tree().paused) and _time_pause_allowed():
-		var focus := get_viewport().gui_get_focus_owner()
-		var modal_architect := _controller.has_method("architect_status") \
-			and (_controller.call("architect_status") as Dictionary).get("state") == "menu"
+		var focus: Control = get_viewport().gui_get_focus_owner()
+		var architect_view: Dictionary = _controller.call("architect_status") \
+			if _controller.has_method("architect_status") else {}
+		var modal_architect: bool = str(architect_view.get("state", "")) == "menu"
 		if not (focus is LineEdit or focus is TextEdit or focus is BaseButton) and not modal_architect:
 			_on_time_pause_pressed()
 			get_viewport().set_input_as_handled()
