@@ -800,6 +800,10 @@ func start_new_world(slot: String) -> bool:
 	return true
 
 
+## Null in play. Private timing probe may temporarily attach a collector.
+var _private_frame_probe: Object = null
+
+
 func _process(delta: float) -> void:
 	if _world_selection_pending and (_world_map_open() or (architect != null and bool(architect.call("active")))):
 		_cancel_world_selection_gesture()
@@ -812,14 +816,21 @@ func _process(delta: float) -> void:
 		return
 	if _actor_location_restore_failed:
 		return
+	var perf := _private_frame_probe
+	var sim_begin := Time.get_ticks_usec() if perf != null else 0
 	_advance_simulation(delta)
+	if perf != null:
+		perf.call("capture", "simulation", Time.get_ticks_usec() - sim_begin)
 	# Pins are recomputed from the colonists' *current* targets, so a finished or
 	# cancelled job releases its chunks on the same frame it stopped. This runs
 	# before ChunkStreamer._process() (parent before children), so the streamer
 	# never unloads a chunk a colonist is still using.
 	_sync_simulation_pins()
 	if fog != null:
+		var fog_begin := Time.get_ticks_usec() if perf != null else 0
 		var changed_visibility: Array = fog.call("refresh_visible")
+		if perf != null:
+			perf.call("capture", "fog", Time.get_ticks_usec() - fog_begin)
 		if work_settings != null and (not work_settings.stockpile_tiles.is_empty() or not work_settings.timber_marks.is_empty()):
 			for changed_tile in changed_visibility:
 				if work_settings.stockpile_tiles.has(changed_tile) or work_settings.timber_marks.has(changed_tile):
@@ -944,11 +955,20 @@ func _advance_simulation(delta: float) -> void:
 	# Work dispatch consumes the same clock value. A paused frame (0.0) neither
 	# assigns new work nor advances the interval, so pausing cannot "bank" passes.
 	if sim_delta > 0.0:
+		var perf := _private_frame_probe
+		var work_start := Time.get_ticks_usec() if perf != null else 0
+		var dispatch_before := _dispatch_passes
 		_tick_work(sim_delta)
+		if perf != null:
+			perf.call("capture", "work", Time.get_ticks_usec() - work_start, _dispatch_passes - dispatch_before)
 		_tick_ecology(sim_delta)
 		_tick_fauna(sim_delta)
-		if _frontier_runtime.tick(self, sim_delta):
+		var frontier_start := Time.get_ticks_usec() if perf != null else 0
+		var combat_due: bool = _frontier_runtime.tick(self, sim_delta)
+		if combat_due:
 			_tick_combat_orders()
+		if perf != null:
+			perf.call("capture", "frontier", Time.get_ticks_usec() - frontier_start, int(combat_due))
 
 
 ## Issue #21: the plant layer advances on the same authoritative clock. A paused
@@ -966,7 +986,14 @@ func _tick_ecology(sim_delta: float) -> void:
 	if _ecology_timer < ECOLOGY_TICK_INTERVAL:
 		return
 	_ecology_timer = 0.0
+	var perf := _private_frame_probe
+	var begin := Time.get_ticks_usec() if perf != null else 0
 	_ecology_last_stats = _streamer.call("update_ecology", simulation_time())
+	if perf != null:
+		perf.call("capture", "plants", Time.get_ticks_usec() - begin,
+			int(_ecology_last_stats.get("chunks", 0)),
+			int(_ecology_last_stats.get("slices", 0)) + int(_ecology_last_stats.get("tree_slices", 0)),
+			int(_ecology_last_stats.get("history_slices", 0)) + int(_ecology_last_stats.get("tree_history_slices", 0)))
 
 
 ## Issue #82: animals advance on the same authoritative clock, and only there.
@@ -980,7 +1007,13 @@ func _tick_fauna(sim_delta: float) -> void:
 	if _fauna_timer < ECOLOGY_TICK_INTERVAL:
 		return
 	_fauna_timer = 0.0
+	var perf := _private_frame_probe
+	var begin := Time.get_ticks_usec() if perf != null else 0
 	_fauna_last_stats = _streamer.call("update_fauna", simulation_time())
+	if perf != null:
+		perf.call("capture", "animals", Time.get_ticks_usec() - begin,
+			int(_fauna_last_stats.get("chunks", 0)), int(_fauna_last_stats.get("slices", 0)),
+			int(_fauna_last_stats.get("coarse_slices", 0)))
 
 
 ## Keep the shared walkability service pointed at the live world objects.

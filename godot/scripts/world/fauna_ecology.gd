@@ -685,7 +685,11 @@ static func _step_slice(data: Object, slice_index: int, slice_time: float, seed:
 		animal["age"] = float(animal.get("age", 0.0)) + SLICE_SECONDS
 		animal["updated"] = slice_time
 		if int(animal.get("phase", 0)) == TypesScript.PHASE_BREEDING:
+			var perf: Object = ctx.get("_private_fauna_timing")
+			var breed_start := Time.get_ticks_usec() if perf != null else 0
 			_step_breeding(data, animal, slice_time, seed, ctx, stats)
+			if perf != null:
+				perf.call("capture", "breeding_step", Time.get_ticks_usec() - breed_start)
 		else:
 			_step_idle(data, animal, slice_index, slice_time, seed, ctx, stats)
 		var condition: float = float(animal.get("condition", 1.0))
@@ -710,16 +714,29 @@ static func _step_idle(data: Object, animal: Dictionary, slice_index: int, slice
 	if not food.is_empty():
 		var target: Vector2i = food["world"] as Vector2i
 		if _chebyshev(pos, target) <= 1:
-			if _graze(data, target, species, slice_time, ctx):
+			var perf: Object = ctx.get("_private_fauna_timing")
+			var graze_start := Time.get_ticks_usec() if perf != null else 0
+			var ate := _graze(data, target, species, slice_time, ctx)
+			if perf != null:
+				perf.call("capture", "graze", Time.get_ticks_usec() - graze_start, int(ate))
+			if ate:
 				animal["hunger"] = maxf(0.0, float(animal.get("hunger", 0.0)) - TypesScript.bite_relief(species))
 				stats["fed"] = int(stats["fed"]) + 1
 				stats["biomass_eaten"] = float(stats["biomass_eaten"]) + TypesScript.bite_biomass(species)
 		else:
+			var perf: Object = ctx.get("_private_fauna_timing")
+			var move_start := Time.get_ticks_usec() if perf != null else 0
 			_move_toward(data, animal, target, slice_time, ctx, stats)
+			if perf != null:
+				perf.call("capture", "movement", Time.get_ticks_usec() - move_start)
 	else:
 		# No food in range: still move, so the population is visibly alive and
 		# the fog/position tests have something real to observe.
+		var perf: Object = ctx.get("_private_fauna_timing")
+		var wander_start := Time.get_ticks_usec() if perf != null else 0
 		_wander(data, animal, slice_index, slice_time, seed, ctx, stats)
+		if perf != null:
+			perf.call("capture", "movement", Time.get_ticks_usec() - wander_start)
 	if bool(animal.get("_leaving", false)):
 		# The individual now belongs to the neighbouring chunk. Apply this
 		# departure slice's condition change here; the destination deliberately
@@ -730,7 +747,11 @@ static func _step_idle(data: Object, animal: Dictionary, slice_index: int, slice
 		return
 	_update_condition(animal, species, slice_time)
 	if not bool(animal.get("_dead", false)):
+		var perf: Object = ctx.get("_private_fauna_timing")
+		var pair_start := Time.get_ticks_usec() if perf != null else 0
 		_try_pair(data, animal, slice_time, ctx, stats)
+		if perf != null:
+			perf.call("capture", "pair_attempt", Time.get_ticks_usec() - pair_start)
 
 
 ## A breeding individual stays at the birth site, keeps eating if it can, and
@@ -742,7 +763,12 @@ static func _step_breeding(data: Object, animal: Dictionary, slice_time: float, 
 	var pos: Vector2i = _pos_of(animal)
 	var food: Dictionary = _find_food(data, pos, species, ctx, slice_time)
 	if not food.is_empty() and _chebyshev(pos, food["world"] as Vector2i) <= 1:
-		if _graze(data, food["world"] as Vector2i, species, slice_time, ctx):
+		var perf: Object = ctx.get("_private_fauna_timing")
+		var graze_start := Time.get_ticks_usec() if perf != null else 0
+		var ate := _graze(data, food["world"] as Vector2i, species, slice_time, ctx)
+		if perf != null:
+			perf.call("capture", "graze", Time.get_ticks_usec() - graze_start, int(ate))
+		if ate:
 			animal["hunger"] = maxf(0.0, float(animal.get("hunger", 0.0)) - TypesScript.bite_relief(species))
 			stats["fed"] = int(stats["fed"]) + 1
 			stats["biomass_eaten"] = float(stats["biomass_eaten"]) + TypesScript.bite_biomass(species)
@@ -1088,10 +1114,16 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 	var bite: float = TypesScript.bite_biomass(species)
 	var best: Dictionary = {}
 	var best_distance: int = 0
+	var perf: Object = ctx.get("_private_fauna_timing")
+	var scan_start := Time.get_ticks_usec() if perf != null else 0
+	var provider_usec := 0
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var tile := Vector2i(pos.x + dx, pos.y + dy)
+			var read_start := Time.get_ticks_usec() if perf != null else 0
 			var info: Dictionary = _plant_at(data, ctx, tile, slice_time)
+			if perf != null:
+				provider_usec += Time.get_ticks_usec() - read_start
 			if info.is_empty():
 				continue
 			if bool(info.get("corrupted", false)):
@@ -1104,6 +1136,10 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 			if best.is_empty() or distance < best_distance or (distance == best_distance and _world_before(tile, best["world"] as Vector2i)):
 				best = {"world": tile, "distance": distance}
 				best_distance = distance
+	if perf != null:
+		var cells := (2 * radius + 1) * (2 * radius + 1)
+		perf.call("capture", "food_scan", Time.get_ticks_usec() - scan_start, cells, int(not best.is_empty()))
+		perf.call("capture", "food_provider", provider_usec, cells)
 	return best
 
 
@@ -1122,6 +1158,8 @@ static func _local_food(data: Object, pos: Vector2i, species: int, ctx: Dictiona
 	var radius: int = TypesScript.birth_food_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
 	var total: float = 0.0
+	var perf: Object = ctx.get("_private_fauna_timing")
+	var local_start := Time.get_ticks_usec() if perf != null else 0
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var info: Dictionary = _plant_at(data, ctx, Vector2i(pos.x + dx, pos.y + dy), slice_time)
@@ -1131,6 +1169,9 @@ static func _local_food(data: Object, pos: Vector2i, species: int, ctx: Dictiona
 			if biomass < bite:
 				continue
 			total += biomass
+	if perf != null:
+		var diameter := 2 * radius + 1
+		perf.call("capture", "breeding_food", Time.get_ticks_usec() - local_start, diameter * diameter)
 	return total
 
 
