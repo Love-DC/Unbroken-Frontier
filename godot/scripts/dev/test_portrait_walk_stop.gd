@@ -193,7 +193,7 @@ func run() -> void:
 	if shown:
 		await click(action.get_global_rect().get_center())
 	var own_walking := bool(a.get("has_move_target"))
-	var other_preserved := bool(b.get("has_move_target")) and int(b.get("move_order_serial")) == other_serial \
+	var other_preserved: bool = bool(b.get("has_move_target")) and int(b.get("move_order_serial")) == other_serial \
 		and b.get("path_goal_tile") == other_goal
 	var still_group: Array = game.call("selected_colonist_ids")
 	var keep_queue := queue.has(id_a)
