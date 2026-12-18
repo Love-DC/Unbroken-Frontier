@@ -128,7 +128,10 @@ func run() -> void:
 	const FLOOR := "wood_floor"
 	const BED := "wood_bed"
 	var sites: Array[Dictionary] = []
-	for fixture in [BED, "wood_wall", "wood_chair"]:
+	for scenario: Dictionary in [{"type": BED}, {"type": "wood_chair"}, {"type": "wood_table"},
+			{"type": "wood_wall"}, {"type": "wood_chair", "unfinished": true}]:
+		var fixture := str(scenario.type)
+		var unfinished := bool(scenario.get("unfinished", false))
 		var made := false
 		for dx in range(-4, 5):
 			for dy in range(-4, 5):
@@ -137,7 +140,7 @@ func run() -> void:
 					continue
 				if not bool((colony.call("can_place", fixture, t) as Dictionary).get("ok", false)):
 					continue
-				var f: Dictionary = colony.call("place_blueprint", fixture, t) if fixture == "wood_chair" \
+				var f: Dictionary = colony.call("place_blueprint", fixture, t) if unfinished \
 					else game.call("place_building", fixture, t)
 				if bool(f.get("ok", false)):
 					sites.append({"id": str(f.id), "tile": t})
@@ -145,11 +148,13 @@ func run() -> void:
 					break
 			if made:
 				break
-	if not check(sites.size() == 3
+	if not check(sites.size() == 5
 			and bool((colony.call("can_place", FLOOR, sites[0].tile) as Dictionary).get("ok", false))
-			and not bool((colony.call("can_place", FLOOR, sites[1].tile) as Dictionary).get("ok", false))
-			and not bool((colony.call("can_place", FLOOR, sites[2].tile) as Dictionary).get("ok", false)),
-			"completed bed permits retrofit; wall and unfinished chair still reject it"):
+			and bool((colony.call("can_place", FLOOR, sites[1].tile) as Dictionary).get("ok", false))
+			and not bool((colony.call("can_place", FLOOR, sites[2].tile) as Dictionary).get("ok", false))
+			and not bool((colony.call("can_place", FLOOR, sites[3].tile) as Dictionary).get("ok", false))
+			and not bool((colony.call("can_place", FLOOR, sites[4].tile) as Dictionary).get("ok", false)),
+			"finished bed and chair allow retrofit; table, wall and unfinished chair remain blocked"):
 		finish()
 		return
 	var tile: Vector2i = sites[0].tile

@@ -433,8 +433,7 @@ func building_interact_tile(building_id: String) -> Vector2i:
 ## Existing completed furniture may stay in place while its tile is floored.
 func _completed_furniture_allows_floor(record: Dictionary) -> bool:
 	return str(record.get("state", "")) == STATE_COMPLETE and str(record.get("type", "")) in [
-		BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR,
-		BuildingTypesScript.TYPE_WOOD_TABLE]
+		BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]
 
 
 ## Placement gate. Kept separate from place_building() so a UI can preview
