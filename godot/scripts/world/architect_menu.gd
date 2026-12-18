@@ -118,16 +118,26 @@ static func entries(category_id: String) -> Array:
 static func cost_text(type_id: String) -> String:
 	if BuildingTypesScript.is_prototype_free(type_id):
 		return PlayerTextScript._t(BuildingTypesScript.prototype_free_label(type_id))
+	var parts := _material_cost_parts(type_id, 1)
+	var seconds: float = BuildingTypesScript.build_seconds(type_id)
+	if seconds > 0.0:
+		parts.append("%ds" % int(round(seconds)))
+	return "  ".join(parts)
+
+
+## Sum only material units (time is per worker, not a batch completion promise).
+static func batch_material_cost_text(type_id: String, count: int) -> String:
+	return "  ".join(_material_cost_parts(type_id, count)) if count > 0 else ""
+
+
+static func _material_cost_parts(type_id: String, count: int) -> Array:
 	var bill: Dictionary = BuildingTypesScript.build_materials(type_id)
 	var item_ids: Array = bill.keys()
 	item_ids.sort()
 	var parts: Array = []
 	for item_id in item_ids:
-		parts.append("%d %s" % [int(bill[item_id]), PlayerTextScript.item_name(str(item_id))])
-	var seconds: float = BuildingTypesScript.build_seconds(type_id)
-	if seconds > 0.0:
-		parts.append("%ds" % int(round(seconds)))
-	return "  ".join(parts)
+		parts.append("%d %s" % [int(bill[item_id]) * count, PlayerTextScript.item_name(str(item_id))])
+	return parts
 
 
 ## Total item count of the bill, used by tests and the HUD header.
