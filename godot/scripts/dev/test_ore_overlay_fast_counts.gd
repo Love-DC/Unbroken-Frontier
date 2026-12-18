@@ -46,7 +46,7 @@ func run() -> void:
 	var live := view.rendered_ore_atlas(tiles[0]) == -1 and view.rendered_ore_atlas(tiles[1]) == View.KIND_IRON_VEIN and view.rendered_ore_atlas(tiles[2]) == View.KIND_IRON_PILE and view.rendered_ore_atlas(tiles[3]) == View.KIND_IRON_BOTH
 	var live_counts := chunk.count_reads
 	var live_ids := chunk.id_reads
-	var ore_memory := {"ore_id": Ore.ORE_COPPER, "ore_remaining": 9}
+	var ore_memory := {"ore_id": Ore.ORE_COPPER, "remaining": 9}
 	fog.mark_visible(tiles[1], 0, ore_memory)
 	fog.clear_visible()
 	view.refresh_tiles(tiles)
