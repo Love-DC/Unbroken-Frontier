@@ -169,7 +169,8 @@ func run() -> void:
 	var plan := str(roof.get("id", ""))
 	if not check(not plan.is_empty() and roof.get("type") == "wood_roof" and roof.get("state") == "blueprint"
 			and colony.call("build_materials", plan) == {"wood.log": 1}
-			and (colony.call("delivered_of", plan) as Dictionary).is_empty()
+			and colony.call("delivered_of", plan) == {"wood.log": 0}
+			and colony.call("missing_materials", plan) == {"wood.log": 1}
 			and str((colony.call("roof_at_tile", origin) as Dictionary).get("id", "")) == existing
 			and str((colony.call("building_at_tile", origin) as Dictionary).get("id", "")) == bed
 			and int((colony.call("room_at", tail) as Dictionary).get("roof_count", 0)) == 1,
