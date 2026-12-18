@@ -4352,6 +4352,8 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 					continuation_offered[partial_carrier] = true
 			elif partial_carrier.is_empty() and _is_zoned_berry_recipe(workshop, input_item, input_count):
 				head = _zoned_berry_fetch_candidate(workshop, key, input_count)
+				if head.is_empty() and visible_sources_only:
+					head = _named_farm_berry_fetch_candidate(workshop, key, input_count)
 		if head.is_empty():
 			continue
 		if out.size() >= MAX_PRODUCTION_CANDIDATES:
@@ -4430,6 +4432,29 @@ func _zoned_berry_fetch_candidate(workshop: String, key: String, count: int) -> 
 	return {"key": key, "job": WorkSettings.JOB_PRODUCTION, "work_kind": "produce_fetch",
 		"count": count, "tile": source, "destination": destination, "building": workshop,
 		"item": item, "carrier": "", "ground_pickup": _ground_pickup_key(source), "needs_empty_cargo": true}
+
+
+## Manual cooking may use berries already on a marked farm square, but
+## never pick the plant itself or take precedence over any ordinary store.
+func _named_farm_berry_source_allowed(tile: Vector2i, owner: String = "") -> bool:
+	return work_settings.farm_marks.has(tile) and _ground_seed_is_available(tile, owner) \
+		and building_at(tile).is_empty() and is_tile_walkable(tile)
+
+
+func _named_farm_berry_fetch_candidate(workshop: String, key: String, count: int) -> Dictionary:
+	if _streamer == null or work_settings.farm_marks.is_empty():
+		return {}
+	var destination: Vector2i = colony.call("building_interact_tile", workshop)
+	var item := FoodConfigScript.FOOD_ITEM_ID
+	var stack: Dictionary = _streamer.call("find_ground_stack", item, destination,
+		HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_farm_berry_source_allowed"))
+	if stack.is_empty():
+		return {}
+	var source: Vector2i = stack.tile
+	return {"key": key, "job": WorkSettings.JOB_PRODUCTION, "work_kind": "produce_fetch",
+		"count": count, "tile": source, "destination": destination, "building": workshop,
+		"item": item, "carrier": "", "ground_pickup": _ground_pickup_key(source),
+		"needs_empty_cargo": true, "named_farm_berries": true}
 
 
 func _produce_candidate(workshop: String, key: String, input_item: String,
@@ -10644,11 +10669,14 @@ func _named_ground_seed_owner(tile: Vector2i) -> String:
 	return owner if _manual_farm_seed_fetches.get(owner, {}).get("ground_key", "") == key else ""
 
 
-func _ground_seed_is_available(tile: Vector2i) -> bool:
-	if tile_state(tile) != ExplorationScript.VISIBLE or scheduler.owner_of(_ground_pickup_key(tile)) != "" \
+func _ground_seed_is_available(tile: Vector2i, owner: String = "") -> bool:
+	if tile_state(tile) != ExplorationScript.VISIBLE or scheduler.owner_of(_ground_pickup_key(tile)) != owner \
 			or scheduler.owner_of(_food_target_key(tile)) != "":
 		return false
-	for trip: Dictionary in _auto_assignments.values():
+	for worker: String in _auto_assignments:
+		if worker == owner:
+			continue
+		var trip: Dictionary = _auto_assignments[worker]
 		if trip.get("tile") == tile and (str(trip.get("key", "")).begins_with("sow:") \
 				or trip.get("item") == FoodConfigScript.FOOD_ITEM_ID):
 			return false
@@ -11862,6 +11890,8 @@ func _begin_selected_meal_trip(workshop: String, id: String, shared_bill := fals
 	var visible_source := str(preview.get("storage", ""))
 	if not visible_source.is_empty():
 		_auto_assignments[id]["named_ingredient_source"] = visible_source
+	if bool(sample.get("named_farm_berries", false)):
+		_auto_assignments[id]["named_farm_berries"] = true
 	if shared_bill:
 		# The ordinary path finishes one existing batch, then releases this
 		# resident; a continuous order remains enabled as before.
@@ -12816,12 +12846,16 @@ func _apply_zoned_berry_fetch(colonist: Node, workshop: String, tile: Vector2i,
 	var key := _ground_pickup_key(tile)
 	var count := int(trip.get("reserved", 0))
 	var item := FoodConfigScript.FOOD_ITEM_ID
+	var named_farm := bool(trip.get("named_farm_berries", false))
+	if named_farm and fog != null:
+		fog.call("refresh_visible")
+	var source_allowed := _named_farm_berry_source_allowed(tile, id) if named_farm else _zoned_berry_source_allowed(tile)
 	if here != tile or trip.get("tile") != tile or trip.get("ground_pickup") != key \
 			or trip.get("key") != "produce:%s" % workshop or scheduler.owner_of(key) != id \
 			or not colony.call("is_complete", workshop) or not _meal_or_shared_order_active(workshop, id) \
 			or not _is_zoned_berry_recipe(workshop, item, count) or _meal_reserve_block(workshop) != "" \
 			or not (colony.call("cargo_of", id) as Dictionary).is_empty() \
-			or not _zoned_berry_source_allowed(tile) or ground_item_count(tile, item) < count:
+			or not source_allowed or ground_item_count(tile, item) < count:
 		_fail_work_target(colonist, "stockpile berry pickup is no longer available", false)
 		return
 	var result := pickup_from_tile(id, tile, count, item)
@@ -12829,7 +12863,7 @@ func _apply_zoned_berry_fetch(colonist: Node, workshop: String, tile: Vector2i,
 		_fail_work_target(colonist, "stockpile berry pickup was refused", false)
 		return
 	scheduler.call("release", key, id)
-	if not bool(trip.get("selected_meal", false)):
+	if not named_farm and not bool(trip.get("selected_meal", false)):
 		_zoned_berry_after.erase(workshop)
 	trip.erase("ground_pickup")
 	trip.erase("reserved")
