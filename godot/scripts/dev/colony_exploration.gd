@@ -6720,6 +6720,14 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				actions.append(delivery)
 			actions.append({"id": "demolish", "label": "Demolish",
 				"building_id": building_id})
+			# A furniture hit keeps its anchor in target.tile. The floor action
+			# deliberately uses the actual pointer coordinate, not that anchor.
+			if kind == "building" and target.get("world_pos") is Vector2:
+				var clicked := ExplorationScript.world_pos_to_tile(target.world_pos)
+				var floor := _floor_beneath_furniture(clicked, building_id)
+				if not floor.is_empty():
+					actions.append({"id": "demolish_floor_beneath_furniture",
+						"label": tr("Remove this floor tile (keep furniture)"), "offer": floor})
 	if kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
 		if selected_colonist_ids().size() == 1:
 			actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile, "actor_id": actor_id})
@@ -6760,6 +6768,19 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 
+func _floor_beneath_furniture(tile: Vector2i, furniture_id: String) -> Dictionary:
+	if colony == null or furniture_id.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var furniture := building_at(tile)
+	if str(furniture.get("id", "")) != furniture_id or str(furniture.get("state", "")) != "complete" \
+			or str(furniture.get("type", "")) not in [BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]:
+		return {}
+	var floor: Dictionary = colony.call("floor_at_tile", tile)
+	if str(floor.get("state", "")) != "complete":
+		return {}
+	return {"tile": tile, "furniture": furniture_id, "floor": str(floor.get("id", ""))}
+
+
 func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	var hit: Dictionary = world_hit_at_screen(screen_pos)
 	_context_target = hit
@@ -6767,6 +6788,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	for action: Dictionary in (payload.get("actions", []) as Array):
 		if str(action.get("id", "")) == "remove_stockpile_cell":
 			_context_target["offered_remove_stockpile_cell"] = true
+		elif str(action.get("id", "")) == "demolish_floor_beneath_furniture":
+			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "rest_at_bed":
 			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
@@ -6885,6 +6908,20 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "demolish_floor_beneath_furniture":
+		var offer: Dictionary = _context_target.get("offered_floor_beneath_furniture", {})
+		_context_target = {}
+		if offer.is_empty() or _floor_beneath_furniture(offer.tile, str(offer.furniture)) != offer:
+			var error := tr("Floor changed. Open the menu again.")
+			show_toast(error)
+			return {"ok": false, "error": error}
+		var floor_id := str(offer.floor)
+		var removed := demolish_building(floor_id)
+		if not removed:
+			var error := _demolition_refusal_reason(floor_id)
+			show_toast(PlayerTextScript.feedback(error))
+			return {"ok": false, "error": error}
+		return {"ok": true, "error": ""}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
 	if action_id == "rest_here":
@@ -8054,7 +8091,8 @@ func demolish_building(building_id: String) -> bool:
 			else:
 				c.call("cancel_work")
 				_release_auto(c, "research bench demolished")
-		elif str(c.get("work_kind")) == "research" and (c.get("work_tile") as Vector2i) == interact:
+		elif str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_FLOOR \
+				and str(c.get("work_kind")) == "research" and (c.get("work_tile") as Vector2i) == interact:
 			c.call("cancel_work")
 			_release_auto(c, "research bench demolished")
 	return true
