@@ -276,6 +276,26 @@ func set_pantry_meals_only(id: String, enabled: bool) -> bool:
 	return true
 
 
+## An incoming policy, not a physical stock restriction. Withdrawals, saves
+## and exact ledger rollback must still work while a pantry is paused.
+func pantry_intake_paused(id: String) -> bool:
+	return bool((_buildings.get(id, {}) as Dictionary).get("pantry_intake_paused", false))
+
+
+func set_pantry_intake_paused(id: String, paused: bool) -> bool:
+	if not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+		return false
+	var record: Dictionary = _buildings[id]
+	if bool(record.get("pantry_intake_paused", false)) == paused:
+		return true
+	if paused:
+		record["pantry_intake_paused"] = true
+	else:
+		record.erase("pantry_intake_paused")
+	modified = true
+	return true
+
+
 ## Changes incoming wood orders only. Historical stock and ledger rollback remain valid.
 func wood_intake_mode(id: String) -> String:
 	return str((_buildings.get(id, {}) as Dictionary).get("wood_intake_mode", "both"))
@@ -1967,6 +1987,8 @@ func serialize() -> Dictionary:
 			saved_record["power_disabled"] = true
 		if bool(record.get("pantry_meals_only", false)):
 			saved_record["pantry_meals_only"] = true
+		if bool(record.get("pantry_intake_paused", false)):
+			saved_record["pantry_intake_paused"] = true
 		if record.has("wood_intake_mode"):
 			saved_record["wood_intake_mode"] = record["wood_intake_mode"]
 		if bool(record.get("meal_reserve", false)):
@@ -2229,6 +2251,12 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid pantry intake mode" % building_id)
 			if record["pantry_meals_only"]:
 				decoded[building_id]["pantry_meals_only"] = true
+		if record.has("pantry_intake_paused"):
+			if typeof(record["pantry_intake_paused"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or type_id != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+				return _reject("building '%s' has an invalid pantry intake pause" % building_id)
+			if record["pantry_intake_paused"]:
+				decoded[building_id]["pantry_intake_paused"] = true
 		if record.has("wood_intake_mode"):
 			var intake: Variant = record["wood_intake_mode"]
 			if typeof(intake) != TYPE_STRING or intake not in ["both", "logs", "planks"] or record_state != STATE_COMPLETE \

@@ -721,3 +721,6 @@ The resident or carried food changed. Open the menu again.,The resident or carri
 Make one plank with %s,Make one plank with %s,让%s制作一块木板,讓%s製作一塊木板,Confier une planche à %s
 %s will make one plank,%s will make one plank,%s将制作一块木板,%s將製作一塊木板,%s va fabriquer une planche
 Fetch one berry and plant this square,Fetch one berry and plant this square,取一颗浆果并播种此格,取一顆漿果並播種此格,Prendre une baie et semer sur cette case
+Pause food intake here,Pause food intake here,暂停此粮仓收货,暫停此糧倉收貨,Suspendre les entrées dans ce garde-manger
+Resume food intake here,Resume food intake here,恢复此粮仓收货,恢復此糧倉收貨,Reprendre les entrées dans ce garde-manger
+Food intake paused. Existing food can still be taken.,Food intake paused. Existing food can still be taken.,收货已暂停；现有食物仍可取用。,收貨已暫停；現有食物仍可取用。,Les entrées sont suspendues. La nourriture présente reste accessible.
