@@ -27,8 +27,14 @@ func _menu() -> bool:
 	return _check(is_instance_valid(current_scene) and current_scene.find_child("ModsButton", true, false) != null, "MOD manager gate enabled")
 
 func _click(id: String) -> bool:
-	var item := current_scene.find_child(id, true, false) as BaseButton
-	if not _check(is_instance_valid(item) and item.is_visible_in_tree(), "visible button: " + id):
+	var item: BaseButton
+	# Architect controls are built on the HUD refresh interval, not on the key event.
+	for frame in range(90):
+		item = current_scene.find_child(id, true, false) as BaseButton
+		if is_instance_valid(item) and item.is_visible_in_tree() and item.get_global_rect().has_area():
+			break
+		await process_frame
+	if not _check(is_instance_valid(item) and item.is_visible_in_tree() and item.get_global_rect().has_area(), "visible button: " + id):
 		return false
 	await _mouse(item.get_global_rect().get_center())
 	return true
