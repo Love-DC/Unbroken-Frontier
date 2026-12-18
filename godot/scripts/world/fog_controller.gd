@@ -29,7 +29,7 @@ var _fauna_view: Object = null
 var _colonists: Array = []
 var _terrain_provider: Object = null
 var _reads_fog_cell: bool = false
-var _last_visible: Dictionary = {}
+var _last_visible: Dictionary[Vector2i, bool] = {}
 var _revealed_tiles: int = 0
 
 
@@ -127,7 +127,7 @@ func _fauna_code_at(tile: Vector2i) -> int:
 ## Recompute current visible union from all colonist world tiles.
 func refresh_visible() -> Array:
 	state.clear_visible()
-	var now: Dictionary = {}
+	var now: Dictionary[Vector2i, bool] = {}
 	var r2: int = vision_radius * vision_radius
 	for colonist in _colonists:
 		var pos: Vector2 = colonist.global_position
@@ -137,8 +137,7 @@ func refresh_visible() -> Array:
 				if not _in_range(dx, dy, r2):
 					continue
 				var tile := Vector2i(center.x + dx, center.y + dy)
-				var k: String = ExplorationScript.key(tile)
-				if now.has(k):
+				if now.has(tile):
 					continue
 				# A radius crossing unloaded space must not create empty open-world memories.
 				if not state.can_observe(tile):
@@ -157,15 +156,15 @@ func refresh_visible() -> Array:
 						_fauna_code_at(tile))
 				if not was_explored:
 					_revealed_tiles += 1
-				now[k] = true
+				now[tile] = true
 
 	var dirty: Array = []
-	for k in now.keys():
-		if not _last_visible.has(k):
-			dirty.append(ExplorationScript.tile_from_key(str(k)))
-	for k in _last_visible.keys():
-		if not now.has(k):
-			dirty.append(ExplorationScript.tile_from_key(str(k)))
+	for tile: Vector2i in now:
+		if not _last_visible.has(tile):
+			dirty.append(tile)
+	for tile: Vector2i in _last_visible:
+		if not now.has(tile):
+			dirty.append(tile)
 	_last_visible = now
 
 	if _view != null and _view.has_method("refresh_tiles"):
@@ -191,16 +190,16 @@ func refresh_visible() -> Array:
 ## (dimmed remembered terrain). Without this, a restored VISIBLE tile can stay
 ## painted with the dim atlas even though its logic state is correct.
 func refresh_after_exploration_restore() -> Array:
-	var stale: Dictionary = _last_visible.duplicate()
+	var stale := _last_visible.duplicate()
 	_last_visible.clear()
 	var dirty: Array = refresh_visible()
-	var painted: Dictionary = {}
-	for tile in dirty:
-		painted[ExplorationScript.key(tile)] = true
+	var painted: Dictionary[Vector2i, bool] = {}
+	for tile: Vector2i in dirty:
+		painted[tile] = true
 	var extra: Array = []
-	for k in stale.keys():
-		if not painted.has(str(k)):
-			extra.append(ExplorationScript.tile_from_key(str(k)))
+	for tile: Vector2i in stale:
+		if not painted.has(tile):
+			extra.append(tile)
 	if not extra.is_empty() and _view != null and _view.has_method("refresh_tiles"):
 		_view.call("refresh_tiles", extra)
 	if not extra.is_empty() and _resource_view != null and _resource_view.has_method("refresh_tiles"):
