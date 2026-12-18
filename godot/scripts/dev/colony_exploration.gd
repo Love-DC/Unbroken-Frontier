@@ -289,6 +289,7 @@ var _auto_assignments: Dictionary = {}
 var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
 var _manual_build_ticket := 0
+var _manual_research_ticket := 0
 var _chosen_bed_ticket := 0
 var _personal_meal_ticket := 0
 var _manual_blueprint_deliveries: Dictionary = {}
@@ -1585,6 +1586,29 @@ func _mark_chosen_bed_trip(actor: Object) -> void:
 	_chosen_bed_ticket += 1
 	actor.set_meta("chosen_bed_ticket", _chosen_bed_ticket)
 	actor.set("work_source", CHOSEN_BED_TRAVEL)
+
+
+## Rest now before exhaustion, without requiring a bed or overwriting any
+## current order. Energy recovery and emergency hunger stay authoritative.
+func _can_rest_here(id: String) -> bool:
+	return colony != null and not id.is_empty() and selected_colonist_ids() == [id] \
+		and is_instance_valid(_selected) and selected_colonist_id() == id \
+		and bool(colony.call("is_alive", id)) and not bool(_selected.get("incapacitated")) \
+		and not _is_busy(id) and not _manual_claims.has(id) and not _auto_assignments.has(id) \
+		and not _walk_waypoints.has(id) and not _active_walk_waypoints.has(id) \
+		and not bool(colony.call("should_seek_food", id)) \
+		and not bool(colony.call("should_end_rest", id)) \
+		and not _visible_threat_near_rest(_selected.call("world_tile"))
+
+
+func _visible_threat_near_rest(here: Vector2i) -> bool:
+	# Use the established four-tile civilian warning distance, including
+	# adjacent threats where a retreat path might already be unavailable.
+	for row: Dictionary in colony.call("living_monsters"):
+		var tile := Vector2i(int(row.get("x", 0)), int(row.get("y", 0)))
+		if absi(tile.x - here.x) + absi(tile.y - here.y) <= 4 and monster_is_visible(tile):
+			return true
+	return false
 
 
 func _cancel_chosen_bed_offer(id: String) -> Dictionary:
@@ -6188,6 +6212,45 @@ func _offered_context_research(building_id: String) -> Dictionary:
 		return {"error": tr("There is no route to that target")}
 	return {"building_id": building_id, "actor_id": id, "tech_id": tech}
 
+## Only exact manual research on the visible finished bench. No tech state
+## is changed by viewing the menu or cancelling this one worker.
+func _cancel_named_research_offer(bench: String) -> Dictionary:
+	var id := selected_colonist_id()
+	if id.is_empty() or selected_colonist_ids() != [id] or _selected == null \
+			or bench.is_empty() or colony == null or scheduler == null:
+		return {}
+	var actor: Object = _selected
+	if not bool(actor.get("has_work_target")) or str(actor.get("work_source")) != "manual" \
+			or str(actor.get("work_kind")) != "research" or str(actor.get("work_building_id")) != bench:
+		return {}
+	var record: Dictionary = colony.call("get_building", bench)
+	if record.is_empty() or str(record.get("type", "")) != BuildingTypesScript.TYPE_RESEARCH_BENCH \
+			or not is_building_complete(bench) or not _building_visible(record):
+		return {}
+	var tech := str(actor.get("work_tech"))
+	var key := "research:" + tech
+	var ticket := int(actor.get_meta("manual_research_ticket", 0))
+	if tech.is_empty() or ticket <= 0 or str(_manual_claims.get(id, "")) != key \
+			or str(scheduler.call("owner_of", key)) != id:
+		return {}
+	return {"actor": id, "bench": bench, "tech": tech, "ticket": ticket}
+
+
+func _execute_cancel_named_research() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_cancel_named_research", {})
+	_context_target = {}
+	var live := _cancel_named_research_offer(str(expected.get("bench", "")))
+	if expected.is_empty() or expected != live:
+		var error := tr("Research order changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	_release_manual(live.actor)
+	_selected.call("stop")
+	_note(live.actor, "")
+	show_toast(tr("Research order canceled. Progress kept."))
+	return {"ok": true, "error": ""}
+
+
 func _tree_chop_offer(tile: Vector2i) -> Dictionary:
 	var id := selected_colonist_id()
 	if id.is_empty() or selected_colonist_ids().size() != 1:
@@ -6418,6 +6481,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 
 	var actor_id: String = selected_colonist_id()
 	if kind == "colonist":
+		var resident := str(target.get("id", ""))
+		if _can_rest_here(resident):
+			actions.append({"id": "rest_here", "label": tr("Rest here"), "actor_id": resident})
 		var stop_order := _selected_tactical_stop_offer(str(target.get("id", "")))
 		if not stop_order.is_empty():
 			actions.append({"id": "stop_selected_tactical_move", "label": "Stop selected tactical movement and hold here", "orders": stop_order})
@@ -6499,12 +6565,16 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			elif not off:
 				notes.append("no colonist selected")
 		if building_id != "" and str(building.get("type", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH:
-			var offer := _offered_context_research(building_id)
-			if offer.has("tech_id"):
-				actions.append({"id": "research", "label": tr("Start research: %s") % PlayerTextScript.tech_name(offer.tech_id),
-					"building_id": building_id, "actor_id": offer.actor_id, "tech_id": offer.tech_id})
-			elif offer.has("error"):
-				notes.append(str(offer.error))
+			var cancel := _cancel_named_research_offer(building_id)
+			if not cancel.is_empty():
+				actions.append({"id": "cancel_named_research", "label": tr("Cancel this research order"), "order": cancel})
+			else:
+				var offer := _offered_context_research(building_id)
+				if offer.has("tech_id"):
+					actions.append({"id": "research", "label": tr("Start research: %s") % PlayerTextScript.tech_name(offer.tech_id),
+						"building_id": building_id, "actor_id": offer.actor_id, "tech_id": offer.tech_id})
+				elif offer.has("error"):
+					notes.append(str(offer.error))
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_storage_building", building_id)):
 			if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN and is_building_complete(building_id):
@@ -6701,6 +6771,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_sow_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
 			_context_target["offered_selected_tactical_stop"] = action.get("orders", {})
+		elif str(action.get("id", "")) == "rest_here":
+			_context_target["offered_rest_here"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "cancel_chosen_bed":
 			_context_target["offered_cancel_chosen_bed"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_chop":
@@ -6709,6 +6781,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "research":
 			_context_target["offered_research"] = action.duplicate()
+		elif str(action.get("id", "")) == "cancel_named_research":
+			_context_target["offered_cancel_named_research"] = action.get("order", {})
 		elif str(action.get("id", "")) == "pickup":
 			_context_target["offered_pickup_actor"] = str(hit.get("actor_id", ""))
 		elif str(action.get("id", "")) == "pickup_cooked_meal":
@@ -6800,6 +6874,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "rest_here":
+		var actor_id := str(_context_target.get("offered_rest_here", ""))
+		_context_target = {}
+		if not _can_rest_here(actor_id):
+			return {"ok": false, "error": tr("action not available")}
+		_selected.call("start_rest")
+		_note(actor_id, "")
+		return {"ok": true, "error": ""}
 	if action_id == "cancel_chosen_bed":
 		return _execute_cancel_chosen_bed()
 	if action_id == "cancel_chop":
@@ -6838,6 +6920,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not bool(result.get("ok", false)):
 			show_toast(PlayerTextScript.feedback(str(result.get("error", ""))))
 		return result
+	if action_id == "cancel_named_research":
+		return _execute_cancel_named_research()
 	if action_id == "cancel_named_build":
 		return _execute_cancel_named_build()
 	if action_id == "prioritize_build":
@@ -8005,6 +8089,8 @@ func command_selected_research(building_id: String, tech_id: String) -> Dictiona
 			MOVE_PATH_BUDGET, "manual")):
 		_release_manual(colonist_id)
 		return {"ok": false, "tile": interact, "error": "research command rejected"}
+	_manual_research_ticket += 1
+	_selected.set_meta("manual_research_ticket", _manual_research_ticket)
 	_record_player_action("research")
 	return {"ok": true, "tile": interact, "error": ""}
 
