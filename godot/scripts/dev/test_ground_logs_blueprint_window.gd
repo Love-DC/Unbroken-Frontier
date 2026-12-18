@@ -14,6 +14,7 @@ var passed := 0
 var menu_ok := false
 var world_ok := false
 var eligible := false
+var witness_step := 0
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -64,6 +65,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("GROUND_LOG_BLUEPRINT_SETUP menu=%d world=%d eligible=%d" % [int(menu_ok), int(world_ok), int(eligible)])
+	print("GROUND_LOG_BLUEPRINT_PREFLIGHT site=%d picker=%d placed=%d" % [int(witness_step >= 2), int(witness_step >= 5), int(witness_step >= 6)])
 	print("UF_GROUND_LOG_BLUEPRINT passed=%d total=%d" % [passed, total])
 	quit(0 if total == 5 and passed == total else 1)
 
@@ -76,8 +78,7 @@ func screen(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
 
 
-func open_tile(origin: Vector2i) -> void:
-	var world := World.tile_center_world(origin)
+func aim_world(world: Vector2) -> void:
 	game.call("debug_move_camera", world)
 	await frames(4)
 	var view := root.get_visible_rect()
@@ -86,6 +87,11 @@ func open_tile(origin: Vector2i) -> void:
 	var zoom: float = game.call("camera_zoom")
 	game.call("debug_move_camera", center + (screen(world) - aim) / zoom)
 	await frames(4)
+
+
+func open_tile(origin: Vector2i) -> void:
+	var world := World.tile_center_world(origin)
+	await aim_world(world)
 	await click(screen(world), MOUSE_BUTTON_RIGHT)
 
 
@@ -244,22 +250,32 @@ func run() -> void:
 		"an ordinary named axe job produces real natural ground logs before there is any storage"):
 		finish()
 		return
+	witness_step = 1
 	var site_tile := legal_site(colony, source)
 	if site_tile.x == 32767:
 		finish()
 		return
-	if not await menu_button("BuildButton") or not await menu_button("Category_structure") \
-			or not await choose_wall():
+	witness_step = 2
+	if not await menu_button("BuildButton"):
 		finish()
 		return
-	game.call("debug_move_camera", World.tile_center_world(site_tile))
-	await frames(8)
+	witness_step = 3
+	if not await menu_button("Category_structure"):
+		finish()
+		return
+	witness_step = 4
+	if not await choose_wall():
+		finish()
+		return
+	witness_step = 5
+	await aim_world(World.tile_center_world(site_tile))
 	await click(screen(World.tile_center_world(site_tile)))
 	var found: Dictionary = game.call("building_at", site_tile)
 	var site := str(found.get("id", ""))
 	if site.is_empty():
 		finish()
 		return
+	witness_step = 6
 	for attempt in 3:
 		if not bool((game.call("architect_status") as Dictionary).get("active", false)):
 			break
