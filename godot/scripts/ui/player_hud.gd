@@ -977,6 +977,10 @@ func refresh_now() -> void:
 	_refresh()
 
 
+## Null in play. Private timing probe may temporarily attach a collector.
+var _private_frame_probe: Object = null
+
+
 func _process(delta: float) -> void:
 	if _controller == null:
 		return
@@ -988,7 +992,11 @@ func _process(delta: float) -> void:
 	if _elapsed < REFRESH_INTERVAL:
 		return
 	_elapsed = 0.0
+	var perf := _private_frame_probe
+	var refresh_begin := Time.get_ticks_usec() if perf != null else 0
 	_refresh()
+	if perf != null:
+		perf.call("capture", "hud", Time.get_ticks_usec() - refresh_begin)
 
 
 func _input(event: InputEvent) -> void:
