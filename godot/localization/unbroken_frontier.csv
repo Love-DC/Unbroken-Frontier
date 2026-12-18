@@ -507,6 +507,15 @@ Continuous order · %s,Continuous order · %s,持续单 · %s,持續單 · %s,Or
 Resume batch,Resume batch,继续本批,繼續本批,Reprendre le lot
 "%s: order complete. Last batch placed %d × %s on the ground.","%s: order complete. Last batch placed %d × %s on the ground.","%s：订单完成。最后一批已在地面放置 %d × %s。","%s：訂單完成。最後一批已在地面放置 %d × %s。","%s : commande terminée. Dernière production déposée au sol : %d × %s."
 Cook 1 meal,Cook 1 meal,做 1 份餐食,做 1 份餐食,Préparer 1 repas
+Cook 1 meal with %s,Cook 1 meal with %s,让 %s 做 1 份饭,讓 %s 做 1 份餐食,Préparer 1 repas avec %s
+%s will cook 1 meal,%s will cook 1 meal,%s 将做 1 份饭,%s 將做 1 份餐食,%s préparera 1 repas
+%s has a personal cooking order here,%s has a personal cooking order here,%s 已在此接到做饭指令,%s 已在此接到烹飪指令,%s a reçu ici un ordre de cuisine personnel
+Select one colonist for personal cooking,Select one colonist for personal cooking,请只选择一名殖民者来做饭,請只選擇一名殖民者來烹飪,Sélectionnez un seul colon pour la cuisine personnelle
+Personal cooking target changed. Open the menu again.,Personal cooking target changed. Open the menu again.,做饭指令对象已变，请重新打开菜单。,烹飪指令對象已變，請重新開啟選單。,La cible a changé. Rouvrez le menu.
+Personal cooking needs a stove without an existing order,Personal cooking needs a stove without an existing order,指定做饭需使用没有现有订单的炉灶,指定烹飪需使用沒有現有訂單的爐灶,Choisissez un fourneau sans ordre existant
+%s cannot take a personal cooking order right now,%s cannot take a personal cooking order right now,%s 现在无法接下这次做饭指令,%s 現在無法接下這次烹飪指令,%s ne peut pas cuisiner pour le moment
+%s must put away the other carried item first,%s must put away the other carried item first,%s 需要先放下正携带的其他物品,%s 需要先放下正攜帶的其他物品,%s doit d’abord poser ce qui est déjà porté
+No reachable berries for personal cooking,No reachable berries for personal cooking,没有可取用的浆果来做饭,沒有可取用的漿果來烹飪,Aucune baie accessible pour cuisiner
 Cook 4 meals,Cook 4 meals,做 4 份餐食,做 4 份餐食,Préparer 4 repas
 Maintain two cooked meals,Maintain two cooked meals,维持两份熟食,維持兩份熟食,Maintenir deux repas cuisinés
 Resume meal reserve,Resume meal reserve,恢复熟食储备,恢復熟食儲備,Reprendre la réserve de repas
