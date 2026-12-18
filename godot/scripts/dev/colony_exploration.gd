@@ -1377,7 +1377,14 @@ func _evaluate_rest() -> void:
 		if rest_source in ["rest_travel", CHOSEN_BED_TRAVEL]:
 			if bool(c.get("has_move_target")):
 				var goal: Vector2i = c.get("path_goal_tile")
-				if not _completed_bed_at(goal) or bool(colony.call("should_seek_food", id)):
+				var bed := _completed_bed_id_at(goal)
+				if bed.is_empty():
+					c.call("stop")
+				elif bool(colony.call("should_seek_food", id)):
+					if rest_source == CHOSEN_BED_TRAVEL:
+						# Preserve only the player's explicit choice. The normal food
+						# cycle rechecks this exact bed after hunger is satisfied.
+						_bed_resume_after_more_food[id] = bed
 					c.call("stop")
 				else:
 					continue
@@ -1426,7 +1433,10 @@ func _manual_command_active(colonist: Object) -> bool:
 ## while resting.
 func _start_rest(colonist: Object) -> void:
 	var id: String = str(colonist.get("stable_id"))
-	_bed_resume_after_more_food.erase(id)
+	# A tired resident can rest in place while waiting for reachable food.
+	# That fallback must not forget the bed chosen before the meal.
+	if not bool(colony.call("should_seek_food", id)):
+		_bed_resume_after_more_food.erase(id)
 	var key: String = _auto_key_of(colonist)
 	if key != "":
 		_release_auto_by_id(id, key)
