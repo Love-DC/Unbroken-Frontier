@@ -153,7 +153,12 @@ func run() -> void:
 	for y in range(-3, 4):
 		for x in range(-3, 4):
 			var tile := from + Vector2i(x, y)
-			if tile != primary_entry and tile != second_entry and bool(game.call("_plantable_farm_tile", tile)):
+			if tile == primary_entry or tile == second_entry or tile.distance_squared_to(second_entry) > 16 \
+					or not bool(game.call("_plantable_farm_tile", tile)):
+				continue
+			# Confirm the existing dispatch planner, from the physical pickup square.
+			var onward: Dictionary = game.call("_plan_adjacent", second_entry, tile, 4, 1024)
+			if bool(onward.get("ok", false)) and onward.get("goal") != primary_entry:
 				plot = tile
 				break
 		if plot != Vector2i(999, 999):
@@ -181,6 +186,10 @@ func run() -> void:
 	var pickup_seen := false
 	var sow_seen := false
 	var planted := false
+	var visible_with_seed := false
+	var hungry_with_seed := false
+	var resting_with_seed := false
+	var candidate_with_seed := false
 	var claim := str(game.call("_sow_key", plot))
 	var scheduler: Object = game.get("scheduler")
 	for elapsed in range(1100):
@@ -189,6 +198,13 @@ func run() -> void:
 		pickup_seen = pickup_seen or (seed_held and int(colony.call("storage_total", secondary, Food.FOOD_ITEM_ID)) == 0)
 		sow_seen = sow_seen or (seed_held and str(first.get("work_source")) == "auto" and str(first.get("work_kind")) == "sow" \
 			and first.get("work_tile") == plot and str(scheduler.call("owner_of", claim)) == first_id)
+		if seed_held:
+			visible_with_seed = visible_with_seed or int(game.call("tile_state", plot)) == World.VISIBLE
+			hungry_with_seed = hungry_with_seed or bool(colony.call("should_seek_food", first_id))
+			resting_with_seed = resting_with_seed or bool(first.get("is_resting"))
+			if not candidate_with_seed and not bool(first.get("has_work_target")):
+				for candidate: Dictionary in game.call("_farm_candidates", [first_id]):
+					candidate_with_seed = candidate_with_seed or (candidate.get("work_kind") == "sow" and candidate.get("tile") == plot)
 		var cell: Dictionary = game.call("plant_cell_anywhere", plot)
 		planted = int(cell.get("species", -1)) == Plant.BERRY_BUSH
 		if planted:
@@ -197,6 +213,8 @@ func run() -> void:
 	game.call("set_simulation_paused", true)
 	ck(pickup_seen and int(colony.call("storage_total", primary, Food.FOOD_ITEM_ID)) == 1,
 		"alternate pantry really commits exactly one seed into the named worker's cargo")
+	print("UF_FARM_SEED_ONWARD visible=%d candidate=%d hungry=%d resting=%d claim=%d crop=%d" % \
+		[int(visible_with_seed), int(candidate_with_seed), int(hungry_with_seed), int(resting_with_seed), int(sow_seen), int(planted)])
 	ck(sow_seen, "the same worker receives the second automatic leg and claims the exact plot with the seed")
 	ck(planted and int(colony.call("storage_total", primary, Food.FOOD_ITEM_ID)) == 1
 		and int(colony.call("storage_total", secondary, Food.FOOD_ITEM_ID)) == 0
