@@ -13,6 +13,8 @@ const FOOD := "food.meal"
 const BERRY := "food.berry"
 var checks := 0
 var failures := 0
+var build_only := false
+var built_once := false
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -20,8 +22,9 @@ func _initialize() -> void:
 func _run() -> void:
 	var profile := OS.get_environment("UF_REAL_COOK_ROOT").replace("\\", "/").simplify_path()
 	var env := "APPDATA" if OS.get_name() == "Windows" else "XDG_DATA_HOME"
+	build_only = OS.get_cmdline_user_args() == PackedStringArray(["--uf-build-once-only"])
 	var actual := ProjectSettings.globalize_path("user://").replace("\\", "/").simplify_path()
-	if DisplayServer.get_name() == "headless" or OS.get_cmdline_user_args() != PackedStringArray(["--uf-cooking-priority-build"]) 			or not profile.is_absolute_path() or not profile.get_file().begins_with("uf-real-cooking-") 			or OS.get_environment(env).replace("\\", "/").simplify_path() != profile 			or not actual.begins_with(profile + "/") or FileAccess.file_exists(SAVE):
+	if DisplayServer.get_name() == "headless" or (not build_only and OS.get_cmdline_user_args() != PackedStringArray(["--uf-cooking-priority-build"])) 			or not profile.is_absolute_path() or not profile.get_file().begins_with("uf-real-cooking-") 			or OS.get_environment(env).replace("\\", "/").simplify_path() != profile 			or not actual.begins_with(profile + "/") or FileAccess.file_exists(SAVE):
 		printerr("UF_BUILD_PRIORITY requires a fresh isolated rendered profile")
 		quit(2)
 		return
@@ -89,7 +92,8 @@ func _cook(world: Node) -> void:
 			" sim=", world.call("simulation_time"), " frame=", Engine.get_process_frames())
 	var buildings := {}
 	var origins := {}
-	for type_id in [BIN, STOVE]:
+	var setup_types: Array = [STOVE] if build_only else [BIN, STOVE]
+	for type_id in setup_types:
 		await _key(KEY_B)
 		var index := await ArchitectInput.find_row(world, type_id, _key)
 		if not _check(index >= 0, "architect entry " + type_id):
@@ -113,6 +117,9 @@ func _cook(world: Node) -> void:
 	world.call("set_simulation_paused", true)
 	await _capture("blueprints")
 	if not await _prioritize_stove(world, actor, origins[STOVE], buildings[STOVE]):
+		return
+	if build_only:
+		built_once = true
 		return
 	for type_id in [BIN, STOVE]:
 		var id: String = buildings[type_id]
@@ -367,6 +374,8 @@ func _wait(predicate: Callable, seconds: int) -> bool:
 	return false
 
 func _capture(tag: String) -> void:
+	if build_only:
+		return
 	await RenderingServer.frame_post_draw
 	_check(root.get_texture().get_image().save_png("user://cook-player-" + tag + ".png") == OK, "capture " + tag)
 
@@ -381,4 +390,6 @@ func _check(ok: bool, label: String, detail: String = "") -> bool:
 
 func _finish() -> void:
 	print("UF_BUILD_PRIORITY passed=%d total=%d failed=%d" % [checks - failures, checks, failures])
-	quit(0 if failures == 0 else 1)
+	if build_only:
+		print("UF_ONE_TIME_BUILD result=%s" % ("passed" if built_once and failures == 0 else "failed"))
+	quit(0 if failures == 0 and (not build_only or built_once) else 1)
