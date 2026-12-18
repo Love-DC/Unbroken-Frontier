@@ -6221,6 +6221,17 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append(action)
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
+		var floor_id := str(target.get("floor_blueprint_id", ""))
+		if not floor_id.is_empty():
+			var floor := _context_floor_blueprint(tile)
+			if str(floor.get("id", "")) != floor_id:
+				return {"target": target.duplicate(true), "actions": [], "notes": [tr("Materials or blueprint changed. Open the menu again.")]}
+			building = floor
+			var bill: Dictionary = colony.call("build_materials", floor_id)
+			var delivered: Dictionary = colony.call("delivered_of", floor_id)
+			for material in bill:
+				notes.append(tr("Floor blueprint: %s %d/%d delivered") % [
+					PlayerTextScript.item_name(str(material)), int(delivered.get(material, 0)), int(bill[material])])
 		var building_id: String = str(building.get("id", ""))
 		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED \
 				and not _selected_bed_plan(building_id).is_empty():
@@ -6377,7 +6388,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				delivery["id"] = "deliver_blueprint"
 				delivery["label"] = tr("Deliver %d × %s") % [delivery.count, PlayerTextScript.item_name(delivery.item)]
 				actions.append(delivery)
-			actions.append({"id": "demolish", "label": "Demolish",
+			actions.append({"id": "demolish", "label": tr("Cancel floor blueprint") if not floor_id.is_empty() else "Demolish",
 				"building_id": building_id})
 	if kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
 		actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile})
@@ -6411,8 +6422,24 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 
+## Floor layers intentionally do not affect ordinary hit testing. An unfinished
+## visible floor can still be worked from a bare-ground right-click without
+## taking clicks away from an occupant, item or placed object above the floor.
+func _context_floor_blueprint(tile: Vector2i) -> Dictionary:
+	if colony == null or tile_state(tile) != ExplorationScript.VISIBLE or not building_at(tile).is_empty():
+		return {}
+	var floor: Dictionary = colony.call("floor_at_tile", tile)
+	if str(floor.get("state", "")) != "blueprint" or not _building_visible(floor):
+		return {}
+	return floor
+
+
 func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	var hit: Dictionary = world_hit_at_screen(screen_pos)
+	if str(hit.get("kind", "")) == "tile" and bool(hit.get("visible", false)):
+		var floor := _context_floor_blueprint(hit.get("tile", Vector2i.ZERO))
+		if not floor.is_empty():
+			hit["floor_blueprint_id"] = str(floor.get("id", ""))
 	_context_target = hit
 	var payload := context_actions_for_target(hit)
 	for action: Dictionary in (payload.get("actions", []) as Array):
