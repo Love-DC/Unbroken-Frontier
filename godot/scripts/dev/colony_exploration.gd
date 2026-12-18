@@ -2492,6 +2492,38 @@ func _dispatch_food() -> void:
 				else "no reachable known food: emergency foraging off")
 
 
+func _carried_food_order_offer(resident: String, tile: Vector2i) -> Dictionary:
+	if _load_failed or colony == null or scheduler == null or resident.is_empty() \
+			or selected_colonist_ids() != [resident] or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var actor := _colonist_by_id(resident)
+	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
+			or not bool(colony.call("is_alive", resident)) or actor.call("world_tile") != tile \
+			or _is_busy(resident) or _auto_assignments.has(resident) or _manual_claims.has(resident) \
+			or float(colony.call("food_value", resident)) >= FoodConfigScript.MAX_FOOD:
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", resident)
+	var item := str(cargo.get("item_type_id", ""))
+	var identity := str(colony.call("cargo_id_of", resident))
+	if FoodConfigScript.restore_for(item) <= 0.0 or int(cargo.get("count", 0)) <= 0 or identity.is_empty():
+		return {}
+	return {"resident": resident, "tile": tile, "item": item, "cargo_identity": identity}
+
+
+func _execute_carried_food_order() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_eat_own_food", {})
+	_context_target = {}
+	if not offer.is_empty() and _carried_food_order_offer(offer.resident, offer.tile) == offer:
+		var resident := str(offer.resident)
+		var here: Vector2i = offer.tile
+		var plan := _plan_direct(here, here, FoodConfigScript.FOOD_PATH_BUDGET)
+		if _assign_food(_colonist_by_id(resident), resident, {"key": "eat:carried:" + resident,
+				"tile": here, "plan": plan, "food_item": offer.item, "carried": true,
+				"cargo_identity": offer.cargo_identity}):
+			return {"ok": true, "error": ""}
+	return {"ok": false, "error": tr("The resident or carried food changed. Open the menu again.")}
+
+
 func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> bool:
 	var key: String = str(sample.get("key", ""))
 	var tile: Vector2i = sample.get("tile", Vector2i.ZERO)
@@ -2513,7 +2545,8 @@ func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		"cost": float(sample.get("cost", 0.0))}
 	_food_targets[colonist_id] = {"key": key, "tile": tile, "storage": str(sample.get("storage", "")),
 		"food_item": str(sample.get("food_item", FoodConfigScript.FOOD_ITEM_ID)), "carried": bool(sample.get("carried", false)),
-		"resume_rest": interrupted_rest, "rest_bed": rest_bed}
+		"resume_rest": interrupted_rest, "rest_bed": rest_bed,
+		"cargo_identity": str(sample.get("cargo_identity", ""))}
 	_work_notes.erase(colonist_id)
 	colonist.set("auto_note", "")
 	return true
@@ -2573,6 +2606,10 @@ func _begin_dining_trip(actor: Node, id: String, item: String) -> bool:
 func _apply_carried_food_cycle(actor: Node, id: String, tile: Vector2i, target: Dictionary) -> void:
 	var item: String = str(target.get("food_item", ""))
 	var cargo: Dictionary = colony.call("cargo_of", id)
+	var exact_stack := str(target.get("cargo_identity", ""))
+	if not exact_stack.is_empty() and str(colony.call("cargo_id_of", id)) != exact_stack:
+		_fail_work_target(actor, "food state invalid", false)
+		return
 	if actor.call("world_tile") != tile or str(cargo.get("item_type_id", "")) != item or FoodConfigScript.restore_for(item) <= 0.0:
 		_fail_work_target(actor, "food state invalid", false)
 		return
@@ -6828,6 +6865,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
 		var resident := str(target.get("id", ""))
+		var carried_food := _carried_food_order_offer(resident, tile)
+		if not carried_food.is_empty():
+			actions.append({"id": "eat_own_food", "offer": carried_food,
+				"label": tr("Eat one carried %s") % PlayerTextScript.item_name(str(carried_food.item))})
 		if _can_rest_here(resident):
 			actions.append({"id": "rest_here", "label": tr("Rest here"), "actor_id": resident})
 		var group_rest := _group_rest_offer(resident)
@@ -7291,6 +7332,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_named_sow"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
 			_context_target["offered_selected_tactical_stop"] = action.get("orders", {})
+		elif str(action.get("id", "")) == "eat_own_food":
+			_context_target["offered_eat_own_food"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "rest_here":
 			_context_target["offered_rest_here"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "group_rest_here":
@@ -7454,6 +7497,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 			if not timber.is_empty() and _single_timber_priority_offer(timber.tile) == timber else 0
 		show_toast(tr("Timber marks changed: %d") % changed)
 		return {"ok": changed == 1, "error": ""}
+	if action_id == "eat_own_food":
+		return _execute_carried_food_order()
 	if action_id == "stockpile_to_farm":
 		return _execute_convert_stockpile_to_farm()
 	if action_id == "plan_roof_tile":
