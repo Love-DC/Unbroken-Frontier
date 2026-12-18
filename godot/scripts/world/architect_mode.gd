@@ -27,6 +27,8 @@ const STATE_PLACING: String = "placing"
 ## Set when the last commit succeeded, so callers (and tests) can read the id
 ## without having to scan the registry.
 var last_placed_id: String = ""
+# One ephemeral single-click placement, never saved or carried to another colony.
+var last_single_blueprint_id: String = ""
 ## Human-readable reason for the most recent refusal; "" after a success.
 var last_error: String = ""
 
@@ -54,6 +56,7 @@ func _init() -> void:
 func set_colony(colony: Object) -> void:
 	if colony != _colony:
 		cancel_drag()
+		last_single_blueprint_id = ""
 	_colony = colony
 
 
@@ -103,6 +106,7 @@ func open_menu() -> void:
 ## cannot silently reuse it.
 func close() -> void:
 	cancel_drag()
+	last_single_blueprint_id = ""
 	_state = STATE_CLOSED
 	_type_id = ""
 	_has_hover = false
@@ -293,6 +297,8 @@ func finish_drag(tile: Vector2i) -> Dictionary:
 		if bool(result.get("ok", false)):
 			count += 1
 	set_origin(tile)
+	if count > 0:
+		last_single_blueprint_id = ""
 	return {"placed": count, "skipped": targets.size() - count}
 
 

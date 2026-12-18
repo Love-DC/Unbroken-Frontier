@@ -288,6 +288,7 @@ var _auto_assignments: Dictionary = {}
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
+var _manual_build_ticket := 0
 var _chosen_bed_ticket := 0
 var _personal_meal_ticket := 0
 var _manual_blueprint_deliveries: Dictionary = {}
@@ -5188,6 +5189,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				var placement: Dictionary = place_blueprint_at_cursor()
 				if bool(placement.get("ok", false)):
+					architect.set("last_single_blueprint_id", str(placement.get("id", "")))
 					var type_id: String = str(architect.call("type_id"))
 					show_toast(tr("Placed %s") % PlayerTextScript.building_name(type_id))
 				return
@@ -5240,8 +5242,21 @@ func _handle_architect_key(kb: InputEventKey) -> bool:
 	if kb.keycode == KEY_TAB:
 		architect.call("cycle_category", -1 if kb.shift_pressed else 1)
 		return true
-	# Placing mode owns only Esc and the mouse: arrows and digits stay with the
-	# rest of the game so camera and work policy keep working while building.
+	if bool(architect.call("placing")) and kb.ctrl_pressed and kb.keycode == KEY_Z \
+			and not (kb.alt_pressed or kb.meta_pressed or kb.shift_pressed):
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit:
+			return false
+		var id := _architect_single_undo_id()
+		if not id.is_empty():
+			if demolish_building(id):
+				architect.set("last_single_blueprint_id", "")
+				show_toast(tr("Last blueprint canceled"))
+			else:
+				show_toast(PlayerTextScript.feedback(_demolition_refusal_reason(id)))
+		get_viewport().set_input_as_handled()
+		return true
+	# Arrows and digits stay with the rest of the game while placing.
 	if not bool(architect.call("menu_open")):
 		return false
 	if kb.keycode == KEY_UP:
@@ -6216,6 +6231,43 @@ func _execute_prioritize_build() -> Dictionary:
 		actor.call("stop")
 		return {"ok": false, "error": tr("action not available")}
 	_clear_walk_waypoints(live.actor_id, false)
+	_manual_build_ticket += 1
+	actor.set_meta("manual_build_ticket", _manual_build_ticket)
+	return {"ok": true, "error": ""}
+
+
+## Release the exact named construction intent, never the blueprint or a shared job.
+func _cancel_named_build_offer(site: String) -> Dictionary:
+	var id := selected_colonist_id()
+	if site.is_empty() or id.is_empty() or selected_colonist_ids().size() != 1 \
+			or _selected == null or colony == null or scheduler == null:
+		return {}
+	var actor: Object = _selected
+	if str(actor.get("work_source")) != "manual" or str(actor.get("work_kind")) != "build" \
+			or not bool(actor.get("has_work_target")) or str(actor.get("work_building_id")) != site:
+		return {}
+	var record: Dictionary = colony.call("get_building", site)
+	if record.is_empty() or not _building_visible(record) or is_building_complete(site):
+		return {}
+	var key := "build:" + site
+	var ticket := int(actor.get_meta("manual_build_ticket", 0))
+	if ticket <= 0 or str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id:
+		return {}
+	return {"actor": id, "site": site, "ticket": ticket}
+
+
+func _execute_cancel_named_build() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_cancel_named_build", {})
+	_context_target = {}
+	var live := _cancel_named_build_offer(str(expected.get("site", "")))
+	if expected.is_empty() or expected != live:
+		var error := tr("Construction order changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	_release_manual(live.actor)
+	_selected.call("stop")
+	_note(live.actor, "")
+	show_toast(tr("Construction order canceled. Blueprint unchanged."))
 	return {"ok": true, "error": ""}
 
 
@@ -6478,12 +6530,17 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				notes.append("That workshop is not finished yet")
 		if building_id != "":
 			if not is_building_complete(building_id) and not actor_id.is_empty():
-				var build_offer := _prioritize_build_offer(building_id)
-				if build_offer.has("error"):
-					notes.append(str(build_offer.error))
+				var cancel_build := _cancel_named_build_offer(building_id)
+				if not cancel_build.is_empty():
+					actions.append({"id": "cancel_named_build", "label": tr("Cancel this construction order"),
+						"order": cancel_build})
 				else:
-					actions.append({"id": "prioritize_build", "label": tr("Prioritize construction"),
-						"building_id": building_id, "actor_id": build_offer.actor_id})
+					var build_offer := _prioritize_build_offer(building_id)
+					if build_offer.has("error"):
+						notes.append(str(build_offer.error))
+					else:
+						actions.append({"id": "prioritize_build", "label": tr("Prioritize construction"),
+							"building_id": building_id, "actor_id": build_offer.actor_id})
 			var delivery := _blueprint_hand_delivery(building_id, actor_id) if selected_colonist_ids().size() == 1 else {}
 			if not delivery.is_empty():
 				delivery["id"] = "deliver_blueprint"
@@ -6571,6 +6628,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_pantry_deposit"] = action.duplicate()
 		elif str(action.get("id", "")) == "prioritize_build":
 			_context_target["offered_prioritize_build"] = action
+		elif str(action.get("id", "")) == "cancel_named_build":
+			_context_target["offered_cancel_named_build"] = action.get("order", {})
 		elif str(action.get("id", "")) == "deliver_blueprint":
 			_context_target["offered_blueprint_delivery"] = action
 		elif str(action.get("id", "")) == "retrieve":
@@ -6688,6 +6747,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not bool(result.get("ok", false)):
 			show_toast(PlayerTextScript.feedback(str(result.get("error", ""))))
 		return result
+	if action_id == "cancel_named_build":
+		return _execute_cancel_named_build()
 	if action_id == "prioritize_build":
 		var result := _execute_prioritize_build()
 		if not bool(result.get("ok")):
@@ -7520,6 +7581,7 @@ func architect_status() -> Dictionary:
 		"status": str(architect.call("status_text")),
 		"last_error": str(architect.get("last_error")),
 		"last_placed_id": str(architect.get("last_placed_id")),
+		"can_undo_single": not _architect_single_undo_id().is_empty(),
 	}
 
 
@@ -7546,6 +7608,17 @@ func set_architect_category(category_id: String) -> String:
 		if str(architect.call("category")) == before:
 			break
 	return str(architect.call("category"))
+
+
+func _architect_single_undo_id() -> String:
+	if colony == null or architect == null or not bool(architect.call("placing")) \
+			or bool(architect.call("dragging")):
+		return ""
+	var id := str(architect.get("last_single_blueprint_id"))
+	if id.is_empty():
+		return ""
+	var record: Dictionary = colony.call("get_building", id)
+	return id if str(record.get("state", "")) == "blueprint" and _building_visible(record) else ""
 
 
 ## Places the currently selected blueprint at `tile`. This is the single path the
