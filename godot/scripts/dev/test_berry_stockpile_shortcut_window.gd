@@ -248,13 +248,13 @@ func run() -> void:
 	rows = await open_site(stove.tile)
 	# Four fixed facts only. No paths, seed, IDs, or game content leave this process.
 	var hit: Dictionary = game.get("_context_target")
-	var valid_hit := str(hit.get("kind", "")) == "building" and str(hit.get("id", "")) == stove_id
-	var valid_actor := game.call("selected_colonist_ids") == [id] \
+	var valid_hit: bool = str(hit.get("kind", "")) == "building" and str(hit.get("id", "")) == stove_id
+	var valid_actor: bool = game.call("selected_colonist_ids") == [id] \
 		and not bool(game.call("_is_busy", id)) and not bool(colony.call("should_seek_food", id)) \
 		and int(game.call("work_priority_of", id, Settings.JOB_PRODUCTION)) > 0
-	var valid_stove := bool(game.call("_can_start_inspected_meal", stove_id))
+	var valid_stove: bool = bool(game.call("_can_start_inspected_meal", stove_id))
 	var preview: Dictionary = game.call("preview_selected_meal_trip", stove_id, id)
-	var valid_source := not preview.is_empty() and preview.get("tile") == source
+	var valid_source: bool = not preview.is_empty() and preview.get("tile") == source
 	print("UF_STOCKPILE_STOVE_GATE hit=%d actor=%d stove=%d source=%d" % [
 		int(valid_hit), int(valid_actor), int(valid_stove), int(valid_source)])
 	row = row_index(rows, "selected_meal")
