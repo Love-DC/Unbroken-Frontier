@@ -104,13 +104,6 @@ func run() -> void:
 			return
 	if not bool(game.call("is_simulation_paused")):
 		await click_named("PauseButton")
-	await click_named("BuildButton")
-	await frames(12)
-	var wall := visible_button("Building_wood_wall")
-	if wall == null:
-		finish()
-		return
-	await click(wall.get_global_rect().get_center())
 	var colony: Object = game.call("colony_object")
 	var actor: Node = game.get_node("Colonists").get_child(0)
 	var origin: Vector2i = actor.call("world_tile")
@@ -118,16 +111,17 @@ func run() -> void:
 	if source.x == 32767:
 		finish()
 		return
-	await click(await copy_point(source))
+	# Material and source blueprint are controlled fixtures; actual menu click is the case under test.
+	var fixture: Dictionary = game.call("place_building", "wood_wall", source)
+	if not bool(fixture.get("ok", false)):
+		finish()
+		return
 	var original: Dictionary = game.call("building_at", source)
 	var original_id := str(original.get("id", ""))
 	if not check(original_id != "" and original.get("type") == "wood_wall" and game.call("building_ids").size() == 1,
-			"actual Architect pointer places one original wall"):
+			"controlled fixture uses a real unfinished wall"):
 		finish()
 		return
-	await key_escape()
-	if (game.call("architect_status") as Dictionary).get("active", false):
-		await key_escape()
 	var pile := Vector2i(32767, 32767)
 	for offset: Vector2i in [Vector2i(-3, 0), Vector2i(3, 0), Vector2i(0, -3), Vector2i(0, 3)]:
 		var tile := source + offset
