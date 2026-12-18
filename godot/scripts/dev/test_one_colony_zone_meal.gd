@@ -440,8 +440,22 @@ func test_priority_edges(actor: Node2D, id: String, colony: Object, settings: Ob
 		"erasing the zone in transit preserves the same carried wood and releases its claim")
 
 
-func choose_tool(name: String) -> bool:
-	await key(KEY_B)
+func choose_tool(name: String, mouse_entry := false) -> bool:
+	if mouse_entry:
+		if bool(hud.call("context_menu_open")):
+			print("UF_BERRY_TOOL_CONTEXT open=1")
+			await key(KEY_ESCAPE)
+		else:
+			print("UF_BERRY_TOOL_CONTEXT open=0")
+		var entry_panel := hud.find_child("ArchitectPanel", true, false) as Control
+		if entry_panel == null or not entry_panel.is_visible_in_tree():
+			var entry: Rect2 = hud.call("management_button_rect", "build")
+			if not entry.has_area():
+				print("UF_BERRY_TOOL_STAGE stage=build_button")
+				return false
+			await click(entry.get_center())
+	else:
+		await key(KEY_B)
 	var category: Button
 	for i in 45:
 		category = hud.find_child("Category_zones", true, false) as Button
@@ -449,6 +463,8 @@ func choose_tool(name: String) -> bool:
 			break
 		await process_frame
 	if category == null or not category.is_visible_in_tree():
+		if mouse_entry:
+			print("UF_BERRY_TOOL_STAGE stage=category")
 		print("STOCKPILE_ZONE tool category unavailable: ", game.call("architect_status"))
 		return false
 	await click(category.get_global_rect().get_center())
@@ -459,14 +475,20 @@ func choose_tool(name: String) -> bool:
 			break
 		await process_frame
 	if tool == null or not tool.is_visible_in_tree():
+		if mouse_entry:
+			print("UF_BERRY_TOOL_STAGE stage=tool")
 		print("STOCKPILE_ZONE tool unavailable: ", game.call("architect_status").get("category"), " rect=", category.get_global_rect())
 		return false
 	await click(tool.get_global_rect().get_center())
 	var panel := hud.find_child("ArchitectPanel", true, false) as Control
 	for i in 45:
 		if panel != null and not panel.is_visible_in_tree():
+			if mouse_entry:
+				print("UF_BERRY_TOOL_STAGE stage=activated")
 			return true
 		await process_frame
+	if mouse_entry:
+		print("UF_BERRY_TOOL_STAGE stage=activate")
 	return false
 
 func drag_tile(tile: Vector2i, other: Vector2i = Vector2i(32767, 32767)) -> void:
@@ -933,7 +955,7 @@ func natural_stove(colony: Object, settings: Object, actor: Node2D, ids: Array, 
 		check(false, "reachable separate berry stockpile")
 		return {}
 	await move_camera(berry, true)
-	if not await choose_tool("MarkStockpile"):
+	if not await choose_tool("MarkStockpile", true):
 		print("UF_BERRY_ZONE_STEP site=1 tool=0 marked=0")
 		check(false, "berry stockpile is accessible by mouse")
 		return {}
