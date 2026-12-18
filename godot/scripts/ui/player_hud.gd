@@ -71,7 +71,6 @@ var _colonist_strip_panel: PanelContainer = null
 var _colonist_strip_scroll: ScrollContainer = null
 var _colonist_strip_rows: HBoxContainer = null
 var _colonist_strip_buttons: Dictionary = {}
-var _colonist_button_group: ButtonGroup = null
 ## UX-01: the inspect target is independent of the command actor. This panel
 ## never writes world state; every fact comes from the controller's read-only
 ## inspect_target() projection.
@@ -412,7 +411,6 @@ func _build_management_controls() -> void:
 	_colonist_strip_rows.add_theme_constant_override("separation", 6)
 	_colonist_strip_rows.mouse_filter = Control.MOUSE_FILTER_PASS
 	_colonist_strip_scroll.add_child(_colonist_strip_rows)
-	_colonist_button_group = ButtonGroup.new()
 	_build_time_controls()
 	_build_combat_controls()
 
@@ -798,7 +796,7 @@ func _refresh_management_controls() -> void:
 		_refresh_time_controls()
 		return
 
-	var selected_id: String = str(_controller.call("selected_colonist_id"))
+	var selection: Array = _controller.call("selected_colonist_ids")
 	var rows: Array = _controller.call("work_report") as Array
 	var present: Dictionary = {}
 	for row_v in rows:
@@ -813,7 +811,6 @@ func _refresh_management_controls() -> void:
 			button.theme = UI_THEME
 			button.name = "ColonistButton%d" % button.get_instance_id()
 			button.toggle_mode = true
-			button.button_group = _colonist_button_group
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.custom_minimum_size = Vector2(136, 46)
 			button.add_theme_font_size_override("font_size", 12)
@@ -834,10 +831,11 @@ func _refresh_management_controls() -> void:
 			button.text = button_text
 		button.tooltip_text = "%s — %s" % [colonist_id, activity]
 		if str(row.get("state", "")) != "dead":
+			button.tooltip_text += "\n" + tr("Shift-click: add or remove from selection")
 			button.tooltip_text += "\n" + tr("Double-click: focus colonist")
 		button.set_meta("colonist_id", colonist_id)
 		button.set_meta("colonist_index", int(row.get("index", -1)))
-		var should_be_pressed: bool = colonist_id == selected_id
+		var should_be_pressed: bool = selection.has(colonist_id)
 		if button.button_pressed != should_be_pressed:
 			button.button_pressed = should_be_pressed
 
@@ -878,6 +876,12 @@ func _on_colonist_strip_button_pressed(button: Button) -> void:
 	if _controller == null or button == null:
 		return
 	var colonist_id: String = str(button.get_meta("colonist_id", ""))
+	var additive := bool(button.get_meta("shift_selection_press", false))
+	button.set_meta("shift_selection_press", false)
+	if additive:
+		_controller.call("toggle_selected_colonist", colonist_id)
+		refresh_now()
+		return
 	var ids: Array = _controller.call("colonist_ids") as Array
 	var colonist_index: int = ids.find(colonist_id)
 	if colonist_index < 0:
@@ -887,6 +891,8 @@ func _on_colonist_strip_button_pressed(button: Button) -> void:
 	# another select action; a regular click on a selected member still reduces a group.
 	var selected: Array = _controller.call("selected_colonist_ids")
 	if selected == [colonist_id] and str(_controller.call("selected_colonist_id")) == colonist_id:
+		# The button can toggle itself before pressed; follow the actual selection.
+		refresh_now()
 		return
 	_controller.call("select_colonist", colonist_index)
 	refresh_now()
@@ -895,8 +901,12 @@ func _on_colonist_strip_button_pressed(button: Button) -> void:
 func _on_colonist_strip_button_input(event: InputEvent, button: Button) -> void:
 	if _controller == null or not is_instance_valid(button) or button.disabled or not button.is_visible_in_tree():
 		return
-	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT \
-			or not event.pressed or not event.double_click:
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+		return
+	# BaseButton emits pressed on release. Keep the modifier from this press
+	# so releasing Shift before the mouse cannot collapse a group.
+	button.set_meta("shift_selection_press", event.shift_pressed)
+	if event.shift_pressed or not event.double_click:
 		return
 	var id: String = str(button.get_meta("colonist_id", ""))
 	# Only focus the same living, sole selection made by the first click.
