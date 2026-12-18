@@ -14,6 +14,7 @@ var dispatch_rules_probe := false
 var capacity_race_probe := false
 var priority_probe := false
 var priority_edges_probe := false
+var farm_overlap_probe := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -73,7 +74,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (15 if priority_probe or priority_edges_probe else 14)))) else 1)
+	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (15 if priority_probe or priority_edges_probe else (17 if farm_overlap_probe else 14))))) else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -106,6 +107,7 @@ func run() -> void:
 	capacity_race_probe = "--capacity-race" in OS.get_cmdline_user_args()
 	priority_probe = "--priority" in OS.get_cmdline_user_args()
 	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
+	farm_overlap_probe = "--farm-overlap" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
 	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
@@ -265,6 +267,8 @@ func run() -> void:
 			var wp := point(World.tile_center_world(cell))
 			if cell.distance_squared_to(tree) < 9 or not Rect2(520, 260, 205, 190).has_point(wp):
 				continue
+			if farm_overlap_probe and not bool(game.call("_plantable_farm_tile", cell)):
+				continue
 			if bool(game.call("_stockpile_ground", cell)) and ground_wood(cell) == 0 \
 					and bool((game.call("_plan_direct", tree, cell, 2000) as Dictionary).get("ok", false)):
 				await motion(wp, wp)
@@ -314,6 +318,20 @@ func run() -> void:
 	var hidden := here + Vector2i(80, 80)
 	check(game.call("mark_stockpile_rect", hidden, hidden, false) == 0
 		and not settings.stockpile_tiles.has(hidden), "unseen ground refuses designation")
+	if farm_overlap_probe:
+		var overlay: Object = game.get("_berry_overlay")
+		check(overlay != null and not bool(overlay.call("stockpile_paused_by_farm", zone))
+			and int(game.call("_stockpile_room", zone)) > 0, "unobstructed designation uses the active visual and accepts logs")
+		game.call("begin_farm_order", false)
+		await drag_tile(zone)
+		check(settings.stockpile_tiles.has(zone) and settings.farm_marks.has(zone)
+			and bool(overlay.call("stockpile_paused_by_farm", zone)) and int(game.call("_stockpile_room", zone)) == 0,
+			"farming via mouse drag retains the designation with an inactive visual and rejects intake")
+		game.call("begin_farm_order", true)
+		await drag_tile(zone)
+		check(settings.stockpile_tiles.has(zone) and not settings.farm_marks.has(zone)
+			and not bool(overlay.call("stockpile_paused_by_farm", zone)) and int(game.call("_stockpile_room", zone)) > 0,
+			"clearing farming restores the active visual and intake without remarking storage")
 	if priority_edges_probe:
 		await test_priority_edges(a, a_id, colony, settings, tree, zone, amount)
 		finish()
