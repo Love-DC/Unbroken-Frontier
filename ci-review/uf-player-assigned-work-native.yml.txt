@@ -1,0 +1,106 @@
+# Review ONLY. Before use, replace the single placeholder with the existing read-only secret expression from the approved template. Do not introduce a new secret or run this version.
+name: UF Windows player-assigned work evidence
+on:
+  push:
+    branches:
+      - evidence/uf-player-assigned-work-c51974bd
+permissions:
+  contents: read
+jobs:
+  player-assigned-work:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Love-DC/Unbroken-Frontier
+          ref: c51974bd66b8ab45ff3fd8d39cc0703dc5c70761
+          path: source
+          token: REUSE_EXISTING_APPROVED_READ_ONLY_SECRET_EXPRESSION
+          persist-credentials: false
+      - name: Verify native opening timber delivery
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $source = Join-Path $env:GITHUB_WORKSPACE 'source'
+          $project = Join-Path $source 'godot'
+          $stage = 'source_identity'
+          try {
+            $actual = (& git -C $source rev-parse HEAD 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne 'c51974bd66b8ab45ff3fd8d39cc0703dc5c70761') { throw 'source mismatch' }
+            $probes = @(
+              @{ Name = 'first_day'; Prefix = 'uf-work-mouse'; File = 'test_player_assigns_actual_work.gd'; Hash = '833c86ce47d6b3af95bc54bbb4d671fc9ad9703e'; Summary = 'UF_PLAYER_ASSIGNMENT_PRIORITIES passed=7 total=7'; Pass = '^GROUP_INPUT PASS '; Total = 7; Args = @() }
+            )
+            foreach ($probe in $probes) {
+              $actual = (& git -C $source rev-parse "HEAD:godot/scripts/dev/$($probe.File)" 2>$null | Out-String).Trim()
+              if ($LASTEXITCODE -ne 0 -or $actual -cne $probe.Hash) { throw 'probe mismatch' }
+            }
+            $actual = (& git -C $source rev-parse 'HEAD:godot/scripts/dev/finite_test_profile_guard.gd' 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne '8151d192d0256191b377a8d3571e6aa538fcfb66') { throw 'profile guard mismatch' }
+            $stage = 'engine_identity'
+            $work = Join-Path $env:RUNNER_TEMP ('uf-native-evidence-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work | Out-Null
+            $zip = Join-Path $work 'godot-editor.zip'
+            Invoke-WebRequest -Uri 'https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip' -OutFile $zip
+            if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') {
+              throw 'editor digest mismatch'
+            }
+            $editor = Join-Path $work 'editor'
+            Expand-Archive -LiteralPath $zip -DestinationPath $editor
+            $engine = Join-Path $editor 'Godot_v4.7.2-stable_win64_console.exe'
+            $version = (& $engine --version 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $version -cnotmatch '^4\.7\.2\.stable(?:\.|$)') { throw 'editor version mismatch' }
+          
+            function Invoke-WindowProcess([string]$Label, [string[]]$Options, [int]$LimitMs) {
+              $stdout = Join-Path $work "$Label.stdout"
+              $stderr = Join-Path $work "$Label.stderr"
+              $child = Start-Process -FilePath $engine -ArgumentList $Options -WorkingDirectory $source -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+              if (!$child.WaitForExit($LimitMs)) {
+                try { $child.Kill($true) } catch {}
+                return @{ Code = -1; TimedOut = $true; Lines = @(Get-Content -LiteralPath $stdout -ErrorAction SilentlyContinue) + @(Get-Content -LiteralPath $stderr -ErrorAction SilentlyContinue) }
+              }
+              $child.Refresh()
+              return @{ Code = $child.ExitCode; Lines = @(Get-Content -LiteralPath $stdout) + @(Get-Content -LiteralPath $stderr) }
+            }
+          
+            $stage = 'clean_import'
+            $profile = Join-Path $work ('uf-import-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $profile | Out-Null
+            $env:APPDATA = $profile
+            $env:LOCALAPPDATA = $profile
+            $projectArg = '"' + $project + '"'
+            $errorPattern = '^\s*(?:SCRIPT ERROR|ERROR|Parse Error):'
+            $importArgs = @('--headless', '--audio-driver', 'Dummy', '--path', $projectArg, '--editor', '--import')
+            $import = Invoke-WindowProcess 'import-first' $importArgs 300000
+            if ($import.Code -ne 0) { throw 'editor import exit failed' }
+            $errors = @($import.Lines | Where-Object { $_ -match $errorPattern })
+            if ($errors.Count -gt 0) {
+              $translation = 'res://(?:localization/unbroken_frontier|addons/maaacks_game_template/base/translations/menus_translations)\.(?:en|fr|zh_CN|zh_TW)\.translation'
+              $known = "^\s*ERROR: (?:Cannot open file '$translation'|Failed loading resource: $translation)\.$"
+              if (@($errors | Where-Object { $_ -cnotmatch $known }).Count -ne 0) { throw 'unexpected editor import errors' }
+              $import = Invoke-WindowProcess 'import-translation-bootstrap' $importArgs 300000
+              if ($import.Code -ne 0 -or @($import.Lines | Where-Object { $_ -match $errorPattern }).Count -ne 0) { throw 'failed translation bootstrap import' }
+            }
+            $stage = 'player_assigned_work'
+            $probe = $probes[0]
+            $profile = Join-Path $work ($probe.Prefix + '-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $profile | Out-Null
+            $env:APPDATA = $profile
+            $env:LOCALAPPDATA = $profile
+            $env:UF_CI_ISOLATED_PROFILE = $profile
+            $env:UF_REAL_COOK_ROOT = $profile
+            if (@(Get-ChildItem -Force -LiteralPath $profile).Count -ne 0) { throw 'profile is not empty' }
+            $windowArgs = @('--audio-driver', 'Dummy', '--fixed-fps', '60', '--rendering-method', 'gl_compatibility', '--resolution', '900x600', '--path', $projectArg, '--script')
+            $result = Invoke-WindowProcess 'opening-delivery' ($windowArgs + @('res://scripts/dev/' + $probe.File) + $probe.Args) 270000
+            $markers = @($result.Lines | Where-Object { $_ -cmatch $probe.Pass }).Count
+            $state = if ($result.TimedOut) { 'timeout' } elseif ($result.Code -eq 2) { 'guard_exit2' } elseif ($result.Code -ne 0) { 'exit_nonzero' } else { 'exit_zero' }
+            Write-Output ('UF_ASSIGNMENT_PROGRESS checks={0}/7 engine={1}' -f [Math]::Min(7, $markers), $state)
+            if ($result.Code -ne 0 -or $markers -ne $probe.Total -or
+                @($result.Lines | Where-Object { $_ -match $errorPattern -or $_ -match '^GROUP_INPUT (?:FAIL|SKIP)' }).Count -ne 0 -or
+                @($result.Lines | Where-Object { $_ -ceq $probe.Summary }).Count -ne 1) { throw 'window outcome not exact' }
+            Write-Output 'UF_ASSIGNMENT_WINDOWS checks=7/7 viewport=900x600 exit=0'
+          } catch {
+            Write-Output "UF_ASSIGNMENT_WINDOWS failed_stage=$stage"
+            exit 1
+          }
