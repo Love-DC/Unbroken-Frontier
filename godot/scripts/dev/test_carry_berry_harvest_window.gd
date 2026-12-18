@@ -251,5 +251,5 @@ func run() -> void:
 		and colony.call("cargo_of", id) == final_cargo
 		and (colony.call("cargo_of", other_id) as Dictionary).is_empty()
 		and float(game.call("plant_cell_anywhere", second).get("biomass", -1.0)) < 1.0,
-		"ordinary selected harvest still drops its entire real yield and touches neither resident cargo"):
+		"ordinary selected harvest still drops its entire real yield and touches neither resident cargo")
 	finish()
