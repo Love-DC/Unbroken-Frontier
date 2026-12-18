@@ -1533,6 +1533,8 @@ func _selected_bed_plan(building_id: String) -> Dictionary:
 	if colony == null or not is_instance_valid(_selected) or building_id.is_empty():
 		return {}
 	var id := selected_colonist_id()
+	if selected_colonist_ids() != [id]:
+		return {}
 	if not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
 			or bool(colony.call("should_end_rest", id)) or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
 			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
@@ -6404,10 +6406,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
-		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED \
-				and not _selected_bed_plan(building_id).is_empty():
-			actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
-				"building_id": building_id, "actor_id": actor_id})
+		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED:
+			if selected_colonist_ids().size() > 1 and is_building_complete(building_id) and _building_visible(building):
+				notes.append(tr("Select one colonist to choose a bed"))
+			elif not _selected_bed_plan(building_id).is_empty():
+				actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
+					"building_id": building_id, "actor_id": actor_id})
 		if building_id != "" and BuildingTypesScript.can_switch_industrial_power(str(building.get("type", ""))) \
 				and is_building_complete(building_id):
 			var off := bool(building.get("power_disabled", false))
@@ -7864,8 +7868,16 @@ func demolish_building(building_id: String) -> bool:
 			continue
 		if str(c.get("work_building_id")) == building_id:
 			if str(record.get("state", "")) == "blueprint":
+				var manual_key := str(_manual_claims.get(id, ""))
+				var manual_site_job := str(c.get("work_source")) == "manual" and manual_key in [
+					"build:" + building_id, "haul:%s:deliver:%s" % [building_id, id]]
 				c.call("stop")
-				_release_auto(c)
+				# Reconciliation does not run while paused. Release this canceled
+				# site's explicit claim now; neither path touches carried cargo.
+				if manual_site_job:
+					_release_manual(id)
+				else:
+					_release_auto(c)
 			else:
 				c.call("cancel_work")
 				_release_auto(c, "research bench demolished")
