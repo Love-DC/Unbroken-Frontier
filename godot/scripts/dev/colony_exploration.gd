@@ -3201,9 +3201,12 @@ func _construction_candidates() -> Array:
 
 ## Stock on the way to being collected is still physically in storage. Only
 ## active fetch legs reserve units. Cancellation or a reload releases them.
-func _free_stock(storage: String, item: String) -> int:
+func _free_stock(storage: String, item: String, excluding_worker: String = "") -> int:
 	var count: int = colony.call("storage_total", storage, item)
-	for assignment: Dictionary in _auto_assignments.values():
+	for worker: String in _auto_assignments:
+		if worker == excluding_worker:
+			continue
+		var assignment: Dictionary = _auto_assignments[worker]
 		if assignment.get("storage", "") == storage and assignment.get("item", "") == item:
 			count -= int(assignment.get("reserved", 0))
 	return maxi(0, count)
@@ -10706,6 +10709,14 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 			_fail_work_target(colonist, tr("Materials or blueprint changed. Open the menu again."), false)
 			return
 		carried = mini(carried, int(order.get("count", 0)))
+	var fixed: Dictionary = assignment.get("fixed_blueprint_logs", {})
+	if not fixed.is_empty() and (str(fixed.actor_id) != colonist_id or str(fixed.building) != building_id \
+			or str(colony.call("building_state", building_id)) != "blueprint" \
+			or item != ItemTypesScript.ID_WOOD_LOG or carried != int(fixed.count) \
+			or str(scheduler.call("owner_of", str(assignment.get("key", "")))) != colonist_id \
+			or int((colony.call("missing_materials", building_id) as Dictionary).get(item, 0)) < carried):
+		_fail_work_target(colonist, tr("Materials or blueprint changed. Open the menu again."), false)
+		return
 	# MVP-05-A: same hauling work kind, a different destination ledger. The
 	# blueprint branch below stays byte-for-byte in control of construction.
 	# Only a finished storage accepts goods. While the site is still a blueprint
@@ -10724,12 +10735,6 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "blueprint is already finished")
 		return
 	var missing: Dictionary = colony.call("missing_materials", building_id)
-	var fixed: Dictionary = assignment.get("fixed_blueprint_logs", {})
-	if not fixed.is_empty() and (str(fixed.actor_id) != colonist_id or str(fixed.building) != building_id \
-			or item != ItemTypesScript.ID_WOOD_LOG or carried != int(fixed.count) \
-			or int(missing.get(item, 0)) < carried):
-		_fail_work_target(colonist, tr("Materials or blueprint changed. Open the menu again."), false)
-		return
 	if not missing.has(item):
 		# Never destroy what the site no longer wants: the load stays carried and
 		# the player can drop it somewhere useful.
@@ -10859,7 +10864,8 @@ func _apply_site_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	if not fixed.is_empty() and (str(fixed.actor_id) != worker or str(fixed.building) != site \
 			or str(fixed.storage) != storage or item != ItemTypesScript.ID_WOOD_LOG \
 			or int(missing.get(item, 0)) < int(fixed.count) \
-			or int(colony.call("storage_total", storage, item)) < int(fixed.count) \
+			or _free_stock(storage, item, worker) < int(fixed.count) \
+			or str(scheduler.call("owner_of", str(trip.get("key", "")))) != worker \
 			or int(trip.get("reserved", 0)) != int(fixed.count)):
 		_fail_work_target(colonist, tr("Materials or blueprint changed. Open the menu again."), false)
 		return

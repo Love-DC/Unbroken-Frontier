@@ -182,14 +182,26 @@ func run() -> void:
 		return
 	await open_tile(origin)
 	var claim := "haul:%s:pickup:%s" % [site, LOG]
-	if not check(await click_option("fetch_blueprint_logs", "取") and str(game.call("debug_claim_owner", claim)) == id
-			and str(actor.get("work_building_id")) == site
-			and str(actor.get("work_kind")) == "haul_fetch",
-			"real right click binds only the named resident and exact live blueprint"):
+	var other := game.get_node("Colonists").get_child(1) as Node2D
+	var other_id := str(other.get("stable_id"))
+	game.call("select_colonist", 1)
+	if not check(str(game.call("selected_colonist_id")) == other_id and other_id != id
+			and await click_option("fetch_blueprint_logs", "取")
+			and str(game.call("debug_claim_owner", claim)).is_empty()
+			and int(colony.call("storage_total", storage, LOG)) == STOCK
+			and (colony.call("cargo_of", id) as Dictionary).is_empty()
+			and (colony.call("cargo_of", other_id) as Dictionary).is_empty(),
+			"a stale offered row for another resident neither claims nor transfers stock"):
 		finish()
 		return
-	if not check(int(colony.call("storage_total", storage, LOG)) == STOCK
-			and (colony.call("cargo_of", id) as Dictionary).is_empty(), "offer only reserves; it does not deduct stock until arrival"):
+	game.call("select_colonist", 0)
+	await open_tile(origin)
+	if not check(await click_option("fetch_blueprint_logs", "取") and str(game.call("debug_claim_owner", claim)) == id
+			and str(actor.get("work_building_id")) == site
+			and str(actor.get("work_kind")) == "haul_fetch"
+			and int(colony.call("storage_total", storage, LOG)) == STOCK
+			and (colony.call("cargo_of", id) as Dictionary).is_empty(),
+			"real right click reserves for the same named resident without deducting stock before arrival"):
 		finish()
 		return
 	game.call("set_player_simulation_speed", 3.0)
