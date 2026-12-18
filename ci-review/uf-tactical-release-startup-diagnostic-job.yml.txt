@@ -109,19 +109,7 @@
               $seen = [int]($new.Lines -ccontains ('UF_TACTICAL_STAGE ' + $name))
               Write-Output ('UF_TACTICAL_STARTUP stage={0} seen={1}' -f $name, $seen)
             }
-            $hasSummary = [int](@($new.Lines | Where-Object { $_ -cmatch '^UF_TACTICAL_RELEASE passed=[0-6] total=[0-6]
-            $count = [Math]::Min(6, @($new.Lines | Where-Object { $_ -cmatch '^UF_TACTICAL_RELEASE PASS ' }).Count)
-            $failed = [Math]::Min(6, @($new.Lines | Where-Object { $_ -cmatch '^UF_TACTICAL_RELEASE FAIL ' }).Count)
-            $state = if ($new.TimedOut) { 'timeout' } elseif ($new.Code -eq 2) { 'exit_two' } elseif ($new.Code -ne 0) { 'exit_nonzero' } else { 'exit_zero' }
-            Write-Output ('UF_TACTICAL_RELEASE_PROGRESS passed={0}/6 failed={1}/6 engine={2}' -f $count, $failed, $state)
-            if ($failed -ne 0) { throw 'tactical release assertion failed' }
-            Assert-Window $new 6
-            Write-Output 'UF_TACTICAL_RELEASE_WINDOWS new=6/6'
-          } catch {
-            Write-Output "UF_TACTICAL_RELEASE_WINDOWS failed_stage=$stage"
-            exit 1
-          }
- }).Count -eq 1)
+            $hasSummary = [int](@($new.Lines | Where-Object { $_ -cmatch '^UF_TACTICAL_RELEASE passed=[0-6] total=[0-6]$' }).Count -eq 1)
             Write-Output ('UF_TACTICAL_STARTUP summary={0}' -f $hasSummary)
             $count = [Math]::Min(6, @($new.Lines | Where-Object { $_ -cmatch '^UF_TACTICAL_RELEASE PASS ' }).Count)
             $failed = [Math]::Min(6, @($new.Lines | Where-Object { $_ -cmatch '^UF_TACTICAL_RELEASE FAIL ' }).Count)
