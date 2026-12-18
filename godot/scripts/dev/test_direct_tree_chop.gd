@@ -67,7 +67,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_DIRECT_CHOP passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 9 else 1)
+	quit(0 if passed == total and total == 10 else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -232,7 +232,7 @@ func run() -> void:
 				break
 		if moved:
 			break
-	check(moved and ground_wood(tree) == before,
+	check(moved and ground_wood(tree) == before and str(game.call("toast_text")) != tr("Tree felled"),
 		"ordinary move cancels claim without cutting or generating wood")
 	await reselect(b)
 	await chop_menu(tree)
@@ -251,6 +251,8 @@ func run() -> void:
 	check(not bool((game.call("tree_info", tree) as Dictionary).get("mature", true))
 		and after > before and not (game.call("work_claims") as Dictionary).has(key_name),
 		"normal work cycle cuts the tree, deposits wood, and releases its manual claim")
+	check(str(game.call("toast_text")) == tr("Tree felled"),
+		"only completed direct player work confirms the actual felled tree")
 	await frames(60)
 	check(ground_wood(tree) == after,
 		"spent order cannot generate additional wood")
