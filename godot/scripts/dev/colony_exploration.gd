@@ -2644,11 +2644,25 @@ func _begin_dining_trip(actor: Node, id: String, item: String) -> bool:
 		candidates.append({"key": key, "tile": seat, "distance": here.distance_squared_to(seat)})
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["distance"] < b["distance"])
-	for index in mini(candidates.size(), 4):
-		var seat_info: Dictionary = candidates[index]
+	var inaccessible_room_cells: Dictionary = {}
+	var attempts := 0
+	for seat_info: Dictionary in candidates:
 		var seat: Vector2i = seat_info["tile"]
+		if inaccessible_room_cells.has(seat):
+			continue
+		if attempts >= 4:
+			break
+		attempts += 1
 		var plan: Dictionary = _plan_direct(here, seat, FoodConfigScript.FOOD_PATH_BUDGET)
 		if not bool(plan.get("ok", false)):
+			# An unsuccessful path does not prove a sealed room. Reuse only
+			# independently confirmed doorless membership, for this meal.
+			if attempts < 4:
+				var room: Dictionary = colony.call("room_at", seat, true)
+				var cells: Array = room.get("closed_cells", [])
+				if not cells.has(here):
+					for cell: Vector2i in cells:
+						inaccessible_room_cells[cell] = true
 			continue
 		var key: String = str(seat_info["key"])
 		var old_key: String = _auto_key_of(actor)
