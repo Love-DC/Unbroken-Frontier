@@ -224,17 +224,20 @@ func run() -> void:
 			"actual meal entered this resident's cargo without feeding early"):
 		finish()
 		return
-	# Faster passive capture only. At fixed 60, 360 means around six simulated
-	# seconds and 0.021 food points per step, far below the threshold margin.
-	# This is not evidence of ordinary opening pacing or movement at 360x.
+	# Suspend drawing only during passive capture; the full game scene keeps
+	# delivering ordinary simulation systems. At fixed 60, scale 690 gives
+	# 11.5 simulated sec/frame (0.04 food points, below the 0.7 margin).
 	var before_wait := live_food(colony, id)
 	var sim_start := float(game.call("simulation_time"))
 	var wall_start := Time.get_ticks_msec()
 	var wait_reason := "near_threshold"
+	var eta := "not_sampled"
 	var watch_wall := wall_start
 	var watch_sim := sim_start
 	var watch_food := before_wait
-	game.set("simulation_scale", 360.0)
+	var render_was_enabled := RenderingServer.is_render_loop_enabled()
+	game.set("simulation_scale", 690.0)
+	RenderingServer.set_render_loop_enabled(false)
 	game.call("set_simulation_paused", false)
 	while live_food(colony, id) > Food.SEEK_THRESHOLD + 0.7:
 		if not bool(colony.call("is_alive", id)):
@@ -248,7 +251,7 @@ func run() -> void:
 		if sim - sim_start > 22000.0:
 			wait_reason = "sim_limit"
 			break
-		if now - wall_start > 600000:
+		if now - wall_start > 595000:
 			wait_reason = "wall_limit"
 			break
 		if now - watch_wall >= 30000:
@@ -258,25 +261,34 @@ func run() -> void:
 			watch_wall = now
 			watch_sim = sim
 			watch_food = live_food(colony, id)
+		if eta == "not_sampled" and now - wall_start >= 55000:
+			var rate := (sim - sim_start) / (float(now - wall_start) / 1000.0)
+			var remaining_sim := maxf(0.0,
+				(live_food(colony, id) - Food.SEEK_THRESHOLD - 0.7) / Food.DRAIN_PER_SIMULATED_SECOND)
+			eta = "fit" if rate > 0.0 and remaining_sim / rate <= 540.0 else "too_slow"
+			if eta == "too_slow":
+				wait_reason = "projected_wall_limit"
+				break
 		await process_frame
-		# Do not credit a large irregular native tick as a harmless wait.
 		if float(game.call("simulation_delta")) > 12.0:
 			wait_reason = "step_too_large"
 			break
-
+	# Every bounded-loop exit converges here, before checking/entering hunger.
 	game.call("set_simulation_paused", true)
 	game.set("simulation_scale", 1.0)
+	RenderingServer.set_render_loop_enabled(render_was_enabled)
 	var near := live_food(colony, id)
 	if near <= Food.SEEK_THRESHOLD:
 		wait_reason = "threshold_overshoot"
 	var expected_sim := maxf(1.0, (before_wait - Food.SEEK_THRESHOLD - 0.7) / Food.DRAIN_PER_SIMULATED_SECOND)
 	var travelled_sim := maxf(0.0, float(game.call("simulation_time")) - sim_start)
 	var sim_bucket := clampi(int(travelled_sim * 10.0 / expected_sim), 0, 10)
-	var restored := is_equal_approx(float(game.get("simulation_scale")), 1.0)
-	print("UF_FIRST_INGEST_WAIT reason=%s sim_bucket=%d/10 restored=%d" % [wait_reason, sim_bucket, int(restored)])
+	var restored := is_equal_approx(float(game.get("simulation_scale")), 1.0) \
+		and RenderingServer.is_render_loop_enabled() == render_was_enabled
+	print("UF_FIRST_INGEST_WAIT reason=%s sim_bucket=%d/10 restored=%d eta=%s" % [wait_reason, sim_bucket, int(restored), eta])
 	if not check(wait_reason == "near_threshold" and restored and near > Food.SEEK_THRESHOLD
 			and near <= Food.SEEK_THRESHOLD + 0.7 and before_wait > near and meal_in_cargo(colony, id) == 1,
-			"natural needs advance to above threshold without stat injection; ordinary clock restored"):
+			"natural needs advance to above threshold without stat injection; ordinary clock and rendering restored"):
 		finish()
 		return
 
