@@ -16,8 +16,38 @@ var origin: Vector2i
 var cursor: Vector2i
 
 
+## Pointer motion redraws only the translucent feedback. Existing zone marks
+## are persisted draw commands on the parent and are rebuilt on their normal
+## world-change notifications, not on every cursor tile in a drag.
+class DragOutline extends Node2D:
+	var outline := Rect2()
+	var tint := Color.WHITE
+
+	func configure(rect: Rect2, color: Color) -> void:
+		if outline == rect and tint == color:
+			return
+		outline = rect
+		tint = color
+		queue_redraw()
+
+	func clear() -> void:
+		if outline.has_area():
+			outline = Rect2()
+			queue_redraw()
+
+	func _draw() -> void:
+		if outline.has_area():
+			draw_rect(outline, Color(tint, 0.18))
+			draw_rect(outline, tint, false, 1.5)
+
+
+var _drag_outline: DragOutline
+
+
 func _ready() -> void:
 	z_index = 100
+	_drag_outline = DragOutline.new()
+	add_child(_drag_outline)
 	set_process(false)
 
 
@@ -52,7 +82,8 @@ func cancel() -> void:
 	returns_to_architect = false
 	dragging = false
 	set_process(false)
-	queue_redraw()
+	if _drag_outline != null:
+		_drag_outline.clear()
 
 
 func _process(_delta: float) -> void:
@@ -61,9 +92,26 @@ func _process(_delta: float) -> void:
 		cancel()
 		return
 	var tile: Vector2i = get_parent().hover_tile()
-	if cursor != tile:
+	_move_drag_cursor(tile)
+
+
+func _move_drag_cursor(tile: Vector2i) -> void:
+	if dragging and cursor != tile:
 		cursor = tile
-		queue_redraw()
+		_update_drag_outline()
+
+
+func _update_drag_outline() -> void:
+	if _drag_outline == null or not dragging:
+		return
+	if get_parent().work_settings == null:
+		_drag_outline.clear()
+		return
+	var size := float(Grid.TILE_SIZE)
+	var rect := Rect2(Vector2(origin.min(cursor)) * size,
+		Vector2((cursor - origin).abs() + Vector2i.ONE) * size)
+	var tint := Color("ffb684") if erase else (Color("63b4ff") if stockpiling else (Color("58d58a") if farming else (Color("f6b35d") if timber else Color("b5f58b"))))
+	_drag_outline.configure(rect, tint)
 
 
 func handle_event(event: InputEvent) -> bool:
@@ -84,7 +132,7 @@ func handle_event(event: InputEvent) -> bool:
 		origin = cursor
 		dragging = true
 		set_process(true)
-		queue_redraw()
+		_update_drag_outline()
 	elif dragging:
 		if timber:
 			var changed: int = get_parent().mark_timber_rect(origin, cursor, erase)
@@ -152,9 +200,3 @@ func _draw() -> void:
 		var center := Tiles.tile_center_world(tile)
 		draw_circle(center + Vector2(0, -5), 3.5, Color("173b30"))
 		draw_circle(center + Vector2(0, -5), 2.2, Color("b5f58b"))
-	if dragging:
-		var rect := Rect2(Vector2(origin.min(cursor)) * size,
-			Vector2((cursor - origin).abs() + Vector2i.ONE) * size)
-		var tint := Color("ffb684") if erase else (Color("63b4ff") if stockpiling else (Color("58d58a") if farming else (Color("f6b35d") if timber else Color("b5f58b"))))
-		draw_rect(rect, Color(tint, 0.18))
-		draw_rect(rect, tint, false, 1.5)
