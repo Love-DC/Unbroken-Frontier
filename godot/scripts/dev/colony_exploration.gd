@@ -8555,6 +8555,22 @@ func select_colonist(index: int) -> void:
 	_record_player_action("select")
 
 
+## World Shift-click and the portrait strip share the same membership rule.
+func toggle_selected_colonist(id: String) -> void:
+	if not _can_world_select(_colonist_by_id(id)):
+		return
+	var next := selected_colonist_ids()
+	if next.has(id):
+		next.erase(id)
+		_set_world_selection(next, selected_colonist_id())
+	else:
+		next.append(id)
+		_set_world_selection(next, id)
+	if not next.is_empty():
+		_record_player_action("select")
+	show_toast(tr("%d selected") % next.size())
+
+
 func _select_next_visible_colonist() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if not _waypoint_escape_allowed() or focus is LineEdit or focus is TextEdit \
@@ -8712,17 +8728,7 @@ func _finish_world_selection_gesture(pos: Vector2) -> void:
 		var hit := world_hit_at_screen(pos)
 		var index := int(hit.get("index", -1))
 		if hit.get("kind", "") == "colonist" and index >= 0 and _can_world_select(_colonists[index]):
-			var id := str(_colonists[index].get("stable_id"))
-			var next := selected_colonist_ids()
-			if next.has(id):
-				next.erase(id)
-				_set_world_selection(next, selected_colonist_id())
-			else:
-				next.append(id)
-				_set_world_selection(next, id)
-			if not next.is_empty():
-				_record_player_action("select")
-			show_toast(tr("%d selected") % next.size())
+			toggle_selected_colonist(str(_colonists[index].get("stable_id")))
 		_apply_world_inspection(hit, false)
 		return
 	var rect := Rect2(_world_selection_start, pos - _world_selection_start).abs()
