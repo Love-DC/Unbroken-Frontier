@@ -1927,6 +1927,16 @@ func consume_architect_zone_cancel() -> bool:
 
 
 ## A timber mark changes only ordinary candidate preference, not reservations.
+func _single_timber_priority_offer(tile: Vector2i) -> Dictionary:
+	if _load_failed or work_settings == null or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var tree := tree_info(tile)
+	var tree_id := int(tree.get("tree_id", 0))
+	if tree_id <= 0 or not bool(tree.get("mature", false)) or bool(tree.get("corrupted", false)):
+		return {}
+	return {"tile": tile, "tree_id": tree_id, "erase": work_settings.timber_marks.has(tile)}
+
+
 func mark_timber_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 	if _load_failed or work_settings == null or fog == null:
 		return 0
@@ -7174,6 +7184,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			notes.append("Trees and plants follow the chopping work; there is no direct order")
 	if kind == "tree":
+		var timber := _single_timber_priority_offer(tile)
+		if not timber.is_empty():
+			actions.append({"id": "single_timber_priority", "offer": timber,
+				"label": tr("Clear timber priority") if timber.erase else tr("Prioritize timber")})
 		var offer := _tree_chop_offer(tile)
 		if offer.has("error"):
 			notes.append(str(offer.error))
@@ -7293,6 +7307,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_remove_empty_farm_square"] = true
 		elif str(action.get("id", "")) == "cancel_mine":
 			_context_target["offered_cancel_mine"] = action.get("order", {})
+		elif str(action.get("id", "")) == "single_timber_priority":
+			_context_target["offered_single_timber_priority"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cancel_chop":
 			_context_target["offered_cancel_chop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
@@ -7430,6 +7446,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var changed := mark_farm_rect(farm_tile, farm_tile, false) \
 			if was_offered and _can_mark_existing_berry_farm(farm_tile) else 0
 		show_toast(tr("Growing zone tiles changed: %d") % changed)
+		return {"ok": changed == 1, "error": ""}
+	if action_id == "single_timber_priority":
+		var timber: Dictionary = _context_target.get("offered_single_timber_priority", {})
+		_context_target = {}
+		var changed := mark_timber_rect(timber.tile, timber.tile, timber.erase) \
+			if not timber.is_empty() and _single_timber_priority_offer(timber.tile) == timber else 0
+		show_toast(tr("Timber marks changed: %d") % changed)
 		return {"ok": changed == 1, "error": ""}
 	if action_id == "stockpile_to_farm":
 		return _execute_convert_stockpile_to_farm()
