@@ -9359,7 +9359,8 @@ func _selected_blueprint_log_fetch(site: String) -> Dictionary:
 		return {}
 	var from: Vector2i = _selected.call("world_tile")
 	var destination: Vector2i = colony.call("building_interact_tile", site)
-	var budget := {"calls": 0, "limit": 4}
+	# An explicit order must not spend the automatic scheduler’s path budget.
+	# _site_sources returns at most two sources; each has two bounded legs.
 	for source: Dictionary in _site_sources(destination, ITEM):
 		var storage := str(source.storage)
 		if not _building_visible(colony.call("get_building", storage) as Dictionary):
@@ -9367,7 +9368,7 @@ func _selected_blueprint_log_fetch(site: String) -> Dictionary:
 		var count := mini(needed, mini(ItemTypesScript.CARRY_CAPACITY, _free_stock(storage, ITEM)))
 		if count <= 0:
 			continue
-		var plan := _plan_dispatch_fetch(from, source.tile, destination, budget)
+		var plan := _plan_dispatch_fetch(from, source.tile, destination, {})
 		if bool(plan.get("ok", false)):
 			return {"actor_id": id, "key": key, "job": WorkSettings.JOB_HAULING, "work_kind": "haul_fetch",
 				"building": site, "item": ITEM, "storage": storage, "tile": source.tile,
