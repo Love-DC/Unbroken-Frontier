@@ -1434,6 +1434,18 @@ func set_production_enabled(building_id: String, enabled: bool, limit: int = -1)
 	return {"ok": true, "error": ""}
 
 
+## Cancel a paused finite batch, without touching physical inventories.
+func discard_paused_batch(id: String) -> bool:
+	if not is_production_building(id) or not is_complete(id) or production_enabled(id) \
+			or meal_reserve(id) or production_remaining(id) <= 0:
+		return false
+	var record: Dictionary = _production[id]
+	record["remaining"] = 0
+	record["progress"] = 0.0
+	modified = true
+	return true
+
+
 ## Committed simulated seconds towards the current output unit.
 func production_progress(building_id: String) -> float:
 	if not is_production_building(building_id):
