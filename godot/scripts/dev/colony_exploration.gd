@@ -5458,6 +5458,11 @@ func simulation_delta() -> float:
 	return float(simulation_clock.get("simulation_delta")) if simulation_clock != null else 0.0
 
 
+func can_toggle_simulation_pause() -> bool:
+	return simulation_clock != null and not get_tree().paused and not _load_failed \
+		and _actor_location_plan == null and not _actor_location_restore_failed
+
+
 func set_simulation_paused(value: bool) -> void:
 	if simulation_clock != null:
 		simulation_clock.call("set_paused", value)
