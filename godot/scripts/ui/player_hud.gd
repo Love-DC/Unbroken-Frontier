@@ -411,6 +411,10 @@ func _build_management_controls() -> void:
 	_colonist_strip_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	var strip_line := HBoxContainer.new()
 	strip_line.name = "ResidentActions"
+	# ScrollContainer does not contribute its children's 46px portrait height
+	# to VBox minimum size. Keep the original resident row fully clickable.
+	strip_line.custom_minimum_size.y = 46
+	strip_line.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	strip_line.add_theme_constant_override("separation", 6)
 	var strip_column := VBoxContainer.new()
 	strip_column.add_theme_constant_override("separation", 3)
