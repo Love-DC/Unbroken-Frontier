@@ -10,6 +10,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var stage := "setup"
 
 
 func _initialize() -> void:
@@ -30,6 +31,7 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
+	print("UF_TIMBER_PRIORITY_STAGE %s" % stage)
 	print("UF_TIMBER_PRIORITY passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 5 else 1)
 
@@ -157,10 +159,15 @@ func use_zone_button(name: String) -> bool:
 	await key(KEY_B)
 	if not await wait_visible_button("Category_zones") or not await click_node("Category_zones", hud):
 		return false
+	if stage == "baseline":
+		stage = "category"
 	if not await wait_visible_button(name) or not await click_node(name, hud):
 		return false
 	var overlay: Object = game.get("_berry_overlay")
-	return is_instance_valid(overlay) and bool(overlay.get("active")) and bool(overlay.get("timber"))
+	var entered := is_instance_valid(overlay) and bool(overlay.get("active")) and bool(overlay.get("timber"))
+	if entered and stage == "category":
+		stage = "tool"
+	return entered
 
 
 func run() -> void:
@@ -237,6 +244,7 @@ func run() -> void:
 		"the existing no-mark dispatcher chooses a genuinely nearer tree"):
 		finish()
 		return
+	stage = "baseline"
 	game.call("_release_auto", actor)
 	actor.call("stop")
 	if not await use_zone_button("MarkTimberPriority"):
@@ -245,12 +253,14 @@ func run() -> void:
 	game.call("debug_move_camera", World.tile_center_world(far))
 	await frames(8)
 	await drag_cells(far, far2)
+	stage = "drag_sent"
 	var settings: Object = game.get("work_settings")
 	var marks: Dictionary = settings.get("timber_marks")
 	if not ck(marks.size() == 2 and marks.has(far) and marks.has(far2) and not marks.has(ordinary),
 		"actual zone rectangle marks only the distant pair"):
 		finish()
 		return
+	stage = "marks"
 	var saved: Dictionary = settings.call("serialize")
 	var reread := Settings.new()
 	var legacy := Settings.new()
@@ -266,6 +276,7 @@ func run() -> void:
 	if actor.get("work_kind") != "chop" or not marks.has(assigned):
 		finish()
 		return
+	stage = "assigned"
 	var before := int(game.call("ground_item_count", assigned, "wood.log"))
 	game.call("set_simulation_paused", false)
 	for elapsed in range(900):
@@ -278,11 +289,13 @@ func run() -> void:
 		"one farther marked tree is actually chosen, felled, and produces real wood"):
 		finish()
 		return
+	stage = "wood"
 	var remaining := far2 if assigned == far else far
 	if not await use_zone_button("ClearTimberPriority"):
 		finish()
 		return
 	await drag_cells(remaining, remaining)
+	stage = "erase_sent"
 	ck((settings.get("timber_marks") as Dictionary).is_empty(),
 		"clearing the surviving mark removes only the standing preference")
 	finish()
