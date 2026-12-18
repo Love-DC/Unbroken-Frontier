@@ -13,7 +13,9 @@ func _initialize() -> void:
 	start.call_deferred()
 
 func start() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-fresh-perf"]) or not isolated():
+	var mode: PackedStringArray = OS.get_cmdline_user_args()
+	var cpu_buckets: bool = mode == PackedStringArray(["--uf-fresh-cpu-buckets"])
+	if (not cpu_buckets and mode != PackedStringArray(["--uf-fresh-perf"])) or not isolated():
 		print("UF_FRESH_PERF_REFUSED")
 		quit(2)
 		return
@@ -39,6 +41,10 @@ func start() -> void:
 	if bool(hud.call("guide_visible")):
 		hud.call("dismiss_guide")
 	await until_ms(Time.get_ticks_msec() + 6000)
+	if cpu_buckets:
+		await measure_cpu_buckets()
+		quit(0)
+		return
 	var origin: Vector2 = world.call("camera_position")
 	var scene_seed := int((world.call("get_streamer_stats") as Dictionary).get("seed", -1))
 	if scene_seed != Coords.SEED:
@@ -52,6 +58,39 @@ func start() -> void:
 	await measure("drag_1x", 6500, origin)
 	await measure("six_chunk_boundaries_1x", 11000, origin)
 	quit(0)
+
+## One stationary, normal 1x fresh-colony phase; no camera input or fixed FPS.
+## Performance monitors supply the most recent idle/physics samples (not script-
+## only exclusive slices). Rendering CPU fields are separate engine reports;
+## do not add these percentiles or interpret zero timestamps as zero work.
+func measure_cpu_buckets() -> void:
+	var viewport: RID = root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(viewport, true)
+	for i in 3:
+		await process_frame
+	var process_us: Array[float] = []
+	var physics_us: Array[float] = []
+	var setup_us: Array[float] = []
+	var viewport_us: Array[float] = []
+	var end: int = Time.get_ticks_msec() + 6000
+	while Time.get_ticks_msec() < end and process_us.size() < 4096:
+		await process_frame
+		process_us.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000000.0)
+		physics_us.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000000.0)
+		var setup_cpu_ms: float = RenderingServer.get_frame_setup_time_cpu()
+		if is_finite(setup_cpu_ms) and setup_cpu_ms > 0.0:
+			setup_us.append(setup_cpu_ms * 1000.0)
+		var viewport_cpu_ms: float = RenderingServer.viewport_get_measured_render_time_cpu(viewport)
+		if is_finite(viewport_cpu_ms) and viewport_cpu_ms > 0.0:
+			viewport_us.append(viewport_cpu_ms * 1000.0)
+	RenderingServer.viewport_set_measure_render_time(viewport, false)
+	# The render-positive fields distinguish an unavailable report from zero CPU
+	# work. Viewport refers only to the root viewport, not all windows/targets.
+	print("UF_FRESH_CPU_BUCKETS samples=%d process_p95_us=%d physics_p95_us=%d render_setup_positive=%d render_setup_p95_us=%d root_render_positive=%d root_render_p95_us=%d" % [
+		process_us.size(), roundi(percentile(process_us, 0.95)), roundi(percentile(physics_us, 0.95)),
+		setup_us.size(), roundi(percentile(setup_us, 0.95)), viewport_us.size(), roundi(percentile(viewport_us, 0.95)),
+	])
+
 
 func isolated() -> bool:
 	if DirAccess.dir_exists_absolute("user://saves") or DisplayServer.get_name() == "headless":
