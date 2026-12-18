@@ -288,6 +288,7 @@ var _auto_assignments: Dictionary = {}
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
+var _manual_berry_harvest_ticket := 0
 var _manual_mine_ticket := 0
 var _manual_build_ticket := 0
 var _manual_sow_ticket := 0
@@ -2541,6 +2542,8 @@ func _execute_priority_berry_harvest(carry := false) -> Dictionary:
 		actor.call("stop")
 		return {"ok": false, "error": tr("Berry harvest is no longer available")}
 	_clear_walk_waypoints(id, false)
+	_manual_berry_harvest_ticket += 1
+	actor.set_meta("manual_berry_harvest_ticket", _manual_berry_harvest_ticket)
 	if carry:
 		_manual_carry_harvest[id] = tile
 	return {"ok": true}
@@ -7178,6 +7181,41 @@ func _execute_cancel_chop() -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
+## Cancel a single player-issued harvest, never a shared mark or survival action.
+func _cancel_personal_berry_harvest_offer(resident: String) -> Dictionary:
+	if resident.is_empty() or selected_colonist_ids() != [resident] or not is_instance_valid(_selected) \
+			or colony == null or scheduler == null or _combat_orders.has(resident):
+		return {}
+	var actor: Object = _selected
+	if not bool(colony.call("is_alive", resident)) or bool(actor.get("incapacitated")) \
+			or tile_state(actor.call("world_tile")) != ExplorationScript.VISIBLE \
+			or str(actor.get("work_kind")) != "forage" or str(actor.get("work_source")) != "manual" \
+			or not bool(actor.get("has_work_target")):
+		return {}
+	var tile: Vector2i = actor.get("work_tile")
+	var key := _berry_key(tile)
+	var ticket := int(actor.get_meta("manual_berry_harvest_ticket", 0))
+	if ticket <= 0 or str(_manual_claims.get(resident, "")) != key \
+			or str(scheduler.call("owner_of", key)) != resident:
+		return {}
+	return {"actor": resident, "tile": tile, "key": key, "ticket": ticket}
+
+
+func _execute_cancel_personal_berry_harvest() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_cancel_personal_berry_harvest", {})
+	var resident := str(_context_target.get("id", ""))
+	_context_target = {}
+	if expected.is_empty() or expected != _cancel_personal_berry_harvest_offer(resident):
+		var error := tr("This harvest order changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	_release_manual(resident)
+	_selected.call("stop")
+	_note(resident, "")
+	show_toast(tr("Personal harvest canceled."))
+	return {"ok": true, "error": ""}
+
+
 ## Cancel only the selected resident's exact current player-issued mining ticket.
 func _cancel_mine_offer(resident: String) -> Dictionary:
 	if resident.is_empty() or resident != selected_colonist_id() or selected_colonist_ids() != [resident] \
@@ -7453,6 +7491,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var cancel_chop := _cancel_chop_offer(str(target.get("id", "")))
 		if not cancel_chop.is_empty():
 			actions.append({"id": "cancel_chop", "label": "Cancel this chop order", "order": cancel_chop})
+		var cancel_berry := _cancel_personal_berry_harvest_offer(resident)
+		if not cancel_berry.is_empty():
+			actions.append({"id": "cancel_personal_berry_harvest", "label": tr("Cancel this harvest order"),
+				"order": cancel_berry})
 		var cancel_priority_haul := _cancel_priority_wood_haul_offer(resident)
 		if not cancel_priority_haul.is_empty():
 			actions.append({"id": "cancel_priority_wood_haul", "label": tr("Cancel this priority wood haul"),
@@ -8046,6 +8088,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_single_timber_priority"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cancel_chop":
 			_context_target["offered_cancel_chop"] = action.get("order", {})
+		elif str(action.get("id", "")) == "cancel_personal_berry_harvest":
+			_context_target["offered_cancel_personal_berry_harvest"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "research":
@@ -8253,6 +8297,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_mine()
 	if action_id == "cancel_chop":
 		return _execute_cancel_chop()
+	if action_id == "cancel_personal_berry_harvest":
+		return _execute_cancel_personal_berry_harvest()
 	if action_id == "remove_empty_farm_square":
 		return _execute_remove_empty_farm_square()
 	if action_id == "mark_nearby_ripe_berries":
