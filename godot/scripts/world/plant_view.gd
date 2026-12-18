@@ -261,6 +261,16 @@ func apply_chunk(data: Object) -> int:
 	var size: int = CoordsScript.CHUNK_SIZE
 	_active_data[str(data.key)] = data
 	var before: int = _set_ops + _erased_ops
+	if _fog_state != null and _fog_state.has_method("can_skip_unobserved_chunk") \
+			and bool(_fog_state.call("can_skip_unobserved_chunk", data.coord)):
+		# No live or remembered plant can be shown here under ordinary fog.
+		# Still clear old sprites if this layer is being reapplied after a
+		# memory replacement, and keep the active data for later fog reveals.
+		if not _drawn.is_empty():
+			for y in size:
+				for x in size:
+					_paint(origin + Vector2i(x, y), -1)
+		return (_set_ops + _erased_ops) - before
 	for ly in size:
 		for lx in size:
 			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
