@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Controlled post-food boundary, from the official new-colony menu.
 const World := preload("res://scripts/world/exploration_state.gd")
+const FoodConfig := preload("res://scripts/world/food_config.gd")
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
@@ -120,7 +121,7 @@ func run() -> void:
 	var pending: Dictionary = game.get("_bed_resume_after_more_food")
 	pending[id] = bed
 	var equipped := (bool(made.get("ok", false)) and bool(game.call("is_building_complete", bed))
-		and bool(game.call("debug_set_energy", id, 55.0)) and bool(game.call("debug_set_food", id, 20.0)))
+		and bool(game.call("debug_set_energy", id, 55.0)) and bool(game.call("debug_set_food", id, FoodConfig.SEEK_THRESHOLD + 1.0)))
 	if not check(equipped and not bool(colony.call("should_seek_food", id))
 			and not bool(colony.call("should_rest", id)) and not bool(colony.call("should_end_rest", id))
 			and bool(game.call("demolish_building", bed)) and (colony.call("get_building", bed) as Dictionary).is_empty(),
