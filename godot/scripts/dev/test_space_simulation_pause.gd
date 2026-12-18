@@ -8,6 +8,9 @@ var passed := 0
 var gui_accepts := 0
 
 func _initialize() -> void:
+	create_timer(65.0, true).timeout.connect(func():
+		print("UF_SPACE_PAUSE stalled_after=", total)
+		finish())
 	run.call_deferred()
 
 func frames(count: int) -> void:
