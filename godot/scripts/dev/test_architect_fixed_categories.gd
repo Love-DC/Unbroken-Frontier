@@ -128,6 +128,11 @@ func run() -> void:
 		wheel.pressed = true
 		wheel.factor = 1.0
 		root.push_input(wheel, true)
+		# Windows Godot generates a wheel release immediately after the press.
+		# Without it, Viewport keeps mouse focus on the scrolled control.
+		var wheel_up := wheel.duplicate() as InputEventMouseButton
+		wheel_up.pressed = false
+		root.push_input(wheel_up, true)
 		await frames(4)
 	if not check(scroll.scroll_vertical > initial_scroll and zones.get_global_rect().get_center().distance_to(initial_center) < 1.0
 			and panel.get_global_rect().intersection(root.get_visible_rect()).has_point(initial_center),
