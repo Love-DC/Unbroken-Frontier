@@ -111,6 +111,7 @@ var modified: bool = false
 var last_error: String = ""
 
 var _buildings: Dictionary = {}
+var _preferred_construction_site: String = ""
 ## Vector2i tile -> building id. Runtime only, updated by footprint deltas.
 var _occupied: Dictionary = {}
 var _floors: Dictionary = {}
@@ -169,6 +170,7 @@ func _clear() -> void:
 	next_building_id = 1
 	next_cargo_id = 1
 	_buildings = {}
+	_preferred_construction_site = ""
 	_occupied = {}
 	_floors = {}
 	_roofs = {}
@@ -296,6 +298,20 @@ func wood_intake_allows(id: String, item: String) -> bool:
 	var mode := wood_intake_mode(id)
 	return mode == "both" or (mode == "logs" and item == ItemTypesScript.ID_WOOD_LOG) \
 		or (mode == "planks" and item == ItemTypesScript.ID_WOOD_PLANK)
+
+
+## One saved preference for future automatic construction, not a work claim.
+func preferred_construction_site() -> String:
+	return _preferred_construction_site
+
+
+func set_preferred_construction_site(id: String) -> bool:
+	if not id.is_empty() and (building_state(id) != STATE_BLUEPRINT or not is_supplied(id)):
+		return false
+	if id != _preferred_construction_site:
+		_preferred_construction_site = id
+		modified = true
+	return true
 
 
 func building_at_tile(tile: Vector2i) -> Dictionary:
@@ -430,6 +446,12 @@ func building_interact_tile(building_id: String) -> Vector2i:
 	return BuildingTypesScript.interact_tile(str(record.get("type", "")), building_origin(building_id))
 
 
+## Existing completed furniture may stay in place while its tile is floored.
+func _completed_furniture_allows_floor(record: Dictionary) -> bool:
+	return str(record.get("state", "")) == STATE_COMPLETE and str(record.get("type", "")) in [
+		BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]
+
+
 ## Placement gate. Kept separate from place_building() so a UI can preview
 ## validity without touching state. With a site provider attached this is also
 ## the single rule used by the click path: preview and commit both land here.
@@ -464,7 +486,8 @@ func can_place(type_id: String, origin: Vector2i) -> Dictionary:
 		var floor_id: String = str(_floors.get(tile, ""))
 		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR or not is_complete(floor_id)):
 			return {"ok": false, "error": tr("Tile already has a floor or unfinished floor")}
-		if occupied_by != "":
+		if occupied_by != "" and not (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR \
+				and _completed_furniture_allows_floor(get_building(occupied_by))):
 			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
 	# Blocking construction must not cover the outside tile another building
 	# uses to work, even if that building is still a blueprint.
@@ -780,6 +803,8 @@ func advance_construction(building_id: String, seconds: float) -> Dictionary:
 		return {"ok": true, "completed": false, "progress": progress, "error": ""}
 	record["progress"] = required
 	record["state"] = STATE_COMPLETE
+	if _preferred_construction_site == building_id:
+		_preferred_construction_site = ""
 	modified = true
 	building_changed.emit(building_id, Vector2i(record.x, record.y))
 	return {"ok": true, "completed": true, "progress": required, "error": ""}
@@ -829,6 +854,8 @@ func remove_building(building_id: String, destroyed: bool = false) -> bool:
 	# the remaining progress describes a building that no longer exists.
 	_production.erase(building_id)
 	_threats.forget_structure(building_id)
+	if _preferred_construction_site == building_id:
+		_preferred_construction_site = ""
 	modified = true
 	_set_footprint(building_id, false)
 	return true
@@ -938,6 +965,10 @@ func introduce_monster(row: Dictionary) -> bool:
 		return false
 	modified = true
 	return true
+
+
+func has_living_monsters() -> bool:
+	return _threats.has_living()
 
 
 func living_monsters() -> Array:
@@ -1913,7 +1944,7 @@ func serialize() -> Dictionary:
 			"item_type_id": str(record.get("item_type_id", "")),
 			"count": int(record.get("count", 0)),
 		})
-	return {
+	var payload := {
 		"schema_version": SCHEMA_VERSION,
 		"population": _population.serialize(),
 		"next_building_id": next_building_id,
@@ -1954,6 +1985,9 @@ func serialize() -> Dictionary:
 			"entries": production_report_as_array(),
 		},
 	}
+	if not _preferred_construction_site.is_empty():
+		payload["preferred_construction_site"] = _preferred_construction_site
+	return payload
 
 
 ## Stable [[holder, value], ...] form: JSON objects do not guarantee key order,
@@ -2172,7 +2206,8 @@ func deserialize(data: Variant) -> bool:
 		max_seen_id = maxi(max_seen_id, number)
 
 	for key in decoded_floors.keys():
-		if decoded_occupancy.has(key) and str(decoded[decoded_floors[key]].get("state", "")) != STATE_COMPLETE:
+		if decoded_occupancy.has(key) and str(decoded[decoded_floors[key]].get("state", "")) != STATE_COMPLETE \
+				and not _completed_furniture_allows_floor(decoded[decoded_occupancy[key]]):
 			return _reject("unfinished floor overlaps a building at " + str(key))
 
 	# A counter that is not ahead of the ids already in use would hand out a
@@ -2630,6 +2665,11 @@ func deserialize(data: Variant) -> bool:
 	next_building_id = next_id
 	next_cargo_id = decoded_next_cargo
 	_buildings = decoded
+	_preferred_construction_site = ""
+	var preferred: Variant = payload.get("preferred_construction_site", "")
+	# A stale or malformed optional preference never invalidates the colony.
+	if preferred is String:
+		set_preferred_construction_site(preferred)
 	_occupied = decoded_occupancy
 	_floors = decoded_floors
 	_roofs = decoded_roofs

@@ -783,6 +783,12 @@ func _refresh_management_controls() -> void:
 	_map_button.tooltip_text = Text._shortcut("toggle_world_map", "M")
 	var modal_open: bool = _context_menu_open or _guide_open or _help_open or _renaming
 	_management_panel.visible = not modal_open
+	if modal_open or _roster_open:
+		# The modal (including the full Work roster) owns the interface.
+		# Keep time controls current, but rebuild strip rows only when shown.
+		_colonist_strip_panel.visible = false
+		_refresh_time_controls()
+		return
 
 	var selected_id: String = str(_controller.call("selected_colonist_id"))
 	var rows: Array = _controller.call("work_report") as Array
@@ -836,7 +842,7 @@ func _refresh_management_controls() -> void:
 		stale.queue_free()
 		_colonist_strip_buttons.erase(colonist_id)
 
-	_colonist_strip_panel.visible = not modal_open and not _roster_open and not rows.is_empty()
+	_colonist_strip_panel.visible = not rows.is_empty()
 	_refresh_time_controls()
 
 
@@ -1276,6 +1282,11 @@ func _refresh_architect_choices() -> void:
 			var button := _management_button("ClearStockpile" if erase else "MarkStockpile",
 				tr("Clear stockpile zone") if erase else tr("Stockpile zone"), Vector2(0, 30))
 			button.pressed.connect(func(): _controller.call("begin_stockpile_order", erase))
+			_architect_choices.add_child(button)
+		for erase in [false, true]:
+			var button := _management_button("ClearTimberPriority" if erase else "MarkTimberPriority",
+				tr("Clear timber priority") if erase else tr("Prioritize timber"), Vector2(0, 30))
+			button.pressed.connect(func(): _controller.call("begin_timber_order", erase))
 			_architect_choices.add_child(button)
 		var instructions := Label.new()
 		instructions.text = tr("Colonists with Hauling enabled bring logs and berries to marked ground.")
