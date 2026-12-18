@@ -174,7 +174,7 @@ func run() -> void:
 	var ground := _screen(goal)
 	await click(ground)
 	check(group == game.call("selected_colonist_ids"))
-	var inspection_before: Dictionary = game.call("inspect_target")
+	var inspection_before: Dictionary = (game.get("_inspect_target") as Dictionary).duplicate(true)
 	await click(ground, MOUSE_BUTTON_RIGHT)
 	var ga: Vector2i = a.get("path_goal_tile")
 	var gb: Vector2i = b.get("path_goal_tile")
@@ -193,7 +193,7 @@ func run() -> void:
 	var here_a := a.global_position
 	var here_b := b.global_position
 	await click(button_view.get_global_rect().get_center())
-	var inspected: Dictionary = game.call("inspect_target")
+	var inspected: Dictionary = game.get("_inspect_target")
 	check((game.call("selected_colonist_ids") as Array).is_empty() and button_view.disabled
 		and sa == int(a.get("move_order_serial")) and sb == int(b.get("move_order_serial"))
 		and a.get("path_goal_tile") == ga and b.get("path_goal_tile") == gb
