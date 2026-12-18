@@ -137,6 +137,13 @@ func run() -> void:
 	var person := str(first.get("stable_id"))
 	var here: Vector2i = first.call("world_tile")
 	var colony: Object = game.call("colony_object")
+	var second := game.get_node("Colonists").get_child(1) as Node2D
+	# The game refuses chosen-bed trips at the normal full-energy starting state.
+	# Put both controlled residents below the rest-end threshold, but above auto rest.
+	if not bool(colony.call("set_energy_value", person, 70.0)) \
+			or not bool(colony.call("set_energy_value", str(second.get("stable_id")), 70.0)):
+		finish()
+		return
 	var tile := Vector2i(32767, 32767)
 	for d in [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(0, 4), Vector2i(0, -4)]:
 		var p: Vector2i = here + d
