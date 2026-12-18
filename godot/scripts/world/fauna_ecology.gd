@@ -1086,6 +1086,10 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 		slice_time: float = -1.0) -> Dictionary:
 	var radius: int = TypesScript.activity_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
+	# A timed provider can advance a replay clock and apply another chunk's
+	# pending journal merely by being read. Unknown live callbacks have no
+	# purity contract either. Only the controller's direct arrays are pure.
+	var can_prune := not ctx.has("plant_at_at_time") and not ctx.has("plant_at")
 	var best_tile := Vector2i.ZERO
 	var best_distance := radius + 1
 	for dy in range(-radius, radius + 1):
@@ -1094,7 +1098,7 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 			# Visits stay in the documented (y,x) stable order. Once a
 			# shorter candidate is known, later equal-distance tiles lose
 			# the tie and farther tiles cannot affect the answer either.
-			if distance >= best_distance:
+			if can_prune and distance >= best_distance:
 				continue
 			var tile := Vector2i(pos.x + dx, pos.y + dy)
 			var info: Dictionary = _plant_at(data, ctx, tile, slice_time)
@@ -1102,9 +1106,10 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 					or int(info.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE \
 					or float(info.get("biomass", 0.0)) < bite:
 				continue
-			best_tile = tile
-			best_distance = distance
-			if best_distance == 0:
+			if distance < best_distance:
+				best_tile = tile
+				best_distance = distance
+			if can_prune and best_distance == 0:
 				return {"world": best_tile, "distance": 0}
 	return {} if best_distance > radius else {"world": best_tile, "distance": best_distance}
 
