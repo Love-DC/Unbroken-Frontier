@@ -615,3 +615,8 @@ Updating map...,Updating map...,地图更新中…,地圖更新中…,Mise à jo
 Cancel this chop order,Cancel this chop order,取消这条砍树命令,取消這條砍樹命令,Annuler cet ordre d'abattage
 Chop order changed. Open the menu again.,Chop order changed. Open the menu again.,砍树命令已变更，请重新打开菜单。,砍樹命令已變更，請重新打開選單。,L'ordre d'abattage a changé. Rouvrez le menu.
 Priority chop canceled.,Priority chop canceled.,已取消优先砍树。,已取消優先砍樹。,Ordre d'abattage prioritaire annulé.
+Accept logs and planks,Accept logs and planks,收原木和木板,收原木和木板,Accepter les bûches et les planches
+Accept only logs,Accept only logs,只收原木,只收原木,Accepter uniquement les bûches
+Accept only planks,Accept only planks,只收木板,只收木板,Accepter uniquement les planches
+Wood intake: %s. Existing stock stays.,Wood intake: %s. Existing stock stays.,木材收货：%s。保留仓内原有物品。,木材收貨：%s。保留倉內原有物品。,Entrée du bois : %s. Le stock existant est conservé.
+Wood intake changed. The load was kept.,Wood intake changed. The load was kept.,收货设置已改变，携带的木材已保留。,收貨設定已變更，攜帶的木材已保留。,Le réglage d'entrée a changé. La charge est conservée.
