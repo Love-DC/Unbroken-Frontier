@@ -4350,6 +4350,10 @@ func _crate_ownership(item_type_id: String, include_dormant: String = "") -> Dic
 			str(colony.call("production_recipe_of", other)))
 		if other_item != item_type_id:
 			continue
+		# A reserve stove that cannot currently cook cannot own a crate. This
+		# matches production candidate eligibility without changing recipe rules.
+		if other != include_dormant and _meal_reserve_block(other) != "":
+			continue
 		var required: int = RecipeTypesScript.input_count(str(colony.call("production_recipe_of", other)))
 		benches.append([other, colony.call("building_interact_tile", other), required])
 	if benches.size() <= 1:
