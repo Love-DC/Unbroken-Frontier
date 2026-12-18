@@ -63,6 +63,10 @@ func _page(root: String, name: String, events: Array) -> bool:
 	f.close()
 	return true
 
+func _regrow(biomass: float, seconds: float) -> float:
+	return minf(Plants.max_biomass(Plants.BERRY_BUSH),
+		biomass + Plants.regrow_rate(Plants.BERRY_BUSH) * seconds)
+
 func _projection(old: GDScript, root: String) -> bool:
 	var archive_a := Archive.new(root)
 	var archive_b := Archive.new(root)
@@ -84,7 +88,8 @@ func _projection(old: GDScript, root: String) -> bool:
 			return false
 		var left_cell: Dictionary = view.call("cell_at", x, 10.0)
 		var right_cell: Dictionary = view.call("cell_at", y, 10.0)
-		if float(left_cell.get("biomass", -1.0)) != 3.75 or float(right_cell.get("biomass", -1.0)) != 3.5:
+		if not is_equal_approx(float(left_cell.get("biomass", -1.0)), _regrow(3.75, 5.0)) \
+				or not is_equal_approx(float(right_cell.get("biomass", -1.0)), 3.5):
 			return false
 		left_new = l.event
 	if _state(a) != _state(b):
@@ -107,10 +112,10 @@ func _projection(old: GDScript, root: String) -> bool:
 		var shared: Array = left.call("plant_history_events_in_time_order")
 		shared.clear()
 		var next: Dictionary = view.call("cell_at", x, 12.0)
-		if float(next.get("biomass", -1.0)) != 3.5:
+		if not is_equal_approx(float(next.get("biomass", -1.0)), _regrow(3.75, 7.0) - 0.25):
 			return false
 		var next_y: Dictionary = view.call("cell_at", y, 20.0)
-		if float(next_y.get("biomass", -1.0)) != 3.5 or float(view.call("clock")) != 20.0:
+		if not is_equal_approx(float(next_y.get("biomass", -1.0)), _regrow(3.5, 10.0)) or float(view.call("clock")) != 20.0:
 			return false
 	return _state(a) == _state(b)
 
