@@ -289,6 +289,7 @@ var _auto_assignments: Dictionary = {}
 var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
 var _manual_build_ticket := 0
+var _manual_sow_ticket := 0
 var _manual_research_ticket := 0
 var _chosen_bed_ticket := 0
 var _personal_meal_ticket := 0
@@ -6799,7 +6800,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				if not floor.is_empty():
 					actions.append({"id": "demolish_floor_beneath_furniture",
 						"label": tr("Remove this floor tile (keep furniture)"), "offer": floor})
-	if kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
+	var cancel_sow := _cancel_named_sow_offer(tile) if kind in ["tile", "item", "plant"] else {}
+	if not cancel_sow.is_empty():
+		actions.append({"id": "cancel_named_sow", "label": tr("Cancel this planting order (keep seed)"),
+			"offer": cancel_sow})
+	elif kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
 		if selected_colonist_ids().size() == 1:
 			actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile, "actor_id": actor_id})
 		else:
@@ -6886,6 +6891,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "sow_berry":
 			_context_target["offered_sow_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "cancel_named_sow":
+			_context_target["offered_cancel_named_sow"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
 			_context_target["offered_selected_tactical_stop"] = action.get("orders", {})
 		elif str(action.get("id", "")) == "rest_here":
@@ -7036,6 +7043,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _stop_selected_tactical_move(clicked, offered)
 	if action_id == "priority_berry_harvest":
 		return _execute_priority_berry_harvest()
+	if action_id == "cancel_named_sow":
+		return _execute_cancel_named_sow()
 	if action_id == "selected_meal":
 		return _execute_selected_meal_context()
 	if action_id == "cancel_personal_meal":
@@ -9575,6 +9584,36 @@ func command_selected_sow(tile: Vector2i) -> Dictionary:
 			goal, "sow", tile, "", "", MOVE_PATH_BUDGET, "manual")):
 		_release_manual(id)
 		return {"ok": false, "error": "planting path was refused"}
+	_manual_sow_ticket += 1
+	actor.set_meta("manual_sow_ticket", _manual_sow_ticket)
+	return {"ok": true, "error": ""}
+
+
+## Cancel only this resident's personal order; the seed is not spent until sowing.
+func _cancel_named_sow_offer(tile: Vector2i) -> Dictionary:
+	var id := selected_colonist_id()
+	if id.is_empty() or selected_colonist_ids() != [id] or _selected == null \
+			or scheduler == null or tile_state(tile) != ExplorationScript.VISIBLE \
+			or not bool(_selected.get("has_work_target")) or str(_selected.get("work_source")) != "manual" \
+			or str(_selected.get("work_kind")) != "sow" or _selected.get("work_tile") != tile:
+		return {}
+	var key := _sow_key(tile)
+	var ticket := int(_selected.get_meta("manual_sow_ticket", 0))
+	if ticket <= 0 or str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id:
+		return {}
+	return {"actor": id, "tile": tile, "ticket": ticket}
+
+
+func _execute_cancel_named_sow() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_cancel_named_sow", {})
+	_context_target = {}
+	if offer.is_empty() or offer != _cancel_named_sow_offer(offer.tile):
+		var error := tr("Planting order changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	_release_manual(offer.actor)
+	_selected.call("stop")
+	_note(offer.actor, "")
 	return {"ok": true, "error": ""}
 
 
