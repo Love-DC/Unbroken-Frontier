@@ -2060,7 +2060,7 @@ func mark_farm_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 			work_settings.farm_marks.erase(tile)
 			changed += 1
 			var owner: String = scheduler.owner_of(_sow_key(tile))
-			if owner != "":
+			if owner != "" and not _stop_named_seed_trip_for_removed_square(owner, tile):
 				_stop_job_for(owner, WorkSettings.JOB_FORAGING)
 			owner = scheduler.owner_of(_berry_key(tile))
 			if owner != "" and not work_settings.berry_marks.has(tile):
@@ -10527,6 +10527,27 @@ func _execute_cancel_named_sow() -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
+## Removing a farm square invalidates its named two-leg order immediately.
+## A separate direct sow order and unrelated manual work are unaffected.
+func _stop_named_seed_trip_for_removed_square(id: String, tile: Vector2i) -> bool:
+	var trip: Dictionary = _manual_farm_seed_fetches.get(id, {})
+	var key := _sow_key(tile)
+	if trip.get("plot") != tile or str(_manual_claims.get(id, "")) != key or scheduler.owner_of(key) != id:
+		return false
+	var actor := _colonist_by_id(id)
+	var ticket := int(trip.get("ticket", 0))
+	if not is_instance_valid(actor) or ticket <= 0 or int(actor.get_meta("manual_sow_ticket", 0)) != ticket \
+			or not bool(actor.get("has_work_target")) or str(actor.get("work_source")) != "manual":
+		return false
+	var kind := str(actor.get("work_kind"))
+	if not ((kind == "sow_fetch" and actor.get("work_tile") == trip.get("entry")) \
+			or (kind == "sow" and actor.get("work_tile") == tile)):
+		return false
+	actor.call("stop")
+	_release_manual(id)
+	return true
+
+
 func _farm_seed_identity(trip: Dictionary) -> Dictionary:
 	var identity := {"actor": trip.actor, "plot": trip.plot, "storage": trip.storage, "entry": trip.entry}
 	if trip.has("ground_key"):
@@ -10625,6 +10646,7 @@ func _execute_fetch_seed_and_sow() -> Dictionary:
 						approach, "sow_fetch", entry, trip.storage, "", MOVE_PATH_BUDGET, "manual")):
 					_manual_sow_ticket += 1
 					actor.set_meta("manual_sow_ticket", _manual_sow_ticket)
+					identity["ticket"] = _manual_sow_ticket
 					return {"ok": true, "error": ""}
 				_release_manual(id)
 	return {"ok": false, "error": tr("Planting order changed. Open the menu again.")}
