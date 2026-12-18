@@ -288,6 +288,7 @@ var _auto_assignments: Dictionary = {}
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
+var _manual_mine_ticket := 0
 var _manual_build_ticket := 0
 var _manual_sow_ticket := 0
 var _manual_research_ticket := 0
@@ -5921,6 +5922,8 @@ func command_selected_mine(ore_tile: Vector2i) -> bool:
 			MOVE_PATH_BUDGET, "manual")):
 		_release_manual(colonist_id)
 		return false
+	_manual_mine_ticket += 1
+	_selected.set_meta("manual_mine_ticket", _manual_mine_ticket)
 	_record_player_action("mine")
 	return true
 
@@ -6577,6 +6580,41 @@ func _execute_cancel_chop() -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
+## Cancel only the selected resident's exact current player-issued mining ticket.
+func _cancel_mine_offer(resident: String) -> Dictionary:
+	if resident.is_empty() or resident != selected_colonist_id() or selected_colonist_ids() != [resident] \
+			or _selected == null or colony == null or scheduler == null or _combat_orders.has(resident) \
+			or not bool(colony.call("is_alive", resident)) or bool(_selected.get("incapacitated")):
+		return {}
+	var actor: Object = _selected
+	if str(actor.get("work_source")) != "manual" or str(actor.get("work_kind")) != "mine" \
+			or not bool(actor.get("has_work_target")):
+		return {}
+	var tile: Vector2i = actor.get("work_tile")
+	var key := "mine:%d,%d" % [tile.x, tile.y]
+	var ticket := int(actor.get_meta("manual_mine_ticket", 0))
+	if ticket <= 0 or str(_manual_claims.get(resident, "")) != key \
+			or str(scheduler.call("owner_of", key)) != resident:
+		return {}
+	return {"actor": resident, "key": key, "ticket": ticket}
+
+
+func _execute_cancel_mine() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_cancel_mine", {})
+	var resident := str(_context_target.get("id", ""))
+	_context_target = {}
+	var live := _cancel_mine_offer(resident)
+	if expected.is_empty() or expected != live:
+		var error := tr("Mining order changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	_release_manual(resident)
+	_selected.call("stop")
+	_note(resident, "")
+	show_toast(tr("Mining order canceled. Mined ore kept."))
+	return {"ok": true, "error": ""}
+
+
 ## Use the same material, route and per-site claim as automatic construction.
 ## Querying the menu never reserves or changes a job.
 func _prioritize_build_offer(site: String) -> Dictionary:
@@ -6739,6 +6777,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var cancel_chop := _cancel_chop_offer(str(target.get("id", "")))
 		if not cancel_chop.is_empty():
 			actions.append({"id": "cancel_chop", "label": "Cancel this chop order", "order": cancel_chop})
+		var cancel_mine := _cancel_mine_offer(resident)
+		if not cancel_mine.is_empty():
+			actions.append({"id": "cancel_mine", "label": tr("Cancel this mining order"), "order": cancel_mine})
 	if kind == "monster":
 		var id: String = str(target.get("id", ""))
 		var monster: Dictionary = colony.call("monster_record", id) if colony != null else {}
@@ -7160,6 +7201,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_chosen_bed"] = action.get("order", {})
 		elif str(action.get("id", "")) == "remove_empty_farm_square":
 			_context_target["offered_remove_empty_farm_square"] = true
+		elif str(action.get("id", "")) == "cancel_mine":
+			_context_target["offered_cancel_mine"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_chop":
 			_context_target["offered_cancel_chop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
@@ -7324,6 +7367,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_selected_walk_stop()
 	if action_id == "cancel_chosen_bed":
 		return _execute_cancel_chosen_bed()
+	if action_id == "cancel_mine":
+		return _execute_cancel_mine()
 	if action_id == "cancel_chop":
 		return _execute_cancel_chop()
 	if action_id == "remove_empty_farm_square":
