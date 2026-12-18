@@ -5900,8 +5900,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		# colonist or issue an order.
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			if mb.pressed:
-				var factor: float = CAMERA_ZOOM_STEP if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / CAMERA_ZOOM_STEP
-				zoom_camera(factor, mb.position)
+				# High-resolution Windows wheels can send several fractional
+				# events for one notch. Keep the normal 1-notch factor intact.
+				var notches: float = mb.factor if is_finite(mb.factor) and mb.factor > 0.0 else 1.0
+				var ratio: float = pow(CAMERA_ZOOM_STEP, notches)
+				zoom_camera(ratio if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / ratio, mb.position)
 			return
 		if mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_camera_dragging = mb.pressed
