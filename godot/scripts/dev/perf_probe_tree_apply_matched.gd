@@ -6,7 +6,7 @@ const Coords := preload("res://scripts/world/chunk_coords.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Fog := preload("res://scripts/world/fog_controller.gd")
 const Save := preload("res://scripts/world/world_save.gd")
-const ChunkData := preload("res://scripts/world/chunk_data.gd")
+const ChunkDataModel := preload("res://scripts/world/chunk_data.gd")
 const Trees := preload("res://scripts/world/tree_types.gd")
 const Terrain := preload("res://scripts/world/chunk_view.gd")
 const Plant := preload("res://scripts/world/plant_view.gd")
@@ -230,7 +230,7 @@ func _stale_tree_edge() -> bool:
 	var candidate := TreeLayer.new()
 	root.add_child(original)
 	root.add_child(candidate)
-	var data := ChunkData.new(Vector2i(-1, -1))
+	var data := ChunkDataModel.new(Vector2i(-1, -1))
 	var fog_state := World.new()
 	var base := Coords.chunk_to_world_origin(data.coord)
 	var seen := base + Vector2i(1, 0)
@@ -243,9 +243,11 @@ func _stale_tree_edge() -> bool:
 	fog_state.clear_visible()
 	fog_state.mark_visible(seen, 0)
 	fog_state.mark_visible(occupied, 0)
+	var footprint := {}
+	footprint[occupied] = true
 	for layer: Object in [original, candidate]:
 		layer.call("set_fog_state", fog_state)
-		layer.set("_occupied_cells", {occupied: true})
+		layer.set("_occupied_cells", footprint)
 		layer.call("apply_chunk", data)
 	var same_before := _terrain_signature(original) == _terrain_signature(candidate) \
 		and candidate.rendered_tree_kind(seen) != -1 and candidate.rendered_tree_kind(hidden) == -1 \
