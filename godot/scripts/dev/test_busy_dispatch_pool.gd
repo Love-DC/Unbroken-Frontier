@@ -22,6 +22,12 @@ func _run() -> void:
 		quit(2)
 		return
 	var world := WorldScene.instantiate()
+	# The original script allocates these two Nodes before _ready parents them.
+	# Replacing that script on an unparented scene would orphan both at exit.
+	for key in [&"_frontier_view", &"_underground_view"]:
+		var abandoned := world.get(key) as Node
+		if is_instance_valid(abandoned) and abandoned.get_parent() == null:
+			abandoned.free()
 	world.set_script(CountingWorld)
 	world.set("autoload_save_if_exists", false)
 	root.add_child(world)
