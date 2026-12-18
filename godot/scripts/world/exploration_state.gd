@@ -257,8 +257,11 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code:
 	if previous == null:
 		_observed_chunks[ChunkCoordsScript.world_to_chunk(tile)] = true
 		cell = _empty_cell()
+		_cells[k] = cell
 	else:
-		cell = (previous as Dictionary).duplicate()
+		# These records belong only to this state. Getters and serialize()
+		# construct their own values, so a repeated observation can update in place.
+		cell = previous as Dictionary
 	if terrain >= 0:
 		cell["terrain"] = terrain
 	if plant_code >= 0 and plant_code <= PLANT_CODE_MAX:
@@ -275,7 +278,6 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code:
 			_ore_tiles[k] = true
 		else:
 			_ore_tiles.erase(k)
-	_cells[k] = cell
 
 
 func is_visible(tile: Vector2i) -> bool:
