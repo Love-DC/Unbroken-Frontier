@@ -134,12 +134,23 @@ func run() -> void:
 			"mouse wheel scrolls the building list but the Zones tab stays visible"):
 		finish()
 		return
-	await click(zones.get_global_rect().get_center())
+	var center := zones.get_global_rect().get_center()
+	await motion(center, center)
+	await frames(2)
+	var hovered: Control = root.gui_get_hovered_control()
+	var hovered_zones := hovered == zones or (hovered != null and zones.is_ancestor_of(hovered))
+	var pressed_witness := [false]
+	zones.pressed.connect(func() -> void: pressed_witness[0] = true)
+	await click(center)
 	await frames(12)
 	var mark := hud.find_child("MarkStockpile", true, false) as Button
-	if not check(str((game.call("architect_status") as Dictionary).get("category", "")) == "zones"
-			and mark != null and mark.is_visible_in_tree()
-			and scroll.get_global_rect().has_point(mark.get_global_rect().get_center()),
+	var selected_zones := str((game.call("architect_status") as Dictionary).get("category", "")) == "zones"
+	var shown := mark != null and mark.is_visible_in_tree()
+	var inside := shown and scroll.get_global_rect().has_point(mark.get_global_rect().get_center())
+	print("UF_ARCHITECT_ZONE_INPUT hover=%d pressed=%d zones=%d shown=%d clip=%d" % [
+		int(hovered_zones), int(pressed_witness[0]), int(selected_zones), int(shown), int(inside)
+	])
+	if not check(selected_zones and shown and inside,
 			"real click on fixed Zones tab reveals the stockpile tool"):
 		finish()
 		return
