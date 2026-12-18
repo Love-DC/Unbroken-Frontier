@@ -217,7 +217,7 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 		return false
 	world.call("set_simulation_paused", true)
 	if not await _turn_off_auto_construction(world, hud, actor_id):
-		return false
+		return _check(false, "actual Work panel can turn off automatic construction")
 	await _center(world, actor.call("world_tile"))
 	await _click(_point(actor.call("world_tile")))
 	await _center(world, origin)
