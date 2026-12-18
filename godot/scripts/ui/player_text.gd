@@ -286,18 +286,21 @@ static func colonist_detail(row: Dictionary) -> String:
 		return _t("on the way") if state in ["moving", "manual moving"] else ""
 	var job: String = str(row.get("job", ""))
 	var parts: Array = []
+	var manual_job := job != "" and state in ["manual moving to work", "manual working"]
+	if manual_job:
+		parts.append(_t("Player order"))
 	# A resting colonist has no work cycle to report. Printing its 0% would
 	# describe a job that is not running, which is exactly the misleading
 	# progress the rest slice is required to avoid.
 	if not bool(row.get("resting", false)):
-		if state == "working" and job != "build" and job != "haul":
+		if state in ["working", "manual working"] and job != "build" and job != "haul":
 			parts.append("%d%%" % int(round(float(row.get("progress", 0.0)) * 100.0)))
-		elif state == "moving" or state == "manual moving":
+		elif state in ["moving", "manual moving"] or (manual_job and state == "manual moving to work"):
 			parts.append(_t("on the way"))
-	# A direct move is not a work assignment. Suppress any previous work
+	# During a player order, suppress any previous automatic work
 	# diagnostic (for example, "construction disabled") while the manual order
-	# is active, otherwise stale work state leaks into the movement detail.
-	if state != "manual moving":
+	# is active, otherwise stale work state leaks into the current order.
+	if state != "manual moving" and not manual_job:
 		var reason: String = reason_label(str(row.get("reason", "")))
 		if reason != "":
 			parts.append(reason)
