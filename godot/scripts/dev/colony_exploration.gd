@@ -7673,7 +7673,16 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				delivery["id"] = "deliver_blueprint"
 				delivery["label"] = tr("Deliver %d × %s") % [delivery.count, PlayerTextScript.item_name(delivery.item)]
 				actions.append(delivery)
-			actions.append({"id": "demolish", "label": "Demolish",
+			var demolition_label := tr("Demolish completed building (no materials returned)")
+			if str(target.get("state", "")) == "blueprint":
+				var refund := _blueprint_refund(building_id)
+				demolition_label = tr("Cancel blueprint (no delivered materials)") if refund.is_empty() \
+					else tr("Cancel blueprint (return delivered materials)")
+				if refund.size() == 1:
+					var material_id := str(refund.keys()[0])
+					demolition_label = tr("Cancel blueprint (return %d × %s)") % [
+						int(refund[material_id]), PlayerTextScript.item_name(material_id)]
+			actions.append({"id": "demolish", "label": demolition_label,
 				"building_id": building_id})
 			# A furniture hit keeps its anchor in target.tile. The floor action
 			# deliberately uses the actual pointer coordinate, not that anchor.
