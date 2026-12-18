@@ -17,7 +17,7 @@ class CountedTrees extends "res://scripts/world/tree_view.gd":
 
 class ChunkRecord extends RefCounted:
 	var coord := Vector2i(-1, 0)
-	var key: String = CoordsScript.chunk_key(coord)
+	var key: String = ""
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -49,6 +49,7 @@ func run() -> void:
 	root.add_child(legacy)
 	root.add_child(candidate)
 	var area := ChunkRecord.new()
+	area.key = Coords.chunk_key(area.coord)
 	var inside: Array[Vector2i] = [Vector2i(-32, 0), Vector2i(-1, 31)]
 	var outside: Array[Vector2i] = [Vector2i(0, 0), Vector2i(-33, 0)]
 	seed(legacy, inside, outside)
