@@ -336,7 +336,7 @@ var _failed_targets: Dictionary = {}
 ## persisted: after load every colonist reevaluates food and targets, and no
 ## stale reservation can survive a new process.
 var _food_targets: Dictionary = {}
-# Bed intent carried only across successful food that did not satisfy hunger.
+# A player's chosen bed (or interrupted sleep) preserved across meals.
 var _bed_resume_after_more_food: Dictionary = {}
 # Actual beneficiary from the previous energy tick, keyed by completed bed ID.
 # This is transient recovery state, not a resident assignment or save field.
@@ -1730,7 +1730,9 @@ func _end_rest(colonist: Object) -> void:
 	if not bool(colonist.get("is_resting")):
 		return
 	colonist.call("stop_rest")
-	_note(str(colonist.get("stable_id")), "")
+	var id := str(colonist.get("stable_id"))
+	_bed_resume_after_more_food.erase(id)
+	_note(id, "")
 
 
 ## --- MVP-04A: food need and eating work provider ---------------------------
