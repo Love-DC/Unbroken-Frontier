@@ -5,6 +5,7 @@ const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const Food := preload("res://scripts/world/food_config.gd")
+const Plant := preload("res://scripts/world/plant_types.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
@@ -31,7 +32,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_FARM_SEED_FALLBACK passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 4 else 1)
+	quit(0 if passed == total and total == 6 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -171,21 +172,35 @@ func run() -> void:
 		finish()
 		return
 	game.call("_dispatch_pass")
-	if not ck(str(first.get("work_kind")) == "sow_fetch" and str(first.get("work_building_id")) == secondary,
+	if not ck(str(first.get("work_kind")) == "sow_fetch" and str(first.get("work_building_id")) == secondary \
+		and first.get("work_tile") == second_entry,
 		"existing automatic dispatch assigns the named worker to the alternate pantry"):
 		finish()
 		return
 	game.call("set_simulation_paused", false)
-	var plant := false
+	var pickup_seen := false
+	var sow_seen := false
+	var planted := false
+	var claim := str(game.call("_sow_key", plot))
+	var scheduler: Object = game.get("scheduler")
 	for elapsed in range(1100):
-		if not (game.call("plant_cell_anywhere", plot) as Dictionary).is_empty() \
-				and not bool(game.call("_plantable_farm_tile", plot)):
-			plant = true
+		var cargo: Dictionary = colony.call("cargo_of", first_id)
+		var seed_held := int(cargo.get("count", 0)) == 1 and str(cargo.get("item_type_id", "")) == Food.FOOD_ITEM_ID
+		pickup_seen = pickup_seen or (seed_held and int(colony.call("storage_total", secondary, Food.FOOD_ITEM_ID)) == 0)
+		sow_seen = sow_seen or (seed_held and str(first.get("work_source")) == "auto" and str(first.get("work_kind")) == "sow" \
+			and first.get("work_tile") == plot and str(scheduler.call("owner_of", claim)) == first_id)
+		var cell: Dictionary = game.call("plant_cell_anywhere", plot)
+		planted = int(cell.get("species", -1)) == Plant.BERRY_BUSH
+		if planted:
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
-	ck(plant and int(colony.call("storage_total", primary, Food.FOOD_ITEM_ID)) == 1
+	ck(pickup_seen and int(colony.call("storage_total", primary, Food.FOOD_ITEM_ID)) == 1,
+		"alternate pantry really commits exactly one seed into the named worker's cargo")
+	ck(sow_seen, "the same worker receives the second automatic leg and claims the exact plot with the seed")
+	ck(planted and int(colony.call("storage_total", primary, Food.FOOD_ITEM_ID)) == 1
 		and int(colony.call("storage_total", secondary, Food.FOOD_ITEM_ID)) == 0
-		and int(colony.call("cargo_total", Food.FOOD_ITEM_ID)) == 0,
-		"the automatic job plants after consuming exactly one seed from the second pantry; the primary remains untouched")
+		and (colony.call("cargo_of", first_id) as Dictionary).is_empty()
+		and str(scheduler.call("owner_of", claim)).is_empty(),
+		"actual berry bush remains after the second leg consumes its exact seed and releases the claim")
 	finish()
