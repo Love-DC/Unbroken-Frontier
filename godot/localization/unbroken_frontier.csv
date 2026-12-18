@@ -696,3 +696,6 @@ Fetch %d logs for this blueprint,Fetch %d logs for this blueprint,为此蓝图�
 Fetching logs for this blueprint,Fetching logs for this blueprint,正在为此蓝图取原木,正在為此藍圖取原木,Récupère des rondins pour ce plan
 Cancel this log delivery,Cancel this log delivery,取消这次原木送料,取消這次原木送料,Annuler cette livraison de rondins
 Log delivery canceled. Blueprint and cargo unchanged.,Log delivery canceled. Blueprint and cargo unchanged.,已取消送料。蓝图和手中货物不变。,已取消送料。藍圖和手中貨物不變。,Livraison annulée. Plan et chargement inchangés.
+Cancel this mining order,Cancel this mining order,取消这条采矿命令,取消這條採礦命令,Annuler cet ordre de minage
+Mining order changed. Open the menu again.,Mining order changed. Open the menu again.,采矿命令已变更，请重新打开菜单。,採礦命令已變更，請重新打開選單。,L’ordre de minage a changé. Rouvrez le menu.
+Mining order canceled. Mined ore kept.,Mining order canceled. Mined ore kept.,已取消采矿命令，保留已开采的矿石。,已取消採礦命令，保留已開採的礦石。,Ordre de minage annulé. Le minerai extrait est conservé.
