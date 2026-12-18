@@ -1564,6 +1564,22 @@ func _selected_bed_plan(building_id: String) -> Dictionary:
 	return {"tile": goal, "path": path["path"]}
 
 
+## Explain only a proved closed room. An ordinary failed path can also
+## mean budget, hunger, fog or temporary occupancy; do not guess from it.
+func _selected_resident_outside_doorless_bed(building_id: String) -> bool:
+	if colony == null or not is_instance_valid(_selected) or selected_colonist_ids().size() != 1:
+		return false
+	var id := selected_colonist_id()
+	if not bool(colony.call("is_alive", id)) or not is_building_complete(building_id):
+		return false
+	var tile: Vector2i = colony.call("building_origin", building_id)
+	if tile_state(tile) != ExplorationScript.VISIBLE:
+		return false
+	var room: Dictionary = colony.call("room_at", tile, true)
+	var cells: Array = room.get("closed_cells", [])
+	return not cells.is_empty() and not cells.has(_selected.call("world_tile"))
+
+
 func _command_selected_rest_at_bed(building_id: String) -> bool:
 	var plan := _selected_bed_plan(building_id)
 	if plan.is_empty():
@@ -6870,6 +6886,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			elif not _selected_bed_plan(building_id).is_empty():
 				actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
 					"building_id": building_id, "actor_id": actor_id})
+			elif _selected_resident_outside_doorless_bed(building_id):
+				notes.append(tr("This resident is outside a room with no completed door"))
 		if building_id != "" and BuildingTypesScript.can_switch_industrial_power(str(building.get("type", ""))) \
 				and is_building_complete(building_id):
 			var off := bool(building.get("power_disabled", false))
