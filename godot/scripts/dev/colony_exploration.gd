@@ -6233,12 +6233,19 @@ func _waypoint_escape_allowed() -> bool:
 
 ## Unlike tactical Stop/Hold, this clears only ordinary manual movement.
 ## A queued later walk may be removed without affecting an ongoing work order.
-func _selected_walk_stop_offer(clicked_id: String) -> Dictionary:
+func _selected_walk_stop_offer(clicked_id: String, portrait_only := false) -> Dictionary:
 	var selection := selected_colonist_ids()
 	var clicked := _colonist_by_id(clicked_id)
 	if colony == null or not selection.has(clicked_id) or not _can_world_select(clicked) \
 			or tile_state(clicked.call("world_tile")) != ExplorationScript.VISIBLE:
 		return {}
+	if portrait_only:
+		var one: Array[String] = []
+		one.append(clicked_id)
+		var offer := _selected_walk_stop_snapshot(one)
+		if offer.is_empty() or not bool(offer.orders[clicked_id].moving):
+			return {}
+		return offer
 	return _selected_walk_stop_snapshot(selection)
 
 
@@ -6263,8 +6270,9 @@ func _selected_walk_stop_snapshot(selection: Array[String]) -> Dictionary:
 func _execute_selected_walk_stop() -> Dictionary:
 	var offered: Dictionary = _context_target.get("offered_selected_walk_stop", {})
 	var clicked_id := str(_context_target.get("id", ""))
+	var portrait_only := bool(_context_target.get("portrait_movement_only", false))
 	_context_target = {}
-	var current := _selected_walk_stop_offer(clicked_id)
+	var current := _selected_walk_stop_offer(clicked_id, portrait_only)
 	if offered.is_empty() or current != offered:
 		var error := tr("Movement or selection changed. Open the menu again.")
 		show_toast(error)
@@ -8235,7 +8243,7 @@ func execute_context_action(action_id: String) -> Dictionary:
 	if action_id == "stop_selected_tactical_move":
 		var clicked := str(_context_target.get("id", ""))
 		var offered: Dictionary = _context_target.get("offered_selected_tactical_stop", {})
-		var portrait_only := bool(_context_target.get("portrait_tactical_only", false))
+		var portrait_only := bool(_context_target.get("portrait_movement_only", false))
 		_context_target = {}
 		return _stop_selected_tactical_move(clicked, offered, portrait_only)
 	if action_id in ["priority_berry_harvest", "carry_berry_harvest"]:
@@ -8741,19 +8749,24 @@ func cancel_combat_position() -> void:
 
 ## An off-camera portrait is only a mouse shortcut, not a fog bypass or
 ## a full world inspection. This menu can affect exactly the named resident.
-func tactical_portrait_context(clicked_id: String) -> Dictionary:
+func movement_portrait_context(clicked_id: String) -> Dictionary:
 	if _load_failed or (_actor_location_plan != null or _actor_location_restore_failed or get_tree().paused) or _world_map_open() \
 			or not _combat_pending.is_empty() or (architect != null and bool(architect.call("active"))):
 		return {}
-	var offered := _selected_tactical_stop_offer(clicked_id, true)
-	if offered.is_empty():
+	var tactical := _selected_tactical_stop_offer(clicked_id, true)
+	var walking := _selected_walk_stop_offer(clicked_id, true) if tactical.is_empty() else {}
+	if tactical.is_empty() and walking.is_empty():
 		return {}
 	var identity := {"kind": "colonist", "id": clicked_id}
 	_context_target = identity.duplicate()
-	_context_target["portrait_tactical_only"] = true
-	_context_target["offered_selected_tactical_stop"] = offered
-	return {"target": identity, "actions": [{"id": "stop_selected_tactical_move",
-		"label": "Stop this resident and hold here"}], "notes": []}
+	_context_target["portrait_movement_only"] = true
+	if not tactical.is_empty():
+		_context_target["offered_selected_tactical_stop"] = tactical
+		return {"target": identity, "actions": [{"id": "stop_selected_tactical_move",
+			"label": "Stop this resident and hold here"}], "notes": []}
+	_context_target["offered_selected_walk_stop"] = walking
+	return {"target": identity, "actions": [{"id": "stop_selected_walk",
+		"label": "Stop this resident's movement"}], "notes": []}
 
 
 func _selected_tactical_stop_offer(clicked_id: String, portrait_only := false) -> Dictionary:
