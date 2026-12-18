@@ -970,7 +970,18 @@ func _on_colonist_strip_button_pressed(button: Button) -> void:
 func _on_colonist_strip_button_input(event: InputEvent, button: Button) -> void:
 	if _controller == null or not is_instance_valid(button) or button.disabled or not button.is_visible_in_tree():
 		return
-	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+	if not event is InputEventMouseButton or not event.pressed:
+		return
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		if not (_context_menu_open or _guide_open or _help_open or _roster_open or _renaming or world_map_open()) \
+				and _controller.has_method("tactical_portrait_context"):
+			var resident := str(button.get_meta("colonist_id", ""))
+			var payload: Dictionary = _controller.call("tactical_portrait_context", resident)
+			if not payload.is_empty():
+				button.accept_event()
+				open_context_menu(payload, button.get_global_rect().get_center())
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
 		return
 	# BaseButton emits pressed on release. Keep the modifier from this press
 	# so releasing Shift before the mouse cannot collapse a group.

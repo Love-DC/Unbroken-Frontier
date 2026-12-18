@@ -8148,8 +8148,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 	if action_id == "stop_selected_tactical_move":
 		var clicked := str(_context_target.get("id", ""))
 		var offered: Dictionary = _context_target.get("offered_selected_tactical_stop", {})
+		var portrait_only := bool(_context_target.get("portrait_tactical_only", false))
 		_context_target = {}
-		return _stop_selected_tactical_move(clicked, offered)
+		return _stop_selected_tactical_move(clicked, offered, portrait_only)
 	if action_id in ["priority_berry_harvest", "carry_berry_harvest"]:
 		return _execute_priority_berry_harvest(action_id == "carry_berry_harvest")
 	if action_id == "fetch_seed_and_sow":
@@ -8651,14 +8652,36 @@ func cancel_combat_position() -> void:
 	_combat_pending = ""
 
 
-func _selected_tactical_stop_offer(clicked_id: String) -> Dictionary:
+## An off-camera portrait is only a mouse shortcut, not a fog bypass or
+## a full world inspection. This menu can affect exactly the named resident.
+func tactical_portrait_context(clicked_id: String) -> Dictionary:
+	if _load_failed or (_actor_location_plan != null or _actor_location_restore_failed or get_tree().paused) or _world_map_open() \
+			or not _combat_pending.is_empty() or (architect != null and bool(architect.call("active"))):
+		return {}
+	var offered := _selected_tactical_stop_offer(clicked_id, true)
+	if offered.is_empty():
+		return {}
+	var identity := {"kind": "colonist", "id": clicked_id}
+	_context_target = identity.duplicate()
+	_context_target["portrait_tactical_only"] = true
+	_context_target["offered_selected_tactical_stop"] = offered
+	return {"target": identity, "actions": [{"id": "stop_selected_tactical_move",
+		"label": "Stop this resident and hold here"}], "notes": []}
+
+
+func _selected_tactical_stop_offer(clicked_id: String, portrait_only := false) -> Dictionary:
 	var selected := selected_colonist_ids()
 	var clicked := _colonist_by_id(clicked_id)
 	if colony == null or not selected.has(clicked_id) or not _can_world_select(clicked) \
 			or tile_state(clicked.call("world_tile")) != ExplorationScript.VISIBLE:
 		return {}
 	var moving: Dictionary = {}
-	for id in selected:
+	var targets: Array[String] = []
+	if portrait_only:
+		targets.append(clicked_id)
+	else:
+		targets.assign(selected)
+	for id in targets:
 		var worker := _colonist_by_id(id)
 		var order: Dictionary = _combat_orders.get(id, {})
 		if _can_world_select(worker) and not bool(worker.get("incapacitated")) \
@@ -8669,8 +8692,8 @@ func _selected_tactical_stop_offer(clicked_id: String) -> Dictionary:
 	return moving
 
 
-func _stop_selected_tactical_move(clicked_id: String, offered: Dictionary) -> Dictionary:
-	if offered.is_empty() or offered != _selected_tactical_stop_offer(clicked_id):
+func _stop_selected_tactical_move(clicked_id: String, offered: Dictionary, portrait_only := false) -> Dictionary:
+	if offered.is_empty() or offered != _selected_tactical_stop_offer(clicked_id, portrait_only):
 		var error := tr("Tactical movement changed. Open the menu again.")
 		show_toast(error)
 		return {"ok": false, "error": error}
