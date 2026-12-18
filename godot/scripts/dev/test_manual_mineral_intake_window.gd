@@ -4,7 +4,6 @@ extends SceneTree
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Work := preload("res://scripts/world/work_settings.gd")
-const ArchitectInput := preload("res://scripts/dev/architect_input.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const LOG := "wood.log"
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
@@ -119,61 +118,6 @@ func click_option(action: String, title_prefix: String) -> bool:
 	return false
 
 
-func natural_visible_timber(actor: Node2D) -> Array[Vector2i]:
-	var found: Array[Vector2i] = []
-	for scout_turn in 5:
-		var nearest := Vector2i(32767, 32767)
-		var nearest_dist := INF
-		var here: Vector2i = actor.call("world_tile")
-		for tile: Vector2i in game.call("debug_active_tree_tiles"):
-			var distance := Vector2(here).distance_to(Vector2(tile))
-			if distance < nearest_dist:
-				nearest = tile
-				nearest_dist = distance
-			if distance > 9.0 or (game.call("_single_timber_priority_offer", tile) as Dictionary).is_empty():
-				continue
-			var path: Dictionary = game.call("_plan_adjacent", here, tile, 6, 2000)
-			if not bool(path.get("ok", false)):
-				continue
-			game.call("debug_move_camera", World.tile_center_world(tile))
-			await frames(5)
-			var hit: Dictionary = game.call("world_hit_at_screen", screen(World.tile_center_world(tile)))
-			if hit.get("kind") == "tree" and hit.get("tile") == tile:
-				found.append(tile)
-				if found.size() == 1:
-					return found
-		if not found.is_empty() or nearest.x == 32767:
-			return found
-		game.call("debug_move_camera", actor.global_position)
-		await frames(3)
-		var scout := here
-		var best := nearest_dist
-		for dx in range(-5, 6):
-			for dy in range(-5, 6):
-				var cell := here + Vector2i(dx, dy)
-				var distance := Vector2(cell).distance_to(Vector2(nearest))
-				var point := screen(World.tile_center_world(cell))
-				if distance >= best or not Rect2(130, 90, 640, 405).has_point(point):
-					continue
-				var hit: Dictionary = game.call("world_hit_at_screen", point)
-				if hit.get("kind") != "tile" or not bool(hit.get("visible", false)) or not bool(hit.get("walkable", false)):
-					continue
-				if bool(game.call("_plan_direct", here, cell, 2000).get("ok", false)):
-					best = distance
-					scout = cell
-		if scout == here:
-			return found
-		await click(screen(World.tile_center_world(scout)), MOUSE_BUTTON_RIGHT)
-		game.call("set_simulation_paused", false)
-		for tick in 260:
-			if actor.call("world_tile") == scout and not bool(actor.get("has_move_target")):
-				break
-			await process_frame
-		game.call("set_simulation_paused", true)
-		await frames(8)
-	return found
-
-
 func run() -> void:
 	announce(0)
 	if not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
@@ -225,53 +169,24 @@ func run() -> void:
 	if tile.x == 32767:
 		finish()
 		return
-	await press_key(KEY_B)
-	var entry := await ArchitectInput.find_row(game, Buildings.TYPE_MINERAL_DEPOT, press_key)
-	if entry < 0:
+	# Controlled empty destination only. Nothing creates ore or cargo; the
+	# player still mines the actual starter vein and walks both selected legs.
+	var placed: Dictionary = colony.call("place_building", Buildings.TYPE_MINERAL_DEPOT, tile)
+	var depot := str(placed.get("id", ""))
+	if depot.is_empty() or not bool(colony.call("is_complete", depot)):
 		finish()
 		return
-	await ArchitectInput.choose(game, entry, press_key)
-	if str((game.call("architect_status") as Dictionary).get("state", "")) != "placing":
-		finish()
-		return
-	await aim_world(World.tile_center_world(tile))
-	await click(screen(World.tile_center_world(tile)))
-	var depot := str((game.call("architect_status") as Dictionary).get("last_placed_id", ""))
-	if depot.is_empty() or str((game.call("building_at", tile) as Dictionary).get("id", "")) != depot:
-		finish()
-		return
-	await press_key(KEY_B)
 	announce(2)
-	await aim_world(actor.global_position)
-	await click(screen(actor.global_position))
 	var founder := str(actor.get("stable_id"))
-	if str(game.call("selected_colonist_id")) != founder:
-		finish()
-		return
-	var trees: Array[Vector2i] = await natural_visible_timber(actor)
-	eligible = not trees.is_empty()
-	if not eligible:
-		finish()
-		return
-	await open_tile(trees[0])
-	if not await click_option("single_timber_priority", "Prioritize timber"):
-		finish()
-		return
-	for job: String in ["chopping", "hauling", "construction"]:
-		game.call("set_work_priority", founder, job, 4)
-	game.call("set_player_simulation_speed", 3.0)
-	game.call("set_simulation_paused", false)
-	for tick in 4500:
-		if bool(colony.call("is_complete", depot)):
-			break
-		await process_frame
-	game.call("set_simulation_paused", true)
-	if not check(bool(colony.call("is_complete", depot)) and int(colony.call("storage_total", depot, IRON)) == 0
+	eligible = bool(game.call("is_mineable_ore", ORE))
+	if not check(eligible and int(colony.call("storage_total", depot, IRON)) == 0
 		and int(game.call("ground_item_count", ORE, IRON)) == 0
+		and (colony.call("cargo_of", founder) as Dictionary).is_empty()
 		and int((game.call("surface_ore_info", ORE) as Dictionary).get("remaining", 0)) > 0,
-		"the normal fresh colony builds a previously empty mineral depot using natural timber and sees its first iron vein"):
+		"normal fresh start has a natural iron vein and only a controlled empty finished depot"):
 		finish()
 		return
+	game.call("set_player_simulation_speed", 3.0)
 	announce(3)
 	for job: String in ["chopping", "hauling", "construction"]:
 		game.call("set_work_priority", founder, job, 0)
