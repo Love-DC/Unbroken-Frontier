@@ -273,6 +273,25 @@ func set_pantry_meals_only(id: String, enabled: bool) -> bool:
 	return true
 
 
+## Optional pantry policy; it does not remove stock or block eating/sowing.
+func pantry_seed_reserve(id: String) -> bool:
+	return bool((_buildings.get(id, {}) as Dictionary).get("pantry_seed_reserve", false))
+
+
+func set_pantry_seed_reserve(id: String, enabled: bool) -> bool:
+	if not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+		return false
+	var record: Dictionary = _buildings[id]
+	if bool(record.get("pantry_seed_reserve", false)) == enabled:
+		return true
+	if enabled:
+		record["pantry_seed_reserve"] = true
+	else:
+		record.erase("pantry_seed_reserve")
+	modified = true
+	return true
+
+
 ## Changes incoming wood orders only. Historical stock and ledger rollback remain valid.
 func wood_intake_mode(id: String) -> String:
 	return str((_buildings.get(id, {}) as Dictionary).get("wood_intake_mode", "both"))
@@ -1926,6 +1945,8 @@ func serialize() -> Dictionary:
 			saved_record["power_disabled"] = true
 		if bool(record.get("pantry_meals_only", false)):
 			saved_record["pantry_meals_only"] = true
+		if bool(record.get("pantry_seed_reserve", false)):
+			saved_record["pantry_seed_reserve"] = true
 		if record.has("wood_intake_mode"):
 			saved_record["wood_intake_mode"] = record["wood_intake_mode"]
 		if bool(record.get("meal_reserve", false)):
@@ -2188,6 +2209,12 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid pantry intake mode" % building_id)
 			if record["pantry_meals_only"]:
 				decoded[building_id]["pantry_meals_only"] = true
+		if record.has("pantry_seed_reserve"):
+			if typeof(record["pantry_seed_reserve"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or type_id != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+				return _reject("building '%s' has an invalid pantry seed reserve" % building_id)
+			if record["pantry_seed_reserve"]:
+				decoded[building_id]["pantry_seed_reserve"] = true
 		if record.has("wood_intake_mode"):
 			var intake: Variant = record["wood_intake_mode"]
 			if typeof(intake) != TYPE_STRING or intake not in ["both", "logs", "planks"] or record_state != STATE_COMPLETE \

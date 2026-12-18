@@ -1,0 +1,290 @@
+extends SceneTree
+
+## Controlled pantry and stove. Actual shared cooking and final berry consumption.
+const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const World := preload("res://scripts/world/exploration_state.gd")
+const Buildings := preload("res://scripts/world/building_types.gd")
+const Food := preload("res://scripts/world/food_config.gd")
+const Colony := preload("res://scripts/world/colony_state.gd")
+const Settings := preload("res://scripts/world/work_settings.gd")
+const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
+var game: Node
+var hud: Node
+var total := 0
+var passed := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func frames(n: int) -> void:
+	for _i in n:
+		await process_frame
+
+
+func ck(value: bool, label: String) -> bool:
+	total += 1
+	if value:
+		passed += 1
+	print("PANTRY_SEED_RESERVE %s %s" % ["PASS" if value else "FAIL", label])
+	return value
+
+
+func finish() -> void:
+	print("UF_PANTRY_SEED_RESERVE passed=%d total=%d" % [passed, total])
+	quit(0 if passed == total and total == 4 else 1)
+
+
+func click_node(name: String, tree: Node) -> bool:
+	var target := tree.find_child(name, true, false) as Button
+	if target == null or not target.is_visible_in_tree() or target.disabled:
+		return false
+	var pos := target.get_global_rect().get_center()
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = pos
+		event.global_position = pos
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		event.pressed = down
+		root.push_input(event, true)
+		await process_frame
+	return true
+
+
+func key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
+		root.push_input(event, true)
+		await process_frame
+
+
+func point(tile: Vector2i) -> Vector2:
+	return root.get_canvas_transform() * World.tile_center_world(tile)
+
+
+func mouse(pos: Vector2, which: MouseButton = MOUSE_BUTTON_LEFT, additive: bool = false) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = pos
+	motion.global_position = pos
+	root.push_input(motion, true)
+	await process_frame
+	for held in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = pos
+		event.global_position = pos
+		event.button_index = which
+		event.shift_pressed = additive
+		event.button_mask = (MOUSE_BUTTON_MASK_LEFT if which == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT) if held else 0
+		event.pressed = held
+		root.push_input(event, true)
+		await process_frame
+
+
+func choose_actor(actor: Node2D, id: String) -> bool:
+	game.call("debug_move_camera", actor.global_position)
+	await frames(8)
+	await mouse(root.get_canvas_transform() * actor.global_position)
+	return str(game.call("selected_colonist_id")) == id
+
+
+func open_site(tile: Vector2i) -> Array:
+	game.call("debug_move_camera", World.tile_center_world(tile))
+	await frames(8)
+	await mouse(point(tile), MOUSE_BUTTON_RIGHT)
+	return hud.call("context_menu_actions")
+
+
+func row_index(rows: Array, action: String) -> int:
+	for i in rows.size():
+		if str(rows[i].get("id", "")) == action:
+			return i
+	return -1
+
+
+func click_row(i: int) -> void:
+	await mouse((hud.call("context_menu_row_rect", i) as Rect2).get_center())
+
+
+func exact_window() -> bool:
+	if OS.get_name() != "Windows":
+		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-pantry-seed-reserve.") != ""
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	return DisplayServer.get_name() == "Windows" and DisplayServer.window_get_size() == Vector2i(900, 600) \
+		and home.is_absolute_path() and home == home.simplify_path() \
+		and home.to_lower() == requested.to_lower() and home.get_file().begins_with("uf-pantry-seed-reserve-") \
+		and app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
+
+
+
+
+func build_fixture(origin: Vector2i, colony: Object, offsets: Array, type_id: String) -> Dictionary:
+	if not bool((game.call("architect_status") as Dictionary).get("active", false)):
+		game.call("toggle_architect")
+	var chosen: Dictionary = game.call("choose_building", type_id)
+	if not bool(chosen.get("ok", false)):
+		return {}
+	for offset in offsets:
+		var tile := origin + Vector2i(offset)
+		if not bool((game.call("blueprint_preview_at", tile) as Dictionary).get("valid", false)):
+			continue
+		var placed: Dictionary = game.call("place_blueprint_at", tile)
+		if not bool(placed.get("ok", false)):
+			continue
+		var site := str(placed.get("id", ""))
+		var ledger: Dictionary = game.call("building_bill", site)
+		for item in ledger:
+			colony.call("deliver_material", site, item, int(ledger[item]))
+		colony.call("advance_construction", site, 1000.0)
+		if not bool(game.call("is_building_complete", site)):
+			return {}
+		return {"site": site, "tile": tile}
+	return {}
+
+func run() -> void:
+	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
+		quit(2)
+		return
+	if change_scene_to_file(MENU) != OK:
+		finish()
+		return
+	await frames(30)
+	if not await click_node("ColoniesButton", current_scene):
+		finish()
+		return
+	await frames(8)
+	if not await click_node("CreateColony", current_scene):
+		finish()
+		return
+	for frame in range(250):
+		if current_scene != null and current_scene.has_method("session_slot"):
+			break
+		await process_frame
+	game = current_scene
+	if game == null or not game.has_method("session_slot"):
+		finish()
+		return
+	hud = game.get_node("HUD")
+	await frames(125)
+	game.call("set_simulation_paused", true)
+	hud.call("dismiss_guide")
+	var ids: Array = game.call("_living_ids")
+	if ids.size() != 2:
+		finish()
+		return
+	var first_id := str(ids[0])
+	var other_id := str(ids[1])
+	var first: Node2D = game.call("_colonist_by_id", first_id)
+	var from: Vector2i = first.call("world_tile")
+	var colony: Object = game.call("colony_object")
+	var tray := build_fixture(from, colony, [Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0), Vector2i(0, -2)],
+		Buildings.TYPE_WOOD_FOOD_BIN)
+	var cooker := build_fixture(from, colony, [Vector2i(4, 1), Vector2i(-4, 1), Vector2i(2, -4), Vector2i(-1, 4), Vector2i(3, 3)],
+		Buildings.TYPE_WOOD_COOKSTOVE)
+	if bool((game.call("architect_status") as Dictionary).get("active", false)):
+		game.call("toggle_architect")
+	if tray.is_empty() or cooker.is_empty():
+		finish()
+		return
+	var pantry := str(tray.site)
+	var stove := str(cooker.site)
+	var pantry_tile: Vector2i = tray.tile
+	var stove_tile: Vector2i = cooker.tile
+	var second: Node2D = game.call("_colonist_by_id", other_id)
+	var copy: Dictionary = game.call("duplicate_work_profile", game.call("work_profile_of", other_id))
+	if not bool(copy.get("ok", false)) or not bool((game.call("assign_work_profile", [other_id], copy.id) as Dictionary).get("ok", false)):
+		finish()
+		return
+	for id in [first_id, other_id]:
+		for job in Settings.KNOWN_JOBS:
+			game.call("set_work_priority", id, job, 1 if id == first_id and job == Settings.JOB_PRODUCTION else 0)
+	for actor in [first, second]:
+		game.call("_release_auto", actor)
+		actor.call("stop")
+	colony.call("set_food_value", first_id, 55.0)
+	colony.call("set_food_value", other_id, 100.0)
+	colony.call("add_storage", pantry, Food.MEAL_ITEM_ID, 1)
+	colony.call("add_storage", pantry, Food.FOOD_ITEM_ID, 2)
+	if not await choose_actor(first, first_id):
+		finish()
+		return
+	var rows: Array = await open_site(pantry_tile)
+	var row := row_index(rows, "pantry_seed_reserve")
+	if row < 0:
+		finish()
+		return
+	await click_row(row)
+	if not ck(bool(colony.call("pantry_seed_reserve", pantry))
+		and int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == 2,
+		"real pantry menu turns on optional seed protection without moving any raw fruit"):
+		finish()
+		return
+	var saved: Dictionary = colony.call("serialize")
+	var again := Colony.new()
+	var old := Colony.new()
+	var old_payload := saved.duplicate(true)
+	for building: Dictionary in old_payload.get("buildings", []):
+		building.erase("pantry_seed_reserve")
+	if not ck(again.deserialize(saved) and again.pantry_seed_reserve(pantry)
+		and old.deserialize(old_payload) and not old.pantry_seed_reserve(pantry),
+		"optional pantry policy round-trips and older saves default to no protection"):
+		finish()
+		return
+	rows = await open_site(stove_tile)
+	row = row_index(rows, "production_continuous")
+	if row < 0:
+		finish()
+		return
+	await click_row(row)
+	if not bool(colony.call("production_enabled", stove)):
+		finish()
+		return
+	var tile: Vector2i = colony.call("building_interact_tile", stove)
+	var output: Array = game.call("_production_output_cells", tile)
+	game.call("set_simulation_paused", false)
+	var cooked := false
+	for elapsed in range(1000):
+		for cell: Vector2i in output:
+			if int(game.call("ground_item_count", cell, Food.MEAL_ITEM_ID)) == 1:
+				cooked = true
+				break
+		if cooked:
+			break
+		await process_frame
+	await frames(60)
+	game.call("set_simulation_paused", true)
+	var between: int = colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)
+	var still_waiting := (game.call("_production_candidates", [first_id]) as Array).is_empty()
+	if not ck(cooked and between == 1 and bool(colony.call("production_enabled", stove)) and still_waiting
+		and int(colony.call("storage_total", pantry, Food.MEAL_ITEM_ID)) == 1,
+		"shared continuous cooking makes a real meal, but does not reserve or take the final berry"):
+		finish()
+		return
+	if not await choose_actor(first, first_id):
+		finish()
+		return
+	rows = await open_site(pantry_tile)
+	row = row_index(rows, "eat_berry_from_pantry")
+	if row < 0:
+		finish()
+		return
+	await click_row(row)
+	var before: float = colony.call("food_value", first_id)
+	game.call("set_simulation_paused", false)
+	for elapsed in range(780):
+		if float(colony.call("food_value", first_id)) > before:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	ck(float(colony.call("food_value", first_id)) > before
+		and int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == 0
+		and int(colony.call("storage_total", pantry, Food.MEAL_ITEM_ID)) == 1
+		and bool(colony.call("pantry_seed_reserve", pantry)),
+		"the player can still actually eat the reserved berry; automatic cooking did not use it and the cooked stock stands")
+	finish()

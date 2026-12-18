@@ -2959,7 +2959,7 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 			continue
 		# Another worker may have taken the last unit earlier in this pass.
 		if entry.has("storage"):
-			var free: int = _free_stock(entry.storage, entry.item)
+			var free: int = _production_free_stock(entry.storage, entry.item, bool(entry.get("honor_seed", false)))
 			if free < (int(entry.count) if entry.work_kind == "produce_fetch" else 1):
 				continue
 			entry.count = mini(int(entry.count), free)
@@ -3172,7 +3172,7 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 		var alternate: Dictionary = candidate.get("alternate_fetch", {})
 		if work_kind == "produce_fetch" and not alternate.is_empty() and not plan.get("ok", false) \
 				and plan.get("reason") != BUDGET_EXHAUSTED_REASON \
-				and _free_stock(alternate.storage, alternate.item) >= int(alternate.count):
+				and _production_free_stock(alternate.storage, alternate.item, bool(alternate.get("honor_seed", false))) >= int(alternate.count):
 			# Only a completed, refused whole-crate probe opens the fallback.
 			# Do not start it unless the same pass can afford both its legs.
 			if int(ctx.left) < 2 or int(pass_budget.limit) - int(pass_budget.calls) < 2:
@@ -3332,6 +3332,16 @@ func _free_stock(storage: String, item: String) -> int:
 		if assignment.get("storage", "") == storage and assignment.get("item", "") == item:
 			count -= int(assignment.get("reserved", 0))
 	return maxi(0, count)
+
+
+## Only shared standard cooking changes its effective source stock; the
+## physical pantry ledger remains unchanged for sowing and emergency food.
+func _pantry_seed_margin(storage: String, item: String, honor_seed: bool) -> int:
+	return 1 if honor_seed and item == FoodConfigScript.FOOD_ITEM_ID and bool(colony.call("pantry_seed_reserve", storage)) else 0
+
+
+func _production_free_stock(storage: String, item: String, honor_seed: bool) -> int:
+	return maxi(0, _free_stock(storage, item) - _pantry_seed_margin(storage, item, honor_seed))
 
 
 ## Same locality as ground pickup. Always try the closest crate to the site,
@@ -3838,7 +3848,8 @@ func _production_candidates(ids: Array, only_dormant: String = "") -> Array:
 		if str(scheduler.call("owner_of", key)) != "":
 			continue
 		runnable.append(workshop)
-		recipes[workshop] = {"item": input_item, "count": input_count}
+		recipes[workshop] = {"item": input_item, "count": input_count,
+			"honor_seed": only_dormant.is_empty() and recipe == RecipeTypesScript.RECIPE_BERRY_MEAL}
 		potential_probes += 4 if input_count > 1 else 2
 	if runnable.is_empty():
 		return out
@@ -3860,6 +3871,7 @@ func _production_candidates(ids: Array, only_dormant: String = "") -> Array:
 		var inputs: Dictionary = recipes[workshop] as Dictionary
 		var input_item: String = str(inputs["item"])
 		var input_count: int = int(inputs["count"])
+		var honor_seed := bool(inputs.get("honor_seed", false))
 		var key: String = "produce:%s" % workshop
 		var head: Dictionary = {}
 		var partial_carrier: String = ""
@@ -3886,15 +3898,15 @@ func _production_candidates(ids: Array, only_dormant: String = "") -> Array:
 			var crates: Dictionary = ownership[input_item]
 			var eligible: Array = _crates_of_workshop(crates, workshop)
 			var missing: int = input_count - partial_count
-			var offer := _production_stock_offer(eligible, input_item, missing)
+			var offer := _production_stock_offer(eligible, input_item, missing, honor_seed)
 			if not shared_pool_offered.has(input_item) and (offer.is_empty()
 					or (int(offer.count) == missing and not offer.has("fallback"))):
 				# Do not take a crate assigned to another workshop. Hold the
 				# shared fragment pool for at most one offer this pass, even
 				# if the whole-depot route eventually makes fallback unneeded.
-				var extra := _unassigned_production_stock(crates, input_item)
+				var extra := _unassigned_production_stock(crates, input_item, honor_seed)
 				if not extra.is_empty():
-					var combined := _production_stock_offer(eligible + extra, input_item, missing)
+					var combined := _production_stock_offer(eligible + extra, input_item, missing, honor_seed)
 					if offer.is_empty() and not combined.is_empty():
 						offer = combined
 						shared_pool_offered[input_item] = true
@@ -3904,15 +3916,15 @@ func _production_candidates(ids: Array, only_dormant: String = "") -> Array:
 					elif not offer.is_empty() and not partial_carrier.is_empty():
 						# A formerly small crate may now finish a partial
 						# stack in one visit, without changing crate ownership.
-						var top_up := _production_stock_offer(extra, input_item, missing)
+						var top_up := _production_stock_offer(extra, input_item, missing, honor_seed)
 						if not top_up.is_empty() and int(top_up.count) == missing:
 							offer["fallback"] = top_up
 							shared_pool_offered[input_item] = true
 			if not offer.is_empty():
-				head = _fetch_candidate(workshop, key, input_item, offer.count, offer.storage, partial_carrier)
+				head = _fetch_candidate(workshop, key, input_item, offer.count, offer.storage, partial_carrier, honor_seed)
 				if offer.has("fallback"):
 					head["alternate_fetch"] = _fetch_candidate(workshop, key, input_item,
-						offer.fallback.count, offer.fallback.storage, partial_carrier)
+						offer.fallback.count, offer.fallback.storage, partial_carrier, honor_seed)
 				if not partial_carrier.is_empty():
 					continuation_offered[partial_carrier] = true
 			elif partial_carrier.is_empty() and _is_zoned_berry_recipe(workshop, input_item, input_count):
@@ -4012,7 +4024,7 @@ func _produce_candidate(workshop: String, key: String, input_item: String,
 
 ## Prefer a crate that can complete the carried input in one leg. Otherwise
 ## divide it across crates only when the current unreserved total is sufficient.
-func _production_stock_offer(crates: Array, item: String, missing: int) -> Dictionary:
+func _production_stock_offer(crates: Array, item: String, missing: int, honor_seed: bool = false) -> Dictionary:
 	var stocked: Array = []
 	var full: Array = []
 	var fragments: Array = []
@@ -4020,7 +4032,7 @@ func _production_stock_offer(crates: Array, item: String, missing: int) -> Dicti
 	var total: int = 0
 	var fragment_total: int = 0
 	for storage: String in crates:
-		var free: int = _free_stock(storage, item)
+		var free: int = _production_free_stock(storage, item, honor_seed)
 		if free <= 0:
 			continue
 		available[storage] = free
@@ -4043,20 +4055,20 @@ func _production_stock_offer(crates: Array, item: String, missing: int) -> Dicti
 
 ## Full-quantity crate ownership is unchanged. Share only genuinely unowned
 ## fragments that do not have another worker already reserving their stock.
-func _unassigned_production_stock(ownership: Dictionary, item: String) -> Array:
+func _unassigned_production_stock(ownership: Dictionary, item: String, honor_seed: bool = false) -> Array:
 	var owners: Dictionary = ownership.get("owner", {})
 	var out: Array = []
 	if owners.is_empty():
 		return out # the sole workshop already got every crate
 	for storage: String in ownership.get("crates", []):
-		var stock: int = colony.call("storage_total", storage, item)
-		if str(owners.get(storage, "")).is_empty() and stock > 0 and _free_stock(storage, item) == stock:
+		var stock := int(colony.call("storage_total", storage, item)) - _pantry_seed_margin(storage, item, honor_seed)
+		if str(owners.get(storage, "")).is_empty() and stock > 0 and _production_free_stock(storage, item, honor_seed) == stock:
 			out.append(storage)
 	return out
 
 
 func _fetch_candidate(workshop: String, key: String, input_item: String,
-		input_count: int, storage: String, carrier: String = "") -> Dictionary:
+		input_count: int, storage: String, carrier: String = "", honor_seed: bool = false) -> Dictionary:
 	return {
 		"key": key,
 		"job": WorkSettings.JOB_PRODUCTION,
@@ -4068,6 +4080,7 @@ func _fetch_candidate(workshop: String, key: String, input_item: String,
 		"item": input_item,
 		"storage": storage,
 		"carrier": carrier,
+		"honor_seed": honor_seed,
 		"needs_empty_cargo": carrier.is_empty(),
 	}
 
@@ -4125,7 +4138,8 @@ func _crate_ownership(item_type_id: String, include_dormant: String = "") -> Dic
 		if other_item != item_type_id:
 			continue
 		var required: int = RecipeTypesScript.input_count(str(colony.call("production_recipe_of", other)))
-		benches.append([other, colony.call("building_interact_tile", other), required])
+		benches.append([other, colony.call("building_interact_tile", other), required,
+			other != include_dormant and colony.call("production_recipe_of", other) == RecipeTypesScript.RECIPE_BERRY_MEAL])
 	if benches.size() <= 1:
 		return {"crates": crates, "owner": owner}
 	for storage_v in crates:
@@ -4135,7 +4149,7 @@ func _crate_ownership(item_type_id: String, include_dormant: String = "") -> Dic
 		var best: int = -1
 		for pair_v in benches:
 			var pair: Array = pair_v
-			if int(colony.call("storage_total", storage, item_type_id)) < int(pair[2]):
+			if int(colony.call("storage_total", storage, item_type_id)) - _pantry_seed_margin(storage, item_type_id, bool(pair[3])) < int(pair[2]):
 				continue
 			var bench: Vector2i = pair[1]
 			var distance: int = absi(bench.x - tile.x) + absi(bench.y - tile.y)
@@ -6618,6 +6632,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_storage_building", building_id)):
 			if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN and is_building_complete(building_id):
+				var seed_reserved := bool(colony.call("pantry_seed_reserve", building_id))
+				actions.append({"id": "pantry_seed_reserve", "label": tr("Allow cooking with the last berry") if seed_reserved
+					else tr("Keep the last berry for sowing"), "building_id": building_id, "previous_reserve": seed_reserved})
+				if seed_reserved:
+					notes.append(tr("Shared cooking leaves one berry. The berry can still be eaten or planted."))
 				var meals_only := bool(colony.call("pantry_meals_only", building_id))
 				actions.append({"id": "pantry_mixed" if meals_only else "pantry_meals_only",
 					"label": tr("Allow automatic berries and meals") if meals_only else tr("Only haul cooked meals here"),
@@ -6914,6 +6933,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			var offers: Dictionary = _context_target.get("offered_wood_intake", {})
 			offers[str(action.get("id", ""))] = action.duplicate()
 			_context_target["offered_wood_intake"] = offers
+		elif str(action.get("id", "")) == "pantry_seed_reserve":
+			_context_target["offered_pantry_seed_reserve"] = action.duplicate()
 		elif str(action.get("id", "")).begins_with("pantry_"):
 			_context_target["offered_pantry"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
@@ -7196,6 +7217,15 @@ func execute_context_action(action_id: String) -> Dictionary:
 				ok = bool(colony.call("set_wood_intake_mode", id, str(chosen.get("intake", ""))))
 			if not ok:
 				error = "Storage options changed. Open the menu again."
+		"pantry_seed_reserve":
+			var expected: Dictionary = _context_target.get("offered_pantry_seed_reserve", {})
+			var id := str(expected.get("building_id", ""))
+			if not expected.is_empty() and expected == chosen and colony != null \
+					and _building_visible(colony.call("get_building", id) as Dictionary) \
+					and bool(colony.call("pantry_seed_reserve", id)) == bool(expected.get("previous_reserve", false)):
+				ok = bool(colony.call("set_pantry_seed_reserve", id, not bool(expected.previous_reserve)))
+			if not ok:
+				error = tr("Pantry seed reserve changed. Open the menu again.")
 		"pantry_mixed", "pantry_meals_only":
 			var id := str(chosen.get("building_id", ""))
 			if id == str(_context_target.get("offered_pantry", "")) and colony != null \
@@ -10482,7 +10512,8 @@ func production_report(only_id: String = "") -> Array:
 				# nobody assigned. Neither case is "waiting for wood".
 				status = "waiting for worker"
 			else:
-				available = _available_recipe_stock(input_item, input_count)
+				available = _available_recipe_stock(input_item, input_count,
+					recipe == RecipeTypesScript.RECIPE_BERRY_MEAL)
 				status = "waiting for worker" if input_count > 0 and available >= input_count else "waiting for input"
 		out.append({
 			"id": workshop,
@@ -10540,12 +10571,12 @@ func _production_carrier_of(worker: String, input_item: String, input_count: int
 ## This is stock availability, not a route verdict. Dispatch alone measures
 ## whether the workshop can reach these depots; the report never plans paths.
 ## Count free recipe stock up to one batch; shortages keep their exact count.
-func _available_recipe_stock(input_item: String, input_count: int) -> int:
+func _available_recipe_stock(input_item: String, input_count: int, honor_seed: bool = false) -> int:
 	if input_count <= 0:
 		return 0
 	var free := 0
 	for storage: String in _storages_holding(input_item):
-		free += _free_stock(storage, input_item)
+		free += _production_free_stock(storage, input_item, honor_seed)
 		if free >= input_count:
 			return input_count
 	return free
@@ -11192,6 +11223,11 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 			or trip.get("storage") != storage or trip.get("item") != item \
 			or pickup <= 0 or pickup > need - held_count:
 		_fail_work_target(colonist, "production reservation or input changed", false)
+		return
+	if not bool(trip.get("selected_meal", false)) and recipe == RecipeTypesScript.RECIPE_BERRY_MEAL \
+			and _pantry_seed_margin(storage, item, true) > 0 \
+			and int(colony.call("storage_total", storage, item)) - pickup < 1:
+		_fail_work_target(colonist, tr("The last pantry berry is reserved for sowing"), false)
 		return
 	if not _take_stock(colonist, storage, item, pickup, "produce", true):
 		return
