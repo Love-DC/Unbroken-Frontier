@@ -985,6 +985,9 @@ func natural_stove(colony: Object, settings: Object, actor: Node2D, ids: Array, 
 	await hold_sim(true)
 	var interaction: Vector2i = colony.call("building_interact_tile", stove)
 	var output_cells: Array = game.call("_production_output_cells", interaction)
+	var initial_meals := 0
+	for cell: Vector2i in output_cells:
+		initial_meals += ground_amount(cell, "food.meal")
 	var dish := Vector2i(32767, 32767)
 	if not check(await stove_menu(origin, stove, "production_1")
 			and bool(colony.call("production_enabled", stove)), "normal right click orders one real meal at the same naturally built stove"):
@@ -1018,7 +1021,7 @@ func natural_stove(colony: Object, settings: Object, actor: Node2D, ids: Array, 
 	print("UF_FIRST_MEAL_PROGRESS claimed=%d touched_berry=%d output_seen=%d order_ended=%d exact_berry=%d warehouse_free=%d" % [
 		int(claimed), int(touched_berry), int(appeared), int(not still_enabled), int(exact_decrement), int(warehouse_free)
 	])
-	if not check(complete and exact_decrement and warehouse_free, "exactly one meal reaches the output using one zoned berry and no warehouse"):
+	if not check(initial_meals == 0 and complete and exact_decrement and warehouse_free, "exactly one meal reaches the output using one zoned berry and no warehouse"):
 		return {}
 	await hold_sim(true)
 	return {"bx": berry.x, "by": berry.y, "dx": dish.x, "dy": dish.y,
