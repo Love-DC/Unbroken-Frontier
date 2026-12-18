@@ -71,6 +71,10 @@ var _next_job_id: int = 1
 ## chunk + target chunk), so the world is not pinned as a whole.
 var _pinned: Dictionary = {}
 
+# Strings depend only on the camera chunk, not its pixel position or zoom.
+var _camera_key_center := Vector2i.ZERO
+var _camera_keys: Dictionary[Vector2i, String] = {}
+
 ## Unified FIFO queue of TileMap operations. Entries are either
 ## {"kind":"apply","key":String,"coord":Vector2i,"data":Object} or
 ## {"kind":"erase","key":String,"coord":Vector2i,"data":Object,"state":Dictionary}.
@@ -448,15 +452,29 @@ func _can_apply_chunk() -> bool:
 	return _tile_ops_last_frame + ops_per_chunk <= MAX_TILE_OPERATIONS_PER_FRAME
 
 
+func _camera_load_keys(center: Vector2i) -> Dictionary[Vector2i, String]:
+	if _camera_keys.is_empty() or _camera_key_center != center:
+		var keys: Dictionary[Vector2i, String] = {}
+		for dx in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
+			for dy in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
+				var coord := center + Vector2i(dx, dy)
+				keys[coord] = CoordsScript.chunk_key(coord)
+		_camera_key_center = center
+		_camera_keys = keys
+	return _camera_keys
+
+
 func _update_ranges(center: Vector2i) -> void:
-	for dx in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
-		for dy in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
-			_ensure_chunk(Vector2i(center.x + dx, center.y + dy))
+	# Keep every eligibility/retry check and the existing insertion order. The
+	# cache holds only static keys, never whether a chunk is active or legal.
+	var camera_keys := _camera_load_keys(center)
+	for coord: Vector2i in camera_keys:
+		_ensure_chunk(coord, camera_keys[coord])
 	# Pinned chunks are loaded even when the camera is elsewhere. Without this a
 	# colonist working off-screen would stand in an unloaded chunk, and mining
 	# (which needs the live ChunkData) could never commit.
 	for key in _pinned.keys():
-		_ensure_chunk(_pinned[key] as Vector2i)
+		_ensure_chunk(_pinned[key] as Vector2i, str(key))
 
 	for key in _active.keys():
 		if _pinned.has(key):
@@ -472,10 +490,9 @@ func _allows_chunk(coord: Vector2i) -> bool:
 
 ## Bring one chunk into (or closer to) the active set: cancel a pending erase,
 ## reuse the LRU cache, read the save session, or queue a background generation.
-func _ensure_chunk(c: Vector2i) -> void:
+func _ensure_chunk(c: Vector2i, key: String) -> void:
 	if not _allows_chunk(c):
 		return
-	var key: String = CoordsScript.chunk_key(c)
 	if _active.has(key) or _is_pending_key(key):
 		return
 	# The erase request is still sitting in the queue (not executed yet):
