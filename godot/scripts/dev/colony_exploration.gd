@@ -293,6 +293,7 @@ var _manual_research_ticket := 0
 var _chosen_bed_ticket := 0
 var _personal_meal_ticket := 0
 var _manual_blueprint_deliveries: Dictionary = {}
+var _named_blueprint_log_ticket: int = 0
 var _manual_pantry_deposits: Dictionary = {}
 var _manual_priority_wood_hauls: Dictionary = {}
 var _manual_meal_pickups: Dictionary = {}
@@ -6766,6 +6767,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					else:
 						actions.append({"id": "prioritize_build", "label": tr("Prioritize construction"),
 							"building_id": building_id, "actor_id": build_offer.actor_id})
+			var named_fetch := _cancel_named_blueprint_log_fetch_offer(building_id)
+			if not named_fetch.is_empty():
+				actions.append({"id": "cancel_named_blueprint_log_fetch",
+					"label": tr("Cancel this log delivery"), "offer": named_fetch})
 			var fetch := _selected_blueprint_log_fetch(building_id)
 			if not fetch.is_empty():
 				actions.append({"id": "fetch_blueprint_logs", "label": tr("Fetch %d logs for this blueprint") % int(fetch.count),
@@ -6908,6 +6913,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_blueprint_delivery"] = action
 		elif str(action.get("id", "")) == "fetch_blueprint_logs":
 			_context_target["offered_blueprint_log_fetch"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "cancel_named_blueprint_log_fetch":
+			_context_target["offered_cancel_blueprint_log_fetch"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
@@ -7060,6 +7067,18 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var error := tr("Materials or blueprint changed. Open the menu again.")
 		show_toast(error)
 		return {"ok": false, "error": error}
+	if action_id == "cancel_named_blueprint_log_fetch":
+		var offer: Dictionary = _context_target.get("offered_cancel_blueprint_log_fetch", {})
+		_context_target = {}
+		if offer.is_empty() or _cancel_named_blueprint_log_fetch_offer(str(offer.get("site", ""))) != offer:
+			var error := tr("Materials or blueprint changed. Open the menu again.")
+			show_toast(error)
+			return {"ok": false, "error": error}
+		_selected.call("stop")
+		_release_auto(_selected)
+		_note(str(offer.actor), "")
+		show_toast(tr("Log delivery canceled. Blueprint and cargo unchanged."))
+		return {"ok": true, "error": ""}
 	if action_id == "fetch_blueprint_logs":
 		var offer: Dictionary = _context_target.get("offered_blueprint_log_fetch", {})
 		_context_target = {}
@@ -7067,7 +7086,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not offer.is_empty() and _blueprint_log_fetch_identity(fetch) == offer \
 				and _assign_work(_selected, str(offer.actor_id), fetch):
 			var trip: Dictionary = _auto_assignments[str(offer.actor_id)]
+			_named_blueprint_log_ticket += 1
 			trip["fixed_blueprint_logs"] = offer.duplicate()
+			trip["named_blueprint_log_ticket"] = _named_blueprint_log_ticket
 			_note(str(offer.actor_id), tr("Fetching logs for this blueprint"))
 			return {"ok": true, "error": ""}
 		var error := tr("Materials or blueprint changed. Open the menu again.")
@@ -9679,6 +9700,30 @@ func _blueprint_log_fetch_identity(offer: Dictionary) -> Dictionary:
 		return {}
 	return {"actor_id": offer.actor_id, "building": offer.building, "storage": offer.storage,
 		"count": offer.count}
+
+
+## The player may stop this one named job without moving the resident, losing
+## held logs, or canceling the site. Ordinary automatic hauling is not offered.
+func _cancel_named_blueprint_log_fetch_offer(site: String) -> Dictionary:
+	var actor_id := selected_colonist_id()
+	if site.is_empty() or actor_id.is_empty() or selected_colonist_ids() != [actor_id] \
+			or colony == null or scheduler == null or not is_instance_valid(_selected) \
+			or not bool(colony.call("is_alive", actor_id)) or not bool(_selected.get("has_work_target")) \
+			or str(_selected.get("work_source")) != "auto" \
+			or str(_selected.get("work_kind")) not in ["haul_fetch", "haul"] \
+			or str(_selected.get("work_building_id")) != site:
+		return {}
+	var record: Dictionary = colony.call("get_building", site)
+	if str(record.get("state", "")) != "blueprint" or not _building_visible(record):
+		return {}
+	var trip: Dictionary = _auto_assignments.get(actor_id, {})
+	var fixed: Dictionary = trip.get("fixed_blueprint_logs", {})
+	var ticket := int(trip.get("named_blueprint_log_ticket", 0))
+	var key := str(trip.get("key", ""))
+	if ticket <= 0 or str(fixed.get("actor_id", "")) != actor_id or str(fixed.get("building", "")) != site \
+			or key.is_empty() or str(scheduler.call("owner_of", key)) != actor_id:
+		return {}
+	return {"actor": actor_id, "site": site, "ticket": ticket}
 
 
 func _blueprint_hand_delivery(building_id: String, actor_id: String) -> Dictionary:

@@ -675,3 +675,5 @@ Auto-build this site first,Auto-build this site first,自动建造优先,自動�
 Clear automatic construction priority,Clear automatic construction priority,取消自动建造优先,取消自動建造優先,Retirer la priorité de construction
 Fetch %d logs for this blueprint,Fetch %d logs for this blueprint,为此蓝图取 %d 根原木,為此藍圖取 %d 根原木,Récupérer %d rondins pour ce plan
 Fetching logs for this blueprint,Fetching logs for this blueprint,正在为此蓝图取原木,正在為此藍圖取原木,Récupère des rondins pour ce plan
+Cancel this log delivery,Cancel this log delivery,取消这次原木送料,取消這次原木送料,Annuler cette livraison de rondins
+Log delivery canceled. Blueprint and cargo unchanged.,Log delivery canceled. Blueprint and cargo unchanged.,已取消送料。蓝图和手中货物不变。,已取消送料。藍圖和手中貨物不變。,Livraison annulée. Plan et chargement inchangés.
