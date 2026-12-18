@@ -111,6 +111,16 @@ func damage_structure(id: String, type_id: String, amount: int) -> int:
 	_damage[id] = hp
 	return hp
 
+func repair_structure(id: String, type_id: String, amount: int) -> int:
+	var maximum := structure_max(type_id)
+	var hp := mini(maximum, structure_health(id, type_id) + maxi(0, amount))
+	if hp >= maximum:
+		_damage.erase(id)
+	else:
+		_damage[id] = hp
+	return hp
+
+
 func forget_structure(id: String) -> void:
 	_damage.erase(id)
 
