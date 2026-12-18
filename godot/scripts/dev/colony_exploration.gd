@@ -6257,6 +6257,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					and selected_colonist_ids() == [actor_id]:
 				actions.append({"id": "pickup_cooked_meal", "label": tr("Pick up 1 cooked meal"),
 					"tile": tile, "actor_id": actor_id})
+	if kind == "item" and work_settings != null and work_settings.stockpile_tiles.has(tile) \
+			and _stockpile_ground(tile) and has_ground_items(tile):
+		actions.append({"id": "remove_stockpile_cell",
+			"label": tr("Remove this stockpile tile (keep items)"), "tile": tile})
 	if kind == "item" and not actor_id.is_empty():
 		var wood_haul := _priority_wood_haul_offer(tile, actor_id, notes)
 		if not wood_haul.is_empty():
@@ -6472,7 +6476,9 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	_context_target = hit
 	var payload := context_actions_for_target(hit)
 	for action: Dictionary in (payload.get("actions", []) as Array):
-		if str(action.get("id", "")) == "rest_at_bed":
+		if str(action.get("id", "")) == "remove_stockpile_cell":
+			_context_target["offered_remove_stockpile_cell"] = true
+		elif str(action.get("id", "")) == "rest_at_bed":
 			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "selected_meal":
@@ -6675,6 +6681,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = command_selected_move(ExplorationScript.tile_center_world(chosen.get("tile", Vector2i.ZERO)))
 			if not ok:
 				error = "There is no route to that target"
+		"remove_stockpile_cell":
+			var tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
+			# This removes only a visible designation; ground goods remain loose.
+			ok = bool(_context_target.get("offered_remove_stockpile_cell", false)) \
+				and mark_stockpile_rect(tile, tile, true) == 1
+			if not ok:
+				error = tr("action not available")
 		"mark_berry_harvest":
 			var tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
 			# _forage_info reads only visible live wild berries. A stale menu
