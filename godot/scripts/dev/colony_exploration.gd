@@ -2269,6 +2269,13 @@ func _try_emergency_forage(worker: Object, id: String, pass_budget: Dictionary, 
 	return true
 
 
+## The Work roster controls automatic jobs. One explicit order on a farm
+## square is a one-shot exception, without changing that resident's profile.
+func _can_work_berry_harvest(id: String, tile: Vector2i, manual: bool) -> bool:
+	return work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0 \
+		or (manual and work_settings.farm_marks.has(tile))
+
+
 func _berry_harvest_offer(tile: Vector2i) -> Dictionary:
 	var id := selected_colonist_id()
 	if _load_failed or id.is_empty() or selected_colonist_ids().size() != 1 or _selected == null \
@@ -2279,7 +2286,7 @@ func _berry_harvest_offer(tile: Vector2i) -> Dictionary:
 			or bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", id)) \
 			or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
 			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] \
-			or work_settings.job_priority(id, WorkSettings.JOB_FORAGING) <= 0:
+			or not _can_work_berry_harvest(id, tile, true):
 		return {}
 	var key := _berry_key(tile)
 	if not str(scheduler.call("owner_of", key)).is_empty():
@@ -2324,7 +2331,7 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var info := _forage_info(tile, not emergency and not manual and work_settings.berry_marks.has(tile))
 	var permitted: bool = (safe_forage_cell(here, here) and safe_forage_cell(tile, here)
 		and colony.should_seek_food(id)) if emergency else ((manual or work_settings.berry_marks.has(tile) or work_settings.farm_marks.has(tile))
-		and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0 and info.get("mature", false))
+		and _can_work_berry_harvest(id, tile, manual) and info.get("mature", false))
 	var reservation := str(_manual_claims.get(id, "")) if manual else _auto_key_of(worker)
 	if not permitted or not _is_adjacent_to(here, tile) or reservation != key \
 			or scheduler.owner_of(key) != id or info.get("biomass", 0.0) < 1.0:
