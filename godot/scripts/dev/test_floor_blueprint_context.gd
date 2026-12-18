@@ -129,17 +129,18 @@ func run() -> void:
 	var actions: Array = hud.call("context_menu_actions")
 	var floor_cancel := -1
 	for k in actions.size():
-		if actions[k].get("id") == "demolish" and actions[k].get("building_id") == original_id \
-				and actions[k].get("label") == tr("Cancel floor blueprint"):
+		if actions[k].get("id") == "demolish" and actions[k].get("label") == tr("Cancel floor blueprint"):
 			floor_cancel = k
 			break
+	var context: Dictionary = game.call("context_target")
 	var bill: Dictionary = colony.call("build_materials", original_id)
 	var detail := false
 	for material in bill:
 		var expected := tr("Floor blueprint: %s %d/%d delivered") % [
 			Text.item_name(str(material)), 0, int(bill[material])]
 		detail = detail or (hud.call("context_menu_notes") as Array).has(expected)
-	if not check(normal.get("kind") == "tile" and floor_cancel >= 0 and detail,
+	if not check(normal.get("kind") == "tile" and floor_cancel >= 0 and detail
+			and context.get("floor_blueprint_id") == original_id,
 			"ordinary hit stays bare ground; actual right click shows unfinished floor bill and exact action"):
 		finish()
 		return
