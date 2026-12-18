@@ -650,3 +650,5 @@ Release LMB: place batch   RMB: cancel drag   Esc: back,Release LMB: place batch
 Cancel this construction order,Cancel this construction order,取消此建造命令,取消此建造命令,Annuler cet ordre de construction
 Construction order changed. Open the menu again.,Construction order changed. Open the menu again.,建造命令已变更，请重新打开菜单。,建造命令已變更，請重新打開選單。,L'ordre de construction a changé. Rouvrez le menu.
 Construction order canceled. Blueprint unchanged.,Construction order canceled. Blueprint unchanged.,已取消建造命令，蓝图保持不变。,已取消建造命令，藍圖保持不變。,Ordre de construction annulé. Le plan est conservé.
+Ctrl+Z: cancel last blueprint,Ctrl+Z: cancel last blueprint,Ctrl+Z：取消最后一个蓝图,Ctrl+Z：取消最後一個藍圖,Ctrl+Z : annuler le dernier plan
+Last blueprint canceled,Last blueprint canceled,已取消最后一个蓝图,已取消最後一個藍圖,Dernier plan annulé

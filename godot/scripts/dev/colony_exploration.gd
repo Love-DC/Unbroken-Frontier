@@ -5189,6 +5189,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				var placement: Dictionary = place_blueprint_at_cursor()
 				if bool(placement.get("ok", false)):
+					architect.set("last_single_blueprint_id", str(placement.get("id", "")))
 					var type_id: String = str(architect.call("type_id"))
 					show_toast(tr("Placed %s") % PlayerTextScript.building_name(type_id))
 				return
@@ -5241,8 +5242,21 @@ func _handle_architect_key(kb: InputEventKey) -> bool:
 	if kb.keycode == KEY_TAB:
 		architect.call("cycle_category", -1 if kb.shift_pressed else 1)
 		return true
-	# Placing mode owns only Esc and the mouse: arrows and digits stay with the
-	# rest of the game so camera and work policy keep working while building.
+	if bool(architect.call("placing")) and kb.ctrl_pressed and kb.keycode == KEY_Z \
+			and not (kb.alt_pressed or kb.meta_pressed or kb.shift_pressed):
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit:
+			return false
+		var id := _architect_single_undo_id()
+		if not id.is_empty():
+			if demolish_building(id):
+				architect.set("last_single_blueprint_id", "")
+				show_toast(tr("Last blueprint canceled"))
+			else:
+				show_toast(PlayerTextScript.feedback(_demolition_refusal_reason(id)))
+		get_viewport().set_input_as_handled()
+		return true
+	# Arrows and digits stay with the rest of the game while placing.
 	if not bool(architect.call("menu_open")):
 		return false
 	if kb.keycode == KEY_UP:
@@ -7567,6 +7581,7 @@ func architect_status() -> Dictionary:
 		"status": str(architect.call("status_text")),
 		"last_error": str(architect.get("last_error")),
 		"last_placed_id": str(architect.get("last_placed_id")),
+		"can_undo_single": not _architect_single_undo_id().is_empty(),
 	}
 
 
@@ -7593,6 +7608,17 @@ func set_architect_category(category_id: String) -> String:
 		if str(architect.call("category")) == before:
 			break
 	return str(architect.call("category"))
+
+
+func _architect_single_undo_id() -> String:
+	if colony == null or architect == null or not bool(architect.call("placing")) \
+			or bool(architect.call("dragging")):
+		return ""
+	var id := str(architect.get("last_single_blueprint_id"))
+	if id.is_empty():
+		return ""
+	var record: Dictionary = colony.call("get_building", id)
+	return id if str(record.get("state", "")) == "blueprint" and _building_visible(record) else ""
 
 
 ## Places the currently selected blueprint at `tile`. This is the single path the

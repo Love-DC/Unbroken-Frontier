@@ -1417,6 +1417,8 @@ func _architect_text() -> String:
 		if not drag_feedback.is_empty():
 			lines.append(drag_feedback)
 			return "\n".join(lines)
+		if bool(status.get("can_undo_single", false)):
+			lines.append(tr("Ctrl+Z: cancel last blueprint"))
 		var report := _architect_preview_report()
 		var valid := _architect_can_place(status_line, report)
 		var preview_error := str(report.get("error", ""))
