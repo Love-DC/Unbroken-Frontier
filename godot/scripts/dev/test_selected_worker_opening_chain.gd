@@ -92,28 +92,37 @@ func ground_wood(tile: Vector2i) -> int:
 	return qty
 
 func choose_tool(name: String) -> bool:
-	await key(KEY_B)
+	# Open the actual fixed-tab Architect UI through its mouse entry.
+	if bool(hud.call("context_menu_open")):
+		return false
+	var entry: Rect2 = hud.call("management_button_rect", "build")
+	if not entry.has_area() or not root.get_visible_rect().has_point(entry.get_center()):
+		return false
+	await click(entry.get_center())
 	var category: Button
 	for i in 45:
 		category = hud.find_child("Category_zones", true, false) as Button
-		if category != null and category.is_visible_in_tree():
+		if category != null and category.is_visible_in_tree() and not category.disabled:
 			break
 		await process_frame
-	if category == null or not category.is_visible_in_tree():
+	var panel := hud.find_child("ArchitectPanel", true, false) as Control
+	var scroll := panel.find_child("Scroll", true, false) as ScrollContainer if panel != null else null
+	if category == null or not category.is_visible_in_tree() or category.disabled or scroll == null \
+			or scroll.is_ancestor_of(category) \
+			or not panel.get_global_rect().intersection(root.get_visible_rect()).has_point(category.get_global_rect().get_center()):
 		return false
 	await click(category.get_global_rect().get_center())
 	var tool: Button
 	for i in 45:
 		tool = hud.find_child(name, true, false) as Button
-		if tool != null and tool.is_visible_in_tree():
+		if tool != null and tool.is_visible_in_tree() and not tool.disabled:
 			break
 		await process_frame
-	if tool == null or not tool.is_visible_in_tree():
+	if tool == null or not tool.is_visible_in_tree() or tool.disabled:
 		return false
 	await click(tool.get_global_rect().get_center())
-	var panel := hud.find_child("ArchitectPanel", true, false) as Control
 	for i in 45:
-		if panel != null and not panel.is_visible_in_tree():
+		if not panel.is_visible_in_tree():
 			return true
 		await process_frame
 	return false
@@ -385,8 +394,8 @@ func run() -> void:
 
 func haul_same_worker(actor: Node2D, id: String, tree: Vector2i, logs: int,
 		colony: Object, settings: Object) -> bool:
-	# This optional variant uses the existing B entry, then actual zone controls.
-	# No fixed-tab dependency; no Work controls are touched in either mode.
+	# This optional variant uses the merged fixed-tab Architect mouse entry.
+	# Neither mode changes Work settings.
 	game.call("debug_move_camera", actor.global_position)
 	await frames(8)
 	var here: Vector2i = actor.call("world_tile")
@@ -405,10 +414,10 @@ func haul_same_worker(actor: Node2D, id: String, tree: Vector2i, logs: int,
 					break
 		if zone != NONE:
 			break
-	if not check(zone != NONE and await choose_tool("MarkStockpile"), "existing Architect zone tool available"):
+	if not check(zone != NONE and await choose_tool("MarkStockpile"), "Build mouse entry, fixed Zones row and visible stockpile tool"):
 		return false
 	await drag_tile(zone)
-	if not check(settings.stockpile_tiles.has(zone), "pointer marked real stockpile ground"):
+	if not check(settings.stockpile_tiles.size() == 1 and settings.stockpile_tiles.has(zone) and ground_wood(zone) == 0, "pointer marked only the previously empty natural ground"):
 		return false
 	await reselect(actor)
 	var haul_key := "pickup:%d,%d" % [tree.x, tree.y]
@@ -416,14 +425,16 @@ func haul_same_worker(actor: Node2D, id: String, tree: Vector2i, logs: int,
 			and own_claim(haul_key, id), "same actor takes one real priority haul"):
 		return false
 	game.call("set_simulation_paused", false)
-	var seen_cargo := false
+	var exact_cargo_id := ""
 	for _i in 570:
 		var cargo: Dictionary = colony.call("cargo_of", id)
-		if int(cargo.get("count", 0)) == logs and ground_wood(tree) == 0:
-			seen_cargo = true
+		if cargo.get("item_type_id", "") == "wood.log" and int(cargo.get("count", 0)) == logs and ground_wood(tree) == 0:
+			exact_cargo_id = str(cargo.get("cargo_id", ""))
 		if ground_wood(zone) == logs:
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
-	return check(seen_cargo and ground_wood(tree) == 0 and ground_wood(zone) == logs and not own_claim(haul_key, id),
+	return check(not exact_cargo_id.is_empty() and ground_wood(tree) == 0 and ground_wood(zone) == logs
+		and (colony.call("cargo_of", id) as Dictionary).is_empty() and (colony.call("storage_ids") as Array).is_empty()
+		and not (game.call("work_claims") as Dictionary).has(haul_key),
 		"same actor transported exact logs to marked ground and released")
