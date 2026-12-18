@@ -237,7 +237,16 @@ func cancel_by_mouse(actor: Node2D) -> bool:
 				or not bool((game.call("_plan_direct", here, tile, 2000) as Dictionary).get("ok", false)):
 			continue
 		await click(at, MOUSE_BUTTON_RIGHT)
-		return actor.get("path_goal_tile") == tile
+		# With carried berries the same cell can also offer Plant. Use the
+		# real menu's Move row instead of mistaking the menu for a failed click.
+		if bool(hud.call("context_menu_open")):
+			var move := menu_action("move_to_tile")
+			if move == null or move.disabled:
+				await key(KEY_ESCAPE)
+				continue
+			await click(move.get_global_rect().get_center())
+		if actor.get("path_goal_tile") == tile:
+			return true
 	return false
 
 func run() -> void:
