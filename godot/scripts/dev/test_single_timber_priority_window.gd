@@ -211,7 +211,7 @@ func run() -> void:
 	var unknown := spec.duplicate()
 	unknown["visible"] = false
 	check(action(game.call("context_actions_for_target", unknown)).is_empty()
-		and action(game.call("context_actions_for_target", spec)).get("label", "") == "Prioritize timber",
+		and action(game.call("context_actions_for_target", spec)).get("label", "") == "Mark tree for priority (automatic chopping)",
 		"a visible mature normal tree offers priority without leaking a fogged target")
 	if tiles.size() > 1:
 		game.call("mark_timber_rect", tiles[1], tiles[1], false)
@@ -220,7 +220,7 @@ func run() -> void:
 	await open_tile(tile)
 	var expected := before.duplicate()
 	expected[tile] = true
-	check(await click_option(ACTION, "Prioritize timber") and settings.get("timber_marks") == expected
+	check(await click_option(ACTION, "Mark tree for priority (automatic chopping)") and settings.get("timber_marks") == expected
 		and game.call("work_claims") == claims,
 		"real right-click prioritizes one tree without changing active claims")
 	await open_tile(tile)
@@ -230,7 +230,77 @@ func run() -> void:
 	var pending: Dictionary = game.call("context_actions_at_screen", screen(World.tile_center_world(tile)))
 	game.call("mark_timber_rect", tile, tile, false)
 	var stale: Dictionary = game.call("execute_context_action", ACTION)
-	check(not action(pending).is_empty() and not stale.get("ok", false)
-		and settings.get("timber_marks") == expected and game.call("work_claims") == claims,
-		"stale menu cannot reverse the more recent priority change")
+	var stale_preserved: bool = not action(pending).is_empty() and not stale.get("ok", false) \
+		and settings.get("timber_marks") == expected and game.call("work_claims") == claims
+	var names_clear := await check_named_chop(tile, actor)
+	check(stale_preserved and names_clear,
+		"stale marks stay intact; visible tree explicitly offers and executes a named order")
 	finish()
+
+
+func key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
+		root.push_input(event, true)
+		await process_frame
+
+
+func check_named_chop(tile: Vector2i, actor: Node2D) -> bool:
+	var actors := game.get_node("Colonists")
+	if actors.get_child_count() < 2:
+		return false
+	var other := actors.get_child(1) as Node2D
+	var aid := str(actor.get("stable_id"))
+	var bid := str(other.get("stable_id"))
+	var roster_a: Rect2 = hud.call("colonist_strip_button_rect", aid)
+	var roster_b: Rect2 = hud.call("colonist_strip_button_rect", bid)
+	await click(roster_a.get_center())
+	await click(roster_b.get_center(), MOUSE_BUTTON_LEFT, true)
+	TranslationServer.set_locale("zh_CN")
+	var world := World.tile_center_world(tile)
+	# Ordinary fog is unchanged. Place the real selected actor beyond the
+	# viewport, while a nearby natural tree remains on its visible edge.
+	var z := 3.0
+	game.call("debug_set_camera_zoom", z)
+	var viewport := root.get_visible_rect()
+	var delta := (actor.global_position - world) * z
+	var edge := viewport.get_center()
+	if absf(delta.x) >= absf(delta.y):
+		var pad := clampf(absf(delta.x) * 0.5, 3.0, 40.0)
+		edge.x = pad if delta.x < 0 else viewport.size.x - pad
+	else:
+		var pad := clampf(absf(delta.y) * 0.5, 3.0, 40.0)
+		edge = Vector2(610.0, pad if delta.y < 0 else viewport.size.y - pad)
+	game.call("debug_move_camera", world + (viewport.get_center() - edge) / z)
+	await frames(8)
+	var position := screen(world)
+	var actor_offscreen := not viewport.has_point(screen(actor.global_position))
+	await click(position, MOUSE_BUTTON_RIGHT)
+	var multiple: bool = bool(hud.call("context_menu_open")) and (game.call("selected_colonist_ids") as Array).size() == 2 \
+		and _label_for("chop_tree").is_empty()
+	await key(KEY_ESCAPE)
+	await click(roster_a.get_center())
+	await click(position, MOUSE_BUTTON_RIGHT)
+	var colony: Object = game.call("colony_object")
+	var member: Dictionary = colony.call("population_member", aid)
+	var actor_name := str(member.get("name", aid))
+	var advert := _label_for("chop_tree") == ("指派 %s 砍这棵树" % actor_name)
+	var old_other := str(other.get("work_kind"))
+	var clicked := await click_option("chop_tree", "指派 " + actor_name)
+	var applied: bool = clicked and str(actor.get("work_source")) == "manual" \
+		and str(actor.get("work_kind")) == "chop" and actor.get("work_tile") == tile \
+		and str(other.get("work_kind")) == old_other
+	print("UF_TREE_COMMAND_OWNER offscreen=%d multi=%d named=%d applied=%d" % [
+		int(actor_offscreen), int(multiple), int(advert), int(applied)])
+	return actor_offscreen and multiple and advert and applied
+
+
+func _label_for(id: String) -> String:
+	for row: Dictionary in hud.call("context_menu_actions"):
+		if str(row.get("id", "")) == id:
+			return str(row.get("label", ""))
+	return ""
+

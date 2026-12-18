@@ -99,13 +99,15 @@ func open_tile(origin: Vector2i) -> void:
 
 
 
-func click_option(action: String, title_prefix: String) -> bool:
+func click_option(action: String, title_prefix: String, exact := false) -> bool:
 	var actions: Array = hud.call("context_menu_actions")
 	for i in actions.size():
 		if str(actions[i].get("id", "")) != action:
 			continue
 		var entry := hud.find_child("Action_" + action, true, false) as Button
 		if entry == null or not entry.is_visible_in_tree() or not entry.text.contains(title_prefix):
+			return false
+		if exact and entry.text != title_prefix:
 			return false
 		await click((hud.call("context_menu_row_rect", i) as Rect2).get_center())
 		return true
@@ -216,6 +218,8 @@ func run() -> void:
 		return
 	var other := str(ids[1]) if str(ids[0]) == id else str(ids[0])
 	var colony: Object = game.call("colony_object")
+	var member: Dictionary = colony.call("population_member", id)
+	var expected_chop := tr("Assign %s to chop this tree") % str(member.get("name", id))
 	var scheduler: Object = game.get("scheduler")
 	for resident in ids:
 		for job in Work.KNOWN_JOBS:
@@ -236,7 +240,7 @@ func run() -> void:
 		return
 	var source: Vector2i = trees[0]
 	await open_tile(source)
-	if not await click_option("chop_tree", "Chop this tree"):
+	if not await click_option("chop_tree", expected_chop, true):
 		finish()
 		return
 	game.call("set_simulation_paused", false)

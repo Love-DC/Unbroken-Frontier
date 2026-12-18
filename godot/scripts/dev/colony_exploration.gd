@@ -7885,12 +7885,17 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var timber := _single_timber_priority_offer(tile)
 		if not timber.is_empty():
 			actions.append({"id": "single_timber_priority", "offer": timber,
-				"label": tr("Clear timber priority") if timber.erase else tr("Prioritize timber")})
+				"label": tr("Clear timber priority") if timber.erase else tr("Mark tree for priority (automatic chopping)")})
 		var offer := _tree_chop_offer(tile)
 		if offer.has("error"):
 			notes.append(str(offer.error))
 		else:
-			actions.append({"id": "chop_tree", "label": "Chop this tree", "actor_id": offer.actor_id})
+			var worker: Dictionary = colony.call("population_member", str(offer.actor_id))
+			var worker_name := str(worker.get("name", offer.actor_id))
+			if worker_name.strip_edges().is_empty():
+				worker_name = str(offer.actor_id)
+			actions.append({"id": "chop_tree", "label": tr("Assign %s to chop this tree") % worker_name,
+				"actor_id": offer.actor_id})
 	if kind in ["tile", "item"] and _can_remove_empty_farm_square(tile):
 		actions.append({"id": "remove_empty_farm_square", "label": tr("Remove this empty farm square")})
 	var roof_plan := _roof_repair_offer(target)
