@@ -983,7 +983,9 @@ func natural_stove(colony: Object, settings: Object, actor: Node2D, ids: Array, 
 	if not check(await wait_for(total_natural, 640), "a colonist automatically hauled finite natural berries into the zone"):
 		return {}
 	await hold_sim(true)
-	var dish: Vector2i = colony.call("building_interact_tile", stove)
+	var interaction: Vector2i = colony.call("building_interact_tile", stove)
+	var output_cells: Array = game.call("_production_output_cells", interaction)
+	var dish := Vector2i(32767, 32767)
 	if not check(await stove_menu(origin, stove, "production_1")
 			and bool(colony.call("production_enabled", stove)), "normal right click orders one real meal at the same naturally built stove"):
 		return {}
@@ -998,9 +1000,15 @@ func natural_stove(colony: Object, settings: Object, actor: Node2D, ids: Array, 
 	for tick in 1101:
 		claimed = claimed or (game.call("work_claims") as Dictionary).has("produce:" + stove)
 		touched_berry = touched_berry or ground_amount(berry, "food.berry") < natural
-		appeared = appeared or ground_amount(dish, "food.meal") > 0
+		var meals := 0
+		for cell: Vector2i in output_cells:
+			var count := ground_amount(cell, "food.meal")
+			if count > 0:
+				dish = cell
+				meals += count
+		appeared = appeared or meals > 0
 		still_enabled = bool(colony.call("production_enabled", stove))
-		if ground_amount(dish, "food.meal") == 1 and not still_enabled:
+		if meals == 1 and not still_enabled:
 			complete = true
 			break
 		if tick < 1100:
