@@ -294,6 +294,7 @@ var _manual_sow_ticket := 0
 var _manual_research_ticket := 0
 var _chosen_bed_ticket := 0
 var _personal_meal_ticket := 0
+var _named_plank_ticket := 0
 var _manual_blueprint_deliveries: Dictionary = {}
 var _named_blueprint_log_ticket: int = 0
 var _manual_pantry_deposits: Dictionary = {}
@@ -7061,6 +7062,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						notes.append(PlayerTextScript.reserve_order_title(order))
 						notes.append(PlayerTextScript.reserve_order_count(info))
 						notes.append(tr("Counts meals in storage, carried by living colonists, and next to this stove"))
+				var cancel_plank := _named_plank_cancel_offer(building_id, tile)
+				if not cancel_plank.is_empty():
+					actions.append({"id": "cancel_selected_shared_plank", "offer": cancel_plank,
+						"label": tr("Cancel this resident's plank task")})
 				var plank := _named_plank_order(building_id, actor_id, tile)
 				if not plank.is_empty():
 					if _named_plank_trip(plank).is_empty():
@@ -7275,6 +7280,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_selected_meal"] = action.duplicate()
 		elif str(action.get("id", "")) == "selected_shared_meal":
 			_context_target["offered_selected_shared_meal"] = action.duplicate()
+		elif str(action.get("id", "")) == "cancel_selected_shared_plank":
+			_context_target["offered_cancel_selected_shared_plank"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "selected_shared_plank":
 			_context_target["offered_selected_shared_plank"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cancel_personal_meal":
@@ -7521,6 +7528,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_selected_meal_context()
 	if action_id == "selected_shared_meal":
 		return _execute_selected_meal_context(true)
+	if action_id == "cancel_selected_shared_plank":
+		return _execute_cancel_named_plank()
 	if action_id == "selected_shared_plank":
 		return _execute_named_plank()
 	if action_id == "cancel_personal_meal":
@@ -10991,9 +11000,46 @@ func _execute_named_plank() -> Dictionary:
 			# Standard production owns the reservation, consumes one input, then
 			# releases the ordinary claim after exactly one completed batch.
 			if _assign_work(_colonist_by_id(id), id, trip):
+				_named_plank_ticket += 1
+				_auto_assignments[id]["selected_plank_ticket"] = _named_plank_ticket
 				show_toast(tr("%s will make the next plank in the existing order") % id)
 				return {"ok": true}
 	return {"ok": false, "error": tr("Plank order changed. Open the menu again.")}
+
+
+## A personal assignment can end without stopping the ordinary shared bill.
+func _named_plank_cancel_offer(workshop: String, tile: Vector2i) -> Dictionary:
+	var id := selected_colonist_id()
+	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed or colony == null \
+			or scheduler == null or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE \
+			or str(building_at(tile).get("id", "")) != workshop \
+			or not _building_visible(colony.call("get_building", workshop)):
+		return {}
+	var key := "produce:" + workshop
+	var trip: Dictionary = _auto_assignments.get(id, {})
+	var ticket := int(trip.get("selected_plank_ticket", 0))
+	var actor := _colonist_by_id(id)
+	if ticket <= 0 or str(trip.get("key", "")) != key \
+			or str(scheduler.call("owner_of", key)) != id or not is_instance_valid(actor) \
+			or not bool(colony.call("is_alive", id)) or not bool(actor.get("has_work_target")) \
+			or str(actor.get("work_building_id")) != workshop \
+			or str(actor.get("work_kind")) not in ["produce", "produce_fetch"]:
+		return {}
+	return {"actor": id, "workshop": workshop, "ticket": ticket}
+
+
+func _execute_cancel_named_plank() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_cancel_selected_shared_plank", {})
+	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+	_context_target = {}
+	if offer.is_empty() or _named_plank_cancel_offer(offer.workshop, tile) != offer:
+		return {"ok": false, "error": tr("Plank order changed. Open the menu again.")}
+	var actor := _colonist_by_id(str(offer.actor))
+	# Stop this transient assignment only. The bill, credited work and each
+	# physical ledger (including the former worker's backpack) stay as-is.
+	actor.call("stop")
+	_release_auto(actor)
+	return {"ok": true, "error": ""}
 
 
 func _selected_meal_entry_error(workshop: String, id: String, tile: Vector2i, shared_bill := false) -> String:
