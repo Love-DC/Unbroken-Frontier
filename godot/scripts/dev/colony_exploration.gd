@@ -292,6 +292,7 @@ var _personal_meal_ticket := 0
 var _manual_blueprint_deliveries: Dictionary = {}
 var _manual_pantry_deposits: Dictionary = {}
 var _manual_priority_wood_hauls: Dictionary = {}
+var _manual_meal_pickups: Dictionary = {}
 var _wood_batch_enabled := false
 ## colonist stable id -> readable reason for the HUD ("no reachable candidate",
 ## "mining disabled", "manual command"...).
@@ -670,6 +671,7 @@ func _enter_load_failure(error: String) -> void:
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
 	_manual_priority_wood_hauls.clear()
+	_manual_meal_pickups.clear()
 	_retrieve_orders.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
@@ -1244,6 +1246,7 @@ func _reset_runtime_work_state() -> void:
 	_manual_blueprint_deliveries.clear()
 	_manual_pantry_deposits.clear()
 	_manual_priority_wood_hauls.clear()
+	_manual_meal_pickups.clear()
 	_retrieve_orders.clear()
 	_work_notes.clear()
 	_ranking_incomplete.clear()
@@ -2642,6 +2645,7 @@ func _release_manual(colonist_id: String) -> bool:
 	_manual_blueprint_deliveries.erase(colonist_id)
 	_manual_pantry_deposits.erase(colonist_id)
 	_manual_priority_wood_hauls.erase(colonist_id)
+	_manual_meal_pickups.erase(colonist_id)
 	_retrieve_orders.erase(colonist_id)
 	if key == "" or scheduler == null:
 		return false
@@ -5738,6 +5742,21 @@ func inspect_target() -> Dictionary:
 				if _view != null and _view.has_method("rendered_atlas"):
 					target["terrain_kind"] = str(_view.call("atlas_kind",
 						int(_view.call("rendered_atlas", tile))))
+	# Only inspect the clicked visible mark. Reuse the same intake query the
+	# haulers use, without scanning the colony or calling the path planner.
+	if visible_now and kind not in ["colonist", "monster"] and work_settings != null \
+			and work_settings.stockpile_tiles.has(tile):
+		if not _stockpile_ground(tile):
+			target["stockpile_intake"] = {"state": "blocked"}
+		else:
+			var intake := _stockpile_intake(tile)
+			if intake.is_empty():
+				target["stockpile_intake"] = {"state": "incompatible"}
+			else:
+				target["stockpile_intake"] = {
+					"state": "full" if int(intake.room) == 0 else "open",
+					"item": str(intake.item), "room": int(intake.room),
+				}
 	# Only supplement the live surface inspection. A marked but fogged deposit
 	# has no live reserves exposed through this path.
 	if visible_now and colony != null and kind not in ["colonist", "monster"]:
@@ -6239,7 +6258,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			notes.append("no route to the target")
 		else:
 			actions.append({"id": "mine", "label": "Mine", "tile": tile})
-	if _painted_item_types(tile).size() > 0 and has_ground_items(tile):
+	var painted_types := _painted_item_types(tile)
+	if not painted_types.is_empty() and has_ground_items(tile):
 		if actor_id == "":
 			notes.append("no colonist selected")
 		elif _pickup_claimed_by_other(tile, actor_id):
@@ -6248,6 +6268,14 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			notes.append("no route to the target")
 		else:
 			actions.append({"id": "pickup", "label": "Pick up", "tile": tile})
+			if painted_types.size() > 1 and painted_types.has(FoodConfigScript.MEAL_ITEM_ID) \
+					and selected_colonist_ids() == [actor_id]:
+				actions.append({"id": "pickup_cooked_meal", "label": tr("Pick up 1 cooked meal"),
+					"tile": tile, "actor_id": actor_id})
+	if kind == "item" and work_settings != null and work_settings.stockpile_tiles.has(tile) \
+			and _stockpile_ground(tile) and has_ground_items(tile):
+		actions.append({"id": "remove_stockpile_cell",
+			"label": tr("Remove this stockpile tile (keep items)"), "tile": tile})
 	if kind == "item" and not actor_id.is_empty():
 		var wood_haul := _priority_wood_haul_offer(tile, actor_id, notes)
 		if not wood_haul.is_empty():
@@ -6443,7 +6471,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
 					"actor_id": harvest.actor_id})
 			if work_settings.berry_marks.has(tile):
-				notes.append(tr("Already marked for harvest"))
+				actions.append({"id": "cancel_berry_designation", "label": tr("Cancel berry harvest designation"), "tile": tile})
 			elif bool(berry.get("mature", false)):
 				actions.append({"id": "mark_berry_harvest", "label": tr("Mark for harvest"), "tile": tile})
 			else:
@@ -6466,7 +6494,9 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	_context_target = hit
 	var payload := context_actions_for_target(hit)
 	for action: Dictionary in (payload.get("actions", []) as Array):
-		if str(action.get("id", "")) == "rest_at_bed":
+		if str(action.get("id", "")) == "remove_stockpile_cell":
+			_context_target["offered_remove_stockpile_cell"] = true
+		elif str(action.get("id", "")) == "rest_at_bed":
 			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
 			_context_target["offered_bed"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "selected_meal":
@@ -6489,6 +6519,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_research"] = str(action.get("tech_id", ""))
 		elif str(action.get("id", "")) == "pickup":
 			_context_target["offered_pickup_actor"] = str(hit.get("actor_id", ""))
+		elif str(action.get("id", "")) == "pickup_cooked_meal":
+			_context_target["offered_pickup_cooked_meal"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "priority_wood_haul":
 			_context_target["offered_priority_wood_haul"] = action.duplicate()
 		elif str(action.get("id", "")) in ["store_carried_food", "store_carried_wood"]:
@@ -6593,6 +6625,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var order: Dictionary = _context_target.get("offered_priority_wood_haul", {})
 		_context_target = {}
 		return _command_priority_wood_haul(order)
+	if action_id == "pickup_cooked_meal":
+		var meal_picker := str(_context_target.get("offered_pickup_cooked_meal", ""))
+		var meal_tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+		_context_target = {}
+		if meal_picker.is_empty() or selected_colonist_ids() != [meal_picker]:
+			return {"ok": false, "error": tr("Pickup order changed. Open the menu again.")}
+		return command_selected_pickup(meal_tile, true)
 	if action_id == "pickup":
 		var offered_actor := str(_context_target.get("offered_pickup_actor", ""))
 		var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
@@ -6662,12 +6701,26 @@ func execute_context_action(action_id: String) -> Dictionary:
 			ok = command_selected_move(ExplorationScript.tile_center_world(chosen.get("tile", Vector2i.ZERO)))
 			if not ok:
 				error = "There is no route to that target"
+		"remove_stockpile_cell":
+			var tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
+			# This removes only a visible designation; ground goods remain loose.
+			ok = bool(_context_target.get("offered_remove_stockpile_cell", false)) \
+				and mark_stockpile_rect(tile, tile, true) == 1
+			if not ok:
+				error = tr("action not available")
 		"mark_berry_harvest":
 			var tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
 			# _forage_info reads only visible live wild berries. A stale menu
 			# may not designate a hidden, changed, depleted, or marked tile.
 			if bool(_forage_info(tile).get("mature", false)) and not work_settings.berry_marks.has(tile):
 				ok = mark_berry_rect(tile, tile, false) == 1
+			if not ok:
+				error = tr("Berry harvest is no longer available")
+		"cancel_berry_designation":
+			var tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
+			if not _forage_info(tile).is_empty() and work_settings.berry_marks.has(tile):
+				# The shared mark can cancel its automatic picker, not a named order.
+				ok = mark_berry_rect(tile, tile, true) == 1
 			if not ok:
 				error = tr("Berry harvest is no longer available")
 		"sow_berry":
@@ -9258,13 +9311,20 @@ func _pickup_claimed_by_other(tile: Vector2i, id: String) -> bool:
 	return not owner.is_empty() and owner != id and _manual_claims.has(owner)
 
 
-func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
+func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = false) -> Dictionary:
 	if _selected == null:
 		return {"ok": false, "error": "no colonist selected"}
 	if not has_ground_items(world_tile):
 		return {"ok": false, "error": "no visible ground items on this tile"}
 	var colonist: Object = _selected as Object
 	var colonist_id: String = str(colonist.get("stable_id"))
+	if exact_cooked_meal:
+		if colony == null or selected_colonist_ids() != [colonist_id] \
+				or ground_item_count(world_tile, FoodConfigScript.MEAL_ITEM_ID) <= 0:
+			return {"ok": false, "error": tr("Cooked meal is no longer available")}
+		var capacity: Dictionary = colony.call("can_accept_cargo", colonist_id, FoodConfigScript.MEAL_ITEM_ID, 1)
+		if not bool(capacity.get("ok", false)) or int(capacity.get("accepted", 0)) < 1:
+			return {"ok": false, "error": str(capacity.get("error", "cargo refused"))}
 	if _pickup_claimed_by_other(world_tile, colonist_id):
 		return {"ok": false, "error": "target already ordered by another colonist"}
 	var from_tile: Vector2i = colonist.call("world_tile")
@@ -9286,6 +9346,8 @@ func command_selected_pickup(world_tile: Vector2i) -> Dictionary:
 			MOVE_PATH_BUDGET, "manual")):
 		_release_manual(colonist_id)
 		return {"ok": false, "error": "pickup path was refused"}
+	if exact_cooked_meal:
+		_manual_meal_pickups[colonist_id] = world_tile
 	return {"ok": true, "error": ""}
 
 
@@ -10121,6 +10183,21 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 	var max_pickup: int = ItemTypesScript.CARRY_CAPACITY
 	var site_request := false
 	var stockpile_request := false
+	if str(colonist.get("work_source")) == "manual" and _manual_meal_pickups.has(colonist_id):
+		var key := "pickup:%d,%d" % [tile.x, tile.y]
+		if _manual_meal_pickups.get(colonist_id) != tile or str(_manual_claims.get(colonist_id, "")) != key \
+				or scheduler.owner_of(key) != colonist_id:
+			_fail_work_target(colonist, "pickup reservation changed", false)
+			_release_manual(colonist_id)
+			return
+		var cooked := pickup_from_tile(colonist_id, tile, 1, FoodConfigScript.MEAL_ITEM_ID)
+		if not bool(cooked.get("ok", false)):
+			_fail_work_target(colonist, tr("Cooked meal is no longer available") if bool(cooked.get("source_missing", false))
+				else str(cooked.get("error", "cargo refused")), false)
+		else:
+			colonist.call("cancel_work")
+		_release_manual(colonist_id)
+		return
 	if str(colonist.get("work_source")) == "auto":
 		var assignment: Dictionary = _auto_assignments.get(colonist_id, {})
 		item = str(assignment.get("item", ""))
