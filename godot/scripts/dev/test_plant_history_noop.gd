@@ -75,6 +75,7 @@ func _projection(old: GDScript, root: String) -> bool:
 	var x := _world(LEFT, INDEX_A)
 	var y := _world(RIGHT, INDEX_B)
 	var left_new := {}
+	var right_new := {}
 	var final_cells: Array[Dictionary] = []
 	var clocks: Array[float] = []
 	for lane in [a, b]:
@@ -97,17 +98,20 @@ func _projection(old: GDScript, root: String) -> bool:
 			print("UF_HISTORY_NOOP projection_stage=3")
 			return false
 		left_new = l.event
+		right_new = r.event
 	if _state(a) != _state(b):
 		print("UF_HISTORY_NOOP projection_stage=4")
 		return false
 	var next_event := {"time": 12.0, "sequence": 2, "cell": INDEX_A,
 		"kind": Rules.HISTORY_GRAZE, "amount": 0.25, "projection_applied": false}
-	if not _page(root, "page.zstd", [left_new, next_event]):
+	if not _page(root, "page.zstd", [left_new, next_event]) \
+			or not _page(root, "right.zstd", [right_new]):
 		print("UF_HISTORY_NOOP projection_stage=5")
 		return false
 	var key := Coords.chunk_key(LEFT)
 	var entries := {}
 	entries[key] = {"count": 2, "pages": [{"file": "page.zstd", "count": 2}]}
+	entries[Coords.chunk_key(RIGHT)] = {"count": 1, "pages": [{"file": "right.zstd", "count": 1}]}
 	var manifest := {"version": 3, "chunks": entries}
 	if not archive_a.replace_manifest(manifest) or not archive_b.replace_manifest(manifest):
 		print("UF_HISTORY_NOOP projection_stage=6")
@@ -117,8 +121,11 @@ func _projection(old: GDScript, root: String) -> bool:
 		var left: Object = lane.left
 		# Production save moves the already consumed pending event into archive.
 		# Clear the same shared buffer previously supplied to the view.
+		var right: Object = lane.right
 		var shared: Array = left.call("plant_history_events_in_time_order")
+		var right_shared: Array = right.call("plant_history_events_in_time_order")
 		shared.clear()
+		right_shared.clear()
 		var next: Dictionary = view.call("cell_at", x, 12.0)
 		if not is_equal_approx(float(next.get("biomass", -1.0)), _regrow(3.75, 7.0) - 0.25):
 			print("UF_HISTORY_NOOP projection_stage=7")
@@ -127,7 +134,8 @@ func _projection(old: GDScript, root: String) -> bool:
 		final_cells.append(next_y)
 		clocks.append(float(view.call("clock")))
 	var equal := _state(a) == _state(b) and final_cells[0] == final_cells[1]
-	var valid_bucket := int(final_cells[0].get("species", Plants.NONE)) == Plants.BERRY_BUSH
+	var valid_bucket := int(final_cells[0].get("species", Plants.NONE)) == Plants.BERRY_BUSH \
+		and is_equal_approx(float(final_cells[0].get("biomass", -1.0)), _regrow(3.5, 10.0))
 	var ready := clocks[0] == 20.0 and clocks[1] == 20.0
 	print("UF_HISTORY_NOOP rollover=%d%d%d" % [int(equal), int(valid_bucket), int(ready)])
 	print("UF_HISTORY_NOOP projection_stage=%d" % (0 if equal and valid_bucket and ready else 8))
