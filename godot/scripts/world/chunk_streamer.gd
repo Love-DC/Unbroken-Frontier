@@ -2388,6 +2388,8 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"plant_at_at_time": Callable(self, "_fauna_plant_at_at_time").bind(data),
 		"graze_at": Callable(self, "_fauna_graze_at").bind(data),
 	}
+	if perf != null:
+		ctx["_private_fauna_timing"] = perf
 	var advance_begin := Time.get_ticks_usec() if perf != null else 0
 	var result: Dictionary = FaunaEcologyScript.advance(
 		data, world_time, CoordsScript.SEED, ctx, FaunaEcologyScript.MAX_SLICES_PER_TICK)
