@@ -5658,7 +5658,12 @@ func _input(event: InputEvent) -> void:
 				# cancel instead of finishing against the world under a widget.
 				_cancel_world_selection_release.call_deferred(_world_selection_generation)
 			elif pointer.pressed and pointer.button_index != MOUSE_BUTTON_LEFT:
+				var cancel_only: bool = pointer.button_index == MOUSE_BUTTON_RIGHT and _world_selection_crossed_threshold
 				_cancel_world_selection_gesture()
+				# Like Esc, right-click on a live selection box cancels the
+				# gesture only; it must not issue an order to the old group.
+				if cancel_only:
+					get_viewport().set_input_as_handled()
 	elif event is InputEventKey and _world_selection_pending:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo and key.keycode not in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
