@@ -7167,9 +7167,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					"actor_id": harvest.actor_id})
 			if work_settings.berry_marks.has(tile):
 				actions.append({"id": "cancel_berry_designation", "label": tr("Cancel berry harvest designation"), "tile": tile})
-			elif bool(berry.get("mature", false)):
-				actions.append({"id": "mark_berry_harvest", "label": tr("Mark for harvest"), "tile": tile})
 			else:
+				actions.append({"id": "mark_berry_harvest", "label": tr("Mark for harvest"), "tile": tile})
+			if not bool(berry.get("mature", false)):
 				notes.append(tr("Berries are not ripe yet"))
 		else:
 			notes.append("Trees and plants follow the chopping work; there is no direct order")
@@ -7642,9 +7642,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 				error = tr("action not available")
 		"mark_berry_harvest":
 			var tile: Vector2i = chosen.get("tile", Vector2i.ZERO)
-			# _forage_info reads only visible live wild berries. A stale menu
-			# may not designate a hidden, changed, depleted, or marked tile.
-			if bool(_forage_info(tile).get("mature", false)) and not work_settings.berry_marks.has(tile):
+			# Designation can wait for ripening; _berry_candidates still checks
+			# maturity before dispatch. Reject hidden, missing or already marked patches.
+			if not _forage_info(tile).is_empty() and not work_settings.berry_marks.has(tile):
 				ok = mark_berry_rect(tile, tile, false) == 1
 			if not ok:
 				error = tr("Berry harvest is no longer available")
