@@ -516,11 +516,12 @@ static func help_lines() -> Array:
 	var digits: String = _digit_range_hint(1, 9)
 	var priorities: String = _digit_range_hint(0, 4)
 	return [
-		_t("LMB: inspect object / select a colonist"),
+		_t("Left click: select one or inspect; drag: select a group. Click a colonist without Shift to return to single selection."),
 		_t("RMB: open context actions on objects; right click open ground to move"),
 		_t("Ctrl+%s: save control group; Ctrl+Shift+%s: recall") % [digits, digits],
 		_t("%s: Architect menu - %s pick, Tab category, Enter choose") % [
 			_shortcut("open_architect", "B"), digits],
+		_t("Shift + right click visible open ground: queue a move for one selected colonist."),
 		_t("%s: demolish the building under the cursor") % _shortcut("demolish_building", "X"),
 		_t("%s: next research at the bench under the cursor") % _shortcut("start_research", "R"),
 		_t("%s: mining priority; Shift+%s: research priority") % [priorities, priorities],

@@ -13,6 +13,7 @@ extends CanvasLayer
 ## without parsing drawn pixels.
 
 const Text = preload("res://scripts/ui/player_text.gd")
+const FoodConfig = preload("res://scripts/world/food_config.gd")
 const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
 const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 const MapCanvas = preload("res://scripts/ui/world_map_canvas.gd")
@@ -1213,6 +1214,9 @@ func _toast_or_hint() -> String:
 		if not ctx.is_empty():
 			if bool(ctx.get("placing", false)) and _controller.has_method("architect_status"):
 				var status: Dictionary = _controller.call("architect_status") as Dictionary
+				var drag_feedback := _architect_drag_feedback()
+				if not drag_feedback.is_empty():
+					return drag_feedback
 				if not _architect_can_place(str(status.get("status", "")), _architect_preview_report()):
 					return tr("RMB/Esc: back   %s: close") % Text._shortcut("open_architect", "B")
 			return Text.context_hint(ctx)
@@ -1367,6 +1371,13 @@ func _architect_can_place(status_line: String, report: Dictionary) -> bool:
 		and (not bool(report.get("drawn", false)) or bool(report.get("valid", false)))
 
 
+func _architect_drag_feedback() -> String:
+	var mode: Object = _controller.get("architect")
+	if mode == null or not mode.has_method("dragging") or not bool(mode.call("dragging")):
+		return ""
+	return tr("Release LMB: place batch   RMB: cancel drag   Esc: back")
+
+
 func _architect_text() -> String:
 	if _controller == null or not _controller.has_method("architect_status"):
 		return ""
@@ -1402,6 +1413,10 @@ func _architect_text() -> String:
 		lines.append(tr("PLACING %s (%s)") % [Text.building_name(type_id), ArchitectMenuScript.cost_text(type_id)])
 		var status_line: String = str(status.get("status", ""))
 		lines.append(status_line)
+		var drag_feedback := _architect_drag_feedback()
+		if not drag_feedback.is_empty():
+			lines.append(drag_feedback)
+			return "\n".join(lines)
 		var report := _architect_preview_report()
 		var valid := _architect_can_place(status_line, report)
 		var preview_error := str(report.get("error", ""))
@@ -1638,6 +1653,9 @@ func _colonist_text() -> String:
 	if not cargo.is_empty() and int(cargo.get("count", 0)) > 0:
 		lines.append(tr("Carrying %d %s") % [int(cargo.get("count", 0)),
 			Text.item_name(str(cargo.get("item_type_id", "")))])
+		if str(cargo.get("item_type_id", "")) == FoodConfig.FOOD_ITEM_ID \
+				and (_controller.call("selected_colonist_ids") as Array).size() == 1:
+			lines.append(tr("Planting: right-click suitable ground (1 berry)"))
 	var job_parts: Array = []
 	if int(row.get("mining", 0)) > 0:
 		job_parts.append(tr("mining %d") % int(row["mining"]))
