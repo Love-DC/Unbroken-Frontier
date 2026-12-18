@@ -6759,6 +6759,80 @@ func _execute_cancel_mine() -> Dictionary:
 
 ## Use the same material, route and per-site claim as automatic construction.
 ## Querying the menu never reserves or changes a job.
+## One selected builder can repair an actual wooden wall using their own
+## physical log. No new material fetches or simultaneous repair claims.
+func _wall_repair_order_offer(wall: String, id: String, tile: Vector2i) -> Dictionary:
+	if _load_failed or colony == null or scheduler == null or id.is_empty() or selected_colonist_ids() != [id] \
+			or tile_state(tile) != ExplorationScript.VISIBLE or work_priority_of(id, WorkSettings.JOB_CONSTRUCTION) <= 0:
+		return {}
+	var record: Dictionary = building_at(tile)
+	if str(record.get("id", "")) != wall or str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_WALL \
+			or not bool(colony.call("is_complete", wall)) or str(scheduler.call("owner_of", "repair:" + wall)) != "":
+		return {}
+	var actor := _colonist_by_id(id)
+	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) or not bool(colony.call("is_alive", id)) \
+			or _is_busy(id) or _auto_assignments.has(id) or _manual_claims.has(id):
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	if str(cargo.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG or int(cargo.get("count", 0)) < 1:
+		return {}
+	var hp := int(colony.call("building_health", wall))
+	if hp <= 0 or hp >= FrontierRules.structure_max(BuildingTypesScript.TYPE_WOOD_WALL):
+		return {}
+	var gain := mini(FrontierRules.structure_max(BuildingTypesScript.TYPE_WOOD_WALL) - hp,
+		int(colony.call("wood_wall_repair_amount")))
+	return {"wall": wall, "actor": id, "tile": tile, "hp": hp, "gain": gain, "cargo_id": str(cargo.get("cargo_id", ""))} if gain > 0 else {}
+
+
+func _execute_wall_repair_order() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_repair_wood_wall", {})
+	_context_target = {}
+	if not offer.is_empty() and _wall_repair_order_offer(offer.wall, offer.actor, offer.tile) == offer:
+		var id := str(offer.actor)
+		var actor := _colonist_by_id(id)
+		var tile: Vector2i = offer.tile
+		var plan := _plan_adjacent(actor.call("world_tile"), tile, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
+		if plan.get("ok", false) and _claim_manual(id, "repair:" + str(offer.wall)):
+			var approach: Vector2i = plan.goal
+			if bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(approach),
+					approach, "repair_wall", tile, offer.wall, "", MOVE_PATH_BUDGET, "manual")):
+				actor.set_meta("wood_wall_repair_cargo", offer.cargo_id)
+				actor.set_meta("wood_wall_repair_seconds", 0.0)
+				return {"ok": true, "error": ""}
+			_release_manual(id)
+	return {"ok": false, "error": tr("Wall repair is no longer available")}
+
+
+func _apply_wall_repair_cycle(actor: Node, tile: Vector2i) -> void:
+	var id := str(actor.get("stable_id"))
+	var wall := str(actor.get("work_building_id"))
+	var key := "repair:" + wall
+	var cargo_id := str(actor.get_meta("wood_wall_repair_cargo", ""))
+	if str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id \
+			or str(building_at(tile).get("id", "")) != wall or not _is_adjacent_to(actor.call("world_tile"), tile) \
+			or cargo_id.is_empty() or str(colony.call("cargo_id_of", id)) != cargo_id:
+		_fail_work_target(actor, "Wall repair is no longer available", false)
+		_release_manual(id)
+		return
+	var spent := float(actor.get_meta("wood_wall_repair_seconds", 0.0)) + float(actor.get("work_period"))
+	actor.set_meta("wood_wall_repair_seconds", spent)
+	var wall_kind := BuildingTypesScript.TYPE_WOOD_WALL
+	var wall_logs := int(BuildingTypesScript.build_materials(wall_kind).get(ItemTypesScript.ID_WOOD_LOG, 0))
+	if wall_logs <= 0:
+		_fail_work_target(actor, "Wall repair is no longer available", false)
+		_release_manual(id)
+		return
+	if spent + ColonyStateScript.PROGRESS_EPSILON < BuildingTypesScript.build_seconds(wall_kind) / float(wall_logs):
+		return
+	var restored := int(colony.call("repair_wood_wall_from_cargo", wall, id, cargo_id))
+	if restored > 0:
+		_sync_cargo_visuals()
+		actor.call("cancel_work")
+	else:
+		_fail_work_target(actor, "Wall repair is no longer available", false)
+	_release_manual(id)
+
+
 func _prioritize_build_offer(site: String) -> Dictionary:
 	var actor_id := selected_colonist_id()
 	if actor_id.is_empty() or selected_colonist_ids().size() != 1 or _selected == null:
@@ -7193,6 +7267,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			else:
 				notes.append("That workshop is not finished yet")
 		if building_id != "":
+			var repair := _wall_repair_order_offer(building_id, actor_id, tile)
+			if not repair.is_empty():
+				actions.append({"id": "repair_wood_wall", "offer": repair,
+					"label": tr("Repair wall with 1 log (up to %d HP)") % int(repair.gain)})
 			var preference := _construction_preference_offer(target)
 			if not preference.is_empty():
 				var active := str(preference.current) == str(preference.site)
@@ -7444,6 +7522,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_pantry_deposit"] = action.duplicate()
 		elif str(action.get("id", "")) == "automatic_construction_priority":
 			_context_target["offered_construction_preference"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "repair_wood_wall":
+			_context_target["offered_repair_wood_wall"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "prioritize_build":
 			_context_target["offered_prioritize_build"] = action
 		elif str(action.get("id", "")) == "cancel_named_build":
@@ -7709,6 +7789,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var error := tr("Materials or blueprint changed. Open the menu again.")
 		show_toast(error)
 		return {"ok": false, "error": error}
+	if action_id == "repair_wood_wall":
+		return _execute_wall_repair_order()
 	if action_id == "prioritize_build":
 		var result := _execute_prioritize_build()
 		if not bool(result.get("ok")):
@@ -7973,6 +8055,9 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		return
 	if str(colonist.get("work_kind")) == "produce":
 		_apply_production_cycle(colonist, tile)
+		return
+	if str(colonist.get("work_kind")) == "repair_wall":
+		_apply_wall_repair_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "build":
 		_apply_construction_cycle(colonist, tile)

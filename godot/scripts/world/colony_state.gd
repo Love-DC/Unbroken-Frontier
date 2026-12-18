@@ -1046,6 +1046,34 @@ func building_health(id: String) -> int:
 	return _threats.structure_health(id, str(row.get("type", "")))
 
 
+func wood_wall_repair_amount() -> int:
+	var wall_kind := BuildingTypesScript.TYPE_WOOD_WALL
+	var logs := int(BuildingTypesScript.build_materials(wall_kind).get(ItemTypesScript.ID_WOOD_LOG, 0))
+	return ceili(float(ThreatsScript.structure_max(wall_kind)) / float(logs)) if logs > 0 else 0
+
+
+## Restore at most one log's share of a completed wooden wall. All gates
+## precede the sole inventory removal; the deterministic HP write follows.
+func repair_wood_wall_from_cargo(id: String, resident: String, expected_cargo: String) -> int:
+	var wall_kind := BuildingTypesScript.TYPE_WOOD_WALL
+	var wall := get_building(id)
+	if str(wall.get("type", "")) != wall_kind or not is_complete(id) or not is_alive(resident):
+		return 0
+	var amount := wood_wall_repair_amount()
+	var capacity := ThreatsScript.structure_max(wall_kind)
+	var hp := building_health(id)
+	var held := cargo_of(resident)
+	if amount <= 0 or hp <= 0 or hp >= capacity or expected_cargo.is_empty() \
+			or str(held.get("cargo_id", "")) != expected_cargo or str(held.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG \
+			or int(held.get("count", 0)) < 1:
+		return 0
+	if not bool(remove_cargo(resident, 1).get("ok", false)):
+		return 0
+	var repaired: int = _threats.repair_structure(id, wall_kind, amount)
+	modified = true
+	return repaired - hp
+
+
 func damage_building(id: String, amount: int) -> Dictionary:
 	var row: Dictionary = get_building(id)
 	if row.is_empty() or amount <= 0:

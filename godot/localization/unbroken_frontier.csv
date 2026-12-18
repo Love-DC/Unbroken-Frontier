@@ -726,3 +726,7 @@ Fetch one berry and plant this square,Fetch one berry and plant this square,取�
 Pause food intake here,Pause food intake here,暂停此粮仓收货,暫停此糧倉收貨,Suspendre les entrées dans ce garde-manger
 Resume food intake here,Resume food intake here,恢复此粮仓收货,恢復此糧倉收貨,Reprendre les entrées dans ce garde-manger
 Food intake paused. Existing food can still be taken.,Food intake paused. Existing food can still be taken.,收货已暂停；现有食物仍可取用。,收貨已暫停；現有食物仍可取用。,Les entrées sont suspendues. La nourriture présente reste accessible.
+Repair wall with 1 log (up to %d HP),Repair wall with 1 log (up to %d HP),用一根原木修墙（最多恢复 %d 点耐久）,用一根原木修牆（最多恢復 %d 點耐久）,Réparer le mur avec une bûche (jusqu'à %d PV)
+Wall repair is no longer available,Wall repair is no longer available,现在不能修理这面墙,現在不能修理這面牆,Ce mur ne peut plus être réparé
+Going to repair wall,Going to repair wall,前往修墙,前往修牆,En route pour réparer le mur
+Repairing wall,Repairing wall,正在修墙,正在修牆,Réparation du mur
