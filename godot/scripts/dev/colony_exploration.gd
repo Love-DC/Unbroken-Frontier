@@ -6561,6 +6561,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					else:
 						actions.append({"id": "prioritize_build", "label": tr("Prioritize construction"),
 							"building_id": building_id, "actor_id": build_offer.actor_id})
+			var fetch := _selected_blueprint_log_fetch(building_id)
+			if not fetch.is_empty():
+				actions.append({"id": "fetch_blueprint_logs", "label": tr("Fetch %d logs for this blueprint") % int(fetch.count),
+					"offer": _blueprint_log_fetch_identity(fetch)})
 			var delivery := _blueprint_hand_delivery(building_id, actor_id) if selected_colonist_ids().size() == 1 else {}
 			if not delivery.is_empty():
 				delivery["id"] = "deliver_blueprint"
@@ -6652,6 +6656,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_named_build"] = action.get("order", {})
 		elif str(action.get("id", "")) == "deliver_blueprint":
 			_context_target["offered_blueprint_delivery"] = action
+		elif str(action.get("id", "")) == "fetch_blueprint_logs":
+			_context_target["offered_blueprint_log_fetch"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
@@ -6769,6 +6775,19 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return result
 	if action_id == "cancel_named_build":
 		return _execute_cancel_named_build()
+	if action_id == "fetch_blueprint_logs":
+		var offer: Dictionary = _context_target.get("offered_blueprint_log_fetch", {})
+		_context_target = {}
+		var fetch := _selected_blueprint_log_fetch(str(offer.get("building", "")))
+		if not offer.is_empty() and _blueprint_log_fetch_identity(fetch) == offer \
+				and _assign_work(_selected, str(offer.actor_id), fetch):
+			var trip: Dictionary = _auto_assignments[str(offer.actor_id)]
+			trip["fixed_blueprint_logs"] = offer.duplicate()
+			_note(str(offer.actor_id), tr("Fetching logs for this blueprint"))
+			return {"ok": true, "error": ""}
+		var error := tr("Materials or blueprint changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
 	if action_id == "prioritize_build":
 		var result := _execute_prioritize_build()
 		if not bool(result.get("ok")):
@@ -9316,6 +9335,50 @@ func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 
 ## Manual delivery only offers an existing physical stack against the live bill.
 ## This is a one-off, never a job priority or a saved order.
+## One explicit stock-to-blueprint run, along the same reserved haul legs
+## as ordinary work. No pickup is committed during menu queries.
+func _selected_blueprint_log_fetch(site: String) -> Dictionary:
+	var id := selected_colonist_id()
+	if colony == null or scheduler == null or site.is_empty() or id.is_empty() \
+			or selected_colonist_ids() != [id] or not is_instance_valid(_selected) \
+			or _is_busy(id) or bool(_selected.get("incapacitated")) \
+			or not bool(colony.call("is_alive", id)) or bool(colony.call("should_seek_food", id)) \
+			or work_priority_of(id, WorkSettings.JOB_HAULING) <= 0 \
+			or not (colony.call("cargo_of", id) as Dictionary).is_empty():
+		return {}
+	var record: Dictionary = colony.call("get_building", site)
+	if str(record.get("state", "")) != "blueprint" or not _building_visible(record):
+		return {}
+	const ITEM := ItemTypesScript.ID_WOOD_LOG
+	var needed := int((colony.call("missing_materials", site) as Dictionary).get(ITEM, 0))
+	var key := "haul:%s:pickup:%s" % [site, ITEM]
+	if needed <= 0 or str(scheduler.call("owner_of", key)) != "":
+		return {}
+	var from: Vector2i = _selected.call("world_tile")
+	var destination: Vector2i = colony.call("building_interact_tile", site)
+	var budget := {"calls": 0, "limit": 4}
+	for source: Dictionary in _site_sources(destination, ITEM):
+		var storage := str(source.storage)
+		if not _building_visible(colony.call("get_building", storage) as Dictionary):
+			continue
+		var count := mini(needed, mini(ItemTypesScript.CARRY_CAPACITY, _free_stock(storage, ITEM)))
+		if count <= 0:
+			continue
+		var plan := _plan_dispatch_fetch(from, source.tile, destination, budget)
+		if bool(plan.get("ok", false)):
+			return {"actor_id": id, "key": key, "job": WorkSettings.JOB_HAULING, "work_kind": "haul_fetch",
+				"building": site, "item": ITEM, "storage": storage, "tile": source.tile,
+				"count": count, "plan": plan}
+	return {}
+
+
+func _blueprint_log_fetch_identity(offer: Dictionary) -> Dictionary:
+	if offer.is_empty():
+		return {}
+	return {"actor_id": offer.actor_id, "building": offer.building, "storage": offer.storage,
+		"count": offer.count}
+
+
 func _blueprint_hand_delivery(building_id: String, actor_id: String) -> Dictionary:
 	if colony == null or actor_id.is_empty() or not bool(colony.call("is_alive", actor_id)):
 		return {}
@@ -10661,6 +10724,12 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "blueprint is already finished")
 		return
 	var missing: Dictionary = colony.call("missing_materials", building_id)
+	var fixed: Dictionary = assignment.get("fixed_blueprint_logs", {})
+	if not fixed.is_empty() and (str(fixed.actor_id) != colonist_id or str(fixed.building) != building_id \
+			or item != ItemTypesScript.ID_WOOD_LOG or carried != int(fixed.count) \
+			or int(missing.get(item, 0)) < carried):
+		_fail_work_target(colonist, tr("Materials or blueprint changed. Open the menu again."), false)
+		return
 	if not missing.has(item):
 		# Never destroy what the site no longer wants: the load stays carried and
 		# the player can drop it somewhere useful.
@@ -10786,6 +10855,14 @@ func _apply_site_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "storage or build site changed", false)
 		return
 	var missing: Dictionary = colony.call("missing_materials", site)
+	var fixed: Dictionary = trip.get("fixed_blueprint_logs", {})
+	if not fixed.is_empty() and (str(fixed.actor_id) != worker or str(fixed.building) != site \
+			or str(fixed.storage) != storage or item != ItemTypesScript.ID_WOOD_LOG \
+			or int(missing.get(item, 0)) < int(fixed.count) \
+			or int(colony.call("storage_total", storage, item)) < int(fixed.count) \
+			or int(trip.get("reserved", 0)) != int(fixed.count)):
+		_fail_work_target(colonist, tr("Materials or blueprint changed. Open the menu again."), false)
+		return
 	var need: int = mini(int(trip.reserved), int(missing.get(item, 0)))
 	need = mini(need, int(colony.call("storage_total", storage, item)))
 	if need <= 0:
