@@ -9309,9 +9309,26 @@ func pan_camera(world_delta: Vector2) -> void:
 ## scene or the player had continuous follow switched on, otherwise the next
 ## frame would drag the camera along with the colonist again.
 func focus_selected() -> bool:
-	if _camera == null or _selected == null:
+	if _camera == null:
 		return false
-	_set_camera_center((_selected as Node2D).global_position)
+	var selection := selected_colonist_ids()
+	if selection.is_empty():
+		return false
+	var bounds := Rect2()
+	var first := true
+	for actor: Node2D in _colonists:
+		if not _can_world_select(actor) or not selection.has(str(actor.get("stable_id"))):
+			continue
+		if first:
+			bounds = Rect2(actor.global_position, Vector2.ZERO)
+			first = false
+		else:
+			bounds = bounds.expand(actor.global_position)
+	if first:
+		return false
+	# Use the outermost selected positions, not the primary resident or an
+	# average that favors a larger cluster. Zoom stays where the player left it.
+	_set_camera_center(bounds.get_center())
 	disable_camera_follow()
 	return true
 
