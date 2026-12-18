@@ -23,7 +23,7 @@ const COMBAT_BUTTON_LABELS: Dictionary = {
 	"rally": "Rally all",
 	"hold": "Hold position",
 	"retreat": "Retreat",
-	"release": "Resume work",
+	"release": "Release all tactical orders",
 }
 
 const REFRESH_INTERVAL: float = 0.25
@@ -441,6 +441,8 @@ func _build_combat_controls() -> void:
 	column.add_child(row)
 	for mode: String in COMBAT_BUTTON_LABELS:
 		var button: Button = _management_button("Combat_" + mode, COMBAT_BUTTON_LABELS[mode], Vector2(76, 26))
+		if mode == "release":
+			button.tooltip_text = tr("Ends tactical orders for the whole colony. Does not cancel priority work.")
 		button.pressed.connect(_on_combat_button.bind(mode))
 		row.add_child(button)
 	_combat_label = Label.new()
