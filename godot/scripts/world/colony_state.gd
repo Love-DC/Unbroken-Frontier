@@ -557,6 +557,26 @@ func preview_buildable_roof_tiles(tiles: Array) -> Array:
 	return accepted
 
 
+## A floor sweep has a bounded rectangle and is read-only. Reuse the real
+## source-priority lookup's short query while evaluating the whole preview,
+## so a not-yet-active chunk isn't regenerated once per target or approach.
+## An already-open owner retains its scope; commit never uses this preview.
+func preview_buildable_floor_tiles(tiles: Array) -> Array:
+	var accepted: Array = []
+	if tiles.is_empty():
+		return accepted
+	var walk := placement_provider() as WalkabilityScript
+	var owns_query := walk != null and not walk.query_is_open()
+	if owns_query:
+		walk.begin_query()
+	for tile: Vector2i in tiles:
+		if bool(can_place(BuildingTypesScript.TYPE_WOOD_FLOOR, tile).get("ok", false)):
+			accepted.append(tile)
+	if owns_query:
+		walk.end_query()
+	return accepted
+
+
 func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries: Variant,
 		roof_preview_memo: Variant = null) -> Dictionary:
 	if BuildingTypesScript.is_reserved(type_id):

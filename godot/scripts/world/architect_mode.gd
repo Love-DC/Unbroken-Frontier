@@ -343,6 +343,9 @@ func preview() -> Dictionary:
 		elif _type_id == BuildingTypesScript.TYPE_WOOD_ROOF and targets.size() > 1 \
 				and _colony.has_method("preview_buildable_roof_tiles"):
 			allowed = _colony.call("preview_buildable_roof_tiles", targets)
+		elif _type_id == BuildingTypesScript.TYPE_WOOD_FLOOR and targets.size() > 1 \
+				and _colony.has_method("preview_buildable_floor_tiles"):
+			allowed = _colony.call("preview_buildable_floor_tiles", targets)
 		else:
 			for tile in targets:
 				if bool(_colony.call("can_place", _type_id, tile).get("ok", false)):
