@@ -237,7 +237,10 @@ func click_action(id: String) -> bool:
 func choose_bed_site(colony: Object, origin: Vector2i) -> Vector2i:
 	for delta: Vector2i in [Vector2i(-3, 0), Vector2i(3, 0), Vector2i(0, -3), Vector2i(0, 3)]:
 		var cell := origin + delta
-		if game.call("tile_state", cell) == World.VISIBLE and bool(colony.call("can_place", "wood_bed", cell).get("ok", false)) \
+		var occupied_actor := false
+		for resident in game.get_node("Colonists").get_children():
+			occupied_actor = occupied_actor or resident.call("world_tile") == cell
+		if not occupied_actor and game.call("tile_state", cell) == World.VISIBLE and bool(colony.call("can_place", "wood_bed", cell).get("ok", false)) \
 				and bool((game.call("_plan_direct", origin, cell, 1024) as Dictionary).get("ok", false)):
 			return cell
 	return Vector2i(32767, 32767)
