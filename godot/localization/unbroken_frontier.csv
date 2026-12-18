@@ -694,6 +694,8 @@ Rest here,Rest here,就地休息,就地休息,Se reposer ici
 Rest here with selected residents (%d),Rest here with selected residents (%d),让所选居民原地休息（%d 人）,讓所選居民原地休息（%d 人）,Faire reposer les colons sélectionnés ici (%d)
 Selection or rest needs changed. Open the menu again.,Selection or rest needs changed. Open the menu again.,所选居民或休息条件有变。请重新打开菜单。,所選居民或休息條件有變。請重新開啟選單。,La sélection ou le besoin de repos a changé. Rouvrez le menu.
 Prioritize timber,Prioritize timber,优先砍树,優先砍樹,Coupe prioritaire
+"Mark tree for priority (automatic chopping)","Mark tree for priority (automatic chopping)","标为自动砍伐优先","標為自動砍伐優先","Prioriser cet arbre pour la coupe automatique"
+"Assign %s to chop this tree","Assign %s to chop this tree","指派 %s 砍这棵树","指派 %s 砍這棵樹","Demander à %s d'abattre cet arbre"
 Clear timber priority,Clear timber priority,清除砍树优先标记,清除砍樹優先標記,Effacer la priorité de coupe
 Drag to clear timber priorities,Drag to clear timber priorities,拖框清除砍树优先标记,拖框清除砍樹優先標記,Glissez pour effacer les priorités de coupe
 Drag over mature trees to prioritize timber,Drag over mature trees to prioritize timber,拖框指定优先砍伐的成熟树,拖框指定優先砍伐的成熟樹,Encadrez les arbres mûrs à couper en priorité
