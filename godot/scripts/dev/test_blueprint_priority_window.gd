@@ -198,7 +198,6 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 	await _click(_point(actor.call("world_tile")))
 	if not _check(str(world.call("selected_colonist_id")) == actor_id, "mouse selected the builder"):
 		return false
-	var priority := int(world.call("work_priority_of", actor_id, "construction"))
 	await _center(world, origin)
 	await _click(_point(origin), MOUSE_BUTTON_RIGHT)
 	var rows: Array = hud.call("context_menu_actions")
@@ -217,6 +216,10 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 			"natural material deliveries satisfy the build order"):
 		return false
 	world.call("set_simulation_paused", true)
+	if not await _turn_off_auto_construction(world, hud, actor_id):
+		return false
+	await _center(world, actor.call("world_tile"))
+	await _click(_point(actor.call("world_tile")))
 	await _center(world, origin)
 	var target := _stove_point(world, origin, stove)
 	if not _check(target != Vector2.INF, "visible stove footprint hit from the current camera",
@@ -244,9 +247,38 @@ func _prioritize_stove(world: Node, actor: Node, origin: Vector2i, stove: String
 			"selected builder completes the actual stove"):
 		return false
 	return _check(not world.call("work_claims").has("build:" + stove)
-			and int(world.call("work_priority_of", actor_id, "construction")) == priority
+			and int(world.call("work_priority_of", actor_id, "construction")) == 0
 			and (FileAccess.get_sha256(SAVE) if FileAccess.file_exists(SAVE) else "") == before,
-			"completion releases exactly the site claim; priorities/save untouched")
+			"explicit completion releases site claim, leaves automatic construction off and does not save")
+
+func _turn_off_auto_construction(world: Node, hud: Node, id: String) -> bool:
+	var work := hud.find_child("ColonistsWorkButton", true, false) as Button
+	if work == null or not work.is_visible_in_tree():
+		return false
+	await _click(work.get_global_rect().get_center())
+	var index := int(world.call("colonist_index_by_id", id))
+	if index < 0 or not hud.call("roster_visible"):
+		return false
+	var row: Rect2 = hud.call("roster_row_rect", index)
+	var clip: Rect2 = hud.call("roster_view_rect")
+	if not clip.has_point(row.get_center()):
+		return false
+	await _click(row.get_center())
+	if hud.call("roster_selection") != [id]:
+		return false
+	for attempt in 20:
+		if str(hud.call("marked_job")) == "construction":
+			break
+		var job := hud.find_child("WorkPriorityJob", true, false) as Button
+		if job == null or not job.is_visible_in_tree() or job.disabled:
+			return false
+		await _click(job.get_global_rect().get_center())
+	var off := hud.find_child("WorkPriority0", true, false) as Button
+	if str(hud.call("marked_job")) != "construction" or off == null or not off.is_visible_in_tree() or off.disabled:
+		return false
+	await _click(off.get_global_rect().get_center())
+	await _click(work.get_global_rect().get_center())
+	return int(world.call("work_priority_of", id, "construction")) == 0 and not hud.call("roster_visible")
 
 
 ## A worker can stand over one edge of a building; click an actually visible
