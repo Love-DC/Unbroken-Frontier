@@ -220,6 +220,8 @@ static func job_label(row: Dictionary) -> String:
 			return _t("Harvesting berries")
 		"emergency_forage":
 			return _t("Foraging for a meal")
+		"repair_wall":
+			return _t("Going to repair wall") if en_route else _t("Repairing wall")
 		"chop":
 			return _t("Felling a tree")
 		"pickup":

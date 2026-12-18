@@ -382,7 +382,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 			and kind != WORK_RETRIEVE_DROP and kind != WORK_PRODUCE \
 			and kind != WORK_PRODUCE_FETCH and kind != WORK_HAUL_FETCH \
 			and kind != "scan" and kind != "drill" and kind != "attack" and kind != "sow" and kind != "sow_fetch" \
-			and kind != "store_carried_food":
+			and kind != "store_carried_food" and kind != "repair_wall":
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()
@@ -548,7 +548,7 @@ func simulate(delta: float) -> void:
 		# an empty room. The progress stays, so coming back continues where it
 		# stopped.
 		if (work_kind == WORK_RESEARCH or work_kind == WORK_BUILD
-				or work_kind == WORK_PRODUCE or work_kind in ["scan", "drill"]) \
+				or work_kind == WORK_PRODUCE or work_kind in ["scan", "drill", "repair_wall"]) \
 				and global_position.distance_to(work_anchor) > RESEARCH_STATION_RADIUS:
 			return
 		var cycle_seconds: float = work_period
