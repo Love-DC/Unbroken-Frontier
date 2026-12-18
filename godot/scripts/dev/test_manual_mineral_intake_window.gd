@@ -16,6 +16,11 @@ var menu_ok := false
 var world_ok := false
 var eligible := false
 var witness_step := 0
+
+func announce(step: int) -> void:
+	witness_step = step
+	print("MANUAL_MINERAL_INTAKE_GATE step=%d" % step)
+
 const IRON := "ore.iron"
 const ORE := Vector2i(2, 3)
 
@@ -170,6 +175,7 @@ func natural_visible_timber(actor: Node2D) -> Array[Vector2i]:
 
 
 func run() -> void:
+	announce(0)
 	if not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -204,7 +210,7 @@ func run() -> void:
 	if ids.size() != 2 or not bool(game.call("is_mineable_ore", ORE)):
 		finish()
 		return
-	witness_step = 1
+	announce(1)
 	var actor := game.get_node("Colonists").get_child(0) as Node2D
 	if actor == null:
 		finish()
@@ -235,7 +241,7 @@ func run() -> void:
 		finish()
 		return
 	await press_key(KEY_B)
-	witness_step = 2
+	announce(2)
 	await aim_world(actor.global_position)
 	await click(screen(actor.global_position))
 	var founder := str(actor.get("stable_id"))
@@ -266,7 +272,7 @@ func run() -> void:
 		"the normal fresh colony builds a previously empty mineral depot using natural timber and sees its first iron vein"):
 		finish()
 		return
-	witness_step = 3
+	announce(3)
 	for job: String in ["chopping", "hauling", "construction"]:
 		game.call("set_work_priority", founder, job, 0)
 	await aim_world(actor.global_position)
@@ -298,7 +304,7 @@ func run() -> void:
 		"a real mouse mining order extracts the natural vein into exactly the measured same-site iron pile"):
 		finish()
 		return
-	witness_step = 4
+	announce(4)
 	await open_tile(ORE)
 	if not await click_option("pickup", "Pick up"):
 		finish()
@@ -315,7 +321,7 @@ func run() -> void:
 		"the very same resident takes that exact natural iron stack into durable cargo"):
 		finish()
 		return
-	witness_step = 5
+	announce(5)
 	await open_tile(tile)
 	if not check(await click_option("store_carried_ore", "Store %d × " % original)
 		and str(actor.get("work_source")) == "manual" and str(actor.get("work_building_id")) == depot
