@@ -7,6 +7,7 @@ const Plants := preload("res://scripts/world/plant_types.gd")
 const Coords := preload("res://scripts/world/chunk_coords.gd")
 const ChunkModel := preload("res://scripts/world/chunk_data.gd")
 const History := preload("res://scripts/world/plant_history_view.gd")
+const PlantRules := preload("res://scripts/world/plant_ecology.gd")
 
 ## The exact previous search, used in the same real controller/slice source.
 const OLD_SCAN := """static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionary,
@@ -189,15 +190,88 @@ func _historical(reference: Object, biomass: float, label: String, require_two: 
 	return Vector2i(old_state.reads, new_state.reads)
 
 
+func _edge_inputs() -> Dictionary:
+	var coord := Vector2i(-2, 1)
+	var east := coord + Vector2i.RIGHT
+	var origin := Coords.chunk_to_world_origin(coord) + Vector2i(27, 16)
+	var owner := _staged(coord, 4.0)
+	var neighbour := _staged(east, 4.0)
+	(owner.fauna_animals[0] as Dictionary)["pos"] = [origin.x, origin.y]
+	# Both columns fall inside the eager search rectangle. A row-major dense
+	# scan that prunes equal distances never asks about the east chunk.
+	var owner_index := 16 * Coords.CHUNK_SIZE + 27
+	var east_index := 16 * Coords.CHUNK_SIZE
+	var recorded := true
+	for time in [5.0, 10.0]:
+		var a: Dictionary = owner.call("record_plant_history_event", time, owner_index, PlantRules.HISTORY_GRAZE, 0.25, false)
+		var b: Dictionary = neighbour.call("record_plant_history_event", time, east_index, PlantRules.HISTORY_GRAZE, 0.25, false)
+		recorded = recorded and bool(a.get("ok", false)) and bool(b.get("ok", false))
+	var state := FoodState.new()
+	state.history = History.new(Coords.SEED, false)
+	state.history.call("add_chunk", owner)
+	state.history.call("add_chunk", neighbour)
+	state.history.call("begin_tick", 2)
+	return {"owner": owner, "neighbour": neighbour, "state": state, "origin": origin,
+		"east": east, "east_index": east_index, "recorded": recorded}
+
+
+func _edge_projection(lane: Dictionary) -> Dictionary:
+	var state: FoodState = lane.state
+	var east: Vector2i = lane.east
+	var owner: Object = lane.owner
+	var neighbour: Object = lane.neighbour
+	var a: Object = state.history.call("snapshot", owner.coord)
+	var b: Object = state.history.call("snapshot", east)
+	var cursors: Dictionary = state.history.get("_event_cursor_by_chunk")
+	return {"owner": a.serialize(), "east": b.serialize(),
+		"clock": state.history.call("clock"), "slices": state.history.call("last_tick_slices"),
+		"remaining": state.history.call("remaining_tick_budget"),
+		"owner_cursor": cursors.get(Coords.chunk_key(owner.coord)),
+		"east_cursor": cursors.get(Coords.chunk_key(east)),
+		"east_biomass": b.plant_biomass[int(lane.east_index)],
+		"owner_live": owner.serialize(), "east_live": neighbour.serialize()}
+
+
+func _test_edge(reference: Object) -> void:
+	var a := _edge_inputs()
+	var b := _edge_inputs()
+	var old_state: FoodState = a.state
+	var new_state: FoodState = b.state
+	var old_ctx := {"plant_at_at_time": old_state.at}
+	var new_ctx := {"plant_at_at_time": new_state.at}
+	var first_a: Dictionary = reference.call("_find_food", a.owner, a.origin, Animals.HERBIVORE, old_ctx, 10.0)
+	var first_b: Dictionary = Fauna._find_food(b.owner, b.origin, Animals.HERBIVORE, new_ctx, 10.0)
+	var after_a := _edge_projection(a)
+	var after_b := _edge_projection(b)
+	var setup := bool(a.recorded) and bool(b.recorded) and int(after_a.owner_cursor) == 2 \
+		and int(after_a.east_cursor) == 2 and is_equal_approx(float(after_a.east_biomass), 3.5)
+	var same_first := first_a == first_b and first_a.get("world") == a.origin
+	var same_pending := after_a == after_b
+	# Advance real fauna through its first and second chronological slices;
+	# then check both shadow projections, all journals, clock and real result.
+	var old_result: Dictionary = reference.call("advance", a.owner, 20.0, Coords.SEED, old_ctx, 2)
+	var new_result: Dictionary = Fauna.advance(b.owner, 20.0, Coords.SEED, new_ctx, 2)
+	var same_next := old_result == new_result and int(old_result.slices) == 2 \
+		and _edge_projection(a) == _edge_projection(b)
+	var old_cell := old_state.at(Coords.chunk_to_world_origin(a.east) + Vector2i(0, 16), 20.0)
+	var new_cell := new_state.at(Coords.chunk_to_world_origin(b.east) + Vector2i(0, 16), 20.0)
+	var visible_same := old_cell == new_cell and float(old_cell.get("biomass", 4.0)) < 4.0
+	print("UF_FAUNA_FOOD_EDGE setup=%d choice=%d pending=%d next=%d visible=%d" %
+		[int(setup), int(same_first), int(same_pending), int(same_next), int(visible_same)])
+	_check(setup and same_first and same_pending and same_next and visible_same,
+		"two replay chunks apply both pending journals during the first scan and agree in the next real slice")
+
+
 func _run() -> void:
 	var reference := _reference()
 	if reference == null:
 		quit(2)
 		return
 	_test_targets(reference)
+	_test_edge(reference)
 	var depleted := _historical(reference, 1.0, "near_empty", false)
 	var plentiful := _historical(reference, 4.0, "plentiful", true)
 	var reads := depleted + plentiful
 	print("UF_FAUNA_FOOD_READS reference=%d candidate=%d" % [reads.x, reads.y])
 	print("UF_FAUNA_FOOD_PARITY passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 6 else 1)
+	quit(0 if passed == total and total == 7 else 1)
