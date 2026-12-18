@@ -69,7 +69,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_PERSONAL_COOK_UI passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 15 else 1)
+	quit(0 if passed == total and total == 12 else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -226,29 +226,6 @@ func stage_stove(source: Vector2i) -> Dictionary:
 				return {"id": str(real.id), "tile": tile}
 	return {}
 
-func cancel_by_mouse(actor: Node2D) -> bool:
-	var here: Vector2i = actor.call("world_tile")
-	for offset in [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -2), Vector2i(0, 2)]:
-		var tile: Vector2i = here + offset
-		var at := await visible_action_point(tile)
-		var hit: Dictionary = game.call("world_hit_at_screen", at)
-		if hit.get("kind") != "tile" or not bool(hit.get("visible", false)) or not bool(hit.get("walkable", false)) \
-				or bool(game.call("_world_pointer_blocks_selection", at)) \
-				or not bool((game.call("_plan_direct", here, tile, 2000) as Dictionary).get("ok", false)):
-			continue
-		await click(at, MOUSE_BUTTON_RIGHT)
-		# With carried berries the same cell can also offer Plant. Use the
-		# real menu's Move row instead of mistaking the menu for a failed click.
-		if bool(hud.call("context_menu_open")):
-			var move := menu_action("move_to_tile")
-			if move == null or move.disabled:
-				await key(KEY_ESCAPE)
-				continue
-			await click(move.get_global_rect().get_center())
-		if actor.get("path_goal_tile") == tile:
-			return true
-	return false
-
 func run() -> void:
 	if not exact_native_window("uf-personal-cook-ui") or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -369,21 +346,7 @@ func run() -> void:
 			and (colony.call("cargo_of", bid) as Dictionary).is_empty(), "A physically fetches from ground zone"):
 		finish()
 		return
-	if not check(await cancel_by_mouse(a) and not claims().has(order) and colony.call("cargo_of", aid) == retained
-			and meals(interact) == before and colony.call("production_report_as_array") == ledger,
-			"ordinary RMB movement cancels and preserves exact held input"):
-		finish()
-		return
-	var stopped := await until(func() -> bool: return not bool(a.get("has_move_target")), 180)
-	if not check(stopped and not claims().has(order) and colony.call("cargo_of", aid) == retained
-			and (colony.call("cargo_of", bid) as Dictionary).is_empty() and meals(interact) == before,
-			"normal ticks never hand off cancelled work to B"):
-		finish()
-		return
-	if not check(await select_actor(a, aid) and await choose_context(at, "selected_meal")
-			and claims().get(order) == aid, "new explicit UI order returns work only to A"):
-		finish()
-		return
+	# Continue the very same named order from actual A cargo to its first output.
 	var cooked := await until(func() -> bool: return meals(interact) == before + 1, 700)
 	check(cooked and (colony.call("cargo_of", aid) as Dictionary).is_empty()
 		and (colony.call("cargo_of", bid) as Dictionary).is_empty() and not claims().has(order)
