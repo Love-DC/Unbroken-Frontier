@@ -647,8 +647,14 @@ func _build_time_controls() -> void:
 		row.add_child(speed_button)
 
 
+func _time_pause_allowed() -> bool:
+	return _controller != null and _controller.has_method("set_simulation_paused") \
+		and (not _controller.has_method("can_toggle_simulation_pause") \
+			or bool(_controller.call("can_toggle_simulation_pause")))
+
+
 func _on_time_pause_pressed() -> void:
-	if _controller == null or not _controller.has_method("set_simulation_paused"):
+	if not _time_pause_allowed():
 		return
 	var paused: bool = bool(_controller.call("is_simulation_paused"))
 	_controller.call("set_simulation_paused", not paused)
@@ -676,7 +682,8 @@ func _refresh_time_controls() -> void:
 	# During cold restoration the controller intentionally refuses world input.
 	var restore_pending: bool = _controller.has_method("actor_location_restore_pending") \
 		and bool(_controller.call("actor_location_restore_pending"))
-	_time_pause_button.disabled = restore_pending
+	_time_pause_button.disabled = restore_pending or not _time_pause_allowed()
+	_time_pause_button.tooltip_text = Text._shortcut("toggle_simulation_pause", "Space")
 	var paused: bool = bool(_controller.call("is_simulation_paused"))
 	_time_pause_button.text = tr("Resume") if paused else tr("Pause")
 	var speed: float = float(_controller.call("player_simulation_speed"))
@@ -1100,6 +1107,17 @@ func _input(event: InputEvent) -> void:
 		press_roster_key(kb.keycode, kb.shift_pressed)
 		get_viewport().set_input_as_handled()
 		return
+	# Space also serves the template's ui_accept and jump actions. Only
+	# the ordinary, live colony view claims the exact unmodified binding.
+	if kb.is_action_pressed("toggle_simulation_pause", false, true) \
+			and not (_guide_open or _help_open or get_tree().paused) and _time_pause_allowed():
+		var focus := get_viewport().gui_get_focus_owner()
+		var modal_architect := _controller.has_method("architect_status") \
+			and (_controller.call("architect_status") as Dictionary).get("state") == "menu"
+		if not (focus is LineEdit or focus is TextEdit or focus is BaseButton) and not modal_architect:
+			_on_time_pause_pressed()
+			get_viewport().set_input_as_handled()
+			return
 	# The visible placement prompt owns Esc before the template opens its
 	# pause menu in _unhandled_input. Cancelling does not change clock state.
 	if kb.keycode == KEY_ESCAPE and not (_guide_open or _help_open) \
