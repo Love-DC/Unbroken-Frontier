@@ -5765,8 +5765,15 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion:
-		_pointer_screen = (event as InputEventMouseMotion).position
+		var motion := event as InputEventMouseMotion
+		_pointer_screen = motion.position
 		_pointer_seen = true
+		# Remember that this was a drag even if HUD consumes the movement.
+		# Only the world input path draws the box or commits the selection.
+		if _world_selection_pending and not _world_selection_crossed_threshold \
+				and (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 \
+				and _world_selection_start.distance_squared_to(motion.position) >= WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
+			_world_selection_crossed_threshold = true
 	elif event is InputEventMouseButton:
 		var pointer := event as InputEventMouseButton
 		_pointer_screen = pointer.position
