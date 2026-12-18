@@ -187,25 +187,51 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 	if state == 0: # UNEXPLORED: never draw
 		return -1
 	if state == 1: # EXPLORED: last observation, from the persisted fog memory
-		if not _fog_state.has_method("get_remembered_fauna"):
-			return -1
-		var mem: Dictionary = _fog_state.call("get_remembered_fauna", world_tile)
-		if not bool(mem.get("known", false)):
-			return -1
-		return _atlas_for(int(mem.get("species", 0)), bool(mem.get("mature", false)),
-			bool(mem.get("male", false)), true)
+		return _remembered_atlas(world_tile)
 	# VISIBLE: live data only. A chunk that is not active draws nothing rather
 	# than presenting a remembered animal as the current truth.
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var data_v: Variant = _active_data.get(CoordsScript.chunk_key(chunk), null)
 	if data_v == null:
 		return -1
-	var animal: Dictionary = FaunaEcologyScript.animal_at(data_v as Object, world_tile)
+	return _live_atlas(FaunaEcologyScript.animal_at(data_v as Object, world_tile))
+
+
+func _remembered_atlas(world_tile: Vector2i) -> int:
+	if not _fog_state.has_method("get_remembered_fauna"):
+		return -1
+	var mem: Dictionary = _fog_state.call("get_remembered_fauna", world_tile)
+	if not bool(mem.get("known", false)):
+		return -1
+	return _atlas_for(int(mem.get("species", 0)), bool(mem.get("mature", false)),
+		bool(mem.get("male", false)), true)
+
+
+func _live_atlas(animal: Dictionary) -> int:
 	if animal.is_empty():
 		return -1
 	return _atlas_for(int(animal.get("species", 0)),
 		FaunaEcologyScript.is_mature(animal),
 		int(animal.get("sex", 0)) == FaunaTypesScript.SEX_MALE, false)
+
+
+## Chunk apply already knows the matching ChunkData. Build a temporary lookup
+## rather than search the entire herd for each visible tile. Match animal_at's
+## lowest stable ID tie-break, including its first-row behavior for equal IDs.
+func _index_apply_herd(data: Object) -> Dictionary[Vector2i, Dictionary]:
+	var indexed: Dictionary[Vector2i, Dictionary] = {}
+	var records: Variant = data.get("fauna_animals")
+	if not records is Array:
+		return indexed
+	for individual: Dictionary in records:
+		var pos: Array = individual.get("pos", [])
+		if pos.size() != 2:
+			continue
+		var tile := Vector2i(int(pos[0]), int(pos[1]))
+		var previous: Variant = indexed.get(tile)
+		if previous == null or str(individual.get("id", "")) < str(previous.get("id", "")):
+			indexed[tile] = individual
+	return indexed
 
 
 func _paint(world_tile: Vector2i, atlas: int) -> void:
@@ -233,10 +259,20 @@ func apply_chunk(data: Object) -> int:
 	else:
 		_pending_fauna_projection.erase(key)
 	var before: int = _set_ops + _erased_ops
+	var indexed := _index_apply_herd(data)
 	for ly in size:
 		for lx in size:
 			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
-			_paint(world_tile, _desired_atlas(world_tile))
+			var atlas := -1
+			if _fog_state != null:
+				var state: int = int(_fog_state.call("get_state", world_tile))
+				if state == 1:
+					atlas = _remembered_atlas(world_tile)
+				elif state != 0:
+					var current: Variant = indexed.get(world_tile)
+					if current != null:
+						atlas = _live_atlas(current as Dictionary)
+			_paint(world_tile, atlas)
 	return (_set_ops + _erased_ops) - before
 
 
