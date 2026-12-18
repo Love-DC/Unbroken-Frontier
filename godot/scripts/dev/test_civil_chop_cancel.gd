@@ -161,16 +161,22 @@ func order_tree(actor: Node2D, excluded: Vector2i) -> Vector2i:
 
 
 func run() -> void:
+	print("UF_CIVIL_STAGE started")
 	if not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
+	print("UF_CIVIL_STAGE profile_ok")
 	if change_scene_to_file(MENU) != OK:
 		finish()
 		return
+	print("UF_CIVIL_STAGE scene_requested")
 	await frames(20)
+	if current_scene != null:
+		print("UF_CIVIL_STAGE menu_loaded")
 	if not await menu_button("ColoniesButton"):
 		finish()
 		return
+	print("UF_CIVIL_STAGE colonies_clicked")
 	await frames(8)
 	if not check(await menu_button("CreateColony"), "normal menu opens the two-resident colony"):
 		finish()
@@ -184,6 +190,7 @@ func run() -> void:
 		finish()
 		return
 	hud = game.get_node("HUD")
+	TranslationServer.set_locale("zh_CN")
 	game.call("set_simulation_paused", true)
 	hud.call("dismiss_guide")
 	await frames(55)
@@ -206,8 +213,11 @@ func run() -> void:
 		"clicking A while only B is selected cannot cancel A")
 	if bool(hud.call("context_menu_open")):
 		await key(KEY_ESCAPE)
-	if not check(await select_card(a_id) and await resident_menu(a) and menu_row("cancel_chop") >= 0,
-			"selected A's own resident menu offers the explicit chop cancellation"):
+	var have_a_menu := await select_card(a_id) and await resident_menu(a)
+	var action := hud.find_child("Action_cancel_chop", true, false) as Button
+	if not check(have_a_menu and menu_row("cancel_chop") >= 0 and action != null
+			and action.is_visible_in_tree() and action.text == "取消这条砍树命令",
+			"selected A's own resident menu offers the translated explicit chop cancellation"):
 		finish()
 		return
 	var tree: Dictionary = game.call("tree_info", ta)
