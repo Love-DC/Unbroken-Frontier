@@ -85,14 +85,7 @@
             $windowArgs = @('--audio-driver', 'Dummy', '--fixed-fps', '60', '--rendering-method', 'gl_compatibility', '--resolution', '900x600', '--path', $projectArg, '--script')
             $result = Invoke-WindowProcess 'opening-delivery' ($windowArgs + @('res://scripts/dev/' + $probe.File) + $probe.Args) 270000
             if ($result.TimedOut -or $result.Code -ne 0 -or
-                @($result.Lines | Where-Object { $_ -cmatch ('^' + $probe.Summary + ' -ne 1 -or
-                @($result.Lines | Where-Object { $_ -match $errorPattern -or $_ -cmatch '^\[COOK_PLAYER_FAILED\]' }).Count -ne 0) { throw 'focused build did not pass' }
-            Write-Output 'UF_ONE_TIME_BUILD_WINDOWS scoped_result=passed'
-          } catch {
-            Write-Output "UF_ONE_TIME_BUILD_WINDOWS failed_stage=$stage"
-            exit 1
-          }
-) }).Count -ne 1 -or
+                @($result.Lines | Where-Object { $_ -ceq $probe.Summary }).Count -ne 1 -or
                 @($result.Lines | Where-Object { $_ -match $errorPattern -or $_ -cmatch '^\[COOK_PLAYER_FAILED\]' }).Count -ne 0) { throw 'focused build did not pass' }
             Write-Output 'UF_ONE_TIME_BUILD_WINDOWS scoped_result=passed'
           } catch {
