@@ -6453,7 +6453,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "demolish", "label": "Demolish",
 				"building_id": building_id})
 	if kind == "tile" and actor_id != "" and _can_sow_berry(actor_id, tile):
-		actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile})
+		if selected_colonist_ids().size() == 1:
+			actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile, "actor_id": actor_id})
+		else:
+			notes.append(tr("Select one colonist to plant"))
 		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 	if kind == "plant":
 		var nearby := _nearby_ripe_berry_marks(tile)
@@ -6507,6 +6510,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_nearby_ripe_berries"] = (action.get("tiles", []) as Array).duplicate()
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "sow_berry":
+			_context_target["offered_sow_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
 			_context_target["offered_selected_tactical_stop"] = action.get("orders", {})
 		elif str(action.get("id", "")) == "cancel_chop":
@@ -6727,9 +6732,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 			if not ok:
 				error = tr("Berry harvest is no longer available")
 		"sow_berry":
-			var result: Dictionary = command_selected_sow(chosen.get("tile", Vector2i.ZERO))
-			ok = bool(result.get("ok", false))
-			error = str(result.get("error", ""))
+			var actor_id := str(_context_target.get("offered_sow_actor", ""))
+			if actor_id.is_empty() or selected_colonist_ids().size() != 1 \
+					or actor_id != selected_colonist_id() or actor_id != str(chosen.get("actor_id", "")):
+				error = tr("Planting selection changed. Open the menu again.")
+			else:
+				var result: Dictionary = command_selected_sow(chosen.get("tile", Vector2i.ZERO))
+				ok = bool(result.get("ok", false))
+				error = str(result.get("error", ""))
 		"attack":
 			ok = command_selected_attack(str(chosen.get("monster_id", "")))
 			if not ok:
@@ -9046,8 +9056,8 @@ func _can_sow_berry(id: String, tile: Vector2i) -> bool:
 
 
 func command_selected_sow(tile: Vector2i) -> Dictionary:
-	if _selected == null:
-		return {"ok": false, "error": "no colonist selected"}
+	if _selected == null or selected_colonist_ids().size() != 1:
+		return {"ok": false, "error": tr("Select one colonist to plant")}
 	var actor: Object = _selected
 	var id: String = str(actor.get("stable_id"))
 	if not _can_sow_berry(id, tile):
