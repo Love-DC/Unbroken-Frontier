@@ -273,6 +273,16 @@ static func colonist_food_status(row: Dictionary) -> String:
 	return _t("Food %d%%") % shown
 
 
+## Same actual actor work-state used by the selected card and work roster.
+static func is_player_work_order(row: Dictionary) -> bool:
+	return str(row.get("job", "")) != "" and str(row.get("state", "")) in ["manual moving to work", "manual working"]
+
+
+static func roster_activity(row: Dictionary) -> String:
+	var activity := job_label(row)
+	return "%s · %s" % [_t("Player order"), activity] if is_player_work_order(row) else activity
+
+
 ## The second half of a colonist line: progress, or why nothing is happening.
 ##
 ## A build or a delivery already reports its progress on the site panel, and the
@@ -286,7 +296,7 @@ static func colonist_detail(row: Dictionary) -> String:
 		return _t("on the way") if state in ["moving", "manual moving"] else ""
 	var job: String = str(row.get("job", ""))
 	var parts: Array = []
-	var manual_job := job != "" and state in ["manual moving to work", "manual working"]
+	var manual_job := is_player_work_order(row)
 	if manual_job:
 		parts.append(_t("Player order"))
 	# A resting colonist has no work cycle to report. Printing its 0% would
