@@ -2,7 +2,7 @@ extends SceneTree
 
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const CLI := "--uf-hud-center-view"
-const Memory := preload("res://scripts/world/map_memory.gd")
+const Memory := preload("res://scripts/world/exploration_state.gd")
 var game: Node
 var passed := 0
 var total := 0
