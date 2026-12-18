@@ -99,6 +99,11 @@ func handle_event(event: InputEvent) -> bool:
 	return true
 
 
+func stockpile_paused_by_farm(tile: Vector2i) -> bool:
+	var settings: Object = get_parent().work_settings
+	return settings != null and settings.stockpile_tiles.has(tile) and settings.farm_marks.has(tile)
+
+
 func _draw() -> void:
 	var settings: Object = get_parent().work_settings
 	if settings == null:
@@ -111,6 +116,10 @@ func _draw() -> void:
 			if not settings.stockpile_tiles.has(tile):
 				continue
 			var rect := Rect2(Vector2(tile) * size, Vector2(size, size))
+			if stockpile_paused_by_farm(tile):
+				# A saved designation remains, but farming takes precedence for intake.
+				draw_rect(rect.grow(-1.0), Color("ffb684"), false, 1.0)
+				continue
 			draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.19))
 			draw_rect(rect.grow(-1.0), Color(0.37, 0.71, 1.0, 0.70), false, 1.0)
 	for tile in settings.farm_marks:
