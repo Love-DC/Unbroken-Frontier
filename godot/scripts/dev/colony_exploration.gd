@@ -260,7 +260,18 @@ var session_autoload_result: Dictionary = {}
 ## MVP-02C-A: colony state (buildings + research). It is not a child of the save
 ## session because the session is swapped on slot changes and hard-dropped on a
 ## failed load; the controller owns the live copy and hands it to save_world().
-var colony: Object = null
+var colony: Object = null:
+	set(value):
+		if colony == value:
+			return
+		if is_instance_valid(colony) and colony.is_connected("building_changed", _on_stockpile_building_changed):
+			colony.disconnect("building_changed", _on_stockpile_building_changed)
+		colony = value
+		if is_instance_valid(colony):
+			colony.connect("building_changed", _on_stockpile_building_changed)
+		# The previous world may have drawn designations, even if the new one has none.
+		if is_instance_valid(_berry_overlay):
+			_berry_overlay.queue_redraw()
 
 ## SDD-01: per-slot work settings and the central reservation table. Both live
 ## beside `colony` for the same reason: they belong to the loaded slot, not to
@@ -1762,6 +1773,11 @@ func begin_stockpile_order(erase: bool) -> void:
 	if architect != null:
 		architect.call("close")
 	_berry_overlay.begin(erase, false, true)
+
+
+func _on_stockpile_building_changed(_id: String, _origin: Vector2i) -> void:
+	if is_instance_valid(_berry_overlay) and work_settings != null and not work_settings.stockpile_tiles.is_empty():
+		_berry_overlay.queue_redraw()
 
 
 func _stockpile_ground(tile: Vector2i) -> bool:
