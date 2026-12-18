@@ -513,6 +513,10 @@ Resume batch,Resume batch,继续本批,繼續本批,Reprendre le lot
 "%s: order complete. Last batch placed %d × %s on the ground.","%s: order complete. Last batch placed %d × %s on the ground.","%s：订单完成。最后一批已在地面放置 %d × %s。","%s：訂單完成。最後一批已在地面放置 %d × %s。","%s : commande terminée. Dernière production déposée au sol : %d × %s."
 Cook 1 meal,Cook 1 meal,做 1 份餐食,做 1 份餐食,Préparer 1 repas
 Cook 1 meal with %s,Cook 1 meal with %s,让 %s 做 1 份饭,讓 %s 做 1 份餐食,Préparer 1 repas avec %s
+Assign next existing plank to %s,Assign next existing plank to %s,让 %s 做现有订单的下一块木板,讓 %s 做現有訂單的下一塊木板,Attribuer la prochaine planche de la commande à %s
+%s will make the next plank in the existing order,%s will make the next plank in the existing order,%s 将做现有订单的下一块木板,%s 將做現有訂單的下一塊木板,%s fabriquera la prochaine planche de la commande
+No reachable visible logs for this plank,No reachable visible logs for this plank,没有可到达且可见的原木供制作这块木板,沒有可到達且可見的原木供製作這塊木板,Aucune bûche visible et accessible pour cette planche
+Plank order changed. Open the menu again.,Plank order changed. Open the menu again.,木板订单已变更。请重新打开菜单。,木板訂單已變更。請重新開啟選單。,La commande de planches a changé. Rouvrez le menu.
 Assign next existing meal to %s,Assign next existing meal to %s,让 %s 做现有订单的下一份饭,讓 %s 做現有訂單的下一份餐食,Attribuer le prochain repas de la commande à %s
 %s will cook the next meal in the existing order,%s will cook the next meal in the existing order,%s 将做现有订单的下一份饭,%s 將做現有訂單的下一份餐食,%s va préparer le prochain repas de la commande
 Cancel personal cooking for %s,Cancel personal cooking for %s,取消 %s 的指定做饭,取消 %s 的指定烹飪,Annuler la cuisine personnelle de %s

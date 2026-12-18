@@ -6945,6 +6945,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						notes.append(PlayerTextScript.reserve_order_title(order))
 						notes.append(PlayerTextScript.reserve_order_count(info))
 						notes.append(tr("Counts meals in storage, carried by living colonists, and next to this stove"))
+				var plank := _named_plank_order(building_id, actor_id, tile)
+				if not plank.is_empty():
+					if _named_plank_trip(plank).is_empty():
+						notes.append(tr("No reachable visible logs for this plank"))
+					else:
+						actions.append({"id": "selected_shared_plank",
+							"label": tr("Assign next existing plank to %s") % actor_id, "offer": plank})
 				if production_order_enabled(building_id):
 					actions.append({"id": "production_toggle",
 						"label": "Pause production order", "intent": "pause", "building_id": building_id})
@@ -7136,6 +7143,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_selected_meal"] = action.duplicate()
 		elif str(action.get("id", "")) == "selected_shared_meal":
 			_context_target["offered_selected_shared_meal"] = action.duplicate()
+		elif str(action.get("id", "")) == "selected_shared_plank":
+			_context_target["offered_selected_shared_plank"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cancel_personal_meal":
 			_context_target["offered_cancel_personal_meal"] = action.get("order", {})
 		elif str(action.get("id", "")) == "mark_nearby_ripe_berries":
@@ -7343,6 +7352,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_selected_meal_context()
 	if action_id == "selected_shared_meal":
 		return _execute_selected_meal_context(true)
+	if action_id == "selected_shared_plank":
+		return _execute_named_plank()
 	if action_id == "cancel_personal_meal":
 		return _execute_cancel_personal_meal()
 	if action_id == "priority_wood_haul":
@@ -10737,6 +10748,83 @@ func command_set_production(building_id: String, enabled: bool, limit: int = -1)
 
 ## Input affordance only. No claim or shared-bill write happens while the
 ## menu is being drawn. The selected id is the same label as the resident card.
+## Selecting one resident can claim the next unit of a finite timber bill.
+## This does not start another bill, take a worker's claim, or enable a job.
+func _named_plank_order(workshop: String, id: String, tile: Vector2i) -> Dictionary:
+	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed \
+			or colony == null or scheduler == null or work_settings == null \
+			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var record := building_at(tile)
+	if str(record.get("id", "")) != workshop \
+			or str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_WORKSHOP \
+			or not _building_visible(record) or not is_building_complete(workshop) \
+			or str(colony.call("production_recipe_of", workshop)) != RecipeTypesScript.RECIPE_PLANK \
+			or not production_order_enabled(workshop) \
+			or not str(scheduler.call("owner_of", "produce:" + workshop)).is_empty():
+		return {}
+	var remaining := int(colony.call("production_remaining", workshop))
+	if remaining <= 0:
+		return {}
+	var actor := _colonist_by_id(id)
+	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
+			or not bool(colony.call("is_alive", id)) or _combat_orders.has(id) \
+			or bool(colony.call("should_seek_food", id)) or _auto_assignments.has(id) \
+			or _manual_claims.has(id) or bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")) \
+			or work_priority_of(id, WorkSettings.JOB_PRODUCTION) <= 0:
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG:
+		return {}
+	return {"actor_id": id, "workshop": workshop, "remaining": remaining,
+		"progress": float(colony.call("production_progress", workshop))}
+
+
+func _named_plank_trip(order: Dictionary) -> Dictionary:
+	var id := str(order.actor_id)
+	var actor := _colonist_by_id(id)
+	var candidates := _production_candidates([id], str(order.workshop))
+	if candidates.size() != 1:
+		return {}
+	var sample: Dictionary = candidates[0]
+	var storage := str(sample.get("storage", ""))
+	if not storage.is_empty() and not _building_visible(colony.call("get_building", storage)):
+		return {}
+	var probe := _probe_candidate(actor, sample, {"calls": 0, "limit": WORK_MAX_PATH_ATTEMPTS},
+		WORK_MAX_PATH_ATTEMPTS, false)
+	if not bool(probe.get("ok", false)):
+		return {}
+	var actual: Dictionary = probe.get("selected_fetch", {})
+	if not actual.is_empty():
+		storage = str(actual.get("storage", ""))
+		if not storage.is_empty() and not _building_visible(colony.call("get_building", storage)):
+			return {}
+		sample = actual
+	var trip := sample.duplicate()
+	trip["plan"] = probe.plan
+	return trip
+
+
+func _execute_named_plank() -> Dictionary:
+	var snapshot := _context_target
+	_context_target = {}
+	var offered: Dictionary = snapshot.get("offered_selected_shared_plank", {})
+	if not offered.is_empty():
+		var id := str(offered.actor_id)
+		var workshop := str(offered.workshop)
+		var live := _named_plank_order(workshop, id, snapshot.get("tile", Vector2i.ZERO))
+		if live == offered:
+			var trip := _named_plank_trip(live)
+			if trip.is_empty():
+				return {"ok": false, "error": tr("No reachable visible logs for this plank")}
+			# Standard production owns the reservation, consumes one input, then
+			# releases the ordinary claim after exactly one completed batch.
+			if _assign_work(_colonist_by_id(id), id, trip):
+				show_toast(tr("%s will make the next plank in the existing order") % id)
+				return {"ok": true}
+	return {"ok": false, "error": tr("Plank order changed. Open the menu again.")}
+
+
 func _selected_meal_entry_error(workshop: String, id: String, tile: Vector2i, shared_bill := false) -> String:
 	if id.is_empty() or selected_colonist_ids() != [id]:
 		return tr("Select one colonist for personal cooking")
