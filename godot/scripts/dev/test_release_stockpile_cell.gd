@@ -153,11 +153,7 @@ func run() -> void:
 		return
 	var picked: Vector2i = cells[0]
 	var neighbor: Vector2i = cells[1]
-	const LOG := "
-## MVP-04A: the one edible item of the first food slice. It is a real ground-item
-## id with the same stack/persistence rules as every other id here; it is NOT an
-## alias for plant.material, which remains inedible.
-const ID_FOOD_BERRY: String = "
+	const LOG := "wood.log"
 	game.call("debug_add_ground_items", picked, LOG, 2)
 	var before: Dictionary = game.call("ground_items_at", picked)
 	if not check(not (before.get("items", []) as Array).is_empty()
