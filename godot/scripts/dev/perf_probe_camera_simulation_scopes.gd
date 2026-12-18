@@ -6,14 +6,15 @@ const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const Coords := preload("res://scripts/world/chunk_coords.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
-const CLI := "--uf-camera-fauna-nested"
+const CLI := "--uf-fauna-slice-inner"
 const N := 96
 const HALF := 48
 const STEP := 1.5
 const CHUNK_PX := Coords.CHUNK_SIZE * Coords.TILE_SIZE
 const PRIMARY: Array[String] = ["work", "plants", "animals", "frontier"]
 const NESTED: Array[String] = ["inbound_check", "init_baseline", "init_herd", "history_check", "history_prepare",
-	"history_warm", "advance_empty", "advance_slices", "transfer"]
+	"history_warm", "advance_empty", "advance_slices", "transfer",
+	"food_scan", "food_provider", "movement", "graze", "pair_attempt", "breeding_step", "breeding_food"]
 const SUBSCOPES: Array[String] = PRIMARY + NESTED
 
 
@@ -69,20 +70,20 @@ func _isolated() -> bool:
 	if OS.get_cmdline_user_args() != PackedStringArray([CLI]) or DirAccess.dir_exists_absolute("user://saves"):
 		return false
 	if OS.get_name() == "Linux":
-		return DisplayServer.get_name() == "X11" and not Guard.exact_home("uf-camera-fauna-nested.").is_empty()
+		return DisplayServer.get_name() == "X11" and not Guard.exact_home("uf-fauna-slice-inner.").is_empty()
 	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
 	var expected := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
 	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
 	return OS.get_name() == "Windows" and DisplayServer.get_name() == "Windows" \
 		and DisplayServer.window_get_size() == Vector2i(900, 600) \
 		and home.is_absolute_path() and home == home.simplify_path() \
-		and home.to_lower() == expected.to_lower() and home.get_file().begins_with("uf-camera-fauna-nested-") \
+		and home.to_lower() == expected.to_lower() and home.get_file().begins_with("uf-fauna-slice-inner-") \
 		and app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
 
 
 func _refuse(stage: String) -> void:
 	collector.detach = true
-	print("UF_CAMERA_FAUNA denied=", stage)
+	print("UF_FAUNA_SLICE denied=", stage)
 	quit(1)
 
 
@@ -244,7 +245,7 @@ func _lane(label: String, pause: bool, direction: float) -> Dictionary:
 			or not is_equal_approx(float(world.call("player_simulation_speed")), 1.0) \
 			or bool(world.call("is_simulation_paused")) != pause \
 			or (not is_equal_approx(clock_end, clock_start) if pause else clock_end <= clock_start):
-		print("UF_CAMERA_FAUNA_DETAIL invalid=state")
+		print("UF_FAUNA_SLICE_DETAIL invalid=state")
 		return {}
 	if int(end.dispatch) - int(baseline.dispatch) != int(collector.units.get("work", 0)) \
 			or int(end.plants) - int(baseline.plants) != int(collector.events.get("plants", 0)) \
@@ -254,8 +255,10 @@ func _lane(label: String, pause: bool, direction: float) -> Dictionary:
 			or int(collector.units.get("animals", 0)) != int(collector.events.get("inbound_check", 0)) \
 			or int(collector.events.get("init_baseline", 0)) != int(collector.events.get("init_herd", 0)) \
 			or int(collector.units.get("init_herd", 0)) != int(collector.events.get("init_herd", 0)) \
-			or int(collector.units.get("history_check", 0)) != int(collector.events.get("history_prepare", 0)):
-		print("UF_CAMERA_FAUNA_DETAIL invalid=counter")
+			or int(collector.units.get("history_check", 0)) != int(collector.events.get("history_prepare", 0)) \
+			or int(collector.events.get("food_scan", 0)) != int(collector.events.get("food_provider", 0)) \
+			or int(collector.units.get("food_scan", 0)) != int(collector.units.get("food_provider", 0)):
+		print("UF_FAUNA_SLICE_DETAIL invalid=counter")
 		return {}
 	var scopes: Array[Dictionary] = []
 	for scope: String in SUBSCOPES:
@@ -264,7 +267,7 @@ func _lane(label: String, pause: bool, direction: float) -> Dictionary:
 			durations.append(float(value) / 1000.0)
 		var calls := int(collector.events.get(scope, 0))
 		if durations.size() != calls or (pause and calls != 0) or (not pause and PRIMARY.has(scope) and calls <= 0):
-			print("UF_CAMERA_FAUNA_DETAIL invalid=events")
+			print("UF_FAUNA_SLICE_DETAIL invalid=events")
 			return {}
 		scopes.append({"lane": label, "scope": scope, "events": calls,
 			"units": int(collector.units.get(scope, 0)), "slices": int(collector.slices.get(scope, 0)),
@@ -341,9 +344,17 @@ func _run() -> void:
 	if a.is_empty() or b.is_empty() or c.is_empty() or d.is_empty():
 		_refuse("lane_parity")
 		return
-	for record: Dictionary in [a, b, c, d]:
-		print("UF_CAMERA_FAUNA_LANE ", JSON.stringify(record.lane, "", true))
+	var assisted_queries := 0
+	for record: Dictionary in [a, d]:
 		for scope: Dictionary in record.scopes:
-			print("UF_CAMERA_FAUNA_SCOPE ", JSON.stringify(scope, "", true))
-	print("UF_CAMERA_FAUNA matched=1 lanes=4 frames=96 visible=1 camera=1 streaming=0 roster=1 count_match=1 fauna_match=1")
+			if scope.scope == "food_scan":
+				assisted_queries += int(scope.units)
+	if assisted_queries <= 0:
+		_refuse("no_real_food_scan")
+		return
+	for record: Dictionary in [a, b, c, d]:
+		print("UF_FAUNA_SLICE_LANE ", JSON.stringify(record.lane, "", true))
+		for scope: Dictionary in record.scopes:
+			print("UF_FAUNA_SLICE_SCOPE ", JSON.stringify(scope, "", true))
+	print("UF_FAUNA_SLICE matched=1 lanes=4 frames=96 visible=1 camera=1 streaming=0 roster=1 count_match=1 fauna_match=1 food_queries_match=1")
 	quit(0)
