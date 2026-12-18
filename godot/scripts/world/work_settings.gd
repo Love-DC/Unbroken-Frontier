@@ -70,6 +70,7 @@ var berry_marks: Dictionary = {}
 var farm_marks: Dictionary = {}
 var stockpile_tiles: Dictionary = {}
 var timber_marks: Dictionary = {}
+var surface_ore_marks: Dictionary = {}
 var _stockpile_tile_order: Array = []
 
 
@@ -707,6 +708,8 @@ func serialize() -> Dictionary:
 		result["stockpile_tiles"] = _berry_rows(stockpile_tiles)
 	if not timber_marks.is_empty():
 		result["timber_marks"] = _berry_rows(timber_marks)
+	if not surface_ore_marks.is_empty():
+		result["surface_ore_marks"] = _berry_rows(surface_ore_marks)
 	return result
 
 
@@ -717,6 +720,7 @@ func clear() -> void:
 	farm_marks = {}
 	stockpile_tiles = {}
 	timber_marks = {}
+	surface_ore_marks = {}
 	refresh_stockpile_tile_order()
 	emergency_foraging = true
 	sowing_paused = false
@@ -776,6 +780,10 @@ func deserialize(data: Variant) -> bool:
 	if last_error != "":
 		last_error = "invalid work_settings.timber_marks: " + last_error
 		return false
+	var ore := _decode_berry_orders({"marks": d.get("surface_ore_marks", []), "emergency": true})
+	if last_error != "":
+		last_error = "invalid work_settings.surface_ore_marks: " + last_error
+		return false
 	var paused: Variant = orders.get("sowing_paused", false)
 	if typeof(paused) != TYPE_BOOL:
 		last_error = "work_settings.berries.sowing_paused must be a boolean"
@@ -792,6 +800,7 @@ func deserialize(data: Variant) -> bool:
 		farm_marks = farms
 		stockpile_tiles = stockpile
 		timber_marks = timber
+		surface_ore_marks = ore
 		refresh_stockpile_tile_order()
 		emergency_foraging = orders.emergency
 		sowing_paused = bool(paused)
