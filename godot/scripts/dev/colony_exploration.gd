@@ -5742,6 +5742,21 @@ func inspect_target() -> Dictionary:
 				if _view != null and _view.has_method("rendered_atlas"):
 					target["terrain_kind"] = str(_view.call("atlas_kind",
 						int(_view.call("rendered_atlas", tile))))
+	# Only inspect the clicked visible mark. Reuse the same intake query the
+	# haulers use, without scanning the colony or calling the path planner.
+	if visible_now and kind not in ["colonist", "monster"] and work_settings != null \
+			and work_settings.stockpile_tiles.has(tile):
+		if not _stockpile_ground(tile):
+			target["stockpile_intake"] = {"state": "blocked"}
+		else:
+			var intake := _stockpile_intake(tile)
+			if intake.is_empty():
+				target["stockpile_intake"] = {"state": "incompatible"}
+			else:
+				target["stockpile_intake"] = {
+					"state": "full" if int(intake.room) == 0 else "open",
+					"item": str(intake.item), "room": int(intake.room),
+				}
 	# Only supplement the live surface inspection. A marked but fogged deposit
 	# has no live reserves exposed through this path.
 	if visible_now and colony != null and kind not in ["colonist", "monster"]:
