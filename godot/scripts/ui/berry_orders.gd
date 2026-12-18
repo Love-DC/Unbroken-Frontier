@@ -104,6 +104,9 @@ func _move_drag_cursor(tile: Vector2i) -> void:
 func _update_drag_outline() -> void:
 	if _drag_outline == null or not dragging:
 		return
+	if get_parent().work_settings == null:
+		_drag_outline.clear()
+		return
 	var size := float(Grid.TILE_SIZE)
 	var rect := Rect2(Vector2(origin.min(cursor)) * size,
 		Vector2((cursor - origin).abs() + Vector2i.ONE) * size)
