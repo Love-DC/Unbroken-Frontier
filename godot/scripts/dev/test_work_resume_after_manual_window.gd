@@ -90,13 +90,15 @@ func open_tile(origin: Vector2i) -> void:
 
 
 
-func click_option(action: String, title_prefix: String) -> bool:
+func click_option(action: String, title_prefix: String, exact := false) -> bool:
 	var actions: Array = hud.call("context_menu_actions")
 	for i in actions.size():
 		if str(actions[i].get("id", "")) != action:
 			continue
 		var entry := hud.find_child("Action_" + action, true, false) as Button
 		if entry == null or not entry.is_visible_in_tree() or not entry.text.contains(title_prefix):
+			return false
+		if exact and entry.text != title_prefix:
 			return false
 		await click((hud.call("context_menu_row_rect", i) as Rect2).get_center())
 		return true
@@ -207,6 +209,9 @@ func run() -> void:
 		finish()
 		return
 	var id := str(actor.get("stable_id"))
+	var colony: Object = game.call("colony_object")
+	var member: Dictionary = colony.call("population_member", id)
+	var expected_chop := tr("Assign %s to chop this tree") % str(member.get("name", id))
 	var helper_id := str(ids[1]) if str(ids[0]) == id else str(ids[0])
 	var helper: Node2D = game.call("_colonist_by_id", helper_id)
 	# Isolate competition for the common board, not the work itself. No
@@ -248,7 +253,7 @@ func run() -> void:
 	var scheduler: Object = game.get("scheduler")
 	var before: Array[int] = [logs(shared), logs(superseded), logs(temporary)]
 	await open_tile(shared)
-	if not check(await click_option("single_timber_priority", "Prioritize timber")
+	if not check(await click_option("single_timber_priority", tr("Mark tree for priority (automatic chopping)"), true)
 		and (settings.get("timber_marks") as Dictionary).has(shared)
 		and str(scheduler.call("owner_of", original_key)).is_empty(),
 		"a native click adds the natural tree to the common priority board, not a personal order"):
@@ -267,7 +272,7 @@ func run() -> void:
 		finish()
 		return
 	await open_tile(superseded)
-	if not await click_option("chop_tree", "Chop this tree"):
+	if not await click_option("chop_tree", expected_chop, true):
 		finish()
 		return
 	var old_ticket := int(actor.get_meta("manual_chop_ticket", 0))
@@ -275,7 +280,7 @@ func run() -> void:
 		and str(scheduler.call("owner_of", old_key)) == id \
 		and str(scheduler.call("owner_of", original_key)).is_empty()
 	await open_tile(temporary)
-	var second_click := await click_option("chop_tree", "Chop this tree")
+	var second_click := await click_option("chop_tree", expected_chop, true)
 	if not check(first_manual and second_click and live_chop(actor, temporary, "manual")
 		and int(actor.get_meta("manual_chop_ticket", 0)) > old_ticket
 		and str(scheduler.call("owner_of", old_key)).is_empty()

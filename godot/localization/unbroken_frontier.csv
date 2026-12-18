@@ -594,6 +594,8 @@ Berry bush,Berry bush,浆果灌木,漿果灌木,Arbuste à baies
 "Ctrl+%s: save control group; Ctrl+Shift+%s: recall","Ctrl+%s: save control group; Ctrl+Shift+%s: recall","Ctrl+%s：记组；Ctrl+Shift+%s：召回编组","Ctrl+%s：記組；Ctrl+Shift+%s：召回編組","Ctrl+%s : mémoriser un groupe ; Ctrl+Maj+%s : le rappeler"
 "Saved control group %d","Saved control group %d","已记录编组 %d","已記錄編組 %d","Groupe de contrôle %d mémorisé"
 "Recalled control group %d","Recalled control group %d","已召回编组 %d","已召回編組 %d","Groupe de contrôle %d sélectionné"
+"Control groups","Control groups","编组","編組","Groupes de contrôle"
+"Group %d (%d living)","Group %d (%d living)","编组 %d（%d 人存活）","編組 %d（%d 人存活）","Groupe %d (%d en vie)"
 "Move orders: %d of %d colonists","Move orders: %d of %d colonists","已向 %d/%d 名殖民者下达移动命令","已向 %d/%d 名殖民者下達移動命令","Ordres de déplacement : %d colons sur %d"
 "Deliver %d × %s","Deliver %d × %s","交付 %d × %s","交付 %d × %s","Livrer %d × %s"
 "Materials or blueprint changed. Open the menu again.","Materials or blueprint changed. Open the menu again.","物资或蓝图已变化，请重新打开菜单。","物資或藍圖已變化，請重新開啟選單。","Les matériaux ou le plan ont changé. Rouvrez le menu."
@@ -692,6 +694,8 @@ Rest here,Rest here,就地休息,就地休息,Se reposer ici
 Rest here with selected residents (%d),Rest here with selected residents (%d),让所选居民原地休息（%d 人）,讓所選居民原地休息（%d 人）,Faire reposer les colons sélectionnés ici (%d)
 Selection or rest needs changed. Open the menu again.,Selection or rest needs changed. Open the menu again.,所选居民或休息条件有变。请重新打开菜单。,所選居民或休息條件有變。請重新開啟選單。,La sélection ou le besoin de repos a changé. Rouvrez le menu.
 Prioritize timber,Prioritize timber,优先砍树,優先砍樹,Coupe prioritaire
+"Mark tree for priority (automatic chopping)","Mark tree for priority (automatic chopping)","标为自动砍伐优先","標為自動砍伐優先","Prioriser cet arbre pour la coupe automatique"
+"Assign %s to chop this tree","Assign %s to chop this tree","指派 %s 砍这棵树","指派 %s 砍這棵樹","Demander à %s d'abattre cet arbre"
 Clear timber priority,Clear timber priority,清除砍树优先标记,清除砍樹優先標記,Effacer la priorité de coupe
 Drag to clear timber priorities,Drag to clear timber priorities,拖框清除砍树优先标记,拖框清除砍樹優先標記,Glissez pour effacer les priorités de coupe
 Drag over mature trees to prioritize timber,Drag over mature trees to prioritize timber,拖框指定优先砍伐的成熟树,拖框指定優先砍伐的成熟樹,Encadrez les arbres mûrs à couper en priorité
@@ -747,9 +751,18 @@ Cancel blueprint (no delivered materials),Cancel blueprint (no delivered materia
 Cancel blueprint (return delivered materials),Cancel blueprint (return delivered materials),取消蓝图（退回已交料）,取消藍圖（退回已交料）,Annuler le plan (restituer les matériaux livrés)
 Cancel blueprint (return %d × %s),Cancel blueprint (return %d × %s),取消蓝图（退回 %d × %s）,取消藍圖（退回 %d × %s）,Annuler le plan (restituer %d × %s)
 Stop this resident and hold here,Stop this resident and hold here,让此居民就地坚守,讓此居民就地堅守,Arrêter ce colon et tenir ici
+"Stop this resident's movement","Stop this resident's movement","停止此居民移动","停止此居民移動","Arrêter le déplacement de ce colon"
 Eat one raw berry from the ground,Eat one raw berry from the ground,直接吃一颗地上的生浆果,直接吃一顆地上的生漿果,Manger une baie crue au sol
 This cooked meal is reserved for an eating order,This cooked meal is reserved for an eating order,这份熟食已被用餐指令预约,這份熟食已被用餐指令保留,Ce repas est réservé pour être consommé
 Fetch %d logs from the ground for this blueprint,Fetch %d logs from the ground for this blueprint,从地面取 %d 根原木送到此蓝图,從地面取 %d 根原木送到此藍圖,Prendre %d bûches au sol pour ce plan
 These logs already have a named construction delivery,These logs already have a named construction delivery,这堆原木已有指定的施工配送,這堆原木已有指定的施工配送,Ces bûches sont réservées à une livraison désignée
 Assign next existing iron ingot to %s,Assign next existing iron ingot to %s,让 %s 熔炼现有订单的下一锭铁,讓 %s 熔煉現有訂單的下一錠鐵,Confier le prochain lingot de fer à %s
 Iron ingot order or available ore changed. Open the menu again.,Iron ingot order or available ore changed. Open the menu again.,铁锭订单或可用矿石已变化，请重新打开菜单。,鐵錠訂單或可用礦石已變更，請重新開啟選單。,La commande de fer ou le minerai disponible a changé. Rouvrez le menu.
+Carried ore or mineral depot changed. Open the menu again.,Carried ore or mineral depot changed. Open the menu again.,随身矿物或矿仓已变化，请重新打开菜单。,隨身礦物或礦倉已變更，請重新開啟選單。,Le minerai porté ou le dépôt a changé. Rouvrez le menu.
+Bed or selection changed. Open the menu again.,Bed or selection changed. Open the menu again.,床位或所选居民已变更，请重新打开菜单。,床位或所選居民已變更，請重新打開選單。,Le lit ou la sélection a changé. Rouvrez le menu.
+Preferred bed assigned to %s,Preferred bed assigned to %s,已将此床设为 %s 的常用床,已將此床設為 %s 的常用床,Lit préféré attribué à %s
+Preferred bed cleared.,Preferred bed cleared.,已解除常用床位。,已解除常用床位。,Préférence de lit effacée.
+Assign as preferred bed for %s,Assign as preferred bed for %s,指定为 %s 的常用床,指定為 %s 的常用床,Choisir comme lit préféré de %s
+Clear this preferred bed,Clear this preferred bed,解除常用床位,解除常用床位,Effacer la préférence de ce lit
+Preferred bed: %s,Preferred bed: %s,常用床位：%s,常用床位：%s,Lit préféré de %s
+Preferred bed: unassigned,Preferred bed: unassigned,常用床位：未指定,常用床位：未指定,Aucune préférence de lit
