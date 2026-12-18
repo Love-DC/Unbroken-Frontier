@@ -171,9 +171,11 @@ func run() -> void:
 	await key(KEY_ESCAPE)
 	await click(ap.get_center())
 	await click(_screen(next), MOUSE_BUTTON_RIGHT, true)
+	await click(bp.get_center(), MOUSE_BUTTON_RIGHT)
+	var unselected_has_no_stop := not bool(hud.call("context_menu_open"))
 	await click(bp.get_center(), MOUSE_BUTTON_LEFT, true)
 	var queue: Dictionary = game.get("_walk_waypoints")
-	check(group_stop and queue.has(id_a) and (queue[id_a] as Array).size() == 1)
+	check(group_stop and unselected_has_no_stop and queue.has(id_a) and (queue[id_a] as Array).size() == 1)
 	var other_serial := int(b.get("move_order_serial"))
 	var other_goal: Vector2i = b.get("path_goal_tile")
 	var source: Vector2 = a.global_position
