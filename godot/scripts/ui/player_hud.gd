@@ -13,6 +13,7 @@ extends CanvasLayer
 ## without parsing drawn pixels.
 
 const Text = preload("res://scripts/ui/player_text.gd")
+const FoodConfig = preload("res://scripts/world/food_config.gd")
 const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
 const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 const MapCanvas = preload("res://scripts/ui/world_map_canvas.gd")
@@ -1638,6 +1639,9 @@ func _colonist_text() -> String:
 	if not cargo.is_empty() and int(cargo.get("count", 0)) > 0:
 		lines.append(tr("Carrying %d %s") % [int(cargo.get("count", 0)),
 			Text.item_name(str(cargo.get("item_type_id", "")))])
+		if str(cargo.get("item_type_id", "")) == FoodConfig.FOOD_ITEM_ID \
+				and (_controller.call("selected_colonist_ids") as Array).size() == 1:
+			lines.append(tr("Planting: right-click suitable ground (1 berry)"))
 	var job_parts: Array = []
 	if int(row.get("mining", 0)) > 0:
 		job_parts.append(tr("mining %d") % int(row["mining"]))
