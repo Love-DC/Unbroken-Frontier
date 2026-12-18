@@ -129,13 +129,10 @@ func install_public_bamboo() -> bool:
 	if text.is_empty() or DirAccess.make_dir_recursive_absolute("user://mods") != OK:
 		return false
 	var manifest := FileAccess.open("user://mods/delta.bamboo.json", FileAccess.WRITE)
-	var profile := FileAccess.open("user://profile.json", FileAccess.WRITE)
-	if manifest == null or profile == null:
+	if manifest == null:
 		return false
 	manifest.store_string(text)
-	profile.store_string(JSON.stringify({"delta.bamboo": true}))
 	manifest.close()
-	profile.close()
 	return true
 
 
@@ -167,6 +164,23 @@ func run() -> void:
 		finish()
 		return
 	await frames(30)
+	# A manifest installs disabled; the player-facing manager must actually apply it.
+	if not await click_node("ModsButton", current_scene):
+		finish()
+		return
+	await frames(8)
+	var module := current_scene.find_child("Mod_delta--bamboo", true, false) as CheckBox
+	if module == null or module.disabled:
+		finish()
+		return
+	if not module.button_pressed:
+		if not await click_node("Mod_delta--bamboo", current_scene) or not module.button_pressed:
+			finish()
+			return
+	if not await click_node("Apply", current_scene):
+		finish()
+		return
+	await frames(8)
 	if not await click_node("ColoniesButton", current_scene):
 		finish()
 		return
