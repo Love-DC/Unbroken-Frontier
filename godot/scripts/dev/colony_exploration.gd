@@ -114,6 +114,7 @@ var _world_selection_pending := false
 var _world_selection_generation := 0
 var _world_selection_start := Vector2.ZERO
 var _world_selection_additive := false
+var _world_selection_double_click := false
 var _world_selection_crossed_threshold := false
 var _world_selection_box: Panel = null
 var _inspect_target: Dictionary = {}
@@ -5150,7 +5151,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# equivalent to real ones.
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if not _camera_dragging and (architect == null or not bool(architect.call("active"))):
-				_begin_world_selection_gesture(mb.position, mb.shift_pressed)
+				_begin_world_selection_gesture(mb.position, mb.shift_pressed,
+					mb.double_click and not (mb.ctrl_pressed or mb.alt_pressed or mb.meta_pressed))
 			else:
 				inspect_at_screen(mb.position)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -7714,11 +7716,12 @@ func _make_world_selection_box() -> void:
 	get_window().mouse_exited.connect(_cancel_world_selection_gesture)
 
 
-func _begin_world_selection_gesture(pos: Vector2, additive: bool) -> void:
+func _begin_world_selection_gesture(pos: Vector2, additive: bool, double_click: bool = false) -> void:
 	_world_selection_generation += 1
 	_world_selection_pending = true
 	_world_selection_start = pos
 	_world_selection_additive = additive
+	_world_selection_double_click = double_click and not additive
 	_world_selection_crossed_threshold = false
 	_world_selection_box.hide()
 
@@ -7759,11 +7762,14 @@ func _world_pointer_blocks_selection(pos: Vector2) -> bool:
 
 func _finish_world_selection_gesture(pos: Vector2) -> void:
 	var was_dragging := _world_selection_crossed_threshold
+	var was_double_click := _world_selection_double_click
 	_cancel_world_selection_gesture()
 	if _world_selection_start.distance_squared_to(pos) < WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
 		if was_dragging: # A drag back to its starting point is not a click.
 			return
 		if not _world_selection_additive:
+			if was_double_click and _select_visible_residents_from_double_click(pos):
+				return
 			inspect_at_screen(pos)
 			return
 		var hit := world_hit_at_screen(pos)
@@ -7797,6 +7803,29 @@ func _finish_world_selection_gesture(pos: Vector2) -> void:
 	if not next.is_empty():
 		_record_player_action("select")
 	show_toast(tr("%d selected") % next.size())
+
+
+func _select_visible_residents_from_double_click(pos: Vector2) -> bool:
+	var hit := world_hit_at_screen(pos)
+	var index := int(hit.get("index", -1))
+	if hit.get("kind") != "colonist" or index < 0 or index >= _colonists.size() \
+			or not _can_world_select(_colonists[index]):
+		return false
+	var primary := str(_colonists[index].get("stable_id"))
+	var viewport_rect := get_viewport().get_visible_rect()
+	var canvas := get_viewport().get_canvas_transform()
+	var next: Array[String] = []
+	for actor: Node2D in _colonists:
+		if _can_world_select(actor) and viewport_rect.has_point(canvas * actor.global_position) \
+				and tile_state(actor.call("world_tile")) == ExplorationScript.VISIBLE:
+			next.append(str(actor.get("stable_id")))
+	if not next.has(primary):
+		return false
+	_set_world_selection(next, primary)
+	_apply_world_inspection(hit, false)
+	_record_player_action("select")
+	show_toast(tr("%d selected") % next.size())
+	return true
 
 
 func get_fog_stats() -> Dictionary:
