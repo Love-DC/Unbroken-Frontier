@@ -6164,6 +6164,39 @@ func _execute_prioritize_build() -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
+## Radius-three ripe designation is a bounded convenience, not a new job type.
+## _forage_info defaults to wild berries and rejects unseen or corrupted cells.
+func _nearby_ripe_berry_marks(anchor: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	if _load_failed or work_settings == null or not bool(_forage_info(anchor).get("mature", false)):
+		return cells
+	const RADIUS := 3
+	for y in range(-RADIUS, RADIUS + 1):
+		for x in range(-RADIUS, RADIUS + 1):
+			var offset := Vector2i(x, y)
+			if offset.length_squared() > RADIUS * RADIUS:
+				continue
+			var tile := anchor + offset
+			if not work_settings.berry_marks.has(tile) and bool(_forage_info(tile).get("mature", false)):
+				cells.append(tile)
+	return cells
+
+
+func _execute_mark_nearby_ripe_berries() -> Dictionary:
+	var offered: Array = _context_target.get("offered_nearby_ripe_berries", [])
+	var anchor: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+	_context_target = {}
+	var live := _nearby_ripe_berry_marks(anchor)
+	if live.size() < 2 or live != offered:
+		return {"ok": false, "error": tr("Nearby harvest changed. Open the menu again.")}
+	for tile: Vector2i in live:
+		work_settings.berry_marks[tile] = true
+	work_settings.modified = true
+	_berry_overlay.queue_redraw()
+	show_toast(tr("Marked %d nearby ripe berry bushes") % live.size())
+	return {"ok": true, "error": ""}
+
+
 ## Pure query: builds action descriptors without claiming a target, moving a
 ## colonist, changing a reservation or touching ChunkData/ColonyState.
 func context_actions_for_target(target: Dictionary) -> Dictionary:
@@ -6183,6 +6216,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 
 	var actor_id: String = selected_colonist_id()
 	if kind == "colonist":
+		var stop_order := _selected_tactical_stop_offer(str(target.get("id", "")))
+		if not stop_order.is_empty():
+			actions.append({"id": "stop_selected_tactical_move", "label": "Stop selected tactical movement and hold here", "orders": stop_order})
 		var cancel_chop := _cancel_chop_offer(str(target.get("id", "")))
 		if not cancel_chop.is_empty():
 			actions.append({"id": "cancel_chop", "label": "Cancel this chop order", "order": cancel_chop})
@@ -6385,6 +6421,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile})
 		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 	if kind == "plant":
+		var nearby := _nearby_ripe_berry_marks(tile)
+		if nearby.size() >= 2:
+			actions.append({"id": "mark_nearby_ripe_berries",
+				"label": tr("Mark %d nearby ripe berry bushes") % nearby.size(), "tiles": nearby})
+	if kind == "plant":
 		# A ground plant is a legitimate scouting waypoint even when harvestable.
 		if actor_id != "" and colony != null and bool(colony.call("is_alive", actor_id)) and is_tile_walkable(tile):
 			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
@@ -6425,8 +6466,12 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_selected_meal"] = action.duplicate()
 		elif str(action.get("id", "")) == "cancel_personal_meal":
 			_context_target["offered_cancel_personal_meal"] = action.get("order", {})
+		elif str(action.get("id", "")) == "mark_nearby_ripe_berries":
+			_context_target["offered_nearby_ripe_berries"] = (action.get("tiles", []) as Array).duplicate()
 		elif str(action.get("id", "")) == "priority_berry_harvest":
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "stop_selected_tactical_move":
+			_context_target["offered_selected_tactical_stop"] = action.get("orders", {})
 		elif str(action.get("id", "")) == "cancel_chop":
 			_context_target["offered_cancel_chop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
@@ -6520,6 +6565,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_tree_chop()
 	if action_id == "cancel_chop":
 		return _execute_cancel_chop()
+	if action_id == "mark_nearby_ripe_berries":
+		return _execute_mark_nearby_ripe_berries()
+	if action_id == "stop_selected_tactical_move":
+		var clicked := str(_context_target.get("id", ""))
+		var offered: Dictionary = _context_target.get("offered_selected_tactical_stop", {})
+		_context_target = {}
+		return _stop_selected_tactical_move(clicked, offered)
 	if action_id == "priority_berry_harvest":
 		return _execute_priority_berry_harvest()
 	if action_id == "selected_meal":
@@ -6894,6 +6946,39 @@ func prepare_combat_position(mode: String) -> bool:
 
 func cancel_combat_position() -> void:
 	_combat_pending = ""
+
+
+func _selected_tactical_stop_offer(clicked_id: String) -> Dictionary:
+	var selected := selected_colonist_ids()
+	var clicked := _colonist_by_id(clicked_id)
+	if colony == null or not selected.has(clicked_id) or not _can_world_select(clicked) \
+			or tile_state(clicked.call("world_tile")) != ExplorationScript.VISIBLE:
+		return {}
+	var moving: Dictionary = {}
+	for id in selected:
+		var worker := _colonist_by_id(id)
+		var order: Dictionary = _combat_orders.get(id, {})
+		if _can_world_select(worker) and not bool(worker.get("incapacitated")) \
+				and bool(worker.get("has_move_target")) and not bool(worker.get("has_work_target")) \
+				and str(order.get("mode", "")) in ["rally", "hold", "retreat"] \
+				and worker.get("path_goal_tile") == order.get("anchor"):
+			moving[id] = order.duplicate()
+	return moving
+
+
+func _stop_selected_tactical_move(clicked_id: String, offered: Dictionary) -> Dictionary:
+	if offered.is_empty() or offered != _selected_tactical_stop_offer(clicked_id):
+		var error := tr("Tactical movement changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	for id: String in offered:
+		var actor := _colonist_by_id(id)
+		var here: Vector2i = actor.call("world_tile")
+		actor.call("stop")
+		# Existing transient tactical Hold; no saved job or cargo changes.
+		_combat_orders[id] = {"mode": "hold", "anchor": here}
+	show_toast(tr("Selected residents now hold position: %d") % offered.size())
+	return {"ok": true, "error": ""}
 
 
 func release_combat_orders() -> void:
