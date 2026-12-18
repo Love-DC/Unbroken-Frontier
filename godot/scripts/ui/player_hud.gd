@@ -438,6 +438,13 @@ func _build_management_controls() -> void:
 	_control_groups_menu = MenuButton.new()
 	_control_groups_menu.name = "ControlGroupsMenu"
 	_control_groups_menu.theme = UI_THEME
+	# The full-size theme adds 12px padding on each side of a button.
+	# This auxiliary row uses compact vertical padding without changing it globally.
+	for style_name: StringName in [&"normal", &"hover", &"pressed", &"disabled", &"focus"]:
+		var compact := _control_groups_menu.get_theme_stylebox(style_name).duplicate() as StyleBox
+		compact.set_content_margin(SIDE_TOP, 3.0)
+		compact.set_content_margin(SIDE_BOTTOM, 3.0)
+		_control_groups_menu.add_theme_stylebox_override(style_name, compact)
 	_control_groups_menu.get_popup().theme = UI_THEME
 	_control_groups_menu.add_theme_font_size_override("font_size", 14)
 	_control_groups_menu.custom_minimum_size.y = 22
