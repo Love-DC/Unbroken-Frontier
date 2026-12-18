@@ -6170,9 +6170,9 @@ func _carried_meal_offer(id: String) -> Dictionary:
 	var actor := _colonist_by_id(id)
 	if not is_instance_valid(actor) or not bool(colony.call("is_alive", id)) \
 			or bool(actor.get("incapacitated")) or _combat_orders.has(id) \
-			or _auto_assignments.has(id) or _manual_claims.has(id) \
-			or bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")) \
-			or float(colony.call("food_value", id)) >= FoodConfigScript.MAX_FOOD:
+			or _manual_claims.has(id) or float(colony.call("food_value", id)) >= FoodConfigScript.MAX_FOOD:
+		return {}
+	if _carried_meal_worker_mode(actor, id) == "":
 		return {}
 	var here: Vector2i = actor.call("world_tile")
 	if tile_state(here) != ExplorationScript.VISIBLE:
@@ -6182,7 +6182,25 @@ func _carried_meal_offer(id: String) -> Dictionary:
 	if str(cargo.get("item_type_id", "")) != FoodConfigScript.MEAL_ITEM_ID \
 			or int(cargo.get("count", 0)) < 1 or serial.is_empty():
 		return {}
-	return {"actor_id": id, "cargo_id": serial, "tile": here}
+	return {"actor_id": id, "cargo_id": serial, "tile": here,
+		"interrupted_key": _auto_key_of(actor)}
+
+
+func _carried_meal_worker_mode(actor: Object, id: String) -> String:
+	var assignment: Dictionary = _auto_assignments.get(id, {})
+	var work := str(actor.get("work_kind"))
+	if work in ["eat", "emergency_forage", "attack"] or bool(assignment.get("selected_meal", false)):
+		return ""
+	if not bool(actor.get("has_move_target")) and not bool(actor.get("has_work_target")) and assignment.is_empty():
+		return "idle"
+	# Only live ordinary automatic work can yield. A player move, tactical
+	# path, manual job, stale assignment, or another direct meal keeps control.
+	var key := str(assignment.get("key", ""))
+	if work.is_empty() or not bool(actor.get("has_work_target")) or str(actor.get("work_source")) != "auto" \
+			or str(assignment.get("job", "")) not in WorkSettings.KNOWN_JOBS \
+			or key.is_empty() or scheduler.call("owner_of", key) != id:
+		return ""
+	return "ordinary_auto"
 
 
 func _execute_carried_meal() -> Dictionary:
@@ -6191,12 +6209,21 @@ func _execute_carried_meal() -> Dictionary:
 	var id := str(offered.get("actor_id", ""))
 	var live := _carried_meal_offer(id)
 	var unavailable := {"ok": false, "error": tr("Carried meal is no longer available")}
-	if live.is_empty() or live != offered:
+	if live.is_empty() or live.get("cargo_id") != offered.get("cargo_id") \
+			or live.get("interrupted_key") != offered.get("interrupted_key"):
 		return unavailable
 	var actor := _colonist_by_id(id)
 	var here: Vector2i = live.tile
 	var plan := _plan_direct(here, here, FoodConfigScript.FOOD_PATH_BUDGET)
-	if not _assign_food(actor, id, {"key": "eat:carried:" + id, "tile": here,
+	var eat_key := "eat:carried:" + id
+	var owner := str(scheduler.call("owner_of", eat_key))
+	if not bool(plan.get("ok", false)) or (plan.get("path", []) as Array).is_empty() \
+			or (not owner.is_empty() and owner != id):
+		return unavailable
+	if _carried_meal_worker_mode(actor, id) == "ordinary_auto":
+		_detach_auto(actor, "ordered to eat a carried meal")
+		actor.call("stop")
+	if not _assign_food(actor, id, {"key": eat_key, "tile": here,
 			"plan": plan, "food_item": FoodConfigScript.MEAL_ITEM_ID, "carried": true,
 			"offered_cargo_id": live.cargo_id}):
 		return unavailable

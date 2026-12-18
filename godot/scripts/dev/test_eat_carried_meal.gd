@@ -121,6 +121,24 @@ func held_meal_count(colony: Object, id: String) -> int:
 	return int(cargo.get("count", 0)) if str(cargo.get("item_type_id", "")) == Food.MEAL_ITEM_ID else 0
 
 
+# Controlled test setup: issue existing automatic civilian work on a real tree.
+func stage_auto_chop(actor: Node2D, id: String) -> String:
+	game.call("_detach_auto", actor, "controlled initial fixture")
+	actor.call("stop")
+	var fog: Object = game.get("fog")
+	for tile_key in fog.state.visible_keys():
+		var tile: Vector2i = World.tile_from_key(tile_key)
+		var offer: Dictionary = game.call("_tree_chop_offer", tile)
+		if offer.has("error") or offer.is_empty():
+			continue
+		var claim: String = str(offer.key)
+		var sample := {"key": claim, "job": "chopping", "work_kind": "chop",
+			"tile": tile, "plan": offer.plan}
+		if bool(game.call("_assign_work", actor, id, sample)):
+			return claim
+	return ""
+
+
 func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -162,13 +180,16 @@ func run() -> void:
 	if not ck(bool(added.get("ok", false)) and await choose_actor(actor, id), "controlled cargo on the pointer-selected resident only"):
 		finish()
 		return
+	var old_claim: String = stage_auto_chop(actor, id)
+	var scheduler: Object = game.get("scheduler")
 	var at: Vector2 = root.get_canvas_transform() * actor.global_position
 	var full_hit: Dictionary = game.call("world_hit_at_screen", at)
 	var full_payload: Dictionary = game.call("context_actions_for_target", full_hit)
 	if not ck(full_hit.get("kind") == "colonist" and full_hit.get("id") == id
 		and row_index(full_payload.get("actions", []), "eat_carried_meal") < 0
+		and not old_claim.is_empty() and str(scheduler.call("owner_of", old_claim)) == id
 		and held_meal_count(colony, id) == 1,
-		"exact full resident has no carried meal offer"):
+		"full resident has no meal offer and keeps its controlled automatic chop"):
 		finish()
 		return
 	game.call("debug_set_food", id, 75.0)
@@ -192,8 +213,10 @@ func run() -> void:
 	if not ck(not str(target.get("offered_cargo_id", "")).is_empty()
 		and (game.call("food_state", other) as Dictionary).get("target", {}).is_empty()
 		and held_meal_count(colony, id) == 1
+		and str(scheduler.call("owner_of", old_claim)).is_empty()
+		and str(scheduler.call("owner_of", "eat:carried:" + id)) == id
 		and is_equal_approx(float(colony.call("food_value", id)), 75.0),
-		"click commits the chosen resident's eating job, not instant consumption"):
+		"click releases automatic chop and commits chosen resident eating without instant consumption"):
 		finish()
 		return
 	game.call("set_simulation_paused", false)
