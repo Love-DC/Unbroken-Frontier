@@ -391,8 +391,8 @@ func _run_input_map_checks() -> void:
 	var remapped_architect_help: Array = PlayerTextScript.help_lines()
 	var remapped_architect_label: String = PlayerTextScript._shortcut("open_architect", "B")
 	_check("inputmap_help_shows_remapped_build_key",
-		remapped_architect_label == "K" and str(remapped_architect_help[2]).begins_with("K"),
-		"label=%s line=%s" % [remapped_architect_label, str(remapped_architect_help[2])])
+		remapped_architect_label == "K" and remapped_architect_help.any(func(line: String) -> bool: return line.begins_with("K: Architect menu")),
+		"label=%s line=%s" % [remapped_architect_label, str(remapped_architect_help)])
 	_check("inputmap_guide_shows_remapped_build_key",
 		remapped_architect_label == "K" and PlayerTextScript.guide_detail(4).contains("K"),
 		"label=%s guide=%s" % [remapped_architect_label, PlayerTextScript.guide_detail(4)])
@@ -401,8 +401,8 @@ func _run_input_map_checks() -> void:
 	var translated_unbound: String = PlayerTextScript._t("Unbound")
 	_check("inputmap_help_marks_empty_binding_unbound",
 		PlayerTextScript._shortcut("open_architect", "B") == translated_unbound
-			and str(unbound_architect_help[2]).begins_with(translated_unbound),
-		"expected=%s line=%s" % [translated_unbound, str(unbound_architect_help[2])])
+			and unbound_architect_help.any(func(line: String) -> bool: return line.begins_with(translated_unbound + ": Architect menu")),
+		"expected=%s line=%s" % [translated_unbound, str(unbound_architect_help)])
 	InputMap.action_add_event("open_architect", _input_test_key(KEY_K, false))
 	_controller.call("_unhandled_input", remapped_build)
 	var architect: Object = _controller.get("architect") as Object
@@ -996,16 +996,29 @@ func _run_hud_checks() -> void:
 	var rendered_help: String = str(_hud.call("help_text"))
 	var expected_context_help: String = PlayerTextScript._t(
 		"RMB: open context actions on objects; right click open ground to move")
+	var expected_selection_help: String = PlayerTextScript._t("Left click: select one or inspect; drag: select a group. Click a colonist without Shift to return to single selection.")
+	var expected_queue_help: String = PlayerTextScript._t("Shift + right click visible open ground: queue a move for one selected colonist.")
 	var expected_demolish_help: String = PlayerTextScript._t(
 		"%s: demolish the building under the cursor") % PlayerTextScript._shortcut(
 		"demolish_building", "X")
 	_check("hud_help_lists_controls",
 		rendered_help.contains(expected_context_help)
 		and rendered_help.contains(expected_demolish_help)
+	and rendered_help.contains(expected_selection_help)
+	and rendered_help.contains(expected_queue_help)
 		and bool(PlayerTextScript.is_player_facing(rendered_help)),
 		"expected RMB=%s demolish=%s rendered=%s" % [
 			expected_context_help, expected_demolish_help, rendered_help])
 	await _shot("03_help_panel")
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	await _wait_frames(2)
+	var chinese_help: String = str(_hud.call("help_text"))
+	_check("hud_help_explains_selection_and_queue_in_zh",
+		chinese_help.contains("不按 Shift 单击一名殖民者，即可回到单选")
+		and chinese_help.contains("按住 Shift 右键点击可见空地，将移动加入队列"),
+		"Chinese help exposes returning to single selection and queueing")
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	await _wait_frames(2)
 	_hud.call("toggle_help")
 	await _wait_frames(4)
 	_check("hud_help_closes", not bool(_hud.call("help_visible")), "closed")
