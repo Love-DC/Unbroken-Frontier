@@ -1592,14 +1592,50 @@ func _mark_chosen_bed_trip(actor: Object) -> void:
 ## Rest now before exhaustion, without requiring a bed or overwriting any
 ## current order. Energy recovery and emergency hunger stay authoritative.
 func _can_rest_here(id: String) -> bool:
-	return colony != null and not id.is_empty() and selected_colonist_ids() == [id] \
-		and is_instance_valid(_selected) and selected_colonist_id() == id \
-		and bool(colony.call("is_alive", id)) and not bool(_selected.get("incapacitated")) \
+	return selected_colonist_ids() == [id] and selected_colonist_id() == id and _can_rest_actor_here(id)
+
+
+func _can_rest_actor_here(id: String) -> bool:
+	if colony == null or id.is_empty():
+		return false
+	var actor := _colonist_by_id(id)
+	return is_instance_valid(actor) \
+		and bool(colony.call("is_alive", id)) and not bool(actor.get("incapacitated")) \
 		and not _is_busy(id) and not _manual_claims.has(id) and not _auto_assignments.has(id) \
 		and not _walk_waypoints.has(id) and not _active_walk_waypoints.has(id) \
 		and not bool(colony.call("should_seek_food", id)) \
 		and not bool(colony.call("should_end_rest", id)) \
-		and not _visible_threat_near_rest(_selected.call("world_tile"))
+		and not _visible_threat_near_rest(actor.call("world_tile"))
+
+
+## Each eligible resident rests in place. No bed reservation or existing
+## work/combat order is changed; tired residents can still be fed normally.
+func _group_rest_offer(clicked: String) -> Dictionary:
+	var selection := selected_colonist_ids()
+	if selection.size() < 2 or not selection.has(clicked):
+		return {}
+	var ready: Array[String] = []
+	for id in selection:
+		if _can_rest_actor_here(id):
+			ready.append(id)
+	if ready.is_empty():
+		return {}
+	return {"selection": selection, "ready": ready}
+
+
+func _execute_group_rest() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_group_rest", {})
+	var clicked := str(_context_target.get("id", ""))
+	_context_target = {}
+	var live := _group_rest_offer(clicked)
+	if offered.is_empty() or live != offered:
+		var error := tr("Selection or rest needs changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	for id: String in live.ready:
+		_colonist_by_id(id).call("start_rest")
+		_note(id, "")
+	return {"ok": true, "error": ""}
 
 
 func _visible_threat_near_rest(here: Vector2i) -> bool:
@@ -6528,6 +6564,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var resident := str(target.get("id", ""))
 		if _can_rest_here(resident):
 			actions.append({"id": "rest_here", "label": tr("Rest here"), "actor_id": resident})
+		var group_rest := _group_rest_offer(resident)
+		if not group_rest.is_empty():
+			actions.append({"id": "group_rest_here", "label": tr("Rest here with selected residents (%d)") % group_rest.ready.size(),
+				"order": group_rest})
 		var stop_order := _selected_tactical_stop_offer(str(target.get("id", "")))
 		if not stop_order.is_empty():
 			actions.append({"id": "stop_selected_tactical_move", "label": "Stop selected tactical movement and hold here", "orders": stop_order})
@@ -6890,6 +6930,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_selected_tactical_stop"] = action.get("orders", {})
 		elif str(action.get("id", "")) == "rest_here":
 			_context_target["offered_rest_here"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "group_rest_here":
+			_context_target["offered_group_rest"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_chosen_bed":
 			_context_target["offered_cancel_chosen_bed"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_chop":
@@ -7023,6 +7065,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		_selected.call("start_rest")
 		_note(actor_id, "")
 		return {"ok": true, "error": ""}
+	if action_id == "group_rest_here":
+		return _execute_group_rest()
 	if action_id == "cancel_chosen_bed":
 		return _execute_cancel_chosen_bed()
 	if action_id == "cancel_chop":

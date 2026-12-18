@@ -663,6 +663,8 @@ Cancel this research order,Cancel this research order,取消此研究命令,取�
 Research order changed. Open the menu again.,Research order changed. Open the menu again.,研究命令已变更，请重新打开菜单。,研究命令已變更，請重新打開選單。,L’ordre de recherche a changé. Rouvrez le menu.
 Research order canceled. Progress kept.,Research order canceled. Progress kept.,已取消研究命令，保留已有进度。,已取消研究命令，保留已有進度。,Ordre de recherche annulé. La progression est conservée.
 Rest here,Rest here,就地休息,就地休息,Se reposer ici
+Rest here with selected residents (%d),Rest here with selected residents (%d),让所选居民原地休息（%d 人）,讓所選居民原地休息（%d 人）,Faire reposer les colons sélectionnés ici (%d)
+Selection or rest needs changed. Open the menu again.,Selection or rest needs changed. Open the menu again.,所选居民或休息条件有变。请重新打开菜单。,所選居民或休息條件有變。請重新開啟選單。,La sélection ou le besoin de repos a changé. Rouvrez le menu.
 Prioritize timber,Prioritize timber,优先砍树,優先砍樹,Coupe prioritaire
 Clear timber priority,Clear timber priority,清除砍树优先标记,清除砍樹優先標記,Effacer la priorité de coupe
 Drag to clear timber priorities,Drag to clear timber priorities,拖框清除砍树优先标记,拖框清除砍樹優先標記,Glissez pour effacer les priorités de coupe
