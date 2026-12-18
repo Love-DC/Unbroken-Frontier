@@ -711,3 +711,5 @@ Discard paused batch and partial work,Discard paused batch and partial work,取�
 No bed shelter bonus: finish the walls or doors around a small room,No bed shelter bonus: finish the walls or doors around a small room,没有床位遮蔽加成：用完工的墙或门围成小房间,沒有床位遮蔽加成：用完工的牆或門圍成小房間,Pas de bonus de lit : fermez une petite pièce avec des murs ou des portes
 No bed shelter bonus: uncovered room squares: %d,No bed shelter bonus: uncovered room squares: %d,没有床位遮蔽加成：还有 %d 个房间格未盖好屋顶,沒有床位遮蔽加成：還有 %d 個房間格未蓋好屋頂,Pas de bonus de lit : cases sans toit : %d
 This resident is outside a room with no completed door,This resident is outside a room with no completed door,这位居民在房间外面；房间没有已完工的门,這位居民在房間外面；房間沒有已完工的門,Cette personne est dehors et la pièce ne possède aucune porte terminée
+Automatic planting is paused; manual planting still works,Automatic planting is paused; manual planting still works,自动播种已暂停；仍可手动播种,自動播種已暫停；仍可手動播種,Les semis automatiques sont en pause ; les semis manuels restent possibles
+For manual planting this resident must carry a berry,For manual planting this resident must carry a berry,手动播种前这位居民必须随身携带一颗浆果,手動播種前這位居民必須隨身攜帶一顆漿果,Pour semer manuellement cette personne doit porter une baie
