@@ -30,7 +30,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await exercise()
 		var total := (_report["checks"] as Dictionary).size()
 		print("UF_WORLD_DRAG_SELECTION passed=%d total=%d" % [_passed_count(), total])
-		get_tree().quit(0 if _all_checks_ok() and total == 17 else 1)
+		get_tree().quit(0 if _all_checks_ok() and total == 18 else 1)
 
 	func ids() -> Array:
 		if _controller.has_method("selected_colonist_ids"):
@@ -38,13 +38,14 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		var primary: String = _controller.call("selected_colonist_id")
 		return [primary] if not primary.is_empty() else []
 
-	func button(point: Vector2, pressed: bool, shift: bool = false, mouse := MOUSE_BUTTON_LEFT) -> void:
+	func button(point: Vector2, pressed: bool, shift: bool = false, mouse := MOUSE_BUTTON_LEFT, twice := false) -> void:
 		var e := InputEventMouseButton.new()
 		e.position = point
 		e.global_position = point
 		e.button_index = mouse
 		e.pressed = pressed
 		e.shift_pressed = shift
+		e.double_click = twice
 		if pressed:
 			e.button_mask = MOUSE_BUTTON_MASK_LEFT if mouse == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT
 		get_viewport().push_input(e, true)
@@ -102,6 +103,15 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("Shift click adds with stable group order", ids() == [first, second])
 		await click(a, true)
 		_check("Shift click removes only the named actor", ids() == [second])
+		var before_double: Vector2 = _controller.call("camera_position")
+		button(b, true, false, MOUSE_BUTTON_LEFT, true)
+		button(b, false)
+		await _wait_frames(3)
+		_check("world double-click selects both living visible actors without moving the camera",
+			ids() == [first, second] and _controller.call("selected_colonist_id") == second
+			and _controller.call("camera_position") == before_double
+			and not _controller.get_node("Colonists").get_child(0).get("has_move_target")
+			and not _controller.get_node("Colonists").get_child(1).get("has_move_target"))
 		await click(a)
 		button(end, true)
 		motion(begin)

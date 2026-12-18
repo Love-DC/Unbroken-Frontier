@@ -67,6 +67,10 @@ func unbind_memory() -> void:
 
 
 func set_markers(camera_tile: Vector2i, colonists: Array[Vector2i]) -> void:
+	# Unchanged snapshots do not rebuild the draw list. The map's texture,
+	# zoom and pan keep their own redraw paths.
+	if _camera_tile == camera_tile and _markers == colonists:
+		return
 	_camera_tile = camera_tile
 	_markers = colonists.duplicate()
 	queue_redraw()

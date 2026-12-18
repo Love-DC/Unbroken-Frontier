@@ -27,7 +27,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 	func _dispatch() -> void:
 		await exercise()
 		print("STOVE323 result %d/%d" % [_passed_count(), (_report["checks"] as Dictionary).size()])
-		get_tree().quit(0 if _all_checks_ok() and (_report["checks"] as Dictionary).size() == 13 else 1)
+		get_tree().quit(0 if _all_checks_ok() and (_report["checks"] as Dictionary).size() == 14 else 1)
 	func click(pos: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
 		for held in [true, false]:
 			var ev := InputEventMouseButton.new()
@@ -108,6 +108,28 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("completed finite order restores the button", completed and button.is_visible_in_tree()
 			and not _controller.call("production_order_enabled", stove)
 			and colony.call("production_remaining", stove) == 0 and colony.call("production_progress", stove) == 0.0)
+		# Only stage the owned transient read model. Personal cooking execution
+		# was tested separately: this coverage is limited to the inspect panel.
+		var named := str((_controller.call("colonist_ids") as Array)[0])
+		var reservation := "produce:" + stove
+		var scheduler: Object = _controller.get("scheduler")
+		var transient: Dictionary = _controller.get("_auto_assignments")
+		var claimed := bool(scheduler.call("claim", reservation, named))
+		if claimed:
+			transient[named] = {"key": reservation, "selected_meal": true}
+		hud.call("refresh_now")
+		var active_text := str(hud.call("inspect_text"))
+		var active := claimed and not button.is_visible_in_tree() \
+			and active_text.contains(tr("%s has a personal cooking order here") % named) \
+			and not active_text.contains(tr("Right click to change the production order"))
+		if claimed:
+			transient.erase(named)
+			scheduler.call("release", reservation, named)
+		hud.call("refresh_now")
+		_check("personal cooking readout names resident and hides stale shortcut only while active",
+			active and button.is_visible_in_tree()
+			and not str(hud.call("inspect_text")).contains(tr("%s has a personal cooking order here") % named)
+			and not _controller.call("production_order_enabled", stove))
 		_controller.call("command_set_production", stove, true, 4)
 		hud.call("refresh_now")
 		_check("active four-meal order unchanged", not button.is_visible_in_tree()
