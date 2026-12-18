@@ -1288,6 +1288,11 @@ func _refresh_architect_choices() -> void:
 				tr("Clear timber priority") if erase else tr("Prioritize timber"), Vector2(0, 30))
 			button.pressed.connect(func(): _controller.call("begin_timber_order", erase))
 			_architect_choices.add_child(button)
+		for erase in [false, true]:
+			var button := _management_button("ClearSurfaceOrePriority" if erase else "MarkSurfaceOrePriority",
+				tr("Clear surface mining priority") if erase else tr("Prioritize surface mining"), Vector2(0, 30))
+			button.pressed.connect(func(): _controller.call("begin_surface_ore_order", erase))
+			_architect_choices.add_child(button)
 		var instructions := Label.new()
 		instructions.text = tr("Colonists with Hauling enabled bring logs and berries to marked ground.")
 		instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

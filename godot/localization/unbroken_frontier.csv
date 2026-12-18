@@ -666,3 +666,8 @@ Clear timber priority,Clear timber priority,清除砍树优先标记,清除砍�
 Drag to clear timber priorities,Drag to clear timber priorities,拖框清除砍树优先标记,拖框清除砍樹優先標記,Glissez pour effacer les priorités de coupe
 Drag over mature trees to prioritize timber,Drag over mature trees to prioritize timber,拖框指定优先砍伐的成熟树,拖框指定優先砍伐的成熟樹,Encadrez les arbres mûrs à couper en priorité
 Timber marks changed: %d,Timber marks changed: %d,砍树优先标记变更：%d,砍樹優先標記變更：%d,Priorités de coupe modifiées : %d
+Prioritize surface mining,Prioritize surface mining,优先开采地表矿,優先開採地表礦,Extraction de surface prioritaire
+Clear surface mining priority,Clear surface mining priority,清除地表开采优先标记,清除地表開採優先標記,Effacer la priorité d’extraction de surface
+Drag to clear surface mining priorities,Drag to clear surface mining priorities,拖框清除地表开采优先标记,拖框清除地表開採優先標記,Glissez pour effacer les priorités d’extraction
+Drag over visible surface ore to prioritize mining,Drag over visible surface ore to prioritize mining,拖框指定优先开采的可见地表矿,拖框指定優先開採的可見地表礦,Encadrez les minerais de surface visibles à extraire
+Surface ore marks changed: %d,Surface ore marks changed: %d,地表矿优先标记变更：%d,地表礦優先標記變更：%d,Priorités de minerais de surface modifiées : %d

@@ -816,9 +816,11 @@ func _process(delta: float) -> void:
 	_sync_simulation_pins()
 	if fog != null:
 		var changed_visibility: Array = fog.call("refresh_visible")
-		if work_settings != null and (not work_settings.stockpile_tiles.is_empty() or not work_settings.timber_marks.is_empty()):
+		if work_settings != null and (not work_settings.stockpile_tiles.is_empty() \
+				or not work_settings.timber_marks.is_empty() or not work_settings.surface_ore_marks.is_empty()):
 			for changed_tile in changed_visibility:
-				if work_settings.stockpile_tiles.has(changed_tile) or work_settings.timber_marks.has(changed_tile):
+				if work_settings.stockpile_tiles.has(changed_tile) or work_settings.timber_marks.has(changed_tile) \
+						or work_settings.surface_ore_marks.has(changed_tile):
 					_berry_overlay.queue_redraw()
 					break
 	_frontier_view.queue_redraw()
@@ -1877,6 +1879,38 @@ func mark_timber_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 	return changed
 
 
+func begin_surface_ore_order(erase: bool) -> void:
+	if architect != null:
+		architect.call("close")
+	_berry_overlay.begin(erase, false, false, false, true)
+
+
+## Paint only currently visible and genuinely nondepleted surface ore.
+## Clearing the preference never cancels a reserved miner.
+func mark_surface_ore_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
+	if _load_failed or work_settings == null or fog == null:
+		return 0
+	var rect := Rect2i(a.min(b), (a - b).abs() + Vector2i.ONE)
+	var marks: Dictionary = work_settings.surface_ore_marks
+	var changed := 0
+	if erase:
+		for tile: Vector2i in marks.keys():
+			if rect.has_point(tile):
+				marks.erase(tile)
+				changed += 1
+	else:
+		for key in fog.state.visible_keys():
+			var tile := ExplorationScript.tile_from_key(key)
+			if not rect.has_point(tile) or marks.has(tile) or _outside_world(tile) or not is_mineable_ore(tile):
+				continue
+			marks[tile] = true
+			changed += 1
+	if changed > 0:
+		work_settings.modified = true
+		_berry_overlay.queue_redraw()
+	return changed
+
+
 func _on_stockpile_building_changed(_id: String, _origin: Vector2i) -> void:
 	if is_instance_valid(_berry_overlay) and work_settings != null and not work_settings.stockpile_tiles.is_empty():
 		_berry_overlay.queue_redraw()
@@ -2891,7 +2925,7 @@ func _dispatch_pass() -> void:
 			_note(str(id), "all jobs off")
 			continue
 		var ranked: Array = scheduler.call("rank_candidates", candidates, priorities)
-		ranked = _prefer_marked_timber(ranked)
+		ranked = _prefer_marked_surface_ore(_prefer_marked_timber(ranked))
 		if ranked.is_empty():
 			_note(str(id), str(scheduler.REASON_NO_TARGET))
 			continue
@@ -3005,7 +3039,7 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 			_note(colonist_id, "unreachable: " + last_failure)
 		return []
 	var ordered: Array = scheduler.call("sort_by_path_cost", measured)
-	return _production_continuation_order(_prefer_marked_timber(ordered), colonist_id)
+	return _production_continuation_order(_prefer_marked_surface_ore(_prefer_marked_timber(ordered)), colonist_id)
 
 
 ## Keep every other job in its original slot. Only rearrange chopping entries
@@ -3023,6 +3057,32 @@ func _prefer_marked_timber(rows: Array) -> Array:
 			continue
 		slots.append(index)
 		if bool(row.get("timber_priority", false)):
+			preferred.append(row)
+		else:
+			ordinary.append(row)
+	if preferred.is_empty() or ordinary.is_empty():
+		return rows
+	preferred.append_array(ordinary)
+	var result := rows.duplicate()
+	for i in slots.size():
+		result[slots[i]] = preferred[i]
+	return result
+
+
+## Surface ore marks only replace the order of mining rows in their existing
+## slots. Actual measured route costs still decide among equally marked ores.
+func _prefer_marked_surface_ore(rows: Array) -> Array:
+	if work_settings == null or work_settings.surface_ore_marks.is_empty():
+		return rows
+	var slots: Array[int] = []
+	var preferred: Array = []
+	var ordinary: Array = []
+	for index in rows.size():
+		var row: Dictionary = rows[index]
+		if not str(row.get("key", "")).begins_with("mine:"):
+			continue
+		slots.append(index)
+		if bool(row.get("surface_ore_priority", false)):
 			preferred.append(row)
 		else:
 			ordinary.append(row)
@@ -4238,12 +4298,42 @@ func _mining_candidates() -> Array:
 	var out: Array = []
 	if fog == null:
 		return out
+	var marked: Dictionary = {}
+	if work_settings != null and not work_settings.surface_ore_marks.is_empty():
+		# A mark can promote a live visible ore even when the usual remembered
+		# candidate window would otherwise miss it. Hidden tiles get no boost.
+		var preferred: Array[Dictionary] = []
+		for cell in fog.state.visible_keys():
+			var tile := ExplorationScript.tile_from_key(cell)
+			if not work_settings.surface_ore_marks.has(tile):
+				continue
+			var info := surface_ore_info(tile)
+			var remaining := int(info.get("remaining", 0))
+			if int(info.get("ore_id", 0)) <= 0 or remaining <= 0:
+				continue
+			var key := "mine:%d,%d" % [tile.x, tile.y]
+			if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES or not str(scheduler.call("owner_of", key)).is_empty():
+				continue
+			preferred.append({"key": key, "job": WorkSettings.JOB_MINING, "tile": tile,
+				"remembered_remaining": remaining, "surface_ore_priority": true,
+				"distance": _nearest_colonist_distance(tile)})
+		preferred.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return a.key < b.key if a.distance == b.distance else a.distance < b.distance)
+		for index in mini(preferred.size(), MAX_ORE_CANDIDATES):
+			var row := preferred[index]
+			marked[row.tile] = true
+			row.erase("distance")
+			out.append(row)
+		if out.size() >= MAX_ORE_CANDIDATES:
+			return out
 	var tiles: Array = fog.state.call("remembered_ore_tiles")
-	var scanned: int = 0
+	var scanned: int = out.size()
 	for tile_v in tiles:
 		if scanned >= MAX_ORE_CANDIDATES:
 			break
 		var tile: Vector2i = tile_v as Vector2i
+		if marked.has(tile):
+			continue
 		var memory: Dictionary = fog.state.call("get_remembered_ore", tile)
 		if int(memory.get("ore_id", 0)) <= 0:
 			continue
@@ -7244,6 +7334,9 @@ func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	fog.call("refresh_visible")
 	if bool(result.get("depleted", false)):
+		if work_settings != null and work_settings.surface_ore_marks.erase(tile):
+			work_settings.modified = true
+			_berry_overlay.queue_redraw()
 		var manually_ordered := str(colonist.get("work_source")) == "manual"
 		colonist.call("cancel_work")
 		_release_auto(colonist, "ore depleted")
