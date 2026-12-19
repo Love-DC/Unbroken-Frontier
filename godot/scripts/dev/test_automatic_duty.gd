@@ -15,8 +15,8 @@ func _initialize() -> void:
 
 
 func finish() -> void:
-	print("UF_AUTOMATIC_DUTY passed=%d total=4" % passed)
-	quit(0 if passed == 4 else 1)
+	print("UF_AUTOMATIC_DUTY passed=%d total=5" % passed)
+	quit(0 if passed == 5 else 1)
 
 
 func nearest_building(colony: Object, type_id: String, here: Vector2i, aside: Vector2i) -> Dictionary:
@@ -146,5 +146,14 @@ func run() -> void:
 		if str(scheduler.call("owner_of", key)) == a and str(game.call("work_profile_of", a)) == shared:
 			run_batch(colony, site)
 			if int(colony.call("carried_count", a)) == 0 and int(colony.call("production_remaining", site)) == 0:
+				passed += 1
+	# Actual save/load in this empty isolated profile must clear the
+	# temporary flag without editing the saved shared role.
+	if await toggle(first) and (game.get("_off_duty_workers") as Dictionary).has(a):
+		var slot := "duty_break_witness"
+		if bool(game.call("save_slot", slot)):
+			var loaded: Dictionary = game.call("load_slot", slot)
+			if bool(loaded.get("ok", false)) and (game.get("_off_duty_workers") as Dictionary).is_empty() \
+					and str(game.call("work_profile_of", a)) == shared and str(game.call("work_profile_of", b)) == shared:
 				passed += 1
 	finish()
