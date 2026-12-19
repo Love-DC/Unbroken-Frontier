@@ -1675,6 +1675,40 @@ func _bed_preference_offer(bed_id: String) -> Dictionary:
 	return {"bed": bed_id, "resident": resident, "assigned": true}
 
 
+func _bed_reassignment_offer(bed_id: String) -> Dictionary:
+	var resident := selected_colonist_id()
+	if colony == null or not is_instance_valid(_selected) or resident.is_empty() \
+			or selected_colonist_ids() != [resident] or not bool(colony.call("is_alive", resident)):
+		return {}
+	var bed: Dictionary = colony.call("get_building", bed_id)
+	if str(bed.get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED \
+			or not is_building_complete(bed_id) or not _building_visible(bed):
+		return {}
+	var former := str(colony.call("bed_preference_owner", bed_id))
+	if former.is_empty() or former == resident or _selected_resident_outside_doorless_bed(bed_id):
+		return {}
+	# Include the selected actor too: only unused, unreserved preferences can
+	# be shifted. Intent is not permission to interrupt a sleeper or walker.
+	var occupied := _occupied_bed_tiles(null)
+	var old_bed := str(colony.call("preferred_bed_of", resident))
+	if occupied.has(colony.call("building_origin", bed_id)) \
+			or (not old_bed.is_empty() and occupied.has(colony.call("building_origin", old_bed))):
+		return {}
+	return {"bed": bed_id, "former": former, "resident": resident, "old_bed": old_bed}
+
+
+func _execute_bed_reassignment() -> Dictionary:
+	var shown: Dictionary = _context_target.get("offered_bed_reassignment", {})
+	_context_target = {}
+	if shown.is_empty() or shown != _bed_reassignment_offer(str(shown.get("bed", ""))) \
+			or not bool(colony.call("reassign_preferred_bed", shown.bed, shown.former, shown.resident, shown.old_bed)):
+		var error := tr("Bed or selection changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	show_toast(tr("Preferred bed reassigned to %s") % _bed_preference_name(str(shown.resident)))
+	return {"ok": true, "error": ""}
+
+
 func _execute_bed_preference() -> Dictionary:
 	var expected: Dictionary = _context_target.get("offered_bed_preference", {})
 	_context_target = {}
@@ -8742,6 +8776,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var preference_label := tr("Assign as preferred bed for %s") % _bed_preference_name(actor_id) \
 					if bool(preference.assigned) else tr("Clear this preferred bed")
 				actions.append({"id": "bed_preference", "label": preference_label, "offer": preference})
+			else:
+				var reassignment := _bed_reassignment_offer(building_id)
+				if not reassignment.is_empty():
+					var transfer_label := tr("Reassign preferred bed from %s to %s") % [
+						_bed_preference_name(str(reassignment.former)), _bed_preference_name(str(reassignment.resident))]
+					actions.append({"id": "bed_reassign_preference", "label": transfer_label, "offer": reassignment})
 			if selected_colonist_ids().size() > 1 and is_building_complete(building_id) and _building_visible(building):
 				notes.append(tr("Select one colonist to choose a bed"))
 			elif not _selected_bed_plan(building_id).is_empty():
@@ -9497,6 +9537,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_roof_tile"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drop_own_carried_stack":
 			_context_target["offered_carried_drop"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "bed_reassign_preference":
+			_context_target["offered_bed_reassignment"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_preference":
 			_context_target["offered_bed_preference"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["rest_at_bed", "recover_at_bed"]:
@@ -9812,6 +9854,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_wildlife_door_passage()
 	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:
 		return _execute_portrait_camera_follow(action_id)
+	if action_id == "bed_reassign_preference":
+		return _execute_bed_reassignment()
 	if action_id == "bed_preference":
 		return _execute_bed_preference()
 	if action_id == "industrial_drill_once":
