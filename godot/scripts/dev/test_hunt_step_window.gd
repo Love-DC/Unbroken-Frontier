@@ -254,16 +254,16 @@ func run() -> void:
 	var memory: Object = fog.get("state")
 	memory.call("clear_visible")
 	var scheduler: Object = game.get("scheduler")
-	var still_present := (game.call("fauna_info", missed.end) as Dictionary).get("id") == missed.id
-	var hidden_refused := int(game.call("tile_state", missed.end)) != World.VISIBLE \
+	var still_present: bool = (game.call("fauna_info", missed.end) as Dictionary).get("id") == missed.id
+	var hidden_refused: bool = int(game.call("tile_state", missed.end)) != World.VISIBLE \
 		and not bool(game.call("_try_redirect_wild_hunt", actor, missed.id, actor.call("world_tile"), missed.tile))
 	fog.call("refresh_visible")
 	if not ck(still_present and hidden_refused and int(game.call("tile_state", missed.end)) == World.VISIBLE \
 			and actor.get("work_tile") == missed.tile and str(scheduler.call("owner_of", "hunt:" + str(missed.id))) == resident):
 		finish()
 		return
-	var redirected := await witness_redirect(missed, actor, resident)
-	var blocked_second := redirected and not bool(game.call("_try_redirect_wild_hunt",
+	var redirected: bool = await witness_redirect(missed, actor, resident)
+	var blocked_second: bool = redirected and not bool(game.call("_try_redirect_wild_hunt",
 		actor, missed.id, actor.call("world_tile"), missed.tile))
 	if not ck(redirected and blocked_second and int(game.call("ground_item_count", missed.end, Items.ID_FOOD_RAW_MEAT)) == 0 \
 			and (game.call("fauna_info", missed.end) as Dictionary).get("id") == missed.id):
