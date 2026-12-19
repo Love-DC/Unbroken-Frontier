@@ -7726,7 +7726,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					notes.append(recipe_note)
 				var left: int = colony.call("production_remaining", building_id)
 				var reserve := bool(colony.call("meal_reserve", building_id))
-				var worker_name := _production_resident_name(actor_id)
+				var production_worker_name := _production_resident_name(actor_id)
 				if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
 						and recipe == RecipeTypesScript.RECIPE_BERRY_MEAL:
 					var assigned_cook := _selected_meal_at(building_id)
@@ -7744,11 +7744,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 								notes.append(tr("No reachable berries for personal cooking"))
 							elif shared_bill:
 								actions.append({"id": "selected_shared_meal",
-									"label": tr("Assign next existing meal to %s") % worker_name,
+									"label": tr("Assign next existing meal to %s") % production_worker_name,
 									"actor_id": actor_id, "building_id": building_id, "remaining": left,
 									"progress": float(colony.call("production_progress", building_id))})
 							else:
-								actions.append({"id": "selected_meal", "label": tr("Cook 1 meal with %s") % worker_name,
+								actions.append({"id": "selected_meal", "label": tr("Cook 1 meal with %s") % production_worker_name,
 									"actor_id": actor_id, "building_id": building_id})
 						else:
 							notes.append(meal_refusal)
@@ -7770,11 +7770,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						notes.append(tr("No reachable visible logs for this plank"))
 					else:
 						actions.append({"id": "selected_shared_plank",
-							"label": tr("Assign next existing plank to %s") % worker_name, "offer": plank})
+							"label": tr("Assign next existing plank to %s") % production_worker_name, "offer": plank})
 				var fresh_plank := _named_plank_order(building_id, actor_id, tile, true)
 				if not fresh_plank.is_empty() and not _named_plank_trip(fresh_plank).is_empty():
 					actions.append({"id": "start_selected_single_plank", "offer": fresh_plank,
-						"label": tr("Make one plank with %s") % worker_name})
+						"label": tr("Make one plank with %s") % production_worker_name})
 				var iron := _named_iron_order(building_id, actor_id, tile)
 				if not iron.is_empty() and not _named_iron_trip(iron).is_empty():
 					var worker: Dictionary = colony.call("population_member", actor_id)
@@ -12271,8 +12271,8 @@ func _production_resident_name(id: String) -> String:
 	if id.is_empty() or colony == null:
 		return id
 	var worker: Dictionary = colony.call("population_member", id)
-	var name := str(worker.get("name", id)).strip_edges()
-	return id if name.is_empty() else name
+	var display_name := str(worker.get("name", id)).strip_edges()
+	return id if display_name.is_empty() else display_name
 
 
 func _named_plank_trip(order: Dictionary) -> Dictionary:
