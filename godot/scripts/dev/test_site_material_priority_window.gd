@@ -229,7 +229,8 @@ func run() -> void:
 			var tile := at + Vector2i(x, y)
 			if tile != at:
 				fence.append(tile)
-	walk.call("set_dynamic_blocked", fence)
+	for cell in fence:
+		walk.call("set_dynamic_blocked", cell, true)
 	if not bool(colony.call("add_cargo", id, item, count).get("ok", false)):
 		finish()
 		return
