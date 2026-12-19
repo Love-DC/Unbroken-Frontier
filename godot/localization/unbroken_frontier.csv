@@ -911,8 +911,11 @@ The drill order changed. Open the menu again.,The drill order changed. Open the 
 Repair door with 1 log (up to %d HP),Repair door with 1 log (up to %d HP),用1根原木修门（最多%d耐久）,用1根原木修門（最多%d耐久）,Réparer la porte avec 1 bûche (%d PV max.)
 Continue repairing (up to %d logs),Continue repairing (up to %d logs),持续修理（最多%d根原木）,持續修理（最多%d根原木）,Continuer la réparation (jusqu’à %d bûches)
 Repair stopped: a threat is nearby,Repair stopped: a threat is nearby,附近有威胁，修理已停止,附近有威脅，修理已停止,Réparation arrêtée : menace à proximité
+Push wooden table one square away,Push wooden table one square away,把木桌往前推一格,把木桌往前推一格,Pousser la table en bois d’une case
+"Table, resident or destination changed. Open the menu again.","Table, resident or destination changed. Open the menu again.",桌子、居民或目标格有变化。请重新打开菜单。,桌子、居民或目標格有變化。請重新開啟選單。,La table ou la case a changé. Rouvrez le menu.
 Reassign preferred bed from %s to %s,Reassign preferred bed from %s to %s,把%s的首选床改派给%s,把%s的首選床改派給%s,Réattribuer le lit préféré de %s à %s
 Preferred bed reassigned to %s,Preferred bed reassigned to %s,首选床已改派给%s,首選床已改派給%s,Lit préféré réattribué à %s
+Put down one %s and keep the rest,Put down one %s and keep the rest,放下1份%s并保留其余,放下1份%s並保留其餘,Poser un exemplaire de %s et garder le reste
 Allow ordinary stockpile goods,Allow ordinary stockpile goods,恢复普通堆放,恢復普通堆放,Autoriser les marchandises habituelles
 Reserve this stockpile square for logs,Reserve this stockpile square for logs,只在这格堆放原木,只在這格堆放原木,Réserver cette case aux bûches
 Stockpile changed. Open the menu again.,Stockpile changed. Open the menu again.,堆区已变化。请重新打开菜单。,堆區已變更。請重新開啟選單。,La zone de stockage a changé. Rouvrez le menu.

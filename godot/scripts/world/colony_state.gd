@@ -839,6 +839,29 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 ## 02C-A regression suite) means by "place a bench": the building exists, works
 ## and can be researched at immediately. Gameplay places blueprints instead --
 ## see place_blueprint().
+## Only the finished single-tile table is repositionable. No new ID, materials
+## or build progress: both footprint map changes precede observer notifications.
+func nudge_wood_table(id: String, source: Vector2i, target: Vector2i) -> bool:
+	var record: Dictionary = _buildings.get(id, {})
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_TABLE \
+			or str(record.get("state", "")) != STATE_COMPLETE \
+			or building_origin(id) != source or _occupied.get(source, "") != id \
+			or absi(target.x - source.x) + absi(target.y - source.y) != 1:
+		return false
+	if not bool(can_place(BuildingTypesScript.TYPE_WOOD_TABLE, target).get("ok", false)):
+		return false
+	_occupied.erase(source)
+	_occupied[target] = id
+	record["x"] = target.x
+	record["y"] = target.y
+	modified = true
+	building_changed.emit(id, target)
+	if not _floors.has(source) and not _roofs.has(source):
+		footprint_changed.emit([source], false)
+	footprint_changed.emit([target], true)
+	return true
+
+
 func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	var gate: Dictionary = can_place(type_id, origin)
 	if not bool(gate.get("ok", false)):
