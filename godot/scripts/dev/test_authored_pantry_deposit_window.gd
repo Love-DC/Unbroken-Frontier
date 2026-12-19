@@ -47,7 +47,7 @@ func run() -> void:
 	colony.call("set_pantry_meals_only", lid, true)
 	colony.call("set_pantry_meals_only", rid, true)
 	var added: Dictionary = colony.call("add_cargo", id, CAKE, 2)
-	if not ck(Food.restore_for(CAKE) == 32.0 and int(added.get("accepted", 0)) == 2
+	if not ck(Food.restore_for(CAKE) == 32.0 and int(added.get("count", 0)) == 2
 			and not bool(game.call("_automatic_storage_allows", lid, CAKE))
 			and bool(game.call("_automatic_storage_allows", lid, Food.MEAL_ITEM_ID))
 			and bool(colony.call("can_accept_storage", lid, Food.FOOD_ITEM_ID, 1).get("ok", false))
