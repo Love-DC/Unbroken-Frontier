@@ -857,3 +857,4 @@ Fetch %d planks from storage for this blueprint,Fetch %d planks from storage for
 Cancel this plank delivery,Cancel this plank delivery,取消此次木板运送,取消這次木板運送,Annuler cette livraison de planches
 Plank delivery canceled. Blueprint and cargo unchanged.,Plank delivery canceled. Blueprint and cargo unchanged.,已取消木板运送，蓝图和手上材料未变。,已取消木板運送，藍圖和手持材料未變。,Livraison annulée. Plan et charge inchangés.
 Fetching planks for this blueprint,Fetching planks for this blueprint,正在为这张蓝图取木板,正在為這張藍圖取木板,Récupère des planches pour ce plan
+Queue 4 batches of %s,Queue 4 batches of %s,排单：进行4批%s,排單：進行4批%s,Programmer 4 lots de %s
