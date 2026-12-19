@@ -809,6 +809,10 @@ func start_new_world(slot: String) -> bool:
 	return true
 
 
+## Null in play. Private timing probe may temporarily attach a collector.
+var _private_frame_probe: Object = null
+
+
 func _process(delta: float) -> void:
 	if _world_selection_pending and (_world_map_open() or (architect != null and bool(architect.call("active")))):
 		_cancel_world_selection_gesture()
@@ -821,14 +825,21 @@ func _process(delta: float) -> void:
 		return
 	if _actor_location_restore_failed:
 		return
+	var perf := _private_frame_probe
+	var sim_begin := Time.get_ticks_usec() if perf != null else 0
 	_advance_simulation(delta)
+	if perf != null:
+		perf.call("capture", "simulation", Time.get_ticks_usec() - sim_begin)
 	# Pins are recomputed from the colonists' *current* targets, so a finished or
 	# cancelled job releases its chunks on the same frame it stopped. This runs
 	# before ChunkStreamer._process() (parent before children), so the streamer
 	# never unloads a chunk a colonist is still using.
 	_sync_simulation_pins()
 	if fog != null:
+		var fog_begin := Time.get_ticks_usec() if perf != null else 0
 		var changed_visibility: Array = fog.call("refresh_visible")
+		if perf != null:
+			perf.call("capture", "fog", Time.get_ticks_usec() - fog_begin)
 		if work_settings != null and (not work_settings.stockpile_tiles.is_empty() or not work_settings.timber_marks.is_empty()):
 			for changed_tile in changed_visibility:
 				if work_settings.stockpile_tiles.has(changed_tile) or work_settings.timber_marks.has(changed_tile):
