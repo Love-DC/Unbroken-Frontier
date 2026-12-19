@@ -288,6 +288,8 @@ Not mature enough to fell for logs.,Not mature enough to fell for logs.,这棵�
 Iron vein,Iron vein,铁矿脉,鐵礦脈,Veine de fer
 Copper vein,Copper vein,铜矿脉,銅礦脈,Veine de cuivre
 No recipe or building uses copper ore in this world.,No recipe or building uses copper ore in this world.,当前世界没有使用铜矿石的配方或建筑。,目前世界沒有使用銅礦石的配方或建築。,Aucune recette ni aucun bâtiment n’utilise le minerai de cuivre dans ce monde.
+Production uses include: %s,Production uses include: %s,可用于生产：%s,可用於生產：%s,Utilisations en production : %s
+Construction uses include: %s,Construction uses include: %s,可用于建造：%s,可用於建造：%s,Utilisations en construction : %s
 %s   %d left,%s   %d left,%s   剩余 %d,%s   剩餘 %d,%s   %d restants
 Mine,Mine,采矿,採礦,Extraire
 Pick up,Pick up,拾取,拾取,Ramasser
