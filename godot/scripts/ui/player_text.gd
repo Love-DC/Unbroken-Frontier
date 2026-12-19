@@ -848,7 +848,7 @@ static func inspection_lines(target: Dictionary) -> String:
 		return "\n".join(lines)
 	match kind:
 		"colonist":
-			lines.append(_t("Colonist: %s") % str(target.get("id", "")))
+			lines.append(_t("Colonist: %s") % str(target.get("display_name", target.get("id", ""))))
 			var recovery := _recovery_hint(target)
 			if recovery != "":
 				if bool(target.get("can_reenable_emergency_forage", false)):

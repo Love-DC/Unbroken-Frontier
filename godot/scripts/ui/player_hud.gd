@@ -2860,9 +2860,12 @@ func _roster_lines() -> Array:
 	var ids: Array = _controller.call("colonist_ids") as Array
 	var profiles: Array = _controller.call("work_profile_report") as Array
 	var activity: Dictionary = {}
+	var displayed_names: Dictionary = {}
 	for entry_v in (_controller.call("work_report") as Array):
 		var entry: Dictionary = entry_v as Dictionary
-		activity[str(entry.get("id", ""))] = Text.roster_activity(entry)
+		var resident := str(entry.get("id", ""))
+		activity[resident] = Text.roster_activity(entry)
+		displayed_names[resident] = str(entry.get("display_name", resident))
 	rows.append(_roster_line(tr("COLONISTS") + "   " + (tr("%s: colonist roster") % Text._shortcut(
 		"toggle_colonist_roster", "P"))))
 	var cursor: int = clampi(_roster_colonist_cursor, 0, maxi(ids.size() - 1, 0))
@@ -2871,7 +2874,7 @@ func _roster_lines() -> Array:
 		var identity: String = str(_controller.call("work_profile_name", id))
 		if identity == "":
 			identity = tr("no identity")
-		rows.append(_roster_line(Text.roster_row(i, id, identity,
+		rows.append(_roster_line(Text.roster_row(i, str(displayed_names.get(id, id)), identity,
 			str(activity.get(id, "")), _roster_selection.has(id), i == cursor),
 			"colonist:%d" % i))
 	if _roster_selection.is_empty():

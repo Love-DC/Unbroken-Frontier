@@ -2842,6 +2842,77 @@ func _execute_give_food() -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
+const PopulationNames := preload("res://scripts/world/population_roster.gd")
+
+
+func _resident_rename_offer(id: String, tile: Vector2i) -> Dictionary:
+	if _load_failed or colony == null or id.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE \
+			or not bool(colony.call("is_alive", id)):
+		return {}
+	var actor := _colonist_by_id(id)
+	if not is_instance_valid(actor) or actor.call("world_tile") != tile:
+		return {}
+	var member: Dictionary = colony.call("population_member", id)
+	if member.is_empty():
+		return {}
+	return {"resident": id, "tile": tile, "name": str(member.get("name", "")), "slot": session_slot()}
+
+
+func _execute_rename_resident() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_rename_resident", {})
+	_context_target = {}
+	if offered.is_empty() or offered != _resident_rename_offer(offered.resident, offered.tile):
+		return {"ok": false, "error": tr("The resident or name changed")}
+	if is_instance_valid(get_node_or_null("ResidentRenameDialog")):
+		return {"ok": false, "error": tr("The resident or name changed")}
+	var dialog := ConfirmationDialog.new()
+	dialog.name = "ResidentRenameDialog"
+	dialog.title = tr("Rename resident")
+	dialog.dialog_text = tr("New name for %s") % str(offered.name)
+	dialog.transient = true
+	dialog.exclusive = true
+	dialog.dialog_hide_on_ok = false
+	var form := VBoxContainer.new()
+	form.custom_minimum_size.x = 310.0
+	var entry := LineEdit.new()
+	entry.name = "ResidentNameEdit"
+	entry.max_length = PopulationNames.MAX_RESIDENT_NAME_LENGTH
+	entry.text = str(offered.name)
+	form.add_child(entry)
+	var error := Label.new()
+	error.name = "ResidentNameError"
+	error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	form.add_child(error)
+	dialog.add_child(form)
+	add_child(dialog)
+	dialog.get_ok_button().text = tr("Rename")
+	dialog.get_cancel_button().text = tr("Cancel")
+	dialog.register_text_enter(entry)
+	dialog.confirmed.connect(_commit_resident_rename.bind(dialog, entry, error, offered))
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.close_requested.connect(dialog.queue_free)
+	dialog.popup_centered()
+	entry.grab_focus()
+	entry.select_all()
+	return {"ok": true, "error": ""}
+
+
+func _commit_resident_rename(dialog: ConfirmationDialog, entry: LineEdit, error: Label, offered: Dictionary) -> void:
+	if dialog.is_queued_for_deletion():
+		return
+	if _load_failed or colony == null or str(offered.slot) != session_slot() \
+			or not bool(colony.call("is_alive", offered.resident)) \
+			or str((colony.call("population_member", offered.resident) as Dictionary).get("name", "")) != offered.name:
+		error.text = tr("The resident or name changed")
+		return
+	if not bool(colony.call("rename_resident", offered.resident, entry.text)):
+		error.text = tr("Enter a name from 1 to 40 characters")
+		entry.grab_focus()
+		return
+	dialog.hide()
+	dialog.queue_free()
+
+
 func _cooked_meal_preference_offer(resident: String, tile: Vector2i) -> Dictionary:
 	if _load_failed or work_settings == null or colony == null or resident.is_empty() \
 			or tile_state(tile) != ExplorationScript.VISIBLE or not bool(colony.call("is_alive", resident)):
@@ -7012,6 +7083,7 @@ func inspect_target() -> Dictionary:
 			target["world_pos"] = (chosen as Node2D).global_position
 			target["visible"] = true
 			if colony != null:
+				target["display_name"] = _resident_display_name(id)
 				target["health"] = colony.call("health_value", id)
 				target["food"] = colony.call("food_value", id)
 				target["resting"] = bool(chosen.get("is_resting"))
@@ -8077,6 +8149,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "give_food", "offer": give_food,
 				"label": tr("Give %s one %s") % [_resident_display_name(resident),
 					PlayerTextScript.item_name(str(give_food.item))]})
+		var rename := _resident_rename_offer(resident, tile)
+		if not rename.is_empty():
+			actions.append({"id": "rename_resident", "offer": rename, "label": tr("Rename resident")})
 		var meal_preference := _cooked_meal_preference_offer(resident, tile)
 		if not meal_preference.is_empty():
 			var label := tr("Use ordinary automatic food selection") if bool(meal_preference.was_preferred) \
@@ -8994,6 +9069,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_ground_foods"] = foods
 		elif str(action.get("id", "")) == "give_food":
 			_context_target["offered_give_food"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "rename_resident":
+			_context_target["offered_rename_resident"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cooked_meal_preference":
 			_context_target["offered_cooked_meal_preference"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "eat_own_food":
@@ -9277,6 +9354,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_ground_meal_order(action_id)
 	if action_id == "give_food":
 		return _execute_give_food()
+	if action_id == "rename_resident":
+		return _execute_rename_resident()
 	if action_id == "cooked_meal_preference":
 		return _execute_cooked_meal_preference()
 	if action_id == "eat_own_food":

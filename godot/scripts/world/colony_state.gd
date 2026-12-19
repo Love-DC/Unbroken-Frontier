@@ -2240,6 +2240,17 @@ func population_member(id: String) -> Dictionary:
 	return _population.member(id)
 
 
+func rename_resident(id: String, value: String) -> bool:
+	if not _population.contains(id) or not is_alive(id):
+		return false
+	var old := str(_population.member(id).get("name", ""))
+	if not _population.rename_member(id, value):
+		return false
+	if old != str(_population.member(id).get("name", "")):
+		modified = true
+	return true
+
+
 func serialize() -> Dictionary:
 	var building_list: Array = []
 	for building_id in building_ids():
