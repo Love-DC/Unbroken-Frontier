@@ -40,6 +40,22 @@ static func restore_for(item: String) -> float:
 static func pantry_order() -> Array:
 	return [MEAL_ITEM_ID, FOOD_ITEM_ID] + ActiveContent.extra_food_ids()
 
+## The ground menu considers only actual painted stacks, not pantry routing.
+## Keep the usual meal/berry rows first, then order any other edible ID stably.
+static func ground_order(painted_types: Array) -> Array[String]:
+	var extra: Array[String] = []
+	var ordered: Array[String] = []
+	for preferred: String in [MEAL_ITEM_ID, FOOD_ITEM_ID]:
+		if preferred in painted_types and restore_for(preferred) > 0.0:
+			ordered.append(preferred)
+	for item: String in painted_types:
+		if item not in [MEAL_ITEM_ID, FOOD_ITEM_ID] and restore_for(item) > 0.0:
+			extra.append(item)
+	extra.sort()
+	ordered.append_array(extra)
+	return ordered
+
+
 ## Bounded work-provider pass. Eating uses the same navigation and reservation
 ## contracts as mining, with the same kind of bounded candidate/probe budgets.
 const MAX_FOOD_CANDIDATES: int = 16
