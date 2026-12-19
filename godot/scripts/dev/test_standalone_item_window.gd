@@ -145,7 +145,7 @@ func manifest_set() -> Dictionary:
 func meal_collision_contract() -> bool:
 	var manifests := manifest_set()
 	var first := Mods._resolve(manifests, {MOD: true})
-	if not first.ok or first.content.registered_items.get(CAKE) != "Honeycake" \
+	if not first.ok or first.content.item_definitions.get(CAKE, {}).get("name") != "Honeycake" \
 			or ItemTypes.is_valid_id(CAKE) or manifests[MOD].has("plants") or manifests[MOD].has("animals"):
 		return false
 	var altered := manifests.duplicate(true)
@@ -165,7 +165,7 @@ func meal_collision_contract() -> bool:
 	var collision := Mods._resolve(altered, {MOD: true, "garden.woodgrazer": true})
 	var inactive := Mods.resolve()
 	return not collision.ok and str(collision.error).contains("duplicate item " + CAKE) \
-		and inactive.ok and not inactive.content.get("registered_items", {}).has(CAKE) \
+		and inactive.ok and not inactive.content.get("item_definitions", {}).has(CAKE) \
 		and not ItemTypes.is_valid_id(CAKE) and Food.restore_for(Meat) == 0.0
 
 

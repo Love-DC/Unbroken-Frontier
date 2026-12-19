@@ -5,6 +5,7 @@ const Catalog := preload("res://scripts/rules/module_catalog.gd")
 const Memory := preload("res://scripts/world/exploration_state.gd")
 const Types := preload("res://scripts/world/fauna_types.gd")
 const Items := preload("res://scripts/world/item_types.gd")
+const ItemDefinition := preload("res://scripts/rules/item_definition.gd")
 const TEMPLATE := "wild_herbivore"
 const APPEARANCES := ["coat.ochre","coat.teal"]
 const ROOT_KEYS := ["schema","id","version","provider","default_enabled","animals"]
@@ -89,11 +90,10 @@ static func propose(selected: Array, installed: Dictionary, world_rules: Diction
 					return error("invalid drop count", location)
 				var normalized := {"item": drop.item, "name": drop.name, "count": int(drop.count)}
 				if drop.has("nutrition"):
-					var restore: Variant = drop.nutrition
-					if not (restore is int or restore is float) or not is_finite(restore) \
-							or restore < 1.0 or restore > 100.0:
+					var profile := ItemDefinition.nutrition_profile(drop.nutrition)
+					if profile.is_empty():
 						return error("drop nutrition must be 1..100", location)
-					normalized["nutrition"] = float(restore)
+					normalized["nutrition"] = profile.restore
 				drop_owners[drop.item] = location
 				registered["drop"] = normalized
 			rows.append(registered)
