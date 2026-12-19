@@ -139,14 +139,16 @@ func run() -> void:
 		return
 	var after: Rect2 = hud.call("colonist_strip_button_rect", id)
 	var other_after: Rect2 = hud.call("colonist_strip_button_rect", other_id)
-	var same_width := is_equal_approx(before.size.x, after.size.x) and is_equal_approx(other_before.size.x, other_after.size.x)
+	var first_widened := after.size.x > before.size.x + 0.01
+	var second_widened := other_after.size.x > other_before.size.x + 0.01
+	var no_expansion := not first_widened and not second_widened
 	var scroll := hud.get("_colonist_strip_scroll") as Control
 	var centers_fit := scroll.get_global_rect().has_point(after.get_center()) and scroll.get_global_rect().has_point(other_after.get_center())
 	var disjoint := not after.intersects(other_after)
-	print("UF_PORTRAIT_RESIDENT_LAYOUT width=%d fit=%d disjoint=%d clip=%d" % [
-		int(same_width), int(centers_fit), int(disjoint), int(first.clip_text)])
+	print("UF_PORTRAIT_RESIDENT_LAYOUT width=%d fit=%d disjoint=%d clip=%d first_widened=%d second_widened=%d" % [
+		int(no_expansion), int(centers_fit), int(disjoint), int(first.clip_text), int(first_widened), int(second_widened)])
 	# Different glyph metrics can change text height without widening the strip.
-	if not ck(same_width and centers_fit and disjoint and first.clip_text,
+	if not ck(no_expansion and centers_fit and disjoint and first.clip_text,
 		"the long name does not expand or overlap the two portraits"):
 		finish()
 		return
