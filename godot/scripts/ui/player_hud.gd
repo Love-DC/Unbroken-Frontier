@@ -1900,10 +1900,12 @@ func _sites_text() -> String:
 	if not _controller.has_method("haul_report"):
 		return ""
 	var statuses: Dictionary = {}
+	var builders_en_route: Dictionary = {}
 	var unstaffed: Dictionary = {}
 	for entry_v in (_controller.call("construction_report") as Array):
 		var entry: Dictionary = entry_v as Dictionary
 		statuses[str(entry.get("id", ""))] = str(entry.get("status", ""))
+		builders_en_route[str(entry.get("id", ""))] = str(entry.get("builder_en_route", ""))
 		var job: String = str(entry.get("unstaffed", ""))
 		if job != "":
 			unstaffed[job] = true
@@ -1911,6 +1913,7 @@ func _sites_text() -> String:
 	for row_v in ((_controller.call("haul_report") as Dictionary).get("rows", []) as Array):
 		var row: Dictionary = (row_v as Dictionary).duplicate()
 		row["status"] = statuses.get(str(row.get("id", "")), "")
+		row["builder_en_route"] = builders_en_route.get(str(row.get("id", "")), "")
 		rows.append(row)
 	var storage_rows: Array = []
 	if _controller.has_method("storage_report"):
