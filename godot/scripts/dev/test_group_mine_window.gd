@@ -52,8 +52,8 @@ func run() -> void:
 	for id in [id_a, id_b]:
 		for job in WORK.KNOWN_JOBS:
 			game.call("set_work_priority", id, str(job), 0)
-	var tiles := _make_deposits(a, b)
-	if not check(tiles.size() == 2, "two reachable visible surface deposits before ordering"):
+	var tiles := await _find_deposits(a, b)
+	if not check(tiles.size() == 2, "two natural reachable visible surface deposits before ordering"):
 		finish()
 		return
 	var first: Vector2i = tiles[0]
@@ -120,24 +120,76 @@ func run() -> void:
 	finish()
 
 
-func _make_deposits(a: Node2D, b: Node2D) -> Array[Vector2i]:
-	var result: Array[Vector2i] = []
-	var here: Vector2i = a.call("world_tile")
-	var there: Vector2i = b.call("world_tile")
-	for offset: Vector2i in [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3),
-			Vector2i(3, 2), Vector2i(-3, -2), Vector2i(2, -3), Vector2i(-2, 3)]:
-		var tile := here + offset
-		if tile == there or (not result.is_empty() and result[0].distance_squared_to(tile) < 9) \
-				or game.call("tile_state", tile) != World.VISIBLE or _ore_on_ground(tile) != 0:
-			continue
-		var routes_a: Dictionary = game.call("_plan_adjacent", here, tile, 6, 2000)
-		var routes_b: Dictionary = game.call("_plan_adjacent", there, tile, 6, 2000)
-		if routes_a.get("ok", false) and routes_b.get("ok", false) \
-				and bool(game.call("debug_set_surface_ore", tile, 1, 1)):
-			result.append(tile)
-		if result.size() == 2:
+func _find_deposits(a: Node2D, b: Node2D) -> Array[Vector2i]:
+	for step in 4:
+		var here: Vector2i = a.call("world_tile")
+		var there: Vector2i = b.call("world_tile")
+		var visible: Array[Vector2i] = []
+		var hidden: Array[Vector2i] = []
+		var streamer: Object = game.get("_streamer")
+		for dy in range(-12, 13):
+			for dx in range(-12, 13):
+				var tile := here + Vector2i(dx, dy)
+				var ore: Dictionary = streamer.call("get_surface_ore_at", tile)
+				if int(ore.get("remaining", 0)) <= 0:
+					continue
+				if game.call("tile_state", tile) == World.VISIBLE and _ore_on_ground(tile) == 0:
+					visible.append(tile)
+				elif not tile in hidden:
+					hidden.append(tile)
+		visible.sort_custom(func(x: Vector2i, y: Vector2i) -> bool:
+			return x.distance_squared_to(here) < y.distance_squared_to(here))
+		var ready: Array[Vector2i] = []
+		for tile: Vector2i in visible:
+			if tile == here or tile == there or (not ready.is_empty() and ready[0].distance_squared_to(tile) < 9):
+				continue
+			var route_a: Dictionary = game.call("_plan_adjacent", here, tile, 6, 2000)
+			var route_b: Dictionary = game.call("_plan_adjacent", there, tile, 6, 2000)
+			if route_a.get("ok", false) and route_b.get("ok", false):
+				ready.append(tile)
+			if ready.size() == 2:
+				return ready
+		if step >= 3 or hidden.is_empty():
 			break
-	return result
+		hidden.sort_custom(func(x: Vector2i, y: Vector2i) -> bool:
+			return x.distance_squared_to(here) < y.distance_squared_to(here))
+		var center: Vector2i = hidden[0]
+		if not ready.is_empty():
+			# Keep the first deposit inside sight while scouting toward another.
+			for tile: Vector2i in hidden:
+				if tile.distance_squared_to(ready[0]) >= 9 and tile.distance_squared_to(ready[0]) <= 144:
+					center = tile
+					break
+		var reserved := {}
+		for index in 2:
+			var actor := a if index == 0 else b
+			var origin: Vector2i = actor.call("world_tile")
+			var best := origin
+			var best_score := origin.distance_squared_to(center)
+			for y in range(-4, 5):
+				for x in range(-4, 5):
+					var target := origin + Vector2i(x, y)
+					var score := target.distance_squared_to(center)
+					if score >= best_score or reserved.has(target) or game.call("tile_state", target) != World.VISIBLE \
+							or (not ready.is_empty() and target.distance_squared_to(ready[0]) > 49):
+						continue
+					var route: Dictionary = game.call("_plan_direct", origin, target, 2000)
+					if route.get("ok", false):
+						best = target
+						best_score = score
+			game.call("select_colonist", index)
+			if best != origin and bool(game.call("command_selected_move", World.tile_center_world(best))):
+				reserved[best] = true
+		if reserved.is_empty():
+			break
+		game.call("set_simulation_paused", false)
+		for _frame in 180:
+			if not bool(a.get("has_move_target")) and not bool(b.get("has_move_target")):
+				break
+			await process_frame
+		game.call("set_simulation_paused", true)
+		await frames(8)
+	return []
 
 
 func _ore_on_ground(tile: Vector2i) -> int:
