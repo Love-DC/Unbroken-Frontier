@@ -8833,9 +8833,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			actions.append({"id": "mine", "label": "Mine", "tile": tile})
 	var painted_types := _painted_item_types(tile)
-	for item: String in FoodConfigScript.pantry_order() if not painted_types.is_empty() else []:
-		if not painted_types.has(item):
-			continue
+	for item: String in FoodConfigScript.ground_order(painted_types):
 		var offer := _ground_meal_order_offer(tile, actor_id, false, item)
 		if offer.is_empty():
 			continue
