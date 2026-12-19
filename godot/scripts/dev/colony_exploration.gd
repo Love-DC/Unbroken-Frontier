@@ -3558,19 +3558,26 @@ func _prefer_marked_timber(rows: Array) -> Array:
 	return result
 
 
-## Move only the marked construction candidate into the first existing
-## construction slot; leave non-construction jobs and measured tiers alone.
+## Prefer the marked site within its existing blueprint-work slots. Keep
+## construction and material delivery separate, never change job priorities.
 func _prefer_construction_site(rows: Array) -> Array:
 	if colony == null:
 		return rows
 	var preferred := str(colony.call("preferred_construction_site"))
 	if preferred.is_empty():
 		return rows
+	return _prefer_marked_site_slots(_prefer_marked_site_slots(rows, preferred, false), preferred, true)
+
+
+func _prefer_marked_site_slots(rows: Array, preferred: String, materials: bool) -> Array:
 	var slots: Array[int] = []
 	var chosen := -1
 	for i in rows.size():
 		var row: Dictionary = rows[i]
-		if str(row.get("job", "")) != WorkSettings.JOB_CONSTRUCTION:
+		var eligible := str(row.get("job", "")) == WorkSettings.JOB_CONSTRUCTION
+		if materials:
+			eligible = str(row.get("job", "")) == WorkSettings.JOB_HAULING and str(row.get("key", "")).begins_with("haul:")
+		if not eligible:
 			continue
 		slots.append(i)
 		if str(row.get("building", "")) == preferred:
@@ -4049,12 +4056,19 @@ func _haul_candidates(ids: Array) -> Array:
 	for actor in _colonists:
 		if is_instance_valid(actor) and _manual_command_active(actor):
 			player_busy[str(actor.get("stable_id"))] = true
-	# Rotate before the candidate cap. Preserve that order through the
-	# smaller path budget without changing claim keys or measured cost ties.
-	for offset in sites.size():
+	# Keep normal rotation, but give a marked site one existing candidate slot
+	# before the cap. An unusable site still falls through to the other sites.
+	var rotation: Array = []
+	for i in sites.size():
+		rotation.append(sites[(_dispatch_passes + i) % sites.size()])
+	var preferred := str(colony.call("preferred_construction_site"))
+	if rotation.has(preferred):
+		rotation.erase(preferred)
+		rotation.push_front(preferred)
+	for offset in rotation.size():
 		if out.size() >= MAX_HAUL_CANDIDATES:
 			return out
-		var site: String = sites[(_dispatch_passes + offset) % sites.size()]
+		var site: String = rotation[offset]
 		var missing: Dictionary = colony.call("missing_materials", site)
 		if missing.is_empty():
 			continue
