@@ -8138,6 +8138,62 @@ func _execute_cancel_hunt() -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
+func _drive_wildlife_offer(tile: Vector2i) -> Dictionary:
+	var resident: String = selected_colonist_id()
+	if resident.is_empty() or selected_colonist_ids() != [resident] or not is_instance_valid(_selected) \
+			or colony == null or scheduler == null or _streamer == null or _combat_orders.has(resident):
+		return {}
+	var actor: Object = _selected
+	if not bool(colony.call("is_alive", resident)) or bool(actor.get("incapacitated")) \
+			or bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")) or bool(actor.get("is_resting")):
+		return {}
+	var here: Vector2i = actor.call("world_tile")
+	if not _is_adjacent_to(here, tile) or tile_state(here) != ExplorationScript.VISIBLE:
+		return {}
+	var id: String = _visible_observation_id(tile)
+	if id.is_empty() or not str(scheduler.call("owner_of", "hunt:" + id)).is_empty():
+		return {}
+	return {"id": id, "tile": tile, "resident": resident, "here": here, "owner": colony.get_instance_id()}
+
+
+func _execute_drive_wildlife() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_drive_wildlife", {})
+	_context_target = {}
+	var error: String = tr("That animal or resident moved. Open the menu again.")
+	if offered.is_empty() or offered != _drive_wildlife_offer(offered.tile):
+		return {"ok": false, "error": error}
+	if is_simulation_paused():
+		return {"ok": false, "error": tr("Resume before driving away wildlife.")}
+	var tile: Vector2i = offered.tile
+	var here: Vector2i = offered.here
+	var away: Vector2i = tile - here
+	var offsets: Array[Vector2i] = []
+	if away.x != 0:
+		offsets.append(Vector2i(signi(away.x), 0))
+	if away.y != 0:
+		offsets.append(Vector2i(0, signi(away.y)))
+	for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		if not offsets.has(step):
+			offsets.append(step)
+	var candidates: Array[Vector2i] = []
+	for step in offsets:
+		var dest: Vector2i = tile + step
+		if (dest - here).length_squared() > away.length_squared() and tile_state(dest) == ExplorationScript.VISIBLE \
+				and not is_instance_valid(_colonist_on_tile(dest)):
+			candidates.append(dest)
+	var result: String = str(_streamer.call("drive_wildlife_step", tile, str(offered.id), candidates, simulation_time()))
+	match result:
+		"moved":
+			if _observed_wildlife_id == str(offered.id):
+				_wildlife_observation_dirty = true
+			return {"ok": true, "error": ""}
+		"breeding":
+			error = tr("This animal will not leave its breeding site.")
+		"blocked":
+			error = tr("No safe space to drive this animal away.")
+	return {"ok": false, "error": error}
+
+
 func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var actions: Array = []
 	var notes: Array = []
@@ -8167,6 +8223,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if not observe.is_empty():
 			var label: String = tr("Stop observing this animal") if bool(observe.stopping) else tr("Observe this animal")
 			actions.append({"id": "wildlife_observation", "offer": observe, "label": label})
+	if kind not in ["colonist", "monster"]:
+		var drive: Dictionary = _drive_wildlife_offer(tile)
+		if not drive.is_empty():
+			actions.append({"id": "drive_wildlife", "offer": drive, "label": tr("Drive this animal away")})
 	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
@@ -9052,6 +9112,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_hunt_wildlife"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "wildlife_observation":
 			_context_target["offered_wildlife_observation"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "drive_wildlife":
+			_context_target["offered_drive_wildlife"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "mark_ground_berry_stockpile":
 			_context_target["offered_mark_ground_berry_stockpile"] = true
 		elif str(action.get("id", "")) == "remove_stockpile_cell":
@@ -9360,6 +9422,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_wild_hunt()
 	if action_id == "wildlife_observation":
 		return _execute_wildlife_observation()
+	if action_id == "drive_wildlife":
+		return _execute_drive_wildlife()
 	if action_id == "wildlife_door_passage":
 		return _execute_wildlife_door_passage()
 	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:
