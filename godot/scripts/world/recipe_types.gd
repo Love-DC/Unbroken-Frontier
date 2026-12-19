@@ -24,6 +24,7 @@ const RECIPE_PLANK: String = "plank"
 
 const RECIPE_BERRY_MEAL: String = "berry_meal"
 const RECIPE_IRON_INGOT: String = "iron_ingot"
+const RECIPE_COPPER_INGOT: String = "copper_ingot"
 
 const _BASE: Dictionary = {
 	"berry_meal": {
@@ -46,6 +47,15 @@ const _BASE: Dictionary = {
 		"building": "iron_smelter",
 		"input": {"ore.iron": 2},
 		"output": {"metal.iron": 1},
+		"seconds": 10.0,
+		"stage": "industrial-materials",
+	},
+	"copper_ingot": {
+		"building": "iron_smelter",
+		"station": "iron_smelter",
+		"name": "Smelt copper",
+		"input": {"ore.copper": 2},
+		"output": {"metal.copper": 1},
 		"seconds": 10.0,
 		"stage": "industrial-materials",
 	},

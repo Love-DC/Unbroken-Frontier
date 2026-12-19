@@ -229,7 +229,7 @@ const _BASE: Dictionary = {
 		"materials": {"wood.log": 6},
 		"build_seconds": 8.0,
 		"storage_capacity": 160,
-		"storage_items": ["ore.iron", "ore.copper", "metal.iron"],
+		"storage_items": ["ore.iron", "ore.copper", "metal.iron", "metal.copper"],
 	},
 	"iron_smelter": {
 		"footprint": [2, 1],
@@ -252,7 +252,7 @@ const _BASE: Dictionary = {
 		"materials": {"wood.plank": 4, "metal.iron": 2},
 		"build_seconds": 14.0,
 		"storage_capacity": 360,
-		"storage_items": ["wood.log", "wood.plank", "ore.iron", "ore.copper", "metal.iron"],
+		"storage_items": ["wood.log", "wood.plank", "ore.iron", "ore.copper", "metal.iron", "metal.copper"],
 	},
 	"basic_generator": {
 		"footprint": [2, 2],

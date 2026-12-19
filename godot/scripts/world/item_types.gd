@@ -29,6 +29,7 @@ const ID_FOOD_RAW_MEAT: String = "food.raw_meat"
 ## Nothing consumes planks yet -- that is a later slice of Issue #55.
 const ID_WOOD_PLANK: String = "wood.plank"
 const ID_IRON_INGOT: String = "metal.iron"
+const ID_COPPER_INGOT: String = "metal.copper"
 const Active := preload("res://scripts/rules/active_content.gd")
 const _DISPLAY_KEYS: Dictionary = {
 	ID_IRON_ORE: "iron ore",
@@ -40,6 +41,7 @@ const _DISPLAY_KEYS: Dictionary = {
 	ID_FOOD_RAW_MEAT: "Raw meat",
 	ID_WOOD_PLANK: "plank",
 	ID_IRON_INGOT: "iron ingot",
+	ID_COPPER_INGOT: "copper ingot",
 }
 
 const MAX_STACK_COUNT: int = 255
