@@ -40,6 +40,7 @@ var _controller: Object = null
 var _colony_label: Label = null
 var _colonist_label: Label = null
 var _sites_label: Label = null
+var _focus_blueprint_button: Button = null
 var _hint_label: Label = null
 var _ground_label: Label = null
 ## Issue #70: visible entry points to the existing Architect and Colonists/Work
@@ -173,6 +174,16 @@ func _ready() -> void:
 	_sites_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_sites_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_sites_label.add_theme_stylebox_override("normal", _status_background())
+	_focus_blueprint_button = _management_button("FocusVisibleBlueprint", "Locate blueprint", Vector2(130, 28))
+	add_child(_focus_blueprint_button)
+	_focus_blueprint_button.anchor_left = 1.0
+	_focus_blueprint_button.anchor_right = 1.0
+	_focus_blueprint_button.offset_left = -190
+	_focus_blueprint_button.offset_right = -16
+	_focus_blueprint_button.offset_top = 12
+	_focus_blueprint_button.offset_bottom = 44
+	_focus_blueprint_button.hide()
+	_focus_blueprint_button.pressed.connect(_on_focus_blueprint_pressed)
 	_hint_label = _make_label(Vector2(0, 0), 13, DIM_COLOR)
 	_hint_label.name = "HintLine"
 	_hint_label.anchor_top = 1.0
@@ -659,6 +670,13 @@ func _refresh_center_view_button(blocked: bool) -> void:
 	var focus_label := tr("Center selected group") if selection.size() > 1 else tr("Selected colonist")
 	_center_view_button.tooltip_text = "%s (%s)" % [focus_label, Text._shortcut("focus_selected_colonist", "F")] \
 		if can_focus else tr("Starting land")
+
+
+func _on_focus_blueprint_pressed() -> void:
+	if not _focus_blueprint_button.is_visible_in_tree() or _context_menu_open or _guide_open \
+			or _help_open or _renaming or _roster_open or world_map_open():
+		return
+	_controller.call("focus_first_visible_blueprint")
 
 
 func _on_center_view_pressed() -> void:
@@ -1349,6 +1367,13 @@ func _refresh() -> void:
 	_colonist_label.text = _colonist_text()
 	_sites_label.text = _sites_text()
 	_sites_label.visible = _sites_label.text != ""
+	_focus_blueprint_button.text = tr("Locate blueprint")
+	_focus_blueprint_button.tooltip_text = tr("Center on the first currently visible blueprint")
+	_focus_blueprint_button.visible = _sites_label.visible and not (_context_menu_open or _guide_open \
+			or _help_open or _renaming or _roster_open or world_map_open()) \
+			and _controller.has_method("has_visible_blueprint_to_focus") \
+			and bool(_controller.call("has_visible_blueprint_to_focus"))
+	_sites_label.offset_top = 48 if _focus_blueprint_button.visible else 12
 	_hint_label.text = _toast_or_hint()
 	var arch_text: String = _architect_text()
 	(_architect_panel.get_node("Body") as Label).text = arch_text

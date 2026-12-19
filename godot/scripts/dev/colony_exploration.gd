@@ -1399,7 +1399,16 @@ func _evaluate_rest() -> void:
 					if c == _selected:
 						show_toast(tr("There is no route to that target"))
 					continue
+				var failed_goal: Variant = null
+				if rest_source == "rest_travel" and not str(c.get("path_failure")).is_empty():
+					failed_goal = c.get("path_goal_tile")
 				c.call("stop")
+				# A blocked automatic trip can still have another reachable bed.
+				# Skip the failed destination for this check only; keep its preference.
+				if failed_goal != null and not bool(colony.call("should_seek_food", id)) \
+						and _try_walk_to_bed(c, failed_goal):
+					_note(id, "Going to bed")
+					continue
 				c.call("start_rest")
 				_note(id, "")
 				continue
@@ -1501,7 +1510,7 @@ func _occupied_bed_tiles(actor: Object) -> Dictionary:
 	return occupied
 
 
-func _try_walk_to_bed(actor: Object) -> bool:
+func _try_walk_to_bed(actor: Object, skip_tile: Variant = null) -> bool:
 	var here: Vector2i = actor.call("world_tile")
 	var actor_id := str(actor.get("stable_id"))
 	var candidates: Array[Vector2i] = []
@@ -1514,7 +1523,7 @@ func _try_walk_to_bed(actor: Object) -> bool:
 		if not owner.is_empty() and owner != actor_id:
 			continue
 		var tile: Vector2i = colony.call("building_origin", str(bed_id))
-		if not occupied.has(tile) and here.distance_to(tile) <= RestConfigScript.BED_SEARCH_RADIUS:
+		if tile != skip_tile and not occupied.has(tile) and here.distance_to(tile) <= RestConfigScript.BED_SEARCH_RADIUS:
 			if owner == actor_id:
 				preferred.append(tile)
 			else:
@@ -10651,6 +10660,33 @@ func pan_camera(world_delta: Vector2) -> void:
 ## it clears a follow that is already running: F must be one-shot even when the
 ## scene or the player had continuous follow switched on, otherwise the next
 ## frame would drag the camera along with the colonist again.
+## A locator for the first currently visible blueprint, in the existing site order.
+## Do not project a position or name to the HUD, even for an explored site.
+func _first_visible_blueprint_origin() -> Variant:
+	if colony == null or _load_failed or _actor_location_plan != null or _actor_location_restore_failed:
+		return null
+	for candidate in blueprint_ids():
+		var tile: Vector2i = colony.call("building_origin", str(candidate))
+		if tile_state(tile) == ExplorationScript.VISIBLE:
+			return tile
+	return null
+
+
+func has_visible_blueprint_to_focus() -> bool:
+	return _first_visible_blueprint_origin() != null
+
+
+func focus_first_visible_blueprint() -> bool:
+	if _camera == null or _world_map_open() or (architect != null and bool(architect.call("active"))):
+		return false
+	var tile: Variant = _first_visible_blueprint_origin()
+	if tile == null:
+		return false
+	_set_camera_center(ExplorationScript.tile_center_world(tile))
+	disable_camera_follow()
+	return true
+
+
 func focus_selected() -> bool:
 	if _camera == null:
 		return false
@@ -11517,6 +11553,12 @@ func _blueprint_hand_delivery_visibly_sealed(site: String, actor: Object) -> boo
 	return true
 
 
+func _matches_blueprint_hand_delivery(offered: Dictionary, site: String, actor_id: String) -> bool:
+	var live := _blueprint_hand_delivery(site, actor_id)
+	return not live.is_empty() and live.item == offered.get("item") \
+		and live.cargo_id == offered.get("cargo_id") and live.count == offered.get("count")
+
+
 func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
 	var actor: Object = _selected
 	var actor_id := selected_colonist_id()
@@ -11524,7 +11566,7 @@ func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
 	if actor == null or bool(actor.get("incapacitated")) or scheduler == null \
 			or selected_colonist_ids().size() != 1 \
 			or str(order.get("actor_id", "")) != actor_id \
-			or _blueprint_hand_delivery(site, actor_id).is_empty():
+			or not _matches_blueprint_hand_delivery(order, site, actor_id):
 		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
 	var tile: Vector2i = colony.call("building_interact_tile", site)
 	var from: Vector2i = actor.call("world_tile")
