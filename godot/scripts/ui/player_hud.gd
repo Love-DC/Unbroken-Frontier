@@ -930,6 +930,10 @@ func _refresh_management_controls() -> void:
 	_control_groups_menu.visible = _controller.has_method("session_control_group_options") \
 		and not (_controller.call("session_control_group_options") as Array).is_empty()
 	var selection: Array = _controller.call("selected_colonist_ids")
+	var queue_status: Dictionary = _controller.call("selected_group_walk_queue_counts") \
+		if _controller.has_method("selected_group_walk_queue_counts") else {}
+	var queue_counts: Dictionary = queue_status.get("counts", {})
+	var queue_capacity := int(queue_status.get("capacity", 0))
 	_deselect_residents.text = tr("Deselect")
 	_deselect_residents.tooltip_text = tr("Clear resident selection without stopping orders")
 	_deselect_residents.disabled = selection.is_empty() or not _controller.has_method("clear_resident_selection") \
@@ -967,11 +971,21 @@ func _refresh_management_controls() -> void:
 		display_row["building_type"] = str(building.get("type", ""))
 		var activity: String = Text.job_label(display_row)
 		var resident_name := str(row.get("display_name", colonist_id))
-		var button_text: String = "%s\n%s" % [resident_name, activity]
+		var queue_hint := ""
+		var pending := -1
+		if queue_counts.has(colonist_id):
+			pending = int(queue_counts[colonist_id])
+			queue_hint = tr("Waypoints %d/%d") % [pending, queue_capacity]
+		var status_line := activity if queue_hint.is_empty() else "%s · %s" % [queue_hint, activity]
+		var button_text: String = "%s\n%s" % [resident_name, status_line]
 		if button.text != button_text:
 			button.text = button_text
 		var identity := resident_name if resident_name == colonist_id else "%s (%s)" % [resident_name, colonist_id]
 		button.tooltip_text = "%s — %s" % [identity, activity]
+		if not queue_hint.is_empty():
+			button.tooltip_text += "\n" + queue_hint + " — " + tr("Waiting waypoints; current move not counted")
+			if pending == queue_capacity:
+				button.tooltip_text += "\n" + tr("Movement queue is full")
 		if str(row.get("state", "")) != "dead":
 			button.tooltip_text += "\n" + tr("Shift-click: add or remove from selection")
 			button.tooltip_text += "\n" + tr("Double-click: focus colonist")

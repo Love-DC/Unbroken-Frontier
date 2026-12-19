@@ -444,6 +444,8 @@ Last drill output was blocked. Clear a tile beside the drill.,Last drill output 
 "Movement queue cleared","Movement queue cleared","已清除移动队列","已清除移動佇列","File de déplacements effacée"
 "Select one colonist to queue movement","Select one colonist to queue movement","排队移动前请选择一名殖民者","排隊移動前請選擇一名殖民者","Sélectionnez un colon pour planifier ses déplacements"
 "Queued move for %d of %d colonists","Queued move for %d of %d colonists","已为 %d/%d 名殖民者追加移动路点","已為 %d/%d 名殖民者追加移動路點","Déplacement mis en file pour %d colons sur %d"
+"Waypoints %d/%d","Waypoints %d/%d","路点 %d/%d","路點 %d/%d","Étapes %d/%d"
+"Waiting waypoints; current move not counted","Waiting waypoints; current move not counted","只计等待的路点，不计正在执行的移动","只計等待的路點，不計正在執行的移動","Étapes en attente ; déplacement actuel non compté"
 "Cannot queue this move now","Cannot queue this move now","现在不能排入这段移动","現在不能排入這段移動","Ce déplacement ne peut pas être mis en file"
 "Movement queue is full","Movement queue is full","移动队列已满","移動佇列已滿","La file de déplacements est pleine"
 "%d moves queued","%d moves queued","已排队 %d 段移动","已排隊 %d 段移動","%d déplacements en attente"
