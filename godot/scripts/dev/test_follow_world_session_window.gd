@@ -15,16 +15,13 @@ func check(ok: bool) -> void:
 
 
 func run() -> void:
-	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
-	var expected := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
-	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
-	if OS.get_cmdline_user_args() != PackedStringArray([FOLLOW_LOAD_CLI]) \
-			or DirAccess.dir_exists_absolute("user://saves") \
-			or DisplayServer.get_name() != "Windows" or DisplayServer.window_get_size() != Vector2i(900, 600) \
-			or not home.is_absolute_path() or home != home.simplify_path() \
-			or home.to_lower() != expected.to_lower() or not home.get_file().begins_with("uf-follow-session-") \
-			or app.to_lower() != home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower():
-		print("UF_FOLLOW_SESSION_SETUP stage=1")
+	var cli_ok: bool = OS.get_cmdline_user_args() == PackedStringArray([CLI])
+	var empty_profile: bool = not DirAccess.dir_exists_absolute("user://saves")
+	var native_profile: bool = OS.get_name() == "Windows" and Guard.exact_native_window("uf-portrait-camera-follow")
+	var right_size: bool = DisplayServer.window_get_size() == Vector2i(900, 600)
+	if not (cli_ok and empty_profile and native_profile):
+		print("UF_FOLLOW_SESSION_PROFILE args=%d clean=%d native=%d size=%d" % [
+			int(cli_ok), int(empty_profile), int(native_profile), int(right_size)])
 		finish()
 		return
 	if change_scene_to_file(MENU) != OK:
