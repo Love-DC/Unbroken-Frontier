@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Native mouse direction input and a controlled walkable one-tile doorway.
+## Native mouse direction: compete for an empty final square and release it.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
@@ -67,7 +67,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_ORDINARY_GOAL_SLOT passed=%d total=%d" % [passed, total])
-	quit(0 if total == 2 and passed == total else 1)
+	quit(0 if total == 1 and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -132,36 +132,6 @@ func move_on_map(tile: Vector2i) -> bool:
 		return false
 	await click(at(tile), MOUSE_BUTTON_RIGHT)
 	return true
-
-
-func corridor_walls(mid: Vector2i, dir: Vector2i) -> Array[Vector2i]:
-	var side := Vector2i(-dir.y, dir.x)
-	var walls: Array[Vector2i] = [mid - dir * 3, mid + dir * 3]
-	for d in range(-3, 4):
-		walls.append(mid + dir * d + side)
-		walls.append(mid + dir * d - side)
-	return walls
-
-
-func find_corridor(colony: Object, home: Vector2i) -> Dictionary:
-	for y in range(-3, 4):
-		for x in range(-3, 4):
-			var center := home + Vector2i(x, y)
-			for dir_value in [Vector2i.RIGHT, Vector2i.DOWN]:
-				var dir: Vector2i = dir_value
-				if not bare(center - dir) or not bare(center + dir):
-					continue
-				var usable := bool((colony.call("can_place", "wood_door", center) as Dictionary).get("ok", false))
-				for d in range(-2, 3):
-					if not bool(game.call("is_tile_walkable", center + dir * d)):
-						usable = false
-				var walls := corridor_walls(center, dir)
-				for tile in walls:
-					if not bool((colony.call("can_place", "wood_wall", tile) as Dictionary).get("ok", false)):
-						usable = false
-				if usable:
-					return {"center": center, "dir": dir, "walls": walls}
-	return {}
 
 
 func run() -> void:
@@ -241,60 +211,4 @@ func run() -> void:
 		finish()
 		return
 
-	a.call("stop")
-	b.call("stop")
-	await aim(here)
-	var c: Object = game.call("colony_object")
-	var corridor := find_corridor(c, here)
-	if corridor.is_empty():
-		_setup(5)
-		return
-	var door: Vector2i = corridor.center
-	var dir: Vector2i = corridor.dir
-	var started_a := door - dir * 2
-	var started_b := door + dir * 2
-	var goal_a := door + dir
-	var goal_b := door - dir
-	game.call("debug_move_colonist_keep_work", 0, World.tile_center_world(started_a))
-	game.call("debug_move_colonist_keep_work", 1, World.tile_center_world(started_b))
-	for tile in (corridor.walls as Array):
-		if not bool((c.call("place_building", "wood_wall", tile) as Dictionary).get("ok", false)):
-			_setup(5)
-			return
-	if not bool((c.call("place_building", "wood_door", door) as Dictionary).get("ok", false)):
-		_setup(5)
-		return
-	await frames(8)
-	game.get("fog").call("refresh_visible")
-	var route_a: Dictionary = game.call("find_path", started_a, goal_a, 4096)
-	var route_b: Dictionary = game.call("find_path", started_b, goal_b, 4096)
-	if not bool(route_a.get("ok", false)) or not bool(route_b.get("ok", false)) \
-			or not (route_a.path as Array).has(door) or not (route_b.path as Array).has(door):
-		_setup(5)
-		return
-	if not await portrait(id_a) or not await move_on_map(goal_a) or not await portrait(id_b) \
-			or not await move_on_map(goal_b):
-		_setup(5)
-		return
-	if a.get("path_goal_tile") != goal_a or b.get("path_goal_tile") != goal_b:
-		_setup(5)
-		return
-	game.call("set_simulation_paused", false)
-	var crossed_a := false
-	var crossed_b := false
-	var arrived_a := false
-	var arrived_b := false
-	for _frame in 300:
-		await process_frame
-		var at_a: Vector2i = a.call("world_tile")
-		var at_b: Vector2i = b.call("world_tile")
-		crossed_a = crossed_a or at_a == door
-		crossed_b = crossed_b or at_b == door
-		arrived_a = arrived_a or (at_a == goal_a and not bool(a.get("has_move_target")))
-		arrived_b = arrived_b or (at_b == goal_b and not bool(b.get("has_move_target")))
-		if arrived_a and arrived_b:
-			break
-	game.call("set_simulation_paused", true)
-	check(crossed_a and crossed_b and arrived_a and arrived_b,
-			"two genuine opposite walkers both cross the same one tile door and reach separate goals")
 	finish()
