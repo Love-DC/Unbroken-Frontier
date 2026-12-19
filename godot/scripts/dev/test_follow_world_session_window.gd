@@ -24,6 +24,7 @@ func run() -> void:
 			or not home.is_absolute_path() or home != home.simplify_path() \
 			or home.to_lower() != expected.to_lower() or not home.get_file().begins_with("uf-follow-session-") \
 			or app.to_lower() != home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower():
+		print("UF_FOLLOW_SESSION_SETUP stage=1")
 		finish()
 		return
 	if change_scene_to_file(MENU) != OK:
@@ -43,6 +44,7 @@ func run() -> void:
 		await process_frame
 	game = current_scene
 	if game == null or not game.has_method("session_slot") or bool(game.call("load_failed")):
+		print("UF_FOLLOW_SESSION_SETUP stage=2")
 		finish()
 		return
 	var hud := game.get_node("HUD")
@@ -59,15 +61,19 @@ func run() -> void:
 	var id := str(a.get("stable_id"))
 	var saved_tile: Vector2i = a.call("world_tile")
 	var saved_pos: Vector2 = Tiles.tile_center_world(saved_tile)
+	game.call("debug_move_camera", (a.global_position + b.global_position) * 0.5)
+	await frames(10)
+	await click(root.get_canvas_transform() * a.global_position)
 	var portrait: Rect2 = hud.call("colonist_strip_button_rect", id)
-	if not portrait.has_area():
+	if not portrait.has_area() or game.call("selected_colonist_ids") != [id]:
+		print("UF_FOLLOW_SESSION_SETUP stage=3")
 		finish()
 		return
-	await click(portrait.get_center())
 	await key(KEY_2, true)
 	await click(portrait.get_center(), MOUSE_BUTTON_RIGHT)
 	var follow := row(hud, "portrait_camera_follow", "跟随此居民")
 	if follow < 0:
+		print("UF_FOLLOW_SESSION_SETUP stage=4")
 		finish()
 		return
 	await click((hud.call("context_menu_row_rect", follow) as Rect2).get_center())
