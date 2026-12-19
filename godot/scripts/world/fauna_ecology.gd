@@ -1286,7 +1286,7 @@ static func _reachable_birth_tiles(mother_pos: Vector2i, origin: Vector2i,
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
 				var tile: Vector2i = from + Vector2i(dx, dy)
-				if seen.has(tile) or _chebyshev(mother_pos, tile) > radius \\
+				if seen.has(tile) or _chebyshev(mother_pos, tile) > radius \
 						or cell_index(tile - origin) < 0:
 					continue
 				if _movement_edge_open(ctx, from, tile):

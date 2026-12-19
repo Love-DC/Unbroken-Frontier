@@ -208,9 +208,9 @@ func _birth_barrier_case(offset: Vector2i, gaps: Array, expect_birth: bool) -> b
 						or float(parent.get("cooldown_until", 0.0)) <= now:
 					return false
 			if expect_birth:
-				return int(stats.get("born", 0)) == 1 and FaunaEcologyScript.count(data) == 3 \\
+				return int(stats.get("born", 0)) == 1 and FaunaEcologyScript.count(data) == 3 \
 					and not resident.is_empty() and float(resident.get("age", -1.0)) == 0.0
-			return int(stats.get("born", 0)) == 0 and FaunaEcologyScript.count(data) == 2 \\
+			return int(stats.get("born", 0)) == 0 and FaunaEcologyScript.count(data) == 2 \
 				and str(stats.get("abort_reason", "")) == "site" and resident.is_empty()
 	return false
 
