@@ -3065,6 +3065,47 @@ func _give_food_offer(receiver: String, tile: Vector2i) -> Dictionary:
 		"item": item, "cargo": identity, "count": int(cargo.get("count", 0))}
 
 
+func _feed_bed_patient_offer(patient: String, tile: Vector2i) -> Dictionary:
+	var helper := selected_colonist_id()
+	if colony == null or helper.is_empty() or patient.is_empty() or helper == patient \
+			or selected_colonist_ids() != [helper] or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var supplier := _colonist_by_id(helper)
+	var recipient := _colonist_by_id(patient)
+	if not is_instance_valid(supplier) or not is_instance_valid(recipient) \
+			or not bool(colony.call("is_alive", helper)) or not bool(colony.call("is_alive", patient)) \
+			or bool(supplier.get("incapacitated")) or bool(recipient.get("incapacitated")) \
+			or _is_busy(helper) or _manual_claims.has(helper) or _auto_assignments.has(helper) \
+			or not bool(recipient.get("is_resting")) or recipient.call("world_tile") != tile \
+			or float(colony.call("health_value", patient)) >= RecoveryHealthScript.MAX_HEALTH \
+			or float(colony.call("food_value", patient)) >= FoodConfigScript.MAX_FOOD:
+		return {}
+	var source_tile: Vector2i = supplier.call("world_tile")
+	var side := (source_tile - tile).abs()
+	var bed := _completed_bed_id_at(tile)
+	if side.x + side.y != 1 or tile_state(source_tile) != ExplorationScript.VISIBLE or bed.is_empty() \
+			or _live_bed_recovery().get(bed, "") != patient or _visible_threat_near_rest(tile) \
+			or _visible_threat_near_rest(source_tile):
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", helper)
+	var item := str(cargo.get("item_type_id", ""))
+	var identity := str(cargo.get("cargo_id", ""))
+	if identity.is_empty() or int(cargo.get("count", 0)) <= 0 or FoodConfigScript.restore_for(item) <= 0.0:
+		return {}
+	return {"helper": helper, "patient": patient, "tile": tile, "source_tile": source_tile,
+		"bed": bed, "item": item, "cargo": identity, "count": int(cargo.count)}
+
+
+func _execute_feed_bed_patient() -> Dictionary:
+	var shown: Dictionary = _context_target.get("offered_feed_bed_patient", {})
+	_context_target = {}
+	if shown.is_empty() or shown != _feed_bed_patient_offer(str(shown.patient), shown.tile) \
+			or not bool(colony.call("feed_one_carried_food", shown.helper, shown.patient, shown.item, shown.cargo)):
+		return {"ok": false, "error": tr("Feeding at the bedside is no longer possible")}
+	_sync_cargo_visuals()
+	return {"ok": true, "error": ""}
+
+
 func _execute_give_food() -> Dictionary:
 	var offered: Dictionary = _context_target.get("offered_give_food", {})
 	_context_target = {}
@@ -8644,6 +8685,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not one_drop.is_empty():
 				actions.append({"id": "drop_one_own_carried", "offer": one_drop,
 					"label": tr("Put down one %s and keep the rest") % PlayerTextScript.item_name(str(one_drop.item))})
+		var feed_patient := _feed_bed_patient_offer(resident, tile)
+		if not feed_patient.is_empty():
+			actions.append({"id": "feed_bed_patient", "offer": feed_patient,
+				"label": tr("Feed %s one %s without waking them") % [_resident_display_name(resident),
+					PlayerTextScript.item_name(str(feed_patient.item))]})
 		var give_food := _give_food_offer(resident, tile)
 		if not give_food.is_empty():
 			actions.append({"id": "give_food", "offer": give_food,
@@ -9673,6 +9719,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			var foods: Dictionary = _context_target.get("offered_ground_foods", {})
 			foods[action.id] = action.get("offer", {})
 			_context_target["offered_ground_foods"] = foods
+		elif str(action.get("id", "")) == "feed_bed_patient":
+			_context_target["offered_feed_bed_patient"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "give_food":
 			_context_target["offered_give_food"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cooked_meal_preference":
@@ -9984,6 +10032,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_named_berry_meal()
 	if _is_ground_food_action(action_id):
 		return _execute_ground_meal_order(action_id)
+	if action_id == "feed_bed_patient":
+		return _execute_feed_bed_patient()
 	if action_id == "give_food":
 		return _execute_give_food()
 	if action_id == "cooked_meal_preference":

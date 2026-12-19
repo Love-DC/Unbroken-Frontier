@@ -919,3 +919,5 @@ Put down one %s and keep the rest,Put down one %s and keep the rest,放下1份%s
 Allow ordinary stockpile goods,Allow ordinary stockpile goods,恢复普通堆放,恢復普通堆放,Autoriser les marchandises habituelles
 Reserve this stockpile square for logs,Reserve this stockpile square for logs,只在这格堆放原木,只在這格堆放原木,Réserver cette case aux bûches
 Stockpile changed. Open the menu again.,Stockpile changed. Open the menu again.,堆区已变化。请重新打开菜单。,堆區已變更。請重新開啟選單。,La zone de stockage a changé. Rouvrez le menu.
+Feed %s one %s without waking them,Feed %s one %s without waking them,给卧床的%s喂一份%s,給臥床的%s餵一份%s,Nourrir %s avec une portion de %s sans interrompre le repos
+Feeding at the bedside is no longer possible,Feeding at the bedside is no longer possible,现在无法喂卧床伤员,現在無法餵臥床傷員,Il n’est plus possible de nourrir ce patient

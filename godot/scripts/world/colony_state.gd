@@ -1463,6 +1463,28 @@ func remove_cargo(colonist_id: String, count: int) -> Dictionary:
 
 ## One explicit handoff between two carry ledgers: validate both and commit in
 ## one synchronous operation. A refused destination never modifies the source.
+## Consume one real carried food on a different living resident's behalf.
+## Use the normal meal/nutrition ledger, not a parallel healing calculation.
+func feed_one_carried_food(sender: String, receiver: String, item: String, expected_cargo_id: String) -> bool:
+	if sender == receiver or sender.is_empty() or receiver.is_empty() \
+			or not is_alive(sender) or not is_alive(receiver) or not has_food_value(receiver) \
+			or food_value(receiver) >= FoodConfigScript.MAX_FOOD or expected_cargo_id.is_empty() \
+			or cargo_id_of(sender) != expected_cargo_id or FoodConfigScript.restore_for(item) <= 0.0:
+		return false
+	var donor: Dictionary = _cargo.get(sender, {})
+	var have := int(donor.get("count", 0))
+	if have < 1 or str(donor.get("item_type_id", "")) != item or not eat_food(receiver, item):
+		return false
+	# Both operations are synchronous. The validated donor still holds the
+	# same stack, so retiring it or reducing it cannot fail after nutrition.
+	if have == 1:
+		_cargo.erase(sender)
+	else:
+		donor["count"] = have - 1
+	modified = true
+	return true
+
+
 func give_one_carried_food(sender: String, receiver: String, item: String, expected_cargo_id: String) -> bool:
 	if sender == receiver or sender.is_empty() or receiver.is_empty() \
 			or not is_alive(sender) or not is_alive(receiver) \
