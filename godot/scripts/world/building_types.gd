@@ -13,7 +13,7 @@ extends RefCounted
 
 const TYPE_RESEARCH_BENCH: String = "research_bench"
 ## MVP-03-A structural pieces. They exist to close the first build loop: a wall
-## that blocks movement once finished and a door that stays passable.
+## that blocks movement once finished and a door passable by residents.
 const TYPE_WOOD_BED: String = "wood_bed"
 const TYPE_WOOD_CHAIR: String = "wood_chair"
 const TYPE_WOOD_TABLE: String = "wood_table"
@@ -99,6 +99,7 @@ const _BASE: Dictionary = {
 		"materials": {"wood.log": 3},
 		"build_seconds": 5.0,
 		"room_boundary": true,
+		"blocks_wildlife": true,
 	},
 	"wood_roof": {
 		"footprint": [1, 1],
@@ -526,10 +527,12 @@ static func types_in_category(category_id: String) -> Array:
 ## True when the FINISHED building occupies its cells for movement purposes.
 ## Blueprints are handled by ColonyState, which only consults this for records
 ## whose state is `complete`.
-static func blocks_movement(type_id: String) -> bool:
+static func blocks_movement(type_id: String, for_wildlife: bool = false) -> bool:
 	if not _DEFINITIONS.has(type_id):
 		return false
-	return bool((_DEFINITIONS[type_id] as Dictionary).get("blocks_movement", false))
+	var definition: Dictionary = _DEFINITIONS[type_id]
+	return bool(definition.get("blocks_movement", false)) \
+		or (for_wildlife and bool(definition.get("blocks_wildlife", false)))
 
 
 ## Exact bill of materials: item type id -> count. Empty means "builds for free"
