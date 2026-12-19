@@ -243,14 +243,15 @@ func run() -> void:
 		origin = actor.call("world_tile")
 		offer = visible_prey(origin)
 	if offer.is_empty():
-		# Exercise the existing ecology pass over all already loaded chunks at
-		# the current world time. This still uses real spawn rules and does not
-		# insert an individual or force it to mature.
-		var streamer: Object = game.get("_streamer")
-		if streamer != null:
-			streamer.call("update_fauna_all", float(game.call("simulation_time")))
-			prepared = true
-			offer = visible_prey(origin)
+		# The deterministic baseline creates juveniles. Advance two real
+		# ecological slices on the shared clock, without mutating any animal's
+		# age or adding prey. This is controlled elapsed time, not a fresh-age
+		# immediate hunt. Use the existing chronological ecology driver.
+		game.call("set_simulation_paused", false)
+		var result: Dictionary = game.call("debug_advance_fauna", 20.0, true)
+		game.call("set_simulation_paused", true)
+		prepared = bool(result.get("ok", false)) and int((result.get("stats", {}) as Dictionary).get("simulation_passes", 0)) == 2
+		offer = visible_prey(origin)
 	if offer.is_empty():
 		game.call("_release_auto", actor)
 		actor.call("stop")
