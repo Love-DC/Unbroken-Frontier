@@ -790,3 +790,4 @@ Hunting,Hunting,狩猎中,狩獵中,Chasse en cours
 Meat meal,Meat meal,肉料理,肉料理,Repas de viande
 "%s: %d × %s to %d × %s","%s: %d × %s to %d × %s","%s：%d × %s → %d × %s","%s：%d × %s → %d × %s","%s : %d × %s → %d × %s"
 "Hunt complete: %d × %s on the ground","Hunt complete: %d × %s on the ground","猎获完成：%d × %s 已落在地上","獵獲完成：%d × %s 已落在地上","Chasse terminée : %d × %s au sol"
+Hauling is off for %s. Open Work,Hauling is off for %s. Open Work,%s 的搬运已关闭。打开工作面板,%s 的搬運已關閉。開啟工作面板,Le transport est désactivé pour %s. Ouvrir les tâches
