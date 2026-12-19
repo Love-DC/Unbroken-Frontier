@@ -91,6 +91,7 @@ const _BASE: Dictionary = {
 		"interaction_marker": false,
 	},
 	"wood_door": {
+		"repair": REPAIR_WOODEN_WALL,
 		"footprint": [1, 1],
 		"interact_offset": [0, 0],
 		"unlock": "",

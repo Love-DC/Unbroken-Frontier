@@ -325,6 +325,29 @@ func bed_preference_owner(id: String) -> String:
 	return owner if _population.contains(owner) and is_alive(owner) else ""
 
 
+func preferred_bed_of(resident: String) -> String:
+	if resident.is_empty():
+		return ""
+	for bed: String in buildings_of_type(BuildingTypesScript.TYPE_WOOD_BED):
+		if bed_preference_owner(bed) == resident:
+			return bed
+	return ""
+
+
+## The controller already checked the two beds' live occupancy. Recheck both
+## ownership records before updating either one; no extra saved relationship.
+func reassign_preferred_bed(id: String, previous: String, resident: String, expected_old_bed: String) -> bool:
+	if previous.is_empty() or resident.is_empty() or previous == resident \
+			or not _population.contains(resident) or not is_alive(resident) \
+			or bed_preference_owner(id) != previous or preferred_bed_of(resident) != expected_old_bed:
+		return false
+	if not expected_old_bed.is_empty():
+		(_buildings[expected_old_bed] as Dictionary).erase("preferred_bed_owner")
+	_buildings[id]["preferred_bed_owner"] = resident
+	modified = true
+	return true
+
+
 func set_bed_preference(id: String, resident: String, assigned: bool) -> bool:
 	if resident.is_empty() or not _population.contains(resident) or not is_alive(resident) \
 			or not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED:
@@ -818,6 +841,29 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 ## 02C-A regression suite) means by "place a bench": the building exists, works
 ## and can be researched at immediately. Gameplay places blueprints instead --
 ## see place_blueprint().
+## Only the finished single-tile table is repositionable. No new ID, materials
+## or build progress: both footprint map changes precede observer notifications.
+func nudge_wood_table(id: String, source: Vector2i, target: Vector2i) -> bool:
+	var record: Dictionary = _buildings.get(id, {})
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_TABLE \
+			or str(record.get("state", "")) != STATE_COMPLETE \
+			or building_origin(id) != source or _occupied.get(source, "") != id \
+			or absi(target.x - source.x) + absi(target.y - source.y) != 1:
+		return false
+	if not bool(can_place(BuildingTypesScript.TYPE_WOOD_TABLE, target).get("ok", false)):
+		return false
+	_occupied.erase(source)
+	_occupied[target] = id
+	record["x"] = target.x
+	record["y"] = target.y
+	modified = true
+	building_changed.emit(id, target)
+	if not _floors.has(source) and not _roofs.has(source):
+		footprint_changed.emit([source], false)
+	footprint_changed.emit([target], true)
+	return true
+
+
 func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	var gate: Dictionary = can_place(type_id, origin)
 	if not bool(gate.get("ok", false)):
@@ -1420,6 +1466,28 @@ func remove_cargo(colonist_id: String, count: int) -> Dictionary:
 
 ## One explicit handoff between two carry ledgers: validate both and commit in
 ## one synchronous operation. A refused destination never modifies the source.
+## Consume one real carried food on a different living resident's behalf.
+## Use the normal meal/nutrition ledger, not a parallel healing calculation.
+func feed_one_carried_food(sender: String, receiver: String, item: String, expected_cargo_id: String) -> bool:
+	if sender == receiver or sender.is_empty() or receiver.is_empty() \
+			or not is_alive(sender) or not is_alive(receiver) or not has_food_value(receiver) \
+			or food_value(receiver) >= FoodConfigScript.MAX_FOOD or expected_cargo_id.is_empty() \
+			or cargo_id_of(sender) != expected_cargo_id or FoodConfigScript.restore_for(item) <= 0.0:
+		return false
+	var donor: Dictionary = _cargo.get(sender, {})
+	var have := int(donor.get("count", 0))
+	if have < 1 or str(donor.get("item_type_id", "")) != item or not eat_food(receiver, item):
+		return false
+	# Both operations are synchronous. The validated donor still holds the
+	# same stack, so retiring it or reducing it cannot fail after nutrition.
+	if have == 1:
+		_cargo.erase(sender)
+	else:
+		donor["count"] = have - 1
+	modified = true
+	return true
+
+
 func give_one_carried_food(sender: String, receiver: String, item: String, expected_cargo_id: String) -> bool:
 	if sender == receiver or sender.is_empty() or receiver.is_empty() \
 			or not is_alive(sender) or not is_alive(receiver) \

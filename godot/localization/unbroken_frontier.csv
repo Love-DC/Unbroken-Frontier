@@ -719,6 +719,9 @@ Selection or rest needs changed. Open the menu again.,Selection or rest needs ch
 Prioritize timber,Prioritize timber,优先砍树,優先砍樹,Coupe prioritaire
 "Mark tree for priority (automatic chopping)","Mark tree for priority (automatic chopping)","标为自动砍伐优先","標為自動砍伐優先","Prioriser cet arbre pour la coupe automatique"
 "Assign %s to chop this tree","Assign %s to chop this tree","指派 %s 砍这棵树","指派 %s 砍這棵樹","Demander à %s d'abattre cet arbre"
+"From this group, assign %s to chop this tree","From this group, assign %s to chop this tree",让组内的 %s 砍下这棵树,讓組內的 %s 砍下這棵樹,Demander à %s du groupe d’abattre cet arbre
+No selected idle resident can take this chop order,No selected idle resident can take this chop order,所选居民目前无人可以接这项砍伐指令,所選居民目前無人可以接這項砍伐指令,Aucun résident sélectionné disponible ne peut abattre cet arbre
+Selected group or its chop order changed. Open the menu again.,Selected group or its chop order changed. Open the menu again.,所选居民或砍伐条件已变化，请重新打开菜单。,所選居民或砍伐條件已變化，請重新打開選單。,Le groupe sélectionné ou l’ordre a changé. Rouvrez le menu.
 Clear timber priority,Clear timber priority,清除砍树优先标记,清除砍樹優先標記,Effacer la priorité de coupe
 Drag to clear timber priorities,Drag to clear timber priorities,拖框清除砍树优先标记,拖框清除砍樹優先標記,Glissez pour effacer les priorités de coupe
 Drag over mature trees to prioritize timber,Drag over mature trees to prioritize timber,拖框指定优先砍伐的成熟树,拖框指定優先砍伐的成熟樹,Encadrez les arbres mûrs à couper en priorité
@@ -903,3 +906,21 @@ That animal or resident moved. Open the menu again.,That animal or resident move
 Resume before driving away wildlife.,Resume before driving away wildlife.,继续运行时间后才能驱离野生动物。,繼續運行時間後才能驅離野生動物。,Reprenez la simulation pour éloigner l’animal.
 This animal will not leave its breeding site.,This animal will not leave its breeding site.,这只动物正在繁殖，不会离开繁殖地点。,這隻動物正在繁殖，不會離開繁殖地點。,Cet animal ne quittera pas son site de reproduction.
 No safe space to drive this animal away.,No safe space to drive this animal away.,没有能把这只动物赶过去的安全空地。,沒有能把這隻動物趕過去的安全空地。,Aucune case sûre où éloigner cet animal.
+Rest in this bed until healed,Rest in this bed until healed,在这张床上休养到伤势恢复,在這張床上休養到傷勢恢復,Se reposer dans ce lit jusqu’à guérison
+Extract one load of ore,Extract one load of ore,只钻取一份矿石,只鑽取一份礦石,Extraire une charge de minerai
+The drill order changed. Open the menu again.,The drill order changed. Open the menu again.,钻探指令已变化。请重新打开菜单。,鑽探指令已變更。請重新開啟選單。,L’ordre de forage a changé. Rouvrez le menu.
+Repair door with 1 log (up to %d HP),Repair door with 1 log (up to %d HP),用1根原木修门（最多%d耐久）,用1根原木修門（最多%d耐久）,Réparer la porte avec 1 bûche (%d PV max.)
+Continue repairing (up to %d logs),Continue repairing (up to %d logs),持续修理（最多%d根原木）,持續修理（最多%d根原木）,Continuer la réparation (jusqu’à %d bûches)
+Repair stopped: a threat is nearby,Repair stopped: a threat is nearby,附近有威胁，修理已停止,附近有威脅，修理已停止,Réparation arrêtée : menace à proximité
+Push wooden table one square away,Push wooden table one square away,把木桌往前推一格,把木桌往前推一格,Pousser la table en bois d’une case
+"Table, resident or destination changed. Open the menu again.","Table, resident or destination changed. Open the menu again.",桌子、居民或目标格有变化。请重新打开菜单。,桌子、居民或目標格有變化。請重新開啟選單。,La table ou la case a changé. Rouvrez le menu.
+Reassign preferred bed from %s to %s,Reassign preferred bed from %s to %s,把%s的首选床改派给%s,把%s的首選床改派給%s,Réattribuer le lit préféré de %s à %s
+Preferred bed reassigned to %s,Preferred bed reassigned to %s,首选床已改派给%s,首選床已改派給%s,Lit préféré réattribué à %s
+Put down one %s and keep the rest,Put down one %s and keep the rest,放下1份%s并保留其余,放下1份%s並保留其餘,Poser un exemplaire de %s et garder le reste
+Allow ordinary stockpile goods,Allow ordinary stockpile goods,恢复普通堆放,恢復普通堆放,Autoriser les marchandises habituelles
+Reserve this stockpile square for logs,Reserve this stockpile square for logs,只在这格堆放原木,只在這格堆放原木,Réserver cette case aux bûches
+Stockpile changed. Open the menu again.,Stockpile changed. Open the menu again.,堆区已变化。请重新打开菜单。,堆區已變更。請重新開啟選單。,La zone de stockage a changé. Rouvrez le menu.
+Feed %s one %s without waking them,Feed %s one %s without waking them,给卧床的%s喂一份%s,給臥床的%s餵一份%s,Nourrir %s avec une portion de %s sans interrompre le repos
+Feeding at the bedside is no longer possible,Feeding at the bedside is no longer possible,现在无法喂卧床伤员,現在無法餵臥床傷員,Il n’est plus possible de nourrir ce patient
+Guard here until the nearby threat clears,Guard here until the nearby threat clears,在此守到附近安全,在此守到附近安全,Garder ce poste jusqu’à disparition du danger proche
+The guard position or visible threat changed. Open the menu again.,The guard position or visible threat changed. Open the menu again.,驻守位置或可见威胁已变化。请重新打开菜单。,駐守位置或可見威脅已變更。請重新開啟選單。,Le poste ou la menace visible a changé. Rouvrez le menu.
