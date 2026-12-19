@@ -8345,6 +8345,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				"actor_id": offer.actor_id})
 	if kind in ["tile", "item"] and _can_remove_empty_farm_square(tile):
 		actions.append({"id": "remove_empty_farm_square", "label": tr("Remove this empty farm square")})
+	if kind == "building" and str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED:
+		var bedroom := _bedroom_last_roof(target)
+		if bedroom.get("pending", false):
+			notes.append(tr("The final bedroom roof square is already planned. Finish it to improve rest."))
+		elif not bedroom.is_empty() and bedroom.tile != tile:
+			actions.append({"id": "plan_last_bedroom_roof", "label": tr("Plan final bedroom roof square for faster rest"),
+				"offer": bedroom})
 	var roof_plan := _roof_repair_offer(target)
 	if not roof_plan.is_empty():
 		actions.append({"id": "plan_roof_tile", "label": tr("Plan roof on this square"), "offer": roof_plan})
@@ -8469,6 +8476,28 @@ func _unique_bill_from_visible_pile(tile: Vector2i) -> Dictionary:
 	return {"type": match_type, "item": item, "count": count, "tile": tile}
 
 
+func _bedroom_last_roof(target: Dictionary) -> Dictionary:
+	if _load_failed or colony == null or str(target.get("kind", "")) != "building":
+		return {}
+	var id := str(target.get("id", ""))
+	var bed: Dictionary = colony.call("get_building", id)
+	if bed.get("type") != BuildingTypesScript.TYPE_WOOD_BED or bed.get("state") != "complete" \
+			or not _building_visible(bed):
+		return {}
+	var origin: Vector2i = colony.call("building_origin", id)
+	var room: Dictionary = colony.call("room_at", origin, false, true)
+	if not room.has("last_roof_gap") or int(room.get("doors", 0)) <= 0:
+		return {}
+	var gap: Vector2i = room.last_roof_gap
+	if tile_state(gap) != ExplorationScript.VISIBLE or _outside_world(gap):
+		return {}
+	var roofing: Dictionary = colony.call("roof_at_tile", gap)
+	if not roofing.is_empty():
+		return {"pending": true} if roofing.get("state") == "blueprint" else {}
+	var placement: Dictionary = colony.call("can_place", BuildingTypesScript.TYPE_WOOD_ROOF, gap)
+	return {"bed": id, "tile": gap} if bool(placement.get("ok", false)) else {}
+
+
 func _roof_repair_offer(target: Dictionary) -> Dictionary:
 	if _load_failed or colony == null or not (target.get("world_pos") is Vector2) \
 			or str(target.get("kind", "")) not in ["tile", "building", "item"]:
@@ -8540,7 +8569,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_remove_stockpile_cell"] = true
 		elif str(action.get("id", "")) == "demolish_floor_beneath_furniture":
 			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
-		elif str(action.get("id", "")) == "plan_roof_tile":
+		elif str(action.get("id", "")) in ["plan_roof_tile", "plan_last_bedroom_roof"]:
 			_context_target["offered_roof_tile"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drop_own_carried_stack":
 			_context_target["offered_carried_drop"] = action.get("offer", {})
@@ -8825,11 +8854,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return command_selected_drop()
 	if action_id == "stockpile_to_farm":
 		return _execute_convert_stockpile_to_farm()
-	if action_id == "plan_roof_tile":
+	if action_id in ["plan_roof_tile", "plan_last_bedroom_roof"]:
 		var old_target := _context_target
 		_context_target = {}
 		var roof_offer: Dictionary = old_target.get("offered_roof_tile", {})
-		if roof_offer.is_empty() or _roof_repair_offer(old_target) != roof_offer:
+		var live := _bedroom_last_roof(old_target) if action_id == "plan_last_bedroom_roof" else _roof_repair_offer(old_target)
+		if roof_offer.is_empty() or live != roof_offer:
 			var refused := tr("Roof site changed. Open the menu again.")
 			show_toast(refused)
 			return {"ok": false, "error": refused}

@@ -408,8 +408,8 @@ func _room_boundary(tile: Vector2i) -> bool:
 ## Classify enclosed space on demand. Furniture does not partition a room.
 ## A search exceeding the prototype limit is reported as open/too large;
 ## a partially constructed wall never seals a room.
-func room_at(tile: Vector2i, include_doorless_cells: bool = false) -> Dictionary:
-	return _room_at_with_roof_preview_memo(tile, include_doorless_cells, null)
+func room_at(tile: Vector2i, include_doorless_cells: bool = false, include_roof_gap := false) -> Dictionary:
+	return _room_at_with_roof_preview_memo(tile, include_doorless_cells, null, include_roof_gap)
 
 
 func _memo_roof_component(memo: Variant, connected_cells: Array[Vector2i], enclosed: bool) -> void:
@@ -419,7 +419,7 @@ func _memo_roof_component(memo: Variant, connected_cells: Array[Vector2i], enclo
 
 
 func _room_at_with_roof_preview_memo(tile: Vector2i, include_doorless_cells: bool,
-		roof_preview_memo: Variant) -> Dictionary:
+		roof_preview_memo: Variant, include_roof_gap := false) -> Dictionary:
 	if _room_boundary(tile):
 		if roof_preview_memo is Dictionary:
 			(roof_preview_memo as Dictionary)[tile] = false
@@ -429,6 +429,7 @@ func _room_at_with_roof_preview_memo(tile: Vector2i, include_doorless_cells: boo
 	var furniture: Dictionary = {}
 	var floor_count: int = 0
 	var roof_count: int = 0
+	var roof_gap := Vector2i.ZERO
 	var beds: int = 0
 	var dining_seats: int = 0
 	var stoves: int = 0
@@ -443,6 +444,8 @@ func _room_at_with_roof_preview_memo(tile: Vector2i, include_doorless_cells: boo
 			floor_count += 1
 		if str(roof_at_tile(current).get("state", "")) == STATE_COMPLETE:
 			roof_count += 1
+		elif include_roof_gap:
+			roof_gap = current
 		var record: Dictionary = building_at_tile(current)
 		var id: String = str(record.get("id", ""))
 		if id != "" and not furniture.has(id) and str(record.get("state", "")) == STATE_COMPLETE:
@@ -497,6 +500,8 @@ func _room_at_with_roof_preview_memo(tile: Vector2i, include_doorless_cells: boo
 		"storage": storage, "dining_seats": dining_seats, "doors": doors.size()}
 	if include_doorless_cells and doors.is_empty():
 		room["closed_cells"] = pending
+	if include_roof_gap and roof_count == pending.size() - 1:
+		room["last_roof_gap"] = roof_gap
 	return room
 
 
