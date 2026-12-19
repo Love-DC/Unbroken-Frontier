@@ -96,6 +96,9 @@ var _camera: Camera2D = null
 var _camera_follow: bool = false
 ## True while the middle mouse button is held down for drag-panning.
 var _camera_dragging: bool = false
+var _camera_drag_origin: Vector2 = Vector2.ZERO
+var _camera_drag_crossed_threshold: bool = false
+const CAMERA_DRAG_CHORD_PX: float = 8.0
 var _colonists: Array = []
 ## UX-01 keeps the command actor and the inspected object apart. `_selected` is
 ## the colonist that receives direct orders; `_inspect_target` is only what the
@@ -6022,7 +6025,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_camera_dragging = mb.pressed
 			if mb.pressed:
+				_camera_drag_origin = mb.position
+				_camera_drag_crossed_threshold = false
 				disable_camera_follow()
+			return
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed \
+				and _camera_dragging and _camera_drag_crossed_threshold:
+			# A map press while the middle-button camera gesture is active is
+			# not a new command to the old selection. HUD receives input first.
+			get_viewport().set_input_as_handled()
 			return
 		if architect != null and bool(architect.call("dragging")):
 			if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
@@ -6081,6 +6092,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# `relative` is in screen pixels; divide by the zoom scale to get world
 		# units. Dragging right moves the world right, so the camera goes left.
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		if not _camera_drag_crossed_threshold and _camera_drag_origin.distance_squared_to(mm.position) >= CAMERA_DRAG_CHORD_PX * CAMERA_DRAG_CHORD_PX:
+			_camera_drag_crossed_threshold = true
 		pan_camera(-(mm.relative / _camera.zoom))
 
 
