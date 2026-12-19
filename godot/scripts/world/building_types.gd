@@ -46,6 +46,7 @@ const TYPE_REINFORCED_STOREHOUSE: String = "reinforced_storehouse"
 const TYPE_BASIC_GENERATOR: String = "basic_generator"
 const TYPE_POWER_CONDUIT: String = "power_conduit"
 const TYPE_COPPER_ISOLATOR: String = "copper_isolator"
+const TYPE_COPPER_WORK_LAMP: String = "copper_work_lamp"
 const TYPE_UNDERGROUND_SCANNER: String = "underground_scanner"
 const TYPE_DEEP_DRILLER: String = "deep_driller"
 
@@ -363,6 +364,18 @@ const _BASE: Dictionary = {
 		"circuit_isolator": true,
 		"visual_template": TYPE_POWER_CONDUIT,
 		"interaction_marker": false,
+	},
+	"copper_work_lamp": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "ground_penetrating_scanner",
+		"stage": "industrial-materials",
+		"category": "function",
+		"blocks_movement": false,
+		"materials": {"wood.plank": 1, "metal.copper": 1},
+		"build_seconds": 5.0,
+		"power_demand": 2,
+		"visual_template": TYPE_POWER_CONDUIT,
 	},
 	"underground_scanner": {
 		"footprint": [2, 2],
