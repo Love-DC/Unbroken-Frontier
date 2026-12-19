@@ -869,3 +869,5 @@ Pick one ripe berry nearby and plant this square,Pick one ripe berry nearby and 
 Cancel this resident's copper task,Cancel this resident's copper task,取消该居民的冶铜差事,取消該居民的冶銅差事,Annuler la fonte de cuivre de ce résident
 Assign next existing copper ingot to %s,Assign next existing copper ingot to %s,让%s负责这张铜单的下一锭,讓%s負責這張銅單的下一錠,Confier le prochain lingot de cuivre à %s
 Copper ingot order or available ore changed. Open the menu again.,Copper ingot order or available ore changed. Open the menu again.,铜锭订单或可用矿石已变化，请重新打开菜单。,銅錠訂單或可用礦石已變更，請重新開啟選單。,La commande ou le minerai de cuivre a changé. Rouvrez le menu.
+Give %s one %s,Give %s one %s,交给 %s 一份 %s,交給 %s 一份 %s,Donner à %s une portion de %s
+This food handoff is no longer possible,This food handoff is no longer possible,现在无法交付这份食物,現在無法交付這份食物,Ce transfert de nourriture n’est plus possible
