@@ -930,3 +930,6 @@ Iron-banded Door,Iron-banded Door,铁箍门,鐵箍門,Porte cerclée de fer
 Copper Sawbench,Copper Sawbench,铜制动力锯台,銅製動力鋸台,Banc de sciage en cuivre
 Workshop needs power,Workshop needs power,工坊需要供电,工坊需要供電,L’atelier a besoin de courant
 Copper Work Lamp,Copper Work Lamp,铜线工作灯,銅線工作燈,Lampe de travail en cuivre
+"Save and return to main menu","Save and return to main menu","保存并返回主菜单","儲存並返回主選單","Enregistrer et revenir au menu principal"
+"Return to the main menu without saving?","Return to the main menu without saving?","不保存并返回主菜单？","不儲存並返回主選單？","Revenir au menu principal sans enregistrer ?"
+"Could not save. Your colony is still open.","Could not save. Your colony is still open.","保存失败，当前殖民地没有关闭。","儲存失敗，目前殖民地沒有關閉。","Échec de l’enregistrement. Votre colonie est toujours ouverte."
