@@ -2324,7 +2324,40 @@ const FAUNA_CHUNKS_PER_TICK: int = 2
 
 
 ## Advance the fauna of at most FAUNA_CHUNKS_PER_TICK active chunks.
+# Evidence-only, never merged; all original timing and world state remain
+# owned by the real streamer. Sample one cell out of 127 in native probes.
+var _attr_enabled := false
+var _attr_calls := 0
+var _attr_samples := [0, 0, 0, 0]
+var _attr_prepare_us := [0, 0, 0, 0]
+var _attr_provider_us := [0, 0, 0, 0]
+var _attr_tick_seq := 0
+var _attr_tick_begin := 0
+var _attr_tick_end := 0
+var _attr_tick_slices := 0
+var _attr_tick_bites := 0
+
+
+func _attr_record(bucket: int, start: int, ready: int) -> void:
+	var stop := Time.get_ticks_usec()
+	_attr_samples[bucket] += 1
+	_attr_prepare_us[bucket] += ready - start
+	_attr_provider_us[bucket] += stop - ready
+
+
 func update_fauna(world_time: float) -> Dictionary:
+	if not _attr_enabled:
+		return _update_fauna_for_evidence(world_time)
+	_attr_tick_begin = Time.get_ticks_usec()
+	var original := _update_fauna_for_evidence(world_time)
+	_attr_tick_end = Time.get_ticks_usec()
+	_attr_tick_slices = int(original.get("slices", 0))
+	_attr_tick_bites = int(original.get("fed", 0))
+	_attr_tick_seq += 1
+	return original
+
+
+func _update_fauna_for_evidence(world_time: float) -> Dictionary:
 	_fauna_ticks += 1
 	_fauna_terrain_cache.clear()
 	var stats: Dictionary = _empty_fauna_stats(_active.size())
