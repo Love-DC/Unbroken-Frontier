@@ -8322,6 +8322,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "circuit_close" if open else "circuit_open",
 				"label": tr("Connect this circuit") if open else tr("Disconnect this circuit"),
 				"building_id": building_id})
+		if building_id != "" and BuildingTypesScript.can_switch_generator(str(building.get("type", ""))) \
+				and is_building_complete(building_id) and _building_visible(building):
+			var generator_off := bool(building.get("power_disabled", false))
+			actions.append({"id": "industrial_power_on" if generator_off else "industrial_power_off",
+				"label": tr("Start generator") if generator_off else tr("Stop generator"),
+				"building_id": building_id})
 		if building_id != "" and BuildingTypesScript.can_switch_industrial_power(str(building.get("type", ""))) \
 				and is_building_complete(building_id):
 			var off := bool(building.get("power_disabled", false))
@@ -9768,8 +9774,15 @@ func execute_context_action(action_id: String) -> Dictionary:
 				error = tr("Device power options changed. Open the menu again.")
 		"industrial_power_on", "industrial_power_off":
 			var id := str(chosen.get("building_id", ""))
-			if id == str(_context_target.get("offered_industrial_power_building", "")) and colony != null:
-				ok = bool(colony.call("set_industrial_power_disabled", id, action_id == "industrial_power_off"))
+			var want_off := action_id == "industrial_power_off"
+			if id != "" and id == str(_context_target.get("offered_industrial_power_building", "")) and colony != null:
+				var live: Dictionary = colony.call("get_building", id)
+				var type_id := str(live.get("type", ""))
+				if is_building_complete(id) and _building_visible(live) \
+						and (BuildingTypesScript.can_switch_industrial_power(type_id) \
+							or BuildingTypesScript.can_switch_generator(type_id)) \
+						and bool(live.get("power_disabled", false)) != want_off:
+					ok = bool(colony.call("set_industrial_power_disabled", id, want_off))
 			if not ok:
 				error = "Device power options changed. Open the menu again."
 		"industrial_operate":
