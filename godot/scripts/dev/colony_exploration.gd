@@ -8113,8 +8113,7 @@ func _cooking_pickup_offer(tile: Vector2i, id: String) -> Dictionary:
 			continue
 		var item := str(inputs.keys()[0])
 		# Already has a separate exact menu and reservation rules.
-		if item == primary or item in [FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_IRON_INGOT] \
-				or not painted.has(item):
+		if item == primary or item in [FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_IRON_INGOT]:
 			continue
 		var count := int(inputs[item])
 		if not _cooking_pickup_valid(tile, id, item, count):
@@ -8123,6 +8122,8 @@ func _cooking_pickup_offer(tile: Vector2i, id: String) -> Dictionary:
 			return {}
 		offer = {"actor": id, "tile": tile, "item": item, "count": count}
 	if not offer.is_empty():
+		if not painted.has(offer.item):
+			return {}
 		offer["stacks"] = _ground_meal_stacks(tile, offer.item)
 		if offer.stacks.is_empty():
 			return {}
@@ -8136,6 +8137,9 @@ func _cooking_pickup_valid(tile: Vector2i, id: String, item: String, count: int)
 		return false
 	var owner: String = scheduler.owner_of(_ground_pickup_key(tile))
 	if not owner.is_empty() and owner != id:
+		return false
+	var eater: String = scheduler.owner_of(_food_target_key(tile))
+	if not eater.is_empty() and _food_targets.get(eater, {}).get("food_item", "") == item:
 		return false
 	if item == ItemTypesScript.ID_WOOD_LOG:
 		var logs := _named_reserved_ground_log_owner(tile)

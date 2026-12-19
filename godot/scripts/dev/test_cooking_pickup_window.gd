@@ -209,14 +209,17 @@ func run() -> void:
 		game.call("debug_set_food", str(resident), 90.0)
 	var stove := nearest_building(colony, Buildings.TYPE_WOOD_COOKSTOVE, here, Vector2i.RIGHT)
 	var tile := find_pile(here)
-	if stove.is_empty() or tile.x == 100000 or not await choose_actor(actor, id) \
-			or not seed(tile, Logs, 4) or not seed(tile, Meat, 1):
+	if stove.is_empty() or tile.x == 100000:
+		finish()
+		return
+	var selected: bool = await choose_actor(actor, id)
+	if not selected or not seed(tile, Logs, 4) or not seed(tile, Meat, 1):
 		finish()
 		return
 	var stove_id := str(stove.id)
 	var interaction: Vector2i = colony.call("building_interact_tile", stove_id)
 	var initial := meals(interaction)
-	var rows := await open_site(tile)
+	var rows: Array = await open_site(tile)
 	var row := row_index(rows, PICK)
 	if not ck(row >= 0 and row_index(rows, "pickup") >= 0 \
 			and game.call("pickup_item_type_at", tile) == Logs and Food.restore_for(Meat) == 0.0,
@@ -244,7 +247,8 @@ func run() -> void:
 		finish()
 		return
 	await click_row(row)
-	if not ck(await wait_cargo(colony, id, Meat) and (colony.call("cargo_of", other) as Dictionary).is_empty() \
+	var carried_meat: bool = await wait_cargo(colony, id, Meat)
+	if not ck(carried_meat and (colony.call("cargo_of", other) as Dictionary).is_empty() \
 			and int(game.call("ground_item_count", tile, Logs)) == 4 \
 			and int(game.call("ground_item_count", tile, Meat)) == 0,
 			"one meat moves to the selected resident; logs and the other resident are unaffected"):
@@ -281,7 +285,8 @@ func run() -> void:
 		finish()
 		return
 	await click_row(row)
-	ck(await wait_cargo(colony, id, CROP) and int(game.call("ground_item_count", tile, Logs)) == 4 \
+	var carried_crop: bool = await wait_cargo(colony, id, CROP)
+	ck(carried_crop and int(game.call("ground_item_count", tile, Logs)) == 4 \
 		and Recipes.input_of(MOD).has(CROP),
 		"the authored recipe ingredient uses the same explicit pickup, not a meat special case")
 	finish()
