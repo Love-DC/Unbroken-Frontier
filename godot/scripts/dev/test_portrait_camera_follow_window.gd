@@ -205,11 +205,17 @@ func run() -> void:
 	var armed := bool(game.get("_camera_dragging"))
 	var released_follow := not bool(game.call("camera_follow_enabled"))
 	await motion(to, from, false, true)
+	var after_drag: Vector2 = game.call("camera_position")
 	await button(to, MOUSE_BUTTON_MIDDLE, false)
-	var panned := before_drag.distance_to(game.call("camera_position")) > 1.0
-	print("UF_PORTRAIT_CAMERA_DRAG prior=%d armed=%d follow_off=%d panned=%d" % [
-		int(was_following), int(armed), int(released_follow), int(panned)])
-	check(was_following and armed and released_follow and panned and not bool(game.get("_camera_dragging")))
+	# A synthetic GUI-up may not be routed for a world-only gesture. As in
+	# the camera-release probe, the next real maskless motion must not pan.
+	await motion(to + Vector2(18, 6), to)
+	var panned := before_drag.distance_to(after_drag) > 1.0
+	var settled := after_drag.is_equal_approx(game.call("camera_position")) \
+		and not bool(game.get("_camera_dragging")) and not bool(game.call("camera_follow_enabled"))
+	print("UF_PORTRAIT_CAMERA_DRAG prior=%d armed=%d follow_off=%d panned=%d settled=%d" % [
+		int(was_following), int(armed), int(released_follow), int(panned), int(settled)])
+	check(was_following and armed and released_follow and panned and settled)
 	finish()
 
 func row(hud: Node, id: String, label: String) -> int:
