@@ -3,6 +3,10 @@ extends SceneTree
 ## Native mouse direction input and a controlled walkable one-tile doorway.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
+const WorldSave := preload("res://scripts/world/world_save.gd")
+const Coords := preload("res://scripts/world/chunk_coords.gd")
+const Fauna := preload("res://scripts/world/fauna_ecology.gd")
+const FaunaTypes := preload("res://scripts/world/fauna_types.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -67,7 +71,8 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_ORDINARY_SHARED_DOOR passed=%d total=%d" % [passed, total])
-	quit(0 if total == 4 and passed == total else 1)
+	var expected: int = 5 if passage_mode() else 4
+	quit(0 if total == expected and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -164,8 +169,136 @@ func find_corridor(colony: Object, home: Vector2i) -> Dictionary:
 	return {}
 
 
+
+func passage_mode() -> bool:
+	return OS.get_cmdline_user_args() == PackedStringArray(["--uf-wildlife-door-passage"])
+
+
+func _usable_passage_site(tile: Vector2i, colony: Object) -> bool:
+	return int(game.call("tile_state", tile)) == World.VISIBLE \
+		and bool(game.call("is_tile_walkable", tile)) \
+		and not is_instance_valid(game.call("_colonist_on_tile", tile)) \
+		and bool((colony.call("can_place", "wood_door", tile) as Dictionary).get("ok", false))
+
+
+func _passage_fixture(here: Vector2i, colony: Object) -> Dictionary:
+	var companion: Variant = null
+	for y: int in range(-4, 5):
+		for x: int in range(-4, 5):
+			var gate: Vector2i = here + Vector2i(x, y)
+			if not _usable_passage_site(gate, colony):
+				continue
+			for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var origin: Vector2i = gate + offset
+				if Coords.world_to_chunk(origin) != Coords.world_to_chunk(gate) \
+						or int(game.call("tile_state", origin)) != World.VISIBLE \
+						or not bool(game.call("is_tile_walkable", origin)) \
+						or is_instance_valid(game.call("_colonist_on_tile", origin)) \
+						or not (game.call("building_at", origin) as Dictionary).is_empty() \
+						or bool((game.call("fauna_info", origin) as Dictionary).get("present", false)) \
+						or bool((game.call("fauna_info", gate) as Dictionary).get("present", false)):
+					continue
+				if companion != null and companion != origin and companion != gate:
+					return {"tile": gate, "origin": origin, "companion": companion}
+			if companion == null:
+				companion = gate
+	return {}
+
+
+func _try_passage_step(data: Object, animal: Dictionary, destination: Vector2i) -> bool:
+	var streamer: Object = game.get("_streamer")
+	var ctx: Dictionary = {"terrain_at": Callable(streamer, "_fauna_terrain_at"),
+		"blocked": Callable(streamer, "_fauna_blocked")}
+	return Fauna._try_step(data, animal, destination, float(game.call("simulation_time")), ctx, {"moved": 0})
+
+
+func _toggle_passage_at(tile: Vector2i, expected_label: String) -> bool:
+	await aim(tile)
+	await click(at(tile), MOUSE_BUTTON_RIGHT)
+	var rows: Array = hud.call("context_menu_actions")
+	for row: int in range(rows.size()):
+		if str(rows[row].get("id", "")) != "wildlife_door_passage":
+			continue
+		if str(rows[row].get("label", "")) != expected_label:
+			return false
+		var rect: Rect2 = hud.call("context_menu_row_rect", row)
+		if not rect.has_area():
+			return false
+		await click(rect.get_center())
+		return true
+	return false
+
+
+func _saved_wildlife_passage(gate: Vector2i, other: Vector2i, id: String, other_id: String,
+		expect_open: bool) -> bool:
+	await key(KEY_F5)
+	await frames(5)
+	var session: Object = WorldSave.new(str(game.call("session_slot")))
+	var payload: Dictionary = session.call("load_world")
+	var decoded: Object = payload.get("colony_state")
+	if not bool(payload.get("ok", false)) or decoded == null:
+		return false
+	var gate_record: Dictionary = decoded.call("get_building", id)
+	var other_record: Dictionary = decoded.call("get_building", other_id)
+	return not gate_record.is_empty() and not other_record.is_empty() \
+		and bool(gate_record.get("wildlife_door_open", false)) == expect_open \
+		and gate_record.has("wildlife_door_open") == expect_open \
+		and not other_record.has("wildlife_door_open") \
+		and bool(decoded.call("blocks_wildlife_movement_at", gate)) != expect_open \
+		and bool(decoded.call("blocks_wildlife_movement_at", other)) \
+		and not bool(decoded.call("blocks_movement_at", gate))
+
+
+func run_wildlife_passage(here: Vector2i, colony: Object) -> void:
+	var fixture: Dictionary = _passage_fixture(here, colony)
+	if fixture.is_empty():
+		_setup(31)
+		return
+	var gate: Vector2i = fixture.tile
+	var other: Vector2i = fixture.companion
+	var origin: Vector2i = fixture.origin
+	var primary: Dictionary = colony.call("place_building", "wood_door", gate)
+	var companion: Dictionary = colony.call("place_building", "wood_door", other)
+	var animal_id: String = Fauna.animal_id(FaunaTypes.HERBIVORE, origin.x, origin.y, 0, 23)
+	var created: bool = bool(game.call("debug_set_animal", origin, animal_id,
+		FaunaTypes.HERBIVORE, FaunaTypes.SEX_FEMALE, 1000.0))
+	var data: Object = game.call("chunk_data", Coords.world_to_chunk(origin))
+	var animal: Dictionary = {}
+	if created and data != null:
+		for row: Dictionary in data.get("fauna_animals"):
+			if str(row.get("id", "")) == animal_id:
+				animal = row
+				break
+	if not check(bool(primary.get("ok", false)) and bool(companion.get("ok", false)) and not animal.is_empty() \
+			and bool(game.call("is_tile_walkable", gate)) and bool(game.call("is_tile_walkable", other)) \
+			and bool(game.call("fauna_tile_blocked", other)) and not _try_passage_step(data, animal, gate),
+			"both complete doors default to wildlife blocked while residents can pass"):
+		finish()
+		return
+	var opened: bool = await _toggle_passage_at(gate, "允许野生动物通过此门")
+	if not check(opened and not bool(game.call("fauna_tile_blocked", gate)) \
+			and bool(game.call("fauna_tile_blocked", other)) and _try_passage_step(data, animal, gate) \
+			and animal.get("pos") == [gate.x, gate.y], "the clicked door alone admits the real animal"):
+		finish()
+		return
+	var read_open: bool = await _saved_wildlife_passage(gate, other, primary.id, companion.id, true)
+	if not check(read_open, "disk reload preserves only the opened door's setting"):
+		finish()
+		return
+	var closed: bool = await _toggle_passage_at(gate, "禁止野生动物通过此门")
+	if not check(closed and bool(game.call("fauna_tile_blocked", gate)) \
+			and _try_passage_step(data, animal, origin) and not _try_passage_step(data, animal, gate) \
+			and animal.get("pos") == [origin.x, origin.y] and bool(game.call("is_tile_walkable", gate)),
+			"closing allows the animal to leave but prevents reentry"):
+		finish()
+		return
+	var read_closed: bool = await _saved_wildlife_passage(gate, other, primary.id, companion.id, false)
+	check(read_closed, "closed-to-wildlife is saved in the sparse default representation")
+	finish()
+
+
 func run() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-ordinary-shared-door"]) \
+	if (not passage_mode() and OS.get_cmdline_user_args() != PackedStringArray(["--uf-ordinary-shared-door"])) \
 			or not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
 		_setup(0)
 		return
@@ -204,6 +337,9 @@ func run() -> void:
 	var here: Vector2i = a.call("world_tile")
 	await aim(here)
 	var c: Object = game.call("colony_object")
+	if passage_mode():
+		await run_wildlife_passage(here, c)
+		return
 	var corridor := find_corridor(c, here)
 	if corridor.is_empty():
 		_setup(3)

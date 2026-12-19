@@ -28,13 +28,16 @@ const BUILDING_NAMES: Dictionary = {
 	"wood_floor": "Wood Floor",
 	"wood_roof": "Wood Roof",
 	"wood_door": "Wood Door",
+	"reinforced_door": "Iron-banded Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
 	"wood_storehouse": "Wood Storehouse",
 	"wood_workshop": "Wood Workshop",
+	"copper_sawbench": "Copper Sawbench",
 	"basic_generator": "Basic Generator",
 	"power_conduit": "Power Conduit",
 	"copper_isolator": "Copper Circuit Isolator",
+	"copper_work_lamp": "Copper Work Lamp",
 	"underground_scanner": "Underground Scanner",
 	"deep_driller": "Deep Driller",
 	"mineral_depot": "Mineral Depot",
@@ -665,7 +668,7 @@ static func _production_phase(row: Dictionary) -> String:
 	var status: String = str(row.get("status", ""))
 	match status:
 		"not finished", "order off", "no recipe", "fetching input", \
-		"carrying input", "waiting for worker":
+		"carrying input", "waiting for worker", "Workshop needs power":
 			return _t(status)
 		"working":
 			return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
@@ -882,6 +885,8 @@ static func inspection_lines(target: Dictionary) -> String:
 					lines.append(_t("Preferred bed: %s") % preferred if not preferred.is_empty() else _t("Preferred bed: unassigned"))
 				if target.has("bed_shelter_bonus"):
 					lines.append(_t("Sheltered bed: %d percent faster energy recovery") % int(target["bed_shelter_bonus"]))
+					if target.has("bed_floor_bonus"):
+						lines.append(_t("Fully floored room: %d percent additional energy recovery") % int(target["bed_floor_bonus"]))
 				elif str(target.get("type", "")) == Buildings.TYPE_WOOD_BED and bool(target.get("visible", false)):
 					# Inspection already gets the live room snapshot. No extra room scan.
 					var bed_room: Dictionary = target.get("room", {})
@@ -1068,6 +1073,8 @@ static func power_line(power: Dictionary) -> String:
 			return _t("Power: disconnected")
 		if bool(power.get("powered", false)):
 			return _t("Power: powered (%d/%d)") % [demand, int(power.get("component_supply", 0))]
+		if bool(power.get("shed_by_priority", false)):
+			return _t("Power: reserved for priority devices")
 		return _t("Power: insufficient (%d/%d)") % [int(power.get("component_demand", demand)), int(power.get("component_supply", 0))]
 	if bool(power.get("conduit", false)):
 		return _t("Power conduit: %d supply / %d load") % [

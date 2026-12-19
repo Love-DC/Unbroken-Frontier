@@ -1,114 +1,168 @@
 extends SceneTree
 
-## Godot 4.7.2 rendered 900×600, disposable /tmp/uf-targeted-scanner-* XDG profile.
-const Scene := preload("res://scenes/dev/production_test.tscn")
-const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
-const Saves := preload("res://scripts/world/world_save.gd")
-const SLOT := "uf_targeted_scanner"
+const Launch := preload("res://scripts/rules/world_launch.gd")
+const Buildings := preload("res://scripts/world/building_types.gd")
+const Items := preload("res://scripts/world/item_types.gd")
+const World := preload("res://scripts/world/exploration_state.gd")
+const Ledger := preload("res://scripts/world/underground_ledger.gd")
+const Geology := preload("res://scripts/world/underground_geology.gd")
+const Surface := preload("res://scripts/world/surface_ore.gd")
+const Chunks := preload("res://scripts/world/chunk_coords.gd")
+var game: Node
+var passed := 0
+
+class IronPatchBounds extends RefCounted:
+	var allowed: Dictionary = {}
+
+	func contains_tile(tile: Vector2i) -> bool:
+		return allowed.has(tile)
+
 
 func _initialize() -> void:
 	_run.call_deferred()
 
+
+func _finish() -> void:
+	print("UF_TARGETED_SCANNER passed=%d total=4" % passed)
+	quit(0 if passed == 4 else 1)
+
+
 func _run() -> void:
-	if not Guard.exact_native_window("uf-targeted-scanner") or Saves.new(SLOT).has_save_file():
-		printerr("Use a rendered 900x600 window and a fresh isolated uf-targeted-scanner-* profile.")
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	if not home.is_absolute_path() or not home.get_file().begins_with("uf-targeted-scanner-") \
+			or not ProjectSettings.globalize_path("user://").replace("\\", "/").to_lower().begins_with(home.to_lower() + "/") \
+			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
-	var controller := Scene.instantiate()
-	var driver := controller.get_node("ProductionDriver")
-	controller.remove_child(driver)
-	driver.free()
-	controller.add_child(TargetedDriver.new())
-	root.add_child(controller)
+	if not Launch.stage_new(root, {}).ok or change_scene_to_file("res://scenes/game/colony_world.tscn") != OK:
+		_finish()
+		return
+	await scene_changed
+	game = current_scene
+	game.call("set_simulation_paused", true)
+	for _i in 100:
+		await process_frame
+	var colony: Object = game.call("colony_object")
+	var ids: Array = game.call("_living_ids")
+	if ids.is_empty():
+		_finish()
+		return
+	var id := str(ids[0])
+	var worker: Node = game.call("_colonist_by_id", id)
+	var here: Vector2i = worker.call("world_tile")
+	colony.call("add_research_seconds", "deep_drilling", 10000.0)
+	colony.call("add_research_seconds", "ground_penetrating_scanner", 10000.0)
+	var pending := "building:%d" % int(colony.get("next_building_id"))
+	var session: Object = game.get("_session")
+	var real_bounds: Object = game.call("_session_extent", session)
+	var site: Dictionary = {}
+	for radius in range(2, 6):
+		for y in range(-radius, radius + 1):
+			for x in range(-radius, radius + 1):
+				if not site.is_empty() or maxi(absi(x), absi(y)) != radius:
+					continue
+				var candidate := here + Vector2i(x, y)
+				var gen := candidate + Vector2i(2, 0)
+				if not _fit(colony, Buildings.TYPE_UNDERGROUND_SCANNER, candidate) \
+						or not _fit(colony, Buildings.TYPE_BASIC_GENERATOR, gen):
+					continue
+				var expected := _ordinary_geology_candidates(pending, candidate, real_bounds)
+				if not expected.is_empty():
+					site = {"at": candidate, "gen": gen, "copper": expected.copper, "iron": expected.iron}
+	if site.is_empty() or session == null:
+		_finish()
+		return
+	var machine: Dictionary = colony.call("place_building", Buildings.TYPE_UNDERGROUND_SCANNER, site.at)
+	var generator: Dictionary = colony.call("place_building", Buildings.TYPE_BASIC_GENERATOR, site.gen)
+	if str(machine.get("id", "")) != pending or not generator.get("ok", false):
+		_finish()
+		return
+	var supply := str(generator.id)
+	var goal: Vector2i = colony.call("building_interact_tile", pending)
+	game.call("teleport_colonist", 0, World.tile_center_world(goal))
+	game.get("fog").call("refresh_visible")
+	game.call("select_colonist", 0)
+	game.call("debug_move_camera", World.tile_center_world(site.at))
+	for _frame in 14:
+		await process_frame
+	var scheduler: Object = game.get("scheduler")
+	var key := "industrial:" + pending
+	var scan := "industrial_scan_once:" + Items.ID_COPPER_ORE
+	var ledger: Object = colony.get("_underground")
+	var before: Dictionary = ledger.call("serialize")
+	colony.call("set_industrial_power_disabled", supply, true)
+	if not _choose(site.at, scan):
+		_finish()
+		return
+	game.call("_apply_industrial_cycle", worker, goal)
+	if not bool(game.call("_industrial_powered", pending)) and str(scheduler.call("owner_of", key)) == id \
+			and ledger.call("serialize") == before:
+		passed += 1
+	colony.call("set_industrial_power_disabled", supply, false)
+	# Isolate the negative case to a real, nonmatching natural iron patch.
+	# Temporarily restrict only the scene's existing deposit bounds adapter;
+	# no false geology, rows or depletion are written to the live ledger.
+	var only_iron := IronPatchBounds.new()
+	for cell: Dictionary in site.iron.cells:
+		only_iron.allowed[Vector2i(int(cell.x), int(cell.y))] = true
+	session.set("_finite_policy", only_iron)
+	game.call("_apply_industrial_cycle", worker, goal)
+	session.set("_finite_policy", real_bounds)
+	if str(scheduler.call("owner_of", key)).is_empty() and not bool(worker.get("has_work_target")) \
+			and ledger.call("serialize") == before:
+		passed += 1
+	if not _choose(site.at, scan):
+		_finish()
+		return
+	game.call("_apply_industrial_cycle", worker, goal)
+	var actual: Array = ledger.call("deposits")
+	if actual.size() == 1 and actual[0] == site.copper and int(actual[0].ore_id) == Surface.ORE_COPPER \
+			and str(scheduler.call("owner_of", key)).is_empty() and int(ledger.call("next_index", pending)) == 1:
+		passed += 1
+	var reference := Ledger.new()
+	if reference.deserialize(ledger.call("serialize")):
+		var expected: Dictionary = reference.discover(Chunks.SEED, pending, site.at, real_bounds)
+		if not expected.is_empty() and _choose(site.at, "industrial_operate"):
+			game.call("_apply_industrial_cycle", worker, goal)
+			if ledger.call("serialize") == reference.serialize() and str(scheduler.call("owner_of", key)) == id:
+				passed += 1
+	_finish()
 
 
-class TargetedDriver extends "res://scripts/dev/production_driver.gd":
-	const Ledger := preload("res://scripts/world/underground_ledger.gd")
-	const WorldCoords := preload("res://scripts/world/chunk_coords.gd")
-	const OreKinds := preload("res://scripts/world/surface_ore.gd")
+func _fit(colony: Object, type_id: String, origin: Vector2i) -> bool:
+	if not bool((colony.call("can_place", type_id, origin) as Dictionary).get("ok", false)):
+		return false
+	for cell: Vector2i in Buildings.footprint_cells(type_id, origin):
+		if int(game.call("tile_state", cell)) != World.VISIBLE or game.call("_colonist_on_tile", cell) != null:
+			return false
+	return true
 
-	func _dispatch() -> void:
-		await _verify_once()
-		var total := (_report["checks"] as Dictionary).size()
-		print("UF_TARGETED_SCANNER passed=%d total=%d" % [_passed_count(), total])
-		get_tree().quit(0 if total == 5 and _all_checks_ok() else 1)
 
-	func _verify_once() -> void:
-		if not await _prepare_world(SLOT):
-			return
-		_controller.call("debug_credit_research", "deep_drilling", 3.0)
-		_controller.call("debug_credit_research", "ground_penetrating_scanner", 4.0)
-		var scanner := _place_finished("underground_scanner", WORKSHOP_ORIGINS)
-		if scanner.is_empty():
-			return
-		var origin := _origin_tile(scanner)
-		var colony: Object = _controller.call("colony_object")
-		var hud := _controller.get_node("HUD")
-		hud.call("dismiss_guide")
-		var shadow := Ledger.new()
-		var found: Dictionary = shadow.discover(WorldCoords.SEED, scanner, origin)
-		if found.is_empty():
-			return
-		var ore_id := int(found.ore_id)
-		var ore_item := "ore.iron" if ore_id == OreKinds.ORE_IRON else "ore.copper"
-		var colonist_id := str(_controller.call("selected_colonist_id"))
-		var unit: Node = _controller.call("_colonist_by_id", colonist_id)
-		var scheduler: Object = _controller.get("scheduler")
-		var claim := "industrial:" + scanner
-		_controller.call("set_simulation_paused", true)
-		await _open(origin)
-		var row := _row(hud, "industrial_scan_once:" + ore_item)
-		_check("targeted_menu_does_not_discover", row >= 0 and int(colony.call("deposit_count")) == 0
-			and _row(hud, "industrial_operate") >= 0)
-		if row < 0:
-			return
-		await _click_at((hud.call("context_menu_row_rect", row) as Rect2).get_center())
-		_check("only_selected_operator_has_order", str(scheduler.call("owner_of", claim)) == colonist_id
-			and str(unit.get("work_tech")) == ore_item and int(colony.call("deposit_count")) == 0)
-		_controller.call("set_simulation_paused", false)
-		var arrived := await _wait_until(func() -> bool:
-			return bool(unit.call("is_working")) and not bool(unit.get("has_move_target")), 500)
-		await _wait_frames(35)
-		_controller.call("set_simulation_paused", true)
-		_check("without_power_no_discovery", arrived and int(colony.call("deposit_count")) == 0
-			and str(scheduler.call("owner_of", claim)) == colonist_id)
-		var generator := _place_generator(origin)
-		if generator.is_empty() or not bool(_controller.call("_industrial_powered", scanner)):
-			return
-		_controller.call("set_simulation_paused", false)
-		var finished := await _wait_until(func() -> bool:
-			return int(colony.call("deposit_count")) == 1 and str(scheduler.call("owner_of", claim)).is_empty(), 700)
-		_controller.call("set_simulation_paused", true)
-		var first_rows: Array = colony.call("underground_deposits")
-		_check("powered_once_yields_only_targeted_type", finished and first_rows.size() == 1
-			and int(first_rows[0].get("ore_id", 0)) == ore_id and not bool(unit.get("has_work_target")))
-		await _open(origin)
-		row = _row(hud, "industrial_operate")
-		if row < 0:
-			return
-		await _click_at((hud.call("context_menu_row_rect", row) as Rect2).get_center())
-		_controller.call("set_simulation_paused", false)
-		var normal := await _wait_until(func() -> bool: return int(colony.call("deposit_count")) >= 2, 700)
-		_controller.call("set_simulation_paused", true)
-		var after_rows: Array = colony.call("underground_deposits")
-		_check("normal_scanning_remains_continuous_and_keeps_prior_ore", normal and not first_rows.is_empty()
-			and after_rows.has(first_rows[0]) and str(scheduler.call("owner_of", claim)) == colonist_id)
+func _ordinary_geology_candidates(scanner: String, origin: Vector2i, bounds: Object) -> Dictionary:
+	var found := {}
+	for attempt in range(Geology.MAX_ATTEMPTS):
+		var row := Geology.candidate(Chunks.SEED, scanner, 0, origin, attempt)
+		if row.is_empty():
+			continue
+		var key := "copper" if int(row.ore_id) == Surface.ORE_COPPER else "iron"
+		if found.has(key):
+			continue
+		var legal := true
+		if bounds != null:
+			for cell: Dictionary in row.cells:
+				if not bool(bounds.call("contains_tile", Vector2i(int(cell.x), int(cell.y)))):
+					legal = false
+					break
+		if legal:
+			found[key] = row
+		if found.size() == 2:
+			return found
+	return {}
 
-	func _open(tile: Vector2i) -> void:
-		_focus(tile)
-		await _wait_frames(5)
-		await _click_world_tile(tile, MOUSE_BUTTON_RIGHT)
 
-	func _place_generator(origin: Vector2i) -> String:
-		var cells: Array[Vector2i] = []
-		for delta: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2),
-			Vector2i(2, 1), Vector2i(2, -1), Vector2i(-2, 1), Vector2i(-2, -1)]:
-			cells.append(origin + delta)
-		return _place_finished("basic_generator", cells)
-
-	func _row(hud: Node, action: String) -> int:
-		var actions: Array = hud.call("context_menu_actions")
-		for i in actions.size():
-			if str(actions[i].get("id", "")) == action:
-				return i
-		return -1
+func _choose(at: Vector2i, action_id: String) -> bool:
+	var menu: Dictionary = game.call("context_actions_at_screen", root.get_canvas_transform() * World.tile_center_world(at))
+	for action: Dictionary in menu.get("actions", []):
+		if str(action.get("id", "")) == action_id:
+			return bool((game.call("execute_context_action", action_id) as Dictionary).get("ok", false))
+	return false

@@ -8,6 +8,7 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 
 const DEFAULT_VISION_RADIUS: int = 8
+signal visible_tiles_changed
 
 var vision_radius: int = DEFAULT_VISION_RADIUS
 var _shape := "circle"
@@ -180,6 +181,8 @@ func refresh_visible() -> Array:
 		# though its remembered code did not change: the live animal is replaced
 		# by the standing memory.
 		_fauna_view.call("refresh_tiles", dirty)
+	if not dirty.is_empty():
+		visible_tiles_changed.emit()
 	return dirty
 
 
