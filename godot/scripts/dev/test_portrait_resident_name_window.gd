@@ -107,6 +107,9 @@ func run() -> void:
 	game.call("set_simulation_paused", true)
 	hud.call("dismiss_guide")
 	TranslationServer.set_locale("zh_CN")
+	hud.call("refresh_now")
+	# Compare two settled layouts; changing locale can resize both buttons deferred.
+	await frames(8)
 	var ids: Array = game.call("_living_ids")
 	if ids.size() < 2:
 		finish()
@@ -115,6 +118,9 @@ func run() -> void:
 	var other_id := str(ids[1])
 	var before: Rect2 = hud.call("colonist_strip_button_rect", id)
 	var other_before: Rect2 = hud.call("colonist_strip_button_rect", other_id)
+	await frames(4)
+	var baseline_settled := before == hud.call("colonist_strip_button_rect", id) \
+		and other_before == hud.call("colonist_strip_button_rect", other_id)
 	var colony: Object = game.call("colony_object")
 	var population: Object = colony.get("_population")
 	var records: Array = population.call("serialize")
@@ -122,12 +128,12 @@ func run() -> void:
 	for record: Dictionary in records:
 		if str(record.get("id", "")) == id:
 			record["name"] = roster_name
-	if not ck(bool(population.call("deserialize", records)) and before.has_area() and other_before.has_area(),
+	if not ck(bool(population.call("deserialize", records)) and before.has_area() and other_before.has_area() and baseline_settled,
 		"existing population identity is edited in the isolated fixture"):
 		finish()
 		return
 	hud.call("refresh_now")
-	await frames(4)
+	await frames(8)
 	var buttons: Dictionary = hud.get("_colonist_strip_buttons")
 	var first := buttons.get(id) as Button
 	var second := buttons.get(other_id) as Button
