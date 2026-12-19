@@ -6,6 +6,7 @@ extends RefCounted
 ## an explicit accepted world event (a later runtime integration).
 var _members: Dictionary = {}
 var last_error: String = ""
+const MAX_RESIDENT_NAME_LENGTH := 40
 
 
 static func _valid_text(value: Variant) -> bool:
@@ -34,6 +35,16 @@ func add_member(id: String, name: String, origin: String, joined_at: float) -> b
 		or not is_finite(joined_at) or joined_at < 0.0 or _members.has(id):
 		return false
 	_members[id] = {"id": id, "name": name, "origin": origin, "joined_at": joined_at}
+	return true
+
+
+## Changing the public name does not replace the identity record.
+func rename_member(id: String, value: String) -> bool:
+	var name := value.strip_edges()
+	if not _members.has(id) or not _valid_text(name) or name.length() > MAX_RESIDENT_NAME_LENGTH:
+		return false
+	var record: Dictionary = _members[id]
+	record["name"] = name
 	return true
 
 
