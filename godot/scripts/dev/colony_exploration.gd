@@ -8183,6 +8183,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 								RecipeTypesScript.output_count(alternate),
 								PlayerTextScript.item_name(RecipeTypesScript.output_item(alternate)),
 							]})
+						actions.append({"id": "alternate_recipe_4:" + alternate, "building_id": building_id,
+							"label": tr("Queue 4 batches of %s") % tr(RecipeTypesScript.alternative_name(alternate))})
 				if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
 						and recipe == RecipeTypesScript.RECIPE_BERRY_MEAL:
 					var assigned_cook := _selected_meal_at(building_id)
@@ -8806,7 +8808,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "discard_paused_batch":
 			_context_target["offered_discard_paused_batch"] = action.get("offer", {})
-		elif str(action.get("id", "")).begins_with("alternate_recipe:"):
+		elif str(action.get("id", "")).begins_with("alternate_recipe:") \
+				or str(action.get("id", "")).begins_with("alternate_recipe_4:"):
 			var alternate_offers: Dictionary = _context_target.get("alternate_recipe_offers", {})
 			alternate_offers[str(action.id)] = str(action.get("building_id", ""))
 			_context_target["alternate_recipe_offers"] = alternate_offers
@@ -8892,14 +8895,15 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
-	if action_id.begins_with("alternate_recipe:"):
+	if action_id.begins_with("alternate_recipe:") or action_id.begins_with("alternate_recipe_4:"):
 		var snapshot := _context_target
 		_context_target = {}
 		var offer: Dictionary = snapshot.get("alternate_recipe_offers", {})
 		var id := str(offer.get(action_id, ""))
-		var recipe := action_id.trim_prefix("alternate_recipe:")
+		var four := action_id.begins_with("alternate_recipe_4:")
+		var recipe := action_id.trim_prefix("alternate_recipe_4:" if four else "alternate_recipe:")
 		if _alternate_batch_available(id, snapshot.get("tile", Vector2i.ZERO), recipe) \
-				and bool(colony.call("start_alternate_production", id, recipe)):
+				and bool(colony.call("start_alternate_production", id, recipe, 4 if four else 1)):
 			_failed_targets.erase("produce:" + id)
 			return {"ok": true, "error": ""}
 		var changed := tr("Production order changed. Open the menu again.")
@@ -13578,7 +13582,7 @@ func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
-# Assign an already enabled single batch; never commission a new bill or
+# Assign the next batch of an already enabled bill; never commission a new bill or
 # preempt work. Use carried ingredients or one visible, fully stocked cabinet.
 func _named_alternate_offer(workshop: String, id: String, tile: Vector2i, explain_ingredients := false) -> Dictionary:
 	if colony == null or scheduler == null or id.is_empty() or workshop.is_empty() \
@@ -13826,7 +13830,7 @@ func _can_name_shared_meal_batch(building_id: String, actor_id: String = "") -> 
 		var record: Dictionary = colony.call("get_building", building_id)
 		if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
 				or not RecipeTypesScript.is_alternate_for(live_recipe, BuildingTypesScript.TYPE_WOOD_COOKSTOVE) \
-				or RecipeTypesScript.input_of(live_recipe).size() != 1 or remaining != 1 or actor_id.is_empty():
+				or RecipeTypesScript.input_of(live_recipe).size() != 1 or remaining <= 0 or actor_id.is_empty():
 			return false
 		var held: Dictionary = colony.call("cargo_of", actor_id)
 		var count := RecipeTypesScript.input_count(live_recipe)
