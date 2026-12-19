@@ -9257,7 +9257,7 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 	var open_ground := free_tile and rows.is_empty()
 	if shift:
 		# This optional deposit menu adds no obstruction to the old waypoint gesture.
-		var carried_log_menu := free_tile and rows.size() == 2 and rows[0].get("id") == "move_to_tile" \
+		var carried_log_menu: bool = free_tile and rows.size() == 2 and rows[0].get("id") == "move_to_tile" \
 			and rows[1].get("id") == "store_carried_logs_on_stockpile"
 		if open_ground or carried_log_menu:
 			_enqueue_walk_waypoint(target.get("tile", Vector2i.ZERO))
