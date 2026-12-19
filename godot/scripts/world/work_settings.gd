@@ -70,6 +70,8 @@ var berry_marks: Dictionary = {}
 var farm_marks: Dictionary = {}
 ## Explicit exceptions to automatic sowing only. Each key is a marked farm tile.
 var paused_farm_tiles: Dictionary = {}
+## Optional resident-specific preference. Missing IDs keep ordinary food selection.
+var cooked_meal_preferences: Dictionary = {}
 var stockpile_tiles: Dictionary = {}
 var timber_marks: Dictionary = {}
 var _stockpile_tile_order: Array = []
@@ -707,6 +709,10 @@ func serialize() -> Dictionary:
 		"profiles": rows,
 		"assignments": links,
 	}
+	if not cooked_meal_preferences.is_empty():
+		var meal_ids := cooked_meal_preferences.keys()
+		meal_ids.sort()
+		result["prefer_cooked_meals"] = meal_ids
 	if not stockpile_tiles.is_empty():
 		result["stockpile_tiles"] = _berry_rows(stockpile_tiles)
 	if not timber_marks.is_empty():
@@ -720,6 +726,7 @@ func clear() -> void:
 	berry_marks = {}
 	farm_marks = {}
 	paused_farm_tiles = {}
+	cooked_meal_preferences = {}
 	stockpile_tiles = {}
 	timber_marks = {}
 	refresh_stockpile_tile_order()
@@ -766,6 +773,16 @@ func deserialize(data: Variant) -> bool:
 			and version != LEGACY_VERSION:
 		last_error = "unsupported work_settings version %d" % version
 		return false
+	var preference_rows: Variant = d.get("prefer_cooked_meals", [])
+	if not preference_rows is Array or (preference_rows as Array).size() > MAX_COLONISTS:
+		last_error = "work_settings.prefer_cooked_meals must be an array of resident IDs"
+		return false
+	var meal_preferences: Dictionary = {}
+	for entry in preference_rows:
+		if not entry is String or entry.is_empty() or entry.length() > MAX_ID_LENGTH or meal_preferences.has(entry):
+			last_error = "invalid or duplicate resident meal preference"
+			return false
+		meal_preferences[entry] = true
 	var orders: Variant = d.get("berries", {"marks": [], "emergency": true})
 	var marks := _decode_berry_orders(orders)
 	if last_error != "":
@@ -804,6 +821,7 @@ func deserialize(data: Variant) -> bool:
 		berry_marks = marks
 		farm_marks = farms
 		paused_farm_tiles = paused_farms
+		cooked_meal_preferences = meal_preferences
 		stockpile_tiles = stockpile
 		timber_marks = timber
 		refresh_stockpile_tile_order()
