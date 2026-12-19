@@ -9271,6 +9271,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				if not floor.is_empty():
 					var floor_label := tr("Cancel this floor blueprint (keep furniture)") if floor.state == "blueprint" \
 						else tr("Remove this floor tile (keep furniture)")
+					if str(building_at(clicked).get("type", "")) == BuildingTypesScript.TYPE_POWER_CONDUIT:
+						floor_label = tr("Cancel this floor blueprint (keep conduit)") if floor.state == "blueprint" \
+							else tr("Remove this floor tile (keep conduit)")
 					actions.append({"id": "demolish_floor_beneath_furniture",
 						"label": floor_label, "offer": floor})
 	# A loose item can own the pointer hit without changing the soil. Only a
