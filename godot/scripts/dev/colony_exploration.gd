@@ -9829,8 +9829,8 @@ func _set_world_selection(ids: Array[String], primary_id: String) -> void:
 	_selected = primary if primary != null else first
 
 
-## Control groups save and recall only a selection. They cannot move units,
-## move the camera, change a work priority, or act inside an Architect session.
+## A single recall restores the selection; a quick second keyboard recall
+## focuses the same group, without moving units or changing work priorities.
 func _handle_session_control_group(event: InputEventKey) -> bool:
 	if not event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
 		return false
