@@ -8276,6 +8276,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "item" and _can_mark_ground_berries_as_stockpile(tile):
 		actions.append({"id": "mark_ground_berry_stockpile",
 			"label": tr("Mark this berry pile as a stockpile tile"), "tile": tile})
+	if kind in ["tile", "item"]:
+		var carried_wood := _carried_log_stockpile_offer(tile, actor_id)
+		if not carried_wood.is_empty():
+			if kind == "tile" and actions.is_empty():
+				actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
+			actions.append({"id": "store_carried_logs_on_stockpile", "offer": carried_wood,
+				"label": tr("Put %d carried logs in this stockpile") % int(carried_wood.count)})
 	if kind == "item" and work_settings != null and work_settings.stockpile_tiles.has(tile) \
 			and _stockpile_ground(tile) and has_ground_items(tile):
 		actions.append({"id": "remove_stockpile_cell",
@@ -9021,6 +9028,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_wildlife_observation"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "mark_ground_berry_stockpile":
 			_context_target["offered_mark_ground_berry_stockpile"] = true
+		elif str(action.get("id", "")) == "store_carried_logs_on_stockpile":
+			_context_target["offered_carried_logs_stockpile"] = action.get("offer", {}).duplicate()
 		elif str(action.get("id", "")) == "remove_stockpile_cell":
 			_context_target["offered_remove_stockpile_cell"] = true
 		elif str(action.get("id", "")) == "demolish_floor_beneath_furniture":
@@ -9242,10 +9251,15 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 	var target: Dictionary = payload.get("target", {}) as Dictionary
 	# Only the original one-click move target can be queued. Shift does not
 	# turn resource, building, or fog clicks into another kind of order.
-	var open_ground := str(target.get("kind", "")) == "tile" and bool(target.get("visible", false)) \
-		and bool(target.get("walkable", false)) and (payload.get("actions", []) as Array).is_empty()
+	var free_tile := str(target.get("kind", "")) == "tile" and bool(target.get("visible", false)) \
+		and bool(target.get("walkable", false))
+	var rows: Array = payload.get("actions", [])
+	var open_ground := free_tile and rows.is_empty()
 	if shift:
-		if open_ground:
+		# This optional deposit menu adds no obstruction to the old waypoint gesture.
+		var carried_log_menu := free_tile and rows.size() == 2 and rows[0].get("id") == "move_to_tile" \
+			and rows[1].get("id") == "store_carried_logs_on_stockpile"
+		if open_ground or carried_log_menu:
 			_enqueue_walk_waypoint(target.get("tile", Vector2i.ZERO))
 		else:
 			show_toast(tr("Choose visible ground"))
@@ -9292,6 +9306,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": changed}
 	if action_id == "selected_authored_batch":
 		return _execute_named_authored_batch()
+	if action_id == "store_carried_logs_on_stockpile":
+		return _execute_carried_logs_stockpile()
 	if action_id == "blueprint_hauling_work":
 		var shown: Dictionary = _context_target.get("offered_blueprint_hauling_work", {})
 		_context_target = {}
@@ -13274,6 +13290,63 @@ func _priority_wood_storage_space(storage: String, item: String = ItemTypesScrip
 	return int(gate.get("accepted", 0)) if bool(gate.get("ok", false)) else 0
 
 
+## Join the existing priority haul's destination step with a stack already carried.
+func _carried_log_stockpile_offer(tile: Vector2i, id: String) -> Dictionary:
+	if _load_failed or colony == null or scheduler == null or work_settings == null or id.is_empty() \
+			or selected_colonist_ids() != [id] or not is_instance_valid(_selected) \
+			or not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
+			or _is_busy(id) or _combat_orders.has(id):
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	var count := int(cargo.get("count", 0))
+	if cargo.get("item_type_id", "") != ItemTypesScript.ID_WOOD_LOG \
+			or count <= 0 or _stockpile_room(tile) < count:
+		return {}
+	var key := "stockpile:carried:%d,%d" % [tile.x, tile.y]
+	if not str(scheduler.call("owner_of", key)).is_empty():
+		return {}
+	# Do not take a marked destination already chosen by someone else's trip.
+	for assignment: Dictionary in _auto_assignments.values():
+		if assignment.get("stockpile_destination") == tile:
+			return {}
+	for order: Dictionary in _manual_priority_wood_hauls.values():
+		if order.get("stockpile_destination") == tile:
+			return {}
+	if not bool(_plan_direct(_selected.call("world_tile"), tile, MOVE_PATH_BUDGET).get("ok", false)):
+		return {}
+	return {"actor": id, "tile": tile, "key": key, "count": count, "cargo_id": cargo.cargo_id}
+
+
+func _execute_carried_logs_stockpile() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_carried_logs_stockpile", {})
+	_context_target = {}
+	var tile: Vector2i = offer.get("tile", Vector2i.ZERO)
+	var id := str(offer.get("actor", ""))
+	var changed := tr("The carried logs or this stockpile changed. Open the menu again.")
+	if offer.is_empty() or _carried_log_stockpile_offer(tile, id) != offer:
+		show_toast(changed)
+		return {"ok": false, "error": changed}
+	var plan := _plan_direct(_selected.call("world_tile"), tile, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)) or not bool(_selected.call("command_work_path",
+			plan.path, ExplorationScript.tile_center_world(tile), tile, "haul", tile, "", "", MOVE_PATH_BUDGET, "manual")):
+		var no_route := tr("There is no route to that target")
+		show_toast(no_route)
+		return {"ok": false, "error": no_route}
+	_detach_auto(_selected, "carry existing logs to stockpile")
+	var key := str(offer.key)
+	if not _claim_manual(id, key):
+		_selected.call("stop")
+		show_toast(changed)
+		return {"ok": false, "error": changed}
+	_priority_wood_haul_ticket += 1
+	_manual_priority_wood_hauls[id] = {"source": tile, "storage": "", "count": int(offer.count),
+		"cargo_id": offer.cargo_id, "ticket": _priority_wood_haul_ticket, "claim_key": key,
+		"stockpile_destination": tile, "item_type_id": ItemTypesScript.ID_WOOD_LOG}
+	_clear_walk_waypoints(id, false)
+	_record_player_action("haul")
+	return {"ok": true, "error": ""}
+
+
 func _priority_wood_haul_offer(source: Vector2i, id: String, notes: Variant = null,
 		item: String = ItemTypesScript.ID_WOOD_LOG) -> Dictionary:
 	if item not in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK]:
@@ -13410,7 +13483,7 @@ func _cancel_priority_wood_haul_offer(resident: String) -> Dictionary:
 	var ticket := int(order.get("ticket", 0))
 	if ticket <= 0 or not (source is Vector2i):
 		return {}
-	var key := "pickup:%d,%d" % [source.x, source.y]
+	var key := str(order.get("claim_key", "pickup:%d,%d" % [source.x, source.y]))
 	if str(_manual_claims.get(resident, "")) != key or str(scheduler.call("owner_of", key)) != resident:
 		return {}
 	return {"actor": resident, "key": key, "ticket": ticket}
@@ -13484,6 +13557,10 @@ func _finish_priority_wood_haul(actor: Node) -> void:
 		return
 	if order.has("stockpile_destination"):
 		var tile: Vector2i = order.stockpile_destination
+		var claim := str(order.get("claim_key", ""))
+		if not claim.is_empty() and (scheduler == null or str(scheduler.call("owner_of", claim)) != id):
+			_stop_priority_wood_haul(actor)
+			return
 		if actor.call("world_tile") != tile or _stockpile_room(tile) < count or not drop_cargo_for(id).get("ok", false):
 			_stop_priority_wood_haul(actor)
 			return
