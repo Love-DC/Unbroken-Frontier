@@ -154,7 +154,7 @@ var _threats = ThreatsScript.new()
 var _placement_provider: WeakRef = null
 ## Derived room classification. Only completed sleeping beds are cached; no saved fields.
 enum BedRoomComfort { EXPOSED, SHELTERED, FLOORED }
-var _bed_room_comfort: Dictionary = {}
+var _room_benefit_cache: Dictionary = {}
 
 ## Runtime-only. A completion changes the building art but not its footprint.
 ## An empty delta means an atomic replacement of the entire colony on load.
@@ -169,7 +169,7 @@ func _init() -> void:
 
 
 func _clear() -> void:
-	_bed_room_comfort.clear()
+	_room_benefit_cache.clear()
 	_threats = ThreatsScript.new()
 	_underground = UndergroundLedgerScript.new()
 	next_building_id = 1
@@ -566,11 +566,11 @@ func _room_at_with_roof_preview_memo(tile: Vector2i, include_doorless_cells: boo
 	return room
 
 
-## Reuse the room's completed walls/doors/roof/floor snapshot. All beds
-## still use one cache; no room scan is added to each energy tick.
+## Reuse the room's completed walls/doors/roof/floor snapshot. Beds and
+## research benches share one per-building cache and structural invalidation.
 func bed_room_comfort(id: String) -> int:
-	if _bed_room_comfort.has(id):
-		return int(_bed_room_comfort[id])
+	if _room_benefit_cache.has(id):
+		return int(_room_benefit_cache[id])
 	var record: Dictionary = _buildings.get(id, {})
 	if record.get("type", "") != BuildingTypesScript.TYPE_WOOD_BED or record.get("state", "") != STATE_COMPLETE:
 		return BedRoomComfort.EXPOSED
@@ -580,7 +580,7 @@ func bed_room_comfort(id: String) -> int:
 	if bool(room.get("sheltered", false)):
 		grade = BedRoomComfort.FLOORED if int(room.get("floor_count", 0)) == int(room.get("area", -1)) \
 			else BedRoomComfort.SHELTERED
-	_bed_room_comfort[id] = grade
+	_room_benefit_cache[id] = grade
 	return grade
 
 
@@ -588,12 +588,33 @@ func bed_is_sheltered(id: String) -> bool:
 	return bed_room_comfort(id) >= BedRoomComfort.SHELTERED
 
 
-func _invalidate_bed_shelter(type_id: String, id: String) -> void:
+## Read only during a real research work cycle. Roof over a single square
+## is not a study; the bench's accessible interaction cell must share a
+## fully roofed enclosure with an ordinary completed door.
+func research_bench_is_sheltered(id: String) -> bool:
+	var key := "research:" + id
+	if _room_benefit_cache.has(key):
+		return int(_room_benefit_cache[key]) != 0
+	var record: Dictionary = _buildings.get(id, {})
+	if record.get("type", "") != BuildingTypesScript.TYPE_RESEARCH_BENCH or record.get("state", "") != STATE_COMPLETE:
+		return false
+	var station := building_interact_tile(id)
+	var sheltered := false
+	if str(roof_at_tile(station).get("state", "")) == STATE_COMPLETE:
+		var room := room_at(station)
+		sheltered = bool(room.get("sheltered", false)) and int(room.get("doors", 0)) > 0
+	_room_benefit_cache[key] = int(sheltered)
+	return sheltered
+
+
+func _invalidate_room_benefits(type_id: String, id: String) -> void:
 	if BuildingTypesScript.is_room_boundary(type_id) \
 			or BuildingTypesScript.is_roof(type_id) or type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
-		_bed_room_comfort.clear()
+		_room_benefit_cache.clear()
 	elif type_id == BuildingTypesScript.TYPE_WOOD_BED:
-		_bed_room_comfort.erase(id)
+		_room_benefit_cache.erase(id)
+	elif type_id == BuildingTypesScript.TYPE_RESEARCH_BENCH:
+		_room_benefit_cache.erase("research:" + id)
 
 
 func building_origin(building_id: String) -> Vector2i:
@@ -1088,7 +1109,7 @@ func advance_construction(building_id: String, seconds: float) -> Dictionary:
 	if _preferred_construction_site == building_id:
 		_preferred_construction_site = ""
 	modified = true
-	_invalidate_bed_shelter(type_id, building_id)
+	_invalidate_room_benefits(type_id, building_id)
 	building_changed.emit(building_id, Vector2i(record.x, record.y))
 	return {"ok": true, "completed": true, "progress": required, "error": ""}
 
@@ -3233,7 +3254,7 @@ func deserialize(data: Variant) -> bool:
 	_underground = decoded_underground
 	_threats = decoded_threats
 	modified = false
-	_bed_room_comfort.clear()
+	_room_benefit_cache.clear()
 	building_changed.emit("", Vector2i.ZERO)
 	footprint_changed.emit([], false)
 	return true
@@ -3279,7 +3300,7 @@ func _set_footprint(building_id: String, occupied: bool) -> void:
 	if not occupied:
 		_buildings.erase(building_id)
 	if record.get("state", "") == STATE_COMPLETE:
-		_invalidate_bed_shelter(str(record.type), building_id)
+		_invalidate_room_benefits(str(record.type), building_id)
 	building_changed.emit(building_id, origin)
 	if occupied or not uncovered.is_empty():
 		footprint_changed.emit(cells if occupied else uncovered, occupied)
