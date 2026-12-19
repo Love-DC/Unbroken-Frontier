@@ -12686,7 +12686,7 @@ func _named_plank_trip(order: Dictionary) -> Dictionary:
 
 func _named_plank_stockpile_source(tile: Vector2i) -> bool:
 	return work_settings.stockpile_tiles.has(tile) and _stockpile_ground(tile) \
-		and _named_blueprint_ground_log_unclaimed(tile) \
+		and _blueprint_ground_log_unclaimed(tile) \
 		and (not _wood_batch_enabled or not _wood_batch_taken_by_other(tile, ""))
 
 
