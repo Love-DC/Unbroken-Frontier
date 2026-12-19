@@ -4,7 +4,7 @@ extends RefCounted
 ## SDD-02 Phase 1: the smallest stable item-type registry.
 ##
 ## Stable storage identifiers map to display keys. Only the active world's
-## validated crops extend the built-in set. A crop is not automatically food.
+## validated crops and items extend the bundled definitions.
 ##
 ## The stack limit is centralised here so every producer uses the same number.
 
@@ -31,18 +31,7 @@ const ID_WOOD_PLANK: String = "wood.plank"
 const ID_IRON_INGOT: String = "metal.iron"
 const ID_COPPER_INGOT: String = "metal.copper"
 const Active := preload("res://scripts/rules/active_content.gd")
-const _DISPLAY_KEYS: Dictionary = {
-	ID_IRON_ORE: "iron ore",
-	ID_COPPER_ORE: "copper ore",
-	ID_PLANT_MATERIAL: "plant fibre",
-	ID_WOOD_LOG: "wood",
-	ID_FOOD_BERRY: "berries",
-	ID_FOOD_MEAL: "meal",
-	ID_FOOD_RAW_MEAT: "Raw meat",
-	ID_WOOD_PLANK: "plank",
-	ID_IRON_INGOT: "iron ingot",
-	ID_COPPER_INGOT: "copper ingot",
-}
+const Builtin := preload("res://scripts/rules/builtin_items.gd")
 
 const MAX_STACK_COUNT: int = 255
 
@@ -66,17 +55,28 @@ static func is_valid_id(item_type_id: Variant) -> bool:
 
 
 static func is_builtin(id: String) -> bool:
-	return _DISPLAY_KEYS.has(id)
+	return Builtin.definitions().has(id)
 
 
 static func all_ids() -> Array:
-	var ids := _DISPLAY_KEYS.keys() + Active.crops.keys() + Active.registered_items.keys()
+	var ids := Builtin.definitions().keys() + Active.crops.keys() + Active.registered_items.keys()
 	ids.sort()
 	return ids
 
 
 static func display_key(id: String) -> String:
-	return _DISPLAY_KEYS.get(id, Active.crops.get(id, Active.registered_items.get(id, id)))
+	var definitions := Builtin.definitions()
+	if definitions.has(id):
+		return definitions[id].name
+	return Active.crops.get(id, Active.registered_items.get(id, id))
+
+
+static func food_restore(id: String) -> float:
+	var definitions := Builtin.definitions()
+	if definitions.has(id):
+		return float(definitions[id].profile.get("restore", 0.0))
+	var profile: Dictionary = Active.food_profiles.get(id, {})
+	return float(profile.get("restore", 0.0))
 
 
 static func is_valid_count(count: Variant) -> bool:

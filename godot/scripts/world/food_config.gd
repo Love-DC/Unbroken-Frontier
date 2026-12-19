@@ -4,7 +4,7 @@ extends RefCounted
 ## MVP-04A: the single place for prototype food-loop numbers (SDD-07 §3).
 ##
 ## These are GPT-recommended tuning defaults, NOT confirmed balance decisions.
-## A playtest may change them here; no gameplay script should carry its own copy.
+## Item-specific nutrition comes from the same registry as item display names.
 
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const ActiveContent = preload("res://scripts/rules/active_content.gd")
@@ -19,23 +19,20 @@ const DRAIN_PER_SIMULATED_SECOND: float = DRAIN_PER_SIMULATED_HOUR / 3600.0
 
 ## At or below this value a colonist starts looking for food.
 const SEEK_THRESHOLD: float = 25.0
-## One berry eaten restores this much food, clamped to MAX_FOOD.
-const EAT_RESTORE: float = 25.0
-
 const FOOD_ITEM_ID: String = ItemTypesScript.ID_FOOD_BERRY
 const MEAL_ITEM_ID: String = ItemTypesScript.ID_FOOD_MEAL
-const MEAL_RESTORE: float = 40.0
 
-
-const BASE_PROFILES := {
-	MEAL_ITEM_ID: {"restore": MEAL_RESTORE},
-	FOOD_ITEM_ID: {"restore": EAT_RESTORE},
-}
+## Compatibility for existing call sites; neither accessor owns a value.
+static var EAT_RESTORE: float:
+	get:
+		return restore_for(FOOD_ITEM_ID)
+static var MEAL_RESTORE: float:
+	get:
+		return restore_for(MEAL_ITEM_ID)
 
 
 static func restore_for(item: String) -> float:
-	var profile: Dictionary = BASE_PROFILES.get(item, ActiveContent.food_profiles.get(item, {}))
-	return float(profile.get("restore", 0.0))
+	return ItemTypesScript.food_restore(item)
 
 
 ## Preserve meal then berry inside each pantry; new foods follow by stable item ID.
@@ -66,3 +63,4 @@ static func config() -> Dictionary:
 		"approach_probes": FOOD_APPROACH_PROBES,
 		"path_budget": FOOD_PATH_BUDGET,
 	}
+
