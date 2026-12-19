@@ -877,6 +877,10 @@ static func inspection_lines(target: Dictionary) -> String:
 						and bool(production.get("enabled", false)) and material != ""
 						and required > 0 and stocked >= required):
 						lines.append(_t("In storage: %d × %s") % [stocked, item_name(material)])
+					var loose_input := int(target.get("production_visible_loose_input", 0))
+					if str(production.get("status", "")) == "waiting for input" and loose_input > 0 and material != "":
+						lines.append(_t("Nearby on the ground: %d × %s (route not checked)") % [loose_input, item_name(material)])
+						lines.append(_t("Store the materials in a suitable warehouse, or have a production worker pick them up."))
 					if bool(target.get("production_staffing_needed", false)):
 						lines.append(_t("Enable production in Colonists / Work"))
 					if personal_cook.is_empty():
