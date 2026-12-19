@@ -850,3 +850,6 @@ No research assigned to this bench,No research assigned to this bench,这张研�
 Assigned here: %s — %s (%d%%),Assigned here: %s — %s (%d%%),已安排%s在此研究%s（%d%%）,已安排%s在此研究%s（%d%%）,%s est affecté ici : %s (%d%%)
 Researching here: %s — %s (%d%%),Researching here: %s — %s (%d%%),%s正在此研究%s（%d%%）,%s正在此研究%s（%d%%）,%s recherche ici : %s (%d%%)
 Heading here to research: %s — %s (%d%%),Heading here to research: %s — %s (%d%%),%s正前来研究%s（%d%%）,%s正前來研究%s（%d%%）,%s se dirige ici pour étudier %s (%d%%)
+Resume automatic planting on this square,Resume automatic planting on this square,恢复本格自动播种,恢復本格自動播種,Reprendre les semis automatiques sur cette case
+Pause automatic planting on this square,Pause automatic planting on this square,暂停本格自动播种,暫停本格自動播種,Mettre en pause les semis automatiques sur cette case
+This farm square or its planting policy changed,This farm square or its planting policy changed,这格农田或其播种设置已变更,這格農田或其播種設定已變更,La parcelle ou ses paramètres de semis ont changé
