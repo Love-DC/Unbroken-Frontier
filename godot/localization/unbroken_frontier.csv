@@ -498,6 +498,7 @@ Last drill output was blocked. Clear a tile beside the drill.,Last drill output 
 "Roofed: %d/%d","Roofed: %d/%d","屋顶：%d/%d","屋頂：%d/%d","Toiture : %d/%d"
 "Sheltered room","Sheltered room","受遮蔽房间","受遮蔽房間","Pièce abritée"
 "Sheltered bed: %d percent faster energy recovery","Sheltered bed: %d percent faster energy recovery","受遮蔽的床：精力恢复加快 %d%%","有遮蔽的床：精力恢復加快 %d%%","Lit abrité : récupération d’énergie accélérée de %d %%"
+"Fully floored room: %d percent additional energy recovery","Fully floored room: %d percent additional energy recovery","地板满铺：精力恢复速度再提升 %d%%","地板滿鋪：精力恢復速度再提升 %d%%","Sol entièrement recouvert : récupération d’énergie supplémentaire de %d %%"
 "Wood Chair","Wood Chair","木椅","木椅","Chaise en bois"
 "Wood Table","Wood Table","木桌","木桌","Table en bois"
 "Dining room","Dining room","餐厅","餐廳","Salle à manger"
@@ -576,6 +577,7 @@ Deselect,Deselect,取消选择,取消選擇,Désélectionner
 Clear resident selection without stopping orders,Clear resident selection without stopping orders,取消选择居民但不中断指令,取消選擇居民但不中斷指令,Désélectionner les colons sans interrompre les ordres
 Center view,Center view,聚焦镜头,聚焦鏡頭,Centrer la vue
 Starting land,Starting land,初始之地,初始之地,Terre de départ
+Return to previous view,Return to previous view,返回上次视角,返回上次視角,Revenir à la vue précédente
 Selected colonist,Selected colonist,选中殖民者,選中殖民者,Colon sélectionné
 Center selected group,Center selected group,聚焦所选编组,聚焦所選編組,Centrer sur le groupe sélectionné
 Double-click: focus colonist,Double-click: focus colonist,双击：定位殖民者,雙擊：定位殖民者,Double-clic : centrer sur le colon
@@ -887,3 +889,16 @@ Stop observing this animal,Stop observing this animal,停止观察这只动物,�
 Wild animal is no longer visible.,Wild animal is no longer visible.,这只野生动物已离开视野。,這隻野生動物已離開視野。,L’animal sauvage n’est plus visible.
 This ore pile is reserved for a named smelting batch,This ore pile is reserved for a named smelting batch,此矿堆已预约给指定的熔炼批次,此礦堆已預約給指定熔煉批次,Ce tas est réservé à un lot de fonte
 The stockpile or smelting order changed. Open the menu again.,The stockpile or smelting order changed. Open the menu again.,矿堆或熔炼单已变化。请重新打开菜单。,礦堆或熔煉單已變更。請重新開啟選單。,Le tas ou la commande a changé. Rouvrez le menu.
+Allow wild animals through this door,Allow wild animals through this door,允许野生动物通过此门,允許野生動物通過此門,Laisser passer les animaux sauvages par cette porte
+Block wild animals at this door,Block wild animals at this door,禁止野生动物通过此门,禁止野生動物通過此門,Bloquer le passage des animaux sauvages par cette porte
+Door passage changed. Open the menu again.,Door passage changed. Open the menu again.,这扇门的通行设置已变更。请重新打开菜单。,這扇門的通行設定已變更。請重新開啟選單。,L’accès à la porte a changé. Rouvrez le menu.
+Choose a resting spot,Choose a resting spot,选择休息点,選擇休息點,Choisir un lieu de repos
+Cancel trip to rest spot,Cancel trip to rest spot,取消前往休息点,取消前往休息點,Annuler le trajet vers le lieu de repos
+This nearby resting spot is no longer available,This nearby resting spot is no longer available,这个附近休息点已不可用,這個附近休息點已不可用,Ce lieu de repos proche n’est plus disponible
+Going to the chosen rest spot,Going to the chosen rest spot,前往指定休息点,前往指定休息點,En route vers le lieu de repos choisi
+Click a nearby safe empty square to rest here,Click a nearby safe empty square to rest here,左键点一处附近安全空地作为休息点,左鍵點一處附近安全空地作為休息點,Cliquez sur une case vide et sûre pour vous reposer
+Drive this animal away,Drive this animal away,赶走这只野生动物,趕走這隻野生動物,Éloigner cet animal
+That animal or resident moved. Open the menu again.,That animal or resident moved. Open the menu again.,动物或居民已移动。请重新打开菜单。,動物或居民已移動。請重新開啟選單。,L’animal ou le résident a bougé. Rouvrez le menu.
+Resume before driving away wildlife.,Resume before driving away wildlife.,继续运行时间后才能驱离野生动物。,繼續運行時間後才能驅離野生動物。,Reprenez la simulation pour éloigner l’animal.
+This animal will not leave its breeding site.,This animal will not leave its breeding site.,这只动物正在繁殖，不会离开繁殖地点。,這隻動物正在繁殖，不會離開繁殖地點。,Cet animal ne quittera pas son site de reproduction.
+No safe space to drive this animal away.,No safe space to drive this animal away.,没有能把这只动物赶过去的安全空地。,沒有能把這隻動物趕過去的安全空地。,Aucune case sûre où éloigner cet animal.

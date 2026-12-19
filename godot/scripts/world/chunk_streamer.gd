@@ -2808,6 +2808,38 @@ func harvest_wild_game_at(world_tile: Vector2i, expected_id: String) -> Dictiona
 	return result
 
 
+## A deliberate one-cell retreat inside the live owner's chunk. Use the same
+## terrain, finished buildings, and animal occupancy as an ordinary step.
+## The controller filters destinations by current vision and resident location.
+func drive_wildlife_step(origin: Vector2i, expected_id: String, candidates: Array[Vector2i], world_time: float) -> String:
+	var owner: Dictionary = _active_chunk_context(origin)
+	if owner.is_empty():
+		return "changed"
+	var data: Object = owner["data"]
+	var animal: Dictionary = FaunaEcologyScript.animal_at(data, origin)
+	if animal.is_empty() or str(animal.get("id", "")) != expected_id or bool(animal.get("_dead", false)) \
+			or bool(animal.get("_leaving", false)):
+		return "changed"
+	if int(animal.get("phase", FaunaTypesScript.PHASE_IDLE)) == FaunaTypesScript.PHASE_BREEDING:
+		return "breeding"
+	var live_terrain: Callable = func(tile: Vector2i) -> int:
+		return int(data.call("get_tile", CoordsScript.world_to_local_tile(tile)))
+	var ctx: Dictionary = {"terrain_at": live_terrain, "blocked": Callable(self, "_fauna_blocked")}
+	var stats: Dictionary = {"moved": 0}
+	var coord: Vector2i = data.get("coord")
+	for i: int in range(mini(4, candidates.size())):
+		var dest: Vector2i = candidates[i]
+		var delta: Vector2i = dest - origin
+		if absi(delta.x) + absi(delta.y) != 1 or CoordsScript.world_to_chunk(dest) != coord:
+			continue
+		if FaunaEcologyScript._try_step(data, animal, dest, world_time, ctx, stats):
+			data.set("ecology_dirty", true)
+			_refresh_fauna_tile(origin)
+			_refresh_fauna_tile(dest)
+			return "moved"
+	return "blocked"
+
+
 func fauna_at(world_tile: Vector2i) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():

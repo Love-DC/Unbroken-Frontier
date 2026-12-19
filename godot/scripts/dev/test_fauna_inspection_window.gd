@@ -6,6 +6,7 @@ const World := preload("res://scripts/world/exploration_state.gd")
 const Coords := preload("res://scripts/world/chunk_coords.gd")
 const Fauna := preload("res://scripts/world/fauna_ecology.gd")
 const Types := preload("res://scripts/world/fauna_types.gd")
+const Items := preload("res://scripts/world/item_types.gd")
 const Launch := preload("res://scripts/rules/world_launch.gd")
 const MOD := "garden.orchard_grazer"
 var game: Node
@@ -248,6 +249,119 @@ func run_observation_only(resident: String, here: Vector2i) -> void:
 	finish()
 
 
+func _drive_fixture(here: Vector2i, colony: Object) -> Dictionary:
+	for y: int in range(-3, 4):
+		for x: int in range(-3, 4):
+			var stand: Vector2i = here + Vector2i(x, y)
+			var animal: Vector2i = stand + Vector2i.RIGHT
+			var gate: Vector2i = animal + Vector2i.RIGHT
+			var north: Vector2i = animal + Vector2i.UP
+			var south: Vector2i = animal + Vector2i.DOWN
+			if Coords.world_to_chunk(animal) != Coords.world_to_chunk(gate):
+				continue
+			var fits: bool = true
+			for tile: Vector2i in [stand, animal, gate, north, south]:
+				if int(game.call("tile_state", tile)) != World.VISIBLE or not bool(game.call("is_tile_walkable", tile)) \
+						or not (game.call("building_at", tile) as Dictionary).is_empty() \
+						or (tile != here and is_instance_valid(game.call("_colonist_on_tile", tile))) \
+						or bool((game.call("fauna_info", tile) as Dictionary).get("present", false)):
+					fits = false
+					break
+			if fits and gate != here and north != here and south != here \
+					and bool((colony.call("can_place", "wood_door", gate) as Dictionary).get("ok", false)) \
+					and bool((colony.call("can_place", "wood_wall", north) as Dictionary).get("ok", false)) \
+					and bool((colony.call("can_place", "wood_wall", south) as Dictionary).get("ok", false)):
+				return {"stand": stand, "animal": animal, "gate": gate, "north": north, "south": south}
+	return {}
+
+
+func _click_drive(tile: Vector2i) -> bool:
+	await mouse(await screen_site(tile), MOUSE_BUTTON_RIGHT)
+	var rows: Array = hud.call("context_menu_actions")
+	for row: int in range(rows.size()):
+		if str(rows[row].get("id", "")) != "drive_wildlife":
+			continue
+		var rect: Rect2 = hud.call("context_menu_row_rect", row)
+		if not rect.has_area():
+			return false
+		await mouse(rect.get_center())
+		return true
+	return false
+
+
+func run_drive_only(ids: Array, actor: Node2D, here: Vector2i) -> void:
+	if ids.size() < 2:
+		finish()
+		return
+	var resident: String = str(ids[0])
+	var other_id: String = str(ids[1])
+	var other: Node2D = game.call("_colonist_by_id", other_id)
+	var colony: Object = game.call("colony_object")
+	var layout: Dictionary = _drive_fixture(here, colony)
+	if layout.is_empty():
+		finish()
+		return
+	var gate: Vector2i = layout.gate
+	var tile: Vector2i = layout.animal
+	var door: Dictionary = colony.call("place_building", "wood_door", gate)
+	var upper: Dictionary = colony.call("place_building", "wood_wall", layout.north)
+	var lower: Dictionary = colony.call("place_building", "wood_wall", layout.south)
+	var id: String = Fauna.animal_id(Types.HERBIVORE, tile.x, tile.y, 0, 25)
+	if not bool(door.get("ok", false)) or not bool(upper.get("ok", false)) or not bool(lower.get("ok", false)) \
+			or not bool(game.call("debug_set_animal", tile, id, Types.HERBIVORE, Types.SEX_FEMALE, 5.0)):
+		finish()
+		return
+	actor.call("stop")
+	actor.global_position = World.tile_center_world(layout.stand)
+	game.get("fog").call("refresh_visible")
+	# Preserve a genuine other resident's command throughout the test. The
+	# fixture clock stays still so this unrelated route cannot finish on its own.
+	var other_selection: Array[String] = [other_id]
+	game.call("_set_world_selection", other_selection, other_id)
+	var other_here: Vector2i = other.call("world_tile")
+	var ordered: bool = false
+	for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var goal: Vector2i = other_here + offset
+		if goal != gate and goal != tile and goal != layout.stand \
+				and bool(game.call("command_selected_move", World.tile_center_world(goal))):
+			ordered = true
+			break
+	if not ordered:
+		finish()
+		return
+	var order: Array = [other.get("move_order_serial"), other.get("path_goal_tile")]
+	await mouse(await screen_site(layout.stand))
+	if str(game.call("selected_colonist_id")) != resident or not await painted(tile, "young"):
+		finish()
+		return
+	game.set("simulation_scale", 0.0)
+	var paused_click: bool = await _click_drive(tile)
+	if not ck(paused_click and str(game.call("toast_text")).contains("Resume before driving away wildlife.") \
+			and (game.call("fauna_info", tile) as Dictionary).get("id") == id):
+		finish()
+		return
+	game.call("set_simulation_paused", false)
+	var blocked_click: bool = await _click_drive(tile)
+	if not ck(blocked_click and str(game.call("toast_text")).contains("No safe space to drive this animal away.") \
+			and (game.call("fauna_info", tile) as Dictionary).get("id") == id):
+		finish()
+		return
+	# Make the existing exit legal in the fixture, without rerunning the
+	# independently verified door-management UI or saving workflow.
+	if not bool(colony.call("set_wildlife_door_open", str(door.id), true)):
+		finish()
+		return
+	var moved: bool = await _click_drive(tile)
+	var result: Dictionary = game.call("fauna_info", gate)
+	ck(moved and not bool((game.call("fauna_info", tile) as Dictionary).get("present", false)) \
+		and str(result.get("id", "")) == id and not bool(result.get("_dead", false)) \
+		and int(game.call("ground_item_count", tile, Items.ID_FOOD_RAW_MEAT)) == 0 \
+		and int(game.call("ground_item_count", gate, Items.ID_FOOD_RAW_MEAT)) == 0 \
+		and str(game.call("selected_colonist_id")) == resident and not bool(actor.get("has_work_target")) \
+		and bool(other.get("has_move_target")) and [other.get("move_order_serial"), other.get("path_goal_tile")] == order)
+	finish()
+
+
 func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -269,6 +383,9 @@ func run() -> void:
 	var resident := str(ids[0])
 	var actor: Node2D = game.call("_colonist_by_id", resident)
 	var here: Vector2i = actor.call("world_tile")
+	if OS.get_cmdline_user_args() == PackedStringArray(["--uf-drive-wildlife-only"]):
+		await run_drive_only(ids, actor, here)
+		return
 	await screen_site(here)
 	await mouse(root.get_canvas_transform() * actor.global_position)
 	if OS.get_cmdline_user_args() == PackedStringArray(["--uf-fauna-observation-only"]):
