@@ -160,6 +160,40 @@ func finish_order(prey: Dictionary, resident: String) -> bool:
 	return str(scheduler.call("owner_of", key)).is_empty()
 
 
+
+## Cancel through the genuine resident context menu. A saved offer is replayed
+## only to model a stale already-open menu after the same prey gets a new order.
+func run_cancel_only(prey: Dictionary, actor: Node2D, resident: String, other: String) -> void:
+	var started: bool = await issue(prey, actor, resident)
+	var scheduler: Object = game.get("scheduler")
+	var key: String = "hunt:" + str(prey.id)
+	var other_key: String = "hunt:other-fixture"
+	if not started or not bool(scheduler.call("claim", other_key, other)):
+		finish()
+		return
+	await mouse(await screen_site(actor.call("world_tile")), MOUSE_BUTTON_RIGHT)
+	var row: int = row_index(hud.call("context_menu_actions"), "cancel_hunt")
+	var stale: Dictionary = (game.get("_context_target") as Dictionary).duplicate(true)
+	if not ck(row >= 0 and not (stale.get("offered_cancel_hunt", {}) as Dictionary).is_empty()):
+		finish()
+		return
+	await click_row(row)
+	if not ck(str(scheduler.call("owner_of", key)).is_empty() \
+			and str(scheduler.call("owner_of", other_key)) == other \
+			and not bool(actor.get("has_work_target")) and not bool(actor.get("has_move_target")) \
+			and (game.call("fauna_info", prey.tile) as Dictionary).get("id") == prey.id \
+			and int(game.call("ground_item_count", prey.tile, Items.ID_FOOD_RAW_MEAT)) == 0):
+		finish()
+		return
+	var renewed: bool = await issue(prey, actor, resident)
+	game.set("_context_target", stale)
+	var reply: Dictionary = game.call("execute_context_action", "cancel_hunt")
+	ck(renewed and not bool(reply.get("ok", false)) \
+		and str(scheduler.call("owner_of", key)) == resident \
+		and str(scheduler.call("owner_of", other_key)) == other \
+		and str(actor.get("work_kind")) == "hunt" and bool(actor.get("has_work_target")))
+	finish()
+
 func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -213,6 +247,12 @@ func run() -> void:
 	if str(game.call("selected_colonist_id")) != resident:
 		print("HUNT_STEP_SETUP selected")
 		finish()
+		return
+	if OS.get_cmdline_user_args() == PackedStringArray(["--uf-hunt-cancel-only"]):
+		if ids.size() < 2:
+			finish()
+			return
+		await run_cancel_only(prey, actor, resident, str(ids[1]))
 		return
 	var ordered: bool = await issue(prey, actor, resident)
 	if not ck(ordered and make_ecology_step(prey)):

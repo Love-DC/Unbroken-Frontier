@@ -68,9 +68,31 @@ const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING,
 ## Missing on pre-foraging saves. Never persist paths, reservations or workers.
 var berry_marks: Dictionary = {}
 var farm_marks: Dictionary = {}
+## One sparse farm policy map. Each mask belongs to an existing marked tile.
+const FARM_PAUSE_SOW := 1
+const FARM_PAUSE_HARVEST := 2
+var paused_farm_tiles: Dictionary = {}
+## Optional resident-specific preference. Missing IDs keep ordinary food selection.
+var cooked_meal_preferences: Dictionary = {}
 var stockpile_tiles: Dictionary = {}
 var timber_marks: Dictionary = {}
 var _stockpile_tile_order: Array = []
+
+
+func farm_pause_active(tile: Vector2i, flag: int) -> bool:
+	return (int(paused_farm_tiles.get(tile, 0)) & flag) != 0
+
+
+func set_farm_pause(tile: Vector2i, flag: int, paused: bool) -> void:
+	if not farm_marks.has(tile) or flag not in [FARM_PAUSE_SOW, FARM_PAUSE_HARVEST]:
+		return
+	var old := int(paused_farm_tiles.get(tile, 0))
+	var next := (old | flag) if paused else (old & ~flag)
+	if next == 0:
+		paused_farm_tiles.erase(tile)
+	else:
+		paused_farm_tiles[tile] = next
+	modified = true
 
 
 ## Rebuild only at the designation/load boundary. Dispatch gets the same
@@ -673,6 +695,45 @@ func _decode_berry_orders(value: Variant) -> Dictionary:
 	return marks
 
 
+func _farm_pause_rows() -> Array:
+	var tiles := paused_farm_tiles.keys()
+	tiles.sort()
+	var rows: Array = []
+	for tile in tiles:
+		var flags := int(paused_farm_tiles[tile])
+		# Keep a sow-only row identical to the two-coordinate designation.
+		rows.append([tile.x, tile.y] if flags == FARM_PAUSE_SOW else [tile.x, tile.y, flags])
+	return rows
+
+
+func _decode_farm_pause_rows(value: Variant, farms: Dictionary) -> Dictionary:
+	if not value is Array:
+		last_error = "invalid paused farm rows"
+		return {}
+	var coordinates: Array = []
+	var masks: Array[int] = []
+	for row in value:
+		if not row is Array or row.size() not in [2, 3]:
+			last_error = "invalid paused farm row"
+			return {}
+		var flag: Variant = row[2] if row.size() == 3 else FARM_PAUSE_SOW
+		if typeof(flag) not in [TYPE_INT, TYPE_FLOAT] or flag not in [FARM_PAUSE_SOW, FARM_PAUSE_HARVEST, FARM_PAUSE_SOW | FARM_PAUSE_HARVEST]:
+			last_error = "invalid paused farm flags"
+			return {}
+		coordinates.append([row[0], row[1]])
+		masks.append(int(flag))
+	var decoded := _decode_berry_orders({"marks": coordinates, "emergency": true})
+	if last_error != "":
+		return {}
+	for i in coordinates.size():
+		var tile := Vector2i(int(coordinates[i][0]), int(coordinates[i][1]))
+		if not farms.has(tile):
+			last_error = "paused farm square has no growing designation"
+			return {}
+		decoded[tile] = masks[i]
+	return decoded
+
+
 func serialize() -> Dictionary:
 	var rows: Dictionary = {}
 	for profile_id in profile_ids():
@@ -696,6 +757,8 @@ func serialize() -> Dictionary:
 	var berry_orders := {"marks": _berry_rows(berry_marks), "emergency": emergency_foraging, "farms": _berry_rows(farm_marks)}
 	if sowing_paused:
 		berry_orders["sowing_paused"] = true
+	if not paused_farm_tiles.is_empty():
+		berry_orders["paused_farms"] = _farm_pause_rows()
 	var result := {
 		"version": SCHEMA_VERSION,
 		"jobs": job_list,
@@ -703,6 +766,10 @@ func serialize() -> Dictionary:
 		"profiles": rows,
 		"assignments": links,
 	}
+	if not cooked_meal_preferences.is_empty():
+		var meal_ids := cooked_meal_preferences.keys()
+		meal_ids.sort()
+		result["prefer_cooked_meals"] = meal_ids
 	if not stockpile_tiles.is_empty():
 		result["stockpile_tiles"] = _berry_rows(stockpile_tiles)
 	if not timber_marks.is_empty():
@@ -715,6 +782,8 @@ func serialize() -> Dictionary:
 func clear() -> void:
 	berry_marks = {}
 	farm_marks = {}
+	paused_farm_tiles = {}
+	cooked_meal_preferences = {}
 	stockpile_tiles = {}
 	timber_marks = {}
 	refresh_stockpile_tile_order()
@@ -761,12 +830,26 @@ func deserialize(data: Variant) -> bool:
 			and version != LEGACY_VERSION:
 		last_error = "unsupported work_settings version %d" % version
 		return false
+	var preference_rows: Variant = d.get("prefer_cooked_meals", [])
+	if not preference_rows is Array or (preference_rows as Array).size() > MAX_COLONISTS:
+		last_error = "work_settings.prefer_cooked_meals must be an array of resident IDs"
+		return false
+	var meal_preferences: Dictionary = {}
+	for entry in preference_rows:
+		if not entry is String or entry.is_empty() or entry.length() > MAX_ID_LENGTH or meal_preferences.has(entry):
+			last_error = "invalid or duplicate resident meal preference"
+			return false
+		meal_preferences[entry] = true
 	var orders: Variant = d.get("berries", {"marks": [], "emergency": true})
 	var marks := _decode_berry_orders(orders)
 	if last_error != "":
 		return false
 	var farms := _decode_berry_orders({"marks": orders.get("farms", []), "emergency": true})
 	if last_error != "":
+		return false
+	var paused_farms := _decode_farm_pause_rows(orders.get("paused_farms", []), farms)
+	if last_error != "":
+		last_error = "invalid work_settings.berries.paused_farms: " + last_error
 		return false
 	var stockpile := _decode_berry_orders({"marks": d.get("stockpile_tiles", []), "emergency": true})
 	if last_error != "":
@@ -790,6 +873,8 @@ func deserialize(data: Variant) -> bool:
 	if ok:
 		berry_marks = marks
 		farm_marks = farms
+		paused_farm_tiles = paused_farms
+		cooked_meal_preferences = meal_preferences
 		stockpile_tiles = stockpile
 		timber_marks = timber
 		refresh_stockpile_tile_order()

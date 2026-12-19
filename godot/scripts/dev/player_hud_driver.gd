@@ -324,35 +324,36 @@ func _run_wording_checks() -> void:
 
 ## Exercise the inspector card across the same content swaps used by new worlds.
 func _run_copper_inspection_checks() -> void:
-	const NOTE := "No recipe or building uses copper ore in this world."
+	const PRODUCTION := "Production uses include: "
 	var copper := {"kind": "ore", "visible": true, "ore_id": SurfaceOreScript.ORE_COPPER, "remaining": 3}
 	var iron := copper.merged({"ore_id": SurfaceOreScript.ORE_IRON}, true)
 	var fogged := copper.merged({"visible": false}, true)
 	var pile := {"kind": "item", "visible": true, "items": [{"item_type_id": ItemTypesScript.ID_COPPER_ORE, "count": 2}]}
 	var original_content := ActiveContentScript.swap({})
-	_check("copper_inspection_explains_no_use_in_base_world",
-		PlayerTextScript.inspection_lines(copper).contains(NOTE)
-		and PlayerTextScript.inspection_lines(pile).contains(NOTE), "visible copper vein and ground ore")
-	_check("copper_inspection_neither_leaks_fog_nor_changes_iron",
-		not PlayerTextScript.inspection_lines(fogged).contains(NOTE)
+	_check("copper_inspection_names_smelter_in_base_world",
+		PlayerTextScript.inspection_lines(copper).contains(PRODUCTION + "Iron Smelter")
+		and PlayerTextScript.inspection_lines(pile).contains(PRODUCTION + "Iron Smelter"),
+		"visible copper consumed by the existing copper recipe")
+	_check("ore_inspection_preserves_visibility_and_exhaustion",
+		not PlayerTextScript.inspection_lines(fogged).contains(PRODUCTION)
 		and not PlayerTextScript.inspection_lines(fogged).contains("Copper vein")
-		and not PlayerTextScript.inspection_lines(iron).contains(NOTE)
-		and not PlayerTextScript.inspection_lines(copper.merged({"remaining": 0}, true)).contains(NOTE),
-		"fogged or exhausted copper and visible iron")
-	# Only recipe inputs count; producing copper must not imply the player can use it.
+		and PlayerTextScript.inspection_lines(iron).contains(PRODUCTION + "Iron Smelter")
+		and not PlayerTextScript.inspection_lines(copper.merged({"remaining": 0}, true)).contains(PRODUCTION),
+		"no details behind fog or for exhausted veins")
 	ActiveContentScript.swap({"recipes": [{"id": "fixture.copper_output", "name": "Ore press",
 		"input": {"wood.log": 1}, "output": {"ore.copper": 1}, "seconds": 4.0}]})
 	_check("copper_output_does_not_count_as_a_use",
-		PlayerTextScript.inspection_lines(copper).contains(NOTE))
+		not PlayerTextScript.inspection_lines(copper).contains("Ore press"))
 	ActiveContentScript.swap({"recipes": [{"id": "fixture.copper_input", "name": "Copper press",
 		"input": {"ore.copper": 1}, "output": {"metal.iron": 1}, "seconds": 4.0}]})
-	_check("copper_consumer_in_active_mod_suppresses_no_use_note",
-		not PlayerTextScript.inspection_lines(copper).contains(NOTE)
-		and not PlayerTextScript.inspection_lines(pile).contains(NOTE))
+	_check("copper_consumer_in_active_mod_appears_on_both_inspectors",
+		PlayerTextScript.inspection_lines(copper).contains("Copper press")
+		and PlayerTextScript.inspection_lines(pile).contains("Copper press"))
 	ActiveContentScript.swap({})
 	LocaleScript.set_locale(LocaleScript.ZH, false)
-	_check("copper_note_refreshes_after_world_change_and_localizes",
-		PlayerTextScript.inspection_lines(copper).contains("当前世界没有使用铜矿石的配方或建筑。"))
+	var localized := PlayerTextScript.inspection_lines(copper)
+	_check("copper_uses_refresh_after_world_change_and_localize",
+		localized.contains("可用于生产：炼铁炉") and not localized.contains("Copper press"))
 	LocaleScript.set_locale(LocaleScript.EN, false)
 	ActiveContentScript.swap(original_content)
 

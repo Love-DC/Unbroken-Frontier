@@ -35,6 +35,8 @@ const PANEL_BORDER: Color = Color(0.55, 0.62, 0.66, 0.55)
 const TEXT_COLOR: Color = Color(0.95, 0.93, 0.88)
 const DIM_COLOR: Color = Color(0.68, 0.72, 0.74)
 const ACCENT_COLOR: Color = Color(0.93, 0.78, 0.38)
+const INSPECT_COLUMN_WIDTH: float = 384.0
+const INSPECT_COLUMN_MARGIN: float = 16.0
 
 var _controller: Object = null
 var _colony_label: Label = null
@@ -59,6 +61,8 @@ var _map_title: Label = null
 var _map_legend: Label = null
 var _map_home: Button = null
 var _map_focus: Button = null
+var _map_return: Button = null
+var _map_return_position: Variant = null
 var _map_pause: Button = null
 var _map_close: Button = null
 var _map_bound_memory: Object = null
@@ -231,6 +235,7 @@ func _ready() -> void:
 	_inspect_contents = VBoxContainer.new()
 	_inspect_panel.add_child(_inspect_contents)
 	_inspect_body.reparent(_inspect_contents, false)
+	_inspect_contents.minimum_size_changed.connect(_layout_wrapped_inspect_panel)
 	_inspect_cook_button = Button.new()
 	_inspect_cook_button.name = "CookOneMeal"
 	_inspect_cook_button.text = tr("Cook 1 meal")
@@ -588,7 +593,7 @@ func _build_world_map() -> void:
 	_map_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_map_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_map_legend)
-	var row := HBoxContainer.new()
+	var row := HFlowContainer.new()
 	column.add_child(row)
 	_map_home = _management_button("MapHome", "Starting land", Vector2(0, 36))
 	_map_home.pressed.connect(_jump_from_map.bind(Vector2i.ZERO))
@@ -596,6 +601,10 @@ func _build_world_map() -> void:
 	_map_focus = _management_button("MapFocus", "Selected colonist", Vector2(0, 36))
 	_map_focus.pressed.connect(_focus_from_map)
 	row.add_child(_map_focus)
+	_map_return = _management_button("MapReturn", "Return to previous view", Vector2(0, 36))
+	_map_return.pressed.connect(_return_from_map)
+	_map_return.hide()
+	row.add_child(_map_return)
 	_map_pause = _management_button("MapPause", "Pause", Vector2(0, 36))
 	_map_pause.pressed.connect(_on_time_pause_pressed)
 	row.add_child(_map_pause)
@@ -649,6 +658,8 @@ func _refresh_world_map() -> void:
 		and bool(_controller.call("actor_location_restore_pending"))
 	_map_legend.text = tr("Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera") + "\n" + tr("Wheel: zoom | Right drag: pan | Click known land: visit")
 	_map_home.text = tr("Starting land")
+	_map_return.text = tr("Return to previous view")
+	_map_return.visible = _map_return_is_explored()
 	var selection: Array = _controller.call("selected_colonist_ids")
 	_map_focus.text = tr("Center selected group") if selection.size() > 1 else tr("Selected colonist")
 	_map_close.text = tr("Close map")
@@ -671,7 +682,41 @@ func _jump_from_map(tile: Vector2i) -> void:
 		return
 	if not bool(_map_canvas.call("is_jump_allowed", tile)):
 		return
+	var previous: Vector2 = _controller.call("camera_position")
 	_pan_to_map_tile(tile)
+	var current: Vector2 = _controller.call("camera_position")
+	if not current.is_equal_approx(previous):
+		_map_return_position = previous if bool(_map_canvas.call("is_jump_allowed",
+				MapMemory.world_pos_to_tile(previous))) else null
+	close_world_map()
+
+
+func _map_return_is_explored() -> bool:
+	return _map_return_position is Vector2 and bool(_map_canvas.call("is_jump_allowed",
+			MapMemory.world_pos_to_tile(_map_return_position)))
+
+
+func clear_map_return_view() -> void:
+	_map_return_position = null
+	if is_instance_valid(_map_return):
+		_map_return.hide()
+
+
+func _return_from_map() -> void:
+	if not world_map_open() or _controller == null:
+		return
+	if _controller.call("map_memory") != _map_bound_memory:
+		clear_map_return_view()
+		close_world_map()
+		return
+	if not _map_return_is_explored():
+		clear_map_return_view()
+		return
+	var previous: Vector2 = _map_return_position
+	var current: Vector2 = _controller.call("camera_position")
+	# Same normal clamp as a map visit, preserving the original sub-tile view.
+	_controller.call("pan_camera", previous - current)
+	clear_map_return_view()
 	close_world_map()
 
 
@@ -1342,6 +1387,13 @@ func _input(event: InputEvent) -> void:
 
 # ------------------------------------------------------------------ sections
 
+## A wrapped Label learns its height after the Container assigns its width.
+## Reflow only the wrapped read-out when that measured minimum changes.
+func _layout_wrapped_inspect_panel() -> void:
+	if _inspect_panel.visible and _inspect_body.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		_layout_inspect_panel()
+
+
 ## The inspection card sits immediately ABOVE the selected-colonist card.
 ## `ColonistCard` keeps its root path (issue #32's test contract), so instead
 ## of reparenting both into a container the inspect panel is re-anchored from
@@ -1354,6 +1406,10 @@ func _layout_inspect_panel() -> void:
 	if body == null:
 		return
 	var view: Rect2 = get_viewport().get_visible_rect()
+	var wraps := body.autowrap_mode != TextServer.AUTOWRAP_OFF
+	var panel_width := INSPECT_COLUMN_WIDTH
+	if wraps:
+		panel_width = minf(panel_width, maxf(64.0, view.size.x - 2.0 * INSPECT_COLUMN_MARGIN))
 	var card_height: float = 0.0
 	var lines: int = _colonist_label.text.count("\n") + 1
 	if _colonist_label.visible:
@@ -1378,7 +1434,10 @@ func _layout_inspect_panel() -> void:
 	# right column when it fits between local storage and the clock controls.
 	var right_left := maxf(view.size.x - 400.0, left_right + 8.0)
 	var right_width := view.size.x - 16.0 - right_left
-	if bottom_abs - panel_height < left_top and not _roster_open and right_width >= maxf(300.0, body.get_combined_minimum_size().x + 32.0):
+	# Wrapped read-outs use the same width in either column, so a height
+	# measured on the left remains valid if the card moves to the right.
+	var right_min_width := panel_width if wraps else maxf(300.0, body.get_combined_minimum_size().x + 32.0)
+	if bottom_abs - panel_height < left_top and not _roster_open and right_width >= right_min_width:
 		var right_top := 16.0
 		if _sites_label.visible:
 			right_top = maxf(right_top, _sites_label.position.y + maxf(
@@ -1398,9 +1457,9 @@ func _layout_inspect_panel() -> void:
 	if bottom_abs > min_top_abs + 48.0 and bottom_abs - panel_height < min_top_abs:
 		panel_height = bottom_abs - min_top_abs
 	var top_abs: float = bottom_abs - panel_height
-	_inspect_panel.offset_left = 16
+	_inspect_panel.offset_left = INSPECT_COLUMN_MARGIN
 	# Narrow enough to stay clear of the centre of a 900px-wide window.
-	_inspect_panel.offset_right = 400
+	_inspect_panel.offset_right = INSPECT_COLUMN_MARGIN + panel_width
 	_inspect_panel.offset_top = top_abs - view.size.y
 	_inspect_panel.offset_bottom = bottom_abs - view.size.y
 
@@ -1434,14 +1493,7 @@ func _refresh() -> void:
 	_ground_label.visible = _ground_label.text != ""
 	# The architect menu owns the left-hand column while it is open; showing the
 	# inspection card on top of it was the overlap the UX-01 review caught.
-	var target: Dictionary = _inspection_target()
-	var inspect_message: String = Text.inspection_lines(target) if not target.is_empty() else ""
-	_inspect_body.text = inspect_message
-	_inspect_panel.visible = not inspect_message.is_empty() and not _architect_panel.visible
-	_inspect_cook_building = str(target.get("id", "")) if bool(target.get("can_cook_one", false)) else ""
-	_inspect_cook_button.visible = _inspect_panel.visible and not _inspect_cook_building.is_empty()
-	if _inspect_panel.visible:
-		_layout_inspect_panel()
+	_update_inspection(_inspection_target())
 	if _roster_open:
 		_fill_roster()
 	_refresh_management_controls()
@@ -1720,6 +1772,20 @@ func _ground_text() -> String:
 
 # ---------------------------------------------------------------- UX-01 inspect
 
+func _update_inspection(target: Dictionary) -> void:
+	var kind: String = target.get("kind", "")
+	var wrap := TextServer.AUTOWRAP_WORD_SMART if kind in ["item", "ore"] else TextServer.AUTOWRAP_OFF
+	if _inspect_body.autowrap_mode != wrap:
+		_inspect_body.autowrap_mode = wrap
+	var inspect_message: String = Text.inspection_lines(target) if not target.is_empty() else ""
+	_inspect_body.text = inspect_message
+	_inspect_panel.visible = not inspect_message.is_empty() and not _architect_panel.visible
+	_inspect_cook_building = str(target.get("id", "")) if bool(target.get("can_cook_one", false)) else ""
+	_inspect_cook_button.visible = _inspect_panel.visible and not _inspect_cook_building.is_empty()
+	if _inspect_panel.visible:
+		_layout_inspect_panel()
+
+
 func _inspection_target() -> Dictionary:
 	if _controller == null or not _controller.has_method("inspect_target"):
 		return {}
@@ -1862,7 +1928,7 @@ func _on_context_action(action_id: String) -> void:
 	if not bool(result.get("ok", false)):
 		show_controller_toast(Text.feedback(str(result.get("error", ""))))
 	elif not str(result.get("work_resident", "")).is_empty():
-		_open_work_for_resident(str(result.work_resident))
+		_open_work_for_resident(str(result.work_resident), str(result.get("work_job", "hauling")))
 	refresh_now()
 
 
@@ -2436,9 +2502,8 @@ func toggle_roster() -> void:
 	_refresh_management_controls()
 
 
-## A blueprint may explain why a named resident cannot be sent for logs.
-## Use the existing roster and focus its exact row; no work policy is written.
-func _open_work_for_resident(id: String) -> void:
+## Open the existing roster at an exact resident and job without changing work policy.
+func _open_work_for_resident(id: String, job: String) -> void:
 	if _controller == null:
 		return
 	var ids: Array = _controller.call("colonist_ids")
@@ -2451,7 +2516,7 @@ func _open_work_for_resident(id: String) -> void:
 		return
 	_roster_selection.clear()
 	_roster_focus = "colonists"
-	_roster_job_index = maxi(0, Text.JOB_ORDER.find("hauling"))
+	_roster_job_index = maxi(0, Text.JOB_ORDER.find(job))
 	var settings: Object = _controller.call("work_settings_object")
 	if settings != null:
 		_move_work_profile_cursor(str(settings.call("profile_of", id)))

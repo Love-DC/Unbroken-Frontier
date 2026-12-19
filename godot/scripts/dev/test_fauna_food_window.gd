@@ -134,8 +134,8 @@ func run() -> void:
 	var rejected := Extension.propose([MOD], {MOD: invalid}, {"ok": true, "enabled": {MOD: true},
 		"versions": {MOD: 1}, "digests": {MOD: invalid_digest}})
 	var resolved := Mods.resolve({MOD: true})
-	if not ck(not rejected.ok and resolved.ok and resolved.content.food_profiles[ITEM].restore == 18.0
-		and not resolved.content.food_profiles.has("game.ridge_harvest") and not Items.is_valid_id(ITEM)):
+	if not ck(not rejected.ok and resolved.ok and resolved.content.item_definitions[ITEM].profile.restore == 18.0
+		and not resolved.content.item_definitions.has("game.ridge_harvest") and not Items.is_valid_id(ITEM)):
 		finish()
 		return
 	if not Launch.stage_new(root, {MOD: true}).ok or change_scene_to_file("res://scenes/game/colony_world.tscn") != OK:

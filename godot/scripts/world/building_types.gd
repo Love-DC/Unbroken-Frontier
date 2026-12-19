@@ -13,7 +13,7 @@ extends RefCounted
 
 const TYPE_RESEARCH_BENCH: String = "research_bench"
 ## MVP-03-A structural pieces. They exist to close the first build loop: a wall
-## that blocks movement once finished and a door that stays passable.
+## that blocks movement once finished and a door passable by residents.
 const TYPE_WOOD_BED: String = "wood_bed"
 const TYPE_WOOD_CHAIR: String = "wood_chair"
 const TYPE_WOOD_TABLE: String = "wood_table"
@@ -99,6 +99,7 @@ const _BASE: Dictionary = {
 		"materials": {"wood.log": 3},
 		"build_seconds": 5.0,
 		"room_boundary": true,
+		"blocks_wildlife": true,
 	},
 	"wood_roof": {
 		"footprint": [1, 1],
@@ -368,7 +369,7 @@ static var _DEFINITIONS: Dictionary = _BASE:
 					}, true)
 				if row.input.has("plant.material") or row.output.has("plant.material"):
 					needs_fibre = true
-			var extra: Array = ActiveContent.crops.keys()
+			var extra: Array = ActiveContent.crop_item_ids()
 			if needs_fibre:
 				extra.append("plant.material")
 			if not extra.is_empty():
@@ -401,6 +402,11 @@ static func is_storage_type(type_id: String) -> bool:
 	return storage_capacity(type_id) > 0
 
 
+## Data-only storage variant installed for the current world, not a native building.
+static func is_authored_storage_type(type_id: String) -> bool:
+	return is_storage_type(type_id) and not _BASE.has(type_id)
+
+
 ## Prototype capacity in individual item units. 0 for non-storage types.
 static func storage_capacity(type_id: String) -> int:
 	if not _DEFINITIONS.has(type_id):
@@ -422,7 +428,7 @@ static func storage_accepted_items(type_id: String) -> Array:
 		if item_id != "" and not out.has(item_id):
 			out.append(item_id)
 	if type_id == TYPE_WOOD_FOOD_BIN:
-		for item_id: String in ActiveContent.food_profiles:
+		for item_id: String in ActiveContent.extra_food_ids():
 			if not out.has(item_id):
 				out.append(item_id)
 	out.sort()
@@ -459,8 +465,12 @@ static func is_power_isolator(type_id: String) -> bool:
 	return is_power_conduit(type_id) and bool(_DEFINITIONS.get(type_id, {}).get("circuit_isolator", false))
 
 
+static func can_switch_generator(type_id: String) -> bool:
+	return type_id == TYPE_BASIC_GENERATOR
+
+
 static func can_toggle_power_setting(type_id: String) -> bool:
-	return can_switch_industrial_power(type_id) or is_power_isolator(type_id)
+	return can_switch_industrial_power(type_id) or is_power_isolator(type_id) or can_switch_generator(type_id)
 
 
 static func power_demand(type_id: String) -> int:
@@ -521,10 +531,12 @@ static func types_in_category(category_id: String) -> Array:
 ## True when the FINISHED building occupies its cells for movement purposes.
 ## Blueprints are handled by ColonyState, which only consults this for records
 ## whose state is `complete`.
-static func blocks_movement(type_id: String) -> bool:
+static func blocks_movement(type_id: String, for_wildlife: bool = false) -> bool:
 	if not _DEFINITIONS.has(type_id):
 		return false
-	return bool((_DEFINITIONS[type_id] as Dictionary).get("blocks_movement", false))
+	var definition: Dictionary = _DEFINITIONS[type_id]
+	return bool(definition.get("blocks_movement", false)) \
+		or (for_wildlife and bool(definition.get("blocks_wildlife", false)))
 
 
 ## Exact bill of materials: item type id -> count. Empty means "builds for free"
