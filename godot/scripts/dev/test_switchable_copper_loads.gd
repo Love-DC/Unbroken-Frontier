@@ -48,6 +48,7 @@ func run() -> void:
 	colony.call("add_research_seconds", "ground_penetrating_scanner", 10000.0)
 	var site := layout(colony, here)
 	if site.is_empty():
+		print("UF_SWITCHABLE_COPPER_LOADS_GATE layout=0")
 		finish()
 		return
 	var saw := str((colony.call("place_building", Buildings.TYPE_COPPER_SAWBENCH, site.saw) as Dictionary).get("id", ""))
@@ -55,14 +56,17 @@ func run() -> void:
 	var lamp := str((colony.call("place_building", Buildings.TYPE_COPPER_WORK_LAMP, site.lamp) as Dictionary).get("id", ""))
 	var drill := str((colony.call("place_building", Buildings.TYPE_DEEP_DRILLER, site.drill) as Dictionary).get("id", ""))
 	if saw.is_empty() or generator.is_empty() or lamp.is_empty() or drill.is_empty():
+		print("UF_SWITCHABLE_COPPER_LOADS_GATE placements=0")
 		finish()
 		return
+	print("UF_SWITCHABLE_COPPER_LOADS_GATE placements=1")
 	colony.connect("power_setting_changed", _power_changed)
 	game.call("select_colonist", 0)
 	if not powered(saw) and not powered(lamp) and not powered(drill) \
 			and choose(site.lamp, "industrial_power_off") and power_events == 1 \
 			and powered(saw) and powered(drill) and not powered(lamp):
 		passed += 1
+	print("UF_SWITCHABLE_COPPER_LOADS_GATE overload=%d" % int(passed == 1))
 	game.call("debug_split_profiles")
 	for resident in ids:
 		var person := str(resident)
@@ -129,12 +133,20 @@ func layout(colony: Object, here: Vector2i) -> Dictionary:
 				if int(game.call("tile_state", at + Vector2i.DOWN)) != World.VISIBLE \
 						or game.call("_colonist_on_tile", at + Vector2i.DOWN) != null:
 					continue
-				var slots := {"saw": at, "generator": at + Vector2i(2, 0), "lamp": at + Vector2i(1, -1), "drill": at + Vector2i(2, -2)}
+				var slots := {"saw": at, "generator": at + Vector2i(2, 0), "lamp": at + Vector2i(1, -1), "drill": at + Vector2i(4, 0)}
 				var types := {"saw": Buildings.TYPE_COPPER_SAWBENCH, "generator": Buildings.TYPE_BASIC_GENERATOR,
 					"lamp": Buildings.TYPE_COPPER_WORK_LAMP, "drill": Buildings.TYPE_DEEP_DRILLER}
+				var footprints: Dictionary = {}
+				for key: String in slots:
+					for cell: Vector2i in Buildings.footprint_cells(types[key], slots[key]):
+						footprints[cell] = key
 				var good := true
 				for key: String in slots:
 					var origin: Vector2i = slots[key]
+					var entry: Vector2i = Buildings.interact_tile(types[key], origin)
+					if footprints.has(entry) and footprints[entry] != key:
+						good = false
+						break
 					if not bool((colony.call("can_place", types[key], origin) as Dictionary).get("ok", false)):
 						good = false
 						break
