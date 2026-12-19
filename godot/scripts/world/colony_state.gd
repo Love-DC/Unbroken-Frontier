@@ -1012,12 +1012,20 @@ func construction_fraction(building_id: String) -> float:
 ## (and an unknown tile) never blocks: placing a wall must not wall anyone in
 ## before it exists.
 func blocks_movement_at(tile: Vector2i) -> bool:
+	return _building_blocks_tile(tile, false)
+
+
+func blocks_wildlife_movement_at(tile: Vector2i) -> bool:
+	return _building_blocks_tile(tile, true)
+
+
+func _building_blocks_tile(tile: Vector2i, for_wildlife: bool) -> bool:
 	var record: Dictionary = building_at_tile(tile)
 	if record.is_empty():
 		return false
 	if str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
 		return false
-	return BuildingTypesScript.blocks_movement(str(record.get("type", "")))
+	return BuildingTypesScript.blocks_movement(str(record.get("type", "")), for_wildlife)
 
 
 ## Demolition. Research progress and the deposit ledger are deliberately

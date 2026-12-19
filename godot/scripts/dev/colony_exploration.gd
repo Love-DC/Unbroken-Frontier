@@ -1044,13 +1044,13 @@ func is_tile_walkable(world_tile: Vector2i) -> bool:
 	return bool(walkability.call("is_walkable", world_tile))
 
 
-## True when the shared Walkability service refuses this tile. Animals use the
-## same answer as colonists, so a finished wall blocks both and a blueprint
-## blocks neither.
+## Animal entry uses the same terrain and construction rules as residents,
+## except that a completed door excludes wildlife. The ecology checks the
+## intended destination/diagonal edges, not the animal's current tile.
 func fauna_tile_blocked(world_tile: Vector2i) -> bool:
 	if walkability == null:
 		_sync_navigation_bindings()
-	return not bool(walkability.call("is_walkable", world_tile))
+	return not bool(walkability.call("is_walkable_for_wildlife", world_tile))
 
 
 func tile_walkability(world_tile: Vector2i) -> Dictionary:
