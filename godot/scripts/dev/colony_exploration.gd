@@ -4073,11 +4073,17 @@ func _haul_candidates(ids: Array) -> Array:
 				var delivery_owner := str(scheduler.call("owner_of", deliver_key))
 				if player_busy.has(carrier) and delivery_owner != carrier:
 					continue
-				if work_settings.is_enabled(carrier, WorkSettings.JOB_HAULING):
-					has_hauler = true
 				if delivery_owner != "":
+					# A real in-flight delivery remains first in line.
+					has_hauler = true
 					blueprint_reserved_carriers[carrier] = true
 					continue
+				# Stock can substitute for a backpack which the dispatcher
+				# cannot use right now (rest, another order or hunger).
+				if _is_busy(carrier) or colony.should_seek_food(carrier):
+					continue
+				if work_settings.is_enabled(carrier, WorkSettings.JOB_HAULING):
+					has_hauler = true
 				blueprint_reserved_carriers[carrier] = true
 				out.append({
 					"key": deliver_key, "probe_key": "haul:%08d" % offset,
