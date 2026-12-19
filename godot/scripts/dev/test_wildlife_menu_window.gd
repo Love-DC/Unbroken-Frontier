@@ -123,7 +123,9 @@ func find_live(mature: bool, need_route: bool = false) -> Vector2i:
 	for key in fog.state.visible_keys():
 		var tile := World.tile_from_key(key)
 		var observed: Dictionary = game.call("fauna_info", tile)
-		if bool(observed.get("present", false)) and int(observed.get("species", 0)) == Fauna.HERBIVORE \
+		var painted := str(game.call("rendered_fauna_kind", tile))
+		if painted not in ["unknown", "none"] and not painted.begins_with("dim_") \
+				and bool(observed.get("present", false)) and int(observed.get("species", 0)) == Fauna.HERBIVORE \
 				and bool(observed.get("mature", false)) == mature \
 				and not is_instance_valid(game.call("_colonist_on_tile", tile)) \
 				and (not need_route or not (game.call("_wild_hunt_offer", tile) as Dictionary).is_empty()):
@@ -134,6 +136,26 @@ func find_live(mature: bool, need_route: bool = false) -> Vector2i:
 func open_tile(tile: Vector2i) -> Array:
 	await mouse(await screen_site(tile), MOUSE_BUTTON_RIGHT)
 	return hud.call("context_menu_notes")
+
+
+## Verify that closing the animal note and clicking a nearby empty tile
+## still issues an ordinary movement order. Simulation stays paused.
+func can_still_move(actor: Node2D) -> bool:
+	var here: Vector2i = actor.call("world_tile")
+	for offset: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
+		var tile := here + offset
+		if int(game.call("tile_state", tile)) != World.VISIBLE or not bool(game.call("is_tile_walkable", tile)):
+			continue
+		var spot := await screen_site(tile)
+		var payload: Dictionary = game.call("context_actions_at_screen", spot)
+		if payload.get("target", {}).get("kind", "") != "tile" or payload.get("visible_wildlife_note", false) \
+				or not (payload.get("actions", []) as Array).is_empty():
+			continue
+		await mouse(spot, MOUSE_BUTTON_RIGHT)
+		var moved := bool(actor.get("has_move_target"))
+		actor.call("stop")
+		return moved
+	return false
 
 
 func run() -> void:
@@ -178,10 +200,12 @@ func run() -> void:
 		finish()
 		return
 	var notes := await open_tile(young)
-	if not ck(notes.has(YOUNG) and row_index(hud.call("context_menu_actions"), "hunt_wildlife") < 0):
+	var reports_young := notes.has(YOUNG) and row_index(hud.call("context_menu_actions"), "hunt_wildlife") < 0 \
+		and not bool(actor.get("has_move_target"))
+	hud.call("close_context_menu")
+	if not ck(reports_young and await can_still_move(actor)):
 		finish()
 		return
-	hud.call("close_context_menu")
 	var hidden := NO_TILE
 	for animal: Dictionary in game.call("fauna_population"):
 		var pos: Array = animal.get("pos", [])

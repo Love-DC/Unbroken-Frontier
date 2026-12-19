@@ -7576,6 +7576,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
+	var wildlife_note := false
 	if kind not in ["colonist", "building", "monster"]:
 		var wildlife := _wild_hunt_menu(tile)
 		var hunt: Dictionary = wildlife.get("offer", {})
@@ -7583,7 +7584,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "hunt_wildlife", "offer": hunt, "label": tr("Hunt this wild animal")})
 		var note := str(wildlife.get("note", ""))
 		if not note.is_empty():
-			notes.append(note)
+			var painted := rendered_fauna_kind(tile)
+			if painted not in ["unknown", "none"] and not painted.begins_with("dim_"):
+				notes.append(note)
+				wildlife_note = true
 	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
@@ -8090,7 +8094,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		actions.append({"id": "plan_roof_tile", "label": tr("Plan roof on this square"), "offer": roof_plan})
 	if actions.is_empty() and notes.is_empty():
 		notes.append("No direct action here")
-	return {"target": target.duplicate(true), "actions": actions, "notes": notes}
+	var display := {"target": target.duplicate(true), "actions": actions, "notes": notes}
+	if wildlife_note:
+		display["visible_wildlife_note"] = true
+	return display
 
 
 func _roof_repair_offer(target: Dictionary) -> Dictionary:
@@ -8334,7 +8341,9 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 			show_toast(tr("Choose visible ground"))
 		_context_target = {}
 		return
-	if open_ground:
+	# Ordinary empty ground still moves with one click. This exception shows
+	# the inspected live animal's note and leaves the Shift block unchanged.
+	if open_ground and not bool(payload.get("visible_wildlife_note", false)):
 		var group: Array[String] = selected_colonist_ids()
 		if group.size() > 1:
 			var moves := command_formation_move(group, target.get("tile", Vector2i.ZERO))
