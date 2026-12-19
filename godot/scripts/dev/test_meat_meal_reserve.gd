@@ -115,6 +115,8 @@ func run() -> void:
 			and bool(colony.call("meal_reserve", bench)) and bool(colony.call("production_enabled", bench)) \
 			and int(colony.call("production_remaining", bench)) == 0:
 		passed += 1
+	print("UF_MEAT_MEAL_RESERVE_GATE stock=%d" % int(passed == 1))
+	var before_eating := passed
 	var eater_id := str(ids[1])
 	var eater: Node = game.call("_colonist_by_id", eater_id)
 	var selected_meal: Variant = null
@@ -139,6 +141,7 @@ func run() -> void:
 					run_jobs(680)
 				if count_meals(end) == 2 and ground(meat_tile, raw) == 1:
 					passed += 1
+	print("UF_MEAT_MEAL_RESERVE_GATE refill=%d" % int(passed > before_eating))
 	var restored := Colony.new()
 	if restored.deserialize(colony.call("serialize")) and restored.meal_reserve(bench) \
 			and restored.production_recipe_of(bench) == Recipes.RECIPE_MEAT_MEAL \

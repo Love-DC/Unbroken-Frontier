@@ -5227,15 +5227,18 @@ func _is_zoned_berry_recipe(workshop: String, item: String, count: int) -> bool:
 		and colony.call("get_building", workshop).get("type") == BuildingTypesScript.TYPE_WOOD_COOKSTOVE
 
 
-## A finite alternate recipe may use a declared marked buffer, or retain the
-## existing permission for an exact edible authored crop. Neither rule grants
+## A finite alternate recipe or the explicit meat reserve may use its declared
+## marked buffer; finite edible authored crops keep their existing path. This does not grant
 ## the ingredient itself nutrition or changes the ordinary berry recipe.
 func _is_zoned_alternate_cooking_recipe(workshop: String, item: String, count: int) -> bool:
 	if count != 1 or not ItemTypesScript.is_valid_id(item) or not production_order_enabled(workshop) \
-			or int(colony.call("production_remaining", workshop)) <= 0 \
 			or colony.call("get_building", workshop).get("type") != BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
 		return false
 	var recipe := str(colony.call("production_recipe_of", workshop))
+	if int(colony.call("production_remaining", workshop)) <= 0 and not (
+			recipe == RecipeTypesScript.RECIPE_MEAT_MEAL and bool(colony.call("meal_reserve", workshop))
+			and _meal_reserve_block(workshop).is_empty()):
+		return false
 	var edible_crop := item.begins_with("crop.") and FoodConfigScript.restore_for(item) > 0.0
 	return (edible_crop or RecipeTypesScript.accepts_marked_stockpile_input(recipe)) \
 		and RecipeTypesScript.is_alternate_for(recipe, BuildingTypesScript.TYPE_WOOD_COOKSTOVE) \
