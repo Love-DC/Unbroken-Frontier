@@ -166,7 +166,7 @@ public static class UFNativeEvidence {
 } catch {
   Write-Output "UF_CONTEXT_LATENCY_TOOL reject=$stage"
   if ($stdout -and (Test-Path -LiteralPath $stdout)) {
-    $markers = @(Get-Content -LiteralPath $stdout | Where-Object { $_ -cmatch '^UF_CONTEXT_LATENCY_REJECT stage=[0-4]$' })
+    $markers = @(Get-Content -LiteralPath $stdout | Where-Object { $_ -cmatch '^UF_CONTEXT_LATENCY_REJECT stage=(?:[0-4]|1[0-3])$' })
     $markers | Write-Output
   }
 } finally {

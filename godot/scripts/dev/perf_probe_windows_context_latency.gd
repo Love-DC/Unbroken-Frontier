@@ -7,11 +7,11 @@ const Explore = preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const SAMPLES := 64
 const CAL_ROUNDS := 9
-const MIN_CONTEXT_ROW := "single_timber_priority"
 var world: Node
 var hud: Node
 var streamer: Object
 var target := Vector2(-1.0, -1.0)
+var target_tile := Vector2i.ZERO
 var lat_root := ""
 var stage := 0
 var recording := false
@@ -81,29 +81,49 @@ func record_paint() -> void:
 	var menu_rect: Rect2 = hud.call("context_menu_rect")
 	if menu_rect.size.x <= 0.0 or menu_rect.size.y <= 0.0:
 		return
-	for row in hud.call("context_menu_actions") as Array:
-		if (row as Dictionary).get("id", "") == MIN_CONTEXT_ROW:
-			paint_us = Time.get_ticks_usec()
-			break
+	var hit: Dictionary = hud.get("_context_target")
+	if hit.get("kind", "") != "tree" or hit.get("tile", Vector2i(12345, 12345)) != target_tile:
+		return
+	if (hud.call("context_menu_actions") as Array).is_empty() and (hud.call("context_menu_notes") as Array).is_empty():
+		return
+	paint_us = Time.get_ticks_usec()
 
 
 func find_target() -> Vector2:
-	var camera := root.get_camera_2d()
-	if camera == null:
-		return Vector2(-1, -1)
-	var world_center := Explore.world_pos_to_tile(camera.global_position)
-	for dy in range(-13, 14):
-		for dx in range(-13, 14):
-			var tile: Vector2i = world_center + Vector2i(dx, dy)
-			var screen: Vector2 = (root.get_canvas_transform() * Explore.tile_center_world(tile)).round()
-			if not Rect2(220, 125, 460, 335).has_point(screen) 					or bool(world.call("_world_pointer_blocks_selection", screen)):
-				continue
-			var payload: Dictionary = world.call("context_actions_at_screen", screen)
-			if (payload.get("target", {}) as Dictionary).get("kind", "") != "tree":
-				continue
-			for row in payload.get("actions", []) as Array:
-				if (row as Dictionary).get("id", "") == MIN_CONTEXT_ROW:
-					return screen
+	var view: Rect2 = Rect2(220, 125, 460, 335)
+	var original: Vector2 = world.call("camera_position")
+	var tiles: Array = world.call("debug_active_tree_tiles")
+	var ordered: Array[Vector2i] = []
+	var anchor: Vector2i = Explore.world_pos_to_tile(original)
+	for tile_v in tiles:
+		var tile: Vector2i = tile_v
+		if Vector2(tile - anchor).length() <= 15.0 and int(world.call("tile_state", tile)) == Explore.VISIBLE:
+			ordered.append(tile)
+	ordered.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da: int = (a - anchor).length_squared()
+		var db: int = (b - anchor).length_squared()
+		if da == db:
+			return a.y < b.y or (a.y == b.y and a.x < b.x)
+		return da < db)
+	var zoom: float = float(world.call("camera_zoom"))
+	for pass_index in 2:
+		for tile in ordered:
+			var actual_world: Vector2 = Explore.tile_center_world(tile)
+			var point: Vector2 = (root.get_canvas_transform() * actual_world).round()
+			if pass_index == 1:
+				# Fixture setup only: a natural, already-visible tree gets a
+				# fixed unobscured input point. Never spawn or mutate a plant.
+				world.call("debug_move_camera", original + (point - Vector2(609, 300)) / zoom)
+				await frames(4)
+				point = (root.get_canvas_transform() * actual_world).round()
+			if view.has_point(point) and not bool(world.call("_world_pointer_blocks_selection", point)):
+				var hit: Dictionary = world.call("world_hit_at_screen", point)
+				if hit.get("kind", "") == "tree" and hit.get("tile", Vector2i.ZERO) == tile:
+					target_tile = tile
+					return point
+			if pass_index == 1:
+				world.call("debug_move_camera", original)
+				await frames(4)
 	return Vector2(-1, -1)
 
 
@@ -137,23 +157,25 @@ func run() -> void:
 		return
 	world.call("set_simulation_paused", true)
 	streamer = world.get("_streamer") as Object
-	stage = 1
+	stage = 10
 	await frames(24)
 	hud = world.get_node("HUD")
-	var start := hud.find_child("GuideStartButton", true, false) as Button
-	if start == null or not start.is_visible_in_tree():
+	hud.call("dismiss_guide")
+	if bool(hud.call("guide_visible")):
 		fail()
 		return
-	await click(start.get_global_rect().get_center())
+	stage = 11
 	if not await warm():
 		fail()
 		return
-	target = find_target()
+	stage = 12
+	target = await find_target()
 	if target.x < 0.0:
 		fail()
 		return
+	stage = 13
 	var viewport := root.get_visible_rect()
-	if viewport.size != Vector2(900, 600):
+	if viewport.size != Vector2(900, 600) or not await warm():
 		fail()
 		return
 	var observer := Observer.new()
