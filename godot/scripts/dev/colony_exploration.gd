@@ -94,6 +94,9 @@ var _camera: Camera2D = null
 ## this flag is what gameplay, input and the tests read, and what any manual pan
 ## or zoom clears.
 var _camera_follow: bool = false
+var _observed_wildlife_id: String = ""
+var _observed_wildlife_tile: Vector2i = Vector2i.ZERO
+var _wildlife_observation_dirty: bool = false
 ## True while the middle mouse button is held down for drag-panning.
 var _camera_dragging: bool = false
 var _camera_drag_origin: Vector2 = Vector2.ZERO
@@ -144,6 +147,9 @@ var _blueprint_preview: Node2D = null
 ## input event. Play never sets this.
 var _architect_cursor: Vector2i = Vector2i.ZERO
 var _architect_cursor_pinned: bool = false
+# An existing deposit menu can initialize the normal ghost before the mouse
+# leaves its action button. The first world movement restores ordinary control.
+var _deposit_preview_origin: Variant = null
 var _power_cache_signature: String = ""
 var _power_cache: Dictionary = {}
 
@@ -679,6 +685,7 @@ func _bind_initial_session() -> void:
 ## procedurally generated terrain can stand in for the real save, and the session
 ## is dropped so nothing can stage or commit into that slot by accident.
 func _enter_load_failure(error: String) -> void:
+	_clear_wildlife_observation()
 	_cancel_actor_location_restore()
 	_load_failed = true
 	_load_failed_error = error
@@ -790,6 +797,7 @@ func start_new_world(slot: String) -> bool:
 	if slot == "":
 		_last_switch_error = "start_new_world: empty slot"
 		return false
+	_clear_wildlife_observation()
 	_cancel_actor_location_restore()
 	_actor_location_restore_failed = false
 	_session = WorldSaveScript.new(slot)
@@ -841,6 +849,8 @@ func _process(delta: float) -> void:
 	_sync_simulation_pins()
 	if fog != null:
 		var changed_visibility: Array = fog.call("refresh_visible")
+		if not _observed_wildlife_id.is_empty() and not changed_visibility.is_empty():
+			_wildlife_observation_dirty = true
 		if work_settings != null and (not work_settings.stockpile_tiles.is_empty() or not work_settings.timber_marks.is_empty()):
 			for changed_tile in changed_visibility:
 				if work_settings.stockpile_tiles.has(changed_tile) or work_settings.timber_marks.has(changed_tile):
@@ -867,10 +877,17 @@ func _process(delta: float) -> void:
 			if bool(architect.call("dragging")) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 				architect.call("cancel_drag")
 			architect.call("set_origin", _build_cursor_tile())
+		else:
+			_deposit_preview_origin = null
 	# Issue #25: keyboard pan runs on the real frame delta, before the (disabled
 	# by default) follow snap, so holding a pan key with follow explicitly turned
 	# on pans first and switches follow off for that same frame.
 	_handle_camera_keys(delta)
+	if not _observed_wildlife_id.is_empty():
+		if _world_map_open() or (architect != null and bool(architect.call("active"))):
+			_clear_wildlife_observation()
+		elif _wildlife_observation_dirty:
+			_refresh_wildlife_observation()
 	if _camera_follow and _camera != null and _selected != null:
 		_set_camera_center((_selected as Node2D).global_position)
 
@@ -1008,6 +1025,8 @@ func _tick_fauna(sim_delta: float) -> void:
 		return
 	_fauna_timer = 0.0
 	_fauna_last_stats = _streamer.call("update_fauna", simulation_time())
+	if not _observed_wildlife_id.is_empty():
+		_wildlife_observation_dirty = true
 
 
 ## Keep the shared walkability service pointed at the live world objects.
@@ -6168,6 +6187,7 @@ func _input(event: InputEvent) -> void:
 		var motion := event as InputEventMouseMotion
 		_pointer_screen = motion.position
 		_pointer_seen = true
+		_deposit_preview_origin = null
 		# Remember that this was a drag even if HUD consumes the movement.
 		# Only the world input path draws the box or commits the selection.
 		if _world_selection_pending and not _world_selection_crossed_threshold \
@@ -6341,6 +6361,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		# selection or a move order.
 		if architect != null and bool(architect.call("placing")):
 			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if _deposit_preview_origin is Vector2i:
+					var hovered := ExplorationScript.world_pos_to_tile(screen_to_world(mb.position))
+					var was_aimed_here: bool = hovered == _deposit_preview_origin
+					_deposit_preview_origin = null
+					if not was_aimed_here:
+						# A camera change or an unmoved pointer cannot confirm a
+						# ghost on a different tile; resume the usual cursor.
+						architect.call("set_origin", hovered)
+						return
 				if bool(architect.call("supports_drag")) \
 						and (mb.shift_pressed or bool(architect.call("mouse_batch_armed"))):
 					architect.call("begin_drag", ExplorationScript.world_pos_to_tile(screen_to_world(mb.position)))
@@ -7936,6 +7965,68 @@ func _execute_mark_nearby_ripe_berries() -> Dictionary:
 ## colonist, changing a reservation or touching ChunkData/ColonyState.
 ## First manual hunt: use a real visible animal and the same approach,
 ## replacement and reservation behavior as other named field work.
+## Current sight comes before any live wildlife lookup. A remembered icon is
+## not an observation target and no visible neighbour can reveal a hidden one.
+func _visible_observation_id(tile: Vector2i) -> String:
+	if tile_state(tile) != ExplorationScript.VISIBLE:
+		return ""
+	var painted: String = rendered_fauna_kind(tile)
+	if painted == "none" or painted == "unknown" or painted.begins_with("dim_"):
+		return ""
+	return str(fauna_info(tile).get("id", ""))
+
+
+func _wildlife_observation_offer(tile: Vector2i) -> Dictionary:
+	if _camera == null or _load_failed or _actor_location_plan != null or _actor_location_restore_failed \
+			or _world_map_open() or (architect != null and bool(architect.call("active"))):
+		return {}
+	var id: String = _visible_observation_id(tile)
+	if id.is_empty():
+		return {}
+	return {"id": id, "tile": tile, "stopping": id == _observed_wildlife_id}
+
+
+func _clear_wildlife_observation() -> void:
+	_observed_wildlife_id = ""
+	_observed_wildlife_tile = Vector2i.ZERO
+	_wildlife_observation_dirty = false
+
+
+func _execute_wildlife_observation() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_wildlife_observation", {})
+	_context_target = {}
+	if offered.is_empty() or offered != _wildlife_observation_offer(offered.tile):
+		return {"ok": false, "error": tr("Wild animal is no longer visible.")}
+	if bool(offered.stopping):
+		_clear_wildlife_observation()
+	else:
+		_camera_follow = false
+		_observed_wildlife_id = str(offered.id)
+		_observed_wildlife_tile = offered.tile
+		_wildlife_observation_dirty = false
+		_set_camera_center(ExplorationScript.tile_center_world(_observed_wildlife_tile))
+	return {"ok": true, "error": ""}
+
+
+## Called only after the existing ecology update or a changed visible set, and
+## only when explicitly enabled. Limit reacquisition to this one-step box.
+func _refresh_wildlife_observation() -> void:
+	_wildlife_observation_dirty = false
+	if _visible_observation_id(_observed_wildlife_tile) == _observed_wildlife_id:
+		return
+	for dy: int in range(-1, 2):
+		for dx: int in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var nearby: Vector2i = _observed_wildlife_tile + Vector2i(dx, dy)
+			if _visible_observation_id(nearby) == _observed_wildlife_id:
+				_observed_wildlife_tile = nearby
+				_set_camera_center(ExplorationScript.tile_center_world(nearby))
+				return
+	_clear_wildlife_observation()
+	show_toast(tr("Wild animal is no longer visible."))
+
+
 func _wild_hunt_offer(tile: Vector2i) -> Dictionary:
 	var resident := selected_colonist_id()
 	if resident.is_empty() or selected_colonist_ids().size() != 1 \
@@ -8039,10 +8130,19 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
+	if kind in ["tile", "item", "ore"]:
+		var drill_plan := _deep_drill_deposit_offer(tile)
+		if not drill_plan.is_empty():
+			actions.append({"id": "plan_drill_at_deposit", "offer": drill_plan,
+				"label": tr("Preview a deep drill at this deposit")})
 	if kind not in ["colonist", "building", "monster"]:
 		var hunt := _wild_hunt_offer(tile)
 		if not hunt.is_empty():
 			actions.append({"id": "hunt_wildlife", "offer": hunt, "label": tr("Hunt this wild animal")})
+		var observe: Dictionary = _wildlife_observation_offer(tile)
+		if not observe.is_empty():
+			var label: String = tr("Stop observing this animal") if bool(observe.stopping) else tr("Observe this animal")
+			actions.append({"id": "wildlife_observation", "offer": observe, "label": label})
 	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
@@ -8771,6 +8871,28 @@ func _cooking_pickup_valid(tile: Vector2i, id: String, item: String, count: int,
 	return bool(room.get("ok", false)) and int(room.get("accepted", 0)) >= count
 
 
+func _deep_drill_deposit_offer(tile: Vector2i) -> Dictionary:
+	if _load_failed or colony == null or architect == null or bool(architect.call("active")) \
+			or _world_map_open() or _berry_overlay.active or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	const TYPE := BuildingTypesScript.TYPE_DEEP_DRILLER
+	var tech := BuildingTypesScript.required_tech(TYPE)
+	if not tech.is_empty() and not bool(colony.call("is_unlocked", tech)):
+		return {}
+	var cell: Dictionary = colony.call("discovered_underground_at", tile)
+	if int(cell.get("remaining", 0)) <= 0:
+		return {}
+	# All placement cells must also be visible before asking the ordinary
+	# placement rules. The menu must never scout a neighbouring hidden tile.
+	for footprint_cell: Vector2i in BuildingTypesScript.footprint_cells(TYPE, tile):
+		if tile_state(footprint_cell) != ExplorationScript.VISIBLE:
+			return {}
+	if tile_state(BuildingTypesScript.interact_tile(TYPE, tile)) != ExplorationScript.VISIBLE \
+			or not bool((colony.call("can_place", TYPE, tile) as Dictionary).get("ok", false)):
+		return {}
+	return {"tile": tile, "ore": int(cell.get("ore_id", 0))}
+
+
 func _unique_bill_from_visible_pile(tile: Vector2i) -> Dictionary:
 	if _load_failed or colony == null or architect == null or bool(architect.call("active")) \
 			or _world_map_open() or _berry_overlay.active or tile_state(tile) != ExplorationScript.VISIBLE:
@@ -8889,10 +9011,14 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_blueprint_hauling_work"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "production_staffing_work":
 			_context_target["offered_production_staffing_work"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "plan_drill_at_deposit":
+			_context_target["offered_plan_drill_at_deposit"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "plan_from_ground_material":
 			_context_target["offered_ground_material_plan"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "hunt_wildlife":
 			_context_target["offered_hunt_wildlife"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "wildlife_observation":
+			_context_target["offered_wildlife_observation"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "mark_ground_berry_stockpile":
 			_context_target["offered_mark_ground_berry_stockpile"] = true
 		elif str(action.get("id", "")) == "remove_stockpile_cell":
@@ -9178,6 +9304,17 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not shown.is_empty() and shown == _production_work_entry(str(shown.site)):
 			return {"ok": true, "work_resident": shown.resident, "work_job": WorkSettings.JOB_PRODUCTION}
 		return {"ok": false, "error": tr("Production order changed. Open the menu again.")}
+	if action_id == "plan_drill_at_deposit":
+		var shown: Dictionary = _context_target.get("offered_plan_drill_at_deposit", {})
+		_context_target = {}
+		var tile: Vector2i = shown.get("tile", Vector2i.ZERO)
+		if shown.is_empty() or shown != _deep_drill_deposit_offer(tile):
+			return {"ok": false, "error": tr("Deposit or build site changed. Open the menu again.")}
+		var result := choose_building(BuildingTypesScript.TYPE_DEEP_DRILLER)
+		if bool(result.get("ok", false)):
+			_deposit_preview_origin = tile
+			architect.call("set_origin", tile)
+		return result
 	if action_id == "plan_from_ground_material":
 		var offer: Dictionary = _context_target.get("offered_ground_material_plan", {})
 		_context_target = {}
@@ -9186,6 +9323,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
 	if action_id == "hunt_wildlife":
 		return _execute_wild_hunt()
+	if action_id == "wildlife_observation":
+		return _execute_wildlife_observation()
 	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:
 		return _execute_portrait_camera_follow(action_id)
 	if action_id == "bed_preference":
@@ -10433,6 +10572,9 @@ func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 func _build_cursor_tile() -> Vector2i:
 	if _architect_cursor_pinned:
 		return _architect_cursor
+	if _deposit_preview_origin is Vector2i and architect != null \
+			and str(architect.call("type_id")) == BuildingTypesScript.TYPE_DEEP_DRILLER:
+		return _deposit_preview_origin
 	return hover_tile()
 
 
@@ -10509,6 +10651,7 @@ func architect_status() -> Dictionary:
 ## Programmatic selection, shared by the menu hotkey and the tests. Returns the
 ## ArchitectMode answer so a caller can assert the refusal reason.
 func choose_building(type_id: String) -> Dictionary:
+	_deposit_preview_origin = null
 	if architect == null:
 		return {"ok": false, "error": "build session unavailable"}
 	return architect.call("choose_type", type_id)
@@ -11677,6 +11820,7 @@ func apply_exploration(data: Dictionary) -> bool:
 		return false
 	var ok: bool = bool(fog.state.call("deserialize", data))
 	if ok:
+		_clear_wildlife_observation()
 		if _hud != null and _hud.has_method("close_world_map"):
 			_hud.call("close_world_map")
 		# The plant overlay paints from the fog memory, which just changed world
@@ -11840,6 +11984,8 @@ func camera_follow_enabled() -> bool:
 ## Explicitly turn continuous follow on or off. Turning it on snaps once to the
 ## current selection so the state is visible; it is the only place that does.
 func set_camera_follow(value: bool) -> void:
+	if value:
+		_clear_wildlife_observation()
 	_camera_follow = value
 	if value and _camera != null and _selected != null:
 		_set_camera_center((_selected as Node2D).global_position)
@@ -11847,6 +11993,7 @@ func set_camera_follow(value: bool) -> void:
 
 func disable_camera_follow() -> void:
 	_camera_follow = false
+	_clear_wildlife_observation()
 
 
 ## Manual camera motion. Keyboard and middle-drag both end continuous follow, so
