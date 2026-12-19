@@ -1301,7 +1301,7 @@ func repair_wall_from_cargo(id: String, resident: String, expected_cargo: String
 	if wall_kind != expected_type or not is_complete(id) or not is_alive(resident):
 		return 0
 	var profile := BuildingTypesScript.repair_profile(wall_kind)
-	if profile.is_empty():
+	if profile.is_empty() or (bool(profile.get("needs_paused_production", false)) and production_enabled(id)):
 		return 0
 	var capacity := ThreatsScript.structure_max(wall_kind)
 	var hp := building_health(id)
