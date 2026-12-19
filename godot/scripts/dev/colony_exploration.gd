@@ -2247,7 +2247,8 @@ func _farm_candidates(ids: Array) -> Array:
 				continue
 			var source := {"tile": colony.call("building_interact_tile", storage), "building": storage}
 			if stock_offer.is_empty():
-				stock_offer = {"key": _sow_key(tile), "job": WorkSettings.JOB_FORAGING, "work_kind": "sow_fetch", "needs_empty_cargo": true}
+				stock_offer = {"key": _sow_key(tile), "job": WorkSettings.JOB_FORAGING,
+					"work_kind": "sow_fetch", "needs_empty_cargo": true, "seed_plot": tile}
 				stock_offer.merge(source)
 			else:
 				stock_offer["alternate_seed_source"] = source
@@ -3708,14 +3709,23 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
 		var alternate_seed: Dictionary = candidate.get("alternate_seed_source", {})
 		var status := str(plan.get("reason", "")).get_slice(":", 0)
-		if not plan.get("ok", false) and not alternate_seed.is_empty() \
-				and status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]:
+		var pantries_refused: bool = not plan.get("ok", false) \
+			and status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]
+		if pantries_refused and not alternate_seed.is_empty():
 			var alternate_plan := _plan_direct(from_tile, alternate_seed.tile, WORK_PATH_BUDGET, ctx)
+			status = str(alternate_plan.get("reason", "")).get_slice(":", 0)
+			pantries_refused = not alternate_plan.get("ok", false) \
+				and status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]
 			if alternate_plan.get("ok", false):
 				plan = alternate_plan
 				selected_fetch = alternate_seed
 			elif alternate_plan.get("reason") == BUDGET_EXHAUSTED_REASON:
 				plan = alternate_plan
+		if pantries_refused and candidate.has("seed_plot"):
+			var fallback := _probe_automatic_ground_seed(from_tile, candidate.seed_plot, ctx)
+			if not fallback.is_empty():
+				plan = fallback.plan
+				selected_fetch = fallback.get("source", {})
 	elif candidate.has("blueprint_ground_exclusions") and work_kind == "pickup":
 		if str(scheduler.call("owner_of", _ground_pickup_key(target_tile))) != "":
 			plan = {"ok": false, "reason": "pile already claimed"}
@@ -3798,6 +3808,33 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 		"reason": str(plan.get("reason", "")),
 		"exhausted": bool(plan.get("exhausted", false)),
 	}
+
+
+## Pantries still come first. Only a real refusal reaches this bounded lookup
+## for a nearby, unreserved berry, using the same dispatch path-call budget.
+func _probe_automatic_ground_seed(from_tile: Vector2i, plot: Vector2i, ctx: Dictionary) -> Dictionary:
+	if int(ctx.left) <= 0 or int(ctx.pass.calls) >= int(ctx.pass.limit):
+		return {"plan": {"ok": false, "reason": BUDGET_EXHAUSTED_REASON}}
+	var found: Dictionary = _streamer.call("find_ground_stack", FoodConfigScript.FOOD_ITEM_ID, plot,
+		HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_ground_seed_is_available"))
+	if found.is_empty():
+		return {}
+	var tile: Vector2i = found.tile
+	var pickup := _plan_direct(from_tile, tile, WORK_PATH_BUDGET, ctx) if from_tile == tile \
+		else _plan_adjacent(from_tile, tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET, ctx)
+	if not pickup.get("ok", false):
+		return {"plan": pickup}
+	var onward := _plan_adjacent(pickup.goal, plot, WORK_APPROACH_PROBES, WORK_PATH_BUDGET, ctx)
+	if not onward.get("ok", false):
+		return {"plan": onward}
+	# Count both legs in the ranking but only issue the ordinary seed-fetch
+	# path. Normal work still rechecks the plot and sows after collecting.
+	pickup.cost = float(pickup.cost) + float(onward.cost)
+	if onward.get("exhausted", false):
+		pickup["exhausted"] = true
+		pickup["reason"] = BUDGET_EXHAUSTED_REASON
+	return {"plan": pickup, "source": {"tile": tile, "building": "", "count": 1,
+		"ground_pickup": _ground_pickup_key(tile)}}
 
 
 ## For a physical blueprint pile, reject an alternative only after all the
@@ -8406,7 +8443,7 @@ func _cooking_pickup_offer(tile: Vector2i, id: String) -> Dictionary:
 			if checked.has(item):
 				continue
 			checked[item] = true
-			if item == primary or stove_inputs.has(item) or not Modules.Active.registered_items.has(item) \
+			if item == primary or stove_inputs.has(item) or not Modules.Active.is_registered_item(item) \
 					or FoodConfigScript.restore_for(item) > 0.0 or not _cooking_pickup_valid(tile, id, item, 1, true):
 				continue
 			if not offer.is_empty():
@@ -12134,7 +12171,9 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
 	else:
-		if not _accept_seed_stack(tile, item):
+		var reserved_ground: String = str(_auto_assignments.get(id, {}).get("ground_pickup", ""))
+		if not _accept_seed_stack(tile, item) \
+				or (not reserved_ground.is_empty() and not _ground_seed_is_available(tile, id)):
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
 		var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, item)

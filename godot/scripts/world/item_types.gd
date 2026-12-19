@@ -50,8 +50,7 @@ const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 
 
 static func is_valid_id(item_type_id: Variant) -> bool:
-	return item_type_id is String and (is_builtin(item_type_id) or Active.crops.has(item_type_id) \
-		or Active.registered_items.has(item_type_id))
+	return item_type_id is String and not Active.item_definition(item_type_id).is_empty()
 
 
 static func is_builtin(id: String) -> bool:
@@ -59,23 +58,17 @@ static func is_builtin(id: String) -> bool:
 
 
 static func all_ids() -> Array:
-	var ids := Builtin.definitions().keys() + Active.crops.keys() + Active.registered_items.keys()
+	var ids := Active.item_ids()
 	ids.sort()
 	return ids
 
 
 static func display_key(id: String) -> String:
-	var definitions := Builtin.definitions()
-	if definitions.has(id):
-		return definitions[id].name
-	return Active.crops.get(id, Active.registered_items.get(id, id))
+	return Active.item_definition(id).get("name", id)
 
 
 static func food_restore(id: String) -> float:
-	var definitions := Builtin.definitions()
-	if definitions.has(id):
-		return float(definitions[id].profile.get("restore", 0.0))
-	var profile: Dictionary = Active.food_profiles.get(id, {})
+	var profile: Dictionary = Active.item_definition(id).get("profile", {})
 	return float(profile.get("restore", 0.0))
 
 

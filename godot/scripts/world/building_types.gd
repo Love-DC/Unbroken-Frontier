@@ -368,7 +368,7 @@ static var _DEFINITIONS: Dictionary = _BASE:
 					}, true)
 				if row.input.has("plant.material") or row.output.has("plant.material"):
 					needs_fibre = true
-			var extra: Array = ActiveContent.crops.keys()
+			var extra: Array = ActiveContent.crop_item_ids()
 			if needs_fibre:
 				extra.append("plant.material")
 			if not extra.is_empty():
@@ -422,7 +422,7 @@ static func storage_accepted_items(type_id: String) -> Array:
 		if item_id != "" and not out.has(item_id):
 			out.append(item_id)
 	if type_id == TYPE_WOOD_FOOD_BIN:
-		for item_id: String in ActiveContent.food_profiles:
+		for item_id: String in ActiveContent.extra_food_ids():
 			if not out.has(item_id):
 				out.append(item_id)
 	out.sort()
