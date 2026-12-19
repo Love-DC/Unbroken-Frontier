@@ -9485,7 +9485,16 @@ func _apply_industrial_cycle(worker: Node, tile: Vector2i) -> void:
 	var result: Dictionary = colony.call("extract_underground", id, write_output)
 	var worker_id: String = str(worker.get("stable_id"))
 	if result.is_empty():
-		_note(worker_id, "drill output blocked" if output_attempt["started"] else "drill no discovered ore")
+		if output_attempt["started"]:
+			_note(worker_id, "drill output blocked")
+		else:
+			# The valid writer was not called: no discovered, nonempty target
+			# remains in this drill's existing bounded extraction area.
+			if str(worker.get("work_source")) == "manual" \
+					and str(_manual_claims.get(worker_id, "")) == "industrial:" + id:
+				worker.call("cancel_work")
+				_release_manual(worker_id)
+			_note(worker_id, "drill no discovered ore")
 	else:
 		if str(_work_notes.get(worker_id, "")) in ["drill output blocked", "drill no discovered ore"]:
 			_note(worker_id, "")
