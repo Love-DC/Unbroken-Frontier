@@ -327,7 +327,7 @@ func run() -> void:
 	var roof: Dictionary = colony.call("roof_at_tile",pocket)
 	print("UF_IRON_WALL_TAIL walls=%d enclosed=%d legal=%d visible=%d action=%d roof=%d" % [
 		int(pocket_ready),int(enclosed),int(legal),int(visible),int(roof_row >= 0),
-		int(roof.get("state","") == "blueprint" and roof.get("type","") == Buildings.TYPE_WOOD_ROOF")])
+		int(roof.get("state","") == "blueprint" and roof.get("type","") == Buildings.TYPE_WOOD_ROOF)])
 	ck(can_plan and roof_row >= 0 and roof.get("state","") == "blueprint" \
 		and roof.get("type","") == Buildings.TYPE_WOOD_ROOF,
 		"right-click on an empty visible room bounded only by reinforced walls creates the ordinary roof plan")
