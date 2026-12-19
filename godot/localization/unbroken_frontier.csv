@@ -840,6 +840,9 @@ Eat one %s from the ground,Eat one %s from the ground,从地上吃一份%s,從�
 Prioritize delivery and construction here,Prioritize delivery and construction here,优先给这里送料和施工,優先給這裡送料和施工,Prioriser les livraisons et la construction ici
 Plan final bedroom roof square for faster rest,Plan final bedroom roof square for faster rest,规划卧室最后一格屋顶（休息恢复更快）,規劃臥室最後一格屋頂（休息恢復更快）,Prévoir la dernière case de toit pour mieux se reposer
 The final bedroom roof square is already planned. Finish it to improve rest.,The final bedroom roof square is already planned. Finish it to improve rest.,卧室最后一格屋顶已规划，完工后可加快休息恢复。,臥室最後一格屋頂已規劃，完工後可加快休息恢復。,"La dernière case du toit est déjà prévue. Terminez-la pour mieux vous reposer."
+Animal hunger: %d/100,Animal hunger: %d/100,动物饥饿：%d/100,動物飢餓：%d/100,Faim de l’animal : %d/100
+Animal hunger: %d/100 (severe),Animal hunger: %d/100 (severe),动物饥饿：%d/100（严重）,動物飢餓：%d/100（嚴重）,Faim de l’animal : %d/100 (sévère)
+Breeding cycle active,Breeding cycle active,正在繁殖,正在繁殖,Cycle de reproduction en cours
 A resident is assigned to operate this device,A resident is assigned to operate this device,已有居民负责操作这台设备,已有居民負責操作這台設備,Un résident est affecté à cet appareil
 Cancel this resident's operation,Cancel this resident's operation,撤销该居民的设备操作,撤銷該居民的設備操作,Annuler la tâche de ce résident
 Select one resident to operate this device,Select one resident to operate this device,选择一名居民来操作这台设备,選擇一名居民來操作這台設備,Sélectionnez un résident pour utiliser cet appareil

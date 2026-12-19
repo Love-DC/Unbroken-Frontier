@@ -3,6 +3,7 @@ extends SceneTree
 ## Left-click painted fauna, then refresh the same inspection after visibility loss.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
+const Coords := preload("res://scripts/world/chunk_coords.gd")
 const Fauna := preload("res://scripts/world/fauna_ecology.gd")
 const Types := preload("res://scripts/world/fauna_types.gd")
 const Launch := preload("res://scripts/rules/world_launch.gd")
@@ -78,7 +79,7 @@ func screen_site(tile: Vector2i) -> Vector2:
 
 
 
-func place_fixture(here: Vector2i, species: int, mature: bool) -> Dictionary:
+func place_fixture(here: Vector2i, species: int, mature: bool, hunger: float) -> Dictionary:
 	for distance in range(3, 7):
 		for y in range(-distance, distance + 1):
 			for x in range(-distance, distance + 1):
@@ -92,9 +93,21 @@ func place_fixture(here: Vector2i, species: int, mature: bool) -> Dictionary:
 					continue
 				var id := Fauna.animal_id(species, tile.x, tile.y, 0, 1)
 				var age := Types.mature_age(species) + 1.0 if mature else 5.0
-				if bool(game.call("debug_set_animal", tile, id, species, Types.SEX_FEMALE, age)):
-					return {"tile": tile}
+				if bool(game.call("debug_set_animal", tile, id, species, Types.SEX_FEMALE, age, hunger)):
+					return {"tile": tile, "id": id}
 	return {}
+
+
+func put_in_breeding_cycle(tile: Vector2i, id: String) -> bool:
+	var data: Object = game.call("chunk_data", Coords.world_to_chunk(tile))
+	if data == null:
+		return false
+	for row: Dictionary in data.get("fauna_animals"):
+		if str(row.get("id", "")) == id:
+			# Paused inspection fixture, not a test of pair formation or birth.
+			row["phase"] = Types.PHASE_BREEDING
+			return true
+	return false
 
 
 func painted(tile: Vector2i, kind: String) -> bool:
@@ -128,9 +141,10 @@ func run() -> void:
 	var here: Vector2i = actor.call("world_tile")
 	await screen_site(here)
 	await mouse(root.get_canvas_transform() * actor.global_position)
-	var young := place_fixture(here, 3, false)
-	var adult := place_fixture(here, 5, true)
-	if young.is_empty() or adult.is_empty():
+	var severe_hunger := Types.starve_hunger(3)
+	var young := place_fixture(here, 3, false, severe_hunger)
+	var adult := place_fixture(here, 5, true, 5.0)
+	if young.is_empty() or adult.is_empty() or not put_in_breeding_cycle(adult.tile, adult.id):
 		finish()
 		return
 	var saw_young: bool = await painted(young.tile, "species_3_young")
@@ -141,12 +155,16 @@ func run() -> void:
 	await mouse(await screen_site(young.tile))
 	var panel := str(hud.call("inspect_text"))
 	if not ck(panel.contains("Animal: Orchard grazer (Juvenile: too young to hunt)") \
+			and panel.contains("Animal hunger: %d/100 (severe)" % floori(severe_hunger)) \
+			and not panel.contains("Breeding cycle active") \
 			and str(game.call("selected_colonist_id")) == resident):
 		finish()
 		return
 	await mouse(await screen_site(adult.tile))
 	panel = str(hud.call("inspect_text"))
 	if not ck(panel.contains("Animal: Field observer (Adult: observation only)") \
+			and panel.contains("Animal hunger: 5/100") and not panel.contains("(severe)") \
+			and panel.contains("Breeding cycle active") \
 			and str(game.call("selected_colonist_id")) == resident):
 		finish()
 		return
@@ -159,6 +177,7 @@ func run() -> void:
 	panel = str(hud.call("inspect_text"))
 	var hidden := int(game.call("tile_state", adult.tile)) == World.EXPLORED
 	ck(hidden and not panel.contains("Field observer") and not panel.contains("observation only") \
+		and not panel.contains("Animal hunger:") and not panel.contains("Breeding cycle active") \
 		and bool((game.call("fauna_info", adult.tile) as Dictionary).get("present", false)) \
 		and str(game.call("selected_colonist_id")) == resident)
 	finish()
