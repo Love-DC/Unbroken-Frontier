@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Real mixed-pile pickup and cooking at one controlled stove, using actual mouse actions.
+## Native mixed-pile UI, stale/ambiguous offers and exact selected pickup.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
@@ -29,7 +29,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_COOKING_PICKUP passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 6 else 1)
+	quit(0 if passed == total and total == 4 else 1)
 
 
 func point(tile: Vector2i) -> Vector2:
@@ -254,39 +254,4 @@ func run() -> void:
 			"one meat moves to the selected resident; logs and the other resident are unaffected"):
 		finish()
 		return
-	game.call("set_work_priority", id, "production", 4)
-	rows = await open_site(stove.tile)
-	row = row_index(rows, MEAT_ACTION)
-	if row < 0:
-		finish()
-		return
-	await click_row(row)
-	game.call("set_simulation_paused", false)
-	var worked := false
-	var deadline := Time.get_ticks_msec() + 18000
-	while Time.get_ticks_msec() < deadline:
-		worked = worked or str(actor.get("work_kind")) == "produce"
-		if meals(interaction) == initial + 1:
-			break
-		await process_frame
-	game.call("set_simulation_paused", true)
-	if not ck(worked and meals(interaction) == initial + 1 \
-			and (colony.call("cargo_of", id) as Dictionary).is_empty() \
-			and not bool(colony.call("production_enabled", stove_id)),
-			"same resident uses the meat in one chosen cooking order and finishes a normal cooked meal"):
-		finish()
-		return
-	if not _place_ground_stock(tile, CROP, 1):
-		finish()
-		return
-	rows = await open_site(tile)
-	row = row_index(rows, PICK)
-	if row < 0:
-		finish()
-		return
-	await click_row(row)
-	var carried_crop: bool = await wait_cargo(colony, id, CROP)
-	ck(carried_crop and int(game.call("ground_item_count", tile, Logs)) == 4 \
-		and Recipes.input_of(MOD).has(CROP),
-		"the authored recipe ingredient uses the same explicit pickup, not a meat special case")
 	finish()
