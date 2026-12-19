@@ -333,6 +333,8 @@ Start production order,Start production order,开始生产订单,開始生產訂
 Pause production order,Pause production order,暂停生产订单,暫停生產訂單,Suspendre l'ordre de production
 PRODUCTION,PRODUCTION,生产,生產,PRODUCTION
 order off,order off,订单关闭,訂單關閉,ordre arrêté
+Personal meal: %s · %s,Personal meal: %s · %s,个人备餐：%s · %s,個人備餐：%s · %s,Repas personnel : %s · %s
+Shared order: %s,Shared order: %s,共享订单：%s,共享訂單：%s,Ordre collectif : %s
 not finished,not finished,尚未完工,尚未完工,pas terminé
 waiting for %s,waiting for %s,等待 %s,等待 %s,en attente de %s
 working %.1f/%.1fs,working %.1f/%.1fs,加工中 %.1f/%.1f 秒,加工中 %.1f/%.1f 秒,en cours %.1f/%.1f s

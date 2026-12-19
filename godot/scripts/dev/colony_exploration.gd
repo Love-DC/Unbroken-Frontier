@@ -13737,7 +13737,8 @@ func production_report(only_id: String = "") -> Array:
 		var workshop: String = str(workshop_v)
 		if not bool(colony.call("is_production_building", workshop)):
 			continue
-		var type_id: String = str((colony.call("get_building", workshop) as Dictionary).get("type", ""))
+		var record: Dictionary = colony.call("get_building", workshop)
+		var type_id: String = str(record.get("type", ""))
 		var recipe: String = str(colony.call("production_recipe_of", workshop))
 		var input_item: String = RecipeTypesScript.input_item(recipe)
 		var input_count: int = RecipeTypesScript.input_count(recipe)
@@ -13773,7 +13774,7 @@ func production_report(only_id: String = "") -> Array:
 			else:
 				available = _available_recipe_stock(input_item, input_count)
 				status = "waiting for worker" if input_count > 0 and available >= input_count else "waiting for input"
-		out.append({
+		var row := {
 			"id": workshop,
 			"type": type_id,
 			"recipe": recipe,
@@ -13794,7 +13795,26 @@ func production_report(only_id: String = "") -> Array:
 			"progress": float(colony.call("production_progress", workshop)),
 			"seconds": float(colony.call("production_seconds", workshop)),
 			"fraction": float(colony.call("production_fraction", workshop)),
-		})
+		}
+		# A named single serving holds the existing claim but does not turn
+		# on the public bill. Never use its transient progress as bill progress.
+		if complete and type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE and not enabled:
+			var resident := _selected_meal_at(workshop)
+			if not resident.is_empty() and _building_visible(record):
+				var stage := ""
+				if working and worker == resident:
+					stage = "working"
+				elif fetching == resident:
+					stage = "fetching input"
+				elif carrier == resident:
+					stage = "carrying input"
+				row["personal_meal"] = {
+					"name": _production_resident_name(resident),
+					"status": stage,
+					"progress": float(_auto_assignments[resident].get("selected_meal_progress", 0.0)),
+					"seconds": row["seconds"],
+				}
+		out.append(row)
 	return out
 
 

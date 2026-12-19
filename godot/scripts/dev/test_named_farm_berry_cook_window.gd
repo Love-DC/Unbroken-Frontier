@@ -31,7 +31,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_NAMED_FARM_BERRY_COOK passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	quit(0 if passed == total and total == 7 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -305,12 +305,28 @@ func run() -> void:
 		"after releasing the seed order a real cook command assigns that byproduct to the selected resident"):
 		finish()
 		return
+	hud.call("refresh_now")
+	var panel: Label = hud.get_node("SitesPanel")
+	var cooking_rows: Array = game.call("production_report", stove_id)
+	var order: Dictionary = cooking_rows[0]
+	var personal: Dictionary = order.get("personal_meal", {})
+	if not ck(str(personal.get("status", "")) == "fetching input"
+		and not bool(order.get("enabled", true)) and float(order.get("progress", -1.0)) == 0.0
+		and panel.text.contains("Personal meal: %s · fetching input" % str(personal.get("name", "")))
+		and panel.text.contains("Shared order: order off"),
+		"the live production panel names the personal cook fetching and distinguishes the still-off shared bill"):
+		finish()
+		return
 	game.call("set_simulation_paused", false)
 	var cooked := 0
 	var saw_carrier := false
+	var saw_cooking := false
 	for elapsed in 1500:
 		var cargo: Dictionary = colony.call("cargo_of", id)
 		saw_carrier = saw_carrier or (cargo.get("item_type_id", "") == BERRY and int(cargo.get("count", 0)) == 1)
+		if not saw_cooking and bool(actor.call("is_working")):
+			hud.call("refresh_now")
+			saw_cooking = panel.text.contains("Personal meal: %s · working " % str(personal.get("name", "")))
 		cooked = 0
 		for tile: Vector2i in game.call("_production_output_cells", entry):
 			cooked += maxi(0, int(game.call("ground_item_count", tile, MEAL)))
@@ -324,4 +340,7 @@ func run() -> void:
 		and settings.get("farm_marks").has(source) and settings.get("stockpile_tiles").is_empty()
 		and (colony.call("storage_ids") as Array).is_empty() and (colony.call("cargo_of", other_id) as Dictionary).is_empty(),
 		"the selected carrier picks up one real farm berry before cooking exactly one meal, with no pantry or erased crop")
+	hud.call("refresh_now")
+	ck(saw_cooking and not panel.text.contains("Personal meal:") and not bool(colony.call("production_enabled", stove_id)),
+		"live cooking is shown only while active; the shared bill remains off after the real meal")
 	finish()
