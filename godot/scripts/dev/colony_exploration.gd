@@ -3041,7 +3041,10 @@ func _apply_stored_food_cycle(actor: Node, id: String, storage: String, tile: Ve
 		colony.call("add_storage", storage, item, 1)
 		_fail_work_target(actor, "food state invalid")
 		return
-	_finish_eat_cycle(actor, id, "berry eaten" if item == FoodConfigScript.FOOD_ITEM_ID else "meal eaten")
+	var message := "berry eaten" if item == FoodConfigScript.FOOD_ITEM_ID else "meal eaten"
+	if item not in [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID]:
+		message = tr("Ate %s") % PlayerTextScript.item_name(item)
+	_finish_eat_cycle(actor, id, message)
 
 
 ## Eating can interrupt an existing rest. Finish the food transaction before
@@ -7755,22 +7758,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					if mode != intake:
 						actions.append({"id": "wood_intake_" + mode, "label": str(labels[mode]),
 							"building_id": building_id, "previous_intake": intake, "intake": mode})
-			var eat_here := _personal_pantry_meal_offer(building_id, actor_id)
-			if not eat_here.is_empty():
-				actions.append({"id": "eat_from_pantry", "label": tr("Eat one cooked meal from here"), "order": eat_here})
-			var eat_berry: Dictionary = {}
-			var berries: int = colony.call("storage_total", building_id, FoodConfigScript.FOOD_ITEM_ID)
-			if berries > 0:
-				if not eat_here.is_empty():
-					# Same already-validated actor, pantry and approach; don't re-plan
-					# the same route just to show both foods in a mixed pantry.
-					eat_berry = eat_here.duplicate()
-					eat_berry["item"] = FoodConfigScript.FOOD_ITEM_ID
-					eat_berry["amount"] = berries
-				elif int(colony.call("storage_total", building_id, FoodConfigScript.MEAL_ITEM_ID)) <= 0:
-					eat_berry = _personal_pantry_meal_offer(building_id, actor_id, false, FoodConfigScript.FOOD_ITEM_ID)
-			if not eat_berry.is_empty():
-				actions.append({"id": "eat_berry_from_pantry", "label": tr("Eat one raw berry from here"), "order": eat_berry})
+			actions.append_array(_personal_pantry_food_actions(building_id, actor_id))
 			var wood_deposit := _is_builtin_wood_storage(building)
 			var deposit_type := str(building.get("type", ""))
 			var ore_deposit := deposit_type in [BuildingTypesScript.TYPE_MINERAL_DEPOT,
@@ -8247,7 +8235,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_pickup_cooked_meal"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "priority_wood_haul":
 			_context_target["offered_priority_wood_haul"] = action.duplicate()
-		elif str(action.get("id", "")) in ["eat_from_pantry", "eat_berry_from_pantry"]:
+		elif _is_personal_pantry_eat_action(str(action.get("id", ""))):
 			var choices: Dictionary = _context_target.get("offered_eat_from_pantry", {})
 			choices[str(action.get("id", ""))] = action.get("order", {}).duplicate()
 			_context_target["offered_eat_from_pantry"] = choices
@@ -8582,7 +8570,7 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not bool(result.get("ok")):
 			show_toast(str(result.get("error", "")))
 		return result
-	if action_id in ["eat_from_pantry", "eat_berry_from_pantry"]:
+	if _is_personal_pantry_eat_action(action_id):
 		return _execute_personal_pantry_meal(action_id)
 	if action_id in ["store_carried_food", "store_carried_wood", "store_carried_ore"]:
 		var order: Dictionary = _context_target.get("offered_pantry_deposit", {})
@@ -12345,11 +12333,52 @@ func _execute_wood_plank_retrieval() -> Dictionary:
 
 ## The primary meal-only action remains the existing single-item retrieval.
 ## For mixed pantries this additional choice never substitutes berries.
+## The two original commands keep their stable ids. Registered foods share
+## one generic action family and are bound to the offer's exact item id.
+func _is_personal_pantry_eat_action(action_id: String) -> bool:
+	return action_id in ["eat_from_pantry", "eat_berry_from_pantry"] \
+		or action_id.begins_with("eat_registered_from_pantry:")
+
+
+func _personal_pantry_food_actions(pantry: String, id: String) -> Array:
+	var actions: Array = []
+	if id.is_empty() or colony == null:
+		return actions
+	var record: Dictionary = colony.call("get_building", pantry)
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+		return actions
+	var common: Dictionary = {}
+	for item: String in FoodConfigScript.pantry_order():
+		var count: int = colony.call("storage_total", pantry, item)
+		if count <= 0:
+			continue
+		if common.is_empty():
+			common = _personal_pantry_meal_offer(pantry, id, false, item)
+			if common.is_empty():
+				break # All choices have the same resident, pantry and route.
+		var order := common.duplicate()
+		order["item"] = item
+		order["amount"] = count
+		var action := "eat_registered_from_pantry:" + item
+		var label: String
+		match item:
+			FoodConfigScript.MEAL_ITEM_ID:
+				action = "eat_from_pantry"
+				label = tr("Eat one cooked meal from here")
+			FoodConfigScript.FOOD_ITEM_ID:
+				action = "eat_berry_from_pantry"
+				label = tr("Eat one raw berry from here")
+			_:
+				label = tr("Eat one %s from here") % PlayerTextScript.item_name(item)
+		actions.append({"id": action, "label": label, "order": order})
+	return actions
+
+
 ## The named meal is an existing eat trip, not a retrieve/drop order.
 ## A snapshot is accepted only for one available resident and this exact pantry.
 func _personal_pantry_meal_offer(pantry: String, id: String, include_plan: bool = false,
 		item: String = FoodConfigScript.MEAL_ITEM_ID) -> Dictionary:
-	if item not in [FoodConfigScript.MEAL_ITEM_ID, FoodConfigScript.FOOD_ITEM_ID] \
+	if FoodConfigScript.restore_for(item) <= 0.0 \
 			or colony == null or scheduler == null or id.is_empty() or selected_colonist_ids() != [id] \
 			or _selected == null or not bool(colony.call("is_alive", id)) or _combat_orders.has(id) \
 			or bool(_selected.get("incapacitated")) or bool(_selected.get("is_resting")) \
@@ -12382,7 +12411,7 @@ func _execute_personal_pantry_meal(action_id: String) -> Dictionary:
 	_context_target = {}
 	var id := str(expected.get("actor", ""))
 	var pantry := str(expected.get("pantry", ""))
-	var item := FoodConfigScript.FOOD_ITEM_ID if action_id == "eat_berry_from_pantry" else FoodConfigScript.MEAL_ITEM_ID
+	var item := str(expected.get("item", ""))
 	var live := _personal_pantry_meal_offer(pantry, id, true, item)
 	var plan: Dictionary = live.get("plan", {})
 	live.erase("plan")
