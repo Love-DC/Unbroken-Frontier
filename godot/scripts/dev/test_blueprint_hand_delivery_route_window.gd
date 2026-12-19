@@ -32,7 +32,7 @@ func ck(value: bool, label: String) -> bool:
 func finish() -> void:
 	print("BLUEPRINT_HAND_SETUP step=%d" % setup_stage)
 	print("UF_BLUEPRINT_HAND_ROUTE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (1 if baseline() else 5) else 1)
+	quit(0 if passed == total and total == (1 if baseline() else 6) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -284,6 +284,23 @@ func run() -> void:
 	if not ck(row >= 0 and str(rows[row].get("label", "")).begins_with("Deliver 2 × ")
 		and (colony.call("cargo_of", id) as Dictionary) == start_cargo,
 		"opening the approach restores the actual two-log action with the same resident and load"):
+		finish()
+		return
+	# Replace the stack without changing its item or amount while the menu is open.
+	colony.call("remove_cargo", id, 2)
+	colony.call("add_cargo", id, LOG, 2)
+	var replacement: Dictionary = colony.call("cargo_of", id)
+	await click_row(row)
+	if not ck(int(replacement.get("count", 0)) == 2 and replacement.get("cargo_id") != start_cargo.get("cargo_id")
+		and not bool(actor.get("has_work_target")) and actor.get("path_goal_tile") == existing_goal
+		and (colony.call("cargo_of", id) as Dictionary) == replacement
+		and str(scheduler.call("owner_of", delivery_key)).is_empty(),
+		"stale delivery does not replace an existing walk or claim the blueprint"):
+		finish()
+		return
+	rows = await open_site(center)
+	row = row_index(rows, "deliver_blueprint")
+	if row < 0:
 		finish()
 		return
 	await click_row(row)
