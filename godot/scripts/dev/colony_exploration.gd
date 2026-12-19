@@ -94,6 +94,9 @@ var _camera: Camera2D = null
 ## this flag is what gameplay, input and the tests read, and what any manual pan
 ## or zoom clears.
 var _camera_follow: bool = false
+var _observed_wildlife_id: String = ""
+var _observed_wildlife_tile: Vector2i = Vector2i.ZERO
+var _wildlife_observation_dirty: bool = false
 ## True while the middle mouse button is held down for drag-panning.
 var _camera_dragging: bool = false
 var _camera_drag_origin: Vector2 = Vector2.ZERO
@@ -682,6 +685,7 @@ func _bind_initial_session() -> void:
 ## procedurally generated terrain can stand in for the real save, and the session
 ## is dropped so nothing can stage or commit into that slot by accident.
 func _enter_load_failure(error: String) -> void:
+	_clear_wildlife_observation()
 	_cancel_actor_location_restore()
 	_load_failed = true
 	_load_failed_error = error
@@ -793,6 +797,7 @@ func start_new_world(slot: String) -> bool:
 	if slot == "":
 		_last_switch_error = "start_new_world: empty slot"
 		return false
+	_clear_wildlife_observation()
 	_cancel_actor_location_restore()
 	_actor_location_restore_failed = false
 	_session = WorldSaveScript.new(slot)
@@ -844,6 +849,8 @@ func _process(delta: float) -> void:
 	_sync_simulation_pins()
 	if fog != null:
 		var changed_visibility: Array = fog.call("refresh_visible")
+		if not _observed_wildlife_id.is_empty() and not changed_visibility.is_empty():
+			_wildlife_observation_dirty = true
 		if work_settings != null and (not work_settings.stockpile_tiles.is_empty() or not work_settings.timber_marks.is_empty()):
 			for changed_tile in changed_visibility:
 				if work_settings.stockpile_tiles.has(changed_tile) or work_settings.timber_marks.has(changed_tile):
@@ -876,6 +883,11 @@ func _process(delta: float) -> void:
 	# by default) follow snap, so holding a pan key with follow explicitly turned
 	# on pans first and switches follow off for that same frame.
 	_handle_camera_keys(delta)
+	if not _observed_wildlife_id.is_empty():
+		if _world_map_open() or (architect != null and bool(architect.call("active"))):
+			_clear_wildlife_observation()
+		elif _wildlife_observation_dirty:
+			_refresh_wildlife_observation()
 	if _camera_follow and _camera != null and _selected != null:
 		_set_camera_center((_selected as Node2D).global_position)
 
@@ -1013,6 +1025,8 @@ func _tick_fauna(sim_delta: float) -> void:
 		return
 	_fauna_timer = 0.0
 	_fauna_last_stats = _streamer.call("update_fauna", simulation_time())
+	if not _observed_wildlife_id.is_empty():
+		_wildlife_observation_dirty = true
 
 
 ## Keep the shared walkability service pointed at the live world objects.
@@ -7951,6 +7965,68 @@ func _execute_mark_nearby_ripe_berries() -> Dictionary:
 ## colonist, changing a reservation or touching ChunkData/ColonyState.
 ## First manual hunt: use a real visible animal and the same approach,
 ## replacement and reservation behavior as other named field work.
+## Current sight comes before any live wildlife lookup. A remembered icon is
+## not an observation target and no visible neighbour can reveal a hidden one.
+func _visible_observation_id(tile: Vector2i) -> String:
+	if tile_state(tile) != ExplorationScript.VISIBLE:
+		return ""
+	var painted: String = rendered_fauna_kind(tile)
+	if painted == "none" or painted == "unknown" or painted.begins_with("dim_"):
+		return ""
+	return str(fauna_info(tile).get("id", ""))
+
+
+func _wildlife_observation_offer(tile: Vector2i) -> Dictionary:
+	if _camera == null or _load_failed or _actor_location_plan != null or _actor_location_restore_failed \
+			or _world_map_open() or (architect != null and bool(architect.call("active"))):
+		return {}
+	var id: String = _visible_observation_id(tile)
+	if id.is_empty():
+		return {}
+	return {"id": id, "tile": tile, "stopping": id == _observed_wildlife_id}
+
+
+func _clear_wildlife_observation() -> void:
+	_observed_wildlife_id = ""
+	_observed_wildlife_tile = Vector2i.ZERO
+	_wildlife_observation_dirty = false
+
+
+func _execute_wildlife_observation() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_wildlife_observation", {})
+	_context_target = {}
+	if offered.is_empty() or offered != _wildlife_observation_offer(offered.tile):
+		return {"ok": false, "error": tr("Wild animal is no longer visible.")}
+	if bool(offered.stopping):
+		_clear_wildlife_observation()
+	else:
+		_camera_follow = false
+		_observed_wildlife_id = str(offered.id)
+		_observed_wildlife_tile = offered.tile
+		_wildlife_observation_dirty = false
+		_set_camera_center(ExplorationScript.tile_center_world(_observed_wildlife_tile))
+	return {"ok": true, "error": ""}
+
+
+## Called only after the existing ecology update or a changed visible set, and
+## only when explicitly enabled. Limit reacquisition to this one-step box.
+func _refresh_wildlife_observation() -> void:
+	_wildlife_observation_dirty = false
+	if _visible_observation_id(_observed_wildlife_tile) == _observed_wildlife_id:
+		return
+	for dy: int in range(-1, 2):
+		for dx: int in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var nearby: Vector2i = _observed_wildlife_tile + Vector2i(dx, dy)
+			if _visible_observation_id(nearby) == _observed_wildlife_id:
+				_observed_wildlife_tile = nearby
+				_set_camera_center(ExplorationScript.tile_center_world(nearby))
+				return
+	_clear_wildlife_observation()
+	show_toast(tr("Wild animal is no longer visible."))
+
+
 func _wild_hunt_offer(tile: Vector2i) -> Dictionary:
 	var resident := selected_colonist_id()
 	if resident.is_empty() or selected_colonist_ids().size() != 1 \
@@ -8063,6 +8139,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var hunt := _wild_hunt_offer(tile)
 		if not hunt.is_empty():
 			actions.append({"id": "hunt_wildlife", "offer": hunt, "label": tr("Hunt this wild animal")})
+		var observe: Dictionary = _wildlife_observation_offer(tile)
+		if not observe.is_empty():
+			var label: String = tr("Stop observing this animal") if bool(observe.stopping) else tr("Observe this animal")
+			actions.append({"id": "wildlife_observation", "offer": observe, "label": label})
 	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
@@ -8933,6 +9013,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_ground_material_plan"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "hunt_wildlife":
 			_context_target["offered_hunt_wildlife"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "wildlife_observation":
+			_context_target["offered_wildlife_observation"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "mark_ground_berry_stockpile":
 			_context_target["offered_mark_ground_berry_stockpile"] = true
 		elif str(action.get("id", "")) == "remove_stockpile_cell":
@@ -9235,6 +9317,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
 	if action_id == "hunt_wildlife":
 		return _execute_wild_hunt()
+	if action_id == "wildlife_observation":
+		return _execute_wildlife_observation()
 	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:
 		return _execute_portrait_camera_follow(action_id)
 	if action_id == "bed_preference":
@@ -11728,6 +11812,7 @@ func apply_exploration(data: Dictionary) -> bool:
 		return false
 	var ok: bool = bool(fog.state.call("deserialize", data))
 	if ok:
+		_clear_wildlife_observation()
 		if _hud != null and _hud.has_method("close_world_map"):
 			_hud.call("close_world_map")
 		# The plant overlay paints from the fog memory, which just changed world
@@ -11891,6 +11976,8 @@ func camera_follow_enabled() -> bool:
 ## Explicitly turn continuous follow on or off. Turning it on snaps once to the
 ## current selection so the state is visible; it is the only place that does.
 func set_camera_follow(value: bool) -> void:
+	if value:
+		_clear_wildlife_observation()
 	_camera_follow = value
 	if value and _camera != null and _selected != null:
 		_set_camera_center((_selected as Node2D).global_position)
@@ -11898,6 +11985,7 @@ func set_camera_follow(value: bool) -> void:
 
 func disable_camera_follow() -> void:
 	_camera_follow = false
+	_clear_wildlife_observation()
 
 
 ## Manual camera motion. Keyboard and middle-drag both end continuous follow, so
