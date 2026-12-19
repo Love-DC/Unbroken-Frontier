@@ -11,6 +11,14 @@ var checks := 0
 
 
 func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args == PackedStringArray(["--changed-bundled-nutrition"]):
+		check(Food.restore_for(Items.ID_FOOD_BERRY) == 31.0
+				and Food.restore_for(Items.ID_FOOD_MEAL) == 40.0,
+				"runtime reads deliberately changed bundled nutrition in fresh process")
+		print("Changed bundled nutrition: %d/%d passed" % [checks - failures, checks])
+		quit(1 if failures else 0)
+		return
 	var expected := {
 		"ore.iron": "iron ore", "ore.copper": "copper ore", "plant.material": "plant fibre",
 		"wood.log": "wood", "food.berry": "berries", "food.meal": "meal",
