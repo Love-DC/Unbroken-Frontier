@@ -58,6 +58,7 @@ func _verify() -> void:
 		return
 	initial.call("set_simulation_paused", true)
 	await _frames(35)
+	var initial_instance := initial.get_instance_id()
 	var state: Object = initial.call("colony_object")
 	var slot := str(initial.call("session_slot"))
 	var path: String = Save.new(slot).save_path()
@@ -84,7 +85,7 @@ func _verify() -> void:
 	if not await _click("ColoniesButton") or not await _click("Load_" + slot):
 		return
 	var loaded := await _game()
-	if not _step(loaded != null and loaded != initial and not loaded.call("load_failed")
+	if not _step(loaded != null and loaded.get_instance_id() != initial_instance and not loaded.call("load_failed")
 			and str(loaded.call("session_slot")) == slot and (loaded.call("blueprint_ids") as Array).has(fixture)):
 		return
 	loaded.set("_actor_location_restore_failed", true)
