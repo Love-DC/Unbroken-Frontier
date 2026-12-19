@@ -1,0 +1,1 @@
+{"buildings":[{"accepts":["game.mira_qa_clay_token"],"id":"studio.mira_token_cabinet","materials":{"game.mira_qa_clay_token":1},"name":"Token cabinet","template":"wood_storage"}],"default_enabled":false,"id":"studio.mira_qa_cabinet","provider":"content","requires":{"studio.mira_qa_token":1},"schema":1,"version":1}

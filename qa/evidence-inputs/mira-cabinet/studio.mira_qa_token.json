@@ -1,0 +1,1 @@
+{"default_enabled":false,"id":"studio.mira_qa_token","items":[{"id":"game.mira_qa_clay_token","name":"Clay token"}],"provider":"content","recipes":[{"id":"studio.mira_qa_make_token","input":{"wood.log":1},"name":"Craft token","output":{"game.mira_qa_clay_token":1},"seconds":3}],"schema":1,"version":1}
