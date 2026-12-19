@@ -7960,6 +7960,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not named_fetch.is_empty():
 				actions.append({"id": "cancel_named_blueprint_log_fetch",
 					"label": tr("Cancel this log delivery"), "offer": named_fetch})
+			var work_entry := _blueprint_hauling_work_entry(building_id)
+			if not work_entry.is_empty():
+				actions.append({"id": "blueprint_hauling_work", "offer": work_entry,
+					"label": tr("Hauling is off for %s. Open Work") % _bed_preference_name(work_entry.resident)})
 			var fetch := _selected_blueprint_log_fetch(building_id)
 			if not fetch.is_empty():
 				actions.append({"id": "fetch_blueprint_logs", "label": (tr("Fetch %d logs from the ground for this blueprint") if fetch.has("ground_tile")
@@ -8141,7 +8145,9 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	_context_target = hit
 	var payload := context_actions_for_target(hit)
 	for action: Dictionary in (payload.get("actions", []) as Array):
-		if str(action.get("id", "")) == "hunt_wildlife":
+		if str(action.get("id", "")) == "blueprint_hauling_work":
+			_context_target["offered_blueprint_hauling_work"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "hunt_wildlife":
 			_context_target["offered_hunt_wildlife"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "mark_ground_berry_stockpile":
 			_context_target["offered_mark_ground_berry_stockpile"] = true
@@ -8356,6 +8362,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var changed := tr("Production order changed. Open the menu again.")
 		show_toast(changed)
 		return {"ok": false, "error": changed}
+	if action_id == "blueprint_hauling_work":
+		var shown: Dictionary = _context_target.get("offered_blueprint_hauling_work", {})
+		_context_target = {}
+		if not shown.is_empty() and shown == _blueprint_hauling_work_entry(str(shown.site)):
+			return {"ok": true, "work_resident": shown.resident}
+		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
 	if action_id == "hunt_wildlife":
 		return _execute_wild_hunt()
 	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:
@@ -11630,6 +11642,22 @@ func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 ## This is a one-off, never a job priority or a saved order.
 ## One explicit stock-to-blueprint run, along the same reserved haul legs
 ## as ordinary work. No pickup is committed during menu queries.
+## Explain only the measured work-policy gate, not source availability.
+## The roster shortcut never mutates the assigned identity or current work.
+func _blueprint_hauling_work_entry(site: String) -> Dictionary:
+	var resident := selected_colonist_id()
+	if colony == null or resident.is_empty() or selected_colonist_ids() != [resident] \
+			or not bool(colony.call("is_alive", resident)) \
+			or int(work_priority_of(resident, WorkSettings.JOB_HAULING)) > 0:
+		return {}
+	var record: Dictionary = colony.call("get_building", site)
+	if str(record.get("state", "")) != "blueprint" or not _building_visible(record) \
+			or int((colony.call("missing_materials", site) as Dictionary).get(ItemTypesScript.ID_WOOD_LOG, 0)) <= 0 \
+			or not (colony.call("cargo_of", resident) as Dictionary).is_empty():
+		return {}
+	return {"site": site, "resident": resident}
+
+
 func _selected_blueprint_log_fetch(site: String) -> Dictionary:
 	var id := selected_colonist_id()
 	if colony == null or scheduler == null or site.is_empty() or id.is_empty() \
