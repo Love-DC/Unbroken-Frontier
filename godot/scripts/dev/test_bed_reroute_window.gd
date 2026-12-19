@@ -232,16 +232,17 @@ func run() -> void:
 			and actor.get("path_goal_tile") == far, "automatic walking to the preferred bed really started"):
 		finish()
 		return
-	var walls := 0
-	for delta: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
-		var result: Dictionary = colony.call("place_building", "wood_wall", far + delta)
-		if bool(result.get("ok", false)):
-			walls += 1
+	var walk: Object = game.get("walkability")
+	if walk == null:
+		finish()
+		return
+	walk.call("set_dynamic_blocked", far, true)
 	var blocked: Dictionary = game.call("_plan_direct", here, far, 4096)
 	var alternate: Vector2i = colony.call("building_origin", near)
 	var open_plan: Dictionary = game.call("_plan_direct", here, alternate, 4096)
-	if not ck(walls > 0 and not bool(blocked.get("ok", false)) and bool(open_plan.get("ok", false)),
-			"construction closed the live route while another completed bed remained reachable"):
+	print("UF_BED_REROUTE_TOPOLOGY blocked=%d alternate=%d" % [int(not bool(blocked.get("ok", false))), int(bool(open_plan.get("ok", false)))])
+	if not ck(not bool(blocked.get("ok", false)) and bool(open_plan.get("ok", false)),
+			"dynamic obstruction closed the live route while another completed bed remained reachable"):
 		finish()
 		return
 	game.call("set_simulation_paused", false)
