@@ -11,8 +11,11 @@ static func validate(entries: Array, crops: Dictionary = {}, seen: Dictionary = 
 	# Serialized input is bounded at the catalog boundary, not by a slot count.
 	for index in entries.size():
 		var row: Variant = entries[index]
-		if not row is Dictionary or row.size() != FIELDS.size() or not row.has_all(FIELDS):
-			return "recipes[%d] expects exactly id, name, input, output, seconds" % index
+		if not row is Dictionary or not row.has_all(FIELDS) \
+				or row.size() != FIELDS.size() + int(row.has("station")):
+			return "recipes[%d] expects id, name, input, output, seconds and optional station" % index
+		if row.has("station") and (not row.station is String or row.station != "wood_cookstove"):
+			return "recipes[%d].station must be wood_cookstove when present" % index
 		if not row.id is String or not Catalog.valid_id(row.id):
 			return "recipes[%d].id must be a namespaced identifier like reed.press (lowercase, digits, underscore)" % index
 		if seen.has(row.id):
