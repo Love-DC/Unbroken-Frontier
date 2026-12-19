@@ -137,7 +137,10 @@ func _save_signatures() -> Dictionary:
 	var result: Dictionary = world.call("player_save")
 	if not bool(result.get("ok", false)):
 		return {}
-	var raw: String = FileAccess.get_file_as_string(str(world.call("last_save_path")))
+	var session: Object = world.get("_session") as Object
+	if session == null or not session.has_method("last_save_path"):
+		return {}
+	var raw: String = FileAccess.get_file_as_string(str(session.call("last_save_path")))
 	var root_save: Variant = JSON.parse_string(raw)
 	if not root_save is Dictionary or raw.is_empty():
 		return {}
