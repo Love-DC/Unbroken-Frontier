@@ -12,6 +12,11 @@ var hud: Node
 var total := 0
 var passed := 0
 var stage := 0
+var marked := false
+var sealed := false
+var alternate := false
+var granted := false
+var delivered := false
 
 
 func _initialize() -> void:
@@ -33,6 +38,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_SITE_MATERIAL_STAGE %d" % stage)
+	print("UF_SITE_FALLBACK mark=%d sealed=%d alternate=%d grant=%d delivered=%d" % [int(marked), int(sealed), int(alternate), int(granted), int(delivered)])
 	print("UF_SITE_MATERIAL_PRIORITY passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 4 else 1)
 
@@ -226,6 +232,11 @@ func run() -> void:
 	if row >= 0:
 		await click_row(row)
 	stage = 3
+	marked = row >= 0 and str(colony.call("preferred_construction_site")) == str(blocked.site)
+	if not marked:
+		ck(false, "the second visible site did not accept a mark")
+		finish()
+		return
 	var walk: Object = game.get("walkability")
 	var at: Vector2i = blocked.tile
 	var fence: Array[Vector2i] = []
@@ -239,12 +250,26 @@ func run() -> void:
 	if not bool(colony.call("add_cargo", id, item, count).get("ok", false)):
 		finish()
 		return
+	var from: Vector2i = worker.call("world_tile")
+	var marked_goal: Vector2i = colony.call("building_interact_tile", str(blocked.site))
+	var near_goal: Vector2i = colony.call("building_interact_tile", str(near.site))
+	var marked_route: Dictionary = game.call("_plan_direct", from, marked_goal, 1024)
+	var near_route: Dictionary = game.call("_plan_direct", from, near_goal, 1024)
+	sealed = not bool(marked_route.get("ok", false))
+	alternate = bool(near_route.get("ok", false))
+	if not sealed or not alternate:
+		ck(false, "dynamic topology must actually seal only the marked route")
+		finish()
+		return
+	var scheduler: Object = game.get("scheduler")
+	var key := "haul:%s:deliver:%s" % [str(near.site), id]
 	game.call("set_simulation_paused", false)
 	for i in range(900):
+		granted = granted or str(scheduler.call("owner_of", key)) == id
 		if bool(colony.call("is_supplied", near.site)) or bool(colony.call("is_supplied", blocked.site)):
 			break
 		await process_frame
-	ck(str(colony.call("preferred_construction_site")) == str(blocked.site) and bool(colony.call("is_supplied", near.site))
-		and not bool(colony.call("is_supplied", blocked.site)) and (colony.call("cargo_of", id) as Dictionary).is_empty(),
-		"unreachable mark does not stop another real delivery")
+	delivered = bool(colony.call("is_supplied", near.site)) and not bool(colony.call("is_supplied", blocked.site)) \
+		and (colony.call("cargo_of", id) as Dictionary).is_empty()
+	ck(granted and delivered, "unreachable mark does not stop another real delivery")
 	finish()
