@@ -3582,19 +3582,27 @@ func _prefer_marked_timber(rows: Array) -> Array:
 	return result
 
 
-## Move only the marked construction candidate into the first existing
-## construction slot; leave non-construction jobs and measured tiers alone.
+## The one visible mark reorders only existing, path-measured blueprint work.
+## Storage, other jobs, and the player's priority tier stay in their own slots.
 func _prefer_construction_site(rows: Array) -> Array:
 	if colony == null:
 		return rows
 	var preferred := str(colony.call("preferred_construction_site"))
 	if preferred.is_empty():
 		return rows
+	return _prefer_blueprint_work_slot(_prefer_blueprint_work_slot(rows, preferred, false), preferred, true)
+
+
+func _prefer_blueprint_work_slot(rows: Array, preferred: String, delivery: bool) -> Array:
 	var slots: Array[int] = []
 	var chosen := -1
 	for i in rows.size():
 		var row: Dictionary = rows[i]
-		if str(row.get("job", "")) != WorkSettings.JOB_CONSTRUCTION:
+		var eligible := str(row.get("job", "")) == WorkSettings.JOB_CONSTRUCTION
+		if delivery:
+			eligible = str(row.get("job", "")) == WorkSettings.JOB_HAULING \
+				and str(row.get("key", "")).begins_with("haul:")
+		if not eligible:
 			continue
 		slots.append(i)
 		if str(row.get("building", "")) == preferred:
@@ -3708,6 +3716,7 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 						plan = _plan_blueprint_ground_approach(from_tile, target_tile, ctx)
 			if plan.get("ok", false):
 				selected_fetch = {"tile": target_tile, "ground_pickup": _ground_pickup_key(target_tile)}
+				selected_fetch.merge(_prefer_ground_blueprint_destination(candidate, target_tile, plan, ctx))
 	elif candidate.has("ground_pickup"):
 		# This walkability graph has symmetric edges and costs. Searching
 		# out of the pickup cell detects an actual sealed source without
@@ -3787,6 +3796,34 @@ func _plan_blueprint_ground_approach(from_tile: Vector2i, pile: Vector2i, ctx: D
 	if blocked.size() == APPROACH_ORDER.size():
 		return {"ok": false, "confirmed_refused": true, "reason": NavigationServiceScript.STATUS_TARGET_BLOCKED}
 	return _plan_adjacent(from_tile, pile, APPROACH_ORDER.size(), WORK_PATH_BUDGET, ctx, blocked, true)
+
+
+## A priority mark may reuse this already-measured physical pile on a different
+## compatible site. Never hide the default option from the dispatcher: if the
+## marked onward leg does not fit the current budget or isn't reachable, it is
+## still this same ordinary candidate for its original site.
+func _prefer_ground_blueprint_destination(candidate: Dictionary, pile: Vector2i,
+		first: Dictionary, ctx: Dictionary) -> Dictionary:
+	if int(ctx.left) <= 0 or int(ctx.pass.calls) >= int(ctx.pass.limit):
+		return {}
+	var marked := str(colony.call("preferred_construction_site"))
+	if marked.is_empty() or marked == str(candidate.building) or tile_state(pile) != ExplorationScript.VISIBLE:
+		return {}
+	var item := str(candidate.item)
+	var needed := int(colony.call("missing_materials", marked).get(item, 0))
+	var key := "haul:%s:pickup:%s" % [marked, item]
+	if needed <= 0 or int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES \
+			or str(scheduler.call("owner_of", key)) != "":
+		return {}
+	var destination: Vector2i = colony.call("building_interact_tile", marked)
+	var chunks := (ChunkCoordsScript.world_to_chunk(pile) - ChunkCoordsScript.world_to_chunk(destination)).abs()
+	if maxi(chunks.x, chunks.y) > HAUL_SEARCH_CHUNK_RADIUS:
+		return {}
+	var onward := _plan_direct(first.goal, destination, WORK_PATH_BUDGET, ctx)
+	if not onward.get("ok", false):
+		return {}
+	return {"building": marked, "key": key, "blueprint_destination": destination,
+		"count": mini(needed, ItemTypesScript.CARRY_CAPACITY)}
 
 
 func _backup_blueprint_ground_stack(candidate: Dictionary, primary: Vector2i) -> Dictionary:
@@ -8153,7 +8190,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not preference.is_empty():
 				var active := str(preference.current) == str(preference.site)
 				actions.append({"id": "automatic_construction_priority", "offer": preference, "label":
-					tr("Clear automatic construction priority") if active else tr("Auto-build this site first")})
+					tr("Clear automatic construction priority") if active else tr("Prioritize delivery and construction here")})
 			if not is_building_complete(building_id) and not actor_id.is_empty():
 				var cancel_build := _cancel_named_build_offer(building_id)
 				if not cancel_build.is_empty():
@@ -8461,7 +8498,7 @@ func _construction_preference_offer(target: Dictionary) -> Dictionary:
 	var tile := ExplorationScript.world_pos_to_tile(target.world_pos)
 	var site := str(target.get("id", ""))
 	if tile_state(tile) != ExplorationScript.VISIBLE or str(building_at(tile).get("id", "")) != site \
-			or str(colony.call("building_state", site)) != "blueprint" or not is_building_supplied(site):
+			or str(colony.call("building_state", site)) != "blueprint":
 		return {}
 	return {"site": site, "current": str(colony.call("preferred_construction_site"))}
 
