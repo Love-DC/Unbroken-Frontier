@@ -133,7 +133,7 @@ func run() -> void:
 			and float(colony.call("health_value", patient)) == before_hp and bool(recipient.get("is_resting")) \
 			and str(recipient.get("work_source")) == recovery_source and recipient.call("world_tile") == tile:
 		passed += 1
-	game.call("_tick_food", 60.0)
+	game.call("_tick_food_state", 60.0)
 	game.call("_tick_energy", 60.0)
 	if float(colony.call("health_value", patient)) > before_hp and bool(recipient.get("is_resting")) \
 			and str(recipient.get("work_source")) == recovery_source and recipient.call("world_tile") == tile:
