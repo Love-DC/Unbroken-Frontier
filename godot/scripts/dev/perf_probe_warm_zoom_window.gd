@@ -227,7 +227,8 @@ func measure(phase: String, paused: bool, with_wheel: bool, initial: float) -> b
 		var pos: Vector2 = world.call("camera_position")
 		var real_zoom: float = float(world.call("camera_zoom"))
 		var loaded_change := stat_delta(stats, last, "loaded") != 0 or stat_delta(stats, last, "generated") != 0
-		var streamed := loaded_change or not idle_stream(stats) or stats.get("camera_chunk") != camera_chunk
+		var observed_chunk: Vector2i = stats.get("camera_chunk", Vector2i.ZERO)
+		var streamed: bool = loaded_change or not idle_stream(stats) or observed_chunk != camera_chunk
 		stream_frames += int(streamed)
 		valid = valid and not streamed and anchor.distance_to(pos) <= 0.01 and is_equal_approx(real_zoom, previous_zoom)
 		var ops: int = int(stats.get("tile_ops_last_frame", 0))
