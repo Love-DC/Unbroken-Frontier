@@ -42,7 +42,7 @@ var _dynamic_blocked: Dictionary = {}
 var _active_cache: Dictionary = {}
 var _modified_cache: Dictionary = {}
 var _modified_cache_ready: bool = false
-var _base_cache: Dictionary = {}
+var _base_noise: FastNoiseLite
 var _query_open: bool = false
 
 
@@ -94,9 +94,7 @@ func begin_query() -> void:
 	_active_cache.clear()
 	_modified_cache.clear()
 	_modified_cache_ready = false
-	# Base chunks are pure functions of seed + coordinate. Clearing per query
-	# keeps the navigation cache bounded even after very long paths.
-	_base_cache.clear()
+	_base_noise = null
 
 
 func end_query() -> void:
@@ -104,7 +102,7 @@ func end_query() -> void:
 	_active_cache.clear()
 	_modified_cache.clear()
 	_modified_cache_ready = false
-	_base_cache.clear()
+	_base_noise = null
 
 
 ## Read-only observability for tests and diagnostics. `open` must be false
@@ -123,7 +121,7 @@ func query_stats() -> Dictionary:
 		"open": _query_open,
 		"active": _active_cache.size(),
 		"modified": _modified_cache.size(),
-		"base": _base_cache.size(),
+		"base": int(_base_noise != null),
 		"dynamic": _dynamic_blocked.size(),
 	}
 
@@ -133,7 +131,7 @@ func invalidate() -> void:
 	_active_cache.clear()
 	_modified_cache.clear()
 	_modified_cache_ready = false
-	_base_cache.clear()
+	_base_noise = null
 
 
 ## Single query result. `available=false` means the caller must not treat the
@@ -252,8 +250,9 @@ func _terrain_id_at(tile: Vector2i) -> int:
 		if staged != null and staged.has_method("get_tile"):
 			return int(staged.call("get_tile", local))
 
-	# 4) Deterministic base terrain. Generate one pure ChunkData per touched
-	# chunk, never through the streamer, so the view is unaffected.
-	if not _base_cache.has(key):
-		_base_cache[key] = GeneratorScript.generate(chunk, world_seed)
-	return int((_base_cache[key] as Object).call("get_tile", local))
+	# 4) Only the terrain channel affects movement. Sample the same absolute
+	# coordinates as ChunkGenerator.generate without building ore, plants or
+	# trees for a whole chunk. The noise instance belongs to this query only.
+	if _base_noise == null:
+		_base_noise = GeneratorScript.new_terrain_noise(world_seed)
+	return GeneratorScript.terrain_id_for_noise(_base_noise.get_noise_2d(float(tile.x), float(tile.y)))

@@ -88,14 +88,17 @@ func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1) -> D
 ## Runs inside a Walkability query that the caller has already opened and will
 ## close. Never call begin_query()/end_query() from here.
 func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int) -> Dictionary:
-	var goal_check: Dictionary = walkability.call("check", goal)
+	# A synchronous A* repeatedly visits the same cells as destinations and
+	# diagonal guards. Keep the observations local to this one world snapshot.
+	var checks: Dictionary = {}
+	var goal_check: Dictionary = _check_once(goal, checks)
 	if not bool(goal_check.get("available", false)):
 		return _finish_unavailable(goal_check, started_ms, start, goal, goal)
 	if not bool(goal_check.get("walkable", false)):
 		return _finish_instant(STATUS_TARGET_BLOCKED, str(goal_check.get("reason", "blocked_goal")),
 			started_ms, start, goal)
 
-	var start_check: Dictionary = walkability.call("check", start)
+	var start_check: Dictionary = _check_once(start, checks)
 	if not bool(start_check.get("available", false)):
 		return _finish_unavailable(start_check, started_ms, start, goal, start)
 	if not bool(start_check.get("walkable", false)):
@@ -111,9 +114,8 @@ func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int)
 	var came_from: Dictionary = {}
 	var closed: Dictionary = {}
 	var seq: int = 0
-	var start_key: String = _tile_key(start)
 	var h0: float = heuristic(start, goal)
-	best_g[start_key] = 0.0
+	best_g[start] = 0.0
 	_heap_push(open, _entry(start, 0.0, h0, seq))
 	seq += 1
 
@@ -126,10 +128,9 @@ func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int)
 
 		var node: Dictionary = _heap_pop(open)
 		var tile: Vector2i = node["tile"]
-		var key: String = _tile_key(tile)
-		if closed.has(key):
+		if closed.has(tile):
 			continue
-		closed[key] = true
+		closed[tile] = true
 		expanded += 1
 
 		if tile == goal:
@@ -138,7 +139,7 @@ func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int)
 				last_result = _result(STATUS_BUDGET_EXHAUSTED, [], 0.0, expanded, started_ms,
 					"path longer than configured maximum", start, goal)
 			else:
-				last_result = _result(STATUS_OK, path, float(best_g.get(key, 0.0)), expanded, started_ms,
+				last_result = _result(STATUS_OK, path, float(best_g.get(tile, 0.0)), expanded, started_ms,
 					"path found", start, goal)
 			return last_result
 
@@ -146,15 +147,14 @@ func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int)
 		for direction in DIRECTIONS:
 			var delta: Vector2i = direction as Vector2i
 			var next_tile: Vector2i = tile + delta
-			var next_key: String = _tile_key(next_tile)
-			if closed.has(next_key) or not _valid_tile(next_tile):
+			if closed.has(next_tile) or not _valid_tile(next_tile):
 				continue
 
 			# No corner cutting: both orthogonal cells beside a diagonal step
 			# must be passable as well.
 			if delta.x != 0 and delta.y != 0:
-				var side_a: Dictionary = walkability.call("check", Vector2i(tile.x + delta.x, tile.y))
-				var side_b: Dictionary = walkability.call("check", Vector2i(tile.x, tile.y + delta.y))
+				var side_a: Dictionary = _check_once(Vector2i(tile.x + delta.x, tile.y), checks)
+				var side_b: Dictionary = _check_once(Vector2i(tile.x, tile.y + delta.y), checks)
 				if not bool(side_a.get("available", true)):
 					return _finish_unavailable(side_a, started_ms, start, goal, Vector2i(tile.x + delta.x, tile.y))
 				if not bool(side_b.get("available", true)):
@@ -162,7 +162,7 @@ func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int)
 				if not bool(side_a.get("walkable", false)) or not bool(side_b.get("walkable", false)):
 					continue
 
-			var next_check: Dictionary = walkability.call("check", next_tile)
+			var next_check: Dictionary = _check_once(next_tile, checks)
 			if not bool(next_check.get("available", false)):
 				return _finish_unavailable(next_check, started_ms, start, goal, next_tile)
 			if not bool(next_check.get("walkable", false)):
@@ -170,10 +170,10 @@ func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int)
 
 			var step_cost: float = SQRT2 if (delta.x != 0 and delta.y != 0) else 1.0
 			var tentative: float = g + step_cost
-			if tentative >= float(best_g.get(next_key, INF)) - EPSILON:
+			if tentative >= float(best_g.get(next_tile, INF)) - EPSILON:
 				continue
-			best_g[next_key] = tentative
-			came_from[next_key] = tile
+			best_g[next_tile] = tentative
+			came_from[next_tile] = tile
 			var h: float = heuristic(next_tile, goal)
 			_heap_push(open, _entry(next_tile, tentative, h, seq))
 			seq += 1
@@ -221,8 +221,10 @@ func _valid_tile(tile: Vector2i) -> bool:
 	return tile.x >= -2147483648 and tile.x <= 2147483647 and tile.y >= -2147483648 and tile.y <= 2147483647
 
 
-func _tile_key(tile: Vector2i) -> String:
-	return "%d,%d" % [tile.x, tile.y]
+func _check_once(tile: Vector2i, checks: Dictionary) -> Dictionary:
+	if not checks.has(tile):
+		checks[tile] = walkability.call("check", tile)
+	return checks[tile]
 
 
 func _entry(tile: Vector2i, g: float, h: float, seq: int) -> Dictionary:
@@ -291,7 +293,7 @@ func _reconstruct(start: Vector2i, goal: Vector2i, came_from: Dictionary) -> Arr
 		guard += 1
 		if cursor == start or guard > max_path_length:
 			break
-		var parent_v: Variant = came_from.get(_tile_key(cursor), null)
+		var parent_v: Variant = came_from.get(cursor, null)
 		if parent_v == null:
 			break
 		cursor = parent_v
