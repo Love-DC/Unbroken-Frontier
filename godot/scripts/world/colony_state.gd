@@ -257,6 +257,24 @@ func set_industrial_power_disabled(id: String, disabled: bool) -> bool:
 	return true
 
 
+## Admission is per completed wooden door. The absent state preserves the
+## default block used by older saves; resident walkability is independent.
+func set_wildlife_door_open(id: String, allow_passage: bool) -> bool:
+	if not is_complete(id):
+		return false
+	var record: Dictionary = _buildings[id]
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_DOOR:
+		return false
+	if bool(record.get("wildlife_door_open", false)) == allow_passage:
+		return true
+	if allow_passage:
+		record["wildlife_door_open"] = true
+	else:
+		record.erase("wildlife_door_open")
+	modified = true
+	return true
+
+
 ## Player intake policy only; static storage eligibility and existing contents stay intact.
 func pantry_meals_only(id: String) -> bool:
 	return bool((_buildings.get(id, {}) as Dictionary).get("pantry_meals_only", false))
@@ -540,10 +558,10 @@ func building_interact_tile(building_id: String) -> Vector2i:
 	return BuildingTypesScript.interact_tile(str(record.get("type", "")), building_origin(building_id))
 
 
-## Existing completed furniture may stay in place while its tile is floored.
-func _completed_furniture_allows_floor(record: Dictionary) -> bool:
-	return str(record.get("state", "")) == STATE_COMPLETE and str(record.get("type", "")) in [
-		BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]
+## These nonblocking furniture types already share the finished-floor layer.
+## Either plan may be placed first; neither owns the other layer's lifecycle.
+func floor_can_share_furniture_type(type_id: String) -> bool:
+	return type_id in [BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]
 
 
 ## Placement gate. Kept separate from place_building() so a UI can preview
@@ -649,10 +667,11 @@ func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries
 			continue
 		var occupied_by: String = str(_occupied.get(tile, ""))
 		var floor_id: String = str(_floors.get(tile, ""))
-		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR or not is_complete(floor_id)):
+		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR \
+				or (not is_complete(floor_id) and not floor_can_share_furniture_type(type_id))):
 			return {"ok": false, "error": tr("Tile already has a floor or unfinished floor")}
 		if occupied_by != "" and not (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR \
-				and _completed_furniture_allows_floor(get_building(occupied_by))):
+				and floor_can_share_furniture_type(str(get_building(occupied_by).get("type", "")))):
 			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
 	# Blocking construction must not cover the outside tile another building
 	# uses to work, even if that building is still a blueprint.
@@ -1025,7 +1044,8 @@ func _building_blocks_tile(tile: Vector2i, for_wildlife: bool) -> bool:
 		return false
 	if str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
 		return false
-	return BuildingTypesScript.blocks_movement(str(record.get("type", "")), for_wildlife)
+	var wildlife_block: bool = for_wildlife and not bool(record.get("wildlife_door_open", false))
+	return BuildingTypesScript.blocks_movement(str(record.get("type", "")), wildlife_block)
 
 
 ## Demolition. Research progress and the deposit ledger are deliberately
@@ -2265,6 +2285,8 @@ func serialize() -> Dictionary:
 		}
 		if bool(record.get("power_disabled", false)):
 			saved_record["power_disabled"] = true
+		if bool(record.get("wildlife_door_open", false)):
+			saved_record["wildlife_door_open"] = true
 		if bool(record.get("pantry_meals_only", false)):
 			saved_record["pantry_meals_only"] = true
 		if bool(record.get("pantry_intake_paused", false)):
@@ -2533,6 +2555,12 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid power switch state" % building_id)
 			if record["power_disabled"]:
 				decoded[building_id]["power_disabled"] = true
+		if record.has("wildlife_door_open"):
+			if typeof(record["wildlife_door_open"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or type_id != BuildingTypesScript.TYPE_WOOD_DOOR:
+				return _reject("building '%s' has invalid wildlife passage" % building_id)
+			if record["wildlife_door_open"]:
+				decoded[building_id]["wildlife_door_open"] = true
 		if record.has("pantry_meals_only"):
 			if typeof(record["pantry_meals_only"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
 					or type_id != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
@@ -2577,7 +2605,7 @@ func deserialize(data: Variant) -> bool:
 
 	for key in decoded_floors.keys():
 		if decoded_occupancy.has(key) and str(decoded[decoded_floors[key]].get("state", "")) != STATE_COMPLETE \
-				and not _completed_furniture_allows_floor(decoded[decoded_occupancy[key]]):
+				and not floor_can_share_furniture_type(str(decoded[decoded_occupancy[key]].get("type", ""))):
 			return _reject("unfinished floor overlaps a building at " + str(key))
 
 	# A counter that is not ahead of the ids already in use would hand out a
