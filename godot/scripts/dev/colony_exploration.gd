@@ -1890,14 +1890,17 @@ func _food_candidates(colonist: Object, colonist_id: String,
 	# Stored meals use the same claim and work cycle as ground meals.
 	# Limit storage probes so a blocked pantry cannot starve ground searches.
 	var storages: Array = []
+	var pantry_order := FoodConfigScript.pantry_order()
 	for storage_v in colony.call("storage_ids"):
 		var storage: String = str(storage_v)
 		if not bool(colony.call("is_complete", storage)):
 			continue
-		var food_item: String = FoodConfigScript.MEAL_ITEM_ID
-		if int(colony.call("storage_total", storage, food_item)) <= 0:
-			food_item = FoodConfigScript.FOOD_ITEM_ID
-		if int(colony.call("storage_total", storage, food_item)) <= 0:
+		var food_item := ""
+		for item: String in pantry_order:
+			if int(colony.call("storage_total", storage, item)) > 0:
+				food_item = item
+				break
+		if food_item.is_empty():
 			continue
 		var origin: Vector2i = colony.call("building_origin", storage)
 		if fog == null or int(fog.state.call("get_state", origin)) != ExplorationScript.VISIBLE:

@@ -119,6 +119,12 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 		return _error("%s: %s" % [", ".join(order), problem])
 	# Resolve crop references across the entire selection but report file-local indices.
 	var crops := Active.crop_names(content.plants)
+	var food_profiles := {}
+	for row: Dictionary in content.plants:
+		if row.has("nutrition"):
+			food_profiles[row.harvest] = {"restore": float(row.nutrition)}
+	if not food_profiles.is_empty():
+		content.food_profiles = food_profiles
 	var seen := {}
 	for id in order:
 		var rows: Array = manifests[id].get("recipes", [])
