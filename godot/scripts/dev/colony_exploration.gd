@@ -2793,6 +2793,50 @@ func _dispatch_food() -> void:
 
 ## A standing preference for the next automatic food search, not a new meal
 ## order. Changing it does not disturb a current trip, reservation or carried item.
+## Explicit neighboring handoff only. This is not eating or an assigned job.
+func _give_food_offer(receiver: String, tile: Vector2i) -> Dictionary:
+	if _load_failed or colony == null or scheduler == null or receiver.is_empty() \
+			or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var sender := selected_colonist_id()
+	if sender.is_empty() or sender == receiver or selected_colonist_ids() != [sender]:
+		return {}
+	var source := _colonist_by_id(sender)
+	var destination := _colonist_by_id(receiver)
+	if not is_instance_valid(source) or not is_instance_valid(destination) \
+			or not bool(colony.call("is_alive", sender)) or not bool(colony.call("is_alive", receiver)) \
+			or bool(source.get("incapacitated")) or bool(destination.get("incapacitated")) \
+			or _is_busy(sender) or _is_busy(receiver) or _manual_claims.has(sender) or _manual_claims.has(receiver) \
+			or _auto_assignments.has(sender) or _auto_assignments.has(receiver):
+		return {}
+	var source_tile: Vector2i = source.call("world_tile")
+	var delta: Vector2i = (source_tile - tile).abs()
+	# Sharing a side, not a diagonal across two blocked corners.
+	if destination.call("world_tile") != tile or delta.x + delta.y != 1 \
+			or tile_state(source_tile) != ExplorationScript.VISIBLE:
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", sender)
+	var item := str(cargo.get("item_type_id", ""))
+	var identity := str(cargo.get("cargo_id", ""))
+	if identity.is_empty() or int(cargo.get("count", 0)) < 1 or FoodConfigScript.restore_for(item) <= 0.0:
+		return {}
+	var capacity: Dictionary = colony.call("can_accept_cargo", receiver, item, 1)
+	if not bool(capacity.get("ok", false)) or int(capacity.get("accepted", 0)) != 1:
+		return {}
+	return {"sender": sender, "receiver": receiver, "tile": tile, "source_tile": source_tile,
+		"item": item, "cargo": identity, "count": int(cargo.get("count", 0))}
+
+
+func _execute_give_food() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_give_food", {})
+	_context_target = {}
+	if offered.is_empty() or _give_food_offer(offered.receiver, offered.tile) != offered \
+			or not bool(colony.call("give_one_carried_food", offered.sender, offered.receiver, offered.item, offered.cargo)):
+		return {"ok": false, "error": tr("This food handoff is no longer possible")}
+	_sync_cargo_visuals()
+	return {"ok": true, "error": ""}
+
+
 func _cooked_meal_preference_offer(resident: String, tile: Vector2i) -> Dictionary:
 	if _load_failed or work_settings == null or colony == null or resident.is_empty() \
 			or tile_state(tile) != ExplorationScript.VISIBLE or not bool(colony.call("is_alive", resident)):
@@ -8008,6 +8052,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "drop_own_carried_stack", "offer": carried_drop,
 				"label": tr("Drop %d × %s at their feet") % [int(carried_drop.count),
 					PlayerTextScript.item_name(str(carried_drop.item))]})
+		var give_food := _give_food_offer(resident, tile)
+		if not give_food.is_empty():
+			actions.append({"id": "give_food", "offer": give_food,
+				"label": tr("Give %s one %s") % [_resident_display_name(resident),
+					PlayerTextScript.item_name(str(give_food.item))]})
 		var meal_preference := _cooked_meal_preference_offer(resident, tile)
 		if not meal_preference.is_empty():
 			var label := tr("Use ordinary automatic food selection") if bool(meal_preference.was_preferred) \
@@ -8899,6 +8948,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			var foods: Dictionary = _context_target.get("offered_ground_foods", {})
 			foods[action.id] = action.get("offer", {})
 			_context_target["offered_ground_foods"] = foods
+		elif str(action.get("id", "")) == "give_food":
+			_context_target["offered_give_food"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cooked_meal_preference":
 			_context_target["offered_cooked_meal_preference"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "eat_own_food":
@@ -9171,6 +9222,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_named_berry_meal()
 	if _is_ground_food_action(action_id):
 		return _execute_ground_meal_order(action_id)
+	if action_id == "give_food":
+		return _execute_give_food()
 	if action_id == "cooked_meal_preference":
 		return _execute_cooked_meal_preference()
 	if action_id == "eat_own_food":
