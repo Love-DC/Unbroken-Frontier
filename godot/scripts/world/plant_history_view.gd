@@ -263,8 +263,9 @@ func _apply_fauna_scan_events(key: String, data: Object, at_time: float, scan: D
 		return
 	var pending: Array = _events_by_chunk.get(key, [])
 	var source: Object = _archive_source_by_chunk.get(key, null) as Object
-	var zero_archive := source == null or (source.get_script() == ArchiveSourceScript \
-		and int(source.call("event_count", str(data.get("_plant_history_archive_key")))) == 0)
+	var zero_archive: bool = source == null
+	if source != null and source.get_script() == ArchiveSourceScript:
+		zero_archive = int(source.call("event_count", str(data.get("_plant_history_archive_key")))) == 0
 	drained[key] = int(zero_archive and int(_event_cursor_by_chunk.get(key, 0)) >= pending.size())
 
 
