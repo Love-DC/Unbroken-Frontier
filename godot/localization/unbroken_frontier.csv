@@ -940,3 +940,6 @@ End indoor shelter order,End indoor shelter order,解除室内避险,解除室�
 Shelter or resident changed. Open the menu again.,Shelter or resident changed. Open the menu again.,房间或居民状态已变。请重新打开菜单。,房間或居民狀態已變。請重新開啟選單。,L’abri ou le résident a changé. Rouvrez le menu.
 Indoor shelter order ended,Indoor shelter order ended,已解除室内避险,已解除室內避險,Mise à l’abri terminée
 Resident will shelter indoors instead of taking automatic work,Resident will shelter indoors instead of taking automatic work,居民将留在屋内避险并暂停自动工作,居民將留在屋內避險並暫停自動工作,Le résident restera à l’abri sans prendre de travail automatique
+Use normal power priority,Use normal power priority,恢复常规供电优先级,恢復常規供電優先級,Rétablir la priorité normale
+Prioritize power to this device,Prioritize power to this device,优先为此设备供电,優先為此設備供電,Alimenter cet appareil en priorité
+Power: reserved for priority devices,Power: reserved for priority devices,电力：优先供给选定设备,電力：優先供給選定設備,Électricité réservée aux appareils prioritaires

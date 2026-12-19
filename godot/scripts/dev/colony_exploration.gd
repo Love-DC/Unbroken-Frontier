@@ -7554,9 +7554,9 @@ func _power_for_building(building_id: String) -> Dictionary:
 	for raw_id in colony.call("building_ids"):
 		var id: String = str(raw_id)
 		var record: Dictionary = colony.call("get_building", id)
-		parts.append("%s:%s:%d,%d:%s:%s" % [id, str(record.get("type", "")),
+		parts.append("%s:%s:%d,%d:%s:%s:%s" % [id, str(record.get("type", "")),
 			int(record.get("x", 0)), int(record.get("y", 0)), str(record.get("state", "complete")),
-			str(record.get("power_disabled", false))])
+			str(record.get("power_disabled", false)), str(record.get("power_priority", false))])
 	var signature: String = "|".join(parts)
 	if signature != _power_cache_signature:
 		_power_cache = PowerGridScript.evaluate_colony(colony)
@@ -8985,6 +8985,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "circuit_close" if open else "circuit_open",
 				"label": tr("Connect this circuit") if open else tr("Disconnect this circuit"),
 				"building_id": building_id})
+		if not building_id.is_empty() and BuildingTypesScript.power_demand(str(building.get("type", ""))) > 0 \
+				and is_building_complete(building_id) and _building_visible(building):
+			var priority := bool(building.get("power_priority", false))
+			actions.append({"id": "power_priority_normal" if priority else "power_priority_high",
+				"label": tr("Use normal power priority") if priority else tr("Prioritize power to this device"),
+				"building_id": building_id, "enabled": not priority})
 		if building_id != "" and BuildingTypesScript.can_switch_generator(str(building.get("type", ""))) \
 				and is_building_complete(building_id) and _building_visible(building):
 			var generator_off := bool(building.get("power_disabled", false))
@@ -10084,6 +10090,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_wildlife_door"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "industrial_drill_once":
 			_context_target["offered_industrial_drill_once"] = action.get("offer", {})
+		elif str(action.get("id", "")) in ["power_priority_normal", "power_priority_high"]:
+			_context_target["offered_power_priority"] = action.duplicate()
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "discard_paused_batch":
@@ -10708,6 +10716,19 @@ func execute_context_action(action_id: String) -> Dictionary:
 					and BuildingTypesScript.is_power_isolator(str(live.get("type", ""))) \
 					and bool(live.get("power_disabled", false)) != want_open:
 				ok = bool(colony.call("set_industrial_power_disabled", id, want_open))
+			if not ok:
+				error = tr("Device power options changed. Open the menu again.")
+		"power_priority_normal", "power_priority_high":
+			var offer: Dictionary = _context_target.get("offered_power_priority", {})
+			var at: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+			var live := building_at(at)
+			var id := str(live.get("id", ""))
+			var enabled := action_id == "power_priority_high"
+			if colony != null and not id.is_empty() and chosen == offer \
+					and str(offer.get("building_id", "")) == id and bool(offer.get("enabled", false)) == enabled \
+					and is_building_complete(id) and _building_visible(live) \
+					and bool(live.get("power_priority", false)) != enabled:
+				ok = bool(colony.call("set_power_priority", id, enabled))
 			if not ok:
 				error = tr("Device power options changed. Open the menu again.")
 		"industrial_power_on", "industrial_power_off":
