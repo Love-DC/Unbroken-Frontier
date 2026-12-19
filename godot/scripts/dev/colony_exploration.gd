@@ -13978,25 +13978,28 @@ func _ground_seed_is_available(tile: Vector2i, owner: String = "") -> bool:
 func _ground_seed_fallback(id: String, here: Vector2i, plot: Vector2i) -> Dictionary:
 	if _streamer == null:
 		return {}
-	# One nearby available source; keep the same finite pair of pantry probes
-	# and use the normal manual path budgets for this extra pickup and sow leg.
-	var found: Dictionary = _streamer.call("find_ground_stack", FoodConfigScript.FOOD_ITEM_ID, here,
-		HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_ground_seed_is_available"))
-	if found.is_empty():
-		return {}
-	var entry: Vector2i = found.tile
-	var pickup := _plan_direct(here, entry, MOVE_PATH_BUDGET) if here == entry \
-		else _plan_adjacent(here, entry, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
-	if not pickup.get("ok", false) or not bool(_plan_adjacent(pickup.goal, plot,
-			WORK_APPROACH_PROBES, MOVE_PATH_BUDGET).get("ok", false)):
-		return {}
-	var capture: Dictionary = _streamer.call("capture_ground_items_at", entry, FoodConfigScript.FOOD_ITEM_ID)
-	var stacks: Array = capture.get("stacks", [])
-	if stacks.is_empty():
-		return {}
-	return {"actor": id, "plot": plot, "storage": "", "entry": entry, "pickup": pickup,
-		"ground_key": _ground_pickup_key(entry), "ground_stacks": stacks}
-
+	# Only retry after measured route refusal. The same visible/unclaimed
+	# gate runs for both candidates and the second search excludes the first.
+	var excluded: Array[Vector2i] = []
+	for _attempt in 2:
+		var found: Dictionary = _streamer.call("find_ground_stack", FoodConfigScript.FOOD_ITEM_ID, here,
+			HAUL_SEARCH_CHUNK_RADIUS, excluded, Callable(self, "_ground_seed_is_available"))
+		if found.is_empty():
+			return {}
+		var entry: Vector2i = found.tile
+		var pickup := _plan_direct(here, entry, MOVE_PATH_BUDGET) if here == entry \
+			else _plan_adjacent(here, entry, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
+		if not pickup.get("ok", false) or not bool(_plan_adjacent(pickup.goal, plot,
+				WORK_APPROACH_PROBES, MOVE_PATH_BUDGET).get("ok", false)):
+			excluded.append(entry)
+			continue
+		var capture: Dictionary = _streamer.call("capture_ground_items_at", entry, FoodConfigScript.FOOD_ITEM_ID)
+		var stacks: Array = capture.get("stacks", [])
+		if stacks.is_empty():
+			return {}
+		return {"actor": id, "plot": plot, "storage": "", "entry": entry, "pickup": pickup,
+			"ground_key": _ground_pickup_key(entry), "ground_stacks": stacks}
+	return {}
 
 ## For an explicit visible farm-square menu only. Work and food dispatch stay
 ## unchanged. Try no more than two of the nearest locally visible ripe shrubs.
