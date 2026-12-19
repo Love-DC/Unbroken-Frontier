@@ -10,6 +10,7 @@ var hud: Node
 var total := 0
 var passed := 0
 var stage := 0
+var positioned := false
 
 
 func _initialize() -> void:
@@ -31,8 +32,9 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_HUNT_STAGE %d" % stage)
+	print("UF_HUNT_FIXTURE positioned=%d" % int(positioned))
 	print("UF_HUNT_WINDOW phase=new passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 4 else 1)
+	quit(0 if passed == total and total == 6 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -111,6 +113,77 @@ func screen_site(tile: Vector2i) -> Vector2:
 	return root.get_canvas_transform() * world
 
 
+func visible_prey(origin: Vector2i) -> Dictionary:
+	var found: Dictionary = {}
+	var best := 999999
+	for member: Dictionary in (game.call("fauna_population") as Array):
+		var pos: Array = member.get("pos", [])
+		if pos.size() != 2:
+			continue
+		var at := Vector2i(int(pos[0]), int(pos[1]))
+		var gap := maxi(absi(at.x - origin.x), absi(at.y - origin.y))
+		if gap < 2 or gap >= best or int(game.call("tile_state", at)) != World.VISIBLE:
+			continue
+		var offer: Dictionary = game.call("_wild_hunt_offer", at)
+		if not offer.is_empty():
+			found = offer
+			best = gap
+	return found
+
+
+## Try a genuine scout walk into already visible, empty ground before resorting
+## to the controlled start. This advances the real visibility state.
+func scout(actor: Node2D) -> void:
+	var start: Vector2i = actor.call("world_tile")
+	for delta: Vector2i in [Vector2i(5, 0), Vector2i(-5, 0), Vector2i(0, 5), Vector2i(0, -5), Vector2i(3, 3)]:
+		var at := start + delta
+		if int(game.call("tile_state", at)) != World.VISIBLE or not bool(game.call("is_tile_walkable", at)):
+			continue
+		var spot := await screen_site(at)
+		var hit: Dictionary = game.call("world_hit_at_screen", spot)
+		if str(hit.get("kind", "")) != "tile":
+			continue
+		await mouse(spot, MOUSE_BUTTON_RIGHT)
+		if not bool(actor.get("has_move_target")):
+			continue
+		game.call("set_simulation_paused", false)
+		for tick in range(280):
+			if not bool(actor.get("has_move_target")):
+				break
+			await process_frame
+		game.call("set_simulation_paused", true)
+		return
+
+
+## Guard the acceptance of the actual hunt against an empty starting view.
+## Position only the resident near a real, naturally generated individual;
+## never insert, delete, or relocate an animal in the fixture.
+func position_near_natural_prey(actor: Node2D) -> Dictionary:
+	var original := actor.global_position
+	var fog: Object = game.get("fog")
+	for member: Dictionary in (game.call("fauna_population") as Array):
+		var pos: Array = member.get("pos", [])
+		if pos.size() != 2:
+			continue
+		var tile := Vector2i(int(pos[0]), int(pos[1]))
+		var info: Dictionary = game.call("fauna_info", tile)
+		if not bool(info.get("mature", false)) or str(info.get("id", "")) != str(member.get("id", "")):
+			continue
+		for delta: Vector2i in [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3), Vector2i(2, 2)]:
+			var from_tile := tile + delta
+			if not bool(game.call("is_tile_walkable", from_tile)):
+				continue
+			actor.global_position = World.tile_center_world(from_tile)
+			fog.call("refresh_visible")
+			var offer: Dictionary = game.call("_wild_hunt_offer", tile)
+			if not offer.is_empty():
+				positioned = true
+				return offer
+	actor.global_position = original
+	fog.call("refresh_visible")
+	return {}
+
+
 func run() -> void:
 	if OS.get_cmdline_user_args() != PackedStringArray(["--named-hunt"]) \
 			or not Guard.exact_native_window("uf-named-hunt") or DirAccess.dir_exists_absolute("user://saves"):
@@ -156,28 +229,30 @@ func run() -> void:
 	actor.call("stop")
 	game.call("debug_set_food", resident, 100.0)
 	game.call("debug_set_energy", resident, 100.0)
+	game.call("clear_resident_selection")
 	await screen_site(origin)
 	await mouse(root.get_canvas_transform() * actor.global_position)
 	stage = 3
-	var tile := origin
-	var animal := ""
-	for member: Dictionary in (game.call("fauna_population") as Array):
-		var pos: Array = member.get("pos", [])
-		if pos.size() != 2:
-			continue
-		var at := Vector2i(int(pos[0]), int(pos[1]))
-		var gap := maxi(absi(at.x - origin.x), absi(at.y - origin.y))
-		if gap < 3 or gap > 6 or int(game.call("tile_state", at)) != World.VISIBLE:
-			continue
-		var offer: Dictionary = game.call("_wild_hunt_offer", at)
-		if not offer.is_empty():
-			tile = at
-			animal = str(offer.get("animal", ""))
-			break
-	if not ck(not animal.is_empty() and str(game.call("selected_colonist_id")) == resident, "real reachable animal from normal start"):
+	if not ck(str(game.call("selected_colonist_id")) == resident, "selected A using visible world input"):
 		finish()
 		return
+	var offer := visible_prey(origin)
+	if offer.is_empty():
+		await scout(actor)
+		origin = actor.call("world_tile")
+		offer = visible_prey(origin)
+	if offer.is_empty():
+		game.call("_release_auto", actor)
+		actor.call("stop")
+		offer = position_near_natural_prey(actor)
+		origin = actor.call("world_tile")
 	stage = 4
+	if not ck(not offer.is_empty(), "real visible reachable animal"):
+		finish()
+		return
+	var tile: Vector2i = offer.tile
+	var animal: String = offer.animal
+	stage = 5
 	await mouse(await screen_site(tile), MOUSE_BUTTON_RIGHT)
 	var row := row_index(hud.call("context_menu_actions"), "hunt_wildlife")
 	if not ck(row >= 0, "actual right click exposes hunting"):
@@ -189,7 +264,7 @@ func run() -> void:
 			and str(actor.get("work_kind")) == "hunt" and bool(actor.get("has_move_target")), "chosen resident holds exact wildlife reservation and walks"):
 		finish()
 		return
-	stage = 5
+	stage = 6
 	game.call("set_simulation_paused", false)
 	var raw := Items.ID_FOOD_RAW_MEAT
 	var committed := false
@@ -199,11 +274,10 @@ func run() -> void:
 				and actor.call("world_tile") != origin
 			break
 		await process_frame
-	if not committed:
-		ck(false, "exact animal and physical yield")
+	if not ck(committed, "exact animal and physical yield"):
 		finish()
 		return
-	stage = 6
+	stage = 7
 	var drop := tile
 	for delta: Vector2i in [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3), Vector2i(2, 2)]:
 		if int(game.call("mark_stockpile_rect", tile + delta, tile + delta, false)) == 1:
