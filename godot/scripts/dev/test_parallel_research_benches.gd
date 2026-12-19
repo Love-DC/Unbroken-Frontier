@@ -88,6 +88,8 @@ func run() -> void:
 	var scheduler: Object = game.get("scheduler")
 	if order.ok and bool(first.get("has_move_target")) and str(scheduler.call("owner_of", "research:" + manual)) == a:
 		passed += 1
+	game.call("select_colonist", 1)
+	var same_tech: Dictionary = game.call("command_selected_research", other_bench, manual)
 	game.call("set_work_priority", b, Settings.JOB_RESEARCH, 2)
 	game.call("_dispatch_pass")
 	if str(second.get("work_building_id")) == other_bench \
@@ -96,7 +98,7 @@ func run() -> void:
 		passed += 1
 	game.call("select_colonist", 1)
 	var denied: Dictionary = game.call("command_selected_research", first_bench, automatic)
-	if not denied.ok and str(scheduler.call("owner_of", "research:" + automatic)) == b \
+	if not denied.ok and not same_tech.ok and str(scheduler.call("owner_of", "research:" + automatic)) == b \
 			and str(second.get("work_building_id")) == other_bench:
 		passed += 1
 	for _i in 600:
