@@ -8898,6 +8898,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					delivery["id"] = "deliver_blueprint"
 					delivery["label"] = tr("Deliver %d × %s") % [delivery.count, PlayerTextScript.item_name(delivery.item)]
 					actions.append(delivery)
+			var table_nudge := _table_nudge_offer(building_id)
+			if not table_nudge.is_empty():
+				actions.append({"id": "nudge_wood_table", "offer": table_nudge,
+					"label": tr("Push wooden table one square away")})
 			var demolition_label := tr("Demolish completed building (no materials returned)")
 			if str(target.get("state", "")) == "blueprint":
 				var refund := _blueprint_refund(building_id)
@@ -9216,6 +9220,43 @@ func _roof_repair_offer(target: Dictionary) -> Dictionary:
 	return {"tile": tile} if placement.get("ok", false) else {}
 
 
+func _table_nudge_offer(id: String) -> Dictionary:
+	var resident := selected_colonist_id()
+	if _load_failed or colony == null or scheduler == null or selected_colonist_ids() != [resident] \
+			or resident.is_empty() or not is_instance_valid(_selected) or _combat_orders.has(resident) \
+			or not bool(colony.call("is_alive", resident)) or bool(_selected.get("incapacitated")) \
+			or bool(_selected.get("has_work_target")) or bool(_selected.get("has_move_target")) \
+			or bool(_selected.get("path_active")) or bool(_selected.get("is_resting")):
+		return {}
+	var table: Dictionary = colony.call("get_building", id)
+	if str(table.get("type", "")) != BuildingTypesScript.TYPE_WOOD_TABLE \
+			or str(table.get("state", "")) != ColonyStateScript.STATE_COMPLETE:
+		return {}
+	var source: Vector2i = colony.call("building_origin", id)
+	var actor_tile: Vector2i = _selected.call("world_tile")
+	var push := source - actor_tile
+	if absi(push.x) + absi(push.y) != 1 or tile_state(source) != ExplorationScript.VISIBLE:
+		return {}
+	var target := source + push
+	if _outside_world(target) or tile_state(target) != ExplorationScript.VISIBLE \
+			or not is_tile_walkable(target) or _colonist_on_tile(target) != null \
+			or _ordinary_click_goal_taken(target) or bool(fauna_info(target).get("present", false)) \
+			or int(plant_info(target).get("species", 0)) > 0 or not (ground_items_at(target).get("items", []) as Array).is_empty():
+		return {}
+	if work_settings != null and (work_settings.farm_marks.has(target) or work_settings.stockpile_tiles.has(target)):
+		return {}
+	for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var seat := source + offset
+		var chair: Dictionary = colony.call("building_at_tile", seat)
+		if str(chair.get("type", "")) == BuildingTypesScript.TYPE_WOOD_CHAIR \
+				and (_colonist_on_tile(seat) != null \
+				or not str(scheduler.call("owner_of", "eat:chair:" + str(chair.get("id", "")))).is_empty()):
+			return {}
+	if not bool((colony.call("can_place", BuildingTypesScript.TYPE_WOOD_TABLE, target) as Dictionary).get("ok", false)):
+		return {}
+	return {"id": id, "resident": resident, "source": source, "target": target, "owner": colony.get_instance_id()}
+
+
 func _floor_beneath_furniture(tile: Vector2i, furniture_id: String) -> Dictionary:
 	if colony == null or furniture_id.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
 		return {}
@@ -9265,6 +9306,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_mark_ground_berry_stockpile"] = true
 		elif str(action.get("id", "")) == "remove_stockpile_cell":
 			_context_target["offered_remove_stockpile_cell"] = true
+		elif str(action.get("id", "")) == "nudge_wood_table":
+			_context_target["offered_table_nudge"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "demolish_floor_beneath_furniture":
 			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["plan_roof_tile", "plan_last_bedroom_roof"]:
@@ -9646,6 +9689,15 @@ func execute_context_action(action_id: String) -> Dictionary:
 		else:
 			show_toast(PlayerTextScript.feedback(str(placed.get("error", ""))))
 		return placed
+	if action_id == "nudge_wood_table":
+		var offered_table: Dictionary = _context_target.get("offered_table_nudge", {})
+		_context_target = {}
+		if not offered_table.is_empty() and _table_nudge_offer(str(offered_table.id)) == offered_table \
+				and bool(colony.call("nudge_wood_table", str(offered_table.id), offered_table.source, offered_table.target)):
+			return {"ok": true, "error": ""}
+		var changed := tr("Table, resident or destination changed. Open the menu again.")
+		show_toast(changed)
+		return {"ok": false, "error": changed}
 	if action_id == "demolish_floor_beneath_furniture":
 		var offer: Dictionary = _context_target.get("offered_floor_beneath_furniture", {})
 		_context_target = {}
