@@ -121,6 +121,8 @@ static func table() -> Dictionary:
 		for entry in _bound_source:
 			var definition: Dictionary = _table[HERBIVORE].duplicate(true)
 			definition.name = entry.name
+			if entry.has("mature_age_seconds"):
+				definition["mature_age"] = float(entry.mature_age_seconds)
 			definition["hunt_drop"] = entry.get("drop", {})
 			definition.color = Color(0.20, 0.72, 0.69) if entry.appearance == "coat.teal" else Color(0.74, 0.53, 0.25)
 			_bound_table[int(entry.species_id)] = definition
