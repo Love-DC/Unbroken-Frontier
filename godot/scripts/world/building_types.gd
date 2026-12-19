@@ -274,6 +274,7 @@ const _BASE: Dictionary = {
 		"build_seconds": 10.0,
 		# Recipe id resolved through RecipeTypes; "" would mean "not a producer".
 		"production_recipe": "plank",
+		"plank_reserve": true,
 	},
 	"copper_sawbench": {
 		"footprint": [2, 1],
@@ -285,6 +286,7 @@ const _BASE: Dictionary = {
 		"materials": {"wood.plank": 3, "metal.copper": 2},
 		"build_seconds": 12.0,
 		"production_recipe": "sawn_planks",
+		"plank_reserve": true,
 		"power_demand": 4,
 		"repair": {"item": "metal.copper", "seconds": 3.0, "max_hp": 60, "needs_paused_production": true},
 		"visual_template": TYPE_WOOD_WORKSHOP,
@@ -506,6 +508,10 @@ static func is_production_type(type_id: String) -> bool:
 
 
 ## Recipe id this building type runs, or "" when it produces nothing.
+static func can_hold_plank_reserve(type_id: String) -> bool:
+	return bool(_DEFINITIONS.get(type_id, {}).get("plank_reserve", false))
+
+
 static func production_recipe(type_id: String) -> String:
 	if not _DEFINITIONS.has(type_id):
 		return ""

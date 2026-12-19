@@ -9360,7 +9360,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var plank_reserve := _plank_reserve_action(building_id, tile)
 				if plank_reserve == "plank_reserve_start":
 					actions.append({"id": plank_reserve, "building_id": building_id,
-						"label": tr("Maintain four planks at one wood workshop")})
+						"label": tr("Maintain a stock of at least four planks")})
 				elif plank_reserve == "plank_reserve_stop":
 					var current_target: int = colony.call("plank_reserve_target", building_id)
 					for value: int in ColonyStateScript.PLANK_RESERVE_TARGETS:
