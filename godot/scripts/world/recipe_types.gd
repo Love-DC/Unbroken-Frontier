@@ -38,6 +38,7 @@ const _BASE: Dictionary = {
 		"building": "wood_cookstove",
 		"station": "wood_cookstove",
 		"name": "Meat meal",
+		"marked_stockpile_input": true,
 		"input": {"food.raw_meat": 1},
 		"output": {"food.meal": 1},
 		"seconds": 6.0,
@@ -45,6 +46,7 @@ const _BASE: Dictionary = {
 	},
 	"iron_ingot": {
 		"building": "iron_smelter",
+		"marked_stockpile_input": true,
 		"input": {"ore.iron": 2},
 		"output": {"metal.iron": 1},
 		"seconds": 10.0,
@@ -54,9 +56,17 @@ const _BASE: Dictionary = {
 		"building": "iron_smelter",
 		"station": "iron_smelter",
 		"name": "Smelt copper",
+		"marked_stockpile_input": true,
 		"input": {"ore.copper": 2},
 		"output": {"metal.copper": 1},
 		"seconds": 10.0,
+		"stage": "industrial-materials",
+	},
+	"sawn_planks": {
+		"building": "copper_sawbench",
+		"input": {"wood.log": 1},
+		"output": {"wood.plank": 2},
+		"seconds": 4.0,
 		"stage": "industrial-materials",
 	},
 	"plank": {
@@ -115,6 +125,10 @@ static func alternatives_for(type_id: String) -> Array:
 		if is_alternate_for(id, type_id):
 			alternatives.append(id)
 	return alternatives
+
+
+static func accepts_marked_stockpile_input(id: String) -> bool:
+	return bool(_DEFINITIONS.get(id, {}).get("marked_stockpile_input", false))
 
 
 static func alternative_name(id: String) -> String:

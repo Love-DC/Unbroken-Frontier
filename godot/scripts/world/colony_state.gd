@@ -153,13 +153,15 @@ var _threats = ThreatsScript.new()
 ## retain the colony, save session and modified chunks after leaving play.
 var _placement_provider: WeakRef = null
 ## Derived room classification. Only completed sleeping beds are cached; no saved fields.
-var _bed_shelter: Dictionary = {}
+enum BedRoomComfort { EXPOSED, SHELTERED, FLOORED }
+var _bed_room_comfort: Dictionary = {}
 
 ## Runtime-only. A completion changes the building art but not its footprint.
 ## An empty delta means an atomic replacement of the entire colony on load.
 signal footprint_changed(cells: Array, occupied: bool)
 ## Empty id invalidates all render batches after a successful load.
 signal building_changed(id: String, origin: Vector2i)
+signal power_setting_changed
 
 
 func _init() -> void:
@@ -167,7 +169,7 @@ func _init() -> void:
 
 
 func _clear() -> void:
-	_bed_shelter.clear()
+	_bed_room_comfort.clear()
 	_threats = ThreatsScript.new()
 	_underground = UndergroundLedgerScript.new()
 	next_building_id = 1
@@ -254,6 +256,24 @@ func set_industrial_power_disabled(id: String, disabled: bool) -> bool:
 	else:
 		record.erase("power_disabled")
 	modified = true
+	power_setting_changed.emit()
+	return true
+
+
+## Priority is a property of an existing completed consumer, not power stored
+## in a save. Both the world power cache and visual lights use the same event.
+func set_power_priority(id: String, enabled: bool) -> bool:
+	if not is_complete(id) or BuildingTypesScript.power_demand(str(get_building(id).get("type", ""))) <= 0:
+		return false
+	var record: Dictionary = _buildings[id]
+	if bool(record.get("power_priority", false)) == enabled:
+		return true
+	if enabled:
+		record["power_priority"] = true
+	else:
+		record.erase("power_priority")
+	modified = true
+	power_setting_changed.emit()
 	return true
 
 
@@ -263,7 +283,7 @@ func set_wildlife_door_open(id: String, allow_passage: bool) -> bool:
 	if not is_complete(id):
 		return false
 	var record: Dictionary = _buildings[id]
-	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_DOOR:
+	if not BuildingTypesScript.is_door(str(record.get("type", ""))):
 		return false
 	if bool(record.get("wildlife_door_open", false)) == allow_passage:
 		return true
@@ -322,6 +342,29 @@ func bed_preference_owner(id: String) -> String:
 		return ""
 	var owner := str(record.get("preferred_bed_owner", ""))
 	return owner if _population.contains(owner) and is_alive(owner) else ""
+
+
+func preferred_bed_of(resident: String) -> String:
+	if resident.is_empty():
+		return ""
+	for bed: String in buildings_of_type(BuildingTypesScript.TYPE_WOOD_BED):
+		if bed_preference_owner(bed) == resident:
+			return bed
+	return ""
+
+
+## The controller already checked the two beds' live occupancy. Recheck both
+## ownership records before updating either one; no extra saved relationship.
+func reassign_preferred_bed(id: String, previous: String, resident: String, expected_old_bed: String) -> bool:
+	if previous.is_empty() or resident.is_empty() or previous == resident \
+			or not _population.contains(resident) or not is_alive(resident) \
+			or bed_preference_owner(id) != previous or preferred_bed_of(resident) != expected_old_bed:
+		return false
+	if not expected_old_bed.is_empty():
+		(_buildings[expected_old_bed] as Dictionary).erase("preferred_bed_owner")
+	_buildings[id]["preferred_bed_owner"] = resident
+	modified = true
+	return true
 
 
 func set_bed_preference(id: String, resident: String, assigned: bool) -> bool:
@@ -488,7 +531,7 @@ func _room_at_with_roof_preview_memo(tile: Vector2i, include_doorless_cells: boo
 				continue
 			if _room_boundary(neighbor):
 				var boundary: Dictionary = building_at_tile(neighbor)
-				if str(boundary.get("type", "")) == BuildingTypesScript.TYPE_WOOD_DOOR:
+				if BuildingTypesScript.is_door(str(boundary.get("type", ""))):
 					doors[str(boundary.get("id", ""))] = true
 				continue
 			if pending.size() >= MAX_ROOM_CELLS:
@@ -523,25 +566,34 @@ func _room_at_with_roof_preview_memo(tile: Vector2i, include_doorless_cells: boo
 	return room
 
 
-## Reuse room_at's authoritative completed walls/doors/roof definition,
-## but do not flood-fill the same bedroom on every energy tick.
-func bed_is_sheltered(id: String) -> bool:
-	if _bed_shelter.has(id):
-		return bool(_bed_shelter[id])
+## Reuse the room's completed walls/doors/roof/floor snapshot. All beds
+## still use one cache; no room scan is added to each energy tick.
+func bed_room_comfort(id: String) -> int:
+	if _bed_room_comfort.has(id):
+		return int(_bed_room_comfort[id])
 	var record: Dictionary = _buildings.get(id, {})
 	if record.get("type", "") != BuildingTypesScript.TYPE_WOOD_BED or record.get("state", "") != STATE_COMPLETE:
-		return false
+		return BedRoomComfort.EXPOSED
 	var tile := Vector2i(int(record.x), int(record.y))
-	var sheltered := bool(room_at(tile).get("sheltered", false))
-	_bed_shelter[id] = sheltered
-	return sheltered
+	var room := room_at(tile)
+	var grade := BedRoomComfort.EXPOSED
+	if bool(room.get("sheltered", false)):
+		grade = BedRoomComfort.FLOORED if int(room.get("floor_count", 0)) == int(room.get("area", -1)) \
+			else BedRoomComfort.SHELTERED
+	_bed_room_comfort[id] = grade
+	return grade
+
+
+func bed_is_sheltered(id: String) -> bool:
+	return bed_room_comfort(id) >= BedRoomComfort.SHELTERED
 
 
 func _invalidate_bed_shelter(type_id: String, id: String) -> void:
-	if BuildingTypesScript.is_room_boundary(type_id) or type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
-		_bed_shelter.clear()
+	if BuildingTypesScript.is_room_boundary(type_id) \
+			or BuildingTypesScript.is_roof(type_id) or type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
+		_bed_room_comfort.clear()
 	elif type_id == BuildingTypesScript.TYPE_WOOD_BED:
-		_bed_shelter.erase(id)
+		_bed_room_comfort.erase(id)
 
 
 func building_origin(building_id: String) -> Vector2i:
@@ -558,10 +610,14 @@ func building_interact_tile(building_id: String) -> Vector2i:
 	return BuildingTypesScript.interact_tile(str(record.get("type", "")), building_origin(building_id))
 
 
-## These nonblocking furniture types already share the finished-floor layer.
-## Either plan may be placed first; neither owns the other layer's lifecycle.
+## These nonblocking fixtures can share the floor layer even while it is
+## unfinished. Neither layer owns the other's construction or removal.
 func floor_can_share_furniture_type(type_id: String) -> bool:
-	return type_id in [BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]
+	return type_id in [
+		BuildingTypesScript.TYPE_WOOD_BED,
+		BuildingTypesScript.TYPE_WOOD_CHAIR,
+		BuildingTypesScript.TYPE_POWER_CONDUIT,
+	]
 
 
 ## Placement gate. Kept separate from place_building() so a UI can preview
@@ -599,11 +655,13 @@ func _external_placement_entry(previous: Dictionary) -> Variant:
 ## same origin: a real room result colors that component, and a coordinate
 ## escape or the room-size limit proves the reachable component is open for
 ## every member. No marks survive this preview; wall changes affect the next.
-func preview_buildable_roof_tiles(tiles: Array) -> Array:
+func preview_buildable_roof_tiles(tiles: Array, type_id: String = BuildingTypesScript.TYPE_WOOD_ROOF) -> Array:
 	var accepted: Array = []
+	if not BuildingTypesScript.is_roof(type_id):
+		return accepted
 	var enclosures: Dictionary = {}
 	for tile: Vector2i in tiles:
-		if bool(_can_place_with_entries(BuildingTypesScript.TYPE_WOOD_ROOF, tile, null, enclosures).get("ok", false)):
+		if bool(_can_place_with_entries(type_id, tile, null, enclosures).get("ok", false)):
 			accepted.append(tile)
 	return accepted
 
@@ -650,7 +708,7 @@ func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries
 		var tile: Vector2i = cell
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
 			return {"ok": false, "error": tr("footprint leaves the int32 coordinate range")}
-		if type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
+		if BuildingTypesScript.is_roof(type_id):
 			if _roofs.has(tile):
 				return {"ok": false, "error": tr("Tile already has a roof")}
 			var enclosed: bool
@@ -806,6 +864,29 @@ func _construction_access(type_id: String, origin: Vector2i) -> Dictionary:
 ## 02C-A regression suite) means by "place a bench": the building exists, works
 ## and can be researched at immediately. Gameplay places blueprints instead --
 ## see place_blueprint().
+## Only the finished single-tile table is repositionable. No new ID, materials
+## or build progress: both footprint map changes precede observer notifications.
+func nudge_wood_table(id: String, source: Vector2i, target: Vector2i) -> bool:
+	var record: Dictionary = _buildings.get(id, {})
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_TABLE \
+			or str(record.get("state", "")) != STATE_COMPLETE \
+			or building_origin(id) != source or _occupied.get(source, "") != id \
+			or absi(target.x - source.x) + absi(target.y - source.y) != 1:
+		return false
+	if not bool(can_place(BuildingTypesScript.TYPE_WOOD_TABLE, target).get("ok", false)):
+		return false
+	_occupied.erase(source)
+	_occupied[target] = id
+	record["x"] = target.x
+	record["y"] = target.y
+	modified = true
+	building_changed.emit(id, target)
+	if not _floors.has(source) and not _roofs.has(source):
+		footprint_changed.emit([source], false)
+	footprint_changed.emit([target], true)
+	return true
+
+
 func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 	var gate: Dictionary = can_place(type_id, origin)
 	if not bool(gate.get("ok", false)):
@@ -1090,7 +1171,8 @@ func building_working_at(tile: Vector2i) -> String:
 		var id: String = str(building_id)
 		if not is_complete(id):
 			continue
-		if str(get_building(id).get("type", "")) in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_ROOF]:
+		var type_id: String = str(get_building(id).get("type", ""))
+		if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR or BuildingTypesScript.is_roof(type_id):
 			continue
 		if building_interact_tile(id) == tile:
 			return id
@@ -1219,7 +1301,7 @@ func repair_wall_from_cargo(id: String, resident: String, expected_cargo: String
 	if wall_kind != expected_type or not is_complete(id) or not is_alive(resident):
 		return 0
 	var profile := BuildingTypesScript.repair_profile(wall_kind)
-	if profile.is_empty():
+	if profile.is_empty() or (bool(profile.get("needs_paused_production", false)) and production_enabled(id)):
 		return 0
 	var capacity := ThreatsScript.structure_max(wall_kind)
 	var hp := building_health(id)
@@ -1407,6 +1489,28 @@ func remove_cargo(colonist_id: String, count: int) -> Dictionary:
 
 ## One explicit handoff between two carry ledgers: validate both and commit in
 ## one synchronous operation. A refused destination never modifies the source.
+## Consume one real carried food on a different living resident's behalf.
+## Use the normal meal/nutrition ledger, not a parallel healing calculation.
+func feed_one_carried_food(sender: String, receiver: String, item: String, expected_cargo_id: String) -> bool:
+	if sender == receiver or sender.is_empty() or receiver.is_empty() \
+			or not is_alive(sender) or not is_alive(receiver) or not has_food_value(receiver) \
+			or food_value(receiver) >= FoodConfigScript.MAX_FOOD or expected_cargo_id.is_empty() \
+			or cargo_id_of(sender) != expected_cargo_id or FoodConfigScript.restore_for(item) <= 0.0:
+		return false
+	var donor: Dictionary = _cargo.get(sender, {})
+	var have := int(donor.get("count", 0))
+	if have < 1 or str(donor.get("item_type_id", "")) != item or not eat_food(receiver, item):
+		return false
+	# Both operations are synchronous. The validated donor still holds the
+	# same stack, so retiring it or reducing it cannot fail after nutrition.
+	if have == 1:
+		_cargo.erase(sender)
+	else:
+		donor["count"] = have - 1
+	modified = true
+	return true
+
+
 func give_one_carried_food(sender: String, receiver: String, item: String, expected_cargo_id: String) -> bool:
 	if sender == receiver or sender.is_empty() or receiver.is_empty() \
 			or not is_alive(sender) or not is_alive(receiver) \
@@ -2063,7 +2167,7 @@ func ensure_energy_values(ids: Array) -> int:
 ## applied to the same simulation delta, so one frame can never advance energy
 ## by more than one step.
 func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant = null, bed_resting_ids: Array = [],
-		sheltered_bed_resting_ids: Array = []) -> int:
+		sheltered_bed_resting_ids: Array = [], floored_sheltered_bed_resting_ids: Array = []) -> int:
 	if not is_finite(delta) or delta <= 0.0:
 		return 0
 	var resting: Dictionary = {}
@@ -2085,6 +2189,8 @@ func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant =
 			step *= RestConfigScript.BED_RESTORE_MULTIPLIER
 			if sheltered_bed_resting_ids.has(str(id)):
 				step *= RestConfigScript.SHELTERED_BED_RESTORE_MULTIPLIER
+				if floored_sheltered_bed_resting_ids.has(str(id)):
+					step *= RestConfigScript.FLOORED_SHELTERED_BED_RESTORE_MULTIPLIER
 		var after: float = clampf(before + step, RestConfigScript.MIN_ENERGY,
 			RestConfigScript.MAX_ENERGY)
 		# Exact comparison, deliberately: a 60 fps frame moves energy by ~3e-5,
@@ -2285,6 +2391,8 @@ func serialize() -> Dictionary:
 		}
 		if bool(record.get("power_disabled", false)):
 			saved_record["power_disabled"] = true
+		if bool(record.get("power_priority", false)):
+			saved_record["power_priority"] = true
 		if bool(record.get("wildlife_door_open", false)):
 			saved_record["wildlife_door_open"] = true
 		if bool(record.get("pantry_meals_only", false)):
@@ -2465,7 +2573,7 @@ func deserialize(data: Variant) -> bool:
 			var layer: Dictionary = decoded_occupancy
 			if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
 				layer = decoded_floors
-			elif type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
+			elif BuildingTypesScript.is_roof(type_id):
 				layer = decoded_roofs
 			if layer.has(key):
 				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(layer[key]), tile.x, tile.y])
@@ -2555,9 +2663,15 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid power switch state" % building_id)
 			if record["power_disabled"]:
 				decoded[building_id]["power_disabled"] = true
+		if record.has("power_priority"):
+			if typeof(record["power_priority"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or BuildingTypesScript.power_demand(type_id) <= 0:
+				return _reject("building '%s' has invalid power priority" % building_id)
+			if record["power_priority"]:
+				decoded[building_id]["power_priority"] = true
 		if record.has("wildlife_door_open"):
 			if typeof(record["wildlife_door_open"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
-					or type_id != BuildingTypesScript.TYPE_WOOD_DOOR:
+					or not BuildingTypesScript.is_door(type_id):
 				return _reject("building '%s' has invalid wildlife passage" % building_id)
 			if record["wildlife_door_open"]:
 				decoded[building_id]["wildlife_door_open"] = true
@@ -3106,7 +3220,7 @@ func deserialize(data: Variant) -> bool:
 	_underground = decoded_underground
 	_threats = decoded_threats
 	modified = false
-	_bed_shelter.clear()
+	_bed_room_comfort.clear()
 	building_changed.emit("", Vector2i.ZERO)
 	footprint_changed.emit([], false)
 	return true
@@ -3139,7 +3253,7 @@ func _set_footprint(building_id: String, occupied: bool) -> void:
 	var layer := _occupied
 	if record.type == BuildingTypesScript.TYPE_WOOD_FLOOR:
 		layer = _floors
-	elif record.type == BuildingTypesScript.TYPE_WOOD_ROOF:
+	elif BuildingTypesScript.is_roof(str(record.type)):
 		layer = _roofs
 	var uncovered := []
 	for tile in cells:
