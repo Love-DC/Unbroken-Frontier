@@ -8678,8 +8678,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var clicked := ExplorationScript.world_pos_to_tile(target.world_pos)
 				var floor := _floor_beneath_furniture(clicked, building_id)
 				if not floor.is_empty():
+					var floor_label := tr("Cancel this floor blueprint (keep furniture)") if floor.state == "blueprint" \
+						else tr("Remove this floor tile (keep furniture)")
 					actions.append({"id": "demolish_floor_beneath_furniture",
-						"label": tr("Remove this floor tile (keep furniture)"), "offer": floor})
+						"label": floor_label, "offer": floor})
 	# A loose item can own the pointer hit without changing the soil. Only a
 	# marked farm square inherits planting from an item hit.
 	if kind in ["tile", "item", "plant"] and _farm_pause_available(tile):
@@ -8981,13 +8983,14 @@ func _floor_beneath_furniture(tile: Vector2i, furniture_id: String) -> Dictionar
 	if colony == null or furniture_id.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
 		return {}
 	var furniture := building_at(tile)
-	if str(furniture.get("id", "")) != furniture_id or str(furniture.get("state", "")) != "complete" \
-			or str(furniture.get("type", "")) not in [BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]:
+	if str(furniture.get("id", "")) != furniture_id \
+			or not bool(colony.call("floor_can_share_furniture_type", str(furniture.get("type", "")))):
 		return {}
 	var floor: Dictionary = colony.call("floor_at_tile", tile)
-	if str(floor.get("state", "")) != "complete":
+	var state := str(floor.get("state", ""))
+	if state not in ["blueprint", "complete"]:
 		return {}
-	return {"tile": tile, "furniture": furniture_id, "floor": str(floor.get("id", ""))}
+	return {"tile": tile, "furniture": furniture_id, "floor": str(floor.get("id", "")), "state": state}
 
 
 func _construction_preference_offer(target: Dictionary) -> Dictionary:
