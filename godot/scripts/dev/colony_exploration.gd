@@ -16533,12 +16533,16 @@ func _continue_production_trip(colonist: Node, workshop: String, here: Vector2i,
 	var colonist_id := str(colonist.get("stable_id"))
 	var interact: Vector2i = colony.call("building_interact_tile", workshop)
 	var plan: Dictionary = _plan_direct(here, interact, MOVE_PATH_BUDGET)
-	if not bool(plan.get("ok", false)) \
-			or not bool(colonist.call("command_work_path", plan.get("path", []),
-				ExplorationScript.tile_center_world(interact), interact, "produce",
-				interact, workshop, "", MOVE_PATH_BUDGET, "auto")):
-		# The input stays in cargo: dropping it or storing it are existing,
-		# working paths, so an unreachable bench is never an item loss.
+	if not bool(plan.get("ok", false)):
+		# This assignment already brought the input into cargo. The ordinary
+		# dispatch interval and path budget govern the next carried-input
+		# candidate; a closed route is not a permanently stale workshop.
+		_fail_work_target(colonist,
+			"carrying %d %s but the workshop cannot be reached" % [need, item], false)
+		return
+	if not bool(colonist.call("command_work_path", plan.get("path", []),
+			ExplorationScript.tile_center_world(interact), interact, "produce",
+			interact, workshop, "", MOVE_PATH_BUDGET, "auto")):
 		_fail_work_target(colonist,
 			"carrying %d %s but the workshop cannot be reached" % [need, item])
 		return
