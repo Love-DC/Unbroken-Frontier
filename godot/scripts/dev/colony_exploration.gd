@@ -15586,7 +15586,7 @@ func _apply_named_stockpile_plank_fetch(colonist: Node, workshop: String, tile: 
 	var item := ItemTypesScript.ID_WOOD_LOG
 	var loose := bool(trip.get("loose_plank_source", false))
 	var destination: Vector2i = colony.call("building_interact_tile", workshop)
-	var valid_source := _stockpile_ground(tile) and (work_settings.stockpile_tiles.has(tile) if not loose else (
+	var valid_source: bool = _stockpile_ground(tile) and (work_settings.stockpile_tiles.has(tile) if not loose else (
 		not work_settings.stockpile_tiles.has(tile)
 		and _loose_log_on_workshop_path(destination, tile)
 		and _loose_plank_order_available(workshop, destination)))
