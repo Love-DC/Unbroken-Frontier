@@ -882,6 +882,8 @@ static func inspection_lines(target: Dictionary) -> String:
 					lines.append(_t("Preferred bed: %s") % preferred if not preferred.is_empty() else _t("Preferred bed: unassigned"))
 				if target.has("bed_shelter_bonus"):
 					lines.append(_t("Sheltered bed: %d percent faster energy recovery") % int(target["bed_shelter_bonus"]))
+					if target.has("bed_floor_bonus"):
+						lines.append(_t("Fully floored room: %d percent additional energy recovery") % int(target["bed_floor_bonus"]))
 				elif str(target.get("type", "")) == Buildings.TYPE_WOOD_BED and bool(target.get("visible", false)):
 					# Inspection already gets the live room snapshot. No extra room scan.
 					var bed_room: Dictionary = target.get("room", {})
