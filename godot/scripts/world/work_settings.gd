@@ -68,6 +68,8 @@ const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING,
 ## Missing on pre-foraging saves. Never persist paths, reservations or workers.
 var berry_marks: Dictionary = {}
 var farm_marks: Dictionary = {}
+## Explicit exceptions to automatic sowing only. Each key is a marked farm tile.
+var paused_farm_tiles: Dictionary = {}
 var stockpile_tiles: Dictionary = {}
 var timber_marks: Dictionary = {}
 var _stockpile_tile_order: Array = []
@@ -696,6 +698,8 @@ func serialize() -> Dictionary:
 	var berry_orders := {"marks": _berry_rows(berry_marks), "emergency": emergency_foraging, "farms": _berry_rows(farm_marks)}
 	if sowing_paused:
 		berry_orders["sowing_paused"] = true
+	if not paused_farm_tiles.is_empty():
+		berry_orders["paused_farms"] = _berry_rows(paused_farm_tiles)
 	var result := {
 		"version": SCHEMA_VERSION,
 		"jobs": job_list,
@@ -715,6 +719,7 @@ func serialize() -> Dictionary:
 func clear() -> void:
 	berry_marks = {}
 	farm_marks = {}
+	paused_farm_tiles = {}
 	stockpile_tiles = {}
 	timber_marks = {}
 	refresh_stockpile_tile_order()
@@ -768,6 +773,14 @@ func deserialize(data: Variant) -> bool:
 	var farms := _decode_berry_orders({"marks": orders.get("farms", []), "emergency": true})
 	if last_error != "":
 		return false
+	var paused_farms := _decode_berry_orders({"marks": orders.get("paused_farms", []), "emergency": true})
+	if last_error != "":
+		last_error = "invalid work_settings.berries.paused_farms: " + last_error
+		return false
+	for tile in paused_farms:
+		if not farms.has(tile):
+			last_error = "paused farm square has no growing designation"
+			return false
 	var stockpile := _decode_berry_orders({"marks": d.get("stockpile_tiles", []), "emergency": true})
 	if last_error != "":
 		last_error = "invalid work_settings.stockpile_tiles: " + last_error
@@ -790,6 +803,7 @@ func deserialize(data: Variant) -> bool:
 	if ok:
 		berry_marks = marks
 		farm_marks = farms
+		paused_farm_tiles = paused_farms
 		stockpile_tiles = stockpile
 		timber_marks = timber
 		refresh_stockpile_tile_order()
