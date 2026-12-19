@@ -38,6 +38,7 @@ const _BASE: Dictionary = {
 		"building": "wood_cookstove",
 		"station": "wood_cookstove",
 		"name": "Meat meal",
+		"marked_stockpile_input": true,
 		"input": {"food.raw_meat": 1},
 		"output": {"food.meal": 1},
 		"seconds": 6.0,
@@ -122,6 +123,10 @@ static func alternatives_for(type_id: String) -> Array:
 		if is_alternate_for(id, type_id):
 			alternatives.append(id)
 	return alternatives
+
+
+static func accepts_marked_stockpile_input(id: String) -> bool:
+	return bool(_DEFINITIONS.get(id, {}).get("marked_stockpile_input", false))
 
 
 static func alternative_name(id: String) -> String:
