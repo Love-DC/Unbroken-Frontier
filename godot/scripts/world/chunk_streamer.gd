@@ -2338,10 +2338,19 @@ func _empty_fauna_stats(active_chunks: int) -> Dictionary:
 	}
 
 
+## Only the private camera measurement binds a collector.
+var _private_fauna_probe: Object = null
+
+
 func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> void:
 	if data == null:
 		return
-	if _fauna_chunk_waiting_on_inbound_source(data):
+	var perf := _private_fauna_probe
+	var inbound_begin := Time.get_ticks_usec() if perf != null else 0
+	var waiting := _fauna_chunk_waiting_on_inbound_source(data)
+	if perf != null:
+		perf.call("capture", "inbound_check", Time.get_ticks_usec() - inbound_begin, int(waiting))
+	if waiting:
 		# Preserve this destination's already-simulated history while an active
 		# source catches up. Its cursor remains authoritative: do not roll back or
 		# process native animals twice.
@@ -2354,12 +2363,20 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		return
 	var raw_fauna_cursor: float = float(data.get("fauna_next_update"))
 	if raw_fauna_cursor < 0.0:
-		var initial_context: Dictionary = {
-			"baseline_data": _ecology_origin_for(data.coord),
-		}
+		var baseline_begin := Time.get_ticks_usec() if perf != null else 0
+		var already_cached := false
+		if perf != null:
+			already_cached = _ecology_baseline_cache.has(CoordsScript.chunk_key(data.coord))
+		var baseline := _ecology_origin_for(data.coord)
+		if perf != null:
+			perf.call("capture", "init_baseline", Time.get_ticks_usec() - baseline_begin, int(already_cached))
+		var initial_context: Dictionary = {"baseline_data": baseline}
+		var init_begin := Time.get_ticks_usec() if perf != null else 0
 		var initial: Dictionary = FaunaEcologyScript.advance(
 			data, world_time, CoordsScript.SEED, initial_context,
 			FaunaEcologyScript.MAX_SLICES_PER_TICK)
+		if perf != null:
+			perf.call("capture", "init_herd", Time.get_ticks_usec() - init_begin, int(initial.get("initialized", 0)))
 		stats["chunks"] = int(stats.get("chunks", 0)) + 1
 		stats["initialized"] = int(stats.get("initialized", 0)) + int(initial.get("initialized", 0))
 		stats["animals"] = int(stats.get("animals", 0)) + FaunaEcologyScript.count(data)
@@ -2376,8 +2393,20 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 				/ FaunaEcologyScript.SLICE_SECONDS))))
 		var last_fauna_slice: float = fauna_cursor \
 			+ FaunaEcologyScript.SLICE_SECONDS * float(available_slices)
-		if _fauna_chunk_needs_history(data, first_fauna_slice, last_fauna_slice):
+		var check_begin := Time.get_ticks_usec() if perf != null else 0
+		var needs_history := _fauna_chunk_needs_history(data, first_fauna_slice, last_fauna_slice)
+		if perf != null:
+			perf.call("capture", "history_check", Time.get_ticks_usec() - check_begin, int(needs_history))
+		if needs_history:
+			var prepare_begin := Time.get_ticks_usec() if perf != null else 0
+			var previous_view: Object = null
+			if perf != null:
+				var existing: Dictionary = _fauna_history_by_chunk.get(CoordsScript.chunk_key(data.coord), {})
+				previous_view = existing.get("view", null)
 			fauna_history = _prepare_fauna_history(data, history_cursor, world_time)
+			if perf != null:
+				perf.call("capture", "history_prepare", Time.get_ticks_usec() - prepare_begin,
+					int(fauna_history != null and fauna_history != previous_view))
 			if fauna_history == null:
 				# Keep the animal cursor unchanged if history setup ever fails;
 				# never fall back to a future live plant projection.
@@ -2390,8 +2419,12 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 			# Reserve one extra replay slice after any bounded cursor warm-up.
 			fauna_history.call("begin_tick", MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK + 1)
 			if float(fauna_history.call("clock")) + 0.0001 < history_cursor:
+				var warm_begin := Time.get_ticks_usec() if perf != null else 0
 				fauna_history.call("advance_to", history_cursor, MAX_HISTORY_VIEW_SLICES_PER_CHUNK_TICK)
-				if float(fauna_history.call("clock")) + 0.0001 < history_cursor:
+				var deferred := float(fauna_history.call("clock")) + 0.0001 < history_cursor
+				if perf != null:
+					perf.call("capture", "history_warm", Time.get_ticks_usec() - warm_begin, int(deferred))
+				if deferred:
 					stats["chunks"] = int(stats.get("chunks", 0)) + 1
 					stats["animals"] = int(stats.get("animals", 0)) + FaunaEcologyScript.count(data)
 					stats["history_budget_deferred"] = int(stats.get("history_budget_deferred", 0)) + 1
@@ -2415,14 +2448,23 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"_prepare_fixed_timed_food_scan": Callable(self, "_prepare_fauna_food_scan").bind(data, owner_key, owner_coord),
 		"graze_at": Callable(self, "_fauna_graze_at").bind(data),
 	}
+	var advance_begin := Time.get_ticks_usec() if perf != null else 0
 	var result: Dictionary = FaunaEcologyScript.advance(
 		data, world_time, CoordsScript.SEED, ctx, FaunaEcologyScript.MAX_SLICES_PER_TICK)
+	if perf != null:
+		var slices := int(result.get("slices", 0))
+		perf.call("capture", "advance_slices" if slices > 0 else "advance_empty",
+			Time.get_ticks_usec() - advance_begin, slices)
 	# Land the transfers in the same synchronous call that produced them: the
 	# destination is proven to have room (that is why the step was allowed at
 	# all), so an individual is never duplicated and never lost.
-	for animal_v in (result.get("transfers", []) as Array):
+	var transfers: Array = result.get("transfers", [])
+	var transfer_begin := Time.get_ticks_usec() if perf != null and not transfers.is_empty() else 0
+	for animal_v in transfers:
 		if not _land_fauna_transfer(animal_v as Dictionary, data, world_time):
 			_return_fauna_transfer(animal_v as Dictionary, data)
+	if perf != null and not transfers.is_empty():
+		perf.call("capture", "transfer", Time.get_ticks_usec() - transfer_begin, transfers.size())
 	stats["chunks"] = int(stats["chunks"]) + 1
 	for field in ["slices", "backlog", "coarse_slices", "initialized", "fed",
 			"born", "died", "moved", "paired", "aborted", "capped"]:
