@@ -10659,6 +10659,33 @@ func pan_camera(world_delta: Vector2) -> void:
 ## it clears a follow that is already running: F must be one-shot even when the
 ## scene or the player had continuous follow switched on, otherwise the next
 ## frame would drag the camera along with the colonist again.
+## A locator for the first currently visible blueprint, in the existing site order.
+## Do not project a position or name to the HUD, even for an explored site.
+func _first_visible_blueprint_origin() -> Variant:
+	if colony == null or _load_failed or _actor_location_plan != null or _actor_location_restore_failed:
+		return null
+	for candidate in blueprint_ids():
+		var tile: Vector2i = colony.call("building_origin", str(candidate))
+		if tile_state(tile) == ExplorationScript.VISIBLE:
+			return tile
+	return null
+
+
+func has_visible_blueprint_to_focus() -> bool:
+	return _first_visible_blueprint_origin() != null
+
+
+func focus_first_visible_blueprint() -> bool:
+	if _camera == null or _world_map_open() or (architect != null and bool(architect.call("active"))):
+		return false
+	var tile: Variant = _first_visible_blueprint_origin()
+	if tile == null:
+		return false
+	_set_camera_center(ExplorationScript.tile_center_world(tile))
+	disable_camera_follow()
+	return true
+
+
 func focus_selected() -> bool:
 	if _camera == null:
 		return false
