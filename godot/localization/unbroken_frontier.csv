@@ -837,3 +837,5 @@ Plank reserve target: %d,Plank reserve target: %d,木板储备目标：%d块,木
 "The resident cannot fetch %d × %s for this batch. Carry the full batch or clear the route.","The resident cannot fetch %d × %s for this batch. Carry the full batch or clear the route.","这名居民暂时无法为本批取到 %d × %s。请让其随身带齐，或检查取料路线。","這名居民暫時無法為本批取到 %d × %s。請讓其隨身帶齊，或檢查取料路線。","Ce colon ne peut pas récupérer %d × %s. Faites-lui porter tous les ingrédients ou libérez le passage."
 Eat one %s from the ground,Eat one %s from the ground,从地上吃一份%s,從地上吃一份%s,Manger un %s au sol
 Prioritize delivery and construction here,Prioritize delivery and construction here,优先给这里送料和施工,優先給這裡送料和施工,Prioriser les livraisons et la construction ici
+Plan final bedroom roof square for faster rest,Plan final bedroom roof square for faster rest,规划卧室最后一格屋顶（休息恢复更快）,規劃臥室最後一格屋頂（休息恢復更快）,Prévoir la dernière case de toit pour mieux se reposer
+The final bedroom roof square is already planned. Finish it to improve rest.,The final bedroom roof square is already planned. Finish it to improve rest.,卧室最后一格屋顶已规划，完工后可加快休息恢复。,臥室最後一格屋頂已規劃，完工後可加快休息恢復。,"La dernière case du toit est déjà prévue. Terminez-la pour mieux vous reposer."
