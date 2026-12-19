@@ -3,6 +3,7 @@ extends SceneTree
 ## Controlled smelter/mineral stock; real shared bill, named fetch and iron output.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
+const Items := preload("res://scripts/world/item_types.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
