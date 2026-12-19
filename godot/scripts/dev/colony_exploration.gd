@@ -1246,6 +1246,9 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	# Residents can reuse the same scene nodes and stable IDs across slots.
+	# The old world's explicit camera follow is not an order for the new one.
+	disable_camera_follow()
 	_stockpile_window_offset = 0
 	_zoned_berry_after.clear()
 	_session_control_groups.clear()
