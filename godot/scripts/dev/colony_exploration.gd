@@ -104,6 +104,9 @@ var _selected: Object = null
 var _world_selected_ids: Array[String] = []
 # Only runtime selection identities. Never serialized or shared across worlds.
 var _session_control_groups: Dictionary = {}
+const CONTROL_GROUP_DOUBLE_RECALL_MS := 400
+var _last_keyboard_group_recall_slot := 0
+var _last_keyboard_group_recall_ms := 0
 const MAX_PENDING_WALK_WAYPOINTS := 4
 const WALK_WAYPOINT_PATH_BUDGET := 1024
 var _walk_waypoints: Dictionary = {}
@@ -1241,6 +1244,7 @@ func _reset_runtime_work_state() -> void:
 	_stockpile_window_offset = 0
 	_zoned_berry_after.clear()
 	_session_control_groups.clear()
+	_last_keyboard_group_recall_slot = 0
 	_walk_waypoints.clear()
 	_active_walk_waypoints.clear()
 	_walk_waypoint_turn = 0
@@ -9834,10 +9838,21 @@ func _handle_session_control_group(event: InputEventKey) -> bool:
 	if slot < 1 or slot > 9:
 		return false
 	if not _control_group_input_available():
+		_last_keyboard_group_recall_slot = 0
 		return true
 	if event.shift_pressed:
+		var live_ids := _living_control_group_members(slot)
+		var now := Time.get_ticks_msec()
+		var center := not live_ids.is_empty() and _last_keyboard_group_recall_slot == slot \
+			and now - _last_keyboard_group_recall_ms <= CONTROL_GROUP_DOUBLE_RECALL_MS \
+			and selected_colonist_ids() == live_ids
 		recall_session_control_group(slot)
+		_last_keyboard_group_recall_slot = 0 if center or live_ids.is_empty() else slot
+		_last_keyboard_group_recall_ms = now
+		if center:
+			focus_selected()
 	else:
+		_last_keyboard_group_recall_slot = 0
 		var ids := selected_colonist_ids()
 		if not ids.is_empty():
 			_session_control_groups[slot] = {"ids": ids, "primary": selected_colonist_id()}
