@@ -260,6 +260,23 @@ func set_industrial_power_disabled(id: String, disabled: bool) -> bool:
 	return true
 
 
+## Priority is a property of an existing completed consumer, not power stored
+## in a save. Both the world power cache and visual lights use the same event.
+func set_power_priority(id: String, enabled: bool) -> bool:
+	if not is_complete(id) or BuildingTypesScript.power_demand(str(get_building(id).get("type", ""))) <= 0:
+		return false
+	var record: Dictionary = _buildings[id]
+	if bool(record.get("power_priority", false)) == enabled:
+		return true
+	if enabled:
+		record["power_priority"] = true
+	else:
+		record.erase("power_priority")
+	modified = true
+	power_setting_changed.emit()
+	return true
+
+
 ## Admission is per completed wooden door. The absent state preserves the
 ## default block used by older saves; resident walkability is independent.
 func set_wildlife_door_open(id: String, allow_passage: bool) -> bool:
@@ -2374,6 +2391,8 @@ func serialize() -> Dictionary:
 		}
 		if bool(record.get("power_disabled", false)):
 			saved_record["power_disabled"] = true
+		if bool(record.get("power_priority", false)):
+			saved_record["power_priority"] = true
 		if bool(record.get("wildlife_door_open", false)):
 			saved_record["wildlife_door_open"] = true
 		if bool(record.get("pantry_meals_only", false)):
@@ -2644,6 +2663,12 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid power switch state" % building_id)
 			if record["power_disabled"]:
 				decoded[building_id]["power_disabled"] = true
+		if record.has("power_priority"):
+			if typeof(record["power_priority"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or BuildingTypesScript.power_demand(type_id) <= 0:
+				return _reject("building '%s' has invalid power priority" % building_id)
+			if record["power_priority"]:
+				decoded[building_id]["power_priority"] = true
 		if record.has("wildlife_door_open"):
 			if typeof(record["wildlife_door_open"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
 					or not BuildingTypesScript.is_door(type_id):

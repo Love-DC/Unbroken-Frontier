@@ -133,6 +133,11 @@ var _world_selection_crossed_threshold := false
 var _world_selection_box: Panel = null
 var _inspect_target: Dictionary = {}
 var _context_target: Dictionary = {}
+## Revision of existing building geometry, read only by residents in a shelter
+## order. No topology scan occurs during ordinary movement or dispatch.
+var _shelter_geometry_revision := 0
+const SHELTER_ORDER_META := "selected_shelter_order"
+const SHELTER_WORK_SOURCE := "civilian_shelter"
 var _hud: Object = null
 ## Short-lived player feedback ("Saved", "Could not save: ..."), in seconds of
 ## wall time. Never used for gameplay state: losing a toast must not lose a fact.
@@ -313,6 +318,8 @@ var _auto_assignments: Dictionary = {}
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
+# One explicit follow-up per worker, bound to the active manual chop ticket.
+var _manual_next_chop: Dictionary = {}
 var _manual_berry_harvest_ticket := 0
 var _manual_mine_ticket := 0
 var _manual_hunt_ticket := 0
@@ -1309,6 +1316,7 @@ func _reset_runtime_work_state() -> void:
 		scheduler.call("reset")
 	_auto_assignments.clear()
 	_manual_claims.clear()
+	_manual_next_chop.clear()
 	_manual_farm_seed_fetches.clear()
 	_manual_carry_harvest.clear()
 	_manual_blueprint_deliveries.clear()
@@ -2318,6 +2326,7 @@ func mark_timber_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 
 
 func _on_stockpile_building_changed(_id: String, _origin: Vector2i) -> void:
+	_shelter_geometry_revision += 1
 	if is_instance_valid(_berry_overlay) and work_settings != null and not work_settings.stockpile_tiles.is_empty():
 		_berry_overlay.queue_redraw()
 
@@ -3710,6 +3719,7 @@ func _release_manual(colonist_id: String) -> bool:
 		return false
 	var key: String = str(_manual_claims.get(colonist_id, ""))
 	_manual_claims.erase(colonist_id)
+	_manual_next_chop.erase(colonist_id)
 	var seed := _farm_seed_source_key(_manual_farm_seed_fetches.get(colonist_id, {}))
 	if not seed.is_empty() and scheduler != null:
 		scheduler.call("release", seed, colonist_id)
@@ -3802,6 +3812,8 @@ func _dispatch_pass() -> void:
 		# A stationed guard has no walk or work target while standing still.
 		# Do not let an ordinary job silently pull either kind of guard away.
 		if combat_mode(id) in ["hold", "hold_until_clear"]:
+			continue
+		if not _valid_shelter_order(_colonist_by_id(id)).is_empty():
 			continue
 		ids.append(id)
 	var duplicates: Array = duplicate_stable_ids()
@@ -7542,9 +7554,9 @@ func _power_for_building(building_id: String) -> Dictionary:
 	for raw_id in colony.call("building_ids"):
 		var id: String = str(raw_id)
 		var record: Dictionary = colony.call("get_building", id)
-		parts.append("%s:%s:%d,%d:%s:%s" % [id, str(record.get("type", "")),
+		parts.append("%s:%s:%d,%d:%s:%s:%s" % [id, str(record.get("type", "")),
 			int(record.get("x", 0)), int(record.get("y", 0)), str(record.get("state", "complete")),
-			str(record.get("power_disabled", false))])
+			str(record.get("power_disabled", false)), str(record.get("power_priority", false))])
 	var signature: String = "|".join(parts)
 	if signature != _power_cache_signature:
 		_power_cache = PowerGridScript.evaluate_colony(colony)
@@ -8098,6 +8110,47 @@ func _cancel_chop_offer(target_id: String) -> Dictionary:
 	return {"actor": target_id, "tile": tile, "key": key, "ticket": ticket}
 
 
+## Queue only after the player's active manual reservation. The follow-up
+## itself is never reserved until the current tree actually produces wood.
+func _next_chop_offer(target: Dictionary) -> Dictionary:
+	if target.has("error"):
+		return {}
+	var id: String = target.actor_id
+	var active := _cancel_chop_offer(id)
+	if active.is_empty() or _manual_next_chop.has(id):
+		return {}
+	return {"id": id, "current": active.tile, "ticket": active.ticket,
+		"next": target.tile, "tree_id": target.tree_id}
+
+
+func _execute_next_chop() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_next_chop", {})
+	_context_target = {}
+	if expected.is_empty() or _next_chop_offer(_tree_chop_offer(expected.next)) != expected:
+		return {"ok": false, "error": tr("Chop queue changed. Open the menu again.")}
+	_manual_next_chop[expected.id] = expected
+	show_toast(tr("Queued one more tree for this resident"))
+	return {"ok": true, "error": ""}
+
+
+func _finished_chop_followup(id: String, actor: Object, tile: Vector2i) -> Dictionary:
+	var queued: Dictionary = _manual_next_chop.get(id, {})
+	var key := "chop:%d,%d" % [tile.x, tile.y]
+	if queued.is_empty() or scheduler == null or queued.current != tile \
+			or int(actor.get_meta("manual_chop_ticket", 0)) != int(queued.ticket) \
+			or str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id:
+		return {}
+	return queued
+
+
+func _continue_finished_chop(id: String, actor: Object, queued: Dictionary) -> bool:
+	if queued.is_empty() or colony == null or bool(colony.call("should_rest", id)):
+		return false
+	var next := _tree_chop_offer_for(id, actor, queued.next)
+	return not next.has("error") and int(next.tree_id) == int(queued.tree_id) \
+			and bool(_commit_tree_chop_offer(next, actor).get("ok", false))
+
+
 func _execute_cancel_chop() -> Dictionary:
 	var expected: Dictionary = _context_target.get("offered_cancel_chop", {})
 	var target_id := str(_context_target.get("id", ""))
@@ -8622,9 +8675,21 @@ func _execute_drive_wildlife() -> Dictionary:
 		return {"ok": false, "error": error}
 	if is_simulation_paused():
 		return {"ok": false, "error": tr("Resume before driving away wildlife.")}
-	var tile: Vector2i = offered.tile
-	var here: Vector2i = offered.here
-	var away: Vector2i = tile - here
+	var result: String = _step_visible_wildlife_away(offered.tile, str(offered.id), offered.here)
+	match result:
+		"moved":
+			return {"ok": true, "error": ""}
+		"breeding":
+			error = tr("This animal will not leave its breeding site.")
+		"blocked":
+			error = tr("No safe space to drive this animal away.")
+	return {"ok": false, "error": error}
+
+
+## One bounded movement used by an explicit drive action and by contact with a
+## visible moving threat. The existing ecology step is the only position writer.
+func _step_visible_wildlife_away(tile: Vector2i, id: String, threat: Vector2i) -> String:
+	var away: Vector2i = tile - threat
 	var offsets: Array[Vector2i] = []
 	if away.x != 0:
 		offsets.append(Vector2i(signi(away.x), 0))
@@ -8634,23 +8699,35 @@ func _execute_drive_wildlife() -> Dictionary:
 		if not offsets.has(step):
 			offsets.append(step)
 	var candidates: Array[Vector2i] = []
-	for step in offsets:
+	for step: Vector2i in offsets:
 		var dest: Vector2i = tile + step
-		if (dest - here).length_squared() > away.length_squared() and tile_state(dest) == ExplorationScript.VISIBLE \
+		if (dest - threat).length_squared() > away.length_squared() and tile_state(dest) == ExplorationScript.VISIBLE \
 				and not is_instance_valid(_colonist_on_tile(dest)):
 			candidates.append(dest)
-	var result: String = str(_streamer.call("drive_wildlife_step", tile, str(offered.id), candidates, simulation_time()))
-	match result:
-		"moved":
-			if _observed_wildlife_id == str(offered.id):
-				_wildlife_observation_dirty = true
-			return {"ok": true, "error": ""}
-		"breeding":
-			error = tr("This animal will not leave its breeding site.")
-		"blocked":
-			error = tr("No safe space to drive this animal away.")
-	return {"ok": false, "error": error}
+	var result: String = str(_streamer.call("drive_wildlife_step", tile, id, candidates, simulation_time()))
+	if result == "moved" and _observed_wildlife_id == id:
+		_wildlife_observation_dirty = true
+	return result
 
+
+## A successful hostile step can alarm at most one newly contacted animal.
+## This is not a fear-radius scan: test the entered cell and its four cardinal
+## neighbours once. Ignore ongoing contact, hidden cells and assigned hunts.
+func on_frontier_threat_step(previous: Vector2i, current: Vector2i) -> void:
+	var length: int = (current - previous).length_squared()
+	if _load_failed or _streamer == null or scheduler == null or length < 1 or length > 2 \
+			or not monster_is_visible(current):
+		return
+	for offset: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var contact: Vector2i = current + offset
+		var before: Vector2i = contact - previous
+		if offset != Vector2i.ZERO and absi(before.x) + absi(before.y) <= 1:
+			continue
+		var id: String = _visible_observation_id(contact)
+		if id.is_empty() or not str(scheduler.call("owner_of", "hunt:" + id)).is_empty():
+			continue
+		if _step_visible_wildlife_away(contact, id, current) == "moved":
+			return
 
 func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var actions: Array = []
@@ -8700,6 +8777,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
 		var resident := str(target.get("id", ""))
+		var shelter_end := _shelter_release_offer(resident)
+		if not shelter_end.is_empty():
+			actions.append({"id": "release_shelter", "offer": shelter_end, "label": tr("End indoor shelter order")})
 		var carried_drop := _carried_drop_offer(resident)
 		if not carried_drop.is_empty():
 			actions.append({"id": "drop_own_carried_stack", "offer": carried_drop,
@@ -8905,6 +8985,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "circuit_close" if open else "circuit_open",
 				"label": tr("Connect this circuit") if open else tr("Disconnect this circuit"),
 				"building_id": building_id})
+		if not building_id.is_empty() and BuildingTypesScript.power_demand(str(building.get("type", ""))) > 0 \
+				and is_building_complete(building_id) and _building_visible(building):
+			var priority := bool(building.get("power_priority", false))
+			actions.append({"id": "power_priority_normal" if priority else "power_priority_high",
+				"label": tr("Use normal power priority") if priority else tr("Prioritize power to this device"),
+				"building_id": building_id, "enabled": not priority})
 		if building_id != "" and BuildingTypesScript.can_switch_generator(str(building.get("type", ""))) \
 				and is_building_complete(building_id) and _building_visible(building):
 			var generator_off := bool(building.get("power_disabled", false))
@@ -9263,6 +9349,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					delivery["id"] = "deliver_blueprint"
 					delivery["label"] = tr("Deliver %d × %s") % [delivery.count, PlayerTextScript.item_name(delivery.item)]
 					actions.append(delivery)
+			var shelter_here := _door_shelter_offer(building_id)
+			if not shelter_here.is_empty():
+				actions.append({"id": "shelter_inside_door", "offer": shelter_here,
+					"label": tr("Shelter inside this doorway")})
 			var table_nudge := _table_nudge_offer(building_id)
 			if not table_nudge.is_empty():
 				actions.append({"id": "nudge_wood_table", "offer": table_nudge,
@@ -9390,6 +9480,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					worker_name = str(offer.actor_id)
 				actions.append({"id": "chop_tree", "label": tr("Assign %s to chop this tree") % worker_name,
 					"actor_id": offer.actor_id})
+				var followup := _next_chop_offer(offer)
+				if not followup.is_empty():
+					actions.append({"id": "queue_next_chop", "offer": followup,
+						"label": tr("Chop this tree after the current one")})
 	if kind in ["tile", "item"] and _can_remove_empty_farm_square(tile):
 		actions.append({"id": "remove_empty_farm_square", "label": tr("Remove this empty farm square")})
 	if kind == "building" and str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED:
@@ -9596,6 +9690,129 @@ func _roof_repair_offer(target: Dictionary) -> Dictionary:
 	return {"tile": tile} if placement.get("ok", false) else {}
 
 
+## This is a non-combat order; it shares no state with guards and never
+## suppresses the existing food/rest logic. A real move or job wins afterward.
+func _shelter_tile_belongs_to_door(door: String, tile: Vector2i) -> bool:
+	if colony == null or _outside_world(tile) or tile_state(tile) != ExplorationScript.VISIBLE \
+			or not is_tile_walkable(tile):
+		return false
+	var structure: Dictionary = colony.call("get_building", door)
+	if not BuildingTypesScript.is_door(str(structure.get("type", ""))) \
+			or str(structure.get("state", "")) != ColonyStateScript.STATE_COMPLETE:
+		return false
+	var entry: Vector2i = colony.call("building_origin", door)
+	var delta := entry - tile
+	if absi(delta.x) + absi(delta.y) != 1:
+		return false
+	var room: Dictionary = colony.call("room_at", tile)
+	return bool(room.get("sheltered", false))
+
+
+func _clear_shelter_order(actor: Object, stop_travel: bool) -> void:
+	if not is_instance_valid(actor) or not actor.has_meta(SHELTER_ORDER_META):
+		return
+	actor.remove_meta(SHELTER_ORDER_META)
+	if str(actor.get("work_source")) != SHELTER_WORK_SOURCE:
+		return
+	if stop_travel and bool(actor.get("has_move_target")):
+		actor.call("stop")
+	else:
+		actor.set("work_source", "")
+
+
+func _valid_shelter_order(actor: Object) -> Dictionary:
+	if not is_instance_valid(actor) or not actor.has_meta(SHELTER_ORDER_META):
+		return {}
+	var order: Dictionary = actor.get_meta(SHELTER_ORDER_META)
+	var id := str(actor.get("stable_id"))
+	if colony == null or int(order.owner) != colony.get_instance_id() \
+			or str(actor.get("work_source")) != SHELTER_WORK_SOURCE \
+			or int(actor.get("move_order_serial")) != int(order.serial):
+		_clear_shelter_order(actor, false)
+		return {}
+	var travelling := bool(actor.get("has_move_target"))
+	if not bool(colony.call("is_alive", id)) or bool(actor.get("incapacitated")) \
+			or bool(colony.call("should_seek_food", id)) or bool(actor.get("is_resting")) \
+			or bool(actor.get("has_work_target")) or _combat_orders.has(id) \
+			or (not travelling and actor.call("world_tile") != order.tile):
+		_clear_shelter_order(actor, travelling)
+		return {}
+	if int(order.geometry) != _shelter_geometry_revision:
+		if not _shelter_tile_belongs_to_door(str(order.door), order.tile):
+			_clear_shelter_order(actor, travelling)
+			return {}
+		order["geometry"] = _shelter_geometry_revision
+	return order
+
+
+func _door_shelter_offer(door: String) -> Dictionary:
+	var id := selected_colonist_id()
+	if _load_failed or colony == null or id.is_empty() or selected_colonist_ids() != [id] \
+			or not is_instance_valid(_selected) or not bool(colony.call("is_alive", id)) \
+			or bool(_selected.get("incapacitated")) or _combat_orders.has(id) \
+			or bool(colony.call("should_seek_food", id)):
+		return {}
+	var structure: Dictionary = colony.call("get_building", door)
+	if not BuildingTypesScript.is_door(str(structure.get("type", ""))) \
+			or str(structure.get("state", "")) != ColonyStateScript.STATE_COMPLETE:
+		return {}
+	var entry: Vector2i = colony.call("building_origin", door)
+	if tile_state(entry) != ExplorationScript.VISIBLE:
+		return {}
+	var goal: Variant = null
+	for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var tile := entry + offset
+		if not _shelter_tile_belongs_to_door(door, tile):
+			continue
+		# No implicit side decision between two sheltered rooms.
+		if goal != null:
+			return {}
+		goal = tile
+	if goal == null:
+		return {}
+	var goal_tile: Vector2i = goal
+	var occupant := _colonist_on_tile(goal_tile)
+	if (occupant != null and occupant != _selected) or _ordinary_click_goal_taken(goal_tile):
+		return {}
+	for row: Dictionary in colony.call("living_monsters"):
+		if Vector2i(int(row.get("x", 0)), int(row.get("y", 0))) == goal_tile:
+			return {}
+	return {"resident": id, "door": door, "tile": goal_tile, "owner": colony.get_instance_id()}
+
+
+func _shelter_release_offer(id: String) -> Dictionary:
+	if id.is_empty() or selected_colonist_ids() != [id] or not is_instance_valid(_selected) \
+			or tile_state(_selected.call("world_tile")) != ExplorationScript.VISIBLE:
+		return {}
+	var order := _valid_shelter_order(_selected)
+	return {} if order.is_empty() else {"resident": id, "serial": order.serial, "owner": order.owner}
+
+
+func _execute_shelter_order(release: bool) -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_shelter_order", {})
+	_context_target = {}
+	var error := tr("Shelter or resident changed. Open the menu again.")
+	if offer.is_empty():
+		return {"ok": false, "error": error}
+	if release:
+		if offer != _shelter_release_offer(str(offer.resident)):
+			return {"ok": false, "error": error}
+		_clear_shelter_order(_selected, true)
+		show_toast(tr("Indoor shelter order ended"))
+		return {"ok": true, "error": ""}
+	if offer != _door_shelter_offer(str(offer.door)):
+		return {"ok": false, "error": error}
+	var goal: Vector2i = offer.tile
+	if not command_selected_move(ExplorationScript.tile_center_world(goal)):
+		return {"ok": false, "error": tr("There is no route to that target")}
+	_selected.set("work_source", SHELTER_WORK_SOURCE)
+	offer["serial"] = int(_selected.get("move_order_serial"))
+	offer["geometry"] = _shelter_geometry_revision
+	_selected.set_meta(SHELTER_ORDER_META, offer)
+	show_toast(tr("Resident will shelter indoors instead of taking automatic work"))
+	return {"ok": true, "error": ""}
+
+
 func _table_nudge_offer(id: String) -> Dictionary:
 	var resident := selected_colonist_id()
 	if _load_failed or colony == null or scheduler == null or selected_colonist_ids() != [resident] \
@@ -9682,6 +9899,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_mark_ground_berry_stockpile"] = true
 		elif str(action.get("id", "")) == "remove_stockpile_cell":
 			_context_target["offered_remove_stockpile_cell"] = true
+		elif str(action.get("id", "")) in ["shelter_inside_door", "release_shelter"]:
+			_context_target["offered_shelter_order"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "nudge_wood_table":
 			_context_target["offered_table_nudge"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "demolish_floor_beneath_furniture":
@@ -9790,6 +10009,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_personal_berry_harvest"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "queue_next_chop":
+			_context_target["offered_next_chop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "group_chop_tree":
 			_context_target["offered_group_tree_chop"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["research", "research_optional"]:
@@ -9869,6 +10090,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_wildlife_door"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "industrial_drill_once":
 			_context_target["offered_industrial_drill_once"] = action.get("offer", {})
+		elif str(action.get("id", "")) in ["power_priority_normal", "power_priority_high"]:
+			_context_target["offered_power_priority"] = action.duplicate()
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "discard_paused_batch":
@@ -10109,6 +10332,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		else:
 			show_toast(PlayerTextScript.feedback(str(placed.get("error", ""))))
 		return placed
+	if action_id in ["shelter_inside_door", "release_shelter"]:
+		return _execute_shelter_order(action_id == "release_shelter")
 	if action_id == "nudge_wood_table":
 		var offered_table: Dictionary = _context_target.get("offered_table_nudge", {})
 		_context_target = {}
@@ -10134,6 +10359,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": true, "error": ""}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "queue_next_chop":
+		return _execute_next_chop()
 	if action_id == "group_chop_tree":
 		return _execute_group_tree_chop()
 	if action_id == "rest_here":
@@ -10491,6 +10718,19 @@ func execute_context_action(action_id: String) -> Dictionary:
 				ok = bool(colony.call("set_industrial_power_disabled", id, want_open))
 			if not ok:
 				error = tr("Device power options changed. Open the menu again.")
+		"power_priority_normal", "power_priority_high":
+			var offer: Dictionary = _context_target.get("offered_power_priority", {})
+			var at: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+			var live := building_at(at)
+			var id := str(live.get("id", ""))
+			var enabled := action_id == "power_priority_high"
+			if colony != null and not id.is_empty() and chosen == offer \
+					and str(offer.get("building_id", "")) == id and bool(offer.get("enabled", false)) == enabled \
+					and is_building_complete(id) and _building_visible(live) \
+					and bool(live.get("power_priority", false)) != enabled:
+				ok = bool(colony.call("set_power_priority", id, enabled))
+			if not ok:
+				error = tr("Device power options changed. Open the menu again.")
 		"industrial_power_on", "industrial_power_off":
 			var id := str(chosen.get("building_id", ""))
 			var want_off := action_id == "industrial_power_off"
@@ -10653,6 +10893,7 @@ func _auto_key_of(colonist: Object) -> String:
 ## two passes. A production order that gives up would silently stop working while
 ## the HUD still says it is on.
 func _fail_work_target(colonist: Object, reason: String, charge: bool = true) -> void:
+	_manual_next_chop.erase(str(colonist.get("stable_id")))
 	var key: String = _auto_key_of(colonist)
 	var trip: Dictionary = _auto_assignments.get(str(colonist.get("stable_id")), {})
 	if key != "" and charge and not bool(trip.get("selected_meal", false)):
@@ -10767,12 +11008,21 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 	# A felled tree is now a stump and no longer a candidate; release the claim
 	# so the colonist can be dispatched to the next tree on the following pass.
 	var manually_ordered := str(colonist.get("work_source")) == "manual"
+	var id := str(colonist.get("stable_id"))
+	var queued := _finished_chop_followup(id, colonist, tile) if manually_ordered else {}
 	colonist.call("cancel_work")
 	if manually_ordered:
-		var id := str(colonist.get("stable_id"))
 		_release_manual(id)
+		# command_work_path resets work progress; the next tree requires its
+		# normal travel and complete work cycle, never credit from this one.
+		var started_next := _continue_finished_chop(id, colonist, queued)
 		if selected_colonist_ids().has(id):
-			show_toast(tr("Tree felled"))
+			if started_next:
+				show_toast(tr("Tree felled; moving on to the queued tree"))
+			elif not queued.is_empty():
+				show_toast(tr("Tree felled; the queued tree is no longer available"))
+			else:
+				show_toast(tr("Tree felled"))
 	else:
 		_release_auto(colonist, "tree felled")
 
@@ -11007,7 +11257,7 @@ func try_civilian_evade(id: String, enemy_tile: Vector2i) -> bool:
 	if colony == null or _combat_orders.has(id) or not colony.call("is_alive", id):
 		return false
 	var actor: Object = _colonist_by_id(id)
-	if actor == null or _manual_command_active(actor):
+	if actor == null or _manual_command_active(actor) or not _valid_shelter_order(actor).is_empty():
 		return false
 	var here: Vector2i = actor.call("world_tile")
 	var distance: int = absi(here.x - enemy_tile.x) + absi(here.y - enemy_tile.y)

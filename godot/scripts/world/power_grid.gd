@@ -5,8 +5,8 @@ extends RefCounted
 ##
 ## The graph is rebuilt from building footprints whenever queried. Nothing in
 ## this class is persisted: buildings and conduits are the source of truth.
-## Connections are cardinal-only. Every consumer on a connected component is
-## powered only when that component's total generation covers its total demand.
+## Connections are cardinal-only. Networks without explicit priority loads
+## keep their original all-or-nothing rule. Priority is local to one component.
 
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 
@@ -126,6 +126,7 @@ static func evaluate_records(records: Array) -> Dictionary:
 			"demand": 0 if load_off else demand,
 			"conduit": conduit,
 			"switched_off": load_off or generator_off,
+			"priority": not load_off and demand > 0 and record.get("power_priority", false) == true,
 		}
 
 	var visited: Dictionary = {}
@@ -175,6 +176,25 @@ static func evaluate_records(records: Array) -> Dictionary:
 			component_supply += int(meta.get("supply", 0))
 			component_demand += int(meta.get("demand", 0))
 		var enough: bool = component_supply >= component_demand
+		var priority_powered: Dictionary = {}
+		var ordinary_powered := false
+		if not enough:
+			var remaining := component_supply
+			var ordinary_demand := 0
+			for raw_id in component_ids:
+				var priority_id := str(raw_id)
+				var data: Dictionary = metadata_by_id[priority_id]
+				var demand := int(data.get("demand", 0))
+				if demand <= 0:
+					continue
+				if not bool(data.get("priority", false)):
+					ordinary_demand += demand
+				elif demand <= remaining:
+					# component_ids already uses stable ID order. Never split
+					# a device's load and never borrow from another component.
+					priority_powered[priority_id] = true
+					remaining -= demand
+			ordinary_powered = ordinary_demand <= remaining
 		var component_index: int = components.size()
 		for building_id in component_ids:
 			var id: String = str(building_id)
@@ -182,20 +202,24 @@ static func evaluate_records(records: Array) -> Dictionary:
 			var meta: Dictionary = metadata_by_id[id]
 			var load: int = int(meta.get("demand", 0))
 			var supply: int = int(meta.get("supply", 0))
+			var priority := bool(meta.get("priority", false))
+			var live := load > 0 and (enough or priority_powered.has(id) or (not priority and ordinary_powered))
 			power_by_building[id] = {
 				"supply": supply,
 				"demand": load,
 				"conduit": bool(meta.get("conduit", false)),
 				"connected": component_supply > 0,
-				"powered": load > 0 and enough,
+				"powered": live,
+				"priority": priority,
+				"shed_by_priority": not priority and load > 0 and not live and not priority_powered.is_empty(),
 				"component_supply": component_supply,
 				"component_demand": component_demand,
 			}
 			if bool(meta.get("switched_off", false)):
 				power_by_building[id]["switched_off"] = true
 			if load > 0:
-				powered[id] = enough
-				if enough:
+				powered[id] = live
+				if live:
 					powered_count += 1
 				else:
 					unpowered_count += 1
