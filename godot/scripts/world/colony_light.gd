@@ -49,6 +49,7 @@ func _ready() -> void:
 	var additive := CanvasItemMaterial.new()
 	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	_lamp_layer.material = additive
+	_lamp_layer.self_modulate = Color(1, 1, 1, 0)
 	# Local world overlay only. Never tint the HUD or consume unobserved cells.
 	add_child(_lamp_layer)
 	_lamp_layer.draw.connect(_paint_lamps)
@@ -74,8 +75,8 @@ func _process(_delta: float) -> void:
 	var next_night := 1.0 - daylight
 	if next_night != _night:
 		_night = next_night
-		if not _powered_lamps.is_empty():
-			_lamp_layer.queue_redraw()
+		# Update only layer alpha; fog and power events own redraws.
+		_lamp_layer.self_modulate = Color(1, 1, 1, _night * 0.38)
 	var horizon := 1.0 - smoothstep(.0, .52, absf(elevation))
 	var warm := Color(1.06, .72, .50) if sin(angle) > 0. else Color(1.0, .80, .72)
 	var light := Color(.41, .54, .79).lerp(Color.WHITE, daylight).lerp(warm, horizon * .88)
@@ -147,7 +148,7 @@ func _repaint_lamps() -> void:
 
 
 func _paint_lamps() -> void:
-	if _night <= 0.0 or _fog == null:
+	if _fog == null:
 		return
 	var world := get_parent()
 	for lamp: Vector2i in _powered_lamps:
@@ -162,4 +163,4 @@ func _paint_lamps() -> void:
 					continue
 				var spot := Rect2(Vector2(tile * TileSize), Vector2(TileSize, TileSize))
 				var patch := Rect2(Vector2(Vector2i(x + 1, y + 1) * TileSize), spot.size)
-				_lamp_layer.draw_texture_rect_region(_glow, spot, patch, Color(1, 1, 1, _night * 0.38))
+				_lamp_layer.draw_texture_rect_region(_glow, spot, patch)
