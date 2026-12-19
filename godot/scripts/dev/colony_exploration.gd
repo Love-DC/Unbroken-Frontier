@@ -7650,6 +7650,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
 		var resident := str(target.get("id", ""))
+		var carried_drop := _carried_drop_offer(resident)
+		if not carried_drop.is_empty():
+			actions.append({"id": "drop_own_carried_stack", "offer": carried_drop,
+				"label": tr("Drop %d × %s at their feet") % [int(carried_drop.count),
+					PlayerTextScript.item_name(str(carried_drop.item))]})
 		var carried_food := _carried_food_order_offer(resident, tile)
 		if not carried_food.is_empty():
 			actions.append({"id": "eat_own_food", "offer": carried_food,
@@ -8364,6 +8369,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "plan_roof_tile":
 			_context_target["offered_roof_tile"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "drop_own_carried_stack":
+			_context_target["offered_carried_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_preference":
 			_context_target["offered_bed_preference"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "rest_at_bed":
@@ -8637,6 +8644,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_ground_meal_order(true)
 	if action_id == "eat_own_food":
 		return _execute_carried_food_order()
+	if action_id == "drop_own_carried_stack":
+		var shown: Dictionary = _context_target.get("offered_carried_drop", {})
+		_context_target = {}
+		if shown.is_empty() or _carried_drop_offer(str(shown.get("resident", ""))) != shown:
+			return {"ok": false, "error": tr("Carried stack changed. Open the menu again.")}
+		return command_selected_drop()
 	if action_id == "stockpile_to_farm":
 		return _execute_convert_stockpile_to_farm()
 	if action_id == "plan_roof_tile":
@@ -12352,6 +12365,20 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 	if not ingredient.is_empty():
 		_manual_ingredient_pickups[colonist_id] = ingredient.duplicate(true)
 	return {"ok": true, "error": ""}
+
+
+## Snapshot a visible, sole selection's exact stack for an explicit menu choice.
+## The transfer itself is still the existing keyboard action.
+func _carried_drop_offer(resident: String) -> Dictionary:
+	if resident.is_empty() or colony == null or selected_colonist_ids() != [resident]:
+		return {}
+	var actor: Object = _colonist_by_id(resident)
+	if not _can_world_select(actor) or tile_state(actor.call("world_tile")) != ExplorationScript.VISIBLE:
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", resident)
+	var item: String = str(cargo.get("item_type_id", ""))
+	var count: int = int(cargo.get("count", 0))
+	return {"resident": resident, "item": item, "count": count} if not item.is_empty() and count > 0 else {}
 
 
 ## G: drop the whole carried stack where the selected colonist stands.
