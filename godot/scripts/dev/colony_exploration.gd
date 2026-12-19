@@ -2766,7 +2766,8 @@ func _ground_meal_stacks(tile: Vector2i, item: String = FoodConfigScript.MEAL_IT
 
 func _ground_meal_order_offer(tile: Vector2i, id: String, include_plan: bool = false,
 		item: String = FoodConfigScript.MEAL_ITEM_ID) -> Dictionary:
-	if _load_failed or colony == null or scheduler == null or id.is_empty() \
+	if not ItemTypesScript.is_valid_id(item) or FoodConfigScript.restore_for(item) <= 0.0 \
+			or not _painted_item_types(tile).has(item) or _load_failed or colony == null or scheduler == null or id.is_empty() \
 			or selected_colonist_ids() != [id] or _selected == null or tile_state(tile) != ExplorationScript.VISIBLE \
 			or not bool(colony.call("is_alive", id)) or _is_busy(id) \
 			or bool(_selected.get("incapacitated")) or _auto_assignments.has(id) or _manual_claims.has(id) \
@@ -2790,25 +2791,39 @@ func _ground_meal_order_offer(tile: Vector2i, id: String, include_plan: bool = f
 			FoodConfigScript.FOOD_APPROACH_PROBES, FoodConfigScript.FOOD_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
 		return {}
-	var offer := {"actor": id, "tile": tile, "stacks": stacks}
+	var offer := {"actor": id, "tile": tile, "item": item, "stacks": stacks}
 	if include_plan:
 		offer["plan"] = plan
 	return offer
 
 
-func _execute_ground_meal_order(raw_berry: bool = false) -> Dictionary:
-	var item := FoodConfigScript.FOOD_ITEM_ID if raw_berry else FoodConfigScript.MEAL_ITEM_ID
-	var offered: Dictionary = _context_target.get("offered_ground_berry" if raw_berry else "offered_ground_meal", {})
+func _ground_food_action(item: String) -> String:
+	match item:
+		FoodConfigScript.MEAL_ITEM_ID:
+			return "eat_ground_meal"
+		FoodConfigScript.FOOD_ITEM_ID:
+			return "eat_ground_berry"
+	return "eat_registered_from_ground:" + item
+
+
+func _is_ground_food_action(action: String) -> bool:
+	return action in ["eat_ground_meal", "eat_ground_berry"] or action.begins_with("eat_registered_from_ground:")
+
+
+func _execute_ground_meal_order(action: String) -> Dictionary:
+	var options: Dictionary = _context_target.get("offered_ground_foods", {})
+	var offered: Dictionary = options.get(action, {})
 	_context_target = {}
 	if not offered.is_empty():
+		var item := str(offered.item)
 		var id := str(offered.actor)
 		var tile: Vector2i = offered.tile
 		var live := _ground_meal_order_offer(tile, id, true, item)
 		var plan: Dictionary = live.get("plan", {})
 		live.erase("plan")
-		if live == offered and _assign_food(_selected, id, {"key": _food_target_key(tile),
-				"tile": tile, "plan": plan, "food_item": item}):
-			_food_targets[id]["ordered_ground_berry" if raw_berry else "ordered_ground_meal"] = live.stacks
+		if _ground_food_action(item) == action and live == offered and _assign_food(_selected, id,
+				{"key": _food_target_key(tile), "tile": tile, "plan": plan, "food_item": item}):
+			_food_targets[id]["ordered_ground_food"] = live.stacks
 			return {"ok": true, "error": ""}
 	var error := tr("The resident or meal on the ground changed. Open the menu again.")
 	show_toast(error)
@@ -2823,14 +2838,14 @@ func _ground_food_reserved_for_item(tile: Vector2i, item: String) -> bool:
 
 
 func _ground_meal_reserved_for_order(tile: Vector2i) -> bool:
-	return _ground_ordered_food_reserved(tile, "ordered_ground_meal")
+	return _ground_ordered_food_reserved(tile, FoodConfigScript.MEAL_ITEM_ID)
 
 
-func _ground_ordered_food_reserved(tile: Vector2i, kind: String) -> bool:
-	if scheduler == null:
+func _ground_ordered_food_reserved(tile: Vector2i, item: String) -> bool:
+	if not _ground_food_reserved_for_item(tile, item):
 		return false
 	var owner: String = scheduler.owner_of(_food_target_key(tile))
-	return _food_targets.get(owner, {}).has(kind)
+	return _food_targets.get(owner, {}).has("ordered_ground_food")
 
 
 func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> bool:
@@ -3003,11 +3018,11 @@ func _apply_eat_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "berry stack reserved for sowing", false)
 		return
 	var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, food_id)
-	var ordered_key := "ordered_ground_berry" if food_id == FoodConfigScript.FOOD_ITEM_ID else "ordered_ground_meal"
-	if target.has(ordered_key) and (scheduler == null or scheduler.owner_of(expected_key) != id \
+	const ORDERED_KEY := "ordered_ground_food"
+	if target.has(ORDERED_KEY) and (scheduler == null or scheduler.owner_of(expected_key) != id \
 			or not bool(colony.call("is_alive", id)) \
 			or float(colony.call("food_value", id)) >= FoodConfigScript.MAX_FOOD \
-			or captured.get("stacks", []) != target[ordered_key]):
+			or captured.get("stacks", []) != target[ORDERED_KEY]):
 		_fail_work_target(colonist, tr("The resident or meal on the ground changed. Open the menu again."), false)
 		return
 	if not bool(captured.get("ok", false)):
@@ -3582,19 +3597,27 @@ func _prefer_marked_timber(rows: Array) -> Array:
 	return result
 
 
-## Move only the marked construction candidate into the first existing
-## construction slot; leave non-construction jobs and measured tiers alone.
+## The one visible mark reorders only existing, path-measured blueprint work.
+## Storage, other jobs, and the player's priority tier stay in their own slots.
 func _prefer_construction_site(rows: Array) -> Array:
 	if colony == null:
 		return rows
 	var preferred := str(colony.call("preferred_construction_site"))
 	if preferred.is_empty():
 		return rows
+	return _prefer_blueprint_work_slot(_prefer_blueprint_work_slot(rows, preferred, false), preferred, true)
+
+
+func _prefer_blueprint_work_slot(rows: Array, preferred: String, delivery: bool) -> Array:
 	var slots: Array[int] = []
 	var chosen := -1
 	for i in rows.size():
 		var row: Dictionary = rows[i]
-		if str(row.get("job", "")) != WorkSettings.JOB_CONSTRUCTION:
+		var eligible := str(row.get("job", "")) == WorkSettings.JOB_CONSTRUCTION
+		if delivery:
+			eligible = str(row.get("job", "")) == WorkSettings.JOB_HAULING \
+				and str(row.get("key", "")).begins_with("haul:")
+		if not eligible:
 			continue
 		slots.append(i)
 		if str(row.get("building", "")) == preferred:
@@ -3708,6 +3731,7 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 						plan = _plan_blueprint_ground_approach(from_tile, target_tile, ctx)
 			if plan.get("ok", false):
 				selected_fetch = {"tile": target_tile, "ground_pickup": _ground_pickup_key(target_tile)}
+				selected_fetch.merge(_prefer_ground_blueprint_destination(candidate, target_tile, plan, ctx))
 	elif candidate.has("ground_pickup"):
 		# This walkability graph has symmetric edges and costs. Searching
 		# out of the pickup cell detects an actual sealed source without
@@ -3787,6 +3811,34 @@ func _plan_blueprint_ground_approach(from_tile: Vector2i, pile: Vector2i, ctx: D
 	if blocked.size() == APPROACH_ORDER.size():
 		return {"ok": false, "confirmed_refused": true, "reason": NavigationServiceScript.STATUS_TARGET_BLOCKED}
 	return _plan_adjacent(from_tile, pile, APPROACH_ORDER.size(), WORK_PATH_BUDGET, ctx, blocked, true)
+
+
+## A priority mark may reuse this already-measured physical pile on a different
+## compatible site. Never hide the default option from the dispatcher: if the
+## marked onward leg does not fit the current budget or isn't reachable, it is
+## still this same ordinary candidate for its original site.
+func _prefer_ground_blueprint_destination(candidate: Dictionary, pile: Vector2i,
+		first: Dictionary, ctx: Dictionary) -> Dictionary:
+	if int(ctx.left) <= 0 or int(ctx.pass.calls) >= int(ctx.pass.limit):
+		return {}
+	var marked := str(colony.call("preferred_construction_site"))
+	if marked.is_empty() or marked == str(candidate.building) or tile_state(pile) != ExplorationScript.VISIBLE:
+		return {}
+	var item := str(candidate.item)
+	var needed := int(colony.call("missing_materials", marked).get(item, 0))
+	var key := "haul:%s:pickup:%s" % [marked, item]
+	if needed <= 0 or int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES \
+			or str(scheduler.call("owner_of", key)) != "":
+		return {}
+	var destination: Vector2i = colony.call("building_interact_tile", marked)
+	var chunks := (ChunkCoordsScript.world_to_chunk(pile) - ChunkCoordsScript.world_to_chunk(destination)).abs()
+	if maxi(chunks.x, chunks.y) > HAUL_SEARCH_CHUNK_RADIUS:
+		return {}
+	var onward := _plan_direct(first.goal, destination, WORK_PATH_BUDGET, ctx)
+	if not onward.get("ok", false):
+		return {}
+	return {"building": marked, "key": key, "blueprint_destination": destination,
+		"count": mini(needed, ItemTypesScript.CARRY_CAPACITY)}
 
 
 func _backup_blueprint_ground_stack(candidate: Dictionary, primary: Vector2i) -> Dictionary:
@@ -7791,16 +7843,21 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			actions.append({"id": "mine", "label": "Mine", "tile": tile})
 	var painted_types := _painted_item_types(tile)
-	if painted_types.has(FoodConfigScript.MEAL_ITEM_ID):
-		var eat_ground := _ground_meal_order_offer(tile, actor_id)
-		if not eat_ground.is_empty():
-			actions.append({"id": "eat_ground_meal", "offer": eat_ground,
-				"label": tr("Eat one cooked meal from the ground")})
-	if painted_types.has(FoodConfigScript.FOOD_ITEM_ID):
-		var eat_berry := _ground_meal_order_offer(tile, actor_id, false, FoodConfigScript.FOOD_ITEM_ID)
-		if not eat_berry.is_empty():
-			actions.append({"id": "eat_ground_berry", "offer": eat_berry,
-				"label": tr("Eat one raw berry from the ground")})
+	for item: String in FoodConfigScript.pantry_order() if not painted_types.is_empty() else []:
+		if not painted_types.has(item):
+			continue
+		var offer := _ground_meal_order_offer(tile, actor_id, false, item)
+		if offer.is_empty():
+			continue
+		var label: String
+		match item:
+			FoodConfigScript.MEAL_ITEM_ID:
+				label = tr("Eat one cooked meal from the ground")
+			FoodConfigScript.FOOD_ITEM_ID:
+				label = tr("Eat one raw berry from the ground")
+			_:
+				label = tr("Eat one %s from the ground") % PlayerTextScript.item_name(item)
+		actions.append({"id": _ground_food_action(item), "offer": offer, "label": label})
 	if not painted_types.is_empty() and has_ground_items(tile):
 		if actor_id == "":
 			notes.append("no colonist selected")
@@ -8018,8 +8075,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var type_id := str(target.get("type", ""))
 				var using_alternate := RecipeTypesScript.is_alternate_for(recipe, type_id)
 				if using_alternate and type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
-					var named := _named_alternate_offer(building_id, actor_id, tile)
-					if not named.is_empty():
+					var named := _named_alternate_offer(building_id, actor_id, tile, true)
+					if named.has("ingredient_feedback"):
+						notes.append(str(named.ingredient_feedback))
+					elif not named.is_empty():
 						actions.append({"id": "selected_alternate_meal", "offer": named,
 							"label": tr("Assign next batch of %s to %s") % [
 								tr(RecipeTypesScript.alternative_name(recipe)), production_worker_name]})
@@ -8151,7 +8210,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not preference.is_empty():
 				var active := str(preference.current) == str(preference.site)
 				actions.append({"id": "automatic_construction_priority", "offer": preference, "label":
-					tr("Clear automatic construction priority") if active else tr("Auto-build this site first")})
+					tr("Clear automatic construction priority") if active else tr("Prioritize delivery and construction here")})
 			if not is_building_complete(building_id) and not actor_id.is_empty():
 				var cancel_build := _cancel_named_build_offer(building_id)
 				if not cancel_build.is_empty():
@@ -8366,7 +8425,7 @@ func _cooking_pickup_valid(tile: Vector2i, id: String, item: String, count: int,
 			return false
 	if item == FoodConfigScript.FOOD_ITEM_ID:
 		var seed := _named_ground_seed_owner(tile)
-		if _ground_ordered_food_reserved(tile, "ordered_ground_berry") or (not seed.is_empty() and seed != id):
+		if _ground_ordered_food_reserved(tile, FoodConfigScript.FOOD_ITEM_ID) or (not seed.is_empty() and seed != id):
 			return false
 	if material:
 		for worker: String in _auto_assignments:
@@ -8459,7 +8518,7 @@ func _construction_preference_offer(target: Dictionary) -> Dictionary:
 	var tile := ExplorationScript.world_pos_to_tile(target.world_pos)
 	var site := str(target.get("id", ""))
 	if tile_state(tile) != ExplorationScript.VISIBLE or str(building_at(tile).get("id", "")) != site \
-			or str(colony.call("building_state", site)) != "blueprint" or not is_building_supplied(site):
+			or str(colony.call("building_state", site)) != "blueprint":
 		return {}
 	return {"site": site, "current": str(colony.call("preferred_construction_site"))}
 
@@ -8528,10 +8587,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_named_sow"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
 			_context_target["offered_selected_tactical_stop"] = action.get("orders", {})
-		elif str(action.get("id", "")) == "eat_ground_meal":
-			_context_target["offered_ground_meal"] = action.get("offer", {})
-		elif str(action.get("id", "")) == "eat_ground_berry":
-			_context_target["offered_ground_berry"] = action.get("offer", {})
+		elif _is_ground_food_action(str(action.get("id", ""))):
+			var foods: Dictionary = _context_target.get("offered_ground_foods", {})
+			foods[action.id] = action.get("offer", {})
+			_context_target["offered_ground_foods"] = foods
 		elif str(action.get("id", "")) == "eat_own_food":
 			_context_target["offered_eat_own_food"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "rest_here":
@@ -8754,10 +8813,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": changed == 1, "error": ""}
 	if action_id == "pick_one_berry_meal":
 		return _execute_named_berry_meal()
-	if action_id == "eat_ground_meal":
-		return _execute_ground_meal_order()
-	if action_id == "eat_ground_berry":
-		return _execute_ground_meal_order(true)
+	if _is_ground_food_action(action_id):
+		return _execute_ground_meal_order(action_id)
 	if action_id == "eat_own_food":
 		return _execute_carried_food_order()
 	if action_id == "drop_own_carried_stack":
@@ -11653,8 +11710,12 @@ func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int 
 	if available <= 0:
 		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": 0, "cargo_id": "",
 			"error": "requested ground stack is gone", "source_missing": true}
+	if type_id not in [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID] \
+			and _ground_ordered_food_reserved(world_tile, type_id):
+		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
+			"error": "food reserved by a player eating order", "source_missing": true}
 	if type_id == FoodConfigScript.FOOD_ITEM_ID:
-		if _ground_ordered_food_reserved(world_tile, "ordered_ground_berry"):
+		if _ground_ordered_food_reserved(world_tile, FoodConfigScript.FOOD_ITEM_ID):
 			return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
 				"error": "berry reserved by a player eating order", "source_missing": true}
 		var seed_owner := _named_ground_seed_owner(world_tile)
@@ -13392,7 +13453,7 @@ func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
 
 # Assign an already enabled single batch; never commission a new bill or
 # preempt work. Use carried ingredients or one visible, fully stocked cabinet.
-func _named_alternate_offer(workshop: String, id: String, tile: Vector2i) -> Dictionary:
+func _named_alternate_offer(workshop: String, id: String, tile: Vector2i, explain_ingredients := false) -> Dictionary:
 	if colony == null or scheduler == null or id.is_empty() or workshop.is_empty() \
 			or tile_state(tile) != ExplorationScript.VISIBLE \
 			or str(building_at(tile).get("id", "")) != workshop:
@@ -13410,22 +13471,23 @@ func _named_alternate_offer(workshop: String, id: String, tile: Vector2i) -> Dic
 		return offered
 	var item := RecipeTypesScript.input_item(recipe)
 	var need := RecipeTypesScript.input_count(recipe)
+	var ingredient := PlayerTextScript.item_name(item) if explain_ingredients else ""
 	var source := ""
 	for storage: String in _storages_holding(item, true):
 		if _free_stock(storage, item) < need:
 			continue
 		if not source.is_empty():
-			return {}
+			return {"ingredient_feedback": tr("Several visible stores can supply %d × %s. Have the resident carry the full batch.") % [need, ingredient]} if explain_ingredients else {}
 		source = storage
 	if source.is_empty():
-		return {}
+		return {"ingredient_feedback": tr("The resident needs %d × %s. Carry the full batch or supply one visible store.") % [need, ingredient]} if explain_ingredients else {}
 	var preview := preview_selected_meal_trip(workshop, id, true)
 	var sample: Dictionary = preview.get("sample", {})
 	var room: Dictionary = colony.call("can_accept_cargo", id, item, need)
 	if sample.get("work_kind") != "produce_fetch" or sample.get("storage") != source \
 			or sample.get("item") != item or int(sample.get("count", 0)) != need \
 			or int(room.get("accepted", 0)) != need:
-		return {}
+		return {"ingredient_feedback": tr("The resident cannot fetch %d × %s for this batch. Carry the full batch or clear the route.") % [need, ingredient]} if explain_ingredients else {}
 	offered["source"] = source
 	offered["source_tile"] = sample.tile
 	offered["item"] = item
@@ -13738,7 +13800,8 @@ func production_report(only_id: String = "") -> Array:
 		var workshop: String = str(workshop_v)
 		if not bool(colony.call("is_production_building", workshop)):
 			continue
-		var type_id: String = str((colony.call("get_building", workshop) as Dictionary).get("type", ""))
+		var record: Dictionary = colony.call("get_building", workshop)
+		var type_id: String = str(record.get("type", ""))
 		var recipe: String = str(colony.call("production_recipe_of", workshop))
 		var input_item: String = RecipeTypesScript.input_item(recipe)
 		var input_count: int = RecipeTypesScript.input_count(recipe)
@@ -13774,7 +13837,7 @@ func production_report(only_id: String = "") -> Array:
 			else:
 				available = _available_recipe_stock(input_item, input_count)
 				status = "waiting for worker" if input_count > 0 and available >= input_count else "waiting for input"
-		out.append({
+		var row := {
 			"id": workshop,
 			"type": type_id,
 			"recipe": recipe,
@@ -13795,7 +13858,26 @@ func production_report(only_id: String = "") -> Array:
 			"progress": float(colony.call("production_progress", workshop)),
 			"seconds": float(colony.call("production_seconds", workshop)),
 			"fraction": float(colony.call("production_fraction", workshop)),
-		})
+		}
+		# A named single serving holds the existing claim but does not turn
+		# on the public bill. Never use its transient progress as bill progress.
+		if complete and type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE and not enabled:
+			var resident := _selected_meal_at(workshop)
+			if not resident.is_empty() and _building_visible(record):
+				var stage := ""
+				if working and worker == resident:
+					stage = "working"
+				elif fetching == resident:
+					stage = "fetching input"
+				elif carrier == resident:
+					stage = "carrying input"
+				row["personal_meal"] = {
+					"name": _production_resident_name(resident),
+					"status": stage,
+					"progress": float(_auto_assignments[resident].get("selected_meal_progress", 0.0)),
+					"seconds": row["seconds"],
+				}
+		out.append(row)
 	return out
 
 

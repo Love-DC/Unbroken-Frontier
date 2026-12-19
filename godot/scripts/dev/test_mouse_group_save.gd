@@ -67,7 +67,7 @@ func _refuse(code: String) -> void:
 
 func finish() -> void:
 	print("UF_MOUSE_GROUP_SAVE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == 4 and total == 4 else 1)
+	quit(0 if passed == 5 and total == 5 else 1)
 
 func check(ok: bool) -> void:
 	total += 1
@@ -208,6 +208,18 @@ func run() -> void:
 	check(popup.visible and popup.item_count == 3 and popup.get_item_id(0) == 1 \
 			and popup.get_item_id(1) == 2 and popup.get_item_id(2) == 103 \
 			and popup.get_item_text(2) == "将当前选中的居民保存为编组 3")
+	popup.hide()
+	await frames(3)
+	await click(ca)
+	var sole: Array = game.call("selected_colonist_ids")
+	await click(menu.get_global_rect().get_center())
+	await frames(8)
+	var recall_available := popup.visible and popup.item_count == 2 and popup.get_item_id(0) == 1
+	if recall_available:
+		await choose_popup_row(popup, 0)
+	check(sole.size() == 1 and recall_available and game.call("selected_colonist_ids") == group \
+			and str(game.call("selected_colonist_id")) == primary and _orders(a, b) == orders \
+			and game.call("camera_position") == camera)
 	finish()
 
 

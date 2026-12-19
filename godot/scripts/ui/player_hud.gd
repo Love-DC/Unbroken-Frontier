@@ -2060,7 +2060,9 @@ func _site_number(row: Dictionary) -> String:
 ## source of truth, so "fetching", "carrying", "working", "waiting" and the
 ## paused/unfinished cases cannot disagree with `production_report()`.
 func _production_state_text(row: Dictionary) -> String:
-	return Text.production_state_text(row)
+	var shared := Text.production_state_text(row)
+	var personal := Text.personal_meal_text(row)
+	return shared if personal.is_empty() else tr("Shared order: %s") % shared + "\n" + personal
 
 
 # -------------------------------------------------------------- guide / help

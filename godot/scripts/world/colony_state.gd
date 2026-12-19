@@ -358,7 +358,7 @@ func preferred_construction_site() -> String:
 
 
 func set_preferred_construction_site(id: String) -> bool:
-	if not id.is_empty() and (building_state(id) != STATE_BLUEPRINT or not is_supplied(id)):
+	if not id.is_empty() and building_state(id) != STATE_BLUEPRINT:
 		return false
 	if id != _preferred_construction_site:
 		_preferred_construction_site = id
