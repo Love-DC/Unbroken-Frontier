@@ -11500,6 +11500,15 @@ func strike_monster(id: String) -> bool:
 func apply_structure_damage(id: String, amount: int) -> void:
 	if colony == null:
 		return
+	var loot: Dictionary = {}
+	var origin := Vector2i.ZERO
+	var building: Dictionary = colony.call("get_building", id)
+	if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_STORAGE \
+			and is_building_complete(id) and amount > 0 and int(colony.call("building_health", id)) <= amount:
+		# Capture only the existing small crate's inventory before the normal
+		# lethal transaction removes it. Never include construction materials.
+		loot = colony.call("storage_of", id)
+		origin = colony.call("building_origin", id)
 	var result: Dictionary = colony.call("damage_building", id, amount)
 	if not result.get("destroyed", false):
 		return
@@ -11508,8 +11517,46 @@ func apply_structure_damage(id: String, amount: int) -> void:
 			worker.call("stop")
 			_release_auto(worker, "building destroyed")
 			_release_manual(str(worker.get("stable_id")))
-	show_toast(tr("Frontier building destroyed"))
 	_sync_navigation_bindings()
+	if loot.is_empty():
+		show_toast(tr("Frontier building destroyed"))
+	else:
+		var spilled := _spill_destroyed_wood_storage(origin, loot)
+		show_toast(tr("Wood storage destroyed: %d of %d stored units spilled nearby.") % [spilled.written, spilled.total])
+
+
+func _spill_destroyed_wood_storage(origin: Vector2i, loot: Dictionary) -> Dictionary:
+	var written := 0
+	var total := 0
+	var items: Array = loot.keys()
+	items.sort()
+	for raw_item in items:
+		var item := str(raw_item)
+		var left := int(loot[item])
+		total += left
+		for offset: Vector2i in [Vector2i.ZERO, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN]:
+			if left <= 0:
+				break
+			var tile := origin + offset
+			if _outside_world(tile) or not is_tile_walkable(tile) or not building_at(tile).is_empty() \
+					or _colonist_on_tile(tile) != null or _stockpile_rejects_nonwood(tile, item) \
+					or (scheduler != null and not str(scheduler.call("owner_of", _ground_pickup_key(tile))).is_empty()):
+				continue
+			var ground := ground_items_at(tile)
+			if not bool(ground.get("available", false)):
+				continue
+			var occupied := 0
+			for stack: Dictionary in ground.get("items", []):
+				occupied += int(stack.get("count", 0))
+			var count := mini(left, ItemTypesScript.MAX_STACK_COUNT - occupied)
+			if count <= 0:
+				continue
+			var result := _add_ground_items(tile, item, count)
+			if bool(result.get("ok", false)):
+				var placed := int(result.get("count", 0))
+				left -= placed
+				written += placed
+	return {"written": written, "total": total}
 
 
 func _attack_route(worker: Object, id: String) -> bool:

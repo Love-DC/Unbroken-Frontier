@@ -955,3 +955,4 @@ Maintain a stock of at least four planks,Maintain a stock of at least four plank
 Scan once for %s,Scan once for %s,定向扫描一次：%s,定向掃描一次：%s,Effectuer un balayage ciblé de %s
 "No %s found this scan. Try a general scan.","No %s found this scan. Try a general scan.","本轮没发现%s。可改用普通扫描。","本輪未發現%s。可改用一般掃描。","Aucun %s trouvé. Essayez un balayage général."
 Scanner or selected resident changed. Open the menu again.,Scanner or selected resident changed. Open the menu again.,扫描器或选中的居民已改变。请重新打开菜单。,掃描器或選中的居民已變更。請重新開啟選單。,Le scanner ou le résident choisi a changé. Rouvrez le menu.
+Wood storage destroyed: %d of %d stored units spilled nearby.,Wood storage destroyed: %d of %d stored units spilled nearby.,小木仓已毁：%d/%d 件原存货落在附近。,小木倉已毀：%d/%d 件原存貨落在附近。,Réserve détruite : %d unités sur %d sont tombées à proximité.
