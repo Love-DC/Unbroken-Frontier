@@ -112,10 +112,26 @@ func _run() -> void:
 		return
 	var dark := night_off.get_pixelv(on_pos)
 	var bright := night_on.get_pixelv(on_pos)
-	if int(game.call("tile_state", spot)) == World.VISIBLE and int(game.call("tile_state", hidden)) != World.VISIBLE \
-			and _brightness(bright) - _brightness(dark) > 0.05 \
-			and night_on.get_pixelv(hidden_pos) == night_off.get_pixelv(hidden_pos):
+	var initial_mask_ok: bool = int(game.call("tile_state", spot)) == World.VISIBLE and int(game.call("tile_state", hidden)) != World.VISIBLE \
+		and _brightness(bright) - _brightness(dark) > 0.05 \
+		and night_on.get_pixelv(hidden_pos) == night_off.get_pixelv(hidden_pos)
+	# Let the real fog refresh observe that neighbor, then pan. The cached
+	# commands must follow the world rather than holding a previous mask.
+	fog.call("set_circle_radius", 2)
+	fog.call("refresh_visible")
+	game.call("debug_move_camera", World.tile_center_world(spot + Vector2i(2, 1)))
+	var panned_on := await _capture()
+	var shown_pos := _position(hidden)
+	colony.call("set_industrial_power_disabled", generator, true)
+	var panned_off := await _capture()
+	if initial_mask_ok and shown_pos != hidden_pos and int(game.call("tile_state", hidden)) == World.VISIBLE \
+			and Rect2i(Vector2i.ZERO, panned_on.get_size()).has_point(shown_pos) \
+			and _brightness(panned_on.get_pixelv(shown_pos)) - _brightness(panned_off.get_pixelv(shown_pos)) > 0.025:
 		passed += 1
+	fog.call("set_circle_radius", 1)
+	fog.call("refresh_visible")
+	game.call("debug_move_camera", World.tile_center_world(spot))
+	colony.call("set_industrial_power_disabled", generator, false)
 	clock.call("restore_time", cycle * 0.12)
 	var noon_on := await _capture()
 	colony.call("set_industrial_power_disabled", generator, true)
