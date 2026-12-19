@@ -5162,7 +5162,7 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 				head = _stockpile_plank_candidate(workshop, "", true)
 			elif partial_carrier.is_empty() and (
 					_is_zoned_berry_recipe(workshop, input_item, input_count)
-					or _is_zoned_authored_crop_recipe(workshop, input_item, input_count)):
+					or _is_zoned_alternate_cooking_recipe(workshop, input_item, input_count)):
 				head = _zoned_berry_fetch_candidate(workshop, key, input_count, input_item)
 				if head.is_empty() and visible_sources_only and input_item == FoodConfigScript.FOOD_ITEM_ID:
 					head = _named_farm_berry_fetch_candidate(workshop, key, input_count)
@@ -5190,17 +5190,19 @@ func _is_zoned_berry_recipe(workshop: String, item: String, count: int) -> bool:
 		and colony.call("get_building", workshop).get("type") == BuildingTypesScript.TYPE_WOOD_COOKSTOVE
 
 
-## An alternate finite cooking order can take its exact edible crop from a
-## marked buffer, without changing the ordinary berry recipe or reserve.
-func _is_zoned_authored_crop_recipe(workshop: String, item: String, count: int) -> bool:
-	if count != 1 or not item.begins_with("crop.") or not ItemTypesScript.is_valid_id(item) \
-			or FoodConfigScript.restore_for(item) <= 0.0 or not production_order_enabled(workshop) \
+## A finite alternate recipe may use a declared marked buffer, or retain the
+## existing permission for an exact edible authored crop. Neither rule grants
+## the ingredient itself nutrition or changes the ordinary berry recipe.
+func _is_zoned_alternate_cooking_recipe(workshop: String, item: String, count: int) -> bool:
+	if count != 1 or not ItemTypesScript.is_valid_id(item) or not production_order_enabled(workshop) \
 			or int(colony.call("production_remaining", workshop)) <= 0 \
 			or colony.call("get_building", workshop).get("type") != BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
 		return false
 	var recipe := str(colony.call("production_recipe_of", workshop))
-	return RecipeTypesScript.is_alternate_for(recipe, BuildingTypesScript.TYPE_WOOD_COOKSTOVE) \
-		and RecipeTypesScript.input_of(recipe).size() == 1 and RecipeTypesScript.input_item(recipe) == item \
+	var edible_crop := item.begins_with("crop.") and FoodConfigScript.restore_for(item) > 0.0
+	return (edible_crop or RecipeTypesScript.accepts_marked_stockpile_input(recipe)) \
+		and RecipeTypesScript.is_alternate_for(recipe, BuildingTypesScript.TYPE_WOOD_COOKSTOVE) \
+		and RecipeTypesScript.input_item(recipe) == item and RecipeTypesScript.input_count(recipe) == count \
 		and RecipeTypesScript.output_item(recipe) == FoodConfigScript.MEAL_ITEM_ID
 
 
@@ -5213,7 +5215,8 @@ func _zoned_berry_source_allowed(tile: Vector2i) -> bool:
 
 
 func _zoned_berry_unclaimed(tile: Vector2i, item: String = FoodConfigScript.FOOD_ITEM_ID) -> bool:
-	return _zoned_berry_source_allowed(tile) and scheduler.owner_of(_ground_pickup_key(tile)) == "" \
+	return _zoned_berry_source_allowed(tile) and not _stockpile_rejects_nonwood(tile, item) \
+		and scheduler.owner_of(_ground_pickup_key(tile)) == "" \
 		and (item == FoodConfigScript.FOOD_ITEM_ID or not _ground_food_reserved_for_item(tile, item))
 
 
@@ -16519,9 +16522,10 @@ func _apply_zoned_berry_fetch(colonist: Node, workshop: String, tile: Vector2i,
 	if (named_farm or not authored.is_empty()) and fog != null:
 		fog.call("refresh_visible")
 	var source_allowed := _named_farm_berry_source_allowed(tile, id) if named_farm else _zoned_berry_source_allowed(tile)
-	var recipe_ok := _is_zoned_berry_recipe(workshop, item, count) if authored.is_empty() else (
+	var recipe_ok: bool = _is_zoned_berry_recipe(workshop, item, count) if authored.is_empty() else (
 		str(colony.call("production_recipe_of", workshop)) == authored
-		and _is_zoned_authored_crop_recipe(workshop, item, count)
+		and _is_zoned_alternate_cooking_recipe(workshop, item, count)
+		and not _stockpile_rejects_nonwood(tile, item) and str(scheduler.call("owner_of", key)) == id
 		and not _ground_food_reserved_for_item(tile, item))
 	if here != tile or trip.get("tile") != tile or trip.get("ground_pickup") != key \
 			or trip.get("key") != "produce:%s" % workshop or scheduler.owner_of(key) != id \
@@ -16533,7 +16537,7 @@ func _apply_zoned_berry_fetch(colonist: Node, workshop: String, tile: Vector2i,
 		return
 	var result := pickup_from_tile(id, tile, count, item)
 	if not result.get("ok", false):
-		_fail_work_target(colonist, "stockpile berry pickup was refused", false)
+		_fail_work_target(colonist, "stockpile cooking ingredient pickup was refused", false)
 		return
 	scheduler.call("release", key, id)
 	if not named_farm and not bool(trip.get("selected_meal", false)):
