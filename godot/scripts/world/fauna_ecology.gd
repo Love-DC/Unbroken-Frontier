@@ -20,6 +20,7 @@ extends RefCounted
 ## work is kept as a persisted backlog, so grazing, breeding and death are the
 ## same deterministic events they would have been in an observed chunk.
 
+const ItemsScript = preload("res://scripts/world/item_types.gd")
 const TypesScript = preload("res://scripts/world/fauna_types.gd")
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
@@ -339,6 +340,30 @@ static func animal_at(data: Object, world_tile: Vector2i) -> Dictionary:
 			best = animal
 			best_id = id
 	return best
+
+
+## Harvest exactly the live individual chosen by the command. This is one
+## synchronous chunk transaction, not a debug removal or a natural death.
+static func harvest_wild_game(data: Object, world_tile: Vector2i, expected_id: String) -> Dictionary:
+	if data == null or not is_valid_id(expected_id):
+		return {"ok": false}
+	var animal := animal_at(data, world_tile)
+	if animal.is_empty() or str(animal.get("id", "")) != expected_id \
+			or int(animal.get("species", 0)) != TypesScript.HERBIVORE \
+			or not is_mature(animal) or bool(animal.get("_dead", false)) \
+			or bool(animal.get("_leaving", false)):
+		return {"ok": false}
+	var coord: Vector2i = data.get("coord")
+	var local: Vector2i = world_tile - coord * CoordsScript.CHUNK_SIZE
+	var added: Dictionary = data.call("add_ground_items", local, ItemsScript.ID_FOOD_RAW_MEAT, 1)
+	if not bool(added.get("ok", false)):
+		return added
+	# Ground insertion above is validated and cannot be partially applied.
+	# Reap immediately, also clearing any breeding relationship to this ID.
+	animal["_dead"] = true
+	_reap(data, _cursor_of(data))
+	data.set("ecology_dirty", true)
+	return added
 
 
 static func is_mature(animal: Dictionary) -> bool:
