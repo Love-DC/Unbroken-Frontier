@@ -29,7 +29,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_DRILL_DEPOSIT_PREVIEW passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 4 else 1)
+	quit(0 if passed == total and total == 6 else 1)
 
 
 func point(tile: Vector2i) -> Vector2:
@@ -187,6 +187,35 @@ func run() -> void:
 		finish()
 		return
 	var ore: Dictionary = colony.call("discovered_underground_at", tile)
+	# The real deposit stays in the ledger while testing a research gate. This
+	# signal change is isolated to the paused witness and restored before play.
+	var unlocked: Dictionary = colony.get("_unlocked")
+	var deep_flag: Variant = unlocked.get("deep_drilling")
+	unlocked.erase("deep_drilling")
+	var locked_rows := await open_site(tile)
+	unlocked["deep_drilling"] = deep_flag
+	await key(KEY_ESCAPE)
+	if not ck(row_index(locked_rows, ACTION) < 0,
+		"same real visible deposit offers no shortcut while its tech is locked"):
+		finish()
+		return
+	var home_positions: Array[Vector2] = []
+	var hidden_at := tile + Vector2i(32, 16)
+	for index in ids.size():
+		var resident: Node2D = game.call("_colonist_by_id", str(ids[index]))
+		home_positions.append(resident.global_position)
+		game.call("debug_move_colonist_keep_work", index, World.tile_center_world(hidden_at + Vector2i(index, 0)))
+	game.get("fog").call("refresh_visible")
+	var now_hidden := int(game.call("tile_state", tile)) != World.VISIBLE
+	var hidden_rows := await open_site(tile)
+	for index in home_positions.size():
+		game.call("debug_move_colonist_keep_work", index, home_positions[index])
+	game.get("fog").call("refresh_visible")
+	await key(KEY_ESCAPE)
+	if not ck(now_hidden and row_index(hidden_rows, ACTION) < 0,
+		"same known deposit in fog does not expose placement"):
+		finish()
+		return
 	var before := int(game.call("building_count"))
 	var rows := await open_site(tile)
 	var row := row_index(rows, ACTION)
