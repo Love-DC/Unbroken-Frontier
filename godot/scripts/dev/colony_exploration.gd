@@ -3980,7 +3980,10 @@ func _prefer_blueprint_work_slot(rows: Array, preferred: String, delivery: bool)
 func _production_continuation_order(ordered: Array, colonist_id: String) -> Array:
 	var continuation: Dictionary = {}
 	for row: Dictionary in ordered:
-		if row.get("work_kind") == "produce_fetch" and row.get("carrier") == colonist_id:
+		# Both a measured direct batch from this worker's carried ingredient and
+		# a measured top-up are continuations. A nearby same-priority depot
+		# must not make the resident unload the ingredient before doing either.
+		if row.get("work_kind") in ["produce", "produce_fetch"] and row.get("carrier") == colonist_id:
 			continuation = row
 			break
 	if continuation.is_empty():
