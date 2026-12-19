@@ -853,3 +853,6 @@ Heading here to research: %s — %s (%d%%),Heading here to research: %s — %s (
 Resume automatic planting on this square,Resume automatic planting on this square,恢复本格自动播种,恢復本格自動播種,Reprendre les semis automatiques sur cette case
 Pause automatic planting on this square,Pause automatic planting on this square,暂停本格自动播种,暫停本格自動播種,Mettre en pause les semis automatiques sur cette case
 This farm square or its planting policy changed,This farm square or its planting policy changed,这格农田或其播种设置已变更,這格農田或其播種設定已變更,La parcelle ou ses paramètres de semis ont changé
+Use ordinary automatic food selection,Use ordinary automatic food selection,恢复普通自动选餐,恢復普通自動選餐,Revenir à la sélection habituelle des aliments
+Prefer available cooked meals (other food is allowed),Prefer available cooked meals (other food is allowed),优先吃现有熟食（没有就吃其他食物）,優先吃現有熟食（沒有就吃其他食物）,Préférer les repas cuits disponibles (autres aliments autorisés)
+The resident or their meal preference changed,The resident or their meal preference changed,居民位置或用餐偏好已经变更,居民位置或用餐偏好已經變更,La personne ou sa préférence alimentaire a changé
