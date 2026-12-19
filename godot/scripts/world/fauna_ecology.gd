@@ -1122,6 +1122,11 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 		var timed: Variant = ctx.get("plant_at_at_time", null)
 		if timed is Callable and (timed as Callable).is_valid():
 			direct = timed as Callable
+			var prepare: Variant = ctx.get("_prepare_fixed_timed_food_scan", null)
+			if prepare is Callable and (prepare as Callable).is_valid():
+				var scoped: Variant = (prepare as Callable).call()
+				if scoped is Callable and (scoped as Callable).is_valid():
+					direct = scoped as Callable
 	var use_direct: bool = direct.is_valid()
 	var best: Dictionary = {}
 	var best_distance: int = 0
