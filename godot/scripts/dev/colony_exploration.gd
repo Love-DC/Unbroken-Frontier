@@ -11375,13 +11375,30 @@ func demolish_building(building_id: String) -> bool:
 				else:
 					_release_auto(c)
 			else:
-				c.call("cancel_work")
-				_release_auto(c, "research bench demolished")
-		elif str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_FLOOR \
-				and str(c.get("work_kind")) == "research" and (c.get("work_tile") as Vector2i) == interact:
-			c.call("cancel_work")
-			_release_auto(c, "research bench demolished")
+				var kind := str(c.get("work_kind"))
+				if kind in ["produce", "produce_fetch", "research", "scan", "drill"]:
+					_stop_completed_worksite_trip(c, id, building_id, kind)
+				else:
+					c.call("cancel_work")
+					_release_auto(c, "worksite demolished")
+		elif str(record.get("type", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH \
+				and str(c.get("work_kind")) == "research" and str(c.get("work_building_id")) == "" \
+				and (c.get("work_tile") as Vector2i) == interact:
+			# Legacy unnamed research routes can only belong to this actual bench.
+			_stop_completed_worksite_trip(c, id, building_id, "research")
 	return true
+
+
+func _stop_completed_worksite_trip(worker: Object, id: String, site: String, kind: String) -> void:
+	var manual_key := str(_manual_claims.get(id, ""))
+	var industrial := kind in ["scan", "drill"] and manual_key == "industrial:" + site
+	var research := kind == "research" and manual_key == "research:" + str(worker.get("work_tech"))
+	# cancel_work() alone leaves has_move_target true while walking to the
+	# removed station. Stop the bound route, not anybody else's order or cargo.
+	worker.call("stop")
+	if industrial or research:
+		_release_manual(id)
+	_release_auto(worker, "worksite demolished")
 
 
 func building_at(world_tile: Vector2i) -> Dictionary:
