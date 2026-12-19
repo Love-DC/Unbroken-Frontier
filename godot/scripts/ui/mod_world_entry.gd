@@ -141,12 +141,41 @@ func _open_colonies(source: Button = null) -> void:
 	if not listing.ok:
 		_error(listing.error)
 		return
-	var content := _card(_t("Colonies", "殖民地"))
-	var create := _button(content, "CreateColony", _t("New Colony", "新建殖民地"), _launch.bind("", false))
-	var hint := Label.new()
-	hint.text = _t("New colonies use your MOD selection. Saves keep their own.", "新建使用本次 MOD 选择，旧档保留各自的组合。")
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	content.add_child(hint)
+	_show_colonies(listing.slots, source == new_game_button)
+
+
+func _other_slots(failed_slot: String) -> Array[String]:
+	var slots: Array[String] = []
+	var listing := Launch.list_existing()
+	if listing.ok:
+		for slot in listing.slots:
+			if slot != failed_slot:
+				slots.append(slot)
+	return slots
+
+
+func _open_other_colonies(failed_slot: String) -> void:
+	var slots := _other_slots(failed_slot)
+	if slots.is_empty():
+		# The file can disappear after the error was shown. Keep the original
+		# error and its Back button rather than opening an empty picker.
+		var button := _picker.find_child("ChooseOtherSave", true, false) as Button
+		if button != null:
+			button.disabled = true
+		return
+	_close_picker()
+	_show_colonies(slots, true, true)
+
+
+func _show_colonies(slots: Array[String], focus_slot: bool, only_existing := false) -> void:
+	var content := _card(_t("Other Colony Saves", "其他殖民地存档") if only_existing else _t("Colonies", "殖民地"))
+	var initial_focus: Button
+	if not only_existing:
+		initial_focus = _button(content, "CreateColony", _t("New Colony", "新建殖民地"), _launch.bind("", false))
+		var hint := Label.new()
+		hint.text = _t("New colonies use your MOD selection. Saves keep their own.", "新建使用本次 MOD 选择，旧档保留各自的组合。")
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		content.add_child(hint)
 	var summary := Label.new()
 	summary.name = "SaveRuleSummary"
 	summary.text = _t("Point to or focus a save to see its rules.", "指向或选中存档可查看其规则。")
@@ -159,8 +188,8 @@ func _open_colonies(source: Button = null) -> void:
 	var rows := VBoxContainer.new()
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(rows)
-	var initial_focus := create
-	for slot in listing.slots:
+	var first_slot: Button
+	for slot in slots:
 		var label := _t("Default colony", "默认殖民地") if slot == Launch.DEFAULT \
 			else _t("Colony %s", "殖民地 %s") % slot.trim_prefix(Launch.PREFIX)
 		var load_button := _button(rows, "Load_" + slot, _t("Load: %s", "载入：%s") % label, _launch.bind(slot, false))
@@ -168,10 +197,12 @@ func _open_colonies(source: Button = null) -> void:
 			_request_fog_summary(summary, slot, label)
 		load_button.focus_entered.connect(show_summary)
 		load_button.mouse_entered.connect(show_summary)
-		if source == new_game_button and initial_focus == create:
-			initial_focus = load_button
-	_button(content, "Back", _t("Back", "返回"), _close_picker)
-	initial_focus.grab_focus()
+		if first_slot == null:
+			first_slot = load_button
+	var back := _button(content, "Back", _t("Back", "返回"), _close_picker)
+	if focus_slot and first_slot != null:
+		initial_focus = first_slot
+	(initial_focus if initial_focus != null else back).grab_focus()
 
 
 ## Informational only. Inspect one bounded save on demand, not every save
@@ -324,6 +355,9 @@ func _error(reason: String, module_detail: String = "", slot: String = "") -> vo
 	content.add_child(detail)
 	if retry_save:
 		_button(content, "RetrySave", _t("Retry This Save", "重试此存档"), _launch.bind(slot, false))
+	if reason in ["missing", "invalid"] and not slot.is_empty() and not _other_slots(slot).is_empty():
+		_button(content, "ChooseOtherSave", _t("Choose Another Colony Save", "选择其他殖民地存档"),
+			_open_other_colonies.bind(slot))
 	_button(content, "Back", _t("Back", "返回"), _close_picker).grab_focus()
 
 
