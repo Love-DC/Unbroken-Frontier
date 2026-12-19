@@ -32,7 +32,7 @@ func ck(ok: bool) -> bool:
 
 func finish() -> void:
 	print("UF_HUNT_STEP passed=%d total=%d" % [passed, total])
-	quit(0 if passed == 4 and total == 4 else 1)
+	quit(0 if passed == 5 and total == 5 else 1)
 
 
 func exact_window() -> bool:
@@ -249,8 +249,23 @@ func run() -> void:
 		print("HUNT_STEP_SETUP distant_order")
 		finish()
 		return
+	# With the actual animal still present, removing current visibility must
+	# refuse the redirect. Restore real sight before running the actual order.
+	var memory: Object = fog.get("state")
+	memory.call("clear_visible")
+	var scheduler: Object = game.get("scheduler")
+	var still_present := (game.call("fauna_info", missed.end) as Dictionary).get("id") == missed.id
+	var hidden_refused := int(game.call("tile_state", missed.end)) != World.VISIBLE \
+		and not bool(game.call("_try_redirect_wild_hunt", actor, missed.id, actor.call("world_tile"), missed.tile))
+	fog.call("refresh_visible")
+	if not ck(still_present and hidden_refused and int(game.call("tile_state", missed.end)) == World.VISIBLE \
+			and actor.get("work_tile") == missed.tile and str(scheduler.call("owner_of", "hunt:" + str(missed.id))) == resident):
+		finish()
+		return
 	var redirected := await witness_redirect(missed, actor, resident)
-	if not ck(redirected and int(game.call("ground_item_count", missed.end, Items.ID_FOOD_RAW_MEAT)) == 0 \
+	var blocked_second := redirected and not bool(game.call("_try_redirect_wild_hunt",
+		actor, missed.id, actor.call("world_tile"), missed.tile))
+	if not ck(redirected and blocked_second and int(game.call("ground_item_count", missed.end, Items.ID_FOOD_RAW_MEAT)) == 0 \
 			and (game.call("fauna_info", missed.end) as Dictionary).get("id") == missed.id):
 		finish()
 		return
