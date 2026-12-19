@@ -8,6 +8,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var stage := 0
 
 
 
@@ -29,6 +30,7 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
+	print("UF_SEALED_STAGE %d" % stage)
 	print("UF_SEALED_BED phase=%s passed=%d total=%d" % ["new", passed, total])
 	quit(0 if passed == total and total == 4 else 1)
 
@@ -159,7 +161,9 @@ func run() -> void:
 	var inside: Node2D = game.call("_colonist_by_id", witness)
 	var origin: Vector2i = outside.call("world_tile")
 	var colony: Object = game.call("colony_object")
-	var ring := [Vector2i(-1, 0), Vector2i(2, 0), Vector2i(0, -1), Vector2i(1, -1), Vector2i(0, 1), Vector2i(1, 1)]
+	stage = 1
+	# A bed is 1×2. Keep both bed squares inside and reserve the next column for the observer.
+	var ring := [Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(2, 0), Vector2i(2, 1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(0, 2), Vector2i(1, 2)]
 	var bed_tile := origin
 	for dy in range(-5, 6):
 		for dx in range(-5, 6):
@@ -185,6 +189,7 @@ func run() -> void:
 		game.call("_release_auto", actor)
 		actor.call("stop")
 	inside.global_position = World.tile_center_world(bed_tile + Vector2i.RIGHT)
+	stage = 2
 	var bed := str(colony.call("place_building", "wood_bed", bed_tile).get("id", ""))
 	var door_wall := ""
 	for step: Vector2i in ring:
@@ -195,6 +200,7 @@ func run() -> void:
 		if step == Vector2i.LEFT:
 			door_wall = wall
 	var fog: Object = game.get("fog")
+	stage = 3
 	fog.call("refresh_visible")
 	game.call("debug_set_energy", id, 45.0)
 	game.call("debug_set_food", id, 100.0)
@@ -206,6 +212,7 @@ func run() -> void:
 		finish()
 		return
 	await key(KEY_ESCAPE)
+	stage = 4
 	# Seed an existing preference to show that the cut does not prevent removing one.
 	if not bool(colony.call("set_bed_preference", bed, id, true)):
 		finish()
@@ -220,6 +227,7 @@ func run() -> void:
 	if not ck(str(colony.call("bed_preference_owner", bed)).is_empty(), "existing clear works outside"):
 		finish()
 		return
+	stage = 5
 	await select_at(inside)
 	rows = await bed_rows(bed_tile)
 	row = row_index(rows, "bed_preference")
@@ -229,6 +237,7 @@ func run() -> void:
 		finish()
 		return
 	colony.call("set_bed_preference", bed, witness, false)
+	stage = 6
 	# Controlled construction state switch, not a wall-to-door feature.
 	if not bool(game.call("demolish_building", door_wall)) \
 			or not bool(colony.call("place_building", "wood_door", bed_tile + Vector2i.LEFT).get("ok", false)):
@@ -244,6 +253,7 @@ func run() -> void:
 	row = row_index(rows, "rest_at_bed")
 	if row >= 0:
 		await click_row(row)
+	stage = 7
 	game.call("set_simulation_paused", false)
 	for i in range(800):
 		if bool(outside.get("is_resting")):
