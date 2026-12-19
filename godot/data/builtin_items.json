@@ -1,0 +1,14 @@
+{
+  "items": [
+    {"id":"ore.iron","name":"iron ore"},
+    {"id":"ore.copper","name":"copper ore"},
+    {"id":"plant.material","name":"plant fibre"},
+    {"id":"wood.log","name":"wood"},
+    {"id":"food.berry","name":"berries","nutrition":25},
+    {"id":"food.meal","name":"meal","nutrition":40},
+    {"id":"food.raw_meat","name":"Raw meat"},
+    {"id":"wood.plank","name":"plank"},
+    {"id":"metal.iron","name":"iron ingot"},
+    {"id":"metal.copper","name":"copper ingot"}
+  ]
+}

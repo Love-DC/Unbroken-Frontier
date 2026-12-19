@@ -8,6 +8,7 @@ const Recipes := preload("res://scripts/rules/recipe_extension.gd")
 const Buildings := preload("res://scripts/rules/building_extension.gd")
 const Fauna := preload("res://scripts/rules/fauna_extension.gd")
 const Items := preload("res://scripts/world/item_types.gd")
+const ItemDefinition := preload("res://scripts/rules/item_definition.gd")
 const Active := preload("res://scripts/rules/active_content.gd")
 const ResidentView := preload("res://scripts/mods/fog_of_war.gd")
 const FINITE_WORLD := "uf.finite_world"
@@ -57,6 +58,8 @@ static func resolve(selection: Dictionary = {}) -> Dictionary:
 
 
 static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary:
+	if not Items.Builtin.error().is_empty():
+		return _error(Items.Builtin.error())
 	for id in INSTALLED:
 		if not manifests.has(id):
 			return _error("Missing official mod manifest: %s" % id)
@@ -149,26 +152,19 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 		for index in rows.size():
 			var row: Variant = rows[index]
 			var source := "%s.json items[%d]" % [id, index]
-			if not row is Dictionary or not row.has_all(["id", "name"]) \
-					or row.size() != 2 + int(row.has("nutrition")):
-				return _error(source + " expects id, name and optional nutrition")
-			if not row.id is String or not row.id.begins_with("game.") or not Catalog.valid_id(row.id) \
-					or Items.is_builtin(row.id) or crops.has(row.id):
+			var entry := ItemDefinition.parse(row)
+			if entry.has("error"):
+				return _error(source + " " + entry.error)
+			var item_id: String = entry.id
+			if not item_id.begins_with("game.") or not Catalog.valid_id(item_id) \
+					or Items.is_builtin(item_id) or crops.has(item_id):
 				return _error(source + " expects a new game.* item id")
-			if items.has(row.id):
-				return _error("%s duplicate item %s (first: %s)" % [source, row.id, item_sources[row.id]])
-			if not row.name is String or row.name.is_empty() or row.name != row.name.strip_edges() \
-					or row.name.length() > 48 or row.name != row.name.strip_escapes() \
-					or "\u2028" in row.name or "\u2029" in row.name:
-				return _error(source + " expects a single-line display name (1..48 characters)")
-			if row.has("nutrition"):
-				var restore: Variant = row.nutrition
-				if not (restore is int or restore is float) or not is_finite(restore) \
-						or restore < 1.0 or restore > 100.0:
-					return _error(source + " nutrition must be 1..100")
-				food_profiles[row.id] = {"restore": float(restore)}
-			items[row.id] = row.name
-			item_sources[row.id] = source
+			if items.has(item_id):
+				return _error("%s duplicate item %s (first: %s)" % [source, item_id, item_sources[item_id]])
+			if not entry.profile.is_empty():
+				food_profiles[item_id] = entry.profile
+			items[item_id] = entry.name
+			item_sources[item_id] = source
 	if not items.is_empty():
 		content.registered_items = items
 	if not food_profiles.is_empty():
