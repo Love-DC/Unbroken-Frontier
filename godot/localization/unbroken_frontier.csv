@@ -672,6 +672,8 @@ Stop selected walks (%d),Stop selected walks (%d),停止所选居民移动（%d 
 %s: stop selected walking orders,%s: stop selected walking orders,%s：停止所选居民的步行指令,%s：停止所選居民的步行指令,%s : arrêter les déplacements sélectionnés
 Stopped selected walks: %d,Stopped selected walks: %d,已停止 %d 名居民的步行,已停止 %d 名居民的步行,Déplacements sélectionnés arrêtés : %d
 Movement or selection changed. Open the menu again.,Movement or selection changed. Open the menu again.,移动命令或选择已变更。请重新打开菜单。,移動命令或選擇已變更。請重新開啟選單。,Le déplacement ou la sélection a changé. Rouvrez le menu.
+Remove last queued move,Remove last queued move,撤回最后一个待走点,撤回最後一個待走點,Retirer le dernier déplacement en file
+Removed the last queued move,Removed the last queued move,已撤回最后一个待走点,已撤回最後一個待走點,Dernier déplacement en file retiré
 Tactical movement changed. Open the menu again.,Tactical movement changed. Open the menu again.,战术移动已变化。请重新打开菜单。,戰術移動已變化。請重新打開選單。,Le déplacement tactique a changé. Rouvrez le menu.
 Selected residents now hold position: %d,Selected residents now hold position: %d,原地坚守的已选居民：%d,原地堅守的已選居民：%d,Colons sélectionnés qui tiennent la position : %d
 Cancel trip to this bed,Cancel trip to this bed,取消前往这张床,取消前往這張床,Annuler le trajet vers ce lit

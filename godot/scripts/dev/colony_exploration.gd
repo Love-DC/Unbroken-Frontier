@@ -9327,6 +9327,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_wildlife_observation()
 	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:
 		return _execute_portrait_camera_follow(action_id)
+	if action_id == "portrait_remove_last_walk_waypoint":
+		return _execute_portrait_remove_last_walk_waypoint()
 	if action_id == "bed_preference":
 		return _execute_bed_preference()
 	if action_id == "discard_paused_batch":
@@ -10121,8 +10123,31 @@ func _portrait_work_or_movement_context(clicked_id: String) -> Dictionary:
 		return {"target": identity, "actions": [{"id": "stop_selected_tactical_move",
 			"label": "Stop this resident and hold here"}], "notes": []}
 	_context_target["offered_selected_walk_stop"] = walking
-	return {"target": identity, "actions": [{"id": "stop_selected_walk",
-		"label": "Stop this resident's movement"}], "notes": []}
+	var actions: Array = [{"id": "stop_selected_walk", "label": "Stop this resident's movement"}]
+	if selected_colonist_ids() == [clicked_id] and not (walking.orders[clicked_id].queued as Array).is_empty():
+		_context_target["offered_portrait_waypoint_removal"] = walking
+		actions.append({"id": "portrait_remove_last_walk_waypoint", "label": tr("Remove last queued move")})
+	return {"target": identity, "actions": actions, "notes": []}
+
+
+func _execute_portrait_remove_last_walk_waypoint() -> Dictionary:
+	var id := str(_context_target.get("id", ""))
+	var offered: Dictionary = _context_target.get("offered_portrait_waypoint_removal", {})
+	_context_target = {}
+	var current := _selected_walk_stop_offer(id, true) if _portrait_context_available() \
+			and selected_colonist_ids() == [id] else {}
+	var pending: Array = _walk_waypoints.get(id, [])
+	if offered.is_empty() or current != offered or pending.is_empty():
+		var error := tr("Movement or selection changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	# Remove only a not-yet-dispatched leg, never the current movement or
+	# its active-waypoint marker. The displayed snapshot protected this tail.
+	pending.pop_back()
+	if pending.is_empty():
+		_walk_waypoints.erase(id)
+	show_toast(tr("Removed the last queued move"))
+	return {"ok": true, "error": ""}
 
 
 func _personal_work_portrait_context(id: String) -> Dictionary:
