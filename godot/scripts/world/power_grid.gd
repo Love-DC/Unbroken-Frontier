@@ -118,7 +118,7 @@ static func evaluate_records(records: Array) -> Dictionary:
 		# A stopped machine or generator is still physically wired; only
 		# an opened isolator above cuts a conductive cell out of the circuit.
 		var disabled: bool = record.get("power_disabled", false) == true
-		var load_off := disabled and BuildingTypesScript.can_switch_industrial_power(type_id)
+		var load_off := disabled and BuildingTypesScript.can_switch_power_consumer(type_id)
 		var generator_off := disabled and BuildingTypesScript.can_switch_generator(type_id)
 		metadata_by_id[building_id] = {
 			"type": type_id,
