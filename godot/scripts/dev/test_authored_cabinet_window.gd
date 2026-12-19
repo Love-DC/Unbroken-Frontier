@@ -30,7 +30,7 @@ func finish() -> void:
 	var mode := "--manual-deposit" in OS.get_cmdline_user_args()
 	var label := "UF_AUTHORED_MANUAL_CABINET" if mode else "UF_AUTHORED_CABINET"
 	print("%s passed=%d total=%d" % [label, passed, total])
-	quit(0 if passed == total and total == (3 if mode else 4) else 1)
+	quit(0 if passed == total and total == 4 else 1)
 
 
 func point(tile: Vector2i) -> Vector2:
@@ -301,8 +301,30 @@ func run_manual(colony: Object, actor: Node2D, id: String, here: Vector2i) -> vo
 	await click_row(row)
 	if str(actor.get("work_kind")) != "store_carried_food":
 		return
+	if int(colony.call("add_storage", store, PEG, 2).get("accepted", 0)) != 2:
+		return
 	game.call("set_simulation_paused", false)
 	var deadline := Time.get_ticks_msec() + 22000
+	while str(actor.get("work_kind")) == "store_carried_food" and Time.get_ticks_msec() < deadline:
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not ck(str(actor.get("work_kind")) != "store_carried_food"
+			and int(colony.call("storage_total", store, PEG)) == capacity
+			and int(colony.call("carried_count", id)) == 3
+			and (colony.call("cargo_of", id) as Dictionary).get("cargo_id") == cargo.get("cargo_id"),
+			"another delivery fills the cupboard during travel and the original carrier keeps all three pegs"):
+		return
+	if int(colony.call("remove_storage", store, PEG, 2).get("removed", 0)) != 2:
+		return
+	rows = await open_site(cabinet.tile)
+	row = row_index(rows, "store_carried_authored")
+	if row < 0 or not str(rows[row].get("label", "")).contains("2 ×"):
+		return
+	await click_row(row)
+	if str(actor.get("work_kind")) != "store_carried_food":
+		return
+	game.call("set_simulation_paused", false)
+	deadline = Time.get_ticks_msec() + 22000
 	while int(colony.call("storage_total", store, PEG)) != capacity and Time.get_ticks_msec() < deadline:
 		await process_frame
 	game.call("set_simulation_paused", true)
