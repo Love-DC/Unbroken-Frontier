@@ -142,6 +142,7 @@ var _renaming: bool = false
 var _elapsed: float = 0.0
 var _guide_open: bool = false
 var _guide_start_button: Button = null
+var _guide_skip_mine_button: Button = null
 var _help_open: bool = false
 var _guide_step: int = 0
 ## F1 from the first-entry guide opens help without consuming the guide: the
@@ -259,6 +260,13 @@ func _ready() -> void:
 	_guide_start_button.focus_mode = Control.FOCUS_ALL
 	_guide_start_button.pressed.connect(dismiss_guide)
 	_guide_panel.add_child(_guide_start_button)
+	# The ore lesson is optional. Offer the same action to mouse-only players.
+	_guide_skip_mine_button = _management_button("GuideSkipMineButton", "Skip optional mining", Vector2(140, 36))
+	_guide_skip_mine_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_guide_skip_mine_button.size_flags_vertical = Control.SIZE_SHRINK_END
+	_guide_skip_mine_button.visible = false
+	_guide_skip_mine_button.pressed.connect(_skip_guide_step)
+	_guide_panel.add_child(_guide_skip_mine_button)
 	_guide_panel.visibility_changed.connect(_focus_guide_start.call_deferred)
 	_help_panel = _make_panel("HelpPanel")
 	# Long camera bindings should wrap instead of growing beyond the window.
@@ -3108,6 +3116,9 @@ func _fill_guide() -> void:
 	body.text = _guide_body_text()
 	if _guide_start_button != null:
 		_guide_start_button.text = tr("Start playing")
+	if _guide_skip_mine_button != null:
+		_guide_skip_mine_button.text = tr("Skip optional mining")
+		_guide_skip_mine_button.visible = Text.guide_action(_guide_step) == "mine"
 
 
 func _layout_help_panel() -> void:

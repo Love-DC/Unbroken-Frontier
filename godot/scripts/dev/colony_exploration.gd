@@ -1613,7 +1613,8 @@ func _bed_preference_offer(bed_id: String) -> Dictionary:
 	var owner := str(colony.call("bed_preference_owner", bed_id))
 	if owner == resident:
 		return {"bed": bed_id, "resident": resident, "assigned": false}
-	if not owner.is_empty() or _occupied_bed_tiles(_selected).has(colony.call("building_origin", bed_id)):
+	if not owner.is_empty() or _occupied_bed_tiles(_selected).has(colony.call("building_origin", bed_id)) \
+			or _selected_resident_outside_doorless_bed(bed_id):
 		return {}
 	return {"bed": bed_id, "resident": resident, "assigned": true}
 
