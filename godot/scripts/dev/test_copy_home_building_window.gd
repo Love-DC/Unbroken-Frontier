@@ -40,7 +40,8 @@ func _sites(state: Object, here: Vector2i) -> Array[Vector2i]:
 	for y in range(-4, 5):
 		for x in range(-5, 6):
 			var tile := here + Vector2i(x, y)
-			if abs(x) + abs(y) < 3 or game.call("tile_state", tile) != Exploration.VISIBLE:
+			if abs(x) + abs(y) < 3 or game.call("tile_state", tile) != Exploration.VISIBLE \
+					or game.call("tile_state", tile + Vector2i.DOWN) != Exploration.VISIBLE:
 				continue
 			if bool(game.call("_world_pointer_blocks_selection", _point(tile))) \
 					or not (state.call("can_place", BED, tile) as Dictionary).get("ok", false):
@@ -71,7 +72,12 @@ func _verify() -> void:
 	if targets.size() < 2:
 		return
 	var source := targets[0]
-	var dest := targets[1]
+	# Beds are 1×2; the destination footprint must not overlap the fixture.
+	var destinations := targets.filter(func(at: Vector2i) -> bool:
+		return at.x != source.x or absi(at.y - source.y) >= 2)
+	if destinations.is_empty():
+		return
+	var dest: Vector2i = destinations[0]
 	var created: Dictionary = state.call("place_building", BED, source)
 	var id := str(created.get("id", ""))
 	if not _step(created.get("ok", false) and state.call("set_bed_preference", id, resident, true)):
