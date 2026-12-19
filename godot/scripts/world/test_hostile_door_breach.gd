@@ -67,6 +67,8 @@ func _assault(row: Dictionary, home: Vector2i, kind: String) -> Dictionary:
 		return {}
 	var id := str(row.id)
 	var front := home + Vector2i.RIGHT
+	if kind == Types.TYPE_REINFORCED_DOOR:
+		colony.add_research_seconds(Types.required_tech(kind), 10000.0)
 	var placed: Dictionary = colony.place_building(kind, front)
 	if not bool(placed.get("ok", false)):
 		return {}
