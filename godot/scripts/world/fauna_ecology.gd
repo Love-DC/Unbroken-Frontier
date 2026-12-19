@@ -738,7 +738,11 @@ static func _step_idle(data: Object, animal: Dictionary, slice_index: int, slice
 	if not food.is_empty():
 		var target: Vector2i = food["world"] as Vector2i
 		if _chebyshev(pos, target) <= 1:
-			if _graze(data, target, species, slice_time, ctx):
+			if not _can_bite_through_edge(ctx, pos, target):
+				# The nearest food is across a barrier. Keep moving normally
+				# rather than retrying an impossible bite on this same tile.
+				_wander(data, animal, slice_index, slice_time, seed, ctx, stats)
+			elif _graze(data, target, species, slice_time, ctx):
 				animal["hunger"] = maxf(0.0, float(animal.get("hunger", 0.0)) - TypesScript.bite_relief(species))
 				stats["fed"] = int(stats["fed"]) + 1
 				stats["biomass_eaten"] = float(stats["biomass_eaten"]) + TypesScript.bite_biomass(species)
@@ -769,8 +773,10 @@ static func _step_breeding(data: Object, animal: Dictionary, slice_time: float, 
 	animal["hunger"] = minf(TypesScript.HUNGER_LIMIT, float(animal.get("hunger", 0.0)) + TypesScript.hunger_per_slice(species))
 	var pos: Vector2i = _pos_of(animal)
 	var food: Dictionary = _find_food(data, pos, species, ctx, slice_time)
-	if not food.is_empty() and _chebyshev(pos, food["world"] as Vector2i) <= 1:
-		if _graze(data, food["world"] as Vector2i, species, slice_time, ctx):
+	if not food.is_empty():
+		var target: Vector2i = food["world"]
+		if _chebyshev(pos, target) <= 1 and _can_bite_through_edge(ctx, pos, target) \
+				and _graze(data, target, species, slice_time, ctx):
 			animal["hunger"] = maxf(0.0, float(animal.get("hunger", 0.0)) - TypesScript.bite_relief(species))
 			stats["fed"] = int(stats["fed"]) + 1
 			stats["biomass_eaten"] = float(stats["biomass_eaten"]) + TypesScript.bite_biomass(species)
@@ -971,24 +977,30 @@ static func _wander(data: Object, animal: Dictionary, slice_index: int, slice_ti
 			return
 
 
+## A diagonal is open only if both orthogonal side tiles are walkable.
+## Biting and stepping share this rule so an animal cannot eat through a
+## finished door or wall whose gap it could not step across.
+static func _movement_edge_open(ctx: Dictionary, origin: Vector2i, destination: Vector2i) -> bool:
+	if not _walkable(ctx, destination):
+		return false
+	var step_delta: Vector2i = destination - origin
+	if step_delta.x != 0 and step_delta.y != 0:
+		return _walkable(ctx, origin + Vector2i(step_delta.x, 0)) \
+			and _walkable(ctx, origin + Vector2i(0, step_delta.y))
+	return true
+
+
+static func _can_bite_through_edge(ctx: Dictionary, origin: Vector2i, food: Vector2i) -> bool:
+	return origin == food or _movement_edge_open(ctx, origin, food)
+
+
 ## One step, if the destination is legal. Stepping outside the chunk transfers
 ## ownership: the individual is removed here and handed to the caller, which
 ## appends it to the destination record in the same call -- one identity, no copy.
 static func _try_step(data: Object, animal: Dictionary, destination: Vector2i, slice_time: float, ctx: Dictionary, stats: Dictionary) -> bool:
-	if not _walkable(ctx, destination):
-		return false
 	var from: Vector2i = _pos_of(animal)
-	if from == destination:
+	if from == destination or not _movement_edge_open(ctx, from, destination):
 		return false
-	# No corner cutting: a diagonal step is only legal when both orthogonal
-	# cells beside it are walkable. Otherwise an animal could slip through the
-	# single-tile gap between two finished buildings (the Walkability rule).
-	var step_delta: Vector2i = destination - from
-	if step_delta.x != 0 and step_delta.y != 0:
-		if not _walkable(ctx, from + Vector2i(step_delta.x, 0)):
-			return false
-		if not _walkable(ctx, from + Vector2i(0, step_delta.y)):
-			return false
 	if _occupied(data, destination, str(animal.get("id", "")), slice_time):
 		return false
 	var chunk: Vector2i = CoordsScript.world_to_chunk(destination)
