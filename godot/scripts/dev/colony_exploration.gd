@@ -8027,6 +8027,27 @@ func _refresh_wildlife_observation() -> void:
 	show_toast(tr("Wild animal is no longer visible."))
 
 
+func _wildlife_door_offer(tile: Vector2i, existing: Dictionary = {}) -> Dictionary:
+	if colony == null or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var building: Dictionary = existing if not existing.is_empty() else building_at(tile)
+	var id: String = str(building.get("id", ""))
+	if id.is_empty() or str(building.get("type", "")) != BuildingTypesScript.TYPE_WOOD_DOOR \
+			or str(building.get("state", "")) != ColonyStateScript.STATE_COMPLETE:
+		return {}
+	return {"id": id, "tile": tile, "owner": colony.get_instance_id(),
+		"open": bool(building.get("wildlife_door_open", false))}
+
+
+func _execute_wildlife_door_passage() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_wildlife_door", {})
+	_context_target = {}
+	if offered.is_empty() or offered != _wildlife_door_offer(offered.tile):
+		return {"ok": false, "error": tr("Door passage changed. Open the menu again.")}
+	var ok: bool = bool(colony.call("set_wildlife_door_open", str(offered.id), not bool(offered.open)))
+	return {"ok": ok, "error": "" if ok else tr("Door passage changed. Open the menu again.")}
+
+
 func _wild_hunt_offer(tile: Vector2i) -> Dictionary:
 	var resident := selected_colonist_id()
 	if resident.is_empty() or selected_colonist_ids().size() != 1 \
@@ -8300,6 +8321,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
+		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_DOOR:
+			var passage: Dictionary = _wildlife_door_offer(tile, building)
+			if not passage.is_empty():
+				var label: String = tr("Block wild animals at this door") if bool(passage.open) \
+					else tr("Allow wild animals through this door")
+				actions.append({"id": "wildlife_door_passage", "label": label, "offer": passage})
 		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED:
 			var preference := _bed_preference_offer(building_id)
 			if not preference.is_empty():
@@ -9185,6 +9212,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_pantry"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) in ["circuit_close", "circuit_open"]:
 			_context_target["offered_isolator"] = action.duplicate()
+		elif str(action.get("id", "")) == "wildlife_door_passage":
+			_context_target["offered_wildlife_door"] = action.get("offer", {})
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "discard_paused_batch":
@@ -9325,6 +9354,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_wild_hunt()
 	if action_id == "wildlife_observation":
 		return _execute_wildlife_observation()
+	if action_id == "wildlife_door_passage":
+		return _execute_wildlife_door_passage()
 	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:
 		return _execute_portrait_camera_follow(action_id)
 	if action_id == "bed_preference":
