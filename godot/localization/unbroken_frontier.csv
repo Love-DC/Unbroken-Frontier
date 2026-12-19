@@ -754,6 +754,8 @@ Cancel blueprint (no delivered materials),Cancel blueprint (no delivered materia
 Cancel blueprint (return delivered materials),Cancel blueprint (return delivered materials),取消蓝图（退回已交料）,取消藍圖（退回已交料）,Annuler le plan (restituer les matériaux livrés)
 Cancel blueprint (return %d × %s),Cancel blueprint (return %d × %s),取消蓝图（退回 %d × %s）,取消藍圖（退回 %d × %s）,Annuler le plan (restituer %d × %s)
 Stop this resident and hold here,Stop this resident and hold here,让此居民就地坚守,讓此居民就地堅守,Arrêter ce colon et tenir ici
+Follow this resident,Follow this resident,跟随此居民,跟隨此居民,Suivre ce colon
+Stop following this resident,Stop following this resident,停止跟随此居民,停止跟隨此居民,Ne plus suivre ce colon
 "Stop this resident's movement","Stop this resident's movement","停止此居民移动","停止此居民移動","Arrêter le déplacement de ce colon"
 Eat one raw berry from the ground,Eat one raw berry from the ground,直接吃一颗地上的生浆果,直接吃一顆地上的生漿果,Manger une baie crue au sol
 This cooked meal is reserved for an eating order,This cooked meal is reserved for an eating order,这份熟食已被用餐指令预约,這份熟食已被用餐指令保留,Ce repas est réservé pour être consommé

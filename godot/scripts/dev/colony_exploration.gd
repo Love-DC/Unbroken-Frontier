@@ -8316,6 +8316,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "no context target"}
 	if action_id == "hunt_wildlife":
 		return _execute_wild_hunt()
+	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:
+		return _execute_portrait_camera_follow(action_id)
 	if action_id == "bed_preference":
 		return _execute_bed_preference()
 	if action_id == "discard_paused_batch":
@@ -8970,10 +8972,45 @@ func cancel_combat_position() -> void:
 
 ## An off-camera portrait is only a mouse shortcut, not a fog bypass or
 ## a full world inspection. This menu can affect exactly the named resident.
+func _portrait_context_available() -> bool:
+	return not (_load_failed or _actor_location_plan != null or _actor_location_restore_failed or get_tree().paused \
+		or _world_map_open() or not _combat_pending.is_empty() or (architect != null and bool(architect.call("active"))))
+
+
+func _can_follow_portrait(id: String) -> bool:
+	return _portrait_context_available() and selected_colonist_ids() == [id] and _can_world_select(_selected) \
+		and tile_state(_selected.call("world_tile")) == ExplorationScript.VISIBLE
+
+
 func movement_portrait_context(clicked_id: String) -> Dictionary:
-	if _load_failed or (_actor_location_plan != null or _actor_location_restore_failed or get_tree().paused) or _world_map_open() \
-			or not _combat_pending.is_empty() or (architect != null and bool(architect.call("active"))):
+	if not _portrait_context_available():
 		return {}
+	var payload := _portrait_work_or_movement_context(clicked_id)
+	if not _can_follow_portrait(clicked_id):
+		return payload
+	if payload.is_empty():
+		var identity := {"kind": "colonist", "id": clicked_id}
+		_context_target = identity.duplicate()
+		payload = {"target": identity, "actions": [], "notes": []}
+	var action := "portrait_camera_unfollow" if _camera_follow else "portrait_camera_follow"
+	_context_target["offered_portrait_follow"] = action
+	(payload["actions"] as Array).append({"id": action,
+		"label": tr("Stop following this resident") if _camera_follow else tr("Follow this resident")})
+	return payload
+
+
+func _execute_portrait_camera_follow(action: String) -> Dictionary:
+	var id := str(_context_target.get("id", ""))
+	var offered := str(_context_target.get("offered_portrait_follow", ""))
+	_context_target = {}
+	var follow := action == "portrait_camera_follow"
+	if offered != action or follow == _camera_follow or not _can_follow_portrait(id):
+		return {"ok": false, "error": ""}
+	set_camera_follow(follow)
+	return {"ok": true, "error": ""}
+
+
+func _portrait_work_or_movement_context(clicked_id: String) -> Dictionary:
 	var tactical := _selected_tactical_stop_offer(clicked_id, true)
 	var walking := _selected_walk_stop_offer(clicked_id, true) if tactical.is_empty() else {}
 	if tactical.is_empty() and walking.is_empty():
@@ -9959,8 +9996,11 @@ func _set_world_selection(ids: Array[String], primary_id: String) -> void:
 				first = actor
 			if id == primary_id:
 				primary = actor
+	var next_primary: Object = primary if primary != null else first
+	if _camera_follow and (next_primary != _selected or accepted.size() != 1):
+		disable_camera_follow()
 	_world_selected_ids = accepted
-	_selected = primary if primary != null else first
+	_selected = next_primary
 
 
 ## A single recall restores the selection; a quick second keyboard recall
