@@ -86,16 +86,16 @@ func advance(workers: Array, delta: float, timber: Dictionary) -> Array:
 	return dirty
 
 
-func _strip(canvas: Node2D, p: Vector2, vertical: bool, offset: float, length: float, src: Rect2) -> void:
+func _strip(canvas: Node2D, p: Vector2, vertical: bool, offset: float, length: float, src: Rect2, tint: Color) -> void:
 	if length > .001:
 		# Match the wall atlas ports at x=19..76 and y=3..92 of 96.
 		var inset := (19. if vertical else 3.) * TILE / 96.
 		var thickness := TILE - 2. * inset
 		var start := p + (Vector2(inset, offset) if vertical else Vector2(offset, inset))
-		canvas.draw_texture_rect_region(SHEET, Rect2(start, Vector2(length, thickness)), src, Color.WHITE, vertical)
+		canvas.draw_texture_rect_region(SHEET, Rect2(start, Vector2(length, thickness)), src, tint, vertical)
 
 
-func draw_door(canvas: Node2D, tile: Vector2i, timber: Dictionary) -> void:
+func draw_door(canvas: Node2D, tile: Vector2i, timber: Dictionary, tint := Color.WHITE) -> void:
 	var mate := _mate(tile)
 	var vertical := _vertical(tile, mate, timber)
 	var p := Vector2(tile * TILE)
@@ -106,11 +106,11 @@ func draw_door(canvas: Node2D, tile: Vector2i, timber: Dictionary) -> void:
 	var visible := span * (1. - amount)
 	var width := 88. * (1. - amount)
 	if split or tile < mate:
-		_strip(canvas, p, vertical, jamb, visible, Rect2(120.-width,0,width,106))
-		_strip(canvas, p, vertical, 0., jamb, Rect2(0,1,32,104))
+		_strip(canvas, p, vertical, jamb, visible, Rect2(120.-width,0,width,106), tint)
+		_strip(canvas, p, vertical, 0., jamb, Rect2(0,1,32,104), tint)
 	if split or tile > mate:
-		_strip(canvas, p, vertical, 16.-jamb-visible, visible, Rect2(120,0,width,106))
-		_strip(canvas, p, vertical, 16.-jamb, jamb, Rect2(208,1,32,104))
+		_strip(canvas, p, vertical, 16.-jamb-visible, visible, Rect2(120,0,width,106), tint)
+		_strip(canvas, p, vertical, 16.-jamb, jamb, Rect2(208,1,32,104), tint)
 
 
 func draw_wall(canvas: Node2D, tile: Vector2i, timber: Dictionary) -> void:

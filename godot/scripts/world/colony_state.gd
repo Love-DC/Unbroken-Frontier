@@ -264,7 +264,7 @@ func set_wildlife_door_open(id: String, allow_passage: bool) -> bool:
 	if not is_complete(id):
 		return false
 	var record: Dictionary = _buildings[id]
-	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_DOOR:
+	if not BuildingTypesScript.is_door(str(record.get("type", ""))):
 		return false
 	if bool(record.get("wildlife_door_open", false)) == allow_passage:
 		return true
@@ -512,7 +512,7 @@ func _room_at_with_roof_preview_memo(tile: Vector2i, include_doorless_cells: boo
 				continue
 			if _room_boundary(neighbor):
 				var boundary: Dictionary = building_at_tile(neighbor)
-				if str(boundary.get("type", "")) == BuildingTypesScript.TYPE_WOOD_DOOR:
+				if BuildingTypesScript.is_door(str(boundary.get("type", ""))):
 					doors[str(boundary.get("id", ""))] = true
 				continue
 			if pending.size() >= MAX_ROOM_CELLS:
@@ -2641,7 +2641,7 @@ func deserialize(data: Variant) -> bool:
 				decoded[building_id]["power_disabled"] = true
 		if record.has("wildlife_door_open"):
 			if typeof(record["wildlife_door_open"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
-					or type_id != BuildingTypesScript.TYPE_WOOD_DOOR:
+					or not BuildingTypesScript.is_door(type_id):
 				return _reject("building '%s' has invalid wildlife passage" % building_id)
 			if record["wildlife_door_open"]:
 				decoded[building_id]["wildlife_door_open"] = true

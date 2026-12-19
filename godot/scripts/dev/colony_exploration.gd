@@ -8478,7 +8478,7 @@ func _wildlife_door_offer(tile: Vector2i, existing: Dictionary = {}) -> Dictiona
 		return {}
 	var building: Dictionary = existing if not existing.is_empty() else building_at(tile)
 	var id: String = str(building.get("id", ""))
-	if id.is_empty() or str(building.get("type", "")) != BuildingTypesScript.TYPE_WOOD_DOOR \
+	if id.is_empty() or not BuildingTypesScript.is_door(str(building.get("type", ""))) \
 			or str(building.get("state", "")) != ColonyStateScript.STATE_COMPLETE:
 		return {}
 	return {"id": id, "tile": tile, "owner": colony.get_instance_id(),
@@ -8856,7 +8856,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "building" or kind == "tile":
 		var building: Dictionary = building_at(tile)
 		var building_id: String = str(building.get("id", ""))
-		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_DOOR:
+		if BuildingTypesScript.is_door(str(building.get("type", ""))):
 			var passage: Dictionary = _wildlife_door_offer(tile, building)
 			if not passage.is_empty():
 				var label: String = tr("Block wild animals at this door") if bool(passage.open) \

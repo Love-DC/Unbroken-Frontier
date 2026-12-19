@@ -27,6 +27,7 @@ const WOOD_WALL_HP: int = 120
 const TYPE_WOOD_FLOOR: String = "wood_floor"
 const TYPE_WOOD_ROOF: String = "wood_roof"
 const TYPE_WOOD_DOOR: String = "wood_door"
+const TYPE_REINFORCED_DOOR: String = "reinforced_door"
 ## MVP-05-A: the first real storage container. It uses the existing building
 ## lifecycle; its contents live in ColonyState under this stable building id.
 const TYPE_WOOD_STORAGE: String = "wood_storage"
@@ -90,6 +91,7 @@ const _BASE: Dictionary = {
 		"interaction_marker": false,
 	},
 	"wood_door": {
+		"door": true,
 		"repair": REPAIR_WOODEN_WALL,
 		"footprint": [1, 1],
 		"interact_offset": [0, 0],
@@ -101,6 +103,21 @@ const _BASE: Dictionary = {
 		"build_seconds": 5.0,
 		"room_boundary": true,
 		"blocks_wildlife": true,
+	},
+	"reinforced_door": {
+		"door": true,
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "deep_drilling",
+		"stage": "industrial-materials",
+		"category": "structure",
+		"blocks_movement": false,
+		"blocks_wildlife": true,
+		"room_boundary": true,
+		"materials": {"wood.log": 3, "metal.iron": 1},
+		"build_seconds": 7.0,
+		"structure_hp": 160,
+		"visual_template": TYPE_WOOD_DOOR,
 	},
 	"wood_roof": {
 		"footprint": [1, 1],
@@ -484,6 +501,10 @@ static func is_power_conduit(type_id: String) -> bool:
 	if not _DEFINITIONS.has(type_id):
 		return false
 	return bool((_DEFINITIONS[type_id] as Dictionary).get("conduit", false))
+
+
+static func is_door(type_id: String) -> bool:
+	return bool(_DEFINITIONS.get(type_id, {}).get("door", false))
 
 
 static func is_room_boundary(type_id: String) -> bool:
