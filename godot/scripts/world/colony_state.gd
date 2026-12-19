@@ -257,6 +257,24 @@ func set_industrial_power_disabled(id: String, disabled: bool) -> bool:
 	return true
 
 
+## Admission is per completed wooden door. The absent state preserves the
+## default block used by older saves; resident walkability is independent.
+func set_wildlife_door_open(id: String, allow_passage: bool) -> bool:
+	if not is_complete(id):
+		return false
+	var record: Dictionary = _buildings[id]
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_DOOR:
+		return false
+	if bool(record.get("wildlife_door_open", false)) == allow_passage:
+		return true
+	if allow_passage:
+		record["wildlife_door_open"] = true
+	else:
+		record.erase("wildlife_door_open")
+	modified = true
+	return true
+
+
 ## Player intake policy only; static storage eligibility and existing contents stay intact.
 func pantry_meals_only(id: String) -> bool:
 	return bool((_buildings.get(id, {}) as Dictionary).get("pantry_meals_only", false))
@@ -1026,7 +1044,8 @@ func _building_blocks_tile(tile: Vector2i, for_wildlife: bool) -> bool:
 		return false
 	if str(record.get("state", STATE_COMPLETE)) != STATE_COMPLETE:
 		return false
-	return BuildingTypesScript.blocks_movement(str(record.get("type", "")), for_wildlife)
+	var wildlife_block: bool = for_wildlife and not bool(record.get("wildlife_door_open", false))
+	return BuildingTypesScript.blocks_movement(str(record.get("type", "")), wildlife_block)
 
 
 ## Demolition. Research progress and the deposit ledger are deliberately
@@ -2266,6 +2285,8 @@ func serialize() -> Dictionary:
 		}
 		if bool(record.get("power_disabled", false)):
 			saved_record["power_disabled"] = true
+		if bool(record.get("wildlife_door_open", false)):
+			saved_record["wildlife_door_open"] = true
 		if bool(record.get("pantry_meals_only", false)):
 			saved_record["pantry_meals_only"] = true
 		if bool(record.get("pantry_intake_paused", false)):
@@ -2534,6 +2555,12 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid power switch state" % building_id)
 			if record["power_disabled"]:
 				decoded[building_id]["power_disabled"] = true
+		if record.has("wildlife_door_open"):
+			if typeof(record["wildlife_door_open"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
+					or type_id != BuildingTypesScript.TYPE_WOOD_DOOR:
+				return _reject("building '%s' has invalid wildlife passage" % building_id)
+			if record["wildlife_door_open"]:
+				decoded[building_id]["wildlife_door_open"] = true
 		if record.has("pantry_meals_only"):
 			if typeof(record["pantry_meals_only"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
 					or type_id != BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
