@@ -861,6 +861,15 @@ Plank reserve target: %d,Plank reserve target: %d,木板储备目标：%d块,木
 "The resident cannot fetch %d × %s for this batch. Carry the full batch or clear the route.","The resident cannot fetch %d × %s for this batch. Carry the full batch or clear the route.","这名居民暂时无法为本批取到 %d × %s。请让其随身带齐，或检查取料路线。","這名居民暫時無法為本批取到 %d × %s。請讓其隨身帶齊，或檢查取料路線。","Ce colon ne peut pas récupérer %d × %s. Faites-lui porter tous les ingrédients ou libérez le passage."
 Eat one %s from the ground,Eat one %s from the ground,从地上吃一份%s,從地上吃一份%s,Manger un %s au sol
 Prioritize delivery and construction here,Prioritize delivery and construction here,优先给这里送料和施工,優先給這裡送料和施工,Prioriser les livraisons et la construction ici
+Downed: cannot work,Downed: cannot work,倒地，无法工作,倒地，無法工作,À terre : ne peut pas travailler
+Too hungry to recover,Too hungry to recover,太饿，无法恢复,太餓，無法恢復,Trop affamé pour récupérer
+Recovering while fed and resting,Recovering while fed and resting,正在休养，饱食有助于恢复,正在休養，飽食有助於恢復,Récupération au repos après avoir mangé
+Food aid is no longer available,Food aid is no longer available,现在无法喂食，请重新打开菜单,現在無法餵食，請重新開啟選單,L’aide alimentaire n’est plus disponible
+Food %d%%; recovery needs more than %d%%,Food %d%%; recovery needs more than %d%%,饱食 %d%%，恢复需要超过 %d%%,飽食 %d%%，恢復需要超過 %d%%,Satiété %d%% ; la récupération exige plus de %d%%
+Feed %s one %s,Feed %s one %s,给%s喂一份%s,給%s餵一份%s,Aider %s avec une portion de %s
+Select one available resident carrying food to help,Select one available resident carrying food to help,请选择一位有空且携带食物的居民来帮助,請選擇一位有空且攜帶食物的居民來幫助,Sélectionnez une personne disponible portant de la nourriture
+Going to feed a downed resident,Going to feed a downed resident,前往喂食倒地居民,前往餵食倒地居民,En route pour nourrir une personne à terre
+Feeding a downed resident,Feeding a downed resident,正在喂食倒地居民,正在餵食倒地居民,Nourrit une personne à terre
 Plan final bedroom roof square for faster rest,Plan final bedroom roof square for faster rest,规划卧室最后一格屋顶（休息恢复更快）,規劃臥室最後一格屋頂（休息恢復更快）,Prévoir la dernière case de toit pour mieux se reposer
 The final bedroom roof square is already planned. Finish it to improve rest.,The final bedroom roof square is already planned. Finish it to improve rest.,卧室最后一格屋顶已规划，完工后可加快休息恢复。,臥室最後一格屋頂已規劃，完工後可加快休息恢復。,"La dernière case du toit est déjà prévue. Terminez-la pour mieux vous reposer."
 Animal hunger: %d/100,Animal hunger: %d/100,动物饥饿：%d/100,動物飢餓：%d/100,Faim de l’animal : %d/100
