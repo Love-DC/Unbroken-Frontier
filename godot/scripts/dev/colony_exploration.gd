@@ -43,6 +43,7 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
 const RestConfigScript = preload("res://scripts/world/rest_config.gd")
+const RecoveryHealthScript = preload("res://scripts/world/health_config.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
 const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
@@ -209,6 +210,8 @@ const CHOSEN_GROUND_REST_TRAVEL: String = "chosen_ground_rest_travel"
 const GROUND_REST_RANGE := 8
 const GROUND_REST_MAX_PATH := 18
 var _ground_rest_tool_actor: String = ""
+const RECOVERY_BED_TRAVEL := "chosen_recovery_bed_travel"
+const RECOVERY_BED_REST := "chosen_recovery_bed_rest"
 const CAMERA_ZOOM_STEP: float = 1.15
 
 ## --- SDD-01 autonomous work (Issue #16) ------------------------------------
@@ -1428,6 +1431,9 @@ func _evaluate_rest() -> void:
 		if rest_source == CHOSEN_GROUND_REST_TRAVEL:
 			_advance_ground_rest_trip(c, id)
 			continue
+		if rest_source in [RECOVERY_BED_TRAVEL, RECOVERY_BED_REST]:
+			_advance_recovery_bed(c, id, rest_source == RECOVERY_BED_REST)
+			continue
 		if rest_source in ["rest_travel", CHOSEN_BED_TRAVEL]:
 			if bool(c.get("has_move_target")):
 				var goal: Vector2i = c.get("path_goal_tile")
@@ -1558,7 +1564,8 @@ func _occupied_bed_tiles(actor: Object) -> Dictionary:
 				or not bool(colony.call("is_alive", str(other.get("stable_id")))):
 			continue
 		occupied[other.call("world_tile")] = true
-		if str(other.get("work_source")) in ["rest_travel", CHOSEN_BED_TRAVEL] and bool(other.get("has_move_target")):
+		if str(other.get("work_source")) in ["rest_travel", CHOSEN_BED_TRAVEL, RECOVERY_BED_TRAVEL] \
+				and bool(other.get("has_move_target")):
 			occupied[other.get("path_goal_tile")] = true
 	return occupied
 
@@ -1681,22 +1688,63 @@ func _execute_bed_preference() -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
-func _selected_bed_plan(building_id: String) -> Dictionary:
+func _can_recover_in_bed(id: String) -> bool:
+	return not id.is_empty() and bool(colony.call("is_alive", id)) \
+		and float(colony.call("health_value", id)) < RecoveryHealthScript.MAX_HEALTH \
+		and float(colony.call("food_value", id)) > RecoveryHealthScript.RECOVERY_MIN_FOOD
+
+
+func _stop_recovery_bed(actor: Object, id: String) -> void:
+	actor.remove_meta("selected_recovery_bed")
+	actor.call("stop")
+	_note(id, "")
+
+
+func _advance_recovery_bed(actor: Object, id: String, resting: bool) -> void:
+	var bed := str(actor.get_meta("selected_recovery_bed", ""))
+	var destination: Vector2i = colony.call("building_origin", bed)
+	var here: Vector2i = actor.call("world_tile")
+	if not _can_recover_in_bed(id) or bed.is_empty() or _completed_bed_id_at(destination) != bed \
+			or _visible_threat_near_rest(here) \
+			or not str(actor.get("path_failure")).is_empty():
+		_stop_recovery_bed(actor, id)
+	elif resting:
+		# Unlike ordinary bed rest, reaching the normal energy stop level is
+		# not the end condition for this explicit injury recovery order.
+		if not bool(actor.get("is_resting")) or here != destination:
+			_stop_recovery_bed(actor, id)
+	elif not bool(actor.get("has_move_target")):
+		if here != destination or _occupied_bed_tiles(actor).has(destination):
+			_stop_recovery_bed(actor, id)
+		else:
+			actor.call("start_rest")
+			actor.set("work_source", RECOVERY_BED_REST)
+			_note(id, "")
+
+
+func _selected_bed_plan(building_id: String, recovery: bool = false) -> Dictionary:
 	if colony == null or not is_instance_valid(_selected) or building_id.is_empty():
 		return {}
 	var id := selected_colonist_id()
 	if selected_colonist_ids() != [id]:
 		return {}
 	if not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
-			or bool(colony.call("should_end_rest", id)) or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
+			or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
 			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
+		return {}
+	if recovery:
+		if not _can_recover_in_bed(id) or bool(_selected.get("is_resting")) \
+				or _visible_threat_near_rest(_selected.call("world_tile")):
+			return {}
+	elif bool(colony.call("should_end_rest", id)):
 		return {}
 	var bed: Dictionary = colony.call("get_building", building_id)
 	if bed.is_empty() or str(bed.get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED \
 			or not is_building_complete(building_id) or not _building_visible(bed):
 		return {}
 	var goal: Vector2i = colony.call("building_origin", building_id)
-	if tile_state(goal) != ExplorationScript.VISIBLE or _occupied_bed_tiles(_selected).has(goal):
+	if tile_state(goal) != ExplorationScript.VISIBLE or _occupied_bed_tiles(_selected).has(goal) \
+			or (recovery and _visible_threat_near_rest(goal)):
 		return {}
 	var here: Vector2i = _selected.call("world_tile")
 	if here == goal:
@@ -1723,8 +1771,8 @@ func _selected_resident_outside_doorless_bed(building_id: String) -> bool:
 	return not cells.is_empty() and not cells.has(_selected.call("world_tile"))
 
 
-func _command_selected_rest_at_bed(building_id: String) -> bool:
-	var plan := _selected_bed_plan(building_id)
+func _command_selected_rest_at_bed(building_id: String, recovery: bool = false) -> bool:
+	var plan := _selected_bed_plan(building_id, recovery)
 	if plan.is_empty():
 		return false
 	var actor: Object = _selected
@@ -1737,9 +1785,15 @@ func _command_selected_rest_at_bed(building_id: String) -> bool:
 				goal, MOVE_PATH_BUDGET)):
 			return false
 		actor.call("stop_rest")
-		_mark_chosen_bed_trip(actor)
+		_mark_chosen_bed_trip(actor, recovery)
 	else:
 		actor.call("start_rest")
+		if recovery:
+			actor.set("work_source", RECOVERY_BED_REST)
+	if recovery:
+		actor.set_meta("selected_recovery_bed", building_id)
+	else:
+		actor.remove_meta("selected_recovery_bed")
 	if key != "":
 		_release_auto_by_id(id, key)
 	_release_manual(id)
@@ -1749,10 +1803,10 @@ func _command_selected_rest_at_bed(building_id: String) -> bool:
 
 
 # Both a direct choice and a resumed choice after eating are fresh trips.
-func _mark_chosen_bed_trip(actor: Object) -> void:
+func _mark_chosen_bed_trip(actor: Object, recovery: bool = false) -> void:
 	_chosen_bed_ticket += 1
 	actor.set_meta("chosen_bed_ticket", _chosen_bed_ticket)
-	actor.set("work_source", CHOSEN_BED_TRAVEL)
+	actor.set("work_source", RECOVERY_BED_TRAVEL if recovery else CHOSEN_BED_TRAVEL)
 
 
 ## Rest now before exhaustion, without requiring a bed or overwriting any
@@ -1933,7 +1987,7 @@ func _cancel_chosen_bed_offer(id: String) -> Dictionary:
 			or selected_colonist_ids() != [id] or selected_colonist_id() != id \
 			or not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
 			or bool(_selected.get("is_resting")) or not bool(_selected.get("has_move_target")) \
-			or str(_selected.get("work_source")) != CHOSEN_BED_TRAVEL \
+			or str(_selected.get("work_source")) not in [CHOSEN_BED_TRAVEL, RECOVERY_BED_TRAVEL] \
 			or _combat_orders.has(id) or _manual_claims.has(id) or _auto_assignments.has(id):
 		return {}
 	var ticket := int(_selected.get_meta("chosen_bed_ticket", 0))
@@ -1948,6 +2002,8 @@ func _execute_cancel_chosen_bed() -> Dictionary:
 	_context_target = {}
 	if offered.is_empty() or offered != _cancel_chosen_bed_offer(id):
 		return {"ok": false, "error": tr("Bed options changed. Open the menu again.")}
+	if str(_selected.get("work_source")) == RECOVERY_BED_TRAVEL:
+		_selected.remove_meta("selected_recovery_bed")
 	_selected.call("stop")
 	_selected.remove_meta("chosen_bed_ticket")
 	_note(id, "")
@@ -5997,7 +6053,7 @@ func work_report() -> Array:
 			"dining": bool((_food_targets.get(id, {}) as Dictionary).get("dining", false)),
 			"resting": resting,
 			"in_bed": bed_sleepers.has(id),
-			"going_to_bed": source in ["rest_travel", CHOSEN_BED_TRAVEL] and has_move,
+			"going_to_bed": source in ["rest_travel", CHOSEN_BED_TRAVEL, RECOVERY_BED_TRAVEL] and has_move,
 			"energy": float(colony.call("energy_value", id)) if colony != null \
 				and colony.has_method("energy_value") else RestConfigScript.INITIAL_ENERGY,
 			"health": float(colony.call("health_value", id)) if colony != null \
@@ -8451,6 +8507,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if _can_rest_here(resident):
 			actions.append({"id": "rest_here", "label": tr("Rest here"), "actor_id": resident})
 			actions.append({"id": "choose_ground_rest", "label": tr("Choose a resting spot"), "actor_id": resident})
+		# A resident standing on the bed can cover the building's pointer hit.
+		var occupied_bed := _completed_bed_id_at(tile)
+		if resident == actor_id and not occupied_bed.is_empty() and not _selected_bed_plan(occupied_bed, true).is_empty():
+			actions.append({"id": "recover_at_bed", "label": tr("Rest in this bed until healed"),
+				"building_id": occupied_bed, "actor_id": resident})
 		var group_rest := _group_rest_offer(resident)
 		if not group_rest.is_empty():
 			actions.append({"id": "group_rest_here", "label": tr("Rest here with selected residents (%d)") % group_rest.ready.size(),
@@ -8605,6 +8666,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					"building_id": building_id, "actor_id": actor_id})
 			elif _selected_resident_outside_doorless_bed(building_id):
 				notes.append(tr("This resident is outside a room with no completed door"))
+			if not actor_id.is_empty() and not _selected_bed_plan(building_id, true).is_empty():
+				actions.append({"id": "recover_at_bed", "label": tr("Rest in this bed until healed"),
+					"building_id": building_id, "actor_id": actor_id})
 		if building_id != "" and BuildingTypesScript.is_power_isolator(str(building.get("type", ""))) \
 				and is_building_complete(building_id) and _building_visible(building):
 			var open := bool(building.get("power_disabled", false))
@@ -9342,9 +9406,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_carried_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_preference":
 			_context_target["offered_bed_preference"] = action.get("offer", {})
-		elif str(action.get("id", "")) == "rest_at_bed":
-			_context_target["offered_bed_actor"] = str(action.get("actor_id", ""))
-			_context_target["offered_bed"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) in ["rest_at_bed", "recover_at_bed"]:
+			var key := "offered_recovery_bed" if str(action.get("id", "")) == "recover_at_bed" else "offered_bed"
+			_context_target[key + "_actor"] = str(action.get("actor_id", ""))
+			_context_target[key] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "selected_meal":
 			_context_target["offered_selected_meal"] = action.duplicate()
 		elif str(action.get("id", "")) == "selected_alternate_meal":
@@ -10068,11 +10133,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 				ok = bool(colony.call("set_pantry_meals_only", id, action_id == "pantry_meals_only"))
 			if not ok:
 				error = "Storage options changed. Open the menu again."
-		"rest_at_bed":
+		"rest_at_bed", "recover_at_bed":
 			var bed := str(chosen.get("building_id", ""))
-			ok = not bed.is_empty() and bed == str(_context_target.get("offered_bed", "")) \
-				and selected_colonist_id() == str(_context_target.get("offered_bed_actor", "")) \
-				and _command_selected_rest_at_bed(bed)
+			var key := "offered_recovery_bed" if action_id == "recover_at_bed" else "offered_bed"
+			ok = not bed.is_empty() and bed == str(_context_target.get(key, "")) \
+				and selected_colonist_id() == str(_context_target.get(key + "_actor", "")) \
+				and _command_selected_rest_at_bed(bed, action_id == "recover_at_bed")
 			if not ok:
 				error = "Bed options changed. Open the menu again."
 		"circuit_close", "circuit_open":
