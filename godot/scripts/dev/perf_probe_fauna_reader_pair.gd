@@ -152,7 +152,7 @@ class ScanWitness extends RefCounted:
 	var pending := 1
 	var time_ok := true
 	var fallback_calls := 0
-	var dynamic: Dictionary = {}
+	var dynamic_ctx: Dictionary = {}
 	var replacements := 0
 
 	func at_time(tile: Vector2i, time: float) -> Variant:
@@ -168,10 +168,10 @@ class ScanWitness extends RefCounted:
 		if allowed:
 			return {"species": PlantTypes.NONE + 1, "biomass": 100.0, "corrupted": false}
 		return null
-	
+
 	func swap_on_first_read(tile: Vector2i, time: float) -> Variant:
 		replacements += 1
-		dynamic["plant_at_at_time"] = at_time
+		dynamic_ctx["plant_at_at_time"] = at_time
 		return at_time(tile, time)
 
 
@@ -208,8 +208,8 @@ func scan_witness() -> bool:
 	detachable.center = center
 	detachable.radius = radius
 	detachable.mode = 1
-	detachable.dynamic = {"plant_at_at_time": detachable.swap_on_first_read, "plant_at": detachable.fallback}
-	var changed: Dictionary = Fauna._find_food(null, center, species, detachable.dynamic, 10.0)
+	detachable.dynamic_ctx = {"plant_at_at_time": detachable.swap_on_first_read, "plant_at": detachable.fallback}
+	var changed: Dictionary = Fauna._find_food(null, center, species, detachable.dynamic_ctx, 10.0)
 	if detachable.replacements == 1 and detachable.visits == expected and detachable.pending == 0 \
 		and detachable.time_ok and detachable.fallback_calls == 0 \
 		and changed == {"world": center + Vector2i(0, -1), "distance": 1}:
