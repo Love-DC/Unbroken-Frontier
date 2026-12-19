@@ -10521,11 +10521,37 @@ func _handle_session_control_group(event: InputEventKey) -> bool:
 			focus_selected()
 	else:
 		_last_keyboard_group_recall_slot = 0
-		var ids := selected_colonist_ids()
-		if not ids.is_empty():
-			_session_control_groups[slot] = {"ids": ids, "primary": selected_colonist_id()}
-			show_toast(tr("Saved control group %d") % slot)
+		_store_session_control_group(slot, selected_colonist_ids())
 	return true
+
+
+func _store_session_control_group(slot: int, ids: Array[String]) -> void:
+	if ids.is_empty():
+		return
+	_session_control_groups[slot] = {"ids": ids, "primary": selected_colonist_id()}
+	show_toast(tr("Saved control group %d") % slot)
+
+
+## The mouse save action never changes any existing slot; keyboard behavior
+## stays the same. A new group is intentionally an explicit multi-selection.
+func first_empty_session_control_group_slot() -> int:
+	if not _control_group_input_available() or selected_colonist_ids().size() < 2:
+		return 0
+	for slot in range(1, 10):
+		if not _session_control_groups.has(slot):
+			return slot
+	return 0
+
+
+func save_new_session_control_group(slot: int) -> void:
+	if not _control_group_input_available() or slot < 1 or slot > 9:
+		return
+	if _session_control_groups.has(slot):
+		show_toast(tr("Control group %d is already saved. Reopen the menu.") % slot)
+		return
+	var ids := selected_colonist_ids()
+	if ids.size() >= 2:
+		_store_session_control_group(slot, ids)
 
 
 func _control_group_input_available() -> bool:

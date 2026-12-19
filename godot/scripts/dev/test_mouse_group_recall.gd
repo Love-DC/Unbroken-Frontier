@@ -161,7 +161,7 @@ func run() -> void:
 	if recall == null or strip == null or deselect == null or build == null or map == null:
 		_refuse("targets")
 		return
-	var no_groups := not recall.is_visible_in_tree()
+	var no_groups := (game.call("session_control_group_options") as Array).is_empty()
 	var initial_width := strip.size.x
 	var initial_height := strip.size.y
 	await key(KEY_2, true)

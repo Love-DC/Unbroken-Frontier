@@ -601,6 +601,8 @@ Berry bush,Berry bush,浆果灌木,漿果灌木,Arbuste à baies
 "Bed options changed. Open the menu again.","Bed options changed. Open the menu again.","床铺状态已变化，请重新打开菜单。","床鋪狀態已變化，請重新開啟選單。","Le lit n’est plus disponible. Rouvrez le menu."
 "Ctrl+%s: save control group; Ctrl+Shift+%s: recall","Ctrl+%s: save control group; Ctrl+Shift+%s: recall","Ctrl+%s：记组；Ctrl+Shift+%s：召回编组","Ctrl+%s：記組；Ctrl+Shift+%s：召回編組","Ctrl+%s : mémoriser un groupe ; Ctrl+Maj+%s : le rappeler"
 "Saved control group %d","Saved control group %d","已记录编组 %d","已記錄編組 %d","Groupe de contrôle %d mémorisé"
+"Save selected residents as group %d","Save selected residents as group %d","将当前选中的居民保存为编组 %d","將目前選取的居民儲存為編組 %d","Enregistrer les résidents sélectionnés dans le groupe %d"
+"Control group %d is already saved. Reopen the menu.","Control group %d is already saved. Reopen the menu.","编组 %d 已保存，请重新打开菜单。","編組 %d 已儲存，請重新開啟選單。","Le groupe %d est déjà enregistré. Rouvrez le menu."
 "Recalled control group %d","Recalled control group %d","已召回编组 %d","已召回編組 %d","Groupe de contrôle %d sélectionné"
 "Control groups","Control groups","编组","編組","Groupes de contrôle"
 "Group %d (%d living)","Group %d (%d living)","编组 %d（%d 人存活）","編組 %d（%d 人存活）","Groupe %d (%d en vie)"
