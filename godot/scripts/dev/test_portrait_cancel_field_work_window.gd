@@ -24,7 +24,7 @@ func ck(value: bool, label: String) -> bool:
 	total += 1
 	if value:
 		passed += 1
-	print("MANUAL_BERRY %s %s" % ["PASS" if value else "FAIL", label])
+	print("PORTRAIT_CANCEL_FIELD_WORK %s %s" % ["PASS" if value else "FAIL", label])
 	return value
 
 
