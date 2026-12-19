@@ -942,7 +942,16 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Underground deposit: %s (%d left in this tile)") % [
 				item_name(item), int(underground.get("remaining", 0))])
 	if target.has("animal_name"):
-		lines.append(_t("Animal: %s") % str(target["animal_name"]))
+		var name := str(target["animal_name"])
+		if target.has("animal_mature"):
+			var mature := bool(target.animal_mature)
+			var observation := bool(target.get("animal_observation_only", false))
+			var status := _t("Adult") if mature else _t("Juvenile: too young to hunt")
+			if observation:
+				status = _t("Adult: observation only") if mature else _t("Juvenile: observation only")
+			lines.append(_t("Animal: %s (%s)") % [name, status])
+		else:
+			lines.append(_t("Animal: %s") % name)
 	var room: Dictionary = target.get("room", {})
 	if bool(room.get("enclosed", false)):
 		var roles: Dictionary = {"empty": "Empty room", "mixed": "Mixed-use room",

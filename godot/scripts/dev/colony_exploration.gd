@@ -96,6 +96,9 @@ var _camera: Camera2D = null
 var _camera_follow: bool = false
 ## True while the middle mouse button is held down for drag-panning.
 var _camera_dragging: bool = false
+var _camera_drag_origin: Vector2 = Vector2.ZERO
+var _camera_drag_crossed_threshold: bool = false
+const CAMERA_DRAG_CHORD_PX: float = 8.0
 var _colonists: Array = []
 ## UX-01 keeps the command actor and the inspected object apart. `_selected` is
 ## the colonist that receives direct orders; `_inspect_target` is only what the
@@ -6022,7 +6025,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_camera_dragging = mb.pressed
 			if mb.pressed:
+				_camera_drag_origin = mb.position
+				_camera_drag_crossed_threshold = false
 				disable_camera_follow()
+			return
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed \
+				and _camera_dragging and _camera_drag_crossed_threshold:
+			# A map press while the middle-button camera gesture is active is
+			# not a new command to the old selection. HUD receives input first.
+			get_viewport().set_input_as_handled()
 			return
 		if architect != null and bool(architect.call("dragging")):
 			if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
@@ -6081,6 +6092,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# `relative` is in screen pixels; divide by the zoom scale to get world
 		# units. Dragging right moves the world right, so the camera goes left.
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		if not _camera_drag_crossed_threshold and _camera_drag_origin.distance_squared_to(mm.position) >= CAMERA_DRAG_CHORD_PX * CAMERA_DRAG_CHORD_PX:
+			_camera_drag_crossed_threshold = true
 		pan_camera(-(mm.relative / _camera.zoom))
 
 
@@ -6774,6 +6787,8 @@ func inspect_target() -> Dictionary:
 			var animal := fauna_info(tile)
 			if animal.get("present", false):
 				target["animal_name"] = tr("wild herbivore") if int(animal.species) == FaunaTypesScript.HERBIVORE else animal.name
+				target["animal_mature"] = bool(animal.get("mature", false))
+				target["animal_observation_only"] = FaunaTypesScript.hunt_drop(int(animal.species)).is_empty()
 	if bool(target.get("visible", false)) and colony != null and kind != "monster":
 		target["room"] = colony.call("room_at", target.get("tile", tile))
 	return target
@@ -9083,9 +9098,21 @@ func _apply_wild_hunt_cycle(colonist: Node, tile: Vector2i) -> void:
 	if key.begins_with("hunt:") and str(colonist.get("work_source")) == "manual" \
 			and scheduler != null and str(scheduler.call("owner_of", key)) == id \
 			and colony != null and bool(colony.call("is_alive", id)) \
-			and _is_adjacent_to(colonist.call("world_tile"), tile) \
-			and tile_state(tile) == ExplorationScript.VISIBLE and _streamer != null:
-		result = _streamer.call("harvest_wild_game_at", tile, key.trim_prefix("hunt:"))
+			and _is_adjacent_to(colonist.call("world_tile"), tile) and _streamer != null:
+		var here: Vector2i = colonist.call("world_tile")
+		var animal := key.trim_prefix("hunt:")
+		# Preserve the ordered tile's existing approach, including permitted
+		# diagonals. A moved target must already be in cardinal reach; no
+		# rerouting through walls or world-wide search behind fog.
+		if tile_state(tile) == ExplorationScript.VISIBLE and fauna_info(tile).get("id", "") == animal:
+			result = _streamer.call("harvest_wild_game_at", tile, animal)
+		else:
+			for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var current := here + offset
+				if current != tile and tile_state(current) == ExplorationScript.VISIBLE \
+						and is_tile_walkable(current) and fauna_info(current).get("id", "") == animal:
+					result = _streamer.call("harvest_wild_game_at", current, animal)
+					break
 	_release_manual(id)
 	colonist.call("cancel_work")
 	var message := tr("Hunt target changed")
@@ -13084,7 +13111,7 @@ func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
 
 
 # Assign an already enabled single batch; never commission a new bill or
-# preempt work. The selected resident must already hold its ingredients.
+# preempt work. Use carried ingredients or one visible, fully stocked cabinet.
 func _named_alternate_offer(workshop: String, id: String, tile: Vector2i) -> Dictionary:
 	if colony == null or scheduler == null or id.is_empty() or workshop.is_empty() \
 			or tile_state(tile) != ExplorationScript.VISIBLE \
@@ -13095,10 +13122,35 @@ func _named_alternate_offer(workshop: String, id: String, tile: Vector2i) -> Dic
 			or not _selected_meal_entry_error(workshop, id, tile, true).is_empty():
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", id)
-	return {"actor_id": id, "building_id": workshop, "recipe": recipe,
+	var offered := {"actor_id": id, "building_id": workshop, "recipe": recipe,
 		"remaining": int(colony.call("production_remaining", workshop)),
 		"progress": float(colony.call("production_progress", workshop)),
 		"cargo_id": str(cargo.get("cargo_id", ""))}
+	if not cargo.is_empty():
+		return offered
+	var item := RecipeTypesScript.input_item(recipe)
+	var need := RecipeTypesScript.input_count(recipe)
+	var source := ""
+	for storage: String in _storages_holding(item, true):
+		if _free_stock(storage, item) < need:
+			continue
+		if not source.is_empty():
+			return {}
+		source = storage
+	if source.is_empty():
+		return {}
+	var preview := preview_selected_meal_trip(workshop, id, true)
+	var sample: Dictionary = preview.get("sample", {})
+	var room: Dictionary = colony.call("can_accept_cargo", id, item, need)
+	if sample.get("work_kind") != "produce_fetch" or sample.get("storage") != source \
+			or sample.get("item") != item or int(sample.get("count", 0)) != need \
+			or int(room.get("accepted", 0)) != need:
+		return {}
+	offered["source"] = source
+	offered["source_tile"] = sample.tile
+	offered["item"] = item
+	offered["amount"] = need
+	return offered
 
 
 func _execute_named_alternate_meal() -> Dictionary:
@@ -13107,7 +13159,7 @@ func _execute_named_alternate_meal() -> Dictionary:
 	_context_target = {}
 	var changed := tr("Personal cooking target changed. Open the menu again.")
 	if offered.is_empty() or offered != _named_alternate_offer(offered.building_id, offered.actor_id, tile) \
-			or not _begin_selected_meal_trip(offered.building_id, offered.actor_id, true):
+			or not _begin_selected_meal_trip(offered.building_id, offered.actor_id, true, offered):
 		return {"ok": false, "error": changed}
 	_auto_assignments[offered.actor_id]["named_alternate_meal"] = offered
 	return {"ok": true}
@@ -13199,10 +13251,19 @@ func preview_selected_meal_trip(building_id: String, actor_id: String, shared_bi
 
 # Start an ordinary claimed trip for a finite shared bill, or a separate
 # single meal for an idle stove. Neither changes the shared bill at assignment.
-func _begin_selected_meal_trip(workshop: String, id: String, shared_bill := false) -> bool:
+func _begin_selected_meal_trip(workshop: String, id: String, shared_bill := false,
+		locked: Dictionary = {}) -> bool:
 	var preview := preview_selected_meal_trip(workshop, id, shared_bill)
 	if preview.is_empty():
 		return false
+	if not locked.is_empty():
+		var live: Dictionary = preview.sample
+		if locked.has("source"):
+			if live.get("storage") != locked.source or live.get("tile") != locked.source_tile \
+					or live.get("item") != locked.item or int(live.get("count", 0)) != int(locked.amount):
+				return false
+		elif live.get("work_kind") != "produce":
+			return false
 	var actor := _colonist_by_id(id)
 	if _auto_assignments.has(id) or _manual_claims.has(id) \
 			or bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")) \
@@ -13300,8 +13361,8 @@ func _can_name_shared_meal_batch(building_id: String, actor_id: String = "") -> 
 			return false
 		var held: Dictionary = colony.call("cargo_of", actor_id)
 		var count := RecipeTypesScript.input_count(live_recipe)
-		return count > 0 and held.get("item_type_id", "") == RecipeTypesScript.input_item(live_recipe) \
-			and int(held.get("count", 0)) >= count
+		return count > 0 and (held.is_empty() or (held.get("item_type_id", "") == RecipeTypesScript.input_item(live_recipe) \
+			and int(held.get("count", 0)) >= count))
 	if remaining > 0:
 		return true
 	if remaining != 0 or actor_id.is_empty() or _is_busy(actor_id):
@@ -14264,12 +14325,14 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 				or not _named_iron_input_valid(named_iron, colonist_id, workshop):
 			_fail_work_target(colonist, tr("Iron ingot order or available ore changed. Open the menu again."), false)
 			return
+	var named_batch: Dictionary = trip.get("named_alternate_meal", {})
 	var named_source := str(trip.get("named_ingredient_source", ""))
 	if not named_source.is_empty():
 		if fog != null:
 			fog.call("refresh_visible")
 		if storage != named_source or not _named_ingredient_storage_visible(named_source):
-			_fail_work_target(colonist, tr("No reachable berries for personal cooking"), false)
+			_fail_work_target(colonist, (tr("No reachable berries for personal cooking") if named_batch.is_empty()
+				else tr("Personal cooking target changed. Open the menu again.")), false)
 			return
 	if not bool(colony.call("is_production_building", workshop)) \
 			or not bool(colony.call("is_complete", workshop)):
@@ -14296,8 +14359,20 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 			or pickup <= 0 or pickup > need - held_count:
 		_fail_work_target(colonist, "production reservation or input changed", false)
 		return
+	if not named_batch.is_empty() and (not named_batch.has("source") \
+			or storage != named_batch.source or tile != named_batch.source_tile \
+			or item != named_batch.item or recipe != named_batch.recipe \
+			or int(colony.call("production_remaining", workshop)) != int(named_batch.remaining) \
+			or float(colony.call("production_progress", workshop)) != float(named_batch.progress) \
+			or not held.is_empty() or pickup != int(named_batch.amount) or pickup != need \
+			or str(scheduler.call("owner_of", "produce:" + workshop)) != colonist_id \
+			or _free_stock(storage, item, colonist_id) < pickup):
+		_fail_work_target(colonist, tr("Personal cooking target changed. Open the menu again."), false)
+		return
 	if not _take_stock(colonist, storage, item, pickup, "produce", true):
 		return
+	if not named_batch.is_empty():
+		named_batch["cargo_id"] = str(colony.call("cargo_of", colonist_id).get("cargo_id", ""))
 	if not named_iron.is_empty():
 		var cargo: Dictionary = colony.call("cargo_of", colonist_id)
 		named_iron["carried"] = int(cargo.get("count", 0))
