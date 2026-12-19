@@ -16367,21 +16367,29 @@ func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
 			# cycle continues the same unit exactly where this one stopped.
 			return
 	var out_tile: Vector2i = _production_output_tile(workshop, interact, output_item, output_count)
-	var removed: Dictionary = {"ok": false, "error": "injected input removal failure"}
-	if _inject_transfer_fault != "produce_input":
-		removed = colony.call("remove_cargo", colonist_id, need)
-	if not bool(removed.get("ok", false)):
-		_fail_work_target(colonist, "cannot release the workshop input", false)
+	# The ground writer is all-or-nothing. Snapshot just its output item
+	# group so a refused cargo debit can undo that write in this same cycle.
+	# Writing first never risks retiring and reallocating the input's cargo ID.
+	var captured: Dictionary = _streamer.call("capture_ground_items_at", out_tile, output_item) \
+		if _streamer != null else {}
+	if not bool(captured.get("ok", false)):
+		_fail_work_target(colonist, "the workshop output could not be placed: ground unavailable", false)
 		return
 	var produced: Dictionary = {"ok": false, "reason": "injected output write failure"}
 	if _inject_transfer_fault != "produce_output":
 		produced = _add_ground_items(out_tile, output_item, output_count)
 	if not bool(produced.get("ok", false)):
-		var restored: Dictionary = colony.call("add_cargo", colonist_id, item, need)
-		if not bool(restored.get("ok", false)):
-			_note(colonist_id, "the output could not be written AND the input could not be restored")
 		_fail_work_target(colonist,
 			"the workshop output could not be placed: " + str(produced.get("reason", "")), false)
+		return
+	var removed: Dictionary = {"ok": false, "error": "injected input removal failure"}
+	if _inject_transfer_fault != "produce_input":
+		removed = colony.call("remove_cargo", colonist_id, need)
+	if not bool(removed.get("ok", false)):
+		var undo: Dictionary = _streamer.call("restore_ground_items_at", out_tile, output_item, captured)
+		if not bool(undo.get("ok", false)):
+			push_error("Workshop output rollback failed")
+		_fail_work_target(colonist, "cannot release the workshop input", false)
 		return
 	_sync_cargo_visuals()
 	# A finite order is explicitly placed by the player. Report only its final
