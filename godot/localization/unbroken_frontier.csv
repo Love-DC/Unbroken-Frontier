@@ -288,6 +288,7 @@ Not mature enough to fell for logs.,Not mature enough to fell for logs.,这棵�
 Iron vein,Iron vein,铁矿脉,鐵礦脈,Veine de fer
 Copper vein,Copper vein,铜矿脉,銅礦脈,Veine de cuivre
 No recipe or building uses copper ore in this world.,No recipe or building uses copper ore in this world.,当前世界没有使用铜矿石的配方或建筑。,目前世界沒有使用銅礦石的配方或建築。,Aucune recette ni aucun bâtiment n’utilise le minerai de cuivre dans ce monde.
+Satiation restored per unit: %s,Satiation restored per unit: %s,每份恢复 %s 点饱食,每份恢復 %s 點飽食,Satiété restaurée par unité : %s
 Production uses include: %s,Production uses include: %s,可用于生产：%s,可用於生產：%s,Utilisations en production : %s
 Construction uses include: %s,Construction uses include: %s,可用于建造：%s,可用於建造：%s,Utilisations en construction : %s
 %s   %d left,%s   %d left,%s   剩余 %d,%s   剩餘 %d,%s   %d restants
@@ -811,6 +812,7 @@ Eating %s,Eating %s,正在吃%s,正在吃%s,Mange : %s
 Ate %s,Ate %s,已吃掉%s,已吃掉%s,A mangé : %s
 "Plan %s (%d × %s)","Plan %s (%d × %s)","规划%s（%d × %s）","規劃%s（%d × %s）","Planifier %s (%d × %s)"
 Assign next batch of %s to %s,Assign next batch of %s to %s,下一批%s交给%s,下一批%s交給%s,Confier la prochaine préparation de %s à %s
+The batch or its carried materials changed. Open the menu again.,The batch or its carried materials changed. Open the menu again.,订单批次或随身原料已变化。请重新打开菜单。,訂單批次或隨身原料已變更。請重新開啟選單。,Le lot ou ses matériaux transportés ont changé. Rouvrez le menu.
 Copper Circuit Isolator,Copper Circuit Isolator,铜制隔离开关,銅製隔離開關,Sectionneur en cuivre
 Connect this circuit,Connect this circuit,接通这条线路,接通這條線路,Raccorder ce circuit
 Disconnect this circuit,Disconnect this circuit,断开这条线路,斷開這條線路,Couper ce circuit
@@ -869,5 +871,8 @@ Pick one ripe berry nearby and plant this square,Pick one ripe berry nearby and 
 Cancel this resident's copper task,Cancel this resident's copper task,取消该居民的冶铜差事,取消該居民的冶銅差事,Annuler la fonte de cuivre de ce résident
 Assign next existing copper ingot to %s,Assign next existing copper ingot to %s,让%s负责这张铜单的下一锭,讓%s負責這張銅單的下一錠,Confier le prochain lingot de cuivre à %s
 Copper ingot order or available ore changed. Open the menu again.,Copper ingot order or available ore changed. Open the menu again.,铜锭订单或可用矿石已变化，请重新打开菜单。,銅錠訂單或可用礦石已變更，請重新開啟選單。,La commande ou le minerai de cuivre a changé. Rouvrez le menu.
+Resume automatic harvest on this square,Resume automatic harvest on this square,恢复本格自动采收,恢復本格自動採收,Reprendre la récolte automatique sur cette case
+Pause automatic harvest on this square,Pause automatic harvest on this square,暂停本格自动采收,暫停本格自動採收,Mettre en pause la récolte automatique sur cette case
+This farm square or its work policy changed,This farm square or its work policy changed,这格农田或其作业设置已变更,這格農田或其作業設定已變更,La parcelle ou ses paramètres de travail ont changé
 Preview a deep drill at this deposit,Preview a deep drill at this deposit,在这处矿床预览深钻机,在這處礦床預覽深鑽機,Prévisualiser une foreuse sur ce gisement
 Deposit or build site changed. Open the menu again.,Deposit or build site changed. Open the menu again.,矿床或建造位置已变化，请重新打开菜单。,礦床或建造位置已變更，請重新開啟選單。,Le gisement ou le site a changé. Rouvrez le menu.
