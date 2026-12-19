@@ -67,6 +67,12 @@ static func display_key(id: String) -> String:
 	return Active.item_definition(id).get("name", id)
 
 
+## Visual source is the same normalized item record as name and nutrition.
+static func icon_style(id: String) -> String:
+	var definition: Dictionary = Active.item_definition(id)
+	return str(definition.get("icon", "plant" if definition.get("origin") == "crop" else ""))
+
+
 static func food_restore(id: String) -> float:
 	var profile: Dictionary = Active.item_definition(id).get("profile", {})
 	return float(profile.get("restore", 0.0))
