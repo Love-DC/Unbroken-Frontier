@@ -230,6 +230,9 @@ var _drain_enabled: bool = true
 ## Bumped on every provider rebind. Generation results that started before the
 ## rebind belong to the previous world and are discarded instead of applied.
 var _generation_epoch: int = 0
+var _outdated_generated_cached: int = 0
+# Metadata-only bypasses are bounded separately from actual paint operations.
+const MAX_OUTDATED_GENERATED_BYPASSES_PER_FRAME: int = 4
 var _stale_results_dropped: int = 0
 ## Fixed for this stream. Rebinding a provider refreshes world data, not policy.
 var _generate_corruption: bool = true
@@ -560,18 +563,23 @@ func _poll_one_completed() -> void:
 			_stale_results_dropped += 1
 			return
 		if result is Object:
-			_queue_apply(str(info.get("key", "")), info.get("coord", Vector2i.ZERO), result)
+			_queue_apply(str(info.get("key", "")), info.get("coord", Vector2i.ZERO),
+				result, int(info.get("epoch", -1)))
 		return
 
 ## --- Unified FIFO TileMap operation queue ---------------------------------
 
-func _queue_apply(key: String, c: Vector2i, data: Object) -> void:
+func _queue_apply(key: String, c: Vector2i, data: Object,
+		generated_epoch: int = -1) -> void:
 	if data == null or _queued_keys.has(key):
 		return
 	_queued_keys[key] = true
 	_requested_load_this_frame += 1
 	_queued_apply_this_frame += 1
-	_ops.append({"kind": "apply", "key": key, "coord": c, "data": data})
+	var op: Dictionary = {"kind": "apply", "key": key, "coord": c, "data": data}
+	if generated_epoch >= 0:
+		op["generated_epoch"] = generated_epoch
+	_ops.append(op)
 
 
 func _queue_erase(key: String) -> void:
@@ -606,17 +614,47 @@ func _cancel_erase(key: String) -> Object:
 	return null
 
 
-## Process at most one queued operation per frame under the shared budget.
+## Only pure worker results can bypass paint. Cached/rebound/dirty chunks
+## and any coordinates the player still needs follow the unmodified queue.
+func _cache_obsolete_generated_apply(op: Dictionary) -> bool:
+	if str(op.get("kind", "")) != "apply" or int(op.get("generated_epoch", -1)) != _generation_epoch:
+		return false
+	var key: String = str(op.get("key", ""))
+	var coord: Vector2i = op.get("coord", Vector2i.ZERO)
+	if key.is_empty() or _pinned.has(key) or _active.has(key) or _cached.has(key) \
+			or _in_radius(coord, _camera_chunk(), UNLOAD_RADIUS) or not _allows_chunk(coord):
+		return false
+	var data: Object = op.get("data", null) as Object
+	if data == null or _is_dirty(data):
+		return false
+	if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") \
+			and bool(_disk_provider.call("has_modified_chunk", key)):
+		return false
+	# It was never active/painted, so an erase is not needed. A later return
+	# uses existing _ensure_chunk -> _take_cached -> FIFO and paints once.
+	_cache_chunk(key, data)
+	_outdated_generated_cached += 1
+	return true
+
+
+## Process at most one actual queued paint/erase operation per frame. A few
+## obsolete pure-generation records may be moved to cache, without using
+## terrain budget or overtaking an operation that still needs to be painted.
 func _drain_one_op() -> void:
-	if not _drain_enabled:
+	if not _drain_enabled or _ops.is_empty():
 		return
+	var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
+	if remaining <= 0:
+		return
+	for _bypass in MAX_OUTDATED_GENERATED_BYPASSES_PER_FRAME:
+		if _ops.is_empty() or not _cache_obsolete_generated_apply(_ops[0]):
+			break
+		var cached_op: Dictionary = _ops.pop_front()
+		_queued_keys.erase(str(cached_op.get("key", "")))
 	if _ops.is_empty():
 		return
 	var op: Dictionary = _ops[0]
 	var key: String = str(op.get("key", ""))
-	var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
-	if remaining <= 0:
-		return
 	var kind: String = str(op.get("kind", ""))
 	if kind == "apply":
 		if not _can_apply_chunk():
@@ -3100,6 +3138,7 @@ func get_debug_stats() -> Dictionary:
 		"ore_erased_ops_last_frame": _ore_erased_ops_this_frame,
 		"drain_enabled": _drain_enabled,
 		"generation_epoch": _generation_epoch,
+		"outdated_generated_cached": _outdated_generated_cached,
 		"stale_results_dropped": _stale_results_dropped,
 		"pinned_chunks": _pinned.size(),
 		"plant_overlay_attached": _plant_view != null,
