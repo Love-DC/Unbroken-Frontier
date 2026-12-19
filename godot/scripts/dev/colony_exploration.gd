@@ -7758,6 +7758,7 @@ func _execute_wild_hunt() -> Dictionary:
 	if not _claim_manual(latest.actor, latest.key):
 		actor.call("stop")
 		return {"ok": false, "error": tr("Hunt target changed")}
+	actor.set_meta("manual_hunt_redirected", false)
 	_clear_walk_waypoints(latest.actor, false)
 	return {"ok": true, "error": ""}
 
@@ -9423,6 +9424,32 @@ func _is_adjacent_to(here: Vector2i, target: Vector2i) -> bool:
 	return maxi(absi(delta.x), absi(delta.y)) == 1
 
 
+## Once per player order, check the four neighbouring cells of the last
+## known location. Passive ecology can move the individual one step while the
+## hunter approaches; this is not a track-through-fog or broader area search.
+func _try_redirect_wild_hunt(colonist: Node, animal: String, here: Vector2i, previous: Vector2i) -> bool:
+	if bool(colonist.get_meta("manual_hunt_redirected", false)) or navigation == null \
+			or bool(colony.call("should_seek_food", str(colonist.get("stable_id")))):
+		return false
+	for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var current := previous + offset
+		if tile_state(current) != ExplorationScript.VISIBLE or fauna_info(current).get("id", "") != animal:
+			continue
+		var plan := _plan_adjacent(here, current, WORK_APPROACH_PROBES, WORK_PATH_BUDGET)
+		if not bool(plan.get("ok", false)):
+			return false
+		var goal: Vector2i = plan.goal
+		var path: Array = plan.path
+		if path.is_empty() and here == goal:
+			path = [goal]
+		if not bool(colonist.call("command_work_path", path, ExplorationScript.tile_center_world(goal),
+				goal, "hunt", current, "", "", WORK_PATH_BUDGET, "manual")):
+			return false
+		colonist.set_meta("manual_hunt_redirected", true)
+		return true
+	return false
+
+
 func _apply_wild_hunt_cycle(colonist: Node, tile: Vector2i) -> void:
 	var id := str(colonist.get("stable_id"))
 	var key := str(_manual_claims.get(id, ""))
@@ -9434,8 +9461,7 @@ func _apply_wild_hunt_cycle(colonist: Node, tile: Vector2i) -> void:
 		var here: Vector2i = colonist.call("world_tile")
 		var animal := key.trim_prefix("hunt:")
 		# Preserve the ordered tile's existing approach, including permitted
-		# diagonals. A moved target must already be in cardinal reach; no
-		# rerouting through walls or world-wide search behind fog.
+		# diagonals, and try the existing in-reach shortcut before a redirect.
 		if tile_state(tile) == ExplorationScript.VISIBLE and fauna_info(tile).get("id", "") == animal:
 			result = _streamer.call("harvest_wild_game_at", tile, animal)
 		else:
@@ -9445,6 +9471,8 @@ func _apply_wild_hunt_cycle(colonist: Node, tile: Vector2i) -> void:
 						and is_tile_walkable(current) and fauna_info(current).get("id", "") == animal:
 					result = _streamer.call("harvest_wild_game_at", current, animal)
 					break
+			if result.is_empty() and _try_redirect_wild_hunt(colonist, animal, here, tile):
+				return
 	_release_manual(id)
 	colonist.call("cancel_work")
 	var message := tr("Hunt target changed")
