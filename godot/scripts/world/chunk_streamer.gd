@@ -2049,22 +2049,30 @@ func _prepare_fauna_history(data: Object, target_cursor: float,
 	return view
 
 func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
-		owner_data: Object) -> Dictionary:
+		owner_data: Object, resident_owner_key: String = "",
+		resident_owner_coord: Vector2i = Vector2i.ZERO) -> Dictionary:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
-	var key: String = CoordsScript.chunk_key(chunk)
-	var data_v: Variant = _active.get(key, null)
-	if data_v == null:
-		data_v = _cached.get(key, null)
+	var data_v: Variant
+	if not resident_owner_key.is_empty() and chunk == resident_owner_coord:
+		# A synchronous fauna advance cannot unload its resident owner. Reuse the
+		# record lookup, never a cell result: each timed read still sees earlier bites.
+		data_v = owner_data
+	else:
+		var key: String = CoordsScript.chunk_key(chunk)
+		data_v = _active.get(key, null)
+		if data_v == null:
+			data_v = _cached.get(key, null)
 	if data_v == null:
 		return _fauna_plant_at(world_tile)
 	var live: Object = data_v as Object
-	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	var local: Vector2i = world_tile - CoordsScript.chunk_to_world_origin(chunk)
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	if idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return {}
 	if _fauna_live_plant_projection_is_current(live, idx, at_time):
 		return _fauna_live_plant_cell_at(live, idx, at_time)
-	var owner_key: String = CoordsScript.chunk_key(owner_data.coord)
+	var owner_key: String = resident_owner_key if not resident_owner_key.is_empty() \
+		else CoordsScript.chunk_key(owner_data.coord)
 	var entry_v: Variant = _fauna_history_by_chunk.get(owner_key, null)
 	if entry_v is Dictionary:
 		var view: Object = (entry_v as Dictionary).get("view", null) as Object
@@ -2358,6 +2366,10 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 					stats["history_budget_deferred"] = int(stats.get("history_budget_deferred", 0)) + 1
 					stats["backlog"] = int(stats.get("backlog", 0)) + 1
 					return
+	var owner_coord: Vector2i = data.coord
+	var owner_key: String = CoordsScript.chunk_key(owner_coord)
+	if _active.get(owner_key, null) != data:
+		owner_key = ""
 	var ctx: Dictionary = {
 		"seed": CoordsScript.SEED,
 		"terrain_at": _fauna_terrain_at,
@@ -2365,7 +2377,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"can_enter": _fauna_can_enter,
 		"can_enter_at_time": _fauna_can_enter_at_time,
 		"plant_at": _fauna_plant_at,
-		"plant_at_at_time": Callable(self, "_fauna_plant_at_at_time").bind(data),
+		"plant_at_at_time": Callable(self, "_fauna_plant_at_at_time").bind(data, owner_key, owner_coord),
 		"graze_at": Callable(self, "_fauna_graze_at").bind(data),
 	}
 	var result: Dictionary = FaunaEcologyScript.advance(
