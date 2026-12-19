@@ -4034,10 +4034,14 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	var job: String = str(candidate.get("job", ""))
 	var work_kind: String = str(candidate.get("work_kind", ""))
 	if job == WorkSettings.JOB_RESEARCH:
-		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
+		if _research_bench_in_use(str(candidate.get("building", "")), colonist):
+			plan = {"ok": false, "reason": "research bench in use"}
+		else:
+			plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
 		var alternate_research: Dictionary = candidate.get("alternate_research", {})
 		if (not alternate_research.is_empty() and not plan.get("ok", false)
-				and plan.get("reason") != BUDGET_EXHAUSTED_REASON):
+				and plan.get("reason") != BUDGET_EXHAUSTED_REASON
+				and not _research_bench_in_use(str(alternate_research.building), colonist)):
 			var alternate_plan: Dictionary = _plan_direct(from_tile, alternate_research.tile,
 				WORK_PATH_BUDGET, ctx)
 			if alternate_plan.get("ok", false):
@@ -7753,6 +7757,18 @@ func _execute_plan_research_building(action_id: String) -> Dictionary:
 	return {"ok": false, "error": error}
 
 
+## The physical worksite and the research technology are separate constraints.
+## An ordinary work target includes the en-route interval before any progress.
+func _research_bench_in_use(bench: String, requester: Object) -> bool:
+	if bench.is_empty():
+		return false
+	for actor: Object in _colonists:
+		if actor != requester and is_instance_valid(actor) and bool(actor.get("has_work_target")) \
+				and str(actor.get("work_kind")) == "research" and str(actor.get("work_building_id")) == bench:
+			return true
+	return false
+
+
 func _offered_context_research(building_id: String, optional_tech: String = "") -> Dictionary:
 	var id := selected_colonist_id()
 	if _selected == null or id.is_empty() or selected_colonist_ids().size() != 1:
@@ -7767,10 +7783,8 @@ func _offered_context_research(building_id: String, optional_tech: String = "") 
 	if bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", id)) \
 			or _combat_orders.has(id) or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
 		return {"error": tr("This colonist cannot research right now")}
-	for actor: Object in _colonists:
-		if actor != _selected and is_instance_valid(actor) and bool(actor.get("has_work_target")) \
-				and str(actor.get("work_kind")) == "research" and str(actor.get("work_building_id")) == building_id:
-			return {"error": tr("This research bench is in use")}
+	if _research_bench_in_use(building_id, _selected):
+		return {"error": tr("This research bench is in use")}
 	var available: Array = colony.call("available_research")
 	if not optional_tech.is_empty():
 		if not ResearchTreeScript.is_manual_only(optional_tech) or not bool(colony.call("can_research", optional_tech)):
@@ -11504,6 +11518,8 @@ func command_selected_research(building_id: String, tech_id: String) -> Dictiona
 	if not bool(colony.call("can_research", tech_id)):
 		return {"ok": false, "tile": Vector2i.ZERO, "error": "research '%s' is not available" % tech_id}
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
+	if _research_bench_in_use(building_id, _selected):
+		return {"ok": false, "tile": interact, "error": tr("This research bench is in use")}
 	var from_tile: Vector2i = (_selected as Object).call("world_tile")
 	var plan: Dictionary = _plan_direct(from_tile, interact, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
