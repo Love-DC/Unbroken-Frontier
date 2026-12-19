@@ -7,6 +7,7 @@ extends RefCounted
 ## A playtest may change them here; no gameplay script should carry its own copy.
 
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const ActiveContent = preload("res://scripts/rules/active_content.gd")
 
 const INITIAL_FOOD: float = 100.0
 const MIN_FOOD: float = 0.0
@@ -26,13 +27,23 @@ const MEAL_ITEM_ID: String = ItemTypesScript.ID_FOOD_MEAL
 const MEAL_RESTORE: float = 40.0
 
 
+const BASE_PROFILES := {
+	MEAL_ITEM_ID: {"restore": MEAL_RESTORE},
+	FOOD_ITEM_ID: {"restore": EAT_RESTORE},
+}
+
+
 static func restore_for(item: String) -> float:
-	match item:
-		FOOD_ITEM_ID:
-			return EAT_RESTORE
-		MEAL_ITEM_ID:
-			return MEAL_RESTORE
-	return 0.0
+	var profile: Dictionary = BASE_PROFILES.get(item, ActiveContent.food_profiles.get(item, {}))
+	return float(profile.get("restore", 0.0))
+
+
+## Preserve meal then berry inside each pantry; new foods follow by stable item ID.
+## Distance and route budget across pantries remain the caller's responsibility.
+static func pantry_order() -> Array:
+	var extra: Array = ActiveContent.food_profiles.keys()
+	extra.sort()
+	return [MEAL_ITEM_ID, FOOD_ITEM_ID] + extra
 
 ## Bounded work-provider pass. Eating uses the same navigation and reservation
 ## contracts as mining, with the same kind of bounded candidate/probe budgets.

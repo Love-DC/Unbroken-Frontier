@@ -9,6 +9,8 @@ static var recipes: Array = []
 static var buildings: Array = []
 static var work_time_factor: float = 1.0
 static var crops: Dictionary = {}
+## Food consumers see resolved item profiles, independent of content origin.
+static var food_profiles: Dictionary = {}
 
 
 static func crop_names(entries: Array) -> Dictionary:
@@ -20,10 +22,12 @@ static func crop_names(entries: Array) -> Dictionary:
 
 
 static func swap(content: Dictionary) -> Dictionary:
-	var previous := {"plants": plants, "fauna": fauna, "recipes": recipes, "buildings": buildings, "work_time_factor": work_time_factor}
+	var previous := {"plants": plants, "fauna": fauna, "recipes": recipes, "buildings": buildings,
+		"work_time_factor": work_time_factor, "food_profiles": food_profiles}
 	fauna = content.get("fauna", [])
 	plants = content.get("plants", [])
 	crops = crop_names(plants)
+	food_profiles = content.get("food_profiles", {})
 	recipes = content.get("recipes", [])
 	buildings = content.get("buildings", [])
 	work_time_factor = content.get("work_time_factor", 1.0)

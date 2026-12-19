@@ -380,6 +380,10 @@ static func storage_accepted_items(type_id: String) -> Array:
 		var item_id: String = str(item_v)
 		if item_id != "" and not out.has(item_id):
 			out.append(item_id)
+	if type_id == TYPE_WOOD_FOOD_BIN:
+		for item_id: String in ActiveContent.food_profiles:
+			if not out.has(item_id):
+				out.append(item_id)
 	out.sort()
 	return out
 
