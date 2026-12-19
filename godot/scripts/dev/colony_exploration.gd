@@ -3739,7 +3739,8 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 					selected_fetch = alternate
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
-	if record_ground_refusal and candidate.has("ground_pickup") and not plan.get("ok", false):
+	if record_ground_refusal and candidate.has("ground_pickup") \
+			and not bool(candidate.get("stockpile_plank_source", false)) and not plan.get("ok", false):
 		var status := str(plan.get("reason", "")).get_slice(":", 0)
 		if status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]:
 			_zoned_berry_after[str(candidate.building)] = target_tile
