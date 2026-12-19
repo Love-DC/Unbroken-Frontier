@@ -119,8 +119,9 @@ func run() -> void:
 	var before: Rect2 = hud.call("colonist_strip_button_rect", id)
 	var other_before: Rect2 = hud.call("colonist_strip_button_rect", other_id)
 	await frames(4)
-	var baseline_settled := before == hud.call("colonist_strip_button_rect", id) \
-		and other_before == hud.call("colonist_strip_button_rect", other_id)
+	var same_first: Rect2 = hud.call("colonist_strip_button_rect", id)
+	var same_second: Rect2 = hud.call("colonist_strip_button_rect", other_id)
+	var baseline_settled: bool = before == same_first and other_before == same_second
 	var colony: Object = game.call("colony_object")
 	var population: Object = colony.get("_population")
 	var records: Array = population.call("serialize")
