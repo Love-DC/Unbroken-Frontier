@@ -16520,10 +16520,10 @@ func _apply_zoned_berry_fetch(colonist: Node, workshop: String, tile: Vector2i,
 	if (named_farm or not authored.is_empty()) and fog != null:
 		fog.call("refresh_visible")
 	var source_allowed := _named_farm_berry_source_allowed(tile, id) if named_farm else _zoned_berry_source_allowed(tile)
-	var recipe_ok := _is_zoned_berry_recipe(workshop, item, count) if authored.is_empty() else (
+	var recipe_ok: bool = _is_zoned_berry_recipe(workshop, item, count) if authored.is_empty() else (
 		str(colony.call("production_recipe_of", workshop)) == authored
 		and _is_zoned_alternate_cooking_recipe(workshop, item, count)
-		and not _stockpile_rejects_nonwood(tile, item) and scheduler.owner_of(key) == id
+		and not _stockpile_rejects_nonwood(tile, item) and str(scheduler.call("owner_of", key)) == id
 		and not _ground_food_reserved_for_item(tile, item))
 	if here != tile or trip.get("tile") != tile or trip.get("ground_pickup") != key \
 			or trip.get("key") != "produce:%s" % workshop or scheduler.owner_of(key) != id \
