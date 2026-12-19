@@ -13062,7 +13062,7 @@ func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
 
 
 # Assign an already enabled single batch; never commission a new bill or
-# preempt work. The selected resident must already hold its ingredients.
+# preempt work. Use carried ingredients or one visible, fully stocked cabinet.
 func _named_alternate_offer(workshop: String, id: String, tile: Vector2i) -> Dictionary:
 	if colony == null or scheduler == null or id.is_empty() or workshop.is_empty() \
 			or tile_state(tile) != ExplorationScript.VISIBLE \
@@ -13073,10 +13073,35 @@ func _named_alternate_offer(workshop: String, id: String, tile: Vector2i) -> Dic
 			or not _selected_meal_entry_error(workshop, id, tile, true).is_empty():
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", id)
-	return {"actor_id": id, "building_id": workshop, "recipe": recipe,
+	var offered := {"actor_id": id, "building_id": workshop, "recipe": recipe,
 		"remaining": int(colony.call("production_remaining", workshop)),
 		"progress": float(colony.call("production_progress", workshop)),
 		"cargo_id": str(cargo.get("cargo_id", ""))}
+	if not cargo.is_empty():
+		return offered
+	var item := RecipeTypesScript.input_item(recipe)
+	var need := RecipeTypesScript.input_count(recipe)
+	var source := ""
+	for storage: String in _storages_holding(item, true):
+		if _free_stock(storage, item) < need:
+			continue
+		if not source.is_empty():
+			return {}
+		source = storage
+	if source.is_empty():
+		return {}
+	var preview := preview_selected_meal_trip(workshop, id, true)
+	var sample: Dictionary = preview.get("sample", {})
+	var room: Dictionary = colony.call("can_accept_cargo", id, item, need)
+	if sample.get("work_kind") != "produce_fetch" or sample.get("storage") != source \
+			or sample.get("item") != item or int(sample.get("count", 0)) != need \
+			or int(room.get("accepted", 0)) != need:
+		return {}
+	offered["source"] = source
+	offered["source_tile"] = sample.tile
+	offered["item"] = item
+	offered["amount"] = need
+	return offered
 
 
 func _execute_named_alternate_meal() -> Dictionary:
@@ -13085,7 +13110,7 @@ func _execute_named_alternate_meal() -> Dictionary:
 	_context_target = {}
 	var changed := tr("Personal cooking target changed. Open the menu again.")
 	if offered.is_empty() or offered != _named_alternate_offer(offered.building_id, offered.actor_id, tile) \
-			or not _begin_selected_meal_trip(offered.building_id, offered.actor_id, true):
+			or not _begin_selected_meal_trip(offered.building_id, offered.actor_id, true, offered):
 		return {"ok": false, "error": changed}
 	_auto_assignments[offered.actor_id]["named_alternate_meal"] = offered
 	return {"ok": true}
@@ -13177,10 +13202,19 @@ func preview_selected_meal_trip(building_id: String, actor_id: String, shared_bi
 
 # Start an ordinary claimed trip for a finite shared bill, or a separate
 # single meal for an idle stove. Neither changes the shared bill at assignment.
-func _begin_selected_meal_trip(workshop: String, id: String, shared_bill := false) -> bool:
+func _begin_selected_meal_trip(workshop: String, id: String, shared_bill := false,
+		locked: Dictionary = {}) -> bool:
 	var preview := preview_selected_meal_trip(workshop, id, shared_bill)
 	if preview.is_empty():
 		return false
+	if not locked.is_empty():
+		var live: Dictionary = preview.sample
+		if locked.has("source"):
+			if live.get("storage") != locked.source or live.get("tile") != locked.source_tile \
+					or live.get("item") != locked.item or int(live.get("count", 0)) != int(locked.amount):
+				return false
+		elif live.get("work_kind") != "produce":
+			return false
 	var actor := _colonist_by_id(id)
 	if _auto_assignments.has(id) or _manual_claims.has(id) \
 			or bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")) \
@@ -13278,8 +13312,8 @@ func _can_name_shared_meal_batch(building_id: String, actor_id: String = "") -> 
 			return false
 		var held: Dictionary = colony.call("cargo_of", actor_id)
 		var count := RecipeTypesScript.input_count(live_recipe)
-		return count > 0 and held.get("item_type_id", "") == RecipeTypesScript.input_item(live_recipe) \
-			and int(held.get("count", 0)) >= count
+		return count > 0 and (held.is_empty() or (held.get("item_type_id", "") == RecipeTypesScript.input_item(live_recipe) \
+			and int(held.get("count", 0)) >= count))
 	if remaining > 0:
 		return true
 	if remaining != 0 or actor_id.is_empty() or _is_busy(actor_id):
@@ -14242,12 +14276,14 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 				or not _named_iron_input_valid(named_iron, colonist_id, workshop):
 			_fail_work_target(colonist, tr("Iron ingot order or available ore changed. Open the menu again."), false)
 			return
+	var named_batch: Dictionary = trip.get("named_alternate_meal", {})
 	var named_source := str(trip.get("named_ingredient_source", ""))
 	if not named_source.is_empty():
 		if fog != null:
 			fog.call("refresh_visible")
 		if storage != named_source or not _named_ingredient_storage_visible(named_source):
-			_fail_work_target(colonist, tr("No reachable berries for personal cooking"), false)
+			_fail_work_target(colonist, (tr("No reachable berries for personal cooking") if named_batch.is_empty()
+				else tr("Personal cooking target changed. Open the menu again.")), false)
 			return
 	if not bool(colony.call("is_production_building", workshop)) \
 			or not bool(colony.call("is_complete", workshop)):
@@ -14274,8 +14310,20 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 			or pickup <= 0 or pickup > need - held_count:
 		_fail_work_target(colonist, "production reservation or input changed", false)
 		return
+	if not named_batch.is_empty() and (not named_batch.has("source") \
+			or storage != named_batch.source or tile != named_batch.source_tile \
+			or item != named_batch.item or recipe != named_batch.recipe \
+			or int(colony.call("production_remaining", workshop)) != int(named_batch.remaining) \
+			or float(colony.call("production_progress", workshop)) != float(named_batch.progress) \
+			or not held.is_empty() or pickup != int(named_batch.amount) or pickup != need \
+			or str(scheduler.call("owner_of", "produce:" + workshop)) != colonist_id \
+			or _free_stock(storage, item, colonist_id) < pickup):
+		_fail_work_target(colonist, tr("Personal cooking target changed. Open the menu again."), false)
+		return
 	if not _take_stock(colonist, storage, item, pickup, "produce", true):
 		return
+	if not named_batch.is_empty():
+		named_batch["cargo_id"] = str(colony.call("cargo_of", colonist_id).get("cargo_id", ""))
 	if not named_iron.is_empty():
 		var cargo: Dictionary = colony.call("cargo_of", colonist_id)
 		named_iron["carried"] = int(cargo.get("count", 0))
