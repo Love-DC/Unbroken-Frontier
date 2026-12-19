@@ -318,6 +318,8 @@ var _auto_assignments: Dictionary = {}
 ## using it. Released when the manual target ends, is replaced or cancelled.
 var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
+# One explicit follow-up per worker, bound to the active manual chop ticket.
+var _manual_next_chop: Dictionary = {}
 var _manual_berry_harvest_ticket := 0
 var _manual_mine_ticket := 0
 var _manual_hunt_ticket := 0
@@ -1314,6 +1316,7 @@ func _reset_runtime_work_state() -> void:
 		scheduler.call("reset")
 	_auto_assignments.clear()
 	_manual_claims.clear()
+	_manual_next_chop.clear()
 	_manual_farm_seed_fetches.clear()
 	_manual_carry_harvest.clear()
 	_manual_blueprint_deliveries.clear()
@@ -3716,6 +3719,7 @@ func _release_manual(colonist_id: String) -> bool:
 		return false
 	var key: String = str(_manual_claims.get(colonist_id, ""))
 	_manual_claims.erase(colonist_id)
+	_manual_next_chop.erase(colonist_id)
 	var seed := _farm_seed_source_key(_manual_farm_seed_fetches.get(colonist_id, {}))
 	if not seed.is_empty() and scheduler != null:
 		scheduler.call("release", seed, colonist_id)
@@ -8106,6 +8110,47 @@ func _cancel_chop_offer(target_id: String) -> Dictionary:
 	return {"actor": target_id, "tile": tile, "key": key, "ticket": ticket}
 
 
+## Queue only after the player's active manual reservation. The follow-up
+## itself is never reserved until the current tree actually produces wood.
+func _next_chop_offer(target: Dictionary) -> Dictionary:
+	if target.has("error"):
+		return {}
+	var id: String = target.actor_id
+	var active := _cancel_chop_offer(id)
+	if active.is_empty() or _manual_next_chop.has(id):
+		return {}
+	return {"id": id, "current": active.tile, "ticket": active.ticket,
+		"next": target.tile, "tree_id": target.tree_id}
+
+
+func _execute_next_chop() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_next_chop", {})
+	_context_target = {}
+	if expected.is_empty() or _next_chop_offer(_tree_chop_offer(expected.next)) != expected:
+		return {"ok": false, "error": tr("Chop queue changed. Open the menu again.")}
+	_manual_next_chop[expected.id] = expected
+	show_toast(tr("Queued one more tree for this resident"))
+	return {"ok": true, "error": ""}
+
+
+func _finished_chop_followup(id: String, actor: Object, tile: Vector2i) -> Dictionary:
+	var queued: Dictionary = _manual_next_chop.get(id, {})
+	var key := "chop:%d,%d" % [tile.x, tile.y]
+	if queued.is_empty() or scheduler == null or queued.current != tile \
+			or int(actor.get_meta("manual_chop_ticket", 0)) != int(queued.ticket) \
+			or str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id:
+		return {}
+	return queued
+
+
+func _continue_finished_chop(id: String, actor: Object, queued: Dictionary) -> bool:
+	if queued.is_empty() or colony == null or bool(colony.call("should_rest", id)):
+		return false
+	var next := _tree_chop_offer_for(id, actor, queued.next)
+	return not next.has("error") and int(next.tree_id) == int(queued.tree_id) \
+			and bool(_commit_tree_chop_offer(next, actor).get("ok", false))
+
+
 func _execute_cancel_chop() -> Dictionary:
 	var expected: Dictionary = _context_target.get("offered_cancel_chop", {})
 	var target_id := str(_context_target.get("id", ""))
@@ -9405,6 +9450,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					worker_name = str(offer.actor_id)
 				actions.append({"id": "chop_tree", "label": tr("Assign %s to chop this tree") % worker_name,
 					"actor_id": offer.actor_id})
+				var followup := _next_chop_offer(offer)
+				if not followup.is_empty():
+					actions.append({"id": "queue_next_chop", "offer": followup,
+						"label": tr("Chop this tree after the current one")})
 	if kind in ["tile", "item"] and _can_remove_empty_farm_square(tile):
 		actions.append({"id": "remove_empty_farm_square", "label": tr("Remove this empty farm square")})
 	if kind == "building" and str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED:
@@ -9618,7 +9667,7 @@ func _shelter_tile_belongs_to_door(door: String, tile: Vector2i) -> bool:
 			or not is_tile_walkable(tile):
 		return false
 	var structure: Dictionary = colony.call("get_building", door)
-	if str(structure.get("type", "")) != BuildingTypesScript.TYPE_WOOD_DOOR \
+	if not BuildingTypesScript.is_door(str(structure.get("type", ""))) \
 			or str(structure.get("state", "")) != ColonyStateScript.STATE_COMPLETE:
 		return false
 	var entry: Vector2i = colony.call("building_origin", door)
@@ -9674,7 +9723,7 @@ func _door_shelter_offer(door: String) -> Dictionary:
 			or bool(colony.call("should_seek_food", id)):
 		return {}
 	var structure: Dictionary = colony.call("get_building", door)
-	if str(structure.get("type", "")) != BuildingTypesScript.TYPE_WOOD_DOOR \
+	if not BuildingTypesScript.is_door(str(structure.get("type", ""))) \
 			or str(structure.get("state", "")) != ColonyStateScript.STATE_COMPLETE:
 		return {}
 	var entry: Vector2i = colony.call("building_origin", door)
@@ -9930,6 +9979,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_personal_berry_harvest"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "queue_next_chop":
+			_context_target["offered_next_chop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "group_chop_tree":
 			_context_target["offered_group_tree_chop"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["research", "research_optional"]:
@@ -10276,6 +10327,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": true, "error": ""}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "queue_next_chop":
+		return _execute_next_chop()
 	if action_id == "group_chop_tree":
 		return _execute_group_tree_chop()
 	if action_id == "rest_here":
@@ -10795,6 +10848,7 @@ func _auto_key_of(colonist: Object) -> String:
 ## two passes. A production order that gives up would silently stop working while
 ## the HUD still says it is on.
 func _fail_work_target(colonist: Object, reason: String, charge: bool = true) -> void:
+	_manual_next_chop.erase(str(colonist.get("stable_id")))
 	var key: String = _auto_key_of(colonist)
 	var trip: Dictionary = _auto_assignments.get(str(colonist.get("stable_id")), {})
 	if key != "" and charge and not bool(trip.get("selected_meal", false)):
@@ -10909,12 +10963,21 @@ func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
 	# A felled tree is now a stump and no longer a candidate; release the claim
 	# so the colonist can be dispatched to the next tree on the following pass.
 	var manually_ordered := str(colonist.get("work_source")) == "manual"
+	var id := str(colonist.get("stable_id"))
+	var queued := _finished_chop_followup(id, colonist, tile) if manually_ordered else {}
 	colonist.call("cancel_work")
 	if manually_ordered:
-		var id := str(colonist.get("stable_id"))
 		_release_manual(id)
+		# command_work_path resets work progress; the next tree requires its
+		# normal travel and complete work cycle, never credit from this one.
+		var started_next := _continue_finished_chop(id, colonist, queued)
 		if selected_colonist_ids().has(id):
-			show_toast(tr("Tree felled"))
+			if started_next:
+				show_toast(tr("Tree felled; moving on to the queued tree"))
+			elif not queued.is_empty():
+				show_toast(tr("Tree felled; the queued tree is no longer available"))
+			else:
+				show_toast(tr("Tree felled"))
 	else:
 		_release_auto(colonist, "tree felled")
 

@@ -719,6 +719,11 @@ Selection or rest needs changed. Open the menu again.,Selection or rest needs ch
 Prioritize timber,Prioritize timber,优先砍树,優先砍樹,Coupe prioritaire
 "Mark tree for priority (automatic chopping)","Mark tree for priority (automatic chopping)","标为自动砍伐优先","標為自動砍伐優先","Prioriser cet arbre pour la coupe automatique"
 "Assign %s to chop this tree","Assign %s to chop this tree","指派 %s 砍这棵树","指派 %s 砍這棵樹","Demander à %s d'abattre cet arbre"
+Chop this tree after the current one,Chop this tree after the current one,砍完当前树后再砍这棵,砍完目前這棵再砍這棵,Abattre cet arbre après celui en cours
+Queued one more tree for this resident,Queued one more tree for this resident,已为该居民排下一棵树,已為該居民排下一棵樹,Un autre arbre est en attente pour ce résident
+Chop queue changed. Open the menu again.,Chop queue changed. Open the menu again.,砍伐队列已变更，请重新打开菜单。,砍伐佇列已變更，請重新打開選單。,La file de coupe a changé. Rouvrez le menu.
+Tree felled; moving on to the queued tree,Tree felled; moving on to the queued tree,树已砍倒，正在前往下一棵,樹已砍倒，正在前往下一棵,Arbre abattu ; déplacement vers l’arbre suivant
+Tree felled; the queued tree is no longer available,Tree felled; the queued tree is no longer available,树已砍倒，排队的下一棵当前不可砍,樹已砍倒，排隊的下一棵目前不可砍,Arbre abattu ; le prochain arbre n’est plus disponible
 "From this group, assign %s to chop this tree","From this group, assign %s to chop this tree",让组内的 %s 砍下这棵树,讓組內的 %s 砍下這棵樹,Demander à %s du groupe d’abattre cet arbre
 No selected idle resident can take this chop order,No selected idle resident can take this chop order,所选居民目前无人可以接这项砍伐指令,所選居民目前無人可以接這項砍伐指令,Aucun résident sélectionné disponible ne peut abattre cet arbre
 Selected group or its chop order changed. Open the menu again.,Selected group or its chop order changed. Open the menu again.,所选居民或砍伐条件已变化，请重新打开菜单。,所選居民或砍伐條件已變化，請重新打開選單。,Le groupe sélectionné ou l’ordre a changé. Rouvrez le menu.
