@@ -455,7 +455,14 @@ func _apply_events_up_to(key: String, data: Object, time: float, include_equal: 
 	var pending_cursor: int = int(_event_cursor_by_chunk.get(key, 0))
 	var archive_source: Object = _archive_source_by_chunk.get(key, null) as Object
 	var archive_cursor: int = int(_archive_cursor_by_chunk.get(key, 0))
+	# Every registered chunk already owns both cursor entries. With no
+	# remaining pending event and no archive rows, the old loop only
+	# wrote the same cursors back. Generation sync above remains mandatory.
+	if pending_cursor >= events.size() and (archive_source == null or not archive_source.has_method("event_at")):
+		return
 	var archive_key: String = str(data.get("_plant_history_archive_key"))
+	if pending_cursor >= events.size() and archive_cursor >= int(archive_source.call("event_count", archive_key)):
+		return
 	while true:
 		var pending_event: Dictionary = {}
 		if pending_cursor < events.size():
