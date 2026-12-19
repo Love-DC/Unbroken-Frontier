@@ -49,6 +49,7 @@ func _find_pair(center: Vector2i) -> Dictionary:
 
 
 func _chooses(actor: Node2D, from: Vector2i, wanted: Vector2i) -> bool:
+	actor.call("stop_rest")
 	actor.call("stop")
 	game.call("teleport_colonist", 0, World.tile_center_world(from))
 	return bool(game.call("_try_walk_to_bed", actor)) and actor.get("path_goal_tile") == wanted
@@ -95,7 +96,18 @@ func verify() -> bool:
 			and int(colony.call("bed_room_comfort", higher)) > int(colony.call("bed_room_comfort", lower)),
 			"two real enclosed beds with equal path cost and different comfort"):
 		return false
-	if not check(_chooses(actor, mid, right), "an equal-cost fully floored room wins"):
+	game.call("debug_set_energy", id, 20.0)
+	game.call("debug_set_food", id, 90.0)
+	if not _chooses(actor, mid, right):
+		return false
+	game.call("set_simulation_paused", false)
+	for i in 480:
+		if actor.call("world_tile") == right and bool(actor.get("is_resting")):
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not check(actor.call("world_tile") == right and bool(actor.get("is_resting")),
+			"the actor walks to and rests in the equal-cost fully floored room"):
 		return false
 	if not check(_chooses(actor, mid + Vector2i.LEFT, left), "comfort does not override a nearer room"):
 		return false
