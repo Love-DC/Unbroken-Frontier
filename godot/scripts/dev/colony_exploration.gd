@@ -6184,6 +6184,14 @@ func command_selected_move(world_pos: Vector2) -> bool:
 	return moved
 
 
+## Called only when a real movement edge became unusable and re-planning failed.
+func report_interrupted_selected_walk(actor: Object) -> void:
+	if actor != _selected or selected_colonist_ids().size() != 1 \
+		or _combat_orders.has(str(actor.get("stable_id"))):
+		return
+	show_toast(tr("Movement blocked. Issue a new move order."))
+
+
 func _walk_waypoint_ground_ok(tile: Vector2i) -> bool:
 	return not _outside_world(tile) and tile_state(tile) == ExplorationScript.VISIBLE \
 		and is_tile_walkable(tile)

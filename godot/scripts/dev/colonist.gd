@@ -699,15 +699,15 @@ func _finish_path() -> void:
 
 func _replan_path() -> bool:
 	if navigation_client == null or not navigation_client.has_method("find_path"):
-		_abort_work("navigation service unavailable")
+		_abort_failed_replan("navigation service unavailable")
 		return false
 	var result: Dictionary = navigation_client.call("find_path", world_tile(), path_goal_tile, path_budget)
 	if not bool(result.get("ok", false)):
-		_abort_work("%s: %s" % [str(result.get("status", "unknown")), str(result.get("reason", ""))])
+		_abort_failed_replan("%s: %s" % [str(result.get("status", "unknown")), str(result.get("reason", ""))])
 		return false
 	var replanned: Array = result.get("path", [])
 	if replanned.is_empty():
-		_abort_work("replan returned an empty path")
+		_abort_failed_replan("replan returned an empty path")
 		return false
 	path_tiles.clear()
 	for tile in replanned:
@@ -724,6 +724,14 @@ func _replan_path() -> bool:
 	else:
 		move_target = path_goal_world
 	return true
+
+
+## Only a personal walk has no work order whose existing abort message can help.
+func _abort_failed_replan(reason: String) -> void:
+	var ordinary_walk := path_active and not has_work_target and work_source == "manual"
+	_abort_work(reason)
+	if ordinary_walk and is_instance_valid(navigation_client) and navigation_client.has_method("report_interrupted_selected_walk"):
+		navigation_client.call("report_interrupted_selected_walk", self)
 
 
 func world_tile() -> Vector2i:
