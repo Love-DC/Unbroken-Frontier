@@ -5,7 +5,7 @@ const Settings := preload("res://scripts/world/work_settings.gd")
 
 func finish() -> void:
 	print("UF_CARRIED_LOGS_STOCKPILE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == 3 and total == 3 else 1)
+	quit(0 if passed == 5 and total == 5 else 1)
 
 
 func choose_stockpile_near(from: Vector2i, excluded: Variant = null) -> Dictionary:
@@ -40,7 +40,7 @@ func run() -> void:
 	hud.call("dismiss_guide")
 	TranslationServer.set_locale("en")
 	var ids: Array = game.call("_living_ids")
-	if ids.is_empty():
+	if ids.size() != 2:
 		finish()
 		return
 	for resident: String in ids:
@@ -71,6 +71,34 @@ func run() -> void:
 	rows = await open_site(first_tile)
 	var order := row_index(rows, "store_carried_logs_on_stockpile")
 	if order < 0 or row_index(rows, "move_to_tile") < 0:
+		finish()
+		return
+	hud.call("close_context_menu")
+	await mouse(point(first_tile), MOUSE_BUTTON_RIGHT, true)
+	var pending: Dictionary = game.get("_walk_waypoints")
+	if not ck((pending.get(id, []) as Array).has(first_tile) \
+			or (bool(a.get("has_move_target")) and a.get("path_goal_tile") == first_tile),
+			"Shift-click still queues the original ordinary move instead of a deposit"):
+		finish()
+		return
+	a.call("stop")
+	game.call("_clear_walk_waypoints", id, false)
+	var scheduler: Object = game.get("scheduler")
+	var claim := "stockpile:carried:%d,%d" % [first_tile.x, first_tile.y]
+	if not bool(scheduler.call("claim", claim, str(ids[1]))):
+		finish()
+		return
+	rows = await open_site(first_tile)
+	if not ck(row_index(rows, "store_carried_logs_on_stockpile") < 0
+			and str(scheduler.call("owner_of", claim)) == str(ids[1]),
+			"an existing stockpile destination claim suppresses a competing order"):
+		finish()
+		return
+	hud.call("close_context_menu")
+	scheduler.call("release", claim, str(ids[1]))
+	rows = await open_site(first_tile)
+	order = row_index(rows, "store_carried_logs_on_stockpile")
+	if order < 0:
 		finish()
 		return
 	await click_row(order)
