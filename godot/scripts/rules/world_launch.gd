@@ -100,6 +100,8 @@ static func stage_continue(root: Window, slot: String) -> Dictionary:
 	if not loaded.ok:
 		if loaded.has("module_error"):
 			return {"ok": false, "error": "modules", "detail": loaded.module_error}
+		if loaded.get("category") == Save.INCOMPLETE_BUNDLE:
+			return _error(Save.INCOMPLETE_BUNDLE)
 		return _error("invalid")
 	root.set_meta(KEY, {"intent": "continue", "slot": slot})
 	return {"ok": true}
