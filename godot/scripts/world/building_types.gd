@@ -286,6 +286,7 @@ const _BASE: Dictionary = {
 		"build_seconds": 12.0,
 		"production_recipe": "sawn_planks",
 		"power_demand": 4,
+		"repair": {"item": "metal.copper", "seconds": 3.0, "max_hp": 60, "needs_paused_production": true},
 		"visual_template": TYPE_WOOD_WORKSHOP,
 	},
 	# Industrial material progression: prototype values, pending playtests.

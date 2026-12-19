@@ -8295,8 +8295,8 @@ func _execute_cancel_mine() -> Dictionary:
 
 ## Use the same material, route and per-site claim as automatic construction.
 ## Querying the menu never reserves or changes a job.
-## One selected builder can repair an actual wooden wall using their own
-## physical log. No new material fetches or simultaneous repair claims.
+## One selected builder can repair a structure with the material from its
+## repair definition. No new fetches or simultaneous repair claims.
 func _wall_repair_order_offer(wall: String, id: String, tile: Vector2i) -> Dictionary:
 	if _load_failed or colony == null or scheduler == null or id.is_empty() or selected_colonist_ids() != [id] \
 			or tile_state(tile) != ExplorationScript.VISIBLE or work_priority_of(id, WorkSettings.JOB_CONSTRUCTION) <= 0:
@@ -8305,7 +8305,8 @@ func _wall_repair_order_offer(wall: String, id: String, tile: Vector2i) -> Dicti
 	var wall_kind := str(record.get("type", ""))
 	var profile := BuildingTypesScript.repair_profile(wall_kind)
 	if str(record.get("id", "")) != wall or profile.is_empty() \
-			or not bool(colony.call("is_complete", wall)) or str(scheduler.call("owner_of", "repair:" + wall)) != "":
+			or not bool(colony.call("is_complete", wall)) or str(scheduler.call("owner_of", "repair:" + wall)) != "" \
+			or not _structure_repair_worksite_idle(wall, profile):
 		return {}
 	var actor := _colonist_by_id(id)
 	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) or not bool(colony.call("is_alive", id)) \
@@ -8321,6 +8322,11 @@ func _wall_repair_order_offer(wall: String, id: String, tile: Vector2i) -> Dicti
 	var gain := mini(full - hp, int(profile.max_hp))
 	return {"wall": wall, "actor": id, "tile": tile, "wall_kind": wall_kind, "hp": hp,
 		"gain": gain, "cargo_id": str(cargo.get("cargo_id", ""))} if gain > 0 else {}
+
+
+func _structure_repair_worksite_idle(site: String, profile: Dictionary) -> bool:
+	return not bool(profile.get("needs_paused_production", false)) or (
+		not production_order_enabled(site) and str(scheduler.call("owner_of", "produce:" + site)).is_empty())
 
 
 func _wall_repair_sequence_offer(single: Dictionary) -> Dictionary:
@@ -8377,11 +8383,13 @@ func _apply_wall_repair_cycle(actor: Node, tile: Vector2i) -> void:
 	var cargo_id := str(actor.get_meta("wood_wall_repair_cargo", ""))
 	var wall_kind := str(actor.get_meta("wall_repair_type", ""))
 	var profile := BuildingTypesScript.repair_profile(wall_kind)
-	if wall_kind == BuildingTypesScript.TYPE_WOOD_DOOR and fog != null:
+	var recheck_fog := wall_kind == BuildingTypesScript.TYPE_WOOD_DOOR or bool(profile.get("needs_paused_production", false))
+	if recheck_fog and fog != null:
 		fog.call("refresh_visible")
 	var record := building_at(tile)
-	if (wall_kind == BuildingTypesScript.TYPE_WOOD_DOOR and tile_state(tile) != ExplorationScript.VISIBLE) \
-			or profile.is_empty() or str(record.get("type", "")) != wall_kind or str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id \
+	if (recheck_fog and tile_state(tile) != ExplorationScript.VISIBLE) \
+			or profile.is_empty() or not _structure_repair_worksite_idle(wall, profile) \
+			or str(record.get("type", "")) != wall_kind or str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id \
 			or str(building_at(tile).get("id", "")) != wall or not _is_adjacent_to(actor.call("world_tile"), tile) \
 			or cargo_id.is_empty() or str(colony.call("cargo_id_of", id)) != cargo_id:
 		_fail_work_target(actor, "Wall repair is no longer available", false)
@@ -9355,10 +9363,16 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				notes.append("That workshop is not finished yet")
 		if building_id != "":
 			var repair := _wall_repair_order_offer(building_id, actor_id, tile)
+			if str(building.get("type", "")) == BuildingTypesScript.TYPE_COPPER_SAWBENCH \
+					and is_building_complete(building_id) and production_order_enabled(building_id) \
+					and int(colony.call("building_health", building_id)) < FrontierRules.structure_max(BuildingTypesScript.TYPE_COPPER_SAWBENCH):
+				notes.append(tr("Pause the sawbench order before repairing"))
 			if not repair.is_empty():
 				var repair_label := tr("Repair door with 1 log (up to %d HP)") \
 					if str(repair.wall_kind) == BuildingTypesScript.TYPE_WOOD_DOOR \
 					else tr("Repair wall with 1 log (up to %d HP)")
+				if str(repair.wall_kind) == BuildingTypesScript.TYPE_COPPER_SAWBENCH:
+					repair_label = tr("Repair sawbench with 1 copper ingot (up to %d HP)")
 				actions.append({"id": "repair_wood_wall", "offer": repair,
 					"label": repair_label % int(repair.gain)})
 				var repeated := _wall_repair_sequence_offer(repair)
