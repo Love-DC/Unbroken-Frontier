@@ -118,7 +118,7 @@ func center_group(a: Node2D, b: Node2D) -> void:
 
 func empty_visible(tile: Vector2i) -> bool:
 	var screen: Vector2 = point(tile)
-	if not Rect2(278, 180, 432, 257).has_point(screen):
+	if not Rect2(429, 180, 292, 210).has_point(screen):
 		return false
 	var payload: Dictionary = game.call("context_actions_at_screen", screen)
 	var hit: Dictionary = payload.get("target", {})
@@ -131,16 +131,17 @@ func path(start: Vector2i, goal: Vector2i) -> bool:
 	return bool((game.call("find_path", start, goal, 2400) as Dictionary).get("ok", false))
 
 
-func find_far(a: Vector2i, b: Vector2i) -> Vector2i:
+func find_far(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var options: Array[Vector2i] = []
 	for dy in range(-6, 7):
 		for dx in range(-6, 7):
 			var tile: Vector2i = a + Vector2i(dx, dy)
-			if tile.distance_to(a) < 3.5 or tile.distance_to(b) < 3.5 or not empty_visible(tile):
+			if tile.distance_to(a) < 4.0 or tile.distance_to(b) < 4.0 or not empty_visible(tile):
 				continue
 			if path(a, tile) and path(b, tile + Vector2i.UP) \
 					and int(game.call("tile_state", tile + Vector2i.UP)) == World.VISIBLE:
-				return tile
-	return EMPTY_TILE
+				options.append(tile)
+	return options
 
 
 func find_near(a: Vector2i, b: Vector2i) -> Vector2i:
@@ -223,13 +224,21 @@ func run() -> void:
 	var bc: Vector2i = b.call("world_tile")
 	var near: Vector2i = find_near(ac, bc)
 	if near == EMPTY_TILE:
-		var regroup: Vector2i = find_far(ac, bc)
-		if regroup == EMPTY_TILE:
+		var options: Array[Vector2i] = find_far(ac, bc)
+		if options.is_empty():
 			print("UF_FORMATION_NEARBY_SETUP stage=1")
 			finish()
 			return
-		await mouse(point(regroup), MOUSE_BUTTON_RIGHT)
-		if not bool(a.get("has_move_target")) or not bool(b.get("has_move_target")):
+		var dispatched := false
+		for regroup: Vector2i in options:
+			var sa: int = int(a.get("move_order_serial"))
+			var sb: int = int(b.get("move_order_serial"))
+			await mouse(point(regroup), MOUSE_BUTTON_RIGHT)
+			if int(a.get("move_order_serial")) > sa and int(b.get("move_order_serial")) > sb:
+				dispatched = true
+				break
+			hud.call("close_context_menu")
+		if not dispatched:
 			print("UF_FORMATION_NEARBY_SETUP stage=2")
 			finish()
 			return
