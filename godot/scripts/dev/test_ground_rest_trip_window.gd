@@ -50,6 +50,16 @@ func click_node(name: String, tree: Node) -> bool:
 	return true
 
 
+func key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
+		root.push_input(event, true)
+		await process_frame
+
+
 func point(tile: Vector2i) -> Vector2:
 	return root.get_canvas_transform() * World.tile_center_world(tile)
 
@@ -212,7 +222,8 @@ func run() -> void:
 		finish()
 		return
 	await key(KEY_ESCAPE)
-	if not ck(right_cancelled and str(game.get("_ground_rest_tool_actor")).is_empty() 			and not bool(actor.get("has_move_target")) and not bool(actor.get("is_resting")),
+	if not ck(right_cancelled and str(game.get("_ground_rest_tool_actor")).is_empty() \
+			and not bool(actor.get("has_move_target")) and not bool(actor.get("is_resting")),
 			"right click and Escape each cancel the explicit target mode without moving or resting"):
 		finish()
 		return
