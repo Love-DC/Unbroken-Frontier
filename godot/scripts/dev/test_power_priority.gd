@@ -6,6 +6,7 @@ const Items := preload("res://scripts/world/item_types.gd")
 const State := preload("res://scripts/world/colony_state.gd")
 const Grid := preload("res://scripts/world/power_grid.gd")
 const Geology := preload("res://scripts/world/underground_geology.gd")
+const Chunks := preload("res://scripts/world/chunk_coords.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const OFFSETS := [Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(-1, 1),
 	Vector2i(2, 0), Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2)]
@@ -100,8 +101,8 @@ func run() -> void:
 		var cell := origin + offset
 		seam.append({"x": cell.x, "y": cell.y, "initial": Geology.CELL_RESERVE,
 			"remaining": 5 if offset == Vector2i.ZERO else 0})
-	underground.call("_insert", {"id": Geology.deposit_id(1, scanner, 0), "scanner_id": scanner,
-		"seed": 1, "version": Geology.VERSION, "index": 0, "ore_id": 1, "cells": seam})
+	underground.call("_insert", {"id": Geology.deposit_id(Chunks.SEED, scanner, 0), "scanner_id": scanner,
+		"seed": Chunks.SEED, "version": Geology.VERSION, "index": 0, "ore_id": 1, "cells": seam})
 	var at: Vector2i = colony.call("building_interact_tile", drill)
 	var ore: String = Items.ore_item_id(1)
 	game.call("teleport_colonist", 0, World.tile_center_world(at))
