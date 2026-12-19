@@ -220,8 +220,16 @@ func run() -> void:
 
 func row(hud: Node, id: String, label: String) -> int:
 	var actions: Array = hud.call("context_menu_actions")
+	var controls := hud.get("_context_rows") as Control
+	if controls == null:
+		return -1
 	for i in actions.size():
-		if actions[i].get("id") == id and actions[i].get("label") == label:
+		if i >= controls.get_child_count() or actions[i].get("id") != id:
+			continue
+		# The controller's raw existing stop label is English; the actual Button
+		# translates it when drawn. Require the real visible localized action.
+		var button_control := controls.get_child(i) as Button
+		if button_control != null and button_control.is_visible_in_tree() and button_control.text == label:
 			return i
 	return -1
 
