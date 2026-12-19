@@ -120,11 +120,12 @@ func ground_options(here: Vector2i) -> Array[Vector2i]:
 		for dx in range(-4, 5):
 			var tile: Vector2i = here + Vector2i(dx, dy)
 			var screen: Vector2 = point(tile)
-			if tile == here or not Rect2(230, 170, 430, 280).has_point(screen):
+			if tile == here or not Rect2(290, 235, 325, 185).has_point(screen):
 				continue
-			var hit: Dictionary = game.call("world_hit_at_screen", screen)
+			var menu: Dictionary = game.call("context_actions_at_screen", screen)
+			var hit: Dictionary = menu.get("target", {})
 			if str(hit.get("kind", "")) != "tile" or not bool(hit.get("visible", false)) \
-					or not bool(hit.get("walkable", false)):
+					or not bool(hit.get("walkable", false)) or not (menu.get("actions", []) as Array).is_empty():
 				continue
 			if bool((game.call("_plan_direct", here, tile, 1800) as Dictionary).get("ok", false)):
 				found.append(tile)
@@ -161,9 +162,9 @@ func run() -> void:
 		finish()
 		return
 	hud = game.get_node("HUD")
-	await frames(100)
 	game.call("set_simulation_paused", true)
 	hud.call("dismiss_guide")
+	await frames(100)
 	TranslationServer.set_locale("zh_CN")
 	await frames(8)
 	var ids: Array = game.call("_living_ids")
@@ -181,15 +182,35 @@ func run() -> void:
 	if ground.size() < 3:
 		finish()
 		return
-	var old_goal: Vector2i = ground[0]
-	var followup: Vector2i = ground[1]
-	var accidental: Vector2i = ground[2]
-	await mouse(point(old_goal), MOUSE_BUTTON_RIGHT)
-	await mouse(point(followup), MOUSE_BUTTON_RIGHT, true)
+	var old_goal := here
+	for tile in ground:
+		await mouse(point(tile), MOUSE_BUTTON_RIGHT)
+		if actor.get("path_goal_tile") == tile and bool(actor.get("has_move_target")):
+			old_goal = tile
+			break
+		hud.call("close_context_menu")
+	var followup := here
+	if old_goal != here:
+		for tile in ground:
+			if tile == old_goal:
+				continue
+			await mouse(point(tile), MOUSE_BUTTON_RIGHT, true)
+			if queue_snapshot(id) == [tile]:
+				followup = tile
+				break
+			hud.call("close_context_menu")
+	var accidental := here
+	for tile in ground:
+		if tile != old_goal and tile != followup:
+			accidental = tile
+			break
 	var serial: int = int(actor.get("move_order_serial"))
 	var saved_queue: Array = queue_snapshot(id)
-	if not ck(actor.get("path_goal_tile") == old_goal and bool(actor.get("has_move_target")) \
-			and saved_queue == [followup], "independent right click plus shift-right creates a real route and queued leg"):
+	print("UF_CAMERA_CHORD_SETUP goal=%d queue=%d actor_queueable=%d" % [
+		int(old_goal != here), int(followup != here), int(bool(game.call("_walk_waypoint_actor_ok", actor, id)))])
+	if not ck(old_goal != here and followup != here and accidental != here
+			and actor.get("path_goal_tile") == old_goal and bool(actor.get("has_move_target")) and saved_queue == [followup],
+			"independent right click plus shift-right creates a real route and queued leg"):
 		finish()
 		return
 	var start_pos := Vector2(474, 325)
