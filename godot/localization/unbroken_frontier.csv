@@ -150,6 +150,7 @@ Watch the materials arrive,Watch the materials arrive,观察材料送达,觀察�
 "With a finished bench under the cursor, press R to start the next available research.","With a finished bench under the cursor, press R to start the next available research.",光标对准完工的研究台后按 R，开始下一项可用研究。,游標對準完工的研究台後按 R，開始下一項可用研究。,"Avec un établi terminé sous le curseur, appuyez sur R pour lancer la recherche suivante."
 Wood Door,Wood Door,木门,木門,Porte en bois
 Wood Wall,Wood Wall,木墙,木牆,Mur de bois
+Reinforced Wall,Reinforced Wall,铁木加固墙,鐵木加固牆,Mur renforcé
 Working,Working,工作中,工作中,Au travail
 X demolishes the building under the cursor,X demolishes the building under the cursor,X 拆除光标下的建筑,X 拆除游標下的建築,X démolit le bâtiment sous le curseur
 X: demolish the building under the cursor,X: demolish the building under the cursor,X：拆除光标下的建筑,X：拆除游標下的建築,X : démolir le bâtiment sous le curseur
@@ -822,3 +823,4 @@ Carried stack changed. Open the menu again.,Carried stack changed. Open the menu
 Batch placement,Batch placement,批量放置,批量放置,Placement en série
 Batch placement ready,Batch placement ready,批量已就绪，拖动放置,批量已就緒，拖動放置,Placement en série prêt
 "Click, then drag once to place a batch.","Click, then drag once to place a batch.",点击后拖动一次即可批量放置。,點擊後拖動一次即可批量放置。,"Cliquez, puis faites glisser une fois pour placer un lot."
+Pick up 1 × %s,Pick up 1 × %s,拾取 1 份%s,拾取 1 份%s,Ramasser 1 × %s

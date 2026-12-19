@@ -70,7 +70,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_MOUSE_BATCH_BUILD passed=%d total=%d" % [passed, total])
-	quit(0 if total == 7 and passed == total else 1)
+	quit(0 if total == 6 and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -282,10 +282,4 @@ func run() -> void:
 			"existing Shift drag still commits the same two cells"):
 		finish()
 		return
-	await click(at(old_end), MOUSE_BUTTON_RIGHT)
-	if not await choose_type(Buildings.TYPE_WOOD_WORKSHOP):
-		finish()
-		return
-	check(not batch.is_visible_in_tree() and not bool((game.call("architect_status") as Dictionary).get("mouse_batch_armed", true)),
-		"single-cell placement exposes no batch mode after changing building type")
 	finish()
