@@ -4987,9 +4987,19 @@ func _meal_reserve_met(info: Dictionary) -> Dictionary:
 	return info
 
 
+func _production_power_block(workshop: String, type_id: String) -> String:
+	if BuildingTypesScript.power_demand(type_id) > 0 and not _industrial_powered(workshop):
+		return "Workshop needs power"
+	return ""
+
+
 ## One physical unit belongs to exactly one of these ledgers. Commit and
 ## transfer are synchronous; promises, reservations and delivered bills are not stock.
 func _shared_production_reserve_block(workshop: String) -> String:
+	var record: Dictionary = colony.call("get_building", workshop)
+	var power_block := _production_power_block(workshop, str(record.get("type", "")))
+	if not power_block.is_empty():
+		return power_block
 	if not bool(colony.call("has_output_reserve", workshop)):
 		return _meal_reserve_block(workshop)
 	var target: int = colony.call("plank_reserve_target", workshop)
@@ -15496,6 +15506,8 @@ func production_report(only_id: String = "") -> Array:
 				status = "order off"
 			elif input_item == "" or input_count <= 0:
 				status = "no recipe"
+			elif not _production_power_block(workshop, type_id).is_empty():
+				status = "Workshop needs power"
 			elif carrier != "":
 				# `is_working()` is false while the carrier is still walking, so
 				# this distinguishes "carrying to the bench" from "at the bench".

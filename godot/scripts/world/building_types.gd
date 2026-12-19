@@ -37,6 +37,7 @@ const TYPE_WOOD_STOREHOUSE: String = "wood_storehouse"
 ## produces a real plank at this building's own work cycle; the recipe itself
 ## lives in RecipeTypes so the numbers are not split across files.
 const TYPE_WOOD_WORKSHOP: String = "wood_workshop"
+const TYPE_COPPER_SAWBENCH: String = "copper_sawbench"
 const TYPE_MINERAL_DEPOT: String = "mineral_depot"
 const TYPE_IRON_SMELTER: String = "iron_smelter"
 const TYPE_REINFORCED_STOREHOUSE: String = "reinforced_storehouse"
@@ -259,6 +260,19 @@ const _BASE: Dictionary = {
 		"build_seconds": 10.0,
 		# Recipe id resolved through RecipeTypes; "" would mean "not a producer".
 		"production_recipe": "plank",
+	},
+	"copper_sawbench": {
+		"footprint": [2, 1],
+		"interact_offset": [0, 1],
+		"unlock": "ground_penetrating_scanner",
+		"stage": "industrial-materials",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.plank": 3, "metal.copper": 2},
+		"build_seconds": 12.0,
+		"production_recipe": "sawn_planks",
+		"power_demand": 4,
+		"visual_template": TYPE_WOOD_WORKSHOP,
 	},
 	# Industrial material progression: prototype values, pending playtests.
 	"mineral_depot": {

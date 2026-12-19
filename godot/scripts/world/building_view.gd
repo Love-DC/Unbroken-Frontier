@@ -478,7 +478,7 @@ func _draw_building(batch: Batch, type_id: String, origin: Vector2i, is_blueprin
 				batch.draw_texture_rect(CONTACT, Rect2(rect.position + Vector2(0, rect.size.y - 7), Vector2(rect.size.x, 7)), false)
 			var tint: Color = BLUEPRINT_TINT if is_blueprint else Color.WHITE
 			match type_id:
-				"copper_isolator":
+				"copper_isolator", "copper_sawbench":
 					tint *= Color(1.0, 0.70, 0.44)
 				"mineral_depot":
 					tint *= Color(0.68, 0.79, 0.9)

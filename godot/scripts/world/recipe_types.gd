@@ -59,6 +59,13 @@ const _BASE: Dictionary = {
 		"seconds": 10.0,
 		"stage": "industrial-materials",
 	},
+	"sawn_planks": {
+		"building": "copper_sawbench",
+		"input": {"wood.log": 1},
+		"output": {"wood.plank": 2},
+		"seconds": 4.0,
+		"stage": "industrial-materials",
+	},
 	"plank": {
 		# Building type that owns this recipe. The reverse lookup below is the
 		# only place that mapping lives.

@@ -33,6 +33,7 @@ const BUILDING_NAMES: Dictionary = {
 	"wood_storage": "Wood Storage",
 	"wood_storehouse": "Wood Storehouse",
 	"wood_workshop": "Wood Workshop",
+	"copper_sawbench": "Copper Sawbench",
 	"basic_generator": "Basic Generator",
 	"power_conduit": "Power Conduit",
 	"copper_isolator": "Copper Circuit Isolator",
@@ -666,7 +667,7 @@ static func _production_phase(row: Dictionary) -> String:
 	var status: String = str(row.get("status", ""))
 	match status:
 		"not finished", "order off", "no recipe", "fetching input", \
-		"carrying input", "waiting for worker":
+		"carrying input", "waiting for worker", "Workshop needs power":
 			return _t(status)
 		"working":
 			return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
