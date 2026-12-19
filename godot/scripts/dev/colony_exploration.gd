@@ -7802,15 +7802,17 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var cancel_iron := _named_plank_cancel_offer(building_id, tile, "named_iron_ticket")
 				if not cancel_iron.is_empty():
 					actions.append({"id": "cancel_selected_shared_iron", "offer": cancel_iron,
-						"label": tr("Cancel this resident's iron task")})
-				var iron := _named_iron_order(building_id, actor_id, tile)
+						"label": (tr("Cancel personal iron task and pause this order") if bool(cancel_iron.get("fresh_single", false))
+							else tr("Cancel this resident's iron task"))})
+				var fresh_iron := not production_order_enabled(building_id)
+				var iron := _named_iron_order(building_id, actor_id, tile, fresh_iron)
 				if not iron.is_empty() and not _named_iron_trip(iron).is_empty():
 					var worker: Dictionary = colony.call("population_member", actor_id)
 					var worker_name := str(worker.get("name", actor_id))
 					if worker_name.strip_edges().is_empty():
 						worker_name = actor_id
-					actions.append({"id": "selected_shared_iron", "offer": iron,
-						"label": tr("Assign next existing iron ingot to %s") % worker_name})
+					actions.append({"id": "start_selected_single_iron" if fresh_iron else "selected_shared_iron", "offer": iron,
+						"label": (tr("Smelt one iron ingot with %s") if fresh_iron else tr("Assign next existing iron ingot to %s")) % worker_name})
 				if production_order_enabled(building_id):
 					actions.append({"id": "production_toggle",
 						"label": "Pause production order", "intent": "pause", "building_id": building_id})
@@ -8068,6 +8070,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_selected_shared_plank"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cancel_selected_shared_iron":
 			_context_target["offered_cancel_selected_shared_iron"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "start_selected_single_iron":
+			_context_target["offered_start_selected_single_iron"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "selected_shared_iron":
 			_context_target["offered_selected_shared_iron"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "start_selected_single_plank":
@@ -8361,6 +8365,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_named_plank()
 	if action_id == "cancel_selected_shared_iron":
 		return _execute_cancel_named_plank(true)
+	if action_id == "start_selected_single_iron":
+		return _execute_named_iron(true)
 	if action_id == "selected_shared_iron":
 		return _execute_named_iron()
 	if action_id == "start_selected_single_plank":
@@ -12436,7 +12442,7 @@ func _named_production_trip(order: Dictionary, visible_sources_only: bool = fals
 
 ## Specify one worker for an already-running finite iron batch, without
 ## changing the bill, consuming ore in the menu or displacing a live worker.
-func _named_iron_order(workshop: String, id: String, tile: Vector2i) -> Dictionary:
+func _named_iron_order(workshop: String, id: String, tile: Vector2i, fresh := false) -> Dictionary:
 	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed \
 			or colony == null or scheduler == null or work_settings == null \
 			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
@@ -12448,7 +12454,12 @@ func _named_iron_order(workshop: String, id: String, tile: Vector2i) -> Dictiona
 			or not str(scheduler.call("owner_of", "produce:" + workshop)).is_empty():
 		return {}
 	var remaining := int(colony.call("production_remaining", workshop))
-	if remaining <= 0 or not production_order_enabled(workshop):
+	var progress := float(colony.call("production_progress", workshop))
+	if fresh:
+		# A paused order (including continuous or partially worked) must not be replaced.
+		if production_order_enabled(workshop) or remaining != 0 or progress != 0.0:
+			return {}
+	elif remaining <= 0 or not production_order_enabled(workshop):
 		return {}
 	var actor := _colonist_by_id(id)
 	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
@@ -12479,17 +12490,27 @@ func _named_iron_trip(order: Dictionary) -> Dictionary:
 	return trip
 
 
-func _execute_named_iron() -> Dictionary:
+func _execute_named_iron(fresh := false) -> Dictionary:
 	var snapshot := _context_target
 	_context_target = {}
-	var offer: Dictionary = snapshot.get("offered_selected_shared_iron", {})
+	var slot := "offered_start_selected_single_iron" if fresh else "offered_selected_shared_iron"
+	var offer: Dictionary = snapshot.get(slot, {})
 	if not offer.is_empty():
 		var id := str(offer.actor_id)
-		var live := _named_iron_order(str(offer.workshop), id, snapshot.get("tile", Vector2i.ZERO))
+		var live := _named_iron_order(str(offer.workshop), id, snapshot.get("tile", Vector2i.ZERO), fresh)
 		if live == offer:
 			var trip := _named_iron_trip(live)
-			if not trip.is_empty() and _assign_work(_colonist_by_id(id), id, trip):
+			var actor := _colonist_by_id(id)
+			if not trip.is_empty() and _assign_work(actor, id, trip):
 				var fixed := offer.duplicate()
+				if fresh:
+					var started := command_set_production(str(offer.workshop), true, 1)
+					if not started.get("ok", false):
+						actor.call("stop")
+						_release_auto(actor)
+						return started
+					fixed["remaining"] = 1
+					fixed["fresh_single"] = true
 				fixed["source"] = str(trip.get("storage", ""))
 				_named_plank_ticket += 1
 				_auto_assignments[id]["named_iron_ticket"] = _named_plank_ticket
@@ -12563,7 +12584,12 @@ func _named_plank_cancel_offer(workshop: String, tile: Vector2i,
 			or str(actor.get("work_building_id")) != workshop \
 			or str(actor.get("work_kind")) not in ["produce", "produce_fetch"]:
 		return {}
-	return {"actor": id, "workshop": workshop, "ticket": ticket}
+	var offer := {"actor": id, "workshop": workshop, "ticket": ticket}
+	var fixed: Dictionary = trip.get("named_iron", {})
+	if ticket_key == "named_iron_ticket" and bool(fixed.get("fresh_single", false)) \
+			and int(colony.call("production_remaining", workshop)) == 1:
+		offer["fresh_single"] = true
+	return offer
 
 
 func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
@@ -12575,6 +12601,10 @@ func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
 	if offer.is_empty() or _named_plank_cancel_offer(offer.workshop, tile, ticket_key) != offer:
 		return {"ok": false, "error": tr("Iron ingot order or available ore changed. Open the menu again.") if iron
 			else tr("Plank order changed. Open the menu again.")}
+	if iron and bool(offer.get("fresh_single", false)):
+		# A bill created for this worker must not silently dispatch to someone else.
+		# Pausing preserves any credited work and carried ore.
+		return command_set_production(str(offer.workshop), false)
 	var actor := _colonist_by_id(str(offer.actor))
 	# Stop this transient assignment only. The bill, credited work and each
 	# physical ledger (including the former worker's backpack) stay as-is.
