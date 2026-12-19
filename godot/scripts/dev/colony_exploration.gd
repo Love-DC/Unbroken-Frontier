@@ -11513,6 +11513,8 @@ func apply_structure_damage(id: String, amount: int) -> void:
 	if not result.get("destroyed", false):
 		return
 	for worker in _colonists:
+		if _stop_shared_production_with_removed_source(worker, id):
+			continue
 		if str(worker.get("work_building_id")) == id:
 			worker.call("stop")
 			_release_auto(worker, "building destroyed")
@@ -12216,13 +12218,7 @@ func demolish_building(building_id: String) -> bool:
 	for colonist in _colonists:
 		var c: Object = colonist
 		var id := str(c.get("stable_id"))
-		var trip: Dictionary = _auto_assignments.get(id, {})
-		if str(c.get("work_kind")) == "produce_fetch" and trip.get("storage") == building_id \
-				and not bool(trip.get("selected_meal", false)):
-			# This worker has lost a source, not the shared order or its progress.
-			# Stop the obsolete approach even if the player demolished while paused.
-			c.call("stop")
-			_release_auto(c, "the storage building is no longer usable")
+		if _stop_shared_production_with_removed_source(c, building_id):
 			continue
 		var wood_order: Dictionary = _manual_priority_wood_hauls.get(id, {})
 		if str(wood_order.get("storage", "")) == building_id:
@@ -12252,6 +12248,18 @@ func demolish_building(building_id: String) -> bool:
 				and (c.get("work_tile") as Vector2i) == interact:
 			# Legacy unnamed research routes can only belong to this actual bench.
 			_stop_completed_worksite_trip(c, id, building_id, "research")
+	return true
+
+
+func _stop_shared_production_with_removed_source(worker: Object, source: String) -> bool:
+	var trip: Dictionary = _auto_assignments.get(str(worker.get("stable_id")), {})
+	if str(worker.get("work_kind")) != "produce_fetch" or str(trip.get("storage", "")) != source \
+			or bool(trip.get("selected_meal", false)):
+		return false
+	# A source vanished, not the destination bill. Release the walking worker
+	# without changing that bill, its progress, or anything already carried.
+	worker.call("stop")
+	_release_auto(worker, "the storage building is no longer usable")
 	return true
 
 
