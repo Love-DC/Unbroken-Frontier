@@ -110,6 +110,12 @@ func route_snapshot(actors: Array[Node2D]) -> Array:
 	return rows
 
 
+func center_group(a: Node2D, b: Node2D) -> void:
+	var center: Vector2 = (a.global_position + b.global_position) * 0.5
+	game.call("debug_move_camera", center)
+	await frames(10)
+
+
 func empty_visible(tile: Vector2i) -> bool:
 	var screen: Vector2 = point(tile)
 	if not Rect2(278, 180, 432, 257).has_point(screen):
@@ -212,16 +218,19 @@ func run() -> void:
 			"normal new colony selects two real residents through portrait mouse input while paused"):
 		finish()
 		return
+	await center_group(a, b)
 	var ac: Vector2i = a.call("world_tile")
 	var bc: Vector2i = b.call("world_tile")
 	var near: Vector2i = find_near(ac, bc)
 	if near == EMPTY_TILE:
 		var regroup: Vector2i = find_far(ac, bc)
 		if regroup == EMPTY_TILE:
+			print("UF_FORMATION_NEARBY_SETUP stage=1")
 			finish()
 			return
 		await mouse(point(regroup), MOUSE_BUTTON_RIGHT)
 		if not bool(a.get("has_move_target")) or not bool(b.get("has_move_target")):
+			print("UF_FORMATION_NEARBY_SETUP stage=2")
 			finish()
 			return
 		game.call("set_simulation_paused", false)
@@ -232,6 +241,7 @@ func run() -> void:
 		game.call("set_simulation_paused", true)
 		ac = a.call("world_tile")
 		bc = b.call("world_tile")
+		await center_group(a, b)
 		near = find_near(ac, bc)
 	if not ck(near != EMPTY_TILE, "there is a genuinely reachable empty target whose formation slots already contain both residents"):
 		finish()
@@ -264,6 +274,7 @@ func run() -> void:
 		return
 	var sealed: Vector2i = find_sealable(ac, bc)
 	if sealed == EMPTY_TILE:
+		print("UF_FORMATION_NEARBY_SETUP stage=3")
 		finish()
 		return
 	var colony: Object = game.call("colony_object")
@@ -277,6 +288,7 @@ func run() -> void:
 			return
 		built.append(str(wall.get("id", "")))
 	if not empty_visible(sealed) or path(ac, sealed) or path(bc, sealed):
+		print("UF_FORMATION_NEARBY_SETUP stage=4")
 		finish()
 		return
 	await mouse(point(sealed), MOUSE_BUTTON_RIGHT)
