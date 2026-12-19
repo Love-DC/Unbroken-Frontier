@@ -6892,6 +6892,8 @@ func inspect_target() -> Dictionary:
 					if sleeper != null and sleeper.call("world_tile") == bed_tile:
 						target["bed_sleeper"] = sleeper_id
 						break
+			if target["type"] == BuildingTypesScript.TYPE_RESEARCH_BENCH and target["state"] == "complete":
+				target["bench_research"] = _bench_research_rows(id)
 			if target["type"] == BuildingTypesScript.TYPE_DEEP_DRILLER and target["state"] == "complete":
 				# Same bounded, discovered-only target as extraction. This is not an
 				# output-space or power diagnosis.
@@ -7262,6 +7264,34 @@ func _can_reach_pickup(tile: Vector2i) -> bool:
 	if not bool(plan.get("ok", false)):
 		plan = _plan_adjacent(from, tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
 	return bool(plan.get("ok", false))
+
+
+## Only called for a visible finished bench's live inspection. The research
+## ledger owns progress; an assignment without its current claim is not work.
+func _bench_research_rows(bench: String) -> Array:
+	var rows: Array = []
+	if scheduler == null or colony == null:
+		return rows
+	var interact: Vector2i = colony.call("building_interact_tile", bench)
+	for actor in _colonists:
+		if not is_instance_valid(actor) or not bool(actor.get("has_work_target")) \
+				or str(actor.get("work_kind")) != "research" \
+				or str(actor.get("work_building_id")) != bench:
+			continue
+		var id := str(actor.get("stable_id"))
+		var tech := str(actor.get("work_tech"))
+		if not bool(colony.call("is_alive", id)) or bool(actor.get("incapacitated")) \
+				or not ResearchTreeScript.is_known(tech) or bool(colony.call("is_unlocked", tech)) \
+				or str(scheduler.call("owner_of", "research:" + tech)) != id:
+			continue
+		var stage := "assigned"
+		if bool(actor.call("is_working")) and actor.call("world_tile") == interact:
+			stage = "working"
+		elif bool(actor.get("has_move_target")):
+			stage = "moving"
+		rows.append({"name": _production_resident_name(id), "tech": tech, "stage": stage,
+			"percent": clampi(floori(float(colony.call("research_fraction", tech)) * 100.0), 0, 99)})
+	return rows
 
 
 ## Read-only preview of the colony's next technology. Building rewards come

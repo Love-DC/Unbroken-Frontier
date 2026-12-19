@@ -848,6 +848,19 @@ static func inspection_lines(target: Dictionary) -> String:
 							var missing := int(bed_room.get("area", 0)) - int(bed_room.get("roof_count", 0))
 							if missing > 0:
 								lines.append(_t("No bed shelter bonus: uncovered room squares: %d") % missing)
+				if target.has("bench_research"):
+					var research: Array = target["bench_research"]
+					if research.is_empty():
+						lines.append(_t("No research assigned to this bench"))
+					for study: Dictionary in research:
+						var activity := "Assigned here: %s — %s (%d%%)"
+						match str(study.get("stage", "")):
+							"working":
+								activity = "Researching here: %s — %s (%d%%)"
+							"moving":
+								activity = "Heading here to research: %s — %s (%d%%)"
+						lines.append(_t(activity) % [str(study.get("name", "")),
+							tech_name(str(study.get("tech", ""))), int(study.get("percent", 0))])
 				if str(target.get("type", "")) == Buildings.TYPE_DEEP_DRILLER:
 					var next_ore := str(target.get("drill_target_item", ""))
 					if bool(target.get("drill_out_of_ore", false)):
