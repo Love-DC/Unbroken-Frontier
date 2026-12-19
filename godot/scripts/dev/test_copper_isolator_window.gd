@@ -48,21 +48,40 @@ func finish() -> void:
 
 
 func click_node(name: String, tree: Node) -> bool:
-	var target := tree.find_child(name, true, false) as Button
-	if target == null or not target.is_visible_in_tree() or target.disabled:
-		return false
-	var pos := target.get_global_rect().get_center()
-	for down in [true, false]:
-		var event := InputEventMouseButton.new()
-		event.position = pos
-		event.global_position = pos
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
-		event.pressed = down
-		root.push_input(event, true)
+	# The presentation HUD refreshes on its own timer, independently of when
+	# the Architect controller opens. Never click until the actual button
+	# both exists and is the target of a real viewport hover at its center.
+	for _frame in 40:
+		var target := tree.find_child(name, true, false) as Button
+		if target == null or not target.is_visible_in_tree() or target.disabled:
+			await process_frame
+			continue
+		var pos := target.get_global_rect().get_center()
+		if not root.get_visible_rect().has_point(pos):
+			await process_frame
+			continue
+		var motion := InputEventMouseMotion.new()
+		motion.position = pos
+		motion.global_position = pos
+		root.push_input(motion, true)
 		await process_frame
-	return true
-
+		if not is_instance_valid(target) or not target.is_visible_in_tree() or target.disabled:
+			continue
+		var hovered := root.gui_get_hovered_control()
+		if target.get_global_rect().get_center() != pos or hovered == null \
+				or (hovered != target and not target.is_ancestor_of(hovered)):
+			continue
+		for down in [true, false]:
+			var event := InputEventMouseButton.new()
+			event.position = pos
+			event.global_position = pos
+			event.button_index = MOUSE_BUTTON_LEFT
+			event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+			event.pressed = down
+			root.push_input(event, true)
+			await process_frame
+		return true
+	return false
 
 func key(code: Key) -> void:
 	for down in [true, false]:
@@ -267,7 +286,6 @@ func new_lane() -> void:
 	var focus := root.gui_get_focus_owner()
 	print("UF_ISOLATOR_PLACE text_focus=%d" % int(focus is LineEdit or focus is TextEdit))
 	await key(KEY_B)
-	await frames(6)
 	var menu: Dictionary = game.call("architect_status")
 	var row_present := false
 	for row: Dictionary in menu.get("rows",[]):
