@@ -812,6 +812,7 @@ Eating %s,Eating %s,正在吃%s,正在吃%s,Mange : %s
 Ate %s,Ate %s,已吃掉%s,已吃掉%s,A mangé : %s
 "Plan %s (%d × %s)","Plan %s (%d × %s)","规划%s（%d × %s）","規劃%s（%d × %s）","Planifier %s (%d × %s)"
 Assign next batch of %s to %s,Assign next batch of %s to %s,下一批%s交给%s,下一批%s交給%s,Confier la prochaine préparation de %s à %s
+The batch or its carried materials changed. Open the menu again.,The batch or its carried materials changed. Open the menu again.,订单批次或随身原料已变化。请重新打开菜单。,訂單批次或隨身原料已變更。請重新開啟選單。,Le lot ou ses matériaux transportés ont changé. Rouvrez le menu.
 Copper Circuit Isolator,Copper Circuit Isolator,铜制隔离开关,銅製隔離開關,Sectionneur en cuivre
 Connect this circuit,Connect this circuit,接通这条线路,接通這條線路,Raccorder ce circuit
 Disconnect this circuit,Disconnect this circuit,断开这条线路,斷開這條線路,Couper ce circuit

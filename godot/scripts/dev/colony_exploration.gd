@@ -8405,6 +8405,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					if not copper.is_empty() and not _named_iron_trip(copper).is_empty():
 						actions.append({"id": "selected_shared_copper", "offer": copper,
 							"label": tr("Assign next existing copper ingot to %s") % production_worker_name})
+				var authored_batch := _named_authored_batch_offer(building_id, actor_id, tile)
+				if not authored_batch.is_empty() and not _named_authored_batch_trip(authored_batch).is_empty():
+					var exact_output := RecipeTypesScript.output_item(str(authored_batch.recipe))
+					actions.append({"id": "selected_authored_batch", "offer": authored_batch,
+						"label": tr("Assign next batch of %s to %s") % [
+							PlayerTextScript.item_name(exact_output), production_worker_name]})
 				var plank_reserve := _plank_reserve_action(building_id, tile)
 				if plank_reserve == "plank_reserve_start":
 					actions.append({"id": plank_reserve, "building_id": building_id,
@@ -8982,6 +8988,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_retrieve_batches"] = offers
 		elif str(action.get("id", "")) == "retrieve_pantry_meal":
 			_context_target["offered_retrieve_pantry_meal"] = action.duplicate()
+		elif str(action.get("id", "")) == "selected_authored_batch":
+			_context_target["offered_selected_authored_batch"] = action.get("offer", {}).duplicate()
 		elif str(action.get("id", "")) in ["retrieve_iron_cargo", "retrieve_copper_cargo"]:
 			_context_target["offered_" + str(action.id)] = action.duplicate()
 		elif str(action.get("id", "")) == "retrieve_plank":
@@ -9099,6 +9107,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var changed := tr("Production order changed. Open the menu again.")
 		show_toast(changed)
 		return {"ok": false, "error": changed}
+	if action_id == "selected_authored_batch":
+		return _execute_named_authored_batch()
 	if action_id == "blueprint_hauling_work":
 		var shown: Dictionary = _context_target.get("offered_blueprint_hauling_work", {})
 		_context_target = {}
@@ -13727,6 +13737,65 @@ func _named_production_trip(order: Dictionary, visible_sources_only: bool = fals
 	return trip
 
 
+## A personal action on an authored bench never opens a new production bill.
+## The chosen carrier must already hold every unit required by the next batch.
+func _named_authored_batch_offer(workshop: String, id: String, tile: Vector2i) -> Dictionary:
+	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed \
+			or colony == null or scheduler == null or work_settings == null \
+			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var record := building_at(tile)
+	if str(record.get("id", "")) != workshop \
+			or BuildingTypesScript.stage_of(str(record.get("type", ""))) != "mod" \
+			or not _building_visible(record) or not is_building_complete(workshop) \
+			or not production_order_enabled(workshop) \
+			or not str(scheduler.call("owner_of", "produce:" + workshop)).is_empty():
+		return {}
+	var remaining := int(colony.call("production_remaining", workshop))
+	if remaining <= 0:
+		return {}
+	var recipe := str(colony.call("production_recipe_of", workshop))
+	if RecipeTypesScript.input_of(recipe).size() != 1 or RecipeTypesScript.output_count(recipe) <= 0:
+		return {}
+	var actor := _colonist_by_id(id)
+	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
+			or not bool(colony.call("is_alive", id)) or _is_busy(id) \
+			or bool(colony.call("should_seek_food", id)) or _auto_assignments.has(id) or _manual_claims.has(id) \
+			or work_priority_of(id, WorkSettings.JOB_PRODUCTION) <= 0:
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	var count := RecipeTypesScript.input_count(recipe)
+	if count <= 0 or cargo.get("item_type_id", "") != RecipeTypesScript.input_item(recipe) \
+			or int(cargo.get("count", 0)) < count:
+		return {}
+	return {"actor_id": id, "workshop": workshop, "recipe": recipe, "remaining": remaining,
+		"progress": float(colony.call("production_progress", workshop)),
+		"cargo_id": str(cargo.get("cargo_id", "")), "carried": int(cargo.get("count", 0))}
+
+
+func _named_authored_batch_trip(offer: Dictionary) -> Dictionary:
+	var trip := _named_production_trip(offer, true)
+	# Do not turn this action into a search for materials held elsewhere.
+	return trip if trip.get("work_kind", "") == "produce" else {}
+
+
+func _execute_named_authored_batch() -> Dictionary:
+	var snap := _context_target
+	_context_target = {}
+	var offer: Dictionary = snap.get("offered_selected_authored_batch", {})
+	if not offer.is_empty():
+		var id := str(offer.actor_id)
+		var current := _named_authored_batch_offer(str(offer.workshop), id, snap.get("tile", Vector2i.ZERO))
+		if current == offer:
+			var trip := _named_authored_batch_trip(current)
+			if not trip.is_empty() and _assign_work(_colonist_by_id(id), id, trip):
+				_auto_assignments[id]["named_authored_batch"] = offer
+				return {"ok": true, "error": ""}
+	var error := tr("The batch or its carried materials changed. Open the menu again.")
+	show_toast(error)
+	return {"ok": false, "error": error}
+
+
 ## Specify one worker for an existing finite smelter order. Only iron can
 ## create a fresh named order; copper must already be the furnace's chosen bill.
 func _named_iron_order(workshop: String, id: String, tile: Vector2i, fresh := false,
@@ -15466,6 +15535,16 @@ func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
 		if not _named_iron_input_valid(named_iron, colonist_id, workshop):
 			_fail_work_target(colonist, tr("Iron ingot order or available ore changed. Open the menu again."), false)
 			return
+	var authored: Dictionary = trip.get("named_authored_batch", {})
+	if not authored.is_empty():
+		if recipe != authored.recipe or int(colony.call("production_remaining", workshop)) != int(authored.remaining) \
+				or cargo.get("cargo_id", "") != authored.cargo_id or int(cargo.get("count", 0)) != int(authored.carried) \
+				or not _building_visible(colony.call("get_building", workshop)) \
+				or (not bool(trip.get("named_authored_started", false)) \
+					and float(colony.call("production_progress", workshop)) != float(authored.progress)):
+			_fail_work_target(colonist, tr("The batch or its carried materials changed. Open the menu again."), false)
+			return
+		trip["named_authored_started"] = true
 	var selected_meal: bool = bool(trip.get("selected_meal", false))
 	if selected_meal:
 		var required: float = float(colony.call("production_seconds", workshop))
