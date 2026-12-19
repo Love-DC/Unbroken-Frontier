@@ -26,6 +26,8 @@ const BED_RESTORE_MULTIPLIER: float = 1.5
 ## Completed beds in fully enclosed, completely roofed rooms recover a
 ## modest additional 10% over the normal completed bed.
 const SHELTERED_BED_RESTORE_MULTIPLIER: float = 1.10
+## Prototype comfort tuning, not a temperature model or an external game's value.
+const FLOORED_SHELTERED_BED_RESTORE_MULTIPLIER: float = 1.05
 const BED_SEARCH_RADIUS: int = 18
 const BED_PATH_ATTEMPTS: int = 4
 

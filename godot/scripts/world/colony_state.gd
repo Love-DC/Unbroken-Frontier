@@ -153,7 +153,8 @@ var _threats = ThreatsScript.new()
 ## retain the colony, save session and modified chunks after leaving play.
 var _placement_provider: WeakRef = null
 ## Derived room classification. Only completed sleeping beds are cached; no saved fields.
-var _bed_shelter: Dictionary = {}
+enum BedRoomComfort { EXPOSED, SHELTERED, FLOORED }
+var _bed_room_comfort: Dictionary = {}
 
 ## Runtime-only. A completion changes the building art but not its footprint.
 ## An empty delta means an atomic replacement of the entire colony on load.
@@ -167,7 +168,7 @@ func _init() -> void:
 
 
 func _clear() -> void:
-	_bed_shelter.clear()
+	_bed_room_comfort.clear()
 	_threats = ThreatsScript.new()
 	_underground = UndergroundLedgerScript.new()
 	next_building_id = 1
@@ -523,25 +524,34 @@ func _room_at_with_roof_preview_memo(tile: Vector2i, include_doorless_cells: boo
 	return room
 
 
-## Reuse room_at's authoritative completed walls/doors/roof definition,
-## but do not flood-fill the same bedroom on every energy tick.
-func bed_is_sheltered(id: String) -> bool:
-	if _bed_shelter.has(id):
-		return bool(_bed_shelter[id])
+## Reuse the room's completed walls/doors/roof/floor snapshot. All beds
+## still use one cache; no room scan is added to each energy tick.
+func bed_room_comfort(id: String) -> int:
+	if _bed_room_comfort.has(id):
+		return int(_bed_room_comfort[id])
 	var record: Dictionary = _buildings.get(id, {})
 	if record.get("type", "") != BuildingTypesScript.TYPE_WOOD_BED or record.get("state", "") != STATE_COMPLETE:
-		return false
+		return BedRoomComfort.EXPOSED
 	var tile := Vector2i(int(record.x), int(record.y))
-	var sheltered := bool(room_at(tile).get("sheltered", false))
-	_bed_shelter[id] = sheltered
-	return sheltered
+	var room := room_at(tile)
+	var grade := BedRoomComfort.EXPOSED
+	if bool(room.get("sheltered", false)):
+		grade = BedRoomComfort.FLOORED if int(room.get("floor_count", 0)) == int(room.get("area", -1)) \
+			else BedRoomComfort.SHELTERED
+	_bed_room_comfort[id] = grade
+	return grade
+
+
+func bed_is_sheltered(id: String) -> bool:
+	return bed_room_comfort(id) >= BedRoomComfort.SHELTERED
 
 
 func _invalidate_bed_shelter(type_id: String, id: String) -> void:
-	if BuildingTypesScript.is_room_boundary(type_id) or type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
-		_bed_shelter.clear()
+	if BuildingTypesScript.is_room_boundary(type_id) \
+			or type_id in [BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_WOOD_FLOOR]:
+		_bed_room_comfort.clear()
 	elif type_id == BuildingTypesScript.TYPE_WOOD_BED:
-		_bed_shelter.erase(id)
+		_bed_room_comfort.erase(id)
 
 
 func building_origin(building_id: String) -> Vector2i:
@@ -2063,7 +2073,7 @@ func ensure_energy_values(ids: Array) -> int:
 ## applied to the same simulation delta, so one frame can never advance energy
 ## by more than one step.
 func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant = null, bed_resting_ids: Array = [],
-		sheltered_bed_resting_ids: Array = []) -> int:
+		sheltered_bed_resting_ids: Array = [], floored_sheltered_bed_resting_ids: Array = []) -> int:
 	if not is_finite(delta) or delta <= 0.0:
 		return 0
 	var resting: Dictionary = {}
@@ -2085,6 +2095,8 @@ func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant =
 			step *= RestConfigScript.BED_RESTORE_MULTIPLIER
 			if sheltered_bed_resting_ids.has(str(id)):
 				step *= RestConfigScript.SHELTERED_BED_RESTORE_MULTIPLIER
+				if floored_sheltered_bed_resting_ids.has(str(id)):
+					step *= RestConfigScript.FLOORED_SHELTERED_BED_RESTORE_MULTIPLIER
 		var after: float = clampf(before + step, RestConfigScript.MIN_ENERGY,
 			RestConfigScript.MAX_ENERGY)
 		# Exact comparison, deliberately: a 60 fps frame moves energy by ~3e-5,
@@ -3106,7 +3118,7 @@ func deserialize(data: Variant) -> bool:
 	_underground = decoded_underground
 	_threats = decoded_threats
 	modified = false
-	_bed_shelter.clear()
+	_bed_room_comfort.clear()
 	building_changed.emit("", Vector2i.ZERO)
 	footprint_changed.emit([], false)
 	return true
