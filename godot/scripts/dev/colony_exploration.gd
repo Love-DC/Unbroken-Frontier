@@ -147,6 +147,9 @@ var _blueprint_preview: Node2D = null
 ## input event. Play never sets this.
 var _architect_cursor: Vector2i = Vector2i.ZERO
 var _architect_cursor_pinned: bool = false
+# An existing deposit menu can initialize the normal ghost before the mouse
+# leaves its action button. The first world movement restores ordinary control.
+var _deposit_preview_origin: Variant = null
 var _power_cache_signature: String = ""
 var _power_cache: Dictionary = {}
 
@@ -794,6 +797,7 @@ func start_new_world(slot: String) -> bool:
 	if slot == "":
 		_last_switch_error = "start_new_world: empty slot"
 		return false
+	_clear_wildlife_observation()
 	_cancel_actor_location_restore()
 	_actor_location_restore_failed = false
 	_session = WorldSaveScript.new(slot)
@@ -873,6 +877,8 @@ func _process(delta: float) -> void:
 			if bool(architect.call("dragging")) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 				architect.call("cancel_drag")
 			architect.call("set_origin", _build_cursor_tile())
+		else:
+			_deposit_preview_origin = null
 	# Issue #25: keyboard pan runs on the real frame delta, before the (disabled
 	# by default) follow snap, so holding a pan key with follow explicitly turned
 	# on pans first and switches follow off for that same frame.
@@ -2806,6 +2812,50 @@ func _dispatch_food() -> void:
 
 ## A standing preference for the next automatic food search, not a new meal
 ## order. Changing it does not disturb a current trip, reservation or carried item.
+## Explicit neighboring handoff only. This is not eating or an assigned job.
+func _give_food_offer(receiver: String, tile: Vector2i) -> Dictionary:
+	if _load_failed or colony == null or scheduler == null or receiver.is_empty() \
+			or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var sender := selected_colonist_id()
+	if sender.is_empty() or sender == receiver or selected_colonist_ids() != [sender]:
+		return {}
+	var source := _colonist_by_id(sender)
+	var destination := _colonist_by_id(receiver)
+	if not is_instance_valid(source) or not is_instance_valid(destination) \
+			or not bool(colony.call("is_alive", sender)) or not bool(colony.call("is_alive", receiver)) \
+			or bool(source.get("incapacitated")) or bool(destination.get("incapacitated")) \
+			or _is_busy(sender) or _is_busy(receiver) or _manual_claims.has(sender) or _manual_claims.has(receiver) \
+			or _auto_assignments.has(sender) or _auto_assignments.has(receiver):
+		return {}
+	var source_tile: Vector2i = source.call("world_tile")
+	var delta: Vector2i = (source_tile - tile).abs()
+	# Sharing a side, not a diagonal across two blocked corners.
+	if destination.call("world_tile") != tile or delta.x + delta.y != 1 \
+			or tile_state(source_tile) != ExplorationScript.VISIBLE:
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", sender)
+	var item := str(cargo.get("item_type_id", ""))
+	var identity := str(cargo.get("cargo_id", ""))
+	if identity.is_empty() or int(cargo.get("count", 0)) < 1 or FoodConfigScript.restore_for(item) <= 0.0:
+		return {}
+	var capacity: Dictionary = colony.call("can_accept_cargo", receiver, item, 1)
+	if not bool(capacity.get("ok", false)) or int(capacity.get("accepted", 0)) != 1:
+		return {}
+	return {"sender": sender, "receiver": receiver, "tile": tile, "source_tile": source_tile,
+		"item": item, "cargo": identity, "count": int(cargo.get("count", 0))}
+
+
+func _execute_give_food() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_give_food", {})
+	_context_target = {}
+	if offered.is_empty() or _give_food_offer(offered.receiver, offered.tile) != offered \
+			or not bool(colony.call("give_one_carried_food", offered.sender, offered.receiver, offered.item, offered.cargo)):
+		return {"ok": false, "error": tr("This food handoff is no longer possible")}
+	_sync_cargo_visuals()
+	return {"ok": true, "error": ""}
+
+
 func _cooked_meal_preference_offer(resident: String, tile: Vector2i) -> Dictionary:
 	if _load_failed or work_settings == null or colony == null or resident.is_empty() \
 			or tile_state(tile) != ExplorationScript.VISIBLE or not bool(colony.call("is_alive", resident)):
@@ -6137,6 +6187,7 @@ func _input(event: InputEvent) -> void:
 		var motion := event as InputEventMouseMotion
 		_pointer_screen = motion.position
 		_pointer_seen = true
+		_deposit_preview_origin = null
 		# Remember that this was a drag even if HUD consumes the movement.
 		# Only the world input path draws the box or commits the selection.
 		if _world_selection_pending and not _world_selection_crossed_threshold \
@@ -6310,6 +6361,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		# selection or a move order.
 		if architect != null and bool(architect.call("placing")):
 			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if _deposit_preview_origin is Vector2i:
+					var hovered := ExplorationScript.world_pos_to_tile(screen_to_world(mb.position))
+					var was_aimed_here: bool = hovered == _deposit_preview_origin
+					_deposit_preview_origin = null
+					if not was_aimed_here:
+						# A camera change or an unmoved pointer cannot confirm a
+						# ghost on a different tile; resume the usual cursor.
+						architect.call("set_origin", hovered)
+						return
 				if bool(architect.call("supports_drag")) \
 						and (mb.shift_pressed or bool(architect.call("mouse_batch_armed"))):
 					architect.call("begin_drag", ExplorationScript.world_pos_to_tile(screen_to_world(mb.position)))
@@ -8070,6 +8130,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
+	if kind in ["tile", "item", "ore"]:
+		var drill_plan := _deep_drill_deposit_offer(tile)
+		if not drill_plan.is_empty():
+			actions.append({"id": "plan_drill_at_deposit", "offer": drill_plan,
+				"label": tr("Preview a deep drill at this deposit")})
 	if kind not in ["colonist", "building", "monster"]:
 		var hunt := _wild_hunt_offer(tile)
 		if not hunt.is_empty():
@@ -8087,6 +8152,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "drop_own_carried_stack", "offer": carried_drop,
 				"label": tr("Drop %d × %s at their feet") % [int(carried_drop.count),
 					PlayerTextScript.item_name(str(carried_drop.item))]})
+		var give_food := _give_food_offer(resident, tile)
+		if not give_food.is_empty():
+			actions.append({"id": "give_food", "offer": give_food,
+				"label": tr("Give %s one %s") % [_resident_display_name(resident),
+					PlayerTextScript.item_name(str(give_food.item))]})
 		var meal_preference := _cooked_meal_preference_offer(resident, tile)
 		if not meal_preference.is_empty():
 			var label := tr("Use ordinary automatic food selection") if bool(meal_preference.was_preferred) \
@@ -8797,6 +8867,28 @@ func _cooking_pickup_valid(tile: Vector2i, id: String, item: String, count: int,
 	return bool(room.get("ok", false)) and int(room.get("accepted", 0)) >= count
 
 
+func _deep_drill_deposit_offer(tile: Vector2i) -> Dictionary:
+	if _load_failed or colony == null or architect == null or bool(architect.call("active")) \
+			or _world_map_open() or _berry_overlay.active or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	const TYPE := BuildingTypesScript.TYPE_DEEP_DRILLER
+	var tech := BuildingTypesScript.required_tech(TYPE)
+	if not tech.is_empty() and not bool(colony.call("is_unlocked", tech)):
+		return {}
+	var cell: Dictionary = colony.call("discovered_underground_at", tile)
+	if int(cell.get("remaining", 0)) <= 0:
+		return {}
+	# All placement cells must also be visible before asking the ordinary
+	# placement rules. The menu must never scout a neighbouring hidden tile.
+	for footprint_cell: Vector2i in BuildingTypesScript.footprint_cells(TYPE, tile):
+		if tile_state(footprint_cell) != ExplorationScript.VISIBLE:
+			return {}
+	if tile_state(BuildingTypesScript.interact_tile(TYPE, tile)) != ExplorationScript.VISIBLE \
+			or not bool((colony.call("can_place", TYPE, tile) as Dictionary).get("ok", false)):
+		return {}
+	return {"tile": tile, "ore": int(cell.get("ore_id", 0))}
+
+
 func _unique_bill_from_visible_pile(tile: Vector2i) -> Dictionary:
 	if _load_failed or colony == null or architect == null or bool(architect.call("active")) \
 			or _world_map_open() or _berry_overlay.active or tile_state(tile) != ExplorationScript.VISIBLE:
@@ -8915,6 +9007,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_blueprint_hauling_work"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "production_staffing_work":
 			_context_target["offered_production_staffing_work"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "plan_drill_at_deposit":
+			_context_target["offered_plan_drill_at_deposit"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "plan_from_ground_material":
 			_context_target["offered_ground_material_plan"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "hunt_wildlife":
@@ -8980,6 +9074,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			var foods: Dictionary = _context_target.get("offered_ground_foods", {})
 			foods[action.id] = action.get("offer", {})
 			_context_target["offered_ground_foods"] = foods
+		elif str(action.get("id", "")) == "give_food":
+			_context_target["offered_give_food"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cooked_meal_preference":
 			_context_target["offered_cooked_meal_preference"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "eat_own_food":
@@ -9202,6 +9298,17 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not shown.is_empty() and shown == _production_work_entry(str(shown.site)):
 			return {"ok": true, "work_resident": shown.resident, "work_job": WorkSettings.JOB_PRODUCTION}
 		return {"ok": false, "error": tr("Production order changed. Open the menu again.")}
+	if action_id == "plan_drill_at_deposit":
+		var shown: Dictionary = _context_target.get("offered_plan_drill_at_deposit", {})
+		_context_target = {}
+		var tile: Vector2i = shown.get("tile", Vector2i.ZERO)
+		if shown.is_empty() or shown != _deep_drill_deposit_offer(tile):
+			return {"ok": false, "error": tr("Deposit or build site changed. Open the menu again.")}
+		var result := choose_building(BuildingTypesScript.TYPE_DEEP_DRILLER)
+		if bool(result.get("ok", false)):
+			_deposit_preview_origin = tile
+			architect.call("set_origin", tile)
+		return result
 	if action_id == "plan_from_ground_material":
 		var offer: Dictionary = _context_target.get("offered_ground_material_plan", {})
 		_context_target = {}
@@ -9252,6 +9359,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_named_berry_meal()
 	if _is_ground_food_action(action_id):
 		return _execute_ground_meal_order(action_id)
+	if action_id == "give_food":
+		return _execute_give_food()
 	if action_id == "cooked_meal_preference":
 		return _execute_cooked_meal_preference()
 	if action_id == "eat_own_food":
@@ -10455,6 +10564,9 @@ func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 func _build_cursor_tile() -> Vector2i:
 	if _architect_cursor_pinned:
 		return _architect_cursor
+	if _deposit_preview_origin is Vector2i and architect != null \
+			and str(architect.call("type_id")) == BuildingTypesScript.TYPE_DEEP_DRILLER:
+		return _deposit_preview_origin
 	return hover_tile()
 
 
@@ -10531,6 +10643,7 @@ func architect_status() -> Dictionary:
 ## Programmatic selection, shared by the menu hotkey and the tests. Returns the
 ## ArchitectMode answer so a caller can assert the refusal reason.
 func choose_building(type_id: String) -> Dictionary:
+	_deposit_preview_origin = null
 	if architect == null:
 		return {"ok": false, "error": "build session unavailable"}
 	return architect.call("choose_type", type_id)
