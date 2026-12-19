@@ -772,4 +772,5 @@ Preferred bed: unassigned,Preferred bed: unassigned,常用床位：未指定,常
 "Take %d × %s into inventory","Take %d × %s into inventory","领 %d × %s 到背包","領 %d × %s 到背包","Prendre %d × %s dans l’inventaire"
 Locate blueprint,Locate blueprint,定位蓝图,定位藍圖,Localiser le plan
 Center on the first currently visible blueprint,Center on the first currently visible blueprint,将镜头移到第一个当前可见的待施工蓝图,將鏡頭移到第一個目前可見的待施工藍圖,Centrer sur le premier plan actuellement visible
+"Cancel this resident's iron task","Cancel this resident's iron task","取消这名居民的熔炼指令","取消這名居民的熔煉指令","Annuler la tâche de fonte de ce colon"
 Pick up iron ingots,Pick up iron ingots,拾取铁锭,拾取鐵錠,Ramasser les lingots de fer
