@@ -8872,7 +8872,7 @@ func movement_portrait_context(clicked_id: String) -> Dictionary:
 	var tactical := _selected_tactical_stop_offer(clicked_id, true)
 	var walking := _selected_walk_stop_offer(clicked_id, true) if tactical.is_empty() else {}
 	if tactical.is_empty() and walking.is_empty():
-		return {}
+		return _personal_work_portrait_context(clicked_id)
 	var identity := {"kind": "colonist", "id": clicked_id}
 	_context_target = identity.duplicate()
 	_context_target["portrait_movement_only"] = true
@@ -8883,6 +8883,39 @@ func movement_portrait_context(clicked_id: String) -> Dictionary:
 	_context_target["offered_selected_walk_stop"] = walking
 	return {"target": identity, "actions": [{"id": "stop_selected_walk",
 		"label": "Stop this resident's movement"}], "notes": []}
+
+
+func _personal_work_portrait_context(id: String) -> Dictionary:
+	if selected_colonist_ids() != [id] or colony == null or not is_instance_valid(_selected) \
+			or not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
+			or _combat_orders.has(id) or tile_state(_selected.call("world_tile")) != ExplorationScript.VISIBLE:
+		return {}
+	var order: Dictionary = {}
+	var action := ""
+	var target_key := ""
+	var label := ""
+	match str(_selected.get("work_kind")):
+		"chop":
+			order = _cancel_chop_offer(id)
+			action = "cancel_chop"
+			target_key = "offered_cancel_chop"
+			label = tr("Cancel this chop order")
+		"mine":
+			order = _cancel_mine_offer(id)
+			action = "cancel_mine"
+			target_key = "offered_cancel_mine"
+			label = tr("Cancel this mining order")
+		"forage":
+			order = _cancel_personal_berry_harvest_offer(id)
+			action = "cancel_personal_berry_harvest"
+			target_key = "offered_cancel_personal_berry_harvest"
+			label = tr("Cancel this harvest order")
+	if order.is_empty():
+		return {}
+	var identity := {"kind": "colonist", "id": id}
+	_context_target = identity.duplicate()
+	_context_target[target_key] = order
+	return {"target": identity, "actions": [{"id": action, "label": label}], "notes": []}
 
 
 func _selected_tactical_stop_offer(clicked_id: String, portrait_only := false) -> Dictionary:
