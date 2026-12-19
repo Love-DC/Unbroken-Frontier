@@ -244,7 +244,7 @@ func set_origin(tile: Vector2i) -> void:
 ## Keeping the normal click path unchanged preserves precision placement.
 func supports_drag() -> bool:
 	return placing() and _type_id in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL,
-		BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_POWER_CONDUIT]
+		BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_THATCH_ROOF, BuildingTypesScript.TYPE_POWER_CONDUIT]
 
 
 func dragging() -> bool:
@@ -368,9 +368,9 @@ func preview() -> Dictionary:
 		if _type_id == BuildingTypesScript.TYPE_WOOD_WALL and targets.size() > 1 \
 				and _colony.has_method("preview_buildable_wall_tiles"):
 			allowed = _colony.call("preview_buildable_wall_tiles", targets)
-		elif _type_id == BuildingTypesScript.TYPE_WOOD_ROOF and targets.size() > 1 \
+		elif BuildingTypesScript.is_roof(_type_id) and targets.size() > 1 \
 				and _colony.has_method("preview_buildable_roof_tiles"):
-			allowed = _colony.call("preview_buildable_roof_tiles", targets)
+			allowed = _colony.call("preview_buildable_roof_tiles", targets, _type_id)
 		elif _type_id == BuildingTypesScript.TYPE_WOOD_FLOOR and targets.size() > 1 \
 				and _colony.has_method("preview_buildable_floor_tiles"):
 			allowed = _colony.call("preview_buildable_floor_tiles", targets)

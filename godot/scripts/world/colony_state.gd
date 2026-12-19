@@ -548,7 +548,7 @@ func bed_is_sheltered(id: String) -> bool:
 
 func _invalidate_bed_shelter(type_id: String, id: String) -> void:
 	if BuildingTypesScript.is_room_boundary(type_id) \
-			or type_id in [BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_WOOD_FLOOR]:
+			or BuildingTypesScript.is_roof(type_id) or type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
 		_bed_room_comfort.clear()
 	elif type_id == BuildingTypesScript.TYPE_WOOD_BED:
 		_bed_room_comfort.erase(id)
@@ -609,11 +609,13 @@ func _external_placement_entry(previous: Dictionary) -> Variant:
 ## same origin: a real room result colors that component, and a coordinate
 ## escape or the room-size limit proves the reachable component is open for
 ## every member. No marks survive this preview; wall changes affect the next.
-func preview_buildable_roof_tiles(tiles: Array) -> Array:
+func preview_buildable_roof_tiles(tiles: Array, type_id: String = BuildingTypesScript.TYPE_WOOD_ROOF) -> Array:
 	var accepted: Array = []
+	if not BuildingTypesScript.is_roof(type_id):
+		return accepted
 	var enclosures: Dictionary = {}
 	for tile: Vector2i in tiles:
-		if bool(_can_place_with_entries(BuildingTypesScript.TYPE_WOOD_ROOF, tile, null, enclosures).get("ok", false)):
+		if bool(_can_place_with_entries(type_id, tile, null, enclosures).get("ok", false)):
 			accepted.append(tile)
 	return accepted
 
@@ -660,7 +662,7 @@ func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries
 		var tile: Vector2i = cell
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
 			return {"ok": false, "error": tr("footprint leaves the int32 coordinate range")}
-		if type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
+		if BuildingTypesScript.is_roof(type_id):
 			if _roofs.has(tile):
 				return {"ok": false, "error": tr("Tile already has a roof")}
 			var enclosed: bool
@@ -1100,7 +1102,8 @@ func building_working_at(tile: Vector2i) -> String:
 		var id: String = str(building_id)
 		if not is_complete(id):
 			continue
-		if str(get_building(id).get("type", "")) in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_ROOF]:
+		var type_id: String = str(get_building(id).get("type", ""))
+		if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR or BuildingTypesScript.is_roof(type_id):
 			continue
 		if building_interact_tile(id) == tile:
 			return id
@@ -2477,7 +2480,7 @@ func deserialize(data: Variant) -> bool:
 			var layer: Dictionary = decoded_occupancy
 			if type_id == BuildingTypesScript.TYPE_WOOD_FLOOR:
 				layer = decoded_floors
-			elif type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
+			elif BuildingTypesScript.is_roof(type_id):
 				layer = decoded_roofs
 			if layer.has(key):
 				return _reject("building '%s' footprint overlaps '%s' at (%d,%d)" % [building_id, str(layer[key]), tile.x, tile.y])
@@ -3151,7 +3154,7 @@ func _set_footprint(building_id: String, occupied: bool) -> void:
 	var layer := _occupied
 	if record.type == BuildingTypesScript.TYPE_WOOD_FLOOR:
 		layer = _floors
-	elif record.type == BuildingTypesScript.TYPE_WOOD_ROOF:
+	elif BuildingTypesScript.is_roof(str(record.type)):
 		layer = _roofs
 	var uncovered := []
 	for tile in cells:

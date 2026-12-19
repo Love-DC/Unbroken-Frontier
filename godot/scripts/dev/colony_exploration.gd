@@ -7486,7 +7486,9 @@ func world_hit_at_screen(screen_pos: Vector2) -> Dictionary:
 		for id_v in (colony.call("building_ids") as Array):
 			var building_id: String = str(id_v)
 			var record: Dictionary = colony.call("get_building", building_id)
-			if record.is_empty() or not _building_visible(record) or str(record.get("type", "")) in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_ROOF]:
+			var listed_type: String = str(record.get("type", ""))
+			if record.is_empty() or not _building_visible(record) or listed_type == BuildingTypesScript.TYPE_WOOD_FLOOR \
+					or BuildingTypesScript.is_roof(listed_type):
 				continue
 			var rect: Rect2 = _building_view.call("building_rect",
 				str(record.get("type", "")),
