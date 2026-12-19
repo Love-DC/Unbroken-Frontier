@@ -7783,6 +7783,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				if not fresh_plank.is_empty() and not _named_plank_trip(fresh_plank).is_empty():
 					actions.append({"id": "start_selected_single_plank", "offer": fresh_plank,
 						"label": tr("Make one plank with %s") % actor_id})
+				var cancel_iron := _named_plank_cancel_offer(building_id, tile, "named_iron_ticket")
+				if not cancel_iron.is_empty():
+					actions.append({"id": "cancel_selected_shared_iron", "offer": cancel_iron,
+						"label": tr("Cancel this resident's iron task")})
 				var iron := _named_iron_order(building_id, actor_id, tile)
 				if not iron.is_empty() and not _named_iron_trip(iron).is_empty():
 					var worker: Dictionary = colony.call("population_member", actor_id)
@@ -8046,6 +8050,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_selected_shared_meal"] = action.duplicate()
 		elif str(action.get("id", "")) == "cancel_selected_shared_plank":
 			_context_target["offered_cancel_selected_shared_plank"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "cancel_selected_shared_iron":
+			_context_target["offered_cancel_selected_shared_iron"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "selected_shared_iron":
 			_context_target["offered_selected_shared_iron"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "start_selected_single_plank":
@@ -8335,6 +8341,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_selected_meal_context(true)
 	if action_id == "cancel_selected_shared_plank":
 		return _execute_cancel_named_plank()
+	if action_id == "cancel_selected_shared_iron":
+		return _execute_cancel_named_plank(true)
 	if action_id == "selected_shared_iron":
 		return _execute_named_iron()
 	if action_id == "start_selected_single_plank":
@@ -12394,6 +12402,8 @@ func _execute_named_iron() -> Dictionary:
 			if not trip.is_empty() and _assign_work(_colonist_by_id(id), id, trip):
 				var fixed := offer.duplicate()
 				fixed["source"] = str(trip.get("storage", ""))
+				_named_plank_ticket += 1
+				_auto_assignments[id]["named_iron_ticket"] = _named_plank_ticket
 				_auto_assignments[id]["named_iron"] = fixed
 				return {"ok": true}
 	return {"ok": false, "error": tr("Iron ingot order or available ore changed. Open the menu again.")}
@@ -12446,7 +12456,8 @@ func _execute_named_plank(fresh := false) -> Dictionary:
 
 
 ## A personal assignment can end without stopping the ordinary shared bill.
-func _named_plank_cancel_offer(workshop: String, tile: Vector2i) -> Dictionary:
+func _named_plank_cancel_offer(workshop: String, tile: Vector2i,
+		ticket_key: String = "selected_plank_ticket") -> Dictionary:
 	var id := selected_colonist_id()
 	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed or colony == null \
 			or scheduler == null or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE \
@@ -12455,7 +12466,7 @@ func _named_plank_cancel_offer(workshop: String, tile: Vector2i) -> Dictionary:
 		return {}
 	var key := "produce:" + workshop
 	var trip: Dictionary = _auto_assignments.get(id, {})
-	var ticket := int(trip.get("selected_plank_ticket", 0))
+	var ticket := int(trip.get(ticket_key, 0))
 	var actor := _colonist_by_id(id)
 	if ticket <= 0 or str(trip.get("key", "")) != key \
 			or str(scheduler.call("owner_of", key)) != id or not is_instance_valid(actor) \
@@ -12466,12 +12477,15 @@ func _named_plank_cancel_offer(workshop: String, tile: Vector2i) -> Dictionary:
 	return {"actor": id, "workshop": workshop, "ticket": ticket}
 
 
-func _execute_cancel_named_plank() -> Dictionary:
-	var offer: Dictionary = _context_target.get("offered_cancel_selected_shared_plank", {})
+func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
+	var key := "offered_cancel_selected_shared_iron" if iron else "offered_cancel_selected_shared_plank"
+	var ticket_key := "named_iron_ticket" if iron else "selected_plank_ticket"
+	var offer: Dictionary = _context_target.get(key, {})
 	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
 	_context_target = {}
-	if offer.is_empty() or _named_plank_cancel_offer(offer.workshop, tile) != offer:
-		return {"ok": false, "error": tr("Plank order changed. Open the menu again.")}
+	if offer.is_empty() or _named_plank_cancel_offer(offer.workshop, tile, ticket_key) != offer:
+		return {"ok": false, "error": tr("Iron ingot order or available ore changed. Open the menu again.") if iron
+			else tr("Plank order changed. Open the menu again.")}
 	var actor := _colonist_by_id(str(offer.actor))
 	# Stop this transient assignment only. The bill, credited work and each
 	# physical ledger (including the former worker's backpack) stay as-is.
