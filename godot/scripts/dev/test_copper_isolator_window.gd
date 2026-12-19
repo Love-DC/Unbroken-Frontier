@@ -259,18 +259,54 @@ func new_lane() -> void:
 	var east_id := str(east.id)
 	var south_id := str(south.id)
 	var copper := Items.ID_COPPER_INGOT
-	if int(colony.call("add_storage", store_id, copper, 1).get("accepted",0)) != 1:
+	var supplied: bool = int(colony.call("add_storage", store_id, copper, 1).get("accepted",0)) == 1
+	print("UF_ISOLATOR_PLACE stock=%d" % int(supplied))
+	if not supplied:
 		finish()
 		return
+	var focus := root.gui_get_focus_owner()
+	print("UF_ISOLATOR_PLACE text_focus=%d" % int(focus is LineEdit or focus is TextEdit))
 	await key(KEY_B)
 	await frames(6)
+	var menu: Dictionary = game.call("architect_status")
+	var row_present := false
+	for row: Dictionary in menu.get("rows",[]):
+		row_present = row_present or str(row.get("type_id","")) == Buildings.TYPE_COPPER_ISOLATOR
+	var button := hud.find_child("Building_" + Buildings.TYPE_COPPER_ISOLATOR,true,false) as Button
+	var shown := button != null and button.is_visible_in_tree() and not button.disabled
+	var inside := shown and root.get_visible_rect().has_point(button.get_global_rect().get_center())
+	print("UF_ISOLATOR_PLACE menu=%d structure=%d row=%d control=%d inside=%d" % [
+		int(menu.get("state","") == "menu"),int(menu.get("category","") == "structure"),
+		int(row_present),int(shown),int(inside)])
 	if not await click_node("Building_" + Buildings.TYPE_COPPER_ISOLATOR, hud):
 		finish()
 		return
+	var selected: Dictionary = game.call("architect_status")
+	var build_ok: bool = bool(colony.call("can_place", Buildings.TYPE_COPPER_ISOLATOR,AT).get("ok",false))
+	var visible: bool = int(game.call("tile_state",AT)) == World.VISIBLE
+	print("UF_ISOLATOR_PLACE selected=%d legal=%d visible=%d" % [
+		int(selected.get("state","") == "placing" and selected.get("type_id","") == Buildings.TYPE_COPPER_ISOLATOR),
+		int(build_ok),int(visible)])
 	game.call("debug_move_camera", World.tile_center_world(AT))
 	await frames(8)
-	await mouse(point(AT))
+	var pixel := point(AT)
+	var motion := InputEventMouseMotion.new()
+	motion.position = pixel
+	motion.global_position = pixel
+	root.push_input(motion,true)
+	await frames(2)
+	var real_preview: Dictionary = game.call("preview_report")
+	var real_tile: Vector2i = World.world_pos_to_tile(game.call("screen_to_world",pixel))
+	print("UF_ISOLATOR_PLACE screen=%d painted=%d drawn_ok=%d" % [
+		int(real_tile == AT),int(bool(real_preview.get("drawn",false)) and real_preview.get("origin") == AT),
+		int(bool(real_preview.get("valid",false)))])
+	await mouse(pixel)
 	var switch_id := site_id(AT)
+	var hit: Dictionary = game.call("building_at",AT)
+	print("UF_ISOLATOR_PLACE site=%d kind=%d blueprint=%d bill=%d east_off=%d south_on=%d" % [
+		int(not switch_id.is_empty()),int(hit.get("type","") == Buildings.TYPE_COPPER_ISOLATOR),
+		int(hit.get("state","") == "blueprint"),int(int(colony.call("missing_materials",switch_id).get(copper,0)) == 1),
+		int(not powered(east_id)),int(powered(south_id))])
 	if bool(game.call("architect_status").get("active",false)):
 		await key(KEY_ESCAPE)
 	if bool(game.call("architect_status").get("active",false)):
