@@ -7678,7 +7678,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not eat_berry.is_empty():
 				actions.append({"id": "eat_berry_from_pantry", "label": tr("Eat one raw berry from here"), "order": eat_berry})
 			var wood_deposit := _is_builtin_wood_storage(building)
-			var ore_deposit := str(building.get("type", "")) == BuildingTypesScript.TYPE_MINERAL_DEPOT
+			var deposit_type := str(building.get("type", ""))
+			var ore_deposit := deposit_type in [BuildingTypesScript.TYPE_MINERAL_DEPOT,
+				BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE]
 			var pantry_deposit := _pantry_deposit_offer(building_id, actor_id, wood_deposit, ore_deposit)
 			if selected_colonist_ids().size() == 1 and not pantry_deposit.is_empty():
 				if not _pantry_deposit_path(pantry_deposit).is_empty():
@@ -7735,14 +7737,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					notes.append(recipe_note)
 				var left: int = colony.call("production_remaining", building_id)
 				var reserve := bool(colony.call("meal_reserve", building_id))
+				var production_worker_name := _production_resident_name(actor_id)
 				if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
 						and recipe == RecipeTypesScript.RECIPE_BERRY_MEAL:
 					var assigned_cook := _selected_meal_at(building_id)
 					if not assigned_cook.is_empty():
-						notes.append(tr("%s has a personal cooking order here") % assigned_cook)
+						notes.append(tr("%s has a personal cooking order here") % _production_resident_name(assigned_cook))
 						var cancel_meal := _personal_meal_cancel_offer(building_id, tile)
 						if not cancel_meal.is_empty():
-							actions.append({"id": "cancel_personal_meal", "label": tr("Cancel personal cooking for %s") % assigned_cook,
+							actions.append({"id": "cancel_personal_meal", "label": tr("Cancel personal cooking for %s") % _production_resident_name(assigned_cook),
 								"order": cancel_meal})
 					else:
 						var shared_bill := _can_name_shared_meal_batch(building_id, actor_id)
@@ -7752,11 +7755,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 								notes.append(tr("No reachable berries for personal cooking"))
 							elif shared_bill:
 								actions.append({"id": "selected_shared_meal",
-									"label": tr("Assign next existing meal to %s") % actor_id,
+									"label": tr("Assign next existing meal to %s") % production_worker_name,
 									"actor_id": actor_id, "building_id": building_id, "remaining": left,
 									"progress": float(colony.call("production_progress", building_id))})
 							else:
-								actions.append({"id": "selected_meal", "label": tr("Cook 1 meal with %s") % actor_id,
+								actions.append({"id": "selected_meal", "label": tr("Cook 1 meal with %s") % production_worker_name,
 									"actor_id": actor_id, "building_id": building_id})
 						else:
 							notes.append(meal_refusal)
@@ -7778,11 +7781,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						notes.append(tr("No reachable visible logs for this plank"))
 					else:
 						actions.append({"id": "selected_shared_plank",
-							"label": tr("Assign next existing plank to %s") % actor_id, "offer": plank})
+							"label": tr("Assign next existing plank to %s") % production_worker_name, "offer": plank})
 				var fresh_plank := _named_plank_order(building_id, actor_id, tile, true)
 				if not fresh_plank.is_empty() and not _named_plank_trip(fresh_plank).is_empty():
 					actions.append({"id": "start_selected_single_plank", "offer": fresh_plank,
-						"label": tr("Make one plank with %s") % actor_id})
+						"label": tr("Make one plank with %s") % production_worker_name})
 				var cancel_iron := _named_plank_cancel_offer(building_id, tile, "named_iron_ticket")
 				if not cancel_iron.is_empty():
 					actions.append({"id": "cancel_selected_shared_iron", "offer": cancel_iron,
@@ -11612,8 +11615,9 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = f
 		return {}
 	var record: Dictionary = colony.call("get_building", building_id)
 	var type_id := str(record.get("type", ""))
-	var correct_store := _is_builtin_wood_storage(record) if wood else type_id == (
-		BuildingTypesScript.TYPE_MINERAL_DEPOT if ore else BuildingTypesScript.TYPE_WOOD_FOOD_BIN)
+	var correct_store := _is_builtin_wood_storage(record) if wood else (
+		type_id in [BuildingTypesScript.TYPE_MINERAL_DEPOT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE]
+		if ore else type_id == BuildingTypesScript.TYPE_WOOD_FOOD_BIN)
 	if not correct_store or not is_building_complete(building_id) or not _building_visible(record) \
 			or (not wood and not ore and bool(colony.call("pantry_intake_paused", building_id))):
 		return {}
@@ -11624,7 +11628,9 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = f
 	var allowed_items := [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] if wood \
 		else [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID]
 	if ore:
-		allowed_items = [ItemTypesScript.ID_IRON_ORE, ItemTypesScript.ID_COPPER_ORE]
+		allowed_items = [ItemTypesScript.ID_IRON_INGOT]
+		if type_id == BuildingTypesScript.TYPE_MINERAL_DEPOT:
+			allowed_items.append_array([ItemTypesScript.ID_IRON_ORE, ItemTypesScript.ID_COPPER_ORE])
 	if cargo_id.is_empty() or item not in allowed_items \
 			or (wood and not bool(colony.call("wood_intake_allows", building_id, item))):
 		return {}
@@ -12314,6 +12320,14 @@ func _named_plank_order(workshop: String, id: String, tile: Vector2i, fresh := f
 	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG:
 		return {}
 	return {"actor_id": id, "workshop": workshop, "remaining": remaining, "progress": progress}
+
+
+func _production_resident_name(id: String) -> String:
+	if id.is_empty() or colony == null:
+		return id
+	var worker: Dictionary = colony.call("population_member", id)
+	var display_name := str(worker.get("name", id)).strip_edges()
+	return id if display_name.is_empty() else display_name
 
 
 func _named_plank_trip(order: Dictionary) -> Dictionary:
