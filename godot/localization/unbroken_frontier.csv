@@ -913,3 +913,6 @@ Continue repairing (up to %d logs),Continue repairing (up to %d logs),持续修�
 Repair stopped: a threat is nearby,Repair stopped: a threat is nearby,附近有威胁，修理已停止,附近有威脅，修理已停止,Réparation arrêtée : menace à proximité
 Reassign preferred bed from %s to %s,Reassign preferred bed from %s to %s,把%s的首选床改派给%s,把%s的首選床改派給%s,Réattribuer le lit préféré de %s à %s
 Preferred bed reassigned to %s,Preferred bed reassigned to %s,首选床已改派给%s,首選床已改派給%s,Lit préféré réattribué à %s
+Allow ordinary stockpile goods,Allow ordinary stockpile goods,恢复普通堆放,恢復普通堆放,Autoriser les marchandises habituelles
+Reserve this stockpile square for logs,Reserve this stockpile square for logs,只在这格堆放原木,只在這格堆放原木,Réserver cette case aux bûches
+Stockpile changed. Open the menu again.,Stockpile changed. Open the menu again.,堆区已变化。请重新打开菜单。,堆區已變更。請重新開啟選單。,La zone de stockage a changé. Rouvrez le menu.

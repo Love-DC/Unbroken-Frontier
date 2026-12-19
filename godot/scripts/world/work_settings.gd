@@ -74,7 +74,10 @@ const FARM_PAUSE_HARVEST := 2
 var paused_farm_tiles: Dictionary = {}
 ## Optional resident-specific preference. Missing IDs keep ordinary food selection.
 var cooked_meal_preferences: Dictionary = {}
+## Marked coordinates are the sole runtime source. Ordinary cells use true;
+## explicitly wood-only cells use the private intake-mode string.
 var stockpile_tiles: Dictionary = {}
+const STOCKPILE_WOOD_ONLY := "wood_only"
 var timber_marks: Dictionary = {}
 var _stockpile_tile_order: Array = []
 
@@ -105,6 +108,18 @@ func refresh_stockpile_tile_order() -> void:
 
 func stockpile_tile_order() -> Array:
 	return _stockpile_tile_order
+
+
+func stockpile_requires_wood(tile: Vector2i) -> bool:
+	return stockpile_tiles.get(tile, false) == STOCKPILE_WOOD_ONLY
+
+
+func set_stockpile_wood_only(tile: Vector2i, enabled: bool) -> bool:
+	if not stockpile_tiles.has(tile) or stockpile_requires_wood(tile) == enabled:
+		return false
+	stockpile_tiles[tile] = STOCKPILE_WOOD_ONLY if enabled else true
+	modified = true
+	return true
 
 var emergency_foraging: bool = true
 var sowing_paused: bool = false
@@ -772,6 +787,12 @@ func serialize() -> Dictionary:
 		result["prefer_cooked_meals"] = meal_ids
 	if not stockpile_tiles.is_empty():
 		result["stockpile_tiles"] = _berry_rows(stockpile_tiles)
+		var restricted: Dictionary = {}
+		for tile: Vector2i in stockpile_tiles:
+			if stockpile_requires_wood(tile):
+				restricted[tile] = true
+		if not restricted.is_empty():
+			result["wood_only_stockpile_tiles"] = _berry_rows(restricted)
 	if not timber_marks.is_empty():
 		result["timber_marks"] = _berry_rows(timber_marks)
 	return result
@@ -855,6 +876,15 @@ func deserialize(data: Variant) -> bool:
 	if last_error != "":
 		last_error = "invalid work_settings.stockpile_tiles: " + last_error
 		return false
+	var restricted := _decode_berry_orders({"marks": d.get("wood_only_stockpile_tiles", []), "emergency": true})
+	if last_error != "":
+		last_error = "invalid work_settings.wood_only_stockpile_tiles: " + last_error
+		return false
+	for tile: Vector2i in restricted:
+		if not stockpile.has(tile):
+			last_error = "wood-only stockpile setting needs a marked cell"
+			return false
+		stockpile[tile] = STOCKPILE_WOOD_ONLY
 	var timber := _decode_berry_orders({"marks": d.get("timber_marks", []), "emergency": true})
 	if last_error != "":
 		last_error = "invalid work_settings.timber_marks: " + last_error

@@ -4742,7 +4742,7 @@ func _stockpile_intake(tile: Vector2i) -> Dictionary:
 	var info := ground_items_at(tile)
 	if not bool(info.get("available", false)):
 		return {}
-	var item := ""
+	var item := ItemTypesScript.ID_WOOD_LOG if work_settings.stockpile_requires_wood(tile) else ""
 	var count := 0
 	for stack: Dictionary in info.get("items", []):
 		var kind := str(stack.get("item_type_id", ""))
@@ -4751,6 +4751,33 @@ func _stockpile_intake(tile: Vector2i) -> Dictionary:
 		item = kind
 		count += int(stack.get("count", 0))
 	return {"item": item, "room": maxi(0, ItemTypesScript.MAX_STACK_COUNT - count)}
+
+
+func _wood_stockpile_mode_offer(tile: Vector2i) -> Dictionary:
+	if work_settings == null or not work_settings.stockpile_tiles.has(tile) or not _stockpile_ground(tile):
+		return {}
+	var already: bool = work_settings.stockpile_requires_wood(tile)
+	if not already:
+		var intake := _stockpile_intake(tile)
+		if intake.is_empty() or str(intake.item) not in ["", ItemTypesScript.ID_WOOD_LOG]:
+			return {}
+	return {"tile": tile, "wood_only": already}
+
+
+func _execute_wood_stockpile_mode() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_wood_stockpile_mode", {})
+	_context_target = {}
+	if offered.is_empty() or offered != _wood_stockpile_mode_offer(offered.tile) \
+			or not work_settings.set_stockpile_wood_only(offered.tile, not bool(offered.wood_only)):
+		var error := tr("Stockpile changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	return {"ok": true, "error": ""}
+
+
+func _stockpile_rejects_nonwood(tile: Vector2i, item: String) -> bool:
+	return work_settings != null and item != "" and item != ItemTypesScript.ID_WOOD_LOG \
+		and work_settings.stockpile_requires_wood(tile)
 
 
 func _stockpile_room(tile: Vector2i, item: String = ItemTypesScript.ID_WOOD_LOG) -> int:
@@ -8598,6 +8625,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var drive: Dictionary = _drive_wildlife_offer(tile)
 		if not drive.is_empty():
 			actions.append({"id": "drive_wildlife", "offer": drive, "label": tr("Drive this animal away")})
+	if kind in ["tile", "item", "plant"]:
+		var stockpile_mode := _wood_stockpile_mode_offer(tile)
+		if not stockpile_mode.is_empty():
+			var title := tr("Allow ordinary stockpile goods") if bool(stockpile_mode.wood_only) \
+				else tr("Reserve this stockpile square for logs")
+			actions.append({"id": "toggle_wood_stockpile_mode", "offer": stockpile_mode, "label": title})
 	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
@@ -9535,6 +9568,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["plan_roof_tile", "plan_last_bedroom_roof"]:
 			_context_target["offered_roof_tile"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "toggle_wood_stockpile_mode":
+			_context_target["offered_wood_stockpile_mode"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drop_own_carried_stack":
 			_context_target["offered_carried_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_reassign_preference":
@@ -9912,6 +9947,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if shown.is_empty() or _carried_drop_offer(str(shown.get("resident", ""))) != shown:
 			return {"ok": false, "error": tr("Carried stack changed. Open the menu again.")}
 		return command_selected_drop()
+	if action_id == "toggle_wood_stockpile_mode":
+		return _execute_wood_stockpile_mode()
 	if action_id == "stockpile_to_farm":
 		return _execute_convert_stockpile_to_farm()
 	if action_id in ["plan_roof_tile", "plan_last_bedroom_roof"]:
@@ -11074,7 +11111,8 @@ func _write_drill_output(item: String, count: int, building_id: String) -> bool:
 		var tile: Vector2i = origin + offset
 		if work_settings != null and work_settings.stockpile_tiles.has(tile):
 			# Do not disturb a player's pickup claim or inspect an unseen marked cell.
-			if tile_state(tile) == ExplorationScript.VISIBLE and (scheduler == null \
+			if not _stockpile_rejects_nonwood(tile, item) \
+					and tile_state(tile) == ExplorationScript.VISIBLE and (scheduler == null \
 					or str(scheduler.call("owner_of", _ground_pickup_key(tile))) == ""):
 				marked.append(tile)
 		else:
@@ -16372,7 +16410,7 @@ func _production_output_tile(workshop: String, fallback: Vector2i,
 	var first_legal: Variant = null
 	var empty_spot: Variant = null
 	for tile: Vector2i in _production_output_cells(interact):
-		if not is_tile_walkable(tile):
+		if _stockpile_rejects_nonwood(tile, output_item) or not is_tile_walkable(tile):
 			continue
 		if not building_at(tile).is_empty():
 			continue
@@ -16531,6 +16569,9 @@ func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
 			# cycle continues the same unit exactly where this one stopped.
 			return
 	var out_tile: Vector2i = _production_output_tile(workshop, interact, output_item, output_count)
+	if _stockpile_rejects_nonwood(out_tile, output_item):
+		_fail_work_target(colonist, "the workshop output could not be placed: stockpile reserved for wood", false)
+		return
 	# The ground writer is all-or-nothing. Snapshot just its output item
 	# group so a refused cargo debit can undo that write in this same cycle.
 	# Writing first never risks retiring and reallocating the input's cargo ID.
