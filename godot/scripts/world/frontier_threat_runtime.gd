@@ -115,14 +115,22 @@ func tick(controller: Object, delta: float) -> bool:
 				break
 		# Return towards the original region once there are no local targets.
 		if targets.is_empty() and at != home_tile:
-			var step: Dictionary = _next_step(controller, colony, actors, at, home_tile)
+			# Unlike a pursuit target, the spawn tile is the destination itself.
+			# If it is blocked, wait beside it instead of circling between neighbours.
+			var offsets: Array[Vector2i] = CARDINAL
+			if controller.call("is_tile_walkable", home_tile) and not _occupied(home_tile, actors, colony):
+				offsets = [Vector2i.ZERO]
+			elif _distance(at, home_tile) <= 1:
+				continue
+			var step: Dictionary = _next_step(controller, colony, actors, at, home_tile, offsets)
 			if step.get("ok", false):
 				colony.call("move_monster", id, step["tile"])
 	return true
 
-func _next_step(controller: Object, colony: Object, actors: Array, from: Vector2i, target: Vector2i) -> Dictionary:
+func _next_step(controller: Object, colony: Object, actors: Array, from: Vector2i, target: Vector2i,
+		offsets: Array[Vector2i] = CARDINAL) -> Dictionary:
 	var best: Array = []
-	for offset in CARDINAL:
+	for offset in offsets:
 		var goal: Vector2i = target + offset
 		if not controller.call("is_tile_walkable", goal):
 			continue
