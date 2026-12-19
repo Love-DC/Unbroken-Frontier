@@ -10686,10 +10686,21 @@ func _apply_industrial_cycle(worker: Node, tile: Vector2i) -> void:
 
 func _write_drill_output(item: String, count: int, building_id: String) -> bool:
 	var origin: Vector2i = colony.call("building_origin", building_id)
-	var candidates: Array[Vector2i] = []
+	var marked: Array[Vector2i] = []
+	var unmarked: Array[Vector2i] = []
 	for offset in [Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(2, 0), Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2)]:
-		candidates.append(origin + offset)
-	for tile in candidates:
+		var tile: Vector2i = origin + offset
+		if work_settings != null and work_settings.stockpile_tiles.has(tile):
+			# Do not disturb a player's pickup claim or inspect an unseen marked cell.
+			if tile_state(tile) == ExplorationScript.VISIBLE and (scheduler == null \
+					or str(scheduler.call("owner_of", _ground_pickup_key(tile))) == ""):
+				marked.append(tile)
+		else:
+			unmarked.append(tile)
+	# Preference changes only the order of the drill's original adjacent cells.
+	# Each preferred cell must still pass the ordinary output/stack checks.
+	marked.append_array(unmarked)
+	for tile in marked:
 		if not is_tile_walkable(tile) or not building_at(tile).is_empty() or _colonist_on_tile(tile) != null:
 			continue
 		var info: Dictionary = ground_items_at(tile)
