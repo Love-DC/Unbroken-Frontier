@@ -769,3 +769,4 @@ Assign as preferred bed for %s,Assign as preferred bed for %s,指定为 %s 的�
 Clear this preferred bed,Clear this preferred bed,解除常用床位,解除常用床位,Effacer la préférence de ce lit
 Preferred bed: %s,Preferred bed: %s,常用床位：%s,常用床位：%s,Lit préféré de %s
 Preferred bed: unassigned,Preferred bed: unassigned,常用床位：未指定,常用床位：未指定,Aucune préférence de lit
+"Take %d × %s into inventory","Take %d × %s into inventory","领 %d × %s 到背包","領 %d × %s 到背包","Prendre %d × %s dans l’inventaire"
