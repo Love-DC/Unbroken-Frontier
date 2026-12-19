@@ -30,6 +30,17 @@ func rendered_note(expected: String) -> bool:
 	return false
 
 
+func dismiss_recipe_menu() -> bool:
+	for held in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_ESCAPE
+		event.physical_keycode = KEY_ESCAPE
+		event.pressed = held
+		root.push_input(event, true)
+		await process_frame
+	return not bool(hud.call("context_menu_open"))
+
+
 func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -86,6 +97,9 @@ func run() -> void:
 			"real stove menu names the registered food and amount when the player cannot name an empty-handed cook"):
 		finish()
 		return
+	if not await dismiss_recipe_menu():
+		finish()
+		return
 	if int(colony.call("add_storage", sid, CROP, qty).get("accepted", 0)) != qty \
 			or int(colony.call("add_storage", oid, CROP, qty).get("accepted", 0)) != qty:
 		finish()
@@ -94,6 +108,9 @@ func run() -> void:
 	if not ck(row_index(rows, "selected_alternate_meal") < 0 and rendered_note(multiple) and not rendered_note(absent) \
 			and str(scheduler.call("owner_of", key)).is_empty() and int(colony.call("production_remaining", oven)) == 1,
 			"two eligible visible stores yield a different cause and do not silently choose a source"):
+		finish()
+		return
+	if not await dismiss_recipe_menu():
 		finish()
 		return
 	if int(colony.call("remove_storage", oid, CROP, qty).get("removed", 0)) != qty:
