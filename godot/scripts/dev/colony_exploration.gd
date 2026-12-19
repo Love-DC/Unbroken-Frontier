@@ -1574,6 +1574,7 @@ func _try_walk_to_bed(actor: Object, skip_tile: Variant = null) -> bool:
 	var here: Vector2i = actor.call("world_tile")
 	var actor_id := str(actor.get("stable_id"))
 	var candidates: Array[Vector2i] = []
+	var candidate_beds: Dictionary = {}
 	var preferred: Array[Vector2i] = []
 	var occupied := _occupied_bed_tiles(actor)
 	for bed_id in colony.call("buildings_of_type", BuildingTypesScript.TYPE_WOOD_BED):
@@ -1588,6 +1589,7 @@ func _try_walk_to_bed(actor: Object, skip_tile: Variant = null) -> bool:
 				preferred.append(tile)
 			else:
 				candidates.append(tile)
+				candidate_beds[tile] = str(bed_id)
 	var attempts: int = 0
 	if not preferred.is_empty():
 		var own := preferred[0]
@@ -1602,7 +1604,8 @@ func _try_walk_to_bed(actor: Object, skip_tile: Variant = null) -> bool:
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return here.distance_squared_to(a) < here.distance_squared_to(b))
 	var first: Dictionary = {}
-	var sheltered: Dictionary = {}
+	var better_comfort: Dictionary = {}
+	var best_grade: int = ColonyStateScript.BedRoomComfort.EXPOSED
 	var inaccessible_room_cells: Dictionary = {}
 	for tile in candidates:
 		if inaccessible_room_cells.has(tile):
@@ -1611,11 +1614,14 @@ func _try_walk_to_bed(actor: Object, skip_tile: Variant = null) -> bool:
 			return false
 		if attempts >= RestConfigScript.BED_PATH_ATTEMPTS:
 			break
+		var bed_id := str(candidate_beds.get(tile, ""))
+		var grade: int = ColonyStateScript.BedRoomComfort.EXPOSED
 		if not first.is_empty():
 			var first_tile: Vector2i = first.tile
 			if here.distance_squared_to(tile) != here.distance_squared_to(first_tile):
 				break
-			if not bool(colony.call("room_at", tile).get("sheltered", false)):
+			grade = int(colony.call("bed_room_comfort", bed_id))
+			if grade <= best_grade:
 				continue
 		attempts += 1
 		var plan: Dictionary = _plan_direct(here, tile, MOVE_PATH_BUDGET)
@@ -1632,12 +1638,15 @@ func _try_walk_to_bed(actor: Object, skip_tile: Variant = null) -> bool:
 			continue
 		if first.is_empty():
 			first = {"tile": tile, "plan": plan}
-			if bool(colony.call("room_at", tile).get("sheltered", false)):
-				break
+			best_grade = int(colony.call("bed_room_comfort", bed_id))
 		elif is_equal_approx(float(plan.cost), float(first.plan.cost)):
-			sheltered = {"tile": tile, "plan": plan}
+			better_comfort = {"tile": tile, "plan": plan}
+			best_grade = grade
+		# The travel cost gate above is unchanged. Stop as soon as no other
+		# equal-cost bed can improve the result, within the original budget.
+		if best_grade == ColonyStateScript.BedRoomComfort.FLOORED:
 			break
-	for candidate: Dictionary in [sheltered, first]:
+	for candidate: Dictionary in [better_comfort, first]:
 		if candidate.is_empty():
 			continue
 		var tile: Vector2i = candidate.tile
