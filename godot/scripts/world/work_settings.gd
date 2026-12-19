@@ -111,7 +111,8 @@ func stockpile_tile_order() -> Array:
 
 
 func stockpile_requires_wood(tile: Vector2i) -> bool:
-	return stockpile_tiles.get(tile, false) == STOCKPILE_WOOD_ONLY
+	var mode: Variant = stockpile_tiles.get(tile, false)
+	return mode is String and mode == STOCKPILE_WOOD_ONLY
 
 
 func set_stockpile_wood_only(tile: Vector2i, enabled: bool) -> bool:
