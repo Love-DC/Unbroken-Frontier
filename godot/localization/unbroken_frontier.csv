@@ -862,3 +862,10 @@ Queue 4 batches of %s,Queue 4 batches of %s,排单：进行4批%s,排單：進�
 Use ordinary automatic food selection,Use ordinary automatic food selection,恢复普通自动选餐,恢復普通自動選餐,Revenir à la sélection habituelle des aliments
 Prefer available cooked meals (other food is allowed),Prefer available cooked meals (other food is allowed),优先吃现有熟食（没有就吃其他食物）,優先吃現有熟食（沒有就吃其他食物）,Préférer les repas cuits disponibles (autres aliments autorisés)
 The resident or their meal preference changed,The resident or their meal preference changed,居民位置或用餐偏好已经变更,居民位置或用餐偏好已經變更,La personne ou sa préférence alimentaire a changé
+Cancel this hunt,Cancel this hunt,取消本次狩猎,取消本次狩獵,Annuler cette chasse
+Hunt order changed. Open the menu again.,Hunt order changed. Open the menu again.,狩猎指令已变更，请重新打开菜单。,狩獵指令已變更，請重新開啟選單。,L’ordre de chasse a changé. Rouvrez le menu.
+Hunt canceled.,Hunt canceled.,已取消狩猎。,已取消狩獵。,Chasse annulée.
+Pick one ripe berry nearby and plant this square,Pick one ripe berry nearby and plant this square,采一颗附近成熟浆果并种下本格,採一顆附近成熟漿果並種下本格,Cueillir une baie mûre proche et semer sur cette case
+Cancel this resident's copper task,Cancel this resident's copper task,取消该居民的冶铜差事,取消該居民的冶銅差事,Annuler la fonte de cuivre de ce résident
+Assign next existing copper ingot to %s,Assign next existing copper ingot to %s,让%s负责这张铜单的下一锭,讓%s負責這張銅單的下一錠,Confier le prochain lingot de cuivre à %s
+Copper ingot order or available ore changed. Open the menu again.,Copper ingot order or available ore changed. Open the menu again.,铜锭订单或可用矿石已变化，请重新打开菜单。,銅錠訂單或可用礦石已變更，請重新開啟選單。,La commande ou le minerai de cuivre a changé. Rouvrez le menu.
