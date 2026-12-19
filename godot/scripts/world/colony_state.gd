@@ -325,6 +325,29 @@ func bed_preference_owner(id: String) -> String:
 	return owner if _population.contains(owner) and is_alive(owner) else ""
 
 
+func preferred_bed_of(resident: String) -> String:
+	if resident.is_empty():
+		return ""
+	for bed: String in buildings_of_type(BuildingTypesScript.TYPE_WOOD_BED):
+		if bed_preference_owner(bed) == resident:
+			return bed
+	return ""
+
+
+## The controller already checked the two beds' live occupancy. Recheck both
+## ownership records before updating either one; no extra saved relationship.
+func reassign_preferred_bed(id: String, previous: String, resident: String, expected_old_bed: String) -> bool:
+	if previous.is_empty() or resident.is_empty() or previous == resident \
+			or not _population.contains(resident) or not is_alive(resident) \
+			or bed_preference_owner(id) != previous or preferred_bed_of(resident) != expected_old_bed:
+		return false
+	if not expected_old_bed.is_empty():
+		(_buildings[expected_old_bed] as Dictionary).erase("preferred_bed_owner")
+	_buildings[id]["preferred_bed_owner"] = resident
+	modified = true
+	return true
+
+
 func set_bed_preference(id: String, resident: String, assigned: bool) -> bool:
 	if resident.is_empty() or not _population.contains(resident) or not is_alive(resident) \
 			or not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED:
