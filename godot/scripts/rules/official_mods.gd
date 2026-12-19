@@ -9,6 +9,7 @@ const Buildings := preload("res://scripts/rules/building_extension.gd")
 const Fauna := preload("res://scripts/rules/fauna_extension.gd")
 const Items := preload("res://scripts/world/item_types.gd")
 const ItemDefinition := preload("res://scripts/rules/item_definition.gd")
+const BuiltinItems := preload("res://scripts/rules/builtin_items.gd")
 const Active := preload("res://scripts/rules/active_content.gd")
 const ResidentView := preload("res://scripts/mods/fog_of_war.gd")
 const FINITE_WORLD := "uf.finite_world"
@@ -123,11 +124,14 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 		return _error("%s: %s" % [", ".join(order), problem])
 	# Resolve crop references across the entire selection but report file-local indices.
 	var item_definitions := {}
-	for row: Dictionary in content.plants:
-		if row.has("harvest"):
-			var crop: String = row.harvest
-			item_definitions[crop] = {"id": crop, "name": row.name.strip_edges(),
-				"profile": ItemDefinition.nutrition_profile(row.get("nutrition")), "origin": "crop"}
+	var item_packs := {}
+	for id: String in order:
+		for row: Dictionary in manifests[id].get("plants", []):
+			if row.has("harvest"):
+				var crop: String = row.harvest
+				item_definitions[crop] = {"id": crop, "name": row.name.strip_edges(),
+					"profile": ItemDefinition.nutrition_profile(row.get("nutrition")), "origin": "crop"}
+				item_packs[crop] = id
 	var selected_animals: Array = order.filter(func(id): return manifests[id].has("animals"))
 	if not selected_animals.is_empty():
 		var plan := Fauna.propose(selected_animals, manifests,
@@ -148,6 +152,7 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 			return _error("Animal drop expects a new game.* item id")
 		item_definitions[item_id] = {"id": item_id, "name": drop.name,
 			"profile": ItemDefinition.nutrition_profile(drop.get("nutrition")), "origin": "animal_drop"}
+		item_packs[item_id] = str(animal.pack_id)
 		item_sources[item_id] = str(animal.pack_id) + ".json (animal drop)"
 	for id in order:
 		var rows: Array = manifests[id].get("items", [])
@@ -165,6 +170,7 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 				return _error("%s duplicate item %s (first: %s)" % [source, item_id, item_sources[item_id]])
 			entry.origin = "standalone"
 			item_definitions[item_id] = entry
+			item_packs[item_id] = id
 			item_sources[item_id] = source
 	if not item_definitions.is_empty():
 		content.item_definitions = item_definitions
@@ -183,14 +189,34 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 	# Only a declared variant may take these registered materials. Never
 	# widen any base cabinet or infer a food intake policy from this field.
 	var registered_materials := {}
+	var built_in_materials := {}
+	var construction_by_pack := {}
+	var base: Dictionary = BuiltinItems.definitions()
+	for item_id: String in base:
+		# Raw cooking ingredients can have zero direct nutrition without being
+		# construction material. The reserved food namespace keeps them out.
+		if not item_id.begins_with("food.") and base[item_id].profile.is_empty():
+			built_in_materials[item_id] = true
 	for item_id: String in item_definitions:
 		var entry: Dictionary = item_definitions[item_id]
-		if entry.origin != "crop" and entry.profile.is_empty():
+		if not entry.profile.is_empty():
+			continue
+		# Preserve the narrower contents filter; only construction bills expand.
+		if entry.origin != "crop":
 			registered_materials[item_id] = entry.name
+		var pack: String = item_packs[item_id]
+		if not construction_by_pack.has(pack):
+			construction_by_pack[pack] = {}
+		construction_by_pack[pack][item_id] = true
 	var building_claimed := seen.duplicate()
 	for id in order:
 		var rows: Array = manifests[id].get("buildings", [])
-		problem = Buildings.validate(rows, building_claimed, id + ".json", registered_materials)
+		if rows.is_empty():
+			continue
+		var allowed_bill: Dictionary = built_in_materials.merged(construction_by_pack.get(id, {}))
+		for dep: String in manifests[id].get("requires", {}):
+			allowed_bill.merge(construction_by_pack.get(dep, {}))
+		problem = Buildings.validate(rows, building_claimed, id + ".json", registered_materials, allowed_bill)
 		if not problem.is_empty():
 			return _error(problem)
 		variants.append_array(rows)
