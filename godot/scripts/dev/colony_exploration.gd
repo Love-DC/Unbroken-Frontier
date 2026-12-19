@@ -4073,7 +4073,8 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
 	if record_ground_refusal and candidate.has("ground_pickup") \
-			and not bool(candidate.get("stockpile_plank_source", false)) and not plan.get("ok", false):
+			and not bool(candidate.get("stockpile_plank_source", false)) \
+			and not bool(candidate.get("smelter_stockpile", false)) and not plan.get("ok", false):
 		var status := str(plan.get("reason", "")).get_slice(":", 0)
 		if status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]:
 			_zoned_berry_after[str(candidate.building)] = target_tile
@@ -4914,6 +4915,16 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 	var ground_bench := ""
 	if not finite_plank_benches.is_empty():
 		ground_bench = finite_plank_benches[_dispatch_passes % finite_plank_benches.size()]
+	var finite_smelters: Array[String] = []
+	if only_dormant.is_empty() and not work_settings.stockpile_tiles.is_empty():
+		for candidate: String in window:
+			if int(colony.call("production_remaining", candidate)) > 0 \
+					and str(colony.call("production_recipe_of", candidate)) in [
+						RecipeTypesScript.RECIPE_IRON_INGOT, RecipeTypesScript.RECIPE_COPPER_INGOT]:
+				finite_smelters.append(candidate)
+	var ground_smelter := ""
+	if not finite_smelters.is_empty():
+		ground_smelter = finite_smelters[_dispatch_passes % finite_smelters.size()]
 	for offset in window.size():
 		var workshop: String = str(window[offset])
 		var inputs: Dictionary = recipes[workshop] as Dictionary
@@ -4976,6 +4987,9 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 					continuation_offered[partial_carrier] = true
 			elif partial_carrier.is_empty() and workshop == ground_bench:
 				head = _stockpile_plank_candidate(workshop, "", true)
+			elif partial_carrier.is_empty() and workshop == ground_smelter:
+				head = _shared_smelter_stockpile_candidate(workshop, input_item, input_count,
+					floori(float(_dispatch_passes) / finite_smelters.size()))
 			elif partial_carrier.is_empty() and _is_zoned_berry_recipe(workshop, input_item, input_count):
 				head = _zoned_berry_fetch_candidate(workshop, key, input_count)
 				if head.is_empty() and visible_sources_only:
@@ -5534,7 +5548,8 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 			_auto_assignments[colonist_id]["shared_stockpile_plank"] = bool(sample.get("shared_stockpile_plank", false))
 		if bool(sample.get("smelter_stockpile", false)):
 			_auto_assignments[colonist_id].merge({"smelter_stockpile": true, "item": sample.item,
-				"ground_stacks": sample.ground_stacks})
+				"ground_stacks": sample.get("ground_stacks", []),
+				"shared_smelter_recipe": sample.get("shared_smelter_recipe", "")})
 	if sample.has("storage"):
 		_auto_assignments[colonist_id].merge({
 			"storage": sample.storage, "item": sample.item, "reserved": sample.count})
@@ -14305,13 +14320,9 @@ func _named_iron_trip(order: Dictionary) -> Dictionary:
 	return _named_smelter_stockpile_trip(order, item, needed)
 
 
-func _named_smelter_stockpile_trip(order: Dictionary, item: String, count: int) -> Dictionary:
+func _smelter_stockpile_sources(destination: Vector2i, item: String, count: int) -> Array[Dictionary]:
 	if work_settings == null or work_settings.stockpile_tiles.is_empty() or count <= 0:
-		return {}
-	var workshop := str(order.workshop)
-	var actor_id := str(order.actor_id)
-	var actor := _colonist_by_id(actor_id)
-	var destination: Vector2i = colony.call("building_interact_tile", workshop)
+		return []
 	# Never poll historical stockpile tiles. Look only at visible marked cells
 	# in a bounded radius and probe at most the two closest usable sources.
 	const RADIUS := 8
@@ -14328,12 +14339,38 @@ func _named_smelter_stockpile_trip(order: Dictionary, item: String, count: int) 
 			nearest.insert(insert_at, {"tile": tile, "distance": distance})
 			if nearest.size() > 2:
 				nearest.pop_back()
-	for candidate: Dictionary in nearest:
+	return nearest
+
+
+func _smelter_stockpile_sample(workshop: String, destination: Vector2i, source: Vector2i,
+		item: String, count: int, actor_id: String = "") -> Dictionary:
+	return {"key": "produce:" + workshop, "job": WorkSettings.JOB_PRODUCTION,
+		"work_kind": "produce_fetch", "item": item, "count": count, "tile": source,
+		"building": workshop, "destination": destination, "carrier": actor_id, "needs_empty_cargo": true,
+		"ground_pickup": _ground_pickup_key(source), "smelter_stockpile": true}
+
+
+func _shared_smelter_stockpile_candidate(workshop: String, item: String, count: int,
+		turn: int) -> Dictionary:
+	var destination: Vector2i = colony.call("building_interact_tile", workshop)
+	var sources := _smelter_stockpile_sources(destination, item, count)
+	if sources.is_empty():
+		return {}
+	# No extra path calls: a later dispatch pass can offer the other bounded
+	# candidate if the nearest marked pile is cut off.
+	var result := _smelter_stockpile_sample(workshop, destination, sources[turn % sources.size()].tile, item, count)
+	result["shared_smelter_recipe"] = str(colony.call("production_recipe_of", workshop))
+	return result
+
+
+func _named_smelter_stockpile_trip(order: Dictionary, item: String, count: int) -> Dictionary:
+	var workshop := str(order.workshop)
+	var actor_id := str(order.actor_id)
+	var actor := _colonist_by_id(actor_id)
+	var destination: Vector2i = colony.call("building_interact_tile", workshop)
+	for candidate: Dictionary in _smelter_stockpile_sources(destination, item, count):
 		var source: Vector2i = candidate.tile
-		var sample := {"key": "produce:" + workshop, "job": WorkSettings.JOB_PRODUCTION,
-			"work_kind": "produce_fetch", "item": item, "count": count, "tile": source,
-			"building": workshop, "destination": destination, "carrier": actor_id,
-			"ground_pickup": _ground_pickup_key(source), "smelter_stockpile": true}
+		var sample := _smelter_stockpile_sample(workshop, destination, source, item, count, actor_id)
 		var path := _probe_candidate(actor, sample, {"calls": 0, "limit": WORK_MAX_PATH_ATTEMPTS},
 			WORK_MAX_PATH_ATTEMPTS, false)
 		if not bool(path.get("ok", false)):
@@ -15805,12 +15842,16 @@ func _apply_named_smelter_stockpile_fetch(colonist: Node, workshop: String, tile
 	var refused := tr("The stockpile or smelting order changed. Open the menu again.")
 	if fog != null:
 		fog.call("refresh_visible")
+	var shared_recipe := str(trip.get("shared_smelter_recipe", ""))
+	var recipe := str(fixed.get("recipe", "")) if shared_recipe.is_empty() else shared_recipe
+	var batch_valid := _named_iron_input_valid(fixed, id, workshop) \
+		if shared_recipe.is_empty() else _shared_smelter_stockpile_valid(workshop, id, recipe)
 	if here != tile or trip.get("tile") != tile or trip.get("ground_pickup") != key \
-			or scheduler.owner_of(key) != id or not _named_iron_input_valid(fixed, id, workshop) \
-			or item != RecipeTypesScript.input_item(str(fixed.get("recipe", ""))) \
-			or count <= 0 or count != RecipeTypesScript.input_count(str(fixed.get("recipe", ""))) \
+			or scheduler.owner_of(key) != id or not batch_valid \
+			or item != RecipeTypesScript.input_item(recipe) \
+			or count <= 0 or count != RecipeTypesScript.input_count(recipe) \
 			or not work_settings.stockpile_tiles.has(tile) or not _stockpile_ground(tile) \
-			or _ground_meal_stacks(tile, item) != trip.get("ground_stacks", []) \
+			or (shared_recipe.is_empty() and _ground_meal_stacks(tile, item) != trip.get("ground_stacks", [])) \
 			or ground_item_count(tile, item) < count:
 		_fail_work_target(colonist, refused, false)
 		return
@@ -15822,13 +15863,22 @@ func _apply_named_smelter_stockpile_fetch(colonist: Node, workshop: String, tile
 	if not bool(taken.get("ok", false)) or int(taken.get("taken", 0)) != count:
 		_fail_work_target(colonist, refused, false)
 		return
-	var cargo: Dictionary = colony.call("cargo_of", id)
-	fixed["carried"] = int(cargo.get("count", 0))
-	fixed["cargo_id"] = str(cargo.get("cargo_id", ""))
+	if shared_recipe.is_empty():
+		var cargo: Dictionary = colony.call("cargo_of", id)
+		fixed["carried"] = int(cargo.get("count", 0))
+		fixed["cargo_id"] = str(cargo.get("cargo_id", ""))
 	scheduler.call("release", key, id)
 	trip.erase("ground_pickup")
 	trip.erase("reserved")
 	_continue_production_trip(colonist, workshop, here, count, item)
+
+
+func _shared_smelter_stockpile_valid(workshop: String, id: String, recipe: String) -> bool:
+	return str(scheduler.call("owner_of", "produce:" + workshop)) == id \
+		and work_settings.is_enabled(id, WorkSettings.JOB_PRODUCTION) \
+		and production_order_enabled(workshop) and int(colony.call("production_remaining", workshop)) > 0 \
+		and str(colony.call("production_recipe_of", workshop)) == recipe \
+		and (colony.call("cargo_of", id) as Dictionary).is_empty()
 
 
 func _apply_named_stockpile_plank_fetch(colonist: Node, workshop: String, tile: Vector2i,
