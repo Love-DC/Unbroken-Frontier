@@ -2236,7 +2236,7 @@ func _farm_candidates(ids: Array) -> Array:
 	var plots: Array = work_settings.farm_marks.keys()
 	plots.sort()
 	for tile in plots:
-		if work_settings.paused_farm_tiles.has(tile) or not _plantable_farm_tile(tile) \
+		if work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW) or not _plantable_farm_tile(tile) \
 				or scheduler.owner_of(_sow_key(tile)) != "":
 			continue
 		if not carriers.is_empty():
@@ -2328,22 +2328,29 @@ func _farm_pause_available(tile: Vector2i) -> bool:
 		and tile_state(tile) == ExplorationScript.VISIBLE and work_settings.farm_marks.has(tile)
 
 
-func _execute_farm_pause_tile() -> Dictionary:
-	var offered: Dictionary = _context_target.get("offered_farm_pause_tile", {})
+func _execute_farm_pause_tile(harvesting: bool = false) -> Dictionary:
+	var context_key := "offered_farm_pause_harvest_tile" if harvesting else "offered_farm_pause_tile"
+	var offered: Dictionary = _context_target.get(context_key, {})
 	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
 	_context_target = {}
+	var flag: int = WorkSettings.FARM_PAUSE_HARVEST if harvesting else WorkSettings.FARM_PAUSE_SOW
 	if offered.is_empty() or not _farm_pause_available(tile) \
-			or work_settings.paused_farm_tiles.has(tile) != bool(offered.was_paused):
-		return {"ok": false, "error": tr("This farm square or its planting policy changed")}
-	if bool(offered.was_paused):
-		work_settings.paused_farm_tiles.erase(tile)
-	else:
-		work_settings.paused_farm_tiles[tile] = true
-		var key := _sow_key(tile)
+			or work_settings.farm_pause_active(tile, flag) != bool(offered.was_paused):
+		return {"ok": false, "error": tr("This farm square or its work policy changed")}
+	var paused := not bool(offered.was_paused)
+	work_settings.set_farm_pause(tile, flag, paused)
+	if paused:
+		var key := _berry_key(tile) if harvesting else _sow_key(tile)
 		var id: String = scheduler.owner_of(key)
 		if not id.is_empty() and _auto_assignments.get(id, {}).get("key", "") == key:
-			_cancel_automatic_sow(id, key)
-	work_settings.modified = true
+			if harvesting:
+				var worker := _colonist_by_id(id)
+				if is_instance_valid(worker) and str(worker.get("work_source")) == "auto" \
+						and str(worker.get("work_kind")) == "forage":
+					worker.call("stop")
+					_release_auto_by_id(id, key)
+			else:
+				_cancel_automatic_sow(id, key)
 	return {"ok": true, "error": ""}
 
 
@@ -2392,6 +2399,8 @@ func _berry_candidates() -> Array:
 	for visible_key in fog.state.visible_keys():
 		var tile := ExplorationScript.tile_from_key(visible_key)
 		var marked: bool = work_settings.berry_marks.has(tile)
+		if work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST):
+			continue
 		if not (marked or work_settings.farm_marks.has(tile)) or not _forage_info(tile, marked).get("mature", false):
 			continue
 		var key := _berry_key(tile)
@@ -2641,6 +2650,10 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var emergency: bool = worker.work_kind == "emergency_forage"
 	var manual: bool = str(worker.work_source) == "manual"
 	var named_emergency: bool = emergency and manual
+	if not emergency and not manual and work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST):
+		worker.call("cancel_work")
+		_release_auto(worker)
+		return
 	var interrupted_rest := emergency and bool(_auto_assignments.get(id, {}).get("resume_rest", false))
 	var rest_bed := str(_auto_assignments.get(id, {}).get("rest_bed", ""))
 	var here: Vector2i = worker.world_tile()
@@ -8271,9 +8284,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					var meal_pick := _pantry_meal_retrieval_offer(building_id, actor_id)
 					if not meal_pick.is_empty():
 						actions.append(meal_pick)
-				var iron_pick := _iron_cargo_retrieval_offer(building_id, actor_id)
-				if not iron_pick.is_empty():
-					actions.append(iron_pick)
+				for ingot: String in [ItemTypesScript.ID_IRON_INGOT, ItemTypesScript.ID_COPPER_INGOT]:
+					var ingot_pick := _ingot_cargo_retrieval_offer(building_id, actor_id, ingot)
+					if not ingot_pick.is_empty():
+						actions.append(ingot_pick)
 				if _is_builtin_wood_storage(building):
 					for batch_item: String in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK]:
 						var batch := _wood_retrieve_batch_offer(building_id, actor_id, batch_item)
@@ -8372,9 +8386,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"label": tr("Make one plank with %s") % production_worker_name})
 				var cancel_iron := _named_plank_cancel_offer(building_id, tile, "named_iron_ticket")
 				if not cancel_iron.is_empty():
-					actions.append({"id": "cancel_selected_shared_iron", "offer": cancel_iron,
-						"label": (tr("Cancel personal iron task and pause this order") if bool(cancel_iron.get("fresh_single", false))
-							else tr("Cancel this resident's iron task"))})
+					var label := tr("Cancel personal iron task and pause this order") if bool(cancel_iron.get("fresh_single", false)) \
+						else tr("Cancel this resident's iron task")
+					if str(cancel_iron.get("recipe", "")) == RecipeTypesScript.RECIPE_COPPER_INGOT:
+						label = tr("Cancel this resident's copper task")
+					actions.append({"id": "cancel_selected_shared_iron", "offer": cancel_iron, "label": label})
 				var fresh_iron := not production_order_enabled(building_id)
 				var iron := _named_iron_order(building_id, actor_id, tile, fresh_iron)
 				if not iron.is_empty() and not _named_iron_trip(iron).is_empty():
@@ -8384,6 +8400,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						worker_name = actor_id
 					actions.append({"id": "start_selected_single_iron" if fresh_iron else "selected_shared_iron", "offer": iron,
 						"label": (tr("Smelt one iron ingot with %s") if fresh_iron else tr("Assign next existing iron ingot to %s")) % worker_name})
+				if recipe == RecipeTypesScript.RECIPE_COPPER_INGOT:
+					var copper := _named_iron_order(building_id, actor_id, tile, false, RecipeTypesScript.RECIPE_COPPER_INGOT)
+					if not copper.is_empty() and not _named_iron_trip(copper).is_empty():
+						actions.append({"id": "selected_shared_copper", "offer": copper,
+							"label": tr("Assign next existing copper ingot to %s") % production_worker_name})
 				var authored_batch := _named_authored_batch_offer(building_id, actor_id, tile)
 				if not authored_batch.is_empty() and not _named_authored_batch_trip(authored_batch).is_empty():
 					var exact_output := RecipeTypesScript.output_item(str(authored_batch.recipe))
@@ -8509,10 +8530,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	# A loose item can own the pointer hit without changing the soil. Only a
 	# marked farm square inherits planting from an item hit.
 	if kind in ["tile", "item", "plant"] and _farm_pause_available(tile):
-		var paused: bool = work_settings.paused_farm_tiles.has(tile)
+		var paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW)
 		var label := tr("Resume automatic planting on this square") if paused \
 			else tr("Pause automatic planting on this square")
 		actions.append({"id": "farm_pause_tile", "label": label, "offer": {"was_paused": paused}})
+		var harvest_paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST)
+		var harvest_label := tr("Resume automatic harvest on this square") if harvest_paused \
+			else tr("Pause automatic harvest on this square")
+		actions.append({"id": "farm_pause_harvest_tile", "label": harvest_label,
+			"offer": {"was_paused": harvest_paused}})
 	var farm_item_hit: bool = kind == "item" and work_settings != null and bool(work_settings.farm_marks.has(tile))
 	if (kind == "tile" or farm_item_hit) and work_settings != null and work_settings.farm_marks.has(tile) \
 			and _plantable_farm_tile(tile):
@@ -8521,7 +8547,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			var seed_label := tr("Pick one ripe berry nearby and plant this square") if seed_trip.has("plant_key") \
 				else tr("Fetch one berry and plant this square")
 			actions.append({"id": "fetch_seed_and_sow", "offer": _farm_seed_identity(seed_trip), "label": seed_label})
-		if work_settings.sowing_paused or work_settings.paused_farm_tiles.has(tile):
+		if work_settings.sowing_paused or work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW):
 			notes.append(tr("Automatic planting is paused; manual planting still works"))
 		if seed_trip.is_empty() and selected_colonist_ids() == [actor_id] and colony != null and bool(colony.call("is_alive", actor_id)):
 			var seed: Dictionary = colony.call("cargo_of", actor_id)
@@ -8843,6 +8869,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_start_selected_single_iron"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "selected_shared_iron":
 			_context_target["offered_selected_shared_iron"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "selected_shared_copper":
+			_context_target["offered_selected_shared_copper"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "start_selected_single_plank":
 			_context_target["offered_start_selected_single_plank"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "selected_shared_plank":
@@ -8887,8 +8915,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_unmark_existing_berry_farm"] = true
 		elif str(action.get("id", "")) == "mark_existing_berry_farm":
 			_context_target["offered_mark_existing_berry_farm"] = true
-		elif str(action.get("id", "")) == "farm_pause_tile":
-			_context_target["offered_farm_pause_tile"] = action.get("offer", {})
+		elif str(action.get("id", "")) in ["farm_pause_tile", "farm_pause_harvest_tile"]:
+			_context_target["offered_" + str(action.get("id", ""))] = action.get("offer", {})
 		elif str(action.get("id", "")) == "remove_empty_farm_square":
 			_context_target["offered_remove_empty_farm_square"] = true
 		elif str(action.get("id", "")) == "cancel_priority_wood_haul":
@@ -8962,8 +8990,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_retrieve_pantry_meal"] = action.duplicate()
 		elif str(action.get("id", "")) == "selected_authored_batch":
 			_context_target["offered_selected_authored_batch"] = action.get("offer", {}).duplicate()
-		elif str(action.get("id", "")) == "retrieve_iron_cargo":
-			_context_target["offered_retrieve_iron_cargo"] = action.duplicate()
+		elif str(action.get("id", "")) in ["retrieve_iron_cargo", "retrieve_copper_cargo"]:
+			_context_target["offered_" + str(action.id)] = action.duplicate()
 		elif str(action.get("id", "")) == "retrieve_plank":
 			_context_target["offered_retrieve_plank_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")).begins_with("wood_intake_"):
@@ -9208,8 +9236,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_chop()
 	if action_id == "cancel_personal_berry_harvest":
 		return _execute_cancel_personal_berry_harvest()
-	if action_id == "farm_pause_tile":
-		return _execute_farm_pause_tile()
+	if action_id in ["farm_pause_tile", "farm_pause_harvest_tile"]:
+		return _execute_farm_pause_tile(action_id == "farm_pause_harvest_tile")
 	if action_id == "remove_empty_farm_square":
 		return _execute_remove_empty_farm_square()
 	if action_id == "mark_nearby_ripe_berries":
@@ -9240,6 +9268,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_named_iron(true)
 	if action_id == "selected_shared_iron":
 		return _execute_named_iron()
+	if action_id == "selected_shared_copper":
+		return _execute_named_iron(false, RecipeTypesScript.RECIPE_COPPER_INGOT)
 	if action_id == "start_selected_single_plank":
 		return _execute_named_plank(true)
 	if action_id == "selected_shared_plank":
@@ -9349,13 +9379,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return result
 	if action_id.begins_with("retrieve_authored:"):
 		return _execute_authored_retrieval(action_id)
-	if action_id == "retrieve_iron_cargo":
-		var offered: Dictionary = _context_target.get("offered_retrieve_iron_cargo", {})
+	if action_id in ["retrieve_iron_cargo", "retrieve_copper_cargo"]:
+		var offered: Dictionary = _context_target.get("offered_" + action_id, {})
 		_context_target = {}
-		var live := _iron_cargo_retrieval_offer(str(offered.get("building_id", "")), str(offered.get("actor", "")))
+		var ingot := ItemTypesScript.ID_COPPER_INGOT if action_id == "retrieve_copper_cargo" else ItemTypesScript.ID_IRON_INGOT
+		var live := _ingot_cargo_retrieval_offer(str(offered.get("building_id", "")), str(offered.get("actor", "")), ingot)
 		if offered.is_empty() or live != offered:
 			return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
-		return command_retrieve_from_storage(str(live.building_id), int(live.count), ItemTypesScript.ID_IRON_INGOT, true)
+		return command_retrieve_from_storage(str(live.building_id), int(live.count), ingot, true)
 	if action_id == "retrieve_plank":
 		return _execute_wood_plank_retrieval()
 	if action_id == "retrieve_pantry_meal":
@@ -12499,7 +12530,7 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 	var id: String = str(actor.get("stable_id"))
 	var automatic: bool = str(actor.get("work_source")) == "auto"
-	if automatic and (work_settings.sowing_paused or work_settings.paused_farm_tiles.has(tile)):
+	if automatic and (work_settings.sowing_paused or work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW)):
 		var claim: String = _auto_key_of(actor)
 		actor.call("stop")
 		if claim.begins_with("sow:"):
@@ -13468,27 +13499,31 @@ func _first_retrievable_item(building_id: String) -> String:
 ## storage building, takes one accepted unit into its existing cargo ledger,
 ## then walks to a legal ground tile and drops it. No stock is moved by this
 ## command itself: only the two work-cycle commits below change ownership.
-func _iron_cargo_retrieval_offer(building_id: String, actor_id: String) -> Dictionary:
+func _ingot_cargo_source(record: Dictionary, building_id: String) -> bool:
+	return str(record.get("type", "")) in [BuildingTypesScript.TYPE_MINERAL_DEPOT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE] \
+		and is_building_complete(building_id) and _building_visible(record)
+
+
+func _ingot_cargo_retrieval_offer(building_id: String, actor_id: String, ingot: String) -> Dictionary:
 	if colony == null or actor_id.is_empty() or selected_colonist_ids() != [actor_id] \
+			or ingot not in [ItemTypesScript.ID_IRON_INGOT, ItemTypesScript.ID_COPPER_INGOT] \
 			or not bool(colony.call("is_alive", actor_id)) \
 			or not (colony.call("cargo_of", actor_id) as Dictionary).is_empty():
 		return {}
 	var record: Dictionary = colony.call("get_building", building_id)
-	if str(record.get("type", "")) not in [BuildingTypesScript.TYPE_MINERAL_DEPOT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE] \
-			or not is_building_complete(building_id) or not _building_visible(record):
+	if not _ingot_cargo_source(record, building_id):
 		return {}
-	var ingot := ItemTypesScript.ID_IRON_INGOT
 	var capacity: Dictionary = colony.call("can_accept_cargo", actor_id, ingot, 2)
-	var stock: Dictionary = colony.call("can_remove_storage", building_id, ingot, int(capacity.get("accepted", 0)))
-	var count := int(stock.get("available", 0))
-	if count <= 0 or not bool(stock.get("ok", false)):
+	var count := mini(int(capacity.get("accepted", 0)), _free_stock(building_id, ingot, actor_id))
+	if count <= 0:
 		return {}
-	return {"id": "retrieve_iron_cargo", "label": tr("Take %d × %s into inventory") % [count, PlayerTextScript.item_name(ingot)],
+	return {"id": "retrieve_copper_cargo" if ingot == ItemTypesScript.ID_COPPER_INGOT else "retrieve_iron_cargo",
+		"label": tr("Take %d × %s into inventory") % [count, PlayerTextScript.item_name(ingot)],
 		"building_id": building_id, "actor": actor_id, "count": count}
 
 
 func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UNITS,
-		exact_item: String = "", retain_iron: bool = false) -> Dictionary:
+		exact_item: String = "", retain_ingot: bool = false) -> Dictionary:
 	if _selected == null:
 		return {"ok": false, "error": "no colonist selected"}
 	if colony == null:
@@ -13506,6 +13541,10 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 	if not (colony.call("cargo_of", colonist_id) as Dictionary).is_empty():
 		return {"ok": false, "error": "colonist is already carrying items"}
 	var item := _first_retrievable_item(building_id) if exact_item.is_empty() else exact_item
+	if retain_ingot:
+		var live := _ingot_cargo_retrieval_offer(building_id, colonist_id, item)
+		if live.is_empty() or int(live.count) != count:
+			return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
 	if item.is_empty():
 		return {"ok": false, "error": "storage has no accepted items"}
 	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, mini(count, ItemTypesScript.CARRY_CAPACITY))
@@ -13526,7 +13565,7 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 	var goal: Vector2i = plan.get("goal", interact)
 	var drop_tile: Vector2i = _retrieve_drop_tile(goal, interact)
 	_retrieve_orders[colonist_id] = {"tile": drop_tile, "count": int(gate.get("available", RETRIEVE_UNITS)),
-		"retain_iron": retain_iron}
+		"retain_ingot": retain_ingot}
 	if not bool(colonist.call("command_work_path", plan.get("path", []),
 			ExplorationScript.tile_center_world(goal), goal, "retrieve",
 			interact, building_id, item, MOVE_PATH_BUDGET, "manual")):
@@ -13757,9 +13796,13 @@ func _execute_named_authored_batch() -> Dictionary:
 	return {"ok": false, "error": error}
 
 
-## Specify one worker for an already-running finite iron batch, without
-## changing the bill, consuming ore in the menu or displacing a live worker.
-func _named_iron_order(workshop: String, id: String, tile: Vector2i, fresh := false) -> Dictionary:
+## Specify one worker for an existing finite smelter order. Only iron can
+## create a fresh named order; copper must already be the furnace's chosen bill.
+func _named_iron_order(workshop: String, id: String, tile: Vector2i, fresh := false,
+		recipe: String = RecipeTypesScript.RECIPE_IRON_INGOT) -> Dictionary:
+	if recipe not in [RecipeTypesScript.RECIPE_IRON_INGOT, RecipeTypesScript.RECIPE_COPPER_INGOT] \
+			or (fresh and recipe != RecipeTypesScript.RECIPE_IRON_INGOT):
+		return {}
 	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed \
 			or colony == null or scheduler == null or work_settings == null \
 			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
@@ -13767,7 +13810,7 @@ func _named_iron_order(workshop: String, id: String, tile: Vector2i, fresh := fa
 	var record := building_at(tile)
 	if str(record.get("id", "")) != workshop or str(record.get("type", "")) != BuildingTypesScript.TYPE_IRON_SMELTER \
 			or not _building_visible(record) or not is_building_complete(workshop) \
-			or str(colony.call("production_recipe_of", workshop)) != RecipeTypesScript.RECIPE_IRON_INGOT \
+			or str(colony.call("production_recipe_of", workshop)) != recipe \
 			or not str(scheduler.call("owner_of", "produce:" + workshop)).is_empty():
 		return {}
 	var remaining := int(colony.call("production_remaining", workshop))
@@ -13785,9 +13828,9 @@ func _named_iron_order(workshop: String, id: String, tile: Vector2i, fresh := fa
 			or work_priority_of(id, WorkSettings.JOB_PRODUCTION) <= 0:
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", id)
-	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != ItemTypesScript.ID_IRON_ORE:
+	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != RecipeTypesScript.input_item(recipe):
 		return {}
-	return {"actor_id": id, "workshop": workshop, "remaining": remaining,
+	return {"actor_id": id, "workshop": workshop, "remaining": remaining, "recipe": recipe,
 		"progress": float(colony.call("production_progress", workshop)),
 		"cargo_id": str(cargo.get("cargo_id", "")), "carried": int(cargo.get("count", 0))}
 
@@ -13796,7 +13839,10 @@ func _named_iron_trip(order: Dictionary) -> Dictionary:
 	var trip := _named_production_trip(order, true)
 	if trip.is_empty():
 		return {}
-	var needed := RecipeTypesScript.input_count(RecipeTypesScript.RECIPE_IRON_INGOT)
+	var recipe := str(order.recipe)
+	if str(trip.get("item", "")) != RecipeTypesScript.input_item(recipe):
+		return {}
+	var needed := RecipeTypesScript.input_count(recipe)
 	if str(trip.get("work_kind", "")) == "produce_fetch":
 		var source := str(trip.get("storage", ""))
 		# A fragment would release the shared job for another worker after
@@ -13807,14 +13853,16 @@ func _named_iron_trip(order: Dictionary) -> Dictionary:
 	return trip
 
 
-func _execute_named_iron(fresh := false) -> Dictionary:
+func _execute_named_iron(fresh := false, recipe: String = RecipeTypesScript.RECIPE_IRON_INGOT) -> Dictionary:
 	var snapshot := _context_target
 	_context_target = {}
-	var slot := "offered_start_selected_single_iron" if fresh else "offered_selected_shared_iron"
+	var copper := recipe == RecipeTypesScript.RECIPE_COPPER_INGOT
+	var slot := "offered_selected_shared_copper" if copper else (
+		"offered_start_selected_single_iron" if fresh else "offered_selected_shared_iron")
 	var offer: Dictionary = snapshot.get(slot, {})
 	if not offer.is_empty():
 		var id := str(offer.actor_id)
-		var live := _named_iron_order(str(offer.workshop), id, snapshot.get("tile", Vector2i.ZERO), fresh)
+		var live := _named_iron_order(str(offer.workshop), id, snapshot.get("tile", Vector2i.ZERO), fresh, recipe)
 		if live == offer:
 			var trip := _named_iron_trip(live)
 			var actor := _colonist_by_id(id)
@@ -13833,7 +13881,8 @@ func _execute_named_iron(fresh := false) -> Dictionary:
 				_auto_assignments[id]["named_iron_ticket"] = _named_plank_ticket
 				_auto_assignments[id]["named_iron"] = fixed
 				return {"ok": true}
-	return {"ok": false, "error": tr("Iron ingot order or available ore changed. Open the menu again.")}
+	return {"ok": false, "error": tr("Copper ingot order or available ore changed. Open the menu again.") if copper
+		else tr("Iron ingot order or available ore changed. Open the menu again.")}
 
 
 func _named_iron_input_valid(fixed: Dictionary, id: String, workshop: String) -> bool:
@@ -13841,12 +13890,13 @@ func _named_iron_input_valid(fixed: Dictionary, id: String, workshop: String) ->
 			or scheduler == null or str(scheduler.call("owner_of", "produce:" + workshop)) != id \
 			or not production_order_enabled(workshop) \
 			or int(colony.call("production_remaining", workshop)) != int(fixed.get("remaining", -1)) \
-			or str(colony.call("production_recipe_of", workshop)) != RecipeTypesScript.RECIPE_IRON_INGOT \
+			or str(colony.call("production_recipe_of", workshop)) != str(fixed.get("recipe", "")) \
 			or not _building_visible(colony.call("get_building", workshop)):
 		return false
 	var cargo: Dictionary = colony.call("cargo_of", id)
 	return str(cargo.get("cargo_id", "")) == str(fixed.get("cargo_id", "")) \
-		and int(cargo.get("count", 0)) == int(fixed.get("carried", -1))
+		and int(cargo.get("count", 0)) == int(fixed.get("carried", -1)) \
+		and (cargo.is_empty() or str(cargo.get("item_type_id", "")) == RecipeTypesScript.input_item(str(fixed.recipe)))
 
 
 func _execute_named_plank(fresh := false) -> Dictionary:
@@ -13903,9 +13953,10 @@ func _named_plank_cancel_offer(workshop: String, tile: Vector2i,
 		return {}
 	var offer := {"actor": id, "workshop": workshop, "ticket": ticket}
 	var fixed: Dictionary = trip.get("named_iron", {})
-	if ticket_key == "named_iron_ticket" and bool(fixed.get("fresh_single", false)) \
-			and int(colony.call("production_remaining", workshop)) == 1:
-		offer["fresh_single"] = true
+	if ticket_key == "named_iron_ticket":
+		offer["recipe"] = str(fixed.get("recipe", ""))
+		if bool(fixed.get("fresh_single", false)) and int(colony.call("production_remaining", workshop)) == 1:
+			offer["fresh_single"] = true
 	return offer
 
 
@@ -13916,6 +13967,8 @@ func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
 	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
 	_context_target = {}
 	if offer.is_empty() or _named_plank_cancel_offer(offer.workshop, tile, ticket_key) != offer:
+		if str(offer.get("recipe", "")) == RecipeTypesScript.RECIPE_COPPER_INGOT:
+			return {"ok": false, "error": tr("Copper ingot order or available ore changed. Open the menu again.")}
 		return {"ok": false, "error": tr("Iron ingot order or available ore changed. Open the menu again.") if iron
 			else tr("Plank order changed. Open the menu again.")}
 	if iron and bool(offer.get("fresh_single", false)):
@@ -14459,11 +14512,16 @@ func _apply_retrieve_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	var order: Dictionary = _retrieve_orders.get(colonist_id, {})
 	var requested := clampi(int(order.get("count", RETRIEVE_UNITS)), RETRIEVE_UNITS, ItemTypesScript.CARRY_CAPACITY)
-	if bool(order.get("retain_iron", false)):
-		if item != ItemTypesScript.ID_IRON_INGOT or requested > 2 or not _building_visible(record):
+	if bool(order.get("retain_ingot", false)):
+		# A changed or reserved stack is not available merely because it is
+		# physically in the depot. Keep the selected count and exact metal.
+		if item not in [ItemTypesScript.ID_IRON_INGOT, ItemTypesScript.ID_COPPER_INGOT] \
+				or requested > 2 or not _ingot_cargo_source(record, building_id) \
+				or _free_stock(building_id, item, colonist_id) < requested:
 			_fail_work_target(colonist, tr("Storage contents changed. Open the menu again."), false)
 			return
-		if _take_stock(colonist, building_id, item, requested, "retrieve_iron", true):
+		var purpose := "retrieve_copper" if item == ItemTypesScript.ID_COPPER_INGOT else "retrieve_iron"
+		if _take_stock(colonist, building_id, item, requested, purpose, true):
 			colonist.call("cancel_work")
 			_release_manual(colonist_id)
 			_retrieve_orders.erase(colonist_id)
