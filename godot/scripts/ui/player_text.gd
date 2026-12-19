@@ -208,7 +208,10 @@ static func job_label(row: Dictionary) -> String:
 			# The live work report combines the movement and work states.
 			if bool(row.get("dining", false)):
 				return _t("Going to eat at table") if en_route else _t("Eating at table")
-			var meal := str(row.get("food_item", "")) == "food.meal"
+			var food := str(row.get("food_item", ""))
+			if food not in ["", Items.ID_FOOD_MEAL, Items.ID_FOOD_BERRY]:
+				return _t("Going to eat %s" if en_route else "Eating %s") % item_name(food)
+			var meal := food == Items.ID_FOOD_MEAL
 			if en_route:
 				return _t("Going to get a meal") if meal else _t("Going to get berries")
 			return _t("Eating meal") if meal else _t("Eating berries")
