@@ -935,3 +935,8 @@ Iron-banded Door,Iron-banded Door,铁箍门,鐵箍門,Porte cerclée de fer
 Copper Sawbench,Copper Sawbench,铜制动力锯台,銅製動力鋸台,Banc de sciage en cuivre
 Workshop needs power,Workshop needs power,工坊需要供电,工坊需要供電,L’atelier a besoin de courant
 Copper Work Lamp,Copper Work Lamp,铜线工作灯,銅線工作燈,Lampe de travail en cuivre
+Shelter inside this doorway,Shelter inside this doorway,进门后留在屋里避险,進門後留在屋裡避險,S’abriter de ce côté de la porte
+End indoor shelter order,End indoor shelter order,解除室内避险,解除室內避險,Mettre fin à la mise à l’abri
+Shelter or resident changed. Open the menu again.,Shelter or resident changed. Open the menu again.,房间或居民状态已变。请重新打开菜单。,房間或居民狀態已變。請重新開啟選單。,L’abri ou le résident a changé. Rouvrez le menu.
+Indoor shelter order ended,Indoor shelter order ended,已解除室内避险,已解除室內避險,Mise à l’abri terminée
+Resident will shelter indoors instead of taking automatic work,Resident will shelter indoors instead of taking automatic work,居民将留在屋内避险并暂停自动工作,居民將留在屋內避險並暫停自動工作,Le résident restera à l’abri sans prendre de travail automatique
