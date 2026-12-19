@@ -10,7 +10,6 @@ const BED := "wood_bed"
 const TIMBER := "wood.log"
 const BUILD_LIMIT_MS := 125000
 const REST_WAIT_NORMAL_MS := 15000
-const REST_WAIT_DIAGNOSTIC_MS := 130000
 
 static func frames(driver: SceneTree, count: int) -> void:
 	for _i in count:
@@ -148,20 +147,33 @@ static func after_meal(driver: SceneTree, world: Node, handoff: Dictionary) -> D
 	result["resident"] = resident
 	result["bed_energy"] = physical_energy(colony, resident)
 	result["bed_time"] = float(world.call("simulation_time"))
-	var diagnostic := bool(handoff.get("diagnostic_wait", false))
-	var previous_scale := float(world.get("simulation_scale"))
-	var changed_scale := diagnostic and physical_energy(colony, resident) >= Rest.REST_END_THRESHOLD
-	if changed_scale:
-		world.set("simulation_scale", 36.0)
-		result["diagnostic_wait_used"] = true
-	cutoff = Time.get_ticks_msec() + (REST_WAIT_DIAGNOSTIC_MS if diagnostic else REST_WAIT_NORMAL_MS)
-	while Time.get_ticks_msec() < cutoff and (physical_energy(colony, resident) >= Rest.REST_END_THRESHOLD \
-			or bool(colony.call("should_seek_food", resident))):
+	cutoff = Time.get_ticks_msec() + REST_WAIT_NORMAL_MS
+	while Time.get_ticks_msec() < cutoff and physical_energy(colony, resident) >= Rest.REST_END_THRESHOLD:
 		await driver.process_frame
-	if changed_scale:
-		world.set("simulation_scale", previous_scale)
-	if physical_energy(colony, resident) >= Rest.REST_END_THRESHOLD or bool(colony.call("should_seek_food", resident)):
+	if physical_energy(colony, resident) >= Rest.REST_END_THRESHOLD:
+		if not await select_actor(driver, world, actor, resident):
+			return fail(result, 17)
+		var point := await aim(driver, world, World.tile_center_world(tile))
+		var hit: Dictionary = world.call("world_hit_at_screen", point)
+		if hit.get("kind") != "building" or hit.get("id") != bed:
+			return fail(result, 37)
+		await click(driver, point, MOUSE_BUTTON_RIGHT)
+		var rows: Array = hud.call("context_menu_actions")
+		if not bool(hud.call("context_menu_open")) or rows.any(
+				func(row: Dictionary) -> bool: return row.get("id") == "rest_at_bed"):
+			return fail(result, 38)
+		await keys(driver, KEY_ESCAPE)
+		var energy := physical_energy(colony, resident)
+		var speed := float(world.call("player_simulation_speed"))
+		if energy < Rest.REST_END_THRESHOLD or speed <= 0.0 or not is_equal_approx(float(world.get("simulation_scale")), 1.0):
+			return fail(result, 37)
+		result["bed_energy"] = energy
+		result["bed_time"] = float(world.call("simulation_time"))
+		var remaining := maxf(0.0, energy - Rest.REST_END_THRESHOLD) / Rest.DRAIN_PER_SIMULATED_SECOND / speed
+		print("UF_FIRST_DAY_REST_BLOCK energy_x100=", roundi(energy * 100.0), " minimum_wall_seconds=", ceili(remaining))
 		return fail(result, 16)
+	if bool(colony.call("should_seek_food", resident)):
+		return fail(result, 39)
 	if not await select_actor(driver, world, actor, resident):
 		return fail(result, 17)
 	if not await action(driver, world, hud, tile, "building", bed, "rest_at_bed"):
