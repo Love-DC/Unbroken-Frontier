@@ -846,3 +846,7 @@ Animal hunger: %d/100,Animal hunger: %d/100,动物饥饿：%d/100,動物飢餓�
 Animal hunger: %d/100 (severe),Animal hunger: %d/100 (severe),动物饥饿：%d/100（严重）,動物飢餓：%d/100（嚴重）,Faim de l’animal : %d/100 (sévère)
 Breeding cycle active,Breeding cycle active,正在繁殖,正在繁殖,Cycle de reproduction en cours
 Open production work for %s,Open production work for %s,打开%s的生产分工,開啟%s的生產分工,Ouvrir les tâches de production de %s
+No research assigned to this bench,No research assigned to this bench,这张研究台没有分配研究,這張研究台未分配研究,Aucune recherche affectée à cette table
+Assigned here: %s — %s (%d%%),Assigned here: %s — %s (%d%%),已安排%s在此研究%s（%d%%）,已安排%s在此研究%s（%d%%）,%s est affecté ici : %s (%d%%)
+Researching here: %s — %s (%d%%),Researching here: %s — %s (%d%%),%s正在此研究%s（%d%%）,%s正在此研究%s（%d%%）,%s recherche ici : %s (%d%%)
+Heading here to research: %s — %s (%d%%),Heading here to research: %s — %s (%d%%),%s正前来研究%s（%d%%）,%s正前來研究%s（%d%%）,%s se dirige ici pour étudier %s (%d%%)
