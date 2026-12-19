@@ -54,6 +54,7 @@ const TYPE_LABELS: Dictionary = {
 	"reinforced_wall": "Reinforced Wall",
 	"wood_floor": "Wood Floor",
 	"wood_roof": "Wood Roof",
+	"thatch_roof": "Thatch Roof",
 	"wood_door": "Wood Door",
 	"reinforced_door": "Iron-banded Door",
 	"research_bench": "Research Bench",

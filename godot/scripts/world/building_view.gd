@@ -257,7 +257,7 @@ func _index_change(id: String, origin: Vector2i, record: Dictionary, rebuilding 
 	var door := BuildingTypesScript.is_door(type_id)
 	var joins := complete and (type_id == BuildingTypesScript.TYPE_WOOD_WALL or door)
 	# A floor or roof on the same cell must never replace an existing wall join.
-	if type_id in ["wood_floor", "wood_roof"] or (record.is_empty() and _timber.has(origin) and not _colony.building_at_tile(origin).is_empty()):
+	if type_id == "wood_floor" or BuildingTypesScript.is_roof(type_id) or (record.is_empty() and _timber.has(origin) and not _colony.building_at_tile(origin).is_empty()):
 		if not _stream or _window.has_point(key):
 			_update(id, origin, record)
 		return
@@ -314,12 +314,12 @@ func _update(id: String, origin: Vector2i, record: Dictionary) -> void:
 		if type_id == "wood_floor" and batch.underlay == null:
 			batch.underlay = Node2D.new()
 			batch.underlay.show_behind_parent = true
-			batch.underlay.draw.connect(_paint_layer.bind(batch, batch.underlay, type_id))
+			batch.underlay.draw.connect(_paint_layer.bind(batch, batch.underlay, false))
 			add_child(batch.underlay)
 			move_child(batch.underlay, 0)
-		if type_id == "wood_roof" and batch.overlay == null:
+		if BuildingTypesScript.is_roof(type_id) and batch.overlay == null:
 			batch.overlay = Node2D.new()
-			batch.overlay.draw.connect(_paint_layer.bind(batch, batch.overlay, type_id))
+			batch.overlay.draw.connect(_paint_layer.bind(batch, batch.overlay, true))
 			add_child(batch.overlay)
 		if complete and batch.markers == null and BuildingTypesScript.has_interaction_marker(type_id):
 			batch.markers = Node2D.new()
@@ -407,7 +407,7 @@ func _paint_batch(batch: Batch) -> void:
 	batch.blueprints = 0
 	batch.sprites = 0
 	for frame in batch.records.values():
-		if frame.type in ["wood_floor", "wood_roof"]:
+		if frame.type == "wood_floor" or BuildingTypesScript.is_roof(str(frame.type)):
 			batch.origins.append(frame.origin)
 			batch.paths.append(texture_path_for(frame.type))
 			batch.sprites += 1
@@ -417,14 +417,16 @@ func _paint_batch(batch: Batch) -> void:
 			_draw_building(batch, frame.type, frame.origin, not frame.complete)
 
 
-func _paint_layer(batch: Batch, canvas: Node2D, type_id: String) -> void:
+func _paint_layer(batch: Batch, canvas: Node2D, roof: bool) -> void:
 	for frame in batch.records.values():
-		if frame.type != type_id:
+		var type_id: String = str(frame.type)
+		if (roof and not BuildingTypesScript.is_roof(type_id)) or (not roof and type_id != "wood_floor"):
 			continue
 		var rect := building_rect(type_id, frame.origin)
-		# Roof coverage stays translucent so furniture and workers remain legible.
-		var roof := type_id == "wood_roof"
+		# Reuse the translucent footprint but distinguish the material.
 		var tint := Color(0.65, 0.83, 1.0, 0.20) if roof else Color(0.85, 0.81, 0.77)
+		if type_id == BuildingTypesScript.TYPE_THATCH_ROOF:
+			tint = Color(0.84, 0.71, 0.37, 0.32)
 		canvas.draw_texture_rect(texture_for(type_id), rect, false, tint if frame.complete else BLUEPRINT_TINT)
 		if roof:
 			canvas.draw_rect(rect.grow(-1.0), Color("99d2eb72"), false, 0.65)

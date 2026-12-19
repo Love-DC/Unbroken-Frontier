@@ -493,6 +493,7 @@ Last drill output was blocked. Clear a tile beside the drill.,Last drill output 
 "Floor: %d/%d; no door. Build one.","Floor: %d/%d; no door. Build one.","地板：%d/%d；没有门，房外进不来，请建门。","地板：%d/%d；沒有門，房外進不來，請建門。","Sol : %d/%d ; pas de porte. Posez-en une."
 "Open space or room too large","Open space or room too large","露天空地或房间过大","露天空地或房間過大","Espace ouvert ou pièce trop grande"
 "Wood Roof","Wood Roof","木屋顶","木屋頂","Toit en bois"
+"Thatch Roof","Thatch Roof","茅草屋顶","茅草屋頂","Toit de chaume"
 "Tile already has a roof","Tile already has a roof","此格已有屋顶","此格已有屋頂","Cette case a déjà un toit"
 "Build a closed room before roofing","Build a closed room before roofing","请先完成房间围合","請先完成房間圍合","Fermez la pièce avant de poser le toit"
 "Roofed: %d/%d","Roofed: %d/%d","屋顶：%d/%d","屋頂：%d/%d","Toiture : %d/%d"

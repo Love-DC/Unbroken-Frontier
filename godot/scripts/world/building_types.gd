@@ -26,6 +26,7 @@ const DEFAULT_STRUCTURE_HP: int = 80
 const WOOD_WALL_HP: int = 120
 const TYPE_WOOD_FLOOR: String = "wood_floor"
 const TYPE_WOOD_ROOF: String = "wood_roof"
+const TYPE_THATCH_ROOF: String = "thatch_roof"
 const TYPE_WOOD_DOOR: String = "wood_door"
 const TYPE_REINFORCED_DOOR: String = "reinforced_door"
 ## MVP-05-A: the first real storage container. It uses the existing building
@@ -130,6 +131,18 @@ const _BASE: Dictionary = {
 		"materials": {"wood.log": 1},
 		"build_seconds": 3.0,
 		"interaction_marker": false,
+	},
+	"thatch_roof": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-roof",
+		"category": "structure",
+		"blocks_movement": false,
+		"materials": {"plant.material": 4},
+		"build_seconds": 3.0,
+		"interaction_marker": false,
+		"visual_template": TYPE_WOOD_ROOF,
 	},
 	"wood_floor": {
 		"footprint": [1, 1],
@@ -421,6 +434,10 @@ static var _DEFINITIONS: Dictionary = _BASE:
 
 static func workshop_name(type_id: String) -> String:
 	return str(_DEFINITIONS.get(type_id, {}).get("name", ""))
+
+
+static func is_roof(type_id: String) -> bool:
+	return type_id == TYPE_WOOD_ROOF or type_id == TYPE_THATCH_ROOF
 
 
 static func visual_template(type_id: String) -> String:
