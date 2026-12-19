@@ -211,7 +211,7 @@ func _next_spread_boundary() -> float:
 ## Chunks inside the view are replayed in lockstep; chunks outside it are
 ## answered from their generated baseline grown to `at_time`, which is still
 ## independent of load order and never reads a future live chunk.
-func cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
+func cell_at(world_tile: Vector2i, at_time: float, fauna_scan_journal: Variant = null) -> Dictionary:
 	if not is_finite(at_time) or at_time < 0.0:
 		return _empty_cell()
 	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
@@ -234,10 +234,39 @@ func cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 	if at_time > _clock + PlantEcologyScript.SPREAD_INTERVAL + 0.0001:
 		return _empty_cell()
 	var include_equal: bool = not _advancing
-	_apply_events_up_to(key, data, at_time, include_equal)
+	if fauna_scan_journal == null or not include_equal:
+		_apply_events_up_to(key, data, at_time, include_equal)
+	else:
+		_apply_fauna_scan_events(key, data, at_time, fauna_scan_journal as Dictionary)
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	return _cell_of_at_time(data, idx, at_time)
+
+
+## The streamer supplies a fresh dictionary only for one synchronous food scan.
+## That call only reads the history view; ecological replay applies but does
+## not append journal events. The actual grazing write happens after the scan.
+## Archived events and unfamiliar sources always retain the normal path.
+func _apply_fauna_scan_events(key: String, data: Object, at_time: float, scan: Dictionary) -> void:
+	var view_id := get_instance_id()
+	if int(scan.get("view", 0)) != view_id or float(scan.get("time", -1.0)) != at_time:
+		scan.clear()
+		scan["view"] = view_id
+		scan["time"] = at_time
+		scan["drained"] = {}
+	var drained: Dictionary = scan["drained"]
+	var known: int = int(drained.get(key, -1))
+	if known == 1:
+		return
+	_apply_events_up_to(key, data, at_time, true)
+	if known != -1:
+		return
+	var pending: Array = _events_by_chunk.get(key, [])
+	var source: Object = _archive_source_by_chunk.get(key, null) as Object
+	var zero_archive: bool = source == null
+	if source != null and source.get_script() == ArchiveSourceScript:
+		zero_archive = int(source.call("event_count", str(data.get("_plant_history_archive_key")))) == 0
+	drained[key] = int(zero_archive and int(_event_cursor_by_chunk.get(key, 0)) >= pending.size())
 
 
 ## Snapshot of one replayed chunk, used by determinism tests that compare more
