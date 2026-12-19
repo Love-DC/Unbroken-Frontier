@@ -817,4 +817,6 @@ Plank reserve waits for the workshop area to load,Plank reserve waits for the wo
 Four planks already available,Four planks already available,已有四块可用木板,已有四塊可用木板,Quatre planches déjà disponibles
 Stop maintaining plank reserve,Stop maintaining plank reserve,停止维持木板储备,停止維持木板儲備,Arrêter la réserve de planches
 Resume plank reserve,Resume plank reserve,恢复维持木板储备,恢復維持木板儲備,Reprendre la réserve de planches
+Drop %d × %s at their feet,Drop %d × %s at their feet,在脚下放下 %d × %s,在腳下放下 %d × %s,Déposer %d × %s à ses pieds
+Carried stack changed. Open the menu again.,Carried stack changed. Open the menu again.,携带物品已变化，请重新打开菜单。,攜帶物品已變化，請重新開啟選單。,La pile portée a changé. Rouvrez le menu.
 Pick up 1 × %s,Pick up 1 × %s,拾取 1 份%s,拾取 1 份%s,Ramasser 1 × %s
