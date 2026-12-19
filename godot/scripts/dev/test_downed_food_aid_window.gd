@@ -136,25 +136,87 @@ func build_fixture(origin: Vector2i, colony: Object, offsets: Array, type_id: St
 const MEAL := "food.meal"
 
 
+## Pantry "retrieve" deliberately deposits its real meal on the ground.
+## Leave that cell through ordinary mouse movement so the resident's sprite
+## cannot mask the dropped item, then use the existing physical pickup.
 func retrieve_once(helper: Node2D, id: String, colony: Object, pantry: Dictionary, before: int) -> bool:
 	if not await choose_actor(helper, id):
 		return false
 	var rows := await open_site(pantry.tile)
-	var row := row_index(rows, "retrieve_pantry_meal")
+	var row := row_index(rows, "retrieve")
+	if row < 0 or str(rows[row].get("retrieve_item", "")) != MEAL:
+		return false
+	await click_row(row)
+	var orders: Dictionary = game.get("_retrieve_orders")
+	var order: Dictionary = orders.get(id, {})
+	if order.is_empty() or str(helper.get("work_kind")) != "retrieve":
+		return false
+	var dropped_at: Vector2i = order.tile
+	game.call("set_simulation_paused", false)
+	for frame in 1000:
+		if str(helper.get("work_kind")) == "retrieve_drop":
+			dropped_at = helper.get("work_tile")
+		if not bool(helper.get("has_work_target")):
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if bool(helper.get("has_work_target")) or int(colony.call("storage_total", pantry.site, MEAL)) != before - 1 \
+			or int(game.call("ground_item_count", dropped_at, MEAL)) != 1:
+		return false
+	if helper.call("world_tile") == dropped_at:
+		if not await move_one_clear_cell(helper, dropped_at):
+			return false
+	rows = await open_site(dropped_at)
+	var hit: Dictionary = game.call("context_target")
+	if hit.get("kind") != "item" or hit.get("tile") != dropped_at:
+		return false
+	row = row_index(rows, "pickup_cooked_meal")
+	if row < 0 and (hit.get("item_types", []) as Array) == [MEAL]:
+		row = row_index(rows, "pickup")
 	if row < 0:
 		return false
 	await click_row(row)
 	game.call("set_simulation_paused", false)
-	for frame in 800:
-		var held: Dictionary = colony.call("cargo_of", id)
-		if str(held.get("item_type_id", "")) == MEAL and int(held.get("count", 0)) == 1:
+	for frame in 1000:
+		if not bool(helper.get("has_work_target")):
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
 	var cargo: Dictionary = colony.call("cargo_of", id)
 	return str(cargo.get("item_type_id", "")) == MEAL and int(cargo.get("count", 0)) == 1 \
+		and not bool(helper.get("has_work_target")) and not bool(helper.get("has_move_target")) \
+		and int(game.call("ground_item_count", dropped_at, MEAL)) == 0 \
 		and int(colony.call("storage_total", pantry.site, MEAL)) == before - 1
 
+
+func move_one_clear_cell(helper: Node2D, here: Vector2i) -> bool:
+	for offset in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.UP, Vector2i.LEFT]:
+		var tile := here + Vector2i(offset)
+		if game.call("tile_state", tile) != World.VISIBLE or not bool(game.call("is_tile_walkable", tile)):
+			continue
+		game.call("debug_move_camera", World.tile_center_world(tile))
+		await frames(8)
+		var p := point(tile)
+		var hit: Dictionary = game.call("world_hit_at_screen", p)
+		if hit.get("kind") not in ["tile", "plant"] or hit.get("tile") != tile:
+			continue
+		await mouse(p, MOUSE_BUTTON_RIGHT)
+		if bool(hud.call("context_menu_open")):
+			var actions: Array = hud.call("context_menu_actions")
+			var row := row_index(actions, "move_to_tile")
+			if row < 0:
+				hud.call("close_context_menu")
+				continue
+			await click_row(row)
+		game.call("set_simulation_paused", false)
+		for frame in 400:
+			if helper.call("world_tile") == tile and not bool(helper.get("has_move_target")):
+				break
+			await process_frame
+		game.call("set_simulation_paused", true)
+		if helper.call("world_tile") == tile and not bool(helper.get("has_move_target")):
+			return true
+	return false
 
 func feed_once(colony: Object, helper_id: String, patient_id: String, patient_tile: Vector2i) -> bool:
 	var rows := await open_site(patient_tile)
@@ -248,7 +310,7 @@ func run() -> void:
 		return
 	hud.call("close_context_menu")
 	if not ck(await retrieve_once(helper, helper_id, colony, pantry, 2),
-			"actual pantry right-click transfers one original cooked meal to the rescuer's cargo"):
+			"actual pantry retrieval, ground drop and ordinary pickup transfer one original meal to the rescuer"):
 		finish()
 		return
 	if not ck(await feed_once(colony, helper_id, patient_id, patient_tile),
