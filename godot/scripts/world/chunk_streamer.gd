@@ -2048,9 +2048,16 @@ func _prepare_fauna_history(data: Object, target_cursor: float,
 	_fauna_history_by_chunk[key] = {"view": view, "owner": data}
 	return view
 
+func _prepare_fauna_food_scan(owner_data: Object, owner_key: String, owner_coord: Vector2i) -> Callable:
+	# Lifetime is exactly one synchronous _find_food call, at one slice time.
+	# Earlier animals can graze and append history before a new scan starts.
+	return Callable(self, "_fauna_plant_at_at_time").bind(owner_data, owner_key, owner_coord, {})
+
+
 func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		owner_data: Object, resident_owner_key: String = "",
-		resident_owner_coord: Vector2i = Vector2i.ZERO) -> Dictionary:
+		resident_owner_coord: Vector2i = Vector2i.ZERO,
+		scan_history_gate: Variant = null) -> Dictionary:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var data_v: Variant
 	if not resident_owner_key.is_empty() and chunk == resident_owner_coord:
@@ -2069,7 +2076,7 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	if idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return {}
-	if _fauna_live_plant_projection_is_current(live, idx, at_time):
+	if _fauna_live_plant_projection_is_current(live, idx, at_time, scan_history_gate):
 		return _fauna_live_plant_cell_at(live, idx, at_time)
 	var owner_key: String = resident_owner_key if not resident_owner_key.is_empty() \
 		else CoordsScript.chunk_key(owner_data.coord)
@@ -2085,7 +2092,7 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 ## projection covers the requested time. A checkpoint does not make later live
 ## growth/spread valid for an earlier fauna slice.
 func _fauna_live_plant_projection_is_current(data: Object, idx: int,
-		at_time: float) -> bool:
+		at_time: float, scan_history_gate: Variant = null) -> bool:
 	if data == null or not is_finite(at_time) or at_time < 0.0 \
 			or idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return false
@@ -2102,6 +2109,30 @@ func _fauna_live_plant_projection_is_current(data: Object, idx: int,
 	var checkpoint: float = float(data.get("plant_history_checkpoint_time"))
 	if not (checkpoint < 0.0 or at_time + 0.0001 >= checkpoint):
 		return false
+	if scan_history_gate == null:
+		return _fauna_history_gate_allows_live(data, at_time)
+	var gates: Dictionary = scan_history_gate as Dictionary
+	var key: int = data.get_instance_id()
+	# 0/1: rejected/allowed. -1: actual archive pages (or an unfamiliar
+	# provider), for which the normal history gate still runs on every cell.
+	var known: int = int(gates.get(key, -2))
+	if known >= 0:
+		return known == 1
+	if known == -2:
+		var archive: Object = data.get("_plant_history_archive_source") as Object
+		if archive == null or (archive.has_method("event_count") and int(
+				archive.call("event_count", str(data.get("_plant_history_archive_key")))) == 0):
+			var allowed: bool = _fauna_history_gate_allows_live(data, at_time)
+			gates[key] = int(allowed)
+			return allowed
+		gates[key] = -1
+	return _fauna_history_gate_allows_live(data, at_time)
+
+
+# A scan can alter its replay shadows and archive LRU, but not the live
+# in-memory journal. Never reuse a cell result or a history view; cell_at still
+# advances and applies temporal events for each rejected candidate in order.
+func _fauna_history_gate_allows_live(data: Object, at_time: float) -> bool:
 	if data.has_method("has_unapplied_plant_history_events") \
 			and bool(data.call("has_unapplied_plant_history_events")):
 		return false
@@ -2381,6 +2412,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		# This bound callback can change historical cell state, but never receives
 		# this Dictionary. Only its identity is fixed within a food scan.
 		"_fixed_timed_food_scan": true,
+		"_prepare_fixed_timed_food_scan": Callable(self, "_prepare_fauna_food_scan").bind(data, owner_key, owner_coord),
 		"graze_at": Callable(self, "_fauna_graze_at").bind(data),
 	}
 	var result: Dictionary = FaunaEcologyScript.advance(

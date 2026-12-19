@@ -7,6 +7,8 @@ const Coords = preload("res://scripts/world/chunk_coords.gd")
 const Fauna = preload("res://scripts/world/fauna_ecology.gd")
 const FaunaTypes = preload("res://scripts/world/fauna_types.gd")
 const PlantTypes = preload("res://scripts/world/plant_types.gd")
+const ChunkData = preload("res://scripts/world/chunk_data.gd")
+const Plant = preload("res://scripts/world/plant_ecology.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const TICKS := 160
 const STEP_SECONDS := 0.25
@@ -69,6 +71,9 @@ func run() -> void:
 		reject()
 		return
 	stage = 2
+	if not verify_history_gate_boundary():
+		reject()
+		return
 	var initial: Dictionary = world.call("get_streamer_stats")
 	var fauna_before: Dictionary = streamer.call("fauna_stats")
 	var plants_before: Dictionary = streamer.call("ecology_stats")
@@ -224,6 +229,57 @@ func scan_witness() -> bool:
 		matched += 1
 	print("UF_FAUNA_READER_SCAN matched=%d expected=5 reads=%d" % [matched, expected.size()])
 	return matched == 5
+
+
+class ArchiveWitness extends RefCounted:
+	var pending := false
+	func event_count(_key: String) -> int:
+		return 1
+	func has_unapplied_events(_key: String, _checkpoint: float) -> bool:
+		return pending
+	func has_applied_event_after(_key: String, _time: float, _checkpoint: float) -> bool:
+		return false
+
+
+func verify_history_gate_boundary() -> bool:
+	var data: Object = ChunkData.new(Vector2i(-90, -91))
+	data.plant_next_slice = 0.0
+	data.plant_updated[1] = 12.0
+	var checks := 0
+	var scoped_gate: Dictionary = {}
+	var candidate := streamer.has_method("_prepare_fauna_food_scan")
+	var first: Array = [data, 0, 10.0]
+	var future_cell: Array = [data, 1, 10.0]
+	if candidate:
+		first.append(scoped_gate)
+		future_cell.append(scoped_gate)
+	if bool(streamer.callv("_fauna_live_plant_projection_is_current", first)) \
+			and (not candidate or scoped_gate.size() == 1):
+		checks += 1
+	if not bool(streamer.callv("_fauna_live_plant_projection_is_current", future_cell)):
+		checks += 1
+	var event: Dictionary = data.call("record_plant_history_event", 8.0, 0,
+		Plant.HISTORY_GRAZE, 1.0, false)
+	var next_scan: Array = [data, 0, 10.0]
+	if candidate:
+		next_scan.append({})
+	if bool(event.get("ok", false)) and not bool(streamer.callv(
+			"_fauna_live_plant_projection_is_current", next_scan)):
+		checks += 1
+	# A populated archive must take the original gate path on both calls.
+	# Toggle our stand-in response only to witness the second archive query.
+	var archived_data: Object = ChunkData.new(Vector2i(-90, -92))
+	var archive := ArchiveWitness.new()
+	archived_data.call("set_plant_history_archive_source", archive, "-90,-92")
+	var archived_args: Array = [archived_data, 0, 10.0]
+	if candidate:
+		archived_args.append({})
+	var archived_first: bool = bool(streamer.callv("_fauna_live_plant_projection_is_current", archived_args))
+	archive.pending = true
+	if archived_first and not bool(streamer.callv("_fauna_live_plant_projection_is_current", archived_args)):
+		checks += 1
+	print("UF_HISTORY_GATE_BOUNDARY matches=%d expected=4" % checks)
+	return checks == 4
 
 
 func sign_world(keys: Array) -> String:
