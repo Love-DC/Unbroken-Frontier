@@ -8728,6 +8728,25 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	return payload
 
 
+## This only arbitrates the final cell of a new ordinary world click. People
+## are never inserted into walkability: crossing the same doorway or reaching
+## somebody for work or rescue is unrelated to this destination promise.
+func _ordinary_click_goal_taken(tile: Vector2i) -> bool:
+	if colony == null or not is_instance_valid(_selected) or _selected.call("world_tile") == tile:
+		return false
+	for actor in _colonists:
+		if actor == _selected or not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
+				or not bool(actor.get("has_move_target")) or not bool(actor.get("path_active")) \
+				or bool(actor.get("has_work_target")) or str(actor.get("work_source")) != "manual" \
+				or actor.get("path_goal_tile") != tile:
+			continue
+		var id := str(actor.get("stable_id"))
+		if bool(colony.call("is_alive", id)) and not _combat_orders.has(id) \
+				and not _manual_claims.has(id) and not _auto_assignments.has(id):
+			return true
+	return false
+
+
 func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 	if _combat_pending != "":
 		var target_tile: Vector2i = ExplorationScript.world_pos_to_tile(screen_to_world(screen_pos))
@@ -8764,8 +8783,11 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 				show_toast(tr("There is no route to that target"))
 			else:
 				show_toast(tr("Move orders: %d of %d colonists") % [count, int(moves["requested"])])
-		elif group.size() == 1 and not command_selected_move(screen_to_world(screen_pos)):
-			show_toast(tr("There is no route to that target"))
+		elif group.size() == 1:
+			if _ordinary_click_goal_taken(target.get("tile", Vector2i.ZERO)):
+				show_toast(tr("Another resident is heading there. Choose a nearby tile."))
+			elif not command_selected_move(screen_to_world(screen_pos)):
+				show_toast(tr("There is no route to that target"))
 		return
 	if _hud != null and _hud.has_method("open_context_menu"):
 		_hud.call("open_context_menu", payload, screen_pos)
