@@ -413,6 +413,23 @@ func wood_intake_allows(id: String, item: String) -> bool:
 		or (mode == "planks" and item == ItemTypesScript.ID_WOOD_PLANK)
 
 
+## A pause controls new automatic work only; it does not own any current ticket.
+func blueprint_auto_dispatch_paused(id: String) -> bool:
+	return bool((_buildings.get(id, {}) as Dictionary).get("blueprint_auto_dispatch_paused", false))
+
+
+func set_blueprint_auto_dispatch_paused(id: String, paused: bool) -> bool:
+	if building_state(id) != STATE_BLUEPRINT or blueprint_auto_dispatch_paused(id) == paused:
+		return false
+	var record: Dictionary = _buildings[id]
+	if paused:
+		record["blueprint_auto_dispatch_paused"] = true
+	else:
+		record.erase("blueprint_auto_dispatch_paused")
+	modified = true
+	return true
+
+
 ## One saved preference for future automatic construction, not a work claim.
 func preferred_construction_site() -> String:
 	return _preferred_construction_site
@@ -1104,6 +1121,7 @@ func advance_construction(building_id: String, seconds: float) -> Dictionary:
 		return {"ok": true, "completed": false, "progress": progress, "error": ""}
 	record["progress"] = required
 	record["state"] = STATE_COMPLETE
+	record.erase("blueprint_auto_dispatch_paused")
 	if BuildingTypesScript.is_power_isolator(type_id):
 		record["power_disabled"] = true
 	if _preferred_construction_site == building_id:
@@ -2450,6 +2468,8 @@ func serialize() -> Dictionary:
 			"delivered": delivered,
 			"progress": float(record.get("progress", 0.0)),
 		}
+		if bool(record.get("blueprint_auto_dispatch_paused", false)):
+			saved_record["blueprint_auto_dispatch_paused"] = true
 		if bool(record.get("power_disabled", false)):
 			saved_record["power_disabled"] = true
 		if bool(record.get("power_priority", false)):
@@ -2720,6 +2740,11 @@ func deserialize(data: Variant) -> bool:
 			"delivered": record_delivered,
 			"progress": record_progress,
 		}
+		if record.has("blueprint_auto_dispatch_paused"):
+			if typeof(record["blueprint_auto_dispatch_paused"]) != TYPE_BOOL or record_state != STATE_BLUEPRINT:
+				return _reject("building '%s' has an invalid blueprint dispatch pause" % building_id)
+			if bool(record["blueprint_auto_dispatch_paused"]):
+				decoded[building_id]["blueprint_auto_dispatch_paused"] = true
 		if record.has("power_disabled"):
 			if typeof(record["power_disabled"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
 					or not BuildingTypesScript.can_toggle_power_setting(type_id):

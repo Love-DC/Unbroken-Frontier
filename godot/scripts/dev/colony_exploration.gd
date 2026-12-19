@@ -4456,7 +4456,8 @@ func _construction_candidates() -> Array:
 
 
 func _construction_candidate(site: String, order: int) -> Dictionary:
-	if site.is_empty() or not bool(colony.call("is_supplied", site)):
+	if site.is_empty() or bool(colony.call("blueprint_auto_dispatch_paused", site)) \
+			or not bool(colony.call("is_supplied", site)):
 		return {}
 	var key := "build:" + site
 	if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES or str(scheduler.call("owner_of", key)) != "":
@@ -4621,6 +4622,8 @@ func _haul_candidates(ids: Array) -> Array:
 		if out.size() >= MAX_HAUL_CANDIDATES:
 			return out
 		var site: String = sites[(_dispatch_passes + offset) % sites.size()]
+		if bool(colony.call("blueprint_auto_dispatch_paused", site)):
+			continue
 		var missing: Dictionary = colony.call("missing_materials", site)
 		if missing.is_empty():
 			continue
@@ -9481,8 +9484,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				if not repeated.is_empty():
 					actions.append({"id": "repair_wall_repeat", "offer": repeated,
 						"label": tr("Continue repairing (up to %d logs)") % int(repeated.repair_logs)})
+			var dispatch := _blueprint_auto_dispatch_offer(target)
+			if not dispatch.is_empty():
+				actions.append({"id": "toggle_blueprint_auto_dispatch", "offer": dispatch,
+					"label": tr("Resume new automatic jobs here") if bool(dispatch.paused) \
+						else tr("Pause new automatic jobs here")})
+				if bool(dispatch.paused):
+					notes.append(tr("New automatic jobs paused. Existing and manual jobs can finish."))
 			var preference := _construction_preference_offer(target)
-			if not preference.is_empty():
+			if not preference.is_empty() and not bool(dispatch.get("paused", false)):
 				var active := str(preference.current) == str(preference.site)
 				actions.append({"id": "automatic_construction_priority", "offer": preference, "label":
 					tr("Clear automatic construction priority") if active else tr("Prioritize delivery and construction here")})
@@ -10041,6 +10051,22 @@ func _floor_beneath_furniture(tile: Vector2i, furniture_id: String) -> Dictionar
 	return {"tile": tile, "furniture": furniture_id, "floor": str(floor.get("id", "")), "state": state}
 
 
+func _blueprint_auto_dispatch_offer(target: Dictionary) -> Dictionary:
+	if _load_failed or colony == null or str(target.get("kind", "")) != "building":
+		return {}
+	var site := str(target.get("id", ""))
+	var origin: Vector2i = target.get("tile", Vector2i.ZERO)
+	var record := building_at(origin)
+	# The world picker already resolves the visible building footprint, even
+	# when the exact mouse pixel is in overhanging art outside the occupied tile.
+	# Recheck the canonical anchor and original identity instead of remapping a
+	# sprite pixel through the separate construction-priority selector.
+	if site.is_empty() or str(record.get("id", "")) != site or not _building_visible(record) \
+			or str(colony.call("building_state", site)) != ColonyStateScript.STATE_BLUEPRINT:
+		return {}
+	return {"site": site, "paused": bool(colony.call("blueprint_auto_dispatch_paused", site))}
+
+
 func _construction_preference_offer(target: Dictionary) -> Dictionary:
 	if colony == null or str(target.get("kind", "")) != "building" \
 			or not (target.get("world_pos") is Vector2):
@@ -10220,6 +10246,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_eat_from_pantry"] = choices
 		elif str(action.get("id", "")) in MANUAL_STORAGE_ACTIONS:
 			_context_target["offered_pantry_deposit"] = action.duplicate()
+		elif str(action.get("id", "")) == "toggle_blueprint_auto_dispatch":
+			_context_target["offered_blueprint_auto_dispatch"] = action.get("offer", {}).duplicate()
 		elif str(action.get("id", "")) == "automatic_construction_priority":
 			_context_target["offered_construction_preference"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "repair_wall_repeat":
@@ -10668,6 +10696,17 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_plan_research_building(action_id)
 	if action_id == "cancel_named_build":
 		return _execute_cancel_named_build()
+	if action_id == "toggle_blueprint_auto_dispatch":
+		var offer: Dictionary = _context_target.get("offered_blueprint_auto_dispatch", {})
+		var live := _blueprint_auto_dispatch_offer(_context_target)
+		_context_target = {}
+		if not offer.is_empty() and offer == live:
+			var paused := not bool(offer.paused)
+			if bool(colony.call("set_blueprint_auto_dispatch_paused", str(offer.site), paused)):
+				show_toast(tr("New automatic jobs paused. Existing and manual jobs can finish.") if paused
+					else tr("New automatic jobs resumed here."))
+				return {"ok": true, "error": ""}
+		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
 	if action_id == "automatic_construction_priority":
 		var offer: Dictionary = _context_target.get("offered_construction_preference", {})
 		var current := _construction_preference_offer(_context_target)
