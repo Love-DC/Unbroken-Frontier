@@ -2048,6 +2048,9 @@ func _prepare_fauna_history(data: Object, target_cursor: float,
 	_fauna_history_by_chunk[key] = {"view": view, "owner": data}
 	return view
 
+var _private_history_cell_probe: Object = null
+
+
 func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		owner_data: Object) -> Dictionary:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
@@ -2069,6 +2072,8 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 	if entry_v is Dictionary:
 		var view: Object = (entry_v as Dictionary).get("view", null) as Object
 		if view != null:
+			if _private_history_cell_probe != null and bool(_private_history_cell_probe.call("next_cell")):
+				return view.call("profiled_cell_at", world_tile, at_time, _private_history_cell_probe) as Dictionary
 			return view.call("cell_at", world_tile, at_time) as Dictionary
 	return {}
 

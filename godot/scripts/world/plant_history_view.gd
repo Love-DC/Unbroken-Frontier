@@ -212,6 +212,21 @@ func _next_spread_boundary() -> float:
 ## answered from their generated baseline grown to `at_time`, which is still
 ## independent of load order and never reads a future live chunk.
 func cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
+	return _cell_at_impl(world_tile, at_time, [])
+
+
+## Private observational route; same mutations and result as ordinary cell_at.
+func profiled_cell_at(world_tile: Vector2i, at_time: float, probe: Object) -> Dictionary:
+	var row: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+	var mark := Time.get_ticks_usec()
+	var answer := _cell_at_impl(world_tile, at_time, row)
+	row[0] = Time.get_ticks_usec() - mark
+	probe.call("record_cell", row)
+	return answer
+
+
+func _cell_at_impl(world_tile: Vector2i, at_time: float, row: Array[int]) -> Dictionary:
+	var stamp := Time.get_ticks_usec() if not row.is_empty() else 0
 	if not is_finite(at_time) or at_time < 0.0:
 		return _empty_cell()
 	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
@@ -222,9 +237,23 @@ func cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 		return outside
 	var key: String = CoordsScript.chunk_key(coord)
 	if not _chunks.has(key):
-		return _baseline_cell_at(world_tile, at_time)
+		if row.is_empty():
+			return _baseline_cell_at(world_tile, at_time)
+		row[1] = Time.get_ticks_usec() - stamp
+		row[14] = 1
+		stamp = Time.get_ticks_usec()
+		var baseline := _baseline_cell_at(world_tile, at_time)
+		row[4] = Time.get_ticks_usec() - stamp
+		return baseline
+	if not row.is_empty():
+		row[1] = Time.get_ticks_usec() - stamp
+		row[13] = int(_archive_source_by_chunk.has(key))
+		stamp = Time.get_ticks_usec()
 	if not _advancing and at_time > _clock + 0.0001:
-		advance_to(at_time, MAX_SLICES_PER_TICK)
+		var steps := advance_to(at_time, MAX_SLICES_PER_TICK)
+		if not row.is_empty():
+			row[9] = steps
+			row[2] = Time.get_ticks_usec() - stamp
 	var data: Object = _chunks.get(key) as Object
 	if data == null:
 		return _empty_cell()
@@ -234,10 +263,18 @@ func cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 	if at_time > _clock + PlantEcologyScript.SPREAD_INTERVAL + 0.0001:
 		return _empty_cell()
 	var include_equal: bool = not _advancing
-	_apply_events_up_to(key, data, at_time, include_equal)
+	if not row.is_empty():
+		stamp = Time.get_ticks_usec()
+	_apply_events_up_to(key, data, at_time, include_equal, row)
+	if not row.is_empty():
+		row[3] = Time.get_ticks_usec() - stamp
+		stamp = Time.get_ticks_usec()
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
-	return _cell_of_at_time(data, idx, at_time)
+	var result := _cell_of_at_time(data, idx, at_time)
+	if not row.is_empty():
+		row[4] = Time.get_ticks_usec() - stamp
+	return result
 
 
 ## Snapshot of one replayed chunk, used by determinism tests that compare more
@@ -449,8 +486,11 @@ func _sync_archive_generation(key: String) -> void:
 	_applied_event_sequences[key] = {}
 
 
-func _apply_events_up_to(key: String, data: Object, time: float, include_equal: bool) -> void:
+func _apply_events_up_to(key: String, data: Object, time: float, include_equal: bool, row: Array[int] = []) -> void:
+	var stamp := Time.get_ticks_usec() if not row.is_empty() else 0
 	_sync_archive_generation(key)
+	if not row.is_empty():
+		row[5] += Time.get_ticks_usec() - stamp
 	var events: Array = _events_by_chunk.get(key, []) as Array
 	var pending_cursor: int = int(_event_cursor_by_chunk.get(key, 0))
 	var archive_source: Object = _archive_source_by_chunk.get(key, null) as Object
@@ -461,10 +501,21 @@ func _apply_events_up_to(key: String, data: Object, time: float, include_equal: 
 		if pending_cursor < events.size():
 			pending_event = events[pending_cursor] as Dictionary
 		var archived_event: Dictionary = {}
-		if archive_source != null and archive_source.has_method("event_at") \
-				and archive_cursor < int(archive_source.call("event_count", archive_key)):
-			archived_event = archive_source.call("event_at", archive_key, archive_cursor,
-				float(data.get("plant_history_checkpoint_time"))) as Dictionary
+		if archive_source != null and archive_source.has_method("event_at"):
+			if not row.is_empty():
+				stamp = Time.get_ticks_usec()
+			var count := int(archive_source.call("event_count", archive_key))
+			if not row.is_empty():
+				row[6] += Time.get_ticks_usec() - stamp
+				row[10] += 1
+			if archive_cursor < count:
+				if not row.is_empty():
+					stamp = Time.get_ticks_usec()
+				archived_event = archive_source.call("event_at", archive_key, archive_cursor,
+					float(data.get("plant_history_checkpoint_time"))) as Dictionary
+				if not row.is_empty():
+					row[7] += Time.get_ticks_usec() - stamp
+					row[11] += 1
 		var use_archive: bool = not archived_event.is_empty() and (
 			pending_event.is_empty() or _event_before(archived_event, pending_event))
 		var event: Dictionary = archived_event if use_archive else pending_event
@@ -485,7 +536,13 @@ func _apply_events_up_to(key: String, data: Object, time: float, include_equal: 
 			_last_event_key_by_chunk[key] = {
 				"time": event_time, "sequence": int(event.get("sequence", 0))}
 			continue
-		if not _apply_one_event(data, event):
+		if not row.is_empty():
+			stamp = Time.get_ticks_usec()
+		var applied_ok := _apply_one_event(data, event)
+		if not row.is_empty():
+			row[8] += Time.get_ticks_usec() - stamp
+			row[12] += int(applied_ok)
+		if not applied_ok:
 			break
 		var applied: Dictionary = _applied_event_sequences.get(key, {}) as Dictionary
 		applied.erase(int(event.get("sequence", -1)))
