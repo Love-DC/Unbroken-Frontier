@@ -5491,6 +5491,7 @@ func work_report() -> Array:
 		rows.append({
 			"index": i,
 			"id": id,
+			"display_name": _resident_display_name(id),
 			# Issue #52: the card and the roster both name the shared identity this
 			# colonist belongs to, so "why is it not mining" has a visible answer.
 			"profile_id": work_profile_of(id),
@@ -12495,6 +12496,10 @@ func _named_plank_order(workshop: String, id: String, tile: Vector2i, fresh := f
 
 
 func _production_resident_name(id: String) -> String:
+	return _resident_display_name(id)
+
+
+func _resident_display_name(id: String) -> String:
 	if id.is_empty() or colony == null:
 		return id
 	var worker: Dictionary = colony.call("population_member", id)

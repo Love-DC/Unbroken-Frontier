@@ -924,6 +924,8 @@ func _refresh_management_controls() -> void:
 			button.toggle_mode = true
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.custom_minimum_size = Vector2(136, 46)
+			button.clip_text = true
+			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			button.add_theme_font_size_override("font_size", 12)
 			button.focus_mode = Control.FOCUS_NONE
 			button.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -937,10 +939,12 @@ func _refresh_management_controls() -> void:
 			if building_id != "" and _controller.has_method("building_record") else {}
 		display_row["building_type"] = str(building.get("type", ""))
 		var activity: String = Text.job_label(display_row)
-		var button_text: String = "%s\n%s" % [colonist_id, activity]
+		var resident_name := str(row.get("display_name", colonist_id))
+		var button_text: String = "%s\n%s" % [resident_name, activity]
 		if button.text != button_text:
 			button.text = button_text
-		button.tooltip_text = "%s — %s" % [colonist_id, activity]
+		var identity := resident_name if resident_name == colonist_id else "%s (%s)" % [resident_name, colonist_id]
+		button.tooltip_text = "%s — %s" % [identity, activity]
 		if str(row.get("state", "")) != "dead":
 			button.tooltip_text += "\n" + tr("Shift-click: add or remove from selection")
 			button.tooltip_text += "\n" + tr("Double-click: focus colonist")
