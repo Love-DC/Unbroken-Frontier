@@ -8301,8 +8301,8 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 				show_toast(tr("There is no route to that target"))
 			else:
 				show_toast(tr("Move orders: %d of %d colonists") % [count, int(moves["requested"])])
-		else:
-			command_selected_move(screen_to_world(screen_pos))
+		elif group.size() == 1 and not command_selected_move(screen_to_world(screen_pos)):
+			show_toast(tr("There is no route to that target"))
 		return
 	if _hud != null and _hud.has_method("open_context_menu"):
 		_hud.call("open_context_menu", payload, screen_pos)
