@@ -1123,17 +1123,25 @@ func harvest_plant(world_tile: Vector2i, amount: float, now: float,
 
 
 func can_sow_berry(world_tile: Vector2i) -> bool:
+	return can_sow_species(world_tile, PlantTypesScript.BERRY_BUSH)
+
+
+func can_sow_species(world_tile: Vector2i, species: int) -> bool:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
-	return not ctx.is_empty() and PlantEcologyScript.can_sow_berry(ctx["data"], ctx["local"])
+	return not ctx.is_empty() and PlantEcologyScript.can_sow_species(ctx["data"], ctx["local"], species)
 
 
 func sow_berry(world_tile: Vector2i, now: float) -> Dictionary:
+	return sow_species(world_tile, now, PlantTypesScript.BERRY_BUSH)
+
+
+func sow_species(world_tile: Vector2i, now: float, species: int) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return {"ok": false, "reason": "Unsuitable planting ground"}
 	var data: Object = ctx["data"]
 	var event_start: int = (data.get("plant_history_events") as Array).size()
-	var result: Dictionary = PlantEcologyScript.sow_berry(data, ctx["local"], now)
+	var result: Dictionary = PlantEcologyScript.sow_species(data, ctx["local"], now, species)
 	if bool(result.get("ok", false)):
 		_notify_new_plant_history_events(data, event_start)
 		_refresh_plant_tile(world_tile)
