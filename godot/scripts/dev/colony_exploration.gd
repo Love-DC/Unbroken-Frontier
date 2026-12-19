@@ -1387,11 +1387,16 @@ func _tick_energy(sim_delta: float) -> void:
 	# working" for a frame after the decision should have been made.
 	_bed_recovery_by_id = _live_bed_recovery()
 	var sheltered_sleepers: Array = []
+	var floored_sleepers: Array = []
 	for bed: String in _bed_recovery_by_id:
-		if bool(colony.call("bed_is_sheltered", bed)):
-			sheltered_sleepers.append(_bed_recovery_by_id[bed])
+		var grade := int(colony.call("bed_room_comfort", bed))
+		if grade >= ColonyStateScript.BedRoomComfort.SHELTERED:
+			var resident: String = str(_bed_recovery_by_id[bed])
+			sheltered_sleepers.append(resident)
+			if grade == ColonyStateScript.BedRoomComfort.FLOORED:
+				floored_sleepers.append(resident)
 	colony.call("advance_energy", sim_delta, _resting_ids(), _living_ids(),
-		_bed_recovery_by_id.values(), sheltered_sleepers)
+		_bed_recovery_by_id.values(), sheltered_sleepers, floored_sleepers)
 	_evaluate_rest()
 
 
@@ -7189,8 +7194,11 @@ func inspect_target() -> Dictionary:
 			target["exposed"] = FrontierRules.exposed(colony.call("building_origin", id))
 			if target["type"] == BuildingTypesScript.TYPE_WOOD_BED and target["state"] == "complete":
 				target["bed_preference_name"] = _bed_preference_name(str(colony.call("bed_preference_owner", id)))
-				if bool(colony.call("bed_is_sheltered", id)):
+				var comfort := int(colony.call("bed_room_comfort", id))
+				if comfort >= ColonyStateScript.BedRoomComfort.SHELTERED:
 					target["bed_shelter_bonus"] = roundi((RestConfigScript.SHELTERED_BED_RESTORE_MULTIPLIER - 1.0) * 100.0)
+				if comfort == ColonyStateScript.BedRoomComfort.FLOORED:
+					target["bed_floor_bonus"] = roundi((RestConfigScript.FLOORED_SHELTERED_BED_RESTORE_MULTIPLIER - 1.0) * 100.0)
 				var bed_tile: Vector2i = colony.call("building_origin", id)
 				for sleeper_id: String in _bed_resting_ids():
 					var sleeper: Object = _colonist_by_id(sleeper_id)
