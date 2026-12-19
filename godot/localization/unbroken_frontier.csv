@@ -674,6 +674,8 @@ Tactical movement changed. Open the menu again.,Tactical movement changed. Open 
 Selected residents now hold position: %d,Selected residents now hold position: %d,原地坚守的已选居民：%d,原地堅守的已選居民：%d,Colons sélectionnés qui tiennent la position : %d
 Cancel trip to this bed,Cancel trip to this bed,取消前往这张床,取消前往這張床,Annuler le trajet vers ce lit
 Cancel berry harvest designation,Cancel berry harvest designation,撤销浆果采收标记,撤銷漿果採收標記,Retirer la marque de récolte des baies
+Cancel harvest designation,Cancel harvest designation,撤销采收标记,撤銷採收標記,Retirer la marque de récolte
+This crop or its harvest designation changed. Open the menu again.,This crop or its harvest designation changed. Open the menu again.,作物或采收标记已变化。请重新打开菜单。,作物或採收標記已變更。請重新開啟選單。,La culture ou sa marque de récolte a changé. Rouvrez le menu.
 Remove this stockpile tile (keep items),Remove this stockpile tile (keep items),清除此储存区格（保留物品）,清除此儲存區格（保留物品）,Retirer cette case de stockage (garder les objets)
 Stockpile: tile blocked,Stockpile: tile blocked,储存区：此格被占用,儲存區：此格被占用,Stockage : case bloquée
 Stockpile: incompatible items on this tile,Stockpile: incompatible items on this tile,储存区：此格有不兼容物品,儲存區：此格有不相容物品,Stockage : objets incompatibles sur cette case

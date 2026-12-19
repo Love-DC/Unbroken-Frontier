@@ -2384,6 +2384,35 @@ func _forage_info(tile: Vector2i, include_crops: bool = false) -> Dictionary:
 	return {}
 
 
+## Offer the existing shared harvest designation, not a new automatic crop.
+func _authored_crop_harvest_offer(tile: Vector2i) -> Dictionary:
+	if _load_failed or work_settings == null or scheduler == null:
+		return {}
+	var info := _forage_info(tile, true)
+	var species := int(info.get("species", 0))
+	if species <= PlantTypesScript.MAX_SPECIES:
+		return {}
+	var item := ItemTypesScript.harvest_item_id(species)
+	if not item.begins_with("crop.") or not ItemTypesScript.is_valid_id(item):
+		return {}
+	var erase: bool = work_settings.berry_marks.has(tile)
+	if not erase and (not bool(info.get("mature", false)) or float(info.get("biomass", 0.0)) < 1.0):
+		return {}
+	return {"tile": tile, "species": species, "item": item, "erase": erase}
+
+
+func _execute_authored_crop_harvest() -> Dictionary:
+	var shown: Dictionary = _context_target.get("offered_authored_crop_harvest", {})
+	_context_target = {}
+	var tile: Vector2i = shown.get("tile", Vector2i.ZERO)
+	if not shown.is_empty() and shown == _authored_crop_harvest_offer(tile):
+		if mark_berry_rect(tile, tile, bool(shown.erase)) == 1:
+			return {"ok": true, "error": ""}
+	var error := tr("This crop or its harvest designation changed. Open the menu again.")
+	show_toast(error)
+	return {"ok": false, "error": error}
+
+
 func _berry_candidates() -> Array:
 	var out: Array = []
 	if fog == null or (work_settings.berry_marks.is_empty() and work_settings.farm_marks.is_empty()):
@@ -8522,7 +8551,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not bool(berry.get("mature", false)):
 				notes.append(tr("Berries are not ripe yet"))
 		else:
-			notes.append("Trees and plants follow the chopping work; there is no direct order")
+			var authored := _authored_crop_harvest_offer(tile)
+			if not authored.is_empty():
+				actions.append({"id": "authored_crop_harvest", "offer": authored,
+					"label": tr("Cancel harvest designation") if authored.erase else tr("Mark for harvest")})
+			elif _forage_info(tile, true).is_empty():
+				notes.append("Trees and plants follow the chopping work; there is no direct order")
 	if kind == "tree":
 		var timber := _single_timber_priority_offer(tile)
 		if not timber.is_empty():
@@ -8891,6 +8925,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_blueprint_plank_fetch"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cancel_named_blueprint_log_fetch":
 			_context_target["offered_cancel_blueprint_log_fetch"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "authored_crop_harvest":
+			_context_target["offered_authored_crop_harvest"] = action.get("offer", {}).duplicate()
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
@@ -9017,6 +9053,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var changed := tr("Production order changed. Open the menu again.")
 		show_toast(changed)
 		return {"ok": false, "error": changed}
+	if action_id == "authored_crop_harvest":
+		return _execute_authored_crop_harvest()
 	if action_id == "blueprint_hauling_work":
 		var shown: Dictionary = _context_target.get("offered_blueprint_hauling_work", {})
 		_context_target = {}
