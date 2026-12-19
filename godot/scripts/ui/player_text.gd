@@ -1073,6 +1073,8 @@ static func power_line(power: Dictionary) -> String:
 			return _t("Power: disconnected")
 		if bool(power.get("powered", false)):
 			return _t("Power: powered (%d/%d)") % [demand, int(power.get("component_supply", 0))]
+		if bool(power.get("shed_by_priority", false)):
+			return _t("Power: reserved for priority devices")
 		return _t("Power: insufficient (%d/%d)") % [int(power.get("component_demand", demand)), int(power.get("component_supply", 0))]
 	if bool(power.get("conduit", false)):
 		return _t("Power conduit: %d supply / %d load") % [
