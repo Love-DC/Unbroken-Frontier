@@ -862,3 +862,6 @@ Queue 4 batches of %s,Queue 4 batches of %s,排单：进行4批%s,排單：進�
 Use ordinary automatic food selection,Use ordinary automatic food selection,恢复普通自动选餐,恢復普通自動選餐,Revenir à la sélection habituelle des aliments
 Prefer available cooked meals (other food is allowed),Prefer available cooked meals (other food is allowed),优先吃现有熟食（没有就吃其他食物）,優先吃現有熟食（沒有就吃其他食物）,Préférer les repas cuits disponibles (autres aliments autorisés)
 The resident or their meal preference changed,The resident or their meal preference changed,居民位置或用餐偏好已经变更,居民位置或用餐偏好已經變更,La personne ou sa préférence alimentaire a changé
+Resume automatic harvest on this square,Resume automatic harvest on this square,恢复本格自动采收,恢復本格自動採收,Reprendre la récolte automatique sur cette case
+Pause automatic harvest on this square,Pause automatic harvest on this square,暂停本格自动采收,暫停本格自動採收,Mettre en pause la récolte automatique sur cette case
+This farm square or its work policy changed,This farm square or its work policy changed,这格农田或其作业设置已变更,這格農田或其作業設定已變更,La parcelle ou ses paramètres de travail ont changé

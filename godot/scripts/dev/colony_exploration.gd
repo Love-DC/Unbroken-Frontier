@@ -2235,7 +2235,7 @@ func _farm_candidates(ids: Array) -> Array:
 	var plots: Array = work_settings.farm_marks.keys()
 	plots.sort()
 	for tile in plots:
-		if work_settings.paused_farm_tiles.has(tile) or not _plantable_farm_tile(tile) \
+		if work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW) or not _plantable_farm_tile(tile) \
 				or scheduler.owner_of(_sow_key(tile)) != "":
 			continue
 		if not carriers.is_empty():
@@ -2327,22 +2327,29 @@ func _farm_pause_available(tile: Vector2i) -> bool:
 		and tile_state(tile) == ExplorationScript.VISIBLE and work_settings.farm_marks.has(tile)
 
 
-func _execute_farm_pause_tile() -> Dictionary:
-	var offered: Dictionary = _context_target.get("offered_farm_pause_tile", {})
+func _execute_farm_pause_tile(harvesting: bool = false) -> Dictionary:
+	var context_key := "offered_farm_pause_harvest_tile" if harvesting else "offered_farm_pause_tile"
+	var offered: Dictionary = _context_target.get(context_key, {})
 	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
 	_context_target = {}
+	var flag: int = WorkSettings.FARM_PAUSE_HARVEST if harvesting else WorkSettings.FARM_PAUSE_SOW
 	if offered.is_empty() or not _farm_pause_available(tile) \
-			or work_settings.paused_farm_tiles.has(tile) != bool(offered.was_paused):
-		return {"ok": false, "error": tr("This farm square or its planting policy changed")}
-	if bool(offered.was_paused):
-		work_settings.paused_farm_tiles.erase(tile)
-	else:
-		work_settings.paused_farm_tiles[tile] = true
-		var key := _sow_key(tile)
+			or work_settings.farm_pause_active(tile, flag) != bool(offered.was_paused):
+		return {"ok": false, "error": tr("This farm square or its work policy changed")}
+	var paused := not bool(offered.was_paused)
+	work_settings.set_farm_pause(tile, flag, paused)
+	if paused:
+		var key := _berry_key(tile) if harvesting else _sow_key(tile)
 		var id: String = scheduler.owner_of(key)
 		if not id.is_empty() and _auto_assignments.get(id, {}).get("key", "") == key:
-			_cancel_automatic_sow(id, key)
-	work_settings.modified = true
+			if harvesting:
+				var worker := _colonist_by_id(id)
+				if is_instance_valid(worker) and str(worker.get("work_source")) == "auto" \
+						and str(worker.get("work_kind")) == "forage":
+					worker.call("stop")
+					_release_auto_by_id(id, key)
+			else:
+				_cancel_automatic_sow(id, key)
 	return {"ok": true, "error": ""}
 
 
@@ -2391,6 +2398,8 @@ func _berry_candidates() -> Array:
 	for visible_key in fog.state.visible_keys():
 		var tile := ExplorationScript.tile_from_key(visible_key)
 		var marked: bool = work_settings.berry_marks.has(tile)
+		if work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST):
+			continue
 		if not (marked or work_settings.farm_marks.has(tile)) or not _forage_info(tile, marked).get("mature", false):
 			continue
 		var key := _berry_key(tile)
@@ -2640,6 +2649,10 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var emergency: bool = worker.work_kind == "emergency_forage"
 	var manual: bool = str(worker.work_source) == "manual"
 	var named_emergency: bool = emergency and manual
+	if not emergency and not manual and work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST):
+		worker.call("cancel_work")
+		_release_auto(worker)
+		return
 	var interrupted_rest := emergency and bool(_auto_assignments.get(id, {}).get("resume_rest", false))
 	var rest_bed := str(_auto_assignments.get(id, {}).get("rest_bed", ""))
 	var here: Vector2i = worker.world_tile()
@@ -8463,10 +8476,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	# A loose item can own the pointer hit without changing the soil. Only a
 	# marked farm square inherits planting from an item hit.
 	if kind in ["tile", "item", "plant"] and _farm_pause_available(tile):
-		var paused: bool = work_settings.paused_farm_tiles.has(tile)
+		var paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW)
 		var label := tr("Resume automatic planting on this square") if paused \
 			else tr("Pause automatic planting on this square")
 		actions.append({"id": "farm_pause_tile", "label": label, "offer": {"was_paused": paused}})
+		var harvest_paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST)
+		var harvest_label := tr("Resume automatic harvest on this square") if harvest_paused \
+			else tr("Pause automatic harvest on this square")
+		actions.append({"id": "farm_pause_harvest_tile", "label": harvest_label,
+			"offer": {"was_paused": harvest_paused}})
 	var farm_item_hit: bool = kind == "item" and work_settings != null and bool(work_settings.farm_marks.has(tile))
 	if (kind == "tile" or farm_item_hit) and work_settings != null and work_settings.farm_marks.has(tile) \
 			and _plantable_farm_tile(tile):
@@ -8474,7 +8492,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if not seed_trip.is_empty():
 			actions.append({"id": "fetch_seed_and_sow", "offer": _farm_seed_identity(seed_trip),
 				"label": tr("Fetch one berry and plant this square")})
-		if work_settings.sowing_paused or work_settings.paused_farm_tiles.has(tile):
+		if work_settings.sowing_paused or work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW):
 			notes.append(tr("Automatic planting is paused; manual planting still works"))
 		if seed_trip.is_empty() and selected_colonist_ids() == [actor_id] and colony != null and bool(colony.call("is_alive", actor_id)):
 			var seed: Dictionary = colony.call("cargo_of", actor_id)
@@ -8840,8 +8858,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_unmark_existing_berry_farm"] = true
 		elif str(action.get("id", "")) == "mark_existing_berry_farm":
 			_context_target["offered_mark_existing_berry_farm"] = true
-		elif str(action.get("id", "")) == "farm_pause_tile":
-			_context_target["offered_farm_pause_tile"] = action.get("offer", {})
+		elif str(action.get("id", "")) in ["farm_pause_tile", "farm_pause_harvest_tile"]:
+			_context_target["offered_" + str(action.get("id", ""))] = action.get("offer", {})
 		elif str(action.get("id", "")) == "remove_empty_farm_square":
 			_context_target["offered_remove_empty_farm_square"] = true
 		elif str(action.get("id", "")) == "cancel_priority_wood_haul":
@@ -9153,8 +9171,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_chop()
 	if action_id == "cancel_personal_berry_harvest":
 		return _execute_cancel_personal_berry_harvest()
-	if action_id == "farm_pause_tile":
-		return _execute_farm_pause_tile()
+	if action_id in ["farm_pause_tile", "farm_pause_harvest_tile"]:
+		return _execute_farm_pause_tile(action_id == "farm_pause_harvest_tile")
 	if action_id == "remove_empty_farm_square":
 		return _execute_remove_empty_farm_square()
 	if action_id == "mark_nearby_ripe_berries":
@@ -12383,7 +12401,7 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 	var id: String = str(actor.get("stable_id"))
 	var automatic: bool = str(actor.get("work_source")) == "auto"
-	if automatic and (work_settings.sowing_paused or work_settings.paused_farm_tiles.has(tile)):
+	if automatic and (work_settings.sowing_paused or work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW)):
 		var claim: String = _auto_key_of(actor)
 		actor.call("stop")
 		if claim.begins_with("sow:"):
