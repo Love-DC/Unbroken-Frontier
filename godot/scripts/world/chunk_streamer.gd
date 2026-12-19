@@ -606,6 +606,9 @@ func _cancel_erase(key: String) -> Object:
 	return null
 
 
+# Evidence branch only. No results from this callback affect stream decisions.
+var _return_observer: Callable = Callable()
+
 ## Process at most one queued operation per frame under the shared budget.
 func _drain_one_op() -> void:
 	if not _drain_enabled:
@@ -621,20 +624,37 @@ func _drain_one_op() -> void:
 	if kind == "apply":
 		if not _can_apply_chunk():
 			return
-		_apply_chunk(op.get("data", null), op.get("coord", Vector2i.ZERO), key)
+		var watch := _return_observer.is_valid()
+		var since: int = Time.get_ticks_usec() if watch else 0
+		var before_ops: int = _tile_ops_last_frame
+		var data: Object = op.get("data", null) as Object
+		var coord: Vector2i = op.get("coord", Vector2i.ZERO)
+		_apply_chunk(data, coord, key)
+		if watch and data != null:
+			var cost: int = Time.get_ticks_usec() - since
+			_return_observer.call("apply", key, coord, _camera_chunk(), _pinned.has(key),
+				_is_dirty(data), cost, _tile_ops_last_frame - before_ops, true)
 		_ops.remove_at(0)
 		_queued_keys.erase(key)
 		return
 	if kind == "erase":
+		var watch := _return_observer.is_valid()
+		var since: int = Time.get_ticks_usec() if watch else 0
 		var state: Dictionary = op.get("state", {})
 		var used: int = 0
 		if _view != null and _view.has_method("erase_chunk_partial"):
 			used = int(_view.call("erase_chunk_partial", state, remaining))
 		_tile_ops_last_frame += used
-		if _view == null or int(state.get("next", 0)) >= int(state.get("total", 0)):
+		var finished: bool = _view == null or int(state.get("next", 0)) >= int(state.get("total", 0))
+		if finished:
 			_finish_erase(op)
 			_ops.remove_at(0)
 			_queued_keys.erase(key)
+		var data: Object = op.get("data", null) as Object
+		if watch and data != null:
+			var cost: int = Time.get_ticks_usec() - since
+			_return_observer.call("erase", key, data.coord, _camera_chunk(), _pinned.has(key),
+				_is_dirty(data), cost, used, finished)
 		return
 	# Unknown entry: drop it so a malformed op cannot stall the whole queue.
 	_ops.remove_at(0)
