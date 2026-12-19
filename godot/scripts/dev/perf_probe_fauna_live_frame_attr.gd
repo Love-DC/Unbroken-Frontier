@@ -174,9 +174,11 @@ func _run() -> void:
 	var gen := int(stream_after.generated) - int(stream_before.generated)
 	var loads := int(stream_after.loaded) - int(stream_before.loaded)
 	var evicts := int(stream_after.unloaded) - int(stream_before.unloaded)
-	var valid := sim_ms >= 43000 and is_equal_approx(end_speed, 1.0) and gen == 0 and loads == 0 and evicts == 0 \
-		and final_keys == initial_keys and world.call("camera_position") == start_center \
-		and is_equal_approx(float(world.call("camera_zoom")), start_zoom) \
+	var end_center: Vector2 = world.call("camera_position")
+	var end_zoom: float = world.call("camera_zoom")
+	var valid: bool = sim_ms >= 43000 and is_equal_approx(end_speed, 1.0) and gen == 0 and loads == 0 and evicts == 0 \
+		and final_keys == initial_keys and end_center == start_center \
+		and is_equal_approx(end_zoom, start_zoom) \
 		and not slice_ticks_us.is_empty() and int(streamer.get("_attr_calls")) >= 127 and lost == 0
 	print("UF_FAUNA_ATTR_FRAME valid=%d sim_ms=%d n=%d p95=%d p99=%d max=%d slow50=%d attached50=%d dominated50=%d slow100=%d attached100=%d dominated100=%d gen=%d load=%d evict=%d lost=%d" % [
 		int(valid), sim_ms, frames_us.size(), _percentile(frames_us, 0.95), _percentile(frames_us, 0.99),
