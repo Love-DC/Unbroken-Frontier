@@ -384,6 +384,8 @@ the workshop input is not being carried,the workshop input is not being carried,
 "%s: colonist roster","%s: colonist roster","%s：殖民者名册","%s：殖民者名冊","%s : liste des colons"
 "Basic Generator","Basic Generator","基础发电机","基礎發電機","Générateur de base"
 "Placed %s","Placed %s","已放置%s","已放置%s","Placé : %s"
+"Plan another %s","Plan another %s","再建一座%s","再建一座%s","Prévoir un autre exemplaire : %s"
+"Building changed. Open the menu again.","Building changed. Open the menu again.","建筑已变化，请重新打开菜单。","建築已變化，請重新開啟選單。","Le bâtiment a changé. Rouvrez le menu."
 "Power Conduit","Power Conduit","电力导线","電力導線","Conduit électrique"
 "Underground Scanner","Underground Scanner","地下扫描器","地下掃描器","Scanner souterrain"
 "Deep Driller","Deep Driller","深层钻机","深層鑽機","Foreuse profonde"

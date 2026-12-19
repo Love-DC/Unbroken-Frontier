@@ -8385,6 +8385,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			else:
 				notes.append("That workshop is not finished yet")
 		if building_id != "":
+			var same_type := _same_home_building_offer(target)
+			if not same_type.is_empty():
+				actions.append({"id": "build_same_home_type", "offer": same_type,
+					"label": tr("Plan another %s") % PlayerTextScript.building_name(str(same_type.type))})
 			var repair := _wall_repair_order_offer(building_id, actor_id, tile)
 			if not repair.is_empty():
 				actions.append({"id": "repair_wood_wall", "offer": repair,
@@ -8735,6 +8739,29 @@ func _floor_beneath_furniture(tile: Vector2i, furniture_id: String) -> Dictionar
 	return {"tile": tile, "furniture": furniture_id, "floor": str(floor.get("id", ""))}
 
 
+## A shortcut to the normal placement tool, not a clone of any state.
+func _same_home_building_offer(target: Dictionary) -> Dictionary:
+	if colony == null or architect == null or _load_failed or _actor_location_plan != null \
+			or _actor_location_restore_failed or get_tree().paused or _world_map_open() \
+			or bool(architect.call("active")) or _berry_overlay.active or not _combat_pending.is_empty() \
+			or str(target.get("kind", "")) != "building" or not bool(target.get("visible", false)) \
+			or not (target.get("world_pos") is Vector2):
+		return {}
+	var tile := ExplorationScript.world_pos_to_tile(target.world_pos)
+	var entry := building_at(tile)
+	var id := str(entry.get("id", ""))
+	var type_id := str(entry.get("type", ""))
+	if id.is_empty() or id != str(target.get("id", "")) or not is_building_complete(id) \
+			or type_id not in [BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_WALL,
+				BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_CHAIR, BuildingTypesScript.TYPE_WOOD_TABLE] \
+			or not BuildingTypesScript.is_placeable(type_id) or not _building_visible(entry):
+		return {}
+	var required := BuildingTypesScript.required_tech(type_id)
+	if not required.is_empty() and not research_unlocked().has(required):
+		return {}
+	return {"id": id, "type": type_id}
+
+
 func _construction_preference_offer(target: Dictionary) -> Dictionary:
 	if colony == null or str(target.get("kind", "")) != "building" \
 			or not (target.get("world_pos") is Vector2):
@@ -8875,6 +8902,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_eat_from_pantry"] = choices
 		elif str(action.get("id", "")) in MANUAL_STORAGE_ACTIONS:
 			_context_target["offered_pantry_deposit"] = action.duplicate()
+		elif str(action.get("id", "")) == "build_same_home_type":
+			_context_target["offered_same_home_building"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "automatic_construction_priority":
 			_context_target["offered_construction_preference"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "repair_wood_wall":
@@ -9220,6 +9249,13 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_plan_research_building(action_id)
 	if action_id == "cancel_named_build":
 		return _execute_cancel_named_build()
+	if action_id == "build_same_home_type":
+		var snapshot := _context_target
+		_context_target = {}
+		var offer: Dictionary = snapshot.get("offered_same_home_building", {})
+		if not offer.is_empty() and _same_home_building_offer(snapshot) == offer:
+			return choose_building(str(offer.type))
+		return {"ok": false, "error": tr("Building changed. Open the menu again.")}
 	if action_id == "automatic_construction_priority":
 		var offer: Dictionary = _context_target.get("offered_construction_preference", {})
 		var current := _construction_preference_offer(_context_target)
