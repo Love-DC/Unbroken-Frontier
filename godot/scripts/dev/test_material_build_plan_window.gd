@@ -11,6 +11,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var stage := 0
 
 
 func _initialize() -> void:
@@ -31,6 +32,7 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
+	print("UF_MATERIAL_PLAN_STAGE %d" % stage)
 	print("UF_MATERIAL_BUILD_PLAN passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 5 else 1)
 
@@ -199,11 +201,13 @@ func run() -> void:
 			or not bool(game.call("_add_ground_items", logs, wood, 20).get("ok", false)):
 		finish()
 		return
+	stage = 1
 	var rows := await open_site(pile)
 	if not ck(row_index(rows, "plan_from_ground_material") == -1, "pile with only three planks cannot buy the whole known bill"):
 		finish()
 		return
 	await key(KEY_ESCAPE)
+	stage = 2
 	rows = await open_site(logs)
 	if not ck(row_index(rows, "plan_from_ground_material") == -1, "ambiguous log uses do not expand the menu"):
 		finish()
@@ -212,6 +216,7 @@ func run() -> void:
 	if not bool(game.call("_add_ground_items", pile, plank, 1).get("ok", false)):
 		finish()
 		return
+	stage = 3
 	rows = await open_site(pile)
 	var row := row_index(rows, "plan_from_ground_material")
 	var originals: Array = game.call("blueprint_ids")
@@ -224,11 +229,14 @@ func run() -> void:
 			"real menu selects the unique registry-derived storehouse without placing it or consuming planks"):
 		finish()
 		return
+	stage = 4
 	var anchor := here
 	for dy in range(-4, 5):
 		for dx in range(-4, 5):
 			var at := here + Vector2i(dx, dy)
 			if maxi(absi(dx), absi(dy)) >= 2 and game.call("tile_state", at) == World.VISIBLE \
+					and not Buildings.footprint_cells(Buildings.TYPE_WOOD_STOREHOUSE, at).has(pile) \
+					and Buildings.interact_tile(Buildings.TYPE_WOOD_STOREHOUSE, at) != pile \
 					and bool(game.call("blueprint_preview_at", at).get("valid", false)):
 				anchor = at
 				break
@@ -250,6 +258,7 @@ func run() -> void:
 		return
 	if bool(game.call("architect_status").get("active", false)):
 		game.call("toggle_architect")
+	stage = 5
 	game.call("set_simulation_paused", false)
 	for i in range(1700):
 		if bool(game.call("is_building_complete", site)):
