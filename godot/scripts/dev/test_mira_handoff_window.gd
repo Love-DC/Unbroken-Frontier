@@ -133,12 +133,27 @@ func expected_hash() -> String:
 	return value if value == EXPECTED_RAW_SHA else ""
 
 
-func click_menu(name: String, host: Node) -> bool:
-	var target := host.find_child(name, true, false) as BaseButton
+func activate(target: BaseButton) -> bool:
 	if target == null or not target.is_visible_in_tree() or target.disabled:
 		return false
-	await mouse((target as Control).get_global_rect().get_center())
+	# Match the shipped keyboard path and its follow_focus scroll behavior,
+	# rather than clicking a Control's potentially clipped rect.
+	target.grab_focus()
+	await frames(2)
+	if not target.has_focus():
+		return false
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_ENTER
+		event.physical_keycode = KEY_ENTER
+		event.pressed = down
+		root.push_input(event, true)
+		await process_frame
 	return true
+
+
+func activate_named(name: String, host: Node) -> bool:
+	return await activate(host.find_child(name, true, false) as BaseButton)
 
 
 func output_count(at: Vector2i) -> int:
@@ -168,36 +183,54 @@ func run() -> void:
 	await frames(25)
 	TranslationServer.set_locale("en")
 	var menu := current_scene
-	var open_mods: bool = await click_menu("ModsButton", menu)
-	if not open_mods:
+	var opened: bool = await activate_named("ModsButton", menu)
+	var panel := menu.find_child("ModManager", true, false) as Control
+	if not opened or panel == null or not panel.visible:
+		print("MIRA_PHASE open=0")
 		finish()
 		return
-	var toggle := menu.find_child("Mod_" + MOD.replace(".", "--"), true, false) as CheckBox
+	print("MIRA_PHASE open=1")
+	var toggle := panel.find_child("Mod_" + MOD.replace(".", "--"), true, false) as CheckBox
 	if toggle == null or toggle.button_pressed or not toggle.is_visible_in_tree():
+		print("MIRA_PHASE row=0")
 		finish()
 		return
-	await mouse(toggle.get_global_rect().get_center())
-	var opted_in := toggle.button_pressed
-	var applied: bool = await click_menu("Apply", menu)
-	if not opted_in or not applied:
+	print("MIRA_PHASE row=1")
+	var clicked: bool = await activate(toggle)
+	if not clicked or not toggle.button_pressed:
+		print("MIRA_PHASE select=0")
 		finish()
 		return
-	var colonies: bool = await click_menu("ColoniesButton", menu)
+	print("MIRA_PHASE select=1")
+	var applied: bool = await activate_named("Apply", panel)
+	var selected_rules: Dictionary = menu.get("_enabled")
+	if not applied or panel.visible or selected_rules.get(MOD) != true:
+		print("MIRA_PHASE apply=0")
+		finish()
+		return
+	print("MIRA_PHASE apply=1")
+	var colonies: bool = await activate_named("ColoniesButton", menu)
 	if not colonies:
+		print("MIRA_PHASE colonies=0")
 		finish()
 		return
-	var new_colony: bool = await click_menu("CreateColony", menu)
+	print("MIRA_PHASE colonies=1")
+	var new_colony: bool = await activate_named("CreateColony", menu)
 	if not new_colony:
+		print("MIRA_PHASE create=0")
 		finish()
 		return
+	print("MIRA_PHASE create=1")
 	for _i in 300:
 		if current_scene != null and current_scene.has_method("session_slot"):
 			break
 		await process_frame
 	game = current_scene
 	if game == null or not game.has_method("session_slot"):
+		print("MIRA_PHASE transition=0")
 		finish()
 		return
+	print("MIRA_PHASE transition=1")
 	hud = game.get_node("HUD")
 	await frames(100)
 	game.call("set_simulation_paused", true)
