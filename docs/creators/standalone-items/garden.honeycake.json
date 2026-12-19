@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "garden.honeycake",
+  "version": 1,
+  "default_enabled": false,
+  "provider": "content",
+  "items": [
+    {
+      "id": "game.honeycake",
+      "name": "Honeycake",
+      "nutrition": 32
+    }
+  ],
+  "recipes": [
+    {
+      "id": "garden.bake_honeycake",
+      "name": "Bake cake",
+      "station": "wood_cookstove",
+      "input": {
+        "food.berry": 1
+      },
+      "output": {
+        "game.honeycake": 1
+      },
+      "seconds": 4
+    }
+  ]
+}
