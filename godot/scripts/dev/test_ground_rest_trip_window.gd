@@ -207,8 +207,13 @@ func run() -> void:
 		finish()
 		return
 	await map_click(first, MOUSE_BUTTON_RIGHT)
-	if not ck(str(game.get("_ground_rest_tool_actor")).is_empty() and not bool(actor.get("has_move_target")),
-			"right click cancels the explicit targeting mode without moving or resting"):
+	var right_cancelled := str(game.get("_ground_rest_tool_actor")).is_empty() and not bool(actor.get("has_move_target"))
+	if not await choose_rest(actor):
+		finish()
+		return
+	await key(KEY_ESCAPE)
+	if not ck(right_cancelled and str(game.get("_ground_rest_tool_actor")).is_empty() 			and not bool(actor.get("has_move_target")) and not bool(actor.get("is_resting")),
+			"right click and Escape each cancel the explicit target mode without moving or resting"):
 		finish()
 		return
 	if not await choose_rest(actor):
@@ -217,6 +222,7 @@ func run() -> void:
 	await map_click(first, MOUSE_BUTTON_LEFT)
 	if not ck(str(actor.get("work_source")) == "chosen_ground_rest_travel" and bool(actor.get("has_move_target")) \
 			and actor.get("path_goal_tile") == first and not bool(actor.get("is_resting")) \
+			and not bool(game.call("_visible_threat_near_rest", first)) \
 			and not bool(other.get("is_resting")),
 			"actual target click assigns exactly one path and gives no advance recovery"):
 		finish()
