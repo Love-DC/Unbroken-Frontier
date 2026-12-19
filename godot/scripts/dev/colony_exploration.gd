@@ -8168,13 +8168,17 @@ func _execute_mark_nearby_ripe_berries() -> Dictionary:
 ## replacement and reservation behavior as other named field work.
 ## Current sight comes before any live wildlife lookup. A remembered icon is
 ## not an observation target and no visible neighbour can reveal a hidden one.
-func _visible_observation_id(tile: Vector2i) -> String:
+func _visible_observation_animal(tile: Vector2i) -> Dictionary:
 	if tile_state(tile) != ExplorationScript.VISIBLE:
-		return ""
+		return {}
 	var painted: String = rendered_fauna_kind(tile)
 	if painted == "none" or painted == "unknown" or painted.begins_with("dim_"):
-		return ""
-	return str(fauna_info(tile).get("id", ""))
+		return {}
+	return fauna_info(tile)
+
+
+func _visible_observation_id(tile: Vector2i) -> String:
+	return str(_visible_observation_animal(tile).get("id", ""))
 
 
 func _wildlife_observation_offer(tile: Vector2i) -> Dictionary:
@@ -8392,6 +8396,57 @@ func _execute_drive_wildlife() -> Dictionary:
 	return {"ok": false, "error": error}
 
 
+func _feed_wild_berry_offer(tile: Vector2i) -> Dictionary:
+	var resident: String = selected_colonist_id()
+	if _load_failed or colony == null or scheduler == null or _streamer == null \
+			or resident.is_empty() or selected_colonist_ids() != [resident] or not is_instance_valid(_selected):
+		return {}
+	var actor: Object = _selected
+	var here: Vector2i = actor.call("world_tile")
+	if not bool(colony.call("is_alive", resident)) or bool(actor.get("incapacitated")) \
+			or _is_busy(resident) or _auto_assignments.has(resident) or _manual_claims.has(resident) \
+			or not _is_adjacent_to(here, tile) or tile_state(here) != ExplorationScript.VISIBLE:
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", resident)
+	var cargo_id: String = str(cargo.get("cargo_id", ""))
+	if cargo_id.is_empty() or str(cargo.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID \
+			or int(cargo.get("count", 0)) <= 0:
+		return {}
+	var animal: Dictionary = _visible_observation_animal(tile)
+	var id: String = str(animal.get("id", ""))
+	if id.is_empty() or int(animal.get("species", 0)) != FaunaTypesScript.HERBIVORE \
+			or int(animal.get("phase", FaunaTypesScript.PHASE_IDLE)) == FaunaTypesScript.PHASE_BREEDING \
+			or float(animal.get("hunger", 0.0)) <= 0.0 \
+			or not str(scheduler.call("owner_of", "hunt:" + id)).is_empty():
+		return {}
+	return {"resident": resident, "here": here, "tile": tile, "animal": id,
+		"cargo": cargo_id, "owner": colony.get_instance_id()}
+
+
+func _debit_wild_berry(resident: String, expected_cargo: String) -> bool:
+	var current: Dictionary = colony.call("cargo_of", resident)
+	if str(current.get("cargo_id", "")) != expected_cargo \
+			or str(current.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID \
+			or int(current.get("count", 0)) <= 0:
+		return false
+	return bool((colony.call("remove_cargo", resident, 1) as Dictionary).get("ok", false))
+
+
+func _execute_feed_wild_berry() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_feed_wild_berry", {})
+	_context_target = {}
+	var unavailable: String = tr("This wild animal can no longer be fed here. Open the menu again.")
+	if offered.is_empty() or offered != _feed_wild_berry_offer(offered.tile):
+		return {"ok": false, "error": unavailable}
+	if is_simulation_paused():
+		return {"ok": false, "error": tr("Resume before feeding wildlife.")}
+	var debit: Callable = Callable(self, "_debit_wild_berry").bind(str(offered.resident), str(offered.cargo))
+	if not bool(_streamer.call("feed_wild_berry_at", offered.tile, str(offered.animal), debit)):
+		return {"ok": false, "error": unavailable}
+	_sync_cargo_visuals()
+	return {"ok": true, "error": ""}
+
+
 func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var actions: Array = []
 	var notes: Array = []
@@ -8425,6 +8480,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var drive: Dictionary = _drive_wildlife_offer(tile)
 		if not drive.is_empty():
 			actions.append({"id": "drive_wildlife", "offer": drive, "label": tr("Drive this animal away")})
+		var feed: Dictionary = _feed_wild_berry_offer(tile)
+		if not feed.is_empty():
+			actions.append({"id": "feed_wild_berry", "offer": feed, "label": tr("Feed this animal one berry")})
 	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
@@ -9330,6 +9388,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_wildlife_observation"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drive_wildlife":
 			_context_target["offered_drive_wildlife"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "feed_wild_berry":
+			_context_target["offered_feed_wild_berry"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "mark_ground_berry_stockpile":
 			_context_target["offered_mark_ground_berry_stockpile"] = true
 		elif str(action.get("id", "")) == "remove_stockpile_cell":
@@ -9646,6 +9706,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_wildlife_observation()
 	if action_id == "drive_wildlife":
 		return _execute_drive_wildlife()
+	if action_id == "feed_wild_berry":
+		return _execute_feed_wild_berry()
 	if action_id == "wildlife_door_passage":
 		return _execute_wildlife_door_passage()
 	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:

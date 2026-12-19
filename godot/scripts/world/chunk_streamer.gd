@@ -2840,6 +2840,29 @@ func drive_wildlife_step(origin: Vector2i, expected_id: String, candidates: Arra
 	return "blocked"
 
 
+## Validate the exact resident animal before debiting the selected resident.
+## This synchronous operation never spends berries on an unavailable animal
+## and applies the existing species bite relief, not healing or domestication.
+func feed_wild_berry_at(world_tile: Vector2i, expected_id: String, debit_one: Callable) -> bool:
+	var owner: Dictionary = _active_chunk_context(world_tile)
+	if owner.is_empty() or expected_id.is_empty() or not debit_one.is_valid():
+		return false
+	var data: Object = owner["data"]
+	var animal: Dictionary = FaunaEcologyScript.animal_at(data, world_tile)
+	if animal.is_empty() or str(animal.get("id", "")) != expected_id \
+			or int(animal.get("species", 0)) != FaunaTypesScript.HERBIVORE \
+			or bool(animal.get("_dead", false)) or bool(animal.get("_leaving", false)) \
+			or int(animal.get("phase", FaunaTypesScript.PHASE_IDLE)) == FaunaTypesScript.PHASE_BREEDING:
+		return false
+	var hunger: float = float(animal.get("hunger", 0.0))
+	var relief: float = FaunaTypesScript.bite_relief(FaunaTypesScript.HERBIVORE)
+	if not is_finite(hunger) or hunger <= 0.0 or relief <= 0.0 or not bool(debit_one.call()):
+		return false
+	animal["hunger"] = maxf(0.0, hunger - relief)
+	data.set("ecology_dirty", true)
+	return true
+
+
 func fauna_at(world_tile: Vector2i) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
