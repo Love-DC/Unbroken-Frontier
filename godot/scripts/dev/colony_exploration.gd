@@ -8687,6 +8687,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if _building_visible(building):
 				actions.append({"id": "industrial_power_on" if off else "industrial_power_off",
 					"label": "Restore device power" if off else "Switch device power off", "building_id": building_id})
+			var once := _drill_once_offer(building_id)
+			if not once.is_empty():
+				actions.append({"id": "industrial_drill_once", "offer": once, "label": tr("Extract one load of ore")})
 			var power := _power_for_building(building_id)
 			if not bool(power.get("powered", false)):
 				var power_note := PlayerTextScript.power_line(power)
@@ -9569,6 +9572,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_isolator"] = action.duplicate()
 		elif str(action.get("id", "")) == "wildlife_door_passage":
 			_context_target["offered_wildlife_door"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "industrial_drill_once":
+			_context_target["offered_industrial_drill_once"] = action.get("offer", {})
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "discard_paused_batch":
@@ -9717,6 +9722,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_portrait_camera_follow(action_id)
 	if action_id == "bed_preference":
 		return _execute_bed_preference()
+	if action_id == "industrial_drill_once":
+		var shown: Dictionary = _context_target.get("offered_industrial_drill_once", {})
+		_context_target = {}
+		if shown.is_empty() or shown != _drill_once_offer(str(shown.site)):
+			return {"ok": false, "error": tr("The drill order changed. Open the menu again.")}
+		return command_selected_industrial(str(shown.site), true)
 	if action_id == "discard_paused_batch":
 		var batch: Dictionary = _context_target.get("offered_discard_paused_batch", {})
 		_context_target = {}
@@ -10826,7 +10837,25 @@ func _industrial_powered(building_id: String) -> bool:
 	return IndustrialPowerScript.building_is_powered(_power_cache, building_id)
 
 
-func command_selected_industrial(building_id: String) -> Dictionary:
+func _drill_once_offer(building_id: String) -> Dictionary:
+	var actor_id := selected_colonist_id()
+	if colony == null or scheduler == null or actor_id.is_empty() or selected_colonist_ids() != [actor_id] \
+			or not bool(colony.call("is_alive", actor_id)) or not is_building_complete(building_id):
+		return {}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_DEEP_DRILLER \
+			or bool(record.get("power_disabled", false)) or not _building_visible(record):
+		return {}
+	var owner := str(scheduler.call("owner_of", "industrial:" + building_id))
+	if not owner.is_empty() and owner != actor_id:
+		return {}
+	var origin: Vector2i = colony.call("building_origin", building_id)
+	if (colony.call("underground_target", origin) as Dictionary).is_empty():
+		return {}
+	return {"site": building_id, "actor": actor_id}
+
+
+func command_selected_industrial(building_id: String, one_load: bool = false) -> Dictionary:
 	if _selected == null or colony == null or not is_building_complete(building_id):
 		return {"ok": false, "error": "Select a colonist and a completed device"}
 	var record: Dictionary = colony.call("get_building", building_id)
@@ -10835,6 +10864,8 @@ func command_selected_industrial(building_id: String) -> Dictionary:
 		return {"ok": false, "error": "Not an industrial device"}
 	if bool(record.get("power_disabled", false)):
 		return {"ok": false, "error": "Device power switched off"}
+	if one_load and _drill_once_offer(building_id).is_empty():
+		return {"ok": false, "error": tr("The drill order changed. Open the menu again.")}
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
 	var plan: Dictionary = _plan_direct((_selected as Object).call("world_tile"), interact, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
@@ -10844,8 +10875,9 @@ func command_selected_industrial(building_id: String) -> Dictionary:
 	if not _claim_manual(actor_id, "industrial:" + building_id):
 		return {"ok": false, "error": "Device already has an operator"}
 	var kind: String = "scan" if type_id == "underground_scanner" else "drill"
+	var trip_mode := "drill_once" if one_load else ""
 	if not bool((_selected as Object).call("command_work_path", plan.get("path", []),
-			ExplorationScript.tile_center_world(interact), interact, kind, interact, building_id, "", MOVE_PATH_BUDGET, "manual")):
+			ExplorationScript.tile_center_world(interact), interact, kind, interact, building_id, trip_mode, MOVE_PATH_BUDGET, "manual")):
 		_release_manual(actor_id)
 		return {"ok": false, "error": "Industrial work command rejected"}
 	return {"ok": true, "error": ""}
@@ -10892,6 +10924,10 @@ func _apply_industrial_cycle(worker: Node, tile: Vector2i) -> void:
 			_note(worker_id, "")
 			worker.set("auto_note", "")
 		_underground_view.queue_redraw()
+		if str(worker.get("work_tech")) == "drill_once" and str(worker.get("work_source")) == "manual" \
+				and str(_manual_claims.get(worker_id, "")) == "industrial:" + id:
+			worker.call("cancel_work")
+			_release_manual(worker_id)
 
 
 func _write_drill_output(item: String, count: int, building_id: String) -> bool:
