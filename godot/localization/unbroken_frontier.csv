@@ -318,6 +318,7 @@ Wood Storage,Wood Storage,木材仓库,木材倉庫,Entrepôt de bois
 Wood Storehouse,Wood Storehouse,木材库房,木材庫房,Entrepôt à bois
 Retrieve 1 item,Retrieve 1 item,取出 1 件物品,取出 1 件物品,Récupérer 1 objet
 Retrieve 1 × %s,Retrieve 1 × %s,取出 1 × %s,取出 1 × %s,Récupérer 1 × %s
+Pack 1 cooked meal as a ration,Pack 1 cooked meal as a ration,带走一份熟食作口粮,帶走一份熟食作口糧,Emporter un repas cuisiné comme ration
 Storage contents changed. Open the menu again.,Storage contents changed. Open the menu again.,库存已变化。请重新打开菜单。,庫存已變化。請重新開啟選單。,Le stock a changé. Rouvrez le menu.
 Store %d × %s here (manual),Store %d × %s here (manual),手动存入 %d × %s,手動存入 %d × %s,Déposer %d × %s ici (manuel)
 Carried food or pantry changed. Open the menu again.,Carried food or pantry changed. Open the menu again.,随身食物或食物仓已变化。请重新打开菜单。,隨身食物或食物倉已變化。請重新開啟選單。,Le chargement ou le garde-manger a changé. Rouvrez le menu.
@@ -423,6 +424,8 @@ the workshop input is not being carried,the workshop input is not being carried,
 "Operate drill","Operate drill","操作深钻机","操作深鑽機","Utiliser la foreuse"
 Switch device power off,Switch device power off,关闭设备供电,關閉設備供電,Couper l’alimentation de l’appareil
 Restore device power,Restore device power,恢复设备供电,恢復設備供電,Rétablir l’alimentation de l’appareil
+Start generator,Start generator,启动发电机,啟動發電機,Démarrer le générateur
+Stop generator,Stop generator,停止发电机,停止發電機,Arrêter le générateur
 Device power switched off,Device power switched off,设备供电已手动关闭,設備供電已手動關閉,Alimentation de l’appareil coupée manuellement
 Device power options changed. Open the menu again.,Device power options changed. Open the menu again.,供电选项已变化。请重新打开菜单。,供電選項已變化。請重新開啟選單。,L’option d’alimentation a changé. Rouvrez le menu.
 "Scanning underground","Scanning underground","地下扫描中","地下掃描中","Scan souterrain"
@@ -490,11 +493,13 @@ Last drill output was blocked. Clear a tile beside the drill.,Last drill output 
 "Floor: %d/%d; no door. Build one.","Floor: %d/%d; no door. Build one.","地板：%d/%d；没有门，房外进不来，请建门。","地板：%d/%d；沒有門，房外進不來，請建門。","Sol : %d/%d ; pas de porte. Posez-en une."
 "Open space or room too large","Open space or room too large","露天空地或房间过大","露天空地或房間過大","Espace ouvert ou pièce trop grande"
 "Wood Roof","Wood Roof","木屋顶","木屋頂","Toit en bois"
+"Thatch Roof","Thatch Roof","茅草屋顶","茅草屋頂","Toit de chaume"
 "Tile already has a roof","Tile already has a roof","此格已有屋顶","此格已有屋頂","Cette case a déjà un toit"
 "Build a closed room before roofing","Build a closed room before roofing","请先完成房间围合","請先完成房間圍合","Fermez la pièce avant de poser le toit"
 "Roofed: %d/%d","Roofed: %d/%d","屋顶：%d/%d","屋頂：%d/%d","Toiture : %d/%d"
 "Sheltered room","Sheltered room","受遮蔽房间","受遮蔽房間","Pièce abritée"
 "Sheltered bed: %d percent faster energy recovery","Sheltered bed: %d percent faster energy recovery","受遮蔽的床：精力恢复加快 %d%%","有遮蔽的床：精力恢復加快 %d%%","Lit abrité : récupération d’énergie accélérée de %d %%"
+"Fully floored room: %d percent additional energy recovery","Fully floored room: %d percent additional energy recovery","地板满铺：精力恢复速度再提升 %d%%","地板滿鋪：精力恢復速度再提升 %d%%","Sol entièrement recouvert : récupération d’énergie supplémentaire de %d %%"
 "Wood Chair","Wood Chair","木椅","木椅","Chaise en bois"
 "Wood Table","Wood Table","木桌","木桌","Table en bois"
 "Dining room","Dining room","餐厅","餐廳","Salle à manger"
@@ -573,6 +578,7 @@ Deselect,Deselect,取消选择,取消選擇,Désélectionner
 Clear resident selection without stopping orders,Clear resident selection without stopping orders,取消选择居民但不中断指令,取消選擇居民但不中斷指令,Désélectionner les colons sans interrompre les ordres
 Center view,Center view,聚焦镜头,聚焦鏡頭,Centrer la vue
 Starting land,Starting land,初始之地,初始之地,Terre de départ
+Return to previous view,Return to previous view,返回上次视角,返回上次視角,Revenir à la vue précédente
 Selected colonist,Selected colonist,选中殖民者,選中殖民者,Colon sélectionné
 Center selected group,Center selected group,聚焦所选编组,聚焦所選編組,Centrer sur le groupe sélectionné
 Double-click: focus colonist,Double-click: focus colonist,双击：定位殖民者,雙擊：定位殖民者,Double-clic : centrer sur le colon
@@ -713,6 +719,17 @@ Selection or rest needs changed. Open the menu again.,Selection or rest needs ch
 Prioritize timber,Prioritize timber,优先砍树,優先砍樹,Coupe prioritaire
 "Mark tree for priority (automatic chopping)","Mark tree for priority (automatic chopping)","标为自动砍伐优先","標為自動砍伐優先","Prioriser cet arbre pour la coupe automatique"
 "Assign %s to chop this tree","Assign %s to chop this tree","指派 %s 砍这棵树","指派 %s 砍這棵樹","Demander à %s d'abattre cet arbre"
+Chop this tree after the current one,Chop this tree after the current one,砍完当前树后再砍这棵,砍完目前這棵再砍這棵,Abattre cet arbre après celui en cours
+Queued one more tree for this resident,Queued one more tree for this resident,已为该居民排下一棵树,已為該居民排下一棵樹,Un autre arbre est en attente pour ce résident
+Chop queue changed. Open the menu again.,Chop queue changed. Open the menu again.,砍伐队列已变更，请重新打开菜单。,砍伐佇列已變更，請重新打開選單。,La file de coupe a changé. Rouvrez le menu.
+Tree felled; moving on to the queued tree,Tree felled; moving on to the queued tree,树已砍倒，正在前往下一棵,樹已砍倒，正在前往下一棵,Arbre abattu ; déplacement vers l’arbre suivant
+Tree felled; the queued tree is no longer available,Tree felled; the queued tree is no longer available,树已砍倒，排队的下一棵当前不可砍,樹已砍倒，排隊的下一棵目前不可砍,Arbre abattu ; le prochain arbre n’est plus disponible
+"From this group, assign %s to chop this tree","From this group, assign %s to chop this tree",让组内的 %s 砍下这棵树,讓組內的 %s 砍下這棵樹,Demander à %s du groupe d’abattre cet arbre
+"From this group, assign %s to mine this deposit","From this group, assign %s to mine this deposit",让组内的 %s 开采这处矿,讓組內的 %s 開採這處礦,Demander à %s du groupe d’exploiter ce gisement
+No selected idle resident can take this mining order,No selected idle resident can take this mining order,所选居民目前无人可以接这项采矿指令,所選居民目前無人可以接這項採礦指令,Aucun résident sélectionné disponible ne peut exploiter ce gisement
+Selected group or its mining order changed. Open the menu again.,Selected group or its mining order changed. Open the menu again.,所选居民或采矿条件已变化，请重新打开菜单。,所選居民或採礦條件已變化，請重新打開選單。,Le groupe sélectionné ou l’ordre a changé. Rouvrez le menu.
+No selected idle resident can take this chop order,No selected idle resident can take this chop order,所选居民目前无人可以接这项砍伐指令,所選居民目前無人可以接這項砍伐指令,Aucun résident sélectionné disponible ne peut abattre cet arbre
+Selected group or its chop order changed. Open the menu again.,Selected group or its chop order changed. Open the menu again.,所选居民或砍伐条件已变化，请重新打开菜单。,所選居民或砍伐條件已變化，請重新打開選單。,Le groupe sélectionné ou l’ordre a changé. Rouvrez le menu.
 Clear timber priority,Clear timber priority,清除砍树优先标记,清除砍樹優先標記,Effacer la priorité de coupe
 Drag to clear timber priorities,Drag to clear timber priorities,拖框清除砍树优先标记,拖框清除砍樹優先標記,Glissez pour effacer les priorités de coupe
 Drag over mature trees to prioritize timber,Drag over mature trees to prioritize timber,拖框指定优先砍伐的成熟树,拖框指定優先砍伐的成熟樹,Encadrez les arbres mûrs à couper en priorité
@@ -720,6 +737,7 @@ Timber marks changed: %d,Timber marks changed: %d,砍树优先标记变更：%d,
 Eat one cooked meal from here,Eat one cooked meal from here,吃这里的一份熟食,吃這裡的一份熟食,Manger un repas de ce garde-manger
 This meal order changed. Open the pantry menu again.,This meal order changed. Open the pantry menu again.,进食命令已变更，请重新打开食品仓菜单。,進食命令已變更，請重新打開食品倉選單。,L’ordre de repas a changé. Rouvrez le menu du garde-manger.
 Remove this floor tile (keep furniture),Remove this floor tile (keep furniture),拆除此格地板（保留家具）,拆除此格地板（保留家具）,Retirer ce sol (garder le mobilier)
+"Cancel this floor blueprint (keep furniture)","Cancel this floor blueprint (keep furniture)","取消此地板蓝图（保留家具）","取消此地板藍圖（保留家具）","Annuler le plan de sol (garder le mobilier)"
 Floor changed. Open the menu again.,Floor changed. Open the menu again.,地板已变化。请重新打开菜单。,地板已變化。請重新開啟選單。,Le sol a changé. Rouvrez le menu.
 Eat one raw berry from here,Eat one raw berry from here,吃这里的一份生浆果,吃這裡的一份生漿果,Manger une baie crue de ce garde-manger
 Auto-build this site first,Auto-build this site first,自动建造优先,自動建造優先,Construire ce chantier en priorité
@@ -880,3 +898,69 @@ Pause automatic harvest on this square,Pause automatic harvest on this square,�
 This farm square or its work policy changed,This farm square or its work policy changed,这格农田或其作业设置已变更,這格農田或其作業設定已變更,La parcelle ou ses paramètres de travail ont changé
 Give %s one %s,Give %s one %s,交给 %s 一份 %s,交給 %s 一份 %s,Donner à %s une portion de %s
 This food handoff is no longer possible,This food handoff is no longer possible,现在无法交付这份食物,現在無法交付這份食物,Ce transfert de nourriture n’est plus possible
+Preview a deep drill at this deposit,Preview a deep drill at this deposit,在这处矿床预览深钻机,在這處礦床預覽深鑽機,Prévisualiser une foreuse sur ce gisement
+Deposit or build site changed. Open the menu again.,Deposit or build site changed. Open the menu again.,矿床或建造位置已变化，请重新打开菜单。,礦床或建造位置已變更，請重新開啟選單。,Le gisement ou le site a changé. Rouvrez le menu.
+Observe this animal,Observe this animal,观察这只动物,觀察這隻動物,Observer cet animal
+Stop observing this animal,Stop observing this animal,停止观察这只动物,停止觀察這隻動物,Arrêter d’observer cet animal
+Wild animal is no longer visible.,Wild animal is no longer visible.,这只野生动物已离开视野。,這隻野生動物已離開視野。,L’animal sauvage n’est plus visible.
+This ore pile is reserved for a named smelting batch,This ore pile is reserved for a named smelting batch,此矿堆已预约给指定的熔炼批次,此礦堆已預約給指定熔煉批次,Ce tas est réservé à un lot de fonte
+The stockpile or smelting order changed. Open the menu again.,The stockpile or smelting order changed. Open the menu again.,矿堆或熔炼单已变化。请重新打开菜单。,礦堆或熔煉單已變更。請重新開啟選單。,Le tas ou la commande a changé. Rouvrez le menu.
+Allow wild animals through this door,Allow wild animals through this door,允许野生动物通过此门,允許野生動物通過此門,Laisser passer les animaux sauvages par cette porte
+Block wild animals at this door,Block wild animals at this door,禁止野生动物通过此门,禁止野生動物通過此門,Bloquer le passage des animaux sauvages par cette porte
+Door passage changed. Open the menu again.,Door passage changed. Open the menu again.,这扇门的通行设置已变更。请重新打开菜单。,這扇門的通行設定已變更。請重新開啟選單。,L’accès à la porte a changé. Rouvrez le menu.
+Choose a resting spot,Choose a resting spot,选择休息点,選擇休息點,Choisir un lieu de repos
+Cancel trip to rest spot,Cancel trip to rest spot,取消前往休息点,取消前往休息點,Annuler le trajet vers le lieu de repos
+This nearby resting spot is no longer available,This nearby resting spot is no longer available,这个附近休息点已不可用,這個附近休息點已不可用,Ce lieu de repos proche n’est plus disponible
+Going to the chosen rest spot,Going to the chosen rest spot,前往指定休息点,前往指定休息點,En route vers le lieu de repos choisi
+Click a nearby safe empty square to rest here,Click a nearby safe empty square to rest here,左键点一处附近安全空地作为休息点,左鍵點一處附近安全空地作為休息點,Cliquez sur une case vide et sûre pour vous reposer
+Drive this animal away,Drive this animal away,赶走这只野生动物,趕走這隻野生動物,Éloigner cet animal
+That animal or resident moved. Open the menu again.,That animal or resident moved. Open the menu again.,动物或居民已移动。请重新打开菜单。,動物或居民已移動。請重新開啟選單。,L’animal ou le résident a bougé. Rouvrez le menu.
+Resume before driving away wildlife.,Resume before driving away wildlife.,继续运行时间后才能驱离野生动物。,繼續運行時間後才能驅離野生動物。,Reprenez la simulation pour éloigner l’animal.
+This animal will not leave its breeding site.,This animal will not leave its breeding site.,这只动物正在繁殖，不会离开繁殖地点。,這隻動物正在繁殖，不會離開繁殖地點。,Cet animal ne quittera pas son site de reproduction.
+No safe space to drive this animal away.,No safe space to drive this animal away.,没有能把这只动物赶过去的安全空地。,沒有能把這隻動物趕過去的安全空地。,Aucune case sûre où éloigner cet animal.
+Rest in this bed until healed,Rest in this bed until healed,在这张床上休养到伤势恢复,在這張床上休養到傷勢恢復,Se reposer dans ce lit jusqu’à guérison
+Extract one load of ore,Extract one load of ore,只钻取一份矿石,只鑽取一份礦石,Extraire une charge de minerai
+The drill order changed. Open the menu again.,The drill order changed. Open the menu again.,钻探指令已变化。请重新打开菜单。,鑽探指令已變更。請重新開啟選單。,L’ordre de forage a changé. Rouvrez le menu.
+Repair door with 1 log (up to %d HP),Repair door with 1 log (up to %d HP),用1根原木修门（最多%d耐久）,用1根原木修門（最多%d耐久）,Réparer la porte avec 1 bûche (%d PV max.)
+Continue repairing (up to %d logs),Continue repairing (up to %d logs),持续修理（最多%d根原木）,持續修理（最多%d根原木）,Continuer la réparation (jusqu’à %d bûches)
+Repair stopped: a threat is nearby,Repair stopped: a threat is nearby,附近有威胁，修理已停止,附近有威脅，修理已停止,Réparation arrêtée : menace à proximité
+Push wooden table one square away,Push wooden table one square away,把木桌往前推一格,把木桌往前推一格,Pousser la table en bois d’une case
+"Table, resident or destination changed. Open the menu again.","Table, resident or destination changed. Open the menu again.",桌子、居民或目标格有变化。请重新打开菜单。,桌子、居民或目標格有變化。請重新開啟選單。,La table ou la case a changé. Rouvrez le menu.
+Reassign preferred bed from %s to %s,Reassign preferred bed from %s to %s,把%s的首选床改派给%s,把%s的首選床改派給%s,Réattribuer le lit préféré de %s à %s
+Preferred bed reassigned to %s,Preferred bed reassigned to %s,首选床已改派给%s,首選床已改派給%s,Lit préféré réattribué à %s
+Put down one %s and keep the rest,Put down one %s and keep the rest,放下1份%s并保留其余,放下1份%s並保留其餘,Poser un exemplaire de %s et garder le reste
+Allow ordinary stockpile goods,Allow ordinary stockpile goods,恢复普通堆放,恢復普通堆放,Autoriser les marchandises habituelles
+Reserve this stockpile square for logs,Reserve this stockpile square for logs,只在这格堆放原木,只在這格堆放原木,Réserver cette case aux bûches
+Stockpile changed. Open the menu again.,Stockpile changed. Open the menu again.,堆区已变化。请重新打开菜单。,堆區已變更。請重新開啟選單。,La zone de stockage a changé. Rouvrez le menu.
+Feed %s one %s without waking them,Feed %s one %s without waking them,给卧床的%s喂一份%s,給臥床的%s餵一份%s,Nourrir %s avec une portion de %s sans interrompre le repos
+Feeding at the bedside is no longer possible,Feeding at the bedside is no longer possible,现在无法喂卧床伤员,現在無法餵臥床傷員,Il n’est plus possible de nourrir ce patient
+Guard here until the nearby threat clears,Guard here until the nearby threat clears,在此守到附近安全,在此守到附近安全,Garder ce poste jusqu’à disparition du danger proche
+The guard position or visible threat changed. Open the menu again.,The guard position or visible threat changed. Open the menu again.,驻守位置或可见威胁已变化。请重新打开菜单。,駐守位置或可見威脅已變更。請重新開啟選單。,Le poste ou la menace visible a changé. Rouvrez le menu.
+Cancel this floor blueprint (keep conduit),Cancel this floor blueprint (keep conduit),取消此地板蓝图（保留电缆）,取消此地板藍圖（保留電纜）,Annuler le plan de sol (garder le câble)
+Remove this floor tile (keep conduit),Remove this floor tile (keep conduit),拆除此格地板（保留电缆）,拆除此格地板（保留電纜）,Retirer ce sol (garder le câble)
+Iron-banded Door,Iron-banded Door,铁箍门,鐵箍門,Porte cerclée de fer
+Copper Sawbench,Copper Sawbench,铜制动力锯台,銅製動力鋸台,Banc de sciage en cuivre
+Workshop needs power,Workshop needs power,工坊需要供电,工坊需要供電,L’atelier a besoin de courant
+Copper Work Lamp,Copper Work Lamp,铜线工作灯,銅線工作燈,Lampe de travail en cuivre
+Shelter inside this doorway,Shelter inside this doorway,进门后留在屋里避险,進門後留在屋裡避險,S’abriter de ce côté de la porte
+End indoor shelter order,End indoor shelter order,解除室内避险,解除室內避險,Mettre fin à la mise à l’abri
+Shelter or resident changed. Open the menu again.,Shelter or resident changed. Open the menu again.,房间或居民状态已变。请重新打开菜单。,房間或居民狀態已變。請重新開啟選單。,L’abri ou le résident a changé. Rouvrez le menu.
+Indoor shelter order ended,Indoor shelter order ended,已解除室内避险,已解除室內避險,Mise à l’abri terminée
+Resident will shelter indoors instead of taking automatic work,Resident will shelter indoors instead of taking automatic work,居民将留在屋内避险并暂停自动工作,居民將留在屋內避險並暫停自動工作,Le résident restera à l’abri sans prendre de travail automatique
+Use normal power priority,Use normal power priority,恢复常规供电优先级,恢復常規供電優先級,Rétablir la priorité normale
+Prioritize power to this device,Prioritize power to this device,优先为此设备供电,優先為此設備供電,Alimenter cet appareil en priorité
+Power: reserved for priority devices,Power: reserved for priority devices,电力：优先供给选定设备,電力：優先供給選定設備,Électricité réservée aux appareils prioritaires
+"Save and return to main menu","Save and return to main menu","保存并返回主菜单","儲存並返回主選單","Enregistrer et revenir au menu principal"
+"Return to the main menu without saving?","Return to the main menu without saving?","不保存并返回主菜单？","不儲存並返回主選單？","Revenir au menu principal sans enregistrer ?"
+"Could not save. Your colony is still open.","Could not save. Your colony is still open.","保存失败，当前殖民地没有关闭。","儲存失敗，目前殖民地沒有關閉。","Échec de l’enregistrement. Votre colonie est toujours ouverte."
+Repair sawbench with 1 copper ingot (up to %d HP),Repair sawbench with 1 copper ingot (up to %d HP),用1枚铜锭修理锯台（最多恢复%d耐久）,用1枚銅錠修理鋸台（最多恢復%d耐久）,Réparer le banc de sciage avec 1 lingot de cuivre (jusqu’à %d PV)
+Pause the sawbench order before repairing,Pause the sawbench order before repairing,维修前先暂停锯台订单,維修前先暫停鋸台訂單,Mettre la commande en pause avant de réparer le banc de sciage
+Maintain a stock of at least four planks,Maintain a stock of at least four planks,维持至少四块木板库存,維持至少四塊木板庫存,Maintenir un stock d’au moins quatre planches
+Scan once for %s,Scan once for %s,定向扫描一次：%s,定向掃描一次：%s,Effectuer un balayage ciblé de %s
+"No %s found this scan. Try a general scan.","No %s found this scan. Try a general scan.","本轮没发现%s。可改用普通扫描。","本輪未發現%s。可改用一般掃描。","Aucun %s trouvé. Essayez un balayage général."
+Scanner or selected resident changed. Open the menu again.,Scanner or selected resident changed. Open the menu again.,扫描器或选中的居民已改变。请重新打开菜单。,掃描器或選中的居民已變更。請重新開啟選單。,Le scanner ou le résident choisi a changé. Rouvrez le menu.
+Wood storage destroyed: %d of %d stored units spilled nearby.,Wood storage destroyed: %d of %d stored units spilled nearby.,小木仓已毁：%d/%d 件原存货落在附近。,小木倉已毀：%d/%d 件原存貨落在附近。,Réserve détruite : %d unités sur %d sont tombées à proximité.
+Clear colony research focus,Clear colony research focus,清除全殖民地研究目标,清除全殖民地研究目標,Retirer l’objectif de recherche de la colonie
+Colony research focus this session: %s,Colony research focus this session: %s,本次游戏全殖民地优先研究：%s,本次遊戲全殖民地優先研究：%s,Priorité de recherche pour cette session : %s
+Maintain two cooked meals from meat,Maintain two cooked meals from meat,用肉维持两份熟食储备,用肉維持兩份熟食儲備,Maintenir deux repas cuisinés à base de viande
+Stop maintaining the meat meal reserve,Stop maintaining the meat meal reserve,停止维持肉餐储备,停止維持肉餐儲備,Cesser de maintenir la réserve de repas à la viande

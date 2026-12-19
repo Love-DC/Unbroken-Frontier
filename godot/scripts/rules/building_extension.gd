@@ -10,7 +10,7 @@ const MAX_ACCEPTED := 2
 const FIELDS := ["id", "name", "template", "accepts"]
 
 static func validate(rows: Array, claimed: Dictionary, source: String,
-		registered_materials: Dictionary = {}) -> String:
+		registered_materials: Dictionary = {}, construction_materials: Dictionary = {}) -> String:
 	for index in rows.size():
 		var row: Variant = rows[index]
 		var here := "%s: buildings[%d]" % [source, index]
@@ -40,8 +40,8 @@ static func validate(rows: Array, claimed: Dictionary, source: String,
 			if not row.materials is Dictionary or row.materials.size() != 1:
 				return here + ".materials must contain exactly one registered nonfood material"
 			var material: Variant = row.materials.keys()[0]
-			if not material is String or not material.begins_with("game.") or not registered_materials.has(material):
-				return here + ".materials expects a registered nonfood game.* id"
+			if not material is String or not construction_materials.has(material):
+				return here + ".materials expects a nonfood item defined by the base game, this module or a declared dependency"
 			var count: Variant = row.materials[material]
 			if not (count is int or count is float) or not is_finite(count) \
 					or count < 1 or count > ItemTypes.CARRY_CAPACITY or count != floor(count):

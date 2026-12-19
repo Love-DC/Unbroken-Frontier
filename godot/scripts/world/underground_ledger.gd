@@ -4,6 +4,7 @@ extends RefCounted
 ## Authoritative discovered-only state. Exhausted cells remain occupied forever.
 const Geology = preload("res://scripts/world/underground_geology.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const ScanOreKinds = preload("res://scripts/world/surface_ore.gd")
 const MAX_INDEX: int = 1000000
 const DRILL_RADIUS: int = 6
 
@@ -25,13 +26,19 @@ func deposits() -> Array:
 		rows.append((_deposits[id] as Dictionary).duplicate(true))
 	return rows
 
-func discover(seed: int, scanner_id: String, origin: Vector2i, bounds: Object = null) -> Dictionary:
+func discover(seed: int, scanner_id: String, origin: Vector2i, bounds: Object = null,
+		ore_filter: int = ScanOreKinds.ORE_NONE) -> Dictionary:
 	var index: int = next_index(scanner_id)
-	if not _valid_scanner_id(scanner_id) or index >= MAX_INDEX:
+	if not _valid_scanner_id(scanner_id) or index >= MAX_INDEX \
+			or ore_filter not in [ScanOreKinds.ORE_NONE, ScanOreKinds.ORE_IRON, ScanOreKinds.ORE_COPPER]:
 		return {}
 	for attempt in range(Geology.MAX_ATTEMPTS):
 		var row: Dictionary = Geology.candidate(seed, scanner_id, index, origin, attempt)
 		if row.is_empty():
+			continue
+		# The same attempts, radius, deposit identities and geology apply
+		# regardless of preference. Rejected alternatives are not discoveries.
+		if ore_filter != ScanOreKinds.ORE_NONE and int(row["ore_id"]) != ore_filter:
 			continue
 		var collision: bool = false
 		for cell in row["cells"]:
