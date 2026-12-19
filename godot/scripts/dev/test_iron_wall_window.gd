@@ -282,10 +282,16 @@ func run() -> void:
 		game.call("apply_structure_damage",wall,amount)
 	var after: Dictionary = game.call("find_path",start,AT,2400)
 	stage = 5
-	ck(not bool(before.get("ok",false)) and not bool(colony.call("has_building",wall)) and bool(after.get("ok",false)) \
+	print("UF_IRON_WALL_TAIL destroyed=%d path_before=%d path_after=%d open_tile=%d shelter_cleared=%d door_open=%d reference_held=%d" % [
+		int(not bool(colony.call("has_building",wall))),int(bool(before.get("ok",false))),int(bool(after.get("ok",false))),
+		int(bool(game.call("is_tile_walkable",AT))),int(not bool(colony.call("bed_is_sheltered",bed))),
+		int(bool(game.call("is_tile_walkable",DOOR))),int(int(colony.call("building_health",reference)) == 120 - amount)])
+	if not ck(not bool(before.get("ok",false)) and not bool(colony.call("has_building",wall)) and bool(after.get("ok",false)) \
 		and bool(game.call("is_tile_walkable",AT)) and not bool(colony.call("bed_is_sheltered",bed)) \
 		and bool(game.call("is_tile_walkable",DOOR)) and int(colony.call("building_health",reference)) == 120 - amount,
-		"real destruction clears the blocked cell and cached shelter; the route opens and the door and wood wall stay unchanged")
+		"real destruction clears the blocked cell and cached shelter; the route opens and the door and wood wall stay unchanged"):
+		finish()
+		return
 	stage = 6
 	var chose := await choose_actor(worker,walker_id)
 	var started: bool = chose and bool(game.call("command_selected_move",World.tile_center_world(AT)))
@@ -295,8 +301,12 @@ func run() -> void:
 			break
 		await process_frame
 	game.call("set_simulation_paused",true)
-	ck(started and start != AT and worker.call("world_tile") == AT,
-		"the actual selected resident follows the restored route onto the former wall cell")
+	print("UF_IRON_WALL_TAIL selected=%d issued=%d distinct_start=%d reached=%d" % [
+		int(chose),int(started),int(start != AT),int(worker.call("world_tile") == AT)])
+	if not ck(started and start != AT and worker.call("world_tile") == AT,
+			"the actual selected resident follows the restored route onto the former wall cell"):
+		finish()
+		return
 	stage = 7
 	# Empty room with only reinforced boundaries isolates the regular roof
 	# shortcut from existing roofs, wooden walls, doors and clicked furniture.
@@ -304,9 +314,10 @@ func run() -> void:
 	var pocket_ready := true
 	for offset: Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
 		pocket_ready = not place_fixture(Buildings.TYPE_REINFORCED_WALL,pocket+offset).is_empty() and pocket_ready
-	var can_plan: bool = pocket_ready and bool(colony.call("room_at",pocket).get("enclosed",false)) \
-		and bool(colony.call("can_place",Buildings.TYPE_WOOD_ROOF,pocket).get("ok",false)) \
-		and int(game.call("tile_state",pocket)) == World.VISIBLE
+	var enclosed: bool = bool(colony.call("room_at",pocket).get("enclosed",false))
+	var legal: bool = bool(colony.call("can_place",Buildings.TYPE_WOOD_ROOF,pocket).get("ok",false))
+	var visible: bool = int(game.call("tile_state",pocket)) == World.VISIBLE
+	var can_plan: bool = pocket_ready and enclosed and legal and visible
 	var rows: Array = []
 	if can_plan:
 		rows = await open_site(pocket)
@@ -314,6 +325,9 @@ func run() -> void:
 	if roof_row >= 0:
 		await click_row(roof_row)
 	var roof: Dictionary = colony.call("roof_at_tile",pocket)
+	print("UF_IRON_WALL_TAIL walls=%d enclosed=%d legal=%d visible=%d action=%d roof=%d" % [
+		int(pocket_ready),int(enclosed),int(legal),int(visible),int(roof_row >= 0),
+		int(roof.get("state","") == "blueprint" and roof.get("type","") == Buildings.TYPE_WOOD_ROOF")])
 	ck(can_plan and roof_row >= 0 and roof.get("state","") == "blueprint" \
 		and roof.get("type","") == Buildings.TYPE_WOOD_ROOF,
 		"right-click on an empty visible room bounded only by reinforced walls creates the ordinary roof plan")
