@@ -1,13 +1,15 @@
 extends RefCounted
 
 ## A deliberately narrow data-only variant: existing wood storage geometry,
-## construction bill and simulation, with a narrower existing stock filter.
+## construction bill and simulation, with an explicit local stock filter.
 const Catalog := preload("res://scripts/rules/module_catalog.gd")
 const TEMPLATE := "wood_storage"
 const ITEMS := ["wood.log", "wood.plank"]
+const MAX_ACCEPTED := 2
 const FIELDS := ["id", "name", "template", "accepts"]
 
-static func validate(rows: Array, claimed: Dictionary, source: String) -> String:
+static func validate(rows: Array, claimed: Dictionary, source: String,
+		registered_materials: Dictionary = {}) -> String:
 	for index in rows.size():
 		var row: Variant = rows[index]
 		var here := "%s: buildings[%d]" % [source, index]
@@ -25,11 +27,11 @@ static func validate(rows: Array, claimed: Dictionary, source: String) -> String
 			return here + ".name must be 1..18 visible characters"
 		if row.template != TEMPLATE:
 			return here + ".template must be wood_storage"
-		if not row.accepts is Array or row.accepts.is_empty() or row.accepts.size() > ITEMS.size():
-			return here + ".accepts must be a nonempty subset of wood.log and wood.plank"
+		if not row.accepts is Array or row.accepts.is_empty() or row.accepts.size() > MAX_ACCEPTED:
+			return here + ".accepts must list one or two allowed materials"
 		var items := {}
 		for item in row.accepts:
-			if not item is String or item not in ITEMS or items.has(item):
+			if not item is String or (item not in ITEMS and not registered_materials.has(item)) or items.has(item):
 				return here + ".accepts contains unknown or duplicate items"
 			items[item] = true
 		claimed[row.id] = here
