@@ -972,7 +972,8 @@ static func inspection_lines(target: Dictionary) -> String:
 			if material != "":
 				var restore := FoodConfigScript.restore_for(material)
 				if restore > 0.0:
-					lines.append(_t("Satiation restored per unit: %s") % String.num(restore))
+					var points := str(int(restore)) if restore == floor(restore) else String.num(restore)
+					lines.append(_t("Satiation restored per unit: %s") % points)
 				lines.append_array(_material_use_lines(material))
 		"ore":
 			var ore_id := int(target.get("ore_id", 0))
