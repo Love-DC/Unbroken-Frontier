@@ -121,8 +121,11 @@ func verify() -> bool:
 	var near_chair := place(CHAIR, near_site)
 	var added: Dictionary = colony.call("add_cargo", id, MEAL, 2)
 	game.get_node("HUD").call("dismiss_guide")
-	game.call("select_colonist", -1)
-	await _pointer(await _aim(eater.global_position), MOUSE_BUTTON_LEFT)
+	game.call("clear_resident_selection")
+	if not (game.call("selected_colonist_ids") as Array).is_empty():
+		return false
+	var actor_point: Vector2 = await _aim(eater.global_position)
+	await _pointer(actor_point, MOUSE_BUTTON_LEFT)
 	if game.call("selected_colonist_ids") != [id]:
 		return false
 	game.call("debug_set_food", id, 55.0)
