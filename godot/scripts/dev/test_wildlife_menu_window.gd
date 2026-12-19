@@ -186,7 +186,6 @@ func run() -> void:
 	await frames(85)
 	hud.call("dismiss_guide")
 	TranslationServer.set_locale("zh_CN")
-	game.call("set_simulation_paused", true)
 	var ids: Array = game.call("colonist_ids")
 	if ids.is_empty():
 		finish()
@@ -195,10 +194,30 @@ func run() -> void:
 	var actor: Node2D = game.call("_colonist_by_id", resident)
 	await screen_site(actor.call("world_tile"))
 	await mouse(root.get_canvas_transform() * actor.global_position)
-	var young := find_live(false)
-	if young == NO_TILE or str(game.call("selected_colonist_id")) != resident:
+	var young := NO_TILE
+	var ready_until := Time.get_ticks_msec() + 12000
+	var selected := str(game.call("selected_colonist_id")) == resident
+	while selected and Time.get_ticks_msec() < ready_until:
+		young = find_live(false)
+		if young != NO_TILE:
+			break
+		await frames(10)
+	var live_young := 0
+	var painted_young := 0
+	var fog: Object = game.get("fog")
+	for key in fog.state.visible_keys():
+		var tile := World.tile_from_key(key)
+		var detail: Dictionary = game.call("fauna_info", tile)
+		if not bool(detail.get("present", false)) or bool(detail.get("mature", false)):
+			continue
+		live_young += 1
+		var painted := str(game.call("rendered_fauna_kind", tile))
+		painted_young += int(painted not in ["unknown", "none"] and not painted.begins_with("dim_"))
+	print("UF_WILDLIFE_MENU_READY live=%d painted=%d selected=%d" % [live_young, painted_young, int(selected)])
+	if young == NO_TILE or not selected:
 		finish()
 		return
+	game.call("set_simulation_paused", true)
 	var notes := await open_tile(young)
 	var reports_young := notes.has(YOUNG) and row_index(hud.call("context_menu_actions"), "hunt_wildlife") < 0 \
 		and not bool(actor.get("has_move_target"))
