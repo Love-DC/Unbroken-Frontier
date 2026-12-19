@@ -57,6 +57,7 @@ const JOB_ORDER: Array = ["mining", "research", "chopping", "hauling", "construc
 	"production", "foraging"]
 const TECH_NAMES: Dictionary = {
 	"deep_drilling": "Deep Drilling",
+	"stock_planning": "Stock Planning",
 	"ground_penetrating_scanner": "Ground-Penetrating Scanner",
 }
 
