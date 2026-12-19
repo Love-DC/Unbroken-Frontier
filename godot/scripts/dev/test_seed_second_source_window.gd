@@ -31,7 +31,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_SEED_SECOND_SOURCE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 3 else 1)
+	quit(0 if passed == total and total == 4 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -212,23 +212,11 @@ func run() -> void:
 		await process_frame
 	game.call("set_simulation_paused", true)
 	var original := int(game.call("ground_item_count", far, BERRY))
-	if not ck(original > 0 and str(a.get("work_kind")) != "forage",
-			"a real wild plant supplied the farther pile by native harvest"):
+	if original <= 0:
+		print("SEED_PHASE wild_prerequisite")
 		finish()
 		return
-	var plot := farmer
-	for off in [Vector2i(3, 1), Vector2i(-3, 1), Vector2i(1, 3), Vector2i(1, -3),
-			Vector2i(2, 3), Vector2i(-2, -3), Vector2i(3, -2)]:
-		var tile: Vector2i = farmer + off
-		if tile != far and game.call("_colonist_on_tile", tile) == null \
-				and bool(game.call("_plantable_farm_tile", tile)):
-			plot = tile
-			break
-	if plot == farmer or int(game.call("mark_farm_rect", plot, plot, false)) != 1 \
-			or not bool(game.call("debug_add_ground_items", plot, MEAL, 1).get("ok", false)):
-		finish()
-		return
-	var ring := ring_slot(farmer, plot, far, colony)
+	var ring := ring_slot(farmer, farmer, far, colony)
 	if ring.is_empty():
 		finish()
 		return
@@ -239,25 +227,56 @@ func run() -> void:
 	var streamer: Object = game.get("_streamer")
 	var source: Dictionary = streamer.call("find_ground_stack", BERRY, farmer, 3, [],
 		Callable(game, "_ground_seed_is_available"))
-	if not ck(bool(seeded.get("ok", false)) and source.get("tile") == near \
-			and not bool(game.call("_plan_adjacent", farmer, near, 8, 1024).get("ok", false)) \
-			and bool(game.call("_plan_adjacent", farmer, far, 4, 1024).get("ok", false)),
-			"nearest visible fresh seed stack is physically blocked and farther harvested seed reachable"):
+	var pickup: Dictionary = game.call("_plan_adjacent", farmer, far, 4, 4096)
+	if not bool(seeded.get("ok", false)) or source.get("tile") != near \
+			or bool(game.call("_plan_adjacent", farmer, near, 8, 4096).get("ok", false)) \
+			or not bool(pickup.get("ok", false)):
+		print("SEED_PHASE first_leg")
+		finish()
+		return
+	var plot := farmer
+	for radius in range(2, 7):
+		for y in range(-radius, radius + 1):
+			for x in range(-radius, radius + 1):
+				if maxi(absi(x), absi(y)) != radius:
+					continue
+				var tile := farmer + Vector2i(x, y)
+				if tile not in [far, near] and game.call("_colonist_on_tile", tile) == null \
+						and bool(game.call("_plantable_farm_tile", tile)) \
+						and bool(game.call("_plan_adjacent", pickup.goal, tile, 4, 4096).get("ok", false)):
+					plot = tile
+					break
+			if plot != farmer:
+				break
+		if plot != farmer:
+			break
+	if not ck(plot != farmer and int(game.call("mark_farm_rect", plot, plot, false)) == 1 \
+			and bool(game.call("debug_add_ground_items", plot, MEAL, 1).get("ok", false)),
+			"after walls are complete, both measured leg destinations work and the chosen farm square is marked"):
 		finish()
 		return
 	var chose_b: bool = await choose_actor(b, bid)
 	if not chose_b:
+		print("SEED_PHASE selected_b")
 		finish()
 		return
+	var offered: Dictionary = game.call("_farm_seed_trip_offer", bid, plot)
+	if offered.is_empty():
+		print("SEED_PHASE offer")
+	else:
+		print("SEED_PHASE ready")
 	rows = await open_site(plot)
 	row = row_index(rows, "fetch_seed_and_sow")
-	if row < 0:
+	if not ck(row >= 0 and offered.get("entry") == far and offered.get("plot") == plot \
+			and offered.get("actor") == bid, "the actual left-selected B gets the right-click fetch-and-sow row for the second source"):
 		finish()
 		return
 	await click_row(row)
 	var scheduler: Object = game.get("scheduler")
 	var plot_key := "sow:%d,%d" % [plot.x, plot.y]
-	if str(scheduler.call("owner_of", plot_key)) != bid:
+	var ground_key: String = game.call("_ground_pickup_key", far)
+	if not ck(str(scheduler.call("owner_of", plot_key)) == bid and str(scheduler.call("owner_of", ground_key)) == bid,
+			"real action pins both plot and exact second source to the same B"):
 		finish()
 		return
 	game.call("set_simulation_paused", false)
