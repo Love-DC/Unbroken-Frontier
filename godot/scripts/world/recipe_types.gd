@@ -46,6 +46,7 @@ const _BASE: Dictionary = {
 	},
 	"iron_ingot": {
 		"building": "iron_smelter",
+		"marked_stockpile_input": true,
 		"input": {"ore.iron": 2},
 		"output": {"metal.iron": 1},
 		"seconds": 10.0,
@@ -55,6 +56,7 @@ const _BASE: Dictionary = {
 		"building": "iron_smelter",
 		"station": "iron_smelter",
 		"name": "Smelt copper",
+		"marked_stockpile_input": true,
 		"input": {"ore.copper": 2},
 		"output": {"metal.copper": 1},
 		"seconds": 10.0,
