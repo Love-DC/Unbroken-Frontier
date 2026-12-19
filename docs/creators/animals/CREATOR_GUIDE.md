@@ -59,3 +59,11 @@ godot --headless --path godot --script res://scripts/dev/test_creator_animals_wi
 ```
 
 这些是显式启动的 Linux 实窗／无头回归，不是默认启用的 CI 工作流。图块差异是预设配色，不表示有正式新美术或游戏场景内的姓名标签。
+
+## 可选狩猎掉落和营养
+
+[garden.orchard_grazer.json](garden.orchard_grazer.json) 是独立示例。用唯一的 `game.*` 物品 ID 声明 `drop`，并填写物品名 `name` 和每只动物的掉落数量 `count`。成年动物才能按原版的单人右键狩猎流程产出这份物品；没有 drop 的 MOD 动物维持原来的观察行为。
+
+- 只有明确在 drop 中填写 `nutrition`（1–100）才把该掉落加入既有食物资料，例如果园食草动物的掉落。它按同一套饥饿、路线和库存规则被居民食用，不自动生成菜谱。
+- 不填营养的掉落只是材料，可正常拾取，配方可以引用其物品 ID。原版 `food.raw_meat` 不能被 MOD 重新声明，仍不能直接吃。
+- 不要复用另一动物的掉落 ID；活动包之间的重复会被拒绝。上述配置随动物包版本和内容摘要一起锁定。
