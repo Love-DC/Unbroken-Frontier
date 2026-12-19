@@ -243,7 +243,8 @@ func set_origin(tile: Vector2i) -> void:
 ## Shift-drag builds rectangular floors or an axis-aligned line of walls.
 ## Keeping the normal click path unchanged preserves precision placement.
 func supports_drag() -> bool:
-	return placing() and _type_id in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_ROOF]
+	return placing() and _type_id in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL,
+		BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_POWER_CONDUIT]
 
 
 func dragging() -> bool:
@@ -287,7 +288,7 @@ func drag_cells() -> Array:
 	# a huge rectangular preview or millions of blueprint records.
 	var delta: Vector2i = _origin - _drag_start
 	var out: Array = []
-	if _type_id == BuildingTypesScript.TYPE_WOOD_WALL:
+	if _type_id in [BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_POWER_CONDUIT]:
 		var horizontal: bool = absi(delta.x) >= absi(delta.y)
 		var length: int = mini(absi(delta.x if horizontal else delta.y), MAX_WALL_LINE - 1)
 		var step := Vector2i(1 if delta.x >= 0 else -1, 0) if horizontal else Vector2i(0, 1 if delta.y >= 0 else -1)
@@ -309,7 +310,9 @@ func finish_drag(tile: Vector2i) -> Dictionary:
 	var targets: Array = drag_cells()
 	cancel_drag()
 	var count := 0
-	for target in targets:
+	for target: Vector2i in targets:
+		if not _can_preview_drag_tile(target):
+			continue
 		set_origin(target)
 		var result: Dictionary = commit()
 		if bool(result.get("ok", false)):
@@ -333,6 +336,13 @@ func cells() -> Array:
 ## colony, an illegal overlap -- and `error` says which. A preview with no hover
 ## yet is reported as `valid=false` with a plain reason instead of pretending the
 ## cursor is at (0,0).
+## Only new conduit batches constrain the route preview/commit to visible cells.
+## Ordinary single placement and all existing building kinds keep their rules.
+func _can_preview_drag_tile(tile: Vector2i) -> bool:
+	return _type_id != BuildingTypesScript.TYPE_POWER_CONDUIT \
+		or (_tile_is_visible.is_valid() and bool(_tile_is_visible.call(tile)))
+
+
 func preview() -> Dictionary:
 	var result: Dictionary = {
 		"active": _state == STATE_PLACING,
@@ -365,8 +375,9 @@ func preview() -> Dictionary:
 				and _colony.has_method("preview_buildable_floor_tiles"):
 			allowed = _colony.call("preview_buildable_floor_tiles", targets)
 		else:
-			for tile in targets:
-				if bool(_colony.call("can_place", _type_id, tile).get("ok", false)):
+			for tile: Vector2i in targets:
+				if _can_preview_drag_tile(tile) \
+						and bool(_colony.call("can_place", _type_id, tile).get("ok", false)):
 					allowed.append(tile)
 		result["cells"] = targets
 		result["allowed_cells"] = allowed

@@ -7,6 +7,7 @@ const Coords := preload("res://scripts/world/chunk_coords.gd")
 const Fauna := preload("res://scripts/world/fauna_ecology.gd")
 const Types := preload("res://scripts/world/fauna_types.gd")
 const Items := preload("res://scripts/world/item_types.gd")
+const Food := preload("res://scripts/world/food_config.gd")
 const Launch := preload("res://scripts/rules/world_launch.gd")
 const MOD := "garden.orchard_grazer"
 var game: Node
@@ -33,7 +34,9 @@ func ck(ok: bool) -> bool:
 
 func finish() -> void:
 	print("UF_FAUNA_INSPECTION passed=%d total=%d" % [passed, total])
-	var expected: int = 4 if OS.get_cmdline_user_args() == PackedStringArray(["--uf-fauna-observation-only"]) else 3
+	var mode: PackedStringArray = OS.get_cmdline_user_args()
+	var expected: int = 4 if mode == PackedStringArray(["--uf-fauna-observation-only"]) \
+		or mode == PackedStringArray(["--uf-feed-wild-berry-only"]) else 3
 	quit(0 if passed == expected and total == expected else 1)
 
 
@@ -362,6 +365,109 @@ func run_drive_only(ids: Array, actor: Node2D, here: Vector2i) -> void:
 	finish()
 
 
+func _feed_tile(here: Vector2i) -> Variant:
+	for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var tile: Vector2i = here + offset
+		if int(game.call("tile_state", tile)) == World.VISIBLE and bool(game.call("is_tile_walkable", tile)) \
+				and not is_instance_valid(game.call("_colonist_on_tile", tile)) \
+				and (game.call("building_at", tile) as Dictionary).is_empty() \
+				and not bool((game.call("fauna_info", tile) as Dictionary).get("present", false)):
+			return tile
+	return null
+
+
+func _open_feed_row(tile: Vector2i) -> int:
+	await mouse(await screen_site(tile), MOUSE_BUTTON_RIGHT)
+	var rows: Array = hud.call("context_menu_actions")
+	for i: int in range(rows.size()):
+		if str(rows[i].get("id", "")) == "feed_wild_berry":
+			return i
+	return -1
+
+
+func _click_existing_feed_row(row: int) -> void:
+	await mouse((hud.call("context_menu_row_rect", row) as Rect2).get_center())
+
+
+func _same_hungry_animal(tile: Vector2i, id: String) -> bool:
+	var actual: Dictionary = game.call("fauna_info", tile)
+	return str(actual.get("id", "")) == id and is_equal_approx(float(actual.get("hunger", -1.0)), 55.0)
+
+
+func run_feed_only(ids: Array, actor: Node2D, here: Vector2i) -> void:
+	var tile_value: Variant = _feed_tile(here)
+	if ids.size() < 2 or tile_value == null:
+		finish()
+		return
+	var resident: String = str(ids[0])
+	var other: String = str(ids[1])
+	var tile: Vector2i = tile_value
+	var colony: Object = game.call("colony_object")
+	var scheduler: Object = game.get("scheduler")
+	var id: String = Fauna.animal_id(Types.HERBIVORE, tile.x, tile.y, 0, 29)
+	game.call("_release_manual", resident)
+	game.call("_release_auto", actor, "feeding fixture")
+	actor.call("stop")
+	var stock: Dictionary = colony.call("add_cargo", resident, Food.FOOD_ITEM_ID, 2)
+	var created: bool = bool(game.call("debug_set_animal", tile, id, Types.HERBIVORE,
+		Types.SEX_FEMALE, 5.0, 55.0, 0.35))
+	await mouse(await screen_site(here))
+	if not bool(stock.get("ok", false)) or not created \
+			or str(game.call("selected_colonist_id")) != resident or not await painted(tile, "young"):
+		finish()
+		return
+	var before: Dictionary = colony.call("cargo_of", resident)
+	var before_resident_food: float = float(colony.call("food_value", resident))
+	game.set("simulation_scale", 0.0)
+	var row: int = await _open_feed_row(tile)
+	if row < 0:
+		finish()
+		return
+	await _click_existing_feed_row(row)
+	if not ck(str(game.call("toast_text")).contains("Resume before feeding wildlife.") \
+			and (colony.call("cargo_of", resident) as Dictionary) == before and _same_hungry_animal(tile, id)):
+		finish()
+		return
+	game.call("set_simulation_paused", false)
+	row = await _open_feed_row(tile)
+	var hunt_key: String = "hunt:" + id
+	if row < 0 or not bool(scheduler.call("claim", hunt_key, other)):
+		finish()
+		return
+	await _click_existing_feed_row(row)
+	var intact: bool = str(scheduler.call("owner_of", hunt_key)) == other
+	if not ck(intact and str(game.call("toast_text")).contains("This wild animal can no longer be fed here.") \
+			and (colony.call("cargo_of", resident) as Dictionary) == before and _same_hungry_animal(tile, id)):
+		finish()
+		return
+	scheduler.call("release", hunt_key, other)
+	row = await _open_feed_row(tile)
+	if row < 0:
+		finish()
+		return
+	await _click_existing_feed_row(row)
+	var later: Dictionary = colony.call("cargo_of", resident)
+	var fed: Dictionary = game.call("fauna_info", tile)
+	var actual_hunger: float = float(fed.get("hunger", -1.0))
+	if not ck(str(fed.get("id", "")) == id and is_equal_approx(actual_hunger, 55.0 - Types.bite_relief(Types.HERBIVORE)) \
+			and is_equal_approx(float(fed.get("condition", -1.0)), 0.35) \
+			and int(fed.get("phase", -1)) == Types.PHASE_IDLE \
+			and str(later.get("cargo_id", "")) == str(before.get("cargo_id", "")) \
+			and str(later.get("item_type_id", "")) == Food.FOOD_ITEM_ID and int(later.get("count", -1)) == 1 \
+			and is_equal_approx(float(colony.call("food_value", resident)), before_resident_food) \
+			and not bool(actor.get("has_work_target")) and str(game.call("selected_colonist_id")) == resident \
+			and int(game.call("ground_item_count", tile, Items.ID_FOOD_RAW_MEAT)) == 0):
+		finish()
+		return
+	var ready: bool = put_in_breeding_cycle(tile, id)
+	row = await _open_feed_row(tile)
+	var held: Dictionary = colony.call("cargo_of", resident)
+	var breeder: Dictionary = game.call("fauna_info", tile)
+	ck(ready and row < 0 and held == later and str(breeder.get("id", "")) == id \
+		and is_equal_approx(float(breeder.get("hunger", -1.0)), actual_hunger))
+	finish()
+
+
 func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -385,6 +491,9 @@ func run() -> void:
 	var here: Vector2i = actor.call("world_tile")
 	if OS.get_cmdline_user_args() == PackedStringArray(["--uf-drive-wildlife-only"]):
 		await run_drive_only(ids, actor, here)
+		return
+	if OS.get_cmdline_user_args() == PackedStringArray(["--uf-feed-wild-berry-only"]):
+		await run_feed_only(ids, actor, here)
 		return
 	await screen_site(here)
 	await mouse(root.get_canvas_transform() * actor.global_position)
