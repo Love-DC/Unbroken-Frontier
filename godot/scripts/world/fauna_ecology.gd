@@ -1114,12 +1114,20 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 		slice_time: float = -1.0) -> Dictionary:
 	var radius: int = TypesScript.activity_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
-	var best: Dictionary = {}
+	var found := false
+	var best_tile := Vector2i.ZERO
 	var best_distance: int = 0
 	for dy in range(-radius, radius + 1):
+		var row_distance: int = absi(dy)
 		for dx in range(-radius, radius + 1):
 			var tile := Vector2i(pos.x + dx, pos.y + dy)
+			# A timed read must still run for every square in this exact order:
+			# historical queries may consume pending events even on losing cells.
 			var info: Dictionary = _plant_at(data, ctx, tile, slice_time)
+			var distance: int = maxi(absi(dx), row_distance)
+			if found and (distance > best_distance \
+					or (distance == best_distance and not _world_before(tile, best_tile))):
+				continue
 			if info.is_empty():
 				continue
 			if bool(info.get("corrupted", false)):
@@ -1128,11 +1136,10 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 				continue
 			if float(info.get("biomass", 0.0)) < bite:
 				continue
-			var distance: int = maxi(absi(dx), absi(dy))
-			if best.is_empty() or distance < best_distance or (distance == best_distance and _world_before(tile, best["world"] as Vector2i)):
-				best = {"world": tile, "distance": distance}
-				best_distance = distance
-	return best
+			found = true
+			best_tile = tile
+			best_distance = distance
+	return {"world": best_tile, "distance": best_distance} if found else {}
 
 
 ## (y, x) world order: the tie-break the design document names ("stable world
