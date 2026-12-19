@@ -129,9 +129,9 @@ func click_row(i: int) -> void:
 func exact_window() -> bool:
 	if OS.get_name() != "Windows":
 		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-plank-reserve.") != ""
-	var home := OS.get_environment("APPDATA").replace("\", "/").trim_suffix("/")
-	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\", "/").trim_suffix("/")
-	var app := ProjectSettings.globalize_path("user://").replace("\", "/").trim_suffix("/")
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
 	return DisplayServer.get_name() == "Windows" and DisplayServer.window_get_size() == Vector2i(900, 600) \
 		and home.is_absolute_path() and home == home.simplify_path() \
 		and home.to_lower() == requested.to_lower() and home.get_file().begins_with("uf-plank-reserve-") \
