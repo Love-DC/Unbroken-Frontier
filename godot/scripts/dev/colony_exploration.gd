@@ -4222,7 +4222,7 @@ func _stockpile_item_allowed(item: String) -> bool:
 	return item in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
 
 
-## The ground itself determines a cell's role. An empty cell accepts either
+## The ground itself determines a cell's role. An empty cell accepts a
 ## supported item; a nonempty cell accepts only that physical item's type.
 ## There is no second inventory, saved policy, or mixing at delivery time.
 func _stockpile_intake(tile: Vector2i) -> Dictionary:
@@ -4299,14 +4299,14 @@ func _append_stockpile_item_offer(out: Array, ids: Array, excluded: Array, reser
 		return
 	var stack: Dictionary = _streamer.call("find_ground_stack", item, tile, HAUL_SEARCH_CHUNK_RADIUS, excluded,
 		func(source: Vector2i) -> bool:
-			return _stockpile_can_take_source(source, item) and (item != FoodConfigScript.FOOD_ITEM_ID \
+			return _stockpile_can_take_source(source, item) and (item == ItemTypesScript.ID_WOOD_LOG \
 				or scheduler.owner_of(_ground_pickup_key(source)) == ""))
 	if stack.is_empty():
 		return
 	var source: Vector2i = stack.tile
-	# Berries use the same physical claim as manual pickup and the stove.
+	# Non-wood uses the same physical claim as manual pickup.
 	# Keep the existing original wood claim and blueprint coordination.
-	var key := _ground_pickup_key(source) if item == FoodConfigScript.FOOD_ITEM_ID \
+	var key := _ground_pickup_key(source) if item != ItemTypesScript.ID_WOOD_LOG \
 		else "stockpile:pickup:%d,%d" % [source.x, source.y]
 	out.append({"key": key, "job": WorkSettings.JOB_HAULING, "work_kind": "pickup", "tile": source,
 		"item": item, "needs_empty_cargo": true, "stockpile_destination": tile})
