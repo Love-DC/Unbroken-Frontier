@@ -1402,6 +1402,31 @@ func remove_cargo(colonist_id: String, count: int) -> Dictionary:
 	return {"ok": true, "removed": count, "remaining": left, "error": ""}
 
 
+## One explicit handoff between two carry ledgers: validate both and commit in
+## one synchronous operation. A refused destination never modifies the source.
+func give_one_carried_food(sender: String, receiver: String, item: String, expected_cargo_id: String) -> bool:
+	if sender == receiver or sender.is_empty() or receiver.is_empty() \
+			or not is_alive(sender) or not is_alive(receiver) \
+			or expected_cargo_id.is_empty() or cargo_id_of(sender) != expected_cargo_id \
+			or FoodConfigScript.restore_for(item) <= 0.0:
+		return false
+	var donor: Dictionary = _cargo.get(sender, {})
+	var have := int(donor.get("count", 0))
+	if have < 1 or donor.get("item_type_id", "") != item:
+		return false
+	# add_cargo owns capacity, matching types and new stack identities. Its
+	# failure is side-effect-free; once it succeeds the validated debit cannot
+	# fail or yield between the two ledgers.
+	if not bool(add_cargo(receiver, item, 1).get("ok", false)):
+		return false
+	if have == 1:
+		_cargo.erase(sender)
+	else:
+		donor["count"] = have - 1
+	modified = true
+	return true
+
+
 ## Reject a save whose cargo names a colonist this scene does not have. Called by
 ## the controller after a load, because only the scene knows its stable ids.
 ## SDD-02 §6: a record pointing at a missing holder is corruption, not a record
