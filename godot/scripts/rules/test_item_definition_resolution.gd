@@ -37,6 +37,8 @@ func _initialize() -> void:
 	var stocked := _manifest(STANDALONE_PACK, {"items": [
 		{"id": CAKE, "name": "Cake", "nutrition": 32}]})
 	var manifests := {PLANT_PACK: seed, FAUNA_PACK: animal, STANDALONE_PACK: stocked}
+	for id: String in Mods.INSTALLED:
+		manifests[id] = Mods.Catalog.read(id, true).get("data", {})
 	var choices := {PLANT_PACK: true, FAUNA_PACK: true, STANDALONE_PACK: true}
 	var expected_digest := JSON.stringify(animal, "", true, true).sha256_text()
 	var resolved := Mods._resolve(manifests, choices)
