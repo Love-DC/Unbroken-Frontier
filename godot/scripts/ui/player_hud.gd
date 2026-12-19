@@ -2393,6 +2393,7 @@ func _open_work_for_resident(id: String) -> void:
 		return
 	_roster_selection.clear()
 	_roster_focus = "colonists"
+	_roster_job_index = maxi(0, Text.JOB_ORDER.find("hauling"))
 	var settings: Object = _controller.call("work_settings_object")
 	if settings != null:
 		_move_work_profile_cursor(str(settings.call("profile_of", id)))
