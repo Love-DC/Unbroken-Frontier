@@ -8667,9 +8667,21 @@ func _execute_drive_wildlife() -> Dictionary:
 		return {"ok": false, "error": error}
 	if is_simulation_paused():
 		return {"ok": false, "error": tr("Resume before driving away wildlife.")}
-	var tile: Vector2i = offered.tile
-	var here: Vector2i = offered.here
-	var away: Vector2i = tile - here
+	var result: String = _step_visible_wildlife_away(offered.tile, str(offered.id), offered.here)
+	match result:
+		"moved":
+			return {"ok": true, "error": ""}
+		"breeding":
+			error = tr("This animal will not leave its breeding site.")
+		"blocked":
+			error = tr("No safe space to drive this animal away.")
+	return {"ok": false, "error": error}
+
+
+## One bounded movement used by an explicit drive action and by contact with a
+## visible moving threat. The existing ecology step is the only position writer.
+func _step_visible_wildlife_away(tile: Vector2i, id: String, threat: Vector2i) -> String:
+	var away: Vector2i = tile - threat
 	var offsets: Array[Vector2i] = []
 	if away.x != 0:
 		offsets.append(Vector2i(signi(away.x), 0))
@@ -8679,23 +8691,35 @@ func _execute_drive_wildlife() -> Dictionary:
 		if not offsets.has(step):
 			offsets.append(step)
 	var candidates: Array[Vector2i] = []
-	for step in offsets:
+	for step: Vector2i in offsets:
 		var dest: Vector2i = tile + step
-		if (dest - here).length_squared() > away.length_squared() and tile_state(dest) == ExplorationScript.VISIBLE \
+		if (dest - threat).length_squared() > away.length_squared() and tile_state(dest) == ExplorationScript.VISIBLE \
 				and not is_instance_valid(_colonist_on_tile(dest)):
 			candidates.append(dest)
-	var result: String = str(_streamer.call("drive_wildlife_step", tile, str(offered.id), candidates, simulation_time()))
-	match result:
-		"moved":
-			if _observed_wildlife_id == str(offered.id):
-				_wildlife_observation_dirty = true
-			return {"ok": true, "error": ""}
-		"breeding":
-			error = tr("This animal will not leave its breeding site.")
-		"blocked":
-			error = tr("No safe space to drive this animal away.")
-	return {"ok": false, "error": error}
+	var result: String = str(_streamer.call("drive_wildlife_step", tile, id, candidates, simulation_time()))
+	if result == "moved" and _observed_wildlife_id == id:
+		_wildlife_observation_dirty = true
+	return result
 
+
+## A successful hostile step can alarm at most one newly contacted animal.
+## This is not a fear-radius scan: test the entered cell and its four cardinal
+## neighbours once. Ignore ongoing contact, hidden cells and assigned hunts.
+func on_frontier_threat_step(previous: Vector2i, current: Vector2i) -> void:
+	var length: int = (current - previous).length_squared()
+	if _load_failed or _streamer == null or scheduler == null or length < 1 or length > 2 \
+			or not monster_is_visible(current):
+		return
+	for offset: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var contact: Vector2i = current + offset
+		var before: Vector2i = contact - previous
+		if offset != Vector2i.ZERO and absi(before.x) + absi(before.y) <= 1:
+			continue
+		var id: String = _visible_observation_id(contact)
+		if id.is_empty() or not str(scheduler.call("owner_of", "hunt:" + id)).is_empty():
+			continue
+		if _step_visible_wildlife_away(contact, id, current) == "moved":
+			return
 
 func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var actions: Array = []
