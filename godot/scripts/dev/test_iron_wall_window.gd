@@ -294,17 +294,32 @@ func run() -> void:
 		return
 	stage = 6
 	var chose := await choose_actor(worker,walker_id)
-	var started: bool = chose and bool(game.call("command_selected_move",World.tile_center_world(AT)))
-	game.call("set_simulation_paused",false)
-	for _i in 650:
-		if worker.call("world_tile") == AT:
-			break
-		await process_frame
-	game.call("set_simulation_paused",true)
+	var outside := O + Vector2i(4,0)
+	var at_outside := false
+	if chose and bool(game.call("is_tile_walkable",outside)) and int(game.call("tile_state",outside)) == World.VISIBLE:
+		if worker.call("world_tile") != outside:
+			await open_site(outside)
+			game.call("set_simulation_paused",false)
+			for _i in 650:
+				if worker.call("world_tile") == outside:
+					break
+				await process_frame
+			game.call("set_simulation_paused",true)
+		at_outside = worker.call("world_tile") == outside and worker.call("world_tile") != AT
+	var started := false
+	if at_outside:
+		await open_site(AT)
+		started = bool(worker.get("has_move_target"))
+		game.call("set_simulation_paused",false)
+		for _i in 650:
+			if worker.call("world_tile") == AT:
+				break
+			await process_frame
+		game.call("set_simulation_paused",true)
 	print("UF_IRON_WALL_TAIL selected=%d issued=%d distinct_start=%d reached=%d" % [
-		int(chose),int(started),int(start != AT),int(worker.call("world_tile") == AT)])
-	if not ck(started and start != AT and worker.call("world_tile") == AT,
-			"the actual selected resident follows the restored route onto the former wall cell"):
+		int(chose),int(started),int(at_outside),int(worker.call("world_tile") == AT)])
+	if not ck(started and at_outside and worker.call("world_tile") == AT,
+			"the same selected resident moves from an observed distinct exterior cell through the opened route"):
 		finish()
 		return
 	stage = 7
