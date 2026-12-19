@@ -930,3 +930,6 @@ Iron-banded Door,Iron-banded Door,铁箍门,鐵箍門,Porte cerclée de fer
 Copper Sawbench,Copper Sawbench,铜制动力锯台,銅製動力鋸台,Banc de sciage en cuivre
 Workshop needs power,Workshop needs power,工坊需要供电,工坊需要供電,L’atelier a besoin de courant
 Copper Work Lamp,Copper Work Lamp,铜线工作灯,銅線工作燈,Lampe de travail en cuivre
+Use normal power priority,Use normal power priority,恢复常规供电优先级,恢復常規供電優先級,Rétablir la priorité normale
+Prioritize power to this device,Prioritize power to this device,优先为此设备供电,優先為此設備供電,Alimenter cet appareil en priorité
+Power: reserved for priority devices,Power: reserved for priority devices,电力：优先供给选定设备,電力：優先供給選定設備,Électricité réservée aux appareils prioritaires
