@@ -106,9 +106,14 @@ func fixture(here: Vector2i, farther: bool, place := true) -> Dictionary:
 					or int(game.call("ground_item_count", start, Items.ID_FOOD_RAW_MEAT)) != 0 \
 					or int(game.call("ground_item_count", end, Items.ID_FOOD_RAW_MEAT)) != 0:
 				continue
+			var pick := Fauna.animal_id(1, start.x, start.y, 0, 7 if farther else 8)
+			var data: Object = game.call("chunk_data", Coords.world_to_chunk(start))
+			# Require the actual debug-set preconditions, not just a visual gap.
+			if data == null or not Fauna.is_valid_id(pick) or bool(data.call("fauna_has_id", pick)) \
+					or int(data.call("fauna_count")) >= Types.MAX_ANIMALS_PER_CHUNK:
+				continue
 			if not place:
 				return {"tile": start, "end": end}
-			var pick := Fauna.animal_id(1, start.x, start.y, 0, 7 if farther else 8)
 			if bool(game.call("debug_set_animal", start, pick, 1, Types.SEX_FEMALE, Types.mature_age(1) + 1.0)):
 				return {"id": pick, "tile": start, "end": end}
 	return {}
@@ -177,8 +182,9 @@ func run() -> void:
 	var actor: Node2D = game.call("_colonist_by_id", resident)
 	var here: Vector2i = actor.call("world_tile")
 	var stand: Vector2i = here
+	var prey: Dictionary = {}
 	var found := false
-	for radius in range(0, 6):
+	for radius in range(0, 8):
 		for y in range(-radius, radius + 1):
 			for x in range(-radius, radius + 1):
 				var test := here + Vector2i(x, y)
@@ -186,9 +192,11 @@ func run() -> void:
 						and bool(game.call("is_tile_walkable", test)) \
 						and (test == here or not is_instance_valid(game.call("_colonist_on_tile", test))) \
 						and not fixture(test, false, false).is_empty() and not fixture(test, true, false).is_empty():
-					stand = test
-					found = true
-					break
+					prey = fixture(test, false)
+					if not prey.is_empty():
+						stand = test
+						found = true
+						break
 			if found:
 				break
 		if found:
@@ -204,11 +212,6 @@ func run() -> void:
 	await mouse(root.get_canvas_transform() * actor.global_position)
 	if str(game.call("selected_colonist_id")) != resident:
 		print("HUNT_STEP_SETUP selected")
-		finish()
-		return
-	var prey := fixture(stand, false)
-	if prey.is_empty():
-		print("HUNT_STEP_SETUP fixture")
 		finish()
 		return
 	var ordered: bool = await issue(prey, actor, resident)
