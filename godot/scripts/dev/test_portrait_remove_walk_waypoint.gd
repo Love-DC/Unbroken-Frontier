@@ -77,7 +77,7 @@ func run() -> void:
 	await click(_screen(points[2]), MOUSE_BUTTON_RIGHT, true)
 	var own_serial := int(a.get("move_order_serial"))
 	var other_serial := int(b.get("move_order_serial"))
-	var first_ok := game.call("selected_colonist_ids") == [id_a] \
+	var first_ok: bool = game.call("selected_colonist_ids") == [id_a] \
 			and a.get("path_goal_tile") == points[0] and b.get("path_goal_tile") == points[3] \
 			and _queued(id_a) == [points[1], points[2]]
 	check(first_ok)
