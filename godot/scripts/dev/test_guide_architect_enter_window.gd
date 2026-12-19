@@ -59,7 +59,12 @@ func run() -> void:
 		finish()
 		return
 	var body := guide.get_node("Body") as Label
+	var start := guide.find_child("GuideStartButton", true, false) as Button
+	if start == null or not start.has_focus():
+		finish()
+		return
 	await key(KEY_B)
+	await frames(12)
 	var architect: Dictionary = game.call("architect_status")
 	if architect.get("state") != "menu" or body.text.contains("Enter: close"):
 		finish()
@@ -83,6 +88,7 @@ func run() -> void:
 		return
 	await key(KEY_ESCAPE)
 	await key(KEY_ESCAPE)
+	await frames(12)
 	var outside: bool = not bool(game.call("architect_status").get("active", false)) \
 		and bool(hud.call("guide_visible")) and body.text.contains("Enter: close")
 	await key(KEY_ENTER)

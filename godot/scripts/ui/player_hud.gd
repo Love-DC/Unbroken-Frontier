@@ -145,6 +145,7 @@ var _renaming: bool = false
 var _elapsed: float = 0.0
 var _guide_open: bool = false
 var _guide_start_button: Button = null
+var _guide_architect_owns_confirm := false
 var _guide_skip_mine_button: Button = null
 var _help_open: bool = false
 var _guide_step: int = 0
@@ -1336,15 +1337,27 @@ func _input(event: InputEvent) -> void:
 		return
 	if _guide_open and (kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER
 			or kb.keycode == KEY_ESCAPE):
-		if kb.keycode != KEY_ESCAPE and _architect_menu_accepts_enter():
-			return # Existing Architect input consumes confirmation when its list is open.
+		if kb.keycode != KEY_ESCAPE and _architect_menu_accepts_enter() \
+				and _controller.has_method("consume_architect_confirmation") \
+				and bool(_controller.call("consume_architect_confirmation")):
+			# The guide Start button owns GUI focus. Consume before GUI ui_accept
+			# can dismiss it, so the current Architect selection is confirmed once.
+			get_viewport().set_input_as_handled()
+			return
 		dismiss_guide()
 		get_viewport().set_input_as_handled()
 
 
 func _architect_menu_accepts_enter() -> bool:
-	return _controller != null and _controller.has_method("architect_status") \
-		and str((_controller.call("architect_status") as Dictionary).get("state", "")) == "menu"
+	if _controller == null or not _controller.has_method("architect_status") \
+			or not is_instance_valid(_architect_scroll) or not _architect_scroll.is_visible_in_tree() \
+			or _help_open or _renaming or _roster_open or _context_menu_open or world_map_open() or get_tree().paused:
+		return false
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return false
+	var status: Dictionary = _controller.call("architect_status")
+	return status.get("state") == "menu" and not (status.get("selected", {}) as Dictionary).is_empty()
 
 
 # ------------------------------------------------------------------ sections
@@ -1490,7 +1503,6 @@ func _refresh_architect_choices() -> void:
 	var status: Dictionary = _controller.call("architect_status") as Dictionary \
 		if _controller.has_method("architect_status") else {}
 	var menu_open: bool = str(status.get("state", "")) == "menu"
-	var refresh_guide_footer := _guide_open and _architect_scroll.visible != menu_open
 	var body: Label = _architect_panel.get_node("Body") as Label
 	var show_batch: bool = bool(status.get("supports_batch", false))
 	body.visible = not menu_open and not show_batch
@@ -1504,8 +1516,11 @@ func _refresh_architect_choices() -> void:
 	_architect_menu.visible = menu_open
 	_architect_scroll.visible = menu_open
 	_architect_choices.visible = menu_open
-	if refresh_guide_footer:
-		_fill_guide()
+	var architect_owns_confirm := _architect_menu_accepts_enter()
+	if _guide_architect_owns_confirm != architect_owns_confirm:
+		_guide_architect_owns_confirm = architect_owns_confirm
+		if _guide_open:
+			_fill_guide()
 	_architect_panel.mouse_filter = Control.MOUSE_FILTER_STOP if menu_open else Control.MOUSE_FILTER_IGNORE
 	_architect_panel.mouse_force_pass_scroll_events = false
 	if not menu_open:
