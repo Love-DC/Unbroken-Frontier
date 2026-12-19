@@ -24,7 +24,7 @@ func button(at: Vector2, which: MouseButton, pressed: bool, shift := false) -> v
 	event.pressed = pressed
 	event.shift_pressed = shift
 	if pressed:
-		event.button_mask = MOUSE_BUTTON_MASK_LEFT if which == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT
+		event.button_mask = MOUSE_BUTTON_MASK_MIDDLE if which == MOUSE_BUTTON_MIDDLE else (MOUSE_BUTTON_MASK_LEFT if which == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT)
 	root.push_input(event, true)
 	await process_frame
 
@@ -125,32 +125,47 @@ func run() -> void:
 	var actors := game.get_node("Colonists")
 	var actor := actors.get_child(0) as Node2D
 	var id := str(actor.get("stable_id"))
-	# Frame the actual pawn outside the centred guide, then use only normal
-	# clicks to advance its existing selection and movement lessons.
-	var desired := Vector2(795, 346)
+	# Frame the pawn outside the centred guide, then use real map input.
 	var zoom: float = float(game.call("camera_zoom"))
-	game.call("debug_move_camera", actor.global_position - (desired - root.get_visible_rect().get_center()) / zoom)
-	await frames(8)
-	var screen_actor := root.get_canvas_transform() * actor.global_position
-	await click(screen_actor)
-	var selected: bool = str(game.call("selected_colonist_id")) == id and step() == 1
-	var here: Vector2i = actor.call("world_tile")
-	var clicked := false
-	for offset: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.UP, Vector2i(2, 1)]:
-		var tile: Vector2i = here + offset
-		var pixel := root.get_canvas_transform() * World.tile_center_world(tile)
-		if guide.get_global_rect().has_point(pixel) or not root.get_visible_rect().has_point(pixel):
+	var native_hit := false
+	var selected := false
+	for desired: Vector2 in [Vector2(800, 330), Vector2(815, 215), Vector2(90, 382), Vector2(450, 462)]:
+		game.call("debug_move_camera", actor.global_position - (desired - root.get_visible_rect().get_center()) / zoom)
+		await frames(8)
+		var screen_actor := root.get_canvas_transform() * actor.global_position
+		var hit: Dictionary = game.call("world_hit_at_screen", screen_actor)
+		if guide.get_global_rect().has_point(screen_actor) or not root.get_visible_rect().has_point(screen_actor) \
+			or str(hit.get("kind", "")) != "colonist" or str(hit.get("id", "")) != id:
 			continue
-		var offered: Dictionary = game.call("context_actions_at_screen", pixel)
-		var hit: Dictionary = offered.get("target", {})
-		if hit.get("kind") != "tile" or not bool(hit.get("visible", false)) or not bool(hit.get("walkable", false)) \
-			or not (offered.get("actions", []) as Array).is_empty():
-			continue
-		await click(pixel, MOUSE_BUTTON_RIGHT)
-		if step() == 2 and bool(actor.get("has_move_target")):
-			clicked = true
+		native_hit = true
+		await click(screen_actor)
+		selected = str(game.call("selected_colonist_id")) == id and step() == 1
+		if selected:
 			break
-	if not check(selected and clicked, "actual map selection and right click reach optional mining"):
+	var start_camera: Vector2 = game.call("camera_position")
+	var drag_attempted := false
+	for edge: Vector2 in [Vector2(805, 320), Vector2(95, 398), Vector2(455, 467), Vector2(803, 260)]:
+		if not selected or step() == 2:
+			break
+		var delta := Vector2(30, 0) if edge.x < 450.0 else Vector2(-24, 6)
+		if guide.get_global_rect().has_point(edge) or guide.get_global_rect().has_point(edge + delta):
+			continue
+		drag_attempted = true
+		await motion(edge, edge)
+		await button(edge, MOUSE_BUTTON_MIDDLE, true)
+		var drag := InputEventMouseMotion.new()
+		drag.position = edge + delta
+		drag.global_position = drag.position
+		drag.relative = delta
+		drag.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+		root.push_input(drag, true)
+		await process_frame
+		await button(drag.position, MOUSE_BUTTON_MIDDLE, false)
+		await motion(drag.position, drag.position)
+	var panned: bool = start_camera.distance_to(game.call("camera_position")) > 1.0
+	print("UF_GUIDE_REACH native_hit=%d selected=%d drag=%d panned=%d step=%d" % [
+		int(native_hit), int(selected), int(drag_attempted), int(panned), step()])
+	if not check(selected and panned and step() == 2, "actual map selection and camera drag reach optional mining"):
 		finish()
 		return
 	await frames(6)
