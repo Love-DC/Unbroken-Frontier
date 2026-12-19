@@ -29,6 +29,8 @@ const STATE_PLACING: String = "placing"
 var last_placed_id: String = ""
 # One ephemeral single-click placement, never saved or carried to another colony.
 var last_single_blueprint_id: String = ""
+# Exact successful site identities from a drag, never persisted or recovered by tile.
+var last_batch_blueprint_ids: Array[String] = []
 ## Human-readable reason for the most recent refusal; "" after a success.
 var last_error: String = ""
 
@@ -58,6 +60,7 @@ func set_colony(colony: Object) -> void:
 	if colony != _colony:
 		cancel_drag()
 		last_single_blueprint_id = ""
+		last_batch_blueprint_ids.clear()
 	_colony = colony
 
 
@@ -108,6 +111,7 @@ func open_menu() -> void:
 func close() -> void:
 	cancel_drag()
 	last_single_blueprint_id = ""
+	last_batch_blueprint_ids.clear()
 	_state = STATE_CLOSED
 	_type_id = ""
 	_has_hover = false
@@ -308,16 +312,22 @@ func finish_drag(tile: Vector2i) -> Dictionary:
 	set_origin(tile)
 	var targets: Array = drag_cells()
 	cancel_drag()
-	var count := 0
+	var placed_ids: Array[String] = []
 	for target in targets:
 		set_origin(target)
 		var result: Dictionary = commit()
 		if bool(result.get("ok", false)):
-			count += 1
+			placed_ids.append(str(result.get("id", "")))
 	set_origin(tile)
-	if count > 0:
+	if not placed_ids.is_empty():
 		last_single_blueprint_id = ""
-	return {"placed": count, "skipped": targets.size() - count}
+		last_batch_blueprint_ids = placed_ids
+	return {"placed": placed_ids.size(), "skipped": targets.size() - placed_ids.size()}
+
+
+func remember_single_placement(id: String) -> void:
+	last_single_blueprint_id = id
+	last_batch_blueprint_ids.clear()
 
 
 ## Footprint cells of the current origin, in the fixed row-major order.

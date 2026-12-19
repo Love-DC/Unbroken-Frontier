@@ -6290,7 +6290,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				var placement: Dictionary = place_blueprint_at_cursor()
 				if bool(placement.get("ok", false)):
-					architect.set("last_single_blueprint_id", str(placement.get("id", "")))
+					architect.call("remember_single_placement", str(placement.get("id", "")))
 					var type_id: String = str(architect.call("type_id"))
 					show_toast(tr("Placed %s") % PlayerTextScript.building_name(type_id))
 				return
@@ -6350,13 +6350,16 @@ func _handle_architect_key(kb: InputEventKey) -> bool:
 		var focus := get_viewport().gui_get_focus_owner()
 		if focus is LineEdit or focus is TextEdit:
 			return false
-		var id := _architect_single_undo_id()
-		if not id.is_empty():
-			if demolish_building(id):
-				architect.set("last_single_blueprint_id", "")
-				show_toast(tr("Last blueprint canceled"))
-			else:
-				show_toast(PlayerTextScript.feedback(_demolition_refusal_reason(id)))
+		if not (architect.get("last_batch_blueprint_ids") as Array).is_empty():
+			_cancel_last_architect_batch()
+		else:
+			var id := _architect_single_undo_id()
+			if not id.is_empty():
+				if demolish_building(id):
+					architect.set("last_single_blueprint_id", "")
+					show_toast(tr("Last blueprint canceled"))
+				else:
+					show_toast(PlayerTextScript.feedback(_demolition_refusal_reason(id)))
 		get_viewport().set_input_as_handled()
 		return true
 	# Arrows and digits stay with the rest of the game while placing.
@@ -10412,6 +10415,7 @@ func architect_status() -> Dictionary:
 		"mouse_batch_armed": bool(architect.call("mouse_batch_armed")),
 		"batch_dragging": bool(architect.call("dragging")),
 		"can_undo_single": not _architect_single_undo_id().is_empty(),
+		"has_undo_batch": not (architect.get("last_batch_blueprint_ids") as Array).is_empty(),
 	}
 
 
@@ -10438,6 +10442,35 @@ func set_architect_category(category_id: String) -> String:
 		if str(architect.call("category")) == before:
 			break
 	return str(architect.call("category"))
+
+
+func _cancel_last_architect_batch() -> void:
+	if colony == null or bool(architect.call("dragging")):
+		return
+	var ids: Array[String] = architect.get("last_batch_blueprint_ids")
+	if ids.is_empty():
+		return
+	# Validate the entire last drag before mutating any site. An invalid member
+	# protects the rest, including replacements, completed sites and materials.
+	for id in ids:
+		var record: Dictionary = colony.call("get_building", id)
+		if str(record.get("state", "")) != "blueprint" or not _building_visible(record) \
+				or not (colony.call("delivered_of", id) as Dictionary).is_empty() \
+				or float(colony.call("construction_fraction", id)) > 0.0:
+			show_toast(tr("Batch kept: a blueprint changed or has materials. Cancel it individually."))
+			return
+	var canceled := 0
+	# After the preflight these unsupplied sites all use the normal synchronous
+	# removal, including releasing any work claims. No ground refunds run here.
+	for id in ids:
+		if demolish_building(id):
+			canceled += 1
+	var count := ids.size()
+	ids.clear()
+	if canceled == count:
+		show_toast(tr("Canceled %d blueprints from the last drag") % canceled)
+	else:
+		show_toast(tr("Canceled %d of %d blueprints. Check the remaining sites.") % [canceled, count])
 
 
 func _architect_single_undo_id() -> String:
