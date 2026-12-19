@@ -111,6 +111,10 @@ const CONTROL_GROUP_DOUBLE_RECALL_MS := 400
 var _last_keyboard_group_recall_slot := 0
 var _last_keyboard_group_recall_ms := 0
 const MAX_PENDING_WALK_WAYPOINTS := 4
+const GROUP_FORMATION_OFFSETS: Array[Vector2i] = [
+		Vector2i.ZERO, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT,
+		Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1),
+		Vector2i(0, -2), Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0)]
 const WALK_WAYPOINT_PATH_BUDGET := 1024
 var _walk_waypoints: Dictionary = {}
 var _active_walk_waypoints: Dictionary = {}
@@ -6293,7 +6297,11 @@ func _walk_waypoint_actor_ok(actor: Object, id: String) -> bool:
 
 func _enqueue_walk_waypoint(tile: Vector2i) -> void:
 	var ids := selected_colonist_ids()
-	if ids.size() != 1:
+	if ids.size() > 1:
+		var added := _enqueue_group_walk_waypoint(ids, tile)
+		show_toast(tr("Queued move for %d of %d colonists") % [added, ids.size()])
+		return
+	if ids.is_empty():
 		show_toast(tr("Select one colonist to queue movement"))
 		return
 	var id := ids[0]
@@ -6313,6 +6321,56 @@ func _enqueue_walk_waypoint(tile: Vector2i) -> void:
 	pending.append(tile)
 	_walk_waypoints[id] = pending
 	show_toast(tr("%d moves queued") % pending.size())
+
+
+## Allocate only visible open destinations; the usual per-resident scheduler
+## owns all path requests and the current moves and jobs are not replaced.
+func _enqueue_group_walk_waypoint(ids: Array[String], anchor: Vector2i) -> int:
+	if colony == null or not _walk_waypoint_ground_ok(anchor):
+		return 0
+	var occupied: Dictionary = {}
+	for actor in _colonists:
+		if not is_instance_valid(actor):
+			continue
+		var id := str(actor.get("stable_id"))
+		if not bool(colony.call("is_alive", id)):
+			continue
+		var here: Vector2i = actor.call("world_tile")
+		occupied[here] = true
+		if not ids.has(id) and bool(actor.get("has_move_target")):
+			occupied[actor.get("path_goal_tile")] = true
+	var slots: Array[Vector2i] = []
+	for offset in GROUP_FORMATION_OFFSETS:
+		var cell: Vector2i = anchor + offset
+		if occupied.has(cell) or not _walk_waypoint_ground_ok(cell):
+			continue
+		if not (colony.call("building_at_tile", cell) as Dictionary).is_empty() \
+				or not _painted_item_types(cell).is_empty() or _painted_vein_at(cell) or _painted_tree_at(cell):
+			continue
+		if _plant_view != null and _plant_view.has_method("rendered_plant_atlas"):
+			if str(_plant_view.call("plant_kind", int(_plant_view.call("rendered_plant_atlas", cell)))) != "none":
+				continue
+		slots.append(cell)
+		if slots.size() == ids.size():
+			break
+	var added := 0
+	# Reserve positions in selection order even if one member is busy or full.
+	# A second click must not shift another resident into that member's slot.
+	for index in range(slots.size()):
+		var id := ids[index]
+		var actor := _colonist_by_id(id)
+		if not _walk_waypoint_actor_ok(actor, id):
+			continue
+		var pending: Array = _walk_waypoints.get(id, [])
+		var cell := slots[index]
+		if pending.size() >= MAX_PENDING_WALK_WAYPOINTS \
+				or (not pending.is_empty() and pending.back() == cell) \
+				or (pending.is_empty() and bool(actor.get("has_move_target")) and actor.get("path_goal_tile") == cell):
+			continue
+		pending.append(cell)
+		_walk_waypoints[id] = pending
+		added += 1
+	return added
 
 
 func _owns_queued_walk(actor: Object, id: String) -> bool:
@@ -6500,12 +6558,8 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 	# This action runs in the mouse event. A bounded budget shared across all
 	# actors keeps a blocked group from running six searches for each actor.
 	var remaining_probes := 16
-	var offsets: Array[Vector2i] = [
-		Vector2i.ZERO, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT,
-		Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1),
-		Vector2i(0, -2), Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0)]
 	var slots: Array[Vector2i] = []
-	for offset in offsets:
+	for offset in GROUP_FORMATION_OFFSETS:
 		var cell := ground_tile + offset
 		if not _outside_world(cell) and not unavailable.has(cell) \
 				and tile_state(cell) == ExplorationScript.VISIBLE and is_tile_walkable(cell):
