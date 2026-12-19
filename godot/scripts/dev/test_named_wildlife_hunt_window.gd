@@ -15,6 +15,8 @@ var prepared := false
 var population_count := 0
 var adult_count := 0
 var visible_count := 0
+var natural_first := 0
+var natural_through := 0
 
 
 func _initialize() -> void:
@@ -36,7 +38,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_HUNT_STAGE %d" % stage)
-	print("UF_HUNT_FIXTURE positioned=%d prepared=%d count=%d adult=%d visible=%d" % [int(positioned), int(prepared), population_count, adult_count, visible_count])
+	print("UF_HUNT_FIXTURE positioned=%d prepared=%d count=%d adult=%d visible=%d natural_first=%d natural_through=%d" % [int(positioned), int(prepared), population_count, adult_count, visible_count, natural_first, natural_through])
 	print("UF_HUNT_WINDOW phase=new passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 6 else 1)
 
@@ -242,6 +244,20 @@ func run() -> void:
 		await scout(actor)
 		origin = actor.call("world_tile")
 		offer = visible_prey(origin)
+	if offer.is_empty():
+		# Observe up to two real ten-second slices at normal simulation speed
+		# before any controlled ecological advancement or actor positioning.
+		game.call("set_simulation_paused", false)
+		for sample in range(22):
+			await frames(60)
+			origin = actor.call("world_tile")
+			offer = visible_prey(origin)
+			if not offer.is_empty():
+				break
+		game.call("set_simulation_paused", true)
+	natural_through = int(ceil(float(game.call("simulation_time"))))
+	if not offer.is_empty():
+		natural_first = natural_through
 	if offer.is_empty():
 		# The deterministic baseline creates juveniles. Advance two real
 		# ecological slices on the shared clock, without mutating any animal's
