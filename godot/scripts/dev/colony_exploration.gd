@@ -104,6 +104,9 @@ var _selected: Object = null
 var _world_selected_ids: Array[String] = []
 # Only runtime selection identities. Never serialized or shared across worlds.
 var _session_control_groups: Dictionary = {}
+const CONTROL_GROUP_DOUBLE_RECALL_MS := 400
+var _last_keyboard_group_recall_slot := 0
+var _last_keyboard_group_recall_ms := 0
 const MAX_PENDING_WALK_WAYPOINTS := 4
 const WALK_WAYPOINT_PATH_BUDGET := 1024
 var _walk_waypoints: Dictionary = {}
@@ -1241,6 +1244,7 @@ func _reset_runtime_work_state() -> void:
 	_stockpile_window_offset = 0
 	_zoned_berry_after.clear()
 	_session_control_groups.clear()
+	_last_keyboard_group_recall_slot = 0
 	_walk_waypoints.clear()
 	_active_walk_waypoints.clear()
 	_walk_waypoint_turn = 0
@@ -8878,7 +8882,7 @@ func movement_portrait_context(clicked_id: String) -> Dictionary:
 	var tactical := _selected_tactical_stop_offer(clicked_id, true)
 	var walking := _selected_walk_stop_offer(clicked_id, true) if tactical.is_empty() else {}
 	if tactical.is_empty() and walking.is_empty():
-		return {}
+		return _personal_work_portrait_context(clicked_id)
 	var identity := {"kind": "colonist", "id": clicked_id}
 	_context_target = identity.duplicate()
 	_context_target["portrait_movement_only"] = true
@@ -8889,6 +8893,39 @@ func movement_portrait_context(clicked_id: String) -> Dictionary:
 	_context_target["offered_selected_walk_stop"] = walking
 	return {"target": identity, "actions": [{"id": "stop_selected_walk",
 		"label": "Stop this resident's movement"}], "notes": []}
+
+
+func _personal_work_portrait_context(id: String) -> Dictionary:
+	if selected_colonist_ids() != [id] or colony == null or not is_instance_valid(_selected) \
+			or not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
+			or _combat_orders.has(id) or tile_state(_selected.call("world_tile")) != ExplorationScript.VISIBLE:
+		return {}
+	var order: Dictionary = {}
+	var action := ""
+	var target_key := ""
+	var label := ""
+	match str(_selected.get("work_kind")):
+		"chop":
+			order = _cancel_chop_offer(id)
+			action = "cancel_chop"
+			target_key = "offered_cancel_chop"
+			label = tr("Cancel this chop order")
+		"mine":
+			order = _cancel_mine_offer(id)
+			action = "cancel_mine"
+			target_key = "offered_cancel_mine"
+			label = tr("Cancel this mining order")
+		"forage":
+			order = _cancel_personal_berry_harvest_offer(id)
+			action = "cancel_personal_berry_harvest"
+			target_key = "offered_cancel_personal_berry_harvest"
+			label = tr("Cancel this harvest order")
+	if order.is_empty():
+		return {}
+	var identity := {"kind": "colonist", "id": id}
+	_context_target = identity.duplicate()
+	_context_target[target_key] = order
+	return {"target": identity, "actions": [{"id": action, "label": label}], "notes": []}
 
 
 func _selected_tactical_stop_offer(clicked_id: String, portrait_only := false) -> Dictionary:
@@ -9831,8 +9868,8 @@ func _set_world_selection(ids: Array[String], primary_id: String) -> void:
 	_selected = primary if primary != null else first
 
 
-## Control groups save and recall only a selection. They cannot move units,
-## move the camera, change a work priority, or act inside an Architect session.
+## A single recall restores the selection; a quick second keyboard recall
+## focuses the same group, without moving units or changing work priorities.
 func _handle_session_control_group(event: InputEventKey) -> bool:
 	if not event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
 		return false
@@ -9840,10 +9877,21 @@ func _handle_session_control_group(event: InputEventKey) -> bool:
 	if slot < 1 or slot > 9:
 		return false
 	if not _control_group_input_available():
+		_last_keyboard_group_recall_slot = 0
 		return true
 	if event.shift_pressed:
+		var live_ids := _living_control_group_members(slot)
+		var now := Time.get_ticks_msec()
+		var center := not live_ids.is_empty() and _last_keyboard_group_recall_slot == slot \
+			and now - _last_keyboard_group_recall_ms <= CONTROL_GROUP_DOUBLE_RECALL_MS \
+			and selected_colonist_ids() == live_ids
 		recall_session_control_group(slot)
+		_last_keyboard_group_recall_slot = 0 if center or live_ids.is_empty() else slot
+		_last_keyboard_group_recall_ms = now
+		if center:
+			focus_selected()
 	else:
+		_last_keyboard_group_recall_slot = 0
 		var ids := selected_colonist_ids()
 		if not ids.is_empty():
 			_session_control_groups[slot] = {"ids": ids, "primary": selected_colonist_id()}
