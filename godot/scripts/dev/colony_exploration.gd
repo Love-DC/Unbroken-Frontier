@@ -8607,6 +8607,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "drop_own_carried_stack", "offer": carried_drop,
 				"label": tr("Drop %d × %s at their feet") % [int(carried_drop.count),
 					PlayerTextScript.item_name(str(carried_drop.item))]})
+			var one_drop := _carried_one_drop_offer(resident)
+			if not one_drop.is_empty():
+				actions.append({"id": "drop_one_own_carried", "offer": one_drop,
+					"label": tr("Put down one %s and keep the rest") % PlayerTextScript.item_name(str(one_drop.item))})
 		var give_food := _give_food_offer(resident, tile)
 		if not give_food.is_empty():
 			actions.append({"id": "give_food", "offer": give_food,
@@ -9535,6 +9539,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["plan_roof_tile", "plan_last_bedroom_roof"]:
 			_context_target["offered_roof_tile"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "drop_one_own_carried":
+			_context_target["offered_carried_one_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drop_own_carried_stack":
 			_context_target["offered_carried_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_reassign_preference":
@@ -9906,6 +9912,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cooked_meal_preference()
 	if action_id == "eat_own_food":
 		return _execute_carried_food_order()
+	if action_id == "drop_one_own_carried":
+		var shown_one: Dictionary = _context_target.get("offered_carried_one_drop", {})
+		_context_target = {}
+		if shown_one.is_empty() or shown_one != _carried_one_drop_offer(str(shown_one.get("resident", ""))):
+			return {"ok": false, "error": tr("Carried stack changed. Open the menu again.")}
+		return drop_cargo_for(str(shown_one.resident), shown_one.tile, true, 1)
 	if action_id == "drop_own_carried_stack":
 		var shown: Dictionary = _context_target.get("offered_carried_drop", {})
 		_context_target = {}
@@ -12944,7 +12956,8 @@ func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int 
 ## never touched. Before that write the destination group is captured. If the
 ## ledger then refuses to clear, the snapshot is restored exactly: the stack this
 ## drop created is removed, merges are undone and the allocator is not advanced.
-func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, use_tile: bool = false) -> Dictionary:
+func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, use_tile: bool = false,
+		requested_count: int = -1) -> Dictionary:
 	if colony == null:
 		return {"ok": false, "dropped": 0, "type_id": "", "tile": Vector2i.ZERO, "error": "colony state unavailable"}
 	if _streamer == null:
@@ -12957,7 +12970,10 @@ func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, u
 		return {"ok": false, "dropped": 0, "type_id": "", "tile": Vector2i.ZERO, "error": "colonist carries nothing"}
 	var target: Vector2i = world_tile if use_tile else (colonist.call("world_tile") as Vector2i)
 	var type_id: String = str(cargo.get("item_type_id", ""))
-	var count: int = int(cargo.get("count", 0))
+	var held: int = int(cargo.get("count", 0))
+	var count := held if requested_count == -1 else requested_count
+	if count <= 0 or count > held:
+		return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target, "error": "invalid drop quantity"}
 	# Snapshot the destination group so a ledger refusal can be undone exactly:
 	# the stack this drop created is removed and the stacks it merged into go back
 	# to their previous counts, with the allocator counter restored too.
@@ -13851,6 +13867,27 @@ func _carried_drop_offer(resident: String) -> Dictionary:
 	var item: String = str(cargo.get("item_type_id", ""))
 	var count: int = int(cargo.get("count", 0))
 	return {"resident": resident, "item": item, "count": count} if not item.is_empty() and count > 0 else {}
+
+
+func _carried_one_drop_offer(resident: String) -> Dictionary:
+	var stack := _carried_drop_offer(resident)
+	if stack.is_empty() or int(stack.count) < 2 or scheduler == null or _is_busy(resident) \
+			or _auto_assignments.has(resident) or _manual_claims.has(resident):
+		return {}
+	var actor := _colonist_by_id(resident)
+	if bool(actor.get("incapacitated")):
+		return {}
+	var tile: Vector2i = actor.call("world_tile")
+	var item := str(stack.item)
+	if not bool(ground_items_at(tile).get("available", false)) \
+			or ground_item_count(tile, item) >= ItemTypesScript.MAX_STACK_COUNT \
+			or str(scheduler.call("owner_of", _ground_pickup_key(tile))) != "":
+		return {}
+	if work_settings != null and work_settings.stockpile_tiles.has(tile) and _stockpile_room(tile, item) <= 0:
+		return {}
+	stack["cargo_id"] = str(colony.call("cargo_id_of", resident))
+	stack["tile"] = tile
+	return stack
 
 
 ## G: drop the whole carried stack where the selected colonist stands.
