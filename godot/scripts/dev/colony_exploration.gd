@@ -7496,30 +7496,44 @@ func _execute_mark_nearby_ripe_berries() -> Dictionary:
 ## First manual hunt: use a real visible animal and the same approach,
 ## replacement and reservation behavior as other named field work.
 func _wild_hunt_offer(tile: Vector2i) -> Dictionary:
-	var resident := selected_colonist_id()
-	if resident.is_empty() or selected_colonist_ids().size() != 1 \
-			or _selected == null or colony == null or scheduler == null \
-			or tile_state(tile) != ExplorationScript.VISIBLE:
-		return {}
-	if not bool(colony.call("is_alive", resident)) or bool(_selected.get("incapacitated")) \
-			or bool(colony.call("should_seek_food", resident)) or _combat_orders.has(resident) \
-			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
+	return _wild_hunt_menu(tile).get("offer", {})
+
+
+## Visibility and approach are the same entry gates used by execution.
+## Notes classify just the current observation, never remembered fauna.
+func _wild_hunt_menu(tile: Vector2i) -> Dictionary:
+	if tile_state(tile) != ExplorationScript.VISIBLE:
 		return {}
 	var animal := fauna_info(tile)
-	if not bool(animal.get("mature", false)) or FaunaTypesScript.hunt_drop(int(animal.get("species", 0))).is_empty():
+	if not bool(animal.get("present", false)):
 		return {}
+	var species := int(animal.get("species", 0))
+	if not bool(animal.get("mature", false)):
+		if FaunaTypesScript.hunt_drop(species).is_empty():
+			return {"note": tr("Young wild animal. This species has no hunting yield.")}
+		return {"note": tr("Young wild animal. Wait until it matures before hunting.")}
+	if FaunaTypesScript.hunt_drop(species).is_empty():
+		return {"note": tr("Adult wild animal. This species has no hunting yield.")}
+	var resident := selected_colonist_id()
+	if resident.is_empty() or selected_colonist_ids().size() != 1:
+		return {"note": tr("Adult wild animal. Select one resident to hunt.")}
+	if _selected == null or colony == null or scheduler == null \
+			or not bool(colony.call("is_alive", resident)) or bool(_selected.get("incapacitated")) \
+			or bool(colony.call("should_seek_food", resident)) or _combat_orders.has(resident) \
+			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
+		return {"note": tr("Adult wild animal. The selected resident cannot hunt right now.")}
 	var animal_id := str(animal.get("id", ""))
 	if animal_id.is_empty():
 		return {}
 	var key := "hunt:" + animal_id
 	if not str(scheduler.call("owner_of", key)).is_empty():
-		return {}
+		return {"note": tr("Adult wild animal. A hunt is already assigned.")}
 	var origin: Vector2i = _selected.call("world_tile")
 	var plan := _plan_adjacent(origin, tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
-		return {}
-	return {"actor": resident, "animal": animal_id, "tile": tile, "key": key, "plan": plan}
-
+		return {"note": tr("Adult wild animal. No route found for the selected resident.")}
+	return {"note": tr("Adult wild animal"), "offer":
+		{"actor": resident, "animal": animal_id, "tile": tile, "key": key, "plan": plan}}
 
 func _execute_wild_hunt() -> Dictionary:
 	var shown: Dictionary = _context_target.get("offered_hunt_wildlife", {})
@@ -7562,10 +7576,18 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
+	var wildlife_note := false
 	if kind not in ["colonist", "building", "monster"]:
-		var hunt := _wild_hunt_offer(tile)
+		var wildlife := _wild_hunt_menu(tile)
+		var hunt: Dictionary = wildlife.get("offer", {})
 		if not hunt.is_empty():
 			actions.append({"id": "hunt_wildlife", "offer": hunt, "label": tr("Hunt this wild animal")})
+		var note := str(wildlife.get("note", ""))
+		if not note.is_empty():
+			var painted := rendered_fauna_kind(tile)
+			if painted not in ["unknown", "none"] and not painted.begins_with("dim_"):
+				notes.append(note)
+				wildlife_note = true
 	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
@@ -8072,7 +8094,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		actions.append({"id": "plan_roof_tile", "label": tr("Plan roof on this square"), "offer": roof_plan})
 	if actions.is_empty() and notes.is_empty():
 		notes.append("No direct action here")
-	return {"target": target.duplicate(true), "actions": actions, "notes": notes}
+	var display := {"target": target.duplicate(true), "actions": actions, "notes": notes}
+	if wildlife_note:
+		display["visible_wildlife_note"] = true
+	return display
 
 
 func _roof_repair_offer(target: Dictionary) -> Dictionary:
@@ -8316,7 +8341,9 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 			show_toast(tr("Choose visible ground"))
 		_context_target = {}
 		return
-	if open_ground:
+	# Ordinary empty ground still moves with one click. This exception shows
+	# the inspected live animal's note and leaves the Shift block unchanged.
+	if open_ground and not bool(payload.get("visible_wildlife_note", false)):
 		var group: Array[String] = selected_colonist_ids()
 		if group.size() > 1:
 			var moves := command_formation_move(group, target.get("tile", Vector2i.ZERO))

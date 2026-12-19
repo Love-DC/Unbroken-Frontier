@@ -796,3 +796,11 @@ Eat one %s from here,Eat one %s from here,从这里吃一份%s,從這裡吃一�
 Going to eat %s,Going to eat %s,正去吃%s,正去吃%s,Va manger : %s
 Eating %s,Eating %s,正在吃%s,正在吃%s,Mange : %s
 Ate %s,Ate %s,已吃掉%s,已吃掉%s,A mangé : %s
+Young wild animal. This species has no hunting yield.,Young wild animal. This species has no hunting yield.,幼年野生动物。该物种没有狩猎产出。,幼年野生動物。該物種沒有狩獵產出。,Jeune animal sauvage. Cette espèce ne donne aucun produit de chasse.
+Young wild animal. Wait until it matures before hunting.,Young wild animal. Wait until it matures before hunting.,幼年野生动物。成年后才能狩猎。,幼年野生動物。成年後才能狩獵。,Jeune animal sauvage. Attendez sa maturité pour le chasser.
+Adult wild animal. This species has no hunting yield.,Adult wild animal. This species has no hunting yield.,成年野生动物。该物种没有狩猎产出。,成年野生動物。該物種沒有狩獵產出。,Animal sauvage adulte. Cette espèce ne donne aucun produit de chasse.
+Adult wild animal. Select one resident to hunt.,Adult wild animal. Select one resident to hunt.,成年野生动物。先选一名居民再狩猎。,成年野生動物。先選一名居民再狩獵。,Animal sauvage adulte. Sélectionnez un seul colon pour le chasser.
+Adult wild animal. The selected resident cannot hunt right now.,Adult wild animal. The selected resident cannot hunt right now.,成年野生动物。选中的居民现在不能狩猎。,成年野生動物。選中的居民現在不能狩獵。,Animal sauvage adulte. Le colon sélectionné ne peut pas chasser maintenant.
+Adult wild animal. A hunt is already assigned.,Adult wild animal. A hunt is already assigned.,成年野生动物。已经有人接了狩猎指令。,成年野生動物。已經有人接了狩獵指令。,Animal sauvage adulte. Une chasse est déjà assignée.
+Adult wild animal. No route found for the selected resident.,Adult wild animal. No route found for the selected resident.,成年野生动物。未找到选中居民可走的路线。,成年野生動物。未找到選中居民可走的路線。,Animal sauvage adulte. Aucun trajet trouvé pour le colon sélectionné.
+Adult wild animal,Adult wild animal,成年野生动物,成年野生動物,Animal sauvage adulte
