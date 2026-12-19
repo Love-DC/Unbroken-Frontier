@@ -302,6 +302,7 @@ var _manual_claims: Dictionary = {}
 var _manual_chop_ticket := 0
 var _manual_berry_harvest_ticket := 0
 var _manual_mine_ticket := 0
+var _manual_hunt_ticket := 0
 var _manual_build_ticket := 0
 var _manual_sow_ticket := 0
 var _manual_farm_seed_fetches: Dictionary = {}
@@ -7925,7 +7926,43 @@ func _execute_wild_hunt() -> Dictionary:
 	if not _claim_manual(latest.actor, latest.key):
 		actor.call("stop")
 		return {"ok": false, "error": tr("Hunt target changed")}
+	_manual_hunt_ticket += 1
+	actor.set_meta("manual_hunt_ticket", _manual_hunt_ticket)
 	_clear_walk_waypoints(latest.actor, false)
+	return {"ok": true, "error": ""}
+
+
+## The resident and its local order are sufficient to cancel. Never query
+## where the prey went or what is behind the fog.
+func _cancel_hunt_offer(resident: String) -> Dictionary:
+	if resident.is_empty() or selected_colonist_ids() != [resident] or not is_instance_valid(_selected) \
+			or colony == null or scheduler == null or _combat_orders.has(resident):
+		return {}
+	var actor: Object = _selected
+	if not bool(colony.call("is_alive", resident)) or bool(actor.get("incapacitated")) \
+			or tile_state(actor.call("world_tile")) != ExplorationScript.VISIBLE \
+			or str(actor.get("work_kind")) != "hunt" or str(actor.get("work_source")) != "manual" \
+			or not bool(actor.get("has_work_target")):
+		return {}
+	var key: String = str(_manual_claims.get(resident, ""))
+	var ticket: int = int(actor.get_meta("manual_hunt_ticket", 0))
+	if ticket <= 0 or not key.begins_with("hunt:") or str(scheduler.call("owner_of", key)) != resident:
+		return {}
+	return {"actor": resident, "key": key, "ticket": ticket}
+
+
+func _execute_cancel_hunt() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_cancel_hunt", {})
+	var resident: String = str(_context_target.get("id", ""))
+	_context_target = {}
+	if expected.is_empty() or expected != _cancel_hunt_offer(resident):
+		var error: String = tr("Hunt order changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	_release_manual(resident)
+	_selected.call("stop")
+	_note(resident, "")
+	show_toast(tr("Hunt canceled."))
 	return {"ok": true, "error": ""}
 
 
@@ -7997,6 +8034,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var cancel_mine := _cancel_mine_offer(resident)
 		if not cancel_mine.is_empty():
 			actions.append({"id": "cancel_mine", "label": tr("Cancel this mining order"), "order": cancel_mine})
+		var cancel_hunt := _cancel_hunt_offer(resident)
+		if not cancel_hunt.is_empty():
+			actions.append({"id": "cancel_hunt", "label": tr("Cancel this hunt"), "order": cancel_hunt})
 	if kind == "monster":
 		var id: String = str(target.get("id", ""))
 		var monster: Dictionary = colony.call("monster_record", id) if colony != null else {}
@@ -8220,6 +8260,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						actions.append({"id": "retrieve_plank",
 							"label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(plank),
 							"building_id": building_id, "retrieve_item": plank})
+				if BuildingTypesScript.stage_of(str(building.get("type", ""))) == "mod":
+					for extra: String in (colony.call("storage_accepted_items", building_id) as Array):
+						if extra == item:
+							continue
+						var authored_pick := _authored_retrieval_offer(building_id, actor_id, extra)
+						if not authored_pick.is_empty():
+							actions.append(authored_pick)
 				if item == FoodConfigScript.FOOD_ITEM_ID:
 					var meal_pick := _pantry_meal_retrieval_offer(building_id, actor_id)
 					if not meal_pick.is_empty():
@@ -8842,6 +8889,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_priority_wood_haul"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_mine":
 			_context_target["offered_cancel_mine"] = action.get("order", {})
+		elif str(action.get("id", "")) == "cancel_hunt":
+			_context_target["offered_cancel_hunt"] = action.get("order", {})
 		elif str(action.get("id", "")) == "single_timber_priority":
 			_context_target["offered_single_timber_priority"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cancel_chop":
@@ -8895,6 +8944,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")).begins_with("retrieve_authored:"):
+			var offers: Dictionary = _context_target.get("offered_retrieve_authored", {})
+			offers[str(action.id)] = action.duplicate()
+			_context_target["offered_retrieve_authored"] = offers
 		elif str(action.get("id", "")).begins_with("retrieve_batch_"):
 			var offers: Dictionary = _context_target.get("offered_retrieve_batches", {})
 			offers[str(action.id)] = action.duplicate()
@@ -9139,6 +9192,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_priority_wood_haul()
 	if action_id == "cancel_mine":
 		return _execute_cancel_mine()
+	if action_id == "cancel_hunt":
+		return _execute_cancel_hunt()
 	if action_id == "cancel_chop":
 		return _execute_cancel_chop()
 	if action_id == "cancel_personal_berry_harvest":
@@ -9282,6 +9337,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not bool(result.get("ok")):
 			show_toast(PlayerTextScript.feedback(str(result.get("error", ""))))
 		return result
+	if action_id.begins_with("retrieve_authored:"):
+		return _execute_authored_retrieval(action_id)
 	if action_id == "retrieve_iron_cargo":
 		var offered: Dictionary = _context_target.get("offered_retrieve_iron_cargo", {})
 		_context_target = {}
@@ -9847,6 +9904,11 @@ func _personal_work_portrait_context(id: String) -> Dictionary:
 			action = "cancel_mine"
 			target_key = "offered_cancel_mine"
 			label = tr("Cancel this mining order")
+		"hunt":
+			order = _cancel_hunt_offer(id)
+			action = "cancel_hunt"
+			target_key = "offered_cancel_hunt"
+			label = tr("Cancel this hunt")
 		"forage":
 			order = _cancel_personal_berry_harvest_offer(id)
 			action = "cancel_personal_berry_harvest"
@@ -13353,6 +13415,35 @@ func _execute_wood_retrieve_batch(action_id: String) -> Dictionary:
 	if offered.is_empty() or live != offered:
 		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
 	return command_retrieve_from_storage(str(live.building_id), int(live.count), str(live.retrieve_item))
+
+
+## Authored storage can offer more than one material. Record the exact choice;
+## if the former primary slot changes this choice never falls through to it.
+func _authored_retrieval_offer(building_id: String, actor_id: String, item: String) -> Dictionary:
+	if colony == null or item.is_empty() or actor_id.is_empty() or selected_colonist_ids() != [actor_id] \
+			or not bool(colony.call("is_alive", actor_id)) \
+			or not (colony.call("cargo_of", actor_id) as Dictionary).is_empty():
+		return {}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if BuildingTypesScript.stage_of(str(record.get("type", ""))) != "mod" \
+			or not bool(colony.call("is_storage_building", building_id)) \
+			or not is_building_complete(building_id) or not _building_visible(record):
+		return {}
+	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, RETRIEVE_UNITS)
+	if not bool(gate.get("ok", false)):
+		return {}
+	return {"id": "retrieve_authored:" + item, "actor": actor_id, "building_id": building_id,
+		"retrieve_item": item, "label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(item)}
+
+
+func _execute_authored_retrieval(action_id: String) -> Dictionary:
+	var offered: Dictionary = (_context_target.get("offered_retrieve_authored", {}) as Dictionary).get(action_id, {})
+	_context_target = {}
+	var live := _authored_retrieval_offer(str(offered.get("building_id", "")), str(offered.get("actor", "")),
+		str(offered.get("retrieve_item", "")))
+	if offered.is_empty() or live != offered:
+		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
+	return command_retrieve_from_storage(str(live.building_id), RETRIEVE_UNITS, str(live.retrieve_item))
 
 
 func _first_retrievable_item(building_id: String) -> String:
