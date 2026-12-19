@@ -233,35 +233,19 @@ func run() -> void:
 			"click reserves the selected single worker without taking material remotely"):
 		finish()
 		return
-	# The original destination can close while the named resident is still on
-	# their collection leg. No stock may move before a legal outgoing route.
-	var interaction: Vector2i = colony.call("building_interact_tile", site.site)
-	var obstruction: Dictionary = game.call("place_building", Buildings.TYPE_WOOD_WALL, interaction)
-	if not obstruction.get("ok", false):
-		finish()
-		return
-	game.call("set_simulation_paused", false)
-	for blocked_frame in range(600):
-		if str(scheduler.call("owner_of", key)).is_empty():
-			break
-		await process_frame
-	game.call("set_simulation_paused", true)
-	if not ck(str(scheduler.call("owner_of", key)).is_empty()
-			and int(colony.call("storage_total", depot, plank)) == count + 1
-			and int((colony.call("missing_materials", site.site) as Dictionary).get(plank, 0)) == count
-			and bool((colony.call("cargo_of", id) as Dictionary).is_empty()),
-			"new obstruction refuses pickup and releases only this order with all stock intact"):
-		finish()
-		return
-	if not bool(game.call("demolish_building", str(obstruction.id))):
-		finish()
-		return
+	# A second otherwise eligible resident still cannot take this exact order.
+	game.call("set_work_priority", other_id, Settings.JOB_HAULING, 1)
+	game.call("select_colonist", 1)
 	rows = await open_site(site.tile)
-	row = row_index(rows, "fetch_blueprint_planks")
-	if row < 0:
+	if not ck(row_index(rows, "fetch_blueprint_planks") < 0
+			and str(scheduler.call("owner_of", key)) == id
+			and int(colony.call("storage_total", depot, plank)) == count + 1,
+			"another eligible resident cannot duplicate or steal the existing supply claim"):
 		finish()
 		return
-	await click_row(row)
+	await key(KEY_ESCAPE)
+	game.call("set_work_priority", other_id, Settings.JOB_HAULING, 0)
+	game.call("select_colonist", 0)
 	game.call("set_simulation_paused", false)
 	for i in range(900):
 		if int((colony.call("missing_materials", site.site) as Dictionary).get(plank, 0)) == 0:
