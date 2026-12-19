@@ -101,49 +101,7 @@ func run() -> void:
 		for job in Settings.KNOWN_JOBS:
 			game.call("set_work_priority", person, job, 0)
 		game.call("debug_set_food", person, 90.0)
-	var raw_record: Dictionary = game.call("debug_add_ground_items", meat_tile, raw, 1)
-	var berry_record: Dictionary = game.call("debug_add_ground_items", berry_tile, Items.ID_FOOD_BERRY, 1)
-	var marked_berry := int(game.call("mark_stockpile_rect", berry_tile, berry_tile, false))
-	if not bool(raw_record.get("ok", false)) or not bool(berry_record.get("ok", false)) \
-			or marked_berry != 1 or not bool(colony.call("start_alternate_production", bench, "meat_meal", 1)):
-		finish()
-		return
-	game.call("set_work_priority", id, Settings.JOB_PRODUCTION, 2)
-	if (game.call("_production_candidates", ids) as Array).is_empty() \
-			and int(game.call("ground_item_count", meat_tile, raw)) == 1 \
-			and Food.restore_for(raw) == 0.0 and Food.restore_for(Food.MEAL_ITEM_ID) > 0.0:
-		passed += 1
-	var marked_meat := int(game.call("mark_stockpile_rect", meat_tile, meat_tile, false))
-	var scheduler: Object = game.get("scheduler")
-	var pickup := str(game.call("_ground_pickup_key", meat_tile))
-	var owner := str(ids[1])
-	if marked_meat != 1 or not bool(scheduler.call("claim", pickup, owner)):
-		finish()
-		return
-	game.call("_dispatch_pass")
-	if (game.call("_production_candidates", ids) as Array).is_empty() \
-			and str(scheduler.call("owner_of", pickup)) == owner \
-			and int(game.call("ground_item_count", meat_tile, raw)) == 1:
-		passed += 1
-	scheduler.call("release", pickup, owner)
-	game.call("_dispatch_pass")
-	if str(scheduler.call("owner_of", pickup)) == id \
-			and str(scheduler.call("owner_of", "produce:" + bench)) == id:
-		passed += 1
-	for _i in 680:
-		if not bool(colony.call("production_enabled", bench)):
-			break
-		game.call("debug_step_colonists", 0.05)
-	var output := 0
-	for y in range(-1, 2):
-		for x in range(-1, 2):
-			output += int(game.call("ground_item_count", end + Vector2i(x, y), Food.MEAL_ITEM_ID))
-	if output == 1 and int(game.call("ground_item_count", meat_tile, raw)) == 0 \
-			and int(game.call("ground_item_count", berry_tile, Items.ID_FOOD_BERRY)) == 1 \
-			and (colony.call("cargo_of", id) as Dictionary).is_empty() \
-			and int(colony.call("production_remaining", bench)) == 0:
-		passed += 1
-	finish()	var raw_record: Dictionary = game.call("debug_add_ground_items", meat_tile, raw, 4)
+	var raw_record: Dictionary = game.call("debug_add_ground_items", meat_tile, raw, 4)
 	var berry_record: Dictionary = game.call("debug_add_ground_items", berry_tile, Items.ID_FOOD_BERRY, 1)
 	if not bool(raw_record.get("ok", false)) or not bool(berry_record.get("ok", false)) \
 			or int(game.call("mark_stockpile_rect", meat_tile, meat_tile, false)) != 1 \
