@@ -7388,7 +7388,9 @@ func _wall_repair_order_offer(wall: String, id: String, tile: Vector2i) -> Dicti
 			or tile_state(tile) != ExplorationScript.VISIBLE or work_priority_of(id, WorkSettings.JOB_CONSTRUCTION) <= 0:
 		return {}
 	var record: Dictionary = building_at(tile)
-	if str(record.get("id", "")) != wall or str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_WALL \
+	var wall_kind := str(record.get("type", ""))
+	var profile := BuildingTypesScript.repair_profile(wall_kind)
+	if str(record.get("id", "")) != wall or profile.is_empty() \
 			or not bool(colony.call("is_complete", wall)) or str(scheduler.call("owner_of", "repair:" + wall)) != "":
 		return {}
 	var actor := _colonist_by_id(id)
@@ -7396,14 +7398,15 @@ func _wall_repair_order_offer(wall: String, id: String, tile: Vector2i) -> Dicti
 			or _is_busy(id) or _auto_assignments.has(id) or _manual_claims.has(id):
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", id)
-	if str(cargo.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG or int(cargo.get("count", 0)) < 1:
+	if str(cargo.get("item_type_id", "")) != str(profile.item) or int(cargo.get("count", 0)) < 1:
 		return {}
 	var hp := int(colony.call("building_health", wall))
-	if hp <= 0 or hp >= FrontierRules.structure_max(BuildingTypesScript.TYPE_WOOD_WALL):
+	var full := FrontierRules.structure_max(wall_kind)
+	if hp <= 0 or hp >= full:
 		return {}
-	var gain := mini(FrontierRules.structure_max(BuildingTypesScript.TYPE_WOOD_WALL) - hp,
-		int(colony.call("wood_wall_repair_amount")))
-	return {"wall": wall, "actor": id, "tile": tile, "hp": hp, "gain": gain, "cargo_id": str(cargo.get("cargo_id", ""))} if gain > 0 else {}
+	var gain := mini(full - hp, int(profile.max_hp))
+	return {"wall": wall, "actor": id, "tile": tile, "wall_kind": wall_kind, "hp": hp,
+		"gain": gain, "cargo_id": str(cargo.get("cargo_id", ""))} if gain > 0 else {}
 
 
 func _execute_wall_repair_order() -> Dictionary:
@@ -7419,6 +7422,7 @@ func _execute_wall_repair_order() -> Dictionary:
 			if bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(approach),
 					approach, "repair_wall", tile, offer.wall, "", MOVE_PATH_BUDGET, "manual")):
 				actor.set_meta("wood_wall_repair_cargo", offer.cargo_id)
+				actor.set_meta("wall_repair_type", offer.wall_kind)
 				actor.set_meta("wood_wall_repair_seconds", 0.0)
 				return {"ok": true, "error": ""}
 			_release_manual(id)
@@ -7430,7 +7434,10 @@ func _apply_wall_repair_cycle(actor: Node, tile: Vector2i) -> void:
 	var wall := str(actor.get("work_building_id"))
 	var key := "repair:" + wall
 	var cargo_id := str(actor.get_meta("wood_wall_repair_cargo", ""))
-	if str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id \
+	var wall_kind := str(actor.get_meta("wall_repair_type", ""))
+	var profile := BuildingTypesScript.repair_profile(wall_kind)
+	var record := building_at(tile)
+	if profile.is_empty() or str(record.get("type", "")) != wall_kind or str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id \
 			or str(building_at(tile).get("id", "")) != wall or not _is_adjacent_to(actor.call("world_tile"), tile) \
 			or cargo_id.is_empty() or str(colony.call("cargo_id_of", id)) != cargo_id:
 		_fail_work_target(actor, "Wall repair is no longer available", false)
@@ -7438,15 +7445,9 @@ func _apply_wall_repair_cycle(actor: Node, tile: Vector2i) -> void:
 		return
 	var spent := float(actor.get_meta("wood_wall_repair_seconds", 0.0)) + float(actor.get("work_period"))
 	actor.set_meta("wood_wall_repair_seconds", spent)
-	var wall_kind := BuildingTypesScript.TYPE_WOOD_WALL
-	var wall_logs := int(BuildingTypesScript.build_materials(wall_kind).get(ItemTypesScript.ID_WOOD_LOG, 0))
-	if wall_logs <= 0:
-		_fail_work_target(actor, "Wall repair is no longer available", false)
-		_release_manual(id)
+	if spent + ColonyStateScript.PROGRESS_EPSILON < float(profile.seconds):
 		return
-	if spent + ColonyStateScript.PROGRESS_EPSILON < BuildingTypesScript.build_seconds(wall_kind) / float(wall_logs):
-		return
-	var restored := int(colony.call("repair_wood_wall_from_cargo", wall, id, cargo_id))
+	var restored := int(colony.call("repair_wall_from_cargo", wall, id, cargo_id, wall_kind))
 	if restored > 0:
 		_sync_cargo_visuals()
 		actor.call("cancel_work")

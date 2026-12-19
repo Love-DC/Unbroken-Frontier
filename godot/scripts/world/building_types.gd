@@ -21,6 +21,7 @@ const TYPE_WOOD_COOKSTOVE: String = "wood_cookstove"
 const TYPE_WOOD_FOOD_BIN: String = "wood_food_bin"
 const TYPE_WOOD_WALL: String = "wood_wall"
 const TYPE_REINFORCED_WALL: String = "reinforced_wall"
+const REPAIR_WOODEN_WALL: Dictionary = {"item": "wood.log", "seconds": 2.0, "max_hp": 60}
 const DEFAULT_STRUCTURE_HP: int = 80
 const WOOD_WALL_HP: int = 120
 const TYPE_WOOD_FLOOR: String = "wood_floor"
@@ -132,6 +133,7 @@ const _BASE: Dictionary = {
 		"build_seconds": 4.0,
 		"room_boundary": true,
 		"structure_hp": WOOD_WALL_HP,
+		"repair": REPAIR_WOODEN_WALL,
 	},
 	"reinforced_wall": {
 		"footprint": [1, 1],
@@ -144,6 +146,7 @@ const _BASE: Dictionary = {
 		"build_seconds": 4.0,
 		"room_boundary": true,
 		"structure_hp": 180,
+		"repair": REPAIR_WOODEN_WALL,
 		"visual_template": TYPE_WOOD_WALL,
 	},
 	"wood_chair": {
@@ -474,6 +477,11 @@ static func is_power_conduit(type_id: String) -> bool:
 
 static func is_room_boundary(type_id: String) -> bool:
 	return bool(_DEFINITIONS.get(type_id, {}).get("room_boundary", false))
+
+
+static func repair_profile(type_id: String) -> Dictionary:
+	var profile: Dictionary = _DEFINITIONS.get(type_id, {}).get("repair", {})
+	return profile.duplicate()
 
 
 static func structure_max_health(type_id: String) -> int:
