@@ -196,12 +196,20 @@ func run() -> void:
 		return
 	await click((hud.call("context_menu_row_rect", follow) as Rect2).get_center())
 	var before_drag: Vector2 = game.call("camera_position")
-	var from := Vector2(585, 295)
-	var to := from + Vector2(72, 24)
+	var was_following := bool(game.call("camera_follow_enabled"))
+	# The native camera-drag witness uses the actual viewport center as its map hit.
+	var from := root.get_visible_rect().get_center()
+	var to := from + Vector2(24, 12)
+	await motion(from, from)
 	await button(from, MOUSE_BUTTON_MIDDLE, true)
+	var armed := bool(game.get("_camera_dragging"))
+	var released_follow := not bool(game.call("camera_follow_enabled"))
 	await motion(to, from, false, true)
 	await button(to, MOUSE_BUTTON_MIDDLE, false)
-	check(not bool(game.call("camera_follow_enabled")) and before_drag.distance_to(game.call("camera_position")) > 1.0)
+	var panned := before_drag.distance_to(game.call("camera_position")) > 1.0
+	print("UF_PORTRAIT_CAMERA_DRAG prior=%d armed=%d follow_off=%d panned=%d" % [
+		int(was_following), int(armed), int(released_follow), int(panned)])
+	check(was_following and armed and released_follow and panned and not bool(game.get("_camera_dragging")))
 	finish()
 
 func row(hud: Node, id: String, label: String) -> int:
