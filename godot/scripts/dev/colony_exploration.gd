@@ -9156,12 +9156,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "industrial_power_on" if generator_off else "industrial_power_off",
 				"label": tr("Start generator") if generator_off else tr("Stop generator"),
 				"building_id": building_id})
-		if building_id != "" and BuildingTypesScript.can_switch_industrial_power(str(building.get("type", ""))) \
+		var device_type := str(building.get("type", ""))
+		if building_id != "" and BuildingTypesScript.can_switch_power_consumer(device_type) \
+				and is_building_complete(building_id) and _building_visible(building):
+			var switched_off := bool(building.get("power_disabled", false))
+			actions.append({"id": "industrial_power_on" if switched_off else "industrial_power_off",
+				"label": "Restore device power" if switched_off else "Switch device power off", "building_id": building_id})
+		if building_id != "" and BuildingTypesScript.can_switch_industrial_power(device_type) \
 				and is_building_complete(building_id):
 			var off := bool(building.get("power_disabled", false))
-			if _building_visible(building):
-				actions.append({"id": "industrial_power_on" if off else "industrial_power_off",
-					"label": "Restore device power" if off else "Switch device power off", "building_id": building_id})
 			var once := _drill_once_offer(building_id)
 			if not once.is_empty():
 				actions.append({"id": "industrial_drill_once", "offer": once, "label": tr("Extract one load of ore")})
@@ -10974,7 +10977,7 @@ func execute_context_action(action_id: String) -> Dictionary:
 				var live: Dictionary = colony.call("get_building", id)
 				var type_id := str(live.get("type", ""))
 				if is_building_complete(id) and _building_visible(live) \
-						and (BuildingTypesScript.can_switch_industrial_power(type_id) \
+						and (BuildingTypesScript.can_switch_power_consumer(type_id) \
 							or BuildingTypesScript.can_switch_generator(type_id)) \
 						and bool(live.get("power_disabled", false)) != want_off:
 					ok = bool(colony.call("set_industrial_power_disabled", id, want_off))

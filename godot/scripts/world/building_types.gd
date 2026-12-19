@@ -538,8 +538,14 @@ static func can_switch_generator(type_id: String) -> bool:
 	return type_id == TYPE_BASIC_GENERATOR
 
 
+## Work lamps and powered workbenches can shed their load like other devices,
+## but do not offer the scanner/drill operator command.
+static func can_switch_power_consumer(type_id: String) -> bool:
+	return can_switch_industrial_power(type_id) or type_id in [TYPE_COPPER_SAWBENCH, TYPE_COPPER_WORK_LAMP]
+
+
 static func can_toggle_power_setting(type_id: String) -> bool:
-	return can_switch_industrial_power(type_id) or is_power_isolator(type_id) or can_switch_generator(type_id)
+	return can_switch_power_consumer(type_id) or is_power_isolator(type_id) or can_switch_generator(type_id)
 
 
 static func power_demand(type_id: String) -> int:
