@@ -2048,6 +2048,17 @@ func _prepare_fauna_history(data: Object, target_cursor: float,
 	_fauna_history_by_chunk[key] = {"view": view, "owner": data}
 	return view
 
+# Diagnostic branch only: statistics never answer any cell.
+var _evidence_gate_open := false
+var _evidence_gate_counts := PackedInt64Array([0,0,0,0,0,0,0,0,0,0,0,0])
+var _evidence_gate_reads: Dictionary = {}
+
+func _evidence_food_scan(open: bool) -> void:
+	_evidence_gate_open = open
+	if open:
+		_evidence_gate_counts[0] += 1
+		_evidence_gate_reads.clear()
+
 func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		owner_data: Object, resident_owner_key: String = "",
 		resident_owner_coord: Vector2i = Vector2i.ZERO) -> Dictionary:
@@ -2069,7 +2080,11 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	if idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return {}
+	if _evidence_gate_open:
+		_evidence_gate_counts[1] += 1
 	if _fauna_live_plant_projection_is_current(live, idx, at_time):
+		if _evidence_gate_open:
+			_evidence_gate_counts[2] += 1
 		return _fauna_live_plant_cell_at(live, idx, at_time)
 	var owner_key: String = resident_owner_key if not resident_owner_key.is_empty() \
 		else CoordsScript.chunk_key(owner_data.coord)
@@ -2077,6 +2092,8 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 	if entry_v is Dictionary:
 		var view: Object = (entry_v as Dictionary).get("view", null) as Object
 		if view != null:
+			if _evidence_gate_open:
+				_evidence_gate_counts[3] += 1
 			return view.call("cell_at", world_tile, at_time) as Dictionary
 	return {}
 
@@ -2102,11 +2119,31 @@ func _fauna_live_plant_projection_is_current(data: Object, idx: int,
 	var checkpoint: float = float(data.get("plant_history_checkpoint_time"))
 	if not (checkpoint < 0.0 or at_time + 0.0001 >= checkpoint):
 		return false
-	if data.has_method("has_unapplied_plant_history_events") \
-			and bool(data.call("has_unapplied_plant_history_events")):
-		return false
-	if data.has_method("has_applied_plant_history_event_after") \
-			and bool(data.call("has_applied_plant_history_event_after", at_time)):
+
+	var observe: bool = _evidence_gate_open
+	var began := 0
+	if observe:
+		var key: int = data.get_instance_id()
+		_evidence_gate_counts[4] += 1
+		if _evidence_gate_reads.has(key):
+			_evidence_gate_counts[5] += 1
+		else:
+			_evidence_gate_reads[key] = true
+			_evidence_gate_counts[6] += 1
+		var journal_size: int = data.plant_history_events.size()
+		_evidence_gate_counts[7] += journal_size
+		_evidence_gate_counts[8] = maxi(_evidence_gate_counts[8], journal_size)
+		if data.get("_plant_history_archive_source") != null:
+			_evidence_gate_counts[9] += 1
+		began = Time.get_ticks_usec()
+	var pending: bool = data.has_method("has_unapplied_plant_history_events") \
+			and bool(data.call("has_unapplied_plant_history_events"))
+	var later: bool = not pending and data.has_method("has_applied_plant_history_event_after") \
+			and bool(data.call("has_applied_plant_history_event_after", at_time))
+	if observe:
+		_evidence_gate_counts[10] += Time.get_ticks_usec() - began
+		_evidence_gate_counts[11] += int(pending or later)
+	if pending or later:
 		return false
 	return true
 
@@ -2381,6 +2418,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		# This bound callback can change historical cell state, but never receives
 		# this Dictionary. Only its identity is fixed within a food scan.
 		"_fixed_timed_food_scan": true,
+		"_evidence_food_scan": _evidence_food_scan,
 		"graze_at": Callable(self, "_fauna_graze_at").bind(data),
 	}
 	var result: Dictionary = FaunaEcologyScript.advance(

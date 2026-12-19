@@ -1123,6 +1123,9 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 		if timed is Callable and (timed as Callable).is_valid():
 			direct = timed as Callable
 	var use_direct: bool = direct.is_valid()
+	var observe_scan: Callable = ctx.get("_evidence_food_scan", Callable())
+	if observe_scan.is_valid():
+		observe_scan.call(true)
 	var best: Dictionary = {}
 	var best_distance: int = 0
 	for dy in range(-radius, radius + 1):
@@ -1146,6 +1149,8 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 			if best.is_empty() or distance < best_distance or (distance == best_distance and _world_before(tile, best["world"] as Vector2i)):
 				best = {"world": tile, "distance": distance}
 				best_distance = distance
+	if observe_scan.is_valid():
+		observe_scan.call(false)
 	return best
 
 

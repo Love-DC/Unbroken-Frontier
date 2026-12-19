@@ -138,6 +138,11 @@ func run() -> void:
 		"busy50_us": percentile(busy_us, 0.50), "busy99_us": percentile(busy_us, 0.99),
 	}))
 	witness.close()
+	var gate: PackedInt64Array = streamer.get("_evidence_gate_counts")
+	if gate.size() != 12 or gate[0] <= 0 or gate[1] <= 0 or gate[4] != gate[5] + gate[6]:
+		reject()
+		return
+	print("UF_GATE_COUNTS scans=%d resident=%d live=%d replay=%d eligible=%d repeat=%d unique=%d journal_sum=%d journal_max=%d archived=%d journal_us=%d refused=%d" % Array(gate))
 	print("UF_FAUNA_READER_DONE ticks=%d slices=%d active_ticks=%d bites=%d transfers=%d" % [
 		TICKS, total_slices, active_ticks, bite_count, transfer_requests])
 	quit(0)
