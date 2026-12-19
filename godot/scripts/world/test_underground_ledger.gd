@@ -99,9 +99,36 @@ func _initialize() -> void:
 	corrupt["deposits"][0]["cells"][0]["remaining"] = -1
 	var snapshot: Dictionary = restored.serialize()
 	_check("invalid_save_keeps_live_ledger", not restored.deserialize(corrupt) and restored.serialize() == snapshot)
+	_test_targeted_discovery()
 	_test_observation_inspector()
 	_test_drill_target()
 	_finish()
+
+class NoScanCandidate extends RefCounted:
+	func contains_tile(_tile: Vector2i) -> bool:
+		return false
+
+
+func _test_targeted_discovery() -> void:
+	var origin := Vector2i(-2, 3)
+	var scanner := "building:31"
+	var plain := Ledger.new()
+	var first := plain.discover(SEED, scanner, origin)
+	if first.is_empty():
+		_check("valid_test_candidate", false)
+		return
+	var known_ore := int(first.ore_id)
+	var actual := Ledger.new()
+	var targeted := actual.discover(SEED, scanner, origin, null, known_ore)
+	_check("targeted_deposit_keeps_first_matching_identity_and_terrain", targeted == first)
+	var snapshot := actual.serialize()
+	_check("no_matching_scan_keeps_existing_deposit_and_counter",
+		actual.discover(SEED, scanner, origin, NoScanCandidate.new(), known_ore).is_empty()
+		and actual.serialize() == snapshot)
+	var following := actual.discover(SEED, scanner, origin)
+	_check("general_search_resumes_same_sequence", not following.is_empty()
+		and following == plain.discover(SEED, scanner, origin))
+
 
 func _test_observation_inspector() -> void:
 	var previous_locale := TranslationServer.get_locale()

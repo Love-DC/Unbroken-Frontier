@@ -1345,11 +1345,12 @@ func discovered_underground_at(tile: Vector2i) -> Dictionary:
 	return _underground.discovered_cell_at(tile)
 
 
-func discover_underground(scanner_id: String, bounds: Object = null) -> Dictionary:
+func discover_underground(scanner_id: String, bounds: Object = null, ore_filter: int = 0) -> Dictionary:
 	var record: Dictionary = get_building(scanner_id)
 	if str(record.get("type", "")) != "underground_scanner" or not is_complete(scanner_id):
 		return {}
-	var result: Dictionary = _underground.discover(UndergroundCoordsScript.SEED, scanner_id, building_origin(scanner_id), bounds)
+	var result: Dictionary = _underground.discover(UndergroundCoordsScript.SEED, scanner_id,
+		building_origin(scanner_id), bounds, ore_filter)
 	if not result.is_empty():
 		modified = true
 	return result
