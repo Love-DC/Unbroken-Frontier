@@ -9063,9 +9063,21 @@ func _apply_wild_hunt_cycle(colonist: Node, tile: Vector2i) -> void:
 	if key.begins_with("hunt:") and str(colonist.get("work_source")) == "manual" \
 			and scheduler != null and str(scheduler.call("owner_of", key)) == id \
 			and colony != null and bool(colony.call("is_alive", id)) \
-			and _is_adjacent_to(colonist.call("world_tile"), tile) \
-			and tile_state(tile) == ExplorationScript.VISIBLE and _streamer != null:
-		result = _streamer.call("harvest_wild_game_at", tile, key.trim_prefix("hunt:"))
+			and _is_adjacent_to(colonist.call("world_tile"), tile) and _streamer != null:
+		var here: Vector2i = colonist.call("world_tile")
+		var animal := key.trim_prefix("hunt:")
+		# Preserve the ordered tile's existing approach, including permitted
+		# diagonals. A moved target must already be in cardinal reach; no
+		# rerouting through walls or world-wide search behind fog.
+		if tile_state(tile) == ExplorationScript.VISIBLE and fauna_info(tile).get("id", "") == animal:
+			result = _streamer.call("harvest_wild_game_at", tile, animal)
+		else:
+			for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var current := here + offset
+				if current != tile and tile_state(current) == ExplorationScript.VISIBLE \
+						and is_tile_walkable(current) and fauna_info(current).get("id", "") == animal:
+					result = _streamer.call("harvest_wild_game_at", current, animal)
+					break
 	_release_manual(id)
 	colonist.call("cancel_work")
 	var message := tr("Hunt target changed")
