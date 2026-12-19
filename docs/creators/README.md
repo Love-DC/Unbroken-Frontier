@@ -38,10 +38,18 @@ pwsh -NoProfile -File docs/creators/scale.ps1
 | provider | content 或 visibility |
 | requires | 可选，对象，从依赖 id 映射到所需的精确版本。作者必须在组合中显式启用依赖 |
 | plants / recipes | 可选，以下定义的数组 |
+| items | 可选，仅 `content` 模块可用；声明新的独立物品 |
 | work_time_factor | 可选，所有生产配方所需时间乘以此数。各模块相乘，单项和最终结果均在 0.25 到 4 之间 |
 | visibility | 仅 visibility 模块使用，必填对象。shape 为 circle、diamond 或 square，radius 为可选整数 1 到 32 格，缺省沿用场景值 |
 
 每个文件最多 65536 字节。额外字段会被拒绝。最多同时启用 32 个社区模块。依赖先于使用者，无依赖冲突时按 id 字典序。重复物种或配方、循环、版本冲突会阻止开局。
+
+### 物品：改原版还是新增 MOD 物品？
+
+- **改原版（开发者从源码启动）：**编辑 [`godot/data/builtin_items.json`](../../godot/data/builtin_items.json)。例如找到 `"id":"food.berry"`，把 `nutrition` 从 25 改为 31；完整退出游戏，再从 Godot 运行项目，新进程会读取该值。修改已导出的版本需要重新导出，不能把这个文件放进 `user://mods/` 来覆盖原版。
+- **新增 MOD 物品：**从 [蜂蜜饼示例](standalone-items/README.md) 开始。在 `provider: "content"` 的包里添加 `items`，如 `{"id":"game.honeycake","name":"蜂蜜饼","nutrition":32}`。使用新的 `game.*` ID，名称为 1–48 字符的单行文本；`nutrition` 可省略，有值则必须是 1–100 的数。按上面的步骤安装、启用，并用新档测试。不能重声明原版物品或组合中他人的物品。
+
+原版 `id` 是存档和配方的引用，请保持不变；`name` 是翻译键，只改中文显示请改 [翻译表](../../godot/localization/unbroken_frontier.csv) 的对应译文，不要改键。物品定义描述「它是什么」，不会自动设定产出、配方、搬运或仓储规则；例如新增蜂蜜饼还需要有配方或其他来源来产出它。
 
 ### 仓储变体
 
