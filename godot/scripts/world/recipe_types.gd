@@ -23,6 +23,7 @@ const ActiveContent := preload("res://scripts/rules/active_content.gd")
 const RECIPE_PLANK: String = "plank"
 
 const RECIPE_BERRY_MEAL: String = "berry_meal"
+const RECIPE_MEAT_MEAL: String = "meat_meal"
 const RECIPE_IRON_INGOT: String = "iron_ingot"
 const RECIPE_COPPER_INGOT: String = "copper_ingot"
 

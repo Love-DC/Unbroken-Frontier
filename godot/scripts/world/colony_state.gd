@@ -1736,9 +1736,10 @@ func is_production_building(building_id: String) -> bool:
 func production_recipe_of(building_id: String) -> String:
 	if not is_production_building(building_id):
 		return ""
-	var type_id: String = str((_buildings[building_id] as Dictionary).get("type", ""))
+	var building: Dictionary = _buildings[building_id]
+	var type_id: String = str(building.get("type", ""))
 	return str((_production[building_id] as Dictionary).get("recipe",
-		BuildingTypesScript.production_recipe(type_id)))
+		building.get("meal_reserve_recipe", BuildingTypesScript.production_recipe(type_id))))
 
 
 func can_start_alternate_production(id: String, recipe: String) -> bool:
@@ -1841,13 +1842,38 @@ func meal_reserve(id: String) -> bool:
 	return bool((_buildings.get(id, {}) as Dictionary).get("meal_reserve", false))
 
 
-func set_meal_reserve(id: String) -> bool:
+func can_change_meal_reserve_recipe(id: String, recipe: String) -> bool:
 	if not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
-			or production_recipe_of(id) != RecipeTypesScript.RECIPE_BERRY_MEAL:
+			or recipe not in [RecipeTypesScript.RECIPE_BERRY_MEAL, RecipeTypesScript.RECIPE_MEAT_MEAL] \
+			or production_enabled(id) or production_remaining(id) != 0 or production_progress(id) != 0.0:
 		return false
+	var record: Dictionary = _production.get(id, {})
+	return not record.is_empty() and not record.has("recipe") and production_recipe_of(id) != recipe
+
+
+func set_meal_reserve(id: String, recipe: String = RecipeTypesScript.RECIPE_BERRY_MEAL) -> bool:
+	if not is_complete(id) or str((_buildings[id] as Dictionary).get("type", "")) != BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
+		return false
+	if recipe != RecipeTypesScript.RECIPE_BERRY_MEAL or production_recipe_of(id) != RecipeTypesScript.RECIPE_BERRY_MEAL:
+		if not can_change_meal_reserve_recipe(id, recipe):
+			return false
 	if not bool(set_production_enabled(id, true, 0).get("ok", false)):
 		return false
-	(_buildings[id] as Dictionary)["meal_reserve"] = true
+	var building: Dictionary = _buildings[id]
+	building["meal_reserve"] = true
+	if recipe == RecipeTypesScript.RECIPE_MEAT_MEAL:
+		building["meal_reserve_recipe"] = recipe
+	modified = true
+	return true
+
+
+func clear_meat_meal_reserve(id: String) -> bool:
+	if not meal_reserve(id) or production_recipe_of(id) != RecipeTypesScript.RECIPE_MEAT_MEAL \
+			or not can_change_meal_reserve_recipe(id, RecipeTypesScript.RECIPE_BERRY_MEAL):
+		return false
+	var building: Dictionary = _buildings[id]
+	building.erase("meal_reserve")
+	building.erase("meal_reserve_recipe")
 	modified = true
 	return true
 
@@ -1877,6 +1903,7 @@ func set_production_enabled(building_id: String, enabled: bool, limit: int = -1)
 		modified = true
 	if limit >= 0 and meal_reserve(building_id):
 		(_buildings[building_id] as Dictionary).erase("meal_reserve")
+		(_buildings[building_id] as Dictionary).erase("meal_reserve_recipe")
 		modified = true
 	if limit >= 0 and production_remaining(building_id) != limit:
 		record["remaining"] = limit
@@ -2439,6 +2466,8 @@ func serialize() -> Dictionary:
 			saved_record["output_reserve"] = (record["output_reserve"] as Dictionary).duplicate()
 		if bool(record.get("meal_reserve", false)):
 			saved_record["meal_reserve"] = true
+			if record.has("meal_reserve_recipe"):
+				saved_record["meal_reserve_recipe"] = record["meal_reserve_recipe"]
 		var bed_owner := bed_preference_owner(str(building_id))
 		if not bed_owner.is_empty():
 			saved_record["preferred_bed_owner"] = bed_owner
@@ -2747,6 +2776,12 @@ func deserialize(data: Variant) -> bool:
 				return _reject("building '%s' has an invalid meal reserve mode" % building_id)
 			if record["meal_reserve"]:
 				decoded[building_id]["meal_reserve"] = true
+		if record.has("meal_reserve_recipe"):
+			if not bool(decoded[building_id].get("meal_reserve", false)) \
+					or not (record["meal_reserve_recipe"] is String) \
+					or record["meal_reserve_recipe"] != RecipeTypesScript.RECIPE_MEAT_MEAL:
+				return _reject("building '%s' has an invalid meal reserve recipe" % building_id)
+			decoded[building_id]["meal_reserve_recipe"] = record["meal_reserve_recipe"]
 		if number < max_seen_id:
 			out_of_order = true
 		max_seen_id = maxi(max_seen_id, number)
@@ -3171,7 +3206,9 @@ func deserialize(data: Variant) -> bool:
 			# writer in this file ever produces.
 			if typeof(pair[0]) != TYPE_BOOL:
 				return _reject("production['%s'] has a non-boolean order flag" % building_id)
-			var recipe := BuildingTypesScript.production_recipe(type_id)
+			var recipe := str(building_record.get("meal_reserve_recipe", BuildingTypesScript.production_recipe(type_id)))
+			if building_record.has("meal_reserve_recipe") and remaining != 0:
+				return _reject("meal reserve cannot have a finite batch: " + building_id)
 			if pair.size() == 4:
 				if not pair[3] is String or not RecipeTypesScript.is_alternate_for(pair[3], type_id) \
 						or remaining <= 0 or bool(building_record.get("meal_reserve", false)):

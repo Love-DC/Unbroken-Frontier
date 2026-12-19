@@ -4969,7 +4969,8 @@ func _meal_reserve_block(workshop: String) -> String:
 
 func _meal_reserve_feedback(workshop: String) -> Dictionary:
 	var info := {"target": MEAL_RESERVE_TARGET, "count": -1, "met": false, "block": ""}
-	if colony.call("production_recipe_of", workshop) != RecipeTypesScript.RECIPE_BERRY_MEAL:
+	if colony.call("production_recipe_of", workshop) not in [
+			RecipeTypesScript.RECIPE_BERRY_MEAL, RecipeTypesScript.RECIPE_MEAT_MEAL]:
 		info.block = "Reserve cooking needs the standard berry meal recipe"
 		return info
 	var stoves: int = 0
@@ -5226,15 +5227,18 @@ func _is_zoned_berry_recipe(workshop: String, item: String, count: int) -> bool:
 		and colony.call("get_building", workshop).get("type") == BuildingTypesScript.TYPE_WOOD_COOKSTOVE
 
 
-## A finite alternate recipe may use a declared marked buffer, or retain the
-## existing permission for an exact edible authored crop. Neither rule grants
+## A finite alternate recipe or the explicit meat reserve may use its declared
+## marked buffer; finite edible authored crops keep their existing path. This does not grant
 ## the ingredient itself nutrition or changes the ordinary berry recipe.
 func _is_zoned_alternate_cooking_recipe(workshop: String, item: String, count: int) -> bool:
 	if count != 1 or not ItemTypesScript.is_valid_id(item) or not production_order_enabled(workshop) \
-			or int(colony.call("production_remaining", workshop)) <= 0 \
 			or colony.call("get_building", workshop).get("type") != BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
 		return false
 	var recipe := str(colony.call("production_recipe_of", workshop))
+	if int(colony.call("production_remaining", workshop)) <= 0 and not (
+			recipe == RecipeTypesScript.RECIPE_MEAT_MEAL and bool(colony.call("meal_reserve", workshop))
+			and _meal_reserve_block(workshop).is_empty()):
+		return false
 	var edible_crop := item.begins_with("crop.") and FoodConfigScript.restore_for(item) > 0.0
 	return (edible_crop or RecipeTypesScript.accepts_marked_stockpile_input(recipe)) \
 		and RecipeTypesScript.is_alternate_for(recipe, BuildingTypesScript.TYPE_WOOD_COOKSTOVE) \
@@ -9358,12 +9362,18 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 							notes.append(meal_refusal)
 					if not reserve:
 						actions.append({"id": "production_reserve_two", "label": tr("Maintain two cooked meals"), "building_id": building_id})
-					else:
-						var info := _meal_reserve_feedback(building_id)
-						var order := {"enabled": production_order_enabled(building_id), "reserve": info}
-						notes.append(PlayerTextScript.reserve_order_title(order))
-						notes.append(PlayerTextScript.reserve_order_count(info))
-						notes.append(tr("Counts meals in storage, carried by living colonists, and next to this stove"))
+				if type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE and _selected_meal_at(building_id).is_empty():
+					if bool(colony.call("can_change_meal_reserve_recipe", building_id, RecipeTypesScript.RECIPE_MEAT_MEAL)):
+						actions.append({"id": "production_reserve_meat", "label": tr("Maintain two cooked meals from meat"), "building_id": building_id})
+					if reserve and recipe == RecipeTypesScript.RECIPE_MEAT_MEAL \
+							and bool(colony.call("can_change_meal_reserve_recipe", building_id, RecipeTypesScript.RECIPE_BERRY_MEAL)):
+						actions.append({"id": "production_stop_meat_reserve", "label": tr("Stop maintaining the meat meal reserve"), "building_id": building_id})
+				if reserve:
+					var info := _meal_reserve_feedback(building_id)
+					var order := {"enabled": production_order_enabled(building_id), "reserve": info}
+					notes.append(PlayerTextScript.reserve_order_title(order))
+					notes.append(PlayerTextScript.reserve_order_count(info))
+					notes.append(tr("Counts meals in storage, carried by living colonists, and next to this stove"))
 				var cancel_plank := _named_plank_cancel_offer(building_id, tile)
 				if not cancel_plank.is_empty():
 					actions.append({"id": "cancel_selected_shared_plank", "offer": cancel_plank,
@@ -10961,10 +10971,15 @@ func execute_context_action(action_id: String) -> Dictionary:
 						_stop_production_work(site)
 			if not ok:
 				error = tr("Production order changed. Open the menu again.")
-		"production_reserve_two":
-			var result := _command_set_meal_reserve(str(chosen.get("building_id", "")))
+		"production_reserve_two", "production_reserve_meat":
+			var recipe := RecipeTypesScript.RECIPE_MEAT_MEAL if action_id == "production_reserve_meat" else RecipeTypesScript.RECIPE_BERRY_MEAL
+			var result := _command_set_meal_reserve(str(chosen.get("building_id", "")), recipe)
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
+		"production_stop_meat_reserve":
+			ok = bool(colony.call("clear_meat_meal_reserve", str(chosen.get("building_id", ""))))
+			if not ok:
+				error = tr("Production order changed. Open the menu again.")
 		"production_1", "production_4", "production_continuous":
 			var result := command_set_production(str(chosen.building_id), true, int(chosen.limit))
 			ok = bool(result.get("ok", false))
@@ -15274,10 +15289,10 @@ func command_retrieve_from_storage(building_id: String, count: int = RETRIEVE_UN
 ## the existing drop / store paths can still place it. Switching it back on
 ## forgives the failures charged to the old order, otherwise a bench that was
 ## paused after two unreachable attempts could never be revived by the player.
-func _command_set_meal_reserve(building_id: String) -> Dictionary:
+func _command_set_meal_reserve(building_id: String, recipe: String = RecipeTypesScript.RECIPE_BERRY_MEAL) -> Dictionary:
 	if not _selected_meal_at(building_id).is_empty():
 		return {"ok": false, "error": "selected resident is already cooking here"}
-	if colony == null or not bool(colony.call("set_meal_reserve", building_id)):
+	if colony == null or not bool(colony.call("set_meal_reserve", building_id, recipe)):
 		return {"ok": false, "error": "The stove cannot use reserve cooking"}
 	_failed_targets.erase("produce:%s" % building_id)
 	return {"ok": true, "error": ""}
